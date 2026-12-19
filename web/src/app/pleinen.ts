@@ -2,9 +2,12 @@
 // scene, inside Overleg. The conversation is conv.ts's (composer, reactions,
 // replies, unread, live); this file adds the plein around it:
 //
-//   - the overview: pleinen by kind, joining (explicit, per person), the
-//     weekly digest "Uit je pleinen" (optional), quiet hours, and a lid's
-//     proposal for a new plein (an admin approves it in /beheer);
+//   - the overview: pleinen by kind as rows with their activity in words
+//     (never a count; the last line once joined), joining (explicit, per
+//     person), the weekly digest "Uit je pleinen" (optional), and a lid's
+//     proposal for a new plein behind *Plein voorstellen* (an admin approves
+//     it in /beheer); quiet hours and the digest switch live in Ik →
+//     Instellingen → Meldingen (drawPleinRust);
 //   - a plein: who it is for, its owner band and moderators, the hat you post
 //     as ("Naam · Band", or the band itself: lids only), with the band-member
 //     picture of that hat (the band logo als band), else initials;
@@ -24,6 +27,8 @@ import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { ago } from './quorum.ts';
+import { activity } from './threads.ts';
+import { row } from './settingsui.ts';
 import { mountConv, type Msg } from './conv.ts';
 import { PLEIN_KINDS, AUDIENCE, SLOW, slowLabel, byKind, hat } from './pleinregions.ts';
 import type { Region } from './regions.ts';
@@ -32,6 +37,7 @@ export interface Plein {
   id: number; conv: number; title: string; kind: string; region?: string; about?: string; audience: string; state: string; owner: string; owner_id: number;
   slow: number; moderators: { id: number; name: string; band: string }[]; note?: string; created_at: number;
   joined?: boolean; unread?: boolean; moderator?: boolean; manager?: boolean;
+  last_at?: number; last_by?: string; last_body?: string; // activity: never a count; the preview only once joined
   orphan?: boolean; orphan_why?: string; offer_to?: string; offer_by?: string; offer_mine?: boolean;
 }
 interface Prefs { quiet: boolean; from: number; to: number; tz: number; digest: boolean }
@@ -91,18 +97,25 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
   if (!data && !(await loadPleinen())) { main.innerHTML = '<p>Pleinen laden lukte niet.</p>'; return }
   const d = data!, lid = tier() === 'lid';
   const digest = d.prefs.digest ? await api<{ on: boolean; pleinen: { id: number; title: string; lines: { by: string; text: string }[] }[] }>('GET', '/api/pleinen/digest', undefined, true) : null;
-  const card = (p: Plein) => `<li class="plcard" data-plein="${p.id}">
+  // One row per plein (U56 #20): how lively it is in words (never a count),
+  // a "Nieuw" mark and the last line for a joined plein, then who runs it.
+  const now = Date.now();
+  const card = (p: Plein) => `<li class="plcard${p.joined && p.unread ? ' unread' : ''}" data-plein="${p.id}">
       <div class="grow"><a href="/overleg/plein/${p.id}"><b>${esc(p.title)}</b></a> ${audLabel(p)}${p.state === 'gesloten' ? ' <span class="small">(gesloten)</span>' : ''}
-        ${p.about ? `<p class="small">${esc(p.about)}</p>` : ''}<span class="small">${p.owner ? `Van ${esc(p.owner)} · ` : ''}${p.orphan ? '<b>geen moderator</b>' : `moderatie: ${esc(mods(p) || 'nog niemand')}`}</span>${p.offer_mine ? ` <span class="small"><b>Aan jou overgedragen: neem je het aan?</b></span>` : ''}</div>
+        <p class="small"><span class="plact">${p.joined && p.unread ? `${icon('chat')} Nieuw · ` : ''}${esc(activity(p.last_at, now))}${p.last_at ? ` <time>(${esc(ago(now - p.last_at))})</time>` : ''}</span></p>
+        ${p.joined && p.last_body ? `<span class="small tklast">${esc(p.last_by || '?')}: ${esc(p.last_body)}</span>` : p.about ? `<span class="small tklast">${esc(p.about)}</span>` : ''}
+        <span class="small">${p.owner ? `Van ${esc(p.owner)} · ` : ''}${p.orphan ? '<b>geen moderator</b>' : `moderatie: ${esc(mods(p) || 'nog niemand')}`}</span>${p.offer_mine ? ` <span class="small"><b>Aan jou overgedragen: neem je het aan?</b></span>` : ''}</div>
       <span class="acts">${p.joined ? `<button class="sm on" data-pa="join" data-id="${p.id}" data-on="0" aria-pressed="true" data-tip="Je doet mee: een stip bij nieuwe berichten. Klik om te verlaten.">${icon('check')} Meegedaan</button>`
         : `<button class="sm" data-pa="join" data-id="${p.id}" data-on="1" aria-pressed="false" data-tip="Meedoen: dit plein in je lijst, met een stip bij nieuwe berichten">${icon('plus')} Meedoen</button>`}</span></li>`;
+  // Joined pleinen first, then the liveliest: within each kind.
+  const order = (ps: Plein[]) => [...ps].sort((a, b) => Number(!!b.joined) - Number(!!a.joined) || (b.last_at ?? 0) - (a.last_at ?? 0));
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('globe')}<h2>Pleinen</h2></header>
     <div class="tkpanel" id="plAll">
       <p class="small">Pleinen zijn de kanalen van de scene: per regio, genre, instrument of onderwerp. Alleen voor wie is ingelogd. Je praat als <b>${esc(hat(app.me!.name, app.me!.workspace.name))}</b> (de band van dit tabblad), met je foto uit die band (of het bandlogo als je als band post); je andere bands blijven onzichtbaar.${full() ? '' : ' Als aanhang zie je de pleinen die ook voor de aanhang open staan.'}</p>
       ${digest?.ok && digest.j.on ? `<section class="pldigest" id="plDigest"><h3>Uit je pleinen, deze week</h3>${digest.j.pleinen.length ? digest.j.pleinen.map(x => `<div><a href="/overleg/plein/${x.id}"><b>${esc(x.title)}</b></a><ul>${x.lines.map(l => `<li class="small"><b>${esc(l.by)}</b>: ${esc(l.text)}</li>`).join('')}</ul></div>`).join('') : '<p class="small">Deze week niets nieuws in de pleinen waar je meedoet.</p>'}</section>` : ''}
-      ${d.pleinen.length ? byKind(d.pleinen).map(([g, ps]) => `<h3>${esc(g)}</h3><ul class="tkcards">${ps.map(card).join('')}</ul>`).join('') : '<p>Nog geen pleinen. De beheerder zet de eerste klaar.</p>'}
+      ${d.pleinen.length ? byKind(d.pleinen).map(([g, ps]) => `<h3>${esc(g)}</h3><ul class="tkcards">${order(ps).map(card).join('')}</ul>`).join('') : '<p>Nog geen pleinen. De beheerder zet de eerste klaar.</p>'}
       ${lid ? proposeHtml(d) : ''}
-      ${prefsHtml(d.prefs)}
+      <p class="small" id="plRustLink">${icon('bell')} Stille uren en het weekoverzicht “Uit je pleinen”: <a href="/ik/instellingen#plRustH">Ik → Instellingen → Meldingen</a>.</p>
     </div>`;
   const root = $('plAll');
   root.onclick = async e => {
@@ -114,7 +127,6 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
   root.onchange = e => {
     const t = e.target as HTMLElement;
     if (t.matches('#plKind')) { const reg = document.getElementById('plRegion'); if (reg) reg.hidden = (t as HTMLSelectElement).value !== 'regio' }
-    if (t.closest('#plPrefs')) savePrefs();
   };
   root.onsubmit = async e => {
     const f = e.target as HTMLFormElement;
@@ -130,10 +142,12 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
   };
 }
 
+/** A lid's proposals, then the form behind *Plein voorstellen* (folded). */
 function proposeHtml(d: Data): string {
-  return `<h3>Een plein voorstellen</h3>
+  return `${d.proposals.length ? '<h3>Jullie voorstellen</h3>' : ''}
     ${d.proposals.length ? `<ul class="tkcards" id="plMine">${d.proposals.map(p => `<li data-prop="${p.id}"><span class="grow"><b>${esc(p.title)}</b> <span class="small">${p.state === 'voorgesteld' ? 'wacht op de beheerder' : `afgewezen${p.note ? `: ${esc(p.note)}` : ''}`}</span>${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span>
       ${p.state === 'voorgesteld' ? `<span class="acts"><button class="sm" data-pa="editprop" data-id="${p.id}">${icon('pencil')} Bewerken</button></span>` : ''}</li>`).join('')}</ul>` : ''}
+    <details id="plProposeBox"><summary>${icon('plus')} Plein voorstellen</summary>
     <form class="form" id="plPropose">
       <p class="small">Namens je band. Een beheerder keurt het goed; jouw band beheert het plein en jij bent de eerste moderator.</p>
       <div class="field-pair">
@@ -144,16 +158,32 @@ function proposeHtml(d: Data): string {
       <label class="field"><span>Waarover (kort)</span><input name="about" maxlength="280"></label>
       <fieldset class="field"><legend>Voor wie</legend><div class="checks">
         ${Object.entries(AUDIENCE).map(([k, [l, tip]], i) => `<label class="check"><input type="radio" name="aud" value="${k}"${i ? '' : ' checked'}><span>${esc(l)}<span class="small">${esc(tip)}</span></span></label>`).join('')}</div></fieldset>
-      <div class="actions"><button class="pri">Voorstellen</button></div></form>`;
+      <div class="actions"><button class="pri">Voorstellen</button></div></form></details>`;
 }
 
 function prefsHtml(p: Prefs): string {
   const hours = (sel: number) => Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === sel ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
-  return `<h3>Rust</h3><form class="form" id="plPrefs" onsubmit="return false">
+  return `<form class="form" id="plPrefs" onsubmit="return false">
     <label class="check"><input type="checkbox" name="quiet"${p.quiet ? ' checked' : ''}><span>Stille uren<span class="small">Noemt of antwoordt iemand je in een plein, dan hoor je het pas daarna.</span></span></label>
     <div class="field-pair hours"><label class="field"><span>Van</span><select name="from">${hours(p.from)}</select></label><label class="field"><span>Tot</span><select name="to">${hours(p.to)}</select></label></div>
-    <label class="check"><input type="checkbox" name="digest"${p.digest ? ' checked' : ''}><span>Weekoverzicht “Uit je pleinen”<span class="small">Bovenaan deze pagina: wat er deze week gezegd is in de pleinen waar je meedoet. Zonder getallen.</span></span></label>
+    <label class="check"><input type="checkbox" name="digest"${p.digest ? ' checked' : ''}><span>Weekoverzicht “Uit je pleinen”<span class="small">Bovenaan Overleg → Pleinen: wat er deze week gezegd is in de pleinen waar je meedoet. Zonder getallen.</span></span></label>
   </form>`;
+}
+
+const pad = (h: number) => String(h).padStart(2, '0') + ':00';
+const rustValue = (p: Prefs) => esc([p.quiet ? `Stil ${pad(p.from)}–${pad(p.to)}` : 'Geen stille uren', p.digest ? 'weekoverzicht' : ''].filter(Boolean).join(' · '));
+/** Ik → Instellingen → Meldingen: the pleinen's quiet hours and weekly
+ *  overview, as one settings row (they used to sit under the pleinen list). */
+export async function drawPleinRust() {
+  const box = document.getElementById('ikPleinRow');
+  if (!box) return;
+  if (!data && !(await loadPleinen())) return;
+  const d = data;
+  if (!d || !box.isConnected || (!full() && !d.pleinen.length)) return; // aanhang without a plein open to them: nothing to quiet
+  const p = d.prefs;
+  const html = row({ id: 'pleinrust', label: 'Pleinen: stille uren en weekoverzicht', labelId: 'plRustH', value: rustValue(p), valueId: 'plRustV', words: 'pleinen rust stille uren weekoverzicht uit je pleinen digest', editor: prefsHtml(p) });
+  if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html }
+  box.onchange = e => { if ((e.target as HTMLElement).closest('#plPrefs')) void savePrefs() };
 }
 
 async function savePrefs() {
@@ -163,10 +193,10 @@ async function savePrefs() {
   const body: Prefs = { quiet: el('quiet').checked, from: +el('from').value, to: +el('to').value, tz: -new Date().getTimezoneOffset(), digest: el('digest').checked };
   const r = await api<Prefs>('PUT', '/api/pleinen/prefs', body);
   if (!r.ok) { toast('Bewaren lukte niet.'); return }
-  const had = data?.prefs.digest;
   if (data) data.prefs = r.j;
   toast('Bewaard.', 2000, 'nod');
-  if (had !== r.j.digest) { const main = document.querySelector<HTMLElement>('#vTalk .tkmain'); if (main) showPleinen(main, redrawSide) }
+  const v = document.getElementById('plRustV'); // the row's value follows; the open editor stays as it is
+  if (v) v.innerHTML = rustValue(r.j);
 }
 
 async function join(id: number, on: boolean, then: () => void) {

@@ -1,0 +1,30 @@
+source taps · meter 3/4 (Time:)
+--- text
+Title: Wals voor de buren
+Artist: De Testband
+Time: 3/4
+
+[Intro]
+| C | G7 | C | F |
+
+[Couplet]
+C                G7
+wij draaien rond in de keuken
+G7               C
+de pan op het vuur en de ketel
+
+[Slot]
+| F | C | G7 | C |
+
+--- edits
+rows 5-5 chords Waarschijnlijk · tik ontbrak hier
+  0:0 @2.00 Zeker 1.00 getikt
+  0:4 @3.50 Zeker 1.00 getikt
+  0:9 @5.00 Waarschijnlijk 0.75 tik ontbrak hier
+  0:13 @6.50 Zeker 1.00 getikt
+rows 14-14 chords Waarschijnlijk · tempo zakt aan het eind
+  0:0 @14.00 Zeker 1.00 getikt
+  0:4 @15.50 Zeker 1.00 getikt
+  0:8 @17.10 Waarschijnlijk 0.75 tempo zakt aan het eind
+  0:13 @18.80 Waarschijnlijk 0.75 tempo zakt aan het eind
+--- notes

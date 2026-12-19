@@ -2,11 +2,13 @@
 // offers it (Beheer → Zoekdiensten → Spotify):
 //   Ik → Instellingen → Diensten   link, unlink, expiry (this file: spotifyHtml/wireSpotify)
 //   Setlijst → Meer, Werklijst     Naar Spotify: a private playlist (openSpotifyPlaylist)
-// The server keeps the tokens and talks to Spotify; the page only ever sees
-// dates, states and the playlist's public link.
+//   Meespelen                      whole songs (askWholeSongs; player.ts, spotifyplay.ts)
+// The server keeps the refresh token and talks to Spotify; the page sees
+// dates, states, the playlist's public link and, for the Web Playback SDK
+// only, a short-lived access token it keeps in memory.
 
 import { t } from './i18n.ts';
-import { api, app, esc, toast, uid, modal, type ApiRes } from './core.ts';
+import { api, app, esc, toast, uid, modal, settings, setSetting, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { row, reveal } from './settingsui.ts';
@@ -29,10 +31,15 @@ function style() {
   document.head.append(el);
 }
 
-/** Ask for the link: a fresh session first, then Spotify's own consent screen. */
-export async function startSpotifyLink(): Promise<void> {
-  let r = await api<{ url: string; seats_full?: boolean; unavailable?: boolean }>('POST', '/api/spotify/link');
-  if (r.status === 403 && (r.j as any)?.reauth) { if (!await reauth()) return; r = await api('POST', '/api/spotify/link') }
+/**
+ * Ask for the link: a fresh session first, then Spotify's own consent screen.
+ * feature 'play' asks for whole songs (the play scopes) and comes back to
+ * `back`, the page the member was on.
+ */
+export async function startSpotifyLink(feature?: 'play', back?: string): Promise<void> {
+  const body = feature ? { feature, back } : undefined;
+  let r = await api<{ url: string; seats_full?: boolean; unavailable?: boolean }>('POST', '/api/spotify/link', body);
+  if (r.status === 403 && (r.j as any)?.reauth) { if (!await reauth()) return; r = await api('POST', '/api/spotify/link', body) }
   if (r.ok && r.j.url) { location.assign(r.j.url); return }
   toast(r.j?.seats_full ? 'Alle plekken voor Spotify op deze server zijn bezet. Vraag de beheerder.'
     : r.j?.unavailable ? 'Spotify is op deze server nu niet beschikbaar.' : 'Koppelen lukt nu niet. Probeer het later opnieuw.', 7000);
@@ -44,7 +51,34 @@ const RESULT: Record<string, [string, 'sing' | undefined]> = {
   vol: ['Alle plekken voor Spotify op deze server zijn bezet. Vraag de beheerder.', undefined],
   geweigerd: ['Koppelen geannuleerd. Er is niets bewaard.', undefined],
   fout: ['Koppelen met Spotify lukte niet. Probeer het later opnieuw.', undefined],
+  spelen: ['Hele nummers via je Spotify staan aan. Druk op afspelen.', 'sing'],
+  'spelen-geweigerd': ['Geen toestemming gegeven. De speler speelt fragmenten; aanzetten kan later in Ik → Instellingen.', undefined],
 };
+
+/** The link's state for the dock: loaded once per page, refreshed by Instellingen. */
+let asked: Promise<Status | null> | null = null;
+export function spotifyStatus(): Promise<Status | null> {
+  if (status) return Promise.resolve(status);
+  if (!app.me?.spotify) return Promise.resolve(null);
+  asked ??= api<Status>('GET', '/api/spotify', undefined, true).then(r => { if (r.ok) status = r.j; asked = null; return r.ok ? r.j : null });
+  return asked;
+}
+/** Whole songs granted (the play scopes). */
+export const playGranted = (s: Status | null) => !!s?.features?.includes('play');
+/** Linked now (Instellingen shows the whole-songs rows then). */
+export const spotifyLinked = () => status?.state === 'linked';
+
+const CONSENT = 'Akkoord vraagt Spotify om muziek af te spelen in deze browser en op je eigen Spotify-apparaten. Daarvoor moet je bij Spotify ook je naam en e-mailadres laten zien; Akkoord vraagt die nooit op en bewaart niets van Spotify. Werkt alleen met Spotify Premium.';
+
+/** Zet Hele nummers aan: the switch on, and Spotify's consent for the play scopes when it is still missing. */
+export async function askWholeSongs(): Promise<void> {
+  if (!settings.spPlay) setSetting('spPlay', true);
+  const s = await spotifyStatus();
+  if (s?.state === 'linked' && playGranted(s)) { toast('Hele nummers via je Spotify staan aan. Druk op afspelen.', 5000, 'sing'); return }
+  const ok = await modal({ title: 'Hele nummers via je Spotify', ok: 'Naar Spotify', note: CONSENT });
+  if (!ok) return;
+  await startSpotifyLink('play', location.pathname);
+}
 
 /** Back from Spotify (/ik/instellingen?spotify=…): say how it went, once. */
 export function spotifyReturn() {
@@ -63,12 +97,15 @@ export function spotifyHtml(): string {
   style();
   const seats = s.seats ? `${Math.max(0, s.seats.total - s.seats.used)} van ${s.seats.total} vrij` : '';
   const share = `<details class="spshare"><summary class="small">Wat deelt Akkoord met Spotify?</summary>
-    <p class="small">Alleen de naam van een afspeellijst die jij ziet en kiest, en de Spotify-nummers die al bij jullie liedjes staan. Nooit teksten, akkoorden, bandnamen of leden. Akkoord bewaart je koppeling versleuteld en kan alleen privé-afspeellijsten maken.</p></details>`;
+    <p class="small">Alleen de naam van een afspeellijst die jij ziet en kiest, de Spotify-nummers die al bij jullie liedjes staan en, bij hele nummers, waar in het nummer je bent. Nooit teksten, akkoorden, bandnamen of leden. Akkoord bewaart je koppeling versleuteld, kan alleen privé-afspeellijsten maken en bewaart niets van wat Spotify terugstuurt (geen naam, e-mailadres of apparaten).</p></details>`;
   let body: string;
   if (s.state === 'linked') {
     const left = s.expires_at ? Math.ceil((s.expires_at - Date.now() / 1000) / 86400) : 99;
     body = `<p data-sp-state="linked"><b>Gekoppeld</b> <span class="small">sinds ${esc(day(s.linked_at))}</span></p>
-      <p class="small">Gebruikt voor: ${s.features?.includes('playlists') ? 'afspeellijsten maken' : 'nog niets'}.</p>
+      <p class="small">Gebruikt voor: ${[s.features?.includes('playlists') ? 'afspeellijsten maken' : '', playGranted(s) ? 'hele nummers afspelen' : ''].filter(Boolean).join(' en ') || 'nog niets'}.</p>
+      <p class="small" data-sp-play>${playGranted(s)
+        ? 'Hele nummers spelen via je eigen Spotify (Premium): hier in de browser of op je Spotify-app. Kies hieronder hoe.'
+        : `Hele nummers spelen via je eigen Spotify (Premium) als je dat aanzet. Akkoord vraagt Spotify daar eerst toestemming voor. <button class="sm" data-sp="play">Zet Hele nummers aan</button>`}</p>
       ${left <= 14 ? `<p class="small" data-sp-soon>Verloopt over ${left} dag${left === 1 ? '' : 'en'}. Spotify vraagt elk half jaar opnieuw toestemming. <button class="sm" data-sp="link">Vernieuwen</button></p>` : ''}
       ${share}
       <div class="row"><button data-sp="unlink">Ontkoppelen</button><a class="small" href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener noreferrer">Ook bij Spotify intrekken ${icon('open')}</a></div>`;
@@ -99,6 +136,7 @@ export function wireSpotify(root: HTMLElement, redraw: () => void) {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sp]');
     if (!b) return;
     if (b.dataset.sp === 'link') { b.disabled = true; await startSpotifyLink(); b.disabled = false; return }
+    if (b.dataset.sp === 'play') { await askWholeSongs(); return }
     if (b.dataset.sp === 'unlink') {
       const ok = await modal({ title: 'Spotify ontkoppelen?', ok: 'Ontkoppelen',
         note: 'Akkoord vergeet je Spotify-koppeling en de afspeellijsten die het voor je bijhield. De afspeellijsten zelf blijven in Spotify staan. Wil je Akkoord ook bij Spotify de toegang ontnemen? Dat doe je op spotify.com bij Apps.' });

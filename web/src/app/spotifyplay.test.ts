@@ -1,0 +1,72 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { plan, next, reasonOf, sdkReason, previewOffer, viaLine, fallbackNote, Interp, type PlayCtx } from './spotifyplay.ts';
+
+const ON: PlayCtx = { linked: true, granted: true, on: true, pref: 'auto', mobile: false, track: true };
+
+test('plan: the embed only, unless linked, granted, switched on and a track', () => {
+  assert.deepEqual(plan(ON), ['sdk', 'connect', 'embed']);
+  for (const k of ['linked', 'granted', 'on', 'track'] as const) assert.deepEqual(plan({ ...ON, [k]: false }), ['embed'], k);
+});
+
+test('plan: the device choice, and Automatisch on a phone', () => {
+  assert.deepEqual(plan({ ...ON, pref: 'browser' }), ['sdk', 'connect', 'embed']);
+  assert.deepEqual(plan({ ...ON, pref: 'app' }), ['connect', 'embed']);
+  assert.deepEqual(plan({ ...ON, mobile: true }), ['connect', 'embed']);
+  assert.deepEqual(plan({ ...ON, mobile: true, pref: 'browser' }), ['sdk', 'connect', 'embed']);
+});
+
+test('next: SDK → Connect → embed; no Premium or consent goes straight to the embed', () => {
+  const p = plan(ON);
+  assert.deepEqual(next(p, 'sdk', 'sdk'), ['connect', 'embed']);
+  assert.deepEqual(next(next(p, 'sdk', 'sdk'), 'connect', 'down'), ['embed']);
+  assert.deepEqual(next(p, 'sdk', 'premium'), ['embed']);
+  assert.deepEqual(next(p, 'sdk', 'consent'), ['embed']);
+  assert.deepEqual(next(p, 'connect', 'relink'), ['embed']);
+  assert.deepEqual(next(['embed'], 'embed', 'down'), ['embed']);
+});
+
+test('next: no active device keeps Connect (open Spotify, then again)', () => {
+  assert.deepEqual(next(['connect', 'embed'], 'connect', 'device'), ['connect', 'embed']);
+});
+
+test('reasonOf and sdkReason: server keys and SDK events', () => {
+  assert.equal(reasonOf({ error: 'premium', premium: true }, 403), 'premium');
+  assert.equal(reasonOf({ device: true }, 409), 'device');
+  assert.equal(reasonOf(null, 0), 'down');
+  assert.equal(reasonOf({}, 502), 'unknown');
+  assert.equal(sdkReason('account_error'), 'premium');
+  assert.equal(sdkReason('authentication_error'), 'consent');
+  assert.equal(sdkReason('initialization_error'), 'sdk');
+});
+
+test('previewOffer: link first, then the switch, then the consent', () => {
+  const s = { enabled: true, state: 'none', granted: false, on: true, track: true };
+  assert.equal(previewOffer(s), 'link');
+  assert.equal(previewOffer({ ...s, state: 'expired' }), 'link');
+  assert.equal(previewOffer({ ...s, state: 'linked', on: false }), 'switch');
+  assert.equal(previewOffer({ ...s, state: 'linked' }), 'grant');
+  assert.equal(previewOffer({ ...s, state: 'linked', granted: true }), '');
+  assert.equal(previewOffer({ ...s, enabled: false }), '');
+  assert.equal(previewOffer({ ...s, track: false }), '');
+});
+
+test('viaLine and fallbackNote: plain Dutch', () => {
+  assert.equal(viaLine('sdk'), 'Speelt via Spotify in deze browser');
+  assert.equal(viaLine('connect', 'Testtelefoon'), 'Speelt via Spotify op Testtelefoon');
+  assert.match(fallbackNote('premium'), /Premium/);
+});
+
+test('Interp: runs on between polls, a seek holds against an older answer', () => {
+  let now = 0;
+  const c = new Interp(() => now);
+  c.poll(10, true, 0);
+  now = 500; assert.equal(c.time(), 10.5);
+  c.set(60, true, 1500);
+  c.poll(11, true, 400); // asked before the seek: ignored
+  assert.equal(c.time(), 60);
+  now = 2500; c.poll(62, true, 2100);
+  assert.equal(c.time(), 62);
+  c.poll(62, false, 2600); now = 4000;
+  assert.equal(c.time(), 62);
+});

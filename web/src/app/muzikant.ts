@@ -6,10 +6,10 @@ import { viewSwitch } from './regionmap.ts';
 // "Foto tonen" the member picture of the first band on the card (served by a
 // card-scoped route, never an account-level picture); other bands only when ticked.
 
-import { $, api, bp, esc, toast } from './core.ts';
+import { $, api, app, bp, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
-import { avatarColor, initials } from './avatar.ts';
-import { regionOptions, loadRegions } from './regions.ts';
+import { avatarColor, avatarUrl, initials } from './avatar.ts';
+import { regionOptions, regionName, loadRegions } from './regions.ts';
 import { reportButton } from './report.ts';
 import { followButton } from './volgen.ts';
 import { playedHint } from './samen.ts';
@@ -21,13 +21,14 @@ export interface PublicCard { id: number; name: string; instruments: string[]; r
 interface MyCard { on: boolean; name: string; instruments: string[]; region: string; genres: string[]; availability: string; about: string; bands: number[]; photo: boolean }
 
 /** A card as others see it (the photo when ticked, else initials). */
-export function musicianCard(c: PublicCard) {
-  const facts = [c.instruments.join(', '), c.region_name, c.genres.join(', ')].filter(Boolean).join(' · ');
-  return `<div class="mkcard" data-card="${c.id}">${c.photo ? `<img class="av mkav" src="${esc(bp(c.photo))}" alt="" width="40" height="40" style="--s:40px" decoding="async" draggable="false">`
-    : `<span class="av mkav" aria-hidden="true" style="--s:40px;--av:${avatarColor(-1000 - c.id)}">${esc(initials(c.name))}</span>`}
-    <span class="grow"><b>${esc(c.name)}</b>${c.mine ? ' <span class="small">(jij)</span>' : ''}${playedHint(c.played_with)}${facts ? `<br><span class="small">${esc(facts)}</span>` : ''}
-    ${c.availability ? `<br><span class="small">${icon('calendar')} ${esc(c.availability)}</span>` : ''}${c.about ? `<br><span class="small">${esc(c.about)}</span>` : ''}
-    ${c.bands.length ? `<br><span class="small">Speelt in ${c.bands.map(b => `<a href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span>${c.mine ? '' : `<span class="acts">${followButton('card', c.id, !!c.followed, c.name)}${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}</span>`}</div>`;
+export function musicianCard(c: PublicCard, preview = false) {
+  const chips = [...c.instruments.map(x => `<span>${esc(x)}</span>`), c.region_name ? `<span class="mkreg">${esc(c.region_name)}</span>` : ''].join('');
+  return `<div class="mkcard" data-card="${c.id}">${c.photo ? `<img class="av mkav" src="${esc(preview ? c.photo : bp(c.photo))}" alt="" width="48" height="48" style="--s:48px" decoding="async" draggable="false">`
+    : `<span class="av mkav" aria-hidden="true" style="--s:48px;--av:${avatarColor(-1000 - c.id)}">${esc(initials(c.name))}</span>`}
+    <span class="grow"><b>${esc(c.name)}</b>${c.mine ? ' <span class="small">(jij)</span>' : ''}${playedHint(c.played_with)}
+    ${chips ? `<span class="mkchips">${chips}</span>` : ''}${c.genres.length ? `<span class="small mkline">${esc(c.genres.join(', '))}</span>` : ''}
+    ${c.availability ? `<span class="small mkline">${icon('calendar')} ${esc(c.availability)}</span>` : ''}${c.about ? `<span class="small mkline">${esc(c.about)}</span>` : ''}
+    ${c.bands.length ? `<span class="small mkline">Speelt in ${c.bands.map(b => `<a href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span>${c.mine || preview ? '' : `<span class="acts">${followButton('card', c.id, !!c.followed, c.name)}${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}</span>`}</div>`;
 }
 
 /** The list for a social place: every card that is on. */
@@ -50,6 +51,7 @@ export async function showCardEditor() {
   const c = r.j.card, bands = r.j.bands;
   el.innerHTML = `<section id="ivQuestions" hidden></section><h2>Muzikantkaart</h2>
     <p class="small">Eén kaart voor jou, los van je bands: wat je speelt, waar en wanneer je kunt. Andere muzikanten op deze server (ingelogd) zien hem onder Scene → Muzikanten. Standaard staat hij uit. Hij toont je beginletters (of je foto, als je dat aanvinkt) en alleen de bands die je hieronder aanvinkt.</p>
+    <div class="mkpreview" id="mkPreview" aria-live="polite"></div>
     <form id="mkForm" class="form">
       <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>Mijn Muzikantkaart laten zien<span class="small">Uit: niemand ziet hem.</span></span></label>
       <div class="field-pair">
@@ -69,6 +71,19 @@ export async function showCardEditor() {
     <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="rpOwnBox" hidden></section>
     <section id="mkPrikbord" class="mkprik" hidden></section>`;
+  // The card as others see it, kept in step with the form (never saved by itself).
+  const f0 = $<HTMLFormElement>('mkForm');
+  const preview = () => {
+    const v = (n: string) => (f0.elements.namedItem(n) as HTMLInputElement).value, on = $<HTMLInputElement>('mkOn').checked;
+    const ticked = [...f0.querySelectorAll<HTMLInputElement>('[name=band]:checked')].map(x => +x.value);
+    const me = app.me, photo = $<HTMLInputElement>('mkPhoto').checked && ticked.length && me?.avatar && me.workspace.id === ticked[0] ? bp(avatarUrl(me.id, me.avatar)) : '';
+    const card: PublicCard = { id: 0, name: v('name').trim() || '…', instruments: list(v('instruments')), region_name: regionName(v('region')), genres: list(v('genres')), availability: v('availability'), about: v('about'),
+      bands: bands.filter(b => ticked.includes(b.id)), mine: true, photo: photo || undefined };
+    $('mkPreview').innerHTML = `<p class="small">${icon(on ? 'eye' : 'lock')} ${on ? 'Zo zien andere muzikanten je kaart' : 'Zo zou je kaart eruitzien. Hij staat uit: niemand ziet hem.'}</p>${musicianCard(card, true)}`;
+  };
+  f0.addEventListener('input', preview);
+  f0.addEventListener('change', preview);
+  preview();
   showQuestions($('ivQuestions'));
   showOptIn($('ivOptIn'), c.instruments);
   tunebook($('rpOwnBox'));

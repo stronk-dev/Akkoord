@@ -142,9 +142,24 @@ try {
   check(await B.until(`return document.querySelector('#inspB .tkp')?.textContent.includes('1 van 2 gestemd')&&!document.querySelector('#inspB [data-a=apply]')`), 'add: 1 of 2, nothing to apply yet');
   await A.send('Page.bringToFront');
   check(await A.until(`return [...document.querySelectorAll('#bTalk .tkrow')].some(r=>r.textContent.includes('Vlinder'))`), 'live: the proposal is listed for A');
-  await A.ev(`[...document.querySelectorAll('#bTalk .tkrow')].find(r=>r.textContent.includes('Vlinder')).click()`);
+  // In the list (U56 #12): a tally bar with words and counts, the faces of who
+  // has not voted yet, and the vote buttons on the row itself.
+  const vl = `[...document.querySelectorAll('#bTalk li.tkpl')].find(l=>l.textContent.includes('Vlinder'))`;
+  await A.go('/overleg/onderwerpen'); // the list alone, without the inspector over it
+  const poll = await A.until(`const l=${vl};const w=l?.querySelector('.tkbarw')?.textContent.replace(/\\s+/g,' ');return l&&w&&{w,bar:l.querySelectorAll('.tkbar i').length,faces:l.querySelectorAll('.tkwait .av').length,who:l.querySelector('.tkwaitw')?.textContent,btn:l.querySelectorAll('.tkquick [data-vote]').length,label:l.querySelector('.tkbar')?.getAttribute('aria-label')}`);
+  check(poll && /Ja 1/.test(poll.w) && /Nee 0/.test(poll.w) && /Nog niet 1/.test(poll.w) && poll.bar === 2 && poll.faces === 1 && /jij/.test(poll.who) && poll.btn === 3 && /Ja 1/.test(poll.label), 'list: tally in words, who has not voted, vote buttons on the row', poll);
+  const E2E_SHOTS = process.env.E2E_SHOTS;
+  if (E2E_SHOTS) {
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await A.size(w, h); await A.ev(`${vl}.scrollIntoView({block:'center'})`); await sleep(300);
+      await A.shot(`${E2E_SHOTS}/u60-votes-${w}.png`);
+    }
+    await A.size(1280, 900);
+  }
+  await A.ev(`${vl}.querySelector('.tkquick [data-vote=ja]').click()`);
+  check(await A.until(`const l=${vl};return l&&l.querySelector('.tkst')?.textContent==='Aangenomen'&&!l.querySelector('.tkwait')&&l.querySelector('.tkquick [data-vote=ja]')?.getAttribute('aria-pressed')==='true'`), 'list: voting from the row counts at once, nobody left to vote');
+  await A.ev(`${vl}.querySelector('.tkrow').click()`);
   await A.until(`return !!document.querySelector('#inspB .tkp [data-vote=ja]')`);
-  await A.click('#inspB .tkp [data-vote=ja]');
   check(await A.until(`return document.querySelector('#inspB .tkp .tkst')?.textContent==='Aangenomen'&&document.querySelectorAll('#inspB .tkvote:first-child .tkwho .av').length===2`), 'add: accepted, who voted ja shown with avatars');
   const before = (await call(A, 'GET', '/api/songs')).j.length;
   check(!(await call(A, 'GET', '/api/songs')).j.some(s => s.title === 'Vlinder'), 'add: nothing happened by itself');
@@ -192,6 +207,15 @@ try {
   await call(B, 'POST', `/api/convs/${alg}/messages`, { text: 'zonder vermelding' });
   check(await A.until(`return !!document.querySelector('#tAllRead')`), 'read: Overleg offers Alles gelezen when something is unread');
   check(await A.until(`return !!document.querySelector('#vTalk .tch[href$="/overleg/${alg}"] .udot')&&!document.querySelector('#tTopics .udot')`), 'read: an unread channel is its own dot, not Onderwerpen\'s');
+  // The inbox (U56 #3): who wrote last (a face), the first line, when, and the
+  // unread count; newest first.
+  await A.go('/overleg/inbox');
+  const ix = await A.until(`const r=document.querySelector('#talkIndex .jdrow.tkix');return r&&r.textContent.includes('Algemeen')&&{face:!!r.querySelector('.av'),n:r.querySelector('.tkixn')?.textContent,line:r.querySelector('.tkixl')?.textContent,time:r.querySelector('time')?.textContent,unread:r.classList.contains('unread')}`);
+  check(ix && ix.face && ix.n === '1' && ix.line === 'Bas: zonder vermelding' && ix.time && ix.unread, 'inbox: face, unread count, first line and time on the newest row', ix);
+  if (process.env.E2E_SHOTS) {
+    for (const [w, h] of [[390, 844], [1440, 900]]) { await A.size(w, h); await sleep(300); await A.shot(`${process.env.E2E_SHOTS}/u60-inbox-${w}.png`) }
+    await A.size(1280, 900);
+  }
   await A.click('#tAllRead');
   check(await A.until(`return (${'async()=>{' + chUnread + '}'})().then(n=>n===0)&&!document.querySelector('#tAllRead')&&!document.querySelector('[data-nav=overleg]').classList.contains('tkunread')`), 'read: Overleg Alles gelezen clears every dot');
   if (process.env.SHOTS) { await A.shot(process.env.SHOTS + '/song.png'); await B.ev(`document.getElementById('bTalk').scrollIntoView()`); await B.click('#bTalk .tkrow'); await B.until(`return !!document.querySelector('#inspB .tkh')`); await B.shot(process.env.SHOTS + '/band.png') }

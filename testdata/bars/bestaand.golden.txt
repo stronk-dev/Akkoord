@@ -1,0 +1,27 @@
+source tempo · meter 4/4 (Time:)
+--- text
+Title: Al Ingedeeld
+Artist: De Testband
+Tempo: 120
+Time: 4/4
+
+[Intro @0:00]
+| C | G | Am | F |
+
+[Brug @0:08]
+| C | G | Am |
+
+[Tussenspel @0:16]
+C (stop) G
+
+[Slot @0:20]
+| C | G |
+
+--- edits
+rows 15-15 chords Waarschijnlijk · geteld uit Tempo en zangtijden
+  0:0 @20.00 Waarschijnlijk 0.50 geteld uit Tempo en zangtijden
+  0:4 @22.00 Waarschijnlijk 0.50 geteld uit Tempo en zangtijden
+--- notes
+row 6 Zeker: heeft al maatstrepen
+row 9 Nakijken: bestaande maatstrepen wijken af van de tellen
+row 12 Nakijken: opmerking op de regel: zelf indelen

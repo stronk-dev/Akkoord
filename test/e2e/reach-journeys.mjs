@@ -98,8 +98,9 @@ export const JOURNEYS = c => {
       steps: [...sessions, T('Bekijken', { sel: '[data-sa=view]' })], goal: see('beoordel|Goed|Afronden|takes', { in: '.view.active' }) }),
     J('lid-inbox', 'lid', 'daily', 'phone', 'Who wrote to me?', { home: 'Overleg → Inbox',
       steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('a[href="/overleg/inbox"]')]], goal: see('Algemeen|Onder de brug', { in: '.view.active' }) }),
-    J('lid-vote', 'lid', 'weekly', 'phone', 'Vote on an open proposal', { home: 'Overleg → Onderwerpen; Vandaag → Te doen',
-      steps: [nav('overleg'), tap('#tTopics')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tTopics')]], goal: see('Onder de brug', { in: '.view.active' }) }),
+    // U56 #12: the vote buttons sit on the proposal's row, so the vote is the last tap.
+    J('lid-vote', 'lid', 'weekly', 'phone', 'Vote on an open proposal', { home: 'Overleg → Onderwerpen; Vandaag → Te doen', act: true,
+      steps: [nav('overleg'), tap('#tTopics')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tTopics')]], goal: { sel: '#bTalk [data-thread][data-vote]' } }),
     J('lid-topic', 'lid', 'monthly', 'desk', 'Start a topic or proposal', { home: 'Overleg → Onderwerpen', act: true,
       steps: [nav('overleg'), tap('#tTopics')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tTopics')]], goal: see('Nieuw|onderwerp', { in: '.view.active', sel: 'button,a' }) }),
     J('lid-agenda', 'lid', 'weekly', 'desk', 'See all my appointments', { home: 'Ik → Agenda',
@@ -144,6 +145,7 @@ export const JOURNEYS = c => {
     J('lid-embed', 'lid', 'rare', 'desk', 'Stop embedded YouTube/Spotify players', { home: 'Ik → Instellingen', act: true,
       steps: inst('luisteren', 'f-embeds'), goal: '[data-set=embeds]' }),
     J('lid-spotify', 'lid', 'rare', 'desk', 'Link my Spotify account', { home: 'Ik → Instellingen', none: 'switched off on this server (an admin enables it in Beheer); the row is absent' }),
+    J('lid-spotify-whole', 'lid', 'once', 'phone', 'Hear the whole song instead of a 30 s Spotify preview', { home: 'Meespelen (the 30 s note: Zet Hele nummers aan)', none: 'needs a linked Spotify, switched off on this server; covered by spotify.mjs (1 tap from the note, then Spotify\'s consent)' }),
     J('lid-addsong', 'lid', 'monthly', 'desk', 'Add a new song', { home: 'Liedjes → Liedje toevoegen', act: true,
       steps: [...songs], goal: '#sAdd' }),
     J('lid-editsong', 'lid', 'monthly', 'desk', 'Edit the chords of a song', { home: 'Song → Bewerken', act: true,
@@ -167,7 +169,8 @@ export const JOURNEYS = c => {
     J('lid-grip', 'lid', 'weekly', 'phone', 'Look up how to play a chord', { home: 'Grepen',
       steps: [nav('grepen'), type('#gQ', 'F#m7')], goal: '#gQ' }),
     J('lid-drill', 'lid', 'weekly', 'phone', 'Drill the chord changes of a song', { home: 'Oefenen → Trainer (or song → Oefen deze grepen)', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), songMore], goal: '#sTrain' }),
+      // On a wide screen Oefen deze grepen sits in Liedacties (⋯, U56).
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), songMore, tap('#sInfo', { vp: 1440 })], goal: '#sTrain,#inspB [data-a=train]' }),
     J('lid-tuner', 'lid', 'weekly', 'phone', 'Tune my instrument', { home: 'Oefenen → Stemmen (U52)', act: true,
       steps: [nav('oefenen')], goal: '#prTune' }),
     J('lid-members', 'lid', 'monthly', 'desk', 'Who is in the band and who plays what?', { home: 'Band → Leden',
@@ -188,6 +191,13 @@ export const JOURNEYS = c => {
       steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('a[href="/overleg/inbox"]')]], goal: see('Gesprek|gesprekken', { in: '.view.active' }) }),
     J('lid-crewtasks', 'lid', 'monthly', 'phone', 'My tasks at gigs', { home: 'Vandaag → Te doen', act: true,
       none: 'not measurable here: the fixture gives Jules no crew task; with one, Vandaag → Te doen lists it (Ik lost its Mijn taken button in U43)' }),
+    // U56 batch B3: the Liedjes rows, the song bar's facts and Bronnen's takes.
+    J('lid-songs-state', 'lid', 'daily', 'phone', 'Which songs are ready, which need work, which have we not played in a while?', { home: 'Liedjes (each row: status word, played, takes, my leerlijst)',
+      steps: [...songs], goal: '#sList .sl-meta .stw' }),
+    J('lid-song-facts', 'lid', 'daily', 'phone', "A song's key, tempo, how often we played it and my part", { home: 'Song → the facts row under the header',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sFacts .fchip' }),
+    J('lid-source-pick', 'lid', 'weekly', 'desk', 'Which take do we learn from?', { home: 'Song → Bronnen (the reference on top, each take a mini waveform with its rating)',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn')], goal: '#sRecs li.sr-t .sr-wave svg, #sRecs li.sr-t .jbar' }),
     J('lid-sources', 'lid', 'weekly', 'desk', "Open a song's YouTube or Spotify source", { home: 'Song → Bronnen',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn')], goal: see('Bron|YouTube|Spotify|opnames', { in: '#insp,.pop' }) }),
     J('lid-follow', 'lid', 'rare', 'desk', 'Follow another band', { home: 'Scene → Bands → Volgen', act: true,
@@ -353,6 +363,9 @@ export const JOURNEYS = c => {
     // ---------------- plein moderator (Finn) ----------------
     J('mod-plein', 'moderator', 'weekly', 'desk', 'Open the plein I moderate', { home: 'Overleg → Pleinen',
       steps: [nav('overleg'), tap('#tPleinen')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tPleinen')]], goal: see('Utrecht', { in: '.view.active' }) }),
+    // U56 #20: the pleinen's quiet hours and weekly overview moved from the pleinen list to Instellingen.
+    J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for the pleinen', { home: 'Ik → Instellingen → Meldingen',
+      steps: inst('meldingen', 'pleinrust'), goal: '#plPrefs' }),
     J('mod-slow', 'moderator', 'rare', 'desk', 'Slow mode or the plein log', { home: 'the plein → its menu', act: true,
       steps: [nav('overleg'), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' })], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' })]], goal: { sel: 'select', t: '30 seconden' } }),
 

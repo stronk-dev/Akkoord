@@ -356,21 +356,25 @@ type PublicName struct {
 	Member int64    `json:"member"`
 	Name   string   `json:"name"`
 	Roles  []string `json:"roles,omitempty"`
+	Photo  int64    `json:"photo,omitempty"` // the picture's version when the member shows it and has one (0: initials)
 }
 
-// SetPublicName: member m shows (or hides) their own name on the public page.
-func (s *Store) SetPublicName(ctx context.Context, m Member, on bool) error {
+// SetPublicName: member m shows (or hides) their own name on the band page,
+// and with it, when photo, their band-member picture. Off removes both.
+func (s *Store) SetPublicName(ctx context.Context, m Member, on, photo bool) error {
 	if !on {
 		_, err := s.DB.ExecContext(ctx, `DELETE FROM band_page_names WHERE member_id = ?`, m.ID)
 		return err
 	}
-	_, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO band_page_names(member_id, workspace_id, at) VALUES (?,?,?)`, m.ID, m.Workspace.ID, nowMS())
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO band_page_names(member_id, workspace_id, at, photo) VALUES (?,?,?,?)
+		ON CONFLICT(member_id) DO UPDATE SET photo = excluded.photo`, m.ID, m.Workspace.ID, nowMS(), photo)
 	return err
 }
 
 // PublicNames lists the band's members who opted in (active lids and invallers only).
 func (s *Store) PublicNames(ctx context.Context, ws int64) ([]PublicName, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name FROM band_page_names n JOIN members m ON m.id = n.member_id
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, CASE WHEN n.photo THEN COALESCE(a.updated_at, 0) ELSE 0 END
+		FROM band_page_names n JOIN members m ON m.id = n.member_id LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE n.workspace_id = ? AND m.workspace_id = n.workspace_id AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller') ORDER BY m.id`, ws)
 	if err != nil {
 		return nil, err
@@ -378,7 +382,7 @@ func (s *Store) PublicNames(ctx context.Context, ws int64) ([]PublicName, error)
 	out := []PublicName{}
 	for rows.Next() {
 		var p PublicName
-		rows.Scan(&p.Member, &p.Name)
+		rows.Scan(&p.Member, &p.Name, &p.Photo)
 		out = append(out, p)
 	}
 	rows.Close()
@@ -397,11 +401,22 @@ func (s *Store) PublicNames(ctx context.Context, ws int64) ([]PublicName, error)
 	return out, nil
 }
 
-// ShowsName: did member m opt in?
-func (s *Store) ShowsName(ctx context.Context, m int64) bool {
+// PublicPhoto: the picture of a member of band ws who shows their name and
+// photo on the band page (ErrNotFound otherwise).
+func (s *Store) PublicPhoto(ctx context.Context, ws, memberID int64) (mime string, b []byte, version int64, err error) {
 	var ok bool
-	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM band_page_names WHERE member_id = ?)`, m).Scan(&ok)
-	return ok
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM band_page_names n JOIN members m ON m.id = n.member_id
+		WHERE n.member_id = ? AND n.workspace_id = ? AND n.photo AND m.workspace_id = n.workspace_id AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller'))`, memberID, ws).Scan(&ok)
+	if !ok {
+		return "", nil, 0, ErrNotFound
+	}
+	return s.Avatar(ctx, ws, memberID)
+}
+
+// ShowsName: did member m opt in to their name, and to their photo?
+func (s *Store) ShowsName(ctx context.Context, m int64) (name, photo bool) {
+	s.DB.QueryRowContext(ctx, `SELECT 1, photo FROM band_page_names WHERE member_id = ?`, m).Scan(&name, &photo)
+	return
 }
 
 // MayPublic: does the band's plan allow a public page?

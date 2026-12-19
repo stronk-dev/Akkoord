@@ -1,0 +1,18 @@
+Title: Zangtijden
+Artist: De Testband
+Tempo: 92
+Duration: 0:43
+Line times: 11.11 16.33
+Word times: 1fvhx7y:5020:0@0:2@330:7@980:9@1630:13@2280:15@2930:20@3590:22@4240 22cutk:5010:0@0:2@330:5@980:7@1630:15@2280:17@2930:19@3590
+
+[Intro @0:01]
+Am7 Dmaj7 Am7 E7sus4
+
+[Couplet 1]
+Am7               Dmaj7
+De stoep is warm, de lucht is grijs
+   Am7             E7sus4
+ik tel de druppels op de ruit
+
+[Solo @0:21.9]
+Am7 Dmaj7 Am7 E7sus4 Am7 Dmaj7 E7sus4

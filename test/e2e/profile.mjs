@@ -15,7 +15,7 @@ import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, INV3] = process.argv.slice(2);
 const DAY = '2026-12-05';
 const LYRIC = 'Zing de geheime regel van de nacht';
-const SHOTS = process.env.SHOTS; // optional folder for screenshots
+const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS; // optional folder for screenshots (the remote runner sets E2E_SHOTS)
 const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
 const req = (method, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:JSON.stringify(${JSON.stringify(body)})`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`;
 
@@ -144,7 +144,9 @@ try {
   await X.size(1280, 900);
   await X.go('/scene/bands/1');
   check(await X.until(`return /Utrecht e\\.o\\./.test(document.getElementById('tCardFacts')?.textContent)&&document.querySelector('#tCardLinks a[href^="https://open.spotify.com"]')&&document.querySelector('#tCardTakes ak-preview')`, 8000), 'another band sees region, links and the pinned take');
-  check(await X.text('#tCardFacts') === 'Utrecht e.o. · folk, americana', 'one summary for matching directory and band facts');
+  check(await X.ev(`return [...document.querySelectorAll('#tCardFacts span')].map(x=>x.textContent).join('|')`) === 'Utrecht e.o.|folk|americana', 'one set of chips for matching directory and band facts');
+  check(await X.ev(`return !!document.querySelector('#tCardLinks a[data-kind=spotify] svg')&&!!document.querySelector('#tCardGigs time b')&&!!document.querySelector('.bphero .blogo,.bphero .bpini')`), 'links with their icon, gigs as a timeline, a hero with logo or initials');
+  check(await X.ev(`return !document.getElementById('tCardFaces')&&!document.querySelector('[src*="/members/"]')`), 'no members on the card before anyone opts in');
   // In a multi-window run Chromium defers media loading for hidden listeners.
   await X.send('Page.bringToFront');
   await X.send('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -155,6 +157,43 @@ try {
   await listenShots(X,'bandcard','#tCardTakes ak-preview');
   await X.click('#scTabs a[data-tab=agenda]');
   check(await X.until(`return !!document.querySelector('#scAgenda')&&!document.querySelector('#recAudio').hasAttribute('src')`),'leaving the band card clears its preview');
+
+  // ----- Wie spelen er: a member's own name and photo (band leader, 19 Dec: "my photo isn't even on the public band page?") -----
+  await A.send('Page.bringToFront');
+  const annaId = await A.ev(`return (await (await fetch('/api/me')).json()).id`);
+  check(await A.ev(`const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle='#2a7';g.fillRect(0,0,64,64);
+    const b=await new Promise(r=>c.toBlob(r,'image/png'));return (await fetch('/api/members/${annaId}/avatar',{method:'PUT',headers:{'Content-Type':'image/png','X-Akkoord':'1'},body:b})).ok`), 'Anna has a band picture');
+  await A.go('/band/bandpagina');
+  check(await A.until(`return document.querySelector('#bpName:not(:checked)')&&document.querySelector('#bpPhoto:disabled')`, 8000), 'the photo tick waits for the name');
+  await A.click('#bpName');
+  check(await A.until(`return document.querySelector('#bpPhoto:enabled:not(:checked)')`), 'name on: the photo can be ticked');
+  await A.click('#bpPhoto');
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.my_name&&d.my_photo`), 'name and photo on');
+  if (SHOTS) { await A.ev(`document.getElementById('bpWho').scrollIntoView({block:'start'})`); await sleep(200); await A.shot(`${SHOTS}/bp-who-editor.png`) }
+  await visit(V, url);
+  check(await V.until(`const i=document.querySelector('#names img.face');return i&&i.complete&&i.naturalWidth>0&&i.src.includes('/member/${annaId}/photo')&&/Anna/.test(document.getElementById('names').textContent)&&!!document.querySelector('.faces img')`), 'the visitor sees Anna with her photo under Wie spelen er and in the hero');
+  check(await V.ev(`return [...document.querySelectorAll('.links a')].every(a=>a.querySelector('svg'))&&!!document.querySelector('#gigs .timeline .when b')`), 'links carry an icon, gigs are a timeline');
+  for (const w of [390, 1440]) {
+    await V.size(w, w === 390 ? 844 : 1000);
+    check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth`), 'the page with members fits at ' + w);
+    if (SHOTS) { await sleep(120); await V.shot(`${SHOTS}/poster-names-${w}.png`); await V.ev(`document.getElementById('names').scrollIntoView({block:'center'})`); await sleep(120); await V.shot(`${SHOTS}/poster-names-low-${w}.png`); await V.ev(`scrollTo(0,0)`) }
+  }
+  await X.send('Page.bringToFront');
+  await X.go('/scene/bands/1');
+  check(await X.until(`const i=document.querySelector('#tCardFaces [data-member="${annaId}"] img.av');return i&&i.complete&&i.naturalWidth>0`, 8000), 'another band sees Anna with her photo on the band card');
+  for (const w of [390, 1440]) {
+    await X.size(w, w === 390 ? 844 : 1000);
+    check(await X.ev(`return document.documentElement.scrollWidth<=innerWidth`), 'the band card fits at ' + w);
+    if (SHOTS) { await sleep(150); await X.shot(`${SHOTS}/bandcard-${w}.png`); await X.ev(`document.getElementById('tCardNames').scrollIntoView({block:'center'})`); await sleep(120); await X.shot(`${SHOTS}/bandcard-low-${w}.png`) }
+  }
+  await X.size(1280, 900);
+  await A.send('Page.bringToFront');
+  await A.click('#bpPhoto');
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.my_name&&!d.my_photo`), 'photo off, name stays');
+  await visit(V, url);
+  check(await V.ev(`return !document.querySelector('#names img')&&!!document.querySelector('#names span.face')&&(await fetch('${url}/member/${annaId}/photo')).status===404`), 'unticked: initials, and the photo URL is gone');
+  await A.click('#bpName');
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return !d.my_name&&!d.my_photo&&document.querySelector('#bpPhoto:disabled')`), 'name off takes the photo with it');
 
   // ----- revoke: the take, then the page -----
   await A.send('Page.bringToFront');
@@ -213,10 +252,16 @@ try {
   check(await X.until(`return /Nog niemand/.test(document.getElementById('mkList')?.textContent)`), 'no cards while everyone is off');
   await A.go('/ik/muzikantkaart');
   check(await A.until(`return document.getElementById('mkOn')&&!document.getElementById('mkOn').checked`), 'Ik → Muzikantkaart: off by default');
-  await A.ev(`const f=document.getElementById('mkForm');f.name.value='Anna K';f.instruments.value='bas, zang';f.region.value='utrecht';f.availability.value='di-avond en weekends';document.getElementById('mkOn').checked=true;f.querySelector('.pri').click()`);
+  await A.ev(`const f=document.getElementById('mkForm');f.name.value='Anna K';f.instruments.value='bas, zang';f.region.value='utrecht';f.availability.value='di-avond en weekends';f.dispatchEvent(new Event('input'))`);
+  check(await A.until(`const p=document.getElementById('mkPreview');return p&&/staat uit/.test(p.textContent)&&[...p.querySelectorAll('.mkchips span')].map(x=>x.textContent).join('|')==='bas|zang|Utrecht e.o.'&&p.querySelector('.mkav')?.textContent==='AK'&&!p.querySelector('[data-volg]')`), 'the editor previews the card as others see it, and says it is off');
+  await A.ev(`const f=document.getElementById('mkForm');document.getElementById('mkOn').checked=true;f.dispatchEvent(new Event('change'))`);
+  check(await A.until(`return /Zo zien andere muzikanten/.test(document.getElementById('mkPreview').textContent)`), 'on: the preview says others see it');
+  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await sleep(150); await A.shot(`${SHOTS}/muzikantkaart-editor-${w}.png`) }
+  await A.size(1280, 900);
+  await A.ev(`document.querySelector('#mkForm .pri').click()`);
   check(await A.until(`return /Muzikantkaart staat aan/.test(document.getElementById('toast')?.textContent)`), 'saved and on');
   await X.go('/scene/muzikanten');
-  check(await X.until(`const l=document.getElementById('mkList');return l&&/Anna K/.test(l.textContent)&&/bas, zang · Utrecht e\\.o\\./.test(l.textContent)&&/di-avond/.test(l.textContent)&&!l.querySelector('img')&&l.querySelector('.mkav')?.textContent==='AK'`), 'another band sees the card: instruments, region, availability, initials, no photo');
+  check(await X.until(`const l=document.getElementById('mkList');return l&&/Anna K/.test(l.textContent)&&[...l.querySelectorAll('.mkchips span')].map(x=>x.textContent).join('|')==='bas|zang|Utrecht e.o.'&&/di-avond/.test(l.textContent)&&!l.querySelector('img')&&l.querySelector('.mkav')?.textContent==='AK'`), 'another band sees the card: instruments, region, availability, initials, no photo');
   check(await X.ev(`return !/Profielband/.test(document.getElementById('mkList').textContent)`), 'no bands on it unless ticked');
   // "Foto tonen": off by default (initials, above); on, the picture of the first band on the card.
   check(await A.ev(`const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle='#2f9e44';g.fillRect(0,0,64,64);
@@ -229,6 +274,9 @@ try {
   await X.go('/scene/muzikanten');
   const ph = await X.until(`const i=document.querySelector('#mkList img.mkav');return i&&i.complete&&i.naturalWidth>0&&i.getAttribute('src')`);
   check(ph && /^\/api\/(b\/[^/]+\/)?muzikanten\/\d+\/photo\?v=\d+$/.test(ph), 'Foto tonen on: another band sees the picture from the card route', ph);
+  if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikanten-${w}.png`) }
+  await X.size(1280, 900);
+  check(await A.until(`document.getElementById('mkForm').dispatchEvent(new Event('change'));return !!document.querySelector('#mkPreview img.mkav')`), 'the preview shows the picture once Foto tonen and the band are ticked');
   await A.ev(`document.getElementById('mkOn').checked=false;document.querySelector('#mkForm .pri').click()`);
   await A.until(`return /staat uit/.test(document.getElementById('toast')?.textContent)`);
   await X.go('/scene/muzikanten');

@@ -95,11 +95,12 @@ func render(src string, seed uint64, chart, meta bool) string {
 		out = append(out, metadata(lines[:first])...)
 	}
 	body := lines[first:]
+	tabs := tabRows(body)
 
 	// Language guess and repetition classes over the sung lines.
 	var sung []string
 	for i, l := range body {
-		if k := kind(body, i, header); k == "lyric" || k == "paired" {
+		if k := kind(body, tabs, i, header); k == "lyric" || k == "paired" {
 			sung = append(sung, l)
 		}
 	}
@@ -129,7 +130,7 @@ func render(src string, seed uint64, chart, meta bool) string {
 			prev = "header"
 			continue
 		}
-		switch kind(body, i, header) {
+		switch kind(body, tabs, i, header) {
 		case "blank":
 			if prev != "blank" && prev != "header" && len(sec) > 0 {
 				emit("")
@@ -177,7 +178,7 @@ func render(src string, seed uint64, chart, meta bool) string {
 }
 
 // kind classifies body line i like parseSong does (headers aside).
-func kind(body []string, i int, header func(string) (string, bool)) string {
+func kind(body []string, tabs []int, i int, header func(string) (string, bool)) string {
 	l := body[i]
 	isHeader := func(s string) bool { _, ok := header(s); return ok }
 	switch {
@@ -187,19 +188,19 @@ func kind(body []string, i int, header func(string) (string, bool)) string {
 		return "blank"
 	case reNote.MatchString(l):
 		return "note"
-	case reTab.MatchString(l):
+	case tabs[i] != 0:
 		return "tab"
 	case isChordLine(l):
 		if i+1 < len(body) {
 			n := body[i+1]
-			if strings.TrimSpace(n) != "" && !isHeader(n) && !isChordLine(n) && !reLabel.MatchString(n) && !reTab.MatchString(n) && !reNote.MatchString(n) {
+			if strings.TrimSpace(n) != "" && !isHeader(n) && !isChordLine(n) && !reLabel.MatchString(n) && tabs[i+1] == 0 && !reNote.MatchString(n) {
 				return "pair"
 			}
 		}
 		return "chords"
 	case reLabel.MatchString(l):
 		return "label"
-	case i > 0 && !isHeader(body[i-1]) && strings.TrimSpace(body[i-1]) != "" && !reNote.MatchString(body[i-1]) && !reTab.MatchString(body[i-1]) && isChordLine(body[i-1]):
+	case i > 0 && !isHeader(body[i-1]) && strings.TrimSpace(body[i-1]) != "" && !reNote.MatchString(body[i-1]) && tabs[i-1] == 0 && isChordLine(body[i-1]):
 		return "paired" // the lyric half of a pair
 	}
 	return "lyric"

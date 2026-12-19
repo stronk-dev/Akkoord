@@ -35,11 +35,12 @@ import { remindersRow, loadReminders, wireReminders } from './reminders.ts';
 import { languageHtml, wireLanguage } from './language.ts';
 import { t } from './i18n.ts';
 import { drawMailSettings } from './mail.ts';
+import { drawPleinRust } from './pleinen.ts';
 import { refreshTalk } from './overleg.ts';
 import { notifyHtml, notifySummary, wireNotify, pushDevicesHtml, pushDevicesSummary, loadPushDevices } from './notify.ts';
 import { hasNews } from './about.ts';
 import { registerPlaces, type Place } from './places.ts';
-import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn } from './spotify.ts';
+import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn, spotifyLinked } from './spotify.ts';
 import { row, sub, group, jumpList, filterRows, toggleRow, reveal, settingsCss, type Group } from './settingsui.ts';
 import { openSearch } from './search.ts';
 
@@ -143,6 +144,11 @@ function settingsList(): [string, Field[]][] {
       ['embeds', t('set.embeds'), YN, t('set.embedsHint')],
       ['ytHost', t('set.ytHost'), [['nocookie', 'youtube-nocookie.com'], ['youtube', 'youtube.com']], t('set.ytHostHint')],
     ]],
+    // Shown once the member's Spotify is linked (spotifyLinked).
+    [t('set.spPlay'), [
+      ['spPlay', t('set.spPlay'), YN, t('set.spPlayHint')],
+      ['spDevice', t('set.spDevice'), [['auto', t('set.spAuto')], ['browser', t('set.spBrowser')], ['app', t('set.spApp')]], t('set.spDeviceHint')],
+    ]],
   ];
 }
 
@@ -227,13 +233,14 @@ function drawSettings() {
   $('ikJump').innerHTML = jumpList(groupsFor(st).map(groupInfo));
   markJump(current);
   const sync = document.getElementById('ikSync'); if (sync) sync.innerHTML = syncLine();
-  const [grepen, blad, akkoorden, podium, listen] = settingsList();
+  const [grepen, blad, akkoorden, podium, listen, whole] = settingsList();
   fill('ikWeergave', languageHtml() + [grepen, blad, akkoorden, podium].map(([title, fields]) => sub(title) + fields.map(fieldRow).join('')).join(''));
-  fill('ikLuisteren', listen[1].map(fieldRow).join('') + spotifyHtml());
+  fill('ikLuisteren', listen[1].map(fieldRow).join('') + spotifyHtml() + (spotifyLinked() ? whole[1].filter(f => f[0] === 'spPlay' || settings.spPlay).map(fieldRow).join('') : ''));
   if (st !== 'out') fill('ikMeld', meldingenHtml());
   fill('ikDevice', deviceHtml());
   if (st !== 'out') fill('ikDanger', dangerHtml());
   void drawMailSettings();
+  if (st === 'band') void drawPleinRust();
   const f = document.getElementById('ikFilter') as HTMLInputElement | null;
   if (f?.value) runFilter(f.value);
 }
@@ -254,6 +261,7 @@ function meldingenHtml(): string {
   return row({ id: 'notify', label: t('set.notifyRow'), labelId: 'ntHead', value: notifySummary(), device: true, words: 'meldingen notificaties push browser dit apparaat', editor: `<div id="ikNotify">${notifyHtml()}</div>` })
     + row({ id: 'pushdevs', label: t('set.pushDevices'), value: pushDevicesSummary(), more: t('set.view'), words: 'pushdienst apparaten meldingen verwijderen', editor: pushDevicesHtml() })
     + '<div id="ikMailRow"></div>'
+    + '<div id="ikPleinRow"></div>'
     + remindersRow()
     + momentSwitchHtml();
 }
@@ -341,7 +349,7 @@ function fromLocation(at: GroupId | null): [GroupId | null, string] {
   at ??= (p && GROUP_URL[p]) ?? null;
   if (h && (ORDER as string[]).includes(h)) return [h as GroupId, ''];
   // Old anchors whose rows are drawn later (Spotify's return, mail, Privacy).
-  const later: Record<string, GroupId> = { diensten: 'luisteren', aMail: 'account', pvIn: 'privacy', pvRequests: 'privacy', personal: 'account', myDevices: 'apparaten' };
+  const later: Record<string, GroupId> = { diensten: 'luisteren', plRustH: 'meldingen', aMail: 'account', pvIn: 'privacy', pvRequests: 'privacy', personal: 'account', myDevices: 'apparaten' };
   if (later[h] && !document.getElementById(h)) return [later[h], ''];
   if (h && /^[A-Za-z][\w-]*$/.test(h)) {
     const el = document.getElementById(h), g = el?.closest<HTMLElement>('.sgroup')?.dataset.group as GroupId | undefined;
@@ -397,6 +405,7 @@ function places(): Place[] {
     own(t('set.notifyRow'), 'meldingen', '[data-row=notify]', 'meldingen op dit apparaat notificaties push browser'),
     own(t('set.pushDevices'), 'meldingen', '[data-row=pushdevs]', 'pushdienst apparaten meldingen'),
     own(t('set.remindersRow'), 'meldingen', '[data-row=reminders]', 'herinneringen herinneren stemmen beschikbaarheid'),
+    own('Pleinen: stille uren en weekoverzicht', 'meldingen', '[data-row=pleinrust]', 'pleinen rust stille uren weekoverzicht uit je pleinen'),
     own(t('set.signinRow'), 'account', '#signinH', 'passkey wachtwoord gebruikersnaam inloggen'),
     own(t('set.linkRow'), 'account', '[data-row=link]', 'koppelen koppelcode twee accounts'),
     own(t('set.pairRow'), 'apparaten', '[data-row=pair]', 'ander apparaat inloggen koppelen goedkeuren'),
