@@ -11,20 +11,28 @@
 //     (the server's gesprekRoutes), and the no-band start page (Vandaag,
 //     today.ts) for anything else;
 //   - Vandaag, the start page, is in every rail but the waiting one;
-//   - on a phone the rail is the bottom bar: four tabs per tier, the rest in
-//     Meer (CSS in app.html, U50); Meer gets a dot when a folded tab has a
-//     badge, and an invaller's Oefenen counts the leerlijst songs to go;
+//   - on a phone the rail is the bottom bar, arranged around the band's loop
+//     (CSS in app.html, U85): lid and invaller Vandaag, Liedjes, Oefenen,
+//     Agenda (/agenda, the Planner and Setlijsten as one place) and Overleg,
+//     with Meer for Terugluisteren (Opnames, Sessies), Scene and Band; aanhang
+//     Vandaag, Agenda, Opnames, Overleg and Scene, without Meer. Ik is the
+//     avatar, Grepen is reached from the song and from Oefenen. Meer gets a
+//     dot when a tab inside it has a badge, and an invaller's Oefenen counts
+//     the leerlijst songs to go;
+//   - a badge counts only what needs you (open answers in the planner),
+//     never changes since your last visit;
 //   - when my tier changes (live), the page reloads into the new shape.
-import { $, api, app, esc, on, tier, type Me, type Tier } from './core.ts';
+import { $, api, app, esc, on, tier, toast, mascot, type Me, type Tier } from './core.ts';
+import { icon } from './icons.ts';
 import { onLive } from './live.ts';
-import { t, locale } from './i18n.ts';
+import { t, tn, locale } from './i18n.ts';
 
 const AS: Partial<Record<Tier, string>> = { lid: 'invite.asLid', invaller: 'invite.asInvaller', aanhang: 'invite.asAanhang' };
 const HINT: Partial<Record<Tier, string>> = { lid: 'tier.lid', invaller: 'tier.invaller', aanhang: 'tier.aanhang' };
 import { crewButton } from './crew.ts';
 import { leaveCurrent } from './bands.ts';
 
-interface Gig { id: number; state: string; day: string; part: string; start: string; place: string; setlist_name?: string; setlist_titles?: string[] }
+interface Gig { id: number; state: string; kind?: string; day: string; part: string; start: string; place: string; setlist?: number; setlist_name?: string; setlist_titles?: string[] }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -41,7 +49,7 @@ export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wa
     if (v === 'planner' || v === 'repetitie') return 'agenda';
     return ['vandaag', 'overleg', 'scene', 'opnames', 'agenda', 'ik'].includes(v) ? v : 'overleg';
   }
-  return v === 'agenda' ? 'planner' as V : v;
+  return v;
 }
 
 function gigHTML(g: Gig, past: boolean) {
@@ -53,9 +61,69 @@ function gigHTML(g: Gig, past: boolean) {
       : g.setlist_name ? `<div class="small">${t('agenda.setlistNamed', { name: esc(g.setlist_name) })}</div>` : ''}</li>`;
 }
 
-/** Agenda for aanhang: the band's gigs, upcoming first. */
+const PART_ORDER: Record<string, number> = { ochtend: 0, middag: 1, avond: 2 };
+const ANSWERS: [string, string][] = [['kan', 'agenda.can'], ['misschien', 'agenda.maybe'], ['niet', 'agenda.cannot']];
+const answerWord = (a: string) => t(ANSWERS.find(x => x[0] === a)?.[1] ?? 'agenda.maybe').toLowerCase();
+
+/** Agenda as one place for a lid or invaller (U85): Komend, Maand (the
+ *  Planner) and Setlijsten. The views keep their own URLs; this strip
+ *  switches between them on a phone and on /agenda. */
+export function agendaTabs(active: 'komend' | 'maand' | 'sets') {
+  const tab = (k: typeof active, href: string, label: string) => `<a href="${href}" data-agseg="${k}" role="tab" aria-selected="${k === active}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
+  return `<nav class="agseg" role="tablist" aria-label="${esc(t('rail.agenda'))}">${tab('komend', '/agenda', t('agenda.upcoming'))}${tab('maand', '/planner', t('agenda.month'))}${tab('sets', '/setlijsten', t('rail.setlijsten'))}</nav>`;
+}
+
+interface BandPlan { events?: Gig[]; availability?: { member: number; day: string; part: string; answer: string }[] }
+/** Agenda's first screen for a lid or invaller: what is next and its set.
+ *  Each rehearsal and gig in the coming months with its setlist and, when it
+ *  still needs your answer, Kan · Misschien · Kan niet in place. */
+async function showBandAgenda() {
+  const box = $('agWrap');
+  if (!box.querySelector('#agList')) box.innerHTML = `${agendaTabs('komend')}<p class="small">${t('common.loading')}</p>`;
+  const now = new Date(), to = new Date(now);
+  to.setDate(to.getDate() + 120);
+  const today = iso(now), target = Number(new URLSearchParams(location.search).get('event'));
+  const r = await api<BandPlan>('GET', `/api/planner?from=${today}&to=${iso(to)}`);
+  if (!$('vAgenda').classList.contains('active')) return;
+  if (!r.ok) { box.innerHTML = `${agendaTabs('komend')}<p class="small">${t('agenda.unavailable')}</p>`; return }
+  const me = app.me?.id ?? 0;
+  const mine = new Map((r.j.availability ?? []).filter(a => a.member === me).map(a => [a.day + ' ' + a.part, a.answer]));
+  const evs = (r.j.events ?? []).filter(e => e.state !== 'geschrapt' && e.day >= today)
+    .sort((a, b) => a.day.localeCompare(b.day) || (PART_ORDER[a.part] ?? 1) - (PART_ORDER[b.part] ?? 1) || (a.start || '').localeCompare(b.start || ''));
+  const asks = evs.filter(e => !mine.has(e.day + ' ' + e.part)).length;
+  const row = (e: Gig) => {
+    const kind = e.kind === 'optreden' ? t('agenda.gig') : t('agenda.rehearsal');
+    const state = e.state !== 'bevestigd' ? ` · ${t(e.state === 'optie' ? 'agenda.option' : 'agenda.proposal')}` : '';
+    const when = `${longDay(e.day)} · ${e.start || t(e.part === 'middag' ? 'agenda.afternoon' : e.part === 'ochtend' ? 'agenda.morning' : 'agenda.evening')}${state}`;
+    const ans = mine.get(e.day + ' ' + e.part);
+    const set = e.setlist ? `<a class="agset" href="/setlijsten/${e.setlist}" data-setlist="${e.setlist}">${icon('list')}<span>${esc(e.setlist_name ? t('agenda.setlistNamed', { name: e.setlist_name }) : t('agenda.setlist'))}</span></a>`
+      : e.kind === 'optreden' ? `<span class="small agnoset">${t('agenda.noSet')}</span>` : '';
+    const you = ans ? `<span class="small agmine">${t('agenda.youAnswered', { answer: answerWord(ans) })}</span>`
+      : `<div class="agask" data-day="${e.day}" data-part="${esc(e.part)}" role="group" aria-label="${esc(t('agenda.comeAsk'))}"><b>${t('agenda.comeAsk')}</b>${ANSWERS.map(([v, k], i) => `<button type="button" class="sm${i ? '' : ' pri'}" data-ans="${v}">${esc(t(k))}</button>`).join('')}</div>`;
+    return `<li class="gig agrow${e.kind === 'optreden' ? ' aggig' : ''}" data-gig="${e.id}"><a class="agwhen" href="/planner/${e.day.slice(0, 7)}?event=${e.id}"><h3>${esc(kind)}${e.place ? ' · ' + esc(e.place) : ''}</h3><span class="small">${esc(when)}</span></a>${set}${you}</li>`;
+  };
+  box.innerHTML = `${agendaTabs('komend')}
+    <h2 id="agTitle">${t('agenda.nextTitle')}</h2>
+    ${asks ? `<p class="small" id="agAsks">${icon('open')} ${tn('agenda.asks', asks)}</p>` : ''}
+    ${evs.length ? `<ul class="gigs" id="agList">${evs.slice(0, 24).map(row).join('')}</ul>` : `<p id="agNone">${t('agenda.nothing')} <a href="/planner">${t('agenda.planInMonth')}</a></p>`}`;
+  box.querySelectorAll<HTMLButtonElement>('.agask [data-ans]').forEach(b => b.onclick = async () => {
+    const g = b.closest<HTMLElement>('.agask')!;
+    g.querySelectorAll('button').forEach(x => x.disabled = true);
+    const res = await api('PUT', '/api/planner/availability', { day: g.dataset.day, part: g.dataset.part, answer: b.dataset.ans }, true);
+    if (!res.ok) { g.querySelectorAll('button').forEach(x => x.disabled = false); toast(t('agenda.answerFailed'), 6000, 'shake'); return }
+    mascot('nod'); toast(t('agenda.answered', { answer: answerWord(b.dataset.ans!) }));
+    void askBadge(); void showBandAgenda();
+  });
+  if (target > 0) {
+    const selected = box.querySelector<HTMLElement>(`[data-gig="${target}"]`);
+    if (selected) { selected.tabIndex = -1; selected.focus({ preventScroll: true }); selected.scrollIntoView({ block: 'center' }) }
+  }
+}
+
+/** Agenda: for aanhang the band's gigs, upcoming first; for a lid or invaller the band's agenda. */
 export async function showAgenda() {
   document.title = t('rail.agenda') + ' · Akkoord';
+  if (tier() !== 'aanhang') return showBandAgenda();
   const box = $('agWrap');
   if (!box.innerHTML) box.innerHTML = `<p class="small">${t('common.loading')}</p>`;
   const now = new Date(), from = new Date(now), to = new Date(now);
@@ -75,7 +143,6 @@ export async function showAgenda() {
     <p class="small">${t('agenda.aanhangIntro')}</p>
     ${next.length ? `<ul class="gigs" id="gigsNext">${next.map(g => gigHTML(g, false)).join('')}</ul>` : `<p id="gigsNone">${t('agenda.noGigs')}</p>`}
     ${past.length ? `<h3>${t('agenda.earlier')}</h3><ul class="gigs">${past.map(g => gigHTML(g, true)).join('')}</ul>` : ''}`;
-  $('gigBadge').hidden = true;
   if (target > 0) {
     const selected = box.querySelector<HTMLElement>(`[data-gig="${target}"]`);
     if (selected) { selected.tabIndex = -1; selected.focus({preventScroll:true}); selected.scrollIntoView({block:'center'}) }
@@ -105,12 +172,14 @@ export async function showWait() {
   $('waitWithdraw').onclick = () => leaveCurrent();
 }
 
-async function gigBadge() {
-  if (tier() !== 'aanhang' || $('vAgenda').classList.contains('active')) return;
-  const r = await api<{ count: number }>('GET', '/api/planner/unseen', undefined, true);
-  const b = $('gigBadge');
-  b.hidden = !(r.ok && r.j.count);
-  if (r.ok) b.textContent = String(r.j.count);
+/** The bar badge (Planner in the rail, Agenda on a phone): the day parts in
+ *  the coming 30 days that still need my answer. Only what needs you counts,
+ *  never changes since a visit; aanhang are never asked. */
+export async function askBadge() {
+  const set = (n: number) => { for (const id of ['planBadge', 'gigBadge']) { const b = $(id); b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n) } };
+  if (!app.me || !['lid', 'invaller'].includes(tier())) { set(0); return }
+  const r = await api<{ count: number }>('GET', `/api/planner/open?today=${iso(new Date())}`, undefined, true);
+  if (r.ok) set(r.j.count);
 }
 
 /** An invaller's Oefenen tab: the leerlijst songs still to learn (shown on a phone only). */
@@ -122,13 +191,25 @@ async function learnBadge() {
   b.hidden = !n; b.textContent = String(n);
 }
 
+/** Tabs never listed under Meer: Ik is the avatar, Grepen a tool reached
+ *  from the song and Oefenen, and the Planner and Setlijsten are Agenda. */
+const NOT_IN_MORE = ['ik', 'grepen', 'planner', 'setlijsten', 'agenda'];
+/** The tabs the phone bar folds into Meer, only those the tier opens (an
+ *  aanhang's Liedjes or a lid's Sessies on another tier are no tab of theirs). */
+export function moreTabs() {
+  const full = ['lid', 'invaller'].includes(document.body.dataset.tier ?? '');
+  return [...document.querySelectorAll<HTMLAnchorElement>('nav.rail a[data-nav]')].filter(a => {
+    const n = a.dataset.nav!;
+    return !a.offsetWidth && !a.hidden && !NOT_IN_MORE.includes(n) && tierView(n) === n && (n !== 'sessies' || full) && (n !== 'vandaag' || !!app.me);
+  });
+}
+
 /** Meer on a phone: a dot when a tab folded into it has something new (a
  * badge, or Overleg's unread dot). Watches the rail, so every badge counts. */
 function moreDot() {
   const nav = document.querySelector<HTMLElement>('nav.rail')!, more = $('railMore');
   const draw = () => {
-    const folded = [...nav.querySelectorAll<HTMLElement>('a[data-nav]')].filter(a => !a.hidden && !a.offsetWidth && tierView(a.dataset.nav!) === a.dataset.nav);
-    const on = folded.some(a => a.classList.contains('tkunread') || !!a.querySelector('span[id]:not([hidden])'));
+    const on = moreTabs().some(a => a.classList.contains('tkunread') || !!a.querySelector('span[id]:not([hidden])'));
     if (more.classList.contains('unread') !== on) more.classList.toggle('unread', on);
   };
   new MutationObserver(draw).observe(nav, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'], childList: true });
@@ -147,7 +228,6 @@ async function recheck() {
 export function initTiers() {
   on('me', () => {
     document.body.dataset.tier = app.me ? tier() : '';
-    gigBadge();
     learnBadge();
   });
   moreDot();
@@ -155,8 +235,7 @@ export function initTiers() {
     if (e.type !== 'changed') return;
     if (e.topic === 'members' || e.topic === 'bands') { recheck(); learnBadge() }
     if (e.topic === 'planner') {
-      gigBadge();
-      if (tier() === 'aanhang' && $('vAgenda').classList.contains('active')) showAgenda();
+      if ($('vAgenda').classList.contains('active')) showAgenda();
     }
   });
   // Someone waiting has no member list to watch: look now and then as well.

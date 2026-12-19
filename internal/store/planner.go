@@ -306,6 +306,23 @@ func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
 	return n, err
 }
 
+// OpenAsks counts the day parts from today through the next 30 days where a
+// rehearsal or gig (not geschrapt) asks for an answer and the member has
+// none yet: what the planner needs from them (the bar badge). Changes by
+// others are history, not a to-do, and never count here.
+func (s *Store) OpenAsks(ctx context.Context, m Member, today string) (int, error) {
+	d, err := time.Parse("2006-01-02", today)
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT DISTINCT e.day, e.part FROM events e
+		WHERE e.workspace_id = ? AND e.state != 'geschrapt' AND e.day BETWEEN ? AND ?
+		AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = ? AND a.day = e.day AND a.part = e.part))`,
+		m.Workspace.ID, today, d.AddDate(0, 0, 30).Format("2006-01-02"), m.ID).Scan(&n)
+	return n, err
+}
+
 // UnseenGigs: Unseen for aanhang, who see only confirmed gigs change.
 func (s *Store) UnseenGigs(ctx context.Context, m Member) (int, error) {
 	since, err := s.lastSeen(ctx, m.ID)

@@ -52,7 +52,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-song-facts`.
-Spelen: `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
+Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-stage`, `drummer-play`,
 `lid-print`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
 `les-when`. Terugluisteren: `lid-session`, `lid-take`,
@@ -309,6 +309,7 @@ follows and gets told* 4–5 (push, e-mail).
 | Grepen | 1.2, 1.3 (a tool) |
 | Oefenen | 1.3; 2.3 (the invaller's leerlijst) |
 | Planner | 1.3, 1.5; 2.4, 2.5; 6.3 |
+| Agenda (lid, invaller; the phone bar) | 1.5; 2.4: *Komend*, then the Planner (*Maand*) and Setlijsten |
 | Sessies | 1.6 |
 | Opnames | 1.6; 4.2, 4.3 |
 | Overleg | 3.1–3.6; 1.1 |
@@ -333,7 +334,8 @@ follows and gets told* 4–5 (push, e-mail).
 **Places that serve no step.** Measured on master 8151f6fd (U76) unless
 noted.
 - **Grepen as a rail destination.** The loop reaches grips from the song
-  and from Oefenen; a rail item of its own serves no step.
+  and from Oefenen; a rail item of its own serves no step. Off the phone
+  bar and Meer since U85; the desktop rail keeps it for now.
 - **Planner header *Statistiek* and *Agenda koppelen*.** Step 2.7 and 5.5
   have their homes; these buttons serve no planner step.
 - **Vandaag *Snel* → *Beschikbaarheid* and *Oefenen*.** Each repeats a
@@ -522,12 +524,26 @@ and also browsable on its own.
   reviewed set across devices for this membership. Vandaag is redesigned in
   §4ad (U40b): now and next for you across all your bands, tailored per role,
   and `/` becomes the start page for everyone signed in (no opt-in). Explicit links always win. On phones the bottom
-  bar has four tabs per tier, chosen by daily use, then Meer with the rest
-  (U50): a lid Vandaag, Liedjes, Planner and Overleg; an invaller Vandaag,
-  Liedjes, Oefenen (with the count of leerlijst songs to go) and Planner;
-  aanhang Vandaag, Overleg, Agenda and Opnames (Meer: Scene, Ik). Meer gets
-  a dot when a tab inside it has something new. Setlijsten is two taps away
-  under Meer, or through the gig in Straks on Vandaag. Overleg opens in the channel
+  bar follows the band's loop (U85, band leader's decision, 19 Dec 2026;
+  it replaced U50's bar by daily use). A lid, the leader and an invaller get
+  Vandaag, Liedjes, Oefenen (an invaller's with the count of leerlijst songs
+  to go), **Agenda** and Overleg, then Meer with Terugluisteren (Opnames,
+  Sessies), Scene and Band. Aanhang get Vandaag, Agenda, Opnames, Overleg and
+  Scene, without Meer. **Ik is the avatar** on every tier (its name row opens
+  Ik → Overzicht); **Grepen** is a tool of steps 2 and 3, reached from the
+  song and from Oefenen (*Grepen* next to *Stemmen*), not from the bar or
+  Meer. Meer gets a dot when a tab inside it has something new.
+  **Agenda** is one place with two views and no routes of its own besides
+  `/agenda`: *Komend* (`/agenda`, the first screen) answers "what's next and
+  its set": each rehearsal and gig of the coming months with its setlist one
+  tap away and, while it waits for your answer, *Kom je?* with Kan ·
+  Misschien · Kan niet in place; *Maand* is the Planner (`/planner`) and
+  *Setlijsten* the list of sets (`/setlijsten`). A strip on top of all three
+  switches between them on a phone, and the Agenda tab is lit on each.
+  Aanhang keep their own Agenda (gigs with the setlist's titles).
+  **Badges count only what needs you**, never changes since your last
+  visit: Planner (rail) and Agenda (phone) count the day parts in the coming
+  30 days that still need your answer (`GET /api/planner/open`). Overleg opens in the channel
   with unread messages, else the one used last; its back button shows the
   channel list (`/overleg/kanalen`). The desktop rail keeps every tab.
   Overleg includes the band's own talk and spaces with other bands (§4n).
@@ -537,7 +553,9 @@ and also browsable on its own.
   the bottom of the rail after a thin divider, with your own small picture as its
   icon (a ring in the accent colour when lit) and the label *Ik*. It opens `/ik`
   and is lit on every `/ik/*` route. On a phone it is the last row of *Meer*,
-  after a separator, with the same picture (Meer is lit on Ik). Signed out it
+  after a separator, with the same picture (Meer is lit on Ik). Since U85 a
+  phone reaches Ik through the avatar only: the name row of its menu opens
+  `/ik`. Signed out it
   shows a person icon and points at Ik → Instellingen (this device). The slim
   rails (aanhang, waiting, oud-lid) keep Ik; for waiting and oud-lid it is the only
   item and sits at the top.
@@ -1172,7 +1190,7 @@ The model and its server rules are in DESIGN §10.2. In the app:
   no cards), Scene (the scene agenda and its event pages only: no tabs, no
   prikbord or directories, which the server keeps for lids and invallers),
   **Agenda** (`/agenda`: upcoming and past gigs with the setlist's
-  song titles, a badge for new gigs), Opnames (only takes marked *Voor
+  song titles; no count since U85, as nothing there needs a fan), Opnames (only takes marked *Voor
   aanhang*; no uploading, no Mijn bronnen) and Ik (no roles, no offline
   download). Any other link (a song, setlist, the planner) lands on Overleg
   or Agenda, never on an error page.

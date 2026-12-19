@@ -344,10 +344,11 @@ try {
   // B's tap after A's visit: A gets a badge, and the cell + list are highlighted on reopening.
   await A.send('Page.bringToFront');
   await A.go('/liedjes');
-  check(await A.until(`return document.getElementById('planBadge').textContent==='1'&&!document.getElementById('planBadge').hidden`), 'planner: badge counts B\'s change', await A.ev(`return document.getElementById('planBadge').outerHTML`));
+  // The badge counts only what needs A (U85): B's tap is a change, not A's to-do (both answered the gig).
+  await sleep(400);
+  check(await A.ev(`return document.getElementById('planBadge').hidden`), 'planner: no badge for B\'s change (only open answers count)', await A.ev(`return document.getElementById('planBadge').outerHTML`));
   await A.click('[data-nav=planner]');
   check(await A.until(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('new')&&document.querySelector('.plchg')?.textContent.includes('Bas')`), 'planner: change since last visit highlighted', await A.ev(`return document.querySelector('.plchg')?.textContent`));
-  check(await A.ev(`return document.getElementById('planBadge').hidden`), 'planner: badge cleared on visit');
   // The change list (U51): one row per day part, the names in it; on a phone the folded line stays one line.
   check(await A.ev(`const li=[...document.querySelectorAll('.plchg li')];return li.length===1&&li[0].textContent.includes('Bas')&&/avond:/.test(li[0].textContent)`), 'planner: changes grouped per day part', await A.ev(`return document.querySelector('.plchg ul')?.textContent`));
   await A.size(390, 844); await sleep(250);

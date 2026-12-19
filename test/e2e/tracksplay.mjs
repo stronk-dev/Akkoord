@@ -515,13 +515,13 @@ try {
     await tap('#pages [data-seq="1"] .ak-sh');
     await tap('#dkLoop');
     await A.ev("window.savedPosition=recNow.scrollTop;window.savedSource=dkSources.textContent");
-    await tap('[data-nav=setlijsten]');
-    check(await A.until(`return vSets.classList.contains('active')&&recNow.hidden&&recMini.offsetWidth&&!testPart.paused&&testPart.isConnected`),'leaving the song folds playback without interrupting it at '+w);
+    await tap(w === 390 ? 'nav.rail [data-nav=agenda]' : '[data-nav=setlijsten]'); // the phone bar's Agenda holds Setlijsten (U85)
+    check(await A.until(`return (vSets.classList.contains('active')||vAgenda.classList.contains('active'))&&recNow.hidden&&recMini.offsetWidth&&!testPart.paused&&testPart.isConnected`),'leaving the song folds playback without interrupting it at '+w);
     check(await A.until(`const t=document.getElementById('toast');return !t.hidden&&t.getBoundingClientRect().bottom<=recMini.getBoundingClientRect().top`),'loop toast clears the mini at '+w);
     const room=await A.ev(`return document.querySelector('main').clientHeight`);
     await tap('#recMini [data-m=expand]');
     await sleep(220);
-    check(await A.ev(`return recNow.offsetHeight>0&&document.querySelector('main').clientHeight===${room}&&!testPart.paused`),'practice panel floats over the setlist at '+w);
+    check(await A.ev(`return recNow.offsetHeight>0&&document.querySelector('main').clientHeight===${room}&&!testPart.paused`),'practice panel floats over the page at '+w);
     check(await A.ev(`const p=recNow.getBoundingClientRect(),b=dkPlay.getBoundingClientRect(),wv=recNow.querySelector('.np-wave').getBoundingClientRect();
       return wv.height>0&&wv.top>=p.top&&b.height>=44&&b.bottom<=p.bottom+1`),'reopening shows the waveform and play button above the timing tools at '+w);
     await shot('along-open-setlist-'+w);

@@ -567,3 +567,52 @@ func TestPlannerAnswerDuringWrite(t *testing.T) {
 		t.Fatalf("answer = %q", got)
 	}
 }
+
+// The bar badge counts what needs me: day parts in the next 30 days with an
+// event and no answer of mine, never changes by others.
+func TestPlannerOpenAsks(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Een")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	open := func(c *client, today string) int {
+		var u struct{ Count int }
+		if code := c.do("GET", "/api/planner/open?today="+today, nil, &u); code != 200 {
+			t.Fatalf("open = %d", code)
+		}
+		return u.Count
+	}
+	if n := open(a, "2026-12-19"); n != 0 {
+		t.Fatalf("nothing planned = %d", n)
+	}
+	var e1, e2, far store.Event
+	a.do("POST", "/api/planner/events", map[string]any{"day": "2026-12-22", "part": "avond", "kind": "repetitie"}, &e1)
+	a.do("POST", "/api/planner/events", map[string]any{"day": "2026-12-27", "part": "avond", "kind": "optreden"}, &e2)
+	a.do("POST", "/api/planner/events", map[string]any{"day": "2027-03-01", "part": "avond", "kind": "repetitie"}, &far)
+	if e1.ID == 0 || e2.ID == 0 || far.ID == 0 {
+		t.Fatal("setup events")
+	}
+	if n := open(b, "2026-12-19"); n != 2 {
+		t.Fatalf("two asks within 30 days = %d", n)
+	}
+	// Others answering is a change, not a to-do for Bas.
+	a.do("PUT", "/api/planner/availability", map[string]any{"day": "2026-12-22", "part": "avond", "answer": "kan"}, nil)
+	if n := open(b, "2026-12-19"); n != 2 {
+		t.Fatalf("Anna's answer changes Bas's count = %d", n)
+	}
+	if n := open(a, "2026-12-19"); n != 1 {
+		t.Fatalf("Anna answered one = %d", n)
+	}
+	b.do("PUT", "/api/planner/availability", map[string]any{"day": "2026-12-27", "part": "avond", "answer": "misschien"}, nil)
+	if n := open(b, "2026-12-19"); n != 1 {
+		t.Fatalf("Bas answered the gig = %d", n)
+	}
+	// Past days do not ask.
+	if n := open(b, "2026-12-23"); n != 0 {
+		t.Fatalf("after the rehearsal = %d", n)
+	}
+	if code := b.do("GET", "/api/planner/open?today=gisteren", nil, nil); code != 400 {
+		t.Fatalf("bad today = %d", code)
+	}
+}

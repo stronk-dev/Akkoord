@@ -214,6 +214,7 @@
 
   "menu.account": "Compte",
   "menu.accountHint": "Connexion, appareils et récupération",
+  "menu.ikHint": "Ta page : aperçu, agenda, carte de musicien",
   "menu.settings": "Réglages",
   "menu.settingsHint": "Affichage, instrument, feuille et scène",
   "menu.settingsHintDevice": "S’appliquent sur cet appareil",
@@ -282,6 +283,7 @@
   "rail.ikTip": "Moi : profil, agenda, compte et réglages",
   "rail.more": "Plus",
   "rail.moreLabel": "Autres rubriques",
+  "rail.terugluisteren": "Réécouter",
 
   "places.page": "Page",
 
@@ -670,6 +672,22 @@
   "agenda.aanhangIntro": "Ici, tu fais partie de l’entourage : tu vois les concerts avec les morceaux de la setlist, le canal Entourage et les enregistrements que le groupe partage avec toi.",
   "agenda.noGigs": "Pas encore de concerts prévus.",
   "agenda.earlier": "Plus tôt",
+  "agenda.upcoming": "À venir",
+  "agenda.month": "Mois",
+  "agenda.rehearsal": "Répétition",
+  "agenda.can": "Je peux",
+  "agenda.maybe": "Peut-être",
+  "agenda.cannot": "Je ne peux pas",
+  "agenda.noSet": "Pas encore de setlist",
+  "agenda.youAnswered": "Toi : {answer}",
+  "agenda.comeAsk": "Tu viens ?",
+  "agenda.nextTitle": "Prochainement",
+  "agenda.asks_one": "{n} date attend ta réponse",
+  "agenda.asks_other": "{n} dates attendent ta réponse",
+  "agenda.asks_many": "{n} dates attendent ta réponse",
+  "agenda.planInMonth": "Planifier dans le mois",
+  "agenda.answerFailed": "La réponse n’a pas abouti.",
+  "agenda.answered": "Noté : {answer}.",
 
   "talk.audBand": "Le groupe",
   "talk.audInternal": "Membres seulement",
