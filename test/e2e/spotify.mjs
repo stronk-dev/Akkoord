@@ -148,6 +148,7 @@ try {
       check(await A.until(`const a=document.querySelector('dialog.spdlg [data-sp-open]');return !!a&&/^https:\\/\\/open\\.spotify\\.com\\/playlist\\/pl\\d+AKfake$/.test(a.href)&&a.target==='_blank'`, 10000), `${w} ${step}: Openen in Spotify points at the stand-in's playlist`, await text(A, 'dialog.spdlg'));
       check((await text(A, 'dialog.spdlg [data-sp-result]')).includes(done + ' in Spotify (2 nummers)'), `${w} ${step}: the result names the 2 tracks`, await text(A, 'dialog.spdlg [data-sp-result]'));
       check(!(await A.ev(`return !!document.querySelector('dialog.spdlg [data-sp-save]')`)), `${w} ${step}: no second save button once saved`);
+      check((await text(A, 'dialog.spdlg [data-sp-result]')).includes('Niet op je profiel'), `${w} ${step}: the result says it is off the profile and how to make it private`, await text(A, 'dialog.spdlg [data-sp-result]'));
       const href = await A.ev(`return document.querySelector('dialog.spdlg [data-sp-open]').href`);
       if (shots) await A.shot(`${shots}/spotify-${step}-${w}.png`);
       await A.click('dialog.spdlg [data-sp-close]');
@@ -158,10 +159,22 @@ try {
     check(await A.ev(`return document.querySelector('dialog.spdlg input[name=name]')?.value==='Akkoord · Optreden De Kroon · 21 dec'`), `${w}: the name the member sees and can change`);
     check((await text(A, 'dialog.spdlg [data-sp-save]')).includes('Opslaan in Spotify'), `${w}: Opslaan in Spotify`);
     if (shots) await A.shot(`${shots}/spotify-sheet-${w}.png`);
+    check((await text(A, 'dialog.spdlg [data-sp-vis]')).includes('Komt niet op je profiel'), `${w}: the sheet says it stays off the profile, link-only`, await text(A, 'dialog.spdlg'));
     const made = await save('opgeslagen', 'made');
     await sheet();
     check(await A.ev(`const d=document.querySelector('dialog.spdlg');return d.querySelector('[data-sp-save]').textContent.includes('Bijwerken in Spotify')&&d.querySelector('[data-sp-diff]').textContent.includes('geen wijzigingen')&&!d.querySelector('input[name=name]')`), `${w}: a second time it offers Bijwerken in Spotify`, await text(A, 'dialog.spdlg'));
-    check(await save('bijgewerkt', 'updated') === made, `${w}: the same playlist was updated`);
+    // Spotify lists the playlist on the profile and keeps it there: the
+    // update still saves, and the sheet says how to take it off in Spotify.
+    await A.ev(`return fetch('/fake-spotify/player?cmd=profile&on=1&sticky=1&all=1',{method:'POST'}).then(r=>r.ok)`);
+    await A.click('dialog.spdlg [data-sp-save]');
+    check(await A.until(`const v=document.querySelector('dialog.spdlg [data-sp-result] [data-sp-vis]');return !!v&&v.textContent.includes('Verwijderen uit profiel')`, 10000), `${w}: a listed playlist is named, with the way off the profile`, await text(A, 'dialog.spdlg [data-sp-result]'));
+    if (shots) await A.shot(`${shots}/spotify-profile-${w}.png`);
+    await A.ev(`return fetch('/fake-spotify/player?cmd=profile&on=0',{method:'POST'}).then(r=>r.ok)`);
+    await A.click('dialog.spdlg [data-sp-close]');
+    await A.until(`return !document.querySelector('dialog.spdlg')`);
+    await sheet();
+    const updated = await save('bijgewerkt', 'updated');
+    check(updated === made, `${w}: the same playlist was updated`);
 
     // ---- unlink with a confirm: the link and playlist ids go at once ----
     await A.go('/ik/instellingen');
