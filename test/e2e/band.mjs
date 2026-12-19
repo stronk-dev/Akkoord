@@ -235,6 +235,24 @@ try {
   await B.go('/planner/' + day.slice(0, 7));
   check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='1/2'`), 'planner: B sees that A can', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.textContent`));
   check(!(await B.ev(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('ok')`)), 'planner: not everyone can, not green');
+  // U80: Bas's first planner visit. Anna's tap is history from before it, so
+  // there is no change list and no highlight; the header is the month, its
+  // arrows and one folded Rollen en rooster line (Statistiek lives in Band,
+  // the agenda link in Ik → Agenda). Hints follow the pointer.
+  check(await B.ev(`return !document.querySelector('.plchg')&&!document.querySelector('#plGrid .pp.new')`), 'planner: a first visit shows no change list', await B.ev(`return document.querySelector('.plchg')?.textContent`));
+  const plCount = `const g=document.getElementById('plGrid').getBoundingClientRect().top;return [...document.querySelectorAll('#vPlan :is(button,a[href],summary,input,select)')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom<=g+1}).map(e=>(e.getAttribute('aria-label')||e.textContent).trim().slice(0,20))`;
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await B.size(w, h); await sleep(250);
+    const c = await B.ev(plCount);
+    check(c.length === 4 && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed])')||document.querySelector('.plrolesd').open`)), `planner ${w}: ${c.length} controls above the grid, roles folded, no Statistiek or Agenda`, c.join(' | '));
+  }
+  await B.size(1280, 900);
+  const pointer = fine => B.ev(`window.__mm??=window.matchMedia;window.matchMedia=q=>q==='(hover:hover) and (pointer:fine)'?{matches:${fine},media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:window.__mm.call(window,q);document.querySelector('#plHead [data-a=prev]').click();document.querySelector('#plHead [data-a=next]').click()`);
+  await pointer(false);
+  check(await B.until(`const l=document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')||'';return l.includes('tik nog eens')&&!/rechtsklik/i.test(l+document.querySelector('.dn').dataset.tip)`), 'planner, touch: "tik nog eens", no right-click hint', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')`));
+  await pointer(true);
+  check(await B.until(`return (document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')||'').includes('rechtsklik voor het vorige')`), 'planner, mouse: right-click stays a shortcut');
+  await B.ev(`window.matchMedia=window.__mm`);
   await A.send('Page.bringToFront');
   // Roles live in the profile (header name); the planner shows them read-only.
   check(!(await A.ev(`return !!document.querySelector('#plHead [data-role]')`)), 'planner: own roles are not edited here');
@@ -305,6 +323,7 @@ try {
     await A.ev(`return document.querySelector(${JSON.stringify(cell)})?.innerHTML.slice(0,400)`));
   // One button confirms the whole schedule, any time.
   check(await A.ev(`return document.querySelector('#plHead [data-a=confirmAll]')?.textContent.includes('Mijn rooster bevestigen')&&document.getElementById('plConfAt').textContent.includes('nog nooit')`), 'planner: confirm button always there');
+  await A.ev(`document.querySelector('.plrolesd').open=true`); // folded by default (U80)
   await A.click('#plHead [data-a=confirmAll]');
   check(await A.until(`return document.getElementById('plConfAt')?.textContent.includes('laatst bevestigd')`), 'planner: shows when last confirmed', await A.ev(`return document.getElementById('plConfAt')?.textContent`));
   await A.click('[data-req="zang"]');
@@ -335,7 +354,8 @@ try {
   check(await B.until(`const c=document.querySelector(${JSON.stringify(cell)});return c.classList.contains('ok')&&c.querySelector('.evb')?.textContent.includes('Optreden 20:30')`), 'planner: B sees green and the gig', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.outerHTML.slice(0,300)`));
   await B.click(cell);
   check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='2/2'`), 'planner: B taps, 2/2');
-  await B.click('[data-a=feed]'); await B.click('#inspB [data-f=new]');
+  await B.ev(`document.querySelector('#plLegend .plexpl').open=true`); // the band's link sits under Uitleg (U80)
+  await B.click('#plLegend [data-a=feed]'); await B.click('#inspB [data-f=new]');
   const feed = await B.until(`return document.getElementById('plFeedUrl')?.value`);
   const ics = await B.ev(`const r=await fetch(new URL(${JSON.stringify(feed || '')}).pathname);return r.headers.get('content-type')+'|'+await r.text()`);
   check(ics.startsWith('text/calendar') && ics.includes('LOCATION:Café de Zon'), 'planner: calendar feed', ics.slice(0, 200));
