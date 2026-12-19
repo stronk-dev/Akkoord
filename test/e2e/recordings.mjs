@@ -164,12 +164,13 @@ try {
   check(await B.until(`const a=document.getElementById('recAudio');return a.readyState>=1&&a.duration<${keep2 + 1}&&a.duration>${keep2 - 1}`, 20000), 'its audio is just that song', await B.ev(`return document.getElementById('recAudio').duration`));
   // ----- the take and its private source, seen by the band and by the uploader (TAKES.md §9 step 1) -----
   // The header stacks: no part overlaps another, nothing sticks out sideways (a class clash once made it four columns).
-  const headOk = `const h=document.querySelector('#rMain .rhead');if(!h||!h.offsetParent)return false;
-    const kids=[...h.children].filter(e=>e.offsetParent&&e.getBoundingClientRect().height>0).map(e=>e.getBoundingClientRect());
+  // A take's header is split around its waveform (U56 #7): title above, facts and buttons below; check both parts.
+  const headOk = `const hs=[...document.querySelectorAll('#rMain .rhead')];if(!hs.length||hs.some(h=>!h.offsetParent))return false;
+    const kids=hs.flatMap(h=>[...h.children]).filter(e=>e.offsetParent&&e.getBoundingClientRect().height>0).map(e=>e.getBoundingClientRect());
     const over=kids.some((r,i)=>kids.some((q,j)=>j>i&&r.left<q.right-1&&q.left<r.right-1&&r.top<q.bottom-1&&q.top<r.bottom-1));
-    const t=h.querySelector('h2').getBoundingClientRect();
-    return !over&&h.scrollWidth<=h.clientWidth+1&&t.right<=h.getBoundingClientRect().right+1&&kids.length>2`;
-  const headWhy = `const h=document.querySelector('#rMain .rhead');return h&&{sw:h.scrollWidth,cw:h.clientWidth,kids:[...h.children].map(e=>[e.className||e.tagName,Math.round(e.getBoundingClientRect().left),Math.round(e.getBoundingClientRect().top),Math.round(e.getBoundingClientRect().right),Math.round(e.getBoundingClientRect().bottom),e.scrollWidth])}`;
+    const t=hs[0].querySelector('h2').getBoundingClientRect();
+    return !over&&hs.every(h=>h.scrollWidth<=h.clientWidth+1)&&t.right<=hs[0].getBoundingClientRect().right+1&&kids.length>2`;
+  const headWhy = `return [...document.querySelectorAll('#rMain .rhead')].map(h=>({sw:h.scrollWidth,cw:h.clientWidth,kids:[...h.children].map(e=>[e.className||e.tagName,Math.round(e.getBoundingClientRect().left),Math.round(e.getBoundingClientRect().top),Math.round(e.getBoundingClientRect().right),Math.round(e.getBoundingClientRect().bottom),e.scrollWidth])}))`;
   for (const [w, hgt] of [[1400, 900], [390, 844]]) {
     await B.size(w, hgt); await A.size(w, hgt);
     await B.go('/opnames/' + take.id);
@@ -393,7 +394,7 @@ try {
     // Phone width: nothing sticks out sideways.
     await B.size(390, 844);
     await B.go('/opnames/' + warm.id);
-    check(await B.until(`const h=document.querySelector('#rMain .rhead');return h&&h.querySelector('.rpills .tpill')&&h.scrollWidth<=h.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the take header with pills does not overflow', await B.ev(`const h=document.querySelector('#rMain .rhead');return h&&[h.scrollWidth,h.clientWidth,document.documentElement.scrollWidth]`));
+    check(await B.until(`const h=document.querySelector('#rMain .rhead-after');return h&&h.querySelector('.rpills .tpill')&&h.scrollWidth<=h.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the take header with pills does not overflow', await B.ev(`const h=document.querySelector('#rMain .rhead-after');return h&&[h.scrollWidth,h.clientWidth,document.documentElement.scrollWidth]`));
     await B.go('/opnames');
     await expandFor(B, warm.id);
     check(await B.until(`const l=document.getElementById('rList');return l&&l.querySelector('.tpill')&&l.scrollWidth<=l.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the list with pills does not overflow');
