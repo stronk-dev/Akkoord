@@ -119,7 +119,18 @@ export async function page(BASE, opts = {}) {
     setNames: () => p.ev(`return [...document.querySelectorAll('#gSets option')].map(o=>o.textContent)`),
     // Tick "Ik ben 16 jaar of ouder" when the invitation shows it (a new account, U12).
     age16: () => p.ev(`const b=document.getElementById('inbAgeBox');if(b&&!document.getElementById('inbAge').hidden)b.checked=true`),
-    async join(inv, name) { await p.go(inv.replace(BASE, '')); if (name) await p.type('#inbName', name); await p.age16(); await p.ev(`document.querySelector('#inbA .pri').click()`); await p.until(`return !!(await fetch('/api/me')).ok`) },
+    // The join page may still be drawing on a busy runner, and after joining the app opens the band
+    // page on its own: wait for both, so the caller's next step does not race that navigation.
+    async join(inv, name) {
+      await p.go(inv.replace(BASE, ''));
+      await p.until(`return !!document.querySelector('#inbA .pri')`, 15000);
+      if (name) await p.type('#inbName', name);
+      await p.age16();
+      await p.ev(`document.querySelector('#inbA .pri').click()`);
+      await p.until(`return !!(await fetch('/api/me')).ok`, 15000);
+      await p.until(`return !/^\\/i\\//.test(location.pathname)&&document.readyState==='complete'&&document.body.dataset.ready==='1'`, 15000);
+      await sleep(200);
+    },
     async size(width, height) { await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 }, sessionId) },
     async shot(file) { const r = await send('Page.captureScreenshot', { format: 'png' }, sessionId); (await import('node:fs')).writeFileSync(file, Buffer.from(r.data, 'base64')) },
     pull: () => p.ev(`document.dispatchEvent(new Event('visibilitychange',{bubbles:true}))`),
