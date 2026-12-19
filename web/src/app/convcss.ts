@@ -154,6 +154,7 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkmain>header .sp{flex:1}.tkmain>header>.ic{width:20px;height:20px;color:var(--mut);flex:none}
 .tkmain>header .tkacts{display:flex;gap:6px;flex-wrap:wrap}
 .tkmain>header .tkback{display:none}
+.tkmain>header .tkadd{display:none}
 .tkpanel{max-width:820px;width:100%;display:grid;gap:10px;align-content:start}
 #tConv.tkpanel{max-width:none}
 .tkpanel h3{margin:10px 0 0;display:flex;gap:8px;align-items:center}
@@ -217,6 +218,8 @@ button.cvctitle{color:inherit;font-size:15px}
   #vTalk.active{grid-template-columns:minmax(0,1fr)}
   #vTalk.open .tkside{display:none}#vTalk:not(.open) .tkmain{display:none}
   .tkmain>header .tkback{display:inline-flex;justify-content:center;min-height:38px;min-width:38px}
+  .tkmain>header .tkadd{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0}
+  #talkIndex .tkinlinks{display:none}
   .tkmain{padding:10px 10px 0}
   .tkmain>header{top:-10px;margin-top:-10px;padding-block:6px;gap:4px 6px;flex-shrink:0}
   .tkmain>header>.ic,.tkmain>header>.sp{display:none}

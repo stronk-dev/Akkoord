@@ -151,7 +151,17 @@ try {
     check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitem]').length===4&&/Oefenen|Klaar|Uitzoeken|Suggestie/.test(m.querySelector('[aria-current=true]')?.textContent)`), `${w}: song: the status chip opens the four steps as a sheet, the current one marked`);
     await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     await A.until(`return !document.querySelector('.pop.sheet')`);
-    check(await sheet(A, ['Bewerken', 'Bronnen', 'Op setlijst', 'Afdrukken']), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet`);
+    // U93: Bewerken sits in the row beside Podium (with −½ +½, Meespelen and Overleg when present):
+    // one row, 44 px targets, inside the screen; it leaves the ⋯ sheet.
+    const row = results[`songrow-${w}`] = await A.ev(`const vis=e=>e&&e.checkVisibility();
+      return ['sDn','sUp','sStage','sTalk','pEdit'].map(id=>document.getElementById(id)).concat([document.querySelector('#sLinks [data-play]')]).filter(vis)
+        .map(e=>{const r=e.getBoundingClientRect();return {id:e.id||'meespelen',w:Math.round(r.width),h:Math.round(r.height),top:Math.round(r.top),right:Math.round(r.right)}})`);
+    console.log(`songrow ${w} ` + JSON.stringify(row));
+    check(row.some(c => c.id === 'pEdit') && row.some(c => c.id === 'sStage'), `${w}: song: Bewerken shows beside Podium`, row);
+    check(row.every(c => c.h >= 44 && c.w >= 44 && c.right <= w), `${w}: song: the row's targets are 44 px and inside the screen`, row);
+    check(Math.max(...row.map(c => c.top)) - Math.min(...row.map(c => c.top)) < 4, `${w}: song: −½ +½, Podium, Meespelen, Overleg and Bewerken make one row`, row);
+    const sh = await sheet(A, ['Bronnen', 'Op setlijst', 'Afdrukken']);
+    check(sh && !sh.labels.some(l => /^Bewerken/.test(l)), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet, without Bewerken`, sh);
     // Collapse on scroll, back at the top the meta line returns.
     // The sheet scrolls inside the page (#pages): the header follows it.
     check(await A.ev(`const p=document.getElementById('pages');return p.scrollHeight>p.clientHeight+40`), `${w}: song: the sheet is longer than the screen`);
@@ -168,6 +178,51 @@ try {
     check(await A.until(`return !!document.querySelector('#vSongs.active.has-song .objhead')&&getComputedStyle(document.querySelector('header.top')).display==='none'`, 9000), `${w}: song: a tap in Liedjes opens the song with its object header`);
     await A.click('.view.active .objhead .objback');
     check(await A.until(`return /\\/liedjes\\/?$/.test(location.pathname)&&!document.querySelector('#vSongs').classList.contains('has-song')`), `${w}: song: back returns to the list`);
+    // U93: Liedjes on a phone: search and + on one row, Filter holds the two extra filters,
+    // and a row's status word opens the status sheet.
+    const head = await A.ev(`const f=document.getElementById('sFind').getBoundingClientRect(),a=document.getElementById('sAdd').getBoundingClientRect();
+      return {sameRow:Math.abs(f.top-a.top)<6,add:Math.round(a.width)+'x'+Math.round(a.height),right:Math.round(a.right),more:!!document.querySelector('#sFilter .sfmore')?.checkVisibility(),rust:!!document.querySelector('#sFilter [data-f=rust]')?.checkVisibility()}`);
+    check(head.sameRow && head.add === '44x44' && head.right <= w, `${w}: Liedjes: search and + share one row`, head);
+    check(head.more && !head.rust, `${w}: Liedjes: Lang niet gespeeld and Zonder bronnen sit under Filter`, head);
+    await A.click('#sFilter .sfmore');
+    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&/Lang niet gespeeld/.test(m.textContent)&&/Zonder bronnen/.test(m.textContent)`), `${w}: Liedjes: Filter opens a sheet with the two filters`);
+    await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await A.until(`return !document.querySelector('.pop.sheet')`);
+    await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw').scrollIntoView({block:'center'})`);
+    // The status word's hit area reaches 44 px: a point 7 px below it still lands on it.
+    const stw = await A.ev(`const s=[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw'),r=s.getBoundingClientRect();
+      const at=d=>{const e=document.elementFromPoint(r.left+r.width/2,r.bottom+d);return e?(s.contains(e)?'stw':e.tagName+'.'+e.className):'none'};
+      return {h:Math.round(r.height),bottom:Math.round(r.bottom),at4:at(4),at6:at(6),pos:getComputedStyle(s).position,z:getComputedStyle(s).zIndex,before:getComputedStyle(s,'::before').inset}`);
+    check(stw.h >= 32 && stw.at4 === 'stw', `${w}: Liedjes: the row's status word is a 32 px chip with a larger hit area`, stw);
+    await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw').click()`);
+    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitem]').length===4&&!!m.querySelector('[aria-current=true]')&&!document.querySelector('#vSongs').classList.contains('has-song')`), `${w}: Liedjes: the row's status word opens the status sheet (the song stays closed)`, await A.ev(`const m=document.querySelector('.pop[role=menu]');return {pop:!!m,sheet:!!m?.classList.contains('sheet'),items:m?.querySelectorAll('[role=menuitem]').length,cur:!!m?.querySelector('[aria-current=true]'),song:document.querySelector('#vSongs').classList.contains('has-song'),path:location.pathname}`));
+    await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await A.until(`return !document.querySelector('.pop.sheet')`);
+    if (w === 390) await shot(A, 'liedjes-390');
+    // U93: Grepen, a tool of Oefenen, has the object header with back to Oefenen.
+    await A.go('/oefenen');
+    await A.until(`return !!document.getElementById('prGrips')?.checkVisibility()`, 9000);
+    await A.click('#prGrips');
+    check(await A.until(`const o=document.querySelector('#vGrepen.active .objhead');return !!o&&o.checkVisibility()&&o.querySelector('.objtitle').textContent==='Grepen'&&getComputedStyle(document.querySelector('header.top')).display==='none'&&!document.querySelector('#vGrepen .ghead h2').checkVisibility()`, 9000), `${w}: Grepen: one object header titled Grepen, no top bar`);
+    if (w === 390) await shot(A, 'grepen-390');
+    await A.click('#vGrepen .objhead .objback');
+    check(await A.until(`return /\\/oefenen\\/?$/.test(location.pathname)`), `${w}: Grepen: back returns to Oefenen`, await A.ev('return location.pathname+" "+history.length+" "+JSON.stringify(history.state)'));
+    // U93: Scene on a phone: the intro behind ⓘ, the links under ⋯, Regio and the map under Filter.
+    await A.go('/scene');
+    check(await A.until(`return !!document.getElementById('scInfoBtn')?.checkVisibility()`, 9000), `${w}: Scene: ⓘ in the header`);
+    const sc = await A.ev(`const v=id=>!!document.getElementById(id)?.checkVisibility();return {intro:v('scIntro'),links:v('scLinks'),more:v('scMore'),filt:v('scFilt'),seg:!!document.querySelector('#scViews .rmtools')?.checkVisibility(),rows:new Set([...document.querySelectorAll('#scAgenda [data-sk]')].map(b=>Math.round(b.getBoundingClientRect().top))).size,list:Math.round(document.getElementById('scViews').getBoundingClientRect().top)}`);
+    check(!sc.intro && !sc.links && sc.more && sc.filt && !sc.seg && (w < 390 || sc.rows === 1), `${w}: Scene: tabs and one filter row before the list`, sc);
+    await A.click('#scInfoBtn');
+    check(await A.until(`return document.getElementById('scIntro').checkVisibility()`), `${w}: Scene: ⓘ shows the intro`);
+    await A.click('#scMore');
+    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&/Mijn agenda/.test(m.textContent)&&/Openbare uitagenda/.test(m.textContent)`), `${w}: Scene: ⋯ holds Mijn agenda and the public agenda`);
+    await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await A.until(`return !document.querySelector('.pop.sheet')`);
+    await A.click('#scFilt');
+    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&/Lijst/.test(m.textContent)&&/Kaart/.test(m.textContent)`), `${w}: Scene: Filter opens Weergave (and Regio) as a sheet`);
+    await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await A.until(`return !document.querySelector('.pop.sheet')`);
+    if (w === 390) await shot(A, 'scene-390');
   }
   // ---- 1440: the top bar stays, no object header, Op mijn werklijst on the take ----
   await A.size(1440, 900);

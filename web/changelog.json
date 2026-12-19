@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-telefoon-bewerken-status",
+    "date": "2026-12-19",
+    "title": "Op je telefoon: Bewerken naast Podium, status in de lijst",
+    "items": [
+      "Op een liedje staat Bewerken nu naast Podium, zonder eerst ⋯ te openen.",
+      "In Liedjes tik je op de status van een liedje om hem te veranderen, zonder het liedje te openen. Zoeken en + Liedje staan op één regel.",
+      "Schreven meerdere mensen je? Dan opent Overleg op je telefoon het overzicht van je gesprekken, zodat je ziet wie."
+    ]
+  },
+  {
     "id": "2026-12-19-pen",
     "date": "2026-12-19",
     "title": "Je pen werkt op het blad",

@@ -53,7 +53,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`. Oefenen: `lid-practise`, `lid-playalong`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
-`inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-song-facts`.
+`inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
@@ -140,7 +140,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`,
+`lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-inbox-several`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`,
 `mod-slow`, `mod-rust`.
 
 **Flows.** *Lid* 2–3 (Overleg, proposals, Bandafspraken, Melden),
@@ -706,7 +706,8 @@ and also browsable on its own.
   **Badges count only what needs you**, never changes since your last
   visit: Planner (rail) and Agenda (phone) count the day parts in the coming
   30 days that still need your answer (`GET /api/planner/open`). Overleg opens in the channel
-  with unread messages, else the one used last; its back button shows the
+  with unread messages, else the one used last; on a phone with two or more
+  unread conversations it opens the inbox instead (U93); its back button shows the
   channel list (`/overleg/kanalen`). The desktop rail keeps every tab but
   Grepen.
   Overleg includes the band's own talk and spaces with other bands (§4n).
@@ -5717,13 +5718,15 @@ U77's grouped song actions (§4ah). From top to bottom:
    Demoband · Am · 92 bpm · 3:40 · 4× gespeeld*). The line folds away once
    the sheet scrolls; the title row stays.
 2. One row: −½ and +½ (your own key), **Podium** (big, 44 px), Meespelen
-   when the song has a recording, Overleg when it has a thread, and your key
-   chip when you look in another key. It stays while the sheet scrolls.
+   when the song has a recording, Overleg when it has a thread, **Bewerken**
+   (U93, band leader's decision 19 Dec 2026) and your key chip when you look
+   in another key. Every target is 44 px and the row fits at 360; below
+   420 px Meespelen shows only its icon. It stays while the sheet scrolls.
 3. The sheet.
 
 ⋯ holds, grouped by the loop from where the song is: Spelen (Op het podium,
-Op setlijst, Afdrukken), Voorbereiden (Bewerken, Bronnen with the recordings
-count, Aanvullen, Bezetting), Oefenen (Meespelen, Op mijn werklijst, Grepen
+Op setlijst, Afdrukken), Voorbereiden (Bronnen with the recordings
+count, Aanvullen, Bezetting; Bewerken is in the row since U93), Oefenen (Meespelen, Op mijn werklijst, Grepen
 oefenen, Stemmen), Delen, Beheren; then **Dit blad** (the version, the click
 at the song's tempo, Grepenbalk, Tekenen, Opmaak, Bladopties; each taps the
 page's own control) and *Alle liedacties…* (the Liedacties panel: history,
@@ -5741,6 +5744,26 @@ and the sheet's options row (it returns while Bladopties is open).
 | Open Bronnen (`lid-sources`) | 1 tap (an icon in the title row) | ⋯ → Bronnen: 2 taps | unchanged |
 | Opmaak (`lid-chordsize`) | 1 tap on the options row | ⋯ → Opmaak: 2 taps | unchanged |
 | Back to Liedjes | ‹ in the page, the top bar above it | ‹ in the header returns where you came from | unchanged |
+
+**Phone polish (U93, U78 M9).** Bewerken joins the song's row (above).
+Liedjes: search and + (Liedje toevoegen) share one row, then the status
+chips with a Filter chip for *Lang niet gespeeld* and *Zonder bronnen*; the
+status word on a row is a chip that opens the song page's status sheet
+without opening the song. Overleg on a phone opens the inbox when two or
+more conversations are unread (one unread still opens that one), and the
+inbox puts *Contactverzoeken* and *Nieuwe ruimte* under +. Scene → Agenda
+on a phone: Filter (Lijst/Kaart, Regio), ⓘ (the intro) and ⋯ (Mijn
+agenda, Openbare uitagenda) in the header, so the tabs and one row of kinds
+come before the list. Grepen, a tool of Oefenen, has the object header
+with back to Oefenen.
+
+| Journey | Before 390 | After 390 | 1440 |
+|---|---|---|---|
+| Edit the open song (`lid-editsong`) | ⋯ → Bewerken: 2 taps | Bewerken: 1 tap | 1 tap |
+| Aanvullen from the song (`lid-aanvullen`) | 4 taps (6 from `/`) | 3 taps (5 from `/`) | 3 (5 from `/`) |
+| A tool from the song (`lid-aanvullen-tool`) | 4 taps (6 from `/`) | 3 taps (5 from `/`) | 3 (5 from `/`) |
+| Set a status from Liedjes (`lid-songstatus-row`) | open the song, then the chip: 3 taps | the row's status: 2 taps | 2 taps |
+| Several people wrote (`lid-inbox-several`) | Overleg → ‹ → Inbox: 3 taps | Overleg: 1 tap | Overleg opens the newest; Inbox in the side list |
 
 **The setlist on a phone (U89, band leader's decision 19 Dec 2026).** Step 5
 (Spelen): on gig day the set is read and played, not edited. It opens in
