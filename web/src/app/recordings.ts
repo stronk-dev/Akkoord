@@ -1230,7 +1230,7 @@ async function chooseStep(c: Rec, k: Step) {
   if (plan.why) { toast(plan.why + '.', 4500); return }
   if (!plan.ops.length) return;
   if (plan.ops.some(o => o.on && (o.k === 'bandpagina' || o.k === 'release')) && !await askLadder(c, i)) return;
-  if (plan.ops.some(o => o.k === 'release') && !await releaseTake(c)) return;
+  const releasing = plan.ops.some(o => o.k === 'release');
   for (const o of plan.ops) {
     if (o.k === 'release') continue;
     if (o.k === 'bandpagina') {
@@ -1243,7 +1243,9 @@ async function chooseStep(c: Rec, k: Step) {
     if (o.k === 'aanhang') { c.aanhang = !!r.j.aanhang; const l = list.find(x => x.id === c.id); if (l) l.aanhang = c.aanhang }
     else c.hub = !!r.j.hub;
   }
-  toast(`${plan.ops.some(o => o.k === 'release') ? 'Uitgebracht. ' : ''}Deze take is nu voor ${hearers(x => stepOn(c, x), c.band_page === 'public')}.`, 4500, stepAt(c) >= i ? 'nod' : undefined);
+  // Release last: its dialog says where the release goes (its own toast); the steps below it are on by then, as the question said.
+  if (releasing) { drawMain(); if (!await releaseTake(c)) toast(`Niet uitgebracht. Deze take is nu voor ${hearers(x => stepOn(c, x), c.band_page === 'public')}.`, 4500) }
+  else toast(`Deze take is nu voor ${hearers(x => stepOn(c, x), c.band_page === 'public')}.`, 4500, stepAt(c) >= i ? 'nod' : undefined);
   drawMain();
 }
 /** Uitbrengen…: the release dialog; true once released. */
@@ -2703,7 +2705,7 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
   .rnight.take-open #rnBody>.rtrans{margin-bottom:8px}
   /* Collapsed on a phone, the recording still shows its chapter waveform (U56 #15); the rest opens with the bar. */
   .rnight:not(.rec-open) .rn-body>:not(.rwave),.rnight.rec-open .rn-play{display:none}
-  .rnight:not(.rec-open) .rn-body>.rwave{margin-top:0}
+  .rnight:not(.rec-open) .rn-body>.rwave{margin-top:0}.rnight:not(.rec-open) .rn-body>.rwave canvas{height:72px}
   #vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:0}
   .rnight .malb{margin:0;padding:0}
   .rnight .malb-h{margin:0;gap:4px 8px}

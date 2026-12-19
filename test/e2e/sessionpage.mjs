@@ -126,6 +126,9 @@ try {
     await a.size(w,h);
     await shot(a,w,'groups','#rnSession');
   }
+  await a.click(`#rnSession .sessionActions a[href*="${raw}"]`);
+  check(await a.until("return rnRec.textContent.includes('Bandronde')"),'switch groups without changing membership');
+  await a.size(390,844);
   // U56 #15: on a phone the collapsed recording still shows its chapter waveform; the bar opens the rest.
   await a.go('/opnames/sessie/'+raw);
   check(await a.until(`const n=document.querySelector('.rnight'),c=document.querySelector('#rnBody .rwave canvas'),t=document.querySelector('#rnBody .rtrans');
@@ -139,7 +142,5 @@ try {
   await sleep(200);
   if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/sessions-timeline-390.png');
   await a.size(1440,900);
-  await a.click(`#rnSession .sessionActions a[href*="${raw}"]`);
-  check(await a.until("return rnRec.textContent.includes('Bandronde')"),'switch groups without changing membership');
   finish();
 } catch (e) { finish(e) }
