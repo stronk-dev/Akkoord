@@ -110,9 +110,9 @@ func TestLessonBriefLink(t *testing.T) {
 	if code != 200 || h.Get("X-Robots-Tag") != "noindex" || !strings.Contains(h.Get("Content-Security-Policy"), "default-src 'none'") || h.Get("Cache-Control") != "no-store" {
 		t.Fatalf("page = %d %v", code, h)
 	}
-	for _, w := range []string{"Lesbrief · Bandklas", "Dinsdag 15:00-16:00", "Muziekschool, lokaal 3", "les of repetitie · 15:00 · Lokaal 3", "Kadelicht", "De Voorbeelden", "Toonsoort G", "Tempo 96 bpm",
-		"G  D", "Em  C", "[Refrein]", "Gitaar:", "C x32010", "Ukelele:", "G 0232",
-		"Tweede Liedje", "Toonsoort D", "D  G", "Gitaar:</b> D xx0232", // transposed two up: C F → D G, grips in the lesson key
+	for _, w := range []string{"Lesbrief · Bandklas", "Dinsdag 15:00-16:00", "Muziekschool, lokaal 3", "Les of repetitie</span>", "15:00 · Lokaal 3", `class="tile"`, "Kadelicht", "De Voorbeelden", "Toonsoort G", "Tempo 96 bpm",
+		`<span class="bar">G</span><span class="bar">D</span>`, `<span class="bar">Em</span><span class="bar">C</span>`, "<h4>Refrein</h4>", "<h4>Gitaar</h4>", `aria-label="C x32010"`, "<h4>Ukelele</h4>", `aria-label="G 0232"`,
+		"Tweede Liedje", "Toonsoort D", `<span class="bar">D</span><span class="bar">G</span>`, `aria-label="D xx0232"`, // transposed two up: C F → D G, grips in the lesson key
 		"Oefenopname van de docent", "Opname van de les", full.Path + "/opname/1", full.Path + "/opname/2", "toestemming"} {
 		if !strings.Contains(page, w) {
 			t.Fatalf("page lacks %q:\n%s", w, page)
@@ -308,5 +308,20 @@ func TestLessonBriefNotice(t *testing.T) {
 	}
 	if code, page := get("/melden?lesbrief=" + rid); code != 200 || !strings.Contains(page, "niet (meer)") {
 		t.Fatalf("form for a hidden lesbrief = %d", code)
+	}
+}
+
+// The chart on a Lesbrief: sections of bars, repeat marks beside them, and
+// anything that is not a chord line kept as it is.
+func TestLessonChartBars(t *testing.T) {
+	got := chartHTML("[Intro]\n|  Am7  |  Dmaj7 E  |  x2\n\n[Couplet]\nC  G/B  Am\nda-da doo")
+	for _, w := range []string{`<h4>Intro</h4>`, `<span class="bar">Am7</span><span class="bar">Dmaj7  E</span><span class="rep">×2</span>`,
+		`<h4>Couplet</h4><div class="bars"><span class="bar">C</span><span class="bar">G/B</span><span class="bar">Am</span></div>`, `<div class="ln">da-da doo</div>`} {
+		if !strings.Contains(got, w) {
+			t.Fatalf("chart lacks %s:\n%s", w, got)
+		}
+	}
+	if svg := gripSVG(Grip{N: "D", B: 5, F: []int{-1, 5, 7, 7, 7, 5}}, "D x57775"); !strings.Contains(svg, `aria-label="D x57775"`) || !strings.Contains(svg, `>5</text>`) || strings.Count(svg, `fill="#141210" stroke="none"`) != 5 {
+		t.Fatalf("grip: %s", svg)
 	}
 }

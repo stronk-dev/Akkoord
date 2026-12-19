@@ -52,3 +52,20 @@ export function moveId(ids: number[], id: number, dir: -1 | 1): number[] {
 
 /** The note for a change put on the list from the Wisseltrainer. */
 export const changeNote = (change: string) => `wissel ${change.replace('>', ' → ')}`;
+
+/** How far one song is for a gig, from the member's own ticks only (never
+ *  compared with anyone): klaar (ticked on the Leerlijst, or every work item
+ *  on it done), leren (on the Leerlijst, not ticked), werk (open on the
+ *  werklijst) or open (not ticked anywhere yet). */
+export type Ready = 'klaar' | 'leren' | 'werk' | 'open';
+export interface LearnTick { song: number; done: boolean }
+export function readiness(songs: number[], work: WorkItem[], learn: LearnTick[]): { song: number; state: Ready }[] {
+  const out: { song: number; state: Ready }[] = [];
+  for (const song of new Set(songs)) {
+    const l = learn.find(x => x.song === song);
+    if (l) { out.push({ song, state: l.done ? 'klaar' : 'leren' }); continue }
+    const mine = work.filter(w => w.song === song);
+    out.push({ song, state: mine.some(w => !w.done) ? 'werk' : mine.length ? 'klaar' : 'open' });
+  }
+  return out;
+}
