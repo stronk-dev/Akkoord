@@ -1165,6 +1165,9 @@ func (s *server) startUnread(r *http.Request, b store.MyBand, out *startOut) {
 		if out.NewTakes.Latest == 0 {
 			out.NewTakes.Latest = u.ID
 		}
+		if b.Tier == store.TierAanhang {
+			continue // aanhang's start page names no songs (UX §4ad)
+		}
 		title := u.Name
 		if title == "" {
 			title = "Opname van " + dayNL(u.Day, time.Now())
