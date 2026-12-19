@@ -272,7 +272,7 @@ try {
   check((await A.ev(`return (await (await fetch('/api/me/muzikantkaart')).json()).card.levels.bas`))?.step === 'podium', 'the level is saved in words');
   // The page per musician (U65): Scene (1) → Muzikanten (2) → the name (3).
   await X.click('#mkList .mkcard a.mkname');
-  check(await X.until(`return /^\\/scene\\/muzikanten\\/\\d+$/.test(location.pathname)&&document.getElementById('mpTitle')?.textContent==='Anna K'&&document.querySelector('#scTabs a.on')?.dataset.tab==='muzikanten'`), 'the name opens her page in Scene, under Muzikanten');
+  check(await X.until(`return /^\\/scene\\/muzikanten\\/\\d+$/.test(location.pathname.replace(/^\\/b\\/[^/]+/,''))&&document.getElementById('mpTitle')?.textContent==='Anna K'&&document.querySelector('#scTabs a.on')?.dataset.tab==='muzikanten'`), 'the name opens her page in Scene, under Muzikanten');
   check(await X.ev(`const l=document.querySelector('#mpPage .mklevels li');return l&&/bas/.test(l.textContent)&&/Speelt op podia · tweede stem/.test(l.textContent)&&!/\\d/.test(l.textContent)`), 'her page: the level in words with her own line, no number');
   check(await X.ev(`return !!document.getElementById('mpContact')&&!!document.querySelector('#mpPage [data-volg=card]')&&!document.getElementById('mpBands')&&!document.getElementById('mpSample')`), 'her page: Contact and Volgen; no band and no sample unless she chose them');
   if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikant-page-${w}.png`) }
@@ -284,6 +284,8 @@ try {
   await X.ev(`document.querySelector('#mpContactForm [type=button]').click()`);
   await A.go('/scene/muzikanten/' + (await A.ev(`return (await (await fetch('/api/me/muzikantkaart')).json()).card.id`)));
   check(await A.until(`return !!document.querySelector('#mpPage a[href="/ik/muzikantkaart"]')&&!document.getElementById('mpContact')`), 'her own page: a link to edit it, no Contact');
+  await A.go('/ik/muzikantkaart');
+  await A.until(`return !!document.getElementById('mkPhoto')`);
   await X.go('/scene/muzikanten');
   await X.until(`return !!document.querySelector('#mkList .mkcard')`);
   // "Foto tonen": off by default (initials, above); on, the picture of the first band on the card.

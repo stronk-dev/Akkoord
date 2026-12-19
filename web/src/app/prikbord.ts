@@ -303,7 +303,13 @@ async function showBoard(main: HTMLElement) {
     list.innerHTML = b.posts.filter(p => !region || p.region === region).map(p => `<li>${card(p)}</li>`).join('');
   }, true);
   const form = $<HTMLFormElement>('pkFilters');
-  $('pkSumBtn').onclick = () => { filtersOpen = !filtersOpen; showBoard(main) };
+  $('pkSumBtn').onclick = () => {
+    filtersOpen = !filtersOpen;
+    form.hidden = !filtersOpen;
+    const b = $('pkSumBtn');
+    b.setAttribute('aria-expanded', String(filtersOpen));
+    b.querySelector('u')!.textContent = filtersOpen ? 'Klaar' : 'Wijzigen';
+  };
   const clear = document.getElementById('pkClear');
   if (clear) clear.onclick = () => { Object.assign(filter, { kind: '', commitment: '', instrument: '', region: '', genre: '' }); showBoard(main) };
   form.onclick = e => {

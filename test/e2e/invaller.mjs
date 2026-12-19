@@ -156,7 +156,7 @@ try {
 
   // ---------- Vragen om in te vallen, straight from Kees's card (U65) ----------
   // Journey: Lars, Scene (1) → Muzikanten (2) → Vragen om in te vallen on Kees's card (3) → Vragen (4):
-  // the soonest gig, his instrument and region are filled in already.
+  // the soonest gig, his instrument and region are filled in already; another date is one tap more.
   const DAY2 = iso(new Date(Date.now() + 11 * 864e5));
   const ev2 = (await call(L, 'POST', '/api/planner/events', { day: DAY2, part: 'avond', kind: 'optreden', start: '21:00', place: 'Het Hok', state: 'bevestigd' })).j;
   check((await call(K, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Kees', instruments: ['bas'], region: 'utrecht', genres: ['funk'], levels: { bas: { step: 'podium', line: 'strak in de pocket' } } })).status === 200, 'Kees: card on, with a level for bas');
@@ -165,9 +165,10 @@ try {
   check(await L.until(`return !!document.querySelector('#mkList [data-mk=inval][data-card="${kc}"]')`), 'a lid sees "Vragen om in te vallen" on the card');
   check(await L.ev(`return document.querySelector('#mkList .mkcard[data-card="${kc}"] .mkdots i.on')!==null`), 'the card shows the level as dots next to the instrument');
   await L.click(`#mkList [data-mk=inval][data-card="${kc}"]`);
-  check(await L.until(`const f=document.getElementById('mpInvalForm');return f&&f.querySelector('[data-chip=basgitaar]')?.getAttribute('aria-pressed')==='true'&&f.elements.region.value==='utrecht'&&f.elements.event.value==='${ev2.id}'`), 'the request is filled in: the soonest gig without a request, basgitaar, Utrecht',
+  check(await L.until(`const f=document.getElementById('mpInvalForm');return f&&f.querySelector('[data-chip=basgitaar]')?.getAttribute('aria-pressed')==='true'&&f.elements.region.value==='utrecht'&&f.elements.event.value==='${ev.id}'&&!!f.elements.event.querySelector('option[value="${ev2.id}"]')`), 'the request is filled in: the soonest gig, basgitaar, Utrecht; later gigs to choose',
     await L.ev(`return document.getElementById('mpInvalForm')?.textContent.replace(/\\s+/g,' ').slice(0,300)`));
   check(await L.ev(`return document.getElementById('mpInvalForm').textContent.includes('Kees als eerste')&&document.getElementById('mpInvalForm').textContent.includes('nooit wie bezet is')`), 'it says Kees goes first, and that nobody sees who is busy');
+  await L.ev(`document.getElementById('mpInvalForm').elements.event.value='${ev2.id}'`); // the gig at Het Hok (one tap: the date)
   await shots(L, 'cardask', '#mpInvalForm');
   await L.ev(`document.getElementById('mpInvalForm').requestSubmit()`);
   check(await toast(L, /Gevraagd/), 'asked from the card');
