@@ -4212,9 +4212,16 @@ are dark (wood) with light text; *Wacht op je* tiles use the card colour;
 *Rustig* tiles are white with a hairline and the ⋯ menu. Every tile names
 its urgency in words (kicker and accessible name), never by colour alone.
 
-**Motion.** None needed to understand the page. Tiles never flip or
-rotate their content. A widget that becomes urgent moves once, with a
-short fade that respects reduced motion.
+**Motion.** None needed to understand the page. Decided 19 Dec 2026
+(built in U58): the colour stays calm (above: one solid tile), the motion
+is lively. A tile with a useful second face (what comes next, a second
+message) flips to it now and then: one tile at a time, every few seconds,
+each at most twice per visit; never while the pointer or focus is in that
+tile or someone is typing, and paused while the tab is hidden. The second
+face repeats what the tile or its page already says, so nothing lives only
+there. A widget that changes band moves once, with a small spring. With
+*reduced motion* nothing flips or springs; the new layout appears at once.
+Both are one switch in `today.ts` (`LOOK`), so either can change later.
 
 **Considered and not chosen.** Metro live tiles (kept the typography and
 fixed sizes, not the flipping), treemaps (area by weight, but no stable

@@ -1,0 +1,390 @@
+{
+ "gig": {
+  "390": [
+   "ready c1+4 r1+4 xl",
+   "gig c1+4 r5+3 l",
+   "decide c1+4 r8+2 m",
+   "chat c1+4 r10+2 m",
+   "practise c1+4 r12+2 m",
+   "todo c1+4 r14+2 m",
+   "quick c1+4 r16+1 strip",
+   "takes c1+2 r17+2 s",
+   "money c3+2 r17+2 s",
+   "missed c1+4 r19+1 strip"
+  ],
+  "1440": [
+   "ready c1+5 r1+4 l",
+   "gig c6+7 r1+2 l",
+   "decide c6+7 r3+2 l",
+   "chat c1+6 r5+2 l",
+   "practise c7+6 r5+2 l",
+   "todo c1+6 r7+2 l",
+   "takes c7+3 r7+2 s",
+   "money c10+3 r7+2 s",
+   "missed c1+12 r9+1 strip",
+   "quick c1+12 r10+1 strip"
+  ],
+  "widgets": [
+   {
+    "id": "ready",
+    "u": 1,
+    "b": 1,
+    "d": 1,
+    "fill": "checks"
+   },
+   {
+    "id": "gig",
+    "u": 1,
+    "b": 1,
+    "d": 1,
+    "fill": "faces",
+    "bar": true
+   },
+   {
+    "id": "decide",
+    "u": 1,
+    "b": 2,
+    "d": 0,
+    "fill": "faces"
+   },
+   {
+    "id": "chat",
+    "u": 2,
+    "b": 3,
+    "d": 0,
+    "fill": "quote"
+   },
+   {
+    "id": "practise",
+    "u": 2,
+    "b": 3,
+    "d": 1,
+    "fill": ""
+   },
+   {
+    "id": "todo",
+    "u": 3,
+    "b": 3,
+    "d": 9,
+    "fill": "rows"
+   },
+   {
+    "id": "takes",
+    "u": 4,
+    "b": 4,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "money",
+    "u": 4,
+    "b": 5,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "missed",
+    "u": 4,
+    "b": 5,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "quick",
+    "u": 4,
+    "b": 8,
+    "d": 99,
+    "fill": "",
+    "quick": true
+   }
+  ]
+ },
+ "quiet": {
+  "390": [
+   "straks c1+4 r1+3 l",
+   "availability c1+4 r4+2 m",
+   "quick c1+4 r6+1 strip",
+   "practise c1+2 r7+2 s",
+   "takes c3+2 r7+2 s",
+   "money c1+2 r9+2 s",
+   "missed c3+2 r9+2 s",
+   "followers c1+2 r11+2 s",
+   "jubilee c3+2 r11+2 s"
+  ],
+  "1440": [
+   "straks c1+5 r1+3 l",
+   "availability c6+7 r1+2 l",
+   "practise c6+7 r3+1 strip",
+   "takes c6+7 r4+1 strip",
+   "money c1+5 r4+1 strip",
+   "missed c1+4 r5+2 m",
+   "followers c5+4 r5+2 m",
+   "jubilee c9+4 r5+2 m",
+   "quick c1+12 r7+1 strip"
+  ],
+  "widgets": [
+   {
+    "id": "straks",
+    "u": 2,
+    "b": 2,
+    "d": 4,
+    "fill": "faces"
+   },
+   {
+    "id": "availability",
+    "u": 2,
+    "b": 2,
+    "d": 25,
+    "fill": "buttons"
+   },
+   {
+    "id": "practise",
+    "u": 4,
+    "b": 3,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "takes",
+    "u": 4,
+    "b": 4,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "money",
+    "u": 4,
+    "b": 5,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "missed",
+    "u": 4,
+    "b": 5,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "followers",
+    "u": 4,
+    "b": 7,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "jubilee",
+    "u": 4,
+    "b": 9,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "quick",
+    "u": 4,
+    "b": 8,
+    "d": 99,
+    "fill": "",
+    "quick": true
+   }
+  ]
+ },
+ "two": {
+  "390": [
+   "decide c1+4 r1+4 xl",
+   "gig c1+4 r5+3 l",
+   "learn c1+4 r8+4 xl",
+   "availability c1+4 r12+2 m",
+   "chat c1+4 r14+2 m",
+   "todo c1+4 r16+2 m",
+   "quick c1+4 r18+1 strip",
+   "takes c1+2 r19+2 s",
+   "money c3+2 r19+2 s"
+  ],
+  "1440": [
+   "decide c1+6 r1+3 l",
+   "gig c7+6 r1+2 l",
+   "learn c7+6 r3+3 l",
+   "availability c1+6 r4+2 l",
+   "chat c1+6 r6+2 l",
+   "todo c7+6 r6+2 l",
+   "takes c1+6 r8+2 l",
+   "money c7+6 r8+2 l",
+   "quick c1+12 r10+1 strip"
+  ],
+  "widgets": [
+   {
+    "id": "decide",
+    "u": 1,
+    "b": 2,
+    "d": 1,
+    "fill": "faces"
+   },
+   {
+    "id": "gig",
+    "u": 2,
+    "b": 1,
+    "d": 2,
+    "fill": "faces",
+    "bar": true
+   },
+   {
+    "id": "learn",
+    "u": 2,
+    "b": 1,
+    "d": 6,
+    "fill": "checks"
+   },
+   {
+    "id": "chat",
+    "u": 2,
+    "b": 3,
+    "d": 0,
+    "fill": "quote"
+   },
+   {
+    "id": "availability",
+    "u": 2,
+    "b": 2,
+    "d": 23,
+    "fill": "buttons"
+   },
+   {
+    "id": "todo",
+    "u": 3,
+    "b": 3,
+    "d": 9,
+    "fill": "rows"
+   },
+   {
+    "id": "takes",
+    "u": 4,
+    "b": 4,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "money",
+    "u": 4,
+    "b": 5,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "quick",
+    "u": 4,
+    "b": 8,
+    "d": 99,
+    "fill": "",
+    "quick": true
+   }
+  ]
+ },
+ "aanhang": {
+  "390": [
+   "gigs c1+4 r1+4 xl",
+   "crew c1+4 r5+2 m",
+   "chat c1+4 r7+2 m",
+   "takes c1+4 r9+1 strip"
+  ],
+  "1440": [
+   "gigs c1+6 r1+4 xl",
+   "crew c7+6 r1+1 strip",
+   "chat c7+6 r2+2 l",
+   "takes c7+6 r4+1 strip"
+  ],
+  "widgets": [
+   {
+    "id": "gigs",
+    "u": 1,
+    "b": 1,
+    "d": 1,
+    "fill": "buttons"
+   },
+   {
+    "id": "crew",
+    "u": 2,
+    "b": 2,
+    "d": 1,
+    "fill": ""
+   },
+   {
+    "id": "chat",
+    "u": 2,
+    "b": 3,
+    "d": 0,
+    "fill": "quote"
+   },
+   {
+    "id": "takes",
+    "u": 4,
+    "b": 4,
+    "d": 9,
+    "fill": ""
+   }
+  ]
+ },
+ "noband": {
+  "390": [
+   "invite c1+4 r1+4 xl",
+   "join c1+4 r5+2 m",
+   "dm c1+4 r7+2 m",
+   "quick c1+4 r9+1 strip",
+   "afscheid c1+2 r10+2 s",
+   "card c3+2 r10+2 s"
+  ],
+  "1440": [
+   "invite c1+6 r1+3 l",
+   "join c7+6 r1+2 l",
+   "dm c7+6 r3+2 l",
+   "afscheid c7+6 r5+1 strip",
+   "card c1+6 r4+2 l",
+   "quick c1+12 r6+1 strip"
+  ],
+  "widgets": [
+   {
+    "id": "invite",
+    "u": 1,
+    "b": 1,
+    "d": 0,
+    "fill": "buttons"
+   },
+   {
+    "id": "join",
+    "u": 2,
+    "b": 1,
+    "d": 9,
+    "fill": "buttons"
+   },
+   {
+    "id": "dm",
+    "u": 2,
+    "b": 3,
+    "d": 0,
+    "fill": "quote"
+   },
+   {
+    "id": "afscheid",
+    "u": 4,
+    "b": 4,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "card",
+    "u": 4,
+    "b": 5,
+    "d": 9,
+    "fill": ""
+   },
+   {
+    "id": "quick",
+    "u": 4,
+    "b": 8,
+    "d": 99,
+    "fill": "",
+    "quick": true
+   }
+  ]
+ }
+}

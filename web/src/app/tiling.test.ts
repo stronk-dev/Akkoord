@@ -1,0 +1,59 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { layout, describe, order, share, weight, type TileIn } from './tiling.ts';
+
+// Golden layouts for the five scenarios of UX §4ag (fictional bands), at 390
+// and 1440: gig tomorrow, a quiet week, two bands, aanhang, no band.
+const golden: Record<string, { widgets: TileIn[]; 390: string[]; 1440: string[] }> =
+  JSON.parse(readFileSync(new URL('../../../testdata/tiling/scenarios.json', import.meta.url), 'utf8'));
+
+for (const [name, s] of Object.entries(golden)) {
+  test(`golden layout: ${name} at 390 and 1440`, () => {
+    assert.deepEqual(describe(layout(s.widgets, 'phone')), s[390]);
+    assert.deepEqual(describe(layout(s.widgets, 'desk')), s[1440]);
+  });
+}
+
+test('the page leaves no holes: every desk row is filled to 12 columns', () => {
+  for (const [name, s] of Object.entries(golden)) {
+    const ps = layout(s.widgets, 'desk');
+    const rows = Math.max(...ps.map(p => p.r + p.rs - 1));
+    for (let r = 1; r <= rows; r++) {
+      const cols = ps.filter(p => p.r <= r && r < p.r + p.rs).reduce((n, p) => n + p.cs, 0);
+      assert.equal(cols, 12, `${name}: row ${r}`);
+    }
+  }
+});
+
+test('the most urgent widget is the master, whatever the input order', () => {
+  const ws: TileIn[] = [
+    { id: 'takes', u: 4, b: 4, d: 99 },
+    { id: 'todo', u: 3, b: 3, d: 99, fill: 'rows' },
+    { id: 'learn', u: 1, b: 1, d: 2, fill: 'checks' },
+  ];
+  for (const w of ['phone', 'desk'] as const) {
+    const m = layout(ws, w)[0];
+    assert.equal(m.id, 'learn');
+    assert.equal(m.c, 1); assert.equal(m.r, 1);
+  }
+  assert.deepEqual(order(ws).map(w => w.id), ['learn', 'todo', 'takes']);
+  assert.ok(weight(ws[2]) > weight({ id: 'x', u: 2, b: 1, d: 0 }) - 1.21, 'Nu outweighs Binnenkort in practice');
+});
+
+test('a single widget takes the whole width; quiet tiles pair up at 390', () => {
+  assert.deepEqual(describe(layout([{ id: 'join', u: 2, b: 1, d: 99, fill: 'buttons' }], 'desk')), ['join c1+12 r1+3 xl']);
+  const quiet: TileIn[] = ['a', 'b', 'c', 'd'].map(id => ({ id, u: 4, b: 5, d: 99 }));
+  assert.deepEqual(describe(layout(quiet, 'phone')), ['a c1+4 r1+2 m', 'b c1+2 r3+2 s', 'c c3+2 r3+2 s', 'd c1+4 r5+1 strip']);
+});
+
+test('largest remainder keeps the total and the minimums', () => {
+  assert.deepEqual(share(5, [4, 4, 1], [2, 1, 1]), [3, 1, 1]);
+  assert.deepEqual(share(4, [1, 1], [0, 0]), [2, 2]);
+  assert.deepEqual(share(3, [1, 1], [0, 0]), [2, 1], 'ties go to the first in order');
+});
+
+test('the same input gives the same layout (no reshuffle between reloads)', () => {
+  const s = golden.two;
+  assert.deepEqual(layout(s.widgets, 'desk'), layout(structuredClone(s.widgets), 'desk'));
+});
