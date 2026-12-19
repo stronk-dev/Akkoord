@@ -387,12 +387,13 @@ func TestPlannerChangesSeenAndStale(t *testing.T) {
 		LastSeen  int64 `json:"last_seen"`
 		Changes   []store.Change
 		StaleDays int `json:"stale_days"`
+		First     bool `json:"first_visit"`
 	}
 
 	// A opens the planner (marks seen); B changes things afterwards.
 	var p0 full
 	a.do("GET", dec+"&seen=1", nil, &p0)
-	if p0.StaleDays != 42 || len(p0.Changes) != 0 {
+	if p0.StaleDays != 42 || len(p0.Changes) != 0 || !p0.First {
 		t.Fatalf("first visit = %+v", p0)
 	}
 	time.Sleep(5 * time.Millisecond)
@@ -417,7 +418,7 @@ func TestPlannerChangesSeenAndStale(t *testing.T) {
 	// Without seen=1 the visit isn't recorded; last_seen stays put.
 	var p1 full
 	a.do("GET", dec, nil, &p1)
-	if p1.LastSeen < p0.LastSeen || len(p1.Changes) != 4 || unseen(a) != 4 {
+	if p1.LastSeen < p0.LastSeen || len(p1.Changes) != 4 || unseen(a) != 4 || p1.First {
 		t.Fatalf("peek = last_seen %d->%d changes %+v", p0.LastSeen, p1.LastSeen, p1.Changes)
 	}
 	newer := 0

@@ -284,7 +284,7 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 | 6. Hulp | What is new, a problem for the admin, the house rules. | Avatar menu → *Wat is nieuw*, *Probleem melden*; Over Akkoord |
 
 **Measured by.** `new-first`, `new-roles`, `new-recovery`, `new-next`,
-`new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`,
+`new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
 `new-invite-learn`, `new-invite-set`, `vis-login`, `lid-me`, `lid-recovery`,
 `lid-passkey`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-offline`,
 `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
@@ -369,7 +369,9 @@ noted.
   and from Oefenen; a rail item of its own serves no step. Off the phone
   bar and Meer since U85; the desktop rail keeps it for now.
 - **Planner header *Statistiek* and *Agenda koppelen*.** Step 2.7 and 5.5
-  have their homes; these buttons serve no planner step.
+  have their homes; these buttons served no planner step. Removed in U80:
+  the band-wide agenda link stays under the legend's *Uitleg*, next to a
+  link to Ik → Agenda.
 - **Vandaag *Snel* → *Beschikbaarheid* and *Oefenen*.** Each repeats a
   rail or bar item.
 - **A founder's empty start page** offers *Beheerder worden* (7.1, for the first account
@@ -383,8 +385,8 @@ noted.
 - 1.6 *Record a rehearsal*: Vandaag *Opnemen*, Opnames *Opname toevoegen*,
   Sessies *Sessie vastleggen* (D2).
 - 2.4 *Answer availability*: Planner and Vandaag *Beschikbaarheid* (D4).
-- 2.7 *How did the band do*: Band → Statistiek and the Planner header (D6).
-- 5.5 *Subscribe to my calendar*: Ik → Agenda and the Planner header (D7).
+- 2.7 *How did the band do*: Band → Statistiek and the Planner header (D6; the header button went in U80).
+- 5.5 *Subscribe to my calendar*: Ik → Agenda and the Planner header (D7; the header button went in U80).
 - 1.2 *Meespelen* and *Bezetting*: the song header and Liedacties (D8, D9).
 - 2.3 *Change a tier, remove a member*: inline on every Leden row and in
   the row's menu (D12).
@@ -1019,7 +1021,7 @@ and also browsable on its own.
   revision id, gig transpose/capo, setlist name), so later edits never rewrite
   history. `/api/played`; logic in `app/playlog.ts`, UI in `app/played.ts`.
 
-**Statistiek** (`/band/statistiek`, from Band and the Planner header; no rail item)
+**Statistiek** (`/band/statistiek`, from Band; no rail item; the Planner header button went in U80)
 - Akkoord-jaar card with the mascot (gigs, rehearsals, songs, places, most
   played) and three quiet milestones (eerste optreden, 10 optredens, 50 liedjes).
 - Gigs per month (inline SVG, one hue, labeled axes, tooltip per bar, table
@@ -1089,6 +1091,14 @@ link to the shared space.
   list has one row per day part ("do 24 dec, avond: Noor kan, Finn kan
   niet"), four on a phone and eight at a desk; an event card's recent
   changes show the latest two on a phone (U51).
+- **First visit and a quiet header** (U80). The change list starts on the
+  second visit: a first visit has no "since your last visit", so it shows
+  neither the list nor highlighted cells. Above the grid: the month, its
+  arrows and *Vandaag*, *Nog jouw antwoord* when something asks, and
+  *Rollen en rooster* folded at every width. *Statistiek* lives in Band and
+  the agenda subscription in Ik → Agenda; the band-wide agenda link sits
+  under *Uitleg*. Grid hints name right-click only with a mouse; on touch
+  they say "tik nog eens".
 - **Decide first** (U51). For whoever may move it (a lid, or the invaller
   who planned it), each *Voorstel* or *Optie* of the day opens the day
   inspector as a decision: what and when, the answers in words ("4 kunnen ·

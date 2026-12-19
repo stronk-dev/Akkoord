@@ -144,10 +144,13 @@ type Planner struct {
 	Events       []Event        `json:"events"`
 	Feed         bool           `json:"feed"`
 	// LastSeen: when this member opened the planner before (unix ms).
-	LastSeen  int64    `json:"last_seen"`
-	Changes   []Change `json:"changes"`
-	StaleDays int      `json:"stale_days"`
-	MyStale   int      `json:"my_stale"` // my answers from today on that are stale
+	LastSeen int64 `json:"last_seen"`
+	// FirstVisit: this member never opened the planner before, so there is
+	// no "since your last visit" to show (the change list starts next time).
+	FirstVisit bool     `json:"first_visit,omitempty"`
+	Changes    []Change `json:"changes"`
+	StaleDays  int      `json:"stale_days"`
+	MyStale    int      `json:"my_stale"` // my answers from today on that are stale
 	// MyConfirmed: when I last confirmed my whole schedule (unix s, 0 = never).
 	MyConfirmed int64 `json:"my_confirmed"`
 	Now         int64 `json:"now"` // server time, unix ms
@@ -244,6 +247,9 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	if p.LastSeen, err = s.lastSeen(ctx, m.ID); err != nil {
 		return p, err
 	}
+	if p.FirstVisit, err = s.firstPlannerVisit(ctx, m.ID); err != nil {
+		return p, err
+	}
 	since := min(p.LastSeen, p.Now-RecentChanges.Milliseconds())
 	if p.Changes, err = s.changes(ctx, m, since, 200); err != nil {
 		return p, err
@@ -262,6 +268,14 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 }
 
 // lastSeen: the member's previous planner visit; before the first, when they joined.
+// firstPlannerVisit: the member never opened the Planner, so there is no
+// "since your last visit" yet (no change list, no unseen count).
+func (s *Store) firstPlannerVisit(ctx context.Context, member int64) (bool, error) {
+	var first bool
+	err := s.DB.QueryRowContext(ctx, `SELECT planner_seen_at IS NULL FROM members WHERE id = ?`, member).Scan(&first)
+	return first, err
+}
+
 func (s *Store) lastSeen(ctx context.Context, member int64) (int64, error) {
 	var t int64
 	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(planner_seen_at, created_at * 1000) FROM members WHERE id = ?`, member).Scan(&t)
@@ -298,8 +312,7 @@ func (s *Store) changes(ctx context.Context, m Member, since int64, limit int) (
 // Before their first visit there is nothing to compare with: a newcomer
 // gets no count of everything changed since joining (U80, U85).
 func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
-	var visited bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT planner_seen_at IS NOT NULL FROM members WHERE id = ?`, m.ID).Scan(&visited); err != nil || !visited {
+	if first, err := s.firstPlannerVisit(ctx, m.ID); err != nil || first {
 		return 0, err
 	}
 	since, err := s.lastSeen(ctx, m.ID)
