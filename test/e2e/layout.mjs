@@ -268,6 +268,7 @@ try {
     await open(long);
     await p.click('#pLay');
     check(await p.until("return !!document.getElementById('pLayBar').offsetWidth && document.querySelector('[data-lp=pages][data-n=\"\"]').classList.contains('on') && /^Automatisch koos/.test(pLayNow.textContent)"),'Opmaak opens a panel next to the sheet that says what automatic chose');
+    check(await p.ev("const s=document.querySelector('#pInfo .psum');return !!s && !s.getClientRects().length"),'the line above the sheet drops its pages and columns while the panel says them');
     // The automatic paper fit first (Bladopties → Papier), then one page more.
     await p.click('.pctl [data-sv=paper]');
     const auto = await p.until("const m=/^(\\d+) pagina.*?([\\d.]+)pt/.exec(document.getElementById('pInfo').textContent);return m && {pages:+m[1],font:+m[2],now:pLayNow.textContent}");
@@ -351,6 +352,7 @@ try {
       if (w===390) await shot('opmaak-390');
       await p.click('[data-ly=close]');
       check(await p.until("return pLay.getAttribute('aria-expanded')==='false' && !pLayBar.offsetWidth"),'the close button folds the panel away at '+w);
+      check(await p.ev("return !!document.querySelector('#pInfo .psum')?.getClientRects().length"),'the line above the sheet names pages and columns again once the panel is closed at '+w);
     }
     await p.click('.pctl [data-sv=screen]');
     await resize(...sizes[0]);

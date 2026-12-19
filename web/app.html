@@ -1455,6 +1455,7 @@ dialog.pdfsplit:not([open]){display:none}
 #pOptions[aria-expanded=true] .ic{transform:rotate(180deg)}
 #pOptions[aria-expanded=false]+.pctl{display:none}
 .prev:has(#pLay[aria-expanded=false]) #pLayBar{display:none}
+.prev:has(#pLay[aria-expanded=true]) #pInfo .psum{display:none}
 #pLay{display:inline-flex;align-items:center;gap:6px}#pLay[aria-expanded=true]{background:var(--sel,var(--line))}
 .laybar{display:grid;gap:8px;align-content:start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg,inherit);font-size:13px;overflow:auto}
 .laybar p{margin:0}
