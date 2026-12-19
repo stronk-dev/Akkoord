@@ -556,7 +556,7 @@ button.fchip[aria-pressed=true]{background:var(--ink);color:var(--bg)}button.fch
 .left{display:none;min-height:0;min-width:0;flex-direction:column;border-right:1px solid var(--line);background:var(--bg)}
 #vSongs[data-edit="1"] .left{display:flex}
 #vSongs[data-strip="0"] #strip{display:none}
-.pinfo{align-items:center;flex-wrap:wrap}.dsz{display:inline-flex;align-items:center;gap:4px;color:var(--mut)}.dsz input{width:90px}.pctl{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.pctl .seg{flex:none}.pctl .seg button,.pctl>button{min-height:26px;font-size:12px;padding:0 8px;white-space:nowrap;flex:none}
+.pinfo{align-items:center;flex-wrap:wrap}.pctl{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.pctl .seg{flex:none}.pctl .seg button,.pctl>button{min-height:26px;font-size:12px;padding:0 8px;white-space:nowrap;flex:none}
 #pages .ak-dg:hover svg{outline:2px solid var(--acc);border-radius:3px}
 #vSongs[data-tab=text] .gm,#vSongs[data-tab=grips] .edpane,#vSongs[data-edit="1"][data-tab=grips] #strip{display:none}
 .edpane{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -1433,7 +1433,6 @@ dialog.pdfsplit:not([open]){display:none}
   .pinfo{padding:4px 6px;gap:5px}
   .pctl{max-height:30dvh;overflow:auto;justify-content:flex-start}
   .pctl .seg button{min-height:32px}
-  .pctl .dsz{flex:1;min-width:98px}.pctl .dsz input{min-width:0;flex:1}
   .gwrap{padding:10px 12px 30px}
   #gColl .cards{grid-template-columns:repeat(auto-fill,minmax(127px,1fr))}
   #gColl .cd{min-width:0}
@@ -1467,15 +1466,28 @@ dialog.pdfsplit:not([open]){display:none}
 #pOptions{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
 #pOptions[aria-expanded=true] .ic{transform:rotate(180deg)}
 #pOptions[aria-expanded=false]+.pctl{display:none}
-.pinfo:has(#pLay[aria-expanded=false]) #pLayBar{display:none}
+.prev:has(#pLay[aria-expanded=false]) #pLayBar{display:none}
 #pLay{display:inline-flex;align-items:center;gap:6px}#pLay[aria-expanded=true]{background:var(--sel,var(--line))}
-.laybar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;flex-basis:100%;padding:4px 0}
-.laybar .lg{display:inline-flex;align-items:center;gap:4px}.laybar .ll{color:var(--mut)}
-.laybar .lg button{min-width:32px;min-height:32px;padding:0;font-size:15px}
-.laybar .lg b{min-width:4.2em;text-align:center;font-weight:600;color:var(--fg,inherit);font-variant-numeric:tabular-nums}
-.laybar>button,.laybar .lact button{min-height:32px;font-size:12.5px;padding:0 10px}
+.laybar{display:grid;gap:8px;align-content:start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg,inherit);font-size:13px;overflow:auto}
+.laybar p{margin:0}
+.laybar .lhead{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px}.laybar .lhead b{font-size:14px}.laybar .lsub{grid-column:1/-1;color:var(--mut);font-size:12px}
+.laybar .lx{min-width:32px;min-height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.laybar .lnow{padding:7px 10px;border-radius:8px;background:var(--desk);font-weight:500}
+.laybar .lg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:8px;border-top:1px solid var(--line)}
+.laybar .ll{display:flex;flex-direction:column;font-weight:600;flex:1;min-width:0}.laybar .ll small{font-weight:400;color:var(--mut);font-size:11.5px}
+.laybar .seg{flex:none}.laybar .seg button{min-width:32px;min-height:32px;padding:0 8px;font-size:13px}
+.laybar .lstep{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px;flex:none}
+.laybar .lstep button{min-width:36px;min-height:32px;padding:0;font-size:17px;border:0;background:none}
+.laybar .lstep b{min-width:3.6em;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.laybar .lfoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.laybar .lfoot button{min-height:32px;font-size:12.5px;padding:0 10px;display:inline-flex;align-items:center;gap:6px}
 .laybar .lact{display:inline-flex;gap:6px}.laybar .lact[hidden]{display:none}
-#pLayNote{flex-basis:100%;color:var(--mut)}#pLayNote:empty{display:none}
+#pLayNote{color:var(--mut)}#pLayNote:empty{display:none}.laybar .lmine{color:var(--mut)}
+.prev[data-lay=top] .pinfo{order:0}.prev[data-lay=top] #pLayBar{order:1;margin:0 12px 6px}.prev[data-lay=top] #pages{order:2}
+.prev[data-lay=side]:has(#pLay[aria-expanded=true]){display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 400px}
+.prev[data-lay=side] .pinfo{grid-column:1/-1}.prev[data-lay=side] #pages{grid-area:2/1}.prev[data-lay=side] #pLayBar{grid-area:2/2;margin:0 12px 12px 0;max-height:calc(100% - 12px)}
+.prev[data-lay=sheet] #pLayBar{flex:none;max-height:min(38dvh,330px);gap:6px;border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:8px 12px}
+.prev[data-lay=sheet] .lsub{display:none}.prev[data-lay=sheet] .laybar .lg,.prev[data-lay=sheet] .laybar .lfoot{padding-top:6px}.prev[data-lay=sheet] .laybar .lnow{padding:5px 8px}
 #pControls{justify-content:flex-start;flex-basis:100%;gap:6px}
 #pControls .seg button,#pControls>button{min-height:32px}
 #pInfo{flex:1;min-width:0}
@@ -1878,22 +1890,24 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
           <div class="gm" role="tabpanel" aria-labelledby="gripTab" id="gm" aria-label="Grepen per sectie"></div>
         </div>
         <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)"></div>
-        <div class="prev"><div class="pinfo"><span id="pInfo"></span><button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button class="sm" id="pLay" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak van dit liedje: pagina's, tekst, akkoorden en kolommen. Voor de hele band, ook bij afdrukken van een setlijst."><span data-ic="layout"></span> Opmaak</button><button class="sm" id="pOptions" aria-controls="pControls" aria-expanded="false">Bladopties <span data-ic="down"></span></button><span class="pctl" id="pControls">
+        <div class="prev"><div class="pinfo"><span id="pInfo"></span><button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button class="sm" id="pLay" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak van dit liedje: pagina's, kolommen, tekst en greepdiagrammen. Voor de hele band, ook op het podium en bij afdrukken."><span data-ic="layout"></span> Opmaak</button><button class="sm" id="pOptions" aria-controls="pControls" aria-expanded="false">Bladopties <span data-ic="down"></span></button><span class="pctl" id="pControls">
           <span class="seg" role="group" aria-label="Weergave"><button data-sv="screen" data-tip="Schermindeling: bladeren of doorlopend lezen (alleen op dit apparaat)">Scherm</button><button data-sv="paper" data-tip="Papier: zoals het afgedrukt wordt (alleen op dit apparaat)">Papier</button></span>
           <select id="pLayout" aria-label="Podiumindeling" data-tip="Auto: scrollen in een smal venster en bladeren op een breed scherm"><option value="auto">Auto</option><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option></select>
           <span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel (alleen op dit apparaat)">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld (alleen op dit apparaat)">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's (alleen op dit apparaat)">Breedte</button></span>
           <span class="seg" role="group" aria-label="Grepen op het blad"><button data-sg="top" data-tip="Alle grepen bovenaan het blad">Boven</button><button data-sg="sections" data-tip="Elke greep bij de sectie waar hij voor het eerst klinkt, en opnieuw waar een sectie hem anders speelt">Per sectie</button><button data-sg="off" data-tip="Geen grepen op het blad">Geen</button></span>
-          <label class="dsz" data-tip="Grootte van de grepen (overal)"><span data-ic="chords"></span><input type="range" id="pDia" min="0.5" max="3" step="0.05" aria-label="Grootte van de grepen"></label>
-          <span role="group" aria-label="Lettergrootte" class="seg"><button data-ts="-1" aria-label="Kleinere letters" data-tip="Je eigen lettergrootte, voor alle liedjes; de opmaak van het liedje blijft">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Je eigen lettergrootte, voor alle liedjes; de opmaak van het liedje blijft">A+</button></span></span>
-          <div class="laybar" id="pLayBar" role="group" aria-label="Opmaak van dit liedje">
-            <span class="lg" data-lg="pages"><span class="ll">Pagina's</span><button data-ly="pages" data-d="-1" aria-label="Minder pagina's">−</button><b data-lv="pages"></b><button data-ly="pages" data-d="1" aria-label="Meer pagina's">+</button></span>
-            <span class="lg"><span class="ll">Tekst</span><button data-ly="text" data-d="-1" aria-label="Kleinere tekst">−</button><b data-lv="text"></b><button data-ly="text" data-d="1" aria-label="Grotere tekst">+</button></span>
-            <span class="lg"><span class="ll">Akkoorden</span><button data-ly="chords" data-d="-1" aria-label="Kleinere akkoorden">−</button><b data-lv="chords"></b><button data-ly="chords" data-d="1" aria-label="Grotere akkoorden">+</button></span>
-            <span class="lg"><span class="ll">Kolommen</span><button data-ly="columns" data-d="-1" aria-label="Minder kolommen">−</button><b data-lv="columns"></b><button data-ly="columns" data-d="1" aria-label="Meer kolommen">+</button></span>
-            <button data-ly="auto" data-tip="Geen eigen opmaak: het blad past zichzelf in">Automatisch</button>
-            <span class="lact"><button class="pri" data-ly="save">Bewaren</button><button data-ly="undo">Terug</button></span>
-            <span class="small" id="pLayNote" role="status"></span>
-          </div></div><div id="pages"></div></div>
+          <span role="group" aria-label="Lettergrootte" class="seg"><button data-ts="-1" aria-label="Kleinere letters" data-tip="Je eigen lettergrootte, voor alle liedjes; de opmaak van het liedje blijft">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Je eigen lettergrootte, voor alle liedjes; de opmaak van het liedje blijft">A+</button></span></span></div>
+        <div id="pages"></div>
+        <div class="laybar" id="pLayBar" role="group" aria-labelledby="pLayT">
+          <div class="lhead"><b id="pLayT">Opmaak van dit liedje</b><button class="sm lx" data-ly="close" aria-label="Opmaak sluiten"><span data-ic="x"></span></button><span class="lsub">Voor de hele band: op papier, op het podium en in een setlijst.</span></div>
+          <p class="lnow" id="pLayNow" aria-live="polite"></p>
+          <div class="lg" data-lg="pages"><span class="ll" id="pLlPages">Passend op<small>pagina's op papier</small></span><span class="seg" role="group" aria-labelledby="pLlPages"><button data-lp="pages" data-n="">Automatisch</button><button data-lp="pages" data-n="1" aria-label="1 pagina">1</button><button data-lp="pages" data-n="2" aria-label="2 pagina's">2</button><button data-lp="pages" data-n="3" aria-label="3 pagina's">3</button><button data-lp="pages" data-n="4" aria-label="4 pagina's">4</button></span></div>
+          <div class="lg" data-lg="columns"><span class="ll" id="pLlCols">Kolommen<small>naast elkaar</small></span><span class="seg" role="group" aria-labelledby="pLlCols"><button data-lp="columns" data-n="">Automatisch</button><button data-lp="columns" data-n="1">1</button><button data-lp="columns" data-n="2">2</button><button data-lp="columns" data-n="3">3</button></span></div>
+          <div class="lg" data-lg="text"><span class="ll" id="pLlText">Tekst<small>liedtekst en akkoordnamen</small></span><span class="lstep" role="group" aria-labelledby="pLlText"><button data-ly="text" data-d="-1" aria-label="Tekst kleiner">−</button><b data-lv="text"></b><button data-ly="text" data-d="1" aria-label="Tekst groter">+</button></span></div>
+          <div class="lg" data-lg="chords"><span class="ll" id="pLlChords">Akkoorden<small>greepdiagrammen</small></span><span class="lstep" role="group" aria-labelledby="pLlChords"><button data-ly="chords" data-d="-1" aria-label="Greepdiagrammen kleiner (tot uit)">−</button><b data-lv="chords"></b><button data-ly="chords" data-d="1" aria-label="Greepdiagrammen groter">+</button></span></div>
+          <div class="lfoot"><button data-ly="auto"><span data-ic="undo"></span> Terug naar automatisch</button><span class="lact"><button data-ly="undo">Niet bewaren</button><button class="pri" data-ly="save">Bewaren</button></span></div>
+          <p class="small" id="pLayNote" role="status"></p>
+          <p class="small lmine">Je eigen lettergrootte, de grootte van de grepen en waar ze staan gelden voor al je liedjes: <a href="/ik/instellingen">Instellingen</a>.</p>
+        </div></div>
       </div>
     </section>
   </div>

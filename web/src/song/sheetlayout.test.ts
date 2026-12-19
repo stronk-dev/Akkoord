@@ -7,7 +7,8 @@ import { parseSong, type Section } from './parse.ts';
 import { fit, a4, PRINT } from './layout.ts';
 import { paperFit } from './stage.ts';
 import { renderPages } from './render.ts';
-import { parseLayout, fmtLayout, setLayoutLine, withLayout, stepLayout } from './sheetlayout.ts';
+import { parseLayout, fmtLayout, setLayoutLine, withLayout, stepLayout, gripScale, pickLayout } from './sheetlayout.ts';
+import { sheetStrip } from './strip.ts';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/songs');
 
@@ -58,11 +59,11 @@ test('bar steps start from what the sheet shows and stay within limits', () => {
   assert.deepEqual(stepLayout({ pages: 1 }, 'pages', -1, { pages: 1, columns: 1 }), { pages: 1 });
 });
 
-test('fit options: pages only on paper, text scales the range, chords and columns pass through', () => {
+test('fit options: pages only on paper, text scales the range, columns pass through; chords size the diagrams, not the names', () => {
   const o = withLayout(PRINT, { pages: 3, text: 120, chords: 130, columns: 1 }, true);
   assert.equal(o.maxPages, 3); assert.equal(o.fill, true);
   assert.equal(o.readable, PRINT.readable * 1.2); assert.equal(o.maxFont, PRINT.maxFont * 1.2);
-  assert.equal(o.chordScale, 1.3); assert.deepEqual(o.columns, [1]);
+  assert.equal(o.chordScale, undefined); assert.deepEqual(o.columns, [1]);
   const screen = withLayout(PRINT, { pages: 3 }, false);
   assert.equal(screen.maxPages, PRINT.maxPages); assert.equal(screen.fill, undefined);
   assert.deepEqual(withLayout(PRINT, {}, true), PRINT);
@@ -91,14 +92,16 @@ test('golden: a short song keeps one page; text 80% lowers the largest size', ()
   assert.deepEqual([f(150).pages, f(150).font], [1, 21.25]); // never wider than the page
 });
 
-test('golden: bigger chords take taller rows and wider room, never overlapping', () => {
+test('golden: the engine draws bigger chord names in taller rows and wider room, never overlapping', () => {
+  // No song layout sets this any more (chord names follow Tekst); the engine keeps it for drawn staffs.
+  const scaled = (o: typeof PRINT) => ({ ...o, chordScale: 1.5 });
   const secs = Array.from({ length: 6 }, (_, i) => sec('S' + i, 5, 36));
-  const plain = fit(secs, a4(), PRINT), big = fit(secs, a4(), withLayout(PRINT, { chords: 150 }, true));
+  const plain = fit(secs, a4(), PRINT), big = fit(secs, a4(), scaled(PRINT));
   assert.equal(plain.blocks[0].rows, 1.15 + 5 * 2);
   assert.equal(big.blocks[0].rows, 1.15 + 5 * 2.5);
   assert.ok(big.font <= plain.font);
   // The rendered chord row is 1.5 rows high and every chord sits in a box as wide as its room.
-  const o = withLayout(PRINT, { chords: 150 }, true);
+  const o = scaled(PRINT);
   const html = renderPages({ title: '', artist: '', meta: {}, grips: [], sections: secs, order: [], chords: [], warnings: [] }, big, a4(0), o, 'pt', {});
   assert.match(html, /class="ak-page ak-ck"[^>]*--ak-ck:1\.5/);
   const row = (PRINT.lineHeight * big.font * 1.5).toFixed(2);
@@ -107,6 +110,35 @@ test('golden: bigger chords take taller rows and wider room, never overlapping',
   assert.match(html, /data-c="Am" data-t="1" data-w="3" style="width:1\.2em">Am<\/b>/); // 3 × 0.6 / 1.5
   const unchanged = renderPages({ title: '', artist: '', meta: {}, grips: [], sections: secs, order: [], chords: [], warnings: [] }, plain, a4(0), PRINT, 'pt', {});
   assert.ok(!unchanged.includes('ak-ck') && !unchanged.includes('em">'));
+});
+
+test('golden: the chord size scales the grip strip, and the fit gives the text the room it frees', () => {
+  // Twelve chords without grips: placeholders the size of a diagram.
+  const items = Array.from({ length: 12 }, (_, i) => ({ sym: 'X' + i, grip: null, source: 'none' as const, section: null }));
+  const look = { lefty: false, lab: 'g' }, width = a4().width - 2 * a4().margin;
+  const strip = (chords?: number) => sheetStrip(items, look, width, 40 * gripScale({ chords }), 'pt');
+  assert.equal(gripScale({}), 1); assert.equal(gripScale({ chords: 60 }), 0.6);
+  const full = strip(), small = strip(60);
+  assert.ok(small.height < full.height * 0.6, `one row at 60% instead of two at 100% (${small.height} < ${full.height})`);
+  assert.match(small.html, /width:24pt/);
+  assert.deepEqual(parseLayout('akkoorden 60%').layout, { chords: 60 });
+  assert.deepEqual(parseLayout('akkoorden uit').layout, { chords: 0 });
+  assert.deepEqual(parseLayout('geen grepen · grepen 70%').layout, { chords: 70 });
+  assert.equal(fmtLayout({ chords: 0, pages: 1 }), '1 pagina · akkoorden uit');
+  assert.equal(gripScale({ chords: 0 }), 0);
+  assert.deepEqual(stepLayout({ chords: 50 }, 'chords', -1, { pages: 1, columns: 1 }), { chords: 0 }, 'below the smallest: off');
+  assert.deepEqual(stepLayout({ chords: 0 }, 'chords', 1, { pages: 1, columns: 1 }), { chords: 50 });
+  assert.deepEqual(stepLayout({ chords: 0 }, 'chords', -1, { pages: 1, columns: 1 }), { chords: 0 });
+  assert.deepEqual(pickLayout({ pages: 2, columns: 1 }, 'pages', undefined), { columns: 1 });
+  assert.deepEqual(pickLayout({}, 'columns', 9), { columns: 3 });
+  // The strip height is fixed space under the title: 24 chords at 100% push this
+  // song to a second page; at 60% it fits on one, as the band sees in the sheet info.
+  const many = Array.from({ length: 24 }, (_, i) => ({ sym: 'X' + i, grip: null, source: 'none' as const, section: null }));
+  const h = (k: number) => sheetStrip(many, look, width, 40 * k, 'pt').height;
+  const secs = Array.from({ length: 8 }, (_, i) => sec('S' + i, 6, 40));
+  const at = (k: number) => { const f = paperFit(secs, { ...a4(), headExtra: h(k) }, { ...PRINT, readable: 10, maxFont: 26, maxPages: 2 }); return [f.pages, f.columns, f.font] };
+  assert.deepEqual(at(1), [2, 2, 10.25]);
+  assert.deepEqual(at(0.6), [1, 2, 10]);
 });
 
 test('golden: fixed columns are kept', () => {
@@ -130,7 +162,7 @@ test('golden: a long song of many verses fills its own page count with whole lin
   assert.deepEqual(at({ pages: 3 }), [3, 1, 17, false]);
 });
 
-test('golden: a song with an Opmaak line and a drawn staff: bigger chords, the staff stays aligned', () => {
+test('golden: a song with an Opmaak line and a drawn staff: bigger chord names, the staff stays aligned', () => {
   const bar = '-0---2---3---2--|';
   const strings = ['e', 'B', 'G', 'D', 'A', 'E'].map(s => s + '|' + bar.repeat(12)).join('\n');
   const verse = Array.from({ length: 4 }, (_, i) => 'Am          F           C          G\nWe lopen langs de haven en het water is nog stil ' + i + '\n').join('');
@@ -140,7 +172,7 @@ test('golden: a song with an Opmaak line and a drawn staff: bigger chords, the s
   assert.deepEqual(song.warnings, []);
   const { layout } = parseLayout(song.meta.layout);
   assert.deepEqual(layout, { pages: 1, chords: 150 });
-  const o = withLayout({ ...PRINT, readable: 10, maxFont: 26 }, layout, true);
+  const o = { ...withLayout({ ...PRINT, readable: 10, maxFont: 26 }, layout, true), chordScale: 1.5 };
   const f = paperFit(song.sections, a4(), o);
   assert.equal(f.pages, 1);
   const html = renderPages(song, f, a4(0), o, 'pt', { flow: f.flow });
