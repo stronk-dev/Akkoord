@@ -37,7 +37,7 @@ export interface Start {
   practice: { title: string; hint?: string; href: string }[];
   learn?: Learn;
   gigs: Gig[];
-  new_takes?: { slug: string; band: string; count: number; titles: string[] };
+  new_takes?: { slug: string; band: string; count: number; titles: string[]; latest?: number };
   channel?: { slug: string; band: string; count: number; href: string };
   home?: { card?: { visible: boolean; lines: string[] }; wanted?: number; prikbord?: boolean; afscheid?: { band: string; since: string } };
   missed: { slug: string; name: string; count: number }[];
@@ -88,7 +88,9 @@ function straks(next: Commitment[]): Tile {
     value: dayText(first.day) + (first.start ? ' · ' + first.start : ''),
     lines: [[commitmentLabel(first), first.place, first.band].filter(Boolean).join(' · ')],
     href: commitmentPath(first),
-    extra: (rehearsal ? `<a class="btn sm" href="/repetitie/${first.id}">Repetitie voorbereiden</a>` : '') +
+    // The set of what comes next, one tap from the start page (the gig pack's setlist, UX §4ad).
+    extra: (rehearsal || first.setlist ? `<div class="row">${rehearsal ? `<a class="btn sm" href="/repetitie/${first.id}">Repetitie voorbereiden</a>` : ''}${first.setlist
+      ? `<a class="btn sm" href="/b/${esc(first.slug)}/setlijsten/${first.setlist}" data-band-link data-setlist="${first.setlist}">${icon('list')} Setlijst${first.setlist_name ? ' · ' + esc(first.setlist_name) : ''}</a>` : ''}</div>` : '') +
       nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [e.band, e.place ?? ''] }))),
     more: { href: '/ik/agenda', label: 'Hele agenda' },
   };
@@ -222,6 +224,8 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
         id: 'jdChat', title: p ? `${p.title}${s.bands.length > 1 ? ' · ' + p.band : ''}` : 'Kanaal', value: p?.by || (n ? (n === 1 ? '1 nieuw bericht' : n + ' nieuwe berichten') : 'Kanaal'),
         extra: (p?.line ? `<p class="tquote">“${esc(p.line)}”</p>` : '') + `<div class="trows">${rows.map(todoRow).join('')}${channel}</div>`,
         back: p2?.line ? { q: `${p2.title}${p2.by ? ' · ' + p2.by : ''}`, v: '“' + p2.line + '”' } : undefined,
+        // Who wrote to me: the tile shows what is new, the inbox (its home, UX §4ad) everything.
+        more: { href: '/overleg/inbox', label: 'Alle gesprekken' },
       });
     }
     case 'practise': {
@@ -235,7 +239,10 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     }
     case 'takes': {
       const t = d as NonNullable<Start['new_takes']>;
-      return T({ id: 'tTakes', title: 'Nieuw om te horen', value: t.count === 1 ? '1 nieuwe take' : t.count + ' nieuwe takes', lines: (t.titles ?? []).slice(0, 2), href: `/b/${t.slug}/opnames`, band: true });
+      // The tile opens the newest recording (a lid's last rehearsal); Opnames has the rest.
+      return T({ id: 'tTakes', title: 'Nieuw om te horen', value: t.count === 1 ? '1 nieuwe opname' : t.count + ' nieuwe opnames', lines: (t.titles ?? []).slice(0, 2),
+        href: t.latest ? `/b/${t.slug}/opnames/${t.latest}` : `/b/${t.slug}/opnames`, band: true,
+        more: t.count > 1 ? { href: `/b/${t.slug}/opnames`, label: 'Alle opnames' } : undefined });
     }
     case 'missed': {
       const others = (d.others ?? []) as Start['missed'], here = +(d.here ?? 0);

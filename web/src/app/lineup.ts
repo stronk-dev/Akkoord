@@ -201,6 +201,11 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
   const mine = mr.ok ? mr.j : null, lists = lr.ok ? lr.j : [];
   const players = members.filter(m => m.tier === 'lid' || m.tier === 'invaller' || !m.tier);
   const formers = members.filter(m => m.tier === 'oud-lid');
+  // Leerlijst maken starts on whoever needs one: an invaller without a list, else anyone without one.
+  if (!pick) {
+    const without = players.filter(m => m.id !== app.me?.id && !lists.some(l => l.member === m.id));
+    pick = (without.find(m => m.tier === 'invaller') ?? without[0])?.id ?? 0;
+  }
   const item = (it: LearnItem) => `<li data-song="${it.song}" class="${it.done ? 'done' : ''}"><label class="chk"><input type="checkbox" data-tick="${it.song}"${it.done ? ' checked' : ''}> <b>${esc(it.title)}</b>${it.key ? ` <span class="small">${esc(it.key)}</span>` : ''}</label>
     <span class="lnlinks"><a class="btn sm" href="/liedjes/${it.song}">${icon('page')} Liedje</a>
     ${it.part ? `<a class="btn sm" href="/liedjes/${it.song}" data-part="${it.part}" data-tip="De inktlaag van je voorganger: in het liedje onder Lagen">${icon('layers')} ${esc(it.part_label)}</a>` : ''}

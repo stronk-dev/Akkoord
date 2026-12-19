@@ -117,6 +117,7 @@ type startPractice struct {
 	Hint  string `json:"hint,omitempty"`
 	Href  string `json:"href"`
 }
+
 // startLearn: the tab band's Leerlijst while songs on it are open, for the
 // Leren voor {gig} tile with a tick box per song (UX §4ae, the invaller).
 type startLearn struct {
@@ -154,13 +155,8 @@ type startOut struct {
 	Practice []startPractice   `json:"practice"`
 	Learn    *startLearn       `json:"learn,omitempty"`
 	Gigs     []startGig        `json:"gigs"`
-	NewTakes *struct {
-		Slug   string   `json:"slug"`
-		Band   string   `json:"band"`
-		Count  int      `json:"count"`
-		Titles []string `json:"titles"`
-	} `json:"new_takes,omitempty"`
-	Channel *struct {
+	NewTakes *startNewTakes    `json:"new_takes,omitempty"`
+	Channel  *struct {
 		Slug  string `json:"slug"`
 		Band  string `json:"band"`
 		Count int    `json:"count"`
@@ -518,6 +514,18 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 	}
 }
 
+// startNoRoles: a member who joined in the last 30 days and has not said what
+// they play yet (UX §4ad, *Jij in {band}*). Older memberships without roles
+// are left alone: someone who plays nothing (a manager, the sound) is not
+// asked again and again.
+func (s *server) startNoRoles(r *http.Request, member int64, now time.Time) bool {
+	var since int64
+	var has bool
+	err := s.st.DB.QueryRowContext(r.Context(), `SELECT m.created_at, EXISTS(SELECT 1 FROM member_roles x WHERE x.member_id = m.id)
+		FROM members m WHERE m.id = ? AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller')`, member).Scan(&since, &has)
+	return err == nil && !has && now.Sub(time.Unix(since, 0)) < 30*24*time.Hour
+}
+
 // startAccount: the account's own rows (Voor jou).
 func (s *server) startAccount(r *http.Request, acct string, bands, waiting []store.MyBand, now time.Time, out *startOut) {
 	me := member(r)
@@ -781,6 +789,9 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		t.Group, t.Band = b.Slug, b.Name
 		out.Todo = append(out.Todo, t)
 	}
+	if s.startNoRoles(r, b.Member, now) {
+		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de planner en de partijen rekenen ermee.", Href: "/ik/profiel"})
+	}
 	// Beslissen (lids): who wants in, who waits for a second lid, reclaims, departures, In memoriam.
 	var reqs []struct {
 		ID     int64  `json:"id"`
@@ -971,6 +982,8 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			}
 		}
 	}
+	// Nieuw om te horen: what the band shared since this person last listened.
+	s.startUnread(r, b, out)
 }
 
 // startChan: a band channel as GET /api/convs?kind=channel gives it.
@@ -1120,6 +1133,46 @@ func (s *server) songTitle(r *http.Request, ws, id int64) string {
 	return t
 }
 
+// startNewTakes: Nieuw om te horen, the recordings nobody opened yet for
+// this person; the tile opens the newest (a lid's last rehearsal, an
+// aanhang's new take).
+type startNewTakes struct {
+	Slug   string   `json:"slug"`
+	Band   string   `json:"band"`
+	Count  int      `json:"count"`
+	Titles []string `json:"titles"`
+	Latest int64    `json:"latest,omitempty"`
+}
+
+// startUnread adds a band's unread recordings to Nieuw om te horen, through
+// the band's own route (its tier gate decides what the person may hear).
+func (s *server) startUnread(r *http.Request, b store.MyBand, out *startOut) {
+	var unread struct {
+		Count  int                     `json:"count"`
+		Latest []store.UnreadRecording `json:"latest"`
+	}
+	if s.sub(r, b.Slug, "/api/recordings/unread", &unread) != http.StatusOK || unread.Count == 0 {
+		return
+	}
+	if out.NewTakes == nil {
+		out.NewTakes = &startNewTakes{Slug: b.Slug, Band: b.Name, Titles: []string{}}
+	}
+	out.NewTakes.Count += unread.Count
+	if out.NewTakes.Slug != b.Slug {
+		return
+	}
+	for _, u := range unread.Latest {
+		if out.NewTakes.Latest == 0 {
+			out.NewTakes.Latest = u.ID
+		}
+		title := u.Name
+		if title == "" {
+			title = "Opname van " + dayNL(u.Day, time.Now())
+		}
+		out.NewTakes.Titles = append(out.NewTakes.Titles, title)
+	}
+}
+
 // startFan: a band the person follows as aanhang: the next gigs (titles
 // count only, never text), new takes for aanhang, the Aanhang channel, and
 // an RSVP for a gig the band shared with aanhang.
@@ -1162,20 +1215,7 @@ func (s *server) startFan(r *http.Request, b store.MyBand, out *startOut, now ti
 			}
 		}
 	}
-	var unread struct {
-		Count int `json:"count"`
-	}
-	if s.sub(r, b.Slug, "/api/recordings/unread", &unread) == http.StatusOK && unread.Count > 0 {
-		if out.NewTakes == nil {
-			out.NewTakes = &struct {
-				Slug   string   `json:"slug"`
-				Band   string   `json:"band"`
-				Count  int      `json:"count"`
-				Titles []string `json:"titles"`
-			}{b.Slug, b.Name, 0, []string{}}
-		}
-		out.NewTakes.Count += unread.Count
-	}
+	s.startUnread(r, b, out)
 	var convs []struct {
 		ID       int64  `json:"id"`
 		Kind     string `json:"kind"`

@@ -2723,11 +2723,11 @@ line or a link to the home, never a second copy.
 | lid, invaller | How is the band's money split? | **Band → Pot** | — |
 | anyone | Where do I change my notifications? | **Ik → Instellingen → Meldingen** | a link at the foot of the bell |
 | anyone | Is my account safe? Can I get in on a new phone? | **Ik → Instellingen → Account** | Ik's account line; Vandaag row while something is missing |
-| anyone | How do I look to my band? My roles? | **Ik → Instellingen → Jij in {band}** | Ik header (roles per band) |
+| anyone | How do I look to my band? My roles? | **Ik → Instellingen → Jij in {band}** | Ik header (roles per band); Vandaag → Te doen *Kies je rollen in {band}* while a lid or invaller of under 30 days has none |
 | invaller | Until when am I in this band? | **Band → Leden** (my row) | Ik's *Mijn bands* tile line |
-| invaller | What is the set and when do I arrive? | **the event** (gig pack) | Vandaag → *Straks* links there |
+| invaller | What is the set and when do I arrive? | **the event** (gig pack) | Vandaag → *Straks* links there, and to the next event's setlist (*Setlijst · {name}*) |
 | aanhang | When do they play next? | **Vandaag** (aanhang start page) → *Optredens* | Agenda (`/agenda`, the full list) |
-| aanhang | Is there anything new to hear? | **Opnames** (takes *Voor aanhang*) | Vandaag → *Nieuw om te horen* tile |
+| aanhang, lid, invaller | Is there anything new to hear? | **Opnames** (takes *Voor aanhang* for aanhang) | Vandaag → *Nieuw om te horen* tile: the count, the newest two by name, and it opens the newest (a lid's last rehearsal) |
 | aanhang | Did I say I'm coming? A task I took? | **Vandaag** → *Te doen* | — |
 | musician without a band | How do I get into a band? | **Vandaag** (no-band start page: code, *Band aanvragen*, prikbord) | band chip *Bij een andere band aansluiten* |
 | musician without a band | Did anyone answer my card, Gezocht or invaller offer? | **Vandaag** → *Te doen* | Ik → Muzikantkaart |
@@ -2738,7 +2738,7 @@ line or a link to the home, never a second copy.
 | member of two bands | What is on this week in both bands? | **Vandaag** (across bands) | Ik → Agenda |
 | member of two bands | Which band am I in now, and how do I switch? | **band chip** | Ik's *Mijn bands* tile |
 | member of two bands | Do I have the same roles in both? | **Ik → Instellingen → Jij in {band}** (per band, with a switch link) | — |
-| anyone | Who wrote to me? | **Overleg → Inbox** | bell; Vandaag shows only what needs an answer |
+| anyone | Who wrote to me? | **Overleg → Inbox** | bell; Vandaag shows only what needs an answer, and its Kanaal tile ends in *Alle gesprekken* (the inbox) |
 | anyone | How do I leave a band? | **Ik → Instellingen → Ingrijpend** | band menu (aanhang, wacht); my row in Leden |
 
 ### One job per page
@@ -3721,6 +3721,21 @@ Three more checks go with the count:
   person's own words ("Wat moet ik leren voor zaterdag?", not a list
   name), with one obvious next action and a clear state (empty, done,
   waiting, error). No sideways scroll.
+
+**Budget changes (U70, 19 Dec 2026).** Where a journey was over its budget
+because its frequency was set too high, the frequency changed, with the
+reason:
+- *Drill the chord changes of any song* (`lid-drill`): weekly → monthly. The
+  weekly drill is of the songs someone is learning, and that is one tap from
+  Vandaag (*Leren voor …* → *Reeks*, `inv-drill`) or from Oefenen. Drilling
+  an arbitrary song from its page (*Liedacties* → *Oefen deze grepen*, U56)
+  is occasional.
+- *Write a new tab staff* (`lid-tab-new`): monthly → rare. A tab staff is
+  written once per riff, while arranging a song; most songs never get one.
+  From the song page it is 3 taps (Bewerken, Tab, Invoegen).
+
+Searching counts the field's Enter as part of typing it, as a phone
+keyboard's *Ga*: on Liedjes, Enter opens the first song the search leaves.
 
 `test/e2e/reach.mjs` walks the journeys in `reach-journeys.mjs` (one per
 persona and question) at 390×844 and 1440×900 and records, per step,
