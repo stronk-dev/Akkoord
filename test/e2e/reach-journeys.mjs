@@ -113,7 +113,9 @@ export const JOURNEYS = c => {
     J('lid-lately', 'lid', 'weekly', 'phone', 'What did we do lately?', { home: 'Sessies: the timeline with faces, songs played and waveforms (U56 #16)',
       steps: [nav('sessies')], goal: '.snPast .snLine' }),
     J('lid-new-take', 'lid', 'weekly', 'phone', 'What is new to hear, and play it in place', { home: 'Opnames → Per liedje: take strips with waveform, face and rating (U56 #13)',
-      prep: c.unheard, steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' })], alts: [[newRec]], goal: '.rl-t[data-id]:not(.rl-rec) .rl-play' }),
+      prep: c.unheard, steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' })], alts: [[newRec]],
+      // In place: a take strip's play, or the newest recording's own player on its night page (Nieuw om te horen).
+      goal: '.rl-t[data-id]:not(.rl-rec) .rl-play,.view.active #rPlay,.view.active [data-a=cplay]' }),
     // Vandaag's Kanaal tile shows who wrote; its Alle gesprekken opens the inbox (U70).
     J('lid-inbox', 'lid', 'daily', 'phone', 'Who wrote to me?', { home: 'Overleg → Inbox', prep: c.unread,
       steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('a[href="/overleg/inbox"]')], [tap('#jdChat .tmore')]], goal: see('Algemeen|Onder de brug', { in: '.view.active' }) }),
