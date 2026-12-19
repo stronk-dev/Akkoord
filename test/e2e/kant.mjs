@@ -1,7 +1,12 @@
-// P44. Kanttekeningen: a margin note beside a section or a line, added from
-// the sheet in a few taps, kept in the song text as a ">>" line under what it
-// belongs to, shown in the margin at 1440 (and on stage and paper) and as a
-// marker that opens on a tap at 390. The scat drops them (Go: internal/scat).
+// P44, P50. Kanttekeningen: a note in the margin beside a passage, a brace
+// spanning exactly the lines it covers (one line, a run, or the whole
+// section), kept in the song text (">> text" under a header or line, ">> text {"
+// … ">> }" around a run). Added from the sheet: "+ Kanttekening" in the margin
+// (mouse over a header or line), the section header's menu (Kanttekening
+// first, then grouped items), or Liedacties → Voorbereiden. Works in a
+// transposed view. Shown in the margin at 1440 (and on stage and paper), with
+// the brace and a marker at 390. A comment after a header ("[Couplet 1] rustig")
+// shows quietly after the name. The scat drops all of it (Go: internal/scat).
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
 const p = await page(base);
@@ -10,11 +15,13 @@ const body = (id) => p.ev(`return (await (await fetch('/api/songs/${id}')).json(
 const song = `Title: Kantlijn
 Key: Am
 
-[Couplet 1]
+[Couplet 1] rustig
 Am        F
 Regen op het dak
 C         G
 valt zacht op straat
+G         Am
+onder de lamp
 
 [Refrein]
 F         G
@@ -22,12 +29,23 @@ Laat maar komen
 Am        F
 alles wat er komt
 `;
-// Pick a menu item by its label (the shared context menu).
-const pick = (label) => p.until(`const b=[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes(${JSON.stringify(label)}));if(b){b.click();return true}`, 3000);
-const answer = async (text) => {
-  check(await p.until("return !!document.querySelector('dialog.dlg[open] input[name=v]')", 3000), 'the kanttekening field opens in place');
-  await p.ev(`const i=document.querySelector('dialog.dlg[open] input[name=v]');i.value=${JSON.stringify(text)};i.form.requestSubmit(i.form.querySelector('.pri'))`);
+const menuItem = (label) => `[...document.querySelectorAll('.ctx button')].find(b=>b.querySelector('.mi-l')?.firstChild?.textContent.trim().startsWith(${JSON.stringify(label)}))`;
+const pick = (label) => p.until(`const b=${menuItem(label)};if(b){b.click();return true}`, 3000);
+const header = name => `[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith(${JSON.stringify(name)}))`;
+const lyric = text => `[...document.querySelectorAll('#pages .ak-ly')].find(x=>x.textContent.includes(${JSON.stringify(text)}))`;
+// The mouse over a header or line, then a press on "+ Kanttekening" (no drag).
+const plusOn = async (el) => {
+  await p.ev(`const e=${el};const r=e.getBoundingClientRect();e.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:r.left+8,clientY:r.top+4}))`);
+  const at = await p.until(`const b=document.getElementById('kantPlus');if(!b||b.hidden)return;const r=b.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height}`, 3000);
+  return at;
 };
+const press = () => p.ev(`const b=document.getElementById('kantPlus'),r=b.getBoundingClientRect(),o={bubbles:true,pointerType:'mouse',pointerId:1,clientX:r.left+5,clientY:r.top+5};
+  b.dispatchEvent(new PointerEvent('pointerdown',o));b.dispatchEvent(new PointerEvent('pointerup',o));b.dispatchEvent(new MouseEvent('click',o))`);
+const answer = async (text) => {
+  check(await p.until("const b=document.getElementById('kantBar');return b&&!b.hidden&&document.activeElement===b.querySelector('input')", 3000), 'the kanttekening bar opens with the field focused');
+  await p.ev(`const i=document.querySelector('#kantBar input');i.value=${JSON.stringify(text)};i.form.requestSubmit(i.form.querySelector('.pri'))`);
+};
+const saved = (id, part) => p.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes(${JSON.stringify(part)})`, 8000);
 
 try {
   await p.join(invite, 'Noor');
@@ -37,63 +55,113 @@ try {
   await p.go('/liedjes/' + id);
   check(await p.until("return !!document.querySelector('#pages .ak-sh[data-hr]')"), 'the sheet is drawn');
   check(await p.ev("return !document.querySelector('#pages .ak-km')"), 'no margin while the song has no kanttekening');
+  const remark = await p.ev(`const h=${header('Couplet 1')};const r=h.querySelector('.ak-rm');return {name:h.closest('[data-sec]').dataset.sec, rm:r?.textContent, quiet:r&&getComputedStyle(r).fontStyle==='italic'}`);
+  check(remark.name === 'Couplet 1' && remark.rm === 'rustig' && remark.quiet, 'a comment after a header shows quietly after the name; the section keeps its name', remark);
 
-  // Journey 1 (1440): tap the Refrein header, Kanttekening…, type, Bewaren.
-  await p.ev(`[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith('Refrein')).click()`);
-  check(await pick('Kanttekening'), 'a tap on a section header offers Kanttekening');
+  // Journey 1 (1440): the mouse over the Refrein header shows "+ Kanttekening" beside it; press, type, Enter.
+  const at = await plusOn(header('Refrein'));
+  const beside = await p.ev(`const h=${header('Refrein')}.getBoundingClientRect(), t=${header('Refrein')}.firstChild;const rg=document.createRange();rg.selectNodeContents(t);const tr=rg.getBoundingClientRect();return {level:Math.abs(${at?.y ?? 0}-h.top)<30, right:${at?.x ?? 0}>tr.right+20}`);
+  check(at && beside.level && beside.right, '"+ Kanttekening" shows in the margin beside the header, level with it', { at, beside });
+  await shot('plus-1440');
+  await press();
+  check(await p.until("return document.querySelector('#kantBar [data-kb-what]')?.textContent.includes('Refrein (hele sectie)')", 3000), 'pressing it on a header takes the whole section');
+  check(await p.ev("return document.querySelectorAll('#pages .ak-ksel').length>=4"), 'the section is lit while the bar is open');
   await answer('Fuzz aan · ingetogen, bouwt op');
-  check(await p.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('[Refrein]\\n>> Fuzz aan · ingetogen, bouwt op\\nF')`, 8000), 'saved as a ">>" line right under the header');
+  check(await saved(id, '[Refrein]\n>> Fuzz aan · ingetogen, bouwt op\nF'), 'saved as a ">>" line right under the header');
   const side = await p.until(`const n=document.querySelector('#pages .ak-kt.ak-ks'); if(!n) return;
-    const sec=n.closest('.ak-b'), h=sec.querySelector('.ak-sh'), lines=[...sec.querySelectorAll('.ak-ly,.ak-cl')];
-    const nr=n.getBoundingClientRect(), hr=h.getBoundingClientRect(), right=Math.max(...lines.map(l=>l.getBoundingClientRect().right));
-    return {text:n.textContent, level:Math.abs(nr.top-hr.top)<hr.height, beside:nr.left>=right-1, bracket:!!sec.querySelector('.ak-kb'), whole:n.scrollHeight<=n.clientHeight+1,
+    const sec=n.closest('.ak-b'), h=sec.querySelector('.ak-sh'), lines=[...sec.querySelectorAll('.ak-ly,.ak-cl')], kb=sec.querySelector('.ak-kb.ak-kbs');
+    const nr=n.getBoundingClientRect(), hr=h.getBoundingClientRect(), right=Math.max(...lines.map(l=>l.getBoundingClientRect().right)), br=kb?.getBoundingClientRect(), last=lines[lines.length-1].getBoundingClientRect();
+    return {text:n.textContent, level:Math.abs(nr.top-hr.top)<hr.height, beside:nr.left>=right-1, brace:!!kb && br.top<=hr.bottom && Math.abs(br.bottom-last.bottom)<8, whole:n.scrollHeight<=n.clientHeight+1,
       wide:lines.filter(l=>l.scrollWidth>l.clientWidth+1).length}`, 4000);
-  check(side?.text === 'Fuzz aan · ingetogen, bouwt op' && side.level && side.beside && side.bracket && side.whole && !side.wide,
-    'at 1440 the section note sits in the margin level with its header, with a bracket, whole, the text untouched', side);
+  check(side?.text === 'Fuzz aan · ingetogen, bouwt op' && side.level && side.beside && side.brace && side.whole && !side.wide,
+    'at 1440 the section note sits in the margin level with its header, a brace down the whole section, the text untouched', side);
 
-  // Journey 2: a personal cue on one line, from the line's own menu.
-  await p.ev(`const l=[...document.querySelectorAll('#pages .ak-ly')].find(x=>x.textContent.includes('alles wat er komt'));
-    const r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+4}))`);
-  check(await pick('Kanttekening'), "a line's menu offers Kanttekening");
-  await answer('stop op 4, gitaar alleen');
-  check(await p.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('alles wat er komt\\n>> stop op 4, gitaar alleen')`, 8000), 'a line note is saved under its lyric');
-  const tick = await p.until(`const n=[...document.querySelectorAll('#pages .ak-kt:not(.ak-ks)')].find(x=>x.textContent.startsWith('stop op 4'));
-    const l=[...document.querySelectorAll('#pages .ak-ly')].find(x=>x.textContent.includes('alles wat er komt'));
-    if(!n||!l) return; const a=n.getBoundingClientRect(), b=l.getBoundingClientRect(); return {level:Math.abs(a.top-b.top)<b.height}`, 4000);
-  check(tick?.level, 'the line note sits level with its line', tick);
-  await sleep(300);
-  await shot('sheet-1440');
+  // Journey 2: a run of two lines. "+ Kanttekening" on the first line, a tap on the second, type.
+  await plusOn(lyric('Regen op het dak'));
+  await press();
+  check(await p.until("return document.querySelector('#kantBar [data-kb-what]')?.textContent.includes('bij deze regel')", 3000), 'pressing it on a line starts with that line');
+  await p.ev(`${lyric('valt zacht op straat')}.click()`);
+  check(await p.until("return document.querySelector('#kantBar [data-kb-what]')?.textContent.includes('bij 2 regels')", 2000), 'a tap on another line takes the lines up to it');
+  await answer('rustig opbouwen');
+  check(await saved(id, '[Couplet 1] rustig\n>> rustig opbouwen {\nAm        F\nRegen op het dak\nC         G\nvalt zacht op straat\n>> }\nG'), 'a run is saved as ">> text {" before its first line and ">> }" after its last');
+  const brace = await p.until(`const n=[...document.querySelectorAll('#pages .ak-kt:not(.ak-ks)')].find(x=>x.textContent==='rustig opbouwen'); if(!n) return;
+    const kb=document.querySelector('#pages .ak-kb[data-kr="'+n.dataset.kr+'"]'); if(!kb) return;
+    const a=[...document.querySelectorAll('#pages .ak-cl')].find(x=>x.nextElementSibling?.textContent.includes('Regen op het dak')).getBoundingClientRect(), b=${lyric('valt zacht op straat')}.getBoundingClientRect(), c=${lyric('onder de lamp')}.getBoundingClientRect(), r=kb.getBoundingClientRect(), t=n.getBoundingClientRect();
+    return {top:Math.abs(r.top-a.top)<8, bottom:Math.abs(r.bottom-b.bottom)<8, notNext:r.bottom<c.top+2, level:Math.abs(t.top-a.top)<a.height+2}`, 4000);
+  check(brace?.top && brace.bottom && brace.notNext && brace.level, 'the brace spans exactly the two lines (not the third) and the note starts level with the first', brace);
+  await sleep(300); await shot('sheet-1440');
 
-  // Editing: tap the note, Bewerken…, change it; the undo bar comes along.
+  // Journey 3: transposed (my own view +1): a kanttekening still works and writes the band text.
+  const before = await body(id);
+  await p.click('#sUp');
+  check(await p.until("return document.getElementById('vSongs').classList.contains('transformed')", 3000), 'the view is transposed');
+  await plusOn(lyric('alles wat er komt'));
+  await press();
+  await answer('stop op 4');
+  check(await saved(id, 'alles wat er komt\n>> stop op 4'), 'a line note is saved under its lyric while transposed');
+  const after = await body(id);
+  check(after.replace('\n>> stop op 4', '') === before, 'only the note changed: chords stay in the band key', { before, after });
+  check(await p.until("return [...document.querySelectorAll('#pages .ak-kt')].some(n=>n.textContent==='stop op 4')", 3000), 'and it shows in the transposed sheet');
+  await p.click('#sMineX'); await p.until("return !document.getElementById('vSongs').classList.contains('transformed')", 3000);
+
+  // The section header menu: Kanttekening first, then grouped items, each with a plain hint.
+  await p.ev(`${header('Refrein')}.click()`);
+  const m = await p.until(`const c=document.querySelector('.ctx'); if(!c) return;
+    const kids=[...c.children], heads=kids.filter(k=>k.classList.contains('ctxh')).map(k=>k.textContent), btns=kids.filter(k=>k.tagName==='BUTTON');
+    return {heads, first:btns[0]?.querySelector('.mi-l').firstChild.textContent, noHint:btns.filter(b=>!b.classList.contains('danger')&&!b.querySelector('.small')).map(b=>b.textContent), sheet:c.classList.contains('sheet'), items:btns.map(b=>b.querySelector('.mi-l').firstChild.textContent)}`, 3000);
+  check(m && m.heads[0] === 'Refrein' && m.first === 'Kanttekening bewerken' && ['Deze sectie', 'Grepen'].every(h => m.heads.includes(h)) && !m.noHint.length && !m.sheet,
+    'at 1440 a tap on a header opens a compact grouped menu: Kanttekening first, Deze sectie, Grepen, every item with a hint', m);
+  console.log('section menu at 1440:', JSON.stringify(m));
+  await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await sleep(200);
+
+  // Editing: tap the note, change it in the bar; the undo bar comes along.
   await p.ev(`document.querySelector('#pages .ak-kt.ak-ks').click()`);
-  check(await pick('Bewerken'), 'tapping a kanttekening offers Bewerken');
+  check(await p.until("return document.querySelector('#kantBar input')?.value==='Fuzz aan · ingetogen, bouwt op'", 3000), 'tapping a kanttekening opens it in the bar');
   await answer('Fuzz aan');
-  check(await p.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.includes('[Refrein]\\n>> Fuzz aan\\nF') && b.split('>> ').length===3`, 8000), 'editing replaces the line, never adds one');
+  check(await p.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.includes('[Refrein]\\n>> Fuzz aan\\nF') && b.split('>> ').length===5`, 8000), 'editing replaces the line, never adds one');
   check(await p.until("return !document.getElementById('sheetUndo').hidden", 2000), 'Ongedaan maken is offered after the edit');
+
+  // Liedacties → Voorbereiden → Kanttekening… asks for the section first.
+  await p.click('#sInfo');
+  check(await p.until("const b=document.querySelector('[data-group=prepare] [data-a=kant]');if(b){b.click();return true}", 4000), 'Liedacties → Voorbereiden has Kanttekening…');
+  check(await pick('Couplet 1'), 'it asks for the section');
+  check(await p.until("return document.querySelector('#kantBar [data-kb-what]')?.textContent.includes('Couplet 1 (hele sectie)')", 3000), 'then the bar opens on that section');
+  await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+  check(await p.until("return document.getElementById('kantBar').hidden", 2000), 'Esc closes the bar without saving');
 
   // Stage and paper.
   await p.click('#sStage');
-  check(await p.until("return [...document.querySelectorAll('#stage:not([hidden]) .ak-kt')].map(n=>n.textContent).join('|').includes('Fuzz aan')", 4000), 'the stage shows the kanttekening in its margin');
+  check(await p.until("const t=[...document.querySelectorAll('#stage:not([hidden]) .ak-kt')].map(n=>n.textContent).join('|');return t.includes('Fuzz aan')&&t.includes('rustig opbouwen')&&!!document.querySelector('#stage .ak-kb')", 4000), 'the stage shows the kanttekeningen with their braces');
   await sleep(300); await shot('stage-1440');
   await p.click('#stageX'); await p.until("return document.getElementById('stage').hidden");
   await p.ev("window.print=()=>{};document.getElementById('sPrint').click()");
-  check(await p.until("return [...document.querySelectorAll('#print .ak-kt')].length===2", 3000), 'the printed sheet carries both kanttekeningen');
+  check(await p.until("return [...document.querySelectorAll('#print .ak-kt')].length===3 && document.querySelectorAll('#print .ak-kb').length>=3", 3000), 'the printed sheet carries all three, with braces');
 
-  // Journey 3 (390): a chip on the header, a marker at the line; a tap shows it.
+  // A narrow pane (an Opmaak panel beside the sheet, a small window): the notes stay written out.
+  await p.size(900, 900); await sleep(500);
+  const mid = await p.until("const n=[...document.querySelectorAll('#pages .ak-kt')];return n.length?{n:n.length,whole:n.every(x=>x.getBoundingClientRect().width>40)}:null", 4000);
+  check(mid?.n === 3 && mid.whole, 'at 900 the notes are still written out in the margin', mid);
+
+  // Journey 4 (390): brace and marker; a header tap opens the grouped bottom sheet; add, then remove.
   await p.size(390, 844); await sleep(400);
-  const phone = await p.until(`const c=document.querySelector('#pages .ak-kc'), d=document.querySelector('#pages .ak-kd'); if(!c||!d) return;
+  const phone = await p.until(`const c=document.querySelector('#pages .ak-kc'), d=[...document.querySelectorAll('#pages .ak-kd')]; if(!c||!d.length) return;
     const pages=document.getElementById('pages');
-    return {chip:c.textContent.trim(), marker:d.getAttribute('aria-label'), side:pages.scrollWidth>pages.clientWidth+1, margin:!document.querySelector('#pages .ak-kt')}`, 4000);
-  check(phone?.chip === 'Fuzz aan' && phone.marker === 'Kanttekening: stop op 4, gitaar alleen' && !phone.side && phone.margin,
-    'at 390 the section note rides on its header and the line note is a marker; nothing scrolls sideways', phone);
+    return {chip:c.textContent.trim(), markers:d.map(x=>x.getAttribute('aria-label')), braces:document.querySelectorAll('#pages .ak-kb').length, side:pages.scrollWidth>pages.clientWidth+1, margin:!document.querySelector('#pages .ak-kt')}`, 4000);
+  check(phone?.chip === 'Fuzz aan' && phone.markers.includes('Kanttekening: rustig opbouwen') && phone.braces >= 3 && !phone.side && phone.margin,
+    'at 390 the section note rides on its header, a run has its brace and a marker; nothing scrolls sideways', phone);
   await shot('sheet-390');
-  await p.click('#pages .ak-kd');
-  check(await p.until("return [...document.querySelectorAll('.ctx .ctxi')].some(x=>x.textContent.includes('stop op 4, gitaar alleen'))", 2000), 'tapping the marker shows the whole note');
-  await shot('open-390');
-  // Removing it from the same place.
-  check(await pick('Weghalen'), 'the marker menu offers Weghalen');
-  check(await p.until(`return !(await (await fetch('/api/songs/${id}')).json()).body.includes('stop op 4')`, 8000), 'Weghalen removes the line from the text');
-  check(await p.until("return !document.querySelector('#pages .ak-kd')", 3000), 'and the marker from the sheet');
-  check((await body(id)).includes('>> Fuzz aan'), 'the section note stays');
+  await p.ev(`${header('Couplet 1')}.click()`);
+  const sm = await p.until(`const c=document.querySelector('.ctx.sheet'); if(!c) return; return {heads:[...c.querySelectorAll('.ctxh')].map(h=>h.textContent), first:c.querySelector('button .mi-l').firstChild.textContent}`, 3000);
+  check(sm?.first === 'Kanttekening' && sm.heads.includes('Deze sectie'), 'at 390 a header tap opens a bottom sheet with headings, Kanttekening first', sm);
+  await shot('menu-390');
+  check(await pick('Kanttekening'), 'Kanttekening in the sheet');
+  await answer('zacht beginnen');
+  check(await saved(id, '[Couplet 1] rustig\n>> zacht beginnen\n>> rustig opbouwen {'), 'a section note at 390 in two taps and the typed note');
+  await p.ev(`[...document.querySelectorAll('#pages .ak-kd')].find(x=>x.getAttribute('aria-label')==='Kanttekening: rustig opbouwen').click()`);
+  check(await p.until("return document.querySelector('#kantBar input')?.value==='rustig opbouwen'", 3000), 'tapping the marker opens the note in the bar');
+  await shot('bar-390');
+  await p.ev("document.querySelector('#kantBar [data-kb=rm]').click()");
+  check(await p.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return !b.includes('rustig opbouwen') && !b.includes('>> }')`, 8000), 'Weghalen removes both markers of the run');
+  check((await body(id)).includes('>> Fuzz aan'), 'the other notes stay');
   finish();
 } catch (e) { finish(e) }

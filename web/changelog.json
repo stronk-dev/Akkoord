@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-kantlijn-haakje",
+    "date": "2026-12-19",
+    "title": "Kanttekeningen naast een stuk van het blad",
+    "items": [
+      "Zet een kanttekening naast een stuk van het blad, zoals fuzz aan of rustig opbouwen: beweeg over een sectiekop of regel en kies + Kanttekening, of tik op de sectiekop. Een haakje in de kantlijn loopt precies langs de regels die je kiest: een regel, een paar regels of de hele sectie.",
+      "Het werkt ook als je het liedje in je eigen toonsoort of met capo bekijkt. Tik op een kanttekening om de tekst of de regels te veranderen, of om hem weg te halen.",
+      "Een woordje achter de sectienaam mag ook: [Refrein] fuzz aan staat dan klein achter Refrein."
+    ]
+  },
+  {
     "id": "2026-12-19-liedacties",
     "date": "2026-12-19",
     "title": "Liedacties per stap",

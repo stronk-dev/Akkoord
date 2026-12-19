@@ -4,10 +4,10 @@
 import { isChordLine, prefersFlats, transposeKey, transposeLine } from './chord.ts';
 import { transposeTabLines, type TabOptions } from './tabs.ts';
 import { parseTuning } from '../music/tuning.ts';
-import { isTabLine, parseSong, rowOf } from './parse.ts';
+import { isTabLine, isHeaderLine, parseSong, rowOf } from './parse.ts';
 import { transposePair } from './anchor.ts';
 
-const HEADER = /^\s*\[[^\]]{1,60}\]\s*$/;
+const HEADER = { test: isHeaderLine };
 const KEY = /^(\s*key\s*:\s*)(\S+)(.*)$/i;
 const TUNING = /^\s*(?:tuning|stemming)\s*:\s*(.*?)\s*$/i;
 

@@ -39,6 +39,7 @@ export const SONG_GROUPS: SongGroup[] = [
     { id: 'sources', label: 'Bronnen', hint: 'Opnames en links om naar te luisteren', icon: 'wave', where: ['row'] },
     { id: 'fill', label: 'Aanvullen', hint: 'Ontbrekende akkoorden of tekst laten voorstellen', icon: 'fill', where: ['row'] },
     { id: 'roles', label: 'Bezetting', hint: 'Wie speelt en zingt wat', icon: 'users', where: ['row'] },
+    { id: 'kant', label: 'Kanttekening…', hint: 'Een notitie in de kantlijn naast een sectie of een paar regels', icon: 'pencil', where: ['page'] },
     { id: 'lyrics', label: 'Tekst importeren', icon: 'upload', where: ['page'] },
   ] },
   // Step 3 (Oefenen): at home, and someone else's leerlijst.

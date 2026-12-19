@@ -4701,7 +4701,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 |---|---|---|
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken, the Blad options, how often it was played |
-| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Tekst importeren |
+| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Kanttekening… (asks for the section, §4ai), Tekst importeren |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
 | Delen | Link kopiëren, Kopie naar ▸ | Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
 | Beheren | Samenvoegen met…, Versies | Samenvoegen met…, Versies, Nieuwe versie, Geschiedenis, Liedje verwijderen |
@@ -4737,6 +4737,58 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
   type-ahead, Esc; Shift+F10 or the Context Menu key on a row. The sheet is
   the menu primitive's `sheet` option (`core.ts` `openMenu`), so the phone
   song page's ⋯ (U86) can open the same grouped sheet.
+
+## 4ai. Kanttekeningen on the sheet, and the section header's menu (P50, 19 Dec 2026)
+
+**Trigger.** The band leader asked for notes on a song. The first version
+(P44) hid *Kanttekening* behind conditions: it showed only when the band text
+was editable, so a transposed, capo or notation view, which most players
+use, left a tap on a section header with a bare popup of grip items and
+nothing about a note. It also pinned the note behind the header, while a
+kanttekening is a pencil note in the margin beside a passage, with a brace
+over exactly the lines it means. And at a pane narrower than 640 px (a small
+window, the sheet next to the Opmaak panel) the margin collapsed into a faint
+pencil marker without text.
+
+**Journey.** A member is looking at the band's sheet of a song (perhaps in
+their own key) and wants "fuzz aan" next to the chorus, or "rustig opbouwen"
+beside the first two lines of the verse.
+- *1440.* The mouse over the Refrein header shows *+ Kanttekening* in its
+  margin. Press: a bar opens at the bottom with the section lit and the field
+  focused. Type, Enter: the note stands in the margin with a brace down the
+  section. 2 taps from the open song (the press, the typed note). For a few
+  lines: press *+ Kanttekening* beside the first and drag down, or tap the
+  last line while the bar is open (3).
+- *390.* A tap on the header opens its menu as a bottom sheet with
+  *Kanttekening* first; tap it, type, Enter (3). A tap on a lyric line shows
+  *+ Kanttekening* beside it for a few seconds (3). The brace stays in the
+  narrow margin; a tinted pencil marker (a chip on the header for a section
+  note) opens the note.
+- *Editing.* A tap on a note opens the same bar: change the words, tap other
+  lines to re-span it (a drag on the first or last line moves that end), or
+  *Weghalen*. *Ongedaan maken* comes along like any sheet edit.
+- *Locked.* An old version, the set's gig sheet or a key try-out are
+  read-only: the menu item is greyed with the reason in plain Dutch, and a
+  tap on a note shows its text with that reason.
+- *Somewhere else.* Liedacties → Voorbereiden → *Kanttekening…* asks for the
+  section, then opens the bar on it.
+
+**The section header's menu** follows U77's grouped model (§4ah): a heading
+with the section's name, *Kanttekening* first (or *bewerken* and *weghalen*
+when it has one), then *Deze sectie* (Aanvullen in …, Uitlijnen…, Op mijn
+werklijst, Oefen de reeks), *Grepen* (Grepen in de tabel, Grepen uit
+collectie…; folded under *Meer* without a chord instrument) and *Verplaatsen*
+(the section boundary a line earlier or later). Every item has a plain hint.
+A compact menu at 1440, a bottom sheet with headings on a phone.
+
+Before (editable band text): Refrein · Kanttekening… · Sectie een regel
+eerder/later laten beginnen · Aanvullen in Refrein… (editor only) · Toon in
+de grepen-tabel · Grepen uit collectie… · Uitlijnen… · Op mijn werklijst ·
+Oefen de reeks van deze sectie, mostly without hints. In a transposed view a
+tap did nothing, and a long press showed only the grip and practice items.
+
+**A comment after the header** (`[Refrein] fuzz aan`) is a separate, smaller
+thing: a word or two after the name in quieter type, typed in the text.
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

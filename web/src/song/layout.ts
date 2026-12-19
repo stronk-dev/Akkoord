@@ -10,7 +10,7 @@
 //  3. then use the largest font that keeps that page count;
 //  4. ties go to fewer columns.
 
-import { sameHead, kantOf, type Section, type Song } from './parse.ts';
+import { sameHead, kantsOn, sectionKants, type Section, type Song } from './parse.ts';
 import { spread, unfill } from './anchor.ts';
 import type { Token } from './chord.ts';
 
@@ -54,17 +54,22 @@ export function lineKeys(lines: Section['lines']): string[] {
 
 /**
  * Kanttekeningen sit in a margin on the right of every column, `ch` monospace
- * characters wide (Frame.kant): wide on paper and wide screens, a marker strip
- * on a phone. The text column is that much narrower.
+ * characters wide (Frame.kant): wide on paper and wide screens, narrower on a
+ * narrow pane (still with the note written out), a marker strip on a phone.
+ * The text column is that much narrower.
  */
-export const KANT_SIDE = 15, KANT_DOT = 2.2, KANT_SIZE = 0.8;
+export const KANT_SIDE = 15, KANT_MID = 10, KANT_DOT = 2.6, KANT_SIZE = 0.8;
+/** The margin for a sheet `width` px wide on screen (paper always gets KANT_SIDE). */
+export function kantMargin(width: number): number {
+  return width >= 640 ? KANT_SIDE : width >= 400 ? KANT_MID : KANT_DOT;
+}
 /** Width left for the text of a column. */
 export function textWidth(colW: number, font: number, charWidth: number, frame: { kant?: number }): number {
   return colW - (frame.kant ?? 0) * charWidth * font;
 }
 /** Whether a section has any kanttekening (the song then gets a margin). */
 export function hasKant(sections: Section[]): boolean {
-  return sections.some(s => s.kant || s.lines.some(l => kantOf.has(l)));
+  return sections.some(s => s.kant || s.lines.some(l => kantsOn.has(l)));
 }
 /** Rows a kanttekening of `len` characters takes in a side margin of `ch` characters (at most 5 lines).
  *  It is set in a proportional hand, wrapped at words: count a fifth fewer characters per line than fit. */
@@ -122,7 +127,8 @@ function measure(section: Section, lines: Section['lines'], part: number, keys?:
     name: section.name,
     keys: keys ? lines.map(l => keys.get(l) ?? '') : lineKeys(lines),
     notes: lines.flatMap(l => (l.kind === 'note' ? [l.text.length] : [])),
-    kants: [...(!part && section.kant ? [section.kant.length] : []), ...lines.flatMap(l => { const k = kantOf.get(l); return k ? [k.length] : [] })],
+    // A note is written where its first line is; a part it only continues into shows its brace.
+    kants: [...(!part && section.kant ? [section.kant.length] : []), ...sectionKants(lines).filter(k => lines.includes(k.from)).map(k => k.text.length)],
     rows: (header ? ROWS.header : 0) + lines.reduce((a, l) => a + lineRows(l, k), 0),
     chars: Math.max(header.length, ...lines.map(l => lineChars(l, k)), 1),
   };
