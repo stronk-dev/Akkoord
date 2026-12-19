@@ -349,11 +349,13 @@ function flips(root: HTMLElement, active: () => boolean) {
   if (!all.length) return;
   const count = new Map<HTMLElement, number>();
   let n = 0;
+  // Only the head turns over; the rows and buttons below it stay put.
   const turn = (el: HTMLElement, on: boolean) => {
-    el.animate?.([{ transform: 'none' }, { transform: 'perspective(800px) rotateX(90deg)' }], { duration: 220, easing: 'ease-in' });
+    const h = el.querySelector<HTMLElement>('.tmain') ?? el;
+    h.animate?.([{ transform: 'none' }, { transform: 'perspective(800px) rotateX(90deg)' }], { duration: 220, easing: 'ease-in' });
     setTimeout(() => {
       el.classList.toggle('flipped', on);
-      el.animate?.([{ transform: 'perspective(800px) rotateX(-90deg)' }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+      h.animate?.([{ transform: 'perspective(800px) rotateX(-90deg)' }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
     }, 220);
   };
   const busy = (el: HTMLElement) => el.matches(':hover') || el.contains(document.activeElement) || Date.now() - lastKey < 3000;

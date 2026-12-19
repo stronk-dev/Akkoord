@@ -4225,7 +4225,8 @@ its urgency in words (kicker and accessible name), never by colour alone.
 **Motion.** None needed to understand the page. Decided 19 Dec 2026
 (built in U58): the colour stays calm (above: one solid tile), the motion
 is lively. A tile with a useful second face (what comes next, a second
-message) flips to it now and then: one tile at a time, every few seconds,
+message) flips its head to it now and then (its rows and buttons stay in
+place and in reach): one tile at a time, every few seconds,
 each at most twice per visit; never while the pointer or focus is in that
 tile or someone is typing, and paused while the tab is hidden. The second
 face repeats what the tile or its page already says, so nothing lives only
