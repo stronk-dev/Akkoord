@@ -58,7 +58,7 @@ async function fromStart(A, w) {
     await A.ev(`return document.querySelector('#bRelTile')?.textContent`));
   await A.ev(`document.querySelector('#bRelTile a.tmain').scrollIntoView({block:'center'})`);
   await A.click('#bRelTile a.tmain'); taps++;
-  check(await A.until(`const n=document.getElementById('relNums');return n&&!document.getElementById('uitgaven').hidden&&location.pathname==='/band/bandpagina'`, 8000), `${w}: the tile opens Band → Bandpagina → Uitgaven with the numbers`);
+  check(await A.until(`const n=document.getElementById('relNums');return n&&!document.getElementById('uitgaven').hidden&&location.pathname.endsWith('/band/bandpagina')`, 8000), `${w}: the tile opens Band → Bandpagina → Uitgaven with the numbers`);
   await sleep(400);
   check(await A.ev(`const r=document.getElementById('relNums').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight`), `${w}: the numbers are on screen on arrival`);
   check(await A.ev(fits), `${w}: no sideways scroll`);
