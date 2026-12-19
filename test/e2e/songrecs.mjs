@@ -193,10 +193,12 @@ try {
   await B.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   check(await B.until(`return document.getElementById('insp').hidden`), 'phone: Esc closes the sheet');
 
-  await B.click('#sActions');
+  // On a phone (U86) Bronnen is in the song's ⋯ sheet, with the count and what it means.
+  await B.click('.view.active .objhead .objmore');
   await shot(B, 'header-390');
-  check(await B.ev(`return sRecBtn.querySelector('.tkn .tkl').offsetWidth>0&&sRecBtn.innerText.includes('opname')`),'phone shows what the recording count means');
-  check(await B.ev(`return [...document.querySelectorAll('.song-job')].every(g=>g.scrollWidth<=g.clientWidth+1&&g.offsetHeight>0)`),'expanded phone groups fit');
+  check(await B.until(`const b=[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(b=>/^Bronnen/.test(b.textContent.trim()));return !!b&&!!b.querySelector('.mi-b')&&/opname/.test(b.textContent)`),'phone shows what the recording count means');
+  await B.ev(`document.querySelector('.pop.sheet [role=menuitem]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  check(await B.ev(`const bar=document.querySelector('.sbar');return bar.scrollWidth<=bar.clientWidth+1`),'phone song row fits');
   // The other theme: the panel uses the theme's colours.
   await A.size(1440, 900);
   await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });

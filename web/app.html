@@ -1496,6 +1496,29 @@ dialog.pdfsplit:not([open]){display:none}
   #imLoop label,#imSource label{min-width:0;max-width:100%;overflow-wrap:anywhere}
   #imRaw,#imBody,#imLookup input{font-size:16px}
 }
+/* The song page on a phone (U86, UX "Object pages on a phone"): the object header (objectpage.ts)
+   holds back, the title with the status chip, the subtitle and facts as one line, and ⋯ (U77's grouped
+   song actions). Under it one row: your own key (−½ +½), Podium big, Meespelen with a recording, Overleg.
+   Everything else is in the ⋯ sheet; nothing scrolls sideways. */
+@media(max-width:700px){
+  #vSongs .song>.objhead{margin:0}
+  #vSongs .song:has(>.objhead) .sbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px}
+  #vSongs .song:has(>.objhead) :is(.song-tools,.song-job,.stitle){display:contents}
+  #vSongs .song:has(>.objhead) .sbar :is(#sBack,.strow,#sActions,#sState,.panes,#pEdit,.sbreak,#sFacts,#sRecBtn,#sFiles,#sPrint,#sRoles,#sMineParts,#sLearnOf,#sPractice,#sTrain,#sInfo,#sLinks,.sp){display:none}
+  #vSongs .song:has(>.objhead) .sbar .ssub{display:none}
+  #vSongs .song:has(>.objhead) .sbar .ssub:has(.warn),#vSongs[data-edit="1"] .song:has(>.objhead) .sbar .ssub{display:block;order:9;flex:1 1 100%;margin:0}
+  #vSongs .song:has(>.objhead) .sbar #sTranspose{display:flex;order:1;flex:none;gap:4px;min-width:0}
+  #vSongs .song:has(>.objhead) .sbar #sTranspose button{width:44px;min-height:44px;flex:none}
+  #vSongs .song:has(>.objhead) .sbar #sStage{order:2;flex:1 1 72px;min-width:0;min-height:44px;font-size:16px;font-weight:700}
+  #vSongs .song:has(>.objhead) .sbar:has(#sRecBtn[data-audio=true]) #sLinks{display:flex;order:3;flex:1 1 72px;min-width:0;margin:0}
+  #vSongs .song:has(>.objhead) .sbar #sLinks>:not([data-play]){display:none}
+  #vSongs .song:has(>.objhead) .sbar #sLinks [data-play]{min-height:44px;width:100%;min-width:0;margin:0;justify-content:center;white-space:nowrap;overflow:hidden}
+  #vSongs .song:has(>.objhead) .sbar #sTalk:not([hidden]){order:4;min-width:44px;min-height:44px}
+  #vSongs .song:has(>.objhead) .sbar :is(#sMine,#sApply):not([hidden]){order:5}
+  /* The sheet's own options row comes back only while Bladopties (from ⋯) is open. */
+  #vSongs .song:has(>.objhead) .prev .pinfo:not(:has(#pOptions[aria-expanded=true])){display:none}
+  .objchip.stat .ic:first-child{color:var(--sti)}
+}
 @media(max-width:360px){
   #sState .k,#edFollow .ic,#edAlign .ic{display:none}
   .edtools button{padding-inline:7px}

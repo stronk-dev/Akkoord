@@ -55,7 +55,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
-`lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-stage`, `lid-screen-flow`, `drummer-play`,
+`lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
 `les-when`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
@@ -5579,8 +5579,10 @@ wide nothing changes: the top bar, the page's own header and its links stay.
   block, back links) and sets the header's offset (`top`, negative margins)
   to its scroll area's padding.
 
-Built for the session and the take (U90). The song page (U86) and the
-setlist (U89) use the same call.
+Built for the session and the take (U90) and the song page (U86). The
+setlist (U89) uses the same call. Two options came with the song page:
+`chip` (a small button on the title row: the song's status) and `scroll`
+(an inner scroller, the song's sheet, that collapses the header too).
 
 **Session and take on a phone.** From top to bottom:
 
@@ -5616,6 +5618,43 @@ Gone from the phone: the night's header block, *‹ Opnames* and *‹ Sessies*
 | A take's song on my werklijst (`lid-take-werklijst`) | take page → ⋯ → Op mijn werklijst: 2 taps | take page → Op mijn werklijst: 1 tap | 1 tap (was 2) |
 | Archive the session, or mark it for aanhang | 1 tap, on the first screen | ⋯ → Archiveren / Ook voor aanhang: 2 taps | unchanged |
 | Back from a take to its session | ‹ Opnames went to the library | ‹ returns to the session it came from | unchanged |
+
+**The song page on a phone (U86).** Decided by the band leader (19 Dec
+2026): the object header replaces the top bar, Podium always stays the
+primary action, the title and a status chip share one row, and ⋯ opens
+U77's grouped song actions (§4ah). From top to bottom:
+
+1. The object header: back (to Liedjes when opened from outside), the title
+   with the **status chip** beside it (*Klaar*, *Oefenen*…: the loop
+   position; a tap opens the four steps as a sheet, the current one marked),
+   and under it one quiet line with the subtitle and the facts (*De
+   Demoband · Am · 92 bpm · 3:40 · 4× gespeeld*). The line folds away once
+   the sheet scrolls; the title row stays.
+2. One row: −½ and +½ (your own key), **Podium** (big, 44 px), Meespelen
+   when the song has a recording, Overleg when it has a thread, and your key
+   chip when you look in another key. It stays while the sheet scrolls.
+3. The sheet.
+
+⋯ holds, grouped by the loop from where the song is: Spelen (Op het podium,
+Op setlijst, Afdrukken), Voorbereiden (Bewerken, Bronnen with the recordings
+count, Aanvullen, Bezetting), Oefenen (Meespelen, Op mijn werklijst, Grepen
+oefenen, Stemmen), Delen, Beheren; then **Dit blad** (the version, the click
+at the song's tempo, Grepenbalk, Tekenen, Opmaak, Bladopties; each taps the
+page's own control) and *Alle liedacties…* (the Liedacties panel: history,
+sharing, a new version, delete). The status is not in the sheet: the chip
+owns it. Gone from the phone: the top bar, ‹ Terug naar de lijst, the
+Meer toggle with its inline groups, the facts row that scrolled sideways,
+and the sheet's options row (it returns while Bladopties is open).
+
+| Journey | Before 390 | After 390 | 1440 |
+|---|---|---|---|
+| Read a song: where the sheet starts (`objectpage.mjs`) | 61% of the screen from the sheet to the phone bar (55% at 360); 18 controls above it in 6 rows | 79% (76% at 360); 8 controls in 2 rows | unchanged |
+| Start Podium from the song | 1 tap, a 38 px button in the second row | 1 tap, the 44 px primary of the only row | unchanged |
+| Mark a song ready (`lid-songstatus`) | the status in the third row: 2 taps | the chip beside the title: 2 taps | unchanged |
+| Put the open song on a setlist (`lid-song-setlist`) | Meer → Liedacties → Op setlijst: 3 taps | ⋯ → Op setlijst: 2 taps | Liedacties → Op setlijst: 2 taps |
+| Open Bronnen (`lid-sources`) | 1 tap (an icon in the title row) | ⋯ → Bronnen: 2 taps | unchanged |
+| Opmaak (`lid-chordsize`) | 1 tap on the options row | ⋯ → Opmaak: 2 taps | unchanged |
+| Back to Liedjes | ‹ in the page, the top bar above it | ‹ in the header returns where you came from | unchanged |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

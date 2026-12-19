@@ -42,8 +42,15 @@ try{
     await a.size(w,h);
     await sleep(180);
     // U56: my part is a fact chip, "Jij: …"; on a phone also in the facts row under the header.
-    check(await a.until(`return sRoles.textContent.includes('Jij: ')&&(innerWidth>700||document.querySelector('#sFacts [data-fact=roles]')?.offsetWidth>0)`),'my part as a chip at '+w,await a.ev(`return [sRoles.textContent,sFacts.innerHTML]`));
-    if(w===390)await a.click('#sActions');
+    // On a phone (U86) the facts are the object header's second line.
+    check(await a.until(`return sRoles.textContent.includes('Jij: ')&&(innerWidth>700||document.querySelector('.view.active .objhead .objsub')?.textContent.includes('Jij: '))`),'my part as a chip at '+w,await a.ev(`return [sRoles.textContent,sFacts.innerHTML]`));
+    if(w===390){
+      check(await a.ev(`const bar=document.querySelector('.sbar');return bar.scrollWidth<=bar.clientWidth+1&&sTogether.contains(sPractice)&&sPrepare.contains(sRecBtn)&&sPrepare.contains(pEdit)`),'phone song row fits and keeps the groups in the page');
+      await a.click('.view.active .objhead .objmore');
+      check(await a.until(`return [...document.querySelectorAll('.pop.sheet [role=menuitem]')].some(b=>/^Bezetting/.test(b.textContent.trim()))`),'phone: Bezetting in the song\'s ⋯ sheet');
+      await a.ev(`document.querySelector('.pop.sheet [role=menuitem]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+      continue;
+    }
     check(await a.ev(`const bar=document.querySelector('.sbar'), sub=document.querySelector('.ssub');
       return bar.scrollWidth<=bar.clientWidth+1&&sRoles.offsetWidth&&sTogether.contains(sPractice)&&sPrepare.contains(sRecBtn)&&sPrepare.contains(pEdit)
         && (innerWidth>700||sub.scrollWidth<=sub.clientWidth+1)`),'song toolbar fits and groups shortcuts at '+w);
@@ -51,7 +58,6 @@ try{
       return (innerWidth>700?b.width<200:hint.height>0&&hint.top>=b.bottom-1&&b.width<155)&&(innerWidth<701||Math.abs(panes.left-status.right)<20)`),'compact Bezetting chip, status by view controls at '+w);
     check(await a.ev(`return pEdit.offsetWidth>0&&getComputedStyle(pEdit,'::after').content.includes('Bewerken')`),'editor toggle has a visible label at '+w);
     if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/song-tools-'+w+'.png');
-    if(w===390)await a.click('#sActions');
   }
   await a.size(1440,900);
   await a.click('#sTogether #sRoles');
