@@ -1,6 +1,6 @@
 // Small edits on a disposable import preview. Always keep chord/lyric pairs
 // together and update explicit Order lists when splitting or joining sections.
-import { arranged, fmtClock, parseSong, rowOf } from './parse.ts';
+import { arranged, fmtClock, isHeaderLine, parseSong, rowOf } from './parse.ts';
 import { tokenize } from './chord.ts';
 import { lineTimes, vocalNames } from './import.ts';
 import { moveChord } from './anchor.ts';
@@ -27,7 +27,7 @@ export function editDraft(text:string, pos:number, op:'split'|'join'|'left'|'rig
     }
     col=moved.col;
   } else {
-    const headers=lines.flatMap((l,i)=>/^\s*\[[^\]]{1,60}\]\s*$/.test(l)?[i]:[]);
+    const headers=lines.flatMap((l,i)=>isHeaderLine(l)?[i]:[]);
     const index=headers.findLastIndex(i=>i<=row);
     if (index<0 || headers.length!==song.sections.length || song.warnings.some(w=>w.startsWith('Order:')))
       throw new Error('Kies een regel in een sectie met een geldige speelvolgorde.');

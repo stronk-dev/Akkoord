@@ -23,7 +23,8 @@ var (
 	reRemark  = regexp.MustCompile(`^\([^()]{1,16}\)$`)
 	reParen   = regexp.MustCompile(`^\((.*)\)$`)
 
-	reHeader     = regexp.MustCompile(`^\s*\[([^\]]{1,60})\]\s*$`)
+	// A header may carry a short comment after it ("[Refrein] fuzz aan"): band text, never in the scat.
+	reHeaderLine = regexp.MustCompile(`^\s*\[([^\]]{1,60})\](?:\s+([^\[\]]*?))?\s*$`)
 	reKV         = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z ]{0,19}?)\s*:\s*(.*?)\s*$`)
 	reGrip       = regexp.MustCompile(`^\s*(\S+)\s*[=:]?\s+([x\dX]{6}|(?:(?:x|X|\d{1,2})[\s-]){5}(?:x|X|\d{1,2}))\s*$`)
 	reBareHeader = regexp.MustCompile(`(?i)^\s*((?:intro|verse|couplet|pre-?chorus|chorus|refrein|bridge|brug|outro|solo|instrumental|interlude|break|coda|end(?:ing)?)(?:\s+\d+)?)\s*:?\s*$`)
@@ -42,6 +43,33 @@ var (
 	// reLinkLabel splits "https://… · live" into the link and its label.
 	reLinkLabel = regexp.MustCompile(`^(https?://\S+)\s+·\s+\S.*$`)
 )
+
+// lineMatcher is what a header pattern offers: the plain regexp for bare
+// headers, headerMatcher for bracketed ones.
+type lineMatcher interface {
+	MatchString(string) bool
+	FindStringSubmatch(string) []string
+}
+
+// headerMatcher matches a bracketed header as parse.ts headerLine does: with
+// or without a comment after it, but not "[Am] words" (an inline chord) or a
+// header followed by chords. The submatch is the bracket's text only.
+type headerMatcher struct{}
+
+func (headerMatcher) FindStringSubmatch(l string) []string {
+	m := reHeaderLine.FindStringSubmatch(l)
+	if m == nil {
+		return nil
+	}
+	if r := strings.TrimSpace(m[2]); r != "" && (isChord(strings.TrimSpace(m[1])) || isChordLine(r)) {
+		return nil
+	}
+	return m[:2]
+}
+
+func (h headerMatcher) MatchString(l string) bool { return h.FindStringSubmatch(l) != nil }
+
+var reHeader lineMatcher = headerMatcher{}
 
 func isChord(sym string) bool {
 	if m := reParen.FindStringSubmatch(sym); m != nil {

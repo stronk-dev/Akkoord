@@ -67,7 +67,7 @@ func render(src string, seed uint64, chart, meta bool) string {
 		}
 	}
 	header := func(l string) (string, bool) {
-		re := reBareHeader
+		var re lineMatcher = reBareHeader
 		if bracketed {
 			re = reHeader
 		}

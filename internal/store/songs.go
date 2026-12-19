@@ -18,7 +18,7 @@ type SongMeta struct {
 }
 
 var (
-	reHeader = regexp.MustCompile(`^\s*\[[^\]]{1,60}\]\s*$`)
+	reHeader = regexp.MustCompile(`^\s*\[[^\]]{1,60}\](?:\s+[^\[\]]*)?\s*$`) // a header, also with a comment after it
 	reKV     = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z ]{0,19}?)\s*:\s*(.*?)\s*$`)
 	reRule   = regexp.MustCompile(`^[\s\-=_*~#.]+$`)
 	reBy     = regexp.MustCompile(`(?i)^(.*?)\s+(?:chords|tab|tabs|akkoorden)?\s*(?:by|door|van)\s+(.+)$`)

@@ -17,14 +17,33 @@ export type Line =
  * seconds; `reps` are the start times of later plays of the same section
  * ("[Refrein @1:02 @2:30]", for an Order: that repeats it).
  */
-export interface Section { name: string; lines: Line[]; at?: number; reps?: number[]; kant?: string }
+export interface Section { name: string; lines: Line[]; at?: number; reps?: number[]; kant?: string; remark?: string }
 
 /**
- * Margin notes (kanttekeningen): a ">> text" line right under a section
- * header belongs to the section (Section.kant), one right under any other
- * line belongs to that line (here). Band-only, like lyrics and "> notes".
+ * A kanttekening (margin note) on a run of lines of one section: a brace in
+ * the margin spans `from`..`to` (the same line for a single line) and the
+ * note stands beside it. `row` is the source row of its ">>" line, `end` the
+ * row of a closing ">> }"; `run` marks one written as ">> text {" … ">> }".
  */
-export const kantOf = new WeakMap<Line, string>();
+export interface Kant { text: string; from: Line; to: Line; row: number; end?: number; run?: boolean }
+
+/**
+ * Margin notes (kanttekeningen), DESIGN §4: a ">> text" line right under a
+ * section header belongs to the whole section (Section.kant), one right under
+ * any other line to that line; ">> text {" opens a run that starts at the next
+ * line and ends at a ">> }" line (or the section's end). Every line a note
+ * covers maps to it here, so a section split over columns still knows its
+ * braces. Band-only, like lyrics and "> notes".
+ */
+export const kantsOn = new WeakMap<Line, Kant[]>();
+/** The kanttekeningen of a section's lines, each once, in order of their first line. */
+export function sectionKants(lines: Line[]): Kant[] {
+  const out: Kant[] = [];
+  for (const l of lines) for (const k of kantsOn.get(l) ?? []) if (!out.includes(k)) out.push(k);
+  return out;
+}
+/** The source row of a section's ">> text" line (its whole-section note), when it has one. */
+export const kantRowOf = new WeakMap<Section, number>();
 
 /** A grip from the metadata table, e.g. "C#m  x46654". Frets low E..high e, -1 = muted. */
 export interface GripDef { name: string; frets: number[] }
@@ -93,7 +112,22 @@ export function linkParts(value: string): { url: string; label: string } {
 }
 const ALIAS = new Map(FIELDS.flatMap(f => f.names.map(n => [n, f] as const)));
 
-const HEADER = /^\s*\[([^\]]{1,60})\]\s*$/;
+const HEADER_RE = /^\s*\[([^\]]{1,60})\](?:\s+([^[\]]*?))?\s*$/;
+/**
+ * A section header line: "[Refrein]", or with a short comment after it
+ * ("[Refrein] fuzz aan", Section.remark). Not a header: "[Am] words" (an
+ * inline ChordPro chord) or a header followed by chords ("[Intro] Am G").
+ */
+export function headerLine(l: string): { raw: string; remark: string } | null {
+  const m = HEADER_RE.exec(l);
+  if (!m) return null;
+  const remark = (m[2] ?? '').trim();
+  if (remark && (parseChord(m[1].trim()) || isChordLine(remark))) return null;
+  return { raw: m[1], remark };
+}
+/** Whether a line is a bracketed section header (with or without a comment). */
+export const isHeaderLine = (l: string) => !!headerLine(l);
+const HEADER = { test: isHeaderLine, exec: (l: string): [string, string, string] | null => { const h = headerLine(l); return h ? [l, h.raw, h.remark] : null } };
 // Start times on a header: "Refrein @1:02", "Solo @62s", "Intro @0:00.5 @2:10".
 const TIMES = /^(.*?)\s*((?:@\s*\d{1,4}(?::\d{1,2}){0,2}(?:\.\d+)?s?\s*)+)$/;
 
@@ -166,7 +200,8 @@ export function tabPrefix(l: string): { name: string; body: number } {
 }
 // Performance notes, the things a band pencils in: "> ..." or ChordPro {c: ...} / {comment: ...}.
 const NOTE = /^\s*(?:>\s?(.*)|\{(?:c|comment|ci|comment_italic|cb|comment_box)\s*:\s*(.*?)\s*\})\s*$/i;
-// A margin note: ">> ..." (or ChordPro {c: >> ...}), anchored to the line above it.
+// A margin note: ">> ..." (or ChordPro {c: >> ...}), anchored to the line above it;
+// ">> text {" opens a run of lines, ">> }" closes it.
 export const KANT = /^\s*(?:>>\s?(.*?)|\{(?:c|comment|ci|comment_italic|cb|comment_box)\s*:\s*>>\s?(.*?)\s*\})\s*$/i;
 const RULE = /^[\s\-=_*~#.]+$/;
 const LABEL = /^\s*(?:solo|intro|outro|riff|bridge|instrumental|interlude|break|coda|fill|tag|ending|refrein|couplet|tussenspel|herhaal|repeat)\b[^a-z]*$/i;
@@ -240,6 +275,7 @@ export function parseSong(src: string): Song {
 
   // Sections.
   let cur: Section | null = null;
+  const open: Kant[] = []; // runs of kanttekeningen still open ("{" without its "}")
   const body = lines.slice(first), tabs = tabRows(body);
   for (let i = 0; i < body.length; i++) {
     const l = body[i];
@@ -247,6 +283,8 @@ export function parseSong(src: string): Song {
     if (h) {
       const { name, times } = headerName(h[1]);
       cur = { name, lines: [] };
+      if (h[2]) cur.remark = h[2];
+      open.length = 0;
       headRow.set(cur, first + i);
       if (times.length) { cur.at = times[0]; if (times.length > 1) cur.reps = times.slice(1) }
       song.sections.push(cur); continue;
@@ -255,26 +293,43 @@ export function parseSong(src: string): Song {
     if (!l.trim()) { cur.lines.push({ kind: 'blank' }); continue }
     const kt = KANT.exec(l);
     if (kt) {
-      const text = (kt[1] ?? kt[2] ?? '').trim(), join = (a?: string) => (a ? a + ' · ' : '') + text;
+      const text = (kt[1] ?? kt[2] ?? '').trim();
+      if (text === '}') { // closes the last open run
+        const k = open.pop();
+        if (k) k.end = first + i;
+        continue;
+      }
+      if (/\{$/.test(text)) { // opens a run from the next line
+        const t = text.slice(0, -1).trim();
+        if (t) open.push({ text: t, row: first + i, run: true } as Kant);
+        continue;
+      }
       let anchor: Line | undefined;
       for (let j = cur.lines.length - 1; j >= 0 && !anchor; j--) if (cur.lines[j].kind !== 'blank') anchor = cur.lines[j];
       if (!text) continue;
-      if (anchor) kantOf.set(anchor, join(kantOf.get(anchor)));
-      else cur.kant = join(cur.kant);
+      if (anchor) {
+        const on = kantsOn.get(anchor) ?? [], same = on.find(k => k.from === anchor && k.to === anchor && k.end === undefined);
+        if (same) same.text += ' · ' + text; else kantsOn.set(anchor, [...on, { text, from: anchor, to: anchor, row: first + i }]);
+      } else {
+        cur.kant = (cur.kant ? cur.kant + ' · ' : '') + text;
+        if (!kantRowOf.has(cur)) kantRowOf.set(cur, first + i);
+      }
       continue;
     }
     const nt = NOTE.exec(l);
-    const at = (ln: Line) => { rowOf.set(ln, first + i); cur!.lines.push(ln) };
+    // Every line a run covers points to it (the first line it meets is its start).
+    const cover = (ln: Line) => { for (const k of open) { if (!k.from) k.from = ln; k.to = ln; kantsOn.set(ln, [...(kantsOn.get(ln) ?? []), k]) } };
+    const at = (ln: Line) => { rowOf.set(ln, first + i); cover(ln); cur!.lines.push(ln) };
     if (nt) { at({ kind: 'note', text: (nt[1] ?? nt[2] ?? '').trim() }); continue }
     if (tabs[i]) { at({ kind: 'tab', text: l }); continue }
     if (isChordLine(l)) {
       const next = body[i + 1];
       if (next !== undefined && next.trim() && !isHeader(next) && !isChordLine(next) && !LABEL.test(next) && !tabs[i + 1] && !NOTE.test(next)) {
         const ln: Line = { kind: 'pair', chords: l, lyric: next };
-        rowOf.set(ln, first + i);
+        rowOf.set(ln, first + i); cover(ln);
         cur.lines.push(ln);
         i++;
-      } else { const ln: Line = { kind: 'chords', chords: l }; rowOf.set(ln, first + i); cur.lines.push(ln) }
+      } else { const ln: Line = { kind: 'chords', chords: l }; rowOf.set(ln, first + i); cover(ln); cur.lines.push(ln) }
       continue;
     }
     at(LABEL.test(l) ? { kind: 'label', text: l.trim() } : { kind: 'lyric', lyric: l });

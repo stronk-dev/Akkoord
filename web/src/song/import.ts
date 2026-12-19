@@ -1,5 +1,6 @@
 // File and clipboard imports. The caller reviews plain source before saving.
-import { type Song, arranged, fmtClock, headerName, parseClock, parseSong, kantOf } from './parse.ts';
+import { type Song, arranged, fmtClock, headerName, parseClock, parseSong, headerLine, isHeaderLine } from './parse.ts';
+import { kantMarks } from './kant.ts';
 import { isChordLine } from './chord.ts';
 import { looksLikeChordPro, fromChordPro } from './chordpro.ts';
 
@@ -105,7 +106,7 @@ export function readImport(source: string, file = ''): Imported {
     // when the first explicit section only appears halfway through the file.
     const start = lines.findIndex(l => l.trim() && !/^\s*(?:[A-Za-z ]{1,20}:|\S+\s+[xX0-9]{6}\s*$)/.test(l));
     const header = lines.slice(0,start<0 ? lines.length : start);
-    if (start>=0 && !/^\s*\[[^\]]{1,60}\]\s*$/.test(lines[start])) lines.splice(start,0,'[Zang]');
+    if (start>=0 && !isHeaderLine(lines[start])) lines.splice(start,0,'[Zang]');
     if (!header.some(l=>/^\s*(?:title|titel)\s*:/i.test(l))) lines.unshift('Title: '+fallback);
     const body = lines.join('\n');
     checkSize(body);
@@ -203,7 +204,7 @@ export function timingDraft(body:string, data:Imported):string | undefined {
   const duration=parseClock(song.meta.duration||''), source=parseClock(data.duration);
   if (duration && (data.cues.at(-1)!.at!>=duration || (source && Math.abs(source-duration)>Math.max(5,duration*.03)))) return;
   const lines=body.split('\n');
-  const first=lines.findIndex(l=>/^\s*\[[^\]]{1,60}\]\s*$/.test(l));
+  const first=lines.findIndex(isHeaderLine);
   if (first<0 || song.warnings.some(w=>w.startsWith('Order:')) ||
       new Set(song.sections.map(s=>s.name.toLowerCase())).size!==song.sections.length) return;
   const norm=(s:string)=>s.normalize('NFC').toLowerCase().replace(/\p{P}/gu,'').trim().replace(/\s+/g,' ');
@@ -244,24 +245,25 @@ export function planImport(original:string,data:Imported,opts:MergeOptions={}) {
   const song=parseSong(original);
   if (!data.cues.length) fail('Dit is al een blad met akkoorden of secties. Open het als nieuw liedje.');
   const lines=original.replace(/\r\n?/g,'\n').split('\n');
-  const indices=lines.flatMap((l,i)=>/^\s*\[[^\]]{1,60}\]\s*$/.test(l)?[i]:[]);
+  const indices=lines.flatMap((l,i)=>isHeaderLine(l)?[i]:[]);
   if (!indices.length || song.warnings.some(w=>w.startsWith('Order:')) ||
       lines.slice(0,indices[0]).filter(l=>/^\s*(order|volgorde)\s*:/i.test(l)).length>1)
     fail('Controleer eerst de secties en speelvolgorde van je blad.');
   const selected=opts.voices??vocalNames(song);
   const parts=indices.map((pos,i)=>{
-    const h=headerName(lines[pos].trim().slice(1,-1));
+    const h=headerName(headerLine(lines[pos])!.raw);
     const raw=lines.slice(pos+1,indices[i+1]);
     const vocal=selected.includes(h.name);
     const parsed=song.sections.find(s=>s.name===h.name)!;
     const existing=parsed.lines.some(l=>l.kind==='lyric'||l.kind==='pair');
-    const keep:string[]=[];
+    const keep:string[]=[], km=kantMarks(parsed.lines);
     for (const l of parsed.lines) {
+      for (const k of km.before.get(l)??[]) keep.push('>> '+k);
       if (l.kind==='chords'||l.kind==='pair') keep.push(l.chords);
       else if (l.kind==='tab'||l.kind==='label') keep.push(l.text);
       else if (l.kind==='note') keep.push('> '+l.text);
       else if (l.kind==='blank') keep.push('');
-      const k=kantOf.get(l); if (k) keep.push('>> '+k);
+      for (const k of km.after.get(l)??[]) keep.push('>> '+k);
     }
     const grid=existing?keep:raw;
     return {...h,raw,grid,vocal,existing,weight:weight(grid),count:0,pos,i};

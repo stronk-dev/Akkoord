@@ -7,7 +7,7 @@
 // Pure, no DOM.
 
 import { isChordLine, tokenize } from './chord.ts';
-import { isTabLine } from './parse.ts';
+import { isTabLine, isHeaderLine } from './parse.ts';
 import { layoutPair, type Mark } from './anchor.ts';
 import { syllables, english, type Syl } from './syllable.ts';
 import { downbeat } from './place.ts';
@@ -39,7 +39,7 @@ const pairsOf = (lines: string[]): Pair[] => {
   const out: Pair[] = [];
   for (let i = 0; i + 1 < lines.length; i++) {
     const c = lines[i], l = lines[i + 1];
-    if (!isChordLine(c) || !l.trim() || isChordLine(l) || isTabLine(l) || /^\s*\[[^\]]*\]\s*$/.test(l) || /^\s*[>{]/.test(l) || /^[\p{L} ]{1,20}:\s/u.test(l)) continue;
+    if (!isChordLine(c) || !l.trim() || isChordLine(l) || isTabLine(l) || /^\s*\[[^\]]*\]\s*$/.test(l) || isHeaderLine(l) || /^\s*[>{]/.test(l) || /^[\p{L} ]{1,20}:\s/u.test(l)) continue;
     out.push({ row: i, chords: c, lyric: l });
     i++;
   }

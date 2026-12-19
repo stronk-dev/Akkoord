@@ -1,5 +1,5 @@
 import { esc } from './core.ts';
-import { arranged, fmtClock, headerName, parseSong } from '../song/parse.ts';
+import { arranged, fmtClock, headerLine, headerName, parseSong } from '../song/parse.ts';
 import { vocalNames, planImport, type Imported, type MergeOptions } from '../song/import.ts';
 
 type Plan = ReturnType<typeof planImport>;
@@ -56,9 +56,8 @@ export function arrange(root:HTMLElement, original:string, data:Imported, output
       row.innerHTML=`<button type="button" class="imJump"><b>${esc(part.name)} · ${part.start+1}–${part.end}${time}</b>
         <span class="small">${part.reason} · ${esc(cue.text.slice(0,100))}</span></button>`;
       row.querySelector('button')!.onclick=()=>{
-        const header=Array.from(output.value.matchAll(/^\s*\[([^\]\n]+)\]\s*$/gm))
-          .find(m=>headerName(m[1]).name===part.name);
-        const pos=header ? header.index!+header[0].indexOf('[') : -1;
+        let at=0, pos=-1;
+        for (const l of output.value.split('\n')) { const h=headerLine(l); if (h && headerName(h.raw).name===part.name) { pos=at+l.indexOf('['); break } at+=l.length+1 }
         if (pos>=0) {
           output.focus(); output.setSelectionRange(pos,pos);
           output.scrollTop=(output.value.slice(0,pos).split('\n').length-1)*parseFloat(getComputedStyle(output).lineHeight);

@@ -140,6 +140,32 @@ func TestDropsKanttekeningen(t *testing.T) {
 	}
 }
 
+// A run of lines with a kanttekening (">> text {" … ">> }") and a comment
+// after a header ("[Refrein] fuzz aan") are band text too: the scat keeps the
+// header's name and drops the rest, as if they were never there.
+func TestDropsRunsAndHeaderComments(t *testing.T) {
+	body := "Title: Rondje\n[Refrein]%s\n%sAm      F\nlantaarn in de nacht\nC       G\nmarmer op de stoep\n%s"
+	with := fmt.Sprintf(body, " fuzz aan, ingetogen", ">> samen stoppen {\n", ">> }\n")
+	out := Render(with, 5)
+	for _, got := range []string{out, Sheet(with, 5), Chart(with)} {
+		if !strings.Contains(got, "[Refrein]") {
+			t.Errorf("public sheet lost the header:\n%s", got)
+		}
+		for _, bad := range []string{"fuzz", "ingetogen", "samen", "stoppen", ">", "}"} {
+			if strings.Contains(got, bad) {
+				t.Errorf("public sheet contains %q:\n%s", bad, got)
+			}
+		}
+	}
+	if out != Render(fmt.Sprintf(body, "", "", ""), 5) {
+		t.Errorf("a run or header comment changed the scat:\n%s", out)
+	}
+	// "[Am] words" stays an inline chord line, never a header.
+	if headerMatcher.MatchString(headerMatcher{}, "[Am] lantaarn") || !reHeader.MatchString("[Refrein] fuzz aan") {
+		t.Error("header comment matching is off")
+	}
+}
+
 // Same syllable/word profile, same structure, same seed: same scat, whatever the words.
 func TestDependsOnlyOnProfile(t *testing.T) {
 	a := "Title: X\n[Verse]\nAm      F\nlantern window marble\nC\nquiet oak\nlantern window marble\n"
