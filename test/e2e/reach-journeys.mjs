@@ -291,6 +291,8 @@ export const JOURNEYS = c => {
       steps: [nav('planner'), tap(`${day(gigDay)} [data-a=day]`)], goal: { t: 'Taken|Taak', in: '#insp', sel: 'button,a,summary' } }),
     J('leider-boekbaar', 'leider', 'rare', 'desk', 'Become bookable through a mediator', { home: 'Band → Bandpagina → Boekbaar', act: true,
       steps: [nav('band'), tap('[data-tab=bandpagina]')], goal: see('Boekbaar via bemiddeling') }),
+    J('leider-avond-verlopen', 'leider', 'rare', 'desk', 'Why does that evening request show no details any more? (U73)', { home: 'Band → Bandpagina → Boekbaar',
+      none: 'not measurable here: the fixture has no evening request past its term; with one, Band → Bandpagina → Boekbaar shows "Verlopen; gegevens gewist" on it (2 taps, as leider-boekbaar)' }),
 
     // ---------------- invaller (Vera, until a date) ----------------
     J('inv-learn', 'invaller', 'daily', 'phone', 'What do I have to learn before Saturday?', { home: 'Oefenen → Leren voor … (Vandaag → Leren voor names it)',

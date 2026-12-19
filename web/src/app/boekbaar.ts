@@ -15,7 +15,7 @@ import { cardHtml, CARD_CSS, KIND, PRESENT, euro, eveningDay, type EveningCard }
 export interface BandAsk {
   request: number; kind: string; day: string; start: string; end: string; town: string; place?: string; indoor: boolean; guests: number; present: string[];
   for_fun: boolean; fee_low: number; fee_high: number; deadline: number; answer: string; note?: string; role?: string; again?: boolean; event?: number;
-  state: 'open' | 'wacht' | 'gekozen' | 'reserve' | 'gesloten' | 'verwijderd'; card: boolean; wishes?: string[]; fee_state?: string;
+  state: 'open' | 'wacht' | 'gekozen' | 'reserve' | 'gesloten' | 'verwijderd' | 'verlopen'; card: boolean; wishes?: string[]; fee_state?: string;
 }
 interface Setting { on: boolean; kinds: string[]; region: string; wider: boolean; for_fun: boolean; min_fee: number; own_pa: number; set_length: string; contact: number; contact_phone: string }
 
@@ -42,7 +42,8 @@ export function askHtml(a: BandAsk, may: boolean): string {
     : a.state === 'gekozen' ? '<span class="state">Gekozen! De datum staat als optie in de planner.</span>'
     : a.state === 'reserve' && !a.again ? '<span class="state">Niet gekozen, je staat op de reservelijst.</span>'
     : a.state === 'gesloten' ? '<span class="state">Deze avond gaat niet door.</span>'
-    : a.state === 'verwijderd' ? '<span class="state" data-deleted>Verwijderd door de organisator. Deze avond gaat niet door.</span>' : '';
+    : a.state === 'verwijderd' ? '<span class="state" data-deleted>Verwijderd door de organisator. Deze avond gaat niet door.</span>'
+    : a.state === 'verlopen' ? '<span class="state" data-purged>Verlopen; gegevens gewist</span>' : '';
   const ask = a.state === 'open' || a.again;
   return `<article class="bkreq" data-ask="${a.request}">
     <h4>${icon('calendar')} Bemiddeling · ${a.again ? 'Nog steeds vrij?' : 'een avond'}</h4>

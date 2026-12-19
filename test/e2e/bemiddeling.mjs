@@ -14,6 +14,9 @@
 // Then Olga deletes her request (U39): it asks first and says what goes; the
 // code stops working, her details are blank, De Kraaien and Marit see
 // "Verwijderd door de organisator".
+// Then the term passes (U73): the same request, marked as the purge marks it,
+// reads "Verlopen; gegevens gewist" for De Kraaien and for Marit. The purge
+// itself (when, what it erases) is pinned by eveningpurge_test.go.
 // Every screen is checked at 1440 and 390 for horizontal scroll.
 // SHOTS=<dir>: screenshots of S1–S4 and the handoff at both widths.
 // usage: node test/e2e/bemiddeling.mjs <baseURL> <newKraaien> <newBluesbus> <newBemiddel> <bin> <db>
@@ -214,5 +217,13 @@ try {
   check(await K.until(`return /Verwijderd door de organisator/.test(document.querySelector('#bkAsks [data-deleted]')?.textContent||'')`, 8000), 'De Kraaien: "Verwijderd door de organisator"');
   await M.go('/bemiddeling');
   check(await M.until(`return /Verwijderd door de organisator/.test(document.querySelector('.medq')?.textContent||'')&&!/06 1234 5678/.test(document.getElementById('medWrap').textContent)`, 8000), 'Bemiddeling: the request shows it, without the phone');
+
+  // ---------- the term passes: "Verlopen; gegevens gewist" (U73) ----------
+  sql(`UPDATE evening_requests SET purged_at = deleted_at`);
+  await K.go('/band/bandpagina#boekbaar');
+  check(await K.until(`return /Verlopen; gegevens gewist/.test(document.querySelector('#bkAsks [data-purged]')?.textContent||'')`, 8000), 'De Kraaien: "Verlopen; gegevens gewist"');
+  await both(K, 'purged', '#bkAsks', 'Boekbaar');
+  await M.go('/bemiddeling');
+  check(await M.until(`return /Verlopen; gegevens gewist/.test(document.querySelector('.medq')?.textContent||'')`, 8000), 'Bemiddeling: the request reads Verlopen; gegevens gewist');
   finish();
 } catch (e) { finish(e) }

@@ -1166,3 +1166,7 @@ internal/db/migrations/0122_public_post_notices.sql publicrelease profile
 internal/store/erase.go            bemiddeling profile
 internal/server/organiserdelete_test.go NONE
 internal/db/migrations/0123_evening_request_delete.sql bemiddeling
+
+# ---- an evening request past its term is purged (U73) ----
+internal/server/eveningpurge_test.go NONE
+internal/db/migrations/0124_evening_request_purge.sql bemiddeling

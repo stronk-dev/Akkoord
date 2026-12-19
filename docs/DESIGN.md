@@ -2518,6 +2518,16 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   that never answered no longer see it, the mediator sees the request
   without the organiser. A visitor's question (*Vraag het de band*) removed
   with *Nu weghalen* or after 90 days is erased the same way.
+  *Retention* (U73, migration 0124): a request that simply passes or
+  expires is purged by the minute sweep `store.EveningKeepDays` (90) days
+  after the evening date; one that never got a date counts from its expiry
+  or its last activity (call, proposal, answer, ask, card line), whichever
+  is later. The purge erases the same fields as the organiser's delete, the
+  same way, sets `deleted_at` and `purged_at` and stops the code; it cancels
+  nothing, so the bands' gigs, card lines and fees stay. Bands that
+  answered see *Verlopen; gegevens gewist* (and can still open the card);
+  the mediator sees the same state. The privacy template states the term
+  (`{{avonddagen}}`, filled from the constant).
 - **Band**: *Boekbaar* in Bandinstellingen (lid, off by default; kinds,
   region, for fun, minimum fee per musician, own sound, set length, contact
   person). The calm request shows in Vandaag → *Te
