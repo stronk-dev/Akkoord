@@ -219,7 +219,8 @@ try {
   await B.ev('plAudio.currentTime=17.8');
   check(await B.until('return plAudio.paused&&Math.abs(plAudio.currentTime-18)<.05'),'chapter stops before the next performance');
   await click(B,'#recNow.np-along [data-a=close]');
-  if (!await B.ev(`return document.querySelector('#sLinks [data-play]')?.offsetWidth`)) await click(B,'#sActions');
+  // On a phone Meespelen sits beside Podium under the song's header (U86).
+  check(await B.ev(`return document.querySelector('#sLinks [data-play]')?.offsetWidth>0`),'Meespelen is on the song row');
   await click(B,'#sLinks [data-play]');
   check(await B.until(`return decodeURIComponent(plAudio.src).includes('part:no-bass')&&plAudio.currentTime===2&&dkTakePart.value==='no-bass'`),'the saved reference and part reopen at the chapter start');
   await click(B,'#dkMore');

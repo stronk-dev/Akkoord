@@ -42,6 +42,28 @@ const MEASURE = `const shown=e=>{if(!e)return false;const r=e.getBoundingClientR
     playVisible:!!play,
     objhead:shown(oh)?Math.round(oh.getBoundingClientRect().height):0,
     title:document.title}`;
+// The song page's first screen (U86): where the sheet starts, the header row, Podium, and
+// what scrolls sideways (a strip wider than its box, or the page itself).
+const SONG = `const shown=e=>{if(!e)return false;const r=e.getBoundingClientRect();if(!r.width||!r.height)return false;const s=getComputedStyle(e);return s.visibility!=='hidden'&&s.display!=='none'&&!e.closest('[hidden]')};
+  const top=document.querySelector('header.top'), bar=document.querySelector('nav.rail');
+  const topH=shown(top)?Math.round(top.getBoundingClientRect().bottom):0;
+  const barTop=shown(bar)?Math.round(bar.getBoundingClientRect().top):innerHeight;
+  const view=document.querySelector('.view.active'), song=view.querySelector('.song');
+  const backs=[...view.querySelectorAll('a,button')].filter(e=>shown(e)&&e.getBoundingClientRect().top<barTop&&e.querySelector('svg path[d="M15 5l-7 7 7 7"]')).map(e=>(e.getAttribute('aria-label')||e.textContent.trim()).slice(0,30));
+  const oh=view.querySelector('.objhead'), ot=oh&&oh.querySelector('.objtitle');
+  const c=oh&&oh.querySelector('[data-objchip]');
+  const chip=shown(c)?{text:c.textContent.trim(),row:Math.abs(c.getBoundingClientRect().top+c.getBoundingClientRect().height/2-(ot.getBoundingClientRect().top+ot.getBoundingClientRect().height/2))<14}:null;
+  const st=document.getElementById('sStage');
+  const podium=shown(st)?{h:Math.round(st.getBoundingClientRect().height),w:Math.round(st.getBoundingClientRect().width),bottom:Math.round(st.getBoundingClientRect().bottom)}:null;
+  const pg=document.getElementById('pages');
+  const sheetTop=Math.round(Math.max(pg.getBoundingClientRect().top,topH));
+  const sideways=[...song.querySelectorAll('*')].filter(e=>!pg.contains(e)&&shown(e)&&/auto|scroll/.test(getComputedStyle(e).overflowX)&&e.scrollWidth>e.clientWidth+1).map(e=>(e.id||e.className)+' '+e.clientWidth+'/'+e.scrollWidth);
+  const controls=[...song.querySelectorAll('button,a,select,input')].filter(e=>shown(e)&&!pg.contains(e)&&e.getBoundingClientRect().bottom<=sheetTop&&e.getBoundingClientRect().top>=0).length;
+  return {w:innerWidth,h:innerHeight,topH,barTop,backs,sheetTop,controls,
+    contentShare:Math.round(100*Math.max(0,barTop-sheetTop)/innerHeight),
+    objhead:shown(oh)?Math.round(oh.getBoundingClientRect().height):0,
+    title:(shown(ot)?ot:document.getElementById('sTitle')).textContent.trim(),chip,podium,sideways,
+    pageX:song.scrollWidth>song.clientWidth+1||document.scrollingElement.scrollWidth>innerWidth}`;
 const measure = p => p.ev(MEASURE);
 const settle = async p => { await sleep(500); await p.until(`const n=document.body.innerHTML.length;await new Promise(r=>setTimeout(r,250));return document.body.innerHTML.length===n`, 5000) };
 
@@ -109,6 +131,44 @@ try {
     await A.click('.view.active .objhead .objback');
     check(await A.until(`return location.pathname.endsWith('/opnames/sessie/${demo.night}')`), `${w}: take: back returns to the session it was opened from`);
   }
+  // ---- the song page (U86): object header with the status chip, Podium, the sheet high, no sideways scroll ----
+  for (const [w, h] of [[390, 844], [360, 740]]) {
+    await A.size(w, h);
+    await A.go(`/liedjes/${demo.song}`);
+    check(await A.until(`const p=document.getElementById('pages');return document.querySelector('#vSongs.active.has-song')&&p&&p.getBoundingClientRect().height>100&&p.querySelector('svg,.page,.ak-page,pre,div')`, 9000), `${w}: the song page opens with its sheet`);
+    await settle(A);
+    const s = results[`song-${w}`] = await A.ev(SONG);
+    await shot(A, `song-${w}`);
+    console.log(`song ${w} ` + JSON.stringify(s));
+    check(!s.topH && s.objhead > 0 && s.title === 'Zomerregen', `${w}: song: no top bar, the object header names the song`, s);
+    check(s.backs.length === 1, `${w}: song: one back control`, s.backs);
+    check(s.chip && /Oefenen|Klaar|Uitzoeken|Suggestie/.test(s.chip.text) && s.chip.row, `${w}: song: the status chip shares the header row with the title`, s.chip);
+    check(s.podium && s.podium.h >= 40 && s.podium.bottom <= s.barTop, `${w}: song: Podium is a big visible action`, s.podium);
+    check(!s.sideways.length && !s.pageX, `${w}: song: nothing scrolls sideways`, s);
+    check(s.contentShare >= 75, `${w}: song: the sheet starts high (content ${s.contentShare}%)`, s);
+    // The status chip opens the status choice.
+    await A.click('.view.active .objhead [data-objchip]');
+    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitem]').length===4&&/Oefenen|Klaar|Uitzoeken|Suggestie/.test(m.querySelector('[aria-current=true]')?.textContent)`), `${w}: song: the status chip opens the four steps as a sheet, the current one marked`);
+    await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await A.until(`return !document.querySelector('.pop.sheet')`);
+    check(await sheet(A, ['Bewerken', 'Bronnen', 'Op setlijst', 'Afdrukken']), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet`);
+    // Collapse on scroll, back at the top the meta line returns.
+    // The sheet scrolls inside the page (#pages): the header follows it.
+    check(await A.ev(`const p=document.getElementById('pages');return p.scrollHeight>p.clientHeight+40`), `${w}: song: the sheet is longer than the screen`);
+    await A.ev(`document.getElementById('pages').scrollTop=400`);
+    check(await A.until(`const o=document.querySelector('.view.active .objhead');return o.classList.contains('min')&&o.getBoundingClientRect().top>=0&&o.getBoundingClientRect().top<4`), `${w}: song: on scroll the header collapses to its title row`);
+    check(await A.ev(`return document.getElementById('sStage').checkVisibility()&&document.getElementById('sStage').getBoundingClientRect().top>=0`), `${w}: song: Podium stays in view while the sheet scrolls`);
+    await A.ev(`document.getElementById('pages').scrollTop=0`);
+    check(await A.until(`return !document.querySelector('.view.active .objhead').classList.contains('min')`), `${w}: song: back at the top the header opens again`);
+    await A.click('.view.active .objhead .objback');
+    check(await A.until(`return /\\/liedjes\\/?$/.test(location.pathname)&&getComputedStyle(document.querySelector('header.top')).display!=='none'&&!document.querySelector('.view.active .objhead')`), `${w}: song: back (opened directly) goes to Liedjes, with the top bar again`);
+    // From the list: tap the song, back returns to the list it came from.
+    await A.until(`return [...document.querySelectorAll('#sList li button[data-k]')].some(b=>/Zomerregen/.test(b.textContent))`);
+    await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).click()`);
+    check(await A.until(`return !!document.querySelector('#vSongs.active.has-song .objhead')&&getComputedStyle(document.querySelector('header.top')).display==='none'`, 9000), `${w}: song: a tap in Liedjes opens the song with its object header`);
+    await A.click('.view.active .objhead .objback');
+    check(await A.until(`return /\\/liedjes\\/?$/.test(location.pathname)&&!document.querySelector('#vSongs').classList.contains('has-song')`), `${w}: song: back returns to the list`);
+  }
   // ---- 1440: the top bar stays, no object header, Op mijn werklijst on the take ----
   await A.size(1440, 900);
   await A.go(`/opnames/${take.id}`);
@@ -122,6 +182,13 @@ try {
   check(await A.until(`return !!document.querySelector('#vRec.active #rnHead .rnhead')?.checkVisibility()&&!!document.querySelector('.sessBack')?.checkVisibility()`, 9000), '1440: the session keeps its own header and Sessies link');
   results['session-1440'] = await measure(A);
   await shot(A, 'session-1440');
+  await A.go(`/liedjes/${demo.song}`);
+  check(await A.until(`const p=document.getElementById('pages');return document.querySelector('#vSongs.active.has-song')&&p&&p.getBoundingClientRect().height>100`, 9000), '1440: the song opens');
+  await settle(A);
+  results['song-1440'] = await A.ev(SONG);
+  await shot(A, 'song-1440');
+  check(results['song-1440'].topH > 0 && !results['song-1440'].objhead, '1440: song: the top bar stays and no object header shows', results['song-1440']);
+  check(await A.ev(`return ['sState','sFacts','sStage','sInfo','pOptions'].every(id=>document.getElementById(id).checkVisibility())`), '1440: song: the page keeps its own head (status, facts, Podium, Liedacties, Bladopties)');
   writeJson('measure', results);
   console.log('measure ' + JSON.stringify(results));
   finish();

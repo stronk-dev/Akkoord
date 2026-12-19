@@ -136,11 +136,12 @@ try {
   await p.click('#pkViews [data-mode=lijst]');
   check(await p.ev("return document.querySelectorAll('#pkList li').length===2"),'list restores all results');
   await p.go('/liedjes/'+song.id+'?sectie=Couplet');
-  await see('#sActions');
-  await p.click('#sActions');
-  await see('#sInfo');
+  // On a phone the song's ⋯ (object header, U86) holds the grouped actions; Alle liedacties opens the panel.
+  await see('.view.active .objhead .objmore');
+  await p.click('.view.active .objhead .objmore');
+  await see('.pop.sheet [role=menuitem]');
   await shot('song-tools');
-  await p.click('#sInfo');
+  await p.ev("[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(b=>/Alle liedacties/.test(b.textContent)).click()");
   await see('#inspB [data-a=space]');
   await p.click('#inspB [data-a=space]');
   await see('.rmake');

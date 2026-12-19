@@ -42,6 +42,7 @@ import { coverURL } from '../song/discovery.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
+import { objectHead, dropObjectHead, proxyItem } from './objectpage.ts';
 import { initFollow, alignTake, playButton, playLink, embedsAllowed, stageSource, karaokeLink, onMeetikken } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading } from './bulkbronnen.ts';
@@ -675,6 +676,55 @@ function drawFacts() {
     roles ? `<button class="fchip" data-fact="roles">${icon('users', '')}${esc(roles)}</button>` : '',
   ].join('');
   if (box.innerHTML !== html) box.innerHTML = html;
+  songHead();
+}
+
+// ---------- the song page on a phone (U86, UX "Object pages on a phone") ----------
+// The object header replaces the top bar and the page's own title row: back,
+// the title with the status chip beside it (the loop position, a tap changes
+// it), the subtitle and the facts as one quiet line, and ⋯ for U77's grouped
+// song actions as a bottom sheet. Podium stays a big button under it. From
+// 701 px the header is not shown and the page keeps its own head.
+function songHead() {
+  const host = document.querySelector<HTMLElement>('#vSongs .song');
+  if (!host) return;
+  if (!cur || !$('vSongs').classList.contains('has-song')) { dropObjectHead(host); return }
+  const info = cur.kind === 'band' ? band.find(b => b.id === (cur as { id: number }).id) : undefined;
+  const facts = [...$('sFacts').children].map(c => c.textContent!.trim()).filter(Boolean);
+  const h = objectHead(host, {
+    back: '/liedjes', backLabel: tr('rail.liedjes'), title: song.title || 'Naamloos',
+    sub: [$('sSub').textContent!.trim(), ...facts].filter(Boolean).join(' · '),
+    chip: info ? { label: statusName(info.status), icon: STATUS_IC[info.status], tip: 'Status: tik om te veranderen',
+      run: el => menu(el, statusCtx(info.id), tr('songs.status'), 'start', { sheet: true }) } : undefined,
+    more: () => songSheet(host.querySelector<HTMLElement>(':scope > .objhead .objmore')!), moreLabel: 'Liedacties',
+    scroll: $('pages'),
+  });
+  const chip = h.querySelector<HTMLElement>('.objchip')!;
+  chip.classList.add('stat');
+  if (info) chip.dataset.v = info.status; else delete chip.dataset.v;
+}
+/** ⋯ on the phone's song page: U77's groups (the chip owns the status), then
+ *  what the page shows (its controls, one implementation each), then Liedacties. */
+function songSheet(from: HTMLElement, wide: ReadonlySet<GroupId> = new Set()): CtxItem[] {
+  const items: CtxItem[] = cur?.kind === 'band'
+    ? songCtx(cur.id, from, wide, { skip: ['status'], reopen: (w, at) => menu(from, songSheet(from, w), 'Liedacties', 'end', { sheet: true, focus: at }) })
+    : [];
+  // Bronnen carries the band's recordings count, as the page's own Bronnen button does.
+  const n = $('sRecBtn').querySelector('.tkn')?.firstChild?.textContent?.trim();
+  if (n) for (const it of items) if (it !== '-' && it.label === 'Bronnen' && it.run) { it.badge = n; it.hint = `${n} ${n === '1' ? 'opname' : 'opnames'} van de band, en links om naar te luisteren` }
+  const view: CtxItem[] = [];
+  const add = (el: HTMLElement | null, label?: string) => { if (el && !el.hidden && !el.closest('[hidden]')) view.push(proxyItem(el, label)) };
+  if (cur?.kind !== 'band') add($('pEdit'), 'Bewerken');
+  add($('sVer'));
+  const bpm = document.querySelector<HTMLElement>('#sFacts [data-fact=bpm]');
+  add(bpm, bpm ? 'Klik op ' + bpm.textContent!.trim() : '');
+  add($('pStrip'), 'Grepenbalk');
+  add($('pInk'), 'Tekenen op het blad');
+  add($('pLay'), 'Opmaak');
+  add($('pOptions'), 'Bladopties');
+  if (view.length) items.push(...(items.length ? ['-' as const] : []), { label: 'Dit blad' }, ...view);
+  items.push('-', { label: 'Alle liedacties…', icon: 'dots', hint: 'Geschiedenis, delen, nieuwe versie, verwijderen', run: infoPanel });
+  return items;
 }
 
 function linkPop(anchor: HTMLElement) {
@@ -990,6 +1040,7 @@ function showSong(on: boolean) {
   if (!on && view.matches('.active.has-song')) leaveSheet();
   view.classList.toggle('has-song', on);
   if (on) restoreSheet();
+  songHead();
 }
 
 export async function openBand(id: number, push = true, v?: number, following?:()=>boolean) {
@@ -2463,7 +2514,8 @@ function showSongMenu(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = n
   else ctxMenu(from.x, from.y, items, 'Liedacties', { sheet: true, focus });
 }
 /** The row menu of a song in Liedjes: grouped by what you want to do, status first (one tap). */
-function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Set()): CtxItem[] {
+function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Set(),
+  o: { skip?: GroupId[]; reopen?: (wide: ReadonlySet<GroupId>, at: number) => void } = {}): CtxItem[] {
   const open = () => cur?.kind === 'band' && cur.id === id ? Promise.resolve() : openBand(id);
   const here = () => cur?.kind === 'band' && cur.id === id;
   const info = band.find(s => s.id === id);
@@ -2492,6 +2544,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     return { label: a.label, icon: a.icon, hint: now || a.hint, danger: a.danger, run: run[a.id] };
   };
   for (const g of songGroups('row', { lid: tier() === 'lid', plays: myPlays(), status: info?.status, has: a => a.startsWith('st:') ? !!info && full() : a !== 'roles' || full() })) {
+    if (o.skip?.includes(g.id)) continue;
     if (items.length) items.push('-');
     items.push({ label: g.label });
     items.push(...g.acts.map(row));
@@ -2499,7 +2552,8 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     if (!g.more.length) continue;
     if (wide.has(g.id)) { items.push(...g.more.map(row)); continue }
     const at = items.length;
-    items.push({ label: 'Meer', icon: 'dots', hint: g.more.map(a => a.label).join(', '), run: () => showSongMenu(id, from, new Set([...wide, g.id]), at) });
+    const w = new Set([...wide, g.id]);
+    items.push({ label: 'Meer', icon: 'dots', hint: g.more.map(a => a.label).join(', '), run: () => o.reopen ? o.reopen(w, at) : showSongMenu(id, from, w, at) });
   }
   return items;
 }
