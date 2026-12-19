@@ -19,6 +19,7 @@ const nav = name => ({ op: 'nav', name });
 const tap = (spec, o = {}) => ({ op: 'tap', spec, ...o });
 const ctx = (spec, o = {}) => ({ op: 'ctx', spec, ...o });
 const type = (spec, text, o = {}) => ({ op: 'type', spec, text, ...o });
+const hover = (spec, o = {}) => ({ op: 'hover', spec, ...o });
 const T = (t, o = {}) => tap({ t, ...o }, o);
 const menu = t => tap({ t, in: '.pop', sel: '[role=menuitem],button' });
 const pick = (spec, value, o = {}) => ({ op: 'pick', spec, value, ...o });
@@ -177,6 +178,12 @@ export const JOURNEYS = c => {
     J('lid-meetikken', 'lid', 'rare', 'desk', 'Tap the first beats so the chord rows get bar lines (Meetikken)', { home: 'Song → Meespelen → Meetikken, or Bewerken → Aanvullen → Meetikken', none: 'needs a source that plays (a take, a file or a link); covered by meetikken.mjs: from the song 3 taps at 1440 (Meespelen, source, Meetikken), 4 at 390 (Meer)' }),
     J('lid-addsong', 'lid', 'monthly', 'desk', 'Add a new song', { home: 'Liedjes → Liedje toevoegen', act: true,
       steps: [...songs], goal: '#sAdd' }),
+    // P50: a kanttekening beside the chorus while looking at the sheet. Desk: the mouse over the
+    // header shows "+ Kanttekening" in its margin (press, type: 2). Phone: the header's menu
+    // (header, Kanttekening, type: 3). Typing the note and Enter count as one.
+    J('lid-kant', 'lid', 'weekly', 'phone', 'Put a kanttekening ("fuzz aan") beside the chorus on the sheet (P50)', { home: 'Song → the sheet: "+ Kanttekening" in the margin, or the section header', act: true, budget: 2,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), hover({ t: '^Refrein', sel: '#pages .ak-sh' }, { vp: 1440 }), tap('#kantPlus', { vp: 1440 }), T('^Refrein', { sel: '#pages .ak-sh', vp: 390 }), tap({ t: '^Kanttekening', in: '.pop', sel: '[role=menuitem],button' }, { vp: 390 }), type('#kantBar input', 'fuzz aan')], goal: '#kantBar',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [hover({ t: '^Refrein', sel: '#pages .ak-sh' }, { vp: 1440 }), tap('#kantPlus', { vp: 1440 }), T('^Refrein', { sel: '#pages .ak-sh', vp: 390 }), tap({ t: '^Kanttekening', in: '.pop', sel: '[role=menuitem],button' }, { vp: 390 }), type('#kantBar input', 'fuzz aan')] } }),
     J('lid-editsong', 'lid', 'monthly', 'desk', 'Edit the chords of a song', { home: 'Song → Bewerken', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#pEdit' }),
     // Rare (UX §4ae, U70): a tab staff is written once per riff, while arranging a song.

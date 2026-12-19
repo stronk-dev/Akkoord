@@ -3,7 +3,7 @@
 // the next rehearsal, the summary and promoting a note into song text.
 // Unit-tested in agenda.test.ts.
 
-import { headerName } from '../song/parse.ts';
+import { headerName, headerLine, isHeaderLine } from '../song/parse.ts';
 
 export interface Item {
   id: string;
@@ -173,7 +173,7 @@ export function clock(s: number) {
 }
 
 // ---------- promoting a note into the song text ----------
-const HEADER = /^\s*\[([^\]]{1,60})\]\s*$/;
+const HEADER = { test: isHeaderLine, exec: (l: string) => { const h = headerLine(l); return h ? [l, h.raw] as const : null } };
 const NOTE = /^\s*>/;
 
 /** Section names in order of appearance (repeats once). */

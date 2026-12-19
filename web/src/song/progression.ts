@@ -3,7 +3,7 @@
 // positions or timing, so placement is a proposal the member previews and
 // then fixes in the editor. Pure logic: no DOM, no requests.
 import { parseChord, isChordLine } from './chord.ts';
-import { headerName, metaEnd, parseSong } from './parse.ts';
+import { headerName, headerLine, isHeaderLine, metaEnd, parseSong } from './parse.ts';
 import { layoutPair } from './anchor.ts';
 import { applySource } from './slots.ts';
 import type { Progression } from './discovery.ts';
@@ -38,7 +38,7 @@ export function sectionKind(name: string): string {
   return '';
 }
 
-const HEADER = /^\s*\[([^\]]{1,60})\]\s*$/;
+const HEADER = { test: isHeaderLine, exec: (l: string) => { const h = headerLine(l); return h ? [l, h.raw] as const : null } };
 const SKIP = /^\s*(?:>|\{|[a-gA-G][#b]?\s*\|)/;
 
 interface SectionAt { name: string; head: number; end: number; kind: string; n: number }

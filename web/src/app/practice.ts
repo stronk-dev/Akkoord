@@ -1006,8 +1006,8 @@ export function practiceSong(id: number | null, sections: () => string[]) {
 export function practiceCtx(section: string): CtxItem[] {
   if (!barSong || !app.me) return [];
   const song = barSong;
-  return [{ label: 'Op mijn werklijst', icon: 'list', run: () => openBar(section) },
-    { label: 'Oefen de reeks van deze sectie', icon: 'repeat', run: () => nav(`/oefenen?bron=song:${song}&sectie=${encodeURIComponent(section)}&oefening=reeks`) }];
+  return [{ label: 'Op mijn werklijst', icon: 'list', hint: 'Voor jezelf: deze sectie moet je nog oefenen', run: () => openBar(section) },
+    { label: 'Oefen de reeks van deze sectie', icon: 'repeat', hint: 'De akkoordwissels van deze sectie trainen', run: () => nav(`/oefenen?bron=song:${song}&sectie=${encodeURIComponent(section)}&oefening=reeks`) }];
 }
 
 function scrollTo(sec: string, tries = 12) {
