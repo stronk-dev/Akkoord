@@ -66,6 +66,8 @@ try {
   check(await p.until(`return document.querySelector('#admLoad')?.textContent.includes('Geen verbinding')`, 10000),'waiting for the first device sample',
     await p.ev(`return (document.querySelector('#admLoad')?.textContent??'no #admLoad')+' | '+[...document.querySelectorAll('#admMachineCards [data-machine]')].map(c=>c.dataset.machine+':'+c.dataset.status).join()`));
   await tab('server');
+  const waiting = async () => { await p.until(`return !!document.querySelector('#admJobs [data-view=queued]')`); await p.click('#admJobs [data-view=queued]') };
+  await waiting();
   check(await p.until(`return document.querySelector('#admPartPolicy [data-parts-queue]')?.textContent.includes('offline') &&
     (!${ff}||document.querySelector('#admJobs [data-parts-wait]')?.textContent.includes('offline'))`),'offline machine explains the queue before the first sample');
   check((await report(false)).ok,'loopback accepts synthetic device measurements');
@@ -89,8 +91,10 @@ try {
   await sleep(100);
   await change('');
   await tab('server');
+  await waiting();
   check(await p.until(`return document.querySelector('#admPartPolicy [data-parts-queue]')?.hidden &&
     (!${ff}||document.querySelector('#admJobs [data-parts-wait]')?.textContent==='Wacht')`),'connection clears offline labels in both queue views');
+  await p.click('#admJobs [data-view=failed]');
   await p.ev(`document.querySelector('#secAlerts [data-kind=admin_granted] [data-seen]')?.click()`);
   const jobs = await p.ev(`return (await fetch('/api/admin/jobs')).json()`);
   check(Array.isArray(jobs)&&jobs.every(j=>Object.keys(j).every(k=>['id','kind','class','band','state','since','updated','started','next','attempt','failures','retry','runner','ran_ms','reason','cancel'].includes(k))) && !JSON.stringify(jobs).includes('Secret'), 'admin gets only operational metadata', jobs);

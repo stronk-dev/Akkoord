@@ -128,7 +128,7 @@ export async function drawRuns(box:HTMLElement, o:RunsOptions, kind=box.dataset.
   const rows = r.ok ? r.j.map(j => {
     const facts=jobFacts(j,now);
     const at=j.state==='done'||j.state==='failed'?`${o.ago(Math.max(0, Math.floor((now - (j.updated||j.since))/1000)))} geleden`
-      :`in de rij sinds ${o.ago(Math.max(0, Math.floor((now - j.since)/1000)))}`;
+      :`${o.ago(Math.max(0, Math.floor((now - j.since)/1000)))} geleden ingepland`;
     return `<div class="admjob" data-job="${j.id}" data-state="${esc(j.state)}">
     <div><b${jobHelp[j.kind]?` title="${esc(jobHelp[j.kind])}"`:''}>${esc(jobLabels[j.kind] || j.kind)}</b><span class="small">${j.class&&classLabels[j.class]?`<span data-class>${esc(classLabels[j.class])}</span> · `:''}${esc(j.band)}</span></div>
     <div class="small">${esc(at)}${facts.length?`<span class="small">${facts.join(' · ')}</span>`:''}</div>
