@@ -281,7 +281,7 @@ let ov: (Overview & { band: string; lid: boolean }) | null = null;
 let payFill: { other: number; i_pay: boolean; amount: number } | null = null;
 
 const balText = (c: number) => c > 0 ? `Jij krijgt nog ${euro(c)}` : `Jij geeft nog ${euro(-c)}`;
-const totalText = (c: number) => c === 0 ? 'Alles verrekend.' : c > 0 ? `Je krijgt in totaal nog ${euro(c)}.` : `Je geeft in totaal nog ${euro(-c)}.`;
+const totalText = (c: number) => c === 0 ? 'Samen kom je op nul uit, maar per persoon staat er nog iets open.' : c > 0 ? `Je krijgt in totaal nog ${euro(c)}.` : `Je geeft in totaal nog ${euro(-c)}.`;
 
 /** One person's row: who, which way the money goes in words, and a bar
  *  from the middle (left: you give, right: you get), scaled to the largest. */
