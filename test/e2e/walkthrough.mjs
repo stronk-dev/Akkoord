@@ -70,8 +70,9 @@ async function run() {
     const row=`#rList .rl-sh[data-key="${night}"]`;
     await menu(row,width===390);
     await p.click(row+' [data-sa=view]');
-    await visible('#rnHead .rl-night');
-    check(!/nog geen takes/i.test(await p.text('#rnHead')),'shared chapters are not described as an empty session');
+    // On a phone the object header (U90) stands in for the night's head block.
+    await visible(width===390 ? '#vRec .rnight>.objhead' : '#rnHead .rl-night');
+    check(!/nog geen takes/i.test(await p.text(width===390 ? '#vRec .rnight>.objhead' : '#rnHead')),'shared chapters are not described as an empty session');
     check(await p.ev(`return location.pathname.endsWith('/opnames/sessie/${night}')`),'session opens the seeded rehearsal');
     await shot('night-'+width);
     await p.go('/overleg/'+channel);

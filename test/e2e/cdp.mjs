@@ -112,7 +112,7 @@ export async function page(BASE, opts = {}) {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
       return r.result.value;
     },
-    click: sel => p.ev(`document.querySelector(${JSON.stringify(sel)}).click()`),
+    click: sel => p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)throw Error('click: nothing matches '+${JSON.stringify(JSON.stringify(sel))}+' on '+location.pathname);e.click()`),
     text: sel => p.ev(`return document.querySelector(${JSON.stringify(sel)}).textContent`),
     async type(sel, v) { await p.ev(`const e=document.querySelector(${JSON.stringify(sel)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))`) },
     sheets: () => p.ev(`return (await fetch('/api/sheets')).json()`),

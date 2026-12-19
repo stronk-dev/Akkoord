@@ -283,9 +283,11 @@ try {
   // U80: Bas's first planner visit. Anna's tap is history from before it, so
   // there is no change list and no highlight; the header is the month, its
   // arrows and one folded Rollen en rooster line (Statistiek lives in Band,
-  // the agenda link in Ik → Agenda). Hints follow the pointer.
+  // the agenda link in Ik → Agenda). Hints follow the pointer. On a phone the
+  // Agenda strip (Komend · Maand · Setlijsten, U85) sits above it: navigation
+  // between places, not a planner control, so it is not counted.
   check(await B.ev(`return !document.querySelector('.plchg')&&!document.querySelector('#plGrid .pp.new')`), 'planner: a first visit shows no change list', await B.ev(`return document.querySelector('.plchg')?.textContent`));
-  const plCount = `const g=document.getElementById('plGrid').getBoundingClientRect().top;return [...document.querySelectorAll('#vPlan :is(button,a[href],summary,input,select)')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom<=g+1}).map(e=>(e.getAttribute('aria-label')||e.textContent).trim().slice(0,20))`;
+  const plCount = `const g=document.getElementById('plGrid').getBoundingClientRect().top;return [...document.querySelectorAll('#vPlan :is(button,a[href],summary,input,select)')].filter(e=>!e.closest('.agseg')).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom<=g+1}).map(e=>(e.getAttribute('aria-label')||e.textContent).trim().slice(0,20))`;
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await B.size(w, h); await sleep(250);
     const c = await B.ev(plCount);
