@@ -471,8 +471,11 @@ function menuEl(items: CtxItem[], label: string) {
   return m;
 }
 
+/** How a menu opens. sheet: a bottom sheet on a phone (a long grouped menu,
+ *  such as a song's actions); focus: the item (index) that gets focus. */
+export type MenuOpts = { sheet?: boolean; focus?: number };
 /** Opens a menu at a point (context menu) or against a trigger. Returns a closer. */
-export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties'): () => void {
+export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: MenuOpts = {}): () => void {
   const anchor = 'anchor' in at ? at.anchor : null;
   // A click on the trigger of an open menu closes it (the pointerdown already did): don't reopen.
   if (anchor && lastShut.el === anchor && Date.now() - lastShut.t < 600) { lastShut = { el: null, t: 0 }; return () => {} }
@@ -516,7 +519,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties'): () => 
       if (r.top < box.top) m.scrollTop += r.top - box.top;
       else if (r.bottom > box.bottom) m.scrollTop += r.bottom - box.bottom;
     };
-    if (focus) focusRow(btns(m)[0]);
+    if (focus) focusRow((level === 0 && opts.focus != null ? m.querySelector<HTMLButtonElement>(`:scope>[data-ci="${opts.focus}"]:not([disabled])`) : null) ?? btns(m)[0]);
     m.onclick = e => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ci]'); if (!b || b.disabled) return;
       const it = its[+b.dataset.ci!] as Exclude<CtxItem, '-'>;
@@ -556,16 +559,17 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties'): () => 
     if (stack[level + 1]?.from === b) { if (focus) btns(stack[level + 1].m)[0]?.focus(); return }
     open(it.sub!, level + 1, m => anchorPopup(m, b.getBoundingClientRect(), { side: 'beside' }), b, focus);
   };
-  open(items, 0, m => anchor ? anchorPopup(m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) : placePopup(m, (at as { x: number }).x, (at as { y: number }).y));
+  const sheet = !!opts.sheet && matchMedia('(max-width:700px)').matches;
+  open(items, 0, m => sheet ? m.classList.add('sheet') : anchor ? anchorPopup(m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) : placePopup(m, (at as { x: number }).x, (at as { y: number }).y));
   if (anchor) anchor.setAttribute('aria-expanded', 'true');
   setTimeout(() => { if (!stack.length) return; document.addEventListener('pointerdown', out, true); addEventListener('blur', onBlur); addEventListener('resize', onBlur); addEventListener('scroll', onScroll, true) });
   ctxClose = () => close();
   return ctxClose;
 }
 /** Context menu at a point (right click, or long press on touch). */
-export function ctxMenu(x: number, y: number, items: CtxItem[]) { openMenu(items, { x, y }) }
+export function ctxMenu(x: number, y: number, items: CtxItem[], label?: string, opts?: MenuOpts) { openMenu(items, { x, y }, label, opts) }
 /** A menu opened from a button, anchored below it (or above, near the bottom). */
-export function menu(anchor: HTMLElement, items: CtxItem[], label: string, align: 'start' | 'end' = 'start') { openMenu(items, { anchor, align }, label) }
+export function menu(anchor: HTMLElement, items: CtxItem[], label: string, align: 'start' | 'end' = 'start', opts?: MenuOpts) { openMenu(items, { anchor, align }, label, opts) }
 
 /** A small modal: a title, a note (trusted HTML), optionally one field. Resolves
  *  with the field's value (or true without a field), or null when cancelled.
@@ -599,7 +603,7 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
 }
 /** Hooks a context menu on root: build(target) returns items for what was clicked, or null for the browser's own menu.
  *  Keyboard: Shift+F10 or Context Menu on the focused item. Touch: a long press (500 ms without moving) opens it too. */
-export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number }) => CtxItem[] | null) {
+export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number }) => CtxItem[] | null, label?: string, opts?: MenuOpts) {
   const editable = 'input,textarea,select,[contenteditable]';
   root.addEventListener('keydown', e => {
     if (e.defaultPrevented || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
@@ -609,7 +613,7 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
     const x = r.left + Math.min(20, r.width / 2), y = r.top + Math.min(32, r.height / 2);
     const items = build(t, { x, y });
     if (!items) return;
-    e.preventDefault(); ctxMenu(x, y, items);
+    e.preventDefault(); ctxMenu(x, y, items, label, opts);
   });
   root.addEventListener('contextmenu', e => {
     if (e.defaultPrevented) return;
@@ -617,7 +621,7 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
     if (t.closest(editable)) return;
     const items = build(t, { x: e.clientX, y: e.clientY });
     if (!items) return;
-    e.preventDefault(); ctxMenu(e.clientX, e.clientY, items);
+    e.preventDefault(); ctxMenu(e.clientX, e.clientY, items, label, opts);
   });
   let lp = 0, sx = 0, sy = 0, fired = false;
   root.addEventListener('pointerdown', e => {
@@ -629,7 +633,7 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
     lp = window.setTimeout(() => {
       if (!t.isConnected || !t.getClientRects().length) return;
       const items = build(t, { x: sx, y: sy });
-      if (items) { fired = true; tipHide(); navigator.vibrate?.(10); ctxMenu(sx, sy, items) }
+      if (items) { fired = true; tipHide(); navigator.vibrate?.(10); ctxMenu(sx, sy, items, label, opts) }
     }, 500);
   });
   const cancel = (e: PointerEvent) => { if (e.type !== 'pointermove' || Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(lp) };

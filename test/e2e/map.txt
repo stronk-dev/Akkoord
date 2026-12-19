@@ -1181,3 +1181,5 @@ internal/db/migrations/0125_card_recordings.sql profile thuis
 web/src/app/bandoverzicht.ts     band tiers reach vandaag
 internal/server/bandoverzicht.go band reach vandaag
 internal/store/readiness.go      band reach vandaag
+
+web/src/app/songactions.ts       songs reach bands sources

@@ -192,6 +192,14 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), songMore, tap('#sInfo')], goal: { t: 'Geschiedenis', in: '.pop,#insp', sel: 'button,a,[role=menuitem],h2,h3,summary' } }),
     J('lid-songstatus', 'lid', 'weekly', 'desk', 'Mark a song ready (status)', { home: 'Song → Status', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sState' }),
+    // U77: Finn plays drums (Ik → Profiel). From the list, the row menu starts with the status (one tap) and
+    // leads with playing; grips and the tuner fold under Meer for him.
+    J('drummer-status', 'moderator', 'weekly', 'phone', 'A drummer sets a song to Suggestie from the list', { home: 'Song row menu → Status (song page: the status chip)', act: true,
+      steps: [...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`)], goal: { t: '^Suggestie', in: '.pop', sel: '[role=menuitem]' },
+      trigger: { kind: 'the song list (already open)', path: '/liedjes', steps: [tap(`[data-song-menu="${c.ids.zomerregen}"]`)] } }),
+    J('drummer-play', 'moderator', 'weekly', 'phone', 'A drummer plays a song from the list on the stage', { home: 'Song row menu → Spelen → Op het podium (song page: Podium)', act: true,
+      steps: [...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`)], goal: { t: 'Op het podium', in: '.pop', sel: '[role=menuitem]' },
+      trigger: { kind: 'the song list (already open)', path: '/liedjes', steps: [tap(`[data-song-menu="${c.ids.zomerregen}"]`)] } }),
     J('lid-tosetlist', 'lid', 'monthly', 'desk', 'Put a song on a setlist', { home: 'Song menu → Op setlijst', act: true,
       steps: [...songs, tap('[data-song-menu="1"]')], goal: { t: 'setlijst', in: '.pop', sel: '[role=menuitem],button' } }),
     J('lid-plan', 'lid', 'monthly', 'desk', 'Plan a rehearsal', { home: 'Planner → the day', act: true,
@@ -207,9 +215,9 @@ export const JOURNEYS = c => {
     J('lid-grip', 'lid', 'weekly', 'phone', 'Look up how to play a chord', { home: 'Grepen',
       steps: [nav('grepen'), type('#gQ', 'F#m7')], goal: '#gQ' }),
     // Monthly (UX §4ae, U70): the weekly drill is of the songs someone is learning (inv-drill, one tap from Vandaag).
-    J('lid-drill', 'lid', 'monthly', 'phone', 'Drill the chord changes of any song', { home: 'Oefenen → Trainer (or song → Oefen deze grepen)', act: true,
-      // On a wide screen Oefen deze grepen sits in Liedacties (⋯, U56).
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), songMore, tap('#sInfo', { vp: 1440 })], goal: '#sTrain,#inspB [data-a=train]' }),
+    // Sanne plays guitar: Grepen oefenen is in the row menu's Oefenen group (U77). For Jules (bass) it folds under Meer.
+    J('lid-drill', 'leider', 'monthly', 'phone', 'Drill the chord changes of a song', { home: 'Oefenen → Trainer (or the song row menu → Oefenen → Grepen oefenen)', act: true,
+      steps: [...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`)], goal: { t: 'Grepen oefenen', in: '.pop', sel: '[role=menuitem]' } }),
     J('lid-print', 'lid', 'monthly', 'desk', 'Print a song for the music stand, columns evened out (P36)', { home: 'Liedjes → song → ⋯ → Afdrukken', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), songMore, tap('#sInfo', { vp: 1440 })], goal: '#sPrint,#inspB [data-a=print]' }),
     J('lid-tuner', 'lid', 'weekly', 'phone', 'Tune my instrument', { home: 'Oefenen → Stemmen (U52)', act: true,
