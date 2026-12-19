@@ -34,6 +34,8 @@ type PublicPage struct {
 	Gigs      bool   `json:"gigs"`
 	Takes     bool   `json:"takes"`
 	Indexable bool   `json:"indexable"`
+	// Ask: "Vraag het de band", the question form on the public page (on by default).
+	Ask bool `json:"ask"`
 }
 
 // BandPage is a band's page settings.
@@ -45,7 +47,7 @@ type BandPage struct {
 }
 
 func defaultPage() BandPage {
-	return BandPage{Genres: []string{}, Public: PublicPage{Bio: true, Links: true, Logo: true, Gigs: true, Takes: true}}
+	return BandPage{Genres: []string{}, Public: PublicPage{Bio: true, Links: true, Logo: true, Gigs: true, Takes: true, Ask: true}}
 }
 
 // BandPageOf returns the band's page settings (defaults when none saved).
@@ -53,8 +55,8 @@ func (s *Store) BandPageOf(ctx context.Context, ws int64) (BandPage, error) {
 	p := defaultPage()
 	var genres, links string
 	var slug sql.NullString
-	err := s.DB.QueryRowContext(ctx, `SELECT region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable
-		FROM band_pages WHERE workspace_id = ?`, ws).Scan(&p.Region, &genres, &links, &p.Public.On, &slug, &p.Public.Bio, &p.Public.Links, &p.Public.Logo, &p.Public.Gigs, &p.Public.Takes, &p.Public.Indexable)
+	err := s.DB.QueryRowContext(ctx, `SELECT region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable, show_ask
+		FROM band_pages WHERE workspace_id = ?`, ws).Scan(&p.Region, &genres, &links, &p.Public.On, &slug, &p.Public.Bio, &p.Public.Links, &p.Public.Logo, &p.Public.Gigs, &p.Public.Takes, &p.Public.Indexable, &p.Public.Ask)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, nil
 	}
@@ -103,13 +105,13 @@ func (s *Store) SaveBandPage(ctx context.Context, m Member, p BandPage) (BandPag
 		if p.Public.On && !was {
 			by, at = m.ID, nowMS()
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO band_pages(workspace_id, region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable, public_by, public_at, updated_at)
-			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+		_, err := tx.ExecContext(ctx, `INSERT INTO band_pages(workspace_id, region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable, public_by, public_at, updated_at, show_ask)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
 			ON CONFLICT(workspace_id) DO UPDATE SET region = excluded.region, genres_json = excluded.genres_json, links_json = excluded.links_json,
 				public_on = excluded.public_on, public_slug = coalesce(band_pages.public_slug, excluded.public_slug), show_bio = excluded.show_bio, show_links = excluded.show_links,
-				show_logo = excluded.show_logo, show_gigs = excluded.show_gigs, show_takes = excluded.show_takes, indexable = excluded.indexable,
+				show_logo = excluded.show_logo, show_gigs = excluded.show_gigs, show_takes = excluded.show_takes, indexable = excluded.indexable, show_ask = excluded.show_ask,
 				public_by = coalesce(excluded.public_by, band_pages.public_by), public_at = coalesce(excluded.public_at, band_pages.public_at), updated_at = excluded.updated_at`,
-			ws, p.Region, string(genres), string(links), p.Public.On, slug, p.Public.Bio, p.Public.Links, p.Public.Logo, p.Public.Gigs, p.Public.Takes, p.Public.Indexable, by, at, nowMS())
+			ws, p.Region, string(genres), string(links), p.Public.On, slug, p.Public.Bio, p.Public.Links, p.Public.Logo, p.Public.Gigs, p.Public.Takes, p.Public.Indexable, by, at, nowMS(), p.Public.Ask)
 		return err
 	})
 	if err != nil {
@@ -424,4 +426,23 @@ func (s *Store) MayPublic(ctx context.Context, ws int64) bool {
 	ok := true
 	s.DB.QueryRowContext(ctx, `SELECT coalesce(p.may_public, 1) FROM workspaces w LEFT JOIN plans p ON p.key = w.plan WHERE w.id = ?`, ws).Scan(&ok)
 	return ok
+}
+
+// UnshownNames: the band's lids and invallers who do not show their name on
+// the band page, for the editor's "staan er (nog) niet op" line (members only).
+func (s *Store) UnshownNames(ctx context.Context, ws int64) ([]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.display_name FROM members m
+		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller')
+		AND NOT EXISTS (SELECT 1 FROM band_page_names n WHERE n.member_id = m.id AND n.workspace_id = m.workspace_id) ORDER BY m.id`, ws)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var n string
+		rows.Scan(&n)
+		out = append(out, n)
+	}
+	return out, rows.Err()
 }

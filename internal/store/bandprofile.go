@@ -64,14 +64,17 @@ type Band struct {
 	Name string `json:"name"`
 	Bio  string `json:"bio"`
 	Logo int64  `json:"logo,omitempty"` // logo version (unix ms), 0 = none
+	// Photo: the group photo's version (unix ms), 0 = none. Shown on the
+	// band page next to the logo, behind the same switch (migration 0120).
+	Photo int64 `json:"photo,omitempty"`
 	// SecondLid: "Een tweede lid keurt goed" (tiers.go); false = one lid decides.
 	SecondLid bool `json:"second_lid"`
 }
 
 func (s *Store) Band(ctx context.Context, ws int64) (Band, error) {
 	b := Band{ID: ws}
-	err := s.DB.QueryRowContext(ctx, `SELECT w.name, w.bio, coalesce(l.updated_at, 0), w.second_lid FROM workspaces w
-		LEFT JOIN workspace_logos l ON l.workspace_id = w.id WHERE w.id = ?`, ws).Scan(&b.Name, &b.Bio, &b.Logo, &b.SecondLid)
+	err := s.DB.QueryRowContext(ctx, `SELECT w.name, w.bio, coalesce(l.updated_at, 0), coalesce(p.updated_at, 0), w.second_lid FROM workspaces w
+		LEFT JOIN workspace_logos l ON l.workspace_id = w.id LEFT JOIN workspace_photos p ON p.workspace_id = w.id WHERE w.id = ?`, ws).Scan(&b.Name, &b.Bio, &b.Logo, &b.Photo, &b.SecondLid)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -109,6 +112,29 @@ func (s *Store) DeleteBandLogo(ctx context.Context, ws int64) error {
 
 func (s *Store) BandLogo(ctx context.Context, ws int64) (mime string, b []byte, version int64, err error) {
 	err = s.DB.QueryRowContext(ctx, `SELECT mime, bytes, updated_at FROM workspace_logos WHERE workspace_id = ?`, ws).Scan(&mime, &b, &version)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return
+}
+
+// SetBandPhoto stores the band's group photo (its metadata already stripped)
+// and returns its new (growing) version.
+func (s *Store) SetBandPhoto(ctx context.Context, ws int64, mime string, b []byte) (int64, error) {
+	var v int64
+	err := s.DB.QueryRowContext(ctx, `INSERT INTO workspace_photos(workspace_id, mime, bytes, updated_at) VALUES (?1, ?2, ?3, ?4)
+		ON CONFLICT(workspace_id) DO UPDATE SET mime = excluded.mime, bytes = excluded.bytes, updated_at = max(excluded.updated_at, updated_at + 1)
+		RETURNING updated_at`, ws, mime, b, nowMS()).Scan(&v)
+	return v, err
+}
+
+func (s *Store) DeleteBandPhoto(ctx context.Context, ws int64) error {
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM workspace_photos WHERE workspace_id = ?`, ws)
+	return err
+}
+
+func (s *Store) BandPhoto(ctx context.Context, ws int64) (mime string, b []byte, version int64, err error) {
+	err = s.DB.QueryRowContext(ctx, `SELECT mime, bytes, updated_at FROM workspace_photos WHERE workspace_id = ?`, ws).Scan(&mime, &b, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -20,6 +21,7 @@ import (
 //	PUT /api/band/page/gigs/{id}         {shared, public}: a confirmed gig (lid)
 //	PUT /api/band/page/takes/{id}        {pinned?, public?, own_work?}: a published take (lid); public needs own_work
 //	PUT /api/band/page/name              {on, photo?}: my own name (and picture) on the band page (me only)
+//	DELETE /api/band/vragen/{id}         a visitor's question from the public page, before its 90 days (lid)
 //	GET /api/directory/{id}/logo         another band's logo, when its card is visible
 //	GET /api/directory/{id}/members/{member}/photo  the picture of a member who shows it on the band page
 //	GET /api/directory/{id}/takes/{take}/audio  a take another band pinned (Range)
@@ -34,6 +36,7 @@ func (s *server) bandPageRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/band/page/takes", s.auth(s.searchPageTakes))
 	mux.Handle("PUT /api/band/page/takes/{id}", s.auth(s.putPageTake))
 	mux.Handle("PUT /api/band/page/name", s.auth(s.putPageName))
+	mux.Handle("DELETE /api/band/vragen/{id}", s.auth(s.deleteQuestion))
 	mux.Handle("GET /api/directory/{id}/logo", s.auth(s.cardLogo))
 	mux.Handle("GET /api/directory/{id}/members/{member}/photo", s.auth(s.cardMemberPhoto))
 	mux.Handle("GET /api/directory/{id}/takes/{take}/audio", s.auth(s.cardTakeAudio))
@@ -75,7 +78,15 @@ func (s *server) getBandPage(w http.ResponseWriter, r *http.Request) {
 	names, _ := s.st.PublicNames(ctx, ws)
 	refused := s.publicRefused(r, ws)
 	myName, myPhoto := s.st.ShowsName(ctx, m.ID)
-	out := map[string]any{"page": p, "gigs": gigs, "takes": takes, "names": names, "my_name": myName, "my_photo": myPhoto,
+	b, err := s.st.Band(ctx, ws)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	unshown, _ := s.st.UnshownNames(ctx, ws)
+	// band: what the editor shows in the page's header (name, bio, logo, photo).
+	out := map[string]any{"page": p, "gigs": gigs, "takes": takes, "names": names, "my_name": myName, "my_photo": myPhoto, "unshown": unshown,
+		"band":       map[string]any{"name": b.Name, "bio": b.Bio, "logo": b.Logo, "photo": b.Photo},
 		"has_avatar": s.st.AvatarVersion(ctx, ws, m.ID) > 0, "public_allowed": refused == "", "public_refused": refused}
 	if p.Public.On && p.Public.Slug != "" && refused == "" {
 		out["public_url"] = "/p/" + p.Public.Slug
@@ -130,11 +141,24 @@ func cleanList(in []string, n, max int) []string {
 }
 
 func (s *server) putBandPage(w http.ResponseWriter, r *http.Request) {
+	var raw json.RawMessage
+	if !readJSON(w, r, &raw) {
+		return
+	}
 	var req store.BandPage
-	if !readJSON(w, r, &req) {
+	var has struct {
+		Public map[string]json.RawMessage `json:"public"`
+	}
+	if json.Unmarshal(raw, &req) != nil || json.Unmarshal(raw, &has) != nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
 	m := member(r)
+	if _, ok := has.Public["ask"]; !ok { // a client from before Vraag het de band keeps the band's choice
+		if cur, err := s.st.BandPageOf(r.Context(), m.Workspace.ID); err == nil {
+			req.Public.Ask = cur.Public.Ask
+		}
+	}
 	if req.Region != "" && regionName(req.Region) == "" {
 		writeErr(w, http.StatusBadRequest, "unknown region")
 		return
@@ -469,4 +493,18 @@ func (s *server) cardPhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serveSocialImage(w, r, mime, b, v)
+}
+
+func (s *server) deleteQuestion(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if err := s.st.DeleteBandQuestion(r.Context(), m.Workspace.ID, id); err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "talk", Client: clientID(r)})
+	w.WriteHeader(http.StatusNoContent)
 }

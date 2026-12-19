@@ -17,7 +17,7 @@ var publicTmpl = template.Must(template.New("p").Parse(`<!DOCTYPE html>
 <meta property="og:description" content="{{.Desc}}">
 <meta property="og:url" content="{{.URL}}">
 <meta property="og:image" content="{{.Image}}">
-<meta property="og:image:alt" content="{{if .Logo}}Logo van {{.Name}}{{else}}Akkoord{{end}}">
+<meta property="og:image:alt" content="{{if .Photo}}Bandfoto van {{.Name}}{{else if .Logo}}Logo van {{.Name}}{{else}}Akkoord{{end}}">
 <meta name="twitter:card" content="summary">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
@@ -55,6 +55,24 @@ svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .sleeve:before{content:"";position:absolute;width:135%;aspect-ratio:1;left:-51%;top:6%;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 3%,#fff8e99e 3.2% 3.6%);mask:radial-gradient(black 66%,transparent 66.3%)}
 .label{width:59%;aspect-ratio:1;position:relative;display:grid;place-items:center;border-radius:50%;color:var(--cream);background:var(--ink);font-size:clamp(32px,5.5vw,74px);font-weight:900;letter-spacing:-.055em;line-height:1}
 .sleeve img{position:relative;width:76%;height:auto;max-height:90%;object-fit:contain;filter:drop-shadow(0 3px 9px #0003)}
+.art.withphoto{transform:none;aspect-ratio:4/3}
+.groupphoto{position:absolute;inset:0;margin:0;border-radius:18px;overflow:hidden;box-shadow:0 14px 30px #0006;transform:rotate(-2deg);border:6px solid var(--cream);background:var(--cream)}
+.groupphoto img{display:block;width:100%;height:100%;object-fit:cover}
+.art.withphoto .sleeve{height:38%;left:-6%;bottom:-8%;transform:rotate(6deg);z-index:1}
+.art.withphoto .label{font-size:clamp(18px,2.4vw,30px)}
+.ask{margin-top:42px;max-width:720px}
+.ask h2{margin-bottom:8px}.ask>p{margin-bottom:16px}
+.askf{display:grid;gap:14px}
+.askf label{display:grid;gap:4px;font-weight:680}
+.askf small{font-weight:400;color:#4d5e59;font-size:14px}
+.askf input,.askf textarea{font:inherit;font-weight:400;min-height:44px;padding:10px 12px;border:1px solid #b9b6a6;border-radius:12px;background:#fffdf6;color:var(--ink);width:100%}
+.askf textarea{min-height:112px;resize:vertical}
+.askf input:focus-visible,.askf textarea:focus-visible{outline:3px solid var(--orange);outline-offset:1px}
+.askpair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+.hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.askbtn{justify-self:start;background:var(--orange);border-color:transparent;color:#151c19;cursor:pointer;font:inherit;font-weight:680}
+.askmsg{padding:12px 16px;border-radius:12px;margin-bottom:14px;font-weight:650}
+.askmsg.err{background:#fde2d8}.askmsg.ok{background:#d9ebd9}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:-2px 0 18px}
 .chips li{border:1px solid #79928a;border-radius:20px;padding:3px 12px;font-size:14px;font-weight:650;color:#e1e9e0}
 .faces{display:inline-flex;margin-top:22px;text-decoration:none;padding-left:8px}
@@ -103,6 +121,8 @@ audio{display:block;width:100%;min-width:0;height:44px}
 .brand img{width:34px;height:34px}
 @media(max-width:900px){.hero{grid-template-columns:1.7fr 1fr}.program{gap:0;grid-template-columns:minmax(0,1fr)}}
 @media(max-width:670px){
+ .art.withphoto{width:100%;margin-inline:0}
+ .art.withphoto .sleeve{height:34%;left:-2%}
  .hero{display:flex;flex-direction:column-reverse;align-items:stretch;gap:29px;padding-block:32px}
  .art{width:min(54vw,215px);margin-inline:auto}
  .label{font-size:36px}
@@ -120,13 +140,15 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <h1>{{.Name}}</h1>
 {{if .Genres}}<ul class="chips" aria-label="Genres">{{range .Genres}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Bio}}<p class="bio" id="bio">{{.Bio}}</p>{{end}}
-{{if or .Takes .Gigs .Boekbaar}}<nav class="actions" aria-label="Op deze pagina">
+{{if or .Takes .Gigs .Boekbaar .Ask}}<nav class="actions" aria-label="Op deze pagina">
 {{if .Takes}}<a class="btn" href="#takes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>Luisteren</a>{{end}}
 {{if .Gigs}}<a class="btn" href="#gigs"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>Optredens</a>{{end}}
 {{if .Boekbaar}}<a class="btn" id="avond" href="/avond?via={{.Name}}" title="Een bemiddelaar belt je en vraagt deze band en andere bands die passen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Avond aanvragen</a>{{end}}
+{{if .Ask}}<a class="btn" id="askJump" href="#vraag"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z"/></svg>Vraag het de band</a>{{end}}
 </nav>{{end}}
 {{if .Names}}<a class="faces" href="#names" aria-label="Wie spelen er">{{range .Names}}{{if .Photo}}<img src="{{.Photo}}" alt="" width="40" height="40">{{else}}<span style="--h:{{.Hue}}">{{.Initials}}</span>{{end}}{{end}}</a>{{end}}</div>
-<div class="art" aria-hidden="true"><div class="vinyl"></div><div class="sleeve">{{if .Logo}}<img src="/p/{{.Slug}}/logo" alt="">{{else}}<span class="label">{{.Initials}}</span>{{end}}</div></div>
+{{if .Photo}}<div class="art withphoto"><figure class="groupphoto"><img id="bandPhoto" src="{{.Photo}}" alt="Bandfoto van {{.Name}}"></figure><div class="sleeve" aria-hidden="true">{{if .Logo}}<img src="/p/{{.Slug}}/logo" alt="">{{else}}<span class="label">{{.Initials}}</span>{{end}}</div></div>
+{{else}}<div class="art" aria-hidden="true"><div class="vinyl"></div><div class="sleeve">{{if .Logo}}<img src="/p/{{.Slug}}/logo" alt="">{{else}}<span class="label">{{.Initials}}</span>{{end}}</div></div>{{end}}
 </div></header>
 <main class="wrap">
 {{if .Links}}<nav class="links" aria-label="Links">{{range .Links}}<a href="{{.Href}}" rel="noopener noreferrer nofollow" target="_blank" data-kind="{{.Kind}}">{{template "linkicon" .Kind}}<span>{{.Label}}</span></a>{{end}}</nav>{{end}}
@@ -146,6 +168,19 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <a class="calendar" href="/p/{{.Slug}}/agenda.ics"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>In je agenda zetten (.ics)</a></section>{{end}}
 </div>{{end}}
 {{if .Names}}<section class="names" id="names"><h2>Wie spelen er</h2><ul>{{range .Names}}<li>{{if .Photo}}<img class="face" src="{{.Photo}}" alt="" width="64" height="64">{{else}}<span class="face" style="--h:{{.Hue}}" aria-hidden="true">{{.Initials}}</span>{{end}}<div><b>{{.Name}}</b>{{if .Roles}}<span class="muted">{{.Roles}}</span>{{end}}</div></li>{{end}}</ul></section>{{end}}
+{{with .Ask}}<section class="ask" id="vraag" aria-labelledby="vraagH"><h2 id="vraagH">Vraag het de band</h2>
+<p class="muted">Een optreden boeken, iets vragen? Je vraag gaat naar de band zelf, in hun eigen kanaal; ze nemen zelf contact met je op. Alleen de band ziet wat je invult, en na 90 dagen is het weg.</p>
+{{if .Sent}}<p class="askmsg ok" id="askSent" role="status">Verstuurd. De band leest je vraag en neemt zelf contact met je op.</p>{{else}}
+{{if .Error}}<p class="askmsg err" id="askErr" role="alert">{{.Error}}</p>{{end}}
+<form class="askf" id="askForm" method="post" action="/p/{{$.Slug}}/vraag#vraag">
+<input type="hidden" name="t" value="{{.Token}}">
+<div class="askpair"><label>Je naam<input name="name" required maxlength="60" autocomplete="name" value="{{.Name}}"></label>
+<label>Hoe bereikt de band je? <small>Een telefoonnummer of e-mailadres</small><input name="contact" required maxlength="120" autocomplete="email" value="{{.Contact}}"></label></div>
+<label>Wanneer? <small>Een datum of periode, als het om een optreden gaat</small><input name="period" maxlength="80" placeholder="bv. zaterdag 14 maart, of eind april" value="{{.Period}}"></label>
+<label>Je vraag<textarea name="body" required maxlength="1000" rows="4">{{.Body}}</textarea></label>
+<div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+<button class="btn askbtn" type="submit">Versturen</button>
+</form>{{end}}</section>{{end}}
 <section class="fans" id="aanhang"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M20 33 5 18C-3 7 12-1 20 10 28-1 43 7 35 18Z"/><path d="M8 19h7l3-6 4 12 3-6h7"/></svg>
 <div><h2>Dichter bij de band</h2><p>Als Aanhang praat je mee, volg je optredens en hoor je opnames die de band met je deelt. Vraag het hier: een lid van de band keurt je aanvraag goed.</p>
 <p class="fanact"><a class="btn fanbtn" id="fanJoin" href="/aanhang/{{.Slug}}">Aanhang worden</a></p></div></section>

@@ -57,10 +57,11 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **E-mailadres** (alleen als je het zelf toevoegt): voor de meldingen per mail die je kiest, het weekoverzicht als je dat aanzet, beveiligingsmeldingen over je account en een herstellink als je je apparaat kwijt bent. De beheerder van deze server kan het zien, voor hulp bij inloggen; je bandleden niet. Een niet bevestigd adres is na een dag weg; een bevestigd adres tot je het verwijdert of je account verwijdert. [[haal deze regel weg als je e-mail niet gebruikt]]
 - **IP-adressen**: alleen in het geheugen, tegen misbruik (te veel pogingen). Bij een openbare *Band aanvragen* bewaren we een grof deel (de eerste drie getallen) 30 dagen.
 - **Meldingen zonder account** (/melden, over een openbare pagina): wat je invult, met je naam en contactgegevens om je over de beslissing te laten weten. Alleen de beheerder ziet naam en contact, de band nooit. Naam en contact gaan 6 maanden na de beslissing weg; de melding zelf en de beslissing blijven.
+- **Vragen aan een band via de openbare bandpagina** (*Vraag het de band*): je naam, hoe de band je bereikt (telefoon of e-mail), wanneer en je vraag. Alleen de leden en invallers van die band zien het, in hun eigen kanaal; het staat nooit op de pagina. Weg na 90 dagen, of eerder als de band het weghaalt. We bewaren er geen IP-adres of apparaat bij.
 - **Probleemmeldingen**: wat je zelf invult, de pagina (zonder band of nummers), de versie en het soort browser. Alleen de beheerder ziet ze.
 
 ## Wat we niet verzamelen
-- geen telefoonnummer, en geen e-mailadres tenzij je dat zelf toevoegt
+- geen telefoonnummer, en geen e-mailadres tenzij je dat zelf toevoegt of bij een vraag aan een band achterlaat
 - geen locatie
 - geen statistieken, analytics of tracking
 - geen advertenties, en we verkopen niets door
@@ -79,7 +80,7 @@ Waar de server staat: [[kies er één: "De server staat bij de beheerder thuis, 
 Back-ups staan [[waar: "op een tweede schijf bij de beheerder thuis" of "bij (bedrijf) in (land)"]] en worden [[hoe lang]] bewaard.
 
 ## Wat openbaar is (alleen als een band dat aanzet)
-- **Openbare bandpagina**: wat een lid van de band aanzet (de tekst over de band, links, logo, optredens, takes die Openbaar zijn), en de naam van een bandlid alleen als dat lid dat zelf aanzet.
+- **Openbare bandpagina**: wat een lid van de band aanzet (de tekst over de band, links, logo en bandfoto, optredens, takes die Openbaar zijn), en de naam en foto van een bandlid alleen als dat lid dat zelf aanzet. Locatiegegevens van de bandfoto halen we weg voordat we hem bewaren.
 - **Openbare uitgaven**: een take die de band als eigen werk uitbrengt voor *Iedereen*, op de openbare bandpagina, in een RSS-feed voor podcast-apps en als speler om in te sluiten op een andere site. Hoes, titel, datum en de toelichting van de band; nooit songtekst, akkoorden of namen van leden. Een cover wordt nooit openbaar. Niemand ziet tellers. Downloaden alleen als de band dat per uitgave aanzet.
 - **Openbare agenda** (/uitagenda, met een iCal- en een RSS-feed): optredens, open jams en open repetities die de band Openbaar maakt, met soort, band, dag en tijd, regio en de tekst van de band. Nooit het adres, en nooit wie er komen of meespelen. [[haal deze regel weg als je de openbare agenda uitzet met akkoord admin set public_agenda off]]
 Het adres van een evenement zie je pas als je bent ingelogd en je hebt aangemeld.

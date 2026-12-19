@@ -73,8 +73,8 @@ type noticeGuard struct {
 	by   map[netip.Addr][]int64
 }
 
-// admit: may this client send a notice with token tok now?
-func (g *noticeGuard) admit(ip netip.Addr, tok string, now int64) (ok, rate bool) {
+// admit: may this client send a form with token tok now (at most per a day)?
+func (g *noticeGuard) admit(ip netip.Addr, tok string, now int64, per int) (ok, rate bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.used == nil {
@@ -95,7 +95,7 @@ func (g *noticeGuard) admit(ip netip.Addr, tok string, now int64) (ok, rate bool
 		}
 	}
 	g.by[ip] = recent
-	if len(recent) >= noticePerClient {
+	if len(recent) >= per {
 		return false, true
 	}
 	g.used[tok] = now + int64(noticeMaxAge.Seconds())
@@ -316,7 +316,7 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 	if cat != "auteursrecht" {
 		work, v.Role = "", ""
 	}
-	if admitted, rate := s.noticeGuard.admit(s.limits.client(r), f.Get("token"), time.Now().Unix()); !admitted {
+	if admitted, rate := s.noticeGuard.admit(s.limits.client(r), f.Get("token"), time.Now().Unix(), noticePerClient); !admitted {
 		if rate {
 			w.Header().Set("Retry-After", "3600")
 			http.Error(w, "Je hebt vandaag al genoeg meldingen gestuurd. Probeer het morgen opnieuw.", http.StatusTooManyRequests)
