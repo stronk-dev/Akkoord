@@ -13,7 +13,10 @@ const SONG = 'Title: Nachtvlucht\nKey: C\n\n[Couplet]\nC        G\nvlinderkoorts
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const day = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 const path = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
-const tierOf = async p => (await call(p, 'GET', '/api/me')).j?.tier;
+// A tier change reloads that member's open page (tiers.ts): a read in that
+// moment loses its page, so it is asked again.
+const steady = async f => { for (let i = 0; ; i++) { try { return await f() } catch (e) { if (i > 20 || !/navigated|closed|context/i.test(e.message)) throw e; await sleep(300) } } };
+const tierOf = p => steady(async () => (await call(p, 'GET', '/api/me')).j?.tier);
 // Every /api response the page reads, recorded before the app starts.
 const SPY = `(()=>{const f=window.fetch;window.__net=[];window.fetch=async(...a)=>{const r=await f(...a);try{const u=String(a[0]&&a[0].url||a[0]);if(u.includes('/api/'))r.clone().text().then(t=>window.__net.push([u,r.status,t])).catch(()=>{})}catch{}return r}})()`;
 const leak = p => p.ev(`const w=${JSON.stringify(SECRET)};const hit=s=>w.find(x=>String(s).toLowerCase().includes(x));
