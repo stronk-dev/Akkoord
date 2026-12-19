@@ -1,0 +1,34 @@
+source Chordonomicon · 9003 · CC BY-NC 4.0
+check past · shift 0
+--- text (taken)
+Title: Zolderkamer
+Key: C
+
+[Couplet 1]
+C                 F
+het stof danst in de zon
+G                 C
+de dakpan tikt een maat
+
+[Couplet 2]
+C            F
+er staat een doos met brieven
+G      C
+die niemand meer leest
+
+[Refrein]
+zolderkamer, hou je stil
+
+--- edits
+rows 10-10 chords Couplet 2 Waarschijnlijk · plek op de lettergreep geschat
+  | C            F
+  | er staat een doos met brieven
+  0:0 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:13 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 11-11 chords Couplet 2 Waarschijnlijk · plek op de lettergreep geschat
+  | G      C
+  | die niemand meer leest
+  0:0 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:7 Waarschijnlijk 0.65 plek op de lettergreep geschat
+--- notes
+unused Refrein 1

@@ -1,0 +1,67 @@
+source Geplakt
+check past · shift 0
+--- text (taken)
+Title: Haventje
+Key: D
+
+[Couplet 1]
+D                G
+het water klotst tegen de kade
+    Bm        A
+een meeuw die ruzie zoekt
+   D                G
+de lichten gaan een voor een uit
+de schipper heeft zijn hoed gezocht
+   Em        A       D
+en vindt hem op zijn hoofd
+
+[Refrein]
+G         A
+haventje, haventje
+Bm         A    D
+hou me nog even vast
+
+[Brug]
+en als de mist weer optrekt
+zie ik de overkant
+
+--- edits
+rows 4-4 chords Couplet 1 Zeker · zelfde regel in de bron
+  | D                G
+  | het water klotst tegen de kade
+  0:0 Zeker 0.90 zelfde regel in de bron
+  0:17 Zeker 0.90 zelfde regel in de bron
+rows 5-5 chords Couplet 1 Zeker · zelfde regel in de bron
+  |     Bm        A
+  | een meeuw die ruzie zoekt
+  0:4 Zeker 0.90 zelfde regel in de bron
+  0:14 Zeker 0.90 zelfde regel in de bron
+rows 6-6 chords Couplet 1 Zeker · zelfde regel in de bron
+  |    D                G
+  | de lichten gaan een voor een uit
+  0:3 Zeker 0.90 zelfde regel in de bron
+  0:20 Zeker 0.90 zelfde regel in de bron
+rows 7-7 chords Couplet 1 Nakijken (niet aangevinkt) · regel staat niet in de bron
+  |    D              G
+  | de schipper heeft zijn hoed gezocht
+  0:3 Nakijken 0.40 regel staat niet in de bron
+  0:18 Nakijken 0.40 regel staat niet in de bron
+rows 8-8 chords Couplet 1 Zeker · zelfde regel in de bron
+  |    Em        A       D
+  | en vindt hem op zijn hoofd
+  0:3 Zeker 0.90 zelfde regel in de bron
+  0:13 Zeker 0.90 zelfde regel in de bron
+  0:21 Zeker 0.90 zelfde regel in de bron
+rows 11-11 chords Refrein Zeker · zelfde regel in de bron
+  | G         A
+  | haventje, haventje
+  0:0 Zeker 0.95 zelfde regel in de bron
+  0:10 Zeker 0.95 zelfde regel in de bron
+rows 12-12 chords Refrein Zeker · zelfde regel in de bron
+  | Bm         A    D
+  | hou me nog even vast
+  0:0 Zeker 0.95 zelfde regel in de bron
+  0:11 Zeker 0.95 zelfde regel in de bron
+  0:16 Zeker 0.95 zelfde regel in de bron
+--- notes
+row 14 Nakijken: geen deel in de bron voor deze sectie
