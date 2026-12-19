@@ -176,6 +176,7 @@ func (s *server) startFileMaintenance() {
 			s.sweepDeletedRecordings(ctx)
 			s.sweepTakeFiles(ctx)
 			s.sweepScratch(ctx, time.Now())
+			s.sweepCardFiles(ctx)
 			select {
 			case <-ctx.Done():
 				return

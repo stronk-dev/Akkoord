@@ -428,7 +428,11 @@ func (s *server) getCard(w http.ResponseWriter, r *http.Request) {
 			bands = append(bands, store.CardBand{ID: b.ID, Name: b.Name})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"card": c, "bands": bands, "samples": s.sampleOptions(r.Context(), m.Account), "steps": store.LevelSteps})
+	out := map[string]any{"card": c, "bands": bands, "samples": s.sampleOptions(r.Context(), m.Account), "steps": store.LevelSteps}
+	if s.recDir != "" { // own recordings (cardrec.go, U71)
+		out["own"] = s.cardRecsOut(r.Context(), m.Account)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // sampleOption is a release the person may choose as "Zo klinkt het".
@@ -508,6 +512,13 @@ func (s *server) putCard(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if req.SampleRec != 0 { // one of the person's own recordings, ready to be heard by others (U71)
+		rec, err := s.st.CardRecording(r.Context(), req.SampleRec)
+		if req.Sample != 0 || err != nil || rec.Account != m.Account || !cardShareable(rec) {
+			writeErr(w, http.StatusBadRequest, "not one of your own recordings that can be shared")
+			return
+		}
+	}
 	c, err := s.st.SaveCard(r.Context(), m.Account, req)
 	if err != nil {
 		serverErr(w, err)
@@ -551,6 +562,10 @@ type cardSample struct {
 	Audio    string `json:"audio"`
 	Page     string `json:"page"`
 	Duration int64  `json:"duration,omitempty"`
+	// Own: one of the person's own recordings (U71): no band, no release
+	// page; Peaks is its overview waveform.
+	Own   bool            `json:"own,omitempty"`
+	Peaks json.RawMessage `json:"peaks,omitempty"`
 }
 
 // cardPage: the page per musician in Scene (U65), for whoever may see the
@@ -585,6 +600,10 @@ func (s *server) cardPage(w http.ResponseWriter, r *http.Request) {
 				out["sample"] = cardSample{ID: v.ID, Title: v.Title, BandName: v.BandName, Day: v.Day, Audio: v.Audio, Page: v.Page, Duration: int64(v.Duration)}
 			}
 		}
+	}
+	if rec, ok := s.cardSampleRec(ctx, m.Account, id); ok && c.Sample == 0 {
+		out["sample"] = cardSample{ID: rec.ID, Title: rec.Name, Day: time.UnixMilli(rec.Created).Format("2006-01-02"), Own: true, Peaks: rec.Peaks,
+			Audio: "/api/muzikanten/" + strconv.FormatInt(id, 10) + "/opname", Duration: int64(rec.Duration)}
 	}
 	if len(shown) > 0 {
 		posts := []store.Post{}

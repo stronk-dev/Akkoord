@@ -44,7 +44,7 @@ Switches (never sign-in, passkeys, passwords or reclaim):
   pause -what invites|join|bands|requests [-message TEXT]
   unpause -what invites|join|bands|requests
   access -mode open|allowlist
-  set [-bands-per-week N] [-pow-bits N] [-inactive-months N]
+  set [-bands-per-week N] [-pow-bits N] [-inactive-months N] [-card-quota-mb N]
   set push on|off               browser notifications via the browsers' push services (Web Push);
                                 off: only notifications while Akkoord is open in a tab
   set public_agenda on|off      the public agenda /uitagenda with its iCal and RSS feeds;
@@ -127,6 +127,7 @@ func admin(args []string) error {
 	mode := fs.String("mode", "", "open | allowlist")
 	perWeek := fs.Int("bands-per-week", -1, "new bands per account per week")
 	powBits := fs.Int("pow-bits", -1, "proof-of-work difficulty in bits (8–28)")
+	cardQuota := fs.Int("card-quota-mb", -1, "space for a musician's own recordings on the Muzikantkaart, per account, in MB (default 200)")
 	inactiveMonths := fs.Int("inactive-months", -1, "months without use before an account is listed as long unused (3–120)")
 	months := fs.Int("months", 0, "inactive: list with this many months instead of the setting")
 	confirm := fs.String("confirm", "", "delete-inactive: type verwijderen")
@@ -302,6 +303,11 @@ func admin(args []string) error {
 		}
 		if *powBits >= 0 {
 			if err := st.SetNumber(ctx, a, "pow_bits", *powBits); err != nil {
+				return err
+			}
+		}
+		if *cardQuota >= 0 {
+			if err := st.SetNumber(ctx, a, store.CardQuotaSetting, *cardQuota); err != nil {
 				return err
 			}
 		}

@@ -107,6 +107,10 @@ var homeRoutes = []string{
 	// The Muzikantkaart (bandpage.go).
 	"GET /api/me/muzikantkaart", "PUT /api/me/muzikantkaart", "GET /api/muzikanten", "GET /api/muzikanten/{id}/photo",
 	"GET /api/muzikanten/{id}", // the page per musician (U65): the card, its sample and the bands' posts, as the person
+	// Own recordings on the card (cardrec.go, U71): the person's own, and Zo klinkt het by the card's rule.
+	"GET /api/me/opnames", "POST /api/me/opnames", "PUT /api/me/opnames/{id}", "DELETE /api/me/opnames/{id}",
+	"PUT /api/me/opnames/{id}/chunk", "POST /api/me/opnames/{id}/complete", "GET /api/me/opnames/{id}/audio",
+	"DELETE /api/me/muzikantkaart", "GET /api/muzikanten/{id}/opname",
 	// Volgen (following.go): a musician or a band, as the person; private.
 	"PUT /api/muzikanten/{id}/follow", "PUT /api/scene/follow/{id}",
 	// The Prikbord (prikbord.go): the person's side (prikMay refuses band actions).

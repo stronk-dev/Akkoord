@@ -2721,6 +2721,12 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
 .rnCheck li.done{color:var(--mut)}.rnCheck li.done .ic{color:var(--ink)}
 .rnCheck li.open{font-weight:600}.rnCheck li.open .ic{color:var(--mut)}
 .rnCheck li :is(.btn,button){min-height:34px;flex:none}
+.rnCheckFold{border-top:0;padding-top:0;margin-top:0}
+.rnCheckFold>summary{list-style:none;cursor:pointer;justify-content:flex-start;align-items:center;min-height:40px;margin:-4px 0}
+.rnCheckFold>summary::-webkit-details-marker{display:none}
+.rnCheckFold>summary .ic{width:15px;height:15px;flex:none;color:var(--mut);transition:transform .15s}
+.rnCheckFold[open]>summary .ic{transform:rotate(90deg)}
+.rnCheck.allDone .rnCheckFold>summary h3{color:var(--mut);font-weight:600}
 @media(max-width:700px){
   .sessionLinks>div{flex:1 1 270px;gap:4px}
   .sessionLinks>div a{justify-content:center;flex:auto;padding-inline:5px}
