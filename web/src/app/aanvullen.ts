@@ -31,6 +31,9 @@ import { trackURL, type Progression } from '../song/discovery.ts';
 import { discover, progressionBody } from './songfind.ts';
 import { lrclibGet, lrclibSearch, type LrcRecord } from './lookup.ts';
 import { madeBy, verdictHtml } from './bronnen.ts';
+import { analyseTake, practiceTakes, type PracticeTake } from './takeanalysis.ts';
+import { meetikken, meetikkenFor, type DockTaps } from './follow.ts';
+import { USED_LABEL } from '../song/takeinputs.ts';
 
 export interface FillOptions {
   scope?: Scope;
@@ -40,6 +43,9 @@ export interface FillOptions {
   show(text: string): void;
   /** Sources brought in earlier (the proposal made again on the newest version). */
   sources?: Sources;
+  /** The band song (and personal version), for bar lines from a take or Meetikken. */
+  song?: number;
+  version?: number;
 }
 
 export interface FillCtl {
@@ -50,6 +56,8 @@ export interface FillCtl {
   scope(): Scope;
   /** The sources brought in, to make the proposal again on another base. */
   sources(): Sources;
+  /** Bar lines from a Meetikken result (follow.ts onMeetikken). */
+  taps(r: DockTaps): void;
   /** The base changed on the server: say so, offer to start again on the newest version. */
   stale(retry: () => void): void;
   close(): void;
@@ -116,6 +124,10 @@ const CARD: Record<Card, { title: string; ic: string; find: string; none: string
   },
 };
 
+/** Bar-line source from a Meetikken result. */
+export const tapSource = (r: DockTaps): NonNullable<Sources['bars']> => ({ inputs: r.inputs, used: r.used.map(u => USED_LABEL[u]), label: `Meetikken · ${r.source}` });
+const takeName = (t: PracticeTake) => [t.reference ? 'Referentie' : '', t.title || t.name, t.day].filter(Boolean).join(' · ');
+
 /** Open the review in the editor pane. */
 export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillCtl {
   open?.close();
@@ -145,6 +157,8 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   let chartHits: { chart: Progression; pl: Plausibility }[] = [];
   let recHits: LrcRecord[] = [];
   let lrc: AbortController | null = null;
+  // Bar lines from a take or Meetikken (A6, A7): the takes once loaded, the one picked, what the card says.
+  const bt = { takes: null as PracticeTake[] | null, pick: 0, msg: '', busy: false };
 
   const root = document.createElement('div');
   root.id = 'fillPane';
@@ -256,12 +270,29 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       (used ? `<button type="button" class="sm" data-card-toggle aria-expanded="${st.open}">${st.open ? 'Dicht' : 'Andere bron'}</button>` : '') + `</div>${inUse(kind)}${body}</section>`;
   }
 
+  /** Maatstrepen uit tellen: bar lines from the band's take or from Meetikken instead of the text's times. */
+  function barsCard(): string {
+    if (!o.song) return '';
+    const open = sheetGaps(base, scope).open.includes('bars') || p.changes.some(c => c.kind === 'bars') || p.kept.length;
+    if (!open && !sources.bars) return '';
+    const last = meetikkenFor(o.song);
+    const lastOk = last && !sources.bars?.label.startsWith('Meetikken') ? last : null;
+    const takes = bt.takes && bt.takes.length > 1 ? `<label class="fbron"><span class="small">Take</span><select data-take-pick aria-label="Welke take">${bt.takes.map((t, i) => `<option value="${i}"${i === bt.pick ? ' selected' : ''}>${esc(takeName(t))}</option>`).join('')}</select></label>` : '';
+    return `<section class="fsrc" data-card="bars" aria-label="Maatstrepen uit tellen"><div class="fsrch">${icon('metro')}<b>Maatstrepen uit tellen</b><span class="small">Nu: ${esc(sources.bars?.label ?? 'uit de tekst (Tempo, Maat en tijden)')}.</span></div>` +
+      `<div class="fopt"><button type="button" class="sm" data-bars="take"${bt.busy ? ' disabled' : ''} data-tip="De tellen, secties en akkoordwissels van de take van de band. Voor de opname zelf vraagt Akkoord eerst hoe groot die is.">${icon('listen')} ${bt.takes && bt.takes.length > 1 ? 'Deze take gebruiken' : 'Uit de opname'}</button>${takes}` +
+      `<button type="button" class="sm" data-bars="tap" data-tip="Speel het liedje af in Meespelen en tik op de 1 van elke maat.">${icon('metro')} Meetikken</button>` +
+      (lastOk ? `<button type="button" class="sm" data-bars="last">Getikte maten gebruiken (${Math.max(0, lastOk.taps.length - 1)})</button>` : '') +
+      (sources.bars ? `<button type="button" class="sm" data-bars="text">Uit de tekst</button>` : '') + `</div>` +
+      `<p class="small fmsg" role="status" id="fBarsMsg">${esc(bt.msg)}</p></section>`;
+  }
+
   function cardsHtml(): string {
+    const bars = barsCard();
     const list = p.cards.filter(k => k === 'chords' || k === 'lyrics');
     // A card stays while its source is in use, also when the piece is no longer missing in this part.
     if (sources.chords && !list.includes('chords')) list.push('chords');
     if (sources.text && !list.includes('lyrics')) list.push('lyrics');
-    return list.length ? `<div class="fsrcs">${list.map(cardHtml).join('')}</div>` : '';
+    return list.length || bars ? `<div class="fsrcs">${list.map(cardHtml).join('')}${bars}</div>` : '';
   }
 
   /** The Bron select of one section's group: another source for that section only. */
@@ -289,7 +320,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     return `<div class="fch ${on ? 'on' : 'off'}${decided ? ' decided' : ''}${matches(c) ? '' : ' dim'} lv-${c.level} k-${c.kind}" id="fc-${esc(c.id.replace(/[:+]/g, '-'))}" data-id="${esc(c.id)}" tabindex="-1">` +
       `<div class="fbar">${levelChip(c)}<span class="fwhat">${what}${c.where ? ` · ${esc(c.where)}` : ''}${from}</span>${own ? '<span class="flv">aangepast</span>' : ''}<span class="fwhy small">${esc(c.why)}</span><span class="sp"></span>` +
       `<span class="seg" role="group" aria-label="${esc(what)}${c.where ? ' in ' + esc(c.where) : ''}"><button class="sm" data-take aria-pressed="${on}">${icon('check')} Overnemen</button><button class="sm" data-leave aria-pressed="${!on}">${icon('x')} Laten</button>` +
-      `<button class="sm" data-edit aria-label="Aanpassen" data-tip="Aanpassen: zelf de nieuwe regels typen">${icon('pencil')}<span class="fel"> Aanpassen</span></button></span></div>` +
+      `<button class="sm" data-adjust aria-label="Aanpassen" data-tip="Aanpassen: zelf de nieuwe regels typen">${icon('pencil')}<span class="fel"> Aanpassen</span></button></span></div>` +
       (old ? `<pre class="fold" aria-label="Was">${old}</pre>` : '') + edit + drop + `</div>`;
   }
 
@@ -452,6 +483,36 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     if (use({ ...sources, text: { list, pick: 'paste', bySection: {} } }, 'lyrics')) { st.open = false; draw(); landOn('lyrics') }
   }
 
+  /** Bar lines from a source (a take, taps), or back to the text's own (null). */
+  function useBars(b: Sources['bars'] | null, msg = '') {
+    const next = { ...sources };
+    if (b) next.bars = b; else delete next.bars;
+    bt.msg = msg;
+    use(next, 'chords');
+    const first = p.changes.find(c => c.kind === 'bars');
+    if (first) focusIn(first.id, taken(first, chosen) ? '[data-take]' : '[data-leave]');
+    else root.querySelector<HTMLElement>('[data-card=bars] button')?.focus();
+  }
+  async function fromTake() {
+    if (!o.song || bt.busy) return;
+    bt.busy = true; bt.msg = 'Takes ophalen…'; draw();
+    try {
+      bt.takes ??= await practiceTakes(o.song);
+      if (open !== ctl) return;
+      const take = bt.takes[bt.pick] ?? bt.takes[0];
+      if (!take) { bt.msg = 'Dit liedje heeft nog geen take die je mag afspelen. Probeer Meetikken.'; return }
+      const say = (what: string) => { const m = root.querySelector('#fBarsMsg'); if (m) m.textContent = what };
+      const r = await analyseTake({ song: o.song, ...(o.version ? { version: o.version } : {}), take, audio: 'ask',
+        progress: (f, what) => say(what ? `${what} ${Math.round(f * 100)}%` : ''), cancelled: () => open !== ctl });
+      if (open !== ctl) return;
+      if (!r || !r.used.length) { bt.msg = ['Uit deze take kwam niets om maten mee te tellen.', ...(r?.notes ?? [])].join(' '); return }
+      bt.busy = false;
+      useBars({ inputs: r.inputs, used: r.used.map(u => USED_LABEL[u]), label: `Uit de opname · ${takeName(take)}` }, r.notes.join('. ') + (r.notes.length ? '.' : ''));
+      return;
+    } catch { bt.msg = 'De take kon niet worden gelezen.' }
+    finally { if (bt.busy) { bt.busy = false; if (open === ctl) draw() } }
+  }
+
   root.addEventListener('submit', e => {
     const f = (e.target as HTMLElement).closest<HTMLFormElement>('form[data-find]');
     if (!f) return;
@@ -475,9 +536,9 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const ch = t.closest<HTMLElement>('[data-id]');
     if (t.closest('[data-take]') && ch) { decide([ch.dataset.id!], true); focusIn(ch.dataset.id!, '[data-take]'); return }
     if (t.closest('[data-leave]') && ch) { decide([ch.dataset.id!], false); focusIn(ch.dataset.id!, '[data-leave]'); return }
-    if (t.closest('[data-edit]') && ch) { editing = ch.dataset.id!; draw(); root.querySelector<HTMLTextAreaElement>('.fedit')?.focus(); return }
-    if (t.closest('[data-edit-cancel]') && ch) { editing = null; draw(); focusIn(ch.dataset.id!, '[data-edit]'); return }
-    if (t.closest('[data-edit-reset]') && ch) { edited.delete(ch.dataset.id!); editing = null; draw(); push(); focusIn(ch.dataset.id!, '[data-edit]'); return }
+    if (t.closest('[data-adjust]') && ch) { editing = ch.dataset.id!; draw(); root.querySelector<HTMLTextAreaElement>('.fedit')?.focus(); return }
+    if (t.closest('[data-edit-cancel]') && ch) { editing = null; draw(); focusIn(ch.dataset.id!, '[data-adjust]'); return }
+    if (t.closest('[data-edit-reset]') && ch) { edited.delete(ch.dataset.id!); editing = null; draw(); push(); focusIn(ch.dataset.id!, '[data-adjust]'); return }
     if (t.closest('[data-edit-done]') && ch) {
       const id = ch.dataset.id!, c = p.changes.find(x => x.id === id), ta = ch.querySelector<HTMLTextAreaElement>('.fedit');
       if (c && ta) {
@@ -485,7 +546,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
         if (typed.join('\n') !== written(c, chosen).join('\n')) edited.set(id, typed); else edited.delete(id);
         chosen.set(id, true);
       }
-      editing = null; draw(); push(); focusIn(id, '[data-edit]');
+      editing = null; draw(); push(); focusIn(id, '[data-adjust]');
       return;
     }
     if (t.closest('[data-keepbars]') && ch) { const c = p.changes.find(x => x.id === ch.dataset.id); if (c) { chosen.set('drop:' + c.id, !dropping(c, chosen)); draw(); push(); focusIn(c.id, '[data-keepbars]') } return }
@@ -495,6 +556,15 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     if (st) {
       const sec = +(st.dataset.secTake ?? st.dataset.secLeave!);
       decide(p.changes.filter(c => c.section === sec).map(c => c.id), st.dataset.secTake !== undefined);
+      return;
+    }
+    const bb = t.closest<HTMLElement>('[data-bars]');
+    if (bb) {
+      const a = bb.dataset.bars;
+      if (a === 'take') void fromTake();
+      else if (a === 'tap') { bt.msg = 'Speel het liedje af in Meespelen en tik op de 1 van elke maat; daarna komt het voorstel hier terug.'; draw(); meetikken() }
+      else if (a === 'last' && o.song) { const r = meetikkenFor(o.song); if (r) useBars(tapSource(r)) }
+      else if (a === 'text') useBars(null);
       return;
     }
     // Source cards.
@@ -523,6 +593,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   });
   root.addEventListener('change', e => {
     const s = e.target as HTMLSelectElement;
+    if (s.matches('[data-take-pick]')) { bt.pick = +s.value; return }
     if (s.dataset.bron) {
       // Bron: one section's group from another source.
       const [kind, sec] = s.dataset.bron.split(':'), k = kind === 'chords' ? 'chords' : 'text';
@@ -553,6 +624,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     label: () => proposalLabel(p, chosen),
     scope: () => scope,
     sources: () => sources,
+    taps(r) { useBars(tapSource(r), `${Math.max(0, r.taps.length - 1)} maten getikt.`) },
     stale(retry) { staleNote = { retry }; draw(); root.querySelector<HTMLElement>('[data-retry]')?.focus() },
     close() {
       if (open !== ctl) return;

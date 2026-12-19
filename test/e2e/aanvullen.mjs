@@ -7,6 +7,11 @@
 // proposal and starts again on the newest version. Bars without audio come
 // from Tempo and the line times, or are counted (all Nakijken). The journey
 // J3: Bewerken, the Aanvullen icon, Alles overnemen. Fictional songs only.
+// Sources (A8, A9): a song without chords offers Akkoorden erbij (the server's
+// catalogue, faked here, or a pasted chart), a chord-only song offers Tekst
+// erbij (LRCLIB, faked, or pasted words); preview first, capo shapes one tap,
+// Bron per section, a doubtful chart all Nakijken, the group "Maatstrepen
+// boven zang weg", Aanpassen in place; no request carries the words.
 // usage: node test/e2e/aanvullen.mjs <baseURL> <invite>
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
@@ -180,6 +185,138 @@ try {
     await tapIn(cb[0].id, 'take');
     await p.click('#tryApply');
     check(await p.until(`return (await (await fetch('/api/songs/${cid}')).json()).body.includes('| C | G | Am | F |')`, 6000), 'a counted row is written once taken at ' + w);
+  }
+
+  // ---------- sources: Akkoorden erbij and Tekst erbij (A8, A9) ----------
+  // A tap that names what is missing when its target is not there.
+  const tapOn = async sel => { const ok = await p.until(`return !!document.querySelector(${JSON.stringify(sel)})`, 3000); check(!!ok, 'on screen: ' + sel); if (ok) await p.click(sel) };
+  const CAPO = ['Title: Fietsenrek', 'Artist: Iemand', 'Key: A', '', '[Couplet]', 'de fietsen staan te glimmen', 'de goot zingt met ons mee', '', '[Refrein]', 'rijden, rijden', 'tot het ochtend wordt', ''].join('\n');
+  const CHART = { id: '9002', source: 'Chordonomicon', artist: 'Iemand', title: 'Fietsenrek', license: 'CC BY-NC 4.0', via: 'spotify', match: 'zeker',
+    chords: ['G', 'C', 'D', 'G', 'Em', 'C', 'D', 'G'], parts: [{ kind: 'verse', n: 1, chords: ['G', 'C', 'D', 'G'] }, { kind: 'chorus', n: 1, chords: ['Em', 'C', 'D', 'G'] }] };
+  const OTHER = { ...CHART, id: '7001', source: 'ChoCo', license: 'CC BY 4.0', chords: ['G', 'C', 'G', 'D', 'C', 'G', 'D', 'G'], parts: [{ kind: 'verse', n: 1, chords: ['G', 'C', 'G', 'D'] }, { kind: 'chorus', n: 1, chords: ['C', 'G', 'D', 'G'] }] };
+  const LANTAARN = ['Title: Lantaarnpaal', 'Artist: De Voorbeeldband', 'Order: Couplet 1, Refrein, Couplet 2, Refrein', '', '[Couplet 1]', '| Am | F | C | G |', '| Am | F | E | E |', '', '[Refrein]', 'F   G   Am', 'F   G   C   E', '', '[Couplet 2]', '| Am | F | C | G |', '| Am | F | E | % |', ''].join('\n');
+  const LRC = { id: 25, trackName: 'Lantaarnpaal', artistName: 'De Voorbeeldband', albumName: 'Avond', duration: 120, instrumental: false, hasSyncedLyrics: true, hasPlainLyrics: true };
+  const SYNCED = '[00:10.00] De stoep is warm, de lucht is grijs\n[00:14.00] ik tel de druppels op de ruit\n[00:30.00] Onder de lantaarnpaal\n[00:34.00] wachten we op niets\n[00:50.00] De bakker veegt zijn drempel schoon\n[00:54.00] een hond die blaft naar de wind\n[01:10.00] Onder de lantaarnpaal\n[01:14.00] wachten we op niets';
+  // The providers never see the test: the catalogue search and LRCLIB are answered here; every request is logged.
+  const fake = () => p.ev(`const orig=window.__orig||window.fetch;window.__orig=orig;window.sent=[];
+    window.fetch=async (url,o)=>{
+      const u=String(url),body=typeof o?.body==='string'?o.body:'';
+      sent.push({url:u,body,credentials:o?.credentials,ref:o?.referrerPolicy});
+      if(u==='/api/catalogue/search')return Response.json({results:[],charts:[${JSON.stringify(CHART)},${JSON.stringify(OTHER)}]});
+      if(u.startsWith('https://lrclib.net/api/v2/search'))return Response.json([${JSON.stringify(LRC)}]);
+      if(u==='https://lrclib.net/api/get/25')return Response.json({...${JSON.stringify(LRC)},syncedLyrics:${JSON.stringify(SYNCED)}});
+      if(u.startsWith('https://lrclib.net/'))return new Response(null,{status:404});
+      return orig(url,o)}`);
+  const words = ['fietsen staan', 'goot zingt', 'stoep is warm', 'lantaarnpaal'];
+  const leaked = () => p.ev(`return sent.filter(r=>${JSON.stringify(words)}.some(w=>r.body.includes(w)||r.url.includes(encodeURIComponent(w)))).map(r=>r.url)`);
+
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.size(w, h); await sleep(200);
+    // J1 · Tekst alleen → akkoorden, from the catalogue.
+    const S = CAPO.replace('Fietsenrek', `Fietsenrek ${w}`);
+    const id = await make(S), n0 = (await revs(id)).length;
+    await openSong(id); await fake();
+    await bewerken();
+    check(await p.until(`return document.getElementById('edFillN').textContent==='1'`, 4000), 'the badge counts the missing chords as one card at ' + w, await p.text('#edFillN'));
+    await tapOn('#edFill');
+    check(await p.until(`return !!document.querySelector('#fillPane [data-card=chords]')`), 'Akkoorden erbij is offered when chords are missing at ' + w);
+    check(await p.ev(`return !document.querySelector('#fillPane [data-card=lyrics]') && document.querySelector('#fillPane [data-card=chords] .fsrch').textContent.includes('Couplet, Refrein')`), 'only the missing piece has a card, naming its sections');
+    check((await p.ev(`return document.querySelector('#fillPane [data-card=chords] [name=title]').value`)) === `Fietsenrek ${w}`, 'artist and title come from the song');
+    await shot('chords-card-' + w);
+    await tapOn('#fillPane [data-card=chords] form button');
+    check(await p.until(`return document.querySelectorAll('#fillPane [data-use-hit]').length===2`), 'the catalogue charts are listed with their verdict at ' + w);
+    const q = await p.ev(`return sent.filter(r=>r.url==='/api/catalogue/search').map(r=>JSON.parse(r.body))`);
+    check(q.length === 1 && Object.keys(q[0]).sort().join(',') === 'artist,title,wide' && q[0].title === `Fietsenrek ${w}`, 'the catalogue search sends only artist and title', q);
+    await tapOn('#fillPane [data-use-hit="0"]');
+    check(await p.until(`return document.querySelectorAll('#fillPane .fch.k-chords').length===4`), 'the chart becomes one change per sung line at ' + w);
+    let t = await src();
+    check(t.includes('de fietsen staan te glimmen') && /^\s*A\s+D\s*$/m.test(t), 'the sheet shows the sounding chords (P29: +2) before anything is saved');
+    check((await p.text('#fillPane [data-card=chords] .fverdict')).includes('Past na transponeren'), 'the P29 verdict line is shown', await p.text('#fillPane [data-card=chords] .fused'));
+    check((await revs(id)).length === n0, 'a source saves nothing');
+    await shot('chords-' + w);
+    if (w === 1440) {
+      // The capo alternative, one tap.
+      await tapOn('#fillPane [data-shapes]');
+      t = await src();
+      check(t.includes('Capo: 2') && /^\s*G\s+C\s*$/m.test(t), 'Vormen met Capo: 2 swaps to the shapes and adds Capo:', t);
+      await tapOn('#fillPane [data-shapes]');
+      check(!(await src()).includes('Capo:'), 'and back to the sounding chords');
+      // Bron: the Refrein from the other chart.
+      check(await p.until(`return !!document.querySelector('#fillPane [data-bron="chords:1"]')`), 'each section group offers its Bron');
+      await p.type('#fillPane [data-bron="chords:1"]', 'cat:ChoCo:7001');
+      check(await p.until(`return [...document.querySelectorAll('#fillPane .fch.k-chords')].map(b=>b.querySelector('.fwhat').textContent).join('|')==='Akkoorden · Couplet · uit Chordonomicon|Akkoorden · Couplet · uit Chordonomicon|Akkoorden · Refrein · uit ChoCo|Akkoorden · Refrein · uit ChoCo'`), 'Bron swaps that section only');
+      await p.type('#fillPane [data-bron="chords:1"]', 'cat:Chordonomicon:9002');
+      // Aanpassen: type the row yourself.
+      await tapOn('#fillPane .fch[data-id="chords:5"] [data-adjust]');
+      check(await p.until(`return !!document.querySelector('#fillPane .fch[data-id="chords:5"] textarea.fedit')`), 'Aanpassen opens the change as text');
+      await p.ev(`const ta=document.querySelector('#fillPane textarea.fedit');ta.value='Bm                 D\\nde fietsen staan te glimmen'`);
+      await tapOn('#fillPane .fch[data-id="chords:5"] [data-edit-done]');
+      check(await p.until(`return document.getElementById('src').value.includes('Bm                 D\\nde fietsen staan te glimmen')`), 'the edit becomes the accepted version');
+    }
+    check(!(await leaked()).length, 'no request carried the words', await leaked());
+    await tapOn('#tryApply');
+    check(await p.until(`return !document.getElementById('fillPane')`, 6000), 'Alles overnemen saves at ' + w);
+    const d = await doc(id), rl = await revs(id);
+    check(rl.length === n0 + 1 && rl.some(r => r.label === 'Aangevuld: akkoorden · Couplet, Refrein · uit Chordonomicon'), 'one labelled revision with the source', rl.map(r => r.label));
+    check(d.body.includes('de goot zingt met ons mee') && (w === 1440 ? d.body.includes('Bm ') : /^\s*A\s+D\s*$/m.test(d.body)), 'the chords are in the saved text', d.body);
+
+    // A doubtful pasted chart: every change Nakijken, nothing taken.
+    const TW = `Title: Twijfel ${w}\n\n[Couplet]\nC       F\nde fietsen staan te glimmen\nG       C\nde goot zingt met ons mee\n\n[Refrein]\nrijden, rijden\ntot het ochtend wordt\n`;
+    const tid = await make(TW);
+    await openSong(tid); await fake(); await bewerken();
+    await tapOn('#edFill');
+    await p.until(`return !!document.querySelector('#fillPane [data-card=chords]')`);
+    await tapOn('#fillPane [data-card=chords] [data-card-tab=paste]');
+    await p.type('#fillPane [data-paste=chords]', '[Couplet]\nC F G C\n\n[Refrein]\nAb Bb\nEb Ab\n');
+    await tapOn('#fillPane [data-use-paste=chords]');
+    check(await p.until(`return document.querySelectorAll('#fillPane .fch.k-chords').length===2`), 'a pasted chart gives changes at ' + w);
+    const tb = await blocks();
+    check(tb.every(b => b.level === 'lv-Nakijken' && !b.on && b.q), 'a doubtful chart: every change Nakijken, not taken', tb);
+    check((await p.text('#fillPane [data-card=chords] .fused')).includes('Elke wijziging is nakijken'), 'the verdict line says so');
+    await shot('doubt-' + w);
+    await tapOn('#tryBack');
+    await p.until(`return !document.getElementById('fillPane')`);
+
+    // J2 · Akkoorden alleen → tekst, from LRCLIB (1440) or pasted (390).
+    const L = LANTAARN.replace('Title: Lantaarnpaal', `Title: Lantaarnpaal ${w}`);
+    const lid = await make(L), l0 = (await revs(lid)).length;
+    await openSong(lid); await fake(); await bewerken();
+    await tapOn('#edFill');
+    check(await p.until(`return !!document.querySelector('#fillPane [data-card=lyrics]') && !document.querySelector('#fillPane [data-card=chords]')`), 'Tekst erbij is offered for a chord-only song at ' + w);
+    if (w === 1440) {
+      await p.type('#fillPane [data-card=lyrics] [name=title]', 'Lantaarnpaal');
+      await tapOn('#fillPane [data-card=lyrics] form button');
+      check(await p.until(`return !!document.querySelector('#fillPane [data-use-rec="0"]')`), 'LRCLIB records are listed');
+      await tapOn('#fillPane [data-use-rec="0"]');
+      await p.until(`return document.querySelectorAll('#fillPane .fch.k-lyrics').length>0`);
+      const lr = await p.ev(`return sent.filter(r=>r.url.includes('lrclib.net')).map(r=>({url:r.url,c:r.credentials,ref:r.ref}))`);
+      check(lr.length === 2 && lr[0].url === 'https://lrclib.net/api/v2/search?track_name=Lantaarnpaal&artist_name=De+Voorbeeldband' && lr[1].url === 'https://lrclib.net/api/get/25' && lr.every(r => r.c === 'omit' && r.ref === 'no-referrer'), 'LRCLIB gets only artist and title, then the record id', lr);
+    } else {
+      await tapOn('#fillPane [data-card=lyrics] [data-card-tab=paste]');
+      await p.type('#fillPane [data-paste=lyrics]', 'De stoep is warm, de lucht is grijs\nik tel de druppels op de ruit\n\nOnder de lantaarnpaal\nwachten we op niets\n\nDe bakker veegt zijn drempel schoon\neen hond die blaft naar de wind\n');
+      await tapOn('#fillPane [data-use-paste=lyrics]');
+      // The Refrein plays twice but the paste has it once: to check, ticked by hand for the whole section.
+      check(await p.until(`return document.querySelectorAll('#fillPane .fch.k-lyrics.lv-Nakijken.off').length===2`), 'a repeat without its own words is Nakijken, not taken');
+      await tapOn('#fillPane [data-sec-take="1"]');
+    }
+    check(await p.until(`return document.querySelectorAll('#fillPane .fch.k-lyrics.on').length===6`), 'the words arrive as changes under the chords at ' + w);
+    check(await p.ev(`return !document.querySelector('#fillPane .fch.k-bars') && !document.querySelector('#fillPane .fch[data-id="field:time"]')`), 'no bar lines are proposed where words go');
+    check(await p.ev(`return document.querySelector('#fillPane .fdropg').textContent.includes('Maatstrepen boven zang weg (4)')`), 'the group "Maatstrepen boven zang weg" names the four rows');
+    t = await src();
+    check(t.includes('De stoep is warm') && !/^\s*\|\s*Am/m.test(t.split('[Couplet 1]')[1].split('[Refrein]')[0]), 'the sheet shows the words, bars over them gone');
+    await tapOn('#fillPane [data-dropall="0"]');
+    check(/\|/.test((await src()).split('[Couplet 1]')[1].split('[Refrein]')[0]), 'Houden keeps the bar marks over the words');
+    await tapOn('#fillPane [data-dropall="1"]');
+    await shot('text-' + w);
+    check(!(await leaked()).length, 'no request carried the words', await leaked());
+    const fit = await p.ev(`const f=document.getElementById('fillPane');return document.scrollingElement.scrollWidth<=innerWidth+1&&f.scrollWidth<=f.clientWidth+1`);
+    check(fit, 'no sideways scroll with the source cards at ' + w);
+    await tapOn('#tryApply');
+    check(await p.until(`return !document.getElementById('fillPane')`, 6000), 'Alles overnemen saves the words at ' + w);
+    const ld = await doc(lid), ll = await revs(lid);
+    const src2 = w === 1440 ? 'LRCLIB' : 'Geplakt';
+    check(ll.length === l0 + 1 && ll.some(r => r.label === `Aangevuld: tekst · Couplet 1, Refrein, Couplet 2 · uit ${src2}`), 'one labelled revision with the source', ll.map(r => r.label));
+    check(ld.body.includes('De bakker veegt zijn drempel schoon') && ld.body.includes('[Couplet 2]'), 'the words are in the saved text');
   }
   finish();
 } catch (e) { finish(e) }

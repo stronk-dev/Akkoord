@@ -194,8 +194,9 @@ web/src/song/**                 songs align anchor chords import play embed prac
 web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig history editview samples versions widescreen sources bulksources aanvullen kant
 web/src/song/miniwave.ts        songrecs
 web/src/app/editor.ts           songs align anchor chords player editview tabedit aanvullen
-web/src/app/aanvullen.ts        aanvullen
-web/src/song/proposal.ts        aanvullen
+web/src/app/aanvullen.ts        aanvullen aanvullentake
+web/src/song/proposal.ts        aanvullen aanvullentake
+test/e2e/aanvullentake.mjs     SELF
 web/src/app/tabedit.ts          tabedit
 internal/samples/**             samples
 internal/server/samples.go      samples
@@ -207,7 +208,7 @@ web/src/app/import.ts           import align gig sources
 web/src/app/importreview.ts     import
 web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
-web/src/app/lookup.ts           import align chords embed samples catworker sources
+web/src/app/lookup.ts           import align chords embed samples catworker sources aanvullen
 web/src/app/songfind.ts         import align chords embed samples catworker sources
 web/src/app/bronnen.ts          sources import bulksources
 web/src/app/bulkbronnen.ts      bulksources
@@ -1111,9 +1112,9 @@ web/src/app/main.ts              phonebar
 
 # ---- Aanvullen A6+A7: take analysis and Meetikken (P40) ----
 web/src/app/meetikken.ts         meetikken
-web/src/app/follow.ts            meetikken
+web/src/app/follow.ts            meetikken aanvullentake
 web/src/app/nowplaying.ts        meetikken
-web/src/song/takeinputs.ts       meetikken
+web/src/song/takeinputs.ts       meetikken aanvullentake
 web/src/song/takeinputs.test.ts  NONE
 web/src/app/takeanalysis.ts      NONE
 test/e2e/meetikken.mjs           SELF

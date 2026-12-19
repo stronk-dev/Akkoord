@@ -44,7 +44,7 @@ import { tapInputs, withText, type Used } from '../song/takeinputs.ts';
 import { writeBars, type BarInputs } from '../song/barlines.ts';
 
 /** song: the band song's id (for its reference take and tracks); semis: the sheet is shown transposed by this much (stage, set). */
-export interface Shown { bpm?:number; occurrence?:string; key: string; body: string; editable: boolean; song?: number; semis?: number; rev?: number; version?: number; dirty?: boolean }
+export interface Shown { bpm?:number; occurrence?:string; key: string; body: string; editable: boolean; /** Meetikken may run (also while an Aanvullen proposal holds the text). */ tap?: boolean; song?: number; semis?: number; rev?: number; version?: number; dirty?: boolean }
 export interface FollowHooks {
   /** The song on screen (the open song, or the stage's set entry); null on a set break. */
   shown(): Shown | null;
@@ -655,7 +655,7 @@ const lastTaps = new Map<number, DockTaps>();
 export function onMeetikken(f: (r: DockTaps) => void) { tapHandler = f; return () => { if (tapHandler === f) tapHandler = null } }
 /** The latest Meetikken result for a band song in this tab, or null. */
 export const meetikkenFor = (songId: number) => lastTaps.get(songId) ?? null;
-const canTap = () => !!app.me && full() && mode === 'media' && !!media && !!shownSource()?.editable;
+const canTap = () => !!app.me && full() && mode === 'media' && !!media && !!(shownSource()?.editable || shownSource()?.tap);
 
 /**
  * Meetikken over what Meespelen plays. Without a source yet it opens
