@@ -3,8 +3,10 @@
 // dir of its own, never stops at the first FAIL, and ends with a summary.
 // No npm dependencies. See test/e2e/README.md.
 //
-//   node test/e2e/runner.mjs [--changed BASE] [--only a,b] [--jobs N]
+//   node test/e2e/runner.mjs [--changed BASE [--head REF]] [--only a,b] [--jobs N]
 //                            [--rerun-failed] [--list] [--clean]
+// --head REF: choose for a committed branch instead of the working tree
+// (only with --list). --plain: map.txt alone, without the narrowing rules.
 //
 // Env: E2E_JOBS (lanes; default min(4, cpus/2); 1 = serial), PORT (server
 // base, default 18100), CDP_PORT (browser base, default 19100; lane k uses
@@ -17,6 +19,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, createWrit
 import { tmpdir, availableParallelism } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readMap, parseMap, select as pick, changedFiles, workTree, atRef, jobNames } from './select.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PREFIX = 'akkoord-e2e-'; // every temp dir of a run; e2e-clean matches on it
@@ -186,49 +189,8 @@ const JOBS = {
 };
 export const SCRIPTS = Object.keys(JOBS);
 
-// ---------------------------------------------------------------------------
-// The change map (map.txt).
-// ---------------------------------------------------------------------------
-function globRe(g) {
-  let re = '';
-  for (let i = 0; i < g.length; i++) {
-    const ch = g[i];
-    if (ch === '*' && g[i + 1] === '*') { i++; if (g[i + 1] === '/') { i++; re += '(?:.*/)?' } else re += '.*' }
-    else if (ch === '*') re += '[^/]*';
-    else if (ch === '?') re += '[^/]';
-    else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  }
-  return new RegExp('^' + re + '$');
-}
-export function readMap(file = join(ROOT, 'test/e2e/map.txt')) {
-  return readFileSync(file, 'utf8').split('\n').map((l, i) => [l.replace(/#.*/, '').trim(), i + 1]).filter(([l]) => l)
-    .map(([l, line]) => { const [glob, ...names] = l.split(/\s+/); return { glob, re: globRe(glob), names, line } });
-}
-/** files → { scripts: Set, why: [[file, names]], unknown: [file] } */
-export function select(files, map = readMap()) {
-  const picked = new Set(), why = [], unknown = [];
-  let all = false;
-  for (const f of files) {
-    const hits = map.filter(m => m.re.test(f));
-    if (!hits.length) { unknown.push(f); all = true; why.push([f, ['ALL (not in map.txt)']]); continue }
-    const names = new Set();
-    for (const h of hits) for (const n of h.names) {
-      if (n === 'ALL') { all = true; names.add('ALL') }
-      else if (n === 'NONE') { /* nothing */ }
-      else if (n === 'SELF') { const s = f.match(/^test\/e2e\/([^/]+)\.mjs$/)?.[1]; if (s && JOBS[s]) { picked.add(s); names.add(s) } }
-      else { picked.add(n); names.add(n) }
-    }
-    why.push([f, names.size ? [...names] : ['none']]);
-  }
-  if (all) SCRIPTS.forEach(s => picked.add(s));
-  if (picked.size) picked.add('band'); // the smoke set
-  return { scripts: SCRIPTS.filter(s => picked.has(s)), why, unknown, all };
-}
-function changedFiles(base) {
-  const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).split('\n').filter(Boolean);
-  const mb = git('merge-base', base, 'HEAD')[0];
-  return [...new Set([...git('diff', '--name-only', mb), ...git('ls-files', '--others', '--exclude-standard')])].sort();
-}
+// The change map (map.txt) and the rules that narrow shared files: select.mjs.
+export const select = (files, map = readMap(join(ROOT, 'test/e2e/map.txt')), ctx) => pick(files, { map, scripts: SCRIPTS, ctx });
 
 // ---------------------------------------------------------------------------
 // Process bookkeeping: everything we start is its own process group, killed
@@ -320,6 +282,8 @@ async function main() {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--changed') opt.changed = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : 'master';
+    else if (a === '--head') opt.head = argv[++i];
+    else if (a === '--plain') opt.plain = true;
     else if (a === '--only') opt.only = argv[++i].split(',').map(s => s.trim().replace(/\.mjs$/, '')).filter(Boolean);
     else if (a === '--jobs' || a === '-j') opt.jobs = Number(argv[++i]);
     else if (a === '--rerun-failed') opt.rerun = true;
@@ -334,14 +298,18 @@ async function main() {
     if (bad.length) { console.error(`unknown script(s): ${bad.join(', ')}; known: ${SCRIPTS.join(' ')}`); process.exit(2) }
     scripts = SCRIPTS.filter(s => opt.only.includes(s));
   } else if (opt.changed) {
-    const files = changedFiles(opt.changed);
-    const sel = select(files);
-    console.log(`Changed since ${opt.changed} (merge base), ${files.length} file(s):`);
+    if (opt.head && !opt.list) { console.error('--head only chooses: add --list'); process.exit(2) }
+    const { mb, files } = changedFiles(opt.changed, opt.head);
+    const ctx = opt.head ? atRef(mb, opt.head) : workTree(ROOT, mb);
+    const known = opt.head ? jobNames(ctx.newText('test/e2e/runner.mjs') ?? '') : SCRIPTS;
+    const map = opt.head ? parseMap(ctx.newText('test/e2e/map.txt') ?? '') : readMap(join(ROOT, 'test/e2e/map.txt'));
+    const sel = pick(files, { map, scripts: known.length ? known : SCRIPTS, ctx: opt.plain ? undefined : ctx });
+    console.log(`Changed since ${opt.changed} (merge base)${opt.head ? ' in ' + opt.head : ''}, ${files.length} file(s):`);
     for (const [f, n] of sel.why) console.log(`  ${f} -> ${n.join(' ')}`);
     for (const f of sel.unknown) console.log(`WARNING: ${f} is not in test/e2e/map.txt: running ALL scripts. Add a line for it.`);
     scripts = sel.scripts;
     if (!scripts.length) { console.log('No e2e script covers these changes (docs or unit tests only): nothing to run.'); return 0 }
-    console.log(`Selected ${scripts.length}/${SCRIPTS.length}: ${scripts.join(' ')}${sel.all ? ' (all)' : ''}`);
+    console.log(`Selected ${scripts.length}/${known.length || SCRIPTS.length}: ${scripts.join(' ')}${sel.all ? ' (all)' : ''}`);
   }
   if (opt.list) { console.log(scripts.join('\n')); return 0 }
 
