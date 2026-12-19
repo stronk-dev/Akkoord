@@ -1129,3 +1129,6 @@ internal/store/transitions.go    played
 internal/server/lineup.go        played
 web/src/app/lineup.ts            played
 web/src/app/needs.ts             needs
+
+# ---- the page per musician, Vragen om in te vallen from a card (U65) ----------
+internal/db/migrations/0121_musician_page.sql profile invaller samenspelen volgen trust

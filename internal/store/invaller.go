@@ -218,7 +218,7 @@ func (s localCells) freeOn(ctx context.Context, acct int64, day, part string) bo
 // and not frozen, not in band ws, no person block with anyone in ws and no
 // band block, free on day/part, with a home (a jam: a lid or invaller
 // profile); minus skip. Shuffled (no ranking, no distance), at most InvalAskMax.
-func (s *Store) invalTargets(ctx context.Context, ws int64, insts []string, region, day, part string, lastMinute, jam bool, skip map[int64]bool) []int64 {
+func (s *Store) invalTargets(ctx context.Context, ws int64, insts []string, region, day, part string, lastMinute, jam bool, skip map[int64]bool, first int64) []int64 {
 	if region == "" || len(insts) == 0 {
 		return nil
 	}
@@ -261,6 +261,11 @@ func (s *Store) invalTargets(ctx context.Context, ws int64, insts []string, regi
 		out = append(out, a)
 	}
 	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
+	// Asked from their page (Vragen om in te vallen): that person goes first,
+	// when the same rules let them be asked at all. Nobody learns whether.
+	if i := slices.Index(out, first); first != 0 && i > 0 {
+		out[0], out[i] = out[i], out[0]
+	}
 	if len(out) > InvalAskMax {
 		out = out[:InvalAskMax]
 	}
@@ -345,6 +350,7 @@ type InvalAsk struct {
 	Instruments []string
 	Region      string
 	Note        string
+	First       int64 // the account asked first (from their Muzikantkaart), when the rules allow
 }
 
 // AskInvallers: m's band asks for each instrument on planner event id (a
@@ -387,7 +393,7 @@ func (s *Store) AskInvallers(ctx context.Context, m Member, id int64, in InvalAs
 		if lm {
 			what = "lastminute"
 		}
-		for _, a := range s.invalTargets(ctx, m.Workspace.ID, []string{x}, in.Region, ev.Day, ev.Part, lm, false, nil) {
+		for _, a := range s.invalTargets(ctx, m.Workspace.ID, []string{x}, in.Region, ev.Day, ev.Part, lm, false, nil, in.First) {
 			if _, err := s.DB.ExecContext(ctx, `INSERT INTO invaller_asks(request_id, account_id) VALUES (?, ?)`, rid, a); err == nil {
 				s.invalNotice(ctx, a, rid, ev.ID, what+":"+x, m.Workspace.Name, ev.Day)
 			}
@@ -775,7 +781,7 @@ func (s *Store) CallJam(ctx context.Context, m Member, e SceneEvent, inst, regio
 			skip[r.Account] = true // removed ones too
 		}
 	}
-	for _, a := range s.invalTargets(ctx, m.Workspace.ID, match, region, e.Day, e.Part, false, true, skip) {
+	for _, a := range s.invalTargets(ctx, m.Workspace.ID, match, region, e.Day, e.Part, false, true, skip, 0) {
 		if _, err := s.DB.ExecContext(ctx, `INSERT INTO invaller_asks(request_id, account_id) VALUES (?, ?)`, id, a); err == nil {
 			s.invalNotice(ctx, a, id, e.ID, "jam:"+inst, m.Workspace.Name, e.Day)
 		}
@@ -797,4 +803,39 @@ func (s *Store) invalNotice(ctx context.Context, acct, req, ev int64, what, labe
 		acct, nullable(ev), label, day, what, nowMS(), req, nullable(ab)); err == nil {
 		s.noticed(acct, 0, 0)
 	}
+}
+
+// InvalEvent is a planner event a band may ask an invaller for.
+type InvalEvent struct {
+	ID    int64  `json:"id"`
+	Day   string `json:"day"`
+	Part  string `json:"part"`
+	Start string `json:"start,omitempty"`
+	Kind  string `json:"kind"`
+	Place string `json:"place,omitempty"`
+}
+
+// InvalEvents: band ws's bevestigd gigs and rehearsals from today on that
+// have not started (the ones AskInvallers accepts), soonest first, at most 12.
+func (s *Store) InvalEvents(ctx context.Context, ws int64) []InvalEvent {
+	now := s.nowTime()
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, day, part, coalesce(start, ''), kind, coalesce(place, '') FROM events
+		WHERE workspace_id = ? AND state = 'bevestigd' AND kind IN ('optreden', 'repetitie') AND day >= ? ORDER BY day, part = 'avond', coalesce(start, ''), id LIMIT 24`,
+		ws, now.Format(time.DateOnly))
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []InvalEvent{}
+	for rows.Next() {
+		var e InvalEvent
+		if rows.Scan(&e.ID, &e.Day, &e.Part, &e.Start, &e.Kind, &e.Place) != nil {
+			continue
+		}
+		if EventStart(e.Day, e.Part, e.Start).Before(now) || len(out) == 12 {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
 }

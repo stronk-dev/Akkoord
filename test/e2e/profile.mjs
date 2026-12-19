@@ -307,6 +307,12 @@ try {
   check(await A.until(`const p=document.getElementById('mkPreview');return p&&/staat uit/.test(p.textContent)&&[...p.querySelectorAll('.mkchips span')].map(x=>x.textContent).join('|')==='bas|zang|Utrecht e.o.'&&p.querySelector('.mkav')?.textContent==='AK'&&!p.querySelector('[data-volg]')`), 'the editor previews the card as others see it, and says it is off');
   await A.ev(`const f=document.getElementById('mkForm');document.getElementById('mkOn').checked=true;f.dispatchEvent(new Event('change'))`);
   check(await A.until(`return /Zo zien andere muzikanten/.test(document.getElementById('mkPreview').textContent)`), 'on: the preview says others see it');
+  // Niveau per instrument (U65): optional, four steps in words, a short line; never a number.
+  check(await A.until(`const r=document.querySelector('#mkLevels .mklvrow[data-lvinst=bas]');return r&&r.querySelector('[data-lv=step]').value===''&&r.querySelector('[data-lv=line]').hidden&&!!document.querySelector('#mkLevels .mklvrow[data-lvinst=zang]')`), 'levels: a row per instrument, empty by default');
+  check(await A.ev(`return [...document.querySelectorAll('#mkLevels [data-lvinst=bas] [data-lv=step] option')].map(o=>o.textContent).join('|')==='Niet invullen|Aan het leren|Speelt mee|Speelt op podia|Ervaren'`), 'levels: four steps in words');
+  await A.ev(`const s=document.querySelector('#mkLevels [data-lvinst=bas] [data-lv=step]');s.value='podium';s.dispatchEvent(new Event('change',{bubbles:true}));const l=document.querySelector('#mkLevels [data-lvinst=bas] [data-lv=line]');l.value='tweede stem';l.dispatchEvent(new Event('input',{bubbles:true}))`);
+  check(await A.until(`const c=document.querySelector('#mkPreview .mkchips span');return c&&c.querySelectorAll('.mkdots i.on').length===3&&c.textContent==='bas'`), 'the preview shows the level as dots beside bas');
+  check(await A.ev(`return /Vink de band|zodra een band/.test(document.getElementById('mkSampleHint').textContent)&&document.getElementById('mkSample').options.length===1`), 'Zo klinkt het: nothing to pick without a release, and it says why');
   if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await sleep(150); await A.shot(`${SHOTS}/muzikantkaart-editor-${w}.png`) }
   await A.size(1280, 900);
   await A.ev(`document.querySelector('#mkForm .pri').click()`);
@@ -314,6 +320,25 @@ try {
   await X.go('/scene/muzikanten');
   check(await X.until(`const l=document.getElementById('mkList');return l&&/Anna K/.test(l.textContent)&&[...l.querySelectorAll('.mkchips span')].map(x=>x.textContent).join('|')==='bas|zang|Utrecht e.o.'&&/di-avond/.test(l.textContent)&&!l.querySelector('img')&&l.querySelector('.mkav')?.textContent==='AK'`), 'another band sees the card: instruments, region, availability, initials, no photo');
   check(await X.ev(`return !/Profielband/.test(document.getElementById('mkList').textContent)`), 'no bands on it unless ticked');
+  check((await A.ev(`return (await (await fetch('/api/me/muzikantkaart')).json()).card.levels.bas`))?.step === 'podium', 'the level is saved in words');
+  // The page per musician (U65): Scene (1) → Muzikanten (2) → the name (3).
+  await X.click('#mkList .mkcard a.mkname');
+  check(await X.until(`return /^\\/scene\\/muzikanten\\/\\d+$/.test(location.pathname.replace(/^\\/b\\/[^/]+/,''))&&document.getElementById('mpTitle')?.textContent==='Anna K'&&document.querySelector('#scTabs a.on')?.dataset.tab==='muzikanten'`), 'the name opens her page in Scene, under Muzikanten');
+  check(await X.ev(`const l=document.querySelector('#mpPage .mklevels li');return l&&/bas/.test(l.textContent)&&/Speelt op podia · tweede stem/.test(l.textContent)&&!/\\d/.test(l.textContent)`), 'her page: the level in words with her own line, no number');
+  check(await X.ev(`return !!document.getElementById('mpContact')&&!!document.querySelector('#mpPage [data-volg=card]')&&!document.getElementById('mpBands')&&!document.getElementById('mpSample')`), 'her page: Contact and Volgen; no band and no sample unless she chose them');
+  if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikant-page-${w}.png`) }
+  await X.size(1280, 900);
+  await X.click('#mpContact');
+  check(await X.until(`return document.getElementById('mpContactForm')?.closest('dialog')?.open`), 'Contact: one message in a dialog');
+  if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikant-contact-${w}.png`) }
+  await X.size(1280, 900);
+  await X.ev(`document.querySelector('#mpContactForm [type=button]').click()`);
+  await A.go('/scene/muzikanten/' + (await A.ev(`return (await (await fetch('/api/me/muzikantkaart')).json()).card.id`)));
+  check(await A.until(`return !!document.querySelector('#mpPage a[href="/ik/muzikantkaart"]')&&!document.getElementById('mpContact')`), 'her own page: a link to edit it, no Contact');
+  await A.go('/ik/muzikantkaart');
+  await A.until(`return !!document.getElementById('mkPhoto')`);
+  await X.go('/scene/muzikanten');
+  await X.until(`return !!document.querySelector('#mkList .mkcard')`);
   // "Foto tonen": off by default (initials, above); on, the picture of the first band on the card.
   check(await A.ev(`const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle='#2f9e44';g.fillRect(0,0,64,64);
     const b=await new Promise(r=>c.toBlob(r,'image/png'));const me=await (await fetch('/api/me')).json();

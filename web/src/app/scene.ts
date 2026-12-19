@@ -11,6 +11,7 @@ import { eventPath } from './destinations.ts';
 // DESIGN §7.0.2, UX §4n.
 
 import { $, esc, api, toast, inspector, tier } from './core.ts';
+import { avatarColor, initials } from './avatar.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
 import { volHtml } from './listen.ts';
@@ -28,7 +29,7 @@ interface Ev {
   visibility: string; effective: string; kind: string; region: string; region_name?: string; address?: string; blurb: string; approval: boolean;
   guest_cap: number; play_cap: number; rules: string; share_lyrics: boolean; votes_locked: boolean; public?: boolean;
 }
-interface Item extends Ev { followed: boolean; mine?: string; going: number; host?: boolean }
+interface Item extends Ev { followed: boolean; mine?: string; going: number; host?: boolean; faces?: { id: number; name: string }[] }
 interface RSVP { id: number; member: number; name: string; band: string; aanhang?: boolean; category: string; instrument?: string; status: string; show_name: boolean; note?: string; played_with?: boolean }
 interface Person { name: string; band: string; category: string; instrument?: string; aanhang?: boolean; played_with?: boolean }
 interface Inst { instrument: string; cap: number; going: number; waitlist: number }
@@ -56,9 +57,17 @@ const CSS = `
 .scfilter{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .scfilter button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
 .sclist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.sclist a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);color:inherit;text-decoration:none}
-.scdate{display:grid;justify-items:center;min-width:46px;border-radius:8px;background:var(--bg);padding:2px 6px;line-height:1.1}
-.scdate b{font-size:20px}.scdate span{font-size:11px;text-transform:uppercase;color:var(--mut)}
+.sclist li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+.sclist a{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;padding:10px 12px;color:inherit;text-decoration:none;min-width:0}
+.scdate{display:grid;justify-items:center;min-width:52px;border-radius:10px;background:var(--bg);border:1px solid var(--line);padding:4px 6px;line-height:1.1}
+.scdate b{font-size:22px}.scdate span{font-size:11px;text-transform:uppercase;color:var(--mut);letter-spacing:.04em}
+.scdate .wd{font-size:10.5px}
+.scbody{display:grid;gap:3px;min-width:0}.scbody>b{overflow:hidden;text-overflow:ellipsis}
+.scwho{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut)}
+.scfaces{display:inline-flex}.scfaces .av{margin-left:-6px;box-shadow:0 0 0 2px var(--card)}.scfaces .av:first-child{margin-left:0}
+.sctacts{display:flex;flex-direction:column;gap:6px;align-items:flex-end;padding:8px 12px 8px 0}
+.sctacts .btn,.sctacts button{white-space:nowrap}
+@media(max-width:560px){.sclist li{grid-template-columns:1fr}.sctacts{flex-direction:row;justify-content:flex-end;padding:0 12px 10px}}
 .scpill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;white-space:nowrap}
 .scpill.going{background:#2f9e44;border-color:#2f9e44;color:#fff}
 .scfacts{display:grid;gap:4px}
@@ -104,6 +113,23 @@ export async function showScene(main: HTMLElement, r: SceneRoute) {
 }
 
 // ---------- the hub agenda ----------
+
+/** Who comes on a tile: faces of those who show their name, only where the
+ *  event page would name them to me (the server sends them then); else the count alone. */
+function facesHtml(i: Item) {
+  const f = i.faces ?? [];
+  if (!f.length) return '';
+  return `<span class="scfaces" aria-label="${esc(f.map(x => x.name).join(', '))}">${f.map(x => `<span class="av" title="${esc(x.name)}" style="--s:22px;--av:${avatarColor(-4000 - x.id)}">${esc(initials(x.name))}</span>`).join('')}</span>`;
+}
+
+/** Ik kom and In je agenda on a tile: a guest's answer without opening the page
+ *  (a jam's meespelen and the house rules stay on the page). */
+function tileActs(i: Item) {
+  if (i.mine === 'going') return `<span class="scpill going">Je gaat</span><a class="btn sm" href="/ik/agenda">${icon('calendar')} In je agenda</a>`;
+  if (i.mine) return `<span class="scpill">${esc(i.mine === 'waitlist' ? 'Wachtlijst' : 'Aangevraagd')}</span>`;
+  if (i.host) return '';
+  return `<button class="sm" data-come="${i.id}">${icon('check')} Ik kom</button>`;
+}
 async function showAgenda(main: HTMLElement) {
   document.title = 'Scene · Akkoord';
   const r = await api<{ items: Item[]; regions: Region[] }>('GET', '/api/scene/agenda');
@@ -114,10 +140,11 @@ async function showAgenda(main: HTMLElement) {
     viewSwitch(wrap.querySelector<HTMLElement>('#scViews')!, shown, (_, region) => {
       const local = region ? shown.filter(i => i.region === region) : shown;
       const followed = local.filter(i => i.followed), rest = local.filter(i => !i.followed);
-      const li = (i: Item) => `<li><a href="/scene/${i.id}" data-ev="${i.id}">
-        <span class="scdate"><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
-        <span><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b><br><span class="small">${esc([longDay(i.day) + (i.start ? ' ' + i.start : ''), i.region_name || i.region].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span></span>
-        <span class="small">${i.mine ? `<span class="scpill ${i.mine === 'going' ? 'going' : ''}">${esc(i.mine === 'going' ? 'Je gaat' : i.mine === 'waitlist' ? 'Wachtlijst' : 'Aangevraagd')}</span> ` : ''}${i.going} ${i.going === 1 ? 'gaat' : 'gaan'}</span></a></li>`;
+      const li = (i: Item) => `<li data-item="${i.id}"><a href="/scene/${i.id}" data-ev="${i.id}">
+        <span class="scdate"><span class="wd">${esc(dayOf(i.day).toLocaleDateString('nl-NL', { weekday: 'short' }))}</span><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
+        <span class="scbody"><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b><span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.region_name || i.region].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
+        <span class="scwho">${facesHtml(i)}<span>${i.going} ${i.going === 1 ? 'gaat' : 'gaan'}</span></span></span></a>
+        <span class="sctacts">${tileActs(i)}</span></li>`;
       wrap.querySelector('#scList')!.innerHTML = (followed.length ? `<h3>${icon('star')} Bands die je volgt</h3><ul class="sclist">${followed.map(li).join('')}</ul>` : '')
         + (rest.length ? `${followed.length ? '<h3>Verder in de scene</h3>' : ''}<ul class="sclist">${rest.map(li).join('')}</ul>` : '')
         + (!shown.length ? `<p class="small">${items.length ? 'Niets met deze filters.' : 'Nog niets gedeeld. Een band zet een bevestigd optreden, een open jam of een open repetitie op <i>Scene</i> vanuit de planner.'}</p>` : '');
@@ -135,9 +162,19 @@ async function showAgenda(main: HTMLElement) {
       <div id="scViews"></div><div id="scList"></div>
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scAgenda')!;
-  wrap.onclick = e => {
+  wrap.onclick = async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sk]');
     if (b) { kindFilter = b.dataset.sk!; draw() }
+    const k = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-come]');
+    if (!k) return;
+    k.disabled = true;
+    const id = +k.dataset.come!, rr = await api<{ status: string }>('PUT', `/api/scene/events/${id}/rsvp`, { category: 'publiek', show_name: false });
+    k.disabled = false;
+    if (!rr.ok) { toast(rr.j?.message ?? 'Aanmelden lukte niet. Open het evenement voor de details.', 5000, 'shake'); return }
+    const it = items.find(x => x.id === id);
+    if (it) { it.mine = rr.j.status; if (rr.j.status === 'going') it.going++ }
+    toast(rr.j.status === 'going' ? 'Je komt. Het staat in Mijn agenda; je naam laten zien kies je op de pagina van het evenement.' : rr.j.status === 'waitlist' ? 'Vol: je staat op de wachtlijst.' : 'Gevraagd. De host laat het weten.', 5000, 'nod');
+    draw();
   };
   wrap.onchange = e => {
     const t = e.target as HTMLSelectElement;

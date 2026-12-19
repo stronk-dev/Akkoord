@@ -329,9 +329,23 @@ type Contact struct {
 // CreateContact stores a request from member from to member to. deliver
 // false: stored as dropped (a block; the sender cannot tell).
 func (s *Store) CreateContact(ctx context.Context, from Member, to int64, body string, deliver bool) (Contact, error) {
+	return s.createContact(ctx, from, to, "", body, deliver)
+}
+
+// CreateCardContact: a contact request from a musician's page (U65) to
+// member to, the hat of the card holder (CardHat). The sender sees the
+// card's name, never the band behind the hat.
+func (s *Store) CreateCardContact(ctx context.Context, from Member, to int64, cardName, body string, deliver bool) (Contact, error) {
+	return s.createContact(ctx, from, to, cardName, body, deliver)
+}
+
+func (s *Store) createContact(ctx context.Context, from Member, to int64, toLabel, body string, deliver bool) (Contact, error) {
 	label, toAcct, _, err := s.MemberLabel(ctx, to)
 	if err != nil || toAcct == 0 {
 		return Contact{}, ErrNotFound
+	}
+	if toLabel != "" {
+		label = toLabel
 	}
 	now := s.clock()
 	var n int
@@ -349,8 +363,8 @@ func (s *Store) CreateContact(ctx context.Context, from Member, to int64, body s
 	if !deliver {
 		state = "dropped"
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO contact_requests(from_member, from_account, to_member, to_account, body, state, created_at) VALUES (?,?,?,?,?,?,?)`,
-		from.ID, from.Account, to, toAcct, body, state, now)
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO contact_requests(from_member, from_account, to_member, to_account, body, state, created_at, to_label) VALUES (?,?,?,?,?,?,?,?)`,
+		from.ID, from.Account, to, toAcct, body, state, now, toLabel)
 	if err != nil {
 		return Contact{}, err
 	}
@@ -365,7 +379,7 @@ func (s *Store) CreateContact(ctx context.Context, from Member, to int64, body s
 // (last 30 days, or accepted).
 func (s *Store) Contacts(ctx context.Context, acct int64) (in, out []Contact, err error) {
 	in, out = []Contact{}, []Contact{}
-	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, coalesce(fm.display_name || ' · ' || fw.name, ''), coalesce(fm.workspace_id, 0), coalesce(tm.display_name || ' · ' || tw.name, ''),
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, coalesce(fm.display_name || ' · ' || fw.name, ''), coalesce(fm.workspace_id, 0), CASE WHEN c.to_label != '' THEN c.to_label ELSE coalesce(tm.display_name || ' · ' || tw.name, '') END,
 			c.body, c.state, coalesce(c.space_id, 0), coalesce(c.conv_id, 0), c.created_at, c.to_account = ?1
 		FROM contact_requests c LEFT JOIN members fm ON fm.id = c.from_member LEFT JOIN workspaces fw ON fw.id = fm.workspace_id
 		LEFT JOIN members tm ON tm.id = c.to_member LEFT JOIN workspaces tw ON tw.id = tm.workspace_id

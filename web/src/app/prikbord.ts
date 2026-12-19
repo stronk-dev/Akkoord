@@ -17,14 +17,14 @@ import { viewSwitch } from './regionmap.ts';
 
 import { $, esc, api, app, toast, menu, tier, here, type CtxItem, full } from './core.ts';
 import { icon } from './icons.ts';
-import { loadRegions, regionOptions, type Region } from './regions.ts';
+import { loadRegions, regionOptions, regionName, type Region } from './regions.ts';
 import { openReport, blockPerson } from './report.ts';
 import { choosePair, pairPath, type PairRes } from './gesprek.ts';
 import { knowsHint, type Knows } from './repertoire.ts';
 
 export type PrikRoute = { kind: 'prikbord'; view: 'board' | 'mine' | 'searches' | 'new' } | { kind: 'prikPost'; id: number; edit?: boolean };
 
-interface Post {
+export interface Post {
   id: number; kind: string; band?: number; band_name?: string; person?: boolean; commitments: string[]; instruments: string[]; region?: string; region_name?: string;
   genres: string[]; title?: string; text?: string; rhythm?: string; gigs?: number; trial?: string; visibility: string; federable: boolean;
   created_at: number; expires_at: number; closed_at?: number; outcome?: string;
@@ -85,6 +85,13 @@ const CSS = `
 .pkfrow select,.pkfrow input{min-height:34px;font-size:14px}
 .pkfrow input{width:130px}
 .pkfrow .sp{flex:1}
+.pkfilters[hidden]{display:none}
+.pksum{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.pksum .sp{flex:1}
+.pksumchip{display:inline-flex;align-items:center;gap:6px;min-height:34px;border-radius:999px;padding:0 14px;font-size:13.5px;max-width:100%}
+.pksumchip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pksumchip u{text-decoration:none;color:var(--accent-text);font-weight:600}
+.pksumchip[aria-expanded=true]{border-color:var(--ink)}
 .pklist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .pkcard{--k:var(--acc);display:grid;gap:6px;border:1px solid var(--line);border-left:4px solid var(--k);border-radius:12px;padding:11px 14px;background:var(--bg);color:inherit;text-decoration:none;min-width:0}
 .pklist.pinboard{background:radial-gradient(var(--line) 1px,transparent 1.5px) 0 0/9px 9px, color-mix(in srgb,#bd8046 11%,var(--bg));border-radius:16px;padding:14px;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,242px),1fr))}
@@ -153,7 +160,7 @@ a.pkcard:hover{border-color:var(--mut);border-left-color:var(--k)}
   .pkfrow[role=group] button{flex:none}
   .pkfrow select,.pkfrow input{flex:1 1 40%;width:auto;min-width:0}
   .pkfrow .sp{display:none}
-  .pkfrow #pkSave{flex:1 1 100%}
+  .pksum #pkSave{flex:1 1 100%}
   .pkitems>li{grid-template-columns:minmax(0,1fr)}
   .pkitems>li .acts{justify-content:flex-start}
   .pkpost .pktitle{font-size:19px}
@@ -218,6 +225,13 @@ const errMsg = (r: { status: number; j: any }, fallback: string) => r.j?.message
 
 const filter = { kind: '', commitment: '', instrument: '', region: '', genre: '' };
 let lastBoard: Board | null = null;
+let filtersOpen = false; // the three filter rows fold into one summary line (U65)
+
+/** The filters in one line: "Gezocht · basgitaar · Utrecht e.o." ('' when none). */
+function filterSummary() {
+  return [filter.kind ? KIND_SHORT[filter.kind] ?? filter.kind : '', filter.commitment ? COMMIT[filter.commitment]?.[0] ?? filter.commitment : '',
+    filter.instrument, filter.region ? regionName(filter.region) || filter.region : '', filter.genre].filter(Boolean).join(' · ');
+}
 
 /** Draw a prikbord route into Scene's pane. */
 export async function showPrikbord(main: HTMLElement, r: PrikRoute) {
@@ -269,15 +283,16 @@ async function showBoard(main: HTMLElement) {
   wrap.innerHTML = `<div class="pkintro"><p class="small">Bands zoeken muzikanten, muzikanten zoeken een band. Een bericht staat ${b.days} dagen. Een band noemt zijn naam; wie zelf iets zoekt blijft naamloos tot jullie allebei interesse hebben. Geen likes, geen tellers, geen “bekeken door”.</p>
       <div class="row"><a class="btn sm" href="/scene/prikbord/mijn" id="pkMine">${icon('list')} Van mij</a><a class="btn sm" href="/scene/prikbord/zoekopdrachten" id="pkSearchesLink">${icon('bell')} Zoekopdrachten <span class="pkcount">${b.searches}/${b.searches_max}</span></a></div></div>
     ${blocked ? `<p class="pknote" id="pkWhy">${esc(blocked.message)}</p>` : ''}
-    <form class="pkfilters" id="pkFilters" aria-label="Filters" onsubmit="return false">
+    <div class="pksum" id="pkSum"><button type="button" class="pksumchip" id="pkSumBtn" aria-expanded="${filtersOpen}" aria-controls="pkFilters">${icon('sliders')}<span>${esc(filterSummary() || 'Alle berichten')}</span><u>${filtersOpen ? 'Klaar' : 'Wijzigen'}</u></button>
+      ${anyFilter ? `<button type="button" class="sm" id="pkClear">${icon('x')} Wissen</button>` : ''}<span class="sp"></span>
+      <button type="button" id="pkSave" ${anyFilter ? '' : 'disabled '}data-tip="${esc(b.can.search.ok ? 'Bewaar deze filters: je krijgt een melding als er een nieuw bericht bij komt dat erop past' : b.can.search.message ?? '')}">${icon('bell')} Laat me weten</button></div>
+    <form class="pkfilters" id="pkFilters" aria-label="Filters" onsubmit="return false"${filtersOpen ? '' : ' hidden'}>
       <div class="pkfrow" role="group" aria-label="Soort"><span class="lbl">Soort</span>${chip('kind', '', 'Alles')}${b.kinds.map(k => chip('kind', k, KIND_SHORT[k])).join('')}</div>
       ${showCommit ? `<div class="pkfrow" role="group" aria-label="Vorm"><span class="lbl">Vorm</span>${chip('commitment', '', 'Elke vorm')}${b.commitments.map(c => chip('commitment', c, COMMIT[c][0])).join('')}</div>` : ''}
       <div class="pkfrow"><span class="lbl">Wat en waar</span>
         <select name="instrument" aria-label="Instrument"><option value="">Elk instrument</option>${b.instruments.map(i => `<option${i === filter.instrument ? ' selected' : ''}>${esc(i)}</option>`).join('')}</select>
         <select name="region" aria-label="Regio">${regionOptions(filter.region, 'Overal')}</select>
-        <input name="genre" placeholder="Genre" aria-label="Genre" maxlength="30" value="${esc(filter.genre)}">
-        <span class="sp"></span>
-        <button type="button" id="pkSave" ${anyFilter ? '' : 'disabled '}data-tip="${esc(b.can.search.ok ? 'Bewaar deze filters: je krijgt een melding als er een nieuw bericht bij komt dat erop past' : b.can.search.message ?? '')}">${icon('bell')} Laat me weten</button></div>
+        <input name="genre" placeholder="Genre" aria-label="Genre" maxlength="30" value="${esc(filter.genre)}"></div>
     </form>
     <div id="pkViews"></div><ul class="pklist" id="pkList"></ul>
     ${b.posts.length ? '' : `<div class="pkempty" id="pkEmpty"><p><b>${anyFilter ? 'Niets met deze filters.' : 'Nog niets op het prikbord.'}</b></p>
@@ -288,6 +303,15 @@ async function showBoard(main: HTMLElement) {
     list.innerHTML = b.posts.filter(p => !region || p.region === region).map(p => `<li>${card(p)}</li>`).join('');
   }, true);
   const form = $<HTMLFormElement>('pkFilters');
+  $('pkSumBtn').onclick = () => {
+    filtersOpen = !filtersOpen;
+    form.hidden = !filtersOpen;
+    const b = $('pkSumBtn');
+    b.setAttribute('aria-expanded', String(filtersOpen));
+    b.querySelector('u')!.textContent = filtersOpen ? 'Klaar' : 'Wijzigen';
+  };
+  const clear = document.getElementById('pkClear');
+  if (clear) clear.onclick = () => { Object.assign(filter, { kind: '', commitment: '', instrument: '', region: '', genre: '' }); showBoard(main) };
   form.onclick = e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-f]');
     if (!t) return;
@@ -657,4 +681,10 @@ export async function cardPrikbord(el: HTMLElement) {
     <p class="small">Zoek je een band? Zet een <b>Beschikbaar</b> op het prikbord: wat je speelt, waar, en waar je naar zoekt (een vaste band, invallen, een project, jammen). Je bericht toont geen naam; bands tonen interesse en pas als jij ook wilt, zien jullie elkaars naam. Je Muzikantkaart moet daarvoor aan staan.</p>
     ${open ? `<ul class="pklist">${[open].map(p => `<li>${card(p)}</li>`).join('')}</ul>` : ''}
     <div class="row">${open ? `<a class="btn" href="/scene/prikbord/${open.id}">${icon('heart')} Interesse bekijken</a>` : `<a class="btn pri" href="/scene/prikbord/nieuw?soort=beschikbaar" id="mkBeschikbaar">${icon('plus')} Beschikbaar plaatsen</a>`}<a class="btn" href="/scene/prikbord">${icon('flag')} Naar het prikbord</a></div>`;
+}
+
+/** Posts as list items with their cards (a musician's page: the bands on the card). */
+export function postItems(ps: Post[]) {
+  css();
+  return ps.map(p => `<li>${card(p)}</li>`).join('');
 }
