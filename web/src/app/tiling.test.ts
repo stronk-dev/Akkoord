@@ -57,3 +57,13 @@ test('the same input gives the same layout (no reshuffle between reloads)', () =
   const s = golden.two;
   assert.deepEqual(layout(s.widgets, 'desk'), layout(structuredClone(s.widgets), 'desk'));
 });
+
+test('a short master with nothing left under it hands its spare rows to Snel (dwindle)', () => {
+  const ws: TileIn[] = [
+    { id: 'straks', u: 2, b: 2, d: 2 },
+    { id: 'decide', u: 2, b: 2, d: 99, fill: 'rows' },
+    { id: 'account', u: 3, b: 6, d: 99, fill: 'rows' },
+    { id: 'quick', u: 4, b: 8, d: 99, fill: 'buttons', quick: true },
+  ];
+  assert.deepEqual(describe(layout(ws, 'desk')), ['straks c1+5 r1+3 l', 'decide c6+7 r1+2 l', 'account c6+7 r3+2 l', 'quick c1+5 r4+1 strip']);
+});

@@ -150,6 +150,13 @@ const CSS = `
 .tile .row{gap:6px;flex-wrap:wrap}
 .tile .tsub{display:block;font-size:14px;color:var(--ink);text-decoration:none;padding:3px 0}
 .tile .tsub small{color:var(--mut)}
+.tile .tnext{list-style:none;margin:6px 0 0;padding:0;display:grid}
+.tile .tnext .tnh{font-size:13px;font-weight:700;color:var(--mut);padding:2px 0 4px}
+.tile .tnrow{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}
+.tile .tnrow .rt{display:grid;min-width:0}.tile .tnrow small{color:var(--mut)}
+.tile .tnrow:hover b{text-decoration:underline}
+.tile .tnday{flex:none;display:grid;place-items:center;align-content:center;width:40px;height:42px;border-radius:8px;background:var(--card);border:1px solid var(--line);line-height:1.1}
+.tile .tnday small{font-size:10px;font-weight:700;color:var(--accent-text)}.tile .tnday b{font:800 17px Archivo,Inter,sans-serif}
 .tile .tlearn{list-style:none;margin:2px 0 0;padding:0;display:grid}
 .tile .tlearn li{display:flex;align-items:center;gap:8px;min-height:40px;border-top:1px solid var(--line)}
 .tile .tlearn label{flex:1;min-width:0;display:flex;gap:10px;align-items:center;font-size:15px;overflow-wrap:anywhere}
@@ -178,12 +185,14 @@ const CSS = `
 .tribbon .dn{font:800 17px Archivo,Inter,sans-serif}
 .tribbon .today{background:var(--card)}.tribbon .today .dn{color:var(--accent-text)}
 .tribbon .we{background:color-mix(in srgb,var(--card) 50%,transparent)}
-.tribbon .rev{display:flex;align-items:flex-start;gap:4px;margin-top:3px;font-size:11.5px;font-weight:600;line-height:1.2;color:var(--ink);text-decoration:none;min-width:0}
-.tribbon .rev span{overflow:hidden;min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:break-word;hyphens:auto}
+.tribbon .rev{display:block;margin-top:4px;font-size:11.5px;font-weight:600;line-height:1.2;color:var(--ink);text-decoration:none;min-width:0}
+.tribbon .rl{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.tribbon .rt{font-variant-numeric:tabular-nums}
+.tribbon .kw{display:block;white-space:nowrap;overflow:hidden;color:var(--mut);font-weight:500}
+.tribbon .kw.nofit{visibility:hidden;height:0}
 .tribbon .ws{display:none}
-.tribbon .rev small{display:block;color:var(--mut);font-weight:500;overflow:hidden;text-overflow:ellipsis}
-.tribbon .rev:hover span{text-decoration:underline}
-.mk{flex:none;width:10px;height:10px;margin-top:2px;border-radius:2px;border:2px solid var(--c)}
+.tribbon .rev:hover .rt,.tribbon .rev:hover .kw{text-decoration:underline}
+.mk{flex:none;width:10px;height:10px;border-radius:2px;border:2px solid var(--c)}
 .mk-gig{background:var(--c)}
 .mk-ask{border-style:dashed}
 .mk-jam{border-radius:50%}
@@ -206,16 +215,14 @@ const CSS = `
 [data-colour=rustig] .tiled>[data-u="1"][data-master]{background:var(--action);box-shadow:none;color:#fff;--ink:#fff;--mut:#ffe4dc;--line:#ffffff4d;--accent-text:#fff;--card:#ffffff1f;accent-color:#fff}
 [data-colour=rustig] .tiled>[data-u="1"][data-master] .tu{color:#fff}
 [data-colour=rustig] .tiled>[data-u="1"][data-master] :is(button.pri,a.btn.pri){background:#fff;color:var(--action);border-color:#fff}
-[data-colour=rustig] .tiled>[data-u="2"]{background:var(--wood);border-color:#4b3a2f;color:#f1ede8;--ink:#f1ede8;--mut:#cdbfb2;--line:#4b3a2f;--accent-text:#ffb4a3;--card:#3a2a20}
-[data-colour=rustig] .tiled>[data-u="2"] :is(button,a.btn,a.btn.sm){background:#3a2a20;border-color:#5a4638;color:#f1ede8}
-[data-colour=rustig] .tiled>[data-u="2"] :is(button.pri,a.btn.pri){background:var(--action);border-color:var(--action);color:#fff}
+[data-colour=rustig] .tiled>[data-u="2"]{background:var(--bg);border-color:var(--line);box-shadow:inset 3px 0 0 var(--action)}
 [data-colour=rustig] .tiled>[data-u="3"]{background:var(--card)}
 [data-colour=rustig] .tiled>[data-u="4"]{background:var(--bg)}
 .tiled :is(button,a.btn){color:var(--ink)}
 .tiled .tile .tmore,.tiled .tile .tsub{color:var(--accent-text)}
 /* Size classes: type and how much shows (xl, l, m, s, strip). */
 .tiled>[data-sd=xl] .tv{font-size:46px}.tiled>[data-sd=l] .tv{font-size:34px}.tiled>[data-sd=m] .tv{font-size:24px}.tiled>[data-sd=s] .tv{font-size:22px}
-.tiled>:is([data-sd=s],[data-sd=strip]) :is(.tmore,.tsub,.tl~.tl),.tiled>:is([data-sd=s],[data-sd=strip])>.tl{display:none}
+.tiled>:is([data-sd=s],[data-sd=strip]) :is(.tmore,.tsub,.tnext,.tl~.tl),.tiled>:is([data-sd=s],[data-sd=strip])>.tl{display:none}
 .tiled>.tile[data-sd=strip]:not(.tlist){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .tiled>.tile[data-sd=strip] .tmain{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;flex:1}
 .tiled>.tile[data-sd=strip] .tv{font-size:18px}
@@ -224,15 +231,15 @@ const CSS = `
   #vToday .tksum{font-size:23px}#vToday .tkop.urgent .tksum{font-size:27px}
   .tribbon ol{grid-template-columns:repeat(7,minmax(0,1fr))}
   .tribbon .far{display:none}
-  .tribbon .rev span{display:none}
+  .tribbon .kw{display:none}
   .tribbon .rd{min-height:54px}
   .rnext{display:block}
   .tgrid.tiled{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(64px,auto);gap:8px}
   .tiled>*{grid-column:var(--pc);grid-row:var(--pr)}
   .tiled>[data-sd] .tv{font-size:22px}
   .tiled>[data-sp=xl] .tv{font-size:34px}.tiled>[data-sp=l] .tv{font-size:28px}.tiled>[data-sp=s] .tv{font-size:20px}
-  .tiled>:is([data-sd=s],[data-sd=strip]) :is(.tmore,.tsub,.tl~.tl),.tiled>:is([data-sd=s],[data-sd=strip])>.tl{display:revert}
-  .tiled>:is([data-sp=s],[data-sp=strip]) :is(.tmore,.tsub,.tl~.tl),.tiled>:is([data-sp=s],[data-sp=strip])>.tl{display:none}
+  .tiled>:is([data-sd=s],[data-sd=strip]) :is(.tmore,.tsub,.tnext,.tl~.tl),.tiled>:is([data-sd=s],[data-sd=strip])>.tl{display:revert}
+  .tiled>:is([data-sp=s],[data-sp=strip]) :is(.tmore,.tsub,.tnext,.tl~.tl),.tiled>:is([data-sp=s],[data-sp=strip])>.tl{display:none}
   .tribbon .wl{display:none}.tribbon .ws{display:inline}.tribbon .today .ws{color:var(--accent-text)}
   #vToday .tkop.long .tksum{font-size:20px}
   .tiled>.tile[data-sd=strip]:not(.tlist){display:grid}
