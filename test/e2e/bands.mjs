@@ -59,7 +59,8 @@ try {
   // The band chip, Ik and Meer menus, the song menu's "Kopie naar" submenu, and
   // the band modals, at three widths in both themes.
   const pick = async (P, text) => P.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes(${JSON.stringify(text)})).click()`);
-  await A.go(`/b/wolven/liedjes/${s1.id}`);
+  // On the song list: a song page on a phone swaps the top bar (band chip, Ik) for its object header (U86).
+  await A.go('/b/wolven/liedjes');
   for (const [W, H, w] of WIDTHS) for (const t of THEMES) {
     await A.size(W, H); await theme(A, t); await sleep(150);
     const s = await checkMenu(A, 'band menu', '#bandBtn', () => A.click('#bandBtn'), { w, t });

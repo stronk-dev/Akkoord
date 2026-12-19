@@ -109,7 +109,9 @@ try {
   check(await a.until(`return document.querySelector('#ikTabs a.on')?.dataset.tab==='instellingen'&&!document.getElementById('ikTabs').offsetWidth&&document.getElementById('ikSet')?.dataset.at==='account'&&document.querySelector('.sgroup.sgat .sgback')?.offsetWidth>0&&document.scrollingElement.scrollWidth<=innerWidth+1`),'phone: no personal tab strip (U92); /ik/account opens the Account group with its own back');
   await a.go(song);
   // The third row, when there is one, is the band song's status with the play link beside it (U52), nothing below.
+  // With the object header (U86) the title and status sit in the header and the bar is one row of controls.
   check(await a.until(`const b=document.querySelector('#sRecBtn'), title=document.querySelector('#sTitle'), bar=document.querySelector('.sbar'), st=document.querySelector('#sState');
+    if (document.querySelector('.view.active .objhead')) return bar.offsetHeight>0 && bar.offsetHeight<66;
     const shown=[...bar.querySelectorAll(':scope > *')].filter(e=>e.offsetWidth&&e.offsetHeight), low=Math.max(...shown.map(e=>e.getBoundingClientRect().top));
     return b?.offsetWidth && b.getBoundingClientRect().top<=title.getBoundingClientRect().bottom &&
       (bar.offsetHeight<105 || (st?.offsetWidth && low<=st.getBoundingClientRect().top+4 && bar.offsetHeight<150))`),'phone: no stranded third row for recordings', await a.ev(`const bar=document.querySelector('.sbar');return {h:bar.offsetHeight,rows:[...bar.querySelectorAll(':scope > *')].filter(e=>e.offsetWidth).map(e=>(e.id||e.className)+':'+Math.round(e.getBoundingClientRect().top))}`));
