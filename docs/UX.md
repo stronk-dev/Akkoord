@@ -687,7 +687,8 @@ and also browsable on its own.
   **Badges count only what needs you**, never changes since your last
   visit: Planner (rail) and Agenda (phone) count the day parts in the coming
   30 days that still need your answer (`GET /api/planner/open`). Overleg opens in the channel
-  with unread messages, else the one used last; its back button shows the
+  with unread messages, else the one used last; on a phone with two or more
+  unread conversations it opens the inbox instead (U93); its back button shows the
   channel list (`/overleg/kanalen`). The desktop rail keeps every tab but
   Grepen.
   Overleg includes the band's own talk and spaces with other bands (§4n).
@@ -5633,13 +5634,15 @@ U77's grouped song actions (§4ah). From top to bottom:
    Demoband · Am · 92 bpm · 3:40 · 4× gespeeld*). The line folds away once
    the sheet scrolls; the title row stays.
 2. One row: −½ and +½ (your own key), **Podium** (big, 44 px), Meespelen
-   when the song has a recording, Overleg when it has a thread, and your key
-   chip when you look in another key. It stays while the sheet scrolls.
+   when the song has a recording, Overleg when it has a thread, **Bewerken**
+   (U93, band leader's decision 19 Dec 2026) and your key chip when you look
+   in another key. Every target is 44 px and the row fits at 360; below
+   420 px Meespelen shows only its icon. It stays while the sheet scrolls.
 3. The sheet.
 
 ⋯ holds, grouped by the loop from where the song is: Spelen (Op het podium,
-Op setlijst, Afdrukken), Voorbereiden (Bewerken, Bronnen with the recordings
-count, Aanvullen, Bezetting), Oefenen (Meespelen, Op mijn werklijst, Grepen
+Op setlijst, Afdrukken), Voorbereiden (Bronnen with the recordings
+count, Aanvullen, Bezetting; Bewerken is in the row since U93), Oefenen (Meespelen, Op mijn werklijst, Grepen
 oefenen, Stemmen), Delen, Beheren; then **Dit blad** (the version, the click
 at the song's tempo, Grepenbalk, Tekenen, Opmaak, Bladopties; each taps the
 page's own control) and *Alle liedacties…* (the Liedacties panel: history,

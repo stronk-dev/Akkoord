@@ -8,6 +8,7 @@ import { dia } from '../music/diagram.ts';
 import { findChord } from '../music/find.ts';
 import { codePath } from './links.ts';
 import { icon } from './icons.ts';
+import { objectHead } from './objectpage.ts';
 import { useTuning, TUNINGS } from '../music/tuning.ts';
 import { blankGrip, instById, instOf, instrument } from '../music/instrument.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
@@ -401,6 +402,8 @@ export function sharedCollection(){
   return c.own||c.loc||!c.sid?undefined:c.sid;
 }
 export function showGrepen(following=false) {
+  // A tool of Oefenen (U85): on a phone the object header, back to Oefenen (U93).
+  objectHead(document.querySelector<HTMLElement>('#vGrepen .gwrap')!, { back: '/oefenen', backLabel: 'Oefenen', title: 'Grepen' });
   pendingCollection = Number(new URLSearchParams(location.search).get('collectie'));
   if (pendingCollection > 0) revealCollection();
   else if(following){lv.tab='lib';drawTabs()}

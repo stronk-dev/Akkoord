@@ -182,10 +182,14 @@ const lastKey = () => 'akkoord.overleg.last.' + band();
 /** Where Overleg lands: the channel (or 1-on-1) with the latest unread
  * message, else the one used last on this device, else the only
  * conversation there is, else on a desktop the first channel (0: the list). */
-function landing(desk: boolean): number {
+/** Where Overleg lands: a conversation id, 0 for the list, or 'inbox' on a
+ *  phone when two or more conversations are unread (U93): there the inbox
+ *  says who wrote, one tap from each. With one unread it opens that one. */
+function landing(desk: boolean): number | 'inbox' {
   const open = chans.filter(c => !c.archived_at), mine = directs.filter(c => !c.archived_at);
   const unread = [...open.filter(c => (counts?.channels?.[c.id] ?? c.unread) > 0), ...mine.filter(c => (counts?.directs?.[c.id] ?? c.unread) > 0)]
     .sort((a, b) => (b.last_at || 0) - (a.last_at || 0));
+  if (!desk && unread.length > 1) return 'inbox';
   if (unread[0]) return unread[0].id;
   const last = load<number>(lastKey(), 0);
   if (last && [...open, ...mine].some(c => c.id === last)) return last;
@@ -213,7 +217,8 @@ export async function showTalk() {
     // channel list itself, and with nothing to land in the list shows.
     const desk = matchMedia('(min-width:701px)').matches;
     const id = here() === '/overleg/kanalen' && !desk ? 0 : landing(desk);
-    if (id) { history.replaceState(null, '', `/overleg/${id}`); route = { kind: 'conv', id } }
+    if (id === 'inbox') { history.replaceState(null, '', '/overleg/inbox'); route = { kind: 'inbox' } }
+    else if (id) { history.replaceState(null, '', `/overleg/${id}`); route = { kind: 'conv', id } }
   }
   v.classList.toggle('open', route.kind !== 'home');
   drawSide();
@@ -235,13 +240,16 @@ export async function showTalk() {
 let inboxTerm = '';
 async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2></header>
+  // On a phone Contactverzoeken and Nieuwe ruimte sit under + in the header (U93), so the list starts higher.
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2><button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.contactRequests')}${full() ? ', ' + tr('talk.newSpace') : ''}">${icon('plus')}</button></header>
     <div class="tkpanel" id="talkIndex">
-      <div class="jlinks"><a href="/ik/privacy#pvIn">${tr('talk.contactRequests')}</a>${full() ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>
+      <div class="jlinks tkinlinks"><a href="/ik/privacy#pvIn">${tr('talk.contactRequests')}</a>${full() ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
       <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
       <div class="jcard" aria-live="polite">${tr('common.loading')}</div>
     </div>`;
+  const add = main.querySelector<HTMLElement>('#tkInboxAdd')!;
+  add.onclick = () => menu(add, [...main.querySelectorAll<HTMLAnchorElement>('.tkinlinks a')].map(a => ({ label: a.textContent!, icon: a.pathname.startsWith('/ik') ? 'user' : 'plus', run: () => a.click() })), tr('talk.inbox'), 'end', { sheet: true });
   const box = main.querySelector<HTMLElement>('#talkIndex')!;
   const threads = full() ? await api<Thread[]>('GET','/api/threads',undefined,true) : null;
   if (!box.isConnected) return;

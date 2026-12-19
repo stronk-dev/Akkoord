@@ -24,7 +24,7 @@ import { useTuning, parseTuning } from '../music/tuning.ts';
 import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
-import { playedInto, staleChip, staleList, playedSummary } from './played.ts';
+import { playedInto, staleChip, staleList, playedSummary, STALE_FILTER } from './played.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
 import { songGroups, playsFrom, folded, type GroupId, type SongAct } from './songactions.ts';
 import { assignSong, practiceLater } from './prepare.ts';
@@ -47,10 +47,10 @@ import { coverURL } from '../song/discovery.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
-import { objectHead, dropObjectHead, proxyItem } from './objectpage.ts';
+import { objectHead, dropObjectHead, proxyItem, phoneWidth } from './objectpage.ts';
 import { initFollow, alignTake, playButton, playLink, embedsAllowed, stageSource, karaokeLink, onMeetikken } from './follow.ts';
 import { openSources } from './bronnen.ts';
-import { openBulkSources, bareChip, bareList, bareBar, bareLoading } from './bulkbronnen.ts';
+import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
 import { shareCard } from './spaceshare.ts';
 import { listenInto, recSong, songTakeCounts } from './recordings.ts';
 import { icon } from './icons.ts';
@@ -699,7 +699,8 @@ function drawFacts() {
 // The object header replaces the top bar and the page's own title row: back,
 // the title with the status chip beside it (the loop position, a tap changes
 // it), the subtitle and the facts as one quiet line, and ⋯ for U77's grouped
-// song actions as a bottom sheet. Podium stays a big button under it. From
+// song actions as a bottom sheet. Podium stays a big button under it, with
+// −½ +½, Meespelen, Overleg and Bewerken beside it (U93). From
 // 701 px the header is not shown and the page keeps its own head.
 function songHead() {
   const host = document.querySelector<HTMLElement>('#vSongs .song');
@@ -719,18 +720,18 @@ function songHead() {
   chip.classList.add('stat');
   if (info) chip.dataset.v = info.status; else delete chip.dataset.v;
 }
-/** ⋯ on the phone's song page: U77's groups (the chip owns the status), then
- *  what the page shows (its controls, one implementation each), then Liedacties. */
+/** ⋯ on the phone's song page: U77's groups (the chip owns the status, the row
+ *  under the header owns Bewerken, U93), then what the page shows (its controls,
+ *  one implementation each), then Liedacties. */
 function songSheet(from: HTMLElement, wide: ReadonlySet<GroupId> = new Set()): CtxItem[] {
   const items: CtxItem[] = cur?.kind === 'band'
-    ? songCtx(cur.id, from, wide, { skip: ['status'], reopen: (w, at) => menu(from, songSheet(from, w), 'Liedacties', 'end', { sheet: true, focus: at }) })
+    ? songCtx(cur.id, from, wide, { skip: ['status'], omit: ['edit'], reopen: (w, at) => menu(from, songSheet(from, w), 'Liedacties', 'end', { sheet: true, focus: at }) })
     : [];
   // Bronnen carries the band's recordings count, as the page's own Bronnen button does.
   const n = $('sRecBtn').querySelector('.tkn')?.firstChild?.textContent?.trim();
   if (n) for (const it of items) if (it !== '-' && it.label === 'Bronnen' && it.run) { it.badge = n; it.hint = `${n} ${n === '1' ? 'opname' : 'opnames'} van de band, en links om naar te luisteren` }
   const view: CtxItem[] = [];
   const add = (el: HTMLElement | null, label?: string) => { if (el && !el.hidden && !el.closest('[hidden]')) view.push(proxyItem(el, label)) };
-  if (cur?.kind !== 'band') add($('pEdit'), 'Bewerken');
   add($('sVer'));
   const bpm = document.querySelector<HTMLElement>('#sFacts [data-fact=bpm]');
   add(bpm, bpm ? 'Klik op ' + bpm.textContent!.trim() : '');
@@ -1004,6 +1005,12 @@ function drawMeta() {
     if (m.outerHTML !== html) m.outerHTML = html;
   }
 }
+/** On a phone (U93) Lang niet gespeeld and Zonder bronnen sit under one Filter chip, so the
+ *  status chips get the row; it names the one that is on. */
+function moreFilters(filter: string) {
+  const on = filter === STALE_FILTER ? 'Lang niet gespeeld' : filter === BARE_FILTER ? 'Zonder bronnen' : '';
+  return `<button class="sm sfmore${on ? ' on' : ''}" data-fmore aria-haspopup="menu" aria-label="${on ? 'Filter: ' + on : 'Meer filters: lang niet gespeeld, zonder bronnen'}">${icon('sliders')}${on ? ` <span>${on}</span>` : ''}</button>`;
+}
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', ...(d.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' }) });
 function rowMeta(id: number, st: string, played: Map<number, { n: number; last: string; stale: boolean }> | null) {
   const p = played?.get(id), takes = rowExtra?.takes.get(id) ?? 0, learn = rowExtra?.learn.get(id);
@@ -1020,7 +1027,7 @@ function drawList() {
     `<li><button data-k="${key}" class="${on ? 'cur' : ''}"><b>${esc(title || tr('songs.untitled'))}${sample ? samplePill() : ''}${versions > 1 ? `<span class="vercount" title="${tn('songs.versionsOf', versions)}">${tn('songs.versions', versions)}</span>` : ''}</b><span class="small">${esc(sub)}</span>${st ? rowMeta(+key.slice(1), st, played) : ''}</button>${key.startsWith('b') ? `<button class="songMenu" data-song-menu="${key.slice(1)}" aria-haspopup="menu" aria-label="${tr('songs.actionsFor', { title: esc(title) })}">${icon('dots')}</button>` : ''}</li>`;
   let h = '';
   if (app.me) {
-    $('sFilter').innerHTML = [['', tr('songs.all')], ...STATUSES.map(([k]) => [k, statusName(k)])].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter);
+    $('sFilter').innerHTML = [['', tr('songs.all')], ...STATUSES.map(([k]) => [k, statusName(k)])].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter) + moreFilters(view.filter);
     const stale = staleList(view.filter, band.filter(s => match(s.title + ' ' + s.artist)), drawList);
     const bare = bareList(view.filter, band.filter(s => match(s.title + ' ' + s.artist)), drawList);
     const bs = stale?.map(x => x.song) ?? bare ?? band.filter(s => match(s.title + ' ' + s.artist) && (!view.filter || s.status === view.filter))
@@ -1574,7 +1581,8 @@ function bindPanes() {
       if (i >= 0 && i < order.length) setSetting('textSize', order[i]); else toast(i < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet; meer pagina’s toestaan kan onder ⋯ → Blad.');
     }
   });
-  $('pEdit').onclick = () => { setPanes({ edit: !view.edit, ...(view.edit ? { prev: true } : {}) }); if (view.edit && view.tab === 'text') src().focus() };
+  // On a phone the keyboard waits for a tap in the text, so the editor's tools stay in view.
+  $('pEdit').onclick = () => { setPanes({ edit: !view.edit, ...(view.edit ? { prev: true } : {}) }); if (view.edit && view.tab === 'text' && !phoneWidth()) src().focus() };
   $('pPrev').onclick = () => setPanes({ prev: !view.prev, ...(view.prev ? { edit: true } : {}) });
   $('pEditX').onclick = () => setPanes({ edit: false, prev: true });
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]'))
@@ -2591,7 +2599,7 @@ function showSongMenu(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = n
 }
 /** The row menu of a song in Liedjes: grouped by what you want to do, status first (one tap). */
 function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Set(),
-  o: { skip?: GroupId[]; reopen?: (wide: ReadonlySet<GroupId>, at: number) => void } = {}): CtxItem[] {
+  o: { skip?: GroupId[]; omit?: string[]; reopen?: (wide: ReadonlySet<GroupId>, at: number) => void } = {}): CtxItem[] {
   const open = () => cur?.kind === 'band' && cur.id === id ? Promise.resolve() : openBand(id);
   const here = () => cur?.kind === 'band' && cur.id === id;
   const info = band.find(s => s.id === id);
@@ -2619,7 +2627,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     const now = a.id === 'learn' && learnOwners?.[id]?.length ? 'Nu: ' + learnOwners[id].join(', ') : '';
     return { label: a.label, icon: a.icon, hint: now || a.hint, danger: a.danger, run: run[a.id] };
   };
-  for (const g of songGroups('row', { lid: tier() === 'lid', plays: myPlays(), status: info?.status, has: a => a.startsWith('st:') ? !!info && full() : a !== 'roles' || full() })) {
+  for (const g of songGroups('row', { lid: tier() === 'lid', plays: myPlays(), status: info?.status, has: a => !o.omit?.includes(a) && (a.startsWith('st:') ? !!info && full() : a !== 'roles' || full()) })) {
     if (o.skip?.includes(g.id)) continue;
     if (items.length) items.push('-');
     items.push({ label: g.label });
@@ -2715,8 +2723,9 @@ function bind() {
     const actions = (e.target as Element).closest<HTMLElement>('[data-song-menu]');
     if (actions) { showSongMenu(Number(actions.dataset.songMenu), actions); return }
     // The status word on a row: a tap changes it in place (the row's ⋯ has the same four, for the keyboard).
+    // On a phone it is the song page's status sheet (U86, U93).
     const stw = (e.target as Element).closest<HTMLElement>('.stw'), sk = stw?.closest<HTMLElement>('[data-k]')?.dataset.k;
-    if (stw && sk?.[0] === 'b' && full()) { e.preventDefault(); e.stopPropagation(); menu(stw, statusCtx(+sk.slice(1)), tr('songs.status')); return }
+    if (stw && sk?.[0] === 'b' && full()) { e.preventDefault(); e.stopPropagation(); menu(stw, statusCtx(+sk.slice(1)), tr('songs.status'), 'start', { sheet: phoneWidth() }); return }
     const sb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-smp]');
     if (sb) { samples(sb.dataset.smp as 'add' | 'remove', sb); return }
     if ((e.target as HTMLElement).closest('[data-empty=import]')) { $('sImport').click(); return }
@@ -2733,6 +2742,12 @@ function bind() {
     if (k[0] === 'b') openBand(+k.slice(1)); else openLocal(k.slice(1));
   });
   $('sFilter').addEventListener('click', e => {
+    const m = (e.target as HTMLElement).closest<HTMLElement>('[data-fmore]');
+    if (m) {
+      const chips = [...$('sFilter').querySelectorAll<HTMLElement>(`[data-f="${STALE_FILTER}"],[data-f="${BARE_FILTER}"]`)];
+      menu(m, [{ label: 'Filter' }, ...chips.map(c => ({ label: c.textContent!.trim(), icon: c.dataset.f === STALE_FILTER ? 'calendar' : 'wave', hint: c.dataset.tip, on: c.classList.contains('on'), run: () => { view.filter = view.filter === c.dataset.f ? '' : c.dataset.f!; saveView(); drawList() } }))], 'Filter', 'end', { sheet: true });
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-f]');
     if (b) { view.filter = b.dataset.f!; saveView(); drawList() }
   });

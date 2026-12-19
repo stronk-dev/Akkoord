@@ -431,6 +431,19 @@ ak-preview[data-current] button[data-listen]{color:var(--acc);border-color:curre
 @media(max-width:700px){ak-preview button[data-listen]{min-height:44px}}
 #imProgress{color:var(--mut);font-size:14px}
 #sFilter button{min-height:28px;padding:0 8px;font-size:12.5px}
+#sFilter .sfmore{display:none}
+/* Liedjes on a phone (U93): search and + Liedje (as +) on one row, the status chips, and Filter for the rest. */
+@media(max-width:700px){
+  #vSongs .slist{flex-flow:row wrap;align-content:flex-start}
+  #vSongs .slist>*{order:1;flex:1 1 100%;min-width:0}
+  #vSongs .slist>:is(#sMoment,#sInstall){order:-3}
+  #vSongs .slist>#sFind{order:-2;flex:1 1 0;min-height:44px}
+  #vSongs .slist>.song-create{order:-1;flex:none}
+  #vSongs .song-create #sAdd{width:44px;min-height:44px;padding:0;font-size:0;gap:0}
+  #vSongs .song-create #sAdd .ic{width:22px;height:22px}
+  #sFilter [data-f=rust],#sFilter [data-f=bronnen]{display:none}
+  #sFilter .sfmore{display:inline-flex;align-items:center;gap:4px}
+}
 .dot{position:absolute;left:8px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--line)}
 .st-suggestie{background:#d9a400}.st-oefenen{background:var(--sup)}.st-klaar{background:#2f9e44}.st-uitzoeken{background:var(--mut)}
 .song{display:flex;flex-direction:column;min-height:0}
@@ -1481,6 +1494,7 @@ dialog.pdfsplit:not([open]){display:none}
   .pctl{max-height:30dvh;overflow:auto;justify-content:flex-start}
   .pctl .seg button{min-height:32px}
   .gwrap{padding:10px 12px 30px}
+  .gwrap:has(>.objhead){padding-top:0}.gwrap>.objhead{margin-inline:-12px}.gwrap:has(>.objhead) .ghead h2{display:none}
   #gColl .cards{grid-template-columns:repeat(auto-fill,minmax(127px,1fr))}
   #gColl .cd{min-width:0}
   #gColl select,#gFind,#gLib,#gColl{min-width:0;max-width:100%}
@@ -1498,13 +1512,14 @@ dialog.pdfsplit:not([open]){display:none}
 }
 /* The song page on a phone (U86, UX "Object pages on a phone"): the object header (objectpage.ts)
    holds back, the title with the status chip, the subtitle and facts as one line, and ⋯ (U77's grouped
-   song actions). Under it one row: your own key (−½ +½), Podium big, Meespelen with a recording, Overleg.
-   Everything else is in the ⋯ sheet; nothing scrolls sideways. */
+   song actions). Under it one row: your own key (−½ +½), Podium big, Meespelen with a recording, Overleg and
+   Bewerken (U93, 44 px targets; below 420 px Meespelen keeps only its icon). Everything else is in the ⋯ sheet;
+   nothing scrolls sideways, also at 360. */
 @media(max-width:700px){
   #vSongs .song>.objhead{margin:0}
-  #vSongs .song:has(>.objhead) .sbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px}
+  #vSongs .song:has(>.objhead) .sbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:6px 8px}
   #vSongs .song:has(>.objhead) :is(.song-tools,.song-job,.stitle){display:contents}
-  #vSongs .song:has(>.objhead) .sbar :is(#sBack,.strow,#sActions,#sState,.panes,#pEdit,.sbreak,#sFacts,#sRecBtn,#sFiles,#sPrint,#sRoles,#sMineParts,#sLearnOf,#sPractice,#sTrain,#sInfo,#sLinks,.sp){display:none}
+  #vSongs .song:has(>.objhead) .sbar :is(#sBack,.strow,#sActions,#sState,.panes,.sbreak,#sFacts,#sRecBtn,#sFiles,#sPrint,#sRoles,#sMineParts,#sLearnOf,#sPractice,#sTrain,#sInfo,#sLinks,.sp){display:none}
   #vSongs .song:has(>.objhead) .sbar .ssub{display:none}
   #vSongs .song:has(>.objhead) .sbar .ssub:has(.warn),#vSongs[data-edit="1"] .song:has(>.objhead) .sbar .ssub{display:block;order:9;flex:1 1 100%;margin:0}
   #vSongs .song:has(>.objhead) .sbar #sTranspose{display:flex;order:1;flex:none;gap:4px;min-width:0}
@@ -1512,10 +1527,17 @@ dialog.pdfsplit:not([open]){display:none}
   #vSongs .song:has(>.objhead) .sbar #sStage{order:2;flex:1 1 72px;min-width:0;min-height:44px;font-size:16px;font-weight:700}
   #vSongs .song:has(>.objhead) .sbar:has(#sRecBtn[data-audio=true]) #sLinks{display:flex;order:3;flex:1 1 72px;min-width:0;margin:0}
   #vSongs .song:has(>.objhead) .sbar #sLinks>:not([data-play]){display:none}
-  #vSongs .song:has(>.objhead) .sbar #sLinks [data-play]{min-height:44px;width:100%;min-width:0;margin:0;justify-content:center;white-space:nowrap;overflow:hidden}
+  #vSongs .song:has(>.objhead) .sbar:has(#sRecBtn[data-audio=true]) #sLinks{flex:none}
+  #vSongs .song:has(>.objhead) .sbar #sLinks [data-play]{min-height:44px;min-width:44px;margin:0;justify-content:center;white-space:nowrap}
   #vSongs .song:has(>.objhead) .sbar #sTalk:not([hidden]){order:4;min-width:44px;min-height:44px}
-  #vSongs .song:has(>.objhead) .sbar :is(#sMine,#sApply):not([hidden]){order:5}
+  #vSongs .song:has(>.objhead) .sbar #pEdit{display:inline-flex;align-items:center;justify-content:center;order:5;flex:none;width:44px;min-height:44px;padding:0}
+  #vSongs .song:has(>.objhead) .sbar :is(#sMine,#sApply):not([hidden]){order:6}
   /* The sheet's own options row comes back only while Bladopties (from ⋯) is open. */
+  /* Too narrow for Meespelen's word next to Podium, Overleg and Bewerken: its icon alone (it says Meespelen to a screen reader). */
+  @media(max-width:419px){
+    #vSongs .song:has(>.objhead) .sbar #sLinks [data-play]{width:44px;padding:0}
+    #vSongs .song:has(>.objhead) .sbar #sLinks [data-play] .lbl{display:none}
+  }
   #vSongs .song:has(>.objhead) .prev .pinfo:not(:has(#pOptions[aria-expanded=true])){display:none}
   .objchip.stat .ic:first-child{color:var(--sti)}
 }
@@ -1870,6 +1892,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
 .sl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:1px 10px;margin-top:3px;font-size:12px;line-height:18px;color:var(--mut)}
 .sl-meta .ic{width:14px;height:14px;flex:none}
 .stw{display:inline-flex;align-items:center;gap:3px;font-weight:600;color:var(--ink);cursor:pointer;border-radius:6px;padding:0 3px;margin:0 -3px}#sList .stw:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+@media(max-width:700px){#sList .stw{position:relative;min-height:28px;padding:0 7px;margin:2px 0;border:1px solid var(--line);border-radius:14px;background:var(--card)}#sList .stw::before{content:"";position:absolute;inset:-8px -4px}#sList .stw::after{content:"";width:0;height:0;margin-left:2px;border:4px solid transparent;border-top-color:currentColor;border-bottom:0}}
 .stw[data-st=klaar] .ic{color:#2f9e44}.stw[data-st=oefenen] .ic{color:var(--sup)}.stw[data-st=suggestie] .ic{color:#b88a00}.stw[data-st=uitzoeken] .ic{color:var(--mut)}
 .sl-learn{display:inline-flex;align-items:center;gap:3px}.sl-learn.done{color:var(--ink)}.sl-learn.done .ic{color:#2f9e44}
 .plpermalink{color:inherit;text-decoration:none}
