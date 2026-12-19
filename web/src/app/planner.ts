@@ -57,6 +57,7 @@ const autos = new Map<string, Avail>(); // same key -> an automatic or overridin
 let lastSeen = Number.MAX_SAFE_INTEGER; // previous visit (ms); everything newer by others is "new"
 let unseen: Change[] = []; // kept until "gezien", across month changes
 let chgOpen: boolean | undefined; // the changes list unfolded by hand (undefined: by width)
+let rolesOpen = false; // roles and rooster unfolded by hand on a phone (always open on a wider screen)
 let skew = 0; // server clock - our clock (ms)
 let openDay: string | null = null;
 let editing: { ev: Partial<Ev>; } | null = null;
@@ -118,6 +119,10 @@ const CSS = `
 .pp.ok[data-mine] .pn{color:#fff}.pp[data-mine=""] .pn{font-weight:400;color:var(--mut)}
 .pp:not(.ok):hover{border-color:color-mix(in srgb,var(--sup) 45%,var(--line))}
 .pp:focus-visible{outline:2px solid var(--sup);outline-offset:1px;z-index:1}
+.plrolesd>summary{display:none}
+@media (max-width:700px){.plrolesd>summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:36px;cursor:pointer;list-style:none;margin:2px 0}.plrolesd>summary::-webkit-details-marker{display:none}
+  .plrolesd>summary::before{content:"";width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none}.plrolesd[open]>summary::before{transform:rotate(45deg)}
+  .plrolesd>summary .ic{width:16px;height:16px;color:var(--mut)}}
 .plchg summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:36px}.plchg summary::-webkit-details-marker{display:none}
 .plchg summary::before{content:"";width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none;transition:transform .15s}.plchg[open] summary::before{transform:rotate(45deg)}
 .plchgs{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}.plchgs .avs{display:inline-flex}
@@ -214,6 +219,7 @@ function drawHead() {
       <button data-a="stats" data-tip="Wat speelden we waar en hoe vaak; het jaar in het kort">Statistiek</button>
       <button data-a="feed" aria-label="Agenda koppelen" data-tip="Zet de repetities en optredens in je eigen agenda (Google, Apple, Outlook) via een geheime link">${icon('calendar')}<span class="plhide"> Agenda</span></button>
     </div>
+    <details class="plrolesd"${matchMedia('(min-width:701px)').matches || rolesOpen ? ' open' : ''}><summary>${icon('people')} <b>Rollen en rooster</b> <span class="small">jij: ${mine.length ? esc(mine.join(', ')) : 'nog geen rollen'} · ${req.length ? `${req.length} vereist` : 'niets vereist'}</span></summary>
     <div class="plroles">
       <div class="row plmyroles"><span class="small plk" data-tip="Alleen je vaste rollen tellen mee voor de bezetting.">Vaste rollen</span>
         <span class="chips">${mine.length ? mine.map(r => `<span class="plchip">${roleIcon(r)}${esc(r)}</span>`).join('') : '<span class="small">nog geen</span>'}</span>
@@ -226,7 +232,7 @@ function drawHead() {
         <button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="Al je antwoorden vanaf vandaag in één keer bevestigen, ook die van lang geleden (de band ziet dat niet als wijziging)">${icon('check')} Mijn rooster bevestigen</button>
         <span class="small" id="plConfAt">${plan.my_confirmed ? `laatst bevestigd ${esc(ago(nowMs() - plan.my_confirmed * 1000))}` : 'nog nooit in één keer bevestigd'}</span>
       </div>
-    </div>${notesHtml()}`;
+    </div></details>${notesHtml()}`;
   document.title = `Planner · Akkoord`;
 }
 function notesHtml() {
@@ -633,7 +639,11 @@ export function initPlanner() {
   $('plLegend').innerHTML = `<span class="pp ok"><span class="cnt">3/3</span></span> compleet · <span class="pp" style="--lv:50%"><span class="cnt">2/4</span></span> hoe voller, hoe meer kunnen (misschien telt half) ·
     <span class="a-kan">${icon('check')}</span> kan · <span class="a-misschien">${icon('maybe')}</span> misschien · <span class="a-niet">${icon('x')}</span> kan niet · leeg: nog geen antwoord (een telling staat er pas als iemand kan). · <span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> gewijzigd sinds je vorige bezoek (stip: door een ander in de laatste 3 dagen) · <span class="pp stale" style="--lv:0%"><span class="cnt">1/4</span></span> jouw antwoord is lang niet bevestigd · <span class="me a-misschien auto">${icon('maybe')}</span> automatisch, uit je andere band (bezet) ·
     <span class="evb lg st-voorstel"><i>Voorstel</i></span> <span class="evb lg st-optie"><i>Optie</i></span> <span class="evb lg">Bevestigd</span> <span class="evb lg st-geschrapt"><i>Geschrapt</i></span> afspraken. Tik een dagdeel om je antwoord te wisselen: leeg, kan, misschien, kan niet, weer leeg (rechtsklik: terug naar het vorige; met het toetsenbord: pijltjes en spatie); tik de datum voor details en plannen. Rechtsklik op de geselecteerde dag of Esc sluit hem.`;
-  $('plHead').addEventListener('toggle', e => { const d = e.target as HTMLElement; if (d.matches?.('details.plchg')) chgOpen = (d as HTMLDetailsElement).open }, true);
+  $('plHead').addEventListener('toggle', e => {
+    const d = e.target as HTMLDetailsElement;
+    if (d.matches?.('details.plchg')) chgOpen = d.open;
+    if (d.matches?.('details.plrolesd') && !matchMedia('(min-width:701px)').matches) rolesOpen = d.open;
+  }, true);
   $('plHead').addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;

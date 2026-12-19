@@ -536,7 +536,8 @@ link to the shared space.
   whoever may edit the event (a lid, or the invaller who planned it), once a
   day per day part; each person who has not answered gets one ordinary
   notice. On a phone *Wijzigingen sinds je vorige bezoek* folds to one line
-  ("9 wijzigingen · Gezien").
+  ("9 wijzigingen · Gezien") and the roles and *Mijn rooster* rows to one
+  line *Rollen en rooster*, so the grid starts above the fold.
 - **Event states.** Planning an event picks *Voorstel*, *Optie* or *Bevestigd*
   (default). The event card shows the state as a chip and offers the moves from
   it: voorstel → *Optie nemen* / *Bevestigen* / *Schrappen*; optie →
