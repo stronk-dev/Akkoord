@@ -214,6 +214,8 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: see('Actieve links') }),
     J('leider-bandpage', 'leider', 'rare', 'desk', 'Edit what others see of us (band page)', { home: 'Band → Bandpagina', now: 'Band → Profiel (lower half)',
       steps: [nav('band')], alts: [[nav('band'), tap('[data-tab=bandpagina]')]], goal: see('Openbare bandpagina') }),
+    J('leider-bandphoto', 'leider', 'rare', 'desk', 'Put our group photo on the band page', { home: 'Band → Bandpagina → the pencil on the page itself', now: 'no band photo (only a logo)', act: true,
+      steps: [nav('band'), tap('[data-tab=bandpagina]'), tap('#overdeband [data-bp=edit][data-blk=hero]')], goal: '[data-bp=photo]' }),
     J('leider-release', 'leider', 'rare', 'desk', 'Release a take to the public', { home: 'Opnames → take → Uitbrengen…', act: true,
       steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' }), tap({ sel: '.rl-t[data-id]:not(.rl-rec) .rl-tn', in: '.view.active' }), tap('[data-a=more]', { opener: true })], goal: '[data-a=release]' }),
     J('leider-releases', 'leider', 'monthly', 'desk', 'What did we release, how many follow us?', { home: 'Band → Bandpagina → Uitgaven', now: 'Band → Profiel → Uitgaven',

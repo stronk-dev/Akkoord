@@ -4,8 +4,8 @@
 //                                         #ledenlijst, #uitnodigen (invite, active links, Iemand zoeken),
 //                                         #afspraken (Bandafspraken) and #leerlijst (lineup.ts)
 //   /band/bandpagina         Bandpagina   everything others see: #kanaal (the way to the band's channel,
-//                                         kanaal.ts), #uitgaven (releases.ts), #overdeband (logo, bio), the
-//                                         band page (bandpage.ts) and #gevonden (bandgids, repertoire overlap,
+//                                         kanaal.ts), #uitgaven (releases.ts), the band page edited in
+//                                         place (bandpage.ts; #overdeband is its hero: logo, photo, bio) and #gevonden (bandgids, repertoire overlap,
 //                                         Boekbaar); the monthly parts first
 //   /band/pot                Pot          the band's money as a ledger (pot.ts; lid and invaller)
 //   /band/podium             Podium       stage plot and input list (plot.ts; lid and invaller)
@@ -37,8 +37,6 @@ import { bandRepertoire } from './repertoire.ts';
 import { bandPlanPane, planLine } from './bandplan.ts';
 import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
-import { uploadPicture, TYPES } from './profile.ts';
-import { takePhoto, captureInput, takeButton } from './camera.ts';
 import { showBandPage, initBandPage, fillFacts, fillState } from './bandpage.ts';
 import { showOwnReleases, initOwnReleases } from './releases.ts';
 import { showPot } from './pot.ts';
@@ -74,10 +72,8 @@ const withTab = (t: BandTab) => location.pathname.replace(/\/band(\/[a-z]+)?\/?$
 let members: Member[] = [];
 let band: Band | null = null;
 let tab: BandTab = 'overzicht';
-let editing = false;
 let section = ''; // the section to scroll to once its tab has loaded (kroniek, afspraken, leerlijst)
 let kronAll = false; // the whole Kroniek, not only the latest entries
-let draftBio: string | null = null; // the bio being edited survives redraws (a logo upload)
 const NEW_DAYS = 14; // members who joined this recently get a "nieuw" badge
 const open = () => $('vBand').classList.contains('active');
 
@@ -284,13 +280,6 @@ function header(me: NonNullable<typeof app.me>) {
     </nav>`;
 }
 
-/** The logo and its buttons in the edit form (redrawn alone after an upload: the bio being typed stays). */
-function logoRow(b: Band) {
-  return `<div class="row blogorow">${bandLogo(b, 64)}<span class="blogobtns"><button type="button" class="sm" data-b="logo">${icon('upload')} ${b.logo ? 'Ander logo of foto' : 'Logo of foto kiezen'}</button>
-        ${takeButton('data-b="takelogo" data-tip="Met de camera van dit apparaat, bijvoorbeeld een bandfoto"')}
-        ${b.logo ? '<button type="button" class="sm" data-b="rmlogo">Weghalen</button>' : ''}</span><input type="file" id="bLogoFile" accept="${TYPES.join(',')}" hidden>${captureInput('bLogoCam', 'environment')}</div>`;
-}
-
 /** The band's own channel lives on its scene page (kanaal.ts); this is the way there. */
 const channelPath = (me: NonNullable<typeof app.me>) => `/scene/bands/${me.workspace.id}`;
 
@@ -311,24 +300,6 @@ function overviewPane(me: NonNullable<typeof app.me>) {
 }
 
 /** Bandpagina → Over de band: logo and bio, and the form to change them. */
-function aboutPane() {
-  const b = band;
-  if (editing && b) return `<form id="bEdit" class="accountBox">
-      <b>Over de band bewerken</b>
-      ${logoRow(b)}
-      <p class="small">PNG, JPEG of WebP, of een foto met de camera; wordt vierkant verkleind. Zonder logo tonen we de beginletters van de band.</p>
-      <label class="small" for="bBio">Over de band</label>
-      <textarea id="bBio" maxlength="600" rows="4" placeholder="Wie zijn jullie, wat spelen jullie, waar?">${esc(draftBio ?? b.bio)}</textarea>
-      <!-- directory branch: Plaats, Stijl, "vindbaar in de bandgids" go here -->
-      <div class="bslot" data-slot="directory-edit" hidden></div>
-      <div class="row"><button class="pri">Opslaan</button><button type="button" data-b="noedit">Annuleren</button></div>
-    </form>`;
-  const name = b?.name ?? app.me?.workspace.name ?? '';
-  return `<div class="babout">${b ? bandLogo(b, 64) : ''}<div class="grow"><p class="small">Het logo en het stukje over de band, voor de bandgids, ruimtes met andere bands en de bandpagina.</p>
-      ${b?.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">Nog niets over ${esc(name)} geschreven.</p>`}
-      <div class="row"><button data-b="edit">${icon('pencil')} Bewerken</button></div></div></div>`;
-}
-
 /** Leden: what waits, the members, inviting and finding, then Afspraken and Leerlijst (own sections). */
 function ledenPane(me: NonNullable<typeof app.me>) {
   const lid = tier() === 'lid';
@@ -446,13 +417,11 @@ function draw() {
         <nav class="jlinks lnjump" aria-label="Naar een deel van Bandpagina">
           <a class="btn sm" href="/band/bandpagina#kanaal">Kanaal</a>
           <a class="btn sm lidonly" href="/band/bandpagina#uitgaven">Uitgaven</a>
-          <a class="btn sm" href="/band/bandpagina#overdeband">Over de band</a>
-          <a class="btn sm" href="/band/bandpagina#bPageBox">Op de bandpagina</a>
+          <a class="btn sm" href="/band/bandpagina#bPageBox">Pagina bewerken</a>
           <a class="btn sm" href="/band/bandpagina#gevonden">Gevonden worden</a>
         </nav>
         <section id="kanaal" class="bsec" aria-labelledby="kanaalH"></section></div>
       <section id="uitgaven" class="bpane bsec" hidden></section>
-      <section id="overdeband" class="bpane bsec" aria-labelledby="overdebandH"><h3 id="overdebandH">${icon('mic')} Over de band</h3><div id="bAbout"></div></section>
       <div id="bPageBox" class="bpane"></div>
       <section id="gevonden" class="bpane bsec" aria-labelledby="gevondenH"><h3 id="gevondenH">${icon('search')} Gevonden worden</h3>
         <p class="small">Hoe andere bands en organisatoren jullie vinden op deze server.</p>
@@ -466,19 +435,16 @@ function draw() {
     initBandPage($('bPageBox'));
     initOwnReleases($('uitgaven'));
   }
-  const ta = document.getElementById('bBio') as HTMLTextAreaElement | null;
-  draftBio = editing && ta ? ta.value : editing ? draftBio : null;
   put($('bHeadBox'), header(me));
   fillFacts();
   fillState();
   put($('bProf'), overviewPane(me));
   put($('kanaal'), kanaalPane(me));
-  if (!(editing && $('bAbout').querySelector('#bEdit textarea:focus'))) put($('bAbout'), aboutPane());
   put($('bLeden'), ledenPane(me));
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow());
   put(document.getElementById('bgToegang'), tier() === 'lid' ? secondLidRow() : '');
-  for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'overdeband'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
   $('uitgaven').hidden = tab !== 'bandpagina' || tier() !== 'lid'; // the band's releases (releases.ts)
   if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
@@ -688,15 +654,6 @@ export function initBand() {
     if (uf && t.closest('[data-until-clear]')) { saveUntil(+uf.dataset.untilForm!, '', 'aanhang'); return }
     const a = t.closest<HTMLElement>('[data-b]')?.dataset.b;
     if (a === 'stats') { goStats(); return }
-    if (a === 'edit' || a === 'noedit') { editing = a === 'edit'; draw(); if (editing) $('bBio')?.focus(); return }
-    if (a === 'logo') { $<HTMLInputElement>('bLogoFile').click(); return }
-    if (a === 'takelogo') { takePhoto({ input: $<HTMLInputElement>('bLogoCam'), facing: 'environment', title: 'Bandfoto maken', done: saveLogo, pick: () => $<HTMLInputElement>('bLogoFile').click() }); return }
-    if (a === 'rmlogo') {
-      const r = await api('DELETE', '/api/band/logo');
-      if (!r.ok) { toast('Weghalen lukte niet.', 5000, 'shake'); return }
-      if (band) band = { ...band, logo: 0 };
-      draw(); emit('band');
-    }
   });
   root.addEventListener('submit', async e => {
     const f = e.target as HTMLFormElement;
@@ -706,9 +663,6 @@ export function initBand() {
       return;
     }
     if (f.id === 'tProfile') { e.preventDefault(); await saveDirectory(f); return }
-    if (f.id !== 'bEdit') return;
-    e.preventDefault();
-    if (await saveBand({ bio: $<HTMLTextAreaElement>('bBio').value })) { editing = false; draw(); toast('Bandprofiel opgeslagen.', 3000, 'nod') }
   });
   root.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement;
@@ -716,26 +670,15 @@ export function initBand() {
     if (t.name === 'invTier') { $('invUntil').hidden = t.value !== 'invaller'; return }
     if (t.name === 'secondLid') { saveSecondLid(t.value === '1'); return }
     if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
-    if (t.id === 'bLogoFile' || t.id === 'bLogoCam') {
-      const f = t.files?.[0]; t.value = '';
-      if (f) await saveLogo(f);
-    }
   });
-  async function saveLogo(f: File) {
-    const j = await uploadPicture(f, '/api/band/logo');
-    if (!j) return;
-    if (band) band = { ...band, logo: j.logo };
-    draw(); emit('band');
-    const row = document.querySelector('#bEdit .blogorow');
-    if (row && band) row.outerHTML = logoRow(band);
-    toast('Logo opgeslagen.', 3000, 'nod');
-  }
   onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load().then(lineupPane) });
   onLive(e => {
     const plan = document.querySelector<HTMLElement>('#bConf [data-slot="plan-settings"][data-bound]');
     if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members' || e.topic === 'recordings' || e.topic === 'media') && plan && open() && tab === 'instellingen') bandPlanPane(plan).then(planValue);
   });
   on('band', () => { if (open()) lineupPane() });
+  // The band page's hero (bandpage.ts) changed the bio, logo or photo: the header follows.
+  on('band', () => { if (open() && tab === 'bandpagina') void api<Band>('GET', '/api/band').then(r => { if (r.ok && app.me) { band = r.j; put($('bHeadBox'), header(app.me)); fillFacts() } }) });
   onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l && !l.querySelector('[data-armed],[data-until-form]')) l.innerHTML = memberRows(app.me.id) } });
   on('profile', () => { if (open()) load() });
   // A typed or followed section anchor on the Band page (#kroniek, #afspraken, #plan, …): that section's tab, scrolled there.
@@ -743,6 +686,6 @@ export function initBand() {
     if (t !== tab) history.replaceState(null, '', withTab(t) + location.search + location.hash);
     showBand(t);
   });
-  on('me', () => { members = []; band = null; editing = false; if (open()) showBand(/\/band\/statistiek\/?$/.test(location.pathname) ? 'statistiek' : tab); else draw() });
+  on('me', () => { members = []; band = null; if (open()) showBand(/\/band\/statistiek\/?$/.test(location.pathname) ? 'statistiek' : tab); else draw() });
   draw();
 }

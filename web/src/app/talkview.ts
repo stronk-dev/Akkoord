@@ -398,7 +398,7 @@ export async function directorySettings(el: HTMLElement) {
     <div class="actions"><button class="pri">Bewaren</button></div></form>`;
 }
 
-/** Save the band's listing in the bandgids (Scene → Bands, and Band → Bandpagina). */
+/** Save the band's listing in the bandgids (Band → Bandpagina → Gevonden worden). */
 export async function saveDirectory(f: HTMLFormElement) {
   const val = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
   const r = await api('PUT', '/api/directory/profile', { listed: (f.elements.namedItem('listed') as HTMLInputElement).checked, city: val('city'), style: val('style'), about: val('about') });
@@ -433,7 +433,7 @@ async function showNewSpace(main: HTMLElement) {
       <h3>Staat de band er niet tussen?</h3>
       <p class="small">Maak de ruimte en stuur iemand van die band een uitnodigingslink (één keer te gebruiken, 14 dagen geldig).</p>
       <p><button data-a="newspace">${icon('plus')} Ruimte maken met een uitnodigingslink</button></p>
-      <p class="small">Alle bands, jullie eigen vermelding en wie je blokkeerde: <a href="/scene/bands">Scene → Bands</a>.</p>
+      <p class="small">Alle bands en wie je blokkeerde: <a href="/scene/bands">Scene → Bands</a>. Jullie eigen vermelding: <a href="/band/bandpagina#bandgids">Band → Bandpagina</a>.</p>
     </div>`;
   const q = main.querySelector<HTMLInputElement>('#tNewSpQ');
   if (q) q.oninput = () => { const t = q.value.trim().toLowerCase(); for (const li of main.querySelectorAll<HTMLElement>('#tNewSpDir li')) li.hidden = !!t && !li.dataset.q!.includes(t) };
@@ -463,7 +463,7 @@ async function showBands(main: HTMLElement) {
       ${badgeKeys.length ? `<div class="tkfilter" id="tDirFilter"><label><input type="checkbox" data-a="dirsort"${dirSort ? ' checked' : ''}> Officieel eerst</label>
         <label>Badge <select data-a="dirbadge"><option value="">Alle bands</option>${badgeKeys.map(([k, l]) => `<option value="${esc(k)}"${dirBadge === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>` : ''}
       <div id="dirViews"></div><ul class="tkcards" id="tDir">${shown.map(p => `<li data-band="${p.band}"${p.contact ? ' data-contact="1"' : ''}><span class="grow"><b>${esc(p.name)}</b> ${badgePills(p.badges)} ${p.contact ? `<span class="small"><b>Contact met beheer</b>: de beheerders van deze server</span>` : `<span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>`}${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span><span class="acts">${act(p)}${p.contact ? '' : `<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="Blokkeren" data-tip="Blokkeren">${icon('block')}</button>`}</span></li>`).join('') || '<li class="small">Nog geen andere bands in de gids.</li>'}</ul>
-      <h3>Onze vermelding</h3><div id="tDirProfile"></div>
+      <h3>Onze vermelding</h3><p class="small" id="tDirProfile">Hoe jullie in de bandgids staan, zet je onder <a href="/band/bandpagina#bandgids" id="tDirLink">Band → Bandpagina → Gevonden worden</a>, naast de rest van wat anderen van de band zien.</p>
       ${blocks.length ? `<h3>Geblokkeerd</h3><ul class="tkcards">${blocks.map(x => `<li><span class="grow">${esc(x.name)}</span><span class="acts"><button class="sm" data-a="unblock" data-band="${x.band}">Deblokkeren</button></span></li>`).join('')}</ul>` : ''}
     </div>`;
   const locations = shown.map(p => {
@@ -474,7 +474,6 @@ async function showBands(main: HTMLElement) {
   viewSwitch($('dirViews'), locations, (_, region) => {
     $('tDir').querySelectorAll<HTMLElement>('li[data-band]').forEach((li,i) => { li.hidden = !!region && locations[i]?.region !== region });
   });
-  directorySettings($('tDirProfile'));
 }
 
 /** Another band's page: reached from "Bezet bij …" in the planner (a person
@@ -780,6 +779,8 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
     if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> wil ${t} aan jouw band overdragen, met jou als moderator. Neem je het aan?`;
     return `Jullie band beheert nu ${t}. Kies gerust zelf de moderatoren.`;
   },
+  // A visitor's question from the public band page (publicquestion.go): never the visitor's name or text.
+  vraag: n => `<b>Een vraag via jullie bandpagina</b> in ${esc(n.conv_title || 'Algemeen')}`,
   approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> wil dat één lid weer genoeg is voor nieuwe leden en invallers: keur je het goed?` : n.joining && n.tier === 'aanhang' ? `<b>${esc(n.subject)}</b> wil aanhang worden (via de bandpagina): keur je het goed?` : `<b>${esc(n.subject)}</b> ${n.joining ? 'wil erbij als' : 'wordt'} ${esc((n.tier === 'invaller' ? 'invaller' : 'lid'))}: keur je het goed?${n.by ? ` (gevraagd door ${esc(n.by)})` : ''}`,
 };
 // Scene notices (social events, scene.ts): your RSVP moved, an event you go to moved or was cancelled, a request to host, the weekly digest.
