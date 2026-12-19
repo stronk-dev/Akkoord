@@ -10,6 +10,36 @@ Existing instruments all stay on *Vast* until changed. An instrument symbol
 identifies the part beside the member portrait or initials. The names, offer
 and availability remain readable without the symbol.
 
+## The band's way of working · 19 December 2026
+
+Akkoord is not a box of tools. It follows one loop that every band goes
+through with a song, and every screen should say where you are in it and what
+comes next. A control that serves no step of this loop is a candidate to go.
+
+| Step | Song status | What the band does | Where |
+|---|---|---|---|
+| 1. Kiezen | Suggestie | Someone proposes a song; the band talks and decides. | Liedjes, Overleg (Beslissen) |
+| 2. Uitzoeken | Uitzoeken | Make the sheet (import, Aanvullen, Bronnen), pick the key, decide who plays what. | The song: Bewerken, Bronnen, Bezetting |
+| 3. Oefenen | Oefenen | At home: work list, Meespelen, leerlijst. Together: rehearsals in the Planner. | Oefenen, Planner |
+| 4. Klaar | Klaar | The song is in the band's repertoire. | Liedjes |
+| 5. Spelen | Klaar | A gig is planned, a setlist made, the song played from the stage. | Planner, Setlijsten, Podium |
+| 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
+
+Around the loop: Band (who is in it, roles), Overleg (talking), Scene and the
+band page (the outside world). Vandaag answers one question only: what is the
+next step in the loop for me, today.
+
+Rules that follow from it:
+- **The status is the loop position**, so it is the first thing on a song, in
+  its menu and on its row, settable in one tap.
+- **Actions are grouped by step**, not listed flat: spelen and oefenen,
+  voorbereiden, plannen, delen, beheren.
+- **What a member sees first follows their part in the loop**: a drummer
+  needs the setlist, the tempo and the takes before grips and tunings. Nothing
+  is removed; the rest folds behind one Meer in its group.
+- **Tools serve a step.** Grepen and the drill are tools of steps 2 and 3,
+  reached from the song and from Oefenen.
+
 ## Song jobs and playback modes · 17 December 2026
 
 **The song bar (U56 B3).** On a wide screen it is two rows. The first is
