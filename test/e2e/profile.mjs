@@ -10,6 +10,7 @@ import { listenShots, MAKE_WAV } from './listenshots.mjs';
 // Another band (signed in) sees the band page with the pinned take. The Muzikantkaart: off by default,
 // opted in under Ik → Muzikantkaart, visible to another band's member under Bands zoeken, gone when off;
 // initials until "Foto tonen" is ticked, then the member picture through the card's own route.
+// A public post (U47) shows under Berichten, on its own page without script and in the feed, never with replies.
 // usage: node test/e2e/profile.mjs <baseURL> <invite (new band)> <invite2 (same band, direct)> <invite3 (another band)>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, INV3] = process.argv.slice(2);
@@ -186,6 +187,27 @@ try {
   const ics = await V.ev(`return await (await fetch('${url}/agenda.ics')).text()`);
   check(/BEGIN:VEVENT/.test(ics) && /Café De Kroeg/.test(ics) && !/Geheime/.test(ics), 'the public .ics has the gig, not its note');
 
+  // ----- a public post (U47): on the page under Berichten, its own page, the feed; never replies or song text -----
+  await A.send('Page.bringToFront');
+  const lyr = await A.ev(req('POST', '/api/band/posts', { body: 'Meezingen: ' + LYRIC, audience: 'public' }));
+  check(lyr.status === 400 && lyr.j?.lyrics, 'a public post with a line of a song is refused', lyr);
+  const pp = await A.ev(req('POST', '/api/band/posts', { body: 'Zaterdag spelen we in Café De Kroeg.\nKom langs!', audience: 'public', replies: 'on' }));
+  check(pp.status === 201 && pp.j?.public === `${url}/bericht/${pp.j.id}`, 'the post has its public page', pp);
+  await B.send('Page.bringToFront');
+  check((await B.ev(req('POST', `/api/convs/${pp.j.id}/messages`, { text: 'Ik neem de buren mee' }))).status === 201, 'a reply in the app');
+  await visit(V, url);
+  check(await V.ev(`const b=document.getElementById('berichten');return !!b&&/Café De Kroeg/.test(b.textContent)&&!!b.querySelector('a[href="${url}/bericht/${pp.j.id}"]')&&!!document.querySelector('link[type="application/rss+xml"]')`), 'Berichten on the public page, with a link and the feed');
+  await V.ev(`document.querySelector('#berichten a[href$="/bericht/${pp.j.id}"]').click()`);
+  await V.until(`return location.pathname.endsWith('/bericht/${pp.j.id}')&&document.readyState==='complete'`, 8000);
+  check(await V.ev(`return /Kom langs!/.test(document.getElementById('body')?.textContent||'')&&!document.querySelector('script')&&!/buren/.test(document.body.textContent)&&document.getElementById('author').textContent==='Profielband'&&document.getElementById('melden').getAttribute('href')==='/melden?u=${url}/bericht/${pp.j.id}'`), 'the post page: the text, the band, Melden; no script, no reply');
+  for (const w of [1440, 390]) {
+    await V.size(w, w === 390 ? 844 : 1000);
+    check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth`), 'the public post fits at ' + w);
+    if (SHOTS) { await sleep(120); await V.shot(`${SHOTS}/public-post-${w}.png`) }
+  }
+  const feed = await V.ev(`return await (await fetch('${url}/feed.rss')).text()`);
+  check(/<guid[^>]*>post-/.test(feed) && /Zaterdag spelen we in Café De Kroeg\.<\/title>/.test(feed) && !/buren/.test(feed) && !feed.includes(LYRIC), 'the feed has the post, not its reply', feed.slice(0, 600));
+
   // ----- another band, signed in: the band page with the pinned take -----
   await A.ev(req('PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'folk', about: '' }));
   const X = await newPage(BASE);
@@ -271,6 +293,7 @@ try {
   check(await A.until(`return !document.getElementById('bpUrl')`), 'the public page is off');
   await visit(V, url);
   check(await V.ev(`return (await fetch(location.href)).status`) === 404 && /bestaat niet/.test(await V.ev(`return document.body.textContent`)), 'signed out, /p/{slug} is now 404');
+  check(await V.ev(`return (await fetch('${url}/bericht/${pp.j.id}')).status`) === 404, 'and so is the public post');
 
   // ----- from the take itself: its menu in Opnames -----
   await A.go(`/opnames/${take.id}`);

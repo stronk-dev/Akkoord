@@ -10,6 +10,34 @@
     ]
   },
   {
+    "id": "2026-12-19-avond-verlopen",
+    "date": "2026-12-19",
+    "title": "Oude avondaanvragen ruimen zichzelf op",
+    "items": [
+      "Een avondaanvraag die voorbij is, verliest 90 dagen na de avond vanzelf de naam en het telefoonnummer van de organisator. Bands die reageerden zien dan “Verlopen; gegevens gewist”; jullie optreden en gage blijven staan."
+    ]
+  },
+  {
+    "id": "2026-12-19-aanvraag-verwijderen",
+    "date": "2026-12-19",
+    "title": "Een avondaanvraag zelf verwijderen",
+    "items": [
+      "Wie via Avond aanvragen bands zocht, kan de aanvraag nu zelf verwijderen. Eerst staat er wat er weggaat: naam, organisatie, telefoonnummer, wensen en de code.",
+      "Bands die al reageerden zien dan “Verwijderd door de organisator”, en een avond die nog moest komen gaat niet door.",
+      "Haalt een lid een vraag via de bandpagina weg, dan zijn de naam en het contact van de bezoeker echt weg, ook uit de opslag."
+    ]
+  },
+  {
+    "id": "2026-12-19-openbare-berichten",
+    "date": "2026-12-19",
+    "title": "Berichten voor iedereen",
+    "items": [
+      "Een bericht in jullie Kanaal kan nu ook voor iedereen zijn, ook zonder account. Het staat dan op jullie openbare bandpagina onder Berichten, met een eigen pagina om te delen.",
+      "Wie jullie volgt in een RSS-lezer of podcast-app krijgt die berichten er ook bij. Reacties blijven binnen Akkoord, en tellers zijn er nergens.",
+      "Staat er een regel uit een van jullie liedjes in, dan plaatst Akkoord het niet openbaar: songteksten blijven binnen de band."
+    ]
+  },
+  {
     "id": "2026-12-19-aanvullen-bronnen",
     "date": "2026-12-19",
     "title": "Aanvullen: akkoorden of tekst erbij",

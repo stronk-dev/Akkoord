@@ -39,8 +39,8 @@ func TestChannelPosts(t *testing.T) {
 	if code := a.do("POST", "/api/band/posts", map[string]any{"body": strings.Repeat("a", 2001)}, nil); code != 400 {
 		t.Fatalf("a post of 2001 characters = %d", code)
 	}
-	if code := a.do("POST", "/api/band/posts", map[string]any{"body": "x", "audience": "public"}, nil); code != 400 {
-		t.Fatalf("a public post before the public pages = %d", code)
+	if code := a.do("POST", "/api/band/posts", map[string]any{"body": "x", "audience": "iedereen"}, nil); code != 400 {
+		t.Fatalf("an unknown audience = %d", code)
 	}
 
 	fans := f.post(t, map[string]any{"body": "Zaterdag oefenen we open, neem je vrienden mee.", "audience": "aanhang", "as_band": true})
