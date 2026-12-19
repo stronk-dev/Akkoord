@@ -1,0 +1,236 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+func beginKinds(b *startBegin) string {
+	if b == nil {
+		return "<nil>"
+	}
+	var k []string
+	for _, r := range b.Rows {
+		k = append(k, r.Kind)
+	}
+	return b.Kind + ":" + strings.Join(k, ",")
+}
+
+// The row rules of Begin hier (UX §4ad): who gets which row, and that each
+// goes once its job is done.
+func TestBeginRows(t *testing.T) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.Local)
+	band := store.MyBand{Slug: "de-demoband", Name: "De Demoband", Tier: store.TierLid}
+	week1 := func() store.BeginFacts {
+		return store.BeginFacts{Joined: now.AddDate(0, 0, -2), BandCreated: now.AddDate(-1, 0, 0), Tier: store.TierLid, Others: 5, Songs: 9, Klaar: 7, Events: 4,
+			Ask:  &store.BeginAsk{Event: 7, Day: "2026-12-23", Part: "avond", Start: "19:30", State: "voorstel"},
+			Gig:  &store.BeginGig{Event: 8, Day: "2026-12-25", Place: "De Muziekkamer", Setlist: 3, Name: "Live aan de kade", Songs: 7},
+			Take: &store.BeginTake{ID: 11, Day: "2026-12-17", Kind: "repetitie", Unread: true}}
+	}
+	cases := []struct {
+		name string
+		f    func(f *store.BeginFacts)
+		want string
+	}{
+		{"newcomer: planner, the set, the last rehearsal, in loop order", func(f *store.BeginFacts) {}, "newcomer:begin_planner,begin_set,begin_take"},
+		{"answered in the planner", func(f *store.BeginFacts) { f.Ask = nil }, "newcomer:begin_set,begin_take"},
+		{"opened the setlist", func(f *store.BeginFacts) { f.Gig.Seen = true }, "newcomer:begin_planner,begin_take"},
+		{"heard the recording", func(f *store.BeginFacts) { f.Take.Unread = false }, "newcomer:begin_planner,begin_set"},
+		{"all done: an empty newcomer group", func(f *store.BeginFacts) { f.Ask, f.Gig, f.Take = nil, nil, nil }, "newcomer:"},
+		{"invaller is a newcomer too", func(f *store.BeginFacts) { f.Tier = store.TierInvaller }, "newcomer:begin_planner,begin_set,begin_take"},
+		{"after 14 days nothing", func(f *store.BeginFacts) { f.Joined = now.AddDate(0, 0, -15) }, "<nil>"},
+		{"aanhang never", func(f *store.BeginFacts) { f.Tier = store.TierAanhang }, "<nil>"},
+		{"founder of an empty band: invite, songs, first rehearsal", func(f *store.BeginFacts) {
+			f.Founder, f.BandCreated, f.Others, f.Songs, f.Events = true, now.AddDate(0, 0, -1), 0, 0, 0
+		}, "founder:begin_invite,begin_songs,begin_plan"},
+		{"founder: someone joined, songs in", func(f *store.BeginFacts) {
+			f.Founder, f.BandCreated, f.Others, f.Songs, f.Events = true, now.AddDate(0, 0, -1), 1, 3, 0
+		}, "founder:begin_plan"},
+		{"founder: an old band gets no setup rows", func(f *store.BeginFacts) {
+			f.Founder, f.Others, f.Songs, f.Events = true, 0, 0, 0
+		}, "<nil>"},
+		{"founder as invaller: no setup rows", func(f *store.BeginFacts) {
+			f.Founder, f.BandCreated, f.Tier, f.Others = true, now.AddDate(0, 0, -1), store.TierInvaller, 0
+		}, "<nil>"},
+	}
+	for _, c := range cases {
+		f := week1()
+		c.f(&f)
+		b, _ := beginRows(f, band, now)
+		if got := beginKinds(b); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+
+	// The planner row: a question, waits for your answer, answered in place.
+	b, _ := beginRows(week1(), band, now)
+	p := b.Rows[0]
+	if p.Title != "Kun je op wo 23 dec?" || p.Hint != "Voorstel voor een repetitie 19:30 · wacht op je antwoord" || p.Avail == nil || p.Avail.Day != "2026-12-23" || p.Avail.Part != "avond" || p.Href != "/planner/2026-12?event=7" || p.Group != band.Slug {
+		t.Fatalf("planner row = %+v", p)
+	}
+	if s := b.Rows[1]; s.Title != "De set voor vr 25 dec" || s.Hint != "Live aan de kade · 7 liedjes" || s.Href != "/setlijsten/3" {
+		t.Fatalf("set row = %+v", s)
+	}
+	if h := b.Rows[2]; h.Title != "Luister de repetitie van do 17 dec terug" || h.Href != "/opnames/11" || b.take != 11 {
+		t.Fatalf("take row = %+v", h)
+	}
+	f := week1()
+	f.Ask.State = "bevestigd"
+	if b, _ := beginRows(f, band, now); b.Rows[0].Hint != "Repetitie 19:30 · wacht op je antwoord" {
+		t.Fatalf("confirmed rehearsal hint = %q", b.Rows[0].Hint)
+	}
+
+	// Zo staat de band ervoor: only without roles, one line per fact.
+	_, st := beginRows(week1(), band, now)
+	if st == nil || len(st.Lines) != 3 || st.Lines[0].Text != "9 liedjes, 7 klaar om te spelen" || st.Lines[1].Text != "Volgende optreden vr 25 dec in De Muziekkamer · setlijst Live aan de kade" ||
+		st.Lines[2].Text != "Laatste opname: de repetitie van do 17 dec" {
+		t.Fatalf("band state = %+v", st)
+	}
+	f = week1()
+	f.HasRoles = true
+	if _, st := beginRows(f, band, now); st != nil {
+		t.Fatalf("with roles, Gemist speaks for itself: %+v", st)
+	}
+}
+
+// The composer: the roles row moves into Begin hier, the Kop welcomes, and
+// Nieuw om te horen steps aside when it opens the same recording.
+func TestComposeBegin(t *testing.T) {
+	now := time.Now()
+	band := store.MyBand{Slug: "b", Name: "De Demoband", Tier: store.TierLid}
+	f := store.BeginFacts{Joined: now, BandCreated: now.AddDate(-1, 0, 0), Tier: store.TierLid, Others: 3,
+		Take: &store.BeginTake{ID: 5, Day: now.Format("2006-01-02"), Unread: true}}
+	begin, _ := beginRows(f, band, now)
+	out := &startOut{Shape: "full", Begin: begin, NewTakes: &startNewTakes{Slug: "b", Count: 1, Latest: 5},
+		Todo: []startTodo{{Kind: "roles", Group: "b", Band: "De Demoband"}, {Kind: "recovery"}, {Kind: "roles", Group: "other"}},
+		Next: []store.MyEvent{}, Learn: &startLearn{Slug: "b", Total: 2}}
+	out.Kop = startKop{Text: "Drie dingen wachten op je.", Kind: "waiting"}
+	ws := composeWidgets(out, startFacts{now: now, full: []store.MyBand{band}})
+	var ids []string
+	var rows []startTodo
+	for _, w := range ws {
+		ids = append(ids, w.ID)
+		if w.ID == "begin" {
+			rows = w.Data.(map[string]any)["rows"].([]startTodo)
+		}
+		if w.ID == "todo" {
+			for _, r := range w.Data.(map[string]any)["rows"].([]startTodo) {
+				if r.Kind == "roles" && r.Group == "b" {
+					t.Fatalf("the roles row stayed in Te doen")
+				}
+			}
+		}
+	}
+	if len(rows) != 2 || rows[0].Kind != "begin_take" || rows[1].Kind != "roles" {
+		t.Fatalf("Begin hier rows = %+v", rows)
+	}
+	all := strings.Join(ids, ",")
+	if strings.Contains(all, "takes") {
+		t.Fatalf("Nieuw om te horen repeats the Terugluisteren row: %s", all)
+	}
+	if out.Kop.Title != "Welkom in De Demoband" || out.Kop.Text != "Drie dingen om mee te beginnen." {
+		t.Fatalf("newcomer Kop = %+v", out.Kop)
+	}
+	// Begin hier before Voor jou (the account's own rows).
+	if strings.Index(all, "begin") > strings.Index(all, "account") && strings.Contains(all, "account") {
+		t.Fatalf("Begin hier below Voor jou: %s", all)
+	}
+
+	// A founder's rows sit above the recovery row too, and the Kop stays Vandaag.
+	f = store.BeginFacts{Founder: true, Joined: now, BandCreated: now, Tier: store.TierLid}
+	begin, _ = beginRows(f, band, now)
+	out = &startOut{Shape: "full", Begin: begin, Todo: []startTodo{{Kind: "recovery", Icon: "key", Title: "Bewaar je herstelcode"}}, Next: []store.MyEvent{}}
+	ws = composeWidgets(out, startFacts{now: now, full: []store.MyBand{band}})
+	ids = nil
+	for _, w := range ws {
+		ids = append(ids, w.ID)
+	}
+	if all := strings.Join(ids, ","); !strings.HasPrefix(all, "begin,") || !strings.Contains(all, "account") || out.Kop.Title != "" {
+		t.Fatalf("founder widgets = %s, Kop %+v", all, out.Kop)
+	}
+}
+
+// End to end through the API: a newcomer's rows go as the jobs get done; a
+// founder of an empty band gets the setup rows.
+func TestStartBegin(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Demoband")
+	sanne := joined(t, ts, st, ws, "Sanne")
+	slug := bandSlug(t, sanne, "De Demoband")
+
+	// The founder of an empty band: invite, songs, first rehearsal, above Voor jou.
+	v, raw := startOf(t, sanne, slug)
+	if got := beginOf(t, v); got != "begin_invite,begin_songs,begin_plan,roles" || !strings.HasPrefix(v.ids(), "begin,") {
+		t.Fatalf("founder: %s in %s (%s)", got, v.ids(), raw)
+	}
+
+	song, _ := mkSong(t, sanne, "Title: Nachtbus\n\n[Couplet]\nde laatste bus rijdt door de regen\n")
+	var sl struct{ ID int64 }
+	want(t, sanne.do("POST", "/api/setlists", map[string]any{"name": "Winter", "items": []any{map[string]any{"song": song}}}, &sl), 201)
+	gigDay := time.Now().AddDate(0, 0, 6).Format("2006-01-02")
+	want(t, sanne.do("POST", "/api/planner/events", map[string]any{"day": gigDay, "part": "avond", "kind": "optreden", "state": "bevestigd", "setlist": sl.ID}, nil), 201)
+	rehDay := time.Now().AddDate(0, 0, 4).Format("2006-01-02")
+	mkEvent(t, sanne, rehDay, "avond", "repetitie")
+	if v, _ := startOf(t, sanne, slug); beginOf(t, v) != "begin_invite,roles" {
+		t.Fatalf("founder after songs and a gig: %s", beginOf(t, v))
+	}
+
+	// Kees joins as lid: welcomed, the week-1 rows in loop order, roles last.
+	kees := newClient(t, ts.URL)
+	inviteAs(t, sanne, sanne, kees, "lid", "Kees")
+	v, raw = startOf(t, kees, slug)
+	if got := beginOf(t, v); got != "begin_planner,begin_set,roles" {
+		t.Fatalf("newcomer rows = %s (%s)", got, raw)
+	}
+	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Drie dingen om mee te beginnen." {
+		t.Fatalf("newcomer Kop = %+v", v.Kop)
+	}
+	if v.BandState == nil || len(v.BandState.Lines) < 2 {
+		t.Fatalf("no roles yet: Zo staat de band ervoor = %s", raw)
+	}
+	if v, _ := startOf(t, sanne, slug); beginOf(t, v) != "" {
+		t.Fatalf("someone joined: the founder's rows are done, got %s", beginOf(t, v))
+	}
+
+	// Each job done: the row goes.
+	want(t, kees.do("PUT", "/api/b/"+slug+"/planner/availability", map[string]any{"day": rehDay, "part": "avond", "answer": "kan"}, nil), 204)
+	want(t, kees.do("POST", "/api/b/"+slug+"/setlists/"+itoa(sl.ID)+"/seen", nil, nil), 204)
+	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "roles" {
+		t.Fatalf("after answering and opening the set: %s (%s)", beginOf(t, v), raw)
+	}
+	// Another band's setlist cannot be marked.
+	other, _ := st.CreateWorkspace(ctx, "Andere band")
+	pim := joined(t, ts, st, other, "Pim")
+	var osl struct{ ID int64 }
+	want(t, pim.do("POST", "/api/setlists", map[string]any{"name": "Elders", "items": []any{}}, &osl), 201)
+	want(t, kees.do("POST", "/api/b/"+slug+"/setlists/"+itoa(osl.ID)+"/seen", nil, nil), 204)
+	var n int
+	st.DB.QueryRow(`SELECT count(*) FROM setlist_seen WHERE setlist_id = ?`, osl.ID).Scan(&n)
+	if n != 0 {
+		t.Fatalf("a setlist of another band was marked seen")
+	}
+}
+
+func beginOf(t *testing.T, v startView) string {
+	t.Helper()
+	for _, w := range v.Widgets {
+		if w.ID == "begin" {
+			var d struct{ Rows []struct{ Kind string } }
+			if err := json.Unmarshal(w.Data, &d); err != nil {
+				t.Fatal(err)
+			}
+			var k []string
+			for _, r := range d.Rows {
+				k = append(k, r.Kind)
+			}
+			return strings.Join(k, ",")
+		}
+	}
+	return ""
+}

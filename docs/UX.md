@@ -3195,16 +3195,31 @@ Sizes use the shared helper of §4ac (`412 MB`, `4,9 GB`).
 ### Journeys
 
 **J1. A new member's first visit.** Vera accepts an invaller invite to De
-Wolven. She lands on the start page (`/` → Vandaag) with the hello toast.
-The Ik rail item carries a dot until opened once.
-- Vandaag's summary reads "Welkom! Drie dingen om te beginnen."
-- *Te doen → Voor jou* lists three rows:
-  - *Kies je rollen in De Wolven*;
-  - *Bewaar je herstelcode* ("Zonder herstelcode kom je er op een nieuw
-    apparaat niet meer in");
-  - *Inloggen zonder dit apparaat*.
-  Each row opens its home in Ik → Instellingen and disappears once done.
-  None is red.
+Wolven. Every invite, for every tier, lands on the start page (`/` →
+Vandaag) with the hello toast (U79). The Ik rail item carries a dot until
+opened once.
+- The Kop reads *Welkom in De Wolven* and "Vier dingen om mee te beginnen."
+- *A newcomer's Vandaag* (U79, built): for the first 14 days in a band the
+  person did not start, *Begin hier* names the week-1 jobs as steps of the
+  loop, each one tap to where it is done, each gone once done:
+  - *Kun je op wo 23 dec?* "Voorstel voor een repetitie 19:30 · wacht op je
+    antwoord", with *Kan* / *Kan niet* in place; the question opens the
+    planner day (Oefenen, together);
+  - *De set voor vr 25 dec* until the setlist was opened (Spelen);
+  - *Luister de repetitie van do 17 dec terug* until heard (Terugluisteren);
+  - *Kies je rollen in De Wolven* (moved here from Te doen).
+  What to learn is the *Leren voor* tile when she has a leerlijst: its own
+  tile with tick boxes, counted in the Kop, not repeated as a row.
+  *Nieuw om te horen* steps aside when it would open only the same
+  recording. Without roles, Gemist's empty line becomes *Zo staat de band
+  ervoor*: songs and Klaar, the next gig's setlist, the last recording.
+- *Voor jou* keeps the account's rows below Begin hier: *Bewaar je
+  herstelcode*, *Inloggen zonder dit apparaat*. None is red.
+- *A new band* (U79, built): the founder of a band in its first 30 days gets
+  Begin hier with *Nodig je bandleden uit* (Leden, the invite row), *Zet je
+  eerste liedjes erin* (Liedjes) and *Plan de eerste repetitie* (Planner),
+  above Voor jou, each gone once someone joined, a song is in, an event is
+  planned.
 - Ik → Overzicht shows who she is: "Vera · invaller in De Wolven". It has
   one *Mijn bands* tile and the account line "Nog 2 dingen te regelen ·
   Vandaag ›".
@@ -3962,7 +3977,7 @@ job: Vandaag is about now, Ik about you, Band about the band.
 |---|---|
 | Vandaag, things wait | "Morgen 21:30 speel je met De Wolven in Café De Ruif. Vier dingen wachten op je." |
 | Vandaag, nothing waits | "Niets dat op je wacht. Volgende keer: za 21 dec, repetitie met De Wolven." |
-| Vandaag, first visit | "Welkom! Drie dingen om te beginnen." |
+| Vandaag, first visit | *Welkom in {band}* · "Drie dingen om mee te beginnen." |
 | Vandaag, other band row toast | "Naar Koperkapel." |
 | Ik, all fine | "Je account is in orde." (plus the balance when it is not zero: "Je krijgt nog € 12,50 van twee mensen.") |
 | Ik, something missing | "Nog 2 dingen te regelen voor je account." |

@@ -104,6 +104,20 @@ func (s *server) getSetlist(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, setOut(sl))
 }
 
+// seenSetlist: POST /api/setlists/{id}/seen, the member opened the setlist
+// (a newcomer's Begin hier on the start page then drops "De set voor …").
+func (s *server) seenSetlist(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.MarkSetlistSeen(r.Context(), member(r), id); err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *server) createSetlist(w http.ResponseWriter, r *http.Request) {
 	var req setReq
 	if !readJSON(w, r, &req) {

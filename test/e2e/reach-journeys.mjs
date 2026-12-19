@@ -13,7 +13,7 @@
 // start: a notice, the bell, a shared link, a page the person is already on).
 //
 // Personas (reach.mjs): leider Sanne, lid Jules, nieuw Kees, invaller Vera,
-// aanhang Joris, zonderband Femke, tweebands Anna, admin Noor, moderator Finn,
+// uitgenodigd Mila (joined through an invite link in the fixture), aanhang Joris, zonderband Femke, tweebands Anna, admin Noor, moderator Finn,
 // bemiddelaar Marit, organisator Olga, bezoeker (signed out), leerling.
 const nav = name => ({ op: 'nav', name });
 const tap = (spec, o = {}) => ({ op: 'tap', spec, ...o });
@@ -369,17 +369,19 @@ export const JOURNEYS = c => {
     J('aan-listen', 'aanhang', 'monthly', 'phone', 'Is there anything new to hear?', { home: 'Opnames (takes Voor aanhang); Vandaag → Nieuw om te horen',
       steps: [nav('opnames')], goal: see('opnames|sessies', { in: '.view.active' }) }),
     J('aan-chat', 'aanhang', 'weekly', 'phone', 'Chat in the Aanhang channel', { home: 'Overleg → Aanhang',
-      steps: [nav('overleg')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), T('^Aanhang', { in: '.view.active', sel: 'a' })]], goal: 'textarea' }),
+      // On a phone Overleg lands in a channel only with unread messages or one used before on
+      // this device; the invite no longer opens the Aanhang channel first (U79), so else the list.
+      steps: [nav('overleg')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), T('^Aanhang', { in: '.view.active', sel: 'a' })], [nav('overleg'), T('^Aanhang', { in: '.view.active', sel: 'a', vp: 390 })]], goal: 'textarea' }),
     J('aan-crew', 'aanhang', 'rare', 'phone', 'Take a task at a gig', { home: 'the gig → Taken', act: true,
       steps: [nav('agenda')], goal: { t: 'Taken', sel: 'button[data-crew-event]' } }),
     J('aan-unfollow', 'aanhang', 'rare', 'desk', 'Stop following the band', { home: 'Ik → Instellingen → Ingrijpend (band menu keeps it)', now: 'band chip menu', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'niet meer volgen', in: '.pop', sel: '[role=menuitem],button' } }),
 
     // ---------------- a new member (Kees, just joined as lid) ----------------
-    J('new-first', 'nieuw', 'once', 'phone', 'First visit: what do I do first?', { home: 'Vandaag → Te doen (Voor jou: roles, herstelcode, inloggen zonder dit apparaat)',
-      steps: [], goal: see('Voor jou|Bewaar je herstelcode', { in: '.view.active' }) }),
-    J('new-roles', 'nieuw', 'once', 'phone', 'Choose my roles', { home: 'Vandaag → Te doen → Jij in {band}', act: true,
-      steps: [tap('#jdTodo a[data-kind=roles]')], alts: [[...ik, tap('.ovpic')]], goal: '[data-prole]' }),
+    J('new-first', 'nieuw', 'once', 'phone', 'First visit: what do I do first?', { home: 'Vandaag → Begin hier (the week-1 jobs), Voor jou (herstelcode, inloggen zonder dit apparaat)',
+      steps: [], goal: '#jdBegin .trow' }),
+    J('new-roles', 'nieuw', 'once', 'phone', 'Choose my roles', { home: 'Vandaag → Begin hier → Kies je rollen', act: true,
+      steps: [tap('#jdBegin a[data-kind=roles]')], alts: [[...ik, tap('.ovpic')]], goal: '[data-prole]' }),
     J('new-recovery', 'nieuw', 'once', 'phone', 'Save my recovery code', { home: 'Vandaag → Voor jou → Account', act: true,
       steps: [tap('#jdAccount a[data-kind=recovery]')], alts: [[...who, menu('Account'), tap('[data-unfold="phrase"]')]], goal: '#generate' }),
     J('new-next', 'nieuw', 'weekly', 'phone', 'When is the next rehearsal?', { home: 'Vandaag → Straks',
@@ -388,6 +390,21 @@ export const JOURNEYS = c => {
       none: 'the install row appears only when the browser offers installation, which a headless browser never does (not measured)' }),
     J('new-start', 'nieuw', 'once', 'phone', 'Open Vandaag when I start the app', { home: '`/` is Vandaag (designed, no setting)',
       steps: [], goal: '#vToday' }),
+
+    // ---------------- a newcomer from the invite link (Mila, U79) ----------------
+    // The fixture follows a fresh invite link and checks that it lands on
+    // Vandaag (Welkom in De Demoband, Begin hier); these start where it lands.
+    J('new-invite-landing', 'uitgenodigd', 'once', 'phone', 'The invite link: where am I, what first?', { home: 'Vandaag → Welkom in {band}, Begin hier',
+      steps: [], goal: { t: 'Welkom in De Demoband', sel: 'h2' }, trigger: { kind: 'invite link (the landing)', path: '/', steps: [] } }),
+    J('new-invite-planner', 'uitgenodigd', 'once', 'phone', 'Answer the planner for the next rehearsal', { home: 'Vandaag → Begin hier → Kun je op …? (Kan / Kan niet in place)', act: true,
+      steps: [], alts: [[tap('#jdBegin [data-kind=begin_planner] a.rl')]], goal: '#jdBegin [data-kind=begin_planner] [data-a=kan]',
+      trigger: { kind: 'invite link (the landing)', path: '/', steps: [] } }),
+    J('new-invite-learn', 'uitgenodigd', 'once', 'phone', 'What do I learn? (my leerlijst)', { home: 'Vandaag → Leren voor {gig} (the leerlijst tile, next to Begin hier)',
+      steps: [tap('#tLeren .tmain')], goal: see('Mijn leerlijst|Leren voor', { in: '#prLearn' }),
+      trigger: { kind: 'invite link (the landing)', path: '/', steps: [tap('#tLeren .tmain')] } }),
+    J('new-invite-set', 'uitgenodigd', 'once', 'phone', 'The set for the next gig', { home: 'Vandaag → Begin hier → De set voor {dag}',
+      prep: c.unseen, steps: [tap('#jdBegin a[data-kind=begin_set]')], alts: [[straksSet]], goal: '[data-a=playall]',
+      trigger: { kind: 'invite link (the landing)', path: '/', steps: [tap('#jdBegin a[data-kind=begin_set]')] } }),
 
     // ---------------- a musician without a band (Femke, oud-lid only) ----------------
     J('nob-join', 'zonderband', 'weekly', 'phone', 'How do I get into a band? (a code)', { home: 'Vandaag (no-band start page) → Erbij komen', now: 'band chip → Bij een andere band aansluiten', act: true,

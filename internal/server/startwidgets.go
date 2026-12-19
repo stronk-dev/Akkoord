@@ -46,6 +46,7 @@ type startDecl struct {
 var startCatalogue = []startDecl{
 	{ID: "beheer", Base: 2, Sizes: []string{"row", "card"}, Fill: "rows", Empty: "hide"},
 	{ID: "mediation", Base: 2, Sizes: []string{"row", "card"}, Fill: "rows", Empty: "hide"},
+	{ID: "begin", Base: 1, Sizes: []string{"lead", "wide"}, Fill: "rows", Empty: "hide"},
 	{ID: "learn", Base: 1, Sizes: []string{"lead", "wide"}, Fill: "checks", Hideable: true, Empty: "hide"},
 	{ID: "straks", Base: 2, Sizes: []string{"lead", "wide", "card"}, Hideable: true, Empty: "lid: Nog niets gepland"},
 	{ID: "gigs", Base: 1, Sizes: []string{"lead", "wide"}, Hideable: true, Empty: "aanhang: Nog geen optreden gepland"},
@@ -64,6 +65,7 @@ var startCatalogue = []startDecl{
 }
 
 type startKop struct {
+	Title   string `json:"title,omitempty"` // "" = Vandaag; a newcomer: Welkom in {band}
 	Text    string `json:"text"`
 	Context string `json:"context"`
 	Kind    string `json:"kind"`
@@ -237,9 +239,14 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		}
 	}
 
+	// Begin hier: a newcomer's or a founder's rows, above Te doen and Voor jou.
+	begin, rest, sameTake := composeBegin(out, out.Todo)
+	if len(begin) > 0 {
+		add("begin", uSoon, 99, map[string]any{"kind": out.Begin.Kind, "band": out.Begin.Band, "rows": begin})
+	}
 	// Te doen splits into Beslissen, Kanaal and Voor jou; the rest stays.
 	var decide, chat, account, todo []startTodo
-	for _, t := range out.Todo {
+	for _, t := range rest {
 		switch {
 		case t.Kind == "chat":
 			chat = append(chat, t)
@@ -269,7 +276,7 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	if len(out.Practice) > 0 {
 		add("practise", uCalm, 99, map[string]any{"items": out.Practice})
 	}
-	if out.NewTakes != nil && out.NewTakes.Count > 0 {
+	if out.NewTakes != nil && out.NewTakes.Count > 0 && !(sameTake && out.NewTakes.Count == 1) {
 		add("takes", uCalm, 99, out.NewTakes)
 	}
 	if playing {

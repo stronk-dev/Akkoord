@@ -1102,6 +1102,10 @@ internal/server/start.go         vandaag thuis tiers offline install journeys ca
 internal/server/start_test.go    NONE
 # widgets, weighted tiles and the day ribbon (UX §4af, §4ag)
 internal/server/startwidgets.go  vandaag thuis tiers leren phonebar reach
+# Begin hier: a newcomer's and a founder's rows (U79)
+internal/server/startbegin.go    vandaag thuis leren reach journeys
+internal/server/startbegin_test.go NONE
+internal/store/begin.go          vandaag thuis leren reach
 web/src/app/tiling.ts            vandaag thuis leren reach
 web/src/app/tiling.test.ts       NONE
 web/src/app/today.ts             vandaag thuis offline wbw crew invaller practice trust admin
@@ -1176,6 +1180,9 @@ internal/db/migrations/0124_evening_request_purge.sql bemiddeling
 
 # ---- own recordings on the Muzikantkaart (U71) ----
 internal/db/migrations/0125_card_recordings.sql profile thuis
+
+# ---- the setlist a member has not seen yet, on Vandaag (U79) ----
+internal/db/migrations/0126_setlist_seen.sql vandaag setlists reach
 
 # Band → Overzicht (U45): Klaar voor {dag}?, Dit jaar, the lid's tiles; the readiness is shared with the start page's Straks.
 web/src/app/bandoverzicht.ts     band tiers reach vandaag
