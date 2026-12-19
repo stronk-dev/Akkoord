@@ -10,6 +10,66 @@
     ]
   },
   {
+    "id": "2026-12-19-tegels",
+    "date": "2026-12-19",
+    "title": "Vandaag: het dringendste krijgt de meeste ruimte",
+    "items": [
+      "Bovenaan Vandaag staat nu een dagstrook met de komende twee weken (op je telefoon één week, met eronder wat er vandaag en morgen is), voor al je bands samen.",
+      "Wat het meest haast heeft krijgt de grootste tegel; de rest schuift kleiner ernaast en eronder. Alleen het allerdringendste is rood. Beslissen, Kanaal en Voor jou hebben nu elk een eigen tegel.",
+      "Bij Kanaal zie je wie het laatst schreef en de eerste regel. Sommige tegels draaien af en toe om naar wat daarna komt; met minder beweging aan op je apparaat staat alles stil."
+    ]
+  },
+  {
+    "id": "2026-12-19-liedjes-rustiger",
+    "date": "2026-12-19",
+    "title": "Liedjes en het liedblad in één oogopslag",
+    "items": [
+      "In Liedjes staat bij elk liedje de status als woord met een icoontje, hoe vaak en wanneer jullie het speelden (of dat het lang niet gespeeld is), hoeveel takes er zijn en of het op jouw leerlijst staat.",
+      "Bovenaan een liedje staat nu één rij knoppen: Podium, Meespelen, Bewerken en ⋯. Daaronder de feiten: toonsoort met −½ en +½, tempo (tik voor de klik), duur, hoe vaak gespeeld, opnames en wat jij speelt. Afdrukken, Oefenen en Werklijst vind je onder ⋯.",
+      "In Bronnen heeft elke take een kleine golfvorm met de stukken van het liedje en een balk met Goed, Matig en Weg ermee. De technische details staan achter Details."
+    ]
+  },
+  {
+    "id": "2026-12-19-hele-nummers-spotify",
+    "date": "2026-12-19",
+    "title": "Hele nummers via je eigen Spotify",
+    "items": [
+      "Heb je Spotify Premium en je Spotify gekoppeld, dan speelt Meespelen het hele nummer in plaats van een fragment van 30 seconden. Zet het aan met Zet Hele nummers aan in de speler of bij Ik → Instellingen → Luisteren.",
+      "Kies waar het speelt: hier in de browser of op je eigen Spotify-app op telefoon of computer. De speler laat zien waar het speelt, en het blad loopt gewoon mee.",
+      "Speelt het toch een fragment, dan zegt de speler wat je kunt doen: Spotify koppelen, Hele nummers aanzetten of Spotify openen."
+    ]
+  },
+  {
+    "id": "2026-12-19-overleg-levendiger",
+    "date": "2026-12-19",
+    "title": "Overleg: wie schreef wat, en stemmen vanuit de lijst",
+    "items": [
+      "Alle gesprekken laat per gesprek zien wie het laatst schreef, met gezichtje, de eerste regel, hoe laat en hoeveel nieuwe berichten er zijn. Het nieuwste staat bovenaan.",
+      "Een voorstel heeft in de lijst een balk met hoeveel ja, nee en maakt niet uit, de gezichtjes van wie nog niet stemde en de knoppen om meteen te stemmen.",
+      "Pleinen tonen hoe levendig ze zijn en, als je meedoet, het laatste bericht. Een plein voorstellen zit achter één knop; stille uren en het weekoverzicht staan nu bij Ik → Instellingen → Meldingen."
+    ]
+  },
+  {
+    "id": "2026-12-19-bandpagina-gezichten",
+    "date": "2026-12-19",
+    "title": "Bandpagina met gezichten",
+    "items": [
+      "Bij Band → Bandpagina staat nu Wie spelen er: zet je naam aan en, als je wilt, ook je foto. Dan sta je met foto op de bandpagina voor andere bands en op de openbare pagina. Alleen jij zet dit aan of uit; standaard staat het uit.",
+      "De bandpagina is overzichtelijker: links met hun icoon, optredens als tijdlijn met de datum in een blokje, en bij een openbare opname een golfvorm.",
+      "Bij Ik → Muzikantkaart zie je meteen hoe anderen je kaart zien, terwijl je hem invult."
+    ]
+  },
+  {
+    "id": "2026-12-19-kanttekening",
+    "date": "2026-12-19",
+    "title": "Kanttekeningen in de kantlijn",
+    "items": [
+      "Tik op een sectiekop en kies Kanttekening om iets als ‘Fuzz aan · ingetogen, bouwt op’ naast die sectie te zetten. Bij een regel kan het ook, via het menu van die regel.",
+      "Op een groot scherm, op het podium en op papier staat de kanttekening in de kantlijn naast de tekst. Op je telefoon is het een klein potloodje: tik erop en je ziet de hele notitie.",
+      "Tik op een kanttekening om hem aan te passen of weg te halen. Alleen de band ziet ze."
+    ]
+  },
+  {
     "id": "2026-12-18-dichterbij",
     "date": "2026-12-18",
     "title": "Stemmen, status en avond aanvragen dichterbij",

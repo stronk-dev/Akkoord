@@ -13,7 +13,7 @@ package server
 // the admin view; unlinking deletes them at once.
 //
 //	GET    /api/spotify                    this account's link: enabled, state, dates, seats
-//	POST   /api/spotify/link               fresh session; → {url} to Spotify's consent screen
+//	POST   /api/spotify/link {feature?,back?}  fresh session; → {url} to Spotify's consent screen
 //	DELETE /api/spotify/link               unlink: the row and playlist ids go at once
 //	GET    /api/oauth/spotify/callback     Spotify sends the member back here
 //	GET    /api/admin/spotify              admin: switch, seats, who is linked (names, dates)
@@ -28,10 +28,12 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,6 +49,13 @@ const (
 	// The only scope the playlist feature needs (DESIGN §7.0c). Other
 	// features ask for theirs when first used.
 	scopePlaylists = "playlist-modify-private"
+	// Whole songs through the member's own Spotify (spotify_play.go, band
+	// leader's decision, 19 Dec 2026): asked only when the member first
+	// plays a whole song. The Web Playback SDK requires the first three;
+	// Akkoord never asks Spotify for what user-read-email or
+	// user-read-private would show, and never stores it. The last two let
+	// Akkoord start, pause and seek on the member's own Spotify device.
+	scopeStreaming = "streaming"
 	// Spotify's refresh tokens last 180 days from the consent, whatever
 	// the refreshes in between.
 	spotifyLinkDays = 180
@@ -65,6 +74,8 @@ type spotifyPending struct {
 	verifier string
 	redirect string
 	scopes   string
+	feature  string // "play": whole songs; "": playlists
+	back     string // the page to return to ("" = Instellingen)
 	until    time.Time
 }
 
@@ -222,11 +233,14 @@ func (s *server) spotifyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/oauth/spotify/callback", s.spotifyCallback)
 	mux.Handle("GET /api/spotify/playlist", s.auth(s.spotifyPlaylistPreview))
 	mux.Handle("POST /api/spotify/playlist", s.auth(s.spotifyPlaylistSave))
+	s.spotifyPlayRoutes(mux)
 	mux.Handle("GET /api/admin/spotify", s.adminOnly(s.adminSpotify))
 	mux.Handle("PUT /api/admin/spotify", s.adminOnly(s.adminSpotify))
 	mux.Handle("POST /api/admin/spotify/unlink-all", s.adminOnly(s.adminSpotifyUnlinkAll))
 	if s.spotify.fake != nil {
 		mux.HandleFunc("GET /fake-spotify/authorize", s.spotify.fake.authorizePage)
+		mux.HandleFunc("GET /fake-spotify/player", s.spotify.fake.playerPage)
+		mux.HandleFunc("POST /fake-spotify/player", s.spotify.fake.playerPage)
 	}
 }
 
@@ -252,6 +266,9 @@ func (s *server) spotifyStatus(w http.ResponseWriter, r *http.Request) {
 		features := []string{}
 		if hasScope(row.scopes, scopePlaylists) {
 			features = append(features, "playlists")
+		}
+		if hasPlayScopes(row.scopes) {
+			features = append(features, "play")
 		}
 		out["features"] = features
 	}
@@ -294,6 +311,20 @@ func (s *server) spotifyStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 409, map[string]any{"error": "spotify not set up", "unavailable": true})
 		return
 	}
+	var body struct {
+		Feature string `json:"feature"`
+		Back    string `json:"back"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&body); err != nil && err != io.EOF {
+			writeErr(w, 400, "invalid request")
+			return
+		}
+	}
+	if body.Feature != "" && body.Feature != "play" && body.Feature != "playlists" || body.Back != "" && !backPath.MatchString(body.Back) {
+		writeErr(w, 400, "invalid request")
+		return
+	}
 	acct := member(r).Account
 	row := s.spotifyRow(ctx, acct)
 	if !row.linked && s.spotifySeatsUsed(ctx) >= c.Seats {
@@ -301,10 +332,17 @@ func (s *server) spotifyStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Incremental consent: what was granted, plus what the feature needs.
+	feature := body.Feature
+	if feature == "playlists" {
+		feature = ""
+	}
 	scopes := []string{scopePlaylists}
+	if feature == "play" {
+		scopes = append([]string{}, scopesPlay...)
+	}
 	if row.linked {
 		for _, sc := range strings.Fields(row.scopes) {
-			if sc != scopePlaylists && validScope(sc) {
+			if validScope(sc) && !hasScope(strings.Join(scopes, " "), sc) {
 				scopes = append(scopes, sc)
 			}
 		}
@@ -313,7 +351,7 @@ func (s *server) spotifyStart(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256([]byte(verifier))
 	state := randomURL(24)
 	p := spotifyPending{account: acct, session: store.HashToken(sessionToken(r)), verifier: verifier,
-		redirect: s.spotifyRedirect(r), scopes: strings.Join(scopes, " "), until: time.Now().Add(10 * time.Minute)}
+		redirect: s.spotifyRedirect(r), scopes: strings.Join(scopes, " "), feature: feature, back: body.Back, until: time.Now().Add(10 * time.Minute)}
 	l := &s.spotify
 	l.mu.Lock()
 	for k, v := range l.pending {
@@ -334,15 +372,25 @@ func (s *server) spotifyStart(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]string{"url": l.authorize + "?" + q.Encode()})
 }
 
-// Only the scopes the design allows (DESIGN §7.0c); never profile, e-mail,
-// follow or public-playlist scopes.
+// Only the scopes the design allows (DESIGN §7.0c); never follow, library
+// or public-playlist scopes. The two profile scopes come only with whole
+// songs, because the Web Playback SDK requires them.
 func validScope(s string) bool {
 	switch s {
 	case scopePlaylists, "playlist-read-private":
 		return true
 	}
+	for _, p := range scopesPlay {
+		if s == p {
+			return true
+		}
+	}
 	return false
 }
+
+// backPath: a page of this app to return to after consent (no host, no
+// query): the song the member was playing.
+var backPath = regexp.MustCompile(`^/[A-Za-z0-9_~-][A-Za-z0-9/_.~-]{0,200}$`)
 
 func (s *server) spotifyUnlink(w http.ResponseWriter, r *http.Request) {
 	acct := member(r).Account
@@ -428,6 +476,18 @@ func (s *server) spotifyCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back := func(result string) {
+		if p.feature == "play" {
+			switch result {
+			case "gekoppeld":
+				result = "spelen"
+			case "geweigerd":
+				result = "spelen-geweigerd"
+			}
+		}
+		if p.back != "" && !strings.Contains(p.back, "..") {
+			http.Redirect(w, r, p.back+"?spotify="+result, http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, "/ik/instellingen?spotify="+result+"#diensten", http.StatusSeeOther)
 	}
 	if q.Get("error") != "" || q.Get("code") == "" {
@@ -507,6 +567,8 @@ const (
 	spDown    errSpotify = "down"    // Spotify unreachable or the app is refused
 	spGone    errSpotify = "gone"    // the playlist no longer exists
 	spPlek    errSpotify = "plek"    // the account is not on the app's user list
+	spDevice  errSpotify = "device"  // whole songs: no active Spotify device
+	spPremium errSpotify = "premium" // whole songs: Spotify asks for Premium
 )
 
 // spotifyToken returns a fresh access token, refreshing with the sealed
@@ -608,6 +670,10 @@ func (s *server) spotifyCall(ctx context.Context, acct int64, method, path strin
 			}
 			tries++
 			continue
+		case code == 403 && strings.Contains(string(data), "PREMIUM_REQUIRED"):
+			return code, spPremium
+		case code == 404 && strings.Contains(string(data), "NO_ACTIVE_DEVICE"):
+			return code, spDevice
 		case code == 403:
 			if strings.Contains(strings.ToLower(string(data)), "scope") {
 				return code, spConsent

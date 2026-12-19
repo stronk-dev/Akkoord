@@ -124,7 +124,7 @@ export function fromOnSong(text: string): string {
     const d = DIRECTIVE.exec(l);
     if (d) {
       const k = d[1].toLowerCase();
-      if (/^(?:c|comment|ci|cb)$/.test(k) && d[2]) { if (!inBody) { body.push('[Intro]'); inBody = true } body.push('> ' + d[2]) }
+      if (/^(?:c|comment|ci|cb)$/.test(k) && d[2]) { if (!inBody) { body.push('[Intro]'); inBody = true } body.push(/^>>/.test(d[2]) ? d[2] : '> ' + d[2]) }
       continue;
     }
     const s = SECTION.exec(l);

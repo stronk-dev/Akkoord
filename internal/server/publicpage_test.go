@@ -171,6 +171,53 @@ func TestPublicPageFilters(t *testing.T) {
 		t.Fatal("names: only Bas opted in")
 	}
 
+	// A picture only when the member also ticks it (and has one), on both pages.
+	bid := meID(b)
+	b.rawT("PUT", "/api/members/"+itoa(bid)+"/avatar", "image/png", pngBytes(t), nil).Body.Close()
+	photo := pub + "/member/" + itoa(bid) + "/photo"
+	if strings.Contains(html, "/member/") {
+		t.Fatal("photo shown without its own tick")
+	}
+	if code, _, _ := pubGet(t, photo, nil); code != 404 {
+		t.Fatalf("photo route without the tick = %d", code)
+	}
+	if code := b.do("PUT", "/api/band/page/name", map[string]any{"on": true, "photo": true}, nil); code != 204 {
+		t.Fatalf("photo opt-in = %d", code)
+	}
+	_, html, _ = pubGet(t, pub, nil)
+	if !strings.Contains(html, "/member/"+itoa(bid)+"/photo?v=") {
+		t.Fatal("photo not on the public page after the tick")
+	}
+	if code, _, h := pubGet(t, photo, nil); code != 200 || !strings.HasPrefix(h.Get("Content-Type"), "image/") || strings.Contains(h.Get("Cache-Control"), "immutable") {
+		t.Fatalf("photo = %d %v", code, h)
+	}
+	var doc map[string]any
+	b.do("GET", "/api/band/page", nil, &doc)
+	if doc["my_photo"] != true || doc["has_avatar"] != true {
+		t.Fatalf("editor doc: %v %v", doc["my_photo"], doc["has_avatar"])
+	}
+	if code := b.do("PUT", "/api/band/page/name", map[string]any{"on": true}, nil); code != 204 { // photo left out: kept
+		t.Fatal(code)
+	}
+	if code, _, _ := pubGet(t, photo, nil); code != 200 {
+		t.Fatalf("photo dropped by a name-only PUT = %d", code)
+	}
+	if code := b.do("PUT", "/api/band/page/name", map[string]any{"on": true, "photo": false}, nil); code != 204 {
+		t.Fatal(code)
+	}
+	if code, _, _ := pubGet(t, photo, nil); code != 404 {
+		t.Fatalf("photo after unticking = %d", code)
+	}
+	b.do("PUT", "/api/band/page/name", map[string]any{"on": true, "photo": true}, nil)
+	b.do("PUT", "/api/band/page/name", map[string]any{"on": false}, nil)
+	if code, _, _ := pubGet(t, photo, nil); code != 404 {
+		t.Fatalf("photo after the name went off = %d", code)
+	}
+	b.do("PUT", "/api/band/page/name", map[string]any{"on": true}, nil)
+	if code, _, _ := pubGet(t, photo, nil); code != 404 {
+		t.Fatalf("name back on brought the photo back = %d", code)
+	}
+
 	// "Vindbaar voor zoekmachines": no noindex.
 	page["public"].(map[string]any)["indexable"] = true
 	a.do("PUT", "/api/band/page", page, nil)

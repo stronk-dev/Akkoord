@@ -2,9 +2,9 @@
 // so what prints is exactly what was measured.
 
 import { tokenize, bareToken, isBarMark } from './chord.ts';
-import { fmtClock, rowOf, headRow, type Song, type Section } from './parse.ts';
+import { fmtClock, rowOf, headRow, kantOf, type Song, type Section } from './parse.ts';
 import { spread, fillRuns, retext, sourceCol } from './anchor.ts';
-import { ROWS, noteRows, roomy, type Fit, type FitOptions, type Block } from './layout.ts';
+import { ROWS, noteRows, roomy, kantRows, KANT_SIZE, type Fit, type FitOptions, type Block } from './layout.ts';
 import { stageHeader, stageNoteRows, type StageFrame, type Flow, type Slice } from './stage.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 import { staffGroups, staffRowHtml, STAFF_CSS, type StaffGroup } from './staff.ts';
@@ -81,13 +81,22 @@ export function pairHtml(chords: string, lyric: string, n: Notation = PLAIN, sli
   return { chords: c, lyric: l, ...(offset ? { offset } : {}) };
 }
 
-function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (text: string) => number, strip?: { html: string; height: number }, at?: number, keys: string[] = [], flow?:Flow, k = 1, cw = 0.6): string {
+const PENCIL = `<svg viewBox="0 0 24 24" style="width:.95em;height:.95em;vertical-align:-.12em;margin-right:.3em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>`;
+
+/** The margin for kanttekeningen: its width in characters (Frame.kant), the char advance in em, whether this block starts its section. */
+interface KantView { ch: number; cw: number; first: boolean }
+
+function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (text: string) => number, strip?: { html: string; height: number }, at?: number, keys: string[] = [], flow?:Flow, k = 1, cw = 0.6, kv?: KantView): string {
   const r = (x: number) => `${(x * row).toFixed(2)}${unit}`;
   // A start time ("[Refrein @1:02]") shows as a small badge on screen, never in print.
   const badge = at !== undefined ? ` <span class="ak-at">${fmtClock(at)}</span>` : '';
   const hr = headRow.get(s);
-  let h = s.name ? `<div class="ak-sh"${hr !== undefined ? ` data-hr="${hr}"` : ''} style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}${badge}</div>` : '';
-  if (strip?.height) h += `<div class="ak-sg" style="height:${strip.height.toFixed(2)}${unit}">${strip.html}</div>`;
+  const side = !!kv && kv.ch >= 6, kr = (row?: number) => row !== undefined ? ` data-kr="${row}"` : '';
+  // On a phone the section's kanttekening rides on its header row; tapping it shows all of it.
+  const chip = kv && !side && kv.first && s.kant ? ` <span class="ak-kc"${kr(hr)} role="button" tabindex="0" title="${esc(s.kant)}">${PENCIL}${esc(s.kant)}</span>` : '';
+  let h = s.name ? `<div class="ak-sh"${hr !== undefined ? ` data-hr="${hr}"` : ''} style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}${badge}${chip}</div>` : '';
+  let y = s.name ? ROWS.header : 0;
+  if (strip?.height) { h += `<div class="ak-sg" style="height:${strip.height.toFixed(2)}${unit}">${strip.html}</div>`; y += strip.height / row }
   // Drawn staves render system by system: with a wrapped staff, every piece
   // shows all its strings (and the chord line above) before the next piece.
   const groups = new Map<number, StaffGroup>();
@@ -97,7 +106,7 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
       const scale=slice && slice.scale<1?'font-size:'+(slice.scale*100).toFixed(3)+'%;':'';
       // Every source line carries its row (data-r; a chord line over a lyric: data-ln) so the sheet can edit the text.
       const sr = l.kind !== 'pair' && l.kind !== 'blank' ? rowOf.get(l) : undefined, r0 = sr !== undefined && !slice?.start ? ` data-r="${sr}"` : '';
-      const ln = (cls: string, html: string, rows = 1) => `<div class="${cls}"${key}${r0} style="${scale}height:${r(rows)};line-height:${r(rows)}">${html}</div>`;
+      const ln = (cls: string, html: string, rows = 1) => { y += rows; return `<div class="${cls}"${key}${r0} style="${scale}height:${r(rows)};line-height:${r(rows)}">${html}</div>` };
       if (g?.staff) {
         // Over a staff the chords keep the text size so they stay over their frets; the line keeps the k rows the layout counted.
         if (l.kind === 'chords') { h += ln(k === 1 ? 'ak-cl' : 'ak-cl ak-sc', chordSliceHtml(l.chords, n, slice, g.staff.head), k); return }
@@ -119,22 +128,49 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
         case 'chords': h += ln('ak-cl', k === 1 ? chordLineHtml(l.chords, n) : pairHtml(l.chords, '', n, undefined, k, cw).chords, k); break;
         case 'lyric': h += ln('ak-ly', esc(l.lyric.slice(slice?.start,slice?.end))); break;
         case 'label': h += ln('ak-lb', esc(l.text)); break;
-        case 'note': h += `<div class="ak-nt"${key}${r0} style="min-height:${r(1)};line-height:${r(1)};height:${r(wrap(l.text))}">` + `<span><svg viewBox="0 0 24 24" style="width:.95em;height:.95em;vertical-align:-.12em;margin-right:.3em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>${esc(l.text)}</span></div>`; break;
+        case 'note': h += `<div class="ak-nt"${key}${r0} style="min-height:${r(1)};line-height:${r(1)};height:${r(wrap(l.text))}">` + `<span>${PENCIL}${esc(l.text)}</span></div>`; y += wrap(l.text); break;
         case 'tab': h += ln('ak-tb', esc(l.text)); break;
-        case 'blank': h += `<div style="height:${r(ROWS.blank)}"></div>`; break;
+        case 'blank': h += `<div style="height:${r(ROWS.blank)}"></div>`; y += ROWS.blank; break;
       }
+  };
+  // Where each line's first row was drawn (its kanttekening sits level with it; a pair: with its lyric).
+  const anchorY = new Map<number, number>();
+  const track = (i: number, slice: Slice | undefined, g?: StaffGroup) => {
+    const y0 = y; one(s.lines[i], i, slice, g);
+    if (!anchorY.has(i)) anchorY.set(i, s.lines[i].kind === 'pair' ? Math.max(y0, y - 1) : y0);
   };
   for (let i = 0; i < s.lines.length; i++) {
     const g = groups.get(i);
     if (g) {
       for (const slice of flow?.get(s.lines[g.to - 1]) ?? [undefined])
-        for (let j = g.from; j < g.to; j++) one(s.lines[j], j, slice, g);
+        for (let j = g.from; j < g.to; j++) track(j, slice, g);
       i = g.to - 1;
       continue;
     }
     const l = s.lines[i];
-    for (const slice of flow?.get(l) ?? [undefined]) one(l, i, slice);
+    for (const slice of flow?.get(l) ?? [undefined]) track(i, slice);
   }
+  if (!kv) return h;
+  // Kanttekeningen: in the margin beside what they belong to (a bracket along a
+  // section, a tick at a line), stacked so they never overlap; on a phone a
+  // marker at the line that shows the note when tapped.
+  const mw = kv.ch * kv.cw, tw = ((mw - 0.7) / KANT_SIZE).toFixed(3); // the note's own em is KANT_SIZE of the sheet's
+  let bottom = 0;
+  if (side && kv.first && s.kant) {
+    h += `<div class="ak-kb" style="right:${(mw - 0.5).toFixed(3)}em;top:${r(0.15)}"></div>`;
+    const rows = kantRows(s.kant.length, kv.ch);
+    h += `<div class="ak-kt ak-ks"${kr(hr)} style="top:0;width:${tw}em;line-height:${r(1)};max-height:${r(rows)}">${esc(s.kant)}</div>`;
+    bottom = rows;
+  }
+  s.lines.forEach((l, i) => {
+    const text = kantOf.get(l), a = anchorY.get(i);
+    if (!text || a === undefined) return;
+    const row0 = rowOf.get(l);
+    if (!side) { h += `<button type="button" class="ak-kd"${kr(row0)} style="top:${r(a)};height:${r(1)};width:${mw.toFixed(3)}em" title="${esc(text)}" aria-label="Kanttekening: ${esc(text)}">${PENCIL}</button>`; return }
+    const top = Math.max(a, bottom), rows = kantRows(text.length, kv.ch);
+    h += `<div class="ak-kt"${kr(row0)} style="top:${r(top)};width:${tw}em;line-height:${r(1)};max-height:${r(rows)}">${esc(text)}</div>`;
+    bottom = top + rows;
+  });
   return h;
 }
 
@@ -191,7 +227,9 @@ export function renderPages(song: Song, f: Fit, frame: StageFrame, o: FitOptions
     const top = frame.margin + (p.page === 0 ? stageHeader(frame, row) : 0) + p.y * row;
     const left = frame.margin + p.col * (colW + frame.gutter);
     const seq = b.seq !== undefined ? ` data-seq="${b.seq + (ro.seqBase ?? 0)}"` : '';
-    pages[p.page] += `<section class="ak-b" data-sec="${esc(b.section.name)}"${seq} data-s="${esc(b.name ?? b.section.name)}" data-o="${b.part ? b.inkOcc ?? 0 : b.occ}" style="left:${u(left)};top:${u(top)};width:${u(colW)}">${sectionHtml(b.section, row, unit, n, text => ro.flow ? stageNoteRows(text, f.font, colW, o.charWidth) : noteRows(text.length, f.font, colW, o.charWidth), ro.sectionStrip?.(b, colW), b.at, b.keys, ro.flow, ck, o.charWidth)}</section>`;
+    const kch = frame.kant ?? 0, kv = kch ? { ch: kch, cw: o.charWidth, first: !b.part } : undefined;
+    const tcol = colW - kch * o.charWidth * f.font, pad = kch ? `;padding-right:${(kch * o.charWidth).toFixed(3)}em` : '';
+    pages[p.page] += `<section class="ak-b${kv ? ' ak-km' : ''}" data-sec="${esc(b.section.name)}"${seq} data-s="${esc(b.name ?? b.section.name)}" data-o="${b.part ? b.inkOcc ?? 0 : b.occ}" style="left:${u(left)};top:${u(top)};width:${u(colW)}${pad}">${sectionHtml(b.section, row, unit, n, text => ro.flow ? stageNoteRows(text, f.font, tcol, o.charWidth) : noteRows(text.length, f.font, tcol, o.charWidth), ro.sectionStrip?.(b, colW), b.at, b.keys, ro.flow, ck, o.charWidth, kv)}</section>`;
   }
   return pages.map((h, i) =>
     `<div class="ak-page${ck === 1 ? '' : ' ak-ck'}" data-page="${i + 1}" style="width:${u(frame.width)};height:${u(frame.height)};font-size:${u(f.font)}${cw}">${h}` +
@@ -216,6 +254,13 @@ export const PAGE_CSS = `
 .ak-dg{display:inline-block;cursor:pointer}
 .ak-page .ak-b .ak-nt,.ak-page .ak-b .ak-nt span{white-space:normal;overflow-wrap:anywhere}.ak-nt{overflow:hidden}.ak-nt span{display:block;width:fit-content;max-width:100%;line-height:inherit;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive,sans-serif;font-size:.92em;color:#2f5fa7;background:#2f5fa714;border-radius:.3em;padding:0 .35em}
 .ak-tb{color:#6b645c}
+.ak-page .ak-b>.ak-kt{position:absolute;right:0;white-space:normal;overflow:hidden;overflow-wrap:anywhere;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive,sans-serif;font-size:${KANT_SIZE}em;color:#2f5fa7;padding-left:.75em;cursor:pointer}
+.ak-page .ak-b>.ak-kt::before{content:"";position:absolute;left:0;top:.7em;width:.5em;border-top:1px solid currentColor;opacity:.55}
+.ak-page .ak-b>.ak-ks{font-weight:700}.ak-page .ak-b>.ak-ks::before{display:none}
+.ak-page .ak-b>.ak-kb{position:absolute;bottom:0;width:.3em;border:1px solid #2f5fa7;border-left:0;border-radius:0 .3em .3em 0;opacity:.4}
+.ak-page .ak-b>.ak-kd{position:absolute;right:0;padding:0;border:0;background:none;color:#2f5fa7;font:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.ak-page .ak-b>.ak-kd svg{margin:0!important}
+.ak-kc{display:inline-block;max-width:60%;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;margin-left:.5em;font:400 .8em "Segoe Print","Bradley Hand","Comic Sans MS",cursive,sans-serif;color:#2f5fa7;background:#2f5fa714;border-radius:.3em;padding:0 .35em;cursor:pointer}
 ${STAFF_CSS}.ak-f{color:#a29a90}
 .ak-cl .ak-c[data-t]{touch-action:pan-y}
 .ak-c.ak-drag{position:relative;z-index:2;background:var(--ak-now-bg,#e2462c1a);border-radius:.15em;cursor:grabbing}

@@ -4,9 +4,12 @@ import { embedsAllowed, openSource, playLink } from './follow.ts';
 import { songSources, timingLabel, capabilities } from './sources.ts';
 import { transposeKey } from '../song/chord.ts';
 import type { Alignment } from '../song/performance.ts';
+import type { Song } from '../song/parse.ts';
+import { sectionBands } from '../song/miniwave.ts';
 
 export interface SourceContext {
   version?: number; key?: string; semis: number; links: string[];
+  song?: Song; // the sheet, for the sections over each take's mini waveform
 }
 
 export interface SourceTiming { items: Alignment[]; automatic?: boolean; reason?: string }
@@ -55,6 +58,10 @@ export function sourcePanel(el: HTMLElement, ctx: SourceContext, sources: Return
       if (!takes.has(id)) return '';
       const label = 'Meespelen · ' + esc(status(id));
       return `<button class="sm source-take" data-along="${esc(id)}" aria-label="${label}" data-tip="${label}">${icon('metro')}</button>`;
+    },
+    /** The song's sections over a take of `length` seconds (U56 mini waveform). */
+    bands(id: string, length: number) {
+      return ctx.song ? sectionBands(ctx.song, length, maps.get(id)) : [];
     },
     takeInfo(id: string) {
       return takes.has(id) ? `<small class="source-facts">${detail(id, 'take')}</small>` : '';

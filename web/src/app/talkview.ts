@@ -17,7 +17,8 @@ import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
 import { volHtml } from './listen.ts';
-import { LINKS } from './bandpage.ts';
+import { linkPills, factChips, gigTimeline, faceList } from './bandpage.ts';
+import { avatarColor, initials } from './avatar.ts';
 import { followButton, setFollow } from './volgen.ts';
 import { bandChannel } from './kanaal.ts';
 import { onLive } from './live.ts';
@@ -27,17 +28,19 @@ import { convCss } from './convcss.ts';
 import { reportButton, blockPerson } from './report.ts';
 import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './overleg.ts';
 import { sceneLive } from './scene.ts';
-import { state as proposalState, decisionLabel, type Thread } from './threads.ts';
+import { state as proposalState, decisionLabel, shortWhen, type Thread } from './threads.ts';
+import { avatar } from './avatar.ts';
 import { joinedPleinen, loadPleinen, pleinSide, showPleinen, showPlein, initPleinen } from './pleinen.ts';
 
-interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[]; last_body?: string }
+interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[]; last_body?: string; last_by?: string; last_member?: number }
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
 interface Space { id: number; name: string; created_at: number; bands: SpaceBand[] }
 interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
 interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number; badges?: Badge[]; contact?: boolean; followed?: boolean;
   // The band page (bandpage.ts), when the band lets us see it.
   bio?: string; logo?: number; region?: string; region_name?: string; genres?: string[]; links?: Record<string, string>;
-  gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string; duration: number }[] }
+  gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string; duration: number }[];
+  names?: { member: number; name: string; roles?: string[]; photo?: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
 export interface Notice { night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
@@ -247,26 +250,40 @@ async function showInbox(main: HTMLElement) {
   const results = box.querySelector<HTMLElement>('.jcard')!;
   const query = new URLSearchParams(location.search);
   let group = query.get('groep') || 'Alles';
+  // One row per conversation (U56 #3): the face of who wrote last, the title
+  // (bold with a count when unread), the first line of the last message and
+  // when; newest first. Only what this person may read already (the server's
+  // lists): a plein gives a dot, never a number, and its preview only once joined.
+  type Row = { group: string; title: string; audience: string; path: string; unread: number; dot?: boolean; at: number; by?: string; who?: number; body?: string; icon: string };
   const draw = () => {
-    const rows = [
+    const rows: Row[] = [
       ...[...chans,...directs,...Object.values(spaceChans).flat()].filter(c=>!c.archived_at).map(c=>({
         group:c.scope==='direct'?'Privé':c.scope==='space'?'Ruimtes':'Band', title:c.other || c.title,
         audience: (c.space ? spaces.find(s=>s.id===c.space)?.name : '') || aud()[c.scope]?.[1] || tr('rail.band'),
-        path:'/overleg/'+c.id, unread:c.scope==='direct' ? counts?.directs?.[c.id] ?? c.unread : counts?.channels?.[c.id] ?? c.unread, at:c.last_at||0
+        path:'/overleg/'+c.id, unread:c.scope==='direct' ? counts?.directs?.[c.id] ?? c.unread : counts?.channels?.[c.id] ?? c.unread, at:c.last_at||0,
+        by:c.last_by, who:c.last_member, body:c.last_body, icon:aud()[c.scope]?.[0] ?? 'hash',
       })),
-      ...joinedPleinen().map(p=>({group:'Pleinen',title:p.title,audience:'Plein',path:'/overleg/plein/'+p.id,unread:p.unread?1:0,at:0})),
+      ...joinedPleinen().map(p=>({group:'Pleinen',title:p.title,audience:'Plein',path:'/overleg/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
       ...(threads?.ok ? threads.j : []).filter(t=>!t.closed_at || (t.decision && t.unread)).map(t=>({
         group:t.decision?(t.decision.muted?'Onderwerpen':'Voorstellen'):proposalState(t)==='open' && !t.votes?.some(v=>v.member===app.me?.id)?'Stemmen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || 'Onderwerp',
         audience:[t.decision?decisionLabel(t):'Band',t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
-        path:t.recording ? '/opnames/'+t.recording : '/overleg/'+t.id,unread:t.unread,at:t.last_at||0
+        path:t.recording ? '/opnames/'+t.recording : '/overleg/'+t.id,unread:t.unread,at:t.last_at||0,
+        by:t.last_by, who:t.last_member, body:t.last_body, icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
       }))
-    ].sort((a,b)=>Number(!!b.unread)-Number(!!a.unread) || b.at-a.at);
+    ].sort((a,b)=>b.at-a.at);
     const groups = ['Alles','Ongelezen',...new Set(rows.map(r=>r.group))];
     if (!groups.includes(group)) group='Alles';
     filters.innerHTML = groups.map(g=>`<button class="sm" data-group="${g}" aria-pressed="${g===group}">${groupName(g)}</button>`).join('');
     const term = input.value.toLocaleLowerCase().trim();
-    const matches = rows.filter(r=>(group==='Alles' || (group==='Ongelezen'?r.unread:r.group===group)) && (r.title+' '+r.audience).toLocaleLowerCase().includes(term));
-    results.innerHTML = matches.map(r=>`<a class="jdrow" href="${esc(r.path)}"><span><b>${esc(r.title)}</b><small>${esc(r.audience)}</small></span>${r.unread ? `<b class="small">${tr('talk.new')}</b>` : icon('right')}</a>`).join('') || `<p class="small">${tr('talk.noneSelected')}</p>`;
+    const matches = rows.filter(r=>(group==='Alles' || (group==='Ongelezen'?r.unread:r.group===group)) && [r.title,r.audience,r.by,r.body].join(' ').toLocaleLowerCase().includes(term));
+    const now = Date.now();
+    results.innerHTML = matches.map(r=>{
+      const face = r.who && r.by ? avatar({ id: r.who, name: r.by.split(' · ')[0] }, 36) : `<span class="tkixic" aria-hidden="true">${icon(r.icon)}</span>`;
+      const count = r.unread ? (r.dot ? `<b class="tkixn dot" aria-label="${tr('talk.new')}">${tr('talk.new')}</b>` : `<b class="tkixn" aria-label="${tr('talk.newCount', { n: r.unread })}">${r.unread > 99 ? '99+' : r.unread}</b>`) : '';
+      const line = r.body ? `${r.by ? `${esc(r.by.split(' · ')[0])}: ` : ''}${esc(r.body.split('\n')[0])}` : r.by ? `${esc(r.by.split(' · ')[0])}` : '';
+      return `<a class="jdrow tkix${r.unread ? ' unread' : ''}" href="${esc(r.path)}">${face}<span class="tkixm"><span class="tkixt"><b>${esc(r.title)}</b>${count}<time class="small">${esc(shortWhen(r.at, now))}</time></span>
+        ${line ? `<span class="small tkixl">${line}</span>` : ''}<small>${esc(r.audience)}</small></span></a>`;
+    }).join('') || `<p class="small">${tr('talk.noneSelected')}</p>`;
     if (threads && !threads.ok) results.insertAdjacentHTML('beforeend',`<p class="small">${tr('talk.topicsFailed')}</p>`);
   };
   filters.onclick = e => {
@@ -509,17 +526,19 @@ async function showBandCard(main: HTMLElement, id: number) {
   const place = [sameArea ? '' : p.city, p.region_name].filter(Boolean).join(' · ');
   const genres = [...(p.genres ?? [])];
   if (p.style && !genres.some(g => key(g) === key(p.style))) genres.unshift(p.style);
-  const facts = [place, genres.join(', ')].filter(Boolean).join(' · ');
-  main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>${p.logo ? `<img class="blogo" src="${esc(bp(`/api/directory/${p.band}/logo`))}?v=${p.logo}" alt="" width="32" height="32" style="--s:32px">` : icon('people')}<h2 id="tCardName">${esc(p.name)}</h2></header>
+  const chips = [place, ...genres].filter(Boolean);
+  main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>${icon('people')}<h2 id="tCardName">${esc(p.name)}</h2></header>
     <div class="tkpanel tkcard">
       ${p.badges?.length ? `<p id="tCardBadges">${badgePills(p.badges)}</p>` : ''}
       ${p.contact ? `<p class="small">${icon('key')} De band van de beheerders van deze server. Vraag hier een kanaal aan voor vragen aan de beheerders.</p>` : ''}
-      ${facts ? `<p class="small" id="tCardFacts">${esc(facts)}</p>` : ''}
+      <div class="bphero">${p.logo ? `<img class="blogo" src="${esc(bp(`/api/directory/${p.band}/logo`))}?v=${p.logo}" alt="" width="72" height="72">` : `<span class="bpini" aria-hidden="true" style="background:${avatarColor(-p.band)}">${esc(initials(p.name))}</span>`}
+        <div>${factChips(chips, 'tCardFacts')}${p.names?.length ? `<a class="avs" href="#tCardNames" aria-label="Wie spelen er">${p.names.slice(0, 6).map(n => n.photo ? `<img class="av" src="${esc(bp(n.photo))}" alt="" width="28" height="28" style="--s:28px">` : `<span class="av" style="--s:28px;--av:${avatarColor(n.member)}">${esc(initials(n.name))}</span>`).join('')}</a>` : ''}</div></div>
       ${p.bio ? `<p class="bbio" id="tCardBio">${esc(p.bio)}</p>` : ''}
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}
-      ${p.links && LINKS.some(([k]) => p.links![k]) ? `<p class="small" id="tCardLinks">${LINKS.filter(([k]) => p.links![k]).map(([k, l]) => `<a href="${esc(p.links![k])}" target="_blank" rel="noopener nofollow">${esc(l)}</a>`).join(' · ')}</p>` : ''}
-      ${p.gigs?.length ? `<h3>Optredens</h3><ul class="bplist" id="tCardGigs">${p.gigs.map(g => `<li><span class="grow"><b>${esc(new Date(g.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long' }))}</b> · ${esc(g.start || g.part)}${g.place ? `<br><span class="small">${esc(g.place)}</span>` : ''}</span></li>`).join('')}</ul>` : ''}
-      ${p.takes?.length ? `<div class="vcrow" data-lv-scope><h3>Vastgepinde takes</h3>${volHtml()}</div><ul class="bplist" id="tCardTakes">${p.takes.map(t => `<li><span class="grow"><b>${esc(t.name)}</b> <span class="small">${esc(t.day)}</span></span>${previewHtml(bp(t.audio), t.name, p.name, t.duration)}</li>`).join('')}</ul>` : ''}
+      ${linkPills(p.links, 'tCardLinks')}
+      ${p.takes?.length ? `<div class="vcrow" data-lv-scope><h3>Luisteren</h3>${volHtml()}</div><ul class="bplist" id="tCardTakes">${p.takes.map(t => `<li><span class="grow"><b>${esc(t.name)}</b> <span class="small">${esc(t.day)}</span></span>${previewHtml(bp(t.audio), t.name, p.name, t.duration)}</li>`).join('')}</ul>` : ''}
+      ${p.gigs?.length ? `<h3>Optredens</h3>${gigTimeline(p.gigs, 'tCardGigs')}` : ''}
+      ${p.names?.length ? `<h3 id="tCardNames">Wie spelen er</h3>${faceList(p.names.map(n => ({ ...n, photo: n.photo && bp(n.photo) })), 'tCardFaces')}` : ''}
       <div id="tCardReleasesBox"></div>
       ${p.shared ? `<p class="small">${icon('users')} Iemand van jullie speelt ook in ${esc(p.name)}. Daarom zien jullie in de planner soms <i>Bezet bij ${esc(p.name)}</i>: alleen de bandnaam en of het een optie is, nooit wat, waar of hoe laat.</p>` : ''}
       ${own ? '' : `<p id="tCardFollow">${followButton('band', p.band, !!p.followed, p.name)} <span class="small">Volgen is privé: ${esc(p.name)} ziet niet wie volgt.</span></p>`}

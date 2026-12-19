@@ -8,6 +8,8 @@ export type Kind = 'topic' | 'add' | 'drop';
 export type Choice = 'ja' | 'nee' | 'neutraal';
 export type Result = 'open' | 'aangenomen' | 'verworpen';
 export interface Vote { member: number; name: string; choice: Choice }
+/** A lid who has not voted yet on an open proposal (the server's list). */
+export interface Voter { member: number; name: string }
 export interface Decision {
   target:Target; deadline:number; state:'pending'|'applied'|'blocked'|'stale'|'withdrawn'|'undone';
   review?:number; volunteers?:number[]; method?:'apply'|'reject'|'unanimous'|'deadline'; decided_by?:number; decided_at?:number;
@@ -24,7 +26,8 @@ export interface Thread {
   created_by: number; creator: string; created_at: number; last_at: number; last_by?: string; last_body?: string;
   messages: number; unread: number;
   closed_at?: number; closer?: string; outcome?: 'applied' | 'closed';
-  votes?: Vote[]; members?: number; result?: Result;
+  votes?: Vote[]; members?: number; result?: Result; waiting?: Voter[];
+  last_member?: number; // who wrote the last message (a face); 0 for a label or someone you blocked
 }
 
 export const CHOICES: [Choice, string][] = [['ja', 'Ja'], ['nee', 'Nee'], ['neutraal', 'Maakt niet uit']];
@@ -52,6 +55,43 @@ export const STATE_LABEL: Record<State, string> = { open: 'Stemmen', accepted: '
 export function turnout(t: Thread): string {
   const n = t.votes?.length ?? 0, m = t.members ?? 0;
   return `${n} van ${m} gestemd`;
+}
+
+/** The tally bar of a proposal: one part per choice plus "nog niet", each
+ *  with its word and count (the bar is never colour alone). Parts with 0 stay
+ *  in the words but take no room in the bar. */
+export interface TallyPart { key: Choice | 'nog'; label: string; n: number }
+export function tally(t: Thread): TallyPart[] {
+  const g = byChoice(t.votes), voted = t.votes?.length ?? 0;
+  const left = t.closed_at ? 0 : Math.max(0, (t.members ?? 0) - voted);
+  const out: TallyPart[] = CHOICES.map(([c, l]) => ({ key: c, label: l, n: g[c].length }));
+  if (left) out.push({ key: 'nog', label: 'Nog niet', n: left });
+  return out;
+}
+
+/** When something happened, short, for a row: "net", "14:05" today,
+ *  "gisteren", a weekday within the week, else "12 dec". */
+export function shortWhen(at: number, now = Date.now()): string {
+  if (!at) return '';
+  const d = new Date(at), n = new Date(now);
+  if (now - at < 60_000) return 'net';
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((day(n) - day(d)) / 864e5);
+  if (days <= 0) return d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  if (days === 1) return 'gisteren';
+  if (days < 7) return d.toLocaleDateString('nl-NL', { weekday: 'short' });
+  return d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) });
+}
+
+/** How lively a plein is, in words, never a count: from its last message. */
+export function activity(at: number | undefined, now = Date.now()): string {
+  if (!at) return 'Nog stil';
+  const h = (now - at) / 36e5;
+  if (h < 24) return 'Vandaag actief';
+  if (h < 48) return 'Gisteren actief';
+  if (h < 24 * 7) return 'Deze week actief';
+  if (h < 24 * 31) return 'Deze maand actief';
+  return 'Al een tijd stil';
 }
 
 /** What applying does, as a button label; null when it can't be applied (now). */

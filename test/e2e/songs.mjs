@@ -411,7 +411,7 @@ try {
 
   // Grips view: matrix of chords x sections; "=" picks a section-only grip, × resets it.
   await setSrc(A, 'Title: M\nStatus: Klaar\n[V]\nC      G\nla la la\n[R]\n> allemaal stil\nC\nlo lo\n'); await sleep(400);
-  check(await A.until(`return [...document.querySelectorAll('#sList .dot')].some(d=>d.classList.contains('st-klaar'))`), 'Status: line in the text sets the status');
+  check(await A.until(`return [...document.querySelectorAll('#sList .stw[data-st=klaar]')].some(d=>d.textContent.trim()==='Klaar'&&d.querySelector('svg'))`), 'Status: line in the text sets the status, shown as icon and word in the list');
   check(await A.ev(`return !!document.querySelector('#pages .ak-nt')`), 'performance note on the sheet');
   check(await A.ev(`return /\\bh-n\\b/.test(document.getElementById('srcHl').innerHTML) && /\\bh-c\\b/.test(document.getElementById('srcHl').innerHTML)`), 'editor highlights chords and notes');
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=grips]');
@@ -469,7 +469,15 @@ try {
   await A.ev(`document.getElementById('inspX').click()`); await sleep(200);
   check(!(await A.ev(`return document.body.classList.contains('insp-dock')`)), 'matrix: closing the panel brings the sheet back');
   // Link toevoegen: paste a YouTube Music link; it lands as a Link: line and shows in the header.
-  check(await A.ev(`return ['sStage','sLinks','sRecBtn','pEdit','sTranspose','sPractice','sRoles','sTalk'].map(id=>document.getElementById(id)?.closest('.song-job')?.ariaLabel).join(',')==='Spelen,Spelen,Voorbereiden,Voorbereiden,Voorbereiden,Samen,Samen,Samen'`),'song actions grouped by intent');
+  // U56: one row of actions (Podium, Meespelen, Bewerken … ⋯), then a row of facts; Afdrukken, Oefenen and Werklijst under ⋯.
+  const bar = await A.ev(`const r=id=>document.getElementById(id)?.getBoundingClientRect(), mid=b=>b?b.top+b.height/2:-1;
+    const acts=['sStage','pEdit','sInfo'].map(r), facts=['sTranspose','sRecBtn'].map(r);
+    return {acts:acts.map(mid), facts:facts.map(mid), hidden:['sPrint','sTrain','sPractice'].map(id=>document.getElementById(id)?.offsetWidth||0), key:document.getElementById('sKeyT').textContent}`);
+  check(Math.max(...bar.acts) - Math.min(...bar.acts) < 6 && Math.max(...bar.facts) - Math.min(...bar.facts) < 6 && bar.facts[0] > bar.acts[0] + 20 && bar.hidden.every(w => !w),
+    'song bar: one row of actions, then the facts; the rest under ⋯', bar);
+  await A.click('#sInfo');
+  check(await A.until(`return [...document.querySelectorAll('#inspB [data-song-moved] [data-a]')].map(b=>b.dataset.a).join()==='print,train,practice'`), 'Liedacties offers Afdrukken, Oefenen and Werklijst', await A.ev(`return document.querySelector('#inspB [data-song-moved]')?.outerHTML`));
+  await A.ev(`document.getElementById('inspX').click()`);
   // Header Bronnen: Koppelen's YouTube slot, paste.
   await A.click('#sRecBtn');
   await A.until(`return !!document.querySelector('#inspB .bron[data-slot=youtube] [data-act=search]')`);

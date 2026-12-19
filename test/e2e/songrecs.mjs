@@ -90,6 +90,10 @@ try {
     !document.querySelector('#sLinks [data-karaoke]') && document.querySelectorAll('.song-job[role=group]').length===3`),'Bronnen groups playable takes and link search by song');
   const parts = `return [...document.querySelectorAll('#inspB section.bron-part')].map(s=>s.dataset.part+':'+!!s.querySelector(s.dataset.part==='luisteren'?'#sRecs [data-rp]':'.bron[data-slot=spotify]')).join()`;
   check(await A.until(`return (${parts.slice(7)})==='luisteren:true,koppelen:true'`), 'one panel: Luisteren with the takes, then Koppelen with the services', await A.ev(parts));
+  // U56: the technical facts sit behind Details on each take.
+  const closed = await A.ev(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t')].map(row=>{const d=row.querySelector('details.sr-det');return {d:!!d,open:d?.open,seen:d?.querySelector('.source-facts')?.checkVisibility()}})`);
+  check(closed.length && closed.every(r => r.d && !r.open && !r.seen), 'each take keeps its facts behind Details', closed);
+  await A.ev(`document.querySelectorAll('#sRecs details.sr-det').forEach(d=>d.open=true)`);
   const details = await A.ev(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t')].map(row=>{
     const f=row.querySelector('.source-facts');
     return {source:'take:'+row.dataset.k, text:f?.offsetHeight ? f.innerText : ''};
@@ -98,6 +102,9 @@ try {
     d.text.includes('Snelheid · herhalen · toonhoogte') &&
     d.text.includes(d.source===source ? 'Uitgelijnd door Anna' : 'Secties geschat')),
     'each take shows sheet and source keys, its own timing and controls in visible text', details);
+  await A.ev(`document.querySelectorAll('#sRecs details.sr-det').forEach(d=>d.open=false)`);
+  if (ff) check(await A.until(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t .sr-wave')].filter(w=>w.querySelectorAll('svg rect').length===64&&w.querySelector('.sw-bands i')).length>=2`, 8000),
+    'takes show a mini waveform with the song\'s sections', await A.ev(`return [...document.querySelectorAll('#sRecs .sr-wave')].map(w=>w.innerHTML.length)`));
   await shot(A, '1440');
   const n = await A.ev(`return document.querySelectorAll('#sRecs .rtl > li [data-rp]').length`);
   check(await A.ev(`return document.querySelectorAll('#sRecs .rtl .sr-timing[href*="uitlijnen="]').length===4`),'owner can align each linked chapter');
@@ -174,12 +181,14 @@ try {
   check(ph.l <= 1 && ph.r >= ph.w - 1 && ph.b >= ph.h - 2 && ph.t > 40 && ph.modal === 'true', 'phone: a bottom sheet over the full width', ph);
   g = await B.ev(geo);
   check(!g.out.length && !g.sw && g.play === 1, 'phone: nothing sticks out, the play buttons aligned', g);
+  await B.ev(`document.querySelectorAll('#sRecs details.sr-det').forEach(d=>d.open=true)`);
   const rows = await B.ev(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t')].map(l=>{
-    const info=l.querySelector('.source-facts');
-    return {height:l.offsetHeight, info:info?.offsetHeight, date:!!l.querySelector('.rl-when a')};
+    const info=l.querySelector('.source-facts'), wave=l.querySelector('.sr-wave');
+    return {height:l.offsetHeight, info:info?.offsetHeight, wave:wave?.offsetHeight||0, date:!!l.querySelector('.rl-when a')};
   })`);
-  check(rows.length && rows.every(r=>r.date && r.info>0 && r.info<=53 && r.height-r.info<130),
-    'phone: compact dated rows with at most three lines of visible source details', rows);
+  check(rows.length && rows.every(r=>r.date && r.info>0 && r.info<=53 && r.height-r.info-r.wave<190),
+    'phone: compact dated rows with at most three lines of source details under Details', rows);
+  await B.ev(`document.querySelectorAll('#sRecs details.sr-det').forEach(d=>d.open=false)`);
   check(!ff || await B.ev(`return [...document.querySelectorAll('#sRecs .rtl .sr-timing')].every(a=>a.href.includes('uitlijnen=${whole[0]}:'))&&document.querySelectorAll('#sRecs .rtl .sr-timing').length===1`),'member sees Timing only for the editable shared round');
   await B.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   check(await B.until(`return document.getElementById('insp').hidden`), 'phone: Esc closes the sheet');

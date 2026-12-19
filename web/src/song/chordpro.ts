@@ -6,7 +6,7 @@
 // Fields ChordPro has no directive for (notes, order, tuning, ...) travel as
 // {meta: name value}, so a round trip keeps them.
 
-import { FIELDS, parseSong, type Line, type Section } from './parse.ts';
+import { FIELDS, parseSong, kantOf, type Line, type Section } from './parse.ts';
 import { isChordLine, parseChord, tokenize } from './chord.ts';
 import { layoutPair } from './anchor.ts';
 
@@ -134,7 +134,8 @@ export function fromChordPro(text: string): string {
       if (name === 'define') { const g = defineToGrip(v); if (g) grips.push(g); continue }
       if (COMMENT.has(name)) {
         if (!env && !cur && SECTION_WORD.test(v)) { open(v.replace(/:$/, '')); continue }
-        (cur ?? open(verse())).lines.push(`> ${v}`);
+        // "{c: >> …}" is a kanttekening (a margin note on the line above); others are notes.
+        (cur ?? open(verse())).lines.push(/^>>/.test(v) ? v : `> ${v}`);
         continue;
       }
       if (name === 'chorus') { open(lastChorus || DEFAULT_NAME.chorus); cur = null; continue }
@@ -243,7 +244,8 @@ export function toChordPro(text: string): string {
     if (!s.lines.length && kind === 'chorus' && seen.has(s.name.toLowerCase())) { out.push(`{chorus: ${s.name}}`); continue }
     seen.add(s.name.toLowerCase());
     out.push(s.name ? `{start_of_${kind}: ${s.name}}` : `{start_of_${kind}}`);
-    for (const l of s.lines) out.push(lineOut(l));
+    if (s.kant) out.push(`{comment: >> ${s.kant}}`);
+    for (const l of s.lines) { out.push(lineOut(l)); const k = kantOf.get(l); if (k) out.push(`{comment: >> ${k}}`) }
     out.push(`{end_of_${kind}}`);
   }
   return out.join('\n').replace(/^\n+/, '') + '\n';

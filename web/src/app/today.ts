@@ -1,9 +1,9 @@
-// Vandaag, the start page (UX §4ad): `/` for everyone signed in, now and
-// next for you across all your bands. One route and one set of parts
-// (tiles.ts); the server picks the blocks per band tier and account role
-// (GET /api/me/start, internal/server/start.go). The order never changes:
-// role lines, the Kop, the tiles, Te doen, Afronden, Gemist. A block
-// without data is left out. Opening the page marks nothing read.
+// Vandaag, the start page (UX §4ad, §4af, §4ag): `/` for everyone signed
+// in, now and next for you across all your bands. The server composes the
+// widgets per band tier and account role and orders them by urgency
+// (GET /api/me/start, start.go, startwidgets.go); this page draws each by id
+// on weighted tiles (tiling.ts) under a day ribbon. Below them stay Afronden
+// and Wat heb ik gemist?. Opening the page marks nothing read.
 import { $, api, app, esc, full, toast, band, mascot, load, store } from './core.ts';
 import { wrapUp } from './sessies.ts';
 import { songRoles } from './songroles.ts';
@@ -14,7 +14,8 @@ import { askHtml, bindAsks, type BandAsk } from './boekbaar.ts';
 import { switchTo, joinWithCode } from './bands.ts';
 import { onLive } from './live.ts';
 import { nextEvents, plannerPath, type PEvent } from './offlineplan.ts';
-import { kop, dateBlock, tiles, row, list, foot, style, bindList, type Tile, type Kind } from './tiles.ts';
+import { kop, dateBlock, tile, tiles, row, list, style, bindList, type Tile, type Kind } from './tiles.ts';
+import { layout, order, type TileIn, type Fill, type Urgency, type Place } from './tiling.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -40,7 +41,15 @@ export interface Start {
   channel?: { slug: string; band: string; count: number; href: string };
   home?: { card?: { visible: boolean; lines: string[] }; wanted?: number; prikbord?: boolean; afscheid?: { band: string; since: string } };
   missed: { slug: string; name: string; count: number }[];
+  kop?: { text: string; context: string; kind: Kind; urgent: boolean };
+  ribbon?: Day[];
+  widgets?: Widget[];
 }
+/** One event on the day ribbon: a planner commitment plus its shape. */
+export interface Day extends Commitment { mark: 'gig' | 'reh' | 'ask' | 'jam' | 'other' }
+/** One widget as the composer sends it (startwidgets.go). */
+export interface Widget { id: string; u: Urgency; b: number; d: number; fill?: Fill; sizes: string[]; hideable?: boolean; hidden?: boolean; pinned?: boolean; data?: any }
+interface Chat { slug: string; band: string; title: string; by?: string; line?: string; unread: number; href: string; aanhang?: boolean }
 
 /** The tab band's Leerlijst while songs on it are open (start.go startLearn). */
 export interface Learn { slug: string; day?: string; place?: string; total: number; done: number; items: { song: number; title: string; done: boolean; reference?: number }[] }
@@ -59,18 +68,28 @@ const RSVP: [string, string][] = [['ja', 'Ja, ik kom'], ['nee', 'Nee']];
 const noKey = (id: number) => 'akkoord.rsvp.nee.' + id;
 
 /** The Straks tile: the next commitment large, two more on small lines. */
+/** Daarna: what comes after as real rows, a date block, the kind with its time, then the day, band and place. */
+function nextRows(items: { day: string; href: string; title: string; sub: string[] }[]): string {
+  if (!items.length) return '';
+  const row = (e: typeof items[number]) => {
+    const d = new Date(e.day + 'T12:00'), wd = date.formatToParts(d).find(p => p.type === 'weekday')?.value.replace('.', '') ?? '';
+    return `<li><a class="tnrow" href="${esc(e.href)}" data-band-link><span class="tnday" aria-hidden="true"><small>${esc(wd.toUpperCase())}</small><b>${d.getDate()}</b></span>
+      <span class="rt"><b>${esc(e.title)}</b><small>${esc([dayText(e.day), ...e.sub].filter(Boolean).join(' · '))}</small></span></a></li>`;
+  };
+  return `<ul class="tnext" aria-label="Daarna"><li class="tnh" aria-hidden="true">Daarna</li>${items.map(row).join('')}</ul>`;
+}
+
 function straks(next: Commitment[]): Tile {
   const [first, ...rest] = next;
   if (!first) return { id: 'tStraks', title: 'Straks', lines: [] };
-  const sub = (e: Commitment) => `<a class="tsub" href="${esc(commitmentPath(e))}" data-band-link>${esc(dayText(e.day))} · ${esc(commitmentLabel(e))}<small> · ${esc(e.band)}</small></a>`;
   const rehearsal = first.slug === band() && !first.source && first.kind === 'repetitie' && full();
   return {
     id: 'tStraks', title: 'Straks', wide: true, accent: true, band: true,
     value: dayText(first.day) + (first.start ? ' · ' + first.start : ''),
     lines: [[commitmentLabel(first), first.place, first.band].filter(Boolean).join(' · ')],
     href: commitmentPath(first),
-    extra: (rest.length ? `<span class="tl">Daarna:</span>${rest.slice(0, 2).map(sub).join('')}` : '') +
-      (rehearsal ? `<a class="btn sm" href="/repetitie/${first.id}">Repetitie voorbereiden</a>` : ''),
+    extra: (rehearsal ? `<a class="btn sm" href="/repetitie/${first.id}">Repetitie voorbereiden</a>` : '') +
+      nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [e.band, e.place ?? ''] }))),
     more: { href: '/ik/agenda', label: 'Hele agenda' },
   };
 }
@@ -118,67 +137,243 @@ export function todoGroups(todo: Todo[], tab: string): { name?: string; decide?:
   return out;
 }
 
-function tilesFor(s: Start): Tile[] {
-  const out: Tile[] = [];
-  if (s.learn) out.push(learnTile(s.learn));
-  if (s.shape === 'full' || s.shape === 'mixed') out.push({ ...straks(s.next), accent: !s.learn });
-  if (s.shape === 'aanhang' || (s.shape === 'mixed' && s.gigs.length)) {
-    const [g, ...more] = s.gigs;
-    if (g) out.push({
-      id: 'tGigs', title: 'Optredens', wide: true, accent: s.shape === 'aanhang', band: true,
-      value: dayText(g.day) + (g.start ? ' · ' + g.start : ''),
-      lines: [[g.place, g.songs ? g.songs + (g.songs === 1 ? ' liedje' : ' liedjes') : '', s.bands.length > 1 ? g.band : ''].filter(Boolean).join(' · '),
-        ...more.slice(0, 2).map(x => 'Daarna: ' + date.format(new Date(x.day + 'T12:00')) + (x.place ? ' · ' + x.place : ''))],
-      href: `/b/${g.slug}/agenda?event=${g.id}&dag=${g.day}`,
-      more: { href: `/b/${g.slug}/agenda`, label: 'Alle optredens' },
-    });
+/** The urgency in words, in the kicker and the accessible name (never by colour alone). */
+const UWORD: Record<Urgency, string> = { 1: 'Nu', 2: 'Binnenkort', 3: 'Wacht op je', 4: '' };
+/** The look of the page (UX §4ag), one switch each: colour (one solid tile,
+ * the most urgent) and motion (live tiles that flip now and then; a small
+ * spring when a widget changes band). Reduced motion turns motion off. */
+export const LOOK = { colour: 'rustig', motion: 'levendig' } as const;
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Band colours on the ribbon, only with more than one band (the name is always in words too). */
+const BAND_COLOURS = ['var(--sup)', '#a8641a', '#2f7d4a', '#8e44ad'];
+
+const cap = (t: string) => t ? t[0].toUpperCase() + t.slice(1) : t;
+const dayLabel = (e: Commitment) => cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : '');
+
+/** The day ribbon: 14 days (7 on a phone), a shape and a word per event, today
+ * marked; on a phone one line under it says what is on today and tomorrow. */
+export function ribbon(days: Day[], bands: { slug: string; name: string }[], now = new Date()): string {
+  const multi = bands.length > 1, colour = (slug: string) => multi ? BAND_COLOURS[Math.max(0, bands.findIndex(b => b.slug === slug)) % BAND_COLOURS.length] : 'var(--ink)';
+  const wd = new Intl.DateTimeFormat('nl-NL', { weekday: 'short' }), long = new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+  const base = new Date(now); base.setHours(12, 0, 0, 0);
+  let cells = '';
+  for (let i = 0; i < 14; i++) {
+    const d = new Date(+base + i * 864e5), iso = isoLocal(d), evs = days.filter(e => e.day === iso), we = d.getDay() === 0 || d.getDay() === 6;
+    const short = wd.format(d).replace('.', ''), when = i === 0 ? 'vandaag' : i === 1 ? 'morgen' : short;
+    // A shape for the kind (in the band's colour) and the time on one line; the
+    // kind's word only where it fits whole (fitRibbon); everything in words in
+    // the accessible name and the tooltip.
+    const items = evs.map(e => { const full = [long.format(d), dayLabel(e), e.place, e.band].filter(Boolean).join(' · ');
+      return `<a class="rev" href="${esc(commitmentPath(e))}" data-band-link style="--c:${colour(e.slug)}" aria-label="${esc(full)}" title="${esc(full)}"><span class="rl"><i class="mk mk-${e.mark}" aria-hidden="true"></i>${e.start ? `<span class="rt">${esc(e.start)}</span>` : ''}</span><span class="kw" aria-hidden="true">${esc(cap(commitmentLabel(e)))}</span></a>` }).join('');
+    cells += `<li class="rd${i === 0 ? ' today' : ''}${we ? ' we' : ''}${i >= 7 ? ' far' : ''}"${evs.length ? '' : ` aria-label="${esc(long.format(d))}: niets"`}><span class="wd"><span class="wl">${esc(when)}</span><span class="ws" aria-hidden="true">${esc(short)}</span></span><b class="dn">${d.getDate()}</b>${items}</li>`;
   }
-  if (s.practice.length) out.push({
-    id: 'tOefenen', title: 'Oefenen', value: s.practice[0].title, href: '/oefenen?lijst=1',
-    lines: [s.practice[0].hint ?? '', ...s.practice.slice(1, 3).map(p => p.title + (p.hint ? ' · ' + p.hint : ''))].filter(Boolean),
-    more: { href: '/oefenen?lijst=1', label: 'Werklijst' },
-  });
-  if (s.new_takes?.count) out.push({
-    id: 'tTakes', title: 'Nieuw om te horen', value: s.new_takes.count === 1 ? '1 nieuwe take' : s.new_takes.count + ' nieuwe takes',
-    lines: s.new_takes.titles.slice(0, 2), href: `/b/${s.new_takes.slug}/opnames`, band: true,
-  });
-  if (s.shape === 'full' || s.shape === 'mixed') {
-    const others = s.missed.filter(m => m.count);
-    out.push({ id: 'tGemist', title: 'Gemist', value: '…', lines: others.map(m => `${m.name} · ${m.count}`), href: '#jdCatchup' });
-  }
-  if (s.shape === 'home') {
-    const h = s.home ?? {};
-    out.push({
-      id: 'tErbij', title: 'Erbij komen', wide: true, accent: true,
-      extra: `<div class="row"><button class="pri" data-code>${icon('link')} Code invullen</button><a class="btn" href="/aanvragen">${icon('plus')} Band aanvragen</a></div>` +
-        (h.prikbord ? `<a class="tsub" href="/scene/prikbord">${esc(h.wanted ? `Prikbord: ${h.wanted} ${h.wanted === 1 ? 'band zoekt' : 'bands zoeken'} iemand zoals jij` : 'Prikbord: bands die iemand zoeken')} ›</a>` : ''),
-      lines: ['Met een code kom je erbij, of vraag een band aan.'],
-    });
-    if (h.card) out.push({ id: 'tKaart', title: 'Muzikantkaart', value: h.card.visible ? 'Zichtbaar' : 'Uit', lines: h.card.lines, href: '/ik/muzikantkaart' });
-    if (h.afscheid) out.push({ id: 'tAfscheid', title: 'Afscheid', value: h.afscheid.band, lines: ['sinds ' + date.format(new Date(h.afscheid.since + 'T12:00')), 'Je afscheidsmap'], href: '/afscheid' });
-  }
-  return out;
+  const soon = days.filter(e => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return n >= 0 && n < 7 }).slice(0, 2);
+  const say = (e: Commitment) => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return `<b>${n === 0 ? 'vandaag' : n === 1 ? 'morgen' : esc(wd.format(new Date(e.day + 'T12:00')).replace('.', ''))}</b> ${esc(dayLabel(e).toLowerCase())}${multi ? ' · ' + esc(e.band) : ''}` };
+  return `<nav class="tribbon" id="jdRibbon" aria-label="De komende dagen"><ol>${cells}</ol></nav>
+    <p class="rnext" id="jdRibbonNext">${soon.length ? soon.map(say).join(' · ') : 'Niets gepland deze week.'}</p>`;
 }
+
+/** Ribbon words show only where they fit whole: never cut, never broken. */
+function fitRibbon(root: ParentNode = document) {
+  root.querySelectorAll<HTMLElement>('#jdRibbon .kw').forEach(k => { k.classList.remove('nofit'); if (k.offsetWidth && k.scrollWidth > k.clientWidth + 1) k.classList.add('nofit') });
+}
+let fitT = 0;
+if (typeof window !== 'undefined') addEventListener('resize', () => { clearTimeout(fitT); fitT = window.setTimeout(() => fitRibbon(), 150) });
+
+/** One widget as a tile: its HTML from the data, and what a flip may show. */
+function widgetTile(w: Widget, s: Start, attrs: string): string {
+  const badge = UWORD[w.u] || undefined, d = w.data ?? {};
+  const T = (t: Tile) => tile({ ...t, wide: false, accent: false, badge, attrs });
+  const L = (id: string, title: string, groups: { name?: string; decide?: boolean; rows: Todo[] }[]) =>
+    list(id, title + (badge ? ' · ' + badge : ''), groups.map(g => ({ name: g.name, rows: g.rows.map(todoRow) })), 5, attrs, 'tile');
+  switch (w.id) {
+    case 'beheer': case 'mediation': {
+      const r = d as Start['roles'][number];
+      return T({ id: w.id === 'beheer' ? 'wBeheer' : 'wBemiddeling', title: w.id === 'beheer' ? 'Beheer' : 'Bemiddeling', extra: `<div class="troles">${row({ icon: ROLE_ICON[r.role], title: r.text, href: r.href, data: { role: r.role } })}</div>` });
+    }
+    case 'learn': return T(learnTile(d as Learn));
+    case 'straks': {
+      const next = (d.next ?? []) as Commitment[];
+      if (!next.length) return T({ id: 'tStraks', title: 'Straks', value: 'Nog niets gepland', lines: [], more: { href: '/planner', label: 'Beschikbaarheid invullen' } });
+      const t = straks(next), second = next[1];
+      return T({ ...t, accent: false, back: second ? { q: 'Daarna', v: `${dayText(second.day)} · ${dayLabel(second)}` } : undefined });
+    }
+    case 'gigs': {
+      const [g, ...more] = (d.gigs ?? []) as Gig[];
+      if (!g) return T({ id: 'tGigs', title: 'Optredens', value: 'Nog geen optreden gepland', lines: [] });
+      return T({
+        id: 'tGigs', title: 'Optredens', band: true,
+        value: dayText(g.day) + (g.start ? ' · ' + g.start : ''),
+        lines: [[g.place, g.songs ? g.songs + (g.songs === 1 ? ' liedje' : ' liedjes') : '', s.bands.length > 1 ? g.band : ''].filter(Boolean).join(' · ')],
+        extra: nextRows(more.slice(0, 2).map(x => ({ day: x.day, href: `/b/${x.slug}/agenda?event=${x.id}&dag=${x.day}`, title: 'Optreden' + (x.start ? ' ' + x.start : ''), sub: [s.bands.length > 1 ? x.band : '', x.place ?? ''] }))),
+        href: `/b/${g.slug}/agenda?event=${g.id}&dag=${g.day}`,
+        more: { href: `/b/${g.slug}/agenda`, label: 'Alle optredens' },
+        back: more[0] ? { q: 'Daarna', v: date.format(new Date(more[0].day + 'T12:00')) + (more[0].place ? ' · ' + more[0].place : '') } : undefined,
+      });
+    }
+    case 'decide': return L('jdDecide', 'Beslissen', bandGroups(d.rows as Todo[]));
+    case 'todo': return L('jdTodo', 'Te doen', todoGroups(d.rows as Todo[], band()));
+    case 'account': return L('jdAccount', 'Voor jou', [{ rows: d.rows as Todo[] }]);
+    case 'chat': {
+      const rows = (d.rows ?? []) as Todo[], ch = d.channel as Start['channel'], [p, p2] = (d.previews ?? []) as Chat[];
+      const n = rows.reduce((k, r) => k + (+(/^\d+/.exec(r.title)?.[0] ?? 0)), 0) + (ch?.count ?? 0);
+      const channel = ch?.count ? row({ icon: 'chat', title: `Aanhang-kanaal · ${ch.count === 1 ? '1 nieuw bericht' : ch.count + ' nieuwe berichten'}`, hint: s.bands.length > 1 ? ch.band : '', href: ch.href, data: { channel: ch.slug } }) : '';
+      return T({
+        id: 'jdChat', title: p ? `${p.title}${s.bands.length > 1 ? ' · ' + p.band : ''}` : 'Kanaal', value: p?.by || (n ? (n === 1 ? '1 nieuw bericht' : n + ' nieuwe berichten') : 'Kanaal'),
+        extra: (p?.line ? `<p class="tquote">“${esc(p.line)}”</p>` : '') + `<div class="trows">${rows.map(todoRow).join('')}${channel}</div>`,
+        back: p2?.line ? { q: `${p2.title}${p2.by ? ' · ' + p2.by : ''}`, v: '“' + p2.line + '”' } : undefined,
+      });
+    }
+    case 'practise': {
+      const ps = (d.items ?? []) as Start['practice'];
+      return T({
+        id: 'tOefenen', title: 'Oefenen', value: ps[0].title, href: '/oefenen?lijst=1',
+        lines: [ps[0].hint ?? '', ...ps.slice(1, 3).map(p => p.title + (p.hint ? ' · ' + p.hint : ''))].filter(Boolean),
+        more: { href: '/oefenen?lijst=1', label: 'Werklijst' },
+        back: ps[1] ? { q: 'Daarna', v: ps[1].title } : undefined,
+      });
+    }
+    case 'takes': {
+      const t = d as NonNullable<Start['new_takes']>;
+      return T({ id: 'tTakes', title: 'Nieuw om te horen', value: t.count === 1 ? '1 nieuwe take' : t.count + ' nieuwe takes', lines: (t.titles ?? []).slice(0, 2), href: `/b/${t.slug}/opnames`, band: true });
+    }
+    case 'missed': {
+      const others = (d.others ?? []) as Start['missed'], here = +(d.here ?? 0);
+      return T({ id: 'tGemist', title: 'Gemist', value: here ? here + ' nieuw' : 'Elders nieuw', lines: others.map(m => `${m.name} · ${m.count}`), href: here ? '#jdCatchup' : `/b/${others[0]?.slug}/vandaag#jdCatchup`, band: !here });
+    }
+    case 'join': {
+      const h = d as { prikbord?: boolean; wanted?: number };
+      return T({
+        id: 'tErbij', title: 'Erbij komen',
+        extra: `<div class="row"><button class="pri" data-code>${icon('link')} Code invullen</button><a class="btn" href="/aanvragen">${icon('plus')} Band aanvragen</a></div>` +
+          (h.prikbord ? `<a class="tsub" href="/scene/prikbord">${esc(h.wanted ? `Prikbord: ${h.wanted} ${h.wanted === 1 ? 'band zoekt' : 'bands zoeken'} iemand zoals jij` : 'Prikbord: bands die iemand zoeken')} ›</a>` : ''),
+        lines: ['Met een code kom je erbij, of vraag een band aan.'],
+      });
+    }
+    case 'card': return T({ id: 'tKaart', title: 'Muzikantkaart', value: d.visible ? 'Zichtbaar' : 'Uit', lines: d.lines ?? [], href: '/ik/muzikantkaart' });
+    case 'afscheid': return T({ id: 'tAfscheid', title: 'Afscheid', value: d.band, lines: ['sinds ' + date.format(new Date(d.since + 'T12:00')), 'Je afscheidsmap'], href: '/afscheid' });
+    case 'quick': {
+      const bs = (d.buttons ?? []) as { id: string; label: string; icon: string; href: string }[];
+      return `<section class="tile tquick" id="wSnel" ${attrs}><span class="tq">Snel</span><div class="row">${bs.map(b => `<a class="btn" data-q="${esc(b.id)}" href="${esc(b.href)}">${icon(b.icon)} ${esc(b.label)}</a>`).join('')}</div></section>`;
+    }
+    case 'jubilee': return T({ id: 'wJubileum', title: 'Vandaag', value: d.text, lines: [d.line], href: `/b/${d.slug}/band`, band: true });
+  }
+  return '';
+}
+
+/** Beslissen: one group per band, the tab's band first. */
+function bandGroups(rows: Todo[]): { name?: string; rows: Todo[] }[] {
+  const slugs = [...new Set(rows.map(t => t.group))].sort((a, b) => +(b === band()) - +(a === band()));
+  return slugs.map(g => ({ name: slugs.length > 1 ? rows.find(t => t.group === g)?.band : undefined, rows: rows.filter(t => t.group === g) }));
+}
+
+/** The tiles: each widget placed for both widths at once (CSS picks one), in composer order. */
+export function tiled(ws: Widget[], s: Start): string {
+  // A list tells the tiling how many rows and band headings it shows, so it gets the room it fills.
+  const n = (w: Widget): TileIn['n'] => { const r = w.fill === 'rows' && Array.isArray(w.data?.rows) ? w.data.rows as Todo[] : null; if (!r) return undefined;
+    const g = new Set(r.map(t => t.group)).size; return { rows: Math.min(8, r.length), groups: g > 1 ? g : 0 } };
+  // Straks and Optredens: a headline, a line and a link (about 150 px), plus the Daarna rows.
+  const px = (w: Widget) => w.id === 'straks' ? 150 + (((w.data?.next ?? []) as unknown[]).length > 1 ? 35 + 62 * Math.min(2, (w.data!.next as unknown[]).length - 1) : 0)
+    : w.id === 'gigs' && !w.fill ? 150 + (((w.data?.gigs ?? []) as unknown[]).length > 1 ? 35 + 62 * Math.min(2, (w.data!.gigs as unknown[]).length - 1) : 0) : undefined;
+  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w) }));
+  const desk = new Map(layout(ins, 'desk').map(p => [p.id, p])), phone = new Map(layout(ins, 'phone').map(p => [p.id, p]));
+  const master = order(ins.filter(w => !w.quick))[0]?.id;
+  const area = (p?: Place) => p ? `${p.c}/span ${p.cs}` : 'auto';
+  const rows = (p?: Place) => p ? `${p.r}/span ${p.rs}` : 'auto';
+  const html = ws.map(w => {
+    const dp = desk.get(w.id), pp = phone.get(w.id), word = UWORD[w.u];
+    const attrs = `data-w="${w.id}" data-u="${w.u}" data-sd="${dp?.size}" data-sp="${pp?.size}"${w.id === master ? ' data-master' : ''} style="--dc:${area(dp)};--dr:${rows(dp)};--pc:${area(pp)};--pr:${rows(pp)}"${word ? ` data-word="${word}"` : ''}`;
+    return widgetTile(w, s, attrs);
+  }).filter(Boolean);
+  return html.length ? `<div class="tgrid tiled" id="jdTiles">${html.join('')}</div>` : '';
+}
+
+/** The widgets of an older response (before the composer): none, so the page draws nothing but the Kop. */
+const widgetsOf = (s: Start): Widget[] => s.widgets ?? [];
 
 function draw(root: HTMLElement, s: Start) {
   s.todo = s.todo.filter(t => !t.rsvp || !load(noKey(t.rsvp.event), false));
-  const groups = todoGroups(s.todo, band());
-  const roles = s.roles.length ? `<div class="troles">${s.roles.map(r => row({ icon: ROLE_ICON[r.role], title: r.text, href: r.href, data: { role: r.role } })).join('')}</div>` : '';
-  const channel = s.channel?.count ? row({ icon: 'chat', title: `Aanhang-kanaal · ${s.channel.count === 1 ? '1 nieuw bericht' : s.channel.count + ' nieuwe berichten'}`, hint: s.bands.length > 1 ? s.channel.band : '', href: s.channel.href, data: { channel: s.channel.slug } }) : '';
+  for (const w of s.widgets ?? []) if (w.id === 'todo' && w.data?.rows) w.data.rows = (w.data.rows as Todo[]).filter(t => !t.rsvp || !load(noKey(t.rsvp.event), false));
+  const ws = widgetsOf(s).filter(w => w.id !== 'todo' || (w.data?.rows ?? []).length);
   const tab = s.bands.find(b => b.slug === band());
   const bandFull = !!tab && (tab.tier === 'lid' || tab.tier === 'invaller');
-  root.innerHTML = `<div class="jdwrap">
-    ${roles}
-    ${kop({ pic: dateBlock(new Date()), title: 'Vandaag', context: s.context, summary: s.summary.text, kind: s.summary.kind })}
-    ${tiles(tilesFor(s))}
-    ${list('jdTodo', 'Te doen', groups.map(g => ({ name: g.name, rows: g.rows.map(todoRow) })))}
-    ${channel ? `<div class="tchannel">${channel}</div>` : ''}
+  const k = s.kop ?? { text: s.summary.text, context: s.context, kind: s.summary.kind, urgent: false };
+  const before = new Map([...root.querySelectorAll<HTMLElement>('[data-w]')].map(el => [el.dataset.w!, { r: el.getBoundingClientRect(), u: el.dataset.u }]));
+  const wasMaster = root.querySelector<HTMLElement>('[data-w][data-master]')?.dataset.w;
+  const motion = LOOK.motion === 'levendig' && !reduced() ? 'on' : 'off';
+  root.innerHTML = `<div class="jdwrap" data-colour="${LOOK.colour}" data-motion="${motion}">
+    ${kop({ pic: dateBlock(new Date()), title: 'Vandaag', context: k.context, summary: k.text, kind: k.kind, urgent: k.urgent })}
+    ${s.ribbon ? ribbon(s.ribbon, s.bands.filter(b => b.tier !== 'wacht')) : ''}
+    <p class="sr" id="jdLive" aria-live="polite"></p>
+    ${tiled(ws, s)}
     ${bandFull ? `<section id="jdWrapUp" class="jcard" aria-live="polite" hidden></section>
-    <section id="jdCatchup" aria-live="polite"></section>
-    ${foot(s.missed.filter(m => m.count).map(m => ({ href: `/b/${m.slug}/vandaag#jdCatchup`, label: `${m.name} · ${m.count} nieuw` })))}` : ''}
+    <section id="jdCatchup" aria-live="polite"></section>` : ''}
   </div>`;
-  root.querySelectorAll<HTMLElement>('.tlist .tgroup').forEach(h => h.classList.toggle('decide', h.textContent!.endsWith('· Beslissen')));
+  root.querySelector('.tkop')?.classList.toggle('long', k.text.length > 60);
+  fitRibbon(root);
+  root.querySelectorAll<HTMLElement>('.tlist .tgroup').forEach(h => h.classList.toggle('decide', h.closest('#jdDecide') !== null));
   bindList(root);
+  // A widget changed band: say so, and move the tiles once with a small spring.
+  const changed = [...root.querySelectorAll<HTMLElement>('[data-w]')].some(el => before.has(el.dataset.w!) ? before.get(el.dataset.w!)!.u !== el.dataset.u : before.size > 0 && el.dataset.u === '1');
+  const master = root.querySelector<HTMLElement>('[data-w][data-master]');
+  if (changed && master && wasMaster && master.dataset.w !== wasMaster) {
+    const name = master.querySelector('.tq,h3')?.textContent?.replace(/ · .*$/, '') ?? '';
+    root.querySelector('#jdLive')!.textContent = `${name} staat nu bovenaan.`;
+  }
+  if (changed && motion === 'on') spring(root, before);
+}
+
+/** FLIP with a small spring: every tile from its old box to its new one. */
+function spring(root: HTMLElement, before: Map<string, { r: DOMRect }>) {
+  for (const el of root.querySelectorAll<HTMLElement>('[data-w]')) {
+    const a = before.get(el.dataset.w!)?.r, b = el.getBoundingClientRect();
+    if (!a) { el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 260 }); continue }
+    const dx = a.left - b.left, dy = a.top - b.top, sx = a.width / (b.width || 1), sy = a.height / (b.height || 1);
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < .01 && Math.abs(sy - 1) < .01) continue;
+    el.style.transformOrigin = '0 0';
+    el.animate?.([{ transform: `translate(${dx}px,${dy}px) scale(${sx},${sy})` }, { transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.3,1.35,.6,1)' });
+  }
+}
+
+// Live tiles (LOOK.motion levendig): one tile at a time flips to its second
+// face for a few seconds, then back. Never with reduced motion, never while
+// the pointer or focus is in that tile or someone is typing, paused while the
+// tab is hidden, and each tile at most twice per visit (WCAG 2.2.2: it stops).
+let flipTimer = 0, lastKey = 0;
+if (typeof document !== 'undefined') document.addEventListener('keydown', () => { lastKey = Date.now() }, true);
+function flips(root: HTMLElement, active: () => boolean) {
+  clearInterval(flipTimer);
+  const wrap = root.querySelector<HTMLElement>('.jdwrap');
+  if (wrap?.dataset.motion !== 'on') return;
+  const all = [...root.querySelectorAll<HTMLElement>('.tile.tflip')];
+  if (!all.length) return;
+  const count = new Map<HTMLElement, number>();
+  let n = 0;
+  // Only the head turns over; the rows and buttons below it stay put.
+  const turn = (el: HTMLElement, on: boolean) => {
+    const h = el.querySelector<HTMLElement>('.tmain') ?? el;
+    h.animate?.([{ transform: 'none' }, { transform: 'perspective(800px) rotateX(90deg)' }], { duration: 220, easing: 'ease-in' });
+    setTimeout(() => {
+      el.classList.toggle('flipped', on);
+      h.animate?.([{ transform: 'perspective(800px) rotateX(-90deg)' }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+    }, 220);
+  };
+  const busy = (el: HTMLElement) => el.matches(':hover') || el.contains(document.activeElement) || Date.now() - lastKey < 3000;
+  for (const el of all) {
+    const back = () => { if (el.classList.contains('flipped')) { el.classList.remove('flipped') } };
+    el.addEventListener('pointerenter', back); el.addEventListener('focusin', back);
+  }
+  flipTimer = window.setInterval(() => {
+    if (!active() || !root.contains(all[0])) { clearInterval(flipTimer); return }
+    if (document.hidden || root.querySelector('.tile.flipped')) return;
+    const left = all.filter(el => (count.get(el) ?? 0) < 2);
+    if (!left.length) { clearInterval(flipTimer); return }
+    const el = left[n++ % left.length];
+    if (busy(el)) return;
+    count.set(el, (count.get(el) ?? 0) + 1);
+    turn(el, true);
+    setTimeout(() => { if (el.classList.contains('flipped')) turn(el, false) }, 3200);
+  }, 5000);
 }
 
 /** Offline: the Kop, Straks from the offline planner copy (§4ab) and one line. */
@@ -218,6 +413,7 @@ export async function showToday() {
   draw(root, r.j);
   if (focus) document.getElementById(focus)?.focus();
   bind(root, r.j, active);
+  flips(root, active);
   const wrap = root.querySelector<HTMLElement>('#jdWrapUp'), gem = root.querySelector<HTMLElement>('#jdCatchup');
   await Promise.all([wrap ? wrapUp(wrap) : null, gem ? catchup(gem, active) : null]);
 }
@@ -269,7 +465,7 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
   }));
   const asks = root.querySelector<HTMLElement>('#jdTodo');
   if (asks?.querySelector('.bkreq')) bindAsks(asks, () => void showToday());
-  root.querySelector<HTMLAnchorElement>('#tGemist a.tmain')?.addEventListener('click', e => {
+  root.querySelector<HTMLAnchorElement>('#tGemist a.tmain[href="#jdCatchup"]')?.addEventListener('click', e => {
     e.preventDefault(); root.querySelector('#jdCatchup')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 }
@@ -293,7 +489,7 @@ async function catchup(box: HTMLElement, active: () => boolean) {
   const res = await api<Catchup>('GET', '/api/catchup', undefined, true);
   if (!active() || !box.isConnected) return;
   const title = 'Wat heb ik gemist?';
-  const tileValue = (v: string) => { const t = document.querySelector('#tGemist .tv'); if (t) t.textContent = v };
+  const tileValue = (v: string) => { const t = document.querySelector('#tGemist:has(a.tmain[href="#jdCatchup"]) .tv'); if (t) t.textContent = v };
   if (!res.ok) {
     box.innerHTML = empty(title + ' Het overzicht is nu niet bereikbaar.');
     tileValue('—');

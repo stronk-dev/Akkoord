@@ -9,8 +9,11 @@ import { correct, stemGains, type StemState } from '../music/stems.ts';
 import { takeLine, type PracticeTake } from '../music/practicetake.ts';
 import { toR, toV } from '../music/playline.ts';
 import { videoRates } from './speed.ts';
+import { previewNote, thisBrowser } from './embedhint.ts';
 import { youtubeVol } from '../music/volume.ts';
 import { manage, mediaNode, listenCtx, listenResume, busIn, tagGain, onListen, listenVol, listenMuted } from './listen.ts';
+import { api, bp, esc } from './core.ts';
+import { Interp, reasonOf, sdkReason, viaLine, type Reason } from './spotifyplay.ts';
 
 export interface Source {
   kind: 'audio' | 'manual' | 'youtube' | 'spotify';
@@ -35,6 +38,8 @@ export interface Source {
    * API has no volume; a manual clock plays elsewhere). Default 'full'.
    */
   volume?: 'full' | 'capped' | 'none';
+  /** Whole Spotify songs: how it plays ("Speelt via Spotify in deze browser"). */
+  via?(): string;
 }
 export interface StemMix {
   stems: StemState[];
@@ -231,7 +236,7 @@ export function manualClock(label: string): Source {
 
 // ---------- embedded players (YouTube IFrame API, Spotify iFrame API) ----------
 /** Why an embed cannot play here: shown to the user with "Openen in nieuw tabblad". */
-export type EmbedProblem = { fatal: boolean; msg: string };
+export type EmbedProblem = { fatal: boolean; msg: string; preview?: boolean };
 
 const loading = new Map<string, Promise<void>>();
 /** Load a provider's API script once; rejects on a load error or after ms (offline, blocked). */
@@ -318,7 +323,8 @@ export async function youtubeSource(m: Extract<Media, { kind: 'youtube' }>, labe
  * Spotify via its iFrame API: createController(element, {uri, width, height}),
  * the controller's play/resume/pause/seek(seconds)/destroy, and playback_update
  * ({isPaused, isBuffering, position, duration} in ms) for the clock. Without a
- * Spotify login in this browser the embed plays a 30 s preview: reported.
+ * Spotify login in this browser, or with Spotify's cookies blocked there, the
+ * embed plays a 30 s preview: reported, with a hint for this browser.
  */
 export async function spotifySource(m: Extract<Media, { kind: 'spotify' }>, label: string, box: HTMLElement, problem: (p: EmbedProblem) => void): Promise<Source> {
   const w = window as any, el = document.createElement('div');
@@ -346,7 +352,7 @@ export async function spotifySource(m: Extract<Media, { kind: 'spotify' }>, labe
         // A logged-out embed plays 30 s previews (a track's real length is longer).
         if (!warned && m.type === 'track' && dur && dur > 28 && dur <= 31) {
           warned = true;
-          problem({ fatal: false, msg: 'Spotify speelt hier alleen een fragment van 30 seconden. Hele nummers spelen alleen in een browser op de computer waarin je bent aangemeld bij Spotify Premium. Meld je aan in de speler, of open het nummer in een nieuw tabblad.' });
+          problem({ fatal: false, msg: previewNote(thisBrowser()), preview: true });
         }
       });
     })), 12000);
@@ -361,4 +367,173 @@ export async function spotifySource(m: Extract<Media, { kind: 'spotify' }>, labe
       destroy() { try { ctl.destroy() } catch { /* gone */ } },
     };
   } catch (e) { box.replaceChildren(); throw e }
+}
+
+// ---------- whole Spotify songs through the member's own account ----------
+// (band leader's decision, 19 Dec 2026; DESIGN §7.0c; spotifyplay.ts decides
+// which way). Both ways send Spotify only the track id, positions and a
+// device id; the server checks the track is in one of the band's songs.
+
+/** A whole-song way stopped for good: the dock moves on to the next one. */
+export type SpotifyStop = (reason: Reason) => void;
+
+const playerCall = (cmd: string, body: Record<string, unknown>) => api('PUT', bp('/api/spotify/player/' + cmd), body, true);
+
+/** Where the SDK loads from (tests point it at a stand-in). */
+export const SPOTIFY_SDK = 'https://sdk.scdn.co/spotify-player.js';
+
+/**
+ * The Web Playback SDK: this page becomes a Spotify Connect device named
+ * "Akkoord". It asks for an access token when it needs one; the server hands
+ * this member's own (GET /api/spotify/play/token). The first play starts the
+ * track on this device through the server; then the SDK's own pause, resume
+ * and seek, and its player_state_changed events for the clock. Rejects with
+ * a Reason when it does not get ready.
+ */
+export async function spotifySdkSource(track: string, label: string, box: HTMLElement, problem: (p: EmbedProblem) => void, stop: SpotifyStop): Promise<Source> {
+  const w = window as any;
+  try {
+    await script(SPOTIFY_SDK, done => {
+      if (w.Spotify?.Player) { done(); return }
+      const prev = w.onSpotifyWebPlaybackSDKReady;
+      w.onSpotifyWebPlaybackSDKReady = () => { prev?.(); done() };
+    });
+  } catch { throw 'sdk' as Reason }
+  let device = '', started = false, alive = true, ready = false;
+  let fail: (r: Reason) => void = () => {};
+  const clock = new Interp(() => performance.now());
+  let dur: number | null = null;
+  const player = new w.Spotify.Player({
+    name: 'Akkoord', volume: 1,
+    getOAuthToken: async (cb: (t: string) => void) => {
+      const r = await api<{ access_token: string }>('GET', bp('/api/spotify/play/token'), undefined, true);
+      if (r.ok && r.j.access_token) cb(r.j.access_token); else quit(reasonOf(r.j, r.status));
+    },
+  });
+  box.innerHTML = `<span class="small sp-via" data-sp-via="sdk">${esc(viaLine('sdk'))}</span>`;
+  const quit = (r: Reason) => { if (!alive) return; if (ready) stop(r); else fail(r) };
+  for (const ev of ['initialization_error', 'authentication_error', 'account_error']) player.addListener(ev, () => quit(sdkReason(ev)));
+  player.addListener('playback_error', () => problem({ fatal: false, msg: 'Spotify kon dit nummer hier niet afspelen. Probeer het opnieuw.' }));
+  player.addListener('player_state_changed', (st: any) => {
+    if (!st || !alive) return;
+    const cur = st.track_window?.current_track;
+    if (cur?.id && cur.id !== track) { clock.set(clock.time(), false, 0); return } // something else plays there now
+    if (st.duration) dur = st.duration / 1000;
+    clock.poll(st.position / 1000, !st.paused && !st.loading, performance.now());
+  });
+  player.addListener('not_ready', () => { if (alive) problem({ fatal: false, msg: 'De Spotify-speler in deze browser is even weg. Druk opnieuw op afspelen.' }) });
+  try {
+    device = await timeout(new Promise<string>((res, rej) => {
+      fail = r => rej(r);
+      player.addListener('ready', (e: any) => res(e.device_id));
+      Promise.resolve(player.connect()).then((ok: boolean) => { if (!ok) rej('sdk') }, () => rej('sdk'));
+    }), 12000);
+  } catch (e) {
+    alive = false; try { player.disconnect() } catch { /* gone */ }
+    box.replaceChildren();
+    throw (typeof e === 'string' ? e : 'sdk') as Reason;
+  }
+  ready = true;
+  const vol = () => { try { const y = youtubeVol(listenVol(), listenMuted()); player.setVolume?.(y.mute ? 0 : y.volume / 100) } catch { /* gone */ } };
+  vol();
+  const off = onListen(vol);
+  const command = async (cmd: string, body: Record<string, unknown>) => {
+    const r = await playerCall(cmd, { ...body, device_id: device });
+    if (!r.ok && alive) {
+      const why = reasonOf(r.j, r.status);
+      if (why === 'premium' || why === 'consent' || why === 'relink' || why === 'plek') stop(why);
+      else problem({ fatal: false, msg: 'Spotify reageert nu niet. Probeer het zo opnieuw.' });
+      clock.set(clock.time(), false, 0);
+    }
+  };
+  return {
+    kind: 'spotify', label, synced: true, volume: 'capped',
+    via: () => viaLine('sdk'),
+    time: () => clock.time(),
+    duration: () => dur,
+    playing: () => clock.playing,
+    play() {
+      try { player.activateElement?.() } catch { /* older SDK */ } // inside the tap: lets the browser play sound
+      const at = clock.time();
+      clock.set(at, true);
+      if (!started) { started = true; void command('play', { track, position_ms: Math.round(at * 1000) }) }
+      else Promise.resolve(player.resume()).catch(() => {});
+    },
+    pause() { clock.set(clock.time(), false); Promise.resolve(player.pause()).catch(() => {}) },
+    seek(t) {
+      const s = Math.max(0, t);
+      clock.set(s, clock.playing);
+      if (started) Promise.resolve(player.seek(Math.round(s * 1000))).catch(() => {});
+    },
+    destroy() { alive = false; off(); try { player.pause(); player.disconnect() } catch { /* gone */ } box.replaceChildren() },
+  };
+}
+
+/**
+ * Spotify Connect remote control: the member's own Spotify app (phone,
+ * computer, speaker) plays; the server starts, pauses and seeks it. While it
+ * plays, the position is asked about once a second and the clock runs on in
+ * between. No active device: the member is told and can open Spotify, then
+ * press play again. Nothing is asked before the first play.
+ */
+export function spotifyConnectSource(track: string, label: string, box: HTMLElement, problem: (p: EmbedProblem & { open?: string }) => void, stop: SpotifyStop): Source {
+  const clock = new Interp(() => performance.now());
+  let started = false, alive = true, timer = 0, dur: number | null = null, device = '';
+  const show = () => { box.innerHTML = `<span class="small sp-via" data-sp-via="connect">${esc(viaLine('connect', device))}</span>` };
+  show();
+  const poll = async () => {
+    clearTimeout(timer);
+    if (!alive) return;
+    const sent = performance.now();
+    const r = await api<{ active: boolean; playing?: boolean; position_ms?: number; duration_ms?: number; track?: string; device?: string }>('GET', bp('/api/spotify/player'), undefined, true);
+    if (!alive) return;
+    if (r.ok) {
+      const j = r.j;
+      if (!j.active || (j.track && j.track !== track)) clock.poll(clock.time(), false, sent); // stopped, or something else plays there now
+      else {
+        if (j.duration_ms) dur = j.duration_ms / 1000;
+        clock.poll((j.position_ms ?? 0) / 1000, !!j.playing, sent);
+      }
+      if ((j.device ?? '') !== device) { device = j.device ?? ''; show() }
+    }
+    if (clock.playing) timer = window.setTimeout(poll, 1000);
+  };
+  const failed = (r: { ok: boolean; status: number; j: unknown }) => {
+    if (r.ok) return false;
+    const why = reasonOf(r.j, r.status);
+    clock.set(clock.time(), false, 0);
+    if (why === 'device') problem({ fatal: false, msg: 'Er staat geen Spotify open. Open Spotify op je telefoon of computer en druk dan opnieuw op afspelen.', open: 'https://open.spotify.com/track/' + track });
+    else if (why === 'premium' || why === 'consent' || why === 'relink' || why === 'plek') stop(why);
+    else problem({ fatal: false, msg: why === 'quota' ? 'Spotify remt deze server even af. Probeer het zo opnieuw.' : 'Spotify reageert nu niet. Probeer het zo opnieuw.' });
+    return true;
+  };
+  return {
+    kind: 'spotify', label, synced: true, volume: 'none',
+    via: () => viaLine('connect', device),
+    time: () => clock.time(),
+    duration: () => dur,
+    playing: () => clock.playing,
+    async play() {
+      const at = clock.time();
+      clock.set(at, true);
+      const r = started ? await playerCall('resume', {}) : await playerCall('play', { track, position_ms: Math.round(at * 1000) });
+      if (!alive || failed(r)) return;
+      started = true;
+      timer = window.setTimeout(poll, 600);
+    },
+    async pause() {
+      clock.set(clock.time(), false); clearTimeout(timer);
+      const r = await playerCall('pause', {});
+      if (alive && !failed(r)) void poll();
+    },
+    seek(t) {
+      const s = Math.max(0, t);
+      clock.set(s, clock.playing);
+      if (started) void playerCall('seek', { position_ms: Math.round(s * 1000) }).then(r => { if (alive) failed(r) });
+    },
+    destroy() {
+      if (clock.playing && started) void playerCall('pause', {}); // closing the dock stops the music it started
+      alive = false; clearTimeout(timer); box.replaceChildren();
+    },
+  };
 }

@@ -158,6 +158,19 @@ button.cvctitle{color:inherit;font-size:15px}
 #tConv.tkpanel{max-width:none}
 .tkpanel h3{margin:10px 0 0;display:flex;gap:8px;align-items:center}
 .tkcards{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.jdrow.tkix{display:grid;grid-template-columns:36px minmax(0,1fr);justify-content:stretch;align-items:start;gap:10px;padding:10px 0}
+.tkix>.av,.tkixic{width:36px;height:36px}.tkixic{display:grid;place-items:center;border-radius:50%;background:var(--line);color:var(--mut)}
+.tkixm{display:grid;gap:2px;min-width:0}.tkixt{display:flex;align-items:baseline;gap:8px;min-width:0}
+.tkixt>b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tkix.unread .tkixt>b{font-weight:800}
+.tkixt time{margin-left:auto;flex:none;font-variant-numeric:tabular-nums}.tkix.unread .tkixt time{color:var(--accent-text);font-weight:700}
+.tkixn{flex:none;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--action);color:#fff;font-size:12px;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}
+.tkixl{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tkix:not(.unread) .tkixl{color:var(--mut)}
+.jdrow.tkix small{margin-top:0}
+.plcard .plact{display:inline-flex;gap:4px;align-items:center}.plcard.unread .plact{color:var(--accent-text);font-weight:700}
+.plcard .tklast{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plcard p{margin:2px 0}.plcard .grow>a,#plRustLink a{color:var(--accent-text);text-underline-offset:3px}
+#plProposeBox>summary{display:inline-flex;gap:6px;align-items:center;cursor:pointer;min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;font-weight:600;list-style:none}
+#plProposeBox>summary::-webkit-details-marker{display:none}#plProposeBox[open]>summary{margin-bottom:8px}
 .tkcards>li{display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);min-width:0}
 .tkcards>li .grow{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
 .tkcards>li>.cvcard{flex:1 1 260px;margin:0;border-top:0;border-right:0;border-bottom:0;border-radius:6px;padding:2px 0 2px 10px;background:none}

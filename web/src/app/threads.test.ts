@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byChoice, state, decisionLabel, applyLabel, anchors, filterThreads, cleanLink, turnout, type Thread } from './threads.ts';
+import { byChoice, state, decisionLabel, applyLabel, anchors, filterThreads, cleanLink, turnout, tally, shortWhen, activity, type Thread } from './threads.ts';
 
 const th = (p: Partial<Thread>): Thread => ({ id: 1, kind: 'topic', title: 'x', created_by: 1, creator: 'A', created_at: 0, last_at: 0, messages: 0, unread: 0, ...p });
 
@@ -68,4 +68,31 @@ test('a consent proposal is not a majority vote and remains in the proposal filt
   assert.equal(decisionLabel(done,101),'Gestopt na bezwaar');
   assert.equal(decisionLabel({...done,decision:{...done.decision!,method:'reject'}},101),'Afgewezen');
   assert.deepEqual(filterThreads([done,th({}),t],'voorstellen'),[t,done]);
+});
+
+test('tally: words and counts per choice, plus who has not voted on an open proposal', () => {
+  const t = th({ kind: 'add', members: 4, votes: [{ member: 1, name: 'Anna', choice: 'ja' }, { member: 2, name: 'Bas', choice: 'ja' }, { member: 3, name: 'Cor', choice: 'nee' }] });
+  assert.deepEqual(tally(t).map(p => [p.key, p.n]), [['ja', 2], ['nee', 1], ['neutraal', 0], ['nog', 1]]);
+  assert.deepEqual(tally({ ...t, closed_at: 5 }).map(p => p.key), ['ja', 'nee', 'neutraal']);
+  assert.deepEqual(tally(th({ kind: 'drop', members: 3, votes: [] })).map(p => [p.key, p.n]), [['ja', 0], ['nee', 0], ['neutraal', 0], ['nog', 3]]);
+});
+
+test('shortWhen: time today, gisteren, weekday, then a date', () => {
+  const now = new Date(2026, 11, 19, 15, 0).getTime();
+  assert.equal(shortWhen(0, now), '');
+  assert.equal(shortWhen(now - 30_000, now), 'net');
+  assert.match(shortWhen(new Date(2026, 11, 19, 9, 5).getTime(), now), /^09[:.]05$/);
+  assert.equal(shortWhen(new Date(2026, 11, 18, 23, 0).getTime(), now), 'gisteren');
+  assert.match(shortWhen(new Date(2026, 11, 14, 12, 0).getTime(), now), /^ma/);
+  assert.match(shortWhen(new Date(2026, 10, 2, 12, 0).getTime(), now), /^2 nov/);
+});
+
+test('activity: words, never a count', () => {
+  const now = 1_000_000_000_000;
+  assert.equal(activity(undefined, now), 'Nog stil');
+  assert.equal(activity(now - 36e5, now), 'Vandaag actief');
+  assert.equal(activity(now - 30 * 36e5, now), 'Gisteren actief');
+  assert.equal(activity(now - 4 * 864e5, now), 'Deze week actief');
+  assert.equal(activity(now - 20 * 864e5, now), 'Deze maand actief');
+  assert.equal(activity(now - 90 * 864e5, now), 'Al een tijd stil');
 });

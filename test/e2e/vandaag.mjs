@@ -1,8 +1,11 @@
 // Browser test of the start page (UX §4ad, Vandaag): `/` opens it for
 // everyone signed in, tailored per role from one route and one set of parts.
 //   - Bram is lid of De Wolven and of Koperkapel: one Straks across both
-//     bands, Te doen grouped Voor jou, then per band with Beslissen first; a
-//     vote answered in place; a Koperkapel row switches band first.
+//     bands, Beslissen per band (the tab's first), Voor jou apart; a vote
+//     answered in place; a Koperkapel row switches band first. The page is
+//     weighted tiles under a day ribbon (UX §4ag): no overlap, no holes, at
+//     most one solid tile, the ribbon 14 days wide at 1440 and 7 at 390; live
+//     tiles flip now and then, never with reduced motion.
 //   - Vera is invaller in De Wolven: no lid rows.
 //   - Joris follows De Wolven as aanhang: Optredens with the song count, a
 //     Kom je? answered in place, never lyrics or rehearsals; then he joins
@@ -33,6 +36,20 @@ async function both(p, name, sel) {
     if (w === 390) check(await p.ev(`return document.documentElement.scrollWidth<=392&&document.getElementById('vToday').scrollWidth<=document.getElementById('vToday').clientWidth+1`), `${name}: no sideways scroll at 390`);
     if (sel) check(await p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1`), `${name}: ${sel} fits at ${w}`);
     if (SHOTS) await p.shot(`${SHOTS}/vandaag-${name}-${w}.png`);
+  }
+  await p.size(1280, 900); await sleep(200);
+}
+/** The tiling (UX §4ag) at 1440 and 390: no overlap, the master first and
+ * top-left, at most one solid tile and only when it is the master and Nu. */
+async function tiling(p, name) {
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.size(w, h); await sleep(300);
+    const r = await p.ev(`const ts=[...document.querySelectorAll('#jdTiles>[data-w]')].map(e=>({w:e.dataset.w,u:e.dataset.u,m:e.hasAttribute('data-master'),r:e.getBoundingClientRect(),bg:getComputedStyle(e).backgroundColor}));
+      const over=ts.some((a,i)=>ts.some((b,j)=>j>i&&a.r.left<b.r.right-1&&b.r.left<a.r.right-1&&a.r.top<b.r.bottom-1&&b.r.top<a.r.bottom-1));
+      const m=ts.find(t=>t.m), first=ts.filter(t=>t.w!=='quick').sort((a,b)=>a.r.top-b.r.top||a.r.left-b.r.left)[0];
+      const solid=ts.filter(t=>t.bg==='rgb(195, 54, 32)');
+      return {n:ts.length,over,master:m?.w,first:first?.w,solid:solid.map(t=>t.w),ok:!over&&m&&first&&m.w===first.w&&solid.every(t=>t.m&&t.u==='1')&&solid.length<=1}`);
+    check(r?.ok, `${name}: tiles at ${w}: no overlap, the master first, at most one solid tile`, r);
   }
   await p.size(1280, 900); await sleep(200);
 }
@@ -76,19 +93,49 @@ try {
   await B.go('/b/de-wolven/');
   check(await ready(B) && await B.ev(path) === '/vandaag', 'lid: / opens Vandaag', await B.ev(path));
   check(await B.until(`const t=document.querySelector('#tStraks');return t&&t.textContent.includes('Café De Ruif')&&t.textContent.includes('Koperkapel')`), 'lid: Straks has the gig, then Koperkapel’s rehearsal');
+  check(await B.ev(`const r=document.querySelector('#tStraks .tnext .tnrow');return !!r&&!!r.querySelector('.tnday b')&&/Repetitie/.test(r.textContent)&&/Koperkapel/.test(r.textContent)`), 'lid: Daarna as rows with a date block, the kind and the band', await B.ev(`return document.getElementById('tStraks').textContent`));
   check(await B.ev(`return document.querySelector('.tkctx').textContent.includes('De Wolven en Koperkapel')`), 'lid: the Kop names both bands');
-  const groups = await B.ev(`return [...document.querySelectorAll('#jdTodo .tgroup')].map(h=>h.textContent)`);
-  check(groups[0] === 'Voor jou' && groups.indexOf('De Wolven · Beslissen') >= 0 && groups.indexOf('De Wolven · Beslissen') < groups.indexOf('Koperkapel · Beslissen'), 'lid: Te doen is Voor jou, then per band (the tab’s first), Beslissen on top', groups);
-  const asks = await B.ev(`return [...document.querySelectorAll('#jdTodo .trow[data-kind=request]')].map(r=>r.textContent).join('|')`);
+  const groups = await B.ev(`return [...document.querySelectorAll('#jdDecide .tgroup')].map(h=>h.textContent)`);
+  check(groups[0] === 'De Wolven' && groups[1] === 'Koperkapel', 'lid: Beslissen per band, the tab’s first', groups);
+  check(await B.ev(`return !!document.querySelector('#jdAccount [data-kind=recovery]')&&!document.querySelector('#jdTodo [data-kind=recovery]')`), 'lid: the account’s chores are Voor jou, apart from Te doen');
+  const asks = await B.ev(`return [...document.querySelectorAll('#jdDecide .trow[data-kind=request]')].map(r=>r.textContent).join('|')`);
   check(asks.includes('Lotte wil erbij') && asks.includes('Pim wil erbij'), 'lid: the join requests of both bands are listed', asks);
   check(await B.ev(`return !document.getElementById('vToday').textContent.includes('Recente activiteit')&&!document.getElementById('jdStart')`), 'lid: no Recente activiteit, no start checkbox');
   await both(B, 'lid', '#tStraks');
+  await tiling(B, 'lid');
+  // The ribbon: the gig in two days (filled) and Koperkapel's rehearsal (outline), in words at 1440.
+  await B.size(1440, 900); await sleep(300);
+  check(await B.ev(`const d=[...document.querySelectorAll('#jdRibbon .rd')].filter(x=>getComputedStyle(x).display!=='none');const a=i=>d[i].querySelector('a.rev');return d.length===14&&d[2].querySelector('.mk-gig')&&a(2).querySelector('.rt').textContent==='21:30'&&/Optreden 21:30/.test(a(2).title)&&d[4].querySelector('.mk-reh')&&/Koperkapel/.test(a(4).getAttribute('aria-label'))`), 'lid: the ribbon, 14 days, the gig and the rehearsal with their shapes and times, in words for screen readers');
+  // A word in a day cell shows whole or not at all: never cut, never broken over lines.
+  check(await B.ev(`return [...document.querySelectorAll('#jdRibbon .rev')].every(a=>{const r=a.querySelector('.rl');const k=a.querySelector('.kw');return r.getClientRects().length===1&&r.getBoundingClientRect().height<20&&(!k.offsetHeight||k.scrollWidth<=k.clientWidth+1)})`), 'lid: ribbon words fit whole on one line or are left out', await B.ev(`return [...document.querySelectorAll('#jdRibbon .rev')].map(a=>a.innerText.replace(/\\n/g,'/')).join(' | ')`));
+  check(await B.ev(`return getComputedStyle(document.getElementById('jdRibbonNext')).display==='none'`), 'lid: no summary line at 1440');
+  await B.size(390, 844); await sleep(300);
+  check(await B.ev(`const d=[...document.querySelectorAll('#jdRibbon .rd')].filter(x=>getComputedStyle(x).display!=='none');const n=document.getElementById('jdRibbonNext');return d.length===7&&getComputedStyle(n).display!=='none'&&/optreden 21:30/.test(n.textContent)`), 'lid: 7 days at 390 and the summary line', await B.ev(`return document.getElementById('jdRibbonNext').textContent`));
+  check(await B.ev(`return [...document.querySelectorAll('#jdRibbon a.rev')].every(a=>a.getAttribute('aria-label'))`), 'lid: each ribbon event names itself in words');
+  await B.size(1280, 900);
+  // Motion: a live tile flips to its second face now and then, and back.
+  await B.go('/b/de-wolven/'); await ready(B);
+  check(await B.until(`return document.querySelector('#vToday .jdwrap')?.dataset.motion==='on'&&!!document.querySelector('.tile.tflip')`), 'motion: on, with a tile that has a second face');
+  await B.ev(`window.__flips=0;new MutationObserver(m=>m.forEach(x=>{if(x.target.classList?.contains('flipped'))window.__flips++})).observe(document.getElementById('jdTiles'),{attributes:true,subtree:true,attributeFilter:['class']})`);
+  await B.ev(`document.activeElement?.blur()`);
+  check(await B.until(`const t=document.querySelector('.tile.flipped');return !!t&&[...t.querySelectorAll('.trow,.tnrow,button,.tmore')].every(e=>getComputedStyle(e).visibility==='visible')`, 14000), 'motion: a tile flipped its head to the second face; its rows and buttons stay in reach');
+  check(await B.until(`return !document.querySelector('.tile.flipped')`, 8000), 'motion: and flipped back');
+  // Reduced motion: no flips, no spring.
+  await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await B.go('/b/de-wolven/'); await ready(B);
+  check(await B.until(`return document.querySelector('#vToday .jdwrap')?.dataset.motion==='off'`), 'reduced motion: motion off');
+  await B.ev(`window.__flips=0;window.__anims=0;new MutationObserver(m=>m.forEach(x=>{if(x.target.classList?.contains('flipped'))window.__flips++})).observe(document.getElementById('jdTiles'),{attributes:true,subtree:true,attributeFilter:['class']});const a=Element.prototype.animate;Element.prototype.animate=function(...x){if(this.closest?.('#jdTiles'))window.__anims++;return a.apply(this,x)}`);
+  await sleep(12000);
+  check(await B.ev(`return window.__flips===0&&window.__anims===0`), 'reduced motion: no tile flipped or moved in 12 s');
+  // A widget changes band (the vote below goes, the page relayouts): still no animation.
   // A vote in place.
-  await B.ev(`document.querySelector('#jdTodo .trow[data-vote="${vote.id}"] [data-v=ja]').click()`);
+  await B.ev(`document.querySelector('#jdDecide .trow[data-vote="${vote.id}"] [data-v=ja]').click()`);
   check(await toast(B, /stem is bewaard/), 'lid: Ja voted in place');
-  check(await B.until(`return !document.querySelector('#jdTodo .trow[data-vote="${vote.id}"]')`), 'lid: the vote row is gone');
+  check(await B.until(`return !document.querySelector('#jdDecide .trow[data-vote="${vote.id}"]')`), 'lid: the vote row is gone');
+  check(await B.ev(`return window.__anims===0`), 'reduced motion: the relayout did not animate');
+  await B.send('Emulation.setEmulatedMedia', { features: [] });
   // A Koperkapel row switches band first.
-  await B.ev(`document.querySelector('#jdTodo .trow[data-switch=koperkapel][data-kind=request]').click()`);
+  await B.ev(`document.querySelector('#jdDecide .trow[data-switch=koperkapel][data-kind=request]').click()`);
   check(await B.until(`return location.pathname==='/b/koperkapel/band/leden'`), 'lid: a Koperkapel row opens its home in Koperkapel', await B.ev(`return location.pathname`));
   check(await B.until(`return document.getElementById('toast').textContent.includes('Naar Koperkapel')`), 'lid: the toast says Naar Koperkapel');
   // The logo leads back to the start page.
@@ -104,7 +151,7 @@ try {
   await V.go('/');
   check(await ready(V) && await V.ev(path) === '/vandaag', 'invaller: / opens Vandaag');
   check(await V.ev(`return document.querySelector('.tkctx').textContent.includes('Invaller in De Wolven')`), 'invaller: the Kop says Invaller in De Wolven');
-  check(await V.ev(`return !document.querySelector('#jdTodo .tgroup.decide,#jdTodo [data-kind=request],#jdTodo [data-kind=approval]')`), 'invaller: no Beslissen rows');
+  check(await V.ev(`return !document.querySelector('#jdDecide,[data-kind=request],[data-kind=approval]')`), 'invaller: no Beslissen');
   check(await V.until(`return !!document.querySelector('#tStraks')&&document.querySelector('#tStraks').textContent.includes('Café De Ruif')`), 'invaller: Straks has the gig');
 
   // ---- aanhang: Optredens, Kom je?, never lyrics ----
@@ -117,6 +164,8 @@ try {
   check(await J.ev(`return document.querySelector('.tkctx').textContent.includes('Aanhang van De Wolven')`), 'aanhang: the Kop says Aanhang van De Wolven');
   check((await railShown(J)).includes('vandaag'), 'aanhang: Vandaag in the rail');
   await both(J, 'aanhang', '#tGigs');
+  await tiling(J, 'aanhang');
+  check(await J.ev(`return ![...document.querySelectorAll('#jdRibbon .rd')].some(d=>/repetitie/i.test(d.textContent))&&!!document.querySelector('#jdRibbon .mk-gig')`), 'aanhang: the ribbon has the gig, never a rehearsal');
   check(await J.until(`return !!document.querySelector('#jdTodo .trow[data-rsvp="${gig.id}"]')`), 'aanhang: Kom je? in Te doen');
   await J.ev(`document.querySelector('#jdTodo .trow[data-rsvp="${gig.id}"] [data-r=ja]').click()`);
   check(await toast(J, /op de lijst/), 'aanhang: Ja answered in place');
@@ -131,7 +180,7 @@ try {
   await J.go('/b/koperkapel/');
   check(await ready(J), 'mixed: / opens Vandaag');
   check(await J.until(`return !!document.querySelector('#tStraks')&&!!document.querySelector('#tGigs')`), 'mixed: Straks (Koperkapel) and Optredens (De Wolven)');
-  check(await J.ev(`return !document.getElementById('vToday').textContent.includes('zon zakt')&&!document.querySelector('#jdTodo [data-switch=de-wolven][data-vote]')`), 'mixed: nothing of De Wolven an aanhang may not see');
+  check(await J.ev(`return !document.getElementById('vToday').textContent.includes('zon zakt')&&!document.querySelector('[data-switch=de-wolven][data-vote],#jdDecide [data-switch=de-wolven]')`), 'mixed: nothing of De Wolven an aanhang may not see');
   await both(J, 'mixed', '#tStraks');
 
   // ---- role lines: admin and bemiddelaar, only when something waits ----

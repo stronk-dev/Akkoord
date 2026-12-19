@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // fakeSpotify stands in for accounts.spotify.com and api.spotify.com: the
@@ -35,6 +36,34 @@ type fakeSpotify struct {
 	expire        int  // the next n Web API calls answer 401
 	limited       int  // the next n Web API calls answer 429 with Retry-After: 1
 	quota         bool // 429 QUOTA_EXCEEDED
+	noPremium     bool // player commands answer 403 PREMIUM_REQUIRED
+
+	// The member's Spotify player (whole songs, spotify_play.go): the
+	// active device and what it plays. No active device until the test
+	// wakes one (wake) or a command names one (the SDK's browser device).
+	player fakePlayer
+}
+
+type fakePlayer struct {
+	device, name string // the active device; "" = none
+	track        string
+	playing      bool
+	pos          int64 // ms at `at`
+	at           time.Time
+}
+
+func (p *fakePlayer) now() int64 {
+	if p.playing {
+		return p.pos + time.Since(p.at).Milliseconds()
+	}
+	return p.pos
+}
+
+// wake makes a Connect device active, like opening the Spotify app.
+func (f *fakeSpotify) wake(id, name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.player.device, f.player.name = id, name
 }
 
 type fakeGrant struct{ challenge, redirect, scope string }
@@ -150,6 +179,8 @@ func (f *fakeSpotify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == "GET" && r.URL.Path == "/v1/markets":
 		fakeJSON(w, 200, map[string]any{"markets": []string{"NL"}})
+	case strings.HasPrefix(r.URL.Path, "/v1/me/player"):
+		f.playerAPI(w, r, body)
 	case r.Method == "GET" && r.URL.Path == "/v1/me/playlists":
 		fakeJSON(w, 200, map[string]any{"items": []any{}, "total": 0})
 	case r.Method == "POST" && r.URL.Path == "/v1/me/playlists":
@@ -251,4 +282,101 @@ func (f *fakeSpotify) calls() []fakeSpotifyReq {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]fakeSpotifyReq{}, f.reqs...)
+}
+
+// playerAPI: Get Playback State, Start/Resume, Pause and Seek, as Spotify
+// answers them (204 without an active device, 404 NO_ACTIVE_DEVICE, 403
+// PREMIUM_REQUIRED). Called with f.mu held.
+func (f *fakeSpotify) playerAPI(w http.ResponseWriter, r *http.Request, body string) {
+	p := &f.player
+	fail := func(code int, msg, reason string) {
+		fakeJSON(w, code, map[string]any{"error": map[string]any{"status": code, "message": msg, "reason": reason}})
+	}
+	if r.Method == "GET" && r.URL.Path == "/v1/me/player" {
+		if p.device == "" {
+			w.WriteHeader(204)
+			return
+		}
+		out := map[string]any{"is_playing": p.playing, "progress_ms": p.now(), "device": map[string]any{"id": p.device, "name": p.name, "type": "Smartphone", "volume_percent": 80}}
+		if p.track != "" {
+			out["item"] = map[string]any{"id": p.track, "duration_ms": 215000, "name": "Stand-in"}
+		}
+		fakeJSON(w, 200, out)
+		return
+	}
+	if r.Method != "PUT" {
+		fail(405, "Method not allowed", "")
+		return
+	}
+	if f.noPremium {
+		fail(403, "Player command failed: Premium required", "PREMIUM_REQUIRED")
+		return
+	}
+	if id := r.URL.Query().Get("device_id"); id != "" && id != p.device {
+		p.device, p.name = id, "Akkoord" // the browser's own device (the SDK names it)
+	}
+	if p.device == "" {
+		fail(404, "Player command failed: No active device found", "NO_ACTIVE_DEVICE")
+		return
+	}
+	switch r.URL.Path {
+	case "/v1/me/player/play":
+		var b struct {
+			URIs []string `json:"uris"`
+			Pos  int64    `json:"position_ms"`
+		}
+		if body != "" {
+			if json.Unmarshal([]byte(body), &b) != nil || len(b.URIs) != 1 || !strings.HasPrefix(b.URIs[0], "spotify:track:") {
+				fail(400, "bad play", "")
+				return
+			}
+			p.track, p.pos = strings.TrimPrefix(b.URIs[0], "spotify:track:"), b.Pos
+		} else {
+			p.pos = p.now()
+		}
+		p.playing, p.at = true, time.Now()
+	case "/v1/me/player/pause":
+		p.pos, p.playing = p.now(), false
+	case "/v1/me/player/seek":
+		ms, err := strconv.ParseInt(r.URL.Query().Get("position_ms"), 10, 64)
+		if err != nil {
+			fail(400, "bad position", "")
+			return
+		}
+		p.pos, p.at = ms, time.Now()
+	default:
+		fail(404, "Service not found", "")
+		return
+	}
+	w.WriteHeader(204)
+}
+
+// playerPage serves the e2e stand-in of the Web Playback SDK (on this
+// origin, -fake-spotify only): GET reads the player, POST changes it the way
+// the SDK's own pause, resume and seek would, and POST ?wake=name makes a
+// Connect device active like opening the Spotify app does.
+func (f *fakeSpotify) playerPage(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := &f.player
+	if r.Method == "POST" {
+		q := r.URL.Query()
+		switch {
+		case q.Get("wake") != "":
+			p.device, p.name = "phone1", q.Get("wake")
+		case q.Get("cmd") == "pause":
+			p.pos, p.playing = p.now(), false
+		case q.Get("cmd") == "resume":
+			p.pos, p.playing, p.at = p.now(), true, time.Now()
+		case q.Get("cmd") == "seek":
+			ms, _ := strconv.ParseInt(q.Get("position_ms"), 10, 64)
+			p.pos, p.at = ms, time.Now()
+		case q.Get("cmd") == "reset":
+			*p = fakePlayer{}
+			f.noPremium = false
+		case q.Get("cmd") == "premium":
+			f.noPremium = q.Get("on") == "0"
+		}
+	}
+	fakeJSON(w, 200, map[string]any{"device": p.device, "name": p.name, "track": p.track, "playing": p.playing, "position_ms": p.now(), "duration_ms": 215000})
 }

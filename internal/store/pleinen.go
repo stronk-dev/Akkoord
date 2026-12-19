@@ -66,6 +66,12 @@ type Plein struct {
 	// For the viewer.
 	Joined    bool `json:"joined,omitempty"`
 	Unread    bool `json:"unread,omitempty"`    // a dot, never a number; joined pleinen only
+	// Activity, never a count: when the last visible message came, and for a
+	// joined plein who wrote it ("Naam · Band", or the band) and its first
+	// words, as the weekly digest shows them (not from a person the viewer blocked).
+	LastAt   int64  `json:"last_at,omitempty"`
+	LastBy   string `json:"last_by,omitempty"`
+	LastBody string `json:"last_body,omitempty"`
 	Moderator bool `json:"moderator,omitempty"` // may hide and set slow mode
 	Manager   bool `json:"manager,omitempty"`   // a lid of the owner band: may choose the moderators
 	// Without a moderator (pleinhandover.go): open, and the owner band is
@@ -308,9 +314,39 @@ func (s *Store) viewerFlags(ctx context.Context, m Member, tier string, p *Plein
 			AND x.created_at >= ?3
 			AND x.created_at > coalesce((SELECT seen_at FROM account_reads WHERE conversation_id = ?1 AND account_id = ?2), 0))`, p.Conv, m.Account, joined.Int64).Scan(&p.Unread)
 	}
+	s.pleinActivity(ctx, m, p)
 	p.Moderator = Full(tier) && s.IsPleinModerator(ctx, m.Account, p.ID)
 	p.Manager = (tier == TierLid && m.Workspace.ID == p.OwnerID) || s.IsAdmin(ctx, m.Account)
 	s.offerFlags(ctx, m, p)
+}
+
+// pleinActivity fills LastAt for every plein, and LastBy and LastBody for a
+// joined one: the newest message that is neither deleted nor hidden.
+func (s *Store) pleinActivity(ctx context.Context, m Member, p *Plein) {
+	var author int64
+	var name, band, body string
+	var asBand bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT x.created_at, coalesce(x.author_id, 0), coalesce(mm.display_name, x.author_label, ''), coalesce(w.name, ''), x.as_band, x.body FROM messages x
+		LEFT JOIN members mm ON mm.id = x.author_id LEFT JOIN workspaces w ON w.id = coalesce(x.workspace_id, mm.workspace_id)
+		WHERE x.conversation_id = ? AND x.deleted = 0 AND x.hidden_at IS NULL ORDER BY x.id DESC LIMIT 1`, p.Conv).Scan(&p.LastAt, &author, &name, &band, &asBand, &body); err != nil {
+		return
+	}
+	if !p.Joined || (author != 0 && s.BlockedMembers(ctx, m.Account)[author]) {
+		return
+	}
+	p.LastBy = name
+	if band != "" {
+		p.LastBy += " · " + band
+	}
+	if asBand {
+		p.LastBy = band
+	}
+	if line, _, _ := strings.Cut(strings.TrimSpace(body), "\n"); line != "" {
+		if r := []rune(line); len(r) > 100 {
+			line = string(r[:100]) + "…"
+		}
+		p.LastBody = line
+	}
 }
 
 // MyProposals: the pleinen m's band proposed (any state), newest first.

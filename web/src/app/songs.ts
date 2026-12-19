@@ -3,9 +3,10 @@
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
 import { t as tr, tn, locale } from './i18n.ts';
-import { parseSong, arranged, sameHead, headRow, type Song } from '../song/parse.ts';
+import { parseSong, parseClock, arranged, sameHead, headerName, headRow, type Song } from '../song/parse.ts';
+import { kantAt, setKant, isHeadRow } from '../song/kant.ts';
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
-import { paper, headRows, PRINT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
+import { paper, headRows, PRINT, hasKant, KANT_SIDE, KANT_DOT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
@@ -18,11 +19,13 @@ import { useTuning, parseTuning } from '../music/tuning.ts';
 import { blankGrip } from '../music/instrument.ts';
 import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
-import { playedInto, staleChip, staleList } from './played.ts';
+import { playedInto, staleChip, staleList, playedSummary } from './played.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
 import { assignSong, practiceLater } from './prepare.ts';
 import { choose } from './choose.ts';
 import { tempoText } from '../song/tempo.ts';
+import { parseTempo, parseMeter } from '../music/beat.ts';
+import { run as runClick } from './metronome.ts';
 import { parseLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
@@ -40,7 +43,7 @@ import { initFollow, alignTake, playButton, playLink, embedsAllowed, stageSource
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading } from './bulkbronnen.ts';
 import { shareCard } from './spaceshare.ts';
-import { listenInto, recSong } from './recordings.ts';
+import { listenInto, recSong, songTakeCounts } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
 import { stageView, stageMoved, stageReflow, sheetRendered } from './bandsession.ts';
@@ -324,6 +327,8 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
     };
   }
   const nsec = notesSection(v.song), secs = nsec ? [nsec, ...shownSections(v)] : shownSections(v);
+  // Kanttekeningen get a margin beside every column: wide on paper and wide screens, a marker strip on a phone.
+  if (hasKant(secs)) fr = { ...fr, kant: unit === 'pt' || fr.width >= 640 ? KANT_SIDE : KANT_DOT };
   const extra = secStrip && ((b: Block, colW: number) => secStrip!(b, colW).height);
   const screen = unit === 'px' ? stageFit(secs, fr, o, scroll, extra, n) : undefined;
   const f = screen ?? paperFit(secs, fr, o, extra, n);
@@ -537,7 +542,8 @@ function drawHead() {
   const t = song.title || 'Naamloos';
   $('sTitle').textContent = t;
   const gig=sheetGig();
-  $('sSub').textContent = [gig?`Set · ${gig.index+1}`:'',gig?.transpose?fmtSemis(gig.transpose):'',gig?.capo!=null&&mine.capo===null?'capo '+gig.capo:'',headInfo(gig?.bpm ? {...song,meta:{...song.meta,tempo:String(gig.bpm)}} : song).sub].filter(Boolean).join(' · ');
+  // Key and tempo are chips in the facts strip (drawFacts); the subtitle keeps the rest.
+  $('sSub').textContent = [gig?`Set · ${gig.index+1}`:'',gig?.transpose?fmtSemis(gig.transpose):'',gig?.capo!=null&&mine.capo===null?'capo '+gig.capo:'',headInfo({...song,meta:{...song.meta,key:'',tempo:''}}).sub].filter(Boolean).join(' · ');
   const links = (song.meta.link || '').split('\n').map(s => s.trim()).filter(l => /^https?:\/\//.test(l));
   const emb = embedsAllowed();
   // "Link: … · live": the label follows the service name on the chip.
@@ -563,10 +569,40 @@ function drawHead() {
   talkSong(info?.id ?? null);
   void recSong(info?.id ?? null, info ? {
     version: cur?.kind === 'band' ? cur.v : undefined,
-    key: song.meta.key, semis: trying ? 0 : (gig?.transpose ?? 0) + mine.semis, links,
+    key: song.meta.key, semis: trying ? 0 : (gig?.transpose ?? 0) + mine.semis, links, song,
   } : undefined);
+  drawFacts();
   drawPanes();
   drawVersions();
+}
+
+// ---------- the facts strip (U56) ----------
+// What the song is, as chips that act: the key with −½/+½ around it (sTranspose),
+// the tempo (a tap starts the click), the duration, how often the band played
+// it (a tap opens that history), and on a phone the key and my part.
+let metro: { stop(): void } | null = null;
+function stopMetro() {
+  metro?.stop(); metro = null;
+  document.querySelector('#sFacts [data-fact=bpm]')?.setAttribute('aria-pressed', 'false');
+}
+function drawFacts() {
+  const box = $('sFacts');
+  if (!cur) { stopMetro(); box.innerHTML = ''; $('sKeyT').textContent = ''; return }
+  const gig = sheetGig(), key = song.meta.key || '';
+  const shown = key ? transposeKey(key, trying ? 0 : (gig?.transpose ?? 0) + mine.semis) : '';
+  $('sKeyT').textContent = shown;
+  const bpm = gig?.bpm || parseTempo(song.meta.tempo) || 0;
+  const secs = Math.round(parseClock(song.meta.duration || '') ?? 0);
+  const p = cur.kind === 'band' && app.me && full() ? playedSummary(drawFacts)?.get(cur.id) : undefined;
+  const roles = $('sMineParts').dataset.chip || '';
+  const html = [
+    shown ? `<span class="fchip" data-fact="key" aria-label="Toonsoort ${esc(shown)}"><b>${esc(shown)}</b></span>` : '',
+    bpm ? `<button class="fchip" data-fact="bpm" aria-pressed="${!!metro}" data-tip="Tik om de klik op ${bpm} bpm te starten of te stoppen">${icon('metro', '')}${bpm} bpm</button>` : '',
+    secs ? `<span class="fchip" data-fact="duur" aria-label="Duur ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>` : '',
+    p ? `<button class="fchip" data-fact="played" data-tip="Wanneer de band dit speelde">${icon('calendar', '')}${esc(tn('songs.playedOn', p.n, { day: shortDay(p.last) }))}</button>` : '',
+    roles ? `<button class="fchip" data-fact="roles">${icon('users', '')}${esc(roles)}</button>` : '',
+  ].join('');
+  if (box.innerHTML !== html) box.innerHTML = html;
 }
 
 function linkPop(anchor: HTMLElement) {
@@ -611,6 +647,7 @@ function drawMine() {
     $('tryApply').textContent = tr(cur?.kind === 'band' ? 'songs.tryApplyBand' : 'songs.tryApplySong');
   }
   // The editor is paused while I look at another key: typing there would edit the band's key.
+  drawFacts();
   const paused = (on || !!gig) && !viewing;
   $('mineNote').hidden = !paused;
   if (gig) $('mineNote').innerHTML = `${icon('lock')} Je leest dit liedje in de set. <button class="sm" data-m="band">Bandblad bewerken</button>`;
@@ -779,11 +816,39 @@ function fillRetry(current: Doc) {
 }
 
 // ---------- list ----------
+// The rows' quiet line (U56): status as icon and word, how often and when the
+// band last played it, its takes and my own leerlijst tick. Takes and the
+// leerlijst load once per list refresh; the played log through played.ts.
+let rowExtra: { takes: Map<number, number>; learn: Map<number, boolean> } | null = null;
+async function loadRowExtra() {
+  const [takes, l] = await Promise.all([songTakeCounts(), api<{ items?: { song: number; done: boolean }[] }>('GET', '/api/leerlijst', undefined, true)]);
+  rowExtra = { takes, learn: new Map((l.ok ? l.j.items ?? [] : []).map(i => [i.song, i.done])) };
+  drawMeta();
+}
+/** Late data (played log, takes, leerlijst) updates the rows' quiet lines in place, so a row's menu stays open. */
+function drawMeta() {
+  const played = app.me && full() ? playedSummary(drawMeta) : null;
+  for (const m of $('sList').querySelectorAll<HTMLElement>('button[data-k^="b"] .sl-meta')) {
+    const id = +m.parentElement!.dataset.k!.slice(1), st = band.find(b => b.id === id)?.status;
+    if (!st) continue;
+    const html = rowMeta(id, st, played);
+    if (m.outerHTML !== html) m.outerHTML = html;
+  }
+}
+const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', ...(d.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' }) });
+function rowMeta(id: number, st: string, played: Map<number, { n: number; last: string; stale: boolean }> | null) {
+  const p = played?.get(id), takes = rowExtra?.takes.get(id) ?? 0, learn = rowExtra?.learn.get(id);
+  return `<span class="sl-meta"><span class="stw" data-st="${esc(st)}">${icon(STATUS_IC[st] ?? 'info', '')}${esc(statusName(st))}</span>${
+    p ? `<span class="sl-played${p.stale ? ' stale' : ''}">${p.stale ? tr('songs.playedLong') : esc(tn('songs.playedOn', p.n, { day: shortDay(p.last) }))}</span>` : ''}${
+    takes ? `<span>${tn('songs.takes', takes)}</span>` : ''}${
+    learn !== undefined ? `<span class="sl-learn${learn ? ' done' : ''}">${icon(learn ? 'check' : 'list', '')}${tr(learn ? 'songs.learnDone' : 'songs.learnTodo')}</span>` : ''}</span>`;
+}
 function drawList() {
   const q = $<HTMLInputElement>('sFind').value.trim().toLowerCase();
   const match = (t: string) => !q || t.toLowerCase().includes(q);
+  const played = app.me && full() ? playedSummary(drawMeta) : null;
   const item = (key: string, title: string, sub: string, on: boolean, st = '', sample = false, versions = 0) =>
-    `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusName(st)}"></i>` : ''}<b>${esc(title || tr('songs.untitled'))}${sample ? samplePill() : ''}${versions > 1 ? `<span class="vercount" title="${tn('songs.versionsOf', versions)}">${tn('songs.versions', versions)}</span>` : ''}</b><span class="small">${esc(sub)}</span></button>${key.startsWith('b') ? `<button class="songMenu" data-song-menu="${key.slice(1)}" aria-haspopup="menu" aria-label="${tr('songs.actionsFor', { title: esc(title) })}">${icon('dots')}</button>` : ''}</li>`;
+    `<li><button data-k="${key}" class="${on ? 'cur' : ''}"><b>${esc(title || tr('songs.untitled'))}${sample ? samplePill() : ''}${versions > 1 ? `<span class="vercount" title="${tn('songs.versionsOf', versions)}">${tn('songs.versions', versions)}</span>` : ''}</b><span class="small">${esc(sub)}</span>${st ? rowMeta(+key.slice(1), st, played) : ''}</button>${key.startsWith('b') ? `<button class="songMenu" data-song-menu="${key.slice(1)}" aria-haspopup="menu" aria-label="${tr('songs.actionsFor', { title: esc(title) })}">${icon('dots')}</button>` : ''}</li>`;
   let h = '';
   if (app.me) {
     $('sFilter').innerHTML = [['', tr('songs.all')], ...STATUSES.map(([k]) => [k, statusName(k)])].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter);
@@ -813,7 +878,7 @@ function drawList() {
 async function refreshList() {
   if (!app.me || !full()) { band = []; drawList(); return } // aanhang never asks for songs (the server would refuse)
   const r = await api<Info[]>('GET', '/api/songs');
-  if (r.ok) { band = r.j; drawList(); drawHead() }
+  if (r.ok) { band = r.j; drawList(); drawHead(); void loadRowExtra() }
 }
 
 // ---------- open / save ----------
@@ -1650,7 +1715,10 @@ function infoPanel() {
   const b = inspector('Liedacties');
   const isBand = cur?.kind === 'band';
   const lid = isBand && tier() === 'lid';
-  b.innerHTML = `<div class="row" data-song-actions>${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${lid ? '<button data-a="learn">'+icon('people')+' Op leerlijst van…</button>' : ''}${app.me ? '<button data-a="sources" data-tip="Bronnen · Koppelen: per dienst YouTube, Spotify, Deezer, MusicBrainz, hoes en akkoorden. Voorstellen nalopen, per dienst zoeken.">'+icon('link')+' Bronnen</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${lid ? '<p class="small" data-learn-of hidden></p>' : ''}${isBand ? '<div data-played></div>' : ''}
+  // Afdrukken, Oefenen and Werklijst live here on a wide screen (U56); on a phone also under Meer.
+  const moved = [['print', 'sPrint', icon('page') + ' Afdrukken'], ['train', 'sTrain', icon('repeat') + ' Oefen deze grepen'], ['practice', 'sPractice', icon('list') + ' Op mijn werklijst']]
+    .filter(([, id]) => { const x = document.getElementById(id); return x && !x.hidden }).map(([a, , l]) => `<button data-a="${a}">${l}</button>`).join('');
+  b.innerHTML = `${moved ? `<div class="row" data-song-moved>${moved}</div>` : ''}<div class="row" data-song-actions>${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${lid ? '<button data-a="learn">'+icon('people')+' Op leerlijst van…</button>' : ''}${app.me ? '<button data-a="sources" data-tip="Bronnen · Koppelen: per dienst YouTube, Spotify, Deezer, MusicBrainz, hoes en akkoorden. Voorstellen nalopen, per dienst zoeken.">'+icon('link')+' Bronnen</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${lid ? '<p class="small" data-learn-of hidden></p>' : ''}${isBand ? '<div data-played></div>' : ''}
     ${isBand ? `<h3>Versies en geschiedenis</h3><div class="row"><button data-a="hist">Geschiedenis</button><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
     <p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>` : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1680,6 +1748,11 @@ function infoPanel() {
   b.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
     if (!t || !cur) return;
+    if (t.dataset.a === 'print' || t.dataset.a === 'train' || t.dataset.a === 'practice') {
+      const id = { print: 'sPrint', train: 'sTrain', practice: 'sPractice' }[t.dataset.a];
+      if (t.dataset.a !== 'print') closeInspector();
+      document.getElementById(id)?.click(); return;
+    }
     if (t.dataset.a === 'setlist' && cur?.kind === 'band') { void addToSetMenu(cur.id); return }
     if (t.dataset.a === 'learn' && cur?.kind === 'band') { closeInspector(); assignHere(cur.id); return }
     if (t.dataset.a === 'sources') { bronnenPanel('koppelen'); return }
@@ -2470,6 +2543,22 @@ function bind() {
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && trying && $('stage').hidden && !document.querySelector('dialog[open],.ctx')) { e.preventDefault(); tryEnd() } });
   $('sInfo').onclick = infoPanel;
+  $('sFacts').onclick = e => {
+    const c = (e.target as HTMLElement).closest<HTMLElement>('[data-fact]');
+    if (!c || !cur) return;
+    if (c.dataset.fact === 'bpm') {
+      if (metro) { stopMetro(); return }
+      const bpm = sheetGig()?.bpm || parseTempo(song.meta.tempo) || 0;
+      if (!bpm) return;
+      metro = runClick(0, bpm, parseMeter(song.meta.time), { clicks: true });
+      c.setAttribute('aria-pressed', 'true');
+    } else if (c.dataset.fact === 'played') {
+      infoPanel();
+      document.querySelector('#insp [data-played]')?.scrollIntoView({ block: 'start' });
+    } else if (c.dataset.fact === 'roles') $('sRoles').click();
+  };
+  $('sMineParts').addEventListener('chip', drawFacts);
+  on('route', stopMetro);
   $('sStage').onclick = openStage;
   $('sPrint').onclick = doPrint;
   const mineHint = () => toast(sheetGig()?'Je leest dit liedje in de set. Kies Bandblad bewerken om grepen te wijzigen.':trying ? 'Je probeert een andere toonsoort. Kies grepen na Toepassen of Terug.' : `Je bekijkt je eigen weergave (${fmtSemis(mine.semis)}), alleen voor jou. Grepen kies je voor de band in de bandtoonsoort: tik × bij je weergave.`, 6000);
@@ -2478,6 +2567,33 @@ function bind() {
   onCtx($('strip'), t => { const c = chordOf(t); return c ? chordCtx(c.sym, c.sec) : null });
   // Bars and section boundaries (sheetdrag.ts) add their own items; a long press on them opens the same menu.
   let sheetItems: (t: HTMLElement, at: { x: number; y: number }) => CtxItem[] = () => [];
+  let sheetEdit: (next: string) => void = next => applySource(next);
+  // Kanttekeningen (margin notes): from a section header's or a line's menu, or by tapping one.
+  const kantRow = (t: HTMLElement): number | undefined => {
+    const k = t.closest<HTMLElement>('[data-kr]')?.dataset.kr ?? t.closest<HTMLElement>('.ak-sh[data-hr]')?.dataset.hr;
+    if (k !== undefined) return +k;
+    const el = t.closest<HTMLElement>('.ak-b > div');
+    if (!el) return undefined;
+    const own = el.dataset.r ?? el.dataset.ln ?? (el.classList.contains('ak-ly') ? (el.previousElementSibling as HTMLElement | null)?.dataset.ln : undefined);
+    return own !== undefined ? +own : undefined;
+  };
+  const editKant = async (row: number) => {
+    const body = src().value, was = kantAt(body, row), head = isHeadRow(body, row);
+    const name = head ? headerName(body.split('\n')[row].trim().replace(/^\[|\]$/g, '')).name : '';
+    const v = await modal({ title: head ? `Kanttekening bij ${name}` : 'Kanttekening bij deze regel', icon: 'pencil',
+      field: { label: 'Kanttekening', value: was, optional: true },
+      note: 'Bv. <i>Fuzz aan · ingetogen, bouwt op</i>. Staat in de kantlijn van het blad, op het podium en op papier; alleen voor de band. Leeg laten haalt hem weg.', ok: 'Bewaren' });
+    if (v === null || !edHost.editable()) return;
+    const next = setKant(src().value, row, typeof v === 'string' ? v : '');
+    if (next !== src().value) sheetEdit(next);
+  };
+  const kantItems = (t: HTMLElement): CtxItem[] => {
+    const row = kantRow(t);
+    if (row === undefined || !edHost.editable()) return [];
+    const was = kantAt(src().value, row);
+    return [{ label: was ? 'Kanttekening bewerken…' : 'Kanttekening…', icon: 'pencil', hint: was || (t.closest('.ak-sh') ? 'In de kantlijn bij deze sectie: effect, gevoel, cue' : 'In de kantlijn bij deze regel'), run: () => void editKant(row) },
+      ...(was ? [{ label: 'Kanttekening weghalen', icon: 'x', danger: true, run: () => sheetEdit(setKant(src().value, row, '')) }] : [])];
+  };
   const pagesCtx = (t: HTMLElement, at: { x: number; y: number }): CtxItem[] | null => {
     if (document.body.classList.contains('inking')) return null; // drawing
     const extra = sheetItems(t, at);
@@ -2493,7 +2609,8 @@ function bind() {
     const fromColl: CtxItem = { label: 'Grepen uit collectie…', icon: 'layers', hint: 'Een collectie waarvan de volgorde in deze sectie zit', run: () => sectionPanel({ title: song.title, song, section: s!, write: openSheetWrite() }) };
     const si = s ? song.sections.findIndex(x => x.name === s) : -1;
     const fillIn: CtxItem[] = si >= 0 && view.edit && edHost.editable() ? [{ label: `Aanvullen in ${s}…`, icon: 'fill', hint: 'Een voorstel voor alleen deze sectie', run: () => void fillStart({ sections: [si] }) }] : [];
-    return s ? [{ label: s }, ...extra, ...(extra.length ? ['-' as const] : []), ...fillIn, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, fromColl, ...align, ...practiceCtx(s)] : null;
+    const kt = kantItems(t);
+    return s ? [{ label: s }, ...kt, ...(kt.length ? ['-' as const] : []), ...extra, ...(extra.length ? ['-' as const] : []), ...fillIn, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, fromColl, ...align, ...practiceCtx(s)] : null;
   };
   onCtx($('pages'), pagesCtx);
   onCtx($('gm'), matrixCtx);
@@ -2524,7 +2641,23 @@ function bind() {
   bindImport(startImport);
   // Drag a chord on the sheet to another syllable: rewrites the text (a normal edit).
   // Bar lines and section headers move the same way (sheetdrag.ts, bars.ts).
-  sheetItems = bindSheetDrag($('pages'), {
+  // Tapping a kanttekening shows all of it (on a phone it is a marker); a band sheet offers editing.
+  // Tapping a section header opens its menu (Kanttekening first).
+  document.addEventListener('click', e => {
+    const t = e.target as HTMLElement, k = t.closest<HTMLElement>('#pages [data-kr], #stage [data-kr]');
+    if (k) {
+      e.preventDefault(); e.stopPropagation();
+      const row = +k.dataset.kr!, text = kantAt(text0(), row) || k.title || k.textContent || '', r = k.getBoundingClientRect();
+      ctxMenu(r.left, r.bottom + 4, [{ label: text, icon: 'pencil' }, ...(k.closest('#pages') && edHost.editable() ? ['-' as const, { label: 'Bewerken…', icon: 'pencil', run: () => void editKant(row) }, { label: 'Weghalen', icon: 'x', danger: true, run: () => sheetEdit(setKant(src().value, row, '')) }] : [])]);
+      return;
+    }
+    const sh = t.closest<HTMLElement>('#pages .ak-sh[data-hr]');
+    if (!sh || !edHost.editable() || e.defaultPrevented || document.body.classList.contains('inking')) return;
+    const items = pagesCtx(sh, { x: e.clientX, y: e.clientY }), r = sh.getBoundingClientRect();
+    if (items) ctxMenu(r.left, r.bottom + 4, items);
+  });
+  const text0 = () => text();
+  const drag = bindSheetDrag($('pages'), {
     can: () => edHost.editable(),
     move: (row, tok, to) => { moveChordAt(row, tok, to) },
     text: () => src().value,
@@ -2533,7 +2666,8 @@ function bind() {
     // One undo history with the editor when it is shown: Ctrl+Z on the sheet or in the text undoes either.
     native: editorNative,
     history: editorHistory,
-  }).items;
+  });
+  sheetItems = drag.items; sheetEdit = drag.edit;
   bindChordProPaste(src());
   onPresence(drawCoEdit);
   src().addEventListener('input', () => {
