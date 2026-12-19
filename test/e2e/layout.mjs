@@ -194,6 +194,14 @@ try {
       await resize(w,h);
       await p.until(`return !!document.querySelector('#pages .ak-st')`);
       sturdy(await strokes('#pages'), 'the sheet at '+w);
+      // The repeat count reads after the closing bar, clear of the notes.
+      const tail = await p.ev(`const t=document.querySelector('#pages .ak-st2');
+        if(!t) return null;
+        const row=t.closest('.ak-st'), r=t.getBoundingClientRect(), x=v=>Math.round(v);
+        const bar=Math.max(...[...row.querySelectorAll('.ak-sb')].map(b=>b.getBoundingClientRect().right));
+        const note=Math.max(...[...row.querySelectorAll('.ak-sf')].map(b=>b.getBoundingClientRect().right));
+        return {text:t.textContent, left:x(r.left), bar:x(bar), note:x(note)}`);
+      check(tail?.text==='×4' && tail.left>=tail.bar-1 && tail.left>tail.note, 'the repeat count sits after the closing bar at '+w, tail);
       await shot('fade-sheet-'+w);
       await p.click('#pOptions');
       await p.click('.pctl [data-sv=paper]');
