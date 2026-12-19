@@ -35,6 +35,39 @@ const move = async (p, to) => {
   await p.click(`#inspB [data-a=state][data-to=${to}]`);
 };
 
+/** The day sheet on a phone (U87), on the leader's open proposal: Kom je? on
+ *  top and sticky, management only behind ⋯ (a grouped bottom sheet), and the
+ *  Maand grid with one 44 px target per day. */
+async function phoneDay(L, w, h) {
+  await L.size(w, h); await sleep(300);
+  await L.go(`/b/${W}/planner/${MONTH}`);
+  const grid = await L.until(`const d=[...document.querySelectorAll('#plGrid .pday:not(.out) .dn')];if(d.length<28)return false;return d.every(b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44})&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1&&{last:Math.round(document.querySelector('#plGrid .pday:last-child').getBoundingClientRect().bottom),bar:Math.round(document.querySelector('nav.rail').getBoundingClientRect().top)}`);
+  check(grid, `phone ${w}: Maand has one target of at least 44×44 per day, no sideways scroll`, grid);
+  check(grid && grid.last <= grid.bar, `phone ${w}: the whole month fits above the bar`, grid);
+  // A tap on a day part opens the day; it never cycles an answer on a phone.
+  const before = JSON.stringify((await call(L, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.availability);
+  await L.click(`.pday[data-day="${DAY}"] .pp[data-part=avond]`);
+  await L.until(`return !!document.querySelector('#inspB .plkom')`);
+  check(JSON.stringify((await call(L, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.availability) === before, `phone ${w}: a tap in the grid opens the day, the answer stays`);
+  const top = await L.ev(`const k=document.querySelector('#inspB .plkom'),b=document.getElementById('inspB').getBoundingClientRect(),r=k.getBoundingClientRect(),cw=document.documentElement.clientWidth;const btn=[...k.querySelectorAll('[data-ans]')];return {text:k.textContent.replace(/\s+/g,' ').trim(),top:Math.round(r.top-b.top),btns:btn.length,tall:btn.every(x=>{const q=x.getBoundingClientRect();return q.height>=44&&q.right<=cw+1&&q.left>=-1}),more:k.querySelector('[data-a=manage]')?.getBoundingClientRect().height,inline:[...document.querySelectorAll('#inspB :is(.plmoves button,.plmorebtn,[data-remind],[data-a=findsub],.plroom)')].filter(x=>x.offsetWidth>0).length,wide:document.documentElement.scrollWidth<=cw+1}`);
+  check(top.text.startsWith('Kom je?') && top.btns === 3 && top.tall && top.top <= 1 && top.more >= 44, `phone ${w}: Kom je? with Kan, Misschien, Kan niet (44 px) tops the day sheet, ⋯ beside it`, top);
+  check(top.inline === 0 && top.wide, `phone ${w}: no management inline, no sideways scroll`, top);
+  await L.ev(`document.getElementById('inspB').scrollTop=600`); await sleep(150);
+  check(await L.ev(`const k=document.querySelector('#inspB .plkom'),b=document.getElementById('inspB');return b.scrollTop>0&&Math.abs(k.getBoundingClientRect().top-b.getBoundingClientRect().top)<=2`), `phone ${w}: Kom je? stays on top while the sheet scrolls`);
+  await L.click('#inspB .plkom [data-a=manage]');
+  const sheet = await L.until(`const m=document.querySelector('.pop.ctx.sheet');if(!m)return false;return {heads:[...m.querySelectorAll('.ctxh')].map(x=>x.textContent),items:[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())}`);
+  check(sheet && sheet.heads.join('|') === ['Status', 'Mensen', 'Regelen', 'Beheren'].filter(x => sheet.heads.includes(x)).join('|') && ['Status', 'Regelen', 'Beheren'].every(x => sheet.heads.includes(x)) && sheet.items[0] === 'Bevestigen' && ['Overleg', 'Bewerken', 'Verwijderen'].every(x => sheet.items.includes(x)), `phone ${w}: ⋯ opens one grouped sheet: Status (Bevestigen first), Regelen, Beheren`, sheet);
+  await L.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await L.until(`return !document.querySelector('.pop.ctx')`);
+  // Kan in the bar, then the same again clears it.
+  const lars = (await call(L, 'GET', '/api/me')).j.id;
+  const mine = () => L.ev(`return (await (await fetch('/api/planner?from=${DAY}&to=${DAY}')).json()).availability.find(a=>a.member===${lars}&&a.part==='avond')?.answer??''`);
+  await L.click('#inspB .plkom [data-ans=kan]');
+  check(await L.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='true'`) && await mine() === 'kan', `phone ${w}: Kan in one tap`);
+  await L.click('#inspB .plkom [data-ans=kan]');
+  check(await L.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='false'`) && await mine() === '', `phone ${w}: Kan again clears the answer`);
+}
+
 try {
   // ---------- two bands, one shared member ----------
   const S = await page();
@@ -84,11 +117,13 @@ try {
     check(line === `${DAY}=zo 14 mrt`, `${w}: "Nog jouw antwoord: zo 14 mrt" on top of the planner`, line);
     check(await S.ev(`const r=document.querySelector('#plAsk [data-askday]').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), `${w}: the line is in view without scrolling`);
     await S.click(`#plAsk [data-askday="${DAY}"]`);
-    check(await S.until(`return document.activeElement?.matches('#inspB .plpart[data-part=avond]')&&document.getElementById('inspT').textContent.includes('14')`), `${w}: one tap opens 14 March on the avond that asks`);
-    check(await S.ev(`const b=document.querySelector('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]');const r=b.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight`), `${w}: the answer buttons are in view`);
-    await S.click('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]');
+    // On a phone the answer is Kom je? on top of the sheet (U87); wider, the day part's own row.
+    const ans = w <= 700 ? '#inspB .plkom[data-part=avond]' : '#inspB .plpart[data-part=avond]';
+    check(await S.until(`return document.activeElement?.matches('${ans}')&&document.getElementById('inspT').textContent.includes('14')`), `${w}: one tap opens 14 March on the avond that asks`, await S.ev(`return document.activeElement?.className`));
+    check(await S.ev(`const b=document.querySelector('${ans} [data-ans=kan]');const r=b.getBoundingClientRect();return r.height>0&&r.top>=0&&r.bottom<=innerHeight`), `${w}: the answer buttons are in view`);
+    await S.click(`${ans} [data-ans=kan]`);
     check(await S.until(`return document.getElementById('plAsk').hidden`), `${w}: answering clears the line`);
-    await S.click('#inspB .plpart[data-part=avond] .plmine [data-ans=""]');
+    await S.click(w <= 700 ? `${ans} [data-ans=kan]` : `${ans} [data-ans=""]`); // Kom je?: the same answer again clears it
     check(await S.until(`return !document.getElementById('plAsk').hidden`), `${w}: clearing the answer brings the day back`);
     if (SHOTS) await S.shot(`${SHOTS}/u74-ask-${w}.png`);
   }
@@ -250,10 +285,20 @@ try {
   await L.size(390, 844);
   await L.go(`/b/${W}/planner/${MONTH}`);
   await openDay(L, DAY);
-  check(await L.until(`const b=[...document.querySelectorAll('#inspB .plmoves button')];const w=document.documentElement.clientWidth;return b.length>=2&&b.every(x=>{const r=x.getBoundingClientRect();return r.right<=w+1&&r.height>=34})`), 'phone: state buttons fit and are touch sized');
-  check(await L.ev(`return document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), 'phone: no sideways scroll');
-  check(await L.ev(`const b=document.querySelector('#inspB .pldecide [data-to=bevestigd]');if(!b)return false;const r=b.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight`), 'phone: Bevestigen is on screen when the day opens, no scrolling', await L.ev(`const b=document.querySelector('#inspB .pldecide [data-to=bevestigd]');return b&&[Math.round(b.getBoundingClientRect().top),innerHeight]`));
-  if (SHOTS) { await L.shot(`${SHOTS}/u51-decide-390.png`); await L.size(1440, 900); await sleep(300); await L.shot(`${SHOTS}/u51-decide-1440.png`); await L.size(390, 844) }
+  await phoneDay(L, 390, 844);
+  await phoneDay(L, 360, 780);
+  if (SHOTS) { await L.size(390, 844); await sleep(300); await L.shot(`${SHOTS}/u87-day-390.png`); await L.size(1440, 900); await sleep(300); await L.shot(`${SHOTS}/u51-decide-1440.png`) }
+  // 1440 stays as it was: no Kom je? bar, the decision and its moves inline.
+  await L.size(1440, 900); await sleep(300);
+  check(await L.ev(`const k=document.querySelector('#inspB .plkom');return (!k||getComputedStyle(k).display==='none')&&document.querySelector('#inspB .pldecide [data-to=bevestigd]')?.offsetWidth>0`), '1440: no Kom je? bar; Bevestigen on the decision as before');
+  await L.size(390, 844); await sleep(300);
+  // From a reminder (the notice's link): the sheet opens on Kom je? for that appointment.
+  const proposal = (await call(L, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events.find(e => e.part === 'avond');
+  await S.size(390, 844);
+  await S.go(`/b/${W}/planner/${MONTH}?event=${proposal.id}&antwoord=avond`);
+  check(await S.until(`const k=document.querySelector('#inspB .plkom[data-ev="${proposal.id}"]');return !!k&&document.activeElement===k&&k.textContent.includes('Kom je?')&&k.querySelector('[data-ans=misschien]').getBoundingClientRect().bottom<=innerHeight`), 'phone, from a notice: one tap lands on Kom je? for that gig, answer in view', await S.ev(`return document.activeElement?.outerHTML.slice(0,200)`));
+  await S.click('#inspB .plkom [data-ans=misschien]');
+  check(await S.until(`return (await (await fetch('/api/planner?from=${DAY}&to=${DAY}')).json()).availability.some(a=>a.part==='avond'&&a.answer==='misschien'&&a.member===${(await call(S, 'GET', '/api/me')).j.id})`), 'phone, from a notice: Misschien saved in the second tap');
   await Kp.go(`/b/${K}/scene/bands/${wolvenId}`);
   check(await Kp.until(`const h=document.getElementById('tCardName');return h&&h.getBoundingClientRect().width>0&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), 'phone: the band page fits');
   if (SHOTS) { await L.shot(`${SHOTS}/avail-states-phone.png`); await Kp.shot(`${SHOTS}/avail-card-phone.png`) }

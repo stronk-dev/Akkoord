@@ -684,6 +684,23 @@ and also browsable on its own.
   *Setlijsten* the list of sets (`/setlijsten`). A strip on top of all three
   switches between them on a phone, and the Agenda tab is lit on each.
   Aanhang keep their own Agenda (gigs with the setlist's titles).
+  **The day sheet and Maand on a phone** (U87, band leader's decisions,
+  19 Dec 2026). The day sheet stays a sheet (the inspector), not an object
+  page. Up to 700 px it opens on *Kom je?*, sticky on top of the sheet:
+  the appointment it asks about (the one the link or notice points at, else
+  the first that still waits for your answer, else the first that goes
+  ahead), Kan · Misschien · Kan niet as 44 px buttons (the same answer again
+  clears it) and how the answers stand ("3 kunnen · 1 open", the roles still
+  missing). Management sits in one place, the ⋯ beside it: a grouped bottom
+  sheet (*Status*, Bevestigen first; *Mensen*: Herinner, Invaller zoeken;
+  *Regelen*: Oefenruimte boeken, Draaiboek, Overleg, Zichtbaarheid;
+  *Beheren*: Bewerken, Verwijderen), the same for every lid, by the same
+  rules as before (an invaller manages only what she planned). Nothing of it
+  shows inline on the sheet; steps that cannot simply be undone ask again in
+  a second short sheet. On *Maand* a whole day is one target (at least
+  44 × 44 at 360 px; the parts show your answer, the count and the event but
+  take no tap), so the month fits above the bar and a tap opens the day
+  rather than cycling an answer. From 701 px nothing changes.
   **Badges count only what needs you**, never changes since your last
   visit: Planner (rail) and Agenda (phone) count the day parts in the coming
   30 days that still need your answer (`GET /api/planner/open`). Overleg opens in the channel
