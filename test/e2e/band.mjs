@@ -178,7 +178,7 @@ try {
     if (process.env.E2E_SHOTS && w === 390) await B.shot(`${process.env.E2E_SHOTS}/band-secties-390.png`);
   }
   await B.ev(`document.querySelector('#bSecs a[data-tab=spullen]').click()`);
-  const sec = await B.until(`return location.pathname.endsWith('/band/spullen')&&document.getElementById('bBack')?.offsetWidth&&!document.getElementById('bSecs').offsetWidth?{title:document.querySelector('#bBack h2').textContent,back:document.querySelector('#bBack a').textContent.trim(),head:document.querySelector('#bBand .bhead').offsetWidth,gear:!!document.querySelector('#bGear #gearNew')}:null`, 8000);
+  const sec = await B.until(`return location.pathname.endsWith('/band/spullen')&&document.getElementById('bBack')?.offsetWidth&&!document.getElementById('bSecs').offsetWidth&&document.querySelector('#bGear #gearNew')?{title:document.querySelector('#bBack h2').textContent,back:document.querySelector('#bBack a').textContent.trim(),head:document.querySelector('#bBand .bhead').offsetWidth,gear:!!document.querySelector('#bGear #gearNew')}:null`, 8000);
   check(sec && sec.title === 'Spullen' && sec.back === 'Band' && sec.head === 0 && sec.gear, 'band 390px: a row opens its section with "‹ Band", the header folded', sec);
   { const x = await B.ev(sideways); check(x === true, 'band 390px: Spullen scrolls nowhere sideways', x) }
   await B.click('#bBack a');
