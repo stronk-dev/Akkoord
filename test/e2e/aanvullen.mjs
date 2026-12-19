@@ -1,0 +1,185 @@
+// Browser test of Aanvullen (AANVULLEN.md §3 J3, §5.2, A2 and A4): the icon in
+// the text editor's toolbar (badge, tooltip, always visible at 390) opens one
+// proposal for the whole song in place of the text; bars on chord-only rows
+// only, a Nakijken row marked "?" and not taken, Overnemen and Laten per
+// change, filter chips, Volgende, Alleen een deel. Terug saves nothing; Alles
+// overnemen saves one labelled revision with one undo; a stale base keeps the
+// proposal and starts again on the newest version. Bars without audio come
+// from Tempo and the line times, or are counted (all Nakijken). The journey
+// J3: Bewerken, the Aanvullen icon, Alles overnemen. Fictional songs only.
+// usage: node test/e2e/aanvullen.mjs <baseURL> <invite>
+import { page, check, finish, sleep } from './cdp.mjs';
+const [base, invite] = process.argv.slice(2);
+
+// Sung lines with chords, an intro and a solo as plain chord rows, Tempo and line times (testdata/bars/zangtijden).
+const SONG = [
+  'Title: Stoeplied', 'Artist: De Testband', 'Tempo: 92', 'Duration: 0:43', 'Line times: 11.11 16.33',
+  'Word times: 1fvhx7y:5020:0@0:2@330:7@980:9@1630:13@2280:15@2930:20@3590:22@4240 22cutk:5010:0@0:2@330:5@980:7@1630:15@2280:17@2930:19@3590',
+  '', '[Intro @0:01]', 'Am7 Dmaj7 Am7 E7sus4', '', '[Couplet 1]', 'Am7               Dmaj7', 'De stoep is warm, de lucht is grijs',
+  '   Am7             E7sus4', 'ik tel de druppels op de ruit', '', '[Solo @0:21.9]', 'Am7 Dmaj7 Am7 E7sus4 Am7 Dmaj7 E7sus4', ''].join('\n');
+// No times at all: counted bars, every one Nakijken.
+const COUNTED = 'Title: Telliedje\nTempo: 120\nTime: 4/4\n\n[Intro]\nC G Am F\n\n[Couplet]\nC G\nwe tellen tot vier\n';
+const INTRO = '| Am7 | Dmaj7 | Am7 | E7sus4 |';
+const SOLO = '| Am7 | Dmaj7 | Am7 | E7sus4 | Am7 | Dmaj7 | E7sus4 | % |';
+
+const p = await page(base);
+const shots = process.env.E2E_SHOTS;
+const shot = async n => { if (shots) await p.shot(shots + '/aanvullen-' + n + '.png') };
+const api = (method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const make = async body => (await api('POST', '/api/songs', { body })).j.id;
+const doc = async id => (await api('GET', `/api/songs/${id}`)).j;
+const revs = async id => (await api('GET', `/api/songs/${id}/revisions`)).j;
+const src = () => p.ev(`return document.getElementById('src').value`);
+const blocks = () => p.ev(`return [...document.querySelectorAll('#fillPane .fch')].map(b=>({id:b.dataset.id,on:b.classList.contains('on'),level:[...b.classList].find(c=>c.startsWith('lv-')),q:!!b.querySelector('.fq'),qb:b.querySelectorAll('.fqb').length,dim:b.classList.contains('dim')}))`);
+const tapIn = (id, which) => p.click(`#fillPane [data-id="${id}"] [data-${which}]`);
+// The sung lines and the chord line above each.
+// A whole row of the text (the solo's bars start like the intro's).
+const row = (t, r) => t.split('\n').includes(r);
+const sung = t => { const L = t.split('\n'); return L.flatMap((l, i) => /\b[a-z]{4,}\b/.test(l) && !/^\w[\w ]*:/.test(l) && !/^\[/.test(l) ? [L[i - 1], l] : []) };
+
+async function openSong(id) {
+  await p.go('/liedjes/' + id);
+  await p.until(`return !!document.getElementById('src') && document.querySelectorAll('#pages .ak-c').length>0`, 8000);
+}
+// J3 step 1: Bewerken.
+async function bewerken() {
+  await p.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`);
+  await p.ev(`document.querySelector('.ptabs [data-tab=text]')?.click()`);
+  return p.until(`return document.getElementById('edFill')?.offsetWidth>0`, 4000);
+}
+
+try {
+  await p.join(invite, 'Mila');
+  await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
+
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.size(w, h); await sleep(250);
+    // A title per width, so the second song is not offered as a version of the first.
+    const S = SONG.replace('Title: Stoeplied', `Title: Stoeplied ${w}`);
+    const id = await make(S);
+    await openSong(id);
+
+    // ---- the entry: Bewerken, then the icon in the editor toolbar ----
+    check(await bewerken(), 'Bewerken shows the Aanvullen icon in the editor toolbar at ' + w);
+    const btn = await p.ev(`const b=document.getElementById('edFill'),r=b.getBoundingClientRect(),t=document.getElementById('edTools').getBoundingClientRect();
+      return {label:b.getAttribute('aria-label'),tip:b.dataset.tip,icon:!!b.querySelector('svg'),inBar:r.top>=t.top-1&&r.bottom<=t.bottom+1,more:document.getElementById('edMore').getAttribute('aria-expanded')}`);
+    check(btn.label.startsWith('Aanvullen: ontbrekende akkoorden, maatstrepen, tekst of timing voorstellen') && btn.tip.includes('niets wordt bewaard') && btn.icon, 'icon with tooltip and label at ' + w, btn);
+    check(btn.inBar && btn.more !== 'true', 'the icon is visible without opening the toolbar\'s Meer at ' + w, btn);
+    check(await p.until(`return document.getElementById('edFillN').textContent==='3' && !document.getElementById('edFillN').hidden`, 4000), 'the badge says what the proposal offers (3) at ' + w, await p.text('#edFillN'));
+    const n0 = (await revs(id)).length;
+
+    // ---- J3 step 2: the proposal ----
+    await p.click('#edFill');
+    check(await p.until(`return !!document.querySelector('#fillPane .fch') && !document.getElementById('tryBar').hidden`), 'the proposal opens in the editor with the Proberen bar at ' + w);
+    check((await p.text('#tryApply')) === 'Alles overnemen', 'the bar offers Alles overnemen', await p.text('#tryApply'));
+    check(await p.ev(`return getComputedStyle(document.querySelector('#textPane .edwrap')).display==='none' && document.getElementById('edFill').getAttribute('aria-pressed')==='true'`), 'the review takes the place of the text field');
+    let b = await blocks();
+    check(b.length === 3 && b.map(x => x.id).join(' ') === 'field:time bars:8 bars:17', 'one change per chord-only row plus Time:', b);
+    check(b[1].on && b[1].level === 'lv-Waarschijnlijk' && !b[1].q, 'the timed intro is taken by default', b[1]);
+    check(!b[2].on && b[2].q && b[2].qb === 8 && b[0].q && !b[0].on, 'Nakijken rows carry a "?", dashed bars, and are not taken', [b[0], b[2]]);
+    const plan = await p.text('#fillPane .fplan');
+    check(plan.includes('Gebruikt: Tempo · regeltijden') && plan.includes('4/4'), 'the plan line says what was used', plan);
+    check(await p.ev(`return document.querySelector('#fillPane .fch[data-id="bars:8"] del').textContent==='Am7 Dmaj7 Am7 E7sus4' && document.querySelector('#fillPane .fch[data-id="bars:8"] ins').textContent==='${INTRO}'`), 'old struck through, new inline');
+    let t = await src();
+    check(row(t, INTRO) && t.includes('Am7 Dmaj7 Am7 E7sus4 Am7 Dmaj7 E7sus4') && !t.includes('Time:'), 'the sheet shows the song as it would be saved');
+    check(JSON.stringify(sung(t)) === JSON.stringify(sung(S)), 'sung lines are untouched');
+    const fit = await p.ev(`const f=document.getElementById('fillPane');return {page:document.scrollingElement.scrollWidth<=innerWidth+1,pane:f.scrollWidth<=f.clientWidth+1}`);
+    check(fit.page && fit.pane, 'no sideways scroll at ' + w, fit);
+    await shot('proposal-' + w);
+    check((await revs(id)).length === n0, 'opening the proposal saves nothing');
+
+    if (w === 1440) {
+      // Filter chips and Volgende: Nakijken first.
+      await p.click('#fillPane [data-ff=check]');
+      b = await blocks();
+      check(b[1].dim && !b[0].dim && !b[2].dim, 'the Nakijken chip dims the other changes', b);
+      await p.click('#fillPane [data-nav="1"]');
+      check(await p.until(`return document.activeElement?.closest('.fch')?.dataset.id==='field:time'`, 2000), 'Volgende goes to the first change to check');
+      await p.click('#fillPane [data-ff=all]');
+      // Overnemen and Laten per change; the sheet follows.
+      await tapIn('bars:17', 'take'); await tapIn('bars:8', 'leave');
+      t = await src();
+      check(row(t, SOLO) && !row(t, INTRO), 'Overnemen and Laten change the sheet at once');
+      check((await p.text('#fSum')).includes('1 overgenomen'), 'the summary counts what is taken', await p.text('#fSum'));
+      // Alleen een deel: Solo only, the rest locked.
+      await p.type('#fScope', 's2');
+      b = await blocks();
+      check(b.map(x => x.id).join(' ') === 'field:time bars:17', 'Alleen een deel: only the Solo and the field', b);
+      await p.type('#fScope', '');
+      check((await blocks()).length === 3, 'back to the whole song');
+      // Terug: nothing saved, the text is back.
+      await p.click('#tryBack');
+      check(await p.until(`return !document.getElementById('fillPane') && document.getElementById('tryBar').hidden`), 'Terug closes the proposal');
+      check((await src()) === S && (await revs(id)).length === n0, 'Terug saves nothing and gives the text back');
+      // The header's menu in the editor: Aanvullen in Solo….
+      await p.ev(`const ta=document.getElementById('src'),row=ta.value.split('\\n').findIndex(l=>l.startsWith('[Solo'));ta.scrollTop=Math.max(0,row*parseFloat(getComputedStyle(ta).lineHeight)-40);
+        const cs=getComputedStyle(ta),r=ta.getBoundingClientRect(),lh=parseFloat(cs.lineHeight),y=r.top+parseFloat(cs.paddingTop)+(row+.5)*lh-ta.scrollTop,x=r.left+parseFloat(cs.paddingLeft)+12;
+        ta.focus();const at=ta.value.split('\\n').slice(0,row).join('\\n').length+2;ta.setSelectionRange(at,at);ta.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y}))`);
+      const fillIn = await p.until(`return document.querySelector('.pop [data-a=fillIn]')?.textContent`, 3000);
+      check(fillIn?.includes('Aanvullen in Solo'), 'the section header offers Aanvullen in Solo…', fillIn);
+      if (fillIn) {
+        await p.click('.pop [data-a=fillIn]');
+        check(await p.until(`return document.getElementById('fScope')?.value==='s2' && document.querySelectorAll('#fillPane .fch').length===2`), 'it opens the proposal narrowed to the Solo');
+        await p.click('#tryBack');
+        await p.until(`return !document.getElementById('fillPane')`);
+      }
+      await p.click('#edFill');
+      await p.until(`return !!document.querySelector('#fillPane .fch')`);
+    }
+
+    // ---- J3 step 3: Alles overnemen ----
+    if (w === 390) await tapIn('bars:17', 'take');
+    await p.click('#tryApply');
+    check(await p.until(`return !document.getElementById('fillPane') && document.getElementById('tryBar').hidden`, 6000), 'Alles overnemen closes the proposal at ' + w);
+    const d = await doc(id), rl = await revs(id);
+    const want = w === 390 ? 'Aangevuld: maatstrepen · Intro, Solo' : 'Aangevuld: maatstrepen · Intro';
+    check(row(d.body, INTRO) && (w === 390) === row(d.body, SOLO) && !d.body.includes('Time:'), 'saved: taken rows written, Nakijken rows left unless taken at ' + w, d.body);
+    check(rl.length === n0 + 1 && rl.some(r => r.label === want), 'one labelled revision at ' + w, rl.map(r => r.label));
+    check(JSON.stringify(sung(d.body)) === JSON.stringify(sung(S)), 'no bar line on a sung line or the chord line above it');
+    await shot('saved-' + w);
+    // Undo: one step back, as a new revision.
+    check(await p.until(`return !!document.querySelector('#toast:not([hidden]) .undo')`, 3000), 'an undo toast follows');
+    await p.click('#toast .undo');
+    check(await p.until(`return (await (await fetch('/api/songs/${id}')).json()).body===${JSON.stringify(S)}`, 6000), 'undo takes the whole step back at ' + w);
+    check((await revs(id)).some(r => r.label === 'Ongedaan: ' + want), 'undo is a revision too');
+  }
+
+  // ---- a stale base keeps the proposal ----
+  await p.size(1440, 900); await sleep(200);
+  const sid = await make(SONG.replace('Title: Stoeplied', 'Title: Stoeplied wissel'));
+  await openSong(sid);
+  await bewerken();
+  await p.click('#edFill');
+  await p.until(`return !!document.querySelector('#fillPane .fch')`);
+  const cur = await doc(sid);
+  const other = SONG.replace('Title: Stoeplied', 'Title: Stoeplied (live)');
+  check((await api('PUT', `/api/songs/${sid}`, { body: other, base: cur.rev, kind: 'text', label: '' })).status === 200, 'someone else saves meanwhile');
+  await p.click('#tryApply');
+  check(await p.until(`return !!document.querySelector('#fillPane .fstale [data-retry]')`, 5000), 'a stale base says so and keeps the proposal');
+  check((await doc(sid)).body === other, 'nothing was overwritten');
+  await shot('stale-1440');
+  await p.click('#fillPane [data-retry]');
+  check(await p.until(`return !!document.querySelector('#fillPane .fch') && document.getElementById('src').value.includes('Stoeplied (live)')`, 5000), 'Opnieuw: the proposal on the newest version');
+  await p.click('#tryApply');
+  check(await p.until(`const b=(await (await fetch('/api/songs/${sid}')).json()).body;return b.includes('Stoeplied (live)')&&b.includes(${JSON.stringify(INTRO)})`, 6000), 'and it saves on top of their change');
+
+  // ---- counted bars without any times: all Nakijken, nothing taken silently ----
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.size(w, h); await sleep(200);
+    const cid = await make(COUNTED.replace('Telliedje', `Telliedje ${w}`));
+    await openSong(cid);
+    await bewerken();
+    await p.click('#edFill');
+    await p.until(`return !!document.querySelector('#fillPane .fch')`);
+    const cb = await blocks();
+    check(cb.length === 1 && cb[0].q && !cb[0].on, 'counted bars are one Nakijken change, not taken at ' + w, cb);
+    check((await p.text('#fillPane .fplan')).includes('Zonder tijden geteld'), 'the plan line says the bars are counted');
+    await shot('counted-' + w);
+    await p.click('#tryApply');
+    check(await p.until(`return document.getElementById('toast')?.textContent.includes('Niets overgenomen')`, 3000) && !!(await p.ev(`return document.getElementById('fillPane')`)), 'Alles overnemen with nothing taken says so and stays open');
+    await tapIn(cb[0].id, 'take');
+    await p.click('#tryApply');
+    check(await p.until(`return (await (await fetch('/api/songs/${cid}')).json()).body.includes('| C | G | Am | F |')`, 6000), 'a counted row is written once taken at ' + w);
+  }
+  finish();
+} catch (e) { finish(e) }

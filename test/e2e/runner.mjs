@@ -82,6 +82,7 @@ const JOBS = {
   layout:         { est: 16, setup: c => [c.newBand('De Maten')] },
   tabedit:        { est: 15, setup: c => [c.newBand('Tabband')] },
   kant:           { est: 8,  setup: c => [c.newBand('Kantlijnband')] },
+  aanvullen:      { est: 25, setup: c => [c.newBand('Aanvulband')] },
   followset:      { est: 16, setup: c => [c.newBand('Volgers'), c.direct(1)] },
   recedit:        { est: 29, setup: c => [c.newBand('Montageband')] },
   reeks:          { est: 10,  setup: c => [c.newBand('Reeksband')] },

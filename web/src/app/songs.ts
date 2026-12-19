@@ -3,7 +3,7 @@
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
 import { t as tr, tn, locale } from './i18n.ts';
-import { parseSong, parseClock, arranged, sameHead, headerName, type Song } from '../song/parse.ts';
+import { parseSong, parseClock, arranged, sameHead, headerName, headRow, type Song } from '../song/parse.ts';
 import { kantAt, setKant, isHeadRow } from '../song/kant.ts';
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { paper, headRows, PRINT, hasKant, KANT_SIDE, KANT_DOT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
@@ -33,6 +33,8 @@ import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
+import { openFill, closeFill, fillButton, fillBadge, type FillCtl } from './aanvullen.ts';
+import type { Scope as FillScope } from '../song/proposal.ts';
 import { coverURL } from '../song/discovery.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
@@ -170,7 +172,8 @@ interface MyView { semis: number; capo: number | null }
 let mine: MyView = { semis: 0, capo: null };
 const mineOn = () => !!mine.semis || mine.capo !== null;
 /** Proberen: a band transpose being tried. The editor shows `after` (read-only) until Terug or Toepassen. */
-let trying: { semis: number; before: string; after: string; chords: Grip[]; panes?: { edit: boolean; prev: boolean; tab: typeof view.tab } } | null = null;
+// fill: the trial is an Aanvullen proposal (aanvullen.ts), saved with Alles overnemen.
+let trying: { semis: number; before: string; after: string; chords: Grip[]; panes?: { edit: boolean; prev: boolean; tab: typeof view.tab }; fill?: FillCtl } | null = null;
 const fmtSemis = (n: number) => fmtSteps(n) || '±0';
 const bandKind = () => cur?.kind === 'band' && !!app.me;
 
@@ -533,7 +536,7 @@ const renderNow = () => {
   cancelAnimationFrame(rq); clearTimeout(rt); render();
   if ($('stage').hidden && $('vSongs').classList.contains('active')) sheetRendered();
 };
-export const rerender = () => { cancelAnimationFrame(rq); clearTimeout(rt); rq = requestAnimationFrame(renderNow); rt = window.setTimeout(renderNow, 120) };
+export const rerender = () => { cancelAnimationFrame(rq); clearTimeout(rt); rq = requestAnimationFrame(renderNow); rt = window.setTimeout(renderNow, 120); fillBadge(() => src().value, !!cur && view.edit && !viewing && !trying && !sheetGig()) };
 
 function drawHead() {
   const t = song.title || 'Naamloos';
@@ -636,7 +639,10 @@ function drawMine() {
   $('sApply').textContent = tr(cur?.kind === 'band' ? 'songs.applyBand' : 'songs.applySong');
   $('tryBar').hidden = !trying;
   $('vSongs').classList.toggle('trying', !!trying);
-  if (trying) {
+  if (trying?.fill) {
+    $('tryT').textContent = 'Voorstel · nog niets bewaard.';
+    $('tryApply').textContent = 'Alles overnemen';
+  } else if (trying) {
     $('tryT').textContent = `Je probeert ${fmtSemis(trying.semis)}${key ? ` (${transposeKey(key, -trying.semis)} → ${key})` : ''}. Grepen schuiven mee. Nog niets opgeslagen.`;
     $('tryApply').textContent = tr(cur?.kind === 'band' ? 'songs.tryApplyBand' : 'songs.tryApplySong');
   }
@@ -696,6 +702,7 @@ async function tryStart() {
 }
 function tryEnd() {
   if (!trying) return;
+  trying.fill?.close();
   const panes = trying.panes;
   src().value = trying.before; trying = null;
   setDiff(null); rerender(); drawMine();
@@ -705,6 +712,7 @@ function tryEnd() {
 async function tryApply() {
   const t = trying, c = cur;
   if (!t || !c) return;
+  if (t.fill) return fillApply();
   const label = `Getransponeerd ${fmtSemis(t.semis)}`, beforeChords = sheet.chords;
   trying = null; setDiff(null);
   if (t.panes) setPanes(t.panes);
@@ -733,6 +741,78 @@ async function tryApply() {
     setMine({ semis: t.semis, capo: keep });
     toast('Ongedaan gemaakt (als nieuwe versie; niets is weg).', 4000);
   });
+}
+
+// ---------- Aanvullen (docs/AANVULLEN.md §5.2) ----------
+/**
+ * Open the proposal for the whole song, or the part in `scope`: the editor
+ * shows the review (aanvullen.ts), the sheet the song as it would be saved.
+ * Nothing is saved until Alles overnemen (the Proberen bar); Terug or Esc
+ * leaves it. A selection of lines in the editor is offered as a part.
+ */
+async function fillStart(scope: FillScope = {}) {
+  if (!cur || trying) return;
+  if (viewing || sheetGig() || !edHost.editable()) { toast('Aanvullen werkt op de tekst van de band. Die staat nu op slot (een oude versie, je eigen weergave of de set).', 6000); return }
+  if (!await flush() || dirty || conflict) return;
+  if (trying || !cur) return;
+  const t = src(), before = t.value;
+  const a = before.slice(0, t.selectionStart).split('\n').length - 1, b = before.slice(0, t.selectionEnd).split('\n').length;
+  const selection: [number, number] | null = t.selectionEnd > t.selectionStart ? [a, b] : null;
+  const trial: NonNullable<typeof trying> = { semis: 0, before, after: before, chords: sheet.chords };
+  trying = trial;
+  if (!view.edit || view.tab !== 'text') { trial.panes = { edit: view.edit, prev: view.prev, tab: view.tab }; setPanes({ edit: true, tab: 'text' }) }
+  closeEditorPop();
+  trial.fill = openFill($('textPane'), before, {
+    scope, selection,
+    show: next => { if (trying !== trial) return; trial.after = next; src().value = next; rerender() },
+  });
+  rerender(); drawMine();
+  $('fillPane')?.querySelector<HTMLElement>('[data-take],[data-nav],#fScope')?.focus({ preventScroll: true });
+}
+/** Alles overnemen: the taken changes as one labelled revision, with one undo. A stale base keeps the proposal. */
+async function fillApply() {
+  const t = trying, c = cur;
+  if (!t?.fill || !c) return;
+  const label = t.fill.label(), after = t.fill.text();
+  if (after === t.before) { toast('Niets overgenomen: tik Overnemen bij een wijziging, of Terug.', 5000); return }
+  const done = () => { t.fill?.close(); if (trying === t) trying = null; if (t.panes) setPanes(t.panes); rerender(); drawMine() };
+  if (c.kind === 'local') {
+    done(); src().value = after; dirty = true; await save();
+    undoToast(`${label} op dit apparaat.`, () => { if (cur !== c || src().value !== after) { toast('Kan niet meer: het liedje is intussen veranderd.'); return } src().value = t.before; dirty = true; void save(); rerender() });
+    return;
+  }
+  const btn = $<HTMLButtonElement>('tryApply');
+  btn.disabled = true;
+  const r = await commitBand({ body: after, kind: 'text', label });
+  btn.disabled = false;
+  if (trying !== t) return;
+  if (!r.ok) {
+    if (r.status === 409 && r.current) { const current = r.current; t.fill.stale(() => fillRetry(current)) }
+    else toast('Opslaan lukte niet (offline?). Het voorstel blijft open.', 5000, 'shake');
+    return;
+  }
+  done();
+  if (cur !== c) return;
+  status('Opgeslagen voor de band.');
+  mascot('nod');
+  undoToast(`${label}.`, async () => {
+    if (cur !== c || dirty || src().value !== after) { toast('Kan niet meer: het liedje is intussen veranderd. Bekijk de geschiedenis.', 6000, 'shake'); return }
+    src().value = t.before;
+    const u = await commitBand({ body: t.before, kind: 'text', label: `Ongedaan: ${label}` });
+    if (!u.ok) { src().value = after; if (u.status === 409 && u.current) showConflict(u.current); else toast('Ongedaan maken lukte niet.', 5000, 'shake'); return }
+    toast('Ongedaan gemaakt (als nieuwe versie; niets is weg).', 4000);
+  });
+}
+/** Someone saved meanwhile: load their version and make the proposal again on it. */
+function fillRetry(current: Doc) {
+  const t = trying;
+  if (!t?.fill || cur?.kind !== 'band') return;
+  const scope = t.fill.scope(), panes = t.panes;
+  sheet = current.sheet ?? { id: null, rev: 0, chords: [] };
+  cur.rev = current.rev;
+  setText(current.body);
+  if (panes) setPanes(panes);
+  void fillStart(scope);
 }
 
 // ---------- list ----------
@@ -831,7 +911,7 @@ async function flush() {
   if (dirty && !checkpoint()) { toast('Opslaan mislukt. Houd dit liedje open en kopieer je tekst.', 8000, 'shake'); return false }
   return true;
 }
-function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender() }
+function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender() }
 function showSong(on: boolean) {
   const view = $('vSongs');
   if (on) view.dataset.sheetKey = songKeyOpen() + ':' + (cur?.kind === 'band' ? cur.v ?? 0 : '');
@@ -2405,6 +2485,7 @@ function bind() {
     warnings: () => song.warnings,
     chordMenu: (row, tok, x, y, extra) => ctxMenu(x, y, [{ label: tokenize(src().value.split('\n')[row])[tok]?.text ?? '' }, ...chordItems(edHost, row, tok), ...(extra.length ? ['-' as const, ...extra] : [])]),
     fromCollectie: () => insertPanel({ names: song.sections.map(x => x.name).filter(Boolean), insert: insertBlock, addPicks: change => { void saveSheet(change) } }),
+    fillIn: row => { const s = parseSong(src().value), i = s.sections.findIndex(x => headRow.get(x) === row); void fillStart(i >= 0 ? { sections: [i] } : {}) },
   });
   // Uitlijnen from the editor toolbar: the line under the caret (or its section's first line).
   const alignBtn = document.createElement('button');
@@ -2413,6 +2494,11 @@ function bind() {
   alignBtn.onmousedown = e => e.preventDefault();
   alignBtn.onclick = () => { const t = src(); openAlign(edHost, t.value.slice(0, t.selectionStart).split('\n').length - 1) };
   $('edFollow').after(alignBtn);
+  // Aanvullen (AANVULLEN.md §5.2): the proposal for the whole song; a second tap leaves it.
+  const fillBtn = fillButton();
+  fillBtn.onmousedown = e => e.preventDefault();
+  fillBtn.onclick = () => { if (trying?.fill) tryEnd(); else void fillStart() };
+  alignBtn.after(fillBtn);
   // On a phone, keep at most one extra toolbar between the player and the sheet.
   const toolbars = [$('sActions'), $('pOptions'), $('pLay'), $('edMore')];
   for (const button of toolbars) button.onclick = () => {
@@ -2522,7 +2608,9 @@ function bind() {
     const align: CtxItem[] = ln !== undefined && edHost.editable() ? [{ label: 'Uitlijnen…', icon: 'align', hint: 'Akkoorden op de lettergrepen zetten', run: () => openAlign(edHost, +ln) }] : [];
     const fromColl: CtxItem = { label: 'Grepen uit collectie…', icon: 'layers', hint: 'Een collectie waarvan de volgorde in deze sectie zit', run: () => sectionPanel({ title: song.title, song, section: s!, write: openSheetWrite() }) };
     const kt = kantItems(t);
-    return s ? [{ label: s }, ...kt, ...(kt.length ? ['-' as const] : []), ...extra, ...(extra.length ? ['-' as const] : []), { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, fromColl, ...align, ...practiceCtx(s)] : null;
+    const si = s ? song.sections.findIndex(x => x.name === s) : -1;
+    const fillIn: CtxItem[] = si >= 0 && view.edit && edHost.editable() ? [{ label: `Aanvullen in ${s}…`, icon: 'fill', hint: 'Een voorstel voor alleen deze sectie', run: () => void fillStart({ sections: [si] }) }] : [];
+    return s ? [{ label: s }, ...kt, ...(kt.length ? ['-' as const] : []), ...extra, ...(extra.length ? ['-' as const] : []), ...fillIn, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, fromColl, ...align, ...practiceCtx(s)] : null;
   };
   onCtx($('pages'), pagesCtx);
   onCtx($('gm'), matrixCtx);
