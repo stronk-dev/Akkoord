@@ -172,7 +172,7 @@ try {
   await shots(L, 'cardask', '#mpInvalForm');
   await L.ev(`document.getElementById('mpInvalForm').requestSubmit()`);
   check(await toast(L, /Gevraagd/), 'asked from the card');
-  check(await L.until(`return location.pathname.startsWith('/planner')`), 'on to the gig in the planner, where the answers come');
+  check(await L.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'').startsWith('/planner')&&location.search.includes('event=${ev2.id}')`), 'on to the gig in the planner, where the answers come');
   const asked2 = sql(`SELECT group_concat(m.display_name) FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id JOIN members m ON m.account_id = k.account_id WHERE q.event_id = ${ev2.id}`);
   check(asked2.split(',').includes('Kees'), 'Kees is asked', asked2);
   // An invaller of a band sees no ask button (asking is a lid's).
