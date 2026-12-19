@@ -3,7 +3,8 @@ package store
 import "context"
 
 // AccountStorage: the bytes of the account's own recordings and photos and
-// videos in the bands it is in now (Ik → Overzicht, *Opslag*), and how much
+// videos in the bands it is in now and without a band (Ik → Overzicht,
+// *Opslag*), and how much
 // of that is still private: a recording only its uploader hears, or media
 // still in the uploader's own tray. Derived files count as the band's quota
 // counts them (BandStorage).
@@ -18,5 +19,10 @@ func (s *Store) AccountStorage(ctx context.Context, acct int64) (total, private 
 		FROM media WHERE uploader_id IN `+mine, acct).Scan(&mt, &mp); err != nil {
 		return
 	}
-	return rt + mt, rp + mp, nil
+	// Recordings and media without a band are the account's own and private (ownrec.go).
+	o, err := s.OwnTotals(ctx, acct)
+	if err != nil {
+		return
+	}
+	return rt + mt + o.Bytes, rp + mp + o.Bytes, nil
 }

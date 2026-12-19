@@ -489,6 +489,8 @@ export const JOURNEYS = c => {
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]], goal: '[data-inst=gitaar]' }),
     J('nob-takeaway', 'zonderband', 'rare', 'desk', 'Download what I took along', { home: 'Vandaag → Afscheid tile', act: true,
       steps: [], goal: { t: 'meenam|Afscheid', in: '.view.active', sel: 'a' } }),
+    J('nob-own-recordings', 'zonderband', 'rare', 'desk', 'Play a recording I kept without a band (U36)', { home: 'Ik → Overzicht → Opnames zonder band',
+      steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownRecs audio' }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { home: 'Vandaag → Erbij komen → Band aanvragen', now: 'band chip → Nieuwe band beginnen', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Nieuwe band', in: '.pop', sel: '[role=menuitem],button' } }),
     J('nob-replies', 'zonderband', 'weekly', 'phone', 'Did anyone answer my card or post?', { home: 'Vandaag → Te doen', now: 'Overleg → Inbox',

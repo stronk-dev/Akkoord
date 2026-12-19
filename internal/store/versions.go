@@ -463,8 +463,8 @@ func rewriteJSONLinks(ctx context.Context, tx *sql.Tx, song int64, f func(o map[
 		take     bool
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id, workspace_id, chapters_json, source_spec, source_rev > 0 FROM recordings
-		WHERE EXISTS (SELECT 1 FROM json_each(chapters_json) j WHERE json_extract(j.value, '$.song') = ?1)
-		   OR (source_spec != '' AND json_valid(source_spec) AND json_extract(source_spec, '$.s') = ?1)`, song)
+		WHERE workspace_id IS NOT NULL AND (EXISTS (SELECT 1 FROM json_each(chapters_json) j WHERE json_extract(j.value, '$.song') = ?1)
+		   OR (source_spec != '' AND json_valid(source_spec) AND json_extract(source_spec, '$.s') = ?1))`, song)
 	if err != nil {
 		return err
 	}

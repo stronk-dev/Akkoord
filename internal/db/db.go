@@ -296,6 +296,16 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_bandless_recordings.sql") {
+		// Recordings and media without a band (route C, step 5): the same
+		// in-place NOT NULL drop as messages in step 3.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"recordings", "workspace_id  INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE", "workspace_id  INTEGER REFERENCES workspaces(id) ON DELETE CASCADE"},
+			{"media", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE", "workspace_id INTEGER REFERENCES workspaces(id) ON DELETE CASCADE"},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_learn_notices.sql") {
 		// Songs put on your Leerlijst (store/transitions.go, NotifyLearn).
 		if err := widenChecks(ctx, tx, [][3]string{

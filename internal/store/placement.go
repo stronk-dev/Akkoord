@@ -147,7 +147,7 @@ func (s *Store) ScheduleStorage(ctx context.Context, id int64) error {
  SELECT r.workspace_id,r.id,'storage','{}',?1,?1 FROM recordings r
  LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
  LEFT JOIN recording_copies c ON c.recording_id=r.id
- WHERE (?2=0 OR r.id=?2) AND `+originalsSQL+` AND
+ WHERE (?2=0 OR r.id=?2) AND r.workspace_id IS NOT NULL AND `+originalsSQL+` AND
  (CASE `+s.placementSQL()+` WHEN 'local' THEN c.object_key IS NOT NULL
  WHEN 's3' THEN coalesce(c.local_ok,1) OR NOT coalesce(c.s3_ok,0)
  ELSE NOT coalesce(c.s3_ok,0) OR NOT coalesce(c.local_ok,1) END

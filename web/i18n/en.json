@@ -316,6 +316,8 @@
   "ov.storage": "Storage",
   "ov.storageWhat": "your own recordings and photos",
   "ov.storagePrivate": "{size} private",
+  "ov.own": "Recordings without a band",
+  "ov.ownWhat": "yours alone, of no band",
   "ov.cardOn": "Visible",
   "ov.cardOff": "Off",
   "ov.cardInvaller": "on the stand-in list",

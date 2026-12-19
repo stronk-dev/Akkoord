@@ -316,6 +316,8 @@
   "ov.storage": "Speicher",
   "ov.storageWhat": "eigene Aufnahmen und Fotos",
   "ov.storagePrivate": "{size} privat",
+  "ov.own": "Aufnahmen ohne Band",
+  "ov.ownWhat": "nur deine, ohne Band",
   "ov.cardOn": "Sichtbar",
   "ov.cardOff": "Aus",
   "ov.cardInvaller": "auf der Aushilfsliste",

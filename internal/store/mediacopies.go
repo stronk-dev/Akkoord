@@ -35,7 +35,7 @@ func (s *Store) ScheduleMediaStorage(ctx context.Context, id int64) error {
  SELECT m.workspace_id,m.id,'storage','{}',?1,?1 FROM media m
  LEFT JOIN recording_policies p ON p.workspace_id=m.workspace_id
  LEFT JOIN media_copies c ON c.media_id=m.id
- WHERE (?2=0 OR m.id=?2) AND `+mediaPlacedSQL+` AND
+ WHERE (?2=0 OR m.id=?2) AND m.workspace_id IS NOT NULL AND `+mediaPlacedSQL+` AND
  (CASE `+s.placementSQL()+` WHEN 'local' THEN c.object_key IS NOT NULL
  WHEN 's3' THEN coalesce(c.local_ok,1) OR NOT coalesce(c.s3_ok,0)
  ELSE NOT coalesce(c.s3_ok,0) OR NOT coalesce(c.local_ok,1) END)
@@ -158,7 +158,7 @@ type MediaCopyStats struct {
 }
 
 func (s *Store) mediaCopyStats(ctx context.Context, target string) (map[int64]MediaCopyStats, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.workspace_id,
+	rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(m.workspace_id, 0),
  count(*) FILTER(WHERE `+mediaPlacedSQL+`),
  count(*) FILTER(WHERE `+mediaPlacedSQL+` AND coalesce(c.local_ok,1)),
  count(*) FILTER(WHERE `+mediaPlacedSQL+` AND c.s3_ok AND c.target=?1),
@@ -166,7 +166,7 @@ func (s *Store) mediaCopyStats(ctx context.Context, target string) (map[int64]Me
  coalesce(sum(coalesce(c.size,m.size)) FILTER(WHERE `+mediaPlacedSQL+`),0),
  coalesce(sum(coalesce(c.size,m.size)) FILTER(WHERE `+mediaPlacedSQL+` AND coalesce(c.local_ok,1)),0),
  coalesce(sum(c.size) FILTER(WHERE `+mediaPlacedSQL+` AND c.s3_ok AND c.target=?1),0)
- FROM media m LEFT JOIN media_copies c ON c.media_id=m.id GROUP BY m.workspace_id`, target)
+ FROM media m LEFT JOIN media_copies c ON c.media_id=m.id GROUP BY coalesce(m.workspace_id, 0)`, target)
 	if err != nil {
 		return nil, err
 	}

@@ -20,6 +20,7 @@ export interface Overzicht {
   bands: OvBand[];
   money?: { total: number; owed_by: string[]; owe_to: string[]; check: number };
   storage?: { bytes: number; private: number };
+  own?: { recordings: number; media: number; bytes: number };
   card?: { on: boolean; instruments: string[]; region?: string; invallerlijst?: boolean };
   account: { recovery: boolean; password: boolean; passkeys: number; mail?: '' | 'none' | 'unconfirmed' | 'confirmed'; devices: number; missing: number };
   todo_count: number;
@@ -96,12 +97,13 @@ function accountTile(a: Overzicht['account']): Tile {
 }
 
 /** The phone's section list (U92): one line per Ik tab, from the same figures as the tiles. */
-export function ikSums(o: Overzicht): { wiebetaaldwat?: string; muzikantkaart?: string; instellingen: string } {
+export function ikSums(o: Overzicht): { wiebetaaldwat?: string; muzikantkaart?: string; opnames?: string; instellingen: string } {
   const m = o.money, a = o.account;
   const acc = a.missing ? tn('ov.accMissing', a.missing) : t('ov.accOk');
   return {
     wiebetaaldwat: m ? (m.total > 0 ? '+ ' + euro(m.total) : m.total < 0 ? '− ' + euro(-m.total) : t('ov.even')) + (m.check ? ' · ' + tn('ov.check', m.check) : '') : undefined,
     muzikantkaart: o.card ? [t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), o.card.instruments.join(', ')].filter(Boolean).join(' · ') : undefined,
+    opnames: o.own ? `${bytes(o.own.bytes)} · ${t('ov.ownWhat')}` : undefined,
     instellingen: `${t('ov.account')}: ${acc.charAt(0).toLowerCase()}${acc.slice(1)}`,
   };
 }
@@ -113,6 +115,8 @@ export function tilesOf(o: Overzicht): Tile[] {
     id: 'ovStorage', title: t('ov.storage'), value: bytes(o.storage.bytes), href: '/opnames',
     lines: [t('ov.storageWhat'), o.storage.private ? t('ov.storagePrivate', { size: bytes(o.storage.private) }) : ''].filter(Boolean),
   });
+  // Recordings and media of no band (ownership step 5): yours alone, /ik/opnames.
+  if (o.own) out.push({ id: 'ovOwn', title: t('ov.own'), value: bytes(o.own.bytes), href: '/ik/opnames', lines: [t('ov.ownWhat')] });
   if (o.card) out.push({
     id: 'ovCard', title: t('ik.tabCard'), value: t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), href: '/ik/muzikantkaart',
     lines: [[o.card.instruments.join(', '), o.card.region ?? ''].filter(Boolean).join(' · '), o.card.invallerlijst ? t('ov.cardInvaller') : ''].filter(Boolean),

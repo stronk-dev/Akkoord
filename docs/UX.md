@@ -201,10 +201,10 @@ ex-member (2.8), invaller looking for work (2.3).
 | 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Muzikanten → *Vragen om in te vallen*; Vandaag → *Te doen* |
 | 4. Eigen werk | Upload, release and post as yourself; a public musician page. | Ik → Muzikantkaart → *Opnames*; `/muzikant/{slug}` |
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
-| 6. Na een band | Oud-lid: the takeaway and the afscheidsmap. | `/afscheid`; Vandaag → *Afscheid* tile |
+| 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Opnames zonder band* |
 
 **Measured by.** `nob-join`, `nob-card`, `nob-prikbord`,
-`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `lid-musician`,
+`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `lid-musician`,
 `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
 `two-roles`, `lid-agenda`, `lid-ics`.
@@ -1520,6 +1520,51 @@ Rules in DESIGN §10.2b. In the app:
   proposal shows who agreed and who did not yet, with *Ik ga akkoord* and
   *Niet opheffen*. During the 30 days: the date and *Opheffen terugdraaien*.
   Every tier sees the read-only bar with the date in words for their tier.
+
+## 4q2. Opnames en foto's zonder band (U36, ownership step 5, built 19 Dec 2026)
+
+DESIGN §9 *Without a band*. A recording or photo is the uploader's; the band is
+where it lives while it is shared there. Something that is yours and of no band
+is yours alone, and stays usable when you are in no band at all.
+
+**Who and when.** A musician who left a band (oud-lid), whose band closed, or who
+is in no band any more (aanhang who stopped following, U32 choice 3); also a
+member of a band, for what of theirs no longer belongs to any band. Rare: after a
+departure or a closure, then now and then to listen back.
+
+**What stays with the band, what with you** (U32 choices 2 and 5; the move itself
+is step 6, U37):
+
+| What | Leaving (Overdracht) | Band closes for good | Account deleted |
+|---|---|---|---|
+| A recording or photo shared with the band | stays the band's, under your name (or *Oud-lid*) | goes with the band (export it first) | stays the band's |
+| Your own round or tray item, never shared | goes with you, without its band | goes with you, without its band | deleted with the account |
+| Something already of no band | yours | yours | deleted with the account |
+| Own recordings for the Muzikantkaart | on the card (§4m) | on the card | deleted with the account |
+
+Going with you strips every band anchor (song and setlist links, the night,
+helpers, condensed versions); the audio, the name and the chapter titles you typed
+stay. Someone else's song (Origineel, Instrumentaal, Karaoke) and Partijen always
+stay with the band.
+
+**The journey.** Femke left De Wolven; one of her own rounds went with her.
+1. She opens **Ik** (rail at 1440; the avatar menu's name row at 390): Overzicht
+   shows the tile **Opnames zonder band** with the size and "alleen van jou, van
+   geen band"; on a phone it is a row of Ik's section list (§4ad, U92) with the
+   same line, and the tile steps aside. Both show only when there is something.
+2. One tap opens `/ik/opnames`: per recording its name, day, length and size, a
+   player, **Naam**, **Downloaden** and **Verwijderen**; photos and videos as a
+   grid, each with Downloaden and Verwijderen. A line links to the own recordings
+   on the Muzikantkaart when there are any. Empty, the page says so.
+
+Taps from the start: 2 at 1440 (Ik, tile), 3 at 390 (avatar, Ik, list row), the player's play button being the act. Within the *rare* budget
+(6). Natural trigger: none yet; step 6 will tell the person on the Overdracht
+screen which rounds go with them, and that line will link here.
+
+**Rules.** Nobody else sees, hears or counts them; no band list, search, share
+link, space or live event names them; band routes answer 404 even to the owner.
+They count in *Opslag* as private. Mijn gegevens downloaden carries them without
+a band folder.
 
 ## 4j. Foto's en video's of a night (built Dec 2026)
 
