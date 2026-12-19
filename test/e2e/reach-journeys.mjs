@@ -198,6 +198,9 @@ export const JOURNEYS = c => {
     // ---------------- band leader (Sanne, a lid) ----------------
     J('leider-who-open', 'leider', 'weekly', 'desk', 'Who still has to answer for that day?', { home: 'Planner (the day part)',
       steps: [nav('planner'), tap(`${day(prop)} [data-a=day]`)], goal: see('Sanne|Jules|antwoord', { in: '#insp' }) }),
+    J('leider-remind', 'leider', 'weekly', 'desk', 'Nudge who has not answered for a rehearsal', { home: 'Planner (the day part) → Nog geen antwoord → Herinner', act: true,
+      steps: [nav('planner'), tap(`${day(prop)} [data-a=day]`)], goal: { t: 'Herinner', in: '#insp', sel: 'button' },
+      trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
     J('leider-confirm', 'leider', 'weekly', 'desk', 'Confirm a proposed rehearsal', { home: 'Planner → the day → Bevestigen', act: true,
       steps: [nav('planner'), tap(`${day(prop)} [data-a=day]`)], goal: { t: 'Bevestig', in: '#insp', sel: 'button' } }),
     J('leider-invite', 'leider', 'monthly', 'desk', 'Invite a new member', { home: 'Band → Leden → Uitnodigen', act: true,
@@ -321,6 +324,8 @@ export const JOURNEYS = c => {
     // ---------------- a member of two bands (Anna) ----------------
     J('two-week', 'tweebands', 'weekly', 'phone', "What's on this week in both bands?", { home: 'Vandaag (across bands)', now: 'Ik → Agenda',
       steps: [tap('#bandBtn'), menu('Agenda van al je bands')], alts: [[nav('vandaag')]], goal: see('Koperkapel|De Demoband', { in: '.view.active', sel: 'a' }) }),
+    J('two-clash', 'tweebands', 'weekly', 'phone', 'Do my bands clash in the coming weeks?', { home: 'Ik → Agenda (by week, clashes marked)',
+      steps: [...ik, T('^Agenda$', { in: '#ikTabs' })], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: see('Deze week|Volgende week|Week van', { in: '.view.active', sel: 'h3' }) }),
     J('two-switch', 'tweebands', 'daily', 'phone', 'Switch to my other band', { home: 'band chip', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Koperkapel', in: '.pop', sel: '[role=menuitem],button' } }),
     J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { home: 'Vandaag → Te doen (per band)', now: 'Planner per band (switch first)', act: true,

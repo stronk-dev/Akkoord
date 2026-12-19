@@ -277,6 +277,23 @@ export function presetInval(id: number, insts: string[]) {
   state.set(id, st);
 }
 
+/** Open Invaller zoeken on event id for these roles (a dashed slot's own
+ *  button): the roles become the instruments to ask for, and the form shows. */
+export function openInval(id: number, roles: string[]) {
+  const st = state.get(id) ?? { picked: new Set<string>(), extra: [] };
+  st.open = true; st.picked.clear();
+  for (const r of roles) {
+    const insts = st.res ? listOf(r, st.res.instruments).slice(0, 1) : [r];
+    for (const x of insts) { st.picked.add(x); if (!COMMON.includes(x) && !st.extra.includes(x)) st.extra.push(x) }
+  }
+  state.set(id, st);
+  const el = document.querySelector<HTMLElement>(`[data-inval="${id}"]`);
+  if (!el) return;
+  if (st.res) drawSlot(el, id);
+  el.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+  el.querySelector<HTMLElement>('.ivchip.on,.ivchip')?.focus({ preventScroll: true });
+}
+
 /** Fill every Invaller slot under root. */
 export function fillInval(root: ParentNode) {
   css();

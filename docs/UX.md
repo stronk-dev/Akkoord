@@ -484,7 +484,10 @@ and also browsable on its own.
   (Klaar and never played, or not played for 6 months; oldest first).
 
 **Mijn agenda** (`/ik/agenda`, Ik → Agenda) brings together band events over
-the next three months, confirmed Scene attendance and selected substitute jobs.
+the next three months, confirmed Scene attendance and selected substitute jobs,
+grouped by week (*Deze week*, *Volgende week*, *Week van …*, with how many clash
+that week). From 1100 px wide, *Week per band* shows each week as a lane per band
+over seven days, clashes outlined.
 Open the source to act. A band link retains the event and switches to that band
 with the viewer's own access level. The calendar marks clashes by day part,
 excludes cancellations from clashes and shows how bookings affect availability.
@@ -505,8 +508,12 @@ link to the shared space.
   *avond*. Each member answers per part: *kan / misschien / kan niet* or nothing
   yet; tapping a part cycles through the four, right-clicking steps back one
   (undoes a tap too many). Right-click elsewhere on the grid or Esc closes the
-  selected day. Cells show an overlapping row of avatars of who can ("+n"
-  beyond four; the count and names stay in the aria-label). "Kan niet" is not the same as no
+  selected day. Arrow keys move between parts (left and right a day, up and
+  down a part, on to the next week), space or Enter cycles. A part stays
+  quiet until someone answers: no "0/7" and no empty circle; my own answer is
+  an icon and, where the cell is wide enough, its word. Cells show an
+  overlapping row of avatars of who can ("+n" beyond four; the count and names
+  stay in the aria-label) and the count only above zero. "Kan niet" is not the same as no
   answer, so you know whom to chase. Answers belong to the member (all their
   devices), not to a session.
 - **Roles and quorum.** Members set the roles they play (zang, gitaar, bas,
@@ -516,9 +523,20 @@ link to the shared space.
   shaded by how many can ("3/5 + 1?", misschien counts half). Without required
   roles: green when everyone can. Logic lives in `web/src/app/quorum.ts`.
 - **Day inspector** (tap the date, also straight from another open day): whole-day
-  answer, per part *Wie kan er?* (who answered what), which required roles are
-  missing (and which a "misschien" would cover), and events: *Repetitie* or
-  *Optreden* with optional start time, place, note and setlist.
+  answer, per part *Wie kan er?* (who answered what; only answers someone
+  gave, with who has not answered as one row of faces and *Herinner*), which
+  required roles are missing (and which a "misschien" would cover), and
+  events: *Repetitie* or *Optreden* with optional start time, place, note and
+  setlist. The required roles show as slots, on each event and on a part
+  without one: per role the face, mark and word of the best answer among
+  those who play it; a slot nobody can fill is dashed and, where asking is
+  allowed, has its own *Invaller zoeken* with that role picked (U59). On the
+  event card *Sessie openen* and *Taken* stay in view; Bewerken, Draaiboek,
+  Overleg, Zichtbaarheid and Verwijderen sit under *Meer*. *Herinner* is for
+  whoever may edit the event (a lid, or the invaller who planned it), once a
+  day per day part; each person who has not answered gets one ordinary
+  notice. On a phone *Wijzigingen sinds je vorige bezoek* folds to one line
+  ("9 wijzigingen · Gezien").
 - **Event states.** Planning an event picks *Voorstel*, *Optie* or *Bevestigd*
   (default). The event card shows the state as a chip and offers the moves from
   it: voorstel → *Optie nemen* / *Bevestigen* / *Schrappen*; optie →

@@ -5,7 +5,7 @@ import { commitmentLabel, commitmentPath, type Commitment } from './destinations
 // linking two accounts, and copying a song to another band of yours.
 
 import { $, esc, api, app, band, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, arm, copy, type CtxItem, type MyBand } from './core.ts';
-import { t, locale } from './i18n.ts';
+import { t, tn, locale } from './i18n.ts';
 import { icon } from './icons.ts';
 import { codePath } from './links.ts';
 import { clearOffline } from './offline.ts';
@@ -26,6 +26,21 @@ const CSS = `
 .agList .agd{font-variant-numeric:tabular-nums;min-width:92px;font-weight:600}
 .agList .agb{margin-left:auto;font-size:12px;padding:2px 8px;border-radius:10px;background:var(--line,#0001)}
 .agList li.clash{outline:2px solid var(--acc)}
+.agWeek{margin:14px 0 0}.agwh{margin:0 0 6px;font-size:15px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.agwh .small{font-weight:400}.agwclash{color:var(--accent-text);display:inline-flex;gap:3px;align-items:center;font-weight:600}.agwclash .ic,.agclash .ic{width:14px;height:14px}
+.agclash{display:inline-flex;gap:3px;align-items:center;color:var(--accent-text);font-weight:600;font-size:13px}
+.agViews{gap:4px;justify-content:flex-end;display:none}
+@media (min-width:1100px){.agViews{display:flex}}
+.agViews [aria-pressed=true]{background:color-mix(in srgb,var(--sup) 14%,var(--card));border-color:color-mix(in srgb,var(--sup) 45%,var(--line))}
+.aglanes{display:grid;grid-template-columns:minmax(90px,auto) repeat(7,minmax(0,1fr));gap:3px;font-size:12.5px}
+.agld{font-weight:600;color:var(--mut);text-transform:capitalize;padding:2px 4px}
+.agln{font-weight:600;padding:6px 4px;align-self:start}
+.aglc{min-height:40px;background:var(--card);border-radius:8px;padding:3px;display:grid;gap:3px;align-content:start}
+.aglchip{display:flex;gap:3px;align-items:center;border-radius:6px;padding:2px 5px;background:color-mix(in srgb,#2f9e44 14%,var(--card));color:inherit;text-decoration:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-left:3px solid #2f9e44}
+.aglchip.st-voorstel{background:transparent;border:1.5px dashed var(--sup)}
+.aglchip.st-optie{border-left-color:#b88a00;background:color-mix(in srgb,#b88a00 12%,var(--card))}
+.aglchip.st-geschrapt{opacity:.6;text-decoration:line-through;border-left-color:var(--mut)}
+.aglchip.clash{outline:2px solid var(--acc)}.aglchip .ic{width:13px;height:13px;color:var(--accent-text);flex:none}
 .agList .agw{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0}
 .agList .agst{font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;background:#2f9e44;color:#fff;flex:none}
 .agList .agst.st-voorstel{background:transparent;color:var(--sup);outline:1.5px dashed var(--sup);outline-offset:-1.5px}
@@ -185,16 +200,54 @@ export async function showAgenda(root: HTMLElement) {
   // event never clashes; a proposal clashes softly (nothing is held yet).
   const busy = new Map<string, Set<string>>();
   for (const e of r.j) if (e.state !== 'geschrapt') { const k = e.day + e.part; (busy.get(k) ?? busy.set(k, new Set()).get(k)!).add(bookingKey(e)) }
-  body.outerHTML = `<ul class="agList">${r.j.map(e => {
-    const others = [...(busy.get(e.day + e.part) ?? [])].filter(s => s !== bookingKey(e));
-    const clash = e.state !== 'geschrapt' && others.length > 0;
+  const othersOf = (e: MyEvent) => [...(busy.get(e.day + e.part) ?? [])].filter(s => s !== bookingKey(e));
+  const clashOf = (e: MyEvent) => e.state !== 'geschrapt' && othersOf(e).length > 0;
+  const clashBands = (e: MyEvent) => { const o = othersOf(e); return r.j.filter(x => o.includes(bookingKey(x)) && x.day === e.day && x.part === e.part && x.state !== 'geschrapt').map(x => x.band).filter((v, i, a) => a.indexOf(v) === i).join(', ') };
+  const item = (e: MyEvent) => {
+    const clash = clashOf(e);
     const day = new Date(e.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
     const fx = e.source ? '' : autoEffect(e), st = e.state ?? 'bevestigd';
     return `<li class="st-${st}${clash ? ' clash' : ''}"${clash ? ` title="${esc(t('agenda.clashTitle'))}"` : ''}><span class="agd">${esc(day)}</span><span class="agst st-${st}">${esc(STATE[st] ?? st)}</span><span class="agw">${esc(commitmentLabel(e))} · ${esc(e.start || PARTS[e.part] || e.part)}${e.place ? ' · ' + esc(e.place) : ''}
-      ${clash ? `<span class="agclash">${icon('warn')} ${t('agenda.clashWith', { bands: esc(r.j.filter(o => others.includes(bookingKey(o)) && o.day === e.day && o.part === e.part && o.state !== 'geschrapt').map(o => o.band).filter((v, i, a) => a.indexOf(v) === i).join(', ')) })}</span>` : ''}
+      ${clash ? `<span class="agclash">${icon('warn')} ${t('agenda.clashWith', { bands: esc(clashBands(e)) })}</span>` : ''}
       ${fx ? `<span class="small agfx">${t('agenda.elsewhere', { fx: FX[fx] ?? fx })}</span>` : ''}</span>
       <a class="agb" href="${esc(commitmentPath(e))}" ${e.source ? '' : 'data-band-link'}>${esc(e.band)}</a></li>`;
-  }).join('')}</ul>`;
+  };
+  // Grouped by week (Monday first): "Deze week", "Volgende week", "Week van ma 4 jan".
+  const monday = (d: string) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return iso(x) };
+  const thisWeek = monday(iso(from)), nextWeek = (() => { const x = new Date(thisWeek + 'T12:00'); x.setDate(x.getDate() + 7); return iso(x) })();
+  const weeks = new Map<string, MyEvent[]>();
+  for (const e of r.j) (weeks.get(monday(e.day)) ?? weeks.set(monday(e.day), []).get(monday(e.day))!).push(e);
+  const weekName = (w: string) => w === thisWeek ? t('agenda.thisWeek') : w === nextWeek ? t('agenda.nextWeek')
+    : t('agenda.weekOf', { day: new Date(w + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) });
+  // The week as lanes (wide screens, by choice): a row per band, a column per day.
+  const lanes = (w: string, es: MyEvent[]) => {
+    const days = Array.from({ length: 7 }, (_, i) => { const x = new Date(w + 'T12:00'); x.setDate(x.getDate() + i); return iso(x) });
+    const names = [...new Set(es.map(e => e.band))];
+    const head = days.map(d => `<span class="agld" role="columnheader">${esc(new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' }))}</span>`).join('');
+    const rows = names.map(n => `<span class="agln" role="rowheader">${esc(n)}</span>${days.map(d => `<span class="aglc" role="cell">${es.filter(e => e.band === n && e.day === d).map(e => {
+      const st = e.state ?? 'bevestigd', clash = clashOf(e);
+      return `<a class="aglchip st-${st}${clash ? ' clash' : ''}" href="${esc(commitmentPath(e))}" ${e.source ? '' : 'data-band-link'} title="${esc(`${commitmentLabel(e)} · ${STATE[st] ?? st}${clash ? ' · ' + t('agenda.clashWith', { bands: clashBands(e) }) : ''}`)}">${clash ? icon('warn') : ''}<b>${esc(e.start || PARTS[e.part] || e.part)}</b> ${esc(commitmentLabel(e))}</a>`;
+    }).join('')}</span>`).join('')}`).join('');
+    return `<div class="aglanes" role="table" aria-label="${esc(weekName(w))}" style="--n:${names.length}"><span role="columnheader"></span>${head}${rows}</div>`;
+  };
+  const view = () => matchMedia('(min-width:1100px)').matches && localStorage.getItem('akkoord.agendaView') === 'week' ? 'week' : 'list';
+  const draw = () => {
+    const v = view();
+    root.querySelector('#agWeeks')!.innerHTML = [...weeks].map(([w, es]) => {
+      const n = es.filter(clashOf).length;
+      return `<section class="agWeek"><h3 class="agwh">${esc(weekName(w))} <span class="small">${tn('agenda.count', es.length)}${n ? ` · <span class="agwclash">${icon('warn')} ${tn('agenda.clashes', n)}</span>` : ''}</span></h3>
+        ${v === 'week' ? lanes(w, es) : `<ul class="agList">${es.map(item).join('')}</ul>`}</section>`;
+    }).join('');
+    root.querySelectorAll<HTMLButtonElement>('[data-agview]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.agview === v)));
+  };
+  body.outerHTML = `<div class="row agViews" role="group" aria-label="${esc(t('agenda.view'))}"><button class="sm" data-agview="list">${icon('list')} ${t('agenda.asList')}</button><button class="sm" data-agview="week">${icon('calendar')} ${t('agenda.asWeek')}</button></div><div id="agWeeks"></div>`;
+  root.querySelector('.agViews')!.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-agview]');
+    if (!b) return;
+    localStorage.setItem('akkoord.agendaView', b.dataset.agview!);
+    draw();
+  });
+  draw();
 }
 
 // Ik → Agenda → Abonneren: one secret .ics link for all my bands
