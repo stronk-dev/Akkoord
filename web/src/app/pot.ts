@@ -175,7 +175,7 @@ function balHtml(p: Pot) {
   const out = mix.channels.map(c => `<li data-m="${c.member}" class="pmch"><span class="pmtxt ${c.balance >= 0 ? 'potpos' : 'potneg'}">${amt(c.balance)}</span>${faderSvg(c)}<span class="pmname">${esc(c.name)}</span></li>`);
   if (mix.master) {
     const pb = p.balances.find(b => b.member === 0)?.balance ?? 0, m = mix.master;
-    out.push(`<li data-m="0" class="pmch pmmaster"><span class="pmtxt">in kas <b>${euro(p.kas)}</b>${m.income > 0 ? ` <span class="small">van ${euro(m.income)} binnen</span>` : ''}${pb ? ' · ' + balanceText(pb, true) : ''}</span>${vuSvg(m)}<span class="pmname">De pot</span></li>`);
+    out.push(`<li data-m="0" class="pmch pmmaster"><span class="pmtxt">in kas <b>${euro(p.kas)}</b>${m.income > 0 ? ` <span class="small">van <b>${euro(m.income)}</b> binnen</span>` : ''}${pb ? ' · ' + balanceText(pb, true) : ''}</span>${vuSvg(m)}<span class="pmname">De pot</span></li>`);
   }
   if (!out.length) return '<p class="small">Iedereen staat quitte.</p>';
   const mo = recall ? motion() : 'off';
@@ -477,10 +477,10 @@ const CSS = `
 .potrooms{list-style:none;margin:0;padding:0;display:grid;gap:12px}.potroom{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:8px}
 .potbook{list-style:none;margin:0;padding:0;display:grid;gap:4px}.potbook li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .potbook li.potclash{color:var(--warn,#b3541e)}.potcode{font-family:var(--mono,monospace);font-size:18px;letter-spacing:2px}
-.potmix{grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:10px 5px;align-items:end}
+.potmix{grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:10px 5px;align-items:end}
 .potbal li.pmch{display:grid;grid-template-rows:auto 128px auto;justify-items:center;align-items:end;gap:4px;text-align:center;min-width:0}
 .pmtxt{font-size:12px;line-height:1.25;font-variant-numeric:tabular-nums;align-self:end}.pmtxt b{white-space:nowrap;font-size:12.5px}
-.pmtxt .small{display:block;font-size:11px}
+.pmtxt .small{display:block;font-size:11px}.pmtxt .small b{font-size:11px;font-weight:400}
 .pmch svg{width:32px;height:120px;overflow:visible}
 .pmname{background:var(--ink);color:var(--bg);border-radius:6px;padding:3px 6px;font-size:12px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box;width:100%}
 .pmmaster{border-left:1px solid var(--line);padding-left:4px}
