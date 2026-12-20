@@ -137,6 +137,7 @@
   "invite.waitDevice": "Confirme sur ton appareil connecté sous Compte (ta photo en haut à droite).",
   "invite.waitMember": "Demande à un membre du groupe de confirmer ce numéro sous Groupe → Membres.",
   "invite.waiting": "Garde cette page ouverte jusqu’à la confirmation. Valable jusqu’à {time}.",
+  "invite.pendingAt": "Ta demande auprès de {band} est en attente.",
   "invite.denied": "La demande a été refusée, retirée ou a expiré.",
   "invite.bad": "Le lien a expiré, a été retiré ou n’est pas valide.",
 

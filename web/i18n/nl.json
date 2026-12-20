@@ -135,6 +135,7 @@
   "invite.waitDevice": "Bevestig op je ingelogde apparaat onder Account (je foto rechtsboven).",
   "invite.waitMember": "Vraag een bandlid om dit nummer onder Band → Leden te bevestigen.",
   "invite.waiting": "Laat deze pagina open tot de bevestiging. Geldig tot {time}.",
+  "invite.pendingAt": "Je aanvraag bij {band} wacht.",
   "invite.denied": "De aanvraag is geweigerd, ingetrokken of verlopen.",
   "invite.bad": "De link is verlopen, ingetrokken of ongeldig.",
 

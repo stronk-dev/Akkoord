@@ -135,6 +135,7 @@
   "invite.waitDevice": "Confirm on your signed-in device under Account (your picture, top right).",
   "invite.waitMember": "Ask a band member to confirm this number under Band → Members.",
   "invite.waiting": "Keep this page open until it's confirmed. Valid until {time}.",
+  "invite.pendingAt": "Your request to {band} is waiting.",
   "invite.denied": "The request was declined, withdrawn or has expired.",
   "invite.bad": "The link has expired, was withdrawn or isn't valid.",
 

@@ -365,10 +365,9 @@ async function fixture() {
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Mila'), song: demo.ids[k] });
   const mila = memberId('Mila', ws);
   const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
-  // Bo asked to join as lid through Jules's invite and waits for a second lid (persona 2.5, Wacht op jullie).
-  // A band invite needs approval: the join gives Bo a check number and no session (store.Join) until the
-  // inviter lets that device in; Jules doing so places Bo as wacht for a second lid (placeTier). Without
-  // that step Bo was never signed in and reopened Akkoord on the sign-in landing (J36).
+  // Bo asked to join as lid through Jules's invite (persona 2.5). A band invite needs approval: the join
+  // gives Bo a check number and no session (store.Join) until a lid lets him in; until then his request
+  // waits under Band → Leden → Wacht op jullie (leider-requests), and reopening Akkoord shows it (J36).
   let bo = false;
   try {
     const inv = await must(people.Jules, 'POST', '/api/invites', { tier: 'lid' });
@@ -379,9 +378,10 @@ async function fixture() {
     await B.age16();
     await B.ev(`document.querySelector('#inbA .pri').click()`);
     const req = await people.Jules.until(`const r=await (await fetch('/api/requests')).json();return r.find(x=>x.name==='Bo')`, 15000);
-    if (req) await must(people.Jules, 'POST', `/api/requests/${req.id}`, { approve: true });
-    bo = !!await B.until(`const r=await fetch('/api/me');return r.ok&&(await r.json()).tier==='wacht'`, 15000);
-    check(bo, 'fixture: Bo is signed in and waits for a second lid', { req: !!req, path: await B.ev('return location.pathname') });
+    bo = !!req && !!await B.until(`return !!localStorage.getItem('akkoord.pending')`, 8000);
+    // A request lives at most 15 minutes; the run is longer, so the fixture keeps it open (server and browser alike).
+    if (bo) { sql(`UPDATE join_requests SET expires_at = unixepoch() + 7200`); await B.ev(`const p=JSON.parse(localStorage.getItem('akkoord.pending'));p.expires=Math.floor(Date.now()/1000)+7200;localStorage.setItem('akkoord.pending',JSON.stringify(p))`) }
+    check(bo, 'fixture: Bo asked to join and waits', { req: !!req, path: await B.ev('return location.pathname') });
   } catch (e) { console.log('note: no waiting member', e.message) }
   people.Bezoeker = await person('Bezoeker');
   people.Leerling = await person('Leerling');

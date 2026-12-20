@@ -652,8 +652,9 @@ export const JOURNEYS = c => {
       none: 'no note form is reachable while playing: a kanttekening is a song revision typed in a bar, an agenda note means leaving the sheet; recorder markers help only afterwards (#340d)' }),
 
     // ---------------- waiting member (Bo, 2.5) ----------------
-    J('wacht-status', 'wacht', 'once', 'phone', 'I followed the invite: am I in, and who decides?', { moment: 'glance', who: '2.5', home: 'the waiting screen (who invited, a second lid decides)',
-      ...(c.bo ? { steps: [], goal: { t: 'Jules', in: '#waitWrap', sel: 'p' } } : { none: 'the fixture could not add a waiting member' }) }),
+    // J36: Bo reopens Akkoord while his request waits: "Je aanvraag bij De Demoband wacht", with Verzoek intrekken.
+    J('wacht-status', 'wacht', 'once', 'phone', 'I asked to join: is my request still waiting, and can I withdraw it?', { moment: 'glance', who: '2.5', home: 'reopening Akkoord: the request banner (band, check number, Verzoek intrekken)',
+      ...(c.bo ? { steps: [], goal: { t: 'De Demoband', in: '#inbox', sel: '#inbPending' } } : { none: 'the fixture could not add a waiting member' }) }),
     J('wacht-remind', 'wacht', 'weekly', 'phone', 'Still waiting after days: is anyone looking at it?', { moment: 'glance', who: '2.5', home: 'the waiting screen; the lids get a reminder, then a neutral expiry',
       none: 'no reminder to the other lids, no expiry and no "gevraagd op … door …" on the waiting screen (PERSONAS 2.5 improvement, not built)' }),
 
