@@ -338,7 +338,7 @@ async function resume(name) {
 // The actual sign-up journeys below still start from the invitation UI.
 async function joinFixture(p, link, name) {
   await open(p, '/healthz');
-  const token = new URL(link, BASE).pathname.split('/').pop();
+  const token = new URL(link, BASE).pathname.replace(/^\/i\//, '');
   await must(p, 'POST', '/api/join', { token, name, age16: true });
 }
 async function person(name, link, opts = {}) {
