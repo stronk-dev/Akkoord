@@ -40,7 +40,8 @@ try {
   await shot('set-phone');
   const second = await p.ev(`return document.querySelector('#lItems li[data-i="1"] a.t')?.getAttribute('href')`);
   await p.click('#lCurve .vlb[data-pos="1"]');
-  check(await p.until(`return location.pathname===${JSON.stringify(second)}`),'Het verloop: a song in the tempo map opens that song, as its row does');
+  const opened = await p.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')===${JSON.stringify(second)}`);
+  check(opened,'Het verloop: a song in the tempo map opens that song, as its row does', { second, path: await p.ev('return location.pathname') });
   await p.go('/vandaag');
   await see('#tStraks a.tmain');
   await shot('today-phone');

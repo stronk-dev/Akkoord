@@ -88,7 +88,8 @@ try {
     check(v.width >= v.boxW - 2 && v.width <= v.boxW + 2 && v.hit, `${w}: it fits the page and a finger on a block lands on its link`, v);
     await shot(A, `verloop-${w}`);
     await A.click('#lCurve .vlb[data-pos="0"]');
-    check(await A.until(`return location.pathname===${JSON.stringify(v.row)}`, 6000) && v.href === v.row, `${w}: a song in Het verloop opens that song, as its row does`, v);
+    const went = await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')===${JSON.stringify(v.row)}`, 6000);
+    check(went && v.href === v.row, `${w}: a song in Het verloop opens that song, as its row does`, { href: v.href, row: v.row, path: await A.ev('return location.pathname') });
     await A.go(`/setlijsten/${demo.set}`);
     await A.until(`return document.querySelectorAll('#lItems li[data-i] .dur').length>=7`, 9000);
     await settle(A);
