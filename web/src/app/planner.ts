@@ -21,6 +21,7 @@ import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspecto
 import { phoneWidth } from './objectpage.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
+import { t } from './i18n.ts';
 import { onLive } from './live.ts';
 import { askBadge, agendaTabs, openAsks } from './tiers.ts';
 import { askLine, nextAsk } from './askline.ts';
@@ -44,7 +45,8 @@ import { editLineup } from './lineupedit.ts';
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
 interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; details?: Details; mediated?: number; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
 /** Another band of the member's that has them booked (only band and state cross). */
-interface Busy { band: number; name: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
+// No band and no name: only "bezet" (the musician did not let this band see where, store withAuto).
+interface Busy { band?: number; name?: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
 interface Avail { member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
 interface Change { member: number; name: string; day: string; part: Part; what: string; event_kind?: Ev['kind']; at: number }
 type PMember = QMember & { avatar?: number; all_roles?: string[]; tier?: string };
@@ -99,8 +101,16 @@ const MOVES: Record<EvState, [EvState, string, string][]> = {
   bevestigd: [['optie', 'Terug naar optie', 'Toch nog niet zeker'], ['geschrapt', 'Schrappen', 'Gaat niet door (blijft zichtbaar)']],
   geschrapt: [['voorstel', 'Terughalen', 'Weer als voorstel']],
 };
-const busyHtml = (bs: Busy[]) => 'Bezet bij ' + bs.map(b => `<a href="/scene/bands/${b.band}" data-tip="Profiel van ${esc(b.name)}: daar vraag je ook een kanaal aan">${esc(b.name)}</a>${badgePills(b.badges)}${b.state === 'optie' ? ' (optie)' : ''}`).join(' en ');
-const busyText = (bs: Busy[]) => 'bezet bij ' + bs.map(b => b.name + (b.state === 'optie' ? ' (optie)' : '')).join(' en ');
+// Another band sees only "Bezet" unless the musician lets it see the band's
+// name (Ik → Instellingen → Privacy, per band; band leader, 20 Dec 2026).
+const named = (bs: Busy[]) => bs.filter(b => b.band && b.name), unnamed = (bs: Busy[]) => bs.find(b => !b.band || !b.name);
+const busyHtml = (bs: Busy[]) => {
+  const n = named(bs), u = unnamed(bs);
+  const anon = (word: string) => `<span data-busy-anon data-tip="In een andere band; waar laat Akkoord niet zien">${word}${u?.state === 'optie' ? ' (optie)' : ''}</span>`;
+  if (!n.length) return anon('Bezet');
+  return 'Bezet bij ' + n.map(b => `<a href="/scene/bands/${b.band}" data-tip="Profiel van ${esc(b.name)}: daar vraag je ook een kanaal aan">${esc(b.name)}</a>${badgePills(b.badges)}${b.state === 'optie' ? ' (optie)' : ''}`).join(' en ') + (u ? ' en ' + anon('elders') : '');
+};
+const busyText = (bs: Busy[]) => { const n = named(bs), u = unnamed(bs); return (n.length ? 'bezet bij ' + n.map(b => b.name + (b.state === 'optie' ? ' (optie)' : '')).join(' en ') + (u ? ' en elders' : '') : 'bezet' + (u?.state === 'optie' ? ' (optie)' : '')) };
 const key = (m: number, day: string, part: Part) => `${m} ${day} ${part}`;
 const me = () => app.me?.id ?? 0;
 const myRoles = () => plan.members.find(m => m.id === me())?.roles ?? [];
@@ -297,7 +307,7 @@ function drawHead() {
     </div></details>${notesHtml()}`;
   // The band's own calendar link is a lid's (lidOnly); the tier can change while the page lives.
   document.querySelector<HTMLElement>('#plLegend [data-a=feed]')?.toggleAttribute('hidden', tier() !== 'lid');
-  document.title = `Planner · Akkoord`;
+  document.title = `${t('rail.planner')} · Akkoord`;
 }
 /** The days in view, from today, where a rehearsal or gig (not geschrapt)
  *  asks for an answer and I have none yet, with the parts that ask. */
@@ -454,7 +464,7 @@ function autoNote(id: number, day: string, part: Part) {
   const a = autos.get(key(id, day, part));
   if (!a?.busy?.length) return '';
   return a.auto
-    ? ` <span class="plauto" data-tip="Automatisch ingevuld uit een andere band van ${id === me() ? 'jou' : 'dit bandlid'}. Alleen de bandnaam en of het een optie is, verder niets."><span class="plsrc">${icon('auto')} automatisch</span> ${busyHtml(a.busy)}</span>`
+    ? ` <span class="plauto" data-tip="Automatisch ingevuld uit een andere band van ${id === me() ? 'jou' : 'dit bandlid'}. Alleen dat het bezet is en of het een optie is; de bandnaam alleen als ${id === me() ? 'je' : 'diegene'} dat zelf aanzette."><span class="plsrc">${icon('auto')} automatisch</span> ${busyHtml(a.busy)}</span>`
     : ` <span class="plauto ov" data-tip="Zelf ingevuld, na de boeking in de andere band"><span class="plsrc">${icon('pencil')} zelf</span> ondanks ${busyHtml(a.busy).replace('Bezet', 'bezet')}</span>`;
 }
 function names(ms: QMember[], day: string, part: Part) {
@@ -472,7 +482,7 @@ function learnLine(e: Ev) {
   const mine = learn.event === e.id ? learn.items : learn.items.filter(i => set.has(i.song));
   if (!mine.length) return '';
   const todo = mine.filter(i => !i.done).length;
-  return `<a class="small pllearn" href="/oefenen" data-tip="Mijn leerlijst op Oefenen">${icon('flag')} Leren voor ${e.kind === 'optreden' ? 'dit optreden' : 'deze repetitie'} · ${todo ? `${todo} te gaan` : 'alles geleerd'}</a>`;
+  return `<a class="small pllearn" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}` : '/oefenen?lijst=1#prLearnG'}" data-tip="De liedjes van de band op je werklijst">${icon('flag')} Leren voor ${e.kind === 'optreden' ? 'dit optreden' : 'deze repetitie'} · ${todo ? `${todo} te gaan` : 'alles geleerd'}</a>`;
 }
 const norm = (r: string) => r.trim().toLocaleLowerCase('nl');
 const SLOT_ORDER: (Answer | 'geen')[] = ['kan', 'misschien', 'geen', 'niet'];
@@ -610,7 +620,7 @@ function myAutoHtml(day: string, part: Part) {
   const a = autos.get(key(me(), day, part));
   if (!a?.busy?.length) return '';
   return a.auto
-    ? `<p class="plautome">${icon('auto')} <span>Automatisch ingevuld: ${busyHtml(a.busy)}. De band ziet alleen de bandnaam${a.busy.some(b => b.state === 'optie') ? ' en dat het een optie is' : ''}. Kies hierboven zelf een antwoord om het te overschrijven.</span></p>`
+    ? `<p class="plautome">${icon('auto')} <span>Automatisch ingevuld: ${busyHtml(a.busy)}. Deze band ziet alleen dat je bezet bent${a.busy.some(b => b.state === 'optie') ? ' en dat het een optie is' : ''}, niet waar, tenzij je de bandnaam laat zien (<a href="/ik/privacy#pvBusy">Ik → Instellingen → Privacy</a>). Kies hierboven zelf een antwoord om het te overschrijven.</span></p>`
     : `<p class="plautome ov">${icon('pencil')} <span>Je hebt het automatische antwoord overschreven (${busyHtml(a.busy).replace('Bezet', 'bezet')}). <button class="sm" data-ans="" data-tip="Je eigen antwoord wissen; dan geldt weer wat uit je andere band komt">Automatisch terugzetten</button></span></p>`;
 }
 function formHtml() {
@@ -854,8 +864,8 @@ function drawFeed() {
 // ---------- view ----------
 function drawAll() {
   if (!app.me) {
-    $('plHead').innerHTML = '<h2>Planner</h2>';
-    $('plGrid').innerHTML = '<div class="lempty" style="grid-column:1/-1"><akkoord-mascot follow></akkoord-mascot><p>De planner is van de band. Meld je aan met een uitnodiging (Band).</p></div>';
+    $('plHead').innerHTML = `<h2>${t('rail.planner')}</h2>`;
+    $('plGrid').innerHTML = '<div class="lempty" style="grid-column:1/-1"><akkoord-mascot follow></akkoord-mascot><p>De agenda is van de band. Meld je aan met een uitnodiging (Band).</p></div>';
     $('plLegend').hidden = true;
     return;
   }
@@ -1077,7 +1087,7 @@ function bindLive() {
   });
 }
 
-// ---------- the afspraak page (K47, UX §4ap): this day sheet's Kom je? for one appointment ----------
+// ---------- the afspraak page (K47, UX §4ar): this day sheet's Kom je? for one appointment ----------
 // The page reuses the day sheet's own parts (komHtml, slotStrip, whoHtml, the
 // Invaller zoeken slot) and its calls (setAnswer, moveEvent), so the answer
 // has one implementation and one place. Management (status, Herinner,

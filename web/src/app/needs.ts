@@ -96,7 +96,7 @@ function draw(box: HTMLElement, v: NeedsView) {
       `<li data-key="${esc(l.key)}"><span>${esc(amount(l, l.n || 1))}</span>${edit ? '<button class="sm" data-nd="restore">Terugzetten</button>' : ''}</li>`).join('')}</ul></details>` : ''}
     <details class="ndWho"><summary>Wie telt mee</summary><ul>${v.attendees.map(a => `<li data-member="${a.id ?? 0}">
       <span><b>${esc(a.name)}</b> <span class="small">${a.guest ? 'invaller' : esc(ANSWER[a.answer] ?? a.answer)}</span></span>
-      ${edit && !a.guest ? `<span class="seg" role="group" aria-label="Telt ${esc(a.name)} mee?">${[['true', 'Telt mee'], ['false', 'Telt niet'], ['', 'Volgens planner']].map(([on, t]) =>
+      ${edit && !a.guest ? `<span class="seg" role="group" aria-label="Telt ${esc(a.name)} mee?">${[['true', 'Telt mee'], ['false', 'Telt niet'], ['', 'Volgens agenda']].map(([on, t]) =>
         `<button type="button" class="sm ${String(a.override ?? '') === on ? 'on' : ''}" aria-pressed="${String(a.override ?? '') === on}" data-nd="attend" data-on="${on}">${t}</button>`).join('')}</span>` :
         `<span class="small">${a.counts ? 'telt mee' : a.maybe ? 'misschien' : 'telt niet'}</span>`}</li>`).join('')}</ul></details>
     ${edit ? `<div class="row ndActions"><button type="button" class="sm" data-nd="extra">${icon('plus')} Extra</button>
@@ -299,7 +299,7 @@ function upcomingHtml(box: HTMLElement) {
     ${list.length ? `<p class="small">${list.some(v => v.profile) ? 'De komende repetities: wat er nodig is voor wie komt, en wie het meeneemt. Tik een avond aan om het te regelen.'
         : 'De komende repetities en wie er komt. Stel hieronder in wat elke rol nodig heeft; dan zie je hier per avond wie wat meeneemt.'}</p>
       <div class="ndNights">${list.map(nightCard).join('')}</div>`
-      : '<p class="small">Geen repetitie in de komende twee weken. Zodra er een in de planner staat, zie je hier wie wat meeneemt.</p>'}</section>`;
+      : '<p class="small">Geen repetitie in de komende twee weken. Zodra er een in de agenda staat, zie je hier wie wat meeneemt.</p>'}</section>`;
 }
 
 const profiles = new WeakMap<HTMLElement, ProfileView>();

@@ -245,7 +245,7 @@ band therefore cannot be session state. It has to travel with each request.
 
 **The band chip menu:**
 - **Rows.** Each of my bands: logo, name, my tier there when it is not *lid*,
-  and an unread dot or count (Overleg, Opnames, Planner changes,
+  and an unread dot or count (Overleg, Opnames, Agenda changes,
   notifications).
 - **Below the bands:**
   - *Bandprofiel* (`/b/{slug}/band`);
@@ -325,7 +325,7 @@ has more than one band ("Plaatsen in De Wolven").
     message produces one notice, not two (deduplicated by message id per
     account).
 - **Agenda across bands (the conflicting-gig problem).**
-  - What: *Ik → Agenda* (or a toggle *Alle bands* in Planner) lists the
+  - What: *Ik → Agenda* (or a toggle *Alle bands* in the Agenda) lists the
     events of all my bands for the month, each with its band's colour.
     Clashes get a mark: same day and part, or overlapping times when both have
     a start.
@@ -745,8 +745,12 @@ Decisions of the band leader:
 - Q14: **"Bezet bij <bandnaam>"**, linking to that band's page, from where *Kanaal
   aanvragen* is one click, because the app is social. Only the band name and the state are
   shared, never the event; an account-level fact, shown only to bands you are in.
+  **Replaced on 20 Dec 2026** (band leader): by default another band sees only **bezet**
+  (and optie), not where. Per band the musician may let their other bands see the band's
+  name, with the link (Ik → Instellingen → Privacy → *Bezet bij je andere bands*, off by
+  default): a musician in two competing bands must be able to keep it quiet.
 
-Built (migration `0026_event_states`; DESIGN §7.0.1, UX Planner):
+Built (migration `0026_event_states`; DESIGN §7.0.1, UX Agenda):
 - **States.** `events.state`, the moves voorstel → optie | bevestigd | geschrapt, optie →
   bevestigd | voorstel (*vrijgeven*) | geschrapt, bevestigd → optie | geschrapt, geschrapt →
   voorstel (*terughalen*). `PUT /api/planner/events/{id}/state {state, rev}`. The plan form
@@ -757,7 +761,9 @@ Built (migration `0026_event_states`; DESIGN §7.0.1, UX Planner):
   your other bands on that day part; a hand answer newer than the booking is an override and
   sticks until a stronger or newer booking (moving the event counts as new). Live pings to
   the linked bands on every event change.
-- **What the other band sees.** *misschien · automatisch · Bezet bij De Wolven (optie)* in
+- **What the other band sees** (since 20 Dec 2026): *misschien · automatisch · Bezet (optie)*;
+  with the name shown (the musician's choice per band), as before:
+  *misschien · automatisch · Bezet bij De Wolven (optie)* in
   *Wie kan er?*, the band name linking to `/scene/bands/{id}` (name, and the directory text
   when listed, why you see it, *Kanaal aanvragen*). The connection request is allowed to a
   band that shares a person, even when it is not in the directory.

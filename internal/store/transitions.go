@@ -569,8 +569,10 @@ type LearnList struct {
 	CreatedAt   int64       `json:"created_at"`
 }
 
-// LearnItem is one song to learn, with what helps.
+// LearnItem is one song to learn, with what helps. Item is its row in the
+// member's one list (work_items.id): the tick lives there.
 type LearnItem struct {
+	Item      int64  `json:"item"`
 	Song      int64  `json:"song"`
 	Title     string `json:"title"`
 	Key       string `json:"key,omitempty"`
@@ -644,7 +646,11 @@ func (s *Store) LearnSongs(ctx context.Context, ws int64, today string) (songs [
 }
 
 // MakeLearnList makes (or remakes) member's Leerlijst. predecessor: whose
-// kept parts to link (0: any kept part on the song).
+// kept parts to link (0: any kept part on the song). The songs land in the
+// member's one list as its Leerlijst group (work items with learn_list). A
+// remake keeps the list (and whether its progress is shared) and every song
+// that stays on it, with its tick; songs no longer on the set go, unless
+// they were ticked off, which stay as history under Klaar.
 func (s *Store) MakeLearnList(ctx context.Context, by Member, member, predecessor int64) (LearnList, error) {
 	ws := by.Workspace.ID
 	var tier string
@@ -669,16 +675,49 @@ func (s *Store) MakeLearnList(ctx context.Context, by Member, member, predecesso
 		return LearnList{}, err
 	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM learn_lists WHERE member_id = ?`, member); err != nil {
+		var id int64
+		if err := tx.QueryRowContext(ctx, `INSERT INTO learn_lists(workspace_id, member_id, made_by, event_id, predecessor, created_at) VALUES (?,?,?,?,?,?)
+			ON CONFLICT(member_id) DO UPDATE SET made_by = excluded.made_by, event_id = excluded.event_id, predecessor = excluded.predecessor, created_at = excluded.created_at
+			RETURNING id`, ws, member, by.ID, nullable(event), nullable(predecessor), nowMS()).Scan(&id); err != nil {
 			return err
 		}
-		var id int64
-		if err := tx.QueryRowContext(ctx, `INSERT INTO learn_lists(workspace_id, member_id, made_by, event_id, predecessor, created_at) VALUES (?,?,?,?,?,?) RETURNING id`,
-			ws, member, by.ID, nullable(event), nullable(predecessor), nowMS()).Scan(&id); err != nil {
+		keep := map[int64]bool{}
+		for _, song := range songs {
+			keep[song] = true
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id, song_id, done_at IS NOT NULL FROM work_items WHERE learn_list = ?`, id)
+		if err != nil {
 			return err
+		}
+		type old struct {
+			id   int64
+			done bool
+		}
+		gone := []old{}
+		for rows.Next() {
+			var o old
+			var song int64
+			if err := rows.Scan(&o.id, &song, &o.done); err != nil {
+				rows.Close()
+				return err
+			}
+			if !keep[song] {
+				gone = append(gone, o)
+			}
+		}
+		rows.Close()
+		for _, o := range gone {
+			q := `DELETE FROM work_items WHERE id = ?`
+			if o.done {
+				q = `UPDATE work_items SET learn_list = NULL WHERE id = ?`
+			}
+			if _, err := tx.ExecContext(ctx, q, o.id); err != nil {
+				return err
+			}
 		}
 		for i, song := range songs {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO learn_items(list_id, song_id, pos) VALUES (?,?,?)`, id, song, i); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO work_items(workspace_id, member_id, song_id, learn_list, pos, created_at) VALUES (?,?,?,?,?,?)
+				ON CONFLICT(learn_list, song_id) WHERE learn_list IS NOT NULL DO UPDATE SET pos = excluded.pos`, ws, member, song, id, i, now()); err != nil {
 				return err
 			}
 		}
@@ -691,8 +730,8 @@ func (s *Store) MakeLearnList(ctx context.Context, by Member, member, predecesso
 }
 
 const learnCols = `SELECT l.id, l.member_id, m.display_name, coalesce(b.display_name, ''), coalesce(l.predecessor, 0), coalesce(l.event_id, 0), coalesce(e.day, ''), coalesce(e.place, ''), l.share, l.created_at,
-	(SELECT count(*) FROM learn_items i JOIN songs s ON s.id = i.song_id AND s.deleted_at IS NULL WHERE i.list_id = l.id),
-	(SELECT count(*) FROM learn_items i JOIN songs s ON s.id = i.song_id AND s.deleted_at IS NULL WHERE i.list_id = l.id AND i.done_at IS NOT NULL)
+	(SELECT count(*) FROM work_items i JOIN songs s ON s.id = i.song_id AND s.deleted_at IS NULL WHERE i.learn_list = l.id),
+	(SELECT count(*) FROM work_items i JOIN songs s ON s.id = i.song_id AND s.deleted_at IS NULL WHERE i.learn_list = l.id AND i.done_at IS NOT NULL)
 	FROM learn_lists l JOIN members m ON m.id = l.member_id AND m.removed_at IS NULL LEFT JOIN members b ON b.id = l.made_by LEFT JOIN events e ON e.id = l.event_id`
 
 // AssignLearnSong appends one song, preserving privately checked items,
@@ -714,9 +753,9 @@ func (s *Store) AssignLearnSong(ctx context.Context, by Member, member, song int
  VALUES (?,?,?,?) ON CONFLICT(member_id) DO NOTHING`, ws, member, by.ID, nowMS()); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO learn_items(list_id,song_id,pos)
- SELECT l.id,?,coalesce((SELECT max(pos)+1 FROM learn_items WHERE list_id=l.id),0) FROM learn_lists l
- WHERE l.workspace_id=? AND l.member_id=? ON CONFLICT(list_id,song_id) DO NOTHING`, song, ws, member)
+		res, err := tx.ExecContext(ctx, `INSERT INTO work_items(workspace_id,member_id,song_id,learn_list,pos,created_at)
+ SELECT l.workspace_id,l.member_id,?,l.id,coalesce((SELECT max(pos)+1 FROM work_items WHERE learn_list=l.id),0),? FROM learn_lists l
+ WHERE l.workspace_id=? AND l.member_id=? ON CONFLICT(learn_list,song_id) WHERE learn_list IS NOT NULL DO NOTHING`, song, now(), ws, member)
 		if err != nil {
 			return err
 		}
@@ -785,10 +824,10 @@ func (s *Store) LearnListOf(ctx context.Context, ws, member int64) (LearnList, e
 	if err != nil {
 		return l, err
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT s.id, s.title, s.key, i.done_at IS NOT NULL, coalesce(r.recording_id, 0)
-		FROM learn_items i JOIN songs s ON s.id = i.song_id AND s.deleted_at IS NULL
+	rows, err := s.DB.QueryContext(ctx, `SELECT i.id, s.id, s.title, s.key, i.done_at IS NOT NULL, coalesce(r.recording_id, 0)
+		FROM work_items i JOIN songs s ON s.id = i.song_id AND s.deleted_at IS NULL
 		LEFT JOIN song_refs r ON r.workspace_id = s.workspace_id AND r.song_id = s.id
-		WHERE i.list_id = ? ORDER BY i.pos`, l.ID)
+		WHERE i.learn_list = ? ORDER BY i.pos, i.id`, l.ID)
 	if err != nil {
 		return l, err
 	}
@@ -796,7 +835,7 @@ func (s *Store) LearnListOf(ctx context.Context, ws, member int64) (LearnList, e
 	l.Items = []LearnItem{}
 	for rows.Next() {
 		var it LearnItem
-		if err := rows.Scan(&it.Song, &it.Title, &it.Key, &it.Done, &it.Reference); err != nil {
+		if err := rows.Scan(&it.Item, &it.Song, &it.Title, &it.Key, &it.Done, &it.Reference); err != nil {
 			return l, err
 		}
 		l.Items = append(l.Items, it)
@@ -813,13 +852,15 @@ func (s *Store) LearnListOf(ctx context.Context, ws, member int64) (LearnList, e
 	return l, nil
 }
 
-// TickLearn ticks a song on member's own list off (or back).
+// TickLearn ticks a song on member's own list off (or back): the same tick
+// as on Oefenen, the song's item in the one list.
 func (s *Store) TickLearn(ctx context.Context, ws, member, song int64, done bool) error {
-	var at any
+	var at any // NULL: back to open
 	if done {
-		at = nowMS()
+		at = now()
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE learn_items SET done_at = ? WHERE song_id = ? AND list_id = (SELECT id FROM learn_lists WHERE workspace_id = ? AND member_id = ?)`, at, song, ws, member)
+	res, err := s.DB.ExecContext(ctx, `UPDATE work_items SET done_at = CASE WHEN ?1 IS NULL THEN NULL ELSE coalesce(done_at, ?1) END
+		WHERE member_id = ?2 AND song_id = ?3 AND learn_list = (SELECT id FROM learn_lists WHERE workspace_id = ?4 AND member_id = ?2)`, at, member, song, ws)
 	if err != nil {
 		return err
 	}
@@ -841,10 +882,23 @@ func (s *Store) ShareLearn(ctx context.Context, ws, member int64, on bool) error
 	return nil
 }
 
-// DeleteLearnList drops member's list.
+// DeleteLearnList drops member's list: its open songs leave the member's
+// one list; what they ticked off stays under Klaar (the FK detaches it).
 func (s *Store) DeleteLearnList(ctx context.Context, ws, member int64) error {
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM learn_lists WHERE workspace_id = ? AND member_id = ?`, ws, member)
-	return err
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM work_items WHERE done_at IS NULL AND learn_list = (SELECT id FROM learn_lists WHERE workspace_id = ? AND member_id = ?)`, ws, member); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM learn_lists WHERE workspace_id = ? AND member_id = ?`, ws, member)
+		return err
+	})
+}
+
+// LearnShared: is the list with this id one whose progress the band sees?
+func (s *Store) LearnShared(ctx context.Context, ws, list int64) bool {
+	var on bool
+	s.DB.QueryRowContext(ctx, `SELECT share FROM learn_lists WHERE id = ? AND workspace_id = ?`, list, ws).Scan(&on)
+	return on
 }
 
 // LearnLists: every list of the band as the viewer may see it: the count of
@@ -873,8 +927,8 @@ func (s *Store) LearnLists(ctx context.Context, m Member) ([]LearnList, error) {
 // list order), for the lids' "Op leerlijst van…" on a setlist row and the
 // song page. Names only: never whether it was ticked off.
 func (s *Store) LearnSongOwners(ctx context.Context, ws int64) (map[int64][]string, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT i.song_id, m.display_name FROM learn_items i
-		JOIN learn_lists l ON l.id = i.list_id JOIN members m ON m.id = l.member_id AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller')
+	rows, err := s.DB.QueryContext(ctx, `SELECT i.song_id, m.display_name FROM work_items i
+		JOIN learn_lists l ON l.id = i.learn_list JOIN members m ON m.id = l.member_id AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller')
 		JOIN songs s ON s.id = i.song_id AND s.deleted_at IS NULL
 		WHERE l.workspace_id = ? ORDER BY l.id, i.pos`, ws)
 	if err != nil {

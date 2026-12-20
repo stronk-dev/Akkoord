@@ -115,7 +115,7 @@ function ikList(o?: Overzicht): string {
     { tab: 'wiebetaaldwat', href: '/ik/wiebetaaldwat', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
     card,
   ];
-  // Opnames zonder band only when there is something (the server sends `own` then), in no band too.
+  // Opnames zonder band when there is something, and always without a band you play in (the server sends `own` then).
   if (o?.own) rows.push({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' });
   rows.push({ tab: 'instellingen', href: o?.account.missing ? accountHref(o.account) : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' });
   return secListHtml('ikSecs', t('ik.secsLabel'), rows);
@@ -406,7 +406,7 @@ function fromLocation(at: GroupId | null): [GroupId | null, string] {
   at ??= (p && GROUP_URL[p]) ?? null;
   if (h && (ORDER as string[]).includes(h)) return [h as GroupId, ''];
   // Old anchors whose rows are drawn later (Spotify's return, mail, Privacy).
-  const later: Record<string, GroupId> = { diensten: 'luisteren', plRustH: 'meldingen', aMail: 'account', pvIn: 'privacy', pvRequests: 'privacy', personal: 'account', myDevices: 'apparaten' };
+  const later: Record<string, GroupId> = { diensten: 'luisteren', plRustH: 'meldingen', aMail: 'account', pvIn: 'privacy', pvRequests: 'privacy', pvBusy: 'privacy', pvBusyH: 'privacy', personal: 'account', myDevices: 'apparaten' };
   if (later[h] && !document.getElementById(h)) return [later[h], ''];
   if (h && /^[A-Za-z][\w-]*$/.test(h)) {
     const el = document.getElementById(h), g = el?.closest<HTMLElement>('.sgroup')?.dataset.group as GroupId | undefined;

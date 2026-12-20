@@ -91,6 +91,12 @@ func (s *server) runInvallerSweep(ctx context.Context) {
 	if _, err := s.st.ExpireInvallers(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("invaller end dates", "err", err)
 	}
+	// A join request that has waited a day: one reminder to the lids (invites.go).
+	if told, err := s.st.RemindJoinWaits(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("join request reminders", "err", err)
+	} else if len(told) > 0 {
+		s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
+	}
 	if told, err := s.st.RemindInvallerEnds(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("invaller reminders", "err", err)
 	} else if len(told) > 0 {

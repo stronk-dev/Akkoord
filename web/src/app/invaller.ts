@@ -349,7 +349,7 @@ function formHtml(id: number, res: BandRes) {
     </fieldset>
     <label class="f"><span>Regio</span><select name="region">${res.regions.map(x => `<option value="${esc(x.id)}"${x.id === (st.region ?? res.region) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
     <label class="f"><span>Erbij zeggen <span class="ivopt">(optioneel)</span></span><textarea name="note" rows="2" maxlength="200" placeholder="bv. covers, twee sets, soundcheck 19:00">${esc(st.note ?? '')}</textarea></label>
-    <p class="ivhow">We vragen alleen muzikanten op de invallerlijst voor dit instrument in deze regio die die dag vrij zijn in hun eigen planner, hoogstens ${res.ask_max} per instrument. Jullie zien alleen wie Kan zegt; nooit wie bezet is of in welke band iemand speelt.
+    <p class="ivhow">We vragen alleen muzikanten op de invallerlijst voor dit instrument in deze regio die die dag vrij zijn in hun eigen agenda, hoogstens ${res.ask_max} per instrument. Jullie zien alleen wie Kan zegt; nooit wie bezet is of in welke band iemand speelt.
       ${lim.dates.length ? ` Deze week nog ${Math.max(0, datesLeft)} van de ${lim.dates_max} datums.` : ` Hoogstens ${lim.dates_max} datums per week.`}</p>
     <div class="row"><button class="pri" type="submit">${icon('send')} ${lm ? 'Invallerlijn bellen' : 'Vragen'}</button><button type="button" data-iv="cancel">Annuleren</button></div>
   </form>`;

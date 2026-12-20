@@ -115,12 +115,12 @@ func TestCellBoundary(t *testing.T) {
 	c := &otherCell{cellBoundary: localCells{s}}
 	s.cross = c
 	const day = "2026-12-16"
-	answers, err := s.withAuto(ctx, 1, day, day, nil, 1235)
+	answers, err := s.withAuto(ctx, 1, 5, day, day, nil, 1235)
 	if err != nil || len(answers) != 1 || !answers[0].Auto || answers[0].Answer != "niet" || len(answers[0].Busy) != 1 || answers[0].Busy[0].Name != "Jazz" {
 		t.Fatalf("planner: %+v %v", answers, err)
 	}
 	hand := []Availability{{Member: 5, Day: day, Part: "avond", Answer: "ja", setMS: 1234}}
-	answers, err = s.withAuto(ctx, 1, day, day, hand, 1235)
+	answers, err = s.withAuto(ctx, 1, 5, day, day, hand, 1235)
 	if err != nil || len(answers) != 1 || !answers[0].Override || answers[0].Answer != "ja" {
 		t.Fatalf("manual answer: %+v %v", answers, err)
 	}

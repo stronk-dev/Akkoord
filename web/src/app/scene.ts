@@ -156,7 +156,7 @@ async function showAgenda(main: HTMLElement) {
         <span class="sctacts">${tileActs(i)}</span></li>`;
       wrap.querySelector('#scList')!.innerHTML = (followed.length ? `<h3>${icon('star')} Bands die je volgt</h3><ul class="sclist">${followed.map(li).join('')}</ul>` : '')
         + (rest.length ? `${followed.length ? '<h3>Verder in de scene</h3>' : ''}<ul class="sclist">${rest.map(li).join('')}</ul>` : '')
-        + (!shown.length ? `<p class="small">${items.length ? 'Niets met deze filters.' : 'Nog niets gedeeld. Een band zet een bevestigd optreden, een open jam of een open repetitie op <i>Scene</i> vanuit de planner.'}</p>` : '');
+        + (!shown.length ? `<p class="small">${items.length ? 'Niets met deze filters.' : 'Nog niets gedeeld. Een band zet een bevestigd optreden, een open jam of een open repetitie op <i>Scene</i> vanuit de agenda.'}</p>` : '');
     });
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-sk]')) b.setAttribute('aria-pressed', String(b.dataset.sk === kindFilter));
   };
@@ -244,7 +244,7 @@ async function showEvent(main: HTMLElement, id: number) {
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
       ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}
       <div class="scfacts">
-        <div class="row"><b>${esc(when(e))}</b>${p.acting ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Planner</a>` : p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
+        <div class="row"><b>${esc(when(e))}</b>${p.acting ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Agenda</a>` : p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
         <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
         <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting && tier() === 'lid' ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>
@@ -370,12 +370,12 @@ function hostHtml(p: Page) {
     ${tier() !== 'lid' ? '<p class="small" id="scLidOnly">Wie dit ziet en de gegevens van de afspraak wijzigt een lid van de band.</p>' : `<form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
       <div role="alert" data-conflict hidden>De afspraak is intussen gewijzigd. Je invoer staat hieronder. <a href="/scene/${e.id}" target="_blank" rel="noopener">Bekijk de huidige versie</a> of <button type="button" class="sm">Verwerp mijn invoer en herlaad</button></div>
       <fieldset class="field"><legend>Wie ziet dit in Akkoord?</legend><div class="checks">
-        ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ' <span class="small">(eerst bevestigen in de planner)</span>' : ''}</label>`).join('')}
+        ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ' <span class="small">(eerst bevestigen in de agenda)</span>' : ''}</label>`).join('')}
       </div>${publicHtml(p)}</fieldset>
       <div class="field-pair" id="scWhen"><label class="field">Datum <input name="day" type="date" required value="${esc(e.day)}"></label>
         <label class="field">Dagdeel <select name="part">${(['middag', 'avond'] as const).map(x => `<option value="${x}"${e.part === x ? ' selected' : ''}>${esc(PART_NL[x] ?? x)}</option>`).join('')}</select></label>
         <label class="field">Begint <input name="start" type="time" value="${esc(e.start)}"></label></div>
-      <p class="small">Verschuif je de datum of tijd, dan hoort iedereen die zich aanmeldde het meteen. Het verandert ook in de planner.</p>
+      <p class="small">Verschuif je de datum of tijd, dan hoort iedereen die zich aanmeldde het meteen. Het verandert ook in de agenda.</p>
       <div class="field-pair">
         <label class="field"><span>Soort</span><select name="kind">${Object.entries(KIND_NL).map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="field"><span>Regio</span><select name="region">${regionOptions(e.region)}</select></label>
@@ -425,7 +425,7 @@ async function loadOwnSongs() {
 const evPath = (sub = '') => `/api/scene/events/${cur!.event.id}${sub}`;
 const redraw = () => { const m = document.getElementById('scMain'); if (m && cur) showEvent(m, cur.event.id) };
 const failed = (r: { status: number; j: any }) => toast(r.j?.removed ? 'De host heeft je afgemeld.' : r.j?.rules ? 'Vink eerst de huisregels aan.' : r.j?.category ? 'Meespelen kan als lid of invaller van een band, op een aangeboden instrument.'
-  : r.j?.limit ? 'Je hebt al 3 stemmen.' : r.j?.hub_state ? 'Eerst bevestigen in de planner; dan pas de scene.' : r.j?.blocked ? 'Dat kan niet bij dit evenement.' : 'Dat lukte niet.', 4000, 'shake');
+  : r.j?.limit ? 'Je hebt al 3 stemmen.' : r.j?.hub_state ? 'Eerst bevestigen in de agenda; dan pas de scene.' : r.j?.blocked ? 'Dat kan niet bij dit evenement.' : 'Dat lukte niet.', 4000, 'shake');
 
 async function click(e: MouseEvent) {
   if (cur && await samenClick(e.target as HTMLElement, cur.event.id, cur.samen, redraw)) return;

@@ -226,8 +226,46 @@ func (s *Store) WbwCandidates(ctx context.Context, e SceneEvent, acct int64) ([]
 	return out, nil
 }
 
-// WbwEventLabel names an event for the record: "20 dec · Open jam · De Wolven".
+// WbwNoEvent stands for a cost at no event (Ik → Wie betaalde wat): band ws's
+// lids and invallers may be ticked, nobody by an answer. ID 0 stores as no event.
+func WbwNoEvent(ws int64, band, day string) SceneEvent {
+	return SceneEvent{ID: 0, Band: ws, BandName: band, Day: day}
+}
+
+// WbwRecentEvents: band ws's evenings of the last 60 days up to today, newest
+// first, at most 12, without cancelled ones: what a cost added from Ik may
+// belong to.
+func (s *Store) WbwRecentEvents(ctx context.Context, ws int64, today string) ([]SceneEvent, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM events WHERE workspace_id = ? AND state != 'geschrapt' AND day BETWEEN date(?, '-60 days') AND ?
+		ORDER BY day DESC, id DESC LIMIT 12`, ws, today, today)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	out := []SceneEvent{}
+	for _, id := range ids {
+		if e, err := s.SceneEvent(ctx, id); err == nil {
+			out = append(out, e)
+		}
+	}
+	return out, rows.Err()
+}
+
+// WbwEventLabel names an event for the record: "20 dec · Open jam · De Wolven";
+// a cost at no event only its day and band: "20 dec · De Wolven".
 func WbwEventLabel(e SceneEvent) string {
+	if e.ID == 0 {
+		return fmt.Sprintf("%s · %s", dayNL(e.Day), e.BandName)
+	}
 	kind := "Optreden"
 	switch {
 	case e.Kind == "jam":
@@ -391,7 +429,7 @@ func (s *Store) CreateWbwExpense(ctx context.Context, e SceneEvent, by Member, i
 	defer tx.Rollback()
 	t := nowMS()
 	res, err := tx.ExecContext(ctx, `INSERT INTO wbw_expenses(event_id, event_label, day, description, amount, mode, payer, created_by, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`, e.ID, WbwEventLabel(e), e.Day, in.Description, in.Amount, in.Mode, in.Payer, by.ID, t, t)
+		VALUES (?,?,?,?,?,?,?,?,?,?)`, nullable(e.ID), WbwEventLabel(e), e.Day, in.Description, in.Amount, in.Mode, in.Payer, by.ID, t, t)
 	if err != nil {
 		return WbwExpense{}, err
 	}
@@ -479,6 +517,11 @@ func (s *Store) UpdateWbwExpense(ctx context.Context, by Member, id int64, in Wb
 		return WbwExpense{}, err
 	}
 	e, err := s.SceneEvent(ctx, cur.Event)
+	if cur.Event == 0 { // a cost at no event: the payer's band, as when it was added
+		var ws int64
+		s.DB.QueryRowContext(ctx, `SELECT workspace_id FROM members WHERE id = ?`, cur.Payer.Member).Scan(&ws)
+		e, err = WbwNoEvent(ws, "", cur.Day), nil
+	}
 	if err != nil { // the event is gone: only the people already in it
 		e = SceneEvent{ID: -1, Band: -1}
 	}

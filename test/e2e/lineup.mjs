@@ -114,15 +114,19 @@ try {
   check(await A.until(`return document.querySelector('#bLearn .lnlist')?.textContent.includes('Nina')`), 'leerlijst: made for Nina');
   await N.size(1280, 860);
   await N.go('/band/leden#leerlijst');
-  check(await N.until(`return document.querySelectorAll('#learnMine li').length===3`), 'leerlijst: the gig\'s three songs', await N.ev(`return document.getElementById('bLearn').textContent`));
-  const first = await N.ev(`const li=document.querySelector('#learnMine li');return {title:li.querySelector('b').textContent,part:li.querySelector('[data-part]')?.textContent.trim(),reeks:li.querySelector('a[href*="oefening=reeks"]')?.getAttribute('href')}`);
-  check(first.title === 'Havenlicht' && first.part?.includes('Partij van Sanne (drums)') && first.reeks?.includes(`song:${songs[0]}`), 'leerlijst: the predecessor\'s part and the Reeks drill', first);
-  check(await N.ev(`return document.getElementById('bLearn').textContent.includes('Paradiso')`), 'leerlijst: ordered for the next gig');
-  await N.ev(`document.querySelector('#learnMine [data-tick="${songs[0]}"]').click()`);
-  check(await N.until(`return document.getElementById('learnCount').textContent.startsWith('1 van 3')`), 'leerlijst: ticked off');
+  // Leden only counts and points to her one list (UX §4ap); the songs and their tick live on Oefenen.
+  check(await N.until(`return document.getElementById('learnCount')?.textContent.startsWith('0 van 3 afgevinkt')&&!document.querySelector('#bLearn input[type=checkbox]')`), 'leerlijst: Leden counts, no second tick box',
+    await N.ev(`return document.getElementById('bLearn').textContent`));
+  check(await N.ev(`return document.getElementById('bLearn').textContent.includes('Paradiso')`), 'leerlijst: made for the next gig');
+  await N.click('#learnGo');
+  check(await N.until(`${path}==='/oefenen'&&document.querySelectorAll('#prLearnG li[data-learn]').length===3`), 'leerlijst: one tap to the band\'s three songs in her one list');
+  const first = await N.ev(`const li=document.querySelector('#prLearnG li[data-learn]');return {title:li.querySelector('.t b').textContent,part:li.querySelector('.prExtra a[href^="/liedjes/"]')?.textContent.trim(),trainer:!!li.querySelector('[data-wissel="${songs[0]}"]')}`);
+  check(first.title === 'Havenlicht' && first.part?.includes('Partij van Sanne (drums)') && first.trainer, 'leerlijst: ordered for the gig, the predecessor\'s part and the trainer', first);
+  await N.click('#prLearnG li[data-learn] [data-done]');
+  check(await N.until(`return document.getElementById('prLearnLeft')?.textContent.startsWith('1 van 3')`), 'leerlijst: ticked off on Oefenen');
   await A.go('/band/leden');
   check(await A.until(`return document.getElementById('learnOverview')?.textContent.includes('deelt de voortgang niet')`), 'leerlijst: private by default (the band sees no count)');
-  await N.ev(`document.getElementById('learnShare').click()`);
+  await N.ev(`document.getElementById('prLearnShare').click()`);
   await sleep(400);
   await A.go('/band/leden');
   check(await A.until(`return document.getElementById('learnOverview')?.textContent.includes('klaar voor de gig: 1 van 3')`), 'leerlijst: shared, the band sees only the count',

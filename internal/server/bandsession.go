@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +34,45 @@ type destination struct {
 	Scroll      int     `json:"scroll,omitempty"`
 	Side        int     `json:"side,omitempty"`
 	PanelScroll int     `json:"panelScroll,omitempty"`
+	// Podium in Samen: the current chunk and the shared chunk breaks ("0-9,8-17,...").
+	Chunk  int    `json:"chunk,omitempty"`
+	Chunks string `json:"chunks,omitempty"`
+}
+
+// validChunks accepts only the shared break form: ranges of unit indices, in
+// order, each starting inside or at the end of the previous one.
+func validChunks(s string) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) > 2000 {
+		return false
+	}
+	prevA, prevB, n := -1, -1, 0
+	for _, part := range strings.Split(s, ",") {
+		a, b, ok := strings.Cut(part, "-")
+		if !ok || len(a) == 0 || len(a) > 4 || len(b) == 0 || len(b) > 4 {
+			return false
+		}
+		x, err1 := strconv.Atoi(a)
+		y, err2 := strconv.Atoi(b)
+		if err1 != nil || err2 != nil || x < 0 || y <= x || strings.ContainsAny(part, "+ ") {
+			return false
+		}
+		if n > 0 && (x < prevA || x > prevB) {
+			return false
+		}
+		prevA, prevB = x, y
+		n++
+		if n > 200 {
+			return false
+		}
+	}
+	return true
+}
+
+func chunkCue(d destination) bool {
+	return d.Chunk >= 0 && d.Chunk < 200 && validChunks(d.Chunks) && (d.Chunks != "" || d.Chunk == 0)
 }
 
 func sessionPart(part string) bool {
@@ -104,10 +144,10 @@ func (s *server) shareable(ctx context.Context, m store.Member, d destination) b
 			}
 			out.Version = d.Version
 		}
-		if d.Page < 0 || d.Page > 10000 || d.Section < -1 || d.Section > 10000 {
+		if d.Page < 0 || d.Page > 10000 || d.Section < -1 || d.Section > 10000 || !chunkCue(d) || (!d.Podium && d.Chunks != "") {
 			return false
 		}
-		out.Page, out.Section, out.Podium = d.Page, d.Section, d.Podium
+		out.Page, out.Section, out.Podium, out.Chunk, out.Chunks = d.Page, d.Section, d.Podium, d.Chunk, d.Chunks
 		if !d.Podium {
 			if d.Library == "open" || d.Library == "closed" {
 				out.Library = d.Library
@@ -130,12 +170,12 @@ func (s *server) shareable(ctx context.Context, m store.Member, d destination) b
 		out.ID = id
 		if d.View == "slot" || d.Rev != 0 {
 			var b setBody
-			if sl.Rev != d.Rev || json.Unmarshal(sl.Body, &b) != nil || d.Index < 0 || d.Index >= len(b.Items) || d.Page < 0 || d.Page > 10000 || d.Section < -1 || d.Section > 10000 {
+			if sl.Rev != d.Rev || json.Unmarshal(sl.Body, &b) != nil || d.Index < 0 || d.Index >= len(b.Items) || d.Page < 0 || d.Page > 10000 || d.Section < -1 || d.Section > 10000 || !chunkCue(d) {
 				return false
 			}
 			out.Rev, out.Index = d.Rev, d.Index
 			if d.View == "slot" {
-				out.Page, out.Section = d.Page, d.Section
+				out.Page, out.Section, out.Chunk, out.Chunks = d.Page, d.Section, d.Chunk, d.Chunks
 			}
 		}
 	case "recording":
@@ -200,24 +240,47 @@ func (s *server) shareable(ctx context.Context, m store.Member, d destination) b
 }
 
 type sessionView struct {
-	Session   int64        `json:"session"`
-	Seq       int64        `json:"seq"`
-	Leader    int64        `json:"leader"`
-	Followers []int64      `json:"followers,omitempty"`
-	Target    *destination `json:"target,omitempty"`
-	Return    *destination `json:"return,omitempty"`
-	Review    int64        `json:"review,omitempty"`
+	Session   int64   `json:"session"`
+	Seq       int64   `json:"seq"`
+	Leader    int64   `json:"leader"`
+	Followers []int64 `json:"followers,omitempty"`
+	// Screens of the following devices, for the leader's chunk breaks only.
+	Screens []sessionScreen `json:"screens,omitempty"`
+	Target  *destination    `json:"target,omitempty"`
+	Return  *destination    `json:"return,omitempty"`
+	Review  int64           `json:"review,omitempty"`
 }
 type participant struct {
 	member int64
 	client string
+}
+
+// A follower's Podium screen: stage area in CSS px, text scale, margin, the
+// character width of its font and its diagram size. Numbers only.
+type sessionScreen struct {
+	Member int64   `json:"member"`
+	W      int     `json:"w"`
+	H      int     `json:"h"`
+	K      float64 `json:"k"`
+	M      int     `json:"m"`
+	CW     float64 `json:"cw"`
+	D      float64 `json:"d"`
+}
+
+func (s *sessionScreen) valid() bool {
+	return s.W >= 100 && s.W <= 10000 && s.H >= 100 && s.H <= 10000 && s.K >= 0.25 && s.K <= 4 && s.M >= 0 && s.M <= 200 && s.CW >= 0.3 && s.CW <= 1 && s.D >= 0.2 && s.D <= 4
+}
+
+type watcher struct {
+	until  time.Time
+	screen *sessionScreen
 }
 type presentation struct {
 	sessionView
 	band     int64
 	client   string
 	until    time.Time
-	watching map[participant]time.Time
+	watching map[participant]watcher
 }
 type bandSessions struct {
 	sync.Mutex
@@ -225,10 +288,11 @@ type bandSessions struct {
 	active map[int64]*presentation
 }
 type sessionCommand struct {
-	Action  string       `json:"action"`
-	Session int64        `json:"session"`
-	Base    int64        `json:"base"`
-	Target  *destination `json:"target"`
+	Action  string         `json:"action"`
+	Session int64          `json:"session"`
+	Base    int64          `json:"base"`
+	Target  *destination   `json:"target"`
+	Screen  *sessionScreen `json:"screen"`
 }
 
 // One lease per leader per band. A takeover needs the observed sequence
@@ -246,8 +310,8 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 			delete(l.active, id)
 			continue
 		}
-		for k, expiry := range p.watching {
-			if !now.Before(expiry) {
+		for k, w := range p.watching {
+			if !now.Before(w.until) {
 				delete(p.watching, k)
 			}
 		}
@@ -277,7 +341,7 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 			delete(l.active, p.Session)
 		}
 		id := next()
-		p = &presentation{sessionView: sessionView{Session: id, Seq: id, Leader: who, Target: a.Target}, band: ws, client: client, until: until, watching: map[participant]time.Time{}}
+		p = &presentation{sessionView: sessionView{Session: id, Seq: id, Leader: who, Target: a.Target}, band: ws, client: client, until: until, watching: map[participant]watcher{}}
 		l.active[id] = p
 	case "stop", "beat":
 		if p == nil || p.client != client || p.Leader != who || p.Seq != a.Base {
@@ -306,7 +370,7 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 		if p == nil {
 			return nil, false, false
 		}
-		_, exists := p.watching[key]
+		old, exists := p.watching[key]
 		if a.Action == "leave" {
 			delete(p.watching, key)
 			changed = exists
@@ -314,8 +378,15 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 			if !exists && len(p.watching) >= 512 {
 				return nil, false, false
 			}
-			p.watching[key] = until
-			changed = !exists
+			var screen *sessionScreen
+			if a.Screen != nil && a.Screen.valid() {
+				c := *a.Screen
+				c.Member = who
+				screen = &c
+			}
+			p.watching[key] = watcher{until: until, screen: screen}
+			// A new or changed screen tells the leader to fit it in.
+			changed = !exists || (screen == nil) != (old.screen == nil) || (screen != nil && *screen != *old.screen)
 		}
 	default:
 		return nil, false, false
@@ -332,9 +403,13 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 		if v != p {
 			item.Target = nil
 		}
-		for k := range v.watching {
+		for k, w := range v.watching {
 			item.Followers = append(item.Followers, k.member)
+			if v == p && v.Leader == who && v.client == client && w.screen != nil {
+				item.Screens = append(item.Screens, *w.screen)
+			}
 		}
+		slices.SortFunc(item.Screens, func(a, b sessionScreen) int { return int(a.Member - b.Member) })
 		slices.Sort(item.Followers)
 		item.Followers = slices.Compact(item.Followers)
 		out = append(out, item)
@@ -402,6 +477,7 @@ func (s *server) bandSession(w http.ResponseWriter, r *http.Request) {
 	for i := range list {
 		v := &list[i]
 		v.Followers = slices.DeleteFunc(v.Followers, func(id int64) bool { return !valid(id) })
+		v.Screens = slices.DeleteFunc(v.Screens, func(x sessionScreen) bool { return !valid(x.Member) })
 		if v.Return != nil && !s.shareable(ctx, m, *v.Return) {
 			// A reordered set needs review. Deleted or inaccessible sets
 			// do not even yield a link.

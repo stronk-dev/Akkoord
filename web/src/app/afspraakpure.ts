@@ -1,4 +1,4 @@
-// The afspraak page (K47 step 1, UX §4ap): one page per rehearsal or gig, in
+// The afspraak page (K47 step 1, UX §4ar): one page per rehearsal or gig, in
 // three phases. Pure rules only (no DOM), so they are tested on their own.
 
 export type Phase = 'voor' | 'dag' | 'erna';

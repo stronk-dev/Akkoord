@@ -26,9 +26,9 @@ export function offerTrial(button: HTMLElement, who: string, conv?: number, date
       <li>${icon('list')} Krijgt een leerlijst met de setlijst van die avond.</li>
       <li>${icon('calendar')} Toegang tot en met ${esc(longDay(dayAfter(date.day)))}; daarna wordt het aanhang.</li>
     </ul>
-    <p class="small">Tot dan ziet een invaller ook jullie songteksten, setlijsten, planner en bandopnames.</p>`
+    <p class="small">Tot dan ziet een invaller ook jullie songteksten, setlijsten, agenda en bandopnames.</p>`
     : `<p>Vraag ${esc(who || 'de muzikant')} als <b>invaller</b> bij ${esc(band)}.</p>
-    <p class="small">Na goedkeuring ziet een invaller ook jullie songteksten, setlijsten, planner en bandopnames. Die toegang blijft tot jullie die wijzigen bij Band → Leden.</p>`}
+    <p class="small">Na goedkeuring ziet een invaller ook jullie songteksten, setlijsten, agenda en bandopnames. Die toegang blijft tot jullie die wijzigen bij Band → Leden.</p>`}
     <p class="small">De link werkt 14 dagen. Deel hem privé en vergelijk het nummer voor je iemand toelaat.</p>
     <div role="status" id="trialResult" hidden></div>
     <div class="dlga"><button value="close">Sluiten</button><button type="button" class="pri" data-create>Link maken</button></div>

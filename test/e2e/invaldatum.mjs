@@ -1,4 +1,4 @@
-// An invaller for one date (K47 step 3, UX §4ao). Bram cannot play the gig;
+// An invaller for one date (K47 step 3, UX §4as). Bram cannot play the gig;
 // on the gig's page Noor invites Vera, someone she knows, for bass on that
 // date only: the dialog says what it does (the part in that date's line-up,
 // the set as leerlijst, access through the day after); Vera joins with the

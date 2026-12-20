@@ -27,16 +27,31 @@ const HL = '#f5c400';
 const PREFS = 'akkoord.ink';
 const FADE = 4000;
 
+/** Each song shown has its own ink: its layers, undo and unsaved changes. The song page
+ *  and Podium in a gig can show two different songs at once, and a rerender of one must
+ *  never clear the other's fresh strokes. */
+interface SongInk { layers: Map<number, Layer>; loaded: boolean; loading?: Promise<void>; undo: Undo[]; pending: Map<number, { add: Set<string>; del: Set<string> }>; saveT: Map<number, number> }
+type Undo = { layer: number; add?: Stroke; del?: Stroke };
+const songs = new Map<number, SongInk>();
+function ink(id: number): SongInk {
+  let s = songs.get(id);
+  if (!s) songs.set(id, s = { layers: new Map(), loaded: false, undo: [], pending: new Map(), saveT: new Map() });
+  return s;
+}
+/** The song the pen bar works on: the surface drawn on last, else the one attached last. */
 let songId: number | null = null;
-const layers = new Map<number, Layer>();
-let loadedFor: number | null = null;
+let activeRoot: HTMLElement | null = null; // the surface drawn on last
+const rootSong = new Map<HTMLElement, number | null>();
+/** The song a rendered page belongs to (through its root). */
+function songOf(page: HTMLElement): number | null {
+  for (const [r, id] of rootSong) if (r.contains(page)) return id;
+  return null;
+}
 let on_ = false; // pencil mode
 let tool: Tool = 'pen', color = COLORS[1], target: 'me' | 'band' = 'me';
-let penSeen = false;
 const prefs: { hidden: number[]; print: boolean } = (() => { try { return { hidden: [], print: false, ...JSON.parse(localStorage.getItem(PREFS) ?? '{}') } } catch { return { hidden: [], print: false } } })();
 const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)) } catch { /* full */ } };
 const roots = new Set<HTMLElement>(); // containers with rendered pages we draw on
-const undo: Array<{ layer: number; add?: Stroke; del?: Stroke }> = [];
 // Live pointer strokes from others and our own: id -> stroke + fade info.
 const ghosts = new Map<string, { st: Stroke; by: string; at: number; song: number }>();
 
@@ -44,58 +59,83 @@ const myLayer = () => (target === 'band' ? 0 : app.me?.id ?? -1);
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 // ---------- data ----------
-async function load(id: number) {
+function load(id: number): Promise<void> {
+  const s = ink(id);
+  return s.loading ??= fetchInk(id).finally(() => { if (songs.get(id) === s) s.loading = undefined });
+}
+async function fetchInk(id: number) {
   const r = await api<Layer[]>('GET', `/api/ink/${id}`, undefined, true);
-  if (songId !== id || !r.ok) return;
+  const { layers, pending } = ink(id);
+  if (!r.ok || !app.me) return;
+  // Strokes drawn here but not saved yet (the save waits 700 ms) stay: a reload
+  // because someone else saved must never take a fresh stroke off the sheet.
+  const old = new Map(layers);
   layers.clear();
   for (const l of r.j) layers.set(l.layer, l);
-  loadedFor = id;
+  for (const [n, p] of pending) {
+    const mine = old.get(n);
+    if (!mine) continue;
+    const cur = layers.get(n);
+    if (cur) cur.strokes = keepLocal(cur.strokes, mine.strokes, p); else layers.set(n, mine);
+  }
+  ink(id).loaded = true;
   redrawAll();
 }
 
-const saveT = new Map<number, number>();
-const pending = new Map<number, { add: Set<string>; del: Set<string> }>();
-function touched(layer: number) { if (!pending.has(layer)) pending.set(layer, { add: new Set(), del: new Set() }); return pending.get(layer)! }
-function queueSave(layer: number) {
-  clearTimeout(saveT.get(layer));
-  saveT.set(layer, window.setTimeout(() => save(layer), 700));
+/** The server's strokes minus what we erased, plus what we drew that it lacks. */
+function keepLocal(server: Stroke[], local: Stroke[], p: { add: Set<string>; del: Set<string> } | undefined): Stroke[] {
+  const out = server.filter(s => !p?.del.has(s.id));
+  for (const s of local) if (p?.add.has(s.id) && !out.some(x => x.id === s.id)) out.push(s);
+  return out;
 }
-async function save(layer: number, tries = 0) {
-  const id = songId, l = layers.get(layer);
-  if (id == null || !l) return;
+function touched(id: number, layer: number) { const { pending } = ink(id); if (!pending.has(layer)) pending.set(layer, { add: new Set(), del: new Set() }); return pending.get(layer)! }
+function queueSave(id: number, layer: number) {
+  const { saveT } = ink(id);
+  clearTimeout(saveT.get(layer));
+  saveT.set(layer, window.setTimeout(() => save(id, layer), 700));
+}
+async function save(id: number, layer: number, tries = 0) {
+  const { layers, pending } = ink(id), l = layers.get(layer);
+  if (!l) return;
+  const sent = new Set(l.strokes.map(s => s.id));
   const r = await api<Layer>('PUT', `/api/ink/${id}/${layer}`, { base: l.rev, strokes: l.strokes }, true);
-  if (songId !== id) return;
-  if (r.ok) { l.rev = r.j.rev; pending.delete(layer); return }
+  if (songs.get(id)?.layers !== layers) return; // signed out meanwhile
+  const now = layers.get(layer) ?? l; // a reload meanwhile replaced the layer object
+  if (r.ok) {
+    now.rev = r.j.rev;
+    // Only what this save carried is settled; a stroke drawn while it was on its way stays pending.
+    const p = pending.get(layer);
+    if (p) { for (const sid of [...p.add]) if (sent.has(sid)) p.add.delete(sid); for (const sid of [...p.del]) if (!sent.has(sid)) p.del.delete(sid); if (!p.add.size && !p.del.size) pending.delete(layer) }
+    return;
+  }
   if (r.status === 409 && tries < 3) {
     // Someone else drew on the band layer meanwhile: keep both, minus what we erased.
-    const cur: Layer = r.j.current ?? r.j, p = pending.get(layer);
-    const mine = new Map(l.strokes.map(s => [s.id, s]));
-    const merged = (cur.strokes ?? []).filter(s => !p?.del.has(s.id));
-    for (const sid of p?.add ?? []) if (mine.has(sid) && !merged.some(s => s.id === sid)) merged.push(mine.get(sid)!);
-    l.rev = cur.rev; l.strokes = merged;
+    const cur: Layer = r.j.current ?? r.j;
+    now.rev = cur.rev; now.strokes = keepLocal(cur.strokes ?? [], now.strokes, pending.get(layer));
     redrawAll();
-    return save(layer, tries + 1);
+    return save(id, layer, tries + 1);
   }
-  if (!r.status) { queueSave(layer); return } // offline: try again later
+  if (!r.status) { queueSave(id, layer); return } // offline: try again later
   toast('Tekening opslaan lukte niet.', 5000, 'shake');
 }
 
-function addStroke(layer: number, st: Stroke, record = true) {
+function addStroke(id: number, layer: number, st: Stroke, record = true) {
+  const { layers, undo } = ink(id);
   let l = layers.get(layer);
   if (!l) { l = { layer, name: layer ? app.me?.name ?? '' : '', rev: 0, strokes: [] }; layers.set(layer, l) }
   l.strokes.push(st);
-  touched(layer).add.add(st.id);
+  touched(id, layer).add.add(st.id);
   if (record) undo.push({ layer, add: st });
-  queueSave(layer);
+  queueSave(id, layer);
 }
-function delStroke(layer: number, sid: string, record = true) {
-  const l = layers.get(layer);
+function delStroke(id: number, layer: number, sid: string, record = true) {
+  const { layers, undo } = ink(id), l = layers.get(layer);
   const i = l?.strokes.findIndex(s => s.id === sid) ?? -1;
   if (!l || i < 0) return;
   const [st] = l.strokes.splice(i, 1);
-  const p = touched(layer); p.del.add(sid); p.add.delete(sid);
+  const p = touched(id, layer); p.del.add(sid); p.add.delete(sid);
   if (record) undo.push({ layer, del: st });
-  queueSave(layer);
+  queueSave(id, layer);
 }
 
 // ---------- geometry ----------
@@ -186,16 +226,16 @@ function overlay(page: HTMLElement): SVGSVGElement {
   svg.setAttribute('viewBox', `0 0 ${page.offsetWidth} ${page.offsetHeight}`);
   return svg;
 }
-function drawPage(page: HTMLElement) {
+function drawPage(page: HTMLElement, id = songOf(page)) {
   const svg = overlay(page), row = rowOf(page);
   let h = '';
-  for (const l of layers.values()) {
+  for (const l of id == null ? [] : ink(id).layers.values()) {
     if (prefs.hidden.includes(l.layer)) continue;
     for (const st of l.strokes) { const a = anchorOn(page, st); if (a) h += strokeSvg(st, a, row, ` data-id="${esc(st.id)}" data-l="${l.layer}"`) }
   }
   const now = performance.now();
   for (const [gid, g] of ghosts) {
-    if (g.song !== songId) continue;
+    if (g.song !== id) continue;
     const a = anchorOn(page, g.st);
     if (!a) continue;
     const op = Math.max(0, 1 - (now - g.at) / FADE);
@@ -206,45 +246,37 @@ function drawPage(page: HTMLElement) {
   }
   svg.innerHTML = h;
 }
-function pagesIn(root: HTMLElement) { return [...root.querySelectorAll<HTMLElement>('.ak-page')].filter(p => !p.classList.contains('ak-cover')) }
+// A Podium screen of chunks (.ak-screen) holds a page per chunk: ink goes on those.
+function pagesIn(root: HTMLElement) { return [...root.querySelectorAll<HTMLElement>('.ak-page')].filter(p => !p.classList.contains('ak-cover') && !p.classList.contains('ak-screen')) }
 function redrawAll() {
-  for (const r of [...roots]) { if (!r.isConnected) { roots.delete(r); continue } for (const p of pagesIn(r)) drawPage(p) }
+  for (const r of [...roots]) { if (!r.isConnected) { roots.delete(r); rootSong.delete(r); continue } for (const p of pagesIn(r)) drawPage(p, rootSong.get(r) ?? null) }
   drawBar();
 }
 
 /** Call after (re)rendering pages into root. id: the band song shown, or null. */
 export function inkAttach(root: HTMLElement, id: number | null) {
-  roots.add(root);
-  if (id !== songId) {
-    songId = id; layers.clear(); loadedFor = null; undo.length = 0; ghosts.clear();
-    if (id != null && app.me) load(id);
-  }
-  for (const p of pagesIn(root)) { drawPage(p); bindPage(p) }
+  roots.add(root); rootSong.set(root, id);
+  // A rerender of the other surface (the song page behind Podium) leaves the pen bar on the one in use.
+  if (!activeRoot || activeRoot === root || !activeRoot.isConnected || !activeRoot.getClientRects().length) { activeRoot = root; songId = id }
+  if (id != null && app.me && !ink(id).loaded) load(id);
+  for (const p of pagesIn(root)) { drawPage(p, id); bindPage(p) }
   root.classList.toggle('inking', on_);
   $('pInk').hidden = $('stageInk').hidden = id == null || !app.me;
 }
 
 /** Print: draw ink into the print container if the user asked for it. */
 export function inkPrint(root: HTMLElement, id: number | null) {
-  if (!prefs.print || id == null || id !== loadedFor) return;
+  if (!prefs.print || id == null || !songs.get(id)?.loaded) return;
   // #print is display:none on screen: lay it out off-screen just to measure.
   const old = root.style.cssText;
   root.style.cssText = 'display:block;position:absolute;left:-100000px;top:0';
-  for (const p of pagesIn(root)) drawPage(p); // pt-sized pages: offsets stay consistent within a page
+  for (const p of pagesIn(root)) drawPage(p, id); // pt-sized pages: offsets stay consistent within a page
   root.style.cssText = old;
 }
 
 // ---------- input ----------
-let drawing: { page: HTMLElement; pid: number; pen: boolean; a: { s: string; o: number; k: string; x0: number; y0: number }; row: number; pts: number[][]; st: Stroke; el: SVGPathElement | null; lastSend: number } | null = null;
-let panning: { pid: number; y: number; x: number; el: HTMLElement } | null = null;
-
-function scroller(el: HTMLElement): HTMLElement {
-  for (let e: HTMLElement | null = el; e; e = e.parentElement) {
-    const o = getComputedStyle(e).overflowY;
-    if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) return e;
-  }
-  return document.scrollingElement as HTMLElement;
-}
+let drawing: { song: number; page: HTMLElement; pid: number; pen: boolean; a: { s: string; o: number; k: string; x0: number; y0: number }; row: number; pts: number[][]; st: Stroke; el: SVGPathElement | null; lastSend: number } | null = null;
+let reloadAfter: number | null = null; // someone saved this song's ink while we drew: reload once the stroke is in
 
 // Replacing a page while it owns pointer capture detaches the stroke
 // from its coordinate system. Refit once after release, including cancel.
@@ -267,34 +299,36 @@ function bindPage(page: HTMLElement) {
   if (page.dataset.inkBound) return;
   page.dataset.inkBound = '1';
   page.addEventListener('pointerdown', e => {
-    if (!on_ && e.pointerType === 'pen' && songId != null && app.me) penHint();
-    if (!on_ || songId == null) return;
-    if (e.pointerType === 'pen') penSeen = true;
-    // Palm rejection: while the pen draws, a resting hand does nothing at all.
-    if (e.pointerType === 'touch' && drawing?.pen) { e.preventDefault(); return }
-    // With a stylus around, fingers keep scrolling.
-    if (e.pointerType === 'touch' && penSeen) { panning = { pid: e.pointerId, y: e.clientY, x: e.clientX, el: scroller(page) }; page.setPointerCapture(e.pointerId); e.preventDefault(); return }
+    const sid = songOf(page);
+    if (!on_ && e.pointerType === 'pen' && sid != null && app.me) penHint();
+    if (!on_ || sid == null) return;
+    // In Tekenen a finger draws, the same as the pen and the mouse.
+    // Palm rejection: while the pen draws, a resting hand does nothing at all,
+    // and a second finger never takes over a stroke in progress.
+    if (e.pointerType === 'touch' && drawing) { e.preventDefault(); return }
+    // A hand that landed first and the pen comes down: the pen wins, the hand's stroke goes.
+    if (e.pointerType === 'pen' && drawing && !drawing.pen) { drawing.el?.remove(); drawing = null }
     if (e.button > 0 && e.pointerType === 'mouse') return;
+    activeRoot = [...rootSong.keys()].find(r => r.contains(page)) ?? null;
+    if (sid !== songId) { songId = sid; drawBar() } // the pen bar follows the surface drawn on
     e.preventDefault(); e.stopPropagation();
     page.setPointerCapture(e.pointerId);
     const { x, y } = local(page, e.clientX, e.clientY);
     const t = (e.pointerType === 'pen' && (e.buttons & 32)) ? 'eraser' : tool; // pen's eraser end
-    if (t === 'eraser') { erase(page, x, y); drawing = null; panning = null; page.dataset.erasing = String(e.pointerId); return }
+    if (t === 'eraser') { erase(page, x, y); drawing = null; page.dataset.erasing = String(e.pointerId); return }
     const a = anchorAt(page, x, y);
     if (!a) return;
     const row = rowOf(page);
     const st: Stroke = { id: uid(), tool: t === 'hl' ? 'hl' : 'pen', color: t === 'hl' ? HL : color, w: t === 'hl' ? 0.8 : 0.09, s: a.s, o: a.o, k: a.k, p: [], t: Math.floor(Date.now() / 1000) };
-    drawing = { page, pid: e.pointerId, pen: e.pointerType === 'pen', a, row, pts: [], st, el: null, lastSend: 0 };
+    drawing = { song: sid, page, pid: e.pointerId, pen: e.pointerType === 'pen', a, row, pts: [], st, el: null, lastSend: 0 };
     addPoint(e);
   });
   page.addEventListener('pointermove', e => {
-    if (panning && e.pointerId === panning.pid) { panning.el.scrollBy(panning.x - e.clientX, panning.y - e.clientY); panning.x = e.clientX; panning.y = e.clientY; return }
     if (page.dataset.erasing === String(e.pointerId)) { const { x, y } = local(page, e.clientX, e.clientY); erase(page, x, y); return }
     if (!drawing || e.pointerId !== drawing.pid) return;
     for (const c of (e.getCoalescedEvents?.() ?? [e])) addPoint(c);
   });
   const end = (e: PointerEvent) => {
-    if (panning && e.pointerId === panning.pid) { panning = null; return }
     if (page.dataset.erasing === String(e.pointerId)) { delete page.dataset.erasing; redrawAll(); return }
     if (!drawing || e.pointerId !== drawing.pid) return;
     finish();
@@ -305,7 +339,7 @@ function bindPage(page: HTMLElement) {
   // iPadOS Scribble reads an Apple Pencil on the page as handwriting and swallows its
   // pointer events (WebKit bug 217430), so a stroke drew nothing. A non-passive touch
   // listener that claims the touches while drawing keeps them with the page.
-  const claim = (e: TouchEvent) => { if (on_ && songId != null && e.cancelable) e.preventDefault() };
+  const claim = (e: TouchEvent) => { if (on_ && songOf(page) != null && e.cancelable) e.preventDefault() };
   page.addEventListener('touchstart', e => { if ([...e.touches].some(t => (t as Touch & { touchType?: string }).touchType === 'stylus')) claim(e) }, { passive: false });
   page.addEventListener('touchmove', claim, { passive: false });
 }
@@ -328,7 +362,7 @@ function addPoint(e: PointerEvent) {
   const svg = overlay(d.page);
   if (!d.el) { svg.insertAdjacentHTML('beforeend', strokeSvg(d.st, { sec: d.page, x0: d.a.x0, y0: d.a.y0 }, d.row, ' data-live="1"')); d.el = svg.lastElementChild as SVGPathElement }
   else d.el.setAttribute('d', pathD(d.pts, d.a.x0, d.a.y0, d.row));
-  if (tool === 'ptr' && performance.now() - d.lastSend > 90) { d.lastSend = performance.now(); relay({ kind: 'ink-ptr', song: songId, st: { ...d.st, p: simplify(d.pts, 0.05) } }) }
+  if (tool === 'ptr' && performance.now() - d.lastSend > 90) { d.lastSend = performance.now(); relay({ kind: 'ink-ptr', song: d.song, st: { ...d.st, p: simplify(d.pts, 0.05) } }) }
 }
 
 function finish() {
@@ -338,25 +372,27 @@ function finish() {
   const st: Stroke = { ...d.st, p: simplify(d.pts).map(p => [p[0], p[1]]) };
   if (st.tool === 'pen') st.w = r2(0.05 + 0.09 * avg * 2) || 0.09;
   if (tool === 'ptr') {
-    ghosts.set(st.id, { st, by: '', at: performance.now(), song: songId! });
-    relay({ kind: 'ink-ptr', song: songId, st });
+    ghosts.set(st.id, { st, by: '', at: performance.now(), song: d.song });
+    relay({ kind: 'ink-ptr', song: d.song, st });
     fadeLoop();
     return;
   }
-  if (myLayer() < 0) return;
-  addStroke(myLayer(), st);
-  redrawAll();
+  if (myLayer() >= 0) { addStroke(d.song, myLayer(), st); redrawAll() }
+  else d.el?.remove();
+  if (reloadAfter != null) { const id = reloadAfter; reloadAfter = null; load(id) }
 }
 
 function erase(page: HTMLElement, x: number, y: number) {
-  const row = rowOf(page), layer = myLayer(), l = layers.get(layer);
+  const id = songOf(page);
+  if (id == null) return;
+  const row = rowOf(page), layer = myLayer(), l = ink(id).layers.get(layer);
   if (!l) return;
   const R = row * 0.5;
   for (const st of [...l.strokes]) {
     const a = anchorOn(page, st);
     if (!a) continue;
     if (st.p.some(p => Math.hypot(a.x0 + p[0] * row - x, a.y0 + p[1] * row - y) < R + st.w * row / 2)) {
-      delStroke(layer, st.id);
+      delStroke(id, layer, st.id);
       page.querySelector(`svg.ak-ink [data-id="${CSS.escape(st.id)}"]`)?.remove();
     }
   }
@@ -387,10 +423,12 @@ function drawBar() {
   const bar = $('inkBar');
   bar.hidden = !on_;
   if (!on_) return;
-  const all = [...layers.values()].filter(l => l.strokes.length);
-  const mine = layers.get(myLayer());
+  const cur = songId == null ? null : ink(songId);
+  const all = cur ? [...cur.layers.values()].filter(l => l.strokes.length) : [];
+  const mine = cur?.layers.get(myLayer());
+  const undo = cur?.undo ?? [];
   const drawn = new Set<string>();
-  for (const r of roots) for (const p of pagesIn(r)) for (const el of p.querySelectorAll<SVGElement>('svg.ak-ink [data-id]')) drawn.add(el.dataset.id!);
+  for (const r of roots) if (rootSong.get(r) === songId) for (const p of pagesIn(r)) for (const el of p.querySelectorAll<SVGElement>('svg.ak-ink [data-id]')) drawn.add(el.dataset.id!);
   const loose = mine ? mine.strokes.filter(s => !drawn.has(s.id)) : [];
   const btn = (t: Tool, ic: string, tip: string) => `<button data-tool="${t}" class="${tool === t ? 'on' : ''}" data-tip="${tip}">${icon(ic)}</button>`;
   bar.innerHTML =
@@ -411,7 +449,7 @@ function setOn(v: boolean) {
   document.body.classList.toggle('inking', v);
   for (const r of roots) r.classList.toggle('inking', v);
   $('pInk').classList.toggle('on', v); $('stageInk').classList.toggle('on', v);
-  if (v && songId != null && loadedFor !== songId) load(songId);
+  if (v && songId != null && app.me && !ink(songId).loaded) load(songId);
   drawBar();
 }
 
@@ -429,17 +467,18 @@ export function initInk() {
     if (b.dataset.tool) tool = b.dataset.tool as Tool;
     if (b.dataset.target) target = b.dataset.target as 'me' | 'band';
     if (b.dataset.a === 'close') return setOn(false);
-    if (b.dataset.a === 'undo') {
-      const u = undo.pop();
-      if (u?.add) delStroke(u.layer, u.add.id, false);
-      if (u?.del) addStroke(u.layer, u.del, false);
+    const id = songId;
+    if (b.dataset.a === 'undo' && id != null) {
+      const u = ink(id).undo.pop();
+      if (u?.add) delStroke(id, u.layer, u.add.id, false);
+      if (u?.del) addStroke(id, u.layer, u.del, false);
       redrawAll();
     }
-    if (b.dataset.a === 'loose') {
+    if (b.dataset.a === 'loose' && id != null) {
       const drawn = new Set<string>();
-      for (const r of roots) for (const p of pagesIn(r)) for (const el of p.querySelectorAll<SVGElement>('svg.ak-ink [data-id]')) drawn.add(el.dataset.id!);
-      const l = layers.get(myLayer());
-      for (const s of [...(l?.strokes ?? [])]) if (!drawn.has(s.id)) delStroke(myLayer(), s.id);
+      for (const r of roots) if (rootSong.get(r) === id) for (const p of pagesIn(r)) for (const el of p.querySelectorAll<SVGElement>('svg.ak-ink [data-id]')) drawn.add(el.dataset.id!);
+      const l = ink(id).layers.get(myLayer());
+      for (const s of [...(l?.strokes ?? [])]) if (!drawn.has(s.id)) delStroke(id, myLayer(), s.id);
     }
     drawBar();
   });
@@ -458,11 +497,17 @@ export function initInk() {
     if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); bar.querySelector<HTMLButtonElement>('[data-a=undo]')?.click() }
   });
   onLive(e => {
-    if (e.type === 'changed' && e.topic === 'ink' && songId != null && e.path?.startsWith(`/api/ink/${songId}/`) && !drawing) load(songId);
-    if (e.type === 'relay' && e.data?.kind === 'ink-ptr' && e.data.song === songId && e.data.st?.p?.length) {
-      ghosts.set(e.data.st.id, { st: e.data.st, by: e.by ?? '', at: performance.now(), song: songId! });
+    const changed = e.type === 'changed' && e.topic === 'ink' ? /^\/api\/ink\/(\d+)\//.exec(e.path ?? '') : null;
+    if (changed && songs.has(+changed[1])) {
+      const id = +changed[1];
+      if (drawing?.song === id) reloadAfter = id;
+      else if ([...rootSong.values()].includes(id)) load(id);
+      else ink(id).loaded = false; // not on screen: reload when it shows again
+    }
+    if (e.type === 'relay' && e.data?.kind === 'ink-ptr' && songs.has(e.data.song) && e.data.st?.p?.length) {
+      ghosts.set(e.data.st.id, { st: e.data.st, by: e.by ?? '', at: performance.now(), song: e.data.song });
       fadeLoop();
     }
   });
-  on('me', () => { songId = null; layers.clear(); setOn(false) });
+  on('me', () => { for (const s of songs.values()) for (const t of s.saveT.values()) clearTimeout(t); songs.clear(); songId = null; setOn(false) });
 }

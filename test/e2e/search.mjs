@@ -56,7 +56,8 @@ try {
   check(await A.until(`const o=document.querySelector('#srch .sropt');return o&&o.getAttribute('href')==='/opnames/${shared.id}?t=4'&&o.textContent.includes('markering gitaarsolo op 0:04')`), 'a marker finds the recording at its time');
   if (take) {
     await A.ev(typeQ('geheimsolo'));
-    check(await A.until(`const o=[...document.querySelectorAll('#srch .sropt')];return o.length===1&&o[0].getAttribute('href').startsWith('/opnames/${take}?t=')&&o[0].textContent.includes('take')`),
+    // (A lid also gets "… voorstellen aan de band" when no song has that title, K38: not a result.)
+    check(await A.until(`const o=[...document.querySelectorAll('#srch .sropt')].filter(o=>o.getAttribute('href')!=='#voorstellen');return o.length===1&&o[0].getAttribute('href').startsWith('/opnames/${take}?t=')&&o[0].textContent.includes('take')`),
       'the published take is found by its marker; the private round is not', await A.ev(`return [...document.querySelectorAll('#srch .sropt')].map(o=>o.getAttribute('href'))`));
   }
   // The private round: not by name, comment or day, not even for its uploader.

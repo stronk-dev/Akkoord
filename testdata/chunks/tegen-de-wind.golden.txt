@@ -1,0 +1,9 @@
+tegen-de-wind.txt: 12 lines
+jam: 2 turns · 0-4,4-10,10-12 · size from tel · columns tel 1, tab 3, lap 3
+jam +overlap: 2 turns · 0-4,3-8,7-12 · size from tel · columns tel 1, tab 3, lap 3
+klein: 2 turns · 0-4,4-8,8-12 · size from klein · columns klein 1, tel 1, tab 3, lap 3
+klein +overlap: 3 turns · 0-4,3-6,5-10,9-12 · size from klein · columns klein 1, tel 1, tab 4, lap 4
+groot: 0 turns · 0-12 · size from tab · columns tab 1, lap 1
+groot +overlap: 0 turns · 0-12 · size from tab · columns tab 1, lap 1
+telefoon: 2 turns · 0-4,4-10,10-12 · size from tel · columns tel 1
+telefoon +overlap: 2 turns · 0-4,3-8,7-12 · size from tel · columns tel 1

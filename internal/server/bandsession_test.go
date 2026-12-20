@@ -213,3 +213,54 @@ func TestLiveSongImport(t *testing.T) {
 	delete(body, "if_new")
 	want(t, b.do("POST", path, body, nil), 201)
 }
+
+// Chunks: a follower's screen reaches only the leader's tab, and a Podium cue
+// carries only the shared break form.
+func TestBandSessionChunks(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	a := joined(t, ts, st, ws, "A")
+	v := newClient(t, ts.URL)
+	inviteAs(t, a, a, v, "invaller", "V")
+	var song struct{ ID int64 }
+	want(t, a.do("POST", "/api/songs", map[string]any{"body": "Title: Havenlicht\n\n[Intro]\nG D\n"}, &song), 201)
+	const path = "/api/live/sessions?client=tab"
+	cue := destination{View: "song", ID: song.ID, Podium: true, Chunks: "0-9,8-17,17-30", Chunk: 1}
+	var list []sessionView
+	want(t, a.do("POST", path, sessionCommand{Action: "start", Target: &cue}, &list), 200)
+	s := list[0]
+	if s.Target == nil || *s.Target != cue {
+		t.Fatalf("chunk cue: %+v", s.Target)
+	}
+	follow := sessionCommand{Action: "follow", Session: s.Session, Screen: &sessionScreen{Member: 999, W: 390, H: 707, K: 1, M: 18, CW: 0.6, D: 1}}
+	want(t, v.do("POST", path, follow, &list), 200)
+	if len(list[0].Screens) != 0 {
+		t.Fatal("screens shown to a follower")
+	}
+	read := path + "&session=" + itoa(s.Session)
+	want(t, a.do("GET", read, nil, &list), 200)
+	if len(list[0].Screens) != 1 || list[0].Screens[0].W != 390 || list[0].Screens[0].Member != memberID(t, v) {
+		t.Fatalf("leader screens: %+v", list[0].Screens)
+	}
+	// A nonsense screen is dropped, the follower stays.
+	follow.Screen = &sessionScreen{W: 5, H: 99999, K: 9, CW: 3, D: 0}
+	want(t, v.do("POST", path, follow, nil), 200)
+	list = nil
+	want(t, a.do("GET", read, nil, &list), 200)
+	if len(list[0].Screens) != 0 || len(list[0].Followers) != 1 {
+		t.Fatalf("invalid screen kept: %+v", list[0])
+	}
+	beat := sessionCommand{Action: "beat", Base: list[0].Seq, Session: s.Session}
+	for _, bad := range []destination{
+		{View: "song", ID: song.ID, Podium: true, Chunks: "0-9,20-30"},
+		{View: "song", ID: song.ID, Podium: true, Chunks: "9-3"},
+		{View: "song", ID: song.ID, Podium: true, Chunks: "0-9;x"},
+		{View: "song", ID: song.ID, Podium: true, Chunk: 3},
+		{View: "song", ID: song.ID, Chunks: "0-9"},
+		{View: "song", ID: song.ID, Podium: true, Chunks: "0-9", Chunk: -1},
+	} {
+		beat.Target = &bad
+		want(t, a.do("POST", path, beat, nil), 404)
+	}
+}

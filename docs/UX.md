@@ -28,7 +28,21 @@ step lives (screen names as in the Dutch UI), the journeys in
 [PERSONAS.md](PERSONAS.md) §4 it carries (by flow name and step), and its
 rules: what belongs there and what does not. *Designed* means written down,
 not on master. Every journey in `reach-journeys.mjs` is listed under at
-least one domain; `go test ./docs/` fails when one is missing. One §4 flow
+least one domain; `go test ./docs/` fails when one is missing.
+
+**What a journey measures (K20, K22).** A journey's goal is the element
+that answers the persona's question or completes the action: the names
+under *Nog geen antwoord*, a gear item, the row in *Wacht op jullie*, the
+link button. Never a heading, a tab or a section that is on screen whatever
+the answer. Each journey also names its **moment**, from its persona and
+trigger: *hands-free* (while playing or singing), *one-hand* (standing,
+holding an instrument), *glance* (on stage or on the bus) or *desk* (at home
+with both hands). A hands-free journey that needs a single tap or key press
+in that moment fails, whatever its tap budget, so "one press per section"
+is a failure while the leader plays. A persona of [PERSONAS.md](PERSONAS.md)
+§2 or a step below with no path on master has a journey marked `none` with
+its reason; reach lists it as NONE on every run, so a gap stays visible
+until a feature turns it into a measured journey. One §4 flow
 has no domain: the *Outside contributor* works in the repository
 (CONTRIBUTING.md), not in the app.
 
@@ -39,27 +53,32 @@ musician (2.7); low-tech members (2.23) through print and offline.
 
 | Step | Song status | What the band does | Where |
 |---|---|---|---|
-| 1. Kiezen | Suggestie | Someone proposes a song; the band talks and decides. | Liedjes, Overleg (Beslissen) |
+| 1. Kiezen | Suggestie | Someone proposes a song; the band listens, reacts and decides on the song. | Liedjes → + Liedje → Voorstellen; the song's Kiezen card |
 | 2. Uitzoeken | Uitzoeken | Make the sheet (import, Aanvullen, Bronnen), pick the key, decide who plays what. | The song: Bewerken, Bronnen, Bezetting |
-| 3. Oefenen | Oefenen | At home: work list, Meespelen, leerlijst. Together: rehearsals in the Planner. | Oefenen, Planner |
+| 3. Oefenen | Oefenen | At home: one work list (the leerlijst a group in it, §4ap), Meespelen. Together: rehearsals in the Agenda. | Oefenen, Agenda |
 | 4. Klaar | Klaar | The song is in the band's repertoire. | Liedjes |
-| 5. Spelen | Klaar | A gig is planned, a setlist made, the song played from the stage. | Planner, Setlijsten, Podium |
+| Stoppen | Niet meer | The band no longer plays it: kept in the library, out of every picker; reversible. | The song's status chip; Liedjes → Niet meer |
+| 5. Spelen | Klaar | A gig is planned, a setlist made, the song played from the stage. | Agenda, Setlijsten, Podium |
 | 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
 
-**Measured by.** Kiezen: `lid-vote`, `lid-topic`, `lid-songs-state`,
+**Measured by.** Kiezen: `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
-`lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-aanvullen`, `lid-aanvullen-tool`,
+`lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
-`inv-reference`, `inv-tick`, `inv-take-flat`. Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
+`inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
-`lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
-`les-when`. Terugluisteren: `lid-session`, `lid-take`,
+`lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
+`les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `lid-stage-turn`,
+`leider-lead-section` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
+and at a glance `leider-who-sees` (`none`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-carry`,
-`lid-lately`, `lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`.
+`lid-lately`, `lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`. The whole
+loop at a glance (Vandaag → Muziek maken, §4ao): `lid-loop-next`,
+`inv-loop-next`, `new-loop`.
 
 **Flows.** *Lid* 2 (songs, recordings), *Invaller* 2–3 (the leerlijst,
 the gig), *Band founder* 3 (the first songs); *Lid publishes a release*
@@ -91,8 +110,8 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 | 1. Beginnen | Request a band, the operator approves, the start code makes the first lid. | `/aanvragen`; the no-band start page → *Band aanvragen* |
 | 2. Erbij halen | Invite as lid, invaller or aanhang; four eyes approve; revoke links. | Band → Leden → *Uitnodigen*, *Wacht op jullie*, *Links en zoeken* |
 | 3. Wie speelt wat | Tiers, usual roles (*Vast*, *Soms*), invallers with an end date, the leerlijst, Bandafspraken. | Band → Leden; Ik → Instellingen → *Jij in {band}*; Oefenen (the invaller's side) |
-| 4. Plannen | Propose a date, answer availability, nudge, confirm; gear and room needs. | Planner (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, programme, *Wat we nodig hebben*, §4ap); Band → Spullen |
-| 5. Optreden regelen | The gig pack (Draaiboek, set times, place), crew roles (*Taken*), a stand-in, the stage plot for the sound engineer. | Planner → the gig; Band → Podiumplan (link `/podiumplan/{token}`) |
+| 4. Plannen | Propose a date, answer availability, nudge, confirm; gear and room needs. | Agenda (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, programme, *Wat we nodig hebben*, §4ar); Band → Spullen |
+| 5. Optreden regelen | The gig pack (Draaiboek, set times, place), crew roles (*Taken*), a stand-in, the stage plot for the sound engineer. | Agenda → the gig; Band → Podiumplan (link `/podiumplan/{token}`) |
 | 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands. | Band → Pot; Ik → Wie betaalde wat; the event's *Kosten* |
 | 7. Terugkijken | The year in numbers, the band's history. | Band → Statistiek; Band → Overzicht → *Kroniek* |
 | 8. Bijhouden | Name and logo, plan and storage, the band export. | Band → Instellingen (*Plan en gebruik*) |
@@ -109,7 +128,11 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `leider-findsub`, `leider-podiumplan`, `inv-podiumplan`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`,
 `inv-fee`, `lid-wbw-add`, `lid-balance`, `lid-stats`, `lid-kroniek`,
 `leider-name`, `leider-plan`, `leider-export`, `lid-leave`, `inv-leave`,
-`leider-rest`, `leider-ready`.
+`leider-rest`, `leider-ready`, `wacht-status` (2.5). Without a path yet
+(`none`): `wacht-remind` and `leider-remind-waiting` (step 2),
+`geluid-first`, `geluid-often` (2.11), `inv-one-gig` and `lid-gig-gear`
+(step 5), `leider-handover`, `leider-end`, `leider-wake`,
+`nabestaand-first` (2.25; step 9).
 
 **Flows.** *Band founder* 1–4, *Lid* 1, 2 (planner, pot), 4–5, *Invaller*
 1, 3–4, *Waiting member*, *Ex-member* 1 and 3, *Crew helper*, *Sound
@@ -141,8 +164,11 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`, `leider-plein-promo`,
-`mod-slow`, `mod-rust`.
+`lid-vote`, `lid-first`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`, `leider-plein-promo`, `leider-plein-openbaar`,
+`mod-slow`, `mod-rust`. Without a path yet (`none`): `lid-ask-bandmate`,
+`lid-announce`, `lid-mute-channel`, `inv-dm-notice`, `lid-prikbord-replies`
+(steps 1, 3, 4), `lid-space`, `buur-first`, `buur-often` (2.16; step 5),
+`lid-report-message` (step 6).
 
 **Flows.** *Lid* 2–3 (Overleg, proposals, Bandafspraken, Melden),
 *Aanhang* 2 (the Aanhang channel), *Other bands* 1–2 (spaces, pleinen),
@@ -174,7 +200,7 @@ visitor and audience (2.18).
 `leider-release`, `leider-releases`, `lid-cijfers`, `leider-post`, `aan-next`,
 `aan-listen`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
 `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`,
-`lid-prikbord`.
+`lid-prikbord`, `oud-often` (2.8, `none`).
 
 **Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,
 *Fan follows and gets told*, *Outsider reports a public release for
@@ -208,7 +234,8 @@ ex-member (2.8), invaller looking for work (2.3).
 `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `nob-asked`, `lid-musician`,
 `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
-`two-roles`, `lid-agenda`, `lid-ics`.
+`two-roles`, `two-busy-name`, `lid-agenda`, `lid-ics`, `oud-first` (2.8, `none`). `two-answer`
+is `none` until one answer list spans the bands.
 
 **Flows.** *Musician without a band*, *Musician without a band publishes
 publicly*, *Multi-band musician* 1–2, *Ex-member* 2, *Invaller* 1 (found
@@ -229,13 +256,14 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 |---|---|---|
 | 1. Aanvragen | An organiser asks for an evening, without account, with a private code. | `/avond` (linked from `/uitagenda` and band pages) |
 | 2. Bemiddelen | The mediator calls, asks bands that are Boekbaar and free, composes one proposal. | Bemiddeling (`/bemiddeling`); the band's side: Band → Bandpagina → *Boekbaar* |
-| 3. Afspreken | Each side confirms its line on the agreement card; the date enters the band's Planner. | `/avond` status page; the band's Planner |
+| 3. Afspreken | Each side confirms its line on the agreement card; the date enters the band's Agenda. | `/avond` status page; the band's Agenda |
 | 4. Een ruimte delen | A room joined by code: slots, rent split, *Wat staat er*. | Band → Pot (shared room) |
 | 5. De ruimte vragen | The copyable list of what the band needs, counts only. | The rehearsal → *Wat we nodig hebben* → *Lijst voor de ruimte kopiëren* |
 
 **Measured by.** `org-request`, `org-status`, `org-delete`, `med-queue`,
 `med-request`, `med-needs`, `leider-boekbaar`, `leider-avond-verlopen`,
-`adm-mediator`.
+`adm-mediator`. Without a path yet (`none`): `leider-avond-confirm` (step 3),
+`ruimte-first`, `ruimte-often` (2.15; step 4), `zaal-first` (2.14; step 5).
 
 **Flows.** *Organiser*, *Mediator*, *Venue staff*, *Shared-room bands*.
 
@@ -262,7 +290,9 @@ plein moderator for escalation (2.17), providers (2.22).
 **Measured by.** `adm-attention`, `adm-requests`, `adm-plan`, `adm-health`,
 `adm-backup`, `adm-machines`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
 `adm-mediator`, `lid-report`; the operator's moments (K06): `adm-call-request`, `adm-call-report`,
-`adm-call-backup`, `adm-call-disk`, `adm-call-machine`.
+`adm-call-backup`, `adm-call-disk`, `adm-call-machine`. Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
+(step 6), `machine-first` (2.20), `nabestaand-often` (2.25), `minder-report`
+(2.9).
 
 **Flows.** *Operator*, *Machine operator*, *After a death* 2 (a lid
 invite from the operator), *A reply is reported* 4–5, *Outsider reports a
@@ -293,7 +323,9 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 `new-invite-learn`, `new-invite-set`, `vis-login`, `lid-me`, `lid-recovery`,
 `lid-passkey`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-offline`,
 `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
-`lid-mail`, `lid-export`, `lid-delete`, `lid-news`.
+`lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
+Without a path yet (`none`): `laag-first` (2.23), `taal-first`, `taal-often`
+(2.24).
 
 **Flows.** Every flow's exit by account deletion (*Lid* 5, *Multi-band
 musician* 3, *Ex-member* 4), *Minor* (16 or older at sign-up), *Fan
@@ -346,8 +378,8 @@ map replaces).
 | Liedjes | 1.1, 1.2, 1.4 |
 | Setlijsten | 1.5 (Lesbrief from a set) |
 | Oefenen | 1.3; 2.3 (the invaller's leerlijst) |
-| Planner | 1.3, 1.5; 2.4, 2.5; 6.3 |
-| Agenda (lid, invaller; the phone bar) | 1.5; 2.4: *Komend*, then the Planner (*Maand*) and Setlijsten |
+| Agenda | 1.3, 1.5; 2.4, 2.5; 6.3 |
+| Agenda (lid, invaller; the phone bar, the desktop rail) | 1.5; 2.4: *Komend*, then *Maand* (`/planner`) and Setlijsten |
 | Sessies | 1.6 |
 | Opnames | 1.6; 4.2, 4.3 |
 | Overleg | 3.1–3.6; 1.1 |
@@ -376,7 +408,7 @@ noted.
   bar and Meer since U85, off the desktop rail since 19 Dec 2026 (band
   leader's decision): Oefenen → *Grepen* (next to *Stemmen*) at every width,
   and `/grepen` still opens it.
-- **Planner header *Statistiek* and *Agenda koppelen*.** Step 2.7 and 5.5
+- **Agenda (Maand) header *Statistiek* and *Agenda koppelen*.** Step 2.7 and 5.5
   have their homes; these buttons served no planner step. Removed in U80:
   the band-wide agenda link stays under the legend's *Uitleg*, next to a
   link to Ik → Agenda.
@@ -395,21 +427,21 @@ noted.
 - 1.6 *Record a rehearsal*: Vandaag *Opnemen*, Opnames *Opname toevoegen*,
   Sessies *Sessie vastleggen* (D2).
 - 2.4 *Answer availability*: one home since U99a, the **day sheet's *Kom
-  je?*** (every width; the Planner grid's quick cycle at 1440 is the same
+  je?*** (every width; the Agenda grid's quick cycle at 1440 is the same
   place). Everything else only counts or points there, by one server rule
   (any rehearsal or gig that is not geschrapt, from today through 30 days,
   without your answer for its day part): the bar badge, Straks ("nog jouw
   antwoord"), Begin hier (a row to the day sheet), Agenda → Komend and
   Maand (the line *Nog jouw antwoord*), and the notices (they open the day
   itself). Vandaag *Beschikbaarheid* shows only while the bar has no
-  Planner or Agenda (U83, D4).
-- 2.7 *How did the band do*: Band → Statistiek and the Planner header (D6; the header button went in U80).
-- 5.5 *Subscribe to my calendar*: Ik → Agenda and the Planner header (D7; the header button went in U80).
+  Agenda (U83, D4).
+- 2.7 *How did the band do*: Band → Statistiek and the Agenda header (D6; the header button went in U80).
+- 5.5 *Subscribe to my calendar*: Ik → Agenda and the Agenda's month header (D7; the header button went in U80).
 - 1.2 *Meespelen* and *Bezetting*: the song header and Liedacties (D8, D9).
 - 2.9 *Leave the band*: Ik → Instellingen → *Ingrijpend* is the home; it
   still lives in the menu of your own Leden row (`lid-leave`,
   `inv-leave`) and, for aanhang, the band chip (`aan-unfollow`).
-- 2.4 and 6.4 *When do we rehearse in the room*: the Planner and the
+- 2.4 and 6.4 *When do we rehearse in the room*: the Agenda and the
   shared room's slot calendar in Band → Pot.
 - 3.3 *Who wrote to me*: one home, **Overleg → Inbox**. Since U99c Overleg
   always lands there, at every width, for any number of unread messages and
@@ -466,7 +498,7 @@ someone can offer occasionally are separate choices for each band.
 |---|---|---|
 | Vandaag, tips, notifications · today, moments, notify | What changed and where do I act? | Put the changed person, decision or take beside the destination. Group repeat changes per object. Keep one read action. |
 | Sessies and Afronden · sessies, sessionpage | Find a night and see unfinished work | Use date, venue and a short line of played, take and media counts. Show only outstanding items as actions. Never infer attendance from a recording. |
-| Planner month, day, availability · planner, quorum | Can we rehearse? | Keep the calendar grid. In the day panel pair missing instrument symbols with people who replied and a separate group for unknowns. Keep a text reason for the colour. |
+| Agenda month, day, availability · planner, quorum | Can we rehearse? | Keep the calendar grid. In the day panel pair missing instrument symbols with people who replied and a separate group for unknowns. Keep a text reason for the colour. |
 | Agenda, proposals, live rehearsal · repetitie, agendatools | What is next, and what can wait? | Highlight the current item and remaining time. Use a short running order with secondary setup under the pencil. Keep Nu, done and carry distinct. |
 | Bezetting, assignments and exceptions · songroles | Who covers this part tonight? | Portrait, instrument badge, name and status. Reuse those rows in open-parts summaries. Keep the scope above actions. |
 | Liedjes list, search and versions · songs, search, versions | Which chart should I open? | Put artist, key and current version next to the title. Show personal adjustments once. Keep dense keyboard search. |
@@ -670,7 +702,7 @@ and also browsable on its own.
 - **One app**, real URLs: `/liedjes`, `/liedjes/12`, `/setlijsten/3`, `/grepen`,
   `/band`. Old `/`, `/songs`, `/s/…`, `/i/…`, `#ak2…` keep working (redirect/import).
 - **Navigation** groups making music (Liedjes, Setlijsten, Oefenen),
-  planning and capturing it (Planner, Opnames), then Overleg, Scene, Band and Ik.
+  planning and capturing it (Agenda, Opnames), then Overleg, Scene, Band and Ik.
   Full members can open Vandaag at the top and opt into using it at startup per
   band on this device. *Wat heb ik gemist?* shows recent band decisions,
   changes in Bezetting and new audio for assigned songs. Open each destination
@@ -694,7 +726,7 @@ and also browsable on its own.
   tap away and, while it waits for your answer, the label *Nog jouw
   antwoord*; one line on top (*Nog jouw antwoord: do 24, za 26*, the same
   as on Maand) points to each such day sheet, where *Kom je?* is answered
-  (U99a: no answer buttons in Komend); *Maand* is the Planner (`/planner`) and
+  (U99a: no answer buttons in Komend); *Maand* is the Agenda (`/planner`) and
   *Setlijsten* the list of sets (`/setlijsten`). A strip on top of all three
   switches between them on a phone, and the Agenda tab is lit on each.
   Aanhang keep their own Agenda (gigs with the setlist's titles).
@@ -722,9 +754,9 @@ and also browsable on its own.
   take no tap), so the month fits above the bar and a tap opens the day
   rather than cycling an answer. From 701 px management stays inline on the
   day (no ⋯ in the bar, *Bevestigen* on the decision) and a click on a day
-  part in the grid still cycles your answer: the Planner's own quick mode.
+  part in the grid still cycles your answer: the Agenda's own quick mode.
   **Badges count only what needs you**, never changes since your last
-  visit: Planner (rail) and Agenda (phone) count the day parts in the coming
+  visit: Agenda (rail and phone) count the day parts in the coming
   30 days that still need your answer (`GET /api/planner/open`). Overleg always opens on the
   Inbox (U99c), unread conversations on top; its back button on a phone shows the
   channel list (`/overleg/kanalen`). The desktop rail keeps every tab but
@@ -1074,7 +1106,7 @@ and also browsable on its own.
   revision id, gig transpose/capo, setlist name), so later edits never rewrite
   history. `/api/played`; logic in `app/playlog.ts`, UI in `app/played.ts`.
 
-**Statistiek** (`/band/statistiek`, from Band; no rail item; the Planner header button went in U80)
+**Statistiek** (`/band/statistiek`, from Band; no rail item; the Agenda header button went in U80)
 - Akkoord-jaar card with the mascot (gigs, rehearsals, songs, places, most
   played) and three quiet milestones (eerste optreden, 10 optredens, 50 liedjes).
 - Gigs per month (inline SVG, one hue, labeled axes, tooltip per bar, table
@@ -1105,7 +1137,7 @@ about when it is in the directory), why you see it ("iemand van jullie speelt oo
 in …"), and *Kanaal aanvragen*, the pending request, accept/decline, or the
 link to the shared space.
 
-**Planner** (`/planner`, `/planner/YYYY-MM`)
+**Agenda** (`/planner`, `/planner/YYYY-MM`; *Maand*). Called *Planner* until 20 Dec 2026: the band leader decided it is *Agenda* on every screen (the phone tab since U85, the desktop rail, page titles, presence, texts). The routes stay `/planner` (Maand) and `/agenda` (Komend), so old links keep working; the desktop rail item is lit on both.
 - Shared month agenda instead of polls. Every day has two parts, *middag* and
   *avond*. Each member answers per part: *kan / misschien / kan niet* or nothing
   yet; tapping a part cycles through the four, right-clicking steps back one
@@ -1141,7 +1173,7 @@ link to the shared space.
   without one: per role the face, mark and word of the best answer among
   those who play it; a slot nobody can fill is dashed and, where asking is
   allowed, has its own *Invaller zoeken* with that role picked (U59). On the
-  event card *Afspraak openen* (the appointment's page, §4ap; it replaced
+  event card *Afspraak openen* (the appointment's page, §4ar; it replaced
   *Sessie openen*) and *Taken* stay in view; Bewerken, Draaiboek,
   Overleg, Zichtbaarheid and Verwijderen sit under *Meer*. Below the slots the
   card says how many have not answered, with their faces and *Herinner*, for
@@ -1198,9 +1230,14 @@ link to the shared space.
 - **Automatic answers from your other bands** (docs/BANDS.md §13). An optie or a
   rehearsal in another band of yours makes you *misschien* here; a confirmed gig
   makes you *kan niet*. Your cell's icon gets a dashed ring; in *Wie kan er?*
-  your name carries *automatisch · Bezet bij De Wolven (optie)*, the band name
-  linking to that band's page (`/scene/bands/{id}`), where *Kanaal aanvragen*
-  is one click. Your own day panel says *Automatisch ingevuld: Bezet bij …*;
+  your name carries *automatisch · Bezet (optie)*: the other band sees only
+  that you are busy, not where (band leader's decision, 20 Dec 2026). Per
+  band you may let your other bands see its name (Ik → Instellingen → Privacy
+  → *Bezet bij je andere bands*, off by default); then it reads *automatisch ·
+  Bezet bij De Wolven (optie)*, the band name linking to that band's page
+  (`/scene/bands/{id}`), where *Kanaal aanvragen* is one click. Your own day
+  panel says *Automatisch ingevuld: Bezet bij …* (you always see your own
+  bands) and links to that setting;
   choosing an answer overrides it (*zelf · ondanks bezet bij …*), and
   *Automatisch terugzetten* clears your answer again. Releasing or cancelling
   the booking lifts the automatic answer by itself; open planners of the other
@@ -1278,7 +1315,9 @@ holds *Statistiek*, the gallery and the Kroniek.
 - **Leden** (`/band/leden`): a row of jump buttons (*Wacht op jullie*, *Leden*,
   *Uitnodigen en zoeken*, *Afspraken*, *Leerlijst*), then *Wacht op jullie*
   (omitted when empty): departures, In memoriam asks, pending requests (compare the four digits, then
-  *Toelaten*; the request names the tier), *Wacht op goedkeuring* (a tier that
+  *Toelaten*; the request names the tier and says *Gevraagd …* · *wacht tot iemand beslist*: a join
+  request has no end, J38; after a day each lid gets one reminder in the bell,
+  "Bo wacht sinds vrijdag 18 december op een antwoord om erbij te komen"), *Wacht op goedkeuring* (a tier that
   needs a second lid: *Goedkeuren* / *Afwijzen*, or *Intrekken* for who asked),
   the member list (U81): each row is one tap target with the face, name,
   roles, online state and the tier as a word ("→ invaller?" while a raise
@@ -1606,11 +1645,14 @@ stay with the band.
 1. She opens **Ik** (rail at 1440; the avatar menu's name row at 390): Overzicht
    shows the tile **Opnames zonder band** with the size and "alleen van jou, van
    geen band"; on a phone it is a row of Ik's section list (§4ad, U92) with the
-   same line, and the tile steps aside. Both show only when there is something.
+   same line, and the tile steps aside. Both show when there is something, and
+   always for someone in no band they play in ("Nog leeg" when empty, J36).
 2. One tap opens `/ik/opnames`: per recording its name, day, length and size, a
    player, **Naam**, **Downloaden** and **Verwijderen**; photos and videos as a
    grid, each with Downloaden and Verwijderen. A line links to the own recordings
-   on the Muzikantkaart when there are any. Empty, the page says so.
+   on the Muzikantkaart when there are any. Empty, the page says so. **Eigen
+   opnames** lists the person's own recordings (the account's, `/api/me/opnames`,
+   also in no band) with **Opname toevoegen**, the way to add one (J36).
 
 Taps from the start: 2 at 1440 (Ik, tile), 3 at 390 (avatar, Ik, list row), the player's play button being the act. Within the *rare* budget
 (6). Natural trigger: none yet; step 6 will tell the person on the Overdracht
@@ -1709,7 +1751,7 @@ list); nobody sees them as "here". "Ever let in" is kept on the account
 - **Clock.** The editor's side panel has *Foto's op de tijdlijn* for the recording's uploader: when the recording started (and where that came from) and buttons to shift it (±1, ±10, ±60 s, Terug).
 - **Phone.** Three-column square grid, the upload panel above the bottom bar, lightbox without arrow buttons (swipe), footer buttons wrap.
 - **Foto/video during a session** (Dec 2026). A camera button *Foto/video* where you are while the band plays, so an iPad at rehearsal does not need Opnames → the night → the album:
-  - **Planner:** on tonight's rehearsal or gig, a bar on top of the day panel ("Repetitie 20:00 vanavond · Oefenruimte" with *Foto/video*, primary). Tonight runs until 04:00 the next morning.
+  - **Agenda:** on tonight's rehearsal or gig, a bar on top of the day panel ("Repetitie 20:00 vanavond · Oefenruimte" with *Foto/video*, primary). Tonight runs until 04:00 the next morning.
   - **Recording screen:** while recording in the browser, next to *Stoppen*; after it, in the night's header (next to *Archiveren*) for as long as the night is tonight. Never twice on one screen.
   - **Not on stage or in the Meespelen controls in Nu speelt:** neither has a menu to keep it out of the way in, and a bar button there would be clutter.
   - It opens the camera directly (`accept="image/*,video/*"`, `capture="environment"`; on iPad and iPhone the camera offers photo or video; on a laptop it is the file picker) and the shot goes up through the same resumable upload and progress panel into the night's album, in the uploader's own tray. The night is the event's (`n{day}_{part}_{event}`) or the recording's; like the album page, a night needs no setup.
@@ -1768,7 +1810,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
   "YouTube Music ▸" / "Spotify ▸": it opens the dock with the player
   docked in it (beside the controls on a wide screen, above them on a phone),
   and the transport drives it: play/pause, ±5 s, the position and length,
-  tapping a section seeks the player, pausing in the player itself shows in
+  tapping a section's name repeats it (see Practising), pausing in the player itself shows in
   the transport, and the timed sections follow its clock.
   - **Several links:** the dock lists every source; the one picked is
     remembered per song on this device (`akkoord.play.src`) and starts
@@ -1827,7 +1869,23 @@ TRACKS.md for the data) are used in four ways, all in the Meespelen controls in 
   `track:t{id}` / `track:g{group}`). Without a pick the **Origineel** starts,
   else the first link, else the first track. The sheet follows the track's
   clock like any source.
-- **Practising.** Herhaal sectie loops the current occurrence. Slow down a track
+- **Practising.** *A guitarist at home, instrument on the lap, phone on the
+  stand, wants the bridge again until it sits: hands stay on the instrument,
+  so one coarse tap or a foot, never a drag* (K77). **Herhaal sectie** is one
+  action wherever the player is: a tap on the section's name on the sheet
+  repeats that occurrence from its start (a second tap stops, playback runs
+  on; another name moves the repeat there); the current section's name in the
+  player (and its block in full screen) does the same; so do R and a pedal key
+  mapped in Ik → Instellingen → Pedaal ("Herhaal de sectie die speelt"). Pressed within 2 s after a section starts, the pedal, R or the player's
+  button repeat the section that just ended: the musician reacts after it.
+  The sheet marks the repeating section "herhaalt" by its name. While
+  repeating, **Langzamer** sits beside it (one step slower per tap, pitch kept,
+  from the slowest back to normal; Shift+R or a pedal key). On a phone the
+  compact player grows a second row with both. On stage a tap on a name only
+  jumps there: a performance never gets stuck in a loop. On a recording's page
+  R, the pedal and Herhalen repeat the chapter playing; a take's page offers
+  Meespelen, which opens its song with that take as the source. Dragging over
+  the waveform remains the fine-tuned loop. Slow down a track
   with pitch preserved or choose a supported YouTube rate. Spotify explains its
   restriction. [Tuning and practice pitch](TRACKS.md#pitch-tuning-and-speed) apply to local media only.
 - **Legacy stamps** such as `[Refrein @1:02 @2:30]` and imported lyric times
@@ -2122,8 +2180,13 @@ The first part (E1) as built. Each change says for whom it is.
 - **Layers.** One layer per member plus a shared band layer; each viewer switches
   layers on/off per device.
 - **Print.** Optional, off by default.
-- **Input.** Pointer Events: the pen draws (pressure → width, barrel/eraser end
-  erases), fingers keep scrolling and paging. Strokes are simplified (RDP).
+- **Input.** Pointer Events. In Tekenen a finger, the pen and the mouse all draw
+  (the pen: pressure → width, barrel/eraser end erases); a finger draws also after
+  the pen drew (band leader, 20 Dec, J35). Palm rejection: a touch while a stroke
+  is in progress does nothing, and a pen landing on a touch stroke replaces it.
+  Outside Tekenen the pen taps, scrolls and pages like a finger. A stroke is on the
+  sheet the moment it is lifted, also when a live reload comes in before its save.
+  Strokes are simplified (RDP). Pen flows beyond this are P58's design.
 - **Live.** Server-Sent Events from the server (no deps, heartbeats for Cloudflare),
   POSTs upstream. The same channel later carries presence and stage follow.
 - Ink is band-only, like lyrics: never in public or scat views.
@@ -2158,7 +2221,7 @@ they may open themselves (`GET /api/songs/{id}`, `/api/setlists/{id}`,
 `/api/recordings/{id}`, the channel, plein and space lists), cached 5 minutes
 and dropped on a `changed` ping. What can't be named shows only its area.
 - **Dot tip:** "Anna · Liedjes: Maybe in Time", "Anna · Setlijst: Paaspop",
-  "Anna · Overleg: #algemeen", "Anna · Plein: Gear", "Anna · Planner",
+  "Anna · Overleg: #algemeen", "Anna · Plein: Gear", "Anna · Agenda",
   "Anna bewerkt Maybe in Time", "Anna luistert · Opnames" (a recording the
   viewer can't open), "Anna · eigen instellingen" (Ik pages), "Anna heeft
   Akkoord open" (switched off, or an unknown path). Same page adds "(op deze
@@ -2214,14 +2277,16 @@ Start at the song's actions or context menu. A fixed lineup needs no edits. Chan
   nearest first; the first one large, with *Start sessie* beside it): "Jij: 2 van 7
   afgevinkt voor vr 25 dec", place, setlist and days to go. It never says
   *klaar*: that word is the song status, and the band's readiness lives on
-  Band → Overzicht. It counts only the
-  member's own ticks for that gig, never compared with anyone: a song is klaar
-  when it is ticked on the Leerlijst, or when every werklijst item on it is
-  done. When the member's Leerlijst is for that day, the ring counts the
-  Leerlijst; otherwise every song on the setlist. A tap on the ring lists the
-  songs with their state in words (afgevinkt, op je leerlijst, op je werklijst,
-  nog niet afgevinkt) and *Afvinken* for a song not ticked yet (a done item on
-  the werklijst, reopened under *Klaar*).
+  Band → Overzicht. It counts only the member's own ticks for that gig, read
+  from the one list (§4ap), never compared with anyone: a song counts when its
+  Leerlijst row is ticked, or when every werklijst item on it is done. When the
+  member's Leerlijst is for that day, the ring counts the Leerlijst; otherwise
+  every song on the setlist. A tap on the ring lists the songs with their state
+  in words (afgevinkt, op je leerlijst, op je werklijst, nog niet afgevinkt) and
+  *Afvinken* for a song not ticked yet (its Leerlijst row, or a ticked row for
+  the whole song, said in a toast and reopened under *Klaar*).
+- **Leerlijst as a group** (§4ap): the band's songs for this member are the
+  first group of the werklijst, ticked with the same tick.
 - **Oefensessie** starts from the filtered list, the next gig or both. *Verder* returns to the current exercise in this tab. Skipping and pausing leave the list untouched. A running timer is never restored.
 - **Werklijst** (`/oefenen`): synced collections, individual changes, songs or song sections (`''` = the whole song)
   that need work, each with an optional short note ("bridge: wissel naar F#m",
@@ -2736,8 +2801,8 @@ to the conversation. They do not notify people who have yet to vote.
   back to its plan and wrap-up. If more than one recording or album group
   belongs to that appointment, switch between the groups inside *Opnames*.
 - **Session detail.** Existing `/repetitie/{eventId}` links lead to
-  `/opnames/sessie/{key}`; the Planner opens the appointment's own page
-  instead (§4ap). *Repetitie*
+  `/opnames/sessie/{key}`; the Agenda opens the appointment's own page
+  instead (§4ar). *Repetitie*
   or *Afspraak* opens planning and discussion. *Opnames* shows media and takes.
   *Afronden* groups the play log and the viewer's costs. Vandaag links to each
   remaining task on the latest past session. Hiding that reminder applies to
@@ -2769,7 +2834,7 @@ to the conversation. They do not notify people who have yet to vote.
   still open, moved, notes. *Naar volgende repetitie* appends the open items to
   the next confirmed rehearsal (not twice; never a proposal, an option or a
   cancelled one) and marks them moved here. Without one, *Plan de volgende
-  repetitie* opens the Planner on the day a week on with the planning form on
+  repetitie* opens the Agenda on the day a week on with the planning form on
   the same part of the day, and a proposed rehearsal in between is named with a
   link to confirm it there. When a rehearsal that items were moved to is
   cancelled or removed later, they are open here again (*terug: die repetitie
@@ -2809,33 +2874,61 @@ to the conversation. They do not notify people who have yet to vote.
   may delete a thread nobody else wrote in. *Overleg → Onderwerpen en
   voorstellen* (`/overleg/onderwerpen`) lists all threads, newest activity
   first, with filters *Voorstellen* and *Ongelezen* and buttons *Onderwerp*,
-  *Voorstel: nieuw liedje*, *Voorstel: liedje eruit*. A song's *Overleg* button
+  *Liedje voorstellen* (the Kiezen form above). A song's *Overleg* button
   (count of its threads; a dot for unread or open proposals, also in the
   Liedjes list) lists the song's threads. Threads open in the inspector, with
   the conversation component (§4e) for the messages; a message in a song
   thread can go into the text as `> note` like an agenda note. Messages are not
   song text and are never in a revision, scat view or share link.
-- **Proposals.** Votes exist only for the repertoire. *Voorstel: nieuw liedje*:
-  title, artist, optional link, optionally an existing song in *Suggestie*.
-  *Voorstel: liedje eruit*: a song. Each is a thread (its discussion) with
-  *Ja / Nee / Maakt niet uit*; the tally shows who voted what (avatars). In
-  the Onderwerpen list (and a song's list) an open proposal's row carries a
-  tally bar with each choice and *Nog niet* in words and counts (never the
-  colour alone), the faces of the lids who have not voted yet ("Nog niet
-  gestemd: Bas, jij"), and for a lid the three vote buttons, so voting needs
-  no extra tap. A vote
-  can change until the proposal is closed. *Aangenomen* once ja beats nee even
-  if everyone who has not voted says nee; *Verworpen* once ja can no longer beat
-  nee (a tie, or nobody for it). Nothing happens by itself: any member applies
-  an accepted proposal with one click (*Liedje aanmaken* / *Naar Uitzoeken*:
-  a new song with the proposal's Title/Artist/Link, or the linked song moved to
-  *Uitzoeken*; *Naar het archief*), or closes it without action (*Afsluiten*).
-- **Archief.** A dropped song is archived (`songs.archived_at`), not deleted and
-  not a status: it leaves the Liedjes list and pickers (`GET /api/songs`), but
-  stays readable by id, so setlists, the played log, recordings and share links
-  keep working. *Overleg → Onderwerpen en voorstellen → Archief* lists them with *Terughalen*
-  (`PUT /api/songs/{id}/archived`). No status polls: anyone changes a song's
-  status directly.
+- **Kiezen: one route (K38, 20 Dec 2026).** *Persona and moment.* Sanne (lid,
+  2.2) hears a song on the radio and proposes it from her phone with one hand;
+  that evening Bas and Jules listen at home, on the phone or the laptop, and
+  react; months later the band is tired of a song and stops playing it. Before
+  K38 Kiezen lived twice (status *Suggestie* in Liedjes and a *voorstel* in
+  Overleg that made a song only after the vote), the archive lived in Overleg,
+  and the vote buttons came before any way to hear the song. Now:
+  - **A proposal is a song on *Suggestie*.** Proposing (*Liedjes → + Liedje →
+    Voorstellen aan de band*; Zoeken when no song has that title; a link shared
+    from another app, the manifest's `share_target` on `/liedjes`; the
+    *Liedje voorstellen* button in Overleg) opens one form: Titel (focused,
+    the only required field), Artiest, Link, Waarom. It makes the song at once
+    and opens it. Its discussion is the song's own proposal thread (kind
+    `add`, anchored to the song), so reactions, votes and the decision live on
+    the song. Setting a song to *Suggestie* from its status chip does the same
+    for a lid; an older *Suggestie* song gets its thread on the first reaction
+    (`POST /api/songs/{id}/proposal`).
+  - **Listening comes first.** The song page shows the *Kiezen* card under the
+    head while the song is on *Suggestie*: *Luisteren* (the song's link, its
+    reference or a recording; primary until pressed), then *Ja / Nee / Maakt
+    niet uit*, the tally in words, who has not reacted yet, *Gesprek*.
+    Vandaag's Te doen row for a proposal with a link reads *Luister en stem: X*
+    and opens the song with `?luister=1`, which starts the music; it carries no
+    inline Ja/Nee. Without a link the row keeps its inline vote. The Overleg
+    list puts *Luisteren* before the vote buttons too.
+  - **The status is the decision.** *Aangenomen* once ja beats nee even if
+    everyone who has not voted says nee; *Verworpen* once ja can no longer beat
+    nee. Nothing happens by itself: *Naar Uitzoeken* on the card (or any status
+    change on the chip) applies it; *Niet meer* on a rejected song closes it.
+    Leaving *Suggestie* closes the open proposal.
+  - **Taps.** Propose from `/`: Liedjes, + Liedje, Voorstellen aan de band (3 to
+    the form, then the title and Voorstellen), at 390 and 1440; from a shared
+    link 0 to the filled form (`lid-propose`). React: Vandaag, *Luister en
+    stem* (1, the music starts), *Ja* (2) at 390 and 1440 (`lid-react-listen`).
+- **Niet meer (K38).** A status after *Klaar*: a song the band no longer plays.
+  It stays in the library (readable by id, so setlists, the played log,
+  recordings and share links keep working) but leaves every picker: setlists,
+  practice suggestions, the repetitie plan and the start page's counts
+  (`GET /api/songs` leaves it out; `?all=1` is the library, `?archived=1` only
+  Niet meer). One tap on the status chip or the row's status word sets it;
+  the same tap back restores it, and *Terughalen* returns it to the status it
+  had (`songs.status_before`). Liedjes shows a *Niet meer (n)* filter chip
+  once a song has it; *Alle* leaves those songs out unless you search. Overleg
+  keeps no archive of its own: its Onderwerpen list links to the Liedjes
+  filter. Old *liedje eruit* proposals still apply (*Naar Niet meer*), but
+  there is no new one: anyone changes a song's status directly.
+- **Migration 0133.** Archived songs became *Niet meer*. Every proposal to add
+  a song that had no song became one (open: *Suggestie*; closed: *Niet meer*,
+  as it was never taken up), with its thread, votes and outcome kept.
 
 ## 4e. Overleg: channels, spaces, notices (built Dec 2026)
 - **Rail.** *Overleg* is its own rail item (after Opnames) with a dot when a
@@ -3128,7 +3221,7 @@ For bands that play out. The set, clock and page controls work locally. Live fol
      sends them again.
   7. At the end of term it stops by itself; earlier, *Intrekken* stops the
      page and its audio at once ("Deze link werkt niet meer").
-- **Samen.** Open Planner and choose *Samen → Sessie starten*. Even
+- **Samen.** Open Agenda and choose *Samen → Sessie starten*. Even
   without songs, a set or a second member online, *Jij leidt* identifies
   the shared view. One-time *Ga erheen* stays distinct from *Volgen*.
   Members can choose a leader, follow the next shared page, see who is
@@ -3696,7 +3789,7 @@ line or a link to the home, never a second copy.
 | lid, invaller | We just played: what is left to wrap up? | **Vandaag** → *Afronden* | the session page |
 | lid, invaller | Is the band ready for the gig? | **Band** → Overzicht → *Klaar voor …?* (the first tile, on a phone above the section rows; U99b) | Vandaag → *Straks*: one line "Klaar voor vrijdag? 12 van 14 ›" for a gig with a set this week, which opens the tile. Oefenen's ring answers another question ("Jij: 2 van 7 afgevinkt") |
 | lid, invaller | Kom je? Which days still need my answer? | **the day sheet** → *Kom je?* (on top at every width; *Volgende ›* after an answer) | the bar badge (count); Vandaag → *Straks* ("nog jouw antwoord") and *Begin hier* (a row); Agenda → *Komend* and *Maand*: one line *Nog jouw antwoord: do 24, za 26*; notices open the day (U99a) |
-| band leader (lid) | Who still has to answer for that day? | **Planner** (the day part) | Band's gig tile: "4 ja · 1 open" |
+| band leader (lid) | Who still has to answer for that day? | **Agenda** (the day part) | Band's gig tile: "4 ja · 1 open" |
 | band leader | Who wants in, and who waits for a second lid? | **Band → Leden** → *Wacht op jullie* | Vandaag → Te doen (one row each); Band's *Leden* tile ("2 wachten") |
 | band leader | How do I invite someone or revoke a link? | **Band → Leden** → *Uitnodigen* (first row); links under *Links en zoeken* | — |
 | band leader | What did we release, and how many follow us? | **Band → Bandpagina** → *Uitgaven* | Band's *Uitgaven* tile (lid, totals) |
@@ -3813,7 +3906,7 @@ opened once.
   herstelcode*, *Inloggen zonder dit apparaat*. None is red.
 - *A new band* (U79, built): the founder of a band in its first 30 days gets
   Begin hier with *Nodig je bandleden uit* (Leden, the invite row), *Zet je
-  eerste liedjes erin* (Liedjes) and *Plan de eerste repetitie* (Planner),
+  eerste liedjes erin* (Liedjes) and *Plan de eerste repetitie* (Agenda),
   above Voor jou, each gone once someone joined, a song is in, an event is
   planned.
 - Ik → Overzicht shows who she is: "Vera · invaller in De Wolven". It has
@@ -3990,7 +4083,7 @@ gelezen markeren*.
     before *Straks* and long before "Geen nieuwe bandafspraken".
   - *Straks* (wide, accent unless *Leren voor* leads): the next commitment across bands, then two
     more on small lines, each opening its event's page (`/afspraak/{id}`,
-    §4ap), which holds a rehearsal's programme too, so there is no separate
+    §4ar), which holds a rehearsal's programme too, so there is no separate
     "Repetitie voorbereiden" (K47). *Hele agenda ›*
     opens Ik → Agenda.
   - *Oefenen*: the next three werklijst items, by name. It opens Oefenen.
@@ -4292,7 +4385,7 @@ and Opslag stay. Inside a group of Instellingen only the group's own back shows.
 │ │ 12 van 14 klaar · Optreden · 21:30 · Café De Ruif · "Winter"                                          │ │
 │ │ ███████████████████████████████████████████░░░░░  12 klaar · 2 oefenen · 0 uitzoeken                  │ │
 │ │ Nog niet op Klaar: Avondrood, Zwerver · Beschikbaar: 4 kunnen · 1 open · Taken open: geluid           │ │
-│ └─────────────────────────────────────────────────────────────────────── Naar de dag in de Planner › ┘ │
+│ └─────────────────────────────────────────────────────────────────────── Naar de dag in de Agenda › ┘ │
 │ ┌ Leden ────────────────┐ ┌ Dit jaar ──────────────┐                                                      │
 │ │ (BV)(SK)(JM)(TR)(VO)  │ │ 23 optredens           │                                                      │
 │ │ ● 2 online            │ │ 61 liedjes             │                                                      │
@@ -4320,8 +4413,8 @@ and Opslag stay. Inside a group of Instellingen only the group's own back shows.
   - *Klaar voor {dag}?* (full width, accent, first under the tabs; lid and invaller; U99b: the one home of readiness). It shows the
     next gig, the set's readiness from its song statuses, the titles not
     yet Klaar, availability counts and open crew roles. It opens the
-    Planner day. With no gig planned it shows the next rehearsal; with
-    neither, "Nog niets gepland · Planner ›". Only optie and bevestigd
+    Agenda day. With no gig planned it shows the next rehearsal; with
+    neither, "Nog niets gepland · Agenda ›". Only optie and bevestigd
     count as planned. The readiness is computed once (`store.Readiness`)
     and rides on the start page's *Straks* tile while the first
     commitment is that band's gig within a week, there only as one link
@@ -4972,13 +5065,14 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `ready` | Klaar voor {dag}? | lid, invaller with a gig in ≤ 2 days | Am I ready for tomorrow? (personal) | Nu from the day before | lead, wide | hide | 1 → the event | 1 | new |
 | `gig` | Volgend optreden | lid, invaller (gig ≤ 14 days) | Is the band ready for the gig? Who comes? | Nu ≤ 1 day; Binnenkort ≤ 7 days | lead, wide | hide | 1 → the event (gig pack) | 1 | new (from *Straks*) |
 | `straks` | Straks | everyone with a band; no band with RSVPs | When and where next? | Nu: today or tomorrow | lead, wide, card | lid: empty state; others hide | 1 → the event | 2 | built |
-| `week` | Deze week | lid, invaller, two bands | What is on this week in all my bands? | never above Binnenkort | wide, card | hide when ≤ 1 event | 1 → Planner day; *Hele agenda* → Ik → Agenda | 4 | new |
+| `week` | Deze week | lid, invaller, two bands | What is on this week in all my bands? | never above Binnenkort | wide, card | hide when ≤ 1 event | 1 → Agenda day; *Hele agenda* → Ik → Agenda | 4 | new |
 | `availability` | Kun je? | lid, invaller with open day parts | Who still has to answer? (my part) | Nu: date ≤ 3 days; else Binnenkort | card, row | hide | 1, inline *Ja/Misschien/Nee* | 2 | new (from reach `lid-answer`) |
 | `learn` | Leren voor {gig} | anyone with open leerlijst songs | What should I learn for the gig? | Nu: gig ≤ 3 days; else Binnenkort | lead, wide | hide | 1 tick inline; 2 → Oefenen | 1 | built (U48) |
 | `practise` | Oefen vandaag | lid, invaller | What should I practise? | never; Rustig, raised to Binnenkort when a setlist song for a gig ≤ 7 days has your status *nog niet* | card | hide | **1 → play-along** (the song with *Meespelen* open) | 3 | new (replaces *Oefenen* names) |
 | `decide` | Beslissen | lid | Who wants in? What do we vote on? | Nu: a vote or request deadline ≤ 24 h; else Binnenkort | wide, card, row | hide | 1 inline *Ja/Nee*; 1 → Leden | 2 | from Te doen |
 | `todo` | Te doen | everyone | What waits for me? | per row: deadline ≤ 24 h lifts that row into a Nu strip | wide (list) | Kop says "niets" | 1 → home | 3 | built |
 | `chat` | Kanaal | lid, invaller, aanhang; no band: Gesprekken | Did my band say something? | Binnenkort while unread; Nu when you are @named | card, row | hide | 1 → the channel at the first unread | 3 | from Te doen / channel line |
+| `loop` | Muziek maken | lid, invaller (one tile, a band switcher for more bands) | Where are our songs in the loop, and what is my next step? | never; Wacht op je while its call-out is an undated action for you, else Rustig | wide (full width) | ghost line for an only or just-founded band without songs | 1 → each step's home; 1 → the next step | 4 | built (U96, §4ao) |
 | `takes` | Nieuw om te horen | lid, invaller, aanhang | Is there anything new to hear? | Rustig; Binnenkort for a take of a song on your leerlijst | card, wide | hide | **1 play inline** (mini player); 1 → the take | 4 | built (text only) |
 | `mytake` | Jouw opname | uploader | Did the band hear my take? | Rustig | row | hide | 1 → the take | 6 | new |
 | `wrapup` | Afronden | lid, invaller after a session | We just played: what is left? | Binnenkort on the day after a session | card, row | hide | 1 → each task | 3 | built |
@@ -5410,7 +5504,7 @@ zoomable UIs (gestures, orientation), and a two-column act/glance split
 lane per band and one for the person, a playhead at "now", like a DAW
 arrangement view. It answers "when" for two bands very well but leaves
 undated things (chat, takes, money) in a plain list. Its lanes are
-proposed for Ik → Agenda and the Planner instead.
+proposed for Ik → Agenda and the band's Agenda instead.
 
 ## 4k. Over Akkoord, Onze afspraken, Wat is nieuw and the bars (built Dec 2026)
 
@@ -5542,9 +5636,12 @@ landing page:
   composer: "Je post als Sanne · De Wolven" (a lid can pick "De Wolven (als
   band)"). Each post shows the poster's band-member picture (round), or the
   band logo for a post als band (rounded square), else initials. *Delen…* offers songs (shown as
-  scat), upcoming *bevestigde* gigs (promo, one a week per band; others see
-  day, time and the band's region, never the address, and "Gaat niet door"
-  once it is geschrapt) and takes in the hub.
+  scat), upcoming *bevestigde* gigs marked **Openbaar** (promo, one a week
+  per band; others see day, time and the band's region, never the address,
+  and "Gaat niet door" once it is geschrapt) and takes in the hub. A
+  bevestigd gig that is not Openbaar is listed off, with one line ("Alleen
+  openbare optredens kunnen in een plein.") and *Openbaar maken* for a lid
+  (Band → Bandpagina at the gigs; an invaller reads that a lid does it).
   The message menu has *Verbergen…* (reason required) / *Weer tonen* for
   moderators and *Melden…*. A refused post says why (slow mode wait, promo
   quota, `@iedereen`, links on probation).
@@ -5641,7 +5738,7 @@ landing page:
   wel*; picked: "De Wolven koos jou" with *Naar jullie gesprek*. On a phone
   the date becomes a pill and the buttons share the width. The bell opens
   this card.
-- **Planner.** Under a bevestigd optreden or repetitie from today, in the
+- **Agenda.** Under a bevestigd optreden or repetitie from today, in the
   day inspector: *Invaller zoeken* (within 48 h: *Invallerlijn vanavond*).
   It opens a form in place: instrument pills (the roles the day misses are
   on), *Ander…*, region, *Erbij zeggen (optioneel)*, a plain explanation
@@ -6124,205 +6221,6 @@ audit, same fixture).
 | Verwijderen | Meer → Verwijderen → Echt verwijderen?: 3 taps, in the first Meer row | ⋯ → Verwijderen → Verwijderen in a dialog: 3 taps, last in the sheet | unchanged |
 | Gespeeld after the gig | 1 tap from the appointment, else Meer → Gespeeld | same | unchanged |
 
-## 4ap. De afspraakpagina: one page per rehearsal or gig (K47 step 1, built 20 Dec 2026)
-
-**Decision (band leader, 20 Dec 2026).** Every rehearsal and gig becomes one
-page with one line-up, from which availability, who plays, gear, the stage
-plot, money and the wrap-up follow (concept A, the whole page). Step 1 is the
-page itself: `/afspraak/{id}` (in the band's route form,
-`/b/<slug>/afspraak/{id}`), in three phases, showing what exists today. No
-data model change: everything reads the existing endpoints. The line-up per
-date, the gig's gear and plot, money and one wrap-up are steps 2 to 9 of the
-design.
-
-**Who and when.**
-- **Jules, lid (bass), on the bus.** One hand on the phone, the other on a bag
-  or a rail. A notice says "Repetitie do 12 mrt" or Vandaag shows it under
-  *Straks*. He wants in one look: what, when, where, am I coming, who comes,
-  what we play. One tap answers. (`lid-date-page`, moment *glance*.)
-- **Sanne, leider, at the desk on Sunday evening.** Both hands, a laptop. She
-  prepares Thursday: the programme, what we need from the room, the set; for
-  a gig the Draaiboek's times. (`leider-date-prep`, moment *desk*.)
-- **On the day.** Before a gig, in the van: the Draaiboek with one look, no
-  taps (load-in, soundcheck, address, contact). During the rehearsal: *Nu
-  bezig* and *Opnemen*. On stage nobody taps: playing happens in Podium
-  (*Set op het podium* from the Draaiboek).
-- **Afterwards.** At home: the takes of the evening, Afronden, the thread.
-
-**Screens that answered this before, and what happened to them.**
-
-| Question | Before | Now |
-|---|---|---|
-| Kom je? and who comes | The Planner's day sheet | The same day sheet parts on the page (`planner.ts` `mountKom`: `komHtml`, `slotStrip`, `whoHtml`, *Invaller zoeken*, and `setAnswer`); the day sheet keeps them for the month view |
-| Programme (rehearsal agenda), *Wat we nodig hebben* | Only under Opnames: `/opnames/sessie/…?deel=plan`, via *Sessie openen* or *Repetitie voorbereiden* | On the page (the same live agenda panel, moved between the two); the session plan stays until step 5 and links to the page |
-| Draaiboek | A dialog behind ⋯ → Draaiboek | Inline on a gig's page (`draaiboek.ts` `mountDraaiboek`), with Afdrukken and *Set op het podium*; the dialog stays in the Planner |
-| Setlist | A link on the day sheet | Its songs on the page, with *Setlijst openen*, *Oefenen* and, for a gig, the Bezetting |
-| Takes of the evening | The session's Opnames part | Listed on the page (`dayRecordings`), with *Alle opnames van de avond* |
-| Afronden | The session's checklist | The same checklist under Erna, with *Gespeeld en kosten* (still done in the session until step 4) |
-| The evening's thread | ⋯ → Overleg in a side panel | Inline at the bottom of every phase (`overleg.ts` `eventTopics`) |
-
-Gone: *Sessie openen* on the day sheet (now *Afspraak openen*) and Vandaag's
-*Repetitie voorbereiden* (the Straks tile opens the page, which holds the
-programme). Management stays one place: status, *Herinner*, *Bewerken* and
-*Verwijderen* in the Planner's day sheet; the page links there (*In de
-Planner*, on a phone in ⋯).
-
-**Entries.** The day sheet's *Afspraak openen* and the event's permalink;
-Vandaag's *Straks* and the day ribbon (`commitmentPath`), also Ik → Agenda; a
-notice about an event and a *Herinner* reminder (`noticePath`); a thread's
-"Repetitie do 12 dec" anchor. Aanhang opening a page link lands in the band's
-Agenda. `/repetitie/{id}` keeps opening the session plan until step 5.
-
-**The phases.** Chosen by the date (before the day *Vóór*, on the day *De
-dag*, after it *Erna*), switchable at any time, kept in `?fase=`.
-
-| Phase | Rehearsal | Gig |
-|---|---|---|
-| Vóór | Kom je? · Programma · Wat we nodig hebben · Setlijst · Overleg | Kom je? · Setlijst (with Bezetting) · Draaiboek · Overleg |
-| De dag | Programma (Nu bezig) · Opnemen · Kom je? · Opnames · Overleg | Draaiboek · Opnemen · Kom je? · Opnames · Overleg |
-| Erna | Opnames · Afronden · Programma (summary, Doorschuiven) · Overleg | Opnames · Afronden · Overleg |
-
-A cancelled appointment says *gaat niet door* and keeps only its takes and
-thread.
-
-**At 1440.** The page header (kind, state, place, date, *In de Planner*),
-the phase switch, then two columns: the wide one for the agenda, the
-Draaiboek and the takes; the narrow one for Kom je?, the set, what we need,
-Opnemen, Afronden and the thread. Kom je? is top right, above the fold.
-
-**At 390.** The object header (§4aj: back to the Planner day, *Repetitie · do
-12 mrt*, ⋯ with In de Planner, Opname toevoegen, Overleg), the phase switch
-(44 px), then the blocks in one column in the phase's order: Kom je? first
-before the day, the Draaiboek first on a gig's day.
-
-**Journeys** (taps from the natural trigger, act included):
-
-| Journey | Before 390 | After 390 | After 1440 |
-|---|---|---|---|
-| Notice → answer Kom je? (`lid-date-page`) | notice → day sheet → Kan: 2 | notice → page → Kan: 2 | same 2 |
-| Vandaag → see who comes to the next rehearsal | Straks → day sheet: 1 | Straks → page: 1 | same |
-| Prepare the rehearsal's programme (`leider-date-prep`) | Straks → Repetitie voorbereiden (session plan): 2; or Planner → day → Sessie openen: 3 | Straks → page, the agenda's field: 1 | same 1 |
-| On a gig's day: load-in time and address | Planner → day → ⋯ → Draaiboek: 4 | Straks → page (opens on De dag, Draaiboek first): 1 | same |
-| After a rehearsal: the takes and what is left | Planner → day → Sessie openen → Opnames: 4 | Straks/notice → page (opens on Erna): 1 | same |
-
-Measured by `test/e2e/afspraak.mjs` (both widths) and the reach journeys
-`lid-date-page` and `leider-date-prep`.
-
-**Still open (steps 3 to 9 of K47).** Step 2, the line-up per date, is built
-(§4ao). Still to come: the invaller invited for one date (end date, leerlijst
-from the set, the per-song Bezetting inheriting the date), money that follows
-who played, the rehearsal's parts leaving Opnames (redirecting
-`/opnames/sessie?deel=plan` and `/repetitie/{id}`), gear and plot per gig with
-one *Link voor buiten*, one Afronden, *Nog eens hier* and the clean-up.
-
-## 4ao. De bezetting: one answer to "who plays?" (K47 step 2, built 20 Dec 2026)
-
-**Why.** Before, Akkoord gave several answers to "who plays on Saturday?": the
-planner's role slots came from the band-wide *Vereist* roles, *Compleet*
-without them meant "every lid can", an invaller's "kan" counted or not
-depending on the screen, and a date could never leave a part out (an acoustic
-set without drums never turned green). Step 2 gives one line-up that all of
-them read.
-
-**Who and when.**
-- **Noor, leider, at the desk.** Sets once who normally plays what (Band →
-  Leden → *Vaste bezetting*, or the planner's *Rollen en rooster*). For one
-  gig she changes it: drums out for the acoustic set, Vera on bass because
-  Bram is away. (`leider-date-lineup`, moment *desk*.)
-- **Jules, lid, on the bus.** Opens Saturday's page and sees per part who
-  plays, without a tap more. (`lid-wie-speelt`, moment *glance*.)
-- **Vera, invaller.** Put on bass for that one date, the date waits for her
-  answer; on other dates it does not. Her "kan" on the page makes the part
-  played.
-
-**The rule.**
-- The band has a **standing line-up**: per part (zang, bas, …) who normally
-  plays it, or nobody yet. Until a lid saves one it is automatic: every lid on
-  their first usual role (the profile's *Vaste rollen*). The former *Vereist*
-  roles became the standing line-up (migration `0134_event_lineup`: one part
-  per required role, played by the lid whose usual role it is).
-- Every rehearsal and gig **follows it**, until someone who may manage the
-  event gives that date **its own copy** (*Bezetting aanpassen* on the role
-  slots, on the day sheet and on the afspraak page): a part left out, another
-  player, an invaller of the band. *Terug naar de vaste bezetting* drops the
-  copy; saving a copy equal to the standing line-up drops it too.
-- Answers are read, never copied: a part whose player said **kan niet** is
-  **open** at once. Someone else of the band who plays it and said *kan*
-  **takes it over**; a substitute found through *Invaller zoeken* **fills**
-  it. No answer yet: *wacht*; misschien counts as half.
-- **Compleet**: every part of that date is played. The date **waits for**
-  every lid and the invallers its line-up names; an invaller nobody put in
-  the line-up is not waited for, and her "kan" still counts.
-- *Klaar voor* (Band → Overzicht, Vandaag's Straks) reads the same line-up:
-  *Bezetting: compleet* or *mist bas*.
-
-**Where.**
-
-| Screen | What reads the line-up |
-|---|---|
-| Planner grid | the green cell (Compleet) |
-| Day sheet, afspraak page | the role slots (one per part: face, word, *Invaller zoeken* on an open part), *Kom je?*'s line "elke partij gespeeld" / "mist: …", *Bezetting aanpassen* |
-| Planner → Rollen en rooster | *Vaste bezetting* in one line, *Aanpassen* (lid) |
-| Band → Leden → Vaste bezetting | the parts and who plays them, *Bezetting aanpassen* (lid) |
-| Band → Overzicht, Vandaag | *Klaar voor*'s *Bezetting* line |
-
-**Journeys (taps from the natural start).**
-
-| Journey | Before | Now, 390 | Now, 1440 |
-|---|---|---|---|
-| Who plays on the next date (`lid-wie-speelt`) | Planner → day → role slots, only with Vereist set: 2 | Straks → page: 1 | 1 |
-| One date without drums (`leider-date-lineup`) | not possible | Straks → page → Bezetting aanpassen: 2, then the part's × and Opslaan | same |
-| Vera on bass for one date | not possible (only a song-by-song Bezetting) | page → Bezetting aanpassen → bas: Vera → Opslaan: 4 | same |
-| The band's usual line-up | Planner → Rollen en rooster → Vereist chips, plus each member's profile | Band → Leden → Bezetting aanpassen: 2 | same |
-
-Measured by `test/e2e/bezetting.mjs` (both widths) and the reach journeys
-`lid-wie-speelt` and `leider-date-lineup`.
-
-**Step 3: an invaller for one date (built 20 Dec 2026).** The invaller
-belongs to one date's line-up, not to the band.
-
-*Persona and moment.* Noor (lid) gets "Bram kan niet" on the bus, five days
-before the gig. She knows a bassist, Vera. Vera, new to Akkoord, opens the
-link on her phone and wants to know when, where and what to learn. On another
-date Sanne, who also plays bass, sees Bram's part open and simply takes it.
-
-- An open part (nobody on it, or its player said *kan niet*) on the day sheet
-  and the afspraak page offers, besides *Invaller zoeken*:
-  - **Iemand uitnodigen** (lid): the invaller link dialog *for this date*. It
-    says what the link does: Vera is on that part in that date's line-up (other
-    dates stay as they are), her leerlijst is that evening's set, and her access
-    runs through the day after the date; then she becomes aanhang. The invite
-    carries the date and part (`invites.event_id`, `event_role`; migration
-    0137); the server sets `invaller_until` to the day after the date, never the
-    browser.
-  - *Uitnodigen als invaller* after a pick in *Invaller zoeken* makes the same
-    invite for that request's date and instrument.
-  - **Ik neem over** for a lid or invaller who plays that role and plays no
-    other part that date: one tap puts them on the part (the date gets its own
-    line-up) and makes their answer *Kan*.
-- Joining with such a link (after the band's usual approval) places the person
-  on the first unassigned part of that role, else instead of its player; makes
-  the leerlijst from the date's set (made for that date, so the date's page says
-  *Leren voor dit optreden · n te gaan*). A date cancelled meanwhile is skipped;
-  the person still joins.
-- The evening's per-song *Bezetting* follows the date: without a decision for
-  that evening, a part's players come from the date's line-up, and a song
-  decision for the band, a version or the set names the date's player where the
-  line-up put someone else on that part (Vera for Bram on bass plays bass in
-  every song, the cue stays). A decision made for that evening stays as made.
-  With the automatic line-up and no own copy nothing changes.
-
-| Journey | Before | Now, 390 | Now, 1440 |
-|---|---|---|---|
-| Invite someone for one date (`leider-invite-date`) | Band → Leden → Uitnodigen → type an end date → send; then make a leerlijst and set the Bezetting per song: 8+ | the date's page → open part → Iemand uitnodigen → Link maken: 2 from the notice | same |
-| Vera: when, where, what to learn | not linked to a date | Vandaag → Straks → the gig page with *Leren voor dit optreden*: 1 | 1 |
-| Take an open part (Ik neem over) | answer Kan and ask a lid to change the Bezetting per song | the date's page → Ik neem over: 1 | 1 |
-
-Measured by `test/e2e/invaldatum.mjs` (390 and 1440) and the reach journey
-`leider-invite-date`.
-
-**Not yet.** The money split following the line-up is step 4; the stage plot
-following it is step 6.
 ## 4ak. One way to play along: pitch, cents and parts (U98, 19 Dec 2026)
 
 **The problem.** A song sounds different depending on where it was opened.
@@ -6558,6 +6456,426 @@ last, and there the gone page says so.
 Setlijsten* is 1 tap, at 390 and at 1440. The page is above the fold at
 both widths.
 
+## 4ao. Muziek maken on Vandaag: the band's loop as a line (U96, built 20 Dec 2026)
+
+The song loop of domain 1 (Kiezen, Uitzoeken, Oefenen, Klaar, Spelen,
+Terugluisteren) as one tile on Vandaag, so that a member sees where the
+band's songs are and what the loop asks of them, and goes there in one tap.
+Picked from three mock-ups (a ring, a line, a board): the line (*Spoor*).
+
+**Who and when.** A lid, an invaller or a new member opening Akkoord (the
+natural trigger, Vandaag is the start page): on the sofa or on the way,
+phone in one hand, no instrument yet, a glance of a few seconds. Nothing on
+the tile needs both hands or more than one tap.
+
+**What already answers it.** Leren voor (the leerlijst), Beslissen (votes),
+Oefen vandaag (the werklijst), Straks (when and where), Nieuw om te horen
+(new recordings), Begin hier (a newcomer's first steps). The loop does not
+repeat them: its call-out skips what a widget on the page already shows, and
+it points to their homes. It adds what none of them shows: the band's songs
+per step and the member's place in the loop.
+
+**The tile** (`loop`, *Muziek maken*, base 4, full width at both widths,
+hideable). One tile, never two stacked: a member of more bands with
+activity gets a band switcher in its header, the tab's band first, and the
+same tile shows that band's line. A band without songs shows the ghost line
+only when it is the person's only band or one they founded in the last 30
+days; otherwise it is left out (band leader's decision, 20 Dec 2026). The
+loop replaces Gemist's *Zo staat de band ervoor*: one place per question.
+- **The line.** Six stations on a line (1440: across; 390: down). Above each
+  station up to two of the band's songs as chips with their status colour
+  (more as *+N*), yours first and ringed; at Spelen the next gig's set with
+  the band's readiness bar (*10 van 12 klaar · 4 ja, 1 open*); at
+  Terugluisteren a small wave and the newest recording. Under each station
+  its count and one line in the member's own terms (*Papieren vliegers:
+  gitaar nog open*, *Zoutwater: jij nog niet, staat vr 25 dec op de set*).
+  A dashed line returns from Terugluisteren to Oefenen: *takes gaan terug
+  naar Oefenen*.
+- **Jouw volgende stap** on top, with a button. Chosen on the server, per
+  member and part: first the undated actions that wait for you, in loop
+  order (a vote on a proposal, a song where your instrument's part is still
+  open, a take of a song you learn or have not ticked for the set), then the
+  rest in loop order (a song on your leerlijst, the set of the next gig you
+  have not opened, a set song you have not ticked, your werklijst, a new
+  recording). An item whose own widget is on the page is skipped (one
+  pointer, never twice); its station still says *Jij:*. An invaller is
+  never asked to vote or pick a part.
+- **Urgency.** *Wacht op je* while the call-out is an undated action for
+  you, else *Rustig*; never Nu or Binnenkort (dated things have their own
+  widgets).
+- **Every station, count, song and the button is one tap to its home:**
+  Kiezen → Overleg · Onderwerpen; Uitzoeken → Liedjes filtered on
+  Uitzoeken (`/liedjes?status=uitzoeken`); Oefenen → Oefenen (an invaller:
+  her leerlijst); Klaar → Liedjes filtered on Klaar; Spelen → the set;
+  Terugluisteren → the latest session recording; a song → the song; a
+  proposal → its thread; a take → the recording.
+- **Motion.** The waiting station breathes (3.2 s); once every 14 s one song
+  travels from Oefenen to Klaar; chips fade in once. Decoration only: off
+  with reduced motion and with the page's motion switch.
+- **Data.** Titles, statuses and counts through the band's own routes
+  (songs, song roles, leerlijst, practice, readiness, unread recordings);
+  never song text.
+
+**Personas and journeys** (taps from opening Akkoord, the same at 390 and 1440).
+
+| Persona | Moment | What the tile says | Taps |
+|---|---|---|---|
+| Bram, lid, guitar | opens Akkoord in the morning | Six stations; *Jouw volgende stap: Stem over 2 voorstellen*, or with Beslissen on the page already, *Kies je partij in Papieren vliegers* (guitar open) | 1 (the button) to the vote or the song (`lid-loop-next`) |
+| Noor, lid, drums | the evening before the gig | She voted already; *Loop de set van vr 25 dec door*; with the drum part open in a song, that song first (what she sees first follows her part) | 1 to the setlist |
+| Vera, invaller, keys | between two rehearsals | Three stations: Oefenen (her leerlijst, *3 van 5 geleerd*), Spelen (the gig she is in), Terugluisteren; Leren voor holds the leerlijst, so *Hoor hoe Zoutwater klonk* (a take of a song on it) | 1 to the take; 1 to her leerlijst (`inv-loop-next`) |
+| Sam, new lid (Begin hier shows) | his first week | No call-out (Begin hier owns the first steps): each step in one line and *24 liedjes, 14 klaar om te spelen* | 1 to Liedjes (`new-loop`) |
+| Lotte, founder of a new band | the band has no songs yet | The ghost line: dashed stations, each step's line, no counts; *Elk liedje begint bij Kiezen. Begin hier zet de eerste stap.* Rustig, below Begin hier | 1 to each step's home |
+
+Not shown for aanhang, someone without a band or an oud-lid.
+
+**Open.** The mock-up's drummer hint *tempo changed since you looked* needs
+tempo data the server does not keep; the hint is left out.
+
+## 4ap. One list, one tick: the Leerlijst is a group of the werklijst (K29, 20 Dec 2026)
+
+**Moment.** Vera (invaller) and Bram (lid) sit at home with the instrument
+on their lap, the phone or laptop beside them, the evening before a
+rehearsal or days before a gig, and ask "wat moet ik nog oefenen?". Their
+hands are on the instrument; they look, play a song, and tick it off
+between songs. There is one answer.
+
+**Before.** Five places answered it and "done" lived in two stores: the
+werklijst (`work_items.done_at`), the Leerlijst card on Oefenen, the
+Leerlijst in Band → Leden with its own tick boxes, the gig ring with its own
+*Klaar* buttons (which silently made a done werklijst item), and on Vandaag
+both the *Leren voor* tile (with tick boxes) and the *Oefenen* tile. A
+Leerlijst tick was `learn_items.done_at`.
+
+**Now** (band leader's decision, 20 Dec 2026: *Eén lijst, leerlijst als
+groep*):
+- **One list** on Oefenen → Werklijst. The songs the band gave the member
+  are its first group, headed "Voor za 26 dec · van Sanne" (or "Van de
+  band" without a gig), with the reference take, the predecessor's part
+  and the trainer on each row, the count "1 van 3 afgevinkt" and *De band
+  laten zien hoe ver ik ben*. Below, under *Mijn werklijst*, the member's
+  own items and the search field to add one. *Klaar (n)* holds every ticked
+  item of both groups.
+- **One tick, stored once.** A Leerlijst song is a `work_items` row with
+  `learn_list` set (migration 0132 moved every learn item over with its
+  tick and dropped `learn_items`). The Leerlijst API (`PUT
+  /api/leerlijst/items/{song}`) writes the same row. The band's songs keep
+  the band's order and cannot be removed by the member (409); they are
+  ticked off, and the band takes them away.
+- **The gig ring counts the same rows.** *Afvinken* in the ring ticks the
+  song's row; a song not on the list yet gets a ticked row for the whole
+  song, and a toast says it is under *Klaar*.
+- **The other places only count or link.** Band → Leden shows "n van m
+  afgevinkt" and *Naar mijn werklijst*; Vandaag shows one tile, *Leren voor
+  {gig}*, with what is left, "ook n eigen oefeningen" and a link (no tick
+  boxes, no second *Oefenen* tile while a Leerlijst is open); the planner's
+  gig sheet keeps "Leren voor dit optreden · n te gaan"; the Oefenen tab's
+  badge counts the open songs for anyone with a Leerlijst, not only an
+  invaller.
+- **One place to practise a gig.** Every "oefen het optreden" entry
+  leads to that gig's part of Oefenen (`/oefenen?voor=setlist:N`): the
+  setlist's *Oefenen*, the session page's *Setlijst oefenen*, the gig
+  sheet's *Leren voor dit optreden* and Vandaag's tile. When the member's
+  Leerlijst is for that gig or holds its songs, it opens on the band's
+  group; otherwise on that gig's ring, opened, with its songs and their
+  state. Both carry *Grepen oefenen* (the trainer on the gig's set, with its
+  transpose and capo), so the trainer is one tap further. *Start sessie*
+  sits beside the first ring and the trainer's *Volgende optreden* bron is
+  the trainer itself: both are tools reached from there, not separate
+  entries. A setlist with no upcoming gig has no group; its *Oefenen* opens
+  the trainer on it, as before.
+- **Remaking and removing.** A remade list keeps its sharing and every
+  song that stays, with its tick. Removing a list drops its open songs; what
+  was ticked stays under *Klaar*.
+
+**Journey and taps** (UX §4ae; daily, budget 2):
+
+| From | 390 | 1440 |
+|---|---|---|
+| Vandaag → *Leren voor* tile → Oefenen, the band's group | 1 tap to see, 2 to tick | 1 to see, 2 to tick |
+| The Oefenen tab | 1 to see, 2 to tick | 1 to see, 2 to tick |
+| The bell (songs put on my leerlijst) | 2 to see, 3 to tick | 2 to see, 3 to tick |
+| The gig sheet → *Leren voor dit optreden* | 2 to see (from the event) | 2 to see |
+| The setlist → *Oefenen* | 1 to the gig's group or ring (phone: ⋯ then Oefenen, 2), +1 to the trainer | 1, +1 to the trainer |
+
+Bram without a Leerlijst sees his werklijst as before. Checked by
+`test/e2e/leren.mjs`, `lineup.mjs`, `practice.mjs`, `tiers.mjs` and the
+reach journeys `inv-learn`, `inv-tick`, `inv-one-list`, `inv-drill`.
+## 4aq. Samen on Podium: chunks for every screen (P54, built 20 Dec 2026)
+
+**Moment.** Noor leads a song she brought in, from a laptop or tablet on a
+stand, guitar in hand, with a pedal (or the arrow keys). Bram follows on a
+phone in portrait on a mic stand; Sanne on a tablet in landscape. Nobody has a
+hand free mid-song. Before, each screen turned its own pages, so a phone fell
+behind or a tablet jumped away from what the band played.
+
+**Decisions (band leader, 20 Dec 2026).** Only whoever leads the song turns
+for everyone; everyone else may look ahead on their own screen. Every input
+turns (pedal, key, tap, swipe). Leading has no rules: the existing lease with
+Overnemen stays. The drummer reads the same sheet with lyrics. Turning twice
+on a phone is fine: what counts is that it is predictable. Podium turns pages
+by default on every screen; Scroll stays an option (Indeling).
+
+**The chunk.** The leader's client cuts the song (`web/src/song/chunks.ts`,
+pure) into chunks: runs of whole lines that fit every joined screen at 20 px or
+more with their head, computed with the real `stageFit` from each device's
+reported size (`screen` on the follow refresh: width, height, character width,
+pixel ratio; the server keeps it only while that member follows, and sends the
+list only to the leader). A chunk ends at a section boundary when one lies past
+60% of it, else between lines with at least two lines on each side. The breaks
+travel in the cue (`chunks: "0-7,8-15,…"`, `chunk: n`), so every client cuts
+the same. Each device shows k chunks side by side, the most that fit (a phone
+1, a tablet 2, a laptop 3); its screens are windows that advance only when the
+current chunk is the last one shown, so a big screen stays put and always shows
+what comes next.
+
+**What each person sees.**
+- The leader: thin numbered chunk boundaries, the current chunk outlined, and
+  in the stage bar "Stuk 2/5 · maat: Bram (telefoon)": which screen sets the
+  size. A turn (pedal, key, tap on the side, swipe) moves the current chunk on
+  every device.
+- A follower: the same chunks, the current one outlined. A turn of their own
+  only looks ahead and keeps Volgt; *Naar nu* (one tap) or the leader's next
+  turn brings them back.
+- Samen menu (leader): *Overlapregel aan/uit* repeats the last line of a chunk
+  at the top of the next; *Stukken opnieuw indelen* appears when a screen that
+  joined mid-song does not fit the breaks.
+
+**No tap per song.** Bladeren (automatic turning by the song's length) is
+chosen once for the Podium session: it pauses on a break and carries on in
+every next song of the set until switched off. Leading, the pedal on the last
+chunk of a song goes to the next song for everyone; Bladeren while leading
+turns the band's chunks. Starting or taking over Samen while Podium is open
+switches it to chunks at once.
+
+**Joining or rotating mid-song.** The breaks freeze once the song starts:
+the first turn, Bladeren starting, or the leader opening the song in a running
+session, whichever comes first. Only when Samen starts on a song that is
+already open do the screens that join before that count. After it a device
+that joins or rotates fits the existing chunks (smaller text down to the
+floor, then it scrolls inside the chunk) and nobody else's breaks move;
+*Stukken opnieuw indelen* cuts again for everyone. The next song recomputes.
+
+**Ink, notes and grips in chunks.** Ink drawn on the sheet shows on the chunks
+at the same lines (a chunk keeps the whole section's name, occurrence and line
+keys), and drawing on a chunk lands on the song as on the sheet. The song's
+notes lead the first chunk. Grips placed by the sections draw over their
+section in the chunk, one diagram size on every screen.
+
+**The head.** A chunk's head is part of what must fit: the title and facts
+(key, capo, tempo) above chunk 1 only, and the grip strip of the chords in
+that chunk above every chunk ("the strip follows the chunk": a guitarist
+glancing mid-song sees the grips of the lines in front of them). The same head
+rule (`planHead`, `web/src/song/strip.ts`) sets out the sheet's head on the
+normal sheet and solo Podium: on a page 640 px wide or more, title and facts in
+the left third and the strip in the right two thirds on one row; with too many
+chords the diagrams shrink to 85%, then 70% (never under 30 px), then wrap to
+two rows; narrower, the strip goes under the title, at most two rows before it
+shrinks. Paper keeps its full-width strip.
+
+**Taps.** At 390 and at 1440: the leader 1 press per chunk (0 to 5 a song with
+a phone joined), followers 0; looking ahead 1, back 1; taking over 2 (Samen,
+Overnemen).
+
+## 4ar. De afspraakpagina: one page per rehearsal or gig (K47 step 1, built 20 Dec 2026)
+
+**Decision (band leader, 20 Dec 2026).** Every rehearsal and gig becomes one
+page with one line-up, from which availability, who plays, gear, the stage
+plot, money and the wrap-up follow (concept A, the whole page). Step 1 is the
+page itself: `/afspraak/{id}` (in the band's route form,
+`/b/<slug>/afspraak/{id}`), in three phases, showing what exists today. No
+data model change: everything reads the existing endpoints. The line-up per
+date, the gig's gear and plot, money and one wrap-up are steps 2 to 9 of the
+design.
+
+**Who and when.**
+- **Jules, lid (bass), on the bus.** One hand on the phone, the other on a bag
+  or a rail. A notice says "Repetitie do 12 mrt" or Vandaag shows it under
+  *Straks*. He wants in one look: what, when, where, am I coming, who comes,
+  what we play. One tap answers. (`lid-date-page`, moment *glance*.)
+- **Sanne, leider, at the desk on Sunday evening.** Both hands, a laptop. She
+  prepares Thursday: the programme, what we need from the room, the set; for
+  a gig the Draaiboek's times. (`leider-date-prep`, moment *desk*.)
+- **On the day.** Before a gig, in the van: the Draaiboek with one look, no
+  taps (load-in, soundcheck, address, contact). During the rehearsal: *Nu
+  bezig* and *Opnemen*. On stage nobody taps: playing happens in Podium
+  (*Set op het podium* from the Draaiboek).
+- **Afterwards.** At home: the takes of the evening, Afronden, the thread.
+
+**Screens that answered this before, and what happened to them.**
+
+| Question | Before | Now |
+|---|---|---|
+| Kom je? and who comes | The Planner's day sheet | The same day sheet parts on the page (`planner.ts` `mountKom`: `komHtml`, `slotStrip`, `whoHtml`, *Invaller zoeken*, and `setAnswer`); the day sheet keeps them for the month view |
+| Programme (rehearsal agenda), *Wat we nodig hebben* | Only under Opnames: `/opnames/sessie/…?deel=plan`, via *Sessie openen* or *Repetitie voorbereiden* | On the page (the same live agenda panel, moved between the two); the session plan stays until step 5 and links to the page |
+| Draaiboek | A dialog behind ⋯ → Draaiboek | Inline on a gig's page (`draaiboek.ts` `mountDraaiboek`), with Afdrukken and *Set op het podium*; the dialog stays in the Planner |
+| Setlist | A link on the day sheet | Its songs on the page, with *Setlijst openen*, *Oefenen* and, for a gig, the Bezetting |
+| Takes of the evening | The session's Opnames part | Listed on the page (`dayRecordings`), with *Alle opnames van de avond* |
+| Afronden | The session's checklist | The same checklist under Erna, with *Gespeeld en kosten* (still done in the session until step 4) |
+| The evening's thread | ⋯ → Overleg in a side panel | Inline at the bottom of every phase (`overleg.ts` `eventTopics`) |
+
+Gone: *Sessie openen* on the day sheet (now *Afspraak openen*) and Vandaag's
+*Repetitie voorbereiden* (the Straks tile opens the page, which holds the
+programme). Management stays one place: status, *Herinner*, *Bewerken* and
+*Verwijderen* in the Planner's day sheet; the page links there (*In de
+Planner*, on a phone in ⋯).
+
+**Entries.** The day sheet's *Afspraak openen* and the event's permalink;
+Vandaag's *Straks* and the day ribbon (`commitmentPath`), also Ik → Agenda; a
+notice about an event and a *Herinner* reminder (`noticePath`); a thread's
+"Repetitie do 12 dec" anchor. Aanhang opening a page link lands in the band's
+Agenda. `/repetitie/{id}` keeps opening the session plan until step 5.
+
+**The phases.** Chosen by the date (before the day *Vóór*, on the day *De
+dag*, after it *Erna*), switchable at any time, kept in `?fase=`.
+
+| Phase | Rehearsal | Gig |
+|---|---|---|
+| Vóór | Kom je? · Programma · Wat we nodig hebben · Setlijst · Overleg | Kom je? · Setlijst (with Bezetting) · Draaiboek · Overleg |
+| De dag | Programma (Nu bezig) · Opnemen · Kom je? · Opnames · Overleg | Draaiboek · Opnemen · Kom je? · Opnames · Overleg |
+| Erna | Opnames · Afronden · Programma (summary, Doorschuiven) · Overleg | Opnames · Afronden · Overleg |
+
+A cancelled appointment says *gaat niet door* and keeps only its takes and
+thread.
+
+**At 1440.** The page header (kind, state, place, date, *In de Planner*),
+the phase switch, then two columns: the wide one for the agenda, the
+Draaiboek and the takes; the narrow one for Kom je?, the set, what we need,
+Opnemen, Afronden and the thread. Kom je? is top right, above the fold.
+
+**At 390.** The object header (§4aj: back to the Planner day, *Repetitie · do
+12 mrt*, ⋯ with In de Planner, Opname toevoegen, Overleg), the phase switch
+(44 px), then the blocks in one column in the phase's order: Kom je? first
+before the day, the Draaiboek first on a gig's day.
+
+**Journeys** (taps from the natural trigger, act included):
+
+| Journey | Before 390 | After 390 | After 1440 |
+|---|---|---|---|
+| Notice → answer Kom je? (`lid-date-page`) | notice → day sheet → Kan: 2 | notice → page → Kan: 2 | same 2 |
+| Vandaag → see who comes to the next rehearsal | Straks → day sheet: 1 | Straks → page: 1 | same |
+| Prepare the rehearsal's programme (`leider-date-prep`) | Straks → Repetitie voorbereiden (session plan): 2; or Planner → day → Sessie openen: 3 | Straks → page, the agenda's field: 1 | same 1 |
+| On a gig's day: load-in time and address | Planner → day → ⋯ → Draaiboek: 4 | Straks → page (opens on De dag, Draaiboek first): 1 | same |
+| After a rehearsal: the takes and what is left | Planner → day → Sessie openen → Opnames: 4 | Straks/notice → page (opens on Erna): 1 | same |
+
+Measured by `test/e2e/afspraak.mjs` (both widths) and the reach journeys
+`lid-date-page` and `leider-date-prep`.
+
+**Still open (steps 3 to 9 of K47).** Step 2, the line-up per date, is built
+(§4as). Still to come: the invaller invited for one date (end date, leerlijst
+from the set, the per-song Bezetting inheriting the date), money that follows
+who played, the rehearsal's parts leaving Opnames (redirecting
+`/opnames/sessie?deel=plan` and `/repetitie/{id}`), gear and plot per gig with
+one *Link voor buiten*, one Afronden, *Nog eens hier* and the clean-up.
+
+## 4as. De bezetting: one answer to "who plays?" (K47 step 2, built 20 Dec 2026)
+
+**Why.** Before, Akkoord gave several answers to "who plays on Saturday?": the
+planner's role slots came from the band-wide *Vereist* roles, *Compleet*
+without them meant "every lid can", an invaller's "kan" counted or not
+depending on the screen, and a date could never leave a part out (an acoustic
+set without drums never turned green). Step 2 gives one line-up that all of
+them read.
+
+**Who and when.**
+- **Noor, leider, at the desk.** Sets once who normally plays what (Band →
+  Leden → *Vaste bezetting*, or the planner's *Rollen en rooster*). For one
+  gig she changes it: drums out for the acoustic set, Vera on bass because
+  Bram is away. (`leider-date-lineup`, moment *desk*.)
+- **Jules, lid, on the bus.** Opens Saturday's page and sees per part who
+  plays, without a tap more. (`lid-wie-speelt`, moment *glance*.)
+- **Vera, invaller.** Put on bass for that one date, the date waits for her
+  answer; on other dates it does not. Her "kan" on the page makes the part
+  played.
+
+**The rule.**
+- The band has a **standing line-up**: per part (zang, bas, …) who normally
+  plays it, or nobody yet. Until a lid saves one it is automatic: every lid on
+  their first usual role (the profile's *Vaste rollen*). The former *Vereist*
+  roles became the standing line-up (migration `0135_event_lineup`: one part
+  per required role, played by the lid whose usual role it is).
+- Every rehearsal and gig **follows it**, until someone who may manage the
+  event gives that date **its own copy** (*Bezetting aanpassen* on the role
+  slots, on the day sheet and on the afspraak page): a part left out, another
+  player, an invaller of the band. *Terug naar de vaste bezetting* drops the
+  copy; saving a copy equal to the standing line-up drops it too.
+- Answers are read, never copied: a part whose player said **kan niet** is
+  **open** at once. Someone else of the band who plays it and said *kan*
+  **takes it over**; a substitute found through *Invaller zoeken* **fills**
+  it. No answer yet: *wacht*; misschien counts as half.
+- **Compleet**: every part of that date is played. The date **waits for**
+  every lid and the invallers its line-up names; an invaller nobody put in
+  the line-up is not waited for, and her "kan" still counts.
+- *Klaar voor* (Band → Overzicht, Vandaag's Straks) reads the same line-up:
+  *Bezetting: compleet* or *mist bas*.
+
+**Where.**
+
+| Screen | What reads the line-up |
+|---|---|
+| Planner grid | the green cell (Compleet) |
+| Day sheet, afspraak page | the role slots (one per part: face, word, *Invaller zoeken* on an open part), *Kom je?*'s line "elke partij gespeeld" / "mist: …", *Bezetting aanpassen* |
+| Planner → Rollen en rooster | *Vaste bezetting* in one line, *Aanpassen* (lid) |
+| Band → Leden → Vaste bezetting | the parts and who plays them, *Bezetting aanpassen* (lid) |
+| Band → Overzicht, Vandaag | *Klaar voor*'s *Bezetting* line |
+
+**Journeys (taps from the natural start).**
+
+| Journey | Before | Now, 390 | Now, 1440 |
+|---|---|---|---|
+| Who plays on the next date (`lid-wie-speelt`) | Planner → day → role slots, only with Vereist set: 2 | Straks → page: 1 | 1 |
+| One date without drums (`leider-date-lineup`) | not possible | Straks → page → Bezetting aanpassen: 2, then the part's × and Opslaan | same |
+| Vera on bass for one date | not possible (only a song-by-song Bezetting) | page → Bezetting aanpassen → bas: Vera → Opslaan: 4 | same |
+| The band's usual line-up | Planner → Rollen en rooster → Vereist chips, plus each member's profile | Band → Leden → Bezetting aanpassen: 2 | same |
+
+Measured by `test/e2e/bezetting.mjs` (both widths) and the reach journeys
+`lid-wie-speelt` and `leider-date-lineup`.
+
+**Step 3: an invaller for one date (built 20 Dec 2026).** The invaller
+belongs to one date's line-up, not to the band.
+
+*Persona and moment.* Noor (lid) gets "Bram kan niet" on the bus, five days
+before the gig. She knows a bassist, Vera. Vera, new to Akkoord, opens the
+link on her phone and wants to know when, where and what to learn. On another
+date Sanne, who also plays bass, sees Bram's part open and simply takes it.
+
+- An open part (nobody on it, or its player said *kan niet*) on the day sheet
+  and the afspraak page offers, besides *Invaller zoeken*:
+  - **Iemand uitnodigen** (lid): the invaller link dialog *for this date*. It
+    says what the link does: Vera is on that part in that date's line-up (other
+    dates stay as they are), her leerlijst is that evening's set, and her access
+    runs through the day after the date; then she becomes aanhang. The invite
+    carries the date and part (`invites.event_id`, `event_role`; migration
+    0136); the server sets `invaller_until` to the day after the date, never the
+    browser.
+  - *Uitnodigen als invaller* after a pick in *Invaller zoeken* makes the same
+    invite for that request's date and instrument.
+  - **Ik neem over** for a lid or invaller who plays that role and plays no
+    other part that date: one tap puts them on the part (the date gets its own
+    line-up) and makes their answer *Kan*.
+- Joining with such a link (after the band's usual approval) places the person
+  on the first unassigned part of that role, else instead of its player; makes
+  the leerlijst from the date's set (made for that date, so the date's page says
+  *Leren voor dit optreden · n te gaan*). A date cancelled meanwhile is skipped;
+  the person still joins.
+- The evening's per-song *Bezetting* follows the date: without a decision for
+  that evening, a part's players come from the date's line-up, and a song
+  decision for the band, a version or the set names the date's player where the
+  line-up put someone else on that part (Vera for Bram on bass plays bass in
+  every song, the cue stays). A decision made for that evening stays as made.
+  With the automatic line-up and no own copy nothing changes.
+
+| Journey | Before | Now, 390 | Now, 1440 |
+|---|---|---|---|
+| Invite someone for one date (`leider-invite-date`) | Band → Leden → Uitnodigen → type an end date → send; then make a leerlijst and set the Bezetting per song: 8+ | the date's page → open part → Iemand uitnodigen → Link maken: 2 from the notice | same |
+| Vera: when, where, what to learn | not linked to a date | Vandaag → Straks → the gig page with *Leren voor dit optreden*: 1 | 1 |
+| Take an open part (Ik neem over) | answer Kan and ask a lid to change the Bezetting per song | the date's page → Ik neem over: 1 | 1 |
+
+Measured by `test/e2e/invaldatum.mjs` (390 and 1440) and the reach journey
+`leider-invite-date`.
+
+**Not yet.** The money split following the line-up is step 4; the stage plot
+following it is step 6.
+
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
 - **Ik → Instellingen → Dit apparaat.** (A group of its own after U40a, §4ad.) One *Wat er komt offline* switch (default Aan) covers every band where the person is lid or invaller, even bands without a setlist. Off clears all offline band copies. *Nu bijwerken* refreshes them on demand. *Offline kopieën wissen* clears copies while leaving drafts and the device preference in place.
@@ -6580,7 +6898,7 @@ Unrecognized routes stay local until both destination handlers exist.
 | Vandaag | Each member's dashboard | Personal cards and private tasks belong to the viewer |
 | Liedjes and old songs links | List, saved song, pinned version, reader and section on the sheet or in Podium | Imported text, revision previews, editing, search filters and provider actions can expose unsaved work or trigger requests |
 | Setlijsten | List, saved set, timeline and listening row, validated slot and section, including breaks | Unsaved performance queues have no stable band revision. A follower can use the regular sheet or open Podium locally |
-| Planner and Repetitie | Calendar, month, day, event link and rehearsal by band event ID | Availability, responses, invite forms, recording prompts and edits change data. A followed visit leaves the unread badge alone |
+| Agenda and Repetitie | Calendar, month, day, event link and rehearsal by band event ID | Availability, responses, invite forms, recording prompts and edits change data. A followed visit leaves the unread badge alone |
 | Oefenen | Entry page showing the viewer's own practice | Assignments, worklist filters and drills are personal |
 | Opnames | Library, shared recording or take, session night and shared album. Old batch links resolve to the night. A chapter or waveform cue marks the section and can position the idle view | Private rounds, helper access, recording studio, upload, review actions and personal filters stay local. No automatic playback, player seek or read receipt |
 | Grepen | Library and band collection | Personal and unsynced collections have no shared identity |
@@ -6600,14 +6918,14 @@ authorization boundaries. Physical audio output remains a separate check.
 
 ### Helping at a gig
 
-Open **Taken** on a confirmed gig in Planner or Agenda. A host posts a
+Open **Taken** on a confirmed gig in the Agenda. A host posts a
 role and can copy a one-use invitation. The musician signs in, checks the
 band, day and role, and chooses whether to apply. The host opens the bell
 notice to confirm one applicant or keep a reserve. Replacing a helper asks
 for confirmation. Return through **Ik → Mijn taken bij optredens**. The online
 dialog clears private content when hidden and checks access on return.
 
-A full member uses **Herinner** in a Planner slot or open proposal. The
+A full member uses **Herinner** in a Agenda slot or open proposal. The
 recipient lands on that day part or proposal and can answer there.
 **Ik → Instellingen** separates the band's bell preference from reminder
 notifications on this device.
@@ -6631,5 +6949,5 @@ A member books a rehearsal room and must say how many amplifiers, vocal micropho
 - **Per evening.** Tap a line for its sheet: the count for this evening, *Wie regelt het?* (the room has it, ask the room, still to arrange, or a named member brings it), *Terug naar afgeleid* and *Weghalen voor deze avond*. *+ Extra* adds anything (congas) with who brings it. *Wie telt mee* overrides one person's planner answer. The next rehearsal starts from this one: extras, removed lines and counts carry over until removed. A line whose count was changed stays even when nobody who uses it comes, marked *Niemand meer die dit gebruikt*, so the member removes it; room answers and who brings what stay with their evening. Two devices that change different lines both keep theirs; the same line asks which to keep.
 - **Asking the room.** *Lijst voor de ruimte kopiëren* copies plain text with the date, time, number of people and counts only, never names: *Graag aanwezig*, *Nemen we zelf mee* and, with maybes, how much more if they come. Akkoord sends nothing. *Ja, gevraagd* keeps the text with date and name. If attendance changes later, *Gewijzigd sinds je het vroeg* lists the difference (1 zangmicrofoon op de PA minder) with *Nieuwe lijst kopiëren*.
 - **The shared room.** In *Pot*, a shared room has *Wat staat er*: one list every band in the room sees and edits. When the band booked that room on the rehearsal's day, lines it covers read *Ruimte heeft*. The other bands never see the band's lines, names or attendance.
-- **Reminders.** A rehearsal card in Planner shows *Spullen: n regelen* or *Spullen geregeld*. *Vandaag* shows *Spullen regelen · day* to the member who asked the room (else who planned the rehearsal) while lines are open within a week.
+- **Reminders.** A rehearsal card in Agenda shows *Spullen: n regelen* or *Spullen geregeld*. *Vandaag* shows *Spullen regelen · day* to the member who asked the room (else who planned the rehearsal) while lines are open within a week.
 - **Who.** Full members change the profile and every evening. A stand-in reads the list and sets only what they bring. Aanhang and other bands see nothing. Gigs are not covered yet.

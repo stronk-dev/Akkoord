@@ -54,6 +54,7 @@ var startCatalogue = []startDecl{
 	{ID: "todo", Base: 3, Sizes: []string{"wide"}, Fill: "rows", Empty: "hide"},
 	{ID: "chat", Base: 3, Sizes: []string{"card", "row"}, Fill: "quote", Hideable: true, Empty: "hide"},
 	{ID: "practise", Base: 3, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
+	{ID: "loop", Base: 4, Sizes: []string{"wide"}, Fill: "track", Hideable: true, Empty: "hide"},
 	{ID: "takes", Base: 4, Sizes: []string{"card", "wide"}, Hideable: true, Empty: "hide"},
 	{ID: "afscheid", Base: 4, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
 	{ID: "missed", Base: 5, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
@@ -273,7 +274,9 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		}
 		add("chat", uSoon, 99, map[string]any{"rows": chat, "channel": out.Channel, "previews": previews})
 	}
-	if len(out.Practice) > 0 {
+	// One answer to "wat moet ik nog oefenen?": with a Leerlijst open, its
+	// tile counts the own items too and links to the same list.
+	if len(out.Practice) > 0 && out.Learn == nil {
 		add("practise", uCalm, 99, map[string]any{"items": out.Practice})
 	}
 	if out.NewTakes != nil && out.NewTakes.Count > 0 && !(sameTake && out.NewTakes.Count == 1) {
@@ -323,6 +326,34 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	}
 	if f.jubilee != nil {
 		add("jubilee", uCalm, 0, f.jubilee)
+	}
+	// Muziek maken (startloop.go): one tile, the tab's band first, the other
+	// bands with activity behind its band switcher. Its call-out skips what a
+	// widget on the page already shows; Wacht op je while a band's call-out is
+	// an undated action for you, else Rustig (dated things have their own
+	// widgets: never Nu or Binnenkort). It replaces Zo staat de band ervoor.
+	present := map[string]bool{}
+	for _, w := range ws {
+		present[w.ID] = true
+	}
+	if loops := keepLoops(out.Loops, f.tab, len(f.full)); len(loops) > 0 {
+		u := uCalm
+		for _, l := range loops {
+			l.Next = pickLoop(l.cands, present)
+			l.Multi = len(loops) > 1
+			if l.Next != nil && l.Next.Waits {
+				u = uWaits
+			}
+			if l.Next == nil && l.Calm == nil && l.Mode != "ghost" {
+				l.Calm = loopAllDone(l)
+			}
+			if l.Slug == f.tab && l.Mode != "ghost" {
+				out.BandState = nil
+			}
+		}
+		first := loops[0]
+		first.Alts = loops[1:]
+		add("loop", u, 99, first)
 	}
 	return arrange(ws, f.prefs)
 }
