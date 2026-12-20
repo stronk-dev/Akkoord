@@ -2569,7 +2569,7 @@ export async function listenSongs(songIds: number[], transpositions: number[] = 
 
 const pubCache = new Map<string, Map<string, number>>();
 /** Overview peaks per recording revision, for the Bronnen mini waveforms (null: none). */
-const waves = new Map<string, { peaks: number[]; duration: number } | null | 'loading'>();
+const waves = new Map<string, { peaks: number[]; duration: number } | null | symbol>();
 /** Per source (not a take) among recs: its chapters that live on as a take the band hears (published or changed,
  * not withdrawn), so a song's recordings show such a chapter once, as its take. The list leaves the publication
  * out (it is worked out per recording), so this asks for the few sources involved, cached per revision. */
@@ -2732,7 +2732,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   // The mini waveform per take (U56): the recording's overview peaks over the chapter, the song's sections behind it.
   const waveHtml = (h: Hit) => {
     const w = waves.get(`${h.r.id}:${h.r.rev}`);
-    if (!w || w === 'loading') return '';
+    if (!w || typeof w === 'symbol') return '';
     const len = h.c.end - h.c.start, bars = waveBars(w.peaks, w.duration, h.c.start, h.c.end, 64);
     if (!bars.length) return '';
     const bands = panel?.bands('take:' + key(h), len) ?? [];
@@ -2742,7 +2742,8 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     for (const h of hits.slice(0, 12)) {
       const k = `${h.r.id}:${h.r.rev}`;
       if (waves.has(k)) continue;
-      waves.set(k, 'loading');
+      const request = Symbol();
+      waves.set(k, request);
       // The stored overview, else the server's coarsest level (a take made on the server has only that).
       void api<Rec>('GET', `/api/recordings/${h.r.id}`, undefined, true).then(async g => {
         let w = g.ok && g.j.peaks?.length && g.j.duration > 0 ? { peaks: g.j.peaks, duration: g.j.duration } : null;
@@ -2750,6 +2751,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
           const c = await coarse(h.r.id);
           if (c?.amp.length) w = { peaks: Array.from(c.amp, a => [-a * 128, a * 128]).flat(), duration: c.amp.length * c.step };
         }
+        if (waves.get(k) !== request) return;
         waves.set(k, w);
         for (const x of hits) if (`${x.r.id}:${x.r.rev}` === k) {
           for (const slot of box.querySelectorAll<HTMLElement>('.sr-wave[data-wk]')) if (slot.dataset.wk === key(x)) slot.innerHTML = waveHtml(x);
@@ -2810,6 +2812,10 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     }
   });
   const clean = new AbortController();
+  window.addEventListener('takepeaks', e => {
+    if (!box.isConnected) { clean.abort(); return }
+    if (hits.some(h => h.r.id === (e as CustomEvent<number>).detail)) fillWaves();
+  }, { signal: clean.signal });
   window.addEventListener('judgechange', () => {
     if (!box.isConnected) { clean.abort(); return }
     draw();
@@ -3640,6 +3646,9 @@ export function initRecordings() {
       if (cur?.id === j.recording && active()) drawJobs();
       if (j.kind === 'peaks' && j.state === 'done') {
         forgetPeaks(j.recording);
+        // The take panel can open before the just-published audio has a waveform.
+        for (const [k, w] of waves) if ((!w || typeof w === 'symbol') && k.startsWith(`${j.recording}:`)) waves.delete(k);
+        window.dispatchEvent(new CustomEvent('takepeaks', { detail: j.recording }));
         if (P.playing()?.id === j.recording) void levelsOf(j.recording);
       }
       if (j.state === 'done' && j.kind === 'chapter' && cur?.id === j.recording) exportJobDone(j.chapter!);
