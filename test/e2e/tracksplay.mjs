@@ -357,9 +357,11 @@ try {
   await press('KeyB');
   check(await A.until(`return document.querySelector('#pedalDlg tr[data-act=loop]')?.textContent.includes('B')`), 'pedal: B is mapped to Herhaal sectie');
   await A.ev(`document.querySelector('#pedalDlg [data-p=x]').click()`);
-  await A.ev(`plAudio.currentTime=1`);
+  await A.until(`return !document.querySelector('#pedalDlg[open]')`);
+  await A.ev(`plAudio.currentTime=1;await new Promise(r=>setTimeout(r,300))`);
   await press('KeyB');
-  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='true'&&document.querySelector('#pages .ak-rep')?.dataset.seq==='0'`), 'pedal: one press repeats the section playing (Couplet)');
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='true'&&document.querySelector('#pages .ak-rep')?.dataset.seq==='0'`), 'pedal: one press repeats the section playing (Couplet)',
+    await A.ev(`return {p:dkSec.getAttribute('aria-pressed'),rep:document.querySelector('#pages .ak-rep')?.dataset.seq,t:plAudio.currentTime,map:localStorage.getItem('akkoord.pedal'),dlg:!!document.querySelector('#pedalDlg'),toast:document.getElementById('toast')?.textContent}`));
   await press('KeyB');
   check(await A.until(`return dkSec.getAttribute('aria-pressed')==='false'`), 'pedal: a second press plays on');
   await A.ev(`localStorage.removeItem('akkoord.pedal');dkRate.value='1';dkRate.dispatchEvent(new Event('change'))`);

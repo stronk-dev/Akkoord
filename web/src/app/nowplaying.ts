@@ -678,7 +678,7 @@ function slowerNow() {
 /** A pedal key mapped to a practice action (Ik → Instellingen → Pedaal) works wherever something plays, also on stage. */
 function pedalKey(e: KeyboardEvent) {
   const a = pedalPractice(e);
-  if (!a || e.repeat || !P.loaded() || document.querySelector('#pedalDlg')) return;
+  if (!a || e.repeat || !P.loaded() || document.querySelector('#pedalDlg[open]')) return;
   const t = e.target as HTMLElement;
   if (t?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return;
   e.preventDefault(); e.stopPropagation();
