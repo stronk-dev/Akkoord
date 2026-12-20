@@ -127,6 +127,8 @@ export const overMoment = (j, result) => result.momentTaps > j.momentBudget;
 
 export const JOURNEYS = c => {
   const m = c.day(4).slice(0, 7), prop = c.day(4), gigDay = c.day(6);
+  const promoSheet = tap(`[data-a=announce][data-id="${c.announcedGig}"]`);
+  const promoTrigger = { kind: 'the confirmed gig in the planner', path: `/planner/${c.day(40).slice(0,7)}?event=${c.announcedGig}`, steps: [promoSheet] };
   const gig = `/planner/${gigDay.slice(0, 7)}?event=${c.demo.jam}`;
   const J = (id, persona, freq, device, title, o) => {
     checkMoment(id, o);
@@ -977,16 +979,15 @@ export const JOURNEYS = c => {
     J('mod-plein', 'moderator', 'weekly', 'desk', 'Open the plein I moderate', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Scene → Pleinen',
       steps: [...pleinen], goal: see('Utrecht', { in: '.view.active' }) }),
     // U56 #20: the pleinen's quiet hours and weekly overview moved from the pleinen list to Instellingen.
-    // K13: the leader tells the regional plein about a confirmed gig. The share picker there offers only
-    // bevestigde gigs, and the others see the public agenda's fields (store.PromoGig): never the planner place.
-    J('leider-plein-promo', 'leider', 'monthly', 'desk', 'Tell the regional plein about a confirmed gig', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'the plein → Delen → Optreden (promo)',
-      steps: [...pleinen, utrechtPlein, tap('#tConv [data-a=share]')],
-      goal: see('optreden als promo', { sel: 'span' }) }),
-    // J38 (band leader, 20 Dec 2026): only an Openbaar gig goes in a plein. A bevestigd gig that is
-    // not Openbaar stays in the picker, off, with one line why and "Openbaar maken" (Band → Bandpagina).
-    J('leider-plein-openbaar', 'leider', 'monthly', 'desk', 'Why can my gig not go in the plein, and how do I make it Openbaar?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'the plein → Delen → the gig (off) → Openbaar maken',
-      steps: [...pleinen, utrechtPlein, tap('#tConv [data-a=share]')],
-      goal: '.cvshare a[data-openbaar]' }),
+    ...[
+      ['leider-promo', 'Tell followers about a confirmed gig from home', 'followers'],
+      ['leider-plein-promo', 'Choose to tell a plein about the gig', 'promo'],
+      ['leider-plein-openbaar', 'See who can read the announcement and make it public', 'public'],
+    ].map(([id,title,field]) => J(id, 'leider', 'monthly', 'desk', title, {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
+      home: 'Planner → confirmed gig → Laten weten', trigger: promoTrigger,
+      steps: [nav('planner'), tap('[data-a=next]'), tap(`${day(c.day(40))} [data-a=day]`), promoSheet],
+      goal: `#gigAnnounce [name=${field}]` })),
     J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for the pleinen', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen',
       steps: inst('meldingen', 'pleinrust'), goal: '#plPrefs' }),
     J('mod-slow', 'moderator', 'rare', 'desk', 'Slow mode or the plein log', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'the plein → its menu', act: true,

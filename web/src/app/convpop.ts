@@ -128,11 +128,11 @@ async function pleinOptions(): Promise<Opt[]> {
     api<{ id: number; day: string; part: string; start?: string; openbaar: boolean }[]>('GET', '/api/pleinen/promogigs', undefined, true), api<any[]>('GET', '/api/pleinen/hubtakes', undefined, true)]);
   const out: Opt[] = [];
   const add = (ref: CardRef, card: Card, label: string, off?: string) => out.push({ ref, card, label, off, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
-  const why = may('beheer')
-    ? `Alleen openbare optredens kunnen in een plein. <a href="/band/bandpagina#bpGigsBlk" data-openbaar>${icon('globe')} Openbaar maken</a>`
-    : 'Alleen openbare optredens kunnen in een plein. Een lid maakt het openbaar bij Band → Bandpagina.';
+  const why = (id: number, publicGig: boolean) => may('beheer')
+    ? `${publicGig ? '' : 'Alleen openbare optredens kunnen in een plein. '}<a href="/scene/${id}?aankondigen=1" data-openbaar>${icon('globe')} ${publicGig ? 'Laten weten' : 'Openbaar maken'}</a>`
+    : 'Een lid kan een openbaar optreden delen via Laten weten in de planner.';
   for (const x of g.ok ? g.j : [])
-    add({ kind: 'event', id: x.id, promo: true }, { kind: 'event', event_kind: 'optreden', day: x.day, start: x.start, part: x.part }, `Optreden ${shortDay(x.day)} (promo)`, x.openbaar ? undefined : why);
+    add({ kind: 'event', id: x.id, promo: true }, { kind: 'event', event_kind: 'optreden', day: x.day, start: x.start, part: x.part }, `Optreden ${shortDay(x.day)} (promo)`, why(x.id, x.openbaar));
   for (const x of h.ok ? h.j : []) {
     const t = x.subtitle ? `${x.title} · ${x.subtitle}` : x.title || 'Take';
     add({ kind: 'recording', id: x.id }, { kind: 'recording', title: t, day: x.day, duration: x.duration, take: true }, t);
@@ -206,7 +206,7 @@ export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, labe
     const t = e.target as HTMLElement;
     const f = t.closest<HTMLElement>('[data-f]');
     if (f) { filter = f.dataset.f as Filter; draw(); if (!matchMedia('(pointer:coarse)').matches) inp.focus({ preventScroll: true }); return }
-    if (t.closest('[data-openbaar]')) { close(); return } // the link to Band → Bandpagina navigates
+    if (t.closest('[data-openbaar]')) { close(); return } // the event opens its audience sheet
     const o = t.closest<HTMLElement>('[data-i]');
     if (o) { const x = opts[+o.dataset.i!]; close(); pick(x.ref, x.label) }
   };
