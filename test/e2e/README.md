@@ -75,6 +75,23 @@ Selected 8/27: band recordings recnoff recordingdates recformats recedit played 
 
 ## Journey reach: reach.mjs
 
+The full catalogue runs in two independent lanes, each with its own server,
+fixture and browser. Each persona gets a fresh browser context with a
+full navigation for each journey. The context closes after that persona. The merged report checks for missing or duplicate IDs and lists
+each lane's peak RSS (Linux, sampled at 500 ms, including shared pages,
+browser processes, the test script and the server). A broken path gets one
+retry. The first attempt stays in the report, with its steps and pictures.
+A pass on retry is labelled `FLAKY`.
+
+- `make e2e-remote ONLY=reach:adm-no-band` runs one journey.
+- `make e2e-remote ONLY=reach:beheerzonderband` runs one persona.
+- `make e2e-remote ONLY=reach:changed` selects changed screens against
+  `REACH_BASE` (default `master`) using the selector and the additional
+  `# reach-screen` rules in `map.txt`. A shared or unknown screen keeps
+  the full catalogue. Preview with `node test/e2e/runner.mjs --only reach:changed --list`.
+- `node --test test/e2e/reach-plan.test.mjs` checks selection and coverage
+  without launching a browser.
+
 `reach.mjs` walks every journey of `reach-journeys.mjs` as its persona at 390 and 1440 and records the taps from `/` and from the natural trigger, the fold and what is on screen (`REMOTE_SHOTS=1` returns `reach.json` and a screenshot per width). `docs/UX.md` (the workflow map) lists each journey under its domain.
 
 - **The goal is the answer.** A journey's `goal` is the element that answers the persona's question or completes the action: the names under *Nog geen antwoord*, a gear item, the row in *Wacht op jullie*, the link button. A heading, a tab or a section that is on screen whatever the answer would let a missing feature pass. The fixture gives the band what a running band has (a werklijst, a gear item, a fee in the Pot, a link, a waiting member) so the goal can be the answer.
