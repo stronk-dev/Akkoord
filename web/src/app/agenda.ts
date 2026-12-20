@@ -153,6 +153,23 @@ export function carryOver(fromEvent: number, toEvent: number, ids: () => string 
   };
 }
 
+/** Items carried to a rehearsal that was cancelled or removed since (the
+ *  server lists those as `returned`) are open here again, so they can move on. */
+export function revive<T extends AgendaDoc>(a: T, returned: number[] | undefined): { doc: T; ids: string[] } {
+  const gone = new Set(returned ?? []);
+  const ids = a.items.filter(i => !i.done && i.moved && gone.has(i.moved)).map(i => i.id);
+  if (!ids.length) return { doc: a, ids };
+  return { doc: { ...a, items: a.items.map(i => ids.includes(i.id) ? (({ moved: _, ...rest }) => rest)(i) : i) }, ids };
+}
+
+/** The day to offer for planning the next rehearsal: a week after `day`, and
+ *  then week by week until it is not before `today` (both YYYY-MM-DD). */
+export function nextWeekDay(day: string, today: string): string {
+  const d = new Date(day + 'T12:00:00Z');
+  do d.setUTCDate(d.getUTCDate() + 7); while (d.toISOString().slice(0, 10) < today);
+  return d.toISOString().slice(0, 10);
+}
+
 export interface Summary { done: Item[]; open: Item[]; moved: Item[]; planned: number; doneMinutes: number }
 export function summary(a: AgendaDoc): Summary {
   const sum = (xs: Item[]) => xs.reduce((t, i) => t + (i.minutes ?? 0), 0);

@@ -405,8 +405,10 @@ func TestProposals(t *testing.T) {
 	if _, got = vote(b, add, "ja"); got.Result != "aangenomen" || got.ClosedAt != 0 {
 		t.Fatalf("2 of 3 ja = %+v", got)
 	}
-	if _, ok := songTitles("")["Vlinder"]; ok {
-		t.Fatal("the vote applied itself")
+	// One Kiezen route: the proposal is a song on Suggestie from the start;
+	// the vote alone does not move it.
+	if v := songTitles("")["Vlinder"]; v.ID != add.Song || v.Status != "suggestie" {
+		t.Fatalf("the vote applied itself, or no song on suggestie: %+v", v)
 	}
 	var ap store.Thread
 	if code := c.do("POST", "/api/threads/"+itoa(add.ID)+"/apply", nil, &ap); code != 200 || ap.Outcome != "applied" || ap.Closer != "Cor" || ap.Song == 0 {
@@ -431,10 +433,18 @@ func TestProposals(t *testing.T) {
 		t.Fatalf("a closed proposal waits on nobody: %+v", ap.Waiting)
 	}
 
-	// Add an existing suggestion: applying moves it to uitzoeken.
+	// A song put on Suggestie by a lid gets its proposal at once; a second
+	// proposal for it is a conflict. Applying moves it to uitzoeken.
 	sug, _ := mkSong(t, a, "Title: Maan\n")
 	a.do("PATCH", "/api/songs/"+itoa(sug), map[string]any{"status": "suggestie"}, nil)
-	add2 := mkThread(t, b, map[string]any{"kind": "add", "title": "Maan", "song": sug})
+	if code := b.do("POST", "/api/threads", map[string]any{"kind": "add", "title": "Maan", "song": sug}, nil); code != 409 {
+		t.Fatalf("a second proposal for a suggestie = %d", code)
+	}
+	ths := threadsOf(t, a, "?song="+itoa(sug))
+	if len(ths) != 1 || ths[0].Kind != "add" || ths[0].ClosedAt != 0 {
+		t.Fatalf("the suggestie's proposal = %+v", ths)
+	}
+	add2 := ths[0]
 	vote(a, add2, "ja")
 	vote(b, add2, "ja")
 	if code := a.do("POST", "/api/threads/"+itoa(add2.ID)+"/apply", nil, nil); code != 200 || songTitles("")["Maan"].Status != "uitzoeken" {
@@ -538,6 +548,99 @@ func TestOverlegTopics(t *testing.T) {
 		if got := topicOf(path); got != want {
 			t.Errorf("topicOf(%s) = %q", path, got)
 		}
+	}
+}
+
+// Open agenda items move only to the next confirmed rehearsal; items carried
+// to a rehearsal that is cancelled later count as open again.
+func TestAgendaCarryTarget(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	slug := slugOf(t, st, ws)
+	a := joined(t, ts, st, ws, "Lars")
+
+	ev := mkEvent(t, a, "2027-02-02", "avond", "repetitie")
+	var proposed, option store.Event
+	if code := a.do("POST", "/api/planner/events", map[string]any{"day": "2027-02-09", "part": "avond", "kind": "repetitie", "state": "voorstel"}, &proposed); code != 201 {
+		t.Fatalf("proposed = %d", code)
+	}
+	if code := a.do("POST", "/api/planner/events", map[string]any{"day": "2027-02-12", "part": "avond", "kind": "repetitie", "state": "optie"}, &option); code != 201 {
+		t.Fatalf("option = %d", code)
+	}
+	path := "/api/agenda/" + itoa(ev.ID)
+	var g struct {
+		agendaRes
+		Pending  *store.Event
+		Returned []int64
+	}
+	if code := a.do("GET", path, nil, &g); code != 200 || g.Next != nil || g.Pending == nil || g.Pending.ID != proposed.ID {
+		t.Fatalf("only proposed rehearsals: %d next=%+v pending=%+v", code, g.Next, g.Pending)
+	}
+
+	confirmed := mkEvent(t, a, "2027-02-16", "avond", "repetitie")
+	cancelled := mkEvent(t, a, "2027-02-05", "avond", "repetitie")
+	if code := setState(t, a, slug, &cancelled, "geschrapt"); code != 200 {
+		t.Fatalf("cancel = %d", code)
+	}
+	if code := a.do("GET", path, nil, &g); code != 200 || g.Next == nil || g.Next.ID != confirmed.ID || g.Pending == nil || g.Pending.ID != proposed.ID {
+		t.Fatalf("next confirmed: next=%+v pending=%+v", g.Next, g.Pending)
+	}
+
+	// Items carried to the confirmed one, which is cancelled later: returned.
+	items := []map[string]any{{"id": "a1", "topic": "Setlijst", "moved": confirmed.ID}, {"id": "a2", "topic": "Kabels", "done": true}}
+	if code := a.do("PUT", path, map[string]any{"rev": 0, "items": items}, &g); code != 200 || len(g.Returned) != 0 {
+		t.Fatalf("save = %d returned=%v", code, g.Returned)
+	}
+	if code := a.do("POST", path+"/notes", map[string]any{"item": "a1", "text": "eerst kiezen"}, nil); code != 201 {
+		t.Fatalf("source note = %d", code)
+	}
+	cpath := "/api/agenda/" + itoa(confirmed.ID)
+	if code := a.do("PUT", cpath, map[string]any{"rev": 0, "items": []map[string]any{{"id": "c1", "topic": "Setlijst", "from": ev.ID}}}, nil); code != 200 {
+		t.Fatalf("target agenda = %d", code)
+	}
+	if code := a.do("POST", cpath+"/notes", map[string]any{"item": "c1", "text": "bij de geschrapte"}, nil); code != 201 {
+		t.Fatalf("target note = %d", code)
+	}
+	if code := setState(t, a, slug, &confirmed, "geschrapt"); code != 200 {
+		t.Fatalf("cancel confirmed = %d", code)
+	}
+	if code := a.do("GET", path, nil, &g); code != 200 || len(g.Returned) != 1 || g.Returned[0] != confirmed.ID || g.Next != nil {
+		t.Fatalf("after cancelling the target: returned=%v next=%+v", g.Returned, g.Next)
+	}
+	later := mkEvent(t, a, "2027-02-23", "avond", "repetitie")
+	if code := a.do("GET", path, nil, &g); code != 200 || g.Next == nil || g.Next.ID != later.ID {
+		t.Fatalf("items move on to %d, next=%+v", later.ID, g.Next)
+	}
+
+	// The next confirmed rehearsal lists the returned item with its notes:
+	// the one at the cancelled rehearsal first, then the source's.
+	type bounced struct {
+		Source store.Event
+		Items  []agendaItem
+		Notes  map[string][]store.Comment
+	}
+	var lg struct {
+		agendaRes
+		Bounced []bounced
+	}
+	if code := a.do("GET", "/api/agenda/"+itoa(later.ID), nil, &lg); code != 200 || len(lg.Bounced) != 1 {
+		t.Fatalf("bounced on the next confirmed = %d %+v", code, lg.Bounced)
+	}
+	b := lg.Bounced[0]
+	if b.Source.ID != ev.ID || len(b.Items) != 1 || b.Items[0].ID != "a1" || b.Items[0].Topic != "Setlijst" {
+		t.Fatalf("bounced group = %+v", b)
+	}
+	if ns := b.Notes["a1"]; len(ns) != 2 || ns[0].Body != "bij de geschrapte" || ns[1].Body != "eerst kiezen" {
+		t.Fatalf("bounced notes = %+v", ns)
+	}
+	// Not on a proposal, nor on the source itself.
+	if code := a.do("GET", "/api/agenda/"+itoa(proposed.ID), nil, &lg); code != 200 || len(lg.Bounced) != 0 {
+		t.Fatalf("bounced on a proposal = %+v", lg.Bounced)
+	}
+	// Taken over on the next agenda: no longer listed apart.
+	if code := a.do("PUT", "/api/agenda/"+itoa(later.ID), map[string]any{"rev": 0, "items": []map[string]any{{"id": "n1", "topic": "setlijst ", "from": ev.ID}}}, &lg); code != 200 || len(lg.Bounced) != 0 {
+		t.Fatalf("after taking it over = %d %+v", code, lg.Bounced)
 	}
 }
 

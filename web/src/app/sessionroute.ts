@@ -17,6 +17,8 @@ export interface Destination {
   podium?:boolean; rev?:number; index?:number; page?:number; section?:number;
   part?:string; panel?:'actions'|'sources'; library?:'open'|'closed';
   scroll?:number; side?:number; panelScroll?:number;
+  /** Podium in Samen: the current chunk and the shared chunk breaks (song/chunks.ts encode). */
+  chunk?:number; chunks?:string;
 }
 export const describe = (d?:Destination) => (d?.view==='slot'||(d?.view==='set'&&d.rev)) ? 'Set · '+((d.index??0)+1) : d?.podium ? 'Podium' : d ? pages[d.view] || details[d.view] : 'Niet beschikbaar';
 export function destination(path:string, search:string): Destination | undefined {

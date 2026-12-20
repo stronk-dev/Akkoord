@@ -133,7 +133,7 @@ self.addEventListener('fetch', e => {
     let key = req;
     const rolePlan = rest === '/api/songroles' && /^\?(?:set|event)=\d+$/.test(url.search);
     if(rest==='/api/practice'&&/^\?today=\d{4}-\d{2}-\d{2}$/.test(url.search))key=url.origin+p;
-    else if ((url.search && !rolePlan && !(rest === '/api/songs' && url.search === '?archived=1')) || rest === '/api/planner') {
+    else if ((url.search && !rolePlan && !(rest === '/api/songs' && (url.search === '?archived=1' || url.search === '?all=1'))) || rest === '/api/planner') {
       const m = rest === '/api/planner' && PLANNER.exec(url.search);
       if (!m) return;
       key = url.origin + p + '?from=' + m[1] + '&to=' + m[2];

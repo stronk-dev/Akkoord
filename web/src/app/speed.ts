@@ -3,7 +3,7 @@
 import { RATES } from '../music/stems.ts';
 import type { Source } from './player.ts';
 
-const audioRates = [...RATES, 1.25, 1.5];
+export const audioRates = [...RATES, 1.25, 1.5];
 const speedLabel = (rate: number) => rate === 1 ? 'Normaal tempo' : Math.round(rate * 100) + '%';
 export function speedPicker(id: 'rSpeed' | 'dkRate' | 'npRate', current: number) {
   const rates = audioRates.includes(current) ? audioRates : [...audioRates, current].sort((a,b) => a-b);

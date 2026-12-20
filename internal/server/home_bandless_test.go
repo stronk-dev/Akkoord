@@ -221,8 +221,13 @@ func TestHomeInNoBand(t *testing.T) {
 	ch, stop := stream(t, v, "vera")
 	defer stop()
 	want(t, k.do("POST", "/api/convs/"+itoa(picked.Conv)+"/messages", map[string]any{"text": "Zaterdag om acht uur."}, nil), 201)
-	if ev, ok := next(t, ch, "changed"); !ok || ev.Topic != "talk" {
-		t.Fatalf("live = %+v %v", ev, ok)
+	// A private message also notifies (K50), so a notices change may come first.
+	lv, ok := next(t, ch, "changed")
+	for ok && lv.Topic == "notices" {
+		lv, ok = next(t, ch, "changed")
+	}
+	if !ok || lv.Topic != "talk" {
+		t.Fatalf("live = %+v %v", lv, ok)
 	}
 
 	// Ik keeps working; the start page shows her card.

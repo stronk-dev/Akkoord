@@ -1,0 +1,8 @@
+Title: Rondje
+Key: Am
+Am  + B3 G0
+C  + B3
+
+[Refrein]
+Am      C
+la la la la

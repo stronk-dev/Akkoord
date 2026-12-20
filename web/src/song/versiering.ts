@@ -7,7 +7,7 @@
 
 import { embell } from '../music/embellish.ts';
 import { instOf } from '../music/instrument.ts';
-import { GRIP, ORN_LINE, metaEnd, ornNotes, ornToken, type OrnNote, type Song } from './parse.ts';
+import { GRIP, ORN_LINE, ORN_MAX, metaEnd, ornNotes, ornToken, type OrnNote, type Song } from './parse.ts';
 import { parseChord } from './chord.ts';
 import type { Grip } from './resolve.ts';
 
@@ -71,10 +71,22 @@ export function setOrn(src: string, sym: string, notes: OrnNote[]): string {
   return out.join('\n');
 }
 
-/** Toggle one suggested note of `sym` in the text. */
+/**
+ * Toggle one suggested note of `sym` in the text. Turning on a third one
+ * changes nothing: a chord carries at most ORN_MAX (the caller says why).
+ */
 export function toggleOrn(src: string, song: Song, sym: string, n: OrnNote): string {
   const have = ornOf(song, sym), on = have.some(o => o.s === n.s && o.f === n.f);
+  if (!on && have.length >= ORN_MAX) return src;
   return setOrn(src, sym, on ? have.filter(o => !(o.s === n.s && o.f === n.f)) : [...have, n]);
 }
 
-export { ornNotes, ornToken };
+/** How a versiering is played from the chord: h (hammer-on, up the neck) or p (pull-off, down). */
+export const ornHow = (e: { d: number }): 'h' | 'p' => (e.d < 0 ? 'p' : 'h');
+
+const SNAAR = ['lage E', 'A', 'D', 'G', 'B', 'hoge e'];
+/** A row title that keeps the chord: "h · B-snaar, fret 2" (never a chord name). */
+export const ornTitle = (e: { s: number; f: number; d: number }) =>
+  `${ornHow(e)} · ${SNAAR[e.s]}-snaar, ${e.f === 0 ? 'los' : `fret ${e.f}`}`;
+
+export { ornNotes, ornToken, ORN_MAX };

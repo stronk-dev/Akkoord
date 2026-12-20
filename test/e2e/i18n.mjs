@@ -219,6 +219,8 @@ try {
     await P.go('/overleg');
     check(await P.until(`const h=[...document.querySelectorAll('#vTalk .tkside h4')].map(e=>e.textContent.trim());return h.includes(${JSON.stringify(c['talk.channels'])})&&h.includes(${JSON.stringify(c['talk.topics'])})&&document.getElementById('tTopics')?.textContent.includes(${JSON.stringify(c['talk.topicsAndProposals'])})`), `${lang}: Overleg side`,
       await P.ev(`return [...document.querySelectorAll('#vTalk .tkside h4')].map(e=>e.textContent.trim())`));
+    // Overleg lands on the Inbox (U99c): open the first channel from the side.
+    await P.ev(`document.querySelector('#vTalk .tkside a.tch[data-conv]:not([data-direct])')?.click()`);
     check(await P.until(`const ta=document.querySelector('#vTalk .cvf textarea');return !!ta&&ta.placeholder.startsWith(${JSON.stringify(c['talk.messageTo'].split('{name}')[0])})&&document.querySelector('#vTalk .cvsend')?.ariaLabel===${JSON.stringify(c['talk.send'])}&&document.querySelector('#vTalk [data-a=people] .lbl')?.textContent.trim()===${JSON.stringify(c['talk.readers'])}`), `${lang}: a channel's header and composer`);
     await shot(P, `${lang}-overleg-1440`);
   }

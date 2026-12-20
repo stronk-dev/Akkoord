@@ -463,8 +463,11 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     if (ly?.classList.contains('ak-ly')) col = sourceCol(shownLyric(ly), col) + Number(row.dataset.offset || 0);
     return go({ kind: 'spot', row: +r, col });
   }
-  /** One sheet edit from elsewhere (a kanttekening): applied, undoable with Ongedaan maken. */
-  return { items, edit: (next: string) => edit(next) };
+  /**
+   * One sheet edit from elsewhere (a kanttekening): applied, undoable with Ongedaan maken.
+   * `quiet`: the caller shows its own undo toast, so the sheet's undo button stays hidden.
+   */
+  return { items, edit: (next: string, quiet = false) => edit(next, undefined, quiet) };
 }
 
 /** Where a bar or section edit leaves the focus: a bar (chord-line row, token) or a header row. */

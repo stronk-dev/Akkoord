@@ -24,10 +24,11 @@
 //   - a badge counts only what needs you (open answers in the planner),
 //     never changes since your last visit;
 //   - when my tier changes (live), the page reloads into the new shape.
-import { $, api, app, esc, on, tier, toast, mascot, type Me, type Tier } from './core.ts';
+import { $, api, app, esc, on, tier, type Me, type Tier } from './core.ts';
 import { icon } from './icons.ts';
+import { askLine } from './askline.ts';
 import { onLive } from './live.ts';
-import { t, tn, locale } from './i18n.ts';
+import { t, locale } from './i18n.ts';
 
 const AS: Partial<Record<Tier, string>> = { lid: 'invite.asLid', invaller: 'invite.asInvaller', aanhang: 'invite.asAanhang' };
 const HINT: Partial<Record<Tier, string>> = { lid: 'tier.lid', invaller: 'tier.invaller', aanhang: 'tier.aanhang' };
@@ -76,23 +77,30 @@ export function agendaTabs(active: 'komend' | 'maand' | 'sets') {
 }
 
 interface BandPlan { events?: Gig[]; availability?: { member: number; day: string; part: string; answer: string }[] }
+/** What asks, in words, for the line's tip: "Repetitie (voorstel), avond". */
+const askWhat = (a: OpenAsk) => `${a.kind === 'optreden' ? t('agenda.gig') : t('agenda.rehearsal')}${a.state !== 'bevestigd' ? ` (${t(a.state === 'optie' ? 'agenda.option' : 'agenda.proposal').toLowerCase()})` : ''}, ${a.part}`;
 /** Agenda's first screen for a lid or invaller: what is next and its set.
- *  Each rehearsal and gig in the coming months with its setlist and, when it
- *  still needs your answer, Kan · Misschien · Kan niet in place. */
+ *  Each rehearsal and gig in the coming months with its setlist. Kom je? is
+ *  answered on the day sheet only (UX §4ad): a row that needs your answer
+ *  says so and opens the day, and one line on top ("Nog jouw antwoord: do
+ *  24, za 26", the same as in Maand) lists those days, one tap each. */
 async function showBandAgenda() {
   const box = $('agWrap');
   if (!box.querySelector('#agList')) box.innerHTML = `${agendaTabs('komend')}<p class="small">${t('common.loading')}</p>`;
   const now = new Date(), to = new Date(now);
   to.setDate(to.getDate() + 120);
   const today = iso(now), target = Number(new URLSearchParams(location.search).get('event'));
-  const r = await api<BandPlan>('GET', `/api/planner?from=${today}&to=${iso(to)}`);
+  const [r, open] = await Promise.all([api<BandPlan>('GET', `/api/planner?from=${today}&to=${iso(to)}`), askBadge()]);
   if (!$('vAgenda').classList.contains('active')) return;
   if (!r.ok) { box.innerHTML = `${agendaTabs('komend')}<p class="small">${t('agenda.unavailable')}</p>`; return }
   const me = app.me?.id ?? 0;
   const mine = new Map((r.j.availability ?? []).filter(a => a.member === me).map(a => [a.day + ' ' + a.part, a.answer]));
+  const asking = new Set(open.map(a => a.day + ' ' + a.part));
   const evs = (r.j.events ?? []).filter(e => e.state !== 'geschrapt' && e.day >= today)
     .sort((a, b) => a.day.localeCompare(b.day) || (PART_ORDER[a.part] ?? 1) - (PART_ORDER[b.part] ?? 1) || (a.start || '').localeCompare(b.start || ''));
-  const asks = evs.filter(e => !mine.has(e.day + ' ' + e.part)).length;
+  // One entry per day for the line, the first part that asks opens.
+  const days = [...new Map(open.map(a => [a.day, a])).values()];
+  const line = askLine(days.map(a => ({ day: a.day, what: open.filter(x => x.day === a.day).map(askWhat).join('; '), href: `/planner/${a.day.slice(0, 7)}?event=${a.event}` })), { head: t('agenda.asksHead'), more: n => t('agenda.asksMore', { n }), locale: locale() });
   const row = (e: Gig) => {
     const kind = e.kind === 'optreden' ? t('agenda.gig') : t('agenda.rehearsal');
     const state = e.state !== 'bevestigd' ? ` · ${t(e.state === 'optie' ? 'agenda.option' : 'agenda.proposal')}` : '';
@@ -101,21 +109,13 @@ async function showBandAgenda() {
     const set = e.setlist ? `<a class="agset" href="/setlijsten/${e.setlist}" data-setlist="${e.setlist}">${icon('list')}<span>${esc(e.setlist_name ? t('agenda.setlistNamed', { name: e.setlist_name }) : t('agenda.setlist'))}</span></a>`
       : e.kind === 'optreden' ? `<span class="small agnoset">${t('agenda.noSet')}</span>` : '';
     const you = ans ? `<span class="small agmine">${t('agenda.youAnswered', { answer: answerWord(ans) })}</span>`
-      : `<div class="agask" data-day="${e.day}" data-part="${esc(e.part)}" role="group" aria-label="${esc(t('agenda.comeAsk'))}"><b>${t('agenda.comeAsk')}</b>${ANSWERS.map(([v, k], i) => `<button type="button" class="sm${i ? '' : ' pri'}" data-ans="${v}">${esc(t(k))}</button>`).join('')}</div>`;
-    return `<li class="gig agrow${e.kind === 'optreden' ? ' aggig' : ''}" data-gig="${e.id}"><a class="agwhen" href="/planner/${e.day.slice(0, 7)}?event=${e.id}"><h3>${esc(kind)}${e.place ? ' · ' + esc(e.place) : ''}</h3><span class="small">${esc(when)}</span></a>${set}${you}</li>`;
+      : asking.has(e.day + ' ' + e.part) ? `<span class="small agopen">${icon('open')} ${t('agenda.yourAnswer')}</span>` : '';
+    return `<li class="gig agrow${e.kind === 'optreden' ? ' aggig' : ''}" data-gig="${e.id}"><a class="agwhen" href="/planner/${e.day.slice(0, 7)}?event=${e.id}"><h3>${esc(kind)}${e.place ? ' · ' + esc(e.place) : ''}</h3><span class="small">${esc(when)}</span>${you}</a>${set}</li>`;
   };
   box.innerHTML = `${agendaTabs('komend')}
     <h2 id="agTitle">${t('agenda.nextTitle')}</h2>
-    ${asks ? `<p class="small" id="agAsks">${icon('open')} ${tn('agenda.asks', asks)}</p>` : ''}
+    ${line ? `<nav class="plask" id="agAsks" aria-label="${esc(t('agenda.asksLabel'))}">${icon('open')} ${line}</nav>` : ''}
     ${evs.length ? `<ul class="gigs" id="agList">${evs.slice(0, 24).map(row).join('')}</ul>` : `<p id="agNone">${t('agenda.nothing')} <a href="/planner">${t('agenda.planInMonth')}</a></p>`}`;
-  box.querySelectorAll<HTMLButtonElement>('.agask [data-ans]').forEach(b => b.onclick = async () => {
-    const g = b.closest<HTMLElement>('.agask')!;
-    g.querySelectorAll('button').forEach(x => x.disabled = true);
-    const res = await api('PUT', '/api/planner/availability', { day: g.dataset.day, part: g.dataset.part, answer: b.dataset.ans }, true);
-    if (!res.ok) { g.querySelectorAll('button').forEach(x => x.disabled = false); toast(t('agenda.answerFailed'), 6000, 'shake'); return }
-    mascot('nod'); toast(t('agenda.answered', { answer: answerWord(b.dataset.ans!) }));
-    void askBadge(); void showBandAgenda();
-  });
   if (target > 0) {
     const selected = box.querySelector<HTMLElement>(`[data-gig="${target}"]`);
     if (selected) { selected.tabIndex = -1; selected.focus({ preventScroll: true }); selected.scrollIntoView({ block: 'center' }) }
@@ -174,20 +174,29 @@ export async function showWait() {
   $('waitWithdraw').onclick = () => leaveCurrent();
 }
 
+/** One day part that needs my answer (store.OpenAsk, the server's one rule). */
+export interface OpenAsk { event: number; day: string; part: string; kind: string; state: string; start?: string }
+let asks: OpenAsk[] = [];
+/** The day parts that need my answer, as the last askBadge read them. */
+export const openAsks = () => asks;
 /** The bar badge (Planner in the rail, Agenda on a phone): the day parts in
  *  the coming 30 days that still need my answer. Only what needs you counts,
- *  never changes since a visit; aanhang are never asked. */
-export async function askBadge() {
+ *  never changes since a visit; aanhang are never asked. Keeps the list for
+ *  Komend's line and the day sheet's Volgende. */
+export async function askBadge(): Promise<OpenAsk[]> {
   const set = (n: number) => { for (const id of ['planBadge', 'gigBadge']) { const b = $(id); b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n) } };
-  if (!app.me || !['lid', 'invaller'].includes(tier())) { set(0); return }
-  const r = await api<{ count: number }>('GET', `/api/planner/open?today=${iso(new Date())}`, undefined, true);
-  if (r.ok) set(r.j.count);
+  if (!app.me || !['lid', 'invaller'].includes(tier())) { set(0); asks = []; return asks }
+  const r = await api<{ count: number; asks?: OpenAsk[] }>('GET', `/api/planner/open?today=${iso(new Date())}`, undefined, true);
+  if (r.ok) { set(r.j.count); asks = r.j.asks ?? [] }
+  return asks;
 }
 
-/** An invaller's Oefenen tab: the leerlijst songs still to learn (shown on a phone only). */
+/** The Oefenen tab of anyone with a leerlijst (an invaller, a new lid): its
+ *  songs still to tick off in the one list (shown on a phone only). Oefenen
+ *  keeps it current while ticking. */
 async function learnBadge() {
   const b = $('learnBadge');
-  if (tier() !== 'invaller') { b.hidden = true; return }
+  if (!['lid', 'invaller'].includes(tier())) { b.hidden = true; return }
   const r = await api<{ items?: { done: boolean }[] }>('GET', '/api/leerlijst', undefined, true);
   const n = r.ok ? (r.j.items ?? []).filter(i => !i.done).length : 0;
   b.hidden = !n; b.textContent = String(n);

@@ -1,4 +1,5 @@
 import { t as tr } from './i18n.ts';
+import { showGone, isGone } from './gone.ts';
 import { previewHtml } from './preview.ts';
 import { loadRegions } from './regions.ts';
 import { pendingShare } from './spaceshare.ts';
@@ -12,7 +13,7 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, homeOnly, load, store, menu, modal } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, homeOnly, menu, modal } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
@@ -30,6 +31,7 @@ import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './over
 import { sceneLive } from './scene.ts';
 import { state as proposalState, decisionLabel, shortWhen, type Thread } from './threads.ts';
 import { avatar } from './avatar.ts';
+import { messageBandmate } from './gesprek.ts';
 import { joinedPleinen, loadPleinen, pleinSide, showPleinen, showPlein, initPleinen } from './pleinen.ts';
 
 interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[]; last_body?: string; last_by?: string; last_member?: number }
@@ -178,22 +180,6 @@ export function showDirectory(main: HTMLElement, r: DirRoute) {
 const redo = () => host && (route.kind === 'bands' || route.kind === 'band') ? showDirectory(host, route) : showTalk();
 
 /** Show the Overleg area for the current URL. */
-const lastKey = () => 'akkoord.overleg.last.' + band();
-/** Where Overleg lands: the channel (or 1-on-1) with the latest unread
- * message, else the one used last on this device, else the only
- * conversation there is, else on a desktop the first channel (0: the list). */
-function landing(desk: boolean): number {
-  const open = chans.filter(c => !c.archived_at), mine = directs.filter(c => !c.archived_at);
-  const unread = [...open.filter(c => (counts?.channels?.[c.id] ?? c.unread) > 0), ...mine.filter(c => (counts?.directs?.[c.id] ?? c.unread) > 0)]
-    .sort((a, b) => (b.last_at || 0) - (a.last_at || 0));
-  if (unread[0]) return unread[0].id;
-  const last = load<number>(lastKey(), 0);
-  if (last && [...open, ...mine].some(c => c.id === last)) return last;
-  // A single conversation (an aanhang's one channel) is the list: open it, on a phone too.
-  if (open.length + mine.length === 1) return (open[0] ?? mine[0]).id;
-  return desk ? open[0]?.id ?? 0 : 0;
-}
-
 export async function showTalk() {
   convCss();
   const v = $('vTalk');
@@ -208,12 +194,11 @@ export async function showTalk() {
   }
   if (!await loadSide()) return;
   if (route.kind === 'home') {
-    // Overleg opens in a conversation (U50): one with unread messages, else
-    // the one used last. On a phone /overleg/kanalen (the back button) is the
-    // channel list itself, and with nothing to land in the list shows.
+    // Overleg always lands on the Inbox (U99c), at every width and for any
+    // number of unread messages: "who wrote to me?" has one answer. On a phone
+    // /overleg/kanalen (the back button) stays the channel list itself.
     const desk = matchMedia('(min-width:701px)').matches;
-    const id = here() === '/overleg/kanalen' && !desk ? 0 : landing(desk);
-    if (id) { history.replaceState(null, '', `/overleg/${id}`); route = { kind: 'conv', id } }
+    if (desk || here() !== '/overleg/kanalen') { history.replaceState(null, '', '/overleg/inbox'); route = { kind: 'inbox' } }
   }
   v.classList.toggle('open', route.kind !== 'home');
   drawSide();
@@ -257,7 +242,7 @@ async function showInbox(main: HTMLElement) {
   let group = query.get('groep') || 'Alles';
   // One row per conversation (U56 #3): the face of who wrote last, the title
   // (bold with a count when unread), the first line of the last message and
-  // when; newest first. Only what this person may read already (the server's
+  // when; unread conversations first, then newest first. Only what this person may read already (the server's
   // lists): a plein gives a dot, never a number, and its preview only once joined.
   type Row = { group: string; title: string; audience: string; path: string; unread: number; dot?: boolean; at: number; by?: string; who?: number; body?: string; icon: string };
   const draw = () => {
@@ -275,7 +260,7 @@ async function showInbox(main: HTMLElement) {
         path:t.recording ? '/opnames/'+t.recording : '/overleg/'+t.id,unread:t.unread,at:t.last_at||0,
         by:t.last_by, who:t.last_member, body:t.last_body, icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
       }))
-    ].sort((a,b)=>b.at-a.at);
+    ].sort((a,b)=>(b.unread?1:0)-(a.unread?1:0) || b.at-a.at);
     const groups = ['Alles','Ongelezen',...new Set(rows.map(r=>r.group))];
     if (!groups.includes(group)) group='Alles';
     filters.innerHTML = groups.map(g=>`<button class="sm" data-group="${g}" aria-pressed="${g===group}">${groupName(g)}</button>`).join('');
@@ -316,7 +301,7 @@ async function showConv(main: HTMLElement, id: number) {
     // Not a channel: a recording's discussion lives on the recording, a band
     // subject thread in the inspector; a shared item's discussion shows here.
     const r = await api<{ conv: Chan }>('GET', `/api/convs/${id}`);
-    if (!r.ok) { main.innerHTML = '<p>Dit gesprek bestaat niet (meer) of is niet voor jou.</p>'; return }
+    if (!r.ok) { if (isGone(r.status)) showGone('conv'); else main.innerHTML = '<p>Laden lukte niet. Controleer je verbinding.</p>'; return }
     if (r.j.conv.recording) { history.replaceState(null, '', `/opnames/${r.j.conv.recording}${location.hash}`); dispatchEvent(new PopStateEvent('popstate')); return }
     if (r.j.conv.plein) { history.replaceState(null, '', `/overleg/plein/${r.j.conv.plein}${location.hash}`); route = { kind: 'plein', id: r.j.conv.plein }; drawSide(); return showPlein(main, r.j.conv.plein, drawSide) }
     if (r.j.conv.scope !== 'space' && r.j.conv.scope !== 'direct') {
@@ -329,7 +314,6 @@ async function showConv(main: HTMLElement, id: number) {
     c = r.j.conv;
   }
   if (c.scope === 'direct') return showDirect(main, c);
-  if (c.kind === 'channel') store(lastKey(), c.id);
   const sp = c.space ? spaces.find(s => s.id === c.space) : undefined;
   const a = aud()[c.scope] ?? aud().band, tips = audTip(), tip = tips[sp ? 'space' : c.scope];
   const arch = tr(c.archived_at ? 'talk.restore' : 'talk.archive');
@@ -344,7 +328,6 @@ async function showConv(main: HTMLElement, id: number) {
 
 // ---------- a 1-on-1 (Gesprekken) ----------
 function showDirect(main: HTMLElement, c: Chan) {
-  store(lastKey(), c.id);
   document.title = `${c.other ?? c.title} · Akkoord`;
   const bands = c.band_space ? `<a class="sm btn" href="/overleg/ruimte/${c.band_space}" id="tToSpace">${icon('space')}<span class="lbl"> Naar de ruimte</span></a>`
     : !c.gone && !c.archived_at && full() ? `<button class="sm" data-a="tobands" data-id="${c.id}" id="tToBands" data-tip="Open een gedeelde ruimte tussen jullie bands; dit gesprek blijft van jullie twee">${icon('space')}<span class="lbl"> Met onze bands verder</span></button>` : '';
@@ -358,7 +341,14 @@ function showDirect(main: HTMLElement, c: Chan) {
 async function showPeople(id: number) {
   const r = await api<Person[]>('GET', `/api/convs/${id}/people`);
   const b = inspector('Wie leest mee');
-  b.innerHTML = r.ok ? `<ul class="ntl">${r.j.map(p => `<li class="row">${esc(p.name)}${p.band ? ` <span class="cvband">${esc(p.band)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="small">Laden lukte niet.</p>';
+  // Bericht (K50): from a bandmate's face, the one-on-one with them (no channel).
+  const dm = (p: Person) => full() && !p.band && p.id !== app.me?.id
+    ? `<button type="button" class="sm" data-dm="${p.id}" aria-label="Bericht aan ${esc(p.name)}">${icon('chat')}<span class="lbl"> Bericht</span></button>` : '';
+  b.innerHTML = r.ok ? `<ul class="ntl">${r.j.map(p => `<li class="row" style="display:flex;align-items:center;gap:8px">${avatar(p, 28)}<span class="grow">${esc(p.name)}${p.band ? ` <span class="cvband">${esc(p.band)}</span>` : ''}</span>${dm(p)}</li>`).join('')}</ul>` : '<p class="small">Laden lukte niet.</p>';
+  b.onclick = e => {
+    const d = (e.target as Element).closest<HTMLElement>('[data-dm]');
+    if (d) { closeInspector(); void messageBandmate(+d.dataset.dm!) }
+  };
 }
 
 // ---------- a new channel ----------
@@ -369,7 +359,7 @@ async function showNew(main: HTMLElement, space: number) {
     <form class="form tkpanel" id="tNew" data-space="${space}">
       <label class="field"><span>Naam</span><input name="title" maxlength="80" required placeholder="bv. Gear, Vervoer, Merch"></label>
       ${space ? '<p class="small">Voor beide bands in deze ruimte.</p>' : `<fieldset class="field"><legend>Wie leest mee</legend><div class="checks">
-        ${([['band', 'De band', 'Leden en invallers'], ['internal', 'Alleen leden', 'Geen invallers'], ['aanhang', 'Band en aanhang', 'Ook fans, partners en crew; geen teksten of kaarten'], ['private', 'Alleen wie ik kies', 'Een klein groepje of één persoon']] as const)
+        ${([['band', 'De band', 'Leden en invallers'], ['internal', 'Alleen leden', 'Geen invallers'], ['aanhang', 'Band en aanhang', 'Ook fans, partners en crew; geen teksten of kaarten'], ['private', 'Alleen wie ik kies', 'Een klein groepje. Voor één bandgenoot: Bericht op diens kaart onder Band → Leden']] as const)
           .map(([v, l, h], i) => `<label class="check"><input type="radio" name="aud" value="${v}"${i ? '' : ' checked'}><span>${l}<span class="small">${h}</span></span></label>`).join('')}</div></fieldset>
         <fieldset class="field" id="tNewPeople" hidden><legend>Wie</legend><div class="checks cols">${others.map(m => `<label class="check"><input type="checkbox" name="p" value="${m.id}"><span>${esc(m.name)}</span></label>`).join('') || '<p class="small">Nog geen andere bandleden.</p>'}</div></fieldset>`}
       <div class="actions"><button class="pri">Maken</button><a class="btn" href="/overleg">Annuleren</a></div></form>`;
@@ -478,10 +468,10 @@ async function showBands(main: HTMLElement) {
       ${pend.length ? `<h3>Verzoeken</h3><ul class="tkcards" id="tConns">${pend.map(x => `<li><span class="grow">${x.incoming ? `<b>${esc(x.from_name)}</b> wil contact (${esc(x.by)})` : `Gevraagd aan <b>${esc(x.to_name)}</b>`}${x.note ? `<br><span class="small">${esc(x.note)}</span>` : ''}</span>
         ${x.incoming ? `<span class="acts"><button class="sm pri" data-a="decide" data-id="${x.id}" data-accept="1">Accepteren</button><button class="sm" data-a="decide" data-id="${x.id}" data-accept="0">Afwijzen</button></span>` : ''}</li>`).join('')}</ul>` : ''}
       <h3>Bandgids</h3>
-      <p class="small">Bands op deze server die zichzelf vermelden. Na een geaccepteerd verzoek krijgen jullie samen een ruimte. Nooit deelt Akkoord iets vanzelf.</p>
+      <p class="small">Bands op deze server die zichzelf vermelden. Tik een naam voor hun pagina. Volgen is privé: je hoort het als ze iets nieuws uitbrengen. Na een geaccepteerd contactverzoek krijgen jullie samen een ruimte. Nooit deelt Akkoord iets vanzelf.</p>
       ${badgeKeys.length ? `<div class="tkfilter" id="tDirFilter"><label><input type="checkbox" data-a="dirsort"${dirSort ? ' checked' : ''}> Officieel eerst</label>
         <label>Badge <select data-a="dirbadge"><option value="">Alle bands</option>${badgeKeys.map(([k, l]) => `<option value="${esc(k)}"${dirBadge === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>` : ''}
-      <div id="dirViews"></div><ul class="tkcards" id="tDir">${shown.map(p => `<li data-band="${p.band}"${p.contact ? ' data-contact="1"' : ''}><span class="grow"><b>${esc(p.name)}</b> ${badgePills(p.badges)} ${p.contact ? `<span class="small"><b>Contact met beheer</b>: de beheerders van deze server</span>` : `<span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>`}${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span><span class="acts">${act(p)}${p.contact ? '' : `<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="Blokkeren" data-tip="Blokkeren">${icon('block')}</button>`}</span></li>`).join('') || '<li class="small">Nog geen andere bands in de gids.</li>'}</ul>
+      <div id="dirViews"></div><ul class="tkcards" id="tDir">${shown.map(p => `<li data-band="${p.band}"${p.contact ? ' data-contact="1"' : ''}><span class="grow"><a class="tknsb" href="/scene/bands/${p.band}"><b>${esc(p.name)}</b></a> ${badgePills(p.badges)} ${p.contact ? `<span class="small"><b>Contact met beheer</b>: de beheerders van deze server</span>` : `<span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>`}${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span><span class="acts">${p.contact ? '' : followButton('band', p.band, !!p.followed, p.name)}${act(p)}${p.contact ? '' : `<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="Blokkeren" data-tip="Blokkeren">${icon('block')}</button>`}</span></li>`).join('') || '<li class="small">Nog geen andere bands in de gids.</li>'}</ul>
       <h3>Onze vermelding</h3><p class="small" id="tDirProfile">Hoe jullie in de bandgids staan, zet je onder <a href="/band/bandpagina#bandgids" id="tDirLink">Band → Bandpagina → Gevonden worden</a>, naast de rest van wat anderen van de band zien.</p>
       ${blocks.length ? `<h3>Geblokkeerd</h3><ul class="tkcards">${blocks.map(x => `<li><span class="grow">${esc(x.name)}</span><span class="acts"><button class="sm" data-a="unblock" data-band="${x.band}">Deblokkeren</button></span></li>`).join('')}</ul>` : ''}
     </div>`;
@@ -782,7 +772,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   } as Record<string, string>)[(n.what || '').split(':')[0]] || 'Je taak is gewijzigd.',
   mention: n => `<b>${esc(n.by)}</b> noemde je in ${esc(n.conv_title || 'een gesprek')}`,
   reply: n => `<b>${esc(n.by)}</b> antwoordde je in ${esc(n.conv_title || 'een gesprek')}`,
-  dm: n => `<b>${esc(n.by)}</b> stuurde je een bericht${n.conv_title ? ` in ${esc(n.conv_title)}` : ''}`,
+  dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || 'Iemand')}</b>${band ? ` · ${esc(band)}` : ''} stuurde je ${(n.count ?? 1) > 1 ? `${n.count} berichten` : 'een bericht'}` },
   event: n => `<b>${n.event_kind === 'optreden' ? 'Het optreden' : n.event_kind === 'repetitie' ? 'De repetitie' : 'De afspraak'} van ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}${n.by ? ` door ${esc(n.by)}` : ''}`,
   share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} deelde iets in ${esc(n.space_name || n.conv_title || 'een ruimte')}`,
   connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? 'is nu met jullie verbonden' : n.state === 'declined' ? 'wil (nu) geen contact' : 'wil contact met jullie band'}`,
@@ -859,7 +849,21 @@ NOTICE_TEXT['scene-inval'] = n => ({
   found: `${esc(n.band)}: er is al iemand gevonden voor ${ivDay(n)}, dank je`,
   closed: `${esc(n.band)}: de invalvraag voor ${ivDay(n)} is niet meer nodig`,
 } as Record<string, string>)[n.what ?? ''] ?? `Invalvraag van ${esc(n.band)}`;
-const NOTICE_ICON: Record<string, string> = { reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', leerlijst: 'list' };
+// The server calls its admins (server/opsnotices.go): the same words as the push. n.band is the disk or the machine.
+const OPS_DISK: Record<string, string> = { db: 'de database', recordings: 'de opnames', media: "de foto's en video's" };
+NOTICE_TEXT['scene-server'] = n => {
+  const c = n.count ?? 1;
+  switch (n.what) {
+    case 'requests': return `<b>Beheer</b>: ${c === 1 ? '1 bandaanvraag wacht' : `${c} bandaanvragen wachten`} op je besluit`;
+    case 'reports': return `<b>Beheer</b>: ${c === 1 ? '1 melding wacht' : `${c} meldingen wachten`} op beoordeling`;
+    case 'backup_none': return '<b>Beheer</b>: er is geen back-up ingesteld';
+    case 'backup_stale': return '<b>Beheer</b>: de back-up is te oud, kijk of hij nog draait';
+    case 'disk': return `<b>Beheer</b>: de schijf van ${esc(OPS_DISK[n.band ?? ''] ?? 'een opslag')} is bijna vol`;
+    case 'machine': return `<b>Beheer</b>: ${esc(n.band || 'een machine')} is offline`;
+  }
+  return '<b>Beheer</b>: de server vraagt iets van je';
+};
+const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', leerlijst: 'list' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

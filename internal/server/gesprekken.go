@@ -18,10 +18,39 @@ import (
 //
 //	GET  /api/gesprekken               my 1-on-1s, newest first (each as a conversation: other, unread, last)
 //	POST /api/gesprekken/{id}/bands    "Met onze bands verder": open (or use) a space between our bands → {space, conv}
+//	POST /api/members/{id}/gesprek    Bericht: open (or find) the 1-on-1 with a bandmate → {conv}
 
 func (s *server) gesprekRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/gesprekken", s.auth(s.listGesprekken))
 	mux.Handle("POST /api/gesprekken/{id}/bands", s.auth(s.gesprekBands))
+	mux.Handle("POST /api/members/{id}/gesprek", s.auth(s.gesprekBandmate))
+}
+
+// gesprekBandmate: Bericht on a bandmate's card or face. The Gesprek opens
+// without a message and without a channel; it reaches the other once
+// something is written (store.DirectWithBandmate).
+func (s *server) gesprekBandmate(w http.ResponseWriter, r *http.Request) {
+	to, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || to <= 0 {
+		writeErr(w, http.StatusBadRequest, "bad member")
+		return
+	}
+	conv, err := s.st.DirectWithBandmate(r.Context(), member(r), to)
+	switch {
+	case errors.Is(err, store.ErrBlocked):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "blocked", "message": "Je hebt deze persoon geblokkeerd. Deblokkeren kan onder Ik → Instellingen → Privacy."})
+		return
+	case errors.Is(err, store.ErrForbidden):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "for band members", "message": "Een bericht met z'n tweeën kan tussen leden en invallers van de band."})
+		return
+	case errors.Is(err, store.ErrBadChoice):
+		writeErr(w, http.StatusBadRequest, "that is you")
+		return
+	case err != nil:
+		storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conv": conv})
 }
 
 func (s *server) listGesprekken(w http.ResponseWriter, r *http.Request) {

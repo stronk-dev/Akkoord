@@ -7,7 +7,7 @@ const ids = (g: ReturnType<typeof songGroups>) => g.map(x => `${x.id}: ${x.acts.
 test('the row menu starts with status, then Spelen, the loop steps, share and manage', () => {
   const g = songGroups('row', { lid: true, plays: playsFrom(['gitaar']), status: 'suggestie' });
   assert.deepEqual(ids(g), [
-    'status: st:suggestie st:uitzoeken st:oefenen st:klaar',
+    'status: st:suggestie st:uitzoeken st:oefenen st:klaar st:nietmeer',
     'play: stage setlist print',
     'prepare: edit sources fill roles',
     'practise: along practice learn train tune',
