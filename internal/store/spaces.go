@@ -473,6 +473,8 @@ type Profile struct {
 	// "beheer"), in the directory as "Contact met beheer" even unlisted.
 	Badges  []Badge `json:"badges,omitempty"`
 	Contact bool    `json:"contact,omitempty"`
+	// Directory only: the viewer follows this band (Volgen, private; set by the server).
+	Followed bool `json:"followed,omitempty"`
 }
 
 // sharesPerson: is someone an active member of both bands? (Then each band

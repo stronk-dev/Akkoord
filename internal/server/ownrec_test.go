@@ -252,6 +252,19 @@ func TestBandlessAccountKeepsOwnRecordings(t *testing.T) {
 	var me struct{ Account int64 }
 	want(t, joris.do("GET", "/api/me", nil, &me), 200)
 	want(t, joris.do("POST", "/api/band/leave", nil, nil), 200)
+	// In no band the place is there before anything is in it, and a recording can be added (the account's own).
+	var empty struct{ Own *store.OwnSummary }
+	want(t, joris.do("GET", "/api/me/overzicht", nil, &empty), 200)
+	if empty.Own == nil || empty.Own.Recordings != 0 {
+		t.Fatalf("bandless overzicht before anything = %+v", empty.Own)
+	}
+	added := cardUpload(t, joris, "Thuis opgenomen", fakeMP3(600))
+	var card struct{ Recordings []cardRecView }
+	want(t, joris.do("GET", "/api/me/opnames", nil, &card), 200)
+	if len(card.Recordings) != 1 || card.Recordings[0].ID != added.ID {
+		t.Fatalf("bandless card recordings = %+v", card.Recordings)
+	}
+	want(t, joris.do("DELETE", "/api/me/opnames/"+itoa(added.ID), nil, nil), 204)
 	res, err := st.DB.Exec(`INSERT INTO recordings(workspace_id, owner_account, name, day, size, received, state, visibility, ext, mime)
 		VALUES (NULL, ?, 'Solo', '2026-12-01', 10, 10, 'draft', 'private', 'mp3', 'audio/mpeg')`, me.Account)
 	if err != nil {

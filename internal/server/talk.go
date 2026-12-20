@@ -914,8 +914,7 @@ func (s *server) closeProposal(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// retire=1: the band decided against a proposed song; it goes to Niet meer.
-	t, err := s.st.CloseProposal(r.Context(), member(r), id, r.URL.Query().Get("retire") == "1")
+	t, err := s.st.CloseProposal(r.Context(), member(r), id)
 	if errors.Is(err, store.ErrConflict) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "closed", "current": t})
 		return

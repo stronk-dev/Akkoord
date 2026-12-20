@@ -5,6 +5,7 @@
 // up). Kees sees what he owes in Ik → Wie betaalde wat and records a
 // Betaling; Sanne confirms it (klopt). Lars's band lowers its red flag and
 // Lars sees the flag with the suggested payment, which fills in a Betaling.
+// Lars adds strings and a cab from Ik → Wie betaalde wat, at no event (J36).
 // Piet (Koperkapel, not at the jam) sees no Kosten and gets a 404.
 // usage: node test/e2e/wbw.mjs <baseURL> <newWolven> <newKoperkapel> <directWolven> <directKoperkapel> <directKoperkapel> <bin> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
@@ -126,6 +127,32 @@ try {
   if (SHOTS) { await sleep(200); await L.shot(`${SHOTS}/wbw-overview.png`) }
   await L.click('#wbwRed [data-w=fill]');
   check(await L.until(`return document.querySelector('#wbwPayForm [name=amount]')?.value==='8,00'&&document.querySelector('#wbwPayForm [name=dir]:checked')?.value==='1'`), 'red flag: offers the Betaling, filled in');
+
+  // ---------- Lars: a cost at no event, from Ik (J36) ----------
+  // Strings and a cab for Joris and himself: the event's Uitgave form in Ik → Wie betaalde wat, the evening optional.
+  for (const [w, h] of [[390, 844], [1280, 1500]]) {
+    await L.size(w, h);
+    await L.go(`/b/${W}/ik/wiebetaaldwat`);
+    check(await L.until(`return !document.getElementById('wbwAdd')?.hidden&&!!document.querySelector('#wbwAdd [data-w=new]')`, 10000), `Lars ${w}: Ik → Wie betaalde wat offers Uitgave toevoegen`);
+    if (SHOTS) { await L.ev(`document.getElementById('wbwAdd').scrollIntoView()`); await L.shot(`${SHOTS}/wbw-ik-add-${w}.png`) }
+  }
+  await L.click('#wbwAdd [data-w=new]');
+  check(await L.until(`return !!document.querySelector('#wbwAdd .wbwform [name=ev]')&&document.querySelector('#wbwAdd [name=ev]').value==='0'&&!!document.querySelector('#wbwAdd [name=day]')`), 'form: Geen avond by default, with a date');
+  const opts = await L.ev(`return [...document.querySelectorAll('#wbwAdd [name=ev] option')].map(o=>o.value)`);
+  check(opts.includes(String(ev.id)), 'form: the band\'s evenings to pick from', opts);
+  const free = await L.ev(`return [...document.querySelectorAll('#wbwAdd [data-p]')].map(li=>+li.dataset.p).sort((a,b)=>a-b).join(',')`);
+  check(free === [lars, joris].sort((a, b) => a - b).join(','), 'form, no evening: the band\'s own people', free);
+  await L.type('#wbwAdd [name=description]', 'Snaren en een taxi');
+  await L.type('#wbwAdd [name=amount]', '30');
+  // Picking the jam brings its players; back to Geen avond keeps what was typed.
+  await L.ev(`const s=document.querySelector('#wbwAdd [name=ev]');s.value='${ev.id}';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await L.until(`return document.querySelectorAll('#wbwAdd [data-p]').length===4&&!document.querySelector('#wbwAdd [name=day]')&&document.querySelector('#wbwAdd [name=description]').value==='Snaren en een taxi'`), 'form: at the jam, its players too, what was typed stays');
+  await L.ev(`const s=document.querySelector('#wbwAdd [name=ev]');s.value='0';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await L.until(`return document.querySelectorAll('#wbwAdd [data-p]').length===2&&!!document.querySelector('#wbwAdd [name=day]')`), 'form: back to Geen avond');
+  await L.ev(`document.querySelector('#wbwAdd .wbwform').requestSubmit()`);
+  check(await L.until(`return !document.querySelector('#wbwAdd .wbwform')&&[...document.querySelectorAll('#wbwList .wbwx')].some(x=>x.textContent.includes('Snaren en een taxi')&&x.textContent.includes('De Wolven'))`, 10000), 'saved: in Ik\'s list, with its day and band');
+  const jo = (await call(J, 'GET', '/api/wbw')).j?.overview;
+  check(jo?.expenses.some(x => x.description === 'Snaren en een taxi' && !x.event && x.mine === -1500), 'Joris: his € 15,00 share, at no event', jo?.expenses);
 
   // ---------- Piet was not there ----------
   check((await call(P, 'GET', `/api/wbw/events/${ev.id}`)).status === 404, 'Piet (not at the jam): 404 on the event\'s costs');

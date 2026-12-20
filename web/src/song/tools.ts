@@ -8,9 +8,7 @@
 // The first tools: Maatstrepen hier (bars from the text's times or counted,
 // barlines.ts, never on a sung line), Wissen (chord rows or bar lines),
 // Transponeren hier (half steps for that part only) and Uitlijnen (opens the
-// existing line view; it has no changes of its own). Tab invoegen (A10) has
-// no changes either: it places a staff under the tapped row (tabinsert.ts)
-// and opens the tab editor on it.
+// existing line view; it has no changes of its own).
 
 import { headRow, lineKinds, parseSong, rowOf, type Song } from './parse.ts';
 import { pairRows, tabOptions, transposeRows } from './edit.ts';
@@ -18,7 +16,7 @@ import { fmtSteps, isBarMark, prefersFlats, tokenize, transposeKey } from './cho
 import { transposeTabLines } from './tabs.ts';
 import { buildProposal, type Change, type Scope } from './proposal.ts';
 
-export type ToolId = 'bars' | 'erase' | 'transpose' | 'align' | 'tab';
+export type ToolId = 'bars' | 'erase' | 'transpose' | 'align';
 /** Wissen takes away the chord rows (with their bar lines) or only the bar lines. */
 export type EraseWhat = 'chords' | 'bars';
 
@@ -32,14 +30,10 @@ export interface Spot {
 }
 
 /** What a tool gives: changes for the proposal, or a reason why there are none. */
-export interface ToolResult {
-  changes: Change[]; note?: string;
-  /** A staff that does not divide evenly into bars: the row to open the tab editor on (the hand-off to P32's editor). */
-  tabEditor?: number;
-}
+export interface ToolResult { changes: Change[]; note?: string }
 
 export const TOOL_NAME: Record<ToolId, string> = {
-  bars: 'Maatstrepen hier', erase: 'Wissen', transpose: 'Transponeren hier', align: 'Uitlijnen', tab: 'Tab invoegen',
+  bars: 'Maatstrepen hier', erase: 'Wissen', transpose: 'Transponeren hier', align: 'Uitlijnen',
 };
 
 /** Sections by their first row (a repeated section shares its header): [start, end) per section index. */
@@ -101,7 +95,6 @@ export function barsHere(src: string, spot: Spot): ToolResult {
   const bars = p.changes.filter(c => c.kind === 'bars');
   if (!bars.length) {
     const kept = p.kept.find(k => k.row >= spot.rows[0] && k.row < spot.rows[1]);
-    if (spot.kind === 'tab' && kept && /tab-editor/.test(kept.why)) return { changes: [], note: 'Deze tab deelt niet gelijk op in maten. Deel hem in de tab-editor in.', tabEditor: spot.rows[0] };
     return { changes: [], note: kept ? `Laten staan: ${kept.why}.` : 'Hier staat geen akkoordregel zonder zang.' };
   }
   const field = p.changes.filter(c => c.kind === 'field' && c.id === 'field:time');
@@ -185,7 +178,7 @@ export function alignRow(src: string, spot: Spot): { row: number } | { note: str
 }
 
 /** Run a tool that makes changes on a spot. */
-export function runTool(src: string, spot: Spot, tool: Exclude<ToolId, 'align' | 'tab'>, o: { erase?: EraseWhat; semis?: number } = {}): ToolResult {
+export function runTool(src: string, spot: Spot, tool: Exclude<ToolId, 'align'>, o: { erase?: EraseWhat; semis?: number } = {}): ToolResult {
   if (tool === 'bars') return barsHere(src, spot);
   if (tool === 'erase') return eraseHere(src, spot, o.erase ?? 'chords');
   return transposeHere(src, spot, o.semis ?? 1);

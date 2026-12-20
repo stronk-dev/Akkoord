@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net/http"
@@ -198,17 +197,13 @@ func (h *hub) add(c *liveConn) bool {
 		return false
 	}
 	h.conns[c] = struct{}{}
-	if c.ws != 0 { // a page in no band (tier geen) hears only its account: no band, no presence
-		index(h.byWS, c.ws, c)
-		index(h.byMember, c.pres.Member, c)
-	}
+	index(h.byWS, c.ws, c)
+	index(h.byMember, c.pres.Member, c)
 	if c.acct != 0 {
 		index(h.byAcct, c.acct, c)
 	}
 	for id := range c.mine {
-		if id != 0 {
-			index(h.byMine, id, c)
-		}
+		index(h.byMine, id, c)
 	}
 	if c.sess != "" {
 		h.bySess[c.sess]++
@@ -222,17 +217,13 @@ func (h *hub) drop(c *liveConn) bool {
 		return false
 	}
 	delete(h.conns, c)
-	if c.ws != 0 {
-		unindex(h.byWS, c.ws, c)
-		unindex(h.byMember, c.pres.Member, c)
-	}
+	unindex(h.byWS, c.ws, c)
+	unindex(h.byMember, c.pres.Member, c)
 	if c.acct != 0 {
 		unindex(h.byAcct, c.acct, c)
 	}
 	for id := range c.mine {
-		if id != 0 {
-			unindex(h.byMine, id, c)
-		}
+		unindex(h.byMine, id, c)
 	}
 	if c.sess != "" {
 		if h.bySess[c.sess]--; h.bySess[c.sess] <= 0 {
@@ -285,10 +276,6 @@ func (h *hub) leave(c *liveConn) {
 	was := h.drop(c)
 	if c.expire != nil {
 		c.expire.Stop()
-	}
-	if c.ws == 0 { // in no band: nobody saw this page
-		h.mu.Unlock()
-		return
 	}
 	mark := was && c.shown(now, h.awayMax)
 	for o := range h.byMember[c.pres.Member] {
@@ -607,7 +594,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 	defer s.streams.leave(c)
 
 	// Revocation could have raced initial authentication and registration.
-	if _, err := s.st.SessionMember(r.Context(), sessionToken(r)); err != nil && !errors.Is(err, store.ErrNoMembership) {
+	if _, err := s.st.SessionMember(r.Context(), sessionToken(r)); err != nil {
 		writeErr(w, 401, "not logged in")
 		return
 	}
@@ -618,9 +605,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprintf(w, "retry: %d\n\n", liveRetry(s.streams.count()).Milliseconds())
 	fl.Flush()
-	if c.ws != 0 {
-		s.streams.presence(c.ws)
-	}
+	s.streams.presence(c.ws)
 
 	beat := time.NewTicker(liveHeartbeat)
 	defer beat.Stop()

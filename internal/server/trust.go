@@ -318,18 +318,12 @@ func (s *server) sendContact(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}
-		req.To, cardName = hat.ID, c.Name // hat.ID 0: the holder is in no band (the person: c.Acct)
+		req.To, cardName = hat.ID, c.Name
 	} else if !s.st.KnowsMember(ctx, m.Account, req.To) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	var to int64
-	var err error
-	if req.To == 0 && cardName != "" {
-		to, _ = s.st.CardAccount(ctx, req.Card)
-	} else {
-		_, to, _, err = s.st.MemberLabel(ctx, req.To)
-	}
+	_, to, _, err := s.st.MemberLabel(ctx, req.To)
 	if err != nil || to == 0 {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
@@ -364,7 +358,7 @@ func (s *server) sendContact(w http.ResponseWriter, r *http.Request) {
 	}
 	var c store.Contact
 	if cardName != "" {
-		c, err = s.st.CreateCardContact(ctx, m, req.To, to, cardName, text, deliver)
+		c, err = s.st.CreateCardContact(ctx, m, req.To, cardName, text, deliver)
 	} else {
 		c, err = s.st.CreateContact(ctx, m, req.To, text, deliver)
 	}

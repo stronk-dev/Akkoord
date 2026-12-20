@@ -617,9 +617,7 @@ func (s *server) prikAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, m := r.Context(), member(r)
-	// Answering is the person's own (the post is theirs), also in the home
-	// without a band: the same rule as reacting, not a band's Interesse.
-	if c := s.prikMay(ctx, m, "react"); !c.OK {
+	if c := s.prikMay(ctx, m, "interest"); !c.OK {
 		prikRefused(w, c)
 		return
 	}

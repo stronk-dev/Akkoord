@@ -547,10 +547,9 @@ func (s *server) pleinCardRef(r *http.Request, in cardIn) (json.RawMessage, bool
 		}
 		pc.Promo = in.Promo
 	case "event":
-		// The public agenda's rule (store.PromoGig): a bevestigd gig of the band.
-		ev, err := s.st.PromoGig(ctx, ws, in.ID)
-		if err != nil || ev.Cancelled {
-			return nil, false, http.StatusBadRequest, errors.New("Alleen bevestigde optredens van je band.")
+		ev, err := s.st.Event(ctx, ws, in.ID)
+		if err != nil || ev.Kind != "optreden" {
+			return nil, false, http.StatusBadRequest, errors.New("Alleen optredens van je band.")
 		}
 		pc.Promo = true
 	default:
@@ -568,9 +567,7 @@ func newSeed() string {
 // pleinCardOut: a card in a plein, for any viewer of it. A song: title,
 // artist, key, capo and a scat view; never its text. A take: title, day,
 // length and a plein-scoped audio stream, while it stays in the hub. A gig:
-// what the public agenda shows of it (store.PromoGig): date, part, time and
-// the band's region, "cancelled" once geschrapt, gone once it is no longer
-// bevestigd; never the planner place, the band's notes or an RSVP.
+// date, time, place and kind; never the band's notes, never an RSVP.
 func (s *server) pleinCardOut(r *http.Request, c store.Conv, msgID int64, raw json.RawMessage) map[string]any {
 	ctx, m := r.Context(), member(r)
 	var pc pleinCard
@@ -603,17 +600,11 @@ func (s *server) pleinCardOut(r *http.Request, c store.Conv, msgID int64, raw js
 		}
 		out["wave"] = miniWave(rec, 0, rec.Duration)
 	case "event":
-		ev, err := s.st.PromoGig(ctx, pc.Band, pc.ID)
-		if err != nil {
+		ev, err := s.st.Event(ctx, pc.Band, pc.ID)
+		if err != nil || ev.Kind != "optreden" {
 			return gone(pc.Kind)
 		}
-		out["event_kind"], out["day"], out["part"], out["start"] = "optreden", ev.Day, partLabel[ev.Part], ev.Start
-		if _, name := shownRegion(ev.Region); name != "" {
-			out["region"] = name
-		}
-		if ev.Cancelled {
-			out["cancelled"] = true
-		}
+		out["event_kind"], out["day"], out["part"], out["start"], out["place"] = ev.Kind, ev.Day, partLabel[ev.Part], ev.Start, ev.Place
 	default:
 		return gone(pc.Kind)
 	}

@@ -3,7 +3,6 @@ package server
 import (
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -14,8 +13,7 @@ import (
 //
 //   - a newcomer, for the first 14 days in a band they did not start: the
 //     week-1 jobs as steps of the band's loop (UX, *The band's way of
-//     working*): the next rehearsal or gig that needs their answer (it opens
-//     the day sheet, where Kom je? is answered; Oefenen, together),
+//     working*): answer the planner for the next rehearsal (Oefenen, together),
 //     the set for the next gig (Spelen), the last rehearsal to hear back
 //     (Terugluisteren), and the roles row (startNoRoles). What to learn is the
 //     Leren voor tile when the person has a leerlijst: it stays its own tile
@@ -32,6 +30,12 @@ const (
 	newcomerDays = 14
 	founderDays  = 30
 )
+
+// startAvail: a planner answer given in place (PUT /api/planner/availability).
+type startAvail struct {
+	Day  string `json:"day"`
+	Part string `json:"part"`
+}
 
 type startBegin struct {
 	Kind string      `json:"kind"` // newcomer | founder
@@ -74,21 +78,15 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 	case !f.Founder && now.Sub(f.Joined) < newcomerDays*24*time.Hour && store.Full(f.Tier):
 		begin = &startBegin{Kind: "newcomer", Slug: b.Slug, Band: b.Name, Rows: []startTodo{}}
 		if a := f.Ask; a != nil {
-			// Kom je? is answered on the day sheet only (UX §4ad): the row
-			// points there, where the newcomer sees what it is and who comes.
 			what := "Repetitie"
-			if a.Kind == "optreden" {
-				what = "Optreden"
-			}
-			hint := []string{"Kom je?"}
 			if a.State == "voorstel" || a.State == "optie" {
-				hint = append(hint, a.State)
+				what = "Voorstel voor een repetitie"
 			}
 			if a.Start != "" {
-				hint = append(hint, a.Start)
+				what += " " + a.Start
 			}
-			add(startTodo{Kind: "begin_planner", Icon: "calendar", Title: what + " " + dayNL(a.Day, now) + " · nog jouw antwoord", Hint: strings.Join(hint, " · "),
-				Href: fmt.Sprintf("/planner/%s?event=%d", a.Day[:min(7, len(a.Day))], a.Event)})
+			add(startTodo{Kind: "begin_planner", Icon: "calendar", Title: "Kun je op " + dayNL(a.Day, now) + "?", Hint: what + " · wacht op je antwoord",
+				Href: fmt.Sprintf("/planner/%s?event=%d", a.Day[:min(7, len(a.Day))], a.Event), Avail: &startAvail{a.Day, a.Part}})
 		}
 		if g := f.Gig; g != nil && !g.Seen {
 			hint := g.Name
