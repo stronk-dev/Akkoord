@@ -508,17 +508,26 @@ try {
     await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
     await p.go('/liedjes/' + id);
     check(await p.until(`return !!${header('Refrein')}`, 6000), `B12 ${vp}: the sheet is drawn`);
-    await sleep(800); // the song has settled (a late reload puts the caret back at the top)
     await hidePal();
+    // A slow network: the song's GET takes 2.5 s, and a bandmate adds a line above meanwhile. The
+    // late load lands after the editor opened at the line: the caret stays on it (rows shifted).
+    await p.ev(`window.__slow=0;if(!window.__fetch0){window.__fetch0=window.fetch;window.fetch=async(u,o)=>{if(window.__slowOn&&(!o||!o.method||o.method==='GET')&&new RegExp('/api/songs/${id}$').test(String(u))){window.__slow++;await new Promise(r=>setTimeout(r,2500))}return window.__fetch0(u,o)}}
+      window.__slowOn=true;
+      const d=await (await window.__fetch0('/api/songs/${id}')).json();
+      const body=d.body.replace('[Couplet 1]\\n','[Couplet 1]\\nNieuw ${vp}\\n');
+      const r=await window.__fetch0('/api/songs/${id}',{method:'PUT',headers:{'X-Akkoord':'1','X-Akkoord-Client':'elders','Content-Type':'application/json'},body:JSON.stringify({body,base:d.rev})});if(!r.ok)throw Error('put '+r.status);
+      document.dispatchEvent(new Event('visibilitychange'))`);
     let q = await at(lyric('alles wat er komt'), 6);
     await penHold(q.x, q.y);
     check(await pickItem('Regel aanpassen'), `B12 ${vp}: a pen long press on a line offers Regel aanpassen`, await p.ev(`return [...document.querySelectorAll('.ctx .mi-l')].map(b=>b.firstChild?.textContent)`));
     let c = await p.until(`const r=(()=>{${caret}})();return r.open&&r.focus&&r`, 3000);
     check(c && c.line === 'alles wat er komt' && c.col === 0 && c.seen, `B12 ${vp}: the editor opens with the caret at the start of that line, in view`, c);
+    c = await p.until(`const r=(()=>{${caret}})();return document.getElementById('src').value.includes('Nieuw ${vp}')&&r`, 8000);
+    check(c && c.line === 'alles wat er komt' && c.col === 0 && c.seen && await p.ev('return window.__slow') > 0, `B12 ${vp}: a slow song load with a line added above lands after it, and the caret stays on that line, in view`, { c, slow: await p.ev('return window.__slow') });
+    await p.ev('window.__slowOn=false');
     await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
     await p.go('/liedjes/' + id);
     await p.until(`return !!${header('Refrein')}`, 6000);
-    await sleep(800);
     await hidePal();
     q = await at(chordG);
     await penHold(q.x, q.y);
