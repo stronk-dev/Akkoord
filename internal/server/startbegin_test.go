@@ -192,8 +192,9 @@ func TestStartBegin(t *testing.T) {
 	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Drie dingen om mee te beginnen." {
 		t.Fatalf("newcomer Kop = %+v", v.Kop)
 	}
-	if v.BandState == nil || len(v.BandState.Lines) < 2 {
-		t.Fatalf("no roles yet: Zo staat de band ervoor = %s", raw)
+	// The band has a song: Muziek maken says how the band stands (U96b), no Zo staat de band ervoor beside it.
+	if v.BandState != nil || !strings.Contains(raw, `"id":"loop"`) {
+		t.Fatalf("newcomer: the loop replaces Zo staat de band ervoor = %s", raw)
 	}
 	if v, _ := startOf(t, sanne, slug); beginOf(t, v) != "" {
 		t.Fatalf("someone joined: the founder's rows are done, got %s", beginOf(t, v))

@@ -14,7 +14,7 @@ export interface LoopGig { day: string; set?: string; set_id?: number; klaar: nu
 export interface LoopStep { id: string; count: number; unit: string; hint: string; href: string; label: string; songs: LoopSong[]; more?: number; mine?: boolean; gig?: LoopGig }
 export interface LoopNext { step: string; title: string; line?: string; href: string; label: string; waits?: boolean }
 export interface LoopCalm { key: string; title: string; line?: string; href?: string; label?: string }
-export interface Loop { slug: string; band: string; mode: 'full' | 'invaller' | 'explain' | 'ghost'; multi?: boolean; steps: LoopStep[]; next?: LoopNext; calm?: LoopCalm }
+export interface Loop { slug: string; band: string; mode: 'full' | 'invaller' | 'explain' | 'ghost'; multi?: boolean; alts?: Loop[]; steps: LoopStep[]; next?: LoopNext; calm?: LoopCalm }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 export const STEP_NAME: Record<string, string> = { kiezen: 'Kiezen', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar', spelen: 'Spelen', terug: 'Terugluisteren' };
@@ -68,8 +68,8 @@ function back(l: Loop): string {
 
 export interface SpoorOpts { badge?: string; attrs?: string; id?: string }
 
-/** The tile. Every station, count, song and the call-out is one link to its home. */
-export function spoor(l: Loop, o: SpoorOpts = {}): string {
+/** One band's view: the call-out, the line and the return. */
+function view(l: Loop, shown: boolean): string {
   const n = l.steps.length, ghost = l.mode === 'ghost', ids = l.steps.map(s => s.id);
   const you = l.next?.step;
   const oi = ids.indexOf('oefenen'), ki = ids.indexOf('klaar');
@@ -84,14 +84,40 @@ export function spoor(l: Loop, o: SpoorOpts = {}): string {
       ${A(l, s.href, `<b class="lpn">${count}</b><span class="lpnm">${name}</span>`, 'lpname', ` title="${esc(s.label)}" aria-label="${esc(`${STEP_NAME[s.id]}, ${ghost ? '' : `${s.count} ${s.unit}, `}${s.label}`)}"`)}
       <p class="lphint">${hint}</p></div>`;
   }).join('');
-  const title = `Muziek maken${l.multi ? ' · ' + l.band : ''}${o.badge ? ' · ' + o.badge : ''}`;
-  return `<section class="tile tloop" id="${esc(o.id ?? 'wLoop')}" data-mode="${esc(l.mode)}" data-band="${esc(l.slug)}"${o.attrs ? ' ' + o.attrs : ''}>
-    <span class="tq">${esc(title)}</span>
+  return `<div class="lpview" data-band="${esc(l.slug)}" data-mode="${esc(l.mode)}"${shown ? '' : ' hidden'}>
     ${callout(l)}
     <div class="lptrack" style="--n:${n}" role="list" aria-label="De lus van ${esc(l.band)}">${trav}${st}</div>
-    ${back(l)}
+    ${back(l)}</div>`;
+}
+
+/** The tile. Every station, count, song and the call-out is one link to its
+ *  home. A member of more bands gets one tile with a band switcher, the tab's
+ *  band first (U96b): never two tall tiles. */
+export function spoor(l: Loop, o: SpoorOpts = {}): string {
+  const all = [l, ...(l.alts ?? [])];
+  const title = `Muziek maken${l.multi && all.length === 1 ? ' · ' + l.band : ''}${o.badge ? ' · ' + o.badge : ''}`;
+  const sw = all.length > 1 ? `<div class="lpbands" role="group" aria-label="Band">${all.map((x, i) =>
+    `<button type="button" class="lpband" data-band="${esc(x.slug)}" aria-pressed="${i === 0}">${esc(x.band)}${x.next?.waits ? '<i class="lpwait" aria-label="wacht op je"></i>' : ''}</button>`).join('')}</div>` : '';
+  return `<section class="tile tloop" id="${esc(o.id ?? 'wLoop')}" data-mode="${esc(l.mode)}" data-band="${esc(l.slug)}"${o.attrs ? ' ' + o.attrs : ''}>
+    <div class="lphead"><span class="tq">${esc(title)}</span>${sw}</div>
+    ${all.map((x, i) => view(x, i === 0)).join('')}
   </section>`;
 }
+
+/** The band switcher: show that band's view; the tile carries its band and mode. */
+export function switchLoop(tile: HTMLElement, slug: string) {
+  const v = tile.querySelector<HTMLElement>(`.lpview[data-band="${CSS.escape(slug)}"]`);
+  if (!v) return;
+  tile.querySelectorAll<HTMLElement>('.lpview').forEach(x => { x.hidden = x !== v });
+  tile.querySelectorAll<HTMLElement>('.lpband').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.band === slug)));
+  tile.dataset.band = slug;
+  tile.dataset.mode = v.dataset.mode ?? '';
+}
+if (typeof document !== 'undefined') document.addEventListener('click', e => {
+  const b = (e.target as Element | null)?.closest?.<HTMLElement>('.tloop .lpband');
+  const t = b?.closest<HTMLElement>('.tloop');
+  if (b && t) switchLoop(t, b.dataset.band ?? '');
+});
 
 /** The status colours of Liedjes (app.html .st-*), and a take colour. */
 export const SPOOR_CSS = `
@@ -111,7 +137,14 @@ export const SPOOR_CSS = `
 .lptrack{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));margin-top:4px}
 .lptrack::before{content:'';position:absolute;top:83px;height:4px;margin-top:-2px;left:calc(50% / var(--n));right:calc(50% / var(--n));background:var(--ink);border-radius:2px;opacity:.85}
 .lpst{display:grid;grid-template-rows:70px 26px auto auto;justify-items:center;text-align:center;padding:0 6px;min-width:0;position:relative}
-.tloop[data-mode=ghost] .lpst{grid-template-rows:0 26px auto auto}.tloop[data-mode=ghost] .lptrack::before{top:13px}
+.lpview{display:contents}.lpview[hidden]{display:none}
+.lphead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.lpbands{display:flex;flex-wrap:wrap;gap:6px}
+.lpband{font:inherit;font-size:13px;font-weight:650;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.lpband[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.lpband:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+.lpwait{width:7px;height:7px;border-radius:50%;background:var(--acc)}
+.lpview[data-mode=ghost] .lpst{grid-template-rows:0 26px auto auto}.lpview[data-mode=ghost] .lptrack::before{top:13px}
 .lptop{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;width:100%;min-width:0}
 .lpchip{display:inline-flex;align-items:center;gap:5px;max-width:100%;border:1px solid var(--line);border-radius:999px;padding:1px 8px 1px 6px;font-size:11.5px;font-weight:550;background:var(--bg);white-space:nowrap;overflow:hidden}
 .lpchip span{overflow:hidden;text-overflow:ellipsis}
@@ -160,7 +193,7 @@ export const SPOOR_CSS = `
   .lphint{grid-area:hint;max-width:none;margin:1px 0 0}
   .lptop{grid-area:top;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;margin-top:4px}
   .lptop:empty{display:none}
-  .tloop[data-mode=ghost] .lpst{grid-template-rows:auto}
+  .lpview[data-mode=ghost] .lpst{grid-template-rows:auto}
   .lpgig{max-width:none}
   .lpwave{display:none}
   .lpback{left:0;transform:none;margin:-4px 0 0 4px;padding:0}

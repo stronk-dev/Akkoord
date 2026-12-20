@@ -163,20 +163,54 @@ func TestLoopWidgetUrgency(t *testing.T) {
 	}
 	calm := bram()
 	calm.Proposals, calm.OpenParts = nil, nil
-	l := buildLoop(calm)
-	other := buildLoop(&loopFacts{Slug: "koperkapel", Band: "Koperkapel", Tier: store.TierLid, Now: loopNow})
-	ws = composeWidgets(&startOut{Shape: "full", Loops: []*startLoop{other, l}}, f)
-	ids := []string{}
-	for _, w := range ws {
-		if strings.HasPrefix(w.ID, "loop") {
-			ids = append(ids, w.ID)
-			if w.U != uCalm {
-				t.Fatalf("calm loop: %+v", w)
+	two := f
+	two.full = []store.MyBand{{Slug: "de-wolven"}, {Slug: "koperkapel"}}
+	busy := func() *startLoop { x := bram(); x.Slug, x.Band = "koperkapel", "Koperkapel"; return buildLoop(x) }
+	loops := func(ws []startWidget) (ids []string, l *startLoop) {
+		for _, w := range ws {
+			if strings.HasPrefix(w.ID, "loop") {
+				ids = append(ids, w.ID)
+				l = w.Data.(*startLoop)
 			}
 		}
+		return
 	}
-	if strings.Join(ids, ",") != "loop,loop-koperkapel" || !l.Multi {
-		t.Fatalf("one loop per band, the tab's first: %v", ids)
+	// Two active bands: one tile, the tab's band first, the other behind the switcher; Wacht op je if either waits.
+	ws = composeWidgets(&startOut{Shape: "full", Loops: []*startLoop{busy(), buildLoop(calm)}}, two)
+	ids, l := loops(ws)
+	if strings.Join(ids, ",") != "loop" || l.Slug != "de-wolven" || len(l.Alts) != 1 || l.Alts[0].Slug != "koperkapel" || !l.Multi {
+		t.Fatalf("two bands, one tile: %v %+v", ids, l)
+	}
+	for _, w := range ws {
+		if w.ID == "loop" && w.U != uWaits {
+			t.Fatalf("Koperkapel's vote waits, so the tile does: %+v", w)
+		}
+	}
+	// An empty second band is left out; the ghost stays when it is your only band or one you just founded.
+	ghost := func(founded bool) *startLoop {
+		g := buildLoop(&loopFacts{Slug: "koperkapel", Band: "Koperkapel", Tier: store.TierLid, Now: loopNow})
+		g.founded = founded
+		return g
+	}
+	_, l = loops(composeWidgets(&startOut{Shape: "full", Loops: []*startLoop{ghost(false), buildLoop(calm)}}, two))
+	if l == nil || l.Slug != "de-wolven" || len(l.Alts) != 0 || l.Multi {
+		t.Fatalf("empty second band shown: %+v", l)
+	}
+	_, l = loops(composeWidgets(&startOut{Shape: "full", Loops: []*startLoop{ghost(true), buildLoop(calm)}}, two))
+	if l == nil || len(l.Alts) != 1 || l.Alts[0].Mode != "ghost" {
+		t.Fatalf("a band you just founded keeps its ghost line: %+v", l)
+	}
+	one := f
+	one.tab, one.full = "koperkapel", []store.MyBand{{Slug: "koperkapel"}}
+	_, l = loops(composeWidgets(&startOut{Shape: "full", Loops: []*startLoop{ghost(false)}}, one))
+	if l == nil || l.Mode != "ghost" {
+		t.Fatalf("the only band keeps its ghost line: %+v", l)
+	}
+	// The loop replaces Zo staat de band ervoor.
+	o := &startOut{Shape: "full", Loops: []*startLoop{buildLoop(calm)}, BandState: &startBandState{}}
+	composeWidgets(o, f)
+	if o.BandState != nil {
+		t.Fatal("Zo staat de band ervoor stays beside the loop")
 	}
 }
 
