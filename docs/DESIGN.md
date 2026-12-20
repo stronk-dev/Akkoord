@@ -2011,6 +2011,13 @@ not under Band → Pot (the pot is the band's books; it links here). A bell
 notice goes out when someone adds an expense with you in it, or records or
 answers a Betaling.
 
+**At no event (J36).** Strings, a taxi: Ik → Wie betaalde wat has the same
+Uitgave form, with *Bij welke avond?* (*Geen avond* by default, or one of the
+acting band's evenings of the last 60 days) and, at none, the day it was paid
+(up to today). At no event the acting band's lids and invallers may be ticked;
+`event_id` stays NULL and the label is "day · band" (`GET /api/wbw/free`,
+`POST /api/wbw/expenses`). Aanhang add costs only at an event they went to.
+
 **Expense.** Paid by one person (`payer`, a member) for a set of ticked
 participants, at one event (`event_id`, with the event's label kept for when
 the event goes).

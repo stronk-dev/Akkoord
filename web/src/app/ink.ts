@@ -246,7 +246,8 @@ function drawPage(page: HTMLElement, id = songOf(page)) {
   }
   svg.innerHTML = h;
 }
-function pagesIn(root: HTMLElement) { return [...root.querySelectorAll<HTMLElement>('.ak-page')].filter(p => !p.classList.contains('ak-cover')) }
+// A Podium screen of chunks (.ak-screen) holds a page per chunk: ink goes on those.
+function pagesIn(root: HTMLElement) { return [...root.querySelectorAll<HTMLElement>('.ak-page')].filter(p => !p.classList.contains('ak-cover') && !p.classList.contains('ak-screen')) }
 function redrawAll() {
   for (const r of [...roots]) { if (!r.isConnected) { roots.delete(r); rootSong.delete(r); continue } for (const p of pagesIn(r)) drawPage(p, rootSong.get(r) ?? null) }
   drawBar();

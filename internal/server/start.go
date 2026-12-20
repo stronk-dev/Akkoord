@@ -992,7 +992,6 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		Song     int64  `json:"song"`
 		Link     string `json:"link"`
 		Closed   int64  `json:"closed_at"`
-		Song     int64  `json:"song"`
 		Outcome  string `json:"outcome"`
 		Result   string `json:"result"`
 		Decision *struct {

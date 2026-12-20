@@ -232,7 +232,7 @@ function leave() {
   history.replaceState(null, '', '/liedjes'); route();
 }
 
-interface Pending { ticket: string; check: string; expires: number; device: boolean }
+interface Pending { ticket: string; check: string; expires: number; device: boolean; band?: string }
 const waitingKey = 'akkoord.pending';
 function welcome(me: Me) {
   // A fresh page in the band just joined (also when signed in to other bands),
@@ -243,15 +243,17 @@ function welcome(me: Me) {
   app.me = me; emit('me'); closeBanner(); history.replaceState(null, '', '/'); route(); hello();
 }
 
-// Keep the random claim ticket out of the URL and scope it to this tab.
-// The four digits on the screen only help people compare requests.
+// Keep the random claim ticket out of the URL. It stays in this browser
+// (localStorage) until it is decided, withdrawn or expires, so reopening
+// Akkoord shows the request again (J36). The four digits on the screen only
+// help people compare requests.
 function waitForApproval(p: Pending) {
   history.replaceState(null, '', '/band');
-  try { sessionStorage.setItem(waitingKey, JSON.stringify(p)) } catch { /* private tab */ }
+  try { localStorage.setItem(waitingKey, JSON.stringify(p)) } catch { /* private tab */ }
   let stopped = false;
   function clear() {
     stopped = true;
-    try { sessionStorage.removeItem(waitingKey) } catch { /* private tab */ }
+    try { localStorage.removeItem(waitingKey); sessionStorage.removeItem(waitingKey) } catch { /* private tab */ }
   }
   const cancel = async () => {
     clear();
@@ -259,8 +261,8 @@ function waitForApproval(p: Pending) {
     leave();
   };
   const hint = t(p.device ? 'invite.waitDevice' : 'invite.waitMember');
-  banner(`<strong class="plate">${esc(p.check)}</strong> · ${hint} ${t('invite.waiting', { time: fmtTime(p.expires) })}`,
-    [[t('common.cancel'), cancel]]);
+  banner(`${p.band ? `<b id="inbPending">${t('invite.pendingAt', { band: esc(p.band) })}</b> ` : ''}<strong class="plate">${esc(p.check)}</strong> · ${hint} ${t('invite.waiting', { time: fmtTime(p.expires) })}`,
+    [[t(p.device ? 'common.cancel' : 'wait.withdraw'), cancel]]);
   async function poll() {
     if (stopped) return;
     const r = await api<Me>('POST', '/api/claim', { ticket: p.ticket }, true);
@@ -281,10 +283,12 @@ const problem = (status: number) => t(status === 429 ? 'common.tooManyRetry' : !
 async function links(): Promise<boolean> {
   const p = here();
   let m: RegExpExecArray | null;
-  if (p === '/band') {
+  // A request to join that still waits, also after reopening Akkoord (J36).
+  if (p === '/band' || (p === '/' && !app.me)) {
     try {
-      const pending = JSON.parse(sessionStorage.getItem(waitingKey) || 'null');
-      if (pending?.ticket) { waitForApproval(pending); return true }
+      const pending: Pending | null = JSON.parse(localStorage.getItem(waitingKey) || sessionStorage.getItem(waitingKey) || 'null');
+      if (pending?.ticket && pending.expires * 1000 > Date.now()) { waitForApproval(pending); return true }
+      if (pending) { localStorage.removeItem(waitingKey); sessionStorage.removeItem(waitingKey) }
     } catch { /* storage disabled */ }
   }
   if ((m = /^\/(?:i\/((?:[\w-]+\/)?[\w-]+)|d\/([\w-]+))\/?$/.exec(p))) {
@@ -303,7 +307,7 @@ async function links(): Promise<boolean> {
         return;
       }
       if (!j.ok) { banner(refusedText(j.j) ?? problem(j.status), [close]); return }
-      if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device });
+      if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device, band: r.j.workspace?.name });
       else welcome(j.j);
     };
     if (!r.ok) banner(problem(r.status), [close]);

@@ -135,7 +135,12 @@ function heard(m: any) {
   if (m.t === 'ev') handle(String(m.d));
   else if (m.t === 'open') { deviceUp = true; for (const f of openSubs) f() }
   else if (m.t === 'down') { deviceUp = false; here = []; drawPresence(); for (const f of presenceSubs) f() }
-  else if (m.t === 'snap') { deviceUp = !!m.up; here = m.here ?? []; drawPresence(); for (const f of presenceSubs) f() }
+  else if (m.t === 'snap') {
+    // A tab that joins a device whose stream is already open hears it here, not through 'open':
+    // tell the open listeners too (Samen fetches the running sessions then).
+    const was = deviceUp; deviceUp = !!m.up; here = m.here ?? []; drawPresence(); for (const f of presenceSubs) f();
+    if (deviceUp && !was) for (const f of openSubs) f();
+  }
   else if (m.t === 'who') post({ t: 'state', s: myState() });
 }
 // Followers say they are still there; the leader forgets tabs it no longer hears from.

@@ -296,3 +296,62 @@ func itoaAll(ids []int64) string {
 
 // fresh empties a page before decoding into it (JSON merges into old slices).
 func fresh(p *wbwEventPage) *wbwEventPage { *p = wbwEventPage{}; return p }
+
+// A cost at no event, from Ik → Wie betaalde wat: a lid or invaller of the band
+// they act in, for its lids and invallers; the day up to today; aanhang not;
+// it counts in the balances, can be edited by the payer and lists the band's
+// recent evenings for putting it on one after all.
+func TestWbwNoEvent(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	wolven, _ := st.CreateWorkspace(ctx, "De Wolven")
+	koper, _ := st.CreateWorkspace(ctx, "Koperkapel")
+	jules := joined(t, ts, st, wolven, "Jules")
+	noor := joined(t, ts, st, wolven, "Noor")
+	joris := joined(t, ts, st, wolven, "Joris")
+	piet := joined(t, ts, st, koper, "Piet")
+	st.DB.Exec(`UPDATE members SET tier = 'aanhang' WHERE display_name = 'Joris'`)
+	st.DB.Exec(`UPDATE accounts SET probation_off = unixepoch()`)
+	J, N, P := meID(jules), meID(noor), meID(piet)
+
+	today := time.Now().Format("2006-01-02")
+	var ev store.Event
+	want(t, jules.do("POST", "/api/planner/events", map[string]any{"day": today, "part": "avond", "kind": "repetitie", "place": "Oefenhok", "state": "bevestigd"}, &ev), 201)
+
+	var pg struct {
+		wbwEventPage
+		Events []struct {
+			ID    int64  `json:"id"`
+			Label string `json:"label"`
+		} `json:"events"`
+	}
+	want(t, jules.do("GET", "/api/wbw/free", nil, &pg), 200)
+	if pg.Me != J || len(pg.Candidates) != 2 || pg.PotBand != "De Wolven" || len(pg.Events) != 1 || pg.Events[0].ID != ev.ID {
+		t.Fatalf("free page = %+v", pg)
+	}
+	want(t, joris.do("GET", "/api/wbw/free", nil, nil), 403) // aanhang: only at an event they went to
+	want(t, joris.do("POST", "/api/wbw/expenses", map[string]any{"description": "Taxi", "amount": 2000, "payer": meID(joris), "parts": parts(meID(joris), 2)}, nil), 403)
+
+	body := map[string]any{"description": "Snaren en een taxi", "amount": 3000, "payer": J, "mode": "weights", "parts": parts(J, 2, N, 2)}
+	body["day"] = "2999-01-01"
+	want(t, jules.do("POST", "/api/wbw/expenses", body, nil), 400) // not in the future
+	delete(body, "day")
+	body["parts"] = parts(J, 2, P, 2)
+	want(t, jules.do("POST", "/api/wbw/expenses", body, nil), 403) // Piet is not in the band
+	body["parts"] = parts(J, 2, N, 2)
+	var x store.WbwExpense
+	want(t, jules.do("POST", "/api/wbw/expenses", body, &x), 201)
+	if x.Event != 0 || x.Day != today || !strings.HasSuffix(x.EventLabel, "· De Wolven") || x.Mine != 1500 {
+		t.Fatalf("expense = %+v", x)
+	}
+	if _, bal := wbwBal(t, noor); bal[J] != -1500 {
+		t.Fatalf("noor's balance with jules = %v", bal)
+	}
+	body["amount"], body["rev"] = 4000, x.Rev
+	want(t, jules.do("PUT", "/api/wbw/expenses/"+itoa(x.ID), body, &x), 200)
+	if x.Mine != 2000 {
+		t.Fatalf("edited = %+v", x)
+	}
+	// A band cost to the pot, also at no event.
+	want(t, jules.do("POST", "/api/wbw/expenses", map[string]any{"description": "Kabels", "amount": 1200, "payer": J, "pot": true}, nil), 201)
+}

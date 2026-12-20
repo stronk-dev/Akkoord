@@ -1,0 +1,25 @@
+Title: Acht akkoorden
+Artist: Akkoord testset (origineel)
+Key: C
+Capo: 2
+Tempo: 112
+
+[Couplet]
+C              Am
+De wekker gaat, de koffie loopt
+F              G
+de krant valt op de mat
+Em             Am
+de buurman die zijn auto hoopt
+Dm             G7
+te vinden waar hij stond
+
+[Refrein]
+F          G      Em      Am
+Maandagochtend, regen op het dak
+Dm         G7          C
+en ik zoek mijn andere sok
+E7         Am
+nog vijf minuten
+F     G   C
+dan ga ik
