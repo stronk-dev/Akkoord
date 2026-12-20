@@ -225,6 +225,8 @@ export function initPractice() {
     if(t.closest('[data-spotify-werk]')){void openSpotifyPlaylist('werklijst');return}
     const rg=t.closest<HTMLElement>('#prReady button[data-ring]');
     if(rg){const k=rg.dataset.ring!,o=!openRings.has(k);if(o)openRings.add(k);else openRings.delete(k);rg.setAttribute('aria-expanded',String(o));document.getElementById(rg.getAttribute('aria-controls')!)?.toggleAttribute('hidden',!o);return}
+    const ts=t.closest<HTMLElement>('[data-train-set]');
+    if(ts){focusWork=undefined;gigItem=undefined;bronSel='setlist:'+ts.dataset.trainSet;bronSec=undefined;setTab('wissels');$('vPrac').scrollTop=0;return}
     const rd=t.closest<HTMLButtonElement>('#prReady button[data-tickready]');
     if(rd){void tickReady(rd);return}
     const pk=t.closest<HTMLElement>('#prAddRes [data-addpick]');
@@ -314,8 +316,12 @@ export async function showPractice() {
     if(item&&linked(item)){trainerTarget(item); return}
     tab='lijst';toast('Deze oefening is niet meer beschikbaar.');
   }
+  if (q.has('voor')) openFor(q.get('voor')!);
+  else if (location.hash === '#prLearnG') focusTarget = '#prLearnG';
   setTab(tab);
-  if (location.hash === '#prLearnG') document.getElementById('prLearnG')?.scrollIntoView({ block: 'start' });
+  const at = focusTarget && document.querySelector<HTMLElement>(focusTarget);
+  focusTarget = '';
+  if (at) { at.scrollIntoView({ block: 'start' }); at.classList.add('fresh') }
 }
 
 // ---------- Van de band: the Leerlijst group ----------
@@ -328,10 +334,31 @@ function learnHtml(open: WorkItem[]): string {
   const done = all.filter(w => w.done).length, day = l.event_day && l.event_day >= dayKey(now()) ? gigDay(l.event_day) : '';
   const title = [day ? `Voor ${day}` : 'Van de band', l.made_by ? `van ${l.made_by}` : ''].filter(Boolean).join(' · ');
   return `<section class="prGroup" id="prLearnG" aria-labelledby="prLearnH">
-    <div class="jhead"><h3 id="prLearnH">${icon('flag')} ${esc(title)}</h3><span class="small" id="prLearnLeft">${done < all.length ? `${done} van ${all.length} afgevinkt` : 'alles afgevinkt'}</span></div>
+    <div class="jhead"><h3 id="prLearnH">${icon('flag')} ${esc(title)}</h3>${trainSet(learnGig()?.setlist)}<span class="small" id="prLearnLeft">${done < all.length ? `${done} van ${all.length} afgevinkt` : 'alles afgevinkt'}</span></div>
     ${open.length ? `<ol class="prq" id="prLearnL">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>` : `<p class="small">${done < all.length ? 'Geen open liedjes met deze partij.' : 'Alles van de band is afgevinkt.'}</p>`}
     <label class="chk small"><input type="checkbox" id="prLearnShare"${l.share ? ' checked' : ''}> De band laten zien hoe ver ik ben <span class="small">alleen “${done} van ${all.length} afgevinkt”, nooit welke</span></label></section>`;
 }
+/** The upcoming gig the Leerlijst was made for (its day), if any. */
+const learnGig = () => data.learn?.event_day ? (data.gigs ?? []).find(g => g.day === data.learn!.event_day) : undefined;
+/** The trainer one tap from the group: the grips of that gig's set. */
+const trainSet = (setlist?: number) => setlist ? `<button class="sm" data-train-set="${setlist}" data-tip="De wissels en reeksen van de setlijst, in de toonsoort en met de capo van het optreden">${icon('repeat')} Grepen oefenen</button>` : '';
+/** "Oefen het optreden" from anywhere (the setlist, the session page, the gig
+ *  sheet) lands here (UX §4am): the band's group when the member's Leerlijst
+ *  is for that gig or holds its songs, else that gig's ring opened with its
+ *  songs and their state. A set with no
+ *  upcoming gig has no group: the trainer opens on it, as before. */
+function openFor(voor: string): boolean {
+  const sid = +(/^setlist:(\d+)$/.exec(voor)?.[1] ?? 0);
+  const gig = (data.gigs ?? []).find(g => g.setlist === sid && daysBetween(dayKey(now()), g.day) >= 0);
+  if (!gig) { if (sid) { bronSel = 'setlist:' + sid; bronSec = undefined; tab = 'wissels' } return false }
+  tab = 'lijst';
+  const mine = data.work.filter(w => w.learn);
+  if (mine.length && (learnGig()?.setlist === sid || mine.some(w => gig.songs.includes(w.song)))) { focusTarget = '#prLearnG'; return true }
+  openRings.add(gig.day + ':' + gig.setlist);
+  focusTarget = `#prReady [data-gig="${gig.day}:${gig.setlist}"]`;
+  return true;
+}
+let focusTarget = '';
 async function shareLearn(t: HTMLInputElement) {
   t.disabled = true;
   const r = await api('PUT', '/api/leerlijst/share', { on: t.checked });
@@ -368,9 +395,10 @@ function readyHtml(open: WorkItem[]): string {
     const list = !forDay && rows.length ? `<ul class="prReadyL" id="${id}"${opened ? '' : ' hidden'}>${rows.map(r => `<li data-state="${r.state}">
         <span class="prst" aria-hidden="true">${icon(r.state === 'klaar' ? 'check' : r.state === 'open' ? 'maybe' : 'list')}</span>
         <a href="/liedjes/${r.song}">${esc(songTitle(r.song))}</a><span class="small">${READY[r.state]}</span>
-        ${r.state === 'open' || r.state === 'leren' ? `<button class="sm" data-tickready="${r.song}" data-state="${r.state}" aria-label="Afvinken: ${esc(songTitle(r.song))}">${icon('check')} Afvinken</button>` : ''}</li>`).join('')}</ul>` : '';
+        ${r.state === 'open' || r.state === 'leren' ? `<button class="sm" data-tickready="${r.song}" data-state="${r.state}" aria-label="Afvinken: ${esc(songTitle(r.song))}">${icon('check')} Afvinken</button>` : ''}</li>`).join('')}
+        <li class="prTrainRow">${trainSet(g.setlist)}</li></ul>` : '';
     const ringEl = `<span class="prRingN">${ring(done, rows.length, n ? 40 : 60)}<b>${done}/${rows.length}</b></span>`;
-    return `<div class="prGig${n ? '' : ' first'}">
+    return `<div class="prGig${n ? '' : ' first'}" data-gig="${esc(key)}">
       ${list ? `<button class="prRing" data-ring="${key}" aria-expanded="${opened}" aria-controls="${id}">${ringEl}<span class="prGigT"><b>${esc(label)}</b><span class="small">${esc(sub)}</span></span></button>`
         : `<div class="prRing">${ringEl}<span class="prGigT"><b>${esc(label)}</b><span class="small">${esc(sub)}${forDay ? ' · <a href="#prLearnG">de liedjes van de band</a>' : ''}</span></span></div>`}
       ${n ? '' : sessionHtml(open, true)}${list}</div>`;
@@ -1094,6 +1122,10 @@ const CSS = `
 .prGroup{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:12px;background:var(--card)}
 .prGroup h3,.prGroupH{margin:0;font-size:1rem;display:flex;align-items:center;gap:6px}
 .prGroupH{margin-top:8px}
+.prGroup .jhead [data-train-set]{margin-left:auto}
+.prReadyL .prTrainRow{justify-content:flex-end}
+.prGroup.fresh,.prGig.fresh{animation:prFresh 1.6s ease-out}
+@keyframes prFresh{from{box-shadow:0 0 0 3px var(--acc)}to{box-shadow:0 0 0 0 transparent}}
 .prGroup .chk.small{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 .prSession{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .prSession span,.prSession label{margin-right:auto;overflow-wrap:anywhere}

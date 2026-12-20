@@ -92,6 +92,15 @@ try {
   await V.go('/oefenen?lijst=1');
   check(await V.until(`return document.querySelectorAll('#prWork li[data-id]').length===1&&/Mijn werklijst/.test(document.querySelector('.prGroupH')?.textContent||'')`), 'Oefenen: her own items below, under Mijn werklijst');
 
+  // ---- the setlist's Oefenen leads to the same group, the trainer one tap from it (UX §4am) ----
+  await V.go(`/setlijsten/${sl.id}`);
+  await V.until(`return !!document.querySelector('[data-a="train"]')`);
+  await V.ev(`document.querySelector('[data-a="train"]').click()`);
+  check(await V.until(`${path}==='/oefenen'&&!!document.querySelector('#prLearnG.fresh [data-train-set="${sl.id}"]')`), 'setlist → Oefenen: the band\'s group for that gig, with Grepen oefenen',
+    await V.ev(`return location.href`));
+  await V.click(`#prLearnG [data-train-set="${sl.id}"]`);
+  check(await V.until(`return document.getElementById('prBron')?.value==='setlist:${sl.id}'`), 'one tap: the trainer on the gig\'s set');
+
   // ---- the start page: one tile counts and points to the list (0 taps to see, 1 to Oefenen) ----
   await V.go('/');
   await ready(V);

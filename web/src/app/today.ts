@@ -119,7 +119,7 @@ export function learnTile(l: Learn, when: (day: string) => string = dayText): Ti
     value: open.length === 1 ? '1 liedje te gaan' : `${open.length} liedjes te gaan`,
     lines: [[`${l.done} van ${l.total} afgevinkt`, l.place, own ? (own === 1 ? 'ook 1 eigen oefening' : `ook ${own} eigen oefeningen`) : ''].filter(Boolean).join(' · '),
       open.slice(0, max).map(it => it.title).join(', ') + (open.length > max ? ` en nog ${open.length - max}` : '')],
-    href: '/oefenen?lijst=1',
+    href: '/oefenen?lijst=1#prLearnG',
   };
 }
 

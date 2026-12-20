@@ -167,7 +167,7 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
     box.insertAdjacentHTML('beforeend',checklistSlot(key,raw));
     void fillChecklist(box.querySelector<HTMLElement>('#rnCheck')!,key,raw);
     box.insertAdjacentHTML('beforeend',`<div class="sessionActions">${upload}<button class="sm" data-discuss>${icon('chat')} Overleg</button>
-      ${ev.setlist?`<a class="btn sm" href="/oefenen?bron=setlist:${ev.setlist}">Setlijst oefenen</a>`:''}</div>
+      ${ev.setlist?`<a class="btn sm" href="/oefenen?voor=setlist:${ev.setlist}">Setlijst oefenen</a>`:''}</div>
       ${ev.note?`<p class="small plnote">${esc(ev.note)}</p>`:''}`);
     box.querySelector('[data-discuss]')!.addEventListener('click',()=>void discuss('event',ev.id,(ev.kind==='repetitie'?'Repetitie':'Optreden')+' · '+ev.day));
     if(ev.kind==='repetitie'){
