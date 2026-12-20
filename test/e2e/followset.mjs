@@ -31,7 +31,10 @@ const OFF=`(()=>{const st=document.getElementById('stage'),box=st.getBoundingCli
       if(r.top<Math.max(box.top,cr.top)-1||r.bottom>Math.min(box.bottom,cr.bottom)+1||r.left<Math.max(0,cr.left)-1||r.right>Math.min(innerWidth,cr.right)+1)bad.push(c.dataset.chunk+' '+l.className+' '+(l.textContent||'').trim().slice(0,24))}}
   return bad.slice(0,6).join(' · ')})()`;
 // Which sections each chunk holds, by chunk number: the same on every device when the breaks are shared.
-const PLAN=`(()=>{const m={};for(const c of document.querySelectorAll('#stage .ak-chunk'))m[c.dataset.chunk]=[...c.querySelectorAll('section.ak-b')].map(x=>x.dataset.s+':'+new Set([...x.querySelectorAll('[data-ln],[data-r]')].map(e=>e.dataset.ln??e.dataset.r)).size).join('|');return JSON.stringify(Object.keys(m).sort((x,y)=>x-y).map(k=>m[k]))})()`;
+const PLAN=`(()=>{const m={};for(const c of document.querySelectorAll('#stage .ak-chunk')){const g=new Map();
+  for(const x of c.querySelectorAll('section.ak-b')){const k=x.dataset.s+'#'+x.dataset.o;if(!g.has(k))g.set(k,new Set());for(const e of x.querySelectorAll('[data-ln],[data-r]'))g.get(k).add(e.dataset.ln??e.dataset.r)}
+  m[c.dataset.chunk]=[...g].map(([k,v])=>k.split('#')[0]+':'+v.size).join('|')}
+  return JSON.stringify(Object.keys(m).sort((x,y)=>x-y).map(k=>m[k]))})()`;
 const settled=p=>p.until("return !document.getElementById('stage').classList.contains('moving')");
 // A finger on Podium (CDP touch): a tap at a fraction of the width, a swipe from one fraction to another.
 const fingers=async(p,on)=>p.send('Emulation.setTouchEmulationEnabled',{enabled:on,maxTouchPoints:5});
@@ -513,13 +516,6 @@ try {
     for(const [p,n] of devices)check(await p.until(`return stageP.textContent.startsWith('Stuk 3/')`),'the leader\'s swipe moves the '+n+' to chunk 3');
     await a.ev("window.__clicks=[];addEventListener('click',e=>window.__clicks.push([e.target.className,e.clientX|0,e.defaultPrevented]),true);for(const t of ['pointerdown','pointerup','pointercancel','touchstart','touchend','touchcancel','mousedown','mouseup'])addEventListener(t,e=>window.__clicks.push([t,e.pointerType||'',e.defaultPrevented,e.target?.className]),true)");
     await tapAt(a,0.08);
-    if(!await a.until("return stageP.textContent.startsWith('Stuk 2/')",1500)){ // diagnose: a plain mouse click at the same spot
-      const [w,h]=await a.ev('return [innerWidth,innerHeight]');
-      await fingers(a,false);
-      for(const type of ['mousePressed','mouseReleased'])await a.send('Input.dispatchMouseEvent',{type,x:Math.round(w*0.08),y:Math.round(h*0.55),button:'left',clickCount:1});
-      await sleep(400);await fingers(a,true);
-      check(false,'(diagnosis) touch tap did not turn; mouse click turned: '+await a.ev("return stageP.textContent"),await a.ev('return window.__clicks'));
-    }
     for(const [p,n] of devices)check(await p.until(`return stageP.textContent.startsWith('Stuk 2/')`),'the leader\'s tap on the left edge moves the '+n+' back to chunk 2',
       await a.ev("const e=document.elementFromPoint(innerWidth*0.08,innerHeight*0.55);return [stageP.textContent,e?.tagName,e?.className,e?.id,e?.closest('[id]')?.id,window.__clicks]"));
     await swipe(t,0.75,0.2);

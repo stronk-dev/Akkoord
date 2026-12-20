@@ -3464,7 +3464,10 @@ function bind() {
   // pointer while drawing, so no swipe then.
   {
     const st = $('stage');
-    let x0 = 0, y0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [];
+    let x0 = 0, y0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [], tapped = 0;
+    // A tap turns at the outer quarters: on the click for a mouse, on the release for a finger or pen
+    // (a touch tap's click can be late or missing), never twice.
+    const tapTurn = (x: number) => { const f = x / innerWidth; if (f > 0.75) stageGo(1); else if (f < 0.25) stageGo(-1) };
     const busy = (t: EventTarget | null) => !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
     st.addEventListener('pointerdown', e => {
       if (scrolling || busy(e.target) || e.button > 0) return;
@@ -3491,7 +3494,11 @@ function bind() {
     const end = (e: PointerEvent) => {
       if (e.pointerId !== pid) return;
       pid = -1; st.classList.remove('grabbing');
-      if (!dragging) { if (off) settle(); return }
+      if (!dragging) {
+        if (off) settle();
+        if (e.type === 'pointerup' && e.pointerType !== 'mouse' && !busy(e.target) && Math.hypot(e.clientX - x0, e.clientY - y0) < 12) { tapped = performance.now(); tapTurn(e.clientX) }
+        return;
+      }
       swiped = true;
       const [ta, xa] = trail[0], v = (e.clientX - xa) / Math.max(16, performance.now() - ta); // px/ms over the last 0.1 s, + = rightwards
       const W = pageW();
@@ -3505,9 +3512,8 @@ function bind() {
     st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
     st.addEventListener('click', e => {
       if (swiped) { swiped = false; return }
-      if (busy(e.target)) return;
-      const f = e.clientX / innerWidth;
-      if (f > 0.75) stageGo(1); else if (f < 0.25) stageGo(-1);
+      if (busy(e.target) || performance.now() - tapped < 800) return;
+      tapTurn(e.clientX);
     });
   }
   addEventListener('keydown', e => {
