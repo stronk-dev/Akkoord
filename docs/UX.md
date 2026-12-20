@@ -826,25 +826,23 @@ and also browsable on its own.
   chips (a scrolling row on a phone; the chip of the section in view is lit)
   and *Inloggen*, always in view. Sections, in order: the hero ("Akkoord: waar
   je band het eens wordt", the band's tool and the Scene around it, *Inloggen
-  of code invullen*, *Hoe kom ik erbij?* and the line "tik op je link"); *Twee
-  kanten, één plek* (the band's private workplace beside the Scene, musicians
-  only, with the bridge "only what you choose goes to the Scene, never
-  lyrics"); *Een week bij De Wolven* (a made-up band, rehearsal letters A–G
-  from Kiezen to Terug, each step a picture and "Hoe werkt dit?" links into
-  the examples); *Wat Akkoord voor je doet* (ten still examples drawn in
-  markup and SVG: Partijen, Samen, grip and capo, Meetikken, the sheet that
-  follows the form, tab as staff, pen, takes, offline, sharing without text;
-  five flip between two states on hover, tap, Enter or Space and say so; no
-  buttons, sliders or sound; then *En verder*); *Wie ben jij?* (in the band,
+  of code invullen*, *Hoe kom ik erbij?* and the line "tik op je link"); *Een
+  week bij De Wolven* (a fictional band from choosing a song to playing
+  it live, with links that reveal the corresponding examples); *Wat Akkoord
+  voor je doet* (follow the leader, find a take, practise with it at home).
+  Six more examples open on demand. A native button describes the next view
+  for Samen, Partijen, grip and tab. A tap, click, Enter or Space changes
+  it. Pointing alone leaves it in place. All illustrations are silent.
+  *Twee kanten, één plek* (the private band workspace and the Scene);
+  *Wie ben jij?* (in the band,
   per instrument, around the band without an account, each pointing at its
   door); *De Scene* (Agenda, Prikbord, invallers, Pleinen, *Nog eens samen?*,
   what you will not find, and looking around without an account: Uitagenda,
   Grepen); *Erbij komen* (why only through someone, six doors: your band's
   link, a musician invite with *Hoe werkt dat?* opening its explanation under
   Vragen, *Band aanvragen*, *Avond aanvragen*, signing in on a new device,
-  your own server; 16+ and the first 14 days); *Onze afspraken* (the scat
-  demo: grey bars where the band's text is, made-up syllables outside, plus
-  eight promises and links to `/afspraken` and `/privacy`); *Zelf draaien*
+  your own server; 16+ and the first 14 days); *Onze afspraken* (the lyrics privacy promise,
+  eight more commitments and links to `/afspraken` and `/privacy`); *Zelf draaien*
   (the three commands of SELFHOST.md, guide, source, security); *Vragen*;
   the same two doors again and the footer (language, `/afspraken`, `/privacy`,
   `/over`, `/nieuw`, source). Anchors scroll inside the page and leave the

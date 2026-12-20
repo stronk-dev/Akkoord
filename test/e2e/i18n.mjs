@@ -83,6 +83,7 @@ try {
     await P.go('/');
     check(await P.until(`return document.documentElement.lang===${JSON.stringify(lang)}&&document.getElementById('lndH')?.textContent===${JSON.stringify(plain(c['landing.title']))}`), `${lang}: landing page in the browser's language`,
       await P.ev(`return [document.documentElement.lang,document.getElementById('lndH')?.textContent]`));
+    if (lang === 'en') check(await P.ev(`const v=document.getElementById('vLanding');return v.textContent.includes('Band fund')&&!/kitty|if this server turns it on/i.test(v.textContent)`), 'en: plain language for shared expenses and platform features');
     check(await P.ev(`return document.title===${JSON.stringify(c['landing.docTitle'])}&&document.getElementById('lndLang')?.value===${JSON.stringify(lang)}&&document.getElementById('vLanding').textContent.includes(${JSON.stringify(c['landing.promiseAds'])})`), `${lang}: title, promises and the language picker`);
     check(await P.ev(`return document.querySelector('.lndSheet')?.getAttribute('translate')==='no'&&document.querySelector('.lndSheet .c').textContent.includes('Em')`), `${lang}: chord names stay as written (translate=no)`);
     await P.click('#lndInvite');

@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The signed-out page leads with a rehearsal workflow. Its optional examples open from the band week and compare states using native buttons in all four languages.
+
 ## v2026.12.20.2 (2026-12-20)
 
 - README gallery: `test/e2e/gallery.mjs` takes in a view the screenshot script gained since the last release (here *geweest*, from K27) when its whole set came back, instead of refusing the full gallery as unexpected; an incomplete set is still refused. README images refreshed.
