@@ -31,6 +31,7 @@ import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './over
 import { sceneLive } from './scene.ts';
 import { state as proposalState, decisionLabel, shortWhen, type Thread } from './threads.ts';
 import { avatar } from './avatar.ts';
+import { messageBandmate } from './gesprek.ts';
 import { joinedPleinen, loadPleinen, pleinSide, showPleinen, showPlein, initPleinen } from './pleinen.ts';
 
 interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[]; last_body?: string; last_by?: string; last_member?: number }
@@ -340,7 +341,14 @@ function showDirect(main: HTMLElement, c: Chan) {
 async function showPeople(id: number) {
   const r = await api<Person[]>('GET', `/api/convs/${id}/people`);
   const b = inspector('Wie leest mee');
-  b.innerHTML = r.ok ? `<ul class="ntl">${r.j.map(p => `<li class="row">${esc(p.name)}${p.band ? ` <span class="cvband">${esc(p.band)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="small">Laden lukte niet.</p>';
+  // Bericht (K50): from a bandmate's face, the one-on-one with them (no channel).
+  const dm = (p: Person) => full() && !p.band && p.id !== app.me?.id
+    ? `<button type="button" class="sm" data-dm="${p.id}" aria-label="Bericht aan ${esc(p.name)}">${icon('chat')}<span class="lbl"> Bericht</span></button>` : '';
+  b.innerHTML = r.ok ? `<ul class="ntl">${r.j.map(p => `<li class="row" style="display:flex;align-items:center;gap:8px">${avatar(p, 28)}<span class="grow">${esc(p.name)}${p.band ? ` <span class="cvband">${esc(p.band)}</span>` : ''}</span>${dm(p)}</li>`).join('')}</ul>` : '<p class="small">Laden lukte niet.</p>';
+  b.onclick = e => {
+    const d = (e.target as Element).closest<HTMLElement>('[data-dm]');
+    if (d) { closeInspector(); void messageBandmate(+d.dataset.dm!) }
+  };
 }
 
 // ---------- a new channel ----------
@@ -351,7 +359,7 @@ async function showNew(main: HTMLElement, space: number) {
     <form class="form tkpanel" id="tNew" data-space="${space}">
       <label class="field"><span>Naam</span><input name="title" maxlength="80" required placeholder="bv. Gear, Vervoer, Merch"></label>
       ${space ? '<p class="small">Voor beide bands in deze ruimte.</p>' : `<fieldset class="field"><legend>Wie leest mee</legend><div class="checks">
-        ${([['band', 'De band', 'Leden en invallers'], ['internal', 'Alleen leden', 'Geen invallers'], ['aanhang', 'Band en aanhang', 'Ook fans, partners en crew; geen teksten of kaarten'], ['private', 'Alleen wie ik kies', 'Een klein groepje of één persoon']] as const)
+        ${([['band', 'De band', 'Leden en invallers'], ['internal', 'Alleen leden', 'Geen invallers'], ['aanhang', 'Band en aanhang', 'Ook fans, partners en crew; geen teksten of kaarten'], ['private', 'Alleen wie ik kies', 'Een klein groepje. Voor één bandgenoot: Bericht op diens kaart onder Band → Leden']] as const)
           .map(([v, l, h], i) => `<label class="check"><input type="radio" name="aud" value="${v}"${i ? '' : ' checked'}><span>${l}<span class="small">${h}</span></span></label>`).join('')}</div></fieldset>
         <fieldset class="field" id="tNewPeople" hidden><legend>Wie</legend><div class="checks cols">${others.map(m => `<label class="check"><input type="checkbox" name="p" value="${m.id}"><span>${esc(m.name)}</span></label>`).join('') || '<p class="small">Nog geen andere bandleden.</p>'}</div></fieldset>`}
       <div class="actions"><button class="pri">Maken</button><a class="btn" href="/overleg">Annuleren</a></div></form>`;
@@ -764,7 +772,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   } as Record<string, string>)[(n.what || '').split(':')[0]] || 'Je taak is gewijzigd.',
   mention: n => `<b>${esc(n.by)}</b> noemde je in ${esc(n.conv_title || 'een gesprek')}`,
   reply: n => `<b>${esc(n.by)}</b> antwoordde je in ${esc(n.conv_title || 'een gesprek')}`,
-  dm: n => `<b>${esc(n.by)}</b> stuurde je een bericht${n.conv_title ? ` in ${esc(n.conv_title)}` : ''}`,
+  dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || 'Iemand')}</b>${band ? ` · ${esc(band)}` : ''} stuurde je ${(n.count ?? 1) > 1 ? `${n.count} berichten` : 'een bericht'}` },
   event: n => `<b>${n.event_kind === 'optreden' ? 'Het optreden' : n.event_kind === 'repetitie' ? 'De repetitie' : 'De afspraak'} van ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}${n.by ? ` door ${esc(n.by)}` : ''}`,
   share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} deelde iets in ${esc(n.space_name || n.conv_title || 'een ruimte')}`,
   connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? 'is nu met jullie verbonden' : n.state === 'declined' ? 'wil (nu) geen contact' : 'wil contact met jullie band'}`,
