@@ -545,9 +545,8 @@ web/src/app/pleinen.ts          pleinen tiers thuis social overleg gesprek
 web/src/app/pleinregions.ts     pleinen
 internal/server/pleinen.go      pleinen social overleg gesprek
 internal/server/topics.go       pleinen tiers thuis
-internal/store/topics.go        pleinen social notify
+internal/store/topics.go        pleinen social notify overleg gesprek
 internal/store/firstpost.go     pleinen notify
-internal/store/topics.go        pleinen social overleg gesprek
 internal/store/pleinen.go       pleinen social
 test/e2e/pleinen.mjs            SELF
 
