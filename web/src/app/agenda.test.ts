@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   type AgendaDoc, addItem, removeItem, patchItem, moveItem, setCurrent, setDone, nextOpen, carryOver, summary, timeLeft, clock,
-  insertNote, sectionNames, suggestions, insertSuggestions, moveBeside,
+  insertNote, sectionNames, suggestions, insertSuggestions, moveBeside, revive, nextWeekDay,
 } from './agenda.ts';
 import { parseSong } from '../song/parse.ts';
 
@@ -142,4 +142,21 @@ test('carry matches repeats one for one, marks only the copied snapshot',()=>{
   assert.equal(c.to(open)(next),null);
   const changed=c.from({...doc(),items:[open[0],{...open[1],section:'Brug'},{id:'new',song:1}]},open)!;
   assert.deepEqual(changed.items.map(i=>i.moved),[2,undefined,undefined]);
+});
+
+test('items carried to a cancelled rehearsal are open again', () => {
+  const a: AgendaDoc = { rev: 2, current: '', started: 0, items: [
+    { id: 'a', topic: 'Setlijst', moved: 9 }, { id: 'b', topic: 'Kabels', moved: 9, done: true }, { id: 'c', topic: 'Pauze', moved: 4 }, { id: 'd', topic: 'Bas' }] };
+  const r = revive(a, [9]);
+  assert.deepEqual(r.ids, ['a']);
+  assert.deepEqual(r.doc.items.map(i => [i.id, i.moved ?? 0]), [['a', 0], ['b', 9], ['c', 4], ['d', 0]]);
+  assert.equal(a.items[0].moved, 9); // pure
+  assert.equal(revive(a, undefined).doc, a);
+  assert.deepEqual(summary(r.doc).open.map(i => i.id), ['a', 'd']);
+});
+
+test('the day offered for the next rehearsal', () => {
+  assert.equal(nextWeekDay('2027-02-02', '2027-02-02'), '2027-02-09');
+  assert.equal(nextWeekDay('2027-01-26', '2027-02-20'), '2027-02-23');
+  assert.equal(nextWeekDay('2027-03-26', '2027-01-01'), '2027-04-02'); // across DST
 });

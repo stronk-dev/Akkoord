@@ -58,7 +58,7 @@ Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
 `les-when`. Terugluisteren: `lid-session`, `lid-take`,
-`lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
+`lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-carry`,
 `lid-lately`, `lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`.
 
 **Flows.** *Lid* 2 (songs, recordings), *Invaller* 2–3 (the leerlijst,
@@ -2756,7 +2756,19 @@ to the conversation. They do not notify people who have yet to vote.
   usual conflict choice. The note is then marked "in het liedje".
 - **Afterwards.** *Samenvatting* (open by default once the day has passed): done,
   still open, moved, notes. *Naar volgende repetitie* appends the open items to
-  the next planned rehearsal (not twice) and marks them moved here.
+  the next confirmed rehearsal (not twice; never a proposal, an option or a
+  cancelled one) and marks them moved here. Without one, *Plan de volgende
+  repetitie* opens the Planner on the day a week on with the planning form on
+  the same part of the day, and a proposed rehearsal in between is named with a
+  link to confirm it there. When a rehearsal that items were moved to is
+  cancelled or removed later, they are open here again (*terug: die repetitie
+  ging niet door*) and move on with the same button. They also show where the
+  band looks next time: at the top of the next confirmed rehearsal's agenda,
+  each with the same label, the day it came from and its notes folded (those
+  written at the cancelled rehearsal, then at the one it came from and
+  earlier, the latest first). *Op deze agenda* puts it on tonight's agenda and
+  marks it moved there at the source; then it carries its notes as *Vorige
+  keer* like any carried item. *Vorige keer* skips a cancelled rehearsal.
 - **Vorige keer (U97b).** *Who and when.* Thursday, the band walks into the
   rehearsal room. Last week several lids typed short notes under agenda items
   between songs ("brug te snel" under *Zomerregen · Refrein*) and someone moved
