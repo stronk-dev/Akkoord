@@ -7,7 +7,7 @@ import { summaryText, type Overview as MachinesOverview } from './machinesview.t
 
 export interface Attention {
   open_requests:number; open_reports:number; open_problems:number; held_invites:number; open_plan_requests?:number;
-  attention: { failed_jobs:number; offline_workers?:string[]; stale_backup:boolean; disks?:string[] };
+  attention: { failed_jobs:number; offline_machines?:{id:string;name:string;since?:number}[]; stale_backup:boolean; no_backup?:boolean; disks?:string[] };
 }
 interface Check {
   ffmpeg:boolean; stems_worker?:{paused?:boolean;model?:string;stale?:boolean}; version:string; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
@@ -16,29 +16,43 @@ interface About { about: { operator_name:string; operator_contact:string } }
 interface Placement { default:string; s3:boolean; worker?:{healthy:boolean;revoked:boolean} }
 type Fetch = <T>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 
-function tasks(o: Attention) {
+// "Vraagt de server iets van mij?": the queues with their counts, then the
+// conditions (one each, with a warning sign instead of a count). The same
+// conditions reach the admins as notices (server/opsnotices.go).
+interface Task { n:number; title:string; url:string; key:string; flag?:boolean }
+function tasks(o: Attention):Task[] {
   const a = o.attention;
   const disks:Record<string,string> = {db:'Database',recordings:'Opnames',media:'Foto’s en video’s'};
-  return [
-    {n:o.open_requests,title:'Bandaanvragen',url:path('mensen',{view:'aanvragen',category:'open'})},
-    {n:o.open_plan_requests||0,title:'Planaanvragen',url:path('plannen',{focus:'admPlanReqs'})},
-    {n:o.held_invites,title:'Uitnodigingen controleren',url:path('mensen',{view:'uitnodigingen'})},
-    {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open'})},
-    {n:o.open_problems,title:'Problemen uitzoeken',url:path('moderatie',{view:'problemen',category:'open'})},
-    {n:a?.failed_jobs,title:'Mislukte taken',url:path('machines',{focus:'admRuns',jobs:'failed'})},
-    ...(a?.offline_workers || []).map(k=>({n:1,title:(k==='storage'?'Opslagmachine':'Machine voor Partijen')+' controleren',url:path('machines',{focus:'admMachSummary'})})),
-    {n:a?.stale_backup?1:0,title:'Back-up controleren',url:path('server',{focus:'admBackup'})},
-    ...(a?.disks || []).map(k=>({n:1,title:'Schijf boven 80% · '+(disks[k]||k),url:path('server',{focus:'admDisk-'+k})})),
-  ].filter(x=>x.n>0);
+  const list:Task[] = [
+    {n:o.open_requests,title:'Bandaanvragen',url:path('mensen',{view:'aanvragen',category:'open'}),key:'requests'},
+    {n:o.open_plan_requests||0,title:'Planaanvragen',url:path('plannen',{focus:'admPlanReqs'}),key:'plans'},
+    {n:o.held_invites,title:'Uitnodigingen controleren',url:path('mensen',{view:'uitnodigingen'}),key:'held'},
+    {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open'}),key:'reports'},
+    {n:o.open_problems,title:'Problemen uitzoeken',url:path('moderatie',{view:'problemen',category:'open'}),key:'problems'},
+    {n:a?.failed_jobs,title:'Mislukte taken',url:path('machines',{focus:'admRuns',jobs:'failed'}),key:'failed'},
+    ...(a?.offline_machines || []).map(m=>({n:1,flag:true,title:`${m.name||'Een machine'} is offline`,url:path('machines',{focus:'admMachSummary'}),key:'machine'})),
+    {n:a?.no_backup?1:0,flag:true,title:'Geen back-up ingesteld',url:path('server',{focus:'admBackup'}),key:'backup_none'},
+    {n:a?.stale_backup?1:0,flag:true,title:'Back-up te oud',url:path('server',{focus:'admBackup'}),key:'backup_stale'},
+    ...(a?.disks || []).map(k=>({n:1,flag:true,title:'Schijf boven 80% · '+(disks[k]||k),url:path('server',{focus:'admDisk-'+k}),key:'disk'})),
+  ];
+  return list.filter(x=>x.n>0);
 }
 export const attentionCount = (o:Attention) => tasks(o).reduce((n,t)=>n+t.n,0);
 export function count(o:Attention,tab:Tab):number {
   if (tab==='mensen') return o.open_requests + o.held_invites;
   if (tab==='moderatie') return o.open_reports + o.open_problems;
   if (tab==='plannen') return o.open_plan_requests||0;
-  if (tab==='machines') return (o.attention?.offline_workers || []).length;
+  if (tab==='machines') return (o.attention?.offline_machines || []).length;
   if (tab==='server') return attentionCount(o)-count(o,'mensen')-count(o,'moderatie')-count(o,'plannen')-count(o,'machines');
   return 0;
+}
+/** The answer to "Vraagt de server iets van mij?", first on Overzicht at every width. */
+export function attentionHtml(o:Attention) {
+  const items=tasks(o);
+  return `<section id="admAttention" aria-labelledby="admAttnH" data-count="${items.length}">
+    <div class="admrow"><h3 class="grow" id="admAttnH">${items.length?`${icon('warn')} Vraagt aandacht`:`${icon('check')} Alles in orde`}</h3><button type="button" class="sm" data-refresh>Vernieuwen</button></div>
+    <p class="small">${items.length?'Dit vraagt de server nu van je.':'De server vraagt nu niets van je: geen aanvragen of meldingen, de back-up is recent, er is ruimte en de machines zijn bereikbaar.'} Wil je het ook horen als Akkoord dicht is? Zet <a href="/ik/instellingen#meldingen">Serverpunten</a> aan bij je meldingen.</p>
+    <div class="admattention">${items.map(t=>`<a href="${esc(t.url)}" data-attn="${t.key}">${t.flag?icon('warn'):`<b>${t.n}</b>`} ${esc(t.title)} ${icon('right')}</a>`).join('')}</div></section>`;
 }
 const STATE:Record<SetupState,string>={aan:'Aan',deels:'Deels',uit:'Uit',onbekend:'Onbekend'};
 const NEED:Record<string,string>={sleutel:'sleutel',schijfruimte:'schijfruimte',machine:'machine',instelling:'instelling',serverprogramma:'serverprogramma',netwerk:'netwerk'};
@@ -52,15 +66,15 @@ function setup(list:HTMLElement, all:Journey[], open?:boolean) {
         <div><b>${esc(i.label)}</b>${!i.on&&!i.optional&&i.need?` <span class="small">· nodig: ${NEED[i.need]}</span>`:''}${!i.on&&i.optional?' <span class="small">· extra</span>':''}${i.note?`<div class="small">${esc(i.note)}</div>`:''}</div></li>`).join('')}</ul>
       <a class="btn sm" data-setup-action href="${esc(j.action.to)}">${esc(j.action.label)} ${icon('right')}</a></article>`).join('')}</div></details>`;
 }
-export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean}},adm:Fetch,ago:(s:number)=>string) {
-  const items=tasks(o);
-  el.innerHTML=`<section id="admSetup" aria-busy="true"><p class="small">Server inrichten laden…</p></section>
+export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean}},adm:Fetch,ago:(s:number)=>string,after='') {
+  // The weekly question first, the one-off setup below it (UX §4j, Overzicht).
+  el.innerHTML=`${attentionHtml(o)}
+    <p class="small" id="admSummary" role="status">Server controleren…</p>
+    ${after}
+    <section id="admSetup" aria-busy="true"><p class="small">Server inrichten laden…</p></section>
     <section class="admcard" id="admNetCheck"><h4>Verbinding testen</h4>
       <p class="small">Probeert één keer elke vaste host die deze server mag bereiken: catalogusbronnen, zoekdiensten en pushdiensten. Er gaat niets over leden of bands mee. Handig als de catalogus of het zoeken niet lukt achter een firewall.</p>
-      <div data-netcheck-box></div></section>
-    <div class="admrow"><h3 class="grow">${items.length?'Vraagt aandacht':'Alles bijgewerkt'}</h3><button type="button" class="sm" data-refresh>Vernieuwen</button></div>
-    <div class="admattention">${items.map(t=>`<a href="${esc(t.url)}"><b>${t.n}</b> ${esc(t.title)} ${icon('right')}</a>`).join('')}</div>
-    <p class="small" id="admSummary" role="status">Server controleren…</p>`;
+      <div data-netcheck-box></div></section>`;
   const [health,info,storage,lookup,catalogue,mail,machines]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage'),
     adm<SetupFacts['lookup']>('GET','/api/admin/song-lookup'),adm<SetupFacts['catalogue']>('GET','/api/admin/catalogue'),adm<SetupFacts['mail']>('GET','/api/admin/mail'),
     adm<MachinesOverview>('GET','/api/admin/machines/overview')]);
@@ -99,6 +113,11 @@ export const dashboardStyle=netCheckStyle+`
 .admattention:empty{display:none}
 .admattention a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--card);padding:12px;text-decoration:none;gap:10px;font-size:14px;font-weight:550}
 .admattention a:hover{border-color:var(--accent-text)}
+.admattention a svg:first-child{width:20px;height:20px;color:var(--accent-text)}
+#admAttention{display:grid;gap:6px}
+#admAttention h3{display:flex;align-items:center;gap:6px;margin:0}
+#admAttention h3 svg{width:20px;height:20px}
+#admAttention>p{margin:0}
 .admattention b{font-size:20px;color:var(--accent-text);font-variant-numeric:tabular-nums}
 #admSetup summary{cursor:pointer;padding:6px 0}
 #admSetup summary h3{display:inline;margin:0}

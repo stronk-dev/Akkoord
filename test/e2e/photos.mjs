@@ -180,7 +180,10 @@ try {
   check(await A.until(`const m=await (await fetch('/api/media/marks?recording=${take.id}')).json();return m.marks.find(x=>x.id===${solo.id})?.t===4`), 'one second earlier on the clock: the photo one second later in the song');
 
   // ----- Overleg: the sessie card shows thumbnails -----
+  // Overleg lands on the Inbox (U99c): the card is in Algemeen.
   await B.go('/overleg');
+  await B.until(`return !!document.querySelector('#vTalk .tkside .tch')`);
+  await B.ev(`[...document.querySelectorAll('#vTalk .tkside .tch')].find(a=>a.textContent.includes('Algemeen')).click()`);
   check(await B.until(`return document.querySelectorAll('.cvcard.k-sessie .cvmedia img').length>=1`, 10000), 'Overleg: the sessie card shows the night\'s thumbnails');
   check(await B.ev(`return ![...document.querySelectorAll('.cvcard.k-sessie .cvmedia img')].some(i=>i.src.includes('/${secret.id}/'))`), '… never a tray item');
 

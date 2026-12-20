@@ -9,7 +9,7 @@ import { roleSummary } from './songroles.ts';
 import { markPlayed, type EventLike, onPlayed } from './played.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
 import { makeAppointment, sessionRow } from './sessies.ts';
-import { judgeProgress } from './judge.ts';
+import { wrapItems, type WrapTask } from './wrapup.ts';
 import { needsSlot, showNeeds } from './needs.ts';
 import { performanceText, type Played } from './playlog.ts';
 
@@ -76,8 +76,14 @@ function refillChecklist(){
 }
 
 // Afronden (U56 #15): what is left to do for a past session, the same at 390
-// and 1440: takes rated, photos, costs, Gespeeld. Since K27 step 2 it is one
-// list, on the evening's page (K47, Erna), with Gespeeld and the costs below it.
+// and 1440 and the same list as Vandaag's Afronden box (wrapup.ts): takes
+// rated, Gespeeld, a recording in progress, open agenda points, costs.
+// Photos never keep it open. Each open item links to where it is done;
+// nothing is done from here. On a phone (U72) the plan and Opnames parts
+// fold it to one line ('Nog 3 dingen · Afronden', or 'Afgerond') so the
+// takes stay on the first screen; the Afronden part keeps it open. Since K27
+// step 2 it is one list, on the evening's page (K47, Erna), with Gespeeld and
+// the costs below it.
 const checklistSlot=(key:string,night:string,fold=true)=>`<section class="rnCheck" id="rnCheck" data-key="${esc(key)}" data-night="${esc(night)}"${fold?' data-fold':''} aria-labelledby="rnCheckH" hidden></section>`;
 const phone=()=>matchMedia('(max-width:700px)').matches;
 let checkSeq=0;
@@ -86,25 +92,20 @@ async function fillChecklist(el:HTMLElement,key:string,night:string){
   const found=await sessionRow(key);
   if(!el.isConnected||owner()!==who||seq!==checkSeq)return;
   if(!found||found.upcoming){el.hidden=true;el.replaceChildren();return}
-  const r=found.row, j=judgeProgress(night);
+  const r=found.row;
   const go=(part:string,label:string)=>`<a class="btn sm" href="${sessionHref(key,part)}">${label}</a>`;
   const n=(v:number,one:string,many:string)=>`${v} ${v===1?one:many}`;
-  const items:{done:boolean;text:string;act?:string}[]=[];
-  if(j.total)items.push({done:j.rated>=j.total,text:`Takes beoordeeld · ${j.rated} van ${j.total}`,
-    act:j.rated<j.total?`<button class="sm" data-judge-night="${esc(night)}">Beoordelen</button>`:''});
-  const media=r.photos+r.videos;
-  items.push(media?{done:true,text:`Foto’s en video’s · ${media}`}:{done:false,text:'Nog geen foto’s of video’s',act:'<button class="sm" data-check-media>Toevoegen</button>'});
-  items.push(!r.costs?{done:true,text:'Geen kosten ingevoerd'}:r.costs_open?{done:false,text:'Kosten · open saldo',act:go('kosten','Bekijken')}:{done:true,text:'Kosten verrekend'});
-  items.push(r.open?.includes('gespeeld')?{done:false,text:'Gespeeld nog niet ingevuld',act:go('gespeeld','Invullen')}
-    :{done:true,text:r.played?`Gespeeld · ${n(r.played,'liedje','liedjes')}`:'Gespeeld ingevuld'});
-  if(r.open?.includes('opnames'))items.push({done:false,text:'Een opname is nog in bewerking',act:go('opnames','Openen')});
-  const done=items.filter(i=>i.done).length, left=items.length-done;
-  const list=`<ul>${items.map(i=>`<li class="${i.done?'done':'open'}">${icon(i.done?'check':'right')}<span>${esc(i.text)}</span>${i.act??''}</li>`).join('')}</ul>`;
+  const act:Partial<Record<WrapTask,string>>={takes:`<button class="sm" data-judge-night="${esc(night)}">Beoordelen</button>`,
+    gespeeld:go('gespeeld','Invullen'),opnames:go('opnames','Openen'),notities:go('notities','Bekijken'),kosten:go('kosten','Bekijken'),
+    media:'<button class="sm" data-check-media>Toevoegen</button>'};
+  const items=wrapItems(r).map(i=>({...i,act:i.done?'':act[i.task]??''}));
+  const counted=items.filter(i=>!i.optional), done=counted.filter(i=>i.done).length, left=counted.length-done;
+  const list=`<ul>${items.map(i=>`<li class="${i.optional?'opt':i.done?'done':'open'}">${icon(i.optional?'camera':i.done?'check':'right')}<span>${esc(i.text)}</span>${i.act??''}</li>`).join('')}</ul>`;
   if(el.dataset.fold!==undefined&&phone()){
     // Keep the member's own open/closed choice through live refills.
     const open=el.querySelector('details')?.open??false;
     el.innerHTML=`<details class="rnCheckFold"${open?' open':''}><summary class="rnCheckH">${icon('right')}<h3 id="rnCheckH">${left?`Nog ${n(left,'ding','dingen')} · Afronden`:'Afgerond'}</h3></summary>${list}</details>`;
-  }else el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3><span class="small">${left?`${done} van ${items.length} klaar`:'Alles klaar'}</span></div>${list}`;
+  }else el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3><span class="small">${left?`${done} van ${counted.length} klaar`:'Alles klaar'}</span></div>${list}`;
   el.classList.toggle('allDone',!left);
   el.hidden=false;
   el.querySelector<HTMLButtonElement>('[data-check-media]')?.addEventListener('click',()=>{

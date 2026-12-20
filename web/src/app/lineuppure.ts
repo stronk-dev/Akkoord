@@ -97,6 +97,9 @@ export function lineupCoverage(members: LMember[], answerOf: (id: number) => Ans
     level: total ? Math.min(1, (can + maybe / 2) / total) : 0,
     covered: r.slots.filter(x => PLAYED.has(x.state)).map(x => partName(x, members)),
     missing: r.missing, maybeCovers: r.maybeCovers, by, slots: r.slots,
+    // quorum.ts's names: whose part is not played yet, and whose part a stand-in plays.
+    absent: r.slots.filter(x => !PLAYED.has(x.state) && x.member).map(x => members.find(m => m.id === x.member)).filter((m): m is LMember => !!m),
+    replaced: r.slots.filter(x => (x.state === 'over' || x.state === 'invaller') && x.member).map(x => members.find(m => m.id === x.member)).filter((m): m is LMember => !!m),
   };
 }
 

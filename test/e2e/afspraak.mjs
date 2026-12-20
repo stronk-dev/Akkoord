@@ -1,4 +1,4 @@
-// The afspraak page (K47 step 1, UX §4am): one page per rehearsal or gig with
+// The afspraak page (K47 step 1, UX §4ap): one page per rehearsal or gig with
 // the phases Vóór, De dag and Erna. The Planner's day sheet, Vandaag's next
 // appointment and the thread open it; Kom je? on it is the day sheet's own,
 // so an answer there is the Planner's answer.

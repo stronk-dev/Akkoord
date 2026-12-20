@@ -38,6 +38,7 @@ const JOBS = {
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },
+  versiering:     { est: 20, setup: c => [c.newBand('Versierband'), c.direct(1)] },
   // A short "net nog hier" grace and away limit, so the script can wait them out.
   presence:       { est: 75, server: ['-presence-grace', '8s', '-presence-away', '14s'], setup: c => [c.newBand('Hierband'), c.direct(1)] },
   editview:       { est: 30, setup: c => [c.newBand('Bekijkband'), c.direct(1)] },
@@ -65,6 +66,7 @@ const JOBS = {
   // The afspraak page (K47): two members of one band.
   afspraak:        { est: 20, setup: c => [c.newBand('Afspraakband'), c.direct(1)] },
   bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },
+  compleet:       { est: 10,  setup: c => [c.newBand('Kwartet'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   objectpage:     { est: 30, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   setphone:       { est: 25, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   rehearse:       { est:  6,  setup: c => [c.newBand('Repetitieband'), c.direct(1)] },
@@ -111,6 +113,8 @@ const JOBS = {
   kanaal:         { est: 25, setup: c => [c.newBand('Kanaalband'), c.direct(1), c.newBand('Buurband')] },
   // A public release, its feed and embed, and Melden without an account (Anna becomes admin by the CLI).
   publicrelease:  { est: 45, setup: c => [c.newBand('Openband'), c.bin, c.db] },
+  // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
+  gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
   played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },
   availability:   { est: 39,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },

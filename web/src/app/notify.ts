@@ -20,13 +20,18 @@ import { mailColumn, saveMailKinds, onMailInfo, MAIL_DEFAULT } from './mail.ts';
 
 /** The kinds a device can switch on: [key, label, hint]. */
 export const NOTIFY_KINDS: [string, string, string][] = [
-  ['talk', 'Vermeldingen en antwoorden', 'Iemand noemt je (@naam) of antwoordt op je bericht.'],
+  ['talk', 'Berichten aan jou', 'Een bericht in een gesprek met z\'n tweeën, iemand noemt je (@naam) of antwoordt op je bericht.'],
   ['requests', 'Invalverzoeken en beschikbaarheidsvragen', 'Ook: liedjes op je leerlijst, iemand wil erbij in je band of mee naar je jam, en nieuws over het plan van je band.'],
   ['events', 'Optreden of repetitie verplaatst of afgelast', ''],
   ['reminders', 'Herinneringen van je band', 'Als je nog niet hebt gestemd of je beschikbaarheid nog niet hebt ingevuld.'],
   ['wbw', 'Wie betaalde wat', 'Een uitgave met jou erin, een Betaling om te bevestigen.'],
   ['volgen', 'Nieuw van wie je volgt', 'Een band of muzikant die je volgt brengt iets uit. Niet tussen 23:00 en 9:00.'],
+  // The server calls its admins (server/opsnotices.go): only admins see the row or get any.
+  ['beheer', 'Serverpunten (beheer)', 'Een bandaanvraag of melding wacht, er is geen of een te oude back-up, een schijf raakt vol of een machine is offline.'],
 ];
+/** The kinds this person can get: Serverpunten only for an admin. */
+export const shownKinds = () => NOTIFY_KINDS.filter(k => k[0] !== 'beheer' || !!app.me?.admin);
+const visible = (ks: string[]) => ks.filter(k => k !== 'beheer' || !!app.me?.admin);
 export const KIND_LABEL: Record<string, string> = Object.fromEntries(NOTIFY_KINDS.map(([k, l]) => [k, l]));
 
 interface Pref { on: boolean; kinds: string[] }
@@ -34,7 +39,7 @@ interface Alert { kind: string; title: string; body: string; path: string; tag: 
 interface PushInfo { push: boolean; key: string; subscribed: boolean; kinds: string[] }
 
 const KEY = 'akkoord.notify';
-/** What a device starts with: everything but reminders and follows (off until chosen). */
+/** What a device starts with: everything but reminders and follows (off until chosen); Serverpunten count only for an admin. */
 export const DEVICE_DEFAULT = NOTIFY_KINDS.map(k => k[0]).filter(k => k !== 'reminders' && k !== 'volgen');
 export const pref = (): Pref => {
   const p = load<Partial<Pref>>(KEY, {});
@@ -85,7 +90,7 @@ async function subscribe(): Promise<boolean> {
     if (sub && !same(sub.options.applicationServerKey, key)) { await sub.unsubscribe(); sub = null } // the server's key changed
     sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     const j = sub.toJSON();
-    const r = await api('PUT', '/api/push', { endpoint: j.endpoint, keys: j.keys, kinds: pref().kinds }, true);
+    const r = await api('PUT', '/api/push', { endpoint: j.endpoint, keys: j.keys, kinds: visible(pref().kinds) }, true); // Serverpunten only for an admin
     return r.ok;
   } catch { return false } // blocked, headless, no push service: the open tab still notifies
 }
@@ -100,7 +105,7 @@ async function unsubscribe() {
 export async function syncPush() {
   if (!app.me) return;
   await pushInfo();
-  if (active() && pref().kinds.length) await subscribe();
+  if (active() && visible(pref().kinds).length) await subscribe();
   else if (info?.subscribed) await unsubscribe();
   tell();
 }
@@ -208,7 +213,7 @@ export function initNotify() {
 export function notifySummary(): string {
   if (!app.me || !supported()) return t('common.off');
   const p = pref(), on = p.on && permission() === 'granted';
-  return on ? t('set.notifyOn', { n: p.kinds.length, all: NOTIFY_KINDS.length }) : permission() === 'denied' ? t('set.notifyBlocked') : t('common.off');
+  return on ? t('set.notifyOn', { n: visible(p.kinds).length, all: shownKinds().length }) : permission() === 'denied' ? t('set.notifyBlocked') : t('common.off');
 }
 
 /** "Op dit apparaat": the editor of its row (ik.ts puts it in Meldingen). */
@@ -232,14 +237,14 @@ export function notifyHtml(): string {
 // (this device: open tab and push share one choice; e-mail per account),
 // with "Zoals standaard" on top. The bell itself always lists everything.
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(k => b.includes(k));
-const short: Record<string, string> = { talk: 'vermeldingen', requests: 'verzoeken', events: 'verplaatst', reminders: 'herinneringen', wbw: 'wie betaalde wat', volgen: 'volgen' };
+const short: Record<string, string> = { talk: 'vermeldingen', requests: 'verzoeken', events: 'verplaatst', reminders: 'herinneringen', wbw: 'wie betaalde wat', volgen: 'volgen', beheer: 'serverpunten' };
 
 /** The value of the Wat komt waar row: "Dit apparaat 4 · e-mail 2". */
 export function gridSummary(): string {
   if (!app.me) return '';
   const p = pref(), m = mailColumn();
-  const dev = !supported() ? 'apparaat kan niet' : p.on && permission() === 'granted' ? `dit apparaat ${p.kinds.length}` : 'dit apparaat uit';
-  const mail = !m ? '' : !m.verified ? 'e-mail: geen adres' : `e-mail ${m.kinds.length}`;
+  const dev = !supported() ? 'apparaat kan niet' : p.on && permission() === 'granted' ? `dit apparaat ${visible(p.kinds).length}` : 'dit apparaat uit';
+  const mail = !m ? '' : !m.verified ? 'e-mail: geen adres' : `e-mail ${visible(m.kinds).length}`;
   return [dev, mail].filter(Boolean).join(' · ');
 }
 
@@ -259,8 +264,8 @@ export function notifyGridHtml(): string {
   return `<table class="ntgrid" id="ntGrid"${devOn ? '' : ' data-devoff="1"'}>
     <thead><tr><th scope="col" class="ntk"><span class="small">Soort</span></th><th scope="col">Dit apparaat<br>${devHead}</th>${m ? `<th scope="col">E-mail<br>${mailHead}</th>` : ''}</tr></thead>
     <tbody><tr class="ntdef"><th scope="row" class="ntk">Zoals standaard<span class="small">Apparaat: alles behalve ${short.reminders} en ${short.volgen}.${m ? ' E-mail: verplaatst en vragen aan jou.' : ''}</span></th>
-      <td>${std('device', sameSet(p.kinds, DEVICE_DEFAULT), supported())}</td>${m ? `<td>${std('mail', sameSet(m.kinds, MAIL_DEFAULT), m.verified)}</td>` : ''}</tr>
-    ${NOTIFY_KINDS.map(([k, l, h]) => `<tr data-ntrow="${k}"><th scope="row" class="ntk">${esc(l)}${h ? `<span class="small">${esc(h)}</span>` : ''}</th>
+      <td>${std('device', sameSet(visible(p.kinds), visible(DEVICE_DEFAULT)), supported())}</td>${m ? `<td>${std('mail', sameSet(visible(m.kinds), MAIL_DEFAULT), m.verified)}</td>` : ''}</tr>
+    ${shownKinds().map(([k, l, h]) => `<tr data-ntrow="${k}"><th scope="row" class="ntk">${esc(l)}${h ? `<span class="small">${esc(h)}</span>` : ''}</th>
       ${cell('data-ntkind', k, l, p.kinds.includes(k), supported(), 'op dit apparaat')}${m ? cell('data-mailkind', k, l, m.kinds.includes(k), m.verified, 'per e-mail') : ''}</tr>`).join('')}</tbody></table>
     <p class="small ntfoot">${icon('bell')} De bel in Akkoord toont altijd alles. ${devOn ? '' : 'Dit apparaat staat uit: je keuzes blijven bewaard tot je het aanzet.'}</p>`;
 }

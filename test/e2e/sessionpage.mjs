@@ -42,7 +42,7 @@ try {
     check(await a.ev(`return !document.querySelector('#rnSession #rnCheck')&&!document.querySelector('#rnSession a[href*="deel=gespeeld"]')`), 'the session plan has no Afronden of its own at '+width);
     await a.click(`#rnSession a[href$="/afspraak/${id}?fase=erna"]`);
     const AF = '#vAfspraak [data-b=afronden]';
-    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&/Nog geen foto/.test(c.textContent)&&/Gespeeld nog niet ingevuld/.test(c.textContent)`), 'De avond: Afronden says what is left at '+width);
+    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&!/foto/i.test(c.textContent)&&/Gespeeld nog niet ingevuld/.test(c.textContent)`), 'De avond: Afronden says what is left, photos are not asked, at '+width);
     check(await a.until(`return !!document.querySelector('${AF} [data-wbw="${id}"] [data-w=new]')&&!!document.querySelector('${AF} [data-a=played][data-id="${id}"]')`), 'one Afronden: the checklist, costs and log together');
     await a.click(`${AF} [data-w=new]`);
     await a.type(`${AF} [name=description]`, 'Zaalhuur');
@@ -64,7 +64,7 @@ try {
       document.querySelector('${AF} .wbwx')?.textContent.includes('Zaalhuur')&&
       document.querySelectorAll('${AF} .wbwx').length===1`), 'both edits survive an old direct link to costs');
     await shot(a, width, 'played', `${AF} .rnLog`);
-    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&/Gespeeld · 1 liedje/.test(c.textContent)&&/Kosten · open saldo/.test(c.textContent)&&/1 van 3 klaar/.test(c.textContent)`),
+    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&/Gespeeld · 1 liedje/.test(c.textContent)&&/Kosten · open saldo/.test(c.textContent)&&/1 van 2 klaar/.test(c.textContent)`),
       'the checklist follows: Gespeeld done, costs still open, at '+width, await a.ev(`return document.getElementById('rnCheck')?.textContent`));
     await shot(a, width, 'checklist', `${AF} #rnCheck`);
     await a.go('/ik/wiebetaaldwat');
@@ -81,7 +81,7 @@ try {
     const AF = '#vAfspraak [data-b=afronden]';
     await a.size(390, 844);
     await a.go(`/afspraak/${id}?fase=erna`);
-    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/1 van 3 klaar/.test(c.textContent)&&c.querySelector('li.open [data-check-media]')`), 'phone: Afronden is open on Erna with its actions');
+    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/1 van 2 klaar/.test(c.textContent)`), 'phone: Afronden is open on Erna with its actions');
     await a.go('/opnames/sessie/n'+day+'_avond_'+id+'?deel=opnames');
     check(await a.until(`return !!document.querySelector('#rnSession .sessionLinks')&&!document.querySelector('#rnCheck')`), 'the night page has no second Afronden');
     const me = await api(a, '/api/me');
@@ -93,6 +93,17 @@ try {
       await a.ev(`return document.getElementById('rnCheck')?.textContent`));
     await shot(a, 390, 'afronden-done', `${AF} #rnCheck`);
     await a.size(1440, 900);
+  }
+
+  // K24: a gig invites photos, but they never keep it open. Played logged:
+  // Alles klaar, with the photo line as an optional extra.
+  {
+    const day = past(5);
+    const {id} = await api(a, '/api/planner/events', {day, part:'avond', kind:'optreden', state:'bevestigd', start:'21:00', place:'Café De Hoek'});
+    await api(a, '/api/played', {day, kind:'optreden', place:'Café De Hoek', note:'', event:id, reviewed_performance:true, items:[{title:'Opener'}]});
+    await a.go('/opnames/sessie/n'+day+'_avond_'+id+'?deel=gespeeld');
+    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&/Alles klaar/.test(c.textContent)&&/hoeft niet/.test(c.querySelector('li.opt')?.textContent??'')&&!!c.querySelector('li.opt [data-check-media]')`),
+      'a gig without photos is wrapped up; adding them is offered, not required', await a.ev(`return document.getElementById('rnCheck')?.textContent`));
   }
 
   // Seed recording metadata only. Opening either bookmark must not start playback.

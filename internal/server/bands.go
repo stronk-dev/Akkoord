@@ -155,25 +155,66 @@ func (s *server) createBand(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"id": nm.Workspace.ID, "name": nm.Workspace.Name, "slug": nm.Workspace.Slug, "member": nm.ID})
 }
 
-// resolveBand: which of my bands holds this song, setlist or event (old URLs
-// without /b/{slug}). Another band's and a missing one are the same 404.
+// resolveBand: which of my bands holds this object, for old URLs without
+// /b/{slug} and for the gone page's "Openen in …" (UX §4an). Songs, setlists
+// and events belong to a band; a recording, a publish batch, a conversation
+// or a space answers only for a band whose member may see it (the same
+// checks as opening it). Another band's, a hidden one and a missing one are
+// the same 404.
 func (s *server) resolveBand(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	for _, kind := range []string{"song", "setlist", "event"} {
-		if v := q.Get(kind); v != "" {
-			id, err := strconv.ParseInt(v, 10, 64)
-			if err != nil || id <= 0 {
-				break
-			}
-			slug, err := s.st.ResolveBand(r.Context(), member(r).Account, kind, id)
-			if err != nil {
-				break
-			}
-			writeJSON(w, http.StatusOK, map[string]string{"slug": slug})
-			return
+	for _, kind := range []string{"song", "setlist", "event", "recording", "batch", "conv", "space"} {
+		v := q.Get(kind)
+		if v == "" {
+			continue
 		}
+		if id, err := strconv.ParseInt(v, 10, 64); err == nil && id > 0 {
+			if slug, ok := s.bandWith(r, kind, id); ok {
+				writeJSON(w, http.StatusOK, map[string]string{"slug": slug})
+				return
+			}
+		}
+		break
 	}
 	writeErr(w, http.StatusNotFound, "not found")
+}
+
+func (s *server) bandWith(r *http.Request, kind string, id int64) (string, bool) {
+	ctx, acct := r.Context(), member(r).Account
+	switch kind {
+	case "song", "setlist", "event":
+		slug, err := s.st.ResolveBand(ctx, acct, kind, id)
+		return slug, err == nil
+	}
+	ms, err := s.st.AccountMembers(ctx, acct)
+	if err != nil {
+		return "", false
+	}
+	for _, m := range ms {
+		var err error
+		switch kind {
+		case "recording":
+			var rec store.Recording
+			if rec, err = s.st.Recording(ctx, m.Workspace.ID, id); err == nil {
+				var see bool
+				if see, err = s.st.CanSee(ctx, m.Workspace.ID, rec, m.ID); err == nil && !see {
+					err = store.ErrNotFound
+				}
+			}
+		case "batch":
+			_, err = s.st.BatchOf(ctx, m.Workspace.ID, m.ID, id)
+		case "conv":
+			_, err = s.st.Conv(ctx, m, id)
+		case "space":
+			_, err = s.st.Space(ctx, m, id)
+		default:
+			return "", false
+		}
+		if err == nil && m.Workspace.Slug != "" {
+			return m.Workspace.Slug, true
+		}
+	}
+	return "", false
 }
 
 var isoDay = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)

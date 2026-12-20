@@ -7,15 +7,17 @@ import { onLive } from './live.ts';
 import { nightKey, parseNight, sessionDay } from './mediapure.ts';
 import { isoLocal } from './quorum.ts';
 import { afspraakPath } from './afspraakpure.ts';
+import { avatarStack } from './avatar.ts';
+import { thumbSvg } from './thumbwave.ts';
+import { wrapOpen } from './wrapup.ts';
 
-const actions = {kosten:'Open saldo bekijken', gespeeld:'Gespeeld invullen', opnames:'Opnames afmaken', notities:'Open agendapunten'};
-const pending = {kosten:'Open saldo', gespeeld:'Gespeeld ontbreekt', opnames:'Opname in bewerking', notities:'Open agendapunten'};
-type Task = keyof typeof actions;
+const pending = {takes:'Takes te beoordelen', gespeeld:'Gespeeld ontbreekt', opnames:'Opname in bewerking', notities:'Open agendapunten', kosten:'Open saldo'};
+type Task = keyof typeof pending;
 interface Row {
   key:string; day:string; part?:string; event?:number; kind?:string; state?:string;
   title?:string; place?:string; time?:string;
   played:number; takes:number; recordings:number; photos:number; videos:number;
-  costs:number; costs_open:boolean; open?:Task[];
+  costs:number; costs_open:boolean; open?:Task[]; judge?:number; rated?:number;
   faces?:{id:number;name:string}[]; songs?:{song?:number;title:string}[]; thumb?:number[];
 }
 interface Page { next: Row[]; past: Row[]; more:boolean }
@@ -49,6 +51,53 @@ export async function sessionRow(key:string):Promise<{row:Row;upcoming:boolean}|
 }
 export type SessionRow=Row;
 
+function facts(r:Row) {
+  const n = (value:number,singular:string,plural:string) => value ? value+' '+(value===1 ? singular : plural) : '';
+  return [n(r.played,'liedje gespeeld','liedjes gespeeld'),n(r.takes,'take','takes'),
+    n(r.recordings,'opname','opnames'),n(r.photos,'foto',"foto’s"),n(r.videos,'video',"video’s"),
+    r.costs ? (r.costs_open?n(r.costs,'uitgave','uitgaven'):'Kosten verrekend') : ''].filter(Boolean).join(' · ');
+}
+// A past session on the timeline (U56 #16): who said "kan" as faces, what
+// was played as chips, and a small waveform when it was recorded. Upcoming
+// sessions show their faces too ("kunnen"). Everything here is also said in
+// words; the faces and the waveform are extra.
+function faces(r:Row, upcoming:boolean) {
+  const f=r.faces??[];
+  if(!f.length)return '';
+  const label=`${upcoming?'Kunnen':'Zeiden ‘kan’'}: ${f.map(x=>x.name).join(', ')}`;
+  return `<span class="snFaces" role="img" aria-label="${esc(label)}" title="${esc(label)}">${avatarStack(f,22,5)}<small>${f.length} ${upcoming?(f.length===1?'kan':'kunnen'):'zeiden ‘kan’'}</small></span>`;
+}
+function songChips(r:Row) {
+  const s=r.songs??[];
+  if(!s.length)return '';
+  const rest=r.played-s.length;
+  return `<span class="snSongs">${s.map(x=>`<span class="snChip">${esc(x.title)}</span>`).join('')}${rest>0?`<span class="snChip more">+${rest}</span>`:''}</span>`;
+}
+function line(r:Row, upcoming=false) {
+  const info=facts(r);
+  const state=r.state==='voorstel'?'Voorstel':r.state==='optie'?'Optie':r.state==='geschrapt'?'Geschrapt':'';
+  const flag=[state,...(upcoming?[]:r.open??[]).map(t=>pending[t])].filter(Boolean).join(' · ');
+  const extra=faces(r,upcoming)+(upcoming?'':songChips(r));
+  const wave=upcoming?'':thumbSvg(r.thumb,'snWave');
+  return `<a class="snLine${wave?' has-wave':''}" href="${href(r)}">
+    <time datetime="${esc(r.day)}">${esc(timing(r))}</time>
+    <span class="snBody"><b>${esc(heading(r))}</b>${info?`<small>${esc(info)}</small>`:''}${extra?`<span class="snExtra">${extra}</span>`:''}</span>
+    ${wave}
+    ${flag?`<span class="snFlag">${esc(flag)}</span>`:''}
+    ${icon('right')}</a>`;
+}
+const monthName=new Intl.DateTimeFormat('nl-NL',{month:'long',year:'numeric'});
+/** The past as a timeline: a month heading whenever the month changes. */
+function timeline(rows:Row[]) {
+  let month='';
+  return rows.map(r=>{
+    const m=r.day.slice(0,7), head=m!==month?`<h4 class="snMonth">${esc(monthName.format(new Date(r.day+'T12:00')))}</h4>`:'';
+    month=m;
+    return head+line(r);
+  }).join('');
+}
+
+
 let identity='';
 let dialog: HTMLDialogElement | undefined;
 
@@ -77,7 +126,8 @@ export function initSessies() {
   addEventListener('online',update);
 }
 
-// The newest past session alone owns this reminder. Acknowledging it here
+// The newest past session alone owns this reminder. It lists the open items
+// of the session page's Afronden list, in the same words (wrapup.ts). Acknowledging it here
 // changes neither the shared session nor anyone else's open points.
 let wrapSeq=0;
 export async function wrapUp(box:HTMLElement) {
@@ -92,12 +142,13 @@ export async function wrapUp(box:HTMLElement) {
   const storage='akkoord.session.dismissed.'+who;
   box.hidden=true;
   box.replaceChildren();
-  if(!row||!row.open?.length||load(storage,'')===row.key)return;
+  const open=row?wrapOpen(row):[];
+  if(!row||!open.length||load(storage,'')===row.key)return;
   box.innerHTML=`<div class="jhead"><h3>Afronden</h3>
       <button class="sm" data-dismiss title="Alleen op dit apparaat">Verbergen</button></div>
     <a class="snLatest" href="${href(row)}">${esc(timing(row))} · ${esc(heading(row))}</a>
-    <div class="snTasks">${row.open.map(task=>`<a class="jdrow" href="${path(row.key,task)}">
-      <span>${esc(actions[task])}</span>${icon('right')}</a>`).join('')}</div>`;
+    <div class="snTasks">${open.map(i=>`<a class="jdrow" data-task="${i.task}" href="${path(row.key,i.part??'gespeeld')}">
+      <span>${esc(i.text)}</span>${icon('right')}</a>`).join('')}</div>`;
   box.hidden=false;
   box.querySelector<HTMLButtonElement>('[data-dismiss]')!.onclick=()=>{
     if(!active())return;

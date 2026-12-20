@@ -57,15 +57,44 @@ try{
   check(await a.until("return !!document.querySelector('#vAfspraak [data-b=afronden] #rnCheck:not([hidden])')&&!!document.querySelector('#vAfspraak [data-b=afronden] [data-a=played]')&&!!document.querySelector('#vAfspraak [data-b=afronden] .rnLog #rnPlayed')"),'one Afronden there: the list, then Gespeeld right below it');
   check(await a.until("return !document.querySelector('#vAfspraak [data-b=afronden] a[href*=\"deel=gespeeld\"]')"),'no hop to a second Afronden');
   await a.ev('history.back()');
-  check(await a.until(`return location.pathname.endsWith('/opnames')&&!!${kade}`),'back returns to Momenten');
-  // An old Afronden link of a session lands on the one Afronden.
-  await a.go(`/opnames/sessie/n${played.day}_avond_${played.id}?deel=gespeeld`);
-  check(await a.until(`return location.pathname.endsWith('/afspraak/${played.id}')&&location.search==='?fase=erna'&&!!document.querySelector('#vAfspraak [data-b=afronden] #rnCheck')`),'an old ?deel=gespeeld link opens the date page on Erna');
-  // A jam the planner did not have: Avond vastleggen in Momenten.
-  await a.go('/opnames?tab=momenten');
-  await a.until("return !!document.getElementById('rlNight')");
-  await a.click('#rlNight');
-  await a.until("return !!document.querySelector('#sessionForm [name=day]')");
+  check(await count(2)&&await a.ev("return vSessies.classList.contains('active') && snMore.disabled"),'back restores the page');
+  await a.type('#snForm [name=q]','Studio Noord');
+  check(await count(1)&&await a.ev("return snResults.textContent.includes('Studio Noord')"),'search resets the offset');
+  await a.click('#snReset');
+  check(await count(20),'clear restores history');
+  await a.click('#snToggle');
+  await a.type('#snFilters [name=song]','zomerregen');
+  check(await count(1)&&await a.ev("return snResults.textContent.includes('2 liedjes gespeeld')"),'song filter includes repeated logged performances');
+  await a.type('#snFilters [name=place]','Noord');
+  check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'combine filters');
+  await a.type('#snFilters [name=place]','Kade');
+  check(await count(1),'matching room');
+  await a.type('#snFilters [name=who]','Anna');
+  check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'unknown attendance is not a yes');
+  await a.type('#snFilters [name=who]','Pim');
+  check(await count(1),'positive availability filter');
+  // U56 #16: the timeline row shows who said "kan" as faces (named in words) and the songs played as chips.
+  check(await a.until(`const r=document.querySelector('.snPast .snLine'),f=r?.querySelector('.snFaces');
+    return f&&/Pim/.test(f.getAttribute('aria-label'))&&f.querySelectorAll('.av').length===1&&[...r.querySelectorAll('.snChip')].map(c=>c.textContent).join('|')==='Zomerregen|Zomerregen'&&document.querySelector('.snPast .snMonth')`),
+    'timeline: faces of who said kan, played songs as chips, a month heading');
+  await shots(a,'sessions-filters','#vSessies');
+  await a.click('#snForm [name=open]');
+  check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'open points excludes a completed night');
+  // K24: "Nog open" uses the Afronden definition, including the takes this
+  // member still has to rate. A shared take on the Kade night opens it for Anna.
+  execFileSync('sqlite3',[db,'.timeout 3000',`INSERT INTO recordings(workspace_id,day,part,event_id,uploaded_by,name,size,received,state,visibility,kind,judge_origin,chapters_json)
+    SELECT e.workspace_id,e.day,'avond',e.id,m.id,'Kade-take',64,64,'published','band','session',hex(randomblob(16)),'[{"id":"c1","song":${song},"start":0,"end":30}]'
+    FROM events e JOIN members m ON m.workspace_id=e.workspace_id AND m.display_name='Anna' WHERE e.id=${played.id}`]);
+  const reopen=async()=>{await a.click('#snForm [name=open]');await a.click('#snForm [name=open]')};
+  await reopen();
+  check(await count(1)&&await a.until("return snResults.textContent.includes('Takes te beoordelen')"),'Nog open lists the night whose take this member has not rated',await a.ev('return snResults.textContent'));
+  const take=(await call(a,'GET','/api/recordings/judge')).takes.find(t=>t.title==='Zomerregen');
+  await call(a,'PUT','/api/recordings/judge',{key:take.key,rating:1,rev:0});
+  await reopen();
+  check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'rated: the night leaves Nog open');
+  await a.click('#snReset');
+  check(await count(20),'return to all sessions');
+  await a.click('#snNew');
   await a.type('#sessionForm [name=day]',date(-2));
   await a.type('#sessionForm [name=part]','avond');
   await a.type('#sessionForm [name=time]','20:30');
@@ -86,6 +115,11 @@ try{
   check(await a.until("return jdWrapUp.hidden && jdWrapUp.getAttribute('aria-busy')==='false'"),'dismissal survives reload');
   await b.go('/vandaag');
   check(await b.until(points),'another member still has their reminder');
+  // One Afronden definition (K24): Vandaag lists exactly the open items of the session's list.
+  const todayItems=await b.ev(`return [...document.querySelectorAll('#jdWrapUp .jdrow span')].map(s=>s.textContent)`);
+  await b.go('/opnames/sessie/n'+ev.day+'_'+ev.part+'_'+id+'?deel=gespeeld');
+  const checkItems=await b.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&c.querySelector('li')&&[...c.querySelectorAll('li.open span')].map(s=>s.textContent)`);
+  check(todayItems.length&&JSON.stringify(todayItems)===JSON.stringify(checkItems)&&!todayItems.some(t=>/foto/i.test(t)),'Vandaag and the session list the same open items, no photos',{todayItems,checkItems});
   await call(b,'POST','/api/played',{day:ev.day,kind:ev.kind,event:id,items:[{song}]});
   await b.go('/vandaag'); // Vandaag has no Vernieuwen button (UX §4ad): open it again
   check(await b.until("return jdWrapUp.hidden && !jdWrapUp.childElementCount && jdWrapUp.getAttribute('aria-busy')==='false'"),'logging settles the latest session');

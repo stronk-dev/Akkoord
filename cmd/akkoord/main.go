@@ -75,7 +75,8 @@ func main() {
 		mediaQuota := flag.Int64("media-band-quota", server.DefaultMediaQuotaGB, "photos and videos per band in GB (0: no limit; lids are warned at 80%)")
 		mediaURL := flag.String("media-url", "", "separate media origin that bypasses the CDN, e.g. https://media.example (off by default; media URLs get signed short-lived tokens)")
 		backupStamp := flag.String("backup-stamp", "", "a file your backup job touches after each run; /beheer shows its age and warns after 36 hours")
-		publicURL := flag.String("public-url", os.Getenv("AKKOORD_PUBLIC_URL"), "the address people use, e.g. https://akkoord.example (passkeys need it)")
+		envURL, oldURLName := publicURLEnv(os.Getenv)
+		publicURL := flag.String("public-url", envURL, "the address people use, e.g. https://akkoord.example (passkeys need it; default $AKKOORD_PUBLIC_URL)")
 		presenceGrace := flag.Duration("presence-grace", 0, `how long a member whose page dropped shows as "net nog hier" (default 10m)`)
 		presenceAway := flag.Duration("presence-away", 0, "how long a hidden page counts as here after it was last visible (default 1h)")
 		smtpURL := flag.String("smtp", os.Getenv("AKKOORD_SMTP"), "optional e-mail relay set on the server instead of in Beheer: smtps://user@host:465 or smtp+starttls://user@host:587 (TLS required) or smtp://localhost:25 (a relay on this machine), with ?from=address&name=Akkoord")
@@ -93,6 +94,9 @@ func main() {
 			fmt.Println(version.Version)
 			return
 		}
+		urlGiven := false
+		flag.Visit(func(f *flag.Flag) { urlGiven = urlGiven || f.Name == "public-url" })
+		warnOldPublicURL(oldURLName, urlGiven)
 		if *recDir == "" {
 			*recDir = filepath.Join(filepath.Dir(*dataPath), "recordings")
 		}

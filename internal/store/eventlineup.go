@@ -302,35 +302,3 @@ func lineupPlayers(ms []Member) []SlotPlayer {
 	}
 	return out
 }
-
-// foundSubs: the instruments of substitutes found for event ev.
-func (s *Store) foundSubs(ctx context.Context, ws, ev int64) ([]string, error) {
-	return column(ctx, s.DB, `SELECT instrument FROM invaller_requests WHERE workspace_id = ? AND event_id = ? AND kind = 'invaller' AND state = 'found' ORDER BY id`, ws, ev)
-}
-
-// EventsSubs: per event, the instruments of substitutes found (the planner's subs).
-func (s *Store) EventsSubs(ctx context.Context, ws int64, ids []int64) (map[int64][]string, error) {
-	out := map[int64][]string{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	args := []any{ws}
-	for _, id := range ids {
-		args = append(args, id)
-	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT event_id, instrument FROM invaller_requests WHERE workspace_id = ? AND kind = 'invaller' AND state = 'found'
-		AND event_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`) ORDER BY id`, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var ev int64
-		var inst string
-		if err := rows.Scan(&ev, &inst); err != nil {
-			return nil, err
-		}
-		out[ev] = append(out[ev], inst)
-	}
-	return out, rows.Err()
-}
