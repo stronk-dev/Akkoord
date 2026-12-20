@@ -72,11 +72,16 @@ try {
   }
 
   // ---- rename and delete in the page ----
-  await A.ev(`window.prompt=()=>'Thuis, eerste versie';window.confirm=()=>true`);
+  // Naam and Verwijderen ask in the app's own dialog (K14), never the browser's prompt or confirm.
+  await A.ev(`window.prompt=window.confirm=()=>{throw new Error('native dialog')}`);
   await A.click(`[data-rename="${up.id}"]`);
+  check(await A.until(`const i=document.querySelector('dialog.dlg[open] input[name=v]');return !!i&&i.value.includes('Thuis ingespeeld')`), 'Naam: the app dialog opens with the current name');
+  await A.ev(`const i=document.querySelector('dialog.dlg[open] input[name=v]');i.value='Thuis, eerste versie';document.querySelector('dialog.dlg[open] .pri').click()`);
   check(await A.until(`return document.querySelector('#ownRecs [data-rec="${up.id}"]')?.textContent.includes('Thuis, eerste versie')`), 'Naam: the new name shows');
   check(sql(`SELECT name FROM recordings WHERE id = ${up.id}`) === 'Thuis, eerste versie', 'Naam: saved');
   await A.click(`[data-drop-rec="${up.id}"]`);
+  check(await A.until(`const t=document.querySelector('dialog.dlg[open]')?.textContent||'';return t.includes('Thuis, eerste versie verwijderen?')&&t.includes('niet ongedaan')&&!!document.querySelector('dialog.dlg[open] a[download]')`), 'Verwijderen: the app dialog names the recording and offers a download first');
+  await A.ev(`document.querySelector('dialog.dlg[open] .pri').click()`);
   check(await A.until(`return !!document.getElementById('ownNone')`), 'Verwijderen: the page says nothing is left');
   check(sql(`SELECT count(*) FROM recordings WHERE id = ${up.id}`) === '0', 'Verwijderen: the row is gone');
   await A.go('/ik');
