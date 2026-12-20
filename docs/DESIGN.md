@@ -1670,9 +1670,10 @@ live sync, cards) is Overleg's, with the rules below on top.
   conversation and space, and the admin route also writes `admin_log`; the
   change pings `/api/pleinen` so open plein pages update their header.
 - **Audience: musicians only** (band leader's decision, 20 Dec 2026: the
-  Scene's forum). Lid and invaller of any band read and write; aanhang and
-  the person in their home (store.TierHome) only once their Muzikantkaart is
-  on (`Store.PleinReader`); otherwise not in lists and 404 on the
+  Scene's forum). Lid and invaller of any band read and write; from any
+  other band tab (aanhang, or the person in their home, store.TierHome) a
+  musician account-wide: lid or invaller in any band, or the Muzikantkaart
+  on (`Store.Musician`, `Store.PleinReader`; the Scene is the account's); otherwise not in lists and 404 on the
   conversation. `wacht`: nothing. The audience column is always
   `muzikanten` (migration `0139_plein_musicians` retired `iedereen`; the
   API refuses it with 400). One rule in `CanSeeConversation`; `TierSees`

@@ -241,9 +241,10 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	if st := s.spotifyState(r.Context(), m.Account); st != "" {
 		out["spotify"] = st
 	}
-	// Aanhang with the Muzikantkaart on counts as a musician: the Scene's
-	// musician tabs and the pleinen (store.PleinReader).
-	if !store.Full(tier) && s.st.CardShown(r.Context(), m.Account) {
+	// A musician account-wide (lid or invaller in any band, or the card on)
+	// gets the Scene's musician tabs and the pleinen from any band tab
+	// (store.Musician, store.PleinReader).
+	if !store.Full(tier) && s.st.Musician(r.Context(), m.Account) {
 		out["musician"] = true
 	}
 	return out
@@ -256,7 +257,7 @@ func (s *server) bandlessMe(r *http.Request, m store.Member) map[string]any {
 	out := map[string]any{"id": 0, "name": m.DisplayName, "workspace": store.Workspace{}, "account": m.Account, "bands": []store.Band{}, "tier": store.TierNone}
 	if s.st.HasHome(r.Context(), m.Account) {
 		out["home"] = true
-		if s.st.CardShown(r.Context(), m.Account) {
+		if s.st.Musician(r.Context(), m.Account) {
 			out["musician"] = true // the pleinen as the person (store.PleinReader)
 		}
 	}

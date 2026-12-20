@@ -654,3 +654,73 @@ func TestPleinQuietHours(t *testing.T) {
 		t.Fatalf("after quiet hours: notices = %+v", ns)
 	}
 }
+
+// The Scene is the account's: someone who is aanhang in band A but lid in
+// band B is a musician everywhere, also with band A's tab open (pleinen,
+// Prikbord and Muzikanten; /api/me musician). Without either a lid seat or
+// the card on, band A's tab refuses them.
+func TestMusicianAccountWide(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	a, _ := st.CreateWorkspace(ctx, "De Wolven")
+	b, _ := st.CreateWorkspace(ctx, "Koperkapel")
+	kees := joined(t, ts, st, b, "Kees") // admin, seeds a plein
+	makeAdmin(t, st, kees)
+	seedPlein(t, kees, "Gear", "onderwerp", "", "")
+	femke := joined(t, ts, st, a, "Femke")
+	if code := joinWith(t, femke, st, b, "Femke"); code != 200 {
+		t.Fatalf("second band join = %d", code)
+	}
+	sa, sb := "/api/b/"+slugOf(t, st, a), "/api/b/"+slugOf(t, st, b)
+	acct := func() int64 {
+		var id int64
+		st.DB.QueryRow(`SELECT account_id FROM members WHERE workspace_id = ? AND display_name = 'Femke'`, a).Scan(&id)
+		return id
+	}()
+	setTier := func(ws int64, tier string) {
+		if _, err := st.DB.Exec(`UPDATE members SET tier = ? WHERE workspace_id = ? AND account_id = ?`, tier, ws, acct); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setTier(a, store.TierAanhang) // aanhang in band A, lid in band B
+	scene := func(want int) {
+		t.Helper()
+		for _, p := range []string{"/prikbord", "/muzikanten", "/pleinen"} {
+			if code := femke.do("GET", sa+p, nil, nil); code != want {
+				t.Fatalf("band A's tab %s = %d, want %d", p, code, want)
+			}
+		}
+	}
+	scene(200)
+	var out struct{ Pleinen []pleinRes }
+	want(t, femke.do("GET", sa+"/pleinen", nil, &out), 200)
+	if len(out.Pleinen) != 1 {
+		t.Fatalf("pleinen from band A's tab = %+v", out.Pleinen)
+	}
+	var me struct {
+		Tier     string
+		Musician bool
+	}
+	want(t, femke.do("GET", sa+"/me", nil, &me), 200)
+	if me.Tier != store.TierAanhang || !me.Musician {
+		t.Fatalf("me in band A = %+v, want aanhang and musician", me)
+	}
+	want(t, femke.do("GET", sb+"/prikbord", nil, nil), 200)
+	// Aanhang in both bands, no card: not a musician anywhere.
+	setTier(b, store.TierAanhang)
+	if code := femke.do("GET", sa+"/prikbord", nil, nil); code != 403 {
+		t.Fatalf("aanhang everywhere, prikbord = %d", code)
+	}
+	if code := femke.do("GET", sa+"/muzikanten", nil, nil); code != 403 {
+		t.Fatalf("aanhang everywhere, muzikanten = %d", code)
+	}
+	want(t, femke.do("GET", sa+"/pleinen", nil, &out), 200)
+	if len(out.Pleinen) != 0 {
+		t.Fatalf("aanhang everywhere sees pleinen = %+v", out.Pleinen)
+	}
+	me.Musician = false // the field is left out when false
+	want(t, femke.do("GET", sa+"/me", nil, &me), 200)
+	if me.Musician {
+		t.Fatal("aanhang everywhere: musician = true")
+	}
+}

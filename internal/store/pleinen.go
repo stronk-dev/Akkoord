@@ -267,10 +267,10 @@ func pleinVisible(p Plein, reader bool) bool {
 }
 
 // PleinReader: may member m (of this tier) read and write in the pleinen?
-// The forum is for musicians: a lid or invaller of the band, and anyone else
-// let in (aanhang, or the person without a band: store/home.go) once their
-// Muzikantkaart is on ("wie als fan binnenkwam en toch speelt, zet zijn
-// Muzikantkaart aan"). Wacht never.
+// The forum is for musicians, and the Scene is the account's, not a band's:
+// a lid or invaller of this band, and from any other band tab (aanhang, or
+// the person without a band: store/home.go) anyone who is a musician
+// (Musician). Wacht never.
 func (s *Store) PleinReader(ctx context.Context, m Member, tier string) bool {
 	if Full(tier) {
 		return true
@@ -278,7 +278,20 @@ func (s *Store) PleinReader(ctx context.Context, m Member, tier string) bool {
 	if tier != TierAanhang && tier != TierHome {
 		return false
 	}
-	return s.CardShown(ctx, s.accountOf(ctx, m))
+	return s.Musician(ctx, s.accountOf(ctx, m))
+}
+
+// Musician: the account is a musician everywhere, whichever band tab is
+// open: lid or invaller in any band, or its Muzikantkaart is on ("wie als
+// fan binnenkwam en toch speelt, zet zijn Muzikantkaart aan").
+func (s *Store) Musician(ctx context.Context, acct int64) bool {
+	if acct == 0 {
+		return false
+	}
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller'))
+		OR EXISTS(SELECT 1 FROM musician_cards WHERE account_id = ? AND shown = 1)`, acct, acct).Scan(&ok)
+	return ok
 }
 
 // CardShown: the account's Muzikantkaart is on.
@@ -640,10 +653,11 @@ func (s *Store) PromoSince(ctx context.Context, conv, ws, since int64) bool {
 }
 
 // PleinAudience: every member who may read the pleinen (for live pings):
-// lids and invallers, and aanhang whose account's Muzikantkaart is on.
+// lids and invallers, and aanhang whose account is a musician (Musician).
 func (s *Store) PleinAudience(ctx context.Context) []int64 {
 	q := `SELECT id FROM members WHERE removed_at IS NULL AND (tier IN ('lid', 'invaller')
-		OR tier = 'aanhang' AND account_id IN (SELECT account_id FROM musician_cards WHERE shown = 1))`
+		OR tier = 'aanhang' AND (account_id IN (SELECT account_id FROM musician_cards WHERE shown = 1)
+			OR account_id IN (SELECT account_id FROM members WHERE removed_at IS NULL AND tier IN ('lid', 'invaller'))))`
 	rows, err := s.DB.QueryContext(ctx, q)
 	if err != nil {
 		return nil

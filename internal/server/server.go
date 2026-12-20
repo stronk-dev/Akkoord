@@ -670,8 +670,9 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 				return
 			}
 			// The Prikbord and Muzikanten are for musicians (tiers.go
-			// musicianRoutes): aanhang only with their Muzikantkaart on.
-			if tier == store.TierAanhang && gateHas(musicianGate, r) && !s.st.CardShown(r.Context(), m.Account) {
+			// musicianRoutes), account-wide: from an aanhang tab only for a
+			// lid or invaller of another band, or with the Muzikantkaart on.
+			if tier == store.TierAanhang && gateHas(musicianGate, r) && !s.st.Musician(r.Context(), m.Account) {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "for musicians: put your Muzikantkaart on", "tier": tier, "musician": false})
 				return
 			}
