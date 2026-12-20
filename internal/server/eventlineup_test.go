@@ -164,7 +164,7 @@ func TestInvallerForOneDate(t *testing.T) {
 		t.Fatalf("another date changed: %+v", s2)
 	}
 	var list, items int64
-	st.DB.QueryRow(`SELECT coalesce(event_id,0), (SELECT count(*) FROM learn_items WHERE list_id = l.id) FROM learn_lists l WHERE member_id = ?`, vid).Scan(&list, &items)
+	st.DB.QueryRow(`SELECT coalesce(event_id,0), (SELECT count(*) FROM work_items WHERE learn_list = l.id) FROM learn_lists l WHERE member_id = ?`, vid).Scan(&list, &items)
 	if list != ev.ID || items != 1 {
 		t.Fatalf("leerlijst event=%d items=%d", list, items)
 	}
