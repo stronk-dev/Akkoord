@@ -437,11 +437,13 @@ try {
     const t=await b.newTab();
     await t.send('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(Document.prototype,'hidden',{get:()=>false});HTMLElement.prototype.requestFullscreen=async()=>{}"});
     await a.size(1440,900);await b.size(390,844);await t.size(1180,820);
+    // Noor opens Podium before the song, then starts Samen from it: the band joins straight into Podium.
     await a.go('/liedjes/'+mid.id);await a.until("return src.value.includes('Bel maar')");
+    await a.ev('document.activeElement?.blur?.()');
+    await a.click('#sStage');await a.until("return !stage.hidden");
     await action(a,'Sessie starten');
     check(await status(a,'Jij leidt'),'the laptop leads the chunk session',await a.ev("return [samen.textContent,location.pathname]"));
     for(const p of [b,t]){await p.go('/liedjes');check(await status(p,'Lars leidt'),'invited to the chunk session',await p.ev("return [samen.textContent,samenGroup.textContent,location.pathname]"));await action(p,'Volgen')}
-    await a.click('#sStage');
     const devices=[[a,'laptop'],[b,'phone'],[t,'tablet']];
     for(const [p,n] of devices)check(await p.until("return !stage.hidden&&!!stage.querySelector('.ak-chunk')&&stageP.textContent.startsWith('Stuk 1/')"),'Podium shows chunks on the '+n);
     // Before the first turn the breaks follow the screens that joined; then they are the same everywhere.
