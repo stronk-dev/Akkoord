@@ -674,15 +674,19 @@ function bronOptions(): string {
 }
 
 /** Build the chosen bron. */
+const namesMatch=(pair:Wissel<Grip>, target:WorkItem)=>[pair.a.sym+'>'+pair.b.sym,pair.b.sym+'>'+pair.a.sym].includes(target.change||'');
 function pairMatches(pair:Wissel<Grip>, target:WorkItem) {
-  return target.shapes ? target.shapes===pair.key : [pair.a.sym+'>'+pair.b.sym,pair.b.sym+'>'+pair.a.sym].includes(target.change||'');
+  return target.shapes ? target.shapes===pair.key : namesMatch(pair,target);
 }
+/** The saved change in this source: its own grips, else the same chords on the instrument played now
+ *  (J57: the Bezetting part, the band profile or the roles may pick another instrument than the one it was saved on). */
+const findPair=(wissels:Wissel<Grip>[], target:WorkItem)=>wissels.find(x=>pairMatches(x,target))??(target.shapes?wissels.find(x=>namesMatch(x,target)):undefined);
 async function fromWork(w:WorkItem) {
   const c=w.sheet?collecties().find(s=>!s.loc&&s.sid===w.sheet):null;
   const source=w.song?await songPart(w.song,w.section||undefined)
     :c?collectieBron(c.name,c.chords.filter(g=>instOf(g)===instrument().id),c.id):null;
   if(!w.change||!source)return source;
-  const pair=source.wissels.find(x=>pairMatches(x,w));
+  const pair=findPair(source.wissels,w);
   return pair?{title:source.title,grips:[pair.a,pair.b],wissels:[pair],reeksen:[]}:null;
 }
 async function loadBron() {
@@ -772,7 +776,7 @@ async function drawWissel() {
   if(!b) return;
   if(focusWork?.change) {
     const target=focusWork;
-    const pair=b.wissels.find(x=>pairMatches(x,target));
+    const pair=findPair(b.wissels,target);
     if(pair)openDrill(wisselSpec(pair));
     else $('prBronNote').textContent='Deze wissel is gewijzigd of ontbreekt. Kies een nieuwe wissel.';
   } else if (inSession) {
