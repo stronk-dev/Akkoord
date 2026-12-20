@@ -418,10 +418,12 @@ try {
       const rows = await p.ev(`const bar=document.getElementById('pLayBar'),br=bar.getBoundingClientRect();
         return {fits:br.width>0 && br.left>=-1 && br.right<=innerWidth+1 && bar.scrollWidth<=bar.clientWidth+1,
           small:[...bar.querySelectorAll('button')].filter(x=>x.offsetWidth && x.getBoundingClientRect().height<31).length,
-          rows:[...bar.querySelectorAll('.lg')].filter(g=>g.offsetWidth).map(g=>{const l=g.querySelector('.ll').getBoundingClientRect(),c=g.lastElementChild.getBoundingClientRect();
+          rows:[...bar.querySelectorAll('#pLpSong .lg')].filter(g=>g.offsetWidth).map(g=>{const l=g.querySelector('.ll').getBoundingClientRect(),c=g.lastElementChild.getBoundingClientRect();
             return {label:g.querySelector('.ll').firstChild.textContent.trim(),value:(g.querySelector('[data-lv]')||g.querySelector('.on'))?.textContent,
-              oneRow:Math.abs((l.top+l.bottom)/2-(c.top+c.bottom)/2)<14 && c.left>=l.right-1}})}`);
-      check(rows.fits && rows.small===0 && rows.rows.map(r=>r.label).join()==="Passend op,Kolommen,Tekst,Akkoorden" && rows.rows.every(r=>r.oneRow && r.value),
+              oneRow:Math.abs((l.top+l.bottom)/2-(c.top+c.bottom)/2)<14 && c.left>=l.right-1}}),
+          // J40: Scherm shares the Blad tab, under Liedje.
+          screen:!!document.querySelector('#pLpScreen')?.offsetWidth}`);
+      check(rows.fits && rows.small===0 && rows.screen && rows.rows.map(r=>r.label).join()==="Passend op,Kolommen,Tekst,Akkoorden" && rows.rows.every(r=>r.oneRow && r.value),
         'each Opmaak control shares a row with its label and value at '+w,rows);
       if (w===390) check(await p.ev("const b=pLayBar.getBoundingClientRect(),pg=document.getElementById('pages').getBoundingClientRect();return pg.bottom<=b.top+1 && pg.height>120"),'on a phone the panel docks under a smaller live page');
       else check(await p.ev("const b=pLayBar.getBoundingClientRect(),pg=document.getElementById('pages').getBoundingClientRect();return b.left>=pg.right-1"),'on a wide screen the panel sits beside the sheet');

@@ -407,7 +407,7 @@ export const JOURNEYS = c => {
     J('lid-dm', 'lid', 'monthly', 'phone', 'Message one bandmate privately ("neem jij de DI-box mee?")', { moment: 'glance', home: "Band → Leden → the bandmate's card → Bericht (also Wie leest mee in a channel)",
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Sanne', { sel: '[data-person]' }), T('^Bericht\\b', { in: '#inspB', sel: 'button' })],
       // J40: from Overleg, where messages are read: + (Bericht aan een bandlid from 701 px) lists the bandmates.
-      alts: [[nav('overleg'), tap('#tkInboxAdd', { vp: 390, opener: true }), tap('#talkIndex [data-dmpick]', { vp: 1440, opener: true }), tap({ t: '^Sanne', in: '.pop', sel: '[role=menuitem]' })],
+      alts: [[nav('overleg'), tap('#tkInboxAdd', { vp: 390, opener: true }), tap('#talkIndex [data-dmpick]', { vp: 1440, opener: true }), tap({ t: 'Sanne', in: '.pop', sel: '[role=menuitem]' })],
         [nav('band'), T('Sanne', { in: '#bGallery', sel: '.mcard' }), T('^Bericht\\b', { in: '#inspB', sel: 'button' })]],
       goal: '#vTalk .tkdirect' }),
     J('lid-crewtasks', 'lid', 'monthly', 'phone', 'My tasks at gigs', { moment: 'glance', home: 'Vandaag → Te doen', act: true,
