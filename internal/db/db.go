@@ -322,6 +322,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_ops_notices.sql") {
+		// Operator notices in an admin's bell (store/opsnotices.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"scene_notices", `'mention', 'reply', 'dm')`, `'mention', 'reply', 'dm', 'server')`},
+		}); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err

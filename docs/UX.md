@@ -253,14 +253,15 @@ plein moderator for escalation (2.17), providers (2.22).
 |---|---|---|
 | 1. Opzetten | Install, the setup link, become admin. | Setup link; `akkoord admin claim` |
 | 2. Toelaten | Approve band requests, plans, accounts, mediators. | Beheer → Bands, Plannen, Mensen |
-| 3. Bewaken | Health, disk, backups, machines and their duties, mail and push. | Beheer → Overzicht, Server, Machines |
+| 3. Bewaken | Health, disk, backups, machines and their duties, mail and push. The server calls the admins (a notice) when something waits. | Beheer → Overzicht, Server, Machines; the bell, push, e-mail (*Serverpunten*) |
 | 4. Modereren | Meldingen with statements of reasons, freezes, the log, pleinen. | Beheer → Moderatie |
 | 5. Iedereen iets zeggen | A broadcast notice, policy pages. | Beheer → Publiek |
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
 
 **Measured by.** `adm-attention`, `adm-requests`, `adm-plan`, `adm-health`,
 `adm-backup`, `adm-machines`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
-`adm-mediator`, `lid-report`.
+`adm-mediator`, `lid-report`; the operator's moments (K06): `adm-call-request`, `adm-call-report`,
+`adm-call-backup`, `adm-call-disk`, `adm-call-machine`.
 
 **Flows.** *Operator*, *Machine operator*, *After a death* 2 (a lid
 invite from the operator), *A reply is reported* 4–5, *Outsider reports a
@@ -3077,6 +3078,27 @@ Rules in DESIGN §6.4. In the app:
     panel intact. Live updates refresh the counts without replacing an
     edited form or an open status or badge dialog. Save before switching
     tabs or reloading the page.
+- **Overzicht: "Vraagt de server iets van mij?" first** (K06). The
+  operator also plays in a band and opens Beheer about once a week, at the
+  desk. The page answers that question before anything else, above the fold
+  at 390 and at 1440: *Vraagt aandacht* with one row per thing (a count for a
+  queue, a warning sign for a condition: *NAS is offline*, *Geen back-up
+  ingesteld*, *Back-up te oud*, *Schijf boven 80% · Opnames*), or *Alles in
+  orde* with one line saying what that covers. Each row opens the answer
+  itself (the request rows, the report cards, the backup strip, the disk
+  meter, the machines summary). Below it: the second-admin nudge, a planned
+  stop, then the one-off *Server inrichten* checklist and *Verbinding
+  testen*. One tap from the lock in the header (1 at both widths).
+- **The server calls its admins** (K06, DESIGN §6.4). Between rehearsals,
+  phone in a pocket, Akkoord closed: a founder's band request, a report, a
+  missing or stale backup, a nearly full disk or a machine offline for six
+  hours arrives as a notice in the bell, and as a push or a mail when the
+  admin ticked *Serverpunten (beheer)* in Ik → Instellingen → Meldingen →
+  *Wat komt waar* (only admins see that row; it is on with the device). One
+  notice per condition until it is resolved. Tapping it opens the answer:
+  from the push, 0 taps to the request rows and 1 to *Goedkeuren*; from the
+  bell, bell → notice (2). Overzicht's empty state links to the same
+  setting.
 - **Ik → Account → Beheer** (*Naar Beheer* goes with U40a, §4ad; the
   header lock stays the entry): an admin sees *Naar Beheer*; the first lid of a
   fresh server sees *Maak mij beheerder* / *Niet nu* once; everyone else a

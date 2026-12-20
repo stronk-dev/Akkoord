@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-20-server-roept",
+    "date": "2026-12-20",
+    "title": "Voor beheerders: de server laat van zich horen",
+    "items": [
+      "Wacht er een bandaanvraag of een melding, staat de back-up stil of ontbreekt hij, raakt een schijf vol of is een machine offline? Dan krijg je een melding in de bel. Eén keer per punt, tot het opgelost is.",
+      "Zet Serverpunten aan bij Ik → Instellingen → Meldingen, dan komt het ook op je telefoon of per e-mail als Akkoord dicht is. Tik je erop, dan sta je meteen bij de aanvraag, de melding of de back-up.",
+      "Beheer → Overzicht begint nu met wat de server van je vraagt. Geen back-up ingesteld telt mee; de eenmalige inrichting staat eronder."
+    ]
+  },
+  {
     "id": "2026-12-19-blad-papier",
     "date": "2026-12-19",
     "title": "Opmaak: scherm en papier op één plek, ook voor je map",

@@ -55,7 +55,7 @@ func pushHost(u *url.URL) bool {
 // Alert is what a notification says: also in GET /api/notices, so the open
 // tab's local notification and the push message read the same.
 type Alert struct {
-	Kind  string `json:"kind"`  // the device setting it falls under: talk | requests | events | wbw | reminders | volgen
+	Kind  string `json:"kind"`  // the device setting it falls under: talk | requests | events | wbw | reminders | volgen | beheer
 	Title string `json:"title"` // the band, or Akkoord
 	Body  string `json:"body"`
 	Path  string `json:"path"` // in-app path, with /b/{band} for a band notice
@@ -265,6 +265,15 @@ func alertOf(n store.BandNotice) *Alert {
 			a.Path = "/scene/bands/" + strconv.FormatInt(n.FollowBand, 10)
 		default:
 			a.Path = "/scene/muzikanten"
+		}
+	case "scene-server":
+		// The operator's notices (opsnotices.go): a fixed line and the place
+		// in Beheer where it is answered. Never an address or a secret; the
+		// label is a disk ("db") or a machine's name.
+		a.Kind, a.Title = "beheer", "Beheer"
+		a.Body, a.Path = opsAlert(n.What, n.Band, n.Count)
+		if a.Body == "" {
+			return nil
 		}
 	case "scene-inval":
 		// Invaller zoeken (invaller.go): the questions and a pick fall under

@@ -970,10 +970,12 @@ func (s *Store) HostAccounts(ctx context.Context, ws int64) []int64 {
 
 // sceneNoticeShown: a follow notice is shown while its (latest) release is
 // live and not hidden: a withdrawn release is never announced (nor pushed or
-// mailed, which read this list).
+// mailed, which read this list). An operator notice (opsnotices.go) only
+// while the person is still an admin.
 const sceneNoticeShown = `(n.kind <> 'release' OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.detail) THEN n.detail ELSE '[]' END) j
 	JOIN releases x ON x.id = j.value WHERE x.state = 'live' AND x.mod_hidden = 0
-	AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)))`
+	AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)))
+	AND (n.kind <> 'server' OR EXISTS (SELECT 1 FROM accounts adm WHERE adm.id = n.account_id AND adm.admin_at IS NOT NULL))`
 
 // sceneNotices lists a person's scene notices as notices (ids negated, so
 // they never clash with band notices in one list).
@@ -1035,7 +1037,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 				b.Home, b.HomeSlug = home, slug
 			}
 		}
-		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post
+		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post | scene-server
 		b.Notice = n
 		out = append(out, b)
 	}
