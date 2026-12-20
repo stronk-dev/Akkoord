@@ -10,7 +10,7 @@ import { listenShots } from './listenshots.mjs';
 // the context menu, the shortcut overlay and the selection for an edition.
 // usage: node test/e2e/recedit.mjs <baseURL> <invite>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
-const [BASE, INV] = process.argv.slice(2);
+const [BASE, INV, OTHER] = process.argv.slice(2);
 
 // 130 s mono WAV at 22.05 kHz, deliberately quiet (about -30 dBFS).
 const MAKE_WAV = `
@@ -307,6 +307,50 @@ try {
   await A.size(390, 844);
   check(await A.until(`const e=document.getElementById('recEd').getBoundingClientRect();return e.left<=1&&e.top<=60&&e.width>=380&&document.getElementById('recEd').getAttribute('aria-modal')==='true'&&document.getElementById('rLib').closest('[inert]')`), 'phone: the editor is a full window (modal)');
   await A.size(1400, 900);
+  // Publish both pieces of the uploaded WAV. One was cut and named without a song.
+  const B = await newPage(BASE);
+  await B.join(OTHER, 'Tess');
+  await A.until("return document.querySelector('#rePub:not([disabled])')");
+  await A.click('#rePub');
+  await A.until("return document.querySelectorAll('#rReview .rReviewList input:checked').length===2");
+  await A.click('#rReview [data-pick=publish]');
+  const jam = await B.until(`const rs=await (await fetch('/api/recordings')).json();return rs.find(r=>r.take&&r.chapters[0]?.title==='Superstition')?.id`,60000);
+  if (!jam) throw Error('unlinked piece missing after publication: '+JSON.stringify(await A.ev(`return ${R}.chapters.map(c=>[c.title,c.song,c.omit])`)));
+  const row=`#rList .rs-loose [data-loose="${jam}"]`;
+  const named = (p,name) => p.until(`return document.querySelector('${row} .rs-ln')?.textContent==='${name}'`);
+  await A.go('/opnames'); await B.go('/opnames');
+  check(await named(A,'Superstition')&&await named(B,'Superstition'),'the named jam is on both devices after reload');
+  check(await B.ev(`return !document.querySelector('${row} [data-lrename]')`),'only the uploader sees the rename action');
+  await A.click(row+' [data-lrename]');
+  await A.until("return document.querySelector('dialog.dlg[open] [name=v]')");
+  await A.type('dialog.dlg[open] [name=v]','Jam in F');
+  await A.click('dialog.dlg[open] [value=ok]');
+  check(await named(A,'Jam in F'),'rename from the jam row');
+  await B.go('/opnames');
+  check(await named(B,'Jam in F')&&await A.ev(`return ${R}.chapters[0].title==='Jam in F'`),'source and second device agree after reload');
+
+  // Inspect the actual waveform and the moving cursor on the linked take.
+  for (const [width,height] of [[390,844],[1440,900]]) {
+    await B.size(width,height);
+    await B.go(`/opnames/liedje/${song.id}`);
+    await B.until("return document.querySelector('.sr-t .sr-wave svg rect')",15000);
+    await B.click('.sr-t [data-rp]');
+    for (const theme of ['light','dark']) {
+      await B.ev(`document.documentElement.dataset.theme='${theme}';document.querySelector('.sr-wave').scrollIntoView({block:'center',behavior:'instant'})`);
+      await B.until("return document.querySelector('.sr-wave .sw-head:not([hidden])')?.offsetWidth");
+      await sleep(350);
+      const contrast=await B.ev(`const wave=document.querySelector('.sr-wave svg'),head=document.querySelector('.sr-wave .sw-head');
+        const rgb=x=>x.match(/[0-9.]+/g).map(Number);
+        const lum=x=>rgb(x).slice(0,3).map(n=>n/255).reduce((a,c,i)=>a+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
+        let bg=wave.parentElement;
+        while(bg.parentElement&&getComputedStyle(bg).backgroundColor==='rgba(0, 0, 0, 0)')bg=bg.parentElement;
+        const L=lum(getComputedStyle(bg).backgroundColor);
+        const ratio=c=>(Math.max(L,lum(c))+.05)/(Math.min(L,lum(c))+.05);
+        return [ratio(getComputedStyle(wave).fill),ratio(getComputedStyle(head).backgroundColor),head.offsetWidth,parseFloat(head.style.left)]`);
+      check(contrast.every((n,i)=>i===3?n>0:n>=3),`${width} ${theme}: waveform and moving playhead contrast at least 3:1`,contrast);
+      if(process.env.E2E_SHOTS)await B.shot(`${process.env.E2E_SHOTS}/jam-wave-${theme}-${width}.png`);
+    }
+  }
   finish();
 } catch (e) {
   finish(e);

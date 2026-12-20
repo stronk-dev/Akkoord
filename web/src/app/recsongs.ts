@@ -21,7 +21,7 @@ export interface OvTake extends GTake { id: number; chapter: string; by: string;
 export interface OvSong { id: number; title: string; status?: string; takes: OvTake[]; last: string }
 export interface OvLoose { id: number; name: string; day: string; by: string; duration: number; origin: string; take: boolean; mine: boolean; unread?: boolean; event?: number }
 /** An evening's whole recording (the source of its takes). pieces: its chapters (0: not cut yet); edit: this member may cut it. */
-export interface OvWhole { id: number; night: string; name: string; day: string; by: string; duration: number; pieces: number; edit: boolean; mine: boolean; event?: number; shared: boolean; unread?: boolean }
+export interface OvWhole { id: number; night: string; failed?: boolean; sample?: boolean; name: string; day: string; by: string; duration: number; pieces: number; edit: boolean; mine: boolean; event?: number; shared: boolean; unread?: boolean }
 export interface Overview { songs: OvSong[]; loose: OvLoose[]; wholes?: OvWhole[]; lid: boolean; /** every recording the member can see (0: Opnames is empty) */ total?: number;
   /** Aanhang: no song list of their own, so the takes shared with them, newest first. */ shared?: { id: number; title: string; day: string }[] }
 
@@ -72,7 +72,7 @@ function wholeHtml(w: OvWhole): string {
   const eve = w.event ? `<a class="btn sm" href="${afspraakPath(w.event, 'erna')}" data-tip="De avond: wat er gespeeld is, de takes en het afronden" aria-label="De avond">${icon('calendar')}<span class="lbl"> De avond</span></a>` : '';
   return `<div class="rs-lrow rs-wrow" data-whole="${w.id}">
       <button class="sm rl-play" data-lplay="${w.id}" aria-label="Afspelen" data-tip="De hele opname afspelen">${icon('play')}</button>
-      <span class="rs-li"><a class="rs-ln" href="/opnames/${w.id}" data-wopen="${w.id}">${esc(w.name || 'Opname')}</a> ${state}<span class="small rs-lm">${esc([dayFmt(w.day), w.duration ? clock(w.duration) : '', w.mine ? 'van jou' : `van ${w.by}`, w.shared ? '' : 'alleen jij'].filter(Boolean).join(' · '))}</span>${w.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</span>
+      <span class="rs-li"><a class="rs-ln" href="/opnames/${w.id}" data-wopen="${w.id}">${esc(w.name || 'Opname')}</a> ${state}${w.failed ? ' <span class="rbadge warn" data-work="failed" data-tip="Open de opname om de verwerking opnieuw te proberen.">Mislukt</span>' : ''}${w.sample ? ' <span class="rbadge smpb">Voorbeeld</span>' : ''}<span class="small rs-lm">${esc([dayFmt(w.day), w.duration ? clock(w.duration) : '', w.mine ? 'van jou' : `van ${w.by}`, w.shared ? '' : 'alleen jij'].filter(Boolean).join(' · '))}</span>${w.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</span>
       <span class="rs-la">${act}${session}${eve}</span>
     </div>`;
 }
@@ -96,7 +96,7 @@ function looseHtml(ov: Overview, q: string): string {
     ${ls.map(l => `<div class="rs-lrow" data-loose="${l.id}">
       <button class="sm rl-play" data-lplay="${l.id}" aria-label="Afspelen" data-tip="Afspelen">${icon('play')}</button>
       <span class="rs-li"><a class="rs-ln" href="/opnames/${l.id}" data-tip="Openen: luisteren, reageren, delen">${esc(l.name || 'Opname')}</a> <span class="small rs-lm">${esc([`${ORIGIN_NL[l.origin] ?? 'Opname'} van ${l.mine ? 'jou' : l.by}`, dayFmt(l.day), l.duration ? clock(l.duration) : ''].filter(Boolean).join(' · '))}</span>${l.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</span>
-      <span class="rs-la">${l.event ? `<a class="btn sm" href="${afspraakPath(l.event, 'erna')}" data-tip="De avond waar dit stuk vandaan komt" aria-label="De avond">${icon('calendar')}<span class="lbl"> De avond</span></a>` : ''}<button class="sm" data-lsong="${l.id}" data-tip="Hoort het toch bij een liedje? Kies welk (hoeft niet)">${icon('link')} Bij een liedje</button>${ov.lid && !l.take && l.mine ? `<button class="sm" data-lprop="${l.id}" data-tip="Maak er een suggestie van: de band stemt in Overleg (Kiezen), de opname gaat mee">${icon('bulb')} Voorstellen</button>` : ''}</span>
+      <span class="rs-la">${l.event ? `<a class="btn sm" href="${afspraakPath(l.event, 'erna')}" data-tip="De avond waar dit stuk vandaan komt" aria-label="De avond">${icon('calendar')}<span class="lbl"> De avond</span></a>` : ''}${l.mine && l.take ? `<button class="sm" data-lrename="${l.id}" aria-label="Naam wijzigen: ${esc(l.name)}" data-tip="Naam wijzigen">${icon('pencil')}</button>` : ''}<button class="sm" data-lsong="${l.id}" data-tip="Hoort het toch bij een liedje? Kies welk (hoeft niet)">${icon('link')} Bij een liedje</button>${ov.lid && !l.take && l.mine ? `<button class="sm" data-lprop="${l.id}" data-tip="Maak er een suggestie van: de band stemt in Overleg (Kiezen), de opname gaat mee">${icon('bulb')} Voorstellen</button>` : ''}</span>
     </div>`).join('')}</section>`;
 }
 

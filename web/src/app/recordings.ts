@@ -112,7 +112,7 @@ export interface Rec {
   probed?: boolean; proxy?: string; peak_rate?: number; meta?: { format?: string; codec?: string; rate?: number; channels?: number; bitrate?: number }; jobs?: Job[];
   // Takes and keepers: a take is a published chapter of another recording (which it never names);
   // published/disk come with one opened recording: its chapters' takes and what deleting it frees.
-  take?: boolean; kept?: boolean; archived?: boolean; published?: ChapterPub[]; disk?: number;
+  sample?: boolean; take?: boolean; kept?: boolean; archived?: boolean; published?: ChapterPub[]; disk?: number;
   // for the editor's links: the visible takes of a source, a take's source (its uploader only)
   editions?: { id: number; name: string }[]; source?: { id: number; name: string } | null;
   gain?: number; norm?: boolean; peak_ref?: number | null; // levels (the editor's Niveau)
@@ -915,8 +915,10 @@ async function overview(): Promise<Overview> {
     const origin = originOf(r);
     // An evening's whole recording (J69): the source of its takes, to cut it or fix a cut. Its uploader and helpers edit it.
     if (!r.take && !isLoose(r) && !r.song && full()) {
-      wholes.push({ id: r.id, night: nightOf(r), name: r.name, day: r.day, by: r.uploaded_by, duration: r.duration, pieces: r.chapters?.length ?? 0,
-        edit: isMine(r) || (r.helpers ?? []).includes(me), mine: isMine(r), event: r.event || undefined, shared: r.visibility === 'band', unread: r.unread });
+      const edit = isMine(r) || (r.helpers ?? []).includes(me);
+      const failed = edit && r.jobs?.some(j => ['probe', 'peaks', 'proxy'].includes(j.kind) && j.state === 'failed');
+      wholes.push({ id: r.id, night: nightOf(r), failed, sample: r.sample, name: r.name, day: r.day, by: r.uploaded_by, duration: r.duration, pieces: r.chapters?.length ?? 0,
+        edit, mine: isMine(r), event: r.event || undefined, shared: r.visibility === 'band', unread: r.unread });
       continue;
     }
     const song = r.take ? takeSong(r) : isLoose(r) && origin ? r.song ?? 0 : 0;
@@ -941,6 +943,20 @@ async function overview(): Promise<Overview> {
   const shared = tier() === 'aanhang' ? l.filter(r => r.take && r.state !== 'uploading').sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id)
     .map(r => ({ id: r.id, title: nameOf(r).title || r.song_title || r.name || 'Take', day: r.day })) : undefined;
   return { songs: out, loose, wholes, lid: tier() === 'lid', total: l.length, shared };
+}
+async function renameJam(id: number) {
+  const path = `/api/recordings/${id}/recut`;
+  const r = await api<{ rev: number; chapter: { title: string; song?: number } }>('GET', path, undefined, true);
+  if (!r.ok || r.j.chapter.song) {
+    toast(r.status === 403 ? 'Alleen wie de avond opnam kan de naam wijzigen.' : 'Deze knip is niet meer beschikbaar.');
+    return;
+  }
+  const title = await modal({ title: 'Naam wijzigen', field: { label: 'Naam van dit stuk', value: r.j.chapter.title }, ok: 'Bewaren' });
+  if (typeof title !== 'string' || !title.trim() || title.trim() === r.j.chapter.title) return;
+  if (Array.from(title.trim()).length > 120) { toast('Kies een naam van maximaal 120 tekens.'); return }
+  const saved = await api('POST', path, { rev: r.j.rev, title: title.trim() });
+  if (!saved.ok) { toast(saved.status === 409 ? 'De opname is gewijzigd. Controleer de knip in de editor.' : 'De naam bewaren is niet gelukt.'); return }
+  libChanged(); toast('Naam bewaard.');
 }
 /** Jams en losse stukken → Bij een liedje (optional): pick the song; a loose recording moves (its uploader), a take through its source's uploader. */
 async function toSong(id: number) {
@@ -2708,7 +2724,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     const len = h.c.end - h.c.start, bars = waveBars(w.peaks, w.duration, h.c.start, h.c.end, 64);
     if (!bars.length) return '';
     const bands = panel?.bands('take:' + key(h), len) ?? [];
-    return `${bands.length ? `<span class="sw-bands">${bands.map((b, i) => `<i class="${i % 2 ? 'odd' : ''}${b.timed ? '' : ' est'}" style="left:${(100 * b.start / len).toFixed(2)}%;width:${(100 * (b.end - b.start) / len).toFixed(2)}%" title="${esc(b.name)}"><em>${esc(b.name)}</em></i>`).join('')}</span>` : ''}<svg viewBox="0 0 64 20" preserveAspectRatio="none">${bars.map((a, i) => `<rect x="${i + 0.15}" y="${(10 - a * 9.5).toFixed(2)}" width="0.7" height="${Math.max(0.6, a * 19).toFixed(2)}"/>`).join('')}</svg>`;
+    return `${bands.length ? `<span class="sw-bands">${bands.map((b, i) => `<i class="${i % 2 ? 'odd' : ''}${b.timed ? '' : ' est'}" style="left:${(100 * b.start / len).toFixed(2)}%;width:${(100 * (b.end - b.start) / len).toFixed(2)}%" title="${esc(b.name)}"><em>${esc(b.name)}</em></i>`).join('')}</span>` : ''}<svg viewBox="0 0 64 20" preserveAspectRatio="none">${bars.map((a, i) => `<rect x="${i + 0.15}" y="${(10 - a * 9.5).toFixed(2)}" width="0.7" height="${Math.max(0.6, a * 19).toFixed(2)}"/>`).join('')}</svg><i class="sw-head" hidden></i>`;
   };
   const fillWaves = () => {
     for (const h of hits.slice(0, 12)) {
@@ -2768,7 +2784,19 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     P.setUntil(loop ? null : h.c.end);
     P.play();
   };
-  P.onPlayer(e => { if (e === 'state' && box.isConnected) draw() });
+  P.onPlayer(e => {
+    if (!box.isConnected) return;
+    if (e === 'state') draw();
+    if (e === 'tick' || e === 'state') {
+      const current = P.playing()?.id, pos = P.pos();
+      for (const mark of box.querySelectorAll<HTMLElement>('.sr-wave .sw-head')) {
+        const h = hits[at(mark.parentElement!.dataset.wk!)];
+        const shown = h && current === h.r.id && pos >= h.c.start && pos < h.c.end;
+        mark.hidden = !shown;
+        if (shown) mark.style.left = `${100 * (pos - h.c.start) / (h.c.end - h.c.start)}%`;
+      }
+    }
+  });
   const clean = new AbortController();
   window.addEventListener('judgechange', () => {
     if (!box.isConnected) { clean.abort(); return }
@@ -3286,7 +3314,8 @@ h2 .rbadge{font-size:12px}
 @container (min-width:560px){.sRecs li.sr-t{grid-template-columns:30px minmax(0,1fr) 44px auto;grid-template-areas:"p w t a" "p i t a" "p v v v"}}
 .sRecs li.sr-t{grid-template-areas:"p w w t" "p i a a" "p v v v"}
 .sRecs .sr-wave{grid-area:v;position:relative;display:block;height:36px;margin-top:4px}.sRecs .sr-wave:empty{display:none}
-.sRecs .sr-wave svg{position:absolute;inset:1px 0 13px;width:100%;height:calc(100% - 14px);fill:var(--mut);opacity:.85}
+.sRecs .sr-wave svg{position:absolute;inset:1px 0 13px;width:100%;height:calc(100% - 14px);fill:var(--mut)}
+.sRecs .sw-head{position:absolute;top:0;bottom:12px;width:3px;background:var(--ink);box-shadow:0 0 0 2px var(--card);pointer-events:none}
 .sRecs li.sr-t.isref .sr-wave svg{fill:light-dark(#1c6fc2,#74b5ff)}
 .sRecs .sw-bands{position:absolute;inset:0;display:block}
 .sRecs .sw-bands i{position:absolute;top:0;bottom:0;display:block;background:color-mix(in srgb,var(--line) 45%,transparent);border-left:1px solid var(--line);overflow:hidden}
@@ -3435,6 +3464,7 @@ export function initRecordings() {
     overview,
     openSong: (id, take) => { nav(`/opnames/liedje/${id}${take ? `?take=${encodeURIComponent(take)}` : ''}`) },
     currentSong: () => songCur,
+    renameJam: id => { void renameJam(id) },
     toSong: id => { void toSong(id) },
     propose: id => { void proposeIdea(id) },
   });
