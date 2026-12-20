@@ -128,7 +128,7 @@ try {
   const ok = await A.ev(req('POST', `/api/convs/${chans[0].id}/messages`, { text: 'onze thuisopname', card: { kind: 'recording', id: home } }));
   check(ok.status === 201 || ok.status === 200, 'the home take (own work) may go', ok.status);
 
-  // ----- K27: an idea without a song is on top of Opnames, under Nog zonder liedje -----
+  // ----- K27: an idea without a song is in Opnames, under Jams en losse stukken -----
   const idea = await A.ev(`${WAVS};const f=window.__wav('riff.wav',3,330),b=new Uint8Array(await f.arrayBuffer());
     let r=await (await fetch('/api/recordings',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Riffje',kind:'home',origin:'idee',day:'2026-12-15',size:b.length,type:'audio/wav'})})).json();
     await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
@@ -137,6 +137,6 @@ try {
   await A.until(`const r=await (await fetch('/api/recordings/${idea.id}')).json();return r.state!=='uploading'&&r.origin==='idee'`, 20000);
   await A.go('/opnames');
   const row = await A.until(`const r=document.querySelector('#rList .rs-loose .rs-lrow[data-loose="${idea.id}"]');return r&&{text:r.textContent,song:!!r.querySelector('[data-lsong]')}`, 8000);
-  check(row && /Riffje/.test(row.text) && row.song, 'Opnames: the idea is on top under Nog zonder liedje, with Bij een liedje', row);
+  check(row && /Riffje/.test(row.text) && row.song, 'Opnames: the idea is under Jams en losse stukken, with Bij een liedje', row);
   finish();
 } catch (e) { finish(e) }

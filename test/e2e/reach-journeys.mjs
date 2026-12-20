@@ -289,12 +289,26 @@ export const JOURNEYS = c => {
     // K27, moment 3 (desk): "that good take from October": one search with the month lands on the song's growth line, the take of that month chosen.
     J('lid-take-october', 'lid', 'weekly', 'desk', 'Find that good take from October (K27)', { moment: 'desk', home: 'Opnames → search "zomerregen okt" → the growth line, the dot of that month chosen', act: true,
       steps: [nav('opnames'), type('#rlQ', `zomerregen ${c.takeMonth}`, { enter: true })], goal: '.view.active .gl-tip [data-gplay]' }),
-    // K27, moment 1 (glance, phone): a phone idea goes under a song from Nog zonder liedje, one tap from Opnames.
-    J('lid-idea-to-song', 'lid', 'weekly', 'phone', 'Put my phone idea under a song (K27)', { moment: 'glance', home: 'Opnames → Liedjes → Nog zonder liedje → Bij een liedje', act: true,
+    // K27, moment 1 (glance, phone): a phone idea goes under a song from Jams en losse stukken, one tap from Opnames.
+    J('lid-idea-to-song', 'lid', 'weekly', 'phone', 'Put my phone idea under a song (K27)', { moment: 'glance', home: 'Opnames → Jams en losse stukken → Bij een liedje', act: true,
       steps: [nav('opnames')], goal: `.view.active [data-lsong="${c.idea}"]` }),
     // K27, moment 4 (desk): a take ends 20 s early: from the take itself, ⋯ → Knip aanpassen (the uploader's).
     J('lid-fix-cut', 'lid', 'monthly', 'desk', 'Fix a take that ends 20 s early (K27)', { moment: 'desk', home: 'Opnames → Liedjes → the song → the take\'s ⋯ → Knip aanpassen', act: true,
       steps: [...songTakes(), tap({ sel: '.sRecs .sr-t [data-rm]', in: '.view.active' }, { opener: true })], goal: '[role=menu] [role=menuitem]' }),
+    // J69: after a rehearsal, the one who recorded opens the evening's whole recording to cut it into takes.
+    // Opnames lists it on top under Hele opnames (what is still to cut first) with Opdelen; also the evening's
+    // Erna (Agenda → Geweest → the evening) and Vandaag's Afronden lead there.
+    J('lid-split-session', 'lid', 'weekly', 'phone', 'Cut last rehearsal\'s whole recording into takes (J69)', { moment: 'desk', budget: 3,
+      home: 'Opnames → Hele opnames → Opdelen (also Agenda → Geweest → the evening → Opdelen)', act: true,
+      steps: [nav('opnames')], goal: `.view.active [data-wedit="${c.wholeNew}"]` }),
+    // J69: weeks later, fix a cut in a session from two months ago: the month in Opnames' search finds that evening.
+    J('lid-find-old-session', 'lid', 'monthly', 'desk', 'Find a session from two months ago to fix a cut (J69)', { moment: 'desk',
+      home: 'Opnames → search the month ("okt") → Hele opnames → Bewerken', act: true,
+      steps: [nav('opnames'), type('#rlQ', c.oldMonth, { enter: true })], goal: `.view.active [data-wedit="${c.wholeOld}"]` }),
+    // J69 (leader, 20 Dec): a piece cut from a session that belongs to no song is a jam, kept by its name.
+    J('lid-find-jam', 'lid', 'monthly', 'phone', 'Hear the jam we kept from that session (J69)', { moment: 'glance', budget: 3,
+      home: 'Opnames → Jams en losse stukken → play (or search its name)', act: true,
+      steps: [nav('opnames')], goal: `.view.active [data-loose="${c.jam}"] [data-lplay]` }),
     // Overleg always lands on the Inbox (U99c), unread conversations on top; Vandaag's
     // Kanaal tile shows who wrote and its Alle gesprekken opens the same inbox (U70).
     J('lid-inbox', 'lid', 'daily', 'phone', 'Who wrote to me?', { moment: 'glance', home: 'Overleg → Inbox', prep: c.unread,

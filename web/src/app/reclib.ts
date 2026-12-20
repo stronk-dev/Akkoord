@@ -88,9 +88,9 @@ export interface LibHost {
   openSong(id: number, take?: string): void;
   /** The song whose panel is open (0: none). */
   currentSong(): number;
-  /** Nog zonder liedje: put a recording under a song (asks which). */
+  /** Jams en losse stukken: put a recording under a song (asks which). */
   toSong(id: number): void;
-  /** Nog zonder liedje: propose an idea as a new song in Kiezen (Overleg), the recording along. */
+  /** Jams en losse stukken: propose an idea as a new song in Kiezen (Overleg), the recording along. */
   propose(id: number): void;
   sets(): { id: number; name: string }[];
   members(): { id: number; name: string }[];
@@ -356,7 +356,7 @@ function restoreRow(selector: string) {
   const row = root.querySelector<HTMLElement>('#rList ' + selector);
   if (row && !row.closest('[inert]')) focusItem(row);
 }
-/** The Liedjes tab (recsongs.ts): Nog zonder liedje, then each song with its growth line. */
+/** The Liedjes page (recsongs.ts): Hele opnames, Jams en losse stukken, then each song with its growth line. */
 function drawSongs(el: HTMLElement) {
   el.setAttribute('role', 'list');
   const c = root.querySelector('#rlCount');
@@ -1035,7 +1035,7 @@ export const LIB_CSS = `${RECSONGS_CSS}
 .rl-item .c-ctx{min-width:0}.rl-item .c-ctx .tpills{margin:0}
 .rl-item .c-day,.rl-item .c-who{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rl-part{opacity:.8}
 .rl-nrs,.rl-hit{color:var(--mut)}.rl-hit .ic{width:12px;height:12px;vertical-align:-2px}
-.rl-f{display:inline-flex;line-height:0;margin-right:5px}.rl-f .ic{width:15px;height:15px}.rl-f.ref{color:#1c7ed6}.rl-f.keep{color:#c2255c}.rl-f.fav{color:var(--mut)}.rl-f.fav.mine{color:#d9a400}
+.rl-f{display:inline-flex;line-height:0;margin-right:5px}.rl-f .ic{width:15px;height:15px}.rl-f.ref{color:light-dark(#1c6fc2,#74b5ff)}.rl-f.keep{color:light-dark(#b0215a,#f783ac)}.rl-f.fav{color:var(--mut)}.rl-f.fav.mine{color:light-dark(#8a6a00,#fcc419)}
 .rl-more{padding:12px;text-align:center}
 .rl-empty{padding:30px 16px;color:var(--mut)}
 .rl-rm{display:block;color:var(--mut)}.rl-rm .ic{width:13px;height:13px;vertical-align:-2px}
