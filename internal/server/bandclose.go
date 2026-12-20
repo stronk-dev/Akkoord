@@ -230,28 +230,18 @@ func (s *server) runCloseSweep(ctx context.Context) {
 	}
 }
 
-// wipeBand: the band's photos and videos (rows, files and jobs), then the
-// band itself (store.WipeBand: the workspace cascade), then the files the
-// cascade left as receipts: recordings and their derivatives, Partijen and
-// takes. Copies on operator storage follow through the placement sweep.
+// wipeBand removes only the files of the rows deleted by the committed
+// closure. Never touch private originals that moved with their owner.
 // Open streams of the band's members close; their pages reload their bands.
 func (s *server) wipeBand(ctx context.Context, ws int64) error {
 	if !s.st.Closing(ctx, ws) {
 		return nil
 	}
-	if s.media != nil { // without a media folder the rows simply cascade
-		media, err := s.st.AllBandMedia(ctx, ws)
-		if err != nil {
-			return err
-		}
-		for _, it := range media {
-			s.dropMedia(ctx, it)
-		}
-	}
 	w, err := s.st.WipeBand(ctx, ws)
 	if err != nil {
 		return err
 	}
+	s.removeDeletedMedia(ctx, w.Media)
 	s.sweepDeletedRecordings(ctx)
 	s.sweepTakeFiles(ctx)
 	s.cleanRetiredParts(ctx, false)

@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Departure and band closure retain never-shared rounds and tray items in the owner's personal library. Account deletion removes these files. Closure now cleans up media files after the transaction commits.
+
 - Opnames pages recording groups on the server, preserves search and page on return and draws growth lines as they enter view.
 
 - Unlinked takes can be renamed from Opnames. Whole recordings show sample and processing badges, and take waveforms show playback position.

@@ -44,6 +44,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { browserSend, page as newPage, check, finish, sleep, errors } from './cdp.mjs';
+import { uploadRound } from './listenshots.mjs';
 import { seedDemo } from './demo-band.mjs';
 import { JOURNEYS, countStep, overMoment, EXPLORE_PATHS } from './reach-journeys.mjs';
 
@@ -405,6 +406,9 @@ async function fixture() {
   await call(people.Femke, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Femke', instruments: ['gitaar'], region: 'utrecht', genres: ['folk'] });
   // On the invallerlijst too (before she leaves: her page reloads when the departure is done).
   await call(people.Femke, 'PUT', '/api/me/invaller', { instruments: ['gitaar'], region: 'utrecht' });
+  // Her last private round goes through the actual departure. No direct insert into the personal library.
+  const solo = await uploadRound(people.Femke, 'Solo thuis');
+  check(!!solo.id, 'fixture: Femke completes her private recording');
   const dep = await must(people.Femke, 'POST', '/api/departures', {});
   await must(S, 'POST', `/api/departures/${dep.id}/finish`, { afscheid: true });
   // On the invallerlijst; Bemiddelband (Marit, her only band) asks for a guitarist: Vandaag's Te doen (U35, nob-asked).
@@ -415,8 +419,6 @@ async function fixture() {
   check(kask?.status === 201 && (fq.j ?? []).length > 0, 'fixture: Bemiddelband asks Femke (no band) to stand in', { ev: kev.status, ask: kask?.status, askj: kask?.j, vragen: fq?.status, n: fq?.j?.length });
   await park('Femke');
   console.log(`${shard}: stand-in ready`);
-  // No recording is inserted for her: Opnames zonder band must be filled by the product (U37), not by
-  // the fixture, so nob-own-recordings measures what a leaver really finds (K20).
   // Last rehearsal's agenda: a note under Zomerregen · Refrein, carried to the next rehearsal with "Naar volgende repetitie" (U97b).
   await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 0, items: [{ id: 'vk1', song: demo.ids.zomerregen, section: 'Refrein' }, { id: 'vk2', topic: 'Opener kiezen', done: true }] });
   await must(S, 'POST', `/api/agenda/${demo.last}/notes`, { item: 'vk1', song: demo.ids.zomerregen, section: 'Refrein', text: 'brug te snel' });
