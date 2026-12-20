@@ -226,6 +226,54 @@ try {
   check(await K.until(`return document.getElementById('pkOwner')?.textContent.includes('gevonden')`), 'Sluiten: Gevonden');
   await K.go('/scene/prikbord/mijn');
   check(await K.until(`return document.querySelector('#pkMineList [data-post="${kid}"]')?.textContent.includes('Gevonden')`), 'Van mij: the closed post shows as Gevonden');
+  // ---- the board's view and filters stay on this device (J42) ----
+  // Bord and Soort = Ruimte come back after a reload, from the Scene tabs (the rail's way in), and
+  // after a notice's deep link to one post (that post opens; its back leads to the kept board).
+  // The scene agenda's kind and view, and the musicians' view, are kept the same way.
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h);
+    await A.ev(`for (const k of Object.keys(localStorage)) if (/^akkoord\.(view\.|prikbord\.filter|scene\.)/.test(k)) localStorage.removeItem(k)`);
+    await A.go('/scene/prikbord');
+    check(await A.until(`return !!document.querySelector('#pkList a.pkcard')&&!document.getElementById('pkList').classList.contains('pinboard')&&document.querySelector('#pkViews [data-mode=lijst]').getAttribute('aria-pressed')==='true'`), `${w}: the board opens as Lijst until a view is picked`);
+    await A.click('#pkSumBtn');
+    await A.click('#pkFilters [data-f=kind][data-v=ruimte]');
+    await A.until(`return document.querySelector('#pkFilters [data-f=kind][data-v=ruimte]')?.getAttribute('aria-pressed')==='true'&&!!document.querySelector('#pkViews [data-mode=bord]')`);
+    await A.click('#pkViews [data-mode=bord]');
+    const kept = `const l=document.getElementById('pkList');return !!l&&l.classList.contains('pinboard')&&document.querySelector('#pkViews [data-mode=bord]').getAttribute('aria-pressed')==='true'&&document.getElementById('pkSumBtn').textContent.includes('Ruimte')&&[...l.querySelectorAll('.pkcard')].length>0&&[...l.querySelectorAll('.pkkind')].every(k=>/ruimte/i.test(k.textContent))`;
+    check(await A.until(kept), `${w}: Bord with Soort Ruimte`, await A.ev(`return document.getElementById('pkSumBtn')?.textContent`));
+    await A.send('Page.reload'); await sleep(400); await A.until(`return document.body.dataset.ready==='1'`, 8000);
+    check(await A.until(kept), `${w}: after a reload the board is still Bord with Ruimte`, await A.ev(`return [location.search, document.getElementById('pkSumBtn')?.textContent]`));
+    await A.go('/liedjes');
+    await A.go('/scene');
+    await A.until(`return !!document.querySelector('#scTabs a[data-tab=prikbord]')`);
+    await A.click('#scTabs a[data-tab=prikbord]');
+    check(await A.until(kept), `${w}: left and back through the Scene tabs: Bord with Ruimte`);
+    await A.go(`/scene/prikbord/${rid}`);
+    check(await A.until(`return !!document.querySelector('.pkpost')&&!document.getElementById('pkList')`), `${w}: a notice's link still opens the one post`);
+    await A.click('#scMain .tkback');
+    check(await A.until(kept), `${w}: back from the post shows the kept board`);
+    // Scene agenda: kind Jams and the map; Muzikanten: the map.
+    await A.go('/scene');
+    await A.until(`return !!document.querySelector('#scAgenda [data-sk=jam]')`);
+    await A.click('#scAgenda [data-sk=jam]');
+    await A.until(`return !!document.querySelector('#scViews [data-mode=kaart]')`);
+    await A.click('#scViews [data-mode=kaart]');
+    await A.go('/liedjes'); await A.go('/scene');
+    check(await A.until(`return document.querySelector('#scAgenda [data-sk=jam]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('#scViews [data-mode=kaart]')?.getAttribute('aria-pressed')==='true'`), `${w}: the scene agenda keeps Jams and Kaart`);
+    await A.click('#scAgenda [data-sk=""]');
+    await A.click('#scViews [data-mode=lijst]');
+    await A.go('/scene/muzikanten');
+    await A.until(`return !!document.querySelector('#mkViews [data-mode=kaart]')||!!document.getElementById('mkList')`);
+    if (await A.ev(`return !!document.querySelector('#mkViews [data-mode=kaart]')`)) {
+      await A.click('#mkViews [data-mode=kaart]');
+      await A.go('/scene'); await A.click('#scTabs a[data-tab=muzikanten]');
+      check(await A.until(`return document.querySelector('#mkViews [data-mode=kaart]')?.getAttribute('aria-pressed')==='true'`), `${w}: Muzikanten keeps Kaart`);
+      await A.click('#mkViews [data-mode=lijst]');
+    }
+    if (SHOTS && w === 390) { await A.go('/scene/prikbord'); await A.until(kept); await A.shot(`${SHOTS}/prikbord-kept-390.png`) }
+  }
+  await A.size(1440, 900);
+
   await K.size(390, 844);
   await K.go('/scene/prikbord');
   check(await K.until(`return !!document.getElementById('pkFilters')&&document.documentElement.scrollWidth<=390`), 'phone: the board fits 390 wide', await K.ev(`return document.documentElement.scrollWidth`));

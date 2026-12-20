@@ -10,7 +10,7 @@ import { eventPath } from './destinations.ts';
 // (internal/server/social.go); this file only draws and sends.
 // DESIGN §7.0.2, UX §4n.
 
-import { $, esc, api, toast, inspector, tier, menu, type CtxItem } from './core.ts';
+import { $, esc, api, toast, inspector, tier, menu, load, store, type CtxItem } from './core.ts';
 import { avatarColor, initials } from './avatar.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
@@ -111,7 +111,12 @@ const longDay = (d: string) => dayOf(d).toLocaleDateString('nl-NL', { weekday: '
 const when = (e: Ev) => `${longDay(e.day)}, ${PART_NL[e.part] ?? e.part}${e.start ? ` ${e.start}` : ''}`;
 const back = (href: string, label: string) => `<a class="sm btn tkback" href="${href}" aria-label="${esc(label)}">${icon('back')}</a>`;
 
-let kindFilter = '', regionFilter = '';
+// The agenda's kind and region: this device's last choice (J42).
+const LS_AGENDA = 'akkoord.scene.agenda';
+const keptAgenda = load<{ kind?: unknown; region?: unknown }>(LS_AGENDA, {});
+let kindFilter = ['gig', 'jam', 'open'].includes(keptAgenda.kind as string) ? keptAgenda.kind as string : '';
+let regionFilter = typeof keptAgenda.region === 'string' ? keptAgenda.region.slice(0, 60) : '';
+const keepAgenda = () => store(LS_AGENDA, { kind: kindFilter, region: regionFilter });
 
 /** Draw the scene route into Scene's pane. */
 export async function showScene(main: HTMLElement, r: SceneRoute) {
@@ -157,7 +162,7 @@ async function showAgenda(main: HTMLElement) {
       wrap.querySelector('#scList')!.innerHTML = (followed.length ? `<h3>${icon('star')} Bands die je volgt</h3><ul class="sclist">${followed.map(li).join('')}</ul>` : '')
         + (rest.length ? `${followed.length ? '<h3>Verder in de scene</h3>' : ''}<ul class="sclist">${rest.map(li).join('')}</ul>` : '')
         + (!shown.length ? `<p class="small">${items.length ? 'Niets met deze filters.' : 'Nog niets gedeeld. Een band zet een bevestigd optreden, een open jam of een open repetitie op <i>Scene</i> vanuit de planner.'}</p>` : '');
-    });
+    }, { memo: 'scene-agenda' });
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-sk]')) b.setAttribute('aria-pressed', String(b.dataset.sk === kindFilter));
   };
   // On a phone (U93): Filter (Regio and the map), ⓘ (the intro) and ⋯ (the links) in the header, so the
@@ -181,12 +186,12 @@ async function showAgenda(main: HTMLElement) {
     const modes = [...wrap.querySelectorAll<HTMLElement>('#scViews [data-mode]')];
     const sel = wrap.querySelector<HTMLSelectElement>('#scRegion');
     const out: CtxItem[] = [{ label: 'Weergave' }, ...modes.map(b => ({ label: b.textContent!.trim(), icon: b.dataset.mode === 'kaart' ? 'globe' : 'list', on: b.getAttribute('aria-pressed') === 'true', run: () => b.click() }))];
-    if (sel) out.push('-', { label: 'Regio' }, ...[...sel.options].map(o => ({ label: o.textContent!, icon: 'flag', on: o.value === regionFilter, run: () => { sel.value = o.value; regionFilter = o.value; draw() } })));
+    if (sel) out.push('-', { label: 'Regio' }, ...[...sel.options].map(o => ({ label: o.textContent!, icon: 'flag', on: o.value === regionFilter, run: () => { sel.value = o.value; regionFilter = o.value; keepAgenda(); draw() } })));
     menu(filt, out, 'Filter', 'end', { sheet: true });
   };
   wrap.onclick = async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sk]');
-    if (b) { kindFilter = b.dataset.sk!; draw() }
+    if (b) { kindFilter = b.dataset.sk!; keepAgenda(); draw() }
     const k = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-come]');
     if (!k) return;
     k.disabled = true;
@@ -200,7 +205,7 @@ async function showAgenda(main: HTMLElement) {
   };
   wrap.onchange = e => {
     const t = e.target as HTMLSelectElement;
-    if (t.id === 'scRegion') { regionFilter = t.value; draw() }
+    if (t.id === 'scRegion') { regionFilter = t.value; keepAgenda(); draw() }
   };
   draw();
 }

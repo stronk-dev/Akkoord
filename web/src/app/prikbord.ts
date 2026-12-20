@@ -1,5 +1,5 @@
 import { offerTrial } from './trialinvite.ts';
-import { viewSwitch } from './regionmap.ts';
+import { viewSwitch, type Mode } from './regionmap.ts';
 // The prikbord (Scene → Prikbord; DESIGN §10.9, UX §4v,
 // docs/SOCIAL.md §8.1–8.2). Routes under Scene (sceneview.ts):
 //
@@ -15,7 +15,7 @@ import { viewSwitch } from './regionmap.ts';
 // may do what and trims every answer (internal/server/prikbord.go); this file
 // only draws and sends.
 
-import { $, esc, api, app, toast, menu, tier, here, type CtxItem, full } from './core.ts';
+import { $, esc, api, app, toast, menu, tier, here, type CtxItem, full, load, store } from './core.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionOptions, regionName, type Region } from './regions.ts';
 import { openReport, blockPerson } from './report.ts';
@@ -223,7 +223,20 @@ const errMsg = (r: { status: number; j: any }, fallback: string) => r.j?.message
 
 // ---------- the board ----------
 
-const filter = { kind: '', commitment: '', instrument: '', region: '', genre: '' };
+/** The view the board opens in until a member picks another on this device
+ *  (the Scene study decides the default, J42). */
+export const PRIKBORD_VIEW: Mode = 'lijst';
+const BLANK = { kind: '', commitment: '', instrument: '', region: '', genre: '' };
+const LS_FILTER = 'akkoord.prikbord.filter'; // this device's last filters (J42)
+/** The filters: this device's last choice, so they come back from the rail, a notice or a reload. */
+const filter = keptFilter();
+function keptFilter(): typeof BLANK {
+  const k = load<Record<string, unknown>>(LS_FILTER, {}), f = { ...BLANK };
+  for (const key of Object.keys(f) as (keyof typeof BLANK)[]) if (typeof k[key] === 'string') f[key] = (k[key] as string).slice(0, 60);
+  if (f.kind && !Object.hasOwn(KIND, f.kind)) f.kind = '';
+  return f;
+}
+const keepFilter = () => store(LS_FILTER, filter);
 let lastBoard: Board | null = null;
 let filtersOpen = false; // the three filter rows fold into one summary line (U65)
 
@@ -301,7 +314,7 @@ async function showBoard(main: HTMLElement) {
     const list = $('pkList');
     list.classList.toggle('pinboard', mode === 'bord');
     list.innerHTML = b.posts.filter(p => !region || p.region === region).map(p => `<li>${card(p)}</li>`).join('');
-  }, true);
+  }, { board: true, memo: 'prikbord', start: PRIKBORD_VIEW });
   const form = $<HTMLFormElement>('pkFilters');
   $('pkSumBtn').onclick = () => {
     filtersOpen = !filtersOpen;
@@ -311,12 +324,13 @@ async function showBoard(main: HTMLElement) {
     b.querySelector('u')!.textContent = filtersOpen ? 'Klaar' : 'Wijzigen';
   };
   const clear = document.getElementById('pkClear');
-  if (clear) clear.onclick = () => { Object.assign(filter, { kind: '', commitment: '', instrument: '', region: '', genre: '' }); showBoard(main) };
+  if (clear) clear.onclick = () => { Object.assign(filter, BLANK); keepFilter(); showBoard(main) };
   form.onclick = e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-f]');
     if (!t) return;
     (filter as Record<string, string>)[t.dataset.f!] = t.dataset.v!;
     if (t.dataset.f === 'kind' && t.dataset.v !== 'gezocht' && t.dataset.v !== 'beschikbaar' && t.dataset.v !== '') filter.commitment = '';
+    keepFilter();
     const url = new URL(location.href);
     url.searchParams.delete('soort');
     history.replaceState(history.state,'',url);
@@ -324,7 +338,7 @@ async function showBoard(main: HTMLElement) {
   };
   form.onchange = e => {
     const t = e.target as HTMLInputElement;
-    if (t.name in filter) { (filter as Record<string, string>)[t.name] = t.value.trim(); showBoard(main) }
+    if (t.name in filter) { (filter as Record<string, string>)[t.name] = t.value.trim(); keepFilter(); showBoard(main) }
   };
   $('pkSave').onclick = async () => {
     if (!b.can.search.ok) { toast(b.can.search.message ?? 'Dat kan nu niet.', 6000, 'shake'); return }
