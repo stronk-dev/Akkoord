@@ -1672,6 +1672,9 @@ words, and fails if any response contains one.
 
 ### 10.4 Pleinen (scene channels, Dec 2026)
 
+**Café.** Every musician automatically belongs to one national forum. The account can mute its unread dot, digest and notifications without leaving. Migration 0148 pins the read-only rules and the introduction topic. Regions belong on topics. An admin can transfer an existing regional conversation to a locked topic in the Café, keeping message and conversation ids.
+
+
 Pleinen are the scene's channels, for signed-in people only (SOCIAL.md §6). A plein is a `pleinen` row (migration 0035) with its
 own `spaces` row (no `space_bands`) and one channel conversation in it; the
 store reads that conversation as scope `plein` (`ScopePlein`, `Conv.Plein`),

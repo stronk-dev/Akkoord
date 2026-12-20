@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0148 creates the Café and its two pinned topics. Admins can archive a regional plein in the Café without changing message IDs.
+
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
 
 - README gallery: the Scene shot opens the hub agenda (`/scene/agenda`), since `/scene` opens on *Voor jou*; Scene README images refreshed.

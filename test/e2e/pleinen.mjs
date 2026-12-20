@@ -55,9 +55,8 @@ try {
     await A.ev(`const f=document.getElementById('admPlein');f.parentElement.open=true;f.elements.title.value=${JSON.stringify(title)};f.elements.kind.value=${JSON.stringify(kind)};f.dispatchEvent(new Event('change',{bubbles:true}));${region ? `f.elements.region.value=${JSON.stringify(region)};` : ''}f.requestSubmit()`);
     return A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.querySelector('h3').textContent.includes(${JSON.stringify(title || 'Utrecht')}))`);
   };
-  // The region select holds the server's one list (GET /api/regions): ids, with their labels.
-  check(await A.ev(`const o=document.querySelector('#admPlein [name=region] option[value=utrecht]');return o?.textContent==='Utrecht e.o.'&&document.querySelectorAll('#admPlein [name=region] option').length===(await (await fetch('/api/regions')).json()).length`), 'beheer: the region select is the server\'s one list');
-  check(await seed('', 'regio', 'utrecht'), 'beheer: Utrecht seeded (title from the region)');
+  check(await A.ev(`return !document.querySelector('#admPKind option[value=regio]')`),'new pleinen use topic regions instead');
+  check(await seed('Utrecht', 'onderwerp'), 'beheer: Utrecht discussion seeded');
   check(await seed('Gear', 'onderwerp'), 'beheer: Gear seeded');
   check((await call(A, 'POST', '/api/admin/pleinen', { title: 'Fans', kind: 'onderwerp', audience: 'iedereen' })).status === 400, 'API: no plein for everyone (aanhang too)');
   const all = await pleinen(A), utrecht = all.find(p => p.title === 'Utrecht'), gear = all.find(p => p.title === 'Gear');
@@ -69,7 +68,7 @@ try {
   await S.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scForYou')`);
   check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Pleinen', 'Prikbord', 'Agenda', 'Gids']), 'Scene: tabs Voor jou, Pleinen, Prikbord, Agenda, Gids', await S.ev(`return document.getElementById('scTabs')?.textContent`));
   await S.click('#scTabs a[data-tab=pleinen]');
-  check(await S.until(`return document.querySelectorAll('#plAll .plcard').length===2&&document.querySelector('#scTabs a.on')?.dataset.tab==='pleinen'`) && await S.ev(`return location.pathname.endsWith('/scene/pleinen')`), 'musician: Scene → Pleinen at /scene/pleinen, both pleinen, the tab lit');
+  check(await S.until(`return document.querySelectorAll('#plAll .plcard').length===3&&document.querySelector('#scTabs a.on')?.dataset.tab==='pleinen'`) && await S.ev(`return location.pathname.endsWith('/scene/pleinen')`), 'musician: Scene → Pleinen at /scene/pleinen, both pleinen, the tab lit');
   check(await S.ev(`return document.getElementById('plAll').textContent.includes('Sanne · De Wolven')`), 'overview: says who you speak as');
   await S.go('/overleg/inbox');
   check(await S.until(`const s=document.querySelector('#vTalk .tkside');return s&&!!s.querySelector('#tNewSpace')&&!s.querySelector('#tPleinen,[data-plein]')&&!/Pleinen/.test(s.textContent)`), 'Overleg: no Pleinen in the side list', await S.ev(`return document.querySelector('#vTalk .tkside')?.textContent.replace(/\\s+/g,' ')`));
@@ -82,7 +81,15 @@ try {
 
   // ---- Sanne joins Gear and posts as "Sanne · De Wolven" ----
   await S.go('/scene/pleinen');
-  await S.until(`return document.querySelectorAll('#plAll .plcard').length===2`);
+  await S.until(`return document.querySelectorAll('#plAll .plcard').length===3`);
+  check(await S.ev(`return document.querySelector('#plJoined .plcard')?.dataset.kind==='cafe'`),'the national Café is first for a new musician');
+  await S.click('[data-kind=cafe] [data-pa=join]');
+  check(await S.until(`return document.querySelector('#plJoined [data-kind=cafe] [data-pa=join]')?.textContent==='Dempen opheffen'`),'mute the Café without leaving');
+  await S.click('[data-kind=cafe] .grow>a');
+  check(await S.until(`const t=document.querySelector('#plTopics');return t&&t.textContent.includes('Huisregels')&&t.textContent.includes('Stel je voor')&&t.querySelectorAll('li').length===2`),'the Café starts with both pinned topics');
+  await S.click('#plActs [data-pa=join]');
+  check(await S.until(`return document.querySelector('#plActs [data-pa=join]')?.textContent==='Dempen'`),'unmute inside the Café');
+  await S.go('/scene/pleinen');
   await S.click(`.plcard[data-plein="${gear.id}"] [data-pa=join]`);
   check(await S.until(`return !!document.querySelector('#plJoined .plcard[data-plein="${gear.id}"]')`), 'join: Gear under Jouw pleinen');
   await S.click(`#plJoined .plcard[data-plein="${gear.id}"] .grow>a`);
@@ -155,7 +162,7 @@ try {
   await L.go('/scene');
   check(await L.until(`return !document.getElementById('scTabs').hidden&&[...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()==='voorjou,pleinen,prikbord,agenda,gids'`), 'aanhang with a card: a musician, so Agenda, Pleinen, Prikbord and Muzikanten', await L.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`));
   await L.click('#scTabs a[data-tab=pleinen]');
-  check(await L.until(`return document.querySelectorAll('#plAll .plcard').length===2`), 'aanhang with a card: both pleinen');
+  check(await L.until(`return document.querySelectorAll('#plAll .plcard').length===3`), 'aanhang with a card: both pleinen');
   await L.go(`/scene/plein/${utrecht.id}`);
   check(await post(L, 'Leuk optreden gisteren in Tivoli!'), 'aanhang: posts in Utrecht');
   check(await L.ev(`return !document.getElementById('plHat')`), 'aanhang: no "als band" choice');
