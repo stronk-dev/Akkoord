@@ -78,7 +78,7 @@ func (s *Store) RecordingOverview(ctx context.Context, ws, viewer int64, q Overv
  AND NOT (` + nightArchSQL + ` AND r.kept=0 AND NOT EXISTS(SELECT 1 FROM song_refs x WHERE x.recording_id=r.id))
  ), entries AS (
  SELECT v.*,s.title,CASE WHEN song!=0 THEN 'songs' WHEN take=0 AND kind='session' THEN 'whole' ELSE 'loose' END AS scope
- FROM visible v LEFT JOIN songs s ON s.id=v.song AND s.workspace_id=?1 AND s.deleted_at IS NULL
+ FROM visible v LEFT JOIN songs s ON s.id=v.song AND s.workspace_id=?1 AND s.deleted_at IS NULL AND s.archived_at IS NULL AND s.version_of IS NULL
  WHERE (song=0 AND kind!='original' OR s.id IS NOT NULL AND (take OR kind!='session'))
  ), groups_ AS (
  SELECT scope,CASE WHEN song!=0 THEN song ELSE id END AS item,max(day) AS latest,max(todo) AS pending,title,json_group_array(id) AS ids
@@ -86,10 +86,10 @@ func (s *Store) RecordingOverview(ctx context.Context, ws, viewer int64, q Overv
  HAVING (?3='' OR max(instr(rec_fold(coalesce(title,name)),rec_fold(?3))>0 OR instr(rec_fold(uploader),rec_fold(?3))>0))
  AND max((?4=0 OR cast(substr(day,1,4) AS integer)=?4) AND (?5=0 OR cast(substr(day,6,2) AS integer)=?5))
  ), ranked AS (
- SELECT *,row_number() OVER (PARTITION BY scope ORDER BY pending DESC,latest DESC,rec_fold(title),item DESC) AS pos FROM groups_
+ SELECT *,count(*) OVER (PARTITION BY scope) AS matches,row_number() OVER (PARTITION BY scope ORDER BY pending DESC,latest DESC,rec_fold(title),item DESC) AS pos FROM groups_
  ) SELECT scope,count(*),json_group_array(json(ids)) FILTER (WHERE
  (scope=?6 AND pos>?7 AND pos<=?7+?8) OR
- (?6='songs' AND ?7=0 AND scope!='songs' AND pos<=2))
+ (?6='songs' AND ?7=0 AND scope!='songs' AND (pos=1 OR (scope='loose' AND matches=2))))
  FROM ranked GROUP BY scope`
 	rows, err := tx.QueryContext(ctx, base, ws, viewer, q.Text, q.Year, q.Month, q.Scope, q.Offset, q.Limit)
 	if err != nil {

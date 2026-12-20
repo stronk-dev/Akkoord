@@ -192,6 +192,7 @@ try {
       full:performance.getEntriesByType('resource').filter(e=>e.name.endsWith('/api/recordings')).length}`);
     console.log('first page',w,metrics);
     check(ready&&metrics.lines>0&&metrics.lines<20&&metrics.entries<=4&&!metrics.full,`${w}: bounded first render in ${metrics.ms} ms with ${metrics.lines} charts and no full recording list`,metrics);
+    check(await a.ev(visible('.rs-row .rs-tt b')),`${w}: first song is visible without scrolling past shortcuts`);
     await shot(a,`large-${w}-${metrics.ms}ms-${metrics.lines}lines`);
     check(await a.ev(visible(`[data-wedit="${yrec}"]`)),`${w}: the latest uncut session stays in view`);
     await a.click(`[data-wedit="${yrec}"]`);

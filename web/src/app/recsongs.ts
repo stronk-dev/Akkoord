@@ -121,7 +121,8 @@ export function songsTabHtml(ov: Overview, q: string, width: number, phone: bool
   const empty = !songs.length && !(ov.counts && (ov.counts.whole || ov.counts.loose)) ? `<div class="rl-empty"><p>${q.trim() ? (month ? 'Geen takes in die maand bij een liedje dat zo heet.' : 'Geen liedje met opnames dat zo heet.') : 'Nog geen takes bij een liedje. Deel een hele opname op (hierboven, of bij de avond in <a href="/agenda/geweest">Agenda → Geweest</a>), of voeg een opname toe met <b>Toevoegen</b>.'}</p></div>` : '';
   const hint = month && songs.length ? `<p class="small rs-hint">${icon('search')} Gemarkeerd: de takes uit die maand. Tik een liedje om ze te horen.</p>` : '';
   const head = songs.length ? `<div class="rs-songsh"><h3 class="rs-h">${icon('note')} Per liedje</h3>${legendSvg(legend)}</div>` : '';
-  return `${wholesHtml(ov, q)}${looseHtml(ov, q)}${hint}${head}<div class="rs-rows${phone ? ' phone' : ''}">${rows}</div>${empty}`;
+  const shortcuts = wholesHtml(ov, q) + looseHtml(ov, q);
+  return `${shortcuts ? `<div class="rs-preview">${shortcuts}</div>` : ''}${hint}${head}<div class="rs-rows${phone ? ' phone' : ''}">${rows}</div>${empty}`;
 }
 
 function songLine(s: OvSong, width: number, phone: boolean, hi?: Set<string>): string {
@@ -179,6 +180,16 @@ export const RECSONGS_CSS = `
 .rs-st::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mut)}
 .rs-st.st-suggestie::before{background:#d9a400}.rs-st.st-oefenen::before{background:var(--sup)}.rs-st.st-klaar::before{background:var(--ok)}
 .rs-new{width:8px;height:8px;border-radius:50%;background:var(--acc);display:inline-block}
+.rs-preview .rs-sec{margin:0 2px;padding:2px 6px;border:0;border-radius:0;background:transparent}
+.rs-preview .rs-lnote,.rs-preview .rs-sec h3{display:none}
+.rs-preview .rs-lrow{grid-template-columns:44px minmax(0,1fr) auto}
+.rs-preview .rl-play{width:44px;min-height:44px}
+.rs-preview .rs-la .sm,.rs-preview .rs-la .btn{min-height:44px}
+@media (max-width:640px){
+  .rs-loose .rs-li,.rs-loose .rs-la{grid-column:2/-1}
+  .rs-loose .rs-la{justify-content:flex-start}
+  .rs-preview .rs-lm{font-size:12px}
+}
 .rs-gl{display:block;height:46px;min-width:0}.rs-rows:not(.phone) .rs-gl{width:clamp(160px,24vw,340px)}
 .rs-scope,.rs-pages{display:flex;align-items:stretch;gap:4px;padding:4px 2px}
 .rs-scope button,.rs-pages button{min-height:44px;white-space:normal;line-height:1.2;padding:4px 6px}
