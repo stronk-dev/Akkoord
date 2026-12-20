@@ -240,6 +240,18 @@ function tabPop(row: number) {
   openPop(`<b>Tab</b><span class="small">Noten in een raster per maat; het blijft netjes uitgelijnd.</span><div class="row"><button data-a="tabEdit" data-row="${row}">${icon('hash')} Tab bewerken</button></div>`, p.x, p.y + 4, 'click');
 }
 /** Open the tab editor on the staff at a row; its edit replaces the staff (and the chord line above) as one undoable edit. */
+/** Put the caret at (row, col) of the text and bring that line into view, a third from the top
+ *  (the editor does not wrap lines). From the sheet: Akkoord/Regel aanpassen (P58 B12). */
+export function caretAt(row: number, col = 0) {
+  const lines = ta.value.split('\n');
+  row = Math.max(0, Math.min(row, lines.length - 1));
+  const pos = offsetOf(row) + Math.max(0, Math.min(col, lines[row].length));
+  ta.focus({ preventScroll: true });
+  ta.setSelectionRange(pos, pos);
+  const cs = getComputedStyle(ta), lh = parseFloat(cs.lineHeight) || 20, pad = parseFloat(cs.paddingTop) || 0;
+  ta.scrollTop = Math.max(0, pad + row * lh - ta.clientHeight / 3);
+  ta.scrollLeft = 0;
+}
 export function editTabAt(row: number) {
   if (ta.readOnly) { toast('De tekst staat nu op slot: je bekijkt een oude versie, een andere toonsoort of een probeersel.', 5000); return }
   const st = staffAt(row);

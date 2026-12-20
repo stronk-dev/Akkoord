@@ -1,5 +1,25 @@
 [
   {
+    "id": "2026-12-20-pen-verbeteren",
+    "date": "2026-12-20",
+    "title": "Verbeteren vanaf het blad, aanwijzen in Samen",
+    "items": [
+      "Staat er een fout akkoord of woord op het blad of op Podium? Hou je pen of vinger erop en kies Akkoord aanpassen of Regel aanpassen: de tekst opent op die plek, en Podium blijft op dezelfde pagina.",
+      "In een Samen-sessie staat Aanwijzen vooraan in het palet van je pen. Wat je aanwijst zie je bij iedereen op het scherm, en het vervaagt vanzelf.",
+      "De lijn van je pen volgt de punt nu direct, ook bij een lange streep."
+    ]
+  },
+  {
+    "id": "2026-12-20-pen-meteen",
+    "date": "2026-12-20",
+    "title": "Je pen schrijft meteen op het blad",
+    "items": [
+      "Met een stylus (Apple Pencil, S Pen, Surface-pen) schrijf je meteen op het blad, ook op Podium, zonder eerst Tekenen te kiezen. Even tikken blijft tikken, je vinger scrolt en bladert.",
+      "Naast de punt van je pen komt een klein palet met kleuren, markeerstift, gum en ongedaan maken. Hou je de pen even stil boven het blad, dan komt het bij de punt.",
+      "Tik met twee vingers om je laatste streep weg te halen, met drie om hem terug te zetten. De gum haalt met één tik één streep weg; tik twee keer en hij blijft aan."
+    ]
+  },
+  {
     "id": "2026-12-20-account-terug",
     "date": "2026-12-20",
     "title": "Je account terugkrijgen als je telefoon kwijt is",

@@ -14,6 +14,7 @@ import { rehearsalBusy } from './repetitie.ts';
 import { pickRequest, type RequestSong } from './tussendoor.ts';
 import { localSources, sessionPlayback } from './follow.ts';
 import { recorderBusy } from './recrecord.ts';
+import { inkSession } from './ink.ts';
 
 /** A joined screen as the server keeps it for the leader (song/chunks.ts Screen). */
 export interface SessionScreen {member:number; w:number; h:number; k:number; m:number; cw:number; d:number}
@@ -493,6 +494,8 @@ function reset(){
 }
 export function initSamen(render:(current:()=>boolean)=>Promise<void>){
   route=render;
+  // In a session (leading, following or paused) the pen palette puts Aanwijzen first (P58 B9).
+  inkSession(()=>samenRole()!=='watch');
   const b=button(), group=$('samenGroup');
   b.onclick=()=>openControl(b);
   $('samenResume').onclick=()=>{const s=current();if(s)join(s)};

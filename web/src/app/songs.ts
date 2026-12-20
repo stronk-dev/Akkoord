@@ -38,9 +38,10 @@ import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLin
 import { showGone, isGone } from './gone.ts';
 import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
-import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
+import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
+import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTabAt, tabNames } from './editor.ts';
+import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTabAt, tabNames, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
 import { initTools, type ToolOptions, type ToolsCtl } from './gereedschap.ts';
@@ -1266,7 +1267,31 @@ async function flush() {
   if (dirty && !checkpoint()) { toast('Opslaan mislukt. Houd dit liedje open en kopieer je tekst.', 8000, 'shake'); return false }
   return true;
 }
-function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender() }
+function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender(); caretBack() }
+// Akkoord/Regel aanpassen (P58 B12) opened the editor at a line. A load that lands after it (a slow
+// GET of the song, a live reload) replaces the text and would put the caret at the top: the target
+// line is kept until the person types or moves the caret themselves, and put back after each load
+// (found again by its text when lines moved).
+let caretGoal: { key: string; row: number; col: number; line: string; until: number } | null = null;
+const docKey = () => !cur ? '' : cur.kind === 'band' ? `b${cur.id}:${cur.v ?? ''}` : `l${cur.lid}`;
+function caretGo(row: number, col: number) {
+  caretGoal = { key: docKey(), row, col, line: src().value.split('\n')[row] ?? '', until: performance.now() + 30_000 };
+  caretAt(row, col);
+}
+/** After a load: back to the target line, or the top as before. */
+function caretBack(): boolean {
+  const g = caretGoal;
+  if (!g || g.key !== docKey() || performance.now() > g.until) { caretGoal = null; return false }
+  const lines = src().value.split('\n');
+  let row = Math.min(g.row, lines.length - 1);
+  if (lines[row] !== g.line) for (let d = 1; d < lines.length; d++) {
+    if (lines[g.row - d] === g.line) { row = g.row - d; break }
+    if (lines[g.row + d] === g.line) { row = g.row + d; break }
+  }
+  caretAt(Math.max(0, row), g.col);
+  return true;
+}
+const caretHome = () => { if (!caretBack()) src().setSelectionRange(0, 0) };
 function showSong(on: boolean) {
   const view = $('vSongs');
   if (on) view.dataset.sheetKey = songKeyOpen() + ':' + (cur?.kind === 'band' ? cur.v ?? 0 : '');
@@ -1295,7 +1320,7 @@ export async function openBand(id: number, push = true, v?: number, following?:(
   if (!v) { const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; else band.push(r.j) }
   conflict = null; $('conflict').hidden = true;
   setText(r.j.body);
-  src().setSelectionRange(0,0);
+  caretHome();
   const url = `/liedjes/${id}${v ? `?versie=${v}` : ''}`;
   if (push) history.pushState(null, '', url);
   else if (location.pathname.endsWith(`/liedjes/${id}`)) {
@@ -1327,7 +1352,7 @@ function openLocal(lid: string) {
   sheet = { id: null, rev: 0, chords: s.grips ?? [] };
   conflict = null; $('conflict').hidden = true;
   setText(s.body);
-  src().setSelectionRange(0,0);
+  caretHome();
   history.pushState(null, '', '/liedjes');
   status('Alleen op dit apparaat.');
   closeInspector(); showSong(true); drawList();
@@ -1893,7 +1918,7 @@ export async function poll() {
   if (r.j.rev === c.rev && r.j.body === saved) return;
   const sel = [src().selectionStart, src().selectionEnd];
   c.rev = r.j.rev; setText(r.j.body);
-  src().setSelectionRange(sel[0], sel[1]);
+  if (!caretBack()) src().setSelectionRange(sel[0], sel[1]);
   status(`Bijgewerkt door ${r.j.updated_by || 'iemand anders'}.`);
   mascot('nod');
 }
@@ -3374,6 +3399,20 @@ function bind() {
     };
   };
   const sectionCtx = (sh: HTMLElement | null, s: string, extra: CtxItem[], kt?: CtxItem[]): CtxItem[] => secMenu(sectionModel(sh, s, extra, kt));
+  // Verbeteren from the sheet (P58 B12): a long press (pen or finger) on a chord or a line, one
+  // tap on Akkoord/Regel aanpassen, and the editor is open with the caret on that line, the
+  // chord's own column for a chord. The text stays the source of truth; Scribble writes there.
+  const fixAt = (row: number, col: number) => { closeSecBar(); setMode('edit'); requestAnimationFrame(() => caretGo(row, col)) };
+  // The person takes over the caret: no load puts it back at the target any more.
+  for (const t of ['input', 'pointerdown', 'keydown']) src().addEventListener(t, () => { caretGoal = null });
+  const fixLine = (t: HTMLElement): { row: number; col: number } | null => {
+    const el = t.closest<HTMLElement>('.ak-b > div');
+    if (!el || el.matches('.ak-sh')) return null;
+    if (el.dataset.r !== undefined) return { row: +el.dataset.r, col: 0 };
+    if (el.dataset.ln !== undefined) return { row: +el.dataset.ln, col: 0 }; // a chord row over a lyric
+    const ln = el.classList.contains('ak-ly') ? (el.previousElementSibling as HTMLElement | null)?.dataset.ln : undefined;
+    return ln !== undefined ? { row: +ln + 1, col: 0 } : null; // the lyric under it
+  };
   const pagesCtx = (t: HTMLElement, at: { x: number; y: number }): CtxItem[] | null => {
     if (document.body.classList.contains('inking') || kant.open) return null; // drawing, or picking lines
     const extra = sheetItems(t, at);
@@ -3382,11 +3421,17 @@ function bind() {
     const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
     if (sh && s) return sectionCtx(sh, s, extra);
     const kt: CtxItem[] = row !== undefined ? kantItems(row, false) : [];
+    const ed = edHost.editable(), fl = ed ? fixLine(t) : null;
     const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) {
       // A chord over a lyric: also move it, rename it, remove it, or open Uitlijnen.
-      const el = t.closest<HTMLElement>('.ak-c[data-t]'), ln = el?.closest<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
-      return [...chordCtx(c.sym, c.sec), ...(el && ln !== undefined && edHost.editable() ? ['-' as const, ...chordItems(edHost, +ln, +el.dataset.t!)] : []), ...(extra.length ? ['-' as const, ...extra] : []), '-', ...kt];
+      const el = t.closest<HTMLElement>('.ak-c[data-t]'), ln = el?.closest<HTMLElement>('.ak-cl[data-ln],.ak-cl[data-r]');
+      const crow = ln ? +(ln.dataset.ln ?? ln.dataset.r!) : undefined;
+      const col = el && crow !== undefined ? tokenize(src().value.split('\n')[crow] ?? '')[+el.dataset.t!]?.col ?? 0 : 0;
+      const fix: CtxItem[] = ed && crow !== undefined ? [{ label: 'Akkoord aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor bij dit akkoord', run: () => fixAt(crow, col) }] : [];
+      const [head, ...rest] = chordCtx(c.sym, c.sec);
+      return [head, ...fix, ...rest, ...(el && ln?.dataset.ln !== undefined && ed ? ['-' as const, ...chordItems(edHost, +ln.dataset.ln, +el.dataset.t!)] : []), ...(extra.length ? ['-' as const, ...extra] : []), '-', ...kt];
     }
+    if (fl) kt.unshift({ label: 'Regel aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor op deze regel', run: () => fixAt(fl.row, fl.col) });
     if (!s) return null;
     // A long press in a section's body (a lyric line or between lines): the section's own
     // menu, with the line's Kanttekening in place of the header's.
@@ -3524,24 +3569,81 @@ function bind() {
   $('stageTune').onclick = () => { const e = curEntry(); const b = e?.kind === 'song' ? parsed.get(e.body) ?? parseSong(e.body) : song; openTuner(b.meta.tuning || '', b.title) };
   $('stageSlow').onclick = () => setSpeed(1 / 1.1);
   $('stageFast').onclick = () => setSpeed(1.1);
+  // Verbeteren on Podium (P58 B12): a still hold (500 ms, pen or finger; onCtx) on a chord or a
+  // line opens Akkoord/Regel aanpassen. A move cancels the hold, so a swipe stays a swipe and a
+  // pen stroke a stroke; locked Podium and Tekenen open nothing. The text opens in a dialog over
+  // Podium (stagefix.ts): Podium stays on its page or chunk and a Samen session goes on; saving
+  // makes a revision the usual way and Podium redraws with the fix.
+  const stageFixAt = async (row: number, col: number) => {
+    const e = curEntry(), song0 = e?.kind === 'song' ? e : null;
+    const mineHere = !song0 || (cur?.kind === 'band' && song0.id === cur.id && (song0.version ?? undefined) === cur.v);
+    const shifted = song0 ? !!(song0.transpose || song0.mine?.semis || viewSemis) : !!(mine.semis || viewSemis || trying);
+    const note = shifted ? 'Podium toont een andere toonsoort; de tekst staat in de bandtoonsoort.' : undefined;
+    if (mineHere && cur?.kind === 'band') {
+      if (!edHost.editable() || viewing || sheetGig()) { toast('De tekst staat nu op slot (een oude versie, je eigen weergave of de set).', 5000); return }
+      const ok = await stageFix({ title: song.title || 'Liedje', text: src().value, row, col, note, save: async next => {
+        applySource(next); // the editor's own path: undo, revision, live
+        if (song0) song0.body = next;
+        return '';
+      } });
+      if (ok) setTimeout(() => { if (!$('stage').hidden) stageRender() }, 160); // after the sheet has parsed the new text
+      return;
+    }
+    if (!song0?.id) return;
+    const sid = song0.version || song0.id;
+    const r = await api<Doc>('GET', `/api/songs/${sid}`, undefined, true);
+    if (!r.ok) { toast('Het liedje laden lukte niet. Controleer je verbinding.', 5000, 'shake'); return }
+    let base = r.j.rev;
+    const ok = await stageFix({ title: song0.title, text: r.j.body, row, col, note, save: async next => {
+      const u = await api<Doc>('PUT', `/api/songs/${sid}`, { body: next, base }, true);
+      if (u.status === 409) return 'Iemand anders heeft dit liedje net aangepast. Sluit en probeer het opnieuw.';
+      if (!u.ok) return u.status === 403 ? 'Je mag dit liedje niet aanpassen.' : 'Opslaan lukte niet. Controleer je verbinding.';
+      base = u.j.rev; song0.body = u.j.body; song0.rev = u.j.rev;
+      const i = band.findIndex(b => b.id === song0.id); if (i >= 0 && !song0.version) band[i] = u.j;
+      return '';
+    } });
+    if (ok && !$('stage').hidden) stageRender();
+  };
+  const stageCtx = (t0: HTMLElement, at: { x: number; y: number }): CtxItem[] | null => {
+    // What is under the tip when the hold fires (the strip may still have been gliding when it began).
+    const t = (document.elementFromPoint(at.x, at.y) as HTMLElement | null)?.closest('#stage') ? document.elementFromPoint(at.x, at.y) as HTMLElement : t0;
+    if (!app.me || document.body.classList.contains('stage-locked') || document.body.classList.contains('inking')) return null;
+    if (t.closest('button,a,input,select,.stbar,#inkBar,.ak-chead')) return null;
+    if (curEntry()?.kind === 'break' || !t.closest('.ak-page')) return null;
+    const el = t.closest<HTMLElement>('.ak-c[data-t]'), cl = el?.closest<HTMLElement>('.ak-cl[data-ln],.ak-cl[data-r]');
+    if (el && cl) {
+      const row = +(cl.dataset.ln ?? cl.dataset.r!), tok = +el.dataset.t!;
+      return [{ label: el.textContent?.trim() || 'Akkoord' }, { label: 'Akkoord aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor bij dit akkoord', run: () => {
+        const e = curEntry(), text = e?.kind === 'song' ? e.body : src().value;
+        void stageFixAt(row, tokenize(text.split('\n')[row] ?? '')[tok]?.col ?? 0);
+      } }];
+    }
+    const fl = fixLine(t);
+    return fl ? [{ label: 'Regel aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor op deze regel', run: () => void stageFixAt(fl.row, fl.col) }] : null;
+  };
+  onCtx($('stage'), stageCtx, 'Podium');
   // Page turns: grab the page strip and swipe (finger, pen or mouse); the neighbouring
   // page comes along. A tap only turns at the outer quarters. The pen (ink) owns the
-  // pointer while drawing, so no swipe then.
+  // pointer while drawing, so no swipe then; nor for a pen stroke outside Tekenen or a
+  // two-finger tap (undo): those pointers and their clicks are ink's (inkTook).
   {
     const st = $('stage');
-    let x0 = 0, y0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [], tapped = 0;
+    let x0 = 0, y0 = 0, t0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [], tapped = 0;
     // A tap turns at the outer quarters: on the click for a mouse, on the release for a finger or pen
     // (a touch tap's click can be late or missing), never twice.
     const tapTurn = (x: number) => { const f = x / innerWidth; if (f > 0.75) stageGo(1); else if (f < 0.25) stageGo(-1) };
     const busy = (t: EventTarget | null) => !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
     st.addEventListener('pointerdown', e => {
-      if (scrolling || busy(e.target) || e.button > 0) return;
-      x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; dragging = false; swiped = false;
+      if (scrolling || busy(e.target) || e.button > 0 || inkTook(e)) return;
+      x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); pid = e.pointerId; dragging = false; swiped = false;
       trail = [[performance.now(), e.clientX]];
       stopGlide(); // catch a strip that is still gliding
     });
     st.addEventListener('pointermove', e => {
-      if (e.pointerId !== pid) return;
+      // Nothing pressed (a hovering pen or mouse): its release went elsewhere, e.g. onto the menu a
+      // long press opened under it. It is over; it never drags the strip.
+      if (e.pointerId === pid && !e.buttons) { pid = -1; st.classList.remove('grabbing'); if (off) settle(); return }
+      if (e.pointerId !== pid || inkTook(e)) return;
       const dx = e.clientX - x0, dy = e.clientY - y0;
       if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
         dragging = true; st.setPointerCapture(pid); st.classList.add('grabbing');
@@ -3561,7 +3663,7 @@ function bind() {
       pid = -1; st.classList.remove('grabbing');
       if (!dragging) {
         if (off) settle();
-        if (e.type === 'pointerup' && e.pointerType !== 'mouse' && !busy(e.target) && Math.hypot(e.clientX - x0, e.clientY - y0) < 12) { tapped = performance.now(); tapTurn(e.clientX) }
+        if (e.type === 'pointerup' && e.pointerType !== 'mouse' && !busy(e.target) && !inkTook(e) && performance.now() - t0 < 450 && !document.querySelector('.ctx') && Math.hypot(e.clientX - x0, e.clientY - y0) < 12) { tapped = performance.now(); tapTurn(e.clientX) }
         return;
       }
       swiped = true;
@@ -3577,7 +3679,7 @@ function bind() {
     st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
     st.addEventListener('click', e => {
       if (swiped) { swiped = false; return }
-      if (busy(e.target) || performance.now() - tapped < 800) return;
+      if (busy(e.target) || inkTook(e as PointerEvent) || performance.now() - tapped < 800) return;
       tapTurn(e.clientX);
     });
   }

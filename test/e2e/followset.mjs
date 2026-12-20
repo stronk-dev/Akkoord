@@ -491,6 +491,30 @@ try {
         return {s,r,second:!!sec,first:[...document.querySelectorAll('#stage section.ak-b[data-s="Refrein"][data-o="0"]')].every(x=>!x.closest('.ak-chunk').querySelector('path[data-id="r1"]')||x.closest('.ak-chunk').querySelector('section.ak-b[data-s="Refrein"][data-o="1"]'))}`);
       check(ink&&ink.s.length===1&&ink.r.length===1&&ink.second&&ink.first,'ink from the sheet shows once, at its own line, on the '+n,ink);
     }
+    // P58 B9, the moment: the leader, guitar on, points at a bar with the pen and it shows on everyone's
+    // screen. In the session Aanwijzen comes first in the pen palette (one tap); the stroke shows on the
+    // phone and the tablet with his name, fades after a few seconds, turns no chunk and is never saved.
+    {
+      const penA=(type,x,y,o={})=>a.send('Input.dispatchMouseEvent',{type,x,y,pointerType:'pen',clickCount:1,button:o.hover?'none':'left',buttons:o.hover||type==='mouseReleased'?0:1,force:o.hover||type==='mouseReleased'?0:0.5});
+      const ln=await a.until(`const e=[...document.querySelectorAll('#stage .ak-screen:not([hidden]) .ak-chunk[data-chunk="0"] .ak-ly')].find(x=>x.textContent.trim()&&x.getClientRects().length);if(!e)return;
+        const r=e.getBoundingClientRect(),x=r.left+8,y=r.top+r.height/2;if(!document.elementFromPoint(x,y)?.closest('.ak-page'))return;return {x,y}`);
+      await penA('mouseMoved',ln.x,ln.y,{hover:true});
+      const first=await a.until(`const p=document.getElementById('penPal');if(!p||p.hidden)return;const b=p.querySelector('button');return b?.dataset.tool==='ptr'&&b.textContent.trim()`,3000);
+      check(first==='Aanwijzen','B9: in a Samen session Aanwijzen comes first in the pen palette',await a.ev(`return document.getElementById('penPal')?.innerHTML.slice(0,200)`));
+      const pb=await a.ev(`const r=document.querySelector('#penPal [data-tool=ptr]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
+      await penA('mouseMoved',pb.x,pb.y,{hover:true});await penA('mousePressed',pb.x,pb.y);await penA('mouseReleased',pb.x,pb.y);
+      check(await a.until(`return !!document.querySelector('#penPal [data-tool=ptr].on')`,2000),'B9: one tap picks Aanwijzen');
+      const page0=await a.text('#stageP');
+      await penA('mouseMoved',ln.x,ln.y,{hover:true});await penA('mousePressed',ln.x,ln.y);
+      for(let i=1;i<=8;i++)await penA('mouseMoved',ln.x+i*15,ln.y+(i%2?6:-6));
+      await penA('mouseReleased',ln.x+120,ln.y);
+      for(const [p,n] of [[b,'phone'],[t,'tablet']])check(await p.until(`const g=document.querySelector('#stage svg.ak-ink [data-g]');return !!g&&g.textContent.includes('Lars')`,4000),'B9: the pointer stroke shows on the '+n+', with the name',await p.ev(`return document.querySelector('#stage svg.ak-ink')?.innerHTML.slice(0,300)`));
+      check(await a.ev(`return !!document.querySelector('#stage svg.ak-ink [data-g]')`)&&await a.text('#stageP')===page0,'B9: the leader sees it too, and the chunk does not turn',[page0,await a.text('#stageP')]);
+      for(const [p,n] of [[b,'phone'],[t,'tablet']])check(await p.until(`return !document.querySelector('#stage svg.ak-ink [data-g]')`,7000),'B9: it fades away on the '+n);
+      const kept=await a.ev(`return (await (await fetch('/api/ink/${mid.id}')).json()).reduce((n,l)=>n+l.strokes.length,0)`);
+      check(kept===2,'B9: a pointer stroke is never saved',kept);
+      await a.ev(`const p=document.getElementById('penPal');if(p){p.hidden=false;p.querySelector('.sw')?.click();p.hidden=true}`);
+    }
     if(shots)for(const [p,n] of devices)await p.shot(`${shots}/chunks-${n}.png`);
     for(let i=1;i<=N;i++){
       for(const [p,n] of devices){

@@ -321,7 +321,7 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 **Measured by.** `new-first`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
 `new-invite-learn`, `new-invite-set`, `vis-login`, `lid-me`, `lid-recovery`,
-`lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-offline`,
+`lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
 `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
 Without a path yet (`none`): `laag-first` (2.23), `taal-first`, `taal-often`
@@ -2186,9 +2186,20 @@ The first part (E1) as built. Each change says for whom it is.
   (the pen: pressure → width, barrel/eraser end erases); a finger draws also after
   the pen drew (band leader, 20 Dec, J35). Palm rejection: a touch while a stroke
   is in progress does nothing, and a pen landing on a touch stroke replaces it.
-  Outside Tekenen the pen taps, scrolls and pages like a finger. A stroke is on the
-  sheet the moment it is lifted, also when a live reload comes in before its save.
-  Strokes are simplified (RDP). Pen flows beyond this are P58's design.
+  Outside Tekenen the pen draws without a mode, on the sheet and on Podium (band
+  leader, 20 Dec, P58): a still, short pen tap stays a tap (grips, the section
+  panel, an edge turn on Podium), a still hold opens the menu, and once the pen
+  moves the contact is a stroke from its first point. A finger scrolls and turns
+  pages; Vergrendelen keeps the pen off Podium. A palette with the pen bar's tools
+  comes beside the tip on hover or first contact (never under it) and fades 4 s
+  after the pen; holding the pen still above the sheet brings it to the tip, the
+  stand-in for squeeze and double tap, which a web page never receives. Undo: a
+  two-finger tap (three fingers redo; never a pinch or pan), the button, Cmd/Ctrl+Z.
+  The gum erases one stroke per tap, a double tap locks it. Ik → Instellingen →
+  Weergave → Pen switches the pen's drawing and the finger taps off per device and
+  says plainly what iPadOS does not pass to a web page. A stroke is on the sheet
+  the moment it is lifted, also when a live reload comes in before its save.
+  Strokes are simplified (RDP).
 - **Live.** Server-Sent Events from the server (no deps, heartbeats for Cloudflare),
   POSTs upstream. The same channel later carries presence and stage follow.
 - Ink is band-only, like lyrics: never in public or scat views.
