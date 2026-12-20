@@ -106,6 +106,9 @@ together. These are estimates, not measurements on band footage.
 - **With ffmpeg** (job queue, steps `mprep` then `mstream`): poster,
   thumbnail, ffprobe, and a 1080p H.264 CRF 21 `+faststart` playback copy,
   HDR tone-mapped to SDR, unless the original already plays in browsers.
+  In both cases the job can also produce a progressive copy with a short
+  edge of at most 480 pixels (H.264 CRF 26, 1100 kb/s video cap, AAC 96 kb/s).
+  The player prefers this on slow connections or with *Zuinig afspelen*.
   A 4K to 1080p x264 encode runs at roughly real time on a 4-core server.
 - **Without ffmpeg:** photos work fully; MP4/MOV play as uploaded with a
   poster made in the browser; WebM is refused.

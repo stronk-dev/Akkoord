@@ -474,7 +474,14 @@ web/src/app/edition.ts          recordings recedit songrecs nightpage partijen r
 web/src/app/reccomments.ts      recordings songrecs nightpage
 web/src/app/takepills.ts        recordings recedit search social songrecs nightpage
 web/src/app/media.ts            photos recordings songrecs nightpage procview
-web/src/app/mediapure.ts        photos nightpage
+web/src/app/mediapure.ts        photos nightpage videozuinig
+test/e2e/video-zuinig.mjs       videozuinig
+web/src/app/media.ts            videozuinig
+web/src/app/ik.ts               videozuinig
+internal/mediaproc/video.go     videozuinig
+internal/server/media*.go       videozuinig
+internal/store/media.go         videozuinig
+internal/db/migrations/0153_video_low.sql photos videozuinig
 web/src/music/recedit.ts        recedit recordings songrecs nightpage
 web/src/music/recmarks.ts       recordings recedit photos songrecs player nightpage judge
 web/src/music/segment.ts        recordings recedit recformats recnoff import songrecs player nightpage

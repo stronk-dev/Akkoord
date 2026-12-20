@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nightKey, parseNight, sessionDay, isTonight, exifTime, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose } from './mediapure.ts';
+import { preferLowVideo, nightKey, parseNight, sessionDay, isTonight, exifTime, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose } from './mediapure.ts';
 
 test('night keys round-trip and match the server (store.NightKey)', () => {
   assert.equal(nightKey('2026-12-12'), 'n2026-12-12__0');
@@ -70,4 +70,12 @@ test('zoom stays inside the picture and swipes need intent', () => {
   assert.equal(swipeDir(-30, 0, 100, false), 0);
   assert.equal(swipeClose(5, 140, false), true);
   assert.equal(swipeClose(5, 140, true), false);
+});
+
+test('session videos respect the listener, data saver and slow links without a speed test', () => {
+  assert.equal(preferLowVideo(true),true);
+  assert.equal(preferLowVideo(false),false);
+  for (const net of [{saveData:true},{effectiveType:'3g'},{effectiveType:'2g'},{downlink:1.75}]) assert.equal(preferLowVideo(false,net),true);
+  assert.equal(preferLowVideo(false,{effectiveType:'4g',downlink:8}),false);
+  assert.equal(preferLowVideo(false,{downlink:0}),false);
 });

@@ -228,10 +228,6 @@ func (t tools) poster(ctx context.Context, in, out string, sec float64, hdr bool
 	return t.mp().Poster(ctx, in, out, sec, hdr)
 }
 
-func (t tools) streamCopy(ctx context.Context, in, out string, vm videoMeta, progress func(sec float64)) error {
-	return t.mp().StreamCopy(ctx, in, out, vm, progress)
-}
-
 func (t tools) heicToJPEG(ctx context.Context, in, out string) error {
 	return t.mp().HEICToJPEG(ctx, in, out)
 }

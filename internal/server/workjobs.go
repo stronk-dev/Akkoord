@@ -65,7 +65,7 @@ var workOutputs = map[string][]string{
 	// The envelope as little-endian float32.
 	"align":       {"envelope.f32"},
 	"align-vocal": {"envelope.f32"},
-	"mstream":     {"stream.mp4"},
+	"mstream":     {"stream.mp4", "low.mp4"},
 	// A HEIC comes back as photo.jpg; a video's poster frame is optional.
 	"mprep": {"photo.jpg", "poster.jpg"},
 }
@@ -731,6 +731,15 @@ func (s *server) workInstall(ctx context.Context, a *stemAttempt, m workManifest
 	}
 	s.stems.mu.Unlock()
 	want := workOutputs[a.kind]
+	if a.kind == "mstream" {
+		// Older processing machines only deliver the normal stream.
+		main, low := streamTargets(a.media, a.claim.Input.By)
+		if _, ok := staged["low.mp4"]; !ok || !low {
+			want = []string{"stream.mp4"}
+		} else if !main {
+			want = []string{"low.mp4"}
+		}
+	}
 	if a.kind == "mprep" {
 		// A HEIC needs its JPEG; a video's poster may be missing.
 		switch {
@@ -825,11 +834,13 @@ func verifyOutputs(staged map[string]string, want []string, m workManifest) erro
 	if len(m.Outputs) != len(want) {
 		return errChecksum
 	}
+	seen := make(map[string]bool, len(want))
 	for _, o := range m.Outputs {
 		path, ok := staged[o.Name]
-		if !ok || !slices.Contains(want, o.Name) {
+		if !ok || seen[o.Name] || !slices.Contains(want, o.Name) {
 			return errChecksum
 		}
+		seen[o.Name] = true
 		f, err := os.Open(path)
 		if err != nil {
 			return errChecksum

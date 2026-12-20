@@ -151,19 +151,49 @@ func (t Tools) Poster(ctx context.Context, in, out string, sec float64, hdr bool
 	return err
 }
 
-// StreamCopy encodes the 1080p H.264 playback copy (CRF 21, faststart).
-func (t Tools) StreamCopy(ctx context.Context, in, out string, vm VideoMeta, progress func(sec float64)) error {
-	vf := fit1080 + ",format=yuv420p"
+// PlaybackCopies is the same recipe on this server and on a processing
+// machine. For browser-ready originals and existing copies only the low
+// file is needed. A failed extra encode must not discard a good main copy.
+func (t Tools) PlaybackCopies(ctx context.Context, in, main, low string, vm VideoMeta, progress func(float64)) (bool, error) {
+	fraction := 1.0
+	if main != "" {
+		if low != "" {
+			fraction = .75
+		}
+		if err := t.streamCopy(ctx, in, main, vm, false, func(sec float64) { progress(fraction * sec) }); err != nil {
+			return false, err
+		}
+	} else {
+		fraction = 0
+	}
+	if low == "" {
+		return false, nil
+	}
+	err := t.streamCopy(ctx, in, low, vm, true, func(sec float64) { progress(fraction*vm.Duration + (1-fraction)*sec) })
+	if err != nil && main != "" && ctx.Err() == nil {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Limit the short edge without enlarging small or portrait recordings.
+// Both are progressive H.264/AAC MP4 with metadata removed and moov first.
+func (t Tools) streamCopy(ctx context.Context, in, out string, vm VideoMeta, low bool, progress func(sec float64)) error {
+	fit, crf, rate, buf, audio := fit1080, "21", "10M", "20M", "160k"
+	if low {
+		fit, crf, rate, buf, audio = "scale='if(gte(iw,ih),-2,min(480,iw))':'if(gte(iw,ih),min(480,ih),-2)'", "26", "1100k", "2200k", "96k"
+	}
+	vf := fit + ",format=yuv420p"
 	if vm.HDR {
-		vf = toneMap + "," + fit1080
+		vf = toneMap + "," + fit
 	}
 	args := []string{"-i", in, "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf,
-		"-c:v", "libx264", "-preset", "medium", "-crf", "21", "-maxrate", "10M", "-bufsize", "20M", "-profile:v", "high",
-		"-c:a", "aac", "-b:a", "160k", "-ac", "2", "-map_metadata", "-1", "-map_chapters", "-1", "-movflags", "+faststart", "-f", "mp4", "-y", out}
+		"-c:v", "libx264", "-preset", "medium", "-crf", crf, "-maxrate", rate, "-bufsize", buf, "-profile:v", "high",
+		"-c:a", "aac", "-b:a", audio, "-ac", "2", "-map_metadata", "-1", "-map_chapters", "-1", "-movflags", "+faststart", "-f", "mp4", "-y", out}
 	err := t.Run(ctx, progress, args...)
 	if err != nil && vm.HDR && ctx.Err() == nil {
 		vm.HDR = false
-		return t.StreamCopy(ctx, in, out, vm, progress)
+		return t.streamCopy(ctx, in, out, vm, low, progress)
 	}
 	return err
 }

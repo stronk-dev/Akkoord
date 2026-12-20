@@ -22,7 +22,7 @@ import (
 //
 // Every file of item id is named "<id>.<what>": <id>.part while uploading,
 // <id>.o.<ext> the original (metadata removed), <id>.d.jpg the display copy,
-// <id>.t.jpg the thumbnail, <id>.p.jpg a video's poster, <id>.s.mp4 the
+// <id>.t.jpg the thumbnail, <id>.p.jpg a video's poster, <id>.z.mp4 the low copy, <id>.s.mp4 the
 // playback copy. Only originals need a backup; the rest is made again.
 type mediaStorage interface {
 	// Path is a local path for name to read or write (ffmpeg and the image
@@ -69,6 +69,7 @@ func mOrig(id int64, ext string) string { return strconv.FormatInt(id, 10) + ".o
 func mDisplay(id int64) string          { return strconv.FormatInt(id, 10) + ".d.jpg" }
 func mThumb(id int64) string            { return strconv.FormatInt(id, 10) + ".t.jpg" }
 func mPoster(id int64) string           { return strconv.FormatInt(id, 10) + ".p.jpg" }
+func mLow(id int64) string              { return strconv.FormatInt(id, 10) + ".z.mp4" }
 func mStream(id int64) string           { return strconv.FormatInt(id, 10) + ".s.mp4" }
 
 // ---------- options ----------

@@ -220,6 +220,9 @@ func (s *server) mview(v *viewer, it store.Media) mediaView {
 	}
 	if it.Kind == "video" && it.State == "ready" {
 		out.Src["s"] = s.mediaSrc(it.Workspace, it.ID, "s")
+		if it.LowCopy {
+			out.Src["z"] = s.mediaSrc(it.Workspace, it.ID, "z")
+		}
 	}
 	if it.State == "ready" {
 		out.Src["o"] = s.mediaSrc(it.Workspace, it.ID, "o")
@@ -486,6 +489,10 @@ func (s *server) serveMediaFile(w http.ResponseWriter, r *http.Request, it store
 		name, mime = mPoster(it.ID), "image/jpeg"
 		if !it.Poster {
 			name = ""
+		}
+	case "z":
+		if it.Kind == "video" && it.State == "ready" && it.LowCopy {
+			name, mime = mLow(it.ID), "video/mp4"
 		}
 	case "s":
 		if it.Kind != "video" {
@@ -1023,7 +1030,7 @@ func (s *server) photoDerive(it *store.Media, orientation int) error {
 
 func (s *server) itemBytes(it store.Media) int64 {
 	n := s.media.Size(mOrig(it.ID, it.Ext))
-	for _, f := range []string{mDisplay(it.ID), mThumb(it.ID), mPoster(it.ID), mStream(it.ID)} {
+	for _, f := range []string{mDisplay(it.ID), mThumb(it.ID), mPoster(it.ID), mStream(it.ID), mLow(it.ID)} {
 		n += s.media.Size(f)
 	}
 	return n
@@ -1363,6 +1370,12 @@ func (s *server) deriveMedia() {
 		return
 	}
 	for _, it := range us {
+		if it.State == "ready" && it.Kind == "video" && it.Stream != "" && it.Poster && !it.LowCopy {
+			if s.derives("mstream") {
+				s.jobs.addMedia(it.Workspace, it.ID, "mstream")
+			}
+			continue
+		}
 		s.jobs.addMedia(it.Workspace, it.ID, firstStep(it))
 	}
 }
@@ -1374,6 +1387,15 @@ func firstStep(it store.Media) string {
 		return "mclean"
 	}
 	return "mprep"
+}
+
+// streamTargets keeps a browser-ready original as the normal stream.
+// Only an explicit remake replaces existing copies.
+func streamTargets(it store.Media, by int64) (main, low bool) {
+	if it.Kind != "video" {
+		return false, false
+	}
+	return it.Stream == "" || it.Stream == "copy" && by != 0, !it.LowCopy || by != 0
 }
 
 // runMediaJob: "mclean" removes the location (always here) and queues
@@ -1523,18 +1545,13 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 			}
 		}
 		it.State = "ready"
-		if it.Stream == "" {
-			if playsAsIs(vm, it.Ext) {
-				it.Stream = "orig"
-			} else {
-				stream = true
-			}
+		if it.Stream == "" && playsAsIs(vm, it.Ext) {
+			it.Stream = "orig"
 		}
+		stream = it.Stream == "" || !it.LowCopy
 	case "mstream":
-		// A video that plays as it is needs no copy. An existing copy is
-		// made again only on request (q.by, recfiles.go); it keeps playing
-		// until the new one replaces it.
-		if it.Kind != "video" || it.Stream == "orig" || it.Stream == "copy" && q.by == 0 {
+		main, low := streamTargets(it, q.by)
+		if !main && !low {
 			return nil
 		}
 		vm, err := s.ff.probeVideo(ctx, orig)
@@ -1544,21 +1561,28 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 		if free, ok := s.media.Free(); ok && free < uint64(it.Size)+diskReserve {
 			return errDiskFull
 		}
-		out := staged(mStream(it.ID))
-		total := max(it.Duration, 1)
-		err = s.ff.streamCopy(ctx, orig, out+".part", vm, func(sec float64) { s.progress(q, sec/total) })
+		var normal, small string
+		if main {
+			normal = staged(mStream(it.ID))
+			defer os.Remove(normal)
+		}
+		if low {
+			small = staged(mLow(it.ID))
+			defer os.Remove(small)
+		}
+		total := max(it.Duration, vm.Duration, 1)
+		made, err := s.ff.mp().PlaybackCopies(ctx, orig, normal, small, vm, func(sec float64) { s.progress(q, sec/total) })
 		if err != nil {
-			os.Remove(out + ".part")
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
 			return fail("stream", err)
 		}
-		if err := os.Rename(out+".part", out); err != nil {
-			return err
+		if main {
+			outputs = append(outputs, mStream(it.ID))
+			it.Stream = "copy"
 		}
-		outputs = append(outputs, mStream(it.ID))
-		it.Stream = "copy"
+		if made {
+			outputs = append(outputs, mLow(it.ID))
+			it.LowCopy = true
+		}
 	default:
 		return fmt.Errorf("unknown media job %q", q.Kind)
 	}

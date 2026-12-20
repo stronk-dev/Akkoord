@@ -112,7 +112,13 @@ func (j *jobRunner) derive(spec store.JobSpec) {
 }
 
 func (j *jobRunner) addMedia(ws, id int64, kind string) {
-	j.derive(store.JobSpec{Workspace: ws, Media: id, Kind: kind})
+	var input store.JobInput
+	if kind == "mstream" {
+		// Upgrade completed pre-480p jobs once, preserving failed jobs'
+		// retry budgets on subsequent restarts.
+		input.Low = true
+	}
+	j.derive(store.JobSpec{Workspace: ws, Media: id, Kind: kind, Input: input})
 }
 func (j *jobRunner) of(id int64) []jobView {
 	if !j.s.ffEnabled() && len(j.s.remoteKinds()) == 0 {

@@ -205,6 +205,7 @@ function settingsList(): [string, Field[]][] {
       ['penTaps', t('set.penTaps'), YN, t('set.penTapsHint')],
     ]],
     [t('set.listen'), [
+      ['lowVideo', t('set.lowVideo'), YN, t('set.lowVideoHint')],
       ['embeds', t('set.embeds'), YN, t('set.embedsHint')],
       ['ytHost', t('set.ytHost'), [['nocookie', 'youtube-nocookie.com'], ['youtube', 'youtube.com']], t('set.ytHostHint')],
     ]],

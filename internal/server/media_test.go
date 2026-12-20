@@ -687,6 +687,22 @@ func mediaEvent(t *testing.T, ch <-chan liveEvent) bool {
 	}
 }
 
+func TestVideoWithoutTranscoder(t *testing.T) {
+	ts, st, _ := setupMedia(t, 64<<20, 0)
+	ws, _ := st.CreateWorkspace(t.Context(), "Maanlicht")
+	a := joined(t, ts, st, ws, "Mira")
+	it := upload(t, a, "n2026-12-12_avond_0", "video", movFile(), nil)
+	if it.State != "ready" || it.Src["z"] != "" || it.Src["s"] == "" {
+		t.Fatalf("playback choices %+v", it)
+	}
+	if code, _, _ := a.raw("GET", it.Src["s"], nil, nil); code != 200 {
+		t.Fatalf("original playback %d", code)
+	}
+	if code, _, _ := a.raw("GET", "/api/media/"+itoa(it.ID)+"/file?v=z", nil, nil); code != 404 {
+		t.Fatalf("missing low stream %d", code)
+	}
+}
+
 // With a real ffmpeg: a phone-like clip with a location gets a clean
 // original (no location), a poster, a thumbnail and the 1080p playback copy.
 func TestMediaVideoJob(t *testing.T) {
@@ -695,7 +711,7 @@ func TestMediaVideoJob(t *testing.T) {
 		t.Skip("no ffmpeg on PATH")
 	}
 	src := filepath.Join(t.TempDir(), "clip.mov")
-	out, err := exec.Command(ff, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=2", "-f", "lavfi", "-i", "sine=duration=2",
+	out, err := exec.Command(ff, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=960x540:rate=25:duration=2", "-f", "lavfi", "-i", "sine=duration=2",
 		"-c:v", "libx264", "-pix_fmt", "yuv444p", "-c:a", "aac", "-metadata", "location=+52.0907+005.1214/", "-metadata", "com.apple.quicktime.location.ISO6709=+52.0907+005.1214/",
 		"-movflags", "use_metadata_tags", "-y", src).CombinedOutput()
 	if err != nil {
@@ -716,7 +732,7 @@ func TestMediaVideoJob(t *testing.T) {
 			break
 		}
 	}
-	if got.State != "ready" || got.Stream != "copy" || !got.Poster || !got.Thumb || got.Width != 640 {
+	if got.State != "ready" || got.Stream != "copy" || !got.Poster || !got.Thumb || got.Width != 960 || got.Src["z"] == "" {
 		t.Fatalf("after the jobs = %+v", got)
 	}
 	orig := filepath.Join(dir, itoa(it.ID)+".o.mov")
@@ -731,6 +747,23 @@ func TestMediaVideoJob(t *testing.T) {
 	code, _, h := a.raw("GET", "/api/media/"+itoa(it.ID)+"/file?v=s", nil, map[string]string{"Range": "bytes=0-99"})
 	if code != 206 || h.Get("Content-Type") != "video/mp4" {
 		t.Fatalf("stream = %d %s", code, h.Get("Content-Type"))
+	}
+	low := filepath.Join(dir, mLow(it.ID))
+	vm, err := (tools{ffmpeg: ff, ffprobe: fp}).probeVideo(context.Background(), low)
+	if err != nil || vm.Height != 480 || vm.Codec != "h264" || vm.Audio != "aac" || vm.PixFmt != "yuv420p" {
+		t.Fatalf("low copy %+v: %v", vm, err)
+	}
+	data, _ = os.ReadFile(low)
+	if bytes.Index(data, []byte("moov")) < 0 || bytes.Index(data, []byte("moov")) > bytes.Index(data, []byte("mdat")) {
+		t.Fatal("low copy not progressive")
+	}
+	code, part, h := a.raw("GET", got.Src["z"], nil, map[string]string{"Range": "bytes=0-99"})
+	if code != 206 || h.Get("Content-Type") != "video/mp4" || !bytes.Equal(part, data[:100]) {
+		t.Fatalf("low range %d", code)
+	}
+	b := joined(t, ts, st, ws, "Una")
+	if code, _, _ := b.raw("GET", got.Src["z"], nil, nil); code != 404 {
+		t.Fatalf("another member can reach a private copy: %d", code)
 	}
 }
 

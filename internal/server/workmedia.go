@@ -72,7 +72,10 @@ func (s *server) claimMedia(w http.ResponseWriter, ctx context.Context, m store.
 		done() // a JPEG, PNG or WebP was made ready at upload
 		return
 	case c.Kind == "mstream":
-		if it.Kind != "video" || it.Stream == "orig" || it.Stream == "copy" && c.Input.By == 0 {
+		main, low := streamTargets(it, c.Input.By)
+		recipe["low"] = low
+		recipe["lowOnly"] = !main
+		if !main && !low {
 			done()
 			return
 		}
@@ -249,24 +252,39 @@ func (s *server) workMediaInstall(ctx context.Context, a *stemAttempt, m workMan
 	var remove, next string
 	switch {
 	case a.kind == "mstream":
-		if it.Kind != "video" || it.Stream == "orig" {
-			return nil
-		}
-		path := staged["stream.mp4"]
-		if !isMP4(path) {
-			return errInvariant
-		}
-		if s.ff.ffprobe != "" {
-			vm, err := s.ff.probeVideo(ctx, path)
-			if err != nil || vm.Codec != "h264" || it.Duration > 0 && vm.Duration > 0 && math.Abs(vm.Duration-it.Duration) > 1 {
+		main, low := streamTargets(it, a.claim.Input.By)
+		take := func(path, name string, small bool) error {
+			if !isMP4(path) {
 				return errInvariant
 			}
+			if s.ff.ffprobe != "" {
+				vm, err := s.ff.probeVideo(ctx, path)
+				if err != nil || vm.Codec != "h264" || small && min(vm.Width, vm.Height) > 480 ||
+					it.Duration > 0 && vm.Duration > 0 && math.Abs(vm.Duration-it.Duration) > 1 {
+					return errInvariant
+				}
+			}
+			if err := os.Rename(path, local(name)); err != nil {
+				return err
+			}
+			outputs = append(outputs, name)
+			return nil
 		}
-		if err := os.Rename(path, local(mStream(it.ID))); err != nil {
-			return err
+		if main {
+			if err := take(staged["stream.mp4"], mStream(it.ID), false); err != nil {
+				return err
+			}
+			it.Stream = "copy"
 		}
-		outputs = append(outputs, mStream(it.ID))
-		it.Stream = "copy"
+		if path := staged["low.mp4"]; low && path != "" {
+			if err := take(path, mLow(it.ID), true); err != nil {
+				return err
+			}
+			it.LowCopy = true
+		}
+		if len(outputs) == 0 {
+			return nil
+		}
 	case it.Kind == "photo":
 		if it.Ext != "heic" {
 			return nil // converted already (an earlier attempt, or here)
@@ -310,12 +328,11 @@ func (s *server) workMediaInstall(ctx context.Context, a *stemAttempt, m workMan
 			it.Duration = vm.Duration
 		}
 		it.State, it.Error = "ready", ""
-		if it.Stream == "" {
-			if playsAsIs(vm, it.Ext) {
-				it.Stream = "orig"
-			} else {
-				next = "mstream"
-			}
+		if it.Stream == "" && playsAsIs(vm, it.Ext) {
+			it.Stream = "orig"
+		}
+		if it.Stream == "" || !it.LowCopy {
+			next = "mstream"
 		}
 	}
 	err = s.st.SaveProcessedMedia(ctx, it, func(m *store.Media) error {

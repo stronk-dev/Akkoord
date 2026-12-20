@@ -11,7 +11,7 @@ interface Files { files:FileRow[]; total:number }
 
 const names:Record<string,string> = {
   original:'Origineel', proxy:'Luisterkopie', peaks:'Golfvorm', short:'Ingekorte versie', chapter:'Hoofdstuk-downloads',
-  parts:'Partijen', takes:'Gepubliceerde takes', display:'Weergave', thumb:'Miniatuur', poster:'Poster', stream:'Videokopie',
+  parts:'Partijen', takes:'Gepubliceerde takes', display:'Weergave', thumb:'Miniatuur', poster:'Poster', stream:'Videokopie', low:'Zuinige videokopie',
 };
 // What each file is for, as a tooltip.
 const tips:Record<string,string> = {
@@ -26,6 +26,7 @@ const tips:Record<string,string> = {
   thumb:'Het kleine plaatje in het overzicht.',
   poster:'Het stilstaande beeld voordat een video speelt.',
   stream:'Een kopie die op elke telefoon en browser afspeelt.',
+  low:'Een kleinere kopie voor trage verbindingen, tot 480p.',
 };
 const places:Record<FileRow['where'],string> = {
   server:'Op deze server', 'server+storage':'Op deze server en in de opslag', storage:'In de opslag',
