@@ -85,7 +85,7 @@ try {
     // (Reduced motion here only so scrolling is instant and the tap lands where measured.)
     await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await L.ev(`document.getElementById('lnd-doet').scrollIntoView({block:'start',behavior:'instant'})`);
-    check(await L.ev(`return [...document.querySelectorAll('#lnd-doet .dm')].filter(e=>e.offsetWidth).map(e=>e.id).join()==='lnd-ex-samen,lnd-ex-takes,lnd-ex-parts'`), `${w}: follow a rehearsal through to home practice`);
+    check(await L.ev(`const group=document.querySelector('#lnd-doet details.examples');return !group.open&&group.querySelectorAll('.dm').length===6&&[...document.querySelectorAll('#lnd-doet .wrap>.dgrid>.dm')].filter(e=>e.offsetWidth).map(e=>e.id).join()==='lnd-ex-samen,lnd-ex-takes,lnd-ex-parts'`), `${w}: follow a rehearsal through to home practice`);
     await L.click('[data-how="grip"]');
     check(await L.until(`const el=document.getElementById('lnd-ex-grip');return el.offsetWidth>0&&el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().top<innerHeight`), `${w}: the week opens a collapsed example`);
     const cards = await L.ev(`return [...document.querySelectorAll('#lnd-doet .demoSwitch')].map(b=>b.closest('.dm').id)`);
@@ -124,8 +124,11 @@ try {
     check(flipped.length === 4 && stuck.length === 0, `${w}: every flip card changes state on a tap`, stuck);
     // The keyboard: Enter flips back.
     await L.ev(`document.getElementById('${cards[0]}').querySelector('button').focus()`);
-    for (const type of ['rawKeyDown', 'keyUp']) await L.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    for (const type of ['keyDown', 'keyUp']) await L.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : '' });
     check((await L.ev(state(cards[0]))).pressed === 'false', `${w}: Enter flips a card back`);
+    await L.ev(`document.getElementById('${cards[1]}').querySelector('button').focus()`);
+    for (const type of ['rawKeyDown', 'keyUp']) await L.send('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+    check((await L.ev(state(cards[1]))).pressed === 'false', `${w}: Space switches back to the practice mix`);
     await L.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   }
 
