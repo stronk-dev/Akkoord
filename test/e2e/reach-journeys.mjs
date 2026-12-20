@@ -212,6 +212,11 @@ export const JOURNEYS = c => {
     J('lid-set-podium', 'lid', 'weekly', 'phone', "Open the setlist for Friday and start Podium (U89)", { gigDay: true, moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 1, home: 'Vandaag → Straks → Setlijst, then the sticky Podium', act: true,
       steps: [nav('vandaag'), straksSet], alts: [[...nextSet]], goal: '.setl .lplay [data-a=playall]',
       trigger: { kind: 'Vandaag (already open)', path: '/vandaag', steps: [straksSet] } }),
+    J('lid-stage-key', 'lid', 'monthly', 'desk', 'See the sounding set key on stage before starting the song', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'rehearsal', momentBudget: 4,
+      home: 'Setlijst → Podium → first chord', steps: [...nextSet, tap('.setl .lplay [data-a=playall]')],
+      trigger: {kind: 'open setlist', path: `/setlijsten/${c.demo.set}`, steps: [tap('.setl .lplay [data-a=playall]')]},
+      goal: '#stage .ak-c' }),
     J('lid-setkey', 'lid', 'weekly', 'phone', 'What do we play at the gig, in which key? (U62)', { gigDay: true, moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Setlijst → the running order',
       steps: [...nextSet], alts: [[straksSet]], goal: '#lItems li[data-i] .key' }),
     // Wide: −½ / +½ sit inline in the read row; phone: the key chip opens the row on the step.

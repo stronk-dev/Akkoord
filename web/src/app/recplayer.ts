@@ -44,7 +44,7 @@ import { loopTarget, sectionRepeat, type Range } from '../music/recmarks.ts';
 import { makeLine, toV, toR, nudge, stepMarkV, clampLoop, type Line } from '../music/playline.ts';
 import { dbToGain, gainToDb, chapterDb } from '../music/levels.ts';
 import { initAudioClick, setAudioClick, type ClickSource } from './audioClick.ts';
-import { initPitch, setPitchTarget } from './pitch.ts';
+import { initPitch, registerSink } from './playstate.ts';
 import { listenCtx, listenResume, mediaNode, busIn, manage, volHtml } from './listen.ts';
 
 /** baked: rendered by the server, chapter gains and normalising are in the audio. */
@@ -164,16 +164,22 @@ let actx: AudioContext | null = null, gainNode: GainNode | null = null, meter: A
 let started = false; // the mini player shows once something played
 let viewing = 0; // the recording the Opnames view shows
 // A listening queue (a setlist's reference takes, a sessie): played in turn, each from the start.
-export type QItem = PRec & { gig?: number; qs?: number; qe?: number; via?: string }; // qs/qe: play only that span (a song in a longer recording); via: what this is ("Referentie-take van de band")
+export type QItem = PRec & { occurrence?: string; gig?: number; qs?: number; qe?: number; via?: string }; // qs/qe: play only that span (a song in a longer recording); via: what this is ("Referentie-take van de band")
 let queue: QItem[] = [], qi = -1;
 let raf = 0;
 let pending: number | null = null; // element time to go to once the metadata is there
 const subs: Array<(e: Ev) => void> = [];
 function recordingPitch() {
   if (follow) return;
-  setPitchTarget(rec && rec.id > 0 && !preview && !edit && !srcOverride ? {
-    recording: rec.id, key: 'r' + rec.id, audio: au, gig: queue[qi]?.gig ?? (rec as QItem).gig,
-  } : null);
+  if (!rec || rec.id <= 0 || preview || edit || srcOverride) { registerSink(null); return }
+  const item = queue[qi] ?? rec as QItem;
+  const transpose = item.gig;
+  const chapter = rec.chapters.length === 1 ? rec.chapters[0] : rec.chapters[boundChapter()];
+  registerSink({
+    recording: rec.id, key: 'r' + rec.id, audio: au, song: item.song ?? chapter?.song,
+    source: mixing ? 'stems' : 'audio', context: transpose == null ? 'recording' : 'setlist',
+    transpose, occurrence: item.occurrence,
+  });
 }
 function refreshClick() {
   if (follow) return setAudioClick(follow.clickContext());

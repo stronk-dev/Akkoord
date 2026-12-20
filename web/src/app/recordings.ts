@@ -6,7 +6,7 @@ import { afspraakPath } from './afspraakpure.ts';
 import { loadNights } from './media.ts';
 import { fmtSteps } from '../song/chord.ts';
 import { audioClickSlot } from './audioClick.ts';
-import { pitchSlot } from './pitch.ts';
+import { pitchSlot } from './playstate.ts';
 import { waveBars } from '../song/miniwave.ts';
 import { initJudge, loadJudge, judgeButton, judged, ratingLine, suggestions, revealButton, openJudge, JUDGE_CSS } from './judge.ts';
 import { shareCard } from './spaceshare.ts';
@@ -2531,7 +2531,8 @@ export async function listenSongs(songIds: number[], transpositions: number[] = 
     const gig = transpositions[i] ?? 0;
     const via = (f.reference ? 'Referentie-take van de band' : 'Nieuwste take van de band') +
       (gig ? ` · Optreden ${fmtSteps(gig)}` : '');
-    items.push(r.take ? { ...toP(r), via, gig } : { ...toP(r), qs: f.chapter.start, qe: f.chapter.end, via, gig });
+    const item = { ...toP(r), via, gig, occurrence: String(i) };
+    items.push(r.take ? item : { ...item, qs: f.chapter.start, qe: f.chapter.end });
   }
   if (!current()) return;
   if (items.length) P.playQueue(items);

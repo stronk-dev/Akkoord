@@ -37,15 +37,15 @@ import { editTiming, dismissTiming } from './performance.ts';
 import { toR, toV } from '../music/playline.ts';
 import { corrected, estimated, legacy, performanceSpans, performanceLines, validBlocks, type Alignment, type Block } from '../song/performance.ts';
 import { volHtml } from './listen.ts';
-import { setPitchTarget } from './pitch.ts';
+import { registerSink, type PlayKey } from './playstate.ts';
 import { drawSpeed } from './speed.ts';
 import { slowerRate } from '../music/recmarks.ts';
 import { openMeetikken, closeMeetikken } from './meetikken.ts';
 import { tapInputs, withText, type Used } from '../song/takeinputs.ts';
 import { writeBars, type BarInputs } from '../song/barlines.ts';
 
-/** song: the band song's id (for its reference take and tracks); semis: the sheet is shown transposed by this much (stage, set). */
-export interface Shown { bpm?:number; occurrence?:string; key: string; body: string; editable: boolean; /** Meetikken may run (also while an Aanvullen proposal holds the text). */ tap?: boolean; song?: number; semis?: number; rev?: number; version?: number; dirty?: boolean }
+/** song: the band song's id (for its reference take and tracks); the sounding key comes from the current sheet. */
+export interface Shown extends PlayKey { bpm?:number; key: string; body: string; editable: boolean; /** Meetikken may run (also while an Aanvullen proposal holds the text). */ tap?: boolean; rev?: number; version?: number; dirty?: boolean }
 export interface FollowHooks {
   /** The song on screen (the open song, or the stage's set entry); null on a set break. */
   shown(): Shown | null;
@@ -457,7 +457,8 @@ function tick() {
   if (!dock) return;
   const shown = shownSource();
   const independent=detached();
-  if (!independent && shown && shown.semis !== shownSteps) practicePitch(shown.semis);
+  if (!independent && shown && (shown.semis !== pitchKey?.semis || shown.stage !== pitchKey?.stage ||
+    shown.transpose !== pitchKey?.transpose || shown.occurrence !== pitchKey?.occurrence || shown.song !== pitchKey?.song)) practicePitch(shown);
   if ((!independent || mode==='metro' || !shown) && !sync(shown)) { secLabel('Pauze'); P.tickFollow(); return }
   const t = now(), i = mode === 'none' ? -1 : spanAt(tl, t);
   if (i !== cur) { cur = i; paint() }
@@ -597,20 +598,23 @@ function drawVol() {
   h.dataset.k = k;
   h.innerHTML = volFor(volKind(), 'Muziek');
 }
-let shownSteps: number | undefined;
-function practicePitch(steps?: number) {
-  shownSteps = steps;
+let pitchKey: PlayKey | undefined;
+function practicePitch(shown?: PlayKey | null) {
+  const { song, semis, transpose, stage, occurrence } = shown ?? {};
+  pitchKey = { song, semis, transpose, stage, occurrence };
   const audio = rack?.querySelector<HTMLAudioElement>('#plAudio');
-  if (media?.kind !== 'audio' || !audio) { setPitchTarget(null); return }
+  if (media?.kind !== 'audio' || !audio) { registerSink(null); return }
   const track = tracks.find(x => x.id === mediaId);
   const recording = activeTake?.recording ?? (track && track.kind !== 'stems' ? track.tracks[0].id : 0);
   const key = recording ? 'r' + recording : track ? 'group.' + refFor + '.' + track.id : '';
-  setPitchTarget({ recording, audio, gig: steps, key });
+  registerSink({ ...pitchKey, recording, audio, key,
+    context: stage != null ? 'podium' : transpose != null ? 'setlist' : 'song',
+    source: track?.kind === 'stems' ? 'stems' : recording ? 'audio' : 'local' });
 }
 /** Practising: loop, slow-down, the stem mixer, Meezingen and the Origineel as the clock. */
 function drawPractice() {
   if (!dock) return;
-  practicePitch(shownSource()?.semis);
+  practicePitch(detached() ? pitchKey : shownSource());
   const live = mode === 'media' && !!media && media.synced;
   $('dkPrac').hidden = !live;
   $('dkTakeInfo').hidden = !activeTake;

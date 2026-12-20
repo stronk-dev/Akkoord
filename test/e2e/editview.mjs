@@ -1,6 +1,6 @@
 // Browser test of the edit model (docs/UX.md §4b3 (edit model), E1): the song head's −½/+½
 // is Bekijken (a personal view, remembered per member per song, no revision),
-// Podium and a setlist start from it (gig plus personal), Toepassen voor de
+// Podium and a setlist start from it (the set key takes precedence), Toepassen voor de
 // band goes through the Proberen bar and saves one labelled revision with an
 // undo toast, scope labels say for whom, and the shared undo toast reverts a
 // status chip, a setlist edit, a grip pick and an event delete.
@@ -105,7 +105,7 @@ try {
   await undo(A);
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).status==='uitzoeken'`), 'undo toast puts the status back');
 
-  // ---- setlist: "voor dit optreden", undo, gig plus personal ----
+  // ---- setlist: "voor dit optreden", undo, the set key takes precedence ----
   const set = (await call(A, 'POST', '/api/setlists', { name: 'Kroeg', items: [{ song: id }] })).j;
   await A.go(`/setlijsten/${set.id}`);
   await A.until(`return !!document.querySelector('#lItems [data-a=up]')`);
@@ -125,13 +125,13 @@ try {
   check(await A.until(`return (await (await fetch('/api/setlists/${set.id}')).json()).items.length===0`), 'removed from the setlist');
   await undo(A);
   check(await A.until(`return (await (await fetch('/api/setlists/${set.id}')).json()).items.length===1`), 'undo puts the song back on the setlist');
-  // Gig +½ and my view −1 give −½ on stage (E → Eb).
+  // The gig +½ replaces my view −1 on stage (E → F).
   await call(A, 'PUT', `/api/songs/${id}/myview`, { semis: -2 });
   await A.until(`return !document.getElementById('lState').textContent.includes('Niet')`);
   await A.click('#lItems [data-a=up]');
   await A.until(`return (await (await fetch('/api/setlists/${set.id}')).json()).items[0].transpose===1`);
   await A.click('#lItems [data-a=play]');
-  check(await A.until(`return !document.getElementById('stage').hidden && [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)[0]==='Eb'`), 'stage: gig transpose plus my view', await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)`));
+  check(await A.until(`return !document.getElementById('stage').hidden && [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)[0]==='F'`), 'stage: set key replaces the saved practice key', await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)`));
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
   await call(A, 'PUT', `/api/songs/${id}/myview`, { semis: 0 });
 
