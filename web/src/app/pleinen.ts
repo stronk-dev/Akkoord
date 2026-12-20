@@ -422,7 +422,7 @@ function mountDiscussion(p: Plein, topic?: Topic) {
     },
     scopedPics: true,
     share: 'plein',
-    placeholder: topic ? 'Schrijf je reactie' : `Bericht in ${p.title}`,
+    placeholder: topic?.guide === 'intro' ? 'Ik ben …, ik speel … in … en ik zoek …' : topic ? 'Schrijf je reactie' : `Bericht in ${p.title}`,
     empty: 'Nog niets gezegd in dit plein. Begin maar.',
     composerTop: () => `<div class="row plhat small">${icon('user')} Je post als ${lid
       ? `<select id="plHat" aria-label="Posten als"><option value="me">${esc(hat(me.name, me.workspace.name))}</option><option value="band">${esc(me.workspace.name)} (als band)</option></select>`

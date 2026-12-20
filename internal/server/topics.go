@@ -59,6 +59,7 @@ func (s *server) startTopic(w http.ResponseWriter, r *http.Request) {
 	}
 	if c, err := s.st.Conv(ctx, m, id); err == nil {
 		s.pingConv(r, c)
+		s.pingTold(r, s.st.NotifyTopicStart(ctx, m, c, s.now()))
 	}
 	writeJSON(w, 201, map[string]any{"id": id})
 }

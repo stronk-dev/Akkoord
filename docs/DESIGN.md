@@ -1681,6 +1681,18 @@ words, and fails if any response contains one.
 **Café.** Every musician automatically belongs to one national forum. The account can mute its unread dot, digest and notifications without leaving. Migration 0148 pins the read-only rules and the introduction topic. Regions belong on topics. An admin can transfer an existing regional conversation to a locked topic in the Café, keeping message and conversation ids.
 
 
+**A newcomer's first post.** A personal message in a forum conversation
+during probation carries only a `new_here` flag. The first such message
+can notify the account's inviter. The first topic schedules a single
+`plein_held` check in the same transaction. After 24 hours the forum sweep
+checks for a visible reply by another person and resolves the current
+moderators of that forum (including administrators for the Café).
+Prompts use account reply notices, marked `first-post` or `unanswered`.
+They respect quiet hours, blocks, mutes and the current conversation
+audience. The bell, push and mail carry no excerpt or topic title.
+Removing the post, losing access or answering a pending question also
+retires the corresponding prompt.
+
 Pleinen are the scene's channels, for signed-in people only (SOCIAL.md §6). A plein is a `pleinen` row (migration 0035) with its
 own `spaces` row (no `space_bands`) and one channel conversation in it; the
 store reads that conversation as scope `plein` (`ScopePlein`, `Conv.Plein`),

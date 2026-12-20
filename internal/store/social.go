@@ -1048,7 +1048,8 @@ func (s *Store) HostAccounts(ctx context.Context, ws int64) []int64 {
 // live and not hidden: a withdrawn release is never announced (nor pushed or
 // mailed, which read this list). An operator notice (opsnotices.go) only
 // while the person is still an admin.
-const sceneNoticeShown = `(n.kind <> 'event' OR n.what <> 'announced' OR EXISTS (
+const sceneNoticeShown = `(n.kind!='reply' OR n.what NOT IN ('first-post','unanswered') OR ` + firstPostVisible + `)
+    AND (n.kind <> 'event' OR n.what <> 'announced' OR EXISTS (
     SELECT 1 FROM events e JOIN social_events se ON se.event_id=e.id
     WHERE e.id=n.event_id AND e.state='bevestigd' AND se.visibility='hub'))
     AND (n.kind <> 'release' OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.detail) THEN n.detail ELSE '[]' END) j
@@ -1166,6 +1167,18 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 				continue
 			}
 			b.ConvTitle = c.Title
+			if c.Plein != 0 {
+				b.Page = PleinPage(c.Plein)
+				if c.Kind == KindTopic {
+					b.Page = "/scene/onderwerp/" + strconv.FormatInt(c.ID, 10)
+				}
+				if b.What == "first-post" || b.What == "unanswered" {
+					b.Excerpt, b.ConvTitle = "", ""
+					if err := s.DB.QueryRowContext(ctx, "SELECT title FROM pleinen WHERE id=?", c.Plein).Scan(&b.PleinTitle); err != nil {
+						continue
+					}
+				}
+			}
 		}
 		keep = append(keep, b)
 	}

@@ -96,7 +96,7 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
           WHERE message_id=m.id AND action IN ('verborgen','bericht verborgen') ORDER BY id DESC LIMIT 1),'') ELSE '' END,
         coalesce(p.as_band, 0), p.hidden_at IS NOT NULL, coalesce(pw.name, ''),
 		coalesce(am.tier, ''), coalesce(m.author_account, 0), m.announce, coalesce(p.author_id,0),
- (v.plein_id IS NOT NULL AND m.as_band=0 AND EXISTS (SELECT 1 FROM accounts a WHERE a.id=m.author_account AND a.probation_off IS NULL AND a.admin_at IS NULL AND a.created_at+14*86400>unixepoch()))
+ (m.as_band=0 AND EXISTS (SELECT 1 FROM pleinen p WHERE p.space_id=v.space_id) AND EXISTS (SELECT 1 FROM accounts a WHERE a.id=m.author_account AND a.probation_off IS NULL AND a.admin_at IS NULL AND a.created_at+14*86400>unixepoch()))
 		FROM messages m JOIN conversations v ON v.id = m.conversation_id LEFT JOIN songs sg ON sg.id = v.song_id
 		LEFT JOIN events e ON e.id = m.event_id LEFT JOIN members am ON am.id = m.author_id LEFT JOIN workspaces w ON w.id = coalesce(m.workspace_id, am.workspace_id)
 		LEFT JOIN messages p ON p.id = m.parent_id LEFT JOIN members pm ON pm.id = p.author_id LEFT JOIN workspaces pw ON pw.id = p.workspace_id
@@ -169,6 +169,9 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		}
 		// Hidden by a moderator, or by the viewer's own block: a stub.
 		c.Blocked = c.Author != 0 && blocked[c.Author] && !c.Deleted
+		if c.Hidden || c.Blocked || c.Deleted {
+			c.NewHere = false
+		}
 		if modHidden || c.Blocked { // after a report the author gets a statement of reasons instead
 			c.Body, card = "", ""
 		}
