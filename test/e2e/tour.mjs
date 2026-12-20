@@ -58,7 +58,8 @@ try {
   check(await a.until(`return !!document.querySelector('#vToday.active #jdBegin')&&!document.querySelector('#appTour,${start}')`),'skip returns to the founder’s tasks');
   await replay(a,'de',1440,true);
   check(await a.ev(`const list=await (await fetch('/api/songs')).json();return Array.isArray(list)&&!list.length`),'tour did not create an example song');
-  check(await a.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:'Title: Riet langs de rivier\\nKey: C\\n\\n[Intro]\\nC G\\n'})})).ok`),'band has a sheet');
+  const song = await a.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:'Title: Riet langs de rivier\\nKey: C\\n\\n[Intro]\\nC G\\n'})})).json()).id`);
+  check(!!song,'band has a sheet');
   await b.size(390,844);
   await b.join(member,'Noa');
   check(await b.until(present(start)) && await b.ev(`const r=document.querySelector('#jdBegin [data-kind=recovery]')?.getBoundingClientRect();return r&&r.bottom<=document.querySelector('nav.rail').getBoundingClientRect().top+1`),'the first-week recovery task remains above the phone bar');
@@ -68,8 +69,10 @@ try {
   await step(b,'along','nl',390);
   await b.ev('document.getElementById("appTour").requestClose()');
   check(await b.until(`return !document.querySelector('#appTour')&&!!document.querySelector('#vToday.active #jdBegin')`),'cancelling returns to Vandaag');
-  check(await b.ev(`return document.getElementById('sActions').getAttribute('aria-expanded') === 'false'`),
-    'cancelling closes the toolbar revealed for the play-along step');
+  await b.go('/liedjes/'+song);
+  check(await b.until(`const button=document.querySelector('#sLinks [data-play]');
+    return button?.offsetWidth>=44 && button.offsetHeight>=44 && !document.querySelector('#appTour')`),
+    'Meespelen stays available for the metronome on a song without recordings outside the tour');
   await replay(b,'fr',390,false);
   await replay(b,'en',1440,false);
   finish();
