@@ -94,5 +94,20 @@ try {
   // A phone fits the dialog's picker.
   await A.size(390, 844); await sleep(200);
   check(await A.ev(`const d=document.querySelector('.songRoles[open]');return !d||d.scrollWidth<=d.clientWidth+1`), 'Bezetting fits at 390');
+  // A fixed role is a suggestion, not permission to publish or opt in.
+  await call(B, 'PUT', '/api/planner/roles', { roles: ['bas', 'drums'], usual: ['bas'] });
+  for (const w of [390,1440]) {
+    await B.size(w,w===390?844:900);
+    await B.go('/ik/muzikantkaart');
+    check(await B.until(`const b=document.querySelector('#mkSuggest [data-addinst=bas]'),i=document.querySelector('#ivList [data-inst=basgitaar]');
+      return b && b.offsetWidth>0 && !document.querySelector('#mkSuggest [data-addinst=drums]') && i && !i.checked && !document.querySelector('#mkOn').checked`),`${w}: fixed bass, not occasional drums, suggested without sharing or signing up`);
+    if (shotDir) { await B.ev(`document.getElementById('mkSuggest').scrollIntoView({block:'center',behavior:'instant'})`); await B.shot(`${shotDir}/card-suggestion-${w}.png`) }
+    await B.click('#mkSuggest [data-addinst=bas]');
+    check(await B.ev(`return document.querySelector('#mkForm [name=instruments]').value==='bas' && !!document.querySelector('#mkLevels [data-lvinst=bas]') && document.querySelector('#mkSuggest').hidden`), `${w}: one tap adds the suggested part and its level controls`);
+    await B.click('#mkInsts [data-rminst=bas]');
+    check(await B.ev(`return !document.querySelector('#mkForm [name=instruments]').value && !!document.querySelector('#mkSuggest [data-addinst=bas]') && !document.querySelector('#ivList [data-inst=basgitaar]').checked`), `${w}: removing it leaves the suggestion and opt-in alone`);
+  }
+  check(await B.ev(`const f=(await (await fetch('/api/me/muzikantkaart')).json()).card;
+    return !f.on && !f.instruments.length && !(await (await fetch('/api/me/invaller')).json()).optin.instruments.length`), 'trying an instrument changes neither saved card nor private opt-ins');
 } catch (e) { check(false, 'script error', String(e?.stack || e)) }
 finish();

@@ -233,7 +233,7 @@ ex-member (2.8), invaller looking for work (2.3).
 
 **Measured by.** `nob-join`, `nob-join-via-invite`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-prikbord`,
 `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`,
-`lid-own-recording`,
+`lid-card-instrument`, `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
 `two-roles`, `two-busy-name`, `lid-agenda`, `lid-ics`, `oud-first` (2.8, `none`). `two-answer`
 is `none` until one answer list spans the bands.

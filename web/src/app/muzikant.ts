@@ -9,9 +9,10 @@ import { viewSwitch } from './regionmap.ts';
 // picture of the first band on the card (served by a card-scoped route,
 // never an account-level picture); other bands only when ticked.
 
-import { $, api, app, bp, esc, modal, toast, nav, uid, clientId, may } from './core.ts';
+import { $, api, app, bp, esc, modal, toast, nav, uid, clientId, may, suggestedInstruments } from './core.ts';
 import { icon } from './icons.ts';
 import { instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
+import { partWord } from '../music/instruments.ts';
 import { roleIcon } from './roleicon.ts';
 import { avatarColor, avatarUrl, initials } from './avatar.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
@@ -328,6 +329,7 @@ export async function showCardEditor() {
       <div class="field-pair">
         <label class="field"><span>Naam op de kaart</span><input name="name" maxlength="40" value="${esc(c.name)}"></label>
         <div class="field"><span id="mkInstL">Instrumenten</span><div class="mkinsts" id="mkInsts" role="list" aria-labelledby="mkInstL"></div>
+          <div class="row" id="mkSuggest" hidden></div>
           ${instSelect({ name: 'addinst', as: 'part', empty: 'Instrument toevoegen…', label: 'Instrument toevoegen' })}
           <input type="hidden" name="instruments" value="${esc(c.instruments.join(', '))}"></div>
       </div>
@@ -357,9 +359,16 @@ export async function showCardEditor() {
   const instField = f0.elements.namedItem('instruments') as HTMLInputElement;
   const setInsts = (xs: string[]) => { instField.value = [...new Set(xs)].slice(0, 12).join(', '); f0.dispatchEvent(new Event('input')) };
   const addInst = (x: string) => { if (x) setInsts([...list(v('instruments')), x]) };
+  const suggestions = suggestedInstruments();
   const drawLevels = () => {
     shownInsts = v('instruments');
     const insts = list(shownInsts);
+    const known = new Set(insts.map(partWord));
+    const remaining = suggestions.filter(x => !known.has(x));
+    const offer = $('mkSuggest');
+    offer.hidden = !remaining.length || insts.length >= 12;
+    offer.innerHTML = `<span class="small">Uit je profiel</span>${remaining.map(x =>
+      `<button type="button" class="sm" data-addinst="${esc(x)}">${icon('plus')} ${esc(x)}</button>`).join('')}`;
     $('mkInsts').innerHTML = insts.map(x => `<span class="mkinst" role="listitem">${roleIcon(x)}${esc(x)}<button type="button" class="sm" data-rminst="${esc(x)}" aria-label="${esc(x)} weghalen">${icon('x')}</button></span>`).join('') || '<span class="small">Nog geen instrument.</span>';
     $('mkLevels').innerHTML = insts.length ? `<legend>Niveau per instrument <span class="small">(niet verplicht, in woorden)</span></legend>${insts.map(x => `<div class="mklvrow" data-lvinst="${esc(x)}"><b>${esc(x)}</b>
       <select data-lv="step" aria-label="Niveau ${esc(x)}"><option value="">Niet invullen</option>${STEPS.map(([k, w]) => `<option value="${k}"${levels[x]?.step === k ? ' selected' : ''}>${esc(w)}</option>`).join('')}</select>
@@ -438,6 +447,8 @@ export async function showCardEditor() {
     if (e.key === 'Enter' && t.matches('.instother')) { e.preventDefault(); t.dispatchEvent(new Event('change', { bubbles: true })) }
   });
   f0.addEventListener('click', e => {
+    const add = (e.target as HTMLElement).closest<HTMLElement>('[data-addinst]');
+    if (add) { addInst(add.dataset.addinst!); return }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rminst]');
     if (b) setInsts(list(v('instruments')).filter(x => x !== b.dataset.rminst));
   });
@@ -460,7 +471,7 @@ export async function showCardEditor() {
     preview();
   });
   preview();
-  showOptIn($('ivOptIn'), c.instruments);
+  showOptIn($('ivOptIn'), [...c.instruments, ...suggestions]);
   tunebook($('rpOwnBox'));
   cardPrikbord($('mkPrikbord'));
   document.getElementById('mkDelete')?.addEventListener('click', async () => {
@@ -484,7 +495,7 @@ export async function showCardEditor() {
     const s = await api('PUT', '/api/me/muzikantkaart', body);
     toast(s.ok ? (body.on ? 'Je Muzikantkaart staat aan.' : 'Bewaard. Je kaart staat uit.') : 'Bewaren lukte niet.', 3500, s.ok ? 'nod' : 'shake');
     if (s.ok) void refreshMusician(); // the card on makes a musician: the Scene's Pleinen (sceneview.ts)
-    if (s.ok) { c.sample_rec = body.sample_rec; cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), body.instruments); drawOwn() }
+    if (s.ok) { c.sample_rec = body.sample_rec; cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]); drawOwn() }
   };
 }
 

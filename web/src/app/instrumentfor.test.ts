@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { instrumentFor, type PartLite } from './instrumentfor.ts';
+import { instrumentFor, profileInstruments, type PartLite } from './instrumentfor.ts';
 
 const part = (label: string, instrument: string, ids: number[], offer = false): PartLite =>
   ({ label, instrument, state: ids.length ? 'assigned' : 'open', players: ids.map(id => ({ id, offer })) });
@@ -35,3 +35,10 @@ test('then the band profile (the instrument set in Ik, then the usual roles), th
   assert.deepEqual(pick(instrumentFor(BRAM, [], {})), [undefined, 'account']);
 });
 const pick = (p: ReturnType<typeof instrumentFor>) => [p.inst?.id, p.source];
+
+test('card and stand-in suggestions keep the fixed roles and never assume guitar', () => {
+  assert.deepEqual(profileInstruments({}), []);
+  assert.deepEqual(profileInstruments({ usual: ['bas', 'basgitaar', 'zang'], account: 'guitar' }), ['bas', 'zang']);
+  assert.deepEqual(profileInstruments({ band: 'bass', usual: ['drums'], account: 'guitar' }), ['bas', 'drums']);
+  assert.deepEqual(profileInstruments({ account: 'bass' }), ['bas']);
+});
