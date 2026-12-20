@@ -36,7 +36,7 @@ import { icon } from './icons.ts';
 import { nightChip, coverHtml } from './media.ts';
 import { takePills, nameHtml, sessieHref, type PillKind } from './takepills.ts';
 import type { TakeName } from '../music/takename.ts';
-import { kindChip, isLoose, KIND_SHORT, type Kind } from './tracks.ts';
+import { kindChip, isLoose, KIND_SHORT, originOf, type Kind } from './tracks.ts';
 import { avatar } from './avatar.ts';
 import { songsTabHtml, searchSongs, RECSONGS_CSS, type Overview } from './recsongs.ts';
 import { miniStrook } from './strook.ts';
@@ -50,7 +50,7 @@ import { thumbSvg } from './thumbwave.ts';
 export interface LibRow {
   id: number; name: string; subtitle?: string; song?: number; song_title?: string; day: string; part?: string;
   event?: number; event_kind?: string; setlist?: number; setlist_name?: string; duration: number;
-  uploader: number; uploaded_by: string; take?: boolean; batch?: number; kept?: boolean; faved?: boolean; my_fav?: boolean;
+  origin?: string; uploader: number; uploaded_by: string; take?: boolean; batch?: number; kept?: boolean; faved?: boolean; my_fav?: boolean;
   reference?: boolean; archived?: boolean; unread?: boolean; visibility: 'private' | 'band'; state: string; helpers: number[];
   chapters: number; size: number; received: number; group: string;
   kind?: Kind; stem_group?: string; stem_label?: string; own_work?: boolean; // what it is (tracks.ts)
@@ -588,7 +588,7 @@ function ordered(k: string, rows: LibRow[]) {
 
 /** A session's content: each publisher's line with their takes, the takes without one, then the night's other recordings. */
 export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = groups[k], recs = false, hi = 0): string {
-  if (k === LOOSE) return rs.map((r, i) => lineHtml(r, i, k, cur, false)).join('') || '<p class="small pad">Niets dat je kunt zien.</p>';
+  if (k === LOOSE) return looseHtml(rs, k, cur) || '<p class="small pad">Niets dat je kunt zien.</p>';
   const { items: takes, hidden } = ordered(k, rs.filter(r => r.take)), others = rs.filter(r => !r.take), out: string[] = [];
   if (hidden) out.push(revealButton(hidden, revealed.has(k)));
   const song = k.startsWith('s');
@@ -607,6 +607,27 @@ export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = g
   for (const r of others) if (recs || searching) out.push(recHtml(r, g?.recordings?.find(x => x.id === r.id), k, cur));
   return out.join('') || `<p class="small pad">${others.length ? 'Geen losse takes. De opname staat bovenaan.' : 'Niets dat je kunt zien.'}</p>`;
 }
+/** What is not an evening keeps its own form (K27 step 2): a studio day as one card with its songs, mixes and
+ *  stems; an idea as a row with its waveform and who recorded it (the bulb); the rest as it is. */
+function looseHtml(rs: LibRow[], k: string, cur: number) {
+  const studio = new Map<string, LibRow[]>();
+  for (const r of rs) if (originOf(r) === 'studio') { const d = r.day || '?'; studio.set(d, [...(studio.get(d) ?? []), r]) }
+  const done = new Set<string>(), out: string[] = [];
+  rs.forEach((r, i) => {
+    const o = originOf(r);
+    if (o === 'studio') {
+      const d = r.day || '?';
+      if (done.has(d)) return;
+      done.add(d);
+      const day = studio.get(d)!, songs = new Set(day.map(x => x.song).filter(Boolean)).size, stems = day.filter(x => x.kind === 'stem').length;
+      const facts = [songs ? plural(songs, 'liedje', 'liedjes') : '', day.length - stems ? plural(day.length - stems, 'mix', 'mixen') : '', stems ? plural(stems, 'stem', 'stems') : ''].filter(Boolean).join(' · ');
+      out.push(`<div class="rl-studio" data-studio="${esc(d)}"><p class="rl-bl small">${icon('layers')} <b>Studiodag</b>${d !== '?' ? ` · ${esc(fmtLong(d))}` : ''}${facts ? ` · ${esc(facts)}` : ''}</p>${day.map(x => lineHtml(x, rs.indexOf(x), k, cur, false)).join('')}</div>`);
+      return;
+    }
+    out.push(o === 'idee' ? lineHtml(r, i, k, cur, false).replace('<div class="rl-t', '<div data-form="idee" class="rl-t') : lineHtml(r, i, k, cur, false));
+  });
+  return out.join('');
+}
 function flagsHtml(r: LibRow) {
   return `${(r.take ? judged(r.id)?.reference ?? r.reference : r.reference) ? `<span class="rl-f ref" data-tip="De referentie van de band voor dit liedje">${icon('flag')}</span>` : ''}${r.kept ? `<span class="rl-f keep" data-tip="Bewaard">${icon('heart')}</span>` : ''}${r.faved ? `<span class="rl-f fav${r.my_fav ? ' mine' : ''}" data-tip="${r.my_fav ? 'Jouw favoriete take' : 'Iemands favoriete take'}">${icon('star')}</span>` : ''}`;
 }
@@ -618,7 +639,7 @@ function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
   const loose = isLoose(r);
   const day = (song || loose) && r.day ? `${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}` : '';
   const when = !day ? '' : r.batch ? `<a class="small rl-when" href="${esc(sessieHref(r))}" data-tip="Naar de sessie: alle takes van die dag" tabindex="-1">${icon('calendar')} ${day}</a>` : `<span class="small rl-when">${icon('calendar')} ${day}</span>`;
-  const pills = (loose ? kindChip(r) + (r.own_work ? '<span class="rchip" data-tip="Eigen werk">Eigen werk</span>' : '') : '') + takePills(r, song ? ['song', 'sessie', 'kept', 'faved', 'uploader'] : loose ? ['sessie', 'event', 'setlist', 'kept', 'faved'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
+  const pills = (loose ? (originOf(r) === 'idee' ? `<span class="rchip rl-idee" data-tip="Een idee of spraakmemo">${icon('bulb')} Idee</span>` : kindChip(r)) + (r.own_work ? '<span class="rchip" data-tip="Eigen werk">Eigen werk</span>' : '') : '') + takePills(r, song ? ['song', 'sessie', 'kept', 'faved', 'uploader'] : loose ? ['sessie', 'event', 'setlist', 'kept', 'faved'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
   // A take strip (U56 #13): who (face), when, a waveform to play from a spot, the rating.
   const face = r.uploader ? `<span class="rl-face" role="img" aria-label="Door ${esc(r.uploaded_by || 'een bandlid')}" data-tip="Door ${esc(r.uploaded_by || 'een bandlid')}">${avatar({ id: r.uploader, name: r.uploaded_by || '?' }, 20)}</span>` : '';
   const wave = r.thumb?.length ? `<button type="button" class="rl-wave" data-sa="at" tabindex="-1" aria-label="Afspelen vanaf deze plek" data-tip="Tik waar je wilt beginnen">${thumbSvg(r.thumb)}</button>` : '';
@@ -1013,6 +1034,8 @@ export const LIB_CSS = `${RECSONGS_CSS}
 .rl-erna{display:inline-flex;align-items:center;gap:4px;color:var(--ink);text-decoration:none}.rl-erna .ic{width:14px;height:14px}.rl-erna:hover{text-decoration:underline}
 .rl-form{display:inline-flex;margin-right:4px;color:var(--mut)}.rl-form .ic{width:14px;height:14px}
 .rl-mtop{display:flex;justify-content:flex-end;padding:6px 12px 0}
+.rl-studio{border:1px solid var(--line);border-radius:10px;margin:6px 0;padding:2px 0 4px}.rl-studio>.rl-bl{display:flex;gap:6px;align-items:center;margin:6px 10px 2px}
+.rl-studio>.rl-bl .ic{width:14px;height:14px}
 @media(max-width:700px){.rl-thin{padding-left:12px}.rl-thd{min-width:84px}}
 .rlib{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;border-right:1px solid var(--line);position:relative}
 .rl-top{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:12px 16px 8px}
