@@ -256,9 +256,11 @@ func prikPostIn(req postReq, kind string, asBand bool) (store.PostIn, string) {
 	}
 	for _, x := range req.Instruments {
 		x = strings.ToLower(strings.TrimSpace(x))
-		if !slices.Contains(store.PrikInstruments, x) {
+		w, ok := store.PrikWord(x)
+		if !ok {
 			return in, "unknown instrument"
 		}
+		x = w
 		if !slices.Contains(in.Instruments, x) {
 			in.Instruments = append(in.Instruments, x)
 		}
@@ -685,7 +687,7 @@ func (s *server) prikSaveSearch(w http.ResponseWriter, r *http.Request) {
 	x.Instrument = strings.ToLower(strings.TrimSpace(x.Instrument))
 	x.Genre = cleanName(x.Genre, 30)
 	if (x.Kind != "" && !slices.Contains(store.PostKinds, x.Kind)) || (x.Commitment != "" && !slices.Contains(store.Commitments, x.Commitment)) ||
-		(x.Instrument != "" && !slices.Contains(store.PrikInstruments, x.Instrument)) || (x.Region != "" && regionName(x.Region) == "") {
+		(x.Instrument != "" && !store.KnownPrik(&x.Instrument)) || (x.Region != "" && regionName(x.Region) == "") {
 		writeErr(w, http.StatusBadRequest, "unknown filter value")
 		return
 	}

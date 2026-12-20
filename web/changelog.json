@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-20-instrumenten",
+    "date": "2026-12-20",
+    "title": "Elk instrument, en per liedje je eigen partij",
+    "items": [
+      "Speel je bas en zing je op twee nummers? Op het podium toont elk liedje jouw partij uit de bezetting (Jij: Zang) en de grepen die daarbij horen. Je hoeft niets om te zetten.",
+      "Kies je instrument één keer in Ik → Instellingen. Alle instrumenten staan er, van saxofoon tot cello, ingedeeld per familie.",
+      "Bij de bezetting, je Muzikantkaart, een jam en het prikbord kies je het instrument uit dezelfde lijst. Staat het er niet bij, kies dan Andere…"
+    ]
+  },
+  {
     "id": "2026-12-20-bezetting-rollen",
     "date": "2026-12-20",
     "title": "Partijen kies je uit de rollen van je band",

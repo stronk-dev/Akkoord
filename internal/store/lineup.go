@@ -3,6 +3,8 @@ package store
 import (
 	"sort"
 	"strings"
+
+	"github.com/stronk-dev/akkoord/internal/instruments"
 )
 
 // Suggested line-ups for an open jam (docs/DESIGN.md §7.0.2). Pure: no
@@ -39,17 +41,10 @@ type LineupRow struct {
 	Slots []Slot `json:"slots"`
 }
 
-// instrumentOrder: the usual band order on a jam sheet; others follow by name.
-var instrumentOrder = []string{"drums", "bas", "gitaar", "toetsen", "zang", "blazers"}
-
-func instrumentRank(s string) int {
-	for i, x := range instrumentOrder {
-		if x == s {
-			return i
-		}
-	}
-	return len(instrumentOrder)
-}
+// instrumentRank: the usual band order on a jam sheet (internal/instruments
+// Rank: drums, bass, guitar, keys, vocals, wind, strings, electronics); within
+// one place and for words the list does not know, by name.
+func instrumentRank(s string) int { return instruments.Rank(s) }
 
 // SuggestLineup spreads the players fairly over the songs. Songs go by votes
 // (most first, ties in pool order). For each song and each instrument that
@@ -78,10 +73,7 @@ func SuggestLineup(songs []LineupSong, players []LineupPlayer) []LineupRow {
 		if ri != rj {
 			return ri < rj
 		}
-		if ri == len(instrumentOrder) {
-			return insts[i] < insts[j]
-		}
-		return false
+		return insts[i] < insts[j]
 	})
 
 	plays := make([]int, len(players))

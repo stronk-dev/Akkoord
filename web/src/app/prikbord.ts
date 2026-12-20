@@ -16,6 +16,7 @@ import { viewSwitch } from './regionmap.ts';
 // only draws and sends.
 
 import { $, esc, api, app, toast, menu, here, type CtxItem, full, may } from './core.ts';
+import { instOptions, instGroups } from './instpick.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionOptions, regionName, type Region } from './regions.ts';
 import { openReport, blockPerson } from './report.ts';
@@ -141,6 +142,7 @@ a.pkcard:hover{border-color:var(--mut);border-left-color:var(--k)}
 /* The kind picker: six equal cells in one row, a clean 3×2 grid on a phone (never a crooked wrap). */
 .pkform .seg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));justify-self:stretch}
 .pkform .seg button{min-width:0;padding-inline:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pkfam{display:grid;gap:4px;margin-top:6px}.pkfam>.small{color:var(--mut)}
 .pkinst{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:6px}
 .pkinst label{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:9px;padding:5px 8px;font-size:14px;cursor:pointer;background:var(--bg)}
 .pkinst label:has(input:checked){border-color:var(--ink);background:var(--card);font-weight:600}
@@ -290,7 +292,7 @@ async function showBoard(main: HTMLElement) {
       <div class="pkfrow" role="group" aria-label="Soort"><span class="lbl">Soort</span>${chip('kind', '', 'Alles')}${b.kinds.map(k => chip('kind', k, KIND_SHORT[k])).join('')}</div>
       ${showCommit ? `<div class="pkfrow" role="group" aria-label="Vorm"><span class="lbl">Vorm</span>${chip('commitment', '', 'Elke vorm')}${b.commitments.map(c => chip('commitment', c, COMMIT[c][0])).join('')}</div>` : ''}
       <div class="pkfrow"><span class="lbl">Wat en waar</span>
-        <select name="instrument" aria-label="Instrument"><option value="">Elk instrument</option>${b.instruments.map(i => `<option${i === filter.instrument ? ' selected' : ''}>${esc(i)}</option>`).join('')}</select>
+        <select name="instrument" aria-label="Instrument"><option value="">Elk instrument</option>${instOptions(b.instruments, filter.instrument)}</select>
         <select name="region" aria-label="Regio">${regionOptions(filter.region, 'Overal')}</select>
         <input name="genre" placeholder="Genre" aria-label="Genre" maxlength="30" value="${esc(filter.genre)}"></div>
     </form>
@@ -593,7 +595,7 @@ async function showForm(main: HTMLElement, id: number) {
       ${kind === 'beschikbaar' ? `<fieldset class="field"><legend>Waar zoek je naar? (meer mag)</legend><div class="checks cols">${board.commitments.map(c => `<label class="check"><input type="checkbox" name="commit" value="${c}"${commits.includes(c) ? ' checked' : ''}><span>${esc(COMMIT[c][0])}<span class="small">${esc(COMMIT[c][1])}</span></span></label>`).join('')}</div></fieldset>` : ''}
       ${kind !== 'gezocht' && kind !== 'beschikbaar' ? `<label class="field"><span>${kind === 'teleen' ? 'Wat' : kind === 'ruimte' ? 'Welke ruimte' : kind === 'support' ? 'Waarvoor' : 'Onderwerp (niet verplicht)'}</span><input name="title" maxlength="60" value="${esc(v.title ?? '')}" placeholder="${kind === 'teleen' ? 'bv. Basversterker, PA voor een avond' : kind === 'ruimte' ? 'bv. Oefenruimte op dinsdagavond' : kind === 'support' ? 'bv. Voorprogramma op 14 maart' : 'bv. Zangles voor beginners'}"></label>` : ''}
       <fieldset class="field"><legend>${kind === 'gezocht' ? 'Welk instrument' : kind === 'beschikbaar' ? 'Wat speel je' : 'Instrumenten'}${instReq ? '' : ' (niet verplicht)'}</legend>
-        <div class="pkinst">${board.instruments.map(i => `<label><input type="checkbox" name="inst" value="${esc(i)}"${v.instruments?.includes(i) ? ' checked' : ''}>${esc(i)}</label>`).join('')}</div></fieldset>
+        ${instGroups(board.instruments).map(([fam, ws]) => `<div class="pkfam"><span class="small">${esc(fam)}</span><div class="pkinst">${ws.map(i => `<label><input type="checkbox" name="inst" value="${esc(i)}"${v.instruments?.includes(i) ? ' checked' : ''}>${esc(i)}</label>`).join('')}</div></div>`).join('')}</fieldset>
       <div class="field-pair">
         <label class="field"><span>Regio${kind === 'gezocht' || kind === 'beschikbaar' ? '' : ' (niet verplicht)'}</span><select name="region">${regionOptions(v.region ?? '', 'Kies een regio')}</select></label>
         <label class="field"><span>Genres (komma's ertussen)</span><input name="genres" maxlength="200" value="${esc((v.genres ?? []).join(', '))}" placeholder="bv. folk, americana"></label>

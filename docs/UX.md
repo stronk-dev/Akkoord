@@ -69,7 +69,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
-Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
+Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `lid-stage-turn`,
@@ -122,7 +122,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `lid-members`, `lid-roles`, `leider-leerlijst`, `inv-until`,
 `leider-until`, `lid-next`, `lid-answer`, `lid-day-who`, `lid-which`, `inv-answer`,
 `inv-which`, `inv-begin-answer`, `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`,
-`lid-date-page`, `leider-date-prep`, `lid-wie-speelt`, `leider-date-lineup`, `leider-invite-date`,
+`lid-date-page`, `leider-date-prep`, `lid-wie-speelt`, `leider-date-lineup`, `leider-band-lineup`, `leider-song-part`, `leider-invite-date`,
 `leider-remind`, `leider-confirm`, `lid-plan`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
 `leider-findsub`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`,
@@ -231,7 +231,7 @@ ex-member (2.8), invaller looking for work (2.3).
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Opnames zonder band* |
 
 **Measured by.** `nob-join`, `nob-card`, `nob-card-delete`, `nob-prikbord`,
-`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `nob-asked`, `lid-musician`,
+`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`,
 `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
 `two-roles`, `two-busy-name`, `lid-agenda`, `lid-ics`, `oud-first` (2.8, `none`). `two-answer`
@@ -6920,6 +6920,64 @@ Measured by `test/e2e/invaldatum.mjs` (390 and 1440) and the reach journey
 
 **Not yet.** The money split following the line-up is step 4; the stage plot
 following it is step 6.
+
+## 4at. One list of instruments, and which one I play in each song (J57, Instruments I1, built 20 Dec 2026)
+
+*Persona and moment.* Bram plays bass in the band and sings lead on two
+songs. On stage his tablet is on a stand, both hands on the bass; he turns
+pages with a pedal and has no hand for a setting. Lies plays alto sax: she
+sets her instrument once, at home. Sanne, the leader, assigns the parts of a
+song at her desk.
+
+*What existed.* Six word lists that had drifted apart (the grip instrument,
+the server's grip ids, the prikbord's 24 words, the invaller aliases twice,
+the needs' families, the role icons and Partijen's regular expressions), a
+grip instrument per account and a free-text instrument per band that nothing
+read, and free text for the instrument in the Bezetting, the Muzikantkaart,
+the jam and the departure. No screen answered "which instrument do I play in
+this song".
+
+*The model.* One list (`web/src/music/instruments.json`, read by
+`music/instruments.ts` and `internal/instruments`, one test file for both):
+per instrument an id, a Dutch word and name (en, de, fr through i18n), a
+family (fretted, keys, wind, drums, vocals, bowed, electronic), pitched and
+chordal, the key the player reads (B♭, E♭, F) and the octave, strings and
+tuning for fretted instruments, synonyms (the same instrument: *Bassist* is
+basgitaar) and kinds (slaggitaar, backings, cajón: they match it, but a role
+typed so keeps its own word), and which part it also plays (contrabas plays
+bas, piano plays toetsen, tweede stem plays zang). Family words ("blazers",
+"strijkers") match every instrument of the family. Every earlier list now
+reads it; stored words stay readable through the synonyms.
+
+*Which instrument I play* (band leader, 20 Dec): the song's Bezetting part
+first, then my profile in this band (the instrument set in Ik, then my usual
+roles, which only choose among instruments with grips), then my account. A
+part played on my own kind of it keeps mine (a "bas" part on my 5-snarige
+bas). With a bass part and a vocal part, the grips follow the bass. An
+instrument without grips (zang, sax, drums) shows none on the sheet. On
+stage every song of the set resolves on its own: the sheet head says
+"Jij: Bas" or "Jij: Zang", and the grips follow, without a tap.
+
+*Where it is chosen.* One grouped select with *Andere…* (typed, normalised
+by the list) for the song Bezetting's instrument, the Muzikantkaart, the
+jam's instruments and places, the departure's part; the prikbord and the
+invallerlijst group their typed lists by family; Ik → Instellingen →
+Weergave → Instrument offers every instrument (per band; an account without
+its own instrument takes it too, so a new band starts from it).
+
+| Journey | Before | Now, 390 | Now, 1440 |
+|---|---|---|---|
+| Bram on stage, song 3 is one he sings (`lid-stage-mypart`) | switch the instrument in Ik between songs, or read guitar grips | 0 taps per song once Podium is open (Setlijst → Podium: 2 to start) | same |
+| Lies sets alto sax once (`lid-instrument`) | not possible: six fretted instruments only | Ik → Instellingen → Weergave → Instrument → Altsaxofoon: 4 | 3 (Ik is on the rail) |
+| Sanne gives the tweede stem its instrument (`leider-song-part`) | free text | Song → Bezetting → Partij toevoegen → Instrument: 3 from the song | same |
+
+Measured by `test/e2e/instruments.mjs` (390 and 1440) and the reach journeys
+above; the list and the resolver by `internal/instruments` and
+`web/src/app/instrumentfor.test.ts`.
+
+**Not yet (later items).** The written key for B♭, E♭ and F instruments, a
+lyrics-only view and Nashville numbers (I2); hits, stops and pushes (I3);
+part lanes (J58, J60); a keyboard diagram (I5).
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

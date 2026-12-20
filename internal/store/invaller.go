@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/instruments"
 )
 
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11,
@@ -74,24 +76,11 @@ func LastMinute(day, part, start string, now time.Time) bool {
 	return EventStart(day, part, start).Sub(now) < InvalLastMinuteHours*time.Hour
 }
 
-// jamAliases: what a jam's instrument (free text, lineup.go's names) means
-// in the prikbord's list the invallerlijst uses.
-var jamAliases = map[string][]string{
-	"bas": {"basgitaar", "contrabas"}, "basgitaar": {"basgitaar"}, "drum": {"drums"}, "toetsen": {"toetsen", "piano", "orgel"},
-	"keys": {"toetsen", "piano", "orgel"}, "piano": {"piano", "toetsen"}, "zang": {"zang", "tweede stem"}, "sax": {"saxofoon"},
-	"blazers": {"trompet", "trombone", "saxofoon", "klarinet", "dwarsfluit"}, "fluit": {"dwarsfluit"}, "viool": {"viool", "altviool"},
-}
-
-// InvalMatch: the list instruments a jam's instrument asks for.
+// InvalMatch: the list instruments a part or a jam's instrument asks for
+// (internal/instruments WordsFor: "bas" asks for basgitaar, the 5- and
+// 6-snarige bas and contrabas; "blazers" for every wind instrument).
 func InvalMatch(inst string) []string {
-	inst = strings.ToLower(strings.TrimSpace(inst))
-	if a, ok := jamAliases[inst]; ok {
-		return a
-	}
-	if slices.Contains(PrikInstruments, inst) {
-		return []string{inst}
-	}
-	return nil
+	return instruments.WordsFor(inst)
 }
 
 // ---------- the opt-in ----------

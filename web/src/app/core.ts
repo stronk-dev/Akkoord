@@ -1,6 +1,8 @@
 // Shared app plumbing: DOM helpers, API, storage, settings, toasts, inspector.
 
 import { useInstrument } from '../music/instrument.ts';
+import { byId, gripId } from '../music/instruments.ts';
+import { instrumentFor, type PartLite, type Playing } from './instrumentfor.ts';
 import { icon } from './icons.ts';
 import { effective, type Doc } from './prefsync.ts';
 
@@ -143,7 +145,7 @@ export const store = (k: string, v: unknown) => { try { localStorage.setItem(k, 
 // ---------- settings: per account (with device overrides), applied everywhere ----------
 export interface Settings {
   // grips
-  instrument: string; // music/instrument.ts id: guitar, guitar7, bass, bass5, ukulele, bariuke
+  instrument: string; // an id of the one list (music/instruments.json); grips for guitar, guitar7, bass, bass5, ukulele, bariuke
   lefty: boolean;
   lab: 'g' | 'i' | 'n' | '-'; // dot labels: fingers, intervals, notes, none
   diaSize: number; // grip diagram scale, 0.5 .. 3
@@ -210,14 +212,36 @@ export const device: Doc = load<Doc>(LS_DEV, {});
 const bandOver: Doc = {};
 const layered = () => effective(DEFAULTS, account, { ...bandOver, ...device });
 export const settings: Settings = layered();
-useInstrument(settings.instrument);
+
+// ---------- the instrument I play (J57): the song's part, my band, my account ----------
+let songParts: readonly PartLite[] | null = null;
+/** The instrument I play now: in the open song (its Bezetting), else this band's, else the account's (instrumentfor.ts). */
+export function playing(parts: readonly PartLite[] | null = songParts): Playing {
+  return instrumentFor(app.me?.id ?? 0, parts, { band: bandOver.instrument as string | undefined, usual: app.me?.usual, account: (device.instrument ?? account.instrument ?? DEFAULTS.instrument) as string });
+}
+/** Grips go with the instrument: one without (zang, sax, drums) shows none on the sheet. */
+export const sheetGrips = (p: Playing = playing()) => !p.inst || !!p.inst.grip;
+function applyInst() {
+  const p = playing();
+  useInstrument(gripId(p.inst) ?? gripId(byId(settings.instrument)) ?? gripId(byId(account.instrument as string)) ?? 'guitar');
+}
+/** The parts of the song on screen (the open song or a set's song on stage); null: none. Returns whether the instrument changed. */
+export function setSongParts(parts: readonly PartLite[] | null): boolean {
+  const before = playing().inst?.id;
+  songParts = parts;
+  const after = playing().inst?.id;
+  applyInst();
+  return before !== after;
+}
+// At start (app.me comes later): the setting's grips.
+useInstrument(gripId(byId(settings.instrument)) ?? 'guitar');
 /** Set by prefs.ts: the account document changed here and should be saved. */
 let pushHook: () => void = () => {};
 export const setPushHook = (f: () => void) => { pushHook = f };
 function applied(prevInstrument: string) {
   Object.assign(settings, layered());
   applyTheme();
-  if (settings.instrument !== prevInstrument) useInstrument(settings.instrument);
+  void prevInstrument; applyInst(); // the band's instrument or my roles may have changed what I play
   emit('settings');
 }
 /** The instrument of this tab's band ('' = the account's). */
@@ -232,7 +256,10 @@ export const setBandInstHook = (f: typeof bandInstHook) => { bandInstHook = f };
 export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]) {
   const prev = settings.instrument;
   if (k === 'instrument' && app.me && !(k in device)) { // per band (Q4): the account's stays the default for other bands
-    bandOver.instrument = v; bandInstHook(v as string); applied(prev); return;
+    bandOver.instrument = v; bandInstHook(v as string);
+    // Set once (J57): an account without its own instrument takes it too, so a new band starts from it.
+    if (account.instrument === undefined) { account.instrument = v; store(LS_SET, account); pushHook() }
+    applied(prev); return;
   }
   if (k in device) { device[k] = v; store(LS_DEV, device) }
   else { account[k] = v; store(LS_SET, account); pushHook() }
