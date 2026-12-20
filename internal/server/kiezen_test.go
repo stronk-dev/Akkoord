@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -121,5 +123,54 @@ func TestKiezen(t *testing.T) {
 	}
 	if code := a.do("PATCH", "/api/songs/"+itoa(old), map[string]any{"status": "weg"}, nil); code != 400 {
 		t.Fatalf("unknown status = %d", code)
+	}
+}
+
+// A server that ran the first 0133 had each proposal on an empty stub next to
+// the band's sheet. After 0134 the sheet carries the proposal's votes, and
+// Liedjes lists one song with that title, so it offers no merge.
+func TestKiezenTwinsAfterRepair(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Een")
+	a := joined(t, ts, st, ws, "Anna")
+	joined(t, ts, st, ws, "Bas")
+	var anna, bas int64
+	st.DB.QueryRow(`SELECT id FROM members WHERE workspace_id = ? AND display_name = 'Anna'`, ws).Scan(&anna)
+	st.DB.QueryRow(`SELECT id FROM members WHERE workspace_id = ? AND display_name = 'Bas'`, ws).Scan(&bas)
+	if _, err := st.DB.Exec(`INSERT INTO songs(id,workspace_id,title,artist,status,created_at,updated_at) VALUES (900,?1,'Vlinder','De Rups','suggestie',100,100),(901,?1,'Vlinder','De Rups','suggestie',1700001000,1700001000);
+ INSERT INTO revisions(id,song_id,author_id,body,created_at) VALUES (9000,900,?2,'Title: Vlinder',100),(9001,900,?2,'Title: Vlinder' || char(10) || '[Verse]' || char(10) || 'C G Am F',200),
+  (9010,901,?3,'Title: Vlinder' || char(10) || 'Artist: De Rups' || char(10),1700001000);
+ UPDATE songs SET head_revision_id = 9001 WHERE id = 900;
+ UPDATE songs SET head_revision_id = 9010 WHERE id = 901;
+ INSERT INTO conversations(id,scope,workspace_id,kind,title,artist,link,song_id,created_by,created_at,last_at) VALUES (900,'internal',?1,'add','Vlinder','De Rups','',901,?3,1700001000000,1700001000000);
+ INSERT INTO conversation_votes(conversation_id,member_id,choice,at) VALUES (900,?2,'ja',1700001100000),(900,?3,'ja',1700001200000);
+ PRAGMA user_version = 133`, ws, anna, bas); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, st.DB); err != nil {
+		t.Fatal(err)
+	}
+	var ts2 []store.Thread
+	want(t, a.do("GET", "/api/threads?song=900", nil, &ts2), 200)
+	var add *store.Thread
+	for i := range ts2 {
+		if ts2[i].Kind == "add" && ts2[i].ClosedAt == 0 {
+			add = &ts2[i]
+		}
+	}
+	if add == nil || add.ID != 900 || len(add.Votes) != 2 {
+		t.Fatalf("the sheet's proposal = %+v", add)
+	}
+	var ss []store.SongInfo
+	want(t, a.do("GET", "/api/songs", nil, &ss), 200)
+	n := 0
+	for _, s := range ss {
+		if strings.EqualFold(s.Title, "Vlinder") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d songs titled Vlinder in Liedjes: still a merge offer", n)
 	}
 }
