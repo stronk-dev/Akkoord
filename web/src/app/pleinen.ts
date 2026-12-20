@@ -338,7 +338,7 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
   await loadPleinen();
   const found = data?.pleinen.find(p => p.id === id);
   if (!found) { main.innerHTML = '<p>Dit plein bestaat niet (meer) of is niet voor jou.</p>'; return }
-  const p = found, me = app.me!, lid = may('beheer');
+  const p = found, me = app.me!;
   // A resting or paused owner band can only hand the plein over (restGate).
   const frozen = !data?.admin && (p.orphan_why === 'rust' || p.orphan_why === 'pauze');
   openPlein = p.id;
@@ -376,7 +376,7 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
 }
 
 function setupActions(p: Plein, main: HTMLElement, onSide: () => void) {
-  const id = p.id;
+  const id = p.id, me = app.me!;
   const acts = $('plActs');
   const again = () => showPlein(main, id, onSide);
   acts.onclick = $('plState').onclick = async e => {
