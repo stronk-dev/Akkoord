@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { commitmentPath, noticePath } from './destinations.ts';
 
 test('pick the exact destination before switching bands', () => {
+  assert.equal(noticePath({kind:'scene-event',what:'series',event:4}), '/scene/4#meespelen');
+  assert.equal(noticePath({kind:'scene-event',what:'moved',event:4}), '/scene/4');
   assert.equal(noticePath({kind:'judge',night:'n2026-12-12_avond_0'}), '/opnames/sessie/n2026-12-12_avond_0?beoordelen=1');
   assert.equal(noticePath({kind:'takes',batch:12}), '/opnames/sessie/12');
   assert.equal(noticePath({kind:'comment',recording:3,t:0}), '/opnames/3?t=0');

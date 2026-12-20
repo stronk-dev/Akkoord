@@ -162,10 +162,10 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 3. Bijblijven | Notices, what changed, who wrote to me; *Stil* for a channel or a band (K51). | The bell (Meldingen); Vandaag → *Wat heb ik gemist?*; Overleg → Inbox; the channel's header → *Stil*; Ik → Instellingen → Meldingen → *Bandgesprekken stil* |
 | 4. Eén op één | A Gesprek with a bandmate (*Bericht* on their card or face) or with a musician in another band, after a contact request; every message is told (bell, push, e-mail per your settings). | Band → Leden → card → *Bericht*; Overleg → Inbox (Gesprekken); Vandaag → *Voor jou* |
 | 5. Tussen bands | A space with a connected band; a plein by region, genre or topic. | Overleg → Ruimtes, Scene → Pleinen |
-| 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
+| 6. Ingrijpen | Close, move, pin or rename a topic. Read the log, hide a message or appeal a decision. | Scene → Pleinen → topic → ⋯, *Logboek*, *Bezwaar maken* |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-announce`, `lid-mute-channel`, `lid-plein`, `lid-cafe-read`, `nob-cafe`, `nob-plein-propose`, `lid-scene-open`, `nob-voorjou`, `inv-voorjou`, `leider-voorjou`, `mod-plein`, `leider-promo`, `leider-plein-promo`, `leider-plein-openbaar`,, `nob-day1`
+`lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-announce`, `lid-mute-channel`, `lid-plein`, `lid-cafe-read`, `nob-cafe`, `nob-plein-propose`, `lid-scene-open`, `nob-voorjou`, `inv-voorjou`, `leider-voorjou`, `mod-plein`, `mod-topic`, `leider-promo`, `leider-plein-promo`, `leider-plein-openbaar`,, `nob-day1`, `nob-firstpost`
 `mod-slow`, `mod-rust`. Without a path yet (`none`): `lid-ask-bandmate`,
 `inv-dm-notice`, `lid-prikbord-replies`
 (steps 1, 3, 4), `lid-space`, `buur-first`, `buur-often` (2.16; step 5),
@@ -200,7 +200,7 @@ visitor and audience (2.18).
 **Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
 `leider-release`, `leider-releases`, `lid-cijfers`, `leider-post`, `aan-next`,
 `aan-listen`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
-`host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`,
+`host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`,
 `lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
 
 **Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,
@@ -1533,9 +1533,18 @@ The rules are in DESIGN §6.5. In the app:
   Onderwerpen and *Andere bands* (spaces and *Nieuwe ruimte*); its inbox still lists the joined
   pleinen, which open in the Scene. The planner's event card
   has a *Scene* button that opens the event page (`/scene/{id}`), where the host band sets it up.
+- **Introducing yourself.** A musician without a band can open Café →
+  *Stel je voor* and use the hint in the reply field. Nothing is posted
+  until they send it. Personal messages show *Nieuw hier* during the first
+  14 days of probation. Their inviter hears about the first one. If the
+  musician's first topic still has no answer after one day, the moderators
+  of that forum can open the question directly from their bell.
 - **Spelen.** *Vanavond* shows this evening, *Deze week* starts with the next seven days
   (a day strip on desktop) and keeps later dates under *Later*. *Vaste avonden* lists dates in
-  a series. Remember the choice and filters for kind, region, genre and instrument. A jam with
+  a series. *Volgen* here or on the event follows the recurring jam privately. It never signs
+  anyone up. In weeks with a date, the bell opens that night's sign-up with *Ik speel mee*
+  (*Ik kom* for audience). Tap *Volgend* on any date to stop. Remember the choice and
+  filters for kind, region, genre and instrument. A jam with
   an opening for one of my instruments says *Plek voor …*. Followed bands come first within a
   day. The row shows up to three visible musician names, familiar players first, then *en anderen*.
 - **Event page.** Title (kind · band), *Volgen* / *Volgend* (not for the host band), when, the
@@ -5783,6 +5792,13 @@ landing page:
   `/overleg/plein…` links, notices and pushes open it there. For musicians
   only: lids and invallers, and anyone else let in once their Muzikantkaart
   is on. No plein is for aanhang ("voor iedereen" is gone).
+- **Reading forum news** (`lid-cafe-read`). A musician can tap Scene and then
+  the topic in *Voor jou → Uit je pleinen*. The newest three appear there.
+  Overleg opens the Inbox with all unread topics, including those three,
+  under *Alles*, *Ongelezen* and *Pleinen*. This also takes two taps when
+  Oefenen occupies the third phone slot. Each row says whether someone
+  started a Café topic or replied in a followed topic. Both links open the
+  same discussion in the Scene. Reading it clears the item on both lists.
 - **The overview** shows *Jouw pleinen* (the joined ones, newest activity
   first) and then the others by kind (Regio's, Genres, Instrumenten,
   Onderwerpen) as rows: how lively it is in words (*Vandaag actief*, *Deze week actief*,

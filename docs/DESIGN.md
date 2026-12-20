@@ -547,7 +547,10 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   and it is the jam window (the day until 06:00 next morning, `JamWindow`). Covers and other
   bands' songs never. `SuggestLineup` orders by votes and, per instrument, gives each song to the
   player with the fewest slots so far (voters first among equals), so nobody plays twice before
-  everyone on that instrument played once. The host attaches published takes of the night
+  everyone on that instrument played once. On a confirmed jam the acting host can open
+  *Avondlijst* on the event page to see the current and next players per instrument. With
+  no songs it rotates confirmed players in sign-up order. Advancing stores only the pool
+  id or round number in this tab, never names, and changes no sign-ups or votes. The host attaches published takes of the night
   (`event_takes`); insiders stream them through `…/takes/{rid}/audio` while attached and still a
   published take.
 - **Following** (`band_follows`) is private: the band never sees who. Its lids see the total (§7.0.5, *The owner's own numbers*, built U29), nobody else any count.
@@ -563,7 +566,11 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   someone else (waitlist → going, approved, removed); an event I answered moved (day, part,
   time) or was cancelled or deleted (band name and day are kept on the notice); a pending signup
   for the host band. Weekly: *Deze week in de scene*, made on the first notice count after Monday
-  00:00 with the new aanhang/hub events of followed bands. The app has no quiet-hours setting;
+  00:00 with the new aanhang/hub events of followed bands. Following a recurring jam is
+  independent of following the band. It replaces that series in the band digest with one
+  in-app question per person and series in weeks with a visible, confirmed, unanswered jam.
+  The first count that week picks the earliest remaining date. Both the bell and its count
+  recheck visibility, blocks, attendance and the follow. The app has no quiet-hours setting;
   the digest is in-app and made while the person has the app open (never a browser
   notification, §10.8; a moved or cancelled event and a pending signup can be).
 - **Tiers.** Aanhang may call the agenda, Volgen, the event page and their own RSVP
@@ -1681,6 +1688,27 @@ words, and fails if any response contains one.
 **Café.** Every musician automatically belongs to one national forum. The account can mute its unread dot, digest and notifications without leaving. Migration 0148 pins the read-only rules and the introduction topic. Regions belong on topics. An admin can transfer an existing regional conversation to a locked topic in the Café, keeping message and conversation ids.
 
 
+**A newcomer's first post.** A personal message in a forum conversation
+during probation carries only a `new_here` flag. The first such message
+can notify the account's inviter. The first topic schedules a single
+`plein_held` check in the same transaction. After 24 hours the forum sweep
+checks for a visible reply by another person and resolves the current
+moderators of that forum (including administrators for the Café).
+Prompts use account reply notices, marked `first-post` or `unanswered`.
+They respect quiet hours, blocks, mutes and the current conversation
+audience. The bell, push and mail carry no excerpt or topic title.
+Removing the post, losing access or answering a pending question also
+retires the corresponding prompt.
+
+**Forum news.** The signed-in pleinen response also returns a personal list of unread topics.
+It contains title, author label, time and routing IDs, never a post body or follower list.
+Only a musician who can read that plein receives an item. Following a topic works
+independently of joining its plein. A reply is new after the account's read mark.
+A Café opening post is new even without a follow, unless the reader opted out
+or muted the Café. A later reply by itself does not surface that post again.
+The Inbox and Voor jou use these same items. Opening the conversation in
+the Scene updates the existing account read mark.
+
 Pleinen are the scene's channels, for signed-in people only (SOCIAL.md §6). A plein is a `pleinen` row (migration 0035) with its
 own `spaces` row (no `space_bands`) and one channel conversation in it; the
 store reads that conversation as scope `plein` (`ScopePlein`, `Conv.Plein`),
@@ -1750,12 +1778,23 @@ live sync, cards) is Overleg's, with the rules below on top.
   `@everyone`, `@here` are refused (400 `everyone`). Slow mode: 0, 30 s,
   2 min, 10 min or 1 h between two posts of one account, moderators exempt
   (429 `slow`, `wait`).
-- **Moderation:** moderators hide a message with a reason (`POST
-  …/messages/{msg}/hide`); its author still sees the text and "Verborgen door
-  een moderator: reden", everyone else only that line; replies quote nothing.
-  Hide, show again, slow mode, moderators, creation and decisions go to
-  `plein_log` (with a snapshot of a hidden message), shown to moderators
-  (*Logboek*) and in /beheer. *Melden* sits in the message menu
+- **Topic moderation.** `PUT /api/topics/{id}/moderation` accepts one action
+  and a reason. The server checks the displayed title, plein, pin and lock
+  against the current row. A move requires moderation of both open pleinen.
+  Both log the move. The conversation keeps its ID, replies, followers, lock
+  and read marks and drops its pin. Up to three topics can stay pinned,
+  including the two protected Café guides. A lock with a matching log entry
+  can be lifted. Imported archives remain read-only.
+- **Moderation.** Moderators hide a message with a reason (`POST
+  …/messages/{msg}/hide`). Its author sees the text, moderator and reason
+  and can send an appeal through *Bezwaar maken*. Only the reference and the
+  author's explanation go to the admin problem inbox. Others see an anonymous
+  stub. Replies quote nothing. *Logboek* (`GET /api/pleinen/{id}/moderation`)
+  shows readers the moderator, time, action and disclosed reason. Reasons
+  entered before the disclosure stay private. The reader projection excludes
+  reporters, rejected posts and snapshots. Only moderators (*Beheerlogboek*)
+  and /beheer get the original `plein_log` with snapshots.
+  *Melden* sits in the topic and message menus
   (report.ts, as in every conversation; also for a post made as the band).
   A plein moderator's hide (`hidden_at`) differs from beheer's after a
   report (`mod_hidden`, §10.5: nobody sees the text, JSON `moderated`).

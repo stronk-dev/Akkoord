@@ -227,7 +227,7 @@ async function showBandAgenda() {
     b.disabled = true;
     const r = await api('PUT', `/api/planner/events/${b.dataset.confirm}/state`, { state: 'bevestigd', rev: +b.dataset.rev! }, true);
     if (!r.ok) { b.disabled = false; toast(t(r.status === 409 ? 'agenda.confirmStale' : 'agenda.confirmFailed'), 5000, 'shake'); void showBandAgenda(); return }
-    toast(t('agenda.confirmed'), 3000, 'nod');
+    toast(t('agenda.confirmDone'), 3000, 'nod');
     void showBandAgenda();
   }));
   if (target > 0) {

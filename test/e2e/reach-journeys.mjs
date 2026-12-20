@@ -569,6 +569,9 @@ export const JOURNEYS = c => {
     J('nob-cafe', 'zonderband', 'weekly', 'phone', 'Find the introduction topic as a new musician without a band', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 4, home: 'Scene → Pleinen → Café → Stel je voor',
       steps: [...pleinen, tap('#plJoined [data-kind=cafe] .grow>a'), T('Stel je voor', { in:'#plTopics', sel:'a' })], goal: '#tConv' }),
+    J('nob-firstpost', 'zonderband', 'rare', 'phone', 'Write an introduction in the Café without a band', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Scene → Pleinen → Café → Stel je voor → Schrijven',
+      steps: [...pleinen, tap('#plJoined [data-kind=cafe] .grow>a'), T('Stel je voor', { in:'#plTopics', sel:'a' })], goal: '#tConv .cvf textarea[placeholder^="Ik ben"]' }),
     J('nob-plein-propose', 'zonderband', 'rare', 'phone', 'Propose a new forum as an independent musician', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Scene → Pleinen → Plein voorstellen',
       steps: [...pleinen, tap('#plProposeBox summary')], goal: '#plPropose input[name=title]' }),
@@ -592,11 +595,15 @@ export const JOURNEYS = c => {
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=week]')], goal: `#scAgenda:has([data-period=week][aria-pressed=true]):has(#scDays [data-day="${gigDay}"]:enabled) #scList [data-ev="${c.demo.jam}"]` }),
     J('lid-spelen-vanavond', 'lid', 'weekly', 'phone', 'Find a jam tonight', { gigDay: true, moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Vanavond',
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=tonight]')], goal: `#scList [data-ev="${c.demo.jam}"]` }),
+    J('lid-vaste-avond', 'lid', 'monthly', 'phone', 'Follow a recurring jam without signing up for a date', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Vaste avonden → Volgen', act: true,
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=series]')], goal: `#scList [data-series="${c.regularJam}"]` }),
     // SC16: the phone bar's third slot is the Scene for a lid (Oefenen for an invaller), so the daily look is one tap.
     J('lid-scene-open', 'lid', 'daily', 'phone', "What's new in the scene, on the sofa with my phone (SC16)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene in the bar (third slot) → Voor jou',
       steps: [nav('scene')], goal: '#scWeek a' }),
     J('lid-cafe-read', 'lid', 'daily', 'phone', 'Read what is new in the café and my pleinen', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene → Voor jou → Uit je pleinen → the topic (2)',
-      none: 'the café and topics come with SC02/SC03; the Scene itself is one tap from the bar (lid-scene-open)' }),
+      prep: c.cafeUnread, steps: [nav('scene'), tap(`#scForum a[href$="/scene/onderwerp/${c.cafePost}"]`)],
+      alts: [[nav('overleg'), tap(`#talkIndex a.unread[href$="/scene/onderwerp/${c.cafePost}"]`)]],
+      goal: { in: '#vScene', sel: '#tConv .cvm', t: 'Wie gaat er mee deze week' } }),
     J('lid-bar-swap', 'lid', 'rare', 'phone', 'Put Oefenen in the bar instead of the Scene (SC16)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Meer → Oefenen in de balk zetten (phone), or Ik → Instellingen → Weergave → In de balk op je telefoon', act: true,
       steps: inst('weergave', 'f-bar3'), goal: '[data-set=bar3][data-v=oefenen]' }), // Meer's one tap is checked in phonebar.mjs
     J('lid-prikbord', 'lid', 'monthly', 'desk', 'Post on the Prikbord', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Prikbord → Plaatsen', act: true,
@@ -692,6 +699,12 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup [data-lineup-band]')], goal: 'dialog.lued .luedl .luedr' }),
     J('leider-requests', 'leider', 'monthly', 'phone', 'Let in someone who asked to join', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Band → Leden → Wacht op jullie; Vandaag → Te doen (Beslissen)', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#wacht [data-allow], #approvals [data-approval]' }),
+    J('host-jam-night', 'leider', 'monthly', 'phone', 'In a loud room, see who plays now and next on each instrument', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 4,
+      home: 'Scene → Spelen → Open jam → Avondlijst',
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap(`#scList [data-ev="${c.demo.jam}"]`), tap('#scNight summary')],
+      trigger: {kind: 'the jam already open', path: `/scene/${c.demo.jam}`, steps: [tap('#scNight summary')]},
+      goal: '#scNight[open] .nightrows' }),
     J('host-jam-repeat', 'leider', 'rare', 'desk', 'Plan a regular jam at home and check the dates before saving', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6,
       home: 'Scene → Agenda → Open jam → Organiseren → Herhalen',
@@ -1024,6 +1037,11 @@ export const JOURNEYS = c => {
     J('lid-plein', 'lid', 'daily', 'phone', 'Read what is said in a plein', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene → Pleinen → the plein',
       steps: [...pleinen, utrechtPlein], goal: see('PA te leen', { in: '#tConv', sel: 'p,div,span' }) }),
     // SC01: the pleinen are the Scene's forum (a tab), no longer in Overleg's side list.
+    J('mod-topic', 'moderator', 'monthly', 'phone', 'Explain why I am closing an answered question', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Scene → Pleinen → the topic → Op slot', goal: '#plModerate input[name=reason]',
+      steps: [...pleinen, utrechtPlein, tap('#plTopics a'), tap('#plTopicMenu'), T('^Op slot', { in: '.ctx', sel: 'button' })],
+      trigger: { kind: 'the open topic', path: `/scene/onderwerp/${c.topic}`, steps: [tap('#plTopicMenu'), T('^Op slot', { in: '.ctx', sel: 'button' })] } }),
     J('mod-plein', 'moderator', 'weekly', 'desk', 'Open the plein I moderate', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Scene → Pleinen',
       steps: [...pleinen], goal: see('Utrecht', { in: '.view.active' }) }),
     // U56 #20: the pleinen's quiet hours and weekly overview moved from the pleinen list to Instellingen.

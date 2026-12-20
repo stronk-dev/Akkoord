@@ -132,6 +132,12 @@ func alertOf(n store.BandNotice) *Alert {
 		a.Kind, a.Body, a.Path = "talk", n.By+" noemde je"+in(), conv
 	case "reply":
 		a.Kind, a.Body, a.Path = "talk", n.By+" antwoordde je"+in(), conv
+		switch n.What {
+		case "first-post":
+			a.Body = n.By + " plaatste een eerste bericht in " + n.PleinTitle + "."
+		case "unanswered":
+			a.Body = "Het eerste onderwerp van " + n.By + " heeft nog geen antwoord."
+		}
 	case "mededeling":
 		// A Mededeling for the band (announce.go): who and where, never the
 		// text; it comes through muted channels, so it has its own kind.
@@ -184,6 +190,9 @@ func alertOf(n store.BandNotice) *Alert {
 		label, p := scene()
 		a.Kind, a.Body, a.Path = "requests", "Iemand wil mee naar "+label+": keur je het goed?", p
 	case "scene-event":
+		if n.What == "series" {
+			return nil
+		} // Weekly prompts, like the scene digest, stay in the app.
 		label, p := scene()
 		a.Kind, a.Path = "events", p
 		a.Body = label + map[bool]string{true: " is afgelast", false: " is verplaatst"}[n.What == "cancelled"]

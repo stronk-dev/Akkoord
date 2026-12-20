@@ -6,6 +6,13 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Plein moderators can lock, move, pin and rename topics. Readers get a separate moderation log. Authors may appeal a hidden message to administrators.
+- Forum first-post and unanswered-topic prompts use the account bell and
+  the existing delayed-delivery queue. No schema change.
+- Overleg and the Scene overview now link directly to unread Café topics and replies in followed topics. Both use the same account-wide read marks.
+
+- Follow a recurring jam from Spelen and open this week’s sign-up from the bell.
+- Jam hosts can follow the current and next players per instrument on the event page. Each tab keeps its own position.
 - Both Agenda links open upcoming appointments. Player requests to `GET /api/planner` can include `upcoming=1` for batch gig readiness and the viewer’s own leerlijst progress.
 
 - A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.

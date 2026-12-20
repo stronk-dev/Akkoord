@@ -538,11 +538,13 @@ internal/server/scenevoorjou.go prikbord moments jam invaller vandaag thuis prof
 web/src/app/gigannounce.ts      gig agenda afspraak pleinen jam
 internal/server/gigannounce.go  gig agenda afspraak pleinen jam
 internal/store/gigannounce.go   gig agenda afspraak pleinen jam
-web/src/app/pleinen.ts          pleinen tiers thuis
+web/src/app/pleinen.ts          pleinen tiers thuis social overleg gesprek
 web/src/app/pleinregions.ts     pleinen
-internal/server/pleinen.go      pleinen social
+internal/server/pleinen.go      pleinen social overleg gesprek
 internal/server/topics.go       pleinen tiers thuis
-internal/store/topics.go        pleinen social
+internal/store/topics.go        pleinen social notify
+internal/store/firstpost.go     pleinen notify
+internal/store/topics.go        pleinen social overleg gesprek
 internal/store/pleinen.go       pleinen social
 test/e2e/pleinen.mjs            SELF
 
@@ -603,6 +605,7 @@ internal/server/cardrec.go      profile thuis
 internal/store/cardrec.go       profile thuis
 
 # ---- social events and open jams ----------------------------------------------
+web/src/app/hostnight.ts        jam nightpage samenspelen
 web/src/app/scene.ts            repertoire jam wbw samenspelen prikbord invaller widescreen
 web/src/app/sceneview.ts        prikbord tiers jam samenspelen social profile admin availability trust wbw about review widescreen pleinen
 internal/server/social.go       repertoire jam samenspelen invaller
@@ -1484,7 +1487,8 @@ web/src/app/afspraak.ts          recfind
 web/src/app/playstate.ts        pitch pitchnofx gig play tracksplay followset
 web/src/app/pitch.ts            pitch pitchnofx tracksplay
 internal/db/migrations/0147_event_series.sql jam wbw samenspelen agenda reach
-internal/store/eventseries.go   jam wbw samenspelen agenda reach
+internal/store/eventseries.go   jam wbw samenspelen agenda reach notify
+internal/db/migrations/0150_series_follows.sql jam wbw notify reach
 
 # ONLY=reach:changed uses these additional rules. Left: script names from
 # the map above. Right: a regexp over ID, home, actual steps and trigger.
