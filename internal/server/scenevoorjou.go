@@ -31,7 +31,11 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	region := regionKey(card.Region)
+	region, words, err := s.scenePreferences(r, card)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
 	local := func(id string) bool {
 		return r.URL.Query().Get("overal") == "1" || region == "" || regionKey(id) == region
 	}
@@ -121,8 +125,12 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 	}
 	// A home account has the board but no band profile to RSVP with.
 	if full || m.Tier == store.TierAanhang {
-		agenda, err := s.st.SceneAgenda(ctx, m.Account, now.AddDate(0, 0, -14).Format(time.DateOnly))
+		agenda, err := s.st.SceneAgenda(ctx, m.Account, now.AddDate(0, 0, -14).Format(time.DateOnly), full)
 		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		if err := s.matchOpenings(r, agenda, words); err != nil {
 			serverErr(w, err)
 			return
 		}
@@ -154,17 +162,9 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 			action := "Ik kom"
 			if e.Kind == "jam" && full {
 				action = "Ik speel mee"
-				slots, err := s.st.JamInstruments(ctx, e.ID)
-				if err != nil {
-					serverErr(w, err)
-					return
-				}
-				for _, slot := range slots {
-					if (slot.Cap == 0 || slot.Going < slot.Cap) && matchesInstrument(card.Instruments, slot.Instrument) {
-						priority = 1
-						hint = append(hint, "plek voor "+slot.Instrument)
-						break
-					}
+				if e.Match != "" {
+					priority = 1
+					hint = append(hint, "plek voor "+e.Match)
 				}
 			}
 			if e.Mine != "" || e.Host {
@@ -178,7 +178,11 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 				names = append(names, f.Name)
 			}
 			if len(names) > 0 {
-				hint = append(hint, "Gaan: "+strings.Join(names, ", "))
+				line := "Gaan: " + strings.Join(names, ", ")
+				if e.Others {
+					line += " en anderen"
+				}
+				hint = append(hint, line)
 			}
 			week = append(week, sceneStep{label + " · " + e.BandName, strings.Join(hint, " · "), link, action, priority})
 		}

@@ -38,7 +38,7 @@ export async function showForYou(main: HTMLElement) {
       ${rows(d.week) || `<p>Deze week nog geen passende ${home ? 'oproepen' : 'oproepen of avonden'}.</p>`}
       <div class="row">
         ${home || !d.week.length ? '<a class="btn" href="/scene/prikbord">Alle oproepen</a>' : ''}
-        ${home ? '' : '<a class="btn" href="/scene/agenda">Spelen · Alle avonden</a>'}
+        ${home ? '' : '<a class="btn" href="/scene/spelen">Spelen · Alle avonden</a>'}
       </div>
     </section>
   </div>`;

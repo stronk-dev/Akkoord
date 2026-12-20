@@ -296,6 +296,7 @@ type RSVP struct {
 	Name       string `json:"name"`
 	Band       string `json:"band"`
 	Aanhang    bool   `json:"aanhang,omitempty"` // made as an aanhang profile (labelled as such)
+	Musician   bool   `json:"-"`
 	Category   string `json:"category"`
 	Instrument string `json:"instrument,omitempty"`
 	Status     string `json:"status"`
@@ -323,6 +324,7 @@ func (s *Store) RSVPs(ctx context.Context, ev int64) ([]RSVP, error) {
 			return nil, err
 		}
 		r.Aanhang = tier == TierAanhang
+		r.Musician = Full(tier)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -865,43 +867,54 @@ func (s *Store) Follows(ctx context.Context, acct int64) (map[int64]bool, error)
 // AgendaItem is an event in the hub agenda.
 type AgendaItem struct {
 	SceneEvent
+	Match  string   `json:"match,omitempty"`  // first open instrument the viewer plays
+	Genres []string `json:"genres,omitempty"` // listed band genres only
+
 	Followed bool   `json:"followed"`
 	Mine     string `json:"mine,omitempty"` // my answer's status
-	Going    int    `json:"going"`          // how many go (everyone sees the count)
-	Host     bool   `json:"host,omitempty"` // my band hosts it
-	// Faces: who comes, by their own tick (show_name), only where the event
-	// page would name them to me: I host, or I go and show my own name (U65).
-	Faces []Face `json:"faces,omitempty"`
+	Host     bool   `json:"host,omitempty"`
+	Faces    []Face `json:"faces,omitempty"`
+	Others   bool   `json:"others,omitempty"`
 }
 
-// Face is someone going, as their initials on a colour.
+// Face is a visible RSVP name. No member or account identifiers leave the store.
 type Face struct {
-	ID   int64  `json:"id"` // the answer (a colour seed, nothing to look up)
 	Name string `json:"name"`
 }
 
-// sceneFaces: up to four people going to ev who show their name.
-func (s *Store) sceneFaces(ctx context.Context, ev int64) []Face {
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, m.display_name FROM event_rsvps r JOIN members m ON m.id = r.member_id
-		WHERE r.event_id = ? AND r.status = 'going' AND r.show_name = 1 ORDER BY r.created_at, r.id LIMIT 4`, ev)
+// sceneFaces keeps familiar players first and never reveals attendance totals.
+func (s *Store) sceneFaces(ctx context.Context, ev int64, played map[int64]bool) ([]Face, bool, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.account_id, m.display_name FROM event_rsvps r JOIN members m ON m.id = r.member_id
+		WHERE r.event_id = ? AND r.status = 'going' AND r.show_name = 1 AND m.tier IN ('lid','invaller') AND m.removed_at IS NULL
+		ORDER BY r.created_at, r.id`, ev)
 	if err != nil {
-		return nil
+		return nil, false, err
 	}
 	defer rows.Close()
-	var out []Face
+	var familiar, rest []Face
 	for rows.Next() {
 		var f Face
-		if rows.Scan(&f.ID, &f.Name) == nil {
-			out = append(out, f)
+		var account int64
+		if err := rows.Scan(&account, &f.Name); err != nil {
+			return nil, false, err
+		}
+		if played[account] {
+			familiar = append(familiar, f)
+		} else if len(rest) < 4 {
+			rest = append(rest, f)
+		}
+		if len(familiar) == 4 {
+			break
 		}
 	}
-	return out
+	names := append(familiar, rest...)
+	return names[:min(3, len(names))], len(names) > 3, rows.Err()
 }
 
 // SceneAgenda: the events acct may see on the scene from day `from` on
 // (at most 200): hub events of any band, and aanhang events of their own
 // bands. Followed bands first, then by date.
-func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string) ([]AgendaItem, error) {
+func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string, musician bool) ([]AgendaItem, error) {
 	tiers, err := s.AccountTiers(ctx, acct)
 	if err != nil {
 		return nil, err
@@ -911,7 +924,6 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string) ([]Age
 		return nil, err
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+sceneCols+`,
-		(SELECT count(*) FROM event_rsvps r WHERE r.event_id = e.id AND r.status = 'going'),
 		coalesce((SELECT r.status FROM event_rsvps r WHERE r.event_id = e.id AND r.account_id = ?1), ''),
 		coalesce((SELECT r.show_name FROM event_rsvps r WHERE r.event_id = e.id AND r.account_id = ?1), 0)`+sceneFrom+`
 		WHERE se.visibility IN ('aanhang', 'hub') AND e.day >= ?2 AND e.state != 'geschrapt' ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT 1000`, acct, from)
@@ -927,7 +939,7 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string) ([]Age
 		var showMine bool
 		err := rows.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
 			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev, &anchor,
-			&a.Going, &a.Mine, &showMine)
+			&a.Mine, &showMine)
 		if err != nil {
 			return nil, err
 		}
@@ -944,8 +956,8 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string) ([]Age
 		}
 		e.Address = ""
 		a.SceneEvent, a.Followed, a.Host = e, follows[e.Band], Full(t)
-		if !a.Host && !(a.Mine == "going" && showMine) {
-			a.Faces = []Face{} // a count only; nil: faces below, once the rows are read
+		if !musician || (!a.Host && !(a.Mine == "going" && showMine)) {
+			a.Faces = []Face{} // nil means fetch the names after closing rows
 		}
 		out = append(out, a)
 	}
@@ -953,16 +965,57 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string) ([]Age
 		return nil, err
 	}
 	rows.Close()
-	for i := range out {
-		if out[i].Faces == nil && out[i].Going > 0 {
-			out[i].Faces = s.sceneFaces(ctx, out[i].ID)
-		}
-	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Followed && !out[j].Followed })
 	if len(out) > 200 {
 		out = out[:200]
 	}
+	var played map[int64]bool
+	for i := range out {
+		if out[i].Faces == nil {
+			if played == nil {
+				played = s.PlayedWith(ctx, acct)
+			}
+			out[i].Faces, out[i].Others, err = s.sceneFaces(ctx, out[i].ID, played)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	return out, nil
+}
+
+// SceneOpenings reads available places for a batch of already visible jam
+// events. Anonymous signups reserve a place without contributing to any
+// published headcount. No account data is returned by this query.
+func (s *Store) SceneOpenings(ctx context.Context, items []AgendaItem) (map[int64][]string, error) {
+	out := map[int64][]string{}
+	args := []any{}
+	for _, e := range items {
+		if e.Kind == "jam" && e.State == "bevestigd" {
+			args = append(args, e.ID)
+		}
+	}
+	if len(args) == 0 {
+		return out, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT j.event_id, j.instrument FROM jam_instruments j
+		WHERE j.event_id IN (?`+strings.Repeat(",?", len(args)-1)+`)
+		AND (j.cap=0 OR j.cap>(SELECT count(*) FROM event_rsvps r WHERE r.event_id=j.event_id
+			AND r.category='meespelen' AND r.instrument=j.instrument AND r.status='going'))
+		ORDER BY j.event_id,j.instrument`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var event int64
+		var instrument string
+		if err := rows.Scan(&event, &instrument); err != nil {
+			return nil, err
+		}
+		out[event] = append(out[event], instrument)
+	}
+	return out, rows.Err()
 }
 
 // ---------- scene notices ----------
@@ -1133,7 +1186,7 @@ func (s *Store) MaybeDigest(ctx context.Context, acct int64, now time.Time) (boo
 	if _, err := s.DB.ExecContext(ctx, `UPDATE scene_digests SET last_at = ? WHERE account_id = ?`, now.UnixMilli(), acct); err != nil {
 		return false, err
 	}
-	items, err := s.SceneAgenda(ctx, acct, now.Format("2006-01-02"))
+	items, err := s.SceneAgenda(ctx, acct, now.Format("2006-01-02"), false)
 	if err != nil {
 		return false, err
 	}
