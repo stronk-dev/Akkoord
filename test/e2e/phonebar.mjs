@@ -198,7 +198,7 @@ try {
     await V.size(w, 844); await sleep(300);
     check(JSON.stringify(await bar(V)) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']) && await V.ev(slotsFit), `invaller ${w}: Oefenen in the third slot, six slots fit`, await bar(V));
     const h = await head(V);
-    check(headOk(h) && h.here, `invaller ${w}: the top bar keeps everything, icons edge to edge at 44 px`, h);
+    check(headOk(h), `invaller ${w}: the top bar keeps everything, icons edge to edge at 44 px`, h);
   }
   // Ik → Instellingen: the Scene in the bar instead; the leerlijst count becomes a dot on Meer.
   await V.go('/ik/instellingen#weergave');

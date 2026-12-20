@@ -96,7 +96,13 @@ const MEASURE = `
 
 async function run() {
   const p = await page(base);
-  const { song } = await seedDemo(p, base, invite, bin, db, { keep: true }); // the bandmates stay online: the faces in the top bar are measured too
+  const { song, pages: mates } = await seedDemo(p, base, invite, bin, db, { keep: true }); // the bandmates stay online: the faces in the top bar are measured too
+  const others = Object.values(mates).filter(q => q !== p);
+  for (const q of others) await q.go('/liedjes'); // each bandmate on a page of the band, its stream open
+  await p.go('/');
+  const seen = await p.until(`return !document.getElementById('here').hidden`, 15000);
+  if (!seen) console.log('diag:', JSON.stringify(await Promise.all(others.map(q => q.ev(`return {hidden:document.hidden,path:location.pathname,me:document.body.dataset.tier}`)))));
+  check(seen, 'setup: the bandmates show in the top bar', await p.ev(`return document.getElementById('here').outerHTML.slice(0,200)`));
   const take = (await p.ev(`return (await (await fetch('/api/recordings')).json())`)).find(r => r.take && r.song === song)?.id;
   check(take, 'setup: a published take of the song', take);
   await p.size(390, 844);
