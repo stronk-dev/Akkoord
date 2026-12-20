@@ -610,10 +610,12 @@ try {
   check(await A.ev(`return !lyricCalls && document.getElementById('imHint').textContent.includes('Andere artiest') && document.getElementById('imSheet').hidden`),'align: instrumental cover review needs no words or lyric lookup');
   await A.click('#imBack');
   await A.click('[data-tab=Text]');
-  const chart = 'Title: Wind\n\n[Couplet]\nAm F\nTegen de wind in, trappen maar door\nC G Am\nelke kilometer een kilo meer\n';
+  const chart = 'Title: Wind\n\n[Couplet]\nAm F\nTegen de wind in, trappen maar door\nC G Am\nelke kilometer een kilo meer\nC G\ner staat een doos met brieven\n';
   await A.type('#imRaw', chart);
   await A.click('#imShow');
-  check(await A.until(`return document.querySelectorAll('#imSheet .imPair.doubt').length===2`), 'import: both listed lines are marked as guesses');
+  check(await A.until(`return document.querySelectorAll('#imSheet .imPair.doubt').length===3`), 'import: every listed line is marked as a guess');
+  // K84: the chord most likely wrong ("C" on the unstressed "er") carries a "?", and the summary says where to look.
+  check(await A.ev(`const q=[...document.querySelectorAll('#imSheet .imPair b.q')];return q.length===1 && q[0].textContent==='C' && q[0].closest('.imPair').textContent.includes('er staat') && document.querySelector('#imSheet .row .small').textContent.includes('het akkoord met een vraagteken')`), 'import: the unsure chord has a "?" and the summary points to it', await A.ev(`return document.getElementById('imSheet').innerText`));
   check(await A.ev(`return document.getElementById('imBody').value.split('\\n')[3]==='Am                F' && document.getElementById('imBody').value.split('\\n')[5]==='C        G              Am'`), 'import: listed chords spread over the stressed syllables (F on "trap", G on "me", Am on "meer")', await A.ev(`return document.getElementById('imBody').value`));
   await shot('import-doubt');
   await A.click('#imSheet .imPair.doubt');
@@ -623,6 +625,14 @@ try {
   await key('ArrowRight');
   check(await A.until(`return document.getElementById('imBody').value.split('\\n')[3]==='Am                    F'`), 'import: → moves F onto "pen" in the draft', await A.ev(`return document.getElementById('imBody').value.split('\\n')[3]`));
   await A.click('#alignDlg [data-a=close]');
+  // Moving the "?" chord onto "staat" settles it: the "?" goes.
+  await A.click('#imSheet .imPair[data-row="7"]');
+  await A.until(`return document.getElementById('alignDlg')?.open`);
+  await A.ev(`document.getElementById('alignDlg').focus()`);
+  await A.ev(`document.querySelector('#alignDlg .alChip[data-t="0"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:9}));document.getElementById('alignDlg').dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:9}))`);
+  await key('ArrowRight');
+  await A.click('#alignDlg [data-a=close]');
+  check(await A.until(`return document.getElementById('imBody').value.split('\\n')[7].startsWith('   C') && !document.querySelector('#imSheet .imPair b.q')`), 'import: a moved chord loses its "?"', await A.ev(`return document.getElementById('imBody').value`));
   await A.click('#imSave');
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').startsWith('/liedjes/') && document.getElementById('src').value.includes('Am                    F\\nTegen de wind')`), 'import: the corrected draft is saved as the new song');
 

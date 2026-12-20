@@ -98,10 +98,14 @@ test('A9 keeps every chord row\'s chords in order and never touches a section th
   }
 });
 
-test('a change with a Nakijken mark is not taken; every other change is', () => {
+test('a change with a Nakijken mark is not taken, unless its only doubt is a guessed chord ("?" shown); every other change is', () => {
+  const guess = (b: { why: string }) => b.why === 'plek op de lettergreep onzeker';
   for (const name of names()) {
     const { r } = run(name);
-    for (const e of [...r.edits, ...(r.shapes?.edits ?? [])]) assert.equal(e.taken, !e.bars.some(b => b.level === 'Nakijken') && e.level !== 'Nakijken', `${name}: ${e.from}`);
+    for (const e of [...r.edits, ...(r.shapes?.edits ?? [])]) {
+      const hard = e.bars.some(b => b.level === 'Nakijken' && !guess(b)) || (e.level === 'Nakijken' && !e.bars.some(guess));
+      assert.equal(e.taken, !hard, `${name}: ${e.from}`);
+    }
   }
 });
 

@@ -23,6 +23,7 @@ import { arrange } from './arrange.ts';
 import { checkSize, readImport, savedVocals, timingDraft, vocalNames } from '../song/import.ts';
 import { arranged, fmtClock, parseClock, parseSong } from '../song/parse.ts';
 import { respace } from '../song/respace.ts';
+import { sectionsOf } from '../song/realign.ts';
 import { drawImportSheet, textareaHost, IMPORT_SHEET_CSS } from './importsheet.ts';
 
 interface Target {
@@ -169,8 +170,9 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   let reviewTimer:number|undefined;
   // Chords over lyrics with guessed placements marked; a click opens Uitlijnen (importsheet.ts).
   if (!document.getElementById('imSheetCss')) document.head.insertAdjacentHTML('beforeend',`<style id="imSheetCss">${IMPORT_SHEET_CSS}</style>`);
-  let guessed:string[]=[];
-  const sheetHost=textareaHost(output,()=>guessed);
+  let guessed:string[]=[], untimedMerge=false;
+  // A chart joined to words without word times: every chord on those words is spread (song/spread.ts), so every line is a guess.
+  const sheetHost=textareaHost(output,()=>mode.value==='merge'&&untimedMerge?sectionsOf(output.value).flatMap(s=>s.pairs.map(p=>p.lyric)):guessed);
   const refreshReview=()=>{
     clearTimeout(reviewTimer);
     const linksOnly=mode.value==='supplement';
@@ -309,6 +311,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       const data = local ? savedVocals(opts.current!.body) : readImport(source,name);
       if (audio) data.format='Audio';
       guessed=data.format==='Akkoord' ? respace(source).doubt : [];
+      untimedMerge=!data.cues.some(c=>(c.words?.length??0)>1);
       output.readOnly=false;
       el('Tools').hidden=false;
       el('Extra').querySelector('details')!.open=false;

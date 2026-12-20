@@ -42,10 +42,10 @@ rows 6-6 chords Couplet 1 Zeker · zelfde regel in de bron
   0:3 Zeker 0.90 zelfde regel in de bron
   0:20 Zeker 0.90 zelfde regel in de bron
 rows 7-7 chords Couplet 1 Nakijken (niet aangevinkt) · regel staat niet in de bron
-  |    D              G
+  |    D                   G
   | de schipper heeft zijn hoed gezocht
   0:3 Nakijken 0.40 regel staat niet in de bron
-  0:18 Nakijken 0.40 regel staat niet in de bron
+  0:23 Nakijken 0.40 regel staat niet in de bron
 rows 8-8 chords Couplet 1 Zeker · zelfde regel in de bron
   |    Em        A       D
   | en vindt hem op zijn hoofd

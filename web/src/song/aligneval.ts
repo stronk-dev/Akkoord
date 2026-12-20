@@ -11,6 +11,7 @@ import { anchors } from './anchor.ts';
 import { syllables, sylAt, english } from './syllable.ts';
 import { toChordPro } from './chordpro.ts';
 import { readImport, planImport } from './import.ts';
+import { chartFromPaste, chordsIntoText } from './fill.ts';
 
 /** A chord's slot: which syllable it is on, or before (gap), or past the end. */
 export function slotOf(lyric: string, col: number, en: boolean): string {
@@ -166,8 +167,19 @@ export function chartAndLrc(body: string, words: boolean, bar = 1.6): { chart: s
   return { chart: chart.join('\n'), lrc: lrc.join('\n') };
 }
 
-export type Style = 'mono' | 'inline' | 'tabs4' | 'tabs8' | 'arial' | 'times' | 'compact' | 'lrc' | 'lrc-words';
-export const STYLES: Style[] = ['mono', 'inline', 'tabs4', 'tabs8', 'arial', 'times', 'compact', 'lrc', 'lrc-words'];
+/** The words of a chart without its chords (sections kept): what LRCLIB's plain lyrics or a pasted text gives. */
+export function wordsOnly(body: string, headers: boolean): string {
+  const song = parseSong(body), out: string[] = headers ? ['Title: ' + song.title, ''] : [];
+  for (const s of song.sections) {
+    if (headers) out.push('[' + s.name + ']');
+    for (const l of s.lines) if (l.kind === 'pair' || l.kind === 'lyric') out.push(l.lyric.trimEnd());
+    out.push('');
+  }
+  return out.join('\n').trimEnd();
+}
+
+export type Style = 'mono' | 'inline' | 'tabs4' | 'tabs8' | 'arial' | 'times' | 'compact' | 'lrc' | 'lrc-words' | 'plain' | 'fill';
+export const STYLES: Style[] = ['mono', 'inline', 'tabs4', 'tabs8', 'arial', 'times', 'compact', 'lrc', 'lrc-words', 'plain', 'fill'];
 
 /** Run one style through the real import path and return the body the preview would show. */
 export function importAs(truth: string, style: Style): string {
@@ -183,5 +195,9 @@ export function importAs(truth: string, style: Style): string {
       const { chart, lrc } = chartAndLrc(truth, style === 'lrc-words');
       return planImport(chart, readImport(lrc, 'x.lrc')).body;
     }
+    // A chord chart from one site plus plain lyrics (no timing), as a new song.
+    case 'plain': return planImport(chartAndLrc(truth, false).chart, readImport(wordsOnly(truth, false))).body;
+    // Aanvullen, Akkoorden erbij: the sheet has only words, the member pastes a chart without words.
+    case 'fill': return chordsIntoText(wordsOnly(truth, true), chartFromPaste(chartAndLrc(truth, false).chart)).text;
   }
 }

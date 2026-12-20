@@ -26,6 +26,8 @@ interface Timed { text: string; words?: { offset: number; col: number }[] }
 // ("I", "we", "ik", "ze"): the first chord goes on the word after them.
 const PICKUP = new Set('a an the and but so or in on of to at for my your his her its our their oh i you we she he they ik je jij wij ze zij hij de het een en in op van te aan met \'t \'n en dan want'.split(' '));
 const bare = (w: string) => w.toLowerCase().replace(/^[^\p{L}']+|[^\p{L}']+$/gu, '');
+/** Is this word (as written, punctuation allowed) an unstressed pickup word? */
+export const isPickup = (w: string) => PICKUP.has(bare(w));
 
 /** Index of the first stressed syllable: after at most two pickup words (3 syllables), if a word follows. */
 export function downbeat(text: string, syls: Syl[], en = english([text])): number {
