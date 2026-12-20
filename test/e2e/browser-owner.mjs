@@ -12,6 +12,9 @@ const profile = mkdtempSync(join(process.env.E2E_TMP || tmpdir(), 'prof-'));
 writeFileSync(join(profile, 'akkoord-browser.pid'), String(process.pid));
 const browser = spawn(process.env.CHROME, [
   '--headless=new', '--remote-debugging-port=' + process.env.CDP_PORT, '--user-data-dir=' + profile,
+  // Reach revisits the same origin hundreds of times without navigating
+  // Back. Retaining past renderers only competes with the next persona.
+  ...(process.env.REACH_SHARD ? ['--disable-back-forward-cache', '--renderer-process-limit=3'] : []),
   '--no-first-run', '--autoplay-policy=no-user-gesture-required',
   // The app follows the browser's languages (i18n.ts); the suite reads Dutch. i18n.mjs overrides per page.
   '--accept-lang=nl-NL,nl',

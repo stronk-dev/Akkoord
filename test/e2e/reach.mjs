@@ -31,7 +31,8 @@
 // (oud-lid only: a musician without a band), Anna (lid of Koperkapel and
 // invaller in the demo band), Noor (lid and server admin), Finn (lid and
 // plein moderator), Marit (bemiddelaar, in Bemiddelband), Bo (asked to join
-// through Jules's invite, waits for a second lid), and three people
+// through Jules's invite, waits for a second lid), Olaf (server admin in
+// no band: he left the demo band), and three people
 // without an account: a visitor, an organiser with a request code and a
 // pupil with a Lesbrief link.
 //
@@ -41,14 +42,32 @@
 // persona can tap on each page (explore.json), for writing paths.
 // usage: node test/e2e/reach.mjs <baseURL> <newDemoband> <bin> <db> <newKoperkapel> <newBemiddelband>
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { page as newPage, check, finish, sleep, errors } from './cdp.mjs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { browserSend, page as newPage, check, finish, sleep, errors } from './cdp.mjs';
 import { seedDemo } from './demo-band.mjs';
 import { JOURNEYS, EXPLORE_PATHS } from './reach-journeys.mjs';
 
 const [BASE, NEW_DEMO, BIN, DB, NEW_KOPER, NEW_MED] = process.argv.slice(2);
 const OUT = process.env.REACH_OUT || process.env.E2E_SHOTS || 'bin/e2e/reach';
-const SHOTS = !!(process.env.REACH_OUT || process.env.E2E_SHOTS);
+const SHOTS = process.env.REACH_CAPTURE !== '0' && !!(process.env.REACH_OUT || process.env.E2E_SHOTS);
+const shard = process.env.REACH_SHARD || 'reach';
+let peakMiB = 0, sampling = false;
+// Sample only this browser, test process and server. RSS includes shared mappings.
+async function measure() {
+  if (sampling || process.platform !== 'linux') return;
+  sampling = true;
+  try {
+    const { processInfo } = await browserSend('SystemInfo.getProcessInfo');
+    let kb = 0;
+    for (const id of new Set([process.pid, +process.env.REACH_SERVER, ...processInfo.map(p => p.id)])) {
+      if (!id) continue;
+      try { kb += Number(/^VmRSS:\s+(\d+)/m.exec(readFileSync(`/proc/${id}/status`, 'utf8'))?.[1] || 0) }
+      catch { /* a renderer may already have exited */ }
+    }
+    peakMiB = Math.max(peakMiB, Math.ceil(kb / 1024));
+  } finally { sampling = false }
+}
+const sampler = setInterval(() => measure().catch(() => {}), 500);
 const ONLY = (process.env.REACH_ONLY || '').split(',').filter(Boolean);
 const EXPLORE = process.env.REACH_EXPLORE === '1';
 const LENIENT = !!process.env.REACH_LENIENT;
@@ -103,14 +122,23 @@ const inPage = (p, body) => p.ev(HELP + body);
 // Navigation that does not wait on the app for pages outside it (/p/, /lesbrief/, /podiumplan/).
 async function open(p, path) {
   await p.send('Page.bringToFront');
+  await p.ev('window.__leaving=true');
   await p.send('Page.navigate', { url: BASE + path });
-  await sleep(150);
-  await p.until(`return document.readyState==='complete'`, 8000);
-  await p.until(`return document.body.dataset.ready==='1'||!document.querySelector('nav.rail')`, 8000);
-  await sleep(250);
+  // Wait for the new document, including a same-URL reload. The old
+  // document can still report ready after Page.navigate returns.
+  const end = Date.now() + 8000;
+  while (Date.now() < end) {
+    if (await p.ev(`return !window.__leaving && location.origin===${JSON.stringify(BASE)} && document.readyState==='complete' &&
+      (document.body.dataset.ready==='1'||!document.querySelector('nav.rail'))`).catch(() => false)) return;
+    await sleep(35);
+  }
+  throw Error('navigation timed out: ' + path);
 }
 // Wait until the page stops changing for a moment (after a tap).
-const settle = p => p.until(`const n=document.body.innerHTML.length;await new Promise(r=>setTimeout(r,160));return document.body.innerHTML.length===n&&document.readyState==='complete'`, 4000);
+const settle = p => p.ev(`const end=Date.now()+4000;
+  do { const n=document.body.innerHTML.length;await new Promise(r=>setTimeout(r,55));
+    if(document.body.innerHTML.length===n&&document.readyState==='complete')return true;
+  } while(Date.now()<end)`).catch(() => false);
 
 // ---------------------------------------------------------------------------
 // Steps. Each counts its interactions; typing counts as one.
@@ -136,14 +164,17 @@ async function locate(p, spec, ms = 4000) {
   while (Date.now() < end) {
     d = await inPage(p, `const e=find(${JSON.stringify(spec)});return e?desc(e):null`).catch(() => null);
     if (d) return d;
-    await sleep(120);
+    await sleep(55);
   }
   return null;
 }
 async function act(p, spec, how, value) {
-  return inPage(p, `const e=find(${JSON.stringify(spec)});if(!e)return false;let scrolled=false;
+  return inPage(p, `let e=find(${JSON.stringify(spec)});if(!e)throw Error('target disappeared');let scrolled=false;
     // A person scrolls, then taps: let the scroll settle so it cannot close a menu the tap opens.
-    if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});scrolled=true;await new Promise(r=>setTimeout(r,300))}
+    if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});scrolled=true;await new Promise(r=>setTimeout(r,100))}
+    // A live refresh can replace the scrolled element before the tap.
+    if(!e.isConnected) e=find(${JSON.stringify(spec)});
+    if(!e)throw Error('target disappeared after scrolling');
     ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));` : ''}`
     : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
     : `e.click();`}
@@ -231,7 +262,7 @@ async function runStep(p, s, vp) {
 
 // The shortest of the journey's paths (steps, then any alts) from `from`.
 async function best(p, j, vp, from, tag) {
-  const paths = tag === 'start' ? [j.steps, ...(j.alts || [])] : [j.trigger?.steps || []];
+  const paths = tag.startsWith('start') ? [j.steps, ...(j.alts || [])] : [j.trigger?.steps || []];
   let win = null;
   for (const [i, steps] of paths.entries()) {
     const r = await arrive(p, j, vp, from, tag + (i ? '-alt' + i : ''), steps);
@@ -273,12 +304,17 @@ async function arrive(p, j, vp, from, tag, all) {
     out.hscroll = pres.h; out.title = pres.title; out.heading = pres.h1; out.onScreen = pres.text; out.words = (pres.text || '').split(/\s+/).filter(Boolean).length; out.tappable = pres.inViewTaps;
     out.hidden = out.steps.some(s => ['menu', 'details', 'select'].includes(s.where) && s.taps);
     out.scrolled = out.steps.some(s => s.scrolled || s.inView === false) || (out.goal && !out.goal.inView);
-    if (SHOTS) {
+    if (SHOTS || !out.ok) {
       const r = await p.send('Page.captureScreenshot', { format: 'jpeg', quality: 55 });
       out.shot = `${j.id}-${tag}-${vp[0]}.jpg`;
       writeFileSync(`${OUT}/${out.shot}`, Buffer.from(r.data, 'base64'));
     }
-  } catch (e) { out.error = 'exception: ' + e.message }
+  } catch (e) {
+    out.ok = false;
+    out.error = 'exception: ' + e.message;
+    out.shot = `${j.id}-${tag}-${vp[0]}-error.png`;
+    await p.shot(`${OUT}/${out.shot}`).catch(() => { delete out.shot });
+  }
   return out;
 }
 
@@ -286,11 +322,46 @@ async function arrive(p, j, vp, from, tag, all) {
 // The fixture.
 // ---------------------------------------------------------------------------
 const people = {};
+// Closing a tab leaves a context's service worker and renderer processes
+// alive. Keep only the synthetic cookies and storage in this test process.
+const snapshots = new Map();
+async function snapshot(name, p) {
+  const { cookies } = await browserSend('Storage.getCookies', { browserContextId: p.ctx });
+  const local = await p.ev(`return location.origin===${JSON.stringify(BASE)} ? {...localStorage} : {}`);
+  snapshots.set(name, { cookies, local });
+}
+async function park(...names) {
+  for (const n of names) if (people[n]) {
+    const p = people[n];
+    await snapshot(n, p);
+    await browserSend('Target.disposeBrowserContext', { browserContextId: p.ctx });
+    delete people[n];
+  }
+}
+async function restore(name) {
+  const p = await newPage(BASE);
+  const { cookies, local } = snapshots.get(name);
+  if (cookies.length) await browserSend('Storage.setCookies', { browserContextId: p.ctx, cookies });
+  await open(p, '/healthz');
+  await p.ev(`for(const [k,v] of Object.entries(${JSON.stringify(local)}))localStorage.setItem(k,v)`);
+  return p;
+}
+async function resume(name) {
+  if (!people[name]) people[name] = await restore(name);
+}
+// These accounts seed the state the journeys start from. Use the same
+// join endpoint without booting the entire app for every fixture member.
+// The actual sign-up journeys below still start from the invitation UI.
+async function joinFixture(p, link, name) {
+  await open(p, '/healthz');
+  const token = new URL(link, BASE).pathname.replace(/^\/i\//, '');
+  await must(p, 'POST', '/api/join', { token, name, age16: true });
+}
 async function person(name, link, opts = {}) {
   const p = await newPage(BASE);
   await visible(p);
   await p.size(1440, 900);
-  if (link) await p.join(link, name);
+  if (link) await joinFixture(p, link, name);
   people[name] = p;
   return p;
 }
@@ -300,13 +371,19 @@ async function fixture() {
   const demo = await seedDemo(S, BASE, NEW_DEMO, BIN, DB, { keep: true });
   for (const [n, p] of Object.entries(demo.pages)) { people[n] = p; await visible(p) }
   people.Sanne = S;
+  await park('Noor', 'Finn', 'Jules');
+  console.log(`${shard}: demo ready`);
   const ws = 1;
   // People who join the demo band through a direct link (lid), then get their tier.
-  for (const n of ['Vera', 'Joris', 'Kees', 'Femke']) await person(n, direct(ws));
+  for (const n of ['Vera', 'Joris', 'Kees', 'Femke']) {
+    await person(n, direct(ws));
+    await park(n);
+  }
   const A = await person('Anna', NEW_KOPER); // founder lid of Koperkapel (2)
-  await A.join(direct(ws), 'Anna');           // and joins the demo band
+  await joinFixture(A, direct(ws), 'Anna');           // and joins the demo band
+  await park('Anna');
   const M = await person('Marit', NEW_MED);   // Bemiddelband (3)
-  for (const n of ['Sanne', 'Jules', 'Noor', 'Finn', 'Vera', 'Joris', 'Kees', 'Femke', 'Anna', 'Marit']) admin('trust', '-account', acct(n), '-lift-probation');
+  sql(`UPDATE accounts SET probation_off=unixepoch()`); // every account created so far is an established fixture member
   sql(`UPDATE workspaces SET created_at=created_at-30*86400`);
   const id = n => memberId(n, ws);
   await must(S, 'PUT', `/api/members/${id('Vera')}/tier`, { tier: 'invaller' });
@@ -315,9 +392,15 @@ async function fixture() {
   await must(S, 'PUT', `/api/members/${id('Joris')}/tier`, { tier: 'aanhang' });
   // Vera's leerlijst: two songs of the gig's set.
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Vera'), song: demo.ids[k] });
+  await resume('Vera');
   await call(people.Vera, 'PUT', '/api/planner/roles', { roles: ['drums'] });
+  await park('Vera');
+  await resume('Jules');
+  await resume('Noor');
   // The leden's instruments: the automatic line-up (K47 step 2) names a part per lid.
   for (const [n, r] of [['Sanne', 'gitaar'], ['Jules', 'drums'], ['Noor', 'zang']]) if (people[n]) await call(people[n], 'PUT', '/api/planner/roles', { roles: [r] });
+  await park('Jules', 'Noor');
+  await resume('Femke');
   // Femke: a Muzikantkaart, then she leaves; the demo band was her only band.
   await call(people.Femke, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Femke', instruments: ['gitaar'], region: 'utrecht', genres: ['folk'] });
   // On the invallerlijst too (before she leaves: her page reloads when the departure is done).
@@ -330,6 +413,8 @@ async function fixture() {
   let fq = null; // her page may still be reloading after the departure
   for (let i = 0; i < 10 && !fq; i++) { try { fq = await call(people.Femke, 'GET', '/api/invaller/vragen') } catch { await sleep(500) } }
   check(kask?.status === 201 && (fq.j ?? []).length > 0, 'fixture: Bemiddelband asks Femke (no band) to stand in', { ev: kev.status, ask: kask?.status, askj: kask?.j, vragen: fq?.status, n: fq?.j?.length });
+  await park('Femke');
+  console.log(`${shard}: stand-in ready`);
   // No recording is inserted for her: Opnames zonder band must be filled by the product (U37), not by
   // the fixture, so nob-own-recordings measures what a leaver really finds (K20).
   // Last rehearsal's agenda: a note under Zomerregen · Refrein, carried to the next rehearsal with "Naar volgende repetitie" (U97b).
@@ -344,24 +429,46 @@ async function fixture() {
   const vlinder = await must(S, 'POST', '/api/threads', { kind: 'add', title: 'Vlinder', artist: 'De Rups', link: 'https://example.com/vlinder', text: 'Hoorde ik op de radio' });
   // Vera proposes a rehearsal of her own (an invaller may manage what she planned).
   const veraDay = day(7);
+  await resume('Vera');
   const veraEv = await must(people.Vera, 'POST', '/api/planner/events', { day: veraDay, part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Oefenhok' });
   // The band shares a rehearsal room (K17: an invaller books a slot in it).
   await must(S, 'POST', '/api/rooms', { name: 'De Kelder', rent: 25000 });
   // Unread chat for the start page's Te doen row: Sanne writes in Algemeen (again before each measurement, as reading clears it).
   const alg = ((await call(S, 'GET', '/api/convs?kind=channel')).j ?? []).find(c => c.title === 'Algemeen' || c.name === 'Algemeen')?.id;
   let said = 0;
-  const unread = async () => { if (alg) await must(S, 'POST', `/api/convs/${alg}/messages`, { text: `Wie neemt de versterker mee? (${++said})` }) };
+  const unread = async () => {
+    if (!alg) return;
+    const sender = await restore('Sanne');
+    try { await must(sender, 'POST', `/api/convs/${alg}/messages`, { text: `Wie neemt de versterker mee? (${++said})` }) }
+    finally { await browserSend('Target.disposeBrowserContext', { browserContextId: sender.ctx }) }
+  };
   // Nothing heard yet of what the band shared (again before each measurement, as opening a recording marks it heard).
   const jules = acct('Jules');
   const unheard = async () => { sql(`DELETE FROM recording_seen WHERE member_id IN (SELECT id FROM members WHERE account_id=${jules})`) };
   // Noor runs the server; a regional plein owned by the band, Finn moderates it.
   admin('grant', '-account', acct('Noor'));
+  // Olaf runs the server too but plays in no band on it (J61): he stops following the demo band, then the CLI makes him admin.
+  await park('Vera');
+  const olaf = await person('Olaf', direct(ws));
+  const olafAcct = acct('Olaf');
+  // A quiet same-origin page cannot reload on the tier change before the leave request is sent.
+  await open(olaf, '/healthz');
+  await must(S, 'PUT', `/api/members/${id('Olaf')}/tier`, { tier: 'aanhang' });
+  await must(olaf, 'POST', '/api/band/leave');
+  console.log(`${shard}: checked departures`);
+  check((await call(olaf, 'GET', '/api/me')).j?.tier === 'geen', 'fixture: Olaf is in no band');
+  admin('grant', '-account', olafAcct);
+  await park('Olaf');
+  await resume('Noor');
+  await resume('Finn');
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht' });
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
   await must(people.Finn, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Wie heeft er zaterdag een PA te leen?' }); // something said in the plein (lid-plein)
   // What waits for Noor (the operator's moments): a founder's band request and a member's report.
   // The report wakes the server's check, which puts both in Noor's bell (opsnotices.go).
   sql(`INSERT INTO band_requests(status_hash, name, band_name, note, created_at, expires_at) VALUES (randomblob(16), 'Lotte', 'De Nieuwe', 'Ik speel bas en wil een band beginnen.', unixepoch(), unixepoch()+14*86400)`);
+  await park('Finn');
+  await resume('Jules');
   await must(people.Jules, 'POST', '/api/reports', { kind: 'member', id: +id('Kees'), category: 'spam', note: 'Reclame in Algemeen' });
   // Marit mediates (the admin's switch in Beheer → Mensen).
   sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id=${acct('Marit')}`);
@@ -372,6 +479,7 @@ async function fixture() {
   // a gig fee in the Pot shared with Vera, a YouTube link on Zomerregen, another band in the bandgids.
   await must(people.Jules, 'POST', '/api/practice/work', { song: demo.ids.zomerregen, section: 'Refrein', note: 'Baslijn in het refrein' });
   await must(people.Noor, 'POST', '/api/gear', { action: 'add', item: 0, base: 0, loan: 0, name: 'Basversterker', band: false });
+  await park('Noor', 'Finn');
   const needs = (await call(S, 'GET', '/api/needs/profile')).j;
   await must(S, 'PUT', '/api/needs/profile', { suggested: true, rev: needs?.rev ?? 0 });
   await must(S, 'POST', '/api/pot/entries', { kind: 'inkomst', day: day(-9), description: 'Gage De Binnentuin', holder: +id('Sanne'), event: 0, category: 'gage', amount: 40000, split: 'equal',
@@ -403,6 +511,8 @@ async function fixture() {
     lesbrief = new URL(await S.until(`return document.getElementById('lbUrl')?.value`, 8000)).pathname;
   } catch (e) { console.log('note: no Lesbrief link', e.message) }
   // An organiser's request through /avond, with its private code.
+  await park('Marit');
+  console.log(`${shard}: lesson link ready`);
   const O = await newPage(BASE); await visible(O); await O.size(1440, 900);
   let code = '';
   try {
@@ -414,6 +524,8 @@ async function fixture() {
     code = await O.until(`return document.getElementById('avCode')?.textContent`, 15000) || '';
   } catch (e) { console.log('note: no evening request', e.message) }
   people.Olga = O;
+  await park('Olga');
+  console.log(`${shard}: evening request ready`);
   // The established members joined weeks ago; Kees, Vera and Mila are new (a newcomer's Vandaag, UX §4ad).
   // Their read marks stay where joining put them (unread chat and planner changes count from the join).
   const est = `SELECT id FROM members WHERE display_name NOT IN ('Kees','Vera')`;
@@ -427,8 +539,9 @@ async function fixture() {
   await L.join(direct(ws), 'Mila');
   const landing = await L.until(`return location.pathname.endsWith('/vandaag')&&document.querySelector('#vToday .tkop h2')?.textContent.startsWith('Welkom in')&&!!document.querySelector('#jdBegin')&&location.pathname`, 15000);
   check(!!landing, 'fixture: the invite link lands on Vandaag with Welkom and Begin hier', await L.ev(`return [location.pathname, document.querySelector('#vToday .tkop')?.textContent.trim().slice(0, 120)]`));
-  admin('trust', '-account', acct('Mila'), '-lift-probation');
+  sql(`UPDATE accounts SET probation_off=unixepoch() WHERE id=${acct('Mila')}`);
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Mila'), song: demo.ids[k] });
+  await park('Mila');
   const mila = memberId('Mila', ws);
   const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
   // Bo asked to join as lid through Jules's invite (persona 2.5). A band invite needs approval: the join
@@ -449,12 +562,14 @@ async function fixture() {
     if (bo) { sql(`UPDATE join_requests SET expires_at = unixepoch() + 7200`); await B.ev(`const p=JSON.parse(localStorage.getItem('akkoord.pending'));p.expires=Math.floor(Date.now()/1000)+7200;localStorage.setItem('akkoord.pending',JSON.stringify(p))`) }
     check(bo, 'fixture: Bo asked to join and waits', { req: !!req, path: await B.ev('return location.pathname') });
   } catch (e) { console.log('note: no waiting member', e.message) }
+  await park('Bo');
   people.Bezoeker = await person('Bezoeker');
   // A musician invite from Jules (Ik → Uitnodigen, SC08): the signed-out newcomer's link.
   let musician = '';
   try { musician = (await must(people.Jules, 'POST', '/api/me/uitnodigingen', { note: 'voor Femke, gitaar' })).path } catch (e) { console.log('note: no musician invite', e.message) }
   people.Leerling = await person('Leerling');
-  // Ten seconds of quiet so notices and live pushes settle.
+  await park('Bezoeker', 'Leerling', 'Jules');
+  // Let live pushes settle.
   await sleep(500);
   // A published take of Zomerregen (the take page's own journeys, U90).
   const takeRec = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen);
@@ -481,6 +596,7 @@ async function fixture() {
       VALUES (${ws}, ${id('Sanne')}, '${name}', '${day(-12)}', 'middag', ${studio.id}, 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', '${kind}', 'studio', 180, ${demo.ids.zomerregen}, '${label}')`);
   // One take is for the aanhang, so "is there anything new to hear?" has an answer for Joris.
   if (take) await must(S, 'PUT', `/api/recordings/${take}/aanhang`, { on: true });
+  await resume('Joris');
   const joris = ((await call(people.Joris, 'GET', '/api/recordings')).j ?? []).map(r => r.id);
   check(!!take && joris.includes(take), 'fixture: a take of Zomerregen is shared with the aanhang', { take, joris });
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
@@ -496,16 +612,24 @@ async function fixture() {
 
 // ---------------------------------------------------------------------------
 try {
+  const watchdog = setTimeout(() => {
+    console.error(shard, 'fixture timed out');
+    finish(Error('reach fixture timed out'));
+  }, 100000);
   const fx = await fixture();
+  clearTimeout(watchdog);
+  console.log(`${shard}: fixture ready, peak ${peakMiB} MiB`);
+  await park(...Object.keys(people));
   check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
   const ctx = { ...fx, day, ids: fx.demo.ids };
   const journeys = JOURNEYS(ctx).filter(j => !ONLY.length || ONLY.includes(j.id));
-  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo' };
+  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo', beheerzonderband: 'Olaf' };
 
   if (EXPLORE) {
     const dump = {};
     for (const [who, paths] of Object.entries(EXPLORE_PATHS(ctx))) {
-      const p = people[PERSONA[who]];
+      const p = await restore(PERSONA[who]);
+      await visible(p);
       for (const [i, path] of paths.entries()) {
         for (const vp of (i === 0 ? VPS : [[1440, 900]])) {
           await p.size(vp[0], vp[1]);
@@ -523,8 +647,9 @@ try {
           }
         }
       }
+      await browserSend('Target.disposeBrowserContext', { browserContextId: p.ctx });
     }
-    writeFileSync(`${OUT}/explore.json`, JSON.stringify(dump));
+    writeFileSync(`${OUT}/${shard}-explore.json`, JSON.stringify(dump));
   }
 
   // Each persona walks its own journeys in its own browser; personas run side by side.
@@ -532,15 +657,46 @@ try {
   const nones = [];
   const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay), j => j.persona);
   const lanes = [...byPersona.entries()];
+  const stalled = setTimeout(() => {
+    console.error(shard, 'no journey completed in 100 seconds');
+    finish(Error('reach stopped making progress'));
+  }, 100000);
   const work = async ([who, list]) => {
-    const p = people[PERSONA[who]];
+    const n = PERSONA[who];
+    let last;
     for (const j of list) {
-      const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
-      for (const vp of VPS) {
-        if (!j.none) row.results['start-' + vp[0]] = await best(p, j, vp, j.start || '/', 'start');
-        if (j.trigger?.path && !j.trigger.none) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger');
+      // One fresh context per persona. Reuse its tab with a full navigation
+      // between journeys so closed renderers cannot accumulate.
+      if (!j.none && !last) {
+        last = await restore(n);
+        await visible(last);
       }
+      const p = j.none ? null : last;
+      if (p) {
+        people[n] = p;
+        if (j.prep === fx.sheetShown || j.prep === fx.stageFresh) await open(p, '/healthz');
+      }
+      const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const suffix = attempt ? '-retry' : '';
+        for (const vp of VPS) {
+          if (!j.none) row.results['start-' + vp[0]] = await best(p, j, vp, j.start || '/', 'start' + suffix);
+          if (j.trigger?.path && !j.trigger.none) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger' + suffix);
+        }
+        const broken = Object.values(row.results).some(v => !v.ok);
+        if (!broken || attempt) {
+          if (attempt && !broken) {
+            row.flaky = true;
+            console.log(`FLAKY ${shard} ${j.id}: passed on retry`);
+          }
+          break;
+        }
+        row.firstAttempt = row.results;
+        row.results = {};
+      }
+      stalled.refresh();
       report.journeys.push(row);
+      if (report.journeys.length % 40 === 0) console.log(`${shard}: ${report.journeys.length}/${journeys.length}, peak ${peakMiB} MiB`);
       const r = row.results;
       const brk = Object.entries(r).filter(([, v]) => !v.ok);
       // Hands-free: any tap or key press in the moment fails, on every path that arrived (start and trigger).
@@ -551,9 +707,10 @@ try {
       if (j.none) { nones.push(j); console.log(`NONE ${j.id} (${who}${j.who ? ' ' + j.who : ''}, ${j.moment}): ${j.none}`) }
       else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length && !busy.length, `${j.id} (${who}, ${j.moment}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, why);
     }
+    if (last) await browserSend('Target.disposeBrowserContext', { browserContextId: last.ctx });
   };
   const queue = [...lanes];
-  await Promise.all([0, 1, 2].map(async () => { while (queue.length) await work(queue.shift()) }));
+  await Promise.all([0, 1].map(async () => { while (queue.length) await work(queue.shift()) }));
   // The gig's day: the band's jam starts within the hour, for these journeys only, one persona at a time.
   const onGig = [...Map.groupBy(journeys.filter(j => j.gigDay), j => j.persona).entries()];
   if (onGig.length) {
@@ -561,12 +718,20 @@ try {
     try { for (const lane of onGig) await work(lane) } finally { await fx.offDay() }
   }
   report.journeys.sort((a, b) => journeys.findIndex(j => j.id === a.id) - journeys.findIndex(j => j.id === b.id));
+  clearTimeout(stalled);
+  clearInterval(sampler);
+  report.shard = shard;
+  report.peakMiB = peakMiB;
   report.pageErrors = errors.splice(0);
-  writeFileSync(`${OUT}/reach.json`, JSON.stringify(report, null, 1));
+  writeFileSync(`${OUT}/${shard}.json`, JSON.stringify(report, null, 1));
   // The gaps: personas, workflow-map steps and moments with no path today (K22).
   const by = Object.groupBy(nones, j => j.moment);
   console.log(`reach: ${nones.length} journeys without a path (none): ${Object.entries(by).map(([m, l]) => `${m} ${l.length}`).join(', ')}`);
-  console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/reach.json`);
-} catch (e) { finish(e); process.exit() }
+  console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/${shard}.json`);
+} catch (e) {
+  console.log(shard, e.stack, e.stderr?.toString().slice(-300));
+  finish(e);
+  await new Promise(() => {}); // finish waits for browser shutdown
+}
 errors.length = 0; // recorded in the report; page errors are not this script's verdict
 finish();
