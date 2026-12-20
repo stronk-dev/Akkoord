@@ -14,7 +14,7 @@ export interface OvTake extends GTake { id: number; chapter: string; by: string;
 export interface OvSong { id: number; title: string; status?: string; takes: OvTake[]; last: string }
 export interface OvLoose { id: number; name: string; day: string; by: string; duration: number; origin: string; take: boolean; mine: boolean; unread?: boolean; event?: number }
 /** An evening's whole recording (the source of its takes). pieces: its chapters (0: not cut yet); edit: this member may cut it. */
-export interface OvWhole { id: number; night: string; name: string; day: string; by: string; duration: number; pieces: number; edit: boolean; mine: boolean; event?: number; shared: boolean; unread?: boolean }
+export interface OvWhole { id: number; night: string; failed?: boolean; sample?: boolean; name: string; day: string; by: string; duration: number; pieces: number; edit: boolean; mine: boolean; event?: number; shared: boolean; unread?: boolean }
 export type OverviewScope = 'songs' | 'whole' | 'loose';
 export interface OverviewRequest { q: string; scope: OverviewScope; limit: number; offset: number; current(): boolean }
 export interface Overview { counts?: Record<OverviewScope, number>; scope?: OverviewScope; songs: OvSong[]; loose: OvLoose[]; wholes?: OvWhole[]; lid: boolean; /** every recording the member can see (0: Opnames is empty) */ total?: number;
@@ -67,7 +67,7 @@ function wholeHtml(w: OvWhole): string {
   const eve = w.event ? `<a class="btn sm" href="${afspraakPath(w.event, 'erna')}" data-tip="De avond: wat er gespeeld is, de takes en het afronden" aria-label="De avond">${icon('calendar')}<span class="lbl"> De avond</span></a>` : '';
   return `<div class="rs-lrow rs-wrow" data-whole="${w.id}">
       <button class="sm rl-play" data-lplay="${w.id}" aria-label="Afspelen" data-tip="De hele opname afspelen">${icon('play')}</button>
-      <span class="rs-li"><a class="rs-ln" href="/opnames/${w.id}" data-wopen="${w.id}">${esc(w.name || 'Opname')}</a> ${state}<span class="small rs-lm">${esc([dayFmt(w.day), w.duration ? clock(w.duration) : '', w.mine ? 'van jou' : `van ${w.by}`, w.shared ? '' : 'alleen jij'].filter(Boolean).join(' · '))}</span>${w.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</span>
+      <span class="rs-li"><a class="rs-ln" href="/opnames/${w.id}" data-wopen="${w.id}">${esc(w.name || 'Opname')}</a> ${state}${w.failed ? ' <span class="rbadge warn" data-work="failed" data-tip="Open de opname om de verwerking opnieuw te proberen.">Mislukt</span>' : ''}${w.sample ? ' <span class="rbadge smpb">Voorbeeld</span>' : ''}<span class="small rs-lm">${esc([dayFmt(w.day), w.duration ? clock(w.duration) : '', w.mine ? 'van jou' : `van ${w.by}`, w.shared ? '' : 'alleen jij'].filter(Boolean).join(' · '))}</span>${w.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</span>
       <span class="rs-la">${act}${session}${eve}</span>
     </div>`;
 }
@@ -92,7 +92,7 @@ function looseHtml(ov: Overview, q: string): string {
     ${ls.map(l => `<div class="rs-lrow" data-loose="${l.id}">
       <button class="sm rl-play" data-lplay="${l.id}" aria-label="Afspelen" data-tip="Afspelen">${icon('play')}</button>
       <span class="rs-li"><a class="rs-ln" href="/opnames/${l.id}" data-tip="Openen: luisteren, reageren, delen">${esc(l.name || 'Opname')}</a> <span class="small rs-lm">${esc([`${ORIGIN_NL[l.origin] ?? 'Opname'} van ${l.mine ? 'jou' : l.by}`, dayFmt(l.day), l.duration ? clock(l.duration) : ''].filter(Boolean).join(' · '))}</span>${l.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</span>
-      <span class="rs-la">${l.event ? `<a class="btn sm" href="${afspraakPath(l.event, 'erna')}" data-tip="De avond waar dit stuk vandaan komt" aria-label="De avond">${icon('calendar')}<span class="lbl"> De avond</span></a>` : ''}<button class="sm" data-lsong="${l.id}" data-tip="Hoort het toch bij een liedje? Kies welk (hoeft niet)">${icon('link')} Bij een liedje</button>${ov.lid && !l.take && l.mine ? `<button class="sm" data-lprop="${l.id}" data-tip="Maak er een suggestie van: de band stemt in Overleg (Kiezen), de opname gaat mee">${icon('bulb')} Voorstellen</button>` : ''}</span>
+      <span class="rs-la">${l.event ? `<a class="btn sm" href="${afspraakPath(l.event, 'erna')}" data-tip="De avond waar dit stuk vandaan komt" aria-label="De avond">${icon('calendar')}<span class="lbl"> De avond</span></a>` : ''}${l.mine && l.take ? `<button class="sm" data-lrename="${l.id}" aria-label="Naam wijzigen: ${esc(l.name)}" data-tip="Naam wijzigen">${icon('pencil')}</button>` : ''}<button class="sm" data-lsong="${l.id}" data-tip="Hoort het toch bij een liedje? Kies welk (hoeft niet)">${icon('link')} Bij een liedje</button>${ov.lid && !l.take && l.mine ? `<button class="sm" data-lprop="${l.id}" data-tip="Maak er een suggestie van: de band stemt in Overleg (Kiezen), de opname gaat mee">${icon('bulb')} Voorstellen</button>` : ''}</span>
     </div>`).join('')}</section>`;
 }
 
@@ -121,7 +121,8 @@ export function songsTabHtml(ov: Overview, q: string, width: number, phone: bool
   const empty = !songs.length && !(ov.counts && (ov.counts.whole || ov.counts.loose)) ? `<div class="rl-empty"><p>${q.trim() ? (month ? 'Geen takes in die maand bij een liedje dat zo heet.' : 'Geen liedje met opnames dat zo heet.') : 'Nog geen takes bij een liedje. Deel een hele opname op (hierboven, of bij de avond in <a href="/agenda/geweest">Agenda → Geweest</a>), of voeg een opname toe met <b>Toevoegen</b>.'}</p></div>` : '';
   const hint = month && songs.length ? `<p class="small rs-hint">${icon('search')} Gemarkeerd: de takes uit die maand. Tik een liedje om ze te horen.</p>` : '';
   const head = songs.length ? `<div class="rs-songsh"><h3 class="rs-h">${icon('note')} Per liedje</h3>${legendSvg(legend)}</div>` : '';
-  return `${wholesHtml(ov, q)}${looseHtml(ov, q)}${hint}${head}<div class="rs-rows${phone ? ' phone' : ''}">${rows}</div>${empty}`;
+  const shortcuts = wholesHtml(ov, q) + looseHtml(ov, q);
+  return `${shortcuts ? `<div class="rs-preview">${shortcuts}</div>` : ''}${hint}${head}<div class="rs-rows${phone ? ' phone' : ''}">${rows}</div>${empty}`;
 }
 
 function songLine(s: OvSong, width: number, phone: boolean, hi?: Set<string>): string {
@@ -179,6 +180,16 @@ export const RECSONGS_CSS = `
 .rs-st::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mut)}
 .rs-st.st-suggestie::before{background:#d9a400}.rs-st.st-oefenen::before{background:var(--sup)}.rs-st.st-klaar::before{background:var(--ok)}
 .rs-new{width:8px;height:8px;border-radius:50%;background:var(--acc);display:inline-block}
+.rs-preview .rs-sec{margin:0 2px;padding:2px 6px;border:0;border-radius:0;background:transparent}
+.rs-preview .rs-lnote,.rs-preview .rs-sec h3{display:none}
+.rs-preview .rs-lrow{grid-template-columns:44px minmax(0,1fr) auto}
+.rs-preview .rl-play{width:44px;min-height:44px}
+.rs-preview .rs-la .sm,.rs-preview .rs-la .btn{min-height:44px}
+@media (max-width:640px){
+  .rs-loose .rs-li,.rs-loose .rs-la{grid-column:2/-1}
+  .rs-loose .rs-la{justify-content:flex-start}
+  .rs-preview .rs-lm{font-size:12px}
+}
 .rs-gl{display:block;height:46px;min-width:0}.rs-rows:not(.phone) .rs-gl{width:clamp(160px,24vw,340px)}
 .rs-scope,.rs-pages{display:flex;align-items:stretch;gap:4px;padding:4px 2px}
 .rs-scope button,.rs-pages button{min-height:44px;white-space:normal;line-height:1.2;padding:4px 6px}
