@@ -80,8 +80,8 @@ type Plein struct {
 	Manager   bool   `json:"manager,omitempty"`   // may choose the moderators
 	// An open plein with no remaining moderators needs admin attention.
 	Orphan    bool   `json:"orphan,omitempty"`
-	OrphanWhy string `json:"orphan_why,omitempty"` // rust | pauze | weg | vertrokken
-	// A hand-over offered to someone of another band: shown to the
+	OrphanWhy string `json:"orphan_why,omitempty"`
+	// A hand-over offered to another participant: shown to the
 	// moderators and the one it is offered to.
 	OfferTo   string `json:"offer_to,omitempty"` // "Naam · Band"
 	OfferBy   string `json:"offer_by,omitempty"`
@@ -139,7 +139,7 @@ func (s *Store) CreatePlein(ctx context.Context, a Actor, in PleinIn, owner int6
 		if state == PleinOpen && in.First != 0 {
 			mod = in.First
 		} else if state == PleinProposed && !Full(by.Tier) {
-			if err := tx.QueryRowContext(ctx, "SELECT profile FROM forum_people WHERE person=? AND profile<0", by.Account).Scan(&mod); err != nil {
+			if err := tx.QueryRowContext(ctx, "SELECT profile FROM forum_people WHERE person=? AND (profile<0 OR profile=?) ORDER BY profile LIMIT 1", by.Account, by.ID).Scan(&mod); err != nil {
 				return ErrPlein
 			}
 		} else if by.Workspace.ID != owner || mod == 0 {

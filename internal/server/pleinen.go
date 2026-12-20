@@ -967,7 +967,7 @@ func (s *server) editPlein(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	who := store.Actor{Account: m.Account, Name: m.DisplayName + " · " + m.Workspace.Name}
+	who := store.Actor{Account: m.Account, Name: store.PairLabel(m)}
 	p, err := s.st.EditPlein(ctx, who, id, in, "", false)
 	if errors.Is(err, store.ErrPlein) {
 		writeErr(w, http.StatusBadRequest, "title, kind and audience required")
