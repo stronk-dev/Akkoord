@@ -17,6 +17,7 @@ What bands see in the app is not listed here.
 - New musicians can post their availability, answer recruitment posts, save searches and join the stand-in list from day one. Scene tracks the first steps. Approved bands and bands with an established member can recruit immediately.
 - Beheer → Mensen → Keten shows invitation branches and their moderation history. Admins can pause and resume invitations, set a personal limit or freeze a branch after reviewing the affected accounts.
 - Scene events moved to `/scene/spelen` with `/scene/agenda` retained as an alias. The agenda and event APIs omit attendance totals and filter names by active profile, including in jam song suggestions and line-ups.
+- Instrument suggestions in the card editor and stand-in list follow the band profile. They never publish a card or enable a switch.
 
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
 

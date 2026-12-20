@@ -2,7 +2,7 @@
 
 import { useInstrument } from '../music/instrument.ts';
 import { byId, gripId } from '../music/instruments.ts';
-import { instrumentFor, type PartLite, type Playing } from './instrumentfor.ts';
+import { instrumentFor, profileInstruments, type PartLite, type Playing } from './instrumentfor.ts';
 import { icon } from './icons.ts';
 import { effective, type Doc } from './prefsync.ts';
 
@@ -228,9 +228,15 @@ export const settings: Settings = layered();
 
 // ---------- the instrument I play (J57): the song's part, my band, my account ----------
 let songParts: readonly PartLite[] | null = null;
+function instrumentProfile() {
+  return { band: bandOver.instrument as string | undefined, usual: app.me?.usual,
+    account: (device.instrument ?? account.instrument) as string | undefined };
+}
+export const suggestedInstruments = () => profileInstruments(instrumentProfile());
 /** The instrument I play now: in the open song (its Bezetting), else this band's, else the account's (instrumentfor.ts). */
 export function playing(parts: readonly PartLite[] | null = songParts): Playing {
-  return instrumentFor(app.me?.id ?? 0, parts, { band: bandOver.instrument as string | undefined, usual: app.me?.usual, account: (device.instrument ?? account.instrument ?? DEFAULTS.instrument) as string });
+  const profile = instrumentProfile();
+  return instrumentFor(app.me?.id ?? 0, parts, { ...profile, account: profile.account ?? DEFAULTS.instrument });
 }
 /** Grips go with the instrument: one without (zang, sax, drums) shows none on the sheet. */
 export const sheetGrips = (p: Playing = playing()) => !p.inst || !!p.inst.grip;
@@ -355,6 +361,7 @@ type Ev = 'setcue' | 'destination' | 'me' | 'settings' | 'route' | 'profile' | '
 const subs: Record<string, Array<() => void>> = {};
 export const on = (e: Ev, f: () => void) => { (subs[e] ||= []).push(f) };
 export const emit = (e: Ev) => { for (const f of subs[e] || []) f() };
+on('profile', applyInst);
 
 // ---------- toast ----------
 let toastT = 0;
