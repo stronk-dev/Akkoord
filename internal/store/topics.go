@@ -95,7 +95,8 @@ func (s *Store) StartTopic(ctx context.Context, m Member, id int64, title, body,
 		return 0, ErrConflict
 	}
 	limit := 5
-	if s.ProbationUntil(ctx, m.Account) > 0 {
+	newHere := s.ProbationUntil(ctx, m.Account) > 0
+	if newHere {
 		limit = 2
 	}
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
@@ -123,6 +124,9 @@ func (s *Store) StartTopic(ctx context.Context, m Member, id int64, title, body,
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO messages(conversation_id,author_id,author_account,author_label,body,created_at,updated_at)
    VALUES(?,?,?,?,?,?,?)`, conv, nullable(m.ID), m.Account, m.DisplayName, body, at, at)
+		if err == nil && newHere {
+			return scheduleFirstTopic(ctx, tx, conv, m.Account, now)
+		}
 		return err
 	})
 	return conv, err
