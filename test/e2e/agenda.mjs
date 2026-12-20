@@ -62,7 +62,11 @@ try {
 
   // ---------- the visitor: /uitagenda ----------
   await plain(V, '/uitagenda');
-  check(await V.ev(`return !document.querySelector('form, [href^="/aanvragen"], [href^="/i/"]')`), 'a visitor cannot send requests to a band from the public agenda');
+  check(await V.ev(`return !document.querySelector('form, .month [href^="/aanvragen"], [href^="/i/"]')`), 'a visitor cannot send requests to a band from the public agenda');
+  check(await V.ev(`const links=[...document.querySelectorAll('[href^="/aanvragen"]')];
+    return links.length===2 && links.every(a=>a.closest('section.sub')) &&
+      ['/aanvragen','/aanvragen?muzikant=1'].every(path=>links.some(a=>a.getAttribute('href')===path))`),
+    'the public agenda offers only the two general requests for the admin');
   const card = `#e${ev.id}`;
   check(await V.ev(`return !!document.querySelector('${card}')`), 'visitor: the jam is on /uitagenda');
   const txt = await V.ev(`return document.querySelector('${card}').textContent`);
