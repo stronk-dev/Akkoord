@@ -310,7 +310,7 @@ try {
   // Only an Openbaar gig (band leader, 20 Dec 2026, J38): a bevestigd gig that is not
   // Openbaar is listed but off, with one line why and the way to make it Openbaar.
   so = await shareOpts();
-  const offRow = await S.ev(`const r=[...document.querySelectorAll('.cvshare .shopt.shoff')].find(o=>/^Optreden .*\(promo\)/.test(o.textContent.trim()));return r&&{text:r.textContent.replace(/\s+/g,' '),button:r.tagName==='BUTTON',link:r.querySelector('a[data-openbaar]')?.getAttribute('href')}`);
+  const offRow = await S.ev(`const r=[...document.querySelectorAll('.cvshare .shopt.shoff')].find(o=>/^Optreden .*\\(promo\\)/.test(o.textContent.trim()));return r&&{text:r.textContent.replace(/\\s+/g,' '),button:r.tagName==='BUTTON',link:r.querySelector('a[data-openbaar]')?.getAttribute('href')}`);
   check(offRow && !offRow.button && /Alleen openbare optredens/.test(offRow.text) && offRow.link === '/band/bandpagina#bpGigsBlk', 'promo: a gig that is not Openbaar is shown off, with why and "Openbaar maken"', offRow);
   check(!(await S.ev(`return [...document.querySelectorAll('.cvshare button.shopt')].some(o=>/^Optreden/.test(o.textContent.trim()))`)), 'promo: it cannot be picked');
   const refused = await call(S, 'POST', `/api/convs/${utrecht.conv}/messages`, { text: 'x', card: { kind: 'event', id: gig.id } });
