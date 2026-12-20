@@ -7,7 +7,21 @@ export const PARTS: Part[] = ['middag', 'avond'];
 export const ANSWERS: Answer[] = ['kan', 'misschien', 'niet'];
 export const SUGGESTED_ROLES = ['zang', 'gitaar', 'bas', 'drums', 'toetsen'];
 
-export interface QMember { id: number; name: string; roles: string[] }
+/** tier: 'invaller' marks a stand-in; anything else (or none) is a lid. */
+export interface QMember { id: number; name: string; roles: string[]; tier?: string }
+
+/** What a free-text instrument (a card, a planner role, a jam) means in the
+ *  invallerlijst; also how a found substitute's instrument meets a role. */
+const ALIAS: Record<string, string[]> = {
+  bas: ['basgitaar', 'contrabas'], bassist: ['basgitaar'], 'bas gitaar': ['basgitaar'], drum: ['drums'], drummer: ['drums'], slagwerk: ['drums', 'percussie'],
+  toetsen: ['toetsen', 'piano', 'orgel'], keys: ['toetsen'], keyboard: ['toetsen'], piano: ['piano', 'toetsen'], zang: ['zang', 'tweede stem'], zanger: ['zang'], zangeres: ['zang'],
+  vocals: ['zang'], sax: ['saxofoon'], blazers: ['trompet', 'trombone', 'saxofoon', 'klarinet', 'dwarsfluit'], fluit: ['dwarsfluit'], gitarist: ['gitaar'], guitar: ['gitaar'],
+};
+export function listOf(word: string, list: string[]): string[] {
+  const w = word.toLowerCase().trim();
+  if (list.includes(w)) return [w];
+  return (ALIAS[w] ?? []).filter(x => list.includes(x));
+}
 
 /** Tapping a cell: no answer → kan → misschien → kan niet → no answer. */
 export function nextAnswer(a: Answer | undefined): Answer | undefined {
@@ -24,8 +38,11 @@ export interface Coverage {
   maybe: number;
   no: number;
   open: number; // no answer yet
-  /** Quorum: every required role is covered by someone who can (or, with no
-   *  required roles, every member can). */
+  /** Compleet. With required roles: each is covered by someone who can (or
+   *  a substitute found for it). Without: every lid can or is replaced, one
+   *  for one, by an invaller who can or a found substitute who plays what
+   *  they play, and no invaller asked for the date still owes an answer.
+   *  An invaller nobody asked is never waited for (asked.go). */
   green: boolean;
   /** 0..1 for shading: "misschien" counts as half. */
   level: number;
@@ -33,23 +50,49 @@ export interface Coverage {
   missing: string[];
   /** Missing roles that someone who answered "misschien" plays. */
   maybeCovers: string[];
+  /** Without required roles: the leden not covered, and asked invallers without an answer. */
+  absent: QMember[];
+  /** Without required roles: leden who cannot (yet), replaced by a stand-in who can. */
+  replaced: QMember[];
+  /** Everyone counted: leden, asked invallers, and invallers who answered. */
   by: { kan: QMember[]; misschien: QMember[]; niet: QMember[]; geen: QMember[] };
 }
+/** For one date: the invallers asked for it and the instruments of substitutes found. */
+export interface Asks { asked?: Iterable<number>; subs?: string[] }
 
 const norm = (r: string) => r.trim().toLowerCase();
+const meets = (role: string, inst: string) => role === inst || listOf(role, [inst]).length > 0 || listOf(inst, [role]).length > 0;
 
-export function coverage(members: QMember[], answerOf: (id: number) => Answer | undefined, required: string[]): Coverage {
+export function coverage(members: QMember[], answerOf: (id: number) => Answer | undefined, required: string[], asks: Asks = {}): Coverage {
+  const asked = new Set(asks.asked ?? []), subs = (asks.subs ?? []).map(norm).filter(Boolean);
+  const expected = (m: QMember) => m.tier !== 'invaller' || asked.has(m.id);
   const by: Coverage['by'] = { kan: [], misschien: [], niet: [], geen: [] };
-  for (const m of members) by[answerOf(m.id) ?? 'geen'].push(m);
+  for (const m of members) {
+    const a = answerOf(m.id);
+    if (a || expected(m)) by[a ?? 'geen'].push(m);
+  }
   const plays = (ms: QMember[], role: string) => ms.some(m => m.roles.some(r => norm(r) === role));
+  const covers = (role: string) => plays(by.kan, role) || subs.some(i => meets(role, i));
   const req = [...new Set(required.map(norm).filter(Boolean))];
-  const covered = req.filter(r => plays(by.kan, r)), missing = req.filter(r => !plays(by.kan, r));
-  const total = members.length, can = by.kan.length, maybe = by.misschien.length;
+  const covered = req.filter(covers), missing = req.filter(r => !covers(r));
+  // One stand-in (an invaller who can, or a found substitute) replaces one lid.
+  const pool: string[][] = [...by.kan.filter(m => m.tier === 'invaller').map(m => m.roles.map(norm)), ...subs.map(i => [i])];
+  const absent: QMember[] = [], replaced: QMember[] = [];
+  if (!req.length) {
+    for (const m of members) {
+      if (m.tier === 'invaller') { if (asked.has(m.id) && !answerOf(m.id)) absent.push(m); continue }
+      if (answerOf(m.id) === 'kan') continue;
+      const i = pool.findIndex(rs => m.roles.some(r => rs.some(x => meets(norm(r), x))));
+      if (i < 0) absent.push(m);
+      else { pool.splice(i, 1); replaced.push(m) }
+    }
+  }
+  const total = by.kan.length + by.misschien.length + by.niet.length + by.geen.length, can = by.kan.length, maybe = by.misschien.length;
   return {
     total, can, maybe, no: by.niet.length, open: by.geen.length,
-    green: total > 0 && (req.length ? missing.length === 0 : can === total),
+    green: total > 0 && (req.length ? missing.length === 0 : members.some(m => m.tier !== 'invaller') && absent.length === 0),
     level: total ? Math.min(1, (can + maybe / 2) / total) : 0,
-    covered, missing, maybeCovers: missing.filter(r => plays(by.misschien, r)), by,
+    covered, missing, maybeCovers: missing.filter(r => plays(by.misschien, r)), absent, replaced, by,
   };
 }
 

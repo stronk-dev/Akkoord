@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -178,5 +179,49 @@ func TestJudgePrivacyAndPublication(t *testing.T) {
 	var n int
 	if err := f.st.DB.QueryRow("SELECT count(*) FROM take_ratings WHERE take_key=?", x.Key).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("orphaned ratings %d: %v", n, err)
+	}
+}
+
+// Afronden lists the takes this member still has to rate, on the session
+// page and on Vandaag alike (wrapup.ts), from the same queue as Beoordelen.
+func TestJudgeOpensAfronden(t *testing.T) {
+	f := newTakeFixture(t)
+	for _, i := range []int{1, 2} {
+		f.chapter(i)["song"] = f.song
+	}
+	f.save(t)
+	want(t, f.a.do("POST", f.path+"/share", map[string]bool{"band": true}, nil), 200)
+	q := readJudge(t, f.b, 3)
+	night := q.Takes[0].Night
+	row := func() store.NightIndexRow {
+		t.Helper()
+		var page store.NightIndexPage
+		want(t, f.b.do("GET", "/api/sessions?offset=0&limit=1&key="+night, nil, &page), 200)
+		if len(page.Past) != 1 {
+			t.Fatalf("night %s not found: %+v", night, page)
+		}
+		return page.Past[0]
+	}
+	if r := row(); r.Judge != 3 || r.Rated != 0 || len(r.Open) == 0 || r.Open[0] != "takes" {
+		t.Fatalf("unrated takes should open Afronden: %+v", r)
+	}
+	// "Nog open" on Sessies uses the same definition: the night is listed.
+	openNights := func() []store.NightIndexRow {
+		t.Helper()
+		var page store.NightIndexPage
+		want(t, f.b.do("GET", "/api/sessions?open=1&offset=0&limit=20", nil, &page), 200)
+		return page.Past
+	}
+	if !slices.ContainsFunc(openNights(), func(r store.NightIndexRow) bool { return r.Key == night && r.Open[0] == "takes" }) {
+		t.Fatalf("Nog open misses the night with takes to rate: %+v", openNights())
+	}
+	for _, x := range q.Takes {
+		want(t, f.b.do("PUT", judgeURL, map[string]any{"key": x.Key, "rating": 2, "rev": 0}, nil), 200)
+	}
+	if r := row(); r.Judge != 3 || r.Rated != 3 || slices.Contains(r.Open, "takes") {
+		t.Fatalf("rated takes still open: %+v", r)
+	}
+	if r := row(); len(r.Open) == 0 && slices.ContainsFunc(openNights(), func(x store.NightIndexRow) bool { return x.Key == night }) {
+		t.Fatalf("a finished night stays under Nog open: %+v", r)
 	}
 }

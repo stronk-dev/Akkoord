@@ -5,8 +5,10 @@ import { reminderButton, sendReminder } from './reminders.ts';
 import { discuss, refreshTalk } from './overleg.ts';
 import { eventPath } from './destinations.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
-// avond) whether they can; a part turns green when every required role is
-// covered by someone who can. Rehearsals and gigs are planned on a part and
+// avond) whether they can; a part turns green (Compleet) when every required
+// role is covered by someone who can, or without required roles when every
+// lid can or has a stand-in; an invaller counts only on a date they were
+// asked for (quorum.ts coverage, asked.go). Rehearsals and gigs are planned on a part and
 // can be subscribed to as an .ics feed. Changes by others since your last
 // visit are highlighted (and counted on the rail badge); answers nobody
 // re-confirmed for weeks are stale: faded, and a stale "kan" counts as maybe.
@@ -31,13 +33,13 @@ import { fillNeedsChips, needsHref } from './needs.ts';
 import { avatar, avatarStack, rememberAvatars } from './avatar.ts';
 import { openProfile } from './profile.ts';
 import {
-  type Answer, type Part, type QMember, PARTS, SUGGESTED_ROLES,
+  type Answer, type Part, type QMember, type Coverage, PARTS, SUGGESTED_ROLES,
   nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
 } from './quorum.ts';
 import { finePointer } from './touch.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; details?: Details; mediated?: number }
+interface Ev { asked?: number[]; subs?: string[]; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; details?: Details; mediated?: number }
 /** Another band of the member's that has them booked (only band and state cross). */
 interface Busy { band: number; name: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
 interface Avail { member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
@@ -109,7 +111,16 @@ const changesOf = (day: string, part: Part) => plan.changes.filter(c => c.day ==
 const WHAT_NL: Record<string, string> = { kan: 'kan', misschien: 'misschien', niet: 'kan niet', gewist: 'antwoord gewist', gepland: 'gepland', gewijzigd: 'gewijzigd', geschrapt: 'geschrapt',
   voorgesteld: 'voorgesteld', optie: 'als optie', bevestigd: 'bevestigd', vrijgegeven: 'vrijgegeven', teruggehaald: 'teruggehaald' };
 const changeText = (c: Change) => c.event_kind ? `${KIND_NL[c.event_kind]} ${WHAT_NL[c.what]}` : WHAT_NL[c.what] ?? c.what;
-const cov = (day: string, part: Part) => coverage(plan.members, answerOf(day, part), plan.required);
+/** Who a day part waits for: every lid, and the invallers asked for one of its events (asked.go). */
+const asksOf = (day: string, part: Part) => {
+  const evs = plan.events.filter(e => e.day === day && e.part === part && e.state !== 'geschrapt');
+  return { asked: evs.flatMap(e => e.asked ?? []), subs: evs.flatMap(e => e.subs ?? []) };
+};
+const nameList = (ms: QMember[]) => ms.map(m => m.id === me() ? 'jij' : m.name).join(', ');
+/** The roles to ask an invaller for: the missing required roles, or else what the absent leden play. */
+const needRoles = (c: Coverage) => plan.required.length ? c.missing
+  : [...new Set(c.absent.filter(m => m.tier !== 'invaller').flatMap(m => m.roles))];
+const cov = (day: string, part: Part) => coverage(plan.members, answerOf(day, part), plan.required, asksOf(day, part));
 const eventsOf = (day: string, part?: Part) => plan.events.filter(e => e.day === day && (!part || e.part === part));
 /** A mouse (or trackpad) is the main pointer: right-click hints may show. On
  *  touch the hints say what a finger does instead (touch.ts, shared). */
@@ -456,9 +467,11 @@ const SLOT_WORD: Record<Answer | 'geen', string> = { kan: 'kan', misschien: 'mis
 function slotStrip(day: string, part: Part, ev?: Ev) {
   if (!plan.required.length) return '';
   const ans = answerOf(day, part), ask = ev && invalFor(ev, today());
+  // An invaller nobody asked for this date fills a slot only with an answer of their own.
+  const c = cov(day, part), counted = new Set(Object.values(c.by).flat().map(m => m.id));
   const slots = plan.required.map(role => {
     const r = norm(role);
-    const players = plan.members.filter(m => m.roles.some(x => norm(x) === r));
+    const players = plan.members.filter(m => counted.has(m.id) && m.roles.some(x => norm(x) === r));
     const best = SLOT_ORDER.map(a => [a, players.filter(m => (ans(m.id) ?? 'geen') === a)] as const).find(([, ms]) => ms.length);
     const [a, ms] = best ?? ['niet', []];
     const open = a === 'niet';
@@ -488,10 +501,10 @@ function partHtml(day: string, part: Part) {
   const lid = tier() === 'lid', manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
   const c = cov(day, part), mine = answers.get(key(me(), day, part));
   const status = c.green
-    ? `<p class="plok">${icon('check')} ${plan.required.length ? 'Compleet: alle vereiste rollen gedekt.' : 'Compleet: iedereen kan.'}</p>`
+    ? `<p class="plok">${icon('check')} ${plan.required.length ? 'Compleet: alle vereiste rollen gedekt.' : c.replaced.length ? `Compleet: ${esc(nameList(c.replaced))} ${c.replaced.length === 1 ? 'heeft' : 'hebben'} een invaller.` : 'Compleet: iedereen kan.'}</p>`
     : plan.required.length
       ? `<p class="small">Mist: <b>${esc(c.missing.join(', '))}</b>${c.maybeCovers.length ? ` (misschien wel: ${esc(c.maybeCovers.join(', '))})` : ''}</p>`
-      : `<p class="small">${c.can} van ${c.total} kunnen.</p>`;
+      : `<p class="small">${c.can} van ${c.total} kunnen${c.absent.length ? ` · nog niet rond: <b>${esc(nameList(c.absent))}</b>` : ''}.</p>`;
   const question = day >= today() && !deleting && c.by.geen.some(m => m.id !== me())
     ? eventsOf(day, part).find(e => e.state !== 'geschrapt') : undefined;
   const evs = eventsOf(day, part).map(e => deleting?.id === e.id ? `<div class="plev" role="status" data-ev="${e.id}">
@@ -506,7 +519,7 @@ function partHtml(day: string, part: Part) {
       ${learnLine(e)}
       ${e.state !== 'geschrapt' ? slotStrip(day, part, e) : ''}
       ${question?.id === e.id ? waitLine(c.by.geen, e, manage(e)) : ''}
-      ${invalFor(e, today()) ? invalSlot(e.id, c.missing) : ''}
+      ${invalFor(e, today()) ? invalSlot(e.id, needRoles(c)) : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.day, e.part, e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="/band/bandpagina#boekbaar">Afspraken van de avond</a></div>` : ''}
@@ -629,7 +642,7 @@ function manageItems(d: string): CtxItem[] {
     const people: CtxItem[] = [];
     const remind = document.querySelector<HTMLElement>(`#inspB [data-remind="${e.id}"]`);
     if (remind && !remind.hasAttribute('disabled')) people.push({ label: 'Herinner', hint: 'Wie nog niet heeft geantwoord krijgt één melding', icon: 'bell', run: () => void sendReminder(remind, { event: e.id, day: d, part: e.part }) });
-    if (invalFor(e, today())) people.push({ label: 'Invaller zoeken', hint: c.missing.length ? `Voor ${c.missing.join(', ')}` : 'Bij muzikanten die die dag vrij zijn', icon: 'users', run: () => openInval(e.id, c.missing) });
+    if (invalFor(e, today())) people.push({ label: 'Invaller zoeken', hint: needRoles(c).length ? `Voor ${needRoles(c).join(', ')}` : 'Bij muzikanten die die dag vrij zijn', icon: 'users', run: () => openInval(e.id, needRoles(c)) });
     group('Mensen', people);
     const arrange: CtxItem[] = [];
     if (e.kind === 'repetitie' && lid) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`/band/pot?dag=${e.day}&start=${encodeURIComponent(e.start || '')}&event=${e.id}#potRooms`) });

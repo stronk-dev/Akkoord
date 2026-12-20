@@ -1122,7 +1122,15 @@ link to the shared space.
   read-only with "aanpassen in profiel". The band marks roles as *vereist*. A part is
   green when each required role is a usual role of someone who can; otherwise it is
   shaded by how many can ("3/5 + 1?", misschien counts half). Without required
-  roles: green when everyone can. Logic lives in `web/src/app/quorum.ts`.
+  roles (*Compleet*, K24): green when every lid can or has a stand-in, one for
+  one: an invaller who can, or a substitute found through Invaller zoeken, who
+  plays what the lid plays (another lid never stands in). The question is the
+  leader's on a weekday: is Friday complete? An invaller is waited for only on
+  a date the band asked them for (a leerlijst for that event, that evening's
+  Bezetting, or an event they planned): then the date stays open until they
+  answer and Herinner reaches them; otherwise their silence counts for
+  nothing, while a "kan" they give still covers. Logic lives in
+  `web/src/app/quorum.ts`, the asks in `internal/store/asked.go`.
 - **Day inspector** (tap the date, also straight from another open day): whole-day
   answer, per part *Wie kan er?* (who answered what; only answers someone
   gave, with who has not answered as one row of faces), which
@@ -2706,7 +2714,7 @@ to the conversation. They do not notify people who have yet to vote.
 - **Listen first, then decide who hears it** (U56 #7, built 19 Dec 2026). A take's page leads with its title, waveform and transport; below them the facts, the actions and one ladder, *Wie hoort dit?*: Band → Aanhang → Hub → Bandpagina → Uitgebracht. The current step is filled in ink, the steps below it are ticked, and a line says who hears it now in words. Each step also reaches everyone below it, so choosing a step turns on the steps under it and turns off the ones above. Any step can be chosen directly (open choice, see below); Bandpagina and Uitgebracht first ask, naming who can hear the take afterwards. A release is withdrawn only under Band → Bandpagina → Uitgaven, so below a release the steps wait. Only a lid reaches the bandpagina or releases; the aanhang and hub steps are for the take's publisher or a lid; the server checks each step's own endpoint as before. *Delen met andere band…*, *Met deelnemers…*, *Openbaar op de bandpagina…* and *Van de bandpagina halen* sit under ⋯. Open choice for the band leader: *stap voor stap of meteen kiezen?* Built as recommended: elke trede direct kiezen, met een bevestiging voor bandpagina en uitbrengen.
 - **Take strips** (U56 #13). In Opnames (by session or Per liedje) and on a session page each take is a strip: play, the uploader's face, name and date, a small waveform (server thumbnail, 40 bins) and the rating. Tapping the waveform plays that take from that spot in the mini player.
 - **Sessies as a timeline** (U56 #16). Past sessions hang on a rail with month headings: who said *kan* as faces (named in the label), what was played as chips (at most eight, then +n) and a small waveform when the night has a whole recording the member sees.
-- **Afronden on every width** (U56 #15). A past session's plan, Opnames and Afronden views start with a checklist: takes rated by you (*1 van 4*), photos and videos, costs, Gespeeld, and a recording still being edited. Each open item has one action that goes where it is done. On a phone the collapsed recording still shows its chapter waveform; the bar opens the transport and the chapters.
+- **Afronden on every width** (U56 #15, K24). A past session's plan, Opnames and Afronden views start with a checklist: takes rated by you (*1 van 4*), Gespeeld, a recording still being edited, open agenda points and costs. It is the same list as Vandaag's *Afronden* box, which shows its open items in the same words (`wrapup.ts`). Photos and videos never keep a night open: a gig offers them as an optional line, a rehearsal lists them only when there are some. Each open item has one action that goes where it is done. On a phone the collapsed recording still shows its chapter waveform; the bar opens the transport and the chapters.
 ## 4d. Overleg: rehearsals, threads, proposals (built Dec 2026, reworked)
 
 - **Samen.** Share the visible band song on entering Liedjes, including
