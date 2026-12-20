@@ -457,7 +457,8 @@ try {
     await B.ev(`document.getElementById('admAcctQ').requestSubmit()`);
     check(await B.until(`return !!document.querySelector('#admAccts [data-resume]')&&!!document.querySelector('#admAccts [data-invpaused]')`, 9000), 'beheer: Anna shows "uitnodigingen staan stil" and Uitnodigingen hervatten',
       await B.ev(`return document.getElementById('admAccts')?.textContent.slice(0,400)`));
-    await B.ev(`document.querySelector('#admAccts [data-resume]').click()`);
+    // The accounts list may still redraw once (Terugzetcodes load beside it, K54): click the button that is there now.
+    await B.until(`const b=document.querySelector('#admAccts [data-resume]');if(b)b.click();return !!b`, 9000);
     check(await B.until(`return !document.querySelector('#admAccts [data-resume]')`, 9000), 'beheer: resumed');
     await A.go('/ik/uitnodigen');
     check(await A.until(`return !!document.querySelector('#ivNew button')&&!document.querySelector('#ikInvite [data-iv=why]')`, 9000), 'Anna: can invite again after the admin resumed');
