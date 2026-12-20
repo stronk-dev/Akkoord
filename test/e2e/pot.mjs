@@ -78,6 +78,43 @@ try {
   check((await bal(S, eva)).includes('krijgt nog € 60,80'), 'Eva gets € 60,80', await bal(S, eva));
   check((await bal(S, sanne)).includes('moet nog € 222,40 afdragen'), 'Sanne holds the cash: still has to pay out € 222,40', await bal(S, sanne));
 
+  // De mengtafel (J53-6): each member a centre-zero fader beside their amount in words, the pot a VU meter of the kas.
+  // The treasurer at the desk (1440) and a member on the phone (390), light and dark, with and without motion.
+  const api = (await call(S, 'GET', `/api/pot?year=${YEAR}`)).j;
+  const mixState = () => S.ev(`const u=document.querySelector('#potBal ul.potmix');if(!u)return null;const ch=id=>{const l=u.querySelector('li[data-m="'+id+'"]'),f=l?.querySelector('svg.pmfader'),k=f?.querySelector('.pmknob rect'),t=l?.querySelector('.pmtxt'),r=t?.getBoundingClientRect();
+    return l&&{cls:f?.getAttribute('class'),label:f?.getAttribute('aria-label'),ky:k?+k.getAttribute('y')+6:null,text:t.textContent.replace(/\\s+/g,' ').trim(),fs:parseFloat(getComputedStyle(t).fontSize),vis:r.width>0&&r.height>0,name:l.querySelector('.pmname')?.textContent}};
+    const box=document.getElementById('potBal'),m=u.querySelector('li[data-m="0"]');
+    return {label:u.getAttribute('aria-label'),motion:u.dataset.motion,n:u.querySelectorAll('li[data-m]').length,jan:ch(${jan}),sanne:ch(${sanne}),eva:ch(${eva}),
+      master:m&&{text:m.textContent.replace(/\\s+/g,' '),vu:m.querySelector('svg.pmvu')?.getAttribute('aria-label'),segs:m.querySelectorAll('.pmseg').length,lit:m.querySelectorAll('.pmseg.on').length},
+      fit:box.scrollWidth<=box.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1,
+      tap:[...u.querySelectorAll('a,button,[tabindex],[data-p]')].length,
+      inks:[getComputedStyle(u.querySelector('.pmname')).color,getComputedStyle(u.querySelector('.pmname')).backgroundColor]}`);
+  const media = (features) => S.send('Emulation.setEmulatedMedia', { features });
+  const lit = api.summary?.income > 0 && api.kas > 0 ? Math.max(1, Math.round(Math.min(1, api.kas / api.summary.income) * 12)) : 0;
+  for (const [w, h, theme, reduce] of [[1440, 900, 'light', false], [390, 844, 'dark', true], [390, 844, 'light', false], [1440, 900, 'dark', true]]) {
+    const tag = `${w} ${theme}${reduce ? ' reduced motion' : ''}`;
+    await media([{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: reduce ? 'reduce' : 'no-preference' }]);
+    await S.size(w, h); await openPot(S);
+    const mx = await S.until(`return document.querySelector('#potBal ul.potmix li[data-m="0"]')&&1`) && await mixState();
+    check(mx && mx.n === 5 && mx.jan && mx.sanne && mx.eva, `mengtafel ${tag}: a channel per member with a balance, and De pot`, mx);
+    check(mx.jan.cls.includes('pos') && mx.jan.ky < 60 && mx.sanne.cls.includes('neg') && mx.sanne.ky > 60, `mengtafel ${tag}: Jan's fader above 0 (krijgt nog), Sanne's below (moet nog)`, [mx.jan, mx.sanne]);
+    check(mx.sanne.ky === 104 && mx.eva.ky > mx.jan.ky, `mengtafel ${tag}: the largest balance (Sanne) is full travel; Eva gets less than Jan, so her fader sits lower`, [mx.sanne.ky, mx.jan.ky, mx.eva.ky]);
+    check(mx.jan.text === 'krijgt nog € 100,80' && mx.sanne.text === 'moet nog € 222,40 afdragen' && mx.jan.vis && mx.jan.fs >= 12 && mx.jan.name === 'Jan', `mengtafel ${tag}: the amounts stay as readable text beside the faders`, mx.jan);
+    check(mx.jan.label === 'Jan krijgt nog € 100,80' && mx.label.startsWith('Wie krijgt wat, als mengtafel: ') && mx.label.includes('Sanne moet nog € 222,40 afdragen') && mx.label.includes('de pot in kas'), `mengtafel ${tag}: the accessible name says it in words`, mx.label);
+    check(mx.master.text.includes('in kas') && mx.master.text.includes('van € 300,00 binnen') && mx.master.segs === 12 && mx.master.lit === lit && mx.master.vu.startsWith('De pot: in kas'), `mengtafel ${tag}: De pot as a VU meter of the kas against this year's € 300 income`, [mx.master, api.kas]);
+    check(mx.fit, `mengtafel ${tag}: fits the width, no sideways scroll`);
+    check(mx.tap === 0, `mengtafel ${tag}: no new tap targets (a member's row had none either)`);
+    check(mx.motion === (reduce ? 'off' : 'on'), `mengtafel ${tag}: the fader recall runs only when motion is allowed`, mx.motion);
+    check(mx.inks[0] !== mx.inks[1], `mengtafel ${tag}: the channel names read in this theme`, mx.inks);
+    if (!reduce) {
+      // A redraw (another year picked, a live update) keeps the faders still: the recall plays once per opening.
+      await S.ev(`const y=document.getElementById('potYear');y.dispatchEvent(new Event('change',{bubbles:true}))`);
+      check(await S.until(`const u=document.querySelector('#potBal ul.potmix');return u&&u.dataset.motion==='off'`), `mengtafel ${tag}: no second recall on a redraw`);
+    }
+    if (process.env.E2E_SHOTS) { await sleep(1000); await S.ev(`document.querySelector('#potBal')?.scrollIntoView({block:'start'})`); await sleep(250); await S.shot(`${process.env.E2E_SHOTS}/j53-mengtafel-${w}-${theme}.png`) }
+  }
+  await media([]); await S.size(1440, 900);
+
   // Verrekend: Sanne pays Jan (cash, outside the app).
   await newEntry(S, 'verrekend');
   await S.type('#potForm [name=holder]', String(sanne));

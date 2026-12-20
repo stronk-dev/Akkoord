@@ -270,6 +270,12 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Pot', { sel: '[data-tab=pot]', vp: 1440 })], goal: see('in kas', { in: '.view.active', sel: 'li' }) }),
     J('lid-pot', 'lid', 'monthly', 'desk', "How is the band's money split?", { moment: 'desk', home: 'Band → Pot',
       steps: [nav('band'), T('^Pot', { sel: '[data-tab=pot]' })], goal: '#potBal .potbal li[data-m]:not([data-m="0"])' }),
+    // J53-6 De mengtafel: Wie krijgt wat as a desk, a centre-zero fader per member beside the amount in words, De pot a VU meter.
+    // The treasurer or leader after a gig sees who is behind (a fader below 0); a member on the phone checks whether they still owe.
+    J('leider-pot-behind', 'leider', 'monthly', 'desk', 'After a gig: who is behind with the pot? (De mengtafel, J53-6)', { moment: 'desk', home: 'Band → Pot → Wie krijgt wat',
+      steps: [nav('band'), T('^Pot', { sel: '[data-tab=pot]' })], goal: '#potBal .potmix li[data-m] svg.pmfader.neg' }),
+    J('lid-pot-owe', 'lid', 'monthly', 'phone', 'Do I still owe the band money? (De mengtafel, J53-6)', { moment: 'glance', home: 'Band → Pot → Wie krijgt wat (my channel)',
+      steps: [nav('band'), T('^Pot', { sel: '[data-tab=pot]' })], goal: '#potBal .potmix li[data-m] .pmtxt' }),
     J('lid-notify', 'lid', 'rare', 'phone', 'What reaches me where: kinds × this device and e-mail (U67)', { moment: 'desk', home: 'Ik → Instellingen → Meldingen → Wat komt waar',
       steps: inst('meldingen'), goal: '#ntGrid',
       trigger: { kind: 'bell', path: '/liedjes', steps: [tap('#noticeBtn'), tap('#ntSettings')] } }),

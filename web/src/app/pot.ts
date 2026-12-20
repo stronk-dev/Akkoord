@@ -14,6 +14,8 @@ import { euro, parseEuro, balanceText } from './potmoney.ts';
 import { drawRooms } from './potrooms.ts';
 import { balanceBars, moneyByMonth, monthName } from './minibars.ts';
 import { nightKey } from './mediapure.ts';
+import { mixLayout, faderSvg, vuSvg } from './potmix.ts';
+import { installStaffCss, motion } from './staff.ts';
 
 interface Share { member: number; weight?: number; fee?: number; amount: number }
 interface Entry {
@@ -43,6 +45,8 @@ let events: Ev[] = [];
 let avail: Avail[] = [];
 let form: { kind: string; entry?: Entry } | null = null;
 let accepting = 0;
+/** The faders recall their positions once when the Pot opens, not on every redraw. */
+let recall = true;
 
 const lid = () => may('beheer');
 const name = (id: number) => id === 0 ? 'De pot' : pot?.names[String(id)] ?? (id < 0 ? 'iemand anders' : 'oud lid');
@@ -52,7 +56,9 @@ const evName = (e: Ev) => `${fmtDay(e.day)} · ${e.kind === 'optreden' ? 'Optred
 /** Draw the pot into el (the Band view's Pot tab). */
 export async function showPot(el: HTMLElement) {
   if (!document.getElementById('potCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'potCss', textContent: CSS }));
+  installStaffCss();
   host = el;
+  recall = true;
   if (!el.dataset.bound) { el.dataset.bound = '1'; bind(el) }
   await load();
 }
@@ -157,14 +163,25 @@ function eventLink(e: Entry) {
   return ev ? `<a href="/opnames/sessie/${nightKey(ev.day, ev.part, ev.id)}" data-pot-event="${ev.id}">${icon(ev.kind === 'optreden' ? 'mic' : 'calendar')} ${esc(e.event_name ?? evName(ev))}</a>` : esc(e.event_name ?? '');
 }
 
+/**
+ * Wie krijgt wat as a mixing desk (J53-6, potmix.ts): one channel per member
+ * with its amount in words above a centre-zero fader, and for a lid the
+ * master channel De pot with the kas as a VU meter. Only the balances the
+ * Pot returns are drawn (an invaller: their own channel, no master).
+ */
 function balHtml(p: Pot) {
-  const rows = p.balances.filter(b => b.member !== 0);
-  const out = rows.map(b => `<li data-m="${b.member}"><b>${esc(b.name)}</b> <span class="${b.balance >= 0 ? 'potpos' : 'potneg'}">${balanceText(b.balance)}</span></li>`);
-  if (!p.limited) {
-    const pb = p.balances.find(b => b.member === 0)?.balance ?? 0;
-    out.push(`<li data-m="0"><b>De pot</b> <span>in kas ${euro(p.kas)}${pb ? ' · ' + balanceText(pb, true) : ''}</span></li>`);
+  const mix = mixLayout(p.balances, p.kas, p.summary?.income ?? 0, !!p.limited, year);
+  const amt = (c: number) => balanceText(c).replace(euro(Math.abs(c)), `<b>${euro(Math.abs(c))}</b>`);
+  const out = mix.channels.map(c => `<li data-m="${c.member}" class="pmch"><span class="pmtxt ${c.balance >= 0 ? 'potpos' : 'potneg'}">${amt(c.balance)}</span>${faderSvg(c)}<span class="pmname">${esc(c.name)}</span></li>`);
+  if (mix.master) {
+    const pb = p.balances.find(b => b.member === 0)?.balance ?? 0, m = mix.master;
+    out.push(`<li data-m="0" class="pmch pmmaster"><span class="pmtxt">in kas <b>${euro(p.kas)}</b>${m.income > 0 ? ` <span class="small">van ${euro(m.income)} binnen</span>` : ''}${pb ? ' · ' + balanceText(pb, true) : ''}</span>${vuSvg(m)}<span class="pmname">De pot</span></li>`);
   }
-  return out.length ? `<ul class="potbal">${out.join('')}</ul>` : '<p class="small">Iedereen staat quitte.</p>';
+  if (!out.length) return '<p class="small">Iedereen staat quitte.</p>';
+  const mo = recall ? motion() : 'off';
+  recall = false;
+  return `<ul class="potbal potmix" data-motion="${mo}" aria-label="${esc(mix.words)}">${out.join('')}</ul>
+    <p class="small pmkey">Boven de 0: krijgt nog. Onder de 0: moet nog. Op de 0: quitte.</p>`;
 }
 
 function entryHtml(e: Entry) {
@@ -460,5 +477,26 @@ const CSS = `
 .potrooms{list-style:none;margin:0;padding:0;display:grid;gap:12px}.potroom{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:8px}
 .potbook{list-style:none;margin:0;padding:0;display:grid;gap:4px}.potbook li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .potbook li.potclash{color:var(--warn,#b3541e)}.potcode{font-family:var(--mono,monospace);font-size:18px;letter-spacing:2px}
+.potmix{grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:10px 6px;align-items:end}
+.potbal li.pmch{display:grid;grid-template-rows:auto 128px auto;justify-items:center;align-items:end;gap:4px;text-align:center;min-width:0}
+.pmtxt{font-size:12px;line-height:1.25;font-variant-numeric:tabular-nums;align-self:end}.pmtxt b{white-space:nowrap;font-size:13px}
+.pmtxt .small{display:block;font-size:11px}
+.pmch svg{width:32px;height:120px;overflow:visible}
+.pmname{background:var(--ink);color:var(--bg);border-radius:6px;padding:3px 6px;font-size:12px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box;width:100%}
+.pmmaster{border-left:1px solid var(--line);padding-left:6px}
+.pmtick{stroke:var(--st-mut);stroke-opacity:.45;stroke-width:1}.pmtick.z{stroke-opacity:.9;stroke-width:1.6}
+.pmtrack{stroke:var(--st-ink);stroke-opacity:.6;stroke-width:3;stroke-linecap:round}
+.pmbar{stroke-width:3;stroke-linecap:round;transform-box:view-box;transform-origin:16px 60px}
+.pmknob rect{fill:var(--card);stroke-width:2}.pmknob line{stroke-width:2}
+.pmfader.pos .pmbar,.pmfader.pos .pmknob *{stroke:var(--ok,#2f7d4f)}.pmfader.neg .pmbar,.pmfader.neg .pmknob *{stroke:var(--warn,#b3541e)}.pmfader.zero .pmknob *{stroke:var(--st-mut)}
+.pmseg{fill:var(--line)}.pmseg.on{fill:var(--st-kl)}
+.pmkey{margin:0}
+[data-motion=on] .pmknob{animation:pmrecall .9s cubic-bezier(.2,.8,.2,1) both}
+[data-motion=on] .pmbar{animation:pmbar .9s cubic-bezier(.2,.8,.2,1) both}
+[data-motion=on] .pmseg.on{animation:pmseg .25s ease-out both;animation-delay:calc(var(--i) * 45ms)}
+@keyframes pmrecall{from{transform:translateY(var(--d))}to{transform:none}}
+@keyframes pmbar{from{transform:scaleY(0)}to{transform:none}}
+@keyframes pmseg{from{fill:var(--line)}}
+@media (prefers-reduced-motion:reduce){[data-motion] .pmknob,[data-motion] .pmbar,[data-motion] .pmseg{animation:none}}
 @media print{body *{visibility:hidden}#potSum,#potSum *{visibility:visible}#potSum{position:absolute;inset:0}#potSum .row{display:none}}
 `;
