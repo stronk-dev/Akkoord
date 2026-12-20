@@ -511,8 +511,15 @@ try {
     await fingers(a,true);await fingers(t,true);
     await swipe(a,0.75,0.2);
     for(const [p,n] of devices)check(await p.until(`return stageP.textContent.startsWith('Stuk 3/')`),'the leader\'s swipe moves the '+n+' to chunk 3');
-    await a.ev("window.__clicks=[];addEventListener('click',e=>window.__clicks.push([e.target.className,e.clientX|0,e.defaultPrevented]),true);addEventListener('pointerdown',e=>window.__clicks.push(['pd',e.pointerType]),true)");
+    await a.ev("window.__clicks=[];addEventListener('click',e=>window.__clicks.push([e.target.className,e.clientX|0,e.defaultPrevented]),true);for(const t of ['pointerdown','pointerup','pointercancel','touchstart','touchend','touchcancel','mousedown','mouseup'])addEventListener(t,e=>window.__clicks.push([t,e.pointerType||'',e.defaultPrevented,e.target?.className]),true)");
     await tapAt(a,0.08);
+    if(!await a.until("return stageP.textContent.startsWith('Stuk 2/')",1500)){ // diagnose: a plain mouse click at the same spot
+      const [w,h]=await a.ev('return [innerWidth,innerHeight]');
+      await fingers(a,false);
+      for(const type of ['mousePressed','mouseReleased'])await a.send('Input.dispatchMouseEvent',{type,x:Math.round(w*0.08),y:Math.round(h*0.55),button:'left',clickCount:1});
+      await sleep(400);await fingers(a,true);
+      check(false,'(diagnosis) touch tap did not turn; mouse click turned: '+await a.ev("return stageP.textContent"),await a.ev('return window.__clicks'));
+    }
     for(const [p,n] of devices)check(await p.until(`return stageP.textContent.startsWith('Stuk 2/')`),'the leader\'s tap on the left edge moves the '+n+' back to chunk 2',
       await a.ev("const e=document.elementFromPoint(innerWidth*0.08,innerHeight*0.55);return [stageP.textContent,e?.tagName,e?.className,e?.id,e?.closest('[id]')?.id,window.__clicks]"));
     await swipe(t,0.75,0.2);
@@ -546,7 +553,7 @@ try {
       check(await late.until(`return !stage.hidden&&stageP.textContent.startsWith('Stuk ${now}/')&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur')`),'the late screen joins at the current chunk');
       await sleep(1500);
       const kept=await a.ev('return '+PLAN);
-      check(kept===before&&await late.ev('return '+PLAN)===before&&await b.ev('return '+PLAN)===before,'a late join moves nobody\'s breaks',[before,kept]);
+      check(kept===before&&await late.ev('return '+PLAN)===before&&await b.ev('return '+PLAN)===before,'a late join moves nobody\'s breaks',[before,await late.ev('return '+PLAN),await b.ev('return '+PLAN)]);
       await settled(late);
       const lateOff=await late.ev('return '+LATE);check(!lateOff,'the late screen reads every line (smaller text or scrolling inside the chunk)',lateOff);
       const misfit=await late.ev("return !!stage.querySelector('.ak-chunk.over')");
