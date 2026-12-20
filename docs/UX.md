@@ -70,7 +70,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
-`lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
+`lid-stage-key`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `lid-stage-turn`, `lid-stage-sections`,
 `leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
@@ -2171,8 +2171,9 @@ The first part (E1) as built. Each change says for whom it is.
   on top of it, and its counter shows my view plus that. Bladeren controls
   automatic page turns and has its own reading speed. The folded player's
   audio speed and pitch controls move into the Podium toolbar when available.
-- **Setlists: gig plus personal.** On stage the sounding pitch is
-  song + gig transpose + my view + Podium ±. The capo is mine, else the
+- **Setlists.** A set entry replaces the member's key, including an
+  untransposed entry. Podium ± adds to the entry, or to my personal view
+  when I open a song on its own. The capo is mine, else the
   gig's, else the song's. Printing a setlist leaves my view out (it is the
   band's paper). The row's ± says *voor dit optreden*.
 - **Proberen.** *Toepassen voor de band…* opens a sticky bar under the
@@ -6356,7 +6357,7 @@ while the audio played gig + stage: what you read was not what you heard.
 
 **Screens that already answer "in which key and mix does this play?"** No
 new place is added; these are the ones to improve:
-- the pitch chip and its dialog *Toonhoogte* (`pitch.ts`), on the take page,
+- the pitch chip and its dialog *Toonhoogte* (`playstate.ts`), on the take page,
   in Nu speelt and, folded, in the stage bar;
 - Bekijken's −½ / +½ on the song page (my sheet key, `song_views.semis`);
 - the setlist row's key (the gig key, per entry) and Podium's ±½ (stage);

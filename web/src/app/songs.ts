@@ -288,7 +288,7 @@ const layOf = (v: View): SheetLayout => v.layout ?? parseLayout(v.song.meta.layo
 /** Opmaak being tried for the open song (not saved yet), keyed to that song. */
 let layDraft: { key: string; l: SheetLayout } | null = null;
 const layHere = () => layDraft && layDraft.key === songKeyOpen() ? layDraft.l : null;
-export let viewSemis = 0; // Podium ±: temporary, on top of my view (and a setlist's gig transpose)
+export let viewSemis = 0; // Podium ±: temporary, added to the set entry or my own view
 const capoOf = (s: Song) => Math.max(0, Math.min(12, parseInt(s.meta.capo || '0', 10) || 0));
 /**
  * The sheet for a song text: optionally transposed (t semitones of sounding
@@ -318,11 +318,6 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
     grips: sounding ? 'off' : settings.grips,
   };
 }
-/**
- * The open song as I see it: the band's text (or the tried one), my view on
- * top, plus extra (Podium ±). On stage a set entry adds its gig transpose
- * first (entryView): sounding = song + gig + mine + Podium; capo = mine ?? gig ?? song.
- */
 // Apply gig settings only to this reader. Never write them to the
 // musician's saved view or to the band's editable chart.
 type SheetGig=Pick<Extract<SetEntry,{kind:'song'}>,'id'|'version'|'transpose'|'capo'|'occurrence'|'bpm'> & {index:number};
@@ -339,7 +334,7 @@ export function followGig(entry?:SetEntry,index=0){
 function makeView(extra = 0): View {
   const gig=sheetGig(), l = layHere();
   const v = trying ? viewOf(text(), song, trying.chords, extra)
-    : gigView(viewOf(text(), song, sheet.chords, (gig?.transpose??0) + mine.semis + extra, mine.capo ?? gig?.capo ?? capoOf(song)),gig?.bpm);
+    : gigView(viewOf(text(), song, sheet.chords, (gig?.transpose ?? mine.semis) + extra, mine.capo ?? gig?.capo ?? capoOf(song)),gig?.bpm);
   return l ? { ...v, layout: l } : v;
 }
 
@@ -799,7 +794,7 @@ function drawHead() {
   talkSong(info?.id ?? null);
   void recSong(info?.id ?? null, info ? {
     version: cur?.kind === 'band' ? cur.v : undefined,
-    key: song.meta.key, semis: trying ? 0 : (gig?.transpose ?? 0) + mine.semis, links, song,
+    key: song.meta.key, semis: trying ? 0 : (gig?.transpose ?? mine.semis), links, song,
   } : undefined);
   drawFacts();
   drawPanes();
@@ -819,7 +814,7 @@ function drawFacts() {
   const box = $('sFacts');
   if (!cur) { stopMetro(); box.innerHTML = ''; $('sKeyT').textContent = ''; return }
   const gig = sheetGig(), key = song.meta.key || '';
-  const shown = key ? transposeKey(key, trying ? 0 : (gig?.transpose ?? 0) + mine.semis) : '';
+  const shown = key ? transposeKey(key, trying ? 0 : (gig?.transpose ?? mine.semis)) : '';
   $('sKeyT').textContent = shown;
   const bpm = gig?.bpm || parseTempo(song.meta.tempo) || 0;
   const secs = Math.round(parseClock(song.meta.duration || '') ?? 0);
@@ -916,12 +911,13 @@ function drawStrip(v?: View) {
 
 /** The "−2 · alleen voor jou ×" chip, Toepassen voor de band, the Proberen bar and the paused editor. */
 function drawMine() {
-  const on = mineOn() && !trying && !!cur;
+  const gig = sheetGig();
+  const semis = gig ? 0 : mine.semis;
+  const on = (semis !== 0 || mine.capo !== null) && !trying && !!cur;
   const key = song.meta.key || '';
   $('sMine').hidden = !on;
-  $('sMineT').textContent = `${[mine.semis ? fmtSemis(mine.semis) : '', mine.capo !== null ? `capo ${mine.capo}` : ''].filter(Boolean).join(' · ')} · alleen voor jou`;
-  $('sMine').dataset.tip = `Je bekijkt dit liedje ${mine.semis ? `${fmtSemis(mine.semis)}${key ? ` (${key} → ${transposeKey(key, mine.semis)})` : ''}` : 'met een eigen capo'}. Alleen jij ziet dit, op al je apparaten; de band ziet het liedje zoals het is.`;
-  const gig=sheetGig();
+  $('sMineT').textContent = `${[semis ? fmtSemis(semis) : '', mine.capo !== null ? `capo ${mine.capo}` : ''].filter(Boolean).join(' · ')} · alleen voor jou`;
+  $('sMine').dataset.tip = `Je bekijkt dit liedje ${semis ? `${fmtSemis(semis)}${key ? ` (${key} → ${transposeKey(key, semis)})` : ''}` : 'met een eigen capo'}. Alleen jij ziet dit, op al je apparaten; de band ziet het liedje zoals het is.`;
   $('sApply').hidden = !on || !mine.semis || !!viewing || !!gig;
   $('sApply').textContent = tr(cur?.kind === 'band' ? 'songs.applyBand' : 'songs.applySong');
   $('tryBar').hidden = !trying;
@@ -2355,7 +2351,11 @@ export type SetEntry = { bpm?:number; occurrence?:string; kind: 'song'; id?: num
 let queue: SetEntry[] | null = null, qi = 0;
 let soloEntry:Extract<SetEntry,{kind:'song'}>|null=null;
 const parsed = new Map<string, Song>();
-/** Gig plus personal: sounding = song + gig transpose + my view + extra (Podium ±); capo = mine ?? gig ?? song. Print leaves mine out. */
+/** A set entry supplies the sounding key even at zero. A standalone live
+ * song keeps the personal key. Printing uses only the set. */
+function entrySteps(e: Extract<SetEntry, {kind:'song'}>) {
+  return e === soloEntry ? e.mine?.semis ?? 0 : e.transpose;
+}
 function gigView(v:View,bpm?:number):View {
   if (!bpm) return v;
   return {...v,song:{...v.song,meta:{...v.song.meta,tempo:String(bpm)}}};
@@ -2365,7 +2365,7 @@ function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0, personal =
   if (!base) { base = parseSong(e.body); parsed.set(e.body, base) }
   useTuning(parseTuning(base.meta.tuning));
   const m = personal ? e.mine : undefined;
-  return gigView(viewOf(e.body, base, e.chords, e.transpose + (m?.semis ?? 0) + extra, m?.capo ?? e.capo ?? capoOf(base)),e.bpm);
+  return gigView(viewOf(e.body, base, e.chords, (personal ? entrySteps(e) : e.transpose) + extra, m?.capo ?? e.capo ?? capoOf(base)),e.bpm);
 }
 const curEntry = () => (queue ? queue[qi] : soloEntry);
 function stageQueueInfo() {
@@ -2720,7 +2720,7 @@ function stageRender() {
   const v = e ? entryView(e, viewSemis) : makeView(viewSemis);
   if (samenRole() === 'lead') leadChunks(v);
   if (chunkMode()) {
-    $('stageT').textContent = fmtSemis((e ? e.mine?.semis ?? 0 : trying ? 0 : mine.semis) + viewSemis);
+    $('stageT').textContent = fmtSemis((e ? entrySteps(e) : trying ? 0 : sheetGig()?.transpose ?? mine.semis) + viewSemis);
     $('stageLay').textContent = { auto: 'Indeling', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
     const n = chunkStage(v);
     stageQueueInfo(); stageSource();
@@ -2731,8 +2731,8 @@ function stageRender() {
   const size = stageSize();
   const { f, html } = stageLayout(v, scrolling, size.width, queue ? Math.max(100, $('stage').clientHeight) : size.height);
   scrolling ||= f.over;
-  // My view plus the temporary ±; the gig's transpose is the set's, not mine.
-  const own = (e ? e.mine?.semis ?? 0 : trying ? 0 : mine.semis) + viewSemis;
+  // The number describes the sounding shift, independent of capo.
+  const own = (e ? entrySteps(e) : trying ? 0 : sheetGig()?.transpose ?? mine.semis) + viewSemis;
   $('stageT').textContent = fmtSemis(own);
   $('stageLay').textContent = { auto: 'Indeling', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
   stagePage = Math.min(stagePage, f.pages - 1);
@@ -2883,9 +2883,9 @@ async function saveTempo(value:number) {
 function shownSong() {
   const e = !$('stage').hidden ? curEntry() : null;
   if (e?.kind === 'break') return null;
-  const st = !$('stage').hidden ? viewSemis : 0; // stage shift, separate from personal chord shapes and capo
-  if (e) return { key: songKey(), bpm:e.bpm, occurrence:e.occurrence, body: e.body, editable: false, song: e.id, version:e.version,rev:e.rev, semis: e.transpose + st };
-  return { key: songKeyOpen(), bpm:sheetGig()?.bpm, occurrence:sheetGig()?.occurrence, body: text(), editable: !viewing && !trying && !sheetGig(), tap: !viewing && !sheetGig() && (!trying || !!trying.fill), version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: (sheetGig()?.transpose??0) + st || undefined };
+  const stage = $('stage').hidden ? undefined : viewSemis;
+  if (e) return { key: songKey(), bpm:e.bpm, occurrence:e.occurrence, body: e.body, editable: false, song: e.id, version:e.version,rev:e.rev, semis: e.mine?.semis, transpose: e === soloEntry ? undefined : e.transpose, stage };
+  return { key: songKeyOpen(), bpm:sheetGig()?.bpm, occurrence:sheetGig()?.occurrence, body: text(), editable: !viewing && !trying && !sheetGig(), tap: !viewing && !sheetGig() && (!trying || !!trying.fill), version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: trying ? 0 : mine.semis, transpose: sheetGig()?.transpose, stage };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
 function stageFollow(seq: number, progress=0) {
@@ -3751,7 +3751,7 @@ function bind() {
   const stageFixAt = async (row: number, col: number) => {
     const e = curEntry(), song0 = e?.kind === 'song' ? e : null;
     const mineHere = !song0 || (cur?.kind === 'band' && song0.id === cur.id && (song0.version ?? undefined) === cur.v);
-    const shifted = song0 ? !!(song0.transpose || song0.mine?.semis || viewSemis) : !!(mine.semis || viewSemis || trying);
+    const shifted = song0 ? !!(entrySteps(song0) || viewSemis) : !!((sheetGig()?.transpose ?? mine.semis) || viewSemis || trying);
     const note = shifted ? 'Podium toont een andere toonsoort; de tekst staat in de bandtoonsoort.' : undefined;
     if (mineHere && cur?.kind === 'band') {
       if (!edHost.editable() || viewing || sheetGig()) { toast('De tekst staat nu op slot (een oude versie, je eigen weergave of de set).', 5000); return }

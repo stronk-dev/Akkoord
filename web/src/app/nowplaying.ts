@@ -28,7 +28,7 @@ import { nightKey } from './mediapure.ts';
 import { studioOpen } from './recstudio.ts';
 import { volHtml } from './listen.ts';
 import { audioClickSlot } from './audioClick.ts';
-import { pitchSlot } from './pitch.ts';
+import { pitchSlot } from './playstate.ts';
 import { speedPicker, audioRates } from './speed.ts';
 import { waveGestures, waveHint } from './wavegesture.ts';
 import { transport } from './playercontrols.ts';

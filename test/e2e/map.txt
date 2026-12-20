@@ -1415,3 +1415,5 @@ internal/invite/code.go                  signin
 web/src/app/security.ts                  signin
 web/src/app/main.ts                      signin
 web/src/app/beheer.ts                    admin
+web/src/app/playstate.ts        pitch pitchnofx gig play tracksplay followset
+web/src/app/pitch.ts            pitch pitchnofx tracksplay

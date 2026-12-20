@@ -145,6 +145,37 @@ try {
   await B.click('#pitchDialog [data-close-pitch]');
   await B.ev('recAudio.pause()');
   check((await request(A,'PUT','/api/recordings/refs',{song:song.id,recording:id})).ok,'set reference');
+  // The song chart and its reference take start at my saved key. A
+  // performance overrides that key, including an explicit zero shift.
+  check((await request(A,'PUT','/api/songs/'+song.id+'/myview',{semis:2,capo:null})).ok,'save the personal song key');
+  await A.size(1440,900);
+  await A.go('/opnames/'+id);
+  await A.until('return !!document.querySelector("#rPlay")');
+  await A.click('#rPlay');
+  await tone(A,230,'standalone recording uses the saved song key and band tuning');
+  check(await A.ev("return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.pitch.'))"),'no per-recording key written');
+  const playAlong = async opener => {
+    await A.click(opener);
+    await A.until("return !!document.querySelector('#dkSrc [data-src=ref]')");
+    await A.ev("if (!document.querySelector('#plAudio')?.src) document.querySelector('#dkSrc [data-src=ref]')?.click()");
+    await A.until("return !!document.querySelector('#plAudio')?.src");
+    await A.ev("if (document.querySelector('#plAudio')?.paused) document.getElementById('dkPlay').click()");
+  };
+  await A.go('/liedjes/'+song.id);
+  check(await A.until("return document.querySelector('#pages .ak-c')?.textContent==='B'"),'personal sheet A to B');
+  await playAlong('#sLinks [data-play]');
+  await tone(A,230,'Meespelen uses the personal key shown on the sheet');
+  const stageSet=(await request(A,'POST','/api/setlists',{name:'Op de repetitie',items:[{song:song.id,transpose:0}]})).json;
+  await A.go('/setlijsten/'+stageSet.id);
+  await A.until("return !!document.querySelector('#lMain [data-a=playall]')");
+  await A.click('#lMain [data-a=playall]');
+  check(await A.until("return !stage.hidden && stage.querySelector('.ak-c')?.textContent==='A'"),'unshifted set entry replaces personal key');
+  await playAlong('#stagePlayAlong');
+  await tone(A,30,'stage plays the set key with recording correction');
+  await A.ev("document.getElementById('stageUp').click()");
+  check(await A.until("return /^(Bb|A#)$/.test(stage.querySelector('.ak-c')?.textContent)"),'temporary stage shift changes the chart');
+  await tone(A,130,'stage shift moves the speaker by the same semitone');
+  check((await get(A,'/api/songs/'+song.id+'/myview')).json.semis===2,'stage shift leaves practice key intact');
   const linked=(await request(A,'POST','/api/songs',{body:'Title: Luisterbron\nLink: https://www.youtube.com/watch?v=Example_123\n\n[Intro]\nG D\n'})).json;
   const set=(await request(A,'POST','/api/setlists',{name:'Op het podium',items:[{song:song.id,transpose:-2,capo:1},{song:linked.id}]})).json;
   await A.go('/setlijsten/'+set.id);

@@ -116,7 +116,7 @@ function listenLine(it: Item) {
   const path = '/liedjes/' + it.song + '?bronnen=' + (via ? '1' : 'koppelen') + (it.version ? '&amp;versie=' + it.version : '');
   const buttons = links.map((l,i) => `<button type="button" class="sm" data-a="listenlink" data-link-index="${i}">${icon('listen')} ${l.label}${links.length>1?' '+(i+1):''} afspelen</button>`).join('');
   return `<div class="listen-via small"><strong>${via ? 'In de rij · ' + via : links.length ? 'Los afspelen · geen bandtake' : 'Geen opname of afspeellink'}</strong>
-    ${it.transpose ? `<span>Setlijst ${fmtSteps(it.transpose)} · ${via ? 'controleer Toonhoogte in de speler' : 'links veranderen niet van toonhoogte'}</span>` : ''}
+    ${it.transpose ? `<span>Setlijst ${fmtSteps(it.transpose)} · ${via ? 'bandopnames volgen de setlijst' : 'YouTube en Spotify blijven in de oorspronkelijke toonsoort'}</span>` : ''}
     ${buttons || `<a href="${path}">Bronnen</a>`}</div>`;
 }
 let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten"
@@ -246,7 +246,7 @@ function rowHtml(it: Item, i: number, n: number) {
     <span class="tw"><span class="tl"><a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${status}<b>${esc(s?.title || 'Verwijderd liedje')}</b></a>${learnFaces(it.song)}</span><span class="small lsub">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? 'versie')}</span>` : ''}${noteLine ? (s?.artist || it.version ? ' · ' : '') + noteLine : ''}</span></span>
     <span class="lmeta"><span class="ktr" data-tip="Halve toon voor dit optreden, voor de hele band"><button type="button" data-a="dn" aria-label="Halve toon omlaag voor dit optreden: ${esc(s?.title || 'liedje')}">−½</button><button type="button" data-a="up" aria-label="Halve toon omhoog voor dit optreden: ${esc(s?.title || 'liedje')}">+½</button></span><button type="button" class="key slotKey" data-a="keyopen" aria-controls="lEd${i}" data-tip="Toonsoort bij dit optreden; tik om te transponeren">${keyFor(it) || '<span class="small">–</span>'}${it.capo ? ` <span class="small">capo ${it.capo}</span>` : ''}</button>${tempoButton(it)}<span class="dur" data-tip="Duur">${sec ? clock(sec) : '–:–'}</span></span>${toggle}
     <div class="led" id="lEd${i}"${open ? '' : ' hidden'}>
-      <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium komt jouw eigen weergave van het liedje erbovenop."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b data-tip="${tr ? `${Math.abs(tr)} halve ${Math.abs(tr) === 1 ? 'toon' : 'tonen'} ${tr > 0 ? 'hoger' : 'lager'}` : 'Originele toonsoort'}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button></span>
+      <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium volgt de opname deze toonsoort. Je eigen capo bepaalt de grepen."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b data-tip="${tr ? `${Math.abs(tr)} halve ${Math.abs(tr) === 1 ? 'toon' : 'tonen'} ${tr > 0 ? 'hoger' : 'lager'}` : 'Originele toonsoort'}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button></span>
       ${ver}<label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
       ${note}<button data-a="play" data-tip="Op het podium, vanaf dit liedje">${icon('play')} Vanaf hier</button>${move}${rm}
       <p class="small lcolhelp">Toonsoort, capo en tempo gelden voor dit optreden en voor de hele band; het liedje zelf blijft zoals het is.</p></div>${listenLine(it)}</li>`;
@@ -434,7 +434,7 @@ function addSong(id: number) {
 
 async function entries(from = 0): Promise<SetEntry[]> {
   const c = cur!;
-  // Gig plus personal: each member's own view of a song (Bekijken) adds to the gig transpose on stage.
+  // The set supplies the sounding key. A personal capo still applies to the shapes.
   const [, my] = await Promise.all([loadDocs(itemDocs(c.items)), app.me ? api<{ song: number; semis: number; capo: number | null }[]>('GET', '/api/myviews', undefined, true) : null]);
   return stageEntries(c, from, docs, my?.ok ? my.j : [], id => songOf(id)?.title);
 }
@@ -704,7 +704,7 @@ function bind() {
         ++listenRequest;
         listenPlan=undefined;
         playSetLink({key:'b'+it.song, song:it.song, version:it.version, body:doc.body, bpm:it.bpm, occurrence:`${c.id}:${c.rev}:${i}`,
-          rev:doc.rev, editable:false, semis:it.transpose}, Number(b.dataset.linkIndex));
+          rev:doc.rev, editable:false, transpose:it.transpose ?? 0}, Number(b.dataset.linkIndex));
         localRow = {id:c.id,rev:c.rev,index:i};
         linkCue={player:following(),row:localRow};
         drawPoint(); emit('setcue');
