@@ -55,7 +55,21 @@ try {
     f.querySelector('[name=region]').value='utrecht';f.querySelector('[name=address]').value='Kerkstraat 12';f.querySelector('[name=blurb]').value='Blues en funk, iedereen welkom';f.requestSubmit()`);
   check(await L.until(`return !!document.querySelector('#scHost .scinst select')&&document.getElementById('scTitle').textContent.includes('Open jam')`), 'host: saved as an open jam on the scene');
   check(await L.ev(`return [...document.querySelectorAll('#scHost .scinst select optgroup')].map(g=>g.label).join('|').includes('Blazers')`), 'host: the instruments come from the one list, grouped by family');
-  await L.ev(`const fill=(f,l)=>{const ol=f.querySelector('.scinsts');while(ol.children.length<l.length)f.querySelector('[data-sc=addinst]').click();while(ol.children.length>l.length)ol.lastElementChild.remove();l.forEach(([w,n],i)=>{const li=ol.children[i];li.querySelector('select').value=w;li.querySelector('[name=jcap]').value=n||''})};const f=document.getElementById('scHost');fill(f,[['gitaar',2],['drums',1]]);f.querySelector('[name=rules]').value='Speel zacht als een ander soleert.';f.requestSubmit()`);
+  await L.ev(`const fill=(f,l)=>{const ol=f.querySelector('.scinsts');while(ol.children.length<l.length)f.querySelector('[data-sc=addinst]').click();while(ol.children.length>l.length)ol.lastElementChild.remove();l.forEach(([w,n],i)=>{const li=ol.children[i];li.querySelector('select').value=w;li.querySelector('[name=jcap]').value=n||''})};const f=document.getElementById('scHost');fill(f,[['gitaar',2],['drums',1]]);f.querySelector('[name=rules]').value='Speel zacht als een ander soleert.';
+    f.elements.monthly_count.value='3'; f.elements.monthly_count.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await L.ev(`return /Elke [1-5]e/.test(document.querySelector('#scDates').textContent) && document.querySelector('#scDates').textContent.split(' · ').length===3`), 'host previews three dates before publishing');
+  const previewShots = process.env.SHOTS || process.env.E2E_SHOTS;
+  if (previewShots) {
+    for (const w of [390,1440]) {
+      await L.size(w,w===390?844:1000);
+      await L.ev(`document.querySelector('#scDates').scrollIntoView({block:'center'})`);
+      check(await L.ev(`const r=document.getElementById('scDates').getBoundingClientRect();return r.width>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight`), 'the dates fit at '+w);
+      await L.shot(`${previewShots}/jam-repeat-${w}.png`);
+    }
+    await L.size(1280,900);
+  }
+  await L.ev(`document.getElementById('scHost').requestSubmit()`);
+  check(await L.until(`return document.querySelector('#scSeries')?.textContent.includes('Vaste avond') && !document.querySelector('[name=monthly_count]')`), 'host edits a single evening after saving the series');
   check(await L.until(`return [...document.querySelectorAll('#scHost .scinst')].some(li=>li.querySelector('select').value==='gitaar'&&li.querySelector('[name=jcap]').value==='2')`), 'host: instruments with places and house rules');
   // The pool: two songs of the band; one marked as their own original.
   for (const s of [orig, cover]) {
@@ -73,6 +87,8 @@ try {
   check(await S.until(`return !!document.querySelector('#scAgenda')&&!!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Sanne: the scene agenda lists the jam');
   check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"]').textContent.includes('Utrecht e.o.')`), 'agenda: region shown (its label from the one list)');
   check(await S.ev(`return document.querySelector('#scRegion option[value=utrecht]')?.textContent==='Utrecht e.o.'`), 'agenda: the region filter offers it by id');
+  const dates = await S.ev(`return [...document.querySelectorAll('#scList [data-ev]')].filter(a=>a.textContent.includes('van de maand')).map(a=>a.dataset.ev)`);
+  check(new Set(dates).size===3, 'three distinct dates on the scene agenda');
   await S.click(`#scList [data-ev="${ev.id}"]`);
   await S.until(`return !!document.getElementById('scRsvp')`);
   check(!(await S.ev(`return document.getElementById('scEvent').textContent.includes('Kerkstraat')`)), 'Sanne before signing up: no address');
@@ -80,6 +96,8 @@ try {
     f.querySelector('[name=rules]').checked=true;f.querySelector('[name=show]').checked=true;f.requestSubmit()`);
   check(await S.until(`return document.getElementById('scStatus')?.textContent.includes('Je bent aangemeld')`), 'Sanne: signed up on guitar');
   check(await S.until(`return document.getElementById('scAddress')?.textContent==='Kerkstraat 12'`), 'Sanne (accepted): sees the address');
+  const later = (await call(S, 'GET', '/api/scene/events/'+dates.find(id=>+id!==ev.id))).j;
+  check(later?.event?.kind==='jam' && !later.mine && !later.event.address && later.instruments.some(x=>x.instrument==='gitaar' && x.cap===2 && !x.going), 'next evening has the same places and independent signup and address access');
   await S.until(`return document.querySelectorAll('#scPool [data-sc=vote]').length===2`);
   await S.ev(`document.querySelectorAll('#scPool [data-sc=vote]')[1].click()`);
   check(await S.until(`return document.querySelectorAll('#scPool [data-sc=vote]')[1]?.getAttribute('aria-pressed')==='true'`), 'Sanne: votes for a song');

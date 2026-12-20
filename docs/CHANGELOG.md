@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Recurring jams (migration `0147_event_series`). The Scene host form creates separate planner events and signups on a monthly ordinal weekday in a single save.
 - A single audience sheet for confirmed gigs. PUT `/api/scene/events/{id}/announce` checks both revisions and commits the Scene visibility, follower notices and optional plein card together. Band defaults use the last saved announcement inside the existing private event details JSON. Public listings omit the planner place.
 - Migration 0146 extends the admin request queue to musicians without a band. The same abuse controls apply. The private status link opens the existing musician welcome flow after approval.
 - GET `/api/scene/voorjou` assembles the signed-in musician’s outstanding requests, calls, tip and weekly suggestions. The Scene index opens this overview, the calendar moves to `/scene/agenda`, and both directories share Gids. Moment selection separates rehearsal preparation from Scene tips before recording impressions. No migration.

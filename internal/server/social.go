@@ -443,6 +443,10 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Instruments = clean
 	}
+	if in.MonthlyCount != 0 && (in.MonthlyCount < 2 || in.MonthlyCount > 12 || in.Kind != "jam" || v.e.State == "geschrapt" || req.Rev == nil || req.SceneRev == nil) {
+		writeErr(w, 400, "invalid series")
+		return
+	}
 	if req.Rev != nil && *req.Rev != v.e.Rev || req.SceneRev != nil && *req.SceneRev != v.e.SceneRev {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale"})
 		return
@@ -481,8 +485,11 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		sceneErr(w, err)
 		return
 	}
-	if day != v.e.Day || part != v.e.Part || start != v.e.Start {
+	moved := day != v.e.Day || part != v.e.Part || start != v.e.Start
+	if moved {
 		s.sceneChanged(r, v.e, false)
+	}
+	if moved || in.MonthlyCount != 0 {
 		s.pingLinkedBands(r)
 		s.hub.publish(v.e.Band, liveEvent{Type: "changed", Topic: "planner", Client: clientID(r)})
 	}
