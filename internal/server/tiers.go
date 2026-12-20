@@ -364,10 +364,6 @@ var bandlessRoutes = []string{
 	// The live channel (live.go): only what is sent to the account itself
 	// (its Gesprekken, notices, bands list); no band, no presence.
 	"GET /api/live",
-	// Own recordings (cardrec.go): the account's, never a band's, so a person in no
-	// band keeps them and adds new ones from Ik → Opnames zonder band.
-	"GET /api/me/opnames", "POST /api/me/opnames", "PUT /api/me/opnames/{id}", "DELETE /api/me/opnames/{id}",
-	"PUT /api/me/opnames/{id}/chunk", "POST /api/me/opnames/{id}/complete", "GET /api/me/opnames/{id}/audio",
 }
 
 // homeMember: m's tier refused r (or m is in no band); when r is a home
