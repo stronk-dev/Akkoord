@@ -381,7 +381,7 @@ export const JOURNEYS = c => {
     J('leider-tier', 'leider', 'monthly', 'desk', "Change someone's tier (lid, invaller, aanhang)", { moment: 'desk', home: "Band → Leden → the member's card (Soort lid)", act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Jules', { sel: '[data-person]' })], goal: '[data-tier-seg] [data-tier]' }),
     J('leider-requests', 'leider', 'monthly', 'phone', 'Let in someone who asked to join', { moment: 'glance', home: 'Band → Leden → Wacht op jullie; Vandaag → Te doen (Beslissen)', act: true,
-      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#approvals [data-approval]' }),
+      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#wacht [data-allow], #approvals [data-approval]' }),
     J('leider-until', 'leider', 'rare', 'desk', "Set or move an invaller's last day", { moment: 'desk', home: "Band → Leden → the invaller's card", act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Vera', { sel: '[data-person]' })], goal: '[data-until-of]' }),
     J('leider-leerlijst', 'leider', 'monthly', 'desk', 'Give the invaller songs to learn', { moment: 'desk', home: 'Band → Leden → Leerlijst', act: true,
@@ -407,7 +407,7 @@ export const JOURNEYS = c => {
       steps: [nav('band'), tap('[data-tab=bandpagina]')], goal: '#bPost, #knCompose',
       trigger: { kind: 'direct link', path: '/scene/bands/1', steps: [] } }),
     J('leider-plan', 'leider', 'rare', 'desk', 'Are we running out of space? (plan)', { moment: 'desk', home: 'Band → Instellingen → Plan en gebruik',
-      steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' })], goal: '#plan .bplbar[data-use=Opslag]' }),
+      steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), tap('[data-jump="plan"]', { vp: 390 })], goal: '#bPlanVal' }),
     J('leider-remove', 'leider', 'rare', 'desk', 'Remove a member', { moment: 'desk', home: "Band → Leden → the member's card (Uit de band halen, U81)", act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Jules', { sel: '[data-person]' })], goal: '#inspB [data-rm]' }),
     J('leider-lesbrief', 'leider', 'rare', 'desk', 'Make a Lesbrief link for pupils', { moment: 'desk', home: 'Setlijst → Meer → Lesbrief… (phone: ⋯ → Lesbrief, U89)', act: true,
@@ -529,7 +529,7 @@ export const JOURNEYS = c => {
       // In no band Ik keeps its tab in the slim bar.
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]], goal: '#mkOn' }),
     J('nob-prikbord', 'zonderband', 'weekly', 'phone', 'Browse the Prikbord', { moment: 'glance', home: 'Vandaag → Erbij komen → Prikbord',
-      steps: [T('^Prikbord', { in: '.view.active', sel: 'a' })], goal: '#pkList [data-post]' }),
+      steps: [T('^Prikbord', { in: '.view.active', sel: 'a' })], goal: '#pkList [data-post], #pkEmpty' }),
     J('nob-invallerlijst', 'zonderband', 'rare', 'desk', 'Be on the invallerlijst', { moment: 'desk', home: 'Ik → Muzikantkaart → Invallerlijst', act: true,
       // In no band Ik keeps its tab in the slim bar.
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]], goal: '[data-inst=gitaar]' }),
@@ -540,7 +540,7 @@ export const JOURNEYS = c => {
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { moment: 'desk', home: 'Vandaag → Erbij komen → Band aanvragen', now: 'band chip → Nieuwe band beginnen', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Nieuwe band', in: '.pop', sel: '[role=menuitem],button' } }),
     J('nob-replies', 'zonderband', 'weekly', 'phone', 'Did anyone answer my card or post?', { moment: 'glance', home: 'Vandaag → Te doen', now: 'Overleg → Inbox',
-      steps: [nav('overleg')], alts: [[T('Gesprekken', { in: '.view.active', sel: 'a' })]], goal: '#talkIndex .jcard' }),
+      steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], goal: '#talkIndex .jcard' }),
 
     // ---------------- a member of two bands (Anna) ----------------
     J('two-week', 'tweebands', 'weekly', 'phone', "What's on this week in both bands?", { moment: 'glance', home: 'Vandaag → dagstrook (both bands, U58)',
@@ -598,7 +598,8 @@ export const JOURNEYS = c => {
       steps: [nav('bemiddeling'), T('Houten', { in: '.view.active', sel: 'a,button,li,[data-req]' })], goal: '#medSlots' }),
 
     // ---------------- organiser (Olga, no account) ----------------
-    J('org-request', 'organisator', 'rare', 'desk', 'Ask for bands for an evening', { moment: 'desk', home: '/avond (from a link on /uitagenda or a band page, U52)',
+    // A first request: the organiser with a code on this device (Olga) sees its status instead of the form.
+    J('org-request', 'bezoeker', 'rare', 'desk', 'Ask for bands for an evening', { moment: 'desk', who: '2.12', home: '/avond (from a link on /uitagenda or a band page, U52)',
       start: '/uitagenda', steps: [tap('#avond')], goal: '#avForm' }),
     J('org-status', 'organisator', 'weekly', 'phone', 'How is my request doing?', { moment: 'glance', home: '/avond with the code on this device',
       start: '/avond', steps: [], goal: '#avState' }),
@@ -637,7 +638,7 @@ export const JOURNEYS = c => {
     // On stage the hands are on the instrument and the voice is busy. Podium is opened before the
     // first song (pre: not counted for the moment); everything after must need no hand at all.
     J('lid-stage-turn', 'lid', 'weekly', 'phone', 'Keep reading the set on stage while playing and singing: pages and the next song follow the music', { moment: 'hands-free', home: 'Setlijst → Podium (the sheet follows by itself)', act: true,
-      steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true })], goal: '#stagePlay' }),
+      steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true }), tap('#stageMore', { vp: 390 })], goal: '#stagePlay' }),
     J('leider-lead-section', 'leider', 'weekly', 'desk', 'Lead the band\'s screens section by section while playing and singing (Samen)', { moment: 'hands-free', home: 'Podium → Samen leiden: the cue follows a clock, the recording or the bar count',
       none: 'on master the leader moves the followers only by turning a page or section on Podium herself: a tap or a pedal press per section (P54 in flight keeps one press per section); no cue follows a clock, the recording or the sheet\'s tempo and bars' }),
     J('leider-who-sees', 'leider', 'weekly', 'desk', 'While leading, see at a glance which part each follower\'s screen shows and what falls off it', { moment: 'glance', home: 'Podium → Samen leiden: one outline on the leader\'s sheet that every follower\'s screen fits',

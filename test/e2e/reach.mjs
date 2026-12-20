@@ -319,6 +319,9 @@ async function fixture() {
   const zr = (await call(S, 'GET', `/api/songs/${demo.ids.zomerregen}`)).j;
   if (zr?.body) await must(S, 'PUT', `/api/songs/${demo.ids.zomerregen}`, { body: zr.body.replace(/^(Duration: .*)$/m, '$1\nLink: https://www.youtube.com/watch?v=AkkoordDemo'), base: zr.rev, kind: 'text', label: '' });
   await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
+  // The Werf gig is public: on the poster page and on the uitagenda.
+  await call(S, 'PUT', `/api/band/page/gigs/${demo.gig}`, { shared: true, public: true });
+  await call(S, 'PUT', `/api/scene/events/${demo.gig}`, { visibility: 'public', kind: 'gig', region: 'utrecht', blurb: 'Live aan de kade. Twee sets met eigen werk en een paar traditionele liedjes.' });
   const slug = (await call(S, 'GET', '/api/band/page')).j?.page?.public?.slug || '';
   // A post for everyone, also without an account (U47): under Berichten on the public page.
   await call(S, 'POST', '/api/band/posts', { body: 'Zaterdag spelen we in de Kade. Kom langs!', audience: 'public', as_band: true });
