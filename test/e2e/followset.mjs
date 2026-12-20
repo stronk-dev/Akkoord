@@ -97,8 +97,9 @@ try {
   await a.click('#inspX');
   check(await b.until("return insp.hidden && !location.search"),'closing day shares the month again');
   await nav(a,'/repetitie/'+event.id);
-  const rehearsal='/opnames/sessie/n2026-12-17_avond_'+event.id;
-  check(await at(b,rehearsal)&&await b.until("return location.search==='?deel=agenda'"),'legacy rehearsal opens its canonical agenda');
+  // K27 (20 Dec): /repetitie/{id} is the date page; it travels as the rehearsal view.
+  const rehearsal='/afspraak/'+event.id;
+  check(await at(b,rehearsal)&&await b.until("return !!document.querySelector('#vAfspraak.active')"),'legacy rehearsal opens its date page');
   await nav(b,'/grepen');
   check(await status(b,'Weer volgen'),'local visit pauses one device');
   await action(a,'Privé kijken');await nav(a,'/band/leden');await sleep(330);

@@ -41,6 +41,8 @@ export function destination(path:string, search:string): Destination | undefined
     if (!number('rec')) return {view:'night',night:m[2],part};
     return recording(number('rec')!, q);
   }
+  // The date page (K47) travels as the old 'repetitie' view, so older clients follow; Erna as its agenda part.
+  if ((m=/^afspraak\/([1-9]\d*)$/.exec(view))) return {view:'repetitie',id:+m[1],part:q.get('fase')==='erna'?'agenda':undefined};
   if (!(m=/^(liedjes|songs|setlijsten|repetitie|opnames|scene|scene\/bands|scene\/prikbord)\/([1-9]\d*)$/.exec(view))) return;
   const id=+m[2];
   switch(m[1]){
@@ -64,7 +66,8 @@ export function readPath(d:Destination): string|undefined {
   const section=sessionPart(d.part)?'?deel='+d.part:'';
   switch(view){
     case 'planner':return '/planner'+(month?'/'+month:'')+(id?'?event='+id:day?'?dag='+day:'');
-    case 'repetitie':return '/repetitie/'+id+section;
+    // An evening opens its date page (K27): its plan by the date, the parts after it on Erna.
+    case 'repetitie':return '/afspraak/'+id+(sessionPart(d.part)&&d.part!=='plan'?'?fase=erna':'');
     case 'grepen':return '/grepen'+(id?'?collectie='+id:'');
     case 'set':return '/setlijsten/'+id;
     case 'song':return '/liedjes/'+id+(version?'?versie='+version:'');
