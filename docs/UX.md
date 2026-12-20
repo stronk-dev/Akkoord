@@ -1101,7 +1101,7 @@ and also browsable on its own.
 - Each song has its own transpose, capo, note and tempo. Click its BPM to override the selected version for this slot. Clear the number to follow the chart. A dash means unknown.
 - A personal tempo survives rotation and pauses. The next slot starts fresh, even on a repeat. Open the saved song itself for *Als liedtempo bewaren*. Review the song, version and old and new values. A disconnected save offers review on return.
 - *Klik bij de opname* follows a playable audio source. Tap to align, mark beat one for accents, then adjust the offset. After a cut, tap again. The click leaves speed and lyric cues alone.
-- *Gespeeld* keeps a shared note and energy per performance and a transition to the following song. Check that transition when changing the order.
+- *Gespeeld* keeps a shared band note per performance and a transition to the following song (the energy field was removed, 20 Dec 2026). Check that transition when changing the order.
 - Play: stage through the whole set; print the bundle; make it available offline.
 - Flow hints between consecutive songs (a break resets them): *Omstemmen*
   (different `Tuning:`), capo change (the gig capo counts), tempo jump of
