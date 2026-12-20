@@ -321,7 +321,7 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 
 **Measured by.** `new-first`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
-`new-invite-learn`, `new-invite-set`, `vis-login`, `lid-me`, `lid-bar-swap`, `lid-recovery`,
+`new-invite-learn`, `new-invite-set`, `vis-login`, `vis-getin`, `lid-me`, `lid-bar-swap`, `lid-recovery`,
 `lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
 `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
@@ -820,16 +820,43 @@ and also browsable on its own.
   bands* (Ik → Agenda, read only), *Bij een andere band aansluiten* and *Nieuwe
   band beginnen*. Switching loads the other band's page; two tabs can be in two
   bands.
-- **Landing page** (`/` signed out, 16 Dec 2026; `web/src/app/landing.ts`):
-  static and Dutch, with self-hosted fonts, no rail and no band data. The pitch "Akkoord: waar je band het eens
-  wordt" (chord and agreement), what it does with pictures made from markup
-  (a scat sheet of made-up syllables, never real lyrics), *Onze afspraken*
-  (no ads, no tracking, no AI training on your songs, lyrics never public) and
-  three doors: *Inloggen of code invullen* (the Inloggen dialog over the page,
-  here Esc or *Terug* closes it), *Band aanvragen* (`/aanvragen`) and *Zelf
-  draaien* (the GitHub repository). Footer: `/afspraken`, `/privacy`, `/over`.
-  Signed in, `/` goes to the band as before; deep links (`/liedjes`) get the
-  skeleton and dialog below.
+- **Landing page** (`/` signed out; rebuilt 20 Dec 2026, J63; `web/src/app/landing.ts`):
+  one long page in the interface language, with self-hosted fonts, no rail,
+  no app header and no band data. A sticky bar carries the logo, nine section
+  chips (a scrolling row on a phone; the chip of the section in view is lit)
+  and *Inloggen*, always in view. Sections, in order: the hero ("Akkoord: waar
+  je band het eens wordt", the band's tool and the Scene around it, *Inloggen
+  of code invullen*, *Hoe kom ik erbij?* and the line "tik op je link"); *Twee
+  kanten, één plek* (the band's private workplace beside the Scene, musicians
+  only, with the bridge "only what you choose goes to the Scene, never
+  lyrics"); *Een week bij De Wolven* (a made-up band, rehearsal letters A–G
+  from Kiezen to Terug, each step a picture and "Hoe werkt dit?" links into
+  the examples); *Wat Akkoord voor je doet* (ten still examples drawn in
+  markup and SVG: Partijen, Samen, grip and capo, Meetikken, the sheet that
+  follows the form, tab as staff, pen, takes, offline, sharing without text;
+  five flip between two states on hover, tap, Enter or Space and say so; no
+  buttons, sliders or sound; then *En verder*); *Wie ben jij?* (in the band,
+  per instrument, around the band without an account, each pointing at its
+  door); *De Scene* (Agenda, Prikbord, invallers, Pleinen, *Nog eens samen?*,
+  what you will not find, and looking around without an account: Uitagenda,
+  Grepen); *Erbij komen* (why only through someone, six doors: your band's
+  link, a musician invite with *Hoe werkt dat?* opening its explanation under
+  Vragen, *Band aanvragen*, *Avond aanvragen*, signing in on a new device,
+  your own server; 16+ and the first 14 days); *Onze afspraken* (the scat
+  demo: grey bars where the band's text is, made-up syllables outside, plus
+  eight promises and links to `/afspraken` and `/privacy`); *Zelf draaien*
+  (the three commands of SELFHOST.md, guide, source, security); *Vragen*;
+  the same two doors again and the footer (language, `/afspraken`, `/privacy`,
+  `/over`, `/nieuw`, source). Anchors scroll inside the page and leave the
+  address alone; `/#erbij` opens at that section. Three facts come from this
+  server only, after the first paint: the operator's name (`/api/about`, in
+  the footer, at Erbij komen and in Vragen), *Band aanvragen* only while
+  requests are open (`/api/band-requests/form`; closed, one line says so) and
+  the next public gigs (`/api/uitagenda`, at most four, the public agenda's
+  fields only; none, or the public agenda off, and the block is not there).
+  Motion (a playhead, breathing waves, the flip's fade) runs only without
+  *prefers-reduced-motion*. Signed in, `/` goes to the band as before; deep
+  links (`/liedjes`) get the skeleton and dialog below.
 - **Inloggen** (signed out; reworked 16 Dec 2026 so it no longer pushes the
   rest of the app away). The shell renders as usual (top bar, rail, the requested route
   highlighted, the title "Liedjes · Akkoord"), with the page as **skeleton
