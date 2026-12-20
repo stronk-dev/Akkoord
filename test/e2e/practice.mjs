@@ -84,15 +84,17 @@ try {
   let l = await A.until(`return document.querySelectorAll('#prWork li').length===2 && 1`) && await list();
   check(l && l[0] === 'Wissel|Refrein|wissel naar Bm|optreden over 3 dagen' && l[1].startsWith('Wissel|Couplet||'), 'werklijst: both items, note and gig cue', l);
   // Klaar voor: a ring per upcoming gig, only my own ticks; the first beside Start sessie.
-  check(await A.until(`const g=[...document.querySelectorAll('#prReady .prGig')];return g.length===2&&/^0 van 1 klaar voor /.test(g[0].querySelector('.prGigT b').textContent)&&/setlijst Kerst/.test(g[0].textContent)&&!!g[0].querySelector('#prStart')&&/^0 van 1 klaar voor /.test(g[1].querySelector('.prGigT b').textContent)&&!g[1].querySelector('#prStart')`), 'two gigs, two rings: 0 van 1 klaar, Start sessie beside the first',
+  check(await A.until(`const g=[...document.querySelectorAll('#prReady .prGig')];return g.length===2&&/^Jij: 0 van 1 afgevinkt voor /.test(g[0].querySelector('.prGigT b').textContent)&&/setlijst Kerst/.test(g[0].textContent)&&!!g[0].querySelector('#prStart')&&/^Jij: 0 van 1 afgevinkt voor /.test(g[1].querySelector('.prGigT b').textContent)&&!g[1].querySelector('#prStart')`), 'two gigs, two rings: Jij: 0 van 1 afgevinkt, Start sessie beside the first',
     await A.ev(`return document.getElementById('prReady')?.innerText`));
   await A.click('#prReady .prGig.first [data-ring]');
   check(await A.until(`const li=document.querySelector('#prReady .prGig.first .prReadyL:not([hidden]) li');return li&&li.dataset.state==='werk'&&/op je werklijst/.test(li.textContent)&&!li.querySelector('[data-tickready]')`), 'the ring opens its songs: Wissel is on my werklijst');
   await A.click('#prReady .prGig:not(.first) [data-ring]');
   await A.click(`#prReady [data-tickready="${derde.id}"]`);
-  check(await A.until(`const g=document.querySelectorAll('#prReady .prGig')[1];return g&&/^1 van 1 klaar voor /.test(g.querySelector('.prGigT b').textContent)&&g.querySelector('li[data-state=klaar]')`), 'Klaar on a song: 1 van 1 klaar, and it is under Klaar on the werklijst',
+  check(await A.until(`const g=document.querySelectorAll('#prReady .prGig')[1];return g&&/^Jij: 1 van 1 afgevinkt voor /.test(g.querySelector('.prGigT b').textContent)&&g.querySelector('li[data-state=klaar]')`), 'Afvinken on a song: Jij: 1 van 1 afgevinkt, and it is under Klaar on the werklijst',
     await A.ev(`return document.getElementById('prReady')?.innerText`));
   check(await A.ev(`return /Derde/.test(document.querySelector('#prDone')?.textContent)`), 'the tick is a done item of my own');
+  check(await A.until(`return /Derde afgevinkt\\. Het staat onder Klaar in je lijst/.test(document.getElementById('toast')?.textContent||'')`), 'the ring says where the tick went, not silently',
+    await A.ev(`return document.getElementById('toast')?.textContent`));
   for (const w of [390, 1440]) {
     await A.size(w, w > 700 ? 900 : 844); await sleep(250);
     check(await A.ev(`const r=document.querySelector('#prReady .prGig.first .prRingN').getBoundingClientRect(),s=document.getElementById('prStart').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&s.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('#prReady .prGig')].every(g=>g.scrollWidth<=g.clientWidth+1)`), `ring and Start sessie above the fold at ${w}`);
@@ -357,10 +359,9 @@ try {
   check(await A.until(`return !!document.querySelector('#prDone [data-id^="-"]')`),'offline completion retained');
   await A.ev(`window.fetch=window.workFetch;window.dispatchEvent(new Event('online'))`);
   check(await A.until(`const items=(await(await fetch('/api/practice')).json()).work.filter(w=>w.note==='Offline oefenen');return items.length===1&&items[0].done>0`),'dependent edits replay in order');
-  await A.go('/band/leerlijst');
-  check(await A.until(`return !!document.querySelector('#learnFilter')`),'learning list exposes part filter');
-  await A.type('#learnFilter','mine');
-  check(await A.ev(`return !document.querySelector('#learnMine [data-song="${song.id}"]').hidden&&!document.querySelector('#learnMine [data-tick="${song.id}"]').checked`),'part practice does not complete the learning assignment');
+  // One list (UX §4ak): the assignment is the band's group of the same list, its tick its own row.
+  await A.go('/oefenen?lijst=1');
+  check(await A.until(`const w=(await(await fetch('/api/practice')).json()).work.find(w=>w.learn&&w.song===${song.id});return !!w&&!w.done&&!!document.querySelector('#prLearnG li[data-id="'+w.id+'"]')`),'part practice does not complete the learning assignment');
   await A.go('/liedjes/'+song.id);
   await A.click('#sTogether #sRoles');
   await A.until(`return !!document.querySelector('.songRoles[open] [data-role="practice"],.songRoles[open] [data-role="more"]')`);

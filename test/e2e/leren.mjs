@@ -6,8 +6,10 @@
 //   - Vera (invaller) gets one notice per assignment in her bell (push or
 //     mail under "Vragen aan jou" when she allows it): who, how many, for
 //     which gig, never a title. The notice opens Oefenen.
-//   - On Oefenen the leerlijst is on top with a tick box per song; on the
-//     start page "Leren voor {gig}" is the first tile, above the fold at 390.
+//   - On Oefenen the band's songs are the first group of her one list, with
+//     the same tick as her own items, stored once (UX §4ak); on the start
+//     page "Leren voor {gig}" is the first tile, above the fold at 390, and
+//     only counts and links to that list.
 // Taps are logged per step from the natural trigger.
 // usage: node test/e2e/leren.mjs <baseURL> <newBand> <direct1> <db>
 import { execFileSync } from 'node:child_process';
@@ -73,31 +75,44 @@ try {
   check(await V.until(`return /Anna zette 2 liedjes op je leerlijst voor het optreden van/.test(document.querySelector('.ntl [data-n="${nid}"]')?.textContent||'')`), 'tap 1: the bell says Anna zette 2 liedjes op je leerlijst voor het optreden van …');
   await V.click(`.ntl [data-n="${nid}"]`);
   check(await V.until(`${path}==='/oefenen'`), 'tap 2: the notice opens Oefenen');
-  check(await V.until(`return document.querySelectorAll('#prLearn [data-learn-tick]').length===2`), 'Oefenen: Leren voor … with a tick box per song',
-    await V.ev(`return document.getElementById('prLearn').textContent.slice(0,200)`));
-  check(await V.ev(`return /Leren voor/.test(document.querySelector('#prLearn h3').textContent)`), 'Oefenen: in her words, Leren voor {gig}');
-  check(await V.ev(`const r=document.querySelector('#prLearn [data-learn-tick]').getBoundingClientRect();return r.bottom<=innerHeight&&r.width>0`), 'Oefenen: the first tick box above the fold at 390');
-  await V.click(`#prLearn [data-learn-tick="${songs[0]}"]`);
-  check(await V.until(`return document.getElementById('prLearnLeft')?.textContent==='1 te gaan'`), 'tap 3: ticked on Oefenen, 1 te gaan');
-  check(await V.until(`return (await (await fetch('/api/leerlijst')).json()).items.find(i=>i.song===${songs[0]})?.done===true`), 'Oefenen: the same private tick as on Leden');
+  // One list, one tick (UX §4ak): the band's songs are the first group of her werklijst.
+  check(await V.until(`return document.querySelectorAll('#prLearnG li[data-learn] [data-done]').length===2`), 'Oefenen: the band\'s songs as a group of her one list, a tick per song',
+    await V.ev(`return document.getElementById('prLijst').textContent.slice(0,300)`));
+  check(await V.ev(`return /^Voor .+ · van Anna$/.test(document.querySelector('#prLearnH').textContent.trim())`), 'Oefenen: in her words, Voor {gig} · van Anna',
+    await V.ev(`return document.querySelector('#prLearnH')?.textContent`));
+  check(await V.ev(`return !document.getElementById('prLearn')&&!document.querySelector('[data-learn-tick]')`), 'Oefenen: no second leerlijst card, no second kind of tick');
+  check(await V.ev(`const r=document.querySelector('#prLearnG [data-done]').getBoundingClientRect();return r.bottom<=innerHeight&&r.width>0`), 'Oefenen: the first tick above the fold at 390');
+  check(await V.ev(`return !document.querySelector('#prLearnG [data-del]')&&!document.querySelector('#prLearnG [data-move]')`), 'Oefenen: the band\'s songs are ticked, not removed or reordered');
+  await V.click(`#prLearnG li[data-learn] [data-done]`);
+  check(await V.until(`return document.getElementById('prLearnLeft')?.textContent==='1 van 2 afgevinkt'`), 'tap 3: ticked on Oefenen, 1 van 2 afgevinkt');
+  check(await V.until(`return (await (await fetch('/api/leerlijst')).json()).items.filter(i=>i.done).length===1`), 'Oefenen: the one tick is what the leerlijst counts');
+  check(await V.until(`return (await (await fetch('/api/practice')).json()).work.filter(w=>w.learn&&w.done).length===1`), 'Oefenen: stored once, in the one list');
+  // Her own item joins the same list under Mijn werklijst.
+  check([200, 201].includes((await call(V, 'POST', '/api/practice/work', { song: songs[1], section: 'Couplet', note: 'tempo' })).status), 'setup: an own item, the couplet of Nachtbus');
+  await V.go('/oefenen?lijst=1');
+  check(await V.until(`return document.querySelectorAll('#prWork li[data-id]').length===1&&/Mijn werklijst/.test(document.querySelector('.prGroupH')?.textContent||'')`), 'Oefenen: her own items below, under Mijn werklijst');
 
-  // ---- the start page: Leren voor {gig} first, above the fold at 390 (0 taps to see, 1 to tick) ----
+  // ---- the start page: one tile counts and points to the list (0 taps to see, 1 to Oefenen) ----
   await V.go('/');
   await ready(V);
   check(await V.until(`return !!document.querySelector('#tLeren')`), 'start: the Leren voor tile');
   check(await V.ev(`return document.querySelector('.tgrid > .tile')?.id==='tLeren'&&document.querySelector('#tLeren .tq').textContent.startsWith('Leren voor')`), 'start: Leren voor {gig} is the first tile');
-  check(await V.ev(`const r=document.querySelector('#tLeren [data-learn-tick]').getBoundingClientRect();return r.bottom<=innerHeight&&r.top>0`), 'start: the tick box is above the fold at 390',
+  check(await V.ev(`const r=document.querySelector('#tLeren').getBoundingClientRect();return r.top>0&&r.top<innerHeight`), 'start: the tile is above the fold at 390',
     await V.ev(`return document.querySelector('#tLeren').getBoundingClientRect().toJSON()`));
   check(await V.ev(`const c=document.getElementById('jdCatchup');return !c||c.getBoundingClientRect().top>document.getElementById('tLeren').getBoundingClientRect().bottom`), 'start: above Geen nieuwe bandafspraken');
   check(await V.ev(`return document.documentElement.scrollWidth<=392`), 'start: no sideways scroll at 390');
-  check(await V.ev(`return document.querySelector('#tLeren .tv').textContent==='1 liedje te gaan'&&document.querySelectorAll('#tLeren [data-learn-tick]').length===1`), 'start: what is left, one tick box');
-  await V.click(`#tLeren [data-learn-tick="${songs[1]}"]`);
-  check(await V.until(`return document.querySelector('#tLeren .tv')?.textContent==='Alles geleerd'`), 'tap 1: ticked on the start page, Alles geleerd');
+  check(await V.ev(`return document.querySelector('#tLeren .tv').textContent==='1 liedje te gaan'&&!document.querySelector('#tLeren input')&&/ook 1 eigen oefening/.test(document.querySelector('#tLeren').textContent)`), 'start: only counts: what is left of the band\'s songs and her own, no tick box',
+    await V.ev(`return document.querySelector('#tLeren').textContent`));
+  check(await V.ev(`return !document.getElementById('tOefenen')`), 'start: one answer, no second Oefenen tile');
+  await V.click('#tLeren a.tmain');
+  check(await V.until(`${path}==='/oefenen'&&!!document.querySelector('#prLearnG li[data-learn] [data-done]')`), 'tap 1: the tile opens the one list');
+  await V.click(`#prLearnG li[data-learn] [data-done]`);
+  check(await V.until(`return document.getElementById('prLearnLeft')?.textContent==='alles afgevinkt'`), 'tap 2: the last song of the band ticked off');
   check(await V.until(`return (await (await fetch('/api/leerlijst')).json()).items.every(i=>i.done)`), 'start: the tick is saved');
   await V.size(1440, 900);
   await V.go('/');
   await ready(V);
   await sleep(300);
-  check(await V.ev(`return !document.querySelector('#tLeren')`), 'start: once all is learned the tile steps aside');
+  check(await V.ev(`return !document.querySelector('#tLeren')&&!!document.getElementById('tOefenen')`), 'start: once all is ticked the tile steps aside, her own item has its Oefenen tile');
   finish();
 } catch (e) { finish(e) }

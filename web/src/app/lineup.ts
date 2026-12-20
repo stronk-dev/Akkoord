@@ -5,8 +5,10 @@ import { previewHtml } from './preview.ts';
 //     finishing makes them oud-lid.
 //   - Leerlijst (Band → Leden #leerlijst): a newcomer's songs for the next gig, each
 //     with the predecessor's part, the reference take and the Reeks drill.
-//     Ticks are private; the band sees "klaar voor de gig: 9 van 14" only
-//     when shared. No scores (PRACTICE §8.4).
+//     The songs land as a group in the member's one list on Oefenen and are
+//     ticked off there (UX §4ak); here the member sees the count and a link.
+//     The band sees "klaar voor de gig: 9 van 14" only when shared. No scores
+//     (PRACTICE §8.4).
 //   - Bandafspraken (Band → Leden #afspraken): a versioned text the lids accept.
 //   - Bandkroniek (Band → Profiel #kroniek): a timeline of what exists.
 //   (The old URLs /band/leerlijst, /band/afspraken and /band/kroniek land there.)
@@ -16,8 +18,6 @@ import { previewHtml } from './preview.ts';
 //     other lid); the person's own devices can undo it for 30 days.
 //   - The oud-lid's page (/afscheid): the afscheidsmap, the afspraken and, of
 //     a resting band, the Kroniek and Wekken.
-import { practiceParts, filterHtml } from './workparts.ts';
-import { matches } from '../music/workplan.ts';
 import { $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, tier, emit } from './core.ts';
 import { icon } from './icons.ts';
 import { sparkBars, monthName } from './minibars.ts';
@@ -25,7 +25,7 @@ import { sparkBars, monthName } from './minibars.ts';
 export interface Departure { id: number; member: number; name: string; starter?: string; prev_tier: string; part: string; afscheid: boolean; done_at?: number;
   items: { song: number; title: string; strokes: number; choice: Choice }[] }
 type Choice = 'keep' | 'give' | 'take';
-interface LearnItem { song: number; title: string; key?: string; done: boolean; part?: number; part_label?: string; reference?: number }
+interface LearnItem { item?: number; song: number; title: string; key?: string; done: boolean; part?: number; part_label?: string; reference?: number }
 interface LearnList { id: number; member: number; name: string; made_by?: string; event?: number; event_day?: string; event_place?: string; share: boolean; total: number; done?: number; items?: LearnItem[] }
 interface Agreement { id: number; version: number; body: string; by: string; at: number; accepted_at?: number; result: 'aangenomen' | 'open' | 'verworpen'; votes: { name: string; choice: 'ja' | 'nee' }[]; mine?: 'ja' | 'nee' }
 interface Agreements { current: Agreement | null; draft: Agreement | null; latest: number; lids: number; versions: Agreement[] }
@@ -197,7 +197,7 @@ export function memoriamDialog(m: { id: number; name: string }) {
 /** Leden #leerlijst: my list (if any), the band's lists, and for a lid the maker.
  *  The section stays out of sight (data-empty) with nothing to show or make. */
 export async function leerlijstPane(box: HTMLElement, members: { id: number; name: string; tier?: string }[], pick = 0) {
-  const [mr, lr, parts] = await Promise.all([api<LearnList>('GET', '/api/leerlijst', undefined, true), api<LearnList[]>('GET', '/api/leerlijsten', undefined, true),practiceParts()]);
+  const [mr, lr] = await Promise.all([api<LearnList>('GET', '/api/leerlijst', undefined, true), api<LearnList[]>('GET', '/api/leerlijsten', undefined, true)]);
   const mine = mr.ok ? mr.j : null, lists = lr.ok ? lr.j : [];
   const players = members.filter(m => m.tier === 'lid' || m.tier === 'invaller' || !m.tier);
   const formers = members.filter(m => m.tier === 'oud-lid');
@@ -206,21 +206,13 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
     const without = players.filter(m => m.id !== app.me?.id && !lists.some(l => l.member === m.id));
     pick = (without.find(m => m.tier === 'invaller') ?? without[0])?.id ?? 0;
   }
-  const item = (it: LearnItem) => `<li data-song="${it.song}" class="${it.done ? 'done' : ''}"><label class="chk"><input type="checkbox" data-tick="${it.song}"${it.done ? ' checked' : ''}> <b>${esc(it.title)}</b>${it.key ? ` <span class="small">${esc(it.key)}</span>` : ''}</label>
-    <span class="lnlinks"><a class="btn sm" href="/liedjes/${it.song}">${icon('page')} Liedje</a>
-    ${it.part ? `<a class="btn sm" href="/liedjes/${it.song}" data-part="${it.part}" data-tip="De inktlaag van je voorganger: in het liedje onder Lagen">${icon('layers')} ${esc(it.part_label)}</a>` : ''}
-    ${it.reference ? `<a class="btn sm" href="/opnames/${it.reference}" data-tip="De referentie-opname van dit liedje">${icon('listen')} Referentie</a>` : ''}
-    <a class="btn sm" href="/oefenen?bron=song:${it.song}&oefening=reeks" data-tip="De grepen van dit liedje als reeks oefenen">${icon('repeat')} Reeks</a></span></li>`;
   const done = mine?.items?.filter(i => i.done).length ?? 0;
   box.closest('section')?.toggleAttribute('data-empty', !mine && !lists.length && tier() !== 'lid');
+  // My own list is ticked off in one place, Oefenen (UX §4ak): here only its count and the way there.
   box.innerHTML = (mine ? `<h4>Mijn leerlijst</h4>
-      <p class="small">${mine.event_day ? `Voor ${esc(mine.event_place || 'het optreden')} op ${esc(longDay(mine.event_day))}` : 'Voor de setlijst'}${mine.made_by ? ', gemaakt door ' + esc(mine.made_by) : ''}.
-        Vink af wat je kunt: dat is voor jou, niemand houdt scores bij.</p>
-      ${filterHtml((mine.items??[]).flatMap(i=>parts.get(i.song)??[]),'learnFilter')}
-      <p class="small" id="learnNoMatch" hidden>Geen liedjes met deze partij.</p>
-      <ol class="learn" id="learnMine">${(mine.items ?? []).map(item).join('')}</ol>
-      <p class="small" id="learnCount">${done} van ${mine.total} afgevinkt.</p>
-      <label class="chk"><input type="checkbox" id="learnShare"${mine.share ? ' checked' : ''}> De band laten zien hoe ver ik ben <span class="small">alleen “klaar voor de gig: ${done} van ${mine.total}”, nooit welke</span></label>` : '')
+      <p class="small">${mine.event_day ? `Voor ${esc(mine.event_place || 'het optreden')} op ${esc(longDay(mine.event_day))}` : 'Voor de setlijst'}${mine.made_by ? ', gemaakt door ' + esc(mine.made_by) : ''}.</p>
+      <p id="learnCount"><b>${done} van ${mine.total} afgevinkt.</b> <span class="small">De liedjes staan bovenaan je werklijst; daar vink je ze af en kies je of de band het aantal ziet.</span></p>
+      <div class="row"><a class="btn sm pri" href="/oefenen?lijst=1#prLearnG" id="learnGo">${icon('list')} Naar mijn werklijst</a></div>` : '')
     + `<h4>Leerlijsten in de band</h4>${lists.length ? `<ul class="lnlist" id="learnOverview">${lists.map(l => `<li><span><b>${esc(l.name)}</b>
       <span class="small">${l.done !== undefined && (l.share || l.member === app.me?.id) ? `klaar voor de gig: ${l.done} van ${l.total}` : `${l.total} liedjes · deelt de voortgang niet`}</span></span>
       <button class="sm lidonly" data-learn-rm="${l.member}" aria-label="Leerlijst van ${esc(l.name)} weghalen">×</button></li>`).join('')}</ul>` : '<p class="small">Nog geen leerlijsten.</p>'}
@@ -229,26 +221,6 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
       <label class="small" for="learnWho">Voor</label><select id="learnWho">${players.filter(m => m.id !== app.me?.id || players.length === 1).map(m => `<option value="${m.id}"${m.id === pick ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
       <label class="small" for="learnPred">Partijen van</label><select id="learnPred"><option value="0">Wie er het laatst een partij achterliet</option>${formers.map(m => `<option value="${m.id}">${esc(m.name)} (oud-lid)</option>`).join('')}</select>
       <div class="row"><button class="pri">Leerlijst maken</button></div></form>`;
-  box.onchange = async e => {
-    const t = e.target as HTMLInputElement;
-    if (t.id==='learnFilter') {
-      let count=0;
-      for(const row of box.querySelectorAll<HTMLElement>('#learnMine [data-song]')) {
-        row.hidden=!matches(parts.get(+row.dataset.song!)??[],t.value,app.me?.id??0);
-        if (!row.hidden) count++;
-      }
-      $('learnNoMatch').hidden=!!count;
-    }
-    if (t.dataset.tick) {
-      const r = await api<LearnList>('PUT', `/api/leerlijst/items/${t.dataset.tick}`, { done: t.checked });
-      if (!r.ok) { t.checked = !t.checked; toast('Afvinken lukte niet.'); return }
-      t.closest('li')?.classList.toggle('done', t.checked);
-      const n = r.j.items?.filter(i => i.done).length ?? 0;
-      $('learnCount').textContent = `${n} van ${r.j.total} afgevinkt.`;
-      if (n === r.j.total && t.checked) toast('Alles afgevinkt. Klaar voor de gig!', 4000, 'nod');
-    }
-    if (t.id === 'learnShare') { if (!(await api('PUT', '/api/leerlijst/share', { on: t.checked })).ok) { t.checked = !t.checked; toast('Opslaan lukte niet.') } }
-  };
   box.onsubmit = async e => {
     e.preventDefault();
     const who = +($('learnWho') as HTMLSelectElement).value, pred = +($('learnPred') as HTMLSelectElement).value;

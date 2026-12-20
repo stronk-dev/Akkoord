@@ -76,7 +76,7 @@ try {
   await see('#rForm select[name=event]');
   check(await p.until(`return document.querySelector('#rForm select[name=event]').value==='${ev.id}'`),'upload selects this rehearsal among two events');
   await p.go('/oefenen?lijst=1');
-  await see('#prLearn a');
+  await see('#prLearnG li[data-learn]');
   await see('#prWork li');
   await shot('practice-phone');
   await p.go('/planner/'+day.slice(0,7)+'?event='+ev.id);

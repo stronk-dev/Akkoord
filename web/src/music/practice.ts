@@ -6,6 +6,8 @@ export interface WorkItem {
   id:number; song:number; section:string; note:string; pos:number; created:number; done?:number;
   sheet?:number; collection?:string; change?:string; shapes?:string;
   part?:string; part_label?:string; instrument?:string;
+  /** The Leerlijst this item came from (the band's group in the one list); absent: the member's own. */
+  learn?:number;
 }
 /** A drill (no score: what was drilled, from which bron, at which tempo). shapes: vorm keys (music/vorm.ts), '' on rows from before vormen. */
 export interface Drill { id?: number; song: number; sheet?: number; section: string; kind?: 'drill' | 'reeks' | 'mix'; change: string; shapes: string; bpm?: number; count?: number; seconds: number; at: number }
@@ -54,15 +56,15 @@ export function moveId(ids: number[], id: number, dir: -1 | 1): number[] {
 export const changeNote = (change: string) => `wissel ${change.replace('>', ' → ')}`;
 
 /** How far one song is for a gig, from the member's own ticks only (never
- *  compared with anyone): klaar (ticked on the Leerlijst, or every work item
- *  on it done), leren (on the Leerlijst, not ticked), werk (open on the
- *  werklijst) or open (not ticked anywhere yet). */
+ *  compared with anyone), all read from the one list (UX §4ak): klaar (its
+ *  Leerlijst item ticked, or every item of the song done), leren (on the
+ *  Leerlijst, not ticked), werk (open on the own werklijst) or open (not on
+ *  the list yet). */
 export type Ready = 'klaar' | 'leren' | 'werk' | 'open';
-export interface LearnTick { song: number; done: boolean }
-export function readiness(songs: number[], work: WorkItem[], learn: LearnTick[]): { song: number; state: Ready }[] {
+export function readiness(songs: number[], work: WorkItem[]): { song: number; state: Ready }[] {
   const out: { song: number; state: Ready }[] = [];
   for (const song of new Set(songs)) {
-    const l = learn.find(x => x.song === song);
+    const l = work.find(x => x.learn && x.song === song);
     if (l) { out.push({ song, state: l.done ? 'klaar' : 'leren' }); continue }
     const mine = work.filter(w => w.song === song);
     out.push({ song, state: mine.some(w => !w.done) ? 'werk' : mine.length ? 'klaar' : 'open' });

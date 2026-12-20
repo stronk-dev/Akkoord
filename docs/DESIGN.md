@@ -2747,7 +2747,8 @@ renders the HTML part in a page).
 ### 10.2b Band transitions (built Dec 2026)
 
 Line-up changes and the end (and return) of a band. Migration 0039
-(`departures`, `departure_items`, `band_parts`, `learn_lists`, `learn_items`,
+(`departures`, `departure_items`, `band_parts`, `learn_lists`, `learn_items`
+(folded into `work_items` by 0129),
 `band_rest`, `rest_members`, `rest_votes`, `rest_log`, `band_agreements`,
 `agreement_votes`). It widens two CHECKs in place: `members.tier` gains
 `oud-lid` and `workspaces.status_reason` gains `rustend`. SQLite cannot
@@ -2787,6 +2788,12 @@ links its reference take, the predecessor's kept part (the chosen
 predecessor, else the latest kept part) and the Reeks drill. Ticks are
 private. Others see only "klaar voor de gig: 9 van 14", and only if the
 newcomer shares it. There is no score, streak or ranking (PRACTICE §8.4).
+Since migration 0129 (UX §4ak) the songs are rows of the member's
+werklijst (`work_items.learn_list`), so a song is ticked in one place and
+every count (Oefenen, the gig ring, Band → Leden, Vandaag) reads
+`work_items.done_at`; `learn_items` is gone. A remake keeps the list row,
+its sharing and the ticks of songs that stay; removing it drops the open
+songs and detaches the ticked ones (they stay under *Klaar*).
 
 **Rustend and Wekken.** Any lid votes to rest (`POST /api/rust/vote`). With
 a majority of lids (one when the band has one), the band gets `status =

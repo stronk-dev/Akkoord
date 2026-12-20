@@ -33,6 +33,9 @@ type WorkItem struct {
 	Pos        int    `json:"pos"`
 	Created    int64  `json:"created"`        // unix seconds
 	Done       int64  `json:"done,omitempty"` // unix seconds; 0 = open
+	// Learn: the Leerlijst this item came from (learn_lists.id), the band's
+	// group in the one list (migration 0129); 0 = the member's own item.
+	Learn int64 `json:"learn,omitempty"`
 }
 
 // PracticeEntry is one drill in the practice log: what was drilled (a
@@ -72,6 +75,10 @@ type Practice struct {
 	Drills []PracticeEntry `json:"drills"`
 	Gig    *Gig            `json:"gig"`
 	Gigs   []Gig           `json:"gigs"` // the next few performances with a setlist (the readiness rings); Gigs[0] is Gig
+	// Learn: the member's Leerlijst header (who made it, for which gig,
+	// whose parts, shared or not) with its songs; their ticks are the
+	// learn items in Work. nil: no list.
+	Learn *LearnList `json:"learn,omitempty"`
 }
 
 // PracticeSong reports whether a song belongs to the band and is not deleted.
@@ -87,7 +94,7 @@ func (s *Store) PracticeSong(ctx context.Context, ws, song int64) error {
 }
 
 const workCols = `w.id, coalesce(w.song_id,0), w.section, w.note, w.pos, w.created_at, coalesce(w.done_at, 0),
- coalesce(v.id,0),coalesce(v.name,''), w.part_key,w.part_label,w.instrument,w.change,w.shapes`
+ coalesce(v.id,0),coalesce(v.name,''), w.part_key,w.part_label,w.instrument,w.change,w.shapes,coalesce(w.learn_list,0)`
 
 // Check visibility on each read too. An ownership change cannot expose
 // someone else's collection name via an existing personal work item.
@@ -98,7 +105,7 @@ const workFrom = ` FROM work_items w
 
 func scanWork(sc interface{ Scan(...any) error }) (WorkItem, error) {
 	var it WorkItem
-	err := sc.Scan(&it.ID, &it.Song, &it.Section, &it.Note, &it.Pos, &it.Created, &it.Done, &it.Sheet, &it.Collection, &it.Part, &it.PartLabel, &it.Instrument, &it.Change, &it.Shapes)
+	err := sc.Scan(&it.ID, &it.Song, &it.Section, &it.Note, &it.Pos, &it.Created, &it.Done, &it.Sheet, &it.Collection, &it.Part, &it.PartLabel, &it.Instrument, &it.Change, &it.Shapes, &it.Learn)
 	return it, err
 }
 
@@ -125,7 +132,8 @@ func (s *Store) AddWork(ctx context.Context, m Member, src WorkSource, note stri
 }
 
 // UpdateWork changes the note (when note is not nil) and ticks an item off or
-// reopens it (when done is not nil). A reopened item goes to the end of the list.
+// reopens it (when done is not nil). A reopened item of the member's own goes
+// to the end of the list; a Leerlijst item keeps the band's order.
 func (s *Store) UpdateWork(ctx context.Context, m Member, id int64, note *string, done *bool) (WorkItem, error) {
 	if _, err := s.workItem(ctx, m, id); err != nil {
 		return WorkItem{}, err
@@ -141,7 +149,7 @@ func (s *Store) UpdateWork(ctx context.Context, m Member, id int64, note *string
 		}
 	} else if done != nil {
 		if _, err := s.DB.ExecContext(ctx, `UPDATE work_items SET done_at = NULL,
-			pos = (SELECT coalesce(max(pos), 0) + 1 FROM work_items WHERE member_id = ?2 AND done_at IS NULL)
+			pos = CASE WHEN learn_list IS NULL THEN (SELECT coalesce(max(pos), 0) + 1 FROM work_items WHERE member_id = ?2 AND done_at IS NULL) ELSE pos END
 			WHERE id = ?1 AND member_id = ?2 AND done_at IS NOT NULL`, id, m.ID); err != nil {
 			return WorkItem{}, err
 		}
@@ -149,13 +157,23 @@ func (s *Store) UpdateWork(ctx context.Context, m Member, id int64, note *string
 	return s.workItem(ctx, m, id)
 }
 
-// DeleteWork removes one of the member's own items.
+// DeleteWork removes one of the member's own items. A song the band put on
+// the member's Leerlijst is not theirs to remove (ErrConflict): they tick it
+// off, and the band takes it away.
 func (s *Store) DeleteWork(ctx context.Context, m Member, id int64) error {
-	return affected(s.DB.ExecContext(ctx, `DELETE FROM work_items WHERE id = ? AND member_id = ?`, id, m.ID))
+	it, err := s.workItem(ctx, m, id)
+	if err != nil {
+		return err
+	}
+	if it.Learn != 0 {
+		return ErrConflict
+	}
+	return affected(s.DB.ExecContext(ctx, `DELETE FROM work_items WHERE id = ? AND member_id = ? AND learn_list IS NULL`, id, m.ID))
 }
 
-// OrderWork sets the order of the member's open items: ids first, in that
-// order; ids that are not the member's are ignored.
+// OrderWork sets the order of the member's own open items: ids first, in
+// that order; ids that are not the member's, or Leerlijst items (the band's
+// order), are ignored.
 func (s *Store) OrderWork(ctx context.Context, m Member, ids []int64) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -163,7 +181,7 @@ func (s *Store) OrderWork(ctx context.Context, m Member, ids []int64) error {
 	}
 	defer tx.Rollback()
 	for i, id := range ids {
-		if _, err := tx.ExecContext(ctx, `UPDATE work_items SET pos = ? WHERE id = ? AND member_id = ?`, i+1, id, m.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE work_items SET pos = ? WHERE id = ? AND member_id = ? AND learn_list IS NULL`, i+1, id, m.ID); err != nil {
 			return err
 		}
 	}
@@ -187,7 +205,7 @@ func (s *Store) Practice(ctx context.Context, m Member, today string, since int6
 	p := Practice{Work: []WorkItem{}, Drills: []PracticeEntry{}}
 	for _, q := range []string{
 		`SELECT ` + workCols + workFrom + `LEFT JOIN songs s ON s.id=w.song_id
-			WHERE w.member_id = ? AND w.workspace_id = ? AND (w.song_id IS NULL OR s.workspace_id=w.workspace_id AND s.deleted_at IS NULL) AND w.done_at IS NULL ORDER BY w.pos, w.id`,
+			WHERE w.member_id = ? AND w.workspace_id = ? AND (w.song_id IS NULL OR s.workspace_id=w.workspace_id AND s.deleted_at IS NULL) AND w.done_at IS NULL ORDER BY w.learn_list IS NULL, w.pos, w.id`,
 		`SELECT ` + workCols + workFrom + `LEFT JOIN songs s ON s.id=w.song_id
 			WHERE w.member_id = ? AND w.workspace_id = ? AND (w.song_id IS NULL OR s.workspace_id=w.workspace_id AND s.deleted_at IS NULL) AND w.done_at IS NOT NULL ORDER BY w.done_at DESC, w.id DESC LIMIT 200`,
 	} {
@@ -235,6 +253,11 @@ func (s *Store) Practice(ctx context.Context, m Member, today string, since int6
 	}
 	p.Drills = append(p.Drills, other...)
 	sort.SliceStable(p.Drills, func(i, j int) bool { return p.Drills[i].At < p.Drills[j].At })
+	if l, err := s.LearnListOf(ctx, m.Workspace.ID, m.ID); err == nil {
+		p.Learn = &l
+	} else if !errors.Is(err, ErrNotFound) {
+		return p, err
+	}
 	p.Gigs, err = s.UpcomingGigs(ctx, m.Workspace.ID, today, 3)
 	if len(p.Gigs) > 0 {
 		p.Gig = &p.Gigs[0]

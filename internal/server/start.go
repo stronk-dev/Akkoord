@@ -120,13 +120,17 @@ type startPractice struct {
 }
 
 // startLearn: the tab band's Leerlijst while songs on it are open, for the
-// Leren voor {gig} tile with a tick box per song (UX §4ae, the invaller).
+// Leren voor {gig} tile (UX §4ae, the invaller). The tile counts and links to
+// the one list on Oefenen, where the songs are ticked off (UX §4ak). Own: the
+// member's own open werklijst items next to it, so one tile answers "wat
+// moet ik nog oefenen?".
 type startLearn struct {
 	Slug  string           `json:"slug"`
 	Day   string           `json:"day,omitempty"` // the gig it is for (from today on)
 	Place string           `json:"place,omitempty"`
 	Total int              `json:"total"`
 	Done  int              `json:"done"`
+	Own   int              `json:"own,omitempty"`
 	Items []startLearnItem `json:"items"`
 }
 type startLearnItem struct {
@@ -1083,7 +1087,8 @@ func gearTasks(b store.GearBoard, me int64) []startTodo {
 }
 
 // startPractice: the tab band's Leerlijst while it has open songs (its own
-// tile, by title only), and up to three items of the werklijst.
+// tile, by title only), and up to three of the member's own werklijst items
+// (the Leerlijst songs are in the same list but counted by the learn tile).
 func (s *server) startPractice(r *http.Request, b store.MyBand, out *startOut) {
 	var learn struct {
 		EventDay   string           `json:"event_day"`
@@ -1114,13 +1119,20 @@ func (s *server) startPractice(r *http.Request, b store.MyBand, out *startOut) {
 			PartLabel  string  `json:"part_label"`
 			Collection string  `json:"collection"`
 			Done       int64   `json:"done"`
+			Learn      int64   `json:"learn"`
 		} `json:"work"`
 	}
-	if len(out.Practice) >= 3 || s.sub(r, b.Slug, "/api/practice?today="+time.Now().Format("2006-01-02"), &p) != http.StatusOK {
+	if len(out.Practice) >= 3 && out.Learn == nil || s.sub(r, b.Slug, "/api/practice?today="+time.Now().Format("2006-01-02"), &p) != http.StatusOK {
 		return
 	}
 	for _, it := range p.Work {
-		if it.Done != 0 || len(out.Practice) >= 3 {
+		if it.Done != 0 || it.Learn != 0 {
+			continue
+		}
+		if out.Learn != nil && out.Learn.Slug == b.Slug {
+			out.Learn.Own++
+		}
+		if len(out.Practice) >= 3 {
 			continue
 		}
 		title := it.Collection

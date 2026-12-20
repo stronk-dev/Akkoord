@@ -1,4 +1,5 @@
-// Oefenen: the member's own work list (Werklijst) and the trainer (Wissel-
+// Oefenen: the member's one list (Werklijst: the band's Leerlijst as a
+// group, then the member's own items; one tick each, UX §4ak) and the trainer (Wissel-
 // trainer, docs/PRACTICE.md) over any bron: a song or section, a setlist or
 // the next gig, the werklijst, or a collectie. Everything here is the
 // member's own: the list and the drills go to /api/practice and nobody else
@@ -32,7 +33,10 @@ const now = () => Math.floor(Date.now() / 1000);
 
 // ---------- data ----------
 type Gig = PGig & { setlist?: number };
-interface Data { work: WorkItem[]; drills: Drill[]; gig: Gig | null; gigs?: Gig[] }
+/** The Leerlijst header (who gave it, for which gig, shared or not); its songs are the learn items in work. */
+interface LearnHead { id: number; made_by?: string; event_day?: string; event_place?: string; share: boolean; total: number;
+  items?: { item: number; song: number; title: string; done: boolean; reference?: number; part?: number; part_label?: string }[] }
+interface Data { work: WorkItem[]; drills: Drill[]; gig: Gig | null; gigs?: Gig[]; learn?: LearnHead | null }
 let data: Data = { work: [], drills: [], gig: null };
 
 let songs: { id: number; title: string; status: string }[] = [];
@@ -208,11 +212,11 @@ export function initPractice() {
   document.head.append(st);
   const v = $('vPrac');
   v.innerHTML = `<div class="prwrap"><div class="prhead"><h2>Oefenen</h2><div class="seg" role="tablist" aria-label="Oefenen">
-    <button data-tab="lijst" data-tip="Jouw lijst van liedjes en stukken die nog werk nodig hebben. Vink af wat klaar is">Werklijst</button>
+    <button data-tab="lijst" data-tip="Jouw lijst: wat de band je gaf om te leren en wat je zelf wilt oefenen. Vink af wat klaar is">Werklijst</button>
     <button data-tab="wissels" data-tip="Oefen de grepen van een liedje, setlijst, optreden, je werklijst of een collectie: wissels, reeksen of door elkaar">Trainer</button></div>
     <span class="prtools"><a class="btn sm" id="prGrips" href="/grepen" data-tip="Zoek op hoe je een akkoord grijpt">${icon('chords')} Grepen</a>
     <button class="sm" id="prTune" data-tip="Stem je instrument met de microfoon van dit apparaat">${icon('note')} Stemmen</button></span></div>
-    <div id="prLearn" hidden></div><section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
+    <section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
   v.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if(t.closest('#prRetry,#prDiscard')){void syncWork(!!t.closest('#prDiscard')).then(()=>showPractice());return}
@@ -239,7 +243,7 @@ export function initPractice() {
   });
   v.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
-    if ((t as HTMLElement).dataset.learnTick) { void tickLearn(t as unknown as HTMLInputElement); return }
+    if (t.id === 'prLearnShare') { void shareLearn(t as unknown as HTMLInputElement); return }
     if(t.id==='prFilter'){filter=t.value;drawList();$('prFilter')?.focus();return}
     if (t.id === 'prBron') { focusWork=undefined; gigItem=undefined; bronSel = t.value; bronSec = undefined; stopDrill(false); drawWissel() }
   });
@@ -261,8 +265,8 @@ export function initPractice() {
     if(owner()!==loadedFor){
       stopDrill(false);
       loadedFor=owner(); data={work:[],drills:[],gig:null}; docs.clear();rekeyed.clear();
-      parts.clear();filter='';songs=[];setlists=[];addPick='';openRings.clear();learn=null;session=null; inSession=false;gigItem=undefined;focusWork=undefined;bronSel='';bron=null;
-      $('prLijst').replaceChildren();$('prWissel').replaceChildren();$('prLearn').replaceChildren();
+      parts.clear();filter='';songs=[];setlists=[];addPick='';openRings.clear();session=null; inSession=false;gigItem=undefined;focusWork=undefined;bronSel='';bron=null;
+      $('prLijst').replaceChildren();$('prWissel').replaceChildren();
     }
     pending = app.me ? load<Pending[]>(pendingKey(), []).filter(p => p.path === '/api/practice/drills') : []; if ($('vPrac').classList.contains('active')) showPractice() });
   const resume=async()=>{
@@ -281,7 +285,6 @@ export function initPractice() {
 function setTab(t: Tab) {
   tab = t;
   for (const b of $('vPrac').querySelectorAll<HTMLElement>('[data-tab]')) { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', String(b.dataset.tab === t)) }
-  $('prLearn').hidden = t !== 'lijst' || !$('prLearn').childElementCount;
   $('prLijst').hidden = t !== 'lijst'; $('prWissel').hidden = t !== 'wissels';
   if (t !== 'wissels') {stopDrill(false);inSession=false;gigItem=undefined;focusWork=undefined}
   if (t === 'lijst') drawList();
@@ -298,69 +301,57 @@ export async function showPractice() {
   const om = q.get('oefening');
   if (om === 'wissels' || om === 'reeks' || om === 'mix') mode = om;
   if (!app.me) {
-    $('prLearn').replaceChildren();
     $('prLijst').innerHTML = `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Oefenen werkt binnen een band: meld je eerst aan.</p></div>`;
     setTab('lijst'); return;
   }
   await flushPending();
   const who = owner();
-  const [,learn] = await Promise.all([fetchAll(), api<Learn>('GET','/api/leerlijst',undefined,true)]);
+  await fetchAll();
   if (who !== owner()) return;
   session=readSession();inSession=false;gigItem=undefined;focusWork=undefined;docs.clear();
-  drawLearn(learn.ok ? learn.j : null);
   if(q.has('item')) {
     const item=data.work.find(x=>x.id===Number(q.get('item')));
     if(item&&linked(item)){trainerTarget(item); return}
     tab='lijst';toast('Deze oefening is niet meer beschikbaar.');
   }
   setTab(tab);
+  if (location.hash === '#prLearnG') document.getElementById('prLearnG')?.scrollIntoView({ block: 'start' });
 }
 
-// ---------- Mijn leerlijst (top of Oefenen) ----------
-interface Learn { event_day?: string; total: number; items?: { song: number; title: string; done: boolean; reference?: number }[] }
-/** The songs still to learn, each with a tick box, where the person practises
- *  (UX §4ae): ticking here is the same private tick as on Band → Leden. A
- *  song ticked now stays in view (struck) until the next visit, so a slip can
- *  be undone. */
-let learn: Learn | null = null;
-function drawLearn(l: Learn | null) {
-  learn = l;
-  const items = l?.items ?? [], todo = items.filter(it => !it.done);
-  if (!todo.length) { $('prLearn').replaceChildren(); return }
-  const day = l!.event_day && l!.event_day >= dayKey(now()) ? new Date(l!.event_day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
-  const max = 8, shown = todo.slice(0, max);
-  $('prLearn').innerHTML = `<div class="jcard prlearn">
-    <div class="jhead"><h3>${day ? `Leren voor ${esc(day)}` : 'Mijn leerlijst'} · <span id="prLearnLeft">${todo.length} te gaan</span></h3><a href="/band/leerlijst">Hele lijst</a></div>
-    <ul class="prlearnl">${shown.map(it => `<li data-song="${it.song}"><label class="chk"><input type="checkbox" data-learn-tick="${it.song}" aria-label="Geleerd: ${esc(it.title)}"></label>
-      <a class="prlt" href="/liedjes/${it.song}">${esc(it.title)}</a>
-      <span class="jlinks">${it.reference ? `<a href="/opnames/${it.reference}">Referentie</a>` : ''}
-      <a class="btn sm" href="/oefenen?bron=song:${it.song}&oefening=reeks">Oefenen</a></span></li>`).join('')}</ul>
-    ${todo.length > max ? `<p class="small"><a href="/band/leerlijst">Nog ${todo.length - max} op de hele lijst</a></p>` : ''}</div>`;
+// ---------- Van de band: the Leerlijst group ----------
+/** The songs the band gave this member (the Leerlijst), as the first group
+ *  of the one list (UX §4ak): ticked with the same tick as their own items,
+ *  stored once. Here too the member decides whether the band sees the count. */
+function learnHtml(open: WorkItem[]): string {
+  const l = data.learn, all = data.work.filter(w => w.learn);
+  if (!l || !all.length) return '';
+  const done = all.filter(w => w.done).length, day = l.event_day && l.event_day >= dayKey(now()) ? gigDay(l.event_day) : '';
+  const title = [day ? `Voor ${day}` : 'Van de band', l.made_by ? `van ${l.made_by}` : ''].filter(Boolean).join(' · ');
+  return `<section class="prGroup" id="prLearnG" aria-labelledby="prLearnH">
+    <div class="jhead"><h3 id="prLearnH">${icon('flag')} ${esc(title)}</h3><span class="small" id="prLearnLeft">${done < all.length ? `${done} van ${all.length} afgevinkt` : 'alles afgevinkt'}</span></div>
+    ${open.length ? `<ol class="prq" id="prLearnL">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>` : `<p class="small">${done < all.length ? 'Geen open liedjes met deze partij.' : 'Alles van de band is afgevinkt.'}</p>`}
+    <label class="chk small"><input type="checkbox" id="prLearnShare"${l.share ? ' checked' : ''}> De band laten zien hoe ver ik ben <span class="small">alleen “${done} van ${all.length} afgevinkt”, nooit welke</span></label></section>`;
 }
-async function tickLearn(t: HTMLInputElement) {
+async function shareLearn(t: HTMLInputElement) {
   t.disabled = true;
-  const r = await api<Learn>('PUT', `/api/leerlijst/items/${t.dataset.learnTick}`, { done: t.checked });
+  const r = await api('PUT', '/api/leerlijst/share', { on: t.checked });
   t.disabled = false;
-  if (!r.ok) { t.checked = !t.checked; toast('Afvinken lukte niet.', 4000, 'shake'); return }
-  t.closest('li')?.classList.toggle('done', t.checked);
-  learn = r.j; drawReady();
-  const left = (r.j.items ?? []).filter(i => !i.done).length;
-  const el = document.getElementById('prLearnLeft');
-  if (el) el.textContent = left ? `${left} te gaan` : 'alles geleerd';
-  if (!left && t.checked) toast('Alles afgevinkt. Klaar voor de gig!', 4000, 'nod');
+  if (!r.ok) { t.checked = !t.checked; toast('Opslaan lukte niet.'); return }
+  if (data.learn) data.learn.share = t.checked;
 }
 
 // ---------- Werklijst ----------
 // Klaar voor het optreden: one ring per upcoming gig, counting only this
 // member's own ticks for it (the Leerlijst for that day when there is one,
 // else every song on its setlist); never compared with anyone.
-const READY: Record<Ready, string> = { klaar: 'klaar', leren: 'op je leerlijst', werk: 'op je werklijst', open: 'nog niet afgevinkt' };
+const READY: Record<Ready, string> = { klaar: 'afgevinkt', leren: 'op je leerlijst', werk: 'op je werklijst', open: 'nog niet afgevinkt' };
 const gigDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
 const openRings = new Set<string>();
 function gigReady(g: Gig) {
-  const items = learn?.items ?? [];
-  const forDay = !!items.length && learn!.event_day === g.day;
-  return { forDay, rows: readiness(forDay ? items.map(i => i.song) : g.songs, data.work, items.map(i => ({ song: i.song, done: i.done }))) };
+  // One store: the ring counts the ticks of the one list (UX §4ak).
+  const mine = data.work.filter(w => w.learn);
+  const forDay = !!mine.length && data.learn?.event_day === g.day;
+  return { forDay, rows: readiness(forDay ? mine.map(w => w.song) : g.songs, data.work) };
 }
 function ring(done: number, total: number, size: number) {
   const r = size / 2 - 4, c = 2 * Math.PI * r, f = total ? done / total : 0;
@@ -369,19 +360,19 @@ function ring(done: number, total: number, size: number) {
 function readyHtml(open: WorkItem[]): string {
   const gigs = (data.gigs?.length ? data.gigs : data.gig ? [data.gig] : []).filter(g => daysBetween(dayKey(now()), g.day) >= 0);
   if (!gigs.length) return sessionHtml(open);
-  return `<section id="prReady" class="prReady" aria-label="Klaar voor de optredens">${gigs.map((g, n) => {
+  return `<section id="prReady" class="prReady" aria-label="Jouw voorbereiding">${gigs.map((g, n) => {
     const { forDay, rows } = gigReady(g), done = rows.filter(r => r.state === 'klaar').length, key = g.day + ':' + g.setlist;
     const d = daysBetween(dayKey(now()), g.day), opened = openRings.has(key), id = 'prRing' + n;
-    const label = rows.length ? `${done} van ${rows.length} klaar voor ${gigDay(g.day)}` : `Optreden ${gigDay(g.day)}`;
+    const label = rows.length ? `Jij: ${done} van ${rows.length} afgevinkt voor ${gigDay(g.day)}` : `Optreden ${gigDay(g.day)}`;
     const sub = [g.place, g.setlist_name ? 'setlijst ' + g.setlist_name : '', gigLabel(d).replace('optreden ', '')].filter(Boolean).join(' · ');
     const list = !forDay && rows.length ? `<ul class="prReadyL" id="${id}"${opened ? '' : ' hidden'}>${rows.map(r => `<li data-state="${r.state}">
         <span class="prst" aria-hidden="true">${icon(r.state === 'klaar' ? 'check' : r.state === 'open' ? 'maybe' : 'list')}</span>
         <a href="/liedjes/${r.song}">${esc(songTitle(r.song))}</a><span class="small">${READY[r.state]}</span>
-        ${r.state === 'open' || r.state === 'leren' ? `<button class="sm" data-tickready="${r.song}" data-state="${r.state}" aria-label="Klaar: ${esc(songTitle(r.song))}">${icon('check')} Klaar</button>` : ''}</li>`).join('')}</ul>` : '';
+        ${r.state === 'open' || r.state === 'leren' ? `<button class="sm" data-tickready="${r.song}" data-state="${r.state}" aria-label="Afvinken: ${esc(songTitle(r.song))}">${icon('check')} Afvinken</button>` : ''}</li>`).join('')}</ul>` : '';
     const ringEl = `<span class="prRingN">${ring(done, rows.length, n ? 40 : 60)}<b>${done}/${rows.length}</b></span>`;
     return `<div class="prGig${n ? '' : ' first'}">
       ${list ? `<button class="prRing" data-ring="${key}" aria-expanded="${opened}" aria-controls="${id}">${ringEl}<span class="prGigT"><b>${esc(label)}</b><span class="small">${esc(sub)}</span></span></button>`
-        : `<div class="prRing">${ringEl}<span class="prGigT"><b>${esc(label)}</b><span class="small">${esc(sub)}${forDay ? ' · je leerlijst' : ''}</span></span></div>`}
+        : `<div class="prRing">${ringEl}<span class="prGigT"><b>${esc(label)}</b><span class="small">${esc(sub)}${forDay ? ' · <a href="#prLearnG">de liedjes van de band</a>' : ''}</span></span></div>`}
       ${n ? '' : sessionHtml(open, true)}${list}</div>`;
   }).join('')}</section>`;
 }
@@ -389,49 +380,59 @@ function drawReady() {
   const el = document.getElementById('prReady');
   if (el) el.outerHTML = readyHtml(splitWork(data.work).open.filter(visible));
 }
+/** Afvinken in the ring is the tick of the one list: the song's Leerlijst
+ *  row, or (not on the list yet) a new row for the whole song, ticked at once
+ *  and said out loud, so it can be found and reopened under Klaar. */
 async function tickReady(b: HTMLButtonElement) {
   const song = +b.dataset.tickready!;
   b.disabled = true;
-  if (b.dataset.state === 'leren') {
-    const r = await api<Learn>('PUT', `/api/leerlijst/items/${song}`, { done: true });
-    if (!r.ok) { b.disabled = false; toast('Afvinken lukte niet.', 4000, 'shake'); return }
-    drawLearn(r.j);
+  const row = data.work.find(w => w.learn && w.song === song && !w.done);
+  if (row) {
+    if (!await setDone(row.id, true)) { b.disabled = false; return }
   } else {
-    // Not on any list yet: a done item for the whole song, so it shows under Klaar and can be reopened there.
     const it = await addWork(song, '', '');
     if (!it || !await setDone(it.id, true)) { b.disabled = false; return }
+    toast(`${songTitle(song)} afgevinkt. Het staat onder Klaar in je lijst.`, 4000, 'nod');
   }
   drawList();
+  if (row && !data.work.some(w => w.learn && !w.done)) toast('Alles afgevinkt. Klaar voor de gig!', 4000, 'nod');
 }
 const day = (t: number) => new Date(t * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
 function itemHtml(w: WorkItem, i: number, n: number): string {
   const title = workTitle(w), cue = gigCue(w.song, data.gig, now());
-  return `<li data-id="${w.id}"><button class="sm prtick" data-done="${w.id}" aria-label="Klaar: ${esc(title)}${w.section ? ' ' + esc(w.section) : ''}" data-tip="Klaar? Vink af">${icon('check')}</button>
+  // A song from the band: its reference take and the predecessor's part next to it; ticked, never removed.
+  const li = w.learn ? data.learn?.items?.find(x => x.song === w.song) : undefined;
+  const extra = w.learn ? `${li?.part ? `<a class="btn sm" href="/liedjes/${w.song}" data-tip="De inktlaag van je voorganger: in het liedje onder Lagen">${icon('layers')} ${esc(li.part_label ?? '')}</a>` : ''}
+      <span class="small">Van de band: vink af wat je kunt.</span>`
+    : `<button class="sm" data-move="-1"${i === 0 ? ' disabled' : ''}>${icon('up')} Omhoog</button>
+      <button class="sm" data-move="1"${i === n - 1 ? ' disabled' : ''}>${icon('down')} Omlaag</button>
+      <button class="sm" data-del="${w.id}">Weghalen</button>`;
+  return `<li data-id="${w.id}"${w.learn ? ' data-learn' : ''}><button class="sm prtick" data-done="${w.id}" aria-label="Afvinken: ${esc(title)}${w.section ? ' ' + esc(w.section) : ''}" data-tip="Klaar? Vink af">${icon('check')}</button>
     <a ${linked(w)?`href="${workHref(w)}"`:""} class="prq-a"><span class="t"><b>${esc(title)}</b>${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${cue ? ` <span class="prcue">${icon('flag')} ${esc(cue)}</span>` : ''}
       ${targetText(w)?`<span class="prsec">${esc(targetText(w))}</span>`:''}
       <span class="small prnote">${esc(w.note)}</span></span></a>
-    <span class="prbtns"><button class="sm" data-note="${w.id}" aria-label="Notitie" data-tip="Notitie bewerken">${icon('pencil')}</button>
+    <span class="prbtns">${li?.reference ? `<a class="btn sm" href="/opnames/${li.reference}" aria-label="Referentie: ${esc(title)}" data-tip="De referentie-opname van dit liedje">${icon('listen')} Referentie</a>` : ''}<button class="sm" data-note="${w.id}" aria-label="Notitie" data-tip="Notitie bewerken">${icon('pencil')}</button>
       ${w.song&&!w.change?`<button class="sm" data-wissel="${w.song}" data-sec="${esc(w.section)}" aria-label="Oefenen: ${esc(title)}" data-tip="Trainer: de wissels en reeksen van ${w.section ? 'dit stuk' : 'dit liedje'}">${icon('repeat')}</button>`:''}
       <button class="sm" data-more aria-controls="prExtra${w.id}" aria-expanded="false" aria-label="Meer voor ${esc(title)}">${icon('dots')}</button></span>
     <div class="prExtra" id="prExtra${w.id}" hidden>
-      <button class="sm" data-move="-1"${i === 0 ? ' disabled' : ''}>${icon('up')} Omhoog</button>
-      <button class="sm" data-move="1"${i === n - 1 ? ' disabled' : ''}>${icon('down')} Omlaag</button>
-      <button class="sm" data-del="${w.id}">Weghalen</button></div></li>`;
+      ${extra}</div></li>`;
 }
 function drawList() {
   if (!app.me) return;
   const available=[...parts.values()].flat().concat(data.work.flatMap(partOf));
   if(!available.length || (filter!=='mine'&&!matches(available,filter,0)))filter='';
   const { open, done } = splitWork(data.work.filter(visible));
+  const own = open.filter(w => !w.learn), fromBand = open.filter(w => w.learn), group = learnHtml(fromBand);
   const options=filterHtml(available,'prFilter',filter);
   // Naar Spotify (spotify.ts): only while the admin offers a member's own Spotify.
-  const spot=app.me.spotify&&open.length?`<button class="sm" data-spotify-werk data-tip="Je werklijst als afspeellijst in je eigen Spotify, niet op je profiel">${icon('listen')} Naar Spotify</button>`:'';
+  const spot=app.me.spotify&&own.length?`<button class="sm" data-spotify-werk data-tip="Je werklijst als afspeellijst in je eigen Spotify, niet op je profiel">${icon('listen')} Naar Spotify</button>`:'';
   const sheets=collecties().filter(c=>c.sid&&!c.loc&&c.chords.length);
   const sync=workState();
   $('prLijst').innerHTML = `${sync.count?`<div class="prSession" role="status">${sync.conflict?`
     <span>Je werklijst is veranderd of de bron ontbreekt. ${sync.draft?'Je notitie · '+esc(sync.draft):''}</span>
     <button class="sm" id="prDiscard">Lokale wijziging laten vallen</button>`:`<span>Nog te versturen · ${sync.count}</span>`}
     <button class="sm" id="prRetry">Opnieuw proberen</button></div>`:''}${readyHtml(open)}
+    ${group}${group ? `<h3 class="prGroupH">${icon('list')} Mijn werklijst</h3>` : ''}
     <form id="prAdd" class="pradd${addPick ? ' picked' : ''}" role="search"><div class="prAddQ">${icon('search')}<input id="prAddQ" autocomplete="off" placeholder="Iets op je werklijst zetten: liedje of collectie" aria-label="Liedje of collectie zoeken" aria-controls="prAddRes" value="${esc(addPick ? pickTitle(addPick) : '')}"${songs.length||sheets.length ? '' : ' disabled'}>
       ${addPick ? `<button type="button" class="sm" id="prAddX" aria-label="Andere kiezen">${icon('x')}</button>` : ''}</div>
       <div id="prAddRes" class="prAddRes" role="listbox" hidden></div>
@@ -439,14 +440,17 @@ function drawList() {
       <select id="prAddSec" aria-label="Welk stuk"><option value="">het hele liedje</option></select>
       <input id="prAddNote" maxlength="200" placeholder="Notitie, bv. bridge: wissel naar F#m" aria-label="Notitie">
       <button id="prAddGo" class="pri">${icon('plus')} Op werklijst</button></div></form>
-    ${options||spot?`<div class="jhead"><span class="small">${open.length} te oefenen</span>${options}${spot}</div>`:''}
-    ${open.length ? `<ol class="prq" id="prWork">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>`
-    : filter?`<p class="small">Geen open oefeningen met deze partij.</p>`: `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Je werklijst is leeg.</p><p class="small">Zet hier een liedje of een stuk op. In een liedje kan het ook: met ${icon('list')} in de balk, of ${verb('clickLow')} op een sectiekop. En vanuit de Wisseltrainer.</p></div>`}
+    ${options||spot?`<div class="jhead"><span class="small">${own.length} te oefenen</span>${options}${spot}</div>`:''}
+    ${own.length ? `<ol class="prq" id="prWork">${own.map((w, i) => itemHtml(w, i, own.length)).join('')}</ol>`
+    : filter?`<p class="small">Geen open oefeningen met deze partij.</p>`: group ? `<p class="small">Nog niets van jezelf. Zet hierboven een liedje of een stuk op.</p>` : `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Je werklijst is leeg.</p><p class="small">Zet hier een liedje of een stuk op. In een liedje kan het ook: met ${icon('list')} in de balk, of ${verb('clickLow')} op een sectiekop. En vanuit de Wisseltrainer.</p></div>`}
     ${done.length ? `<details id="prDone"><summary>Klaar (${done.length})</summary><ul class="prlog">${done.map(w => `<li data-id="${w.id}"><span class="small">${esc(day(w.done!))}</span>
       <a ${linked(w)?`href="${workHref(w)}"`:""}>${esc(workTitle(w))}</a>${targetText(w)?` <span class="prsec">${esc(targetText(w))}</span>`:""}${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${w.note ? ` <span class="small">${esc(w.note)}</span>` : ''}
-      <span class="sp"></span><button class="sm" data-reopen="${w.id}">${icon('undo')} Heropenen</button><button class="sm" data-del="${w.id}" aria-label="Verwijderen">${icon('x')}</button></li>`).join('')}</ul></details>` : ''}
-    <p class="small">Alleen jij ziet je werklijst.</p>`;
+      ${w.learn ? ' <span class="small">van de band</span>' : ''}<span class="sp"></span><button class="sm" data-reopen="${w.id}">${icon('undo')} Heropenen</button>${w.learn ? '' : `<button class="sm" data-del="${w.id}" aria-label="Verwijderen">${icon('x')}</button>`}</li>`).join('')}</ul></details>` : ''}
+    <p class="small">${group ? 'Alleen jij ziet je lijst. Van de liedjes van de band ziet de band alleen het aantal, en alleen als je dat deelt.' : 'Alleen jij ziet je werklijst.'}</p>`;
   if (addPick) fillTarget();
+  // The tab's badge (tiers.ts) counts the band's songs still open: keep it current while ticking.
+  const badge = document.getElementById('learnBadge'), left = data.work.filter(w => w.learn && !w.done).length;
+  if (badge && data.learn) { badge.hidden = !left; badge.textContent = String(left) }
 }
 // Adding: one search field over the songs and collecties; picking one opens
 // its part, section and note, and Op werklijst.
@@ -522,11 +526,17 @@ async function listClick(t: HTMLElement) {
     expandRow(li!,more.getAttribute('aria-expanded')!=='true');
     return;
   }
-  if (t.closest('[data-done]')) { li!.classList.add('ticking'); await setDone(id, true); drawList(); return }
+  if (t.closest('[data-done]')) {
+    li!.classList.add('ticking');
+    const ok = await setDone(id, true);
+    drawList();
+    if (ok && li!.hasAttribute('data-learn') && !data.work.some(w => w.learn && !w.done)) toast('Alles afgevinkt. Klaar voor de gig!', 4000, 'nod');
+    return;
+  }
   if (t.closest('[data-reopen]')) { await setDone(id, false); drawList(); return }
   const mv = t.closest<HTMLElement>('[data-move]')?.dataset.move;
   if (mv) {
-    const all=splitWork(data.work).open;
+    const all=splitWork(data.work).open.filter(w=>!w.learn);
     const ids=reorderWork(all,all.filter(visible),id,+mv);
     if(!await work('PUT','/order',{ids}))return;
     ids.forEach((x, i) => { const w = data.work.find(y => y.id === x); if (w) w.pos = i + 1 });
@@ -1081,12 +1091,10 @@ async function saveBar(done: boolean) {
 }
 
 const CSS = `
-.prlearnl{list-style:none;margin:0;padding:0;display:grid}
-.prlearnl li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
-.prlearnl li:first-child{border-top:0}
-.prlearnl .chk input{width:22px;height:22px;margin:0}
-.prlearnl .prlt{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
-.prlearnl li.done .prlt{text-decoration:line-through;color:var(--mut)}
+.prGroup{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:12px;background:var(--card)}
+.prGroup h3,.prGroupH{margin:0;font-size:1rem;display:flex;align-items:center;gap:6px}
+.prGroupH{margin-top:8px}
+.prGroup .chk.small{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 .prSession{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .prSession span,.prSession label{margin-right:auto;overflow-wrap:anywhere}
 .prSession progress{width:100%;height:6px;accent-color:var(--acc)}
