@@ -123,7 +123,7 @@ test/e2e/mobile-overlays.mjs    review
 # ---- sign-in, accounts, bands, members ----------------------------------------
 web/src/app/login.ts            band bands signin admin signedout about datarights agenda
 web/src/app/skeleton.ts         signedout about
-web/src/app/landing.ts          signedout about i18n
+web/src/app/landing.ts          signedout about i18n landing reach
 web/src/app/passkey.ts          signin
 web/src/app/qr.ts               signin bands
 web/src/app/security.ts         signin bands admin trust i18n
@@ -564,7 +564,7 @@ internal/store/invaller.go      invaller repertoire
 test/e2e/invaller.mjs           SELF
 web/src/app/scene.ts            jam wbw agenda invaller
 internal/server/social.go       jam agenda invaller
-internal/server/publicagenda.go agenda
+internal/server/publicagenda.go agenda landing
 internal/store/publicagenda.go  agenda
 internal/store/social.go        jam notify agenda invaller
 # ---- repertoire answers (DESIGN §10.12) -------------------------------------

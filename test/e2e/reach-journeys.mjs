@@ -796,8 +796,11 @@ export const JOURNEYS = c => {
       start: `/p/${c.slug}`, steps: [T('Uitagenda', { sel: 'a' })], goal: 'article.ev' }),
     J('vis-login', 'bezoeker', 'weekly', 'phone', 'Sign in with a code', { moment: 'glance', home: '/ → Inloggen', act: true,
       steps: [tap('#lndInvite')], goal: 'dialog[open] input' }),
-    J('vis-bandrequest', 'bezoeker', 'rare', 'desk', 'Request a band on this server', { moment: 'desk', home: '/ → Band aanvragen', act: true,
-      steps: [], goal: '#lndAanvraag' }),
+    // The landing (J63): a visitor finds how to get in with one tap on "Hoe kom ik erbij?" in the hero.
+    J('vis-getin', 'bezoeker', 'once', 'phone', 'How do I get in? (the landing)', { moment: 'glance', home: '/ → Hoe kom ik erbij? → Erbij komen',
+      steps: [tap('#lndHow')], goal: '#lnd-door-1' }),
+    J('vis-bandrequest', 'bezoeker', 'rare', 'desk', 'Request a band on this server', { moment: 'desk', home: '/ → Hoe kom ik erbij? → Band aanvragen', act: true,
+      steps: [tap('#lndHow')], goal: '#lndAanvraag' }),
     J('vis-share', 'bezoeker', 'rare', 'phone', 'Open a shared song link', { moment: 'glance', home: '/s/{token} (scat)',
       start: c.demo.share, steps: [], goal: '#scatView .pages > *' }),
     J('vis-post', 'bezoeker', 'rare', 'phone', "Read the band's news without an account (U47)", { moment: 'glance', home: '/p/{slug} → Berichten → the post',
