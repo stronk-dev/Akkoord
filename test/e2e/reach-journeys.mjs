@@ -574,6 +574,13 @@ export const JOURNEYS = c => {
       trigger: { kind: 'my proposal (direct link)', path: `/planner/${c.veraDay.slice(0, 7)}?event=${c.veraEv}`, steps: [manage] } }),
     J('inv-gig', 'invaller', 'weekly', 'phone', 'When and where is the gig, and what is the set?', { moment: 'glance', home: 'the gig\'s page (K47: setlist and Draaiboek); Vandaag → Straks',
       steps: [nav('vandaag'), T('optreden', { in: '.view.active', sel: 'a' })], goal: see('Live aan de kade|Draaiboek', { in: '#vAfspraak' }) }),
+    // K17 (band leader, 20 Dec 2026): the invaller rule as one list; booking the shared room is hers too.
+    J('inv-room', 'invaller', 'monthly', 'phone', 'Book the rehearsal room for Thursday night to practise before the gig (K17)', { moment: 'desk', home: 'the rehearsal (day sheet) → Oefenruimte boeken → Inplannen', act: true,
+      steps: [...daySheet(c.veraDay, c.veraEv), tap(`.plev[data-ev="${c.veraEv}"] a.plroom`, { vp: 1440 }), manage, sheetItem('Oefenruimte boeken', { vp: 390 })],
+      goal: { t: 'Inplannen', in: '#potRooms', sel: 'button' },
+      trigger: { kind: 'the rehearsal (direct link)', path: `/planner/${c.veraDay.slice(0, 7)}?event=${c.veraEv}`, steps: [tap(`.plev[data-ev="${c.veraEv}"] a.plroom`, { vp: 1440 }), manage, sheetItem('Oefenruimte boeken', { vp: 390 })] } }),
+    J('leider-card-ownfee', 'leider', 'rare', 'desk', 'Open the organiser\'s agreement card for Saturday: our fee and the times, not the other band\'s fee (K12)', { moment: 'desk', home: 'Band → Bandpagina → Boekbaar → Afspraken van de avond',
+      none: 'not measurable here: the fixture has no mediated evening with a card; bemiddeling.mjs walks it (Boekbaar, the card: 3 taps at 1440 and 390) and checks the band sees only its own fee' }),
     J('inv-podiumplan', 'invaller', 'rare', 'phone', 'Where do we stand on stage at the gig? (K05: read and print, a lid edits)', { moment: 'glance', home: 'Band → Podiumplan (read-only for an invaller)',
       steps: [nav('band'), T('Podiumplan', { sel: '[data-tab=podium]' })], goal: see('doet een lid', { in: '.view.active', sel: 'p' }) }),
     J('inv-until', 'invaller', 'rare', 'desk', 'Until when am I in this band?', { moment: 'desk', home: 'Band → Leden (my row); Ik Mijn bands tile',

@@ -1,7 +1,7 @@
 // A match or a place on the lineup is not permission to read the band.
 // Use the ordinary Invaller link, number check and second approval flow.
 // Never post a bearer link automatically or into a shared conversation.
-import { api, app, copy, esc, owner, tier } from './core.ts';
+import { api, app, copy, esc, owner, may } from './core.ts';
 import { icon } from './icons.ts';
 import { refusedText } from './badges.ts';
 import { dayAfter } from './lineuppure.ts';
@@ -12,7 +12,7 @@ export interface ForDate { event: number; role: string; day: string; kind?: stri
 const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 
 export function offerTrial(button: HTMLElement, who: string, conv?: number, date?: ForDate) {
-  if (tier() !== 'lid' || !app.me || document.getElementById('trialInvite')) return;
+  if (!may('beheer') || !app.me || document.getElementById('trialInvite')) return;
   const member = owner(), band = app.me.workspace.name;
   const d = document.createElement('dialog');
   d.id = 'trialInvite';
@@ -39,7 +39,7 @@ export function offerTrial(button: HTMLElement, who: string, conv?: number, date
   const controller = new AbortController();
   d.onclose = () => { controller.abort(); d.remove(); if (button.isConnected) button.focus({preventScroll:true}) };
   create.onclick = async () => {
-    if (member !== owner() || tier() !== 'lid') { d.close(); return }
+    if (member !== owner() || !may('beheer')) { d.close(); return }
     create.disabled = true;
     const r = await api<{path:string;held?:boolean}>('POST','/api/invites',date ? {tier:'invaller', event: date.event, role: date.role} : {tier:'invaller'});
     if (!d.open || member !== owner() || !button.isConnected) { d.close(); return }

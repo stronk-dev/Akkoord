@@ -158,6 +158,12 @@ try {
   await K.ev(`document.querySelector('#bkAsks [data-card]').click()`);
   check(await K.until(`return !!document.querySelector('#bkAsks .afline.mine [data-confirm]')`), 'the card: his own line to confirm; all lines open');
   check(await K.ev(`return document.querySelector('#bkAsks .afcard').textContent.includes('Geluidsman')`), 'Kees sees the other lines too');
+  // Each band sees only its own fee (band leader's decision, 20 Dec 2026): the production's €150 never reaches Kees.
+  const kc = await K.ev(`const c=document.querySelector('#bkAsks .afcard');return {prod:c.querySelector('.afline[data-party=productie] .affee')?.textContent.trim(),own:document.getElementById('afOwnFee')?.textContent,note:!!document.getElementById('afOwnOnly'),
+    leak:/150|Totaal/.test(c.textContent),changed:/Gewijzigd op \\d/.test(c.querySelector('.afstate').textContent),rev:/\\brev\\b/.test(c.querySelector('header').textContent)}`);
+  check(kc.prod === 'Bedrag alleen voor organisator en bemiddelaar' && /400/.test(kc.own) && kc.note && !kc.leak && kc.changed && !kc.rev, 'Kees: his own gage (€400), the production line without its amount, no total; the head says Gewijzigd op', kc);
+  const kraw = await K.ev(`const r=await fetch('/api/band/bemiddeling/${kp[0].mediated}/card');return r.text()`);
+  check(!/"fee":15000/.test(kraw) && /"fee_hidden":true/.test(kraw) && /"fee":40000/.test(kraw), 'Kees: the server sends no other line\'s amount', kraw.slice(0, 300));
   await both(K, 'card', '#bkAsks .afcard', 'Afspraken van de avond');
   await K.ev(`document.querySelector('#bkAsks .afline.mine [data-confirm]').click()`);
   check(await K.until(`return !!document.querySelector('#bkAsks .afline.mine .ok')`), 'Kees: the band\'s line Bevestigd');
@@ -166,6 +172,7 @@ try {
   await M.go('/bemiddeling');
   await M.until(`return !!document.querySelector('.afline[data-party=productie] [data-confirm]')`, 8000);
   await both(M, 'cardmed', '.afcard', 'Bemiddeling card');
+  check(await M.ev(`const c=document.querySelector('.afcard');return /150/.test(c.querySelector('.afline[data-party=productie] .affee').textContent)&&/Totaal/.test(c.textContent)&&!document.getElementById('afOwnOnly')`), 'Marit: every amount and the total');
   check((await M.text('#medSlots [data-slot-key=band]')).includes('bevestigd'), 'Band 1: bevestigd once Kees confirmed');
   await both(M, 'slots', '#medSlots', 'Bemiddeling places');
   await M.ev(`document.querySelector('.afline[data-party=productie] [data-confirm]').click()`);

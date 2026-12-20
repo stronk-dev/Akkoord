@@ -1,5 +1,13 @@
 // Tiers in the client (docs/UX.md §4i). The server decides what each tier
-// may see (internal/server/tiers.go); this module only shapes the shell:
+// may see (internal/server/tiers.go). What a lid and an invaller may do is
+// one table, the server's tierRules (internal/server/tierrules.go; DESIGN
+// §10.2 "Lid and invaller"): /api/me sends the member's rules as `may`, and
+// every control asks may(rule) (core.ts, re-exported here):
+//   - muziek (lid, invaller): full musical access;
+//   - oefenruimte (lid, invaller): booking a slot in the shared rehearsal room;
+//   - bandnaam, bandagenda, beheer (lid): the band name and logo, the band's
+//     calendar feed, and all other band management.
+// Beyond that this module only shapes the shell:
 //   - body[data-tier] slims the rail (CSS in app.html): aanhang gets
 //     Overleg, Scene (its agenda), Agenda, Opnames and Ik; someone waiting only Ik;
 //   - Agenda (/agenda): aanhang's list of gigs with the setlist's titles;
@@ -25,6 +33,7 @@
 //     never changes since your last visit;
 //   - when my tier changes (live), the page reloads into the new shape.
 import { $, api, app, esc, on, tier, type Me, type Tier } from './core.ts';
+export { may, type TierRule } from './core.ts';
 import { icon } from './icons.ts';
 import { askLine } from './askline.ts';
 import { onLive } from './live.ts';

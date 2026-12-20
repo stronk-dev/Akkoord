@@ -857,7 +857,7 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		Decide bool   `json:"can_decide"`
 		Mine   bool   `json:"mine"`
 	}
-	if b.Tier == store.TierLid && s.sub(r, b.Slug, "/api/approvals", &apps) == http.StatusOK {
+	if tierMay(b.Tier, ruleBeheer) && s.sub(r, b.Slug, "/api/approvals", &apps) == http.StatusOK {
 		for _, a := range apps {
 			if !a.Decide {
 				continue

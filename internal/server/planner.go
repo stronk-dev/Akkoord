@@ -421,7 +421,7 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 // back to the automatic line-up (every lid on their usual role). Leden only.
 func (s *server) putBandLineup(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if m.Tier != store.TierLid {
+	if !tierMay(m.Tier, ruleBeheer) { // also gated by lidGate (tierrules.go)
 		writeErr(w, http.StatusForbidden, "leden only")
 		return
 	}
