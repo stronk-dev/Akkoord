@@ -61,7 +61,6 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
   const back = document.activeElement as HTMLElement | null;
   const rows: Row[] = o.slots.map(s => ({ ...s }));
   const vocab: RoleWord[] = (o.vocab?.length ? o.vocab : vocabOf(o.players)).map(w => ({ ...w }));
-  const nameOf = (id: number) => o.players.find(p => p.id === id)?.name ?? '';
   const rolesOf = (p: LineupPlayer) => [...new Set((p.roles ?? []).map(normRole))];
   return new Promise(resolve => {
     const d = document.createElement('dialog');
@@ -72,11 +71,8 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
     /** The part's role list: the band's roles by where they come from, a role typed before as it was, and Andere rol…. */
     const roleSelect = (s: Row, i: number) => {
       const w = wordOf(s.role, vocab), cur = w?.role ?? s.role;
-      const opt = (x: RoleWord) => {
-        const who = x.plays.map(nameOf).filter(Boolean);
-        const tail = who.length ? ` · ${who.slice(0, 3).join(', ')}${who.length > 3 ? ` +${who.length - 3}` : ''}` : x.songs ? ` · ${x.songs} ${x.songs === 1 ? 'liedje' : 'liedjes'}` : '';
-        return `<option value="${esc(x.role)}"${x.role === cur ? ' selected' : ''}>${esc(x.role + tail)}</option>`;
-      };
+      // Just the word: a closed list on a phone shows it whole; who plays it is the next list.
+      const opt = (x: RoleWord) => `<option value="${esc(x.role)}"${x.role === cur ? ' selected' : ''}>${esc(x.role)}</option>`;
       return `<select class="luedr" name="role" aria-label="Partij ${i + 1}">
         ${s.role ? '' : `<option value="" selected>${s.member ? 'Geen partij (speelt mee)' : 'Kies een partij…'}</option>`}
         ${GROUPS.map(([src, label]) => { const ws = vocab.filter(x => src.includes(x.source)); return ws.length ? `<optgroup label="${label}">${ws.map(opt).join('')}</optgroup>` : '' }).join('')}

@@ -6853,8 +6853,8 @@ Words are normalised (lower case, synonyms: *Zanger* → zang, *Bassist* and
 *basgitaar* → bas, *Drummer* → drums); the same list runs in
 `lineuppure.ts`.
 
-*The dialog.* Each part's role is a list grouped as above, each role with who
-plays it; *Andere rol…* opens a field (the platform's instruments offered while
+*The dialog.* Each part's role is a list grouped as above (just the word, so a
+closed list reads whole on a phone); *Andere rol…* opens a field (the platform's instruments offered while
 typing) that adds the normalised role to the list for every part. Who plays a
 part lists first the people who play that role (Vast before Soms), each with
 their other roles ("Noor · ook zang"), then the other leden and invallers with
