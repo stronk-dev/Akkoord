@@ -541,6 +541,99 @@ func TestOverlegTopics(t *testing.T) {
 	}
 }
 
+// Open agenda items move only to the next confirmed rehearsal; items carried
+// to a rehearsal that is cancelled later count as open again.
+func TestAgendaCarryTarget(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	slug := slugOf(t, st, ws)
+	a := joined(t, ts, st, ws, "Lars")
+
+	ev := mkEvent(t, a, "2027-02-02", "avond", "repetitie")
+	var proposed, option store.Event
+	if code := a.do("POST", "/api/planner/events", map[string]any{"day": "2027-02-09", "part": "avond", "kind": "repetitie", "state": "voorstel"}, &proposed); code != 201 {
+		t.Fatalf("proposed = %d", code)
+	}
+	if code := a.do("POST", "/api/planner/events", map[string]any{"day": "2027-02-12", "part": "avond", "kind": "repetitie", "state": "optie"}, &option); code != 201 {
+		t.Fatalf("option = %d", code)
+	}
+	path := "/api/agenda/" + itoa(ev.ID)
+	var g struct {
+		agendaRes
+		Pending  *store.Event
+		Returned []int64
+	}
+	if code := a.do("GET", path, nil, &g); code != 200 || g.Next != nil || g.Pending == nil || g.Pending.ID != proposed.ID {
+		t.Fatalf("only proposed rehearsals: %d next=%+v pending=%+v", code, g.Next, g.Pending)
+	}
+
+	confirmed := mkEvent(t, a, "2027-02-16", "avond", "repetitie")
+	cancelled := mkEvent(t, a, "2027-02-05", "avond", "repetitie")
+	if code := setState(t, a, slug, &cancelled, "geschrapt"); code != 200 {
+		t.Fatalf("cancel = %d", code)
+	}
+	if code := a.do("GET", path, nil, &g); code != 200 || g.Next == nil || g.Next.ID != confirmed.ID || g.Pending == nil || g.Pending.ID != proposed.ID {
+		t.Fatalf("next confirmed: next=%+v pending=%+v", g.Next, g.Pending)
+	}
+
+	// Items carried to the confirmed one, which is cancelled later: returned.
+	items := []map[string]any{{"id": "a1", "topic": "Setlijst", "moved": confirmed.ID}, {"id": "a2", "topic": "Kabels", "done": true}}
+	if code := a.do("PUT", path, map[string]any{"rev": 0, "items": items}, &g); code != 200 || len(g.Returned) != 0 {
+		t.Fatalf("save = %d returned=%v", code, g.Returned)
+	}
+	if code := a.do("POST", path+"/notes", map[string]any{"item": "a1", "text": "eerst kiezen"}, nil); code != 201 {
+		t.Fatalf("source note = %d", code)
+	}
+	cpath := "/api/agenda/" + itoa(confirmed.ID)
+	if code := a.do("PUT", cpath, map[string]any{"rev": 0, "items": []map[string]any{{"id": "c1", "topic": "Setlijst", "from": ev.ID}}}, nil); code != 200 {
+		t.Fatalf("target agenda = %d", code)
+	}
+	if code := a.do("POST", cpath+"/notes", map[string]any{"item": "c1", "text": "bij de geschrapte"}, nil); code != 201 {
+		t.Fatalf("target note = %d", code)
+	}
+	if code := setState(t, a, slug, &confirmed, "geschrapt"); code != 200 {
+		t.Fatalf("cancel confirmed = %d", code)
+	}
+	if code := a.do("GET", path, nil, &g); code != 200 || len(g.Returned) != 1 || g.Returned[0] != confirmed.ID || g.Next != nil {
+		t.Fatalf("after cancelling the target: returned=%v next=%+v", g.Returned, g.Next)
+	}
+	later := mkEvent(t, a, "2027-02-23", "avond", "repetitie")
+	if code := a.do("GET", path, nil, &g); code != 200 || g.Next == nil || g.Next.ID != later.ID {
+		t.Fatalf("items move on to %d, next=%+v", later.ID, g.Next)
+	}
+
+	// The next confirmed rehearsal lists the returned item with its notes:
+	// the one at the cancelled rehearsal first, then the source's.
+	type bounced struct {
+		Source store.Event
+		Items  []agendaItem
+		Notes  map[string][]store.Comment
+	}
+	var lg struct {
+		agendaRes
+		Bounced []bounced
+	}
+	if code := a.do("GET", "/api/agenda/"+itoa(later.ID), nil, &lg); code != 200 || len(lg.Bounced) != 1 {
+		t.Fatalf("bounced on the next confirmed = %d %+v", code, lg.Bounced)
+	}
+	b := lg.Bounced[0]
+	if b.Source.ID != ev.ID || len(b.Items) != 1 || b.Items[0].ID != "a1" || b.Items[0].Topic != "Setlijst" {
+		t.Fatalf("bounced group = %+v", b)
+	}
+	if ns := b.Notes["a1"]; len(ns) != 2 || ns[0].Body != "bij de geschrapte" || ns[1].Body != "eerst kiezen" {
+		t.Fatalf("bounced notes = %+v", ns)
+	}
+	// Not on a proposal, nor on the source itself.
+	if code := a.do("GET", "/api/agenda/"+itoa(proposed.ID), nil, &lg); code != 200 || len(lg.Bounced) != 0 {
+		t.Fatalf("bounced on a proposal = %+v", lg.Bounced)
+	}
+	// Taken over on the next agenda: no longer listed apart.
+	if code := a.do("PUT", "/api/agenda/"+itoa(later.ID), map[string]any{"rev": 0, "items": []map[string]any{{"id": "n1", "topic": "setlijst ", "from": ev.ID}}}, &lg); code != 200 || len(lg.Bounced) != 0 {
+		t.Fatalf("after taking it over = %d %+v", code, lg.Bounced)
+	}
+}
+
 // A carried-over item brings the notes written under it at the rehearsals
 // it came from (U97b), following the chain back, and the agenda names the
 // last rehearsal's counts for the "vorige keer" line. Only live notes of the

@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-20-doorschuiven",
+    "date": "2026-12-20",
+    "title": "Open agendapunten gaan alleen naar een repetitie die doorgaat",
+    "items": [
+      "Naar volgende repetitie zet de open punten op de eerstvolgende bevestigde repetitie, nooit op een voorstel of een geschrapte.",
+      "Is er nog geen volgende repetitie, dan opent Plan de volgende repetitie de planner op die dag, een week later.",
+      "Gaat een repetitie waar punten naartoe gingen toch niet door, dan zie je ze met hun notities bovenaan de agenda van de volgende repetitie. Eén tik zet ze erop."
+    ]
+  },
+  {
     "id": "2026-12-20-bericht",
     "date": "2026-12-20",
     "title": "Eén bandgenoot een bericht sturen, en je mist er geen",

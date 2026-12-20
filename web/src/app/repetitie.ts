@@ -19,7 +19,7 @@ import { ago, isoLocal } from './quorum.ts';
 import { overlegCss } from './talkcss.ts';
 import {
   type AgendaDoc, type Item, type Op, newId, addItem, removeItem, patchItem, moveBeside, setCurrent, setDone, carryOver, summary,
-  timeLeft, clock, isOpen, insertNote, sectionNames,
+  timeLeft, clock, isOpen, insertNote, sectionNames, revive, nextWeekDay,
 } from './agenda.ts';
 
 interface Ev { id: number; state: string; day: string; part: 'middag' | 'avond'; kind: string; start: string; place: string; note: string; setlist?: number; setlist_name?: string }
@@ -29,7 +29,9 @@ export interface Note {
 }
 /** The last rehearsal before this one that had an agenda: the "vorige keer" line. */
 interface Prev { event: Ev; items: number; done: number; moved: number; notes: number }
-interface Agenda extends AgendaDoc { event: Ev; next?: Ev | null; notes: Note[]; updated_by: string; carried?: Record<string, Note[]>; prev?: Prev | null }
+/** Open items of an earlier rehearsal that went to a rehearsal that was cancelled later (K19). */
+interface Bounced { source: Ev; items: Item[]; notes: Record<string, Note[]> }
+interface Agenda extends AgendaDoc { event: Ev; next?: Ev | null; pending?: Ev | null; returned?: number[]; notes: Note[]; updated_by: string; carried?: Record<string, Note[]>; prev?: Prev | null; bounced?: Bounced[] }
 interface SongInfo { id: number; title: string; artist: string; key: string; status: string }
 
 let ag: Agenda | null = null;
@@ -42,6 +44,13 @@ let stale = false;               // a live update came in while saving
 let editingNote = 0, promoting = 0;
 let pendingDraw = false; // a live update waits until nobody is typing
 let tick = 0;
+const revived = new Set<string>(); // items back from a rehearsal that was cancelled after they were carried there
+/** The agenda as the server sent it, with items carried to a cancelled rehearsal open again. */
+function take(j: Agenda): Agenda {
+  const r = revive(j, j.returned);
+  for (const id of r.ids) revived.add(id);
+  return r.doc;
+}
 
 const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', o);
 const shortDay = (d: string) => fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -65,7 +74,7 @@ async function loadAgenda(id: number) {
   const r = await api<Agenda>('GET', `/api/agenda/${id}`);
   if (id!==requested) return -1;
   if (!r.ok) return r.status;
-  if(!base||base.rev<=r.j.rev){base = r.j; ag = shown()}
+  if(!base||base.rev<=r.j.rev){base = take(r.j); ag = shown()}
   return 200;
 }
 const shown = (): Agenda | null => base && queue.reduce((a, op) => ({ ...a, ...(op(a) ?? a) }), base);
@@ -88,7 +97,7 @@ async function flush() {
     for (let i = 0; next && i < 4 && base?.event.id === id; i++) {
       const r = await api<any>('PUT', `/api/agenda/${id}`, { rev: base.rev, current: next.current, started: next.started, items: next.items });
       if (base?.event.id !== id||queue[0]!==op) return;
-      if (r.ok) { if(base.rev<=r.j.rev)base = r.j; break }
+      if (r.ok) { if(base.rev<=r.j.rev)base = take(r.j); break }
       if (r.status !== 409) {
         toast(r.status ? 'Opslaan van de agenda lukte niet.' : 'Geen verbinding: de agenda is niet opgeslagen.', 6000, 'shake');
         queue = [];
@@ -97,7 +106,7 @@ async function flush() {
         void refresh();
         return;
       }
-      if(base.rev<=r.j.current.rev)base = r.j.current;
+      if(base.rev<=r.j.current.rev)base = take(r.j.current);
       next = op(base);
       if(next&&i===3)toast('De agenda verandert te snel. Controleer je laatste wijziging.',6000,'shake');
     }
@@ -148,6 +157,48 @@ function carriedHtml(it: Item) {
     <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
       <span class="rntext">${esc(n.body)}</span></li>`).join('')}</ul></details>`;
 }
+/** Items of an earlier rehearsal that went to a rehearsal cancelled since:
+ *  listed here, on the next confirmed rehearsal, with their notes (the latest
+ *  rehearsal first), so nobody has to open the old session. One tap puts an
+ *  item on this agenda and marks it moved here at the source (K19). */
+function bouncedHtml() {
+  const gs = (ag!.bounced ?? []).filter(g => g.items.length);
+  if (!gs.length) return '';
+  return `<section id="rBounced" class="rbounced" aria-label="Terug van een geschrapte repetitie">${gs.map(g => g.items.map(it => {
+    const ns = g.notes?.[it.id] ?? [], key = `b${g.source.id}-${it.id}`;
+    return `<div class="rbitem" data-src="${g.source.id}" data-id="${esc(it.id)}">
+      <div class="rbhead"><span class="rbt"><b>${esc(title(it))}</b>${it.section ? ` · ${esc(it.section)}` : ''}</span>
+      <span class="small rback">terug: die repetitie ging niet door</span> <span class="small">van <a href="/repetitie/${g.source.id}">${esc(shortDay(g.source.day))}</a></span>
+      <button class="sm" data-a="takeback" data-src="${g.source.id}" data-id="${esc(it.id)}">${icon('plus')} Op deze agenda</button></div>
+      ${ns.length ? `<details class="rprev" data-id="${esc(key)}"><summary>Notities · ${count(ns.length, 'notitie', 'notities')}</summary>
+        <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
+        <span class="rntext">${esc(n.body)}</span></li>`).join('')}</ul></details>` : ''}
+    </div>`;
+  }).join('')).join('')}</section>`;
+}
+
+/** Take a returned item onto this agenda (saved like any edit), then mark it
+ *  moved here at the rehearsal it came from, so it is listed apart no more. */
+async function takeBack(b: HTMLElement, src: number, id: string) {
+  const g = base?.bounced?.find(x => x.source.id === src), it = g?.items.find(x => x.id === id);
+  if (!ag || !base || !g || !it) return;
+  b.setAttribute('disabled', '');
+  const to = ag.event.id, sent: Item[] = [(({ moved: _, ...rest }) => rest)(it)];
+  const c = carryOver(src, to);
+  apply(c.to(sent));
+  g.items = g.items.filter(x => x.id !== id);
+  ag = shown(); draw();
+  for (let i = 0; i < 4; i++) {
+    const r = await api<Agenda>('GET', `/api/agenda/${src}`);
+    if (!r.ok) break;
+    const next = c.from(revive(r.j, r.j.returned).doc, sent);
+    if (!next) break;
+    const s = await api('PUT', `/api/agenda/${src}`, { rev: r.j.rev, current: next.current, started: next.started, items: next.items });
+    if (s.ok || s.status !== 409) break;
+  }
+  if (ag?.event.id === to) void refresh();
+}
+
 /** One quiet line at the top: what the last rehearsal's Samenvatting said. */
 function prevHtml() {
   const p = ag!.prev;
@@ -173,7 +224,7 @@ function itemHtml(it: Item, i: number, n: number) {
         ${it.section ? `<span class="rsec">${esc(it.section)}</span>` : ''}
         ${it.minutes ? `<span class="small">${it.minutes} min</span>` : ''}
         ${cur ? `<span class="rnow">${icon('play')} Nu bezig</span>` : ''}
-        ${it.from ? `<span class="small">doorgeschoven</span>` : ''}${it.moved ? `<span class="small">naar ${a.next?.id === it.moved ? esc(shortDay(a.next.day)) : 'volgende repetitie'}</span>` : ''}</div>
+        ${it.from ? `<span class="small">doorgeschoven</span>` : ''}${it.moved ? `<span class="small">naar ${a.next?.id === it.moved ? esc(shortDay(a.next.day)) : 'volgende repetitie'}</span>` : ''}${!it.moved && !it.done && revived.has(it.id) ? `<span class="small rback">terug: die repetitie ging niet door</span>` : ''}</div>
         ${!cur ? `<button class="sm" data-a="now" data-tip="Iedereen ziet waar jullie mee bezig zijn">${icon('play')} Nu</button>` : ''}
         <button class="sm" data-a="configure" aria-label="Wijzig ${esc(title(it))}" aria-controls="re-edit-${esc(it.id)}" aria-expanded="false" data-tip="Tijd, volgorde en agendapunt wijzigen">${icon('pencil')}</button>
       </div>
@@ -214,10 +265,23 @@ function summaryHtml() {
     ${completed && a.event.state === 'bevestigd' ? `<button class="sm" data-a="reconcile">${icon('check')} Vergelijk met Gespeeld</button>` : ''}
     ${block('Gedaan', s.done)}${block('Nog open', s.open)}${block('Doorgeschoven', s.moved)}
     ${loose.length ? `<h3>Losse notities</h3><ul class="rsl">${loose.map(n => `<li>${esc(n.body)} <span class="small">${esc(n.author_name)}</span></li>`).join('')}</ul>` : ''}
-    ${s.open.length ? (a.next ? `<button class="pri" data-a="carry">${icon('right')} Naar volgende repetitie (${esc(shortDay(a.next.day))})</button>
-      <p class="small">Zet de ${s.open.length} open punt${s.open.length === 1 ? '' : 'en'} op de agenda van ${esc(fmtDay(a.next.day))}.</p>`
-      : `<p class="small">Plan eerst een volgende repetitie in de planner; dan kun je de open punten doorschuiven.</p>`) : ''}
+    ${s.open.length ? carryHtml(a, s.open.length) : ''}
   </details>`;
+}
+
+/** Carrying open items over: only to the next confirmed rehearsal. Without
+ *  one, a link to plan it (the day a week on, the same part of the day) and,
+ *  when a proposed one comes first, a link to confirm that one. */
+function carryHtml(a: Agenda, open: number) {
+  const pts = `${open} open punt${open === 1 ? '' : 'en'}`;
+  const back = a.items.some(i => revived.has(i.id) && isOpen(i)) ? `<p class="small">${icon('info')} Een repetitie waar punten naartoe gingen, gaat niet door. Ze staan hier weer open.</p>` : '';
+  const pending = a.pending && (!a.next || a.pending.day < a.next.day)
+    ? `<p class="small" id="rPending">De repetitie van ${esc(fmtDay(a.pending.day))} is nog ${a.pending.state === 'optie' ? 'een optie' : 'een voorstel'}; punten gaan pas mee als hij bevestigd is. <a href="${eventPath(a.pending.day, a.pending.id)}">Bekijk in de planner</a></p>` : '';
+  if (a.next) return `${back}<button class="pri" data-a="carry">${icon('right')} Naar volgende repetitie (${esc(shortDay(a.next.day))})</button>
+      <p class="small">Zet de ${pts} op de agenda van ${esc(fmtDay(a.next.day))}.</p>${pending}`;
+  const day = nextWeekDay(a.event.day, isoLocal(new Date()));
+  return `${back}<p class="small">Er is nog geen bevestigde volgende repetitie; daarna kun je de ${pts} doorschuiven.</p>
+      <a class="btn sm" id="rPlanNext" href="/planner/${day.slice(0, 7)}?dag=${day}&amp;plannen=${a.event.part}">${icon('calendar')} Plan de volgende repetitie</a>${pending}`;
 }
 
 /** force=false (a live update): don't yank an input from under someone typing; redraw when they leave it. */
@@ -249,6 +313,7 @@ function draw(force = true) {
       <button class="sm" data-a="suggest" aria-haspopup="dialog" aria-label="Voorstellen uit het volgende optreden en mijn werklijst">${icon('bulb')} Voorstellen</button>
       ${n>1?`<button class="sm" data-a="order" aria-haspopup="dialog">${icon('list')} Volgorde</button>`:''}</div>
     ${prevHtml()}
+    ${bouncedHtml()}
     ${n > 1 ? `<div class="rehProgress small"><progress max="${n}" value="${summary(a).done.length}" aria-label="Agendapunten klaar"></progress>${summary(a).done.length} van ${n} klaar</div>` : ''}
     ${nowHtml()}
     ${!n && a.event.setlist ? `<button class="primary" data-a="from-set">${icon('list')} Liedjes uit ${esc(a.event.setlist_name || 'de setlijst')} toevoegen</button>` : ''}
@@ -364,7 +429,7 @@ export async function showRehearsal(id: number) {
   closeTools();
   const v = $('vReh');
   if (!app.me) { v.innerHTML = '<div class="rwrap"><p>Log in bij je band om de repetitie te zien.</p></div>'; return }
-  if (ag?.event.id !== id) { ag = base = null; queue = []; editingNote = 0; promoting = 0; v.innerHTML = '<div class="rwrap"><p class="small">Laden…</p></div>' }
+  if (ag?.event.id !== id) { ag = base = null; queue = []; editingNote = 0; promoting = 0; revived.clear(); v.innerHTML = '<div class="rwrap"><p class="small">Laden…</p></div>' }
   await loadSongs();
   if(requested!==id)return;
   const st = await loadAgenda(id);
@@ -382,7 +447,7 @@ export function initRehearsal() {
     if(owner()===who&&full())return;
     closeTools();
     who=owner();requested=0;
-    ag=base=null;queue=[];bodies.clear();songs=[];editingNote=promoting=0;
+    ag=base=null;queue=[];bodies.clear();songs=[];editingNote=promoting=0;revived.clear();
     v.replaceChildren();
   });
   v.addEventListener('click', onClick);
@@ -476,6 +541,7 @@ function onClick(e: MouseEvent) {
       promote(note, sec).then(() => { promoting = 0; draw() });
     } break;
     case 'carry': carry(b); break;
+    case 'takeback': void takeBack(b, +b.dataset.src!, b.dataset.id!); break;
   }
 }
 

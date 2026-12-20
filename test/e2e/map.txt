@@ -1090,6 +1090,7 @@ internal/store/shutdown.go       shutdown admin
 internal/server/shutdown.go      shutdown admin
 internal/server/shutdown_test.go NONE
 cmd/akkoord/shutdown_test.go     NONE
+cmd/akkoord/publicurl_test.go    NONE
 internal/server/about.go         shutdown
 web/src/app/adminlifecycle.ts    shutdown admin
 web/src/app/about.ts             shutdown
