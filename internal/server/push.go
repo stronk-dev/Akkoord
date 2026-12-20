@@ -155,7 +155,12 @@ func alertOf(n store.BandNotice) *Alert {
 		if what == "" {
 			what = "De afspraak"
 		}
+		// The day itself (UX §4ad): ?event= below opens the event's day
+		// sheet; a deleted event (no id left) opens the day it was on.
 		a.Kind, a.Path = "events", "/planner/"+n.Day[:min(7, len(n.Day))]
+		if n.Event == 0 && n.Day != "" {
+			a.Path += "?dag=" + n.Day
+		}
 		a.Body = what + " van " + nlDay(n.Day) + map[bool]string{true: " is afgelast", false: " is verplaatst"}[n.What == "cancelled"]
 		if n.By != "" {
 			a.Body += " (door " + n.By + ")"

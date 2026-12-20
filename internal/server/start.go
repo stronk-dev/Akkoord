@@ -88,9 +88,8 @@ type startTodo struct {
 	Vote   *struct {
 		Thread int64 `json:"thread"`
 	} `json:"vote,omitempty"`
-	Ask   *startAsk   `json:"ask,omitempty"`
-	RSVP  *startRSVP  `json:"rsvp,omitempty"`
-	Avail *startAvail `json:"avail,omitempty"`
+	Ask  *startAsk  `json:"ask,omitempty"`
+	RSVP *startRSVP `json:"rsvp,omitempty"`
 }
 type startAsk struct {
 	Ask json.RawMessage `json:"ask"`

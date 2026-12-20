@@ -101,10 +101,14 @@ try {
   await B.until(`return document.getElementById('vSongs').classList.contains('active')`);
   check(await B.until(`const b=document.getElementById('gigBadge');return !b.hidden&&b.textContent==='1'&&getComputedStyle(b).display!=='none'`, 12000), 'lid 390: Agenda counts 1 day part waiting for Bram’s answer', await B.ev(`return document.getElementById('gigBadge').outerHTML`));
   await B.click('nav.rail a[data-nav=agenda]');
-  const row = await B.until(`const r=document.querySelector('#agList [data-gig="${ev?.id}"]');if(!r)return false;const b=r.querySelector('.agask [data-ans=kan]');return b&&{text:r.textContent,inView:b.getBoundingClientRect().bottom<=document.querySelector('nav.rail').getBoundingClientRect().top}`);
-  check(row && row.text.includes('Repetitie') && row.text.includes('Oefenhok') && row.text.includes('Kom je?') && row.inView, 'lid 390: Komend shows the rehearsal with Kom je? above the fold', row);
-  await B.click(`#agList [data-gig="${ev?.id}"] [data-ans=kan]`);
-  check(await B.until(`return document.querySelector('#agList [data-gig="${ev?.id}"] .agmine')?.textContent.includes('kan')&&document.getElementById('gigBadge').hidden`), 'lid 390: Kan in place, the badge clears');
+  // Kom je? is answered on the day sheet only (U99a): Komend's row says so and the line on top points there.
+  const row = await B.until(`const r=document.querySelector('#agList [data-gig="${ev?.id}"]');if(!r)return false;const l=document.querySelector('#agAsks [data-askday="${askDay}"]');return l&&{text:r.textContent,buttons:r.querySelectorAll('[data-ans]').length,inView:l.getBoundingClientRect().bottom<=document.querySelector('nav.rail').getBoundingClientRect().top}`);
+  check(row && row.text.includes('Repetitie') && row.text.includes('Oefenhok') && row.text.includes('Nog jouw antwoord') && row.buttons === 0 && row.inView, 'lid 390: Komend lists the rehearsal as "Nog jouw antwoord" without answer buttons; the line on top points to its day', row);
+  await B.click(`#agAsks [data-askday="${askDay}"]`);
+  check(await B.until(`const k=document.querySelector('#inspB .plkom[data-ev="${ev?.id}"]');return !!k&&k.textContent.includes('Kom je?')&&location.search.includes('event=${ev?.id}')`), 'lid 390: the line opens the day sheet on Kom je?');
+  await B.click('#inspB .plkom [data-ans=kan]');
+  check(await B.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='true'&&document.getElementById('gigBadge').hidden`), 'lid 390: Kan on the day sheet, the badge clears');
+  await B.click('#inspX');
   // Ik is the avatar; Grepen is on Oefenen.
   await B.click('#whoBtn');
   await B.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>0`);

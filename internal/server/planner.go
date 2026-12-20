@@ -168,8 +168,9 @@ func (s *server) plannerUnseen(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 }
 
-// plannerOpen: how many day parts still need my answer (the bar badge: only
-// what needs you, never changes since a visit). The client sends its own
+// plannerOpen: the day parts that still need my answer (store.OpenAsks) and
+// how many (the bar badge: only what needs you, never changes since a visit;
+// Komend's line "Nog jouw antwoord" and the day sheet's Volgende). The client sends its own
 // today, so time zones can't shift it. Only full members are asked.
 func (s *server) plannerOpen(w http.ResponseWriter, r *http.Request) {
 	today := r.URL.Query().Get("today")
@@ -180,15 +181,15 @@ func (s *server) plannerOpen(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad today")
 		return
 	}
-	n := 0
+	asks := []store.OpenAsk{}
 	if store.Full(member(r).Tier) {
 		var err error
-		if n, err = s.st.OpenAsks(r.Context(), member(r), today); err != nil {
+		if asks, err = s.st.OpenAsks(r.Context(), member(r), today); err != nil {
 			serverErr(w, err)
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"count": n})
+	writeJSON(w, http.StatusOK, map[string]any{"count": len(asks), "asks": asks})
 }
 
 func (s *server) plannerSeen(w http.ResponseWriter, r *http.Request) {
