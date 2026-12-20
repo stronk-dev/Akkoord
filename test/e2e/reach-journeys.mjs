@@ -27,7 +27,11 @@ const pick = (spec, value, o = {}) => ({ op: 'pick', spec, value, ...o });
 const objMore = tap('.view.active .objhead .objmore', { vp: 390, opener: true });
 const sheetItem = (t, o = {}) => tap({ t, in: '.pop', sel: '[role=menuitem]' }, o);
 const admTab = (k, label) => [tap(`#admTab-${k}`, { vp: 1440 }), pick('select[aria-label=Beheeronderdeel]', k, { vp: 390 })];
-const sessions = [nav('opnames'), T('^Sessies', { sel: '[data-mode=sessies]', opt: true })];
+// Opnames opens on Liedjes (K27); the nights are under Momenten.
+const sessions = [nav('opnames'), T('^Momenten', { sel: '[data-tab=momenten]' })];
+// A song's takes panel in Opnames (K27): Liedjes → the song's row; its take opens from its name.
+const songTakes = (t = '^Zomerregen') => [nav('opnames'), T(t, { in: '.view.active', sel: '.rs-row' })];
+const takePage = tap({ sel: '.sRecs .sr-o', in: '.view.active' });
 const SEE = 'h1,h2,h3,h4,legend,label,summary,button,a,th,dt,b,strong,p,li,[role=tab],[role=switch],input,select,textarea';
 const see = (t, o = {}) => ({ t, sel: SEE, ...o });
 const BUDGET = { daily: 2, weekly: 3, monthly: 4, rare: 6, once: 3 };
@@ -131,8 +135,8 @@ export const JOURNEYS = c => {
     J('lid-chordsize', 'lid', 'monthly', 'desk', 'Make a song\'s grip diagrams smaller so it fits on fewer pages', { home: 'Song → Opmaak → Liedje → Akkoorden', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('[data-ly=chords][data-d="-1"]')], goal: '#pLayBar [data-lg=chords]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('[data-ly=chords][data-d="-1"]')] } }),
-    J('lid-take', 'lid', 'weekly', 'desk', "Find last rehearsal's take of a song", { home: 'Opnames → Per liedje (or the song\'s Bronnen)',
-      act: true, prep: c.unheard, steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true })], alts: [[newRec]], goal: see('Zomerregen', { in: '.view.active' }) }),
+    J('lid-take', 'lid', 'weekly', 'desk', "Find last rehearsal's take of a song", { home: 'Opnames → Liedjes (or the song\'s Bronnen)',
+      act: true, prep: c.unheard, steps: [nav('opnames')], alts: [[newRec]], goal: see('Zomerregen', { in: '.view.active' }) }),
     J('lid-take-song', 'lid', 'weekly', 'desk', "Hear the band's take from the song page", { home: 'Song → Bronnen',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })], goal: see('Repetitie|opname|take', { in: '#insp,.pop,.view.active' }) }),
     // P56: the room around the sheet on this tablet, from the song page.
@@ -141,7 +145,7 @@ export const JOURNEYS = c => {
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('#pLayBar [data-lt=screen]')] } }),
     // U90: from a take back to step 3 (Oefenen): its song on my own werklijst, a visible action on the take page.
     J('lid-take-werklijst', 'lid', 'weekly', 'phone', "Put a take's song on my werklijst", { home: 'The take → Op mijn werklijst (U90)', act: true,
-      steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' }), tap('.view.active .rl-t[data-id]:not(.rl-rec)')],
+      steps: [...songTakes(), takePage],
       goal: '#rnBody [data-a=practiceTake]', trigger: { kind: 'the take page (already open)', path: `/opnames/${c.take}`, steps: [] } }),
     // U97b: the next rehearsal starts from last time; a carried item shows the notes written under it, folded.
     J('lid-vorige-keer', 'lid', 'weekly', 'phone', 'What did we note last time about this item?', { home: 'The next rehearsal\'s agenda → the carried item → Vorige keer (U97b)',
@@ -165,10 +169,19 @@ export const JOURNEYS = c => {
       steps: [nav('sessies'), tap('.snPast .snLine'), tap('#rnCheck summary', { vp: 390 })], goal: '#rnCheck:not([hidden]) li' }),
     J('lid-lately', 'lid', 'weekly', 'phone', 'What did we do lately?', { home: 'Sessies: the timeline with faces, songs played and waveforms (U56 #16)',
       steps: [nav('sessies')], goal: '.snPast .snLine' }),
-    J('lid-new-take', 'lid', 'weekly', 'phone', 'What is new to hear, and play it in place', { home: 'Opnames → Per liedje: take strips with waveform, face and rating (U56 #13)',
-      prep: c.unheard, steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' })], alts: [[newRec]],
-      // In place: a take strip's play, or the newest recording's own player on its night page (Nieuw om te horen).
-      goal: '.rl-t[data-id]:not(.rl-rec) .rl-play,.view.active #rPlay,.view.active [data-a=cplay]' }),
+    J('lid-new-take', 'lid', 'weekly', 'phone', 'What is new to hear, and play it in place', { home: 'Opnames → Liedjes: the song with a new dot → its takes with waveform and rating (U56 #13, K27)',
+      prep: c.unheard, steps: songTakes(), alts: [[newRec]],
+      // In place: a take line's play, or the newest recording's own player on its night page (Nieuw om te horen).
+      goal: '.sRecs .sr-t .rl-play,.view.active #rPlay,.view.active [data-a=cplay]' }),
+    // K27, moment 3 (desk): "that good take from October": one search with the month lands on the song's growth line, the take of that month chosen.
+    J('lid-take-october', 'lid', 'weekly', 'desk', 'Find that good take from October (K27)', { home: 'Opnames → search "zomerregen okt" → the growth line, the dot of that month chosen', act: true,
+      steps: [nav('opnames'), type('#rlQ', `zomerregen ${c.takeMonth}`, { enter: true })], goal: '.view.active .gl-tip [data-gplay]' }),
+    // K27, moment 1 (glance, phone): a phone idea goes under a song from Nog zonder liedje, one tap from Opnames.
+    J('lid-idea-to-song', 'lid', 'weekly', 'phone', 'Put my phone idea under a song (K27)', { home: 'Opnames → Liedjes → Nog zonder liedje → Bij een liedje', act: true,
+      steps: [nav('opnames')], goal: `.view.active [data-lsong="${c.idea}"]` }),
+    // K27, moment 4 (desk): a take ends 20 s early: from the take itself, ⋯ → Knip aanpassen (the uploader's).
+    J('lid-fix-cut', 'lid', 'monthly', 'desk', 'Fix a take that ends 20 s early (K27)', { home: 'Opnames → Liedjes → the song → the take\'s ⋯ → Knip aanpassen', act: true,
+      steps: [...songTakes(), tap({ sel: '.sRecs .sr-t [data-rm]', in: '.view.active' }, { opener: true })], goal: '[role=menu] [role=menuitem]' }),
     // Vandaag's Kanaal tile shows who wrote; its Alle gesprekken opens the inbox (U70).
     J('lid-inbox', 'lid', 'daily', 'phone', 'Who wrote to me?', { home: 'Overleg → Inbox', prep: c.unread,
       steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('a[href="/overleg/inbox"]')], [tap('#jdChat .tmore')]], goal: see('Algemeen|Onder de brug', { in: '.view.active' }) }),
@@ -352,11 +365,11 @@ export const JOURNEYS = c => {
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], goal: '#mkOwnAdd' }),
     J('leider-ask-card', 'leider', 'monthly', 'phone', 'Ask a musician to stand in, from their card', { home: 'Scene → Muzikanten → Vragen om in te vallen (U65)', act: true,
       steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' })], goal: '[data-mk=inval]' }),
-    J('lid-upload', 'lid', 'weekly', 'desk', 'Upload a rehearsal recording', { home: 'Opnames → Opname toevoegen', act: true,
+    J('lid-upload', 'lid', 'weekly', 'desk', 'Upload a rehearsal recording', { home: 'Opnames → Toevoegen (asks: Wat is het?)', act: true,
       steps: [nav('opnames')], goal: '#rNew' }),
     // U97a: the next day, at home with the recorder's SD card. The upload form is the whole journey: the
     // MARK presses and the BWF start are read on upload and need no tap of their own.
-    J('lid-recorder-marks', 'lid', 'weekly', 'desk', "Upload the recorder's WAV; its MARK presses arrive as markers (U97a)", { home: 'Opnames → Opname toevoegen → bestand → Uploaden', act: true,
+    J('lid-recorder-marks', 'lid', 'weekly', 'desk', "Upload the recorder's WAV; its MARK presses arrive as markers (U97a)", { home: 'Opnames → Toevoegen → bestand → Uploaden', act: true,
       steps: [nav('opnames'), tap('#rNew')], goal: '#rForm' }),
     J('lid-record', 'lid', 'weekly', 'phone', 'Record the rehearsal on my phone', { home: 'Sessies → Sessie vastleggen', act: true,
       steps: [nav('sessies')], goal: '#snNew' }),
@@ -396,9 +409,9 @@ export const JOURNEYS = c => {
     J('leider-bandphoto', 'leider', 'rare', 'desk', 'Put our group photo on the band page', { home: 'Band → Bandpagina → the pencil on the page itself', now: 'no band photo (only a logo)', act: true,
       steps: [nav('band'), tap('[data-tab=bandpagina]'), tap('#overdeband [data-bp=edit][data-blk=hero]')], goal: '[data-bp=photo]' }),
     J('leider-release', 'leider', 'rare', 'desk', 'Release a take to the public', { home: 'Opnames → take → Wie hoort dit? → Uitgebracht (U56 #7)', act: true,
-      steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' }), tap({ sel: '.rl-t[data-id]:not(.rl-rec) .rl-tn', in: '.view.active' })], goal: '[data-step=release]' }),
+      steps: [...songTakes(), takePage], goal: '[data-step=release]' }),
     J('leider-audience', 'leider', 'monthly', 'desk', 'Listen to a take, then decide who may hear it', { home: 'Opnames → take: waveform first, then Wie hoort dit? (U56 #7)', act: true,
-      steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' }), tap({ sel: '.rl-t[data-id]:not(.rl-rec) .rl-tn', in: '.view.active' })], goal: '.rladder [data-step=aanhang]' }),
+      steps: [...songTakes(), takePage], goal: '.rladder [data-step=aanhang]' }),
     J('leider-releases', 'leider', 'monthly', 'desk', 'What did we release, how many follow us?', { home: 'Band → Bandpagina → Uitgaven', now: 'Band → Profiel → Uitgaven',
       steps: [nav('band')], alts: [[nav('band'), tap('[data-tab=bandpagina]')]], goal: see('Uitgaven') }),
     J('leider-post', 'leider', 'monthly', 'desk', "Post on the band's channel", { home: 'Band → Bandpagina (channel)', now: "Scene → Bands → our band's page → Kanaal", act: true,

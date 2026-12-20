@@ -6139,6 +6139,36 @@ is missing for *Uit de opname* gives *Naar Bronnen*, and Bronnen has *‹
 Aanvullen* to come back. From the song page at 1440: Liedacties, Tekst
 importeren: 2 taps to the card; 5 to a saved revision.
 
+## 4am. Opnames per liedje: origin, growth line and Knip aanpassen (K27 step 1, 20 Dec 2026)
+
+A recording is not always a rehearsal. A band hears a gig, a studio day, a phone idea, a practice at home, a lesson and the original. Musicians look a take up by its song ("that good Zoutwater from October"), not by the night it came from. The night stays the source of a recording, so it keeps its own tab.
+
+**Personas and moments**
+
+- *Noor* (leader, at her desk on a Sunday) wants to send "that good take from October" to the new drummer.
+- *Bram* (bass, at home, phone on the music stand, no hand free) recorded a riff with his phone. It belongs to a song, or it should become one.
+- *Sanne* (the one who records, on her laptop after the rehearsal) published the takes. One of them ends 20 s too early, so the last chorus is gone.
+- *Jules* (member, on the train) wants to hear what is new.
+- *Vera* (stand-in) needs the band's reference of a song before Saturday.
+
+**Where things are**
+
+- *Origin.* Every recording says what it is: avond (repetitie, optreden, jam, soundcheck), studio, idee, thuis, les or referentie (the original). Toevoegen asks "Wat is het?" first. Instrumentaal, karaoke and losse partijen sit under *Iets anders*. A take shares its source's origin. A les stays personal: the server refuses to share it with the band. *Master* is a flag a member sets from a take's ⋯ on something the band already hears.
+- *Opnames opens on Liedjes.* On top is *Nog zonder liedje*: ideas and takes without a song. Each has *Bij een liedje* (pick the song) and, for a member's own idea, *Voorstellen*. Voorstellen makes the idea a Suggestie, puts the recording under it and opens a proposal in Overleg (Kiezen, step 1 of the loop). Below that, each song is a row with its growth line: one dot per take over time. The shape is the origin (square optreden, diamond studio, ring idee or thuis, star referentie, tick les, dot avond). The size is the rating. A flag marks the master, a small dot marks what is new. One search covers both tabs. A month in it ("zomerregen okt") marks that month's dots and points at the best-rated one.
+- *The song's panel* (`/opnames/liedje/{id}`) is the takes panel of the song page (Bronnen → Luisteren), built once (`songRecordings`). Its big growth line sits on top. A dot opens a tip with *Spelen*, *Meespelen* (the song page's play-along with that take), *Naar de herkomst* (the night page, the publisher's group highlighted and the take chosen) and *A/B*. Each take line has ⋯ with *Knip aanpassen*, Meespelen, Naar de herkomst and Als master.
+- *Knip aanpassen* opens the source zoomed in on that take, with the neighbouring takes as limits. It has two big grips (30 × 56 px, or 24 × 46 px with a mouse), ±1 s per edge, *Naar stilte*, *Overgang* (play two seconds around an edge) and *Klaar*. Klaar moves only that chapter's edges in the source, as a new source revision, and republishes only that take. Its id, conversation, ratings and favourites stay, and timed comments move with the start. Only the uploader cuts. Anyone else is told whom to ask and can leave them a comment.
+- *Momenten* is the second tab: the nights by row, the former Sessies view, own sources included. Raster, Groeperen and the Sessies filter are gone, and so is the search on the Sessies page. The Sessies page stays reachable until K27 step 2.
+- *Toevoegen* lives in Opnames. *Opnemen* opens the same recorder from Vandaag → Snel, from tonight's row in the Planner and from the night page.
+
+**Tap budgets** (reach journeys; at 1440 and 390)
+
+| Moment | Path | Taps |
+|---|---|---|
+| Noor: the take from October (`lid-take-october`) | Opnames → type "zomerregen okt" + Enter → Spelen | 3 |
+| Bram: an idea under a song (`lid-idea-to-song`) | Opnames → Bij een liedje → the song | 3 |
+| Sanne: a cut 20 s early (`lid-fix-cut`) | Opnames → the song → ⋯ → Knip aanpassen → drag the end grip (or +1 s) → Klaar | 5 plus the drag |
+| Jules: what is new (`lid-new-take`) | Opnames → the song with a new dot → play | 3 |
+
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
 - **Ik → Instellingen → Dit apparaat.** (A group of its own after U40a, §4ad.) One *Wat er komt offline* switch (default Aan) covers every band where the person is lid or invaller, even bands without a setlist. Off clears all offline band copies. *Nu bijwerken* refreshes them on demand. *Offline kopieën wissen* clears copies while leaving drafts and the device preference in place.

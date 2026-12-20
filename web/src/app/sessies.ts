@@ -93,8 +93,7 @@ function timeline(rows:Row[]) {
   }).join('');
 }
 
-const blank = () => ({q:'',song:'',place:'',who:'',open:false});
-let filter=blank(), offset=0, identity='', expanded=false;
+let offset=0, identity='';
 let refresh: (()=>void)|undefined;
 let dialog: HTMLDialogElement | undefined;
 
@@ -107,7 +106,7 @@ export function initSessies() {
   on('me',()=>{
     if(app.me&&identity===owner()&&full())return;
     dialog?.close();
-    filter=blank();offset=0;expanded=false;
+    offset=0;
     identity=owner();
     refresh=undefined;
     $('vSessies').replaceChildren();
@@ -132,42 +131,16 @@ export async function showSessies() {
   const root=$('vSessies'), who=owner();
   document.title='Sessies · Akkoord';
   if(!app.me||!full()) {root.innerHTML='<p class="small">Log in bij je band om sessies te bekijken.</p>';return}
-  if(identity!==who){identity=who;filter=blank();offset=0;expanded=false}
+  if(identity!==who){identity=who;offset=0}
   root.innerHTML=`<div class="jdwrap">
     <div class="jhead"><div><span class="small">${esc(app.me.workspace.name)}</span><h2>Sessies</h2></div>
       ${app.me.band_status?.state==='readonly'?'':`<button class="pri" id="snNew">${icon('plus')} Sessie vastleggen</button>`}</div>
-    <form role="search" id="snForm" autocomplete="off">
-      <div class="snSearch">
-        <input type="search" name="q" maxlength="100" placeholder="Zoek in sessies" aria-label="Zoek in sessies">
-        <button type="button" aria-controls="snFilters" aria-expanded="${expanded}" id="snToggle">${icon('sliders')} Filters</button>
-        <label><input type="checkbox" name="open"> Open punten</label>
-        <button type="button" class="lnk" id="snReset">Wissen</button>
-      </div>
-      <div id="snFilters" ${expanded?'':'hidden'}>
-        <label class="dlgf">Liedje<input name="song" maxlength="100" placeholder="Titel"></label>
-        <label class="dlgf">Locatie<input name="place" maxlength="100" placeholder="Plaats of zaal"></label>
-        <label class="dlgf">Wie zei ‘kan’?<input name="who" maxlength="100" placeholder="Naam"></label>
-      </div>
-    </form>
+    <p class="small snFind">${icon('search')} Zoeken doe je in <a href="/opnames?tab=momenten">Opnames</a>: één zoekveld voor liedjes, datums, markeringen en reacties.</p>
     <div id="snStatus" role="status" class="small"></div>
     <div id="snResults"></div>
   </div>`;
-  const form=$<HTMLFormElement>('snForm'), result=$('snResults'), status=$('snStatus');
-  const current=()=>who===owner()&&full()&&root.classList.contains('active')&&form.isConnected;
-  const field=(key:keyof typeof filter)=>form.elements.namedItem(key) as HTMLInputElement;
-  const names=['q','song','place','who'] as const;
-  const filters=()=>{
-    for(const k of names)field(k).value=filter[k];
-    field('open').checked=filter.open;
-  };
-  filters();
-  const toggle=$('snToggle');
-  toggle.onclick=()=>{
-    expanded=!expanded;
-    toggle.setAttribute('aria-expanded',String(expanded));
-    $('snFilters').hidden=!expanded;
-    if(expanded)field('song').focus();
-  };
+  const result=$('snResults'), status=$('snStatus');
+  const current=()=>who===owner()&&full()&&root.classList.contains('active')&&result.isConnected;
   root.querySelector<HTMLButtonElement>('#snNew')?.addEventListener('click',()=>makeAppointment());
   let serial=0,timer=0;
   async function draw(focus=false) {
@@ -175,11 +148,6 @@ export async function showSessies() {
     if(!current())return;
     const seq=++serial;
     const params=new URLSearchParams();
-    for(const k of names)if(filter[k].trim())params.set(k,filter[k].trim());
-    if(filter.open)params.set('open','1');
-    $('snReset').hidden=!params.size;
-    const active=['song','place','who'].filter(k=>params.has(k)).length;
-    toggle.innerHTML=icon('sliders')+' Filters'+(active?' ('+active+')':'');
     result.setAttribute('aria-busy','true');
     status.textContent='Sessies laden…';
     const response=await page(params,offset,limit);
@@ -210,17 +178,6 @@ export async function showSessies() {
       result.querySelector<HTMLElement>('#snPast')?.focus({preventScroll:true});
     }
   }
-  const search=(delay=0)=>{
-    serial++;
-    clearTimeout(timer);
-    for(const name of names)filter[name]=field(name).value;
-    filter.open=field('open').checked;
-    offset=0;
-    timer=window.setTimeout(()=>void draw(),delay);
-  };
-  form.oninput=e=>search(e.target===field('open')?0:250);
-  form.onsubmit=e=>{e.preventDefault();search()};
-  $('snReset').onclick=()=>{filter=blank();filters();search();field('q').focus()};
   refresh=()=>void draw();
   await draw();
 }
@@ -339,13 +296,7 @@ const styles=`
 #vSessies .jdwrap{grid-template-columns:minmax(0,1fr)}
 #vSessies h3{margin:0;font-size:17px}
 #vSessies button,#sessionForm button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
-#snForm{display:grid;gap:12px}
-.snSearch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.snSearch input[type=search]{flex:1 1 190px}
-.snSearch label{display:flex;align-items:center;gap:6px;min-height:40px;padding-inline:4px;cursor:pointer}
-.snSearch input[type=checkbox]{width:19px;height:19px;min-height:0;margin:0;accent-color:var(--action)}
-#snReset{margin-left:auto}
-#snFilters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.snFind{display:flex;align-items:center;gap:6px;margin:0;color:var(--mut)}.snFind .ic{width:14px;height:14px}
 #snStatus:empty,#snResults:empty,#sessionForm [role=alert]:empty{display:none}
 #snResults{display:grid;gap:22px}
 #snResults section{display:grid;gap:10px}
@@ -387,7 +338,7 @@ const styles=`
 @container sessies (max-width:680px){
   #vSessies :is(button,input:not([type=checkbox])){min-height:42px;font-size:14px}
   #vSessies input:not([type=checkbox]){font-size:16px}
-  .snNext,#snFilters{grid-template-columns:1fr}
+  .snNext{grid-template-columns:1fr}
   .snLine{grid-template-columns:minmax(0,1fr) auto 18px;gap:4px 8px;padding:12px 0}
   .snPast .snLine{grid-template-columns:minmax(0,1fr) auto 18px}
   .snPast .snLine>time{grid-column:1/3}

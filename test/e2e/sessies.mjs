@@ -53,29 +53,18 @@ try{
   check(await a.until("return location.pathname.includes('/opnames/sessie/n') && location.search.includes('deel=plan')"),'appointment row opens the plan on its session');
   await a.ev('history.back()');
   check(await count(2)&&await a.ev("return vSessies.classList.contains('active') && snMore.disabled"),'back restores the page');
-  await a.type('#snForm [name=q]','Studio Noord');
-  check(await count(1)&&await a.ev("return snResults.textContent.includes('Studio Noord')"),'search resets the offset');
-  await a.click('#snReset');
-  check(await count(20),'clear restores history');
-  await a.click('#snToggle');
-  await a.type('#snFilters [name=song]','zomerregen');
-  check(await count(1)&&await a.ev("return snResults.textContent.includes('2 liedjes gespeeld')"),'song filter includes repeated logged performances');
-  await a.type('#snFilters [name=place]','Noord');
-  check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'combine filters');
-  await a.type('#snFilters [name=place]','Kade');
-  check(await count(1),'matching room');
-  await a.type('#snFilters [name=who]','Anna');
-  check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'unknown attendance is not a yes');
-  await a.type('#snFilters [name=who]','Pim');
-  check(await count(1),'positive availability filter');
+  // K27: one search, in Opnames; the Sessies page points there instead of a second search with its own filters.
+  check(await a.ev("return !document.getElementById('snForm')&&!document.getElementById('snFilters')&&!!document.querySelector('.snFind a[href=\"/opnames?tab=momenten\"]')"),'no second search here: a pointer to the one in Opnames');
   // U56 #16: the timeline row shows who said "kan" as faces (named in words) and the songs played as chips.
-  check(await a.until(`const r=document.querySelector('.snPast .snLine'),f=r?.querySelector('.snFaces');
+  await a.go('/sessies');
+  await count(20);
+  const kade=`[...document.querySelectorAll('.snPast .snLine')].find(r=>r.textContent.includes('Kade'))`;
+  for(let i=0;i<4&&!await a.ev(`return !!${kade}`);i++){await a.click('#snMore');await a.until("return !snResults.hasAttribute('aria-busy')")}
+  check(await a.until(`const r=${kade},f=r?.querySelector('.snFaces');
     return f&&/Pim/.test(f.getAttribute('aria-label'))&&f.querySelectorAll('.av').length===1&&[...r.querySelectorAll('.snChip')].map(c=>c.textContent).join('|')==='Zomerregen|Zomerregen'&&document.querySelector('.snPast .snMonth')`),
     'timeline: faces of who said kan, played songs as chips, a month heading');
   await shots(a,'sessions-filters','#vSessies');
-  await a.click('#snForm [name=open]');
-  check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'open points excludes a completed night');
-  await a.click('#snReset');
+  await a.go('/sessies');
   check(await count(20),'return to all sessions');
   await a.click('#snNew');
   await a.type('#sessionForm [name=day]',date(-2));

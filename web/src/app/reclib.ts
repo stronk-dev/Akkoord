@@ -6,10 +6,10 @@
 // draws a page at a time as you scroll and keeps the filters, search,
 // grouping, sort and view the member chose.
 //
-//   top       title and count, search, Sessies / Per liedje / Mijn bronnen,
-//             Rijen | Raster, Groeperen, Filters (a sheet on a phone),
-//             Opname toevoegen, and (next to an open recording) a button
-//             that hides the library
+//   top       title and count, the one search, the tabs Liedjes | Momenten
+//             (K27: Opnames opens on Liedjes, recsongs.ts), Filters for the
+//             moments (a sheet on a phone), Toevoegen, and (next to an open
+//             recording) a button that hides the library
 //   rows      an accordion (the default): every session collapsed, one open
 //             at a time; its header carries the night's whole recording (its
 //             facts, Bekijken, Bewerken); open, its takes as compact lines
@@ -38,6 +38,7 @@ import { takePills, nameHtml, sessieHref, type PillKind } from './takepills.ts';
 import type { TakeName } from '../music/takename.ts';
 import { kindChip, isLoose, KIND_SHORT, type Kind } from './tracks.ts';
 import { avatar } from './avatar.ts';
+import { songsTabHtml, searchSongs, pointAt, RECSONGS_CSS, type Overview } from './recsongs.ts';
 import { thumbSvg } from './thumbwave.ts';
 
 export interface LibRow {
@@ -78,12 +79,22 @@ export interface LibHost {
   /** Badges for a row (Nieuw, Eigen ronde, Concept, upload progress). */
   badge(row: LibRow): string;
   songs(): { id: number; title: string }[];
+  /** The Liedjes tab's data: songs with their takes, and what has no song yet (recsongs.ts). */
+  overview(): Promise<Overview>;
+  /** Open a song's takes panel (/opnames/liedje/{id}); take: the take to point at. */
+  openSong(id: number, take?: string): void;
+  /** The song whose panel is open (0: none). */
+  currentSong(): number;
+  /** Nog zonder liedje: put a recording under a song (asks which). */
+  toSong(id: number): void;
+  /** Nog zonder liedje: propose an idea as a new song in Kiezen (Overleg), the recording along. */
+  propose(id: number): void;
   sets(): { id: number; name: string }[];
   members(): { id: number; name: string }[];
   clock(s: number): string;
 }
 
-type Mode = 'sessies' | 'liedjes' | 'bronnen';
+type Mode = 'liedjes' | 'momenten';
 type Arch = 'bottom' | 'hide' | 'only';
 interface Opts {
   mode: Mode; group: 'sessie' | 'song' | 'flat'; sort: 'day' | 'name' | 'length' | 'who'; dir: 'asc' | 'desc' | '';
@@ -91,25 +102,30 @@ interface Opts {
   soort: string; // what it is: '' everything, a kind, 'loose' (Losse opnames) or 'track' (other artists' tracks)
 }
 const KEY = 'akkoord.rec.lib';
-const DEF: Opts = { mode: 'sessies', group: 'sessie', sort: 'day', dir: '', song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom', view: 'rows', soort: '' };
+const DEF: Opts = { mode: 'liedjes', group: 'sessie', sort: 'day', dir: '', song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom', view: 'rows', soort: '' };
 /** The Soort filter: what a recording is (the server's rkind). */
-const SOORTEN: [string, string][] = [['', 'Alles'], ['session', 'Sessies'], ['loose', 'Losse opnames'], ['home', 'Thuisopnames'], ['original', 'Origineel'], ['track', 'Backing (instrumentaal, karaoke, origineel)'], ['backing', 'Instrumentaal'], ['karaoke', 'Karaoke'], ['stem', 'Stemmen']];
+const SOORTEN: [string, string][] = [['', 'Alles'], ['loose', 'Losse opnames'], ['home', 'Thuisopnames'], ['original', 'Origineel'], ['track', 'Backing (instrumentaal, karaoke, origineel)'], ['backing', 'Instrumentaal'], ['karaoke', 'Karaoke'], ['stem', 'Stemmen']];
 /** The group of loose recordings (store.LooseKey): home takes and song tracks, after the nights. */
 export const LOOSE = 'l';
 const PAGE = 40; // sessions (a flat list: rows, see FLAT)
 const FLAT = 100;
 const PARTS: Record<string, string> = { middag: 'middag', avond: 'avond' };
 const KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden' };
-const MODES: [Mode, string, string][] = [
-  ['sessies', 'Sessies', 'Alles van de band per avond: de opnames en de takes die iemand ervan publiceerde'],
-  ['liedjes', 'Per liedje', 'De takes van de band per liedje, van A tot Z'],
-  ['bronnen', 'Mijn bronnen', 'Je eigen opnames (en waar je bij meekijkt): alleen jullie zien ze. Ze openen in de editor.'],
+const TABS: [Mode, string, string][] = [
+  ['liedjes', 'Liedjes', 'Per liedje: elke take op zijn groeilijn, van welke soort ook. Bovenaan wat nog bij geen liedje hoort.'],
+  ['momenten', 'Momenten', 'De bronnen: elke avond, studiodag of los idee, nieuwste eerst, met de takes die eruit kwamen'],
 ];
 export const ARCH_TEXT = 'sessies die de band niet meer nodig heeft. Hun takes staan niet meer bij de liedjes, behalve favorieten en referenties. Terughalen kan altijd.';
 
 let host: LibHost;
 let root: HTMLElement;
-let o: Opts = (() => { const s = load<Partial<Opts> & { archived?: string }>(KEY, {}); delete s.archived; return { ...DEF, ...s } })();
+let o: Opts = (() => {
+  const s = load<Partial<Opts> & { archived?: string }>(KEY, {}); delete s.archived;
+  // Opnames opens on Liedjes (K27); ?tab=momenten (or an open night) asks for the moments. One way of showing them: rows by night.
+  const tab = new URLSearchParams(location.search).get('tab');
+  return { ...DEF, ...s, mode: tab === 'momenten' || new URLSearchParams(location.search).has('open') || /^\/(b\/[^/]+\/)?opnames\/(\d+|sessie|album)(\/|$)/.test(location.pathname) ? 'momenten' : 'liedjes', group: 'sessie', view: 'rows' };
+})();
+let ov: Overview | null = null;
 let q = '';
 let rows: LibRow[] = []; // flat
 let keys: string[] = []; // grouped: the sessions in order
@@ -128,7 +144,7 @@ const fmtLong = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString('nl
 const isoDay = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const grouped = () => o.group !== 'flat';
-const gridOn = () => o.view === 'grid' && o.group === 'sessie';
+const gridOn = () => false;
 const sel = (k: string) => `[data-key="${CSS.escape(k)}"]`;
 
 /** A row's name: a take by its song with the chapter's title as subtitle (the server derived it), else its own name. */
@@ -144,6 +160,8 @@ export function nightTitle(g: Pick<LibGroup, 'day' | 'part' | 'event_kind' | 'se
 
 /** ?open=… for the app's URLs, so the open session survives navigation. */
 export function libQS(): string { return openKey ? `?open=${encodeURIComponent(openKey)}` : '' }
+/** Back to the library: /opnames on the tab it shows (and the open night). */
+export function libHome(): string { return '/opnames' + (libQS() || (o.mode === 'momenten' ? '?tab=momenten' : '')) }
 function writeUrl() {
   const u = new URL(location.href);
   if (openKey) u.searchParams.set('open', openKey); else u.searchParams.delete('open');
@@ -158,7 +176,7 @@ export function syncLibraryUrl() {
 /** The query for the server from the options. */
 function params(offset: number, limit: number, archive = false, plain = false): string {
   const p = new URLSearchParams();
-  p.set('kind', o.mode === 'bronnen' ? 'bronnen' : o.mode === 'liedjes' ? 'takes' : o.group === 'sessie' ? 'alles' : 'band');
+  p.set('kind', o.group === 'sessie' ? 'alles' : 'band');
   p.set('group', o.group); p.set('sort', o.sort);
   if (o.dir) p.set('dir', o.dir);
   if (!plain) {
@@ -191,7 +209,7 @@ function period(): [string, string] {
   }
 }
 const filtered = () => !!(o.song || o.period || o.ctx || o.flag || o.who || o.soort || o.arch !== 'bottom' || q.trim().length >= 2);
-const saveOpts = () => store(KEY, o);
+const saveOpts = () => { const { mode: _m, ...keep } = o; store(KEY, keep) };
 const unit = () => o.group === 'flat' ? ['opname', 'opnames'] : o.group === 'song' ? ['liedje', 'liedjes'] : ['sessie', 'sessies'];
 
 // ---------- loading ----------
@@ -206,6 +224,14 @@ function take(p: Page, into: string[]) {
 /** (Re)load from the first page; keep: as many as are on screen now (a refresh after a change). */
 export async function reloadLibrary(keep = false) {
   if (!root || !app.me) return;
+  if (o.mode === 'liedjes') {
+    const my = ++seq;
+    const got = await host.overview();
+    if (my !== seq) return;
+    ov = got; loaded = true;
+    drawBody();
+    return;
+  }
   const per = grouped() ? PAGE : FLAT;
   const n = keep ? Math.min(500, Math.max(per, grouped() ? keys.length : rows.length)) : per;
   const my = ++seq;
@@ -258,24 +284,18 @@ function topHtml() {
   return `<div class="rl-top">
       <h2 class="rl-h">Opnames <span class="small" id="rlCount"></span></h2>
       <button class="sm rl-hide" id="rlHide" aria-label="Bibliotheek inklappen" aria-expanded="true" aria-controls="rLib" data-tip="Bibliotheek inklappen: de sessie krijgt de hele breedte">${icon('left')}</button>
-      <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="Zoeken: liedje, titel, markering, opmerking" aria-label="Zoeken in opnames" value="${esc(q)}" autocomplete="off"></label>
-      <div class="seg rmode" role="group" aria-label="Welke opnames">${MODES.map(([m, l, tip]) => `<button class="sm${m === 'bronnen' ? ' fullonly' : ''}" data-mode="${m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
-      <div class="seg rl-view" role="group" aria-label="Weergave">${viewBtns()}</div>
-      <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="Filters" data-tip="Filteren op liedje, periode, afspraak, kenmerk, wie en archief">${icon('sliders')}<span class="lbl"> Filters</span><b id="rlFiltN"></b></button>
-      <button class="pri fullonly" id="rNew" aria-label="Opname toevoegen">${icon('upload')}<span class="lbl"> Opname toevoegen</span></button>
+      <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="Zoek een liedje, datum (bv. okt), markering of reactie" aria-label="Zoeken in opnames" value="${esc(q)}" autocomplete="off"></label>
+      <div class="seg rmode" role="tablist" aria-label="Opnames per">${TABS.map(([m, l, tip]) => `<button class="sm" role="tab" data-tab="${m}" aria-selected="${o.mode === m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
+      <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="Filters" data-tip="Filteren op liedje, periode, afspraak, kenmerk, wie en archief"${o.mode === 'liedjes' ? ' hidden' : ''}>${icon('sliders')}<span class="lbl"> Filters</span><b id="rlFiltN"></b></button>
+      <button class="pri fullonly" id="rNew" aria-label="Opname toevoegen" data-tip="Toevoegen: eerst de vraag wat het is (een avond, studio, idee, thuis, les of het origineel)">${icon('upload')}<span class="lbl"> Toevoegen</span></button>
     </div>
     <div class="rl-filters" id="rlFilters" role="group" aria-label="Filters">${filtersHtml()}</div>`;
-}
-function viewBtns() {
-  const dis = o.group !== 'sessie' ? ' disabled data-tip="Raster: alleen per sessie"' : '';
-  return `<button class="sm" data-view="rows" aria-pressed="${!gridOn()}" aria-label="Rijen" data-tip="Rijen: elke sessie een regel die openklapt">${icon('list')}<span class="lbl"> Rijen</span></button><button class="sm" data-view="grid" aria-label="Raster" aria-pressed="${gridOn()}"${dis || ' data-tip="Raster: een kaart per sessie"'}>${icon('layout')}<span class="lbl"> Raster</span></button>`;
 }
 function filtersHtml() {
   const songs = host.songs(), sets = host.sets(), ms = host.members();
   const y = new Date().getFullYear();
   const s = (v: unknown, x: unknown) => v === x ? ' selected' : '';
   return `<div class="rl-sheet-h"><b>Filters</b><button class="sm" data-lf="close">Klaar</button></div>
-      <label class="small rl-grp">Groeperen op <select id="rlGroup"><option value="sessie"${o.group === 'sessie' ? ' selected' : ''}>Sessie</option><option value="song"${o.group === 'song' ? ' selected' : ''}>Liedje</option><option value="flat"${o.group === 'flat' ? ' selected' : ''}>Niet groeperen</option></select></label>
     <label>Liedje <select id="rlSong"><option value="0">Alle liedjes</option>${songs.map(x => `<option value="${x.id}"${s(o.song, x.id)}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
     <label>Periode <select id="rlPeriod"><option value="">Altijd</option><option value="30"${s(o.period, '30')}>Laatste 30 dagen</option><option value="90"${s(o.period, '90')}>Laatste 3 maanden</option><option value="year"${s(o.period, 'year')}>Dit jaar</option>${[y - 1, y - 2, y - 3].map(v => `<option value="${v}"${s(o.period, String(v))}>${v}</option>`).join('')}<option value="custom"${s(o.period, 'custom')}>Van … tot …</option></select></label>
     ${o.period === 'custom' ? `<label>Van <input type="date" id="rlFrom" value="${esc(o.from)}"></label><label>Tot <input type="date" id="rlTo" value="${esc(o.to)}"></label>` : ''}
@@ -330,30 +350,59 @@ function restoreRow(selector: string) {
   const row = root.querySelector<HTMLElement>('#rList ' + selector);
   if (row && !row.closest('[inert]')) focusItem(row);
 }
+/** The Liedjes tab (recsongs.ts): Nog zonder liedje, then each song with its growth line. */
+function drawSongs(el: HTMLElement) {
+  el.setAttribute('role', 'list');
+  const c = root.querySelector('#rlCount');
+  if (c) c.textContent = ov ? (() => { const n = q.trim() ? searchSongs(ov, q).songs.length : ov.songs.length; return `${n} ${n === 1 ? 'liedje' : 'liedjes'}${q.trim() ? ' gevonden' : ''}` })() : '';
+  if (!ov) { el.innerHTML = '<p class="small pad">Laden…</p>'; return }
+  // Nothing at all yet: no search or tabs over nothing, the first step in words (U83).
+  const bare = !ov.total && !q;
+  root.classList.toggle('rl-bare', bare);
+  if (bare) {
+    el.innerHTML = `<div class="rl-empty"><p>${full() ? 'Nog geen opnames. Neem de volgende repetitie op met je telefoon of voeg een bestand toe met <b>Toevoegen</b>. Een opname blijft privé tot je er nummers uit deelt.'
+      : 'De band heeft nog geen opnames met je gedeeld. Ze verschijnen hier zodra dat gebeurt.'}</p></div>`;
+    return;
+  }
+  const w = el.clientWidth || root.clientWidth || 360;
+  const narrow = w < 640 || document.getElementById('vRec')?.classList.contains('has-rec') === true;
+  el.innerHTML = songsTabHtml(ov, q, narrow ? w - 16 : Math.min(360, w - 420), narrow);
+  const curSong = host.currentSong();
+  if (curSong) el.querySelector(`.rs-row[data-song="${curSong}"]`)?.classList.add('cur');
+}
+/** A song row was chosen: open its panel, pointing at the take a searched month names (or the dot tapped). */
+function openSongRow(row: HTMLElement, dot = '') {
+  const id = +row.dataset.song!;
+  for (const r of root.querySelectorAll('.rs-row.cur')) r.classList.remove('cur');
+  row.classList.add('cur');
+  host.openSong(id, dot || row.dataset.point || '');
+}
 function drawBody() {
   const focus = focusedRow();
   const el = root?.querySelector<HTMLElement>('#rList');
   if (!el) return;
   const c = root.querySelector('#rlCount'); if (c) c.textContent = countText();
   const n = root.querySelector('#rlFiltN'); if (n) n.textContent = filtered() ? ' ·' : '';
-  const v = root.querySelector('.rl-view'); if (v) v.innerHTML = viewBtns();
   if (!loaded) { el.innerHTML = '<p class="small pad">Laden…</p>'; return }
+  root.classList.toggle('rl-songs', o.mode === 'liedjes');
+  if (o.mode === 'liedjes') { drawSongs(el); return }
+  root.classList.remove('rl-bare');
   el.setAttribute('role', grouped() ? 'tree' : 'grid');
   const head = grouped() ? '' : headHtml();
   const empty = !(grouped() ? keys.length : rows.length);
   // Only surface sources returned for this member and current library filters.
-  const unfinished = o.mode === 'bronnen' ? (grouped() ? keys.flatMap(k => rowsBy.get(k) || []) : rows).filter(r => !r.take && !r.sample && !r.archived &&
+  const unfinished = o.mode === 'momenten' ? (grouped() ? keys.flatMap(k => rowsBy.get(k) || []) : rows).filter(r => !r.take && !r.sample && !r.archived &&
     (r.state === 'uploading' || r.state === 'draft' || groups[r.group]?.recordings?.some(x=>x.id===r.id && (x.unpublished || x.changed)))) : [];
   const resume = unfinished.length ? `<details class="rl-resume"><summary>Verder werken · ${unfinished.length} in deze selectie</summary>
     ${unfinished.map(r=>`<a href="/opnames/${r.id}${r.state === 'uploading' ? '' : '/bewerken'}"><span>${esc(r.name)} · ${esc(r.day)}</span>${host.badge(r)}</a>`).join('')}</details>` : '';
   el.innerHTML = `${noticeHtml()}${resume}${head}<div id="rlItems" class="${gridOn() ? 'rl-grid' : 'rl-acc'}"></div><div id="rlArchive"></div>`;
   // Nothing at all (Sessies holds the member's own sources too): no search,
   // views or filters over nothing; the empty state names the first step.
-  const bare = empty && !filtered() && !q && !archN && o.mode === 'sessies';
+  const bare = empty && !filtered() && !q && !archN;
   root.classList.toggle('rl-bare', bare);
   if (empty) {
-    el.querySelector('#rlItems')!.innerHTML = `<div class="rl-empty"><p>${filtered() ? 'Niets gevonden met deze filters.' : o.mode === 'bronnen' ? 'Je hebt geen eigen opnames. Voeg er een toe: hij blijft privé tot je er nummers uit publiceert.' : archN ? 'Alles staat in het archief (hieronder).'
-      : !bare ? 'Nog geen opnames van de band.' : full() ? 'Nog geen opnames. Neem de volgende repetitie op met je telefoon of voeg een bestand toe met <b>Opname toevoegen</b>. Een opname blijft privé tot je er nummers uit deelt.'
+    el.querySelector('#rlItems')!.innerHTML = `<div class="rl-empty"><p>${filtered() ? 'Niets gevonden met deze filters.' : archN ? 'Alles staat in het archief (hieronder).'
+      : !bare ? 'Nog geen opnames van de band.' : full() ? 'Nog geen opnames. Neem de volgende repetitie op met je telefoon of voeg een bestand toe met <b>Toevoegen</b>. Een opname blijft privé tot je er nummers uit deelt.'
       : 'De band heeft nog geen opnames met je gedeeld. Ze verschijnen hier zodra dat gebeurt.'}</p>${filtered() ? '<button class="sm" data-lf="clear">Filters wissen</button>' : ''}</div>`;
   }
   appendItems(0);
@@ -486,7 +535,7 @@ function ordered(k: string, rows: LibRow[]) {
 }
 
 /** A session's content: each publisher's line with their takes, the takes without one, then the night's other recordings. */
-export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = groups[k], recs = o.mode === 'bronnen', hi = 0): string {
+export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = groups[k], recs = false, hi = 0): string {
   if (k === LOOSE) return rs.map((r, i) => lineHtml(r, i, k, cur, false)).join('') || '<p class="small pad">Niets dat je kunt zien.</p>';
   const { items: takes, hidden } = ordered(k, rs.filter(r => r.take)), others = rs.filter(r => !r.take), out: string[] = [];
   if (hidden) out.push(revealButton(hidden, revealed.has(k)));
@@ -715,17 +764,20 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
   });
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
-    const md = t.closest<HTMLElement>('[data-mode]');
-    if (md) {
-      const m = md.dataset.mode as Mode;
-      o.mode = m; o.group = m === 'liedjes' ? 'song' : 'sessie'; saveOpts();
-      for (const b of el.querySelectorAll<HTMLElement>('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === m));
-      const g = el.querySelector<HTMLSelectElement>('#rlGroup'); if (g) g.value = o.group;
-      openKey = ''; writeUrl();
-      void reloadLibrary(); return;
+    const tb = t.closest<HTMLElement>('[data-tab]');
+    if (tb) { e.preventDefault(); setTab(tb.dataset.tab as Mode); return }
+    if (o.mode === 'liedjes') {
+      const lp = t.closest<HTMLElement>('[data-lplay],[data-lsong],[data-lprop]');
+      if (lp) {
+        if (lp.dataset.lplay) host.play([+lp.dataset.lplay], 0);
+        else if (lp.dataset.lsong) host.toSong(+lp.dataset.lsong);
+        else host.propose(+lp.dataset.lprop!);
+        return;
+      }
+      const row = t.closest<HTMLElement>('.rs-row');
+      if (row) { openSongRow(row, t.closest<SVGElement>('[data-dot]')?.dataset.dot ?? ''); return }
+      return;
     }
-    const vw = t.closest<HTMLElement>('[data-view]');
-    if (vw) { o.view = vw.dataset.view as Opts['view']; saveOpts(); drawBody(); return }
     const s = t.closest<HTMLElement>('[data-sort]');
     if (s) {
       const k = s.dataset.sort as Opts['sort'], asc = o.dir ? o.dir === 'asc' : k === 'name' || k === 'who';
@@ -762,7 +814,6 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
   el.addEventListener('change', e => {
     const t = e.target as HTMLInputElement;
     switch (t.id) {
-      case 'rlGroup': o.group = t.value as Opts['group']; openKey = ''; writeUrl(); saveOpts(); void reloadLibrary(); return;
       case 'rlSong': setOpt('song', +t.value); break;
       case 'rlPeriod': o.period = t.value; saveOpts(); refreshFilters(); void reloadLibrary(); return;
       case 'rlFrom': setOpt('from', t.value); break;
@@ -780,11 +831,21 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
     const t = e.target as HTMLInputElement;
     if (t.id !== 'rlQ') return;
     q = t.value; clearTimeout(qT);
+    if (o.mode === 'liedjes') { drawBody(); return } // on this device: at once, so Enter opens what is shown
     qT = window.setTimeout(() => { void reloadLibrary(); const c = el.querySelector<HTMLElement>('[data-lf=clear]'); if (c) c.hidden = !filtered() }, 250);
   });
   el.addEventListener('keydown', e => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-jshow],[data-judge-key]')) return;
+    if (o.mode === 'liedjes') {
+      // Enter in the search opens the one song it leaves (at the take of a named month); Enter on a row opens it.
+      if (t.id === 'rlQ' && e.key === 'Enter') { const rs = root.querySelectorAll<HTMLElement>('.rs-row'); if (rs.length === 1) { e.preventDefault(); openSongRow(rs[0]) } return }
+      if (t.id === 'rlQ' && e.key === 'ArrowDown') { e.preventDefault(); root.querySelector<HTMLElement>('.rs-row')?.focus(); return }
+      const row = t.closest<HTMLElement>('.rs-row');
+      if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openSongRow(row); return }
+      if (row && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); ((e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling) as HTMLElement | null)?.focus(); return }
+      return;
+    }
     if (t.id === 'rlQ' && e.key === 'ArrowDown') { e.preventDefault(); focusItem(items()[0]); return }
     if (t.id === 'rlQ' && e.key === 'Escape' && t instanceof HTMLInputElement && t.value) { e.preventDefault(); t.value = ''; q = ''; void reloadLibrary(); return }
     const it = t.closest<HTMLElement>('.rl-sh, .rl-t, .rl-card, .rl-item, .rl-archh');
@@ -822,6 +883,36 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
     }
   });
 }
+/** Liedjes | Momenten: the tab is in the URL (?tab=momenten), so back and a reload keep it. */
+function setTab(m: Mode) {
+  if (o.mode === m) return;
+  o.mode = m; openKey = ''; filtersOpen = false; root.classList.remove('rl-fopen');
+  const u = new URL(location.href);
+  if (m === 'momenten') u.searchParams.set('tab', 'momenten'); else u.searchParams.delete('tab');
+  u.searchParams.delete('open');
+  history.replaceState(history.state, '', u.pathname.replace(/^\/b\/[^/]+/, '') + u.search + u.hash);
+  loaded = false; drawLibrary(); void reloadLibrary();
+}
+/** The URL asks for a tab (?tab=momenten, or a night ?open=…): follow it (back/forward, a link). */
+export function libraryTabFromUrl() {
+  if (o.mode !== urlTab()) { o.mode = urlTab(); loaded = false; drawLibrary(); void reloadLibrary() }
+}
+/**
+ * The tab the URL asks for: Liedjes on /opnames and on a song's panel; Momenten when asked (?tab=momenten), with an
+ * open night (?open=…), or next to a recording, a night or an album (the library shows where it comes from).
+ */
+function urlTab(): Mode {
+  const sp = new URLSearchParams(location.search), path = location.pathname.replace(/^\/b\/[^/]+/, '');
+  if (sp.get('tab') === 'momenten' || sp.has('open')) return 'momenten';
+  return /^\/opnames\/(\d+|sessie|album)(\/|$)/.test(path) ? 'momenten' : 'liedjes';
+}
+/** Something changed in the recordings: the Liedjes tab draws again from the host. */
+export function libraryOverviewStale() { ov = null }
+/** The open song changed (or closed): its row is highlighted. */
+export function markLibrarySong(id: number) {
+  if (!root) return;
+  for (const r of root.querySelectorAll<HTMLElement>('.rs-row')) r.classList.toggle('cur', +r.dataset.song! === id);
+}
 /** "/" anywhere in Opnames (not typing): to the search field. */
 export function focusLibrarySearch() { root?.querySelector<HTMLInputElement>('#rlQ')?.focus() }
 /** The open row (for Esc back from the detail). */
@@ -851,22 +942,22 @@ export function nightTakesHtml(n: Night, cur: number, hi = 0): string {
   return `<div class="rl-acc rl-nbody" data-key="${esc(n.key)}">${bodyHtml(n.key, cur, n.rows, n.g, false, hi)}</div>`;
 }
 
-export const LIB_CSS = `
+export const LIB_CSS = `${RECSONGS_CSS}
 .rlib{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;border-right:1px solid var(--line);position:relative}
 .rl-top{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:12px 16px 8px}
 .rl-h{margin:0;font-size:20px;display:flex;gap:8px;align-items:baseline;margin-right:auto}.rl-h .small{font-weight:400;color:var(--mut)}
 .rl-hide{display:none;min-height:30px;padding:0 6px;align-self:center}
-.rlib.rl-bare :is(.rl-q,.rmode,.rl-view,.rl-fb,.rl-filters){display:none!important}
+.rlib.rl-bare :is(.rl-q,.rmode,.rl-fb,.rl-filters){display:none!important}
+.rlib.rl-songs .rl-q{grid-column:q-start/filt-end}
 .rl-q{display:flex;align-items:center;gap:6px;flex:1 1 260px;max-width:460px;border:1px solid var(--line);border-radius:9px;padding:0 0 0 10px;background:var(--bg)}
 .rl-q .ic{width:16px;height:16px;color:var(--mut);flex:none}.rl-q input{border:0;flex:1;min-width:0;background:none;padding-left:0}.rl-q:focus-within{outline:3px solid var(--sup);outline-offset:1px}.rl-q input:focus-visible{outline:0}
-.rlib .rmode,.rlib .rl-view{display:inline-flex;margin:0}.rlib .rmode button,.rlib .rl-view button{flex:none}
-.rl-view .ic{width:14px;height:14px;vertical-align:-2px}
+.rlib .rmode{display:inline-flex;margin:0}.rlib .rmode button{flex:none}
 /* Keep adding a recording with the heading. Filtering and layout belong with search. */
-#vRec:not(.has-rec) .rl-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"h h new new" "mode q filt view"}
+#vRec:not(.has-rec) .rl-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"h h new" "mode q filt"}
 .rl-h{grid-area:h}.rl-q{grid-area:q;max-width:none;min-width:0}.rl-fb{grid-area:filt}
-.rmode{grid-area:mode}.rl-view{grid-area:view}#rNew{grid-area:new;justify-self:end}
+.rmode{grid-area:mode}#rNew{grid-area:new;justify-self:end}
 @media(min-width:701px) and (max-width:1030px){
-  .rl-top .rl-view .lbl,.rl-fb .lbl{display:none}
+  .rl-fb .lbl{display:none}
 }
 .rl-top #rlFiltBtn{min-height:36px}
 .rl-night .rl-cover:not(:has(img)){display:none}
@@ -946,10 +1037,10 @@ export const LIB_CSS = `
 #vRec.has-rec .rl-row .c-ctx,#vRec.has-rec .rl-row .c-who,#vRec.has-rec .rl-row .c-flags,#vRec.has-rec .rl-part{display:none}
 #vRec.has-rec .rl-filters{display:none}
 #vRec.has-rec .rlib.rl-fopen .rl-filters{display:flex}
-#vRec.has-rec .rl-top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"h new hide" "mode mode mode" "q view filt";gap:8px;align-items:center;padding:10px 12px 8px}
+#vRec.has-rec .rl-top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"h new hide" "mode mode mode" "q q filt";gap:8px;align-items:center;padding:10px 12px 8px}
 #vRec.has-rec .rl-h{grid-area:h;margin:0;font-size:18px}#vRec.has-rec #rNew{grid-area:new;justify-self:end;min-height:32px;padding:0 9px}#vRec.has-rec #rlHide{grid-area:hide}
 #vRec.has-rec .rmode{grid-area:mode;display:flex}#vRec.has-rec .rmode button{flex:1}
-#vRec.has-rec .rl-q{grid-area:q;max-width:none}#vRec.has-rec .rl-view{grid-area:view;justify-self:end}#vRec.has-rec .rl-fb{grid-area:filt}
+#vRec.has-rec .rl-q{grid-area:q;max-width:none}#vRec.has-rec .rl-fb{grid-area:filt}
 #vRec.has-rec .rl-top .lbl{display:none}
 .rl-hide{border:0;background:none;color:var(--mut);min-width:32px;min-height:32px;justify-content:center;align-items:center;align-self:center}.rl-hide:hover{color:var(--ink);background:var(--card)}
 #vRec.has-rec .rl-sa .lbl{display:none}
@@ -965,14 +1056,13 @@ export const LIB_CSS = `
   .rl-row .c-who,.rl-part{display:none}
 }
 @media (max-width:700px){
-  #vRec:not(.has-rec) .rl-top{padding:10px;gap:6px;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"h new new" "mode mode mode" "q filt view"}
+  #vRec:not(.has-rec) .rl-top{padding:10px;gap:6px;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"h new" "mode mode" "q filt"}
   .rl-h{font-size:18px;flex-wrap:wrap;gap:4px}
   .rlib .rmode{display:flex}.rlib .rmode button{flex:1;padding-inline:4px}
-  .rl-top .rl-view .lbl,.rl-fb .lbl{display:none}
-  .rl-top .rl-view button{padding-inline:8px;min-width:34px}
+  .rl-fb .lbl{display:none}
   .rl-top #rNew{min-height:36px;padding:0 10px}
   .rl-top #rlCount{font-size:12px}
-  .rl-top .rl-view,.rl-top .rl-fb{justify-self:end}
+  .rl-top .rl-fb{justify-self:end}
   .rl-top #rlFiltBtn{width:37px;justify-content:center}
   .rl-top .rl-q input{padding-right:0}
   .rl-headrow{display:none}

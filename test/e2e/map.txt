@@ -385,6 +385,10 @@ internal/server/tracks.go       recchanges partijen
 web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview samples versions widescreen
 web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen judge walkthrough procview
 web/src/app/tracks.ts           tracks recordings songrecs nightpage versions partijen
+web/src/app/growth.ts           recordings judge nightpage reach
+web/src/app/recsongs.ts         recordings judge nightpage reach
+web/src/app/knip.ts             recordings
+internal/server/recut.go        recordings
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
 web/src/app/nowplaying.ts       player playerfull recordings songrecs played partijen
 # Derived private audio, also exercised without a parts worker by jobs.

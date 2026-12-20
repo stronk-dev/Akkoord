@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-20-opnames-per-liedje",
+    "date": "2026-12-20",
+    "title": "Opnames per liedje, met een groeilijn",
+    "items": [
+      "Opnames opent nu per liedje: elke take is een stip op de groeilijn van zijn liedje, met de vorm van wat het was (repetitie, optreden, studio, idee, thuis of les). Zoek bijvoorbeeld op zomerregen okt om de takes van die maand te vinden.",
+      "Bij Toevoegen kies je eerst wat het is. Ideeën zonder liedje staan bovenaan: zet ze met één tik bij een liedje, of stel ze voor als nieuw liedje.",
+      "Eindigt een take te vroeg? Kies Knip aanpassen bij de take, schuif het begin of eind en tik Klaar. Reacties en beoordelingen blijven staan."
+    ]
+  },
+  {
     "id": "2026-12-19-tab-op-een-plek",
     "date": "2026-12-19",
     "title": "Een tab onder je riff, en tekst aanvullen in de editor",

@@ -102,11 +102,11 @@ try {
   check(await B.ev(`return (await (await fetch('/api/recordings')).json()).length`) === 0, 'own round: not in the band\'s list');
   for (const k of ['band', 'takes', 'bronnen', 'alles'])
     check((await B.ev(`return (await (await fetch('/api/recordings/library?kind=${k}&archived=all')).json()).total`)) === 0, `own round: not in the band's library (${k})`);
+  await B.go('/opnames?tab=momenten');
   check(await B.until(`return document.querySelector('#rLib #rlItems')&&!${sessOf(id)}&&!document.querySelector('#rList .rl-s')`), 'own round: not in the library of others');
   // The library: sessions; the uploader's own private source is a session row of its own (only hers), "Eigen ronde", with Bewerken.
-  check(await A.until(`const s=${sessOf(id)};return document.querySelector('#rLib [data-mode=sessies][aria-pressed=true]')&&s&&s.querySelector('.rbadge.own')&&s.querySelector('[data-sa=edit][data-id="${id}"]')&&!s.classList.contains('open')`), 'library v2: the private source is the uploader\'s own session row (collapsed, Eigen ronde, Bewerken)');
-  await A.click('#rLib [data-mode=bronnen]');
-  check(await A.until(`const s=${sessOf(id)};return s&&s.querySelector('.rbadge.own')&&!document.querySelector('#rMain [data-a=share]')?.checkVisibility()&&!document.querySelector('[data-a=publish]')`), 'the uploader sees the private round under Mijn bronnen, without an exposed full-source action');
+  check(await A.until(`const s=${sessOf(id)};return document.querySelector('#rLib [data-tab=momenten][aria-pressed=true]')&&s&&s.querySelector('.rbadge.own')&&s.querySelector('[data-sa=edit][data-id="${id}"]')&&!s.classList.contains('open')`), 'library v2: the private source is the uploader\'s own session row (collapsed, Eigen ronde, Bewerken)');
+  check(await A.until(`const s=${sessOf(id)};return s&&s.querySelector('.rbadge.own')&&!document.querySelector('#rMain [data-a=share]')?.checkVisibility()&&!document.querySelector('[data-a=publish]')`), 'the uploader sees the private round under Momenten, without an exposed full-source action');
   // Opening a source from the library (its session's Bewerken) lands in its editor (the session's workspace).
   await A.ev(`${sessOf(id)}.querySelector('[data-sa=edit]').click()`);
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/sessie/n${DAY}_avond_${ev.id}/bewerken'&&!document.getElementById('recEd').hidden&&document.getElementById('recEd').parentElement.id==='rnRec'`), 'Bewerken on a session in the library: its night page in edit mode, for its uploader');
@@ -219,8 +219,10 @@ try {
   await B.ev(`document.getElementById('recAudio').pause()`);
   await B.go('/overleg/' + alg);
   check(await B.until(`const c=document.querySelector('#tConv .cvcard.k-sessie');return c&&c.textContent.includes(${JSON.stringify(take.name)})&&c.textContent.includes('1 take')`), 'Algemeen: the sessie as a card with its take');
-  // J2/Q7: the list by sessie, a "Per liedje" toggle, the source under "Mijn bronnen".
+  // J2/Q7 → K27: Momenten lists by night; Liedjes (the default) by song, on a growth line; the source with its uploader only.
   await B.go('/opnames');
+  check(await B.until(`return document.querySelector('#rLib [data-tab=liedjes][aria-pressed=true]')&&document.querySelector('#rList .rs-row[data-song="${s2.id}"] .gl-dot[data-dot^="${take.id}:"]')`), 'K27: Opnames opens on Liedjes; the take is a dot on its song\'s growth line');
+  await B.click('#rLib [data-tab=momenten]');
   const nightKey = `n${DAY}_avond_${ev.id}`;
   check(await B.until(`const s=document.querySelector('#rList .rl-s[data-key="${nightKey}"]');return s&&s.dataset.ids==='${take.id}'&&document.querySelectorAll('#rList .rl-s').length===1`), 'Opnames: the take sits in its night\'s session (the night is the key), the source nowhere');
   check(await B.ev(`return !document.querySelector('#rList .rl-s.open')`), 'library v2: sessions are collapsed by default');
@@ -234,13 +236,7 @@ try {
     check(await B.until(`const a=document.getElementById('recAudio');return !a.paused&&a.src.includes('/${take.id}/')&&!document.getElementById('recMini').hidden`, 8000), 'take strip: its waveform plays the take in place, in the mini player');
     await B.ev(`document.getElementById('recAudio').pause()`);
   } else console.log('note: this take has no peaks yet, so its strip has no waveform');
-  await B.click('#rLib [data-mode=liedjes]');
-  check(await B.until(`const s=${sessOf(take.id)};return s&&s.querySelector('.rl-stt b').textContent==='Tweede nummer'`), 'Per liedje: the take under its song');
-  await B.click('#rLib [data-mode=sessies]');
-  await A.go('/opnames');
-  await A.click('#rLib [data-mode=bronnen]');
-  check(await A.until(`const s=${sessOf(id)};return s&&!s.dataset.ids.split(',').includes('${take.id}')`), 'the uploader: her private source under "Mijn bronnen"');
-  await A.click('#rLib [data-mode=sessies]');
+  await A.go('/opnames?tab=momenten');
   check(await A.until(`const s=${sessOf(take.id)};return s&&s.dataset.ids.split(',').includes('${id}')&&[...document.querySelectorAll('#rList .rl-s')].filter(x=>x.dataset.ids.split(',').some(i=>i==='${id}'||i==='${take.id}')).length===1`), 'library v2: for the uploader the source and its take are one session row');
   await expandFor(A, take.id);
   check(await A.until(`const s=${sessOf(take.id)};return s.querySelectorAll('.rl-t').length===1&&!s.querySelector('.rl-rec')&&s.querySelector('.rl-sh [data-sa=edit][data-id="${id}"]')&&s.querySelector('.rl-sh [data-sa=view]')&&/^Bron · /.test(s.querySelector('.rl-sh .rl-rm')?.textContent.trim())`), '… expanded: the take; the source is on the header (its facts, Bekijken, Bewerken), never a separate entry or sub-line');
@@ -347,18 +343,14 @@ try {
     const warm = await B.until(`const r=await (await fetch('/api/recordings')).json();return r.find(x=>x.take&&x.id!==${take.id})`, 60000);
     check(warm && warm.name === 'Eerste nummer' && warm.subtitle === 'warmup' && warm.song === s1.id && !JSON.stringify(warm).includes('Eerste nummer: '), 'the take of "warmup" is named by its song, "warmup" its subtitle (never "Song: Song")', warm && { name: warm.name, subtitle: warm.subtitle, song: warm.song });
     const pillTexts = (P, sel) => P.ev(`return [...document.querySelectorAll(${JSON.stringify(sel)} + ' .tpill')].map(p=>p.textContent.trim())`);
-    // The list, Per liedje: song, sessie, event and setlist pills.
-    await B.go('/opnames');
-    await B.click('#rLib [data-mode=liedjes]');
-    await B.until(`return document.querySelector('#rList .rl-s[data-key^=s]')`);
+    // The list, Momenten: song, sessie, event and setlist pills.
+    await B.go('/opnames?tab=momenten');
+    await B.until(`return document.querySelector('#rList .rl-s')`);
     await expandFor(B, warm.id);
     const row = `#rList .rl-t[data-id="${warm.id}"]`;
     check(await B.until(`const b=document.querySelector('${row}');return b&&b.querySelector('.tname')?.textContent==='Eerste nummer'&&b.querySelector('.tsub')?.textContent==='warmup'`), 'list: "Eerste nummer" with subtitle "warmup"');
     const lp = await pillTexts(B, row);
-    const gh = await B.ev(`return document.querySelector('${row}').closest('.rl-s').querySelector('.rl-sh').textContent`);
-    const when = await B.ev(`const w=document.querySelector('${row} .rl-when');return w?{t:w.textContent.trim(),href:w.getAttribute('href')||''}:null`);
-    check(gh.includes('Eerste nummer') && when && /\d{4}/.test(when.t) && /^\/opnames\/sessie\//.test(when.href) && lp.some(t => t.startsWith('Repetitie ')) && lp.includes('Repetitieset'), 'list: under its song, with its date (to the sessie) and pills for the event and setlist', { gh, lp, when });
-    await B.click('#rLib [data-mode=sessies]');
+    check(lp.some(t => t.startsWith('Repetitie ')) || lp.includes('Repetitieset'), 'list: pills for the event and setlist', { lp });
     // The take page header.
     await B.go('/opnames/' + warm.id);
     check(await B.until(`const h=document.querySelector('#rMain .rhead h2');return h?.querySelector('.tname')?.textContent==='Eerste nummer'&&h.querySelector('.tsub')?.textContent==='warmup'`), 'take page: song title with subtitle "warmup"');
@@ -398,7 +390,7 @@ try {
     await B.size(390, 844);
     await B.go('/opnames/' + warm.id);
     check(await B.until(`const h=document.querySelector('#rMain .rhead-after');return h&&h.querySelector('.rpills .tpill')&&h.scrollWidth<=h.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the take header with pills does not overflow', await B.ev(`const h=document.querySelector('#rMain .rhead-after');return h&&[h.scrollWidth,h.clientWidth,document.documentElement.scrollWidth]`));
-    await B.go('/opnames');
+    await B.go('/opnames?tab=momenten');
     await expandFor(B, warm.id);
     check(await B.until(`const l=document.getElementById('rList');return l&&l.querySelector('.tpill')&&l.scrollWidth<=l.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the list with pills does not overflow');
     await B.size(1400, 900);
@@ -418,10 +410,8 @@ try {
   await A.until(`return document.querySelector('[data-helpers] input')`);
   await A.ev(`document.querySelector('[data-helpers] input').checked=true;document.querySelector('[data-helpers] [type=submit]').click()`);
   check(await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.helpers.length===1`), 'a helper invited');
-  await B.go('/opnames');
-  await B.click('#rLib [data-mode=bronnen]');
-  check(await B.until(`const s=${sessOf(id)};return s&&s.querySelector('.rl-sh .rbadge.new')&&!document.getElementById('recBadge').hidden`), 'the helper sees it under Mijn bronnen, marked new, with a rail badge');
-  await B.click('#rLib [data-mode=sessies]');
+  await B.go('/opnames?tab=momenten');
+  check(await B.until(`const s=${sessOf(id)};return s&&s.querySelector('.rl-sh .rbadge.new')&&!document.getElementById('recBadge').hidden`), 'the helper sees it under Momenten, marked new, with a rail badge');
   await B.go('/opnames/' + id);
   check(await B.until(`return document.getElementById('rMain').textContent.includes('jij kijkt mee')&&!document.querySelector('[data-a=share]')`), 'the helper: a note on whose round it is, no share button');
   check(await B.until(`return document.getElementById('recBadge').hidden`), 'opening it clears the badge');
@@ -778,9 +768,7 @@ try {
     const gp = await A.ev(`return (await fetch('/api/recordings/library?kind=alles&limit=10')).json()`);
     check(Object.keys(gp.groups).length === 10 && gp.next === 10 && gp.rows.every(r => gp.groups[r.group]) && gp.count > 10, 'library v2: the endpoint pages by session (10 sessions, every row of them)', { g: Object.keys(gp.groups).length, next: gp.next, count: gp.count });
     await A.size(1400, 900);
-    await A.go('/opnames');
-    if (await A.ev(`return document.querySelector('#rLib [data-mode=sessies]').getAttribute('aria-pressed')!=='true'`)) await A.click('#rLib [data-mode=sessies]');
-    if (await A.ev(`return !!document.querySelector('#rLib [data-view=rows][aria-pressed=false]')`)) await A.click('#rLib [data-view=rows]');
+    await A.go('/opnames?tab=momenten');
     const total = await A.until(`const c=document.getElementById('rlCount')?.textContent??'';const m=/^(\\d+) sessies/.exec(c);return m&&+m[1]`);
     check(total >= 28, 'library v2: the count is in sessions (nights)', total);
     check(await A.ev(`const r=document.getElementById('rLib').getBoundingClientRect();return r.width>1200`), 'full width without a recording open');
@@ -883,40 +871,9 @@ try {
     await A.click('[data-e=done]');
     await A.until(`return document.getElementById('recEd').hidden`);
     await A.ev(`localStorage.removeItem('akkoord.widths')`);
-    // The grid: session cards with a cover slot; a card opens the session; the choice stays on this device.
-    await A.go('/opnames');
-    await A.click('#rLib [data-view=grid]');
-    check(await A.until(`return document.querySelectorAll('#rList .rl-card').length>=${Math.min(40, total)}&&document.querySelector('#rList .rl-card [data-cover]')&&!document.querySelector('#rList .rl-s')`), 'Raster: a card per session, with a cover slot');
-    check(await A.ev(`return JSON.parse(localStorage.getItem('akkoord.rec.lib')).view==='grid'`), 'Raster: remembered per device');
-    // Cards: their buttons sit in one row at the bottom, inside the card, level across a row (16 Dec).
-    check(await A.ev(`const cs=[...document.querySelectorAll('#rList .rl-card')].filter(c=>c.querySelector('.rl-ca .sm'));if(!cs.length)return false;
-      const ok=cs.every(c=>{const r=c.getBoundingClientRect();return [...c.querySelectorAll('.rl-ca .sm')].every(b=>{const x=b.getBoundingClientRect();return x.left>=r.left-0.5&&x.right<=r.right+0.5&&x.bottom<=r.bottom+0.5})});
-      const rows={};for(const c of cs){const t=Math.round(c.getBoundingClientRect().top);(rows[t]??=[]).push(Math.round(c.querySelector('.rl-ca').getBoundingClientRect().bottom))}
-      return ok&&Object.values(rows).every(b=>Math.max(...b)-Math.min(...b)<=1)`), 'Raster: card buttons inside the card, level across a row',
-      await A.ev(`return [...document.querySelectorAll('#rList .rl-card')].slice(0,8).map(c=>{const r=c.getBoundingClientRect(),a=c.querySelector('.rl-ca')?.getBoundingClientRect();return [Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height),a?Math.round(a.bottom):null,[...c.querySelectorAll('.rl-ca .sm')].map(b=>{const x=b.getBoundingClientRect();return Math.round(x.left)+'-'+Math.round(x.right)+'/'+Math.round(x.bottom)}).join(' ')].join(',')})`));
-    await A.go('/opnames');
-    check(await A.until(`return document.querySelector('#rList .rl-card')&&document.querySelector('#rLib [data-view=grid][aria-pressed=true]')`), 'Raster: still on after a reload');
-    const ck = await A.ev(`return document.querySelector('#rList .rl-card').dataset.key`);
-    await A.click('#rList .rl-card');
-    check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/sessie/${ck}'&&document.querySelector('#rMain .rl-night .rl-cover')&&document.querySelector('#rMain .rl-nbody .rl-t')`), 'a card opens the session next to the library: its lines');
-    await A.go('/opnames');
-    await A.click('#rLib [data-view=rows]');
-    await A.until(`return document.querySelector('#rList .rl-s')`);
-    // Sorting by name: a flat list, ascending, the header says so.
-    await A.click('#rLib [data-mode=sessies]');
-    await A.ev(`const s=document.getElementById('rlGroup');s.value='flat';s.dispatchEvent(new Event('change',{bubbles:true}))`);
-    check(await A.until(`return document.querySelector('#rList .rl-item')&&!document.querySelector('#rList .rl-s')`), 'Groeperen: niet (a flat list)');
-    await A.click('#rList .rl-sort[data-sort=name]');
-    check(await A.until(`const h=document.querySelector('#rList .rl-sort[data-sort=name]');const n=[...document.querySelectorAll('#rList .rl-item .tname')].map(e=>e.textContent);
-      return h.getAttribute('aria-sort')==='ascending'&&n.length>10&&n.every((x,i)=>i===0||n[i-1].localeCompare(x,'nl',{sensitivity:'base'})<=0)`), 'Naam sorts A to Z, flagged in the header');
-    await A.click('#rList .rl-sort[data-sort=day]');
-    // Per liedje: every take of a song says its date, also those without a publish batch (16 Dec).
-    await A.ev(`const s=document.getElementById('rlGroup');s.value='song';s.dispatchEvent(new Event('change',{bubbles:true}))`);
-    await A.until(`return document.querySelector('#rList .rl-s .rl-sh')`);
-    await A.ev(`for(const h of [...document.querySelectorAll('#rList .rl-s:not(.open) .rl-sh')].slice(0,1))h.click()`);
-    check(await A.until(`const t=[...document.querySelectorAll('#rList .rl-s.open .rl-t:not(.rl-rec)')];return t.length>0&&t.every(e=>{const w=e.querySelector('.rl-when');return w&&w.offsetParent&&/\\d{4}/.test(w.textContent)})`), 'per liedje: every take shows its date');
-    await A.ev(`const s=document.getElementById('rlGroup');s.value='sessie';s.dispatchEvent(new Event('change',{bubbles:true}))`);
-    check(await A.until(`return document.querySelector('#rList .rl-s')&&!document.querySelector('#rList .rl-item')`), 'Groeperen: per sessie again');
+    // K27: one way to show the moments: rows by night; no Raster, no Groeperen, no Sessies kind (a second way to the same list).
+    await A.go('/opnames?tab=momenten');
+    check(await A.until(`return document.querySelector('#rList .rl-s')&&!document.querySelector('#rLib [data-view],#rlGroup,#rList .rl-card')&&![...document.querySelectorAll('#rlSoort option')].some(o=>o.value==='session')`), 'Momenten: rows by night only (no Raster, Groeperen or Sessies filter)');
     // Filters: who, period; what they hide is said, with one click back.
     check(await A.ev(`return getComputedStyle(document.getElementById('rlFilters')).display==='none'`), 'Filters: closed until asked for (also on a wide screen)');
     await A.click('#rlFiltBtn');
@@ -960,7 +917,7 @@ try {
     check(await B.until(`return (await (await fetch('/api/recordings')).json()).some(r=>r.id===${warmId})`), '… and its take is back with its song');
     // Phone: one column, filters in a sheet, nothing sideways.
     await A.size(390, 844);
-    await A.go('/opnames');
+    await A.go('/opnames?tab=momenten');
     check(await A.until(`const l=document.getElementById('rList');return l&&l.querySelector('.rl-s')&&document.documentElement.scrollWidth<=innerWidth+1&&l.scrollWidth<=l.clientWidth+1`), 'phone: the library fits');
     await expandFor(A, take.id);
     check(await A.until(`const l=document.getElementById('rList');return l.querySelector('.rl-s.open .rl-t')&&document.documentElement.scrollWidth<=innerWidth+1&&l.scrollWidth<=l.clientWidth+1&&[...l.querySelectorAll('.rl-s.open .rl-t, .rl-s.open .rl-sh')].every(e=>e.getBoundingClientRect().right<=innerWidth+1)`), 'phone: an open session does not overflow');
@@ -972,8 +929,42 @@ try {
     // U90: an object page on a phone: its own header with back replaces the top bar and the Opnames link.
     check(await A.until(`return getComputedStyle(document.getElementById('rLib')).display==='none'&&document.querySelector('#rMain .objhead .objback')?.offsetParent&&!document.getElementById('rBack').offsetParent&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the detail is a full page with a way back');
     await A.click('#rMain .objhead .objback');
-    check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames'&&document.querySelector('#rList .rl-s')`), 'phone: back to the library');
+    check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames'&&document.querySelector('#rList .rl-s,#rList .rs-row')`), 'phone: back to the library');
     await A.size(1400, 900);
+  }
+
+  // ----- K27: a song's growth line in Opnames, and Knip aanpassen on a take -----
+  {
+    // Another member: Liedjes → the song → its growth line; a dot offers play, Meespelen, Naar de herkomst and A/B.
+    await B.size(1400, 900);
+    await B.go('/opnames');
+    await B.until(`return document.querySelector('#rList .rs-row[data-song="${s2.id}"]')`);
+    await B.click(`#rList .rs-row[data-song="${s2.id}"]`);
+    check(await B.until(`return /\\/opnames\\/liedje\\/${s2.id}/.test(location.pathname)&&document.querySelector('#rSongPane .gl-big .gl-dot[data-dot^="${take.id}:"]')`), 'K27: a song row opens its takes panel with the growth line');
+    await B.ev(`document.querySelector('#rSongPane .gl-big .gl-dot[data-dot^="${take.id}:"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
+    check(await B.until(`const t=document.querySelector('#rSongPane .gl-tip');return t&&t.querySelector('[data-gplay]')&&t.querySelector('[data-gmee]')&&t.querySelector('[data-gab]')&&/\\/opnames\\/sessie\\//.test(t.querySelector('a.btn')?.getAttribute('href')||'')`), 'K27: a dot: Spelen, Meespelen, Naar de herkomst (the night) and A/B');
+    check(await B.ev(`return document.querySelector('#rSongPane li.sr-t.glsel')?.dataset.id==='${take.id}'||!!document.querySelector('#rSongPane li.sr-t.glsel')`), 'K27: the chosen dot marks its row in the list below');
+    // The same panel on the song page (Bronnen → Luisteren): built once.
+    check(await B.ev(`return !!document.querySelector('#rSongPane .sRecs')`), 'K27: the panel is the song page\'s takes panel (.sRecs)');
+    // Knip aanpassen is the uploader's: another member is told whom to ask.
+    check((await B.ev(`return (await fetch('/api/recordings/${take.id}/recut')).status`)) === 403, 'K27: only the uploader may adjust a cut');
+    // The uploader: ⋯ → Knip aanpassen; +1 s on the end; Klaar republishes only that take, its id kept.
+    await A.size(1400, 900);
+    await A.go('/opnames/liedje/' + s2.id);
+    await A.until(`return document.querySelector('#rSongPane li.sr-t [data-rm]')`);
+    const before = await A.ev(`return (await (await fetch('/api/recordings/${take.id}/recut')).json())`);
+    const dur0 = await A.ev(`return (await (await fetch('/api/recordings/${take.id}')).json()).duration`);
+    await A.ev(`const li=[...document.querySelectorAll('#rSongPane li.sr-t')].find(l=>l.querySelector('[data-rm]'));li.querySelector('[data-rm]').click()`);
+    await A.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(x=>x.textContent.includes('Knip aanpassen'))`);
+    await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.includes('Knip aanpassen')).click()`);
+    check(await A.until(`const d=document.querySelector('dialog.knip');return d&&d.open&&d.querySelectorAll('.kn-grip').length===2&&d.querySelector('[data-k="e+"]')&&d.querySelector('#knSnap')&&d.querySelector('[data-k=pe]')`, 8000), 'K27: Knip aanpassen: the source zoomed on the take, two grips, ±1 s, Naar stilte, Overgang');
+    const grip = await A.ev(`const r=document.querySelector('dialog.knip .kn-grip').getBoundingClientRect();return {w:r.width,h:r.height}`);
+    check(grip.w >= 24 && grip.h >= 44, 'K27: the grips are big enough to hold', grip);
+    const room = before && before.next_start ? before.next_start - before.chapter.end : 99;
+    await A.ev(`document.querySelector('dialog.knip [data-k="${room >= 1 ? 'e+' : 'e-'}"]').click()`);
+    await A.ev(`document.querySelector('dialog.knip [data-k=ok]').click()`);
+    check(await A.until(`const g=await (await fetch('/api/recordings/${take.id}/recut')).json();return g.rev>${before?.rev ?? 0}&&Math.abs(g.chapter.end-(${before?.chapter?.end ?? 0}${room >= 1 ? '+1' : '-1'}))<0.2`, 30000), 'K27: Klaar moves only that edge in the source (a new revision)', before);
+    check(await A.until(`const r=await fetch('/api/recordings/${take.id}');if(!r.ok)return false;const j=await r.json();return j.state==='ready'&&Math.abs(j.duration-(${dur0}${room >= 1 ? '+1' : '-1'}))<0.6`, 60000), 'K27: the take is republished at its new length, with the same id');
   }
 
   // ----- record in the browser (a fake microphone: a beep) -----

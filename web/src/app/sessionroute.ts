@@ -24,7 +24,7 @@ export function destination(path:string, search:string): Destination | undefined
   const q=new URLSearchParams(search), part=sessionPart(q.get('deel'));
   const number=(key:string)=>{const n=Number(q.get(key));return Number.isSafeInteger(n)&&n>0?n:undefined};
   // Editors, input prompts, personal lookups and invite consumers stay local.
-  if (['nieuw','microfoon','bewerken','bronnen','uitlijnen','inval','delen','beoordelen','oefen','zoek','q'].some(k=>q.has(k))) return;
+  if (['nieuw','microfoon','bewerken','bronnen','uitlijnen','meespelen','inval','delen','beoordelen','oefen','zoek','q'].some(k=>q.has(k))) return;
   if (view==='opnames' && q.has('dag')) return;
   if (Object.hasOwn(pages,view)) return {view};
   let m;

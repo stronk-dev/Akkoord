@@ -89,6 +89,7 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/opnames\/sessie\/(\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; batch = +m[1] }
   else if ((m = /^\/opnames\/sessie\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)(\/bewerken)?\/?$/.exec(p))) { v = 'opnames'; id = null; night = m[1]; edit = !!m[2] }
   else if ((m = /^\/opnames\/album\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; album = m[1] }
+  else if (/^\/opnames\/liedje\/\d+\/?$/.test(p)) { v = 'opnames'; id = null }
   else if (/^\/sessies\/?$/.test(p)) v = 'sessies';
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';

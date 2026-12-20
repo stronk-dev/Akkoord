@@ -356,10 +356,17 @@ async function fixture() {
   // Ten seconds of quiet so notices and live pushes settle.
   await sleep(500);
   // A published take of Zomerregen (the take page's own journeys, U90).
-  const take = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen)?.id ?? 0;
+  const takeRec = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen);
+  const take = takeRec?.id ?? 0;
+  // K27: "that take from October": the month of the fixture's take, as a member would type it.
+  const takeMonth = takeRec?.day ? ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][+takeRec.day.slice(5, 7) - 1] : '';
+  // K27: an idea without a song, Jules's own (a phone memo), for Nog zonder liedje.
+  sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, size, received, state, visibility, ext, mime, kind, origin, duration)
+    VALUES (${ws}, ${id('Jules')}, 'Riffje', '${day(-1)}', 1000, 1000, 'ready', 'private', 'mp3', 'audio/mpeg', 'home', 'idee', 20)`);
+  const idea = +sql(`SELECT id FROM recordings WHERE name='Riffje' AND workspace_id=${ws} LIMIT 1`) || 0;
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
   const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
-  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown };
+  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, sheetShown };
 }
 
 // ---------------------------------------------------------------------------

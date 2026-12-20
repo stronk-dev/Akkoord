@@ -292,10 +292,9 @@ try {
   // The session's workspace: from the library (Mijn bronnen) a private source opens straight in the editor,
   // whose toolbar holds the publishing; its listening view has no list of buttons per song.
   check(await A.until(`const m=document.getElementById('rMain');return m.querySelector('.reds')&&!m.querySelector('#rChaps,[data-a=cplay],[data-a=ckeep],[data-a=fav]')`), 'the source\'s listening view: a summary, no per-song buttons');
-  await A.go('/opnames');
-  await A.click('#rLib [data-mode=bronnen]');
+  await A.go('/opnames?tab=momenten');
   await A.until(`return document.querySelector('#rList .rl-s .rl-sh [data-sa=edit][data-id="${id}"]')`);
-  check(await A.ev(`return document.querySelectorAll('#rList .rl-s').length===1&&!document.querySelector('#rList .rl-s.open')`), 'Mijn bronnen: the source is one session row, collapsed');
+  check(await A.ev(`return document.querySelectorAll('#rList .rl-s').length===1&&!document.querySelector('#rList .rl-s.open')`), 'Momenten: the source is one session row, collapsed');
   await A.click(`#rList .rl-sh [data-sa=edit][data-id="${id}"]`);
   check(await A.until(`const p=location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'');return /^\\/opnames\\/sessie\\/n[0-9-]+_[a-z]*_\\d+\\/bewerken$/.test(p)&&!document.getElementById('recEd').hidden&&document.getElementById('recEd').parentElement.id==='rnRec'&&document.querySelector('#rePub')&&document.querySelector('#reSide .re-segs .re-chip.none')`),
     'Mijn bronnen: Bewerken opens the night page in edit mode, with "Selectie publiceren" and a chip per song');

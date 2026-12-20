@@ -51,7 +51,7 @@ import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
 import { objectHead, dropObjectHead, proxyItem, phoneWidth } from './objectpage.ts';
-import { initFollow, alignTake, playButton, playLink, embedsAllowed, stageSource, karaokeLink, onMeetikken } from './follow.ts';
+import { initFollow, alignTake, openSource, playButton, playLink, embedsAllowed, stageSource, karaokeLink, onMeetikken } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
 import { shareCard } from './spaceshare.ts';
@@ -1955,7 +1955,7 @@ export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
   if (c?.kind !== 'band' || !app.me) { linkPop($('sRecBtn')); return }
   const b = inspector(`Bronnen van ${song.title || 'dit liedje'}`);
   b.innerHTML = `<nav class="bron-parts row" aria-label="Delen van Bronnen">${back ? `<button class="sm" data-back-fill data-tip="Terug naar het voorstel in de editor">‹ Aanvullen</button>` : ''}<button class="sm" data-part="luisteren">${icon('wave')} Luisteren</button><button class="sm" data-part="koppelen">${icon('link')} Koppelen</button></nav>
-    <section class="bron-part" data-part="luisteren" aria-labelledby="bronPL"><h3 id="bronPL">Luisteren</h3><div id="sRecs"></div></section>
+    <section class="bron-part" data-part="luisteren" aria-labelledby="bronPL"><h3 id="bronPL">Luisteren</h3><div id="sRecs" class="sRecs"></div></section>
     <section class="bron-part" data-part="koppelen" aria-labelledby="bronPK"><h3 id="bronPK">Koppelen</h3><div class="bron-card"></div></section>`;
   const go = (p: BronPart) => b.querySelector(`section[data-part=${p}]`)?.scrollIntoView({ block: 'start' });
   b.querySelector('nav')!.addEventListener('click', e => {
@@ -3473,6 +3473,12 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   if(align && id && cur?.kind==='band' && cur.id===id){
     route.searchParams.delete('uitlijnen');history.replaceState(null,'',route);
     alignTake(+align[1],align[2]);
+  }
+  // Meespelen with one take, from the growth line in Opnames (/liedjes/5?meespelen=12:ch3).
+  const along=/^(\d+):([A-Za-z0-9_-]*)$/.exec(route.searchParams.get('meespelen')??'');
+  if(along && id && cur?.kind==='band' && cur.id===id){
+    route.searchParams.delete('meespelen');history.replaceState(null,'',route);
+    openSource('take:'+along[1]+':'+along[2]);
   }
   if (id && cur?.kind === 'band' && cur.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/liedjes/'+id);

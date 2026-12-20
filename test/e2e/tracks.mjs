@@ -49,7 +49,7 @@ try {
     'its page: the recording without a night (kind chip, no night header), not straight into the editor');
 
   // Under the song, and in Opnames' Losse opnames.
-  await A.go('/opnames');
+  await A.go('/opnames?tab=momenten');
   await A.until(`return document.querySelector('.rl-s[data-key="l"]')`, 8000);
   check(await A.ev(`const s=[...document.querySelectorAll('#rList .rl-s')];return s.length&&s[s.length-1].dataset.key==='l'&&s[s.length-1].textContent.includes('Losse opnames')`), 'Opnames: a Losse opnames section after the nights');
   await A.click('.rl-s[data-key="l"] .rl-sh');
@@ -101,7 +101,7 @@ try {
     await A.ev(`return [document.getElementById('recAudio')?.src,document.querySelectorAll('#sRecs').length,document.querySelector('#sRecs [data-tk="${orig}"]')?.outerHTML.slice(0,200)]`));
 
   // ----- the Soort filter in Opnames -----
-  await A.go('/opnames');
+  await A.go('/opnames?tab=momenten');
   await A.until(`return document.querySelector('.rl-s[data-key="l"]')`, 8000);
   await A.click('#rlFiltBtn');
   await A.ev(`const s=document.getElementById('rlSoort');s.value='stem';s.dispatchEvent(new Event('change',{bubbles:true}))`);
