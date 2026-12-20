@@ -77,7 +77,7 @@ func (s *server) bandOverzicht(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	if m.Tier == store.TierLid {
+	if tierMay(m.Tier, ruleBeheer) {
 		// What waits for the lids in Leden: requests to join and tier approvals they may decide.
 		var reqs []struct {
 			Device bool `json:"device"`

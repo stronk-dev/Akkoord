@@ -187,7 +187,7 @@ try {
   const sheet = `const c=document.querySelector('.plev[data-ev="${gig.id}"]');if(!c||!c.querySelector('.pltimes'))return false;
     const at=s=>{const e=c.querySelector(s);return e?[...c.querySelectorAll('*')].indexOf(e):-1};const t=c.textContent;
     return {moves:!!c.querySelector('.plmoves'),edit:!!c.querySelector('[data-a=edit]'),del:!!c.querySelector('[data-a=del]'),inval:!!c.querySelector('[data-inval]'),vis:!!c.querySelector('[data-scene]'),
-      session:!!c.querySelector('[data-session]'),learn:c.querySelector('a.pllearn')?.textContent.trim()||'',href:c.querySelector('a.pllearn')?.getAttribute('href')||'',
+      session:!!c.querySelector('[data-afspraak]'),learn:c.querySelector('a.pllearn')?.textContent.trim()||'',href:c.querySelector('a.pllearn')?.getAttribute('href')||'',
       first:at('.pltimes')>=0&&at('.pltimes')<at('.plactions')&&at('a[href^="/setlijsten/"]')<at('.plactions')&&at('a.pllearn')<at('.plactions'),soundcheck:t.includes('Soundcheck 18:30')&&t.includes('Weteringschans 6')}`;
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await V.size(w, h);
@@ -220,6 +220,45 @@ try {
   await A.go(gigUrl);
   const a = await A.until(`const c=document.querySelector('.plev[data-ev="${gig.id}"]');return c&&{moves:!!c.querySelector('.plmoves [data-to=geschrapt]'),edit:!!c.querySelector('[data-a=edit]'),del:!!c.querySelector('[data-a=del]'),learn:!!c.querySelector('a.pllearn')}`, 15000);
   check(a && a.moves && a.edit && a.del && !a.learn, 'gig sheet: the lid keeps Schrappen, Bewerken and Verwijderen (no leerlijst of her own)', a);
+
+  // ---- the invaller rule as one list (tierrules.go, band leader 20 Dec 2026) ----
+  // Vera books the shared rehearsal room for her own rehearsal; the band name,
+  // the band's calendar link and the room's rent and shares stay with the lids.
+  const me = (await call(V, 'GET', '/api/me')).j;
+  check(JSON.stringify(me.may) === '["muziek","oefenruimte"]', 'rule: /api/me tells the invaller muziek and oefenruimte', me.may);
+  const room = (await call(A, 'POST', '/api/rooms', { name: 'De Kelder', rent: 30000 })).j;
+  const roomUrl = `/band/pot?dag=${own.day}&start=19:30&event=${own.id}#potRooms`;
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await V.size(w, h);
+    await V.go(`/planner/${own.day.slice(0, 7)}?event=${own.id}`);
+    await V.until(`return !!document.querySelector('.plev[data-ev="${own.id}"]')`, 15000);
+    if (w === 1440) {
+      check(await V.until(`return document.querySelector('.plev[data-ev="${own.id}"] a.plroom')?.offsetWidth>0`), '1440: Oefenruimte boeken on the invaller\'s rehearsal');
+      await V.click(`.plev[data-ev="${own.id}"] a.plroom`);
+    } else {
+      await V.until(`return document.querySelector('#inspB .plkom [data-a=manage]')?.offsetWidth>0`, 10000);
+      await V.click('#inspB .plkom [data-a=manage]');
+      const items = await V.until(`const m=document.querySelector('.pop.ctx.sheet');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())`);
+      check(items && items.some(x => x.includes('Oefenruimte boeken')), '390: Oefenruimte boeken in the ⋯ sheet of the rehearsal', items);
+      await V.ev(`[...document.querySelectorAll('.pop.ctx.sheet [role=menuitem]')].find(x=>x.textContent.includes('Oefenruimte boeken')).click()`);
+    }
+    const f = await V.until(`const r=document.querySelector('#potRooms [data-room="${room.id}"]');const b=r?.querySelector('form.roomBook');return b&&b.querySelector('[name=day]').value?{day:b.querySelector('[name=day]').value,shares:!!r.querySelector('.roomShares'),rent:!!r.querySelector('.roomRent'),code:!!r.querySelector('[data-r=code]'),add:!!document.getElementById('roomNew'),money:/30[.,]00|300/.test(r.textContent),wide:document.documentElement.scrollWidth<=innerWidth+1}:null`, 15000);
+    check(f && f.day === own.day && !f.shares && !f.rent && !f.code && !f.add && !f.money && f.wide, `${w}: the room opens on her day with Inplannen; no rent, shares, code or Ruimte toevoegen`, f);
+    if (w === 1440) {
+      await V.ev(`const b=document.querySelector('#potRooms form.roomBook');b.querySelector('[name=start]').value='19:30';b.querySelector('[name=until]').value='22:00';b.querySelector('[name=note]').value='Oefenen voor zaterdag';b.requestSubmit()`);
+      check(await V.until(`return [...document.querySelectorAll('#potRooms .potbook li')].some(li=>li.textContent.includes('19:30')&&li.querySelector('[data-r=unbook]'))`, 10000), '1440: Inplannen: her slot in the room\'s agenda, hers to remove');
+    }
+  }
+  const rv = (await call(V, 'GET', `/api/rooms/${room.id}?from=${own.day}&to=${own.day}`)).j;
+  check(rv.rent === 0 && rv.bands.every(b => b.share === 0) && rv.bookings.length === 1, 'rule: the server sends the invaller no rent or shares; the booking is there', rv);
+  check((await call(A, 'GET', `/api/rooms/${room.id}`)).j.rent === 30000, 'rule: the lid still sees the rent');
+  for (const [m, u, b, what] of [['PATCH', '/api/band', { name: 'Overgenomen' }, 'the band name'], ['POST', '/api/planner/feed', null, 'the band calendar link'], ['PUT', `/api/rooms/${room.id}`, { name: 'X', rent: 1 }, 'the rent'], ['POST', '/api/rooms', { name: 'Eigen hok' }, 'a new room']])
+    check((await call(V, m, u, b)).status === 403, `rule: the server refuses ${what} to an invaller`);
+  await V.size(1440, 900);
+  await V.go('/band/instellingen');
+  check(await V.until(`return !!document.querySelector('[data-row=bandnaam]')&&!document.querySelector('[data-unfold=bandnaam]')&&!document.getElementById('bNameIn')`, 10000), 'rule: Bandinstellingen shows the band name without an editor');
+  await V.go(`/planner/${own.day.slice(0, 7)}`);
+  check(await V.until(`const b=document.querySelector('[data-a=feed]');return !!b&&b.hidden`, 10000), 'rule: no Link voor deze band in the planner');
 
   // ---- invite a lid, rejected by the second lid ----
   await invite(A, A, W, 'lid', 'Wim').catch(() => {});

@@ -832,7 +832,7 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		out.Todo = append(out.Todo, t)
 	}
 	if s.startNoRoles(r, b.Member, now) {
-		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de planner en de partijen rekenen ermee.", Href: "/ik/profiel#prRoles"})
+		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de agenda en de partijen rekenen ermee.", Href: "/ik/profiel#prRoles"})
 	}
 	// Beslissen (lids): who wants in, who waits for a second lid, reclaims, departures, In memoriam.
 	var reqs []struct {
@@ -857,7 +857,7 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		Decide bool   `json:"can_decide"`
 		Mine   bool   `json:"mine"`
 	}
-	if b.Tier == store.TierLid && s.sub(r, b.Slug, "/api/approvals", &apps) == http.StatusOK {
+	if tierMay(b.Tier, ruleBeheer) && s.sub(r, b.Slug, "/api/approvals", &apps) == http.StatusOK {
 		for _, a := range apps {
 			if !a.Decide {
 				continue

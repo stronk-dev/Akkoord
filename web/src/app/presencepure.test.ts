@@ -6,7 +6,7 @@ test('presence: paths name their area and item', () => {
   assert.deepEqual(spotOf('/liedjes/12'), { area: 'Liedjes', item: 'Liedjes', kind: 'song', id: 12, root: '/liedjes' });
   assert.equal(spotOf('/liedjes')?.kind, undefined);
   assert.equal(spotOf('/setlijsten/3')?.kind, 'set');
-  assert.equal(spotOf('/planner/2026-12')?.area, 'Planner');
+  assert.equal(spotOf('/planner/2026-12')?.area, 'Agenda');
   assert.equal(spotOf('/opnames/5/bewerken')?.id, 5);
   assert.equal(spotOf('/opnames/sessie/n2026-12-12_x_1')?.kind, undefined);
   assert.equal(spotOf('/overleg/plein/4')?.kind, 'plein');
@@ -24,7 +24,7 @@ test('presence: the line in the top bar', () => {
   assert.equal(presenceLine('Anna', '/setlijsten/2', '', 'Paaspop'), 'Anna · Setlijst: Paaspop');
   assert.equal(presenceLine('Anna', '/overleg/3', '', 'algemeen'), 'Anna · Overleg: #algemeen');
   assert.equal(presenceLine('Anna', '/overleg/plein/3', '', 'Gear'), 'Anna · Plein: Gear');
-  assert.equal(presenceLine('Anna', '/planner', '', undefined), 'Anna · Planner');
+  assert.equal(presenceLine('Anna', '/planner', '', undefined), 'Anna · Agenda');
   assert.equal(presenceLine('Anna', '/grepen', '', undefined), 'Anna · Grepen');
   // Not visible to the viewer: the area only.
   assert.equal(presenceLine('Anna', '/opnames/7', '', null), 'Anna · Opnames');

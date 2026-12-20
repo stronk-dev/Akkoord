@@ -298,6 +298,8 @@ async function fixture() {
   // Vera's leerlijst: two songs of the gig's set.
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Vera'), song: demo.ids[k] });
   await call(people.Vera, 'PUT', '/api/planner/roles', { roles: ['drums'] });
+  // The leden's instruments: the automatic line-up (K47 step 2) names a part per lid.
+  for (const [n, r] of [['Sanne', 'gitaar'], ['Jules', 'drums'], ['Noor', 'zang']]) if (people[n]) await call(people[n], 'PUT', '/api/planner/roles', { roles: [r] });
   // Femke: a Muzikantkaart, then she leaves; the demo band was her only band.
   await call(people.Femke, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Femke', instruments: ['gitaar'], region: 'utrecht', genres: ['folk'] });
   // On the invallerlijst too (before she leaves: her page reloads when the departure is done).
@@ -325,6 +327,8 @@ async function fixture() {
   // Vera proposes a rehearsal of her own (an invaller may manage what she planned).
   const veraDay = day(7);
   const veraEv = await must(people.Vera, 'POST', '/api/planner/events', { day: veraDay, part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Oefenhok' });
+  // The band shares a rehearsal room (K17: an invaller books a slot in it).
+  await must(S, 'POST', '/api/rooms', { name: 'De Kelder', rent: 25000 });
   // Unread chat for the start page's Te doen row: Sanne writes in Algemeen (again before each measurement, as reading clears it).
   const alg = ((await call(S, 'GET', '/api/convs?kind=channel')).j ?? []).find(c => c.title === 'Algemeen' || c.name === 'Algemeen')?.id;
   let said = 0;

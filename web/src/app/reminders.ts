@@ -1,14 +1,14 @@
 import { t } from './i18n.ts';
-import { api, app, band, esc, full, tier, toast, type MyBand } from './core.ts';
+import { api, app, band, esc, full, tier, toast, type MyBand, may } from './core.ts';
 import { row } from './settingsui.ts';
 import { icon } from './icons.ts';
 
 type Question = { conv: number } | { event: number; day: string; part: string };
 
-/** may: who may remind (a lid; for an event also whoever may edit it,
+/** allowed: who may remind (a lid; for an event also whoever may edit it,
  *  store.MayManageEvent; the server checks the same). */
-export function reminderButton(id: number, vote = false, may = tier() === 'lid') {
-  if (!may) return '';
+export function reminderButton(id: number, vote = false, allowed = may('beheer')) {
+  if (!allowed) return '';
   const label = vote ? 'Herinner leden die nog niet hebben gestemd' : 'Herinner wie nog geen beschikbaarheid heeft ingevuld';
   return `<button type="button" class="sm" data-a="remind" data-remind="${id}" aria-label="${label}" data-tip="${label}. Eén keer per dag; ieder krijgt dan één gewone melding.">${icon('bell')} Herinner</button>`;
 }

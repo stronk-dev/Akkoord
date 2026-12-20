@@ -62,7 +62,7 @@ function page(log: Played[], songs: BandSong[]) {
     <akkoord-mascot follow></akkoord-mascot>
     <div><h3>Akkoord-jaar ${year}</h3>
     ${y.gigs || y.rehearsals ? `<p>${y.gigs} optreden${y.gigs === 1 ? '' : 's'} en ${y.rehearsals} repetitie${y.rehearsals === 1 ? '' : 's'} vastgelegd. ${y.songs} verschillende liedjes, samen ${y.plays} keer gespeeld${y.places ? `, op ${y.places} plek${y.places === 1 ? '' : 'ken'}` : ''}.${y.top ? ` Meest gespeeld: <b>${esc(y.top.title)}</b> (${y.top.n}×).` : ''}${y.firstGig ? ` Eerste optreden van het jaar: ${esc(fmtDay(y.firstGig, { day: 'numeric', month: 'long' }))}.` : ''}</p>`
-      : `<p>Nog niets vastgelegd dit jaar. Na een optreden of repetitie: <b>Gespeeld markeren</b> in de setlijst of de planner.</p>`}
+      : `<p>Nog niets vastgelegd dit jaar. Na een optreden of repetitie: <b>Gespeeld markeren</b> in de setlijst of de agenda.</p>`}
     <ul class="stach">${ach.map(a => `<li class="${a.done ? 'done' : ''}">${icon(a.done ? 'check' : 'open')} ${esc(a.label)}${a.done && a.day ? ` <span class="small">${esc(fmtDay(a.day, { day: 'numeric', month: 'short', year: 'numeric' }))}</span>` : ''}</li>`).join('')}</ul></div>
   </section>
   <section class="stcard stwide"><h3 id="stGigsT">Optredens per maand</h3>${barChart(months)}</section>

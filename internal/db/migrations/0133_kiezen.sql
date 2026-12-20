@@ -18,12 +18,41 @@ ALTER TABLE songs ADD COLUMN status_before TEXT;
 UPDATE songs SET status_before = status, status = 'nietmeer'
   WHERE archived_at IS NOT NULL AND status != 'nietmeer';
 
--- 2. An open proposal to add an archived song back is a suggestie again.
+-- 2. A proposal to add a song the band already has gets that song. Bands
+-- often added the sheet (on suggestie) while the proposal's votes and thread
+-- stayed apart; making a second song for it would leave the sheet without
+-- its votes and two songs with one title. The match: same band, the same
+-- title (spacing and case aside), the same artist when both name one, not a
+-- deleted song or a version of another, and not already the song of an
+-- add-proposal. A song that is not on nietmeer goes first, then the oldest.
+-- Two proposals for one song: the open one, then the oldest, gets it.
+CREATE TEMP TABLE kiezen_twin AS
+  SELECT c.id AS conv, c.closed_at IS NOT NULL AS closed,
+    (SELECT s.id FROM songs s
+      WHERE s.workspace_id = c.workspace_id AND s.deleted_at IS NULL AND s.version_of IS NULL
+        AND lower(trim(s.title)) = lower(trim(c.title))
+        AND (trim(coalesce(s.artist, '')) = '' OR trim(coalesce(c.artist, '')) = ''
+          OR lower(trim(s.artist)) = lower(trim(c.artist)))
+        AND NOT EXISTS (SELECT 1 FROM conversations o WHERE o.kind = 'add' AND o.song_id = s.id)
+      ORDER BY s.status = 'nietmeer', s.created_at, s.id LIMIT 1) AS song
+  FROM conversations c
+  WHERE c.kind = 'add' AND c.song_id IS NULL AND c.workspace_id IS NOT NULL AND trim(coalesce(c.title, '')) != '';
+
+DELETE FROM kiezen_twin WHERE song IS NULL OR EXISTS (SELECT 1 FROM kiezen_twin e
+  WHERE e.song = kiezen_twin.song AND (e.closed < kiezen_twin.closed OR (e.closed = kiezen_twin.closed AND e.conv < kiezen_twin.conv)));
+
+UPDATE conversations SET song_id = (SELECT song FROM kiezen_twin WHERE kiezen_twin.conv = conversations.id)
+  WHERE id IN (SELECT conv FROM kiezen_twin);
+
+DROP TABLE kiezen_twin;
+
+-- 3. An open proposal to add an archived song back is a suggestie again
+-- (also a song step 2 linked).
 UPDATE songs SET status_before = NULL, status = 'suggestie', archived_at = NULL
   WHERE id IN (SELECT song_id FROM conversations WHERE kind = 'add' AND closed_at IS NULL AND song_id IS NOT NULL)
     AND status = 'nietmeer';
 
--- 3. A proposal to add a song that has no song yet gets one, made by its
+-- 4. A proposal to add a song the band does not have yet gets one, made by its
 -- proposer from the proposal's title, artist and link (the text an accepted
 -- proposal used to create). Open: status suggestie. Closed without being
 -- carried out: nietmeer since it was closed, so it stays findable in Liedjes

@@ -739,12 +739,12 @@ func (s *server) getBoekbaar(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"boekbaar": s.st.BoekbaarOf(ctx, m.Workspace.ID), "kinds": store.EveningKinds, "regions": regionList(),
-		"contacts": contacts, "may": m.Tier == store.TierLid})
+		"contacts": contacts, "may": tierMay(m.Tier, ruleBeheer)})
 }
 
 func (s *server) putBoekbaar(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if m.Tier != store.TierLid {
+	if !tierMay(m.Tier, ruleBeheer) {
 		writeErr(w, http.StatusForbidden, "lid only")
 		return
 	}
@@ -781,12 +781,12 @@ func (s *server) bandEvenings(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"asks": asks, "may": m.Tier == store.TierLid})
+	writeJSON(w, http.StatusOK, map[string]any{"asks": asks, "may": tierMay(m.Tier, ruleBeheer)})
 }
 
 func (s *server) bandAnswer(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if m.Tier != store.TierLid {
+	if !tierMay(m.Tier, ruleBeheer) {
 		writeErr(w, http.StatusForbidden, "lid only")
 		return
 	}
@@ -834,10 +834,10 @@ func (s *server) eveningCardOut(w http.ResponseWriter, r *http.Request, id int64
 		mediationErr(w, err)
 		return
 	}
-	for i := range c.Lines {
-		c.Lines[i].CancelReason = ""
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"card": c, "may": member(r).Tier == store.TierLid, "band": member(r).Workspace.ID})
+	// A band sees only its own fee (store.EveningCard.ForBand); the other
+	// lines' money never leaves the server.
+	m := member(r)
+	writeJSON(w, http.StatusOK, map[string]any{"card": c.ForBand(m.Workspace.ID), "may": tierMay(m.Tier, ruleBeheer), "band": m.Workspace.ID})
 }
 
 func (s *server) bandEveningCard(w http.ResponseWriter, r *http.Request) {
@@ -852,7 +852,7 @@ func (s *server) bandConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	if m.Tier != store.TierLid {
+	if !tierMay(m.Tier, ruleBeheer) {
 		writeErr(w, http.StatusForbidden, "lid only")
 		return
 	}
@@ -883,7 +883,7 @@ func (s *server) bandCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	if m.Tier != store.TierLid {
+	if !tierMay(m.Tier, ruleBeheer) {
 		writeErr(w, http.StatusForbidden, "lid only")
 		return
 	}
@@ -905,7 +905,7 @@ func (s *server) bandCancel(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) gageProposals(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if m.Tier != store.TierLid {
+	if !tierMay(m.Tier, ruleBeheer) {
 		writeJSON(w, http.StatusOK, []store.GageProposal{})
 		return
 	}
@@ -919,7 +919,7 @@ func (s *server) gageProposals(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) decideGage(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if m.Tier != store.TierLid {
+	if !tierMay(m.Tier, ruleBeheer) {
 		writeErr(w, http.StatusForbidden, "lid only")
 		return
 	}

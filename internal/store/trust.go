@@ -123,6 +123,47 @@ func (s *Store) SetPrivacy(ctx context.Context, acct int64, p Privacy) error {
 	return err
 }
 
+// BusyName is one band of the person and whether their other bands may see
+// its name when a date is taken there (members.busy_named). Off: they see
+// only "bezet" (band leader's decision of 20 Dec 2026; planner.go withAuto).
+type BusyName struct {
+	Member int64  `json:"member"`
+	Band   string `json:"band"`
+	On     bool   `json:"on"`
+}
+
+// BusyNames lists the bands acct plays in (lid or invaller), by name.
+func (s *Store) BusyNames(ctx context.Context, acct int64) ([]BusyName, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, w.name, m.busy_named FROM members m JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.account_id = ? AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller') ORDER BY w.name COLLATE NOCASE, m.id`, acct)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []BusyName{}
+	for rows.Next() {
+		var b BusyName
+		if err := rows.Scan(&b.Member, &b.Band, &b.On); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// SetBusyNamed switches showing one of acct's bands by name (ErrNotFound for
+// a member that is not acct's).
+func (s *Store) SetBusyNamed(ctx context.Context, acct, member int64, on bool) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE members SET busy_named = ? WHERE id = ? AND account_id = ? AND removed_at IS NULL`, on, member, acct)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // ShowWhere: the person lets their band see which page they have open
 // (presence detail, on by default). Unknown accounts show nothing.
 func (s *Store) ShowWhere(ctx context.Context, acct int64) bool {

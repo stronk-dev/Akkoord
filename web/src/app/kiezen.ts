@@ -7,7 +7,7 @@
 // niet uit, the tally, who has not reacted yet and the conversation. The
 // status is the decision: Naar Uitzoeken, or Niet meer.
 
-import { api, esc, app, toast, nav, tier, arm, uid } from './core.ts';
+import { api, esc, app, toast, nav, may, arm, uid } from './core.ts';
 import { icon } from './icons.ts';
 import { avatar } from './avatar.ts';
 import { ago } from './quorum.ts';
@@ -26,7 +26,7 @@ export { fromShare } from './threads.ts';
  *  new song opens with its Kiezen card. */
 export function proposeSong(pre: Proposal = {}): Promise<number | null> {
   overlegCss();
-  if (tier() !== 'lid') { toast('Alleen leden stellen liedjes voor aan de band.', 5000); return Promise.resolve(null) }
+  if (!may('beheer')) { toast('Alleen leden stellen liedjes voor aan de band.', 5000); return Promise.resolve(null) }
   const back = document.activeElement as HTMLElement | null;
   return new Promise(resolve => {
     const d = document.createElement('dialog'), id = 'dlg' + uid();
@@ -97,7 +97,7 @@ export async function drawKiezen(song: CardSong | null, links: string[]) {
 function render() {
   const box = document.getElementById('sKiezen'), s = shown;
   if (!box || !s) return;
-  const t = s.thread, lid = tier() === 'lid';
+  const t = s.thread, lid = may('beheer');
   const playable = s.links.filter(l => mediaOf(l)), listenTo = playable[0] ?? s.links[0] ?? '';
   const mine = t?.votes?.find(v => v.member === app.me?.id)?.choice;
   const st = t ? state(t) : 'open';

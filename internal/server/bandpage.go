@@ -618,7 +618,7 @@ func (s *server) cardPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if !c.Mine {
 		out["contact"] = store.Full(m.Tier) // a contact request is a player's (tiers.go)
-		if m.Tier == store.TierLid {        // asking an invaller is a lid's (invalMay)
+		if tierMay(m.Tier, ruleBeheer) {    // asking an invaller is a lid's (invalMay)
 			out["inval"] = map[string]any{"can": s.invalMay(ctx, m, "ask"), "events": s.st.InvalEvents(ctx, m.Workspace.ID), "band": m.Workspace.Name,
 				"instruments": store.PrikInstruments, "regions": regionList(), "region": c.Region, "ask_max": store.InvalAskMax}
 		}

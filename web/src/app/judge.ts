@@ -1,6 +1,6 @@
 // Performance ratings. The recording editor's edit history and timed
 // comments are independent. Never persist this projection on the device.
-import { api, app, esc, full, on, owner, tier, toast } from './core.ts';
+import { api, app, esc, full, on, owner, toast, may } from './core.ts';
 import { avatar, avatarStack } from './avatar.ts';
 import { icon } from './icons.ts';
 import * as P from './recplayer.ts';
@@ -89,7 +89,7 @@ function detail(t: JudgeTake) {
   return date(t) + (same.length > 1 ? ' · take ' + (same.indexOf(t) + 1) : '');
 }
 export function suggestions(song: number, night?: string) {
-  if (tier() !== 'lid') return '';
+  if (!may('beheer')) return '';
   const ref = takes.find(t => t.song === song && t.reference);
   return takes.filter(t => t.song === song && t.suggest && (!night || t.night === night)).map(t => {
     const reason = ref && t.good > ref.good ? 'scoort beter dan de referentie' : t.proposals >= 2 ? 'is door ' + t.proposals + ' leden voorgesteld' : 'scoort goed';

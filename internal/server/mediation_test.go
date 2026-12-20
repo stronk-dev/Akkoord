@@ -338,12 +338,22 @@ func TestMediatedEvening(t *testing.T) {
 	// 11. The organiser cancels: every gig struck, the terms shown as text, no pot changes.
 	want(t, w.bo.do("POST", "/api/band/bemiddeling/"+itoa(w.request), map[string]string{"answer": "interesse"}, nil), 200)
 	want(t, w.marit.do("POST", "/api/bemiddeling/"+itoa(w.request)+"/bands", map[string]any{"band": w.ws["Bluesbus"], "set_start": "20:30", "fee": 0, "fee_note": "Voor de lol"}, nil), 200)
+	// Each band sees only its own fee (band leader's decision, 20 Dec 2026):
+	// the server sends no other band's or production line's money.
+	ownFeeOnly(t, w, "Bluesbus", w.bo, []string{"45000", "4 × €100", "15000", "Gage €"}, "Voor de lol")
+	ownFeeOnly(t, w, "De Kraaien", w.kees, []string{"Voor de lol", "15000"}, "4 × €100")
 	var entries int
 	st.DB.QueryRow(`SELECT count(*) FROM pot_entries`).Scan(&entries)
 	org.Card = store.EveningCard{}
 	want(t, w.anon.do("POST", "/api/avond/answer", map[string]any{"code": w.code, "answer": "niet"}, &org), 200)
 	if org.Card.Cancelled == 0 || len(org.Card.CancelCost) == 0 {
 		t.Fatalf("cancelled card: %+v", org.Card)
+	}
+	// The cancellation cost is per line too: a band reads only its own.
+	var busCard struct{ Card store.EveningCard }
+	want(t, w.bo.do("GET", "/api/band/bemiddeling/"+itoa(w.request)+"/card", nil, &busCard), 200)
+	if len(busCard.Card.CancelCost) != 1 || !strings.HasPrefix(busCard.Card.CancelCost[0], "Bluesbus:") || len(org.Card.CancelCost) < 2 {
+		t.Fatalf("Bluesbus cancel cost = %v (organiser: %v)", busCard.Card.CancelCost, org.Card.CancelCost)
 	}
 	var busEvent int64
 	st.DB.QueryRow(`SELECT event_id FROM evening_asks WHERE workspace_id = ?`, w.ws["Bluesbus"]).Scan(&busEvent)
@@ -354,6 +364,46 @@ func TestMediatedEvening(t *testing.T) {
 	st.DB.QueryRow(`SELECT count(*) FROM pot_entries`).Scan(&after)
 	if after != entries {
 		t.Fatal("cancelling touched a pot")
+	}
+}
+
+// ownFeeOnly: band name's members read the card with money only on their own
+// line. The raw response holds none of the leaks; every other line says
+// fee_hidden and carries no fee, VAT, statement, status or money change;
+// the total is the band's own; the organiser and the mediator still see it all.
+func ownFeeOnly(t *testing.T, w *medWorld, name string, c *client, leaks []string, own string) {
+	t.Helper()
+	path := "/api/band/bemiddeling/" + itoa(w.request) + "/card"
+	raw := medRaw(t, c, "GET", path, nil)
+	for _, leak := range leaks {
+		if strings.Contains(raw, leak) {
+			t.Fatalf("%s's card leaks %q: %s", name, leak, raw)
+		}
+	}
+	if !strings.Contains(raw, own) {
+		t.Fatalf("%s's card lacks its own %q: %s", name, own, raw)
+	}
+	var out struct{ Card store.EveningCard }
+	json.Unmarshal([]byte(raw), &out)
+	var total int64
+	for _, l := range out.Card.Lines {
+		mine := l.Party == "band" && l.Band == w.ws[name]
+		if mine && l.Cancelled == 0 {
+			total += l.Fee
+		}
+		if mine == l.FeeHidden || (!mine && (l.Fee != 0 || l.FeeNote != "" || l.VAT != "" || l.FeeForm != "" || l.PayStatus != "" || strings.Contains(l.Changed, "Gage"))) {
+			t.Fatalf("%s's card, line %+v", name, l)
+		}
+	}
+	if !out.Card.OwnOnly || out.Card.Total != total || out.Card.Changed == 0 {
+		t.Fatalf("%s's card: own_only %v, total %d (own %d), changed_at %d", name, out.Card.OwnOnly, out.Card.Total, total, out.Card.Changed)
+	}
+	med := medRaw(t, w.marit, "GET", "/api/bemiddeling/"+itoa(w.request), nil)
+	org := medRaw(t, w.anon, "POST", "/api/avond/status", map[string]string{"code": w.code})
+	for _, full := range []string{med, org} {
+		if !strings.Contains(full, `"fee":15000`) || strings.Contains(full, "fee_hidden") || strings.Contains(full, "own_only") {
+			t.Fatalf("the organiser and the mediator see every amount: %s", full)
+		}
 	}
 }
 

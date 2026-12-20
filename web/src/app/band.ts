@@ -30,7 +30,7 @@ import { showGear, initGear } from './gear.ts';
 import { showNeedsProfile } from './needs.ts';
 import { refreshReclaims, redrawReclaims, startReclaim } from './reclaim.ts';
 import { secListHtml, secBackHtml, setSums, secPhone, type SecRow } from './seclist.ts';
-import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type CtxItem, may } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid } from './links.ts';
 import { row, group, jumpList, toggleRow, settingsCss, type Group } from './settingsui.ts';
 import { icon } from './icons.ts';
@@ -47,6 +47,7 @@ import { showOwnReleases, initOwnReleases } from './releases.ts';
 import { showPot } from './pot.ts';
 import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
+import { bandLineupPane } from './lineupedit.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 import { closePane } from './bandclose.ts';
 import { messageBandmate } from './gesprek.ts';
@@ -150,7 +151,7 @@ async function lineupPane() {
   if (!app.me || !open()) return;
   if (tab === 'overzicht') await Promise.all([loadOverview(), kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN), loadSums()]);
   if (tab === 'instellingen') await Promise.all([rustPane($('rustBox')), closePane($('closeBox'))]);
-  if (tab === 'leden') await Promise.all([ledenExtras($('lnExtras')), afsprakenPane($('bAgree')),
+  if (tab === 'leden') await Promise.all([ledenExtras($('lnExtras')), afsprakenPane($('bAgree')), bandLineupPane(document.getElementById('bLineup'), may('beheer')),
     leerlijstPane($('bLearn'), members, +(new URLSearchParams(location.search).get('voor') ?? 0))]);
 }
 
@@ -239,7 +240,7 @@ const untilText = (m: Member) => m.invaller_until ? `t/m ${shortDay(m.invaller_u
 
 /** In the card: for a lid, the button that opens the end date form of an invaller. */
 function untilControl(m: Member) {
-  if (tier() !== 'lid' || m.tier !== 'invaller') return '';
+  if (!may('beheer') || m.tier !== 'invaller') return '';
   const text = untilText(m);
   return `<button type="button" class="sm muntil" data-until-of="${m.id}" aria-expanded="${untilOpen === m.id}" data-tip="Tot wanneer speelt ${esc(m.name)} mee als invaller?">${icon('calendar')} ${text ? esc(text) : 'Einddatum'}</button>`;
 }
@@ -274,7 +275,7 @@ async function saveUntil(id: number, until: string, after: string) {
 /** In the card: for a lid a segmented chip to change the tier; otherwise nothing (the pill is in the head). */
 function tierControl(m: Member) {
   const t = m.tier ?? 'lid', asked = openApprovals().find(a => a.member === m.id);
-  if (m.memoriam || tier() !== 'lid' || t === 'wacht' || t === 'oud-lid') return '';
+  if (m.memoriam || !may('beheer') || t === 'wacht' || t === 'oud-lid') return '';
   const wait = asked && !asked.joining ? `<p class="small" data-tip="Wacht op een tweede lid">Wordt ${esc(TIER_NAME[asked.tier].toLowerCase())} zodra een ander lid het goedkeurt.</p>` : '';
   return `<h3 id="mTierH">Soort lid</h3><span class="seg tierseg" role="radiogroup" aria-labelledby="mTierH" data-tier-seg="${m.id}" data-value="${t}">${(['lid', 'invaller', 'aanhang'] as Tier[]).map(x =>
     `<button type="button" role="radio" class="${x === t ? 'on' : ''}" aria-checked="${x === t}" data-tier="${x}" data-tip="${esc(TIER_HINT[x])}">${TIER_NAME[x]}</button>`).join('')}</span>${wait}`;
@@ -282,7 +283,7 @@ function tierControl(m: Member) {
 
 const TIER_CHOICES: [Tier, string][] = [
   ['lid', 'Speelt vast mee en beslist mee: alles zien, uitnodigen, goedkeuren.'],
-  ['invaller', 'Valt in of speelt tijdelijk mee: teksten, setlijsten, planner, oefenen en opnames. Niet de kanalen “Alleen leden”.'],
+  ['invaller', 'Valt in of speelt tijdelijk mee: teksten, setlijsten, agenda, oefenen en opnames. Niet de kanalen “Alleen leden”.'],
   ['aanhang', 'Partners, crew, fans: het kanaal Aanhang, de optredens met de titels van de setlijst en opnames die je voor aanhang markeert. Nooit teksten.'],
 ];
 
@@ -306,7 +307,7 @@ function bandRows(): SecRow[] {
   if (full()) rows.push({ tab: 'bandpagina', href: '/band/bandpagina', icon: 'globe', name: 'Bandpagina', sum: paginaSum(ov?.releases) },
     { tab: 'pot', href: '/band/pot', icon: 'card', name: 'Pot', sum: sums.pot ?? 'Gages, kosten en wie wat krijgt' },
     { tab: 'podium', href: '/band/podium', icon: 'layout', name: 'Podiumplan', sum: sums.podium ?? 'Opstelling en inputlijst voor de techniek' });
-  if (tier() === 'lid') rows.push({ tab: 'spullen', href: '/band/spullen', icon: 'equipment', name: 'Spullen', sum: sums.spullen ?? 'Gear en wie wat leent' });
+  if (may('beheer')) rows.push({ tab: 'spullen', href: '/band/spullen', icon: 'equipment', name: 'Spullen', sum: sums.spullen ?? 'Gear en wie wat leent' });
   rows.push({ tab: 'instellingen', href: '/band/instellingen', icon: 'sliders', name: 'Bandinstellingen', sum: instSum(ov?.plan) });
   return rows;
 }
@@ -336,7 +337,7 @@ async function loadSums() {
   const [p, s, g] = await Promise.all([
     full() ? api<{ kas: number; limited?: boolean; balances: { member: number; balance: number }[] }>('GET', `/api/pot?year=${year}`, undefined, true) : null,
     full() ? api<{ body: { items?: unknown[]; inputs?: unknown[] } | null }>('GET', '/api/stageplot', undefined, true) : null,
-    tier() === 'lid' ? api<{ items: { retired: boolean; loans: { state: string }[] | null }[] }>('GET', '/api/gear', undefined, true) : null,
+    may('beheer') ? api<{ items: { retired: boolean; loans: { state: string }[] | null }[] }>('GET', '/api/gear', undefined, true) : null,
   ]);
   if (app.me?.id !== me.id || sumsFor !== key) return;
   if (p?.ok) sums.pot = potSum(p.j, me.id);
@@ -361,7 +362,7 @@ function header(me: NonNullable<typeof app.me>) {
       ${full() ? `<a href="/band/bandpagina" data-tab="bandpagina" data-tip="Alles wat anderen van de band zien">${icon('globe')} Bandpagina</a>
       <a href="/band/pot" data-tab="pot" data-tip="Gages, kosten en wie wat krijgt (geen betalingen)">${icon('card')} Pot</a>
       <a href="/band/podium" data-tab="podium" data-tip="Podiumplan en inputlijst voor de techniek">${icon('layout')} Podiumplan</a>` : ''}
-      ${tier() === 'lid' ? `<a href="/band/spullen" data-tab="spullen">${icon('equipment')} Spullen</a>` : ''}
+      ${may('beheer') ? `<a href="/band/spullen" data-tab="spullen">${icon('equipment')} Spullen</a>` : ''}
       <a href="/band/instellingen" data-tab="instellingen" aria-label="Bandinstellingen">${icon('sliders')} Instellingen</a>
     </nav>
     ${secBackHtml('bBack', '/band', 'Band', TAB_TITLE[tab], land)}
@@ -376,7 +377,7 @@ const channelPath = (me: NonNullable<typeof app.me>) => `/scene/bands/${me.works
 function kanaalPane(me: NonNullable<typeof app.me>) {
   return `<h3 id="kanaalH">${icon('chat')} Kanaal</h3>
     <p class="small">Korte berichten van de band, voor wie jullie volgt, jullie aanhang en wie de bandpagina opent. Berichten tonen nooit tellers.</p>
-    <div class="row">${tier() === 'lid' ? `<a class="btn pri sm" id="bPost" href="${channelPath(me)}#knCompose">${icon('send')} Bericht plaatsen</a>` : ''}
+    <div class="row">${may('beheer') ? `<a class="btn pri sm" id="bPost" href="${channelPath(me)}#knCompose">${icon('send')} Bericht plaatsen</a>` : ''}
       <a class="btn sm" id="bChannel" href="${channelPath(me)}#knChannel">Kanaal bekijken</a></div>`;
 }
 
@@ -393,10 +394,11 @@ function overviewPane(me: NonNullable<typeof app.me>) {
 /** Bandpagina → Over de band: logo and bio, and the form to change them. */
 /** Leden: what waits, the members, inviting and finding, then Afspraken and Leerlijst (own sections). */
 function ledenPane(me: NonNullable<typeof app.me>) {
-  const lid = tier() === 'lid';
+  const lid = may('beheer');
   return `<nav class="jlinks lnjump" aria-label="Naar een deel van Leden">
       <a class="btn sm" href="/band/leden#wacht">Wacht op jullie</a>
       <a class="btn sm" href="/band/leden#ledenlijst">Leden</a>
+      <a class="btn sm" href="/band/leden#bezetting">Bezetting</a>
       <a class="btn sm" href="/band/leden#links">${lid ? 'Links en zoeken' : 'Iemand zoeken'}</a>
       <a class="btn sm" href="/band/leden#afspraken">Afspraken</a>
       <a class="btn sm" href="/band/leden#leerlijst">Leerlijst</a>
@@ -432,6 +434,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       </details>
       <div id="bMsg" class="msgbox" role="status" hidden></div></div></div>` : ''}
     <ul class="members">${memberRows(me.id)}</ul></section>
+    <section id="bezetting" aria-labelledby="bezettingH"><h3 id="bezettingH">${icon('people')} Vaste bezetting</h3><div id="bLineup"></div></section>
     <section id="links" aria-labelledby="linksH"><h3 id="linksH">${icon('link')} ${lid ? 'Links en zoeken' : 'Iemand zoeken'}</h3>
     ${lid ? `<div class="lnblock" id="lnLinks"><h4>Actieve links</h4>
     <p class="small">Uitnodigingen, deellinks en apparaatcodes die nog werken. Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
@@ -454,7 +457,7 @@ function secondLidRow() {
 function nameRow() {
   const name = band?.name ?? app.me?.workspace.name ?? '';
   // Renaming the band is a lid's (PATCH /api/band is lidOnly): an invaller reads the name.
-  if (tier() !== 'lid') return row({ id: 'bandnaam', label: 'Bandnaam', value: esc(name), words: 'naam hernoemen', hint: 'Een lid past de naam aan.' });
+  if (!may('bandnaam')) return row({ id: 'bandnaam', label: 'Bandnaam', value: esc(name), words: 'naam hernoemen', hint: 'Een lid past de naam aan.' });
   return row({ id: 'bandnaam', label: 'Bandnaam', value: esc(name), words: 'naam hernoemen',
     editor: `<div class="row"><input id="bNameIn" maxlength="60" value="${esc(name)}" aria-label="Bandnaam"></div>
     <p class="small">Bestaande uitnodigingen blijven werken; nieuwe gebruiken de nieuwe naam.</p>` });
@@ -467,7 +470,7 @@ const SET_GROUPS: (Group & { id: SetGroup; lid?: boolean })[] = [
   { id: 'gegevens', title: 'Je gegevens', intro: 'Alles van de band in één zip.', lid: true },
   { id: 'ingrijpend', title: 'Ingrijpend', intro: 'Dingen die je niet zomaar terugdraait. Elke stap vraagt nog om bevestiging.', danger: true },
 ];
-const setGroups = () => SET_GROUPS.filter(g => !g.lid || tier() === 'lid');
+const setGroups = () => SET_GROUPS.filter(g => !g.lid || may('beheer'));
 
 /** Instellingen: built once per member and tier; rows that change are filled in by draw(). */
 function confPane() {
@@ -478,7 +481,7 @@ function confPane() {
     plan: row({ id: 'plan', label: 'Plan', valueId: 'bPlanVal', value: '…', words: 'opslag ruimte leden abonnement meer nodig aanvragen',
       editor: '<div class="bslot" data-slot="plan-settings" hidden></div><!-- bandplan.ts: Plan en gebruik -->' }),
     gegevens: row({ id: 'exporteren', label: 'Exporteren', words: 'export backup download zip verhuizen',
-      hint: 'Elk liedje met al zijn versies, de setlijsten, de planner, wat er gespeeld is, de opnames en takes die de hele band hoort, de gedeelde foto’s en video’s en de bandafspraken. Privé-opnames van leden zitten er niet in. Songteksten zijn alleen voor de band: deel het bestand niet openbaar.',
+      hint: 'Elk liedje met al zijn versies, de setlijsten, de agenda, wat er gespeeld is, de opnames en takes die de hele band hoort, de gedeelde foto’s en video’s en de bandafspraken. Privé-opnames van leden zitten er niet in. Songteksten zijn alleen voor de band: deel het bestand niet openbaar.',
       action: `<a class="btn sm" id="bExport" href="${bp('/api/band/export')}" download>${icon('download')} Alles downloaden</a>` }),
     ingrijpend: '<div id="rustBox" class="bpane"></div><div id="closeBox" class="bpane"></div>',
   };
@@ -541,9 +544,9 @@ function draw() {
   redrawCard();
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow());
-  put(document.getElementById('bgToegang'), tier() === 'lid' ? secondLidRow() : '');
+  put(document.getElementById('bgToegang'), may('beheer') ? secondLidRow() : '');
   for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
-  $('uitgaven').hidden = tab !== 'bandpagina' || tier() !== 'lid'; // the band's releases (releases.ts)
+  $('uitgaven').hidden = tab !== 'bandpagina' || !may('beheer'); // the band's releases (releases.ts)
   if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
   fitTabs($('bTabs'));
@@ -691,7 +694,7 @@ let cardOf = 0; // the member whose card is open
 /** The actions on a member, one list for the card and the row's menu (long press, right click).
  *  Every lid gets the same ones: the controls moved here from the row, nothing is hidden per person. */
 function memberActions(m: Member): CtxItem[] {
-  const me = m.id === app.me?.id, lid = tier() === 'lid';
+  const me = m.id === app.me?.id, lid = may('beheer');
   const out: CtxItem[] = me ? [{ label: 'Mijn profiel en rollen bewerken', icon: 'pencil', run: () => nav('/ik/profiel') }] : [];
   // Bericht (K50): a one-on-one with a bandmate, between lids and invallers.
   if (!me && full() && !m.memoriam && (m.tier ?? 'lid') !== 'wacht' && (m.tier === 'lid' || m.tier === 'invaller' || !m.tier)) out.push({ label: 'Bericht', icon: 'chat', hint: 'Een gesprek met jullie twee; niemand anders leest mee', run: () => void messageBandmate(m.id) });
@@ -702,7 +705,7 @@ function memberActions(m: Member): CtxItem[] {
   } });
   return out;
 }
-const canRemove = (m: Member) => m.id !== app.me?.id && tier() === 'lid';
+const canRemove = (m: Member) => m.id !== app.me?.id && may('beheer');
 
 function memberPanel(m: Member, focus?: string) {
   const keep = untilOpen; // inspector() closes the previous card first, which resets it
@@ -796,7 +799,7 @@ export function initBand() {
       '-',
       ...(me ? [] : [{ label: 'Rollen', icon: 'pencil', hint: 'Iedereen kiest zijn eigen rollen (Ik → Instellingen → Jij in je band)', off: true, run: () => {} }]),
       ...memberActions(m),
-      ...(!me && tier() === 'lid' && !m.memoriam && m.tier !== 'wacht' && m.tier !== 'oud-lid' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: `Maak ${TIER_NAME[t].toLowerCase()}`, icon: 'users', hint: TIER_HINT[t], run: () => setTier(m.id, t) })) : []),
+      ...(!me && may('beheer') && !m.memoriam && m.tier !== 'wacht' && m.tier !== 'oud-lid' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: `Maak ${TIER_NAME[t].toLowerCase()}`, icon: 'users', hint: TIER_HINT[t], run: () => setTier(m.id, t) })) : []),
       ...(canRemove(m) ? [{ label: 'Uit de band halen…', icon: 'x', danger: true, hint: 'Daarna bevestigen in de kaart', run: () => {
         memberPanel(m);
         const rm = document.querySelector<HTMLElement>(`#inspB [data-rm="${m.id}"]`);

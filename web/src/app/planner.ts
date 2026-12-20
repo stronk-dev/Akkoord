@@ -4,11 +4,11 @@ import { roleIcon } from './roleicon.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
 import { discuss, refreshTalk } from './overleg.ts';
 import { eventPath } from './destinations.ts';
+import { afspraakPath } from './afspraakpure.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
-// avond) whether they can; a part turns green (Compleet) when every required
-// role is covered by someone who can, or without required roles when every
-// lid can or has a stand-in; an invaller counts only on a date they were
-// asked for (quorum.ts coverage, asked.go). Rehearsals and gigs are planned on a part and
+// avond) whether they can; a part turns green (Compleet) when every part of
+// its line-up is played (K47 step 2, lineuppure.ts): the date's own line-up,
+// else the band's standing one; "kan niet" opens that part. Rehearsals and gigs are planned on a part and
 // can be subscribed to as an .ics feed. Changes by others since your last
 // visit are highlighted (and counted on the rail badge); answers nobody
 // re-confirmed for weeks are stale: faded, and a stale "kan" counts as maybe.
@@ -17,10 +17,11 @@ import { eventPath } from './destinations.ts';
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
 import { detailsForm, detailsOf, timesLine, openDaySheet, type Details } from './draaiboek.ts';
-import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, type CtxItem } from './core.ts';
+import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, type CtxItem, may } from './core.ts';
 import { phoneWidth } from './objectpage.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
+import { t } from './i18n.ts';
 import { onLive } from './live.ts';
 import { askBadge, agendaTabs, openAsks } from './tiers.ts';
 import { askLine, nextAsk } from './askline.ts';
@@ -33,20 +34,26 @@ import { fillNeedsChips, needsHref } from './needs.ts';
 import { avatar, avatarStack, rememberAvatars } from './avatar.ts';
 import { openProfile } from './profile.ts';
 import {
-  type Answer, type Part, type QMember, type Coverage, PARTS, SUGGESTED_ROLES,
+  type Answer, type Part, type QMember, PARTS,
   nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
 } from './quorum.ts';
 import { finePointer } from './touch.ts';
+import { lineupCoverage, lineupLine, meets, PLAYED, type Slot, type SlotState } from './lineuppure.ts';
+import { offerTrial } from './trialinvite.ts';
+import { editLineup } from './lineupedit.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { asked?: number[]; subs?: string[]; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; details?: Details; mediated?: number }
+interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; details?: Details; mediated?: number; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
 /** Another band of the member's that has them booked (only band and state cross). */
-interface Busy { band: number; name: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
+// No band and no name: only "bezet" (the musician did not let this band see where, store withAuto).
+interface Busy { band?: number; name?: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
 interface Avail { member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
 interface Change { member: number; name: string; day: string; part: Part; what: string; event_kind?: Ev['kind']; at: number }
-type PMember = QMember & { avatar?: number; all_roles?: string[] };
+type PMember = QMember & { avatar?: number; all_roles?: string[]; tier?: string };
 interface Plan {
   members: PMember[]; required: string[]; events: Ev[]; feed: boolean;
+  /** The band's standing line-up (lineuppure.ts); lineup_set: saved, else every lid on their usual role. */
+  lineup: Slot[]; lineup_set: boolean;
   availability: Avail[];
   last_seen: number; first_visit?: boolean; changes: Change[]; stale_days: number; now: number; my_stale: number; my_confirmed: number;
 }
@@ -55,7 +62,7 @@ interface SetInfo { id: number; name: string; date: string; items?: { song?: num
 interface Learn { event?: number; items: { song: number; done: boolean }[] }
 
 let month = isoLocal(new Date()).slice(0, 7);
-const empty = (): Plan => ({ members: [], required: [], availability: [], events: [], feed: false, last_seen: 0, changes: [], stale_days: 42, now: Date.now(), my_stale: 0, my_confirmed: 0 });
+const empty = (): Plan => ({ members: [], required: [], lineup: [], lineup_set: false, availability: [], events: [], feed: false, last_seen: 0, changes: [], stale_days: 42, now: Date.now(), my_stale: 0, my_confirmed: 0 });
 let plan: Plan = empty();
 const answers = new Map<string, Answer>(); // "member day part"
 const confirmed = new Map<string, number>(); // same key -> unix seconds
@@ -94,8 +101,16 @@ const MOVES: Record<EvState, [EvState, string, string][]> = {
   bevestigd: [['optie', 'Terug naar optie', 'Toch nog niet zeker'], ['geschrapt', 'Schrappen', 'Gaat niet door (blijft zichtbaar)']],
   geschrapt: [['voorstel', 'Terughalen', 'Weer als voorstel']],
 };
-const busyHtml = (bs: Busy[]) => 'Bezet bij ' + bs.map(b => `<a href="/scene/bands/${b.band}" data-tip="Profiel van ${esc(b.name)}: daar vraag je ook een kanaal aan">${esc(b.name)}</a>${badgePills(b.badges)}${b.state === 'optie' ? ' (optie)' : ''}`).join(' en ');
-const busyText = (bs: Busy[]) => 'bezet bij ' + bs.map(b => b.name + (b.state === 'optie' ? ' (optie)' : '')).join(' en ');
+// Another band sees only "Bezet" unless the musician lets it see the band's
+// name (Ik → Instellingen → Privacy, per band; band leader, 20 Dec 2026).
+const named = (bs: Busy[]) => bs.filter(b => b.band && b.name), unnamed = (bs: Busy[]) => bs.find(b => !b.band || !b.name);
+const busyHtml = (bs: Busy[]) => {
+  const n = named(bs), u = unnamed(bs);
+  const anon = (word: string) => `<span data-busy-anon data-tip="In een andere band; waar laat Akkoord niet zien">${word}${u?.state === 'optie' ? ' (optie)' : ''}</span>`;
+  if (!n.length) return anon('Bezet');
+  return 'Bezet bij ' + n.map(b => `<a href="/scene/bands/${b.band}" data-tip="Profiel van ${esc(b.name)}: daar vraag je ook een kanaal aan">${esc(b.name)}</a>${badgePills(b.badges)}${b.state === 'optie' ? ' (optie)' : ''}`).join(' en ') + (u ? ' en ' + anon('elders') : '');
+};
+const busyText = (bs: Busy[]) => { const n = named(bs), u = unnamed(bs); return (n.length ? 'bezet bij ' + n.map(b => b.name + (b.state === 'optie' ? ' (optie)' : '')).join(' en ') + (u ? ' en elders' : '') : 'bezet' + (u?.state === 'optie' ? ' (optie)' : '')) };
 const key = (m: number, day: string, part: Part) => `${m} ${day} ${part}`;
 const me = () => app.me?.id ?? 0;
 const myRoles = () => plan.members.find(m => m.id === me())?.roles ?? [];
@@ -111,16 +126,14 @@ const changesOf = (day: string, part: Part) => plan.changes.filter(c => c.day ==
 const WHAT_NL: Record<string, string> = { kan: 'kan', misschien: 'misschien', niet: 'kan niet', gewist: 'antwoord gewist', gepland: 'gepland', gewijzigd: 'gewijzigd', geschrapt: 'geschrapt',
   voorgesteld: 'voorgesteld', optie: 'als optie', bevestigd: 'bevestigd', vrijgegeven: 'vrijgegeven', teruggehaald: 'teruggehaald' };
 const changeText = (c: Change) => c.event_kind ? `${KIND_NL[c.event_kind]} ${WHAT_NL[c.what]}` : WHAT_NL[c.what] ?? c.what;
-/** Who a day part waits for: every lid, and the invallers asked for one of its events (asked.go). */
-const asksOf = (day: string, part: Part) => {
-  const evs = plan.events.filter(e => e.day === day && e.part === part && e.state !== 'geschrapt');
-  return { asked: evs.flatMap(e => e.asked ?? []), subs: evs.flatMap(e => e.subs ?? []) };
-};
-const nameList = (ms: QMember[]) => ms.map(m => m.id === me() ? 'jij' : m.name).join(', ');
-/** The roles to ask an invaller for: the missing required roles, or else what the absent leden play. */
-const needRoles = (c: Coverage) => plan.required.length ? c.missing
-  : [...new Set(c.absent.filter(m => m.tier !== 'invaller').flatMap(m => m.roles))];
-const cov = (day: string, part: Part) => coverage(plan.members, answerOf(day, part), plan.required, asksOf(day, part));
+/** The appointment a day part is about: the first that goes ahead. */
+const liveEvent = (day: string, part: Part) => plan.events.find(e => e.day === day && e.part === part && e.state !== 'geschrapt');
+/** The line-up a day part is read with: its appointment's, else the band's standing one. */
+const lineupOf = (day: string, part: Part) => liveEvent(day, part)?.lineup ?? plan.lineup;
+/** Who comes and whether every part is played (Compleet), from the line-up (K47 step 2). */
+const cov = (day: string, part: Part) => { const e = liveEvent(day, part); return lineupCoverage(plan.members, answerOf(day, part), e?.lineup ?? plan.lineup, e?.subs ?? [], e?.asked ?? []) };
+/** The roles to ask an invaller for: the parts of the line-up nobody plays yet. */
+const needRoles = (c: ReturnType<typeof cov>) => [...new Set(c.slots.filter(x => !PLAYED.has(x.state) && x.role).map(x => x.role))];
 const eventsOf = (day: string, part?: Part) => plan.events.filter(e => e.day === day && (!part || e.part === part));
 /** A mouse (or trackpad) is the main pointer: right-click hints may show. On
  *  touch the hints say what a finger does instead (touch.ts, shared). */
@@ -174,6 +187,9 @@ const CSS = `
 .plsnone{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px dashed var(--line);color:var(--mut)}.plsnone .ic{width:14px;height:14px}
 .plsa{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600}.plsa .ic{width:13px;height:13px}
 .plslot button{justify-self:start;margin-top:2px}
+.plsacts{display:flex;flex-wrap:wrap;gap:4px}.plsacts button{margin-top:0}
+.plslotsf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 0}.plown{color:var(--mut)}
+.plbandline .plline{flex:1;min-width:0}
 #inspB .plextra{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:6px}
 #inspB .plextra:is([hidden]){display:none}
 #inspB .plextra :is(button,.btn){width:100%;min-height:40px;white-space:normal;justify-content:center}
@@ -261,16 +277,10 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
 }
 
 // ---------- header + roles ----------
-function allRoles() {
-  const seen = new Set<string>(SUGGESTED_ROLES);
-  for (const m of plan.members) for (const r of m.all_roles??m.roles) seen.add(r);
-  for (const r of plan.required) seen.add(r);
-  return [...seen];
-}
 function drawHead() {
   const [y, m] = month.split('-').map(Number);
   const title = new Date(y, m - 1, 15).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
-  const mine = myRoles(), req = plan.required;
+  const mine = myRoles(), line = plan.lineup.filter(s => s.role || s.member);
   $('plHead').innerHTML = `${agendaTabs('maand')}
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
@@ -280,15 +290,15 @@ function drawHead() {
       <button data-a="next" aria-label="Volgende maand" data-tip="Volgende maand">${icon('right')}</button>
     </div>
     <nav class="plask" id="plAsk" aria-label="Dagen die nog jouw antwoord vragen" hidden></nav>
-    <details class="plrolesd"${rolesOpen ? ' open' : ''}><summary>${icon('people')} <b>Rollen en rooster</b> <span class="small">jij: ${mine.length ? esc(mine.join(', ')) : 'nog geen rollen'} · ${req.length ? `${req.length} vereist` : 'niets vereist'}</span></summary>
+    <details class="plrolesd"${rolesOpen ? ' open' : ''}><summary>${icon('people')} <b>Rollen en rooster</b> <span class="small">jij: ${mine.length ? esc(mine.join(', ')) : 'nog geen rollen'} · bezetting: ${line.length} ${line.length === 1 ? 'partij' : 'partijen'}</span></summary>
     <div class="plroles">
       <div class="row plmyroles"><span class="small plk" data-tip="Alleen je vaste rollen tellen mee voor de bezetting.">Vaste rollen</span>
         <span class="chips">${mine.length ? mine.map(r => `<span class="plchip">${roleIcon(r)}${esc(r)}</span>`).join('') : '<span class="small">nog geen</span>'}</span>
         <button class="sm" data-a="profile" data-tip="Je rollen, naam en foto staan in je profiel">${icon('pencil')} aanpassen in profiel</button>
       </div>
-      <div class="row"><span class="small plk" data-tip="Een dagdeel wordt groen als elke vereiste rol gedekt is door iemand die kan. Zonder vereiste rollen: als iedereen kan. Geldt voor de hele band.">Vereist</span>
-        <span class="chips">${tier() === 'lid' ? allRoles().map(r => `<button class="sm ${req.includes(r) ? 'on' : ''}" data-req="${esc(r)}" aria-pressed="${req.includes(r)}">${roleIcon(r)}${esc(r)}</button>`).join('')
-          : req.length ? req.map(r => `<span class="plchip">${roleIcon(r)}${esc(r)}</span>`).join('') + ' <span class="small">· een lid stelt dit in</span>' : '<span class="small">niets · een lid stelt dit in</span>'}</span>
+      <div class="row plbandline"><span class="small plk" data-tip="Per partij wie die normaal speelt. Elke repetitie en elk optreden volgt deze bezetting, tenzij je die datum zelf aanpast. Compleet: elke partij heeft iemand die kan.">Vaste bezetting</span>
+        <span class="small plline">${esc(lineupLine(line, plan.members)) || 'nog geen partijen'}${plan.lineup_set ? '' : ' <i>(vanzelf: elk lid op zijn vaste rol)</i>'}</span>
+        ${may('beheer') ? `<button class="sm" data-a="bandlineup" data-tip="Partijen en wie ze normaal speelt; ook bij Band → Leden">${icon('pencil')} Aanpassen</button>` : ''}
       </div>
       <div class="row plconf"><span class="small plk" data-tip="Klopt alles wat je hebt ingevuld nog, ook van lang geleden? Bevestig het in één keer, dan telt het weer volledig mee.">Mijn rooster</span>
         <button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="Al je antwoorden vanaf vandaag in één keer bevestigen, ook die van lang geleden (de band ziet dat niet als wijziging)">${icon('check')} Mijn rooster bevestigen</button>
@@ -296,8 +306,8 @@ function drawHead() {
       </div>
     </div></details>${notesHtml()}`;
   // The band's own calendar link is a lid's (lidOnly); the tier can change while the page lives.
-  document.querySelector<HTMLElement>('#plLegend [data-a=feed]')?.toggleAttribute('hidden', tier() !== 'lid');
-  document.title = `Planner · Akkoord`;
+  document.querySelector<HTMLElement>('#plLegend [data-a=feed]')?.toggleAttribute('hidden', !may('beheer'));
+  document.title = `${t('rail.planner')} · Akkoord`;
 }
 /** The days in view, from today, where a rehearsal or gig (not geschrapt)
  *  asks for an answer and I have none yet, with the parts that ask. */
@@ -360,11 +370,27 @@ function notesHtml() {
   return changes + st;
 }
 
-async function saveRequired(roles: string[]) {
-  const r = await api<{ roles: string[] }>('PUT', '/api/planner/required', { roles });
-  if (!r.ok) { toast('Opslaan lukte niet.', 5000, 'shake'); return }
-  plan.required = r.j.roles;
-  drawAll();
+/** The band's standing line-up (former Vereist and Vast together, K47 step 2). */
+export async function openBandLineup(after?: () => void) {
+  if (!plan.members.length) await load();
+  const r = await editLineup({
+    title: 'Vaste bezetting', path: '/api/planner/lineup', slots: plan.lineup.length ? plan.lineup : [{ role: '' }], players: plan.members.map(m => ({ ...m, roles: m.all_roles ?? m.roles })),
+    note: 'Per partij wie die normaal speelt. Elke repetitie en elk optreden volgt deze bezetting, tot je een datum zelf aanpast. Zegt iemand "kan niet", dan staat zijn partij open.',
+  });
+  if (!r) return;
+  plan.lineup = r.lineup; plan.lineup_set = !!r.set;
+  await load(); drawAll(); after?.();
+}
+/** One date's own line-up: a part left out, another player, an invaller of the band for that date. */
+async function openEventLineup(e: Ev) {
+  const r = await editLineup({
+    title: `Bezetting voor ${fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}`, path: `/api/planner/events/${e.id}/lineup`,
+    slots: e.lineup ?? plan.lineup, base: plan.lineup, own: e.lineup_own, players: plan.members.map(m => ({ ...m, roles: m.all_roles ?? m.roles })),
+    note: `Alleen voor deze ${e.kind}. Laat een partij weg (een akoestische set zonder drums), zet er iemand anders op, of een invaller van de band. De vaste bezetting blijft zoals hij is.`,
+  });
+  if (!r) return;
+  e.lineup = r.lineup; e.lineup_own = r.own;
+  drawAll(); if (openDay) drawDay(); drawKom();
 }
 
 // ---------- month grid ----------
@@ -438,7 +464,7 @@ function autoNote(id: number, day: string, part: Part) {
   const a = autos.get(key(id, day, part));
   if (!a?.busy?.length) return '';
   return a.auto
-    ? ` <span class="plauto" data-tip="Automatisch ingevuld uit een andere band van ${id === me() ? 'jou' : 'dit bandlid'}. Alleen de bandnaam en of het een optie is, verder niets."><span class="plsrc">${icon('auto')} automatisch</span> ${busyHtml(a.busy)}</span>`
+    ? ` <span class="plauto" data-tip="Automatisch ingevuld uit een andere band van ${id === me() ? 'jou' : 'dit bandlid'}. Alleen dat het bezet is en of het een optie is; de bandnaam alleen als ${id === me() ? 'je' : 'diegene'} dat zelf aanzette."><span class="plsrc">${icon('auto')} automatisch</span> ${busyHtml(a.busy)}</span>`
     : ` <span class="plauto ov" data-tip="Zelf ingevuld, na de boeking in de andere band"><span class="plsrc">${icon('pencil')} zelf</span> ondanks ${busyHtml(a.busy).replace('Bezet', 'bezet')}</span>`;
 }
 function names(ms: QMember[], day: string, part: Part) {
@@ -461,50 +487,79 @@ function learnLine(e: Ev) {
 const norm = (r: string) => r.trim().toLocaleLowerCase('nl');
 const SLOT_ORDER: (Answer | 'geen')[] = ['kan', 'misschien', 'geen', 'niet'];
 const SLOT_WORD: Record<Answer | 'geen', string> = { kan: 'kan', misschien: 'misschien', niet: 'kan niet', geen: 'nog geen antwoord' };
-/** The band's required roles as slots: per role who fills it (the best answer
- *  among those who play it), with face, mark and word. A slot nobody can fill
- *  is dashed, with its own Invaller zoeken when the event allows asking. */
+const SLOT_CLASS: Record<SlotState['state'], string> = { speelt: 'a-kan', over: 'a-kan', invaller: 'a-kan', misschien: 'a-misschien', wacht: 'a-geen', open: 'a-niet open' };
+const SLOT_IC: Record<SlotState['state'], string> = { speelt: 'check', over: 'check', invaller: 'check', misschien: 'maybe', wacht: 'open', open: 'x' };
+/** The date's line-up as slots (K47 step 2): per part who plays it, with
+ *  face, mark and word. A part whose player said "kan niet" is open and
+ *  dashed, with its own Invaller zoeken when the event allows asking;
+ *  someone else of the band who plays it and can takes it over; a found
+ *  substitute fills it. Whoever may manage the event adjusts the line-up
+ *  for that date only. */
 function slotStrip(day: string, part: Part, ev?: Ev) {
-  if (!plan.required.length) return '';
-  const ans = answerOf(day, part), ask = ev && invalFor(ev, today());
-  // An invaller nobody asked for this date fills a slot only with an answer of their own.
-  const c = cov(day, part), counted = new Set(Object.values(c.by).flat().map(m => m.id));
-  const slots = plan.required.map(role => {
-    const r = norm(role);
-    const players = plan.members.filter(m => counted.has(m.id) && m.roles.some(x => norm(x) === r));
-    const best = SLOT_ORDER.map(a => [a, players.filter(m => (ans(m.id) ?? 'geen') === a)] as const).find(([, ms]) => ms.length);
-    const [a, ms] = best ?? ['niet', []];
-    const open = a === 'niet';
-    const who = ms[0] as PMember | undefined;
-    const more = ms.length > 1 ? ` <span class="small">+${ms.length - 1}</span>` : '';
-    const label = `${role}: ${who ? `${who.name}${who.id === me() ? ' (jij)' : ''} ${SLOT_WORD[a]}` : 'niemand speelt dit'}${ms.length > 1 ? `, en nog ${ms.length - 1}` : ''}`;
-    return `<li class="plslot a-${a}${open ? ' open' : ''}" data-role="${esc(role)}" aria-label="${esc(label)}">
-      <span class="plsr">${roleIcon(role)}${esc(role)}</span>
-      <span class="plsw">${who ? avatar(who, 26) : `<span class="plsnone" aria-hidden="true">${icon('people')}</span>`}<span class="plsn">${who ? esc(who.name) + (who.id === me() ? ' (jij)' : '') + more : 'niemand'}</span></span>
-      <span class="plsa a-${a}">${icon(ANSWER_IC[a])} ${who ? SLOT_WORD[a] : 'open'}</span>
-      ${open && ask ? `<button class="sm" data-a="findsub" data-id="${ev!.id}" data-inst="${esc(role)}" data-tip="Een invaller voor ${esc(role)} vragen bij muzikanten die die dag vrij zijn">${icon('users')} Invaller zoeken</button>` : ''}
+  const c = cov(day, part), ask = ev && invalFor(ev, today()), edit = !!ev && mayManage(ev);
+  const editBtn = edit ? `<button class="sm pllineup" data-a="lineup" data-id="${ev!.id}" data-tip="Wie speelt welke partij, alleen voor deze ${ev!.kind}">${icon('people')} Bezetting aanpassen</button>` : '';
+  // Without any named part (nobody set an instrument) Wie kan er? says it all.
+  if (!c.slots.length || (!c.slots.some(s => s.role) && !ev?.lineup_own)) return editBtn ? `<p class="plslotsf">${editBtn}</p>` : '';
+  const person = (id?: number) => plan.members.find(m => m.id === id);
+  const slots = c.slots.map(x => {
+    const who = person(x.by ?? x.member), answer = x.member ? answerOf(day, part)(x.member) : undefined;
+    const word = x.state === 'speelt' ? 'speelt' : x.state === 'over' ? `neemt over${person(x.member) ? ` van ${person(x.member)!.name}` : ''}`
+      : x.state === 'invaller' ? `invaller (${x.sub})` : x.state === 'misschien' ? 'misschien' : x.state === 'wacht' ? 'nog geen antwoord' : answer === 'niet' ? 'kan niet' : 'open';
+    const role = x.role || 'speelt mee';
+    const name = x.state === 'invaller' ? 'Invaller' : who ? esc(who.name) + (who.id === me() ? ' (jij)' : '') : 'niemand';
+    return `<li class="plslot ${SLOT_CLASS[x.state]}" data-role="${esc(x.role)}" data-state="${x.state}" aria-label="${esc(`${role}: ${x.state === 'invaller' ? 'invaller' : who ? who.name + (who.id === me() ? ' (jij)' : '') : 'niemand'}, ${word}`)}">
+      <span class="plsr">${x.role ? roleIcon(x.role) : ''}${esc(role)}</span>
+      <span class="plsw">${who && x.state !== 'invaller' ? avatar(who, 26) : `<span class="plsnone" aria-hidden="true">${icon('people')}</span>`}<span class="plsn">${name}</span></span>
+      <span class="plsa ${SLOT_CLASS[x.state].split(' ')[0]}">${icon(SLOT_IC[x.state])} ${esc(word)}</span>
+      ${x.state === 'open' && ev && x.role && day >= today() ? `<span class="plsacts">${takeable(x, c.slots) ? `<button class="sm pri" data-a="takeover" data-id="${ev.id}" data-role="${esc(x.role)}" data-tip="Jij speelt ${esc(x.role)} op deze datum">${icon('check')} Ik neem over</button>` : ''}${ask ? `<button class="sm" data-a="findsub" data-id="${ev.id}" data-inst="${esc(x.role)}" data-tip="Een invaller voor ${esc(x.role)} vragen bij muzikanten die die dag vrij zijn">${icon('users')} Invaller zoeken</button>` : ''}${may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}" data-tip="Een uitnodigingslink voor iemand die je kent: invaller voor alleen deze datum">${icon('link')} Iemand uitnodigen</button>` : ''}</span>` : ''}
     </li>`;
   }).join('');
-  const short = plan.required.filter(role => { const r = norm(role); return !plan.members.some(m => m.roles.some(x => norm(x) === r) && ans(m.id) === 'kan') }).length;
-  return `<ul class="plslots" aria-label="Bezetting: ${short ? `${short} van de ${plan.required.length} rollen nog niet gedekt` : 'alle rollen gedekt'}">${slots}</ul>`;
+  const short = c.missing.length;
+  return `<ul class="plslots" aria-label="Bezetting: ${short ? `${short} van de ${c.slots.length} partijen nog niet gespeeld` : 'elke partij gespeeld'}">${slots}</ul>
+    ${editBtn || ev?.lineup_own ? `<p class="plslotsf small">${ev?.lineup_own ? '<span class="plown">Eigen bezetting voor deze datum.</span> ' : ''}${editBtn}</p>` : ''}`;
+}
+/** Ik neem over: an open part I play (one of my roles), while I play no other part that date. */
+function takeable(x: SlotState, slots: SlotState[]): boolean {
+  const mine = plan.members.find(m => m.id === me());
+  if (!mine || !may('muziek') || x.member === me()) return false;
+  if (slots.some(s => PLAYED.has(s.state) && (s.by ?? s.member) === me())) return false;
+  return (mine.all_roles ?? mine.roles).some(r => meets(x.role, r));
+}
+/** Ik neem over (K47 step 3): this date's line-up puts me on the part, and my answer becomes Kan. */
+async function takeOver(e: Ev, role: string) {
+  const r = await api<{ lineup: Slot[]; lineup_own: boolean }>('POST', `/api/planner/events/${e.id}/lineup/take`, { role });
+  if (!r.ok) { toast(r.status === 409 ? 'Die partij is niet meer open.' : 'Dat lukte niet.', 4000, 'shake'); return }
+  e.lineup = r.j.lineup; e.lineup_own = r.j.lineup_own;
+  { const k = key(me(), e.day, e.part as Part); answers.set(k, 'kan'); confirmed.set(k, Math.floor(nowMs() / 1000)); autos.delete(k) }
+  toast(`Jij speelt ${role} op ${fmtDay(e.day, { weekday: 'long', day: 'numeric', month: 'long' })}.`, 3500, 'nod');
+  drawAll(); if (openDay) drawDay(); drawKom();
+}
+/** Iemand uitnodigen: an invaller link for this date and part only. */
+function inviteForDate(b: HTMLElement, e: Ev, role: string) {
+  offerTrial(b, '', 0, { event: e.id, role, day: e.day, kind: e.kind });
 }
 /** On the event card: who has not answered yet, as faces, with Herinner
  *  for whoever may edit the event (once a day per day part). */
-function waitLine(open: QMember[], e: Ev, may: boolean) {
+function waitLine(open: QMember[], e: Ev, allowed: boolean) {
   const others = open.filter(m => m.id !== me());
-  return `<div class="plwait"><span class="plwaitf">${avatarStack(others, 22, 6)}</span><span class="small"><b>${others.length}</b> ${others.length === 1 ? 'heeft' : 'hebben'} nog niet geantwoord</span>${reminderButton(e.id, false, may)}</div>`;
+  return `<div class="plwait"><span class="plwaitf">${avatarStack(others, 22, 6)}</span><span class="small"><b>${others.length}</b> ${others.length === 1 ? 'heeft' : 'hebben'} nog niet geantwoord</span>${reminderButton(e.id, false, allowed)}</div>`;
+}
+/** Who comes, per answer: faces and names (the day sheet's Wie kan er?, also on the afspraak page). */
+function whoHtml(day: string, part: Part) {
+  const c = cov(day, part);
+  return `<dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? 'Nog geen antwoord' : ANSWER_NL[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(m => `<span class="pname" data-tip="${esc(m.name)}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}${m.id === me() ? ' (jij)' : ''}</span></span>`).join('')}</span>` : names(c.by[a], day, part)}</dd>`).join('')}</dl>`;
 }
 function partHtml(day: string, part: Part) {
   // A lid manages every event; an invaller only one they planned (edit,
   // state moves, delete: store.MayManageEvent). Zichtbaarheid and Invaller
-  // zoeken stay a lid's (tiers.go lidOnly, invalMay).
-  const lid = tier() === 'lid', manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
+  // zoeken stay a lid's (tierrules.go beheer, invalMay).
+  const lid = may('beheer'), manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
   const c = cov(day, part), mine = answers.get(key(me(), day, part));
   const status = c.green
-    ? `<p class="plok">${icon('check')} ${plan.required.length ? 'Compleet: alle vereiste rollen gedekt.' : c.replaced.length ? `Compleet: ${esc(nameList(c.replaced))} ${c.replaced.length === 1 ? 'heeft' : 'hebben'} een invaller.` : 'Compleet: iedereen kan.'}</p>`
-    : plan.required.length
+    ? `<p class="plok">${icon('check')} Compleet: elke partij wordt gespeeld.</p>`
+    : c.slots.length
       ? `<p class="small">Mist: <b>${esc(c.missing.join(', '))}</b>${c.maybeCovers.length ? ` (misschien wel: ${esc(c.maybeCovers.join(', '))})` : ''}</p>`
-      : `<p class="small">${c.can} van ${c.total} kunnen${c.absent.length ? ` · nog niet rond: <b>${esc(nameList(c.absent))}</b>` : ''}.</p>`;
+      : `<p class="small">${c.can} van ${c.total} kunnen.</p>`;
   const question = day >= today() && !deleting && c.by.geen.some(m => m.id !== me())
     ? eventsOf(day, part).find(e => e.state !== 'geschrapt') : undefined;
   const evs = eventsOf(day, part).map(e => deleting?.id === e.id ? `<div class="plev" role="status" data-ev="${e.id}">
@@ -512,7 +567,7 @@ function partHtml(day: string, part: Part) {
     <p>Over 10 seconden verwijderen we ook de agenda en aanmeldingen. Sluit je dit paneel, dan blijft alles staan.</p>
     <button class="pri" data-a="undoDel">${icon('undo')} Ongedaan maken</button></div>` : editing?.ev.id === e.id ? formHtml() : `
     <div class="plev ev-${e.kind} st-${e.state}" data-ev="${e.id}">
-      <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <a class="plpermalink" href="${eventPath(e.day,e.id)}" data-tip="Link naar deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''} ${offBadge('ev', e.id)}</div>
+      <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <a class="plpermalink" href="${afspraakPath(e.id)}" data-tip="De pagina van deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''} ${offBadge('ev', e.id)}</div>
       ${manage(e) && !decideFirst(e) ? `<div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>` : ''}
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
       ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
@@ -523,8 +578,8 @@ function partHtml(day: string, part: Part) {
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.day, e.part, e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="/band/bandpagina#boekbaar">Afspraken van de avond</a></div>` : ''}
-      ${e.kind === 'repetitie' && tier()==='lid' ? `<a class="small plroom" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
-      <div class="plactions"><a class="btn sm pri" data-session="${e.id}" href="/opnames/sessie/${nightKey(e.day,e.part,e.id)}?deel=plan">${icon('list')} Sessie openen</a>${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="Meer: ${manage(e) ? 'bewerken, ' : ''}${e.kind === 'optreden' ? 'draaiboek, ' : ''}overleg${lid ? ', zichtbaarheid' : ''}${manage(e) ? ', verwijderen' : ''}">${icon('dots')}<span class="plhide"> Meer</span></button></div>
+      ${e.kind === 'repetitie' && may('oefenruimte') ? `<a class="small plroom" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
+      <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="Eén pagina voor deze ${e.kind}: Kom je?, ${e.kind === 'optreden' ? 'setlijst, draaiboek' : 'programma, wat we nodig hebben'}, opnames en overleg">${icon('list')} Afspraak openen</a>${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="Meer: ${manage(e) ? 'bewerken, ' : ''}${e.kind === 'optreden' ? 'draaiboek, ' : ''}overleg${lid ? ', zichtbaarheid' : ''}${manage(e) ? ', verwijderen' : ''}">${icon('dots')}<span class="plhide"> Meer</span></button></div>
       <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>` : ''}</div>
       <div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
     </div>`).join('');
@@ -538,13 +593,13 @@ function partHtml(day: string, part: Part) {
     ${evs}
     <h4 class="plwhoh">Wie kan er?</h4>
     ${eventsOf(day, part).some(e => e.state !== 'geschrapt') ? '' : slotStrip(day, part)}
-    <dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? 'Nog geen antwoord' : ANSWER_NL[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(m => `<span class="pname" data-tip="${esc(m.name)}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}${m.id === me() ? ' (jij)' : ''}</span></span>`).join('')}</span>` : names(c.by[a], day, part)}</dd>`).join('')}</dl>
+    ${whoHtml(day, part)}
     ${editing && !editing.ev.id && editing.ev.part === part ? formHtml() : `<button class="sm" data-a="plan" data-tip="Een repetitie of optreden op deze ${part} zetten; iedereen ziet het, ook in de agenda-link">${icon('plus')} Plannen</button>`}
   </section>`;
 }
 /** A voorstel or optie this person may decide on: its Bevestigen sits on top of the day sheet (U51). */
 const decideFirst = (e: Ev) => (e.state === 'voorstel' || e.state === 'optie') && deleting?.id !== e.id && editing?.ev.id !== e.id
-  && (tier() === 'lid' || (tier() === 'invaller' && !!e.creator && e.creator === me()));
+  && (may('beheer') || (tier() === 'invaller' && !!e.creator && e.creator === me()));
 /** "4 kunnen · 1 misschien · 1 open": the answers for the decision, in words. */
 function decideCounts(c: ReturnType<typeof cov>) {
   return [c.can ? `${c.can} ${c.can === 1 ? 'kan' : 'kunnen'}` : '', c.maybe ? `${c.maybe} misschien` : '', c.no ? `${c.no} kan niet` : '', c.open ? `${c.open} open` : ''].filter(Boolean).join(' · ') || 'nog niemand geantwoord';
@@ -555,7 +610,7 @@ function decideHtml(d: string) {
     const c = cov(d, e.part as Part);
     return `<section class="pldecide st-${e.state}" data-decide="${e.id}" aria-label="Beslissen: ${esc(KIND_NL[e.kind])} ${esc(STATE_NL[e.state].toLowerCase())}">
       <div class="pldh"><span class="plst st-${e.state}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <b>${KIND_NL[e.kind]}</b>${e.start ? ` ${esc(e.start)}` : ''} <span class="small">${esc(PART_NL[e.part as Part].toLowerCase())}${e.place ? ' · ' + esc(e.place) : ''}</span></div>
-      <p class="pldc"><b>${esc(decideCounts(c))}</b>${plan.required.length ? ` <span class="small">${c.green ? '· alle rollen gedekt' : '· mist: ' + esc(c.missing.join(', '))}</span>` : ''}</p>
+      <p class="pldc"><b>${esc(decideCounts(c))}</b>${c.slots.length ? ` <span class="small">${c.green ? '· elke partij gespeeld' : '· mist: ' + esc(c.missing.join(', '))}</span>` : ''}</p>
       <div class="row plmoves" role="group" aria-label="Status">${[...MOVES[e.state]].sort((a, b) => +(b[0] === 'bevestigd') - +(a[0] === 'bevestigd')).map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
     </section>`;
   }).join('');
@@ -565,7 +620,7 @@ function myAutoHtml(day: string, part: Part) {
   const a = autos.get(key(me(), day, part));
   if (!a?.busy?.length) return '';
   return a.auto
-    ? `<p class="plautome">${icon('auto')} <span>Automatisch ingevuld: ${busyHtml(a.busy)}. De band ziet alleen de bandnaam${a.busy.some(b => b.state === 'optie') ? ' en dat het een optie is' : ''}. Kies hierboven zelf een antwoord om het te overschrijven.</span></p>`
+    ? `<p class="plautome">${icon('auto')} <span>Automatisch ingevuld: ${busyHtml(a.busy)}. Deze band ziet alleen dat je bezet bent${a.busy.some(b => b.state === 'optie') ? ' en dat het een optie is' : ''}, niet waar, tenzij je de bandnaam laat zien (<a href="/ik/privacy#pvBusy">Ik → Instellingen → Privacy</a>). Kies hierboven zelf een antwoord om het te overschrijven.</span></p>`
     : `<p class="plautome ov">${icon('pencil')} <span>Je hebt het automatische antwoord overschreven (${busyHtml(a.busy).replace('Bezet', 'bezet')}). <button class="sm" data-ans="" data-tip="Je eigen antwoord wissen; dan geldt weer wat uit je andere band komt">Automatisch terugzetten</button></span></p>`;
 }
 function formHtml() {
@@ -594,7 +649,7 @@ function komEvent(d: string): Ev | undefined {
   return evs.find(e => e.id === target) ?? live.find(e => !answers.has(key(me(), d, e.part))) ?? live[0] ?? evs[0];
 }
 /** Who may move an event's state (store.MayManageEvent): a lid, or the invaller who planned it. */
-const mayManage = (e: Ev) => tier() === 'lid' || (tier() === 'invaller' && !!e.creator && e.creator === me());
+const mayManage = (e: Ev) => may('beheer') || (tier() === 'invaller' && !!e.creator && e.creator === me());
 /** A voorstel keeps Bevestigen in the bar for whoever may confirm (band leader's decision, 19 Dec 2026). */
 const komConfirm = (e: Ev) => e.state === 'voorstel' && mayManage(e) && !editing && deleting?.id !== e.id;
 /** Kom je? asks only a member, for an appointment that still goes ahead, from today on. */
@@ -610,7 +665,7 @@ function komHtml(e: Ev, ask: boolean) {
     ${ask ? `<div class="plkans">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}" aria-pressed="${mine === a}"${mine === a ? ' data-tip="Nog eens tikken wist je antwoord"' : ''}>${icon(ANSWER_IC[a])} ${ANSWER_NL[a]}</button>`).join('')}</div>` : ''}
     ${ask && mine ? nextHtml(e.day) : ''}
     ${komConfirm(e) ? `<button type="button" class="pri plkconf" data-a="state" data-to="bevestigd" data-id="${e.id}" data-tip="Het gaat door">${icon('check')} Bevestigen</button>` : ''}
-    ${e.state !== 'geschrapt' ? `<p class="plkc small"><b>${esc(decideCounts(c))}</b>${plan.required.length ? ` · ${c.green ? 'alle rollen gedekt' : 'mist: ' + esc(c.missing.join(', '))}` : ''}</p>` : ''}
+    ${e.state !== 'geschrapt' ? `<p class="plkc small"><b>${esc(decideCounts(c))}</b>${c.slots.length ? ` · ${c.green ? 'elke partij gespeeld' : 'mist: ' + esc(c.missing.join(', '))}` : ''}</p>` : ''}
   </div>`;
 }
 /** After an answer, while other days still ask: "Volgende: za 26 ›" (it
@@ -624,15 +679,15 @@ function nextHtml(d: string) {
 /** Everything that manages the day's appointments, grouped by step, for the ⋯
  *  sheet. The same rules as the inline buttons (who may manage which event). */
 function manageItems(d: string): CtxItem[] {
-  const lid = tier() === 'lid', manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
+  const lid = may('beheer'), manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
   const evs = eventsOf(d).filter(e => deleting?.id !== e.id && editing?.ev.id !== e.id);
   const out: CtxItem[] = [];
   for (const e of evs) {
-    const may = manage(e), c = cov(d, e.part);
+    const canManage = manage(e), c = cov(d, e.part);
     const group = (head: string, items: CtxItem[]) => { if (items.length) out.push({ label: evs.length > 1 ? `${head} · ${KIND_NL[e.kind].toLowerCase()} ${e.start || e.part}` : head }, ...items) };
     // Bevestigen of the bar's voorstel is in the bar itself, not twice.
     const shown = komConfirm(e) && komEvent(d)?.id === e.id;
-    group('Status', may ? [...MOVES[e.state]].filter(([to]) => !(shown && to === 'bevestigd')).sort((a, b) => +(b[0] === 'bevestigd') - +(a[0] === 'bevestigd')).map(([to, l, tip]): CtxItem => ({
+    group('Status', canManage ? [...MOVES[e.state]].filter(([to]) => !(shown && to === 'bevestigd')).sort((a, b) => +(b[0] === 'bevestigd') - +(a[0] === 'bevestigd')).map(([to, l, tip]): CtxItem => ({
       label: l, hint: tip, icon: STATE_IC[to], danger: to === 'geschrapt',
       run: () => {
         const sure = e.kind === 'optreden' && e.state === 'bevestigd' ? (to === 'optie' ? 'Terug naar optie en taken wissen?' : 'Ook taken schrappen?') : to === 'geschrapt' ? 'Echt schrappen?' : '';
@@ -645,12 +700,12 @@ function manageItems(d: string): CtxItem[] {
     if (invalFor(e, today())) people.push({ label: 'Invaller zoeken', hint: needRoles(c).length ? `Voor ${needRoles(c).join(', ')}` : 'Bij muzikanten die die dag vrij zijn', icon: 'users', run: () => openInval(e.id, needRoles(c)) });
     group('Mensen', people);
     const arrange: CtxItem[] = [];
-    if (e.kind === 'repetitie' && lid) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`/band/pot?dag=${e.day}&start=${encodeURIComponent(e.start || '')}&event=${e.id}#potRooms`) });
+    if (e.kind === 'repetitie' && may('oefenruimte')) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`/band/pot?dag=${e.day}&start=${encodeURIComponent(e.start || '')}&event=${e.id}#potRooms`) });
     if (e.kind === 'optreden') arrange.push({ label: 'Draaiboek', hint: 'Tijden, adres, contact; af te drukken', icon: 'list', run: () => openDaySheet(e) });
     arrange.push({ label: 'Overleg', icon: 'chat', run: () => void discuss('event', e.id, e.kind + ' · ' + e.day) });
     if (lid) arrange.push({ label: 'Zichtbaarheid', hint: 'Aanhang, scene, aanmeldingen', icon: 'globe', run: () => nav(`/scene/${e.id}`) });
     group('Regelen', arrange);
-    group('Beheren', may ? [
+    group('Beheren', canManage ? [
       { label: 'Bewerken', icon: 'pencil', run: () => { editing = { ev: { ...e } }; drawDay() } },
       { label: 'Verwijderen', icon: 'x', danger: true, run: () => confirmSheet(e.kind === 'optreden' && e.state === 'bevestigd' ? 'Ook taken en aanmeldingen wissen?' : 'Ook agenda en aanmeldingen wissen?', 'Verwijderen', () => startDelete(e)) },
     ] : []);
@@ -734,7 +789,7 @@ async function loadSetlists() {
 }
 async function loadLearn() {
   learn = null;
-  if (!app.me || (tier() !== 'lid' && tier() !== 'invaller')) return;
+  if (!app.me || (!may('beheer') && tier() !== 'invaller')) return;
   const r = await api<Learn>('GET', '/api/leerlijst', undefined, true); // 404: no list
   if (r.ok) learn = r.j;
 }
@@ -809,8 +864,8 @@ function drawFeed() {
 // ---------- view ----------
 function drawAll() {
   if (!app.me) {
-    $('plHead').innerHTML = '<h2>Planner</h2>';
-    $('plGrid').innerHTML = '<div class="lempty" style="grid-column:1/-1"><akkoord-mascot follow></akkoord-mascot><p>De planner is van de band. Meld je aan met een uitnodiging (Band).</p></div>';
+    $('plHead').innerHTML = `<h2>${t('rail.planner')}</h2>`;
+    $('plGrid').innerHTML = '<div class="lempty" style="grid-column:1/-1"><akkoord-mascot follow></akkoord-mascot><p>De agenda is van de band. Meld je aan met een uitnodiging (Band).</p></div>';
     $('plLegend').hidden = true;
     return;
   }
@@ -888,7 +943,7 @@ export function initPlanner() {
       : mouse()
       ? 'Klik een dagdeel om je antwoord te wisselen: leeg, kan, misschien, kan niet, weer leeg (rechtsklik: terug naar het vorige; met het toetsenbord: pijltjes en spatie); klik de datum voor details en plannen. Rechtsklik op de geselecteerde dag of Esc sluit hem.'
       : 'Tik een dagdeel om je antwoord te wisselen: leeg, kan, misschien, kan niet, weer leeg. Een tik te veel? Tik nog eens tot het klopt. Tik de datum voor details en plannen; het kruisje sluit de dag weer.'}</p>
-    <p class="plfeed">${icon('calendar')} Afspraken in je eigen agenda-app: <a href="/ik/agenda">Ik → Agenda</a> (al je bands in één link). <button class="sm" data-a="feed" data-tip="Een geheime agenda-link voor de hele band, apart van je eigen link"${tier() === 'lid' ? '' : ' hidden'}>Link voor deze band</button></p></details>`;
+    <p class="plfeed">${icon('calendar')} Afspraken in je eigen agenda-app: <a href="/ik/agenda">Ik → Agenda</a> (al je bands in één link). <button class="sm" data-a="feed" data-tip="Een geheime agenda-link voor de hele band, apart van je eigen link"${may('bandagenda') ? '' : ' hidden'}>Link voor deze band</button></p></details>`;
   $('plLegend').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-a=feed]')) openFeed() });
   $('plHead').addEventListener('toggle', e => {
     const d = e.target as HTMLDetailsElement;
@@ -908,8 +963,7 @@ export function initPlanner() {
     if (ad) { jumpToAsk(ad); return }
     const gd = t.closest<HTMLElement>('[data-goday]')?.dataset.goday;
     if (gd) { if (gd.slice(0, 7) !== month) { go(gd.slice(0, 7)); setTimeout(() => openDayPanel(gd), 0) } else openDayPanel(gd); return }
-    const req = t.closest<HTMLElement>('[data-req]')?.dataset.req;
-    if (req && tier() === 'lid') saveRequired(plan.required.includes(req) ? plan.required.filter(r => r !== req) : [...plan.required, req]);
+    if (a === 'bandlineup') void openBandLineup();
   });
   $('plGrid').addEventListener('click', e => {
     const t = e.target as HTMLElement, day = t.closest<HTMLElement>('[data-day]')?.dataset.day;
@@ -966,6 +1020,9 @@ function dayClick(e: MouseEvent) {
       if (moreOpen.has(id)) box?.querySelector<HTMLElement>('button,a')?.focus();
     } break;
     case 'findsub': openInval(+b.dataset.id!, [b.dataset.inst!]); break;
+    case 'lineup': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void openEventLineup(x) } break;
+    case 'takeover': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void takeOver(x, b.dataset.role!) } break;
+    case 'invitedate': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) inviteForDate(b, x, b.dataset.role!) } break;
     case 'nextask': void goNextAsk({ day: b.dataset.day!, event: +(b.dataset.ev ?? 0) || undefined }); break;
     case 'undoDel': toast('De afspraak blijft staan.'); break;
     case 'plan': editing = { ev: { kind: 'repetitie', state: 'bevestigd', part: b.closest<HTMLElement>('[data-part]')!.dataset.part as Part } }; drawDay(); break;
@@ -1028,4 +1085,60 @@ function bindLive() {
     if (!$('vPlan').classList.contains('active') || editing) return;
     await load(); drawAll();
   });
+}
+
+// ---------- the afspraak page (K47, UX §4ar): this day sheet's Kom je? for one appointment ----------
+// The page reuses the day sheet's own parts (komHtml, slotStrip, whoHtml, the
+// Invaller zoeken slot) and its calls (setAnswer, moveEvent), so the answer
+// has one implementation and one place. Management (status, Herinner,
+// Bewerken) stays in the Planner's day sheet; the page links there.
+let komHost: HTMLElement | null = null, komId = 0, komLoaded = false;
+/** Mount Kom je?, the role slots and who comes for appointment id in host. */
+export async function mountKom(host: HTMLElement, id: number, day: string) {
+  komHost = host; komId = id; komLoaded = false;
+  host.onclick = komClick; host.onsubmit = null;
+  if (day.slice(0, 7) !== month) { month = day.slice(0, 7); openDay = null }
+  drawKom();
+  await refreshKom();
+}
+/** Reload the month and redraw (a live change, or back on the tab). */
+export async function refreshKom() {
+  if (!komHost?.isConnected || !app.me) return;
+  await Promise.all([load(), loadLearn(), loadSetlists()]);
+  komLoaded = true; drawKom();
+}
+function drawKom() {
+  const host = komHost, e = plan.events.find(x => x.id === komId);
+  if (!host?.isConnected) return;
+  // Before the month loads: a placeholder; an appointment the planner does not show (aanhang): nothing.
+  if (!e) { host.hidden = komLoaded; host.innerHTML = komLoaded ? '' : '<p class="small">Laden…</p>'; return }
+  host.hidden = false;
+  const c = cov(e.day, e.part), live = e.state !== 'geschrapt';
+  host.innerHTML = `${komHtml(e, komAsks(e))}
+    ${learnLine(e)}
+    ${live ? slotStrip(e.day, e.part, e) : ''}
+    <h4 class="plwhoh">Wie kan er?</h4>${whoHtml(e.day, e.part)}
+    ${invalFor(e, today()) ? invalSlot(e.id, needRoles(c)) : ''}`;
+  fillInval(host);
+}
+function komClick(ev: MouseEvent) {
+  const t = ev.target as HTMLElement, e = plan.events.find(x => x.id === komId);
+  if (!e || t.closest('[data-inval]')) return;
+  const ans = t.closest<HTMLElement>('.plkom [data-ans]');
+  if (ans) {
+    const a = ans.dataset.ans as Answer;
+    void setAnswer(e.day, e.part, answers.get(key(me(), e.day, e.part)) === a ? undefined : a).then(drawKom);
+    drawKom(); komHost?.querySelector<HTMLElement>(`.plkom [data-ans="${a}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  const b = t.closest<HTMLElement>('[data-a]');
+  switch (b?.dataset.a) {
+    case 'state': void moveEvent(e, b.dataset.to as EvState).then(drawKom); break;
+    case 'findsub': openInval(e.id, [b.dataset.inst!]); drawKom(); break;
+    case 'lineup': void openEventLineup(e); break;
+    case 'takeover': void takeOver(e, b.dataset.role!); break;
+    case 'invitedate': inviteForDate(b, e, b.dataset.role!); break;
+    // The day sheet's Volgende (another day that asks) opens that day's own page.
+    case 'nextask': nav(b.dataset.ev ? afspraakPath(+b.dataset.ev) : eventPath(b.dataset.day)); break;
+  }
 }

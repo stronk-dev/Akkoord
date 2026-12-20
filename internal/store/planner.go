@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -56,8 +58,8 @@ type Availability struct {
 // Only the band and the state cross bands, never the event (no title, kind,
 // place, time or setlist).
 type Busy struct {
-	Band   int64   `json:"band"`
-	Name   string  `json:"name"`
+	Band   int64   `json:"band,omitempty"` // 0 and no name: only "bezet" (withAuto)
+	Name   string  `json:"name,omitempty"`
 	State  string  `json:"state"` // optie | bevestigd
 	Badges []Badge `json:"badges,omitempty"`
 }
@@ -96,6 +98,10 @@ type Event struct {
 	Details *GigDetails `json:"details,omitempty"`
 	// Mediated: the mediated evening (mediation.go) this gig came from.
 	Mediated int64 `json:"mediated,omitempty"`
+	// Lineup: who plays this date (eventlineup.go); LineupOwn: the date
+	// has its own copy instead of following the standing line-up.
+	Lineup    []LineupSlot `json:"lineup,omitempty"`
+	LineupOwn bool         `json:"lineup_own,omitempty"`
 	// Asked: the band's invallers asked to play this event; Subs: the
 	// instruments of substitutes found for it (asked.go). Planner only.
 	Asked []int64  `json:"asked,omitempty"`
@@ -145,8 +151,12 @@ func autoAnswer(kind, state string) string {
 
 // Planner is everything the planner view needs for a date range.
 type Planner struct {
-	Members      []PlanMember   `json:"members"`
-	Required     []string       `json:"required"`
+	Members  []PlanMember `json:"members"`
+	Required []string     `json:"required"` // the standing line-up's parts when saved (former Vereist)
+	// Lineup: the band's standing line-up (eventlineup.go); LineupSet: the
+	// band saved one (false: every lid on their usual role).
+	Lineup       []LineupSlot   `json:"lineup"`
+	LineupSet    bool           `json:"lineup_set"`
 	Availability []Availability `json:"availability"`
 	Events       []Event        `json:"events"`
 	Feed         bool           `json:"feed"`
@@ -225,8 +235,17 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 		}
 	}
 	rows.Close()
-	if p.Required, err = column(ctx, s.DB, `SELECT role FROM required_roles WHERE workspace_id = ? ORDER BY role`, ws); err != nil {
+	if p.Lineup, p.LineupSet, err = s.BandLineup(ctx, ws); err != nil {
 		return p, err
+	}
+	p.Required = []string{}
+	if p.LineupSet {
+		for _, sl := range p.Lineup {
+			if sl.Role != "" && !slices.ContainsFunc(p.Required, func(x string) bool { return strings.EqualFold(x, sl.Role) }) {
+				p.Required = append(p.Required, sl.Role)
+			}
+		}
+		sort.Strings(p.Required)
 	}
 	rows, err = s.DB.QueryContext(ctx, `SELECT a.member_id, a.day, a.part, a.answer, a.updated_at, a.confirmed_at, a.set_ms FROM availability a JOIN members m ON m.id = a.member_id
 		WHERE a.workspace_id = ? AND m.workspace_id = a.workspace_id AND m.removed_at IS NULL AND a.day BETWEEN ? AND ? ORDER BY a.day, a.part, a.member_id`, ws, from, to)
@@ -242,7 +261,7 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 		p.Availability = append(p.Availability, a)
 	}
 	rows.Close()
-	if p.Availability, err = s.withAuto(ctx, ws, from, to, p.Availability, p.Now); err != nil {
+	if p.Availability, err = s.withAuto(ctx, ws, m.ID, from, to, p.Availability, p.Now); err != nil {
 		return p, err
 	}
 	if p.Events, err = s.events(ctx, `e.workspace_id = ? AND e.day BETWEEN ? AND ?`, ws, from, to); err != nil {
@@ -252,12 +271,18 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	for _, e := range p.Events {
 		ids = append(ids, e.ID)
 	}
+	lineups, own, err := s.EventLineups(ctx, ws, ids)
+	if err != nil {
+		return p, err
+	}
 	asks, err := s.eventAsks(ctx, ws, ids)
 	if err != nil {
 		return p, err
 	}
 	for i := range p.Events {
-		p.Events[i].Asked, p.Events[i].Subs = asks.asked[p.Events[i].ID], asks.subs[p.Events[i].ID]
+		id := p.Events[i].ID
+		p.Events[i].Lineup, p.Events[i].LineupOwn = lineups[id], own[id]
+		p.Events[i].Asked, p.Events[i].Subs = asks.asked[id], asks.subs[id]
 	}
 	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM calendar_feeds WHERE workspace_id = ?)`, ws).Scan(&p.Feed); err != nil {
 		return p, err
@@ -529,9 +554,14 @@ func (s *Store) replaceRoles(ctx context.Context, del, ins string, key int64, ro
 	return tx.Commit()
 }
 
+// SetRequiredRoles: the former Vereist, now a standing line-up of these
+// parts with their usual players (none: back to the automatic line-up).
 func (s *Store) SetRequiredRoles(ctx context.Context, ws int64, roles []string) error {
-	return s.replaceRoles(ctx, `DELETE FROM required_roles WHERE workspace_id = ?`,
-		`INSERT OR IGNORE INTO required_roles(workspace_id, role) VALUES (?,?)`, ws, roles)
+	slots, err := s.LineupFromRoles(ctx, ws, roles)
+	if err != nil {
+		return err
+	}
+	return s.SetBandLineup(ctx, ws, slots)
 }
 
 // ---------- events ----------
@@ -721,15 +751,19 @@ func (s localCells) linkedBands(ctx context.Context, ws int64) ([]int64, error) 
 }
 
 // A booking stripped of event details before it can cross bands. Since
-// and Answer let the receiving planner apply its own override rules.
+// and Answer let the receiving planner apply its own override rules. Named:
+// the musician lets their other bands see this band's name (members.
+// busy_named, band leader's decision of 20 Dec 2026); otherwise the other
+// band sees only "bezet" (withAuto strips the band).
 type busyDay struct {
 	Busy
 	Member, Since     int64
 	Day, Part, Answer string
+	Named             bool
 }
 
 func (s localCells) busyDays(ctx context.Context, ws int64, from, to string) ([]busyDay, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, e.day, e.part, e.kind, e.state, e.state_at, w.id, w.name
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, e.day, e.part, e.kind, e.state, e.state_at, w.id, w.name, o.busy_named
 		FROM members m
 		JOIN members o ON o.account_id = m.account_id AND o.workspace_id != m.workspace_id AND o.removed_at IS NULL AND o.tier IN ('lid', 'invaller')
 		JOIN events e ON e.workspace_id = o.workspace_id AND e.state IN ('optie', 'bevestigd') AND e.day BETWEEN ? AND ?
@@ -746,7 +780,7 @@ func (s localCells) busyDays(ctx context.Context, ws int64, from, to string) ([]
 	for rows.Next() {
 		var d busyDay
 		var kind string
-		if err := rows.Scan(&d.Member, &d.Day, &d.Part, &kind, &d.State, &d.Since, &d.Band, &d.Name); err != nil {
+		if err := rows.Scan(&d.Member, &d.Day, &d.Part, &kind, &d.State, &d.Since, &d.Band, &d.Name, &d.Named); err != nil {
 			return nil, err
 		}
 		d.Answer = autoAnswer(kind, d.State)
@@ -772,10 +806,21 @@ func (s localCells) busyDays(ctx context.Context, ws int64, from, to string) ([]
 // (kan niet over misschien). A hand answer given after that booking wins
 // (an override); an older one is hidden behind the automatic answer.
 // Nothing is stored, so releasing or cancelling a booking lifts it at once.
-func (s *Store) withAuto(ctx context.Context, ws int64, from, to string, hand []Availability, nowMs int64) ([]Availability, error) {
+//
+// Who sees which band (band leader, 20 Dec 2026): the viewer sees the names
+// of their own other bands; for anyone else a booking shows only "bezet"
+// (no band id, name or badges) unless that musician switched on showing
+// this band's name (Ik → Instellingen → Privacy). Hidden bookings fold into
+// one "bezet".
+func (s *Store) withAuto(ctx context.Context, ws, viewer int64, from, to string, hand []Availability, nowMs int64) ([]Availability, error) {
 	days, err := s.cells().busyDays(ctx, ws, from, to)
 	if err != nil {
 		return nil, err
+	}
+	for i := range days {
+		if days[i].Member != viewer && !days[i].Named {
+			days[i].Busy = Busy{State: days[i].State}
+		}
 	}
 	type slot struct {
 		member    int64
@@ -929,17 +974,16 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 	if err := mergeMemberTx(ctx, tx, from, into); err != nil {
 		return err
 	}
+	// Only the band seat merges (band leader, 20 Dec 2026): lids never move
+	// an account. The other account stays its owner's, with its card,
+	// recordings, gesprekken and logins, also when it is left without a band.
 	return tx.Commit()
 }
 
 // mergeMemberTx moves everything of member from (same band) to member into
-// and deletes from. When from's account is left without a band, it goes too
-// (with its devices); its personal collecties move to into's account.
+// and deletes from. The accounts stay (linkTx folds a whole account only
+// with the person's own proof or the admin's CLI).
 func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
-	var fromAcct, intoAcct sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT (SELECT account_id FROM members WHERE id = ?), (SELECT account_id FROM members WHERE id = ?)`, from, into).Scan(&fromAcct, &intoAcct); err != nil {
-		return err
-	}
 	for _, q := range []string{
 		// Deletion cascades to source sessions and pairing links. Never transfer logins.
 		`UPDATE invites SET created_by = ?2 WHERE created_by = ?1`,
@@ -1036,23 +1080,6 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {
 			return err
-		}
-	}
-	if fromAcct.Valid && fromAcct.Int64 != intoAcct.Int64 {
-		var left bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, fromAcct.Int64).Scan(&left); err != nil {
-			return err
-		}
-		if !left {
-			if _, err := tx.ExecContext(ctx, `UPDATE voicing_sheets SET owner_account = ? WHERE owner_account = ?`, intoAcct.Int64, fromAcct.Int64); err != nil {
-				return err
-			}
-			if err := moveOwnerTx(ctx, tx, fromAcct.Int64, intoAcct.Int64); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, fromAcct.Int64); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

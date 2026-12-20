@@ -4,7 +4,7 @@
 // switcher next to the title, Nieuwe versie, Maak dit de bandversie, Oude
 // versies and Samenvoegen als versies live here; songs.ts opens and saves.
 
-import { $, esc, api, toast, undoToast, menu, inspector, closeInspector, modal, arm, load, store, tier, band as bandSlug, type CtxItem } from './core.ts';
+import { $, esc, api, toast, undoToast, menu, inspector, closeInspector, modal, arm, load, store, band as bandSlug, type CtxItem, may } from './core.ts';
 import { icon } from './icons.ts';
 import { dupeGroups, dupeKey, type DupeGroup } from './dupes.ts';
 import { verb } from './touch.ts';
@@ -134,7 +134,7 @@ export async function forkVersion() {
     if (u.status === 403) u = await api('PATCH', `/api/songs/${c.id}/versions/${made.id}`, { old: true });
     if (!u.ok) { toast('Ongedaan maken lukte niet.', 5000, 'shake'); return }
     await host.refresh(); await host.open(c.id, c.v);
-    toast(u.status === 200 && tier() === 'lid' ? 'Ongedaan gemaakt.' : 'Ongedaan gemaakt: de versie staat onder Oude versies.', 4000, 'nod');
+    toast(u.status === 200 && may('beheer') ? 'Ongedaan gemaakt.' : 'Ongedaan gemaakt: de versie staat onder Oude versies.', 4000, 'nod');
   });
 }
 
@@ -173,7 +173,7 @@ export async function versionsPanel() {
       <span class="vm">${shown?.id === v.id ? '' : `<button class="sm" data-va="open">${icon('eye')} Bekijken</button>`}
         ${v.band ? '' : `<button class="sm" data-va="band">${icon('check')} Maak dit de bandversie</button>`}
         <button class="sm" data-va="rename">${icon('pencil')} Hernoemen</button>
-        ${v.band ? '' : v.old ? `<button class="sm" data-va="back">${icon('undo')} Terughalen</button>${tier() === 'lid' ? `<button class="sm" data-va="del">${icon('x')} Verwijderen</button>` : ''}` : `<button class="sm" data-va="old">${icon('archive')} Naar oude versies</button>`}</span></li>`;
+        ${v.band ? '' : v.old ? `<button class="sm" data-va="back">${icon('undo')} Terughalen</button>${may('beheer') ? `<button class="sm" data-va="del">${icon('x')} Verwijderen</button>` : ''}` : `<button class="sm" data-va="old">${icon('archive')} Naar oude versies</button>`}</span></li>`;
     const live = liveVersions(), old = oldVersions(), merges = (vl?.merges ?? []).filter(m => m.undoable);
     b.innerHTML = `<p class="small">Eén liedje, meerdere versies. Elke versie heeft zijn eigen tekst, grepen en geschiedenis. Opnames, Overleg, favorieten en Gespeeld horen bij het liedje en kunnen een versie noemen.</p>
       ${live.length ? `<ul class="verlist">${live.map(row).join('')}</ul>` : '<p class="small">Dit liedje heeft nog maar één versie.</p>'}

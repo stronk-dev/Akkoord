@@ -34,7 +34,7 @@ import { eventPath } from './destinations.ts';
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth, nav } from './core.ts';
+import { $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, full, dragWidth, nav, may } from './core.ts';
 import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
 import { objectHead, proxyItem, type ObjectHead } from './objectpage.ts';
@@ -913,7 +913,7 @@ function formHtml() {
     <div class="row">
       <input type="date" min="2000-01-01" max="2100-12-31" name="day" value="${esc(f.day)}" aria-label="Datum" required>
       <select name="part" aria-label="Dagdeel"><option value="">Dagdeel</option><option value="middag">Middag</option><option value="avond">Avond</option></select>
-      <select name="event" aria-label="Afspraak in de planner"><option value="0">Geen afspraak</option></select>
+      <select name="event" aria-label="Afspraak in de agenda"><option value="0">Geen afspraak</option></select>
       <select name="setlist" aria-label="Setlijst" data-tip="De setlijst die gespeeld werd: de hoofdstukken krijgen de liedjes in deze volgorde">${setOptions(undefined, 'Setlijst (of die van de afspraak)')}</select>
     </div>`;
   const stems = k === 'stem' ? `<div class="rstems"><b class="small">${many ? 'Welke partij is elk bestand? Samen worden ze één groep stemmen.' : 'Welke partij?'}</b>${files.map((x, i) => `<label class="small"><span>${esc(x.name)}</span><input name="lab${i}" maxlength="60" placeholder="bv. Bas, Drums, Zang" aria-label="Partij van ${esc(x.name)}" value="${esc(f.labels?.[i] ?? baseName(x))}"></label>`).join('')}</div>` : '';
@@ -1068,7 +1068,7 @@ function playerHtml(r: Rec) {
     // Who hears it is the ladder (ladderHtml); the menu keeps the finer choices.
     if (r.visibility === 'band' && full()) more.push(`<button class="sm" data-a="xshare" data-tip="Deze take in een gedeelde ruimte met een andere band zetten (alleen de take, nooit de bron)">${icon('space')} Delen met andere band…</button>`);
     if (r.visibility === 'band' && full() && r.event) more.push(`<a class="btn sm" href="/scene/${r.event}?take=${r.id}">Met deelnemers…</a>`);
-    if (r.visibility === 'band' && tier() === 'lid' && r.band_page) {
+    if (r.visibility === 'band' && may('beheer') && r.band_page) {
       if (r.band_page !== 'public') more.push(`<button class="sm" data-a="bppub" data-tip="Ook op de openbare bandpagina: iedereen met de link, zonder account">${icon('globe')} Openbaar op de bandpagina…</button>`);
       if (!r.release) more.push(`<button class="sm" data-a="bpdel" data-tip="Andere bands${r.band_page === 'public' ? ' en bezoekers zonder account' : ''} zien hem niet meer op jullie bandpagina">${icon('x')} Van de bandpagina halen</button>`);
     }
@@ -1090,7 +1090,7 @@ function playerHtml(r: Rec) {
         ${r.visibility === 'band' && mayLeave(r) ? `<button data-a="xshare" data-tip="In een gedeelde ruimte met een andere band zetten (eigen werk)">${icon('space')} Delen met andere band…</button>` : ''}
         ${helps ? `<button data-a="ltrack" data-tip="Naam, soort, liedje, partij en eigen werk">${icon('sliders')} Soort en liedje…</button>` : ''}
         ${r.read_only ? '' : `<button data-a="edit" data-tip="De editor: inkorten, hoofdstukken, het volume">${icon('pencil')} Bewerken</button>`}`;
-  if (song && full() && tier()==='lid') more.push(`<button class="sm" data-a="assignTake">Op leerlijst van…</button>`);
+  if (song && full() && may('beheer')) more.push(`<button class="sm" data-a="assignTake">Op leerlijst van…</button>`);
   const actions = loose ? looseActs : src ? `${edit}<button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden">${icon('download')} Downloaden</button>`
     : r.take && !full() ? '' // aanhang listens; nothing to change
     : r.take ? `${practice}${song && ch0 ? favHtml(ch0, true) : ''}
@@ -1205,7 +1205,7 @@ function ladderPlan(r: Rec, i: number): { ops: LadderOp[]; why?: string } {
   const ops: LadderOp[] = [];
   for (const [j, k] of [[1, 'aanhang'], [2, 'hub'], [3, 'bandpagina']] as const) if ((j <= i) !== stepOn(r, k)) ops.push({ k, on: j <= i });
   if (i === 4 && !r.release) ops.push({ k: 'release', on: true });
-  const lid = tier() === 'lid', mayShare = isMine(r) || lid;
+  const lid = may('beheer'), mayShare = isMine(r) || lid;
   if (ops.some(o => o.k === 'bandpagina' || o.k === 'release') && !lid) return { ops: [], why: 'Alleen een lid zet een take op de bandpagina of brengt hem uit' };
   if (!mayShare && ops.length) return { ops: [], why: 'Alleen wie de take publiceerde of een lid kan dit' };
   return { ops };
@@ -2085,7 +2085,7 @@ async function action(b: HTMLElement, a: string, i: number) {
       drawList(); drawMain(); break;
     }
     case 'practiceTake': if (takeSong(c)) void practiceLater(takeSong(c)); break;
-    case 'assignTake': if (tier()==='lid' && takeSong(c)) void assignSong(takeSong(c), songTitle(takeSong(c)) || 'Liedje'); break;
+    case 'assignTake': if (may('beheer') && takeSong(c)) void assignSong(takeSong(c), songTitle(takeSong(c)) || 'Liedje'); break;
     case 'xshare': await shareToSpace(b, c); break;
     case 'lshare': {
       // A loose recording goes to the band whole (it is one piece): publish and share in one step.
@@ -2363,7 +2363,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   let hits: Hit[] = [];
   const initialTake = compare ? all.find(h => h.r.id === compare) : null;
   let looping = '', ab: string[] = initialTake ? [key(initialTake)] : [];
-  const canRef = (h: Hit) => tier() === 'lid' && h.r.visibility === 'band' && (!!h.r.take || !!judged(h.recording, h.chapter));
+  const canRef = (h: Hit) => may('beheer') && h.r.visibility === 'band' && (!!h.r.take || !!judged(h.recording, h.chapter));
   const newest = () => [...all].sort((a, b) => b.day.localeCompare(a.day) || b.r.id - a.r.id).find(h => h.r.take && h.r.visibility === 'band');
   const dayShort = (h: Hit) => esc(fmtDay(h.r.day, { day: 'numeric', month: 'short', year: 'numeric' }));
   const at = (k: string) => hits.findIndex(h => key(h) === k);
