@@ -56,6 +56,12 @@ func Device() string { return word() + "-" + pair() + "-" + word() }
 func Band() string   { return Device() + "-" + pair() }
 func Share() string  { return Band() + "-" + word() }
 
+// Musician is a musician invite (/i/{code}, no band in it): three words and
+// three pairs, about 53 bits. It is single use, lives 14 days and is checked
+// under the public lookup limits; its shape differs from every other code, so
+// a typed one finds its page.
+func Musician() string { return Share() + "-" + pair() }
+
 // Setup is single use and needs no approver. Eight words and seven pairs
 // give more than 128 bits, even if the band name is known.
 func Setup() string {

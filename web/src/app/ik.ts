@@ -35,6 +35,7 @@ import { startDeparture } from './lineup.ts';
 import { openLogin } from './login.ts';
 import { showPrivacy, initPrivacy } from './privacy.ts';
 import { showCardEditor } from './muzikant.ts';
+import { invitePane, showInvites } from './uitnodigen.ts';
 import { showWbw } from './wbw.ts';
 import { showOwnRecordings } from './ikopnames.ts';
 import { reportProblem, dataRowsHtml, deleteRowHtml, dataRightsClick } from './datarights.ts';
@@ -52,10 +53,10 @@ import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn, spotifyLinked } f
 import { row, sub, group, jumpList, filterRows, toggleRow, reveal, settingsCss, type Group } from './settingsui.ts';
 import { openSearch } from './search.ts';
 
-export type IkTab = 'overzicht' | 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat' | 'opnames';
+export type IkTab = 'overzicht' | 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'uitnodigen' | 'wiebetaaldwat' | 'opnames';
 type Pane = Exclude<IkTab, 'account' | 'privacy' | 'profiel'>;
-const PANES: Record<Pane, string> = { overzicht: 'ikOverview', instellingen: 'ikSettings', agenda: 'ikAgenda', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw', opnames: 'ikOpnames' };
-const TITLES: Record<IkTab, () => string> = { overzicht: () => t('rail.ik'), profiel: () => t('set.gJij', { band: app.me?.workspace.name ?? '' }), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), wiebetaaldwat: () => t('ik.tabWbw'), opnames: () => t('ov.own') };
+const PANES: Record<Pane, string> = { overzicht: 'ikOverview', instellingen: 'ikSettings', agenda: 'ikAgenda', muzikantkaart: 'ikCard', uitnodigen: 'ikInvite', wiebetaaldwat: 'ikWbw', opnames: 'ikOpnames' };
+const TITLES: Record<IkTab, () => string> = { overzicht: () => t('rail.ik'), profiel: () => t('set.gJij', { band: app.me?.workspace.name ?? '' }), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite'), wiebetaaldwat: () => t('ik.tabWbw'), opnames: () => t('ov.own') };
 let tab: Pane = 'overzicht';
 /** The Instellingen groups with a URL of their own. */
 const GROUP_URL: Partial<Record<IkTab, GroupId>> = { profiel: 'jij', account: 'account', privacy: 'privacy' };
@@ -71,8 +72,10 @@ export function showIk(want: IkTab) {
   const at: GroupId | null = GROUP_URL[want] ?? null;
   let pane: Pane = at ? 'instellingen' : want as Pane;
   // Ever let in (me.home), the Muzikantkaart too (UX §4q3).
-  const allowed = (p: Pane) => app.me ? !none || p === 'instellingen' || p === 'overzicht' || p === 'opnames' || (p === 'muzikantkaart' && !!app.me.home) : p === 'instellingen';
+  // Uitnodigen (uitnodigen.ts): anyone signed in; the pane itself says when inviting is not possible yet.
+  const allowed = (p: Pane) => app.me ? !none || p === 'instellingen' || p === 'overzicht' || p === 'opnames' || ((p === 'muzikantkaart' || p === 'uitnodigen') && !!app.me.home) : p === 'instellingen';
   ownPane();
+  invitePane();
   if (!allowed(pane)) { history.replaceState(null, '', '/ik/instellingen'); pane = 'instellingen' }
   if (want === 'profiel' && app.me) unfoldProfile();
   tab = pane;
@@ -89,6 +92,7 @@ export function showIk(want: IkTab) {
   if (pane === 'instellingen') showSettings(at);
   if (pane === 'agenda') showAgenda($('ikAgenda'));
   if (pane === 'muzikantkaart') showCardEditor();
+  if (pane === 'uitnodigen') void showInvites($('ikInvite'));
   if (pane === 'wiebetaaldwat') showWbw($('ikWbw'));
   if (pane === 'opnames') void showOwnRecordings($('ikOpnames'));
 }
@@ -111,10 +115,11 @@ function ikList(o?: Overzicht): string {
   if (!app.me) return '';
   const none = app.me.tier === 'geen', s = o ? ikSums(o) : null;
   const card: SecRow = { tab: 'muzikantkaart', href: '/ik/muzikantkaart', icon: 'note', name: t('ik.tabCard'), sum: s?.muzikantkaart ?? '' };
-  const rows: SecRow[] = none ? (app.me.home ? [card] : []) : [
+  const invite: SecRow = { tab: 'uitnodigen', href: '/ik/uitnodigen', icon: 'users', name: t('ik.tabInvite'), sum: '' };
+  const rows: SecRow[] = none ? (app.me.home ? [card, invite] : []) : [
     { tab: 'agenda', href: '/ik/agenda', icon: 'calendar', name: t('rail.agenda'), sum: agendaSum?.who === app.me.id ? agendaSum.text : '' },
     { tab: 'wiebetaaldwat', href: '/ik/wiebetaaldwat', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
-    card,
+    card, invite,
   ];
   // Opnames zonder band when there is something, and always without a band you play in (the server sends `own` then).
   if (o?.own) rows.push({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' });

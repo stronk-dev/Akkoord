@@ -29,6 +29,19 @@ func cleanName(s string, max int) string {
 }
 
 func (s *server) getInvite(w http.ResponseWriter, r *http.Request) {
+	if tok := r.PathValue("token"); isMusicianCode(tok) { // a musician invite (accountinvites.go): no band
+		in, err := s.st.MusicianInvite(r.Context(), tok)
+		if errors.Is(err, store.ErrNotFound) {
+			writeErr(w, http.StatusNotFound, "invite invalid or expired")
+			return
+		}
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, in)
+		return
+	}
 	in, err := s.st.Invite(r.Context(), r.PathValue("token"))
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "invite invalid or expired")
@@ -47,11 +60,18 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 		Name  string `json:"name"`
 		Force bool   `json:"force"` // join as a new member even if the name exists
 		Age16 bool   `json:"age16"` // "Ik ben 16 of ouder": needed for a new account (U12)
+		// A musician invite (accountinvites.go): what goes on the card, which stays off.
+		Instruments []string `json:"instruments"`
+		Region      string   `json:"region"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
 	name := cleanName(req.Name, 40)
+	if isMusicianCode(req.Token) {
+		s.joinMusician(w, r, strings.TrimSpace(req.Token), name, req.Instruments, req.Region, req.Age16)
+		return
+	}
 	acct := s.signedInAccount(r)
 	// Same name as a member: probably them on a new device. Warn first.
 	// (Signed in, the person is never a duplicate of themselves.)

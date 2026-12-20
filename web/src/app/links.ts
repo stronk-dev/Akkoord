@@ -38,6 +38,7 @@ export function codePath(value: string) {
   const pc = pairCode(value);
   if (pc) return '/d/' + pc;
   if (/^[a-z]+-\d\d-[a-z]+-\d\d-[a-z]+$/.test(s)) return '/s/' + s;
+  if (/^[a-z]+-\d\d-[a-z]+-\d\d-[a-z]+-\d\d$/.test(s)) return '/i/' + s; // a musician invite (no band)
   const band = /^([a-z0-9-]+)[/-]([a-z]+-\d\d-[a-z]+-\d\d)$/.exec(s);
   return band ? '/i/' + band[1] + '/' + band[2] : '';
 }
