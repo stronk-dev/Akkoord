@@ -4979,7 +4979,7 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `decide` | Beslissen | lid | Who wants in? What do we vote on? | Nu: a vote or request deadline ≤ 24 h; else Binnenkort | wide, card, row | hide | 1 inline *Ja/Nee*; 1 → Leden | 2 | from Te doen |
 | `todo` | Te doen | everyone | What waits for me? | per row: deadline ≤ 24 h lifts that row into a Nu strip | wide (list) | Kop says "niets" | 1 → home | 3 | built |
 | `chat` | Kanaal | lid, invaller, aanhang; no band: Gesprekken | Did my band say something? | Binnenkort while unread; Nu when you are @named | card, row | hide | 1 → the channel at the first unread | 3 | from Te doen / channel line |
-| `loop` | Muziek maken | lid, invaller (one per band) | Where are our songs in the loop, and what is my next step? | never; Wacht op je while its call-out is an undated action for you, else Rustig | wide (full width) | ghost line for a band without songs | 1 → each step's home; 1 → the next step | 4 | built (U96, §4ak) |
+| `loop` | Muziek maken | lid, invaller (one tile, a band switcher for more bands) | Where are our songs in the loop, and what is my next step? | never; Wacht op je while its call-out is an undated action for you, else Rustig | wide (full width) | ghost line for an only or just-founded band without songs | 1 → each step's home; 1 → the next step | 4 | built (U96, §4ak) |
 | `takes` | Nieuw om te horen | lid, invaller, aanhang | Is there anything new to hear? | Rustig; Binnenkort for a take of a song on your leerlijst | card, wide | hide | **1 play inline** (mini player); 1 → the take | 4 | built (text only) |
 | `mytake` | Jouw opname | uploader | Did the band hear my take? | Rustig | row | hide | 1 → the take | 6 | new |
 | `wrapup` | Afronden | lid, invaller after a session | We just played: what is left? | Binnenkort on the day after a session | card, row | hide | 1 → each task | 3 | built |
@@ -6145,8 +6145,12 @@ it points to their homes. It adds what none of them shows: the band's songs
 per step and the member's place in the loop.
 
 **The tile** (`loop`, *Muziek maken*, base 4, full width at both widths,
-hideable; one per band where the person plays, the tab's band first, another
-band's named in the title).
+hideable). One tile, never two stacked: a member of more bands with
+activity gets a band switcher in its header, the tab's band first, and the
+same tile shows that band's line. A band without songs shows the ghost line
+only when it is the person's only band or one they founded in the last 30
+days; otherwise it is left out (band leader's decision, 20 Dec 2026). The
+loop replaces Gemist's *Zo staat de band ervoor*: one place per question.
 - **The line.** Six stations on a line (1440: across; 390: down). Above each
   station up to two of the band's songs as chips with their status colour
   (more as *+N*), yours first and ringed; at Spelen the next gig's set with
@@ -6194,9 +6198,8 @@ band's named in the title).
 Not shown for aanhang, someone without a band or an oud-lid.
 
 **Open.** The mock-up's drummer hint *tempo changed since you looked* needs
-tempo data the server does not keep; the hint is left out. The loop sits
-beside Gemist's *Zo staat de band ervoor* for someone without roles; the
-mock-up proposed that it replaces those lines.
+tempo data the server does not keep; the hint is left out.
+
 ## 4ak. One way to play along: pitch, cents and parts (U98, 19 Dec 2026)
 
 **The problem.** A song sounds different depending on where it was opened.

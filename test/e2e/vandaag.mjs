@@ -14,7 +14,8 @@
 //     (bemiddelaar) the Bemiddeling line; nobody else.
 //   - Muziek maken (U96, the Spoor, UX §4ak): Bram's six stations with the
 //     band's songs, his next step one tap to its home, every station and
-//     song one tap; Koperkapel (no songs) as the ghost line; Vera's three
+//     song one tap; Koperkapel (no songs) left out for Bram, a ghost line for
+//     its founder Kees; with a song, one tile and a band switcher; Vera's three
 //     stations; nothing for aanhang; full width at 1440 and 390, light and
 //     dark; the traveller and the breathing off with reduced motion.
 // At 1440 and 390 (E2E_SHOTS for screenshots); on phones Vandaag is the first bottom tab.
@@ -132,11 +133,12 @@ try {
   await tiling(B, 'lid');
 
   // ---- Muziek maken (U96): the loop as a line, the band's songs on it ----
-  const loopOf = (p, id = 'wLoop') => p.ev(`const t=document.getElementById(${JSON.stringify(id)});if(!t)return null;const st=[...t.querySelectorAll('.lpst')];
-    return {mode:t.dataset.mode,u:t.dataset.u,steps:st.map(s=>s.dataset.step),hrefs:Object.fromEntries(st.map(s=>[s.dataset.step,s.querySelector('.lpname').getAttribute('href')])),
-      dots:st.every(s=>s.querySelector('a.lpdot')?.getAttribute('href')===s.querySelector('.lpname').getAttribute('href')),dim:t.querySelectorAll('.lpdot.dim').length,
-      next:t.querySelector('.lpgo')?.getAttribute('href'),title:t.querySelector('.lpct b')?.textContent,key:t.querySelector('.lpct small')?.textContent,
-      chips:[...t.querySelectorAll('.lpchip')].map(c=>c.textContent.trim()),you:t.querySelector('.lpst.you')?.dataset.step,text:t.textContent}`);
+  const loopOf = (p, id = 'wLoop') => p.ev(`const t=document.getElementById(${JSON.stringify(id)});if(!t)return null;const v=t.querySelector('.lpview:not([hidden])')||t,st=[...v.querySelectorAll('.lpst')];
+    return {mode:t.dataset.mode,band:t.dataset.band,u:t.dataset.u,tiles:document.querySelectorAll('[id^=wLoop]').length,bands:[...t.querySelectorAll('.lpband')].map(b=>b.textContent.trim()),pressed:t.querySelector('.lpband[aria-pressed=true]')?.textContent.trim(),
+      steps:st.map(s=>s.dataset.step),hrefs:Object.fromEntries(st.map(s=>[s.dataset.step,s.querySelector('.lpname').getAttribute('href')])),
+      dots:st.every(s=>s.querySelector('a.lpdot')?.getAttribute('href')===s.querySelector('.lpname').getAttribute('href')),dim:v.querySelectorAll('.lpdot.dim').length,
+      next:v.querySelector('.lpgo')?.getAttribute('href'),title:v.querySelector('.lpct b')?.textContent,key:v.querySelector('.lpct small')?.textContent,
+      chips:[...v.querySelectorAll('.lpchip')].map(c=>c.textContent.trim()),you:v.querySelector('.lpst.you')?.dataset.step,text:v.textContent,head:t.querySelector('.lphead')?.textContent}`);
   await B.go('/b/de-wolven/'); await ready(B);
   check(await B.until(`return !!document.getElementById('wLoop')`), 'loop (lid): Muziek maken is on Vandaag');
   const L = await loopOf(B);
@@ -163,9 +165,25 @@ try {
   }
   await B.size(1280, 900); await sleep(200);
   check(await B.ev(`return getComputedStyle(document.querySelector('#wLoop .lptrav')).animationName==='lptravel'&&getComputedStyle(document.querySelector('#wLoop .lpst.you .lpdot'),'::after').animationName==='lpbreathe'`), 'loop: the traveller and the waiting station move (motion on)');
-  // Koperkapel has no songs yet: Bram's second loop is the ghost line, quiet.
-  const G = await loopOf(B, 'wLoop-koperkapel');
-  check(G?.mode === 'ghost' && G.dim === 6 && !G.chips.length && !G.next && /Kiezen/.test(G.text) && G.u === '4' && /Muziek maken · Koperkapel/.test(G.text), 'loop (two bands): Koperkapel’s empty band is the ghost line, naming the band', G);
+  // Koperkapel has no songs yet and is not Bram's only band: no ghost line for it, one tile, no switcher (U96b).
+  check(L.tiles === 1 && !L.bands.length && L.band === 'de-wolven', 'loop (two bands, one empty): only the band with activity, no ghost line for the other', L);
+  // Kees founded Koperkapel: its ghost line is his, under Begin hier.
+  await K.go('/b/koperkapel/'); await ready(K);
+  const KL = await loopOf(K);
+  check(KL?.mode === 'ghost' && KL.dim === 6 && KL.key === 'Zo werkt de lus' && /Begin hier/.test(KL.text) && !KL.next, 'loop (founder, empty band): the ghost line under Begin hier', KL);
+  await both(K, 'loop-ghost', '#wLoop');
+  // Koperkapel gets a song: Bram has two active bands, so one tile with a band switcher, the tab's band first.
+  const kSong = (await call(K, 'POST', '/api/b/koperkapel/songs', { body: 'Title: Kopergroen\n\n[Couplet]\nD A\nla la la la\n' })).j?.id;
+  check(!!kSong, 'setup: a Koperkapel song');
+  await B.go('/b/de-wolven/'); await ready(B); await B.until(`return document.querySelectorAll('#wLoop .lpband').length===2`);
+  const M = await loopOf(B);
+  check(M.tiles === 1 && M.bands.join() === 'De Wolven,Koperkapel' && M.pressed === 'De Wolven' && M.band === 'de-wolven' && M.steps.length === 6 && !M.head.includes('Muziek maken · De Wolven'), 'loop (two active bands): one tile, a band switcher, De Wolven (the tab) first', M);
+  await B.click('#wLoop .lpband[data-band=koperkapel]');
+  const MK = await loopOf(B);
+  check(MK.band === 'koperkapel' && MK.mode === 'full' && MK.pressed === 'Koperkapel' && MK.steps.length === 6 && MK.hrefs.uitzoeken.startsWith('/b/koperkapel/') && MK.chips.includes('Kopergroen') && !MK.text.includes('la la'), 'loop (switcher): Koperkapel’s line in the same tile, its links in its band', MK);
+  await B.click('#wLoop .lpband[data-band=de-wolven]');
+  check((await loopOf(B)).band === 'de-wolven', 'loop (switcher): back to De Wolven');
+  check((await call(K, 'DELETE', `/api/b/koperkapel/songs/${kSong}`)).status < 300, 'setup: the Koperkapel song removed again');
   // One tap each: Klaar opens Liedjes on Klaar; the next step opens the set; a song chip opens the song.
   await B.click('#wLoop .lpst[data-step=klaar] .lpname');
   check(await B.until(`return /\\/liedjes(\\/\\d+)?$/.test(location.pathname)&&!location.search.includes('status')&&!!document.querySelector('#sFilter [data-f=klaar].on')`), 'loop: Klaar opens Liedjes filtered on Klaar (1 tap)', await B.ev(`return location.href`));
@@ -266,9 +284,6 @@ try {
   check((await call(V, 'POST', '/api/b/de-wolven/problems', { note: 'De speler stopt' })).status === 200, 'setup: a problem report');
   await K.go('/');
   await K.go('/b/koperkapel/'); await ready(K);
-  const KL = await loopOf(K);
-  check(KL?.mode === 'ghost' && KL.dim === 6 && KL.key === 'Zo werkt de lus' && /Begin hier/.test(KL.text) && !KL.next, 'loop (founder, empty band): the ghost line under Begin hier', KL);
-  await both(K, 'loop-ghost', '#wLoop');
   check(await K.until(`const r=document.querySelector('.troles [data-role=admin]');return r&&r.textContent.includes('1 probleem')&&r.getAttribute('href')==='/beheer'`, 9000), 'admin: one Beheer line', await K.ev(`return document.querySelector('.troles')?.textContent`));
   cli('mediator', '-account', acct('Vera'));
   sql(`INSERT INTO evening_requests(status_hash,kind,day,start,end_time,name,phone,created_at,expires_at) VALUES (randomblob(32),'feest','${DAY(40)}','20:00','23:00','Olga','0600000000',strftime('%s','now'),strftime('%s','now')+86400*60)`);

@@ -325,31 +325,33 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	if f.jubilee != nil {
 		add("jubilee", uCalm, 0, f.jubilee)
 	}
-	// Muziek maken (startloop.go): one per band where the person plays, the
-	// tab's band first. Its call-out skips what a widget on the page already
-	// shows; Wacht op je while it points at an undated action for you, else
-	// Rustig (dated things have their own widgets: never Nu or Binnenkort).
+	// Muziek maken (startloop.go): one tile, the tab's band first, the other
+	// bands with activity behind its band switcher. Its call-out skips what a
+	// widget on the page already shows; Wacht op je while a band's call-out is
+	// an undated action for you, else Rustig (dated things have their own
+	// widgets: never Nu or Binnenkort). It replaces Zo staat de band ervoor.
 	present := map[string]bool{}
 	for _, w := range ws {
 		present[w.ID] = true
 	}
-	loops := append([]*startLoop{}, out.Loops...)
-	sort.SliceStable(loops, func(i, j int) bool { return loops[i].Slug == f.tab && loops[j].Slug != f.tab })
-	for i, l := range loops {
-		l.Next = pickLoop(l.cands, present)
-		l.Multi = len(loops) > 1
+	if loops := keepLoops(out.Loops, f.tab, len(f.full)); len(loops) > 0 {
 		u := uCalm
-		if l.Next != nil && l.Next.Waits {
-			u = uWaits
+		for _, l := range loops {
+			l.Next = pickLoop(l.cands, present)
+			l.Multi = len(loops) > 1
+			if l.Next != nil && l.Next.Waits {
+				u = uWaits
+			}
+			if l.Next == nil && l.Calm == nil && l.Mode != "ghost" {
+				l.Calm = loopAllDone(l)
+			}
+			if l.Slug == f.tab && l.Mode != "ghost" {
+				out.BandState = nil
+			}
 		}
-		if l.Next == nil && l.Calm == nil && l.Mode != "ghost" {
-			l.Calm = loopAllDone(l)
-		}
-		add("loop", u, 99, l)
-		if i > 0 {
-			ws[len(ws)-1].ID = "loop-" + l.Slug
-			ws[len(ws)-1].Band = l.Slug
-		}
+		first := loops[0]
+		first.Alts = loops[1:]
+		add("loop", u, 99, first)
 	}
 	return arrange(ws, f.prefs)
 }

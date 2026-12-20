@@ -210,8 +210,8 @@ function quickTrim(root: ParentNode = document) {
 /** One widget as a tile: its HTML from the data, and what a flip may show. */
 function widgetTile(w: Widget, s: Start, attrs: string): string {
   const badge = UWORD[w.u] || undefined, d = w.data ?? {};
-  // Muziek maken (spoor.ts): one per band where you play; another band's is loop-{slug}.
-  if (w.id === 'loop' || w.id.startsWith('loop-')) return spoor(d as Loop, { badge, attrs, id: w.id === 'loop' ? 'wLoop' : 'wLoop-' + (d as Loop).slug });
+  // Muziek maken (spoor.ts): one tile, the other bands behind its band switcher.
+  if (w.id === 'loop') return spoor(d as Loop, { badge, attrs });
   const T = (t: Tile) => tile({ ...t, wide: false, accent: false, badge, attrs });
   const L = (id: string, title: string, groups: { name?: string; decide?: boolean; rows: Todo[] }[]) =>
     list(id, title + (badge ? ' · ' + badge : ''), groups.map(g => ({ name: g.name, rows: g.rows.map(todoRow) })), 5, attrs, 'tile');
