@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Reach records hands, eyes, noise and the moment budget for every journey, including gaps. A hand action while playing fails the check.
 - Reach runs in two independent browser lanes and reports sampled peak RSS, retry evidence and coverage. Use `ONLY=reach:<id>`, `ONLY=reach:<persona>` or `ONLY=reach:changed` for focused checks.
 
 ## v2026.12.20.2 (2026-12-20)

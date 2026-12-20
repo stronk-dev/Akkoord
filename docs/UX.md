@@ -4970,6 +4970,15 @@ is the action itself (answer, play, save), it counts too.
 | Monthly | ≤ 4 | May sit one level down (a tab, a section), not only in a menu |
 | Rare | ≤ 6 | May sit in a menu or under *Ingrijpend* |
 
+Each reach journey records free hands (`none`, `one`, `both`), where the
+eyes are (`chart`, `band`, `glance`, `screen`), noise (`quiet`, `ambient`,
+`rehearsal`, `stage`) and a hand-action budget for the moment. The
+instrument may already be in hand, leaving one hand for a single action.
+During a performance that budget is zero. A tap, typing, a keyboard
+shortcut or a final action counts. Preparation and pedal turns remain
+visible in the overall route count. The report flags excess actions,
+and a hand action while playing fails the test.
+
 Three more checks go with the count:
 - **Where it starts.** Measure from the trigger a person really has (a
   notice, the bell, a shared link, the page they are on), not only from
