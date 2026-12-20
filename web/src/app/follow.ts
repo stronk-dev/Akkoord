@@ -37,8 +37,8 @@ import { editTiming, dismissTiming } from './performance.ts';
 import { toR, toV } from '../music/playline.ts';
 import { corrected, estimated, legacy, performanceSpans, performanceLines, validBlocks, type Alignment, type Block } from '../song/performance.ts';
 import { volHtml } from './listen.ts';
-import { registerSink, type PlayKey } from './playstate.ts';
-import { drawSpeed } from './speed.ts';
+import { registerSink, pitchSlot, redrawMixSheet, type PlayKey } from './playstate.ts';
+import { drawSpeed, audioRates } from './speed.ts';
 import { slowerRate } from '../music/recmarks.ts';
 import { openMeetikken, closeMeetikken } from './meetikken.ts';
 import { tapInputs, withText, type Used } from '../song/takeinputs.ts';
@@ -49,6 +49,7 @@ export interface Shown extends PlayKey { bpm?:number; key: string; body: string;
 export interface FollowHooks {
   /** The song on screen (the open song, or the stage's set entry); null on a set break. */
   shown(): Shown | null;
+  playerKey(value:number, temporary?:boolean): () => void;
   saveTempo(value:number):Promise<void>;
   addLink(anchor: HTMLElement): void;
   /** Show this section (index in play order) on stage: page turn or scroll. */
@@ -164,7 +165,14 @@ function seek(t: number) {
   tick();
 }
 
+let undoMatch: (() => void) | undefined;
+function leaveMatchedKey() {
+  const restore = undoMatch;
+  undoMatch = undefined;
+  restore?.();
+}
 function stopAll() {
+  leaveMatchedKey();
   dismissTiming();
   closeMeetikken();
   pendingStart = undefined;
@@ -301,11 +309,14 @@ async function loadTracks(want: number) {
       return;
     }
   }
+  if (old && takePart !== 'all' && !tracks.find(t => t.id === mediaId)?.tracks[0].parts_ready) {
+    unavailable('Deze partijen zijn niet meer beschikbaar. Kies de volledige opname.'); return;
+  }
   // A stem group can survive the withdrawal of an individual track.
   if (old && !tracks.some(t => t.id === mediaId && old.tracks.every(a => t.tracks.some(b => a.id === b.id)))) {
     unavailable(); return;
   }
-  if (dock) draw();
+  if (dock) { draw(); redrawMixSheet() }
   pendingStart?.();
 }
 function sync(s = shownSource()): boolean {
@@ -602,21 +613,51 @@ let pitchKey: PlayKey | undefined;
 function practicePitch(shown?: PlayKey | null) {
   const { song, semis, transpose, stage, occurrence } = shown ?? {};
   pitchKey = { song, semis, transpose, stage, occurrence };
-  const audio = rack?.querySelector<HTMLAudioElement>('#plAudio');
-  if (media?.kind !== 'audio' || !audio) { registerSink(null); return }
+  const audio = media?.kind === 'audio' ? rack?.querySelector<HTMLAudioElement>('#plAudio') ?? undefined : undefined;
+  if (!media || media.kind === 'audio' && !audio) { registerSink(null); return }
   const track = tracks.find(x => x.id === mediaId);
   const recording = activeTake?.recording ?? (track && track.kind !== 'stems' ? track.tracks[0].id : 0);
   const key = recording ? 'r' + recording : track ? 'group.' + refFor + '.' + track.id : '';
-  registerSink({ ...pitchKey, recording, audio, key,
+  const chart = shownSource();
+  const canEdit = !setSource && !detached() && (stage != null || transpose == null && !!chart?.editable);
+  const external = media.kind !== 'audio';
+  registerSink({ ...pitchKey, recording, audio, key: key || mediaId || 'local.'+gen,
+    base: !detached() && chart ? parseSong(chart.body).meta.key : undefined, title: sourceName(),
     context: stage != null ? 'podium' : transpose != null ? 'setlist' : 'song',
-    source: track?.kind === 'stems' ? 'stems' : recording ? 'audio' : 'local' });
+    source: media.kind !== 'audio' ? media.kind : track?.kind === 'stems' ? 'stems' : recording ? 'audio' : 'local',
+    setKey: canEdit ? value => { undoMatch = undefined; hooks.playerKey(value); practicePitch(shownSource()) } : undefined,
+    matching: !!undoMatch,
+    match: canEdit && external ? () => {
+      if (undoMatch) leaveMatchedKey();
+      else undoMatch = hooks.playerKey(stage != null ? -(transpose ?? semis ?? 0) : 0, true);
+      practicePitch(shownSource());
+      redrawMixSheet();
+    } : undefined,
+    controls: () => ({
+      speed: media?.videoRates?.current() ?? (media?.setRate ? rate : 1),
+      rates: media?.videoRates?.rates() ?? (media?.setRate ? audioRates : []),
+      rate: next => {
+        if (!media?.videoRates) rate = next;
+        media?.setRate?.(next); draw();
+      },
+      count: countOn, toggleCount: () => $('dkCount').click(),
+      preset: takePart, mix:media?.mix, redrawMix:drawMix,
+      ready: !!(activeTake?.parts_ready || track?.kind !== 'stems' && track?.tracks[0].parts_ready),
+      choose: activeTake?.parts_ready ? part => {
+        if (activeTake && takePart !== part) { rememberPart(part); useTake(mediaId, activeTake, part) }
+      } : track && track.kind !== 'stems' && track.tracks[0].parts_ready ? part => {
+        if (takePart !== part) void choose(mediaId, false, part);
+      } : undefined,
+    }),
+  });
 }
 /** Practising: loop, slow-down, the stem mixer, Meezingen and the Origineel as the clock. */
 function drawPractice() {
   if (!dock) return;
   practicePitch(detached() ? pitchKey : shownSource());
   const live = mode === 'media' && !!media && media.synced;
-  $('dkPrac').hidden = !live;
+  $('dkPrac').hidden = !media;
+  $('dkPrac').classList.toggle('tmOnly', !live);
   $('dkTakeInfo').hidden = !activeTake;
   $('dkTakeInfo').textContent = activeTake ? takeDescription(activeTake) : '';
   $('dkPartLabel').hidden = !activeTake?.parts_ready;
@@ -788,7 +829,7 @@ function useTake(id: string, t: PracticeTake, part: PartPreset) {
   startWanted();
 }
 
-async function choose(id: string, pick = false) {
+async function choose(id: string, pick = false, part?: PartPreset) {
   if(pick)manualSelection=true;
   if (id === 'file') { $<HTMLInputElement>('dkFile').click(); return }
   if (id === 'addlink') { awaitLink = mediaLinks().length; hooks.addLink($('dkSrc')); return }
@@ -801,24 +842,26 @@ async function choose(id: string, pick = false) {
   }
   if (id[0] === 't' || id[0] === 'g') {
     const tr = tracks.find(t => t.id === id);
-    if (!tr || mediaId === id) return;
+    if (!tr || mediaId === id && !part) return;
     if (pick) remember('track:' + id);
     const original = tr.tracks[0], previous = tracks.find(t => t.id === mediaId);
-    const same = original.kind === 'original' && previous?.tracks[0].id === original.id;
+    const same = previous?.tracks[0].id === original.id && (original.kind === 'original' || part != null);
     const at = same ? now() : 0, resume = same && playing();
-    stopAll(); mediaId = id;
+    const previousLoop = same ? loop : null;
+    stopAll(); mediaId = id; loop = previousLoop;
+    takePart = part ?? (tr.kind === 'parts' ? 'mix' : tr.kind === 'no-vocals' ? 'no-vocals' : 'all');
     const url = (rid: number) => bp(`/api/recordings/${rid}/audio`);
     const base = url(original.id);
     // A group of uploaded stems has several envelopes. Partijen share the
     // original recording's timeline and stored waveform.
     waveforms = tr.tracks.map(track => ({ id: track.id, duration: track.duration || 0 }));
-    if (tr.kind === 'parts') {
+    if (takePart === 'mix') {
       media = stemsSource(Object.entries(PARTS).map(([k, label]) => ({ url: base + '?v=part:' + k, label })), tr.label, rack);
     } else if (tr.kind === 'stems') {
       media = stemsSource(tr.tracks.map(t => ({ url: url(t.id), label: t.stem_label || t.name || 'Stem' })), tr.label, rack);
-    } else media = urlSource(base + (tr.kind === 'no-vocals' ? '?v=part:no-vocals' : ''), tr.label, rack);
+    } else media = urlSource(base + (takePart !== 'all' ? '?v=part:' + takePart : ''), tr.label, rack);
     mode = 'media'; media.setRate?.(rate);
-    if (tr.kind === 'parts' || tr.kind === 'no-vocals') {
+    if (takePart !== 'all') {
       const g = gen;
       for (const el of rack.querySelectorAll('audio')) el.addEventListener('error', () => {
         if (gen !== g) return;
@@ -858,7 +901,7 @@ async function choose(id: string, pick = false) {
     if (media) { src.destroy(); return } // a fatal problem arrived while loading: the fallback stands
     media = src; mode = 'media';
     src.videoRates?.listen(() => {
-      if (dock && media === src) { drawSpeed($<HTMLSelectElement>('dkRate'), src, rate); updateTransport() }
+      if (dock && media === src) { drawSpeed($<HTMLSelectElement>('dkRate'), src, rate); updateTransport(); redrawMixSheet() }
     });
     draw(); startWanted();
   } catch {
@@ -1280,7 +1323,7 @@ export function initFollow(h: FollowHooks) {
   // On stage: the source by name, with play/pause and the time. The dock may be folded away; it keeps playing.
   const ss = document.createElement('span');
   ss.id = 'stageSrc'; ss.className = 'grp'; ss.hidden = true;
-  ss.innerHTML = `<button data-ss="play" aria-label="Afspelen"></button><button data-ss="name" class="ss-name"><b></b><span class="ss-t"></span></button>`;
+  ss.innerHTML = `<button data-ss="play" aria-label="Afspelen"></button><button data-ss="name" class="ss-name"><b></b><span class="ss-t"></span></button>${pitchSlot()}`;
   ss.onclick = e => {
     e.stopPropagation();
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ss]');
@@ -1332,6 +1375,8 @@ function drawStage() {
     } else if (restorePanel && dock) expand();
   }
   stageAudio(stageOpen() && !!dock?.classList.contains('np-folded') && mode === 'media' && !!media?.synced && !detached());
+  const chip = ss.querySelector<HTMLButtonElement>('[data-pitch]')!;
+  chip.hidden = !stageOpen() || !dock || !media || detached();
   if (!stageOpen() || (!dock && !sync())) { ss.hidden = true; return }
   const name = mode==='metro' ? `Metronoom · ${bpm} bpm` : sourceName();
   ss.hidden = !name;
