@@ -70,7 +70,18 @@ run_job() {
     fi
     exec make e2e VERSION=dev ARGS="${1:+--only $1}"
   ' bash "$1" "$3" "${5-}" || result=$?
+  # Even without a gallery, keep the small reach reports and any failure
+  # screenshots (including failures that passed on the automatic retry).
+  if [[ -d bin/e2e/last/reach ]]; then
+    mkdir -p /work/shots
+    cp -R bin/e2e/last/reach/. /work/shots/
+  fi
   if ((result)); then
+    if [[ -d /work/shots ]]; then
+      for log in bin/e2e/last/reach-*.log; do
+        if [[ -f "$log" ]]; then cp "$log" /work/shots/; fi
+      done
+    fi
     grep -hE '^(FAIL|Error:|TypeError:|ReferenceError:|panic:)' bin/e2e/last/*.log 2>/dev/null | cut -c1-240 | head -40 || :
   fi
   df -h /work
@@ -113,9 +124,21 @@ if [[ ${1-} == --claim ]]; then
 fi
 
 if [[ ${1-} == --job ]]; then
-  run_job "$2" "$3" "$4" "$5" "${6-}" >&2
+  # A failed reach run still returns its evidence. Keep errexit active
+  # inside the job, including setup and network isolation.
+  set +e
+  (set -e; run_job "$2" "$3" "$4" "$5" "${6-}") >&2
+  rc=$?
+  set -e
+  if ((rc)); then
+    if [[ -d /work/shots && "$4" != gallery ]]; then
+      echo akkoord-e2e-failed
+      tar -C /work/shots -czf - .
+    fi
+    exit "$rc"
+  fi
   echo akkoord-e2e-passed
-  if [[ "$3" == 1 ]]; then
+  if [[ -d /work/shots ]]; then
     tar -C /work/shots -czf - .
   fi
   exit
@@ -154,7 +177,7 @@ if [[ "$mode" == verify && -n "$only" ]]; then
   exit 2
 fi
 [[ "$mode" == verify || "$mode" == browser || "$mode" == gallery || "$mode" == load ]] || exit 2
-[[ "$pool" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*(:[1-9])?(,[a-zA-Z0-9_][a-zA-Z0-9_.@-]*(:[1-9])?)*$ && "$only" =~ ^[a-zA-Z0-9_,]*$ && "$shots" =~ ^[01]$ ]] ||
+[[ "$pool" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*(:[1-9])?(,[a-zA-Z0-9_][a-zA-Z0-9_.@-]*(:[1-9])?)*$ && "$only" =~ ^(([a-zA-Z0-9_]+|reach:[a-zA-Z0-9_-]+)(,([a-zA-Z0-9_]+|reach:[a-zA-Z0-9_-]+))*)?$ && "$shots" =~ ^[01]$ ]] ||
   { echo 'Invalid REMOTE, ONLY or REMOTE_SHOTS' >&2; exit 2; }
 if [[ "$mode" == gallery ]]; then
   [[ -z "$only" ]] || { echo "Use SHOT_VIEWS instead of ONLY for screenshots" >&2; exit 2; }
@@ -164,6 +187,13 @@ if [[ "$mode" == gallery ]]; then
 fi
 git diff --quiet HEAD -- || { echo 'Commit tracked changes before testing HEAD remotely.' >&2; exit 2; }
 commit=$(git rev-parse --verify HEAD)
+# There is no .git in the archive. Send only validated journey IDs.
+if [[ "$only" == reach:changed ]]; then
+  ids=$(node test/e2e/runner.mjs --only reach:changed --changed "${REACH_BASE:-master}" --list)
+  [[ -n "$ids" ]] || { echo 'No changed journeys.'; exit 0; }
+  only=$(printf '%s\n' "$ids" | sed 's/^/reach:/' | paste -sd, -)
+  [[ "$only" =~ ^reach:[a-zA-Z0-9_-]+(,reach:[a-zA-Z0-9_-]+)*$ ]] || exit 2
+fi
 # The privileged side only starts a bounded transient unit. Extraction and
 # the whole repository run under a temporary uid. REMOTE is a pool of hosts,
 # each with a number of slots (host:N, default REMOTE_SLOTS or 3): units
@@ -211,7 +241,12 @@ checked() {
   [[ "$line" =~ ^akkoord-e2e-slot\ (full|[1-9])$ ]] || return 1
   echo "${BASH_REMATCH[1]}" >"$state/slot"
   echo "Testing $commit on $host, slot ${BASH_REMATCH[1]}" >&2
-  if ! IFS= read -r line || [[ "$line" != akkoord-e2e-passed ]]; then
+  IFS= read -r line || line=
+  if [[ "$line" == akkoord-e2e-failed ]]; then
+    cat
+    return 1
+  fi
+  if [[ "$line" != akkoord-e2e-passed ]]; then
     echo 'Remote suite did not confirm success.' >&2
     return 1
   fi
@@ -221,11 +256,7 @@ checked() {
 # to $state/out when it is an archive, so a busy host leaves nothing behind.
 attempt() {
   rm -f "$state/busy" "$state/slot" "$state/out"
-  if [[ "$shots" == 1 ]]; then
-    git archive --format=tar.gz "$commit" | remote | checked >"$state/out"
-  else
-    git archive --format=tar.gz "$commit" | remote | checked
-  fi
+  git archive --format=tar.gz "$commit" | remote | checked >"$state/out"
 }
 result=
 for t in $(seq 80); do
@@ -262,8 +293,16 @@ for t in $(seq 80); do
   sleep 30
 done
 [[ -n "$result" ]] || { echo "No free test slot in ${pool:-$full} after 40 minutes." >&2; exit 75; }
-((result == 0)) || exit "$result"
-if [[ "$shots" == 1 ]]; then
+if ((result != 0)); then
+  if [[ -s "$state/out" ]] && gzip -t "$state/out"; then
+    mkdir -p bin
+    failed=$(mktemp bin/remote-failure.XXXXXXXX)
+    mv "$state/out" "$failed"
+    echo "Failure evidence in $failed (tar.gz)"
+  fi
+  exit "$result"
+fi
+if [[ "$shots" == 1 || -s "$state/out" ]]; then
   if [[ "$mode" == gallery ]]; then
     mkdir "$state/shots"
     tar -xzf "$state/out" -C "$state/shots"
