@@ -508,6 +508,8 @@ internal/store/prikbord.go      prikbord repertoire
 test/e2e/prikbord.mjs           SELF
 
 # ---- pleinen ------------------------------------------------------------------
+web/src/app/scenevoorjou.ts     prikbord moments jam invaller vandaag thuis profile pleinen
+internal/server/scenevoorjou.go prikbord moments jam invaller vandaag thuis profile pleinen
 web/src/app/pleinen.ts          pleinen tiers thuis
 web/src/app/pleinregions.ts     pleinen
 internal/server/pleinen.go      pleinen social

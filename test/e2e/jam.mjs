@@ -66,6 +66,8 @@ try {
 
   // ---------- a musician of another band signs up on guitar ----------
   await S.go(`/b/${K}/scene`);
+  check(await S.until(`return !!document.querySelector('#scWeek a[href="/scene/${ev.id}"]')`),'Voor jou includes the jam this week');
+  await S.click('#scTabs [data-tab=agenda]');
   check(await S.until(`return !!document.querySelector('#scAgenda')&&!!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Sanne: the scene agenda lists the jam');
   check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"]').textContent.includes('Utrecht e.o.')`), 'agenda: region shown (its label from the one list)');
   check(await S.ev(`return document.querySelector('#scRegion option[value=utrecht]')?.textContent==='Utrecht e.o.'`), 'agenda: the region filter offers it by id');
@@ -82,7 +84,7 @@ try {
   check(await S.until(`return document.getElementById('scLineup')?.textContent.includes('gitaar: Sanne · Koperkapel')`), 'line-up: Sanne on guitar', await S.ev(`return document.getElementById('scLineup')?.textContent`));
   check(await S.ev(`return document.querySelector('#scLineup tr th')?.textContent.includes('Waterweg')`), 'line-up: the voted song first');
   // The agenda tile (U65): she goes and shows her name, so she sees who else does; In je agenda.
-  await S.go(`/b/${K}/scene`);
+  await S.go(`/b/${K}/scene/agenda`);
   check(await S.until(`const t=document.querySelector('#scList [data-item="${ev.id}"]');return t&&t.querySelector('.scfaces .av')?.title==='Sanne'&&/1 gaat/.test(t.textContent)&&!!t.querySelector('a[href="/ik/agenda"]')&&!t.querySelector('[data-come]')`), 'agenda tile: her face, the count, In je agenda');
   const tileShots = process.env.SHOTS || process.env.E2E_SHOTS; // the remote runner sets E2E_SHOTS
   if (tileShots) { for (const w of [390, 1440]) { await S.size(w, w === 390 ? 844 : 1000); await new Promise(r => setTimeout(r, 200)); await S.shot(`${tileShots}/jam-agenda-tile-${w}.png`) } await S.size(1280, 900) }
@@ -194,7 +196,7 @@ try {
   // ---------- Volgen: followed bands first, no counts ----------
   await S.click('#scFollow');
   check(await S.until(`return document.getElementById('scFollow')?.textContent.includes('Volgend')`), 'Sanne follows De Wolven');
-  await S.go(`/b/${K}/scene`);
+  await S.go(`/b/${K}/scene/agenda`);
   check(await S.until(`return document.querySelector('#scList h3')?.textContent.includes('Bands die je volgt')`), 'agenda: followed bands first');
   check(!JSON.stringify((await call(L, 'GET', `/api/scene/events/${ev.id}`)).j).includes('follow_count'), 'the host sees no follower count');
   finish();

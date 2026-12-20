@@ -162,10 +162,10 @@ function questionHtml(q: Question) {
     </div></article>`;
 }
 
-/** The questions on top of Ik → Muzikantkaart (empty: nothing shown). */
-export async function showQuestions(el: HTMLElement) {
+/** Questions in Scene → Voor jou (empty: nothing shown). */
+export async function showQuestions(el: HTMLElement, initial?: Question[]) {
   css();
-  const r = await api<Question[]>('GET', '/api/invaller/vragen', undefined, true);
+  const r = initial ? { ok: true, j: initial } : await api<Question[]>('GET', '/api/invaller/vragen', undefined, true);
   if (!r.ok || !r.j.length) { el.hidden = true; el.innerHTML = ''; return }
   el.hidden = false;
   el.innerHTML = `<div class="ivqs" id="ivQs">${r.j.map(questionHtml).join('')}</div>`;

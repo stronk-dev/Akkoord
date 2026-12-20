@@ -117,6 +117,7 @@ var personalRoutes = []string{
 // Each handler acts for the person: nothing of the open band is reachable
 // through them for TierHome (no band posts, no Interesse, no spaces).
 var homeRoutes = []string{
+	"GET /api/scene/voorjou",
 	// The Muzikantkaart (bandpage.go).
 	"GET /api/me/muzikantkaart", "PUT /api/me/muzikantkaart", "GET /api/muzikanten", "GET /api/muzikanten/{id}/photo",
 	// Nummers die ik ken under the card (per account; its overlap rides on the
@@ -228,6 +229,7 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // band keeps them as before. The card editor itself stays open, so aanhang
 // can put their card on.
 var musicianRoutes = []string{
+	"GET /api/scene/voorjou",
 	"GET /api/muzikanten", "GET /api/muzikanten/{id}", "GET /api/muzikanten/{id}/photo", "GET /api/muzikanten/{id}/opname", "PUT /api/muzikanten/{id}/follow",
 	"GET /api/prikbord", "GET /api/prikbord/mine", "GET /api/prikbord/{id}", "POST /api/prikbord", "PUT /api/prikbord/{id}",
 	"POST /api/prikbord/{id}/renew", "POST /api/prikbord/{id}/close", "POST /api/prikbord/{id}/react", "DELETE /api/prikbord/{id}/react",
@@ -602,7 +604,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 		gig[e.Day+" "+e.Part] = true
 		e.Note, e.CreatedBy, e.Creator, e.Asked, e.Subs = "", "", 0, nil, nil
 		e.Lineup, e.LineupOwn = nil, false // the line-up names members
-		if e.Details != nil { // times and place, not the contact person (gig.go)
+		if e.Details != nil {              // times and place, not the contact person (gig.go)
 			if d := e.Details.Public(); !d.Empty() {
 				e.Details = &d
 			} else {

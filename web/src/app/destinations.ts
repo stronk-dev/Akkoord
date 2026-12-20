@@ -17,7 +17,7 @@ export interface Commitment {
 }
 export function commitmentPath(e: Commitment) {
   if (e.source === 'scene') return '/scene/' + e.id;
-  if (e.source === 'invaller') return '/ik/muzikantkaart?vraag=' + e.request;
+  if (e.source === 'invaller') return '/scene?vraag=' + e.request;
   // A band's own rehearsal or gig opens its page (K47); aanhang sees the band's Agenda.
   return '/b/' + e.slug + (e.tier === 'aanhang' ? '/agenda?event='+e.id+'&dag='+e.day : afspraakPath(e.id));
 }
@@ -51,7 +51,7 @@ export function noticePath(n: Destination): string {
   }
   // A notice about a rehearsal or gig opens its page (K47); a deleted one (no id) its day.
   if (n.kind === 'event' && n.event) return afspraakPath(n.event);
-  if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/ik/muzikantkaart' + request;
+  if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/scene' + request;
   if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat' + (n.expense ? '?uitgave=' + n.expense : '');
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';
   if (n.kind === 'scene-release' || n.kind === 'scene-post') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : n.follow_band ? '/scene/bands/' + n.follow_band : '/scene/muzikanten';

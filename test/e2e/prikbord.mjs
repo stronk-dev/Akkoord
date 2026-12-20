@@ -45,14 +45,14 @@ try {
   check(await A.until(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>a.offsetWidth).map(a=>a.dataset.nav);return r.indexOf('scene')===r.indexOf('overleg')+1&&r.join()`), 'rail: Scene sits right after Overleg', await A.ev(`return [...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>a.offsetWidth).map(a=>a.dataset.nav)`));
   check(await A.ev(`const a=document.querySelector('nav.rail a[data-nav=scene]'),o=document.querySelector('nav.rail a[data-nav=overleg]');return a.textContent.trim()==='Scene'&&!!a.querySelector('svg')&&a.querySelector('svg').innerHTML!==o.querySelector('svg').innerHTML`), 'rail: Scene has its own line icon');
   await A.click('nav.rail a[data-nav=scene]');
-  check(await A.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scAgenda')&&document.querySelector('nav.rail a[data-nav=scene]').classList.contains('on')&&!document.querySelector('nav.rail a[data-nav=overleg]').classList.contains('on')`) && (await path(A)) === '/scene', 'rail: Scene opens the agenda at /scene, lit (Overleg is not)');
-  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#scTabs a')].map(a=>a.textContent.trim())`)) === JSON.stringify(['Agenda', 'Pleinen', 'Prikbord', 'Muzikanten', 'Bands']) && await A.ev(`return document.querySelector('#scTabs a.on')?.dataset.tab==='agenda'&&document.getElementById('scTabs').dataset.fit==='1'`), 'Scene: tabs Agenda, Pleinen, Prikbord, Muzikanten, Bands (fitTabs), Agenda lit', await A.ev(`return document.getElementById('scTabs')?.outerHTML.slice(0,300)`));
+  check(await A.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scForYou')&&document.querySelector('nav.rail a[data-nav=scene]').classList.contains('on')&&!document.querySelector('nav.rail a[data-nav=overleg]').classList.contains('on')`) && (await path(A)) === '/scene', 'rail: Scene opens Voor jou at /scene, lit (Overleg is not)');
+  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#scTabs a')].map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Pleinen', 'Prikbord', 'Agenda', 'Gids']) && await A.ev(`return document.querySelector('#scTabs a.on')?.dataset.tab==='voorjou'&&document.getElementById('scTabs').dataset.fit==='1'`), 'Scene: tabs Voor jou, Pleinen, Prikbord, Agenda, Gids (fitTabs), Voor jou lit', await A.ev(`return document.getElementById('scTabs')?.outerHTML.slice(0,300)`));
   await A.click('#scTabs a[data-tab=prikbord]');
   check(await A.until(`return !!document.getElementById('pkFilters')&&document.querySelector('#scTabs a.on')?.dataset.tab==='prikbord'`) && (await path(A)) === '/scene/prikbord', 'Prikbord opens at /scene/prikbord with its filters');
   check(await A.ev(`return document.getElementById('pkEmpty')?.textContent.includes('Nog niets')`), 'Prikbord: empty at first, with what to do');
-  await A.click('#scTabs a[data-tab=muzikanten]');
+  await A.click('#scTabs a[data-tab=gids]');
   check(await A.until(`return !!document.getElementById('mkList')&&!!document.getElementById('scMyCard')`) && (await path(A)) === '/scene/muzikanten', 'Muzikanten: the Muzikantkaart directory at /scene/muzikanten');
-  await A.click('#scTabs a[data-tab=bands]');
+  await A.click('#scGuide a[data-tab=bands]');
   check(await A.until(`return !!document.getElementById('tDir')&&!!document.getElementById('tDirProfile')&&!document.getElementById('tMuz')`) && (await path(A)) === '/scene/bands', 'Bands: the band directory at /scene/bands (Muzikanten has its own tab)');
   // Overleg keeps the band's talk and spaces; the scene (and its Pleinen) left its side list.
   await A.go('/overleg');
@@ -271,16 +271,16 @@ try {
     await A.go('/scene/prikbord?weergave=lijst&soort=gezocht');
     check(await A.until(`return !document.getElementById('pkList').classList.contains('pinboard')&&/Gezocht.*Utrecht/.test(document.getElementById('pkSumBtn').textContent)`), `${w}: ?weergave= wins and ?soort= keeps the region`, await A.ev(`return document.getElementById('pkSumBtn')?.textContent`));
     // Scene agenda: kind Jams and the map; Muzikanten: the map.
-    await A.go('/scene');
+    await A.go('/scene/agenda');
     await A.until(`return !!document.querySelector('#scAgenda [data-sk=jam]')`);
     await A.click('#scAgenda [data-sk=jam]');
     await A.until(`return !!document.querySelector('#scViews [data-mode=kaart]')`);
     await A.click('#scViews [data-mode=kaart]');
-    await A.go('/liedjes'); await A.go('/scene');
+    await A.go('/liedjes'); await A.go('/scene/agenda');
     const agenda = `return document.querySelector('#scAgenda [data-sk=jam]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('#scViews [data-mode=kaart]')?.getAttribute('aria-pressed')==='true'`;
     check(await A.until(agenda), `${w}: the scene agenda keeps Jams and Kaart`);
     await A.until(`const s=await (await fetch('/api/me/settings')).json();return s.settings?.agendaView?.mode==='kaart'`);
-    await newDevice(A); await A.go('/scene');
+    await newDevice(A); await A.go('/scene/agenda');
     check(await A.until(agenda), `${w}: the scene agenda's Jams and Kaart on another device`);
     await A.click('#scAgenda [data-sk=""]');
     await A.click('#scViews [data-mode=lijst]');
@@ -288,7 +288,7 @@ try {
     await A.until(`return !!document.querySelector('#mkViews [data-mode=kaart]')||!!document.getElementById('mkList')`);
     if (await A.ev(`return !!document.querySelector('#mkViews [data-mode=kaart]')`)) {
       await A.click('#mkViews [data-mode=kaart]');
-      await A.go('/scene'); await A.click('#scTabs a[data-tab=muzikanten]');
+      await A.go('/scene'); await A.click('#scTabs a[data-tab=gids]');
       check(await A.until(`return document.querySelector('#mkViews [data-mode=kaart]')?.getAttribute('aria-pressed')==='true'`), `${w}: Muzikanten keeps Kaart`);
       await A.click('#mkViews [data-mode=lijst]');
     }
@@ -301,19 +301,19 @@ try {
   check(await K.until(`return !!document.getElementById('pkFilters')&&document.documentElement.scrollWidth<=390`), 'phone: the board fits 390 wide', await K.ev(`return document.documentElement.scrollWidth`));
   // Every Scene tab fits a phone: the tabs fit or scroll with a fade, nothing wider than the screen.
   for (const [tab, ready] of [['agenda', 'scAgenda'], ['muzikanten', 'mkList'], ['bands', 'tDir']]) {
-    await K.click(`#scTabs a[data-tab=${tab}]`);
+    await K.click(tab === 'bands' ? '#scGuide a[data-tab=bands]' : `#scTabs a[data-tab=${tab === 'muzikanten' ? 'gids' : tab}]`);
     check(await K.until(`const t=document.getElementById('scTabs');return !!document.getElementById('${ready}')&&document.documentElement.scrollWidth<=390&&document.getElementById('vScene').scrollWidth<=document.getElementById('vScene').clientWidth+1&&(t.scrollWidth<=t.clientWidth+1||t.classList.contains('fade-r')||t.classList.contains('fade-l'))`), `phone: Scene → ${tab} fits 390 wide`);
   }
   if (SHOTS) {
     // The rail at four widths (Meer open on the phone), and every Scene tab at 1440 and 390.
     for (const [w, h] of [[1440, 900], [1280, 800], [820, 1180], [390, 844]]) {
-      await A.size(w, h); await A.go('/scene'); await A.until(`return !!document.getElementById('scAgenda')`); await sleep(300);
+      await A.size(w, h); await A.go('/scene'); await A.until(`return !!document.getElementById('scForYou')`); await sleep(300);
       if (w === 390) { await A.click('#railMore'); await A.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>=3`); await sleep(200) }
       await A.shot(`${SHOTS}/scene-rail-${w}.png`);
     }
     for (const [tab, ready] of [['agenda', 'scAgenda'], ['prikbord', 'pkFilters'], ['muzikanten', 'mkList'], ['bands', 'tDir']]) {
       for (const [w, h] of [[1440, 900], [390, 844]]) {
-        await A.size(w, h); await A.go(tab === 'agenda' ? '/scene' : `/scene/${tab}`); await A.until(`return !!document.getElementById('${ready}')`); await sleep(350);
+        await A.size(w, h); await A.go(`/scene/${tab}`); await A.until(`return !!document.getElementById('${ready}')`); await sleep(350);
         await A.shot(`${SHOTS}/scene-${tab}-${w}.png`);
       }
     }

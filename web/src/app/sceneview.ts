@@ -1,8 +1,9 @@
 // Scene: the rail item for what happens beyond the band (UX §4n, §4v;
 // band leader, 16 Dec 2026).
-// Tabs Agenda | Pleinen | Prikbord | Muzikanten | Bands over one pane:
+// Tabs Voor jou | Pleinen | Prikbord | Agenda | Gids over one pane:
 //
-//   /scene                      the hub agenda (scene.ts)
+//   /scene                      personal overview (scenevoorjou.ts)
+//   /scene/agenda               the hub agenda (scene.ts)
 //   /scene/{id}                 an event page (scene.ts)
 //   /scene/pleinen              the forum's pleinen (pleinen.ts)
 //   /scene/plein/{id}           a plein (pleinen.ts)
@@ -27,6 +28,7 @@
 
 import { $, esc, app, full, fitTabs, here, homeOnly, musician } from './core.ts';
 import { icon } from './icons.ts';
+import { showForYou } from './scenevoorjou.ts';
 import { showScene } from './scene.ts';
 import { showPrikbord, prikRoute, type PrikRoute } from './prikbord.ts';
 import { musicianList, showMusician } from './muzikant.ts';
@@ -37,15 +39,15 @@ import { showPost } from './kanaal.ts';
 import { settingsReady } from './prefs.ts';
 import { showPleinen, showPlein, markPleinTab, loadPleinen } from './pleinen.ts';
 
-type Tab = 'agenda' | 'pleinen' | 'prikbord' | 'muzikanten' | 'bands';
-type Route = { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'pleinen' } | { kind: 'plein'; id: number } | PrikRoute | { kind: 'muzikanten' } | { kind: 'muzikant'; id: number } | DirRoute | { kind: 'release'; band: number; id: number } | { kind: 'post'; band: number; id: number };
+type Tab = 'voorjou' | 'agenda' | 'pleinen' | 'prikbord' | 'gids';
+type Route = { kind: 'voorjou' } | { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'pleinen' } | { kind: 'plein'; id: number } | PrikRoute | { kind: 'muzikanten' } | { kind: 'muzikant'; id: number } | DirRoute | { kind: 'release'; band: number; id: number } | { kind: 'post'; band: number; id: number };
 
 const TABS: [Tab, string, string, string][] = [
-  ['agenda', '/scene', 'calendar', 'Agenda'],
+  ['voorjou', '/scene', 'user', 'Voor jou'],
   ['pleinen', '/scene/pleinen', 'globe', 'Pleinen'],
   ['prikbord', '/scene/prikbord', 'flag', 'Prikbord'],
-  ['muzikanten', '/scene/muzikanten', 'user', 'Muzikanten'],
-  ['bands', '/scene/bands', 'people', 'Bands'],
+  ['agenda', '/scene/agenda', 'calendar', 'Agenda'],
+  ['gids', '/scene/muzikanten', 'people', 'Gids'],
 ];
 
 /** An old Overleg path of the scene, as its new /scene path (null: not one). */
@@ -63,6 +65,7 @@ export function scenePath(p: string): string | null {
 
 function parse(p: string): Route {
   let m: RegExpExecArray | null;
+  if (/^\/scene\/?$/.test(p) && allowed('voorjou')) return { kind: 'voorjou' };
   const pk = prikRoute(p);
   if (pk) return pk;
   if ((m = /^\/scene\/(\d+)\/?$/.exec(p))) return { kind: 'sceneEvent', id: +m[1] };
@@ -77,11 +80,22 @@ function parse(p: string): Route {
   return { kind: 'scene' };
 }
 
-const tabOf = (r: Route): Tab => r.kind === 'pleinen' || r.kind === 'plein' ? 'pleinen' : r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' || r.kind === 'muzikant' ? 'muzikanten' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'release' || r.kind === 'post' ? 'bands' : 'agenda';
+const tabOf = (r: Route): Tab => r.kind === 'voorjou' ? 'voorjou' : r.kind === 'pleinen' || r.kind === 'plein' ? 'pleinen' : r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' || r.kind === 'muzikant' ? 'gids' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'release' || r.kind === 'post' ? 'gids' : 'agenda';
 
 const CSS = `
 #vScene{overflow:auto;width:100%}
 .scpage{padding:14px 18px 40px;display:grid;gap:12px;max-width:900px;width:100%;margin:0 auto;align-content:start}
+#scTabs{display:flex;flex-wrap:nowrap;overflow-x:auto}#scTabs>a{flex:none}
+#scForYou{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#scForYou section[hidden],#scForYou section:has(>#scTip:empty){display:none}
+#scForYou h2{margin:0 0 10px;font-size:19px}
+#scForYou section{margin-bottom:20px;min-width:0}
+#scForYou .fyrow{display:flex;gap:12px;padding:12px;align-items:center;color:inherit;text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:12px;margin:6px 0}
+#scForYou .fyrow:hover{border-color:var(--acc)}
+#scForYou .fyrow>span:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
+#scForYou .fyrow .small{display:block;margin-top:3px}
+#scForYou .fyaction{color:var(--acc);font-weight:600;font-size:13px}
+@media (max-width:760px){#scForYou{display:block}}
 #scTabs[hidden]{display:none}
 #scTabs .udot{display:inline-block;position:static;width:8px;height:8px;margin:0 0 0 2px;border-radius:50%;background:var(--acc);flex:none}
 #vScene .tkmain{overflow:visible;padding:0;gap:12px}
@@ -108,7 +122,7 @@ function allowed(k: Route['kind']): boolean {
   if (full()) return true;
   const oud = homeOnly(); // a former member, or someone in no band with a home
   if (k === 'pleinen' || k === 'plein') return musician(); // the forum: musicians only
-  if (k === 'prikbord' || k === 'prikPost' || k === 'muzikanten' || k === 'muzikant') return oud || musician();
+  if (k === 'voorjou' || k === 'prikbord' || k === 'prikPost' || k === 'muzikanten' || k === 'muzikant') return oud || musician();
   if (k === 'band' || k === 'release' || k === 'post') return true; // a band's page and releases (the server trims them)
   if (k === 'scene' || k === 'sceneEvent') return !oud;
   return false; // the band directory: lids and invallers
@@ -124,7 +138,7 @@ export async function showSceneView() {
   const r = parse(here());
   if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }
   const tab = tabOf(r), bar = $('scTabs');
-  const TAB_KIND: Record<Tab, Route['kind']> = { agenda: 'scene', pleinen: 'pleinen', prikbord: 'prikbord', muzikanten: 'muzikanten', bands: 'bands' };
+  const TAB_KIND: Record<Tab, Route['kind']> = { voorjou: 'voorjou', agenda: 'scene', pleinen: 'pleinen', prikbord: 'prikbord', gids: 'muzikanten' };
   for (const a of bar.querySelectorAll<HTMLAnchorElement>('a')) a.hidden = !allowed(TAB_KIND[a.dataset.tab as Tab]);
   // One tab left (aanhang without a Muzikantkaart: the Agenda): no tab bar (UX §4n).
   bar.hidden = [...bar.querySelectorAll('a')].filter(a => !a.hidden).length < 2;
@@ -134,6 +148,11 @@ export async function showSceneView() {
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
   fitTabs(bar);
+  v.querySelector('#scGuide')?.remove();
+  if (tab === 'gids' && allowed('bands')) {
+    const bands = r.kind !== 'muzikanten' && r.kind !== 'muzikant';
+    bar.insertAdjacentHTML('afterend', `<nav class="tabs" aria-label="Gids" id="scGuide"><a class="${bands ? '' : 'on'}" data-tab="muzikanten" href="/scene/muzikanten">Muzikanten</a><a class="${bands ? 'on' : ''}" data-tab="bands" href="/scene/bands">Bands</a></nav>`);
+  }
   // A fresh pane per page: no handlers of the previous page linger.
   const old = $('scMain'), main = old.cloneNode(false) as HTMLElement;
   old.replaceWith(main);
@@ -144,6 +163,7 @@ export async function showSceneView() {
   // The dot on Pleinen when a plein I joined has something new (never a number).
   if (musician() && r.kind !== 'pleinen' && r.kind !== 'plein') void loadPleinen().then(markPleinTab);
   switch (r.kind) {
+    case 'voorjou': return showForYou(main);
     case 'scene': case 'sceneEvent': return showScene(main, r);
     case 'pleinen': await showPleinen(main, markPleinTab); return markPleinTab();
     case 'plein': await showPlein(main, r.id, markPleinTab); return markPleinTab();
