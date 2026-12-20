@@ -37,7 +37,8 @@ import {
   nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
 } from './quorum.ts';
 import { finePointer } from './touch.ts';
-import { lineupCoverage, lineupLine, PLAYED, type Slot, type SlotState } from './lineuppure.ts';
+import { lineupCoverage, lineupLine, meets, PLAYED, type Slot, type SlotState } from './lineuppure.ts';
+import { offerTrial } from './trialinvite.ts';
 import { editLineup } from './lineupedit.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
@@ -176,6 +177,7 @@ const CSS = `
 .plsnone{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px dashed var(--line);color:var(--mut)}.plsnone .ic{width:14px;height:14px}
 .plsa{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600}.plsa .ic{width:13px;height:13px}
 .plslot button{justify-self:start;margin-top:2px}
+.plsacts{display:flex;flex-wrap:wrap;gap:4px}.plsacts button{margin-top:0}
 .plslotsf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 0}.plown{color:var(--mut)}
 .plbandline .plline{flex:1;min-width:0}
 #inspB .plextra{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:6px}
@@ -499,12 +501,32 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
       <span class="plsr">${x.role ? roleIcon(x.role) : ''}${esc(role)}</span>
       <span class="plsw">${who && x.state !== 'invaller' ? avatar(who, 26) : `<span class="plsnone" aria-hidden="true">${icon('people')}</span>`}<span class="plsn">${name}</span></span>
       <span class="plsa ${SLOT_CLASS[x.state].split(' ')[0]}">${icon(SLOT_IC[x.state])} ${esc(word)}</span>
-      ${x.state === 'open' && ask && x.role ? `<button class="sm" data-a="findsub" data-id="${ev!.id}" data-inst="${esc(x.role)}" data-tip="Een invaller voor ${esc(x.role)} vragen bij muzikanten die die dag vrij zijn">${icon('users')} Invaller zoeken</button>` : ''}
+      ${x.state === 'open' && ev && x.role && day >= today() ? `<span class="plsacts">${takeable(x, c.slots) ? `<button class="sm pri" data-a="takeover" data-id="${ev.id}" data-role="${esc(x.role)}" data-tip="Jij speelt ${esc(x.role)} op deze datum">${icon('check')} Ik neem over</button>` : ''}${ask ? `<button class="sm" data-a="findsub" data-id="${ev.id}" data-inst="${esc(x.role)}" data-tip="Een invaller voor ${esc(x.role)} vragen bij muzikanten die die dag vrij zijn">${icon('users')} Invaller zoeken</button>` : ''}${tier() === 'lid' ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}" data-tip="Een uitnodigingslink voor iemand die je kent: invaller voor alleen deze datum">${icon('link')} Iemand uitnodigen</button>` : ''}</span>` : ''}
     </li>`;
   }).join('');
   const short = c.missing.length;
   return `<ul class="plslots" aria-label="Bezetting: ${short ? `${short} van de ${c.slots.length} partijen nog niet gespeeld` : 'elke partij gespeeld'}">${slots}</ul>
     ${editBtn || ev?.lineup_own ? `<p class="plslotsf small">${ev?.lineup_own ? '<span class="plown">Eigen bezetting voor deze datum.</span> ' : ''}${editBtn}</p>` : ''}`;
+}
+/** Ik neem over: an open part I play (one of my roles), while I play no other part that date. */
+function takeable(x: SlotState, slots: SlotState[]): boolean {
+  const mine = plan.members.find(m => m.id === me());
+  if (!mine || !(tier() === 'lid' || tier() === 'invaller') || x.member === me()) return false;
+  if (slots.some(s => PLAYED.has(s.state) && (s.by ?? s.member) === me())) return false;
+  return (mine.all_roles ?? mine.roles).some(r => meets(x.role, r));
+}
+/** Ik neem over (K47 step 3): this date's line-up puts me on the part, and my answer becomes Kan. */
+async function takeOver(e: Ev, role: string) {
+  const r = await api<{ lineup: Slot[]; lineup_own: boolean }>('POST', `/api/planner/events/${e.id}/lineup/take`, { role });
+  if (!r.ok) { toast(r.status === 409 ? 'Die partij is niet meer open.' : 'Dat lukte niet.', 4000, 'shake'); return }
+  e.lineup = r.j.lineup; e.lineup_own = r.j.lineup_own;
+  { const k = key(me(), e.day, e.part as Part); answers.set(k, 'kan'); confirmed.set(k, Math.floor(nowMs() / 1000)); autos.delete(k) }
+  toast(`Jij speelt ${role} op ${fmtDay(e.day, { weekday: 'long', day: 'numeric', month: 'long' })}.`, 3500, 'nod');
+  drawAll(); if (openDay) drawDay(); drawKom();
+}
+/** Iemand uitnodigen: an invaller link for this date and part only. */
+function inviteForDate(b: HTMLElement, e: Ev, role: string) {
+  offerTrial(b, '', 0, { event: e.id, role, day: e.day, kind: e.kind });
 }
 /** On the event card: who has not answered yet, as faces, with Herinner
  *  for whoever may edit the event (once a day per day part). */
@@ -989,6 +1011,8 @@ function dayClick(e: MouseEvent) {
     } break;
     case 'findsub': openInval(+b.dataset.id!, [b.dataset.inst!]); break;
     case 'lineup': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void openEventLineup(x) } break;
+    case 'takeover': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void takeOver(x, b.dataset.role!) } break;
+    case 'invitedate': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) inviteForDate(b, x, b.dataset.role!) } break;
     case 'nextask': void goNextAsk({ day: b.dataset.day!, event: +(b.dataset.ev ?? 0) || undefined }); break;
     case 'undoDel': toast('De afspraak blijft staan.'); break;
     case 'plan': editing = { ev: { kind: 'repetitie', state: 'bevestigd', part: b.closest<HTMLElement>('[data-part]')!.dataset.part as Part } }; drawDay(); break;
@@ -1102,6 +1126,8 @@ function komClick(ev: MouseEvent) {
     case 'state': void moveEvent(e, b.dataset.to as EvState).then(drawKom); break;
     case 'findsub': openInval(e.id, [b.dataset.inst!]); drawKom(); break;
     case 'lineup': void openEventLineup(e); break;
+    case 'takeover': void takeOver(e, b.dataset.role!); break;
+    case 'invitedate': inviteForDate(b, e, b.dataset.role!); break;
     // The day sheet's Volgende (another day that asks) opens that day's own page.
     case 'nextask': nav(b.dataset.ev ? afspraakPath(+b.dataset.ev) : eventPath(b.dataset.day)); break;
   }

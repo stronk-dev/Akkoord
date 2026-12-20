@@ -461,6 +461,10 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('Podiumplan', { sel: '[data-tab=podium]' })], goal: see('Podiumplan|link', { in: '.view.active', sel: 'button,h2,h3' }) }),
     J('leider-podiumfill', 'leider', 'rare', 'desk', 'Start the stage plot from our line-up', { home: 'Band → Podiumplan → Begin met jullie bezetting', act: true,
       steps: [nav('band'), T('Podiumplan', { sel: '[data-tab=podium]' })], goal: '#ppStart [data-p=fill]' }),
+    // K47 step 3: a member cannot make a date; the leider invites someone she knows for that part, for that date only.
+    J('leider-invite-date', 'leider', 'rare', 'phone', 'Someone cannot make a rehearsal: invite a musician you know for that part, for that date only (K47)', { home: 'the afspraak page → the open part → Iemand uitnodigen', act: true,
+      start: `/afspraak/${c.demo.later}`, steps: [tap('#vAfspraak [data-b=kom] .plslot.open [data-a=invitedate]')], goal: '#trialInvite[open] [data-create]',
+      trigger: { kind: 'push', path: `/afspraak/${c.demo.later}` } }),
     J('leider-findsub', 'leider', 'rare', 'desk', 'Find a stand-in for a gig', { home: 'Planner → gig → Invaller zoeken', act: true,
       steps: [...daySheet(gigDay, c.demo.jam), manage], goal: { t: 'Invaller zoeken', in: '#insp,.pop', sel: 'button,a' } }),
     J('leider-name', 'leider', 'rare', 'desk', "Change the band's name or logo", { home: 'Band → Instellingen', act: true,

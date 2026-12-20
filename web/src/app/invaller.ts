@@ -317,7 +317,7 @@ function answerRow(q: Req, a: Answer, res: BandRes) {
   let acts = '';
   if (a.picked) {
     acts = `${a.conv ? `<button class="sm pri" data-iv="conv" data-conv="${a.conv}">${icon('chat')} Naar het gesprek</button>` : a.space ? `<button class="sm" data-iv="space" data-space="${a.space}">${icon('space')} Naar de ruimte</button>` : ''}
-      ${res.lid ? `<button class="sm" data-iv="invite" data-name="${esc(a.name)}" data-conv="${a.conv || 0}" data-tip="Een uitnodigingslink als invaller van jullie band: stuur hem in jullie gesprek">${icon('link')} Uitnodigen als invaller</button>` : ''}`;
+      ${res.lid ? `<button class="sm" data-iv="invite" data-name="${esc(a.name)}" data-conv="${a.conv || 0}" data-ev="${q.event || 0}" data-role="${esc(q.instrument)}" data-day="${esc(q.day)}" data-tip="Een uitnodigingslink als invaller voor deze datum: stuur hem in jullie gesprek">${icon('link')} Uitnodigen als invaller</button>` : ''}`;
   } else if (q.state === 'open') {
     acts = `<button class="sm pri" data-iv="pick" data-req="${q.id}" data-ask="${a.id}" data-name="${esc(a.name)}">${icon('check')} Kiezen</button>`;
   }
@@ -383,7 +383,8 @@ async function slotClick(e: MouseEvent, el: HTMLElement, id: number) {
     case 'cancel': st.open = false; drawSlot(el, id); return;
     case 'conv': nav(`/overleg/${b.dataset.conv}`); return;
     case 'space': nav(`/overleg/ruimte/${b.dataset.space}`); return;
-    case 'invite': return offerTrial(b, b.dataset.name || '', +b.dataset.conv!);
+    // For this date (K47 step 3): until the day after, on the part, with the set as leerlijst.
+    case 'invite': return offerTrial(b, b.dataset.name || '', +b.dataset.conv!, +b.dataset.ev! ? { event: +b.dataset.ev!, role: b.dataset.role!, day: b.dataset.day! } : undefined);
     case 'close': arm(b, 'Echt intrekken?', async () => {
       const r = await api('POST', `/api/invaller/verzoeken/${b.dataset.req}/close`);
       toast(r.ok ? 'Ingetrokken. Wie de vraag kreeg, hoort dat het niet meer nodig is.' : 'Dat lukte niet.', 4000, r.ok ? 'nod' : 'shake');

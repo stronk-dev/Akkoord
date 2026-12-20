@@ -339,12 +339,30 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 		Tier  string `json:"tier"`
 		Until string `json:"until"` // an invaller invite: the last day (invallerend.go)
 		After string `json:"after"` // and then: aanhang | oud-lid
+		// An invaller for one date (K47 step 3): the rehearsal or gig and the
+		// part. The end date becomes the day after that date.
+		Event int64  `json:"event"`
+		Role  string `json:"role"`
 	}
 	if r.ContentLength != 0 && !readJSON(w, r, &req) {
 		return
 	}
 	if req.Tier == "" {
 		req.Tier = store.TierLid
+	}
+	req.Role = strings.TrimSpace(req.Role)
+	if req.Event != 0 {
+		e, err := s.st.Event(r.Context(), m.Workspace.ID, req.Event)
+		if req.Tier != store.TierInvaller || err != nil || e.State == "geschrapt" || utf8.RuneCountInString(req.Role) > 40 {
+			writeErr(w, http.StatusBadRequest, "an invite for one date is an invaller invite for a coming date of this band")
+			return
+		}
+		d, err := time.ParseInLocation(time.DateOnly, e.Day, time.Local)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		req.Until = d.AddDate(0, 0, 1).Format(time.DateOnly)
 	}
 	end, err := s.st.CheckInvallerEnd(store.InvallerEnd{Until: req.Until, After: req.After})
 	if err != nil {
@@ -364,6 +382,9 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && end.Until != "" {
 		err = s.st.SetInviteEnd(r.Context(), m.Workspace.ID, link.Ref, end)
+	}
+	if err == nil && req.Event != 0 {
+		err = s.st.SetInviteDate(r.Context(), m.Workspace.ID, link.Ref, req.Event, req.Role)
 	}
 	if err != nil {
 		serverErr(w, err)
