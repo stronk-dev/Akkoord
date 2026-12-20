@@ -548,11 +548,20 @@ export const JOURNEYS = c => {
       steps: [...who, menu('Wat is nieuw')], goal: '#ovNews article[data-entry] .ovlist li' }),
     J('lid-report', 'lid', 'rare', 'desk', 'Report a problem to the admin', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Probleem melden', act: true,
       steps: [...who], goal: { t: 'Probleem melden', in: '.pop', sel: '[role=menuitem],button' } }),
+    J('nob-voorjou', 'zonderband', 'weekly', 'phone', 'Find this week’s calls from home without a band', {
+      moment: 'glance', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scWeek a[href="/scene/prikbord"]' }),
+    J('inv-voorjou', 'invaller', 'weekly', 'phone', 'See my incoming requests or local opportunities', {
+      moment: 'glance', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#ivQs .ivq, #scWeek a' }),
+    J('leider-voorjou', 'leider', 'weekly', 'desk', 'Check my band’s calls and upcoming opportunities', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scCalls .fyrow, #scWeek a' }),
     J('lid-scene', 'lid', 'monthly', 'desk', "What's on in the scene?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Agenda',
-      steps: [nav('scene')], goal: '.view.active li[data-item] a[data-ev]' }),
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]')], goal: '.view.active li[data-item] a[data-ev]' }),
     // SC16: the phone bar's third slot is the Scene for a lid (Oefenen for an invaller), so the daily look is one tap.
-    J('lid-scene-open', 'lid', 'daily', 'phone', "What's new in the scene, on the sofa with my phone (SC16)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene in the bar (third slot) → Agenda',
-      steps: [nav('scene')], goal: '.view.active li[data-item] a[data-ev]' }),
+    J('lid-scene-open', 'lid', 'daily', 'phone', "What's new in the scene, on the sofa with my phone (SC16)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene in the bar (third slot) → Voor jou',
+      steps: [nav('scene')], goal: '#scWeek a' }),
     J('lid-cafe-read', 'lid', 'daily', 'phone', 'Read what is new in the café and my pleinen', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene → Voor jou → Uit je pleinen → the topic (2)',
       none: 'the café and topics come with SC02/SC03; the Scene itself is one tap from the bar (lid-scene-open)' }),
     J('lid-bar-swap', 'lid', 'rare', 'phone', 'Put Oefenen in the bar instead of the Scene (SC16)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Meer → Oefenen in de balk zetten (phone), or Ik → Instellingen → Weergave → In de balk op je telefoon', act: true,
@@ -583,8 +592,8 @@ export const JOURNEYS = c => {
     J('lid-sources', 'lid', 'weekly', 'desk', "Open a song's YouTube or Spotify source", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Bronnen', act: true,
       steps: [...songs, tap(rowTakes(c.ids.lantaarn))], alts: [[...songs, T('Lantaarn', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })]], goal: ':is(#insp,.pop,.view.active) :is(.source-link,.bron-l) :is(a[href*="youtu"],a[href*="spotify"])' }),
     // J36: Volgen on the bandgids row; the name opens the band page, which has it too.
-    J('lid-follow', 'lid', 'rare', 'desk', 'Follow another band', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Scene → Bands → Volgen on the row (or the band page)', act: true,
-      steps: [nav('scene'), T('^Bands$', { sel: '[data-tab=bands]' })], goal: '.view.active [data-volg=band]' }),
+    J('lid-follow', 'lid', 'rare', 'desk', 'Follow another band', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Scene → Gids → Bands → Volgen on the row (or the band page)', act: true,
+      steps: [nav('scene'), tap('#scTabs [data-tab=gids]'), T('^Bands$', { sel: '[data-tab=bands]' })], goal: '.view.active [data-volg=band]' }),
     // P52: a guitarist suggests a versiering (hammer-on/pull-off) on a chord of the open song:
     // tap the chord on the sheet, open Versieringen, tick one. It is saved with the song text.
     // A guitarist at home, working out the song with the instrument in hand: tap the chord on
@@ -592,12 +601,12 @@ export const JOURNEYS = c => {
     J('lid-versiering', 'lid', 'monthly', 'desk', 'Mark one or two versieringen (hammer-on/pull-off notes) on a chord in the song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → tap the chord → tick a versiering', act: true,
       prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pages .ak-c[data-c="Am7"]')], goal: '#inspB .orn [data-o]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pages .ak-c[data-c="Am7"]')] } }),
-    J('lid-musician', 'lid', 'monthly', 'desk', 'What does that musician play, and how well?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Muzikanten → their page (U65)',
-      steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' }), tap('#mkList a.mkname')], goal: '#mpPage' }),
+    J('lid-musician', 'lid', 'monthly', 'desk', 'What does that musician play, and how well?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Gids → Muzikanten → their page (U65)',
+      steps: [nav('scene'), tap('#scTabs [data-tab=gids]'), tap('#mkList a.mkname')], goal: '#mpPage' }),
     J('lid-own-recording', 'lid', 'rare', 'phone', 'Put a solo recording of mine on my Muzikantkaart (U71)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Muzikantkaart → Eigen opnames → Opname toevoegen', act: true,
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], goal: '#mkOwnAdd' }),
-    J('leider-ask-card', 'leider', 'monthly', 'phone', 'Ask a musician to stand in, from their card', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Muzikanten → Vragen om in te vallen (U65)', act: true,
-      steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' })], goal: '[data-mk=inval]' }),
+    J('leider-ask-card', 'leider', 'monthly', 'phone', 'Ask a musician to stand in, from their card', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Gids → Muzikanten → Vragen om in te vallen (U65)', act: true,
+      steps: [nav('scene'), tap('#scTabs [data-tab=gids]')], goal: '[data-mk=inval]' }),
     J('lid-upload', 'lid', 'weekly', 'desk', 'Upload a rehearsal recording', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Opnames → Toevoegen (asks: Wat is het?)', act: true,
       steps: [nav('opnames')], goal: '#rNew' }),
     // U97a: the next day, at home with the recorder's SD card. The upload form is the whole journey: the

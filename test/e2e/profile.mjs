@@ -344,9 +344,9 @@ try {
   check(await X.until(`const l=document.getElementById('mkList');return l&&/Anna K/.test(l.textContent)&&[...l.querySelectorAll('.mkchips span')].map(x=>x.textContent).join('|')==='bas|zang|Utrecht e.o.'&&/di-avond/.test(l.textContent)&&!l.querySelector('img')&&l.querySelector('.mkav')?.textContent==='AK'`), 'another band sees the card: instruments, region, availability, initials, no photo');
   check(await X.ev(`return !/Profielband/.test(document.getElementById('mkList').textContent)`), 'no bands on it unless ticked');
   check((await A.ev(`return (await (await fetch('/api/me/muzikantkaart')).json()).card.levels.bas`))?.step === 'podium', 'the level is saved in words');
-  // The page per musician (U65): Scene (1) → Muzikanten (2) → the name (3).
+  // The page per musician (U65): Scene (1) → Gids (2) → the name (3).
   await X.click('#mkList .mkcard a.mkname');
-  check(await X.until(`return /^\\/scene\\/muzikanten\\/\\d+$/.test(location.pathname.replace(/^\\/b\\/[^/]+/,''))&&document.getElementById('mpTitle')?.textContent==='Anna K'&&document.querySelector('#scTabs a.on')?.dataset.tab==='muzikanten'`), 'the name opens her page in Scene, under Muzikanten');
+  check(await X.until(`return /^\\/scene\\/muzikanten\\/\\d+$/.test(location.pathname.replace(/^\\/b\\/[^/]+/,''))&&document.getElementById('mpTitle')?.textContent==='Anna K'&&document.querySelector('#scTabs a.on')?.dataset.tab==='gids'&&document.querySelector('#scGuide a.on')?.dataset.tab==='muzikanten'`), 'the name opens her page under Gids → Muzikanten');
   check(await X.ev(`const l=document.querySelector('#mpPage .mklevels li');return l&&/bas/.test(l.textContent)&&/Speelt op podia · tweede stem/.test(l.textContent)&&!/\\d/.test(l.textContent)`), 'her page: the level in words with her own line, no number');
   check(await X.ev(`return !!document.getElementById('mpContact')&&!!document.querySelector('#mpPage [data-volg=card]')&&!document.getElementById('mpBands')&&!document.getElementById('mpSample')`), 'her page: Contact and Volgen; no band and no sample unless she chose them');
   if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikant-page-${w}.png`) }

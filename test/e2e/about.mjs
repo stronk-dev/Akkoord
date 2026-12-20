@@ -168,7 +168,7 @@ try {
   await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.querySelector('.mi-l').textContent.trim()==='Oefenen').click()`);
   check(await A.until(`return document.getElementById('vPrac').classList.contains('active')&&document.getElementById('railMore').classList.contains('on')`), 'phone: Meer → Oefenen opens Oefenen (Meer lit)', await A.ev(path));
   await A.click('nav.rail a[data-nav=scene]');
-  check(await A.until(`return document.getElementById('vScene').classList.contains('active')&&!document.getElementById('railMore').classList.contains('on')&&document.querySelector('nav.rail a[data-nav=scene]').classList.contains('on')&&!!document.getElementById('scAgenda')`), 'phone: the Scene in the bar opens the scene agenda, lit', await A.ev(path));
+  check(await A.until(`return document.getElementById('vScene').classList.contains('active')&&!document.getElementById('railMore').classList.contains('on')&&document.querySelector('nav.rail a[data-nav=scene]').classList.contains('on')&&!!document.getElementById('scForYou')`), 'phone: the Scene in the bar opens Voor jou, lit', await A.ev(path));
   check(await A.ev(`const t=document.getElementById('scTabs');return t.scrollWidth<=t.clientWidth+1||t.classList.contains('fade-r')`) && await A.ev(`return document.getElementById('vScene').scrollWidth<=document.getElementById('vScene').clientWidth+1`), 'phone: the Scene tabs fit (or scroll with a fade) and the page fits the width');
   await shot(A, 'scene-agenda-390');
   await A.click('#whoBtn');

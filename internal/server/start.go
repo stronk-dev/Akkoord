@@ -199,7 +199,7 @@ type startHome struct {
 		Lines   []string `json:"lines"`
 	} `json:"card,omitempty"`
 	Prikbord bool `json:"prikbord,omitempty"`
-	Wanted   int  `json:"wanted,omitempty"`
+
 	Afscheid *struct {
 		Band  string `json:"band"`
 		Since string `json:"since"`
@@ -639,7 +639,7 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 	if s.sub(r, acct, "/api/invaller/vragen", &asks) == http.StatusOK {
 		for _, q := range asks {
 			if q.Answer == "" && !q.Picked {
-				todo(startTodo{Kind: "invaller", Icon: "chat", Title: q.Band + " vraagt: kun je op " + dayNL(q.Day, now) + " invallen (" + q.Instrument + ")?", Hint: "Muzikantkaart", Href: fmt.Sprintf("/ik/muzikantkaart?vraag=%d", q.ID)})
+				todo(startTodo{Kind: "invaller", Icon: "chat", Title: q.Band + " vraagt: kun je op " + dayNL(q.Day, now) + " invallen (" + q.Instrument + ")?", Hint: "Scene · Voor jou", Href: fmt.Sprintf("/scene?vraag=%d", q.ID)})
 			}
 		}
 	}
@@ -741,23 +741,6 @@ func (s *server) startHome(r *http.Request, tab string, oudLid bool, out *startO
 		}
 		if s.sub(r, tab, "/api/me/invaller", &opt) == http.StatusOK && len(opt.Optin.Instruments) > 0 {
 			h.Card.Lines = append(h.Card.Lines, "op de invallerlijst")
-		}
-		seen := map[int64]bool{}
-		for _, inst := range c.Instruments {
-			var board struct {
-				Posts []struct {
-					ID   int64 `json:"id"`
-					Mine bool  `json:"mine"`
-				} `json:"posts"`
-			}
-			if s.sub(r, tab, "/api/prikbord?kind=gezocht&instrument="+inst, &board) == http.StatusOK {
-				for _, p := range board.Posts {
-					if !p.Mine && !seen[p.ID] {
-						seen[p.ID] = true
-						h.Wanted++
-					}
-				}
-			}
 		}
 		var mine []struct {
 			ID    int64  `json:"id"`

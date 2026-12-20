@@ -244,7 +244,7 @@ async function showEvent(main: HTMLElement, id: number) {
   const [r] = await Promise.all([api<Page>('GET', `/api/scene/events/${id}`, undefined, true), loadRegions()]);
   if (turn !== request || !main.isConnected) return;
   if (!r.ok) {
-    main.innerHTML = `<header>${back('/scene', 'Terug naar de agenda')}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
+    main.innerHTML = `<header>${back('/scene/agenda', 'Terug naar de agenda')}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
     return;
   }
   const firstVisit = !main.querySelector(`#scEvent[data-id="${id}"]`);
@@ -252,7 +252,7 @@ async function showEvent(main: HTMLElement, id: number) {
   const p = cur = r.j, e = p.event;
   document.title = `${KIND_NL[e.kind]} · ${e.band_name} · Akkoord`;
   const jam = e.kind === 'jam', insider = p.pool !== undefined;
-  main.innerHTML = `<header>${back('/scene', 'Terug naar de agenda')}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
+  main.innerHTML = `<header>${back('/scene/agenda', 'Terug naar de agenda')}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
       <span class="sp"></span>${p.host ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow">${icon(p.followed ? 'check' : 'star')} ${p.followed ? 'Volgend' : 'Volgen'}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
       ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}

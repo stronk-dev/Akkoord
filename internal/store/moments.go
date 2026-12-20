@@ -115,6 +115,12 @@ func (s *Store) MomentDone(ctx context.Context, acct int64, kind, subject, how s
 // Moment returns the card v should see now in v's band (nil: none), and
 // records it as shown the first time.
 func (s *Store) Moment(ctx context.Context, v Member, may MomentMay) (*MomentCard, error) {
+	return s.MomentFor(ctx, v, may, "")
+}
+
+// MomentFor limits selection before recording an impression. Opening Liedjes
+// cannot consume a Scene tip and a rehearsal reminder cannot hide one.
+func (s *Store) MomentFor(ctx context.Context, v Member, may MomentMay, place string) (*MomentCard, error) {
 	if s.MomentsOff(ctx, v.Account) {
 		return nil, nil
 	}
@@ -151,7 +157,7 @@ func (s *Store) Moment(ctx context.Context, v Member, may MomentMay) (*MomentCar
 	}
 	var fresh *MomentCard
 	for _, kind := range MomentKinds {
-		if muted[kind] {
+		if muted[kind] || place == "songs" && kind != "prep" || place == "scene" && kind == "prep" {
 			continue
 		}
 		for _, c := range s.momentsOf(ctx, kind, v, may, now) {

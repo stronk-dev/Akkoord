@@ -337,7 +337,7 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		}
 	}
 	if h := out.Home; h != nil {
-		mine(add("join", uSoon, 99, map[string]any{"prikbord": h.Prikbord, "wanted": h.Wanted}))
+		mine(add("join", uSoon, 99, map[string]any{"prikbord": h.Prikbord}))
 		if h.Card != nil {
 			add("card", uCalm, 99, h.Card)
 		}

@@ -39,7 +39,7 @@ func (s *server) getMoment(w http.ResponseWriter, r *http.Request) {
 	// counting the notices does.
 	s.pushNotices(s.st.MaybeSamen(ctx, m.Account))
 	may := store.MomentMay{Ask: s.invalMay(ctx, m, "ask").OK, List: s.invalMay(ctx, m, "list").OK}
-	c, err := s.st.Moment(ctx, m, may)
+	c, err := s.st.MomentFor(ctx, m, may, r.URL.Query().Get("place"))
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "moment")
 		return

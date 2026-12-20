@@ -19,7 +19,7 @@ import { reportButton } from './report.ts';
 import { followButton } from './volgen.ts';
 import { playedHint } from './samen.ts';
 import { cardPrikbord, postItems, type Post } from './prikbord.ts';
-import { showQuestions, showOptIn, listOf } from './invaller.ts';
+import { showOptIn, listOf } from './invaller.ts';
 import { tunebook } from './repertoire.ts';
 import { eventPath } from './destinations.ts';
 
@@ -320,7 +320,7 @@ export async function showCardEditor() {
   const c = r.j.card, bands = r.j.bands, samples = r.j.samples ?? [];
   let own = r.j.own;
   const levels: Record<string, Level> = { ...(c.levels ?? {}) };
-  el.innerHTML = `<section id="ivQuestions" hidden></section><h2>Muzikantkaart</h2>
+  el.innerHTML = `<h2>Muzikantkaart</h2>
     <p class="small">Eén kaart voor jou, los van je bands: wat je speelt, waar en wanneer je kunt. Andere muzikanten op deze server (ingelogd) zien hem onder Scene → Muzikanten, met een eigen pagina. Standaard staat hij uit. Hij toont je beginletters (of je foto, als je dat aanvinkt) en alleen de bands die je hieronder aanvinkt.</p>
     <div class="mkpreview" id="mkPreview" aria-live="polite"></div>
     <form id="mkForm" class="form">
@@ -460,7 +460,6 @@ export async function showCardEditor() {
     preview();
   });
   preview();
-  showQuestions($('ivQuestions'));
   showOptIn($('ivOptIn'), c.instruments);
   tunebook($('rpOwnBox'));
   cardPrikbord($('mkPrikbord'));

@@ -89,8 +89,10 @@ try {
   check(await J.until(`return !document.getElementById('ivOptIn').hidden`), 'no band: the invallerlijst opt-in shows on the card page');
   await both(J, 'geenband-kaart', '#mkForm');
   await J.click('nav.rail a[data-nav=scene]');
-  check(await J.until(`return location.pathname.endsWith('/scene/prikbord')&&!!document.getElementById('pkMine')`), 'no band: Scene opens on the Prikbord', await J.ev(path));
-  check(await J.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'pleinen,prikbord,muzikanten', 'no band: with the card on, Scene shows Pleinen, Prikbord and Muzikanten (no agenda or bands)');
+  check(await J.until(`return location.pathname.endsWith('/scene')&&!!document.getElementById('scWeek')`), 'no band: Scene opens on Voor jou', await J.ev(path));
+  check(await J.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,pleinen,prikbord,gids', 'no band: with the card on, Scene shows Pleinen, Prikbord and Muzikanten (no agenda or bands)');
+  await J.click('#scTabs a[data-tab=prikbord]');
+  await J.until(`return !!document.querySelector('#pkMine')`);
   await both(J, 'geenband-prikbord', '#pkBoard');
   const homeRefused = await refused();
   check(homeRefused.length === 0, 'no band: the card and the Prikbord ask nothing the server refuses', homeRefused);
@@ -133,7 +135,7 @@ try {
   await both(S, 'muzikantkaart', '#mkForm');
   await S.go('/scene/prikbord');
   check(await S.until(`return !!document.getElementById('pkMine')&&location.pathname.endsWith('/scene/prikbord')`), 'oud-lid: the Prikbord opens', await S.ev(path));
-  check(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'pleinen,prikbord,muzikanten', 'oud-lid: with the card on, Scene shows Pleinen, Prikbord and Muzikanten (no agenda or bands)');
+  check(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,pleinen,prikbord,gids', 'oud-lid: with the card on, Scene shows Pleinen, Prikbord and Muzikanten (no agenda or bands)');
   await both(S, 'prikbord', '#pkBoard');
   await S.go('/overleg/inbox');
   check(await S.until(`return !!document.querySelector('#vTalk .tkside')&&(!!document.getElementById('tNoDirects')||!!document.querySelector('#vTalk [data-direct]'))`), 'oud-lid: Overleg opens with her Gesprekken');

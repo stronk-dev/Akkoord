@@ -335,7 +335,7 @@ func alertOf(n store.BandNotice) *Alert {
 		default:
 			return nil
 		}
-		a.Kind, a.Title, a.Path = "requests", "Invallen", "/ik/muzikantkaart"
+		a.Kind, a.Title, a.Path = "requests", "Invallen", "/scene"
 		if n.What == "kan" {
 			a.Title, a.Path = "Akkoord", "/planner/"+n.Day[:min(7, len(n.Day))]
 			if n.Home != "" {

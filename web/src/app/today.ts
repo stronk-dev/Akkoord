@@ -285,11 +285,11 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       return T({ id: 'tGemist', title: 'Gemist', value: here ? here + ' nieuw' : 'Elders nieuw', lines: others.map(m => `${m.name} · ${m.count}`), href: here ? '#jdCatchup' : `/b/${others[0]?.slug}/vandaag#jdCatchup`, band: !here });
     }
     case 'join': {
-      const h = d as { prikbord?: boolean; wanted?: number };
+      const h = d as { prikbord?: boolean };
       return T({
         id: 'tErbij', title: 'Erbij komen',
         extra: `<div class="row"><button class="pri" data-code>${icon('link')} Code invullen</button><a class="btn" href="/aanvragen">${icon('plus')} Band aanvragen</a></div>` +
-          (h.prikbord ? `<a class="tsub" href="/scene/prikbord">${esc(h.wanted ? `Prikbord: ${h.wanted} ${h.wanted === 1 ? 'band zoekt' : 'bands zoeken'} iemand zoals jij` : 'Prikbord: bands die iemand zoeken')} ›</a>` : ''),
+          (h.prikbord ? `<a class="tsub" href="/scene">Voor jou in de Scene ›</a>` : ''),
         lines: ['Met een code kom je erbij, of vraag een band aan.'],
       });
     }

@@ -25,22 +25,22 @@ const GIG = iso(new Date(Date.now() + 5 * 864e5)), YESTERDAY = iso(new Date(Date
 const NOW = () => Math.floor(Date.now() / 1000);
 const W = 'de-wolven', K = 'koperkapel', U = 'uilen';
 const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
-const card = p => p.until(`const c=document.querySelector('#sMoment .momc');return c&&!document.getElementById('sMoment').hidden&&c.offsetParent?c.dataset.kind:false`, 8000);
-const title = p => p.ev(`return document.querySelector('#sMoment h3')?.textContent||''`);
+const card = p => p.until(`const c=document.querySelector('#scTip .momc');return c&&!!document.querySelector('#scTip .momc')&&c.offsetParent?c.dataset.kind:false`, 8000);
+const title = p => p.ev(`return document.querySelector('#scTip h3')?.textContent||''`);
 async function shots(p, name, slug, el) {
   if (!SHOTS) return;
   for (const [w, h] of [[1440, 1000], [390, 844]]) {
     await p.size(w, h);
     // A phone opens on the list (a wide screen also shows a sheet next to it).
-    if (slug) { await liedjes(p, slug); await card(p) }
+    if (slug) { await overview(p, slug); await card(p) }
     if (el) await p.ev(`document.querySelector(${JSON.stringify(el)})?.scrollIntoView({block:'center'})`);
     await sleep(350);
     await p.shot(`${SHOTS}/${name}-${w}.png`);
   }
   await p.size(1280, 900);
-  if (slug) { await liedjes(p, slug); await card(p) }
+  if (slug) { await overview(p, slug); await card(p) }
 }
-async function liedjes(p, slug) { await p.go(`/b/${slug}/liedjes`); await p.until(`return document.body.dataset.ready==='1'`) }
+async function overview(p, slug) { await p.go(`/b/${slug}/scene`); await p.until(`return document.body.dataset.ready==='1'`) }
 
 try {
   const L = await page(), Ke = await page(), J = await page(), S = await page(), P = await page();
@@ -70,24 +70,24 @@ try {
 
   // ---------- 1. a member left ----------
   check((await call(L, 'DELETE', `/api/members/${jeroen}`)).status < 300, 'setup: Lars removes Jeroen');
-  await liedjes(L, W);
+  await overview(L, W);
   await sleep(800);
-  check(await L.ev(`return document.getElementById('sMoment').hidden`), 'no card on the day Jeroen left');
+  check(await L.ev(`return !document.querySelector('#scTip .momc')`), 'no card on the day Jeroen left');
   sql(`UPDATE members SET removed_at = ${NOW() - 25 * 3600} WHERE id = ${jeroen}`);
-  await liedjes(L, W);
-  check(await card(L) === 'member_left', 'a day later: the member_left card on top of Liedjes');
+  await overview(L, W);
+  check(await card(L) === 'member_left', 'a day later: the member_left card on Voor jou');
   check(/Jeroen is uit de band/.test(await title(L)), 'card: "Jeroen is uit de band. Een nieuw bandlid zoeken?"', await title(L));
-  check(await L.ev(`const t=document.querySelector('#sMoment .momc').textContent;return t.includes('speelde bas')&&t.includes('De Wolven')&&t.includes('Niet nu')`), 'card: says why (speelde bas), the band, and Niet nu');
-  check(await L.ev(`return document.querySelector('#sMoment').compareDocumentPosition(document.getElementById('sAdd'))===Node.DOCUMENT_POSITION_FOLLOWING`), 'card: above + Liedje');
-  check(!(await L.ev(`return /\\p{Extended_Pictographic}/u.test(document.querySelector('#sMoment').textContent)`)), 'card: no emoji');
+  check(await L.ev(`const t=document.querySelector('#scTip .momc').textContent;return t.includes('speelde bas')&&t.includes('De Wolven')&&t.includes('Niet nu')`), 'card: says why (speelde bas), the band, and Niet nu');
+  check(await L.ev(`return !!document.querySelector('#scForYou #scTip .momc') && document.getElementById('sMoment').hidden`), 'Scene tips appear only under Voor jou');
+  check(!(await L.ev(`return /\\p{Extended_Pictographic}/u.test(document.querySelector('#scTip').textContent)`)), 'card: no emoji');
   await shots(L, 'moment-member-left', W);
   if (SHOTS) {
     await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
-    for (const [w, h] of [[1440, 1000], [390, 844]]) { await L.size(w, h); await liedjes(L, W); await card(L); await sleep(350); await L.shot(`${SHOTS}/moment-member-left-light-${w}.png`) }
+    for (const [w, h] of [[1440, 1000], [390, 844]]) { await L.size(w, h); await overview(L, W); await card(L); await sleep(350); await L.shot(`${SHOTS}/moment-member-left-light-${w}.png`) }
     await L.send('Emulation.setEmulatedMedia', { features: [] });
-    await L.size(1280, 900); await liedjes(L, W); await card(L);
+    await L.size(1280, 900); await overview(L, W); await card(L);
   }
-  await L.click('#sMoment [data-mc=act][data-i="0"]');
+  await L.click('#scTip [data-mc=act][data-i="0"]');
   check(await L.until(`return location.pathname.endsWith('/scene/prikbord/nieuw')&&!!document.getElementById('pkForm')`), 'Nieuw bandlid zoeken opens a prikbord draft');
   check(await L.until(`return document.querySelector('#pkForm [data-kind=gezocht]')?.getAttribute('aria-checked')==='true'`), 'draft: kind Gezocht');
   check(await L.ev(`return document.querySelector('#pkForm [name=commit][value=vast]')?.checked`), 'draft: Vast bandlid');
@@ -98,52 +98,58 @@ try {
   // ---------- 2. a gig without a drummer ----------
   const gig = (await call(L, 'POST', '/api/planner/events', { day: GIG, part: 'avond', kind: 'optreden', start: '20:30', state: 'bevestigd' })).j;
   await call(Ke, 'PUT', '/api/planner/availability', { day: GIG, part: 'avond', answer: 'niet' });
-  await liedjes(L, W);
+  await overview(L, W);
   await sleep(800);
-  check(!(await L.ev(`return !document.getElementById('sMoment').hidden`)), 'no gig card on the day of the answer');
+  check(!(await L.ev(`return !!document.querySelector('#scTip .momc')`)), 'no gig card on the day of the answer');
   sql(`UPDATE events SET state_at = ${(NOW() - 2 * 86400) * 1000} WHERE id = ${gig.id}; UPDATE availability SET updated_at = ${NOW() - 2 * 86400};`);
-  await liedjes(L, W);
+  await overview(L, W);
   check(await card(L) === 'gig_gap', 'a day later: the gig_gap card');
   check(/Niemand voor drums op/.test(await title(L)), 'card: "Niemand voor drums op …"', await title(L));
   await shots(L, 'moment-gig-gap', W);
-  await L.click('#sMoment [data-mc=act]');
+  await L.click('#scTip [data-mc=act]');
   check(await L.until(`return location.pathname.includes('/planner/')&&!!document.querySelector('form.ivform[data-ivform="${gig.id}"]')`, 10000), 'Invaller zoeken opens on that gig, form open');
   check(await L.until(`return document.querySelector('.ivchip[data-chip=drums]')?.getAttribute('aria-pressed')==='true'`), 'form: drums is on');
   check(await L.ev(`return location.search`) === '', 'planner: the link parameters are gone');
 
   // ---------- 3. four weeks, nobody can find the band ----------
   sql(`UPDATE workspaces SET created_at = ${NOW() - 30 * 86400} WHERE slug = '${W}'`);
-  await liedjes(L, W);
+  await overview(L, W);
   check(await card(L) === 'be_found', 'after four weeks: "Laat de scene jullie vinden"');
-  check(await L.ev(`return document.querySelector('#sMoment .momc').textContent.includes('bandgids')`), 'card: says it is not in the bandgids');
+  check(await L.ev(`return document.querySelector('#scTip .momc').textContent.includes('bandgids')`), 'card: says it is not in the bandgids');
   await shots(L, 'moment-be-found', W);
-  await L.click('#sMoment [data-mc=mute]');
+  await L.click('#scTip [data-mc=mute]');
   check(await L.until(`return /30 dagen/.test(document.getElementById('toast')?.textContent||'')`), 'Niet nu: a toast says 30 days');
-  check(await L.ev(`return document.getElementById('sMoment').hidden`), 'Niet nu: the card is gone');
-  await liedjes(L, W);
+  check(await L.ev(`return !document.querySelector('#scTip .momc')`), 'Niet nu: the card is gone');
+  await overview(L, W);
   await sleep(800);
-  check(await L.ev(`return document.getElementById('sMoment').hidden`), 'Niet nu: not back after a reload');
+  check(await L.ev(`return !document.querySelector('#scTip .momc')`), 'Niet nu: not back after a reload');
+  // Restore just this fixture to exercise the other destination.
+  for (const table of ['moment_cards', 'moment_mutes']) sql(`DELETE FROM ${table} WHERE account_id=${acct('Lars')} AND kind='be_found'`);
+  await overview(L, W);
+  check(await card(L) === 'be_found', 'restore the discovery tip');
+  await L.click('#scTip [data-mc=act][data-i="1"]');
+  check(await L.until(`return location.pathname.endsWith('/scene/agenda')&&!!document.querySelector('#scAgenda')`), 'Scene-agenda opens Agenda');
   // Kees closes his own with ×: it does not come back.
-  await liedjes(Ke, W);
+  await overview(Ke, W);
   const kk = await card(Ke);
   check(!!kk, 'Kees: a card of his own', kk);
-  await Ke.click('#sMoment [data-mc=dismiss]');
-  await liedjes(Ke, W);
+  await Ke.click('#scTip [data-mc=dismiss]');
+  await overview(Ke, W);
   await sleep(800);
-  check(await Ke.ev(`return document.querySelector('#sMoment .momc')?.dataset.kind`) !== kk, 'Kees: the closed card does not come back');
+  check(await Ke.ev(`return document.querySelector('#scTip .momc')?.dataset.kind`) !== kk, 'Kees: the closed card does not come back');
 
   // ---------- 4. the invallerlijst, where there is demand ----------
   sql(`INSERT INTO musician_cards(account_id, shown, name, region, updated_at) VALUES (${acct('Sanne')}, 1, 'Sanne', 'utrecht', 0)`);
-  await liedjes(S, K);
+  await overview(S, K);
   await sleep(800);
-  check(await S.ev(`return document.getElementById('sMoment').hidden`), 'Sanne: no card without demand in her region');
+  check(await S.ev(`return !document.querySelector('#scTip .momc')`), 'Sanne: no card without demand in her region');
   const wid = sql(`SELECT id FROM workspaces WHERE slug = '${W}'`);
   sql(`INSERT INTO invaller_requests(workspace_id, kind, instrument, region, day, part, state, created_at) VALUES (${wid}, 'invaller', 'drums', 'utrecht', '${GIG}', 'avond', 'closed', ${(NOW() - 2 * 86400) * 1000})`);
-  await liedjes(S, K);
+  await overview(S, K);
   check(await card(S) === 'sub_list', 'Sanne: "Op de invallerlijst?" once a band in her region asked');
-  check(await S.ev(`return document.querySelector('#sMoment .momc').textContent.includes('Utrecht')`), 'card: names the region');
+  check(await S.ev(`return document.querySelector('#scTip .momc').textContent.includes('Utrecht')`), 'card: names the region');
   await shots(S, 'moment-sub-list', K);
-  await S.click('#sMoment [data-mc=act]');
+  await S.click('#scTip [data-mc=act]');
   check(await S.until(`return location.pathname.endsWith('/ik/muzikantkaart')&&!!document.getElementById('ivList')`, 10000), 'Instrumenten kiezen opens the invallerlijst');
 
   // ---------- 5. the day after a jam ----------
@@ -154,13 +160,13 @@ try {
     const r = await call(p, 'PUT', `/api/scene/events/${ev.id}/rsvp`, { category: 'meespelen', instrument: inst, show_name: true, rules: true });
     check(r.status === 200, `setup: ${inst} signed up`, r);
   }
-  await liedjes(P, U);
+  await overview(P, U);
   check(await card(P) === 'after_jam', 'Piet: "Nog eens samen spelen?" the day after');
-  check(await P.ev(`return document.querySelector('#sMoment .momc').textContent.includes('De Wolven')`), 'card: names the host');
+  check(await P.ev(`return document.querySelector('#scTip .momc').textContent.includes('De Wolven')`), 'card: names the host');
   await shots(P, 'moment-after-jam', U);
   const bell = (await call(P, 'GET', '/api/notices')).j.filter(n => /moment|tip/i.test(JSON.stringify(n))).length;
   check(bell === 0, 'nothing about the cards in the bell');
-  await P.click('#sMoment [data-mc=act]');
+  await P.click('#scTip [data-mc=act]');
   check(await P.until(`return location.pathname.endsWith('/scene/${ev.id}')&&!!document.getElementById('scSamen')`, 10000), 'Naar de jam opens the jam page with the round');
 
   // ---------- 6. the switch ----------

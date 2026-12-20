@@ -176,7 +176,7 @@ func TestInvallerAskFreeBusyAndPrivacy(t *testing.T) {
 	}
 	// The push line names the band, instrument and day; never the note.
 	a := alertOf(invalNotices(t, w.kees)[0])
-	if a == nil || a.Kind != "requests" || !strings.Contains(a.Body, "De Wolven zoekt een invaller (basgitaar)") || strings.Contains(a.Body, "Covers") || a.Path != "/ik/muzikantkaart?vraag="+itoa(invalNotices(t, w.kees)[0].Request) {
+	if a == nil || a.Kind != "requests" || !strings.Contains(a.Body, "De Wolven zoekt een invaller (basgitaar)") || strings.Contains(a.Body, "Covers") || a.Path != "/scene?vraag="+itoa(invalNotices(t, w.kees)[0].Request) {
 		t.Fatalf("alert: %+v", a)
 	}
 

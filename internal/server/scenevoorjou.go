@@ -1,0 +1,270 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Only return the next step. In particular a recommendation is not a copy
+// of the event (address), a personal post (identity) or a contact request.
+type sceneStep struct {
+	Title    string `json:"title"`
+	Hint     string `json:"hint"`
+	Path     string `json:"path"`
+	Action   string `json:"action"`
+	priority int
+}
+
+func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
+	ctx, m := r.Context(), member(r)
+	now := s.now()
+	full := store.Full(m.Tier)
+	home := m.Tier == store.TierHome
+	card, err := s.st.Card(ctx, m.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	region := regionKey(card.Region)
+	local := func(id string) bool {
+		return r.URL.Query().Get("overal") == "1" || region == "" || regionKey(id) == region
+	}
+	waiting, calls, week := []sceneStep{}, []sceneStep{}, []sceneStep{}
+	var tip *store.MomentCard
+	var questions []store.InvalQuestion
+	if full || home {
+		questions, err = s.st.InvalQuestions(ctx, m.Account)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		for i := range questions {
+			questions[i].RegionName = regionName(questions[i].Region)
+		}
+		opt := s.st.InvalOptInOf(ctx, m.Account)
+		if len(opt.Instruments) > 0 {
+			calls = append(calls, sceneStep{"Op de invallerlijst", strings.Join(opt.Instruments, ", "), "/ik/muzikantkaart", "Aanpassen", 0})
+		}
+	}
+	if full {
+		s.pushNotices(s.st.MaybeSamen(ctx, m.Account))
+		may := store.MomentMay{Ask: s.invalMay(ctx, m, "ask").OK, List: s.invalMay(ctx, m, "list").OK}
+		tip, err = s.st.MomentFor(ctx, m, may, "scene")
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		if tip != nil && tip.Region != "" {
+			tip.Region = regionName(tip.Region)
+		}
+		if err := s.bandCalls(r, &calls); err != nil {
+			serverErr(w, err)
+			return
+		}
+	}
+	if s.st.ProbationUntil(ctx, m.Account) == 0 {
+		in, _, err := s.st.Contacts(ctx, m.Account)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		for _, x := range in {
+			waiting = append(waiting, sceneStep{"Contactverzoek", x.From, "/ik/instellingen#pvIn", "Beantwoorden", 0})
+		}
+	}
+	mine, err := s.st.MyPosts(ctx, m)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for _, p := range mine {
+		if p.ClosedAt != 0 || p.ExpiresAt <= now.Unix() || p.Band != 0 && !full {
+			continue
+		}
+		title := scenePostLabel(p)
+		path := fmt.Sprintf("/scene/prikbord/%d", p.ID)
+		until := time.Unix(p.ExpiresAt, 0).Format("02-01")
+		status := "Geen open reacties"
+		if p.Person {
+			xs, err := s.st.Interests(ctx, m, p.ID)
+			if err != nil {
+				serverErr(w, err)
+				return
+			}
+			for _, x := range xs {
+				if x.State == "open" {
+					status = "Interesse ontvangen"
+					waiting = append(waiting, sceneStep{"Een band heeft interesse", title, path, "Bekijken", 0})
+					break
+				}
+			}
+		} else if p.Open > 0 {
+			xs, err := s.st.Reactions(ctx, m, p.ID)
+			if err != nil {
+				serverErr(w, err)
+				return
+			}
+			for _, x := range xs {
+				if x.State == "open" {
+					status = "Reactie ontvangen"
+					waiting = append(waiting, sceneStep{"Reactie van " + x.Who, title, path, "Beantwoorden", 0})
+				}
+			}
+		}
+		calls = append(calls, sceneStep{title, status + " · loopt tot " + until, path, "Bekijken", 0})
+	}
+	// A home account has the board but no band profile to RSVP with.
+	if full || m.Tier == store.TierAanhang {
+		agenda, err := s.st.SceneAgenda(ctx, m.Account, now.AddDate(0, 0, -14).Format(time.DateOnly))
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		for _, e := range agenda {
+			link := fmt.Sprintf("/scene/%d", e.ID)
+			if e.Day < now.Format(time.DateOnly) {
+				if full && e.Mine == "going" && e.Kind == "jam" && store.SamenOpen(e.Day, now) {
+					if people, err := s.st.SamenPeople(ctx, e.SceneEvent, m.Account); err == nil && len(people) > 0 {
+						waiting = append(waiting, sceneStep{"Nog eens samen spelen?", e.BandName, link, "Kiezen", 0})
+					}
+				}
+				continue
+			}
+			if e.Day >= now.AddDate(0, 0, 7).Format(time.DateOnly) || e.State != "bevestigd" || !local(e.Region) || e.Kind == "gig" && !e.Followed {
+				continue
+			}
+			label := map[string]string{"gig": "Optreden", "jam": "Jam", "open": "Open repetitie"}[e.Kind]
+			hint := []string{dayNL(e.Day, now)}
+			if e.Start != "" {
+				hint = append(hint, e.Start)
+			}
+			if e.Region != "" {
+				hint = append(hint, regionName(e.Region))
+			}
+			priority := 3
+			if e.Followed {
+				priority = 2
+			}
+			action := "Ik kom"
+			if e.Kind == "jam" && full {
+				action = "Ik speel mee"
+				slots, err := s.st.JamInstruments(ctx, e.ID)
+				if err != nil {
+					serverErr(w, err)
+					return
+				}
+				for _, slot := range slots {
+					if (slot.Cap == 0 || slot.Going < slot.Cap) && matchesInstrument(card.Instruments, slot.Instrument) {
+						priority = 1
+						hint = append(hint, "plek voor "+slot.Instrument)
+						break
+					}
+				}
+			}
+			if e.Mine != "" || e.Host {
+				action = "Bekijken"
+			}
+			if e.Day <= now.AddDate(0, 0, 1).Format(time.DateOnly) {
+				priority = 0
+			}
+			names := []string{}
+			for _, f := range e.Faces {
+				names = append(names, f.Name)
+			}
+			if len(names) > 0 {
+				hint = append(hint, "Gaan: "+strings.Join(names, ", "))
+			}
+			week = append(week, sceneStep{label + " · " + e.BandName, strings.Join(hint, " · "), link, action, priority})
+		}
+	}
+	board, err := s.st.Board(ctx, m, store.PostFilter{})
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for _, p := range board {
+		if p.Mine || !local(p.Region) {
+			continue
+		}
+		if p.Kind == "gezocht" {
+			if !slices.ContainsFunc(p.Instruments, func(i string) bool { return matchesInstrument(card.Instruments, i) }) {
+				continue
+			}
+		} else if p.Kind != "teleen" && p.Kind != "ruimte" {
+			continue
+		}
+		week = append(week, sceneStep{scenePostLabel(p), regionName(p.Region), fmt.Sprintf("/scene/prikbord/%d", p.ID), "Bekijken", 3})
+	}
+	sort.SliceStable(week, func(i, j int) bool { return week[i].priority < week[j].priority })
+	writeJSON(w, 200, map[string]any{"waiting": waiting, "questions": questions, "calls": calls, "tip": tip, "week": week[:min(len(week), 5)], "region": regionName(region)})
+}
+
+func scenePostLabel(p store.Post) string {
+	kind := map[string]string{"gezocht": "Gezocht", "beschikbaar": "Beschikbaar", "teleen": "Te leen", "ruimte": "Ruimte", "support": "Voorprogramma", "les": "Les"}[p.Kind]
+	if p.Title != "" {
+		return kind + " · " + p.Title
+	}
+	if len(p.Instruments) > 0 {
+		return kind + " · " + strings.Join(p.Instruments, ", ")
+	}
+	return kind
+}
+
+func matchesInstrument(inst []string, name string) bool {
+	for _, i := range inst {
+		if strings.EqualFold(name, i) || slices.Contains(store.InvalMatch(name), i) || slices.Contains(store.InvalMatch(i), name) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *server) bandCalls(r *http.Request, calls *[]sceneStep) error {
+	ctx, m := r.Context(), member(r)
+	rows, err := s.st.DB.QueryContext(ctx, `SELECT DISTINCT event_id FROM invaller_requests WHERE workspace_id=? AND state='open' AND day>=? AND event_id IS NOT NULL ORDER BY day,event_id`, m.Workspace.ID, s.now().Format(time.DateOnly))
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		requests, err := s.st.InvalRequests(ctx, m, id)
+		if err != nil {
+			return err
+		}
+		for _, q := range requests {
+			if q.State != "open" {
+				continue
+			}
+			path := fmt.Sprintf("/planner/%s?event=%d&vraag=%d", q.Day[:7], q.Event, q.ID)
+			title := "Invaller gezocht"
+			if q.Kind == "jam" {
+				title = "Jam-oproep"
+				path = fmt.Sprintf("/scene/%d", q.Event)
+			}
+			hint := "Nog geen reactie"
+			if len(q.Answers) > 0 {
+				hint = q.Answers[0].Name + " kan"
+			}
+			*calls = append(*calls, sceneStep{title + " · " + q.Instrument, dayNL(q.Day, s.now()) + " · " + hint, path, "Bekijken", 0})
+		}
+	}
+	return nil
+}
