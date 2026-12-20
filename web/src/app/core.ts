@@ -188,8 +188,8 @@ export interface Settings {
   // Scene (J42): the last view and filters, following the account across devices; {} = not chosen yet
   prikView: ViewMemo; prikFilter: Record<string, string>;
   agendaView: ViewMemo; agendaFilter: Record<string, string>; topicMine: boolean; sceneEverywhere: boolean;
-  musiciansView: ViewMemo;
-  bandsView: ViewMemo; bandsFilter: { sort?: boolean; badge?: string };
+  musiciansView: ViewMemo; musiciansFilter: { instrument?: string; region?: string; sub?: boolean };
+  bandsView: ViewMemo; bandsFilter: { sort?: boolean; badge?: string; region?: string };
   bar3: '' | 'scene' | 'oefenen'; // the phone bar's third slot (lid, invaller): '' = by role (bar3()), the other one sits under Meer
 }
 /** A list/bord/kaart switch's last choice (regionmap.ts): the view and, on the map, the area. */
@@ -201,7 +201,7 @@ const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: t
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
 export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, maxPages: 2, columns: 'auto',
   paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
-  prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, topicMine: false, sceneEverywhere: false, musiciansView: {}, bandsView: {}, bandsFilter: {}, bar3: '' };
+  prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, topicMine: false, sceneEverywhere: false, musiciansView: {}, musiciansFilter: {}, bandsView: {}, bandsFilter: {}, bar3: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
 export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'embeds', 'ytHost', 'spDevice', 'penDraw', 'penTaps'];
 function loadAccount(): Doc {

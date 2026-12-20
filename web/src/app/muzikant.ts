@@ -1,4 +1,4 @@
-import { viewSwitch } from './regionmap.ts';
+import { guide, subLabel } from './guide.ts';
 // The Muzikantkaart (DESIGN §6.6): one per account, off
 // by default, edited in Ik → Muzikantkaart (/ik/muzikantkaart). Others who
 // are signed in see it in social places (Scene → Muzikanten, and any
@@ -121,12 +121,15 @@ export function musicianCard(c: PublicCard, preview = false, page = false) {
 /** The list for a social place: every card that is on. */
 export async function musicianList(el: HTMLElement) {
   const r = await api<PublicCard[]>('GET', '/api/muzikanten', undefined, true);
-  if (!r.ok) { el.innerHTML = ''; return }
+  if (!el.isConnected) return;
+  if (!r.ok) { el.innerHTML = '<p class="small">Muzikanten laden lukt nu niet.</p>'; return }
   if (!r.j.length) { el.innerHTML = '<p class="small" id="mkList">Nog niemand heeft een Muzikantkaart aangezet.</p>'; return }
   el.innerHTML = '<div id="mkViews"></div><ul class="tkcards" id="mkList"></ul>';
-  viewSwitch(el.querySelector<HTMLElement>('#mkViews')!, r.j, (_, region) => {
-    el.querySelector('#mkList')!.innerHTML = r.j.filter(c => !region || c.region === region).map(c => `<li>${musicianCard(c)}</li>`).join('');
-  }, { memo: 'musiciansView' });
+  const list = el.querySelector<HTMLElement>('#mkList')!;
+  guide(el.querySelector<HTMLElement>('#mkViews')!, list, r.j, true, results => {
+    list.innerHTML = results.map(c => `<li>${musicianCard(c)}</li>`).join('') ||
+      '<li class="small">Geen muzikanten gevonden. Probeer minder filters.</li>';
+  });
   el.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mk=inval]');
     if (b) askInval(+b.dataset.card!, b.dataset.name!);
@@ -337,6 +340,8 @@ export async function showCardEditor() {
         <label class="field"><span>Genres</span><input name="genres" maxlength="200" value="${esc(c.genres.join(', '))}" placeholder="bv. folk, funk"></label>
       </div>
       <label class="field"><span>Wanneer kun je</span><input name="availability" maxlength="200" value="${esc(c.availability)}" placeholder="bv. doordeweeks 's avonds, niet in juli"><span class="small">Wat je hier typt. Akkoord haalt niets uit je agenda.</span></label>
+      <div class="row"><button type="button" class="sm" id="mkSubLabel"></button>
+        <span class="small">Met #invaller vinden muzikanten je via het filter Invallers in de Gids. De invallerlijst staat hier los van.</span></div>
       <label class="field"><span>Over jou</span><textarea name="about" maxlength="400" rows="3">${esc(c.about)}</textarea></label>
       <fieldset class="mkbands"><legend class="small">Bands op de kaart (standaard geen)</legend>${bands.map(b => `<label class="check"><input type="checkbox" name="band" value="${b.id}"${c.bands.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
       ${own ? `<fieldset class="mkown" id="mkOwn"><legend>Eigen opnames</legend><div id="mkOwnBody"></div></fieldset>` : ''}
@@ -391,7 +396,21 @@ export async function showCardEditor() {
     own = o.j; drawSample(keep ?? v('sample')); drawOwn();
     if (own.recordings.some(x => x.working)) setTimeout(() => { if (document.getElementById('mkOwnBody')) void reloadOwn() }, 2500);
   };
+  const availability = f0.elements.namedItem('availability') as HTMLInputElement;
+  const label = $<HTMLButtonElement>('mkSubLabel');
+  label.onclick = () => {
+    const text = availability.value;
+    const next = subLabel.test(text) ? text.replace(/(^|\s)#invaller(?=\s|$)/gi, '').trim() : (text.trimEnd() + ' #invaller').trimStart();
+    if (next.length > availability.maxLength) {
+      toast('Maak bij ‘Wanneer kun je’ wat ruimte voor #invaller.');
+      availability.focus();
+      return;
+    }
+    availability.value = next;
+    availability.dispatchEvent(new Event('input', { bubbles: true }));
+  };
   const preview = () => {
+    label.textContent = subLabel.test(availability.value) ? '#invaller weghalen' : '#invaller toevoegen';
     const on = $<HTMLInputElement>('mkOn').checked, t = ticked();
     const me = app.me, photo = $<HTMLInputElement>('mkPhoto').checked && t.length && me?.avatar && me.workspace.id === t[0] ? bp(avatarUrl(me.id, me.avatar)) : '';
     const card: PublicCard = { id: 0, name: v('name').trim() || '…', instruments: list(v('instruments')), region_name: regionName(v('region')), genres: list(v('genres')), availability: v('availability'), about: v('about'),
