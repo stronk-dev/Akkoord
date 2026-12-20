@@ -23,6 +23,9 @@ func TestReminderAvailability(t *testing.T) {
 	a, b, c := joined(t, ts, st, ws, "Anna"), joined(t, ts, st, ws, "Bas"), joined(t, ts, st, ws, "Cor")
 	inv, fan, x := joined(t, ts, st, ws, "Inv"), joined(t, ts, st, ws, "Fan"), joined(t, ts, st, other, "X")
 	setTierDB(t, st, inv, store.TierInvaller)
+	// An invaller is waited for only on a date the band asked them for (asked.go).
+	spare := joined(t, ts, st, ws, "Spare")
+	setTierDB(t, st, spare, store.TierInvaller)
 	setTierDB(t, st, fan, store.TierAanhang)
 	day := time.Now().AddDate(0, 0, 5).Format(time.DateOnly)
 	busy := joined(t, ts, st, ws, "Dani")
@@ -30,6 +33,9 @@ func TestReminderAvailability(t *testing.T) {
 	mkEvent(t, x, day, "avond", "optreden") // automatic answer in the first band
 	ev := mkEvent(t, a, day, "avond", "repetitie")
 	ev2 := mkEvent(t, a, day, "avond", "optreden")
+	if _, err := st.DB.Exec(`INSERT INTO learn_lists(workspace_id, member_id, event_id, created_at) VALUES (?,?,?,1)`, ws, memberID(t, inv), ev.ID); err != nil {
+		t.Fatal(err)
+	}
 	q := store.Reminder{Event: ev.ID, Day: day, Part: "avond"}
 	const path = "/api/reminders"
 	want(t, x.do("POST", path, q, nil), 404)
@@ -50,7 +56,7 @@ func TestReminderAvailability(t *testing.T) {
 	if !out.Already {
 		t.Fatal("second sender or second event bypassed slot cooldown")
 	}
-	for _, cl := range []*client{a, b, fan, x, busy} {
+	for _, cl := range []*client{a, b, fan, x, busy, spare} {
 		reminderCount(t, cl, 0)
 	}
 	reminderCount(t, c, 1)

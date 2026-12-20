@@ -98,6 +98,11 @@ try{
   check(await a.until("return jdWrapUp.hidden && jdWrapUp.getAttribute('aria-busy')==='false'"),'dismissal survives reload');
   await b.go('/vandaag');
   check(await b.until(points),'another member still has their reminder');
+  // One Afronden definition (K24): Vandaag lists exactly the open items of the session's list.
+  const todayItems=await b.ev(`return [...document.querySelectorAll('#jdWrapUp .jdrow span')].map(s=>s.textContent)`);
+  await b.go('/opnames/sessie/n'+ev.day+'_'+ev.part+'_'+id+'?deel=gespeeld');
+  const checkItems=await b.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&c.querySelector('li')&&[...c.querySelectorAll('li.open span')].map(s=>s.textContent)`);
+  check(todayItems.length&&JSON.stringify(todayItems)===JSON.stringify(checkItems)&&!todayItems.some(t=>/foto/i.test(t)),'Vandaag and the session list the same open items, no photos',{todayItems,checkItems});
   await call(b,'POST','/api/played',{day:ev.day,kind:ev.kind,event:id,items:[{song}]});
   await b.go('/vandaag'); // Vandaag has no Vernieuwen button (UX §4ad): open it again
   check(await b.until("return jdWrapUp.hidden && !jdWrapUp.childElementCount && jdWrapUp.getAttribute('aria-busy')==='false'"),'logging settles the latest session');

@@ -38,7 +38,14 @@ type NightIndexRow struct {
 	Videos     int      `json:"videos"`
 	Costs      int      `json:"costs"`
 	CostsOpen  bool     `json:"costs_open"`
-	Open       []string `json:"open"`
+	// Judge and Rated: the night's takes in the judge queue, and how many
+	// of them this member rated (personal: the Afronden item "takes").
+	Judge int `json:"judge,omitempty"`
+	Rated int `json:"rated,omitempty"`
+	// Open: what is left to wrap this night up, one definition for the
+	// session page's Afronden list and Vandaag (sessies.ts wrapItems):
+	// takes, gespeeld, opnames, notities, kosten. Photos are never open.
+	Open []string `json:"open"`
 	// The timeline's extras (nightExtras): who said "kan",
 	// what was played, and a waveform thumbnail of the night's whole
 	// recording when this member sees one.
@@ -262,9 +269,6 @@ func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (Ni
 			page.More = true
 			continue
 		}
-		if r.CostsOpen {
-			r.Open = append(r.Open, "kosten")
-		}
 		if played {
 			r.Open = append(r.Open, "gespeeld")
 		}
@@ -274,12 +278,18 @@ func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (Ni
 		if notes {
 			r.Open = append(r.Open, "notities")
 		}
+		if r.CostsOpen {
+			r.Open = append(r.Open, "kosten")
+		}
 		page.Past = append(page.Past, r)
 	}
 	if err := rows.Err(); err != nil {
 		return page, err
 	}
 	rows.Close()
+	if err := s.nightJudge(ctx, m, page.Past); err != nil {
+		return page, err
+	}
 	for _, list := range [][]NightIndexRow{page.Next, page.Past} {
 		for i := range list {
 			if err := s.nightExtras(ctx, m, &list[i]); err != nil {
@@ -343,4 +353,41 @@ func (s *Store) nightExtras(ctx context.Context, m Member, r *NightIndexRow) err
 	}
 	r.ThumbRec = id
 	return err
+}
+
+// nightJudge fills each past night's judge counts and opens "takes" first
+// when this member has takes of that night left to rate (the same queue
+// and count as the session page's Beoordelen, judge.go).
+func (s *Store) nightJudge(ctx context.Context, m Member, rows []NightIndexRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	j, err := s.Judge(ctx, m)
+	if errors.Is(err, ErrForbidden) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	type count struct{ total, rated int }
+	by := map[string]count{}
+	for _, t := range j.Takes {
+		c := by[t.Night]
+		c.total++
+		for _, v := range t.Votes {
+			if v.Member == m.ID && v.Rating > 0 {
+				c.rated++
+				break
+			}
+		}
+		by[t.Night] = c
+	}
+	for i := range rows {
+		c := by[rows[i].Key]
+		rows[i].Judge, rows[i].Rated = c.total, c.rated
+		if c.rated < c.total {
+			rows[i].Open = append([]string{"takes"}, rows[i].Open...)
+		}
+	}
+	return nil
 }

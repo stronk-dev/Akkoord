@@ -309,6 +309,13 @@ function bandRows(): SecRow[] {
   rows.push({ tab: 'instellingen', href: '/band/instellingen', icon: 'sliders', name: 'Bandinstellingen', sum: instSum(ov?.plan) });
   return rows;
 }
+/** The header count: who plays in the band, leden and invallers, the same
+ *  numbers as the Leden tile (aanhang, wacht, oud-lid and in memoriam are not players). */
+const playersLine = () => {
+  const n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
+  const lid = n('lid'), inv = n('invaller');
+  return lid + inv ? ledenSum({ lid, invaller: inv, aanhang: 0 }) : '';
+};
 const ledenLine = () => {
   const n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
   return members.length ? ledenSum({ lid: n('lid'), invaller: n('invaller'), aanhang: n('aanhang'), waiting: ov?.waiting }) : '';
@@ -345,7 +352,7 @@ function header(me: NonNullable<typeof app.me>) {
       <h2 id="bName">${esc(b.name)}</h2>
       ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">Nog geen beschrijving. ${tab === 'bandpagina' ? '' : '<a href="/band/bandpagina#overdeband">Schrijf er een</a>'}</p>`}
       <div class="bslot" data-slot="directory" id="bFacts" hidden></div><!-- region · genres · links (bandpage.ts) -->
-      <span class="small">${members.length} ${members.length === 1 ? 'lid' : 'leden'}</span>
+      ${playersLine() ? `<span class="small" id="bCount">${playersLine()}</span>` : ''}
       ${tab === 'overzicht' && ov?.ready ? `<p class="bsum" id="bSum" role="status">${esc(summaryLine(ov.ready))}</p>` : ''}
     </div></header>
     <nav class="tabs" id="bTabs" aria-label="Band">

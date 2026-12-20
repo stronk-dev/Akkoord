@@ -375,6 +375,10 @@ export const JOURNEYS = c => {
       steps: [nav('band')], goal: { t: 'Klaar voor', in: '#bReady', sel: '.tq' } }),
     J('leider-ready-day', 'leider', 'weekly', 'phone', 'From "Klaar voor" to the gig\'s day: who still answers (U45)', { home: 'Band → Overzicht → Klaar voor → the Planner day', act: true,
       steps: [nav('band')], goal: '#bReady a.tmain' }),
+    // K24: Compleet waits for every lid, and for an invaller only on a date the band asked them for.
+    J('leider-complete', 'leider', 'weekly', 'phone', 'Is the gig at the end of the week complete? (K24)', { home: 'Agenda → the row → the day sheet: Compleet, or who is not settled',
+      steps: daySheet(gigDay, c.demo.jam), goal: '#inspB .plpart :is(.plok,.plwho)',
+      trigger: { kind: 'push', path: gig } }),
     J('leider-links', 'leider', 'rare', 'desk', 'Revoke an invite link', { home: 'Band → Leden → Links en zoeken',
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: see('Actieve links') }),
     J('leider-bandpage', 'leider', 'rare', 'desk', 'Edit what others see of us (band page)', { home: 'Band → Bandpagina', now: 'Band → Profiel (lower half)',
