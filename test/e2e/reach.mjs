@@ -493,8 +493,9 @@ async function fixture() {
   // The Werf gig is public: on the poster page and on the uitagenda.
   await call(S, 'PUT', `/api/band/page/gigs/${demo.gig}`, { shared: true, public: true });
   await call(S, 'PUT', `/api/scene/events/${demo.gig}`, { visibility: 'public', kind: 'gig', region: 'utrecht', blurb: 'Live aan de kade. Twee sets met eigen werk en een paar traditionele liedjes.' });
-  // A bevestigd gig that is not Openbaar (J38, leider-plein-openbaar): the plein's Delen lists it off, with
-  // Openbaar maken. Its own date, far after the Werf gig, so no other journey's next gig changes.
+  // The announcement journeys open this confirmed, private gig by id in
+  // Agenda → Komend. The plein's Delen may only list the already public Werf
+  // gig. Keep this one later so other journeys still see the same next gig.
   const announcedGig = await must(S, 'POST', '/api/planner/events', { day: day(40), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'Het Paviljoen' });
   const slug = (await call(S, 'GET', '/api/band/page')).j?.page?.public?.slug || '';
   // A post for everyone, also without an account (U47): under Berichten on the public page.
