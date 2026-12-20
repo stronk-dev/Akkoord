@@ -919,6 +919,7 @@
   "songs.checking": "Songs werden geprüft…",
   "songs.playedOn_one": "{n}× gespielt · {day}",
   "songs.playedOn_other": "{n}× gespielt · {day}",
+  "songs.lastPlayed": "zuletzt {day}",
   "songs.playedLong": "lange nicht gespielt",
   "songs.takes_one": "{n} Take",
   "songs.takes_other": "{n} Takes",

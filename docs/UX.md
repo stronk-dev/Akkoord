@@ -68,7 +68,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
-`inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
+`inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
 Spelen: `lid-agenda-next`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
 `lid-stage-key`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
@@ -1063,6 +1063,15 @@ and also browsable on its own.
   (chords, sections, fields, notes) with a hover diagram for every chord, a click
   popover (other grip, this section only), a section popover (grips of this section,
   duplicate, move), chord autocomplete (Tab), + Sectie / + Veld / Notitie.
+  When assembling a set, a member can scan the last eight evenings in
+  Liedjes. A note marks a play, an accent a gig and a rest a missed
+  evening. Three or more consecutive misses share one numbered rest.
+  The row still opens the song. The played log supplies one cached map
+  per change, including rests for songs absent from the log.
+  At rehearsal the open song shows the current key signature. Tap it for
+  half steps, or tap the tempo once to start or stop the click. Only a
+  running click moves the note, with a text indicator even when motion
+  is reduced. Without a key the ordinary tempo and duration chips remain.
   The song header owns the half-step buttons. In *Tekst*, a partial selection
   switches them to *selectie* and transposes the selected lines. With a caret
   or the full text selected, they transpose the song including key and grips.

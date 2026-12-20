@@ -6,6 +6,10 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Song rows derive the last eight evenings from a shared played-log
+  snapshot. Both song headers use the displayed key and the existing
+  metronome, with a static reduced-motion state.
+
 - Opnames pages recording groups on the server, preserves search and page on return and draws growth lines as they enter view.
 
 - Unlinked takes can be renamed from Opnames. Whole recordings show sample and processing badges, and take waveforms show playback position.

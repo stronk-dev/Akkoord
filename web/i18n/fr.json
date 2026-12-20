@@ -931,6 +931,7 @@
   "songs.playedOn_one": "joué {n} fois · {day}",
   "songs.playedOn_many": "joué {n} fois · {day}",
   "songs.playedOn_other": "joué {n} fois · {day}",
+  "songs.lastPlayed": "dernière fois le {day}",
   "songs.playedLong": "pas joué depuis longtemps",
   "songs.takes_one": "{n} prise",
   "songs.takes_many": "{n} prises",

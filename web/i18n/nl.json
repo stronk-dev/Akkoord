@@ -919,6 +919,7 @@
   "songs.checking": "Liedjes nalopen…",
   "songs.playedOn_one": "{n}× gespeeld · {day}",
   "songs.playedOn_other": "{n}× gespeeld · {day}",
+  "songs.lastPlayed": "laatst {day}",
   "songs.playedLong": "lang niet gespeeld",
   "songs.takes_one": "{n} take",
   "songs.takes_other": "{n} takes",
