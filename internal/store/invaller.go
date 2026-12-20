@@ -521,7 +521,7 @@ func (s *Store) PickInval(ctx context.Context, v Member, id, ask int64, text, mo
 	if !ok {
 		return Pair{}, ErrNotFound
 	}
-	p, err := s.openPair(ctx, v.ID, hat.ID, text, mode)
+	p, err := s.openPairPeople(ctx, v.ID, v.Account, hat.ID, acct, text, mode) // hat.ID 0: the person without a band
 	if err != nil {
 		return Pair{}, err
 	}

@@ -127,6 +127,7 @@ func TestPleinen(t *testing.T) {
 	setTierDB(t, st, lotte, store.TierAanhang)
 	setTierDB(t, st, inv, store.TierInvaller)
 	setTierDB(t, st, wacht, store.TierWacht)
+	neverLetIn(t, st, wacht) // a newcomer: no home, so no pleinen either
 	makeAdmin(t, st, kees)
 	// Sanne is also in Geheime Band (same account): nobody may learn that.
 	if code := joinWith(t, sanne, st, geheim, "Sanne G"); code != 200 {

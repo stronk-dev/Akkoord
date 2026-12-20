@@ -12,7 +12,7 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, load, store, menu, modal } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, homeOnly, load, store, menu, modal } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
@@ -137,7 +137,7 @@ function sideHtml() {
   const gesprekken = directSide(cur);
   const allRead = anyUnread ? `<button class="sm btn" data-a="allread" id="tAllRead" data-tip="${tr('talk.allRead')}" aria-label="${tr('talk.allRead')}">${icon('check')}</button>` : '';
   const inbox = `<a class="tch${route.kind==='inbox'?' on':''}" href="/overleg/inbox">${icon('list')} ${tr('talk.inbox')}</a>`;
-  if (tier() === 'oud-lid' || tier() === 'geen') return `${inbox}${gesprekken || `<h4>${tr('talk.directs')}</h4><p class="small" id="tNoDirects">${tr('talk.noDirects')}</p>`}`; // a former member, or someone in no band: only their own Gesprekken
+  if (tier() === 'oud-lid' || tier() === 'geen') return `${inbox}${gesprekken || `<h4>${tr('talk.directs')}</h4><p class="small" id="tNoDirects">${tr('talk.noDirects')}</p>`}${homeOnly() ? pleinen : ''}`; // a former member, or someone in no band: their own Gesprekken, and with a home the pleinen open to everyone
   if (!full()) return `${inbox}<h4>${tr('talk.channels')}<span class="sp"></span>${allRead}</h4>${chanList}${gesprekken}${pleinen}`; // aanhang: the Aanhang channel (and private ones they are in), their 1-on-1s, pleinen open to aanhang
   return `${inbox}<h4>${tr('talk.channels')}<span class="sp"></span>${allRead}<a class="sm btn" href="/overleg/nieuw" data-tip="${tr('talk.newChannel')}" aria-label="${tr('talk.newChannel')}">${icon('plus')}</a></h4>
     ${chanList}

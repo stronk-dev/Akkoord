@@ -200,7 +200,9 @@ func (s *Store) addReactions(ctx context.Context, viewer Member, ms []Message) e
 		ph[i], args[i] = "?", m.ID
 	}
 	me := s.accountOf(ctx, viewer)
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.message_id, r.reaction, r.member_id, coalesce(r.account_id, 0), coalesce(mm.display_name, '') FROM message_reactions r
+	// A reaction from no band (or whose member went with a closed band) has
+	// no member: it names the person by the label it was given under.
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.message_id, r.reaction, coalesce(r.member_id, 0), coalesce(r.account_id, 0), coalesce(mm.display_name, nullif(r.label, ''), '') FROM message_reactions r
 		LEFT JOIN members mm ON mm.id = r.member_id WHERE r.message_id IN (`+strings.Join(ph, ",")+`) ORDER BY r.at, r.member_id`, args...)
 	if err != nil {
 		return err
@@ -217,6 +219,9 @@ func (s *Store) addReactions(ctx context.Context, viewer Member, ms []Message) e
 			key = e
 		}
 		seenKey := fmt.Sprint(id, key, who)
+		if acct != 0 {
+			seenKey = fmt.Sprint(id, key, "a", acct) // one per person, whichever band (or none) they reacted from
+		}
 		if seen[seenKey] {
 			continue // the same person under the old and the new key
 		}
@@ -527,14 +532,14 @@ func (s *Store) React(ctx context.Context, m Member, id int64, key string, on bo
 	if c.Deleted {
 		return c, ErrNotFound
 	}
-	if m.ID == 0 {
-		return c, ErrForbidden // a reaction is a band member's (someone in no band reads and writes only)
-	}
 	at := nowMS()
 	acct := s.accountOf(ctx, m)
-	if on { // once per person, whichever band they react from
-		_, err = s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO message_reactions(message_id, member_id, account_id, reaction, at)
-			SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM message_reactions WHERE message_id = ?1 AND reaction = ?4 AND account_id = ?3)`, id, m.ID, nullable(acct), key, at)
+	if m.ID == 0 && acct == 0 {
+		return c, ErrForbidden
+	}
+	if on { // once per person, whichever band they react from, or none (member NULL: the person, ownership step 4)
+		_, err = s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO message_reactions(message_id, member_id, account_id, reaction, at, label)
+			SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM message_reactions WHERE message_id = ?1 AND reaction = ?4 AND account_id = ?3)`, id, nullable(m.ID), nullable(acct), key, at, m.DisplayName)
 	} else {
 		old := key
 		for k, e := range LegacyReactions {

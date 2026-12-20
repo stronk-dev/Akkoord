@@ -76,6 +76,10 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .rnotes li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;border-left:3px solid var(--line);padding:2px 8px}
 .rntext{flex:1 1 200px;font-family:var(--hand,inherit)}
 .rin{color:#2f9e44}
+.rbounced{display:grid;gap:8px;margin:0 0 10px}.rbitem{border:1px dashed var(--line);border-radius:8px;padding:8px 10px;display:grid;gap:4px}.rbhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.rbhead .rbt{flex:1 1 auto;min-width:0}.rbhead a{color:inherit}
+.rprev{font-size:13px;color:var(--mut)}.rprev summary{cursor:pointer;display:flex;align-items:center;min-height:32px;width:max-content;max-width:100%}
+.rprev .rnotes li{border-left-style:dashed}.rprev .rntext{color:var(--ink)}.rprevline{margin:0}.rprevline a{color:inherit;font-weight:600}
+@media (max-width:700px){.rprev summary{min-height:44px}}
 #vReh .rnote,.rnedit,#rTopicF{display:flex;gap:6px}#vReh .rnote input,.rnedit input,#rTopic{flex:1;min-height:32px}
 .radd{display:grid;gap:6px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 @media (max-width:700px){.radd{grid-template-columns:minmax(0,1fr)}}
@@ -176,7 +180,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
   .ritem .rtitle{gap:4px}
   .ritemHead button,.ritem .rchk{min-width:42px;min-height:42px}
   .ritem .rctl:not([hidden]) button{min-width:42px;min-height:42px}
-  .ritem :is(.rctl,.rnotes,.rnote,.jlinks){grid-column:1/-1;min-width:0}
+  .ritem :is(.rctl,.rnotes,.rnote,.jlinks,.rprev){grid-column:1/-1;min-width:0}
   .rctl .rmin{margin-right:auto;white-space:nowrap}
   .rctl:has(select) .rmin{margin:0}
   .rctl select{flex:1 1 calc(100% - 100px);min-width:102px;max-width:calc(100% - 98px)}

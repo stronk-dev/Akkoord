@@ -26,7 +26,11 @@ export interface Note {
   id: number; thread?: number; song?: number; song_title?: string; section?: string; event?: number; event_day?: string; item?: string;
   author: number; author_name: string; body: string; promoted?: number; created_at: number; edited_at?: number;
 }
-interface Agenda extends AgendaDoc { event: Ev; next?: Ev | null; pending?: Ev | null; returned?: number[]; notes: Note[]; updated_by: string }
+/** The last rehearsal before this one that had an agenda: the "vorige keer" line. */
+interface Prev { event: Ev; items: number; done: number; moved: number; notes: number }
+/** Open items of an earlier rehearsal that went to a rehearsal that was cancelled later (K19). */
+interface Bounced { source: Ev; items: Item[]; notes: Record<string, Note[]> }
+interface Agenda extends AgendaDoc { event: Ev; next?: Ev | null; pending?: Ev | null; returned?: number[]; notes: Note[]; updated_by: string; carried?: Record<string, Note[]>; prev?: Prev | null; bounced?: Bounced[] }
 interface SongInfo { id: number; title: string; artist: string; key: string; status: string }
 
 let ag: Agenda | null = null;
@@ -139,6 +143,67 @@ function notesHtml(it: Item, compact = false) {
       ${compact ? '' : `<span class="row">${promo}${mine ? `<button class="sm" data-a="nedit" data-note="${n.id}">${icon('pencil')} Bewerken</button><button class="sm" data-a="ndel" data-note="${n.id}">Verwijderen</button>` : ''}</span>`}</li>`;
   }).join('')}</ul>`;
 }
+const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+/** Under a carried-over item: the notes written under it at the rehearsal(s)
+ *  it came from, folded, latest rehearsal first. Read only: they belong to
+ *  that evening (and to the song's Overleg thread). */
+function carriedHtml(it: Item) {
+  const ns = it.from ? ag!.carried?.[it.id] ?? [] : [];
+  if (!ns.length) return '';
+  const last = ns[0].event_day;
+  return `<details class="rprev" data-id="${esc(it.id)}"><summary>Vorige keer${last ? ` · ${esc(shortDay(last))}` : ''} · ${count(ns.length, 'notitie', 'notities')}</summary>
+    <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
+      <span class="rntext">${esc(n.body)}</span></li>`).join('')}</ul></details>`;
+}
+/** Items of an earlier rehearsal that went to a rehearsal cancelled since:
+ *  listed here, on the next confirmed rehearsal, with their notes (the latest
+ *  rehearsal first), so nobody has to open the old session. One tap puts an
+ *  item on this agenda and marks it moved here at the source (K19). */
+function bouncedHtml() {
+  const gs = (ag!.bounced ?? []).filter(g => g.items.length);
+  if (!gs.length) return '';
+  return `<section id="rBounced" class="rbounced" aria-label="Terug van een geschrapte repetitie">${gs.map(g => g.items.map(it => {
+    const ns = g.notes?.[it.id] ?? [], key = `b${g.source.id}-${it.id}`;
+    return `<div class="rbitem" data-src="${g.source.id}" data-id="${esc(it.id)}">
+      <div class="rbhead"><span class="rbt"><b>${esc(title(it))}</b>${it.section ? ` · ${esc(it.section)}` : ''}</span>
+      <span class="small rback">terug: die repetitie ging niet door</span> <span class="small">van <a href="/repetitie/${g.source.id}">${esc(shortDay(g.source.day))}</a></span>
+      <button class="sm" data-a="takeback" data-src="${g.source.id}" data-id="${esc(it.id)}">${icon('plus')} Op deze agenda</button></div>
+      ${ns.length ? `<details class="rprev" data-id="${esc(key)}"><summary>Notities · ${count(ns.length, 'notitie', 'notities')}</summary>
+        <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
+        <span class="rntext">${esc(n.body)}</span></li>`).join('')}</ul></details>` : ''}
+    </div>`;
+  }).join('')).join('')}</section>`;
+}
+
+/** Take a returned item onto this agenda (saved like any edit), then mark it
+ *  moved here at the rehearsal it came from, so it is listed apart no more. */
+async function takeBack(b: HTMLElement, src: number, id: string) {
+  const g = base?.bounced?.find(x => x.source.id === src), it = g?.items.find(x => x.id === id);
+  if (!ag || !base || !g || !it) return;
+  b.setAttribute('disabled', '');
+  const to = ag.event.id, sent: Item[] = [(({ moved: _, ...rest }) => rest)(it)];
+  const c = carryOver(src, to);
+  apply(c.to(sent));
+  g.items = g.items.filter(x => x.id !== id);
+  ag = shown(); draw();
+  for (let i = 0; i < 4; i++) {
+    const r = await api<Agenda>('GET', `/api/agenda/${src}`);
+    if (!r.ok) break;
+    const next = c.from(revive(r.j, r.j.returned).doc, sent);
+    if (!next) break;
+    const s = await api('PUT', `/api/agenda/${src}`, { rev: r.j.rev, current: next.current, started: next.started, items: next.items });
+    if (s.ok || s.status !== 409) break;
+  }
+  if (ag?.event.id === to) void refresh();
+}
+
+/** One quiet line at the top: what the last rehearsal's Samenvatting said. */
+function prevHtml() {
+  const p = ag!.prev;
+  if (!p?.items) return '';
+  const bits = [`${p.done} van ${p.items} gedaan`, p.moved ? `${p.moved} doorgeschoven` : '', p.notes ? count(p.notes, 'notitie', 'notities') : ''].filter(Boolean);
+  return `<p class="small rprevline" id="rPrev">Vorige keer, <a href="/repetitie/${p.event.id}">${esc(shortDay(p.event.day))}</a>: ${bits.join(' · ')}</p>`;
+}
 function promoteForm(it: Item, n: Note) {
   const secs = sectionNames(bodies.get(it.song!) ?? '');
   const pick = n.section || it.section || '';
@@ -157,7 +222,7 @@ function itemHtml(it: Item, i: number, n: number) {
         ${it.section ? `<span class="rsec">${esc(it.section)}</span>` : ''}
         ${it.minutes ? `<span class="small">${it.minutes} min</span>` : ''}
         ${cur ? `<span class="rnow">${icon('play')} Nu bezig</span>` : ''}
-        ${it.from ? `<span class="small">doorgeschoven</span>` : ''}${it.moved ? `<span class="small">naar ${a.next?.id === it.moved ? esc(shortDay(a.next.day)) : 'volgende repetitie'}</span>` : ''}${!it.moved && !it.done && revived.has(it.id) ? `<span class="small rback">terug: die repetitie gaat niet door</span>` : ''}</div>
+        ${it.from ? `<span class="small">doorgeschoven</span>` : ''}${it.moved ? `<span class="small">naar ${a.next?.id === it.moved ? esc(shortDay(a.next.day)) : 'volgende repetitie'}</span>` : ''}${!it.moved && !it.done && revived.has(it.id) ? `<span class="small rback">terug: die repetitie ging niet door</span>` : ''}</div>
         ${!cur ? `<button class="sm" data-a="now" data-tip="Iedereen ziet waar jullie mee bezig zijn">${icon('play')} Nu</button>` : ''}
         <button class="sm" data-a="configure" aria-label="Wijzig ${esc(title(it))}" aria-controls="re-edit-${esc(it.id)}" aria-expanded="false" data-tip="Tijd, volgorde en agendapunt wijzigen">${icon('pencil')}</button>
       </div>
@@ -172,6 +237,7 @@ function itemHtml(it: Item, i: number, n: number) {
         <button class="sm" data-a="work">Op mijn werklijst</button>
         ${tier()==='lid' ? '<button class="sm" data-a="assign">Op leerlijst van…</button>' : ''}
       </div>` : ''}
+      ${carriedHtml(it)}
       ${notesHtml(it)}
       <form class="rnote" data-id="${esc(it.id)}"><input name="t" maxlength="2000" placeholder="Notitie…" aria-label="Notitie bij ${esc(title(it))}" autocomplete="off"><button class="sm">Toevoegen</button></form>
     </div></li>`;
@@ -233,6 +299,7 @@ function draw(force = true) {
     .map(el=>[el.form?.className==='rnote'?`.rnote[data-id="${CSS.escape(el.form!.dataset.id!)}"] input`:`.rnedit[data-note="${el.form!.dataset.note}"] input`,el.value] as const);
   const editing = new Set([...v.querySelectorAll<HTMLElement>('.ritem:has([data-a=configure][aria-expanded=true])')].map(row => row.dataset.id));
   const expanded=v.querySelector<HTMLDetailsElement>('#rSum')?.open;
+  const unfolded=new Set([...v.querySelectorAll<HTMLDetailsElement>('.rprev[open]')].map(d=>d.dataset.id));
   const focused=f?.closest<HTMLElement>('.ritem');
   const action=f?.dataset.a;
   const activeId=focused?.dataset.id;
@@ -243,6 +310,8 @@ function draw(force = true) {
     <div class="rAgendaHead"><h3>Agenda</h3>
       <button class="sm" data-a="suggest" aria-haspopup="dialog" aria-label="Voorstellen uit het volgende optreden en mijn werklijst">${icon('bulb')} Voorstellen</button>
       ${n>1?`<button class="sm" data-a="order" aria-haspopup="dialog">${icon('list')} Volgorde</button>`:''}</div>
+    ${prevHtml()}
+    ${bouncedHtml()}
     ${n > 1 ? `<div class="rehProgress small"><progress max="${n}" value="${summary(a).done.length}" aria-label="Agendapunten klaar"></progress>${summary(a).done.length} van ${n} klaar</div>` : ''}
     ${nowHtml()}
     ${!n && a.event.setlist ? `<button class="primary" data-a="from-set">${icon('list')} Liedjes uit ${esc(a.event.setlist_name || 'de setlijst')} toevoegen</button>` : ''}
@@ -260,6 +329,7 @@ function draw(force = true) {
     if (editing.has(row.dataset.id)) setConfig(row, true);
   }
   if(expanded!==undefined)$<HTMLDetailsElement>('rSum').open=expanded;
+  for(const d of v.querySelectorAll<HTMLDetailsElement>('.rprev'))if(unfolded.has(d.dataset.id))d.open=true;
   for(const [selector,value] of notes){
     const input=v.querySelector<HTMLInputElement>(selector);
     if(input)input.value=value;
@@ -469,6 +539,7 @@ function onClick(e: MouseEvent) {
       promote(note, sec).then(() => { promoting = 0; draw() });
     } break;
     case 'carry': carry(b); break;
+    case 'takeback': void takeBack(b, +b.dataset.src!, b.dataset.id!); break;
   }
 }
 
