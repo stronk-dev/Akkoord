@@ -76,7 +76,7 @@ Spelen: `lid-agenda-next`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `
 `leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
 and at a glance `leider-who-sees` (`none`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-carry`,
-`lid-lately`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-idea-to-song`, `lid-fix-cut`, `lid-open-night`, `lid-split-session`, `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`,
+`lid-lately`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-idea-to-song`, `lid-fix-cut`, `lid-split-session`, `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`,
 `lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`. The whole
 loop at a glance (Vandaag → Muziek maken, §4ao): `lid-loop-next`,
 `inv-loop-next`, `new-loop`.
@@ -2540,10 +2540,7 @@ to the conversation. They do not notify people who have yet to vote.
     *Naamloos* / *Nummer N*.
   - In the editor's segment card a linked segment shows the song as its heading (with key, tempo,
     status, artist) and the field becomes **Ondertitel** (*bv. eerste poging, warming-up*); unlinked
-    it is **Naam van het stuk**. After publication the uploader can rename
-    an unlinked take from *Jams en losse stukken*. Both the source chapter
-    and the take keep their IDs. Pending cuts must be reviewed first.
-    Linking clears an automatic title (*Nummer 3*, the old song's
+    it is **Titel van het nummer**. Linking clears an automatic title (*Nummer 3*, the old song's
     name) and keeps one typed by hand as the subtitle.
 - **Context pills** (`web/src/app/takepills.ts`, class `.tpill`, line icons, no emoji): small
   chips on a take that say where it comes from and go there: the **song** (*Referentie* when it

@@ -89,7 +89,6 @@ export interface LibHost {
   /** The song whose panel is open (0: none). */
   currentSong(): number;
   /** Jams en losse stukken: put a recording under a song (asks which). */
-  renameJam(id: number): void;
   toSong(id: number): void;
   /** Jams en losse stukken: propose an idea as a new song in Kiezen (Overleg), the recording along. */
   propose(id: number): void;
@@ -792,10 +791,9 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (o.mode === 'liedjes') {
-      const lp = t.closest<HTMLElement>('[data-lplay],[data-lsong],[data-lprop],[data-lrename]');
+      const lp = t.closest<HTMLElement>('[data-lplay],[data-lsong],[data-lprop]');
       if (lp) {
         if (lp.dataset.lplay) host.play([+lp.dataset.lplay], 0);
-        else if (lp.dataset.lrename) host.renameJam(+lp.dataset.lrename);
         else if (lp.dataset.lsong) host.toSong(+lp.dataset.lsong);
         else host.propose(+lp.dataset.lprop!);
         return;
