@@ -789,7 +789,7 @@ export async function showPlanner(m: string | null, following?:()=>boolean) {
   await Promise.all([load(!following), loadSetlists(), loadLearn()]);
   if ((following && !following()) || location.href !== url) return;
   drawAll();
-  // A link from a moment card (moments.ts): ?dag=YYYY-MM-DD opens that day;
+  // A link from a moment card (moments.ts) or an agenda: ?dag=YYYY-MM-DD opens that day;
   // &inval=<event>&inst=a,b opens Invaller zoeken on the event with those instruments on.
   const dag = q.get('dag');
   if (!target && dag && /^\d{4}-\d{2}-\d{2}$/.test(dag) && dag.slice(0, 7) === month) {
@@ -797,6 +797,13 @@ export async function showPlanner(m: string | null, following?:()=>boolean) {
     if (ev) presetInval(ev, (q.get('inst') ?? '').split(',').filter(Boolean));
     if(!following)history.replaceState(null, '', location.pathname);
     openDayPanel(dag);
+    // &plannen=middag|avond (from a rehearsal agenda without a next one): the
+    // planning form on that part, as if Plannen was tapped there.
+    const part = q.get('plannen');
+    if (part === 'middag' || part === 'avond') {
+      document.querySelector<HTMLElement>(`#inspB .plpart[data-part="${part}"] [data-a=plan]`)?.click();
+      document.querySelector(`#inspB .plpart[data-part="${part}"] form`)?.scrollIntoView({ block: 'center' });
+    }
     if (ev) setTimeout(() => document.querySelector(`[data-inval="${ev}"]`)?.scrollIntoView({ block: 'center' }), 400);
   }
   if (!Number.isSafeInteger(target) || target <= 0 || !app.me || editing) return;

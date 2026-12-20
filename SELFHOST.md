@@ -58,7 +58,7 @@ After that, members invite each other in the app, and new bands can ask for a pl
 | `-live-max` | 5000 | Most live streams (`/api/live`) open at once, about one per device with Akkoord open. Past it a page polls and tries again later. `-1`: no limit. See [The live stream](#the-live-stream). |
 | `-check-migrations` | | Rehearse an upgrade on a private temporary copy of the database and exit. |
 
-Environment: `AKKOORD_PUBLIC_URL` (the default for `-public-url`), and `AKKOORD_TRUSTED_PROXY`: the address of your reverse proxy as Akkoord sees it (e.g. `127.0.0.1`). Only requests from that address may set the client address with `X-Real-IP`, which the rate limits on sign-in, invites and *Band aanvragen* use.
+Environment: `AKKOORD_PUBLIC_URL` (the default for `-public-url`; the old name `AKKOORD_URL` still works and logs a warning to rename it), and `AKKOORD_TRUSTED_PROXY`: the address of your reverse proxy as Akkoord sees it (e.g. `127.0.0.1`). Only requests from that address may set the client address with `X-Real-IP`, which the rate limits on sign-in, invites and *Band aanvragen* use.
 
 `akkoord -h` and `akkoord admin help` print the full list.
 
@@ -240,7 +240,7 @@ The *Band aanvragen* form already carries its own proof of work, so [Anubis](htt
 People can switch on browser notifications per device (Ik → Instellingen → *Meldingen op dit apparaat*; off by default). While Akkoord is open in a tab they need nothing from outside. When it is closed, the server sends an encrypted message through the browser maker's push service, which sees that a message arrives but not what it says (DESIGN §10.8):
 
 - **Outgoing HTTPS.** The server makes outgoing HTTPS requests (port 443) to the push services: `fcm.googleapis.com` (Chrome, Edge on Android, Brave), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari, iPhone and iPad from the Home Screen), `*.notify.windows.com` (older Edge). Nothing else is accepted as a push address. A firewall that blocks these only stops notifications for closed tabs.
-- **VAPID keys.** The server makes its key pair on first start and keeps it in the database (`server_settings`, key `vapid_key`); browsers subscribe with its public half. Back it up with the database. A restored database without it (or a new one) gets a new key, and devices subscribe again on their next visit. Set `-public-url` (`AKKOORD_URL`): it is the contact the push services see (`sub`); without it the project's URL is used.
+- **VAPID keys.** The server makes its key pair on first start and keeps it in the database (`server_settings`, key `vapid_key`); browsers subscribe with its public half. Back it up with the database. A restored database without it (or a new one) gets a new key, and devices subscribe again on their next visit. Set `-public-url` (`AKKOORD_PUBLIC_URL`): it is the contact the push services see (`sub`); without it the project's URL is used.
 - **Switching it off.** `akkoord admin set push off` (or Beheer → *Mededeling en server*) turns Web Push off for the whole server and drops every subscription; notifications then only come while Akkoord is open. `set push on` allows it again. If you turn it off, remove the push line from your privacy page (Beheer → Beleid).
 
 ## The public agenda

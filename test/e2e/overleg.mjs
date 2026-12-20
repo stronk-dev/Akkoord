@@ -75,16 +75,40 @@ try {
   check(revs1.length === revs0 + 1 && revs1[0].author === 'Anna', 'promote: one new revision by Anna', revs1);
   check(await A.until(`return document.querySelector('.ritem[data-id="${i1}"] .rin')?.textContent.includes('in het liedje')`), 'promote: note marked as in the song');
 
-  // After the rehearsal: carry the open topic to the next one.
+  // After the rehearsal, only a proposed next one: nothing moves there; the
+  // summary links to planning one (a week on, same part) and names the proposal.
+  const prop = (await call(A, 'POST', '/api/planner/events', { day: day(7), part: 'avond', kind: 'repetitie', state: 'voorstel' })).j;
+  await A.go(`/repetitie/${ev.id}`);
+  await A.ev(`document.getElementById('rSum').open=true`);
+  check(await A.until(`return !!document.getElementById('rPlanNext')&&!document.querySelector('[data-a=carry]')`), 'carry: no target while the next rehearsal is only proposed', await A.text('#rSum'));
+  check(await A.ev(`return document.querySelector('#rPending a')?.getAttribute('href').includes('event=${prop.id}')`), 'carry: the proposal is named with a link to the planner');
+  const nextWeek = (() => { const d = new Date(day(3) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10) })();
+  check(await A.ev(`return document.getElementById('rPlanNext').getAttribute('href')`) === `/planner/${nextWeek.slice(0, 7)}?dag=${nextWeek}&plannen=avond`, 'carry: plan link with the day a week on');
+  await A.click('#rPlanNext');
+  check(await A.until(`return location.pathname.startsWith('/planner')&&!!document.querySelector('#inspB .plpart[data-part="avond"] form')`), 'carry: the planner opens that day with the form on the evening');
+
+  // After the rehearsal: carry the open topic to the next confirmed one.
   const ev2 = (await call(A, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'repetitie' })).j;
   await A.go(`/repetitie/${ev.id}`);
   await A.ev(`document.getElementById('rSum').open=true`);
   check(await A.until(`return !!document.querySelector('[data-a=carry]')`), 'summary: offers the next rehearsal');
+  check(await A.ev(`const a=await (await fetch('/api/agenda/${ev.id}')).json();return a.next?.id===${ev2.id}&&a.pending?.id===${prop.id}`), 'carry: the confirmed rehearsal, not the proposal');
   check(await A.ev(`return document.getElementById('rSum').textContent.includes('1 van 2 gedaan')`), 'summary: what was done', await A.text('#rSum'));
   await A.click('[data-a=carry]');
   const nx = await A.until(`const a=await (await fetch('/api/agenda/${ev2.id}')).json();return a.items.length===1&&a`);
   check(nx && nx.items[0].topic === 'Setlijst zaterdag' && nx.items[0].from === ev.id, 'carry: open item on the next agenda', nx);
   check(await A.until(`const a=await (await fetch('/api/agenda/${ev.id}')).json();return a.items[1].moved===${ev2.id}`), 'carry: marked as moved here');
+  // The target is cancelled later: the item is open here again and moves on.
+  const ev2now = (await call(A, 'GET', `/api/planner/events/${ev2.id}`)).j;
+  check((await call(A, 'PUT', `/api/planner/events/${ev2.id}/state`, { state: 'geschrapt', rev: ev2now.rev })).status === 200, 'carry: target cancelled');
+  const ev3 = (await call(A, 'POST', '/api/planner/events', { day: day(17), part: 'avond', kind: 'repetitie' })).j;
+  await A.go(`/repetitie/${ev.id}`);
+  await A.ev(`document.getElementById('rSum').open=true`);
+  check(await A.until(`return !!document.querySelector('.ritem .rback')&&!!document.querySelector('[data-a=carry]')`), 'carry: back from the cancelled rehearsal, offered again', await A.text('#rSum'));
+  await A.click('[data-a=carry]');
+  const nx3 = await A.until(`const a=await (await fetch('/api/agenda/${ev3.id}')).json();return a.items.length===1&&a`);
+  check(nx3 && nx3.items[0].topic === 'Setlijst zaterdag', 'carry: moved on to the next confirmed rehearsal', nx3);
+  check(await A.until(`const a=await (await fetch('/api/agenda/${ev.id}')).json();return a.items[1].moved===${ev3.id}`), 'carry: marked as moved to the new one');
 
   // Song threads: B starts one on a section; A gets an unread dot in the songs list.
   await A.go(`/liedjes/${song.id}`);

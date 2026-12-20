@@ -157,6 +157,11 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag')], goal: see('gemist|nieuw', { in: '.view.active' }) }),
     J('lid-wrapup', 'lid', 'weekly', 'desk', 'Wrap up the rehearsal: rate the takes', { home: 'Vandaag → Afronden; the session page\'s Afronden checklist (U56 #15)',
       steps: [...sessions, T('Bekijken', { sel: '[data-sa=view]' })], goal: see('beoordel|Goed|Afronden|takes', { in: '.view.active' }) }),
+    // K19: after the rehearsal its open agenda points move to the next confirmed rehearsal (never a proposal);
+    // the session page's Samenvatting is open for a past rehearsal.
+    J('lid-carry', 'lid', 'weekly', 'phone', "Move last rehearsal's open agenda points to the next one (K19)", { home: 'Sessies → the session → Samenvatting → Naar volgende repetitie', act: true,
+      steps: [nav('sessies'), tap('.snPast .snLine')], goal: '#rSum [data-a=carry]',
+      trigger: { kind: 'the session page (already open)', path: `/repetitie/${c.demo.last}`, steps: [] } }),
     J('lid-wrapup-check', 'lid', 'weekly', 'phone', 'What is left to do for this session?', { home: 'Sessies → the session: Afronden checklist and its waveform (U56 #15); on a phone one line \'Nog 3 dingen · Afronden\' that opens the list (U72)',
       steps: [nav('sessies'), tap('.snPast .snLine'), tap('#rnCheck summary', { vp: 390 })], goal: '#rnCheck:not([hidden]) li' }),
     J('lid-lately', 'lid', 'weekly', 'phone', 'What did we do lately?', { home: 'Sessies: the timeline with faces, songs played and waveforms (U56 #16)',

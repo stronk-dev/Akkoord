@@ -18,7 +18,7 @@ import { ago, isoLocal } from './quorum.ts';
 import { overlegCss } from './talkcss.ts';
 import {
   type AgendaDoc, type Item, type Op, newId, addItem, removeItem, patchItem, moveBeside, setCurrent, setDone, carryOver, summary,
-  timeLeft, clock, isOpen, insertNote, sectionNames,
+  timeLeft, clock, isOpen, insertNote, sectionNames, revive, nextWeekDay,
 } from './agenda.ts';
 
 interface Ev { id: number; state: string; day: string; part: 'middag' | 'avond'; kind: string; start: string; place: string; note: string; setlist?: number; setlist_name?: string }
@@ -26,7 +26,7 @@ export interface Note {
   id: number; thread?: number; song?: number; song_title?: string; section?: string; event?: number; event_day?: string; item?: string;
   author: number; author_name: string; body: string; promoted?: number; created_at: number; edited_at?: number;
 }
-interface Agenda extends AgendaDoc { event: Ev; next?: Ev | null; notes: Note[]; updated_by: string }
+interface Agenda extends AgendaDoc { event: Ev; next?: Ev | null; pending?: Ev | null; returned?: number[]; notes: Note[]; updated_by: string }
 interface SongInfo { id: number; title: string; artist: string; key: string; status: string }
 
 let ag: Agenda | null = null;
@@ -39,6 +39,13 @@ let stale = false;               // a live update came in while saving
 let editingNote = 0, promoting = 0;
 let pendingDraw = false; // a live update waits until nobody is typing
 let tick = 0;
+const revived = new Set<string>(); // items back from a rehearsal that was cancelled after they were carried there
+/** The agenda as the server sent it, with items carried to a cancelled rehearsal open again. */
+function take(j: Agenda): Agenda {
+  const r = revive(j, j.returned);
+  for (const id of r.ids) revived.add(id);
+  return r.doc;
+}
 
 const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', o);
 const shortDay = (d: string) => fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -62,7 +69,7 @@ async function loadAgenda(id: number) {
   const r = await api<Agenda>('GET', `/api/agenda/${id}`);
   if (id!==requested) return -1;
   if (!r.ok) return r.status;
-  if(!base||base.rev<=r.j.rev){base = r.j; ag = shown()}
+  if(!base||base.rev<=r.j.rev){base = take(r.j); ag = shown()}
   return 200;
 }
 const shown = (): Agenda | null => base && queue.reduce((a, op) => ({ ...a, ...(op(a) ?? a) }), base);
@@ -85,7 +92,7 @@ async function flush() {
     for (let i = 0; next && i < 4 && base?.event.id === id; i++) {
       const r = await api<any>('PUT', `/api/agenda/${id}`, { rev: base.rev, current: next.current, started: next.started, items: next.items });
       if (base?.event.id !== id||queue[0]!==op) return;
-      if (r.ok) { if(base.rev<=r.j.rev)base = r.j; break }
+      if (r.ok) { if(base.rev<=r.j.rev)base = take(r.j); break }
       if (r.status !== 409) {
         toast(r.status ? 'Opslaan van de agenda lukte niet.' : 'Geen verbinding: de agenda is niet opgeslagen.', 6000, 'shake');
         queue = [];
@@ -94,7 +101,7 @@ async function flush() {
         void refresh();
         return;
       }
-      if(base.rev<=r.j.current.rev)base = r.j.current;
+      if(base.rev<=r.j.current.rev)base = take(r.j.current);
       next = op(base);
       if(next&&i===3)toast('De agenda verandert te snel. Controleer je laatste wijziging.',6000,'shake');
     }
@@ -150,7 +157,7 @@ function itemHtml(it: Item, i: number, n: number) {
         ${it.section ? `<span class="rsec">${esc(it.section)}</span>` : ''}
         ${it.minutes ? `<span class="small">${it.minutes} min</span>` : ''}
         ${cur ? `<span class="rnow">${icon('play')} Nu bezig</span>` : ''}
-        ${it.from ? `<span class="small">doorgeschoven</span>` : ''}${it.moved ? `<span class="small">naar ${a.next?.id === it.moved ? esc(shortDay(a.next.day)) : 'volgende repetitie'}</span>` : ''}</div>
+        ${it.from ? `<span class="small">doorgeschoven</span>` : ''}${it.moved ? `<span class="small">naar ${a.next?.id === it.moved ? esc(shortDay(a.next.day)) : 'volgende repetitie'}</span>` : ''}${!it.moved && !it.done && revived.has(it.id) ? `<span class="small rback">terug: die repetitie gaat niet door</span>` : ''}</div>
         ${!cur ? `<button class="sm" data-a="now" data-tip="Iedereen ziet waar jullie mee bezig zijn">${icon('play')} Nu</button>` : ''}
         <button class="sm" data-a="configure" aria-label="Wijzig ${esc(title(it))}" aria-controls="re-edit-${esc(it.id)}" aria-expanded="false" data-tip="Tijd, volgorde en agendapunt wijzigen">${icon('pencil')}</button>
       </div>
@@ -190,10 +197,23 @@ function summaryHtml() {
     ${completed && a.event.state === 'bevestigd' ? `<button class="sm" data-a="reconcile">${icon('check')} Vergelijk met Gespeeld</button>` : ''}
     ${block('Gedaan', s.done)}${block('Nog open', s.open)}${block('Doorgeschoven', s.moved)}
     ${loose.length ? `<h3>Losse notities</h3><ul class="rsl">${loose.map(n => `<li>${esc(n.body)} <span class="small">${esc(n.author_name)}</span></li>`).join('')}</ul>` : ''}
-    ${s.open.length ? (a.next ? `<button class="pri" data-a="carry">${icon('right')} Naar volgende repetitie (${esc(shortDay(a.next.day))})</button>
-      <p class="small">Zet de ${s.open.length} open punt${s.open.length === 1 ? '' : 'en'} op de agenda van ${esc(fmtDay(a.next.day))}.</p>`
-      : `<p class="small">Plan eerst een volgende repetitie in de planner; dan kun je de open punten doorschuiven.</p>`) : ''}
+    ${s.open.length ? carryHtml(a, s.open.length) : ''}
   </details>`;
+}
+
+/** Carrying open items over: only to the next confirmed rehearsal. Without
+ *  one, a link to plan it (the day a week on, the same part of the day) and,
+ *  when a proposed one comes first, a link to confirm that one. */
+function carryHtml(a: Agenda, open: number) {
+  const pts = `${open} open punt${open === 1 ? '' : 'en'}`;
+  const back = a.items.some(i => revived.has(i.id) && isOpen(i)) ? `<p class="small">${icon('info')} Een repetitie waar punten naartoe gingen, gaat niet door. Ze staan hier weer open.</p>` : '';
+  const pending = a.pending && (!a.next || a.pending.day < a.next.day)
+    ? `<p class="small" id="rPending">De repetitie van ${esc(fmtDay(a.pending.day))} is nog ${a.pending.state === 'optie' ? 'een optie' : 'een voorstel'}; punten gaan pas mee als hij bevestigd is. <a href="${eventPath(a.pending.day, a.pending.id)}">Bekijk in de planner</a></p>` : '';
+  if (a.next) return `${back}<button class="pri" data-a="carry">${icon('right')} Naar volgende repetitie (${esc(shortDay(a.next.day))})</button>
+      <p class="small">Zet de ${pts} op de agenda van ${esc(fmtDay(a.next.day))}.</p>${pending}`;
+  const day = nextWeekDay(a.event.day, isoLocal(new Date()));
+  return `${back}<p class="small">Er is nog geen bevestigde volgende repetitie; daarna kun je de ${pts} doorschuiven.</p>
+      <a class="btn sm" id="rPlanNext" href="/planner/${day.slice(0, 7)}?dag=${day}&amp;plannen=${a.event.part}">${icon('calendar')} Plan de volgende repetitie</a>${pending}`;
 }
 
 /** force=false (a live update): don't yank an input from under someone typing; redraw when they leave it. */
@@ -337,7 +357,7 @@ export async function showRehearsal(id: number) {
   closeTools();
   const v = $('vReh');
   if (!app.me) { v.innerHTML = '<div class="rwrap"><p>Log in bij je band om de repetitie te zien.</p></div>'; return }
-  if (ag?.event.id !== id) { ag = base = null; queue = []; editingNote = 0; promoting = 0; v.innerHTML = '<div class="rwrap"><p class="small">Laden…</p></div>' }
+  if (ag?.event.id !== id) { ag = base = null; queue = []; editingNote = 0; promoting = 0; revived.clear(); v.innerHTML = '<div class="rwrap"><p class="small">Laden…</p></div>' }
   await loadSongs();
   if(requested!==id)return;
   const st = await loadAgenda(id);
@@ -355,7 +375,7 @@ export function initRehearsal() {
     if(owner()===who&&full())return;
     closeTools();
     who=owner();requested=0;
-    ag=base=null;queue=[];bodies.clear();songs=[];editingNote=promoting=0;
+    ag=base=null;queue=[];bodies.clear();songs=[];editingNote=promoting=0;revived.clear();
     v.replaceChildren();
   });
   v.addEventListener('click', onClick);

@@ -275,6 +275,8 @@ async function fixture() {
   // A recording she keeps without a band (ownership step 5; step 6 will move her own rounds there on departure).
   sql(`INSERT INTO recordings(workspace_id, owner_account, name, day, size, received, state, visibility, ext, mime)
     VALUES (NULL, ${acct('Femke')}, 'Eigen ronde thuis', '2026-11-20', 1000, 1000, 'draft', 'private', 'mp3', 'audio/mpeg')`);
+  // Last rehearsal's agenda keeps one open point to carry over (K19).
+  await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 0, items: [{ id: 'k19a', song: demo.ids.zomerregen, done: true }, { id: 'k19b', topic: 'Setlijst voor de kade' }] });
   // Something new to answer: a proposed rehearsal nobody answered yet.
   const prop = await must(S, 'POST', '/api/planner/events', { day: day(4), part: 'avond', kind: 'repetitie', state: 'voorstel', start: '19:30', place: 'Studio aan de gracht', setlist: demo.set });
   // Vera proposes a rehearsal of her own (an invaller may manage what she planned).
