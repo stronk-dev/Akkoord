@@ -6680,7 +6680,7 @@ A band remembers an evening by what it played in it ("after the break we did Zou
 Two different confirms, two words. *Bevestigen* is the leader saying a proposed date goes ahead (a voorstel or optie becomes bevestigd). *Klopt nog* is a member saying "what I answered weeks ago still holds": the same answer again, which re-confirms it without telling the band about a change. An answer not re-confirmed for six weeks counts less (an old *kan* as *misschien*), so it must be easy before it goes stale (band leader, 20 Dec 2026: "niet verstoppen").
 
 - *Komend*: on top, always, "Je antwoorden: 6 komende datums, 3 al lang niet bevestigd · **Alles klopt nog**" (calm when everything is recent). Each row you answered says "Jij: kan · 7 weken geleden" with **Klopt nog**. An open date has **Bevestigen** for whoever may manage it (a lid, or the invaller who planned it); a confirmed one says *Bevestigd door Noor* (who moved it there, `events.state_by`).
-- *Maand*: under the month, "Nog te bevestigen: **Bevestigen · za 26**", one button per open date in view. The day sheet says *Bevestigd door …* by the state.
+- *Maand*: under the month, "Nog te bevestigen: **Bevestigen · za 26**", one button per open date in view (on the desk; a phone keeps the month in sight and confirms on Komend or the day sheet). The day sheet says *Bevestigd door …* by the state.
 - *The day sheet* keeps Bevestigen in the Kom je? bar for a voorstel and an optie at every width; on the desk the decision block on top carries it. It is no longer only behind ⋯ on a phone (was `planner.ts:622`, `:656`).
 
 | Moment | Path | Taps |

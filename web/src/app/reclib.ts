@@ -125,7 +125,7 @@ let o: Opts = (() => {
   // Opnames is per song only (K27; band leader's decision of 20 Dec 2026): the past evenings are Agenda → Geweest.
   return { ...DEF, ...s, mode: 'liedjes', group: 'sessie', view: 'rows' };
 })();
-let ov: Overview | null = null;
+let ov: Overview | null = null, ovAsk = false;
 let q = '';
 let rows: LibRow[] = []; // flat
 let keys: string[] = []; // grouped: the sessions in order
@@ -360,7 +360,12 @@ function drawSongs(el: HTMLElement) {
   el.setAttribute('role', 'list');
   const c = root.querySelector('#rlCount');
   if (c) c.textContent = ov ? (() => { const n = q.trim() ? searchSongs(ov, q).songs.length : ov.songs.length; return `${n} ${n === 1 ? 'liedje' : 'liedjes'}${q.trim() ? ' gevonden' : ''}` })() : '';
-  if (!ov) { el.innerHTML = '<p class="small pad">Laden…</p>'; return }
+  if (!ov) {
+    el.innerHTML = '<p class="small pad">Laden…</p>';
+    // The overview went stale while no reload was on its way (a change while Opnames was hidden): fetch it now.
+    if (!ovAsk) { ovAsk = true; void reloadLibrary().finally(() => { ovAsk = false }) }
+    return;
+  }
   // Nothing at all yet: no search or tabs over nothing, the first step in words (U83).
   const bare = !ov.total && !q;
   root.classList.toggle('rl-bare', bare);

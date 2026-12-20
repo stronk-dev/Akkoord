@@ -199,7 +199,9 @@ const CSS = `
 .plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}
 #inspB .plday.kom-middag>.plpart[data-part=middag]>.plmine,#inspB .plday.kom-avond>.plpart[data-part=avond]>.plmine{display:none}
 /* From 701 px management stays inline on the day (the ⋯ and its Bevestigen are the phone's). */
-@media (min-width:701px){#inspB .plkh .plkmore{display:none}#inspB .plday:has(.pldecide) .plkconf{display:none}}
+@media (min-width:701px){#inspB .plkh .plkmore,#inspB .plkconf{display:none}}
+/* On a phone, Komend and the day sheet carry Bevestigen; the month keeps its room. */
+@media (max-width:700px){#plConfirm{display:none!important}}
 .plkby{display:inline-flex;align-items:center;gap:4px}.plkby .ic{width:14px;height:14px;color:#2f9e44}
 .plconfirm .plk{font-weight:600}.plconfirm>.ic{color:#2f9e44}
 @media (max-width:700px){
