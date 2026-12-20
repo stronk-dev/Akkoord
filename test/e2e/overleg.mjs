@@ -233,7 +233,13 @@ try {
   const ix = await A.until(`const r=document.querySelector('#talkIndex .jdrow.tkix');return r&&r.textContent.includes('Algemeen')&&{face:!!r.querySelector('.av'),n:r.querySelector('.tkixn')?.textContent,line:r.querySelector('.tkixl')?.textContent,time:r.querySelector('time')?.textContent,unread:r.classList.contains('unread')}`);
   check(ix && ix.face && ix.n === '1' && ix.line === 'Bas: zonder vermelding' && ix.time && ix.unread, 'inbox: face, unread count, first line and time on the newest row', ix);
   // U93: on a phone the inbox's Contactverzoeken and Nieuwe ruimte sit under + in its header.
-  // Overleg's landing is unchanged (the latest unread conversation, at every width).
+  // Overleg always lands on the Inbox (U99c), at every width, unread conversations on top.
+  for (const w of [1280, 390]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go('/overleg');
+    const top = await A.until(`const rs=[...document.querySelectorAll('#talkIndex .jcard > a.tkix')],u=rs.map(x=>x.classList.contains('unread')),a=rs.findIndex(x=>x.getAttribute('href').endsWith('/overleg/${alg}'));return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/inbox'&&rs.length>1&&{first:u[0],prefix:u.indexOf(false)<0||u.lastIndexOf(true)<u.indexOf(false),alg:a>=0&&u[a]}`);
+    check(top && top.first && top.prefix && top.alg, `${w}: Overleg lands on the Inbox, unread rows (Algemeen) above the rest`, top);
+  }
   await A.size(390, 844);
   await A.go('/overleg/inbox');
   await A.until(`return !!document.querySelector('#talkIndex .jdrow.tkix')`);

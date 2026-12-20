@@ -13,7 +13,7 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, homeOnly, load, store, menu, modal } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, homeOnly, menu, modal } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
@@ -179,22 +179,6 @@ export function showDirectory(main: HTMLElement, r: DirRoute) {
 const redo = () => host && (route.kind === 'bands' || route.kind === 'band') ? showDirectory(host, route) : showTalk();
 
 /** Show the Overleg area for the current URL. */
-const lastKey = () => 'akkoord.overleg.last.' + band();
-/** Where Overleg lands: the channel (or 1-on-1) with the latest unread
- * message, else the one used last on this device, else the only
- * conversation there is, else on a desktop the first channel (0: the list). */
-function landing(desk: boolean): number {
-  const open = chans.filter(c => !c.archived_at), mine = directs.filter(c => !c.archived_at);
-  const unread = [...open.filter(c => (counts?.channels?.[c.id] ?? c.unread) > 0), ...mine.filter(c => (counts?.directs?.[c.id] ?? c.unread) > 0)]
-    .sort((a, b) => (b.last_at || 0) - (a.last_at || 0));
-  if (unread[0]) return unread[0].id;
-  const last = load<number>(lastKey(), 0);
-  if (last && [...open, ...mine].some(c => c.id === last)) return last;
-  // A single conversation (an aanhang's one channel) is the list: open it, on a phone too.
-  if (open.length + mine.length === 1) return (open[0] ?? mine[0]).id;
-  return desk ? open[0]?.id ?? 0 : 0;
-}
-
 export async function showTalk() {
   convCss();
   const v = $('vTalk');
@@ -209,12 +193,11 @@ export async function showTalk() {
   }
   if (!await loadSide()) return;
   if (route.kind === 'home') {
-    // Overleg opens in a conversation (U50): one with unread messages, else
-    // the one used last. On a phone /overleg/kanalen (the back button) is the
-    // channel list itself, and with nothing to land in the list shows.
+    // Overleg always lands on the Inbox (U99c), at every width and for any
+    // number of unread messages: "who wrote to me?" has one answer. On a phone
+    // /overleg/kanalen (the back button) stays the channel list itself.
     const desk = matchMedia('(min-width:701px)').matches;
-    const id = here() === '/overleg/kanalen' && !desk ? 0 : landing(desk);
-    if (id) { history.replaceState(null, '', `/overleg/${id}`); route = { kind: 'conv', id } }
+    if (desk || here() !== '/overleg/kanalen') { history.replaceState(null, '', '/overleg/inbox'); route = { kind: 'inbox' } }
   }
   v.classList.toggle('open', route.kind !== 'home');
   drawSide();
@@ -258,7 +241,7 @@ async function showInbox(main: HTMLElement) {
   let group = query.get('groep') || 'Alles';
   // One row per conversation (U56 #3): the face of who wrote last, the title
   // (bold with a count when unread), the first line of the last message and
-  // when; newest first. Only what this person may read already (the server's
+  // when; unread conversations first, then newest first. Only what this person may read already (the server's
   // lists): a plein gives a dot, never a number, and its preview only once joined.
   type Row = { group: string; title: string; audience: string; path: string; unread: number; dot?: boolean; at: number; by?: string; who?: number; body?: string; icon: string };
   const draw = () => {
@@ -276,7 +259,7 @@ async function showInbox(main: HTMLElement) {
         path:t.recording ? '/opnames/'+t.recording : '/overleg/'+t.id,unread:t.unread,at:t.last_at||0,
         by:t.last_by, who:t.last_member, body:t.last_body, icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
       }))
-    ].sort((a,b)=>b.at-a.at);
+    ].sort((a,b)=>(b.unread?1:0)-(a.unread?1:0) || b.at-a.at);
     const groups = ['Alles','Ongelezen',...new Set(rows.map(r=>r.group))];
     if (!groups.includes(group)) group='Alles';
     filters.innerHTML = groups.map(g=>`<button class="sm" data-group="${g}" aria-pressed="${g===group}">${groupName(g)}</button>`).join('');
@@ -330,7 +313,6 @@ async function showConv(main: HTMLElement, id: number) {
     c = r.j.conv;
   }
   if (c.scope === 'direct') return showDirect(main, c);
-  if (c.kind === 'channel') store(lastKey(), c.id);
   const sp = c.space ? spaces.find(s => s.id === c.space) : undefined;
   const a = aud()[c.scope] ?? aud().band, tips = audTip(), tip = tips[sp ? 'space' : c.scope];
   const arch = tr(c.archived_at ? 'talk.restore' : 'talk.archive');
@@ -345,7 +327,6 @@ async function showConv(main: HTMLElement, id: number) {
 
 // ---------- a 1-on-1 (Gesprekken) ----------
 function showDirect(main: HTMLElement, c: Chan) {
-  store(lastKey(), c.id);
   document.title = `${c.other ?? c.title} · Akkoord`;
   const bands = c.band_space ? `<a class="sm btn" href="/overleg/ruimte/${c.band_space}" id="tToSpace">${icon('space')}<span class="lbl"> Naar de ruimte</span></a>`
     : !c.gone && !c.archived_at && full() ? `<button class="sm" data-a="tobands" data-id="${c.id}" id="tToBands" data-tip="Open een gedeelde ruimte tussen jullie bands; dit gesprek blijft van jullie twee">${icon('space')}<span class="lbl"> Met onze bands verder</span></button>` : '';
