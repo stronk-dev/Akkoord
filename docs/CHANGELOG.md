@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Song metadata accepts a subdivision in `Tempo` and a grouping in `Maat`. The metronome and count-in schedule the same pattern on the audio clock.
+
 - Opnames pages recording groups on the server, preserves search and page on return and draws growth lines as they enter view.
 
 - Unlinked takes can be renamed from Opnames. Whole recordings show sample and processing badges, and take waveforms show playback position.

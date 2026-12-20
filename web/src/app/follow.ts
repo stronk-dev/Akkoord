@@ -21,8 +21,8 @@ import { timeline, spanAt, type TimelineOpts, type Span } from '../song/timeline
 import { linkSources, songSources, timingLabel } from './sources.ts';
 import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
 import { tempoKey } from '../song/tempo.ts';
-import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
-import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
+import { accentGroups, parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
+import { audio, outputDelay, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
 import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, spotifySdkSource, spotifyConnectSource, stemsSource, type Source, type EmbedProblem } from './player.ts';
 import { plan, next, fallbackNote, previewOffer, type Way, type Reason } from './spotifyplay.ts';
 import { spotifyStatus, playGranted, askWholeSongs, startSpotifyLink } from './spotify.ts';
@@ -49,7 +49,7 @@ export interface Shown extends PlayKey { bpm?:number; key: string; body: string;
 export interface FollowHooks {
   /** The song on screen (the open song, or the stage's set entry); null on a set break. */
   shown(): Shown | null;
-  saveTempo(value:number):Promise<void>;
+  saveTempo(value:number, pattern?:boolean):Promise<void>;
   addLink(anchor: HTMLElement): void;
   /** Show this section (index in play order) on stage: page turn or scroll. */
   stageFollow(seq: number): void;
@@ -342,11 +342,15 @@ function sync(s = shownSource()): boolean {
     mappingPath=path; mappings=[]; mapChange++;
     void refreshMappings();
   }
+  let patternChanged = false;
   if (s.body !== body) {
     // A pinned set version and its band sheet can have different links
     // at the same index. Never bind a running iframe to a different clock.
     const clock = mediaId.startsWith('m') ? concrete() : '';
-    body = s.body; song = parseSong(body); meter = parseMeter(song.meta.time);
+    body = s.body; song = parseSong(body);
+    const parsed = parseMeter(song.meta.time, song.meta.tempo);
+    patternChanged = JSON.stringify(parsed) !== JSON.stringify(meter);
+    meter = parsed;
     if (clock) {
       const index = mediaLinks().findIndex(l => l.clock === clock);
       if (index >= 0) mediaId = 'm' + index;
@@ -366,10 +370,10 @@ function sync(s = shownSource()): boolean {
   }
   const previous=bpm;
   if (!bpmSet) bpm = slotBpm ?? parseTempo(song.meta.tempo) ?? 100;
-  if (previous!==bpm && metro) {
+  if ((previous!==bpm || patternChanged) && metro) {
     const t=metro.time(); metro.stop(); metro=run(t,bpm,meter,{clicks:true});
   }
-  if (dock && (changed || previous!==bpm || s.rev!==lastTempoRev)) {
+  if (dock && (changed || patternChanged || previous!==bpm || s.rev!==lastTempoRev)) {
     lastTempoRev=s.rev;
     drawTempo();
   }
@@ -469,6 +473,13 @@ function tick() {
   if (!stageOpen()) staged = -1;
   const d = mode === 'media' ? media?.duration() : null;
   $('dkTime').textContent = `${fmtClock(Math.max(0, t))}${d ? ' / ' + fmtClock(d) : ''}`;
+  const latency = $('dkLatency');
+  latency.hidden = !metro;
+  if (metro) {
+    const ms = outputDelay();
+    const text = ms === null ? 'Uitvoervertraging onbekend' : `Uitvoervertraging ≈ ${ms} ms`;
+    if (latency.textContent !== text) latency.textContent = text;
+  }
   const sp = tl[cur];
   secLabel(sp ? sp.name + (sp.occ ? ` (${sp.occ + 1}e keer)` : '') + (sp.timed ? '' : ' ~') : '');
   $('dkSec').title = sp && !sp.timed ? 'Geschat uit de akkoorden en het tempo.' : '';
@@ -565,10 +576,16 @@ function drawTempo() {
   reset.hidden=!bpmSet;
   reset.textContent='Herstel '+(inherited??100);
   const save=dock.querySelector<HTMLButtonElement>('[data-a=tempo-save]')!;
-  save.hidden=!(target?.editable && target.song && full() && app.me?.band_status?.state!=='readonly' && (bpmSet || pendingTempo));
+  const editable=target?.editable && target.song && full() && app.me?.band_status?.state!=='readonly';
+  dock.querySelector<HTMLButtonElement>('[data-a=pattern]')!.hidden=!editable;
+  save.hidden=!(editable && (bpmSet || pendingTempo));
   dock.querySelector<HTMLButtonElement>('[data-a=tempo-forget]')!.hidden=save.hidden || !pendingTempo;
   save.textContent=!bpmSet && pendingTempo ? `Controleer ${pendingTempo} bpm…` : 'Als liedtempo bewaren…';
   $('dkMeter').textContent = `${meter.beats}/${meter.unit}`;
+  const groups = accentGroups(meter);
+  const pattern = [groups.length > 1 ? groups.join('+') : '', meter.subdivision===3 ? 'triolen' : meter.subdivision===2 ? 'twee per tel' : ''].filter(Boolean).join(' · ');
+  $('dkPattern').textContent = pattern;
+  $('dkPattern').hidden = !pattern;
 }
 function draw() {
   if (!dock) return;
@@ -1014,7 +1031,7 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
         track ? track.tracks.map(x => [x.id, x.rev]) : ['local', gen];
       const shown = shownSource();
       return {
-        audio, key: JSON.stringify([key, shown?.occurrence, source]), bpm: shown?.bpm ?? parseTempo(song.meta.tempo),
+        audio, key: JSON.stringify([key, shown?.occurrence, source, meter]), bpm: shown?.bpm ?? parseTempo(song.meta.tempo),
         meter, time: now, start: () => loop?.a ?? 0, end: () => loop?.b ?? media?.duration() ?? 0,
         edges: line?.gaps.map(g => toV(line, g.start)) ?? [], toggle: P.toggle,
       };
@@ -1094,9 +1111,10 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
       }
       case 'tempo-reset':
         setBpm(slotBpm ?? parseTempo(song.meta.tempo) ?? 100); bpmSet=false; taps=[]; sync(); draw(); break;
+      case 'pattern':
       case 'tempo-save': {
         const scope=tempoScope;
-        void hooks.saveTempo(!bpmSet && pendingTempo ? pendingTempo : bpm).then(()=>{
+        void hooks.saveTempo(!bpmSet && pendingTempo ? pendingTempo : bpm,b.dataset.a==='pattern').then(()=>{
           if (scope!==tempoScope || !dock) return;
           const s=shownSource();
           if (!s) return;

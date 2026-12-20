@@ -527,6 +527,8 @@ export const JOURNEYS = c => {
     J('drummer-status', 'moderator', 'weekly', 'phone', 'A drummer sets a song to Suggestie from the list', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Song row menu → Status (song page: the status chip)', act: true,
       steps: [...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`)], goal: { t: '^Suggestie', in: '.pop', sel: '[role=menuitem]' },
       trigger: { kind: 'the song list (already open)', path: '/liedjes', steps: [tap(`[data-song-menu="${c.ids.zomerregen}"]`)] } }),
+    J('drummer-click', 'moderator', 'weekly', 'phone', 'Follow the main beats and grouped accents on Podium with both hands occupied', { moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Meespelen → Klik instellen → Podium',
+      none:'needs a running audio clock and a grouped 7/8 song, covered by tempo.mjs at 390 and 1024 with zero actions while playing' }),
     J('drummer-play', 'moderator', 'weekly', 'phone', 'A drummer plays a song from the list on the stage', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song row menu → Spelen → Op het podium (song page: Podium)', act: true,
       steps: [...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`)], goal: { t: 'Op het podium', in: '.pop', sel: '[role=menuitem]' },
       trigger: { kind: 'the song list (already open)', path: '/liedjes', steps: [tap(`[data-song-menu="${c.ids.zomerregen}"]`)] } }),

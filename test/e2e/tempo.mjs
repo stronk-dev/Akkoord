@@ -89,6 +89,46 @@ try {
   await p.click('#toast .undo');
   check(!!await saved(body,rev),'undo saves the prior chart as a new revision');
   check(await bpm(92),'undo restores the click');
+  // Prepare once. With both hands occupied, the chart must keep counting
+  // through group boundaries without a gesture. These are viewport profiles,
+  // not latency evidence for a physical device.
+  const beat=await post('songs',{body:'Title: Zevensprong\nTempo: 150\nMaat: 4/4\n\n[Intro]\nC G Am F\n'});
+  for(const [w,h] of [[390,844],[1024,768]]){
+    await p.size(w,h);
+    await p.go('/liedjes/'+beat.id);
+    await p.until("return !!document.querySelector('#sLinks [data-play]')&&src.value.includes('Zevensprong')");
+    await p.click('#sLinks [data-play]');
+    check(await bpm(150),'written tempo at '+w);
+    if(w===390){
+      await act('pattern');
+      await p.type('#clickTime','7/8');
+      await p.type('#clickGroups','3+2');
+      check(await p.ev("return !document.querySelector('#clickGroups').validity.valid"),'invalid groups cannot be committed');
+      await p.type('#clickGroups','3+2+2');
+      await p.type('#clickDiv','3');
+      await p.click('#clickSettings .pri');
+      check(await p.until(`const s=await(await fetch('/api/songs/${beat.id}')).json();return s.body.includes('Tempo: 150 triolen\\nMaat: 7/8 3+2+2')`),'the song stores accents and subdivision');
+    }
+    check(await p.until("return document.getElementById('dkPattern')?.textContent==='3+2+2 · triolen'"),'Meespelen reads the saved pattern at '+w);
+    const metro='#recNow.np-along [data-src=metro]';
+    if(!await p.ev(`return document.querySelector('${metro}')?.getAttribute('aria-pressed')==='true'`))await p.click(metro);
+    await p.click('#dkPlay');
+    const estimate=await p.until("const e=document.getElementById('dkLatency');return e&&!e.hidden&&e.textContent");
+    check(!!estimate&&/≈ \d+ ms|onbekend/.test(estimate),'browser output estimate at '+w,estimate);
+    console.log('Metronome, viewport '+w+' × '+h,estimate);
+    await p.click('#sStage');
+    const pulse=`const el=document.querySelector('#stagePulse'), box=el?.getBoundingClientRect();
+      return el?.checkVisibility()&&box.left>=0&&box.right<=innerWidth&&el.querySelectorAll('i').length===7&&el.dataset.beat`;
+    check(await p.until(pulse+`==='4'&&el.dataset.accent==='true'`),'second group accented on Podium at '+w);
+    check(await p.until(pulse+`==='5'&&el.dataset.accent==='false'`),'hands-free next beat at '+w);
+    if(shots)await p.shot(shots+'/stage-click-'+w+'.png');
+    await p.click('#dkPlay');
+    check(await p.until("return document.getElementById('stagePulse')?.hidden"),'pause cancels the visible click at '+w);
+  }
+  await p.go('/liedjes/'+song);
+  await p.until("return !!document.querySelector('#sLinks [data-play]')&&src.value.includes('Pendel')");
+  await p.click('#sLinks [data-play]');
+  check(await bpm(92),'the earlier song retains its tempo');
   // Drop only the chart write. Reopening offers explicit review, never a background replay.
   await p.ev(`const send=window.fetch;window.fetch=(url,o)=>String(url).endsWith('/songs/${song}')&&o?.method==='PUT'?Promise.reject(Error('offline')):send(url,o)`);
   await act('faster'); await act('tempo-save'); await p.click('.dlg .pri');
