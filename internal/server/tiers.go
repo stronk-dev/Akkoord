@@ -79,6 +79,8 @@ var personalRoutes = []string{
 	"GET /api/me/start",
 	// Ik → Overzicht (overzicht.go): the account's own figures; lists come from sub-requests through these gates.
 	"GET /api/me/overzicht",
+	// Ik → Uitnodigen (accountinvites.go): the account's own musician invites; the handler checks who may invite.
+	"GET /api/me/uitnodigingen", "POST /api/me/uitnodigingen", "DELETE /api/me/uitnodigingen/{ref}",
 	// The personal agenda feed (agendafeed.go): the account's own link; each band filters by its tier.
 	"GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
 	"GET /api/account", "DELETE /api/devices/{ref}", "POST /api/devices", "POST /api/account/preview", "POST /api/account/activate",
@@ -294,6 +296,8 @@ var bandlessRoutes = []string{
 	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
 	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link",
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/problems",
+	// Ik → Uitnodigen (accountinvites.go): a musician who came in with no band invites the next one.
+	"GET /api/me/uitnodigingen", "POST /api/me/uitnodigingen", "DELETE /api/me/uitnodigingen/{ref}",
 	// The live channel (live.go): only what is sent to the account itself
 	// (its Gesprekken, notices, bands list); no band, no presence.
 	"GET /api/live",

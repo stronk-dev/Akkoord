@@ -651,6 +651,15 @@ export const JOURNEYS = c => {
       prep: c.unseen, steps: [tap('#jdBegin a[data-kind=begin_set]')], alts: [[straksSet]], goal: '[data-a=playall]',
       trigger: { kind: 'invite link (the landing)', path: '/', steps: [tap('#jdBegin a[data-kind=begin_set]')] } }),
 
+    // ---------------- musicians invite musicians (SC08, DESIGN §6.4) ----------------
+    // Jules knows a guitarist who is not on Akkoord: Ik → Uitnodigen, a link with a note, shared in WhatsApp.
+    J('lid-invite-musician', 'lid', 'rare', 'phone', 'Invite a musician I know onto Akkoord (no band access)', { moment: 'desk', home: 'Ik → Uitnodigen → Uitnodiging maken (Delen / Kopiëren)', act: true,
+      steps: [...ik, ikSec('uitnodigen', 'Uitnodigen')], alts: [[nav('ik'), ikSec('uitnodigen', 'Uitnodigen')]], goal: '#ivNew button' }),
+    // Femke gets the link in WhatsApp from Jules, opens it on her phone (signed out) and signs up; she lands on Vandaag with no band.
+    J('nob-join-via-invite', 'bezoeker', 'once', 'phone', 'Sign up with a musician invite from WhatsApp (no band)', { moment: 'desk', home: '/i/{code} → name, 16+ → Account maken → Vandaag, "Zo kom je weer binnen"', act: true,
+      start: c.musician || '/', steps: [type('#mjName', 'Femke'), tap('#inbAgeBox')], goal: { t: '^Account maken', in: '#inbA', sel: 'button' },
+      trigger: { kind: 'a link shared in WhatsApp', path: c.musician || '/', steps: [] } }),
+
     // ---------------- a musician without a band (Femke, oud-lid only) ----------------
     J('nob-join', 'zonderband', 'weekly', 'phone', 'How do I get into a band? (a code)', { moment: 'glance', home: 'Vandaag (no-band start page) → Erbij komen', now: 'band chip → Bij een andere band aansluiten', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'aansluiten', in: '.pop', sel: '[role=menuitem],button' } }),

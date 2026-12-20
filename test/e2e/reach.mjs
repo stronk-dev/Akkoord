@@ -426,6 +426,9 @@ async function fixture() {
     check(bo, 'fixture: Bo asked to join and waits', { req: !!req, path: await B.ev('return location.pathname') });
   } catch (e) { console.log('note: no waiting member', e.message) }
   people.Bezoeker = await person('Bezoeker');
+  // A musician invite from Jules (Ik → Uitnodigen, SC08): the signed-out newcomer's link.
+  let musician = '';
+  try { musician = (await must(people.Jules, 'POST', '/api/me/uitnodigingen', { note: 'voor Femke, gitaar' })).path } catch (e) { console.log('note: no musician invite', e.message) }
   people.Leerling = await person('Leerling');
   // Ten seconds of quiet so notices and live pushes settle.
   await sleep(500);
@@ -437,7 +440,7 @@ async function fixture() {
   check(!!take && joris.includes(take), 'fixture: a take of Zomerregen is shared with the aanhang', { take, joris });
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
   const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
-  return { demo, slug, lesbrief, code, ws, bo, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown };
+  return { demo, slug, lesbrief, code, ws, bo, musician, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown };
 }
 
 // ---------------------------------------------------------------------------

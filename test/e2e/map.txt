@@ -1360,3 +1360,14 @@ internal/server/songs.go         kiezen
 internal/store/songs.go          kiezen
 internal/store/conversations.go  kiezen
 test/e2e/kiezen.mjs              kiezen
+# ---- musicians invite musicians (SC08): Ik → Uitnodigen, the /i/{code} sign-up, the welcome sheet
+web/src/app/uitnodigen.ts                signin reach admin
+internal/server/accountinvites.go        signin reach
+internal/server/accountinvites_test.go   NONE
+internal/store/accountinvites.go         signin reach trust admin
+internal/db/migrations/0139_placeholder.sql NONE
+internal/db/migrations/0140_account_invites.sql signin reach trust
+internal/invite/code.go                  signin
+web/src/app/security.ts                  signin
+web/src/app/main.ts                      signin
+web/src/app/beheer.ts                    admin

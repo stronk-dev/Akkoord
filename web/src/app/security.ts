@@ -128,20 +128,38 @@ async function refresh() {
   if (r.ok) { const box = document.getElementById('aSignin'); if (box) delete box.dataset.html; drawSignin(r.j) }
 }
 
+/** Make a passkey on this device for the signed-in account (re-auth when needed). The account after, or null. */
+export async function makePasskey(a?: Acc): Promise<Acc | null> {
+  if (!a) { const r = await api<Acc>('GET', '/api/account'); if (!r.ok) return null; a = r.j }
+  const o = await changing(a, () => api('POST', '/api/passkeys/options'));
+  if (!o) return null;
+  if (!o.ok) { toast('Passkey toevoegen lukt nu niet.', 5000, 'shake'); return null }
+  let made;
+  try { made = await createPasskey(o.j) } catch { toast('Geen passkey gemaakt.'); return null }
+  const r = await api<Acc>('POST', '/api/passkeys', { name: deviceName(), ...made });
+  if (r.status === 409) { toast('Deze passkey staat er al.'); return null }
+  if (!r.ok) { toast('De passkey is niet geaccepteerd.', 5000, 'shake'); return null }
+  return r.j;
+}
+
+/** Set a username and password for the signed-in account: '' when done, else the Dutch reason. */
+export async function setPassword(a: Acc, username: string, password: string): Promise<string> {
+  if (password.length < 10) return 'Kies een wachtwoord van minstens 10 tekens.';
+  const r = await changing(a, () => api<any>('PUT', '/api/account/password', { username, password }));
+  if (!r) return 'Niet bevestigd.';
+  if (r.ok) return '';
+  return r.j?.taken ? 'Die gebruikersnaam is al in gebruik.' : r.j?.username ? 'Een gebruikersnaam heeft 3 tot 32 letters, cijfers, punt, streep of liggend streepje.'
+    : r.j?.password ? 'Kies een wachtwoord van minstens 10 tekens, dat niet je gebruikersnaam is.' : 'Opslaan lukte niet.';
+}
+
 async function addPasskey(b: HTMLButtonElement) {
   if (!acc) return;
   b.disabled = true;
   try {
-    const o = await changing(acc, () => api('POST', '/api/passkeys/options'));
-    if (!o) return;
-    if (!o.ok) { toast('Passkey toevoegen lukt nu niet.', 5000, 'shake'); return }
-    let made;
-    try { made = await createPasskey(o.j) } catch { toast('Geen passkey gemaakt.'); return }
-    const r = await api<Acc>('POST', '/api/passkeys', { name: deviceName(), ...made });
-    if (r.status === 409) { toast('Deze passkey staat er al.'); return }
-    if (!r.ok) { toast('De passkey is niet geaccepteerd.', 5000, 'shake'); return }
+    const r = await makePasskey(acc);
+    if (!r) return;
     toast('Passkey toegevoegd. Je andere apparaten krijgen een melding.', 5000, 'nod');
-    acc = r.j; refresh();
+    acc = r; refresh();
   } finally { b.disabled = false }
 }
 
@@ -233,6 +251,8 @@ function alertText(a: Alert): string {
     case 'mail_changed': return `Het e-mailadres van je account is gewijzigd (nu ${esc(a.detail)}). Was jij dit niet? Verwijder het onder Ik → Instellingen → Account.`;
     case 'mail_removed': return `Het e-mailadres van je account is verwijderd (${esc(a.detail)}).`;
     case 'mail_recovered': return `Iemand is ingelogd op je account met een herstellink uit je e-mail (${esc(a.detail || 'onbekend apparaat')}). Was jij dit niet? Log dat apparaat uit onder Ik → Instellingen → Apparaten en verwijder of wijzig je e-mailadres.`;
+    case 'invites_paused': return 'Je uitnodigingen staan stil tot de beheerder heeft gekeken. Iemand die jij uitnodigde kreeg een maatregel. Er gebeurt niets met je account.';
+    case 'invites_resumed': return 'Je kunt weer muzikanten uitnodigen (Ik → Uitnodigen).';
     case 'invite_review': return `Nieuwe uitnodigingen van <b>${esc(a.detail)}</b> gaan voorlopig eerst langs beheer. Dat gebeurt automatisch na een paar meldingen over mensen die via jouw link binnenkwamen; je hoeft niets te doen.`;
     case 'memoriam': return a.memoriam?.active
       ? `Leden van <b>${esc(a.memoriam.band)}</b> hebben je op <b>In memoriam</b> gezet: ze denken dat je bent overleden. Je naam en opnames blijven, maar de band vraagt je niets meer. Klopt dat niet? Tot ${esc(day(a.memoriam.until))} kun je het hier terugdraaien.`

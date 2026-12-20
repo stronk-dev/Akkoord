@@ -57,6 +57,7 @@ function base(): Place[] {
     { title: t('ov.editProfile'), where: set, href: '/ik/profiel', words: 'profiel naam foto rollen instrumenten meenemen jij' },
     { title: t('agenda.mine'), where: ik, href: '/ik/agenda', words: 'mijn agenda agenda alle bands rooster' },
     { title: t('ik.tabCard'), where: ik, href: '/ik/muzikantkaart', words: 'muzikantkaart profiel instrumenten regio vindbaar' },
+    { title: t('ik.tabInvite'), where: ik, href: '/ik/uitnodigen', words: 'uitnodigen muzikant uitnodiging link vriend erbij' },
     { title: 'Invallerlijst', where: P(ik, t('ik.tabCard')), href: '/ik/muzikantkaart#invallerlijst', words: 'invaller beschikbaar last-minute' },
     { title: 'Nummers die ik ken', where: P(ik, t('ik.tabCard')), href: '/ik/muzikantkaart', words: 'repertoire lijst covers' },
     { title: t('ik.tabWbw'), where: ik, href: '/ik/wiebetaaldwat', words: 'wie betaalde wat wbw kosten delen schulden betalen' },

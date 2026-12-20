@@ -11,6 +11,12 @@
 //   database), and only that band's member moves;
 // - minimum age 16: a new account needs "Ik ben 16 jaar of ouder", a
 //   signed-in join into another band does not ask it again;
+// - musicians invite musicians (DESIGN §6.4): Anna (off probation) makes a
+//   link in Ik → Uitnodigen on her phone; Femke opens it signed out, signs up
+//   with name, instrument, region and the 16+ tick, lands on Vandaag in no
+//   band and makes a passkey in "Zo kom je weer binnen"; Anna sees her "nog in
+//   proeftijd" and one slot taken; Femke cannot invite yet; revoke; a signed-in
+//   device opening a musician link changes nothing;
 // - phone layout of the login card and the notice;
 // - fonts: signed out, no request to a Google domain; Inter and Archivo self-hosted.
 // usage: node test/e2e/signin.mjs <baseURL> <setupBand1> <directBand1> <directBand1> <setupBand2> <directBand2> <db>   (see run.sh)
@@ -236,6 +242,66 @@ try {
   await A.ev(`document.querySelector('#reclaims .rclog').open=true`);
   const log = await A.ev(`return [...document.querySelectorAll('#reclaims .rclog .reclaim')].map(e=>e.textContent.replace(/\\s+/g,' '))`);
   check(log.length === 2 && log.some(t => t.includes('Overgezet') && t.includes('Gestart door Anna') && t.includes('Bas')) && log.some(t => t.includes('Gestopt') && t.includes('het oude account')), 'Leden: the audit trail (who, approvals, outcome)', log);
+
+  // ================= musicians invite musicians =================
+  {
+    sql(`UPDATE accounts SET probation_off = unixepoch() WHERE id = ${meA.account}`);
+    await A.send('Page.bringToFront');
+    await A.size(390, 844);
+    await A.go('/ik/uitnodigen');
+    check(await A.until(`return document.querySelector('#ikInvite h2')?.textContent.includes('Uitnodigen')&&!!document.querySelector('#ivNew button')`, 9000), 'Ik → Uitnodigen: the pane and its button on a phone',
+      await A.ev(`return document.getElementById('ikInvite')?.textContent.slice(0,300)`));
+    check(await A.ev(`return document.querySelector('#ikInvite').textContent.includes('Het geeft geen toegang tot je band')&&document.querySelector('#ikInvite .ivslots').textContent.includes('3 van 3 vrij')`), 'Uitnodigen: no band access said, 3 of 3 free');
+    await A.type('#ivNote', 'voor Femke, gitaar');
+    await A.ev(`document.querySelector('#ivNew button').click()`);
+    const url = await A.until(`return document.querySelector('#ivMade input')?.value`, 9000);
+    check(/\/i\/[a-z]+-\d\d-[a-z]+-\d\d-[a-z]+-\d\d$/.test(url || ''), 'Uitnodigen: a link without a band in it', url);
+    check(await A.ev(`return document.querySelector('#ivOpen').textContent.includes('voor Femke, gitaar')&&document.querySelector('#ikInvite .ivslots').textContent.includes('2 van 3 vrij')`), 'Uitnodigen: the open link with its note; 2 of 3 free');
+    // Femke, signed out on her phone, from WhatsApp.
+    const F = await page();
+    const fAuth = await authenticator(F);
+    await F.size(390, 844);
+    await F.go(new URL(url).pathname);
+    check(await F.until(`return !!document.getElementById('mjName')&&document.getElementById('inbT').textContent.includes('Anna nodigt je uit op Akkoord')`, 9000), 'invite page: who invites, a name field', await F.ev(`return document.getElementById('inbT')?.textContent.slice(0,200)`));
+    await F.type('#mjName', 'Femke');
+    await F.ev(`document.getElementById('mjInst').value='gitaar';const r=document.getElementById('mjRegion');r.value=[...r.options].find(o=>o.value==='utrecht')?'utrecht':''`);
+    await F.ev(`document.querySelector('#inbA .pri').click()`); // without the 16+ tick: refused in the page
+    check(await toastHas(F, '16 jaar of ouder'), 'invite page: the 16+ tick is needed');
+    await F.age16();
+    await F.ev(`document.querySelector('#inbA .pri').click()`);
+    check(await F.until(`return !!document.querySelector('#welcomeWays[open]')&&document.body.dataset.ready==='1'`, 15000), 'signed up: "Zo kom je weer binnen" opens', await F.ev(`return location.pathname`));
+    check(await F.ev(`return document.querySelector('#vToday.active')!==null`), 'signed up: lands on Vandaag', await F.ev(`return [location.pathname,[...document.querySelectorAll('.view.active')].map(v=>v.id)]`));
+    const fme = (await call(F, 'GET', '/api/me')).j;
+    check(fme?.tier === 'geen' && fme.home === true && (fme.bands ?? []).length === 0 && fme.name === 'Femke', 'signed up: no band, let in (home), her name', fme);
+    check((await call(F, 'GET', `/api/b/${slug1}/songs`)).status >= 400, 'signed up: no access to Anna\'s band');
+    await F.ev(`document.querySelector('#welcomeWays [data-ww=passkey]').click()`);
+    check(await F.until(`return document.getElementById('wwMsg')?.textContent.includes('Passkey gemaakt')`, 9000), 'Zo kom je weer binnen: a passkey made in one tap');
+    check(((await call(F, 'GET', '/api/account')).j?.passkeys ?? []).length === 1, 'Zo kom je weer binnen: the account has the passkey');
+    const card = (await call(F, 'GET', '/api/me/muzikantkaart')).j?.card;
+    check(card && !card.on && card.instruments?.[0] === 'gitaar' && card.name === 'Femke', 'her Muzikantkaart: instrument and region, still off', card);
+    await F.ev(`document.querySelector('#welcomeWays [data-ww=later]').click()`);
+    // Femke on probation: no button, from when; who invited her.
+    await F.go('/ik/uitnodigen');
+    check(await F.until(`const t=document.getElementById('ikInvite')?.textContent||'';return t.includes('Uitnodigen kan vanaf')&&t.includes('binnengekomen via Anna')&&!document.querySelector('#ivNew')`, 9000), 'Femke: on probation, invites later; came in via Anna',
+      await F.ev(`return document.getElementById('ikInvite')?.textContent.slice(0,400)`));
+    // Anna sees Femke on probation and the slot still taken.
+    await A.go('/ik/uitnodigen');
+    check(await A.until(`const t=document.getElementById('ikInvite')?.textContent||'';return t.includes('Femke')&&t.includes('nog in proeftijd')&&document.querySelector('#ikInvite .ivslots').textContent.includes('2 van 3 vrij')`, 9000), 'Anna: Femke nog in proeftijd, her slot stays taken',
+      await A.ev(`return document.getElementById('ikInvite')?.textContent.slice(0,500)`));
+    // A second link, revoked: the slot is free again.
+    await A.ev(`document.querySelector('#ivNew button').click()`);
+    const url2 = await A.until(`const v=document.querySelector('#ivMade input')?.value;return v&&v!==${JSON.stringify(url)}&&v`, 9000);
+    await A.ev(`const b=document.querySelector('#ivOpen [data-iv=revoke]');b.click();b.click()`);
+    check(await A.until(`return !document.querySelector('#ivOpen [data-iv=revoke]')&&document.querySelector('#ikInvite .ivslots').textContent.includes('2 van 3 vrij')`, 9000), 'Uitnodigen: revoked, the slot is free again');
+    check((await call(F, 'GET', '/api/invites/' + new URL(url2).pathname.slice(3))).status === 404, 'a revoked link admits nobody');
+    // A signed-in device opening a musician link: nothing changes.
+    await A.ev(`document.querySelector('#ivNew button').click()`);
+    const url3 = await A.until(`const v=document.querySelector('#ivMade input')?.value;return v&&v!==${JSON.stringify(url2)}&&v`, 9000);
+    await F.go(new URL(url3).pathname);
+    check(await F.until(`return document.getElementById('inbT')?.textContent.includes('Je hebt al een account')&&!document.getElementById('mjName')`, 9000), 'signed in: a musician link changes nothing');
+    await F.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: fAuth });
+    await A.size(1440, 900);
+  }
 
   // ================= phone layout =================
   const M = await page();

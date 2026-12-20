@@ -38,7 +38,7 @@ import (
 //	GET    /api/admin/modlog
 //	GET    /api/admin/invites                     invite links held for review
 //	POST   /api/admin/invites/{ref} {approve}
-//	PUT    /api/admin/accounts/{id}/trust {lift_probation, unfreeze}
+//	PUT    /api/admin/accounts/{id}/trust {lift_probation, unfreeze, resume_invites}
 
 // The answers of mayReach. Each maps to a Dutch message (reachMessage).
 // errBlocked never tells a stranger that they were blocked.
@@ -692,6 +692,7 @@ func (s *server) adminTrust(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		LiftProbation bool `json:"lift_probation"`
 		Unfreeze      bool `json:"unfreeze"`
+		ResumeInvites bool `json:"resume_invites"` // musician invites stood still after an invitee's moderation action
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -703,6 +704,10 @@ func (s *server) adminTrust(w http.ResponseWriter, r *http.Request) {
 	if err == nil && req.Unfreeze {
 		err = s.st.Unfreeze(r.Context(), s.actor(r), id)
 		s.hub.publishAccount(id, liveEvent{Type: "changed", Topic: "security"})
+	}
+	if err == nil && req.ResumeInvites {
+		err = s.st.ResumeInvites(r.Context(), s.actor(r), id)
+		s.hub.publishAccount(id, liveEvent{Type: "changed", Topic: "invites"})
 	}
 	s.done(w, err)
 }
