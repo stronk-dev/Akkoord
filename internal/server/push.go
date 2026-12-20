@@ -127,23 +127,7 @@ func alertOf(n store.BandNotice) *Alert {
 	case "reply":
 		a.Kind, a.Body, a.Path = "talk", n.By+" antwoordde je"+in(), conv
 	case "dm":
-		// A Gesprek (band leader, 20 Dec 2026: always told): who and from
-		// which band, how many, the path; never the text.
-		who, band, _ := strings.Cut(n.ConvTitle, " · ")
-		if n.By != "" {
-			who = n.By
-		}
-		if who == "" {
-			who = "Iemand"
-		}
-		if band != "" {
-			a.Title = clip(band, 60)
-		}
-		what := "een bericht"
-		if n.Count > 1 {
-			what = strconv.Itoa(n.Count) + " berichten"
-		}
-		a.Kind, a.Body, a.Path = "talk", who+" stuurde je "+what, conv
+		a.Kind, a.Body, a.Path = "talk", n.By+" stuurde je een bericht", conv
 	case "approval":
 		tier := map[bool]string{true: "invaller", false: "lid"}[n.Tier == store.TierInvaller]
 		if n.OneLid {

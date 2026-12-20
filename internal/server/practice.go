@@ -178,6 +178,9 @@ func (s *server) patchWork(w http.ResponseWriter, r *http.Request) {
 		practiceErr(w, err)
 		return
 	}
+	if req.Done != nil {
+		s.learnTicked(r, it.Learn)
+	}
 	writeJSON(w, http.StatusOK, it)
 }
 
@@ -186,7 +189,10 @@ func (s *server) deleteWork(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.st.DeleteWork(r.Context(), member(r), id); err != nil {
+	if err := s.st.DeleteWork(r.Context(), member(r), id); errors.Is(err, store.ErrConflict) {
+		writeErr(w, http.StatusConflict, "a Leerlijst song is ticked off, not removed")
+		return
+	} else if err != nil {
 		practiceErr(w, err)
 		return
 	}
@@ -275,5 +281,16 @@ func (s *server) syncWork(w http.ResponseWriter, r *http.Request) {
 		practiceErr(w, err)
 		return
 	}
+	if it != nil && e.Action == "tick" {
+		s.learnTicked(r, it.Learn)
+	}
 	writeJSON(w, 200, map[string]any{"item": it})
+}
+
+// learnTicked: a tick on a Leerlijst song whose progress the band sees
+// changes the count on Band → Leden; a private list tells nobody.
+func (s *server) learnTicked(r *http.Request, list int64) {
+	if list != 0 && s.st.LearnShared(r.Context(), member(r).Workspace.ID, list) {
+		s.lineupChanged(r)
+	}
 }

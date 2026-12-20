@@ -198,7 +198,7 @@ try {
     check(v && v.first && v.soundcheck, `gig sheet ${w}: times, address, setlist and leerlijst before the actions`, v);
   }
   await V.click(`.plev[data-ev="${gig.id}"] a.pllearn`);
-  check(await V.until(`${path}==='/oefenen'&&document.getElementById('prLearn')?.textContent.includes('Mijn leerlijst · 1 te gaan')`, 10000), 'gig sheet: the link opens Mijn leerlijst on Oefenen');
+  check(await V.until(`${path}==='/oefenen'&&document.getElementById('prLearnLeft')?.textContent==='0 van 1 afgevinkt'&&!!document.querySelector('#prLearnG li[data-learn]')`, 10000), 'gig sheet: the link opens the band\'s songs in her one list on Oefenen');
   check((await call(V, 'PUT', `/api/planner/events/${gig.id}/state`, { state: 'geschrapt', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Schrappen to an invaller');
   check((await call(V, 'DELETE', `/api/planner/events/${gig.id}`)).status === 403, 'gig sheet: the server refuses Verwijderen to an invaller');
   check((await call(V, 'PUT', `/api/scene/events/${gig.id}`, { visibility: 'aanhang', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Zichtbaarheid to an invaller');
