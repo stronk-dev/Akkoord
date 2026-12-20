@@ -124,12 +124,14 @@ async function run() {
   for (const [name, path, ready] of pages) {
     await p.go(path);
     check(await p.until(ready, 9000), `${name}: the page opens at 390`, await p.ev(`return location.pathname`));
+    // A fresh page hears who is here a moment after its stream opens: wait for the faces (where the top bar shows).
+    const bar = await p.until(`const t=document.querySelector('body>.top');return !t.offsetWidth?'none':!document.getElementById('here').hidden?'here':''`, 10000);
     await sleep(500);
     const rows = await p.ev(MEASURE);
     all[name] = rows;
     // The top bar's own targets are in the walk (SC16): the logo, and the faces once a bandmate is here.
     const top = rows.filter(r => /^#(logo|here)$/.test(r.path));
-    check(top.some(r => r.path === '#logo') && top.some(r => r.path === '#here'), `${name}: the logo and the faces of who is here are measured`, top);
+    if (bar !== 'none') check(top.some(r => r.path === '#logo') && top.some(r => r.path === '#here'), `${name}: the logo and the faces of who is here are measured`, { bar, top });
     const bad = rows.filter(r => !r.ok && !r.allowed);
     // One line per control that is too small, so a long list stays readable.
     for (const r of bad) check(false, `${name}: ${r.path} “${r.label}” ${r.w}×${r.h}, at most ${r.side}×${r.side} its own (next to ${r.lost.join(', ')})`);

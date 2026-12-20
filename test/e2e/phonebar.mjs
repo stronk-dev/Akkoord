@@ -194,11 +194,15 @@ try {
   const invMenu = await menuItems(V);
   check(JSON.stringify(invMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Sessies', 'Scene', 'Band', 'Scene']) && invMenu[4].startsWith('Scene in de balk zetten'), 'invaller 390: Meer has Opnames, Sessies, Scene, Band and "Scene in de balk zetten"', invMenu);
   await shot(V, 'invaller-bar-390');
+  // A tab in the background closes its stream after a while and hears no one (live.ts streamMode): the invaller's own tab in front.
+  // Invallers get the full presence list like a lid (store.Full in liveFor, internal/server/tiers.go); aanhang get who, not where.
+  await V.send('Page.bringToFront');
+  check(await V.until(`return !document.getElementById('here').hidden`, 10000), 'invaller: bandmates online, their faces in the top bar (invallers hear presence)');
   for (const w of [360, 390]) {
     await V.size(w, 844); await sleep(300);
     check(JSON.stringify(await bar(V)) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']) && await V.ev(slotsFit), `invaller ${w}: Oefenen in the third slot, six slots fit`, await bar(V));
     const h = await head(V);
-    check(headOk(h), `invaller ${w}: the top bar keeps everything, icons edge to edge at 44 px`, h);
+    check(headOk(h) && h.here, `invaller ${w}: the top bar keeps everything, icons edge to edge at 44 px`, h);
   }
   // Ik → Instellingen: the Scene in the bar instead; the leerlijst count becomes a dot on Meer.
   await V.go('/ik/instellingen#weergave');
@@ -225,11 +229,13 @@ try {
   await sleep(300);
   const fan = await bar(J);
   check(JSON.stringify(fan) === JSON.stringify(['vandaag', 'agenda', 'opnames', 'overleg', 'scene']), 'aanhang 390: Vandaag, Agenda, Opnames, Overleg, Scene, no Meer', fan);
+  await J.send('Page.bringToFront');
+  check(await J.until(`return !document.getElementById('here').hidden`, 10000), 'aanhang: the faces show too (who is here, not where)');
   for (const w of [360, 390]) {
     await J.size(w, 844); await sleep(300);
     check(JSON.stringify(await bar(J)) === JSON.stringify(fan), `aanhang ${w}: the same bar, untouched by the third slot`, await bar(J));
     const h = await head(J);
-    check(headOk(h), `aanhang ${w}: the top bar keeps everything, icons edge to edge at 44 px`, h);
+    check(headOk(h) && h.here, `aanhang ${w}: the top bar keeps everything, icons edge to edge at 44 px`, h);
   }
   check(await J.ev(`return document.getElementById('gigBadge').hidden`), 'aanhang 390: no count on Agenda (nothing there needs a fan)');
   check(await J.ev(`return document.documentElement.scrollWidth<=392`), 'aanhang 390: no sideways scroll');
