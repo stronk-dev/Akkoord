@@ -627,13 +627,16 @@ try {
     await t.closeTab();
     // Bladeren while leading (K76): the clock turns the leader's own screens by itself (J45), the follower moves
     // to that chunk as with a turn by hand. Back to the start, the song's own speed up to 300% so a screen lasts seconds.
-    for(let i=0;i<M;i++)await key(b,'ArrowLeft');
+    // The breaks changed above (overlap line, cutting again): the phone's screens as they are now.
+    const G=await firsts();
+    for(let i=0;i<G.length;i++)await key(b,'ArrowLeft');
     check(await a.until(`return stage.dataset.cur==='0'`),'Bladeren: the band is back at the start');
     await b.ev("for(let i=0;i<14;i++)document.getElementById('stageFast').click()");
     await key(b,'p');
     check(await b.until("return stagePlay.getAttribute('aria-pressed')==='true'&&!!stage.querySelector('.ak-b.ak-now')"),'Bladeren: the leader\'s phone marks the section that plays');
-    check(await b.until(`return stage.dataset.cur==='${F[1]}'&&stageP.textContent.startsWith('2/')`,45000)&&await a.until(`return stage.dataset.cur==='${F[1]}'&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur')`),
-      'Bladeren: the clock turns the leading phone to its next screen and the following laptop to that chunk, without a tap',[await b.ev('return [stageP.textContent,stage.dataset.cur]'),await a.ev('return stage.dataset.cur'),F]);
+    const turned=await b.until(`return stage.dataset.cur!=='0'&&[stage.dataset.cur,stageP.textContent]`,45000);
+    check(!!turned&&turned[0]===String(G[1])&&turned[1].startsWith('2/')&&await a.until(`return stage.dataset.cur==='${turned?.[0]}'&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur')`),
+      'Bladeren: the clock turns the leading phone one screen on and the following laptop to that chunk, without a tap',[turned,await a.ev('return stage.dataset.cur'),G]);
     // A pedal press while it runs is a correction by one section, not a page: the band stays together.
     const secBefore=await b.ev("return stage.querySelector('.ak-b.ak-now')?.dataset.seq");
     await key(b,'ArrowRight');
