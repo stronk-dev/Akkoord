@@ -35,7 +35,7 @@ import { eventPath } from './destinations.ts';
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, full, dragWidth, nav, may } from './core.ts';
+import { $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, full, dragWidth, nav, may, tier } from './core.ts';
 import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
 import { objectHead, proxyItem, type ObjectHead } from './objectpage.ts';
