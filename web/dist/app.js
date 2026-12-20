@@ -9842,8 +9842,11 @@ ${z("account.fileText",{url:location.origin+"/ik/account"})}`;$("copyWords").onc
       ${i.region?`<div class="seg" role="group" aria-label="Regio">
         <button data-all="0" aria-pressed="${!n}" class="${n?"":"on"}">${u(i.region)}</button>
         <button data-all="1" aria-pressed="${n}" class="${n?"on":""}">Overal</button></div>`:'<p class="small">Overal · <a href="/ik/muzikantkaart">Kies je regio op je Muzikantkaart</a></p>'}
-      ${nQ(i.week)||'<p>Deze week nog geen passende oproepen of avonden. <a href="/scene/prikbord">Bekijk het prikbord</a> of <a href="/ik/muzikantkaart">pas je kaart aan</a>.</p>'}
-      <p>${s?'<a href="/scene/prikbord">Alle oproepen ›</a>':'<a href="/scene/agenda">Spelen · Alle avonden in de agenda ›</a>'}</p>
+      ${nQ(i.week)||`<p>Deze week nog geen passende ${s?"oproepen":"oproepen of avonden"}.</p>`}
+      <div class="row">
+        ${s||!i.week.length?'<a class="btn" href="/scene/prikbord">Alle oproepen</a>':""}
+        ${s?"":'<a class="btn" href="/scene/agenda">Spelen · Alle avonden</a>'}
+      </div>
     </section>
   </div>`,i.questions?.length&&f5(e.querySelector("#ivQuestions"),i.questions),i.tip&&PF(e.querySelector("#scTip"),i.tip);for(let l of e.querySelectorAll("#scWeek [data-all]"))l.onclick=()=>{n!==(l.dataset.all==="1")&&(Ln("sceneEverywhere",!n),IO(e))}}var qYe=[["voorjou","/scene","user","Voor jou"],["pleinen","/scene/pleinen","globe","Pleinen"],["prikbord","/scene/prikbord","flag","Prikbord"],["agenda","/scene/agenda","calendar","Agenda"],["gids","/scene/muzikanten","people","Gids"]];function y3e(e){let t;return(t=/^\/overleg\/scene(\/\d+)?\/?$/.exec(e))?"/scene"+(t[1]??""):(t=/^\/overleg\/prikbord(\/.*)?$/.exec(e))?"/scene/prikbord"+(t[1]??"").replace(/\/$/,""):/^\/overleg\/banden\/?$/.test(e)?"/scene/bands":(t=/^\/overleg\/band\/(\d+)\/?$/.exec(e))?"/scene/bands/"+t[1]:/^\/overleg\/pleinen\/?$/.test(e)?"/scene/pleinen":(t=/^\/overleg\/plein\/(\d+)\/?$/.exec(e))?"/scene/plein/"+t[1]:null}function GYe(e){let t;if(/^\/scene\/?$/.test(e)&&NO("voorjou"))return{kind:"voorjou"};let n=NTe(e);return n||((t=/^\/scene\/(\d+)\/?$/.exec(e))?{kind:"sceneEvent",id:+t[1]}:/^\/scene\/pleinen\/?$/.test(e)?{kind:"pleinen"}:(t=/^\/scene\/plein\/(\d+)\/?$/.exec(e))?{kind:"plein",id:+t[1]}:/^\/scene\/muzikanten\/?$/.test(e)?{kind:"muzikanten"}:(t=/^\/scene\/muzikanten\/(\d+)\/?$/.exec(e))?{kind:"muzikant",id:+t[1]}:/^\/scene\/bands\/?$/.test(e)?{kind:"bands"}:(t=/^\/scene\/bands\/(\d+)\/?$/.exec(e))?{kind:"band",id:+t[1]}:(t=/^\/scene\/bands\/(\d+)\/r\/(\d+)\/?$/.exec(e))?{kind:"release",band:+t[1],id:+t[2]}:(t=/^\/scene\/bands\/(\d+)\/bericht\/(\d+)\/?$/.exec(e))?{kind:"post",band:+t[1],id:+t[2]}:{kind:"scene"})}var FYe=e=>e.kind==="voorjou"?"voorjou":e.kind==="pleinen"||e.kind==="plein"?"pleinen":e.kind==="prikbord"||e.kind==="prikPost"?"prikbord":e.kind==="muzikanten"||e.kind==="muzikant"||e.kind==="bands"||e.kind==="band"||e.kind==="release"||e.kind==="post"?"gids":"agenda",VYe=`
 #vScene{overflow:auto;width:100%}
@@ -9857,7 +9860,9 @@ ${z("account.fileText",{url:location.origin+"/ik/account"})}`;$("copyWords").onc
 #scForYou .fyrow:hover{border-color:var(--acc)}
 #scForYou .fyrow>span:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
 #scForYou .fyrow .small{display:block;margin-top:3px}
-#scForYou .fyaction{color:var(--acc);font-weight:600;font-size:13px}
+#scWeek p a{color:var(--accent-text);text-underline-offset:3px}
+#scWeek .row{margin-top:14px}
+#scForYou .fyaction{color:var(--accent-text);font-weight:600;font-size:13px}
 @media (max-width:760px){#scForYou{display:block}}
 #scTabs[hidden]{display:none}
 #scTabs .udot{display:inline-block;position:static;width:8px;height:8px;margin:0 0 0 2px;border-radius:50%;background:var(--acc);flex:none}

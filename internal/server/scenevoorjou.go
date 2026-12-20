@@ -89,7 +89,8 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 		}
 		title := scenePostLabel(p)
 		path := fmt.Sprintf("/scene/prikbord/%d", p.ID)
-		status := "Nog geen reactie · tot " + time.Unix(p.ExpiresAt, 0).Format("02-01")
+		until := time.Unix(p.ExpiresAt, 0).Format("02-01")
+		status := "Geen open reacties"
 		if p.Person {
 			xs, err := s.st.Interests(ctx, m, p.ID)
 			if err != nil {
@@ -98,8 +99,8 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 			}
 			for _, x := range xs {
 				if x.State == "open" {
-					status = "Een band heeft interesse"
-					waiting = append(waiting, sceneStep{title, status, path, "Bekijken", 0})
+					status = "Interesse ontvangen"
+					waiting = append(waiting, sceneStep{"Een band heeft interesse", title, path, "Bekijken", 0})
 					break
 				}
 			}
@@ -111,12 +112,12 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 			}
 			for _, x := range xs {
 				if x.State == "open" {
-					status = "Reactie van " + x.Who
-					waiting = append(waiting, sceneStep{title, status, path, "Beantwoorden", 0})
+					status = "Reactie ontvangen"
+					waiting = append(waiting, sceneStep{"Reactie van " + x.Who, title, path, "Beantwoorden", 0})
 				}
 			}
 		}
-		calls = append(calls, sceneStep{title, status, path, "Bekijken", 0})
+		calls = append(calls, sceneStep{title, status + " · loopt tot " + until, path, "Bekijken", 0})
 	}
 	// A home account has the board but no band profile to RSVP with.
 	if full || m.Tier == store.TierAanhang {

@@ -94,7 +94,9 @@ const CSS = `
 #scForYou .fyrow:hover{border-color:var(--acc)}
 #scForYou .fyrow>span:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
 #scForYou .fyrow .small{display:block;margin-top:3px}
-#scForYou .fyaction{color:var(--acc);font-weight:600;font-size:13px}
+#scWeek p a{color:var(--accent-text);text-underline-offset:3px}
+#scWeek .row{margin-top:14px}
+#scForYou .fyaction{color:var(--accent-text);font-weight:600;font-size:13px}
 @media (max-width:760px){#scForYou{display:block}}
 #scTabs[hidden]{display:none}
 #scTabs .udot{display:inline-block;position:static;width:8px;height:8px;margin:0 0 0 2px;border-radius:50%;background:var(--acc);flex:none}

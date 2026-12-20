@@ -150,6 +150,7 @@ try {
   check((await prikNotices(A)).some(n => n.what === 'reaction'), 'notice: the band hears of the reaction');
   await A.go('/scene');
   check(await A.until(`return document.querySelector('#scWait a[href="/scene/prikbord/${gid}"]')&&document.querySelector('#scCalls a[href="/scene/prikbord/${gid}"]')`), 'Voor jou: the pending reaction and the band’s call point to the same post');
+  check(await A.ev(`return document.querySelector('#scWait .fyrow b')?.textContent.includes('Kees')&&document.querySelector('#scCalls .fyrow .small')?.textContent.includes('loopt tot')`), 'Voor jou: the reply identifies the sender, the call shows its expiry');
   await shots(A, 'voorjou');
   await A.click(`#scWait a[href="/scene/prikbord/${gid}"]`);
   check(await A.until(`return document.querySelector('#pkReactions [data-reaction]')?.textContent.includes('Kees · Vlaam')&&document.getElementById('pkReactions').textContent.includes('1 van 8')`), 'post: the reaction with "Kees · Vlaam", 1 van 8 open');
@@ -166,7 +167,9 @@ try {
   // ---- Kees sees "een band", nothing that names it ----
   const kn = await prikNotices(K);
   check(kn.some(n => n.what === 'interest') && !JSON.stringify(kn).includes('Wolven'), 'notice: "een band heeft interesse", no name', kn);
-  await K.go(`/scene/prikbord/${kid}`);
+  await K.go('/scene');
+  check(await K.until(`const row=document.querySelector('#scWait a[href="/scene/prikbord/${kid}"]');return row&&row.textContent.includes('Een band heeft interesse')&&!/Wolven|Anna/.test(row.textContent)`), 'Voor jou: the interested band stays anonymous');
+  await K.click(`#scWait a[href="/scene/prikbord/${kid}"]`);
   check(await K.until(`return document.querySelector('#pkInterests [data-interest]')?.textContent.includes('Een band')`), 'Kees: "Een band" with its region and genres');
   const seen = await K.ev(`return document.getElementById('pkInterests').textContent`);
   check(!/Wolven|Anna/.test(seen) && /Utrecht e\.o\./.test(seen) && /americana/.test(seen) && /donderdagavond/.test(seen), 'Kees: region, genres and the band\'s Gezocht, without the name', seen);

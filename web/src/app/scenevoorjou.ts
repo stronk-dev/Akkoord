@@ -35,8 +35,11 @@ export async function showForYou(main: HTMLElement) {
         <button data-all="0" aria-pressed="${!everywhere}" class="${!everywhere ? 'on' : ''}">${esc(d.region)}</button>
         <button data-all="1" aria-pressed="${everywhere}" class="${everywhere ? 'on' : ''}">Overal</button></div>`
         : '<p class="small">Overal · <a href="/ik/muzikantkaart">Kies je regio op je Muzikantkaart</a></p>'}
-      ${rows(d.week) || '<p>Deze week nog geen passende oproepen of avonden. <a href="/scene/prikbord">Bekijk het prikbord</a> of <a href="/ik/muzikantkaart">pas je kaart aan</a>.</p>'}
-      <p>${home ? '<a href="/scene/prikbord">Alle oproepen ›</a>' : '<a href="/scene/agenda">Spelen · Alle avonden in de agenda ›</a>'}</p>
+      ${rows(d.week) || `<p>Deze week nog geen passende ${home ? 'oproepen' : 'oproepen of avonden'}.</p>`}
+      <div class="row">
+        ${home || !d.week.length ? '<a class="btn" href="/scene/prikbord">Alle oproepen</a>' : ''}
+        ${home ? '' : '<a class="btn" href="/scene/agenda">Spelen · Alle avonden</a>'}
+      </div>
     </section>
   </div>`;
   if (d.questions?.length) void showQuestions(main.querySelector<HTMLElement>('#ivQuestions')!, d.questions);
