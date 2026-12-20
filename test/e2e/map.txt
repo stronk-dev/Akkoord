@@ -107,14 +107,36 @@ test/e2e/run-mobile.sh          NONE
 test/e2e/mobile.mjs             NONE
 test/e2e/mobile-gallery.mjs     NONE
 test/e2e/run-screenshots.sh     NONE
-test/e2e/screenshots.mjs        NONE
+# The README gallery exercises these pages in both themes and widths.
+web/src/app/songs.ts            screenshots
+web/src/app/stagepack.ts        screenshots
+web/src/app/grepen.ts           screenshots
+web/src/app/setlists.ts         screenshots
+web/src/app/planner.ts          screenshots
+web/src/app/practice.ts         screenshots
+web/src/app/today.ts            screenshots
+web/src/app/recordings.ts       screenshots
+web/src/app/recsongs.ts         screenshots
+web/src/app/reclib.ts           screenshots
+web/src/app/sessies.ts          screenshots
+web/src/app/sessionpage.ts      screenshots
+web/src/app/recplayer.ts        screenshots
+web/src/app/talkview.ts         screenshots
+web/src/app/conv.ts             screenshots
+web/src/app/scene.ts            screenshots
+web/src/app/sceneview.ts        screenshots
+web/src/app/scat.ts             screenshots
+testdata/songs/**               screenshots
+testdata/align/**               screenshots
+testdata/scat/**                screenshots
+test/e2e/screenshots.mjs        screenshots
 test/e2e/gallery.mjs            NONE
 test/e2e/pngdiff.mjs            NONE
 test/e2e/pngdiff.test.mjs       NONE
 test/e2e/release.test.mjs       NONE
 
 # ---- the scripts and their helpers -------------------------------------------
-test/e2e/demo-band.mjs          walkthrough reach targets
+test/e2e/demo-band.mjs          walkthrough reach targets screenshots
 test/e2e/reach-journeys.mjs     reach
 test/e2e/reach-moment.test.mjs  NONE
 test/e2e/reach-plan.mjs         reach
@@ -367,7 +389,7 @@ internal/server/lesbrief.go     lesbrief
 internal/store/lesbrief.go      lesbrief publicrelease
 internal/scat/chart.go          lesbrief
 internal/scat/chart_test.go     NONE
-web/src/app/settimes.ts         gig
+web/src/app/settimes.ts         gig afspraak
 web/src/app/stagepack.ts        gig songs play
 web/src/app/tuner.ts            gig
 web/src/app/plot.ts             gig band
@@ -561,6 +583,7 @@ test/e2e/trust.mjs              SELF
 
 # ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----
 web/src/app/bandpage.ts         profile band
+web/src/app/guide.ts            profile samenspelen prikbord invaller widescreen journeys
 web/src/app/muzikant.ts         profile samenspelen prikbord invaller repertoire widescreen
 web/src/app/regions.ts          profile pleinen jam
 internal/server/bandpage.go     profile social samenspelen partijen
@@ -719,7 +742,7 @@ test/e2e/songroles.mjs            SELF
 internal/server/songroles.go      songroles practice
 internal/store/songroles.go       songroles practice
 web/src/app/songroles.ts          songroles practice
-web/src/app/roleicon.ts           songroles practice band availability
+web/src/app/roleicon.ts           songroles practice band availability bezetting
 internal/store/planner.go         songroles
 internal/store/versions.go        songroles
 web/src/app/versions.ts           songroles
@@ -826,7 +849,7 @@ web/src/app/objectpage.ts                setphone
 test/e2e/setphone.mjs                    SELF
 # Het verloop (J53-1) and the shared music-sign renderer (J53-0)
 web/src/app/setcurve.ts                  setphone journeys
-web/src/app/staff.ts                     setphone
+web/src/app/staff.ts                     setphone afspraak bezetting
 web/src/music/keysig.ts                  setphone
 testdata/keysig/**                       NONE
 
@@ -1422,6 +1445,9 @@ internal/server/startloop.go     reach
 internal/store/planner.go        afspraak
 # ---- musicians invite musicians (SC08): Ik → Uitnodigen, the /i/{code} sign-up, the welcome sheet
 web/src/app/uitnodigen.ts                signin reach admin
+internal/server/invitechain.go           admin trust signin reach
+internal/server/invitechain_test.go      NONE
+internal/store/invitechain.go            admin trust signin reach
 internal/server/accountinvites.go        signin reach
 internal/server/accountinvites_test.go   NONE
 internal/store/accountinvites.go         signin reach trust admin
@@ -1476,3 +1502,5 @@ internal/store/eventseries.go   jam wbw samenspelen agenda reach
 # reach-screen thuis vandaag journeys => vandaag|straks|^nob-|^new-|^aan-|loop|^two-|te doen|#t[A-Z]
 # reach-screen pot wbw => pot|fee|balance|betaalt|betaalde|kosten|wbw|geld|gage
 # reach-screen overleg chat => overleg|chat|gesprek|bericht|voorstel|kanaal|plein|inbox
+internal/db/migrations/0148_cafe.sql pleinen social admin thuis reach
+internal/db/migrations/0149_forum_people.sql pleinen social admin adminnoband tiers notify reach

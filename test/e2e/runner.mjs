@@ -102,7 +102,7 @@ const JOBS = {
   kant:           { est: 8,  setup: c => [c.newBand('Kantlijnband')] },
   pen:            { est: 10, setup: c => [c.newBand('Potloodband')] },
   followset:      { est: 16, setup: c => [c.newBand('Volgers'), c.direct(1)] },
-  recedit:        { est: 29, setup: c => [c.newBand('Montageband')] },
+  recedit:        { est: 29, setup: c => [c.newBand('Montageband'), c.direct(1)] },
   reeks:          { est: 10,  setup: c => [c.newBand('Reeksband')] },
   search:         { est: 12,  setup: c => [c.newBand('Zoekband')] },
   embed:          { est: 12,  setup: c => [c.newBand('Spelerband')] },
@@ -215,6 +215,7 @@ const JOBS = {
   install:        { est: 9,   setup: c => [c.newBand('Mobiel'), c.direct(1)] },
   offline:        { est: 17,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Offband'), c.bin, c.db, c.addr] },
   offlinenext:    { est: 45,  setup: c => [c.newBand('Gigband')] },
+  screenshots:    { est: 45, server: ['-ffmpeg', 'none', '-ffprobe', 'none', '-presence-grace', '2h'], env: () => ({ TZ: 'Europe/Amsterdam' }), setup: c => [c.newBand('De Demoband'), '--check', c.bin, c.db] },
   // Journey reachability (U46): the demo band plus personas; records taps, never judges budgets.
   reach:          { est: 240, timeout: 1500, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
 };

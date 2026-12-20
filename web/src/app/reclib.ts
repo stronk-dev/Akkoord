@@ -39,7 +39,7 @@ import type { TakeName } from '../music/takename.ts';
 import { kindChip, isLoose, KIND_SHORT, originOf, type Kind } from './tracks.ts';
 import { avatar } from './avatar.ts';
 import { practiceLater } from './prepare.ts';
-import { songsTabHtml, searchSongs, RECSONGS_CSS, type Overview } from './recsongs.ts';
+import { songsTabHtml, observeSongLines, RECSONGS_CSS, type Overview, type OverviewScope, type OverviewRequest } from './recsongs.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { parseNight } from './mediapure.ts';
 import { thumbSvg } from './thumbwave.ts';
@@ -83,12 +83,13 @@ export interface LibHost {
   badge(row: LibRow): string;
   songs(): { id: number; title: string }[];
   /** The Liedjes tab's data: songs with their takes, and what has no song yet (recsongs.ts). */
-  overview(): Promise<Overview>;
+  overview(req: OverviewRequest): Promise<Overview | null>;
   /** Open a song's takes panel (/opnames/liedje/{id}); take: the take to point at. */
   openSong(id: number, take?: string): void;
   /** The song whose panel is open (0: none). */
   currentSong(): number;
   /** Jams en losse stukken: put a recording under a song (asks which). */
+  renameJam(id: number): void;
   toSong(id: number): void;
   /** Jams en losse stukken: propose an idea as a new song in Kiezen (Overleg), the recording along. */
   propose(id: number): void;
@@ -128,6 +129,34 @@ let o: Opts = (() => {
 })();
 let ov: Overview | null = null, ovAsk = false;
 let q = '';
+const scopeNames = { songs: 'Per liedje', whole: 'Hele opnames', loose: 'Jams en losse stukken' };
+const pageSize = 20;
+let scope: OverviewScope = 'songs', offset = 0, pendingOpen = false;
+let lines: IntersectionObserver | undefined;
+const onOverview = () => /\/opnames\/?$/.test(location.pathname);
+function overviewParams() {
+  const p = new URLSearchParams();
+  if (openKey) p.set('open', openKey);
+  if (scope !== 'songs') p.set('scope', scope);
+  if (offset) p.set('page', String(offset / pageSize + 1));
+  if (q) p.set('q', q);
+  return p;
+}
+function rememberOverview() {
+  if (!onOverview()) return;
+  const u = new URL(location.href), p = overviewParams();
+  for (const k of ['scope', 'page', 'q']) {
+    if (p.has(k)) u.searchParams.set(k, p.get(k)!); else u.searchParams.delete(k);
+  }
+  history.replaceState(history.state, '', u.pathname.replace(/^\/b\/[^/]+/, '') + u.search + u.hash);
+}
+function readOverview() {
+  const p = new URLSearchParams(location.search);
+  const name = p.get('scope'), page = Number(p.get('page'));
+  scope = name === 'whole' || name === 'loose' ? name : 'songs';
+  offset = Number.isInteger(page) && page > 0 && page <= 50000000 ? (page - 1) * pageSize : 0;
+  q = p.get('q') ?? '';
+}
 let rows: LibRow[] = []; // flat
 let keys: string[] = []; // grouped: the sessions in order
 let archKeys: string[] = [];
@@ -162,7 +191,10 @@ export function nightTitle(g: Pick<LibGroup, 'day' | 'part' | 'event_kind' | 'se
 /** ?open=… for the app's URLs, so the open session survives navigation. */
 export function libQS(): string { return openKey ? `?open=${encodeURIComponent(openKey)}` : '' }
 /** Back to the library: /opnames on the tab it shows (and the open night). */
-export function libHome(): string { return '/opnames' + libQS() }
+export function libHome(): string {
+  const p = overviewParams().toString();
+  return '/opnames' + (p ? '?' + p : '');
+}
 function writeUrl() {
   const u = new URL(location.href);
   if (openKey) u.searchParams.set('open', openKey); else u.searchParams.delete('open');
@@ -170,6 +202,15 @@ function writeUrl() {
 }
 /** Back/forward: the URL decides which session is open. */
 export function syncLibraryUrl() {
+  if (onOverview()) {
+    const before = libHome();
+    readOverview();
+    if (libHome() !== before) {
+      const field = root.querySelector<HTMLInputElement>('#rlQ');
+      if (field) field.value = q;
+      pendingOpen = false; clearTimeout(qT); void reloadLibrary();
+    }
+  }
   const k = new URLSearchParams(location.search).get('open') ?? '';
   if (k !== openKey) { const prev = openKey; openKey = k; if (prev) setOpen(prev, false, false); if (k) setOpen(k, true, false) }
 }
@@ -223,14 +264,33 @@ function take(p: Page, into: string[]) {
   }
 }
 /** (Re)load from the first page; keep: as many as are on screen now (a refresh after a change). */
-export async function reloadLibrary(keep = false) {
+export async function reloadLibrary(keep = false): Promise<void> {
   if (!root || !app.me) return;
   if (o.mode === 'liedjes') {
     const my = ++seq;
-    const got = await host.overview();
+    const list = root.querySelector<HTMLElement>('#rList');
+    list?.setAttribute('aria-busy', 'true');
+    const got = await host.overview({ scope, q, offset, limit: pageSize, current: () => my === seq });
     if (my !== seq) return;
+    list?.removeAttribute('aria-busy');
+    if (!got) {
+      pendingOpen = false;
+      if (list) list.innerHTML = '<p class="pad">Opnames laden is niet gelukt. <button data-oretry>Opnieuw proberen</button></p>';
+      return;
+    }
+    if (got.counts && offset && offset >= got.counts[scope]) {
+      offset = Math.max(0, Math.ceil(got.counts[scope] / pageSize) - 1) * pageSize;
+      rememberOverview(); return reloadLibrary();
+    }
     ov = got; loaded = true;
+    const top = keep ? list?.scrollTop ?? 0 : 0;
     drawBody();
+    if (list) list.scrollTop = top;
+    if (pendingOpen) {
+      pendingOpen = false;
+      const rs = root.querySelectorAll<HTMLElement>('.rs-row');
+      if (rs.length === 1 && got.counts?.songs === 1) openSongRow(rs[0]);
+    }
     return;
   }
   const per = grouped() ? PAGE : FLAT;
@@ -290,7 +350,7 @@ function topHtml() {
   return `<div class="rl-top">
       <h2 class="rl-h">Opnames <span class="small" id="rlCount"></span></h2>
       <button class="sm rl-hide" id="rlHide" aria-label="Bibliotheek inklappen" aria-expanded="true" aria-controls="rLib" data-tip="Bibliotheek inklappen: de sessie krijgt de hele breedte">${icon('left')}</button>
-      <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="Zoek een liedje, datum (bv. okt), markering of reactie" aria-label="Zoeken in opnames" value="${esc(q)}" autocomplete="off"></label>
+      <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="Zoek op naam, muzikant of maand" aria-label="Zoeken in opnames" value="${esc(q)}" autocomplete="off"></label>
       ${TABS.length < 2 ? '' : `<div class="seg rmode" role="tablist" aria-label="Opnames per">${TABS.map(([m, l, tip]) => `<button class="sm" role="tab" data-tab="${m}" aria-selected="${o.mode === m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>`}
       <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="Filters" data-tip="Filteren op liedje, periode, afspraak, kenmerk, wie en archief"${o.mode === 'liedjes' ? ' hidden' : ''}>${icon('sliders')}<span class="lbl"> Filters</span><b id="rlFiltN"></b></button>
       <button class="pri fullonly" id="rNew" aria-label="Opname toevoegen" data-tip="Toevoegen: eerst de vraag wat het is (een avond, studio, idee, thuis, les of het origineel)">${icon('upload')}<span class="lbl"> Toevoegen</span></button>
@@ -321,14 +381,21 @@ function headHtml() {
 }
 
 export function drawRatings() { if (root && app.me) drawBody() }
-export function drawLibrary() {
+export function drawLibrary(reset = false) {
   if (!root) return;
+  if (reset) {
+    ++seq; clearTimeout(qT); pendingOpen = false; loaded = false; ov = null;
+    scope = 'songs'; offset = 0; q = '';
+    if (onOverview()) readOverview();
+  }
+  const top = reset ? 0 : root.querySelector('#rList')?.scrollTop ?? 0;
   if (!app.me) { revealed.clear(); root.innerHTML = '<p class="small pad">Opnames zijn van de band. Meld je aan met een uitnodiging (Band).</p>'; return }
   const focus = document.activeElement?.id;
   root.innerHTML = `${topHtml()}<button id="rDraftStatus" type="button" hidden></button><div class="rl-table"><div class="rl-body" id="rList" role="${grouped() ? 'tree' : 'grid'}" aria-label="Opnames"></div></div>`;
   root.classList.toggle('rl-fopen', filtersOpen);
   if (focus === 'rlQ') { const i = root.querySelector<HTMLInputElement>('#rlQ')!; i.focus(); i.setSelectionRange(i.value.length, i.value.length) }
   drawBody();
+  root.querySelector('#rList')!.scrollTop = top;
 }
 function countText() {
   if (!loaded) return '';
@@ -360,7 +427,8 @@ function restoreRow(selector: string) {
 function drawSongs(el: HTMLElement) {
   el.setAttribute('role', 'list');
   const c = root.querySelector('#rlCount');
-  if (c) c.textContent = ov ? (() => { const n = q.trim() ? searchSongs(ov, q).songs.length : ov.songs.length; return `${n} ${n === 1 ? 'liedje' : 'liedjes'}${q.trim() ? ' gevonden' : ''}` })() : '';
+  if (c) c.textContent = '';
+  lines?.disconnect();
   if (!ov) {
     el.innerHTML = '<p class="small pad">Laden…</p>';
     // The overview went stale while no reload was on its way (a change while Opnames was hidden): fetch it now.
@@ -381,7 +449,16 @@ function drawSongs(el: HTMLElement) {
   }
   const w = el.clientWidth || root.clientWidth || 360;
   const narrow = w < 640 || document.getElementById('vRec')?.classList.contains('has-rec') === true;
-  el.innerHTML = songsTabHtml(ov, q, narrow ? w - 16 : Math.min(360, w - 420), narrow);
+  const counts = ov.counts!, n = counts[scope];
+  const buttons = (Object.keys(scopeNames) as OverviewScope[]).map(k =>
+    `<button type="button" data-oscope="${k}" aria-pressed="${scope === k}">${scopeNames[k]} <span>${counts[k]}</span></button>`).join('');
+  const pages = n > pageSize ? `<div class="rs-pages">
+    <button data-opage="${offset - pageSize}" ${offset ? '' : 'disabled'}>Vorige</button>
+    <span class="small" role="status">${offset + 1}–${Math.min(n, offset + pageSize)} van ${n}</span>
+    <button data-opage="${offset + pageSize}" ${offset + pageSize < n ? '' : 'disabled'}>Volgende</button></div>` : '';
+  el.innerHTML = `<div class="rs-scope" role="group" aria-label="Opnames weergeven">${buttons}</div>` +
+    songsTabHtml(ov, q, narrow ? w - 16 : Math.min(360, w - 420), narrow) + pages;
+  if (ov.songs.length) lines = observeSongLines(el, ov, q, narrow);
   const curSong = host.currentSong();
   if (curSong) el.querySelector(`.rs-row[data-song="${curSong}"]`)?.classList.add('cur');
 }
@@ -791,9 +868,19 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (o.mode === 'liedjes') {
-      const lp = t.closest<HTMLElement>('[data-lplay],[data-lsong],[data-lprop]');
+      const choice = t.closest<HTMLElement>('[data-oscope],[data-opage],[data-oretry]');
+      if (choice) {
+        clearTimeout(qT); pendingOpen = false;
+        if (choice.dataset.oscope) { scope = choice.dataset.oscope as OverviewScope; offset = 0 }
+        if (choice.dataset.opage) offset = Math.max(0, Number(choice.dataset.opage));
+        rememberOverview();
+        void reloadLibrary().then(() => root.querySelector<HTMLElement>(`[data-oscope="${scope}"]`)?.focus({ preventScroll: true }));
+        return;
+      }
+      const lp = t.closest<HTMLElement>('[data-lplay],[data-lsong],[data-lprop],[data-lrename]');
       if (lp) {
         if (lp.dataset.lplay) host.play([+lp.dataset.lplay], 0);
+        else if (lp.dataset.lrename) host.renameJam(+lp.dataset.lrename);
         else if (lp.dataset.lsong) host.toSong(+lp.dataset.lsong);
         else host.propose(+lp.dataset.lprop!);
         return;
@@ -857,7 +944,12 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
     const t = e.target as HTMLInputElement;
     if (t.id !== 'rlQ') return;
     q = t.value; clearTimeout(qT);
-    if (o.mode === 'liedjes') { drawBody(); return } // on this device: at once, so Enter opens what is shown
+    if (o.mode === 'liedjes') {
+      ++seq; offset = 0; pendingOpen = false;
+      rememberOverview();
+      qT = window.setTimeout(() => { void reloadLibrary() }, 160);
+      return;
+    }
     qT = window.setTimeout(() => { void reloadLibrary(); const c = el.querySelector<HTMLElement>('[data-lf=clear]'); if (c) c.hidden = !filtered() }, 250);
   });
   el.addEventListener('keydown', e => {
@@ -865,7 +957,9 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
     if (t.closest('[data-jshow],[data-judge-key]')) return;
     if (o.mode === 'liedjes') {
       // Enter in the search opens the one song it leaves (at the take of a named month); Enter on a row opens it.
-      if (t.id === 'rlQ' && e.key === 'Enter') { const rs = root.querySelectorAll<HTMLElement>('.rs-row'); if (rs.length === 1) { e.preventDefault(); openSongRow(rs[0]) } return }
+      if (t.id === 'rlQ' && e.key === 'Enter') {
+        e.preventDefault(); clearTimeout(qT); pendingOpen = true; void reloadLibrary(); return;
+      }
       if (t.id === 'rlQ' && e.key === 'ArrowDown') { e.preventDefault(); root.querySelector<HTMLElement>('.rs-row')?.focus(); return }
       const row = t.closest<HTMLElement>('.rs-row');
       if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openSongRow(row); return }

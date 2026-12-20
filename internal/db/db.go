@@ -346,6 +346,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_forum_people.sql") {
+		// A personal forum notice also works for a musician without a band.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"scene_notices", `'dm', 'server')`, `'dm', 'server', 'plein')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_ops_notices.sql") {
 		// Operator notices in an admin's bell (store/opsnotices.go).
 		if err := widenChecks(ctx, tx, [][3]string{
