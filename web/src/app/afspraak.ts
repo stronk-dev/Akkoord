@@ -144,7 +144,7 @@ function draw() {
     if (b === 'needs') { el.innerHTML = needsSlot(e.id); void showNeeds(el.querySelector<HTMLElement>('.ndBox')!) }
     if (b === 'opnemen') el.innerHTML = `<h3>${icon('mic')} Opnemen</h3><p class="small">Neem de avond op of maak een foto; ze komen vanzelf bij deze afspraak.</p>
       <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} Opnemen</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="Een bestand toevoegen in Opnames, bij deze avond">${icon('upload')} Toevoegen</a></div>`;
-    if (b === 'strook') { el.hidden = true; void eveningStrook(el, key) }
+    if (b === 'strook') { el.hidden = true; void eveningStrook(el, key, +(new URLSearchParams(location.search).get('take') ?? 0)) }
     if (b === 'takes') void drawTakes(el, e, key);
     if (b === 'afronden') {
       // K27 step 2: the one Afronden: the checklist, then Gespeeld and the costs right here.

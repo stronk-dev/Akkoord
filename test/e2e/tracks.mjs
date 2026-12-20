@@ -111,6 +111,11 @@ try {
   const lines = await A.until(`const l=[...document.querySelectorAll('.rl-s[data-key="l"] .rl-t')];return l.length===2&&l.map(x=>!!x.querySelector('.k-stem'))`, 8000);
   check(lines && lines.length === 2 && lines.every(Boolean), 'Soort: Stemmen lists only the two stems', lines);
   await A.ev(`const s=document.getElementById('rlSoort');s.value='';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  // K27 step 2: Momenten keeps each source's form: the two stems of one studio day are one card with its songs, mixes and stems.
+  await A.until(`return document.querySelectorAll('#rList .rl-s[data-key="l"]').length===1`, 8000);
+  if (!await A.ev(`return document.querySelector('.rl-s[data-key="l"]')?.classList.contains('open')`)) await A.click('.rl-s[data-key="l"] .rl-sh');
+  const card = await A.until(`const c=document.querySelector('.rl-s[data-key="l"] .rl-studio');return c&&{text:c.querySelector('.rl-bl').textContent,stems:c.querySelectorAll('.rl-t .k-stem').length}`, 8000);
+  check(card && /Studiodag/.test(card.text) && /1 liedje/.test(card.text) && /2 stems/.test(card.text) && card.stems === 2, 'Momenten: the studio day is one card ("Studiodag · 1 liedje · 2 stems") holding both stems', card);
 
   // ----- the editor on a loose recording -----
   await A.go(`/opnames/${home}`);
@@ -135,5 +140,18 @@ try {
   check(refused.status === 400, 'sharing the Origineel into a space is refused by the server', refused);
   const ok = await A.ev(req('POST', `/api/convs/${chans[0].id}/messages`, { text: 'onze thuisopname', card: { kind: 'recording', id: home } }));
   check(ok.status === 201 || ok.status === 200, 'the home take (own work) may go', ok.status);
+
+  // ----- K27 step 2: an idea keeps its own form in Momenten (a row with its bulb, waveform and who) -----
+  const idea = await A.ev(`${WAVS};const f=window.__wav('riff.wav',3,330),b=new Uint8Array(await f.arrayBuffer());
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Riffje',kind:'home',origin:'idee',day:'2026-12-15',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    r=await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json();return r`);
+  check(idea?.id > 0, 'setup: a phone idea without a song', idea);
+  await A.until(`const r=await (await fetch('/api/recordings/${idea.id}')).json();return r.state!=='uploading'&&r.origin==='idee'`, 20000);
+  await A.go('/opnames?tab=momenten');
+  await A.until(`return document.querySelector('.rl-s[data-key="l"]')`, 8000);
+  if (!await A.ev(`return document.querySelector('.rl-s[data-key="l"]')?.classList.contains('open')`)) await A.click('.rl-s[data-key="l"] .rl-sh');
+  const row = await A.until(`const r=document.querySelector('.rl-s[data-key="l"] .rl-t[data-id="${idea.id}"]');return r&&{form:r.dataset.form,chip:r.querySelector('.rl-idee')?.textContent.trim(),face:!!r.querySelector('.rl-face'),bulb:!!r.querySelector('.rl-idee svg')}`, 8000);
+  check(row && row.form === 'idee' && row.chip === 'Idee' && row.face && row.bulb, 'Momenten: the idea is a row with a bulb (Idee) and who recorded it', row);
   finish();
 } catch (e) { finish(e) }

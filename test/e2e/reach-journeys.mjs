@@ -179,17 +179,17 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag')], goal: see('gemist|nieuw', { in: '.view.active' }) }),
     J('lid-wrapup', 'lid', 'weekly', 'desk', 'Wrap up the rehearsal: rate the takes', { home: 'Vandaag → Afronden; the session page\'s Afronden checklist (U56 #15)',
       steps: [...sessions, T('Bekijken', { sel: '[data-sa=view]' })], goal: see('beoordel|Goed|Afronden|takes', { in: '.view.active' }) }),
-    J('lid-wrapup-check', 'lid', 'weekly', 'phone', 'What is left to do for this session?', { home: 'Opnames → Momenten → the night\'s De avond: the one Afronden list on Erna (U56 #15, K27 step 2)',
-      steps: [...sessions, tap('.rl-erna')], goal: '#vAfspraak [data-b=afronden] #rnCheck:not([hidden]) li' }),
+    J('lid-wrapup-check', 'lid', 'weekly', 'phone', 'What is left to do for this session?', { home: 'Vandaag → Nieuw: de avond van … (or Afronden) → the one Afronden list on Erna (U56 #15, K27 step 2)',
+      prep: c.unheard, steps: [tap('#tTakes .tmain')], alts: [[tap('#jdWrapUp .snLatest')], [...sessions, tap('.rl-erna')]], goal: '#vAfspraak [data-b=afronden] #rnCheck:not([hidden]) li' }),
     J('lid-lately', 'lid', 'weekly', 'phone', 'What did we do lately?', { home: 'Opnames → Momenten: every evening by month, with its strip; evenings without a recording as thin rows (K27 step 2)',
       steps: sessions, goal: '#rList .rl-s .rl-sh, #rList .rl-thin' }),
     // K27 moment 1 and 5: "how did the bridge sound on Thursday": the evening as a strip, a tap on the block plays it.
-    J('lid-evening-strip', 'lid', 'weekly', 'phone', 'Hear one song of last rehearsal from its evening strip (K27)', { home: 'Opnames → Momenten → De avond → the song\'s block in the avondstrook', act: true,
-      steps: [...sessions, tap('.rl-erna')], goal: '#vAfspraak .af-strook .sk-b[data-strook-play]' }),
+    J('lid-evening-strip', 'lid', 'weekly', 'phone', 'Hear one song of last rehearsal from its evening strip (K27)', { home: 'Vandaag → Nieuw: de avond van … → the song\'s block in the avondstrook (one tap plays it)', act: true,
+      prep: c.unheard, steps: [tap('#tTakes .tmain')], alts: [[...sessions, tap('.rl-erna')]], goal: '#vAfspraak .af-strook .sk-b[data-strook-play]' }),
     J('lid-new-take', 'lid', 'weekly', 'phone', 'What is new to hear, and play it in place', { home: 'Opnames → Liedjes: the song with a new dot → its takes with waveform and rating (U56 #13, K27)',
       prep: c.unheard, steps: songTakes(), alts: [[newRec]],
       // In place: a take line's play, or the newest recording's own player on its night page (Nieuw om te horen).
-      goal: '.sRecs .sr-t .rl-play,.view.active #rPlay,.view.active [data-a=cplay]' }),
+      goal: '.sRecs .sr-t .rl-play,.view.active #rPlay,.view.active [data-a=cplay],#vAfspraak .af-strook .sk-b.sk-on' }),
     // K27, moment 3 (desk): "that good take from October": one search with the month lands on the song's growth line, the take of that month chosen.
     J('lid-take-october', 'lid', 'weekly', 'desk', 'Find that good take from October (K27)', { home: 'Opnames → search "zomerregen okt" → the growth line, the dot of that month chosen', act: true,
       steps: [nav('opnames'), type('#rlQ', `zomerregen ${c.takeMonth}`, { enter: true })], goal: '.view.active .gl-tip [data-gplay]' }),
@@ -388,8 +388,8 @@ export const JOURNEYS = c => {
     // MARK presses and the BWF start are read on upload and need no tap of their own.
     J('lid-recorder-marks', 'lid', 'weekly', 'desk', "Upload the recorder's WAV; its MARK presses arrive as markers (U97a)", { home: 'Opnames → Toevoegen → bestand → Uploaden', act: true,
       steps: [nav('opnames'), tap('#rNew')], goal: '#rForm' }),
-    J('lid-record', 'lid', 'weekly', 'phone', 'Log a jam the planner did not have', { home: 'Opnames → Momenten → Avond vastleggen (K27 step 2)', act: true,
-      steps: sessions, goal: '#rlNight' }),
+    J('lid-record', 'lid', 'weekly', 'phone', 'Log a jam the planner did not have', { home: 'Vandaag → Snel → Avond vastleggen; or Opnames → Momenten → Avond vastleggen (K27 step 2)', act: true,
+      steps: [nav('vandaag'), tap('#wSnel [data-q=night]')], alts: [[...sessions, tap('#rlNight')]], goal: '#sessionForm' }),
     // Snel keeps the actions the bar has no place for (U83): Opnemen opens the recorder form.
     J('lid-record-vandaag', 'lid', 'weekly', 'phone', 'Start recording the rehearsal from Vandaag (U83)', { home: 'Vandaag → Snel → Opnemen', act: true,
       steps: [nav('vandaag'), tap('#wSnel [data-q=record]')], goal: '[data-a=record]' }),

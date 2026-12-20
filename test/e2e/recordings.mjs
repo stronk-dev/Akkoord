@@ -946,7 +946,7 @@ try {
     await B.go('/opnames/liedje/' + s2.id);
     check(await B.until(`return /\\/opnames\\/liedje\\/${s2.id}/.test(location.pathname)&&document.querySelector('#rSongPane .gl-big .gl-dot[data-dot^="${take.id}:"]')`), 'K27: a song row opens its takes panel with the growth line');
     await B.ev(`document.querySelector('#rSongPane .gl-big .gl-dot[data-dot^="${take.id}:"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
-    check(await B.until(`const t=document.querySelector('#rSongPane .gl-tip');return t&&t.querySelector('[data-gplay]')&&t.querySelector('[data-gmee]')&&t.querySelector('[data-gab]')&&/\\/opnames\\/sessie\\//.test(t.querySelector('a.btn')?.getAttribute('href')||'')`), 'K27: a dot: Spelen, Meespelen, Naar de herkomst (the night) and A/B');
+    check(await B.until(`const t=document.querySelector('#rSongPane .gl-tip');return t&&t.querySelector('[data-gplay]')&&t.querySelector('[data-gmee]')&&t.querySelector('[data-gab]')&&/\\/(opnames\\/sessie|afspraak)\\//.test(t.querySelector('a.btn')?.getAttribute('href')||'')`), 'K27: a dot: Spelen, Meespelen, Naar de herkomst (the evening, in its strip when it has a date page) and A/B');
     check(await B.ev(`return document.querySelector('#rSongPane li.sr-t.glsel')?.dataset.id==='${take.id}'||!!document.querySelector('#rSongPane li.sr-t.glsel')`), 'K27: the chosen dot marks its row in the list below');
     // The same panel on the song page (Bronnen → Luisteren): built once.
     check(await B.ev(`return !!document.querySelector('#rSongPane .sRecs')`), 'K27: the panel is the song page\'s takes panel (.sRecs)');

@@ -74,6 +74,15 @@ test('markup: buttons for what plays, hatched talk with its minutes, ticks; name
   assert.match(v, /data-strook-play="take:41@95"[^>]*>Brug</);
 });
 
+test('section chips: inside a wide block on the wide strip too, never in a narrow one', () => {
+  const st = { night: 'n', lanes: [evening] };
+  const sections = (s: { take?: number }) => s.take ? [{ name: 'Refrein', at: 20 }] : [];
+  const wide = strookHtml(st, strookLayout(st.lanes, { orient: 'h', width: 12000 }), { colour: () => '#123456', sections });
+  assert.match(wide, /data-strook-play="take:41@20"[^>]*>Refrein</);
+  const narrow = strookHtml(st, strookLayout(st.lanes, { orient: 'h', width: 120 }), { colour: () => '#123456', sections });
+  assert.ok(!narrow.includes('sk-chip'));
+});
+
 test('mini strip: blocks by length, nothing for nothing', () => {
   assert.equal(miniStrook([], () => '#000'), '');
   const s = miniStrook([{ duration: 100, song: 1 }, { duration: 300, song: 2 }], s => s === 1 ? '#111' : '#222', 101);

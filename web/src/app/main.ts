@@ -46,7 +46,7 @@ import { initTiers, tierView, showAgenda, showWait, moreTabs } from './tiers.ts'
 import { showAfscheid } from './lineup.ts';
 import { initRehearsal } from './repetitie.ts';
 import { initAfspraak, showAfspraak } from './afspraak.ts';
-import { initSessies } from './sessies.ts';
+import { initSessies, makeAppointment } from './sessies.ts';
 import { eventSession, initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
 import { initNeeds } from './needs.ts';
 import { initOverleg } from './overleg.ts';
@@ -162,6 +162,12 @@ async function route(following?:()=>boolean) {
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
   if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following, resolvedEvent);
+  // Vandaag → Snel → Avond vastleggen lands here and opens the dialog once (K27 step 2).
+  if (v === 'opnames' && new URLSearchParams(location.search).has('vastleggen')) {
+    const q = new URLSearchParams(location.search); q.delete('vastleggen');
+    history.replaceState(history.state, '', location.pathname + (q.size ? '?' + q : ''));
+    makeAppointment();
+  }
   if (v === 'afspraak') await showAfspraak(id!, following);
   if (v === 'grepen') { showGrepen(!!following); document.title = t('rail.grepen') + ' · Akkoord' }
   if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);

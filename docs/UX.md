@@ -6348,15 +6348,17 @@ A band remembers an evening by what it played in it ("after the break we did Zou
 - *One Afronden* (Erna, under the takes): the checklist, then Gespeeld and the evening's costs right there. The night page has no Afronden tab or list any more; its tabs are Repetitie, Opnames and *De avond*. Old `?deel=gespeeld` and `?deel=kosten` links open Erna. Vandaag's reminder links there too.
 - *Adding a recording has three places*: **Toevoegen** in Opnames (with "Wat is het?"), **Opnemen** on the date page, and Ik → Mijn opnames for what is personal. The night page, the date page and the Planner's day link all say *Toevoegen* and open the first, with the day and event filled in.
 - *Sessies* is gone from the rail, Meer and the views. `/sessies` redirects to Momenten.
+- *Direct ways in* (the evening opens where the member already is, its strip with the take marked, so one more tap plays it): Vandaag's *Nieuw om te horen* reads *Nieuw: de avond van do 17 dec* and opens the evening's page; a takes notice (and its push) and an old publish link open it too; a take's *Naar de herkomst* on the song page opens its block in the strip. Vandaag → Snel has *Avond vastleggen*.
+- *Section chips* show on a phone by the block, and on a wide strip inside a block that has the room; a tap on one plays that take from the section.
 
 **Tap budgets** (reach journeys; at 1440 and 390)
 
 | Moment | Path | Taps |
 |---|---|---|
-| Jules: one song of Thursday (`lid-evening-strip`) | Opnames → Momenten → De avond → the block | 4 at 1440, 5 at 390 (Opnames sits under Meer) |
-| Noor: what is left (`lid-wrapup-check`) | Opnames → Momenten → De avond (Afronden open on Erna) | 3 at 1440, 4 at 390 |
+| Jules: one song of Thursday (`lid-evening-strip`) | Vandaag → *Nieuw: de avond van do* → the block (plays) | 2 |
+| Noor: what is left (`lid-wrapup-check`) | Vandaag → *Nieuw: de avond van do* (or *Afronden*) → Afronden open on Erna | 1 |
 | Noor: what did we do lately (`lid-lately`) | Opnames → Momenten | 2 at 1440, 3 at 390 |
-| Bram: log a jam (`lid-record`) | Opnames → Momenten → Avond vastleggen | 3 at 1440, 4 at 390 |
+| Bram: log a jam (`lid-record`) | Vandaag → Snel → Avond vastleggen → Opslaan | 2 |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

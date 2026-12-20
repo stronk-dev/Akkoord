@@ -1386,6 +1386,13 @@ function refHtml(r: Rec) {
 /** Old links to a publish batch (/opnames/sessie/{batch}): its night's page, that publisher's group highlighted. */
 export async function openBatch(id: number) {
   const g = await api<Batch>('GET', `/api/sessies/${id}`);
+  // An evening with an appointment opens as its page (K27 step 2): the strip, that publisher's first take marked.
+  const ev = g.ok ? parseNight(g.j.night)?.event : 0;
+  if (g.ok && ev && full()) {
+    history.replaceState(history.state, '', `${afspraakPath(ev, 'erna')}${g.j.takes?.[0] ? `&take=${g.j.takes[0]}` : ''}`);
+    dispatchEvent(new PopStateEvent('popstate'));
+    return;
+  }
   if (g.ok && g.j.night) { await openNight(g.j.night, false, { group: id }); return }
   toast('Die sessie bestaat niet (meer), of je kunt hem niet zien.');
   await openRec(null, false); history.replaceState(null, '', libHome());
@@ -2349,7 +2356,7 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
  * recording as a second lane, MARK ticks, comments and photos. A tap on a block plays its take (or the
  * visible recording from there); the play head runs over the strip. Vertical on a phone (≤ 700 px).
  */
-export async function eveningStrook(el: HTMLElement, key: string) {
+export async function eveningStrook(el: HTMLElement, key: string, focus = 0) {
   const who = owner();
   const r = await api<Strook>('GET', `/api/recordings/strook?night=${encodeURIComponent(key)}`, undefined, true);
   if (!el.isConnected || owner() !== who) return;
@@ -2358,10 +2365,11 @@ export async function eveningStrook(el: HTMLElement, key: string) {
   el.hidden = false;
   if (!document.getElementById('strookCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'strookCss', textContent: STROOK_CSS }));
   const st: Strook = { night: key, lanes };
-  let on = '', drawnFor = '';
-  // Section chips (on a phone): the song's aligned sections of that take, when someone aligned it (Meespelen).
+  // Opened for one take (Vandaag's Nieuw om te horen, a notice, Naar de herkomst): its block is marked, one tap plays it.
+  let on = focus && lanes.some(l => l.segs.some(s => s.take === focus)) ? `take:${focus}` : '', drawnFor = '';
+  // Section chips: the song's aligned sections of that take, when someone aligned it (Meespelen).
   const chips = new Map<string, { name: string; at: number }[]>();
-  const sections = (s: StrookSeg, l: StrookLane) => chips.get(s.take ? `t${s.take}` : l.id && s.chapter ? `take:${l.id}:${s.chapter}` : '') ?? [];
+  const sections = (s: StrookSeg, l: StrookLane) => (s.take ? chips.get(`t${s.take}`) : undefined) ?? (l.id && s.chapter ? chips.get(`take:${l.id}:${s.chapter}`) : undefined) ?? [];
   const loadChips = async () => {
     const songs = [...new Set(lanes.flatMap(l => l.segs.map(s => s.song ?? 0)).filter(Boolean))].slice(0, 20);
     await Promise.all(songs.map(async id => {
@@ -2379,7 +2387,7 @@ export async function eveningStrook(el: HTMLElement, key: string) {
     const lay = strookLayout(lanes, v ? { orient: 'v' } : { orient: 'h', width: w });
     // On a phone a lane takes the width there is (names stay readable), up to 240 px.
     laneW = Math.max(64, Math.min(240, ((el.clientWidth || 340) - 70 - (lanes.length - 1) * 6) / lanes.length));
-    if (v && !chipsAsked) { chipsAsked = true; void loadChips().then(() => { if (el.isConnected && chips.size) draw() }) }
+    if (!chipsAsked) { chipsAsked = true; void loadChips().then(() => { if (el.isConnected && chips.size) draw() }) }
     drawnFor = `${v}:${w}`;
     const n = lanes.reduce((k, l) => k + l.segs.filter(s => s.kind === 'song').length, 0);
     el.innerHTML = `<h3>${icon('wave')} De avond <span class="small">${n} ${n === 1 ? 'nummer' : 'nummers'}${lanes.length > 1 ? ` · ${lanes.length} opnames` : ''}</span></h3>
@@ -2402,6 +2410,7 @@ export async function eveningStrook(el: HTMLElement, key: string) {
   };
   let head = () => {}, chipsAsked = false, laneW = 64;
   draw();
+  if (on) requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
   el.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-strook-play]');
     if (!b) return;
@@ -2571,7 +2580,8 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   // The growth line (growth.ts): every version of this song on its day, shaped by where it comes from.
   let gsel = opts.sel && all.some(h => key(h) === opts.sel) ? opts.sel : initialTake ? key(initialTake) : '';
   // Where it comes from: the night page, its publisher's group highlighted (?groep=) and this take chosen (?rec=); a loose one is its own page.
-  const herkomst = (h: Hit) => { if (isLoose(h.r)) return `/opnames/${h.r.id}`; const b = sessieHref(h.r); return `${b}${b.includes('?') ? '&' : '?'}rec=${h.r.id}${h.r.take ? '' : `&t=${h.c.start}`}` };
+  // A take of an evening with an appointment: its block in the avondstrook (K27 step 2), one tap plays it.
+  const herkomst = (h: Hit) => { if (isLoose(h.r)) return `/opnames/${h.r.id}`; if (h.r.take && h.r.event && full()) return `${afspraakPath(h.r.event, 'erna')}&take=${h.r.id}`; const b = sessieHref(h.r); return `${b}${b.includes('?') ? '&' : '?'}rec=${h.r.id}${h.r.take ? '' : `&t=${h.c.start}`}` };
   const rateWords = (h: Hit) => {
     const t = judged(h.recording, h.chapter), n = t ? t.good + t.ok + t.bad : 0;
     if (!t || !n) return 'nog niet beoordeeld';
