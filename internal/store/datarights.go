@@ -172,6 +172,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		WHERE (d.a_account = ?1 OR d.b_account = ?1) AND m.deleted = 0 ORDER BY d.conversation_id, m.id`, acct)
 	q("availability", `SELECT w.name AS band, a.day, a.part, a.answer, a.updated_at FROM availability a JOIN workspaces w ON w.id = a.workspace_id
 		WHERE a.member_id IN `+mine+` ORDER BY a.day, a.part`, acct)
+	q("weekly_answers", `SELECT w.name AS band, a.weekday, a.part, a.answer, a.updated_at FROM weekly_answers a JOIN workspaces w ON w.id = a.workspace_id
+		WHERE a.member_id IN `+mine+` ORDER BY a.weekday, a.part`, acct)
 	q("collecties", `SELECT name, body_json, created_at, updated_at FROM voicing_sheets WHERE owner_account = ? ORDER BY id`, acct)
 	// My ink layers (what the Overdracht would let me take along): strokes
 	// anchored to section names, never the song's text.

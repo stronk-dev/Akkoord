@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { periodFor, upcomingCoverage, type UpcomingPlan } from './upcoming.ts';
+import { rehearsalRuns, periodFor, upcomingCoverage, type UpcomingPlan } from './upcoming.ts';
 
 test('calendar weeks end on Sunday even across a year change and daylight saving time', () => {
   const today = '2026-12-27';
@@ -30,4 +30,23 @@ test('upcoming dates follow the day sheet for stale answers, overrides and invit
   assert.equal(custom.expected, true);
   assert.deepEqual(custom.coverage.missing, ['drums']);
   assert.equal(date({ day, part, subs:['bas'] }).coverage.green, true);
+});
+
+test('only consecutive complete rehearsals fold, leaving exceptions, edits and substitutions visible', () => {
+  const day = '2027-03-18', part = 'avond';
+  const event = {day, part, weekly_series: 1, rev: 1, state:'bevestigd', kind:'repetitie'};
+  const dates = Array.from({length: 6}, (_, i) => ({...event, day: new Date(Date.parse(day)+7*i*86400000).toISOString().slice(0,10)}));
+  const plan: UpcomingPlan = {
+    now: Date.parse(day), stale_days: 42, members: [{id:1, name:'Nora', roles:['bas']}],
+    lineup:[{role:'bas', member:1}], availability:dates.map((e,i) => ({
+      day:e.day, part, member:1, answer:'kan', exception:i===2, confirmed_at:Date.parse(day)/1000,
+    })),
+  };
+  const status = upcomingCoverage(plan, day, 1);
+  assert.deepEqual(rehearsalRuns(dates,e=>status(e).coverage.green && !status(e).exception).map(g=>g.length), [2,1,3]);
+  for (const change of [{rev:2},{lineup_own:true},{asked:[1]},{state:'optie'},{weekly_series:2},{kind:'studio'},{subs:['bas']}]) {
+    const edited = dates.map((e,i)=>i===1 ? {...e,...change} : e);
+    assert.deepEqual(rehearsalRuns(edited,()=>true).map(g=>g.length), [1,1,4]);
+  }
+  assert.deepEqual(rehearsalRuns(dates.filter((_,i)=>i!==2),()=>true).map(g=>g.length), [2,3]);
 });

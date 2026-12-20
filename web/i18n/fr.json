@@ -1081,6 +1081,8 @@
   "agenda.learnGig": "À apprendre pour ce concert",
   "agenda.toLearn": "Encore {n}",
   "agenda.learned": "Tout est appris",
+  "agenda.exception": "Exception",
+  "agenda.completeSeries": "Au complet pour les {n} dates",
   "agenda.complete": "Au complet",
   "agenda.missing": "Manque : {parts}",
   "agenda.noParts": "Formation à définir",

@@ -1745,6 +1745,9 @@ body:is([data-tier=lid],[data-tier=invaller]) :is(#vAgenda,#vPlan) .agseg{displa
    with its set and day-sheet actions available independently. */
 #agList{grid-template-columns:minmax(0,1fr)}
 .agperiod{grid-column:1/-1}
+.agseries summary{cursor:pointer;min-height:44px;background:var(--card);border-radius:12px;border:1px solid var(--line);padding:12px;line-height:1.55;overflow-wrap:anywhere}
+.agseries summary strong{color:var(--ink);display:block}
+.agseries .gigs{grid-template-columns:minmax(0,1fr);margin:8px 0 0}
 .agperiod h3{margin:8px 0 0;font-size:17px}
 .agperiod h3:first-letter{text-transform:uppercase}
 #agList .agrow{position:relative;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr;min-width:0;align-items:start;overflow-wrap:anywhere}
