@@ -196,7 +196,10 @@ func (s *Store) SignIn(ctx context.Context, acct int64, old string) (string, err
 	var ws int64
 	tx.QueryRowContext(ctx, `SELECT coalesce((SELECT s.last_ws FROM sessions s JOIN members m ON m.workspace_id = s.last_ws AND m.account_id = s.account_id AND m.removed_at IS NULL
 		WHERE s.account_id = ?1 ORDER BY s.last_seen_at DESC LIMIT 1), (SELECT workspace_id FROM members WHERE account_id = ?1 AND removed_at IS NULL ORDER BY id LIMIT 1), 0)`, acct).Scan(&ws)
-	if ws == 0 {
+	// An account in no band that was ever let in (its Muzikantkaart, own
+	// recordings: HasHome) signs in to an empty home: the account itself is
+	// what the person gets back. One that only ever waited has nothing.
+	if ws == 0 && !s.HasHome(ctx, acct) {
 		return "", ErrNoMember
 	}
 	if old != "" {
@@ -424,6 +427,8 @@ type Alert struct {
 	Seen    bool         `json:"seen"`
 	Mine    bool         `json:"mine,omitempty"` // this device caused it
 	Reclaim *ReclaimInfo `json:"reclaim,omitempty"`
+	// recover_*: an admin return code for this account (recover.go).
+	Recovery *RecoveryInfo `json:"recovery,omitempty"`
 	// memoriam: two lids marked the person in memoriam (memoriam.go).
 	Memoriam *MemoriamAlert `json:"memoriam,omitempty"`
 }
@@ -438,6 +443,12 @@ type Alert struct {
 //   reclaim_done     the reclaim finished (old account: you lost that band; new: you got it)
 //   reclaim_stopped  a reclaim that concerned you was stopped
 //   memoriam         lids of a band marked you in memoriam (detail: the mark's id; can undo for 30 days)
+//   recover_admin    (an admin) another admin made a return code (detail: the line)
+//   recover_target   a return code for this account was redeemed; the fold follows the wait (can stop with a credential)
+//   recover_new      you redeemed a return code; your account comes back after the wait
+//   recover_done     the wait is over: the new account was folded into this one
+//   recover_stopped  a return code that concerned you was stopped
+//   second_way_gig   the evening before your first gig, without a second way in
 
 // AddAlert records a notice for acct; ref is the causing device's session ref.
 func (s *Store) AddAlert(ctx context.Context, q queryer, acct int64, kind, detail string, reclaim int64, ref string) error {
@@ -478,6 +489,14 @@ func (s *Store) Alerts(ctx context.Context, acct int64, token string) ([]Alert, 
 			if info, err := s.reclaimFor(ctx, acct, x.rc, x.a.Kind); err == nil {
 				x.a.Reclaim = &info
 			}
+		}
+		if strings.HasPrefix(x.a.Kind, "recover_") && x.a.Kind != "recover_admin" {
+			var id int64
+			fmt.Sscan(x.a.Detail, &id)
+			if info, ok := s.recoveryFor(ctx, acct, id); ok {
+				x.a.Recovery = &info
+			}
+			x.a.Detail = ""
 		}
 		if x.a.Kind == "memoriam" {
 			x.a.Memoriam = s.memoriamAlert(ctx, acct, x.a.Detail)

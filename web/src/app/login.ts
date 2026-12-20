@@ -15,7 +15,7 @@ import { codePath } from './links.ts';
 import { qrSvg } from './qr.ts';
 import { askDialog } from './bands.ts';
 import { getAssertion, autofillHere } from './passkey.ts';
-import { serverPasskeys, forgot, when, type Reclaim } from './security.ts';
+import { serverPasskeys, forgot, when, type Reclaim, type Recovery } from './security.ts';
 import { requestLink } from './aanvraag.ts';
 import { policyLinks } from './datarights.ts';
 import { t, tn, fmtTime } from './i18n.ts';
@@ -225,18 +225,20 @@ async function passwordLogin() {
 
 // ---------- reclaim: the person's new device waits 72 hours ----------
 const RK = 'akkoord.reclaim';
-interface Wait { ticket: string; band?: string; member?: string; due?: number }
+// kind 'account': an admin's return code (the whole account, store/recover.go).
+interface Wait { ticket: string; band?: string; member?: string; due?: number; kind?: 'account'; name?: string }
 const waiting = (): Wait | null => { try { return JSON.parse(localStorage.getItem(RK) ?? 'null') } catch { return null } };
 function forgetReclaim() { try { localStorage.removeItem(RK) } catch { /* storage off */ } }
 
 async function redeem(code: string) {
-  const r = await api<{ ticket: string; reclaim: Reclaim }>('POST', '/api/reclaim/redeem', { code });
+  const r = await api<{ ticket: string; reclaim?: Reclaim; recovery?: Recovery }>('POST', '/api/reclaim/redeem', { code });
   if (!r.ok) {
     say(t(r.status === 429 ? 'common.tooMany' : r.j?.self ? 'login.reclaimSelf' : r.j?.member ? 'login.reclaimMember' : 'login.reclaimBad'));
     mascot('shake');
     return;
   }
-  const w: Wait = { ticket: r.j.ticket, band: r.j.reclaim.band, member: r.j.reclaim.member_name, due: r.j.reclaim.due };
+  const w: Wait = r.j.recovery ? { ticket: r.j.ticket, kind: 'account', name: r.j.recovery.account_name, due: r.j.recovery.due }
+    : { ticket: r.j.ticket, band: r.j.reclaim!.band, member: r.j.reclaim!.member_name, due: r.j.reclaim!.due };
   try { localStorage.setItem(RK, JSON.stringify(w)) } catch { /* the page shows it once */ }
   showForm = false;
   drawWait(w);
@@ -246,6 +248,20 @@ let waitTimer = 0;
 function drawWait(w = waiting()) {
   if (!w) { drawForm(); return }
   stopAutofill();
+  if (w.kind === 'account') {
+    $('loginCard').innerHTML = `<div class="lc" id="reclaimWait" data-kind="account">
+    <h2 id="loginH">${icon('key')} Je account komt terug</h2>
+    <p>Met de terugzetcode van de beheerder komt je account${w.name ? ' (' + esc(w.name) + ')' : ''} naar dit apparaat, met al je bands, je Muzikantkaart en je opnames. Om misbruik te voorkomen wacht dat 72 uur:</p>
+    <p class="due" id="reclaimDue">${w.due ? esc(when(w.due)) : t('login.waitIn72')}</p>
+    <p class="small">In die tijd krijgen al je oude apparaten en je bevestigde e-mailadres een melding. Alleen iemand met je passkey, wachtwoord of herstelcode kan het stoppen.</p>
+    <p class="small">Daarna zijn je oude apparaten uitgelogd en werken je oude passkeys, wachtwoord en herstelcode niet meer. Maak dan meteen een nieuwe.</p>
+    <p class="small">${t('login.waitLeave')}</p>
+    <div id="loginMsg" role="alert"></div>
+    <div class="alt"><button type="button" data-l="form">${t('login.otherWay')}</button><button type="button" data-l="forget">${t('login.forget')}</button></div>
+  </div>`;
+    pollWait();
+    return;
+  }
   const band = esc(w.band ?? t('login.yourBand')), who = esc(w.member ?? '');
   $('loginCard').innerHTML = `<div class="lc" id="reclaimWait">
     <h2 id="loginH">${icon('users')} ${t('login.waitTitle', { band })}</h2>
@@ -264,16 +280,17 @@ async function pollWait() {
   clearTimeout(waitTimer);
   const w = waiting();
   if (!w || app.me || !document.getElementById('reclaimWait')) return;
-  const r = await api<Reclaim>('POST', '/api/reclaim/status', { ticket: w.ticket }, true);
-  if (r.status === 404) { forgetReclaim(); drawForm(); say(t('login.reclaimGone')); return }
+  const kind = w.kind === 'account' ? 'recover' : 'reclaim';
+  const r = await api<Reclaim>('POST', `/api/${kind}/status`, { ticket: w.ticket }, true);
+  if (r.status === 404) { forgetReclaim(); drawForm(); say(w.kind === 'account' ? 'Het terugzetten is gestopt of verlopen. Vraag de beheerder om hulp als je je toegang echt kwijt bent.' : t('login.reclaimGone')); return }
   if (r.ok && r.j.state === 'done') {
-    const c = await api<Me>('POST', '/api/reclaim/claim', { ticket: w.ticket });
+    const c = await api<Me>('POST', `/api/${kind}/claim`, { ticket: w.ticket });
     forgetReclaim();
     if (c.ok) { signedIn(c.j); return }
   }
   if (r.ok && (r.j.state === 'cancelled' || r.j.state === 'expired')) {
     forgetReclaim(); drawForm();
-    say(r.j.ended_by ? t('login.reclaimStoppedBy', { name: r.j.ended_by }) : t('login.reclaimStopped'));
+    say(w.kind === 'account' ? 'Het terugzetten is gestopt. Je hebt geen toegang gekregen.' : r.j.ended_by ? t('login.reclaimStoppedBy', { name: r.j.ended_by }) : t('login.reclaimStopped'));
     return;
   }
   if (r.ok && r.j.due) { const d = document.getElementById('reclaimDue'); if (d) d.textContent = when(r.j.due) }

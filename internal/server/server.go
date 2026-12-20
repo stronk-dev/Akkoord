@@ -438,6 +438,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.publicRoutes(mux, proxy)
 	s.credentialRoutes(mux, limits)
 	s.reclaimRoutes(mux, limits)
+	s.recoverRoutes(mux, limits)
 	s.adminRoutes(mux, limits)
 	s.aboutRoutes(mux)
 	s.trustRoutes(mux)

@@ -9,17 +9,26 @@ import { $, api, app, esc, on, toast, nav, uid, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { createPasskey, getAssertion, passkeysHere, deviceName } from './passkey.ts';
+import { openSecondWay } from './secondway.ts';
 
 export interface Passkey { id: number; name: string; synced: boolean; created: number; last_used?: number }
-export interface Acc { recovery: boolean; username?: string; password?: number; passkeys: Passkey[]; fresh?: number; first?: boolean }
+export interface Acc { recovery: boolean; username?: string; password?: number; passkeys: Passkey[]; fresh?: number; first?: boolean; second_way?: SecondWay; recovering?: boolean }
 export interface Reclaim {
   id: number; state: string; side: 'lid' | 'old' | 'new' | 'peer'; band?: string; band_slug?: string; member?: number; member_name: string;
   started_by?: string; approvals?: { name: string; at: number }[]; need?: number; created: number; code_until?: number; redeemed?: number; due?: number;
-  ended?: number; ended_by?: string; ended_how?: string; can_cancel?: boolean; can_approve?: boolean; can_code?: boolean; code?: string;
+  ended?: number; ended_by?: string; ended_how?: string; can_cancel?: boolean; can_approve?: boolean; can_code?: boolean; code?: string; asked?: boolean;
 }
+/** An admin's return code for an account (store/recover.go), as one reader sees it. */
+export interface Recovery {
+  id: number; state: string; side: 'admin' | 'old' | 'new'; account?: number; account_name?: string; made_by?: string; note?: string;
+  created: number; code_until?: number; redeemed?: number; due?: number; ended?: number; ended_by?: string; ended_how?: string;
+  can_stop?: boolean; credential?: boolean; code?: string;
+}
+/** How the person gets in when this device is lost (store.SecondWay). */
+export interface SecondWay { ok: boolean; synced: boolean; password: boolean; mail: boolean; devices: number }
 /** In memoriam (DESIGN §10.2d): two lids marked this person; undoable until `until` (unix s). */
 interface Memoriam { id: number; band: string; until: number; active: boolean }
-interface Alert { id: number; kind: string; detail?: string; at: number; seen: boolean; mine?: boolean; reclaim?: Reclaim; memoriam?: Memoriam }
+interface Alert { id: number; kind: string; detail?: string; at: number; seen: boolean; mine?: boolean; reclaim?: Reclaim; memoriam?: Memoriam; recovery?: Recovery }
 
 export const when = (s: number) => new Date(s * 1000).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const day = (s: number) => new Date(s * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -34,7 +43,7 @@ export async function serverPasskeys() {
 // ---------- re-auth ----------
 
 /** Ask the person to prove it is them (passkey, password or phrase). True when done. */
-export async function reauth(acc?: Acc): Promise<boolean> {
+export async function reauth(acc?: Acc, why = 'Inloggegevens wijzigen mag alleen kort na het inloggen.'): Promise<boolean> {
   if (!acc) { const r = await api<Acc>('GET', '/api/account'); if (!r.ok) return false; acc = r.j }
   const pk = acc.passkeys.length > 0 && await serverPasskeys();
   const back = document.activeElement as HTMLElement | null;
@@ -42,7 +51,7 @@ export async function reauth(acc?: Acc): Promise<boolean> {
     const d = document.createElement('dialog'), id = 'dlg' + uid();
     d.className = 'dlg'; d.id = 'reauthDlg'; d.setAttribute('aria-labelledby', id);
     d.innerHTML = `<form method="dialog"><h2 id="${id}">${icon('lock')}<span>Bevestig dat jij het bent</span></h2>
-      <p class="small">Inloggegevens wijzigen mag alleen kort na het inloggen. Bevestig met ${[pk && 'een passkey', acc!.password && 'je wachtwoord', 'je herstelcode'].filter(Boolean).join(' of ')}.</p>
+      <p class="small">${esc(why)} Bevestig met ${[pk && 'een passkey', acc!.password && 'je wachtwoord', 'je herstelcode'].filter(Boolean).join(' of ')}.</p>
       ${pk ? `<button type="button" class="pri" data-r="pk">${icon('key')} Met passkey bevestigen</button>` : ''}
       ${acc!.password ? `<label class="dlgf"><span>Huidig wachtwoord</span><input name="pw" type="password" autocomplete="current-password" maxlength="256"></label>` : ''}
       <details${acc!.password ? '' : ' open'}><summary class="small">Met herstelcode</summary><label class="dlgf"><span>Je 12 woorden</span><input name="ph" type="password" autocomplete="off" maxlength="256"></label>
@@ -88,10 +97,10 @@ async function changing<T>(acc: Acc, call: () => Promise<ApiRes<T>>): Promise<Ap
 // ---------- Ik → Account: passkeys and password ----------
 
 let acc: Acc | null = null;
-export const FORGOT = 'Er is geen e-mail, dus een vergeten wachtwoord kan niemand herstellen. Kom dan binnen met een passkey, je herstelcode, een ander ingelogd apparaat of via je band (terugkoppelen).';
+export const FORGOT = 'Er is geen e-mail, dus een vergeten wachtwoord kan niemand herstellen. Kom dan binnen met een passkey, je herstelcode, een ander ingelogd apparaat, of als laatste met een terugzetcode van de beheerder.';
 /** The forgotten-password line: with recovery by e-mail on this server, that way first. */
 export const forgot = (none = FORGOT) => methods?.mail_recovery
-  ? 'Kom binnen via je e-mail (Account herstellen → Via e-mail), met een passkey, je herstelcode, een ander ingelogd apparaat of via je band (terugkoppelen).'
+  ? 'Kom binnen via je e-mail (Account herstellen → Via e-mail), met een passkey, je herstelcode, een ander ingelogd apparaat, of als laatste met een terugzetcode van de beheerder.'
   : none;
 
 /** account.ts calls this with /api/account. */
@@ -102,9 +111,9 @@ export async function drawSignin(a: Acc) {
   const box = document.getElementById('aSignin'); // after the await: the page may have been redrawn
   if (!box) return;
   const keys = a.passkeys.map(p => `<div class="grant" data-pk="${p.id}"><div><b>${icon('key')} ${esc(p.name || 'Passkey')}</b>
-      <span class="small">Toegevoegd ${day(p.created)}${p.synced ? ' · gesynchroniseerd' : ''} · ${p.last_used ? 'laatst gebruikt ' + esc(when(p.last_used)) : 'nog niet gebruikt'}</span></div>
+      <span class="small">Toegevoegd ${day(p.created)}${p.synced ? ' · gesynchroniseerd, ook op je nieuwe telefoon' : ' · alleen op dit apparaat'} · ${p.last_used ? 'laatst gebruikt ' + esc(when(p.last_used)) : 'nog niet gebruikt'}</span></div>
       <button class="sm" data-pkrm="${p.id}" aria-label="Passkey ${esc(p.name)} verwijderen">Verwijderen</button></div>`).join('');
-  const html = `<p class="small">Telefoon kwijt of een nieuwe computer? Dan kom je terug in je account, met al je bands, met een passkey, je gebruikersnaam en wachtwoord, je herstelcode of een ander ingelogd apparaat. Lukt geen van die, dan kunnen de leden van een band alleen je plek in die band terugkoppelen.</p>
+  const html = `<p class="small">Telefoon kwijt of een nieuwe computer? Dan kom je terug in je account, met al je bands, met een passkey die meegaat naar je nieuwe telefoon, je gebruikersnaam en wachtwoord, je bevestigde e-mailadres, je herstelcode of een ander ingelogd apparaat. Lukt geen van die, dan kan de beheerder van de server een terugzetcode maken (daarna 72 uur wachten). Een band zet alleen je plek in die band over, nooit je account.</p>
     <div class="accountBox" id="pkBox"><b>Passkeys</b>
       <span class="small">${pk ? 'Een passkey bewaart je apparaat of wachtwoordmanager; inloggen gaat met je vingerafdruk, gezicht of pincode. Voeg er alleen een toe op een apparaat dat van jou is.' : 'Deze browser of server kan (nog) geen passkeys.'}</span>
       <div id="pkList">${keys || '<span class="small">Nog geen passkey.</span>'}</div>
@@ -128,20 +137,30 @@ async function refresh() {
   if (r.ok) { const box = document.getElementById('aSignin'); if (box) delete box.dataset.html; drawSignin(r.j) }
 }
 
+/** Add a passkey on this device (re-auth first when needed). The new
+ *  account state, or null when nothing was added (a toast said why). */
+export async function makePasskey(a?: Acc): Promise<Acc | null> {
+  if (!a) { const r = await api<Acc>('GET', '/api/account'); if (!r.ok) return null; a = r.j }
+  const o = await changing(a, () => api('POST', '/api/passkeys/options'));
+  if (!o) return null;
+  if (o.status === 409 && (o.j as any)?.recovering) { toast('Er loopt een terugzetcode voor dit account: tot die klaar of gestopt is, kun je geen inlogmanier toevoegen.', 8000, 'shake'); return null }
+  if (!o.ok) { toast('Passkey toevoegen lukt nu niet.', 5000, 'shake'); return null }
+  let made;
+  try { made = await createPasskey(o.j) } catch { toast('Geen passkey gemaakt.'); return null }
+  const r = await api<Acc>('POST', '/api/passkeys', { name: deviceName(), ...made });
+  if (r.status === 409) { toast('Deze passkey staat er al.'); return null }
+  if (!r.ok) { toast('De passkey is niet geaccepteerd.', 5000, 'shake'); return null }
+  return r.j;
+}
+
 async function addPasskey(b: HTMLButtonElement) {
   if (!acc) return;
   b.disabled = true;
   try {
-    const o = await changing(acc, () => api('POST', '/api/passkeys/options'));
-    if (!o) return;
-    if (!o.ok) { toast('Passkey toevoegen lukt nu niet.', 5000, 'shake'); return }
-    let made;
-    try { made = await createPasskey(o.j) } catch { toast('Geen passkey gemaakt.'); return }
-    const r = await api<Acc>('POST', '/api/passkeys', { name: deviceName(), ...made });
-    if (r.status === 409) { toast('Deze passkey staat er al.'); return }
-    if (!r.ok) { toast('De passkey is niet geaccepteerd.', 5000, 'shake'); return }
+    const r = await makePasskey(acc);
+    if (!r) return;
     toast('Passkey toegevoegd. Je andere apparaten krijgen een melding.', 5000, 'nod');
-    acc = r.j; refresh();
+    acc = r; refresh();
   } finally { b.disabled = false }
 }
 
@@ -161,6 +180,7 @@ async function savePassword(f: HTMLFormElement) {
   const had = !!acc.password;
   const r = await changing(acc, () => api<any>('PUT', '/api/account/password', { username: user, password: pw }));
   if (!r) return;
+  if (r.status === 409 && r.j?.recovering) { msg('Er loopt een terugzetcode voor dit account: tot die klaar of gestopt is, kun je geen inlogmanier toevoegen.'); return }
   if (!r.ok) {
     msg(r.j?.taken ? 'Die gebruikersnaam is al in gebruik.' : r.j?.username ? 'Een gebruikersnaam heeft 3 tot 32 letters, cijfers, punt, streep of liggend streepje.'
       : r.j?.password ? 'Kies een wachtwoord van minstens 10 tekens, dat niet je gebruikersnaam is.' : 'Opslaan lukte niet.');
@@ -190,6 +210,7 @@ export function signinClick(b: HTMLButtonElement): boolean {
   }
   if (b.dataset.b === 'pwRm') { removePassword(); return true }
   if (b.dataset.stop) { stopReclaim(+b.dataset.stop, b); return true }
+  if (b.dataset.stopRecovery) { stopRecovery(+b.dataset.stopRecovery, b); return true }
   return false;
 }
 export function signinSubmit(f: HTMLFormElement): boolean {
@@ -218,11 +239,21 @@ function alertText(a: Alert): string {
     case 'reclaim_peer': return r?.state === 'waiting'
       ? `In een andere band wordt de plek van <b>${who}</b> overgezet naar een nieuw account (${due}), omdat ${who} de toegang kwijt zou zijn. Klopt dat niet, stop het dan. Jullie band verandert er niet door.`
       : `Het overzetten van ${who} in een andere band ${r?.state === 'done' ? 'is gebeurd' : 'is gestopt'}.`;
-    case 'reclaim_ask': return `${esc(r?.started_by ?? 'Een lid')} wil ${who} terugkoppelen aan een nieuw account. Kijk in Band → Leden.`;
+    case 'reclaim_ask': return r?.asked
+      ? `${who} vraagt de plek in <b>${band}</b> terug, vanaf het account waar een andere band de plek van ${who} al naartoe zette. Klopt dat? Keur het goed in Band → Leden; daarna wacht het 72 uur.`
+      : `${esc(r?.started_by ?? 'Een lid')} wil ${who} terugkoppelen aan een nieuw account. Kijk in Band → Leden.`;
     case 'reclaim_wait': return `${who} heeft de terugkoppelcode gebruikt. ${due ? 'Op ' + due + ' gaat de plek over.' : ''}`;
     case 'reclaim_new': return `Je hebt de terugkoppelcode gebruikt. ${due ? 'Op ' + due + ' ' : 'Na 72 uur '}krijg je je plek in <b>${band}</b> terug als ${who}.`;
     case 'reclaim_done': return r?.side === 'old' ? `Je plek in <b>${band}</b> (${who}) is overgezet naar een nieuw account. Je andere bands en de rest van je account blijven hier.`
-      : r?.side === 'new' ? `Welkom terug in <b>${band}</b> als ${who}.` : `${who} is overgezet naar een nieuw account.`;
+      : r?.side === 'new' ? `Welkom terug in <b>${band}</b> als ${who}. Zat je oude account ook in andere bands? Elke band beslist zelf: vraag je plek terug op de pagina Band.` : `${who} is overgezet naar een nieuw account.`;
+    case 'recover_admin': return `${esc(a.detail)} Je ziet het onder Beheer → Accounts → Terugzetcodes en kunt het daar stoppen.`;
+    case 'recover_target': { const x = a.recovery; return x?.state === 'waiting'
+      ? `Iemand heeft een <b>terugzetcode van de beheerder</b> gebruikt voor dit account. ${x.due ? 'Op ' + esc(when(x.due)) : 'Na 72 uur'} wordt dat nieuwe account met dit account samengevoegd en worden alle apparaten, passkeys, het wachtwoord en de herstelcode van dit account gewist. ${x.credential ? 'Was jij dit niet? Stop het: je bevestigt met je passkey, wachtwoord of herstelcode.' : 'Dit account heeft geen passkey, wachtwoord of herstelcode om het mee te stoppen: neem contact op met de beheerder als jij dit niet was.'}`
+      : `De terugzetcode voor dit account ${x?.state === 'done' ? 'is gebruikt: het account is teruggezet' : 'is gestopt'}.` }
+    case 'recover_new': { const x = a.recovery; return `Je hebt de terugzetcode gebruikt. ${x?.due ? 'Op ' + esc(when(x.due)) : 'Na 72 uur'} krijg je je account${x?.account_name ? ' (' + esc(x.account_name) + ')' : ''} terug, met al je bands. Het oude account krijgt een melding en kan het alleen stoppen met een passkey, wachtwoord of herstelcode.` }
+    case 'recover_done': return 'Je account is teruggezet. De oude apparaten zijn uitgelogd en de oude passkeys, het wachtwoord en de herstelcode werken niet meer. Zorg nu voor een tweede manier om in te loggen.';
+    case 'recover_stopped': return `De terugzetcode is gestopt${a.recovery?.ended_how === 'admin' ? ' door de beheerder' : a.recovery?.ended_how === 'old_account' ? ' vanaf het account zelf' : ''}.`;
+    case 'second_way_gig': return `Morgen speel je met <b>${esc(a.detail || 'je band')}</b>. Raak je je telefoon kwijt, kom je er dan nog in? Regel nu een tweede manier: een passkey die meegaat naar je nieuwe telefoon, je e-mailadres of je herstelcode.`;
     case 'admin_granted': return `Je account is nu <b>beheerder van deze server</b> (door ${esc(a.detail)}). Was jij dit niet? Vraag een andere beheerder het in te trekken en log onbekende apparaten uit.`;
     case 'admin_revoked': return `Je account is geen beheerder van deze server meer (door ${esc(a.detail)}).`;
     case 'admin_changed': return `Beheer van deze server: ${esc(a.detail)}.`;
@@ -243,9 +274,15 @@ function alertText(a: Alert): string {
 }
 
 const stoppable = (a: Alert) => !!a.reclaim?.can_cancel && a.reclaim.state === 'waiting' && (a.kind === 'reclaim_target' || a.kind === 'reclaim_peer')
-  || a.kind === 'memoriam' && !!a.memoriam?.active;
+  || a.kind === 'memoriam' && !!a.memoriam?.active
+  || a.kind === 'recover_target' && !!a.recovery?.can_stop;
 
-function stopLabel(a: Alert) { return a.kind === 'memoriam' ? 'Klopt niet, terugdraaien' : a.kind === 'reclaim_target' ? 'Dit ben ik niet, stoppen' : 'Klopt niet, stoppen' }
+function stopLabel(a: Alert) { return a.kind === 'memoriam' ? 'Klopt niet, terugdraaien' : a.kind === 'reclaim_target' || a.kind === 'recover_target' ? 'Dit ben ik niet, stoppen' : 'Klopt niet, stoppen' }
+function stopButton(a: Alert, cls = '') {
+  return a.memoriam ? `<button class="${cls}danger" data-undo-memoriam="${a.memoriam.id}">${stopLabel(a)}</button>`
+    : a.recovery ? `<button class="${cls}danger" data-stop-recovery="${a.recovery.id}">${stopLabel(a)}</button>`
+    : `<button class="${cls}danger" data-stop="${a.reclaim!.id}">${stopLabel(a)}</button>`;
+}
 
 async function loadAlerts() {
   if (!app.me) { alerts = []; drawBanner(); return }
@@ -275,6 +312,8 @@ function drawBanner() {
       if (!b) return;
       if (b.dataset.stop) { stopReclaim(+b.dataset.stop, b); return }
       if (b.dataset.undoMemoriam) { undoMemoriam(+b.dataset.undoMemoriam, b); return }
+      if (b.dataset.stopRecovery) { stopRecovery(+b.dataset.stopRecovery, b); return }
+      if (b.dataset.secondWay) { const ids = (b.dataset.seen ?? '').split(',').filter(Boolean).map(Number); for (const id of ids) hidden.add(id); api('POST', '/api/account/alerts/seen', { ids }, true); drawBanner(); void openSecondWay('gig'); return }
       const ids = (b.dataset.seen ?? '').split(',').filter(Boolean).map(Number);
       if (ids.length) { for (const id of ids) hidden.add(id); api('POST', '/api/account/alerts/seen', { ids }, true); drawBanner() }
       if (b.dataset.go) nav(b.dataset.go);
@@ -287,7 +326,10 @@ function drawBanner() {
   const same = alerts.filter(x => x.reclaim && x.reclaim.id === a.reclaim?.id).map(x => x.id);
   const mine = [...new Set([a.id, ...same])].join(',');
   el.innerHTML = `<div class="secA${stop ? ' urgent' : ''}" data-alert="${a.id}" data-kind="${a.kind}">${icon(stop || a.kind === 'mod_action' ? 'warn' : a.kind === 'contact_request' ? 'chat' : 'lock')}<p>${alertText(a)}</p>
-    <div class="row">${stop && a.memoriam ? `<button class="danger" data-undo-memoriam="${a.memoriam.id}">${stopLabel(a)}</button>` : stop ? `<button class="danger" data-stop="${a.reclaim!.id}">${stopLabel(a)}</button>` : ''}
+    <div class="row">${stop ? stopButton(a) : ''}
+    ${a.kind === 'second_way_gig' ? `<button class="pri" data-second-way="1" data-seen="${mine}">Nu regelen</button>` : ''}
+    ${a.kind === 'recover_admin' ? `<button data-go="/beheer?tab=mensen" data-seen="${mine}">Naar Beheer</button>` : ''}
+    ${a.kind === 'reclaim_done' && a.reclaim?.side === 'new' ? `<button data-go="${a.reclaim.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band" data-seen="${mine}">Naar Band</button>` : ''}
     ${a.kind === 'reclaim_ask' ? `<button data-go="${a.reclaim?.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band/leden" data-seen="${mine}">Naar Leden</button>` : ''}
     ${a.kind === 'contact_request' ? `<button class="pri" data-go="/ik/privacy" data-seen="${mine}">Bekijken</button>` : ''}
     ${a.kind === 'mail_recovered' ? `<button class="pri" data-go="/ik/account" data-seen="${mine}">Mijn apparaten</button>` : ''}
@@ -311,7 +353,7 @@ function drawAlertList() {
   const box = document.getElementById('secList');
   if (!box) return;
   const html = alerts.length ? `<h3>Meldingen over je account</h3>` + alerts.map(a => `<div class="grant" data-alert="${a.id}"><div><span class="small">${esc(when(a.at))}${a.mine ? ' · dit apparaat' : ''}</span><p>${alertText(a)}</p></div>
-    ${stoppable(a) ? `<button class="sm danger" data-stop="${a.reclaim!.id}">${stopLabel(a)}</button>` : ''}</div>`).join('') : '';
+    ${stoppable(a) ? stopButton(a, 'sm ') : ''}</div>`).join('') : '';
   if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html }
 }
 
@@ -325,6 +367,20 @@ async function undoMemoriam(id: number, b: HTMLButtonElement) {
   b.disabled = false;
   if (!r.ok) { sessionStorage.removeItem('akkoord.hello'); toast(r.status === 409 ? 'De 30 dagen zijn voorbij. Vraag een lid van de band om je opnieuw uit te nodigen.' : 'Terugdraaien lukte niet. Probeer het opnieuw.', 7000, 'shake'); loadAlerts(); return }
   location.reload(); // your tier in that band changed
+}
+
+/** "Dit ben ik niet, stoppen" on an admin's return code: only with a passkey,
+ *  password or phrase, proved now (a phone in someone else's hands cannot). */
+async function stopRecovery(id: number, b: HTMLButtonElement) {
+  b.disabled = true;
+  let r = await api('POST', `/api/account/recoveries/${id}/stop`);
+  if (r.status === 403 && (r.j as any)?.reauth) {
+    if (!await reauth(undefined, 'Om de terugzetcode te stoppen, bevestig je dat jij het bent.')) { b.disabled = false; return }
+    r = await api('POST', `/api/account/recoveries/${id}/stop`);
+  }
+  b.disabled = false;
+  toast(r.ok ? 'Gestopt. Er verandert niets aan je account.' : r.status === 409 ? 'Dat was al afgerond of gestopt.' : r.status === 403 ? 'Stoppen lukt alleen met je passkey, wachtwoord of herstelcode.' : 'Stoppen lukte niet. Probeer het opnieuw.', 7000, r.ok ? 'nod' : 'shake');
+  loadAlerts();
 }
 
 async function stopReclaim(id: number, b: HTMLButtonElement) {

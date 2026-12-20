@@ -239,6 +239,7 @@ function welcome(me: Me) {
   // on Vandaag: for every tier the start page names the first things to do
   // (a newcomer's Begin hier, aanhang's gigs), UX §4ad.
   sessionStorage.setItem('akkoord.hello', t('invite.welcome', { band: me.workspace.name, name: me.name }));
+  sessionStorage.setItem('akkoord.joined', '1'); // bands.ts hello(): ask for a second way in
   if (me.workspace.slug) { location.assign('/b/' + me.workspace.slug + '/'); return }
   app.me = me; emit('me'); closeBanner(); history.replaceState(null, '', '/'); route(); hello();
 }

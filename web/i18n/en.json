@@ -81,7 +81,7 @@
   "login.waitBodyAs": "Your place in <b>{band}</b> as <b>{name}</b> is moving to this device. To prevent abuse this takes 72 hours:",
   "login.waitIn72": "in 72 hours",
   "login.waitNotice": "Meanwhile your old devices and the members of your other bands get a notice and can stop it. If it wasn't you, nothing happens.",
-  "login.waitWhat": "<b>What you get back:</b> only your membership of {band}: your name, roles, history, recordings and availability there. <b>Not:</b> your other bands, personal collections, settings, recovery code, passkeys and password. Those stay with your old account.",
+  "login.waitWhat": "<b>What you get back:</b> only your membership of {band}: your name, roles, history, recordings and availability there. <b>Not:</b> your other bands, personal collections, settings, recovery code, passkeys and password. Those stay with your old account. A band only moves its own seat: ask each of your other bands yourself afterwards (Band), and get the account itself back with your passkey, e-mail or recovery code.",
   "login.waitLeave": "Feel free to close this page: open Akkoord on this device after that time and you'll be signed in.",
   "login.otherWay": "Sign in another way",
   "login.forget": "Forget on this device",

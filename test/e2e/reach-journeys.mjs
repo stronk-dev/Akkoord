@@ -229,6 +229,11 @@ export const JOURNEYS = c => {
     // J39: a second account (a new invite after a lost phone) folds into this one with everything of both.
     J('lid-link-accounts', 'lid', 'rare', 'phone', 'Join my second account to this one (lost phone, came back with a new invite)', { home: 'Ik → Instellingen → Account → Accounts koppelen', act: true,
       steps: [...who, menu('Account'), tap('[data-unfold="link"]')], goal: '[data-b=linkUse]' }),
+    // K54: a second way in. Akkoord asks right after joining and the evening before the first gig
+    // (push and notice to /ik/account?tweede=1); the sheet's first way is the synced passkey.
+    J('lid-second-way', 'lid', 'rare', 'phone', 'My first gig is tomorrow: can I still get in if my phone is lost?', { home: 'The sheet "Kom je er ook in als je telefoon kwijt is?" (after joining, the evening before the first gig, Vandaag → Inloggen zonder dit apparaat)', act: true,
+      steps: [...who, menu('Account'), tap('[data-unfold="signin"]')], goal: '#aSignin, #secondWay .swway.first',
+      trigger: { kind: 'push (the evening before the first gig)', path: '/ik/account?tweede=1', steps: [] } }),
     J('lid-otherdevice', 'lid', 'rare', 'phone', 'Sign in on another device', { home: 'Ik → Instellingen → Apparaten', act: true,
       steps: inst('apparaten'), goal: '[data-b=dev]' }),
     J('lid-export', 'lid', 'rare', 'desk', 'Download my data', { home: 'Ik → Instellingen → Je gegevens', act: true,
@@ -527,6 +532,10 @@ export const JOURNEYS = c => {
     // ---------------- a new member (Kees, just joined as lid) ----------------
     J('new-first', 'nieuw', 'once', 'phone', 'First visit: what do I do first?', { home: 'Vandaag → Begin hier (the week-1 jobs), Voor jou (herstelcode, inloggen zonder dit apparaat)',
       steps: [], goal: '#jdBegin .trow' }),
+    // K54: stolen phone, back in tonight with a new invite: the earlier account comes back with
+    // its passkey, password, e-mail link, 12 words or the admin's code, and this one folds into it.
+    J('new-had-account', 'nieuw', 'once', 'phone', 'I already had an account (phone stolen, joined again with a new invite)', { home: 'Ik → Instellingen → Account → Ik had al een account (also in the sheet right after joining)', act: true,
+      steps: [...who, menu('Account'), tap('[data-row=return] [data-b=return]')], goal: '#returnDlg [data-rt=phrase]' }),
     J('new-roles', 'nieuw', 'once', 'phone', 'Choose my roles', { home: 'Vandaag → Begin hier → Kies je rollen', act: true,
       steps: [tap('#jdBegin a[data-kind=roles]')], alts: [[...ik, tap('.ovpic')]], goal: '[data-prole]' }),
     J('new-recovery', 'nieuw', 'once', 'phone', 'Save my recovery code', { home: 'Vandaag → Voor jou → Account', act: true,
@@ -601,6 +610,9 @@ export const JOURNEYS = c => {
     // report card, the backup strip, the machine cards, the plan picker, the mediator switch.
     J('adm-attention', 'admin', 'weekly', 'desk', 'Does the server need me?', { home: 'Beheer → Overzicht, first (a line on Vandaag)',
       steps: [tap('#admBtn')], goal: '#admAttention h3' }),
+    // K54: the last resort when someone has no way in at all: a return code, 72 hours, stoppable only with a credential.
+    J('adm-recover', 'admin', 'rare', 'desk', 'Someone has no way in at all: give a return code', { home: 'Beheer → Mensen → the account → Terugzetcode…', act: true,
+      steps: [tap('#admBtn'), ...admTab('mensen')], goal: '#admAccts [data-recover]' }),
     J('adm-requests', 'admin', 'monthly', 'desk', 'Approve a band request', { home: 'Beheer → Mensen → Bandaanvragen',
       steps: [tap('#admBtn'), tap('#admAttention [data-attn=requests]')], alts: [[tap('#admBtn'), ...admTab('mensen'), tap('[data-view=aanvragen]')]],
       goal: '#admReqs [data-req] [data-approve]' }),

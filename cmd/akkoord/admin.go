@@ -37,6 +37,14 @@ Long-unused accounts (Beheer → Mensen → Lang niet gebruikt; nothing goes on 
   inactive [-months N]          accounts unused for the threshold (or N months, 3–120), longest unused first
   delete-inactive -account N -confirm verwijderen
                                 delete one with Account verwijderen's defaults (refused if used within the threshold)
+Getting an account back (last resort; Beheer → Accounts → Terugzetcode, DESIGN §6.3):
+  recover -account N -note TEXT a single-use return code (24 h) for that account, shown once. The person types
+                                it in Inloggen on a new device; after 72 hours that new account folds into
+                                account N and N's devices and sign-in ways are wiped. N's devices and confirmed
+                                e-mail hear of it at once; only a passkey, password or phrase of N can stop it.
+                                -note: how you checked it is that person (audit log; no contact details)
+  recover                       open return codes, then the last that ended
+  recover -stop ID              stop one
 Bemiddeling (the mediated evening; a role separate from admin):
   mediator -account N [-off]    grant the Bemiddelaar role (-off: take it away)
 Switches (never sign-in, passkeys, passwords or reclaim):
@@ -166,6 +174,7 @@ func admin(args []string) error {
 	ref := fs.String("ref", "", "invite link ref")
 	rejectInv := fs.Bool("reject", false, "delete the held invite instead")
 	off := fs.Bool("off", false, "mediator: take the role away")
+	stop := fs.Int64("stop", 0, "recover: stop this return code")
 	from := fs.Int64("from", 0, "handover: the admin account that hands over")
 	readonlyDay := fs.String("readonly", "", "shutdown: every band read-only from this day (YYYY-MM-DD)")
 	finalDay := fs.String("final", "", "shutdown: the last day (YYYY-MM-DD); closed after it")
@@ -226,6 +235,36 @@ func admin(args []string) error {
 			return err
 		}
 		fmt.Printf("account %d (%s): %s\n", *acct, st.AccountName(ctx, *acct), map[bool]string{true: "admin", false: "no longer admin"}[cmd == "grant"])
+	case "recover":
+		switch {
+		case *stop != 0:
+			if _, err := st.AdminStopRecovery(ctx, a, *stop); err != nil {
+				return err
+			}
+			fmt.Printf("return code %d stopped\n", *stop)
+		case *acct != 0:
+			info, err := st.MakeRecovery(ctx, a, *acct, *note)
+			if errors.Is(err, store.ErrRecoverNote) {
+				return errors.New("pass -note: how you checked it is this person (no contact details)")
+			}
+			if errors.Is(err, store.ErrPending) {
+				return errors.New("a return code for this account is already open (akkoord admin recover; -stop ID first)")
+			}
+			if err != nil {
+				return err
+			}
+			fmt.Printf("return code for account %d (%s), valid until %s:\n\n  %s\n\nGive it to the person yourself. They type it in Inloggen on their new device; after 72 hours\nthat account folds into this one, unless the account stops it with a passkey, password or phrase.\n",
+				*acct, info.AccountName, day(info.CodeUntil), info.Code)
+		default:
+			rs, err := st.Recoveries(ctx)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintln(tw, "ID\tACCOUNT\tSTATE\tMADE BY\tCREATED\tDUE\tENDED")
+			for _, x := range rs {
+				fmt.Fprintf(tw, "%d\t%d %s\t%s\t%s\t%s\t%s\t%s %s\n", x.ID, x.Account, x.AccountName, x.State, x.MadeBy, day(x.Created), day(x.Due), day(x.Ended), x.EndedHow)
+			}
+		}
 	case "mediator":
 		if *acct == 0 {
 			return errors.New("pass -account N (find it with: akkoord admin list -q NAME)")

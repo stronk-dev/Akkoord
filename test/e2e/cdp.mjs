@@ -87,6 +87,10 @@ export async function page(BASE, opts = {}) {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   await send('Runtime.enable', {}, sessionId); await send('Page.enable', {}, sessionId);
+  // Right after joining, Akkoord asks once for a second way in (K54, secondway.ts) unless this
+  // device said "Later" lately. Scripts that test something else start as if it did;
+  // page(BASE, { secondWay: true }) gets the sheet (signin.mjs).
+  if (!opts.secondWay) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.getItem('akkoord.secondWayLater')||localStorage.setItem('akkoord.secondWayLater',String(Date.now()))}catch(e){}` }, sessionId);
   const p = {
     ctx: browserContextId,
     newTab: () => page(BASE, { browserContextId }),

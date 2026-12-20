@@ -151,6 +151,7 @@ async function drawStatus(root: HTMLElement, code: string) {
     if (!x.ok) { $('aqMsg').textContent = x.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'De startcode werkt niet (meer). Laad deze pagina opnieuw voor een nieuwe.'; mascot('shake'); return }
     keep('');
     sessionStorage.setItem('akkoord.hello', `Welkom in ${x.j.workspace.name}, ${x.j.name}! Nodig je bandleden uit onder Leden.`);
+    sessionStorage.setItem('akkoord.joined', '1');
     location.assign('/b/' + x.j.workspace.slug + '/band/leden');
   });
 }
