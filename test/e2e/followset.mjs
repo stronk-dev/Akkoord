@@ -511,8 +511,10 @@ try {
     await fingers(a,true);await fingers(t,true);
     await swipe(a,0.75,0.2);
     for(const [p,n] of devices)check(await p.until(`return stageP.textContent.startsWith('Stuk 3/')`),'the leader\'s swipe moves the '+n+' to chunk 3');
+    await a.ev("window.__clicks=[];addEventListener('click',e=>window.__clicks.push([e.target.className,e.clientX|0,e.defaultPrevented]),true);addEventListener('pointerdown',e=>window.__clicks.push(['pd',e.pointerType]),true)");
     await tapAt(a,0.08);
-    for(const [p,n] of devices)check(await p.until(`return stageP.textContent.startsWith('Stuk 2/')`),'the leader\'s tap on the left edge moves the '+n+' back to chunk 2');
+    for(const [p,n] of devices)check(await p.until(`return stageP.textContent.startsWith('Stuk 2/')`),'the leader\'s tap on the left edge moves the '+n+' back to chunk 2',
+      await a.ev("const e=document.elementFromPoint(innerWidth*0.08,innerHeight*0.55);return [stageP.textContent,e?.tagName,e?.className,e?.id,e?.closest('[id]')?.id,window.__clicks]"));
     await swipe(t,0.75,0.2);
     check(await t.until('return !stageNow.hidden')&&await status(t,'Volgt Lars'),'the tablet\'s swipe looks ahead and keeps following');
     check(await a.ev("return stageP.textContent.startsWith('Stuk 2/')")&&await b.ev("return stageP.textContent.startsWith('Stuk 2/')"),'a follower\'s swipe moves nobody else');
