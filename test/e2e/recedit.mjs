@@ -344,7 +344,10 @@ try {
     await B.size(width,height);
     await B.go(`/opnames/liedje/${song.id}`);
     if (!await B.until("return !!document.querySelector('.sr-t .sr-wave svg rect')",15000)) throw Error('Take waveform missing: '+await B.ev("return JSON.stringify(document.querySelector('#rSongPane')?.innerText.slice(0,320))"));
+    if (width === 1440) check(await B.ev(`const row=document.querySelector('${row}');return row.querySelector('.rl-play').getBoundingClientRect().right<=row.querySelector('.rs-ln').getBoundingClientRect().left`),'the jam title clears the play button beside a take');
     await B.click('.sr-t [data-rp]');
+    await B.until("return !document.querySelector('#recAudio').paused && document.querySelector('#recAudio').duration>10");
+    await B.ev("document.querySelector('#recAudio').currentTime=18");
     for (const theme of ['light','dark']) {
       await B.ev(`document.documentElement.dataset.theme='${theme}';document.querySelector('.sr-wave').scrollIntoView({block:'center',behavior:'instant'})`);
       await B.until("return document.querySelector('.sr-wave .sw-head:not([hidden])')?.offsetWidth");
@@ -357,7 +360,7 @@ try {
         const L=lum(getComputedStyle(bg).backgroundColor);
         const ratio=c=>(Math.max(L,lum(c))+.05)/(Math.min(L,lum(c))+.05);
         return [ratio(getComputedStyle(wave).fill),ratio(getComputedStyle(head).backgroundColor),head.offsetWidth,parseFloat(head.style.left)]`);
-      check(contrast.every((n,i)=>i===3?n>0:n>=3),`${width} ${theme}: waveform and moving playhead contrast at least 3:1`,contrast);
+      check(contrast.every((n,i)=>i===3?n>25&&n<85:n>=3),`${width} ${theme}: waveform and moving playhead contrast at least 3:1`,contrast);
       if(process.env.E2E_SHOTS)await B.shot(`${process.env.E2E_SHOTS}/jam-wave-${theme}-${width}.png`);
     }
   }
