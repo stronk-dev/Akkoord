@@ -19,7 +19,7 @@ export interface Card {
   comments?: number; by?: string; takes?: { id: number; title: string; subtitle?: string; duration: number; comments: number }[]; // a take's comment count; a sessie's takes
   media?: string[]; media_count?: number; night?: string; // a sessie: up to 4 thumbnails of the night's photos (only what the viewer may see)
   subtitle?: string; ctx?: TakeCtx; song_meta?: SongFacts; // a recording: its subtitle, context pills (band cards only) and its song's key facts
-  promo?: boolean; // a plein: the band's promo (one a week)
+  promo?: boolean; region?: string; cancelled?: boolean; // a plein: the band's promo (one a week); a gig card there shows the region, never the place, and says when it is off
   contact?: string; period?: string; body?: string; at?: number; until?: number; may_delete?: boolean; // vraag: a visitor's question from the public band page
 }
 
@@ -46,7 +46,7 @@ export function cardFacts(c: Card): string[] {
   switch (c.kind) {
     case 'song': return [c.artist, c.key ? `Toonsoort ${c.key}` : '', c.capo ? `Capo ${c.capo}` : '', c.tempo ? `${c.tempo} bpm` : '', c.status ? STATUS[c.status] ?? c.status : ''].filter(Boolean) as string[];
     case 'setlist': return [`${c.songs ?? 0} ${c.songs === 1 ? 'liedje' : 'liedjes'}`];
-    case 'event': return [c.day ? longDay(c.day) : '', c.start || c.part || '', c.place ?? ''].filter(Boolean);
+    case 'event': return [c.day ? longDay(c.day) : '', c.start || c.part || '', c.place ?? '', c.region ?? ''].filter(Boolean);
     case 'sessie': return [c.day ? shortDay(c.day) : '', `${c.takes?.length ?? 0} ${c.takes?.length === 1 ? 'take' : 'takes'}`, c.by ? `door ${c.by}` : ''].filter(Boolean);
     case 'vraag': return [c.period ? `Wanneer: ${c.period}` : '', c.at ? `binnen op ${shortDay(new Date(c.at).toISOString().slice(0, 10))}` : ''].filter(Boolean);
     case 'recording': return [c.take ? 'take' : '', c.day ? shortDay(c.day) : '', c.chapter ? `${clock(c.chapter.start)}–${clock(c.chapter.end)}` : c.duration ? clock(c.duration) : '', songFacts(c.song_meta)].filter(Boolean);
@@ -56,7 +56,7 @@ export function cardFacts(c: Card): string[] {
 /** A card, from what the server resolved for this viewer. */
 export function cardHtml(c: Card, conv: { scope: string }): string {
   if (c.gone) return `<div class="cvcard gone k-${c.kind}"><span class="cvci">${icon(KIND_ICON[c.kind] ?? 'card')}</span><div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind] ?? 'Kaart'}</span><span class="small">${c.unshared ? 'Niet meer gedeeld.' : 'Niet (meer) beschikbaar.'}</span></div></div>`;
-  const from = (c.band && (conv.scope === 'space' || conv.scope === 'plein') ? ` <span class="cvband">${esc(c.band)}</span>` : '') + (c.promo ? ' <span class="cvband cvpromo">promo</span>' : '');
+  const from = (c.band && (conv.scope === 'space' || conv.scope === 'plein') ? ` <span class="cvband">${esc(c.band)}</span>` : '') + (c.promo ? ' <span class="cvband cvpromo">promo</span>' : '') + (c.cancelled ? ' <span class="cvband cvoff">Gaat niet door</span>' : '');
   const name = c.kind === 'event' ? EVENT_KIND[c.event_kind ?? ''] ?? c.event_kind ?? 'Afspraak' : c.title || (c.kind === 'song' ? 'Naamloos' : KIND_LABEL[c.kind]);
   const sub = c.subtitle ? ` <span class="tsub">${esc(c.subtitle)}</span>` : '';
   const title = c.href ? `<a class="cvctitle" href="${esc(c.href)}">${esc(name)}${sub}</a>`
@@ -95,7 +95,7 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
       more = `<ol class="cvcl cvtakes">${(c.takes ?? []).map((t, i) => `<li><button type="button" class="lnk" data-a="cardtake" data-k="${i}" aria-label="${esc(t.title)} afspelen">${icon('play')}</button> <a href="/opnames/${t.id}">${esc(t.title || 'Take')}${t.subtitle ? ` <span class="tsub">${esc(t.subtitle)}</span>` : ''}</a> <span class="small">${clock(t.duration)}${t.comments ? ` · ${t.comments} ${t.comments === 1 ? 'opmerking' : 'opmerkingen'}` : ''}</span></li>`).join('')}</ol>${cardMediaHtml(c)}`;
       break;
   }
-  return `<div class="cvcard k-${c.kind}">${side}<div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind]}${from}</span>${title}
+  return `<div class="cvcard k-${c.kind}${c.cancelled ? ' off' : ''}">${side}<div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind]}${from}</span>${title}
     ${facts.length ? `<span class="cvcf">${facts.join('<i aria-hidden="true"> · </i>')}</span>` : ''}${more}</div></div>`;
 }
 

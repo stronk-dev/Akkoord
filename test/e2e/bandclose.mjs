@@ -164,14 +164,16 @@ try {
   await A.go(`/overleg/${dm}`);
   check(await A.until(`const t=document.querySelector('#vTalk .tkmain')?.textContent||'';return t.includes('zin om te jammen')&&t.includes('Graag, Carla')&&!!document.querySelector('.cvf textarea')`, 9000), 'she reads the 1-on-1, her own line included, and can write',
     await A.ev(`return (document.querySelector('#vTalk .tkmain')?.textContent||'').slice(0,300)`));
-  check(await A.ev(`return !document.querySelector('#vTalk .cvbar [data-a=reactpick]')`), 'no reacting without a band');
+  // She was let in, so her home stays in no band (U35): she reacts as herself.
+  check(await A.ev(`return !!document.querySelector('#vTalk .cvbar [data-a=reactpick]')`), 'reacting without a band, as herself (U35)');
   check(await A.ev(`const li=[...document.querySelectorAll('#vTalk li[data-c]')].find(l=>l.textContent.includes('Graag, Carla'));return !!li?.querySelector('[data-a=cedit]')`), 'her own line is hers: she can edit it');
   await A.type('.cvf textarea', 'Nog steeds hier, zonder band');
   await A.ev(`document.querySelector('.cvf').requestSubmit()`);
   check(await A.until(`return document.querySelector('#vTalk .tkmain')?.textContent.includes('Nog steeds hier')`, 9000), 'she writes in it');
   check(await C.until(`return (await (await fetch('/api/convs/${dm}/messages')).json()).messages.some(m=>m.body==='Nog steeds hier, zonder band'&&m.author_name==='Anna'&&!m.mine)`, 9000), 'Carla reads it, from Anna');
   await call(C, 'POST', `/api/convs/${dm}/messages`, { text: '@Anna fijn' });
-  check(await A.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='mention'&&n.conv===${dm})`, 9000), 'a mention reaches Anna\'s bell without a band');
+  // A 1-on-1 always notifies, as one 'dm' notice per conversation (K50), mention or not.
+  check(await A.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='dm'&&n.conv===${dm})`, 9000), 'a private message reaches Anna\'s bell without a band');
   await shot(A, 'bandless-gesprek-1440');
   await A.go('/ik');
   check(await A.until(`return document.body.dataset.ready==='1'`, 9000), 'Anna\'s app still opens');

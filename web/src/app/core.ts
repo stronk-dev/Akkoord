@@ -13,6 +13,8 @@ export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht' | 'oud-lid' | 'geen'
 export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[]; usual?: string[];
   account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier;
+  /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */
+  home?: boolean;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
   admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; /** A member's own Spotify link (spotify.ts), only while the admin offers it. */ spotify?: 'none' | 'linked' | 'expired'; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown'; note?: string; /** unix ms: the band is being closed and is deleted then (bandclose.ts) */ closes?: number } }
 
@@ -147,6 +149,7 @@ export interface Settings {
   grips: 'top' | 'sections' | 'off'; // where grip diagrams go on the sheet
   textSize: 'compact' | 'normal' | 'large' | 'xl';
   hideTabs: boolean;
+  hideSolos: boolean; // solo notes only: tab in a [Solo] section or under a Solo label (song/solo.ts)
   maxPages: number;
   columns: 'auto' | '1' | '2';
   // paper (Opmaak → Papier; paper.ts): follows the account, it is about my printer and binder
@@ -180,7 +183,7 @@ export interface Settings {
 // the settings that depend on the screen ("alleen op dit apparaat").
 const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: this device's settings)
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
-export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
+export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, maxPages: 2, columns: 'auto',
   paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', lang: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
 export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'embeds', 'ytHost', 'spDevice'];
@@ -274,6 +277,8 @@ export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
 export const tier = (): Tier => app.me?.tier ?? 'lid';
 /** Lid or invaller: sees the band's songs, setlists, rehearsals and practice. The server enforces it; this only keeps the UI from asking. */
 export const full = () => tier() === 'lid' || tier() === 'invaller';
+/** The home without a band only (UX §4q3): an oud-lid, or someone in no band who was ever let in. */
+export const homeOnly = () => tier() === 'oud-lid' || (tier() === 'geen' && !!app.me?.home);
 export const TIER_NAME: Record<Tier, string> = { lid: 'Lid', invaller: 'Invaller', aanhang: 'Aanhang', wacht: 'Wacht op goedkeuring', 'oud-lid': 'Oud-lid', geen: 'Geen band' };
 export const TIER_HINT: Record<Tier, string> = {
   lid: 'Volwaardig lid: ziet en doet alles, ook uitnodigen en goedkeuren.',

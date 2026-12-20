@@ -1,0 +1,150 @@
+package server
+
+// The server calls its admins (DESIGN §6.4; band leader's B2, 19 Dec 2026).
+// The operator opens Beheer about once a week. What cannot wait that long
+// reaches every admin as a notice in their bell, and from there by push and
+// e-mail as each admin chose (kind "beheer", Ik → Instellingen → Meldingen):
+//
+//   - a band request waits (a founder is waiting to start);
+//   - a member reported something;
+//   - no backup is set up (after a day), or the backup is stale;
+//   - a disk is more than 80% full;
+//   - a machine with a duty has been out of contact for machineOfflineNotice.
+//
+// One notice per condition until it is resolved (store.SyncOps): a second
+// request while the first waits adds nothing; once the queue is empty the
+// next request is news again. The conditions are the same as Overzicht's
+// attention list (attention, backupTruth).
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+const (
+	opsTick = 5 * time.Minute
+	// machineOfflineNotice: how long a machine with a duty may be out of
+	// contact before the admins hear of it (a restart or a short outage
+	// is no news; Overzicht shows it at once).
+	machineOfflineNotice = 6 * time.Hour
+	// backupNoneNotice: a new server gets a day before "no backup" is a
+	// notice. Overzicht lists it from the start.
+	backupNoneNotice = 24 * time.Hour
+)
+
+// opsConditions: the server conditions active now.
+func (s *server) opsConditions(ctx context.Context) ([]store.OpsCondition, error) {
+	counts, err := s.st.AdminCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []store.OpsCondition
+	if counts.Requests > 0 {
+		out = append(out, store.OpsCondition{Key: "requests", What: "requests", Count: counts.Requests})
+	}
+	if counts.Reports > 0 {
+		out = append(out, store.OpsCondition{Key: "reports", What: "reports", Count: counts.Reports})
+	}
+	switch s.backupTruth(ctx).need() {
+	case "none":
+		out = append(out, store.OpsCondition{Key: "backup_none", What: "backup_none", After: backupNoneNotice})
+	case "stale":
+		out = append(out, store.OpsCondition{Key: "backup_stale", What: "backup_stale"})
+	}
+	disks := s.fullDisks
+	if s.opsDisks != nil { // tests
+		disks = s.opsDisks
+	}
+	for _, d := range disks(ctx) {
+		out = append(out, store.OpsCondition{Key: "disk:" + d, What: "disk", Label: d})
+	}
+	now := s.now().Unix()
+	for _, m := range s.offlineMachines(ctx) {
+		// Out of contact since m.Since: the clock runs from then, not from
+		// when this server first noticed (after its own restart).
+		after := machineOfflineNotice - time.Duration(max(now-m.Since, 0))*time.Second
+		if m.Since == 0 {
+			after = machineOfflineNotice
+		}
+		out = append(out, store.OpsCondition{Key: "machine:" + m.ID, What: "machine", Label: m.Name, After: max(after, 0)})
+	}
+	return out, nil
+}
+
+// opsSweep checks the conditions once and tells the admins what is new.
+func (s *server) opsSweep(ctx context.Context) {
+	s.opsMu.Lock()
+	defer s.opsMu.Unlock()
+	conds, err := s.opsConditions(ctx)
+	if err != nil {
+		slog.Error("operator notices", "err", err)
+		return
+	}
+	told, admins, err := s.st.SyncOps(ctx, conds, s.now())
+	if err != nil {
+		slog.Error("operator notices", "err", err)
+		return
+	}
+	if len(told) > 0 {
+		for _, a := range admins {
+			s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "notices"})
+		}
+	}
+}
+
+// opsKick asks for a sweep soon (a request or a report came in, an admin
+// acted). Never blocks.
+func (s *server) opsKick() {
+	select {
+	case s.opsKickCh <- struct{}{}:
+	default:
+	}
+}
+
+// watchOps sweeps every opsTick and after each kick.
+func (s *server) watchOps() {
+	t := time.NewTicker(opsTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.streams.closing:
+			return
+		case <-t.C:
+		case <-s.opsKickCh:
+		}
+		s.opsSweep(contextBG())
+	}
+}
+
+var opsDisk = map[string]string{"db": "de database", "recordings": "de opnames", "media": "de foto's en video's"}
+
+// opsAlert words an operator notice (the bell, push and e-mail say the
+// same) and gives the place in Beheer that answers it.
+func opsAlert(what, label string, n int) (body, path string) {
+	switch what {
+	case "requests":
+		return plural(max(n, 1), "bandaanvraag wacht", "bandaanvragen wachten") + " op je besluit", "/beheer?tab=mensen&view=aanvragen&category=open"
+	case "reports":
+		return plural(max(n, 1), "melding wacht", "meldingen wachten") + " op beoordeling", "/beheer?tab=moderatie&view=meldingen&category=open"
+	case "backup_none":
+		return "Er is geen back-up ingesteld", "/beheer?tab=server&focus=admBackup"
+	case "backup_stale":
+		return "De back-up is te oud: kijk of hij nog draait", "/beheer?tab=server&focus=admBackup"
+	case "disk":
+		d := opsDisk[label]
+		if d == "" {
+			d = "een opslag"
+		}
+		return "De schijf van " + d + " is bijna vol", "/beheer?tab=server&focus=admDisk-" + label
+	case "machine":
+		name := label
+		if name == "" {
+			name = "Een machine"
+		}
+		return clip(name, 40) + " is offline", "/beheer?tab=machines&focus=admMachSummary"
+	}
+	return "", ""
+}

@@ -485,8 +485,8 @@ func TestStartDeadline(t *testing.T) {
 	}
 }
 
-// Straks marks a proposed rehearsal that still waits for your answer
-// ("voorstel · jij nog niet"); answering the day part clears it.
+// Straks marks an event that still needs your answer ("nog jouw antwoord",
+// the one rule: any state but geschrapt); answering the day part clears it.
 func TestStartNextWaits(t *testing.T) {
 	ts, st := setup(t)
 	een, _ := st.CreateWorkspace(context.Background(), "Een")
@@ -511,5 +511,16 @@ func TestStartNextWaits(t *testing.T) {
 	want(t, kees.do("PUT", "/api/planner/availability", map[string]string{"day": day, "part": "avond", "answer": "niet"}, nil), 204)
 	if e := next(); e.Waits {
 		t.Fatalf("answered proposal still waits: %+v", e)
+	}
+	// A confirmed gig asks too (not only a voorstel or optie).
+	var gig store.Event
+	soon := time.Now().AddDate(0, 0, 2).Format("2006-01-02")
+	want(t, anna.do("POST", "/api/planner/events", map[string]any{"day": soon, "part": "avond", "kind": "optreden", "state": "bevestigd"}, &gig), 201)
+	if e := next(); e.ID != gig.ID || !e.Waits {
+		t.Fatalf("unanswered confirmed gig = %+v, want waits", e)
+	}
+	want(t, anna.do("PUT", "/api/planner/events/"+itoa(gig.ID)+"/state", map[string]any{"state": "geschrapt", "rev": gig.Rev}, nil), 200)
+	if e := next(); e.ID == gig.ID && e.Waits {
+		t.Fatalf("a geschrapt gig still waits: %+v", e)
 	}
 }

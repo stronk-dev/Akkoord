@@ -270,11 +270,25 @@ async function fixture() {
   await call(people.Vera, 'PUT', '/api/planner/roles', { roles: ['drums'] });
   // Femke: a Muzikantkaart, then she leaves; the demo band was her only band.
   await call(people.Femke, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Femke', instruments: ['gitaar'], region: 'utrecht', genres: ['folk'] });
+  // On the invallerlijst too (before she leaves: her page reloads when the departure is done).
+  await call(people.Femke, 'PUT', '/api/me/invaller', { instruments: ['gitaar'], region: 'utrecht' });
   const dep = await must(people.Femke, 'POST', '/api/departures', {});
   await must(S, 'POST', `/api/departures/${dep.id}/finish`, { afscheid: true });
+  // On the invallerlijst; Bemiddelband (Marit, her only band) asks for a guitarist: Vandaag's Te doen (U35, nob-asked).
+  const kev = await call(M, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:30', place: 'De Kade' });
+  const kask = kev.j?.id ? await call(M, 'POST', `/api/planner/events/${kev.j.id}/invaller`, { instruments: ['gitaar'], region: 'utrecht' }) : null;
+  let fq = null; // her page may still be reloading after the departure
+  for (let i = 0; i < 10 && !fq; i++) { try { fq = await call(people.Femke, 'GET', '/api/invaller/vragen') } catch { await sleep(500) } }
+  check(kask?.status === 201 && (fq.j ?? []).length > 0, 'fixture: Bemiddelband asks Femke (no band) to stand in', { ev: kev.status, ask: kask?.status, askj: kask?.j, vragen: fq?.status, n: fq?.j?.length });
   // A recording she keeps without a band (ownership step 5; step 6 will move her own rounds there on departure).
   sql(`INSERT INTO recordings(workspace_id, owner_account, name, day, size, received, state, visibility, ext, mime)
     VALUES (NULL, ${acct('Femke')}, 'Eigen ronde thuis', '2026-11-20', 1000, 1000, 'draft', 'private', 'mp3', 'audio/mpeg')`);
+  // Last rehearsal's agenda: a note under Zomerregen · Refrein, carried to the next rehearsal with "Naar volgende repetitie" (U97b).
+  await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 0, items: [{ id: 'vk1', song: demo.ids.zomerregen, section: 'Refrein' }, { id: 'vk2', topic: 'Opener kiezen', done: true }] });
+  await must(S, 'POST', `/api/agenda/${demo.last}/notes`, { item: 'vk1', song: demo.ids.zomerregen, section: 'Refrein', text: 'brug te snel' });
+  await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 1, items: [{ id: 'vk1', song: demo.ids.zomerregen, section: 'Refrein', moved: demo.rehearsal }, { id: 'vk2', topic: 'Opener kiezen', done: true }, { id: 'k19b', topic: 'Setlijst voor de kade' }] });
+  // (K19: Setlijst voor de kade stays open, for Naar volgende repetitie.)
+  await must(S, 'PUT', `/api/agenda/${demo.rehearsal}`, { rev: 0, items: [{ id: 'vk3', song: demo.ids.zomerregen, section: 'Refrein', from: demo.last }] });
   // Something new to answer: a proposed rehearsal nobody answered yet.
   const prop = await must(S, 'POST', '/api/planner/events', { day: day(4), part: 'avond', kind: 'repetitie', state: 'voorstel', start: '19:30', place: 'Studio aan de gracht', setlist: demo.set });
   // Vera proposes a rehearsal of her own (an invaller may manage what she planned).
@@ -291,6 +305,10 @@ async function fixture() {
   admin('grant', '-account', acct('Noor'));
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht', audience: 'iedereen' });
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
+  // What waits for Noor (the operator's moments): a founder's band request and a member's report.
+  // The report wakes the server's check, which puts both in Noor's bell (opsnotices.go).
+  sql(`INSERT INTO band_requests(status_hash, name, band_name, note, created_at, expires_at) VALUES (randomblob(16), 'Lotte', 'De Nieuwe', 'Ik speel bas en wil een band beginnen.', unixepoch(), unixepoch()+14*86400)`);
+  await must(people.Jules, 'POST', '/api/reports', { kind: 'member', id: +id('Kees'), category: 'spam', note: 'Reclame in Algemeen' });
   // Marit mediates (the admin's switch in Beheer → Mensen).
   sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id=${acct('Marit')}`);
   // The public band page.

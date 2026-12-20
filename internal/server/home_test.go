@@ -313,9 +313,9 @@ func TestLeaveBand(t *testing.T) {
 	}
 	want(t, fan.do("GET", "/api/b/"+ws+"/me", nil, nil), 404)
 	want(t, fan.do("GET", "/api/b/"+ks+"/me", nil, nil), 200)
-	// Aanhang with no other band: out, still signed in with an empty home:
-	// Ik (account, settings, export, delete) and their own Gesprekken
-	// (with the bell), nothing else.
+	// Aanhang with no other band: out, still signed in: Ik (account,
+	// settings, export, delete), their own Gesprekken (with the bell), and,
+	// let in once, the whole home (ownership step 4); nothing of a band.
 	want(t, only.do("POST", "/api/band/leave", nil, &out), 200)
 	if !out.Bandless {
 		t.Fatal("no band left, but not bandless")
@@ -332,8 +332,11 @@ func TestLeaveBand(t *testing.T) {
 	for _, p := range []string{"/api/account", "/api/me/settings", "/api/bands", "/api/account/export", "/api/account/delete", "/api/gesprekken", "/api/notices"} {
 		want(t, only.do("GET", p, nil, nil), 200)
 	}
-	for _, p := range []string{"/api/songs", "/api/members", "/api/prikbord", "/api/muzikanten", "/api/b/" + ws + "/songs", "/api/convs?kind=channel"} {
+	for _, p := range []string{"/api/songs", "/api/members", "/api/b/" + ws + "/songs", "/api/convs?kind=channel"} {
 		want(t, only.do("GET", p, nil, nil), 403)
+	}
+	for _, p := range []string{"/api/prikbord", "/api/muzikanten", "/api/me/muzikantkaart", "/api/pleinen"} {
+		want(t, only.do("GET", p, nil, nil), 200)
 	}
 	want(t, only.do("POST", "/api/band/leave", nil, nil), 403)
 	// Herstelcode maken and the Instellingen switches work on the account alone.

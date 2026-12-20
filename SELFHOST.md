@@ -58,7 +58,7 @@ After that, members invite each other in the app, and new bands can ask for a pl
 | `-live-max` | 5000 | Most live streams (`/api/live`) open at once, about one per device with Akkoord open. Past it a page polls and tries again later. `-1`: no limit. See [The live stream](#the-live-stream). |
 | `-check-migrations` | | Rehearse an upgrade on a private temporary copy of the database and exit. |
 
-Environment: `AKKOORD_PUBLIC_URL` (the default for `-public-url`), and `AKKOORD_TRUSTED_PROXY`: the address of your reverse proxy as Akkoord sees it (e.g. `127.0.0.1`). Only requests from that address may set the client address with `X-Real-IP`, which the rate limits on sign-in, invites and *Band aanvragen* use.
+Environment: `AKKOORD_PUBLIC_URL` (the default for `-public-url`; the old name `AKKOORD_URL` still works and logs a warning to rename it), and `AKKOORD_TRUSTED_PROXY`: the address of your reverse proxy as Akkoord sees it (e.g. `127.0.0.1`). Only requests from that address may set the client address with `X-Real-IP`, which the rate limits on sign-in, invites and *Band aanvragen* use.
 
 `akkoord -h` and `akkoord admin help` print the full list.
 
@@ -240,8 +240,12 @@ The *Band aanvragen* form already carries its own proof of work, so [Anubis](htt
 People can switch on browser notifications per device (Ik → Instellingen → *Meldingen op dit apparaat*; off by default). While Akkoord is open in a tab they need nothing from outside. When it is closed, the server sends an encrypted message through the browser maker's push service, which sees that a message arrives but not what it says (DESIGN §10.8):
 
 - **Outgoing HTTPS.** The server makes outgoing HTTPS requests (port 443) to the push services: `fcm.googleapis.com` (Chrome, Edge on Android, Brave), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari, iPhone and iPad from the Home Screen), `*.notify.windows.com` (older Edge). Nothing else is accepted as a push address. A firewall that blocks these only stops notifications for closed tabs.
-- **VAPID keys.** The server makes its key pair on first start and keeps it in the database (`server_settings`, key `vapid_key`); browsers subscribe with its public half. Back it up with the database. A restored database without it (or a new one) gets a new key, and devices subscribe again on their next visit. Set `-public-url` (`AKKOORD_URL`): it is the contact the push services see (`sub`); without it the project's URL is used.
+- **VAPID keys.** The server makes its key pair on first start and keeps it in the database (`server_settings`, key `vapid_key`); browsers subscribe with its public half. Back it up with the database. A restored database without it (or a new one) gets a new key, and devices subscribe again on their next visit. Set `-public-url` (`AKKOORD_PUBLIC_URL`): it is the contact the push services see (`sub`); without it the project's URL is used.
 - **Switching it off.** `akkoord admin set push off` (or Beheer → *Mededeling en server*) turns Web Push off for the whole server and drops every subscription; notifications then only come while Akkoord is open. `set push on` allows it again. If you turn it off, remove the push line from your privacy page (Beheer → Beleid).
+
+### The server calls you
+
+You don't need to watch Beheer. Every admin gets a notice in the bell when a band request or a report waits, when no backup is set up (after the first day) or the backup is stale, when a disk is more than 80% full, and when a machine with a duty has been offline for six hours. One notice per condition until it is resolved. To get these with Akkoord closed, tick **Serverpunten (beheer)** under Ik → Instellingen → Meldingen → *Wat komt waar*: on this device (Web Push, above) and, with e-mail configured (Beheer → Server → E-mail) and a confirmed address, by mail. The notices name the disk or the machine and link into Beheer; they never carry addresses, a requester's details or secrets.
 
 ## The public agenda
 
@@ -255,6 +259,8 @@ Bands can mark a confirmed scene event *Openbaar*; gigs marked *Openbaar* on a p
 With `ffmpeg` and `ffprobe` on the server, Akkoord makes listening proxies, zoomable waveforms and condensed renders of recordings, and thumbnails and small copies of videos. Without them everything still works: recordings are analysed and exported in the browser, and videos play as uploaded. The log says which mode it runs in at startup. Install it from your distribution (`apt install ffmpeg`) and restart; `-ffmpeg none -ffprobe none` switches it off.
 
 ## Backups
+
+Beheer reads one backup truth: a linked machine with the duty Backups when there is one, otherwise the file you pass with `-backup-stamp` (your own job `touch`es it after each successful run). Overzicht lists *Geen back-up ingesteld* until one of the two is there, and *Back-up te oud* when it stops running; the hand-over check reads the same answer. Admins also get a notice when the backup is stale, and after the first day when none is set up (see [The server calls you](#the-server-calls-you)).
 
 Three things to back up, separately:
 
@@ -321,7 +327,7 @@ Back up remote objects and any encryption keys separately. This check covers loc
 When someone else takes over the server, or you stop running it, go through Beheer → Server → *Overdragen of stoppen*. Every step has a CLI equivalent (`akkoord admin help`).
 
 1. **Name a second admin early.** Overzicht nudges you while you are the only one. The new operator needs an account on this server first: invite them to a band, then Mensen → Accounts → *Beheerder maken* (`akkoord admin grant -account N`).
-2. **Check what a next operator needs.** The checklist shows a second admin, your name and contact on Over Akkoord, your own privacy text, a recent backup (`-backup-stamp`) and `-public-url`. `akkoord admin handover-check` shows the first three.
+2. **Check what a next operator needs.** The checklist shows a second admin, your name and contact on Over Akkoord, your own privacy text, a recent backup (a machine with the duty Backups, or `-backup-stamp`: the same answer as Beheer → Server) and `-public-url`. `akkoord admin handover-check` shows the first three.
 3. **Hand over the settings.** *Instellingen downloaden* (`akkoord admin export-settings > settings.json`) gives the switches, numbers, plans, Over Akkoord, policy texts and admins as readable JSON, for the new operator to review or to set up a fresh server. It never contains secrets; `not_exported` names the settings it left out (keys, tokens and internal state). When the database moves along (step 4) every setting moves with it. Flags, environment and files outside the database do not: the `-smtp` relay and its password file, `-public-url`, `-backup-stamp` and the reverse proxy are set again on the new host.
 4. **Move the server, if it moves.** Stop the service, take a final Litestream snapshot or `sqlite3 akkoord.db ".backup handover.db"`, and copy `recordings/`, `media/`, `provider.key` and, with machines, the storage directory (`AKKOORD_STORAGE_DIR`) next to the database (see [Backups](#backups)). On the new host run `akkoord -check-migrations` on the copy, then start it. Keep the same public address if you can: passkeys belong to that address and stop working on another one (members can still sign in with a password, a recovery phrase or a device code, then add a new passkey). Update DNS and the reverse proxy.
 5. **Transfer admin.** In *Overdragen of stoppen* pick the new admin and choose *Overdragen en mijn beheer intrekken* (`akkoord admin handover -account NEW -from OLD`). The new admin is granted first, so the server is never without one. The new operator then updates Over Akkoord with their own name and contact.

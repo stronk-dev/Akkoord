@@ -1,0 +1,494 @@
+{
+ "J1 home, my key moves sheet and audio": {
+  "target": {
+   "steps": -2,
+   "cents": 0
+  },
+  "origin": "jij",
+  "sheet": {
+   "steps": -2,
+   "key": "F",
+   "capo": 0,
+   "shapes": "F"
+  },
+  "audio": {
+   "cents": -200,
+   "steps": -2,
+   "correction": 0,
+   "mine": false,
+   "folded": false,
+   "heard": -2
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": "no-rest",
+   "state": "ready"
+  },
+  "speed": 1,
+  "chip": "F (−1 jij) · Zonder gitaar, toetsen en de rest",
+  "notes": []
+ },
+ "J1 home, YouTube cannot shift": {
+  "target": {
+   "steps": -2,
+   "cents": 0
+  },
+  "origin": "jij",
+  "sheet": {
+   "steps": -2,
+   "key": "F",
+   "capo": 0,
+   "shapes": "F"
+  },
+  "audio": {
+   "cents": null,
+   "steps": 0,
+   "correction": 0,
+   "mine": false,
+   "folded": false,
+   "heard": 0
+  },
+  "agree": false,
+  "follow": 0,
+  "parts": {
+   "preset": null,
+   "state": "unavailable"
+  },
+  "speed": 0.75,
+  "chip": "F (−1 jij) · YouTube in G · 75%",
+  "notes": [
+   "YouTube speelt in de originele toonhoogte. Akkoord kan YouTube niet verschuiven of in partijen splitsen.",
+   "Kies een opname van de band of een eigen bestand om te transponeren."
+  ]
+ },
+ "J1 home, Spotify": {
+  "target": {
+   "steps": 0,
+   "cents": 0
+  },
+  "origin": "blad",
+  "sheet": {
+   "steps": 0,
+   "key": "G",
+   "capo": 0,
+   "shapes": "G"
+  },
+  "audio": {
+   "cents": null,
+   "steps": 0,
+   "correction": 0,
+   "mine": false,
+   "folded": false,
+   "heard": 0
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": null,
+   "state": "unavailable"
+  },
+  "speed": null,
+  "chip": "",
+  "notes": [
+   "Spotify speelt in de originele toonhoogte. Akkoord kan Spotify niet verschuiven of in partijen splitsen.",
+   "Spotify laat het tempo niet aanpassen."
+  ]
+ },
+ "J2 studio, gig key and a flat take": {
+  "target": {
+   "steps": -1,
+   "cents": 0
+  },
+  "origin": "optreden",
+  "sheet": {
+   "steps": -1,
+   "key": "Eb",
+   "capo": 0,
+   "shapes": "Eb"
+  },
+  "audio": {
+   "cents": -70,
+   "steps": -1,
+   "correction": 30,
+   "mine": false,
+   "folded": false,
+   "heard": -1
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": "no-drums",
+   "state": "ready"
+  },
+  "speed": 1,
+  "chip": "Eb (−½ optreden) · +30 ct · Zonder drums",
+  "notes": []
+ },
+ "J2 studio, parts still being made": {
+  "target": {
+   "steps": 0,
+   "cents": 0
+  },
+  "origin": "optreden",
+  "sheet": {
+   "steps": 0,
+   "key": "E",
+   "capo": 0,
+   "shapes": "E"
+  },
+  "audio": {
+   "cents": 0,
+   "steps": 0,
+   "correction": 0,
+   "mine": false,
+   "folded": false,
+   "heard": 0
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": "all",
+   "state": "making"
+  },
+  "speed": 1,
+  "chip": "",
+  "notes": []
+ },
+ "J3 gig, nothing differs": {
+  "target": {
+   "steps": 0,
+   "cents": 0
+  },
+  "origin": "optreden",
+  "sheet": {
+   "steps": 0,
+   "key": "A",
+   "capo": 0,
+   "shapes": "A"
+  },
+  "audio": {
+   "cents": null,
+   "steps": 0,
+   "correction": 0,
+   "mine": false,
+   "folded": false,
+   "heard": 0
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": null,
+   "state": "unavailable"
+  },
+  "speed": null,
+  "chip": "",
+  "notes": []
+ },
+ "J3 gig, stage plus half a tone on a backing track": {
+  "target": {
+   "steps": -1,
+   "cents": 0
+  },
+  "origin": "podium",
+  "sheet": {
+   "steps": -1,
+   "key": "A",
+   "capo": 0,
+   "shapes": "A"
+  },
+  "audio": {
+   "cents": -100,
+   "steps": -1,
+   "correction": 0,
+   "mine": false,
+   "folded": false,
+   "heard": -1
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": null,
+   "state": "unavailable"
+  },
+  "speed": 1,
+  "chip": "A (−1 optreden, +½ podium)",
+  "notes": []
+ },
+ "J4 old take, 30 cents flat, only for me": {
+  "target": {
+   "steps": 0,
+   "cents": 0
+  },
+  "origin": "blad",
+  "sheet": {
+   "steps": 0,
+   "key": "D",
+   "capo": 0,
+   "shapes": "D"
+  },
+  "audio": {
+   "cents": 30,
+   "steps": 0,
+   "correction": 30,
+   "mine": true,
+   "folded": false,
+   "heard": 0
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": "all",
+   "state": "none"
+  },
+  "speed": 0.75,
+  "chip": "+30 ct (alleen jij) · 75%",
+  "notes": []
+ },
+ "J4 a semitone plus 30 cents low": {
+  "target": {
+   "steps": 0,
+   "cents": 0
+  },
+  "origin": "blad",
+  "sheet": {
+   "steps": 0,
+   "key": "D",
+   "capo": 0,
+   "shapes": "D"
+  },
+  "audio": {
+   "cents": 130,
+   "steps": 0,
+   "correction": 130,
+   "mine": false,
+   "folded": false,
+   "heard": 0
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": "all",
+   "state": "none"
+  },
+  "speed": 1,
+  "chip": "+½ +30 ct",
+  "notes": []
+ },
+ "Origineel bypasses everything": {
+  "target": {
+   "steps": 2,
+   "cents": 0
+  },
+  "origin": "jij",
+  "sheet": {
+   "steps": 2,
+   "key": "D",
+   "capo": 0,
+   "shapes": "D"
+  },
+  "audio": {
+   "cents": 0,
+   "steps": 0,
+   "correction": 30,
+   "mine": false,
+   "folded": false,
+   "heard": 0
+  },
+  "agree": false,
+  "follow": 0,
+  "parts": {
+   "preset": "all",
+   "state": "none"
+  },
+  "speed": 1,
+  "chip": "Origineel",
+  "notes": [
+   "Origineel: je hoort de opname zonder correctie of transpositie."
+  ]
+ },
+ "gig a long way down folds an octave": {
+  "target": {
+   "steps": -10,
+   "cents": 0
+  },
+  "origin": "optreden",
+  "sheet": {
+   "steps": -10,
+   "key": "D",
+   "capo": 0,
+   "shapes": "D"
+  },
+  "audio": {
+   "cents": 200,
+   "steps": 2,
+   "correction": 0,
+   "mine": false,
+   "folded": true,
+   "heard": 2
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": "all",
+   "state": "none"
+  },
+  "speed": 1,
+  "chip": "D (−5 optreden)",
+  "notes": [
+   "De opname speelt een octaaf dichterbij, in dezelfde toonsoort."
+  ]
+ },
+ "the member asked for the octave": {
+  "target": {
+   "steps": -10,
+   "cents": 0
+  },
+  "origin": "jij",
+  "sheet": {
+   "steps": -10,
+   "key": "D",
+   "capo": 0,
+   "shapes": "D"
+  },
+  "audio": {
+   "cents": -1000,
+   "steps": -10,
+   "correction": 0,
+   "mine": false,
+   "folded": false,
+   "heard": -10
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": "all",
+   "state": "none"
+  },
+  "speed": 1,
+  "chip": "D (−5 jij)",
+  "notes": []
+ },
+ "device reference at 438 Hz": {
+  "target": {
+   "steps": 0,
+   "cents": -8
+  },
+  "origin": "blad",
+  "sheet": {
+   "steps": 0,
+   "key": "F",
+   "capo": 0,
+   "shapes": "F"
+  },
+  "audio": {
+   "cents": -8,
+   "steps": 0,
+   "correction": 0,
+   "mine": false,
+   "folded": false,
+   "heard": 0
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": null,
+   "state": "unavailable"
+  },
+  "speed": 1,
+  "chip": "A = 438",
+  "notes": []
+ },
+ "capo changes shapes only": {
+  "target": {
+   "steps": 1,
+   "cents": 0
+  },
+  "origin": "jij",
+  "sheet": {
+   "steps": 1,
+   "key": "F",
+   "capo": 3,
+   "shapes": "D"
+  },
+  "audio": {
+   "cents": 100,
+   "steps": 1,
+   "correction": 0,
+   "mine": false,
+   "folded": false,
+   "heard": 1
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": "all",
+   "state": "none"
+  },
+  "speed": 1,
+  "chip": "F (+½ jij)",
+  "notes": []
+ },
+ "manual link": {
+  "target": {
+   "steps": 2,
+   "cents": 0
+  },
+  "origin": "jij",
+  "sheet": {
+   "steps": 2,
+   "key": "A",
+   "capo": 0,
+   "shapes": "A"
+  },
+  "audio": {
+   "cents": null,
+   "steps": 0,
+   "correction": 0,
+   "mine": false,
+   "folded": false,
+   "heard": 0
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": null,
+   "state": "unavailable"
+  },
+  "speed": null,
+  "chip": "A (+1 jij)",
+  "notes": [
+   "De muziek speelt buiten Akkoord: de toonhoogte en het tempo stel je daar in."
+  ]
+ },
+ "no base key known": {
+  "target": {
+   "steps": -2,
+   "cents": 0
+  },
+  "origin": "optreden",
+  "sheet": {
+   "steps": -2,
+   "key": "",
+   "capo": 0,
+   "shapes": ""
+  },
+  "audio": {
+   "cents": -170,
+   "steps": -2,
+   "correction": 30,
+   "mine": false,
+   "folded": false,
+   "heard": -2
+  },
+  "agree": true,
+  "follow": null,
+  "parts": {
+   "preset": "all",
+   "state": "none"
+  },
+  "speed": 1,
+  "chip": "−1 optreden · +30 ct",
+  "notes": []
+ }
+}

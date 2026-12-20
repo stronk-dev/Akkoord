@@ -63,12 +63,14 @@ export function showIk(want: IkTab) {
   // The old profile anchors (/ik#prRoles, /ik#prBrings) are rows of Jij in {band} now.
   if (want === 'overzicht' && /^#pr[A-Z]/.test(location.hash)) { history.replaceState(history.state, '', '/ik/profiel' + location.hash); want = 'profiel' }
   // Signed out: only Instellingen (this device, the account). In no band
-  // (tier geen): Overzicht and Instellingen; the ways back in are on the start page.
+  // (tier geen): Overzicht and Instellingen, and the Muzikantkaart when ever
+  // let in (the home, UX §4q3); the ways back in are on the start page.
   const none = app.me?.tier === 'geen';
   // /ik/profiel, /ik/account and /ik/privacy are groups of Instellingen; their URLs stay.
   const at: GroupId | null = GROUP_URL[want] ?? null;
   let pane: Pane = at ? 'instellingen' : want as Pane;
-  const allowed = (p: Pane) => app.me ? !none || p === 'instellingen' || p === 'overzicht' || p === 'opnames' : p === 'instellingen';
+  // Ever let in (me.home), the Muzikantkaart too (UX §4q3).
+  const allowed = (p: Pane) => app.me ? !none || p === 'instellingen' || p === 'overzicht' || p === 'opnames' || (p === 'muzikantkaart' && !!app.me.home) : p === 'instellingen';
   ownPane();
   if (!allowed(pane)) { history.replaceState(null, '', '/ik/instellingen'); pane = 'instellingen' }
   if (want === 'profiel' && app.me) unfoldProfile();
@@ -107,10 +109,11 @@ let agendaSum: { who: number; text: string; at: number } | null = null;
 function ikList(o?: Overzicht): string {
   if (!app.me) return '';
   const none = app.me.tier === 'geen', s = o ? ikSums(o) : null;
-  const rows: SecRow[] = none ? [] : [
+  const card: SecRow = { tab: 'muzikantkaart', href: '/ik/muzikantkaart', icon: 'note', name: t('ik.tabCard'), sum: s?.muzikantkaart ?? '' };
+  const rows: SecRow[] = none ? (app.me.home ? [card] : []) : [
     { tab: 'agenda', href: '/ik/agenda', icon: 'calendar', name: t('rail.agenda'), sum: agendaSum?.who === app.me.id ? agendaSum.text : '' },
     { tab: 'wiebetaaldwat', href: '/ik/wiebetaaldwat', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
-    { tab: 'muzikantkaart', href: '/ik/muzikantkaart', icon: 'note', name: t('ik.tabCard'), sum: s?.muzikantkaart ?? '' },
+    card,
   ];
   // Opnames zonder band only when there is something (the server sends `own` then), in no band too.
   if (o?.own) rows.push({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' });
@@ -296,7 +299,7 @@ const screen = () => new Set<string>(SCREEN_KEYS);
 /** Blad: the sheet's settings moved to the song's Opmaak panel; this row only leads there. */
 const sheetRow = () => row({ id: 'blad', label: t('set.sheetRow'), hint: t('set.sheetRowHint'), words: SHEET_WORDS,
   action: `<a class="sm btn" href="/liedjes" data-blad>${t('set.sheetRowOpen')} ›</a>` });
-const SHEET_WORDS = 'blad lettergrootte grepen tabs kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
+const SHEET_WORDS = 'blad lettergrootte grepen tabs solo solonoten kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
 /** One display setting as a row: value in words, the segmented control unfolds. */
 function fieldRow([k, label, opts, hint]: Field): string {
   const local = k in device, v = settings[k];

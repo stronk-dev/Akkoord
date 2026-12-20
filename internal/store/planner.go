@@ -30,6 +30,9 @@ type PlanMember struct {
 	Roles    []string `json:"roles"` // usual, for quorum
 	AllRoles []string `json:"all_roles"`
 	Avatar   int64    `json:"avatar,omitempty"` // avatar version, 0 = none
+	// Tier: lid or invaller (the planner lists only these). An invaller
+	// counts for a date only when asked for it (asked.go).
+	Tier string `json:"tier,omitempty"`
 }
 
 type Availability struct {
@@ -93,6 +96,10 @@ type Event struct {
 	Details *GigDetails `json:"details,omitempty"`
 	// Mediated: the mediated evening (mediation.go) this gig came from.
 	Mediated int64 `json:"mediated,omitempty"`
+	// Asked: the band's invallers asked to play this event; Subs: the
+	// instruments of substitutes found for it (asked.go). Planner only.
+	Asked []int64  `json:"asked,omitempty"`
+	Subs  []string `json:"subs,omitempty"`
 }
 
 // MayManageEvent: may m edit, move or delete e? A lid any event of the
@@ -178,14 +185,14 @@ func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, e
 func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen bool) (Planner, error) {
 	ws := m.Workspace.ID
 	p := Planner{Members: []PlanMember{}, Availability: []Availability{}, StaleDays: int(StaleAfter / (24 * time.Hour)), Now: nowMS()}
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0) FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.tier FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, ws)
 	if err != nil {
 		return p, err
 	}
 	for rows.Next() {
 		m := PlanMember{Roles: []string{}, AllRoles: []string{}}
-		if err := rows.Scan(&m.ID, &m.Name, &m.Avatar); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.Avatar, &m.Tier); err != nil {
 			rows.Close()
 			return p, err
 		}
@@ -240,6 +247,17 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	}
 	if p.Events, err = s.events(ctx, `e.workspace_id = ? AND e.day BETWEEN ? AND ?`, ws, from, to); err != nil {
 		return p, err
+	}
+	ids := make([]int64, 0, len(p.Events))
+	for _, e := range p.Events {
+		ids = append(ids, e.ID)
+	}
+	asks, err := s.eventAsks(ctx, ws, ids)
+	if err != nil {
+		return p, err
+	}
+	for i := range p.Events {
+		p.Events[i].Asked, p.Events[i].Subs = asks.asked[p.Events[i].ID], asks.subs[p.Events[i].ID]
 	}
 	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM calendar_feeds WHERE workspace_id = ?)`, ws).Scan(&p.Feed); err != nil {
 		return p, err
@@ -325,21 +343,67 @@ func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
 	return n, err
 }
 
-// OpenAsks counts the day parts from today through the next 30 days where a
-// rehearsal or gig (not geschrapt) asks for an answer and the member has
-// none yet: what the planner needs from them (the bar badge). Changes by
-// others are history, not a to-do, and never count here.
-func (s *Store) OpenAsks(ctx context.Context, m Member, today string) (int, error) {
+// AskDays: how far ahead "needs my answer" looks, from today.
+const AskDays = 30
+
+// AskWindow: the days "needs my answer" covers, today (YYYY-MM-DD) through
+// AskDays later.
+func AskWindow(today string) (from, to string, err error) {
 	d, err := time.Parse("2006-01-02", today)
 	if err != nil {
-		return 0, err
+		return "", "", err
 	}
-	var n int
-	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT DISTINCT e.day, e.part FROM events e
-		WHERE e.workspace_id = ? AND e.state != 'geschrapt' AND e.day BETWEEN ? AND ?
-		AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = ? AND a.day = e.day AND a.part = e.part))`,
-		m.Workspace.ID, today, d.AddDate(0, 0, 30).Format("2006-01-02"), m.ID).Scan(&n)
-	return n, err
+	return today, d.AddDate(0, 0, AskDays).Format("2006-01-02"), nil
+}
+
+// askOpen is the one rule for "needs my answer" (UX §4ad, *Kom je?*): a
+// rehearsal or gig e (any state but geschrapt) in AskWindow, for whose day
+// part the member has no answer yet. The bar badge (OpenAsks), Straks
+// (MyEvent.Waits) and Begin hier (BeginFacts.Ask) all use it; the answer
+// itself is given on the day sheet only. Parameters: from, to, member id.
+const askOpen = `e.state != 'geschrapt' AND e.day BETWEEN ? AND ?
+		AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = ? AND a.day = e.day AND a.part = e.part)`
+
+// OpenAsk is one day part that needs the member's answer: the first event of
+// that day part (by start), for the line "Nog jouw antwoord" and Volgende.
+type OpenAsk struct {
+	Event int64  `json:"event"`
+	Day   string `json:"day"`
+	Part  string `json:"part"`
+	Kind  string `json:"kind"`
+	State string `json:"state"`
+	Start string `json:"start,omitempty"`
+}
+
+// OpenAsks lists the day parts that need m's answer (askOpen), soonest
+// first: what the planner needs from them (the bar badge counts them).
+// Changes by others are history, not a to-do, and never count here.
+func (s *Store) OpenAsks(ctx context.Context, m Member, today string) ([]OpenAsk, error) {
+	from, to, err := AskWindow(today)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, e.state, coalesce(e.start, '') FROM events e
+		WHERE e.workspace_id = ? AND `+askOpen+`
+		ORDER BY e.day, CASE e.part WHEN 'ochtend' THEN 0 WHEN 'middag' THEN 1 ELSE 2 END, e.start, e.id`,
+		m.Workspace.ID, from, to, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []OpenAsk{}
+	seen := map[string]bool{}
+	for rows.Next() {
+		var a OpenAsk
+		if err := rows.Scan(&a.Event, &a.Day, &a.Part, &a.Kind, &a.State, &a.Start); err != nil {
+			return nil, err
+		}
+		if k := a.Day + " " + a.Part; !seen[k] {
+			seen[k] = true
+			out = append(out, a)
+		}
+	}
+	return out, rows.Err()
 }
 
 // UnseenGigs: Unseen for aanhang, who see only confirmed gigs change.

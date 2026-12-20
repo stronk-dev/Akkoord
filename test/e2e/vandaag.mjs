@@ -106,7 +106,7 @@ try {
   check(await B.ev(`return ![...document.querySelectorAll('#tStraks .tnrow')].some(r=>/Oefenhok/.test(r.textContent))`), 'lid: Daarna does not repeat the rehearsal on the ribbon', await B.ev(`return document.getElementById('tStraks').textContent`));
   const daarna = async w => { await B.size(w, w > 700 ? 900 : 844); await sleep(300); return B.ev(`return [...document.querySelectorAll('#tStraks .tnrow')].filter(r=>r.getClientRects().length).map(r=>r.textContent.replace(/\\s+/g,' ').trim())`) };
   const d390 = await daarna(390), d1440 = await daarna(1440);
-  check(d390.length === 1 && /Repetitie/.test(d390[0]) && /voorstel · jij nog niet/.test(d390[0]) && /Koperkapel/.test(d390[0]), 'lid (390): Daarna has the proposal past the ribbon, with its date block, marked "voorstel · jij nog niet"', d390);
+  check(d390.length === 1 && /Repetitie/.test(d390[0]) && /voorstel · nog jouw antwoord/.test(d390[0]) && /Koperkapel/.test(d390[0]), 'lid (390): Daarna has the proposal past the ribbon, with its date block, marked "voorstel · nog jouw antwoord"', d390);
   check(d1440.length === 0 && await B.ev(`return !![...document.querySelectorAll('#jdRibbon .rd')][10]?.querySelector('.mk-ask')`), 'lid (1440): no Daarna rows; the proposal is on the 14-day ribbon as an ask', d1440);
   // Snel holds actions, never a place the navigation in view already has (U83, D4/D5).
   const snel = () => B.ev(`return [...document.querySelectorAll('#wSnel [data-q]')].filter(b=>b.getClientRects().length).map(b=>b.dataset.q)`);

@@ -7,7 +7,7 @@
 #   DEPLOY_HOST   ssh target                      (required)
 #   DEPLOY_DIR    where the binary lives          (default /var/www/akkoord)
 #   AKKOORD_ADDR  listen address for the service  (default 127.0.0.1:8080)
-#   AKKOORD_URL   public URL (https://host): passkeys use its host as relying party
+#   AKKOORD_PUBLIC_URL  public URL (https://host): passkeys use its host as relying party (old name AKKOORD_URL still read)
 #   GOARCH        target architecture             (default amd64)
 #   AKKOORD_MACHINES_LISTEN  private machine listener (default 127.0.0.1:42090; off closes it; make machine)
 #   MACHINE_HOSTS  linked machines upgraded after the app ([user@]host, space- or comma-separated)
@@ -50,8 +50,8 @@ url='^https?://([a-zA-Z0-9_.-]+|\[[0-9a-fA-F:.]+\])(:[0-9]{1,5})?/?$'
 [[ $DEPLOY_DIR =~ ^/[a-zA-Z0-9_./+-]+$ && $DEPLOY_DIR/ != */../* && $DEPLOY_DIR/ != */./* && $DEPLOY_DIR != *//* ]] ||
   reject 'use an absolute deploy directory without spaces'
 [[ $AKKOORD_ADDR =~ $address ]] || reject 'invalid listen address'
-[[ -z ${AKKOORD_URL:-} || $AKKOORD_URL =~ $url ]] || reject 'expected a public HTTP(S) origin'
-export DEPLOY_HOST DEPLOY_DIR GOARCH AKKOORD_ADDR AKKOORD_DATA AKKOORD_URL AKKOORD_MACHINES_LISTEN
+[[ -z ${AKKOORD_PUBLIC_URL:-} || $AKKOORD_PUBLIC_URL =~ $url ]] || reject 'expected a public HTTP(S) origin'
+export DEPLOY_HOST DEPLOY_DIR GOARCH AKKOORD_ADDR AKKOORD_DATA AKKOORD_PUBLIC_URL AKKOORD_MACHINES_LISTEN
 
 selected() { [[ ,$roles, == *,"$1",* ]]; }
 failed=0

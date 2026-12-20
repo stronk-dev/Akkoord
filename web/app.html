@@ -163,6 +163,7 @@ main{grid-row:2;min-height:0;overflow:hidden;position:relative}
 details{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
 summary{cursor:pointer;font-family:Archivo,sans-serif;font-weight:700;font-size:14px;padding:4px 0}
 .ornl{display:grid;gap:4px;margin-top:6px}
+.ornwrap{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:flex-start}.ornbig{flex:0 1 230px;margin:0 auto}.ornwrap>.orn{flex:1 1 300px;min-width:0}.ornwrap>.orn h3{margin:4px 0}
 .oi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;background:var(--card);border-radius:10px;padding:4px 4px 4px 10px;border:2px solid transparent;cursor:pointer}
 .oi.pin{border-color:var(--sup)}.oi .small{display:block;line-height:1.3}
 .big{width:min(240px,100%);margin:6px auto;touch-action:none;user-select:none}.big svg{display:block;width:100%;height:auto}
@@ -616,7 +617,7 @@ textarea#src[readonly]{caret-color:transparent}
 .toolopt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--line);background:color-mix(in srgb,#d9a400 9%,var(--bg));font-size:13px}.toolopt[hidden]{display:none}
 .toolopt .toh{display:inline-flex;gap:5px;align-items:center}.toolopt .toh .ic{width:16px;height:16px;color:#a67d00}.toolopt .sp{flex:1}.toolopt .tohint{color:var(--mut)}
 .toolopt button{min-height:32px;display:inline-flex;align-items:center;gap:4px}.toolopt .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.toolopt .tps b{min-width:2.6em;text-align:center;display:inline-block}.toolopt .tomsg{flex-basis:100%;margin:0;color:light-dark(#7a5a00,#f0c64a)}.toolopt .tomsg:empty{display:none}
+.toolopt .topaste{flex-basis:100%;min-height:5.5em;font:13px/1.35 ui-monospace,Menlo,monospace;white-space:pre;overflow-x:auto}.toolopt .tps b{min-width:2.6em;text-align:center;display:inline-block}.toolopt .tomsg{flex-basis:100%;margin:0;color:light-dark(#7a5a00,#f0c64a)}.toolopt .tomsg:empty{display:none}
 textarea#src.tooling{cursor:crosshair;caret-color:transparent}
 #vSongs.tooling #pages .ak-b>div,#vSongs.tooling .fillpane [data-row]:not(.fch){cursor:crosshair}
 #vSongs.tooling #pages .ak-b>div:hover,#vSongs.tooling .fillpane pre[data-row]:hover{background:color-mix(in srgb,#d9a400 16%,transparent);border-radius:3px}
@@ -1099,6 +1100,8 @@ textarea#src:focus-visible{outline:none}
 #bNameIn{flex:1;max-width:420px;font-weight:600}
 a.btn{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:inherit;text-decoration:none;font-weight:500;white-space:nowrap}
 a.btn.sm{min-height:32px;padding:0 9px;font-size:13px}a.btn:hover{border-color:var(--mut)}
+a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
+#vGone{overflow:auto}#goneBox h2{display:flex;gap:8px;align-items:center;margin:0}#goneBox code{overflow-wrap:anywhere}
 .ikpane h2{margin-bottom:2px}
 .ikfoot{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;padding:6px 0 4px}
 .ikfoot a{color:var(--mut);text-decoration:none}.ikfoot a:hover{color:var(--ink);text-decoration:underline}
@@ -1654,6 +1657,7 @@ body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail a{displ
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=ik]{display:flex}
 body[data-tier=oud-lid] nav.rail a:is([data-nav=overleg],[data-nav=scene]){display:flex}
 body[data-tier=geen] nav.rail a[data-nav=overleg]{display:flex}
+body[data-tier=geen][data-home] nav.rail a[data-nav=scene]{display:flex}
 body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=vandaag]{display:flex}
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
 /* The bottom bar on a phone (U85, UX §3), arranged around the band's loop.
@@ -1682,9 +1686,7 @@ body:is([data-tier=lid],[data-tier=invaller]) #vAgenda .agseg{display:flex}
 .agrow .agset{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:10px;background:var(--bg);color:inherit;text-decoration:none;font-weight:600;justify-self:start;max-width:100%}
 .agrow .agset span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agrow .agset svg{width:18px;height:18px;flex:none}
-.agask{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.agask b{margin-right:auto}
-.agask button{min-height:44px;padding:0 12px}
+.agrow .agopen{display:inline-flex;align-items:center;gap:4px;font-weight:600;color:var(--sup)}.agrow .agopen .ic{width:14px;height:14px}
 #learnBadge{display:none}
 @media(max-width:700px){body[data-tier=invaller] #learnBadge:not([hidden]){display:block;position:absolute;text-align:center;top:3px;right:6px;border-radius:20px;min-width:20px;line-height:20px;background:var(--acc);color:white}}
 body[data-tier]:not([data-tier=lid]) .lidonly{display:none!important}
@@ -2080,6 +2082,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
           <div class="lg"><span class="ll" id="pLlRand">Rand<small>ruimte rond het blad</small></span><span class="seg" role="group" aria-labelledby="pLlRand"><button data-ps="screenMargin" data-v="narrow">Smal</button><button data-ps="screenMargin" data-v="normal">Normaal</button><button data-ps="screenMargin" data-v="wide">Ruim</button></span></div>
           <div class="lg"><span class="ll" id="pLlGrips">Grepen<small>waar de diagrammen staan, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlGrips"><button data-ps="grips" data-v="top">Boven</button><button data-ps="grips" data-v="sections">Per sectie</button><button data-ps="grips" data-v="off">Geen</button></span></div>
           <div class="lg"><span class="ll" id="pLlTabs">Tabs<small>notenbalken met fretnummers, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlTabs"><button data-ps="hideTabs" data-v="false">Tonen</button><button data-ps="hideTabs" data-v="true">Verbergen</button></span></div>
+          <div class="lg" data-lg="solos"><span class="ll" id="pLlSolos">Solonoten<small>tab onder [Solo] of Solo:; riffs en akkoorden blijven, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlSolos"><button data-ps="hideSolos" data-v="false">Tonen</button><button data-ps="hideSolos" data-v="true">Verbergen</button></span></div>
           </div>
           <div class="lpane" id="pLpPaper" role="tabpanel" data-lpane="paper">
           <p class="lsub">Voor jou, op al je apparaten: bij afdrukken van een liedje en van een setlijst.</p>
@@ -2138,6 +2141,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <div class="view" id="vFan"><div class="fjwrap" id="fjWrap"></div></div>
   <div class="view" id="vAvond"><div class="avwrap" id="avWrap"></div></div>
   <div class="view" id="vMed"><div class="medwrap" id="medWrap"></div></div>
+  <div class="view" id="vGone"><div class="pagewrap"><section id="goneBox" aria-labelledby="goneH"></section></div></div>
   <div class="view" id="vBand"><div class="pagewrap"><section id="bBand"></section></div></div>
   <div class="view" id="vOver"><div class="pagewrap">
     <nav class="tabs" id="ovTabs" aria-label="Over Akkoord">

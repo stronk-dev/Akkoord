@@ -400,10 +400,26 @@ try {
   await X.go('/scene/muzikanten');
   check(await X.until(`return /Nog niemand/.test(document.getElementById('mkList')?.textContent)`), 'switched off: gone again');
   check(await X.ev(`return (await fetch('/api/muzikanten/${annaCard}/opname')).status`) === 404, 'switched off: the own recording is not played either');
-  // Kaart verwijderen: the card and every own recording go.
+  // Kaart verwijderen (K14): the app's own dialog names what goes and that the own recordings stay;
+  // cancelling keeps everything; confirming removes only the card.
   await A.go('/ik/muzikantkaart');
   await A.until(`return !!document.getElementById('mkDelete')`);
-  await A.ev(`window.confirm=()=>true;document.getElementById('mkDelete').click()`);
-  check(await A.until(`const d=await (await fetch('/api/me/muzikantkaart')).json();return !d.card.id&&d.own.recordings.length===0&&!document.getElementById('mkOwnList')`), 'Kaart verwijderen removes the card and the own recordings');
+  await A.ev(`window.confirm=()=>{throw new Error('native confirm')};document.getElementById('mkDelete').click()`);
+  check(await A.until(`const t=document.querySelector('dialog.dlg[open]')?.textContent||'';return /Kaart verwijderen\\?/.test(t)&&/eigen opname blijft/.test(t)&&/Eigen opnames/.test(t)&&/laten zien/.test(t)&&/niet ongedaan/.test(t)`), 'Kaart verwijderen asks in the app dialog: what goes, the own recording stays, or switch it off');
+  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await sleep(150); await A.shot(`${SHOTS}/muzikantkaart-delete-${w}.png`) }
+  await A.size(1280, 900);
+  await A.ev(`document.querySelector('dialog.dlg[open] button[type=button]').click()`);
+  check(await A.until(`const d=await (await fetch('/api/me/muzikantkaart')).json();return !document.querySelector('dialog.dlg[open]')&&d.card.id===${annaCard}`), 'Annuleren keeps the card');
+  await A.ev(`document.getElementById('mkDelete').click()`);
+  await A.until(`return !!document.querySelector('dialog.dlg[open] .pri')`);
+  await A.ev(`document.querySelector('dialog.dlg[open] .pri').click()`);
+  check(await A.until(`const d=await (await fetch('/api/me/muzikantkaart')).json();return !d.card.id&&d.own.recordings.length===1&&d.own.recordings[0].id===${own}&&/Oefenen thuis/.test(document.getElementById('mkOwnList')?.textContent)&&!!document.querySelector('#mkOwnList audio')&&!document.getElementById('mkDelete')`), 'Kaart verwijderen removes the card; the own recording stays under Eigen opnames with its player');
+  check(await A.ev(`return (await fetch('/api/me/opnames/${own}/audio')).status`) === 200, 'the kept recording still plays for its owner');
+  check(await X.ev(`return (await fetch('/api/muzikanten/${annaCard}/opname')).status`) === 404, 'nobody else hears it once the card is gone');
+  // Deleting one own recording also asks in the app dialog.
+  await A.ev(`document.querySelector('#mkOwnList [data-own-del="${own}"]').click()`);
+  check(await A.until(`const t=document.querySelector('dialog.dlg[open]')?.textContent||'';return /Oefenen thuis verwijderen\\?/.test(t)&&/niet ongedaan/.test(t)`), 'deleting an own recording asks in the app dialog');
+  await A.ev(`document.querySelector('dialog.dlg[open] .pri').click()`);
+  check(await A.until(`const d=await (await fetch('/api/me/opnames')).json();return d.recordings.length===0&&!document.getElementById('mkOwnList')`), 'confirmed: the recording is gone');
   finish();
 } catch (e) { finish(e) }

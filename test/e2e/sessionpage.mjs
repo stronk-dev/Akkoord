@@ -38,7 +38,7 @@ try {
       rnSession.textContent.includes('Studio Noord')`), 'same session has plan, set, agenda and discussion at '+width);
     await shot(a, width, 'plan', '#rNight');
 
-    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&/Nog geen foto/.test(c.textContent)&&/Gespeeld nog niet ingevuld/.test(c.textContent)`), 'the past plan says what is left (Afronden checklist) at '+width);
+    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&!/foto/i.test(c.textContent)&&/Gespeeld nog niet ingevuld/.test(c.textContent)`), 'the past plan says what is left (Afronden checklist), photos are not asked of a rehearsal, at '+width);
     await a.click('#rnSession a[href$="?deel=gespeeld"]');
     check(await a.until(`return !!document.querySelector('#rnSession [data-wbw="${id}"] [data-w=new]')&&
       !!document.querySelector('#rnSession [data-a=played][data-id="${id}"]')&&!!document.querySelector('#rnCheck:not([hidden]) a[href$="?deel=gespeeld"]')`), 'Afronden opens the checklist, costs and log together');
@@ -61,7 +61,7 @@ try {
       document.querySelector('#rnSession .wbwx')?.textContent.includes('Zaalhuur')&&
       document.querySelectorAll('#rnSession .wbwx').length===1`), 'both edits survive a direct link to costs');
     await shot(a, width, 'played', '#rnSession .rnLog');
-    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&/Gespeeld · 1 liedje/.test(c.textContent)&&/Kosten · open saldo/.test(c.textContent)&&/1 van 3 klaar/.test(c.textContent)`),
+    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&/Gespeeld · 1 liedje/.test(c.textContent)&&/Kosten · open saldo/.test(c.textContent)&&/1 van 2 klaar/.test(c.textContent)`),
       'the checklist follows: Gespeeld done, costs still open, at '+width, await a.ev(`return document.getElementById('rnCheck')?.textContent`));
     await shot(a, width, 'checklist', '#rnCheck');
     await a.go('/ik/wiebetaaldwat');
@@ -82,15 +82,15 @@ try {
     await a.size(390, 844);
     await a.go(path+'?deel=opnames');
     const folded = `const d=${fold},s=d?.querySelector('summary');return d&&JSON.stringify({open:d.open,text:s.textContent.trim(),h:Math.round(s.getBoundingClientRect().height),li:d.querySelector('li').checkVisibility()})`;
-    check(await a.until(`const d=${fold},s=d?.querySelector('summary');return d&&!d.open&&/^Nog 2 dingen · Afronden$/.test(s.textContent.trim())&&s.getBoundingClientRect().height<56&&!d.querySelector('li').checkVisibility()`),
+    check(await a.until(`const d=${fold},s=d?.querySelector('summary');return d&&!d.open&&/^Nog 1 ding · Afronden$/.test(s.textContent.trim())&&s.getBoundingClientRect().height<56&&!d.querySelector('li').checkVisibility()`),
       'phone: Afronden folds to one line on Opnames', await a.ev(folded));
     await shot(a, 390, 'afronden-folded', '#rnSession');
     await a.click('#rnCheck summary');
-    check(await a.until(`const d=${fold};return d.open&&d.querySelector('li.open [data-check-media]')?.checkVisibility()`), 'tapping the line opens the list with its actions');
+    check(await a.until(`const d=${fold};return d.open&&d.querySelector('li.open a[href$="?deel=gespeeld"]')?.checkVisibility()`), 'tapping the line opens the list with its actions');
     await a.go(path+'?deel=plan');
     check(await a.until(`return !!${fold}&&!${fold}.open`), 'phone: the plan part folds it too');
     await a.go(path+'?deel=gespeeld');
-    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/1 van 3 klaar/.test(c.textContent)`), 'the Afronden part keeps the list open on a phone');
+    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/1 van 2 klaar/.test(c.textContent)`), 'the Afronden part keeps the list open on a phone');
     const me = await api(a, '/api/me');
     execFileSync('sqlite3', [db, '.timeout 3000', `INSERT INTO media(workspace_id,day,part,event_id,uploader_id,kind,state,shared_at,name,size,created_at,updated_at)
       SELECT workspace_id,'${day}','avond',${id},id,'photo','ready',1,'zaal.jpg',64,1,1 FROM members WHERE id=${me.id}`]);
@@ -103,6 +103,17 @@ try {
     await a.go(path+'?deel=opnames');
     check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/Alles klaar/.test(c.textContent)`), 'wide: the list stays open');
     await shot(a, 1440, 'afronden-wide', '#rnSession');
+  }
+
+  // K24: a gig invites photos, but they never keep it open. Played logged:
+  // Alles klaar, with the photo line as an optional extra.
+  {
+    const day = past(5);
+    const {id} = await api(a, '/api/planner/events', {day, part:'avond', kind:'optreden', state:'bevestigd', start:'21:00', place:'Café De Hoek'});
+    await api(a, '/api/played', {day, kind:'optreden', place:'Café De Hoek', note:'', event:id, reviewed_performance:true, items:[{title:'Opener'}]});
+    await a.go('/opnames/sessie/n'+day+'_avond_'+id+'?deel=gespeeld');
+    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&/Alles klaar/.test(c.textContent)&&/hoeft niet/.test(c.querySelector('li.opt')?.textContent??'')&&!!c.querySelector('li.opt [data-check-media]')`),
+      'a gig without photos is wrapped up; adding them is offered, not required', await a.ev(`return document.getElementById('rnCheck')?.textContent`));
   }
 
   // Seed recording metadata only. Opening either bookmark must not start playback.

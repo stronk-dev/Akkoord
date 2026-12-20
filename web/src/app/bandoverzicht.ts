@@ -1,5 +1,5 @@
 // Band → Overzicht (/band, UX §4ad): the band as a whole in tiles. *Klaar
-// voor {dag}?* (the next gig's readiness from the set's song statuses, the
+// voor {dag}?* (readiness's one home, U99b: the next gig's readiness from the set's song statuses, the
 // players' answers and open crew tasks), *Leden*, *Dit jaar*, and for lids
 // *Uitgaven* and *Plan en opslag*; the Kroniek follows below (lineup.ts).
 // The figures come from GET /api/band/overzicht (internal/server/
@@ -47,18 +47,9 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const answers = (a: Readiness['avail']) => [a.kan ? `${a.kan} ${a.kan === 1 ? 'kan' : 'kunnen'}` : '', a.misschien ? `${a.misschien} misschien` : '',
   a.niet ? `${a.niet} kan niet` : '', a.open ? `${a.open} open` : ''].filter(Boolean).join(' · ');
 
-/** The Kop's line about the band: readiness for the next gig, in words. */
-export function summaryLine(r: Readiness | undefined, now = new Date()): string {
-  if (!r) return '';
-  const head = `Klaar voor ${sayDay(r.event.day, now)}: `;
-  const open = r.avail.open ? ` Nog ${r.avail.open === 1 ? 'één antwoord' : r.avail.open + ' antwoorden'} open.` : '';
-  if (r.songs?.total) return `${head}${r.songs.klaar} van ${r.songs.total} liedjes op Klaar.${open}`;
-  return `${head}${KIND[r.event.kind] ?? r.event.kind}${r.event.start ? ' om ' + r.event.start : ''}.${open || ' Iedereen heeft geantwoord.'}`;
-}
-
-/** One line for the start page's Straks tile: "Klaar: 12 van 14 liedjes · 4 kunnen · 1 open". */
-export function readyShort(r: Readiness): string {
-  return [r.songs?.total ? `Klaar: ${r.songs.klaar} van ${r.songs.total} liedjes` : '', answers(r.avail), r.crew_open.length ? `${r.crew_open.length} ${r.crew_open.length === 1 ? 'taak' : 'taken'} open` : ''].filter(Boolean).join(' · ');
+/** Straks's pointer to the tile (U99b): "Klaar voor vrijdag? 12 van 14", only for a gig with songs in its set. */
+export function readyLink(r: Readiness | undefined, now = new Date()): string {
+  return r?.songs?.total && r.event.kind === 'optreden' ? `Klaar voor ${sayDay(r.event.day, now)}? ${r.songs.klaar} van ${r.songs.total}` : '';
 }
 
 /** The set as one bar: Klaar, Oefenen, Uitzoeken, in that order (counts in words beside it, never colour alone). */
@@ -138,9 +129,9 @@ export function planTile(p: NonNullable<BandOverzicht['plan']>): Tile {
 }
 
 /** The tiles in their order (UX §4ad): Klaar voor, Leden, Dit jaar, Uitgaven, Plan en opslag. */
-export function overviewTiles(o: BandOverzicht | null, leden: Parameters<typeof ledenTile>[0], now = new Date()): Tile[] {
+/** The tiles after *Klaar voor …?*, which band.ts draws first, above the phone's section rows (U99b). */
+export function overviewTiles(o: BandOverzicht | null, leden: Parameters<typeof ledenTile>[0]): Tile[] {
   const out: Tile[] = [];
-  if (o) out.push(readyTile(o.ready, now));
   out.push(ledenTile({ ...leden, waiting: o?.waiting }));
   if (o) out.push(yearTile(o.year));
   if (o?.releases) out.push(releasesTile(o.releases));

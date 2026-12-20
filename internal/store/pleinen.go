@@ -262,7 +262,7 @@ func pleinVisible(p Plein, tier string) bool {
 	if p.State != PleinOpen && p.State != PleinClosed {
 		return false
 	}
-	return Full(tier) || (tier == TierAanhang && p.Audience == AudienceAll)
+	return Full(tier) || ((tier == TierAanhang || tier == TierHome) && p.Audience == AudienceAll) // thuis: the person without a band (store/home.go)
 }
 
 // Pleinen lists the open (and closed) pleinen m may see, with the viewer's
