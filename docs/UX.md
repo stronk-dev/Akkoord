@@ -2120,8 +2120,13 @@ The first part (E1) as built. Each change says for whom it is.
 - **Layers.** One layer per member plus a shared band layer; each viewer switches
   layers on/off per device.
 - **Print.** Optional, off by default.
-- **Input.** Pointer Events: the pen draws (pressure → width, barrel/eraser end
-  erases), fingers keep scrolling and paging. Strokes are simplified (RDP).
+- **Input.** Pointer Events. In Tekenen a finger, the pen and the mouse all draw
+  (the pen: pressure → width, barrel/eraser end erases); a finger draws also after
+  the pen drew (band leader, 20 Dec, J35). Palm rejection: a touch while a stroke
+  is in progress does nothing, and a pen landing on a touch stroke replaces it.
+  Outside Tekenen the pen taps, scrolls and pages like a finger. A stroke is on the
+  sheet the moment it is lifted, also when a live reload comes in before its save.
+  Strokes are simplified (RDP). Pen flows beyond this are P58's design.
 - **Live.** Server-Sent Events from the server (no deps, heartbeats for Cloudflare),
   POSTs upstream. The same channel later carries presence and stage follow.
 - Ink is band-only, like lyrics: never in public or scat views.
