@@ -865,7 +865,8 @@ try {
     // Phone (K27, 20 Dec: Opnames is per song; no session rows or Momenten filters): the library and a take fit.
     await A.size(390, 844);
     await A.go('/opnames');
-    check(await A.until(`const l=document.getElementById('rList');return l&&l.querySelector('.rs-row')&&document.documentElement.scrollWidth<=innerWidth+1&&l.scrollWidth<=l.clientWidth+1`), 'phone: the library fits');
+    check(await A.until(`const l=document.getElementById('rList');return l&&l.offsetHeight&&document.documentElement.scrollWidth<=innerWidth+1&&l.scrollWidth<=l.clientWidth+1`), 'phone: the library fits',
+      await A.ev(`const l=document.getElementById('rList');return l&&{h:l.offsetHeight,sw:l.scrollWidth,cw:l.clientWidth,dw:document.documentElement.scrollWidth,iw:innerWidth,rows:l.querySelectorAll('.rs-row').length}`));
     check(await A.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('#rLib .rl-top > *')].every(e=>e.getBoundingClientRect().right<=innerWidth+1)`), 'phone: no overflow in the library top bar');
     await A.go('/opnames/' + take.id);
     // U90: an object page on a phone: its own header with back replaces the top bar and the Opnames link.

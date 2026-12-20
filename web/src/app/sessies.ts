@@ -344,6 +344,7 @@ export function makeAppointment(key='') {
 }
 
 const styles=`
+.agwrap:has(>#gw){width:100%}
 #gw{width:100%;container:sessies / inline-size;margin-top:4px}
 #gw .jhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .snLoose{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line)}.snLoose .snLine{border-bottom:0;min-width:0}.snLoose>[data-link-night]{justify-self:start;margin:-6px 0 12px 6px;min-height:40px}
