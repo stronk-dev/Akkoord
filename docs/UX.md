@@ -6671,7 +6671,7 @@ A band remembers an evening by what it played in it ("after the break we did Zou
 | Noor: what is left (`lid-wrapup-check`) | Vandaag → *Nieuw: de avond van do* (or *Afronden*) → Afronden open on Erna | 1 |
 | Noor: what did we do lately (`lid-lately`) | Agenda (Planner on the desk) → Geweest | 2 |
 | A band that never records: last time (`stil-past`) | Agenda → Geweest: the row with Gespeeld and costs | 2 |
-| Bram: log a jam (`lid-record`) | Vandaag → Snel → Avond vastleggen → Opslaan; or Agenda → Geweest → Avond vastleggen | 3 (the form opens in 2) |
+| Bram: log a jam (`lid-record`) | Vandaag → Snel → Avond vastleggen → Opslaan; or Agenda → Geweest → Avond vastleggen | 4 with the save (the form opens in 3) |
 | Kwartet Noord: plan a studio day (`lid-studio-plan`) | Maand → the day → Plannen → Studiodag | 4 at 1440, 5 at 390 |
 | Kwartet Noord: the mixes (`lid-studio-mixes`) | Agenda → Geweest → the studio day → play on the studio card | 4 |
 
