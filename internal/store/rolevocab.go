@@ -24,7 +24,6 @@ var DefaultRoles = []string{"zang", "gitaar", "bas", "drums", "toetsen"}
 // roleSynonyms: other words for one role, to the band's usual word.
 var roleSynonyms = map[string]string{
 	"zanger": "zang", "zangeres": "zang", "leadzang": "zang", "lead zang": "zang", "vocals": "zang", "vocal": "zang", "lead vocals": "zang", "singer": "zang",
-	"achtergrondzang": "tweede stem", "backing vocals": "tweede stem", "backings": "tweede stem",
 	"gitarist": "gitaar", "gitariste": "gitaar", "guitar": "gitaar",
 	"bassist": "bas", "bass": "bas", "basgitaar": "bas", "bas gitaar": "bas", "basgitarist": "bas",
 	"drum": "drums", "drummer": "drums", "drumstel": "drums", "slagwerk": "drums",

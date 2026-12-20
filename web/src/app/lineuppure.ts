@@ -129,7 +129,6 @@ export function autoLineup(members: LMember[]): Slot[] {
 export interface RoleWord { role: string; usual: number[]; plays: number[]; songs?: number; source: 'leden' | 'liedjes' | 'bezetting' | 'gangbaar' | 'nieuw' }
 const SYNONYMS: Record<string, string> = {
   zanger: 'zang', zangeres: 'zang', leadzang: 'zang', 'lead zang': 'zang', vocals: 'zang', vocal: 'zang', 'lead vocals': 'zang', singer: 'zang',
-  achtergrondzang: 'tweede stem', 'backing vocals': 'tweede stem', backings: 'tweede stem',
   gitarist: 'gitaar', gitariste: 'gitaar', guitar: 'gitaar',
   bassist: 'bas', bass: 'bas', basgitaar: 'bas', 'bas gitaar': 'bas', basgitarist: 'bas',
   drum: 'drums', drummer: 'drums', drumstel: 'drums', slagwerk: 'drums',

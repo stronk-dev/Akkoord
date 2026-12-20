@@ -6861,7 +6861,10 @@ their other roles ("Noor · ook zang"), then the other leden and invallers with
 their roles. A member on two parts gets one line: "Noor speelt hier ook zang";
 on a role that is not theirs: "Bram heeft trompet niet als rol". A role saved
 before the vocabulary is matched to it (case, synonym, `RoleMeets`); one that
-matches nothing shows under *Zoals eerder getypt* and is kept.
+matches nothing shows under *Zoals eerder getypt* and is kept. The profile's own *Andere rol…* (Ik →
+Instellingen → Rollen) saves through the same matching: *Drummer* is the band's
+drums. A song's Bezetting decision made on an old part name (*Bas*) stays on the
+part once the line-up says *bas*.
 
 | Journey | Before | Now, 390 | Now, 1440 |
 |---|---|---|---|
