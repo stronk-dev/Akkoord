@@ -1452,6 +1452,7 @@ web/src/app/recsongs.ts          recfind
 web/src/app/growth.ts            recfind
 web/src/app/reclib.ts            recfind
 web/src/app/afspraak.ts          recfind
+web/src/app/toonmix.ts          pitch pitchnofx player playerfull gig embed tracksplay partijen reach
 web/src/app/playstate.ts        pitch pitchnofx gig play tracksplay followset
 web/src/app/pitch.ts            pitch pitchnofx tracksplay
 internal/db/migrations/0147_event_series.sql jam wbw samenspelen agenda reach

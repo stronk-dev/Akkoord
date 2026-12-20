@@ -2909,6 +2909,24 @@ async function saveTempo(value:number) {
   });
 }
 
+// Temporary matching for an embed never writes the member's saved view.
+// Leave a later song or a subsequent manual change alone on restoration.
+function playerKey(value: number, temporary = false) {
+  if (!$('stage').hidden) {
+    const before = viewSemis, entry = curEntry();
+    viewSemis = value;
+    stageRender();
+    return () => {
+      if (!$('stage').hidden && entry === curEntry() && viewSemis === value) {
+        viewSemis = before; stageRender();
+      }
+    };
+  }
+  const before = mine, chart = cur;
+  const next = { ...mine, semis: value };
+  setMine(next, !temporary);
+  return () => { if (chart === cur && mine === next) setMine(before, false) };
+}
 function shownSong() {
   const e = !$('stage').hidden ? curEntry() : null;
   if (e?.kind === 'break') return null;
@@ -3405,7 +3423,7 @@ function bind() {
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
   bindPanes(); bindLayBar(); drawPanes();
   bindMatrix();
-  initFollow({ shown: shownSong, saveTempo, stageFollow, addLink: linkPop });
+  initFollow({ shown: shownSong, playerKey, saveTempo, stageFollow, addLink: linkPop });
   initEditor({
     grip(sym, sec) {
       const r = resolve(sym, sec, sheet.chords, song);

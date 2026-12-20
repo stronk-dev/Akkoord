@@ -238,6 +238,12 @@ export const JOURNEYS = c => {
       home: 'Song → Meespelen playing → the section name on the sheet (or the pedal, R)', prep: c.sheetShown,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sLinks [data-play]'), tap('#pages [data-seq] .ak-sh')], goal: '#pages .ak-b.ak-rep',
       trigger: { kind: 'the song page (Meespelen, then the name)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#sLinks [data-play]'), tap('#pages [data-seq] .ak-sh')] } }),
+    J('lid-toonmix', 'lid', 'weekly', 'phone', 'Adjust the key while practising with a reference take', {
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 3,
+      home: 'Song → Meespelen → Afspelen → Toon en mix', prep: c.sheetShown,
+      steps: [...songs, T('Zomerregen', {sel:'[data-k]'}), tap('#sLinks [data-play]'), tap('#dkPlay'), tap('#dkPrac [data-pitch]')],
+      trigger: {kind:'open song', path:`/liedjes/${c.ids.zomerregen}`, steps:[tap('#sLinks [data-play]'), tap('#dkPlay'), tap('#dkPrac [data-pitch]')]},
+      goal:'#pitchDialog [data-key-step="-1"]' }),
     J('lid-transpose', 'lid', 'weekly', 'phone', 'See a song half a tone lower', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → −½', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sDn' }),
     J('lid-chordsize', 'lid', 'monthly', 'desk', 'Make a song\'s grip diagrams smaller so it fits on fewer pages', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Liedje → Akkoorden', act: true,
