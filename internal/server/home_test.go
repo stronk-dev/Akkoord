@@ -135,9 +135,18 @@ func TestHomeWithoutBand(t *testing.T) {
 		t.Fatalf("questions = %+v", qs)
 	}
 
-	// Aanhang: the same home, nothing of the band beyond aanhang.
+	// Aanhang: the same home, but the Prikbord, Muzikanten and the band
+	// directory are for musicians (UX §4n, tiers.go musicianRoutes): refused
+	// until her Muzikantkaart is on. The card editor stays open.
 	want(t, fan.do("GET", "/api/me/muzikantkaart", nil, nil), 200)
 	want(t, fan.do("GET", "/api/gesprekken", nil, nil), 200)
+	for _, p := range []string{"/api/prikbord", "/api/prikbord/mine", "/api/prikbord-searches", "/api/muzikanten", "/api/directory"} {
+		want(t, fan.do("GET", p, nil, nil), 403)
+	}
+	want(t, fan.do("POST", "/api/prikbord", map[string]any{"kind": "beschikbaar"}, nil), 403)
+	want(t, fan.do("PUT", "/api/me/muzikantkaart", map[string]any{"on": true, "name": "Fan", "instruments": []string{"zang"}, "region": "utrecht"}, nil), 200)
+	want(t, fan.do("GET", "/api/muzikanten", nil, nil), 200)
+	want(t, fan.do("GET", "/api/directory", nil, nil), 403) // the band directory stays for lids and invallers
 	if fb := board(t, fan, ""); fb.Can["band"].Code != "band" {
 		t.Fatalf("aanhang can = %+v", fb.Can)
 	}

@@ -399,6 +399,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 			if c.Scope == ScopeKanaal {
 				n.ConvTitle, n.Page = "het kanaal", PostPage(c.ws, c.ID)
 			}
+			if c.Plein != 0 {
+				n.Page = PleinPage(c.Plein) // a plein lives in the Scene, not in Overleg
+			}
 		}
 		if n.Space != 0 {
 			if ok, _ := s.InSpace(ctx, m.Workspace.ID, n.Space); !ok {

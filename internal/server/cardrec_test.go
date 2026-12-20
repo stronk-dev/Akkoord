@@ -96,7 +96,7 @@ func TestCardRecordingVisibility(t *testing.T) {
 	if code != 200 || hdr.Get("Content-Type") != "audio/webm" || string(body) != "fake opus in webm" || !strings.Contains(hdr.Get("Cache-Control"), "no-store") {
 		t.Fatalf("sample = %d %s %q", code, hdr.Get("Content-Type"), body)
 	}
-	want(t, f.fan.do("GET", sample, nil, nil), 200) // aanhang has a home too
+	want(t, f.fan.do("GET", sample, nil, nil), 403) // Muzikanten is for musicians: aanhang only with a card on (tiers.go musicianRoutes)
 	// Not signed out, not someone Anna blocked.
 	if code, _, _ := f.out.raw("GET", sample, nil, nil); code == 200 {
 		t.Fatal("signed out hears the sample")

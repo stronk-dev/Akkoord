@@ -235,7 +235,7 @@ func TestPleinHandoverPush(t *testing.T) {
 	var d struct{ ID int64 }
 	want(t, bas.do("POST", "/api/departures", map[string]any{"member": sanneID}, &d), 200)
 	want(t, bas.do("POST", "/api/departures/"+itoa(d.ID)+"/finish", map[string]any{"afscheid": false}, nil), 200)
-	path := "/overleg/plein/" + itoa(gear.ID)
+	path := "/scene/plein/" + itoa(gear.ID)
 	if a := fp.waitFor(t, "/bas", 1)[0]; a.Kind != "requests" || a.Body != "Gear heeft geen moderator: kies er een of draag het plein over" || !strings.HasSuffix(a.Path, path) {
 		t.Fatalf("owner band lid's push = %+v", a)
 	}

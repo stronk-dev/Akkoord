@@ -15,8 +15,10 @@ import (
 // "plein" and CanSeeConversation applies the plein's audience. Everything a
 // band does in a plein is checked here or in server/pleinen.go:
 //
-//   - audience: muzikanten (lid + invaller of any band) or iedereen (aanhang
-//     too); wacht never;
+//   - for musicians only (the Scene's forum): lid and invaller of any band,
+//     and anyone else let in whose Muzikantkaart is on (PleinReader); aanhang
+//     without a card, and wacht, never. The audience column is always
+//     muzikanten (migration 0139 retired iedereen);
 //   - an owner band and 1–3 moderators (members of that band); moderators hide
 //     messages (the author sees why), set slow mode; everything is logged;
 //   - attention: no counts leave this file (no members, views, messages);
@@ -30,8 +32,7 @@ const (
 	PleinRejected = "afgewezen"
 	PleinClosed   = "gesloten"
 
-	AudienceMusicians = "muzikanten"
-	AudienceAll       = "iedereen"
+	AudienceMusicians = "muzikanten" // the only audience: the forum is for musicians
 )
 
 // PleinKinds: what a plein is about.
@@ -107,7 +108,7 @@ func validPlein(p PleinIn) error {
 	for _, k := range PleinKinds {
 		ok = ok || k == p.Kind
 	}
-	if !ok || p.Title == "" || (p.Audience != AudienceMusicians && p.Audience != AudienceAll) {
+	if !ok || p.Title == "" || p.Audience != AudienceMusicians {
 		return ErrPlein
 	}
 	return nil
@@ -234,6 +235,9 @@ func (s *Store) PleinByID(ctx context.Context, id int64) (Plein, error) {
 	return ps[0], nil
 }
 
+// PleinPage is the in-app path of plein id: the Scene's Pleinen tab.
+func PleinPage(id int64) string { return "/scene/plein/" + strconv.FormatInt(id, 10) }
+
 // PleinOfConv: the plein whose conversation id is (0 if none).
 func (s *Store) PleinOfConv(ctx context.Context, conv int64) int64 {
 	var id int64
@@ -257,12 +261,46 @@ func (s *Store) IsPleinModerator(ctx context.Context, acct, plein int64) bool {
 	return ok || s.IsAdmin(ctx, acct)
 }
 
-// visible: may member m (of this tier) see plein p at all?
-func pleinVisible(p Plein, tier string) bool {
-	if p.State != PleinOpen && p.State != PleinClosed {
+// pleinVisible: may a reader see plein p at all (open or closed)?
+func pleinVisible(p Plein, reader bool) bool {
+	return reader && (p.State == PleinOpen || p.State == PleinClosed)
+}
+
+// PleinReader: may member m (of this tier) read and write in the pleinen?
+// The forum is for musicians, and the Scene is the account's, not a band's:
+// a lid or invaller of this band, and from any other band tab (aanhang, or
+// the person without a band: store/home.go) anyone who is a musician
+// (Musician). Wacht never.
+func (s *Store) PleinReader(ctx context.Context, m Member, tier string) bool {
+	if Full(tier) {
+		return true
+	}
+	if tier != TierAanhang && tier != TierHome {
 		return false
 	}
-	return Full(tier) || ((tier == TierAanhang || tier == TierHome) && p.Audience == AudienceAll) // thuis: the person without a band (store/home.go)
+	return s.Musician(ctx, s.accountOf(ctx, m))
+}
+
+// Musician: the account is a musician everywhere, whichever band tab is
+// open: lid or invaller in any band, or its Muzikantkaart is on ("wie als
+// fan binnenkwam en toch speelt, zet zijn Muzikantkaart aan").
+func (s *Store) Musician(ctx context.Context, acct int64) bool {
+	if acct == 0 {
+		return false
+	}
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller'))
+		OR EXISTS(SELECT 1 FROM musician_cards WHERE account_id = ? AND shown = 1)`, acct, acct).Scan(&ok)
+	return ok
+}
+
+// CardShown: the account's Muzikantkaart is on.
+func (s *Store) CardShown(ctx context.Context, acct int64) bool {
+	var on bool
+	if acct != 0 {
+		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM musician_cards WHERE account_id = ? AND shown = 1)`, acct).Scan(&on)
+	}
+	return on
 }
 
 // Pleinen lists the open (and closed) pleinen m may see, with the viewer's
@@ -276,9 +314,9 @@ func (s *Store) Pleinen(ctx context.Context, m Member) ([]Plein, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := []Plein{}
+	out, reader := []Plein{}, s.PleinReader(ctx, m, tier)
 	for _, p := range all {
-		if !pleinVisible(p, tier) {
+		if !pleinVisible(p, reader) {
 			continue
 		}
 		s.viewerFlags(ctx, m, tier, &p)
@@ -294,7 +332,7 @@ func (s *Store) Plein(ctx context.Context, m Member, id int64) (Plein, error) {
 		return Plein{}, err
 	}
 	p, err := s.PleinByID(ctx, id)
-	if err != nil || !pleinVisible(p, tier) {
+	if err != nil || !pleinVisible(p, s.PleinReader(ctx, m, tier)) {
 		return Plein{}, errors.Join(err, ErrNotFound)
 	}
 	s.viewerFlags(ctx, m, tier, &p)
@@ -614,12 +652,12 @@ func (s *Store) PromoSince(ctx context.Context, conv, ws, since int64) bool {
 	return ok
 }
 
-// PleinAudience: every member who may read a plein of this audience (for live pings).
-func (s *Store) PleinAudience(ctx context.Context, audience string) []int64 {
-	q := `SELECT id FROM members WHERE removed_at IS NULL AND tier IN ('lid', 'invaller')`
-	if audience == AudienceAll {
-		q = `SELECT id FROM members WHERE removed_at IS NULL AND tier IN ('lid', 'invaller', 'aanhang')`
-	}
+// PleinAudience: every member who may read the pleinen (for live pings):
+// lids and invallers, and aanhang whose account is a musician (Musician).
+func (s *Store) PleinAudience(ctx context.Context) []int64 {
+	q := `SELECT id FROM members WHERE removed_at IS NULL AND (tier IN ('lid', 'invaller')
+		OR tier = 'aanhang' AND (account_id IN (SELECT account_id FROM musician_cards WHERE shown = 1)
+			OR account_id IN (SELECT account_id FROM members WHERE removed_at IS NULL AND tier IN ('lid', 'invaller'))))`
 	rows, err := s.DB.QueryContext(ctx, q)
 	if err != nil {
 		return nil

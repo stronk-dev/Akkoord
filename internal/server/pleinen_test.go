@@ -109,7 +109,7 @@ func pleinMsgs(t *testing.T, c *client, conv int64) []pleinMsg {
 	return out.Messages
 }
 
-// Pleinen: the audience (aanhang only in iedereen pleinen, wacht nowhere),
+// Pleinen: for musicians only (aanhang only with the Muzikantkaart on, wacht nowhere, no plein for everyone),
 // speaking as "Naam · Band" or as the band without pictures or other bands,
 // scat-only song cards, one promo per band per week, slow mode, a moderator
 // hiding a message (the author sees why), proposals, and no counts anywhere.
@@ -141,28 +141,43 @@ func TestPleinen(t *testing.T) {
 	if code := sanne.do("POST", "/api/admin/pleinen", map[string]any{"title": "X", "kind": "onderwerp", "audience": "iedereen"}, nil); code != 404 {
 		t.Fatalf("non-admin seeds = %d, want 404", code)
 	}
-	if code := kees.do("POST", "/api/admin/pleinen", map[string]any{"kind": "regio", "region": "Atlantis", "audience": "iedereen"}, nil); code != 400 {
+	if code := kees.do("POST", "/api/admin/pleinen", map[string]any{"kind": "regio", "region": "Atlantis"}, nil); code != 400 {
 		t.Fatalf("unknown region = %d", code)
 	}
-	utrecht := seedPlein(t, kees, "", "regio", "Utrecht", "iedereen")
+	// The forum is for musicians only: no plein for everyone (aanhang too).
+	if code := kees.do("POST", "/api/admin/pleinen", map[string]any{"title": "Fans", "kind": "onderwerp", "audience": "iedereen"}, nil); code != 400 {
+		t.Fatalf("a plein for everyone = %d, want 400", code)
+	}
+	utrecht := seedPlein(t, kees, "", "regio", "Utrecht", "")
 	gear := seedPlein(t, kees, "Gear", "onderwerp", "", "muzikanten")
 	if utrecht.Title != "Utrecht" || utrecht.State != "open" || len(gear.Moderators) != 1 || gear.Moderators[0].Name != "Kees" || gear.Moderators[0].Band != "Koperkapel" {
 		t.Fatalf("seeded = %+v %+v", utrecht, gear)
 	}
 
 	// ---- audience ----
-	ls := listPleinen(t, lotte)
-	if len(ls) != 1 || ls[0].ID != utrecht.ID {
-		t.Fatalf("aanhang sees %+v, want only Utrecht", ls)
+	if ls := listPleinen(t, lotte); len(ls) != 0 {
+		t.Fatalf("aanhang sees %+v, want none (musicians only)", ls)
 	}
-	if code := lotte.do("GET", "/api/convs/"+itoa(gear.Conv), nil, nil); code != 404 {
-		t.Fatalf("aanhang reads muzikanten plein = %d", code)
+	for _, conv := range []int64{gear.Conv, utrecht.Conv} {
+		if code := lotte.do("GET", "/api/convs/"+itoa(conv), nil, nil); code != 404 {
+			t.Fatalf("aanhang reads a plein = %d", code)
+		}
+		if code, _, _ := pleinPost(t, lotte, conv, map[string]any{"text": "hoi"}); code != 404 {
+			t.Fatalf("aanhang writes a plein = %d", code)
+		}
 	}
-	if code, _, _ := pleinPost(t, lotte, gear.Conv, map[string]any{"text": "hoi"}); code != 404 {
-		t.Fatalf("aanhang writes muzikanten plein = %d", code)
+	// With her Muzikantkaart on she is a musician: every plein, as "Lotte · De Wolven".
+	want(t, lotte.do("PUT", "/api/me/muzikantkaart", map[string]any{"on": true, "name": "Lotte", "instruments": []string{"zang"}, "region": "utrecht"}, nil), 200)
+	if ls := listPleinen(t, lotte); len(ls) != 2 {
+		t.Fatalf("aanhang with a card sees %+v, want both", ls)
+	}
+	var lme struct{ Musician bool }
+	want(t, lotte.do("GET", "/api/me", nil, &lme), 200)
+	if !lme.Musician {
+		t.Fatal("aanhang with a card: musician = false in /api/me")
 	}
 	if code, m, _ := pleinPost(t, lotte, utrecht.Conv, map[string]any{"text": "Wie speelt zaterdag?"}); code != 201 || m.AuthorName != "Lotte" || m.Band != "De Wolven" {
-		t.Fatalf("aanhang writes iedereen plein = %d %+v", code, m)
+		t.Fatalf("aanhang with a card writes a plein = %d %+v", code, m)
 	}
 	if code, _, _ := pleinPost(t, lotte, utrecht.Conv, map[string]any{"text": "x", "as_band": true}); code != 403 {
 		t.Fatalf("aanhang posts as band = %d", code)
@@ -423,7 +438,7 @@ func TestPleinen(t *testing.T) {
 	}
 
 	// ---- joining: explicit; the unread dot only when joined ----
-	ls = listPleinen(t, inv)
+	ls := listPleinen(t, inv)
 	for _, p := range ls {
 		if p.Joined || p.Unread {
 			t.Fatalf("not joined, no dot: %+v", p)
@@ -553,8 +568,11 @@ func TestPleinEdit(t *testing.T) {
 
 	// An admin: everything (here via the admin route), in the admin log too.
 	out = edited{}
-	want(t, kees.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID), map[string]any{"title": "Gear", "about": "", "audience": "iedereen", "kind": "regio", "region": "Utrecht", "state": "gesloten"}, &out), 200)
-	if out.Title != "Gear" || out.About != "" || out.Audience != "iedereen" || out.State != "gesloten" {
+	if code := kees.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID), map[string]any{"audience": "iedereen"}, nil); code != 400 {
+		t.Fatalf("admin opens a plein to everyone = %d, want 400 (musicians only)", code)
+	}
+	want(t, kees.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID), map[string]any{"title": "Gear", "about": "", "kind": "regio", "region": "Utrecht", "state": "gesloten"}, &out), 200)
+	if out.Title != "Gear" || out.About != "" || out.Audience != "muzikanten" || out.State != "gesloten" {
 		t.Fatalf("admin edit = %+v", out)
 	}
 	if code := kees.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID), map[string]any{"kind": "regio", "region": "Atlantis"}, nil); code != 400 {
@@ -572,7 +590,7 @@ func TestPleinEdit(t *testing.T) {
 	}
 	all := strings.Join(lines, "\n")
 	for _, w := range []string{"Sanne · De Wolven: bijgewerkt: titel gewijzigd van “Gear” naar “Gear en pedalen”", "omschrijving: “Alles over versterkers”",
-		"Kees: bijgewerkt: titel gewijzigd van “Gear en pedalen” naar “Gear”", "omschrijving weggehaald", "voor iedereen (was muzikanten)", "gesloten"} {
+		"Kees: bijgewerkt: titel gewijzigd van “Gear en pedalen” naar “Gear”", "omschrijving weggehaald", "gesloten"} {
 		if !strings.Contains(all, w) {
 			t.Fatalf("log misses %q:\n%s", w, all)
 		}
@@ -588,8 +606,11 @@ func TestPleinEdit(t *testing.T) {
 	var prop pleinRes
 	want(t, piet.do("POST", "/api/pleinen/propose", map[string]any{"title": "Drumers", "kind": "instrument", "audience": "muzikanten"}, &prop), 201)
 	out = edited{}
-	want(t, piet.do("PUT", "/api/pleinen/"+itoa(prop.ID), map[string]any{"title": "Drummers", "about": "Stokken en vellen", "kind": "onderwerp", "audience": "iedereen"}, &out), 200)
-	if out.Title != "Drummers" || out.About != "Stokken en vellen" || out.Audience != "iedereen" || out.State != "voorgesteld" {
+	if code := piet.do("PUT", "/api/pleinen/"+itoa(prop.ID), map[string]any{"audience": "iedereen"}, nil); code != 400 {
+		t.Fatalf("proposal for everyone = %d, want 400", code)
+	}
+	want(t, piet.do("PUT", "/api/pleinen/"+itoa(prop.ID), map[string]any{"title": "Drummers", "about": "Stokken en vellen", "kind": "onderwerp"}, &out), 200)
+	if out.Title != "Drummers" || out.About != "Stokken en vellen" || out.Audience != "muzikanten" || out.State != "voorgesteld" {
 		t.Fatalf("proposal edit = %+v", out)
 	}
 	if code := sanne.do("PUT", "/api/pleinen/"+itoa(prop.ID), map[string]any{"title": "x"}, nil); code != 404 {
@@ -631,5 +652,75 @@ func TestPleinQuietHours(t *testing.T) {
 	want(t, b.do("GET", "/api/notices", nil, &ns), 200)
 	if len(ns) != 1 || ns[0].Kind != "reply" {
 		t.Fatalf("after quiet hours: notices = %+v", ns)
+	}
+}
+
+// The Scene is the account's: someone who is aanhang in band A but lid in
+// band B is a musician everywhere, also with band A's tab open (pleinen,
+// Prikbord and Muzikanten; /api/me musician). Without either a lid seat or
+// the card on, band A's tab refuses them.
+func TestMusicianAccountWide(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	a, _ := st.CreateWorkspace(ctx, "De Wolven")
+	b, _ := st.CreateWorkspace(ctx, "Koperkapel")
+	kees := joined(t, ts, st, b, "Kees") // admin, seeds a plein
+	makeAdmin(t, st, kees)
+	seedPlein(t, kees, "Gear", "onderwerp", "", "")
+	femke := joined(t, ts, st, a, "Femke")
+	if code := joinWith(t, femke, st, b, "Femke"); code != 200 {
+		t.Fatalf("second band join = %d", code)
+	}
+	sa, sb := "/api/b/"+slugOf(t, st, a), "/api/b/"+slugOf(t, st, b)
+	acct := func() int64 {
+		var id int64
+		st.DB.QueryRow(`SELECT account_id FROM members WHERE workspace_id = ? AND display_name = 'Femke'`, a).Scan(&id)
+		return id
+	}()
+	setTier := func(ws int64, tier string) {
+		if _, err := st.DB.Exec(`UPDATE members SET tier = ? WHERE workspace_id = ? AND account_id = ?`, tier, ws, acct); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setTier(a, store.TierAanhang) // aanhang in band A, lid in band B
+	scene := func(want int) {
+		t.Helper()
+		for _, p := range []string{"/prikbord", "/muzikanten", "/pleinen"} {
+			if code := femke.do("GET", sa+p, nil, nil); code != want {
+				t.Fatalf("band A's tab %s = %d, want %d", p, code, want)
+			}
+		}
+	}
+	scene(200)
+	var out struct{ Pleinen []pleinRes }
+	want(t, femke.do("GET", sa+"/pleinen", nil, &out), 200)
+	if len(out.Pleinen) != 1 {
+		t.Fatalf("pleinen from band A's tab = %+v", out.Pleinen)
+	}
+	var me struct {
+		Tier     string
+		Musician bool
+	}
+	want(t, femke.do("GET", sa+"/me", nil, &me), 200)
+	if me.Tier != store.TierAanhang || !me.Musician {
+		t.Fatalf("me in band A = %+v, want aanhang and musician", me)
+	}
+	want(t, femke.do("GET", sb+"/prikbord", nil, nil), 200)
+	// Aanhang in both bands, no card: not a musician anywhere.
+	setTier(b, store.TierAanhang)
+	if code := femke.do("GET", sa+"/prikbord", nil, nil); code != 403 {
+		t.Fatalf("aanhang everywhere, prikbord = %d", code)
+	}
+	if code := femke.do("GET", sa+"/muzikanten", nil, nil); code != 403 {
+		t.Fatalf("aanhang everywhere, muzikanten = %d", code)
+	}
+	want(t, femke.do("GET", sa+"/pleinen", nil, &out), 200)
+	if len(out.Pleinen) != 0 {
+		t.Fatalf("aanhang everywhere sees pleinen = %+v", out.Pleinen)
+	}
+	me.Musician = false // the field is left out when false
+	want(t, femke.do("GET", sa+"/me", nil, &me), 200)
+	if me.Musician {
+		t.Fatal("aanhang everywhere: musician = true")
 	}
 }

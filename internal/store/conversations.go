@@ -81,7 +81,7 @@ func TierSees(scope, tier string) bool {
 	case ScopePrivate:
 		return Full(tier) || tier == TierAanhang // explicitly added people (never someone still waiting)
 	case ScopePlein:
-		return Full(tier) || tier == TierAanhang || tier == TierHome // and then the plein's audience (CanSeeConversation); thuis: the person, like aanhang
+		return Full(tier) || tier == TierAanhang || tier == TierHome // and then only with the Muzikantkaart on (CanSeeConversation, PleinReader); thuis: the person, like aanhang
 	case ScopeKanaal:
 		return Full(tier) || tier == TierAanhang || tier == TierOudLid || tier == TierHome // and then the post's audience (posts.go)
 	case ScopeDirect:
@@ -334,8 +334,8 @@ func (s *Store) CanSeeConversation(ctx context.Context, c *Conv, m Member) (bool
 	case ScopeKanaal:
 		return s.postVisible(ctx, c, m), nil
 	case ScopePlein:
-		// Open pleinen only; aanhang only where the plein is open to them.
-		return (c.plState == PleinOpen || c.plState == PleinClosed) && (Full(tier) || c.plAudience == AudienceAll), nil
+		// Open pleinen only, for musicians only (PleinReader).
+		return (c.plState == PleinOpen || c.plState == PleinClosed) && s.PleinReader(ctx, m, tier), nil
 	}
 	return false, nil
 }
