@@ -5,7 +5,7 @@
 // consecutive chunks as fit, one per column, and a turn moves the current chunk by one
 // everywhere. Pure: no DOM, the fit is song/stage.ts.
 import { stageFit } from './stage.ts';
-import { hasKant, kantMargin, type FitOptions, type Frame } from './layout.ts';
+import { hasKant, kantMargin, inkIdentity, lineKeys, type Extra, type FitOptions, type Frame } from './layout.ts';
 import { sameHead, type Line, type Section } from './parse.ts';
 import { sectionChords } from './resolve.ts';
 import { planHead, type HeadPlan } from './strip.ts';
@@ -43,7 +43,10 @@ export function cut(secs: Section[], us: Unit[], a: number, b: number): { sectio
     const lines: Line[] = s.lines.slice(from, to);
     const cont = i === a && a > 0 && us[a - 1].seq === seq;
     const part: Section = { ...s, lines, name: cont && s.name ? s.name + ' (vervolg)' : s.name };
-    out.push(cont ? part : sameHead(s, part));
+    const piece = cont ? part : sameHead(s, part);
+    // Ink keeps to the whole section: its name, which occurrence it is and its line keys.
+    inkIdentity.set(piece, { name: s.name, occ: secs.slice(0, seq).filter(x => x.name === s.name).length, keys: lineKeys(s.lines).slice(from, to) });
+    out.push(piece);
     i = j;
   }
   return { sections: out, seqBase: us[a]?.seq ?? 0 };
@@ -67,6 +70,10 @@ export interface Env {
   opts?: (o: FitOptions) => FitOptions;
   /** The song's diagram scale (Opmaak → Akkoorden), 1 by default. */
   gk?: number;
+  /** Grips per section (Opmaak: by the sections): the strip's height in a block, as on the sheet. */
+  extra?: Extra;
+  /** Added to a section index for its data-seq on the sheet (-1 when the song's notes lead). */
+  seqOff?: number;
 }
 export interface Head { plan: HeadPlan; height: number; title: number }
 /**
@@ -100,7 +107,7 @@ export function fitScreen(env: Env, s: Screen, ranges: Range[], first: boolean, 
     const frame: Frame = { width, height: s.h - h.height, margin: s.m, gutter: GUTTER, headRows: 0, ...(hasKant(sections) ? { kant: kantMargin(width) } : {}) };
     if (!ok || frame.height < 120) { ok = false; over.push(true); continue }
     const base = stageOpts(s.k, s.cw, max), o = env.opts ? { ...env.opts(base), charWidth: s.cw, minFont: base.minFont, readable: base.readable, maxFont: base.maxFont } : base;
-    const f = stageFit(sections, frame, o, false);
+    const f = stageFit(sections, frame, o, false, env.extra);
     const fits = !f.over && f.pages === 1 && f.font >= READABLE * s.k - 1e-6;
     over.push(!fits);
     if (!fits) ok = false;
