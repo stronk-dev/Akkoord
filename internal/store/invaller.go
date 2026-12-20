@@ -23,7 +23,7 @@ import (
 //     people on the list for that instrument and region who are free on
 //     that day part in every band of theirs (FreeOn: the planner's own
 //     cross-band logic), never bandmates, never anyone with a block either
-//     way, never anyone on probation or frozen. Busy people are simply not
+//     way, never anyone frozen. Busy people are simply not
 //     asked: the band never sees "bezet", which band, or how many were asked.
 //   - Within InvalLastMinuteHours of the start it is the Invallerlijn: only
 //     people with last_minute are asked.
@@ -203,7 +203,7 @@ func (s localCells) freeOn(ctx context.Context, acct int64, day, part string) bo
 }
 
 // invalTargets: whom a request asks. Opted in for one of insts, card
-// region region (and last_minute when lastMinute), adults off probation
+// region region (and last_minute when lastMinute), musicians
 // and not frozen, not in band ws, no person block with anyone in ws and no
 // band block, free on day/part, with a home (a jam: a lid or invaller
 // profile); minus skip. Shuffled (no ranking, no distance), at most InvalAskMax.
@@ -234,7 +234,7 @@ func (s *Store) invalTargets(ctx context.Context, ws int64, insts []string, regi
 	band := s.BandAccounts(ctx, ws)
 	var out []int64
 	for _, a := range cands {
-		if skip[a] || s.memberOf(ctx, a, ws) || s.InMemoriam(ctx, a) || s.ProbationUntil(ctx, a) != 0 || s.FrozenUntil(ctx, a) != 0 {
+		if skip[a] || s.memberOf(ctx, a, ws) || s.InMemoriam(ctx, a) || s.FrozenUntil(ctx, a) != 0 {
 			continue
 		}
 		if hat, ok := s.invalHat(ctx, a, 0); !ok || jam && !Full(hat.Tier) {

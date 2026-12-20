@@ -2,8 +2,8 @@
 // §2.1–2.2) and the Scene rail item (UX §4n): Scene after Overleg in the rail,
 // tabs Voor jou | Pleinen | Prikbord | Agenda | Gids, the old /overleg routes
 // redirecting, the scene gone from Overleg's side list; a lid places a
-// Gezocht (vast bandlid, with expectations) from Band → Leden; a new band is
-// refused until it is 14 days old; Kees needs his Muzikantkaart for a
+// Gezocht (vast bandlid, with expectations) from Band → Leden; a new band can
+// recruit through an established member; Kees needs his Muzikantkaart for a
 // Beschikbaar (Ik → Muzikantkaart), which shows no name; Kees reacts to the
 // Gezocht; the band shows Interesse in Kees's post and Kees sees "een band"
 // only, until he answers (mutual: a space, names); the band accepts the
@@ -37,6 +37,12 @@ try {
   await A.join(INV_W, 'Anna');
   await K.join(INV_V, 'Kees');
   cli('trust', '-account', acct('Anna'), '-lift-probation');
+  await K.go('/scene');
+  check(await K.until(`return !!document.querySelector('#scWelcome a[href="/ik/muzikantkaart"]')&&document.querySelector('#scWelcome details')?.textContent.includes('Proeftijd')`),'first day shows private steps and probation on Voor jou');
+  await K.click('#scWelcomeDone');
+  check(await K.until(`return !document.querySelector('#scWelcome') && !!document.querySelector('#scWeek')`), 'Klaar dismisses the introduction');
+  await K.go('/scene');
+  check(await K.until(`return !!document.querySelector('#scWeek') && !document.querySelector('#scWelcome')`),'Klaar stays dismissed');
   cli('trust', '-account', acct('Kees'), '-lift-probation');
   await call(A, 'PUT', '/api/band/page', { region: 'utrecht', genres: ['folk', 'americana'] });
 
@@ -67,11 +73,11 @@ try {
     check(await A.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')===${JSON.stringify(to)}&&document.getElementById('vScene').classList.contains('active')&&document.querySelector('${to === '/scene' ? '#scForYou #scWeek' : '#scMain header h2'}')`), `redirect: ${from} → ${to}`, await path(A));
   }
 
-  // ---- a new band may not post yet (14 days) ----
+  // ---- a new band with an established member may recruit ----
   await A.go('/band/leden');
   check(await A.until(`return !!document.getElementById('bGezocht')`), 'Band → Leden: "Gezocht plaatsen"');
   await A.ev(`document.getElementById('bGezocht').click()`);
-  check(await A.until(`return document.getElementById('pkFormWhy')?.textContent.includes('nog nieuw')&&document.getElementById('pkSubmit').disabled`), 'form: a band younger than 14 days is told when it may post', await A.ev(`return document.getElementById('pkFormWhy')?.textContent`));
+  check(await A.until(`return !!document.getElementById('pkForm')&&!document.getElementById('pkFormWhy')`),'the established member can recruit immediately');
   sql(`UPDATE workspaces SET created_at = created_at - 15*86400`);
 
   // ---- Anna places a Gezocht: vast bandlid with expectations ----
