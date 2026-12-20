@@ -3604,7 +3604,9 @@ function bind() {
     } });
     if (ok && !$('stage').hidden) stageRender();
   };
-  const stageCtx = (t: HTMLElement): CtxItem[] | null => {
+  const stageCtx = (t0: HTMLElement, at: { x: number; y: number }): CtxItem[] | null => {
+    // What is under the tip when the hold fires (the strip may still have been gliding when it began).
+    const t = (document.elementFromPoint(at.x, at.y) as HTMLElement | null)?.closest('#stage') ? document.elementFromPoint(at.x, at.y) as HTMLElement : t0;
     if (!app.me || document.body.classList.contains('stage-locked') || document.body.classList.contains('inking')) return null;
     if (t.closest('button,a,input,select,.stbar,#inkBar,.ak-chead')) return null;
     if (curEntry()?.kind === 'break' || !t.closest('.ak-page')) return null;
