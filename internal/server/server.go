@@ -610,12 +610,18 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		}
 		m, refreshed, err := s.st.SessionMemberBand(r.Context(), c.Value, deviceLabel(r.UserAgent()), bandOf(r))
 		// Signed in, but in no band at all (tiers.go bandlessRoutes): Ik,
-		// and the person's own Gesprekken (bandlessGesprekRoutes).
+		// the person's own Gesprekken (bandlessGesprekRoutes), and for
+		// anyone ever let in the whole home as the person (homeRoutes,
+		// tier thuis, no member and no band: ownership step 4).
 		bandless := errors.Is(err, store.ErrNoMembership)
 		if bandless {
 			if !gateHas(bandlessGate, r) && !s.bandlessGesprek(r, m.Account) {
-				writeJSON(w, http.StatusForbidden, map[string]any{"error": "not in a band", "tier": store.TierNone})
-				return
+				hm, home := s.homeMember(r, m)
+				if !home {
+					writeJSON(w, http.StatusForbidden, map[string]any{"error": "not in a band", "tier": store.TierNone})
+					return
+				}
+				m = hm
 			}
 			h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
 			return

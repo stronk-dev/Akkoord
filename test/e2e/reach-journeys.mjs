@@ -151,6 +151,10 @@ export const JOURNEYS = c => {
     J('lid-take-werklijst', 'lid', 'weekly', 'phone', "Put a take's song on my werklijst", { home: 'The take → Op mijn werklijst (U90)', act: true,
       steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' }), tap('.view.active .rl-t[data-id]:not(.rl-rec)')],
       goal: '#rnBody [data-a=practiceTake]', trigger: { kind: 'the take page (already open)', path: `/opnames/${c.take}`, steps: [] } }),
+    // U97b: the next rehearsal starts from last time; a carried item shows the notes written under it, folded.
+    J('lid-vorige-keer', 'lid', 'weekly', 'phone', 'What did we note last time about this item?', { home: 'The next rehearsal\'s agenda → the carried item → Vorige keer (U97b)',
+      steps: [nav('vandaag'), T('Repetitie voorbereiden', { sel: 'a' }), tap('.view.active details.rprev summary')], goal: see('brug te snel', { in: 'details.rprev[open]' }),
+      trigger: { kind: 'the next rehearsal (already open)', path: `/repetitie/${c.demo.rehearsal}`, steps: [tap('.view.active details.rprev summary')] } }),
     J('lid-session', 'lid', 'weekly', 'desk', 'Listen back to the last rehearsal', { home: 'Sessies / Opnames → the session',
       prep: c.unheard, steps: [...sessions, T('Bekijken', { sel: '[data-sa=view]' })], alts: [[newRec]], goal: see('Repetitie aan de gracht|Zomerregen', { in: '.view.active' }),
       trigger: { kind: 'bell (a reply on the recording)', path: '/liedjes', steps: [tap('#noticeBtn'), T('reageerde', { in: '#insp' })] } }),
@@ -265,6 +269,12 @@ export const JOURNEYS = c => {
     J('lid-aanvullen-tool', 'lid', 'monthly', 'desk', 'Fix one spot with a tool: wipe, bar lines, transpose or align a line or section (Gereedschap, P39)', { home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap (next to Aanvullen; at the bottom on a phone)', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=erase]')], goal: { t: 'Wissen', sel: '#toolOpt b' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=erase]')] } }),
+    J('lid-aanvullen-tab', 'lid', 'rare', 'desk', 'Put a tab staff under the chord row of a riff, with its measures, and fill it in the tab editor (Tab invoegen, P42)', { home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap → Tab invoegen, then tap the chord row', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=tab]')], goal: { t: 'Tab invoegen', sel: '#toolOpt b' },
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=tab]')] } }),
+    J('lid-aanvullen-import', 'lid', 'monthly', 'desk', 'Bring in the words of a song from Liedacties → Tekst importeren, reviewed per section in the editor (P42)', { home: 'Song → Liedacties → Tekst importeren (opens Bewerken → Aanvullen with Tekst erbij)', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sInfo', { vp: 1440 }), objMore, sheetItem('^Alle liedacties', { vp: 390 }), tap('#inspB [data-a=lyrics]')], goal: { t: 'Tekst erbij', sel: '#fillPane [data-card=lyrics] b' },
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#sInfo', { vp: 1440 }), objMore, sheetItem('^Alle liedacties', { vp: 390 }), tap('#inspB [data-a=lyrics]')] } }),
     J('lid-aanvullen-bron', 'lid', 'monthly', 'desk', 'Add the missing chords (catalogue or paste) or words (LRCLIB or paste) through Aanvullen (P47)', { home: 'Song → Bewerken → Aanvullen → Akkoorden erbij / Tekst erbij',
       none: 'needs a song without chords or without words; covered by aanvullen.mjs: from the song 5 taps at 1440 and 390 (Bewerken, Aanvullen, Zoeken, Gebruiken, Alles overnemen)' }),
     J('lid-history', 'lid', 'monthly', 'desk', "See a song's earlier versions", { home: 'Song → Meer → Geschiedenis',
@@ -352,6 +362,10 @@ export const JOURNEYS = c => {
       steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' })], goal: '[data-mk=inval]' }),
     J('lid-upload', 'lid', 'weekly', 'desk', 'Upload a rehearsal recording', { home: 'Opnames → Opname toevoegen', act: true,
       steps: [nav('opnames')], goal: '#rNew' }),
+    // U97a: the next day, at home with the recorder's SD card. The upload form is the whole journey: the
+    // MARK presses and the BWF start are read on upload and need no tap of their own.
+    J('lid-recorder-marks', 'lid', 'weekly', 'desk', "Upload the recorder's WAV; its MARK presses arrive as markers (U97a)", { home: 'Opnames → Opname toevoegen → bestand → Uploaden', act: true,
+      steps: [nav('opnames'), tap('#rNew')], goal: '#rForm' }),
     J('lid-record', 'lid', 'weekly', 'phone', 'Record the rehearsal on my phone', { home: 'Sessies → Sessie vastleggen', act: true,
       steps: [nav('sessies')], goal: '#snNew' }),
     // Snel keeps the actions the bar has no place for (U83): Opnemen opens the recorder form.
@@ -442,6 +456,9 @@ export const JOURNEYS = c => {
       steps: [nav('oefenen')], goal: { t: 'Referentie', sel: 'a' } }),
     J('inv-tick', 'invaller', 'weekly', 'phone', 'Tick a song as learned', { home: 'Oefenen → Leren voor … (a tick box per song, U48)', act: true,
       steps: [nav('oefenen')], goal: '[data-learn-tick]' }),
+    // U98b: an older take sounds 30 cents flat against her tuned kit; she may not save it for the band, so it stays on her device.
+    J('inv-take-flat', 'invaller', 'monthly', 'phone', 'Correct an old take that sounds 30 cents flat, just for me (U98b)', { home: 'The take → play → the pitch chip → Stemming van de opname → Alleen voor mij',
+      none: 'needs a take that plays audio; covered by pitch.mjs: from the take page 4 taps at 390 and 1440 (play, the pitch chip, the fine slider, Alleen voor mij)' }),
     J('inv-drill', 'invaller', 'weekly', 'phone', 'Drill the chords of a song I am learning (U70)', { home: 'Vandaag → Leren voor … → Reeks (and Oefenen → Mijn leerlijst)',
       steps: [tap('#tLeren a[href*="oefening=reeks"]')], goal: '.view.active .prmodes' }),
     J('inv-plan', 'invaller', 'monthly', 'phone', 'Propose a rehearsal (U49)', { home: 'Planner → the day → Plannen', act: true,
@@ -531,6 +548,9 @@ export const JOURNEYS = c => {
       steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownRecs audio' }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { home: 'Vandaag → Erbij komen → Band aanvragen', now: 'band chip → Nieuwe band beginnen', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Nieuwe band', in: '.pop', sel: '[role=menuitem],button' } }),
+    J('nob-asked', 'zonderband', 'weekly', 'phone', 'A band asks me to stand in: can I? (U35)', { home: 'Vandaag → Te doen → the question with Kan', act: true,
+      steps: [tap('#vToday a[data-kind=invaller]')], goal: '[data-iv=kan]',
+      trigger: { kind: 'the Te doen row on Vandaag', path: '/', steps: [tap('#vToday a[data-kind=invaller]')] } }),
     J('nob-replies', 'zonderband', 'weekly', 'phone', 'Did anyone answer my card or post?', { home: 'Vandaag → Te doen', now: 'Overleg → Inbox',
       steps: [nav('overleg')], alts: [[T('Gesprekken', { in: '.view.active', sel: 'a' })]], goal: see('gesprek|Inbox|Alle', { in: '.view.active' }) }),
 

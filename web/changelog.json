@@ -10,6 +10,53 @@
     ]
   },
   {
+    "id": "2026-12-19-tab-op-een-plek",
+    "date": "2026-12-19",
+    "title": "Een tab onder je riff, en tekst aanvullen in de editor",
+    "items": [
+      "Bij Bewerken staat bij het gereedschap Tab invoegen: tik een akkoordregel en je krijgt een tab met een maat per maatstreep en de akkoorden erboven. Leeg, met de grepen van de band of geplakt.",
+      "Tekst importeren en Tekst of akkoorden zoeken bij Bronnen openen nu de editor met Aanvullen: je ziet per sectie wat erbij komt en neemt over wat klopt.",
+      "Een akkoordschema uit de catalogus kun je bij Bronnen ook per sectie nakijken in de editor."
+    ]
+  },
+  {
+    "id": "2026-12-19-thuis-zonder-band",
+    "date": "2026-12-19",
+    "title": "Je eigen plek blijft, ook zonder band",
+    "items": [
+      "Zit je in geen band meer, dan houd je je Muzikantkaart, het Prikbord, de invallerlijst, je gesprekken en de pleinen voor iedereen. Scene staat weer in je balk.",
+      "Een band kan je dan nog steeds vragen om in te vallen; zeg je Kan en kiezen ze jou, dan begint er een gesprek onder je eigen naam.",
+      "In je gesprekken kun je weer met een emoji reageren, en nieuwe berichten komen meteen binnen."
+    ]
+  },
+  {
+    "id": "2026-12-19-stemming-opname",
+    "date": "2026-12-19",
+    "title": "Een opname die net te laag klinkt",
+    "items": [
+      "Bij Toonhoogte stel je de stemming van een opname in met halve tonen en een fijne schuif tot 50 cent, met knopjes van 1 cent. Een opname die een halve toon en 30 cent te laag is, zet je nu ook recht.",
+      "Mag je de stemming niet voor de band opslaan, dan kies je Alleen voor mij: dan hoor jij de opname goed op dit apparaat en blijft de rest van de band horen wat zij hadden."
+    ]
+  },
+  {
+    "id": "2026-12-19-vorige-keer",
+    "date": "2026-12-19",
+    "title": "Verder waar jullie vorige keer stopten",
+    "items": [
+      "Schuif je een punt door naar de volgende repetitie, dan gaan de notities die erbij stonden mee. Tik op Vorige keer onder het punt en je ziet wie wat schreef en wanneer.",
+      "Bovenaan de agenda staat in één regel wat de vorige repetitie opleverde: hoeveel er gedaan is, wat doorgeschoven is en hoeveel notities er zijn."
+    ]
+  },
+  {
+    "id": "2026-12-19-recorder-markeringen",
+    "date": "2026-12-19",
+    "title": "Markeringen van je recorder komen mee",
+    "items": [
+      "Upload je een WAV van een recorder waarop je MARK hebt ingedrukt, dan staan die momenten meteen als markeringen op de opname, met de naam die de recorder eraan gaf of als Markering 1, 2 en verder.",
+      "Schrijft de recorder zijn eigen starttijd in het bestand, dan begint de opname op die tijd, zodat foto's van de avond op de goede plek staan. Een verkeerd gezette klok wordt genegeerd."
+    ]
+  },
+  {
     "id": "2026-12-19-blad-papier",
     "date": "2026-12-19",
     "title": "Opmaak: scherm en papier op één plek, ook voor je map",

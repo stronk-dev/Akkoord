@@ -988,7 +988,7 @@ function bindLive() {
   });
 }
 
-// ---------- the afspraak page (K47, UX §4ak): this day sheet's Kom je? for one appointment ----------
+// ---------- the afspraak page (K47, UX §4am): this day sheet's Kom je? for one appointment ----------
 // The page reuses the day sheet's own parts (komHtml, slotStrip, whoHtml, the
 // Invaller zoeken slot) and its calls (setAnswer, moveEvent), so the answer
 // has one implementation and one place. Management (status, Herinner,

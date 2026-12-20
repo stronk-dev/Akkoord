@@ -224,6 +224,15 @@ web/src/song/proposal.ts        aanvullentools
 web/src/app/editor.ts           aanvullentools
 web/src/app/songs.ts            aanvullentools
 test/e2e/aanvullentools.mjs     SELF
+web/src/song/tabinsert.ts       aanvullentab
+web/src/app/gereedschap.ts      aanvullentab
+web/src/song/tools.ts           aanvullentab
+web/src/app/tabedit.ts          aanvullentab
+web/src/app/editor.ts           aanvullentab
+web/src/app/songs.ts            aanvullentab sources import
+web/src/app/aanvullen.ts        sources import
+web/src/app/bronnen.ts          sources
+test/e2e/aanvullentab.mjs       SELF
 web/src/app/tabedit.ts          tabedit
 internal/samples/**             samples
 internal/server/samples.go      samples
@@ -456,6 +465,7 @@ internal/store/library.go       recordings recedit recformats recordingdates rec
 internal/server/ffmpeg.go       recordings recedit recformats recnoff photos songrecs workerjobs
 internal/mediaproc/*_test.go    NONE
 internal/mediaproc/**           recordings recedit recformats songrecs photos workerjobs
+internal/wavmeta/**             recordingdates
 internal/server/media.go        photos procview
 internal/server/workjobs.go     workerjobs jobs recordings recnoff
 internal/server/workjobs_test.go NONE
@@ -730,6 +740,8 @@ internal/store/planner.go                catchup
 test/e2e/pitch.mjs              pitch pitchnofx
 web/src/app/pitch*.ts           pitch pitchnofx
 web/src/music/pitch*.ts         pitch pitchnofx
+web/src/music/playsettings.ts   pitch pitchnofx
+web/src/music/playsettings.test.ts NONE
 web/src/app/speed.ts            embed tracksplay player recordings
 web/src/app/playercontrols.ts   recordings player playerfull tracksplay
 web/src/app/listen.ts           pitch pitchnofx
@@ -738,6 +750,7 @@ web/src/app/setlists.ts         pitch pitchnofx
 web/src/app/recordings.ts       pitch pitchnofx
 internal/server/tuning*.go      pitch pitchnofx
 internal/store/tuning.go        pitch pitchnofx
+internal/db/migrations/0129_tuning_range.sql pitch pitchnofx
 
 test/e2e/performance.mjs                 SELF
 web/src/app/performance.ts               performance tracksplay embed
@@ -1258,3 +1271,5 @@ web/src/app/today.ts                     afspraak
 web/src/app/destinations.ts              afspraak
 web/src/app/threads.ts                   afspraak
 internal/server/server.go                afspraak
+# The whole home in no band (U35, ownership step 4): let_in_at, reactions per account, account-only pairs.
+internal/db/migrations/0130_home_let_in.sql thuis bandclose gesprek pleinen prikbord invaller

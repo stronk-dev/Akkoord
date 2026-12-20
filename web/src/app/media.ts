@@ -570,7 +570,7 @@ export function clockCardHtml(rec: number): string {
   const m = marks.get(rec);
   if (!m || m === 'loading') { if (!m) void loadMarks(rec); return `<div id="mClock" data-rec="${rec}" hidden></div>` }
   if (!m.clock?.editable) return '';
-  const c = m.clock, src = c.src === 'start' ? 'de start van de opname in de browser' : c.src === 'file_end' ? 'de tijd van het bestand' : 'het moment van uploaden (schatting)';
+  const c = m.clock, src = c.src === 'start' ? 'de klok van het opnameapparaat' : c.src === 'file_end' ? 'de tijd van het bestand' : 'het moment van uploaden (schatting)';
   const off = c.offset / 1000;
   return `<details class="re-card mclock" id="mClock" data-rec="${rec}"${load('akkoord.re.clock', false) ? ' open' : ''}><summary><h3>${icon('camera')} Foto's op de tijdlijn</h3> <b class="small">${m.marks.length}</b></summary>
     <p class="small">De opname begon om <b>${esc(new Date(c.start).toLocaleTimeString('nl-NL'))}</b> (volgens ${src}${off ? `, ${off > 0 ? '+' : ''}${off} s verschoven` : ''}). Staan de foto's te vroeg of te laat, schuif de klok dan.</p>

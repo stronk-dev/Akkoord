@@ -290,7 +290,13 @@ func TestBandClose(t *testing.T) {
 	if gs := gesprekken(t, a, ""); len(gs) != 1 || gs[0].ID != annaPair || gs[0].Gone {
 		t.Fatalf("Anna's Gesprekken without a band = %+v", gs)
 	}
-	want(t, a.do("POST", "/api/messages/"+itoa(ms.Messages[0].ID)+"/reactions", map[string]any{"emoji": "👍"}, nil), 403)
+	// She was let in, so her whole home stays (ownership step 4): she reacts as herself.
+	var r store.Message
+	want(t, a.do("POST", "/api/messages/"+itoa(ms.Messages[0].ID)+"/reactions", map[string]any{"key": "👍", "on": true}, &r), 200)
+	if len(r.Reactions) != 1 || !r.Reactions[0].Mine || r.Reactions[0].Who[0] != "Anna" {
+		t.Fatalf("Anna's reaction without a band = %+v", r.Reactions)
+	}
+	want(t, a.do("GET", "/api/me/muzikantkaart", nil, nil), 200)
 	want(t, a.do("POST", "/api/convs/"+itoa(basPair)+"/messages", map[string]any{"text": "meelezen?"}, nil), 403)
 	// The space stays for Vossen, with Anna's line under her name, without the band.
 	var bodies string

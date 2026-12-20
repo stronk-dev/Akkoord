@@ -51,7 +51,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const who = app.me;
   const current = opts.current && parseSong(opts.current.body);
   const ctx={current,attach:opts.attach,linksOnly:opts.linksOnly,karaoke:opts.karaoke};
-  const findTitle=opts.linksOnly?'Afspeellink zoeken':current?'Liedje aanvullen':'Liedje zoeken';
+  const findTitle=opts.linksOnly?'Afspeellink zoeken':current?'Tekst of akkoorden zoeken':'Liedje zoeken';
   dialog.innerHTML = `<div class="imWrap">
     <div class="row"><h2 id="imTitle">Liedje importeren</h2><span class="sp"></span><button id="imClose" aria-label="Sluiten">×</button></div>
     <div id="imStart">
