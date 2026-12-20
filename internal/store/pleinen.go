@@ -36,7 +36,7 @@ const (
 )
 
 // PleinKinds: what a plein is about.
-var PleinKinds = []string{"regio", "genre", "instrument", "onderwerp"}
+var PleinKinds = []string{"genre", "instrument", "onderwerp"}
 
 // ErrPlein: a value that is not allowed for a plein.
 var ErrPlein = errors.New("plein: invalid value")
@@ -65,6 +65,7 @@ type Plein struct {
 	Note       string        `json:"note,omitempty"`
 	CreatedAt  int64         `json:"created_at"`
 	// For the viewer.
+	Muted  bool `json:"muted,omitempty"`
 	Joined bool `json:"joined,omitempty"`
 	Unread bool `json:"unread,omitempty"` // a dot, never a number; joined pleinen only
 	// Activity, never a count: when the last visible message came, and for a
@@ -177,12 +178,12 @@ func (s *Store) CreatePlein(ctx context.Context, a Actor, in PleinIn, owner int6
 	return s.PleinByID(ctx, id)
 }
 
-const pleinCols = `p.id, coalesce((SELECT c.id FROM conversations c WHERE c.space_id = p.space_id AND c.kind='channel' ORDER BY c.id LIMIT 1), 0), p.title, p.kind, p.region, p.about,
+const pleinCols = `p.id, coalesce((SELECT c.id FROM conversations c WHERE c.space_id = p.space_id AND c.kind='channel' ORDER BY c.id LIMIT 1), 0), p.title, CASE WHEN p.id=(SELECT plein_id FROM cafe) THEN 'cafe' ELSE p.kind END, p.region, p.about,
 	p.audience, p.state, coalesce(w.name, ''), coalesce(p.owner_ws, 0), p.slow_secs, p.note, p.created_at, p.space_id,
 	coalesce(p.offer_member, 0), p.offer_by, coalesce(p.orphan_since, 0), coalesce(w.status, ''), coalesce(w.status_reason, '')`
 
 func (s *Store) scanPleinen(ctx context.Context, where string, args ...any) ([]Plein, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+pleinCols+` FROM pleinen p LEFT JOIN workspaces w ON w.id = p.owner_ws WHERE `+where+` ORDER BY p.kind, p.title COLLATE NOCASE, p.id`, args...)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+pleinCols+` FROM pleinen p LEFT JOIN workspaces w ON w.id = p.owner_ws WHERE p.id NOT IN (SELECT plein_id FROM cafe_archives) AND (`+where+`) ORDER BY p.id=(SELECT plein_id FROM cafe) DESC, p.kind, p.title COLLATE NOCASE, p.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +344,12 @@ func (s *Store) viewerFlags(ctx context.Context, m Member, tier string, p *Plein
 	var joined sql.NullInt64
 	s.DB.QueryRowContext(ctx, `SELECT joined_at FROM plein_joins WHERE plein_id = ? AND account_id = ?`, p.ID, m.Account).Scan(&joined)
 	p.Joined = joined.Valid
-	if p.Joined {
+	if p.Kind == "cafe" {
+		p.Joined = true
+		joined.Int64 = p.CreatedAt
+		s.DB.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM cafe_mutes WHERE account_id=?)", m.Account).Scan(&p.Muted)
+	}
+	if p.Joined && !p.Muted {
 		// Unread: a message by someone else (the person, from any band, is
 		// me) after the person's read mark, and from joining on (the same
 		// millisecond counts: a post as you join is new to you).
@@ -441,6 +447,9 @@ func (s *Store) EditPlein(ctx context.Context, a Actor, id int64, in PleinIn, st
 	if err != nil {
 		return p, err
 	}
+	if p.Kind == "cafe" {
+		return p, ErrPlein
+	}
 	if state == "" {
 		state = p.State
 	}
@@ -501,10 +510,26 @@ func (s *Store) EditPlein(ctx context.Context, a Actor, id int64, in PleinIn, st
 
 // JoinPlein: the person joins (or leaves) a plein they can see.
 func (s *Store) JoinPlein(ctx context.Context, m Member, id int64, on bool) error {
-	if _, err := s.Plein(ctx, m, id); err != nil {
+	p, err := s.Plein(ctx, m, id)
+	if err != nil {
 		return err
 	}
-	var err error
+	// For the Cafe this controls notifications only. Membership is implicit.
+	if p.Kind == "cafe" {
+		if on {
+			_, err = s.DB.ExecContext(ctx, "DELETE FROM cafe_mutes WHERE account_id=?", m.Account)
+		} else {
+			err = s.tx(ctx, func(tx *sql.Tx) error {
+				if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO cafe_mutes VALUES(?)", m.Account); err != nil {
+					return err
+				}
+				_, err := tx.ExecContext(ctx, `DELETE FROM plein_held WHERE account_id=? AND conversation_id IN
+                    (SELECT id FROM conversations WHERE space_id=?)`, m.Account, p.space)
+				return err
+			})
+		}
+		return err
+	}
 	if on {
 		_, err = s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO plein_joins(plein_id, account_id, joined_at) VALUES (?,?,?)`, id, m.Account, nowMS())
 	} else {
@@ -754,6 +779,11 @@ func (s *Store) NotifyPlein(ctx context.Context, m Member, c Conv, msg Message, 
 	me := s.accountOf(ctx, m)
 	var out Told
 	for acct, kind := range targets {
+		var muted bool
+		if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM cafe_mutes u JOIN cafe f JOIN pleinen p ON p.id=f.plein_id
+            JOIN conversations c ON c.space_id=p.space_id WHERE u.account_id=? AND c.id=?)`, acct, c.ID).Scan(&muted); err != nil || muted {
+			continue
+		}
 		if acct == me {
 			continue
 		}
@@ -837,7 +867,7 @@ func (s *Store) Digest(ctx context.Context, m Member, now time.Time) ([]DigestPl
 	since := now.Add(-7 * 24 * time.Hour).UnixMilli()
 	out := []DigestPlein{}
 	for _, p := range ps {
-		if !p.Joined {
+		if !p.Joined || p.Muted {
 			continue
 		}
 		rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(mm.display_name, x.author_label, ''), coalesce(w.name, ''), x.as_band, x.body FROM messages x
@@ -910,4 +940,29 @@ func (s *Store) HubTakes(ctx context.Context, ws int64) []int64 {
 		}
 	}
 	return out
+}
+
+// ArchiveRegion moves the original conversations, preserving message ids,
+// moderation and read marks. Never expose a proposal or a rejected plein.
+func (s *Store) ArchiveRegion(ctx context.Context, a Actor, id int64, raw, region, label string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var old, space, forum int64
+		err := tx.QueryRowContext(ctx, `SELECT p.space_id,c.space_id,c.id FROM pleinen p JOIN cafe f JOIN pleinen c ON c.id=f.plein_id
+            WHERE p.id=? AND p.kind='regio' AND p.region=? AND p.state IN ('open','gesloten') AND p.id NOT IN (SELECT plein_id FROM cafe_archives)`, id, raw).Scan(&old, &space, &forum)
+		if err != nil {
+			return ErrPlein
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE conversations SET kind='topic',space_id=?,plein_id=?,topic_region=?,topic_pin=0,
+            title=CASE WHEN kind='channel' THEN ? ELSE title END,archived_at=?
+            WHERE space_id=? AND kind IN ('channel','topic')`, space, forum, region, "Archief: chat "+label, nowMS(), old); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "UPDATE pleinen SET state='gesloten' WHERE id=?", id); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO cafe_archives VALUES(?)", id); err != nil {
+			return err
+		}
+		return s.logPlein(ctx, tx, id, a.Account, a.Name, "archief", 0, label, "")
+	})
 }

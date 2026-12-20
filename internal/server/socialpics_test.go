@@ -54,7 +54,7 @@ func TestPleinPictures(t *testing.T) {
 	setTierDB(t, st, wim, store.TierWacht)
 	makeAdmin(t, st, kees)
 	gear := seedPlein(t, kees, "Gear", "onderwerp", "", "muzikanten")
-	utrecht := seedPlein(t, kees, "", "regio", "Utrecht", "muzikanten")
+	utrecht := seedPlein(t, kees, "Utrecht", "onderwerp", "", "muzikanten")
 
 	img := pngBytes(t)
 	sid := meID(sanne)
