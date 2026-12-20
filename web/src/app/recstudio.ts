@@ -450,7 +450,7 @@ function segHtml(): string {
  */
 function titleField(c: Chapter & { song?: number }): string {
   const st = c.song ? songTitle(c.song) : '';
-  if (!st) return `<label class="re-f" id="reTitleL">Titel van het nummer <input id="reTitle" value="${esc(c.title)}" maxlength="120" placeholder="bv. Superstition, jam in E"></label>`;
+  if (!st) return `<label class="re-f" id="reTitleL">Naam van het stuk <input id="reTitle" value="${esc(c.title)}" maxlength="120" placeholder="bv. Jam in E"></label>`;
   const facts = songFacts(host.songs().find(x => x.id === c.song));
   return `<p class="re-songh"><b>${esc(st)}</b>${facts ? ` <span class="small">${esc(facts)}</span>` : ''}</p>
     <label class="re-f" id="reTitleL">Ondertitel <input id="reTitle" value="${esc(subtitleOf(c.title, st))}" maxlength="120" placeholder="bv. eerste poging, warming-up" aria-label="Ondertitel (bv. eerste poging, warming-up)"></label>`;

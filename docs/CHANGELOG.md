@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Unlinked takes can be renamed from Opnames. Whole recordings show sample and processing badges, and take waveforms show playback position.
+
 - Whole recordings link to the recording and its grouped night separately from playback and editing, including nights without a planner event.
 
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
