@@ -205,6 +205,10 @@ test('the real runner and map agree with the rules', () => {
   const jobs = jobNames(runner);
   assert.ok(jobs.length > 20 && jobs.includes('band'));
   const map = parseMap(readFileSync(new URL('./map.txt', import.meta.url), 'utf8'));
+  for (const f of ['web/src/app/sceneview.ts', 'web/src/app/recsongs.ts', 'test/e2e/demo-band.mjs', 'test/e2e/screenshots.mjs']) {
+    const result = select([f], { map, scripts: jobs });
+    assert.ok(!result.all && result.scripts.includes('screenshots'), f);
+  }
   // The shared files these rules narrow still say ALL in the map: the rules only ever narrow a diff they can read.
   for (const f of ['test/e2e/runner.mjs', 'web/i18n/nl.json', 'web/app.html', 'web/src/app/icons.ts', 'internal/db/migrations/0001_x.sql'])
     assert.ok(map.some(m => m.re.test(f) && m.names.includes('ALL')), f);

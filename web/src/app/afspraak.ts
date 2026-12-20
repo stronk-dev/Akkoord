@@ -25,7 +25,9 @@ import { objectHead, dropObjectHead } from './objectpage.ts';
 import { onLive } from './live.ts';
 import { fmtDay, bandSongs } from './played.ts';
 import { isoLocal } from './quorum.ts';
-import { PHASES, PHASE_NL, phaseOf, blocksFor, agendaTitle, type Phase, type Block } from './afspraakpure.ts';
+import { dayLines } from './settimes.ts';
+import { head as note, stem, finalBar, lines, multiRest, playhead, rehearsalMark, caesura, staffSvg, statusColour, installStaffCss, INK, MUT } from './staff.ts';
+import { cueLayout, PHASES, PHASE_NL, phaseOf, blocksFor, agendaTitle, type Phase, type Block } from './afspraakpure.ts';
 
 type Ev = Appointment & { note?: string; details?: Details; setlist_name?: string };
 const KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden', studio: 'Studiodag' };
@@ -42,6 +44,9 @@ export function initAfspraak() {
   $('vRec').after(v);
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   v.addEventListener('click', onClick);
+  installStaffCss();
+  addEventListener('resize', () => { if (active()) redrawCues?.() });
+  setInterval(() => { if (active() && !document.hidden && phase === 'dag') redrawCues?.() }, 30000);
   onLive(e => {
     if (e.type !== 'changed' || !ev || !active()) return;
     if (e.topic === 'planner') void reload();
@@ -108,6 +113,16 @@ function moreItems(): CtxItem[] {
   ];
 }
 
+type SetBeat = { song?: number; seconds: number };
+let redrawCues: (() => void) | undefined;
+
+/** The strip reads only the Draaiboek's running order, not the song sheets.
+ *  Erna has no Draaiboek, so read the set's item ids with equal spacing. */
+async function setBeats(id: number) {
+  const r = await api<{ items: { song?: number; break?: boolean }[] }>('GET', `/api/setlists/${id}`, undefined, true);
+  return r.ok ? r.j.items.map(i => ({ song: i.song, seconds: 1 })) : [];
+}
+
 function draw() {
   const v = root(), e = ev!;
   const blocks = blocksFor(e.kind, phase, e.state);
@@ -121,6 +136,7 @@ function draw() {
     <header class="afhead"></header>
     ${e.state === 'geschrapt' ? `<p class="afgone">${icon('x')} Deze ${esc((KIND[e.kind] ?? 'afspraak').toLowerCase())} gaat niet door.</p>` : ''}
     <div class="afphase" role="tablist" aria-label="Fase">${PHASES.map(p => `<button type="button" role="tab" id="afT-${p}" data-fase="${p}" aria-selected="${p === phase}" aria-controls="afPanel"${p === phase ? '' : ' tabindex="-1"'}>${PHASE_NL[p]}</button>`).join('')}</div>
+    ${e.kind === 'optreden' && e.state !== 'geschrapt' ? '<div class="afcues" hidden></div>' : ''}
     ${blocks.includes('strook') ? '<section class="afb af-strook" data-b="strook" hidden></section>' : ''}
     <div class="afcols" id="afPanel" role="tabpanel" aria-labelledby="afT-${phase}">
       <div class="afmain">${main.map(b => sec(b)).join('')}</div>
@@ -129,10 +145,12 @@ function draw() {
   head();
   const slot = (b: Block) => v.querySelector<HTMLElement>(`[data-b="${b}"]`);
   const key = nightKey(e.day, e.part, e.id);
+  let sheet: ReturnType<typeof mountDraaiboek> | undefined;
+  let takes: ReturnType<typeof drawTakes> | undefined;
   for (const b of blocks) {
     const el = slot(b)!;
     if (b === 'kom') void mountKom(el, e.id, e.day);
-    if (b === 'draaiboek') void mountDraaiboek(el, { ...e, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '' });
+    if (b === 'draaiboek') sheet = mountDraaiboek(el, { ...e, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '' });
     if (b === 'set') void drawSet(el, e);
     if (b === 'agenda') {
       el.innerHTML = `<h3>${icon('list')} ${agendaTitle(phase)}</h3>`;
@@ -149,7 +167,7 @@ function draw() {
       <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} Opnemen</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="Een bestand toevoegen in Opnames, bij deze avond">${icon('upload')} Toevoegen</a></div>`;
     if (b === 'strook') { el.hidden = true; void eveningStrook(el, key, +(new URLSearchParams(location.search).get('take') ?? 0)) }
     if (b === 'studio') void studioCard(el, e.day, e.id);
-    if (b === 'takes') void drawTakes(el, e, key);
+    if (b === 'takes') takes = drawTakes(el, e, key);
     if (b === 'afronden') {
       // K27 step 2: the one Afronden: the checklist, then Gespeeld and the costs right here.
       el.id = 'afronden';
@@ -159,6 +177,93 @@ function draw() {
     }
     if (b === 'overleg') void eventTopics(el, e.id, label(e));
   }
+  redrawCues = undefined;
+  const strip = v.querySelector<HTMLElement>('.afcues');
+  if (strip) mountCues(strip, e, sheet, takes);
+}
+
+function mountCues(strip: HTMLElement, e: Ev, sheet?: ReturnType<typeof mountDraaiboek>, takes?: ReturnType<typeof drawTakes>) {
+  const cues = dayLines({ ...e.details, set_start: e.details?.set_start || e.start }, null)
+    .flatMap(row => row.cue ? [{ ...row, cue: row.cue, what: row.cue === 'D' ? 'Aanvang set' : row.what }] : []);
+  if (!cues.length) return;
+  const set = !!e.setlist && cues.some(c => c.cue === 'D');
+  let beats: SetBeat[] = [], recorded = new Set<number>(), colours = new Map<number,string>();
+  strip.hidden = false;
+  const render = redrawCues = () => {
+    if (!strip.isConnected || !strip.clientWidth) return;
+    const w = Math.max(344, strip.clientWidth), now = new Date();
+    const days = Math.round((Date.parse(e.day) - Date.parse(isoLocal(now))) / 86400000);
+    const before = phase === 'voor' && days > 0, after = phase === 'erna';
+    const { marks, next, cursor, from, to } = cueLayout(cues, w, days, now.getHours()*60+now.getMinutes(), set, before);
+    const live = phase === 'dag' && (days === 0 || days === -1 && next >= 0);
+    const col = after ? MUT : INK, words = marks.map(c => `${c.cue} ${c.what} ${c.at}`);
+    let svg = lines(3,w-3,40,4,5,col,.28) + finalBar(w-3,40,56,col);
+    if (before) {
+      words.unshift(`Nog ${days} ${days===1?'dag':'dagen'}`);
+      svg += multiRest(6,38,48,days,'var(--sup)',12) + `<text x="22" y="72" font-size="11" fill="${MUT}" text-anchor="middle">${days===1?'dag':'dagen'}</text>`;
+    }
+    const wide = w >= 760;
+    const brief = { A:'Laden', B:'Check', C:'Deuren', D:'Set', E:'Klaar' };
+    const buttons = marks.map((c,i) => {
+      const current = live && next === i;
+      svg += rehearsalMark(c.x,15,c.cue,current?'var(--accent-text)':col,current);
+      svg += `<path d="M${c.x} 26V56" stroke="${col}" opacity=".7"/><text x="${c.x}" y="73" font-size="12" font-weight="700" fill="${col}" text-anchor="middle">${c.at}</text>`;
+      const anchor = !wide ? 'middle' : !i ? 'start' : i===marks.length-1 ? 'end' : 'middle';
+      svg += `<text x="${c.x}" y="89" font-size="${wide ? 12 : 10}" fill="${MUT}" text-anchor="${anchor}">${esc(wide ? c.what : brief[c.cue])}</text>`;
+      return `<button type="button" class="afmark" data-afcue="${c.cue}" style="left:${100*c.x/w}%" aria-label="${c.cue} ${esc(c.what)} ${c.at}"></button>`;
+    }).join('');
+    let link = '';
+    if (set) {
+      const count = beats.filter(b => b.song).length;
+      const taken = beats.filter(b => b.song && recorded.has(b.song)).length;
+      words.push(`Setlijst ${e.setlist_name || ''}${count ? `, ${count} ${count===1?'liedje':'liedjes'}` : ''}${after ? `, ${taken} met een take` : ''}`);
+      const total = beats.reduce((n,b) => n+b.seconds,0) || 1;
+      const size = Math.min(4, Math.max(1.3, (to-from)/(beats.length*3+1)));
+      let at = 0;
+      for (const b of beats) {
+        const x = from+5 + (to-from-10) * (at+b.seconds/2)/total;
+        at += b.seconds;
+        if (!b.song) { svg += caesura(x,53,10,col); continue }
+        const fill = after ? MUT : statusColour(colours.get(b.song));
+        svg += note(x,50,{ rx:size, ry:size*.8, fill, w:1 }) + stem(x+size,49,12,fill);
+        if (after && recorded.has(b.song)) svg += `<path d="M${x-4} 31q2 -6 4 0t4 0" stroke="var(--st-take)" stroke-width="2" fill="none"/>`;
+      }
+      svg += `<text x="${(from+to)/2}" y="73" fill="${after?MUT:'var(--accent-text)'}" text-anchor="middle" font-size="12" font-weight="700">Setlijst</text>`;
+      link = `<a class="afmark" style="left:${100*from/w}%;width:${100*(to-from)/w}%" href="/setlijsten/${e.setlist}?event=${e.id}" aria-label="Setlijst openen"></a>`;
+    }
+    if (live && cursor !== null) {
+      svg += playhead(cursor,37,59);
+      words.push(`Nu ${now.toLocaleTimeString('nl-NL',{ hour:'2-digit', minute:'2-digit' })}${next>=0?`, hierna ${marks[next].what}`:''}`);
+    }
+    const active = [...strip.querySelectorAll('.afmark')].indexOf(document.activeElement!);
+    strip.innerHTML = staffSvg(w,96,words.join('. '),svg) + buttons + link;
+    if (active >= 0) strip.querySelectorAll<HTMLElement>('.afmark')[active]?.focus({ preventScroll:true });
+  };
+  render();
+  if (set) {
+    const who = owner();
+    void Promise.all([sheet ?? setBeats(e.setlist!), bandSongs(), takes]).then(([items, songs, ids]) => {
+      if (!strip.isConnected || who !== owner()) return;
+      beats = items ?? [];
+      colours = new Map(songs.map(s => [s.id,s.status]));
+      recorded = ids ?? new Set();
+      render();
+    });
+  }
+  strip.onclick = async event => {
+    const cue = (event.target as HTMLElement).closest<HTMLElement>('[data-afcue]')?.dataset.afcue;
+    if (!cue) return;
+    if (!sheet) {
+      root().querySelector<HTMLButtonElement>('[data-fase=dag]')?.click();
+      root().querySelector<HTMLButtonElement>(`[data-afcue="${cue}"]`)?.click();
+      return;
+    }
+    await sheet;
+    if (!strip.isConnected || !active()) return;
+    const time = root().querySelector<HTMLElement>(`[data-b=draaiboek] [data-cue="${cue}"]`);
+    time?.focus({ preventScroll:true });
+    time?.scrollIntoView({ block:'center', behavior:'instant' });
+  };
 }
 
 async function drawSet(el: HTMLElement, e: Ev) {
@@ -185,13 +290,14 @@ async function drawTakes(el: HTMLElement, e: Ev, key: string) {
   const box = document.createElement('div');
   box.className = 'aftakes';
   el.replaceChildren(box);
-  await dayRecordings(box, e.day, e.id);
+  const ids = await dayRecordings(box, e.day, e.id);
   if (!el.isConnected) return;
   if (box.hidden) {
     box.hidden = false;
     box.innerHTML = `<h3>${icon('wave')} Opnames</h3><p class="small">${e.day > today() ? 'Na de avond staan hier de takes.' : 'Nog geen opnames van deze avond.'}</p>`;
   }
   el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} Alle opnames van de avond</a>${e.day <= today() && phase === 'erna' ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="Een bestand toevoegen in Opnames, bij deze avond">${icon('upload')} Toevoegen</a>` : ''}</div>`);
+  return ids;
 }
 
 function onClick(ev0: MouseEvent) {
@@ -231,6 +337,12 @@ const CSS = `
 #vAfspraak .afphase button{min-height:40px;border:0;border-radius:0;background:var(--bg);color:var(--mut);font-weight:600}
 #vAfspraak .afphase button+button{border-inline-start:1px solid var(--line)}
 #vAfspraak .afphase button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+#vAfspraak .afcues{position:relative;min-width:0;background:var(--card);border-radius:12px}
+#vAfspraak .afcues svg{display:block;width:100%;height:auto}
+#vAfspraak .afmark{position:absolute;top:0;bottom:0;padding:0;border:0;border-radius:8px;background:transparent}
+#vAfspraak button.afmark{width:44px;transform:translateX(-50%)}
+#vAfspraak .afmark:is(:hover,:focus-visible){background:color-mix(in srgb,var(--acc) 10%,transparent)}
+#vAfspraak .gs-time dt:focus,#vAfspraak .gs-time dt:focus+dd{background:var(--card);color:var(--accent-text)}
 #vAfspraak .afcols{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:16px;align-items:start}
 #vAfspraak .afwrap.one .afcols{grid-template-columns:minmax(0,1fr);max-width:720px}
 #vAfspraak .afmain,#vAfspraak .afside{display:grid;gap:14px;align-content:start;min-width:0}
