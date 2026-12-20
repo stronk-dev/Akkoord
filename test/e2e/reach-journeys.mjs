@@ -194,8 +194,9 @@ export const JOURNEYS = c => {
       steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')], [nav('vandaag'), T('Mijn agenda', { sel: 'a' })]], goal: '.view.active .agWeek .agList li, .view.active .agWeek .aglchip' }),
     J('lid-ics', 'lid', 'rare', 'desk', 'Subscribe to my agenda in a calendar app', { moment: 'desk', home: 'Ik → Agenda → Abonneren', act: true,
       steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'Abonneren', sel: 'summary' } }),
-    J('lid-wbw-add', 'lid', 'monthly', 'phone', 'Add a cost: I paid for the van', { moment: 'glance', home: "Ik → Wie betaalde wat (and the event's Kosten)", act: true,
-      steps: [...ik, ikSec('wiebetaaldwat', 'Wie betaalde wat')], goal: '.view.active [data-w=new]' }),
+    // J36: the event's Kosten form, in Ik too, the evening optional (strings, a taxi: no event).
+    J('lid-wbw-add', 'lid', 'monthly', 'phone', 'Add a cost: I paid for strings and a cab', { moment: 'glance', home: "Ik → Wie betaalde wat → Uitgave toevoegen (evening optional; the event's Kosten too)", act: true,
+      steps: [...ik, ikSec('wiebetaaldwat', 'Wie betaalde wat')], goal: '#wbwAdd [data-w=new]' }),
     J('lid-me', 'lid', 'monthly', 'phone', 'Who am I here: my bands, roles, money, account (U43)', { moment: 'glance', home: 'Ik → Overzicht',
       steps: [...ik], goal: '.ovband' }),
     J('lid-balance', 'lid', 'monthly', 'phone', 'Do I owe anyone? ("Alles verrekend" or jij krijgt / jij geeft per person, U67)', { moment: 'glance', home: 'Ik → Wie betaalde wat (Ik Geld tile)',
@@ -345,7 +346,8 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })], goal: '#sRecs li.sr-t .sr-wave svg, #sRecs li.sr-t .jbar' }),
     J('lid-sources', 'lid', 'weekly', 'desk', "Open a song's YouTube or Spotify source", { moment: 'desk', home: 'Song → Bronnen', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })], goal: ':is(#insp,.pop,.view.active) :is(.source-link,.bron-l) :is(a[href*="youtu"],a[href*="spotify"])' }),
-    J('lid-follow', 'lid', 'rare', 'desk', 'Follow another band', { moment: 'desk', home: 'Scene → Bands → Volgen', act: true,
+    // J36: Volgen on the bandgids row; the name opens the band page, which has it too.
+    J('lid-follow', 'lid', 'rare', 'desk', 'Follow another band', { moment: 'desk', home: 'Scene → Bands → Volgen on the row (or the band page)', act: true,
       steps: [nav('scene'), T('^Bands$', { sel: '[data-tab=bands]' })], goal: '.view.active [data-volg=band]' }),
     // P52: a guitarist suggests a versiering (hammer-on/pull-off) on a chord of the open song:
     // tap the chord on the sheet, open Versieringen, tick one. It is saved with the song text.
@@ -535,8 +537,9 @@ export const JOURNEYS = c => {
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]], goal: '[data-inst=gitaar]' }),
     J('nob-takeaway', 'zonderband', 'rare', 'desk', 'Download what I took along', { moment: 'desk', home: 'Vandaag → Afscheid tile', act: true,
       steps: [], goal: '#tAfscheid .tmain' }),
-    J('nob-own-recordings', 'zonderband', 'rare', 'desk', 'Play a recording I kept without a band (U36)', { moment: 'desk', home: 'Ik → Overzicht → Opnames zonder band',
-      steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownRecs audio' }),
+    // J36: Femke kept nothing (the fixture adds nothing): the place is there in no band, empty, with the way to add one.
+    J('nob-own-recordings', 'zonderband', 'rare', 'desk', 'Where do my own recordings go now I have no band? Add one (U36)', { moment: 'desk', home: 'Ik → Overzicht → Opnames zonder band → Opname toevoegen', act: true,
+      steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownAdd' }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { moment: 'desk', home: 'Vandaag → Erbij komen → Band aanvragen', now: 'band chip → Nieuwe band beginnen', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Nieuwe band', in: '.pop', sel: '[role=menuitem],button' } }),
     J('nob-replies', 'zonderband', 'weekly', 'phone', 'Did anyone answer my card or post?', { moment: 'glance', home: 'Vandaag → Te doen', now: 'Overleg → Inbox',

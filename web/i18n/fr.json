@@ -320,6 +320,7 @@
   "ov.storagePrivate": "{size} privé",
   "ov.own": "Enregistrements sans groupe",
   "ov.ownWhat": "à toi seul, sans groupe",
+  "ov.ownEmpty": "Encore vide",
   "ov.cardOn": "Visible",
   "ov.cardOff": "Désactivée",
   "ov.cardInvaller": "sur la liste des remplaçants",

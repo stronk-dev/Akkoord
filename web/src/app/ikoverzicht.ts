@@ -103,7 +103,7 @@ export function ikSums(o: Overzicht): { wiebetaaldwat?: string; muzikantkaart?: 
   return {
     wiebetaaldwat: m ? (m.total > 0 ? '+ ' + euro(m.total) : m.total < 0 ? '− ' + euro(-m.total) : t('ov.even')) + (m.check ? ' · ' + tn('ov.check', m.check) : '') : undefined,
     muzikantkaart: o.card ? [t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), o.card.instruments.join(', ')].filter(Boolean).join(' · ') : undefined,
-    opnames: o.own ? `${bytes(o.own.bytes)} · ${t('ov.ownWhat')}` : undefined,
+    opnames: o.own ? (o.own.recordings + o.own.media ? `${bytes(o.own.bytes)} · ${t('ov.ownWhat')}` : t('ov.ownEmpty')) : undefined,
     instellingen: `${t('ov.account')}: ${acc.charAt(0).toLowerCase()}${acc.slice(1)}`,
   };
 }
@@ -116,7 +116,8 @@ export function tilesOf(o: Overzicht): Tile[] {
     lines: [t('ov.storageWhat'), o.storage.private ? t('ov.storagePrivate', { size: bytes(o.storage.private) }) : ''].filter(Boolean),
   });
   // Recordings and media of no band (ownership step 5): yours alone, /ik/opnames.
-  if (o.own) out.push({ id: 'ovOwn', title: t('ov.own'), value: bytes(o.own.bytes), href: '/ik/opnames', lines: [t('ov.ownWhat')] });
+  // In no band it is there empty too (the server sends it then): where to add one.
+  if (o.own) out.push({ id: 'ovOwn', title: t('ov.own'), value: o.own.recordings + o.own.media ? bytes(o.own.bytes) : t('ov.ownEmpty'), href: '/ik/opnames', lines: [t('ov.ownWhat')] });
   if (o.card) out.push({
     id: 'ovCard', title: t('ik.tabCard'), value: t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), href: '/ik/muzikantkaart',
     lines: [[o.card.instruments.join(', '), o.card.region ?? ''].filter(Boolean).join(' · '), o.card.invallerlijst ? t('ov.cardInvaller') : ''].filter(Boolean),

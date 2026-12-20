@@ -1600,11 +1600,14 @@ stay with the band.
 1. She opens **Ik** (rail at 1440; the avatar menu's name row at 390): Overzicht
    shows the tile **Opnames zonder band** with the size and "alleen van jou, van
    geen band"; on a phone it is a row of Ik's section list (§4ad, U92) with the
-   same line, and the tile steps aside. Both show only when there is something.
+   same line, and the tile steps aside. Both show when there is something, and
+   always for someone in no band they play in ("Nog leeg" when empty, J36).
 2. One tap opens `/ik/opnames`: per recording its name, day, length and size, a
    player, **Naam**, **Downloaden** and **Verwijderen**; photos and videos as a
    grid, each with Downloaden and Verwijderen. A line links to the own recordings
-   on the Muzikantkaart when there are any. Empty, the page says so.
+   on the Muzikantkaart when there are any. Empty, the page says so. **Eigen
+   opnames** lists the person's own recordings (the account's, `/api/me/opnames`,
+   also in no band) with **Opname toevoegen**, the way to add one (J36).
 
 Taps from the start: 2 at 1440 (Ik, tile), 3 at 390 (avatar, Ik, list row), the player's play button being the act. Within the *rare* budget
 (6). Natural trigger: none yet; step 6 will tell the person on the Overdracht

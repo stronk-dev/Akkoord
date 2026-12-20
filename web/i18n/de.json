@@ -318,6 +318,7 @@
   "ov.storagePrivate": "{size} privat",
   "ov.own": "Aufnahmen ohne Band",
   "ov.ownWhat": "nur deine, ohne Band",
+  "ov.ownEmpty": "Noch leer",
   "ov.cardOn": "Sichtbar",
   "ov.cardOff": "Aus",
   "ov.cardInvaller": "auf der Aushilfsliste",

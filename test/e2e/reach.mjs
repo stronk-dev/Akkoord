@@ -366,11 +366,22 @@ async function fixture() {
   const mila = memberId('Mila', ws);
   const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
   // Bo asked to join as lid through Jules's invite and waits for a second lid (persona 2.5, Wacht op jullie).
+  // A band invite needs approval: the join gives Bo a check number and no session (store.Join) until the
+  // inviter lets that device in; Jules doing so places Bo as wacht for a second lid (placeTier). Without
+  // that step Bo was never signed in and reopened Akkoord on the sign-in landing (J36).
   let bo = false;
   try {
     const inv = await must(people.Jules, 'POST', '/api/invites', { tier: 'lid' });
-    await person('Bo', BASE + inv.path);
-    bo = true;
+    const B = await person('Bo');
+    await B.go(inv.path);
+    await B.until(`return !!document.querySelector('#inbA .pri')`, 15000);
+    await B.type('#inbName', 'Bo');
+    await B.age16();
+    await B.ev(`document.querySelector('#inbA .pri').click()`);
+    const req = await people.Jules.until(`const r=await (await fetch('/api/requests')).json();return r.find(x=>x.name==='Bo')`, 15000);
+    if (req) await must(people.Jules, 'POST', `/api/requests/${req.id}`, { approve: true });
+    bo = !!await B.until(`const r=await fetch('/api/me');return r.ok&&(await r.json()).tier==='wacht'`, 15000);
+    check(bo, 'fixture: Bo is signed in and waits for a second lid', { req: !!req, path: await B.ev('return location.pathname') });
   } catch (e) { console.log('note: no waiting member', e.message) }
   people.Bezoeker = await person('Bezoeker');
   people.Leerling = await person('Leerling');
@@ -379,7 +390,9 @@ async function fixture() {
   // A published take of Zomerregen (the take page's own journeys, U90).
   const take = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen)?.id ?? 0;
   // One take is for the aanhang, so "is there anything new to hear?" has an answer for Joris.
-  if (take) await call(S, 'PUT', `/api/recordings/${take}/aanhang`, { on: true });
+  if (take) await must(S, 'PUT', `/api/recordings/${take}/aanhang`, { on: true });
+  const joris = ((await call(people.Joris, 'GET', '/api/recordings')).j ?? []).map(r => r.id);
+  check(!!take && joris.includes(take), 'fixture: a take of Zomerregen is shared with the aanhang', { take, joris });
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
   const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
   return { demo, slug, lesbrief, code, ws, bo, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown };

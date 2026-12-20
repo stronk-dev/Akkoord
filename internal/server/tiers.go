@@ -327,6 +327,10 @@ var bandlessRoutes = []string{
 	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
 	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link",
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/problems",
+	// Own recordings (cardrec.go): the account's, never a band's, so a person in no
+	// band keeps them and adds new ones from Ik → Opnames zonder band.
+	"GET /api/me/opnames", "POST /api/me/opnames", "PUT /api/me/opnames/{id}", "DELETE /api/me/opnames/{id}",
+	"PUT /api/me/opnames/{id}/chunk", "POST /api/me/opnames/{id}/complete", "GET /api/me/opnames/{id}/audio",
 }
 
 // homeMember: m's tier refused r; when r is a home route and m's account

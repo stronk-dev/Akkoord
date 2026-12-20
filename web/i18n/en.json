@@ -318,6 +318,7 @@
   "ov.storagePrivate": "{size} private",
   "ov.own": "Recordings without a band",
   "ov.ownWhat": "yours alone, of no band",
+  "ov.ownEmpty": "Empty so far",
   "ov.cardOn": "Visible",
   "ov.cardOff": "Off",
   "ov.cardInvaller": "on the stand-in list",

@@ -324,6 +324,11 @@ func (s *server) directory(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	// Volgen on the row (following.go): only the viewer's own, never a count.
+	follows, _ := s.st.Follows(r.Context(), member(r).Account)
+	for i := range ps {
+		ps[i].Followed = follows[ps[i].Band]
+	}
 	writeJSON(w, http.StatusOK, ps)
 }
 
