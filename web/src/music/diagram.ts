@@ -33,14 +33,15 @@ function dia(c,o){
     let t='';if(o.lab==='g')t=th?'T':(c.g[s]||'');else if(o.lab==='n')t=NOTES[pc];else if(o.lab==='i'&&rt!==null)t=ivName(q,(pc-rt+12)%12);
     h+=th?`<rect x="${x-8.5}" y="${y-8.5}" width="17" height="17" rx="3" style="fill:${isR?acc:ink}"/>`:`<circle cx="${x}" cy="${y}" r="8.5" style="fill:${isR?acc:ink}"/>`;
     if(t!=='')h+=`<text x="${x}" y="${y+4}" text-anchor="middle" font-size="${String(t).length>2?8:10.5}" font-weight="700" style="fill:${bg}">${esc(t)}</text>`;}
-  // Added after the port: o.sup colours the rings (a fixed colour on paper), else var(--sup).
+  // Added after the port: a versiering is an optional extra note on the chord (hollow, in
+  // o.sup, a fixed blue on paper, else var(--sup)) marked h (hammer-on) or p (pull-off),
+  // so it reads as "you can play with the chord this way", in colour or black and white.
   const sup=o.sup||'var(--sup)';
-  if(o.ghost)for(const e of o.ghost){const x=X(e.s);
-    if(e.f===0){h+=`<circle cx="${x}" cy="${y0-11}" r="6" fill="none" style="stroke:${sup}" stroke-width="2.4"/>`;continue}
+  if(o.ghost)for(const e of o.ghost){const x=X(e.s),hp=e.d<0?'p':'h';
+    if(e.f===0){h+=`<circle class="ak-hp" data-hp="${hp}" cx="${x}" cy="${y0-11}" r="7" style="fill:${bg};stroke:${sup}" stroke-width="2"/><text x="${x}" y="${y0-8}" text-anchor="middle" font-size="9.5" font-weight="700" style="fill:${sup}">${hp}</text>`;continue}
     const row=e.f-c.b;if(row<0||row>4)continue;const y=y0+row*sy+sy/2;
-    h+=`<circle cx="${x}" cy="${y}" r="8" style="fill:${bg};stroke:${sup}" stroke-width="2.4" stroke-dasharray="${e.d<0?'3 2':'none'}"/>`;
-    const t=o.lab==='g'?(e.g===0?'':e.g===5?'T':e.g):o.lab==='n'?NOTES[(TUN[e.s]+e.f)%12]:o.lab==='i'?e.iv:'';
-    if(t!==''&&t!==undefined)h+=`<text x="${x}" y="${y+4}" text-anchor="middle" font-size="${String(t).length>2?8:10}" font-weight="700" style="fill:${sup}">${esc(t)}</text>`}
+    h+=`<circle class="ak-hp" data-hp="${hp}" cx="${x}" cy="${y}" r="8.5" style="fill:${bg};stroke:${sup}" stroke-width="2.4"/>`;
+    h+=`<text x="${x}" y="${y+4}" text-anchor="middle" font-size="12" font-weight="700" style="fill:${sup}">${hp}</text>`}
   if(o.edit){for(let s=0;s<N;s++){h+=`<rect data-s="${s}" data-r="-1" x="${X(s)-sx/2}" y="${y0-24}" width="${sx}" height="22" fill="transparent" style="cursor:pointer"/>`;
     for(let r=0;r<5;r++)h+=`<rect data-s="${s}" data-r="${r}" x="${X(s)-sx/2}" y="${y0+r*sy}" width="${sx}" height="${sy}" fill="transparent" style="cursor:pointer"/>`;}}
   return h+'</svg>';
