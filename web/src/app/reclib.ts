@@ -266,7 +266,11 @@ export async function reloadLibrary(keep = false) {
   hidden = Math.max(0, all - shown);
   // A search opens the first session it found; otherwise the open recording's session.
   if (grouped() && q.trim().length >= 2 && keys.length && !keys.includes(openKey)) { openKey = keys[0]; writeUrl() }
-  else if (grouped() && !openKey && !opened) { const c = host.current(); const k = c.id ? keys.find(k => rowsBy.get(k)!.some(x => x.id === c.id)) : ''; if (k) { openKey = k; writeUrl() } }
+  else if (grouped() && !openKey && !opened) {
+    // The open recording's session; for aanhang the newest, since a session holds only the takes shared with them (J36).
+    const c = host.current(); const k = c.id ? keys.find(k => rowsBy.get(k)!.some(x => x.id === c.id)) : !full() ? keys.find(k => k !== LOOSE) : '';
+    if (k) { openKey = k; writeUrl() }
+  }
   opened = true;
   drawBody();
   if (archOpen && archN) void loadArchive();

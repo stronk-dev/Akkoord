@@ -2011,6 +2011,13 @@ not under Band → Pot (the pot is the band's books; it links here). A bell
 notice goes out when someone adds an expense with you in it, or records or
 answers a Betaling.
 
+**At no event (J36).** Strings, a taxi: Ik → Wie betaalde wat has the same
+Uitgave form, with *Bij welke avond?* (*Geen avond* by default, or one of the
+acting band's evenings of the last 60 days) and, at none, the day it was paid
+(up to today). At no event the acting band's lids and invallers may be ticked;
+`event_id` stays NULL and the label is "day · band" (`GET /api/wbw/free`,
+`POST /api/wbw/expenses`). Aanhang add costs only at an event they went to.
+
 **Expense.** Paid by one person (`payer`, a member) for a set of ticked
 participants, at one event (`event_id`, with the event's label kept for when
 the event goes).
@@ -2806,7 +2813,8 @@ renders the HTML part in a page).
 ### 10.2b Band transitions (built Dec 2026)
 
 Line-up changes and the end (and return) of a band. Migration 0039
-(`departures`, `departure_items`, `band_parts`, `learn_lists`, `learn_items`,
+(`departures`, `departure_items`, `band_parts`, `learn_lists`, `learn_items`
+(folded into `work_items` by 0132),
 `band_rest`, `rest_members`, `rest_votes`, `rest_log`, `band_agreements`,
 `agreement_votes`). It widens two CHECKs in place: `members.tier` gains
 `oud-lid` and `workspaces.status_reason` gains `rustend`. SQLite cannot
@@ -2846,6 +2854,12 @@ links its reference take, the predecessor's kept part (the chosen
 predecessor, else the latest kept part) and the Reeks drill. Ticks are
 private. Others see only "klaar voor de gig: 9 van 14", and only if the
 newcomer shares it. There is no score, streak or ranking (PRACTICE §8.4).
+Since migration 0132 (UX §4ap) the songs are rows of the member's
+werklijst (`work_items.learn_list`), so a song is ticked in one place and
+every count (Oefenen, the gig ring, Band → Leden, Vandaag) reads
+`work_items.done_at`; `learn_items` is gone. A remake keeps the list row,
+its sharing and the ticks of songs that stay; removing it drops the open
+songs and detaches the ticked ones (they stay under *Klaar*).
 
 **Rustend and Wekken.** Any lid votes to rest (`POST /api/rust/vote`). With
 a majority of lids (one when the band has one), the band gets `status =

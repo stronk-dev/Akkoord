@@ -194,11 +194,11 @@ try {
     await V.go(gigUrl);
     const v = await V.until(sheet, 15000);
     check(v && !v.moves && !v.edit && !v.del && !v.inval && !v.vis && v.session, `gig sheet ${w}: on the band's gig an invaller sees no Schrappen, Terug naar optie, Bewerken, Verwijderen, Zichtbaarheid or Invaller zoeken`, v);
-    check(v && v.learn.includes('Leren voor dit optreden · 1 te gaan') && v.href === '/oefenen', `gig sheet ${w}: Leren voor dit optreden · 1 te gaan, to Mijn leerlijst`, v);
+    check(v && v.learn.includes('Leren voor dit optreden · 1 te gaan') && v.href === `/oefenen?voor=setlist:${sl.id}`, `gig sheet ${w}: Leren voor dit optreden · 1 te gaan, to Mijn leerlijst`, v);
     check(v && v.first && v.soundcheck, `gig sheet ${w}: times, address, setlist and leerlijst before the actions`, v);
   }
   await V.click(`.plev[data-ev="${gig.id}"] a.pllearn`);
-  check(await V.until(`${path}==='/oefenen'&&document.getElementById('prLearn')?.textContent.includes('Mijn leerlijst · 1 te gaan')`, 10000), 'gig sheet: the link opens Mijn leerlijst on Oefenen');
+  check(await V.until(`${path}==='/oefenen'&&document.getElementById('prLearnLeft')?.textContent==='0 van 1 afgevinkt'&&!!document.querySelector('#prLearnG li[data-learn]')`, 10000), 'gig sheet: the link opens the band\'s songs in her one list on Oefenen');
   check((await call(V, 'PUT', `/api/planner/events/${gig.id}/state`, { state: 'geschrapt', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Schrappen to an invaller');
   check((await call(V, 'DELETE', `/api/planner/events/${gig.id}`)).status === 403, 'gig sheet: the server refuses Verwijderen to an invaller');
   check((await call(V, 'PUT', `/api/scene/events/${gig.id}`, { visibility: 'aanhang', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Zichtbaarheid to an invaller');

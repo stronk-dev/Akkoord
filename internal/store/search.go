@@ -127,7 +127,7 @@ func (s *Store) Search(ctx context.Context, ws int64, m Member, q, kind string) 
 	return out, nil
 }
 
-var statusNL = map[string]string{"suggestie": "Suggestie", "uitzoeken": "Uitzoeken", "oefenen": "Oefenen", "klaar": "Klaar"}
+var statusNL = map[string]string{"suggestie": "Suggestie", "uitzoeken": "Uitzoeken", "oefenen": "Oefenen", "klaar": "Klaar", "nietmeer": "Niet meer"}
 
 func (s *Store) searchSongs(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT s.id, s.title, s.artist, s.key, s.status, s.archived_at IS NOT NULL, coalesce(r.body, '')

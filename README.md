@@ -192,7 +192,7 @@ Follow four musicians in *De Demoband* as they prepare a show, listen back to a 
   </tr>
 </table>
 
-[All 52 images](docs/img) show the same fictional band on desktop and phone, in light and dark. Run `make screenshots` locally or [`make screenshots-remote REMOTE=my-runner`](test/e2e/README.md#the-readme-gallery) on a disposable runner to recreate them with synthetic audio and [original or public-domain songs](testdata/songs/README.md).
+[All 52 images](docs/img) show the same fictional band on desktop and phone, in light and dark. Run `make screenshots` locally or [`make screenshots-remote REMOTE=my-runner`](test/e2e/README.md#the-readme-gallery) on a disposable runner to recreate them with synthetic audio and [original or public-domain songs](testdata/songs/README.md). `make release` refreshes the images whose inputs changed and keeps the rest.
 
 ## What we promise
 

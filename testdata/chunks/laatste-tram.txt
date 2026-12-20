@@ -1,0 +1,73 @@
+Title: Laatste tram
+Artist: Akkoord testset (origineel)
+Key: D
+Order: Intro, Couplet 1, Couplet 2, Refrein, Couplet 3, Refrein, Brug, Couplet 4, Refrein, Refrein, Outro
+
+[Intro]
+| D | A | Bm | G |
+| D | A | G | G |
+
+[Couplet 1]
+D                    A
+De laatste tram rijdt piepend door de bocht
+Bm                      G
+de conducteur die geeuwt en telt zijn geld
+D                    A
+een jongen met een gitaar op de achterbank
+Bm                 G                A
+speelt een liedje dat hij nooit heeft verteld
+
+[Couplet 2]
+D                     A
+Het plein is leeg, de kroeg doet net de luiken dicht
+Bm                       G
+een fietser zingt een lied van vroeger, vals
+D                      A
+de lantaarns knipperen alsof ze moe zijn
+Bm                  G               A
+en de stad slaapt in met een zucht in haar hals
+
+[Refrein]
+G             A
+Rij maar door, rij maar door
+Bm               D
+tot het einde van de lijn
+G             A
+rij maar door, rij maar door
+G               A           D
+morgen zien we wel waar we zijn
+
+[Couplet 3]
+D                    A
+Bij de remise staat de nachtwaker op wacht
+Bm                    G
+hij zwaait naar ons zoals hij elke nacht doet
+D                      A
+de rails glanzen zilver in het natte licht
+Bm                G               A
+en wij stappen uit en lopen op goed geluk
+
+[Brug]
+Em              G
+En als de zon opkomt boven het spoor
+D               A
+dan weten we pas waar we zijn
+Em              G
+en als de eerste tram weer gaat
+A
+dan rijden wij nog steeds
+
+[Couplet 4]
+D                    A
+De laatste tram rijdt piepend door de bocht
+Bm                      G
+de conducteur die lacht nu, hij is thuis
+D                    A
+de jongen met gitaar is in slaap gevallen
+Bm                 G                A
+zijn liedje klinkt nog zachtjes door het huis
+
+[Outro]
+G             A
+Rij maar door, rij maar door
+| G | A | D | D |

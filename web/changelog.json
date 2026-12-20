@@ -40,6 +40,74 @@
     ]
   },
   {
+    "id": "2026-12-20-samen-stukken",
+    "date": "2026-12-20",
+    "title": "Samen op het podium: elk scherm slaat tegelijk om",
+    "items": [
+      "Wie leidt, verdeelt het liedje in stukken die op ieders scherm passen, van telefoon tot laptop. Eén keer omslaan (pedaal, pijltjestoets of tik) zet iedereen op het volgende stuk.",
+      "Op een tablet of laptop zie je meer stukken naast elkaar en dus al wat er komt. Wie leidt ziet de grenzen en welk scherm de maat bepaalt. Je tekeningen, notities en akkoorden staan gewoon in de stukken.",
+      "Zelf vooruitkijken kan gewoon: je blijft volgen, en Naar nu brengt je terug. Podium slaat nu op elk scherm om, en Bladeren loopt door in elk volgend nummer van de set tot je het uitzet."
+    ]
+  },
+  {
+    "id": "2026-12-20-kosten-volgen-opnames",
+    "date": "2026-12-20",
+    "title": "Een uitgave vanuit Ik, Volgen in de bandgids, je eigen opnames zonder band",
+    "items": [
+      "Bij Ik → Wie betaalde wat zet je nu zelf een uitgave neer, zoals snaren of een taxi. Een avond kiezen mag, maar hoeft niet.",
+      "In de bandgids staat Volgen bij elke band, en de naam opent de pagina van die band.",
+      "Zit je in geen band, dan staat Opnames zonder band er altijd, en je voegt er een opname van jezelf toe. Vroeg je om erbij te komen, dan zie je bij het openen dat je aanvraag nog wacht, en kun je hem intrekken."
+    ]
+  },
+  {
+    "id": "2026-12-20-kiezen",
+    "date": "2026-12-20",
+    "title": "Een liedje voorstellen, eerst luisteren, en Niet meer",
+    "items": [
+      "Hoor je een liedje dat jullie zouden kunnen spelen? Bij Liedjes onder + Liedje kies je Voorstellen aan de band: alleen een titel is genoeg, een link mag erbij. Delen vanuit een andere app of zoeken op de titel kan ook.",
+      "Een voorstel is meteen een liedje met de status Suggestie. Bij het liedje luister je eerst en reageer je daarna met Ja, Nee of Maakt niet uit; het gesprek staat er ook. Stond het liedje al bij Liedjes, dan staan de stemmen en het gesprek nu bij dat liedje en is het lege dubbele liedje weg.",
+      "Spelen jullie een liedje niet meer, zet het dan op Niet meer. Het blijft bij Liedjes, maar komt niet meer voor bij setlijsten en oefenen. Terugzetten kan met een tik."
+    ]
+  },
+  {
+    "id": "2026-12-20-een-lijst",
+    "date": "2026-12-20",
+    "title": "Oefenen: één lijst, één vinkje",
+    "items": [
+      "De liedjes die de band je geeft om te leren staan nu bovenaan je werklijst, als groep \"Voor za 26 dec · van Sanne\". Daaronder staat wat je zelf wilt oefenen.",
+      "Je vinkt een liedje op één plek af. De ring van het optreden, Band → Leden en Vandaag tellen dat vinkje. Oefenen vanaf de setlijst of het optreden brengt je naar dezelfde liedjes, met Grepen oefenen erbij.",
+      "Bij een liedje van de band staan de referentie-opname en de partij van je voorganger erbij."
+    ]
+  },
+  {
+    "id": "2026-12-20-muziek-maken",
+    "date": "2026-12-20",
+    "title": "Vandaag: Muziek maken, de lus van je band in één lijn",
+    "items": [
+      "Op Vandaag staat Muziek maken: Kiezen, Uitzoeken, Oefenen, Klaar, Spelen en Terugluisteren als stations op één lijn, met jullie eigen liedjes erop en de set voor het volgende optreden.",
+      "Bovenaan staat Jouw volgende stap, voor jou en je instrument gekozen, met een knop erheen. Elke stap en elk liedje is één tik naar de plek waar het gebeurt.",
+      "Als invaller zie je drie stappen: je leerlijst, het optreden en de opnames. Een nieuwe band ziet de lijn nog leeg, met per stap wat er gebeurt. Speel je in meer bands, dan wissel je van band op dezelfde tegel."
+    ]
+  },
+  {
+    "id": "2026-12-20-herhaal-sectie",
+    "date": "2026-12-20",
+    "title": "Een stuk herhalen zonder je gitaar los te laten",
+    "items": [
+      "Speel je mee, tik dan op de naam van een sectie op het blad: die sectie herhaalt vanaf het begin. Tik nog eens en het liedje speelt door.",
+      "Tijdens het herhalen staat Langzamer ernaast: elke tik een stapje trager, de toonhoogte blijft gelijk.",
+      "Met een pedaal kan het ook: kies in Ik → Instellingen → Pedaal welke toets de sectie herhaalt. Op een take kies je Meespelen om met het blad te oefenen."
+    ]
+  },
+  {
+    "id": "2026-12-20-tekenen-vinger",
+    "date": "2026-12-20",
+    "title": "Tekenen met je vinger werkt weer",
+    "items": [
+      "Bij Tekenen tekent je vinger weer, ook nadat je met je pen hebt getekend, en een streep staat meteen op het blad, ook als iemand anders net iets tekende of als je op het podium in een set tekent."
+    ]
+  },
+  {
     "id": "2026-12-20-versieringen",
     "date": "2026-12-20",
     "title": "Versieringen staan op het akkoord",

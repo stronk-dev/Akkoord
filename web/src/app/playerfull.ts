@@ -1,6 +1,6 @@
 // Full-screen Nu speelt. Move its actual controls into the dialog so the
 // scrubber, transport, speed, A–B and volume keep the same playing context.
-import { esc } from './core.ts';
+import { esc, toast } from './core.ts';
 import { icon } from './icons.ts';
 import * as P from './recplayer.ts';
 import { markAt, onLine, toR, toV, type Line } from '../music/playline.ts';
@@ -132,8 +132,13 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
       const v = toV(line, m.t);
       return `<button data-seek="${v}" title="${P.clock(v)} · ${esc(m.label)}" aria-label="${P.clock(v)} · ${esc(m.label)}" style="left:clamp(0px,calc(${pct(v)}% - 13px),100% - 26px)">${icon(m.kind)}</button>`;
     }).join('')}</div>` : '') + (line.marks.length > 1 ? `<div class="pf-blocks">${line.marks.map(m => {
-      const w = pct(toV(line, r.chapters[m.ch].end) - m.v);
-      return `<button data-seek="${m.v}" style="left:${pct(m.v)}%;width:${w}%" title="${esc(chapter(r, m.ch))}">${esc(chapter(r, m.ch))}</button>`;
+      const w = pct(toV(line, r.chapters[m.ch].end) - m.v), name = esc(chapter(r, m.ch));
+      // Meespelen: a section's block repeats it (a second tap plays on). A recording's chapters are songs: a tap goes there.
+      if (along) {
+        const c = r.chapters[m.ch], loop = P.currentLoop(), on = !!loop && Math.abs(loop.start - c.start) < 0.05 && Math.abs(loop.end - Math.min(c.end, P.duration() || Infinity)) < 0.05;
+        return `<button data-rep="${m.ch}" aria-pressed="${on}" style="left:${pct(m.v)}%;width:${w}%" title="${on ? `${name} herhaalt: tik om door te spelen` : `Herhaal ${name}`}">${on ? icon('repeat') : ''}${name}</button>`;
+      }
+      return `<button data-seek="${m.v}" style="left:${pct(m.v)}%;width:${w}%" title="${name}">${name}</button>`;
     }).join('')}</div>` : '');
     lane.hidden = !lane.childElementCount;
     get('.pf-notes').innerHTML = points.length ? `<h3>Markeringen en reacties</h3>${points.map(m => {
@@ -201,6 +206,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     if (b.hasAttribute('data-exit')) leave();
     if (b.hasAttribute('data-panel') || b.hasAttribute('data-fold')) show(side.hidden, true);
     if (b.dataset.n === 'visual') art?.next();
+    if (b.dataset.rep != null && P.repeatSection(+b.dataset.rep) === undefined) toast('Deze sectie valt buiten de opname.', 2500);
     if (b.dataset.item != null || b.dataset.seek != null) {
       if (P.currentLoop()) P.setLoop(null);
       if (b.dataset.item != null) P.queueTo(+b.dataset.item);
@@ -262,6 +268,9 @@ export const FULL_CSS = `
 #playerFull .pf-lane button{position:absolute;height:100%;min-height:0;min-width:0;overflow:hidden;text-overflow:ellipsis;border:none;border-radius:6px;padding:0 6px;font-size:13px}
 #playerFull .pf-blocks button{background:color-mix(in srgb,var(--sup) 17%,var(--bg));border-right:2px solid var(--bg)}
 #playerFull .pf-blocks button:nth-child(odd){background:color-mix(in srgb,var(--acc) 18%,var(--bg))}
+#playerFull.pf-along .pf-blocks{height:44px}
+#playerFull .pf-blocks button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#playerFull .pf-blocks button .ic{width:14px;height:14px;margin-right:4px;vertical-align:-2px}
 #playerFull .pf-points button{width:26px;background:var(--bg);color:var(--accent-text);padding:0}
 #playerFull .pf-lane button:is(:hover,:focus-visible){background:var(--ink);color:var(--bg);z-index:1}
 #playerFull #recNow .np-ov{order:1;height:24px}

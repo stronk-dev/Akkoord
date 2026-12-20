@@ -335,6 +335,8 @@ try {
   await G.go('/opnames?tab=momenten');
   const gsh = `document.querySelector('#rList .rl-s[data-key="${NIGHT}"] .rl-sh')`;
   check(await G.until(`const h=${gsh};return h&&h.querySelector('[data-sa=view]')&&!h.querySelector('[data-sa=edit]')`), 'aanhang: the session header has Bekijken, no Bewerken');
+  // Opnames opens on the newest session for aanhang: the take shared with them is there to play, no tap first (J36).
+  check(await G.until(`return document.querySelector('#rList .rl-s[data-key="${NIGHT}"]')?.classList.contains('open')&&!!document.querySelector('#rList .rl-t[data-id="${aTake.id}"]')`), 'aanhang: Opnames opens the newest session, the shared take in view');
   await G.ev(`${gsh}.querySelector('[data-sa=view]').click()`);
   check(await G.until(`return ${path}==='/opnames/sessie/${NIGHT}'&&document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"]')&&document.querySelectorAll('#rnTakes .rl-t').length===1`), 'aanhang: the night page with only the take marked for aanhang');
   check(await G.ev(`return !document.querySelector('#rMain [data-sa=edit],#rMain [data-a=edit]')&&document.getElementById('rnRec').hidden`), 'aanhang: no Bewerken and no whole recording on the night page');
