@@ -10,8 +10,8 @@ import (
 // A musician's own recordings on the Muzikantkaart (DESIGN §7.0.5, U71):
 // solo or practice recordings that belong to the account, never to a band.
 // Private until the person chooses one as "Zo klinkt het"; the server then
-// plays it to whoever may see the card. Deleting the card or the account
-// deletes them.
+// plays it to whoever may see the card. Deleting the account deletes them;
+// deleting the card keeps them.
 
 // CardRecording is one of them.
 type CardRecording struct {
@@ -238,14 +238,11 @@ func (s *Store) DeleteAbandonedCardUploads(ctx context.Context, before int64) er
 	})
 }
 
-// DeleteCard deletes acct's Muzikantkaart and every recording of it. A new
-// card starts empty and off.
+// DeleteCard deletes acct's Muzikantkaart. The person's own recordings
+// belong to the account, not to the card: they stay, private again (Zo
+// klinkt het went with the card), and a new card may choose one again. A
+// new card starts empty and off.
 func (s *Store) DeleteCard(ctx context.Context, acct int64) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		if err := retireCardCopies(ctx, tx, `account_id = ?`, acct); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM musician_cards WHERE account_id = ?`, acct)
-		return err
-	})
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM musician_cards WHERE account_id = ?`, acct)
+	return err
 }

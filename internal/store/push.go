@@ -15,7 +15,8 @@ import (
 
 // PushKinds are the categories a device can switch on. Never moment cards,
 // digests or anything promotional: no notice kind maps to those.
-var PushKinds = []string{"talk", "requests", "events", "wbw", "reminders", "volgen"}
+// "beheer" is the operator's notices (opsnotices.go): only admins get any.
+var PushKinds = []string{"talk", "requests", "events", "wbw", "reminders", "volgen", "beheer"}
 
 const keyPush, keyVAPID = "push", "vapid_key"
 

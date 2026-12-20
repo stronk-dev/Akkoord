@@ -417,7 +417,7 @@ func (s *Store) CreatePost(ctx context.Context, v Member, in PostIn) (Post, erro
 	}
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO prikbord_posts(kind, workspace_id, account_id, member_id, commitments, instruments_json, region, genres_json, title, body, rhythm, gigs, trial,
 		visibility, federable, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'server',?,?,?)`,
-		in.Kind, ws, v.Account, v.ID, strings.Join(in.Commitments, ","), string(inst), in.Region, string(genres), in.Title, in.Text, in.Rhythm, nullable(in.Gigs), in.Trial,
+		in.Kind, ws, v.Account, nullable(v.ID), strings.Join(in.Commitments, ","), string(inst), in.Region, string(genres), in.Title, in.Text, in.Rhythm, nullable(in.Gigs), in.Trial,
 		federable, now, now+PostDays*86400)
 	if err != nil {
 		return Post{}, err
@@ -541,7 +541,7 @@ func (s *Store) ReactToPost(ctx context.Context, v Member, id int64, text string
 	}
 	if _, err := s.DB.ExecContext(ctx, `INSERT INTO prikbord_reactions(post_id, member_id, account_id, body, state, created_at) VALUES (?,?,?,?,?,?)
 		ON CONFLICT(post_id, account_id) DO UPDATE SET member_id = excluded.member_id, body = excluded.body, state = excluded.state, created_at = excluded.created_at, decided_at = NULL, space_id = NULL
-		WHERE prikbord_reactions.state = 'withdrawn'`, id, v.ID, v.Account, text, state, now); err != nil {
+		WHERE prikbord_reactions.state = 'withdrawn'`, id, nullable(v.ID), v.Account, text, state, now); err != nil {
 		return err
 	}
 	if deliver {
@@ -592,6 +592,9 @@ func (s *Store) Reactions(ctx context.Context, v Member, id int64) ([]PostReacti
 		if s.BlockedBy(ctx, v.Account, x.acct) {
 			continue
 		}
+		if x.Who == "" { // reacted as the person, in no band: their name alone
+			x.Who = s.PersonOf(ctx, x.acct).DisplayName
+		}
 		x.Knows = rep.Knows(ctx, x.acct)
 		x.Direct = x.Conv != 0
 		x.Conv = s.directFor(ctx, x.Conv, v.Account)
@@ -626,15 +629,14 @@ func (s *Store) DecideReaction(ctx context.Context, v Member, id int64, action, 
 	default:
 		return Pair{}, ErrBadChoice
 	}
-	if member == 0 {
-		return Pair{}, ErrNotFound // the reactor left that band meanwhile
-	}
-	pr, err := s.openPair(ctx, member, v.ID, body, mode)
+	// member 0: the reactor wrote as the person, without a band (or left
+	// that band meanwhile): fine while they have a home (pairSide).
+	pr, err := s.openPairPeople(ctx, member, acct, v.ID, v.Account, body, mode)
 	if err != nil {
 		return Pair{}, err
 	}
 	s.DB.ExecContext(ctx, `INSERT INTO contact_requests(from_member, from_account, to_member, to_account, body, state, space_id, conv_id, created_at, decided_at) VALUES (?,?,?,?,?,'accepted',?,?,?,?)`,
-		member, acct, v.ID, v.Account, body, nullable(pr.Space), nullable(pr.directConv()), now, now)
+		nullable(member), acct, v.ID, v.Account, body, nullable(pr.Space), nullable(pr.directConv()), now, now)
 	if _, err := s.DB.ExecContext(ctx, `UPDATE prikbord_reactions SET state = 'accepted', decided_at = ?, space_id = ?, conv_id = ? WHERE id = ?`, now, nullable(pr.Space), nullable(pr.directConv()), id); err != nil {
 		return Pair{}, err
 	}
@@ -812,21 +814,23 @@ func (s *Store) AnswerInterest(ctx context.Context, v Member, id, hat int64, mod
 		return Pair{}, ErrNotFound
 	}
 	if hat == 0 {
-		hat = v.ID
+		hat = v.ID // 0 in no band: the person themselves (pairSide)
 	}
-	var ok bool
-	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE id = ? AND account_id = ? AND removed_at IS NULL AND tier != 'wacht')`, hat, v.Account).Scan(&ok)
-	if !ok {
-		return Pair{}, ErrBadChoice
+	if hat != 0 {
+		var ok bool
+		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE id = ? AND account_id = ? AND removed_at IS NULL AND tier != 'wacht')`, hat, v.Account).Scan(&ok)
+		if !ok {
+			return Pair{}, ErrBadChoice
+		}
 	}
 	body := "Hoi! We hebben elkaar gevonden via het prikbord (" + PostTitle(p) + ")."
-	pr, err := s.openPair(ctx, member, hat, body, mode)
+	pr, err := s.openPairPeople(ctx, member, acct, hat, v.Account, body, mode)
 	if err != nil {
 		return Pair{}, err
 	}
 	now := s.clock()
 	s.DB.ExecContext(ctx, `INSERT INTO contact_requests(from_member, from_account, to_member, to_account, body, state, space_id, conv_id, created_at, decided_at) VALUES (?,?,?,?,?,'accepted',?,?,?,?)`,
-		member, acct, hat, v.Account, body, nullable(pr.Space), nullable(pr.directConv()), now, now)
+		member, acct, nullable(hat), v.Account, body, nullable(pr.Space), nullable(pr.directConv()), now, now)
 	if _, err := s.DB.ExecContext(ctx, `UPDATE prikbord_interest SET state = 'mutual', mutual_at = ?, space_id = ?, conv_id = ? WHERE id = ?`, now, nullable(pr.Space), nullable(pr.directConv()), id); err != nil {
 		return Pair{}, err
 	}

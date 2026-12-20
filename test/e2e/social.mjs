@@ -16,10 +16,10 @@ try {
   const A = await page(), B = await page(), X = await page();
   await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas'); await X.join(INV3, 'Xena');
 
-  // Channels: Overleg has its own rail item; Algemeen opens by default.
+  // Channels: Overleg has its own rail item and always lands on the Inbox (U99c).
   await B.go('/liedjes');
   await A.go('/overleg');
-  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').startsWith('/overleg/')&&document.querySelector('#vTalk .tkh')?.textContent==='Algemeen'`), 'overleg: opens on Algemeen', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), innerWidth, matchMedia('(min-width:761px)').matches, document.querySelector('#vTalk .tkside')?.textContent.slice(0,80)]`));
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/inbox'&&!!document.querySelector('#talkIndex')&&!!document.querySelector('#vTalk .tkside .tch')`), 'overleg: lands on the Inbox, the channels beside it', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), innerWidth, matchMedia('(min-width:761px)').matches, document.querySelector('#vTalk .tkside')?.textContent.slice(0,80)]`));
   check(await A.ev(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent);return ['Algemeen','Kroeg','Aanhang'].every(n=>t.some(x=>x.includes(n)))`), 'channels: Algemeen, Kroeg and Aanhang');
   // The Aanhang channel explains its audience on the header label, not with a banner above the chat.
   await A.ev(`[...document.querySelectorAll('#vTalk .tkside .tch')].find(a=>a.textContent.includes('Aanhang')).click()`);
@@ -237,7 +237,7 @@ try {
   check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/setlijsten/${set.id}'`), 'card: the title opens the setlist');
 
   // Phone: list → conversation, nothing wider than the screen, the composer on screen with a send button.
-  // (/overleg itself lands in a conversation, U50; the back button's /overleg/kanalen is the list.)
+  // (/overleg itself lands on the Inbox, U99c; the back button's /overleg/kanalen is the list.)
   await B.go('/overleg/kanalen');
   check(await B.until(`return !document.querySelector('#vTalk').classList.contains('open')&&document.querySelector('#vTalk .tkside').offsetWidth>=380`), 'phone: /overleg/kanalen is the list of channels');
   await B.ev(`document.querySelector('#vTalk .tkside a.tch[href="/overleg/${alg}"]').click()`);

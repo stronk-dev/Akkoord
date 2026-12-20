@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readyDay, summaryLine, readyShort, readyTile, yearTile, overviewTiles, releasesTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type Readiness } from './bandoverzicht.ts';
+import { readyDay, readyLink, readyTile, yearTile, overviewTiles, releasesTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type Readiness } from './bandoverzicht.ts';
 import { tile } from './tiles.ts';
 
 const now = new Date('2026-12-16T10:00:00'); // a Wednesday
@@ -17,11 +17,11 @@ test('the day in the question: vandaag, morgen, else the short date', () => {
   assert.equal(readyDay('2026-12-18', now), 'vr 18 dec');
 });
 
-test('the Kop says how ready the band is, in words', () => {
-  assert.equal(summaryLine(gig, now), 'Klaar voor vrijdag: 12 van 14 liedjes op Klaar. Nog één antwoord open.');
-  assert.equal(summaryLine({ ...gig, songs: undefined, avail: { kan: 5, misschien: 0, niet: 0, open: 0 }, event: { ...gig.event, kind: 'repetitie', start: '19:30' } }, now),
-    'Klaar voor vrijdag: Repetitie om 19:30. Iedereen heeft geantwoord.');
-  assert.equal(summaryLine(undefined, now), '');
+test('Straks points to the tile: the day and the songs on Klaar, only for a gig with a set', () => {
+  assert.equal(readyLink(gig, now), 'Klaar voor vrijdag? 12 van 14');
+  assert.equal(readyLink({ ...gig, songs: undefined }, now), '');
+  assert.equal(readyLink({ ...gig, event: { ...gig.event, kind: 'repetitie' } }, now), '');
+  assert.equal(readyLink(undefined, now), '');
 });
 
 test('Klaar voor: the set as a bar with counts in words, the open titles, answers and crew', () => {
@@ -46,11 +46,11 @@ test('Dit jaar: band totals, the most played only when played more than once', (
 test('the order, and the lid-only tiles only with their figures', () => {
   const leden = { gallery: '<li class="mcard">A</li>', lid: 4, invaller: 1, aanhang: 0, online: 2 };
   const ov = { ready: gig, year: { year: 2026, gigs: 1, sessions: 2, songs: 3 }, waiting: 2, releases: { live: 3, public: 1 }, plan: { label: 'Basis', storage: 3.2e9, storage_max: 20e9, members: 5, max_members: 8 } };
-  assert.deepEqual(overviewTiles(ov, leden, now).map(t => t.id), ['bReady', 'bLedenTile', 'bYear', 'bRelTile', 'bPlanTile']);
-  const inv = overviewTiles({ ready: gig, year: ov.year }, leden, now);
-  assert.deepEqual(inv.map(t => t.id), ['bReady', 'bLedenTile', 'bYear']);
-  assert.deepEqual(overviewTiles(null, leden, now).map(t => t.id), ['bLedenTile']);
-  assert.deepEqual(overviewTiles(ov, leden, now)[1].lines, ['2 online', '2 wachten op jullie']);
+  assert.deepEqual(overviewTiles(ov, leden).map(t => t.id), ['bLedenTile', 'bYear', 'bRelTile', 'bPlanTile']);
+  const inv = overviewTiles({ ready: gig, year: ov.year }, leden);
+  assert.deepEqual(inv.map(t => t.id), ['bLedenTile', 'bYear']);
+  assert.deepEqual(overviewTiles(null, leden).map(t => t.id), ['bLedenTile']);
+  assert.deepEqual(overviewTiles(ov, leden)[0].lines, ['2 online', '2 wachten op jullie']);
 });
 
 test('Uitgaven: how often it was played this week, only when it was', () => {
@@ -58,9 +58,6 @@ test('Uitgaven: how often it was played this week, only when it was', () => {
   assert.deepEqual(releasesTile({ live: 3, public: 1, week_plays: 12 }).lines, ['1 openbaar', '12 keer beluisterd deze week']);
 });
 
-test('the start page line: songs, answers and open tasks in one line', () => {
-  assert.equal(readyShort(gig), 'Klaar: 12 van 14 liedjes · 4 kunnen · 1 open · 1 taak open');
-});
 
 test('the phone section list: one line per Band tab, band totals only (U92)', () => {
   assert.equal(ledenSum({ lid: 5, invaller: 2, aanhang: 0, waiting: 1 }), '5 leden · 2 invallers · 1 wacht');

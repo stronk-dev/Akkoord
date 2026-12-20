@@ -472,32 +472,79 @@ func WithBackupStamp(path string) Option {
 
 const backupStale = 36 * time.Hour
 
-// backupHealth is the last backup for Beheer: from the machine that holds
-// database backups when there is one, else from the operator's stamp file.
-func (s *server) backupHealth(ctx context.Context) map[string]any {
+// backupTruth is the one answer to "is there a recent backup of this
+// server?" (DESIGN §9, One backup truth). Beheer → Server, the attention
+// list on Overzicht, the operator's notices and the hand-over check all read
+// it. A machine with the duty Backups (class:backups) wins; otherwise the
+// operator's stamp file (-backup-stamp) speaks for their own backup job.
+type backupTruth struct {
+	Configured bool   // a machine holds backups, or a stamp file is set
+	OnMachine  bool   // the machine with class:backups is the source
+	Machine    string // that machine's name
+	At, Age    int64  // the last good backup (unix s) and its age (s); 0: none
+	Stale      bool   // older than StaleAfter, or never
+	Missing    bool   // no backup at all yet (no snapshot, no stamp file)
+	StaleAfter int64  // seconds
+	Bytes      int64  // the last machine snapshot's size
+	Error      string // the machine's last error code
+}
+
+// need is what the operator must do: "none" (no backup set up), "stale"
+// (set up, but old or never ran) or "" (in order).
+func (b backupTruth) need() string {
+	switch {
+	case !b.Configured:
+		return "none"
+	case b.Stale || b.Missing:
+		return "stale"
+	}
+	return ""
+}
+
+func (s *server) backupTruth(ctx context.Context) backupTruth {
 	if s.backups != nil && s.classHolder("backups") != "" {
 		b := s.backupState(ctx)
-		out := map[string]any{"configured": true, "machine": b.Name, "stale_after": b.StaleAfter, "stale": b.Stale, "error": b.Error}
+		out := backupTruth{Configured: true, OnMachine: true, Machine: b.Name, StaleAfter: b.StaleAfter, Stale: b.Stale, Error: b.Error}
 		if b.Good == 0 {
-			out["missing"] = true
+			out.Missing, out.Stale = true, true
 		} else {
-			out["at"], out["age"] = b.Good, max(s.now().Unix()-b.Good, 0)
+			out.At, out.Age = b.Good, max(s.now().Unix()-b.Good, 0)
 		}
 		if b.Last != nil {
-			out["bytes"] = b.Last.Bytes
+			out.Bytes = b.Last.Bytes
 		}
 		return out
 	}
-	backup := map[string]any{"configured": s.backupStamp != "", "stale_after": int64(backupStale.Seconds())}
+	out := backupTruth{Configured: s.backupStamp != "", StaleAfter: int64(backupStale.Seconds())}
 	if s.backupStamp != "" {
 		if fi, err := os.Stat(s.backupStamp); err == nil {
-			age := time.Since(fi.ModTime())
-			backup["at"], backup["age"], backup["stale"] = fi.ModTime().Unix(), int64(age.Seconds()), age > backupStale
+			age := max(s.now().Sub(fi.ModTime()), 0)
+			out.At, out.Age, out.Stale = fi.ModTime().Unix(), int64(age.Seconds()), age > backupStale
 		} else {
-			backup["stale"], backup["missing"] = true, true
+			out.Stale, out.Missing = true, true
 		}
 	}
-	return backup
+	return out
+}
+
+// backupHealth is backupTruth as Beheer → Server shows it.
+func (s *server) backupHealth(ctx context.Context) map[string]any {
+	b := s.backupTruth(ctx)
+	out := map[string]any{"configured": b.Configured, "stale_after": b.StaleAfter}
+	if b.OnMachine {
+		out["machine"], out["stale"], out["error"] = b.Machine, b.Stale, b.Error
+		if b.Bytes > 0 {
+			out["bytes"] = b.Bytes
+		}
+	} else if b.Configured {
+		out["stale"] = b.Stale
+	}
+	if b.Missing {
+		out["missing"] = true
+	} else if b.At > 0 {
+		out["at"], out["age"] = b.At, b.Age
+	}
+	return out
 }
 
 func dirBytes(dir string) (n int64) {

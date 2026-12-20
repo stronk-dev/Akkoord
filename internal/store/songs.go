@@ -109,8 +109,13 @@ type SongDoc struct {
 	Sheet *Sheet `json:"sheet"` // the song's grepenset, nil until a grip is picked
 }
 
-// Statuses, in workflow order.
-var Statuses = []string{"suggestie", "uitzoeken", "oefenen", "klaar"}
+// Statuses, in workflow order, then "nietmeer": out of the repertoire but
+// still in Liedjes (migration 0133). A song on nietmeer carries archived_at
+// (since when), so lists that leave archived songs out leave it out too.
+var Statuses = []string{"suggestie", "uitzoeken", "oefenen", "klaar", StatusNietMeer}
+
+// StatusNietMeer: the band no longer plays the song (UI "Niet meer").
+const StatusNietMeer = "nietmeer"
 
 const songCols = `s.id, s.title, s.artist, s.key, s.capo, s.head_revision_id, s.updated_at,
 	COALESCE((SELECT m.display_name FROM revisions r JOIN members m ON m.id = r.author_id WHERE r.id = s.head_revision_id), ''),
@@ -125,10 +130,21 @@ func scanSong(sc interface{ Scan(...any) error }, extra ...any) (SongInfo, error
 	return s, err
 }
 
-// Songs lists the band's repertoire; archived: only the songs taken out of it.
+// Songs lists the band's repertoire (every status but nietmeer); archived:
+// only the songs on nietmeer.
 func (s *Store) Songs(ctx context.Context, workspaceID int64, archived bool) ([]SongInfo, error) {
+	return s.songList(ctx, workspaceID, `AND (s.archived_at IS NOT NULL) = ?`, archived)
+}
+
+// AllSongs lists every song in Liedjes, nietmeer included (the library;
+// pickers use Songs).
+func (s *Store) AllSongs(ctx context.Context, workspaceID int64) ([]SongInfo, error) {
+	return s.songList(ctx, workspaceID, ``)
+}
+
+func (s *Store) songList(ctx context.Context, workspaceID int64, where string, args ...any) ([]SongInfo, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+songCols+` FROM songs s
-		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND s.version_of IS NULL AND (s.archived_at IS NOT NULL) = ? ORDER BY s.title COLLATE NOCASE, s.id`, workspaceID, archived)
+		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND s.version_of IS NULL `+where+` ORDER BY s.title COLLATE NOCASE, s.id`, append([]any{workspaceID}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -164,15 +180,36 @@ func (s *Store) Song(ctx context.Context, workspaceID, id int64) (SongDoc, error
 	return d, nil
 }
 
+// SetSongStatus sets a song's status without touching its proposals (the
+// server uses ChangeSongStatus, kiezen.go).
 func (s *Store) SetSongStatus(ctx context.Context, workspaceID, id int64, status string) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE songs SET status = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`, status, workspaceID, id)
+	_, err := setStatus(ctx, s.DB, workspaceID, id, status)
+	return err
+}
+
+type queryExec interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// setStatus keeps nietmeer and archived_at together: nietmeer stamps
+// archived_at and remembers the status before it (status_before); any other
+// status clears archived_at. It returns the status the song had.
+func setStatus(ctx context.Context, q queryExec, ws, id int64, status string) (string, error) {
+	var prev string
+	err := q.QueryRowContext(ctx, `SELECT status FROM songs WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL AND version_of IS NULL`, ws, id).Scan(&prev)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
 	if err != nil {
-		return err
+		return "", err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	_, err = q.ExecContext(ctx, `UPDATE songs SET
+		status_before = CASE WHEN ?1 = 'nietmeer' AND status != 'nietmeer' THEN status ELSE status_before END,
+		archived_at = CASE WHEN ?1 = 'nietmeer' THEN coalesce(archived_at, ?4) ELSE NULL END,
+		status = ?1
+		WHERE workspace_id = ?2 AND id = ?3`, status, ws, id, now())
+	return prev, err
 }
 
 func (s *Store) CreateSong(ctx context.Context, workspaceID, authorID int64, body string) (SongDoc, error) {

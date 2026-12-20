@@ -219,6 +219,23 @@ func (s *Store) directPeople(ctx context.Context, c Conv) []Person {
 // between the two accounts (or uses the one they have), with body as a
 // message by from, and gives to a notice. Returns the conversation.
 func (s *Store) openDirect(ctx context.Context, from, to Member, body string) (int64, error) {
+	conv, err := s.ensureDirect(ctx, from, to)
+	if err != nil {
+		return 0, err
+	}
+	msg, err := s.AddMessage(ctx, from, Message{Conv: conv, Body: body})
+	if err != nil {
+		return 0, err
+	}
+	// The opening reaches the other's bell, like every message of a Gesprek.
+	s.addDirectNotice(ctx, to.Account, conv, msg.ID)
+	return conv, nil
+}
+
+// ensureDirect: the 1-on-1 between the accounts of from and to, made when
+// there is none (labels from their memberships), opened again when it was
+// closed. No message, no notice.
+func (s *Store) ensureDirect(ctx context.Context, from, to Member) (int64, error) {
 	if from.Account == 0 || to.Account == 0 || from.Account == to.Account {
 		return 0, ErrBadChoice
 	}
@@ -233,19 +250,19 @@ func (s *Store) openDirect(ctx context.Context, from, to Member, body string) (i
 		at := nowMS()
 		err := s.tx(ctx, func(tx *sql.Tx) error {
 			title := cut(PairLabel(aM)+" & "+PairLabel(bM), 120)
-			res, err := tx.ExecContext(ctx, `INSERT INTO spaces(name, created_by, created_at) VALUES (?,?,?)`, title, from.ID, at)
+			res, err := tx.ExecContext(ctx, `INSERT INTO spaces(name, created_by, created_at) VALUES (?,?,?)`, title, nullable(from.ID), at)
 			if err != nil {
 				return err
 			}
 			sp, _ := res.LastInsertId()
 			res, err = tx.ExecContext(ctx, `INSERT INTO conversations(scope, space_id, kind, title, created_by, created_at, last_at) VALUES ('space', ?, 'channel', ?, ?, ?, ?)`,
-				sp, title, from.ID, at, at)
+				sp, title, nullable(from.ID), at, at)
 			if err != nil {
 				return err
 			}
 			conv, _ = res.LastInsertId()
 			_, err = tx.ExecContext(ctx, `INSERT INTO direct_pairs(space_id, conversation_id, a_account, a_member, a_label, b_account, b_member, b_label, created_at)
-				VALUES (?,?,?,?,?,?,?,?,?)`, sp, conv, a, aM.ID, cut(PairLabel(aM), 80), b, bM.ID, cut(PairLabel(bM), 80), at)
+				VALUES (?,?,?,?,?,?,?,?,?)`, sp, conv, a, nullable(aM.ID), cut(PairLabel(aM), 80), b, nullable(bM.ID), cut(PairLabel(bM), 80), at)
 			return err
 		})
 		if err != nil {
@@ -256,14 +273,35 @@ func (s *Store) openDirect(ctx context.Context, from, to Member, body string) (i
 		// Closed when one of them deleted their account: open it again.
 		s.DB.ExecContext(ctx, `UPDATE conversations SET archived_at = NULL WHERE id = ?`, conv)
 	}
-	msg, err := s.AddMessage(ctx, from, Message{Conv: conv, Body: body})
-	if err != nil {
-		return 0, err
-	}
-	// The opening reaches the other's bell (a message after it notifies by
-	// mention or reply, like every conversation).
-	s.addAccountNotice(ctx, to.Account, "dm", conv, msg.ID)
 	return conv, nil
+}
+
+// DirectWithBandmate: Bericht on a bandmate's card or face (Leden, Wie leest
+// mee). Opens (or finds) the 1-on-1 between m and member to of m's own band,
+// without a message: the Gesprek shows for the other only once something is
+// written (Directs). Both must play in the band (lid or invaller).
+// ErrNotFound: no such bandmate (or no account); ErrForbidden: m or the
+// other does not play in the band; ErrBlocked: m blocked them.
+func (s *Store) DirectWithBandmate(ctx context.Context, m Member, to int64) (int64, error) {
+	other, ok := s.liveMember(ctx, to)
+	if !ok || other.Workspace.ID != m.Workspace.ID || other.Account == 0 {
+		return 0, ErrNotFound
+	}
+	me, ok := s.liveMember(ctx, m.ID)
+	if !ok {
+		return 0, ErrNotFound
+	}
+	me.Account = s.accountOf(ctx, m)
+	if me.Account == other.Account {
+		return 0, ErrBadChoice
+	}
+	if !Full(me.Tier) || !Full(other.Tier) {
+		return 0, ErrForbidden
+	}
+	if s.BlockedBy(ctx, me.Account, other.Account) {
+		return 0, ErrBlocked
+	}
+	return s.ensureDirect(ctx, me, other)
 }
 
 // pairMembers loads the two people of a first contact (both still in their
@@ -302,6 +340,9 @@ func (s *Store) Directs(ctx context.Context, m Member) ([]Conv, error) {
 		}
 		if err != nil {
 			return nil, err
+		}
+		if c.Messages == 0 && c.CreatedBy != 0 && s.MemberAccount(ctx, c.CreatedBy) != m.Account {
+			continue // opened with Bericht but nothing written yet: only its opener sees it
 		}
 		out = append(out, c)
 	}

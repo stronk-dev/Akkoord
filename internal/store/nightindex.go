@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 )
 
@@ -22,23 +23,30 @@ type NightIndexQuery struct {
 }
 
 type NightIndexRow struct {
-	Key        string   `json:"key"`
-	Day        string   `json:"day"`
-	Part       string   `json:"part"`
-	Event      int64    `json:"event,omitempty"`
-	Kind       string   `json:"kind,omitempty"`
-	State      string   `json:"state,omitempty"`
-	Title      string   `json:"title,omitempty"`
-	Place      string   `json:"place,omitempty"`
-	Time       string   `json:"time,omitempty"`
-	Played     int      `json:"played"`
-	Takes      int      `json:"takes"`
-	Recordings int      `json:"recordings"`
-	Photos     int      `json:"photos"`
-	Videos     int      `json:"videos"`
-	Costs      int      `json:"costs"`
-	CostsOpen  bool     `json:"costs_open"`
-	Open       []string `json:"open"`
+	Key        string `json:"key"`
+	Day        string `json:"day"`
+	Part       string `json:"part"`
+	Event      int64  `json:"event,omitempty"`
+	Kind       string `json:"kind,omitempty"`
+	State      string `json:"state,omitempty"`
+	Title      string `json:"title,omitempty"`
+	Place      string `json:"place,omitempty"`
+	Time       string `json:"time,omitempty"`
+	Played     int    `json:"played"`
+	Takes      int    `json:"takes"`
+	Recordings int    `json:"recordings"`
+	Photos     int    `json:"photos"`
+	Videos     int    `json:"videos"`
+	Costs      int    `json:"costs"`
+	CostsOpen  bool   `json:"costs_open"`
+	// Judge and Rated: the night's takes in the judge queue, and how many
+	// of them this member rated (personal: the Afronden item "takes").
+	Judge int `json:"judge,omitempty"`
+	Rated int `json:"rated,omitempty"`
+	// Open: what is left to wrap this night up, one definition for the
+	// session page's Afronden list and Vandaag (sessies.ts wrapItems):
+	// takes, gespeeld, opnames, notities, kosten. Photos are never open.
+	Open []string `json:"open"`
 	// The timeline's extras (nightExtras): who said "kan",
 	// what was played, and a waveform thumbnail of the night's whole
 	// recording when this member sees one.
@@ -234,14 +242,28 @@ var nightIndexSQL = `WITH` + nightBalances + `
    ORDER BY day,part DESC,start,ev LIMIT 2
  ),
  history AS (
-   SELECT * FROM filtered WHERE NOT upcoming AND (NOT ?10 OR outstanding OR audio_open OR notes_open OR played_open)
+   SELECT * FROM filtered WHERE NOT upcoming AND (NOT ?10 OR outstanding OR audio_open OR notes_open OR played_open
+     OR 'n'||day||'_'||coalesce(part,'')||'_'||ev IN (SELECT value FROM json_each(?17)))
    ORDER BY day DESC,part,start DESC,ev DESC LIMIT ?11 OFFSET ?12
  )
  SELECT * FROM future UNION ALL SELECT * FROM history`
 
 func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (NightIndexPage, error) {
 	page := NightIndexPage{Next: []NightIndexRow{}, Past: []NightIndexRow{}}
-	rows, err := s.DB.QueryContext(ctx, nightIndexSQL, m.Workspace.ID, m.ID, m.Account, q.Today, q.Hour, q.Text, q.Song, q.Place, q.Who, q.Open, q.Limit+1, q.Offset, q.Night, q.NightDay, q.NightPart, q.NightEv)
+	// The member's own takes to rate open a night too (wrapup.ts), so the
+	// "Nog open" filter keeps the nights with unrated takes.
+	judge, err := s.nightJudgeCounts(ctx, m)
+	if err != nil {
+		return page, err
+	}
+	unrated := []string{}
+	for night, c := range judge {
+		if c.rated < c.total {
+			unrated = append(unrated, night)
+		}
+	}
+	keys, _ := json.Marshal(unrated)
+	rows, err := s.DB.QueryContext(ctx, nightIndexSQL, m.Workspace.ID, m.ID, m.Account, q.Today, q.Hour, q.Text, q.Song, q.Place, q.Who, q.Open, q.Limit+1, q.Offset, q.Night, q.NightDay, q.NightPart, q.NightEv, string(keys))
 	if err != nil {
 		return page, err
 	}
@@ -262,9 +284,6 @@ func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (Ni
 			page.More = true
 			continue
 		}
-		if r.CostsOpen {
-			r.Open = append(r.Open, "kosten")
-		}
 		if played {
 			r.Open = append(r.Open, "gespeeld")
 		}
@@ -274,12 +293,16 @@ func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (Ni
 		if notes {
 			r.Open = append(r.Open, "notities")
 		}
+		if r.CostsOpen {
+			r.Open = append(r.Open, "kosten")
+		}
 		page.Past = append(page.Past, r)
 	}
 	if err := rows.Err(); err != nil {
 		return page, err
 	}
 	rows.Close()
+	nightJudge(judge, page.Past)
 	for _, list := range [][]NightIndexRow{page.Next, page.Past} {
 		for i := range list {
 			if err := s.nightExtras(ctx, m, &list[i]); err != nil {
@@ -343,4 +366,43 @@ func (s *Store) nightExtras(ctx context.Context, m Member, r *NightIndexRow) err
 	}
 	r.ThumbRec = id
 	return err
+}
+
+type judgeCount struct{ total, rated int }
+
+// nightJudgeCounts: per night key, the takes in this member's judge queue and
+// how many of them they rated (the same queue as Beoordelen, judge.go).
+func (s *Store) nightJudgeCounts(ctx context.Context, m Member) (map[string]judgeCount, error) {
+	by := map[string]judgeCount{}
+	j, err := s.Judge(ctx, m)
+	if errors.Is(err, ErrForbidden) {
+		return by, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range j.Takes {
+		c := by[t.Night]
+		c.total++
+		for _, v := range t.Votes {
+			if v.Member == m.ID && v.Rating > 0 {
+				c.rated++
+				break
+			}
+		}
+		by[t.Night] = c
+	}
+	return by, nil
+}
+
+// nightJudge fills each past night's judge counts and opens "takes" first
+// when this member has takes of that night left to rate.
+func nightJudge(by map[string]judgeCount, rows []NightIndexRow) {
+	for i := range rows {
+		c := by[rows[i].Key]
+		rows[i].Judge, rows[i].Rated = c.total, c.rated
+		if c.rated < c.total {
+			rows[i].Open = append([]string{"takes"}, rows[i].Open...)
+		}
+	}
 }

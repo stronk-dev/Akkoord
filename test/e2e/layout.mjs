@@ -513,6 +513,62 @@ try {
     await p.click('#pOptions'); await p.click('.pctl [data-sv=screen]'); await p.click('#pOptions');
   }
 
+  // K81. Solonoten: a member hides a solo's tab (a [Solo] section, or tab
+  // under a "Solo:" line) and keeps the riff they play and the chords under
+  // the solo, on the sheet, in the print tree and on Podium, at 1440 and 390.
+  // The choice follows the account; with Tabs hidden it is greyed out.
+  {
+    const st = n => Array.from('eBGDAE', (s,i) => s+'|-'+((n+i)%10)+'---'+((n+i+2)%10)+'---|').join('\n');
+    const solo = { title:'Solo op de kade' };
+    solo.id = await post('/api/songs',{body:'Title: Solo op de kade\nKey: C\n\n[Intro]\nRiff\n'+st(1)+'\n\n[Couplet]\nC     G\nKoffie op de trap\nSolo:\n'+st(3)+'\nF     C\nDe stoelen staan al klaar\n\n[Solo]\n| Am | E7 |\n'+st(5)+'\n'});
+    const all = { ...solo, chords:6, tabs:18 }, kept = { ...solo, chords:6, tabs:6 };
+    const marks = sel => p.ev(`return [...document.querySelectorAll('${sel} .ak-page .ak-rm')].map(e=>e.textContent.trim()).filter(t=>/solonoten verborgen/.test(t)).length`);
+    await resize(1440,900);
+    await open(solo);
+    await inspect('#pages', all);
+    if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
+    await p.click('#pLayBar [data-lt=screen]');
+    check(await p.until("const b=document.querySelector('#pLpScreen [data-ps=hideSolos][data-v=true]');return !!b?.offsetWidth && !b.disabled && /tab onder \\[Solo\\]/.test(document.getElementById('pLlSolos').textContent)"),'Opmaak → Scherm offers Solonoten next to Tabs');
+    await p.click('#pLpScreen [data-ps=hideSolos][data-v=true]');
+    check(await p.until("return document.querySelectorAll('#pages .ak-page .ak-tb[data-r]').length===6"),'Solonoten: Verbergen leaves only the riff staff on the sheet');
+    await inspect('#pages', kept);
+    const sheet = await p.ev(`const secs=[...document.querySelectorAll('#pages .ak-page .ak-b')].map(b=>({sec:b.dataset.sec, tabs:b.querySelectorAll('.ak-tb[data-r]').length, chords:b.querySelectorAll('.ak-c').length}));
+      return {secs, acct:JSON.parse(localStorage.getItem('akkoord.settings')||'{}').hideSolos, dev:JSON.parse(localStorage.getItem('akkoord.settings.device')||'{}').hideSolos}`);
+    check(sheet.secs.filter(b=>b.tabs).every(b=>b.sec==='Intro') && sheet.secs.some(b=>b.sec==='Solo' && b.chords===2) && sheet.acct===true && sheet.dev===undefined,
+      'the riff stays, the solo keeps its chords, and the choice follows the account', sheet);
+    check(await marks('#pages')===2, 'both headers with a hidden solo say solonoten verborgen', await marks('#pages'));
+    await p.ev("window.print=()=>{};document.getElementById('sPrint').click()");
+    await inspect('#print', kept);
+    check(await marks('#print')===2, 'the print tree marks the hidden solos too');
+    await p.click('[data-ly=close]');
+    await p.click('#sStage');
+    await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-page')");
+    await inspect('#stage', kept);
+    await p.click('#stageX');
+    await p.until("return document.getElementById('stage').hidden");
+    await resize(390,844);
+    await open(solo);
+    await inspect('#pages', kept);
+    await p.click('#sStage');
+    await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-page')");
+    await inspect('#stage', kept);
+    await shot('solos-stage-390');
+    await p.click('#stageX');
+    await p.until("return document.getElementById('stage').hidden");
+    // Tabs: Verbergen hides every staff; Solonoten has nothing left and is greyed out.
+    await resize(1440,900);
+    await open(solo);
+    if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
+    await p.click('#pLayBar [data-lt=screen]');
+    await p.click('#pLpScreen [data-ps=hideTabs][data-v=true]');
+    check(await p.until("return document.querySelectorAll('#pages .ak-page .ak-tb[data-r]').length===0 && document.querySelector('#pLpScreen [data-ps=hideSolos][data-v=false]').disabled"),'with Tabs hidden every staff goes and Solonoten is greyed out');
+    await p.click('#pLpScreen [data-ps=hideTabs][data-v=false]');
+    await p.click('#pLpScreen [data-ps=hideSolos][data-v=false]');
+    check(await p.until("return document.querySelectorAll('#pages .ak-page .ak-tb[data-r]').length===18"),'Solonoten: Tonen brings the solo staves back');
+    await p.click('#pLayBar [data-lt=song]');
+    await p.click('[data-ly=close]');
+  }
+
   // P36. Two columns on paper end at about the same height: a short song set
   // to two columns prints two sections in each, not four in the first.
   {

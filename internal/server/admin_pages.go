@@ -68,14 +68,58 @@ func (s *server) adminBandDetail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"band": b, "members": members, "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20})
 }
 
+// attention is Overzicht's "Vraagt de server iets van mij?" beyond the
+// queues: failed jobs, machines with a duty that are out of contact, full
+// disks and the backup (backupTruth: none set up, or stale). The operator's
+// notices (opsnotices.go) read the same conditions.
 func (s *server) attention(ctx context.Context, failed int) map[string]any {
-	offline, disks := []string{}, []string{}
-	if s.stems != nil && s.partsMachines() > 0 && s.stems.status(s) == nil {
-		offline = append(offline, "parts")
+	b := s.backupTruth(ctx).need()
+	return map[string]any{"failed_jobs": failed, "offline_machines": s.offlineMachines(ctx), "disks": s.fullDisks(ctx),
+		"stale_backup": b == "stale", "no_backup": b == "none"}
+}
+
+// offlineMachine is a linked machine with a duty that is out of contact.
+type offlineMachine struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Since int64  `json:"since,omitempty"` // last contact (unix s); 0: connected but unhealthy
+}
+
+// offlineMachines: every linked machine with at least one duty that is
+// unreachable or whose certificate expired, plus the storage machine when it
+// is connected but reports itself unhealthy. A paused machine is not
+// offline; a machine without duties does nothing anyone misses.
+func (s *server) offlineMachines(ctx context.Context) []offlineMachine {
+	out := []offlineMachine{}
+	ms, err := s.st.Machines(ctx)
+	if err != nil {
+		return out
 	}
-	if v := s.vaultReport(); v != nil && v.Enabled && v.Machine != "" && (!v.Connected || !v.Healthy) {
-		offline = append(offline, "storage")
+	open := map[string]bool{}
+	if s.machines != nil {
+		open = s.machines.connected()
 	}
+	duties := s.duties()
+	seen := map[string]bool{}
+	for _, m := range ms {
+		if m.Transport == "builtin" || m.State == "revoked" || len(duties[m.ID]) == 0 {
+			continue
+		}
+		if st := s.machineStatus(m, open[m.ID]); st == "unreachable" || st == "expired" {
+			out = append(out, offlineMachine{ID: m.ID, Name: m.Name, Since: m.Seen})
+			seen[m.ID] = true
+		}
+	}
+	if v := s.vaultReport(); v != nil && v.Enabled && v.Machine != "" && v.Connected && !v.Healthy && !seen[v.Machine] {
+		out = append(out, offlineMachine{ID: v.Machine, Name: v.Name})
+	}
+	return out
+}
+
+// fullDisks: the configured stores whose disk is more than 80% full
+// (db, recordings, media), each disk once.
+func (s *server) fullDisks(ctx context.Context) []string {
+	disks := []string{}
 	// Only stat configured filesystems. The overview must never walk a
 	// directory tree or count an absent integration as an outage.
 	seen := map[uint64]bool{}
@@ -99,6 +143,5 @@ func (s *server) attention(ctx context.Context, failed int) map[string]any {
 	if lm, ok := s.media.(localMedia); ok {
 		inspect("media", lm.dir)
 	}
-	stale, _ := s.backupHealth(ctx)["stale"].(bool)
-	return map[string]any{"failed_jobs": failed, "offline_workers": offline, "disks": disks, "stale_backup": stale}
+	return disks
 }

@@ -49,8 +49,9 @@ import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 import { closePane } from './bandclose.ts';
-import { overviewTiles, summaryLine, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
-import { tiles, style as tileStyle } from './tiles.ts';
+import { messageBandmate } from './gesprek.ts';
+import { overviewTiles, readyTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
+import { tile, tiles, style as tileStyle } from './tiles.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean }
 /** The quiet mark by the name of someone in memoriam (DESIGN §10.2d). */
@@ -66,7 +67,7 @@ const SET_AT: Record<string, [SetGroup, string?]> = {
 };
 /** The sections of a tab: an anchor opens the tab it lives on (old URLs and moved sections land there). */
 const SECTION_TAB: Record<string, BandTab> = {
-  kroniek: 'overzicht',
+  kroniek: 'overzicht', bReady: 'overzicht',
   wacht: 'leden', ledenlijst: 'leden', uitnodigen: 'leden', links: 'leden', afspraken: 'leden', leerlijst: 'leden',
   kanaal: 'bandpagina', overdeband: 'bandpagina', bPageBox: 'bandpagina', uitgaven: 'bandpagina', gevonden: 'bandpagina', bGids: 'bandpagina', bandgids: 'bandpagina', boekbaar: 'bandpagina',
   ...Object.fromEntries(Object.keys(SET_AT).map(k => [k, 'instellingen' as BandTab])),
@@ -309,6 +310,13 @@ function bandRows(): SecRow[] {
   rows.push({ tab: 'instellingen', href: '/band/instellingen', icon: 'sliders', name: 'Bandinstellingen', sum: instSum(ov?.plan) });
   return rows;
 }
+/** The header count: who plays in the band, leden and invallers, the same
+ *  numbers as the Leden tile (aanhang, wacht, oud-lid and in memoriam are not players). */
+const playersLine = () => {
+  const n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
+  const lid = n('lid'), inv = n('invaller');
+  return lid + inv ? ledenSum({ lid, invaller: inv, aanhang: 0 }) : '';
+};
 const ledenLine = () => {
   const n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
   return members.length ? ledenSum({ lid: n('lid'), invaller: n('invaller'), aanhang: n('aanhang'), waiting: ov?.waiting }) : '';
@@ -345,8 +353,7 @@ function header(me: NonNullable<typeof app.me>) {
       <h2 id="bName">${esc(b.name)}</h2>
       ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">Nog geen beschrijving. ${tab === 'bandpagina' ? '' : '<a href="/band/bandpagina#overdeband">Schrijf er een</a>'}</p>`}
       <div class="bslot" data-slot="directory" id="bFacts" hidden></div><!-- region · genres · links (bandpage.ts) -->
-      <span class="small">${members.length} ${members.length === 1 ? 'lid' : 'leden'}</span>
-      ${tab === 'overzicht' && ov?.ready ? `<p class="bsum" id="bSum" role="status">${esc(summaryLine(ov.ready))}</p>` : ''}
+      ${playersLine() ? `<span class="small" id="bCount">${playersLine()}</span>` : ''}
     </div></header>
     <nav class="tabs" id="bTabs" aria-label="Band">
       <a href="/band" data-tab="overzicht">${icon('mic')} Overzicht</a>
@@ -358,6 +365,7 @@ function header(me: NonNullable<typeof app.me>) {
       <a href="/band/instellingen" data-tab="instellingen" aria-label="Bandinstellingen">${icon('sliders')} Instellingen</a>
     </nav>
     ${secBackHtml('bBack', '/band', 'Band', TAB_TITLE[tab], land)}
+    ${land && full() && ov ? (tileStyle(), `<div class="tgrid" id="bReadyTop">${tile(readyTile(ov.ready))}</div>`) : ''}
     ${secListHtml('bSecs', 'Onderdelen van de band', bandRows(), !land)}`;
 }
 
@@ -372,7 +380,8 @@ function kanaalPane(me: NonNullable<typeof app.me>) {
       <a class="btn sm" id="bChannel" href="${channelPath(me)}#knChannel">Kanaal bekijken</a></div>`;
 }
 
-/** Overzicht: the band's tiles (bandoverzicht.ts); the Kroniek follows in its own section. */
+/** Overzicht: the band's tiles (bandoverzicht.ts); the Kroniek follows in its own section.
+ *  *Klaar voor …?* is drawn by header(), above the phone's section rows (U99b). */
 function overviewPane(me: NonNullable<typeof app.me>) {
   tileStyle();
   const on = online(), n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
@@ -444,6 +453,8 @@ function secondLidRow() {
 
 function nameRow() {
   const name = band?.name ?? app.me?.workspace.name ?? '';
+  // Renaming the band is a lid's (PATCH /api/band is lidOnly): an invaller reads the name.
+  if (tier() !== 'lid') return row({ id: 'bandnaam', label: 'Bandnaam', value: esc(name), words: 'naam hernoemen', hint: 'Een lid past de naam aan.' });
   return row({ id: 'bandnaam', label: 'Bandnaam', value: esc(name), words: 'naam hernoemen',
     editor: `<div class="row"><input id="bNameIn" maxlength="60" value="${esc(name)}" aria-label="Bandnaam"></div>
     <p class="small">Bestaande uitnodigingen blijven werken; nieuwe gebruiken de nieuwe naam.</p>` });
@@ -605,7 +616,7 @@ function bandCss() {
   styled = true;
   document.head.append(Object.assign(document.createElement('style'), { textContent: `
 #bBand .lnjump{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
-#bBand .bsum{margin:2px 0 0;font-size:15px;font-weight:600}
+#bReadyTop{margin:4px 0 10px}#bReadyTop .tile.wide{grid-column:1/-1}
 #bProf .tgrid{margin:4px 0 6px}
 #bProf .bfaces{grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;margin-top:4px}
 #bProf .bfaces .mcard{padding:8px 4px 6px;border-radius:10px;gap:2px;font-size:13.5px}
@@ -682,6 +693,8 @@ let cardOf = 0; // the member whose card is open
 function memberActions(m: Member): CtxItem[] {
   const me = m.id === app.me?.id, lid = tier() === 'lid';
   const out: CtxItem[] = me ? [{ label: 'Mijn profiel en rollen bewerken', icon: 'pencil', run: () => nav('/ik/profiel') }] : [];
+  // Bericht (K50): a one-on-one with a bandmate, between lids and invallers.
+  if (!me && full() && !m.memoriam && (m.tier ?? 'lid') !== 'wacht' && (m.tier === 'lid' || m.tier === 'invaller' || !m.tier)) out.push({ label: 'Bericht', icon: 'chat', hint: 'Een gesprek met jullie twee; niemand anders leest mee', run: () => void messageBandmate(m.id) });
   out.push(...memberLineupItems(m));
   if (!me && lid && m.tier !== 'wacht') out.push({ label: 'Lid terugkoppelen…', icon: 'key', hint: 'Toegang kwijt? Na 72 uur gaat de plek naar een nieuw account', run: () => {
     if (tab !== 'leden') nav('/band/leden');

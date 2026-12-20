@@ -13,7 +13,6 @@ import (
 
 	"golang.org/x/image/draw"
 
-	"github.com/stronk-dev/akkoord/internal/scat"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -298,7 +297,7 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 		return "own_work", nil
 	case !own && x.Audience != store.AudAanhang && !s.st.ReleaseCoversOn(ctx):
 		return "covers", nil
-	case s.quotesSong(ctx, m.Workspace.ID, rec, x.Note):
+	case s.quotesAnySong(ctx, m.Workspace.ID, x.Note):
 		return "lyrics", nil
 	}
 	if req.OwnWork != nil {
@@ -310,19 +309,6 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 }
 
 var errBadAudience = errors.New("bad choice")
-
-// quotesSong: does text quote a line (≥ 4 words) of a song the take links?
-func (s *server) quotesSong(ctx context.Context, ws int64, rec store.Recording, text string) bool {
-	if strings.TrimSpace(text) == "" {
-		return false
-	}
-	for _, id := range store.ReleaseSongIDs(rec) {
-		if d, err := s.st.Song(ctx, ws, id); err == nil && scat.QuotesLyrics(text, d.Body, 4) {
-			return true
-		}
-	}
-	return false
-}
 
 func (s *server) bandReleases(w http.ResponseWriter, r *http.Request) {
 	ctx, m := r.Context(), member(r)
@@ -380,7 +366,7 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "a post is at most 2000 characters")
 			return
 		}
-		if s.quotesSong(ctx, m.Workspace.ID, rec, body) {
+		if s.quotesAnySong(ctx, m.Workspace.ID, body) {
 			refuseRelease(w, "lyrics")
 			return
 		}

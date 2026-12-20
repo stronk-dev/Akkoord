@@ -273,8 +273,10 @@ export interface SourcesHost {
   /** Saves one revision with this change and label; '' when saved, else a message. */
   commit(change: (body: string) => string, label: string): Promise<string>;
   revisions(): Promise<RevLabel[]>;
-  /** Lyrics and chords stay in the importer (LRCLIB is not a slot). */
+  /** Lyrics and chords: the editor's Aanvullen proposal with both source cards (LRCLIB is not a slot). */
   importText(): void;
+  /** A catalogue chart reviewed section by section in the editor's proposal (Akkoorden uit de catalogus). */
+  reviewChart?(chart: Progression): void;
   /** "Zoek karaoke op YouTube ↗" for the YouTube slot, or ''. */
   karaoke(): string;
   /** Chart ids the band turned down for this song (shared by every member), or null offline. */
@@ -468,6 +470,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       <details><summary>Tekst na toevoegen</summary><pre class="bron-text">${esc(placed.body)}</pre></details>
       ${ro ? `<p class="small" role="note">${esc(ro)}</p>` : ''}
       <div class="row"><button type="button" class="pri" data-pv="apply"${ro || working ? ' disabled' : ''}>In de tekst zetten</button>
+        ${host.reviewChart && !ro ? `<button type="button" class="sm" data-pv="review" data-tip="In de editor: per sectie zien wat er verandert, met Overnemen en Laten.">Per sectie nakijken</button>` : ''}
         <button type="button" class="sm" data-pv="other">Ander resultaat zoeken</button><button type="button" class="sm" data-pv="no">Niet dit schema</button></div>
       <p class="small" role="status" data-msg></p></div>`;
     b.querySelector<HTMLElement>('[data-pv=apply]')?.focus();
@@ -479,6 +482,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       if (act === 'move') { pv.moved = !pv.moved; drawPreview(); return }
       if (act === 'power') { pv.power = !pv.power; drawPreview(); return }
       if (act === 'other') { preview = null; restore(); sheet = { slot: 'chords' }; drawSheet(); return }
+      if (act === 'review') { host.reviewChart?.(found); return }
       if (act === 'no') {
         const err = await reject(found.id);
         if (err) { const msg = b.querySelector('[data-msg]'); if (msg) msg.textContent = err; return }

@@ -235,14 +235,17 @@ try {
   await A.click('#recNow.np-along [data-a=fwd]'); await A.click('#recNow.np-along [data-a=fwd]');
   check(await A.until(`return window.__yt.calls.includes('seek:10')&&document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'seek +10 s → seekTo(10), Refrein highlighted', await now());
   await speed(.5);
-  await A.click('#dkLoop');
+  await A.click('#dkSec');
   await A.ev(`__yt.players[0].t=20.1`);
-  check(await A.until(`return __yt.players[0].t<12&&dkRate.value==='0.5'&&dkLoop.getAttribute('aria-pressed')==='true'`),'YouTube loops the selected section on its own slower clock');
-  await A.click('#dkLoop'); await speed(1);
+  check(await A.until(`return __yt.players[0].t<12&&dkRate.value==='0.5'&&dkSec.getAttribute('aria-pressed')==='true'`),'YouTube loops the selected section on its own slower clock');
+  await A.click('#dkSec'); await speed(1);
   await A.ev(`window.__yt.players[0].pauseVideo()`); // paused in the YouTube player itself
   check(await A.until(`return document.getElementById('dkPlay').dataset.on==='false'`), 'pausing in the embed shows as paused in the transport');
   await A.click('#pages [data-seq="2"] .ak-sh');
-  check(await A.until(`return window.__yt.calls.includes('seek:20')&&document.querySelector('#pages .ak-now')?.dataset.seq==='2'`), 'tapping a section seeks the embed (seekTo(20)), Couplet highlighted', await now());
+  check(await A.until(`return window.__yt.calls.includes('seek:20')&&document.querySelector('#pages .ak-now')?.dataset.seq==='2'`), 'tapping a section repeats it from its start in the embed (seekTo(20)), Couplet highlighted', await now());
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='true'`), 'YouTube: one tap on the name repeats that section');
+  await A.click('#pages [data-seq="2"] .ak-sh');
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='false'`), 'YouTube: a second tap on the name plays on');
   await A.click('#dkPlay');
   await A.ev(`window.__yt.players[0].t=9.8`);
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'the player\'s clock drives section follow');

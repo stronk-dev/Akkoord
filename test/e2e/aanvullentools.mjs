@@ -1,6 +1,6 @@
 // Browser test of Gereedschap (AANVULLEN.md §5.3, A5): the tool palette next
 // to the Aanvullen icon in the text editor (docked at the bottom on a phone),
-// four tools with an icon, a tooltip and a key: Maatstrepen hier (M), Wissen
+// five tools with an icon, a tooltip and a key (Tab invoegen, B: aanvullentab.mjs): Maatstrepen hier (M), Wissen
 // (W), Transponeren hier (P), Uitlijnen (U). Pick a tool, tap a line or a
 // section header: the result opens as a review for that spot only, with
 // Overnemen and Laten; nothing is saved before Overnemen, which saves one
@@ -63,8 +63,8 @@ try {
       return {inBar:pal.parentElement.id==='edTools'&&pal.previousElementSibling===fill,docked:pal.closest('#toolDock')!==null,bottom:r.bottom,paneBottom:pane.bottom,vh:innerHeight,
         tools:[...pal.querySelectorAll('[data-tool]')].map(b=>({t:b.dataset.tool,label:b.getAttribute('aria-label'),tip:b.dataset.tip,icon:!!b.querySelector('svg'),hit:Math.min(b.offsetWidth,b.offsetHeight)})),
         head:pal.querySelector('.tph')?.dataset.tip}`);
-    check(pal.tools.map(t => t.t).join(' ') === 'bars erase transpose align', 'four tools: Maatstrepen hier, Wissen, Transponeren hier, Uitlijnen', pal.tools);
-    check(pal.tools.every(t => t.icon && t.tip && /\([MWPU]\)$/.test(t.label)), 'each tool has an icon, a tooltip and its key', pal.tools);
+    check(pal.tools.map(t => t.t).join(' ') === 'bars erase transpose align tab', 'five tools: Maatstrepen hier, Wissen, Transponeren hier, Uitlijnen, Tab invoegen (P42)', pal.tools);
+    check(pal.tools.every(t => t.icon && t.tip && /\([MWPUB]\)$/.test(t.label)), 'each tool has an icon, a tooltip and its key', pal.tools);
     check(pal.head?.startsWith('Gereedschap: één plek op het blad verbeteren'), 'the palette says what it is for', pal.head);
     if (w === 1440) check(pal.inBar, 'at a desk the palette sits right after the Aanvullen icon in the toolbar', pal);
     else check(pal.docked && pal.bottom <= pal.vh + 1 && pal.paneBottom - pal.bottom < 4 && pal.tools.every(t => t.hit >= 40), 'on a phone it docks at the bottom of the editor, thumb-sized', pal);

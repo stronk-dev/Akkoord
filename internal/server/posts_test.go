@@ -316,3 +316,35 @@ func TestChannelReplies(t *testing.T) {
 		t.Fatalf("a blocked replier still sees the post = %d", got)
 	}
 }
+
+// Every post that leaves the band is checked against all of the band's
+// songs: one for everyone signed in like a public one, and a release's post
+// and note also against songs the take does not link. A post for the
+// aanhang alone stays unchecked (they are inside the band's circle).
+func TestPostLyricsGuardCoversAllSongs(t *testing.T) {
+	f := newReleaseFixture(t)
+	a := f.a
+	want(t, a.do("POST", "/api/songs", map[string]string{"body": "Title: Ander liedje\n\n[Couplet]\nAm      F       C\n" + lyricLine + "\n"}, nil), 201)
+	var refused map[string]any
+	for _, aud := range []string{"scene", "public"} {
+		refused = nil
+		if code := a.do("POST", "/api/band/posts", map[string]any{"body": "Nieuw nummer: " + lyricLine, "audience": aud}, &refused); code != 400 || refused["lyrics"] != true {
+			t.Fatalf("a %s post with a lyric line = %d %v", aud, code, refused)
+		}
+	}
+	refused = nil
+	if code := a.do("POST", "/api/band/releases", map[string]any{"recording": f.take, "audience": "scene",
+		"note": "Live: " + lyricLine}, &refused); code != 400 || refused["lyrics"] != true {
+		t.Fatalf("a release note quoting another song of the band = %d %v", code, refused)
+	}
+	refused = nil
+	if code := a.do("POST", "/api/band/releases", map[string]any{"recording": f.take, "audience": "scene",
+		"post": "Luister: " + lyricLine}, &refused); code != 400 || refused["lyrics"] != true {
+		t.Fatalf("a release post quoting another song of the band = %d %v", code, refused)
+	}
+	p := f.post(t, map[string]any{"body": "Zaterdag spelen we weer.", "audience": "scene"})
+	refused = nil
+	if code := a.do("PUT", "/api/band/posts/"+itoa(p.ID), map[string]any{"body": lyricLine}, &refused); code != 400 || refused["lyrics"] != true {
+		t.Fatalf("an edit of a scene post with a lyric line = %d %v", code, refused)
+	}
+}

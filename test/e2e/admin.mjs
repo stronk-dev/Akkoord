@@ -72,8 +72,18 @@ try {
     return banner?.querySelector('[data-kind=admin_granted]') && tabs && banner.getBoundingClientRect().bottom<=tabs.getBoundingClientRect().top`),'grant notice sits above the tabs');
   // ---- Server inrichten: per journey what is on, missing and needed ----
   const journey = (id) => `const j=document.querySelector('#admSetup [data-journey=${id}]');return j&&{state:j.dataset.state,text:j.textContent,action:j.querySelector('[data-setup-action]')?.getAttribute('href'),label:j.querySelector('[data-setup-action]')?.textContent.trim()}`;
+  // "Vraagt de server iets van mij?" comes first; the one-off setup checklist below it.
   check(await A.until(`const s=document.getElementById('admSetup'),first=document.querySelector('#admDashboard>*');
-    return s&&first===s&&[...s.querySelectorAll('[data-journey]')].map(j=>j.dataset.journey).join()==='liedjes,akkoorden,meldingen,email,opnames,publiek,partijen'&&s.querySelector('details').open`),'Beheer opens with Server inrichten: seven journeys, open while something is missing');
+    return s&&first?.id==='admAttention'&&(first.compareDocumentPosition(s)&Node.DOCUMENT_POSITION_FOLLOWING)&&[...s.querySelectorAll('[data-journey]')].map(j=>j.dataset.journey).join()==='liedjes,akkoorden,meldingen,email,opnames,publiek,partijen'&&s.querySelector('details').open`),'Beheer opens with the attention list, then Server inrichten: seven journeys, open while something is missing');
+  // No backup set up is an action, never "Alles in orde" (C2).
+  check(await A.until(`const a=document.querySelector('#admAttention');return a&&a.querySelector('[data-attn=backup_none]')?.textContent.includes('Geen back-up ingesteld')&&a.querySelector('h3').textContent.includes('Vraagt aandacht')`),
+    'fresh server: Geen back-up ingesteld is in the attention list', await A.ev(`return document.querySelector('#admAttention')?.textContent.replace(/\\s+/g,' ')`));
+  for (const w of [1440,390]) {
+    await A.size(w, w===390?844:900);
+    await sleep(150);
+    check(await A.ev(`const r=document.querySelector('#admAttention h3').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight`),'the attention answer is above the fold at '+w);
+  }
+  await A.size(1366,844);
   const songs = await A.until(journey('liedjes'));
   check(songs.state==='aan' && songs.text.includes('Spotify') && songs.text.includes('Geplakte YouTube-links werken zonder sleutel') && !/nodig: /.test(songs.text),
     'fresh server: song lookup is on with the keyless sources; Spotify, YouTube search and the local index are extras', songs);
@@ -287,6 +297,19 @@ try {
   await P.ev(`document.querySelector('[data-q=status]').click()`);
   check(await P.until(`return document.getElementById('aqState')?.dataset.state==='open'`), 'Band aanvragen: status "Wacht op de beheerder"');
   await A.send('Page.bringToFront');
+  // The server calls its admins (B2): the waiting request is a notice in the bell (and so push and
+  // e-mail, kind beheer), which opens the request rows themselves.
+  const opsNote = async () => ((await call(A, 'GET', '/api/notices')).j ?? []).find(n => n.kind === 'scene-server' && n.what === 'requests' && !n.read);
+  let note = null;
+  for (let i = 0; i < 40 && !note; i++) { note = await opsNote(); if (!note) await sleep(250) }
+  check(note?.alert?.kind === 'beheer' && note.alert.path === '/beheer?tab=mensen&view=aanvragen&category=open' && note.alert.body === '1 bandaanvraag wacht op je besluit' && !/Instagram|lotte|De Nieuwe/i.test(JSON.stringify(note.alert)),
+    'admin: the band request reaches the bell as an operator notice, without the requester\'s details', note);
+  await A.go('/liedjes');
+  await A.until(`return !document.getElementById('noticeBtn')?.hidden`);
+  await A.click('#noticeBtn');
+  await A.until(`return [...document.querySelectorAll('#insp .ntl [data-n]')].some(b=>b.textContent.includes('bandaanvraag wacht'))`);
+  await A.ev(`[...document.querySelectorAll('#insp .ntl [data-n]')].find(b=>b.textContent.includes('bandaanvraag wacht')).click()`);
+  check(await A.until(`return location.search.includes('view=aanvragen')&&!!document.querySelector('#admReqs [data-req]')`, 10000), 'admin: the notice opens the request rows under Mensen', await A.ev(path));
   await A.go('/beheer');
   await A.until(`return !!document.querySelector('.admattention [href*="aanvragen"]')`);
   await A.click('.admattention [href*="aanvragen"]');
@@ -491,11 +514,12 @@ try {
       if(!path.endsWith('/admin'))return r;
       const j=await r.clone().json();
       return Response.json({...j,open_requests:2,open_reports:3,open_problems:4,held_invites:5,
-        attention:{failed_jobs:6,offline_workers:['parts','storage'],stale_backup:true,disks:['db','recordings','media']}});
+        attention:{failed_jobs:6,offline_machines:[{id:'m1',name:'NAS van Yusuf',since:1},{id:'m2',name:'Gpu-doos'}],stale_backup:true,no_backup:false,disks:['db','recordings','media']}});
     }`});
   await A.go('/beheer');
   const expected=['view=aanvragen','view=uitnodigingen','view=meldingen','view=problemen','jobs=failed','focus=admMachSummary','focus=admBackup','focus=admDisk-db','focus=admDisk-recordings','focus=admDisk-media'];
   check(await A.until(`const links=[...document.querySelectorAll('.admattention a')];return ${JSON.stringify(expected)}.every(s=>links.some(a=>a.href.includes(s)))`),'every attention link targets its specific queue, the machines summary, a disk or the backup');
+  check(await A.ev(`const t=[...document.querySelectorAll('.admattention [data-attn=machine]')].map(a=>a.textContent.trim());return t.length===2&&t[0].includes('NAS van Yusuf is offline')&&t[1].includes('Gpu-doos is offline')`),'each offline machine is one attention point with its name');
   check(await A.until(`const l=document.querySelector('#admSummary [data-machines-line]');return l?.textContent.includes('Alles draait op deze server.')&&l.querySelector('a[href*="tab=machines"][href*="admMachSummary"]')`),
     'Overzicht: the machines summary line, linking to Machines', await A.ev(`return document.querySelector('#admSummary')?.textContent`));
   check(await A.until(`const on=(j,label)=>document.querySelector('#admSetup [data-journey='+j+'] [data-item="'+label+'"]')?.dataset.on==='true';

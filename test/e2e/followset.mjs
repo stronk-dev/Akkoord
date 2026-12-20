@@ -14,7 +14,7 @@ async function action(p,name){
   const ok=await p.ev(`const b=[...document.querySelectorAll('.ctx button')].find(x=>x.querySelector('.mi-l')?.firstChild?.textContent===${JSON.stringify(name)});b?.click();return !!b`);
   if(!ok)throw Error(name+' unavailable: '+await p.ev("return document.querySelector('.ctx')?.innerText+' '+samen.textContent"));
 }
-// Chunks across screen sizes (UX §4ak). An original song: 8 section occurrences, 34 lines, an 11-line solo.
+// Chunks across screen sizes (UX §4aq). An original song: 8 section occurrences, 34 lines, an 11-line solo.
 const pair=(c,l)=>c+'\n'+l;
 const ref=['[Refrein]',pair('C       G','Bel maar, bel maar'),pair('D                 Em','ik hoor je wel van ver'),pair('C       G','bel maar, bel maar'),pair('D               G','tot ik bij je ben')].join('\n');
 const solo='[Solo]\n'+Array.from({length:11},(_,i)=>{const x=['Em','C','G','D'],y=['C','G','D','Em'],z=['G','D','Em','C'];return `${x[i%4]}   ${y[i%4]}   ${z[i%4]}   D`}).join('\n');
@@ -31,7 +31,10 @@ const OFF=`(()=>{const st=document.getElementById('stage'),box=st.getBoundingCli
       if(r.top<Math.max(box.top,cr.top)-1||r.bottom>Math.min(box.bottom,cr.bottom)+1||r.left<Math.max(0,cr.left)-1||r.right>Math.min(innerWidth,cr.right)+1)bad.push(c.dataset.chunk+' '+l.className+' '+(l.textContent||'').trim().slice(0,24))}}
   return bad.slice(0,6).join(' · ')})()`;
 // Which sections each chunk holds, by chunk number: the same on every device when the breaks are shared.
-const PLAN=`(()=>{const m={};for(const c of document.querySelectorAll('#stage .ak-chunk'))m[c.dataset.chunk]=[...c.querySelectorAll('section.ak-b')].map(x=>x.dataset.s+':'+new Set([...x.querySelectorAll('[data-ln],[data-r]')].map(e=>e.dataset.ln??e.dataset.r)).size).join('|');return JSON.stringify(Object.keys(m).sort((x,y)=>x-y).map(k=>m[k]))})()`;
+const PLAN=`(()=>{const m={};for(const c of document.querySelectorAll('#stage .ak-chunk')){const g=new Map();
+  for(const x of c.querySelectorAll('section.ak-b')){const k=x.dataset.s+'#'+x.dataset.o;if(!g.has(k))g.set(k,new Set());for(const e of x.querySelectorAll('[data-ln],[data-r]'))g.get(k).add(e.dataset.ln??e.dataset.r)}
+  m[c.dataset.chunk]=[...g].map(([k,v])=>k.split('#')[0]+':'+v.size).join('|')}
+  return JSON.stringify(Object.keys(m).sort((x,y)=>x-y).map(k=>m[k]))})()`;
 const settled=p=>p.until("return !document.getElementById('stage').classList.contains('moving')");
 // A finger on Podium (CDP touch): a tap at a fraction of the width, a swipe from one fraction to another.
 const fingers=async(p,on)=>p.send('Emulation.setTouchEmulationEnabled',{enabled:on,maxTouchPoints:5});
@@ -210,7 +213,7 @@ try {
   await a.click('#sStage');
   check(await b.until("return !stage.hidden&&stage.textContent.includes('Havenlicht')"),'Podium follows from an ordinary phone sheet');
   check(await a.until(`const el=stage.querySelector('[data-seq="${fromPreview}"]'),r=el?.getBoundingClientRect();return !!r&&r.left>=0&&r.left<innerWidth`),'opening Podium keeps the section from the sheet');
-  // Leading on Podium, a turn moves the current chunk (UX §4ak) on the phone too.
+  // Leading on Podium, a turn moves the current chunk (UX §4aq) on the phone too.
   const curSeq=p=>p.ev("return stage.querySelector('.ak-page:not([hidden]) .ak-chunk.cur [data-seq]')?.dataset.seq");
   await key(a,'ArrowRight');
   const next=await curSeq(a);
@@ -446,7 +449,7 @@ try {
   check(await b.until("return !document.querySelector('#songImport[open]')")&&await a.ev(`const l=await(await fetch('/api/songs')).json();return l.some(x=>x.title==='In de wacht') && stage.hidden && location.pathname.endsWith('/setlijsten/${listen.id}')`),'late save adds the chart without taking the band along');
   await action(a,'Stoppen');
   await b.click('#stageX');
-  // Chunks: a laptop leads, a phone and a tablet follow (UX §4ak). One set of breaks, one turn for everyone,
+  // Chunks: a laptop leads, a phone and a tablet follow (UX §4aq). One set of breaks, one turn for everyone,
   // nothing off-screen for anyone; then the phone leads the laptop, a tablet rotates mid-song, and the overlap line.
   {
     const mid=await add(a,'/api/songs',{body:BELMAAR});
@@ -513,13 +516,6 @@ try {
     for(const [p,n] of devices)check(await p.until(`return stageP.textContent.startsWith('Stuk 3/')`),'the leader\'s swipe moves the '+n+' to chunk 3');
     await a.ev("window.__clicks=[];addEventListener('click',e=>window.__clicks.push([e.target.className,e.clientX|0,e.defaultPrevented]),true);for(const t of ['pointerdown','pointerup','pointercancel','touchstart','touchend','touchcancel','mousedown','mouseup'])addEventListener(t,e=>window.__clicks.push([t,e.pointerType||'',e.defaultPrevented,e.target?.className]),true)");
     await tapAt(a,0.08);
-    if(!await a.until("return stageP.textContent.startsWith('Stuk 2/')",1500)){ // diagnose: a plain mouse click at the same spot
-      const [w,h]=await a.ev('return [innerWidth,innerHeight]');
-      await fingers(a,false);
-      for(const type of ['mousePressed','mouseReleased'])await a.send('Input.dispatchMouseEvent',{type,x:Math.round(w*0.08),y:Math.round(h*0.55),button:'left',clickCount:1});
-      await sleep(400);await fingers(a,true);
-      check(false,'(diagnosis) touch tap did not turn; mouse click turned: '+await a.ev("return stageP.textContent"),await a.ev('return window.__clicks'));
-    }
     for(const [p,n] of devices)check(await p.until(`return stageP.textContent.startsWith('Stuk 2/')`),'the leader\'s tap on the left edge moves the '+n+' back to chunk 2',
       await a.ev("const e=document.elementFromPoint(innerWidth*0.08,innerHeight*0.55);return [stageP.textContent,e?.tagName,e?.className,e?.id,e?.closest('[id]')?.id,window.__clicks]"));
     await swipe(t,0.75,0.2);

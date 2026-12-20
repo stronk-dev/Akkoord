@@ -260,3 +260,72 @@ func TestInvallerEndDropsWithTheTier(t *testing.T) {
 		t.Fatalf("aanhang invite until = %q", link.Until)
 	}
 }
+
+// An invaller whose date passed (now aanhang) and who is raised to invaller
+// again a year later plays along without an end date: the old date never
+// sends them back to aanhang. The same holds through oud-lid.
+func TestInvallerEndNeverRevives(t *testing.T) {
+	a, srv, now, invite, st := invallerClock(t, at("2027-03-10 12:00:00"))
+	ctx := context.Background()
+	j := newClient(t, a.url)
+	jesse := invite(j, "Jesse", store.InvallerEnd{Until: "2027-03-12"})
+	now.Store(at("2027-03-13 00:00:30").Unix())
+	srv.runInvallerSweep(ctx)
+	if got := tierOf(t, j); got != store.TierAanhang {
+		t.Fatalf("after the end: %q", got)
+	}
+	now.Store(at("2028-03-01 12:00:00").Unix())
+	want(t, a.do("PUT", "/api/members/"+itoa(jesse)+"/tier", map[string]string{"tier": "invaller"}, nil), 200)
+	var until any
+	st.DB.QueryRow(`SELECT invaller_until FROM members WHERE id=?`, jesse).Scan(&until)
+	if until != nil {
+		t.Fatalf("old end date kept: %v", until)
+	}
+	now.Store(at("2028-03-01 12:01:30").Unix())
+	srv.runInvallerSweep(ctx)
+	want(t, j.do("GET", "/api/songs", nil, nil), 200)
+	if got := tierOf(t, j); got != store.TierInvaller {
+		t.Fatalf("raised again, then swept: %q", got)
+	}
+}
+
+// With "Een tweede lid keurt goed": an invaller who waits past the last day
+// of their invite and is then approved plays along without that old date
+// (it would send them to aanhang at the next sweep).
+func TestInvallerApprovedAfterTheDate(t *testing.T) {
+	a, srv, now, invite, st := invallerClock(t, at("2027-03-10 12:00:00"))
+	ctx := context.Background()
+	b := newClient(t, a.url)
+	if got := inviteAs(t, a, a, b, "lid", "Bas"); got != store.TierLid {
+		t.Fatalf("Bas = %q", got)
+	}
+	fourEyes(t, a)
+	j := newClient(t, a.url)
+	jesse := invite(j, "Jesse", store.InvallerEnd{Until: "2027-03-12"})
+	if got := tierOf(t, j); got != store.TierWacht {
+		t.Fatalf("Jesse waits: %q", got)
+	}
+	var until string
+	st.DB.QueryRow(`SELECT coalesce(invaller_until, '') FROM members WHERE id=?`, jesse).Scan(&until)
+	if until != "2027-03-12" {
+		t.Fatalf("waiting with date %q", until)
+	}
+	now.Store(at("2027-03-14 10:00:00").Unix())
+	v := approvals(t, b)
+	if len(v) != 1 {
+		t.Fatalf("Bas's approvals = %+v", v)
+	}
+	want(t, b.do("POST", "/api/approvals/"+itoa(v[0].ID), map[string]bool{"approve": true}, nil), 204)
+	srv.runInvallerSweep(ctx)
+	if got := tierOf(t, j); got != store.TierInvaller {
+		t.Fatalf("approved after the date, then swept: %q", got)
+	}
+	// A date still ahead stays with the approval.
+	k := newClient(t, a.url)
+	kees := invite(k, "Kees", store.InvallerEnd{Until: "2027-03-20"})
+	v = approvals(t, b)
+	want(t, b.do("POST", "/api/approvals/"+itoa(v[0].ID), map[string]bool{"approve": true}, nil), 204)
+	if m := membersOf(t, a)[kees]; m.Tier != store.TierInvaller || m.InvallerUntil != "2027-03-20" {
+		t.Fatalf("approved before the date: %+v", m)
+	}
+}
