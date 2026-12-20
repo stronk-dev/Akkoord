@@ -7,11 +7,11 @@ import { claimPlayback } from './playback.ts';
 // clock nudge in the editor. Everything the server sends is already filtered
 // to what this member may see; nothing here hides anything.
 
-import { api, app, bp, esc, toast, actToast, on, load, store, owner, clientId, nav, full, arm, byPress } from './core.ts';
+import { api, app, settings, bp, esc, toast, actToast, on, load, store, owner, clientId, nav, full, arm, byPress } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { stepOf, stateNL, reasonNL, etaNL, type Work } from './work.ts';
-import { nightKey, parseNight, isTonight, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose, type View } from './mediapure.ts';
+import { preferLowVideo, type VideoConnection, nightKey, parseNight, isTonight, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose, type View } from './mediapure.ts';
 import { verb } from './touch.ts';
 
 export { nightKey, isTonight };
@@ -425,8 +425,10 @@ function drawLb() {
   if (!it) { lb.close(); return }
   view = { scale: 1, x: 0, y: 0 };
   const a = lbAlbum();
+  const normal = srcOf(it.src.s || it.src.o);
+  const low = it.src.z && preferLowVideo(settings.lowVideo, (navigator as Navigator & {connection?:VideoConnection}).connection);
   const media = it.kind === 'video'
-    ? `<video class="mlb-v" controls playsinline preload="metadata" src="${esc(srcOf(it.src.s || it.src.o))}"${it.src.p ? ` poster="${esc(srcOf(it.src.p))}"` : ''}></video>`
+    ? `<video class="mlb-v" controls playsinline preload="metadata" src="${esc(low ? srcOf(it.src.z) : normal)}" ${it.src.p ? ` poster="${esc(srcOf(it.src.p))}"` : ''}></video>`
     : `<img class="mlb-i" src="${esc(srcOf(it.src.d || it.src.t))}" alt="${esc(`Foto van ${it.uploaded_by}`)}" draggable="false">`;
   const acts = [
     it.src.o ? `<a class="btn sm" href="${esc(srcOf(it.src.o) + (it.src.o.includes('?') ? '&' : '?') + 'dl=1')}" download>${icon('download')} Origineel downloaden</a>` : '',
@@ -440,10 +442,23 @@ function drawLb() {
     <button class="mlb-x" data-m="lbclose" aria-label="Sluiten (Esc)">${icon('x')}</button>
     ${lbAt > 0 ? `<button class="mlb-nav prev" data-m="lbprev" aria-label="Vorige (←)">${icon('left')}</button>` : ''}
     ${lbAt < lbItems.length - 1 ? `<button class="mlb-nav next" data-m="lbnext" aria-label="Volgende (→)">${icon('right')}</button>` : ''}
-    <footer class="mlb-f"><span class="small">${footLine(it)}</span>
+    <footer class="mlb-f"><span class="small">${footLine(it)}${low ? '<span data-low-copy> · ≤ 480p</span>' : ''}</span>
       <span class="mlb-a">${acts}</span>${it.mine && it.state !== 'uploading' ? `<div class="mlb-files small">${filesHtml('/api/media/' + it.id)}</div>` : ''}</footer>`;
   const video = lb.querySelector('video');
   if (video) {
+    // A cached album can outlive a derived copy. Fall back only once, on
+    // this same item, and leave the original download untouched.
+    if (low && normal) video.addEventListener('error', () => {
+      if (!lb?.open || !lb.contains(video)) return;
+      lb.querySelector('[data-low-copy]')?.remove();
+      const position = video.currentTime, resume = !video.paused;
+      video.addEventListener('loadedmetadata', () => {
+        if (!lb?.open || !lb.contains(video)) return;
+        if (position) video.currentTime = position;
+        if (resume) void video.play().catch(() => {});
+      }, {once:true});
+      video.src = normal;
+    }, {once:true});
     video.onplay = () => {
       if (!lb?.open || !lb.contains(video) || video.paused) { video.pause(); return }
       releaseVideo = claimPlayback('video', () => video.pause());

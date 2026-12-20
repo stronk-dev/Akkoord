@@ -99,8 +99,8 @@ type mediaClaim struct {
 	Lease, Kind string
 	Size        int64
 	Recipe      struct {
-		Photo, Poster bool
-		Step          float64
+		Photo, Poster, Low, LowOnly bool
+		Step                        float64
 	}
 }
 
@@ -187,7 +187,7 @@ func TestMachineMediaWork(t *testing.T) {
 	}
 	waitFor(t, "mstream queued", func() bool { return jobState(video.ID, "mstream") == "queued" })
 	c, code = w.claimAs("mstream")
-	if code != 200 || c.Kind != "mstream" {
+	if code != 200 || c.Kind != "mstream" || !c.Recipe.Low || c.Recipe.LowOnly {
 		t.Fatalf("mstream claim %d", code)
 	}
 	if code := w.complete(c.Lease, []output{{"stream.mp4", []byte("RIFF....WAVE")}}, nil, false); code != 422 {
@@ -196,14 +196,45 @@ func TestMachineMediaWork(t *testing.T) {
 	if code := w.complete(c.Lease, []output{{"stream.mp4", mp4Bytes()}}, nil, true); code != 422 {
 		t.Fatalf("a wrong checksum: %d", code)
 	}
-	if code := w.complete(c.Lease, []output{{"stream.mp4", mp4Bytes()}}, nil, false); code != 204 {
+	if code := w.complete(c.Lease, []output{{"stream.mp4", mp4Bytes()}, {"low.mp4", []byte("not an mp4")}}, nil, false); code != 422 {
+		t.Fatalf("invalid low copy %d", code)
+	}
+	if code := w.complete(c.Lease, []output{{"stream.mp4", mp4Bytes()}, {"low.mp4", mp4Bytes()}}, nil, false); code != 204 {
 		t.Fatalf("mstream complete %d", code)
 	}
-	if it := item(video.ID); it.Stream != "copy" {
+	if it := item(video.ID); it.Stream != "copy" || !it.LowCopy {
 		t.Fatalf("after mstream: %+v", it)
 	}
 	if b, _ := os.ReadFile(filepath.Join(mdir, mStream(video.ID))); !bytes.Equal(b, mp4Bytes()) {
 		t.Fatal("playback copy not installed")
+	}
+
+	if b, _ := os.ReadFile(filepath.Join(mdir, mLow(video.ID))); !bytes.Equal(b, mp4Bytes()) {
+		t.Fatal("low playback copy not installed")
+	}
+
+	// A previous release already finished the normal stream. Backfill just
+	// the missing 480p copy on restart, without replacing the existing stream.
+	if _, err := s.st.DB.Exec(`UPDATE jobs SET spec_json='{}' WHERE media_id=? AND kind='mstream'`, video.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.st.DB.Exec(`UPDATE media SET low_copy=0 WHERE id=?`, video.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.deriveMedia()
+	c, code = w.claimAs("mstream")
+	if code != 200 || !c.Recipe.Low || !c.Recipe.LowOnly {
+		t.Fatalf("backfill claim %d %+v", code, c)
+	}
+	if code := w.complete(c.Lease, []output{{"low.mp4", mp4Bytes()}}, nil, false); code != 204 {
+		t.Fatalf("backfill %d", code)
+	}
+	if it := item(video.ID); it.Stream != "copy" || !it.LowCopy {
+		t.Fatalf("backfill %+v", it)
+	}
+	s.deriveMedia()
+	if _, code := w.claimAs("mstream"); code != 204 {
+		t.Fatalf("duplicate backfill %d", code)
 	}
 
 	// A HEIC: mclean blanks it here first; only then may the machine

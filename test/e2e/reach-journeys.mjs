@@ -433,6 +433,9 @@ export const JOURNEYS = c => {
     // P58: the pen draws on the sheet with 0 taps (pen.mjs); switching that off, or the two-finger undo, is a rare setting.
     J('lid-pen', 'lid', 'rare', 'desk', 'Stop the pen drawing right away (Pen settings)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Weergave → Pen', act: true,
       steps: inst('weergave', 'f-penDraw'), goal: '[data-set=penDraw]' }),
+    J('lid-video-zuinig', 'lid', 'rare', 'phone', 'Prefer smaller session videos on this phone', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Luisteren → Zuinig afspelen', act: true,
+      steps: inst('luisteren', 'f-lowVideo'), goal: '[data-set=lowVideo][data-v=true]' }),
     J('lid-embed', 'lid', 'rare', 'desk', 'Stop embedded YouTube/Spotify players', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen', act: true,
       steps: inst('luisteren', 'f-embeds'), goal: '[data-set=embeds]' }),
     J('lid-spotify', 'lid', 'rare', 'desk', 'Link my Spotify account', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen', none: 'switched off on this server (an admin enables it in Beheer); the row is absent' }),

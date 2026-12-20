@@ -323,7 +323,7 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
 `new-invite-learn`, `new-invite-set`, `vis-login`, `vis-getin`, `lid-me`, `lid-bar-swap`, `lid-recovery`,
 `lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
-`lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
+`lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
 Without a path yet (`none`): `laag-first` (2.23), `taal-first`, `taal-often`
 (2.24).
@@ -1801,6 +1801,7 @@ list); nobody sees them as "here". "Ever let in" is kept on the account
 - **Adding.** *Foto's/video's toevoegen* (multi-select) or drag and drop onto the album on desktop. A floating panel shows each file's progress; uploads resume after a lost connection (and after a reload: choose the same files again). HEIC is converted in the browser when it can. Nothing is visible to others yet: a toast says so.
 - **The tray.** *Mijn uploads, nog niet gedeeld (n)*: only the uploader sees it, with a check per item (all checked), *Alles selecteren*, *Delen met band (n)* and *Verwijderen*. Items still processing or that could not be cleaned of their location cannot be shared, and say why.
 - **Lightbox.** Full screen, black. Arrows and swipe for previous/next, Esc or swipe down closes, wheel / double-click / pinch / `+` `-` zoom photos and drag pans; videos play in the native player. Footer: who, when, *n van m*, *Origineel downloaden*, *Delen met band* (own tray item), *Als omslag* (lids), *Verwijderen* (own item, or any shared item for a lid; two clicks).
+- **Zuinig afspelen.** *Ik → Instellingen → Luisteren* lets a member prefer the smaller session video (up to 480p) for their account or this device. The lightbox also picks it when the browser signals data saving, a slow link (3G or slower) or less than 2 Mbps. It falls back to the usual stream if the small file is missing. Downloads always use the original.
 - **Ook voor aanhang.** One switch per night in the album header, for lids, with who switched it on. Aanhang see only such nights, and never add.
 - **Clock.** The editor's side panel has *Foto's op de tijdlijn* for the recording's uploader: when the recording started (and where that came from) and buttons to shift it (±1, ±10, ±60 s, Terug).
 - **Phone.** Three-column square grid, the upload panel above the bottom bar, lightbox without arrow buttons (swipe), footer buttons wrap.

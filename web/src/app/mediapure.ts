@@ -109,3 +109,12 @@ export function swipeDir(dx: number, dy: number, dt: number, zoomed: boolean): -
 }
 /** The swipe-down-to-close gesture. */
 export const swipeClose = (dx: number, dy: number, zoomed: boolean) => !zoomed && dy > 90 && Math.abs(dx) < dy * 0.6;
+
+export interface VideoConnection { saveData?: boolean; effectiveType?: string; downlink?: number }
+
+/** A hint at open time only. Never probe the connection or switch a playing
+ * video mid-stream. Unknown speeds keep the usual copy. */
+export function preferLowVideo(enabled: boolean, connection?: VideoConnection) {
+  return enabled || !!connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType ?? '') ||
+    (connection?.downlink !== undefined && connection.downlink > 0 && connection.downlink < 2);
+}

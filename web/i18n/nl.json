@@ -746,6 +746,8 @@
   "set.light": "Licht",
   "set.dark": "Donker",
   "set.listen": "Luisteren",
+  "set.lowVideo": "Zuinig afspelen",
+  "set.lowVideoHint": "Gebruik de kleinere kopie van sessievideo’s (tot 480p) als die er is. Bij een trage verbinding gebeurt dat automatisch.",
   "set.embeds": "Spelers van YouTube/Spotify insluiten",
   "set.embedsHint": "Ja: een liedje met een YouTube- of Spotify-link speelt in Meespelen, en het blad volgt de speler. YouTube of Spotify krijgt dan alleen het nummer van de video of het nummer te zien (en dat het van Akkoord komt). Spotify speelt hele nummers alleen in een browser op de computer die op open.spotify.com is aangemeld bij Spotify Premium en de cookies van Spotify toelaat (Brave met Shields, Safari en de strenge stand van Firefox blokkeren die); anders, en op telefoon en tablet, speelt het een fragment van 30 seconden. Open dan de link in Spotify. Of koppel hieronder je eigen Spotify: dan spelen hele nummers via je Spotify (Premium). Bij Nee openen links in een nieuw tabblad en start je de klok zelf.",
   "set.ytHost": "YouTube-speler laden via",

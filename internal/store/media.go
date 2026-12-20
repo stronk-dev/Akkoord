@@ -69,6 +69,7 @@ type Media struct {
 	Display    bool    `json:"display,omitempty"`
 	Poster     bool    `json:"poster,omitempty"`
 	Stream     string  `json:"stream,omitempty"`
+	LowCopy    bool    `json:"low_copy,omitempty"`
 	Bytes      int64   `json:"-"`
 	Warn       string  `json:"warn,omitempty"`
 	Error      string  `json:"error,omitempty"`
@@ -77,14 +78,14 @@ type Media struct {
 
 const mediaCols = `m.id, coalesce(m.workspace_id, 0), m.day, m.part, m.event_id, coalesce(m.uploader_id, 0), coalesce(u.display_name, ''),
 	m.kind, m.state, coalesce(m.shared_at, 0), m.name, m.ext, m.mime, m.size, m.received, m.sha256, m.client_key,
-	m.taken_at, m.taken_src, m.width, m.height, m.duration, m.thumb, m.display, m.poster, m.stream, m.bytes, m.warn, m.error, m.created_at
+	m.taken_at, m.taken_src, m.width, m.height, m.duration, m.thumb, m.display, m.poster, m.stream, m.low_copy, m.bytes, m.warn, m.error, m.created_at
 	FROM media m LEFT JOIN members u ON u.id = m.uploader_id`
 
 func scanMedia(sc interface{ Scan(...any) error }) (Media, error) {
 	var m Media
 	err := sc.Scan(&m.ID, &m.Workspace, &m.Night.Day, &m.Night.Part, &m.Night.Event, &m.Uploader, &m.UploadedBy,
 		&m.Kind, &m.State, &m.SharedAt, &m.Name, &m.Ext, &m.Mime, &m.Size, &m.Received, &m.SHA, &m.ClientKey,
-		&m.TakenAt, &m.TakenSrc, &m.Width, &m.Height, &m.Duration, &m.Thumb, &m.Display, &m.Poster, &m.Stream, &m.Bytes, &m.Warn, &m.Error, &m.CreatedAt)
+		&m.TakenAt, &m.TakenSrc, &m.Width, &m.Height, &m.Duration, &m.Thumb, &m.Display, &m.Poster, &m.Stream, &m.LowCopy, &m.Bytes, &m.Warn, &m.Error, &m.CreatedAt)
 	return m, err
 }
 
@@ -218,10 +219,10 @@ func (s *Store) SaveProcessedMedia(ctx context.Context, m Media, install func(*M
 
 func saveMedia(ctx context.Context, q queryer, m Media) error {
 	res, err := q.ExecContext(ctx, `UPDATE media SET kind = ?, state = ?, ext = ?, mime = ?, size = ?, received = ?, sha256 = ?,
-		taken_at = ?, taken_src = ?, width = ?, height = ?, duration = ?, thumb = ?, display = ?, poster = ?, stream = ?, bytes = ?,
+		taken_at = ?, taken_src = ?, width = ?, height = ?, duration = ?, thumb = ?, display = ?, poster = ?, stream = ?, low_copy = ?, bytes = ?,
 		warn = ?, error = ?, updated_at = ? WHERE id = ?`,
 		m.Kind, m.State, m.Ext, m.Mime, m.Size, m.Received, m.SHA, m.TakenAt, m.TakenSrc, m.Width, m.Height, m.Duration,
-		m.Thumb, m.Display, m.Poster, m.Stream, m.Bytes, m.Warn, m.Error, nowMS(), m.ID)
+		m.Thumb, m.Display, m.Poster, m.Stream, m.LowCopy, m.Bytes, m.Warn, m.Error, nowMS(), m.ID)
 	if err != nil {
 		return err
 	}
@@ -270,7 +271,7 @@ func (s *Store) AbandonedMedia(ctx context.Context, before int64) ([]Media, erro
 // MediaToDerive lists videos that still miss work a server with ffmpeg does
 // (processing, a poster, a playback copy), and photos without a thumb.
 func (s *Store) MediaToDerive(ctx context.Context) ([]Media, error) {
-	return s.mediaWhere(ctx, `m.workspace_id IS NOT NULL AND ((m.state = 'processing') OR (m.state = 'ready' AND m.kind = 'video' AND (m.stream = '' OR m.poster = 0) AND m.error = ''))`)
+	return s.mediaWhere(ctx, `m.workspace_id IS NOT NULL AND ((m.state = 'processing') OR (m.state = 'ready' AND m.kind = 'video' AND (m.stream = '' OR m.poster = 0 OR m.low_copy=0) AND m.error = ''))`)
 }
 
 // NightInfo is a night's settings.
