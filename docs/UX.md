@@ -6358,7 +6358,7 @@ A band remembers an evening by what it played in it ("after the break we did Zou
 | Jules: one song of Thursday (`lid-evening-strip`) | Vandaag → *Nieuw: de avond van do* → the block (plays) | 2 |
 | Noor: what is left (`lid-wrapup-check`) | Vandaag → *Nieuw: de avond van do* (or *Afronden*) → Afronden open on Erna | 1 |
 | Noor: what did we do lately (`lid-lately`) | Opnames → Momenten | 2 at 1440, 3 at 390 |
-| Bram: log a jam (`lid-record`) | Vandaag → Snel → Avond vastleggen → Opslaan | 2 |
+| Bram: log a jam (`lid-record`) | Vandaag → Snel → Avond vastleggen → Opslaan | 3 (the form opens in 2) |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
