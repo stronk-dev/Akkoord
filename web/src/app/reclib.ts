@@ -895,7 +895,12 @@ function setTab(m: Mode) {
 }
 /** The URL asks for a tab (?tab=momenten, or a night ?open=…): follow it (back/forward, a link). */
 export function libraryTabFromUrl() {
-  if (o.mode !== urlTab()) { o.mode = urlTab(); loaded = false; drawLibrary(); void reloadLibrary() }
+  // Only where the URL says which tab: the library itself (/opnames, ?tab=, ?open=). Next to a recording the
+  // library stays on the tab it was on; a fresh load next to one starts on Momenten (urlTab).
+  const sp = new URLSearchParams(location.search), path = location.pathname.replace(/^\/b\/[^/]+/, '');
+  if (!/^\/opnames\/?$/.test(path) && !sp.has('tab') && !sp.has('open')) return;
+  const want = urlTab();
+  if (o.mode !== want) { o.mode = want; loaded = false; drawLibrary(); void reloadLibrary() }
 }
 /**
  * The tab the URL asks for: Liedjes on /opnames and on a song's panel; Momenten when asked (?tab=momenten), with an

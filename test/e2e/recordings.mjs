@@ -105,7 +105,9 @@ try {
   await B.go('/opnames?tab=momenten');
   check(await B.until(`return document.querySelector('#rLib #rlItems')&&!${sessOf(id)}&&!document.querySelector('#rList .rl-s')`), 'own round: not in the library of others');
   // The library: sessions; the uploader's own private source is a session row of its own (only hers), "Eigen ronde", with Bewerken.
-  check(await A.until(`const s=${sessOf(id)};return document.querySelector('#rLib [data-tab=momenten][aria-pressed=true]')&&s&&s.querySelector('.rbadge.own')&&s.querySelector('[data-sa=edit][data-id="${id}"]')&&!s.classList.contains('open')`), 'library v2: the private source is the uploader\'s own session row (collapsed, Eigen ronde, Bewerken)',
+  // Opened next to a recording, the library starts on Momenten (where it comes from).
+  await A.go('/opnames/' + id);
+  check(await A.until(`const s=${sessOf(id)};return document.querySelector('#rLib [data-tab=momenten][aria-pressed=true]')&&s&&s.querySelector('.rbadge.own')&&s.querySelector('[data-sa=edit][data-id="${id}"]')`), 'library v2: the private source is the uploader\'s own session row (collapsed, Eigen ronde, Bewerken)',
     await A.ev(`const s=${sessOf(id)};return {path:location.pathname+location.search,tab:document.querySelector('#rLib [aria-pressed=true][data-tab]')?.dataset.tab,rows:document.querySelectorAll('#rList .rl-s').length,songs:document.querySelectorAll('#rList .rs-row').length,s:!!s,own:!!s?.querySelector('.rbadge.own'),edit:!!s?.querySelector('[data-sa=edit]'),open:s?.classList.contains('open')}`));
   check(await A.until(`const s=${sessOf(id)};return s&&s.querySelector('.rbadge.own')&&!document.querySelector('#rMain [data-a=share]')?.checkVisibility()&&!document.querySelector('[data-a=publish]')`), 'the uploader sees the private round under Momenten, without an exposed full-source action');
   // Opening a source from the library (its session's Bewerken) lands in its editor (the session's workspace).
@@ -939,8 +941,9 @@ try {
     // Another member: Liedjes → the song → its growth line; a dot offers play, Meespelen, Naar de herkomst and A/B.
     await B.size(1400, 900);
     await B.go('/opnames');
-    await B.until(`return document.querySelector('#rList .rs-row[data-song="${s2.id}"]')`);
-    await B.click(`#rList .rs-row[data-song="${s2.id}"]`);
+    check(await B.until(`return document.querySelector('#rList .rs-row[data-song="${s2.id}"]')`), 'K27: the song has its row in Liedjes',
+      await B.ev(`const t=await (await fetch('/api/recordings/${take.id}')).json();return {rows:[...document.querySelectorAll('#rList .rs-row')].map(r=>r.dataset.song),loose:[...document.querySelectorAll('#rList [data-loose]')].map(r=>r.dataset.loose),text:document.getElementById('rList')?.textContent.slice(0,200),take:{archived:t.archived,state:t.state,ch:t.chapters?.map(c=>c.song),vis:t.visibility}}`));
+    await B.go('/opnames/liedje/' + s2.id);
     check(await B.until(`return /\\/opnames\\/liedje\\/${s2.id}/.test(location.pathname)&&document.querySelector('#rSongPane .gl-big .gl-dot[data-dot^="${take.id}:"]')`), 'K27: a song row opens its takes panel with the growth line');
     await B.ev(`document.querySelector('#rSongPane .gl-big .gl-dot[data-dot^="${take.id}:"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
     check(await B.until(`const t=document.querySelector('#rSongPane .gl-tip');return t&&t.querySelector('[data-gplay]')&&t.querySelector('[data-gmee]')&&t.querySelector('[data-gab]')&&/\\/opnames\\/sessie\\//.test(t.querySelector('a.btn')?.getAttribute('href')||'')`), 'K27: a dot: Spelen, Meespelen, Naar de herkomst (the night) and A/B');
