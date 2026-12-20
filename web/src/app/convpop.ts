@@ -118,17 +118,16 @@ export function emojiPicker(anchor: HTMLElement, pick: (e: string) => void, titl
 interface Opt { ref: CardRef; card: Card; label: string; search: string; pills?: string; off?: string }
 type Filter = '' | CardRef['kind'];
 
-// In a plein (pleinen.go pleinCardRef): songs (the others see scat), the
-// band's Openbare bevestigde gigs (promo, one a week; the others see the
+// In a plein (pleinen.go pleinCardRef): the band's Openbare bevestigde gigs (promo, one a week; the others see the
 // public agenda's fields, never the planner place) and the takes the band put
 // in the hub. A bevestigd gig that is not Openbaar is listed but off, with
-// one line why and the way to make it Openbaar (band leader, 20 Dec 2026).
+// one line why and the way to make it Openbaar (band leader, 20 Dec 2026),
+// then songs (the others see scat).
 async function pleinOptions(): Promise<Opt[]> {
   const [s, g, h] = await Promise.all([api<any[]>('GET', '/api/songs', undefined, true),
     api<{ id: number; day: string; part: string; start?: string; openbaar: boolean }[]>('GET', '/api/pleinen/promogigs', undefined, true), api<any[]>('GET', '/api/pleinen/hubtakes', undefined, true)]);
   const out: Opt[] = [];
   const add = (ref: CardRef, card: Card, label: string, off?: string) => out.push({ ref, card, label, off, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
-  for (const x of s.ok ? s.j : []) if (!x.archived_at) add({ kind: 'song', id: x.id }, { kind: 'song', title: x.title || 'Naamloos', artist: x.artist, key: x.key }, x.title || 'Naamloos');
   const why = may('beheer')
     ? `Alleen openbare optredens kunnen in een plein. <a href="/band/bandpagina#bpGigsBlk" data-openbaar>${icon('globe')} Openbaar maken</a>`
     : 'Alleen openbare optredens kunnen in een plein. Een lid maakt het openbaar bij Band → Bandpagina.';
@@ -139,6 +138,9 @@ async function pleinOptions(): Promise<Opt[]> {
     add({ kind: 'recording', id: x.id }, { kind: 'recording', title: t, day: x.day, duration: x.duration, take: true }, t);
     add({ kind: 'recording', id: x.id, promo: true }, { kind: 'recording', title: t, day: x.day, duration: x.duration, take: true }, `${t} (promo)`);
   }
+  // Songs last: a band's few gigs and hub takes (and why a gig is off) stay in the first rows of
+  // Alles, never pushed past the list's 80 by a long song library.
+  for (const x of s.ok ? s.j : []) if (!x.archived_at) add({ kind: 'song', id: x.id }, { kind: 'song', title: x.title || 'Naamloos', artist: x.artist, key: x.key }, x.title || 'Naamloos');
   return out;
 }
 
