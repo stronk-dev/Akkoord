@@ -134,5 +134,24 @@ try {
     await a.type('#rlQ', 'jam');
     check(await a.until(`return !!document.querySelector('.rs-loose [data-loose="${jam}"] [data-lplay]')&&!document.querySelector('.rs-loose [data-loose]:not([data-loose="${jam}"])')`, 5000), `${w}: searching "jam" finds the kept jam`);
   }
+  // The recording and the grouped night are two read paths. Neither starts the player.
+  const unplanned = rec('name,day,part,state,visibility,kind,duration,chapters_json',
+    `'Vrije repetitie','${past(8)}','avond','published','band','session',2800,'[]'`);
+  const b = await page(base);
+  await b.join(two, 'Tess');
+  for (const [w, h] of [[390,844],[1440,900]]) {
+    for (const [p, id, key, edit] of [[a, yrec, `n${y}_avond_${yev}`, true], [b, unplanned, `n${past(8)}_avond_0`, false]]) {
+      await p.size(w, h);
+      for (const [action, path] of [['wopen', `/opnames/${id}`], ['session', `/opnames/sessie/${key}`]]) {
+        await p.go('/opnames');
+        const row = `[data-whole="${id}"]`, link = `${row} a[data-${action}]`;
+        check(await p.until(`const a=document.querySelector('${link}');return a&&a.pathname.endsWith('${path}')&&a.offsetWidth&&
+          !!document.querySelector('${row} [data-wedit]')===${edit}&&!!document.querySelector('${row} [data-lplay]')`), `${w}: ${action} is a link, edit rights ${edit}`);
+        await p.click(link);
+        check(await p.until(`return location.pathname.endsWith('${path}')&&document.querySelector('#rnHead .rl-night')&&
+          document.getElementById('recEd').hidden&&[...document.querySelectorAll('audio,video')].every(m=>m.paused)`), `${w}: ${action} opens without editing or playing`);
+      }
+    }
+  }
   finish();
 } catch (e) { finish(e) }

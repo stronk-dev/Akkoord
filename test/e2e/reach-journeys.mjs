@@ -326,6 +326,9 @@ export const JOURNEYS = c => {
     // J69: after a rehearsal, the one who recorded opens the evening's whole recording to cut it into takes.
     // Opnames lists it on top under Hele opnames (what is still to cut first) with Opdelen; also the evening's
     // Erna (Agenda → Geweest → the evening) and Vandaag's Afronden lead there.
+    J('lid-open-night', 'lid', 'weekly', 'phone', 'Open the night of a recording without playing it', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Opnames → Hele opnames → Sessie', steps: [nav('opnames'), tap(`[data-session="${c.wholeNew}"]`)], goal: '#rNight:has(#rnHead .rl-night) #rCanvas' }),
     J('lid-split-session', 'lid', 'weekly', 'phone', 'Cut last rehearsal\'s whole recording into takes (J69)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, budget: 3,
       home: 'Opnames → Hele opnames → Opdelen (also Agenda → Geweest → the evening → Opdelen)', act: true,
       steps: [nav('opnames')], goal: `.view.active [data-wedit="${c.wholeNew}"]` }),
