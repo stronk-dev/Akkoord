@@ -3,9 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -366,23 +364,3 @@ func (s *Store) ReleaseExport(ctx context.Context, ws int64) ([]map[string]any, 
 	return out, nil
 }
 
-// ReleaseSongIDs: the songs a take's chapters link (for the lyrics guard).
-func ReleaseSongIDs(rec Recording) []int64 {
-	var chs []struct {
-		Song int64 `json:"song"`
-	}
-	json.Unmarshal(rec.Chapters, &chs)
-	ids := []int64{}
-	for _, id := range append([]int64{rec.Song, rec.SongID}, func() []int64 {
-		var v []int64
-		for _, c := range chs {
-			v = append(v, c.Song)
-		}
-		return v
-	}()...) {
-		if id > 0 && !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
-	}
-	return ids
-}
