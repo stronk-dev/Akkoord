@@ -6969,7 +6969,7 @@ its own instrument takes it too, so a new band starts from it).
 |---|---|---|---|
 | Bram on stage, song 3 is one he sings (`lid-stage-mypart`) | switch the instrument in Ik between songs, or read guitar grips | 0 taps per song once Podium is open (Setlijst → Podium: 2 to start) | same |
 | Lies sets alto sax once (`lid-instrument`) | not possible: six fretted instruments only | Ik → Instellingen → Weergave → Instrument → Altsaxofoon: 4 | 3 (Ik is on the rail) |
-| Sanne gives the tweede stem its instrument (`leider-song-part`) | free text | Song → Bezetting → Partij toevoegen → Instrument: 3 from the song | same |
+| Sanne gives the tweede stem its instrument (`leider-song-part`) | free text | Song → ⋯ → Bezetting → Partij toevoegen → Instrument: 4 from the song | Song → Bezetting → Partij toevoegen → Instrument: 3 |
 
 Measured by `test/e2e/instruments.mjs` (390 and 1440) and the reach journeys
 above; the list and the resolver by `internal/instruments` and
