@@ -114,7 +114,7 @@ try {
   check(await A.until(`return document.querySelector('#bLearn .lnlist')?.textContent.includes('Nina')`), 'leerlijst: made for Nina');
   await N.size(1280, 860);
   await N.go('/band/leden#leerlijst');
-  // Leden only counts and points to her one list (UX §4ak); the songs and their tick live on Oefenen.
+  // Leden only counts and points to her one list (UX §4am); the songs and their tick live on Oefenen.
   check(await N.until(`return document.getElementById('learnCount')?.textContent.startsWith('0 van 3 afgevinkt')&&!document.querySelector('#bLearn input[type=checkbox]')`), 'leerlijst: Leden counts, no second tick box',
     await N.ev(`return document.getElementById('bLearn').textContent`));
   check(await N.ev(`return document.getElementById('bLearn').textContent.includes('Paradiso')`), 'leerlijst: made for the next gig');

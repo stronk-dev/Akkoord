@@ -8,7 +8,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// One list, one tick (UX §4ak): the Leerlijst is a group in the member's
+// One list, one tick (UX §4am): the Leerlijst is a group in the member's
 // werklijst. A tick on Oefenen and a tick through the Leerlijst API are the
 // same row; the band's songs cannot be removed by the member, keep the
 // band's order, survive a remake with their ticks, and a removed list keeps

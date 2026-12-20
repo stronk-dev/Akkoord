@@ -121,7 +121,7 @@ type startPractice struct {
 
 // startLearn: the tab band's Leerlijst while songs on it are open, for the
 // Leren voor {gig} tile (UX §4ae, the invaller). The tile counts and links to
-// the one list on Oefenen, where the songs are ticked off (UX §4ak). Own: the
+// the one list on Oefenen, where the songs are ticked off (UX §4am). Own: the
 // member's own open werklijst items next to it, so one tile answers "wat
 // moet ik nog oefenen?".
 type startLearn struct {

@@ -110,7 +110,7 @@ function straks(next: Commitment[], ribbon = false): Tile {
 }
 
 /** Leren voor {gig}: first for whoever has songs to learn (an invaller, a
- * new member). Vandaag only counts and points (UX §4ak): the songs are ticked
+ * new member). Vandaag only counts and points (UX §4am): the songs are ticked
  * off in the one list on Oefenen, where the member's own items are too. */
 export function learnTile(l: Learn, when: (day: string) => string = dayText): Tile {
   const open = l.items.filter(i => !i.done), max = 3, own = l.own ?? 0;

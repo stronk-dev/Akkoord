@@ -224,7 +224,7 @@ func TestStartPage(t *testing.T) {
 			t.Fatalf("the leerlijst also in the Oefenen tile: %s", raw)
 		}
 	}
-	// One answer (UX §4ak): with a Leerlijst open, its tile also counts her
+	// One answer (UX §4am): with a Leerlijst open, its tile also counts her
 	// own werklijst items, and there is no second Oefenen tile.
 	want(t, bram.do("POST", "/api/practice/work", map[string]any{"song": song, "section": "Refrein", "note": ""}, nil), 201)
 	if b, raw := startOf(t, bram, sEen); b.Learn == nil || b.Learn.Own != 1 || len(b.Practice) != 1 {

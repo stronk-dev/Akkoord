@@ -19,5 +19,6 @@ export async function practiceLater(song: number, section = '', part?:PracticePa
   // An empty note keeps the existing private note on an already-open item.
   const r = await changeWork([],'POST','',{song,section,note:'',...snapshot(part)});
   if (!r) { toast('Toevoegen aan je werklijst lukte niet.'); return }
-  actToast('Op je eigen werklijst.', [{label:'Oefenen',run:()=>nav('/oefenen?lijst=1')}]);
+  // One list (UX §4am): a song the band already gave you is found, not added twice.
+  actToast(r !== true && r.learn ? 'Staat al op je werklijst, bij de liedjes van de band.' : 'Op je eigen werklijst.', [{label:'Oefenen',run:()=>nav('/oefenen?lijst=1')}]);
 }

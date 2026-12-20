@@ -1,4 +1,4 @@
--- One list, one tick (UX §4d, §4ak): the Leerlijst becomes a group inside
+-- One list, one tick (UX §4d, §4am): the Leerlijst becomes a group inside
 -- the member's werklijst. learn_lists keeps what the band decided (who made
 -- it, for which gig, whose parts, whether progress is shared); the songs on
 -- it become work items with learn_list set, so a song is ticked off in one

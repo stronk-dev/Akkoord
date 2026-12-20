@@ -359,7 +359,7 @@ try {
   check(await A.until(`return !!document.querySelector('#prDone [data-id^="-"]')`),'offline completion retained');
   await A.ev(`window.fetch=window.workFetch;window.dispatchEvent(new Event('online'))`);
   check(await A.until(`const items=(await(await fetch('/api/practice')).json()).work.filter(w=>w.note==='Offline oefenen');return items.length===1&&items[0].done>0`),'dependent edits replay in order');
-  // One list (UX §4ak): the assignment is the band's group of the same list, its tick its own row.
+  // One list (UX §4am): the assignment is the band's group of the same list, its tick its own row.
   await A.go('/oefenen?lijst=1');
   check(await A.until(`const w=(await(await fetch('/api/practice')).json()).work.find(w=>w.learn&&w.song===${song.id});return !!w&&!w.done&&!!document.querySelector('#prLearnG li[data-id="'+w.id+'"]')`),'part practice does not complete the learning assignment');
   await A.go('/liedjes/'+song.id);

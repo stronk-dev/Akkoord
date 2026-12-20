@@ -56,7 +56,7 @@ export function moveId(ids: number[], id: number, dir: -1 | 1): number[] {
 export const changeNote = (change: string) => `wissel ${change.replace('>', ' → ')}`;
 
 /** How far one song is for a gig, from the member's own ticks only (never
- *  compared with anyone), all read from the one list (UX §4ak): klaar (its
+ *  compared with anyone), all read from the one list (UX §4am): klaar (its
  *  Leerlijst item ticked, or every item of the song done), leren (on the
  *  Leerlijst, not ticked), werk (open on the own werklijst) or open (not on
  *  the list yet). */

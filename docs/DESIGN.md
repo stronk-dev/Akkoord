@@ -2788,7 +2788,7 @@ links its reference take, the predecessor's kept part (the chosen
 predecessor, else the latest kept part) and the Reeks drill. Ticks are
 private. Others see only "klaar voor de gig: 9 van 14", and only if the
 newcomer shares it. There is no score, streak or ranking (PRACTICE §8.4).
-Since migration 0129 (UX §4ak) the songs are rows of the member's
+Since migration 0129 (UX §4am) the songs are rows of the member's
 werklijst (`work_items.learn_list`), so a song is ticked in one place and
 every count (Oefenen, the gig ring, Band → Leden, Vandaag) reads
 `work_items.done_at`; `learn_items` is gone. A remake keeps the list row,

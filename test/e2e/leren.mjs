@@ -7,7 +7,7 @@
 //     mail under "Vragen aan jou" when she allows it): who, how many, for
 //     which gig, never a title. The notice opens Oefenen.
 //   - On Oefenen the band's songs are the first group of her one list, with
-//     the same tick as her own items, stored once (UX §4ak); on the start
+//     the same tick as her own items, stored once (UX §4am); on the start
 //     page "Leren voor {gig}" is the first tile, above the fold at 390, and
 //     only counts and links to that list.
 // Taps are logged per step from the natural trigger.
@@ -75,7 +75,7 @@ try {
   check(await V.until(`return /Anna zette 2 liedjes op je leerlijst voor het optreden van/.test(document.querySelector('.ntl [data-n="${nid}"]')?.textContent||'')`), 'tap 1: the bell says Anna zette 2 liedjes op je leerlijst voor het optreden van …');
   await V.click(`.ntl [data-n="${nid}"]`);
   check(await V.until(`${path}==='/oefenen'`), 'tap 2: the notice opens Oefenen');
-  // One list, one tick (UX §4ak): the band's songs are the first group of her werklijst.
+  // One list, one tick (UX §4am): the band's songs are the first group of her werklijst.
   check(await V.until(`return document.querySelectorAll('#prLearnG li[data-learn] [data-done]').length===2`), 'Oefenen: the band\'s songs as a group of her one list, a tick per song',
     await V.ev(`return document.getElementById('prLijst').textContent.slice(0,300)`));
   check(await V.ev(`return /^Voor .+ · van Anna$/.test(document.querySelector('#prLearnH').textContent.trim())`), 'Oefenen: in her words, Voor {gig} · van Anna',

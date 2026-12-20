@@ -1,5 +1,5 @@
 // Oefenen: the member's one list (Werklijst: the band's Leerlijst as a
-// group, then the member's own items; one tick each, UX §4ak) and the trainer (Wissel-
+// group, then the member's own items; one tick each, UX §4am) and the trainer (Wissel-
 // trainer, docs/PRACTICE.md) over any bron: a song or section, a setlist or
 // the next gig, the werklijst, or a collectie. Everything here is the
 // member's own: the list and the drills go to /api/practice and nobody else
@@ -320,7 +320,7 @@ export async function showPractice() {
 
 // ---------- Van de band: the Leerlijst group ----------
 /** The songs the band gave this member (the Leerlijst), as the first group
- *  of the one list (UX §4ak): ticked with the same tick as their own items,
+ *  of the one list (UX §4am): ticked with the same tick as their own items,
  *  stored once. Here too the member decides whether the band sees the count. */
 function learnHtml(open: WorkItem[]): string {
   const l = data.learn, all = data.work.filter(w => w.learn);
@@ -348,7 +348,7 @@ const READY: Record<Ready, string> = { klaar: 'afgevinkt', leren: 'op je leerlij
 const gigDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
 const openRings = new Set<string>();
 function gigReady(g: Gig) {
-  // One store: the ring counts the ticks of the one list (UX §4ak).
+  // One store: the ring counts the ticks of the one list (UX §4am).
   const mine = data.work.filter(w => w.learn);
   const forDay = !!mine.length && data.learn?.event_day === g.day;
   return { forDay, rows: readiness(forDay ? mine.map(w => w.song) : g.songs, data.work) };

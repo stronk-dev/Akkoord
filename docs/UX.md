@@ -41,7 +41,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 |---|---|---|---|
 | 1. Kiezen | Suggestie | Someone proposes a song; the band talks and decides. | Liedjes, Overleg (Beslissen) |
 | 2. Uitzoeken | Uitzoeken | Make the sheet (import, Aanvullen, Bronnen), pick the key, decide who plays what. | The song: Bewerken, Bronnen, Bezetting |
-| 3. Oefenen | Oefenen | At home: one work list (the leerlijst a group in it, §4ak), Meespelen. Together: rehearsals in the Planner. | Oefenen, Planner |
+| 3. Oefenen | Oefenen | At home: one work list (the leerlijst a group in it, §4am), Meespelen. Together: rehearsals in the Planner. | Oefenen, Planner |
 | 4. Klaar | Klaar | The song is in the band's repertoire. | Liedjes |
 | 5. Spelen | Klaar | A gig is planned, a setlist made, the song played from the stage. | Planner, Setlijsten, Podium |
 | 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
@@ -2086,7 +2086,7 @@ Start at the song's actions or context menu. A fixed lineup needs no edits. Chan
 - **Klaar voor** (U62): a ring per upcoming gig with a setlist (up to three,
   nearest first; the first one large, with *Start sessie* beside it): "Jij: 2
   van 7 afgevinkt voor vr 25 dec", place, setlist and days to go. It counts
-  only the member's own ticks for that gig, read from the one list (§4ak),
+  only the member's own ticks for that gig, read from the one list (§4am),
   never compared with anyone: a song counts when its Leerlijst row is ticked,
   or when every werklijst item on it is done. When the member's Leerlijst is
   for that day, the ring counts the Leerlijst; otherwise every song on the
@@ -2094,7 +2094,7 @@ Start at the song's actions or context menu. A fixed lineup needs no edits. Chan
   (afgevinkt, op je leerlijst, op je werklijst, nog niet afgevinkt) and
   *Afvinken* for a song not ticked yet (its Leerlijst row, or a ticked row
   for the whole song, said in a toast and reopened under *Klaar*).
-- **Leerlijst as a group** (§4ak): the band's songs for this member are the
+- **Leerlijst as a group** (§4am): the band's songs for this member are the
   first group of the werklijst, ticked with the same tick.
 - **Oefensessie** starts from the filtered list, the next gig or both. *Verder* returns to the current exercise in this tab. Skipping and pausing leave the list untouched. A running timer is never restored.
 - **Werklijst** (`/oefenen`): synced collections, individual changes, songs or song sections (`''` = the whole song)
@@ -5880,7 +5880,7 @@ audit, same fixture).
 | Verwijderen | Meer → Verwijderen → Echt verwijderen?: 3 taps, in the first Meer row | ⋯ → Verwijderen → Verwijderen in a dialog: 3 taps, last in the sheet | unchanged |
 | Gespeeld after the gig | 1 tap from the appointment, else Meer → Gespeeld | same | unchanged |
 
-## 4ak. One list, one tick: the Leerlijst is a group of the werklijst (K29, 20 Dec 2026)
+## 4am. One list, one tick: the Leerlijst is a group of the werklijst (K29, 20 Dec 2026)
 
 **Moment.** Vera (invaller) and Bram (lid) sit at home with the instrument
 on their lap, the phone or laptop beside them, the evening before a

@@ -6,7 +6,7 @@ import { previewHtml } from './preview.ts';
 //   - Leerlijst (Band → Leden #leerlijst): a newcomer's songs for the next gig, each
 //     with the predecessor's part, the reference take and the Reeks drill.
 //     The songs land as a group in the member's one list on Oefenen and are
-//     ticked off there (UX §4ak); here the member sees the count and a link.
+//     ticked off there (UX §4am); here the member sees the count and a link.
 //     The band sees "klaar voor de gig: 9 van 14" only when shared. No scores
 //     (PRACTICE §8.4).
 //   - Bandafspraken (Band → Leden #afspraken): a versioned text the lids accept.
@@ -208,7 +208,7 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
   }
   const done = mine?.items?.filter(i => i.done).length ?? 0;
   box.closest('section')?.toggleAttribute('data-empty', !mine && !lists.length && tier() !== 'lid');
-  // My own list is ticked off in one place, Oefenen (UX §4ak): here only its count and the way there.
+  // My own list is ticked off in one place, Oefenen (UX §4am): here only its count and the way there.
   box.innerHTML = (mine ? `<h4>Mijn leerlijst</h4>
       <p class="small">${mine.event_day ? `Voor ${esc(mine.event_place || 'het optreden')} op ${esc(longDay(mine.event_day))}` : 'Voor de setlijst'}${mine.made_by ? ', gemaakt door ' + esc(mine.made_by) : ''}.</p>
       <p id="learnCount"><b>${done} van ${mine.total} afgevinkt.</b> <span class="small">De liedjes staan bovenaan je werklijst; daar vink je ze af en kies je of de band het aantal ziet.</span></p>
