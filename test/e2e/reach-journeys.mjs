@@ -67,6 +67,8 @@ const nextSet = [nav('setlijsten', { vp: 1440 }), tap({ t: 'Live aan de kade', i
 // An Ik section: the tab from 701 px, the row of Overzicht's section list on a phone (U92); both carry data-tab.
 const ikSec = (tab, t) => T(t, { in: '#vIk', sel: `[data-tab=${tab}]` });
 const songs = [nav('liedjes')];
+// A chord list typed above its words (K84): the last line's first chord is the unsure one.
+const CHORDLIST = 'Title: Wind\n\n[Couplet]\nAm F\nTegen de wind in, trappen maar door\nC G Am\nelke kilometer een kilo meer\nC G\ner staat een doos met brieven\n';
 // The Scene's forum (SC01): Scene → Pleinen (a tab), then a plein.
 const pleinen = [nav('scene'), tap('#scTabs a[data-tab=pleinen]')];
 const utrechtPlein = T('Utrecht', { in: '.view.active', sel: 'a,button' });
@@ -166,7 +168,7 @@ export const JOURNEYS = c => {
     // Tekenen (the pencil above the sheet; ⋯ → Tekenen op het blad on a phone) stays for a finger or a mouse.
     // The stroke waits for the sheet's ink layer: before it is attached the pen has nothing to draw on.
     J('lid-pen-ink', 'lid', 'weekly', 'phone', 'Write a note on the sheet with a pencil (P55, P58)', { moment: 'one-hand', home: 'Song → draw on the sheet with the pen (no mode, P58)',
-      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), stroke('#pages .ak-page:has(svg.ak-ink) .ak-ly:not(:empty)')], goal: '#pages svg.ak-ink path[data-id]' }),
+      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), stroke('#pages .ak-page:has(svg.ak-ink) .ak-ly:not(:empty)', { wait: 8000 })], goal: '#pages svg.ak-ink path[data-id]' }),
     J('lid-chart-search', 'lid', 'daily', 'desk', 'Find a song by typing its name', { moment: 'one-hand', home: 'Liedjes (search field) or Zoeken',
       // Enter opens the first song the search leaves (U70).
       steps: [...songs, type('#sFind', 'zomer', { enter: true })], alts: [[...songs, type('#sFind', 'zomer'), T('Zomerregen', { sel: '[data-k]' })]], goal: '#sStage' }),
@@ -175,8 +177,14 @@ export const JOURNEYS = c => {
     // U85: on a phone Agenda opens on Komend, each rehearsal and gig with its set; at 1440 Vandaag → Straks names the next one and its set.
     J('lid-agenda-next', 'lid', 'weekly', 'phone', "What's next, and what's its set? (U85)", { moment: 'glance', home: 'Agenda → Komend (phone); Vandaag → Straks',
       steps: [agenda, nav('vandaag', { vp: 1440 })], goal: '#agList .agrow .agset, #tStraks [data-setlist]' }),
+    // J68: Komend scrolls inside its view down to the last date (the view is the one scroll owner under the header).
+    J('lid-agenda-last', 'lid', 'monthly', 'phone', 'How far ahead is the band booked: the last date in Komend (J68)', { moment: 'glance', home: 'Agenda → Komend',
+      steps: [agenda, nav('planner', { vp: 1440 }), tap('.view.active [data-agseg=komend]', { vp: 1440 })], goal: '#agList > li:last-child .agwhen' }),
     J('lid-stage', 'lid', 'weekly', 'phone', 'Play the set on stage (Podium)', { gigDay: true, moment: 'one-hand', home: 'Setlijst → Podium', act: true,
       steps: [...nextSet], alts: [[straksSet]], goal: '[data-a=playall]' }),
+    // J57: on stage every song shows my part from its Bezetting ("Jij: Bas") and the grips for it; nothing to switch between songs.
+    J('lid-stage-mypart', 'lid', 'weekly', 'phone', 'On stage, each song of the set shows my part and its grips (J57)', { moment: 'one-hand', home: 'Setlijst → Podium: the sheet head names my part ("Jij: Bas")',
+      steps: [...nextSet, tap('[data-a=playall]')], alts: [[straksSet, tap('[data-a=playall]')]], goal: { t: 'Jij: ', in: '#stage', sel: '.ak-s' } }),
     // U89: on a phone the set reads first and Podium sticks to the bottom: from Vandaag's Straks, the set for the next night, then Podium.
     J('lid-set-podium', 'lid', 'weekly', 'phone', "Open the setlist for Friday and start Podium (U89)", { gigDay: true, moment: 'one-hand', home: 'Vandaag → Straks → Setlijst, then the sticky Podium', act: true,
       steps: [nav('vandaag'), straksSet], alts: [[...nextSet]], goal: '.setl .lplay [data-a=playall]',
@@ -281,12 +289,26 @@ export const JOURNEYS = c => {
     // K27, moment 3 (desk): "that good take from October": one search with the month lands on the song's growth line, the take of that month chosen.
     J('lid-take-october', 'lid', 'weekly', 'desk', 'Find that good take from October (K27)', { moment: 'desk', home: 'Opnames → search "zomerregen okt" → the growth line, the dot of that month chosen', act: true,
       steps: [nav('opnames'), type('#rlQ', `zomerregen ${c.takeMonth}`, { enter: true })], goal: '.view.active .gl-tip [data-gplay]' }),
-    // K27, moment 1 (glance, phone): a phone idea goes under a song from Nog zonder liedje, one tap from Opnames.
-    J('lid-idea-to-song', 'lid', 'weekly', 'phone', 'Put my phone idea under a song (K27)', { moment: 'glance', home: 'Opnames → Liedjes → Nog zonder liedje → Bij een liedje', act: true,
+    // K27, moment 1 (glance, phone): a phone idea goes under a song from Jams en losse stukken, one tap from Opnames.
+    J('lid-idea-to-song', 'lid', 'weekly', 'phone', 'Put my phone idea under a song (K27)', { moment: 'glance', home: 'Opnames → Jams en losse stukken → Bij een liedje', act: true,
       steps: [nav('opnames')], goal: `.view.active [data-lsong="${c.idea}"]` }),
     // K27, moment 4 (desk): a take ends 20 s early: from the take itself, ⋯ → Knip aanpassen (the uploader's).
     J('lid-fix-cut', 'lid', 'monthly', 'desk', 'Fix a take that ends 20 s early (K27)', { moment: 'desk', home: 'Opnames → Liedjes → the song → the take\'s ⋯ → Knip aanpassen', act: true,
       steps: [...songTakes(), tap({ sel: '.sRecs .sr-t [data-rm]', in: '.view.active' }, { opener: true })], goal: '[role=menu] [role=menuitem]' }),
+    // J69: after a rehearsal, the one who recorded opens the evening's whole recording to cut it into takes.
+    // Opnames lists it on top under Hele opnames (what is still to cut first) with Opdelen; also the evening's
+    // Erna (Agenda → Geweest → the evening) and Vandaag's Afronden lead there.
+    J('lid-split-session', 'lid', 'weekly', 'phone', 'Cut last rehearsal\'s whole recording into takes (J69)', { moment: 'desk', budget: 3,
+      home: 'Opnames → Hele opnames → Opdelen (also Agenda → Geweest → the evening → Opdelen)', act: true,
+      steps: [nav('opnames')], goal: `.view.active [data-wedit="${c.wholeNew}"]` }),
+    // J69: weeks later, fix a cut in a session from two months ago: the month in Opnames' search finds that evening.
+    J('lid-find-old-session', 'lid', 'monthly', 'desk', 'Find a session from two months ago to fix a cut (J69)', { moment: 'desk',
+      home: 'Opnames → search the month ("okt") → Hele opnames → Bewerken', act: true,
+      steps: [nav('opnames'), type('#rlQ', c.oldMonth, { enter: true })], goal: `.view.active [data-wedit="${c.wholeOld}"]` }),
+    // J69 (leader, 20 Dec): a piece cut from a session that belongs to no song is a jam, kept by its name.
+    J('lid-find-jam', 'lid', 'monthly', 'phone', 'Hear the jam we kept from that session (J69)', { moment: 'glance', budget: 3,
+      home: 'Opnames → Jams en losse stukken → play (or search its name)', act: true,
+      steps: [nav('opnames')], goal: `.view.active [data-loose="${c.jam}"] [data-lplay]` }),
     // Overleg always lands on the Inbox (U99c), unread conversations on top; Vandaag's
     // Kanaal tile shows who wrote and its Alle gesprekken opens the same inbox (U70).
     J('lid-inbox', 'lid', 'daily', 'phone', 'Who wrote to me?', { moment: 'glance', home: 'Overleg → Inbox', prep: c.unread,
@@ -364,6 +386,9 @@ export const JOURNEYS = c => {
       steps: inst('ingrijpend'), goal: '#aDelete' }),
     J('lid-leave', 'lid', 'rare', 'desk', 'Leave the band (Overdracht)', { moment: 'desk', home: 'Ik → Instellingen → Ingrijpend (also my row in Leden)', act: true,
       steps: inst('ingrijpend'), goal: '[data-leave]' }),
+    // J57: a sax player sets the instrument once, from the one list grouped by family (per band; a new band starts from it).
+    J('lid-instrument', 'lid', 'rare', 'phone', 'Set my instrument once: altsaxofoon, from every family (J57)', { moment: 'desk', home: 'Ik → Instellingen → Weergave → Instrument', act: true,
+      steps: inst('weergave', 'f-instrument'), goal: '.ikinst select[name=instrument]' }),
     J('lid-theme', 'lid', 'rare', 'phone', 'Switch to dark mode or left-handed grips', { moment: 'desk', home: 'Ik → Instellingen', act: true,
       steps: inst('weergave', 'f-lefty'), goal: '[data-set=lefty]' }),
     J('lid-offline', 'lid', 'rare', 'phone', 'Keep the songs on this phone for offline', { moment: 'desk', home: 'Ik → Instellingen → Dit apparaat',
@@ -379,6 +404,10 @@ export const JOURNEYS = c => {
     J('lid-meetikken', 'lid', 'rare', 'desk', 'Tap the first beats so the chord rows get bar lines (Meetikken)', { moment: 'one-hand', home: 'Song → Meespelen → Meetikken, or Bewerken → Aanvullen → Meetikken', none: 'needs a source that plays (a take, a file or a link); covered by meetikken.mjs: from the song 3 taps at 1440 (Meespelen, source, Meetikken), 4 at 390 (Meer)' }),
     J('lid-addsong', 'lid', 'monthly', 'desk', 'Add a new song', { moment: 'desk', home: 'Liedjes → Liedje toevoegen', act: true,
       steps: [...songs], goal: '#sAdd' }),
+    // K84: Sunday at the desk, a cover with chords from one site and words from another: the preview says which chords to check.
+    J('lid-import-chordlist', 'lid', 'monthly', 'desk', 'Paste a chord list with its words and see which chords to check before saving (K84)', { moment: 'desk', home: 'Liedjes → Liedje toevoegen → Plakken of bestand → Voorbeeld bekijken (unsure chords carry a ?)',
+      steps: [...songs, tap('#sAdd'), menu('Plakken of bestand'), type('#imRaw', CHORDLIST), tap('#imShow')], goal: '#imSheet .imPair b.q',
+      trigger: { kind: 'the Liedjes page (already open)', path: '/liedjes', steps: [tap('#sAdd'), menu('Plakken of bestand'), type('#imRaw', CHORDLIST), tap('#imShow')] } }),
     // P50: a kanttekening beside the chorus while looking at the sheet. Desk: the mouse over the
     // header shows "+ Kanttekening" in its margin (press, type: 2). Phone: the header's menu
     // (header, Kanttekening, type: 3). Typing the note and Enter count as one.
@@ -587,6 +616,9 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Jules', { sel: '[data-person]' })], alts: [[nav('band'), T('Jules', { in: '#bGallery', sel: '.mcard' })]], goal: '[data-tier-seg] [data-tier]' }),
     // J49: setting the band up once at the desk: per part who normally plays it, each part's role
     // chosen from what the members play (no free text), the people who play it offered first.
+    // J57: the leader gives a song's part its instrument from the one list (Bezetting: Partij toevoegen → Instrument).
+    J('leider-song-part', 'leider', 'monthly', 'desk', "Give a song's part its instrument at the desk: who plays the tweede stem, on what (J57)", { moment: 'desk', home: 'Song → Bezetting → Partij toevoegen → Instrument', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRoles', { vp: 1440 }), objMore, sheetItem('^Bezetting', { vp: 390 }), tap('.songRoles [data-role=add]')], goal: '.songRoles select[name=instrument]' }),
     J('leider-band-lineup', 'leider', 'rare', 'desk', "Set the band's usual line-up: per part its role and who plays it (J49)", { moment: 'desk', home: 'Band → Leden → Vaste bezetting → Bezetting aanpassen', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup [data-lineup-band]')], goal: 'dialog.lued .luedl .luedr' }),
     J('leider-requests', 'leider', 'monthly', 'phone', 'Let in someone who asked to join', { moment: 'glance', home: 'Band → Leden → Wacht op jullie; Vandaag → Te doen (Beslissen)', act: true,
@@ -944,8 +976,11 @@ export const JOURNEYS = c => {
       start: `/p/${c.slug}`, steps: [T('Uitagenda', { sel: 'a' })], goal: 'article.ev' }),
     J('vis-login', 'bezoeker', 'weekly', 'phone', 'Sign in with a code', { moment: 'glance', home: '/ → Inloggen', act: true,
       steps: [tap('#lndInvite')], goal: 'dialog[open] input' }),
-    J('vis-bandrequest', 'bezoeker', 'rare', 'desk', 'Request a band on this server', { moment: 'desk', home: '/ → Band aanvragen', act: true,
-      steps: [], goal: '#lndAanvraag' }),
+    // The landing (J63): a visitor finds how to get in with one tap on "Hoe kom ik erbij?" in the hero.
+    J('vis-getin', 'bezoeker', 'once', 'phone', 'How do I get in? (the landing)', { moment: 'glance', home: '/ → Hoe kom ik erbij? → Erbij komen',
+      steps: [tap('#lndHow')], goal: '#lnd-door-1' }),
+    J('vis-bandrequest', 'bezoeker', 'rare', 'desk', 'Request a band on this server', { moment: 'desk', home: '/ → Hoe kom ik erbij? → Band aanvragen', act: true,
+      steps: [tap('#lndHow')], goal: '#lndAanvraag' }),
     J('vis-share', 'bezoeker', 'rare', 'phone', 'Open a shared song link', { moment: 'glance', home: '/s/{token} (scat)',
       start: c.demo.share, steps: [], goal: '#scatView .pages > *' }),
     J('vis-post', 'bezoeker', 'rare', 'phone', "Read the band's news without an account (U47)", { moment: 'glance', home: '/p/{slug} → Berichten → the post',

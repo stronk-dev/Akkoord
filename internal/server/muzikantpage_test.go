@@ -47,7 +47,7 @@ func TestMusicianPage(t *testing.T) {
 	var p cardPageRes
 	code, raw, _ := w.lars.raw("GET", "/api/muzikanten/"+itoa(kees), nil, nil)
 	json.Unmarshal(raw, &p)
-	if code != 200 || p.Card.Name != "Kees K" || len(p.Card.Levels) != 1 || p.Card.Levels["basgitaar"].Step != "podium" || p.Card.Levels["basgitaar"].Line != "strak in de pocket" {
+	if code != 200 || p.Card.Name != "Kees K" || len(p.Card.Levels) != 1 || p.Card.Levels["bas"].Step != "podium" || p.Card.Levels["bas"].Line != "strak in de pocket" {
 		t.Fatalf("page = %d %s", code, raw)
 	}
 	// Never a band the card does not show, never a number for a level.

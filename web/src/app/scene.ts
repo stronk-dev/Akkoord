@@ -21,6 +21,7 @@ import { reportButton } from './report.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
 import { samenHtml, samenClick, playedHint, type Samen } from './samen.ts';
 import { jamCallHtml, jamCall, type JamCall } from './invaller.ts';
+import { instSelect, instValue, instStyle, wireInst, showInst } from './instpick.ts';
 
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
@@ -80,6 +81,7 @@ const CSS = `
 .scpill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;white-space:nowrap}
 .scpill.going{background:#2f9e44;border-color:#2f9e44;color:#fff}
 .scfacts{display:grid;gap:4px}
+.scinsts{list-style:none;margin:4px 0;padding:0;display:grid;gap:6px}.scinst{display:grid;grid-template-columns:minmax(0,1fr) 6.5em auto;gap:6px;align-items:center}.scinst input[name=jcap]{min-width:0}
 .scsec{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);display:grid;gap:8px}
 .scsec h3{margin:0;font-size:15px;display:flex;gap:6px;align-items:center}
 .scppl{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
@@ -252,8 +254,11 @@ function kindFields(f: HTMLFormElement) {
     x.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input,textarea,select').forEach(el => { el.disabled = x.hidden });
   });
   previewSeries(f);
-  (f.elements.namedItem('instruments') as HTMLInputElement).required = kind === 'jam';
+  f.querySelectorAll<HTMLSelectElement>('.scinst select[data-inst]').forEach(x => { x.disabled = kind !== 'jam' });
 }
+/** One instrument of a jam: chosen from the one list (instpick.ts), with its places. */
+const jamRow = (inst = '', cap = 0) => `<li class="scinst">${instSelect({ name: 'jinst', as: 'part', value: inst, empty: 'Kies een instrument…', label: 'Instrument' })}
+  <input name="jcap" type="number" min="0" max="100" value="${cap || ''}" placeholder="geen grens" aria-label="Plaatsen"><button type="button" class="sm" data-sc="rminst" aria-label="Weghalen">${icon('x')}</button></li>`;
 function conflict(f: HTMLFormElement) {
   const box = f.querySelector<HTMLElement>('[data-conflict]')!;
   box.hidden = false;
@@ -308,6 +313,16 @@ async function showEvent(main: HTMLElement, id: number) {
     kindFields(form);
     form.oninput = () => { form.dataset.dirty = '1' };
     form.onchange = () => { form.dataset.dirty = '1'; kindFields(form) };
+    instStyle(); wireInst(form);
+    // The jam's instrument rows (J57): add one, take one away (the last one empties).
+    if (!form.dataset.rowsWired) form.dataset.rowsWired = '1', form.addEventListener('click', e => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sc=addinst],[data-sc=rminst]');
+      if (!b) return;
+      form.dataset.dirty = '1';
+      if (b.dataset.sc === 'addinst') { const ol = form.querySelector('.scinsts')!; ol.insertAdjacentHTML('beforeend', jamRow()); kindFields(form); ol.querySelector<HTMLSelectElement>('li:last-child select')?.focus(); return }
+      const li = b.closest('li')!;
+      if (li.parentElement!.children.length > 1) li.remove(); else li.querySelector<HTMLSelectElement>('select')!.value = '';
+    });
   }
   const visibility = wrap.querySelector<HTMLButtonElement>('[data-to-host]');
   if (visibility) visibility.onclick = () => {
@@ -356,7 +371,7 @@ function rsvpHtml(p: Page) {
       ${e.kind !== 'gig' ? `<fieldset class="field"><legend>Hoe kom je?</legend><div class="checks">
         <label class="check"><input type="radio" name="cat" value="meespelen"${cat === 'meespelen' ? ' checked' : ''}${p.can_play ? '' : ' disabled'}> Meespelen${p.can_play ? '' : ' <span class="small">(als lid of invaller van een band)</span>'}</label>
         <label class="check"><input type="radio" name="cat" value="publiek"${cat === 'publiek' ? ' checked' : ''}> Publiek</label></div></fieldset>` : '<input type="hidden" name="cat" value="publiek">'}
-      ${jam && p.can_play ? `<label class="field">Instrument <select name="instrument">${insts.map(i => `<option value="${esc(i.instrument)}"${m?.instrument === i.instrument ? ' selected' : ''}>${esc(i.instrument)}${i.cap ? ` (${i.going}/${i.cap}${i.going >= i.cap ? ', wachtlijst' : ''})` : ''}</option>`).join('')}</select></label>` : ''}
+      ${jam && p.can_play ? `<label class="field">Instrument <select name="instrument">${insts.map(i => `<option value="${esc(i.instrument)}"${m?.instrument === i.instrument ? ' selected' : ''}>${esc(showInst(i.instrument))}${i.cap ? ` (${i.going}/${i.cap}${i.going >= i.cap ? ', wachtlijst' : ''})` : ''}</option>`).join('')}</select></label>` : ''}
       ${e.rules && p.can_play ? `<div class="field"><b>Huisregels</b><p class="small" id="scRules">${esc(e.rules)}</p><label class="check"><input type="checkbox" name="rules"${m?.category === 'meespelen' ? ' checked' : ''}> Ik ken de huisregels (nodig om mee te spelen)</label></div>` : ''}
       <label class="check"><input type="checkbox" name="show"${m?.show_name ? ' checked' : ''}> Laat mijn naam zien bij <i>Wie komt er</i></label>
       <div class="actions"><button class="pri" type="submit">${m ? 'Bijwerken' : 'Ik kom'}</button>${e.approval ? '<span class="small">De host keurt aanmeldingen goed.</span>' : ''}</div>
@@ -400,7 +415,7 @@ function takesHtml(p: Page) {
 
 function hostHtml(p: Page) {
   const e = p.event, rs = p.rsvps ?? [];
-  const insts = (p.instruments ?? []).map(i => `${i.instrument}:${i.cap}`).join(', ');
+  const insts = p.instruments ?? [];
   const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc(x.name)} · ${esc(x.band)}</b>${playedHint(x.played_with)} <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? 'wacht op jullie' : 'afgemeld door jullie')}${x.show_name ? '' : ' · naam verborgen voor anderen'}</span></span>
     <span class="acts">${x.status === 'pending' ? `<button class="sm pri" data-sc="approve" data-id="${x.id}">Goedkeuren</button>` : ''}${x.status !== 'removed' ? `<button class="sm" data-sc="remove" data-id="${x.id}">Afmelden</button>` : ''}</span></li>`;
   // Zichtbaarheid and the settings are a lid's (tiers.go lidOnly); an
@@ -430,7 +445,10 @@ function hostHtml(p: Page) {
       <label class="field">Tekst <textarea name="blurb" rows="2" maxlength="1000">${esc(e.blurb)}</textarea></label>
       <label class="field">Plaatsen voor publiek <input name="guest_cap" type="number" min="0" value="${e.guest_cap}"> <span class="small">0 = geen grens; daarna een wachtlijst</span></label>
       <label data-kinds="open" class="field">Plaatsen om mee te spelen <input name="play_cap" type="number" min="0" max="1000" value="${e.play_cap}"></label>
-      <label data-kinds="jam" class="field">Instrumenten en plaatsen <input name="instruments" value="${esc(insts)}" placeholder="drums:2, bas:2, gitaar:4, zang:3"><span class="small">Minstens één instrument. Zonder aantal is er geen limiet.</span></label>
+      <fieldset data-kinds="jam" class="field" id="scInsts"><legend>Instrumenten en plaatsen</legend>
+        <ol class="scinsts">${(insts.length ? insts : [{ instrument: '', cap: 0 }]).map(i => jamRow(i.instrument, i.cap)).join('')}</ol>
+        <button type="button" class="sm" data-sc="addinst">${icon('plus')} Instrument</button>
+        <span class="small">Minstens één instrument. Zonder aantal is er geen limiet.</span></fieldset>
       <label data-kinds="jam open" class="field">Huisregels <textarea name="rules" rows="2" maxlength="2000">${esc(e.rules)}</textarea></label>
       <label class="check"><input type="checkbox" name="approval"${e.approval ? ' checked' : ''}> Aanmeldingen goedkeuren</label>
       <label data-kinds="jam" class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> Tekst delen met deelnemers <span class="small">(alleen eigen nummers, alleen op de avond)</span></label>
@@ -583,11 +601,10 @@ async function submit(e: SubmitEvent) {
   if (f.id === 'scHost') {
     kindFields(f);
     const instruments: Record<string, number> = Object.create(null);
-    if (val('kind') === 'jam') for (const part of val('instruments').split(',')) {
-      if (part.trim() && !/^[^:,]{1,30}(:\s*\d{1,3})?$/.test(part.trim())) { toast('Gebruik bijvoorbeeld bas:2, drums:1, zang.'); return }
-      const [k, n] = part.split(':').map(s => s.trim());
-      if (+n > 100) { toast('Maximaal 100 per instrument.'); return }
-      if (k) instruments[k.toLowerCase()] = Math.max(0, +n || 0);
+    if (val('kind') === 'jam') for (const li of f.querySelectorAll<HTMLElement>('.scinst')) {
+      const k = instValue(li.querySelector<HTMLSelectElement>('select[data-inst]'), 'part'), n = +(li.querySelector<HTMLInputElement>('[name=jcap]')!.value || 0);
+      if (n > 100) { toast('Maximaal 100 per instrument.'); return }
+      if (k) instruments[k] = Math.max(0, n || 0);
     }
     const body: Record<string, unknown> = {
       rev: Number(f.dataset.rev), scene_rev: Number(f.dataset.scene),

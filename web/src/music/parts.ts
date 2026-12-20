@@ -1,5 +1,6 @@
 // The server exposes one aligned set. "Rest" is a single residual, never
 // individual guitar or keyboard tracks. Only file presets can be downloaded.
+import { sectionOf } from './instruments.ts';
 export const PARTS = { vocals: 'Zang', drums: 'Drums', bass: 'Bas', rest: 'Rest' };
 export type Part = keyof typeof PARTS;
 export const PRESETS = {
@@ -13,12 +14,13 @@ export const singleFile = (k: unknown): k is Exclude<PartPreset, 'mix' | 'all'> 
 
 /** Use a band role first, then the member's instrument. */
 export function withoutMe(roles: string[], instrument: string): PartPreset {
+  // The section of the one list (instruments.ts); other families are in Rest.
   for (const role of [...roles, instrument]) {
-    const name = role.trim().toLowerCase();
-    if (/^(zang|zanger(es)?|vocals?|lead vocals?|achtergrondzang)$/.test(name)) return 'no-vocals';
-    if (/^(bas(gitaar)?|bass[56]?|bassist|contrabas)$/.test(name)) return 'no-bass';
-    if (/^(drums?|drummer|percussie|slagwerk|percussion)$/.test(name)) return 'no-drums';
-    if (/^(gitaar|guitar7?|toetsen|piano|keyboard|ukulele|bariuke)$/.test(name)) return 'no-rest';
+    const s = sectionOf(role);
+    if (s === 'vocals') return 'no-vocals';
+    if (s === 'bass') return 'no-bass';
+    if (s === 'drums' || s === 'percussion') return 'no-drums';
+    if (s === 'guitar' || s === 'keys') return 'no-rest';
   }
   return 'no-rest';
 }

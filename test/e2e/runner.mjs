@@ -63,6 +63,7 @@ const JOBS = {
   catchup:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessies:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessionpage:     { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
+  recfind:         { est: 12,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   // The afspraak page (K47): two members of one band.
   afspraak:        { est: 20, setup: c => [c.newBand('Afspraakband'), c.direct(1)] },
   bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },
@@ -75,6 +76,8 @@ const JOBS = {
   needs:          { est: 45, setup: c => [c.newBand('De Kade'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.newBand('Buren'), c.bin, c.db] },
   consent:        { est: 22, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1)] },
+  // J57: a bassist who sings one song, a sax player and the leader in one band.
+  instruments:    { est: 25, setup: c => [c.newBand('Havenband'), c.direct(1), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   kiezen:         { est: 10,  setup: c => [c.newBand('Kiesband'), c.direct(1)] },
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },
@@ -131,6 +134,8 @@ const JOBS = {
   playerfull:     { est: 15,  setup: c => [c.newBand('Luisterclub')] },
   nightpage:      { est: 40,  setup: c => [c.newBand('Nachtband'), c.direct(1)] },
   signedout:      { est: 25,  setup: c => [c.newBand('Wolven')] },
+  // The landing page (J63): a band to seed a public gig, the admin CLI for Band aanvragen and the operator's name.
+  landing:        { est: 30,  setup: c => [c.newBand('De Wolven'), c.bin, c.db] },
   i18n:           { est: 40,  setup: c => [c.newBand('Talen'), c.direct(1), c.direct(1), c.direct(1)] },
   jam:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
   bemiddeling:    { est: 45,  setup: c => [c.newBand('De Kraaien'), c.newBand('Bluesbus'), c.newBand('Bemiddelband'), c.bin, c.db] },
@@ -191,6 +196,8 @@ const JOBS = {
   catworker:      { est: 30, server: ['-fake-catalogue-worker'], setup: c => [c.newBand('Zoekband'), c.bin, c.db] },
   // A fresh server: no admin yet; pauses and the access mode stay here.
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  // An admin in no band (J61): Olaf leaves his only band, the CLI makes him admin.
+  adminnoband:    { est: 15,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   // Grants its admin and sets plans with the CLI; Bas is the band's second lid.
   plans:          { est: 25,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   invallerend:    { est: 30,  setup: c => [c.newBand('Invalband'), c.db] },

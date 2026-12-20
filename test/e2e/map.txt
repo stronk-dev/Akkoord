@@ -123,7 +123,7 @@ test/e2e/mobile-overlays.mjs    review
 # ---- sign-in, accounts, bands, members ----------------------------------------
 web/src/app/login.ts            band bands signin admin signedout about datarights agenda
 web/src/app/skeleton.ts         signedout about
-web/src/app/landing.ts          signedout about i18n
+web/src/app/landing.ts          signedout about i18n landing reach
 web/src/app/passkey.ts          signin
 web/src/app/qr.ts               signin bands
 web/src/app/security.ts         signin bands admin trust i18n
@@ -582,7 +582,7 @@ internal/store/invaller.go      invaller repertoire
 test/e2e/invaller.mjs           SELF
 web/src/app/scene.ts            jam wbw agenda invaller
 internal/server/social.go       jam agenda invaller
-internal/server/publicagenda.go agenda
+internal/server/publicagenda.go agenda landing
 internal/store/publicagenda.go  agenda
 internal/store/social.go        jam notify agenda invaller
 # ---- repertoire answers (DESIGN §10.12) -------------------------------------
@@ -1414,6 +1414,33 @@ internal/db/migrations/0144_account_invites.sql signin reach trust
 internal/invite/code.go                  signin
 web/src/app/security.ts                  signin
 web/src/app/main.ts                      signin
-web/src/app/beheer.ts                    admin
+web/src/app/beheer.ts                    admin adminnoband
+
+# A server admin in no band reaches Beheer (J61)
+internal/server/admin.go         adminnoband reach
+internal/server/tiers.go         adminnoband
+internal/server/pleinen.go       adminnoband
+internal/server/start.go         adminnoband
+web/src/app/admindashboard.ts    adminnoband
+web/src/app/today.ts             adminnoband
+test/e2e/adminnoband.mjs         adminnoband
+# ---- J57: one list of instruments, and which one I play per song ------------
+test/e2e/instruments.mjs                  SELF
+web/src/music/instruments.json            instruments songroles bezetting jam prikbord invaller needs profile band bands reach
+web/src/music/instruments.ts              instruments songroles bezetting jam prikbord invaller profile band reach
+web/src/music/instruments.test.ts         NONE
+internal/instruments/instruments.go       instruments prikbord invaller needs bezetting jam band
+internal/instruments/instruments_test.go  NONE
+web/src/app/instpick.ts                   instruments songroles jam prikbord invaller profile band bands
+web/src/app/instrumentfor.ts              instruments songroles band
+web/src/app/instrumentfor.test.ts         NONE
+web/src/app/ik.ts                         instruments
+web/src/app/songs.ts                      instruments
+web/src/app/songroles.ts                  instruments
+# J69 (20 Dec): the whole recording found again (Opdelen), the growth line's axis and legend, dark Opnames
+web/src/app/recsongs.ts          recfind
+web/src/app/growth.ts            recfind
+web/src/app/reclib.ts            recfind
+web/src/app/afspraak.ts          recfind
 internal/db/migrations/0147_event_series.sql jam wbw samenspelen agenda reach
 internal/store/eventseries.go   jam wbw samenspelen agenda reach

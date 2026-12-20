@@ -4,20 +4,16 @@
 // back, singers at the front, audience at the bottom). Pure: unit-tested in
 // stagefill.test.ts; plot.ts saves the result like any other edit.
 
+import { sectionOf } from '../music/instruments.ts';
+
 export interface FillMember { id: number; name: string; roles?: string[]; usual?: string[]; tier?: string; memoriam?: boolean }
 export interface FillItem { k: string; l: string; x: number; y: number }
 
 /** The plot kind for a free-text role ("slaggitaar" → gitaar). */
 export function roleKind(role: string): string {
-  const words = role.toLocaleLowerCase('nl').split(/[^a-z]+/);
-  const has = (...names: string[]) => names.some(n => words.includes(n));
-  if (has('zang', 'zanger', 'zangeres', 'stem', 'backings', 'vocals', 'vocal', 'koor', 'achtergrondzang')) return 'zang';
-  if (has('bas', 'bass', 'basgitaar', 'contrabas', 'bassist')) return 'bas';
-  if (has('gitaar', 'guitar', 'gitarist', 'slaggitaar', 'sologitaar', 'ukulele', 'banjo')) return 'gitaar';
-  if (has('drums', 'drummer', 'drum', 'slagwerk')) return 'drums';
-  if (has('toetsen', 'keys', 'keyboard', 'piano', 'synth', 'orgel')) return 'toetsen';
-  if (has('blazers', 'sax', 'saxofoon', 'trompet', 'trombone', 'hoorn')) return 'blazers';
-  return 'overig';
+  // The section of the one list (music/instruments.ts); percussion stands with the kit.
+  const k = ({ vocals: 'zang', bass: 'bas', guitar: 'gitaar', drums: 'drums', percussion: 'drums', keys: 'toetsen', wind: 'blazers' } as Record<string, string>)[sectionOf(role) ?? ''];
+  return k ?? 'overig';
 }
 
 // Where each kind stands: centre x, row y (percent of the stage) and the step between two of a kind.
