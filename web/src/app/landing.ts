@@ -1031,9 +1031,12 @@ export function showLanding(open: () => void) {
   if (!v.querySelector('.lnd')) {
     v.innerHTML = landingHtml();
     bind(v, open);
-    void facts();
-    const h = location.hash.slice(1);
-    if (h) requestAnimationFrame(() => goTo(v, h.startsWith('lnd-') ? h : 'lnd-' + h));
+    const done = facts();
+    // A link to a section (/#erbij): go there now, and again once the server facts are in,
+    // since the gigs block above Erbij komen may have pushed it down.
+    const deep = () => { const h = location.hash.slice(1); if (h) goTo(v, h.startsWith('lnd-') ? h : 'lnd-' + h) };
+    if (location.hash) { requestAnimationFrame(deep); void done.catch(() => null).then(() => requestAnimationFrame(deep)) }
+    addEventListener('hashchange', () => { if (v.classList.contains('active')) deep() });
   }
   v.classList.add('active');
   document.body.classList.add('landing');

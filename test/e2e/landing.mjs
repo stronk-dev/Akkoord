@@ -196,7 +196,10 @@ try {
   admin('set', 'public_agenda', 'on');
 
   // ---------- a deep link to a section ----------
+  await L.go('/afspraken');
   await L.go('/#erbij');
   check(await L.until(`const r=document.getElementById('lnd-erbij').getBoundingClientRect();return r.top>=-2&&r.top<200`), 'a link to /#erbij opens the page at Erbij komen');
+  await L.ev(`document.getElementById('vLanding').scrollTo({top:0,behavior:'instant'});location.hash='#afspraken'`);
+  check(await L.until(`const r=document.getElementById('lnd-afspraken').getBoundingClientRect();return r.top>=-2&&r.top<200`), 'a changed address (#afspraken) on the open page goes to that section');
 } catch (e) { finish(e) }
 finish();
