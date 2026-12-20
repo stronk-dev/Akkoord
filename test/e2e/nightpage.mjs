@@ -131,7 +131,7 @@ try {
   check(await B.ev(`const s=${strip},t=document.querySelector('#vAfspraak [data-b=takes]');return s.getBoundingClientRect().bottom<=t.getBoundingClientRect().top+1&&[...s.querySelectorAll('.sk-b b')].some(b=>b.textContent==='Avondlied')`), 'the strip comes before the takes and names the songs');
   check(await B.ev(`const s=${strip};return s.scrollWidth<=s.clientWidth+1&&document.getElementById('vAfspraak').scrollWidth<=document.getElementById('vAfspraak').clientWidth+1`), 'the strip fits the page width at 1440');
   await B.click(`#vAfspraak .af-strook .sk-b[data-strook-play^="take:"]`);
-  check(await B.until(`const au=[...document.querySelectorAll('audio')].find(a=>!a.paused);return !!au&&!!document.querySelector('#vAfspraak .sk-b.on')&&!document.querySelector('#vAfspraak .sk-head').hidden`, 8000), 'a tap on a block plays that take, the play head runs over the strip');
+  check(await B.until(`const au=[...document.querySelectorAll('audio')].find(a=>!a.paused);return !!au&&!!document.querySelector('#vAfspraak .sk-b.sk-on')&&!document.querySelector('#vAfspraak .sk-head').hidden`, 8000), 'a tap on a block plays that take, the play head runs over the strip');
   if (SHOTS) await B.shot(`${SHOTS}/strook-1440.png`);
   await B.ev(`for(const a of document.querySelectorAll('audio'))a.pause()`);
   await B.size(390, 844);

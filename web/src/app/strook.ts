@@ -144,7 +144,7 @@ export function strookHtml(st: Strook, l: StrookLayout, r: StrookRender): string
     const chips = v && key && r.sections ? r.sections(s, ln) : [];
     const inner = `<b>${escH(name)}</b>${chips.length ? `<span class="sk-chips">${chips.slice(0, 4).map(c => `<span class="sk-chip" data-strook-play="${escH(`${key}@${c.at}`)}">${escH(c.name)}</span>`).join('')}</span>` : ''}`;
     return key
-      ? `<button type="button" class="sk-b${r.on === key ? ' on' : ''}" data-strook-play="${escH(key)}" style="${style}" aria-label="${escH(`${name} afspelen`)}">${inner}</button>`
+      ? `<button type="button" class="sk-b${r.on === key ? ' sk-on" aria-current="true' : ''}" data-strook-play="${escH(key)}" style="${style}" aria-label="${escH(`${name} afspelen`)}">${inner}</button>`
       : `<span class="sk-b off" style="${style}">${inner}</span>`;
   }).join('');
   const ticks = l.ticks.map(t => {
@@ -188,7 +188,7 @@ export const STROOK_CSS = `
 .sk-b b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;text-shadow:0 1px 1px rgba(0,0,0,.25)}
 .sk-v .sk-b{flex-direction:column;align-items:flex-start;justify-content:center;padding:4px 8px}
 .sk-b.off{cursor:default;opacity:.55}
-.sk-b.on{outline:2px solid var(--ink);outline-offset:1px}
+.sk-b.sk-on{outline:2px solid var(--ink);outline-offset:1px}
 .sk-b:focus-visible{outline:2px solid var(--acc,var(--ink));outline-offset:2px}
 .sk-chips{display:flex;flex-wrap:wrap;gap:3px}
 .sk-chip{padding:0 5px;border-radius:8px;background:rgba(255,255,255,.85);color:#222;font-size:11px;line-height:16px;cursor:pointer}
