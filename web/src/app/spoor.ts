@@ -197,5 +197,14 @@ export const SPOOR_CSS = `
   .lpgig{max-width:none}
   .lpwave{display:none}
   .lpback{left:0;transform:none;margin:-4px 0 0 4px;padding:0}
+  /* A phone tap needs 44 px of its own: the name is the station's link (the dot repeats it and
+     takes no taps), and a chip keeps its pill drawn inside a 44 px tall, 44 px wide hit box. */
+  .lpdot{pointer-events:none;margin-top:13px}
+  .lpname{min-height:44px;align-items:center}
+  .lptop{margin-top:0;column-gap:6px;row-gap:0}
+  .lpchip{min-height:44px;min-width:44px;justify-content:center;border:0;box-shadow:none;background:none;position:relative;isolation:isolate}
+  .lpchip::before{content:'';position:absolute;inset:11px 0;border:1px solid var(--line);border-radius:999px;background:var(--bg);z-index:-1}
+  .lpchip.me::before{border-color:var(--accent-text);box-shadow:0 0 0 1px var(--accent-text) inset}
+  .lpchip.more::before{border-style:dashed}
 }
 `;
