@@ -130,7 +130,7 @@ function readRow(text: string): StaffRow | null {
     else if (ch === 'b') marks.push({ k: 'bend', col: c });
     else if (ch === 'r') marks.push({ k: 'rel', col: c });
     else if (ch === '/' || ch === '\\' || ch === 's') marks.push({ k: 'slide', col: c, up: ch !== '\\', from: c, to: c + 1 });
-    else if ('()<>.*^'.includes(ch)) marks.push({ k: 'glyph', col: c, text: ch });
+    else if ('()<>.*^oO+'.includes(ch)) marks.push({ k: 'glyph', col: c, text: ch });
     else return null;
   }
   if (start < 0) return null;

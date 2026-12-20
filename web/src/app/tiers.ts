@@ -40,6 +40,11 @@ import { $, api, app, esc, here, may, on, tier, toast, bar3, type Me, type Tier 
 import { showGeweest } from './sessies.ts';
 export { may, type TierRule } from './core.ts';
 import { icon } from './icons.ts';
+import { periodFor, upcomingCoverage, type UpcomingPlan, type UpcomingDate } from './upcoming.ts';
+import { afspraakPath } from './afspraakpure.ts';
+import { roleIcon } from './roleicon.ts';
+import { PLAYED, partName } from './lineuppure.ts';
+import { isStale } from './quorum.ts';
 import { askLine } from './askline.ts';
 import { onLive } from './live.ts';
 import { t, locale } from './i18n.ts';
@@ -49,7 +54,7 @@ const HINT: Partial<Record<Tier, string>> = { lid: 'tier.lid', invaller: 'tier.i
 import { crewButton } from './crew.ts';
 import { leaveCurrent } from './bands.ts';
 
-interface Gig { id: number; state: string; rev?: number; creator?: number; state_by?: string; kind?: string; day: string; part: string; start: string; place: string; setlist?: number; setlist_name?: string; setlist_titles?: string[] }
+interface Gig extends UpcomingDate { details?: { address?: string; load_in?: string }; id: number; state: string; rev?: number; creator?: number; state_by?: string; kind?: string; day: string; part: string; start: string; place: string; setlist?: number; setlist_name?: string; setlist_titles?: string[] }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -91,14 +96,16 @@ export function agendaTabs(active: 'komend' | 'maand' | 'geweest' | 'sets') {
   return `<nav class="agseg" role="tablist" aria-label="${esc(t('rail.agenda'))}">${tab('komend', '/agenda', t('agenda.upcoming'))}${tab('maand', '/planner', t('agenda.month'))}${tab('geweest', '/agenda/geweest', t('agenda.past'))}${tab('sets', '/setlijsten', t('rail.setlijsten'))}</nav>`;
 }
 
-interface BandPlan { events?: Gig[]; availability?: { member: number; day: string; part: string; answer: string; confirmed_at?: number; auto?: boolean }[]; members?: { id: number }[]; stale_days?: number; my_confirmed?: number }
+interface BandPlan extends UpcomingPlan {
+  events?: Gig[];
+  gigs?: Record<number, { total: number; klaar: number; to_learn?: number }>;
+  my_confirmed?: number;
+}
 /** What asks, in words, for the line's tip: "Repetitie (voorstel), avond". */
 const askWhat = (a: OpenAsk) => `${a.kind === 'optreden' ? t('agenda.gig') : t('agenda.rehearsal')}${a.state !== 'bevestigd' ? ` (${t(a.state === 'optie' ? 'agenda.option' : 'agenda.proposal').toLowerCase()})` : ''}, ${a.part}`;
-/** Agenda's first screen for a lid or invaller: what is next and its set.
- *  Each rehearsal and gig in the coming months with its setlist. Kom je? is
- *  answered on the day sheet only (UX §4ad): a row that needs your answer
- *  says so and opens the day, and one line on top ("Nog jouw antwoord: do
- *  24, za 26", the same as in Maand) lists those days, one tap each. */
+/** The row goes to the appointment. The answer button and the open-asks
+ *  line go straight to Kom je? on the day sheet, with its Volgende action. */
+const answerPath = (day: string, id: number) => `/planner/${day.slice(0,7)}?event=${id}`;
 /** Who may confirm (store.MayManageEvent): a lid, or the invaller who planned it. */
 const mayConfirm = (e: Gig) => may('beheer') || (tier() === 'invaller' && !!e.creator && e.creator === app.me?.id);
 async function showBandAgenda() {
@@ -107,16 +114,16 @@ async function showBandAgenda() {
   const now = new Date(), to = new Date(now);
   to.setDate(to.getDate() + 120);
   const today = iso(now), target = Number(new URLSearchParams(location.search).get('event'));
-  const [r, open] = await Promise.all([api<BandPlan>('GET', `/api/planner?from=${today}&to=${iso(to)}`), askBadge()]);
-  if (!$('vAgenda').classList.contains('active')) return;
+  const [r, open] = await Promise.all([api<BandPlan>('GET', `/api/planner?from=${today}&to=${iso(to)}&upcoming=1`), askBadge()]);
+  if (!$('vAgenda').classList.contains('active') || !/^\/agenda\/?$/.test(here())) return;
   if (!r.ok) { box.innerHTML = `${agendaTabs('komend')}<p class="small">${t('agenda.unavailable')}</p>`; return }
   const me = app.me?.id ?? 0;
   const own = (r.j.availability ?? []).filter(a => a.member === me && a.day >= today && !a.auto); // an automatic answer follows the other band
   const mine = new Map((r.j.availability ?? []).filter(a => a.member === me).map(a => [a.day + ' ' + a.part, a.answer]));
   // Klopt nog (band leader, 20 Dec 2026; UX §4at): an answer goes stale after stale_days without a re-confirm.
   const conf = new Map(own.map(a => [a.day + ' ' + a.part, a.confirmed_at ?? 0]));
-  const nowSec = Date.now() / 1000, staleSec = (r.j.stale_days ?? 42) * 86400;
-  const isOld = (k: string) => nowSec - (conf.get(k) ?? 0) > staleSec;
+  const nowSec = r.j.now / 1000;
+  const isOld = (k: string) => isStale(k.slice(0,10), conf.get(k) ?? 0, today, nowSec, r.j.stale_days);
   const rel = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' });
   const since = (sec: number) => { const d = Math.max(0, Math.floor((nowSec - sec) / 86400)); return d < 14 ? rel.format(-d, 'day') : d < 63 ? rel.format(-Math.floor(d / 7), 'week') : rel.format(-Math.floor(d / 30), 'month') };
   const member = (r.j.members ?? []).some(m => m.id === me);
@@ -124,31 +131,81 @@ async function showBandAgenda() {
   const evs = (r.j.events ?? []).filter(e => e.state !== 'geschrapt' && e.day >= today)
     .sort((a, b) => a.day.localeCompare(b.day) || (PART_ORDER[a.part] ?? 1) - (PART_ORDER[b.part] ?? 1) || (a.start || '').localeCompare(b.start || ''));
   // One entry per day for the line, the first part that asks opens.
-  const days = [...new Map(open.map(a => [a.day, a])).values()];
-  const line = askLine(days.map(a => ({ day: a.day, what: open.filter(x => x.day === a.day).map(askWhat).join('; '), href: `/planner/${a.day.slice(0, 7)}?event=${a.event}` })), { head: t('agenda.asksHead'), more: n => t('agenda.asksMore', { n }), locale: locale() });
-  const row = (e: Gig) => {
+  const days = open.filter((a, i) => !i || a.day !== open[i-1].day);
+  const line = askLine(days.map(a => ({ day: a.day, what: open.filter(x => x.day === a.day).map(askWhat).join('; '), href: answerPath(a.day, a.event) })), { head: t('agenda.asksHead'), more: n => t('agenda.asksMore', { n }), locale: locale() });
+  const forDate = upcomingCoverage(r.j, today, me);
+  const primary: Gig[] = [], others: Gig[] = [];
+  const coverage = new Map<number, ReturnType<typeof forDate>['coverage']>();
+  for (const e of evs) {
+    const status = forDate(e);
+    coverage.set(e.id, status.coverage);
+    const invited = status.expected || r.j.gigs?.[e.id]?.to_learn !== undefined;
+    (tier() === 'invaller' && !invited ? others : primary).push(e);
+  }
+  const lineup = (e: Gig) => {
+    const c = coverage.get(e.id)!;
+    const marks = c.slots.map(slot => {
+      const role = partName(slot, r.j.members);
+      const state = PLAYED.has(slot.state) ? 'yes' : slot.state === 'misschien' ? 'maybe' : 'open';
+      const player = r.j.members.find(m => m.id === (slot.by ?? (slot.state === 'invaller' ? 0 : slot.member)));
+      const name = slot.state === 'invaller' ? t('agenda.substitute') : player?.name;
+      const standIn = slot.state === 'over' || player?.tier === 'invaller' || slot.state === 'invaller';
+      const text = name ? (standIn && slot.role ? `${role}: ${name}` : name) : role;
+      const label = state === 'open' ? t('agenda.missing',{ parts:role }) : role + ' · ' + t(state === 'yes' ? 'agenda.can' : 'agenda.maybe');
+      return `<span class="agmark ${state}" data-tip="${esc(label)}">${roleIcon(slot.role)}<span>${esc(text)}</span></span>`;
+    });
+    const text = !marks.length ? t('agenda.noParts') : c.green ? t('agenda.complete') : t('agenda.missing', { parts:c.missing.join(', ') });
+    return `<span class="agline small${c.green ? ' ready' : marks.length ? ' missing' : ''}"><span class="agmarks">${marks.join('')}</span><span>${esc(text)}</span></span>`;
+  };
+  const weekday = new Intl.DateTimeFormat(locale(), { weekday:'short' });
+  const shortMonth = new Intl.DateTimeFormat(locale(), { month:'short' });
+  const row = (e: Gig, other = false) => {
+    const date = new Date(e.day+'T12:00');
     const kind = e.kind === 'optreden' ? t('agenda.gig') : e.kind === 'studio' ? t('agenda.studio') : t('agenda.rehearsal');
     const state = e.state !== 'bevestigd' ? ` · ${t(e.state === 'optie' ? 'agenda.option' : 'agenda.proposal')}` : '';
-    const when = `${longDay(e.day)} · ${e.start || t(e.part === 'middag' ? 'agenda.afternoon' : e.part === 'ochtend' ? 'agenda.morning' : 'agenda.evening')}${state}`;
+    const time = `${e.start || t(e.part === 'middag' ? 'agenda.afternoon' : e.part === 'ochtend' ? 'agenda.morning' : 'agenda.evening')}${state}`;
+    const when = `${longDay(e.day)} · ${time}`;
     const ans = mine.get(e.day + ' ' + e.part);
-    const set = e.setlist ? `<a class="agset" href="/setlijsten/${e.setlist}" data-setlist="${e.setlist}">${icon('list')}<span>${esc(e.setlist_name ? t('agenda.setlistNamed', { name: e.setlist_name }) : t('agenda.setlist'))}</span></a>`
+    const progress = r.j.gigs?.[e.id];
+    const ready = progress && progress.total > 0 ? t('agenda.ready', { done: progress.klaar, total:progress.total }) : '';
+    const load = e.kind === 'optreden' ? [e.details?.load_in && t('agenda.loadIn',{time:e.details.load_in}), e.details?.address].filter(Boolean).join(' · ') : '';
+    const set = e.setlist ? `<a class="agset" href="/setlijsten/${e.setlist}" data-setlist="${e.setlist}">${icon('list')}<span>${esc(e.setlist_name ? t('agenda.setlistNamed', { name: e.setlist_name }) : t('agenda.setlist'))}${ready ? ` · ${esc(ready)}` : ''}</span></a>`
       : e.kind === 'optreden' ? `<span class="small agnoset">${t('agenda.noSet')}</span>` : '';
+    const learn = progress?.to_learn === undefined ? '' : `<a class="aglearn small" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}` : '/oefenen?lijst=1#prLearnG'}">${icon('flag')} ${esc(t('agenda.learnGig'))} · ${esc(progress.to_learn ? t('agenda.toLearn',{n:progress.to_learn}) : t('agenda.learned'))}</a>`;
     const k = e.day + ' ' + e.part, hand = conf.has(k), old = hand && isOld(k);
-    const you = ans ? `<span class="small agmine${old ? ' old' : ''}">${t('agenda.youAnswered', { answer: answerWord(ans) })}${hand ? ` · ${esc(since(conf.get(k)!))}` : ''}</span>`
-      : asking.has(e.day + ' ' + e.part) ? `<span class="small agopen">${icon('open')} ${t('agenda.yourAnswer')}</span>` : '';
+    const needsAnswer = !ans && asking.has(k);
+    const you = ans ? `<span class="small agmine${old ? ' old' : ''}">${esc(t('agenda.youAnswered', { answer: answerWord(ans) }))}${hand ? ` · ${esc(since(conf.get(k)!))}` : ''}</span>` : '';
+    const answer = `<a class="btn sm aganswer${needsAnswer ? ' agopen' : ''}" href="${answerPath(e.day,e.id)}" aria-label="${esc(t('agenda.answerLink') + ' ' + when)}">${needsAnswer ? icon('open') : icon('calendar')} ${esc(t(needsAnswer ? 'agenda.yourAnswer' : 'agenda.answerLink'))}</a>`;
     const still = ans && hand ? `<button type="button" class="sm agstill${old ? ' pri' : ''}" data-still="${e.day}|${e.part}|${ans}" aria-label="${esc(t('agenda.stillAria', { what: `${longDay(e.day)}, ${answerWord(ans)}` }))}">${icon('check')} ${esc(t('agenda.still'))}</button>` : '';
     // Bevestigen in sight (band leader, 20 Dec 2026): an open date is confirmed here in one tap; a confirmed one says by whom.
     const conf2 = e.state === 'voorstel' || e.state === 'optie'
       ? (mayConfirm(e) ? `<button type="button" class="sm pri agconf" data-confirm="${e.id}" data-rev="${e.rev ?? 0}" aria-label="${esc(t('agenda.confirmAria', { what: `${kind} ${longDay(e.day)}` }))}">${icon('check')} ${esc(t('agenda.confirm'))}</button>` : '')
       : e.state_by ? `<span class="small agok">${icon('check')} ${esc(t('agenda.confirmedBy', { name: e.state_by }))}</span>` : '';
-    return `<li class="gig agrow${e.kind === 'optreden' ? ' aggig' : ''}" data-gig="${e.id}"><a class="agwhen" href="/planner/${e.day.slice(0, 7)}?event=${e.id}"><h3>${esc(kind)}${e.place ? ' · ' + esc(e.place) : ''}</h3><span class="small">${esc(when)}</span>${you}</a>${set}${still || conf2 ? `<div class="agacts">${still}${conf2}</div>` : ''}</li>`;
+    return `<li class="gig agrow${e.kind === 'optreden' ? ' aggig' : ''}${other ? ' agother' : ''}" data-gig="${e.id}">
+      <a class="agwhen" href="${afspraakPath(e.id)}">
+        <time datetime="${e.day}" aria-label="${esc(longDay(e.day))}">${esc(weekday.format(date))}<b>${date.getDate()}</b>${esc(shortMonth.format(date))}</time>
+        <div class="aginfo"><h4>${esc(kind)}${e.place ? ' · ' + esc(e.place) : ''}</h4>
+          <span class="small">${esc(time)}</span>${load ? `<span class="small agload">${esc(load)}</span>` : ''}</div>
+        ${lineup(e)}
+      </a>${set || learn ? `<div class="agpack">${set}${learn}</div>` : ''}
+      <div class="agacts">${you}${answer}${still}${conf2}</div></li>`;
   };
+  const month = new Intl.DateTimeFormat(locale(), {month:'long',year:'numeric'});
+  let current = '';
+  const rows = primary.map(e => {
+    const period = periodFor(e.day,today);
+    if (period === current) return row(e);
+    current = period;
+    const title = period === 'this' ? t('agenda.thisWeek') : period === 'next' ? t('agenda.nextWeek') : month.format(new Date(e.day+'T12:00'));
+    return `<li class="agperiod" role="presentation"><h3>${esc(title)}</h3></li>` + row(e);
+  });
+  if (others.length) rows.push(`<li class="agperiod" role="presentation"><h3>${esc(t('agenda.alsoBand'))}</h3></li>`,...others.map(e => row(e,true)));
   const oldN = own.filter(a => isOld(a.day + ' ' + a.part)).length;
   box.innerHTML = `${agendaTabs('komend')}
     <h2 id="agTitle">${t('agenda.nextTitle')}</h2>
-    ${member && own.length ? `<p class="agstillall" id="agStill">${icon('check')} <span>${esc(oldN ? t('agenda.stillOld', { n: own.length, old: oldN }) : t('agenda.stillFresh', { n: own.length }))}</span><button type="button" class="sm${oldN ? ' pri' : ''}" data-still-all>${icon('check')} ${esc(t('agenda.stillAll'))}</button></p>` : ''}
+    ${member && own.length ? `<p class="agstillall" id="agStill">${icon('check')} <span>${esc(oldN ? t('agenda.stillOld', { n: own.length, old: oldN }) : t('agenda.stillFresh', { when: since(Math.max(...conf.values())) }))}</span><button type="button" class="sm${oldN ? ' pri' : ''}" data-still-all>${icon('check')} ${esc(t('agenda.stillAll'))}</button></p>` : ''}
     ${line ? `<nav class="plask" id="agAsks" aria-label="${esc(t('agenda.asksLabel'))}">${icon('open')} ${line}</nav>` : ''}
-    ${evs.length ? `<ul class="gigs" id="agList">${evs.slice(0, 24).map(row).join('')}</ul>` : `<p id="agNone">${t('agenda.nothing')} <a href="/planner">${t('agenda.planInMonth')}</a></p>`}`;
+    ${evs.length ? `<ul class="gigs" id="agList">${rows.join('')}</ul>` : `<p id="agNone">${t('agenda.nothing')} <a href="/planner">${t('agenda.planInMonth')}</a></p>`}`;
   box.querySelectorAll<HTMLButtonElement>('[data-still]').forEach(b => b.addEventListener('click', async () => {
     const [day, part, answer] = b.dataset.still!.split('|');
     b.disabled = true;
@@ -170,7 +227,7 @@ async function showBandAgenda() {
     b.disabled = true;
     const r = await api('PUT', `/api/planner/events/${b.dataset.confirm}/state`, { state: 'bevestigd', rev: +b.dataset.rev! }, true);
     if (!r.ok) { b.disabled = false; toast(t(r.status === 409 ? 'agenda.confirmStale' : 'agenda.confirmFailed'), 5000, 'shake'); void showBandAgenda(); return }
-    toast(t('agenda.confirmed'), 3000, 'nod');
+    toast(t('agenda.confirmDone'), 3000, 'nod');
     void showBandAgenda();
   }));
   if (target > 0) {

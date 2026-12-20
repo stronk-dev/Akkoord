@@ -1,6 +1,7 @@
 // Song source (chords-over-lyrics with [Section] headers) -> structure.
 // The text is the source of truth; this output is derived and disposable.
 
+import { drumRow, laneRanges, lanePart, type Lane } from './lanes.ts';
 import { bareToken, isChordLine, parseChord, tokenize } from './chord.ts';
 
 export type Line =
@@ -17,7 +18,7 @@ export type Line =
  * seconds; `reps` are the start times of later plays of the same section
  * ("[Refrein @1:02 @2:30]", for an Order: that repeats it).
  */
-export interface Section { name: string; lines: Line[]; at?: number; reps?: number[]; kant?: string; remark?: string }
+export interface Section { name: string; lines: Line[]; lanes?: Lane[]; hiddenParts?: string[]; at?: number; reps?: number[]; kant?: string; remark?: string }
 
 /**
  * A kanttekening (margin note) on a run of lines of one section: a brace in
@@ -195,7 +196,7 @@ const TAB_BARE = new RegExp(`^\\s*(?:\\|{1,2}:?|[-\u2014\u2013])${BODY}{2,}$`);
 // Palm mute marks directly above or below a staff: "PM----  P.M.---|".
 const TAB_ANNOT = /^\s*(?:(?:P\.?\s?M\.?|let ring)[-.\s|]*)+$/i;
 /** A tablature staff line ("e|--3--0--|"), on its own. */
-export const isTabLine = (l: string) => TAB.test(l);
+export const isTabLine = (l: string) => TAB.test(l) || drumRow.test(l);
 const dashy = (l: string) => {
   const b = l.replace(/^\s*[a-gA-G]?[#b]?\s*/, '').replace(/\s/g, '');
   const d = (b.match(/[-\u2014\u2013=]/g) || []).length;
@@ -208,7 +209,7 @@ const dashy = (l: string) => {
  */
 export function tabRows(lines: string[]): number[] {
   const loose = (l: string) => (TAB_LOOSE.test(l) || TAB_BARE.test(l)) && dashy(l);
-  const out = lines.map(l => (TAB.test(l) ? 1 : 0));
+  const out = lines.map(l => (isTabLine(l) ? 1 : 0));
   for (let i = 0; i < lines.length;) {
     if (!TAB.test(lines[i]) && !loose(lines[i])) { i++; continue }
     let j = i;
@@ -222,6 +223,8 @@ export function tabRows(lines: string[]): number[] {
 }
 /** Leading string name of a staff line and where its body starts ("e |--" -> e, 2). */
 export function tabPrefix(l: string): { name: string; body: number } {
+  const drum = drumRow.exec(l);
+  if (drum) return { name: drum[1], body: l.indexOf("|") };
   const m = /^\s*([a-gA-G][#b]?)\s*(?=[|\-\u2014\u2013])/.exec(l);
   if (m) return { name: m[1], body: m[0].length };
   return { name: '', body: /^\s*/.exec(l)![0].length };
@@ -260,17 +263,22 @@ function splitTitle(line: string): [string, string] {
 }
 
 /** Index of the first line after the metadata block (before the first section header). */
-export function metaEnd(lines: string[]): number {
+export function metaEnd(lines: string[], parts: readonly string[] = []): number {
   const bracketed = lines.some(l => HEADER.test(l));
   let first = lines.findIndex(l => (bracketed ? HEADER : BARE_HEADER).test(l));
   if (first < 0) {
     first = 0;
     while (first < lines.length && (lines[first].trim() === '' || KV.test(lines[first]) || ORN_LINE.test(lines[first]))) first++;
   }
+  if (first && !bracketed && first < lines.length && (isTabLine(lines[first]) || (lines[first].includes('|') && isChordLine(lines[first])))) {
+    let i = first-1;
+    while (i >= 0 && !lines[i].trim()) i--;
+    if (i>=0 && lines[i].includes(':') && lanePart(lines[i].split(':')[0],parts)) return i;
+  }
   return first;
 }
 
-export function parseSong(src: string): Song {
+export function parseSong(src: string, parts: readonly string[]=[]): Song {
   const lines = src.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n').map(l => l.replace(/\s+$/, ''));
   const song: Song = { title: '', artist: '', meta: {}, grips: [], sections: [], order: [], chords: [], warnings: [] };
 
@@ -278,7 +286,7 @@ export function parseSong(src: string): Song {
   // leading "Key: value" lines are metadata and the rest is one section.
   const bracketed = lines.some(l => HEADER.test(l));
   const isHeader = (l: string) => (bracketed ? HEADER : BARE_HEADER).exec(l);
-  const first = metaEnd(lines);
+  const first = metaEnd(lines,parts);
   const free: string[] = [];
   // meta.link holds the URLs only; a label goes to linkLabels.
   const link = (raw: string) => {
@@ -315,9 +323,13 @@ export function parseSong(src: string): Song {
   let cur: Section | null = null;
   const open: Kant[] = []; // runs of kanttekeningen still open ("{" without its "}")
   const body = lines.slice(first), tabs = tabRows(body);
+  const ranges = laneRanges(body,tabs,l=>!!isHeader(l),parts);
+  const labels = new Map(ranges.map(l=>[l.row,l]));
+  let lane: Lane | undefined;
   for (let i = 0; i < body.length; i++) {
     const l = body[i];
     const h = isHeader(l);
+    if (lane && i+first>=lane.end) lane=undefined;
     if (h) {
       const { name, times } = headerName(h[1]);
       cur = { name, lines: [] };
@@ -357,19 +369,26 @@ export function parseSong(src: string): Song {
     const nt = NOTE.exec(l);
     // Every line a run covers points to it (the first line it meets is its start).
     const cover = (ln: Line) => { for (const k of open) { if (!k.from) k.from = ln; k.to = ln; kantsOn.set(ln, [...(kantsOn.get(ln) ?? []), k]) } };
-    const at = (ln: Line) => { rowOf.set(ln, first + i); cover(ln); cur!.lines.push(ln) };
+    const at = (ln: Line) => { rowOf.set(ln, first + i); cover(ln); cur!.lines.push(ln); lane?.lines.push(ln) };
+    const label = labels.get(i);
+    if (label) {
+      lane = {...label,row:first+i,end:first+label.end,lines:[]};
+      (cur.lanes ??= []).push(lane);
+      at({kind:'label',text:l.trim()}); continue;
+    }
     if (nt) { at({ kind: 'note', text: (nt[1] ?? nt[2] ?? '').trim() }); continue }
     if (tabs[i]) { at({ kind: 'tab', text: l }); continue }
     if (isChordLine(l)) {
       const next = body[i + 1];
-      if (next !== undefined && next.trim() && !isHeader(next) && !isChordLine(next) && !LABEL.test(next) && !tabs[i + 1] && !NOTE.test(next)) {
+      if (!lane && !labels.has(i+1) && next !== undefined && next.trim() && !isHeader(next) && !isChordLine(next) && !LABEL.test(next) && !tabs[i + 1] && !NOTE.test(next)) {
         const ln: Line = { kind: 'pair', chords: l, lyric: next };
         rowOf.set(ln, first + i); cover(ln);
         cur.lines.push(ln);
         i++;
-      } else { const ln: Line = { kind: 'chords', chords: l }; rowOf.set(ln, first + i); cover(ln); cur.lines.push(ln) }
+      } else at({kind:'chords', chords:l});
       continue;
     }
+    if (lane) { at({ kind:'note', text:l }); continue }
     at(LABEL.test(l) ? { kind: 'label', text: l.trim() } : { kind: 'lyric', lyric: l });
   }
 
@@ -420,8 +439,7 @@ export function lineKinds(src: string): LineKind[] {
   const lines = src.replace(/\r\n?/g, '\n').split('\n');
   const bracketed = lines.some(l => HEADER.test(l));
   const isHeader = (l: string) => (bracketed ? HEADER : BARE_HEADER).test(l);
-  let first = lines.findIndex(isHeader);
-  if (first < 0) { first = 0; while (first < lines.length && (lines[first].trim() === '' || KV.test(lines[first]) || ORN_LINE.test(lines[first]))) first++ }
+  const first = metaEnd(lines);
   const tabs = tabRows(lines.map(l => l.replace(/\t/g, '    ').replace(/\s+$/, '')));
   return lines.map((l, i): LineKind => {
     if (!l.trim()) return { kind: 'blank' };

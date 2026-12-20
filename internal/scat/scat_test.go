@@ -66,6 +66,11 @@ func sungWords(src string) map[string]bool {
 		if !inBody || isChordLine(l) || reTab.MatchString(l) || reLabel.MatchString(l) {
 			continue
 		}
+		// In a part marker only the vocabulary word is public. Count every
+		// word after the colon (including quoted lyrics) as private.
+		if laneName(l) != "" {
+			_, l, _ = strings.Cut(l, ":")
+		}
 		for _, w := range strings.FieldsFunc(strings.ToLower(l), func(r rune) bool { return !unicode.IsLetter(r) }) {
 			if len([]rune(w)) >= 3 {
 				words[w] = true

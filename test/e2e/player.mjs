@@ -346,8 +346,8 @@ try {
   await A.click('nav.rail a[href="/setlijsten"]');
   check(await A.until(`return ${strip}.startsWith('/setlijsten')&&!document.getElementById('recNow').hidden&&!${au}.paused`), 'expanded, it stays and plays on another page');
   await A.click('#recNow [data-n=collapse]');
-  await A.click('nav.rail a[href="/planner"]');
-  check(await A.until(`return ${strip}.startsWith('/planner')&&!document.getElementById('recMini').hidden&&document.getElementById('recNow').hidden&&!${au}.paused`), 'collapsed, the mini player plays on after a navigation');
+  await A.click('nav.rail a[data-nav=planner]');
+  check(await A.until(`return ${strip}.startsWith('/agenda')&&!document.getElementById('recMini').hidden&&document.getElementById('recNow').hidden&&!${au}.paused`), 'collapsed, the mini player plays on after a navigation');
   await A.click('#recMini [data-m=expand]');
   check(await A.until(`return !document.getElementById('recNow').hidden&&!${au}.paused`), 'expanded again: still playing');
   await pause(A);

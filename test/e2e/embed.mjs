@@ -15,6 +15,7 @@ const [BASE, INVITE] = process.argv.slice(2);
 
 const YT_ID = 'dQw4w9WgXcQ', SP_ID = '4uLU6hMCjMI75M1A2tKUQC';
 const SONG = `Title: Insluiten
+Key: C
 Tempo: 120
 Time: 4/4
 Link: https://music.youtube.com/watch?v=${YT_ID}
@@ -211,7 +212,16 @@ try {
   check(await A.ev(`return document.querySelector('#recNow.np-along [data-src=m0]').getAttribute('aria-pressed')==='true'&&document.getElementById('dkHint').hidden`), 'Nu speelt: YouTube Music pressed, synced (no manual hint)');
   const speed = rate => A.ev(`dkRate.value=String(${rate});dkRate.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.ev(`return !dkRate.hidden&&[...dkRate.options].map(o=>o.value).join()==='0.5,0.75,1,1.25'`),'YouTube lists this video’s rates only');
-  await speed(.75);
+  await A.click('#dkPrac [data-pitch]');
+  check(await A.until(`return pitchDialog.textContent.includes('YouTube speelt in de originele toonhoogte')&&!pitchDialog.querySelector('[data-cents]')&&[...pitchDialog.querySelectorAll('[data-tm-rate]')].map(b=>b.dataset.tmRate).join()==='0.5,0.75,1,1.25'`),'Toon en mix explains the fixed pitch and offers only this video’s rates');
+  await A.click('#pitchDialog [data-key-step="1"]');
+  check(await A.until(`return pitchDialog.querySelector('[data-match]')?.textContent.includes('Blad in C')`),'a shifted chart can temporarily follow YouTube');
+  await A.click('#pitchDialog [data-match]');
+  check(await A.until(`return pitchDialog.querySelector('[data-key]')?.textContent.includes('C ±0')&&pitchDialog.querySelector('[data-match]')?.textContent==='Mijn blad terug'`),'matching uses the original key');
+  await A.click('#pitchDialog [data-match]');
+  await A.click('#pitchDialog [data-reset-pitch]');
+  await A.click('#pitchDialog [data-tm-rate="0.75"]');
+  await A.click('#pitchDialog [data-close-pitch]');
   check(await A.ev(`return dkRate.value==='0.75'&&__yt.calls.includes('rate:0.75')`),'YouTube confirms the requested rate');
   await A.ev('__yt.players[0].ignore=true');
   await speed(1.25);
@@ -296,6 +306,9 @@ try {
   check(await A.until(`return window.__sp?.uris.at(-1)==='spotify:track:${SP_ID}'&&!!document.querySelector('#dkMedia iframe.sp-stub')`), 'Spotify: the iFrame API controller loads the track uri');
   check(hits.some(u => u.startsWith('https://open.spotify.com/embed/iframe-api/v1')), 'Spotify API script from open.spotify.com/embed/iframe-api/v1', hits);
   check(await A.until(`return dkRate.hidden&&!dkRateNote.hidden&&dkRateNote.textContent.includes('Spotify')`),'Spotify explains why speed cannot be changed');
+  await A.click('#dkPrac [data-pitch]');
+  check(await A.until(`return pitchDialog.textContent.includes('Spotify speelt in de originele toonhoogte')&&!pitchDialog.querySelector('[data-cents],[data-tm-rate],[data-tm-part]')`),'Spotify explains unavailable pitch, tempo and parts');
+  await A.click('#pitchDialog [data-close-pitch]');
   // Spotify's iFrame API has no volume: the control is there but off, and says why.
   const spv = await A.until(`const v=document.querySelector('#dkMus [data-lv]');return v&&v.dataset.lvOff&&{off:v.dataset.lvOff,dis:v.querySelector('.vc-r').disabled,aria:v.querySelector('[data-lvb]').getAttribute('aria-disabled'),tip:v.querySelector('[data-lvb]').dataset.tip}`);
   check(spv && /Spotify/.test(spv.off) && /Spotify-speler/.test(spv.tip) && spv.dis && spv.aria === 'true', 'Spotify: the volume is shown disabled, the tooltip says to use Spotify\'s player or the device', spv);

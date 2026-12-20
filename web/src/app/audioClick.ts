@@ -112,6 +112,7 @@ export function setAudioClick(src: ClickSource | null) {
 function caption(s: Session) {
   return s.active ? 'Klik · ' + s.pulse.bpm : s.interrupted ? 'Opnieuw tikken' : 'Klik';
 }
+export const hasAudioClick = () => current != null;
 export function audioClickSlot(recording?: number) {
   const s = !recording || recording === current?.src.recording ? current : null;
   return `<button type="button" class="sm" data-audio-click="${recording ?? ''}" aria-haspopup="dialog" aria-label="Klik bij de opname"${s ? '' : ' hidden'}>${s ? caption(s) : ''}</button>`;

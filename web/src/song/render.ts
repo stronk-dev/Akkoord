@@ -98,7 +98,8 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
   const chip = kv && !side && kv.first && s.kant ? ` <span class="ak-kc"${kh} role="button" tabindex="0" title="${esc(s.kant)}">${PENCIL}${esc(s.kant)}</span>` : '';
   // A comment after the header ("[Refrein] fuzz aan"), quieter than the name.
   const remark = s.remark && first ? ` <span class="ak-rm">${esc(s.remark)}</span>` : '';
-  let h = s.name ? `<div class="ak-sh"${hr !== undefined ? ` data-hr="${hr}"` : ''} style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}${remark}${badge}${chip}</div>` : '';
+  const showParts = s.hiddenParts?.length && first ? ` <button type="button" class="ak-showparts" data-showparts="${hr??-1}" aria-label="Toon ${esc(s.hiddenParts.join(', '))} in ${esc(s.name)}">${esc(s.hiddenParts.join(', '))} verborgen</button>` : '';
+  let h = s.name ? `<div class="ak-sh"${hr !== undefined ? ` data-hr="${hr}"` : ''} style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}${remark}${badge}${chip}${showParts}</div>` : showParts;
   let y = s.name ? ROWS.header : 0;
   if (strip?.height) { h += `<div class="ak-sg" style="height:${strip.height.toFixed(2)}${unit}">${strip.html}</div>`; y += strip.height / row }
   // Drawn staves render system by system: with a wrapped staff, every piece
@@ -288,6 +289,7 @@ export const PAGE_CSS = `
 .ak-n{font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:2px solid var(--ak-chord,#c0392b);padding-left:.5em}
 .ak-b{position:absolute}
 .ak-b>div{white-space:pre;overflow:hidden}
+.ak-showparts{max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;font-size:.75em;color:var(--accent-text);background:var(--bg);border:1px solid var(--line);border-radius:1em;padding:0 .6em;min-height:1.55em;line-height:1.5}
 .ak-sh{font-weight:700;color:#6b645c;font-family:Archivo,Inter,system-ui,sans-serif}
 .ak-cl{color:var(--ak-chord,#e2462c)}.ak-c{font-weight:var(--ak-chord-w,700)}
 .ak-ck .ak-cl:not(.ak-sc) .ak-c{display:inline-block;vertical-align:top;font-size:calc(var(--ak-ck,1) * 1em);overflow:visible;white-space:pre}

@@ -292,6 +292,8 @@ function drawHead() {
   $('plHead').innerHTML = `${agendaTabs('maand')}
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
+      <div class="plconf"><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(t('agenda.stillAllTip'))}">${icon('check')} ${esc(t('agenda.stillAll'))}</button>
+        <span class="small" id="plConfAt">${plan.my_confirmed ? `laatst bevestigd ${esc(ago(nowMs() - plan.my_confirmed * 1000))}` : 'nog nooit in één keer bevestigd'}</span></div>
       <span class="sp"></span>
       <button data-a="prev" aria-label="Vorige maand" data-tip="Vorige maand">${icon('left')}</button>
       <button data-a="today" data-tip="Terug naar deze maand">Vandaag</button>
@@ -308,10 +310,6 @@ function drawHead() {
       <div class="row plbandline"><span class="small plk" data-tip="Per partij wie die normaal speelt. Elke repetitie en elk optreden volgt deze bezetting, tenzij je die datum zelf aanpast. Compleet: elke partij heeft iemand die kan.">Vaste bezetting</span>
         <span class="small plline">${esc(lineupLine(line, plan.members)) || 'nog geen partijen'}${plan.lineup_set ? '' : ' <i>(vanzelf: elk lid op zijn vaste rollen)</i>'}</span>
         ${may('beheer') ? `<button class="sm" data-a="bandlineup" data-tip="Partijen en wie ze normaal speelt; ook bij Band → Leden">${icon('pencil')} Aanpassen</button>` : ''}
-      </div>
-      <div class="row plconf"><span class="small plk" data-tip="Klopt alles wat je hebt ingevuld nog, ook van lang geleden? Bevestig het in één keer, dan telt het weer volledig mee.">Mijn rooster</span>
-        <button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(t('agenda.stillAllTip'))}">${icon('check')} ${esc(t('agenda.stillAll'))}</button>
-        <span class="small" id="plConfAt">${plan.my_confirmed ? `laatst bevestigd ${esc(ago(nowMs() - plan.my_confirmed * 1000))}` : 'nog nooit in één keer bevestigd'}</span>
       </div>
     </div></details>${notesHtml()}`;
   // The band's own calendar link is a lid's (lidOnly); the tier can change while the page lives.

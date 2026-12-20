@@ -68,6 +68,8 @@ try {
   await step(b,'along','nl',390);
   await b.ev('document.getElementById("appTour").requestClose()');
   check(await b.until(`return !document.querySelector('#appTour')&&!!document.querySelector('#vToday.active #jdBegin')`),'cancelling returns to Vandaag');
+  check(await b.ev(`return document.getElementById('sActions').getAttribute('aria-expanded') === 'false'`),
+    'cancelling closes the toolbar revealed for the play-along step');
   await replay(b,'fr',390,false);
   await replay(b,'en',1440,false);
   finish();

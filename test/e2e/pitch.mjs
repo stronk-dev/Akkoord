@@ -89,6 +89,7 @@ try {
   check(await A.until('return !recAudio.paused && recAudio.currentTime>.2'),'original plays');
   await A.click('[data-pitch]:not([hidden])');
   check(await A.until('return !!document.querySelector("#pitchDialog [data-cents]")'),'uploader has fine tuning');
+  check(await A.ev(`return pitchHeading.textContent==='Toon en mix'&&!!pitchDialog.querySelector('[data-tm-rate]')&&!!pitchDialog.querySelector('[data-audio-click]')`),'the take opens the shared sheet with tempo and pulse');
   await A.type('#pitchDialog [data-steps]','2');
   await tone(A,200,'personal +2 semitones shifts the speaker sine');
   check(await A.ev('return recAudio.playbackRate===1&&!recAudio.paused'),'pitch leaves playback speed unchanged');
@@ -171,6 +172,15 @@ try {
   check(await A.until("return document.querySelector('#pages .ak-c')?.textContent==='B'"),'personal sheet A to B');
   await playAlong('#sLinks [data-play]');
   await tone(A,230,'Meespelen uses the personal key shown on the sheet');
+  await A.size(390,844);
+  check(await A.until(`const b=document.querySelector('#dkPrac [data-pitch]');return b?.offsetHeight>=44 && b.getBoundingClientRect().right<=innerWidth && dkMore.getAttribute('aria-expanded')==='false'`),'phone offers Toon en mix before Meer');
+  await A.click('#dkPrac [data-pitch]');
+  await A.click('#pitchDialog [data-key-step="-1"]');
+  check(await A.until("return /^(Bb|A#)$/.test(document.querySelector('#pages .ak-c')?.textContent)"),'the shared sheet moves the song key');
+  await tone(A,130,'the active take follows the new chart key');
+  await A.click('#pitchDialog [data-key-step="1"]');
+  await A.click('#pitchDialog [data-close-pitch]');
+  await A.size(1440,900);
   const stageSet=(await request(A,'POST','/api/setlists',{name:'Op de repetitie',items:[{song:song.id,transpose:0}]})).json;
   await A.go('/setlijsten/'+stageSet.id);
   await A.until("return !!document.querySelector('#lMain [data-a=playall]')");
@@ -178,7 +188,10 @@ try {
   check(await A.until("return !stage.hidden && stage.querySelector('.ak-c')?.textContent==='A'"),'unshifted set entry replaces personal key');
   await playAlong('#stagePlayAlong');
   await tone(A,30,'stage plays the set key with recording correction');
-  await A.ev("document.getElementById('stageUp').click()");
+  check(await A.until(`return !!document.querySelector('#stageSrc [data-pitch]')?.offsetWidth`),'stage bar has a chip with the player expanded');
+  await A.click('#stageSrc [data-pitch]');
+  await A.click('#pitchDialog [data-key-step="1"]');
+  await A.click('#pitchDialog [data-close-pitch]');
   check(await A.until("return /^(Bb|A#)$/.test(stage.querySelector('.ak-c')?.textContent)"),'temporary stage shift changes the chart');
   await tone(A,130,'stage shift moves the speaker by the same semitone');
   check((await get(A,'/api/songs/'+song.id+'/myview')).json.semis===2,'stage shift leaves practice key intact');
@@ -190,6 +203,7 @@ try {
   check(await A.until(`return !recAudio.paused&&recAudio.currentTime>.1`),'setlist plays');
   await tone(A,-170,'gig transpose plus shared cents ignores capo');
   check(await A.ev(`return document.querySelector('#lItems .tr b').textContent==='−1' && recMini.textContent.includes('Optreden −1')`),'set row and mini both show a whole tone down');
+  check(await A.ev(`return !!document.querySelector('#recMini [data-pitch]')?.offsetWidth`),'the setlist queue exposes Toon en mix before expansion');
   await A.click('#recMini [data-m=expand]');
   check(await A.until(`return document.querySelector('#recNow [data-pitch]').textContent.startsWith('−1 optreden · +30 ct')`),'player chip names the gig key and the fine tuning');
   await A.click('#recNow [data-pitch]');

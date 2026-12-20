@@ -6,6 +6,22 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Plein moderators can lock, move, pin and rename topics. Readers get a separate moderation log. Authors may appeal a hidden message to administrators.
+- Forum first-post and unanswered-topic prompts use the account bell and
+  the existing delayed-delivery queue. No schema change.
+- Overleg and the Scene overview now link directly to unread Café topics and replies in followed topics. Both use the same account-wide read marks.
+
+- Follow a recurring jam from Spelen and open this week’s sign-up from the bell.
+- Jam hosts can follow the current and next players per instrument on the event page. Each tab keeps its own position.
+- Both Agenda links open upcoming appointments. Player requests to `GET /api/planner` can include `upcoming=1` for batch gig readiness and the viewer’s own leerlijst progress.
+
+- A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.
+- Song source accepts named parts above staves and note grids. ChordPro
+  exports labelled tab and grid environments. On HTTP 409 the editor can
+  reapply independent part edits to the current revision. No schema change.
+
+- Toon en mix brings key, tuning, available parts, tempo and click together on the players and stage. Recording tuning responses include the author and timestamp of the active revision.
+- The rehearsal checklist counts open agenda items and carries them to the next confirmed rehearsal through the existing agenda action.
 - Begin hier offers new members and founders an opt-in tour in all four languages. Ik can start it again. The tour points at live controls and skips playback when a band has no songs.
 
 - A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.

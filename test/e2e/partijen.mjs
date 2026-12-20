@@ -87,6 +87,12 @@ try {
   await request(A,'PUT',path+'/helpers',{members:[]});
   await denied(B,path,'a former helper');
 
+  await click(A,'[data-pitch="'+id+'"]');
+  check(await A.until(`return pitchDialog.querySelector('[data-tm-part]')?.textContent.includes('Zonder mij')`),'the player sheet offers the personal minus-one preset first');
+  await click(A,'#pitchDialog [data-tm-part="no-drums"]');
+  check(await A.until(`return decodeURIComponent(recAudio.src).includes('part:no-drums')&&pitchDialog.querySelector('[data-tm-part="no-drums"]').getAttribute('aria-pressed')==='true'`),'the sheet selects a playable part');
+  await click(A,'#pitchDialog [data-tm-part="all"]');
+  await click(A,'#pitchDialog [data-close-pitch]');
   await click(A,'#rParts [data-parts-open]');
   const start = await A.ev('recAudio.currentTime=6;return recAudio.currentTime');
   await use(A,'no-vocals');

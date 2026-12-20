@@ -19,7 +19,7 @@ func TestRecordingTuning(t *testing.T) {
 		return map[string]any{"rev": rev, "audio_rev": now.AudioRev, "cents": cents}
 	}
 	want(t, f.c.do("PUT", url, body(0, -27), &now), 200)
-	if now.Cents != -27 || now.Rev != 1 {
+	if now.Cents != -27 || now.Rev != 1 || now.Author == "" || now.Updated <= 0 {
 		t.Fatal(now)
 	}
 	want(t, f.a.do("PUT", url, body(0, 40), &now), 409)
