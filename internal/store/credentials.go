@@ -196,7 +196,7 @@ func (s *Store) SignIn(ctx context.Context, acct int64, old string) (string, err
 	var ws int64
 	tx.QueryRowContext(ctx, `SELECT coalesce((SELECT s.last_ws FROM sessions s JOIN members m ON m.workspace_id = s.last_ws AND m.account_id = s.account_id AND m.removed_at IS NULL
 		WHERE s.account_id = ?1 ORDER BY s.last_seen_at DESC LIMIT 1), (SELECT workspace_id FROM members WHERE account_id = ?1 AND removed_at IS NULL ORDER BY id LIMIT 1), 0)`, acct).Scan(&ws)
-	if ws == 0 {
+	if ws == 0 && !musicianHome(ctx, tx, acct) {
 		return "", ErrNoMember
 	}
 	if old != "" {
@@ -209,6 +209,16 @@ func (s *Store) SignIn(ctx context.Context, acct int64, old string) (string, err
 		return "", err
 	}
 	return tok, tx.Commit()
+}
+
+// musicianHome: acct came in through a musician invite (DESIGN §6.4) and
+// keeps its home, so it signs in without a band. Other accounts with no band
+// left stay signed out, as a removal by a lid intends.
+func musicianHome(ctx context.Context, tx *sql.Tx, acct int64) bool {
+	var ok bool
+	tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts a JOIN account_invites i ON i.used_by = a.id
+		WHERE a.id = ? AND a.deleted_at IS NULL AND a.let_in_at IS NOT NULL)`, acct).Scan(&ok)
+	return ok
 }
 
 // MarkFresh records a re-auth on this session.

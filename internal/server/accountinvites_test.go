@@ -141,6 +141,18 @@ func TestMusicianInvite(t *testing.T) {
 	want(t, femke.do("GET", "/api/prikbord", nil, nil), 200)
 	// Used once: the link is gone.
 	want(t, newClient(t, ts.URL).do("POST", "/api/join", map[string]any{"token": femkeLink.Token, "name": "Twee", "age16": true}, nil), 404)
+	// With no band she still signs in again elsewhere, here with a password.
+	want(t, femke.do("PUT", "/api/account/password", map[string]string{"username": "femke.g", "password": "lang-genoeg-femke"}, nil), 200)
+	again := newClient(t, ts.URL)
+	want(t, again.do("POST", "/api/login", map[string]string{"username": "femke.g", "password": "lang-genoeg-femke"}, nil), 200)
+	var meAgain struct {
+		Account int64  `json:"account"`
+		Tier    string `json:"tier"`
+	}
+	want(t, again.do("GET", "/api/me", nil, &meAgain), 200)
+	if meAgain.Tier != store.TierNone || meAgain.Account == 0 {
+		t.Fatalf("femke signed in again = %+v", meAgain)
+	}
 	// Femke on probation cannot invite yet; she sees who invited her.
 	mi = myInvites{}
 	want(t, femke.do("GET", "/api/me/uitnodigingen", nil, &mi), 200)
