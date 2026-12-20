@@ -72,17 +72,19 @@ export function partName(s: Slot, players: { id: number; name: string }[]) {
   return s.role || players.find(p => p.id === s.member)?.name || 'speler';
 }
 
-/** Who a date waits for: every lid, and the invallers its line-up names. */
-export function expectedIds(players: LMember[], slots: Slot[]) {
-  const named = new Set(slots.map(s => s.member).filter(Boolean));
+/** Who a date waits for: every lid, and the invallers asked for it: named
+ *  in its line-up, or asked otherwise (K24's asked: a leerlijst for the date,
+ *  its Bezetting, an event they planned; the planner's `asked`). */
+export function expectedIds(players: LMember[], slots: Slot[], asked: Iterable<number> = []) {
+  const named = new Set([...slots.map(s => s.member).filter(Boolean), ...asked]);
   return new Set(players.filter(p => p.tier !== 'invaller' || named.has(p.id)).map(p => p.id));
 }
 
 /** The planner's Coverage, read from a line-up: the counts over who the
  *  date waits for (and anyone else who answered), Compleet and Mist from
  *  the parts. */
-export function lineupCoverage(members: LMember[], answerOf: (id: number) => Answer | undefined, slots: Slot[], subs: string[] = []): Coverage & { slots: SlotState[] } {
-  const r = resolveLineup(slots, members, answerOf, subs), want = expectedIds(members, slots);
+export function lineupCoverage(members: LMember[], answerOf: (id: number) => Answer | undefined, slots: Slot[], subs: string[] = [], asked: Iterable<number> = []): Coverage & { slots: SlotState[] } {
+  const r = resolveLineup(slots, members, answerOf, subs), want = expectedIds(members, slots, asked);
   const by: Coverage['by'] = { kan: [], misschien: [], niet: [], geen: [] };
   for (const m of members) {
     const a = answerOf(m.id);

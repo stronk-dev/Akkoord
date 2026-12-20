@@ -60,6 +60,7 @@ test('a guitarist does not cover the bass; a player who left leaves the part ope
 test('the date waits for every lid and the invallers its line-up names', () => {
   assert.deepEqual([...expectedIds(band, lineup)], [1, 2, 3, 4]);
   assert.deepEqual([...expectedIds(band, [...lineup, { role: 'bas', member: 5 }])], [1, 2, 3, 4, 5]);
+  assert.deepEqual([...expectedIds(band, lineup, [5])], [1, 2, 3, 4, 5], 'asked otherwise (a leerlijst for the date)');
   const c = lineupCoverage(band, ans({ 1: 'kan' }), lineup);
   assert.equal(c.total, 4, 'Vera, not asked and silent, is not counted');
   assert.equal(c.open, 3);
