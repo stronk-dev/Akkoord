@@ -157,7 +157,8 @@ try {
     check(gm.full && gm.fit && (w > 700 ? gm.row : gm.col), `loop (lid, ${w}): full width, ${w > 700 ? 'stations across' : 'stations down'}, nothing sideways`, gm);
     for (const scheme of ['light', 'dark']) {
       await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }); await sleep(250);
-      const c = await B.ev(`const t=document.getElementById('wLoop'),ch=t.querySelector('.lpchip'),bg=getComputedStyle(ch).backgroundColor,fg=getComputedStyle(ch).color;const L=s=>{const [r,g,b]=s.match(/\\d+/g).map(Number);return (0.2126*r+0.7152*g+0.0722*b)/255};return {bg:L(bg),fg:L(fg)}`);
+      // On a phone the pill is drawn by ::before inside a 44 px hit box (targets.mjs).
+      const c = await B.ev(`const t=document.getElementById('wLoop'),ch=t.querySelector('.lpchip'),cb=getComputedStyle(ch).backgroundColor,bg=/^rgba\\(0, 0, 0, 0\\)$/.test(cb)?getComputedStyle(ch,'::before').backgroundColor:cb,fg=getComputedStyle(ch).color;const L=s=>{const [r,g,b]=s.match(/\\d+/g).map(Number);return (0.2126*r+0.7152*g+0.0722*b)/255};return {bg:L(bg),fg:L(fg)}`);
       check(scheme === 'dark' ? c.bg < .3 && c.fg > .6 : c.bg > .7 && c.fg < .4, `loop (${w}, ${scheme}): chips follow the colour scheme`, c);
       if (SHOTS) { await B.ev(`document.getElementById('wLoop').scrollIntoView({block:'start'})`); await sleep(150); await B.shot(`${SHOTS}/vandaag-loop-${scheme}-${w}.png`) }
     }
