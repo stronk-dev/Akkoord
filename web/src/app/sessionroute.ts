@@ -1,7 +1,7 @@
 // Only reconstruct read routes from these fields. Never forward a URL,
 // a fragment, a free-text filter or a query that performs an action.
 const pages: Record<string,string> = {
-  sessies:'Sessies', vandaag:'Vandaag', liedjes:'Liedjes', setlijsten:'Setlijsten', oefenen:'Oefenen', opnames:'Opnames',
+  sessies:'Geweest', vandaag:'Vandaag', liedjes:'Liedjes', setlijsten:'Setlijsten', oefenen:'Oefenen', opnames:'Opnames',
   band:'Band', 'band/statistiek':'Statistiek', 'band/podium':'Podium', 'band/podiumplan':'Podiumplan',
   'band/leden':'Leden', 'band/bandpagina':'Bandpagina', 'band/leerlijst':'Leerlijst', 'band/afspraken':'Bandafspraken',
   'band/kroniek':'Kroniek', 'band/pot':'Bandpot',
@@ -26,8 +26,10 @@ export function destination(path:string, search:string): Destination | undefined
   const q=new URLSearchParams(search), part=sessionPart(q.get('deel'));
   const number=(key:string)=>{const n=Number(q.get(key));return Number.isSafeInteger(n)&&n>0?n:undefined};
   // Editors, input prompts, personal lookups and invite consumers stay local.
-  if (['nieuw','microfoon','bewerken','bronnen','uitlijnen','inval','delen','beoordelen','oefen','zoek','q'].some(k=>q.has(k))) return;
+  if (['nieuw','microfoon','bewerken','bronnen','uitlijnen','meespelen','inval','delen','beoordelen','oefen','zoek','q'].some(k=>q.has(k))) return;
   if (view==='opnames' && q.has('dag')) return;
+  // Agenda → Geweest travels as the old 'sessies' view (the Sessies page moved there, K27), so older clients follow.
+  if (view==='agenda/geweest' || (view==='opnames' && q.get('tab')==='momenten')) return {view:'sessies'};
   if (Object.hasOwn(pages,view)) return {view};
   let m;
   if ((m=/^planner(?:\/(\d{4}-\d{2}))?$/.exec(view))) return {view:'planner',month:m[1],id:number('event')};
@@ -39,6 +41,8 @@ export function destination(path:string, search:string): Destination | undefined
     if (!number('rec')) return {view:'night',night:m[2],part};
     return recording(number('rec')!, q);
   }
+  // The date page (K47) travels as the old 'repetitie' view, so older clients follow; Erna as its agenda part.
+  if ((m=/^afspraak\/([1-9]\d*)$/.exec(view))) return {view:'repetitie',id:+m[1],part:q.get('fase')==='erna'?'agenda':undefined};
   if (!(m=/^(liedjes|songs|setlijsten|repetitie|opnames|scene|scene\/bands|scene\/prikbord)\/([1-9]\d*)$/.exec(view))) return;
   const id=+m[2];
   switch(m[1]){
@@ -57,11 +61,13 @@ function recording(id:number,q:URLSearchParams):Destination{
 }
 export function readPath(d:Destination): string|undefined {
   const {view,id,month,day,version,night,offset}=d;
+  if (view==='sessies') return '/agenda/geweest';
   if (Object.hasOwn(pages,view)) return '/'+view;
   const section=sessionPart(d.part)?'?deel='+d.part:'';
   switch(view){
     case 'planner':return '/planner'+(month?'/'+month:'')+(id?'?event='+id:day?'?dag='+day:'');
-    case 'repetitie':return '/repetitie/'+id+section;
+    // An evening opens its date page (K27): its plan by the date, the parts after it on Erna.
+    case 'repetitie':return '/afspraak/'+id+(sessionPart(d.part)&&d.part!=='plan'?'?fase=erna':'');
     case 'grepen':return '/grepen'+(id?'?collectie='+id:'');
     case 'set':return '/setlijsten/'+id;
     case 'song':return '/liedjes/'+id+(version?'?versie='+version:'');

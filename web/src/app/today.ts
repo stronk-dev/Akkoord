@@ -40,7 +40,7 @@ export interface Start {
   practice: { title: string; hint?: string; href: string }[];
   learn?: Learn;
   gigs: Gig[];
-  new_takes?: { slug: string; band: string; count: number; titles: string[]; latest?: number };
+  new_takes?: { slug: string; band: string; count: number; titles: string[]; latest?: number; event?: number; day?: string };
   channel?: { slug: string; band: string; count: number; href: string };
   home?: { card?: { visible: boolean; lines: string[] }; wanted?: number; prikbord?: boolean; afscheid?: { band: string; since: string } };
   missed: { slug: string; name: string; count: number }[];
@@ -270,9 +270,12 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     }
     case 'takes': {
       const t = d as NonNullable<Start['new_takes']>;
-      // The tile opens the newest recording (a lid's last rehearsal); Opnames has the rest.
-      return T({ id: 'tTakes', title: 'Nieuw om te horen', value: t.count === 1 ? '1 nieuwe opname' : t.count + ' nieuwe opnames', lines: (t.titles ?? []).slice(0, 2),
-        href: t.latest ? `/b/${t.slug}/opnames/${t.latest}` : `/b/${t.slug}/opnames`, band: true,
+      // The tile opens the newest recording; one of an evening with an appointment opens that evening's page
+      // on Erna (K27 step 2), the take marked on the strip, so one more tap plays it. Opnames has the rest.
+      const avond = t.latest && t.event ? `Nieuw: de avond van ${t.day ? new Date(t.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : 'laatst'}` : '';
+      return T({ id: 'tTakes', title: 'Nieuw om te horen', value: avond || (t.count === 1 ? '1 nieuwe opname' : t.count + ' nieuwe opnames'),
+        lines: avond ? [t.count === 1 ? '1 nieuwe opname' : t.count + ' nieuwe opnames', ...(t.titles ?? []).slice(0, 1)] : (t.titles ?? []).slice(0, 2),
+        href: t.latest && t.event ? `/b/${t.slug}/afspraak/${t.event}?fase=erna&take=${t.latest}` : t.latest ? `/b/${t.slug}/opnames/${t.latest}` : `/b/${t.slug}/opnames`, band: true,
         more: t.count > 1 ? { href: `/b/${t.slug}/opnames`, label: 'Alle opnames' } : undefined });
     }
     case 'missed': {

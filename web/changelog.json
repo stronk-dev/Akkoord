@@ -1,5 +1,37 @@
 [
   {
+    "id": "2026-12-20-geweest-avondstrook",
+    "date": "2026-12-20",
+    "title": "Geweest in de Agenda, elke avond als strook",
+    "items": [
+      "Agenda → Geweest toont elke voorbije repetitie, optreden en jam per maand, ook zonder opname, met wat er gespeeld is, de kosten, opnames en foto’s. Zoeken en filters werken daar; Avond vastleggen staat erboven.",
+      "Tik op een avond en je komt op zijn afspraak, bij Erna. Met een opname zie je hem als strook: de nummers als blokken, het praten gearceerd. Tik op een blok om dat nummer te horen.",
+      "Een studiodag is nu een afspraak, naast repetitie en optreden: plan wie er komt, de kosten en een invaller. Erna staan de mixen en stems van die dag bij elkaar.",
+      "Geen opname? Zet Gespeeld met één tik op Zoals de setlijst en haal weg wat jullie oversloegen.",
+      "Afronden staat op één plek: onder de avond, met wat er gespeeld is en de kosten erbij. Opnames is nu per liedje; de pagina Sessies is weg en oude links komen bij Geweest uit."
+    ]
+  },
+  {
+    "id": "2026-12-20-bevestigen-klopt-nog",
+    "date": "2026-12-20",
+    "title": "Bevestigen en Klopt nog in beeld",
+    "items": [
+      "In Komend staat bij een voorstel of optie meteen Bevestigen; een bevestigde datum zegt door wie. In Maand staat Nog te bevestigen onder de maand.",
+      "Bovenaan Komend staat altijd Alles klopt nog, en bij elk antwoord Klopt nog: zo blijft je antwoord van weken geleden gewoon meetellen.",
+      "In Maand heet Mijn rooster bevestigen nu ook Alles klopt nog: het doet hetzelfde."
+    ]
+  },
+  {
+    "id": "2026-12-20-opnames-per-liedje",
+    "date": "2026-12-20",
+    "title": "Opnames per liedje, met een groeilijn",
+    "items": [
+      "Opnames opent nu per liedje: elke take is een stip op de groeilijn van zijn liedje, met de vorm van wat het was (repetitie, optreden, studio, idee, thuis of les). Zoek bijvoorbeeld op zomerregen okt om de takes van die maand te vinden.",
+      "Bij Toevoegen kies je eerst wat het is. Ideeën zonder liedje staan bovenaan: zet ze met één tik bij een liedje, of stel ze voor als nieuw liedje.",
+      "Eindigt een take te vroeg? Kies Knip aanpassen bij de take, schuif het begin of eind en tik Klaar. Reacties en beoordelingen blijven staan."
+    ]
+  },
+  {
     "id": "2026-12-20-bezetting-rollen",
     "date": "2026-12-20",
     "title": "Partijen kies je uit de rollen van je band",

@@ -247,3 +247,26 @@ func (s *Store) roomGap(ctx context.Context, ws int64, e Event) (string, error) 
 		return "place", nil
 	}
 }
+
+// LastEvening: the band's most recent confirmed appointment before today, for
+// the Spoor's Terugluisteren station of a band that does not record (K27).
+type LastEvening struct {
+	ID   int64
+	Day  string
+	Kind string
+}
+
+// LastEveningOf returns the band's last confirmed appointment before today,
+// or nil when there is none.
+func (s *Store) LastEveningOf(ctx context.Context, ws int64, today string) (*LastEvening, error) {
+	var e LastEvening
+	err := s.DB.QueryRowContext(ctx, `SELECT id, day, kind FROM events WHERE workspace_id=? AND day<? AND state='bevestigd'
+ ORDER BY day DESC, CASE part WHEN 'middag' THEN 0 ELSE 1 END DESC, id DESC LIMIT 1`, ws, today).Scan(&e.ID, &e.Day, &e.Kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &e, nil
+}

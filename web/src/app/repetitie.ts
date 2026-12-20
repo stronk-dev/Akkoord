@@ -1,3 +1,4 @@
+import { afspraakPath } from './afspraakpure.ts';
 import { reviewRehearsal } from './rehearsallog.ts';
 import { goneCopy, goneLine } from './goneinfo.ts';
 import { prepChecks } from './moments.ts';
@@ -168,7 +169,7 @@ function bouncedHtml() {
     const ns = g.notes?.[it.id] ?? [], key = `b${g.source.id}-${it.id}`;
     return `<div class="rbitem" data-src="${g.source.id}" data-id="${esc(it.id)}">
       <div class="rbhead"><span class="rbt"><b>${esc(title(it))}</b>${it.section ? ` · ${esc(it.section)}` : ''}</span>
-      <span class="small rback">terug: die repetitie ging niet door</span> <span class="small">van <a href="/repetitie/${g.source.id}">${esc(shortDay(g.source.day))}</a></span>
+      <span class="small rback">terug: die repetitie ging niet door</span> <span class="small">van <a href="${afspraakPath(g.source.id, 'erna')}">${esc(shortDay(g.source.day))}</a></span>
       <button class="sm" data-a="takeback" data-src="${g.source.id}" data-id="${esc(it.id)}">${icon('plus')} Op deze agenda</button></div>
       ${ns.length ? `<details class="rprev" data-id="${esc(key)}"><summary>Notities · ${count(ns.length, 'notitie', 'notities')}</summary>
         <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
@@ -204,7 +205,7 @@ function prevHtml() {
   const p = ag!.prev;
   if (!p?.items) return '';
   const bits = [`${p.done} van ${p.items} gedaan`, p.moved ? `${p.moved} doorgeschoven` : '', p.notes ? count(p.notes, 'notitie', 'notities') : ''].filter(Boolean);
-  return `<p class="small rprevline" id="rPrev">Vorige keer, <a href="/repetitie/${p.event.id}">${esc(shortDay(p.event.day))}</a>: ${bits.join(' · ')}</p>`;
+  return `<p class="small rprevline" id="rPrev">Vorige keer, <a href="${afspraakPath(p.event.id, 'erna')}">${esc(shortDay(p.event.day))}</a>: ${bits.join(' · ')}</p>`;
 }
 function promoteForm(it: Item, n: Note) {
   const secs = sectionNames(bodies.get(it.song!) ?? '');

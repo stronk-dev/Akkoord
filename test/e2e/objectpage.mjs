@@ -106,9 +106,9 @@ try {
     check(await A.until(`const s=(()=>{${scrolled}})();return s.min&&!s.sub&&s.top>=0&&s.top<4`), `${w}: session: on scroll the header stays as one title row`, await A.ev(scrolled));
     await A.ev(`document.querySelector('#vRec .recm').scrollTop=0`);
     check(await A.until(`return !document.querySelector('.view.active .objhead').classList.contains('min')`), `${w}: session: back at the top the meta line returns`);
-    // Opened directly (no app page behind it): back goes to Sessies.
+    // Opened directly (no app page behind it): back goes to the evening's page (K27 step 2), or Geweest for a loose night (K27, 20 Dec).
     await A.click('.view.active .objhead .objback');
-    check(await A.until(`return location.pathname.endsWith('/sessies')&&getComputedStyle(document.querySelector('header.top')).display!=='none'`), `${w}: session: back (opened directly) goes to Sessies, with the top bar again`);
+    check(await A.until(`return /\\/afspraak\\/\\d+$/.test(location.pathname)?!!document.querySelector('#vAfspraak.active'):/\\/(opnames|agenda\\/geweest)$/.test(location.pathname)&&getComputedStyle(document.querySelector('header.top')).display!=='none'`), `${w}: session: back (opened directly) goes to the evening's page (or Geweest with the top bar again)`, await A.ev(`return [location.pathname+location.search,getComputedStyle(document.querySelector('header.top')).display]`));
 
     // ---- a take: header, player, Op mijn werklijst, back to where you came from ----
     await A.go(`/opnames/sessie/${demo.night}`);
@@ -245,7 +245,7 @@ try {
     check(await A.until(`return (await (await fetch('/api/practice')).json()).work.some(x=>x.song===${demo.song})`), '1440: Werklijst on the song row puts the song on my werklijst');
   }
   await A.go(`/opnames/sessie/${demo.night}`);
-  check(await A.until(`return !!document.querySelector('#vRec.active #rnHead .rnhead')?.checkVisibility()&&!!document.querySelector('.sessBack')?.checkVisibility()`, 9000), '1440: the session keeps its own header and Sessies link');
+  check(await A.until(`return !!document.querySelector('#vRec.active #rnHead .rnhead')?.checkVisibility()&&!!document.querySelector('.sessBack')?.checkVisibility()`, 9000), '1440: the session keeps its own header and its back link');
   results['session-1440'] = await measure(A);
   await shot(A, 'session-1440');
   await A.go(`/liedjes/${demo.song}`);

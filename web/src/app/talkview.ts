@@ -811,7 +811,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   mededeling: n => `<b>Mededeling</b> van ${esc(n.by || 'een bandlid')} in ${esc(n.conv_title || 'een kanaal')}`,
   reply: n => `<b>${esc(n.by)}</b> antwoordde je in ${esc(n.conv_title || 'een gesprek')}`,
   dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || 'Iemand')}</b>${band ? ` · ${esc(band)}` : ''} stuurde je ${(n.count ?? 1) > 1 ? `${n.count} berichten` : 'een bericht'}` },
-  event: n => `<b>${n.event_kind === 'optreden' ? 'Het optreden' : n.event_kind === 'repetitie' ? 'De repetitie' : 'De afspraak'} van ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}${n.by ? ` door ${esc(n.by)}` : ''}`,
+  event: n => `<b>${n.event_kind === 'optreden' ? 'Het optreden' : n.event_kind === 'repetitie' ? 'De repetitie' : n.event_kind === 'studio' ? 'De studiodag' : 'De afspraak'} van ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}${n.by ? ` door ${esc(n.by)}` : ''}`,
   share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} deelde iets in ${esc(n.space_name || n.conv_title || 'een ruimte')}`,
   connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? 'is nu met jullie verbonden' : n.state === 'declined' ? 'wil (nu) geen contact' : 'wil contact met jullie band'}`,
   space: n => `<b>${esc(n.band)}</b> doet mee in ${esc(n.space_name || 'een ruimte')}`,

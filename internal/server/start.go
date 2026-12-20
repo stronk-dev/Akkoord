@@ -1244,6 +1244,9 @@ type startNewTakes struct {
 	Count  int      `json:"count"`
 	Titles []string `json:"titles"`
 	Latest int64    `json:"latest,omitempty"`
+	// The latest one's evening (K27 step 2): the tile opens its date page on Erna, the take marked on the strip.
+	Event int64  `json:"event,omitempty"`
+	Day   string `json:"day,omitempty"`
 }
 
 // startUnread adds a band's unread recordings to Nieuw om te horen, through
@@ -1266,6 +1269,9 @@ func (s *server) startUnread(r *http.Request, b store.MyBand, out *startOut) {
 	for _, u := range unread.Latest {
 		if out.NewTakes.Latest == 0 {
 			out.NewTakes.Latest = u.ID
+			if b.Tier == store.TierLid || b.Tier == store.TierInvaller {
+				out.NewTakes.Event, out.NewTakes.Day = u.Event, u.Day
+			}
 		}
 		if b.Tier == store.TierAanhang {
 			continue // aanhang's start page names no songs (UX §4ad)

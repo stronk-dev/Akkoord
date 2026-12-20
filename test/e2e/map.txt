@@ -396,6 +396,17 @@ internal/server/tracks.go       recchanges partijen
 web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview samples versions widescreen
 web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen judge walkthrough procview
 web/src/app/tracks.ts           tracks recordings songrecs nightpage versions partijen
+web/src/app/growth.ts           recordings judge nightpage reach
+web/src/app/recsongs.ts         recordings judge nightpage reach
+web/src/app/knip.ts             recordings
+internal/server/recut.go        recordings
+# K27 step 2: Momenten, the avondstrook on Erna, one Afronden, Sessies gone.
+web/src/app/strook.ts           nightpage afspraak sessies reach
+web/src/app/strook.test.ts      NONE
+internal/server/strook.go       nightpage reach
+internal/server/strook_test.go  NONE
+internal/store/strook.go        nightpage reach
+web/src/app/reclib.ts           sessies sessionpage recordings reach
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
 web/src/app/nowplaying.ts       player playerfull recordings songrecs played partijen
 # Derived private audio, also exercised without a parts worker by jobs.
@@ -1377,3 +1388,15 @@ internal/store/announce.go       overleg notify reach
 internal/server/announce.go      overleg notify reach
 web/src/app/talkmute.ts          overleg ik
 internal/db/migrations/0139_announcements.sql overleg notify
+# K27 (20 Dec): Agenda → Geweest, a studio day as an appointment, Gespeeld zoals de setlijst,
+# Bevestigen and Klopt nog in sight on Komend and Maand
+internal/db/migrations/0142_event_studio.sql afspraak sessies tracks played reach
+web/src/app/sessies.ts           sessies followset afspraak reach
+web/src/app/tiers.ts             afspraak sessies phonebar reach
+web/src/app/planner.ts           afspraak
+web/src/app/played.ts            afspraak played
+web/src/app/sessionpage.ts       sessionpage nightpage sessies afspraak
+web/src/app/goneinfo.ts          gone
+internal/store/prep.go           reach
+internal/server/startloop.go     reach
+internal/store/planner.go        afspraak

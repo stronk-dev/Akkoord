@@ -247,7 +247,7 @@ func (s *Store) searchSetlists(ctx context.Context, ws int64, m Member, q string
 	return out, rows.Err()
 }
 
-var eventKindNL = map[string]string{"repetitie": "Repetitie", "optreden": "Optreden"}
+var eventKindNL = map[string]string{"repetitie": "Repetitie", "optreden": "Optreden", "studio": "Studiodag"}
 
 func (s *Store) searchEvents(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
 	like := likeArg(q)

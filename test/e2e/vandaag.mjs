@@ -112,7 +112,7 @@ try {
   // Snel holds actions, never a place the navigation in view already has (U83, D4/D5).
   const snel = () => B.ev(`return [...document.querySelectorAll('#wSnel [data-q]')].filter(b=>b.getClientRects().length).map(b=>b.dataset.q)`);
   const bar = () => B.ev(`return [...document.querySelectorAll('nav.rail a[href]')].filter(a=>a.getClientRects().length).map(a=>a.getAttribute('href').replace(/^\\/b\\/[^/]+/,''))`);
-  check(JSON.stringify(await snel()) === '["record"]', 'lid (1440): Snel keeps only Opnemen; the rail has Agenda and Oefenen', await snel());
+  check(JSON.stringify(await snel()) === '["record","night"]', 'lid (1440): Snel keeps only actions (Opnemen, Avond vastleggen); the rail has Agenda and Oefenen', await snel());
   await B.size(390, 844); await sleep(400);
   const s390 = await snel(), b390 = await bar(), hrefs = await B.ev(`return Object.fromEntries([...document.querySelectorAll('#wSnel [data-q]')].map(b=>[b.dataset.q,b.getAttribute('href')]))`);
   check(s390.includes('record') && s390.every(q => q === 'record' || !b390.includes(hrefs[q])), 'lid (390): Snel has Opnemen and nothing the phone bar holds', { s390, b390 });

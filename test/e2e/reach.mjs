@@ -448,7 +448,19 @@ async function fixture() {
   // Ten seconds of quiet so notices and live pushes settle.
   await sleep(500);
   // A published take of Zomerregen (the take page's own journeys, U90).
-  const take = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen)?.id ?? 0;
+  const takeRec = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen);
+  const take = takeRec?.id ?? 0;
+  // K27: "that take from October": the month of the fixture's take, as a member would type it.
+  const takeMonth = takeRec?.day ? ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][+takeRec.day.slice(5, 7) - 1] : '';
+  // K27: an idea without a song, Jules's own (a phone memo), for Nog zonder liedje.
+  sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, size, received, state, visibility, ext, mime, kind, origin, duration)
+    VALUES (${ws}, ${id('Jules')}, 'Riffje', '${day(-1)}', 1000, 1000, 'draft', 'private', 'mp3', 'audio/mpeg', 'home', 'idee', 20)`);
+  const idea = +sql(`SELECT id FROM recordings WHERE name='Riffje' AND workspace_id=${ws} LIMIT 1`) || 0;
+  // K27: a studio day is an appointment (20 Dec): last week's, with a mix and a stem of Zomerregen shared with the band.
+  const studio = await must(S, 'POST', '/api/planner/events', { day: day(-12), part: 'middag', kind: 'studio', state: 'bevestigd', place: 'Studio Noord' });
+  for (const [name, kind, label] of [['Zomerregen mix 1', 'session', ''], ['Zomerregen bas', 'stem', 'bas']])
+    sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, event_id, size, received, state, visibility, ext, mime, kind, origin, duration, song_id, stem_label)
+      VALUES (${ws}, ${id('Sanne')}, '${name}', '${day(-12)}', 'middag', ${studio.id}, 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', '${kind}', 'studio', 180, ${demo.ids.zomerregen}, '${label}')`);
   // One take is for the aanhang, so "is there anything new to hear?" has an answer for Joris.
   if (take) await must(S, 'PUT', `/api/recordings/${take}/aanhang`, { on: true });
   const joris = ((await call(people.Joris, 'GET', '/api/recordings')).j ?? []).map(r => r.id);
@@ -457,7 +469,7 @@ async function fixture() {
   const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
   // Podium remembers Bladeren per device (J40a): a journey that chooses it starts from off.
   const stageFresh = async () => { await people.Jules.ev(`localStorage.removeItem('akkoord.stage.auto')`) };
-  return { demo, slug, lesbrief, code, ws, bo, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown, stageFresh };
+  return { demo, slug, lesbrief, code, ws, bo, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, studio: studio.id, sheetShown, stageFresh };
 }
 
 // ---------------------------------------------------------------------------

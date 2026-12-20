@@ -320,6 +320,8 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	if len(f.full) > 0 {
 		add("quick", uCalm, 99, map[string]any{"buttons": []map[string]string{
 			{"id": "record", "label": "Opnemen", "icon": "mic", "href": "/opnames?microfoon=1"},
+			// An evening the planner did not have, such as a jam (K27 step 2): opens Avond vastleggen in Momenten.
+			{"id": "night", "label": "Avond vastleggen", "icon": "plus", "href": "/opnames?tab=momenten&vastleggen=1"},
 			{"id": "availability", "label": "Beschikbaarheid", "icon": "calendar", "href": "/planner"},
 			{"id": "practise", "label": "Oefenen", "icon": "repeat", "href": "/oefenen"},
 		}})

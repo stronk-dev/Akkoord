@@ -98,8 +98,9 @@ try {
   await a.click('#inspX');
   check(await b.until("return insp.hidden && !location.search"),'closing day shares the month again');
   await nav(a,'/repetitie/'+event.id);
-  const rehearsal='/opnames/sessie/n2026-12-17_avond_'+event.id;
-  check(await at(b,rehearsal)&&await b.until("return location.search==='?deel=agenda'"),'legacy rehearsal opens its canonical agenda');
+  // K27 (20 Dec): /repetitie/{id} is the date page; it travels as the rehearsal view.
+  const rehearsal='/afspraak/'+event.id;
+  check(await at(b,rehearsal)&&await b.until("return !!document.querySelector('#vAfspraak.active')"),'legacy rehearsal opens its date page');
   await nav(b,'/grepen');
   check(await status(b,'Weer volgen'),'local visit pauses one device');
   await action(a,'Privé kijken');await nav(a,'/band/leden');await sleep(330);
@@ -162,8 +163,9 @@ try {
   const set=await add(a,'/api/setlists',{name:'Op het water',items:[{song:first.id},{song:song.id,transpose:3,capo:1}]});
   await nav(a,'/liedjes/'+first.id);
   check(await at(b,'/liedjes/'+first.id)&&await b.until("return src.value.includes('De steiger')"),'opens the band sheet');
+  // Sessies is Agenda → Geweest (K27, 20 Dec): the old link lands there for both.
   await nav(a,'/sessies');
-  check(await at(b,'/sessies'),'shared session directory');
+  check(await at(a,'/agenda/geweest')&&await at(b,'/agenda/geweest')&&await b.until("return !!document.querySelector('#vAgenda.active #gw')"),'shared session directory: /sessies follows to Geweest');
   await nav(a,'/liedjes');
   check(await at(b,'/liedjes/'+first.id)&&await b.until("return vSongs.matches('.active.has-song') && pages.offsetWidth>0 && sTitle.textContent.includes('De steiger')"),'returning to Liedjes opens the visible sheet without another selection');
   await a.click('#sInfo');

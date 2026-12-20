@@ -87,7 +87,7 @@ export function momentWords(c: MomentCard): Words {
       const event = eventPath(c.day,c.event);
       const room = `/band/pot?dag=${c.day}&start=${encodeURIComponent(c.start || '')}&event=${c.event}#potRooms`;
       const tip = (title:string,why:string,label:string,to=event,icon='calendar'):Words=>({
-        icon,kicker:`${c.event_kind==='optreden'?'Optreden':'Repetitie'} · ${day(c.day!)}`,title,why,actions:[{label,to,pri:true,icon}]
+        icon,kicker:`${c.event_kind==='optreden'?'Optreden':c.event_kind==='studio'?'Studiodag':'Repetitie'} · ${day(c.day!)}`,title,why,actions:[{label,to,pri:true,icon}]
       });
       switch(c.check){
         case 'open': return tip(`${c.name} · ${c.label}`,`Wie speelt deze partij op ${when}? Er is nog niemand ingedeeld.`,'Partij bekijken',event,'users');

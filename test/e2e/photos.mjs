@@ -139,13 +139,10 @@ try {
   check(await B.until(`return !document.querySelector('dialog.mlb')?.open`), 'Esc closes the lightbox');
 
   // ----- the cover in the library, the aanhang switch -----
-  await B.go('/opnames');
-  check(await B.until(`const c=document.querySelector('#rList .rl-sh[data-key="${NIGHT}"] .mchip-c img');return c&&${mre(solo.id, 't')}.test(c.src)`, 8000), 'library row: the session shows its cover thumbnail (the first landscape photo)',
-    await B.ev(`return document.querySelector('#rList .rl-sh')?.outerHTML.slice(0,600)`));
-  check(await B.ev(`return document.querySelector('#rList .rl-sh[data-key="${NIGHT}"] .mchip-c').textContent.trim()==='${nFiles - 1}'`), 'library row: and its count');
-  await B.click('#rLib [data-view=grid]');
-  check(await B.until(`const c=document.querySelector('#rList .rl-card[data-key="${NIGHT}"] [data-cover] img');return c&&${mre(solo.id, 't')}.test(c.src)`, 8000), 'library grid: the card\'s cover slot shows the cover');
-  await B.click('#rLib [data-view=rows]');
+  // K27 (20 Dec): the evenings are in Agenda → Geweest; the night's row says what was captured, its photos included.
+  await B.go('/agenda/geweest');
+  check(await B.until(`const r=[...document.querySelectorAll('#snPast a.snLine')].find(a=>a.getAttribute('href').includes('${NIGHT}'));return !!r&&/\\d+ (foto|video)/.test(r.textContent)`, 8000), 'Geweest row: the night says its photos',
+    await B.ev(`return document.querySelector('#snPast')?.textContent.slice(0,600)`));
   await A.go(`/opnames/album/${NIGHT}`);
   check(await A.until(`return ${bare}==='/opnames/album/${NIGHT}'&&document.querySelectorAll('#rMain .malb .mgrid .mtile').length>=${nFiles - 1}`), 'the album page of the night');
   await A.ev(`const i=document.querySelector('#rMain .maanh input');i.checked=true;i.dispatchEvent(new Event('change',{bubbles:true}))`);
@@ -272,6 +269,9 @@ try {
   await A.go('/opnames');
   await A.click('#rNew');
   await A.until(`return document.querySelector('#rForm [data-a=record]')`);
+  // K27: Toevoegen asks "Wat is het?" first; a rehearsal is an evening.
+  await A.click('#rForm [data-origin=avond]');
+  await A.until(`return document.querySelector('#rForm [name=name]')&&document.querySelector('#rForm [data-a=record]')`);
   await A.ev(`document.querySelector('#rForm [name=name]').value='Avondopname'`);
   await A.send('Runtime.evaluate', { expression: `document.querySelector('#rForm [data-a=record]').click()`, userGesture: true });
   await A.until("return !!document.querySelector('#micStart:enabled')");

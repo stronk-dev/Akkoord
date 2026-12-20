@@ -273,8 +273,8 @@ func (q eventReq) event() (store.Event, string) {
 	if !validDay(q.Day) || !validPart(q.Part) {
 		return store.Event{}, "bad day or part"
 	}
-	if q.Kind != "repetitie" && q.Kind != "optreden" {
-		return store.Event{}, "kind must be repetitie or optreden"
+	if q.Kind != "repetitie" && q.Kind != "optreden" && q.Kind != "studio" {
+		return store.Event{}, "kind must be repetitie, optreden or studio"
 	}
 	if q.Start != "" && !startRe.MatchString(q.Start) {
 		return store.Event{}, "start must be HH:MM"
@@ -664,7 +664,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(ics(ws.Name, r.Host, evs, time.Now())))
 }
 
-var kindName = map[string]string{"repetitie": "Repetitie", "optreden": "Optreden"}
+var kindName = map[string]string{"repetitie": "Repetitie", "optreden": "Optreden", "studio": "Studiodag"}
 
 // icsText escapes a TEXT value (RFC 5545 §3.3.11).
 func icsText(s string) string {

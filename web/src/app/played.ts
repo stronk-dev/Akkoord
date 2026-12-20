@@ -3,6 +3,7 @@
 // suggestions. The log itself is a list of frozen snapshots (server side);
 // the pure logic lives in playlog.ts and sethints.ts.
 
+import { afspraakPath } from './afspraakpure.ts';
 import { fmtSteps } from '../song/chord.ts';
 import { $, esc, api, app, toast, arm, modal, on, inspector, closeInspector, full } from './core.ts';
 import { icon } from './icons.ts';
@@ -16,7 +17,7 @@ export interface BandSong extends SongLite { artist: string; key: string }
 export interface SetLike { id: number; name: string; date: string; place: string; items: { song?: number; version?: number; break?: boolean; transpose?: number; capo?: number }[] }
 export interface EventLike { id: number; day: string; kind: Kind; place: string; setlist?: number }
 
-export const KIND_NL: Record<Kind, string> = { optreden: 'Optreden', repetitie: 'Repetitie' };
+export const KIND_NL: Record<Kind, string> = { optreden: 'Optreden', repetitie: 'Repetitie', studio: 'Studiodag' };
 export const today = () => isoLocal(new Date());
 export const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) =>
   d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', o) : '';
@@ -150,7 +151,10 @@ function drawForm() {
       <span class="pft">${r.take ? `<a href="/opnames/${r.take}">${esc(r.title || 'Naamloos')}</a>` : r.song ? `<a href="/liedjes/${r.song}">${esc(r.title || 'Naamloos')}</a>` : esc(r.title)}${r.song ? '' : ' <span class="pfbadge">los nummer</span>'}${trOf(r) ? ` <span class="small">${esc(trOf(r))}</span>` : ''}${r.song ? '' : `<button type="button" class="pfadopt" data-a="adopt" data-tip="Een liedje van de band maken (status uitzoeken)">${icon('plus')} Maak er een liedje van</button>`}</span>
       <span class="pfact"><button type="button" class="sm" data-a="detail" aria-label="Details van ${i + 1}. ${esc(r.title)}" data-tip="Bandnotitie, energie en overgang">${icon('pencil')}</button><button type="button" class="sm" data-a="up" aria-label="Omhoog"${i ? '' : ' disabled'}>${icon('up')}</button><button type="button" class="sm" data-a="dn" aria-label="Omlaag"${i < d.rows.length - 1 ? '' : ' disabled'}>${icon('down')}</button><button type="button" class="sm" data-a="rm" aria-label="${esc(r.title)} weghalen" data-tip="Niet gespeeld">${icon('x')}</button></span>
       ${r.performance ? `<div class="pfObservation">${esc(performanceText(r, d.rows[i+1]))}</div>` : ''}</li>`).join('')}</ol>
-    ${d.rows.length ? '' : `<p class="small pfempty">Nog geen liedjes.${notPlayed.length ? ' Tik + bij wat jullie van de setlijst speelden, of zoek hieronder.' : ' Zoek hieronder een liedje of typ een titel.'}</p>`}
+    ${d.rows.length ? '' : notPlayed.length
+      // K27 (journey C): without a recording, the set as played in one tap; then take out what was skipped.
+      ? `<div class="pfasset"><button type="button" class="pri" data-a="asset">${icon('list')} Zoals de setlijst</button><span class="small">Alle ${notPlayed.length} liedjes van de setlijst als gespeeld; haal daarna weg wat niet gespeeld is.</span></div>`
+      : `<p class="small pfempty">Nog geen liedjes. Zoek hieronder een liedje of typ een titel.</p>`}
     ${notPlayed.length ? `<ul class="pfitems pfnot" aria-label="Niet gespeeld van de setlijst">${notPlayed.map(p => `<li data-song="${p.song}" data-plan="${d.plan.indexOf(p)}"><span class="pft">${esc(p.title)}</span><span class="small">niet gespeeld</span><button type="button" class="sm" data-a="addplan" aria-label="${esc(p.title)} toch gespeeld" data-tip="Toch gespeeld">${icon('plus')}</button></li>`).join('')}</ul>` : ''}
     <div class="pfadd"><input id="pfAdd" autocomplete="off" maxlength="120" placeholder="Liedje toevoegen: zoek of typ een titel" aria-label="Liedje toevoegen" aria-controls="pfSug" aria-autocomplete="list"><div id="pfSug" class="pfsug" role="listbox" hidden></div></div>
     <textarea name="note" maxlength="1000" rows="2" placeholder="Notitie, bv. geluid was matig" aria-label="Notitie">${esc(d.note)}</textarea>
@@ -309,6 +313,10 @@ async function formClick(e: MouseEvent) {
     case 'rm':
       if (!await replaceRows(d, d.rows.filter((_, n) => n !== i))) return;
       drawForm(); if (live(d)) persist(); break;
+    case 'asset':
+      d.rows = d.plan.map(p => ({ ...p }));
+      drawForm(); document.querySelector<HTMLElement>('#pfItems li')?.focus();
+      if (live(d)) persist(); break;
     case 'addplan': {
       const p = d.plan[+b.closest<HTMLElement>('[data-plan]')!.dataset.plan!];
       if (p) addRow({ ...p }); break;
@@ -432,6 +440,22 @@ async function save() {
   toast(`${KIND_NL[d.kind]} vastgelegd: ${d.rows.length} liedje${d.rows.length === 1 ? '' : 's'} gespeeld.`, 5000, 'nod');
 }
 
+/** Gespeeld zoals de setlijst (K27, journey C): an appointment without a recording logs its set as played in
+ *  one tap, from Afronden on its Erna; Gespeeld bijwerken then takes out what was skipped. */
+export async function playedAsSet(event: EventLike): Promise<boolean> {
+  if (!event.setlist) return false;
+  const [set, all] = await Promise.all([api<SetLike>('GET', `/api/setlists/${event.setlist}`, undefined, true), bandSongs()]);
+  if (!set.ok) { toast('De setlijst is niet bereikbaar.', 4000, 'shake'); return false }
+  const ids = new Set(all.map(s => s.id));
+  const items = (set.j.items ?? []).flatMap(it => it.song && ids.has(it.song) ? [{ song: it.song, transpose: it.transpose ?? 0, capo: it.capo ?? null, ...(it.version ? { version: it.version } : {}) }] : []);
+  if (!items.length) { toast('De setlijst heeft nog geen liedjes.', 4000); return false }
+  const r = await api<Played>('POST', '/api/played', { day: event.day, kind: event.kind, place: event.place ?? '', note: '', setlist: event.setlist, event: event.id, reviewed_performance: true, items });
+  if (!r.ok) { toast('Vastleggen lukte niet.', 5000, 'shake'); return false }
+  log = null; changed();
+  toast(`Gespeeld: ${items.length} liedje${items.length === 1 ? '' : 's'} zoals de setlijst. Haal weg wat niet gespeeld is met Gespeeld bijwerken.`, 6000, 'nod');
+  return true;
+}
+
 // ---------- per song (song's Meer panel) ----------
 /** Fill `el` with the song's played history. */
 export async function playedInto(el: HTMLElement, id: number) {
@@ -441,7 +465,7 @@ export async function playedInto(el: HTMLElement, id: number) {
   el.innerHTML = `<h3>Gespeeld</h3>` + (total ? `
     <p class="pfcount"><b>${total}× gespeeld</b> <span class="small">${[h.gigs ? `${h.gigs}× live` : '', h.rehearsals ? `${h.rehearsals}× op repetitie` : ''].filter(Boolean).join(', ')}</span></p>
     <p class="small">Laatst: ${esc([fmtDay(h.last!.day), h.last!.place].filter(Boolean).join(', '))}${h.lastGig && h.lastGig !== h.last ? ` · laatste optreden ${esc(fmtDay(h.lastGig.day))}` : ''}</p>
-    <details class="pfocc"><summary>Alle keren</summary><ul>${h.occurrences.map(o => `<li>${o.event?`<a href="/repetitie/${o.event}?deel=gespeeld">${esc(fmtDay(o.day))}</a>`:`<span>${esc(fmtDay(o.day))}</span>`} <span class="small">${esc([KIND_NL[o.kind], o.place, o.setlist_name].filter(Boolean).join(' · '))}</span>${o.details.map(s => `<div class="pfObservation">${esc(s)}</div>`).join('')}</li>`).join('')}</ul></details>`
+    <details class="pfocc"><summary>Alle keren</summary><ul>${h.occurrences.map(o => `<li>${o.event?`<a href="${afspraakPath(o.event, 'erna')}#afronden">${esc(fmtDay(o.day))}</a>`:`<span>${esc(fmtDay(o.day))}</span>`} <span class="small">${esc([KIND_NL[o.kind], o.place, o.setlist_name].filter(Boolean).join(' · '))}</span>${o.details.map(s => `<div class="pfObservation">${esc(s)}</div>`).join('')}</li>`).join('')}</ul></details>`
     : '<p class="small">Nog niet gespeeld. Leg de nummers vast via Sessies of Setlijsten.</p>') +
     `<p><button class="sm" data-stats>Statistiek van de band</button></p>`;
   el.querySelector<HTMLElement>('[data-stats]')!.onclick = e => { e.stopPropagation(); closeInspector(); goStats() };
@@ -539,6 +563,7 @@ const CSS = `
 .pfadopt{display:flex;align-items:center;gap:3px;border:0;background:none;padding:0;min-height:24px!important;font-size:12px;color:var(--acc);cursor:pointer}.pfadopt .ic{width:13px;height:13px}
 .pfadopt:hover{text-decoration:underline}
 .pfempty{margin:0}
+.pfasset{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.pfasset .small{flex:1 1 200px}
 .pfadd{position:relative}.pfadd input{width:100%}
 .pfsug{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 2px);display:grid;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .pfsug button{color:var(--ink);justify-content:flex-start;text-align:left;border:0;background:none;min-height:34px;padding:0 8px;border-radius:7px;display:flex;align-items:center;gap:6px}

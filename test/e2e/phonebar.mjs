@@ -5,7 +5,7 @@
 //     conversation on top, the back button shows the channel list
 //     (/overleg/kanalen), and with nothing unread the tab lands there too;
 //   - the bottom bar by the loop (U85): lid and invaller Vandaag, Liedjes,
-//     Oefenen, Agenda, Overleg + Meer (Terugluisteren: Opnames, Sessies;
+//     Oefenen, Agenda, Overleg + Meer (Terugluisteren: Opnames;
 //     Scene; Band); aanhang Vandaag, Agenda, Opnames, Overleg, Scene and no
 //     Meer. Agenda opens Komend (what is next, its set, Kom je?) with Maand
 //     and Setlijsten one tap away, and is lit on /planner and /setlijsten;
@@ -76,9 +76,9 @@ try {
   check(JSON.stringify(lid) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']), 'lid 390: Vandaag, Liedjes, Oefenen, Agenda, Overleg, Meer', lid);
   check(await B.ev(`return [...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').every(a=>{const r=a.getBoundingClientRect();return r.width>=56&&r.height>=44&&r.right<=innerWidth+1&&a.scrollWidth<=a.clientWidth+1})`), 'lid 390: six slots fit, each at least 56×44, labels not cut');
   const lidMenu = await menuItems(B);
-  check(JSON.stringify(lidMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Sessies', 'Scene', 'Band']), 'lid 390: Meer has only Opnames, Sessies, Scene and Band (no Setlijsten, Grepen, Planner, Oefenen or Ik)', lidMenu);
+  check(JSON.stringify(lidMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Scene', 'Band']), 'lid 390: Meer has only Opnames, Scene and Band (Sessies lives in Opnames) (no Setlijsten, Grepen, Planner, Oefenen or Ik)', lidMenu);
   await B.click('#railMore');
-  check(await B.until(`return document.querySelector('[role=menu] .ctxh')?.textContent==='Terugluisteren'`), 'lid 390: Meer heads Opnames and Sessies with Terugluisteren');
+  check(await B.until(`return document.querySelector('[role=menu] .ctxh')?.textContent==='Terugluisteren'`), 'lid 390: Meer heads Opnames with Terugluisteren');
   await B.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.trim().startsWith('Opnames')).click()`);
   check(await B.until(`return location.pathname.endsWith('/opnames')&&document.getElementById('railMore').classList.contains('on')`), 'lid 390: Meer → Opnames in two taps, Meer lit');
   // Agenda: Komend first, Maand and Setlijsten one tap away; Agenda lit on all three.
@@ -151,7 +151,7 @@ try {
   check(await V.until(`return document.querySelector('nav.rail a[data-nav=overleg]').classList.contains('tkunread')`, 9000) && !(await V.ev(`return document.getElementById('railMore').classList.contains('unread')`)), 'invaller 390: unread chat shows on Overleg in the bar, not on Meer');
   check(await V.until(`const b=document.getElementById('gigBadge');return !b.hidden&&b.textContent==='1'`, 9000), 'invaller 390: Agenda counts the rehearsal waiting for her answer');
   const invMenu = await menuItems(V);
-  check(JSON.stringify(invMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Sessies', 'Scene', 'Band']), 'invaller 390: Meer has Opnames, Sessies, Scene and Band', invMenu);
+  check(JSON.stringify(invMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Scene', 'Band']), 'invaller 390: Meer has Opnames, Scene and Band', invMenu);
   await shot(V, 'invaller-bar-390');
   await V.size(1440, 900); await sleep(200);
   check(await V.ev(`return getComputedStyle(document.getElementById('learnBadge')).display==='none'`), 'invaller 1440: the rail stays as it was (no new badge)');
@@ -170,7 +170,7 @@ try {
   // ---- desktop: every tab in the rail, no Meer ----
   await B.size(1440, 900); await sleep(300);
   const desk = await bar(B);
-  check(!desk.includes('grepen') && ['vandaag', 'liedjes', 'setlijsten', 'oefenen', 'planner', 'sessies', 'opnames', 'overleg', 'scene', 'band', 'ik'].every(x => desk.includes(x)) && !desk.includes('meer') && !desk.includes('agenda'), 'lid 1440: the rail keeps every tab, no Meer, Agenda or Grepen (a tool of Oefenen)', desk);
+  check(!desk.includes('grepen') && ['vandaag', 'liedjes', 'setlijsten', 'oefenen', 'planner', 'opnames', 'overleg', 'scene', 'band', 'ik'].every(x => desk.includes(x)) && !desk.includes('meer') && !desk.includes('agenda'), 'lid 1440: the rail keeps every tab, no Meer, Agenda or Grepen (a tool of Oefenen)', desk);
   check(await B.until(`const b=document.getElementById('planBadge');return b.hidden`), 'lid 1440: no count on Agenda once Bram answered (changes by others never count)');
   await shot(B, 'rail-1440');
   finish();

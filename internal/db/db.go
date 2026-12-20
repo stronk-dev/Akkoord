@@ -313,6 +313,15 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_event_studio.sql") {
+		// A studio day is a third kind of appointment (K27).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"events", `'repetitie', 'optreden')`, `'repetitie', 'optreden', 'studio')`},
+			{"played", `'optreden', 'repetitie')`, `'optreden', 'repetitie', 'studio')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_learn_notices.sql") {
 		// Songs put on your Leerlijst (store/transitions.go, NotifyLearn).
 		if err := widenChecks(ctx, tx, [][3]string{

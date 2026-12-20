@@ -38,6 +38,59 @@ export const ownWorkKind = (k?: string) => k === 'home' || k === 'stem';
 /** May it leave the band (a shared space, …)? The server's mayShareTrack, for what the app offers. */
 export const mayLeave = (r: Kinded) => !isLoose(r) || (!otherArtists(r.kind) && !!r.own_work);
 
+/**
+ * Where a recording comes from (K27, migration 0131): a night (repetitie, optreden, jam, soundcheck), a studio day,
+ * an idea, a home take, a lesson (personal: never the band's) or the original (referentie). The kind above stays what
+ * the pipeline needs; the origin is what a musician means by "what is it?".
+ */
+export type Origin = '' | 'repetitie' | 'optreden' | 'jam' | 'soundcheck' | 'studio' | 'idee' | 'thuis' | 'les' | 'referentie';
+export const AVOND: Origin[] = ['repetitie', 'optreden', 'jam', 'soundcheck'];
+export const ORIGIN_NL: Record<string, string> = {
+  repetitie: 'Repetitie', optreden: 'Optreden', jam: 'Jam', soundcheck: 'Soundcheck', studio: 'Studio',
+  idee: 'Idee', thuis: 'Thuis', les: 'Les', referentie: 'Origineel', '': 'Opname',
+};
+/** The first question of Toevoegen: what is it? (an evening first asks which kind of evening). */
+export const ORIGIN_KINDS: { o: Origin | 'avond'; label: string; ic: string; tip: string }[] = [
+  { o: 'avond', label: 'Een avond', ic: 'calendar', tip: 'Repetitie, optreden, jam of soundcheck: één lange opname die je in nummers knipt.' },
+  { o: 'studio', label: 'Studio', ic: 'layers', tip: 'Een studiodag: mixen of losse sporen (stems) van een liedje.' },
+  { o: 'idee', label: 'Idee', ic: 'bulb', tip: 'Een riff of spraakmemo. Mag nog zonder liedje: dan staat hij bovenaan in Opnames.' },
+  { o: 'thuis', label: 'Thuis', ic: 'mic', tip: 'Thuis ingespeeld, alleen of tegen een backing track: hoort bij een liedje.' },
+  { o: 'les', label: 'Les', ic: 'user', tip: 'Van je docent of een les: alleen voor jou, nooit voor de band.' },
+  { o: 'referentie', label: 'Origineel', ic: 'note', tip: 'Het origineel of een referentie van de artiest: blijft binnen de band.' },
+];
+export const AVOND_TIP: Record<string, string> = {
+  repetitie: 'Een repetitie', optreden: 'Een optreden', jam: 'Een jam zonder plan', soundcheck: 'Een soundcheck',
+};
+/** The kind the pipeline needs for an origin (several files of a studio day are one stem group). */
+export function kindOfOrigin(o: Origin | 'avond', files = 1): Kind {
+  if (o === 'avond' || AVOND.includes(o as Origin)) return 'session';
+  if (o === 'referentie') return 'original';
+  if (o === 'studio' && files > 1) return 'stem';
+  return 'home';
+}
+/** A recording's origin, also for one stored before origins existed (the server backfills; this is the same rule). */
+export function originOf(r: Kinded & { origin?: string; event_kind?: string; song?: number }): Origin {
+  if (r.origin) return r.origin as Origin;
+  switch (r.kind) {
+    case 'home': return r.song ? 'thuis' : 'idee';
+    case 'stem': return 'studio';
+    case 'original': return 'referentie';
+    case 'backing': case 'karaoke': return '';
+    default: return r.event_kind === 'optreden' ? 'optreden' : 'repetitie';
+  }
+}
+/** "Wat is het?": one button per origin; avond: the kind of evening (pressed: chosen). */
+export function originPicker(sel: Origin | 'avond' | '', avond: Origin | ''): string {
+  const isAvond = sel === 'avond' || AVOND.includes(sel as Origin);
+  const main = ORIGIN_KINDS.map(k => {
+    const on = k.o === 'avond' ? isAvond : sel === k.o;
+    const kk = k.o === 'thuis' ? ' data-kind="home"' : k.o === 'referentie' ? ' data-kind="original"' : '';
+    return `<button type="button" class="sm" role="radio" data-origin="${k.o}"${kk} aria-checked="${on}" aria-pressed="${on}" data-tip="${esc(k.tip)}">${icon(k.ic)} ${esc(k.label)}</button>`;
+  }).join('');
+  const sub = isAvond ? `<div class="rkinds rk-avond" role="radiogroup" aria-label="Wat voor avond?">${AVOND.map(a => `<button type="button" class="sm" role="radio" data-origin="${a}" aria-checked="${avond === a}" aria-pressed="${avond === a}" data-tip="${esc(AVOND_TIP[a])}">${esc(ORIGIN_NL[a])}</button>`).join('')}</div>` : '';
+  return `<div class="rkinds" role="radiogroup" aria-label="Wat is het?">${main}</div>${sub}`;
+}
+
 export const RIGHTS_NOTE = 'Een nummer van een andere artiest blijft binnen de band, net als de tekst: het gaat nooit naar een gedeelde ruimte, een openbaar profiel of een andere band.';
 export const OWN_TIP = 'Eigen werk: de band maakte dit zelf (muziek en opname). Alleen eigen werk kan ooit buiten de band gedeeld worden.';
 
@@ -101,7 +154,7 @@ export function sporenHtml(t: Tracks, clock: (s: number) => string, playing: num
 }
 
 export const TRACKS_CSS = `
-.rkinds{display:flex;flex-wrap:wrap;gap:6px}.rkinds button[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,var(--card));font-weight:700}
+.rkinds{display:flex;flex-wrap:wrap;gap:6px}.rk-avond{margin-top:6px;padding-left:10px;border-left:3px solid var(--line)}.rkinds button[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,var(--card));font-weight:700}
 .rchip.rkind{display:inline-flex;align-items:center;gap:3px}.rchip.rkind .ic{width:12px;height:12px}
 .rchip.k-original,.rchip.k-backing,.rchip.k-karaoke{background:color-mix(in srgb,#7a5cff 16%,var(--card))}
 .rights{border-left:3px solid #7a5cff;padding:4px 10px;margin:6px 0}

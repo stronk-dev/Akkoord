@@ -39,8 +39,8 @@ import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 import { showToday } from './today.ts';
 import { showGone } from './gone.ts';
 import { bareObject, type GoneKind } from './goneinfo.ts';
-type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'sessies' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'gone';
-const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', sessies:'vSessies', repetitie:'vRec', afspraak:'vAfspraak', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed', gone: 'vGone' };
+type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'gone';
+const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie:'vRec', afspraak:'vAfspraak', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed', gone: 'vGone' };
 import { initSecurity } from './security.ts';
 import { initMail } from './mail.ts';
 import { initReclaims } from './reclaim.ts';
@@ -48,8 +48,9 @@ import { initTiers, tierView, showAgenda, showWait, moreTabs } from './tiers.ts'
 import { showAfscheid } from './lineup.ts';
 import { initRehearsal } from './repetitie.ts';
 import { initAfspraak, showAfspraak } from './afspraak.ts';
-import { initSessies, showSessies } from './sessies.ts';
-import { eventSession, initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
+import { initSessies, makeAppointment } from './sessies.ts';
+import { initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
+import { afspraakPath } from './afspraakpure.ts';
 import { initNeeds } from './needs.ts';
 import { initOverleg } from './overleg.ts';
 import { showSceneView, scenePath } from './sceneview.ts';
@@ -88,11 +89,14 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
   else if (/^\/oefenen\/?$/.test(p)) v = 'oefenen';
+  else if (/^\/opnames\/?$/.test(p) && new URLSearchParams(location.search).get('tab') === 'momenten') { history.replaceState(history.state, '', location.pathname.replace(/\/opnames\/?$/, '/agenda/geweest')); v = 'agenda' }
   else if ((m = /^\/opnames(?:\/(\d+)(\/bewerken)?)?\/?$/.exec(p))) { v = 'opnames'; id = m[1] ? +m[1] : null; edit = !!m[2] }
   else if ((m = /^\/opnames\/sessie\/(\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; batch = +m[1] }
   else if ((m = /^\/opnames\/sessie\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)(\/bewerken)?\/?$/.exec(p))) { v = 'opnames'; id = null; night = m[1]; edit = !!m[2] }
   else if ((m = /^\/opnames\/album\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; album = m[1] }
-  else if (/^\/sessies\/?$/.test(p)) v = 'sessies';
+  else if (/^\/opnames\/liedje\/\d+\/?$/.test(p)) { v = 'opnames'; id = null }
+  // The past evenings are Agenda → Geweest (K27): the old Sessies page and Opnames' Momenten tab land there.
+  else if (/^\/sessies\/?$/.test(p)) { history.replaceState(history.state, '', location.pathname.replace(/\/sessies\/?$/, '/agenda/geweest')); v = 'agenda' }
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if ((m = /^\/afspraak\/(\d+)\/?$/.exec(p))) { v = 'afspraak'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
@@ -100,7 +104,7 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/ik(?:\/(profiel|instellingen|account|agenda|privacy|muzikantkaart|wiebetaaldwat|opnames))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'overzicht' }
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   else if (/^\/scene(?:\/.*)?$/.test(p)) v = 'scene';
-  else if (/^\/agenda\/?$/.test(p)) v = 'agenda';
+  else if (/^\/agenda(\/geweest)?\/?$/.test(p)) v = 'agenda';
   else if (/^\/afscheid\/?$/.test(p)) v = 'afscheid';
   else if (/^\/beheer\/?$/.test(p)) v = 'beheer';
   else if (/^\/aanvragen\/?$/.test(p)) v = 'aanvragen';
@@ -120,19 +124,12 @@ async function route(following?:()=>boolean) {
       const keep = v === 'agenda' && new URLSearchParams(location.search).has('event');
       history.replaceState(null, '', '/' + v + (keep ? location.search : '')); id = null; batch = 0; edit = false }
   }
-  if (v === 'repetitie' && !gated()) {
-    const current=location.href;
-    const dest=await eventSession(id!);
-    if (location.href!==current || (following&&!following())) return;
-    if(dest){
-      v='opnames'; night=dest.key; id=null; resolvedEvent=dest.ev;
-      history.replaceState(history.state,'','/opnames/sessie/'+night+'?deel='+dest.section);
-    }else if(navigator.onLine){
-      v='gone'; goneKind='rehearsal'; id=null; // the address stays: the gone page says what was asked
-    }else{
-      toast('Deze afspraak is zonder verbinding niet te openen.');
-      v='planner'; id=null; history.replaceState(history.state,'','/planner');
-    }
+  // A rehearsal's old address opens its page (K47); a past part (costs, Gespeeld, notes) on Erna (K27).
+  if (v === 'repetitie') {
+    const deel = new URLSearchParams(location.search).get('deel') ?? '';
+    const erna = ['kosten', 'gespeeld', 'notities', 'opnames'].includes(deel);
+    history.replaceState(history.state, '', afspraakPath(id!, erna ? 'erna' : undefined) + (deel === 'kosten' || deel === 'gespeeld' ? '#afronden' : ''));
+    v = 'afspraak';
   }
   if (landing()) { // signed out at /: the landing page, not the app
     for (const el of [...Object.values(VIEWS), 'vSkel']) $(el).classList.remove('active');
@@ -146,7 +143,7 @@ async function route(following?:()=>boolean) {
   if (!skel && !$(VIEWS[v]).classList.contains('active')) enteringView();
   for (const el of new Set(Object.values(VIEWS))) $(el).classList.toggle('active', !skel && el === VIEWS[v]);
   // Grepen is a tool of Oefenen (no tab of its own): Oefenen is lit on it.
-  const selected = night && sectionOf() ? 'sessies' : v === 'grepen' ? 'oefenen' : v === 'afspraak' ? 'planner' : v;
+  const selected = v === 'grepen' ? 'oefenen' : v === 'afspraak' ? 'planner' : v;
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
     if (a.classList.toggle('on', a.dataset.nav === selected)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -167,7 +164,12 @@ async function route(following?:()=>boolean) {
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
   if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following, resolvedEvent);
-  if (v === 'sessies') await showSessies();
+  // Vandaag → Snel → Avond vastleggen lands here and opens the dialog once (K27 step 2).
+  if (v === 'opnames' && new URLSearchParams(location.search).has('vastleggen')) {
+    const q = new URLSearchParams(location.search); q.delete('vastleggen');
+    history.replaceState(history.state, '', location.pathname + (q.size ? '?' + q : ''));
+    makeAppointment();
+  }
   if (v === 'afspraak') await showAfspraak(id!, following);
   if (v === 'grepen') { showGrepen(!!following); document.title = t('rail.grepen') + ' · Akkoord' }
   if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);
@@ -400,8 +402,8 @@ initPreviews();
 initMedia();
 initRehearsal();
 initAfspraak();
-initSessies();
 initSessionPage();
+initSessies();
 initNeeds(); // what the band needs from a rehearsal room
 initOverleg();
 initTalk();
@@ -442,7 +444,7 @@ document.addEventListener('click', e => {
   const mine = '/b/' + band();
   let h = a.getAttribute('href')!;
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-  if (!a.hasAttribute('data-nav') && !/^\/(vandaag|liedjes|setlijsten|grepen|oefenen|opnames|sessies|planner|repetitie|afspraak|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
+  if (!a.hasAttribute('data-nav') && !/^\/(vandaag|liedjes|setlijsten|grepen|oefenen|opnames|planner|repetitie|afspraak|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
   e.preventDefault();
   if (here() + location.search + location.hash !== h) history.pushState(null, '', h);
   route();
@@ -466,8 +468,8 @@ $('railMore').onclick = () => {
   const text = (a: HTMLElement) => [...a.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
   // By the loop (U85): Terugluisteren (Opnames, Sessies) under its own heading, then the scene and mediation, then Band;
   // signed out, the band's work comes first and Ik sits apart at the bottom, as in the rail.
-  const group = (nav: string) => ['opnames', 'sessies'].includes(nav) ? 1 : ['overleg', 'scene', 'bemiddeling'].includes(nav) ? 2 : nav === 'band' ? 3 : nav === 'ik' ? 4 : 0;
-  links.sort((x, y) => group(x.dataset.nav!) - group(y.dataset.nav!) || +(x.dataset.nav === 'sessies') - +(y.dataset.nav === 'sessies')); // Opnames before Sessies
+  const group = (nav: string) => nav === 'opnames' ? 1 : ['overleg', 'scene', 'bemiddeling'].includes(nav) ? 2 : nav === 'band' ? 3 : nav === 'ik' ? 4 : 0;
+  links.sort((x, y) => group(x.dataset.nav!) - group(y.dataset.nav!));
   menu(b, links.flatMap((a, i): CtxItem[] => {
     const g = group(a.dataset.nav!), prev = i ? group(links[i-1].dataset.nav!) : -1;
     return [...(i && g !== prev ? ['-' as const] : []), ...(g === 1 && prev !== 1 ? [{ label: t('rail.terugluisteren') }] : []), {

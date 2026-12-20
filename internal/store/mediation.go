@@ -821,7 +821,7 @@ func moveEvent(ctx context.Context, tx *sql.Tx, m Member, id int64, to string) e
 	if state == to || !CanMove(state, to) {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE events SET state = ?, state_at = ?, rev = rev + 1, updated_at = ? WHERE id = ?`, to, nowMS(), now(), id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE events SET state = ?, state_at = ?, state_by = NULL, rev = rev + 1, updated_at = ? WHERE id = ?`, to, nowMS(), now(), id); err != nil {
 		return err
 	}
 	what := map[string]string{"voorstel": "voorgesteld", "optie": "optie", "bevestigd": "bevestigd", "geschrapt": "geschrapt"}[to]
