@@ -5006,8 +5006,8 @@ the phone between other things; the one thing that waits for them must be
 in view without scrolling, at 390 and at 1440. So the composer ranks the
 widgets before the bands: first an appointment under way (below); then
 *Nu*; then a newcomer's week
-(Begin hier, their leerlijst and the line of Muziek maken that explains how
-the band works);
+(Begin hier, their leerlijst, the recovery phrase that still waits and the
+line of Muziek maken that explains how the band works);
 then the widgets that hold something only you can do (`mine`); then the
 rest. Inside each rank the ordering rule above holds. Yours are: Begin
 hier, Beslissen, Te doen, Beheer and Bemiddeling, Erbij komen, the
@@ -5015,7 +5015,8 @@ leerlijst, Gemist (it only shows with news), Muziek maken while its
 call-out waits for you, and Straks while the next date needs your answer
 and Begin hier does not already ask it. Voor jou is yours while the
 recovery phrase waits to be written down (only you can, and only in the
-first two weeks, when the tile *Wacht op je*). Straks that only informs, unread
+first two weeks, when the tile *Wacht op je*); with Begin hier it belongs to
+that first week. Straks that only informs, unread
 chat, Voor jou's other chores and the quiet tiles follow. A tile
 with nothing for you never goes above one that has something; a quiet tile
 never moves up for lack of room. On a phone about two tiles fit under the

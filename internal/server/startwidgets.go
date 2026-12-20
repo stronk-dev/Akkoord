@@ -357,10 +357,12 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 			u = uWaits
 		}
 		i := add("account", u, 99, map[string]any{"rows": account})
-		// A recovery phrase not yet written down is yours while it waits (only you can).
+		// A recovery phrase not yet written down is yours while it waits (only
+		// you can); with Begin hier it is part of that first week.
 		for _, t := range account {
 			if t.Kind == "recovery" && u == uWaits {
 				mine(i)
+				ws[i].week = len(begin) > 0
 			}
 		}
 	}

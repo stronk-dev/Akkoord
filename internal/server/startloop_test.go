@@ -379,6 +379,11 @@ func TestStartYoursFirst(t *testing.T) {
 	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,loop,decide,straks" {
 		t.Fatalf("newcomer: %s", got)
 	}
+	// His recovery phrase waits too: part of that first week, before the line.
+	recKees := append([]startTodo{{Kind: "recovery", Title: "Bewaar je herstelcode"}}, vote...)
+	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Todo: recKees, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,account,loop,decide,straks" {
+		t.Fatalf("newcomer with the recovery phrase: %s", got)
+	}
 	// Invited with songs to learn: the leerlijst (dated, so first) is part of that week too, before the line.
 	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Learn: learn, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "learn,begin,loop,decide,straks" {
 		t.Fatalf("newcomer with a leerlijst: %s", got)
