@@ -472,7 +472,7 @@ func firstNonEmpty(v ...string) string {
 func (s *Store) searchConvs(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
 	like := likeArg(q)
 	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, 0, '' FROM conversations c
-		WHERE (c.workspace_id = ?1 OR c.space_id IN (SELECT space_id FROM space_bands WHERE workspace_id = ?1)) AND c.recording_id IS NULL AND c.scope != 'kanaal' AND lower(c.title) LIKE ?2 ESCAPE '\'
+		WHERE (c.plein_id IS NOT NULL OR c.workspace_id = ?1 OR c.space_id IN (SELECT space_id FROM space_bands WHERE workspace_id = ?1)) AND c.recording_id IS NULL AND c.scope != 'kanaal' AND lower(c.title) LIKE ?2 ESCAPE '\'
 		UNION ALL
 		SELECT c.id, msg.id, msg.body FROM messages msg JOIN conversations c ON c.id = msg.conversation_id
 		WHERE (c.workspace_id = ?1 OR c.space_id IN (SELECT space_id FROM space_bands WHERE workspace_id = ?1)) AND c.recording_id IS NULL AND c.scope != 'kanaal'
@@ -498,6 +498,7 @@ func (s *Store) searchConvs(ctx context.Context, ws int64, m Member, q string) (
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	blocked := s.BlockedMembers(ctx, m.Account)
 	seen := map[int64]bool{}
 	var out []SearchHit
 	for _, r := range rs {
@@ -511,6 +512,12 @@ func (s *Store) searchConvs(ctx context.Context, ws int64, m Member, q string) (
 		}
 		h := SearchHit{Kind: "conv", ID: c.ID, Title: c.Title, Href: "/overleg/" + strconv.FormatInt(c.ID, 10)}
 		h.Sub = map[string]string{"channel": "Kanaal", "topic": "Onderwerp", "add": "Voorstel", "drop": "Voorstel"}[c.Kind]
+		if c.Plein != 0 && c.Kind == KindTopic {
+			if blocked[c.CreatedBy] {
+				continue
+			}
+			h.Href = "/scene/onderwerp/" + strconv.FormatInt(c.ID, 10)
+		}
 		if c.SpaceName != "" {
 			h.Sub = joinFacts(h.Sub, c.SpaceName)
 		}

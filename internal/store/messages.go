@@ -33,6 +33,7 @@ type Quote struct {
 // the stored reference ({"kind":"song","id":3}); the server package resolves
 // it for the viewer into CardOut.
 type Message struct {
+	NewHere    bool   `json:"new_here,omitempty"`
 	ID         int64  `json:"id"`
 	Conv       int64  `json:"conv"`
 	Song       int64  `json:"song,omitempty"`
@@ -90,7 +91,8 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		coalesce(pm.display_name, nullif(p.author_label, ''), ''), CASE WHEN p.mod_hidden THEN '' ELSE coalesce(p.body, '') END, coalesce(p.deleted, 0), p.id IS NOT NULL,
 		(SELECT count(*) FROM messages r WHERE r.parent_id = m.id AND r.deleted = 0), m.mod_hidden,
 		m.as_band, m.hidden_at IS NOT NULL, m.hidden_reason, coalesce(p.as_band, 0), p.hidden_at IS NOT NULL, coalesce(pw.name, ''),
-		coalesce(am.tier, ''), coalesce(m.author_account, 0), m.announce
+		coalesce(am.tier, ''), coalesce(m.author_account, 0), m.announce, coalesce(p.author_id,0),
+ (v.plein_id IS NOT NULL AND m.as_band=0 AND EXISTS (SELECT 1 FROM accounts a WHERE a.id=m.author_account AND a.probation_off IS NULL AND a.admin_at IS NULL AND a.created_at+14*86400>unixepoch()))
 		FROM messages m JOIN conversations v ON v.id = m.conversation_id LEFT JOIN songs sg ON sg.id = v.song_id
 		LEFT JOIN events e ON e.id = m.event_id LEFT JOIN members am ON am.id = m.author_id LEFT JOIN workspaces w ON w.id = coalesce(m.workspace_id, am.workspace_id)
 		LEFT JOIN messages p ON p.id = m.parent_id LEFT JOIN members pm ON pm.id = p.author_id LEFT JOIN workspaces pw ON pw.id = p.workspace_id
@@ -108,10 +110,10 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		var at, end sql.NullFloat64
 		var qdel, hasParent, qBand, qHidden, modHidden, plHidden bool
 		var qBandName, authorTier string
-		var authorAcct int64
+		var authorAcct, quotedAuthor int64
 		if err := rows.Scan(&c.ID, &c.Conv, &c.Song, &c.SongTitle, &c.Section, &c.Event, &c.EventDay, &c.Item, &c.Author, &c.AuthorName, &c.BandID, &c.Band, &scope,
 			&c.Body, &card, &c.Parent, &at, &end, &c.Deleted, &c.Promoted, &c.CreatedAt, &c.EditedAt, &c.UpdatedAt, &qa, &qb, &qdel, &hasParent, &c.Replies, &modHidden,
-			&c.AsBand, &plHidden, &c.HiddenReason, &qBand, &qHidden, &qBandName, &authorTier, &authorAcct, &c.Announce); err != nil {
+			&c.AsBand, &plHidden, &c.HiddenReason, &qBand, &qHidden, &qBandName, &authorTier, &authorAcct, &c.Announce, &quotedAuthor, &c.NewHere); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -129,7 +131,7 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		if qBand {
 			qa = qBandName
 		}
-		if qHidden {
+		if qHidden || (!qBand && blocked[quotedAuthor]) {
 			qb = ""
 		}
 		switch {
@@ -408,7 +410,7 @@ func (s *Store) AddMessage(ctx context.Context, m Member, c Message) (Message, e
 		if err := s.DB.QueryRowContext(ctx, `SELECT conversation_id, parent_id, at, at_end FROM messages WHERE id = ?`, c.Parent).Scan(&pconv, &root, &pat, &pend); err != nil || pconv != c.Conv {
 			return Message{}, ErrBadParent
 		}
-		if root.Valid {
+		if root.Valid && conv.Scope != ScopePlein {
 			c.Parent = root.Int64
 			s.DB.QueryRowContext(ctx, `SELECT at, at_end FROM messages WHERE id = ?`, c.Parent).Scan(&pat, &pend)
 		}
@@ -475,6 +477,17 @@ func (s *Store) AddComment(ctx context.Context, m Member, c Comment) (Comment, e
 // ErrBadParent: a reply to a message that is not in the same conversation.
 var ErrBadParent = errors.New("bad parent")
 
+func (s *Store) checkTopicLock(ctx context.Context, id int64) error {
+	var locked bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversations WHERE id=? AND plein_id IS NOT NULL AND archived_at IS NOT NULL)`, id).Scan(&locked); err != nil {
+		return err
+	}
+	if locked {
+		return ErrConflict
+	}
+	return nil
+}
+
 // own loads message id for m (who must be able to read it) and checks m wrote it.
 func (s *Store) own(ctx context.Context, m Member, id int64) (Message, error) {
 	c, err := s.Message(ctx, m, id)
@@ -487,7 +500,7 @@ func (s *Store) own(ctx context.Context, m Member, id int64) (Message, error) {
 		}
 		return c, ErrForbidden
 	}
-	return c, nil
+	return c, s.checkTopicLock(ctx, c.Conv)
 }
 
 // EditMessage changes the text of m's own message.
@@ -542,6 +555,9 @@ func (s *Store) React(ctx context.Context, m Member, id int64, key string, on bo
 	}
 	if c.Deleted {
 		return c, ErrNotFound
+	}
+	if err := s.checkTopicLock(ctx, c.Conv); err != nil {
+		return c, err
 	}
 	at := nowMS()
 	acct := s.accountOf(ctx, m)

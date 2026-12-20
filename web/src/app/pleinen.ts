@@ -25,7 +25,7 @@
 //
 // The server decides everything (server/pleinen.go); this only draws it.
 
-import { $, esc, api, app, toast, inspector, closeInspector, full, tier, here, type CtxItem, may } from './core.ts';
+import { $, esc, api, app, toast, inspector, closeInspector, full, tier, here, settings, setSetting, type CtxItem, may } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
@@ -94,6 +94,118 @@ function stateHtml(p: Plein): string {
   return out.join('');
 }
 
+interface Topic {
+  id: number; title: string; region?: string; pinned?: boolean; locked?: boolean;
+  following?: boolean; unread?: boolean; starter: string; last_by: string; last_at: number;
+}
+interface Topics { topics: Topic[]; region: string }
+const topicsIn = (id: number) => api<Topics>('GET', `/api/pleinen/${id}/topics`);
+const regionChip = (d: Data, region?: string) => region ? `<span class="plregion">${esc(d.regions.find(x => x.id === region)?.name ?? region)}</span>` : '';
+const newButton = (d: Data) => d.pleinen.some(p => p.state === 'open')
+  ? `<button class="pri sm" id="plNew">${icon('plus')} Nieuw onderwerp</button>` : '';
+let updateList: (() => Promise<void>) | null = null;
+
+export async function showTopic(main: HTMLElement, id: number, onSide: () => void) {
+  const r = await api<{ plein: number; topic: Topic }>('GET', '/api/topics/' + id);
+  if (here() !== '/scene/onderwerp/' + id && here() !== '/scene/onderwerp/' + id + '/') return;
+  if (!r.ok) { main.innerHTML = '<p>Onderwerp niet beschikbaar.</p><a href="/scene/pleinen">Naar Pleinen</a>'; return }
+  await showPlein(main, r.j.plein, onSide, r.j.topic);
+}
+
+function followControl(el: HTMLElement, t: Topic) {
+  const draw = () => {
+    el.setAttribute('aria-pressed', String(!!t.following));
+    el.innerHTML = t.following ? `${icon('check')} Gevolgd` : 'Volgen';
+    el.title = t.following ? 'Geen meldingen meer van nieuwe reacties' : 'Een melding bij nieuwe reacties';
+  };
+  draw();
+  el.onclick = async () => {
+    const on = !t.following;
+    const r = await api('PUT', `/api/topics/${t.id}/follow`, { on });
+    if (!r.ok) { toast('Volgen aanpassen lukte niet.'); return }
+    t.following = on;
+    draw();
+  };
+}
+
+function topicList(root: HTMLElement, d: Data, p: Plein) {
+  root.innerHTML = `<div class="row"><input type="search" aria-label="Zoeken in onderwerpen" placeholder="Zoek in dit plein">
+    <select aria-label="Regiofilter"><option value="">Alles</option><option value="mine">Mijn regio's</option></select></div>
+    <ul class="tkcards" aria-live="polite"></ul>`;
+  const q = root.querySelector('input')!, filter = root.querySelector('select')!, list = root.querySelector('ul')!;
+  filter.value = settings.topicMine ? 'mine' : '';
+  let items: Topics | undefined, seq = 0;
+  function draw() {
+    if (!items) return;
+    const regions = new Set(d.pleinen.filter(x => x.joined && x.region).map(x => x.region));
+    if (items.region) regions.add(items.region);
+    const mine = filter.value === 'mine';
+    const rows = items.topics.filter(t => (!mine || t.region && regions.has(t.region)) && t.title.toLowerCase().includes(q.value.trim().toLowerCase()));
+    list.innerHTML = rows.map(t => `<li><a href="/scene/onderwerp/${t.id}">
+      <b>${t.unread ? '<i class="udot" aria-label="Nieuw"></i> ' : ''}${esc(t.title)}</b> ${regionChip(d, t.region)}
+      <span class="small">${t.pinned ? 'Vastgezet · ' : ''}${t.locked ? 'Gesloten · ' : ''}${t.starter ? 'Door ' + esc(t.starter) + ' · ' : ''}${t.last_by ? 'Laatste bericht van ' + esc(t.last_by) + ', ' : ''}${esc(ago(Date.now() - t.last_at))}</span></a></li>`).join('')
+      || `<li class="small">${mine && !regions.size ? 'Kies een regio op je <a href="/ik/muzikantkaart">Muzikantkaart</a>.' : q.value || mine ? 'Geen onderwerpen gevonden.' : 'Nog geen onderwerpen.'}</li>`;
+  }
+  q.oninput = draw;
+  filter.onchange = () => { setSetting('topicMine', filter.value === 'mine'); draw() };
+  return async () => {
+    const n = ++seq, r = await topicsIn(p.id);
+    if (!root.isConnected || seq !== n) return;
+    if (!r.ok) { list.innerHTML = '<li>Onderwerpen laden lukte niet.</li>'; return }
+    items = r.j;
+    draw();
+  };
+}
+
+function newTopic(d: Data, current?: Plein) {
+  const open = d.pleinen.filter(x => x.state === 'open');
+  const pick = current ?? open.find(x => /^caf[eé]$/i.test(x.title)) ?? open.find(x => !x.region) ?? open[0];
+  if (!pick) return;
+  const sheet = inspector('Nieuw onderwerp');
+  sheet.innerHTML = `<form id="plStart">
+    <label class="field"><span>Plein</span><select name="plein">${open.map(x => `<option value="${x.id}"${x.id === pick.id ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>
+    <label class="field"><span>Titel</span><input name="title" maxlength="120" required placeholder="Een vraag of korte zin"></label>
+    <div id="plSimilar" class="small" aria-live="polite"></div>
+    <label class="field"><span>Bericht</span><textarea rows="5" name="text" maxlength="4000" required></textarea></label>
+    <label class="field"><span>Regio (optioneel)</span><select name="region"><option value="">Geen regio</option>${d.regions.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
+    <p class="small">Iedereen op Akkoord die muzikant is kan dit lezen.</p>
+    <p role="alert"></p><div class="actions"><button class="pri">Plaatsen</button></div></form>`;
+  const form = sheet.querySelector('form')!, title = form.querySelector('input')!, similar = $('plSimilar');
+  const plein = form.querySelector('select')!, region = form.querySelector<HTMLSelectElement>('[name=region]')!;
+  let topics: Topic[] = [];
+  const suggest = () => {
+    const words = title.value.toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? [];
+    const matches = topics.map(t => ({ t, score: words.filter(w => t.title.toLowerCase().includes(w)).length }))
+      .filter(x => x.score).sort((a, b) => b.score - a.score).slice(0, 3);
+    similar.innerHTML = matches.length ? 'Bedoel je een van deze?' + matches.map(({ t }) => `<a href="/scene/onderwerp/${t.id}">${esc(t.title)}</a>`).join('') : '';
+  };
+  similar.onclick = e => { if ((e.target as HTMLElement).closest('a')) closeInspector() };
+  title.oninput = suggest;
+  const load = async () => {
+    topics = []; suggest();
+    const id = +plein.value, r = await topicsIn(id);
+    if (!form.isConnected || +plein.value !== id || !r.ok) return;
+    topics = r.j.topics;
+    for (const opt of region.options) if (opt.value === r.j.region && opt.value) {
+      opt.textContent = d.regions.find(x => x.id === opt.value)?.name + ' (jouw regio)';
+    }
+    suggest();
+  };
+  plein.onchange = load; void load();
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const btn = form.querySelector('button')!;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const r = await api('POST', `/api/pleinen/${plein.value}/topics`, { title: title.value, text: form.querySelector('textarea')!.value, region: region.value });
+    btn.disabled = false;
+    if (!form.isConnected) return;
+    if (!r.ok) { form.querySelector('[role=alert]')!.textContent = r.j?.message || r.j?.error || 'Plaatsen lukte niet.'; return }
+    closeInspector();
+    go('/scene/onderwerp/' + r.j.id);
+  };
+}
+
 // ---------- the overview ----------
 
 /** /scene/pleinen: every plein I may see, joining, the digest, prefs, proposing. */
@@ -118,7 +230,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
   const order = (ps: Plein[]) => [...ps].sort((a, b) => Number(!!b.joined) - Number(!!a.joined) || (b.last_at ?? 0) - (a.last_at ?? 0));
   const joined = order(d.pleinen.filter(p => p.joined)), rest = d.pleinen.filter(p => !p.joined);
   const speaker = full() ? hat(app.me!.name, app.me!.workspace.name) : app.me!.name;
-  main.innerHTML = `<header>${icon('globe')}<h2>Pleinen</h2></header>
+  main.innerHTML = `<header>${icon('globe')}<h2>Pleinen</h2>${newButton(d)}</header>
     <div class="tkpanel" id="plAll">
       <p class="small">Pleinen zijn het forum van de scene: per regio, genre, instrument of onderwerp. Alleen voor muzikanten. Je praat als <b>${esc(speaker)}</b>${full() ? ' (de band van dit tabblad), met je foto uit die band (of het bandlogo als je als band post); je andere bands blijven onzichtbaar' : ''}.</p>
       ${digest?.ok && digest.j.on ? `<section class="pldigest" id="plDigest"><h3>Uit je pleinen, deze week</h3>${digest.j.pleinen.length ? digest.j.pleinen.map(x => `<div><a href="/scene/plein/${x.id}"><b>${esc(x.title)}</b></a><ul>${x.lines.map(l => `<li class="small"><b>${esc(l.by)}</b>: ${esc(l.text)}</li>`).join('')}</ul></div>`).join('') : '<p class="small">Deze week niets nieuws in de pleinen waar je meedoet.</p>'}</section>` : ''}
@@ -128,6 +240,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
       ${lid ? proposeHtml(d) : ''}
       <p class="small" id="plRustLink">${icon('bell')} Stille uren en het weekoverzicht “Uit je pleinen”: <a href="/ik/instellingen#plRustH">Ik → Instellingen → Meldingen</a>.</p>
     </div>`;
+  main.querySelector('#plNew')?.addEventListener('click', () => newTopic(d));
   const root = $('plAll');
   root.onclick = async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pa]');
@@ -220,17 +333,21 @@ async function join(id: number, on: boolean, then: () => void) {
 // ---------- one plein ----------
 
 /** /scene/plein/{id}: the plein's conversation with its rules around it. */
-export async function showPlein(main: HTMLElement, id: number, onSide: () => void) {
+export async function showPlein(main: HTMLElement, id: number, onSide: () => void, topic?: Topic) {
   redrawSide = onSide;
   await loadPleinen();
   const found = data?.pleinen.find(p => p.id === id);
   if (!found) { main.innerHTML = '<p>Dit plein bestaat niet (meer) of is niet voor jou.</p>'; return }
-  const p = found, me = app.me!, lid = may('beheer');
+  const p = found, me = app.me!;
   // A resting or paused owner band can only hand the plein over (restGate).
   const frozen = !data?.admin && (p.orphan_why === 'rust' || p.orphan_why === 'pauze');
   openPlein = p.id;
-  document.title = `${p.title} · Pleinen · Akkoord`;
-  main.innerHTML = `<header><a class="sm btn tkback" href="/scene/pleinen" aria-label="Terug naar Pleinen">${icon('back')}</a>${icon('globe')}<h2 class="tkh">${esc(p.title)}</h2>
+  document.title = `${topic?.title ?? p.title} · Pleinen · Akkoord`;
+  main.innerHTML = topic ? `<header><a class="btn sm tkback" href="/scene/plein/${id}">${icon('back')} ${esc(p.title)}</a>
+    ${regionChip(data!, topic.region)}<span class="sp"></span><button class="sm" id="plFollow"></button></header>
+    <h2 class="pltitle">${esc(topic.title)}</h2>
+    ${topic.locked ? '<p class="small">Dit onderwerp is gesloten. Je kunt het alleen lezen.</p>' : ''}
+    <div class="tkpanel" id="tConv"></div>` : `<header><a class="sm btn tkback" href="/scene/pleinen" aria-label="Terug naar Pleinen">${icon('back')}</a>${icon('globe')}<h2 class="tkh">${esc(p.title)}</h2>
       <span class="sp"></span>
       <span class="tkacts" id="plActs">
         <button class="sm${p.joined ? ' on' : ''}" data-pa="join" data-on="${p.joined ? 0 : 1}" aria-pressed="${!!p.joined}">${icon(p.joined ? 'check' : 'plus')}<span class="lbl"> ${p.joined ? 'Meegedaan' : 'Meedoen'}</span></button>
@@ -243,7 +360,23 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
       </span></header>
     <p class="small plinfo" id="plInfo">${infoLine(p)}</p>
     <div class="plstate" id="plState"${stateHtml(p) ? '' : ' hidden'}>${stateHtml(p)}</div>
-    <div class="tkpanel" id="tConv"></div>`;
+    <section class="pltopics"><div class="row"><h3>Onderwerpen</h3>${p.state === 'open' ? newButton(data!) : ''}</div>
+      <div id="plTopics"></div></section>
+    <h3 class="plgeneral">Algemeen</h3><div class="tkpanel" id="tConv"></div>`;
+  updateList = null;
+  if (topic) {
+    followControl($('plFollow'), topic);
+  } else {
+    main.querySelector('#plNew')?.addEventListener('click', () => newTopic(data!, p));
+    updateList = topicList($('plTopics'), data!, p);
+    void updateList();
+    setupActions(p, main, onSide);
+  }
+  mountDiscussion(p, topic);
+}
+
+function setupActions(p: Plein, main: HTMLElement, onSide: () => void) {
+  const id = p.id, me = app.me!;
   const acts = $('plActs');
   const again = () => showPlein(main, id, onSide);
   acts.onclick = $('plState').onclick = async e => {
@@ -272,11 +405,21 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
     toast(p.slow ? `Langzame modus: ${slowLabel(p.slow)}.` : 'Langzame modus uit.', 2500, 'nod');
     $('plInfo').innerHTML = infoLine(p);
   };
+}
+
+function mountDiscussion(p: Plein, topic?: Topic) {
+  const me = app.me!, lid = may('beheer');
   const hatSel = () => document.getElementById('plHat') as HTMLSelectElement | null;
-  view = mountConv($('tConv'), p.conv, {
+  view = mountConv($('tConv'), topic?.id ?? p.conv, {
+    changed: async () => {
+      if (!topic) return;
+      const btn = document.getElementById('plFollow');
+      const r = await api<{ topic: Topic }>('GET', '/api/topics/' + topic.id);
+      if (btn?.isConnected && r.ok) followControl(btn, r.j.topic);
+    },
     scopedPics: true,
     share: 'plein',
-    placeholder: `Bericht in ${p.title}`,
+    placeholder: topic ? 'Schrijf je reactie' : `Bericht in ${p.title}`,
     empty: 'Nog niets gezegd in dit plein. Begin maar.',
     composerTop: () => `<div class="row plhat small">${icon('user')} Je post als ${lid
       ? `<select id="plHat" aria-label="Posten als"><option value="me">${esc(hat(me.name, me.workspace.name))}</option><option value="band">${esc(me.workspace.name)} (als band)</option></select>`
@@ -296,7 +439,7 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
       // Melden… (report.ts) comes from conv.ts's menu for every message of someone else.
       return out;
     },
-    seen: () => { p.unread = false; const x = data?.pleinen.find(y => y.id === p.id); if (x) x.unread = false; redrawSide() },
+    seen: () => { void loadPleinen().then(redrawSide) },
   });
 }
 
@@ -420,6 +563,7 @@ function refreshOpen() {
   if (!p || !h || !info) return;
   h.textContent = p.title;
   info.innerHTML = infoLine(p);
+  void updateList?.();
   const st = document.getElementById('plState');
   if (st) { const html = stateHtml(p); st.innerHTML = html; st.hidden = !html }
   document.title = `${p.title} · Pleinen · Akkoord`;

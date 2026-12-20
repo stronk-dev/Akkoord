@@ -35,10 +35,10 @@ import { showDirectory, type DirRoute } from './talkview.ts';
 import { showRelease } from './releases.ts';
 import { showPost } from './kanaal.ts';
 import { settingsReady } from './prefs.ts';
-import { showPleinen, showPlein, markPleinTab, loadPleinen } from './pleinen.ts';
+import { showPleinen, showPlein, showTopic, markPleinTab, loadPleinen } from './pleinen.ts';
 
 type Tab = 'agenda' | 'pleinen' | 'prikbord' | 'muzikanten' | 'bands';
-type Route = { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'pleinen' } | { kind: 'plein'; id: number } | PrikRoute | { kind: 'muzikanten' } | { kind: 'muzikant'; id: number } | DirRoute | { kind: 'release'; band: number; id: number } | { kind: 'post'; band: number; id: number };
+type Route = { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'pleinen' } | { kind: 'plein'; id: number } | { kind: 'topic'; id: number } | PrikRoute | { kind: 'muzikanten' } | { kind: 'muzikant'; id: number } | DirRoute | { kind: 'release'; band: number; id: number } | { kind: 'post'; band: number; id: number };
 
 const TABS: [Tab, string, string, string][] = [
   ['agenda', '/scene', 'calendar', 'Agenda'],
@@ -67,6 +67,7 @@ function parse(p: string): Route {
   if (pk) return pk;
   if ((m = /^\/scene\/(\d+)\/?$/.exec(p))) return { kind: 'sceneEvent', id: +m[1] };
   if (/^\/scene\/pleinen\/?$/.test(p)) return { kind: 'pleinen' };
+  if ((m = /^\/scene\/onderwerp\/(\d+)\/?$/.exec(p))) return { kind: 'topic', id: +m[1] };
   if ((m = /^\/scene\/plein\/(\d+)\/?$/.exec(p))) return { kind: 'plein', id: +m[1] };
   if (/^\/scene\/muzikanten\/?$/.test(p)) return { kind: 'muzikanten' };
   if ((m = /^\/scene\/muzikanten\/(\d+)\/?$/.exec(p))) return { kind: 'muzikant', id: +m[1] };
@@ -77,7 +78,7 @@ function parse(p: string): Route {
   return { kind: 'scene' };
 }
 
-const tabOf = (r: Route): Tab => r.kind === 'pleinen' || r.kind === 'plein' ? 'pleinen' : r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' || r.kind === 'muzikant' ? 'muzikanten' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'release' || r.kind === 'post' ? 'bands' : 'agenda';
+const tabOf = (r: Route): Tab => r.kind === 'pleinen' || r.kind === 'plein' || r.kind === 'topic' ? 'pleinen' : r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' || r.kind === 'muzikant' ? 'muzikanten' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'release' || r.kind === 'post' ? 'bands' : 'agenda';
 
 const CSS = `
 #vScene{overflow:auto;width:100%}
@@ -107,7 +108,7 @@ const go = (path: string) => { history.replaceState(null, '', path); dispatchEve
 function allowed(k: Route['kind']): boolean {
   if (full()) return true;
   const oud = homeOnly(); // a former member, or someone in no band with a home
-  if (k === 'pleinen' || k === 'plein') return musician(); // the forum: musicians only
+  if (k === 'pleinen' || k === 'plein' || k === 'topic') return musician(); // the forum: musicians only
   if (k === 'prikbord' || k === 'prikPost' || k === 'muzikanten' || k === 'muzikant') return oud || musician();
   if (k === 'band' || k === 'release' || k === 'post') return true; // a band's page and releases (the server trims them)
   if (k === 'scene' || k === 'sceneEvent') return !oud;
@@ -146,6 +147,7 @@ export async function showSceneView() {
   switch (r.kind) {
     case 'scene': case 'sceneEvent': return showScene(main, r);
     case 'pleinen': await showPleinen(main, markPleinTab); return markPleinTab();
+    case 'topic': await showTopic(main, r.id, markPleinTab); return markPleinTab();
     case 'plein': await showPlein(main, r.id, markPleinTab); return markPleinTab();
     case 'prikbord': case 'prikPost': return showPrikbord(main, r);
     case 'muzikanten': return showMusicians(main);

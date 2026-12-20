@@ -65,16 +65,16 @@ type Plein struct {
 	Note       string        `json:"note,omitempty"`
 	CreatedAt  int64         `json:"created_at"`
 	// For the viewer.
-	Joined    bool `json:"joined,omitempty"`
-	Unread    bool `json:"unread,omitempty"`    // a dot, never a number; joined pleinen only
+	Joined bool `json:"joined,omitempty"`
+	Unread bool `json:"unread,omitempty"` // a dot, never a number; joined pleinen only
 	// Activity, never a count: when the last visible message came, and for a
 	// joined plein who wrote it ("Naam · Band", or the band) and its first
 	// words, as the weekly digest shows them (not from a person the viewer blocked).
-	LastAt   int64  `json:"last_at,omitempty"`
-	LastBy   string `json:"last_by,omitempty"`
-	LastBody string `json:"last_body,omitempty"`
-	Moderator bool `json:"moderator,omitempty"` // may hide and set slow mode
-	Manager   bool `json:"manager,omitempty"`   // a lid of the owner band: may choose the moderators
+	LastAt    int64  `json:"last_at,omitempty"`
+	LastBy    string `json:"last_by,omitempty"`
+	LastBody  string `json:"last_body,omitempty"`
+	Moderator bool   `json:"moderator,omitempty"` // may hide and set slow mode
+	Manager   bool   `json:"manager,omitempty"`   // a lid of the owner band: may choose the moderators
 	// Without a moderator (pleinhandover.go): open, and the owner band is
 	// gone, resting or paused, or none of its moderators is still in it.
 	// Everyone who sees the plein sees why; posting goes on as usual.
@@ -177,7 +177,7 @@ func (s *Store) CreatePlein(ctx context.Context, a Actor, in PleinIn, owner int6
 	return s.PleinByID(ctx, id)
 }
 
-const pleinCols = `p.id, coalesce((SELECT c.id FROM conversations c WHERE c.space_id = p.space_id ORDER BY c.id LIMIT 1), 0), p.title, p.kind, p.region, p.about,
+const pleinCols = `p.id, coalesce((SELECT c.id FROM conversations c WHERE c.space_id = p.space_id AND c.kind='channel' ORDER BY c.id LIMIT 1), 0), p.title, p.kind, p.region, p.about,
 	p.audience, p.state, coalesce(w.name, ''), coalesce(p.owner_ws, 0), p.slow_secs, p.note, p.created_at, p.space_id,
 	coalesce(p.offer_member, 0), p.offer_by, coalesce(p.orphan_since, 0), coalesce(w.status, ''), coalesce(w.status_reason, '')`
 
@@ -347,10 +347,10 @@ func (s *Store) viewerFlags(ctx context.Context, m Member, tier string, p *Plein
 		// Unread: a message by someone else (the person, from any band, is
 		// me) after the person's read mark, and from joining on (the same
 		// millisecond counts: a post as you join is new to you).
-		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages x WHERE x.conversation_id = ?1 AND x.deleted = 0 AND x.hidden_at IS NULL
+		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages x WHERE x.conversation_id IN (SELECT id FROM conversations WHERE space_id=?1) AND x.deleted = 0 AND x.hidden_at IS NULL AND x.mod_hidden=0
 			AND coalesce(x.author_account, 0) != ?2
 			AND x.created_at >= ?3
-			AND x.created_at > coalesce((SELECT seen_at FROM account_reads WHERE conversation_id = ?1 AND account_id = ?2), 0))`, p.Conv, m.Account, joined.Int64).Scan(&p.Unread)
+			AND x.created_at > coalesce((SELECT seen_at FROM account_reads WHERE conversation_id = x.conversation_id AND account_id = ?2), 0))`, p.space, m.Account, joined.Int64).Scan(&p.Unread)
 	}
 	s.pleinActivity(ctx, m, p)
 	p.Moderator = Full(tier) && s.IsPleinModerator(ctx, m.Account, p.ID)
@@ -366,7 +366,7 @@ func (s *Store) pleinActivity(ctx context.Context, m Member, p *Plein) {
 	var asBand bool
 	if err := s.DB.QueryRowContext(ctx, `SELECT x.created_at, coalesce(x.author_id, 0), coalesce(mm.display_name, x.author_label, ''), coalesce(w.name, ''), x.as_band, x.body FROM messages x
 		LEFT JOIN members mm ON mm.id = x.author_id LEFT JOIN workspaces w ON w.id = coalesce(x.workspace_id, mm.workspace_id)
-		WHERE x.conversation_id = ? AND x.deleted = 0 AND x.hidden_at IS NULL ORDER BY x.id DESC LIMIT 1`, p.Conv).Scan(&p.LastAt, &author, &name, &band, &asBand, &body); err != nil {
+		WHERE x.conversation_id IN (SELECT id FROM conversations WHERE space_id=?) AND x.deleted = 0 AND x.hidden_at IS NULL AND x.mod_hidden=0 ORDER BY x.id DESC LIMIT 1`, p.space).Scan(&p.LastAt, &author, &name, &band, &asBand, &body); err != nil {
 		return
 	}
 	if !p.Joined || (author != 0 && s.BlockedMembers(ctx, m.Account)[author]) {
@@ -478,7 +478,7 @@ func (s *Store) EditPlein(ctx context.Context, a Actor, id int64, in PleinIn, st
 			in.Title, in.About, in.Kind, in.Region, in.Audience, state, id); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE space_id = ?`, in.Title, p.space); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE space_id = ? AND kind='channel'`, in.Title, p.space); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE spaces SET name = ? WHERE id = ?`, in.Title, p.space); err != nil {
@@ -640,14 +640,14 @@ func (s *Store) LogPleinPost(ctx context.Context, id int64, m Member, action str
 // LastPleinPost: when the person (any hat) last posted in conversation conv (unix ms, 0: never).
 func (s *Store) LastPleinPost(ctx context.Context, conv, acct int64) int64 {
 	var at sql.NullInt64
-	s.DB.QueryRowContext(ctx, `SELECT max(created_at) FROM messages WHERE conversation_id = ? AND author_account = ?`, conv, acct).Scan(&at)
+	s.DB.QueryRowContext(ctx, `SELECT max(created_at) FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE space_id=(SELECT space_id FROM conversations WHERE id=?)) AND author_account = ?`, conv, acct).Scan(&at)
 	return at.Int64
 }
 
 // PromoSince: band ws posted a promo card in conversation conv after since (unix ms).
 func (s *Store) PromoSince(ctx context.Context, conv, ws, since int64) bool {
 	var ok bool
-	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages WHERE conversation_id = ? AND workspace_id = ? AND deleted = 0 AND created_at > ?
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE space_id=(SELECT space_id FROM conversations WHERE id=?)) AND workspace_id = ? AND deleted = 0 AND created_at > ?
 		AND card_json != '' AND json_extract(card_json, '$.promo') = 1)`, conv, ws, since).Scan(&ok)
 	return ok
 }
@@ -728,6 +728,15 @@ func QuietUntil(p PleinPrefs, t time.Time) time.Time {
 // @iedereen (refused before this). Returns who got a notice now.
 func (s *Store) NotifyPlein(ctx context.Context, m Member, c Conv, msg Message, people []Person, now time.Time) Told {
 	targets := map[int64]string{} // account → kind
+	if rows, err := s.DB.QueryContext(ctx, "SELECT account_id FROM topic_follows WHERE conversation_id=? AND following=1", c.ID); err == nil {
+		for rows.Next() {
+			var acct int64
+			if rows.Scan(&acct) == nil {
+				targets[acct] = "reply"
+			}
+		}
+		rows.Close()
+	}
 	for _, id := range Mentions(msg.Body, people) {
 		if a := s.liveAccount(ctx, id); a != 0 {
 			targets[a] = "mention"
@@ -833,8 +842,8 @@ func (s *Store) Digest(ctx context.Context, m Member, now time.Time) ([]DigestPl
 		}
 		rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(mm.display_name, x.author_label, ''), coalesce(w.name, ''), x.as_band, x.body FROM messages x
 			LEFT JOIN members mm ON mm.id = x.author_id LEFT JOIN workspaces w ON w.id = coalesce(x.workspace_id, mm.workspace_id)
-			WHERE x.conversation_id = ? AND x.deleted = 0 AND x.hidden_at IS NULL AND x.created_at > ? AND x.body != ''
-			AND coalesce(x.author_account, 0) != ? ORDER BY x.id DESC LIMIT 3`, p.Conv, since, m.Account)
+			WHERE x.conversation_id IN (SELECT id FROM conversations WHERE space_id=?) AND x.deleted = 0 AND x.hidden_at IS NULL AND x.mod_hidden=0 AND x.created_at > ? AND x.body != ''
+			AND coalesce(x.author_account, 0) != ? ORDER BY x.id DESC LIMIT 3`, p.space, since, m.Account)
 		if err != nil {
 			return nil, err
 		}

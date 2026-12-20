@@ -155,6 +155,7 @@ var homeRoutes = []string{
 	// Pleinen (pleinen.go): those open to everyone, as the person (store.pleinVisible
 	// and TierSees treat thuis as aanhang); reading and writing go through the
 	// conversation routes above. No proposing, moderating or cards.
+	"GET /api/pleinen/{id}/topics", "POST /api/pleinen/{id}/topics", "GET /api/topics/{id}", "PUT /api/topics/{id}/follow",
 	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
 	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
 	"GET /api/pleinen/{id}/messages/{msg}/avatar",
@@ -194,6 +195,7 @@ var aanhangRoutes = []string{
 	"PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
 	// Pleinen (pleinen.go): only those open to aanhang (store.Pleinen and
 	// CanSeeConversation); no proposing, moderating or cards.
+	"GET /api/pleinen/{id}/topics", "POST /api/pleinen/{id}/topics", "GET /api/topics/{id}", "PUT /api/topics/{id}/follow",
 	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
 	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
 	"GET /api/pleinen/{id}/messages/{msg}/avatar",
@@ -605,7 +607,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 		gig[e.Day+" "+e.Part] = true
 		e.Note, e.CreatedBy, e.Creator, e.Asked, e.Subs = "", "", 0, nil, nil
 		e.Lineup, e.LineupOwn = nil, false // the line-up names members
-		if e.Details != nil { // times and place, not the contact person (gig.go)
+		if e.Details != nil {              // times and place, not the contact person (gig.go)
 			if d := e.Details.Public(); !d.Empty() {
 				e.Details = &d
 			} else {

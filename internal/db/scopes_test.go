@@ -27,7 +27,7 @@ prikbord_interest prikbord_posts prikbord_reactions prikbord_searches provider_l
 problem_reports public_notices push_marks push_subscriptions reclaim_approvals reclaims release_covers release_plays releases reports
 room_bands room_bookings room_codes rooms samen_matches samen_pairs samen_rounds
 samen_ticks scene_digests scene_notices server_settings sessions shared_cost_bands
-shared_costs social_events space_bands space_invites space_items spaces tunebook
+topic_follows shared_costs social_events space_bands space_invites space_items spaces tunebook
 take_file_unattributed tunebook_snap tunebook_snap_at wbw_expenses wbw_log wbw_parts wbw_payments
 webauthn_challenges
 `
