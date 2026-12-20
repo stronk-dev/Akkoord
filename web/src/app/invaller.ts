@@ -22,7 +22,6 @@ import { playedHint } from './samen.ts';
 import { pairFields, pairOf, pairPath, type PairRes } from './gesprek.ts';
 import { onLive } from './live.ts';
 import { knowsHint } from './repertoire.ts';
-import { listOf } from './quorum.ts';
 
 interface Can { ok: boolean; code?: string; message?: string }
 interface Region { id: string; name: string }
@@ -38,7 +37,17 @@ interface Limits { dates: string[]; dates_max: number; last_minute: boolean }
 interface BandRes { requests: Req[]; limits: Limits; can: Can; last_minute: boolean; instruments: string[]; regions: Region[]; region: string; ask_max: number; lid: boolean }
 export interface JamCall { instrument: string; at: number }
 
-export { listOf };
+/** What a free-text instrument (a card, a planner role, a jam) means in the list. */
+const ALIAS: Record<string, string[]> = {
+  bas: ['basgitaar', 'contrabas'], bassist: ['basgitaar'], 'bas gitaar': ['basgitaar'], drum: ['drums'], drummer: ['drums'], slagwerk: ['drums', 'percussie'],
+  toetsen: ['toetsen', 'piano', 'orgel'], keys: ['toetsen'], keyboard: ['toetsen'], piano: ['piano', 'toetsen'], zang: ['zang', 'tweede stem'], zanger: ['zang'], zangeres: ['zang'],
+  vocals: ['zang'], sax: ['saxofoon'], blazers: ['trompet', 'trombone', 'saxofoon', 'klarinet', 'dwarsfluit'], fluit: ['dwarsfluit'], gitarist: ['gitaar'], guitar: ['gitaar'],
+};
+export function listOf(word: string, list: string[]): string[] {
+  const w = word.toLowerCase().trim();
+  if (list.includes(w)) return [w];
+  return (ALIAS[w] ?? []).filter(x => list.includes(x));
+}
 /** The pills the ask form shows first; the rest sit under "Ander instrument". */
 const COMMON = ['zang', 'gitaar', 'basgitaar', 'drums', 'toetsen', 'percussie', 'saxofoon', 'trompet'];
 
@@ -349,7 +358,7 @@ function formHtml(id: number, res: BandRes) {
     </fieldset>
     <label class="f"><span>Regio</span><select name="region">${res.regions.map(x => `<option value="${esc(x.id)}"${x.id === (st.region ?? res.region) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
     <label class="f"><span>Erbij zeggen <span class="ivopt">(optioneel)</span></span><textarea name="note" rows="2" maxlength="200" placeholder="bv. covers, twee sets, soundcheck 19:00">${esc(st.note ?? '')}</textarea></label>
-    <p class="ivhow">We vragen alleen muzikanten op de invallerlijst voor dit instrument in deze regio die die dag vrij zijn in hun eigen agenda, hoogstens ${res.ask_max} per instrument. Jullie zien alleen wie Kan zegt; nooit wie bezet is of in welke band iemand speelt.
+    <p class="ivhow">We vragen alleen muzikanten op de invallerlijst voor dit instrument in deze regio die die dag vrij zijn in hun eigen planner, hoogstens ${res.ask_max} per instrument. Jullie zien alleen wie Kan zegt; nooit wie bezet is of in welke band iemand speelt.
       ${lim.dates.length ? ` Deze week nog ${Math.max(0, datesLeft)} van de ${lim.dates_max} datums.` : ` Hoogstens ${lim.dates_max} datums per week.`}</p>
     <div class="row"><button class="pri" type="submit">${icon('send')} ${lm ? 'Invallerlijn bellen' : 'Vragen'}</button><button type="button" data-iv="cancel">Annuleren</button></div>
   </form>`;

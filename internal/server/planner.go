@@ -168,9 +168,8 @@ func (s *server) plannerUnseen(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 }
 
-// plannerOpen: the day parts that still need my answer (store.OpenAsks) and
-// how many (the bar badge: only what needs you, never changes since a visit;
-// Komend's line "Nog jouw antwoord" and the day sheet's Volgende). The client sends its own
+// plannerOpen: how many day parts still need my answer (the bar badge: only
+// what needs you, never changes since a visit). The client sends its own
 // today, so time zones can't shift it. Only full members are asked.
 func (s *server) plannerOpen(w http.ResponseWriter, r *http.Request) {
 	today := r.URL.Query().Get("today")
@@ -181,15 +180,15 @@ func (s *server) plannerOpen(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad today")
 		return
 	}
-	asks := []store.OpenAsk{}
+	n := 0
 	if store.Full(member(r).Tier) {
 		var err error
-		if asks, err = s.st.OpenAsks(r.Context(), member(r), today); err != nil {
+		if n, err = s.st.OpenAsks(r.Context(), member(r), today); err != nil {
 			serverErr(w, err)
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"count": len(asks), "asks": asks})
+	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 }
 
 func (s *server) plannerSeen(w http.ResponseWriter, r *http.Request) {
@@ -415,6 +414,80 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 		s.pingLinkedBands(r)
 		writeJSON(w, http.StatusOK, cur)
 	}
+}
+
+// putBandLineup saves the standing line-up (Band → Leden); slots null goes
+// back to the automatic line-up (every lid on their usual role). Leden only.
+func (s *server) putBandLineup(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if m.Tier != store.TierLid {
+		writeErr(w, http.StatusForbidden, "leden only")
+		return
+	}
+	var req struct {
+		Slots []store.LineupSlot `json:"slots"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := s.st.SetBandLineup(r.Context(), m.Workspace.ID, req.Slots); errors.Is(err, store.ErrLineup) {
+		writeErr(w, http.StatusBadRequest, "invalid line-up")
+		return
+	} else if err != nil {
+		serverErr(w, err)
+		return
+	}
+	slots, set, err := s.st.BandLineup(r.Context(), m.Workspace.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
+	writeJSON(w, http.StatusOK, map[string]any{"lineup": slots, "lineup_set": set})
+}
+
+// putEventLineup gives one rehearsal or gig its own line-up (a part left
+// out, another player, an invaller of the band for that date); slots null
+// follows the standing line-up again. Whoever may manage the event.
+func (s *server) putEventLineup(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	ev, err := s.st.Event(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		eventErr(w, err)
+		return
+	}
+	if !store.MayManageEvent(m, ev) {
+		writeErr(w, http.StatusForbidden, "not your event")
+		return
+	}
+	var req struct {
+		Slots []store.LineupSlot `json:"slots"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Slots != nil && len(req.Slots) == 0 {
+		writeErr(w, http.StatusBadRequest, "a line-up needs a part")
+		return
+	}
+	if err := s.st.SetEventLineup(r.Context(), m.Workspace.ID, id, req.Slots); errors.Is(err, store.ErrLineup) {
+		writeErr(w, http.StatusBadRequest, "invalid line-up")
+		return
+	} else if err != nil {
+		serverErr(w, err)
+		return
+	}
+	slots, own, err := s.st.EventLineup(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
+	writeJSON(w, http.StatusOK, map[string]any{"lineup": slots, "lineup_own": own})
 }
 
 // pingLinkedBands: a booking changed, so the automatic answers of the

@@ -1,3 +1,4 @@
+import { afspraakPath } from './afspraakpure.ts';
 // One path per intent, independent of the current band. Resolve the band
 // only after choosing the destination, so cross-band actions keep the detail.
 export function eventPath(day?: string, id?: number, request?: number) {
@@ -17,46 +18,36 @@ export interface Commitment {
 export function commitmentPath(e: Commitment) {
   if (e.source === 'scene') return '/scene/' + e.id;
   if (e.source === 'invaller') return '/ik/muzikantkaart?vraag=' + e.request;
-  return '/b/' + e.slug + (e.tier === 'aanhang' ? '/agenda?event='+e.id+'&dag='+e.day : eventPath(e.day, e.id));
+  // A band's own rehearsal or gig opens its page (K47); aanhang sees the band's Agenda.
+  return '/b/' + e.slug + (e.tier === 'aanhang' ? '/agenda?event='+e.id+'&dag='+e.day : afspraakPath(e.id));
 }
 export const commitmentLabel = (e: Commitment) => e.source === 'scene'
   ? ({jam: 'Open jam', open: 'Open repetitie', gig: 'Optreden'} as Record<string,string>)[e.kind] || e.kind
   : e.source === 'invaller' ? 'Invallen · ' + e.kind : e.kind;
 
 interface Destination {
-  kind: string; band?: string; night?: string; expense?: number; event?: number; day?: string; request?: number; what?: string; post?: number;
+  kind: string; night?: string; expense?: number; event?: number; day?: string; request?: number; what?: string; post?: number;
   one_lid?: boolean; page?: string; follow_band?: number; space?: number; plein?: number; batch?: number; recording?: number; t?: number; conv?: number; message?: number;
-}
-/** An operator notice (server/opsnotices.go, opsAlert): the place in Beheer that answers it. */
-export function opsPath(what?: string, label?: string): string {
-  switch (what) {
-    case 'requests': return '/beheer?tab=mensen&view=aanvragen&category=open';
-    case 'reports': return '/beheer?tab=moderatie&view=meldingen&category=open';
-    case 'backup_none': case 'backup_stale': return '/beheer?tab=server&focus=admBackup';
-    case 'disk': return '/beheer?tab=server&focus=admDisk-' + (label && /^[a-z]+$/.test(label) ? label : 'db');
-    case 'machine': return '/beheer?tab=machines&focus=admMachSummary';
-  }
-  return '/beheer';
 }
 export function noticePath(n: Destination): string {
   const request = n.request ? '?vraag=' + n.request : '';
-  if (n.kind === 'reminder') return n.conv ? '/overleg/onderwerpen?onderwerp=' + n.conv : eventPath(n.day, n.event) + (n.event && (n.what === 'middag' || n.what === 'avond') ? '&antwoord=' + n.what : '');
+  // A reminder to answer opens the appointment's page, where Kom je? is on top (K47).
+  if (n.kind === 'reminder') return n.conv ? '/overleg/onderwerpen?onderwerp=' + n.conv : n.event ? afspraakPath(n.event) : eventPath(n.day);
   if (n.kind === 'crew') {
     const [state, id] = (n.what || '').split(':');
     if (!id || !/^\d+$/.test(id)) return '/ik';
     return state === 'host' && n.event ? eventPath(n.day, n.event) + '&crew=' + id : '/ik?crew=' + id;
   }
+  // A notice about a rehearsal or gig opens its page (K47); a deleted one (no id) its day.
+  if (n.kind === 'event' && n.event) return afspraakPath(n.event);
   if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/ik/muzikantkaart' + request;
   if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat' + (n.expense ? '?uitgave=' + n.expense : '');
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';
   if (n.kind === 'scene-release' || n.kind === 'scene-post') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : n.follow_band ? '/scene/bands/' + n.follow_band : '/scene/muzikanten';
-  if (n.kind === 'scene-server') return opsPath(n.what, n.band);
   if (n.kind.startsWith('scene-')) return n.event ? '/scene/' + n.event : '/scene';
-  // Moved or cancelled: the day itself; a deleted event (no id) opens the day it was on.
-  if (n.kind === 'event') return n.event || !n.day ? eventPath(n.day, n.event) : eventPath(n.day) + '?dag=' + n.day;
+  if (n.kind === 'event') return eventPath(n.day, n.event);
   if (n.kind === 'plan') return '/band/instellingen#plan';
   if (n.kind === 'invaller') return '/band/leden';
-  if (n.kind === 'aanvraag') return '/band/leden';
   if ((n.kind === 'reply' || n.kind === 'mention') && n.page && /^\/scene\/bands\/\d+\/bericht\/\d+$/.test(n.page)) return n.page;
   if (n.kind === 'release') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : '/band/bandpagina#uitgaven';
   if (n.kind === 'opheffen') return '/band/instellingen#opheffen';

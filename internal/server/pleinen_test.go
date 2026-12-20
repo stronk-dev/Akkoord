@@ -271,63 +271,14 @@ func TestPleinen(t *testing.T) {
 
 	// ---- promo: gigs only, one per band per week per plein ----
 	var gig, reh struct{ ID int64 }
-	want(t, sanne.do("POST", sw+"/planner/events", map[string]any{"day": "2027-03-13", "part": "avond", "kind": "optreden", "place": "Tivoli", "state": "voorstel"}, &gig), 201)
+	want(t, sanne.do("POST", sw+"/planner/events", map[string]any{"day": "2027-03-13", "part": "avond", "kind": "optreden", "place": "Tivoli"}, &gig), 201)
 	want(t, sanne.do("POST", sw+"/planner/events", map[string]any{"day": "2027-03-10", "part": "avond", "kind": "repetitie"}, &reh), 201)
 	if code, _, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "event", "id": reh.ID}}); code != 400 {
 		t.Fatalf("a rehearsal as card = %d", code)
 	}
-	// The public agenda's rule (store.PromoGig): a voorstel or optie is no promo.
-	gigState := func(state string) {
-		t.Helper()
-		var ev store.Event
-		want(t, sanne.do("GET", sw+"/planner/events/"+itoa(gig.ID), nil, &ev), 200)
-		want(t, sanne.do("PUT", sw+"/planner/events/"+itoa(gig.ID)+"/state", map[string]any{"state": state, "rev": ev.Rev}, nil), 200)
-	}
-	if code, _, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "event", "id": gig.ID}}); code != 400 {
-		t.Fatalf("a voorstel as promo = %d", code)
-	}
-	gigState("optie")
-	if code, _, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "event", "id": gig.ID}}); code != 400 {
-		t.Fatalf("an optie as promo = %d", code)
-	}
-	gigState("bevestigd")
-	st.DB.Exec(`INSERT INTO band_pages(workspace_id, region, updated_at) VALUES(?, 'utrecht', 0)`, wolven)
-	// Only an Openbaar gig (band leader's decision of 20 Dec 2026): a
-	// bevestigd gig the band did not make Openbaar is listed in the picker
-	// as such and cannot be posted.
-	promoOpen := func() (bool, bool) {
-		t.Helper()
-		var gs []store.PromoGigOption
-		want(t, sanne.do("GET", sw+"/pleinen/promogigs", nil, &gs), 200)
-		for _, g := range gs {
-			if g.ID == gig.ID {
-				return true, g.Openbaar
-			}
-		}
-		return false, false
-	}
-	if listed, open := promoOpen(); !listed || open {
-		t.Fatalf("picker: listed %v, openbaar %v", listed, open)
-	}
-	if code, _, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "event", "id": gig.ID}}); code != 400 {
-		t.Fatalf("a gig that is not Openbaar as promo = %d", code)
-	}
-	want(t, sanne.do("PUT", sw+"/band/page", map[string]any{"region": "utrecht", "public": map[string]any{"on": true, "gigs": true}}, nil), 200)
-	setOpenbaar := func(on bool) {
-		t.Helper()
-		want(t, sanne.do("PUT", sw+"/band/page/gigs/"+itoa(gig.ID), map[string]any{"public": on, "shared": on}, nil), 204)
-	}
-	setOpenbaar(true)
-	if listed, open := promoOpen(); !listed || !open {
-		t.Fatalf("picker after Openbaar: listed %v, openbaar %v", listed, open)
-	}
 	code, gm, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"text": "Komen jullie?", "card": map[string]any{"kind": "event", "id": gig.ID}})
-	if code != 201 || gm.Card["promo"] != true || gm.Card["place"] != nil || gm.Card["region"] != "Utrecht e.o." || gm.Card["cancelled"] != nil || gm.Card["rsvp"] != nil {
+	if code != 201 || gm.Card["promo"] != true || gm.Card["place"] != "Tivoli" || gm.Card["rsvp"] != nil {
 		t.Fatalf("gig card = %d %+v", code, gm.Card)
-	}
-	// Never the planner place, for another band either.
-	if _, b := raw(t, kees, "/api/convs/"+itoa(utrecht.Conv)); strings.Contains(b, "Tivoli") || !strings.Contains(b, "Utrecht e.o.") {
-		t.Fatalf("plein shows the planner place: %s", b)
 	}
 	if code, _, j := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "event", "id": gig.ID}}); code != 429 || j["promo"] != true {
 		t.Fatalf("second promo this week = %d %v", code, j)
@@ -338,41 +289,6 @@ func TestPleinen(t *testing.T) {
 	st.DB.Exec(`UPDATE messages SET created_at = created_at - 8*86400000 WHERE id = ?`, gm.ID)
 	if code, _, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "event", "id": gig.ID}}); code != 201 {
 		t.Fatalf("promo a week later = %d", code)
-	}
-	// Geschrapt: the card says so ("Gaat niet door") and it cannot be posted again.
-	gigCard := func() map[string]any {
-		t.Helper()
-		var conv struct{ Messages []pleinMsg }
-		want(t, kees.do("GET", "/api/convs/"+itoa(utrecht.Conv), nil, &conv), 200)
-		for _, m := range conv.Messages {
-			if m.ID == gm.ID {
-				return m.Card
-			}
-		}
-		t.Fatalf("gig message %d not in the plein", gm.ID)
-		return nil
-	}
-	// No longer Openbaar: the card is gone; Openbaar again, it is back.
-	setOpenbaar(false)
-	if c := gigCard(); c["gone"] != true || c["day"] != nil {
-		t.Fatalf("gig card after Openbaar off = %+v", c)
-	}
-	setOpenbaar(true)
-	if c := gigCard(); c["gone"] == true || c["day"] != "2027-03-13" {
-		t.Fatalf("gig card after Openbaar again = %+v", c)
-	}
-	gigState("geschrapt")
-	if c := gigCard(); c["cancelled"] != true || c["gone"] == true || c["day"] != "2027-03-13" {
-		t.Fatalf("cancelled gig card = %+v", c)
-	}
-	st.DB.Exec(`UPDATE messages SET created_at = created_at - 8*86400000 WHERE conversation_id = ?`, utrecht.Conv)
-	if code, _, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "event", "id": gig.ID}}); code != 400 {
-		t.Fatalf("a geschrapt gig as promo = %d", code)
-	}
-	// Back to a voorstel: no longer the agenda's, so the card is gone.
-	gigState("voorstel")
-	if c := gigCard(); c["gone"] != true || c["day"] != nil {
-		t.Fatalf("gig card after voorstel = %+v", c)
 	}
 
 	// ---- slow mode: moderators set it, are exempt ----

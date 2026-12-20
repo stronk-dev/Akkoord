@@ -117,9 +117,6 @@ type server struct {
 	publicOff bool
 	// data rights and health (datarights.go): the file the backup job touches
 	backupStamp string
-	opsKickCh   chan struct{} // a sweep of the operator's notices is wanted (opsnotices.go)
-	opsMu       sync.Mutex    // one sweep at a time
-	opsDisks    func(context.Context) []string // tests: the full disks (nil: fullDisks)
 	backups     *backupService
 	// browser notifications (push.go): the Web Push dispatcher; pushAllow and
 	// pushRetry are for tests (which endpoints, how long between tries)
@@ -236,7 +233,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/bandpagina", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/profiel", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/wiebetaaldwat", "/ik/opnames", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/bands/{id}/r/{rid}", "/scene/bands/{id}/bericht/{pid}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}"} {
+	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/bandpagina", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/profiel", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/wiebetaaldwat", "/ik/opnames", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/afspraak/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/bands/{id}/r/{rid}", "/scene/bands/{id}/bericht/{pid}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -351,6 +348,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/planner/events/{id}", s.auth(s.putEvent))
 	mux.Handle("DELETE /api/planner/events/{id}", s.auth(s.deleteEvent))
 	mux.Handle("PUT /api/planner/events/{id}/state", s.auth(s.putEventState))
+	mux.Handle("PUT /api/planner/events/{id}/lineup", s.auth(s.putEventLineup))
+	mux.Handle("PUT /api/planner/lineup", s.auth(s.putBandLineup))
 	mux.Handle("GET /api/planner/events/{id}/briefs", s.auth(s.briefLinks))
 	mux.Handle("POST /api/planner/events/{id}/briefs", s.auth(s.createBriefLink))
 	mux.Handle("DELETE /api/planner/events/{id}/briefs/{ref}", s.auth(s.revokeBriefLink))
@@ -461,8 +460,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.bandOverzichtRoutes(mux) // Band → Overzicht (bandoverzicht.go)
 	s.api = bandPrefix(mux)
 	go s.sweepReclaims()
-	s.opsKickCh = make(chan struct{}, 1)
-	go s.watchOps() // the server calls its admins (opsnotices.go)
 
 	// A Lesbrief links to the signed-out report form only where it exists.
 	if rq, err := http.NewRequest("GET", "/melden", nil); err == nil {
@@ -493,7 +490,6 @@ func serveBrand(w http.ResponseWriter, r *http.Request) {
 
 const manifest = `{"name":"Akkoord","short_name":"Akkoord","start_url":"/","scope":"/","display":"standalone",
 "background_color":"#fff7ec","theme_color":"#2a1d16","lang":"nl",
-"share_target":{"action":"/liedjes","method":"GET","params":{"title":"vtitle","text":"vtext","url":"vurl"}},
 "icons":[{"src":"/brand/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/brand/icon-512.png","sizes":"512x512","type":"image/png"},
 {"src":"/brand/favicon.svg","sizes":"any","type":"image/svg+xml"}]}`
 

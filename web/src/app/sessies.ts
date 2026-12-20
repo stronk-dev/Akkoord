@@ -7,15 +7,15 @@ import { nightKey, parseNight, sessionDay } from './mediapure.ts';
 import { isoLocal } from './quorum.ts';
 import { avatarStack } from './avatar.ts';
 import { thumbSvg } from './thumbwave.ts';
-import { wrapOpen } from './wrapup.ts';
 
-const pending = {takes:'Takes te beoordelen', gespeeld:'Gespeeld ontbreekt', opnames:'Opname in bewerking', notities:'Open agendapunten', kosten:'Open saldo'};
-type Task = keyof typeof pending;
+const actions = {kosten:'Open saldo bekijken', gespeeld:'Gespeeld invullen', opnames:'Opnames afmaken', notities:'Open agendapunten'};
+const pending = {kosten:'Open saldo', gespeeld:'Gespeeld ontbreekt', opnames:'Opname in bewerking', notities:'Open agendapunten'};
+type Task = keyof typeof actions;
 interface Row {
   key:string; day:string; part?:string; event?:number; kind?:string; state?:string;
   title?:string; place?:string; time?:string;
   played:number; takes:number; recordings:number; photos:number; videos:number;
-  costs:number; costs_open:boolean; open?:Task[]; judge?:number; rated?:number;
+  costs:number; costs_open:boolean; open?:Task[];
   faces?:{id:number;name:string}[]; songs?:{song?:number;title:string}[]; thumb?:number[];
 }
 interface Page { next: Row[]; past: Row[]; more:boolean }
@@ -186,8 +186,8 @@ export async function showSessies() {
     if(!current()||seq!==serial)return;
     result.removeAttribute('aria-busy');
     if(!response.ok){
-      status.textContent=response.status===0?'Geen verbinding. Eerder bewaarde afspraken vind je in de Agenda.':'Sessies ophalen is niet gelukt.';
-      result.innerHTML='<div class="row"><button id="snRetry">Opnieuw</button><a href="/planner">Agenda</a></div>';
+      status.textContent=response.status===0?'Geen verbinding. Eerder bewaarde afspraken vind je in Planner.':'Sessies ophalen is niet gelukt.';
+      result.innerHTML='<div class="row"><button id="snRetry">Opnieuw</button><a href="/planner">Planner</a></div>';
       $('snRetry').onclick=()=>void draw();
       return;
     }
@@ -202,7 +202,7 @@ export async function showSessies() {
       ${offset||more?`<div class="snPager">
         <button id="snPrev" ${offset?'':'disabled'}>Vorige</button><span>Pagina ${1+offset/limit}</span>
         <button id="snMore" ${more?'':'disabled'}>Volgende</button></div>`:''}
-      ${!any?`<a href="/planner">Naar de Agenda</a>`:''}`;
+      ${!any?`<a href="/planner">Naar Planner</a>`:''}`;
     result.querySelector<HTMLButtonElement>('#snPrev')?.addEventListener('click',()=>{offset=Math.max(0,offset-limit);void draw(true)});
     result.querySelector<HTMLButtonElement>('#snMore')?.addEventListener('click',()=>{offset+=limit;void draw(true)});
     if(focus){
@@ -225,8 +225,7 @@ export async function showSessies() {
   await draw();
 }
 
-// The newest past session alone owns this reminder. It lists the open items
-// of the session page's Afronden list, in the same words (wrapup.ts). Acknowledging it here
+// The newest past session alone owns this reminder. Acknowledging it here
 // changes neither the shared session nor anyone else's open points.
 let wrapSeq=0;
 export async function wrapUp(box:HTMLElement) {
@@ -241,13 +240,12 @@ export async function wrapUp(box:HTMLElement) {
   const storage='akkoord.session.dismissed.'+who;
   box.hidden=true;
   box.replaceChildren();
-  const open=row?wrapOpen(row):[];
-  if(!row||!open.length||load(storage,'')===row.key)return;
+  if(!row||!row.open?.length||load(storage,'')===row.key)return;
   box.innerHTML=`<div class="jhead"><h3>Afronden</h3>
       <button class="sm" data-dismiss title="Alleen op dit apparaat">Verbergen</button></div>
     <a class="snLatest" href="${href(row)}">${esc(timing(row))} · ${esc(heading(row))}</a>
-    <div class="snTasks">${open.map(i=>`<a class="jdrow" data-task="${i.task}" href="${path(row.key,i.part??'gespeeld')}">
-      <span>${esc(i.text)}</span>${icon('right')}</a>`).join('')}</div>`;
+    <div class="snTasks">${row.open.map(task=>`<a class="jdrow" href="${path(row.key,task)}">
+      <span>${esc(actions[task])}</span>${icon('right')}</a>`).join('')}</div>`;
   box.hidden=false;
   box.querySelector<HTMLButtonElement>('[data-dismiss]')!.onclick=()=>{
     if(!active())return;
@@ -276,7 +274,7 @@ export function makeAppointment(key='') {
   d.setAttribute('aria-labelledby','sessionTitle');
   d.innerHTML=`<form id="sessionForm">
     <h2 id="sessionTitle">${icon('calendar')} ${label}</h2>
-    <p class="small">${key?'Maak voor deze sessie een bevestigde afspraak in de Agenda. De opnames en foto’s houden dezelfde toegang.':'Leg een spontane jam vast als repetitie, of kies een optreden. De afspraak komt als bevestigd in de Agenda.'}</p>
+    <p class="small">${key?'Maak voor deze sessie een bevestigde afspraak in Planner. De opnames en foto’s houden dezelfde toegang.':'Leg een spontane jam vast als repetitie, of kies een optreden. De afspraak komt als bevestigd in Planner.'}</p>
     <div class="snPair">
       <label class="dlgf">Datum<input type="date" name="day" min="2000-01-01" max="2100-12-31" required value="${day}" ${fixed?'disabled':''}></label>
       <label class="dlgf">Dagdeel<select name="part" ${fixed?.part?'disabled':''}>
@@ -323,7 +321,7 @@ export function makeAppointment(key='') {
         alert.append(a);
       }else alert.textContent=response.status===404?'Deze sessie is niet meer beschikbaar.':
         response.status===403?'Je mag hier geen afspraak maken.':
-        response.status===0?'Geen verbinding. Controleer in de Agenda of de afspraak is opgeslagen voordat je het opnieuw probeert.':
+        response.status===0?'Geen verbinding. Controleer in Planner of de afspraak is opgeslagen voordat je het opnieuw probeert.':
         'Opslaan is niet gelukt. Controleer de invoer en probeer het opnieuw.';
       return;
     }

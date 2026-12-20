@@ -103,7 +103,8 @@ async function run() {
   await p.click(answer);
   await visible(cell+' .dn');
   await p.click(cell+' .dn');
-  const agenda=`#inspB [data-session="${rehearsal}"]`;
+  // The day sheet opens the appointment's page (K47), where the agenda lives.
+  const agenda=`#inspB [data-afspraak="${rehearsal}"]`;
   await visible(agenda);
   await p.click(agenda);
   await focus('#rAdd');

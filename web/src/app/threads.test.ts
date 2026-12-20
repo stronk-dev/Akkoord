@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byChoice, state, decisionLabel, applyLabel, anchors, filterThreads, cleanLink, turnout, tally, shortWhen, activity, fromShare, type Thread } from './threads.ts';
+import { byChoice, state, decisionLabel, applyLabel, anchors, filterThreads, cleanLink, turnout, tally, shortWhen, activity, type Thread } from './threads.ts';
 
 const th = (p: Partial<Thread>): Thread => ({ id: 1, kind: 'topic', title: 'x', created_by: 1, creator: 'A', created_at: 0, last_at: 0, messages: 0, unread: 0, ...p });
 
@@ -23,7 +23,7 @@ test('proposal state and what applying does', () => {
   assert.equal(applyLabel({ ...add, result: 'verworpen' }), null);
   assert.equal(applyLabel({ ...add, result: 'aangenomen' }), 'Liedje aanmaken');
   assert.equal(applyLabel({ ...add, result: 'aangenomen', song: 4 }), 'Naar Uitzoeken');
-  assert.equal(applyLabel(th({ kind: 'drop', song: 4, result: 'aangenomen' })), 'Naar Niet meer');
+  assert.equal(applyLabel(th({ kind: 'drop', song: 4, result: 'aangenomen' })), 'Naar het archief');
   // Closed: applied or not, never applicable again.
   assert.equal(state({ ...add, result: 'aangenomen', closed_at: 5, outcome: 'applied' }), 'applied');
   assert.equal(state({ ...add, result: 'aangenomen', closed_at: 5, outcome: 'closed' }), 'closed');
@@ -33,7 +33,7 @@ test('proposal state and what applying does', () => {
 test('anchors become links', () => {
   const t = th({ song: 3, song_title: 'Zon', section: 'Brug', setlist: 2, setlist_name: 'Zaterdag', event: 9, event_day: '2026-12-20' });
   assert.deepEqual(anchors(t).map(a => [a.kind, a.label, a.href]), [
-    ['song', 'Zon', '/liedjes/3'], ['section', 'Brug', '/liedjes/3?sectie=Brug'], ['setlist', 'Zaterdag', '/setlijsten/2'], ['event', 'Repetitie 20 dec', '/repetitie/9']]);
+    ['song', 'Zon', '/liedjes/3'], ['section', 'Brug', '/liedjes/3?sectie=Brug'], ['setlist', 'Zaterdag', '/setlijsten/2'], ['event', 'Repetitie 20 dec', '/afspraak/9']]);
   assert.deepEqual(anchors(t, false).map(a => a.kind), ['section', 'setlist', 'event']);
   assert.deepEqual(anchors(th({})), []);
 });
@@ -52,10 +52,10 @@ test('links: http(s) only', () => {
   assert.equal(cleanLink('geen link'), null);
 });
 
-test('a performance discussion opens the exact gig, a rehearsal opens its agenda', () => {
+test('a discussion about a gig or a rehearsal opens that appointment\'s page', () => {
   const event = {event:8,event_day:'2027-01-03'};
-  assert.equal(anchors(th({...event,event_kind:'optreden'}))[0].href,'/planner/2027-01?event=8');
-  assert.equal(anchors(th(event))[0].href,'/repetitie/8');
+  assert.equal(anchors(th({...event,event_kind:'optreden'}))[0].href,'/afspraak/8');
+  assert.equal(anchors(th(event))[0].href,'/afspraak/8');
 });
 
 test('a consent proposal is not a majority vote and remains in the proposal filter',()=>{
@@ -95,13 +95,4 @@ test('activity: words, never a count', () => {
   assert.equal(activity(now - 4 * 864e5, now), 'Deze week actief');
   assert.equal(activity(now - 20 * 864e5, now), 'Deze maand actief');
   assert.equal(activity(now - 90 * 864e5, now), 'Al een tijd stil');
-});
-
-test('a link shared from another app fills the Voorstellen form', () => {
-  assert.deepEqual(fromShare({ text: 'Vlinder by De Rups on Spotify https://open.spotify.com/track/abc' }),
-    { title: 'Vlinder', artist: 'De Rups', link: 'https://open.spotify.com/track/abc' });
-  assert.deepEqual(fromShare({ title: 'Maanlicht - De Sterren', url: 'https://youtu.be/xyz' }),
-    { title: 'Maanlicht', artist: 'De Sterren', link: 'https://youtu.be/xyz' });
-  assert.deepEqual(fromShare({ text: 'https://open.spotify.com/track/abc' }), { title: '', artist: '', link: 'https://open.spotify.com/track/abc' });
-  assert.equal(fromShare({ url: 'javascript:alert(1)', text: 'Zon' }).link, '');
 });

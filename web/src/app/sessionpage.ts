@@ -1,6 +1,6 @@
 // A section URL is a read destination. It never submits an edit or starts media.
 import { $, api, app, esc, full, owner, tier } from './core.ts';
-import { eventPath } from './destinations.ts';
+import { afspraakPath } from './afspraakpure.ts';
 import { nightKey, parseNight } from './mediapure.ts';
 import { icon } from './icons.ts';
 import { discuss } from './overleg.ts';
@@ -9,7 +9,7 @@ import { roleSummary } from './songroles.ts';
 import { markPlayed, type EventLike, onPlayed } from './played.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
 import { makeAppointment, sessionRow } from './sessies.ts';
-import { wrapItems, type WrapTask } from './wrapup.ts';
+import { judgeProgress } from './judge.ts';
 import { needsSlot, showNeeds } from './needs.ts';
 import { performanceText, type Played } from './playlog.ts';
 
@@ -64,21 +64,19 @@ async function playedSummary(){
     `<ol>${rows.map((i,k)=>`<li>${i.song?`<a href="/liedjes/${i.song}">${esc(i.title)}</a>`:esc(i.title)}${i.take?` · <a href="/opnames/${i.take}">Take</a>`:''}${i.performance?`<div class="pfObservation">${esc(performanceText(i,rows[k+1]))}</div>`:''}</li>`).join('')}</ol>`;
 }
 export function initSessionPage(){
-  onPlayed(()=>{ if($('vRec').classList.contains('active')) { void playedSummary(); refillChecklist() } });
+  onPlayed(()=>{ if($('vRec').classList.contains('active')) void playedSummary(); refillChecklist() });
   addEventListener('judgechange',refillChecklist);
 }
 function refillChecklist(){
-  const el=document.querySelector<HTMLElement>('#vRec.active #rnCheck');
+  const el=document.querySelector<HTMLElement>('#vRec.active #rnCheck, #vAfspraak.active #rnCheck');
   if(el)void fillChecklist(el,el.dataset.key!,el.dataset.night!);
 }
 
 // Afronden (U56 #15): what is left to do for a past session, the same at 390
-// and 1440 and the same list as Vandaag's Afronden box (wrapup.ts): takes
-// rated, Gespeeld, a recording in progress, open agenda points, costs.
-// Photos never keep it open. Each open item links to where it is done;
-// nothing is done from here. On a phone (U72) the plan and Opnames parts
-// fold it to one line ('Nog 3 dingen · Afronden', or 'Afgerond') so the
-// takes stay on the first screen; the Afronden part keeps it open.
+// and 1440: takes rated, photos, costs, Gespeeld. Each open item links to
+// where it is done; nothing is done from here. On a phone (U72) the plan and
+// Opnames parts fold it to one line ('Nog 3 dingen · Afronden', or 'Afgerond')
+// so the takes stay on the first screen; the Afronden part keeps it open.
 const checklistSlot=(key:string,night:string,fold=true)=>`<section class="rnCheck" id="rnCheck" data-key="${esc(key)}" data-night="${esc(night)}"${fold?' data-fold':''} aria-labelledby="rnCheckH" hidden></section>`;
 const phone=()=>matchMedia('(max-width:700px)').matches;
 let checkSeq=0;
@@ -87,20 +85,25 @@ async function fillChecklist(el:HTMLElement,key:string,night:string){
   const found=await sessionRow(key);
   if(!el.isConnected||owner()!==who||seq!==checkSeq)return;
   if(!found||found.upcoming){el.hidden=true;el.replaceChildren();return}
-  const r=found.row;
+  const r=found.row, j=judgeProgress(night);
   const go=(part:string,label:string)=>`<a class="btn sm" href="${sessionHref(key,part)}">${label}</a>`;
   const n=(v:number,one:string,many:string)=>`${v} ${v===1?one:many}`;
-  const act:Partial<Record<WrapTask,string>>={takes:`<button class="sm" data-judge-night="${esc(night)}">Beoordelen</button>`,
-    gespeeld:go('gespeeld','Invullen'),opnames:go('opnames','Openen'),notities:go('notities','Bekijken'),kosten:go('kosten','Bekijken'),
-    media:'<button class="sm" data-check-media>Toevoegen</button>'};
-  const items=wrapItems(r).map(i=>({...i,act:i.done?'':act[i.task]??''}));
-  const counted=items.filter(i=>!i.optional), done=counted.filter(i=>i.done).length, left=counted.length-done;
-  const list=`<ul>${items.map(i=>`<li class="${i.optional?'opt':i.done?'done':'open'}">${icon(i.optional?'camera':i.done?'check':'right')}<span>${esc(i.text)}</span>${i.act??''}</li>`).join('')}</ul>`;
+  const items:{done:boolean;text:string;act?:string}[]=[];
+  if(j.total)items.push({done:j.rated>=j.total,text:`Takes beoordeeld · ${j.rated} van ${j.total}`,
+    act:j.rated<j.total?`<button class="sm" data-judge-night="${esc(night)}">Beoordelen</button>`:''});
+  const media=r.photos+r.videos;
+  items.push(media?{done:true,text:`Foto’s en video’s · ${media}`}:{done:false,text:'Nog geen foto’s of video’s',act:'<button class="sm" data-check-media>Toevoegen</button>'});
+  items.push(!r.costs?{done:true,text:'Geen kosten ingevoerd'}:r.costs_open?{done:false,text:'Kosten · open saldo',act:go('kosten','Bekijken')}:{done:true,text:'Kosten verrekend'});
+  items.push(r.open?.includes('gespeeld')?{done:false,text:'Gespeeld nog niet ingevuld',act:go('gespeeld','Invullen')}
+    :{done:true,text:r.played?`Gespeeld · ${n(r.played,'liedje','liedjes')}`:'Gespeeld ingevuld'});
+  if(r.open?.includes('opnames'))items.push({done:false,text:'Een opname is nog in bewerking',act:go('opnames','Openen')});
+  const done=items.filter(i=>i.done).length, left=items.length-done;
+  const list=`<ul>${items.map(i=>`<li class="${i.done?'done':'open'}">${icon(i.done?'check':'right')}<span>${esc(i.text)}</span>${i.act??''}</li>`).join('')}</ul>`;
   if(el.dataset.fold!==undefined&&phone()){
     // Keep the member's own open/closed choice through live refills.
     const open=el.querySelector('details')?.open??false;
     el.innerHTML=`<details class="rnCheckFold"${open?' open':''}><summary class="rnCheckH">${icon('right')}<h3 id="rnCheckH">${left?`Nog ${n(left,'ding','dingen')} · Afronden`:'Afgerond'}</h3></summary>${list}</details>`;
-  }else el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3><span class="small">${left?`${done} van ${counted.length} klaar`:'Alles klaar'}</span></div>${list}`;
+  }else el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3><span class="small">${left?`${done} van ${items.length} klaar`:'Alles klaar'}</span></div>${list}`;
   el.classList.toggle('allDone',!left);
   el.hidden=false;
   el.querySelector<HTMLButtonElement>('[data-check-media]')?.addEventListener('click',()=>{
@@ -110,14 +113,22 @@ async function fillChecklist(el:HTMLElement,key:string,night:string){
   });
 }
 
+/** Afronden on the afspraak page (K47, Erna): the same list, open, each item linking to where it is done. */
+export function mountChecklist(host:HTMLElement,key:string){
+  host.innerHTML=checklistSlot(key,key,false);
+  const el=host.querySelector<HTMLElement>('#rnCheck')!;
+  void fillChecklist(el,key,key).then(()=>{ if(el.hidden&&el.isConnected){el.hidden=false;el.innerHTML='<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3></div><p class="small">Na de avond: takes beoordelen, foto’s, kosten en wat er gespeeld is.</p>'} });
+}
+
 // Keep editors mounted through playback ticks, live library updates and resizing.
-const mounted=new WeakMap<HTMLElement,{token:string;event?:Appointment}>();
+const mounted=new WeakMap<HTMLElement,{token:string;event?:Appointment;panel?:boolean}>();
 export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appointment,match?:SessionGroups) {
   const key=raw && (match?.plan || raw);
   const panel=rehearsalPanel();
   const token=[owner(),tier(),key,raw,section,...(match?.groups??[])].join('/');
   const prev=mounted.get(box);
-  if(prev?.token===token&&prev.event===ev)return;
+  // The agenda panel is shared with the afspraak page: mount again when it was taken there.
+  if(prev?.token===token&&prev.event===ev&&(!prev.panel||box.contains(panel)))return;
   mounted.set(box,{token,event:ev});
   panel.classList.remove('active');
   box.replaceChildren();
@@ -157,21 +168,21 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
   }
   const set=ev.setlist?`<a href="/setlijsten/${ev.setlist}?event=${ev.id}">${esc(ev.setlist_name||'Setlijst')}</a>`:'';
   const info=`<div class="sessionInfo"><div>${[ev.start,ev.place,ev.state==='bevestigd'?'':ev.state].filter(Boolean).map(esc).concat(set||[]).join(' · ')}</div>
-    <a class="small" href="${eventPath(ev.day,ev.id)}">${icon('calendar')} In de agenda</a></div>`;
+    <a class="small" href="${afspraakPath(ev.id)}">${icon('calendar')} Afspraakpagina</a></div>`;
   box.insertAdjacentHTML('beforeend',info);
   if(plan){
     // A past session's plan also says what is left (the checklist hides itself before the night).
     box.insertAdjacentHTML('beforeend',checklistSlot(key,raw));
     void fillChecklist(box.querySelector<HTMLElement>('#rnCheck')!,key,raw);
     box.insertAdjacentHTML('beforeend',`<div class="sessionActions">${upload}<button class="sm" data-discuss>${icon('chat')} Overleg</button>
-      ${ev.setlist?`<a class="btn sm" href="/oefenen?voor=setlist:${ev.setlist}">Setlijst oefenen</a>`:''}</div>
+      ${ev.setlist?`<a class="btn sm" href="/oefenen?bron=setlist:${ev.setlist}">Setlijst oefenen</a>`:''}</div>
       ${ev.note?`<p class="small plnote">${esc(ev.note)}</p>`:''}`);
     box.querySelector('[data-discuss]')!.addEventListener('click',()=>void discuss('event',ev.id,(ev.kind==='repetitie'?'Repetitie':'Optreden')+' · '+ev.day));
     if(ev.kind==='repetitie'){
       // What the band needs from the room sits with place and time (G15).
       box.insertAdjacentHTML('beforeend',needsSlot(ev.id));
       void showNeeds(box.querySelector<HTMLElement>('#needs')!);
-      box.append(panel); panel.classList.add('active');
+      box.append(panel); panel.classList.add('active'); mounted.get(box)!.panel=true;
       void showRehearsal(ev.id).then(()=>{
         if(section!=='notities'||mounted.get(box)?.event!==ev||!panel.closest('#vRec.active'))return;
         const summary=panel.querySelector<HTMLDetailsElement>('#rSum');

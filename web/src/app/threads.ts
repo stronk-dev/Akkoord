@@ -1,5 +1,5 @@
 import type { SongPart, Target } from './songroles.ts';
-import { eventPath } from './destinations.ts';
+import { afspraakPath } from './afspraakpure.ts';
 // Overleg logic without DOM: thread and proposal types as the server sends
 // them, votes grouped per choice, a proposal's state, anchors as links, and
 // the list filters. Unit-tested in threads.test.ts.
@@ -97,7 +97,7 @@ export function activity(at: number | undefined, now = Date.now()): string {
 /** What applying does, as a button label; null when it can't be applied (now). */
 export function applyLabel(t: Thread): string | null {
   if (state(t) !== 'accepted') return null;
-  if (t.kind === 'drop') return 'Naar Niet meer';
+  if (t.kind === 'drop') return 'Naar het archief';
   return t.song ? 'Naar Uitzoeken' : 'Liedje aanmaken';
 }
 
@@ -112,8 +112,8 @@ export function anchors(t: Thread, withSong = true): Anchor[] {
   if (t.setlist) out.push({ kind: 'setlist', label: t.setlist_name || 'Setlijst', href: `/setlijsten/${t.setlist}` });
   if (t.event) {
     const gig = t.event_kind === 'optreden';
-    out.push({ kind:'event', label:`${gig ? 'Optreden' : 'Repetitie'} ${t.event_day ? shortDay(t.event_day) : ''}`.trim(),
-      href: gig ? eventPath(t.event_day, t.event) : `/repetitie/${t.event}` });
+    // The appointment's own page (K47), a rehearsal and a gig alike.
+    out.push({ kind:'event', label:`${gig ? 'Optreden' : 'Repetitie'} ${t.event_day ? shortDay(t.event_day) : ''}`.trim(), href: afspraakPath(t.event) });
   }
   if (t.recording) out.push({ kind: 'recording', label: `Opname: ${t.recording_name || 'take'}`, href: `/opnames/${t.recording}` });
   return out;
@@ -145,22 +145,4 @@ export function cleanLink(s: string): string | null {
   const v = s.trim();
   if (!v) return '';
   try { const u = new URL(v); return (u.protocol === 'http:' || u.protocol === 'https:') && !/\s/.test(v) ? v : null } catch { return null }
-}
-
-/** What the Voorstellen form starts with (kiezen.ts). */
-export interface Proposal { title?: string; artist?: string; link?: string; text?: string; song?: number }
-
-/** Text shared from another app (a music app's share sheet): a link and a
- *  line around it. The title is a guess the member corrects. */
-export function fromShare(p: { title?: string | null; text?: string | null; url?: string | null }): Proposal {
-  const text = (p.text ?? '').trim();
-  const found = /https?:\/\/\S+/.exec(text)?.[0] ?? '';
-  const link = cleanLink((p.url ?? '').trim() || found) || '';
-  let title = (p.title ?? '').trim() || text.replace(found, '').trim();
-  // "Vlinder by De Rups", "Vlinder - De Rups", "Vlinder · De Rups"
-  let artist = '';
-  const by = /^(.+?)\s+(?:by|van|door|-|–|·)\s+(.+)$/i.exec(title);
-  if (by) { title = by[1].trim(); artist = by[2].trim() }
-  title = title.replace(/^(?:listen to|luister naar|check out)\s+/i, '').replace(/\s+on (?:spotify|youtube(?: music)?)$/i, '').slice(0, 120);
-  return { title, artist: artist.replace(/\s+on (?:spotify|youtube(?: music)?)$/i, '').slice(0, 120), link };
 }

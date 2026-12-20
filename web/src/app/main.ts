@@ -7,7 +7,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -37,16 +37,15 @@ import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
 import { showToday } from './today.ts';
-import { showGone } from './gone.ts';
-import { bareObject, type GoneKind } from './goneinfo.ts';
-type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'sessies' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'gone';
-const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', sessies:'vSessies', repetitie:'vRec', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed', gone: 'vGone' };
+type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'sessies' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling';
+const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', sessies:'vSessies', repetitie:'vRec', afspraak:'vAfspraak', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed' };
 import { initSecurity } from './security.ts';
 import { initMail } from './mail.ts';
 import { initReclaims } from './reclaim.ts';
 import { initTiers, tierView, showAgenda, showWait, moreTabs } from './tiers.ts';
 import { showAfscheid } from './lineup.ts';
 import { initRehearsal } from './repetitie.ts';
+import { initAfspraak, showAfspraak } from './afspraak.ts';
 import { initSessies, showSessies } from './sessies.ts';
 import { eventSession, initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
 import { initNeeds } from './needs.ts';
@@ -78,7 +77,7 @@ async function route(following?:()=>boolean) {
   const moved = scenePath(here());
   if (moved) history.replaceState(null, '', moved + location.search + location.hash);
   const p = here();
-  let resolvedEvent: Appointment | undefined, goneKind: GoneKind = 'page';
+  let resolvedEvent: Appointment | undefined;
   let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false, batch = 0, night = '', album = '';
   // `/` is the start page for everyone signed in (UX §4ad): it reads as /vandaag.
   if (p === '/' && app.me) { v = 'vandaag'; history.replaceState(history.state, '', '/vandaag' + location.search + location.hash) }
@@ -93,6 +92,7 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/opnames\/album\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; album = m[1] }
   else if (/^\/sessies\/?$/.test(p)) v = 'sessies';
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
+  else if ((m = /^\/afspraak\/(\d+)\/?$/.exec(p))) { v = 'afspraak'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if ((m = /^\/band(?:\/(statistiek|podium|podiumplan|leden|leerlijst|afspraken|kroniek|bandpagina|instellingen|pot|spullen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
   else if ((m = /^\/ik(?:\/(profiel|instellingen|account|agenda|privacy|muzikantkaart|wiebetaaldwat|opnames))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'overzicht' }
@@ -106,10 +106,11 @@ async function route(following?:()=>boolean) {
   else if (/^\/avond(\/[A-Za-z0-9-]+)?\/?$/.test(p)) v = 'avond';
   else if (/^\/bemiddeling\/?$/.test(p)) v = 'bemiddeling';
   else if ((m = /^\/(over|afspraken|nieuw)\/?$/.exec(p))) { v = 'over'; sub = m[1] }
-  else if (p !== '/' && !PUBLIC.test(p)) v = 'gone'; // an address Akkoord has no page for: say so, never a silent Liedjes (UX §4an)
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
+  // Aanhang reads a rehearsal or gig in the band's Agenda (the afspraak page is a member's).
+  if (v === 'afspraak' && app.me && tier() === 'aanhang') { history.replaceState(null, '', '/agenda?event=' + id); v = 'agenda'; id = null }
   // Tiers: aanhang has only Overleg, Agenda, Opnames and Ik; someone waiting only Ik.
-  const tv = v === 'gone' ? v : tierView(v);
+  const tv = tierView(v);
   if (tv !== v) {
     v = tv;
     if (v !== 'wacht') {
@@ -123,10 +124,8 @@ async function route(following?:()=>boolean) {
     if(dest){
       v='opnames'; night=dest.key; id=null; resolvedEvent=dest.ev;
       history.replaceState(history.state,'','/opnames/sessie/'+night+'?deel='+dest.section);
-    }else if(navigator.onLine){
-      v='gone'; goneKind='rehearsal'; id=null; // the address stays: the gone page says what was asked
     }else{
-      toast('Deze afspraak is zonder verbinding niet te openen.');
+      toast('Deze afspraak is niet beschikbaar.');
       v='planner'; id=null; history.replaceState(history.state,'','/planner');
     }
   }
@@ -142,15 +141,13 @@ async function route(following?:()=>boolean) {
   if (!skel && !$(VIEWS[v]).classList.contains('active')) enteringView();
   for (const el of new Set(Object.values(VIEWS))) $(el).classList.toggle('active', !skel && el === VIEWS[v]);
   // Grepen is a tool of Oefenen (no tab of its own): Oefenen is lit on it.
-  const selected = night && sectionOf() ? 'sessies' : v === 'grepen' ? 'oefenen' : v;
+  const selected = night && sectionOf() ? 'sessies' : v === 'grepen' ? 'oefenen' : v === 'afspraak' ? 'planner' : v;
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
     if (a.classList.toggle('on', a.dataset.nav === selected)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
   // Agenda (the phone bar's, U85) is the Planner and Setlijsten together: lit on either.
   if (['planner', 'setlijsten'].includes(selected)) document.querySelector('nav.rail [data-nav=agenda]')?.classList.add('on');
-  // The desktop rail's Agenda (the Planner's tab, J38) is lit on Komend (/agenda) too.
-  if (selected === 'agenda') document.querySelector('nav.rail [data-nav=planner]')?.classList.add('on');
   // Meer is on when the page's own tab is folded into it (which tabs the bottom bar shows depends on the tier).
   $('railMore').classList.toggle('on', moreTabs().some(a => a.dataset.nav === selected));
   closeInspector();
@@ -164,6 +161,7 @@ async function route(following?:()=>boolean) {
   if (v !== 'opnames') leaveEditor(false);
   if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following, resolvedEvent);
   if (v === 'sessies') await showSessies();
+  if (v === 'afspraak') await showAfspraak(id!, following);
   if (v === 'grepen') { showGrepen(!!following); document.title = t('rail.grepen') + ' · Akkoord' }
   if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);
   if (v === 'ik') showIk(sub as IkTab);
@@ -178,7 +176,6 @@ async function route(following?:()=>boolean) {
   if (v === 'avond') await showAvond(); // the organiser's public page (no account)
   if (v === 'bemiddeling') await showBemiddeling(); // mediators only (the server 404s anyone else)
   if (v === 'over') await showOver(sub as OverTab, !!following); // readable signed out (/over, /afspraken, /nieuw)
-  if (v === 'gone') showGone(goneKind);
 }
 
 // Signed out on a band page: the page's shape in grey blocks under the
@@ -234,7 +231,7 @@ function leave() {
   history.replaceState(null, '', '/liedjes'); route();
 }
 
-interface Pending { ticket: string; check: string; expires: number; device: boolean; band?: string; asked?: number }
+interface Pending { ticket: string; check: string; expires: number; device: boolean }
 const waitingKey = 'akkoord.pending';
 function welcome(me: Me) {
   // A fresh page in the band just joined (also when signed in to other bands),
@@ -245,30 +242,24 @@ function welcome(me: Me) {
   app.me = me; emit('me'); closeBanner(); history.replaceState(null, '', '/'); route(); hello();
 }
 
-// Keep the random claim ticket out of the URL. It stays in this browser
-// (localStorage) until it is decided or withdrawn, so reopening Akkoord shows
-// the request again (J36): a band request waits until a lid decides (J38), a
-// device link expires after 15 minutes. The four digits on the screen only
-// help people compare requests. stay: signed in elsewhere, the banner sits
-// on top of the page they opened instead of replacing it.
-function waitForApproval(p: Pending, stay = false) {
-  if (!stay) history.replaceState(null, '', '/band');
-  try { localStorage.setItem(waitingKey, JSON.stringify(p)) } catch { /* private tab */ }
+// Keep the random claim ticket out of the URL and scope it to this tab.
+// The four digits on the screen only help people compare requests.
+function waitForApproval(p: Pending) {
+  history.replaceState(null, '', '/band');
+  try { sessionStorage.setItem(waitingKey, JSON.stringify(p)) } catch { /* private tab */ }
   let stopped = false;
   function clear() {
     stopped = true;
-    try { localStorage.removeItem(waitingKey); sessionStorage.removeItem(waitingKey) } catch { /* private tab */ }
+    try { sessionStorage.removeItem(waitingKey) } catch { /* private tab */ }
   }
   const cancel = async () => {
     clear();
     await api('POST', '/api/claim', { ticket: p.ticket, cancel: true });
-    if (stay) closeBanner(); else leave();
+    leave();
   };
   const hint = t(p.device ? 'invite.waitDevice' : 'invite.waitMember');
-  const asked = p.asked ? new Date(p.asked * 1000).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) : '';
-  const until = p.expires ? t('invite.waiting', { time: fmtTime(p.expires) }) : t('invite.waitingOpen') + (asked ? ' ' + t('invite.askedOn', { date: esc(asked) }) : '');
-  banner(`${p.band ? `<b id="inbPending">${t('invite.pendingAt', { band: esc(p.band) })}</b> ` : ''}<strong class="plate">${esc(p.check)}</strong> · ${hint} ${until}`,
-    [[t(p.device ? 'common.cancel' : 'wait.withdraw'), cancel]]);
+  banner(`<strong class="plate">${esc(p.check)}</strong> · ${hint} ${t('invite.waiting', { time: fmtTime(p.expires) })}`,
+    [[t('common.cancel'), cancel]]);
   async function poll() {
     if (stopped) return;
     const r = await api<Me>('POST', '/api/claim', { ticket: p.ticket }, true);
@@ -279,7 +270,7 @@ function waitForApproval(p: Pending, stay = false) {
     }
     clear();
     if (r.ok) welcome(r.j);
-    else banner(t('invite.denied'), [[t('common.close'), stay ? closeBanner : leave]]);
+    else banner(t('invite.denied'), [[t('common.close'), leave]]);
   }
   poll();
 }
@@ -289,17 +280,10 @@ const problem = (status: number) => t(status === 429 ? 'common.tooManyRetry' : !
 async function links(): Promise<boolean> {
   const p = here();
   let m: RegExpExecArray | null;
-  // A request to join that still waits, also after reopening Akkoord (J36,
-  // J38). Signed out it is the page; signed in (asking to join one more
-  // band) it is a strip above whatever page opens.
-  const invite = /^\/(?:i|d)\//.test(p);
-  if (!invite) {
+  if (p === '/band') {
     try {
-      const pending: Pending | null = JSON.parse(localStorage.getItem(waitingKey) || sessionStorage.getItem(waitingKey) || 'null');
-      if (pending?.ticket && (!pending.expires || pending.expires * 1000 > Date.now())) {
-        if (!app.me && (p === '/band' || p === '/')) { waitForApproval(pending); return true }
-        if (app.me && !pending.device) waitForApproval(pending, true);
-      } else if (pending) { localStorage.removeItem(waitingKey); sessionStorage.removeItem(waitingKey) }
+      const pending = JSON.parse(sessionStorage.getItem(waitingKey) || 'null');
+      if (pending?.ticket) { waitForApproval(pending); return true }
     } catch { /* storage disabled */ }
   }
   if ((m = /^\/(?:i\/((?:[\w-]+\/)?[\w-]+)|d\/([\w-]+))\/?$/.exec(p))) {
@@ -318,7 +302,7 @@ async function links(): Promise<boolean> {
         return;
       }
       if (!j.ok) { banner(refusedText(j.j) ?? problem(j.status), [close]); return }
-      if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device, band: r.j.workspace?.name });
+      if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device });
       else welcome(j.j);
     };
     if (!r.ok) banner(problem(r.status), [close]);
@@ -393,6 +377,7 @@ initRecordings();
 initPreviews();
 initMedia();
 initRehearsal();
+initAfspraak();
 initSessies();
 initSessionPage();
 initNeeds(); // what the band needs from a rehearsal room
@@ -435,7 +420,7 @@ document.addEventListener('click', e => {
   const mine = '/b/' + band();
   let h = a.getAttribute('href')!;
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-  if (!a.hasAttribute('data-nav') && !/^\/(vandaag|liedjes|setlijsten|grepen|oefenen|opnames|sessies|planner|repetitie|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
+  if (!a.hasAttribute('data-nav') && !/^\/(vandaag|liedjes|setlijsten|grepen|oefenen|opnames|sessies|planner|repetitie|afspraak|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
   e.preventDefault();
   if (here() + location.search + location.hash !== h) history.pushState(null, '', h);
   route();
@@ -480,13 +465,7 @@ addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySel
 
 // Old URLs (no /b/{band}): an object link opens in the band that has it,
 // anything else in the band this device used last.
-// Any object route (goneinfo.ts bareObject): the server answers only with a band where you may see it.
-async function bandOf(to: string) {
-  const o = bareObject(here(), location.search);
-  if (!o) return to;
-  const x = await api<{ slug: string }>('GET', `/api/bands/resolve?${o.kind}=${o.id}`, undefined, true);
-  return x.ok ? x.j.slug : to;
-}
+const OLD_OBJ: [RegExp, string][] = [[/^\/(?:liedjes|songs)\/(\d+)/, 'song'], [/^\/setlijsten\/(\d+)/, 'setlist'], [/^\/repetitie\/(\d+)/, 'event'], [/^\/afspraak\/(\d+)/, 'event']];
 const PUBLIC = /^\/(i|d|s|ruimte|koppel|aanhang)\/|^\/aanvragen\/?$|^\/avond(\/|$)/;
 onBandLost(slug => bandGone(slug));
 
@@ -495,7 +474,11 @@ onBandLost(slug => bandGone(slug));
   // last, without asking the server first, so it also works offline.
   const last = localStorage.getItem('akkoord.band');
   if (!band() && last && !crewInvite() && !PUBLIC.test(here()) && !/^#(ak2|AK1)/.test(decodeURIComponent(location.hash))) {
-    const to = await bandOf(last); // an object link opens in the band that has it (online)
+    let to = last;
+    for (const [re, kind] of OLD_OBJ) { // an object link opens in the band that has it (online)
+      const m = re.exec(here());
+      if (m) { const x = await api<{ slug: string }>('GET', `/api/bands/resolve?${kind}=${m[1]}`, undefined, true); if (x.ok) to = x.j.slug }
+    }
     location.replace('/b/' + to + here().replace(/^\/songs/, '/liedjes') + location.search + location.hash); return;
   }
   // The interface language: its catalogue loads next to /api/me, before anything is drawn.
@@ -506,7 +489,11 @@ onBandLost(slug => bandGone(slug));
   if (r.status === 404 && r.j?.band === false && band()) { bandGone(band()); return }
   if (r.ok) app.me = r.j;
   if (app.me && !band() && !PUBLIC.test(here()) && !/^#(ak2|AK1)/.test(decodeURIComponent(location.hash))) {
-    const to = await bandOf(app.me.workspace.slug ?? '');
+    let to = app.me.workspace.slug ?? '';
+    for (const [re, kind] of OLD_OBJ) {
+      const m = re.exec(here());
+      if (m) { const x = await api<{ slug: string }>('GET', `/api/bands/resolve?${kind}=${m[1]}`, undefined, true); if (x.ok) to = x.j.slug }
+    }
     if (to) { location.replace('/b/' + to + here().replace(/^\/songs/, '/liedjes') + location.search + location.hash); return }
   }
   if (band()) setAvatarBase('/api/b/' + band());

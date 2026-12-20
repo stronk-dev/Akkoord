@@ -213,11 +213,6 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // profile, links, the calendar feed, spaces and connections between bands).
 var lidOnly = []string{
 	"GET /api/gear", "POST /api/gear",
-	// The band's setup (PERSONAS §2.3: full musical access, no band
-	// management): the roles a day needs to be complete, the Podiumplan and
-	// its public links. An invaller reads them (GET) and fills in their own
-	// roles (PUT /api/planner/roles).
-	"PUT /api/planner/required", "PUT /api/stageplot", "POST /api/stageplot/links", "DELETE /api/stageplot/links/{ref}",
 	// Zichtbaarheid of a band event (social.go putScene: who sees it, the
 	// scene settings) is a lid's call. Editing, moving and deleting the
 	// planner event is a lid's, or the invaller's who planned it
@@ -235,6 +230,7 @@ var lidOnly = []string{
 	"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo", "POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
 	"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
 	"POST /api/approvals/{id}", "POST /api/planner/feed", "DELETE /api/planner/feed",
+	"PUT /api/planner/lineup", // the standing line-up (eventlineup.go); a date's own line-up follows MayManageEvent
 	"PUT /api/band/repertoire", // Repertoire-overlap tonen (repertoire.go)
 	"PUT /api/directory/profile", "POST /api/connections", "POST /api/connections/{id}", "POST /api/blocks", "DELETE /api/blocks/{id}",
 	"POST /api/spaces", "PUT /api/spaces/{id}", "POST /api/spaces/{id}/leave", "POST /api/spaces/{id}/invites", "POST /api/space-invites/{token}",
@@ -631,6 +627,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 		return
 	}
 	p.Members, p.Availability, p.Required, p.Feed = []store.PlanMember{}, []store.Availability{}, []string{}, false
+	p.Lineup, p.LineupSet = []store.LineupSlot{}, false
 	p.StaleDays, p.MyStale, p.MyConfirmed = 0, 0, 0
 	evs := []store.Event{}
 	gig := map[string]bool{} // day+part of a confirmed gig: the only changes aanhang see
@@ -639,7 +636,8 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 			continue // aanhang see confirmed gigs only, never an optie or voorstel
 		}
 		gig[e.Day+" "+e.Part] = true
-		e.Note, e.CreatedBy, e.Creator, e.Asked, e.Subs = "", "", 0, nil, nil
+		e.Note, e.CreatedBy, e.Creator = "", "", 0
+		e.Lineup, e.LineupOwn, e.Subs = nil, false, nil // the line-up names members
 		if e.Details != nil { // times and place, not the contact person (gig.go)
 			if d := e.Details.Public(); !d.Empty() {
 				e.Details = &d

@@ -9,7 +9,7 @@ import { viewSwitch } from './regionmap.ts';
 // picture of the first band on the card (served by a card-scoped route,
 // never an account-level picture); other bands only when ticked.
 
-import { $, api, app, bp, esc, modal, toast, tier, nav, uid, clientId } from './core.ts';
+import { $, api, app, bp, esc, toast, tier, nav, uid, clientId } from './core.ts';
 import { icon } from './icons.ts';
 import { avatarColor, avatarUrl, initials } from './avatar.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
@@ -164,7 +164,7 @@ export async function showMusician(main: HTMLElement, id: number) {
       ${c.bands.length ? `<section class="mpsec" id="mpBands"><h3>${icon('people')} Speelt in</h3>
         <div class="mpbands">${c.bands.map(b => `<a class="btn sm" href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join('')}</div></section>` : ''}
       ${p.posts.length ? `<section class="mpsec" id="mpPosts"><h3>${icon('flag')} Op het prikbord</h3><ul class="pklist">${postItems(p.posts)}</ul></section>` : ''}
-      <p class="mpfine">Alleen voor wie is ingelogd. Wat hier staat zet ${c.mine ? 'jij' : esc(c.name)} zelf op de Muzikantkaart; Akkoord haalt niets uit de agenda.</p>
+      <p class="mpfine">Alleen voor wie is ingelogd. Wat hier staat zet ${c.mine ? 'jij' : esc(c.name)} zelf op de Muzikantkaart; Akkoord haalt niets uit de planner.</p>
     </div>`;
   if (p.inval) $('mpInval').onclick = () => askInval(c.id, c.name, p);
   if (p.contact) $('mpContact').onclick = () => contact(c);
@@ -214,7 +214,7 @@ async function askInval(id: number, name: string, page?: Page) {
   d.className = 'dlg'; d.setAttribute('aria-labelledby', hid);
   const evs = iv.events;
   const body = !iv.can.ok ? `<p class="small" id="mpInvalWhy">${esc(iv.can.message ?? 'Dat kan nu niet.')}</p>`
-    : !evs.length ? `<p class="small" id="mpInvalNone">${esc(iv.band)} heeft geen bevestigd optreden of repetitie gepland. Zet er eerst een vast in de agenda.</p>`
+    : !evs.length ? `<p class="small" id="mpInvalNone">${esc(iv.band)} heeft geen bevestigd optreden of repetitie gepland. Zet er eerst een vast in de planner.</p>`
     : `<div class="ivcard">
       <label>Wanneer<select name="event">${evs.map(e => `<option value="${e.id}" data-day="${esc(e.day)}">${esc(KIND_NL[e.kind] ?? e.kind)} · ${esc(longDay(e.day))}${e.start ? ` ${esc(e.start)}` : `, ${esc(e.part)}`}${e.place ? ` · ${esc(e.place)}` : ''}</option>`).join('')}</select></label>
       <fieldset class="mklvedit"><legend>Welk instrument</legend><div class="ivchips" role="group">${chips.map(x => `<button type="button" class="ivchip" data-chip="${esc(x)}" aria-pressed="${picked.has(x)}">${esc(x)}</button>`).join('')}
@@ -254,7 +254,7 @@ async function askInval(id: number, name: string, page?: Page) {
     btn.disabled = false;
     if (!r.ok) { toast(r.j?.message ?? 'Vragen lukte niet.', 6000, 'shake'); return }
     end();
-    toast('Gevraagd. Wie kan, zie je bij het optreden in de agenda.', 6000, 'nod');
+    toast('Gevraagd. Wie kan, zie je bij het optreden in de planner.', 6000, 'nod');
     nav(eventPath(day, ev));
   };
   d.showModal();
@@ -275,7 +275,7 @@ function waveSvg(peaks: number[] | undefined, id: string) {
 }
 
 /** Upload one of the person's own recordings in chunks, like a band recording. */
-export async function uploadOwn(file: File, status: (t: string) => void): Promise<boolean> {
+async function uploadOwn(file: File, status: (t: string) => void): Promise<boolean> {
   const c = await api<OwnRec>('POST', '/api/me/opnames', { name: file.name.replace(/\.[^.]+$/, '').slice(0, 80), size: file.size });
   if (!c.ok) {
     toast(c.status === 413 ? (c.j?.error === 'quota' ? 'Je ruimte voor eigen opnames is vol. Verwijder eerst een opname.' : 'Dit bestand is te groot voor deze server.')
@@ -331,7 +331,7 @@ export async function showCardEditor() {
         <label class="field"><span>Regio</span><select name="region">${regionOptions(c.region)}</select></label>
         <label class="field"><span>Genres</span><input name="genres" maxlength="200" value="${esc(c.genres.join(', '))}" placeholder="bv. folk, funk"></label>
       </div>
-      <label class="field"><span>Wanneer kun je</span><input name="availability" maxlength="200" value="${esc(c.availability)}" placeholder="bv. doordeweeks 's avonds, niet in juli"><span class="small">Wat je hier typt. Akkoord haalt niets uit je agenda.</span></label>
+      <label class="field"><span>Wanneer kun je</span><input name="availability" maxlength="200" value="${esc(c.availability)}" placeholder="bv. doordeweeks 's avonds, niet in juli"><span class="small">Wat je hier typt. Akkoord haalt niets uit je planner.</span></label>
       <label class="field"><span>Over jou</span><textarea name="about" maxlength="400" rows="3">${esc(c.about)}</textarea></label>
       <fieldset class="mkbands"><legend class="small">Bands op de kaart (standaard geen)</legend>${bands.map(b => `<label class="check"><input type="checkbox" name="band" value="${b.id}"${c.bands.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
       ${own ? `<fieldset class="mkown" id="mkOwn"><legend>Eigen opnames</legend><div id="mkOwnBody"></div></fieldset>` : ''}
@@ -339,7 +339,7 @@ export async function showCardEditor() {
       <label class="check"><input type="checkbox" name="photo" id="mkPhoto"${c.photo ? ' checked' : ''}><span>Foto tonen<span class="small">Je foto uit de eerste band die je hierboven aanvinkt. Uit: je beginletters. <a href="/ik/profiel" id="mkPhotoSet">Foto kiezen of maken</a> doe je bij Jij in je band.</span></span></label>
       <div class="actions"><button class="pri">${icon('check')} Bewaren</button></div>
     </form>
-    ${c.id ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} Kaart verwijderen…</button> Je kaart gaat weg; je eigen opnames blijven hier staan.</p>` : ''}
+    ${c.id || own?.recordings.length ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} Kaart verwijderen</button> Je kaart en je eigen opnames gaan weg; dat kan niet ongedaan.</p>` : ''}
     <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="rpOwnBox" hidden></section>
     <section id="mkPrikbord" class="mkprik" hidden></section>`;
@@ -406,8 +406,7 @@ export async function showCardEditor() {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-own-del]');
       if (!b) return;
       const x = own?.recordings.find(y => y.id === +b.dataset.ownDel!);
-      if (!x || !await modal({ title: `${x.name} verwijderen?`, icon: 'warn', ok: 'Opname verwijderen',
-        note: `De opname gaat weg, ook als hij nu op je kaart staat bij Zo klinkt het. Dit kan niet ongedaan.` })) return;
+      if (!x || !confirm(`${x.name} verwijderen? Dit kan niet ongedaan.`)) return;
       const d = await api('DELETE', `/api/me/opnames/${x.id}`);
       if (!d.ok) { toast('Verwijderen lukte niet.', 3500, 'shake'); return }
       const keep = v('sample') === 'o:' + x.id ? '' : v('sample');
@@ -440,13 +439,9 @@ export async function showCardEditor() {
   tunebook($('rpOwnBox'));
   cardPrikbord($('mkPrikbord'));
   document.getElementById('mkDelete')?.addEventListener('click', async () => {
-    const n = own?.recordings.length ?? 0;
-    const kept = n ? `<b>Je ${n === 1 ? 'eigen opname blijft' : n + ' eigen opnames blijven'}</b> hier onder Ik → Muzikantkaart → Eigen opnames, alleen voor jou.` : '';
-    if (!await modal({ title: 'Kaart verwijderen?', icon: 'warn', ok: 'Kaart verwijderen',
-      note: `Weg gaat: wat er op je kaart staat (naam, instrumenten, niveau, regio, genres, wanneer je kunt, over jou, de bands en Zo klinkt het). Andere muzikanten vinden je niet meer onder Scene → Muzikanten. Dit kan niet ongedaan. ${kept}
-        <br>Alleen even onzichtbaar? Zet dan <b>Mijn Muzikantkaart laten zien</b> uit: dan blijft alles staan.` })) return;
+    if (!confirm('Je Muzikantkaart en al je eigen opnames verwijderen? Dit kan niet ongedaan.')) return;
     const d = await api('DELETE', '/api/me/muzikantkaart');
-    toast(d.ok ? (n ? 'Je kaart is weg. Je eigen opnames staan er nog.' : 'Je kaart is weg.') : 'Verwijderen lukte niet.', 4000, d.ok ? 'nod' : 'shake');
+    toast(d.ok ? 'Je Muzikantkaart en je eigen opnames zijn weg.' : 'Verwijderen lukte niet.', 4000, d.ok ? 'nod' : 'shake');
     if (d.ok) void showCardEditor();
   });
   $('mkForm').onsubmit = async e => {

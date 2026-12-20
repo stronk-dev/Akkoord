@@ -45,12 +45,12 @@ try {
   await shot('today-phone');
   // Vandaag names each appointment once (U83): the evening rehearsal after the
   // afternoon gig is on the day ribbon, Straks shows only the gig.
-  await see(`:is(#tStraks,#jdRibbon) a[href*="event=${ev.id}"]`);
-  await p.click(`:is(#tStraks,#jdRibbon) a[href*="event=${ev.id}"]`);
-  await see(`.plev[data-ev="${ev.id}"]`);
+  // The ribbon's rehearsal opens its afspraak page (K47): Kom je? and the agenda on one page.
+  await see(`:is(#tStraks,#jdRibbon) a[href$="/afspraak/${ev.id}"]`);
+  await p.click(`:is(#tStraks,#jdRibbon) a[href$="/afspraak/${ev.id}"]`);
+  await see(`#vAfspraak .plkom[data-ev="${ev.id}"]`);
   await shot('planner-phone');
-  await p.click(`#inspB [data-session="${ev.id}"]`);
-  await see('#rAdd');
+  await see('#vAfspraak #rAdd');
   await p.ev('document.getElementById("rAdd").focus()');
   await p.type('#rAdd','Wind');
   await see('#rAddRes [data-add]');
@@ -61,24 +61,23 @@ try {
   await p.click('.choose [data-choice]');
   check(await p.until(`return (await (await fetch('/api/leerlijst')).json()).items?.[0]?.song===${song.id}`),'assignment arrives on the learning list');
   await p.click('.ritem [data-a=work]');
-  check(await p.until(`return document.getElementById('toast').textContent.includes('Staat al op je werklijst, bij de liedjes van de band')`),'the song the band gave is found, not added twice');
+  await p.until(`return document.getElementById('toast').textContent.includes('eigen werklijst')`);
   await shot('rehearsal-phone');
-  await p.click('#rnSession [data-discuss]');
-  await see('#inspB [data-topic]');
-  await p.click('#inspB [data-topic]');
+  await p.click('#vAfspraak [data-b=overleg] [data-topic]');
   await see('.tknew [name=title]');
   await p.type('.tknew [name=title]','Wie opent de repetitie?');
   await p.click('.tknew .pri');
   check(await p.until(`return (await (await fetch('/api/convs?event=${ev.id}&kind=topic')).json()).some(t=>t.title.includes('Wie opent'))`),'discussion created on the correct event');
-  await see('#inspB a[href*="/repetitie/"]');
+  await see('#inspB a[href*="/afspraak/"]');
   await p.click('#inspX');
-  await p.click('#rnSession a[href*="/opnames?dag"]');
+  await p.click('#vAfspraak [data-fase=dag]');
+  await see(`#vAfspraak [data-b=opnemen] a[href$="event=${ev.id}"]`);
+  await p.click(`#vAfspraak [data-b=opnemen] a[href$="event=${ev.id}"]`);
   await see('#rForm select[name=event]');
   check(await p.until(`return document.querySelector('#rForm select[name=event]').value==='${ev.id}'`),'upload selects this rehearsal among two events');
   await p.go('/oefenen?lijst=1');
-  // One list (UX §4ap): the assigned song is the band's row; "Op mijn werklijst" for it found that row, no second one.
-  await see('#prLearnG li[data-learn]');
-  check(await p.until(`return (await (await fetch('/api/practice')).json()).work.filter(w=>w.song===${song.id}&&!w.done).length===1`),'the song is once on the one list');
+  await see('#prLearn a');
+  await see('#prWork li');
   await shot('practice-phone');
   await p.go('/planner/'+day.slice(0,7)+'?event='+ev.id);
   const card = `.plev[data-ev="${ev.id}"]`;
@@ -112,7 +111,7 @@ try {
   await p.click('#talkIndex [data-group=Onderwerpen]');
   await see('#talkIndex .jdrow');
   await p.click('#talkIndex .jdrow');
-  await see('#inspB a[href*="/repetitie/"]');
+  await see('#inspB a[href*="/afspraak/"]');
   check(await p.ev("return location.search.includes('onderwerp=')"),'inbox preserves topic link');
   // The runner owns a disposable database. Use the same trust fixtures as prikbord.mjs.
   const cli = (...args) => execFileSync(bin,['admin',...args,'-data',db],{encoding:'utf8'});

@@ -55,7 +55,7 @@ func pushHost(u *url.URL) bool {
 // Alert is what a notification says: also in GET /api/notices, so the open
 // tab's local notification and the push message read the same.
 type Alert struct {
-	Kind  string `json:"kind"`  // the device setting it falls under: talk | requests | events | wbw | reminders | volgen | beheer
+	Kind  string `json:"kind"`  // the device setting it falls under: talk | requests | events | wbw | reminders | volgen
 	Title string `json:"title"` // the band, or Akkoord
 	Body  string `json:"body"`
 	Path  string `json:"path"` // in-app path, with /b/{band} for a band notice
@@ -127,23 +127,7 @@ func alertOf(n store.BandNotice) *Alert {
 	case "reply":
 		a.Kind, a.Body, a.Path = "talk", n.By+" antwoordde je"+in(), conv
 	case "dm":
-		// A Gesprek (band leader, 20 Dec 2026: always told): who and from
-		// which band, how many, the path; never the text.
-		who, band, _ := strings.Cut(n.ConvTitle, " · ")
-		if n.By != "" {
-			who = n.By
-		}
-		if who == "" {
-			who = "Iemand"
-		}
-		if band != "" {
-			a.Title = clip(band, 60)
-		}
-		what := "een bericht"
-		if n.Count > 1 {
-			what = strconv.Itoa(n.Count) + " berichten"
-		}
-		a.Kind, a.Body, a.Path = "talk", who+" stuurde je "+what, conv
+		a.Kind, a.Body, a.Path = "talk", n.By+" stuurde je een bericht", conv
 	case "approval":
 		tier := map[bool]string{true: "invaller", false: "lid"}[n.Tier == store.TierInvaller]
 		if n.OneLid {
@@ -159,13 +143,6 @@ func alertOf(n store.BandNotice) *Alert {
 			a.Body = n.Subject + " wordt " + tier + ": keur je het goed?"
 		}
 		a.Kind, a.Path = "requests", "/band/leden"
-	case "aanvraag":
-		// A join request that waited a day (store/invites.go): who, since when.
-		a.Body = n.Subject + " vroeg om erbij te komen en wacht nog op een antwoord"
-		if n.Day != "" {
-			a.Body = n.Subject + " wacht sinds " + nlDay(n.Day) + " op een antwoord om erbij te komen"
-		}
-		a.Kind, a.Path = "requests", "/band/leden"
 	case "scene-request":
 		label, p := scene()
 		a.Kind, a.Body, a.Path = "requests", "Iemand wil mee naar "+label+": keur je het goed?", p
@@ -178,12 +155,7 @@ func alertOf(n store.BandNotice) *Alert {
 		if what == "" {
 			what = "De afspraak"
 		}
-		// The day itself (UX §4ad): ?event= below opens the event's day
-		// sheet; a deleted event (no id left) opens the day it was on.
 		a.Kind, a.Path = "events", "/planner/"+n.Day[:min(7, len(n.Day))]
-		if n.Event == 0 && n.Day != "" {
-			a.Path += "?dag=" + n.Day
-		}
 		a.Body = what + " van " + nlDay(n.Day) + map[bool]string{true: " is afgelast", false: " is verplaatst"}[n.What == "cancelled"]
 		if n.By != "" {
 			a.Body += " (door " + n.By + ")"
@@ -293,15 +265,6 @@ func alertOf(n store.BandNotice) *Alert {
 			a.Path = "/scene/bands/" + strconv.FormatInt(n.FollowBand, 10)
 		default:
 			a.Path = "/scene/muzikanten"
-		}
-	case "scene-server":
-		// The operator's notices (opsnotices.go): a fixed line and the place
-		// in Beheer where it is answered. Never an address or a secret; the
-		// label is a disk ("db") or a machine's name.
-		a.Kind, a.Title = "beheer", "Beheer"
-		a.Body, a.Path = opsAlert(n.What, n.Band, n.Count)
-		if a.Body == "" {
-			return nil
 		}
 	case "scene-inval":
 		// Invaller zoeken (invaller.go): the questions and a pick fall under

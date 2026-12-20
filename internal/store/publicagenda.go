@@ -57,12 +57,9 @@ type PublicEvent struct {
 	Updated   int64 // unix seconds: the planner event's or the scene side's last change
 }
 
-// publicEventSelect is the one projection of a planner event onto what may be
-// shown outside the band: on the public agenda, and on a gig card in a plein
-// (pleinen.go). Only bevestigd events, plus geschrapt ones so a page, feed or
-// card can say "gaat niet door"; never a voorstel or optie. The columns hold
-// no address, planner place or note, participants, songs or counts.
-const publicEventSelect = `SELECT e.id, w.name, CASE WHEN bp.public_on = 1 THEN coalesce(bp.public_slug, '') ELSE '' END,
+// PublicEvents lists the public events from day `from` on, by date (at most 500).
+func (s *Store) PublicEvents(ctx context.Context, from string) ([]PublicEvent, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, w.name, CASE WHEN bp.public_on = 1 THEN coalesce(bp.public_slug, '') ELSE '' END,
 		e.day, e.part, coalesce(e.start, ''), e.state, e.rev, e.updated_at, coalesce(se.updated_at, 0),
 		coalesce(se.public, 0) = 1 AND se.visibility = 'hub', coalesce(se.hub_kind, ''), coalesce(se.region, ''), coalesce(se.blurb, ''),
 		coalesce(bp.region, '')
@@ -71,12 +68,10 @@ const publicEventSelect = `SELECT e.id, w.name, CASE WHEN bp.public_on = 1 THEN 
 		LEFT JOIN social_events se ON se.event_id = e.id
 		LEFT JOIN band_pages bp ON bp.workspace_id = e.workspace_id
 		LEFT JOIN band_page_gigs bg ON bg.event_id = e.id AND bg.workspace_id = e.workspace_id
-		WHERE e.state IN ('bevestigd', 'geschrapt') AND `
-
-// publicEvents runs publicEventSelect narrowed by `where`, by date (at most 500).
-func (s *Store) publicEvents(ctx context.Context, where string, args ...any) ([]PublicEvent, error) {
-	rows, err := s.DB.QueryContext(ctx, publicEventSelect+where+`
-		ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT 500`, args...)
+		WHERE e.day >= ? AND e.state IN ('bevestigd', 'geschrapt') AND coalesce(p.may_public, 1) = 1
+		  AND ((se.public = 1 AND se.visibility = 'hub')
+		    OR (e.kind = 'optreden' AND bg.public = 1 AND bp.public_on = 1 AND bp.show_gigs = 1))
+		ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT 500`, from)
 	if err != nil {
 		return nil, err
 	}
@@ -109,37 +104,6 @@ func (s *Store) publicEvents(ctx context.Context, where string, args ...any) ([]
 	return out, rows.Err()
 }
 
-// openbaar: the one "Openbaar" rule over publicEventSelect's joins. A scene
-// event the band ticked Openbaar, or a gig marked Openbaar on the band's
-// public page while that page is on and shows gigs; never for a band whose
-// plan has no public pages.
-const openbaar = `coalesce(p.may_public, 1) = 1
-		  AND ((se.public = 1 AND se.visibility = 'hub')
-		    OR (e.kind = 'optreden' AND bg.public = 1 AND bp.public_on = 1 AND bp.show_gigs = 1))`
-
-// PublicEvents lists the public events from day `from` on, by date (at most 500).
-func (s *Store) PublicEvents(ctx context.Context, from string) ([]PublicEvent, error) {
-	return s.publicEvents(ctx, `e.day >= ? AND `+openbaar, from)
-}
-
-// PromoGig: band ws's gig ev as a plein may show it (a promo card), by the
-// same rule and with the same fields as the public agenda: Openbaar (band
-// leader's decision of 20 Dec 2026), bevestigd or geschrapt (Cancelled), the
-// band's region, never the planner place. ErrNotFound for anything else: a
-// gig that is not Openbaar (or no longer), a voorstel, an optie, a
-// rehearsal, a gig of another band or a deleted one. Posting additionally
-// wants it not Cancelled.
-func (s *Store) PromoGig(ctx context.Context, ws, ev int64) (PublicEvent, error) {
-	evs, err := s.publicEvents(ctx, `e.id = ? AND e.workspace_id = ? AND e.kind = 'optreden' AND `+openbaar, ev, ws)
-	if err != nil {
-		return PublicEvent{}, err
-	}
-	if len(evs) == 0 {
-		return PublicEvent{}, ErrNotFound
-	}
-	return evs[0], nil
-}
-
 // PublicPageGig: is event ev a gig marked Openbaar on band ws's public page
 // (and is that page on, showing gigs)? Then it is on the public agenda too.
 func (s *Store) PublicPageGig(ctx context.Context, ws, ev int64) bool {
@@ -147,42 +111,4 @@ func (s *Store) PublicPageGig(ctx context.Context, ws, ev int64) bool {
 	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM band_page_gigs bg JOIN band_pages bp ON bp.workspace_id = bg.workspace_id
 		JOIN events e ON e.id = bg.event_id WHERE bg.event_id = ? AND bg.workspace_id = ? AND bg.public = 1 AND bp.public_on = 1 AND bp.show_gigs = 1 AND e.kind = 'optreden')`, ev, ws).Scan(&ok)
 	return ok
-}
-
-// PromoGigOption is one of the band's bevestigde gigs to come, for the card
-// picker in a plein: only an Openbaar one can be posted (PromoGig).
-type PromoGigOption struct {
-	ID       int64  `json:"id"`
-	Day      string `json:"day"`
-	Part     string `json:"part"`
-	Start    string `json:"start,omitempty"`
-	Openbaar bool   `json:"openbaar"`
-}
-
-// PromoGigOptions lists band ws's bevestigde gigs from day `from` on, each
-// saying whether it is Openbaar (at most 200).
-func (s *Store) PromoGigOptions(ctx context.Context, ws int64, from string) ([]PromoGigOption, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, coalesce(e.start, ''), `+openbaar+`
-		FROM events e JOIN workspaces w ON w.id = e.workspace_id
-		LEFT JOIN plans p ON p.key = w.plan
-		LEFT JOIN social_events se ON se.event_id = e.id
-		LEFT JOIN band_pages bp ON bp.workspace_id = e.workspace_id
-		LEFT JOIN band_page_gigs bg ON bg.event_id = e.id AND bg.workspace_id = e.workspace_id
-		WHERE e.workspace_id = ? AND e.kind = 'optreden' AND e.state = 'bevestigd' AND e.day >= ?
-		ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT 200`, ws, from)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []PromoGigOption{}
-	for rows.Next() {
-		var g PromoGigOption
-		var pub sql.NullBool
-		if err := rows.Scan(&g.ID, &g.Day, &g.Part, &g.Start, &pub); err != nil {
-			return nil, err
-		}
-		g.Openbaar = pub.Bool
-		out = append(out, g)
-	}
-	return out, rows.Err()
 }

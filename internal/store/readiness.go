@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"time"
 )
@@ -19,6 +18,17 @@ type Readiness struct {
 	Avail ReadyAvail  `json:"avail"`
 	// CrewOpen: the crew tasks of a confirmed gig without a confirmed helper (role codes, crew.go).
 	CrewOpen []string `json:"crew_open"`
+	// Lineup: whether every part of the date's line-up is played
+	// (eventlineup.go, the planner's Compleet) and the parts still open,
+	// misschien or waiting for an answer. Parts only, never who.
+	Lineup ReadyLineup `json:"lineup"`
+}
+
+// ReadyLineup is the date's line-up as a band total.
+type ReadyLineup struct {
+	Complete bool     `json:"complete"`
+	Parts    int      `json:"parts"`
+	Missing  []string `json:"missing"`
 }
 
 // ReadyEvent is the event the readiness is for.
@@ -103,20 +113,28 @@ func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readine
 	if err != nil {
 		return nil, err
 	}
-	asks, err := s.eventAsks(ctx, ws, []int64{ev.ID})
-	if err != nil {
-		return nil, err
+	// The date's line-up: who it waits for are the leden and the invallers
+	// it names (an invaller nobody put in the line-up is not waited for;
+	// their "kan" still counts).
+	slots := []LineupSlot{}
+	var subs []string
+	for _, e := range p.Events {
+		if e.ID == ev.ID {
+			slots, subs = e.Lineup, e.Subs
+		}
 	}
-	// player: who may answer; expected: who the date waits for (a lid, or
-	// an invaller asked for it, asked.go). An unasked invaller's answer
-	// still counts, their silence does not.
+	inLineup := map[int64]bool{}
+	for _, sl := range slots {
+		inLineup[sl.Member] = true
+	}
 	player, expected := map[int64]bool{}, map[int64]bool{}
 	for _, x := range ms {
 		if Full(x.Tier) && !x.Memoriam {
 			player[x.ID] = true
-			expected[x.ID] = x.Tier == TierLid || slices.Contains(asks.asked[ev.ID], x.ID)
+			expected[x.ID] = x.Tier == TierLid || inLineup[x.ID]
 		}
 	}
+	answer := map[int64]string{}
 	answered := map[int64]bool{}
 	stale := time.Now().Add(-StaleAfter).Unix()
 	for _, a := range p.Availability {
@@ -127,12 +145,16 @@ func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readine
 		switch {
 		case a.Answer == "kan" && !a.Auto && a.Confirmed > 0 && a.Confirmed < stale:
 			out.Avail.Misschien++
+			answer[a.Member] = "misschien"
 		case a.Answer == "kan":
 			out.Avail.Kan++
+			answer[a.Member] = "kan"
 		case a.Answer == "misschien":
 			out.Avail.Misschien++
+			answer[a.Member] = "misschien"
 		case a.Answer == "niet":
 			out.Avail.Niet++
+			answer[a.Member] = "niet"
 		default:
 			answered[a.Member] = false
 		}
@@ -140,6 +162,17 @@ func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readine
 	for id := range player {
 		if !answered[id] && expected[id] {
 			out.Avail.Open++
+		}
+	}
+	states, complete := ResolveLineup(slots, lineupPlayers(ms), func(id int64) string { return answer[id] }, subs)
+	out.Lineup = ReadyLineup{Complete: complete, Parts: len(states), Missing: []string{}}
+	for _, x := range states {
+		if x.State != SlotPlays && x.State != SlotOver && x.State != SlotSub {
+			role := x.Role
+			if role == "" {
+				role = "speler"
+			}
+			out.Lineup.Missing = append(out.Lineup.Missing, role)
 		}
 	}
 

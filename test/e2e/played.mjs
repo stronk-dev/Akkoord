@@ -63,10 +63,12 @@ try {
   // ----- Bas opens the gig in the planner: Gespeeld is already filled -----
   await B.go('/planner/' + DAY.slice(0, 7));
   await B.click(`.pday[data-day="${DAY}"] .dn`);
-  await B.until(`return !!document.querySelector('#inspB [data-session="${ev.id}"]')`);
-  await B.click(`#inspB [data-session="${ev.id}"]`);
-  await B.until(`return !!document.querySelector('#rnSession a[href*="deel=gespeeld"]')`);
-  await B.click('#rnSession a[href*="deel=gespeeld"]');
+  await B.until(`return !!document.querySelector('#inspB [data-afspraak="${ev.id}"]')`);
+  await B.click(`#inspB [data-afspraak="${ev.id}"]`);
+  await B.until(`return !!document.querySelector('#vAfspraak [data-fase=erna]')`);
+  await B.click('#vAfspraak [data-fase=erna]');
+  await B.until(`return !!document.querySelector('#vAfspraak [data-b=afronden] a[href*="deel=gespeeld"]')`);
+  await B.click('#vAfspraak [data-b=afronden] a[href*="deel=gespeeld"]');
   await B.until(`return document.querySelector('[data-a=played][data-id="${ev.id}"]')`);
   await B.click(`[data-a=played][data-id="${ev.id}"]`);
   const titles = `return [...document.querySelectorAll('#pfItems li .pft')].map(e=>e.childNodes[0].textContent.trim()).join('|')`;
@@ -139,10 +141,12 @@ try {
   // ----- Terug naar opname -----
   await B.go('/planner/' + DAY.slice(0, 7));
   await B.click(`.pday[data-day="${DAY}"] .dn`);
-  await B.until(`return !!document.querySelector('#inspB [data-session="${ev.id}"]')`);
-  await B.click(`#inspB [data-session="${ev.id}"]`);
-  await B.until(`return !!document.querySelector('#rnSession a[href*="deel=gespeeld"]')`);
-  await B.click('#rnSession a[href*="deel=gespeeld"]');
+  await B.until(`return !!document.querySelector('#inspB [data-afspraak="${ev.id}"]')`);
+  await B.click(`#inspB [data-afspraak="${ev.id}"]`);
+  await B.until(`return !!document.querySelector('#vAfspraak [data-fase=erna]')`);
+  await B.click('#vAfspraak [data-fase=erna]');
+  await B.until(`return !!document.querySelector('#vAfspraak [data-b=afronden] a[href*="deel=gespeeld"]')`);
+  await B.click('#vAfspraak [data-b=afronden] a[href*="deel=gespeeld"]');
   await B.until(`return document.querySelector('[data-a=played][data-id="${ev.id}"]')`);
   await B.click(`[data-a=played][data-id="${ev.id}"]`);
   await B.until(`return document.querySelector('[data-a=reset]')`);
