@@ -96,7 +96,8 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   if (o.tool) {
     if (tool.dataset.ic !== o.tool.icon) { tool.innerHTML = icon(o.tool.icon); tool.dataset.ic = o.tool.icon }
     tool.setAttribute('aria-label', o.tool.label);
-    tool.setAttribute('aria-pressed', String(!!o.tool.pressed));
+    if (o.tool.pressed === undefined) tool.removeAttribute('aria-pressed');
+    else tool.setAttribute('aria-pressed', String(o.tool.pressed));
     if (o.tool.tip) tool.dataset.tip = o.tool.tip; else delete tool.dataset.tip;
   }
   if (o.scroll) follows.set(o.scroll, h);
