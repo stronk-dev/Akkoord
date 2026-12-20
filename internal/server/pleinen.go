@@ -818,7 +818,8 @@ func (s *server) adminPleinen(w http.ResponseWriter, r *http.Request) {
 }
 
 // adminCreatePlein: an admin seeds a plein. owner: a band id (default the
-// admin's own band); its first moderator is the admin there, else that band's first lid.
+// admin's own band; required for an admin in no band); its first moderator
+// is the admin there, else that band's first lid.
 func (s *server) adminCreatePlein(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	var req pleinReq
@@ -832,6 +833,10 @@ func (s *server) adminCreatePlein(w http.ResponseWriter, r *http.Request) {
 	owner := req.Owner
 	if owner == 0 {
 		owner = m.Workspace.ID
+	}
+	if owner == 0 { // an admin in no band names the band that runs it
+		writeErr(w, http.StatusBadRequest, "owner required")
+		return
 	}
 	p, err := s.st.CreatePlein(r.Context(), s.actor(r), in, owner, m, store.PleinOpen)
 	if err != nil {

@@ -1584,7 +1584,8 @@ async function drawPleinen(body: HTMLElement) {
   const rows=ui.local(r.j.pleinen.filter(p=>['voorgesteld','open','gesloten'].includes(p.state)),p=>({
     at:p.id,category:p.state,name:p.title,terms:[p.title,p.kind,p.about,p.owner]}));
   const prop=rows.items.filter(p=>p.state==='voorgesteld'),live=rows.items.filter(p=>p.state!=='voorgesteld');
-  const mine = app.me?.workspace.id;
+  const mine = app.me?.workspace.id; // none for an admin in no band: the first band is picked
+  const owners = bands.ok ? bands.j : [];
   const mods = (p: Plein) => p.moderators.map(m => `${m.name} · ${m.band}`).join(', ') || 'nog niemand';
   // Toewijzen: bands that can run a plein (not read-only), except its owner.
   const free = (bands.ok ? bands.j : []).filter(b => b.status?.state !== 'readonly');
@@ -1597,8 +1598,9 @@ async function drawPleinen(body: HTMLElement) {
       <label class="field" id="admPRegion" hidden><span>Regio</span><select name="region">${r.j.regions.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Waarover</span><input name="about" maxlength="280"></label>
       <p class="small">Een plein is alleen voor muzikanten: leden en invallers, en wie zijn Muzikantkaart aan heeft. De aanhang ziet het niet.</p>
-      <label class="field"><span>Band die het beheert</span><select name="owner">${(bands.ok ? bands.j : []).map(b => `<option value="${b.id}"${b.id === mine ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
-      <div class="admrow"><button class="pri">Klaarzetten</button></div></form></details>
+      ${owners.length ? `<label class="field"><span>Band die het beheert</span><select name="owner">${owners.map(b => `<option value="${b.id}"${b.id === mine ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>`
+        : '<p class="small" id="admPNoBand">Er is nog geen band op deze server. Een plein heeft een band nodig die het beheert; zodra er een band is, kies je die hier.</p>'}
+      <div class="admrow"><button class="pri"${owners.length ? '' : ' disabled'}>Klaarzetten</button></div></form></details>
     <section${prop.length?'':' hidden'}><h3>Voorstellen van bands (${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}</p>
       <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} Goedkeuren</button><button class="sm" data-preject="${p.id}">Afwijzen…</button></div></div>`).join('') || '<p class="small">Geen open voorstellen.</p>'}</div></section>

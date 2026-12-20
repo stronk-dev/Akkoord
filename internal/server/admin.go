@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -144,22 +145,26 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("POST /api/account/admin-offer", s.auth(s.adminOffer))
 }
 
-// sessionAdmin: the account of this request's session when it is an admin.
-func (s *server) sessionAdmin(r *http.Request) int64 {
+// sessionAdmin: the account of this request's session when it is an admin,
+// and whether that account is in no band at all. Admin rights come only from
+// the account's admin flag, never from a band or a role in one: an operator
+// who plays in no band on the server runs it all the same.
+func (s *server) sessionAdmin(r *http.Request) (store.Member, bool) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value == "" {
-		return 0
+		return store.Member{}, false
 	}
 	m, err := s.st.SessionMember(r.Context(), c.Value)
-	if err != nil || !s.st.IsAdmin(r.Context(), m.Account) {
-		return 0
+	bandless := errors.Is(err, store.ErrNoMembership)
+	if err != nil && !bandless || !s.st.IsAdmin(r.Context(), m.Account) {
+		return store.Member{}, false
 	}
-	return m.Account
+	return m, bandless
 }
 
 // adminPage serves the app at /beheer for admins; a plain 404 for anyone else.
 func (s *server) adminPage(w http.ResponseWriter, r *http.Request) {
-	if s.sessionAdmin(r) == 0 {
+	if m, _ := s.sessionAdmin(r); m.Account == 0 {
 		http.NotFound(w, r)
 		return
 	}
@@ -167,8 +172,11 @@ func (s *server) adminPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // adminOnly: 404 unless an admin; then the usual auth, then a fresh sign-in.
+// An admin in no band skips the band gate (auth refuses an account in no
+// band everything but Ik): the request runs as the account, with no member
+// and no band, and still needs the fresh sign-in. Band routes keep refusing it.
 func (s *server) adminOnly(h http.HandlerFunc) http.Handler {
-	inner := s.auth(func(w http.ResponseWriter, r *http.Request) {
+	gate := func(w http.ResponseWriter, r *http.Request) {
 		if !s.st.IsAdmin(r.Context(), member(r).Account) { // revoked meanwhile
 			http.NotFound(w, r)
 			return
@@ -178,10 +186,16 @@ func (s *server) adminOnly(h http.HandlerFunc) http.Handler {
 			return
 		}
 		h(w, r)
-	})
+	}
+	inner := s.auth(gate)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.sessionAdmin(r) == 0 {
+		m, bandless := s.sessionAdmin(r)
+		if m.Account == 0 {
 			http.NotFound(w, r)
+			return
+		}
+		if bandless {
+			gate(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
 			return
 		}
 		inner.ServeHTTP(w, r)

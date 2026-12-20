@@ -1414,4 +1414,13 @@ internal/db/migrations/0144_account_invites.sql signin reach trust
 internal/invite/code.go                  signin
 web/src/app/security.ts                  signin
 web/src/app/main.ts                      signin
-web/src/app/beheer.ts                    admin
+web/src/app/beheer.ts                    admin adminnoband
+
+# A server admin in no band reaches Beheer (J61)
+internal/server/admin.go         adminnoband reach
+internal/server/tiers.go         adminnoband
+internal/server/pleinen.go       adminnoband
+internal/server/start.go         adminnoband
+web/src/app/admindashboard.ts    adminnoband
+web/src/app/today.ts             adminnoband
+test/e2e/adminnoband.mjs         adminnoband
