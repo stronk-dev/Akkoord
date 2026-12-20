@@ -68,7 +68,7 @@ func prikNotices(t *testing.T, c *client) []store.Notice {
 }
 
 // Who may do what (docs/SOCIAL.md §8): aanhang only as the person, wacht nothing;
-// probation reads only; a band post needs a lid of a band ≥ 14 days old; a
+// new musicians can respond, save searches and post anonymously; a
 // person post needs the Muzikantkaart; an old under-16 mark changes nothing; the
 // kinds, commitments and expectations are checked; visibility is recorded.
 func TestPrikbordTrustLevels(t *testing.T) {
@@ -91,17 +91,20 @@ func TestPrikbordTrustLevels(t *testing.T) {
 	want(t, fan.do("GET", "/api/prikbord", nil, nil), 200)
 	want(t, fan.do("POST", "/api/prikbord", gezocht("basgitaar"), nil), 403)
 
-	// Probation: read only, and the board says why.
+	// A new account can reply and save a search, but cannot initiate contact.
 	b := board(t, anna, "")
-	if b.Can["band"].Code != "probation" || b.Can["react"].Code != "probation" || b.Can["search"].Code != "probation" || !strings.Contains(b.Can["band"].Message, "proeftijd") {
+	if b.Can["band"].Code != "probation" || !b.Can["react"].OK || !b.Can["search"].OK || b.Can["interest"].Code != "probation" || !strings.Contains(b.Can["band"].Message, "proeftijd") {
 		t.Fatalf("probation can = %+v", b.Can)
 	}
 	want(t, anna.do("POST", "/api/prikbord", gezocht("basgitaar"), nil), 403)
 	trusted(t, st, anna, inge, kees)
 
-	// The 14-day band age.
+	// A trusted member lifts only the band's recruitment wait.
+	if !board(t, anna, "").Can["gezocht"].OK {
+		t.Fatal("established musician cannot recruit")
+	}
 	var refused map[string]any
-	want(t, anna.do("POST", "/api/prikbord", gezocht("basgitaar"), &refused), 403)
+	want(t, anna.do("POST", "/api/prikbord", map[string]any{"kind": "ruimte", "title": "Ruimte"}, &refused), 403)
 	if refused["code"] != "young" || !strings.Contains(refused["message"].(string), "vanaf") {
 		t.Fatalf("young band = %v", refused)
 	}
@@ -597,5 +600,42 @@ func TestPrikbordSavedSearch(t *testing.T) {
 	st.DB.QueryRow(`SELECT what FROM scene_notices WHERE account_id = ? AND kind = 'digest'`, acct).Scan(&what)
 	if what != "1" {
 		t.Fatalf("digest matches = %q", what)
+	}
+}
+
+func TestPrikbordDayOne(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Linde")
+	other, _ := st.CreateWorkspace(ctx, "Populier")
+	established := joined(t, ts, st, ws, "Mira")
+	trusted(t, st, established)
+	newcomer := joined(t, ts, st, ws, "Flo")
+	musician := joined(t, ts, st, other, "Nina")
+	var wanted, available store.Post
+	want(t, newcomer.do("POST", "/api/prikbord", gezocht("basgitaar"), &wanted), 201)
+	cardOn(t, musician, "Nina")
+	bad := beschikbaar("basgitaar")
+	bad["genres"] = []string{"example.com"}
+	want(t, musician.do("POST", "/api/prikbord", bad, nil), 403)
+	want(t, musician.do("POST", "/api/prikbord", beschikbaar("basgitaar"), &available), 201)
+	want(t, musician.do("PUT", "/api/prikbord/"+itoa(available.ID), bad, nil), 403)
+	want(t, musician.do("POST", "/api/prikbord-searches", map[string]string{"instrument": "basgitaar"}, nil), 201)
+	path := "/api/prikbord/" + itoa(wanted.ID) + "/react"
+	want(t, musician.do("POST", path, map[string]string{"text": "https://example.com"}, nil), 403)
+	reply := map[string]string{"text": "Ik speel graag mee."}
+	want(t, musician.do("POST", path, reply, nil), 201)
+	want(t, musician.do("POST", path, reply, nil), 409)
+	want(t, musician.do("DELETE", path, nil, nil), 204)
+	want(t, musician.do("POST", path, reply, nil), 409)
+	var page struct {
+		Welcome struct {
+			Card, Available bool
+			Until           string
+		}
+	}
+	want(t, musician.do("GET", "/api/scene/voorjou", nil, &page), 200)
+	if !page.Welcome.Card || !page.Welcome.Available || page.Welcome.Until == "" {
+		t.Fatalf("progress %+v", page)
 	}
 }

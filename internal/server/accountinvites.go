@@ -65,7 +65,7 @@ func (s *server) inviteRefused(w http.ResponseWriter, r *http.Request, acct int6
 	}
 	if s.st.InvitesPaused(ctx, acct) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "invites paused", "invites_paused": true,
-			"message": "Je uitnodigingen staan stil tot de beheerder heeft gekeken."})
+			"message": "Je uitnodigingen staan stil tot de beheerder ze hervat."})
 		return true
 	}
 	if s.st.Access(ctx) == store.AccessAllowlist && !s.st.InAllowedBand(ctx, acct) {
