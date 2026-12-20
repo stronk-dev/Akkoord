@@ -177,7 +177,11 @@ type startOut struct {
 	Widgets []startWidget `json:"widgets"`
 	Late    []string      `json:"late,omitempty"` // providers past the deadline
 
+	// Muziek maken (startloop.go): one loop per band where the person plays.
+	Loops []*startLoop `json:"-"`
+
 	missedHere int              // Gemist in the tab's band
+	proposals  []loopProposal   // the band's open proposals (startBand → startLoop)
 	chats      []startChat      // unread channels, for the Kanaal preview
 	attention  bool             // the server needs its admin now
 	ready      *store.Readiness // the band's readiness for Next[0] (a gig within a week)
@@ -351,6 +355,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			} else if s.sub(rc, b.Slug, "/api/catchup", &c) == http.StatusOK {
 				o.Missed = append(o.Missed, startMissed{b.Slug, b.Name, len(c.Items)})
 			}
+			s.startLoop(rc, b, o, now, b.Slug == tab, o.proposals)
 		}})
 	}
 	if out.Shape == "home" {
@@ -461,6 +466,7 @@ func (o *startOut) merge(p *startOut) {
 		o.BandState = p.BandState
 	}
 	o.Missed = append(o.Missed, p.Missed...)
+	o.Loops = append(o.Loops, p.Loops...)
 	o.missedHere += p.missedHere
 	o.chats = append(o.chats, p.chats...)
 	o.attention = o.attention || p.attention
@@ -980,6 +986,7 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		Kind     string `json:"kind"`
 		Title    string `json:"title"`
 		Closed   int64  `json:"closed_at"`
+		Song     int64  `json:"song"`
 		Outcome  string `json:"outcome"`
 		Result   string `json:"result"`
 		Decision *struct {
@@ -1002,6 +1009,9 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			voted := false
 			for _, v := range t.Votes {
 				voted = voted || v.Member == b.Member
+			}
+			if open && (t.Kind == store.KindAdd || t.Kind == store.KindDrop) {
+				out.proposals = append(out.proposals, loopProposal{ID: t.ID, Kind: t.Kind, Title: t.Title, Song: t.Song, Voted: voted})
 			}
 			if open && !voted {
 				row := startTodo{Kind: "vote", Icon: "check", Title: "Stem: " + t.Title, Hint: "Overleg", Href: fmt.Sprintf("/overleg/%d", t.ID)}

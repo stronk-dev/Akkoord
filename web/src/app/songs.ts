@@ -3452,6 +3452,12 @@ export function songBusy(id?:number){
 export async function showSongs(id: number | null, following?:()=>boolean) {
   await refreshList();
   if (following && !following()) return;
+  // ?status=klaar (Vandaag's Muziek maken): the list opens on that status's filter.
+  const want = new URLSearchParams(location.search).get('status');
+  if (want !== null && !id) {
+    view.filter = STATUSES.some(([k]) => k === want) ? want : ''; saveView();
+    const u = new URL(location.href); u.searchParams.delete('status'); history.replaceState(history.state, '', u);
+  }
   drawList();
   const v = +(new URLSearchParams(location.search).get('versie') ?? 0) || undefined;
   if (id && app.me) { if (cur?.kind !== 'band' || cur.id !== id || (cur.v || undefined) !== v) await openBand(id, false, v, following); else showSong(true) }
