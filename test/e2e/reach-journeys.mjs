@@ -364,9 +364,11 @@ export const JOURNEYS = c => {
       steps: [nav('scene'), T('^Bands$', { sel: '[data-tab=bands]' })], goal: see('Volgen|bands', { in: '.view.active' }) }),
     // P52: a guitarist suggests a versiering (hammer-on/pull-off) on a chord of the open song:
     // tap the chord on the sheet, open Versieringen, tick one. It is saved with the song text.
-    J('lid-versiering', 'lid', 'monthly', 'phone', 'Suggest a versiering (an extra hammer-on note) for a chord in the song (P52)', { home: 'Song → tap the chord → Versieringen → tick', act: true,
-      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pages .ak-c[data-c="Am7"]'), tap('#inspB details.orn summary')], goal: '#inspB details.orn [data-o]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pages .ak-c[data-c="Am7"]'), tap('#inspB details.orn summary')] } }),
+    // A guitarist at home, working out the song with the instrument in hand: tap the chord on
+    // the sheet, its versieringen are listed beside the diagram; the tick is the act (UX §4am).
+    J('lid-versiering', 'lid', 'monthly', 'desk', 'Mark one or two versieringen (hammer-on/pull-off notes) on a chord in the song', { home: 'Song → tap the chord → tick a versiering', act: true,
+      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pages .ak-c[data-c="Am7"]')], goal: '#inspB .orn [data-o]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pages .ak-c[data-c="Am7"]')] } }),
     J('lid-musician', 'lid', 'monthly', 'desk', 'What does that musician play, and how well?', { home: 'Scene → Muzikanten → their page (U65)',
       steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' }), tap('#mkList a.mkname')], goal: '#mpPage' }),
     J('lid-own-recording', 'lid', 'rare', 'phone', 'Put a solo recording of mine on my Muzikantkaart (U71)', { home: 'Ik → Muzikantkaart → Eigen opnames → Opname toevoegen', act: true,

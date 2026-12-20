@@ -6257,6 +6257,51 @@ preview has *Per sectie nakijken* next to *In de tekst zetten*. The importer
 is missing for *Uit de opname* gives *Naar Bronnen*, and Bronnen has *‹
 Aanvullen* to come back. From the song page at 1440: Liedacties, Tekst
 importeren: 2 taps to the card; 5 to a saved revision.
+## 4am. Versieringen on a chord (J32, 20 Dec 2026; DESIGN §4)
+
+**Decision (band leader, 20 Dec 2026).** A versiering is not a different
+chord. The chord is written once, and its diagram carries one or two
+versieringen as blue marks: "this is the chord, and you can play with it
+this way". A song cannot be tabbed out completely, so the chord block is
+where this lives. You hold the chord and add a note with a free finger,
+hammer-on or pull-off; the chord name stays.
+
+**Personas and moments.**
+- *Guitarist working out the song at home* (Uitzoeken, step 2). Guitar on
+  the lap, laptop or tablet on the desk, the recording playing. He hears a
+  hammer-on over the Am and wants the band's sheet to say so. Both hands go
+  back to the guitar between taps, so the act is short: tap the chord on the
+  sheet, the list is already open beside the diagram, tick (2 taps at 1440
+  and at 390). The diagram in the panel and in the strip shows the mark at
+  once; the toast says it is on for the band, with undo.
+- *Bandmate reading on stage* (Spelen, step 5). Instrument on, no free
+  hand, a glance at the sheet or Podium between lines. She never operates
+  the list; she reads it: a hollow blue note with `h` or `p` on the chord's
+  diagram, next to the chord's own black dots, readable without a legend,
+  and in black and white on paper thanks to the letter. Podium's diagrams are small, so the letter is repeated under the diagram (`h B2`) at a readable size. One short legend
+  line under the grips on paper and in the strip.
+
+**Existing screens checked.** The chord panel (tap a chord on the sheet or
+in the strip) already answers "what is this chord and how do I grip it";
+versieringen belong there, not in a new place. Grepen keeps its own
+preview list for learning a grip (no song, nothing saved). The editor's
+chord popover only shows the marks.
+
+**How it is written elsewhere.** In tab a hammer-on and pull-off are `h`
+and `p` between two frets on one string; chord-diagram books draw an
+optional note as an open (hollow) circle (Ted Greene's diagrams, for
+instance). Chord-sheet apps (OnSong, forScore, Ultimate Guitar) show the
+diagram only and leave such notes to a tab; Akkoord combines the two
+conventions on the one diagram the band already reads.
+
+**What the list does.** Rows name the move, never a chord: `h · B-snaar,
+fret 2` with the finger and interval underneath. At most two per chord;
+with two on, the others are disabled and a tap says why. No action in this
+list replaces the grip (the former *Als greep gebruiken* is gone from the
+song panel): changing the grip is a different moment, served by the same
+panel's Bibliotheek and *Zelf aanpassen*, and a different chord is a text
+edit. Reach: `lid-versiering`, moment desk.
+
 ## 4an. "Bestaat niet, niet meer of niet voor jou" (K07, 20 Dec 2026)
 
 **Who and when.** A lid taps an old link in the group chat: a setlist the
