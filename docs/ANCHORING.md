@@ -385,9 +385,10 @@ and Aanvullen spread the chords over the syllables by count alone.
   in four gets one, of which about 60% is right, against about 90% of the
   rest. The preview draws the "?" on the chord and says how many there are; a
   chord moved in Uitlijnen loses it (`unsureChords` compares the draft with
-  the spread). In Aanvullen the chord's mark is Nakijken, so the line carries
-  the "?" and, by the band leader's rule of 18 Dec 2026, is not taken until
-  the member ticks it.
+  the spread). In Aanvullen the chord's mark is Nakijken and shows the "?";
+  by the band leader's decision of 20 Dec 2026 such a line is still taken
+  when that guess is its only doubt (the 18 Dec rule, a Nakijken line is not
+  taken, holds for every other reason).
 
 Three songs were written before any of these rules as a held-out check
 (*Amazing Grace*, public domain; *Late Bus* and *Op de markt*, originals).
@@ -403,9 +404,8 @@ words on a sheet with only words). 272 chords.
 | fill | 39.1 | 80.2 | 37.3 | 81.3 | 38.6 | 80.5 |
 
 The other styles do not change (mono, inline, tabs 100; arial 99.3; times
-97.1; lrc-words 87.9). `fill` scores every proposed line, as after the member
-ticked the lines with a "?"; with only the lines taken by default, 58 of 112
-lines carry chords and the score is 38.6% (before: every line taken, 38.6%).
+97.1; lrc-words 87.9). In `fill` every proposed line is taken by default, so
+Alles overnemen without a tick gives the same 80.5%.
 
 Tried and left out, each worse on the held-out songs or on the set: a hold
 per song chosen by how well its targets land on stresses, a beat between two

@@ -11,7 +11,9 @@
 // a level (Zeker, Waarschijnlijk, Nakijken), a reason, and `bars` holding a
 // mark per placed chord (or per unsure line) so the review can put a "?" on
 // it. A row with a Nakijken mark is not taken by default (band leader's
-// decision, 18 Dec 2026). Both respect gaps.ts sheetGaps: only sections and
+// decision, 18 Dec 2026), unless its only doubt is a chord placed by guess
+// (spread.ts): that row is taken with the "?" shown (20 Dec 2026). Both
+// respect gaps.ts sheetGaps: only sections and
 // rows that lack the piece are written, existing lines are never replaced
 // (a sung line keeps its words; a chord row keeps its chords and their order),
 // and a narrowed scope (sections, rows) leaves the rest byte-identical.
@@ -86,12 +88,19 @@ const SURE = 0.9, LIKELY = 0.7, CHECK = 0.4;
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const mark = (line: number, col: number, conf: number, why: string): Bar => ({ line, col, conf: clamp(conf), level: levelOf(clamp(conf)), why });
 
-/** The weakest mark decides the change (as barlines.ts). */
+// A chord whose place on the words is a guess (spread.ts unsure): its mark is
+// Nakijken and shows the "?", but on its own it does not keep the line from
+// being taken (band leader's decision, 20 Dec 2026).
+const GUESS = 'plek op de lettergreep onzeker';
+
+/** The weakest mark decides the change (as barlines.ts); a guessed chord only shows its "?". */
 function judged(bars: Bar[], fallback: { conf: number; why: string }): Pick<RowEdit, 'conf' | 'level' | 'why' | 'taken'> {
   const w = bars.reduce<Bar | null>((a, b) => (!a || b.conf < a.conf ? b : a), null);
   const conf = w ? w.conf : clamp(fallback.conf), why = w ? w.why : fallback.why;
   const level = levelOf(conf);
-  return { conf, level, why, taken: level !== 'Nakijken' };
+  const rest = bars.filter(b => b.why !== GUESS);
+  const guessOnly = level === 'Nakijken' && bars.some(b => b.why === GUESS) && rest.every(b => b.level !== 'Nakijken') && levelOf(clamp(fallback.conf)) !== 'Nakijken';
+  return { conf, level, why, taken: level !== 'Nakijken' || guessOnly };
 }
 
 const norm = (s: string) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -210,7 +219,7 @@ function placeLine(lyric: string, chords: string[], src: ChartLine | null, en: b
       at.push(n ? s.cols[k] : k * 6);
       const crowded = chords.length > n + 1;
       conf.push(crowded || s.unsure[k] ? CHECK : LIKELY - 0.05);
-      why.push(crowded ? 'meer akkoorden dan lettergrepen' : s.unsure[k] ? 'plek op de lettergreep onzeker' : 'plek op de lettergreep geschat');
+      why.push(crowded ? 'meer akkoorden dan lettergrepen' : s.unsure[k] ? GUESS : 'plek op de lettergreep geschat');
     });
   }
   const marks: Mark[] = chords.map((sym, k) => ({ at: at[k] ?? 0, text: sym }));

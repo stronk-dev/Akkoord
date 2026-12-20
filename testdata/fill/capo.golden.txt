@@ -11,7 +11,9 @@ de fietsen staan te glimmen
 de goot zingt met ons mee
 
 [Refrein]
+F#m     D
 rijden, rijden
+E               A
 tot het ochtend wordt
 
 --- edits
@@ -25,12 +27,12 @@ rows 5-5 chords Couplet Waarschijnlijk · plek op de lettergreep geschat
   | de goot zingt met ons mee
   0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
   0:22 Waarschijnlijk 0.65 plek op de lettergreep geschat
-rows 8-8 chords Refrein Nakijken (niet aangevinkt) · plek op de lettergreep onzeker
+rows 8-8 chords Refrein Nakijken · plek op de lettergreep onzeker
   | F#m     D
   | rijden, rijden
   0:0 Waarschijnlijk 0.65 plek op de lettergreep geschat
   0:8 Nakijken 0.40 plek op de lettergreep onzeker
-rows 9-9 chords Refrein Nakijken (niet aangevinkt) · plek op de lettergreep onzeker
+rows 9-9 chords Refrein Nakijken · plek op de lettergreep onzeker
   | E               A
   | tot het ochtend wordt
   0:0 Nakijken 0.40 plek op de lettergreep onzeker

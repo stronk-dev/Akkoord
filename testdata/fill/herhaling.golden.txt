@@ -9,14 +9,19 @@ Order: Couplet 1, Refrein, Couplet 2, Refrein
 [Couplet 1]
    Am                F
 De stoep is warm, de lucht is grijs
+   C                     G
 ik tel de druppels op de ruit
+   Am                    F
 de tram komt later dan beloofd
+   G                      Am
 en niemand die het ons verwijt
 
 [Refrein]
+F        G
 Onder de lantaarnpaal
 Am            Am
 wachten we op niets
+F        G
 onder de lantaarnpaal
 C             Am
 zingen we het zachtst
@@ -24,7 +29,9 @@ zingen we het zachtst
 [Couplet 2]
    Am                F
 De bakker veegt zijn drempel schoon
+    C                      G
 een hond die blaft naar de wind
+   Am                    F
 de krant ligt open op de bank
    G            Am
 en alles wat er niet in staat
@@ -35,22 +42,22 @@ rows 6-6 chords Couplet 1 Waarschijnlijk · plek op de lettergreep geschat
   | De stoep is warm, de lucht is grijs
   0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
   0:21 Waarschijnlijk 0.65 plek op de lettergreep geschat
-rows 7-7 chords Couplet 1 Nakijken (niet aangevinkt) · plek op de lettergreep onzeker
+rows 7-7 chords Couplet 1 Nakijken · plek op de lettergreep onzeker
   |    C                     G
   | ik tel de druppels op de ruit
   0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
   0:25 Nakijken 0.40 plek op de lettergreep onzeker
-rows 8-8 chords Couplet 1 Nakijken (niet aangevinkt) · plek op de lettergreep onzeker
+rows 8-8 chords Couplet 1 Nakijken · plek op de lettergreep onzeker
   |    Am                    F
   | de tram komt later dan beloofd
   0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
   0:25 Nakijken 0.40 plek op de lettergreep onzeker
-rows 9-9 chords Couplet 1 Nakijken (niet aangevinkt) · plek op de lettergreep onzeker
+rows 9-9 chords Couplet 1 Nakijken · plek op de lettergreep onzeker
   |    G                      Am
   | en niemand die het ons verwijt
   0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
   0:26 Nakijken 0.40 plek op de lettergreep onzeker
-rows 12-12 chords Refrein Nakijken (niet aangevinkt) · plek op de lettergreep onzeker
+rows 12-12 chords Refrein Nakijken · plek op de lettergreep onzeker
   | F        G
   | Onder de lantaarnpaal
   0:0 Waarschijnlijk 0.65 plek op de lettergreep geschat
@@ -60,7 +67,7 @@ rows 13-13 chords Refrein Waarschijnlijk · plek op de lettergreep geschat
   | wachten we op niets
   0:0 Waarschijnlijk 0.65 plek op de lettergreep geschat
   0:14 Waarschijnlijk 0.65 plek op de lettergreep geschat
-rows 14-14 chords Refrein Nakijken (niet aangevinkt) · plek op de lettergreep onzeker
+rows 14-14 chords Refrein Nakijken · plek op de lettergreep onzeker
   | F        G
   | onder de lantaarnpaal
   0:0 Waarschijnlijk 0.65 plek op de lettergreep geschat
@@ -75,12 +82,12 @@ rows 18-18 chords Couplet 2 Waarschijnlijk · plek op de lettergreep geschat
   | De bakker veegt zijn drempel schoon
   0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
   0:21 Waarschijnlijk 0.65 plek op de lettergreep geschat
-rows 19-19 chords Couplet 2 Nakijken (niet aangevinkt) · plek op de lettergreep onzeker
+rows 19-19 chords Couplet 2 Nakijken · plek op de lettergreep onzeker
   |     C                      G
   | een hond die blaft naar de wind
   0:4 Waarschijnlijk 0.65 plek op de lettergreep geschat
   0:27 Nakijken 0.40 plek op de lettergreep onzeker
-rows 20-20 chords Couplet 2 Nakijken (niet aangevinkt) · plek op de lettergreep onzeker
+rows 20-20 chords Couplet 2 Nakijken · plek op de lettergreep onzeker
   |    Am                    F
   | de krant ligt open op de bank
   0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat

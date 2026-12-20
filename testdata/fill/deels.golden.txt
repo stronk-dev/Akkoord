@@ -11,19 +11,21 @@ G                 C
 de dakpan tikt een maat
 
 [Couplet 2]
+C                     F
 er staat een doos met brieven
+G                C
 die niemand meer leest
 
 [Refrein]
 zolderkamer, hou je stil
 
 --- edits
-rows 10-10 chords Couplet 2 Nakijken (niet aangevinkt) · plek op de lettergreep onzeker
+rows 10-10 chords Couplet 2 Nakijken · plek op de lettergreep onzeker
   | C                     F
   | er staat een doos met brieven
   0:0 Nakijken 0.40 plek op de lettergreep onzeker
   0:22 Waarschijnlijk 0.65 plek op de lettergreep geschat
-rows 11-11 chords Couplet 2 Nakijken (niet aangevinkt) · plek op de lettergreep onzeker
+rows 11-11 chords Couplet 2 Nakijken · plek op de lettergreep onzeker
   | G                C
   | die niemand meer leest
   0:0 Nakijken 0.40 plek op de lettergreep onzeker
