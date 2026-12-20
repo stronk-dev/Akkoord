@@ -120,7 +120,7 @@ let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten
 const hintHtml = (hs: string[]) => hs.length ? `<li class="lhint">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
 
 const songOf = (id?: number) => songs.find(s => s.id === id);
-const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar' };
+const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar', nietmeer: 'Niet meer' };
 const fmtDate = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 // ---------- data ----------
@@ -377,10 +377,10 @@ async function confirmRemove(c: SetDoc) {
 /** Lower case, no accents: "Café" finds "cafe". */
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 /** Every song that matches all typed words (title, artist, key, status), none cut off: the list scrolls.
- *  Klaar first, then alphabetical; songs already on the set last. */
+ *  Klaar first, then alphabetical; songs already on the set last. Never a song on Niet meer (K38). */
 export function songMatches(all: SongInfo[], q: string, onSet: (id: number) => boolean = () => false): SongInfo[] {
   const words = fold(q).split(/\s+/).filter(Boolean);
-  return all.filter(s => { const hay = fold([s.title, s.artist, s.key, STATUS[s.status] ?? s.status].join(' ')); return words.every(w => hay.includes(w)) })
+  return all.filter(s => s.status !== 'nietmeer').filter(s => { const hay = fold([s.title, s.artist, s.key, STATUS[s.status] ?? s.status].join(' ')); return words.every(w => hay.includes(w)) })
     .sort((a, b) => (+onSet(a.id) - +onSet(b.id)) || (+(b.status === 'klaar') - +(a.status === 'klaar')) || a.title.localeCompare(b.title, 'nl'));
 }
 function drawResults() {

@@ -1258,3 +1258,20 @@ internal/server/overzicht.go     ownrec
 internal/store/mystorage.go      ownrec
 # The whole home in no band (U35, ownership step 4): let_in_at, reactions per account, account-only pairs.
 internal/db/migrations/0130_home_let_in.sql thuis bandclose gesprek pleinen prikbord invaller
+
+# Kiezen in one route, Niet meer as a status (K38)
+web/src/app/kiezen.ts            kiezen overleg songs search vandaag reach
+internal/store/kiezen.go         kiezen overleg songs vandaag
+internal/server/kiezen_test.go   NONE
+internal/db/kiezen_test.go       NONE
+internal/db/migrations/0131_kiezen.sql kiezen overleg songs vandaag reach
+web/src/app/threads.ts           kiezen
+web/src/app/search.ts            kiezen
+web/src/app/songs.ts             kiezen
+web/src/app/overleg.ts           kiezen
+web/src/app/setlists.ts          kiezen
+internal/server/start.go         kiezen
+internal/server/songs.go         kiezen
+internal/store/songs.go          kiezen
+internal/store/conversations.go  kiezen
+test/e2e/kiezen.mjs              kiezen

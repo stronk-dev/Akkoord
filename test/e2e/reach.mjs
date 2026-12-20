@@ -52,7 +52,7 @@ const direct = ws => cli('invite', '-direct', '-workspace-id', String(ws), '-bas
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : JSON.stringify(JSON.stringify(body))}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const must = async (p, method, path, body) => { const r = await call(p, method, path, body); if (r.status >= 300) throw Error(`fixture ${method} ${path}: ${r.status} ${JSON.stringify(r.j)}`); return r.j };
 const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-') };
-const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
+const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'});window.open=()=>null` }); // a link that opens outside (Luisteren) stays a no-op: no new tab steals the front
 
 // ---------------------------------------------------------------------------
 // In-page helpers: find a target, describe it, sample what is on screen.
@@ -290,6 +290,8 @@ async function fixture() {
   await must(S, 'PUT', `/api/agenda/${demo.rehearsal}`, { rev: 0, items: [{ id: 'vk3', song: demo.ids.zomerregen, section: 'Refrein', from: demo.last }] });
   // Something new to answer: a proposed rehearsal nobody answered yet.
   const prop = await must(S, 'POST', '/api/planner/events', { day: day(4), part: 'avond', kind: 'repetitie', state: 'voorstel', start: '19:30', place: 'Studio aan de gracht', setlist: demo.set });
+  // Sanne proposes a song with a link (Kiezen, K38): Vlinder on Suggestie, its proposal open for the others.
+  const vlinder = await must(S, 'POST', '/api/threads', { kind: 'add', title: 'Vlinder', artist: 'De Rups', link: 'https://example.com/vlinder', text: 'Hoorde ik op de radio' });
   // Vera proposes a rehearsal of her own (an invaller may manage what she planned).
   const veraDay = day(7);
   const veraEv = await must(people.Vera, 'POST', '/api/planner/events', { day: veraDay, part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Oefenhok' });
@@ -359,7 +361,7 @@ async function fixture() {
   const take = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen)?.id ?? 0;
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
   const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
-  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown };
+  return { demo, slug, lesbrief, code, ws, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown };
 }
 
 // ---------------------------------------------------------------------------

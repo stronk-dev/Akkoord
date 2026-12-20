@@ -974,6 +974,8 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		ID       int64  `json:"id"`
 		Kind     string `json:"kind"`
 		Title    string `json:"title"`
+		Song     int64  `json:"song"`
+		Link     string `json:"link"`
 		Closed   int64  `json:"closed_at"`
 		Outcome  string `json:"outcome"`
 		Result   string `json:"result"`
@@ -1000,7 +1002,17 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			}
 			if open && !voted {
 				row := startTodo{Kind: "vote", Icon: "check", Title: "Stem: " + t.Title, Hint: "Overleg", Href: fmt.Sprintf("/overleg/%d", t.ID)}
-				if t.Decision == nil {
+				// Kiezen: a proposed song opens on its page, where you listen
+				// before you react (UX §1, step 1). With something to hear,
+				// no Ja/Nee in place: voting without listening is what went.
+				listen := t.Decision == nil && t.Kind == "add" && t.Song != 0 && t.Link != ""
+				if t.Decision == nil && t.Kind == "add" && t.Song != 0 {
+					row.Hint, row.Href = "Suggestie", fmt.Sprintf("/liedjes/%d", t.Song)
+					if listen {
+						row.Icon, row.Title, row.Href = "listen", "Luister en stem: "+t.Title, row.Href+"?luister=1"
+					}
+				}
+				if t.Decision == nil && !listen {
 					row.Vote = &struct {
 						Thread int64 `json:"thread"`
 					}{t.ID}

@@ -322,6 +322,15 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_kiezen.sql") {
+		// "Niet meer" as a song status next to the loop's four (migration
+		// 0131: the archive in Overleg becomes a status in Liedjes).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"songs", `'oefenen', 'klaar')`, `'oefenen', 'klaar', 'nietmeer')`},
+		}); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err

@@ -70,6 +70,7 @@ const JOBS = {
   consent:        { est: 22, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
+  kiezen:         { est: 10,  setup: c => [c.newBand('Kiesband'), c.direct(1)] },
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },
   sources:        { est: 10,  setup: c => [c.newBand('Bronnenband'), c.direct(1)] },
   bulksources:    { est: 8,   setup: c => [c.newBand('Aanvulband')] },

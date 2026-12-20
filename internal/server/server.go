@@ -488,6 +488,7 @@ func serveBrand(w http.ResponseWriter, r *http.Request) {
 
 const manifest = `{"name":"Akkoord","short_name":"Akkoord","start_url":"/","scope":"/","display":"standalone",
 "background_color":"#fff7ec","theme_color":"#2a1d16","lang":"nl",
+"share_target":{"action":"/liedjes","method":"GET","params":{"title":"vtitle","text":"vtext","url":"vurl"}},
 "icons":[{"src":"/brand/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/brand/icon-512.png","sizes":"512x512","type":"image/png"},
 {"src":"/brand/favicon.svg","sizes":"any","type":"image/svg+xml"}]}`
 

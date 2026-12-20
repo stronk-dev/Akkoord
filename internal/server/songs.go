@@ -21,9 +21,18 @@ func validSongBody(w http.ResponseWriter, body string) bool {
 	return true
 }
 
-// listSongs: the band's repertoire; archived=1: the songs taken out of it.
+// listSongs: the band's repertoire, every status but Niet meer (what the
+// pickers offer); archived=1: only the songs on Niet meer; all=1: every song
+// in Liedjes.
 func (s *server) listSongs(w http.ResponseWriter, r *http.Request) {
-	out, err := s.st.Songs(r.Context(), member(r).Workspace.ID, r.URL.Query().Get("archived") == "1")
+	ws := member(r).Workspace.ID
+	var out []store.SongInfo
+	var err error
+	if r.URL.Query().Get("all") == "1" {
+		out, err = s.st.AllSongs(r.Context(), ws)
+	} else {
+		out, err = s.st.Songs(r.Context(), ws, r.URL.Query().Get("archived") == "1")
+	}
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -252,8 +261,12 @@ func (s *server) patchSong(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "unknown status")
 		return
 	}
-	ws := member(r).Workspace.ID
-	if err := s.st.SetSongStatus(r.Context(), ws, id, req.Status); err != nil {
+	m := member(r)
+	ws := m.Workspace.ID
+	// The status is the Kiezen decision too (store/kiezen.go): suggestie
+	// gives the song its proposal, leaving it settles that proposal.
+	conv, err := s.st.ChangeSongStatus(r.Context(), m, id, req.Status)
+	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
@@ -261,12 +274,42 @@ func (s *server) patchSong(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	if conv != 0 {
+		if c, err := s.st.Conv(r.Context(), m, conv); err == nil {
+			s.pingConv(r, c)
+		}
+	}
 	d, err := s.st.Song(r.Context(), ws, id)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, songOut(d))
+}
+
+// songProposal: the song's Kiezen conversation (its open proposal to add),
+// started now for a song on Suggestie that has none yet. Lids only.
+func (s *server) songProposal(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	c, created, err := s.st.EnsureProposal(r.Context(), m, id)
+	switch {
+	case errors.Is(err, store.ErrConflict):
+		writeErr(w, http.StatusConflict, "not a suggestie")
+		return
+	case err != nil:
+		storeErr(w, err)
+		return
+	}
+	if created {
+		s.pingConv(r, c)
+		writeJSON(w, http.StatusCreated, c)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
 }
 
 // getMyView: the member's own view of a song (Bekijken): {semis, capo}.
