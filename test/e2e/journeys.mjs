@@ -190,7 +190,7 @@ try {
   await shot('board-desktop');
   const current = await p.ev("return (await (await fetch('/api/scene/events/"+ev.id+"')).json()).event");
   await api('/api/scene/events/'+ev.id,{rev:current.rev,scene_rev:current.scene_rev,day,part:'avond',start:'21:45',visibility:'hub',kind:'open',region:'utrecht'},'PUT');
-  await p.go('/scene?weergave=kaart');
+  await p.go('/scene/agenda?weergave=kaart');
   await see('#scViews .rmpin');
   await shot('scene-map');
   await p.click('#scViews .rmpin span');
