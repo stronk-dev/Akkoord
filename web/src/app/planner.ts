@@ -446,7 +446,7 @@ function drawGrid() {
   const phone = phoneWidth();
   const heads = days.slice(0, 7).map(d => `<div class="pwd">${esc(fmtDay(d, { weekday: 'short' }))}</div>`).join('');
   $('plGrid').innerHTML = heads + days.map(d => `<div class="pday${d.slice(0, 7) !== month ? ' out' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}${d === openDay ? ' sel' : ''}" data-day="${d}">
-    <button class="dn" data-a="day" aria-label="${esc(fmtDay(d))}: ${phone ? esc(PARTS.map(p => partWords(d, p)).join('. ')) + '. Tik voor de dag en je antwoord' : 'details en plannen'}" data-tip="Details: wie kan, welke rollen missen, repetitie of optreden plannen. ${mouse() ? 'Rechtsklik of Esc sluit de dag weer.' : 'Het kruisje sluit de dag weer.'}">${+d.slice(8)}</button>
+    <button class="dn" data-a="day"${d === today ? ' data-tour="calendar"' : ''} aria-label="${esc(fmtDay(d))}: ${phone ? esc(PARTS.map(p => partWords(d, p)).join('. ')) + '. Tik voor de dag en je antwoord' : 'details en plannen'}" data-tip="Details: wie kan, welke rollen missen, repetitie of optreden plannen. ${mouse() ? 'Rechtsklik of Esc sluit de dag weer.' : 'Het kruisje sluit de dag weer.'}">${+d.slice(8)}</button>
     ${PARTS.map(p => partCell(d, p)).join('')}</div>`).join('');
   markRecordingDays($('plGrid'));
   drawAsk(); drawConfirm();

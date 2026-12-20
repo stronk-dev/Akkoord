@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Begin hier offers new members and founders an opt-in tour in all four languages. Ik can start it again. The tour points at live controls and skips playback when a band has no songs.
+
 - A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.
 
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
