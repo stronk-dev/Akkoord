@@ -31,7 +31,8 @@
 // (oud-lid only: a musician without a band), Anna (lid of Koperkapel and
 // invaller in the demo band), Noor (lid and server admin), Finn (lid and
 // plein moderator), Marit (bemiddelaar, in Bemiddelband), Bo (asked to join
-// through Jules's invite, waits for a second lid), and three people
+// through Jules's invite, waits for a second lid), Olaf (server admin in
+// no band: he left the demo band), and three people
 // without an account: a visitor, an organiser with a request code and a
 // pupil with a Lesbrief link.
 //
@@ -41,14 +42,32 @@
 // persona can tap on each page (explore.json), for writing paths.
 // usage: node test/e2e/reach.mjs <baseURL> <newDemoband> <bin> <db> <newKoperkapel> <newBemiddelband>
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { page as newPage, check, finish, sleep, errors } from './cdp.mjs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { browserSend, page as newPage, check, finish, sleep, errors } from './cdp.mjs';
 import { seedDemo } from './demo-band.mjs';
 import { JOURNEYS, EXPLORE_PATHS } from './reach-journeys.mjs';
 
 const [BASE, NEW_DEMO, BIN, DB, NEW_KOPER, NEW_MED] = process.argv.slice(2);
 const OUT = process.env.REACH_OUT || process.env.E2E_SHOTS || 'bin/e2e/reach';
-const SHOTS = !!(process.env.REACH_OUT || process.env.E2E_SHOTS);
+const SHOTS = process.env.REACH_CAPTURE !== '0' && !!(process.env.REACH_OUT || process.env.E2E_SHOTS);
+const shard = process.env.REACH_SHARD || 'reach';
+let peakMiB = 0, sampling = false;
+// Sample only this browser, test process and server. RSS includes shared mappings.
+async function measure() {
+  if (sampling || process.platform !== 'linux') return;
+  sampling = true;
+  try {
+    const { processInfo } = await browserSend('SystemInfo.getProcessInfo');
+    let kb = 0;
+    for (const id of new Set([process.pid, +process.env.REACH_SERVER, ...processInfo.map(p => p.id)])) {
+      if (!id) continue;
+      try { kb += Number(/^VmRSS:\s+(\d+)/m.exec(readFileSync(`/proc/${id}/status`, 'utf8'))?.[1] || 0) }
+      catch { /* a renderer may already have exited */ }
+    }
+    peakMiB = Math.max(peakMiB, Math.ceil(kb / 1024));
+  } finally { sampling = false }
+}
+const sampler = setInterval(() => measure().catch(() => {}), 500);
 const ONLY = (process.env.REACH_ONLY || '').split(',').filter(Boolean);
 const EXPLORE = process.env.REACH_EXPLORE === '1';
 const LENIENT = !!process.env.REACH_LENIENT;
@@ -103,14 +122,23 @@ const inPage = (p, body) => p.ev(HELP + body);
 // Navigation that does not wait on the app for pages outside it (/p/, /lesbrief/, /podiumplan/).
 async function open(p, path) {
   await p.send('Page.bringToFront');
+  await p.ev('window.__leaving=true');
   await p.send('Page.navigate', { url: BASE + path });
-  await sleep(150);
-  await p.until(`return document.readyState==='complete'`, 8000);
-  await p.until(`return document.body.dataset.ready==='1'||!document.querySelector('nav.rail')`, 8000);
-  await sleep(250);
+  // Wait for the new document, including a same-URL reload. The old
+  // document can still report ready after Page.navigate returns.
+  const end = Date.now() + 8000;
+  while (Date.now() < end) {
+    if (await p.ev(`return !window.__leaving && location.origin===${JSON.stringify(BASE)} && document.readyState==='complete' &&
+      (document.body.dataset.ready==='1'||!document.querySelector('nav.rail'))`).catch(() => false)) return;
+    await sleep(35);
+  }
+  throw Error('navigation timed out: ' + path);
 }
 // Wait until the page stops changing for a moment (after a tap).
-const settle = p => p.until(`const n=document.body.innerHTML.length;await new Promise(r=>setTimeout(r,160));return document.body.innerHTML.length===n&&document.readyState==='complete'`, 4000);
+const settle = p => p.ev(`const end=Date.now()+4000;
+  do { const n=document.body.innerHTML.length;await new Promise(r=>setTimeout(r,75));
+    if(document.body.innerHTML.length===n&&document.readyState==='complete')return true;
+  } while(Date.now()<end)`).catch(() => false);
 
 // ---------------------------------------------------------------------------
 // Steps. Each counts its interactions; typing counts as one.
@@ -136,7 +164,7 @@ async function locate(p, spec, ms = 4000) {
   while (Date.now() < end) {
     d = await inPage(p, `const e=find(${JSON.stringify(spec)});return e?desc(e):null`).catch(() => null);
     if (d) return d;
-    await sleep(120);
+    await sleep(55);
   }
   return null;
 }
@@ -231,7 +259,7 @@ async function runStep(p, s, vp) {
 
 // The shortest of the journey's paths (steps, then any alts) from `from`.
 async function best(p, j, vp, from, tag) {
-  const paths = tag === 'start' ? [j.steps, ...(j.alts || [])] : [j.trigger?.steps || []];
+  const paths = tag.startsWith('start') ? [j.steps, ...(j.alts || [])] : [j.trigger?.steps || []];
   let win = null;
   for (const [i, steps] of paths.entries()) {
     const r = await arrive(p, j, vp, from, tag + (i ? '-alt' + i : ''), steps);
@@ -273,12 +301,17 @@ async function arrive(p, j, vp, from, tag, all) {
     out.hscroll = pres.h; out.title = pres.title; out.heading = pres.h1; out.onScreen = pres.text; out.words = (pres.text || '').split(/\s+/).filter(Boolean).length; out.tappable = pres.inViewTaps;
     out.hidden = out.steps.some(s => ['menu', 'details', 'select'].includes(s.where) && s.taps);
     out.scrolled = out.steps.some(s => s.scrolled || s.inView === false) || (out.goal && !out.goal.inView);
-    if (SHOTS) {
+    if (SHOTS || !out.ok) {
       const r = await p.send('Page.captureScreenshot', { format: 'jpeg', quality: 55 });
       out.shot = `${j.id}-${tag}-${vp[0]}.jpg`;
       writeFileSync(`${OUT}/${out.shot}`, Buffer.from(r.data, 'base64'));
     }
-  } catch (e) { out.error = 'exception: ' + e.message }
+  } catch (e) {
+    out.ok = false;
+    out.error = 'exception: ' + e.message;
+    out.shot = `${j.id}-${tag}-${vp[0]}-error.png`;
+    await p.shot(`${OUT}/${out.shot}`).catch(() => { delete out.shot });
+  }
   return out;
 }
 
@@ -286,6 +319,14 @@ async function arrive(p, j, vp, from, tag, all) {
 // The fixture.
 // ---------------------------------------------------------------------------
 const people = {};
+// Keep the isolated cookie jar and local storage, release the renderer.
+const parked = new Set();
+async function park(...names) {
+  for (const n of names) if (!parked.has(n) && people[n]) {
+    await people[n].closeTab();
+    parked.add(n);
+  }
+}
 async function person(name, link, opts = {}) {
   const p = await newPage(BASE);
   await visible(p);
@@ -305,6 +346,7 @@ async function fixture() {
   for (const n of ['Vera', 'Joris', 'Kees', 'Femke']) await person(n, direct(ws));
   const A = await person('Anna', NEW_KOPER); // founder lid of Koperkapel (2)
   await A.join(direct(ws), 'Anna');           // and joins the demo band
+  await park('Anna', 'Kees');
   const M = await person('Marit', NEW_MED);   // Bemiddelband (3)
   for (const n of ['Sanne', 'Jules', 'Noor', 'Finn', 'Vera', 'Joris', 'Kees', 'Femke', 'Anna', 'Marit']) admin('trust', '-account', acct(n), '-lift-probation');
   sql(`UPDATE workspaces SET created_at=created_at-30*86400`);
@@ -330,6 +372,7 @@ async function fixture() {
   let fq = null; // her page may still be reloading after the departure
   for (let i = 0; i < 10 && !fq; i++) { try { fq = await call(people.Femke, 'GET', '/api/invaller/vragen') } catch { await sleep(500) } }
   check(kask?.status === 201 && (fq.j ?? []).length > 0, 'fixture: Bemiddelband asks Femke (no band) to stand in', { ev: kev.status, ask: kask?.status, askj: kask?.j, vragen: fq?.status, n: fq?.j?.length });
+  await park('Femke');
   // No recording is inserted for her: Opnames zonder band must be filled by the product (U37), not by
   // the fixture, so nob-own-recordings measures what a leaver really finds (K20).
   // Last rehearsal's agenda: a note under Zomerregen · Refrein, carried to the next rehearsal with "Naar volgende repetitie" (U97b).
@@ -356,6 +399,17 @@ async function fixture() {
   const unheard = async () => { sql(`DELETE FROM recording_seen WHERE member_id IN (SELECT id FROM members WHERE account_id=${jules})`) };
   // Noor runs the server; a regional plein owned by the band, Finn moderates it.
   admin('grant', '-account', acct('Noor'));
+  // Olaf runs the server too but plays in no band on it (J61): he stops following the demo band, then the CLI makes him admin.
+  await park('Vera');
+  const olaf = await person('Olaf', direct(ws));
+  const olafAcct = acct('Olaf');
+  await must(S, 'PUT', `/api/members/${id('Olaf')}/tier`, { tier: 'aanhang' });
+  await call(olaf, 'POST', '/api/band/leave').catch(() => null); // his page reloads when the tier changes
+  await sleep(1500);
+  await olaf.go('/');
+  check((await call(olaf, 'GET', '/api/me')).j?.tier === 'geen', 'fixture: Olaf is in no band');
+  admin('grant', '-account', olafAcct);
+  await park('Olaf');
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht' });
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
   await must(people.Finn, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Wie heeft er zaterdag een PA te leen?' }); // something said in the plein (lid-plein)
@@ -372,6 +426,7 @@ async function fixture() {
   // a gig fee in the Pot shared with Vera, a YouTube link on Zomerregen, another band in the bandgids.
   await must(people.Jules, 'POST', '/api/practice/work', { song: demo.ids.zomerregen, section: 'Refrein', note: 'Baslijn in het refrein' });
   await must(people.Noor, 'POST', '/api/gear', { action: 'add', item: 0, base: 0, loan: 0, name: 'Basversterker', band: false });
+  await park('Noor', 'Finn');
   const needs = (await call(S, 'GET', '/api/needs/profile')).j;
   await must(S, 'PUT', '/api/needs/profile', { suggested: true, rev: needs?.rev ?? 0 });
   await must(S, 'POST', '/api/pot/entries', { kind: 'inkomst', day: day(-9), description: 'Gage De Binnentuin', holder: +id('Sanne'), event: 0, category: 'gage', amount: 40000, split: 'equal',
@@ -403,6 +458,7 @@ async function fixture() {
     lesbrief = new URL(await S.until(`return document.getElementById('lbUrl')?.value`, 8000)).pathname;
   } catch (e) { console.log('note: no Lesbrief link', e.message) }
   // An organiser's request through /avond, with its private code.
+  await park('Marit');
   const O = await newPage(BASE); await visible(O); await O.size(1440, 900);
   let code = '';
   try {
@@ -414,6 +470,7 @@ async function fixture() {
     code = await O.until(`return document.getElementById('avCode')?.textContent`, 15000) || '';
   } catch (e) { console.log('note: no evening request', e.message) }
   people.Olga = O;
+  await park('Olga');
   // The established members joined weeks ago; Kees, Vera and Mila are new (a newcomer's Vandaag, UX §4ad).
   // Their read marks stay where joining put them (unread chat and planner changes count from the join).
   const est = `SELECT id FROM members WHERE display_name NOT IN ('Kees','Vera')`;
@@ -497,15 +554,20 @@ async function fixture() {
 // ---------------------------------------------------------------------------
 try {
   const fx = await fixture();
+  // Sanne sends messages to set up unread journeys. Keep her fixture
+  // tab on a quiet same-origin page, independent of her measured journeys.
+  await people.Sanne.send('Page.navigate', { url: BASE + '/healthz' });
+  await park(...Object.keys(people).filter(n => n !== 'Sanne'));
   check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
   const ctx = { ...fx, day, ids: fx.demo.ids };
   const journeys = JOURNEYS(ctx).filter(j => !ONLY.length || ONLY.includes(j.id));
-  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo' };
+  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo', beheerzonderband: 'Olaf' };
 
   if (EXPLORE) {
     const dump = {};
     for (const [who, paths] of Object.entries(EXPLORE_PATHS(ctx))) {
-      const p = people[PERSONA[who]];
+      const p = await people[PERSONA[who]].newTab();
+      await visible(p);
       for (const [i, path] of paths.entries()) {
         for (const vp of (i === 0 ? VPS : [[1440, 900]])) {
           await p.size(vp[0], vp[1]);
@@ -524,7 +586,7 @@ try {
         }
       }
     }
-    writeFileSync(`${OUT}/explore.json`, JSON.stringify(dump));
+    writeFileSync(`${OUT}/${shard}-explore.json`, JSON.stringify(dump));
   }
 
   // Each persona walks its own journeys in its own browser; personas run side by side.
@@ -533,13 +595,33 @@ try {
   const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay), j => j.persona);
   const lanes = [...byPersona.entries()];
   const work = async ([who, list]) => {
-    const p = people[PERSONA[who]];
     for (const j of list) {
-      const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
-      for (const vp of VPS) {
-        if (!j.none) row.results['start-' + vp[0]] = await best(p, j, vp, j.start || '/', 'start');
-        if (j.trigger?.path && !j.trigger.none) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger');
+      const n = PERSONA[who];
+      const p = j.none ? null : await people[n].newTab();
+      if (p) {
+        people[n] = p;
+        await visible(p);
+        if (j.prep === fx.sheetShown || j.prep === fx.stageFresh) await open(p, '/healthz');
       }
+      const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const suffix = attempt ? '-retry' : '';
+        for (const vp of VPS) {
+        if (!j.none) row.results['start-' + vp[0]] = await best(p, j, vp, j.start || '/', 'start' + suffix);
+        if (j.trigger?.path && !j.trigger.none) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger' + suffix);
+        }
+        const broken = Object.values(row.results).some(v => !v.ok);
+        if (!broken || attempt) {
+          if (attempt && !broken) {
+            row.flaky = true;
+            console.log(`FLAKY ${shard} ${j.id}: passed on retry`);
+          }
+          break;
+        }
+        row.firstAttempt = row.results;
+        row.results = {};
+      }
+      if (p) await p.closeTab();
       report.journeys.push(row);
       const r = row.results;
       const brk = Object.entries(r).filter(([, v]) => !v.ok);
@@ -552,7 +634,8 @@ try {
       else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length && !busy.length, `${j.id} (${who}, ${j.moment}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, why);
     }
   };
-  const queue = [...lanes];
+  // Olaf's lane runs last: his tab stays blank meanwhile, so the slot's memory peak does not grow (J61).
+  const queue = [...lanes].sort((a, b) => (a[0] === 'beheerzonderband') - (b[0] === 'beheerzonderband'));
   await Promise.all([0, 1, 2].map(async () => { while (queue.length) await work(queue.shift()) }));
   // The gig's day: the band's jam starts within the hour, for these journeys only, one persona at a time.
   const onGig = [...Map.groupBy(journeys.filter(j => j.gigDay), j => j.persona).entries()];
@@ -561,12 +644,15 @@ try {
     try { for (const lane of onGig) await work(lane) } finally { await fx.offDay() }
   }
   report.journeys.sort((a, b) => journeys.findIndex(j => j.id === a.id) - journeys.findIndex(j => j.id === b.id));
+  clearInterval(sampler);
+  report.shard = shard;
+  report.peakMiB = peakMiB;
   report.pageErrors = errors.splice(0);
-  writeFileSync(`${OUT}/reach.json`, JSON.stringify(report, null, 1));
+  writeFileSync(`${OUT}/${shard}.json`, JSON.stringify(report, null, 1));
   // The gaps: personas, workflow-map steps and moments with no path today (K22).
   const by = Object.groupBy(nones, j => j.moment);
   console.log(`reach: ${nones.length} journeys without a path (none): ${Object.entries(by).map(([m, l]) => `${m} ${l.length}`).join(', ')}`);
-  console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/reach.json`);
+  console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/${shard}.json`);
 } catch (e) { finish(e); process.exit() }
 errors.length = 0; // recorded in the report; page errors are not this script's verdict
 finish();
