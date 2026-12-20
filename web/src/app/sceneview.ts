@@ -107,6 +107,15 @@ const CSS = `
 #vScene .tkpanel,#vScene .pkwrap{max-width:none}
 .mkintro{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 .mkintro p{margin:0;flex:1 1 320px}
+.guidefilters{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-top:12px}
+.guidefilters select{flex:1 1 135px;min-width:0;max-width:100%;min-height:44px}
+.guidefilters .check,.guidefilters button{min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.guidefilters button{margin-left:auto}
+.guideboard.tkcards{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.guideboard.tkcards>li{align-items:flex-start;padding:14px;border-top:3px solid var(--acc)}
+.guideboard .mkcard{flex-wrap:wrap}
+.guideboard.tkcards>li .acts{flex-basis:100%;align-self:end;justify-content:flex-start}
+.guideboard.tkcards>li .grow{flex-basis:145px}
 @media (max-width:700px){
   .scpage{padding:8px 10px 32px;gap:8px}
   #vScene .tkmain>header{padding-bottom:6px}
@@ -154,7 +163,7 @@ export async function showSceneView() {
   v.querySelector('#scGuide')?.remove();
   if (tab === 'gids' && allowed('bands')) {
     const bands = r.kind !== 'muzikanten' && r.kind !== 'muzikant';
-    bar.insertAdjacentHTML('afterend', `<nav class="tabs" aria-label="Gids" id="scGuide"><a class="${bands ? '' : 'on'}" data-tab="muzikanten" href="/scene/muzikanten">Muzikanten</a><a class="${bands ? 'on' : ''}" data-tab="bands" href="/scene/bands">Bands</a></nav>`);
+    bar.insertAdjacentHTML('afterend', `<nav class="tabs" aria-label="Gids" id="scGuide"><a class="${bands ? '' : 'on'}" ${bands ? '' : 'aria-current="page"'} data-tab="muzikanten" href="/scene/muzikanten">Muzikanten</a><a class="${bands ? 'on' : ''}" ${bands ? 'aria-current="page"' : ''} data-tab="bands" href="/scene/bands">Bands</a></nav>`);
   }
   // A fresh pane per page: no handlers of the previous page linger.
   const old = $('scMain'), main = old.cloneNode(false) as HTMLElement;
@@ -185,7 +194,7 @@ async function showMusicians(main: HTMLElement) {
   document.title = 'Muzikanten · Scene · Akkoord';
   main.innerHTML = `<header>${icon('user')}<h2>Muzikanten</h2></header>
     <div class="tkpanel">
-      <div class="mkintro"><p class="small">Muzikanten op deze server die hun Muzikantkaart aanzetten: wat ze spelen, waar en wanneer. Je eigen kaart zet je aan onder Ik.</p>
+      <div class="mkintro"><p class="small">Zoek op instrument en regio. Invallers hebben zelf #invaller op hun kaart gezet.</p>
         <a class="btn sm" href="/ik/muzikantkaart" id="scMyCard">${icon('pencil')} Mijn Muzikantkaart</a></div>
       <div id="tMuz"><p class="small">Laden…</p></div>
     </div>`;

@@ -53,7 +53,11 @@ try {
   await A.click('#scTabs a[data-tab=gids]');
   check(await A.until(`return !!document.getElementById('mkList')&&!!document.getElementById('scMyCard')`) && (await path(A)) === '/scene/muzikanten', 'Muzikanten: the Muzikantkaart directory at /scene/muzikanten');
   await A.click('#scGuide a[data-tab=bands]');
-  check(await A.until(`return !!document.getElementById('tDir')&&!!document.getElementById('tDirProfile')&&!document.getElementById('tMuz')`) && (await path(A)) === '/scene/bands', 'Bands: the band directory at /scene/bands (Muzikanten has its own tab)');
+  check(await A.until(`return !!document.getElementById('tDir')&&!!document.getElementById('tDirProfile')&&!document.getElementById('tMuz')`) && (await path(A)) === '/scene/bands', 'Bands: the band directory at /scene/bands (both under Gids)');
+  await A.click('#dirViews [data-mode=bord]');
+  await A.go('/scene/bands');
+  check(await A.until(`return document.querySelector('#scGuide [aria-current=page]')?.dataset.tab==='bands'&&!!document.querySelector('#tDir.guideboard')`), 'Gids remembers the band board separately');
+  await A.click('#dirViews [data-mode=lijst]');
   // Overleg keeps the band's talk and spaces; the scene (and its Pleinen) left its side list.
   await A.go('/overleg');
   check(await A.until(`const s=document.querySelector('#vTalk .tkside');return s&&s.querySelector('#tNewSpace')&&!s.querySelector('#tScene,#tPrikbord,#tBands')&&!/Scene-agenda|Prikbord|Bands zoeken/.test(s.textContent)`), 'Overleg: no Scene section or directory link in the side list', await A.ev(`return document.querySelector('#vTalk .tkside')?.textContent.replace(/\\s+/g,' ')`));
@@ -238,7 +242,7 @@ try {
   // notice's deep link to one post (that post opens; its back leads to the kept board) and on another
   // device (the local settings cache wiped: they come from the account). ?weergave= in a link wins,
   // ?soort= keeps the other filters. The scene agenda's kind and view, and Muzikanten's view, the same.
-  const SCENE_KEYS = ['prikView', 'prikFilter', 'agendaView', 'agendaFilter', 'musiciansView', 'bandsView', 'bandsFilter'];
+  const SCENE_KEYS = ['prikView', 'prikFilter', 'agendaView', 'agendaFilter', 'musiciansView', 'musiciansFilter', 'bandsView', 'bandsFilter'];
   const serverSettings = p => p.ev(`return (await (await fetch('/api/me/settings')).json()).settings||{}`);
   const newDevice = async p => p.ev(`for (const k of Object.keys(localStorage)) if (k.startsWith('akkoord.settings')) localStorage.removeItem(k)`);
   // The regional switch follows the musician, independently of board filters.

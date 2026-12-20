@@ -13,6 +13,7 @@ What bands see in the app is not listed here.
 - Browser checks cover README gallery selectors. Release stops before tagging if the runner is unavailable or capture fails. Use `SKIP_SHOTS=1` to skip the refresh explicitly.
 - Migration 0149 preserves existing moderators as people, including when their band changes. Proposals, handovers and notices work without a band.
 - Migration 0148 creates the Café and its two pinned topics. Admins can archive a regional plein in the Café without changing message IDs.
+- Scene directory views and filters follow the account. The stand-in filter reads only the visible `#invaller` tag on a musician's card. Private matching is unchanged.
 
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
 
