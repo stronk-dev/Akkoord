@@ -303,17 +303,18 @@ try {
   check(await S.until(`const k=document.querySelector('#inspB .plkom[data-ev="${proposal.id}"]');return !!k&&document.activeElement===k&&k.textContent.includes('Kom je?')&&k.querySelector('[data-ans=misschien]').getBoundingClientRect().bottom<=innerHeight`), 'phone, from a notice: one tap lands on Kom je? for that gig, answer in view', await S.ev(`return document.activeElement?.outerHTML.slice(0,200)`));
   await S.click('#inspB .plkom [data-ans=misschien]');
   check(await S.until(`return (await (await fetch('/api/planner?from=${DAY}&to=${DAY}')).json()).availability.some(a=>a.part==='avond'&&a.answer==='misschien'&&a.member===${(await call(S, 'GET', '/api/me')).j.id})`), 'phone, from a notice: Misschien saved in the second tap');
-  // Volgende (U99a): another day asks, so after an answer the bar offers it;
+  // Volgende (U99a): another day asks, so after an answer the bar offers it
+  // (the nearest after this day: 15 March, before the rehearsal of the 16th);
   // one tap opens that day on its Kom je?, the next tap answers.
-  const DAY2 = '2027-03-20';
-  await call(L, 'POST', `/api/b/${W}/planner/events`, { day: DAY2, part: 'avond', kind: 'repetitie', state: 'bevestigd' });
+  const DAY2 = '2027-03-15';
+  const ev2 = (await call(L, 'POST', `/api/b/${W}/planner/events`, { day: DAY2, part: 'avond', kind: 'repetitie', state: 'bevestigd' })).j;
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await S.size(w, h);
     await S.go(`/b/${W}/planner/${MONTH}?event=${proposal.id}`);
     const nx = await S.until(`const b=document.querySelector('#inspB .plkom [data-a=nextask]');return b&&b.offsetWidth>0&&b.textContent.trim()`);
-    check(nx === 'Volgende: za 20', `${w}: answered, "Volgende: za 20" in the Kom je? bar`, nx);
+    check(nx === 'Volgende: ma 15', `${w}: answered, "Volgende: ma 15" in the Kom je? bar`, nx);
     await S.click('#inspB .plkom [data-a=nextask]');
-    check(await S.until(`const k=document.querySelector('#inspB .plkom[data-part=avond]');return !!k&&document.activeElement===k&&document.getElementById('inspT').textContent.includes('20')&&!k.querySelector('[data-a=nextask]')`), `${w}: Volgende opens 20 March on Kom je?`, await S.ev(`return document.activeElement?.outerHTML.slice(0,160)`));
+    check(await S.until(`const k=document.querySelector('#inspB .plkom[data-part=avond]');return !!k&&document.activeElement===k&&document.getElementById('inspT').textContent.includes('15')&&k.dataset.ev==='${ev2.id}'`), `${w}: Volgende opens 15 March on Kom je?`, await S.ev(`return document.activeElement?.outerHTML.slice(0,160)`));
     if (SHOTS && w === 1440) await S.shot(`${SHOTS}/u99a-day-1440.png`);
     if (w === 390) {
       await S.click('#inspB .plkom [data-ans=kan]');
