@@ -172,8 +172,8 @@ export const JOURNEYS = c => {
     // K51: a Mededeling for the band (one per day) reaches everyone, also who muted the channel; Stil on a channel's header.
     J('lid-announce', 'lid', 'monthly', 'phone', 'Tell the whole band now ("repetitie gaat niet door, zaal lek")', { moment: 'one-hand', home: 'Overleg → Algemeen → Mededeling → send', act: true,
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('.cvf [data-a=announce]')], goal: '.cvf.ann .cvsend' }),
-    J('lid-mute-channel', 'lid', 'rare', 'desk', 'Silence a noisy channel; Mededelingen still reach me', { moment: 'desk', home: 'Overleg → the channel → Stil (per band: Ik → Instellingen → Meldingen → Bandgesprekken stil)', act: true,
-      steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' })], goal: '#tMute' }),
+    J('lid-mute-channel', 'lid', 'rare', 'desk', 'Silence a noisy channel; @mentions and Mededelingen still reach me', { moment: 'desk', home: 'Overleg → the channel → Meldingen → Stil or Ook vermeldingen stil (per band: Ik → Instellingen → Meldingen → Bandgesprekken stil)', act: true,
+      steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('#tMute')], goal: { t: '^Stil', in: '.pop', sel: '[role=menuitem]' } }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: see('gemist|nieuw', { in: '.view.active' }) }),
     J('lid-wrapup', 'lid', 'weekly', 'desk', 'Wrap up the rehearsal: rate the takes', { home: 'Vandaag → Afronden; the session page\'s Afronden checklist (U56 #15)',

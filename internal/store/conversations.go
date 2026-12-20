@@ -195,6 +195,7 @@ type Conv struct {
 	// the rail dot or Vandaag. Announce: set by the server for who may post
 	// a Mededeling here: when the next may go (unix ms; 0 = now).
 	Muted    bool   `json:"muted,omitempty"`
+	Quiet    bool   `json:"quiet,omitempty"` // muted with "Ook vermeldingen stil": mentions and replies stopped too
 	Announce *int64 `json:"announce,omitempty"`
 	// Proposals only.
 	ClosedAt int64        `json:"closed_at,omitempty"`
@@ -395,7 +396,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), coalesce(e.kind, ''), c.item,
 		coalesce(c.recording_id, 0), coalesce(`+takeNameSQL("rc")+`, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
 		coalesce(c.created_by, 0), coalesce(cm.display_name, ''), c.created_at, c.last_at, coalesce(c.closed_at, 0), coalesce(xm.display_name, ''), coalesce(c.outcome, ''),
-		coalesce(c.decision_json,''),coalesce(c.decision_due,0),coalesce(c.decision_state,''),coalesce(CASE WHEN `+person+` THEN ar.muted ELSE r.muted END,0),coalesce(c.decision_at,0)>`+seen+`,
+		coalesce(c.decision_json,''),coalesce(c.decision_due,0),coalesce(c.decision_state,''),coalesce(CASE WHEN `+person+` THEN ar.muted ELSE r.muted END,0),coalesce(CASE WHEN `+person+` THEN 0 ELSE r.quiet END,0),coalesce(c.decision_at,0)>`+seen+`,
         coalesce(c.archived_at, 0), coalesce(pl.id, 0), coalesce(pl.audience, ''), coalesce(pl.state, ''), dp.space_id IS NOT NULL,
 		coalesce(c.post_audience, ''), coalesce(c.replies, ''), coalesce(c.release_id, 0),
 		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0),
@@ -427,7 +428,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		var d Decision
 		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived, &c.Version, &c.VersionName,
 			&c.Section, &c.Setlist, &c.SetlistName, &c.Event, &c.EventDay, &c.EventKind, &c.Item, &c.Recording, &c.RecordingName, &c.SpaceItem, &c.Artist, &c.Link,
-			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &payload, &d.Deadline, &d.State, &d.Muted, &changed, &c.Archived, &c.Plein, &c.plAudience, &c.plState, &direct,
+			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &payload, &d.Deadline, &d.State, &d.Muted, &c.Quiet, &changed, &c.Archived, &c.Plein, &c.plAudience, &c.plState, &direct,
 			&c.PostAudience, &c.Replies, &c.Release, &c.Messages, &c.Unread, &last); err != nil {
 			rows.Close()
 			return nil, err

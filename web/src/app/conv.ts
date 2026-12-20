@@ -55,7 +55,7 @@ export interface ConvInfo {
   /** A 1-on-1 across bands (scope direct): my hat there (the member I speak as, in every band), the other's "Naam · Band" and hat, the space opened later, the other left Akkoord. */
   self?: number; other?: string; other_member?: number; band_space?: number; gone?: boolean;
   /** I muted it. announce: I may post a Mededeling here, from this time (unix ms; 0 = now). */
-  muted?: boolean; announce?: number;
+  muted?: boolean; quiet?: boolean; announce?: number;
 }
 export interface Person { id: number; name: string; band?: string; avatar?: number }
 

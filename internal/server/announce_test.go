@@ -32,8 +32,8 @@ func noticesOf(t *testing.T, c *client, kind string) []annNotice {
 
 // A Mededeling reaches everyone who reads the channel, also who muted the
 // channel or the band's talk; push says who and where, never the text; one
-// per member per day; muting stops ordinary notices, the rail dot and
-// Vandaag's chat rows.
+// per member per day; Stil keeps the rail dot and Vandaag quiet but lets a
+// mention through, "Ook vermeldingen stil" stops that too.
 func TestMededeling(t *testing.T) {
 	ts, st, _ := setupPush(t)
 	ctx := context.Background()
@@ -65,11 +65,37 @@ func TestMededeling(t *testing.T) {
 		t.Fatalf("conv for jules: %+v", got.Conv)
 	}
 
-	// An ordinary mention: nobody muted is told.
+	// Stil lets an @mention through, as in a chat app.
 	want(t, sanne.do("POST", "/api/convs/"+itoa(alg)+"/messages", map[string]any{"text": "@Jules @Kees kijk even"}, nil), 201)
-	if n := len(noticesOf(t, jules, "mention")) + len(noticesOf(t, kees, "mention")); n != 0 {
-		t.Fatalf("mentions through a mute: %d", n)
+	if len(noticesOf(t, jules, "mention")) != 1 || len(noticesOf(t, kees, "mention")) != 1 {
+		t.Fatal("Stil stopped a mention")
 	}
+	// "Ook vermeldingen stil": mentions stop too, per channel and per band.
+	var q struct{ Muted, Quiet bool }
+	want(t, jules.do("PUT", "/api/convs/"+itoa(alg)+"/muted", map[string]any{"muted": true, "quiet": true}, &q), 200)
+	if !q.Muted || !q.Quiet {
+		t.Fatalf("quiet = %+v", q)
+	}
+	want(t, kees.do("PUT", "/api/talk/muted", map[string]any{"muted": true, "quiet": true}, nil), 200)
+	want(t, kees.do("GET", "/api/talk/muted", nil, &q), 200)
+	if !q.Muted || !q.Quiet {
+		t.Fatalf("band quiet = %+v", q)
+	}
+	var qc struct{ Conv struct{ Muted, Quiet bool } }
+	want(t, jules.do("GET", "/api/convs/"+itoa(alg), nil, &qc), 200)
+	if !qc.Conv.Muted || !qc.Conv.Quiet {
+		t.Fatalf("conv quiet = %+v", qc.Conv)
+	}
+	want(t, sanne.do("POST", "/api/convs/"+itoa(alg)+"/messages", map[string]any{"text": "@Jules @Kees nog eens"}, nil), 201)
+	if len(noticesOf(t, jules, "mention")) != 1 || len(noticesOf(t, kees, "mention")) != 1 {
+		t.Fatal("a mention through Ook vermeldingen stil")
+	}
+	// quiet only holds while muted.
+	want(t, kees.do("PUT", "/api/talk/muted", map[string]any{"muted": false, "quiet": true}, &q), 200)
+	if q.Quiet {
+		t.Fatal("quiet without muted")
+	}
+	want(t, kees.do("PUT", "/api/talk/muted", map[string]any{"muted": true, "quiet": true}, nil), 200)
 	// Muted: not in the rail dot, still its own count.
 	var counts struct {
 		Unread   int
@@ -108,7 +134,12 @@ func TestMededeling(t *testing.T) {
 	if n := noticesOf(t, sanne, "mededeling"); len(n) != 0 {
 		t.Fatal("the writer told of her own announcement")
 	}
-	p := fp.waitFor(t, "/jules", 1)[0]
+	var p Alert // the mention Stil let through came first
+	for _, x := range fp.waitFor(t, "/jules", 2) {
+		if x.Kind == "mededeling" {
+			p = x
+		}
+	}
 	if p.Kind != "mededeling" || p.Title != "De Wolven" || p.Body != "Mededeling van Sanne in Algemeen" || !strings.Contains(p.Path, "/overleg/"+itoa(alg)+"#m"+itoa(msg.ID)) {
 		t.Fatalf("push = %+v", p)
 	}
@@ -164,7 +195,7 @@ func TestMededeling(t *testing.T) {
 	want(t, jules.do("PUT", "/api/convs/"+itoa(alg)+"/muted", map[string]any{"muted": false}, nil), 200)
 	want(t, kees.do("PUT", "/api/talk/muted", map[string]any{"muted": false}, nil), 200)
 	want(t, sanne.do("POST", "/api/convs/"+itoa(alg)+"/messages", map[string]any{"text": "@Jules @Kees nu wel"}, nil), 201)
-	if len(noticesOf(t, jules, "mention")) != 1 || len(noticesOf(t, kees, "mention")) != 1 {
+	if len(noticesOf(t, jules, "mention")) != 2 || len(noticesOf(t, kees, "mention")) != 2 {
 		t.Fatal("unmuting did not bring mentions back")
 	}
 	// A Gesprek is never part of this.

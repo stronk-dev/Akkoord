@@ -140,7 +140,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`, `leider-plein-promo`,
+`lid-vote`, `lid-first`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-announce`, `lid-mute-channel`, `mod-plein`, `leider-plein-promo`,
 `mod-slow`, `mod-rust`.
 
 **Flows.** *Lid* 2–3 (Overleg, proposals, Bandafspraken, Melden),
@@ -2897,9 +2897,10 @@ to the conversation. They do not notify people who have yet to vote.
   plays it in place in the shared player, date, length, a small waveform).
   Gone or no longer visible: a muted "Niet (meer) beschikbaar".
 - **Channel header**: audience (*De band*, *Alleen leden*, *Band en aanhang*,
-  *Privé*, or the space and its bands), *Stil* / *Meldingen* (a bell: one tap
-  mutes the channel for you, no notices, dot or Vandaag row from it; a
-  Mededeling still comes through; DESIGN §10.8), *Wie leest mee* (the people list in the
+  *Privé*, or the space and its bands), *Meldingen* (a bell that opens three
+  choices: *Meldingen*; *Stil*, no dot or Vandaag row and no ordinary
+  notices, but an @mention of you or a reply still comes through; *Ook
+  vermeldingen stil*, only a Mededeling comes through; DESIGN §10.8), *Wie leest mee* (the people list in the
   inspector), *Hernoemen*, *Archiveren* / *Terughalen* (icons only on a
   phone). *Nieuw kanaal* (`/overleg/nieuw`): name and who reads (the band,
   only members, band and aanhang, or people you pick). In a space it is for

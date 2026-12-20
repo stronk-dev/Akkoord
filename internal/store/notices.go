@@ -68,8 +68,9 @@ type Notice struct {
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
 	// A muted conversation, or a band whose talk the member muted, makes no
-	// notice; an announcement (announce.go) comes through all the same.
-	if id := refs["conversation_id"]; id != 0 && kind != "mededeling" && s.talkMuted(ctx, member, id) {
+	// notice, but a mention or a reply only when also quiet (announce.go);
+	// an announcement comes through all the same.
+	if id := refs["conversation_id"]; id != 0 && kind != "mededeling" && s.talkMuted(ctx, member, id, kind) {
 		return
 	}
 	cols, ph, args := []string{"member_id", "kind", "by_member", "created_at"}, []string{"?", "?", "?", "?"}, []any{member, kind, nullable(by), nowMS()}

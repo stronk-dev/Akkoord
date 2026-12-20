@@ -10,5 +10,11 @@ CREATE INDEX messages_announce ON messages(author_id, created_at) WHERE announce
 
 -- Muting a band's talk (Bandgesprekken stil, per membership): no notices
 -- from the band's conversations and no chat rows on Vandaag; announcements
--- and one-on-ones still come through.
+-- and one-on-ones still come through. Stil lets an @mention or a reply to
+-- you through (like a chat app); quiet ("Ook vermeldingen stil") stops
+-- those too, per channel (conversation_reads.quiet) and per band
+-- (members.talk_quiet). A mute set before (a decision thread's) was total.
 ALTER TABLE members ADD COLUMN talk_muted INTEGER NOT NULL DEFAULT 0 CHECK (talk_muted IN (0, 1));
+ALTER TABLE members ADD COLUMN talk_quiet INTEGER NOT NULL DEFAULT 0 CHECK (talk_quiet IN (0, 1));
+ALTER TABLE conversation_reads ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0 CHECK (quiet IN (0, 1));
+UPDATE conversation_reads SET quiet = 1 WHERE muted = 1;

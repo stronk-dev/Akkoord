@@ -2163,18 +2163,24 @@ never its text (the bell, signed in, shows the excerpt like any notice).
 Devices that chose their kinds before get the new kind once (it is on for a
 new device, like *talk*); e-mail stays the person's own choice. Vandaag lists
 an unread Mededeling first among the band's rows, with its first line.
-**Stil** mutes: per channel (the header's *Stil* / *Meldingen*, `PUT
-/api/convs/{id}/muted`, `conversation_reads.muted`; any band conversation,
-a space channel too) and per band (Ik → Instellingen → Meldingen →
-*Bandgesprekken stil*, `GET/PUT /api/talk/muted`, `members.talk_muted`, per
-membership, aanhang too). Muted, a conversation makes no ordinary notice
-(no mention, reply, take comment or channel-post reply), leaves the Overleg
-rail dot (`counts.unread`) and Vandaag's chat rows, and shows quiet in the
-side list with its own count kept. A Mededeling and a Gesprek still come
-through. Migration `0139_announcements.sql` (`messages.announce`,
-`members.talk_muted`; db.go widens `notices.kind`). Tests: Go
+**Stil** mutes: per channel (the header's bell opens *Meldingen* / *Stil* /
+*Ook vermeldingen stil*, `PUT /api/convs/{id}/muted {muted, quiet}`,
+`conversation_reads.muted` and `.quiet`; any band conversation, a space
+channel too) and per band (Ik → Instellingen → Meldingen → *Bandgesprekken
+stil*, with *Ook vermeldingen stil* under each band, `GET/PUT
+/api/talk/muted {muted, quiet}`, `members.talk_muted` and `.talk_quiet`, per
+membership, aanhang too). As in WhatsApp and Slack (platform default), Stil
+stops the ordinary notices (take comment, share, channel-post replies),
+leaves the Overleg rail dot (`counts.unread`) and Vandaag's chat rows, and
+shows quiet in the side list with its own count kept, but an @mention of
+you or a reply to you still comes through; *Ook vermeldingen stil* (quiet,
+only together with muted) stops those too. A Mededeling and a Gesprek
+always come through. A decision thread's *Niet meer volgen* is total
+(quiet), as before. Migration `0139_announcements.sql` (`messages.announce`,
+`members.talk_muted`, `members.talk_quiet`, `conversation_reads.quiet`;
+db.go widens `notices.kind`). Tests: Go
 `TestMededeling`, `TestMailMededeling`; e2e `overleg.mjs`; reach
-`lid-announce` (one-hand, 4 taps), `lid-mute-channel` (desk, 3 taps).
+`lid-announce` (one-hand, 4 taps), `lid-mute-channel` (desk, 4 taps: Overleg, the channel, the bell, Stil).
 
 **While a page is open** (even hidden): the live channel's `notices` ping
 makes the page read the bell and show a local notification
@@ -2240,9 +2246,9 @@ changed it (`what` = `moved|cancelled:<kind>`, opens the planner month).
     GET    /api/push/devices         my devices with push
     DELETE /api/push/devices/{id}
     PUT    /api/admin/push           {on}
-    PUT    /api/convs/{id}/muted     {muted}: Stil for this channel
-    GET    /api/talk/muted           {muted}: Bandgesprekken stil
-    PUT    /api/talk/muted           {muted}
+    PUT    /api/convs/{id}/muted     {muted, quiet}: Stil for this channel
+    GET    /api/talk/muted           {muted, quiet}: Bandgesprekken stil
+    PUT    /api/talk/muted           {muted, quiet}
 
 **Tests.** `internal/webpush` `TestRFC8291Vector` (the RFC's Appendix A,
 byte for byte, and its intermediate values), `TestEncryptRoundTrip`,

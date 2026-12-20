@@ -295,18 +295,29 @@ try {
   await B.size(1280, 900);
   await B.go(`/overleg/${alg}`);
   await B.until(`return !!document.getElementById('tMute')`);
-  await B.click('#tMute');
+  const level = t => `document.getElementById('tMute').click();await new Promise(r=>setTimeout(r,200));const i=[...document.querySelectorAll('.pop [role=menuitem]')].find(e=>e.textContent.trim().startsWith(${JSON.stringify(t)}));if(!i)return false;i.click();return true`;
+  check(await B.ev(level('Stil')), 'mute: the header button offers Meldingen, Stil and Ook vermeldingen stil');
   check(await B.until(`return document.getElementById('tMute')?.getAttribute('aria-pressed')==='true'&&!!document.querySelector('#vTalk .tch.muted[href$="/overleg/${alg}"] .tchm')`), 'mute: Stil in the channel header, the channel quiet in the side list');
   check((await call(B, 'GET', `/api/convs/${alg}`)).j.conv.muted === true, 'mute: stored for Bas');
+  const mentions = async () => (await call(B, 'GET', '/api/notices')).j.filter(n => n.kind === 'mention' && !n.read).length;
+  const m0 = await mentions();
   await B.go('/liedjes'); // not looking at Algemeen: what comes in stays unread
   await call(A, 'POST', `/api/convs/${alg}/messages`, { text: '@Bas ook stil?' });
-  await sleep(300);
-  check(!(await call(B, 'GET', '/api/notices')).j.some(n => n.kind === 'mention' && !n.read), 'mute: a mention in a muted channel makes no notice');
+  check(await B.until(`return (await (await fetch('/api/notices')).json()).filter(n=>n.kind==='mention'&&!n.read).length===${m0 + 1}`), 'mute: Stil still lets an @mention through');
+  await B.go(`/overleg/${alg}`);
+  await B.until(`return !!document.getElementById('tMute')`);
+  check(await B.ev(level('Ook vermeldingen stil')), 'mute: Ook vermeldingen stil chosen in the same menu');
+  check(await B.until(`return document.getElementById('tMute')?.dataset.level==='quiet'`) && (await call(B, 'GET', `/api/convs/${alg}`)).j.conv.quiet === true, 'mute: quiet stored for Bas');
+  await B.go('/liedjes');
+  const m1 = await mentions();
+  await call(A, 'POST', `/api/convs/${alg}/messages`, { text: '@Bas en nu helemaal?' });
+  await sleep(400);
+  check(await mentions() === m1, 'mute: Ook vermeldingen stil stops the mention too');
   const u1 = (await call(B, 'GET', '/api/convs/counts')).j;
   await call(B, 'PUT', `/api/convs/${alg}/muted`, { muted: false });
   const u2 = (await call(B, 'GET', '/api/convs/counts')).j;
   check(u1.channels[alg] > 0 && u2.unread === u1.unread + 1, 'mute: the muted channel keeps its count but is out of the rail dot', { u1, u2 });
-  await call(B, 'PUT', `/api/convs/${alg}/muted`, { muted: true });
+  await call(B, 'PUT', `/api/convs/${alg}/muted`, { muted: true, quiet: true });
   // Anna, one-handed on a phone: Mededeling, type, send.
   await A.send('Page.bringToFront');
   await A.size(390, 844);
@@ -336,10 +347,16 @@ try {
   await B.click('[data-unfold="talkmute"]');
   await B.until(`return !!document.querySelector('#ikTalkMute input[data-talkmute]:not([disabled])')`);
   await B.click('#ikTalkMute input[data-talkmute]');
-  check(await B.until(`return (await (await fetch('/api/talk/muted')).json()).muted===true`), 'band: Bandgesprekken stil stored for the band');
+  check(await B.until(`return (await (await fetch('/api/talk/muted')).json()).muted===true&&!document.querySelector('#ikTalkMute input[data-talkquiet]').disabled`), 'band: Bandgesprekken stil stored for the band; Ook vermeldingen stil can now be ticked');
+  const m2 = await mentions();
   await call(A, 'POST', `/api/convs/${alg}/messages`, { text: '@Bas en nu?' });
-  await sleep(300);
-  check(!(await call(B, 'GET', '/api/notices')).j.some(n => n.kind === 'mention' && !n.read), 'band: no mention notice while the band is stil');
+  check(await B.until(`return (await (await fetch('/api/notices')).json()).filter(n=>n.kind==='mention'&&!n.read).length===${m2 + 1}`), 'band: a band on Stil still lets an @mention through');
+  await B.click('#ikTalkMute input[data-talkquiet]');
+  check(await B.until(`const j=await (await fetch('/api/talk/muted')).json();return j.muted&&j.quiet`), 'band: Ook vermeldingen stil stored');
+  const m3 = await mentions();
+  await call(A, 'POST', `/api/convs/${alg}/messages`, { text: '@Bas helemaal stil?' });
+  await sleep(400);
+  check(await mentions() === m3, 'band: no mention notice while the band is helemaal stil');
   await call(B, 'PUT', '/api/talk/muted', { muted: false });
   await A.size(1280, 900);
   if (process.env.SHOTS) { await A.shot(process.env.SHOTS + '/song.png'); await B.ev(`document.getElementById('bTalk').scrollIntoView()`); await B.click('#bTalk .tkrow'); await B.until(`return !!document.querySelector('#inspB .tkh')`); await B.shot(process.env.SHOTS + '/band.png') }

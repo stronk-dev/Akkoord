@@ -1302,4 +1302,4 @@ internal/store/opsnotices.go     admin notify
 internal/store/announce.go       overleg notify reach
 internal/server/announce.go      overleg notify reach
 web/src/app/talkmute.ts          overleg ik
-internal/db/migrations/0139_announcements.sql overleg notify
+internal/db/migrations/0132_announcements.sql overleg notify

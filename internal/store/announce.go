@@ -14,9 +14,11 @@ import (
 // The brake: at most one per member per AnnounceGap, a deleted one counted.
 //
 // Muting: per channel (conversation_reads.muted) and per band
-// (members.talk_muted, "Bandgesprekken stil"). Both stop the ordinary
-// notices (mentions, replies, comments) and keep the channel out of the
-// Overleg rail dot and Vandaag; announcements still come through.
+// (members.talk_muted, "Bandgesprekken stil"). Stil stops the ordinary
+// notices (take comments, shares) and keeps the channel out of the Overleg
+// rail dot and Vandaag, but an @mention of you or a reply to you still
+// comes through, as in a chat app; "Ook vermeldingen stil" (quiet) stops
+// those too. Announcements always come through.
 
 // AnnounceGap is the brake: one announcement per member per 24 hours.
 const AnnounceGap = 24 * 60 * 60 * 1000 // ms
@@ -69,11 +71,17 @@ func (s *Store) notifyAnnounce(ctx context.Context, m Member, c Conv, msg Messag
 	return out
 }
 
-// talkMuted: did member mute conversation conv, or the talk of their band?
-func (s *Store) talkMuted(ctx context.Context, member, conv int64) bool {
+// talkMuted: does member's mute of conversation conv, or of their band's
+// talk, stop a notice of this kind? A mention or a reply passes Stil and
+// stops only at quiet.
+func (s *Store) talkMuted(ctx context.Context, member, conv int64, kind string) bool {
+	col, band := "muted", "talk_muted"
+	if kind == "mention" || kind == "reply" {
+		col, band = "quiet", "talk_quiet"
+	}
 	var muted bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversation_reads WHERE conversation_id = ?1 AND member_id = ?2 AND muted = 1)
-		OR EXISTS(SELECT 1 FROM members WHERE id = ?2 AND talk_muted = 1)`, conv, member).Scan(&muted); err != nil {
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversation_reads WHERE conversation_id = ?1 AND member_id = ?2 AND muted = 1 AND `+col+` = 1)
+		OR EXISTS(SELECT 1 FROM members WHERE id = ?2 AND talk_muted = 1 AND `+band+` = 1)`, conv, member).Scan(&muted); err != nil {
 		return true
 	}
 	return muted
@@ -82,7 +90,9 @@ func (s *Store) talkMuted(ctx context.Context, member, conv int64) bool {
 // SetConvMuted mutes (or unmutes) a band conversation for m: no ordinary
 // notices from it, out of the rail dot and Vandaag. Not a Gesprek or a
 // plein (those are the person's; 400 at the handler).
-func (s *Store) SetConvMuted(ctx context.Context, m Member, id int64, muted bool) error {
+// quiet ("Ook vermeldingen stil") also stops mentions and replies; it
+// only holds while muted.
+func (s *Store) SetConvMuted(ctx context.Context, m Member, id int64, muted, quiet bool) error {
 	c, err := s.Conv(ctx, m, id)
 	if err != nil {
 		return err
@@ -92,22 +102,22 @@ func (s *Store) SetConvMuted(ctx context.Context, m Member, id int64, muted bool
 	}
 	// A first row starts from where unread starts for m (their joining), so
 	// muting changes nothing about what is read.
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO conversation_reads(member_id, conversation_id, seen_at, muted)
-		VALUES (?1, ?2, (SELECT created_at * 1000 FROM members WHERE id = ?1), ?3)
-		ON CONFLICT(member_id, conversation_id) DO UPDATE SET muted = excluded.muted`, m.ID, id, muted)
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO conversation_reads(member_id, conversation_id, seen_at, muted, quiet)
+		VALUES (?1, ?2, (SELECT created_at * 1000 FROM members WHERE id = ?1), ?3, ?4)
+		ON CONFLICT(member_id, conversation_id) DO UPDATE SET muted = excluded.muted, quiet = excluded.quiet`, m.ID, id, muted, muted && quiet)
 	return err
 }
 
-// TalkMuted: did m mute the talk of their band?
-func (s *Store) TalkMuted(ctx context.Context, m Member) (bool, error) {
-	var muted bool
-	err := s.DB.QueryRowContext(ctx, `SELECT talk_muted FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, m.ID, m.Workspace.ID).Scan(&muted)
-	return muted, err
+// TalkMuted: did m mute the talk of their band, and also its mentions (quiet)?
+func (s *Store) TalkMuted(ctx context.Context, m Member) (muted, quiet bool, err error) {
+	err = s.DB.QueryRowContext(ctx, `SELECT talk_muted, talk_quiet FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, m.ID, m.Workspace.ID).Scan(&muted, &quiet)
+	return muted, quiet, err
 }
 
-// SetTalkMuted mutes (or unmutes) the talk of m's band for m.
-func (s *Store) SetTalkMuted(ctx context.Context, m Member, muted bool) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE members SET talk_muted = ? WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, muted, m.ID, m.Workspace.ID)
+// SetTalkMuted mutes (or unmutes) the talk of m's band for m; quiet also
+// stops mentions and replies, and only holds while muted.
+func (s *Store) SetTalkMuted(ctx context.Context, m Member, muted, quiet bool) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE members SET talk_muted = ?, talk_quiet = ? WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, muted, muted && quiet, m.ID, m.Workspace.ID)
 	if err != nil {
 		return err
 	}

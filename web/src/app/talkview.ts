@@ -327,11 +327,20 @@ async function showConv(main: HTMLElement, id: number) {
 
 }
 
-/** Stil (announce.go): no notices from this channel for me, not in the dots
- *  or on Vandaag; a Mededeling still comes through. One tap, undone the same way. */
+/** Meldingen of this channel for me (announce.go): normal; Stil (no dot,
+ *  no Vandaag row, but an @mention or reply to you and a Mededeling still
+ *  come through, as in a chat app); or Ook vermeldingen stil (only a
+ *  Mededeling). The button says the current choice and opens the three. */
+const MUTE_LEVELS: [level: string, label: string, hint: string][] = [
+  ['', 'Meldingen', 'Zoals altijd: als iemand je noemt of je antwoordt'],
+  ['stil', 'Stil', 'Geen stip en geen rij op Vandaag; @vermeldingen en mededelingen komen wel door'],
+  ['quiet', 'Ook vermeldingen stil', 'Alleen een mededeling voor de band komt nog door'],
+];
+const muteLevel = (c: { muted?: boolean; quiet?: boolean }) => c.quiet ? 'quiet' : c.muted ? 'stil' : '';
 function muteButton(c: Chan) {
-  const tip = c.muted ? 'Stil: je krijgt geen meldingen van dit kanaal, alleen mededelingen. Tik om weer meldingen te krijgen.' : 'Stil zetten: geen meldingen van dit kanaal, mededelingen komen wel door';
-  return `<button class="sm" data-a="chmute" data-id="${c.id}" id="tMute" aria-pressed="${!!c.muted}" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon(c.muted ? 'belloff' : 'bell')}<span class="lbl"> ${c.muted ? 'Stil' : 'Meldingen'}</span></button>`;
+  const lv = muteLevel(c), [, label, hint] = MUTE_LEVELS.find(x => x[0] === lv)!;
+  const tip = `Meldingen van dit kanaal: ${label}. ${hint}.`;
+  return `<button class="sm" data-a="chmute" data-id="${c.id}" id="tMute" data-level="${lv}" aria-haspopup="menu" aria-pressed="${!!c.muted}" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon(c.muted ? 'belloff' : 'bell')}<span class="lbl"> ${lv === 'quiet' ? 'Helemaal stil' : label}</span></button>`;
 }
 
 // ---------- a 1-on-1 (Gesprekken) ----------
@@ -633,15 +642,19 @@ async function click(e: MouseEvent) {
     }); return;
     // The channel's ⋯: Hernoemen and Archiveren (or Terughalen), out of the way of reading and writing.
     case 'chmute': {
-      const c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id), muted = b.getAttribute('aria-pressed') !== 'true';
-      b.setAttribute('disabled', '');
-      const r = await api('PUT', `/api/convs/${id}/muted`, { muted });
-      b.removeAttribute('disabled');
-      if (!r.ok) { toast('Lukte niet. Probeer het zo opnieuw.'); return }
-      if (c) c.muted = muted;
-      b.outerHTML = muteButton(c ?? { id, muted } as Chan);
-      refreshTalk(); drawSide();
-      toast(muted ? `${c?.title ?? 'Dit kanaal'} staat stil: alleen mededelingen komen nog door.` : `Je krijgt weer meldingen van ${c?.title ?? 'dit kanaal'}.`, 4000, 'nod');
+      const c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id), now = b.dataset.level ?? '';
+      const set = async (lv: string) => {
+        if (lv === now) return;
+        const muted = lv !== '', quiet = lv === 'quiet';
+        const r = await api('PUT', `/api/convs/${id}/muted`, { muted, quiet });
+        if (!r.ok) { toast('Lukte niet. Probeer het zo opnieuw.'); return }
+        if (c) { c.muted = muted; c.quiet = quiet }
+        document.getElementById('tMute')?.replaceWith(Object.assign(document.createElement('template'), { innerHTML: muteButton(c ?? { id, muted, quiet } as Chan) }).content);
+        refreshTalk(); drawSide();
+        const name = c?.title ?? 'dit kanaal';
+        toast(quiet ? `${name} staat helemaal stil: alleen mededelingen komen nog door.` : muted ? `${name} staat stil: @vermeldingen en mededelingen komen nog door.` : `Je krijgt weer meldingen van ${name}.`, 4000, 'nod');
+      };
+      menu(b, MUTE_LEVELS.map(([lv, label, hint]) => ({ label, hint, icon: lv ? 'belloff' : 'bell', on: lv === now, run: () => { void set(lv) } })), 'Meldingen van dit kanaal', 'end');
       return;
     }
     case 'chmore': {
