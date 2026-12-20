@@ -452,7 +452,9 @@ async function fixture() {
   check(!!take && joris.includes(take), 'fixture: a take of Zomerregen is shared with the aanhang', { take, joris });
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
   const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
-  return { demo, slug, lesbrief, code, ws, bo, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown };
+  // Podium remembers Bladeren per device (J40a): a journey that chooses it starts from off.
+  const stageFresh = async () => { await people.Jules.ev(`localStorage.removeItem('akkoord.stage.auto')`) };
+  return { demo, slug, lesbrief, code, ws, bo, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown, stageFresh };
 }
 
 // ---------------------------------------------------------------------------

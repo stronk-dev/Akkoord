@@ -72,7 +72,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
-`les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `lid-stage-turn`,
+`les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `lid-stage-turn`, `lid-stage-sections`,
 `leider-lead-section` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
 and at a glance `leider-who-sees` (`none`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-carry`,
@@ -6666,12 +6666,39 @@ what comes next.
   at the top of the next; *Stukken opnieuw indelen* appears when a screen that
   joined mid-song does not fit the breaks.
 
-**No tap per song.** Bladeren (automatic turning by the song's length) is
-chosen once for the Podium session: it pauses on a break and carries on in
-every next song of the set until switched off. Leading, the pedal on the last
+**No tap per song.** Bladeren is chosen once for the Podium session: it
+pauses on a break and carries on in every next song of the set until switched
+off. Leading, the pedal on the last
 chunk of a song goes to the next song for everyone; Bladeren while leading
 turns the band's chunks. Starting or taking over Samen while Podium is open
 switches it to chunks at once.
+
+**Bladeren follows the song (K76).** Where it lives: Podium's toolbar
+(*Bladeren*, under ⋯ on a phone, also P and the pedal's *Automatisch bladeren
+aan/uit*). The moment: a singer-guitarist with a tablet on a stand, both hands
+on the guitar, playing through a set; the sheet must keep up without a press.
+A clock runs through the song's section plan (`web/src/song/autoscroll.ts`,
+pure, independent of the clock source so a hands-free leader cue can reuse
+it): a section's start time in its header (`[Refrein @1:02]`) wins; else its
+bars at the song's tempo (or the set's tempo for this song) when the sheet
+shows them (bar marks, chords on chord lines, tab staff bars, `x2` in the
+header comment, an empty repeat header takes the length of the section it
+repeats); sections whose bars cannot be read share what is left of `Duur:`;
+without tempo, stamps or Duur, 3:30 is spread over the sections as before.
+Starting says what it follows ("volgt maten × tempo (96 bpm)"). The section
+that plays gets a quiet accent bar beside it. Pages turn to the page of the
+section about to play (1.5 s ahead); in Scrollen the sheet glides along with
+it; leading in Samen it turns the band's chunk, and followers move as with a
+turn by hand (the cue carries the section that plays). At the end of a song
+in a set the next song comes up and starts by itself after 8 s (a toast
+counts it in); the pedal starts it at once. Pressing is a correction, never a
+requirement: while Bladeren runs, a turn (pedal, arrow, tap on the side) is
+one section forward or back and re-anchors the clock; a press that shows the
+clock was slow or fast moves its speed halfway towards the player's (not in
+stamped stretches). The pedal can also be mapped to *Volgende sectie* /
+*Vorige sectie*. A swiped page re-anchors to that page's first section; −/+
+still set the song's speed. Playing along with a take or embed takes over
+(its own clock).
 
 **Joining or rotating mid-song.** The breaks freeze once the song starts:
 the first turn, Bladeren starting, or the leader opening the song in a running

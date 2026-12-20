@@ -1,0 +1,14 @@
+Title: Rondje
+Tempo: 90
+Time: 3/4
+Order: Couplet, Refrein, Couplet, Refrein, Refrein
+
+[Couplet]
+C       G       Am      F
+Een rondje om de kerk
+C       G       F       F
+en dan weer naar de markt
+
+[Refrein]
+| F | G | C | C |
+la la la

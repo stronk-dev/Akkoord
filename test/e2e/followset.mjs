@@ -611,8 +611,32 @@ try {
       }
       if(i<M)await key(b,'ArrowRight');
     }
+    // Bladeren while leading (K76): the clock turns the band's chunk by itself, the follower moves with it as
+    // with a turn by hand. Back to chunk 1, the song's own speed up to 300% so one chunk lasts seconds.
+    for(let i=M;i>1;i--)await key(b,'ArrowLeft');
+    check(await a.until(`return stageP.textContent.startsWith('Stuk 1/')`),'Bladeren: the band is back at chunk 1');
+    await b.ev("for(let i=0;i<14;i++)document.getElementById('stageFast').click()");
+    await key(b,'p');
+    check(await b.until("return stagePlay.getAttribute('aria-pressed')==='true'&&!!stage.querySelector('.ak-b.ak-now')"),'Bladeren: the leader\'s phone marks the section that plays');
+    check(await b.until("return stageP.textContent.startsWith('Stuk 2/')",45000)&&await a.until("return stageP.textContent.startsWith('Stuk 2/')&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur[data-chunk=\"1\"]')",8000),
+      'Bladeren: the clock turns to chunk 2 on the leading phone and on the following laptop without a tap',[await b.text('#stageP'),await a.text('#stageP')]);
+    // A pedal press while it runs is a correction by one section, not a page: the band stays together.
+    const secBefore=await b.ev("return stage.querySelector('.ak-b.ak-now')?.dataset.seq");
+    await key(b,'ArrowRight');
+    check(await b.until(`return stage.querySelector('.ak-b.ak-now')?.dataset.seq===String(${secBefore}+1)`),'Bladeren: the pedal moves the clock to the next section',secBefore);
+    // A follower reading the sheet instead of Podium (no chunks) follows the section that plays.
+    await a.click('#stageX');
+    check(await status(a,'Volgt Pien')&&await a.until("return stage.hidden&&src.value.includes('Bel maar')"),'Bladeren: the laptop leaves Podium and keeps following on the sheet');
+    const onSheet=seq=>`const box=document.getElementById('pages'),el=box.querySelector('.pw:not([hidden]) [data-seq="${seq}"]')||box.querySelector('[data-seq="${seq}"]'),r=el?.getBoundingClientRect(),b=box.getBoundingClientRect();return !!r&&r.height>0&&!el.closest('[hidden]')&&r.bottom>b.top+4&&r.top<b.bottom-4`;
+    const s1=+(await b.ev("return stage.querySelector('.ak-b.ak-now')?.dataset.seq"));
+    const s2=await b.until(`const s=+stage.querySelector('.ak-b.ak-now')?.dataset.seq;return s>${s1}&&s`,30000);
+    check(!!s2&&await a.until(onSheet(s2),8000),'Bladeren: when the clock moves on, the follower\'s sheet shows the new section',[s1,s2]);
+    const last=+(await b.ev("return Math.max(...[...stage.querySelectorAll('[data-seq]')].map(e=>+e.dataset.seq))"));
+    for(let k=+(await b.ev("return stage.querySelector('.ak-b.ak-now').dataset.seq"));k<last;k++)await key(b,'ArrowRight');
+    check(await b.until(`return stage.querySelector('.ak-b.ak-now')?.dataset.seq==='${last}'`)&&await a.until(onSheet(last),8000),'Bladeren: the leader\'s clock at the last section brings the follower\'s sheet there',last);
+    await key(b,'p');
     await action(b,'Stoppen');
-    await a.click('#stageX');await b.click('#stageX');
+    await b.click('#stageX');
   }
 } catch(e){finish(e)}
 finish();
