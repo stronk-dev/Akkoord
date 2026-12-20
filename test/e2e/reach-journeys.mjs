@@ -549,8 +549,9 @@ export const JOURNEYS = c => {
       steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: '.view.active .agWeek .agList li, .view.active .agWeek .aglchip' }),
     J('two-switch', 'tweebands', 'daily', 'phone', 'Switch to my other band', { moment: 'glance', home: 'band chip', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Koperkapel', in: '.pop', sel: '[role=menuitem],button' } }),
-    J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { moment: 'glance', home: 'Vandaag → Te doen (per band)', now: 'Planner per band (switch first)', act: true,
-      steps: [nav('planner', { vp: 1440 }), agenda], goal: answerGoal }),
+    // The Planner of the band in view answers only for that band (the old measurement); SYNTHESIS 4.6 builds the list across bands.
+    J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { moment: 'glance', home: 'Vandaag → Te doen (per band)',
+      none: 'no answer place across bands: Te doen has no availability kind and Ik → Agenda only reads, so each band\'s Planner needs a band switch first (SYNTHESIS 4.6)' }),
     J('two-roles', 'tweebands', 'rare', 'desk', 'Do I have the same roles in both?', { moment: 'desk', home: 'Ik → Instellingen → Jij in {band}',
       steps: [...ik, tap('.ovpic')], goal: '[data-prole]' }),
 
