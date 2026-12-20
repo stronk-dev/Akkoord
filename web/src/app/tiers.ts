@@ -22,17 +22,21 @@
 //     once the Muzikantkaart is on), Ik → Muzikantkaart (body[data-home]);
 //   - Vandaag, the start page, is in every rail but the waiting one;
 //   - on a phone the rail is the bottom bar, arranged around the band's loop
-//     (CSS in app.html, U85): lid and invaller Vandaag, Liedjes, Oefenen,
-//     Agenda (/agenda, the Planner and Setlijsten as one place) and Overleg,
-//     with Meer for Terugluisteren (Opnames, Sessies), Scene and Band; aanhang
-//     Vandaag, Agenda, Opnames, Overleg and Scene, without Meer. Ik is the
-//     avatar, Grepen is reached from the song and from Oefenen. Meer gets a
-//     dot when a tab inside it has a badge, and an invaller's Oefenen counts
-//     the leerlijst songs to go;
+//     (CSS in app.html, U85): lid and invaller Vandaag, Liedjes, Scene or
+//     Oefenen (body[data-bar3], SC16), Agenda (/agenda, the Planner and
+//     Setlijsten as one place) and Overleg, with Meer for Terugluisteren
+//     (Opnames), the other of Scene and Oefenen, and Band; aanhang
+//     Vandaag, Agenda, Opnames, Overleg and Scene, without Meer. The third
+//     slot is the account's choice (settings.bar3, under Meer "… in de balk
+//     zetten" or Ik → Instellingen), by default Scene, and Oefenen for an
+//     invaller. Ik is the avatar, Grepen is reached from the song and from
+//     Oefenen. Meer gets a dot when a tab inside it has a badge, and an
+//     invaller's Oefenen counts the leerlijst songs to go (a dot on Meer when
+//     Oefenen sits there);
 //   - a badge counts only what needs you (open answers in the planner),
 //     never changes since your last visit;
 //   - when my tier changes (live), the page reloads into the new shape.
-import { $, api, app, esc, here, may, on, tier, toast, type Me, type Tier } from './core.ts';
+import { $, api, app, esc, here, may, on, tier, toast, bar3, type Me, type Tier } from './core.ts';
 import { showGeweest } from './sessies.ts';
 export { may, type TierRule } from './core.ts';
 import { icon } from './icons.ts';
@@ -283,6 +287,8 @@ function moreDot() {
   new MutationObserver(draw).observe(nav, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'], childList: true });
   matchMedia('(max-width:700px)').addEventListener('change', draw);
   on('me', () => requestAnimationFrame(draw));
+  // The third slot moved (SC16): Meer's dot, and Meer lit when the page's own tab went in or out.
+  on('settings', () => requestAnimationFrame(() => { draw(); more.classList.toggle('on', moreTabs().some(a => a.classList.contains('on'))) }));
 }
 
 /** My tier may have changed (a lid changed it, or approved me): reload into the new shape. */
@@ -297,8 +303,10 @@ export function initTiers() {
   on('me', () => {
     document.body.dataset.tier = app.me ? tier() : '';
     document.body.toggleAttribute('data-home', !!app.me?.home);
+    document.body.dataset.bar3 = bar3();
     learnBadge();
   });
+  on('settings', () => { if (document.body.dataset.bar3 !== bar3()) document.body.dataset.bar3 = bar3() });
   moreDot();
   onLive(e => {
     if (e.type !== 'changed') return;

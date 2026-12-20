@@ -258,6 +258,8 @@
   "shell.noticesTip": "Notifications: who mentioned you, replied or shared something",
   "shell.noticesLabel": "Notifications",
   "shell.whoTip": "Settings, report a problem, what's new",
+  "shell.logoLabel": "Akkoord: go to Today",
+  "shell.hereLabel": "In Akkoord now: {names}",
   "shell.whoTipSignedOut": "Sign in, settings, restore your account",
   "shell.whoMenu": "Me: {name} (menu)",
   "shell.whoMenuNews": "Me: {name}, something new (menu)",
@@ -284,6 +286,9 @@
   "rail.more": "More",
   "rail.moreLabel": "More sections",
   "rail.terugluisteren": "Listen back",
+  "rail.toBar": "Put {name} in the bar",
+  "rail.toBarHint": "Instead of {name}",
+  "rail.toBarDone": "{name} is now in the bar, {other} under More.",
 
   "places.page": "Page",
 
@@ -410,6 +415,8 @@
   "set.penTaps": "Two-finger tap undoes",
   "set.penTapsHint": "Tap the sheet with two fingers to take back your last stroke, with three to put it back. Pinching and swiping never do that.",
   "set.penPlatform": "Squeezing and double-tapping your Pencil never reach a web page, and neither do picking it up or putting it back: iPadOS only passes those to real apps. So Akkoord responds to your pen as soon as it is above or on the screen. Hold the pen still above the sheet and the palette comes to its tip.",
+  "set.bar3": "In your phone's bar",
+  "set.bar3Hint": "The other one is under More. Applies on all your devices.",
   "set.theme": "Theme",
   "set.light": "Light",
   "set.dark": "Dark",

@@ -19,7 +19,7 @@
 
 import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
 import { openPedal } from './stagepack.ts';
-import { $, app, api, on, esc, band, here, tier, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
+import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
 import { icon } from './icons.ts';
 import { showProfile, initProfile, unfoldProfile } from './profile.ts';
@@ -190,6 +190,8 @@ function settingsList(): [string, Field[]][] {
       ['stageScale', t('set.stageScale'), [[0.8, t('set.small')], [1, normal], [1.25, large], [1.5, xl]]],
       ['stageLight', t('set.stageLight'), [['normal', normal], ['amber', t('set.amber')], ['red', t('set.redOnBlack')]], t('set.stageLightHint')],
       ['theme', t('set.theme'), [['auto', auto], ['light', t('set.light')], ['dark', t('set.dark')]]],
+      // The phone bar's third slot (SC16): only a lid and an invaller have Oefenen and the Scene to choose from.
+      ...(app.me && ['lid', 'invaller'].includes(tier()) ? [['bar3', t('set.bar3'), [['scene', t('rail.scene')], ['oefenen', t('rail.oefenen')]], t('set.bar3Hint')] as Field] : []),
     ]],
     // Pen (P58): what a stylus does on the sheet, and the honest line about what a web page cannot hear.
     [t('set.pen'), [
@@ -310,7 +312,7 @@ const sheetRow = () => row({ id: 'blad', label: t('set.sheetRow'), hint: t('set.
 const SHEET_WORDS = 'blad lettergrootte grepen tabs solo solonoten kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
 /** One display setting as a row: value in words, the segmented control unfolds. */
 function fieldRow([k, label, opts, hint]: Field): string {
-  const local = k in device, v = settings[k];
+  const local = k in device, v = k === 'bar3' ? bar3() : settings[k]; // the bar's slot: by role until chosen
   const value = typeof opts === 'string' ? `${Math.round((v as number) * 100)}%` : opts.find(([o]) => String(o) === String(v))?.[1] ?? '';
   const control = typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([o, l]) =>
     `<button class="${String(v) === String(o) ? 'on' : ''}" data-set="${k}" data-v="${o}">${l}</button>`).join('')}</div>`;

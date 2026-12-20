@@ -2,6 +2,9 @@
 //   - at 390×844 with touch emulation (pointer:coarse, hover:none), walk the
 //     main phone pages of the demo band as a lid: Vandaag, Liedjes, a song,
 //     Oefenen, Agenda, Overleg, Opnames, a take, Band and Ik;
+//   - the top bar is measured as well (SC16): the logo (a link to Vandaag,
+//     a div with role=link) and the faces of who is here, one button; the
+//     demo's three bandmates stay signed in so the faces show on every page;
 //   - every visible button, link, summary, select, tab and checkbox must own
 //     a 44×44 square that takes its taps: either its own box is that big, or
 //     a hit-area expansion (padding, ::before/::after, a wrapping label)
@@ -35,7 +38,7 @@ const ALLOW = [
 
 const MEASURE = `
   const ALLOW = ${JSON.stringify(ALLOW.map(a => a[0]))};
-  const SEL = 'button,a[href],summary,select,[role=button],[role=tab],[role=menuitem],input[type=checkbox],input[type=radio]';
+  const SEL = 'button,a[href],summary,select,[role=button],[role=tab],[role=menuitem],input[type=checkbox],input[type=radio],#logo';
   document.getElementById('tip')?.setAttribute('hidden','');
   const label = el => (el.getAttribute('aria-label') || el.textContent || el.title || el.id || el.name || el.localName).replace(/\\s+/g,' ').trim().slice(0,40);
   const path = el => { const p=[]; for(let e=el;e&&e!==document.body&&p.length<4;e=e.parentElement){ p.unshift(e.id?'#'+e.id:e.localName+(e.classList[0]?'.'+e.classList[0]:'')); if(e.id)break } return p.join('>') };
@@ -93,7 +96,17 @@ const MEASURE = `
 
 async function run() {
   const p = await page(base);
-  const { song } = await seedDemo(p, base, invite, bin, db);
+  const { song, pages: mates } = await seedDemo(p, base, invite, bin, db, { keep: true }); // the bandmates stay online: the faces in the top bar are measured too
+  const others = Object.values(mates).filter(q => q !== p);
+  // A background tab in headless Chrome hides and soon stops counting as here (live.ts): the bandmates' tabs, and this one,
+  // stay visible, as people who have Akkoord open in front of them (the same override as presence.mjs).
+  const VISIBLE = `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'});`;
+  for (const q of [p, ...others]) await q.send('Page.addScriptToEvaluateOnNewDocument', { source: VISIBLE });
+  for (const q of others) await q.go('/liedjes'); // each bandmate on a page of the band, its stream open
+  await p.go('/');
+  const seen = await p.until(`return !document.getElementById('here').hidden`, 15000);
+  if (!seen) console.log('diag:', JSON.stringify(await Promise.all(others.map(q => q.ev(`return {hidden:document.hidden,path:location.pathname,me:document.body.dataset.tier}`)))));
+  check(seen, 'setup: the bandmates show in the top bar', await p.ev(`return document.getElementById('here').outerHTML.slice(0,200)`));
   const take = (await p.ev(`return (await (await fetch('/api/recordings')).json())`)).find(r => r.take && r.song === song)?.id;
   check(take, 'setup: a published take of the song', take);
   await p.size(390, 844);
@@ -115,9 +128,15 @@ async function run() {
   for (const [name, path, ready] of pages) {
     await p.go(path);
     check(await p.until(ready, 9000), `${name}: the page opens at 390`, await p.ev(`return location.pathname`));
+    // A fresh page hears who is here a moment after its stream opens: wait for the faces (where the top bar shows).
+    // Below 601 px Samen takes the faces' place once a bandmate is here (app.html; who is here is then in the Samen menu).
+    const bar = await p.until(`const t=document.querySelector('body>.top'),v=e=>!!e&&e.offsetWidth>0;return !t.offsetWidth?'none':v(document.getElementById('samen'))?'samen':v(document.getElementById('here'))?'here':''`, 10000);
     await sleep(500);
     const rows = await p.ev(MEASURE);
     all[name] = rows;
+    // The top bar's own targets are in the walk (SC16): the logo, and the faces once a bandmate is here.
+    const top = rows.filter(r => /^#(logo|here)$/.test(r.path));
+    if (bar !== 'none') check(top.some(r => r.path === '#logo') && (bar === 'samen' ? rows.some(r => r.path.endsWith('#samen') && r.ok) : top.some(r => r.path === '#here')), `${name}: the logo is measured, and who is here (the faces, or Samen in their place)`, { bar, top });
     const bad = rows.filter(r => !r.ok && !r.allowed);
     // One line per control that is too small, so a long list stays readable.
     for (const r of bad) check(false, `${name}: ${r.path} “${r.label}” ${r.w}×${r.h}, at most ${r.side}×${r.side} its own (next to ${r.lost.join(', ')})`);
@@ -127,6 +146,12 @@ async function run() {
       check(!/rechtsklik/i.test(said), `${name}: no "rechtsklik" for a phone user`, said.match(/.{0,40}rechtsklik.{0,40}/i)?.[0]);
     }
   }
+  // The faces themselves, where a phone shows them (601 to 700 px): one 44 px target (SC16).
+  await p.size(650, 900); await p.go('/');
+  check(await p.until(`return document.getElementById('here').offsetWidth>0`, 10000), 'Vandaag 650: the faces of who is here show in the top bar');
+  const wide = (await p.ev(MEASURE)).filter(r => /^#(logo|here)$/.test(r.path));
+  check(wide.length === 2 && wide.every(r => r.ok), 'Vandaag 650: the logo and the faces each take a 44×44 tap', wide);
+  await p.size(390, 844);
   // The empty werklijst speaks touch (U78: "of rechtsklik op een sectie").
   const work = (await p.ev(`return (await (await fetch('/api/practice')).json())`))?.work ?? [];
   for (const w of work.filter(w => !w.done)) await p.ev(`await fetch('/api/practice/work/${w.id}',{method:'DELETE',headers:{'X-Akkoord':'1'}})`);

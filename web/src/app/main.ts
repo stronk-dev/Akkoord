@@ -7,7 +7,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, bar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -470,14 +470,20 @@ $('railMore').onclick = () => {
   // signed out, the band's work comes first and Ik sits apart at the bottom, as in the rail.
   const group = (nav: string) => nav === 'opnames' ? 1 : ['overleg', 'scene', 'bemiddeling'].includes(nav) ? 2 : nav === 'band' ? 3 : nav === 'ik' ? 4 : 0;
   links.sort((x, y) => group(x.dataset.nav!) - group(y.dataset.nav!));
-  menu(b, links.flatMap((a, i): CtxItem[] => {
+  // The bar's third slot (SC16): the one of Scene and Oefenen that sits here can take the other's place in one tap.
+  const now = bar3(), other = now === 'scene' ? 'oefenen' : 'scene';
+  const swap: CtxItem[] = ['lid', 'invaller'].includes(document.body.dataset.tier ?? '') && links.some(a => a.dataset.nav === other)
+    ? ['-', { label: t('rail.toBar', { name: t('rail.' + other) }), hint: t('rail.toBarHint', { name: t('rail.' + now) }), icon: 'move',
+      run: () => { setSetting('bar3', other); toast(t('rail.toBarDone', { name: t('rail.' + other), other: t('rail.' + now) }), 4000, 'nod') } }]
+    : [];
+  menu(b, [...links.flatMap((a, i): CtxItem[] => {
     const g = group(a.dataset.nav!), prev = i ? group(links[i-1].dataset.nav!) : -1;
     return [...(i && g !== prev ? ['-' as const] : []), ...(g === 1 && prev !== 1 ? [{ label: t('rail.terugluisteren') }] : []), {
       label: [text(a), a.querySelector('span[id]:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!,
       lead: a.dataset.nav === 'ik' ? a.querySelector('.railav')!.innerHTML : a.querySelector('svg')?.outerHTML ?? (a.querySelector('[data-ic]') as HTMLElement | null)?.innerHTML,
       on: a.classList.contains('on'), run: () => a.click()
     }];
-  }), t('rail.more'), 'end');
+  }), ...swap], t('rail.more'), 'end');
 };
 // The logo leads to the start page (UX §4ad), the mascot nods either way.
 $('logo').addEventListener('click', () => {
@@ -485,6 +491,8 @@ $('logo').addEventListener('click', () => {
   if (!app.me || here() === '/vandaag') return;
   history.pushState(null, '', '/vandaag'); void route();
 });
+// A link for the keyboard too (role=link, tabindex=0): Enter follows it.
+$('logo').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); $('logo').click() } });
 addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySelector('dialog[open]') && e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });
 
 // Old URLs (no /b/{band}): an object link opens in the band that has it,
