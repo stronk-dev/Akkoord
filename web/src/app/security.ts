@@ -264,7 +264,7 @@ function alertText(a: Alert): string {
     case 'mail_changed': return `Het e-mailadres van je account is gewijzigd (nu ${esc(a.detail)}). Was jij dit niet? Verwijder het onder Ik → Instellingen → Account.`;
     case 'mail_removed': return `Het e-mailadres van je account is verwijderd (${esc(a.detail)}).`;
     case 'mail_recovered': return `Iemand is ingelogd op je account met een herstellink uit je e-mail (${esc(a.detail || 'onbekend apparaat')}). Was jij dit niet? Log dat apparaat uit onder Ik → Instellingen → Apparaten en verwijder of wijzig je e-mailadres.`;
-    case 'invites_paused': return 'Je uitnodigingen staan stil tot de beheerder heeft gekeken. Iemand die jij uitnodigde kreeg een maatregel. Er gebeurt niets met je account.';
+    case 'invites_paused': return 'Je uitnodigingen staan stil tot de beheerder ze hervat. Je account blijft bruikbaar.';
     case 'invites_resumed': return 'Je kunt weer muzikanten uitnodigen (Ik → Uitnodigen).';
     case 'invite_review': return `Nieuwe uitnodigingen van <b>${esc(a.detail)}</b> gaan voorlopig eerst langs beheer. Dat gebeurt automatisch na een paar meldingen over mensen die via jouw link binnenkwamen; je hoeft niets te doen.`;
     case 'memoriam': return a.memoriam?.active

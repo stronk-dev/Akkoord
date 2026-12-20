@@ -176,6 +176,12 @@ func (s *Store) MakeRecovery(ctx context.Context, a Actor, acct int64, note stri
 	if err != nil {
 		return RecoveryInfo{}, err
 	}
+	// Both timestamps have second precision. Invalidate any existing proof
+	// that would otherwise compare as new enough to stop this recovery.
+	// A fresh confirmation after commit can still count in this same second.
+	if _, err := tx.ExecContext(ctx, `UPDATE sessions SET auth_at=NULL WHERE account_id=? AND auth_at>=?`, acct, now); err != nil {
+		return RecoveryInfo{}, err
+	}
 	if err := s.logTx(ctx, tx, a, "account_recover", fmt.Sprintf("account %d", acct),
 		fmt.Sprintf("terugzetcode gemaakt voor %s (24 uur geldig). Controle: %s", name, note)); err != nil {
 		return RecoveryInfo{}, err

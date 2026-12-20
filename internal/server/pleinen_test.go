@@ -519,9 +519,8 @@ func TestPleinen(t *testing.T) {
 	}
 }
 
-// Editing a plein: a lid of the owner band changes the title and the
-// description (not who it is for), anyone else is refused, an admin changes
-// everything, a band edits its pending proposal, and each change is logged.
+// Moderators edit the title and description. The proposer alone edits
+// a pending proposal, and each change appears in the log.
 func TestPleinEdit(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
@@ -601,7 +600,7 @@ func TestPleinEdit(t *testing.T) {
 		t.Fatalf("admin log = %+v", adminLog)
 	}
 
-	// A pending proposal: its band's lids change all of it; nobody else sees it.
+	// A pending proposal is private to the proposer and admins.
 	st.DB.Exec(`UPDATE accounts SET probation_off = unixepoch()`)
 	var prop pleinRes
 	want(t, piet.do("POST", "/api/pleinen/propose", map[string]any{"title": "Drumers", "kind": "instrument", "audience": "muzikanten"}, &prop), 201)
@@ -706,6 +705,13 @@ func TestMusicianAccountWide(t *testing.T) {
 		t.Fatalf("me in band A = %+v, want aanhang and musician", me)
 	}
 	want(t, femke.do("GET", sb+"/prikbord", nil, nil), 200)
+	// Her other membership qualifies her without advertising either band.
+	st.DB.Exec(`UPDATE accounts SET probation_off=unixepoch() WHERE id=?`, acct)
+	var proposal orphanRes
+	want(t, femke.do("POST", sa+"/pleinen/propose", map[string]any{"title": "Toetsen", "kind": "instrument"}, &proposal), 201)
+	if len(proposal.Moderators) != 1 || proposal.Moderators[0].Name != "Femke" || proposal.Moderators[0].Band != "" {
+		t.Fatalf("personal proposal = %+v", proposal.Moderators)
+	}
 	// Aanhang in both bands, no card: not a musician anywhere.
 	setTier(b, store.TierAanhang)
 	if code := femke.do("GET", sa+"/prikbord", nil, nil); code != 403 {

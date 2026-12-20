@@ -51,3 +51,28 @@ export function blocksFor(kind: string, phase: Phase, state = 'bevestigd'): Bloc
 /** The agenda block's heading per phase: the same rehearsal agenda before,
  *  during (Nu bezig) and after it (the summary and Doorschuiven). */
 export const agendaTitle = (phase: Phase) => phase === 'voor' ? 'Programma' : phase === 'dag' ? 'Programma · nu bezig' : 'Programma · terugblik';
+
+/** Ordinal rehearsal letters, leaving extra room for the music from D.
+ *  Work in minutes from the date's midnight, even for a curfew after it. */
+export function cueLayout(cues: { cue: string; at: string; what: string }[], width: number, days: number, minute: number, set: boolean, before = days > 0) {
+  const rest = before ? 44 : 0;
+  const left = 22 + rest, right = width - 22;
+  const d = cues.findIndex(c => c.cue === 'D');
+  const span = Math.max(0, cues.length - 1);
+  const step = (right - left) / Math.max(1, span + (set && d >= 0 ? 2 : 0));
+  const marks = cues.map((c,i) => {
+    const [h,m] = c.at.split(':').map(Number);
+    return { ...c, atMin: 60*h+m, x: left + (i + (set && d >= 0 && i>d ? 2 : 0))*step };
+  });
+  for (let i=1; i<marks.length; i++) {
+    if (marks[i].atMin < marks[0].atMin) marks[i].atMin += 1440;
+  }
+  const now = minute - days*1440;
+  const next = marks.findIndex(m => m.atMin > now);
+  const a = marks[next-1], b = marks[next];
+  const cursor = !marks.length ? null : next === 0 ? left : next < 0 ? marks[marks.length-1].x :
+    a.x + (b.x-a.x)*(now-a.atMin)/(b.atMin-a.atMin);
+  const from = set && d >= 0 ? marks[d].x + 22 : 0;
+  const to = from ? (marks[d+1]?.x ?? width) - (marks[d+1] ? 22 : 6) : 0;
+  return { marks, next, cursor, from, to };
+}

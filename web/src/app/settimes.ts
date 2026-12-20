@@ -71,26 +71,27 @@ export function clockAt(start: string, seconds: number): string {
 /** Whole minutes, rounded: 2880 s → "48 min". */
 export const mins = (s: number) => `${Math.round(s / 60)} min`;
 
-export interface DayLine { at: string; what: string; sub?: string }
+export type Cue = 'A' | 'B' | 'C' | 'D' | 'E';
+export interface DayLine { at: string; what: string; sub?: string; cue?: Cue }
 /**
  * The day sheet's timeline: the draaiboek's fixed times, then each set and
  * break computed from the set start. Sorted by time of day from the load-in.
  */
 export function dayLines(d: { load_in?: string; soundcheck?: string; doors?: string; set_start?: string; curfew?: string }, p: Plan | null): DayLine[] {
   const out: DayLine[] = [];
-  if (d.load_in) out.push({ at: d.load_in, what: 'Laden' });
-  if (d.soundcheck) out.push({ at: d.soundcheck, what: 'Soundcheck' });
-  if (d.doors) out.push({ at: d.doors, what: 'Deuren open' });
+  if (d.load_in) out.push({ at: d.load_in, cue: 'A', what: 'Laden' });
+  if (d.soundcheck) out.push({ at: d.soundcheck, cue: 'B', what: 'Soundcheck' });
+  if (d.doors) out.push({ at: d.doors, cue: 'C', what: 'Deuren open' });
   const start = d.set_start;
   if (start && p && p.sets.length) {
     for (const s of p.sets) {
-      out.push({ at: clockAt(start, s.at), what: p.sets.length > 1 ? `Set ${s.n}` : 'Set', sub: `${mins(s.dur)}, ${s.songs} liedje${s.songs === 1 ? '' : 's'}${s.guessed ? ` (${s.guessed} zonder Duur:, geschat op 4 min)` : ''}` });
+      out.push({ at: clockAt(start, s.at), cue: s.n === 1 ? 'D' : undefined, what: p.sets.length > 1 ? `Set ${s.n}` : 'Set', sub: `${mins(s.dur)}, ${s.songs} liedje${s.songs === 1 ? '' : 's'}${s.guessed ? ` (${s.guessed} zonder Duur:, geschat op 4 min)` : ''}` });
       const b = p.breaks.find(x => x.at === s.at + s.dur);
       if (b && s.n < p.sets.length) out.push({ at: clockAt(start, b.at), what: 'Pauze', sub: mins(b.dur) });
     }
     out.push({ at: clockAt(start, p.total), what: 'Einde' });
-  } else if (start) out.push({ at: start, what: 'Aanvang' });
-  if (d.curfew) out.push({ at: d.curfew, what: 'Uiterlijk klaar' });
+  } else if (start) out.push({ at: start, cue: 'D', what: 'Aanvang' });
+  if (d.curfew) out.push({ at: d.curfew, cue: 'E', what: 'Uiterlijk klaar' });
   const base = toMin(out[0]?.at ?? '00:00');
   // Times after midnight sort after the evening ones.
   return out.map((l, i) => ({ l, i, k: (toMin(l.at) - base + 1440) % 1440 })).sort((a, b) => a.k - b.k || a.i - b.i).map(x => x.l);

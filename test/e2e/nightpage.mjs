@@ -61,17 +61,33 @@ async function invite(A, approver, P, tier, name) {
 }
 
 // Upload the WAV for DAY (the form picks the day's event), link its chapters to the setlist, publish them all with a line.
-async function uploadAndPublish(P, text, helper) {
+async function uploadAndPublish(P, event, text, helper) {
   await P.send('Page.bringToFront');
   await P.go('/opnames?dag=' + DAY);
   await P.until(`return document.getElementById('rFile')`);
   await P.ev(MAKE_WAV); await P.ev(pick);
-  await P.until(`const f=document.getElementById('rForm');return f&&!f.querySelector('[type=submit]').disabled&&+f.querySelector('[name=event]').value>0`);
+  if (!await P.until(`const f=document.getElementById('rForm');return f&&!f.querySelector('[type=submit]').disabled&&+f.querySelector('[name=event]').value===${event.id}`))
+    throw new Error('upload form did not select the planned event ' + event.id);
+  // Start the assignment scenario with the editor open. On loopback the
+  // upload can finish before openRec has selected the recording, leaving
+  // the listening page open. Let the initial read land before /complete.
+  await P.ev(`
+    const original=fetch;
+    const opened=new Promise(resolve=>window.openedRecording=()=>{window.fetch=original;resolve()});
+    window.fetch=async (url,opt)=>{
+      if(typeof url==='string' && url.endsWith('/complete')) await opened;
+      return original(url,opt);
+    };
+  `);
   await P.click('#rForm [type=submit]');
   const id = await P.until(`const m=/\\/opnames\\/(\\d+)/.exec(location.pathname);return m&&+m[1]`, 8000);
+  await P.ev('window.openedRecording()');
+  if (!id) throw new Error('recording did not open after submit');
   const an = await P.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.chapters.length===2&&r.peaks?.length&&r`, 60000);
   if (!an) throw new Error('analysis: ' + JSON.stringify(await P.ev(`const r=await (await fetch('/api/recordings/${id}')).json();return [r.state,r.chapters,r.event]`)));
-  await P.until(`return !document.getElementById('recEd').hidden && document.querySelectorAll('#reSide .re-segs [data-si]').length>=2 && !!document.querySelector('[data-e=assign]')`, 10000);
+  if (an.event !== event.id || !an.setlist) throw new Error('missing event or setlist: ' + JSON.stringify([an.event, an.setlist]));
+  if (!await P.until(`return !document.getElementById('recEd').hidden && document.querySelectorAll('#reSide .re-segs [data-si]').length>=2 && !!document.querySelector('[data-e=assign]:not([hidden])')`, 10000))
+    throw new Error('editor not ready for assignment: ' + await P.ev('return location.pathname'));
   // A helper change refreshes the open recording without changing its
   // chapter list. Hold the setlist response until that refresh has landed.
   if (helper) {
@@ -115,8 +131,8 @@ try {
   const ev = await A.ev(post('/api/planner/events', { day: DAY, part: 'avond', kind: 'repetitie', start: '20:00', place: 'Zolder', setlist: set.id }));
   const NIGHT = `n${DAY}_avond_${ev.id}`;
   // One night, two publishers: Anna and Bas each recorded it and published both songs.
-  const a = await uploadAndPublish(A, 'Anna haar opname', await B.ev(`return (await fetch('/api/me').then(r=>r.json())).id`));
-  const b = await uploadAndPublish(B, 'Bas zijn opname');
+  const a = await uploadAndPublish(A, ev, 'Anna haar opname', await B.ev(`return (await fetch('/api/me').then(r=>r.json())).id`));
+  const b = await uploadAndPublish(B, ev, 'Bas zijn opname');
   check(a.batch > 0 && b.batch > 0 && a.batch !== b.batch, 'two publishers, two batches of the same night', { a: a.batch, b: b.batch });
   check((await B.ev(`return (await (await fetch('/api/sessies/${a.batch}')).json()).night`)) === NIGHT, 'the batch names its night (the API)');
   const aTake = a.takes.find(t => t.song === s2.id), bTake = b.takes.find(t => t.song === s1.id);
