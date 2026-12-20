@@ -169,10 +169,13 @@ func TestPlayedPerformance(t *testing.T) {
 	want(t, a.do("POST", "/api/songs", map[string]string{"body": "Title: Eerste licht\n"}, &s), 201)
 	const private = "Alleen voor Anna"
 	want(t, a.do("POST", "/api/practice/work", map[string]any{"song": s.ID, "note": private}, nil), 201)
-	detail := store.Performance{Note: "Drums vielen mooi in", Energy: "voluit", Segue: "door"}
-	loose := store.Performance{Note: "Vaker spelen", Energy: "rustig"}
+	detail := store.Performance{Note: "Drums vielen mooi in", Segue: "door"}
+	loose := store.Performance{Note: "Vaker spelen"}
+	// An older client still sends the removed energy field: it is ignored,
+	// even with a value the old check refused.
 	body := map[string]any{"day": "2026-12-05", "kind": "optreden", "items": []map[string]any{
-		{"song": s.ID}, {"song": s.ID, "performance": detail}, {"title": "Nog eens", "performance": loose},
+		{"song": s.ID}, {"song": s.ID, "performance": map[string]any{"note": detail.Note, "energy": "voluit", "segue": detail.Segue}},
+		{"title": "Nog eens", "performance": map[string]any{"note": loose.Note, "energy": "extra"}},
 	}}
 	var p store.Played
 	want(t, a.do("POST", "/api/played", body, &p), 201)
@@ -187,7 +190,7 @@ func TestPlayedPerformance(t *testing.T) {
 	want(t, b.do("PUT", path, body, nil), 409)
 	want(t, b.do("DELETE", path, nil, nil), 409)
 	want(t, b.do("DELETE", path+"?rev=oops", nil, nil), 409)
-	for _, bad := range []store.Performance{{Energy: "extra"}, {Note: strings.Repeat("é", 301)}, {Segue: "stop"}} {
+	for _, bad := range []store.Performance{{Note: strings.Repeat("é", 301)}, {Segue: "stop"}} {
 		body["items"] = []map[string]any{{"song": s.ID, "performance": bad}}
 		want(t, b.do("POST", "/api/played", body, nil), 400)
 	}
@@ -225,6 +228,9 @@ func TestPlayedPerformance(t *testing.T) {
 		logs[0].Songs[0].Performance != (store.Performance{}) || logs[0].Songs[1].Performance != detail ||
 		logs[0].Songs[2].Performance != loose {
 		t.Fatalf("played export: %s", raw)
+	}
+	if strings.Contains(string(raw), "energy") || strings.Contains(string(all), "energy") {
+		t.Fatalf("energy still exported: %s", raw)
 	}
 
 	want(t, b.do("DELETE", path+"?rev="+itoa(p.Rev), nil, nil), 409)

@@ -10,6 +10,45 @@
     ]
   },
   {
+    "id": "2026-12-20-hele-opnames",
+    "date": "2026-12-20",
+    "title": "De hele opname van een avond terugvinden",
+    "items": [
+      "Bovenaan Opnames staan nu de hele opnames van je avonden. Met Opdelen knip je er nummers en stukken uit, met Bewerken pas je later een knip aan. Zoek op een maand, zoals okt, en je vindt die avond terug.",
+      "Stukken zonder liedje staan onder Jams en losse stukken. Een jam mag gewoon een jam blijven, met zijn eigen naam en zijn avond erbij.",
+      "De lijn bij elk liedje heeft nu maanden eronder en een legenda ernaast, ook op je telefoon. In het donkere thema is alles weer goed leesbaar."
+    ]
+  },
+  {
+    "id": "2026-12-20-instrumenten",
+    "date": "2026-12-20",
+    "title": "Elk instrument, en per liedje je eigen partij",
+    "items": [
+      "Speel je bas en zing je op twee nummers? Op het podium toont elk liedje jouw partij uit de bezetting (Jij: Zang) en de grepen die daarbij horen. Je hoeft niets om te zetten.",
+      "Kies je instrument één keer in Ik → Instellingen. Alle instrumenten staan er, van saxofoon tot cello, ingedeeld per familie.",
+      "Bij de bezetting, je Muzikantkaart, een jam en het prikbord kies je het instrument uit dezelfde lijst. Staat het er niet bij, kies dan Andere…"
+    ]
+  },
+  {
+    "id": "2026-12-20-welkomstpagina",
+    "date": "2026-12-20",
+    "title": "Een nieuwe welkomstpagina",
+    "items": [
+      "Wie niet is ingelogd, ziet op het adres van je server een lange pagina die vertelt wat Akkoord voor je band doet, wat de Scene is en hoe je erbij komt.",
+      "De pagina noemt wie de server draait, toont Band aanvragen alleen als dat open staat, en laat de komende openbare optredens van deze server zien."
+    ]
+  },
+  {
+    "id": "2026-12-20-akkoordenlijst",
+    "date": "2026-12-20",
+    "title": "Akkoorden bij een tekst komen beter op hun plek",
+    "items": [
+      "Plak je akkoorden van de ene site en de tekst van de andere, of voeg je akkoorden toe aan een liedje met alleen tekst, dan staan veel meer akkoorden meteen op de goede lettergreep.",
+      "Waar Akkoord twijfelt, staat een vraagteken bij het akkoord. Daar kijk je eerst; schuif je het akkoord goed, dan verdwijnt het vraagteken.",
+      "Een regel als ‘Couplet: G D Em C’ werkt nu ook: de akkoorden worden over de regels van dat couplet verdeeld."
+    ]
+  },
+  {
     "id": "2026-12-20-dichterbij",
     "date": "2026-12-20",
     "title": "Opmaak, Herinner en een bericht aan een bandlid: dichterbij",

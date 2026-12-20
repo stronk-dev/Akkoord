@@ -39,10 +39,12 @@ test('a bass player tunes but has no grips; a singer gets neither', () => {
 });
 
 test('no roles or one we cannot place folds nothing; a guitarist sees all', () => {
-  for (const roles of [[], ['theremin'], ['zang', 'percussie'], ['drums', 'slaggitaar']]) {
+  for (const roles of [[], ['theremin'], ['zang', 'theremin'], ['drums', 'slaggitaar']]) {
     const p = playsFrom(roles);
     assert.ok(SONG_GROUPS.every(g => g.acts.every(a => !folded(a, p))), roles.join());
   }
+  // Percussion is on the one list now: a singer who plays percussion has no chord instrument.
+  assert.deepEqual(playsFrom(['zang', 'percussie']), { known: true, chords: false, tuning: false });
 });
 
 test('Liedacties leaves out what the song page shows elsewhere; lid-only items follow the tier', () => {
