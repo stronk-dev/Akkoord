@@ -1,12 +1,5 @@
-// Opnames → Liedjes (docs/UX.md §4at), the page Opnames opens on: the song is
-// where a take is found again, whatever it is (a rehearsal, a gig, the studio,
-// an idea, a home take). On top "Hele opnames" (J69): the long recording of
-// an evening, the source of its takes, each one tap from Opdelen (the editor)
-// or a fix of its cuts; the newest three, the rest folded. Then "Jams en losse
-// stukken": pieces that belong to no song, a jam, an idea, a home take. That
-// is a fine end state, so it is no to-do: Bij een liedje stays optional. Then
-// every song that has takes, the newest first, each with its growth line
-// (growth.ts), its month axis and one legend in sight (touch has no hover).
+// Opnames starts per song, with shortcuts to recent sessions and loose pieces.
+// Each scope has a bounded server page. Growth lines appear as rows enter view.
 // A row (or one of its dots) opens the song's one takes panel: the same as
 // Bronnen → Luisteren on the song page (recordings.ts songRecordings).
 //
@@ -14,7 +7,7 @@
 // member may see, the band's ratings and references. Drawing is pure.
 
 import { icon } from './icons.ts';
-import { layout, growthSvg, legendSvg, legendOf, parseQuery, inMonth, songColour, songInk, ORIGIN_NL, type GTake, type GDot } from './growth.ts';
+import { layout, growthSvg, legendSvg, legendOf, parseQuery, inMonth, songColour, songInk, ORIGIN_NL, type GTake, shapeOf } from './growth.ts';
 import { afspraakPath } from './afspraakpure.ts';
 
 export interface OvTake extends GTake { id: number; chapter: string; by: string; origin: string; rating: number }
@@ -22,7 +15,9 @@ export interface OvSong { id: number; title: string; status?: string; takes: OvT
 export interface OvLoose { id: number; name: string; day: string; by: string; duration: number; origin: string; take: boolean; mine: boolean; unread?: boolean; event?: number }
 /** An evening's whole recording (the source of its takes). pieces: its chapters (0: not cut yet); edit: this member may cut it. */
 export interface OvWhole { id: number; night: string; name: string; day: string; by: string; duration: number; pieces: number; edit: boolean; mine: boolean; event?: number; shared: boolean; unread?: boolean }
-export interface Overview { songs: OvSong[]; loose: OvLoose[]; wholes?: OvWhole[]; lid: boolean; /** every recording the member can see (0: Opnames is empty) */ total?: number;
+export type OverviewScope = 'songs' | 'whole' | 'loose';
+export interface OverviewRequest { q: string; scope: OverviewScope; limit: number; offset: number; current(): boolean }
+export interface Overview { counts?: Record<OverviewScope, number>; scope?: OverviewScope; songs: OvSong[]; loose: OvLoose[]; wholes?: OvWhole[]; lid: boolean; /** every recording the member can see (0: Opnames is empty) */ total?: number;
   /** Aanhang: no song list of their own, so the takes shared with them, newest first. */ shared?: { id: number; title: string; day: string }[] }
 
 // Pure (no app core), so it is unit-tested (recsongs.test.ts): its own escape.
@@ -80,9 +75,10 @@ function wholeHtml(w: OvWhole): string {
 export function wholesHtml(ov: Overview, q: string): string {
   const all = wholesInOrder(searchRows(ov.wholes ?? [], q));
   if (!all.length) return '';
-  const shown = q.trim() ? all : all.slice(0, WHOLE_SHOWN), rest = q.trim() ? [] : all.slice(WHOLE_SHOWN);
+  const paged = ov.counts || q.trim();
+  const shown = paged ? all : all.slice(0, WHOLE_SHOWN), rest = paged ? [] : all.slice(WHOLE_SHOWN);
   const todo = all.filter(w => w.edit && !w.pieces).length;
-  return `<section class="rs-sec rs-whole" aria-labelledby="rsWholeH"><h3 id="rsWholeH">${icon('wave')} Hele opnames <span class="small">${all.length}${todo ? ` · ${todo} nog op te delen` : ''}</span></h3>
+  return `<section class="rs-sec rs-whole" aria-labelledby="rsWholeH"><h3 id="rsWholeH">${icon('wave')} Hele opnames <span class="small">${ov.counts?.whole ?? all.length}${todo && !ov.counts ? ` · ${todo} nog op te delen` : ''}</span></h3>
     <p class="small rs-lnote">De lange opname van een avond, waar de takes uit komen. Deel hem op in nummers en stukken, of pas een knip aan.</p>
     ${shown.map(wholeHtml).join('')}
     ${rest.length ? `<details class="rs-wmore"><summary class="small">Alle ${all.length} hele opnames</summary>${rest.map(wholeHtml).join('')}</details>` : ''}</section>`;
@@ -91,7 +87,7 @@ export function wholesHtml(ov: Overview, q: string): string {
 function looseHtml(ov: Overview, q: string): string {
   const ls = searchRows(ov.loose, q);
   if (!ls.length) return '';
-  return `<section class="rs-sec rs-loose" aria-labelledby="rsLooseH"><h3 id="rsLooseH">${icon('note')} Jams en losse stukken <span class="small">${ls.length}</span></h3>
+  return `<section class="rs-sec rs-loose" aria-labelledby="rsLooseH"><h3 id="rsLooseH">${icon('note')} Jams en losse stukken <span class="small">${ov.counts?.loose ?? ls.length}</span></h3>
     <p class="small rs-lnote">Een jam, een idee, iets van thuis: stukken die bij geen liedje horen. Ze mogen zo blijven. Hoort er een bij een liedje, zet hem er dan bij.</p>
     ${ls.map(l => `<div class="rs-lrow" data-loose="${l.id}">
       <button class="sm rl-play" data-lplay="${l.id}" aria-label="Afspelen" data-tip="Afspelen">${icon('play')}</button>
@@ -104,24 +100,49 @@ function looseHtml(ov: Overview, q: string): string {
 export function songsTabHtml(ov: Overview, q: string, width: number, phone: boolean): string {
   const { songs, hi, month } = searchSongs(ov, q);
   const lw = Math.max(160, Math.min(phone ? width - 24 : 340, width));
-  const dots: GDot[] = [];
+  if (ov.scope && ov.scope !== 'songs') {
+    return (ov.scope === 'whole' ? wholesHtml(ov, q) : looseHtml(ov, q)) || '<p class="rl-empty">Geen opnames in deze selectie.</p>';
+  }
+  const legend: ReturnType<typeof legendOf> = { shapes: new Set(), ref: false, master: false, fresh: false };
   const rows = songs.map(s => {
-    const lay = layout(s.takes, { width: lw, height: 46, base: 3, step: 1.3, pad: 10, axis: 15 });
-    dots.push(...lay.dots);
+    for (const t of s.takes) {
+      legend.shapes.add(shapeOf(t.origin));
+      legend.ref ||= !!t.ref; legend.master ||= !!t.master; legend.fresh ||= !!t.fresh;
+    }
     const fresh = s.takes.some(t => t.fresh), ref = s.takes.find(t => t.ref), master = s.takes.some(t => t.master);
     const st = STATUS[s.status ?? ''];
-    const label = (key: string) => { const t = s.takes.find(x => x.key === key); return t ? esc(`${dayFmt(t.day, { day: 'numeric', month: 'short', year: 'numeric' })} · ${ORIGIN_NL[t.origin] ?? 'Opname'}`) : '' };
     return `<div class="rs-row" data-song="${s.id}" data-point="${esc(pointAt(s, hi.get(s.id)))}" role="button" tabindex="0" aria-label="${esc(s.title)}: ${s.takes.length} ${s.takes.length === 1 ? 'take' : 'takes'}, laatst ${esc(dayFmt(s.last))}">
       <span class="rs-cov" style="background:${songColour(s.id)}" aria-hidden="true">${esc(initials(s.title))}</span>
       <span class="rs-t"><span class="rs-tt"><b>${esc(s.title || 'Naamloos')}</b>${st ? `<span class="rs-st st-${esc(s.status!)}">${esc(st)}</span>` : ''}${fresh ? '<i class="rs-new" title="Nieuwe take"></i>' : ''}</span>
         <span class="small rs-sub">${s.takes.length} ${s.takes.length === 1 ? 'take' : 'takes'} · laatst ${esc(dayFmt(s.last))}${ref ? ` · ${icon('star')} referentie` : ''}${master ? ` · ${icon('flag')} master` : ''}</span></span>
-      <span class="rs-gl">${growthSvg(lay, songInk(s.id), phone ? { hi: hi.get(s.id) } : { hi: hi.get(s.id), label: d => label(d.key) })}</span>
+      <span class="rs-gl">${ov.counts ? '' : songLine(s, lw, phone, hi.get(s.id))}</span>
     </div>`;
   }).join('');
-  const empty = !songs.length ? `<div class="rl-empty"><p>${q.trim() ? (month ? 'Geen takes in die maand bij een liedje dat zo heet.' : 'Geen liedje met opnames dat zo heet.') : 'Nog geen takes bij een liedje. Deel een hele opname op (hierboven, of bij de avond in <a href="/agenda/geweest">Agenda → Geweest</a>), of voeg een opname toe met <b>Toevoegen</b>.'}</p></div>` : '';
+  const empty = !songs.length && !(ov.counts && (ov.counts.whole || ov.counts.loose)) ? `<div class="rl-empty"><p>${q.trim() ? (month ? 'Geen takes in die maand bij een liedje dat zo heet.' : 'Geen liedje met opnames dat zo heet.') : 'Nog geen takes bij een liedje. Deel een hele opname op (hierboven, of bij de avond in <a href="/agenda/geweest">Agenda → Geweest</a>), of voeg een opname toe met <b>Toevoegen</b>.'}</p></div>` : '';
   const hint = month && songs.length ? `<p class="small rs-hint">${icon('search')} Gemarkeerd: de takes uit die maand. Tik een liedje om ze te horen.</p>` : '';
-  const head = songs.length ? `<div class="rs-songsh"><h3 class="rs-h">${icon('note')} Per liedje</h3>${legendSvg(legendOf(dots))}</div>` : '';
+  const head = songs.length ? `<div class="rs-songsh"><h3 class="rs-h">${icon('note')} Per liedje</h3>${legendSvg(legend)}</div>` : '';
   return `${wholesHtml(ov, q)}${looseHtml(ov, q)}${hint}${head}<div class="rs-rows${phone ? ' phone' : ''}">${rows}</div>${empty}`;
+}
+
+function songLine(s: OvSong, width: number, phone: boolean, hi?: Set<string>): string {
+  const lay = layout(s.takes, { width, height: 46, base: 3, step: 1.3, pad: 10, axis: 15 });
+  const label = (key: string) => { const t = s.takes.find(x => x.key === key); return t ? esc(`${dayFmt(t.day, { day: 'numeric', month: 'short', year: 'numeric' })} · ${ORIGIN_NL[t.origin] ?? 'Opname'}`) : '' };
+  return growthSvg(lay, songInk(s.id), phone ? { hi } : { hi, label: d => label(d.key) });
+}
+
+/** Reserve the chart height so loading a line never moves a tap target. */
+export function observeSongLines(el: HTMLElement, ov: Overview, q: string, phone: boolean) {
+  const { songs, hi } = searchSongs(ov, q);
+  const observer = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) {
+      observer.unobserve(e.target);
+      const row = e.target.closest<HTMLElement>('[data-song]');
+      const s = songs.find(x => x.id === Number(row?.dataset.song));
+      if (s) e.target.innerHTML = songLine(s, Math.max(160, Math.min(e.target.clientWidth, phone ? el.clientWidth : 340)), phone, hi.get(s.id));
+    }
+  }, { root: el, rootMargin: '220px' });
+  for (const line of el.querySelectorAll('.rs-gl')) observer.observe(line);
+  return observer;
 }
 
 export const RECSONGS_CSS = `
@@ -158,6 +179,12 @@ export const RECSONGS_CSS = `
 .rs-st::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mut)}
 .rs-st.st-suggestie::before{background:#d9a400}.rs-st.st-oefenen::before{background:var(--sup)}.rs-st.st-klaar::before{background:var(--ok)}
 .rs-new{width:8px;height:8px;border-radius:50%;background:var(--acc);display:inline-block}
+.rs-gl{display:block;height:46px;min-width:0}.rs-rows:not(.phone) .rs-gl{width:clamp(160px,24vw,340px)}
+.rs-scope,.rs-pages{display:flex;align-items:stretch;gap:4px;padding:4px 2px}
+.rs-scope button,.rs-pages button{min-height:44px;white-space:normal;line-height:1.2;padding:4px 6px}
+.rs-scope button{flex:1;display:grid;place-items:center;gap:2px;font-size:13px}
+.rs-scope button[aria-pressed=true]{color:var(--ink);border-color:var(--sup);background:var(--card);box-shadow:inset 0 -3px var(--sup)}
+.rs-pages{align-items:center;justify-content:space-between}
 .rs-gl svg{display:block;overflow:visible}
 .rs-rows.phone .rs-row{grid-template-columns:38px minmax(0,1fr);grid-template-areas:"c t" "g g";row-gap:4px}
 /* A phone row is one target: its line shows the takes, the song's own line (once open) picks one. */

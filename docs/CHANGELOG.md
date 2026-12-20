@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Opnames pages recording groups on the server, preserves search and page on return and draws growth lines as they enter view.
+
 - Whole recordings link to the recording and its grouped night separately from playback and editing, including nights without a planner event.
 
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.

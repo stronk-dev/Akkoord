@@ -81,14 +81,14 @@ import * as V from '../music/viewport.ts';
 import { markTake } from './bandpage.ts';
 import { releaseDialog, releaseOptions } from './releases.ts';
 import { verb } from './touch.ts';
-import { layout as growthLayout, growthSvg, legendSvg, legendOf, ratingLevel, songColour, songInk } from './growth.ts';
+import { parseQuery, layout as growthLayout, growthSvg, legendSvg, legendOf, ratingLevel, songColour, songInk } from './growth.ts';
 import { strookLayout, strookHtml, STROOK_CSS, type Strook, type StrookSeg, type StrookLane } from './strook.ts';
 import { parseSong, arranged } from '../song/parse.ts';
 import { originOf, ORIGIN_NL, originPicker, kindOfOrigin, ORIGIN_KINDS, type Origin } from './tracks.ts';
 import { openKnip, KNIP_CSS } from './knip.ts';
 import { openSource } from './follow.ts';
 import { closeInspector, menu, modal } from './core.ts';
-import type { Overview, OvTake, OvLoose, OvWhole } from './recsongs.ts';
+import type { Overview, OverviewRequest, OvTake, OvLoose, OvWhole } from './recsongs.ts';
 import { choose } from './choose.ts';
 import { openThread } from './overleg.ts';
 
@@ -905,9 +905,21 @@ function libChanged() {
   if (active()) libT = window.setTimeout(() => { libStale = false; void reloadLibrary(true) }, 300);
 }
 // ---------- Opnames → Liedjes (recsongs.ts): the data: Hele opnames, Jams en losse stukken, the songs ----------
-/** Every song with takes the member can hear (newest first), and what has no song yet. */
-async function overview(): Promise<Overview> {
-  const [l] = await Promise.all([listCached(), loadJudge()]);
+/** Keep page rows separate from listCached: a page never stands for the entire band. */
+let overviewRows: Rec[] = [];
+async function overview(req: OverviewRequest): Promise<Overview | null> {
+  let l: Rec[], counts: Overview['counts'];
+  if (full()) {
+    const { text, year, month } = parseQuery(req.q);
+    const p = new URLSearchParams({ overview: req.scope, limit: String(req.limit), offset: String(req.offset), q: text });
+    if (year) p.set('year', String(year));
+    if (month) p.set('month', String(month));
+    const r = await api<{ records: Rec[]; counts: NonNullable<Overview['counts']> }>('GET', '/api/recordings?' + p);
+    if (!r.ok) return null;
+    l = r.j.records; counts = r.j.counts;
+  } else l = await listCached(); // Aanhang sees a separate shared list.
+  if (!req.current()) return null;
+  overviewRows = l;
   const by = new Map<number, OvTake[]>(), loose: OvLoose[] = [], wholes: OvWhole[] = [];
   const me = app.me?.id ?? 0;
   for (const r of l) {
@@ -940,11 +952,11 @@ async function overview(): Promise<Overview> {
   // Aanhang sees no songs (only the takes the band marked for them): those takes, newest first.
   const shared = tier() === 'aanhang' ? l.filter(r => r.take && r.state !== 'uploading').sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id)
     .map(r => ({ id: r.id, title: nameOf(r).title || r.song_title || r.name || 'Take', day: r.day })) : undefined;
-  return { songs: out, loose, wholes, lid: tier() === 'lid', total: l.length, shared };
+  return { songs: out, loose, wholes, lid: tier() === 'lid', total: counts ? counts.songs + counts.whole + counts.loose : l.length, counts, scope: req.scope, shared };
 }
 /** Jams en losse stukken → Bij een liedje (optional): pick the song; a loose recording moves (its uploader), a take through its source's uploader. */
 async function toSong(id: number) {
-  const r = list.find(x => x.id === id);
+  const r = overviewRows.find(x => x.id === id);
   if (!r) return;
   const pick = await choose('Bij welk liedje hoort dit?', songs.map(s => ({ id: s.id, name: s.title || 'Naamloos', detail: STATUS_NL[s.status ?? ''] })));
   if (!pick || !pick.id) return;
@@ -967,7 +979,7 @@ async function toSong(id: number) {
  * status Suggestie, the recording under it, and a proposal in Overleg so the band can vote. Lids only.
  */
 async function proposeIdea(id: number) {
-  const r = list.find(x => x.id === id);
+  const r = overviewRows.find(x => x.id === id);
   if (!r || r.take) return;
   const title = await modal({ title: 'Voorstellen als nieuw liedje', icon: 'bulb', note: '<p>Het idee wordt een suggestie: de band stemt in Overleg. De opname gaat mee, bij het nieuwe liedje.</p>', field: { label: 'Titel', value: r.name || '' }, ok: 'Voorstellen' });
   if (typeof title !== 'string' || !title.trim()) return;
@@ -1498,7 +1510,7 @@ async function playIds(ids: number[], start: number, at = 0) {
     if (at > 0) { const d = P.duration(); if (d > 0) P.seek(at * d); if (!P.isPlaying()) P.toggle() } else P.toggle();
     drawMain(); return;
   }
-  let all = await listCached();
+  let all = ids.length === 1 && overviewRows.some(r => r.id === ids[0]) ? overviewRows : await listCached();
   if (ids.some(id => !all.some(r => r.id === id))) { listAt = 0; all = await listCached() }
   const recs = ids.map(id => all.find(r => r.id === id)).filter((r): r is Rec => !!r && playable(r));
   if (!recs.length) { toast('Niets om af te spelen.'); return }
@@ -2978,7 +2990,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   await refresh();
   if (!current())return;
   // The library: drawn once (and again for another member), fetched again when something changed.
-  if (libFor !== owner()) { libFor = owner(); drawLibrary(); libStale = true }
+  if (libFor !== owner()) { libFor = owner(); overviewRows = []; drawLibrary(true); libStale = true }
   if (libStale) { libStale = false; void reloadLibrary(true) }
   syncLibraryUrl(); libraryTabFromUrl();
   albumKey = '';
