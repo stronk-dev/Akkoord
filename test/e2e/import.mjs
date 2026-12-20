@@ -8,6 +8,8 @@ const chart = 'Title: Fietspad\nArtist: Voorbeeld\nOrder: Intro, Couplet, Refrei
 const lrc = '[ti:Fietspad]\n[ar:Voorbeeld]\n[00:04.10][00:14.10]Rood licht\n[00:08.00]Mijn eigen wiel\n[00:18.00]Rond de rotonde';
 try {
   const a = await page(base);
+  // Tekst importeren → the words' card → Bestand, audio of hele tekst: the whole importer on an existing song.
+  const toImporter = async () => { await a.click('#sInfo'); await a.click('[data-a=lyrics]'); await a.until(`return !!document.querySelector('#fillPane [data-importer]')`); await a.click('#fillPane [data-importer]'); await a.until(`return !!document.querySelector('#songImport')`) };
   await a.go('/liedjes');
   check(await a.ev(`return document.querySelector('#sLookup').hidden`),'lookup: signed out stays local');
   // Song create: one + Liedje button; its menu says what each way in does.
@@ -48,8 +50,15 @@ try {
       if(url.endsWith('/get/25')) return Response.json({...match,syncedLyrics:${JSON.stringify(lrc)}});
       return Response.json([match,{...match,id:26,instrumental:true}]);
     }`);
-  // Text lookup for an existing song: Tekst importeren → Zoeken (Bronnen is its own card).
-  await a.click('#sInfo'); await a.click('[data-a=lyrics]'); await a.click('#imTabs [data-tab=Lookup]');
+  // Tekst importeren on an existing song (A11): the editor's Aanvullen proposal with the words' card first,
+  // filtered to Tekst; the whole importer is one tap from that card.
+  await a.click('#sInfo'); await a.click('[data-a=lyrics]');
+  check(await a.until(`return document.querySelector('#fillPane .fsrc')?.dataset.card==='lyrics' && document.querySelector('#fillPane [data-ff=lyrics]')?.getAttribute('aria-pressed')==='true' && !document.querySelector('#songImport')`), 'Tekst importeren opens the proposal with Tekst erbij first, filtered to Tekst');
+  check(await a.ev(`return !calls.length && document.querySelector('#fillPane [data-card=lyrics] .fsrch').textContent.includes('Nog zonder tekst')`), 'the card opens without a request and names the sections without words');
+  await a.click('#fillPane [data-importer]');
+  check(await a.until(`return !!document.querySelector('#songImport') && !document.getElementById('fillPane')`), 'Bestand, audio of hele tekst opens the importer and leaves the proposal');
+  await a.click('#imTabs [data-tab=Lookup]');
+  check(await a.ev(`return document.getElementById('imTitle').textContent==='Tekst of akkoorden zoeken'`), 'the importer on a song is titled Tekst of akkoorden zoeken, not Liedje aanvullen');
   check(await a.ev(`return !document.querySelector('#imLookup').hidden && document.querySelector('#imLookup [name=title]').value==='Fietspad' && !calls.length`),'lookup: prefilled, no automatic requests');
   await a.click('#imFind');
   check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && !document.querySelector('#imHits button:last-child').disabled && !document.querySelector('#imHits img')`),'lookup: safe results, instrumental available');
@@ -167,7 +176,7 @@ try {
   check(await a.ev(`return !!document.querySelector('#imRaw').offsetWidth`),'lookup: local import still available');
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
   await a.size(1280,900);
-  await a.click('#sInfo'); await a.click('[data-a=lyrics]');
+  await toImporter();
   await a.type('#imRaw',lrc); await a.click('#imShow');
   const value = await a.ev(`return document.querySelector('#imBody').value`);
   check(value.includes('[Couplet 2 @0:14.1]') && value.includes('e|--0-3--|') && value.includes('G    B\nRood licht'),'import: matches repeated sections and keeps tabs');
@@ -189,11 +198,11 @@ try {
   await a.type('#imMode','merge');
   check(await a.ev(`return !document.querySelector('#imLayout').hidden && document.querySelectorAll('.imParts>div').length===4`),'import: opt-in replace with section controls');
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
-  await a.click('#sInfo');await a.click('[data-a=lyrics]');
+  await toImporter();
   await a.click('#imReflow');
   check(await a.ev(`return document.querySelector('#imLayout details').open && document.querySelector('#imBody').value.includes('Rood licht')`),'import: reflow saved lyrics locally');
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
-  await a.click('#sInfo');await a.click('[data-a=lyrics]');
+  await toImporter();
   await a.type('#imRaw',Array.from({length:12},(_,i)=>'Regel '+(i+1)).join('\n'));
   await a.click('#imShow');await a.type('#imMode','merge');
   await a.click('#imLayout summary');
@@ -204,7 +213,7 @@ try {
   await a.click('.imParts>div:nth-child(2) button:nth-child(2)');
   check(await a.ev(`return document.querySelector('#imBody').value.includes('eigen wijziging')`),'import: manual edits survive reflow');
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
-  await a.click('#sInfo');await a.click('[data-a=lyrics]');
+  await toImporter();
   await a.type('#imRaw',lrc.replace('00:04.10','00:04.40'));await a.click('#imShow');
   await a.type('#imMode','timing');
   check(await a.ev(`const t=document.querySelector('#imTimes');return !!t.offsetHeight && t.children.length===8 && t.children[0].textContent==='0:04.4' && t.children[1].textContent==='Rood licht' && document.querySelector('#imBody').hidden`),'import: shows each new time beside the saved words');
@@ -221,14 +230,14 @@ try {
   await a.type('#imMode','timing');await a.click('#imSave');
   check(await a.until(`return !document.querySelector('#songImport') && document.querySelector('#src').value===${JSON.stringify(timed)}`),'import: applies timing-only as a revision');
   check(await a.ev(`return (await (await fetch('/api/songs')).json()).length===1 && (await (await fetch('/api/songs/${id}/revisions')).json()).length===3 && calls.length===4`),'import: timing-only saves without duplicate or lookup');
-  await a.click('#sInfo');await a.click('[data-a=lyrics]');
+  await toImporter();
   await a.type('#imRaw',lrc.replace('Rood licht','<00:04.10>Rood <00:05.10>licht'));await a.click('#imShow');
   await a.type('#imMode','timing');await a.click('#imSave');
   check(await a.until(`return !document.querySelector('#songImport') && document.querySelector('#src').value.includes('Word times:')`),'import: saves word timing to a private revision');
-  await a.click('#sInfo');await a.click('[data-a=lyrics]');await a.click('#imReflow');
+  await toImporter();await a.click('#imReflow');
   check(await a.ev(`return document.querySelector('#imStats').textContent.includes('Woordtijden') && calls.length===4`),'import: word timings survive local reflow');
   await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
-  await a.size(375,750); await a.click('#sInfo'); await a.click('[data-a=lyrics]');
+  await a.size(375,750); await toImporter();
   check(await a.ev(`const d=document.querySelector('#songImport');return d.scrollWidth<=d.clientWidth+1`),'import: fits mobile');
   await a.click('#imClose');
   await a.size(1440,900);
@@ -310,8 +319,8 @@ try {
       if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
     }
   };
-  await a.click('#sInfo'); await a.click('[data-a=lyrics]'); await a.click('#imTabs [data-tab=Lookup]');
-  check(await a.ev(`return !findCalls.length && document.getElementById('imTitle').textContent.includes('aanvullen')`),'the lookup never searches on open');
+  await toImporter(); await a.click('#imTabs [data-tab=Lookup]');
+  check(await a.ev(`return !findCalls.length && document.getElementById('imTitle').textContent==='Tekst of akkoorden zoeken'`),'the lookup never searches on open');
   await a.click('#imFind');
   check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && Object.keys(findCalls[0]).sort().join()==='artist,service,title' && findCalls[0].service==='musicbrainz'`),'one recording search sends only the entered metadata, to MusicBrainz');
   await screens('find-song');
