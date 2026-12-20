@@ -120,6 +120,11 @@ const settle = p => p.until(`const n=document.body.innerHTML.length;await new Pr
 // Options on any step: vp: 390|1440 (only at that width), why: a label,
 // pre: true (done before the moment begins; counted in taps, not in the
 // moment's taps: opening Podium before the first song).
+// press: { op: 'press', key, input: 'pedal', until, max }: a key press on Podium
+// as a page-turn pedal sends it (PageDown by default), repeated until the page
+// condition `until` holds (at most max presses). A pedal press is the foot, not
+// a hand: it counts in taps but never against a hands-free moment. A key
+// without input: 'pedal' counts like a tap.
 // ---------------------------------------------------------------------------
 async function locate(p, spec, ms = 4000) {
   const end = Date.now() + ms; let d = null;
@@ -141,6 +146,18 @@ async function act(p, spec, how, value) {
 }
 async function runStep(p, s, vp) {
   const rec = { step: s.op + (s.why ? ': ' + s.why : ''), target: null, inView: null, where: null, taps: 1, ok: false };
+  if (s.op === 'press') {
+    const key = s.key || 'PageDown', max = s.max || 1;
+    let n = 0, done = false;
+    while (n < max && !done) {
+      await inPage(p, `document.getElementById('stage').dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},code:${JSON.stringify(key)},bubbles:true,cancelable:true}))`);
+      n++; await settle(p);
+      done = !s.until || !!await inPage(p, s.until).catch(() => false);
+    }
+    Object.assign(rec, { target: (s.input === 'pedal' ? 'pedal ' : 'key ') + key, where: s.input || 'key', taps: n, ok: done, input: s.input });
+    if (!done) rec.error = `still not there after ${n} press(es): ${s.until}`;
+    return rec;
+  }
   if (s.op === 'nav') {
     const rail = await inPage(p, `const a=document.querySelector('nav.rail [data-nav=${s.name}]');return a&&a.offsetWidth&&shown(a)?desc(a):null`);
     if (rail) {
@@ -219,7 +236,7 @@ async function arrive(p, j, vp, from, tag, all) {
       out.steps.push(r);
       if (!r.ok) { out.error = `step ${out.steps.length}: ${r.error}`; if (r.seen) out.seen = r.seen; break }
       out.taps += r.taps;
-      if (s.pre) r.pre = true; else out.momentTaps += r.taps;
+      if (s.pre) r.pre = true; else if (s.input === 'pedal') out.pedal = (out.pedal || 0) + r.taps; else out.momentTaps += r.taps;
     }
     if (!out.error) {
       const g = await locate(p, j.goal, 6000);

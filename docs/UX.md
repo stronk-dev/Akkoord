@@ -5956,11 +5956,19 @@ chunk of a song goes to the next song for everyone; Bladeren while leading
 turns the band's chunks. Starting or taking over Samen while Podium is open
 switches it to chunks at once.
 
-**Joining or rotating mid-song.** Before the first turn of a song the breaks
-follow every screen that joins. After it they stay: a device that joins or
-rotates fits the existing chunks (smaller text down to the floor, then it
-scrolls inside the chunk) and nobody else's breaks move. The next song
-recomputes.
+**Joining or rotating mid-song.** The breaks freeze once the song starts:
+the first turn, Bladeren starting, or the leader opening the song in a running
+session, whichever comes first. Only when Samen starts on a song that is
+already open do the screens that join before that count. After it a device
+that joins or rotates fits the existing chunks (smaller text down to the
+floor, then it scrolls inside the chunk) and nobody else's breaks move;
+*Stukken opnieuw indelen* cuts again for everyone. The next song recomputes.
+
+**Ink, notes and grips in chunks.** Ink drawn on the sheet shows on the chunks
+at the same lines (a chunk keeps the whole section's name, occurrence and line
+keys), and drawing on a chunk lands on the song as on the sheet. The song's
+notes lead the first chunk. Grips placed by the sections draw over their
+section in the chunk, one diagram size on every screen.
 
 **The head.** A chunk's head is part of what must fit: the title and facts
 (key, capo, tempo) above chunk 1 only, and the grip strip of the chords in
@@ -5976,9 +5984,6 @@ shrinks. Paper keeps its full-width strip.
 **Taps.** At 390 and at 1440: the leader 1 press per chunk (0 to 5 a song with
 a phone joined), followers 0; looking ahead 1, back 1; taking over 2 (Samen,
 Overnemen).
-
-**Open.** In chunk mode, ink, the notes section and grips placed per section
-are not drawn yet.
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
