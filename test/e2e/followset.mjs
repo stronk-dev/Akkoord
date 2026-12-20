@@ -35,8 +35,8 @@ const PLAN=`(()=>{const m={};for(const c of document.querySelectorAll('#stage .a
 const settled=p=>p.until("return !document.getElementById('stage').classList.contains('moving')");
 // A finger on Podium (CDP touch): a tap at a fraction of the width, a swipe from one fraction to another.
 const fingers=async(p,on)=>p.send('Emulation.setTouchEmulationEnabled',{enabled:on,maxTouchPoints:5});
-async function tapAt(p,fx){const [w,h]=await p.ev('return [innerWidth,innerHeight]');const pt=[{x:Math.round(w*fx),y:Math.round(h*0.55),id:1}];
-  await p.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:pt});await sleep(40);await p.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await sleep(300)}
+async function tapAt(p,fx){const [w,h]=await p.ev('return [innerWidth,innerHeight]');
+  await p.send('Input.synthesizeTapGesture',{x:Math.round(w*fx),y:Math.round(h*0.55),duration:60,tapCount:1,gestureSourceType:'touch'});await sleep(400)}
 async function swipe(p,f0,f1){const [w,h]=await p.ev('return [innerWidth,innerHeight]'),y=Math.round(h*0.55);
   await p.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:Math.round(w*f0),y,id:1}]});
   for(let i=1;i<=8;i++){await p.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:Math.round(w*(f0+(f1-f0)*i/8)),y,id:1}]});await sleep(16)}
@@ -539,7 +539,7 @@ try {
       const late=await b.newTab();
       await late.send('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(Document.prototype,'hidden',{get:()=>false});HTMLElement.prototype.requestFullscreen=async()=>{}"});
       await late.size(360,560);await late.go('/liedjes');
-      check(await status(late,'Lars leidt'),'the late screen sees the session');
+      check(await status(late,'Lars leidt'),'the late screen sees the session',await late.ev("return [samen.textContent,navigator.onLine,document.hidden,location.pathname,await (await fetch('/api/live/sessions')).text(),JSON.stringify(sessionStorage)]"));
       await action(late,'Volgen');
       check(await late.until(`return !stage.hidden&&stageP.textContent.startsWith('Stuk ${now}/')&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur')`),'the late screen joins at the current chunk');
       await sleep(1500);
