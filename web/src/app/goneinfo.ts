@@ -54,6 +54,7 @@ const BARE: [RegExp, ResolveKind][] = [
   [/^\/(?:liedjes|songs)\/(\d+)(?:\/|$)/, 'song'],
   [/^\/setlijsten\/(\d+)(?:\/|$)/, 'setlist'],
   [/^\/repetitie\/(\d+)(?:\/|$)/, 'event'],
+  [/^\/afspraak\/(\d+)(?:\/|$)/, 'event'],
   [/^\/opnames\/sessie\/(\d+)(?:\/|$)/, 'batch'],
   // A night's key ends in its planner event (store.NightKey); 0 is a session without one.
   [/^\/opnames\/(?:sessie|album)\/n\d{4}-\d{2}-\d{2}_[a-z]*_([1-9]\d*)(?:\/|$)/, 'event'],

@@ -16,6 +16,8 @@ export interface Readiness {
   songs?: { total: number; klaar: number; oefenen: number; uitzoeken: number; open: { id: number; title: string; status: string }[] };
   avail: { kan: number; misschien: number; niet: number; open: number };
   crew_open: string[];
+  /** The date's line-up (K47 step 2): every part played, and the parts still missing. */
+  lineup?: { complete: boolean; parts: number; missing: string[] };
 }
 export interface BandOverzicht {
   ready?: Readiness;
@@ -47,6 +49,13 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const answers = (a: Readiness['avail']) => [a.kan ? `${a.kan} ${a.kan === 1 ? 'kan' : 'kunnen'}` : '', a.misschien ? `${a.misschien} misschien` : '',
   a.niet ? `${a.niet} kan niet` : '', a.open ? `${a.open} open` : ''].filter(Boolean).join(' · ');
 
+/** The line-up in words: "bezetting compleet" or "mist bas, drums" (nothing without parts). */
+export function lineupWords(r: Readiness): string {
+  const l = r.lineup;
+  if (!l?.parts) return '';
+  return l.complete ? 'bezetting compleet' : `mist ${l.missing.join(', ')}`;
+}
+
 /** Straks's pointer to the tile (U99b): "Klaar voor vrijdag? 12 van 14", only for a gig with songs in its set. */
 export function readyLink(r: Readiness | undefined, now = new Date()): string {
   return r?.songs?.total && r.event.kind === 'optreden' ? `Klaar voor ${sayDay(r.event.day, now)}? ${r.songs.klaar} van ${r.songs.total}` : '';
@@ -73,6 +82,7 @@ export function readyTile(r: Readiness | undefined, now = new Date()): Tile {
   }
   const ans = answers(r.avail);
   if (ans) rows.push(`<p class="brline"><b>Beschikbaar:</b> ${esc(ans)}</p>`);
+  if (r.lineup?.parts) rows.push(`<p class="brline brlineup"><b>Bezetting:</b> ${r.lineup.complete ? 'compleet, elke partij wordt gespeeld' : `mist ${esc(r.lineup.missing.join(', '))}`}</p>`);
   if (r.crew_open.length) rows.push(`<p class="brline"><b>Taken open:</b> ${esc(r.crew_open.map(c => CREW[c] ?? c).join(', '))}</p>`);
   return {
     id: 'bReady', title: `Klaar voor ${readyDay(e.day, now)}?`, wide: true, accent: true,

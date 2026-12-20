@@ -47,6 +47,7 @@ import { showOwnReleases, initOwnReleases } from './releases.ts';
 import { showPot } from './pot.ts';
 import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
+import { bandLineupPane } from './lineupedit.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 import { closePane } from './bandclose.ts';
 import { messageBandmate } from './gesprek.ts';
@@ -150,7 +151,7 @@ async function lineupPane() {
   if (!app.me || !open()) return;
   if (tab === 'overzicht') await Promise.all([loadOverview(), kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN), loadSums()]);
   if (tab === 'instellingen') await Promise.all([rustPane($('rustBox')), closePane($('closeBox'))]);
-  if (tab === 'leden') await Promise.all([ledenExtras($('lnExtras')), afsprakenPane($('bAgree')),
+  if (tab === 'leden') await Promise.all([ledenExtras($('lnExtras')), afsprakenPane($('bAgree')), bandLineupPane(document.getElementById('bLineup'), tier() === 'lid'),
     leerlijstPane($('bLearn'), members, +(new URLSearchParams(location.search).get('voor') ?? 0))]);
 }
 
@@ -397,6 +398,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
   return `<nav class="jlinks lnjump" aria-label="Naar een deel van Leden">
       <a class="btn sm" href="/band/leden#wacht">Wacht op jullie</a>
       <a class="btn sm" href="/band/leden#ledenlijst">Leden</a>
+      <a class="btn sm" href="/band/leden#bezetting">Bezetting</a>
       <a class="btn sm" href="/band/leden#links">${lid ? 'Links en zoeken' : 'Iemand zoeken'}</a>
       <a class="btn sm" href="/band/leden#afspraken">Afspraken</a>
       <a class="btn sm" href="/band/leden#leerlijst">Leerlijst</a>
@@ -432,6 +434,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       </details>
       <div id="bMsg" class="msgbox" role="status" hidden></div></div></div>` : ''}
     <ul class="members">${memberRows(me.id)}</ul></section>
+    <section id="bezetting" aria-labelledby="bezettingH"><h3 id="bezettingH">${icon('people')} Vaste bezetting</h3><div id="bLineup"></div></section>
     <section id="links" aria-labelledby="linksH"><h3 id="linksH">${icon('link')} ${lid ? 'Links en zoeken' : 'Iemand zoeken'}</h3>
     ${lid ? `<div class="lnblock" id="lnLinks"><h4>Actieve links</h4>
     <p class="small">Uitnodigingen, deellinks en apparaatcodes die nog werken. Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>

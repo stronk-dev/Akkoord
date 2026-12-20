@@ -32,6 +32,7 @@ export function spotOf(where: string | undefined): Spot | null {
   if ((m = /^\/opnames(?:\/(\d+)(?:\/bewerken)?)?$/.exec(p))) return { area: 'Opnames', item: 'Opnames', kind: m[1] ? 'rec' : undefined, id: n(m[1]), root: '/opnames' };
   if (/^\/opnames\//.test(p)) return { area: 'Opnames', root: '/opnames' };
   if (/^\/repetitie\/\d+$/.test(p)) return { area: 'Repetitie', root: '/planner' };
+  if (/^\/afspraak\/\d+$/.test(p)) return { area: 'Afspraak', root: '/planner' };
   if (p === '/grepen') return { area: 'Grepen', root: '/grepen' };
   if (/^\/band(?:\/(?:statistiek|leden|instellingen))?$/.test(p)) return { area: 'Band', root: '/band' };
   if (/^\/(?:ik|account|privacy)(?:\/|$)/.test(p)) return { area: 'eigen instellingen', root: '', own: true };

@@ -335,6 +335,22 @@ export async function discuss(kind: 'event' | 'setlist', id: number, label: stri
     if (b.hasAttribute('data-topic')) void openNew('topic', null, null, {value:(kind === 'event' ? 'e' : 'l') + id, label});
   };
 }
+/** The evening's thread, inline on its afspraak page (K47): the same rows as
+ *  discuss(); a row opens in the inspector, Nieuw onderwerp is tied to the date. */
+export async function eventTopics(el: HTMLElement, id: number, label: string) {
+  overlegCss();
+  const r = await api<Thread[]>('GET', `/api/convs?kind=topic&event=${id}`, undefined, true);
+  if (!el.isConnected) return;
+  el.innerHTML = `<h3>${icon('chat')} Overleg</h3>
+    ${!r.ok ? '<p class="small">Gesprekken laden lukte niet.</p>' : r.j.length ? `<ul class="tkl">${r.j.map(t => rowHtml(t, false)).join('')}</ul>` : '<p class="small">Nog niets besproken over deze afspraak.</p>'}
+    <button class="sm" data-topic>${icon('plus')} Nieuw onderwerp</button>`;
+  el.onclick = e => {
+    const b = (e.target as Element).closest<HTMLElement>('button');
+    if (!b) return;
+    if (b.dataset.open) void openThread(+b.dataset.open);
+    if (b.hasAttribute('data-topic')) void openNew('topic', null, null, { value: 'e' + id, label });
+  };
+}
 async function openNew(type: Kind|'part', song: SongDoc | null, back: number | null, target?: {value:string; label:string}) {
   if(type==='part' && song){
     const version=versionList()?.song===song.id?shownVersion()?.id:undefined;

@@ -1,5 +1,35 @@
 [
   {
+    "id": "2026-12-20-invaller-datum",
+    "date": "2026-12-20",
+    "title": "Een invaller voor één datum",
+    "items": [
+      "Kan iemand niet? Tik bij de open partij op Iemand uitnodigen: de link geldt voor die datum, tot en met de dag erna.",
+      "Wie zo meedoet staat meteen op die partij en krijgt de setlijst van die avond als leerlijst. De bezetting per liedje volgt die avond.",
+      "Speel jij die partij ook? Tik op Ik neem over."
+    ]
+  },
+  {
+    "id": "2026-12-20-bezetting",
+    "date": "2026-12-20",
+    "title": "Eén bezetting: wie speelt welke partij",
+    "items": [
+      "Bij Band → Leden staat de vaste bezetting: per partij wie die normaal speelt. Elke repetitie en elk optreden volgt die.",
+      "Zegt iemand kan niet, dan staat zijn partij open. Compleet betekent nu: elke partij van die avond heeft iemand die kan.",
+      "Pas de bezetting aan voor één datum: laat de drums weg voor een akoestische set, of zet een invaller van de band op bas."
+    ]
+  },
+  {
+    "id": "2026-12-20-afspraakpagina",
+    "date": "2026-12-20",
+    "title": "Elke repetitie en elk optreden heeft één pagina",
+    "items": [
+      "Tik in de Agenda op Afspraak openen, of op Straks bij Vandaag: je ziet Kom je? en wie er komt, de setlijst en bij een optreden het draaiboek, op één pagina.",
+      "Het programma van een repetitie en wat we nodig hebben staan daar ook, niet meer alleen bij Opnames.",
+      "De pagina kiest zelf Vóór, De dag of Erna. Erna zie je de opnames van die avond, wat er nog af moet en het overleg."
+    ]
+  },
+  {
     "id": "2026-12-20-aanvraag-agenda",
     "date": "2026-12-20",
     "title": "Een aanvraag wacht tot iemand beslist, en de Planner heet Agenda",

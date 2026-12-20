@@ -1,3 +1,4 @@
+import { afspraakPath } from './afspraakpure.ts';
 // One path per intent, independent of the current band. Resolve the band
 // only after choosing the destination, so cross-band actions keep the detail.
 export function eventPath(day?: string, id?: number, request?: number) {
@@ -17,7 +18,8 @@ export interface Commitment {
 export function commitmentPath(e: Commitment) {
   if (e.source === 'scene') return '/scene/' + e.id;
   if (e.source === 'invaller') return '/ik/muzikantkaart?vraag=' + e.request;
-  return '/b/' + e.slug + (e.tier === 'aanhang' ? '/agenda?event='+e.id+'&dag='+e.day : eventPath(e.day, e.id));
+  // A band's own rehearsal or gig opens its page (K47); aanhang sees the band's Agenda.
+  return '/b/' + e.slug + (e.tier === 'aanhang' ? '/agenda?event='+e.id+'&dag='+e.day : afspraakPath(e.id));
 }
 export const commitmentLabel = (e: Commitment) => e.source === 'scene'
   ? ({jam: 'Open jam', open: 'Open repetitie', gig: 'Optreden'} as Record<string,string>)[e.kind] || e.kind
@@ -40,12 +42,15 @@ export function opsPath(what?: string, label?: string): string {
 }
 export function noticePath(n: Destination): string {
   const request = n.request ? '?vraag=' + n.request : '';
-  if (n.kind === 'reminder') return n.conv ? '/overleg/onderwerpen?onderwerp=' + n.conv : eventPath(n.day, n.event) + (n.event && (n.what === 'middag' || n.what === 'avond') ? '&antwoord=' + n.what : '');
+  // A reminder to answer opens the appointment's page, where Kom je? is on top (K47).
+  if (n.kind === 'reminder') return n.conv ? '/overleg/onderwerpen?onderwerp=' + n.conv : n.event ? afspraakPath(n.event) : eventPath(n.day);
   if (n.kind === 'crew') {
     const [state, id] = (n.what || '').split(':');
     if (!id || !/^\d+$/.test(id)) return '/ik';
     return state === 'host' && n.event ? eventPath(n.day, n.event) + '&crew=' + id : '/ik?crew=' + id;
   }
+  // A notice about a rehearsal or gig opens its page (K47); a deleted one (no id) its day.
+  if (n.kind === 'event' && n.event) return afspraakPath(n.event);
   if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/ik/muzikantkaart' + request;
   if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat' + (n.expense ? '?uitgave=' + n.expense : '');
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';

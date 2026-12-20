@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -96,6 +98,10 @@ type Event struct {
 	Details *GigDetails `json:"details,omitempty"`
 	// Mediated: the mediated evening (mediation.go) this gig came from.
 	Mediated int64 `json:"mediated,omitempty"`
+	// Lineup: who plays this date (eventlineup.go); LineupOwn: the date
+	// has its own copy instead of following the standing line-up.
+	Lineup    []LineupSlot `json:"lineup,omitempty"`
+	LineupOwn bool         `json:"lineup_own,omitempty"`
 	// Asked: the band's invallers asked to play this event; Subs: the
 	// instruments of substitutes found for it (asked.go). Planner only.
 	Asked []int64  `json:"asked,omitempty"`
@@ -145,8 +151,12 @@ func autoAnswer(kind, state string) string {
 
 // Planner is everything the planner view needs for a date range.
 type Planner struct {
-	Members      []PlanMember   `json:"members"`
-	Required     []string       `json:"required"`
+	Members  []PlanMember `json:"members"`
+	Required []string     `json:"required"` // the standing line-up's parts when saved (former Vereist)
+	// Lineup: the band's standing line-up (eventlineup.go); LineupSet: the
+	// band saved one (false: every lid on their usual role).
+	Lineup       []LineupSlot   `json:"lineup"`
+	LineupSet    bool           `json:"lineup_set"`
 	Availability []Availability `json:"availability"`
 	Events       []Event        `json:"events"`
 	Feed         bool           `json:"feed"`
@@ -225,8 +235,17 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 		}
 	}
 	rows.Close()
-	if p.Required, err = column(ctx, s.DB, `SELECT role FROM required_roles WHERE workspace_id = ? ORDER BY role`, ws); err != nil {
+	if p.Lineup, p.LineupSet, err = s.BandLineup(ctx, ws); err != nil {
 		return p, err
+	}
+	p.Required = []string{}
+	if p.LineupSet {
+		for _, sl := range p.Lineup {
+			if sl.Role != "" && !slices.ContainsFunc(p.Required, func(x string) bool { return strings.EqualFold(x, sl.Role) }) {
+				p.Required = append(p.Required, sl.Role)
+			}
+		}
+		sort.Strings(p.Required)
 	}
 	rows, err = s.DB.QueryContext(ctx, `SELECT a.member_id, a.day, a.part, a.answer, a.updated_at, a.confirmed_at, a.set_ms FROM availability a JOIN members m ON m.id = a.member_id
 		WHERE a.workspace_id = ? AND m.workspace_id = a.workspace_id AND m.removed_at IS NULL AND a.day BETWEEN ? AND ? ORDER BY a.day, a.part, a.member_id`, ws, from, to)
@@ -252,12 +271,18 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	for _, e := range p.Events {
 		ids = append(ids, e.ID)
 	}
+	lineups, own, err := s.EventLineups(ctx, ws, ids)
+	if err != nil {
+		return p, err
+	}
 	asks, err := s.eventAsks(ctx, ws, ids)
 	if err != nil {
 		return p, err
 	}
 	for i := range p.Events {
-		p.Events[i].Asked, p.Events[i].Subs = asks.asked[p.Events[i].ID], asks.subs[p.Events[i].ID]
+		id := p.Events[i].ID
+		p.Events[i].Lineup, p.Events[i].LineupOwn = lineups[id], own[id]
+		p.Events[i].Asked, p.Events[i].Subs = asks.asked[id], asks.subs[id]
 	}
 	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM calendar_feeds WHERE workspace_id = ?)`, ws).Scan(&p.Feed); err != nil {
 		return p, err
@@ -529,9 +554,14 @@ func (s *Store) replaceRoles(ctx context.Context, del, ins string, key int64, ro
 	return tx.Commit()
 }
 
+// SetRequiredRoles: the former Vereist, now a standing line-up of these
+// parts with their usual players (none: back to the automatic line-up).
 func (s *Store) SetRequiredRoles(ctx context.Context, ws int64, roles []string) error {
-	return s.replaceRoles(ctx, `DELETE FROM required_roles WHERE workspace_id = ?`,
-		`INSERT OR IGNORE INTO required_roles(workspace_id, role) VALUES (?,?)`, ws, roles)
+	slots, err := s.LineupFromRoles(ctx, ws, roles)
+	if err != nil {
+		return err
+	}
+	return s.SetBandLineup(ctx, ws, slots)
 }
 
 // ---------- events ----------

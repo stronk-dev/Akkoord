@@ -56,7 +56,7 @@ const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', da
 const shortDay = (d: string) => fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' });
 const songOf = (id?: number) => songs.find(s => s.id === id);
 const title = (it: Item) => it.song ? songOf(it.song)?.title || 'Liedje' : it.topic || '';
-const visible = () => panel?.classList.contains('active') && !!panel.closest('#vRec.active');
+const visible = () => panel?.classList.contains('active') && !!panel.closest('#vRec.active, #vAfspraak.active');
 /** Navigate inside the app (main.ts routes on popstate). */
 export function goTo(url: string) { history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate')) }
 

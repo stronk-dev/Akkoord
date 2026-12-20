@@ -187,7 +187,7 @@ try {
   const sheet = `const c=document.querySelector('.plev[data-ev="${gig.id}"]');if(!c||!c.querySelector('.pltimes'))return false;
     const at=s=>{const e=c.querySelector(s);return e?[...c.querySelectorAll('*')].indexOf(e):-1};const t=c.textContent;
     return {moves:!!c.querySelector('.plmoves'),edit:!!c.querySelector('[data-a=edit]'),del:!!c.querySelector('[data-a=del]'),inval:!!c.querySelector('[data-inval]'),vis:!!c.querySelector('[data-scene]'),
-      session:!!c.querySelector('[data-session]'),learn:c.querySelector('a.pllearn')?.textContent.trim()||'',href:c.querySelector('a.pllearn')?.getAttribute('href')||'',
+      session:!!c.querySelector('[data-afspraak]'),learn:c.querySelector('a.pllearn')?.textContent.trim()||'',href:c.querySelector('a.pllearn')?.getAttribute('href')||'',
       first:at('.pltimes')>=0&&at('.pltimes')<at('.plactions')&&at('a[href^="/setlijsten/"]')<at('.plactions')&&at('a.pllearn')<at('.plactions'),soundcheck:t.includes('Soundcheck 18:30')&&t.includes('Weteringschans 6')}`;
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await V.size(w, h);
