@@ -15,10 +15,11 @@ var ErrPlayedExists = errors.New("this event already has a played entry")
 
 // Performance is a deliberate band observation for one occurrence. Nothing
 // from a private note, setlist instruction or take review is imported.
+// The former energy field (rustig/stevig/voluit) is gone: its column stays
+// empty and an old client's "energy" is ignored on decode.
 type Performance struct {
-	Note   string `json:"note,omitempty"`
-	Energy string `json:"energy,omitempty"`
-	Segue  string `json:"segue,omitempty"` // transition to the following occurrence
+	Note  string `json:"note,omitempty"`
+	Segue string `json:"segue,omitempty"` // transition to the following occurrence
 }
 
 // PlayedItem is one song as it was played. Title, artist, key and revision
@@ -166,7 +167,7 @@ func readPlayed(ctx context.Context, q queryer, where string, args ...any) ([]Pl
 	if err := rows.Err(); err != nil || len(out) == 0 {
 		return out, err
 	}
-	items, err := q.QueryContext(ctx, `SELECT i.played_id, i.song_id, coalesce(i.revision_id, 0), i.title, i.artist, i.key, i.transpose, i.capo, coalesce(i.version_id, 0), i.play_note, i.energy, i.segue
+	items, err := q.QueryContext(ctx, `SELECT i.played_id, i.song_id, coalesce(i.revision_id, 0), i.title, i.artist, i.key, i.transpose, i.capo, coalesce(i.version_id, 0), i.play_note, i.segue
 		FROM played_songs i JOIN played p ON p.id = i.played_id WHERE `+where+` ORDER BY i.played_id, i.pos`, args...)
 	if err != nil {
 		return nil, err
@@ -176,7 +177,7 @@ func readPlayed(ctx context.Context, q queryer, where string, args ...any) ([]Pl
 		var pid int64
 		var it PlayedItem
 		var capo sql.NullInt64
-		if err := items.Scan(&pid, &it.Song, &it.Revision, &it.Title, &it.Artist, &it.Key, &it.Transpose, &capo, &it.Version, &it.Performance.Note, &it.Performance.Energy, &it.Performance.Segue); err != nil {
+		if err := items.Scan(&pid, &it.Song, &it.Revision, &it.Title, &it.Artist, &it.Key, &it.Transpose, &capo, &it.Version, &it.Performance.Note, &it.Performance.Segue); err != nil {
 			return nil, err
 		}
 		if capo.Valid {
@@ -298,8 +299,8 @@ func appendPlayedItems(ctx context.Context, tx *sql.Tx, id int64, start int, ite
 		if it.Capo != nil {
 			capo = *it.Capo
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO played_songs(played_id, pos, song_id, revision_id, title, artist, key, transpose, capo, version_id, play_note, energy, segue)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, start+i, it.Song, nullable(it.Revision), it.Title, it.Artist, it.Key, it.Transpose, capo, nullable(it.Version), it.Performance.Note, it.Performance.Energy, it.Performance.Segue); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO played_songs(played_id, pos, song_id, revision_id, title, artist, key, transpose, capo, version_id, play_note, segue)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, id, start+i, it.Song, nullable(it.Revision), it.Title, it.Artist, it.Key, it.Transpose, capo, nullable(it.Version), it.Performance.Note, it.Performance.Segue); err != nil {
 			return err
 		}
 	}

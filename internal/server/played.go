@@ -82,11 +82,6 @@ func (q playedReq) played() (store.Played, string) {
 				return store.Played{}, "performance note too long"
 			}
 			detail.Note = cleanNote(detail.Note)
-			switch detail.Energy {
-			case "", "rustig", "stevig", "voluit":
-			default:
-				return store.Played{}, "invalid energy"
-			}
 			if detail.Segue != "" && (i == len(q.Items)-1 || (detail.Segue != "door" && detail.Segue != "stop")) {
 				return store.Played{}, "invalid transition"
 			}

@@ -9,7 +9,7 @@ import { $, esc, api, app, toast, arm, modal, on, inspector, closeInspector, ful
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
-import { songHistory, staleSongs, lastPlayed, playSummary, longAgo, energyLabels, changedTransitions, performanceText, unplayed, type PerformanceDetail, type PlayedItem, type Played, type Kind, type SongLite } from './playlog.ts';
+import { songHistory, staleSongs, lastPlayed, playSummary, longAgo, changedTransitions, performanceText, unplayed, type PerformanceDetail, type PlayedItem, type Played, type Kind, type SongLite } from './playlog.ts';
 import { facts, fillTo, type Candidate, type SongFacts } from './sethints.ts';
 import { playQueue, type PRec } from './recplayer.ts';
 
@@ -149,7 +149,7 @@ function drawForm() {
     <ol class="pfitems" id="pfItems">${d.rows.map((r, i) => `<li data-i="${i}"${r.song ? '' : ' class="los"'}>
       ${r.take ? `<button type="button" class="sm pfplay" data-a="play" aria-label="${esc(r.title)} afspelen" data-tip="Take van deze avond afspelen">${icon('play')}</button>` : `<span class="pfn" aria-hidden="true">${i + 1}</span>`}
       <span class="pft">${r.take ? `<a href="/opnames/${r.take}">${esc(r.title || 'Naamloos')}</a>` : r.song ? `<a href="/liedjes/${r.song}">${esc(r.title || 'Naamloos')}</a>` : esc(r.title)}${r.song ? '' : ' <span class="pfbadge">los nummer</span>'}${trOf(r) ? ` <span class="small">${esc(trOf(r))}</span>` : ''}${r.song ? '' : `<button type="button" class="pfadopt" data-a="adopt" data-tip="Een liedje van de band maken (status uitzoeken)">${icon('plus')} Maak er een liedje van</button>`}</span>
-      <span class="pfact"><button type="button" class="sm" data-a="detail" aria-label="Details van ${i + 1}. ${esc(r.title)}" data-tip="Bandnotitie, energie en overgang">${icon('pencil')}</button><button type="button" class="sm" data-a="up" aria-label="Omhoog"${i ? '' : ' disabled'}>${icon('up')}</button><button type="button" class="sm" data-a="dn" aria-label="Omlaag"${i < d.rows.length - 1 ? '' : ' disabled'}>${icon('down')}</button><button type="button" class="sm" data-a="rm" aria-label="${esc(r.title)} weghalen" data-tip="Niet gespeeld">${icon('x')}</button></span>
+      <span class="pfact"><button type="button" class="sm" data-a="detail" aria-label="Details van ${i + 1}. ${esc(r.title)}" data-tip="Bandnotitie en overgang">${icon('pencil')}</button><button type="button" class="sm" data-a="up" aria-label="Omhoog"${i ? '' : ' disabled'}>${icon('up')}</button><button type="button" class="sm" data-a="dn" aria-label="Omlaag"${i < d.rows.length - 1 ? '' : ' disabled'}>${icon('down')}</button><button type="button" class="sm" data-a="rm" aria-label="${esc(r.title)} weghalen" data-tip="Niet gespeeld">${icon('x')}</button></span>
       ${r.performance ? `<div class="pfObservation">${esc(performanceText(r, d.rows[i+1]))}</div>` : ''}</li>`).join('')}</ol>
     ${d.rows.length ? '' : notPlayed.length
       // K27 (journey C): without a recording, the set as played in one tap; then take out what was skipped.
@@ -225,8 +225,8 @@ async function replaceRows(d: Draft, rows: Row[]) {
   }
   if (draft !== d || busy) return false;
   for (const r of edges) {
-    const { note, energy } = r.performance!;
-    r.performance = note || energy ? { note, energy } : undefined;
+    const { note } = r.performance!;
+    r.performance = note ? { note } : undefined;
   }
   d.rows = rows;
   return true;
@@ -239,8 +239,6 @@ function openDetails(d: Draft, i: number) {
   dialog.innerHTML = `<header><h2 id="pfTitle">${i+1}. ${esc(row.title)}</h2><button type="button" aria-label="Sluiten" autofocus>${icon('x')}</button></header>
     <form>
       <label class="dlgf">Bandnotitie<textarea rows="3" maxlength="300" name="note" placeholder="Hoe ging deze uitvoering?">${esc(old?.note ?? '')}</textarea></label>
-      <label class="dlgf">Energie<select name="energy"><option value="">Niet ingevuld</option>
-        ${Object.entries(energyLabels).map(([v,label]) => `<option value="${v}"${v === old?.energy ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
       ${next ? `<label class="dlgf">Overgang naar ${esc(next.title)}<select name="segue">
         <option value="">Niet ingevuld</option><option value="door"${old?.segue === 'door' ? ' selected' : ''}>Meteen door</option>
         <option value="stop"${old?.segue === 'stop' ? ' selected' : ''}>Eerst stoppen</option></select></label>` : ''}
@@ -261,9 +259,9 @@ function openDetails(d: Draft, i: number) {
     if (busy || save.disabled || draft !== d) return;
     const values = new FormData(form);
     const note = String(values.get('note')).trim();
-    const energy = values.get('energy') || undefined, segue = values.get('segue') || undefined;
-    if (note === (old?.note ?? '') && energy === old?.energy && segue === old?.segue) { close(); return }
-    const performance = note || energy || segue ? { note, energy, segue } as PerformanceDetail : undefined;
+    const segue = values.get('segue') || undefined;
+    if (note === (old?.note ?? '') && segue === old?.segue) { close(); return }
+    const performance = note || segue ? { note, segue } as PerformanceDetail : undefined;
     const rows = d.rows.slice(); rows[i] = { ...row, performance };
     if (live(d)) {
       save.disabled = true;
