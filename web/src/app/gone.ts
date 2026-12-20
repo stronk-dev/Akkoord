@@ -1,4 +1,4 @@
-// The one page for "bestaat niet / niet meer / niet voor jou" (UX §4ak).
+// The one page for "bestaat niet / niet meer / niet voor jou" (UX §4an).
 // An unknown address under /b/{band}/, and every object page whose object the
 // server does not give this member (404/403), draw this page instead of a
 // list or a toast. The words are in goneinfo.ts. The address stays in the bar,

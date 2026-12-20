@@ -106,7 +106,7 @@ async function route(following?:()=>boolean) {
   else if (/^\/avond(\/[A-Za-z0-9-]+)?\/?$/.test(p)) v = 'avond';
   else if (/^\/bemiddeling\/?$/.test(p)) v = 'bemiddeling';
   else if ((m = /^\/(over|afspraken|nieuw)\/?$/.exec(p))) { v = 'over'; sub = m[1] }
-  else if (p !== '/' && !PUBLIC.test(p)) v = 'gone'; // an address Akkoord has no page for: say so, never a silent Liedjes (UX §4ak)
+  else if (p !== '/' && !PUBLIC.test(p)) v = 'gone'; // an address Akkoord has no page for: say so, never a silent Liedjes (UX §4an)
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
   // Tiers: aanhang has only Overleg, Agenda, Opnames and Ik; someone waiting only Ik.
   const tv = v === 'gone' ? v : tierView(v);

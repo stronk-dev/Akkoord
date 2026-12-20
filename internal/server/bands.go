@@ -156,7 +156,7 @@ func (s *server) createBand(w http.ResponseWriter, r *http.Request) {
 }
 
 // resolveBand: which of my bands holds this object, for old URLs without
-// /b/{slug} and for the gone page's "Openen in …" (UX §4ak). Songs, setlists
+// /b/{slug} and for the gone page's "Openen in …" (UX §4an). Songs, setlists
 // and events belong to a band; a recording, a publish batch, a conversation
 // or a space answers only for a band whose member may see it (the same
 // checks as opening it). Another band's, a hidden one and a missing one are

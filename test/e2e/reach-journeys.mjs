@@ -95,7 +95,7 @@ export const JOURNEYS = c => {
     J('lid-day-who', 'lid', 'weekly', 'phone', 'Look at a day and see who comes (U87)', { home: 'Agenda → the row → the day sheet (Kom je? on top)',
       steps: daySheet(prop, c.prop), goal: '#inspB .plkom .plkc, #inspB .plwho',
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
-    // K07 (UX §4ak): a link in the group chat to a setlist that was deleted. The gone page says so and leads to the list.
+    // K07 (UX §4an): a link in the group chat to a setlist that was deleted. The gone page says so and leads to the list.
     J('lid-gone', 'lid', 'rare', 'phone', 'An old link to a setlist that is gone: what happened, and back to the list', { home: 'the gone page → Setlijsten',
       start: '/setlijsten/987654', steps: [tap('#goneBack')], goal: '#vSets.active' }),
     J('lid-practise', 'lid', 'weekly', 'phone', 'What should I practise?', { home: 'Oefenen (werklijst)',

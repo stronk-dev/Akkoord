@@ -314,7 +314,7 @@ map replaces).
   still opens its place. Scroll is restored per history entry while the
   shell lives; an older notification with no detail id opens the parent view.
   A link to something that is gone, never existed or is not yours shows one
-  page that says so and leads to its list (§4ak).
+  page that says so and leads to its list (§4an).
 - **The server decides visibility.** A link names a destination and grants
   no rights. Aanhang links open their own agenda. Substitute and Scene
   commitments expose only their permitted details. Public and cross-band
@@ -5879,7 +5879,7 @@ audit, same fixture).
 | Verwijderen | Meer → Verwijderen → Echt verwijderen?: 3 taps, in the first Meer row | ⋯ → Verwijderen → Verwijderen in a dialog: 3 taps, last in the sheet | unchanged |
 | Gespeeld after the gig | 1 tap from the appointment, else Meer → Gespeeld | same | unchanged |
 
-## 4ak. "Bestaat niet, niet meer of niet voor jou" (K07, 20 Dec 2026)
+## 4an. "Bestaat niet, niet meer of niet voor jou" (K07, 20 Dec 2026)
 
 **Who and when.** A lid taps an old link in the group chat: a setlist the
 band deleted last month, a song link from her other band, a notice about a

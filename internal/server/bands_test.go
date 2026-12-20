@@ -207,7 +207,7 @@ func TestNoCrossBandThroughPrefix(t *testing.T) {
 	if code := x.do("GET", "/api/bands/resolve?song=999999", nil, nil); code != 404 {
 		t.Fatalf("resolve of a missing song = %d", code)
 	}
-	// The other object routes (UX §4ak): a recording and a conversation map
+	// The other object routes (UX §4an): a recording and a conversation map
 	// to band 2 for Anna, who may see them, and to nothing for Xander.
 	for _, q := range []string{"recording=" + itoa(rec.ID), "conv=" + itoa(cid), "setlist=" + itoa(sl.ID), "event=" + itoa(ev.ID)} {
 		res.Slug = ""

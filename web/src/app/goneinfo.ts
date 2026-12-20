@@ -1,4 +1,4 @@
-// "Bestaat niet / niet meer / niet voor jou" (UX §4ak): what the one page
+// "Bestaat niet / niet meer / niet voor jou" (UX §4an): what the one page
 // says for each kind of object, and which object an old link without a band
 // names. Pure, so it is unit tested; gone.ts draws it.
 //

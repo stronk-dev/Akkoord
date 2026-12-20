@@ -1,5 +1,5 @@
 // Browser test of the one page for "bestaat niet / niet meer / niet voor jou"
-// (UX §4ak) and of old links without a band:
+// (UX §4an) and of old links without a band:
 // - an unknown address under /b/{band}/ shows the gone page (never a silent
 //   Liedjes), keeps the address, and leads back to Vandaag; at 390 too;
 // - a deleted setlist, one that never existed and another band's read the
