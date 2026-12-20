@@ -138,6 +138,20 @@ try {
   check(await L.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]')?.classList.contains('st-optie')`), 'optie: the grid shows it hatched');
   if (SHOTS) { await L.size(1366, 860); await L.shot(`${SHOTS}/avail-wolven.png`) }
   check(await Kp.until(`const dl=document.querySelector('#inspB .plpart[data-part=avond] .plwho');return dl&&dl.querySelector('dt.a-misschien').nextElementSibling.textContent.includes('Sanne')`, 8000), 'De Kraaien: Sanne is misschien, live (no reload)', await who(Kp, 'misschien'));
+  // By default De Kraaien sees only "bezet": not where, no link (band leader, 20 Dec 2026, J38).
+  const anon = await Kp.ev(`const a=document.querySelector('#inspB .plpart[data-part=avond] .plauto');return a&&{t:a.textContent,link:!!a.querySelector('a'),anon:!!a.querySelector('[data-busy-anon]')}`);
+  check(anon && anon.anon && !anon.link && /Bezet \(optie\)/.test(anon.t) && !anon.t.includes('De Wolven'), 'De Kraaien: only "Bezet (optie)", no band name or link', anon);
+  const kanon = await Kp.ev(`return JSON.stringify(await (await fetch('/api/planner?from=2027-03-01&to=2027-03-31')).json())`);
+  check(!kanon.includes('De Wolven') && !kanon.includes(`"band":${wolvenId}`), 'privacy: De Kraaien\'s planner data does not say where', kanon.slice(0, 400));
+  // Sanne lets her other bands see De Wolven by name: Ik → Instellingen → Privacy, per band.
+  await front(S);
+  await S.go('/ik/privacy#pvBusy');
+  const boxes = await S.until(`const l=[...document.querySelectorAll('#pvBusy label')];return l.length>=2&&l.map(x=>x.textContent.trim()+'='+x.querySelector('input').checked).join('|')`);
+  check(boxes && /De Wolven is=false/.test(boxes) && /De Kraaien is=false/.test(boxes), 'Privacy: one switch per band, off by default', boxes);
+  await S.ev(`[...document.querySelectorAll('#pvBusy label')].find(l=>l.textContent.includes('De Wolven')).querySelector('input').click()`);
+  check(await S.until(`return [...document.querySelectorAll('#pvBusy label')].find(l=>l.textContent.includes('De Wolven'))?.querySelector('input').checked===true`), 'Privacy: Sanne shows De Wolven by name');
+  await front(Kp);
+  check(await Kp.until(`return document.querySelector('#inspB .plpart[data-part=avond] .plauto')?.textContent.includes('Bezet bij De Wolven')`, 8000), 'De Kraaien: now "Bezet bij De Wolven", live', await Kp.ev(`return document.querySelector('#inspB .plpart[data-part=avond] .plauto')?.textContent`));
   const auto = await Kp.ev(`const a=document.querySelector('#inspB .plpart[data-part=avond] .plauto');return a&&{t:a.textContent,href:a.querySelector('a')?.getAttribute('href')}`);
   check(auto && auto.t.includes('automatisch') && auto.t.includes('Bezet bij De Wolven') && auto.t.includes('(optie)'), 'De Kraaien: marked automatisch · Bezet bij De Wolven (optie)', auto);
   check(auto && auto.href === `/scene/bands/${wolvenId}`, 'De Kraaien: "De Wolven" links to the band page', auto);

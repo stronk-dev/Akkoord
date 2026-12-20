@@ -199,3 +199,77 @@ func TestRevokeShare(t *testing.T) {
 	want(t, b.do("GET", "/api/s/"+link.Token, nil, nil), 404)
 	want(t, a.do("GET", fmt.Sprintf("/api/sheets/%d", sh.ID), nil, nil), 200)
 }
+
+// A join request made with a band invite stays until a lid decides or the
+// requester withdraws it (band leader, 20 Dec 2026): it outlives a day, the
+// invite's own end date and someone else's attempt with the ticket, and the
+// lids get one reminder after a day.
+func TestJoinRequestWaitsUntilDecided(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Band")
+	a := joined(t, ts, st, ws, "A")
+	mate := joined(t, ts, st, ws, "B")
+	bo := newClient(t, ts.URL)
+	var link struct{ Token string }
+	want(t, a.do("POST", "/api/invites", nil, &link), 200)
+	p, path := requestJoin(t, a, bo, link.Token, "Bo")
+	if p.Expires != 0 || p.Asked == 0 {
+		t.Fatalf("a band request has no end and says when it was made: %+v", p)
+	}
+	// Friday night: nothing to remind yet.
+	if told, err := st.RemindJoinWaits(ctx); err != nil || len(told) != 0 {
+		t.Fatalf("reminded too early: %v %v", told, err)
+	}
+	// Saturday afternoon, after the invite link itself expired.
+	if _, err := st.DB.Exec(`UPDATE join_requests SET asked_at = asked_at - 25*3600`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec(`UPDATE invites SET expires_at = unixepoch() - 60 WHERE member_id IS NULL AND approval = 1`); err != nil {
+		t.Fatal(err)
+	}
+	want(t, bo.do("POST", "/api/claim", p, nil), 202)
+	var list []store.Request
+	want(t, mate.do("GET", "/api/requests", nil, &list), 200)
+	if len(list) != 1 || list[0].Name != "Bo" || list[0].Expires != 0 || list[0].Asked == 0 {
+		t.Fatalf("the waiting request is still listed: %+v", list)
+	}
+	told, err := st.RemindJoinWaits(ctx)
+	if err != nil || len(told) != 2 {
+		t.Fatalf("both lids get one reminder: %v %v", told, err)
+	}
+	if again, _ := st.RemindJoinWaits(ctx); len(again) != 0 {
+		t.Fatalf("only one reminder: %v", again)
+	}
+	reminder := func(c *client) *store.BandNotice {
+		var ns []alertNotice
+		want(t, c.do("GET", "/api/notices", nil, &ns), 200)
+		for _, n := range ns {
+			if n.Kind == "aanvraag" {
+				return &n.BandNotice
+			}
+		}
+		return nil
+	}
+	n := reminder(mate)
+	if n == nil || n.Subject != "Bo" || n.Day == "" || n.Request == 0 {
+		t.Fatalf("the lid's reminder names who waits since when: %+v", n)
+	}
+	if al := alertOf(*n); al == nil || al.Kind != "requests" || !strings.Contains(al.Body, "Bo wacht sinds") || !strings.HasSuffix(al.Path, "/band/leden") {
+		t.Fatalf("push: %+v", al)
+	}
+	// The ticket is bound to the asking device: another account cannot use it.
+	want(t, a.do("POST", path, map[string]bool{"approve": true}, nil), 204)
+	want(t, mate.do("POST", "/api/claim", p, nil), 404)
+	want(t, newClient(t, ts.URL).do("POST", "/api/claim", map[string]string{"ticket": p.Ticket + "x"}, nil), 404)
+	want(t, bo.do("POST", "/api/claim", p, nil), 200)
+	if reminder(mate) != nil {
+		t.Fatal("the reminder goes once the request is decided")
+	}
+	// A declined request ends at once; a withdrawn one too.
+	carl := newClient(t, ts.URL)
+	want(t, a.do("POST", "/api/invites", nil, &link), 200)
+	p, path = requestJoin(t, a, carl, link.Token, "Carl")
+	want(t, carl.do("POST", "/api/claim", map[string]any{"ticket": p.Ticket, "cancel": true}, nil), 204)
+	want(t, a.do("POST", path, map[string]bool{"approve": true}, nil), 404)
+}

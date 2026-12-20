@@ -475,12 +475,15 @@ type Profile struct {
 	Contact bool    `json:"contact,omitempty"`
 }
 
-// sharesPerson: is someone an active member of both bands? (Then each band
-// sees the other's name on that person's automatic answers, docs/BANDS.md §13.)
+// sharesPerson: is someone an active member of both bands who lets a's band
+// see b's name on their automatic answers (members.busy_named in b; band
+// leader's decision of 20 Dec 2026, docs/BANDS.md §13)? Without that, a
+// shared person reveals nothing: no card, no connection request.
 func (s *Store) sharesPerson(ctx context.Context, a, b int64) (bool, error) {
 	var ok bool
 	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members x JOIN members y ON y.account_id = x.account_id
-		WHERE x.workspace_id = ? AND y.workspace_id = ? AND x.removed_at IS NULL AND y.removed_at IS NULL AND x.account_id IS NOT NULL)`, a, b).Scan(&ok)
+		WHERE x.workspace_id = ? AND y.workspace_id = ? AND x.removed_at IS NULL AND y.removed_at IS NULL AND x.account_id IS NOT NULL
+		AND y.busy_named = 1)`, a, b).Scan(&ok)
 	return ok, err
 }
 

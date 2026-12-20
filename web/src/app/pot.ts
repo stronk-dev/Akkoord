@@ -259,7 +259,7 @@ function formHtml(kind: string, e?: Entry) {
         : who('holder', k === 'inkomst' ? 'Ontvangen door' : rijden ? 'Bestuurder' : 'Betaald door', e?.holder ?? 0)}
     </div>
     ${k !== 'verrekend' ? `<div class="potsplit"><label>Verdeling <select name="split">${Object.entries(SPLIT).map(([v, l]) => `<option value="${v}"${(e?.split ?? 'equal') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <p class="small potsplithint">${k === 'inkomst' ? 'Wie speelde mee? Ingevuld uit wie er in de planner “kan” zei; pas het aan. Kosten bij hetzelfde optreden gaan er eerst af.' : 'Wie draagt deze kosten? Bij een optreden met gage gaan ze eerst van de gage af.'}</p>
+      <p class="small potsplithint">${k === 'inkomst' ? 'Wie speelde mee? Ingevuld uit wie er in de agenda “kan” zei; pas het aan. Kosten bij hetzelfde optreden gaan er eerst af.' : 'Wie draagt deze kosten? Bij een optreden met gage gaan ze eerst van de gage af.'}</p>
       <ul class="potparts">${ms.map(m => partRow(m.id, m.name)).join('')}${partRow(0, 'De pot')}</ul></div>` : ''}
     <div class="row"><button class="pri">${e ? 'Opslaan' : 'Toevoegen'}</button><button type="button" data-p="cancel">Annuleren</button></div>
   </form>`;

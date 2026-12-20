@@ -137,7 +137,7 @@ The vocabulary in `internal/invite/words_nl.txt` is public. Each word is picked 
 | `/s/kaas-38-funk-91-sok` | Until revoked or deleted | Read the current collection and import a copy |
 | `/s/vos-12-jazz-77-pan` (song) | Until revoked, expiry or song deleted | Read the song's current scat version (no lyrics) |
 
-Signed out, every page shows an **Inloggen** card with one Code field that accepts a device code, an invitation code or a pasted link (docs/BANDS.md §15). Device codes use eight symbols from a 29-symbol alphabet without lookalikes (≈38.9 bits), any case, dashes and spaces ignored. Band → Bandinstellingen (or the signed-out Band page) also accepts a link or a code with spaces. Members approve join requests under Band → Leden; a member approves a device that shows a pairing code under Ik → Account → Apparaat koppelen. Before approving, compare the four digits shown on both devices with the person requesting access. The applicant's tab retains a separate 128-bit ticket in session storage. Requests expire after 15 minutes or at link expiry, whichever comes first. The server checks approval again when exchanging the ticket for a session. Pending requests, expired links and rejected requests grant no access. Existing session cookies still use 128 random bits.
+Signed out, every page shows an **Inloggen** card with one Code field that accepts a device code, an invitation code or a pasted link (docs/BANDS.md §15). Device codes use eight symbols from a 29-symbol alphabet without lookalikes (≈38.9 bits), any case, dashes and spaces ignored. Band → Bandinstellingen (or the signed-out Band page) also accepts a link or a code with spaces. Members approve join requests under Band → Leden; a member approves a device that shows a pairing code under Ik → Account → Apparaat koppelen. Before approving, compare the four digits shown on both devices with the person requesting access. The applicant's browser retains a separate 256-bit ticket in local storage, never in a URL; a signed-in request is also bound to the account that asked, so the ticket is useless on any other device or account. **A join request made with a band invite stays until a lid approves or declines it or the requester withdraws it** (band leader's decision, 20 Dec 2026; migration `0132_join_waits`: `join_requests.expires_at` 0, `asked_at`, `reminded_at`): it outlives a day and the link's own end date (the request paths check the invite without its expiry: not held, uses left), and revoking the link (*Intrekken*) still ends its requests. Reopening Akkoord shows *Je aanvraag bij {band} wacht* with the check number, *Gevraagd op …* and *Verzoek intrekken* (signed in to another band: a strip above the page). After a day the band's lids get one notice of kind `aanvraag` (bell, push and mail kind `requests`, path Band → Leden; `store.RemindJoinWaits` in the minute sweep), re-checked against the request when listed. A device pairing request still expires after 15 minutes. The server checks approval again when exchanging the ticket for a session. Pending requests, expired links and rejected requests grant no access. Existing session cookies still use 128 random bits.
 
 In Band → Bandinstellingen → Actieve links, use the reference shown when creating a link to revoke it. Members can revoke band invitations, collection links and song scat links. Only the owner sees and revokes their device links. Revocation cancels associated pending requests and leaves existing sessions and imported copies intact. Old random links retain their original semantics and can be revoked here. Old band invitations marked “Directe toegang” still admit people directly. Offline share codes embed the collection itself and cannot be revoked.
 
@@ -435,8 +435,14 @@ optional `state`. The rules (docs/BANDS.md §13):
   `set_ms >= state_at` of that booking wins (`override`), an older one is hidden behind the
   automatic one (`hand`). Releasing, cancelling, moving or deleting is therefore reflected at
   once, nothing to keep in sync.
-- **What crosses.** A row carries `busy: [{band, name, state}]`: only the other band's id, name
-  and optie/bevestigd. Never the event (title, kind, place, time, note, setlist, id). Only
+- **What crosses.** A row carries `busy: [{band, name, state}]`: by default only `state`
+  (optie/bevestigd), so the other band sees *bezet* and not where (band leader's decision,
+  20 Dec 2026). The band's id and name come along only when the musician lets their other
+  bands see that band (`members.busy_named`, Ik → Instellingen → Privacy → *Bezet bij je
+  andere bands*, per band, off by default; `GET`/`PUT /api/me/privacy` `busy_names`,
+  `busy_name {member, on}`); the musician always sees their own bands' names. Hidden
+  bookings fold into one *bezet*. A shared person opens another band's card and a
+  connection request only through a band shown by name. Never the event (title, kind, place, time, note, setlist, id). Only
   bands the person is an active member of compute it, so only they see it.
 - **Live.** Every event create, edit, state change and delete publishes `changed/planner` to
   the bands that share an active person with the event's band, without path or person.
@@ -968,7 +974,7 @@ Display and music settings (instrument, hand, dot labels, sheet, chords, stage, 
 ### Shared band session
 
 Samen is available to lid and invaller in the signed-in band shell. A
-musician can start from an empty Planner. The single control moves to
+musician can start from an empty Agenda. The single control moves to
 the edge of the Podium toolbar when the header becomes inert. Presence
 still offers one-time visits and follows the user's location setting.
 
@@ -1023,7 +1029,7 @@ Migration 0079 adds `member_roles.usual`. Existing roles remain usual until
 the member opts out per instrument. The profile returns `roles` for the full
 list and `usual` for its automatic subset. An empty subset is valid. Role
 saves compare both base lists in the write transaction. Clients omitting
-`usual` retain prior choices for existing roles. Planner coverage, missing
+`usual` retain prior choices for existing roles. Agenda coverage, missing
 player checks and inherited lineup defaults use only usual roles. An explicit
 song, arrangement, set or event assignment survives the change. Instrument
 icons are decorative and never determine coverage.
@@ -1527,7 +1533,7 @@ the routes each tier may call (`aanhangRoutes`, `personalRoutes` for
 for any other route, so a new endpoint is closed to aanhang until someone
 adds it on purpose. On the allowed routes the data is filtered:
 
-- *Planner*: aanhang gets confirmed gigs (`optreden`, `bevestigd`) only, never an optie or
+- *Agenda* (`/planner`): aanhang gets confirmed gigs (`optreden`, `bevestigd`) only, never an optie or
   voorstel (band leader's decision, 18 Dec 2026; also their changes, the unseen badge and
   search), no note, no availability
   grid, no other members' answers, and `setlist_titles` (titles, never a
@@ -1664,8 +1670,14 @@ live sync, cards) is Overleg's, with the rules below on top.
   2); a recording card only for a take the band put in the hub (`PUT
   /api/recordings/{id}/hub`, `hub_takes`: an *In de hub* button on a
   published take; audio through `/audio` on the plein); a gig card is promotion and follows the public agenda's rule
-  (`store.PromoGig`, the same projection as `PublicEvents`): only a
-  *bevestigd* optreden may be posted; the card shows day, part, start and the
+  (`store.PromoGig`, the same projection and the same `openbaar` rule as
+  `PublicEvents`): only a *bevestigd* optreden marked **Openbaar** may be
+  posted (band leader's decision, 20 Dec 2026: on the band's public page,
+  or a scene event ticked Openbaar); a card whose gig stops being Openbaar
+  is gone until it is Openbaar again. The picker lists the band's other
+  bevestigde gigs off, with one line why and *Openbaar maken* (Band →
+  Bandpagina, the gigs; `GET /api/pleinen/promogigs` says `openbaar` per
+  gig); the card shows day, part, start and the
   band's region, never the planner place or note; once *geschrapt* it says so
   (`cancelled`, "Gaat niet door"), and back to *voorstel* or *optie*, or
   deleted, it is gone. Promo cards: one per band

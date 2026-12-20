@@ -15,7 +15,9 @@ import { row, toggle, reveal } from './settingsui.ts';
 interface Privacy { contact_open: boolean; findable: boolean; show_where: boolean; probation_until?: number; frozen_until?: number }
 interface Block { id: number; member: number; name: string; at: number }
 interface Contact { id: number; from?: string; to: string; text: string; state: string; space?: number; conv?: number; at: number; incoming: boolean }
-interface Data { privacy: Privacy; blocks: Block[]; incoming: Contact[]; outgoing: Contact[] }
+/** One band you play in: may your other bands see its name when a date is taken there? (store.BusyName) */
+interface BusyName { member: number; band: string; on: boolean }
+interface Data { privacy: Privacy; blocks: Block[]; incoming: Contact[]; outgoing: Contact[]; busy_names?: BusyName[] }
 
 const day = (t: number) => new Date(t * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -26,7 +28,7 @@ export async function showPrivacy(el: HTMLElement) {
   root = el;
   const r = await api<Data>('GET', '/api/me/privacy');
   if (!r.ok) { el.innerHTML = `<p class="small">${r.status === 401 ? 'Meld je eerst aan.' : 'Laden lukte niet.'}</p>`; return }
-  const { privacy: p, blocks, incoming, outgoing } = r.j;
+  const { privacy: p, blocks, incoming, outgoing } = r.j, busy = r.j.busy_names ?? [];
   const notes = [
     p.probation_until ? `<p class="pvnote" id="pvProbation">${icon('lock')} Je account is nieuw. Tot ${day(p.probation_until)} kun je in gedeelde plekken nog geen links plaatsen, geen contactverzoeken sturen, geen kanalen beginnen en je alleen met goedkeuring voor een jam aanmelden. Dat gaat vanzelf over; een beheerder kan het eerder opheffen.</p>` : '',
     p.frozen_until ? `<p class="pvnote warn" id="pvFrozen">${icon('warn')} Beheer heeft je berichten in gedeelde plekken bevroren${p.frozen_until < 253402300000 ? ' tot ' + day(p.frozen_until) : ''}. Waarom staat bij je meldingen onder Ik → Instellingen → Account.</p>` : '',
@@ -36,6 +38,9 @@ export async function showPrivacy(el: HTMLElement) {
     ${row({ id: 'pvOpen', label: 'Contactverzoeken ontvangen', hint: 'Van muzikanten op deze server met wie je nog geen band of ruimte deelt. Eén bericht, dat jij accepteert, negeert of blokkeert.', action: toggle('pvOpen', p.contact_open, 'Contactverzoeken ontvangen'), words: 'contact verzoek bereikbaar' })}
     ${row({ id: 'pvFind', label: 'Vindbaar op de bandkaart', hint: 'Met je naam en instrument op de kaart van je bands in de bandgids, zodat andere muzikanten je een verzoek kunnen sturen. Nooit je andere bands.', action: toggle('pvFind', p.findable, 'Vindbaar op de bandkaart'), words: 'vindbaar bandgids gevonden' })}
     ${row({ id: 'pvWhere', label: 'Laat mijn band zien waar ik ben', hint: 'Welke pagina je open hebt en of je bewerkt, meespeelt, opneemt of luistert. Uit: ze zien alleen dat je Akkoord open hebt. Aanhang ziet dit nooit.', action: toggle('pvWhere', p.show_where, 'Laat mijn band zien waar ik ben in Akkoord'), words: 'aanwezig presence waar ben ik meekijken' })}
+    ${busy.length > 1 ? row({ id: 'pvBusy', label: 'Bezet bij je andere bands', labelId: 'pvBusyH', value: busy.filter(b => b.on).map(b => esc(b.band)).join(', ') || 'Alleen “bezet”', words: 'bezet bandnaam andere band agenda beschikbaarheid automatisch concurrent',
+      editor: `<p class="small">Staat er iets bij de ene band, dan zien je andere bands op die dag alleen <i>bezet</i>, niet waar. Per band kun je ze ook de bandnaam laten zien, met een link naar de bandpagina. Nooit wat, waar of hoe laat.</p>
+      <div id="pvBusy">${busy.map(b => `<label class="check"><input type="checkbox" data-busy-member="${b.member}"${b.on ? ' checked' : ''}> Laat zien dat het bij <b>${esc(b.band)}</b> is</label>`).join('')}</div>` }) : ''}
     ${row({ id: 'pvIn', label: 'Verzoeken voor jou', labelId: 'pvRequests', value: count(incoming.length), more: 'Bekijken', open: incoming.length > 0, words: 'contactverzoeken accepteren negeren',
       editor: `${incoming.length ? `<p class="small">Bij Accepteren kies je: een gesprek met alleen jullie twee, of een gedeelde ruimte tussen jullie bands. Dit bericht staat er als eerste in. Negeren en blokkeren merkt de ander niet.</p>` : ''}
     <ul class="tkcards" id="pvIn">${incoming.map(c => `<li data-contact="${c.id}" data-from="${esc(c.from ?? '')}" data-to="${esc(c.to)}"><div class="grow"><b>${esc(c.from ?? '')}</b> <span class="small">aan ${esc(c.to)} · ${day(c.at)}</span><p class="pvtext">${esc(c.text)}</p></div>
@@ -45,10 +50,11 @@ export async function showPrivacy(el: HTMLElement) {
       <span class="acts">${c.state === 'accepted' && c.conv ? `<a class="btn sm" href="/overleg/${c.conv}">${icon('chat')} Naar het gesprek</a>` : c.state === 'accepted' && c.space ? `<a class="btn sm" href="/overleg/ruimte/${c.space}">${icon('space')} Naar de ruimte</a>` : c.state === 'accepted' ? '' : `<button class="sm" data-pv="withdraw" data-id="${c.id}">Intrekken</button>`}</span></li>`).join('') || '<li class="small">Nog niets verstuurd.</li>'}</ul>` })}
     ${row({ id: 'pvBlocks', label: 'Geblokkeerd', value: count(blocks.length), more: 'Bekijken', words: 'blokkeren deblokkeren geblokkeerd',
       editor: `<ul class="tkcards" id="pvBlocks">${blocks.map(b => `<li data-member="${b.member}"><span class="grow">${esc(b.name)} <span class="small">sinds ${day(b.at)}</span></span><span class="acts"><button class="sm" data-pv="unblock" data-id="${b.member}" data-blok="${b.id}">Deblokkeren</button></span></li>`).join('') || '<li class="small">Niemand.</li>'}</ul>` })}`;
+  if (location.hash === '#pvBusy' && document.getElementById('pvBusy')) { reveal(document.getElementById('pvBusy')); document.getElementById('pvBusyH')?.scrollIntoView({ block: 'start' }) }
   if (location.hash === '#pvIn') { const at = document.getElementById('pvIn'); reveal(at); document.getElementById('pvRequests')?.scrollIntoView({ block: 'start' }) }
 }
 
-async function put(body: Partial<Privacy>) {
+async function put(body: Partial<Privacy> & { busy_name?: { member: number; on: boolean } }) {
   const r = await api('PUT', '/api/me/privacy', body);
   toast(r.ok ? 'Opgeslagen.' : 'Opslaan lukte niet.', 2500, r.ok ? 'nod' : 'shake');
   if (root) showPrivacy(root);
@@ -67,6 +73,7 @@ export function initPrivacy(visible: () => boolean) {
     if (t.id === 'pvOpen') put({ contact_open: t.checked });
     if (t.id === 'pvFind') put({ findable: t.checked });
     if (t.id === 'pvWhere') { if (app.me) app.me.hide_where = !t.checked; put({ show_where: t.checked }).then(whereChanged) }
+    if (t.dataset.busyMember) put({ busy_name: { member: +t.dataset.busyMember, on: t.checked } });
   });
   el.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-pv]');

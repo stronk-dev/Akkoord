@@ -282,7 +282,7 @@ export const homeOnly = () => tier() === 'oud-lid' || (tier() === 'geen' && !!ap
 export const TIER_NAME: Record<Tier, string> = { lid: 'Lid', invaller: 'Invaller', aanhang: 'Aanhang', wacht: 'Wacht op goedkeuring', 'oud-lid': 'Oud-lid', geen: 'Geen band' };
 export const TIER_HINT: Record<Tier, string> = {
   lid: 'Volwaardig lid: ziet en doet alles, ook uitnodigen en goedkeuren.',
-  invaller: 'Speelt mee: teksten, setlijsten, planner, oefenen en opnames. Niet de kanalen “Alleen leden”.',
+  invaller: 'Speelt mee: teksten, setlijsten, agenda, oefenen en opnames. Niet de kanalen “Alleen leden”.',
   aanhang: 'Partners, crew, fans: het kanaal Aanhang, optredens met de titels van de setlijst en opnames die voor aanhang zijn gemarkeerd. Nooit teksten.',
   wacht: 'Nog niet binnen: een tweede lid moet het goedkeuren.',
   geen: 'In geen band: alleen Ik (account, instellingen, gegevens).',
