@@ -41,7 +41,7 @@ import { lineupCoverage, lineupLine, PLAYED, type Slot, type SlotState } from '.
 import { editLineup } from './lineupedit.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; details?: Details; mediated?: number; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
+interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
 /** Another band of the member's that has them booked (only band and state cross). */
 interface Busy { band: number; name: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
 interface Avail { member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
@@ -82,7 +82,7 @@ const ANSWER_NL: Record<Answer | 'geen', string> = { kan: 'Kan', misschien: 'Mis
 const ANSWER_IC: Record<Answer | 'geen', string> = { kan: 'check', misschien: 'maybe', niet: 'x', geen: 'open' };
 /** My answer's word inside a grid cell (the part's name when I have not answered). */
 const CELL_WORD: Record<Answer, string> = { kan: 'kan', misschien: 'misschien', niet: 'niet' };
-const KIND_NL = { repetitie: 'Repetitie', optreden: 'Optreden' };
+const KIND_NL = { repetitie: 'Repetitie', optreden: 'Optreden', studio: 'Studiodag' };
 const STATE_NL: Record<EvState, string> = { voorstel: 'Voorstel', optie: 'Optie', bevestigd: 'Bevestigd', geschrapt: 'Geschrapt' };
 const STATE_IC: Record<EvState, string> = { voorstel: 'bulb', optie: 'flag', bevestigd: 'check', geschrapt: 'x' };
 const STATE_TIP: Record<EvState, string> = {
@@ -199,7 +199,9 @@ const CSS = `
 .plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}
 #inspB .plday.kom-middag>.plpart[data-part=middag]>.plmine,#inspB .plday.kom-avond>.plpart[data-part=avond]>.plmine{display:none}
 /* From 701 px management stays inline on the day (the ⋯ and its Bevestigen are the phone's). */
-@media (min-width:701px){#inspB .plkh .plkmore,#inspB .plkconf{display:none}}
+@media (min-width:701px){#inspB .plkh .plkmore{display:none}#inspB .plday:has(.pldecide) .plkconf{display:none}}
+.plkby{display:inline-flex;align-items:center;gap:4px}.plkby .ic{width:14px;height:14px;color:#2f9e44}
+.plconfirm .plk{font-weight:600}.plconfirm>.ic{color:#2f9e44}
 @media (max-width:700px){
   /* One place for management: nothing of it inline on the sheet. */
   #inspB .plday.haskom :is(.plmoves,.plmorebtn,.plextra,[data-remind],[data-a=findsub],.plroom),
@@ -278,6 +280,7 @@ function drawHead() {
       <button data-a="next" aria-label="Volgende maand" data-tip="Volgende maand">${icon('right')}</button>
     </div>
     <nav class="plask" id="plAsk" aria-label="Dagen die nog jouw antwoord vragen" hidden></nav>
+    <nav class="plask plconfirm" id="plConfirm" aria-label="Afspraken die nog bevestigd moeten worden" hidden></nav>
     <details class="plrolesd"${rolesOpen ? ' open' : ''}><summary>${icon('people')} <b>Rollen en rooster</b> <span class="small">jij: ${mine.length ? esc(mine.join(', ')) : 'nog geen rollen'} · bezetting: ${line.length} ${line.length === 1 ? 'partij' : 'partijen'}</span></summary>
     <div class="plroles">
       <div class="row plmyroles"><span class="small plk" data-tip="Alleen je vaste rollen tellen mee voor de bezetting.">Vaste rollen</span>
@@ -312,6 +315,15 @@ function drawAsk() {
   const all = askDays();
   el.hidden = !all.length;
   el.innerHTML = all.length ? `${icon('open')} ${askLine(all.map(x => ({ day: x.day, what: x.parts.map(p => { const e = eventsOf(x.day, p).find(e => e.state !== 'geschrapt')!; return `${KIND_NL[e.kind]}${e.state !== 'bevestigd' ? ` (${STATE_NL[e.state].toLowerCase()})` : ''}, ${p}` }).join('; ') })))}` : '';
+}
+/** Bevestigen in sight (band leader, 20 Dec 2026): under the month, each open
+ *  voorstel or optie from today that this person may confirm, one tap each. */
+function drawConfirm() {
+  const el = document.getElementById('plConfirm');
+  if (!el) return;
+  const from = today(), open = plan.events.filter(e => e.day >= from && e.day.slice(0, 7) === month && (e.state === 'voorstel' || e.state === 'optie') && mayManage(e) && deleting?.id !== e.id);
+  el.hidden = !open.length;
+  el.innerHTML = open.length ? `${icon('check')} <span class="plk">Nog te bevestigen:</span> ${open.slice(0, 4).map(e => `<button class="sm pri" data-confirm-ev="${e.id}" aria-label="${esc(`${KIND_NL[e.kind]} van ${fmtDay(e.day)} bevestigen`)}" data-tip="${esc(`${KIND_NL[e.kind]} (${STATE_NL[e.state].toLowerCase()}): het gaat door`)}">Bevestigen · ${esc(fmtDay(e.day, { weekday: 'short', day: 'numeric' }).replace('.', ''))}</button>`).join('')}${open.length > 4 ? ` <span class="small">+${open.length - 4}</span>` : ''}` : '';
 }
 /** The day sheet's Volgende (UX §4ad, *Kom je?*): the next day that still
  *  needs my answer, from this month's own answers or, past it, the server's
@@ -419,7 +431,7 @@ function drawGrid() {
     <button class="dn" data-a="day" aria-label="${esc(fmtDay(d))}: ${phone ? esc(PARTS.map(p => partWords(d, p)).join('. ')) + '. Tik voor de dag en je antwoord' : 'details en plannen'}" data-tip="Details: wie kan, welke rollen missen, repetitie of optreden plannen. ${mouse() ? 'Rechtsklik of Esc sluit de dag weer.' : 'Het kruisje sluit de dag weer.'}">${+d.slice(8)}</button>
     ${PARTS.map(p => partCell(d, p)).join('')}</div>`).join('');
   markRecordingDays($('plGrid'));
-  drawAsk();
+  drawAsk(); drawConfirm();
   if (back) $('plGrid').querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
 }
 /** Arrow keys move between day parts like the grid reads: left and right a
@@ -535,7 +547,7 @@ function partHtml(day: string, part: Part) {
     <p>Over 10 seconden verwijderen we ook de agenda en aanmeldingen. Sluit je dit paneel, dan blijft alles staan.</p>
     <button class="pri" data-a="undoDel">${icon('undo')} Ongedaan maken</button></div>` : editing?.ev.id === e.id ? formHtml() : `
     <div class="plev ev-${e.kind} st-${e.state}" data-ev="${e.id}">
-      <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <a class="plpermalink" href="${afspraakPath(e.id)}" data-tip="De pagina van deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''} ${offBadge('ev', e.id)}</div>
+      <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}${e.state === 'bevestigd' && e.state_by ? ` door ${esc(e.state_by)}` : ''}</span> <a class="plpermalink" href="${afspraakPath(e.id)}" data-tip="De pagina van deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''} ${offBadge('ev', e.id)}</div>
       ${manage(e) && !decideFirst(e) ? `<div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>` : ''}
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
       ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
@@ -596,7 +608,7 @@ function formHtml() {
   const previous = e.id && plan.events.find(x=>x.id===e.id);
   return `<form class="plform" id="plForm">
     ${previous && previous.kind==='optreden' && previous.state==='bevestigd' ? `<p class="small">${icon('warn')} Wijzig je de datum, het dagdeel, de begintijd, de zaal of het soort afspraak? Dan vervallen alle taken, aanmeldingen en privélinks van dit optreden.</p>`:''}
-    <div class="seg" role="group" aria-label="Soort">${(['repetitie', 'optreden'] as const).map(k => `<button type="button" data-kind="${k}" class="${e.kind === k ? 'on' : ''}">${KIND_NL[k]}</button>`).join('')}</div>
+    <div class="seg" role="group" aria-label="Soort">${(['repetitie', 'optreden', 'studio'] as const).map(k => `<button type="button" data-kind="${k}" class="${e.kind === k ? 'on' : ''}">${KIND_NL[k]}</button>`).join('')}</div>
     ${e.id ? '' : `<div class="seg plstate" role="group" aria-label="Status">${(['voorstel', 'optie', 'bevestigd'] as const).map(k => `<button type="button" data-state="${k}" class="${(e.state ?? 'bevestigd') === k ? 'on' : ''}" data-tip="${esc(STATE_TIP[k])}">${icon(STATE_IC[k])} ${STATE_NL[k]}</button>`).join('')}</div>`}
     <div class="field-pair"><label class="small">Dagdeel <select name="part">${PARTS.map(p => `<option value="${p}"${e.part === p ? ' selected' : ''}>${PART_NL[p]}</option>`).join('')}</select></label>
       <label class="small">Begint <input type="time" name="start" value="${esc(e.start ?? '')}" data-tip="Optioneel. Zonder tijd staat het als hele dag in je agenda."></label></div>
@@ -618,8 +630,8 @@ function komEvent(d: string): Ev | undefined {
 }
 /** Who may move an event's state (store.MayManageEvent): a lid, or the invaller who planned it. */
 const mayManage = (e: Ev) => tier() === 'lid' || (tier() === 'invaller' && !!e.creator && e.creator === me());
-/** A voorstel keeps Bevestigen in the bar for whoever may confirm (band leader's decision, 19 Dec 2026). */
-const komConfirm = (e: Ev) => e.state === 'voorstel' && mayManage(e) && !editing && deleting?.id !== e.id;
+/** A voorstel or optie keeps Bevestigen in the bar for whoever may confirm, at every width (band leader's decisions, 19 and 20 Dec 2026: not behind ⋯). */
+const komConfirm = (e: Ev) => (e.state === 'voorstel' || e.state === 'optie') && mayManage(e) && !editing && deleting?.id !== e.id;
 /** Kom je? asks only a member, for an appointment that still goes ahead, from today on. */
 const komAsks = (e: Ev) => e.state !== 'geschrapt' && e.day >= today() && plan.members.some(m => m.id === me()) && !editing;
 function komHtml(e: Ev, ask: boolean) {
@@ -628,7 +640,7 @@ function komHtml(e: Ev, ask: boolean) {
   const when = [e.start || PART_NL[e.part].toLowerCase(), e.place].filter(Boolean).join(' · ');
   const n = manageItems(openDay!).filter(x => x !== '-' && x.run).length;
   return `<div class="plkom" data-part="${e.part}" data-ev="${e.id}" role="group" aria-label="${esc(ask ? `Kom je? ${what}, ${when}` : `${what}, ${when}`)}">
-    <div class="plkh"><span class="plkt">${ask ? `<b>Kom je?</b><span class="small">${esc(what)} · ${esc(when)}</span>` : `<b>${esc(what)}</b><span class="small">${esc(when)}</span>`}</span>
+    <div class="plkh"><span class="plkt">${ask ? `<b>Kom je?</b><span class="small">${esc(what)} · ${esc(when)}</span>` : `<b>${esc(what)}</b><span class="small">${esc(when)}</span>`}${e.state === 'bevestigd' && e.state_by ? `<span class="small plkby">${icon('check')} Bevestigd door ${esc(e.state_by)}</span>` : ''}</span>
       ${n ? `<button type="button" class="plkmore" data-a="manage" aria-haspopup="menu" aria-label="Meer voor deze dag: status, mensen, regelen, beheren" data-tip="Status, herinneren, invaller, bewerken: alles op één plek">${icon('dots')}</button>` : ''}</div>
     ${ask ? `<div class="plkans">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}" aria-pressed="${mine === a}"${mine === a ? ' data-tip="Nog eens tikken wist je antwoord"' : ''}>${icon(ANSWER_IC[a])} ${ANSWER_NL[a]}</button>`).join('')}</div>` : ''}
     ${ask && mine ? nextHtml(e.day) : ''}
@@ -927,6 +939,8 @@ export function initPlanner() {
     if (a === 'seen') { e.preventDefault(); unseen = []; lastSeen = nowMs(); api('POST', '/api/planner/seen', undefined, true); drawAll() }
     if (a === 'confirm' || a === 'confirmAll' || a === 'confirmMonth') confirmMine(a === 'confirmMonth');
     if (a === 'profile') openProfile();
+    const ce = t.closest<HTMLElement>('[data-confirm-ev]')?.dataset.confirmEv;
+    if (ce) { const ev = plan.events.find(x => x.id === +ce); if (ev) { (t.closest('button') as HTMLButtonElement).disabled = true; void moveEvent(ev, 'bevestigd') } return }
     const ad = t.closest<HTMLElement>('[data-askday]')?.dataset.askday;
     if (ad) { jumpToAsk(ad); return }
     const gd = t.closest<HTMLElement>('[data-goday]')?.dataset.goday;

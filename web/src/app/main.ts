@@ -49,7 +49,8 @@ import { showAfscheid } from './lineup.ts';
 import { initRehearsal } from './repetitie.ts';
 import { initAfspraak, showAfspraak } from './afspraak.ts';
 import { initSessies, makeAppointment } from './sessies.ts';
-import { eventSession, initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
+import { initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
+import { afspraakPath } from './afspraakpure.ts';
 import { initNeeds } from './needs.ts';
 import { initOverleg } from './overleg.ts';
 import { showSceneView, scenePath } from './sceneview.ts';
@@ -88,13 +89,14 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
   else if (/^\/oefenen\/?$/.test(p)) v = 'oefenen';
+  else if (/^\/opnames\/?$/.test(p) && new URLSearchParams(location.search).get('tab') === 'momenten') { history.replaceState(history.state, '', location.pathname.replace(/\/opnames\/?$/, '/agenda/geweest')); v = 'agenda' }
   else if ((m = /^\/opnames(?:\/(\d+)(\/bewerken)?)?\/?$/.exec(p))) { v = 'opnames'; id = m[1] ? +m[1] : null; edit = !!m[2] }
   else if ((m = /^\/opnames\/sessie\/(\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; batch = +m[1] }
   else if ((m = /^\/opnames\/sessie\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)(\/bewerken)?\/?$/.exec(p))) { v = 'opnames'; id = null; night = m[1]; edit = !!m[2] }
   else if ((m = /^\/opnames\/album\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; album = m[1] }
   else if (/^\/opnames\/liedje\/\d+\/?$/.test(p)) { v = 'opnames'; id = null }
-  // K27 step 2: Sessies is Opnames → Momenten now; an old link lands there.
-  else if (/^\/sessies\/?$/.test(p)) { history.replaceState(history.state, '', location.pathname.replace(/\/sessies\/?$/, '/opnames') + '?tab=momenten'); v = 'opnames'; id = null }
+  // The past evenings are Agenda → Geweest (K27): the old Sessies page and Opnames' Momenten tab land there.
+  else if (/^\/sessies\/?$/.test(p)) { history.replaceState(history.state, '', location.pathname.replace(/\/sessies\/?$/, '/agenda/geweest')); v = 'agenda' }
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
   else if ((m = /^\/afspraak\/(\d+)\/?$/.exec(p))) { v = 'afspraak'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
@@ -102,7 +104,7 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/ik(?:\/(profiel|instellingen|account|agenda|privacy|muzikantkaart|wiebetaaldwat|opnames))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'overzicht' }
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   else if (/^\/scene(?:\/.*)?$/.test(p)) v = 'scene';
-  else if (/^\/agenda\/?$/.test(p)) v = 'agenda';
+  else if (/^\/agenda(\/geweest)?\/?$/.test(p)) v = 'agenda';
   else if (/^\/afscheid\/?$/.test(p)) v = 'afscheid';
   else if (/^\/beheer\/?$/.test(p)) v = 'beheer';
   else if (/^\/aanvragen\/?$/.test(p)) v = 'aanvragen';
@@ -122,19 +124,12 @@ async function route(following?:()=>boolean) {
       const keep = v === 'agenda' && new URLSearchParams(location.search).has('event');
       history.replaceState(null, '', '/' + v + (keep ? location.search : '')); id = null; batch = 0; edit = false }
   }
-  if (v === 'repetitie' && !gated()) {
-    const current=location.href;
-    const dest=await eventSession(id!);
-    if (location.href!==current || (following&&!following())) return;
-    if(dest){
-      v='opnames'; night=dest.key; id=null; resolvedEvent=dest.ev;
-      history.replaceState(history.state,'','/opnames/sessie/'+night+'?deel='+dest.section);
-    }else if(navigator.onLine){
-      v='gone'; goneKind='rehearsal'; id=null; // the address stays: the gone page says what was asked
-    }else{
-      toast('Deze afspraak is zonder verbinding niet te openen.');
-      v='planner'; id=null; history.replaceState(history.state,'','/planner');
-    }
+  // A rehearsal's old address opens its page (K47); a past part (costs, Gespeeld, notes) on Erna (K27).
+  if (v === 'repetitie') {
+    const deel = new URLSearchParams(location.search).get('deel') ?? '';
+    const erna = ['kosten', 'gespeeld', 'notities', 'opnames'].includes(deel);
+    history.replaceState(history.state, '', afspraakPath(id!, erna ? 'erna' : undefined) + (deel === 'kosten' || deel === 'gespeeld' ? '#afronden' : ''));
+    v = 'afspraak';
   }
   if (landing()) { // signed out at /: the landing page, not the app
     for (const el of [...Object.values(VIEWS), 'vSkel']) $(el).classList.remove('active');

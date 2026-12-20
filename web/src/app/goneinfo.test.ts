@@ -9,7 +9,7 @@ test('every object kind names what was asked, gives one reason and its list', ()
     const c = goneCopy(k);
     assert.match(c.title, /kun je niet openen$/, k);
     assert.match(c.line, /bestaat niet \(meer\), of je kunt (het|hem) niet zien\./, k);
-    assert.match(c.back, /^\/[a-z]+$/, k);
+    assert.match(c.back, /^(\/[a-z]+)+$/, k);
     assert.match(c.backLabel, /^Naar /, k);
   }
   assert.equal(goneCopy('setlist').back, '/setlijsten');

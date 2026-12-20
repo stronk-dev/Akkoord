@@ -50,8 +50,8 @@ func (q playedReq) played() (store.Played, string) {
 	if !validDay(q.Day) {
 		return store.Played{}, "bad day"
 	}
-	if q.Kind != "optreden" && q.Kind != "repetitie" {
-		return store.Played{}, "kind must be optreden or repetitie"
+	if q.Kind != "optreden" && q.Kind != "repetitie" && q.Kind != "studio" {
+		return store.Played{}, "kind must be optreden, repetitie or studio"
 	}
 	if utf8.RuneCountInString(q.Note) > 1000 {
 		return store.Played{}, "note too long"

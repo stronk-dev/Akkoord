@@ -436,13 +436,18 @@ async function fixture() {
   sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, size, received, state, visibility, ext, mime, kind, origin, duration)
     VALUES (${ws}, ${id('Jules')}, 'Riffje', '${day(-1)}', 1000, 1000, 'draft', 'private', 'mp3', 'audio/mpeg', 'home', 'idee', 20)`);
   const idea = +sql(`SELECT id FROM recordings WHERE name='Riffje' AND workspace_id=${ws} LIMIT 1`) || 0;
+  // K27: a studio day is an appointment (20 Dec): last week's, with a mix and a stem of Zomerregen shared with the band.
+  const studio = await must(S, 'POST', '/api/planner/events', { day: day(-12), part: 'middag', kind: 'studio', state: 'bevestigd', place: 'Studio Noord' });
+  for (const [name, kind, label] of [['Zomerregen mix 1', 'session', ''], ['Zomerregen bas', 'stem', 'bas']])
+    sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, event_id, size, received, state, visibility, ext, mime, kind, origin, duration, song_id, stem_label)
+      VALUES (${ws}, ${id('Sanne')}, '${name}', '${day(-12)}', 'middag', ${studio.id}, 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', '${kind}', 'studio', 180, ${demo.ids.zomerregen}, '${label}')`);
   // One take is for the aanhang, so "is there anything new to hear?" has an answer for Joris.
   if (take) await must(S, 'PUT', `/api/recordings/${take}/aanhang`, { on: true });
   const joris = ((await call(people.Joris, 'GET', '/api/recordings')).j ?? []).map(r => r.id);
   check(!!take && joris.includes(take), 'fixture: a take of Zomerregen is shared with the aanhang', { take, joris });
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
   const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
-  return { demo, slug, lesbrief, code, ws, bo, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, sheetShown };
+  return { demo, slug, lesbrief, code, ws, bo, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, studio: studio.id, sheetShown };
 }
 
 // ---------------------------------------------------------------------------

@@ -51,3 +51,11 @@ test('the agenda heading follows the phase', () => {
   assert.equal(agendaTitle('voor'), 'Programma');
   assert.match(agendaTitle('dag'), /nu bezig/);
 });
+
+test('a studio day is planned like a rehearsal and afterwards shows its mixes and stems (K27)', () => {
+  assert.deepEqual(blocksFor('studio', 'voor'), ['kom', 'agenda', 'set', 'overleg']);
+  const b = blocksFor('studio', 'erna');
+  assert.deepEqual(b.slice(0, 3), ['strook', 'studio', 'takes']);
+  assert.equal(b.filter(x => x === 'afronden').length, 1);
+  assert.ok(!blocksFor('repetitie', 'erna').includes('studio'));
+});

@@ -47,7 +47,7 @@ let accepting = 0;
 const lid = () => tier() === 'lid';
 const name = (id: number) => id === 0 ? 'De pot' : pot?.names[String(id)] ?? (id < 0 ? 'iemand anders' : 'oud lid');
 const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
-const evName = (e: Ev) => `${fmtDay(e.day)} · ${e.kind === 'optreden' ? 'Optreden' : 'Repetitie'}${e.place ? ' ' + e.place : ''}`;
+const evName = (e: Ev) => `${fmtDay(e.day)} · ${e.kind === 'optreden' ? 'Optreden' : e.kind === 'studio' ? 'Studiodag' : 'Repetitie'}${e.place ? ' ' + e.place : ''}`;
 
 /** Draw the pot into el (the Band view's Pot tab). */
 export async function showPot(el: HTMLElement) {

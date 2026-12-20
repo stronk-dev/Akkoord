@@ -54,14 +54,14 @@ try {
       await A.type('#vAfspraak #rTopic', 'Tweede couplet');
       await A.ev(`document.getElementById('rTopicF').requestSubmit()`);
       check(await A.until(`const a=await (await fetch('/api/agenda/${reh.id}')).json();return a.items.some(i=>i.topic==='Tweede couplet')`), 'a topic added on the page is on the rehearsal agenda');
+      // K27 (20 Dec): the night page is only its recordings; an old plan link opens this page.
       await B.go(`/opnames/sessie/n${reh.day}_avond_${reh.id}?deel=plan`);
-      check(await B.until(`return [...document.querySelectorAll('#vRec #vReh .ritem')].some(r=>r.textContent.includes('Tweede couplet'))`), 'the session plan under Opnames shows the same agenda');
-      check(await B.until(`return !!document.querySelector('#rnSession a[href$="/afspraak/${reh.id}"]')`), 'the session plan links to the appointment page');
+      check(await B.until(`return location.pathname.endsWith('/afspraak/${reh.id}')&&[...document.querySelectorAll('#vAfspraak #vReh .ritem')].some(r=>r.textContent.includes('Tweede couplet'))`), 'an old session-plan link opens the page with the same agenda');
       // Back on the page after the session: the agenda mounts again.
       await B.go(`/afspraak/${reh.id}`);
       check(await B.until(`return [...document.querySelectorAll('#vAfspraak #vReh .ritem')].some(r=>r.textContent.includes('Tweede couplet'))`), 'B: the agenda on the page');
       await B.go(`/opnames/sessie/n${reh.day}_avond_${reh.id}?deel=plan`);
-      check(await B.until(`return !!document.querySelector('#vRec #vReh .ritem')`), 'and back under Opnames the agenda is there again');
+      check(await B.until(`return location.pathname.endsWith('/afspraak/${reh.id}')&&!!document.querySelector('#vAfspraak #vReh .ritem')`), 'and again: the agenda is there');
     }
     // The phases.
     await A.go(`/afspraak/${reh.id}`);
@@ -99,6 +99,87 @@ try {
   await A.until(`return !!document.querySelector('#vAfspraak [data-b=overleg] [data-topic]')`);
   await A.click('#vAfspraak [data-b=overleg] [data-topic]');
   check(await A.until(`return !!document.querySelector('#inspB .tknew')`), 'Nieuw onderwerp opens tied to the date');
+  // ----- K27 (20 Dec): a studio day is a third kind, planned like a rehearsal -----
+  const studio = (await api(A, 'POST', '/api/planner/events', { day: day(6), part: 'middag', kind: 'studio', state: 'bevestigd', start: '11:00', place: 'Studio Noord', setlist: set })).j;
+  check(studio?.kind === 'studio', 'a studio day is an appointment', studio);
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await A.size(w, h);
+    await A.go(`/afspraak/${studio.id}`);
+    check(await A.until(`const v=document.getElementById('vAfspraak');return v.querySelector('.afkind')?.textContent.includes('Studiodag')&&!!v.querySelector('[data-b=kom] [data-ans=kan]')&&!!v.querySelector('[data-b=agenda] .rAgendaHead')&&!!v.querySelector('[data-b=set]')&&!v.querySelector('[data-b=needs]')`), `studio day, Vóór: Kom je?, the programme and the set (${w})`);
+    await shot(A, `studio-voor-${w}`);
+    await A.click('#vAfspraak [data-fase=erna]');
+    check(await A.until(`return !!document.querySelector('#vAfspraak [data-b=studio] h3')&&document.querySelector('#vAfspraak [data-b=studio]').textContent.includes('Studiodag')`), `studio day, Erna: the studio card (${w})`);
+  }
+  await A.size(1440, 900);
+  await A.go(`/planner/${day(6).slice(0, 7)}`);
+  await A.click(`.pday[data-day="${day(6)}"] .dn`);
+  check(await A.until(`return !!document.querySelector('#inspB .plev.ev-studio')&&document.querySelector('#inspB').textContent.includes('Studiodag')`), 'the day sheet names the Studiodag');
+  await A.click('#inspB [data-a=plan]');
+  check(await A.until(`return !!document.querySelector('#plForm [data-kind=studio]')`), 'Plannen offers Studiodag next to Repetitie and Optreden');
+  await A.ev(`document.querySelector('#plForm [data-a=cancel]')?.click()`);
+
+  // ----- K27 journey C: Gespeeld without a recording, "Zoals de setlijst" in one tap -----
+  const setPast = (await api(A, 'POST', '/api/planner/events', { day: day(-4), part: 'avond', kind: 'repetitie', state: 'bevestigd', place: 'Oefenruimte Zuid', setlist: set })).j;
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h);
+    await A.go(`/afspraak/${setPast.id}?fase=erna`);
+    if (w === 390) {
+      check(await A.until(`return !!document.querySelector('#vAfspraak #rnPlayed [data-a=asset]')`), 'Afronden offers Zoals de setlijst while nothing is logged (390)');
+      await shot(A, 'zoals-setlijst-390');
+      await A.click('#vAfspraak #rnPlayed [data-a=asset]');
+      check(await A.until(`return document.querySelector('#vAfspraak #rnPlayed a[href$="/liedjes/${song}"]')?.textContent==='Zomerregen'`), 'one tap: the set is logged as played');
+      const log = (await api(A, 'GET', `/api/played?event=${setPast.id}`)).j;
+      check(log?.[0]?.items?.length === 1 && log[0].items[0].song === song, 'the played log holds the set', log);
+    } else check(await A.until(`return !document.querySelector('#vAfspraak #rnPlayed [data-a=asset]')&&!!document.querySelector('#vAfspraak #rnPlayed a')`), 'once logged, Zoals de setlijst is gone (1440)');
+  }
+
+  // ----- Bevestigen and Klopt nog in sight (band leader, 20 Dec 2026) -----
+  const prop = (await api(A, 'POST', '/api/planner/events', { day: day(8), part: 'avond', kind: 'repetitie', state: 'voorstel', place: 'Zaal West' })).j;
+  const opt = (await api(A, 'POST', '/api/planner/events', { day: day(9), part: 'avond', kind: 'repetitie', state: 'optie', place: 'Zaal Oost' })).j;
+  check(prop?.state === 'voorstel' && opt?.state === 'optie', 'setup: a voorstel and an optie', { prop, opt });
+  // Pim's own answers, to re-confirm.
+  await api(B, 'PUT', '/api/planner/availability', { day: reh.day, part: 'avond', answer: 'kan' });
+  await api(B, 'PUT', '/api/planner/availability', { day: day(8), part: 'avond', answer: 'misschien' });
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h); await B.size(w, h);
+    await A.go('/agenda');
+    const row = id => `#agList [data-gig="${id}"]`;
+    check(await A.until(`return !!document.querySelector('${row(prop.id)} .agconf[data-confirm="${prop.id}"]')&&!!document.querySelector('${row(opt.id)} .agconf[data-confirm="${opt.id}"]')`), `Komend: Bevestigen on each open date, outside any menu (${w})`);
+    check(await A.ev(`const b=document.querySelector('${row(prop.id)} .agconf'),r=b.getBoundingClientRect();return r.width>0&&r.height>=40&&r.right<=innerWidth+1&&!b.closest('.pop')`), `Komend: the button is a real target (${w})`);
+    await shot(A, `komend-bevestigen-${w}`);
+    await B.go('/agenda');
+    check(await B.until(`return !!document.querySelector('#agStill [data-still-all]')&&!!document.querySelector('${row(reh.id)} [data-still]')`), `Komend: Alles klopt nog on top and Klopt nog on an answered row (${w})`);
+    await shot(B, `komend-kloptnog-${w}`);
+  }
+  // One tap confirms; the row then says who did.
+  await A.size(390, 844);
+  await A.go('/agenda');
+  await A.until(`return !!document.querySelector('#agList .agconf[data-confirm="${prop.id}"]')`);
+  await A.click(`#agList .agconf[data-confirm="${prop.id}"]`);
+  check(await A.until(`const e=(await (await fetch('/api/planner/events/${prop.id}')).json());return e.state==='bevestigd'&&e.state_by==='Anna'`), 'one tap on Komend: the date is confirmed, by Anna');
+  check(await A.until(`return document.querySelector('#agList [data-gig="${prop.id}"] .agok')?.textContent.includes('Bevestigd door Anna')`), 'the row says Bevestigd door Anna');
+  // Maand on the desk: Nog te bevestigen, one tap each; the day sheet shows Bevestigen for an optie too, on a phone.
+  await A.size(1440, 900);
+  await A.go(`/planner/${opt.day.slice(0, 7)}`);
+  check(await A.until(`return !!document.querySelector('#plConfirm:not([hidden]) [data-confirm-ev="${opt.id}"]')`), 'Maand: Nog te bevestigen with the optie, in sight');
+  await shot(A, 'maand-bevestigen-1440');
+  await A.size(390, 844);
+  await A.go(`/planner/${opt.day.slice(0, 7)}?event=${opt.id}`);
+  await A.click(`.pday[data-day="${opt.day}"] .dn`);
+  check(await A.until(`const b=document.querySelector('#inspB .plkom .plkconf[data-id="${opt.id}"]');return !!b&&b.getBoundingClientRect().height>=40`), 'phone day sheet: Bevestigen of an optie in the bar, not behind ⋯');
+  await A.click(`#inspB .plkom .plkconf[data-id="${opt.id}"]`);
+  check(await A.until(`return !!document.querySelector('#inspB .plkom .plkby')&&document.querySelector('#inspB .plkom').textContent.includes('Bevestigd door Anna')`), 'the day sheet then says Bevestigd door Anna');
+  // Klopt nog re-confirms without telling the band about a change; Alles klopt nog does all at once.
+  await B.size(390, 844);
+  await B.go('/agenda');
+  await B.until(`return !!document.querySelector('#agList [data-gig="${reh.id}"] [data-still]')`);
+  const before = (await api(B, 'GET', `/api/planner?from=${reh.day}&to=${reh.day}`)).j.availability.find(a => a.day === reh.day && a.answer === 'kan');
+  await sleep(1100);
+  await B.click(`#agList [data-gig="${reh.id}"] [data-still]`);
+  check(await B.until(`const a=(await (await fetch('/api/planner?from=${reh.day}&to=${reh.day}')).json()).availability.find(a=>a.day==='${reh.day}'&&a.answer==='kan');return a&&a.confirmed_at>${before?.confirmed_at ?? 0}`), 'Klopt nog: the same answer, confirmed again');
+  await B.click('#agStill [data-still-all]');
+  check(await B.until(`return !!document.querySelector('#agStill')&&document.querySelector('#agStill').textContent.includes('recent bevestigd')`), 'Alles klopt nog: every answer confirmed, the line calm');
+
   // A missing appointment says so.
   await A.go('/afspraak/999999');
   check(await A.until(`return document.getElementById('vAfspraak').textContent.includes('bestaat niet')`), 'an unknown appointment says it does not exist');

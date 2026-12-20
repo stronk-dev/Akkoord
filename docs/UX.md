@@ -76,7 +76,8 @@ Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid
 `leider-lead-section` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
 and at a glance `leider-who-sees` (`none`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-carry`,
-`lid-lately`, `lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`. The whole
+`lid-lately`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-idea-to-song`, `lid-fix-cut`, `lid-studio-plan`, `lid-studio-mixes`,
+`lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`. The whole
 loop at a glance (Vandaag → Muziek maken, §4ao): `lid-loop-next`,
 `inv-loop-next`, `new-loop`.
 
@@ -123,7 +124,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `leider-until`, `lid-next`, `lid-answer`, `lid-day-who`, `lid-which`, `inv-answer`,
 `inv-which`, `inv-plan`, `inv-own-edit`, `leider-who-open`, `lid-date-page`, `leider-date-prep`,
 `inv-which`, `inv-begin-answer`, `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`,
-`leider-remind`, `leider-confirm`, `lid-plan`, `lid-gear`, `lid-bring`,
+`leider-remind`, `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-wie-speelt`, `leider-date-lineup`, `lid-plan`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
 `leider-findsub`, `leider-podiumplan`, `inv-podiumplan`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`,
 `inv-fee`, `lid-wbw-add`, `lid-balance`, `lid-stats`, `lid-kroniek`,
@@ -6606,7 +6607,7 @@ both widths.
 
 ## 4ar. Opnames per liedje: origin, growth line and Knip aanpassen (K27 step 1, 20 Dec 2026)
 
-A recording is not always a rehearsal. A band hears a gig, a studio day, a phone idea, a practice at home, a lesson and the original. Musicians look a take up by its song ("that good Zoutwater from October"), not by the night it came from. The night stays the source of a recording, so it keeps its own tab.
+A recording is not always a rehearsal. A band hears a gig, a studio day, a phone idea, a practice at home, a lesson and the original. Musicians look a take up by its song ("that good Zoutwater from October"), not by the night it came from. The night stays the source of a recording; since 20 Dec its list lives in Agenda → Geweest (§4as).
 
 **Personas and moments**
 
@@ -6619,10 +6620,10 @@ A recording is not always a rehearsal. A band hears a gig, a studio day, a phone
 **Where things are**
 
 - *Origin.* Every recording says what it is: avond (repetitie, optreden, jam, soundcheck), studio, idee, thuis, les or referentie (the original). Toevoegen asks "Wat is het?" first. Instrumentaal, karaoke and losse partijen sit under *Iets anders*. A take shares its source's origin. A les stays personal: the server refuses to share it with the band. *Master* is a flag a member sets from a take's ⋯ on something the band already hears.
-- *Opnames opens on Liedjes.* On top is *Nog zonder liedje*: ideas and takes without a song. Each has *Bij een liedje* (pick the song) and, for a member's own idea, *Voorstellen*. Voorstellen makes the idea a Suggestie, puts the recording under it and opens a proposal in Overleg (Kiezen, step 1 of the loop). Below that, each song is a row with its growth line: one dot per take over time. The shape is the origin (square optreden, diamond studio, ring idee or thuis, star referentie, tick les, dot avond). The size is the rating. A flag marks the master, a small dot marks what is new. One search covers both tabs. A month in it ("zomerregen okt") marks that month's dots and points at the best-rated one.
+- *Opnames opens on Liedjes.* On top is *Nog zonder liedje*: ideas and takes without a song. Each has *Bij een liedje* (pick the song) and, for a member's own idea, *Voorstellen*. Voorstellen makes the idea a Suggestie, puts the recording under it and opens a proposal in Overleg (Kiezen, step 1 of the loop). Below that, each song is a row with its growth line: one dot per take over time. The shape is the origin (square optreden, diamond studio, ring idee or thuis, star referentie, tick les, dot avond). The size is the rating. A flag marks the master, a small dot marks what is new. A month in the search ("zomerregen okt") marks that month's dots and points at the best-rated one.
 - *The song's panel* (`/opnames/liedje/{id}`) is the takes panel of the song page (Bronnen → Luisteren), built once (`songRecordings`). Its big growth line sits on top. A dot opens a tip with *Spelen*, *Meespelen* (the song page's play-along with that take), *Naar de herkomst* (the night page, the publisher's group highlighted and the take chosen) and *A/B*. Each take line has ⋯ with *Knip aanpassen*, Meespelen, Naar de herkomst and Als master.
 - *Knip aanpassen* opens the source zoomed in on that take, with the neighbouring takes as limits. It has two big grips (30 × 56 px, or 24 × 46 px with a mouse), ±1 s per edge, *Naar stilte*, *Overgang* (play two seconds around an edge) and *Klaar*. Klaar moves only that chapter's edges in the source, as a new source revision, and republishes only that take. Its id, conversation, ratings and favourites stay, and timed comments move with the start. Only the uploader cuts. Anyone else is told whom to ask and can leave them a comment.
-- *Momenten* is the second tab: the nights by row, the former Sessies view, own sources included. Raster, Groeperen and the Sessies filter are gone, and so is the search on the Sessies page. Since step 2 (§4aq) it replaces the Sessies page.
+- *No second tab.* Opnames is per song only (band leader's decision, 20 Dec 2026). The past evenings, recorded or not, are in Agenda → Geweest (§4as); `?tab=momenten` lands there.
 - *Toevoegen* lives in Opnames. *Opnemen* opens the same recorder from Vandaag → Snel, from tonight's row in the Planner and from the night page.
 
 **Tap budgets** (reach journeys; at 1440 and 390)
@@ -6634,9 +6635,9 @@ A recording is not always a rehearsal. A band hears a gig, a studio day, a phone
 | Sanne: a cut 20 s early (`lid-fix-cut`) | Opnames → the song → ⋯ → Knip aanpassen → drag the end grip (or +1 s) → Klaar | 5 plus the drag |
 | Jules: what is new (`lid-new-take`) | Opnames → the song with a new dot → play | 3 |
 
-## 4as. Momenten and the avondstrook; Sessies goes (K27 step 2, 20 Dec 2026)
+## 4as. Agenda → Geweest and the avondstrook; Sessies goes (K27 step 2, 20 Dec 2026)
 
-A band remembers an evening by what it played in it ("after the break we did Zoutwater three times"), not by a file. Every past evening is a moment, also one nobody recorded. The future stays in the Planner.
+A band remembers an evening by what it played in it ("after the break we did Zoutwater three times"), not by a file. A past rehearsal, gig or jam is an appointment, with or without a recording, so the list of past evenings lives in the Agenda, next to what is coming (band leader's decision, 20 Dec 2026, after the journeys study). A band that never records finds its past there in two taps.
 
 **Personas and moments**
 
@@ -6644,14 +6645,21 @@ A band remembers an evening by what it played in it ("after the break we did Zou
 - *Noor* (leader, at her desk) wraps the evening up: takes rated, what was played, the costs.
 - *Sanne* (records with her phone; the mixer also recorded) wants both recordings of one evening side by side.
 - *Bram* (bass) had a jam with the drummer that was never in the Planner and wants it logged.
+- *A band that never records* (the drummer on the bus) wants to know what they played and paid last time.
+- *Kwartet Noord* (records everything multitrack) books a studio day: who comes, the costs, an invaller, and afterwards the stems and mixes.
 
 **Where things are**
 
-- *Momenten* (Opnames, second tab; `/sessies` lands here): newest first, under a month heading. An evening with a recording is a night row; its header carries a small strip of its takes and *De avond*, and a tap on its name opens the date page (K47) on *Erna*. *Bekijken* still opens the night page with the whole recording. An evening without a recording is a thin row ("geen opname · 2 liedjes gespeeld · kosten verrekend") that opens the same page. Ideas and loose recordings keep their own group with a bulb. *Avond vastleggen* logs an evening the planner did not have (a jam) and opens its page.
+- *Agenda → Geweest* (`/agenda/geweest`, a tab next to Komend and Maand at every width; `/sessies` and `/opnames?tab=momenten` land here): every past evening newest first, under a month heading, in the Sessies timeline row (faces of who said *kan*, songs played as chips, a small wave when recorded). Each row says what was captured: "2 liedjes gespeeld · 1 opname · 3 foto’s · Kosten verrekend", or *Niets vastgelegd*. Every evening is a normal row, also one without a recording, and opens its date page (K47) on *Erna*. A recording without an appointment is a *Losse opname* row with *Afspraak van maken*. Search, Filters (liedje, plek, wie zei kan) and *Open punten* work there. *Avond vastleggen* sits on top (and stays in Vandaag → Snel): it logs an evening the planner did not have (a jam) and opens its page. An invaller sees only her own dates (the index is per viewer).
+- *The night page* (`/opnames/sessie/{key}`) is only *Alle opnames van de avond*: the recordings of that evening, with *De avond* back to Erna. Its plan, notes, Gespeeld and costs are on the date page; old `?deel=` links go there.
+- *Vorige keer*, `/repetitie/{id}`, *Wie betaalde wat* and a song's *Alle keren* open the date page on Erna (costs and Gespeeld at `#afronden`).
+- *A studio day is an appointment*, a third kind next to Repetitie and Optreden (Plannen → *Studiodag*). It is planned like a rehearsal: Kom je?, its programme, the set, the line-up and an invaller; no Wat we nodig hebben. Afterwards Erna shows the *studio card*: that day's mixes and stems (its own and those with origin studio of that date), each with play and its page, and "N liedjes · N mixen · N stems". Ideas and home demos are no appointment: they stay in Opnames → *Nog zonder liedje*.
+- *Gespeeld without a recording*: Afronden on Erna offers *Zoals de setlijst* while nothing is logged and the date has a set, one tap that logs the set as played. *Gespeeld bijwerken* then takes out what was skipped; the inspector offers the same button on top of the set's songs.
+- *Spoor, Terugluisteren*: for a band without recordings the station opens the last evening's Erna ("Vorige keer: de repetitie van do 17 dec · wat er gespeeld is") with *Alle avonden in Geweest*, instead of "Nog geen opnames".
 - *The avondstrook* (top of *Erna*): the evening as a strip. Songs are blocks in their song colour with the name in them, talk is grey hatched with "praten N min", a recorder MARK is a tick, a comment a dot, a photo a pin. A second recording of the evening is a second lane, labelled. A tap on a block plays that take (or the source from there) and the play head runs over the strip. At 390 the strip runs vertically, like Spoor: a time axis on the left, blocks at least 44 px high, long talk squeezed to a small wave, and section chips by the block when the take is aligned. What a member may not open shows only as the published takes (the server builds the lanes per viewer, `GET /api/recordings/strook`).
 - *One Afronden* (Erna, under the takes): the checklist, then Gespeeld and the evening's costs right there. The night page has no Afronden tab or list any more; its tabs are Repetitie, Opnames and *De avond*. Old `?deel=gespeeld` and `?deel=kosten` links open Erna. Vandaag's reminder links there too.
 - *Adding a recording has three places*: **Toevoegen** in Opnames (with "Wat is het?"), **Opnemen** on the date page, and Ik → Mijn opnames for what is personal. The night page, the date page and the Planner's day link all say *Toevoegen* and open the first, with the day and event filled in.
-- *Sessies* is gone from the rail, Meer and the views. `/sessies` redirects to Momenten.
+- *Sessies* is gone from the rail, Meer and the views. `/sessies` redirects to Agenda → Geweest.
 - *Direct ways in* (the evening opens where the member already is, its strip with the take marked, so one more tap plays it): Vandaag's *Nieuw om te horen* reads *Nieuw: de avond van do 17 dec* and opens the evening's page; a takes notice (and its push) and an old publish link open it too; a take's *Naar de herkomst* on the song page opens its block in the strip. Vandaag → Snel has *Avond vastleggen*.
 - *Section chips* show on a phone by the block, and on a wide strip inside a block that has the room; a tap on one plays that take from the section.
 
@@ -6661,8 +6669,24 @@ A band remembers an evening by what it played in it ("after the break we did Zou
 |---|---|---|
 | Jules: one song of Thursday (`lid-evening-strip`) | Vandaag → *Nieuw: de avond van do* → the block (plays) | 2 |
 | Noor: what is left (`lid-wrapup-check`) | Vandaag → *Nieuw: de avond van do* (or *Afronden*) → Afronden open on Erna | 1 |
-| Noor: what did we do lately (`lid-lately`) | Opnames → Momenten | 2 at 1440, 3 at 390 |
-| Bram: log a jam (`lid-record`) | Vandaag → Snel → Avond vastleggen → Opslaan | 3 (the form opens in 2) |
+| Noor: what did we do lately (`lid-lately`) | Agenda (Planner on the desk) → Geweest | 2 |
+| A band that never records: last time (`stil-past`) | Agenda → Geweest: the row with Gespeeld and costs | 2 |
+| Bram: log a jam (`lid-record`) | Vandaag → Snel → Avond vastleggen → Opslaan; or Agenda → Geweest → Avond vastleggen | 3 (the form opens in 2) |
+| Kwartet Noord: plan a studio day (`lid-studio-plan`) | Maand → the day → Plannen → Studiodag | 4 at 1440, 5 at 390 |
+| Kwartet Noord: the mixes (`lid-studio-mixes`) | Agenda → Geweest → the studio day → play on the studio card | 4 |
+
+## 4at. Bevestigen and Klopt nog in sight (20 Dec 2026)
+
+Two different confirms, two words. *Bevestigen* is the leader saying a proposed date goes ahead (a voorstel or optie becomes bevestigd). *Klopt nog* is a member saying "what I answered weeks ago still holds": the same answer again, which re-confirms it without telling the band about a change. An answer not re-confirmed for six weeks counts less (an old *kan* as *misschien*), so it must be easy before it goes stale (band leader, 20 Dec 2026: "niet verstoppen").
+
+- *Komend*: on top, always, "Je antwoorden: 6 komende datums, 3 al lang niet bevestigd · **Alles klopt nog**" (calm when everything is recent). Each row you answered says "Jij: kan · 7 weken geleden" with **Klopt nog**. An open date has **Bevestigen** for whoever may manage it (a lid, or the invaller who planned it); a confirmed one says *Bevestigd door Noor* (who moved it there, `events.state_by`).
+- *Maand*: under the month, "Nog te bevestigen: **Bevestigen · za 26**", one button per open date in view. The day sheet says *Bevestigd door …* by the state.
+- *The day sheet* keeps Bevestigen in the Kom je? bar for a voorstel and an optie at every width; on the desk the decision block on top carries it. It is no longer only behind ⋯ on a phone (was `planner.ts:622`, `:656`).
+
+| Moment | Path | Taps |
+|---|---|---|
+| Noor: confirm a proposed date (`leider-confirm-date`) | Agenda → Komend: Bevestigen (phone); Planner → Nog te bevestigen (desk) | 2 |
+| Jules: my old answers still hold (`lid-still-right`) | Agenda → Alles klopt nog | 2 at 390, 3 at 1440 (Planner → Komend) |
 
 ## 4ao. Muziek maken on Vandaag: the band's loop as a line (U96, built 20 Dec 2026)
 

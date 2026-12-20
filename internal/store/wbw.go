@@ -274,6 +274,8 @@ func WbwEventLabel(e SceneEvent) string {
 		kind = "Open repetitie"
 	case e.PlanKind == "repetitie":
 		kind = "Repetitie"
+	case e.PlanKind == "studio":
+		kind = "Studiodag"
 	}
 	return fmt.Sprintf("%s · %s · %s", dayNL(e.Day), kind, e.BandName)
 }

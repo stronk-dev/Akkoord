@@ -113,6 +113,13 @@ func Migrate(ctx context.Context, conn *sql.DB) error {
 	return migrateTo(ctx, conn, 0)
 }
 
+// MigrateTo applies the migrations up to version upto only. Tests that replay
+// one migration on a database rewound to before it use it, so later
+// migrations (which need not be repeatable) are not applied twice.
+func MigrateTo(ctx context.Context, conn *sql.DB, upto int) error {
+	return migrateTo(ctx, conn, upto)
+}
+
 // migrateTo migrates up to version upto (0: the latest).
 func migrateTo(ctx context.Context, conn *sql.DB, upto int) error {
 	ms, err := migrations()
@@ -302,6 +309,15 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"recordings", "workspace_id  INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE", "workspace_id  INTEGER REFERENCES workspaces(id) ON DELETE CASCADE"},
 			{"media", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE", "workspace_id INTEGER REFERENCES workspaces(id) ON DELETE CASCADE"},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_event_studio.sql") {
+		// A studio day is a third kind of appointment (K27).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"events", `'repetitie', 'optreden')`, `'repetitie', 'optreden', 'studio')`},
+			{"played", `'optreden', 'repetitie')`, `'optreden', 'repetitie', 'studio')`},
 		}); err != nil {
 			return err
 		}

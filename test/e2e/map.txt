@@ -1361,3 +1361,16 @@ internal/server/songs.go         kiezen
 internal/store/songs.go          kiezen
 internal/store/conversations.go  kiezen
 test/e2e/kiezen.mjs              kiezen
+
+# K27 (20 Dec): Agenda → Geweest, a studio day as an appointment, Gespeeld zoals de setlijst,
+# Bevestigen and Klopt nog in sight on Komend and Maand
+internal/db/migrations/0137_event_studio.sql afspraak sessies tracks played reach
+web/src/app/sessies.ts           sessies followset afspraak reach
+web/src/app/tiers.ts             afspraak sessies phonebar reach
+web/src/app/planner.ts           afspraak
+web/src/app/played.ts            afspraak played
+web/src/app/sessionpage.ts       sessionpage nightpage sessies afspraak
+web/src/app/goneinfo.ts          gone
+internal/store/prep.go           reach
+internal/server/startloop.go     reach
+internal/store/planner.go        afspraak

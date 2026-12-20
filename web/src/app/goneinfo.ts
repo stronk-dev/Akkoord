@@ -15,7 +15,7 @@ const NOUNS: Record<Exclude<GoneKind, 'page'>, Noun> = {
   setlist:   { the: 'Deze setlijst',  it: 'hem', list: '/setlijsten', back: 'Naar Setlijsten' },
   event:     { the: 'Deze afspraak',  it: 'hem', list: '/planner',    back: 'Naar de planner' },
   rehearsal: { the: 'Deze repetitie', it: 'hem', list: '/planner',    back: 'Naar de planner' },
-  session:   { the: 'Deze sessie',    it: 'hem', list: '/sessies',    back: 'Naar Sessies' },
+  session:   { the: 'Deze avond',     it: 'hem', list: '/agenda/geweest', back: 'Naar Geweest' },
   recording: { the: 'Deze opname',    it: 'hem', list: '/opnames',    back: 'Naar Opnames' },
   conv:      { the: 'Dit gesprek',    it: 'het', list: '/overleg',    back: 'Naar Overleg' },
   space:     { the: 'Deze ruimte',    it: 'hem', list: '/overleg',    back: 'Naar Overleg' },
