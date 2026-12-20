@@ -363,6 +363,7 @@ async function fixture() {
   await olaf.go('/');
   check((await call(olaf, 'GET', '/api/me')).j?.tier === 'geen', 'fixture: Olaf is in no band');
   admin('grant', '-account', olafAcct);
+  await olaf.send('Page.navigate', { url: 'about:blank' }); // an idle tab until his lane, last (the runner's memory)
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht', audience: 'iedereen' });
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
   // What waits for Noor (the operator's moments): a founder's band request and a member's report.
@@ -528,7 +529,8 @@ try {
       else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length && !busy.length, `${j.id} (${who}, ${j.moment}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, why);
     }
   };
-  const queue = [...lanes];
+  // Olaf's lane runs last: his tab stays blank meanwhile, so the slot's memory peak does not grow (J61).
+  const queue = [...lanes].sort((a, b) => (a[0] === 'beheerzonderband') - (b[0] === 'beheerzonderband'));
   await Promise.all([0, 1, 2].map(async () => { while (queue.length) await work(queue.shift()) }));
   report.journeys.sort((a, b) => journeys.findIndex(j => j.id === a.id) - journeys.findIndex(j => j.id === b.id));
   report.pageErrors = errors.splice(0);
