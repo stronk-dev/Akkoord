@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The signed-out page leads with a rehearsal workflow. Its optional examples open from the band week and compare states using native buttons in all four languages.
 - One pitch owner for both players. Set entries override the personal key for chart and audio, stage changes apply to both, and individual songs use the saved song view. Old device-local per-recording key offsets are ignored.
 - Recurring jams (migration `0147_event_series`). The Scene host form creates separate planner events and signups on a monthly ordinal weekday in a single save.
 - A single audience sheet for confirmed gigs. PUT `/api/scene/events/{id}/announce` checks both revisions and commits the Scene visibility, follower notices and optional plein card together. Band defaults use the last saved announcement inside the existing private event details JSON. Public listings omit the planner place.

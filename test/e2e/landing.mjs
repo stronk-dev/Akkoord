@@ -1,8 +1,8 @@
 // Browser test of the signed-out landing page (docs/UX.md §3, J63): one long
 // page with a sticky bar. At 390 and 1440, light and dark: every section
 // anchor is there, Inloggen stays in view while scrolling (and opens the
-// dialog), the five flip cards change state on a tap (and on Enter), the scat
-// demo shows only made-up syllables and no song text of the band, nothing is
+// dialog), the example buttons change state on a tap (and on Enter), the
+// sample sheet shows only made-up syllables and no song text of the band, nothing is
 // requested from another origin, nothing overflows sideways. Server facts:
 // the next public gigs appear with a seeded public gig and the block goes
 // away without one; Band aanvragen follows the requests pause; the operator's
@@ -85,28 +85,34 @@ try {
     // (Reduced motion here only so scrolling is instant and the tap lands where measured.)
     await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await L.ev(`document.getElementById('lnd-doet').scrollIntoView({block:'start',behavior:'instant'})`);
-    const cards = await L.ev(`return [...document.querySelectorAll('#lnd-doet .dm[data-flip]')].map(c=>c.id)`);
-    check(cards.length === 5, `${w}: five of the ten examples flip`, cards);
-    check(await L.ev(`return document.querySelectorAll('#lnd-doet .dm').length===10&&!document.querySelector('#lnd-doet input,#lnd-doet select,#lnd-doet button,#lnd-doet audio,#lnd-doet video')`), `${w}: ten still examples, no controls`);
+    check(await L.ev(`const group=document.querySelector('#lnd-doet details.examples');return !group.open&&group.querySelectorAll('.dm').length===6&&[...document.querySelectorAll('#lnd-doet .wrap>.dgrid>.dm')].filter(e=>e.offsetWidth).map(e=>e.id).join()==='lnd-ex-samen,lnd-ex-takes,lnd-ex-parts'`), `${w}: follow a rehearsal through to home practice`);
+    await L.click('[data-how="grip"]');
+    check(await L.until(`const el=document.getElementById('lnd-ex-grip');return el.offsetWidth>0&&el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().top<innerHeight`), `${w}: the week opens a collapsed example`);
+    const cards = await L.ev(`return [...document.querySelectorAll('#lnd-doet .demoSwitch')].map(b=>b.closest('.dm').id)`);
+    check(cards.length === 4 && await L.ev(`return [...document.querySelectorAll('#lnd-doet button')].every(b=>b.closest('.dm').querySelector('.ex').id===b.getAttribute('aria-controls')&&b.offsetHeight>=44)`), `${w}: four explicit controls with full tap targets`, cards);
+    check(await L.ev(`const v=document.getElementById('vLanding');return v.scrollWidth<=v.clientWidth+1&&!v.querySelector('#lnd-doet input,#lnd-doet select,#lnd-doet audio,#lnd-doet video')`), `${w}: expanded examples fit and contain no media players`);
     // A card either swaps two states (.s1/.s2) or restyles what is there (Partijen: all lanes back on);
     // the fingerprint is what is visible: the rendered text plus each element's colour and opacity.
     const state = id => `const c=document.getElementById('${id}');const vis=e=>!!e&&getComputedStyle(e).display!=='none'&&e.getClientRects().length>0;
-      const fp=c.innerText+'|'+[...c.querySelectorAll('*')].map(e=>{const s=getComputedStyle(e);return s.opacity+s.backgroundColor+s.color}).join();
-      return {pressed:c.getAttribute('aria-pressed'),two:!!c.querySelector('.s1'),s1:[...c.querySelectorAll('.s1')].some(vis),s2:[...c.querySelectorAll('.s2')].some(vis),fp}`;
-    const changed = f => f.before.pressed === 'false' && f.after.pressed === 'true' && f.before.fp !== f.after.fp
+      const ex=c.querySelector('.ex');const fp=ex.innerText+'|'+[...ex.querySelectorAll('*')].map(e=>{const s=getComputedStyle(e);return s.opacity+s.backgroundColor+s.color}).join();
+      return {label:c.querySelector('button').textContent,pressed:String(c.classList.contains('alt')),two:!!c.querySelector('.s1'),s1:[...c.querySelectorAll('.s1')].some(vis),s2:[...c.querySelectorAll('.s2')].some(vis),fp}`;
+    const changed = f => f.before.pressed === 'false' && f.after.pressed === 'true' && f.before.label !== f.after.label && f.before.fp !== f.after.fp
       && (!f.before.two || (f.before.s1 && !f.before.s2 && !f.after.s1 && f.after.s2));
     const flipped = [];
     for (const c of cards) {
       // A real tap at 390 (touch), a click at 1440; the mouse is moved away first so hover does not count.
       await L.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
       const before = await L.ev(state(c));
-      await L.ev(`document.getElementById('${c}').scrollIntoView({block:'center',behavior:'instant'})`);
+      await L.ev(`document.getElementById('${c}').querySelector('button').scrollIntoView({block:'center',behavior:'instant'})`);
       await sleep(80);
-      const pt = await L.ev(`const r=document.getElementById('${c}').querySelector('p').getBoundingClientRect();return {x:Math.round(r.left+10),y:Math.round(r.top+r.height/2)}`);
+      const pt = await L.ev(`const r=document.getElementById('${c}').querySelector('button').getBoundingClientRect();return {x:Math.round(r.left+10),y:Math.round(r.top+r.height/2)}`);
       if (w === 390) {
         await L.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt] });
         await L.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       } else {
+        await L.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...pt });
+        const hover = await L.ev(state(c));
+        check(hover.fp === before.fp && hover.label === before.label, `${c}: pointing leaves the example alone`);
         for (const type of ['mousePressed', 'mouseReleased']) await L.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
         await L.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
       }
@@ -115,18 +121,18 @@ try {
       flipped.push({ c, before, after });
     }
     const stuck = flipped.filter(f => !changed(f)).map(({ c, before, after }) => ({ c, before: { ...before, fp: undefined }, after: { ...after, fp: undefined }, same: before.fp === after.fp }));
-    check(flipped.length === 5 && stuck.length === 0, `${w}: every flip card changes state on a tap`, stuck);
+    check(flipped.length === 4 && stuck.length === 0, `${w}: every flip card changes state on a tap`, stuck);
     // The keyboard: Enter flips back.
-    await L.ev(`document.getElementById('${cards[0]}').focus()`);
-    for (const type of ['rawKeyDown', 'keyUp']) await L.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await L.ev(`document.getElementById('${cards[0]}').querySelector('button').focus()`);
+    for (const type of ['keyDown', 'keyUp']) await L.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : '' });
     check((await L.ev(state(cards[0]))).pressed === 'false', `${w}: Enter flips a card back`);
+    await L.ev(`document.getElementById('${cards[1]}').querySelector('button').focus()`);
+    for (const type of ['rawKeyDown', 'keyUp']) await L.send('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+    check((await L.ev(state(cards[1]))).pressed === 'false', `${w}: Space switches back to the practice mix`);
     await L.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   }
 
-  // ---------- the scat demo: made-up syllables only, never the band's text ----------
-  check(await L.ev(`return [...document.querySelectorAll('#lndScatOut [data-scat] .l')].length===2&&[...document.querySelectorAll('#lndScatOut [data-scat] .l')].every(l=>l.textContent.trim().split(/\\s+/).every(w=>${SCAT}.test(w)))`), 'scat demo: the outside view is only syllables');
-  check(await L.ev(`const s=document.getElementById('lnd-ex-scat');s.classList.add('alt');const t=[...s.querySelectorAll('.sc2')].map(e=>e.textContent.trim());s.classList.remove('alt');return t.length===2&&t.every(l=>l.split(/\\s+/).every(w=>${SCAT}.test(w)))`), 'scat example card: the flipped side is only syllables');
-  check(await L.ev(`const band=document.querySelector('#lndScat .msheet');return band.querySelectorAll('.bars').length===2&&!band.querySelector('.l')`), 'scat demo: the band side shows bars where the text would be');
+  check(await L.ev(`const lines=[...document.querySelectorAll('#vLanding .lndSheet .l')];return lines.length===4&&lines.every(l=>l.textContent.trim().split(/\\s+/).every(w=>${SCAT}.test(w)))`), 'hero sheet uses made-up syllables only');
   check(await L.ev(`return !document.getElementById('vLanding').textContent.includes(${JSON.stringify(LYRIC.split(' ').slice(0, 3).join(' '))})`), 'landing: no song text of the band anywhere on the page');
 
   // ---------- nothing external ----------
