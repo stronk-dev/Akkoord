@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Beheer → Mensen → Keten shows invitation branches and their moderation history. Admins can pause and resume invitations, set a personal limit or freeze a branch after reviewing the affected accounts.
+
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
 
 - README gallery: the Scene shot opens the hub agenda (`/scene/agenda`), since `/scene` opens on *Voor jou*; Scene README images refreshed.

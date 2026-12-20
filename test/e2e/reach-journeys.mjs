@@ -918,6 +918,9 @@ export const JOURNEYS = c => {
     // K54: the last resort when someone has no way in at all: a return code, 72 hours, stoppable only with a credential.
     J('adm-recover', 'admin', 'rare', 'desk', 'Someone has no way in at all: give a return code', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Mensen → the account → Terugzetcode…', act: true,
       steps: [tap('#admBtn'), ...admTab('mensen')], goal: '#admAccts [data-recover]' }),
+    J('adm-chain', 'admin', 'rare', 'desk', 'Trace who invited someone and review the branch', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Mensen → Keten',
+      steps: [tap('#admBtn'), ...admTab('mensen'), tap('.admsubs [data-view=keten]')], goal: '#admChain [data-chain] summary' }),
     J('adm-request', 'admin', 'weekly', 'desk', 'Decide on a musician request', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       home: 'Beheer → Overzicht → Aanvragen van muzikanten', act: true,

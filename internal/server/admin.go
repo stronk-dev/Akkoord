@@ -117,6 +117,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"POST /api/admin/accounts/{id}/delete-inactive": s.adminDeleteInactive,
 		// The moderation queue and the trust tools (trust.go).
 		"GET /api/admin/reports": s.adminReports, "POST /api/admin/reports/{id}": s.adminReport, "GET /api/admin/modlog": s.adminModLog,
+		"GET /api/admin/invite-chain": s.adminInviteChain, "PUT /api/admin/invite-chain/{id}": s.adminChangeInviteChain,
 		"GET /api/admin/invites": s.adminHeldInvites, "POST /api/admin/invites/{ref}": s.adminDecideInvite, "PUT /api/admin/accounts/{id}/trust": s.adminTrust,
 		"GET /api/admin/pleinen": s.adminPleinen, "POST /api/admin/pleinen": s.adminCreatePlein, "POST /api/admin/pleinen/{id}": s.adminDecidePlein,
 		"PUT /api/admin/pleinen/{id}": s.adminUpdatePlein, "GET /api/admin/pleinen/log": s.adminPleinLog,
