@@ -394,6 +394,7 @@ async function fixture() {
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Vera'), song: demo.ids[k] });
   await resume('Vera');
   await call(people.Vera, 'PUT', '/api/planner/roles', { roles: ['drums'] });
+  await must(people.Vera, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Vera', instruments: ['drums'], region: 'utrecht' });
   await park('Vera');
   await resume('Jules');
   await resume('Noor');
@@ -489,6 +490,7 @@ async function fixture() {
   const zr = (await call(S, 'GET', `/api/songs/${demo.ids.lantaarn}`)).j;
   if (zr?.body) await must(S, 'PUT', `/api/songs/${demo.ids.lantaarn}`, { body: zr.body.replace(/^(Duration: .*)$/m, '$1\nLink: https://www.youtube.com/watch?v=AkkoordDemo'), base: zr.rev, kind: 'text', label: '' });
   await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
+  const supportCall = await must(M, 'POST', '/api/prikbord', { kind:'support', as:'band', region:'utrecht', title:'Een avond delen', text:'Wie opent met een korte set?' });
   // Same jam, different visibility for the host and a fan.
   await must(M, 'PUT', `/api/scene/events/${demo.jam}/rsvp`, { category: 'meespelen', instrument: 'gitaar', show_name: true, rules: true });
   // The Werf gig is public: on the poster page and on the uitagenda.
@@ -618,7 +620,7 @@ async function fixture() {
   // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
-  return { demo, slug, announcedGig: announcedGig.id, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
+  return { demo, slug, supportCall:supportCall.id, announcedGig: announcedGig.id, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
 }
 
 // ---------------------------------------------------------------------------

@@ -5,7 +5,7 @@ import { icon } from './icons.ts';
 import { isoLocal } from './quorum.ts';
 import { loadRegions, regionOptions } from './regions.ts';
 
-interface Choices { followers: boolean; scene: boolean; public: boolean; plein: number; at: number }
+interface Choices { support?: number; followers: boolean; scene: boolean; public: boolean; plein: number; at: number }
 interface Gig {
   event: { id: number; rev: number; scene_rev: number; day: string; start: string; band_name: string; kind: string; state: string;
     visibility: string; region: string; blurb: string; public?: boolean };
@@ -21,7 +21,7 @@ export function announceButton(e: { id: number; kind: string; state?: string; da
 export function audienceLine(p: Gig) {
   const e = p.event, a = p.announcement;
   const viewers = [a?.followers && 'volgers', e.visibility === 'hub' && 'Scene-agenda', e.visibility === 'aanhang' && 'aanhang',
-    (e.public && p.public_agenda || p.page_gig) && 'openbaar', a?.plein && 'een plein'].filter(Boolean);
+    (e.public && p.public_agenda || p.page_gig) && 'openbaar', a?.plein && 'een plein', a?.support && 'support gezocht'].filter(Boolean);
   return `<div class="small" id="gigAudience">Bekendgemaakt aan ${viewers.join(', ') || 'niemand buiten de band'} · ${announceButton({ ...e, kind: 'optreden' })}</div>`;
 }
 
@@ -60,6 +60,12 @@ export async function gigSheet(id: number, done?: () => void) {
     ${tick('followers', `Volgers van ${esc(e.band_name)} · ${p.announcement.followers ? 'al gemeld' : 'een melding in de bel'}`, p.announcement.followers || last?.followers, p.announcement.followers)}
     ${tick('scene', 'De agenda van de Scene · iedereen op Akkoord', scene)}
     ${tick('public', p.public_agenda ? 'Openbaar · iedereen via de uitagenda, de openbare bandpagina en iCal' : 'Openbaar is hier niet beschikbaar', pub, !p.public_agenda)}
+    ${tick('support', 'Support gezocht · oproep in Spelen', !!p.announcement.support)}
+    <div data-support>
+      ${p.announcement.support ? `<p class="small"><a href="/scene/spelen/bericht/${p.announcement.support}">Bekijk of bewerk de oproep</a>. Vink uit om de oproep te sluiten.</p>`
+        : `<label class="field"><span>Wat voor band zoeken jullie? (niet verplicht)</span><textarea rows="2" name="support_text" maxlength="600" placeholder="Bijvoorbeeld een folkband voor een set van 30 minuten"></textarea></label>
+          <p class="small">Muzikanten zien jullie bandnaam, datum, regio, gedeelde genres en deze oproep. Het optreden zelf blijft afgeschermd als je de Scene-agenda uit laat.</p>`}
+    </div>
     ${tick('promo', 'Een bericht in een plein · muzikanten op Akkoord', !!chosen && pub, !p.public_agenda || !open.length)}
     <label class="field" data-choose><span>Plein · één promo per band per week</span><select name="plein"><option value="">Kies een plein</option>${open.map(x => `<option value="${x.id}"${x === chosen ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>
     ${!open.length ? '<p class="small">Geen open plein beschikbaar.</p>' : ''}
@@ -75,6 +81,7 @@ export async function gigSheet(id: number, done?: () => void) {
   const followers = input('followers'), agenda = input('scene'), broad = input('public'), promo = input('promo');
   const update = () => {
     f.querySelector<HTMLElement>('[data-choose]')!.hidden = !promo.checked;
+    f.querySelector<HTMLElement>('[data-support]')!.hidden = !input('support').checked;
     input('plein').required = promo.checked;
     f.querySelector<HTMLElement>('[data-band]')!.hidden = agenda.checked;
   };
@@ -94,6 +101,7 @@ export async function gigSheet(id: number, done?: () => void) {
     save.disabled = true;
     const res = await api('PUT', path + '/announce', { rev: e.rev, scene_rev: e.scene_rev, scene: agenda.checked, aanhang: input('private').value === 'aanhang',
       followers: !followers.disabled && followers.checked, public: broad.checked, page_gig: !!p.page_gig,
+      support: input('support').checked, support_text: input('support_text')?.value ?? '',
       plein: promo.checked ? +input('plein').value : 0, region: input('region').value, blurb: input('blurb').value });
     if (!f.isConnected) return;
     save.disabled = false;

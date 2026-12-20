@@ -11,7 +11,7 @@ import { eventPath } from './destinations.ts';
 // (internal/server/social.go); this file only draws and sends.
 // DESIGN §7.0.2, UX §4n.
 
-import { $, esc, api, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may } from './core.ts';
+import { $, esc, api, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may, musician } from './core.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
 import { volHtml } from './listen.ts';
@@ -56,6 +56,8 @@ const STATUS_NL: Record<string, string> = { going: 'Je bent aangemeld', waitlist
 const PART_NL: Record<string, string> = { middag: 'middag', avond: 'avond' };
 
 const CSS = `
+.scfind{display:flex;flex-wrap:wrap;gap:6px}
+.scfind a{display:inline-flex;align-items:center;min-height:44px;gap:6px}
 .scwrap{display:grid;gap:10px;align-content:start;max-width:820px;width:100%}
 #scAgenda{min-width:0;grid-template-columns:minmax(0,1fr)}
 #scPeriods,#scDays{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
@@ -266,10 +268,11 @@ async function showAgenda(main: HTMLElement) {
   main.innerHTML = `<header>${icon('calendar')}<h2>Spelen</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="Filter: weergave en regio" data-tip="Filter: lijst of kaart, en regio">${icon('sliders')}</button><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="Hoe werkt Spelen?" data-tip="Hoe werkt Spelen?">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="Meer: Mijn agenda, Openbare uitagenda">${icon('dots')}</button></header>
     <div class="tkpanel scwrap" id="scAgenda">
       <p class="small" id="scIntro">Ontdek optredens, open jams en open repetities. Per dag staan de bands die je volgt vooraan. Met ‘Ik kom’ op een rij meld je je zonder naam aan als publiek.</p>
-      <nav class="jlinks" id="scLinks"><a href="/ik/agenda">Mijn agenda</a><a href="/uitagenda" target="_blank" rel="noopener">Openbare uitagenda ↗</a></nav>
+      <nav class="jlinks" id="scLinks"><a href="/ik/agenda">Mijn agenda</a>${musician() ? '<a href="/scene/spelen/wil-spelen/nieuw">Wil spelen plaatsen</a>' : ''}<a href="/uitagenda" target="_blank" rel="noopener">Openbare uitagenda ↗</a></nav>
       <div id="scPeriods" role="group" aria-label="Wanneer">
         <button data-period="tonight">Vanavond</button><button data-period="week">Deze week</button><button data-period="series">Vaste avonden</button>
       </div>
+      ${musician() ? `<nav class="scfind" aria-label="Oproepen"><a class="btn sm" href="/scene/spelen/support">${icon('users')} Gezocht voor een avond</a><a class="btn sm" href="/scene/spelen/wil-spelen">${icon('note')} Wil spelen</a></nav>` : ''}
       <div class="scfilter" role="group" aria-label="Filters">
         <button class="sm" id="scResetRegion" type="button" hidden></button>
         ${matches.length ? `<button type="button" class="sm" data-gap>Plek voor ${matches.length === 1 ? esc(matches[0]) : 'mijn instrument'}</button>` : ''}

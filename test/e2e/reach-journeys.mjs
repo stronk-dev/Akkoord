@@ -584,6 +584,12 @@ export const JOURNEYS = c => {
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scCalls .fyrow, #scWeek a' }),
     J('lid-scene', 'lid', 'monthly', 'desk', "What's on in the scene?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Spelen',
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]')], goal: '.view.active li[data-item] a[data-ev]' }),
+    J('band-support-reply', 'lid', 'monthly', 'desk', 'Reply to a support request on behalf of the band', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Scene → Spelen → Gezocht voor een avond → Wij willen wel',
+      steps:[nav('scene'),tap('#scTabs [data-tab=agenda]'),tap('#scAgenda [href="/scene/spelen/support"]'),tap(`#pkList [data-post="${c.supportCall}"]`)],
+      trigger:{kind:'the call in a saved search notice',path:`/scene/prikbord/${c.supportCall}`,steps:[]},goal:'#pkReactForm textarea' }),
+    J('inv-wilspelen', 'invaller', 'once', 'phone', 'Offer to play a session without publishing my name', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, home:'Scene → Spelen → Wil spelen → Plaatsen',
+      steps:[nav('scene'),tap('#scTabs [data-tab=agenda]'),tap('#scAgenda [href="/scene/spelen/wil-spelen"]'),tap('#pkPlace')],
+      trigger:{kind:'Wil spelen in Spelen',path:'/scene/spelen/wil-spelen',steps:[tap('#pkPlace')]},goal:'#pkForm:has(#pkSubmit:enabled) input[name=commit][value=sessie]' }),
     J('lid-event-names', 'lid', 'monthly', 'phone', 'See who is playing at the jam', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Wie komt er',
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap(`#scList [data-ev="${c.demo.jam}"]`)], goal: '#scPeople .scpill' }),
     J('lid-spelen-week', 'lid', 'weekly', 'desk', 'Find the jam in this week’s list', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Spelen → Deze week',
@@ -1026,6 +1032,7 @@ export const JOURNEYS = c => {
       steps: [...pleinen], goal: see('Utrecht', { in: '.view.active' }) }),
     // U56 #20: the pleinen's quiet hours and weekly overview moved from the pleinen list to Instellingen.
     ...[
+      ['leider-support', 'Ask for an opening band when announcing the gig', 'support'],
       ['leider-promo', 'Tell followers about a confirmed gig from home', 'followers'],
       ['leider-plein-promo', 'Choose to tell a plein about the gig', 'promo'],
       ['leider-plein-openbaar', 'See who can read the announcement and make it public', 'public'],

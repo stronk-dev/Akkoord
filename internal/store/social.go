@@ -268,6 +268,11 @@ func (s *Store) saveScene(ctx context.Context, m Member, e SceneEvent, in SceneS
 			}
 		}
 	}
+	if e.Day != day || in.Kind != e.Kind {
+		if err := checkGigSupport(ctx, tx, ws, id, now/1000); err != nil {
+			return e, err
+		}
+	}
 	if in.MonthlyCount != 0 {
 		if in.Kind != "jam" || e.State == "geschrapt" || e.Series != nil {
 			return e, ErrConflict

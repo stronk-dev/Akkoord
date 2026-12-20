@@ -535,9 +535,9 @@ test/e2e/prikbord.mjs           SELF
 # ---- pleinen ------------------------------------------------------------------
 web/src/app/scenevoorjou.ts     prikbord moments jam invaller vandaag thuis profile pleinen
 internal/server/scenevoorjou.go prikbord moments jam invaller vandaag thuis profile pleinen
-web/src/app/gigannounce.ts      gig agenda afspraak pleinen jam
-internal/server/gigannounce.go  gig agenda afspraak pleinen jam
-internal/store/gigannounce.go   gig agenda afspraak pleinen jam
+web/src/app/gigannounce.ts      gig agenda afspraak pleinen jam prikbord
+internal/server/gigannounce.go  gig agenda afspraak pleinen jam prikbord
+internal/store/gigannounce.go   gig agenda afspraak pleinen jam prikbord
 web/src/app/pleinen.ts          pleinen tiers thuis
 web/src/app/pleinregions.ts     pleinen
 internal/server/pleinen.go      pleinen social
