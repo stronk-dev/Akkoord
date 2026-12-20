@@ -428,7 +428,7 @@ export const JOURNEYS = c => {
     J('inv-learn-push', 'invaller', 'weekly', 'phone', 'A notice that songs were put on my leerlijst (U48)', { home: 'bell / push → Oefenen → Voor {gig} · van …',
       steps: [tap('#noticeBtn'), T('leerlijst', { not: 'nav.rail' })], goal: see('^Voor .+ · van|^Van de band', { in: '#prLearnG', sel: 'h3' }) }),
     J('inv-learn-vandaag', 'invaller', 'daily', 'phone', 'The leerlijst from the start page', { home: 'Vandaag → Leren voor {gig} (counts only, links to the one list)',
-      steps: [nav('vandaag')], goal: { t: 'Leren voor', in: '#tLeren', sel: 'a' } }),
+      steps: [nav('vandaag')], goal: { t: 'Leren voor|Mijn leerlijst', in: '#tLeren', sel: 'a' } }),
     J('inv-learn-gigpack', 'invaller', 'weekly', 'phone', 'From the gig to what I learn for it', { home: 'the event (gig pack) → Oefenen, the band\'s group',
       steps: [nav('vandaag'), T('optreden', { in: '.view.active', sel: 'a' }), T('Leren voor dit optreden', { in: '#insp' })], goal: see('^Voor .+ · van|^Van de band', { in: '#prLearnG', sel: 'h3' }) }),
     J('inv-reference', 'invaller', 'weekly', 'phone', 'Hear the reference take of a song I learn', { home: 'Oefenen → Voor {gig} → Referentie on the song\'s row', act: true,
