@@ -113,6 +113,7 @@ function rememberPart(value: PartPreset) {
 let waveforms: P.WaveSource[] = [];
 let gen = 0; // bumps when the source changes: a late embed load is dropped
 let wantPlay = false; // play as soon as the chosen source is ready (the stage's play button)
+let wantRepeat: number | null = null; // the section (seq) to repeat once it does: its name was tapped while loading
 
 // ---------- clock ----------
 function now(): number {
@@ -149,7 +150,7 @@ function cancelCount() {
 }
 function pause() {
   cancelCount();
-  wantPlay = false;
+  wantPlay = false; wantRepeat = null;
   if (mode === 'metro' && metro) { metroPos = Math.max(0, metro.time()); metro.stop(); metro = null }
   if (mode === 'media') media?.pause();
   draw();
@@ -928,7 +929,14 @@ async function previewHint(l: { m: Media; label: string }, g: number) {
 function startWanted() {
   if (!wantPlay) return;
   wantPlay = false;
-  if (media?.synced) play();
+  const seq = wantRepeat; wantRepeat = null;
+  if (!media?.synced) return;
+  // A section's name was tapped while the source loaded: repeat that one, from its start.
+  if (seq !== null && mode === 'media') {
+    const index = passes.length ? passes.findIndex(x => x.seq === seq) : seq;
+    if (tl[index]) repeatSection(index);
+  }
+  play();
 }
 function useFile(f: File) {
   stopAll(); mediaId = 'file';
@@ -1187,7 +1195,7 @@ function unmount() {
   rack.remove();
   stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing(); setDoing('play', false);
   mappingEpoch++;mappings=[];activeMap=undefined;mappingPath='';mapChange++;
-  unmountAlong(); dock = null; cur = -1; wantPlay = false; paint(); drawStage();
+  unmountAlong(); dock = null; cur = -1; wantPlay = false; wantRepeat = null; paint(); drawStage();
 }
 export const dockOpen = () => !!dock;
 
@@ -1233,17 +1241,26 @@ export function initFollow(h: FollowHooks) {
   // that section from its start (a second tap stops, playback runs on), for
   // practising with the instrument in hand. On stage it only jumps there: a
   // performance never gets stuck in a loop.
+  // Paused, or the source still loading: the first tap repeats that section and starts it
+  // (the instrument is already in hand, so no separate play first).
   document.addEventListener('click', e => {
-    if (!dock || mode === 'none' || detached()) return;
+    if (!dock || detached()) return;
     const sh = (e.target as HTMLElement).closest('.ak-sh'), b = sh?.closest<HTMLElement>('[data-seq]');
     if (!b || !b.closest('#pages,#stage')) return;
+    if (mode === 'none') {
+      // Only with a source to start (as Afspelen picks it); with none the header keeps its panel.
+      if (!b.closest('#pages') || !(pendingStart || mediaId || wantPlay || preferred() || defaultTake())) return;
+      e.stopPropagation(); e.preventDefault();
+      wantRepeat = +b.dataset.seq!; void play();
+      return;
+    }
     const seq=+b.dataset.seq!;
     const index=passes.length?(passes[cur]?.seq===seq?cur:passes.findIndex(x=>x.seq===seq)):seq;
     const sp = tl[index];
     if (!sp) return;
     e.stopPropagation(); e.preventDefault();
     if (b.closest('#stage') || mode !== 'media') seek(sp.start);
-    else repeatSection(index);
+    else { const still = !playingOrPending(); repeatSection(index); if (still && repeating() === index) void play() }
   }, true);
   // On stage: a button to open the dock.
   const sb = document.createElement('button');

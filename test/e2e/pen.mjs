@@ -94,6 +94,24 @@ try {
   const left = await p.ev(`return [...document.querySelectorAll('.ctx')].map(c=>c.textContent.slice(0,60))`);
   check(!left.length, 'a tap beside it closes the menu, and the long press opened only one', left);
 
+  // 4b. J40: outside Tekenen a pen line on the sheet draws at once and turns Tekenen on (as in forScore
+  // or GoodNotes): no Tekenen first. Its lift is no tap (no grips, no section panel). Undo takes it off again.
+  {
+    const at0 = await p.until(`const e=${lyric('alles wat er komt')};if(!e)return;e.scrollIntoView({block:'center'});
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const r=e.getBoundingClientRect();return {x:r.left+6,y:r.top+r.height/2}`, 3000);
+    const before = await p.ev(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length`);
+    await pen('mouseMoved', at0.x, at0.y, { hover: true });
+    await pen('mousePressed', at0.x, at0.y);
+    for (let i = 1; i <= 6; i++) await pen('mouseMoved', at0.x + i * 12, at0.y + (i % 2 ? 2 : -2));
+    await pen('mouseReleased', at0.x + 72, at0.y);
+    const got = await p.until(`return !document.getElementById('inkBar').hidden&&document.body.classList.contains('inking')&&document.querySelectorAll('#pages svg.ak-ink path[data-id]').length===${before}+1`, 3000);
+    check(got, 'a pen line outside Tekenen draws at once and turns Tekenen on', await p.ev(`return [document.getElementById('inkBar').hidden, document.body.className, document.querySelectorAll('#pages svg.ak-ink path[data-id]').length]`));
+    check(await p.ev(`return document.getElementById('secBar')?.hidden!==false&&!document.querySelector('#inspB [data-scope]')&&!document.querySelector('.ctx')`), 'the lift that ends that line opens nothing (no grips, panel or menu)');
+    await p.click('#inkBar [data-a=undo]'); await sleep(100);
+    await p.click('#inkBar [data-a=close]'); await sleep(900);
+    check(await p.ev(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length===${before}&&!document.body.classList.contains('inking')`), 'undo takes the line off, Klaar leaves Tekenen');
+  }
+
   // 5. Tekenen: the pen draws, pressure sets the width, the page claims the touches (Scribble), a resting palm does nothing.
   await p.click('#pInk');
   check(await p.until(`return !document.getElementById('inkBar').hidden&&document.body.classList.contains('inking')`, 2000), 'Tekenen is on');

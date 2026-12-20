@@ -284,6 +284,7 @@ function drawMain() {
         <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Podium</button>
         ${app.me ? `<button data-a="listen" aria-label="Luisteren: band-takes" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Per liedje zie je wat speelt en welke links je apart kunt openen.">${icon('listen')} <span>Luisteren<span class="listen-label">: band-takes</span></span></button>` : ''}
         ${logNow ? logButton : ''}
+        <button data-a="train" data-tip="Naar Oefenen: wat jij voor dit optreden nog moet afvinken, met Grepen oefenen erbij">${icon('repeat')} Oefenen</button>
         <button data-a="options" aria-expanded="${optionsOpen}" aria-controls="lOptions">${optionsOpen ? 'Minder' : 'Meer'} ${icon('down')}</button>
         <button class="pri lklaar" data-a="arrangedone" data-tip="Klaar met aanpassen: terug naar de setlijst om te lezen">${icon('check')} Klaar</button>
         </div>
@@ -292,7 +293,6 @@ function drawMain() {
         ${app.me ? `<button data-a="discuss">${icon('chat')} Overleg</button><button data-a="space">${icon('space')} Met andere band delen…</button>` : ''}
         ${logNow ? '' : logButton}
         ${app.me && full() && count ? `<button data-a="sources" data-tip="Zoekt voor alle liedjes op deze setlijst de ontbrekende Spotify, Deezer en MusicBrainz, liedje voor liedje. Je kijkt alles na voor er iets bewaard wordt.">${icon('link')} Bronnen aanvullen</button>` : ''}
-        <button data-a="train" data-tip="Naar Oefenen: wat jij voor dit optreden nog moet afvinken, met Grepen oefenen erbij">${icon('repeat')} Oefenen</button>
         ${app.me && tier() === 'lid' && c.id ? `<button data-a="lesbrief" data-tip="Voor de leerlingen en ouders van je lesband, zonder account: tijden, plaats, akkoorden per instrument en je oefenopnames. Nooit songteksten of namen.">${icon('link')} Lesbrief…</button>` : ''}
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
         ${app.me?.spotify && c.id ? `<button data-a="spotify" data-tip="Deze setlijst als afspeellijst in je eigen Spotify (niet op je profiel), in deze volgorde. Nog een keer werkt dezelfde lijst bij.">${icon('listen')} Naar Spotify</button>` : ''}
@@ -820,7 +820,8 @@ const PHONE_CSS = `
     margin-inline:-10px;padding:8px 10px calc(8px + var(--safe-b,0px));background:var(--bg);border-top:1px solid var(--line)}
   main.player-float .setl:has(>.objhead) .lplay{bottom:var(--player-overlap,0px)}
   .setl:has(>.objhead) .lplay button{min-height:48px;font-size:16px;white-space:nowrap;width:auto;padding:0 10px}
-  .setl:has(>.objhead) .lplay:not(:has([data-a=played])) [data-a=playall]{grid-column:span 2}
+  /* Oefenen for this gig beside Podium and Luisteren (K29); on the day itself Gespeeld takes its place (Oefenen stays in ⋯). */
+  .setl:has(>.objhead) .lplay:has([data-a=played]) [data-a=train]{display:none}
   .setl.can-done .lplay>:not(.lklaar){display:none}
   .setl.can-done .lplay .lklaar{display:inline-flex}
   /* Read mode: number, title, key, tempo and length; notes under the title. */

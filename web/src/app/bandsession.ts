@@ -102,19 +102,26 @@ function paint(){
   const leader=s||sessions[0];
   const subject=leader?name(leader.leader):'';
   const detail=mode==='lead'&&(privateLook||!local()||unavailable);
-  const label=!online()?'Offline':joining?'Verbinden…':
+  const label=!online()?'Offline':joining?'Verbinden…':startHere()?'Samen leiden':
     mode==='lead'?(detail?'Privé · Jij leidt':'Jij leidt · '+describe(s?.target)):
     mode==='paused'?'Weer volgen':
     mode==='follow'?(unavailable?'Niet beschikbaar':'Volgt '+subject):
     sessions.length>1?sessions.length+' sessies':leader?subject+' leidt':'Samen';
   b.textContent=label;
   b.setAttribute('aria-label','Samen · '+label);
-  b.dataset.mode=mode==='watch'&&leader?'invite':mode;
+  b.dataset.mode=mode==='watch'&&leader?'invite':startHere()?'start':mode;
+  if(startHere())b.dataset.tip='De band volgt jouw blad: wie Samen kiest, ziet steeds wat jij nu speelt. Tik hier en je leidt.';else delete b.dataset.tip;
   b.dataset.private=String(!!detail);
   $('samenResume').hidden=mode!=='paused'||!online();
   if(mode==='paused'&&online()){b.textContent='▾';b.setAttribute('aria-label','Samen · Meer opties')}
 }
+/** On Podium, with nobody leading: the first tap on Samen starts leading this page (P54b), no menu in between. */
+function startHere(){return !!reading&&mode==='watch'&&!sessions.length&&online()&&!joining&&!!local()}
 function openControl(anchor:HTMLElement){
+  if(startHere()){
+    void send('start').then(()=>{if(mode==='lead')toast('Je leidt. Wie Samen volgt, ziet jouw blad. Tik op Samen voor meer of om te stoppen.',4000,'nod')});
+    return;
+  }
   const s=current(), d=local();
   const items:CtxItem[]=[];
   if(!online()) items.push({label:'Geen verbinding'});
@@ -430,6 +437,7 @@ export function stageView(stage?:Stage){
   }
   if(!stage&&reading?.id&&mode==='lead'){anchor=clockAnchor();nextSlot=reading.next()}
   reading=stage;
+  paint();
   if(navigating)return;
   if(mode==='follow'){
     presentation=stage?'podium':'sheet';

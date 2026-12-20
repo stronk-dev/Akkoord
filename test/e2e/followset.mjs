@@ -10,6 +10,10 @@ const status=(p,txt)=>p.until(`return samenGroup.textContent.includes(${JSON.str
 async function action(p,name){
   if(name==='Weer volgen'){await p.click('#samenResume');return}
   if(!await p.until("return !samen.hidden && samen.textContent!=='Offline' && samen.textContent!=='Verbinden…'"))throw Error('control unavailable '+await p.text('#samen'));
+  // On Podium with nobody leading, Samen reads Samen leiden and the first tap starts leading (no menu, P54b).
+  if(name==='Sessie starten'&&await p.ev("return samen.dataset.mode==='start'")){
+    if(!await p.ev("return !stage.hidden&&samen.textContent==='Samen leiden'"))throw Error('Samen leiden off Podium: '+await p.text('#samen'));
+    await p.click('#samen');return}
   await p.click('#samen');
   const ok=await p.ev(`const b=[...document.querySelectorAll('.ctx button')].find(x=>x.querySelector('.mi-l')?.firstChild?.textContent===${JSON.stringify(name)});b?.click();return !!b`);
   if(!ok)throw Error(name+' unavailable: '+await p.ev("return document.querySelector('.ctx')?.innerText+' '+samen.textContent"));
@@ -465,6 +469,7 @@ try {
     await a.go('/liedjes/'+mid.id);await a.until("return src.value.includes('Bel maar')");
     await a.ev('document.activeElement?.blur?.()');
     await a.click('#sStage');await a.until("return !stage.hidden");
+    check(await a.until("return samen.textContent==='Samen leiden'&&samen.dataset.mode==='start'"),'on Podium with nobody leading, Samen offers to lead in one tap',await a.ev("return samen.textContent"));
     await action(a,'Sessie starten');
     check(await status(a,'Jij leidt'),'the laptop leads the chunk session',await a.ev("return [samen.textContent,location.pathname]"));
     for(const p of [b,t]){check(await status(p,'Lars leidt'),'invited to the chunk session',[await p.ev("return [samen.textContent,location.pathname,await (await fetch('/api/live/sessions')).text()]"),await a.ev("return [location.pathname,await (await fetch('/api/live/sessions')).text()]")]);await action(p,'Volgen')}

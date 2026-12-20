@@ -1187,7 +1187,7 @@ function rowMeta(id: number, st: string, played: Map<number, { n: number; last: 
   const p = played?.get(id), takes = rowExtra?.takes.get(id) ?? 0, learn = rowExtra?.learn.get(id);
   return `<span class="sl-meta"><span class="stw" data-st="${esc(st)}" data-tip="${tr('songs.status')}: tik om te wijzigen">${icon(STATUS_IC[st] ?? 'info', '')}${esc(statusName(st))}</span>${
     p ? `<span class="sl-played${p.stale ? ' stale' : ''}">${p.stale ? tr('songs.playedLong') : esc(tn('songs.playedOn', p.n, { day: shortDay(p.last) }))}</span>` : ''}${
-    takes ? `<span>${tn('songs.takes', takes)}</span>` : ''}${
+    takes ? `<span class="sl-takes" data-takes data-tip="Luisteren: de takes van de band in Bronnen">${icon('wave', '')}${tn('songs.takes', takes)}</span>` : ''}${
     learn !== undefined ? `<span class="sl-learn${learn ? ' done' : ''}">${icon(learn ? 'check' : 'list', '')}${tr(learn ? 'songs.learnDone' : 'songs.learnTodo')}</span>` : ''}</span>`;
 }
 function drawList() {
@@ -2765,7 +2765,9 @@ function drawDots() {
 // the pages, scaled by a speed you can change live. Per device, per song.
 let auto = 0, autoP = 0, autoLast = 0, stageFull = false;
 // Bladeren chosen for this Podium session: it carries on into every next song of the set until switched off.
+// This device remembers the choice: the next Podium starts with it as left (P54b, hands-free on stage).
 let autoSet = false;
+const AUTO_KEY = 'akkoord.stage.auto';
 const speeds = load<Record<string, number>>('akkoord.stage.speed', {});
 const songKey = () => { const e = curEntry(); return e?.kind === 'song' ? (e.id?'b'+e.id:'q'+e.title) : songKeyOpen() };
 const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'local' ? 'l' + cur.lid : '-';
@@ -2881,7 +2883,7 @@ function autoTick() {
 function autoStart() { if (chunkMode() === 'lead' && chunkSet) chunkSet.turned = true; autoStop(); autoLast = performance.now(); auto = window.setInterval(autoTick, scrolling ? 50 : 200); drawAuto() }
 function autoStop() { clearInterval(auto); auto = 0; drawAuto() }
 /** The Bladeren button, P and the pedal's mapping: on for this Podium session, or off. */
-function autoToggle() { if (auto || autoSet) { autoSet = false; autoStop() } else { autoSet = true; autoStart() } }
+function autoToggle() { if (auto || autoSet) { autoSet = false; autoStop() } else { autoSet = true; autoStart() } store(AUTO_KEY, autoSet) }
 /** A new song of the set started: Bladeren carries on when chosen (not while following, the leader turns). */
 function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart() }
 function setSpeed(f: number) { speeds[songKey()] = Math.max(0.3, Math.min(3, Math.round(speed() * f * 20) / 20)); store('akkoord.stage.speed', speeds); drawAuto() }
@@ -2924,6 +2926,8 @@ async function stageOpen(source?:{id:number;rev:number}, remote=false) {
   }
   $('stage').focus({ preventScroll: true });
   stageFull = false;
+  // Bladeren as this device left it: the first song starts turning by itself, as every next song does.
+  if (!remote && load<boolean>(AUTO_KEY, false)) { autoSet = true; requestAnimationFrame(() => { if (!$('stage').hidden) { autoResume(); drawAuto() } }) }
   if(!remote)try { await document.documentElement.requestFullscreen?.() } catch { /* not allowed */ }
   await keepAwake();
 }
@@ -3140,6 +3144,9 @@ function bind() {
     // On a phone it is the song page's status sheet (U86, U93).
     const stw = (e.target as Element).closest<HTMLElement>('.stw'), sk = stw?.closest<HTMLElement>('[data-k]')?.dataset.k;
     if (stw && sk?.[0] === 'b' && full()) { e.preventDefault(); e.stopPropagation(); menu(stw, statusCtx(+sk.slice(1)), tr('songs.status'), 'start', { sheet: phoneWidth() }); return }
+    // The row's takes: a tap opens the song with its takes in Bronnen (listen, pick the one to learn from).
+    const tk = (e.target as Element).closest<HTMLElement>('.sl-takes'), tkk = tk?.closest<HTMLElement>('[data-k]')?.dataset.k;
+    if (tk && tkk?.[0] === 'b') { e.preventDefault(); e.stopPropagation(); const id = +tkk.slice(1); void openBand(id).then(() => { if (cur?.kind === 'band' && cur.id === id) { renderNow(); bronnenPanel() } }); return }
     const sb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-smp]');
     if (sb) { samples(sb.dataset.smp as 'add' | 'remove', sb); return }
     if ((e.target as HTMLElement).closest('[data-empty=import]')) { $('sImport').click(); return }

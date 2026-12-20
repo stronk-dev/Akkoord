@@ -300,8 +300,40 @@ function bindPage(page: HTMLElement) {
   page.dataset.inkBound = '1';
   page.addEventListener('pointerdown', e => {
     const sid = songOf(page);
-    if (!on_ && e.pointerType === 'pen' && sid != null && app.me) penHint();
+    // A pen outside Tekenen taps and long-presses as a finger (P55); a pen that moves
+    // across the song page's sheet draws at once, as it does in forScore or GoodNotes:
+    // the first stroke turns Tekenen on (penArm, pointermove). Podium keeps its pen swipe.
+    if (!on_ && e.pointerType === 'pen' && sid != null && app.me && e.button <= 0 && !page.closest('#stage')) {
+      penHint();
+      const { x, y } = local(page, e.clientX, e.clientY);
+      penArm = { pid: e.pointerId, x, y, cx: e.clientX, cy: e.clientY, t: performance.now() };
+    }
     if (!on_ || sid == null) return;
+    begin(page, sid, e);
+  });
+  page.addEventListener('pointermove', e => {
+    const arm = penArm;
+    if (arm && arm.pid === e.pointerId && !on_ && !drawing) {
+      // Held still first: a long press (its menu, or dragging a header) owns the pen now.
+      if (performance.now() - arm.t > ARM_MS) { penArm = null; return }
+      if (Math.hypot(e.clientX - arm.cx, e.clientY - arm.cy) < ARM_PX) return;
+      penArm = null;
+      const sid = songOf(page);
+      if (sid == null || !app.me) return;
+      setOn(true);
+      // The lift that ends this stroke is no tap on a chord or a header.
+      addEventListener('click', eatClick, { capture: true, once: true });
+      begin(page, sid, e, { x: arm.x, y: arm.y });
+    }
+  });
+  const disarm = (e: PointerEvent) => { if (penArm?.pid === e.pointerId) penArm = null };
+  page.addEventListener('pointerup', disarm);
+  page.addEventListener('pointercancel', disarm);
+  bindStroke(page);
+}
+
+/** Start a stroke (or erase) at the pointer, or at `from` (page-local) where a pen that moved began. */
+function begin(page: HTMLElement, sid: number, e: PointerEvent, from?: { x: number; y: number }) {
     // In Tekenen a finger draws, the same as the pen and the mouse.
     // Palm rejection: while the pen draws, a resting hand does nothing at all,
     // and a second finger never takes over a stroke in progress.
@@ -313,7 +345,7 @@ function bindPage(page: HTMLElement) {
     if (sid !== songId) { songId = sid; drawBar() } // the pen bar follows the surface drawn on
     e.preventDefault(); e.stopPropagation();
     page.setPointerCapture(e.pointerId);
-    const { x, y } = local(page, e.clientX, e.clientY);
+    const { x, y } = from ?? local(page, e.clientX, e.clientY);
     const t = (e.pointerType === 'pen' && (e.buttons & 32)) ? 'eraser' : tool; // pen's eraser end
     if (t === 'eraser') { erase(page, x, y); drawing = null; page.dataset.erasing = String(e.pointerId); return }
     const a = anchorAt(page, x, y);
@@ -321,8 +353,11 @@ function bindPage(page: HTMLElement) {
     const row = rowOf(page);
     const st: Stroke = { id: uid(), tool: t === 'hl' ? 'hl' : 'pen', color: t === 'hl' ? HL : color, w: t === 'hl' ? 0.8 : 0.09, s: a.s, o: a.o, k: a.k, p: [], t: Math.floor(Date.now() / 1000) };
     drawing = { song: sid, page, pid: e.pointerId, pen: e.pointerType === 'pen', a, row, pts: [], st, el: null, lastSend: 0 };
+    if (from) { const r = page.getBoundingClientRect(), sc = r.width / page.offsetWidth || 1;
+      addPoint(new PointerEvent('pointermove', { clientX: r.left + from.x * sc, clientY: r.top + from.y * sc, pointerType: e.pointerType, pressure: e.pressure })) }
     addPoint(e);
-  });
+}
+function bindStroke(page: HTMLElement) {
   page.addEventListener('pointermove', e => {
     if (page.dataset.erasing === String(e.pointerId)) { const { x, y } = local(page, e.clientX, e.clientY); erase(page, x, y); return }
     if (!drawing || e.pointerId !== drawing.pid) return;
@@ -332,6 +367,7 @@ function bindPage(page: HTMLElement) {
     if (page.dataset.erasing === String(e.pointerId)) { delete page.dataset.erasing; redrawAll(); return }
     if (!drawing || e.pointerId !== drawing.pid) return;
     finish();
+    setTimeout(() => removeEventListener('click', eatClick, true), 300); // no click came: the next one is a real tap
   };
   page.addEventListener('pointerup', end);
   page.addEventListener('pointercancel', end);
@@ -341,15 +377,21 @@ function bindPage(page: HTMLElement) {
   // listener that claims the touches while drawing keeps them with the page.
   const claim = (e: TouchEvent) => { if (on_ && songOf(page) != null && e.cancelable) e.preventDefault() };
   page.addEventListener('touchstart', e => { if ([...e.touches].some(t => (t as Touch & { touchType?: string }).touchType === 'stylus')) claim(e) }, { passive: false });
-  page.addEventListener('touchmove', claim, { passive: false });
+  // A pencil moving on the song page outside Tekenen is about to draw (penArm): it never scrolls the sheet.
+  const stylus = (e: TouchEvent) => [...e.touches].some(t => (t as Touch & { touchType?: string }).touchType === 'stylus');
+  page.addEventListener('touchmove', e => { if (!on_ && penArm && e.cancelable && stylus(e)) e.preventDefault(); else claim(e) }, { passive: false });
 }
 
 // A pencil on the sheet outside Tekenen taps, scrolls and long-presses like a finger.
 // Say once where drawing starts, so the pen does not seem to do nothing.
 const PEN_HINT = 'akkoord.penHint';
+/** A pen that moves this far (CSS px) within ARM_MS of touching the sheet draws instead of tapping. */
+const ARM_PX = 6, ARM_MS = 450;
+let penArm: { pid: number; x: number; y: number; cx: number; cy: number; t: number } | null = null;
+const eatClick = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation() };
 function penHint() {
   try { if (localStorage.getItem(PEN_HINT)) return; localStorage.setItem(PEN_HINT, '1') } catch { return }
-  toast('Tekenen met je pen? Kies eerst Tekenen (het potlood). Verder werkt de pen zoals je vinger.', 7000);
+  toast('Tekenen met je pen? Trek gewoon een lijn op het blad: Tekenen gaat dan aan. Tikken en vasthouden werken zoals met je vinger.', 7000);
 }
 
 function addPoint(e: PointerEvent) {
