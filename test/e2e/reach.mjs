@@ -18,9 +18,11 @@
 // before the first song) and do not count for it. A journey without a path
 // today (none) is listed as NONE with its reason, so the gap stays visible.
 // Tap budgets live in the catalogue and in the report (notes, private).
-// A journey may carry prep (run before each measurement, e.g. new chat; after
-// undoes it, e.g. the appointment day of the set journeys) and
-// start (a path other than `/`, e.g. /uitagenda for a visitor). A FAIL means a path that should exist broke.
+// A journey may carry prep (run before each measurement, e.g. new chat) and
+// start (a path other than `/`, e.g. /uitagenda for a visitor). A journey with gigDay: true is
+// measured on the day of a gig, an hour before it starts (UX §4af): after the
+// other journeys, one at a time, since the whole band sees that day.
+// A FAIL means a path that should exist broke.
 // A journey that has no path today is listed with the reason and not run.
 //
 // The fixture is the demo band (demo-band.mjs) plus personas, all fictional:
@@ -262,7 +264,6 @@ async function arrive(p, j, vp, from, tag, all) {
       writeFileSync(`${OUT}/${out.shot}`, Buffer.from(r.data, 'base64'));
     }
   } catch (e) { out.error = 'exception: ' + e.message }
-  finally { if (j.after) await j.after().catch(() => {}) }
   return out;
 }
 
@@ -440,7 +441,7 @@ async function fixture() {
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
   const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
   // The day of a gig (UX §4af): the jam at De Muziekkamer, with the set, starts within the hour, so
-  // Straks leads Vandaag. The set journeys whose moment is the gig run on that day.
+  // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
   return { demo, slug, lesbrief, code, ws, bo, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown };
@@ -482,7 +483,7 @@ try {
   // Each persona walks its own journeys in its own browser; personas run side by side.
   const report = { base: 'master', when: new Date().toISOString(), viewports: VPS, journeys: [] };
   const nones = [];
-  const byPersona = Map.groupBy(journeys, j => j.persona);
+  const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay), j => j.persona);
   const lanes = [...byPersona.entries()];
   const work = async ([who, list]) => {
     const p = people[PERSONA[who]];
@@ -506,6 +507,12 @@ try {
   };
   const queue = [...lanes];
   await Promise.all([0, 1, 2].map(async () => { while (queue.length) await work(queue.shift()) }));
+  // The gig's day: the band's jam starts within the hour, for these journeys only, one persona at a time.
+  const onGig = [...Map.groupBy(journeys.filter(j => j.gigDay), j => j.persona).entries()];
+  if (onGig.length) {
+    await fx.onDay();
+    try { for (const lane of onGig) await work(lane) } finally { await fx.offDay() }
+  }
   report.journeys.sort((a, b) => journeys.findIndex(j => j.id === a.id) - journeys.findIndex(j => j.id === b.id));
   report.pageErrors = errors.splice(0);
   writeFileSync(`${OUT}/reach.json`, JSON.stringify(report, null, 1));

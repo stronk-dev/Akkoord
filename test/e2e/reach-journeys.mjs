@@ -151,21 +151,21 @@ export const JOURNEYS = c => {
     J('lid-chart-search', 'lid', 'daily', 'desk', 'Find a song by typing its name', { moment: 'one-hand', home: 'Liedjes (search field) or Zoeken',
       // Enter opens the first song the search leaves (U70).
       steps: [...songs, type('#sFind', 'zomer', { enter: true })], alts: [[...songs, type('#sFind', 'zomer'), T('Zomerregen', { sel: '[data-k]' })]], goal: '#sStage' }),
-    J('lid-setlist', 'lid', 'weekly', 'phone', "Open the gig's setlist", { prep: c.onDay, after: c.offDay, moment: 'glance', home: 'Setlijsten (and the event)',
+    J('lid-setlist', 'lid', 'weekly', 'phone', "Open the gig's setlist", { gigDay: true, moment: 'glance', home: 'Setlijsten (and the event)',
       steps: [...nextSet], alts: [[straksSet]], goal: '#lItems li[data-i]' }),
     // U85: on a phone Agenda opens on Komend, each rehearsal and gig with its set; at 1440 Vandaag → Straks names the next one and its set.
     J('lid-agenda-next', 'lid', 'weekly', 'phone', "What's next, and what's its set? (U85)", { moment: 'glance', home: 'Agenda → Komend (phone); Vandaag → Straks',
       steps: [agenda, nav('vandaag', { vp: 1440 })], goal: '#agList .agrow .agset, #tStraks [data-setlist]' }),
-    J('lid-stage', 'lid', 'weekly', 'phone', 'Play the set on stage (Podium)', { prep: c.onDay, after: c.offDay, moment: 'one-hand', home: 'Setlijst → Podium', act: true,
+    J('lid-stage', 'lid', 'weekly', 'phone', 'Play the set on stage (Podium)', { gigDay: true, moment: 'one-hand', home: 'Setlijst → Podium', act: true,
       steps: [...nextSet], alts: [[straksSet]], goal: '[data-a=playall]' }),
     // U89: on a phone the set reads first and Podium sticks to the bottom: from Vandaag's Straks, the set for the next night, then Podium.
-    J('lid-set-podium', 'lid', 'weekly', 'phone', "Open the setlist for Friday and start Podium (U89)", { prep: c.onDay, after: c.offDay, moment: 'one-hand', home: 'Vandaag → Straks → Setlijst, then the sticky Podium', act: true,
+    J('lid-set-podium', 'lid', 'weekly', 'phone', "Open the setlist for Friday and start Podium (U89)", { gigDay: true, moment: 'one-hand', home: 'Vandaag → Straks → Setlijst, then the sticky Podium', act: true,
       steps: [nav('vandaag'), straksSet], alts: [[...nextSet]], goal: '.setl .lplay [data-a=playall]',
       trigger: { kind: 'Vandaag (already open)', path: '/vandaag', steps: [straksSet] } }),
-    J('lid-setkey', 'lid', 'weekly', 'phone', 'What do we play at the gig, in which key? (U62)', { prep: c.onDay, after: c.offDay, moment: 'one-hand', home: 'Setlijst → the running order',
+    J('lid-setkey', 'lid', 'weekly', 'phone', 'What do we play at the gig, in which key? (U62)', { gigDay: true, moment: 'one-hand', home: 'Setlijst → the running order',
       steps: [...nextSet], alts: [[straksSet]], goal: '#lItems li[data-i] .key' }),
     // Wide: −½ / +½ sit inline in the read row; phone: the key chip opens the row on the step.
-    J('lid-setgigkey', 'lid', 'weekly', 'phone', 'Move a song half a tone for this gig (U62)', { prep: c.onDay, after: c.offDay, moment: 'one-hand', home: 'Setlijst → −½ / +½ in the row (phone: tap the key)', act: true,
+    J('lid-setgigkey', 'lid', 'weekly', 'phone', 'Move a song half a tone for this gig (U62)', { gigDay: true, moment: 'one-hand', home: 'Setlijst → −½ / +½ in the row (phone: tap the key)', act: true,
       steps: [...nextSet, tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })],
       alts: [[straksSet, tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })]], goal: '#lItems li[data-i] .ktr [data-a=up],#lItems li.open .led [data-a=up]' }),
     // U99b: the ring counts my own ticks ("Jij: 2 van 7 afgevinkt"); *Klaar* is the song status only, the band's readiness lives on Band → Overzicht.
@@ -817,7 +817,7 @@ export const JOURNEYS = c => {
     // first song (pre: not counted for the moment); everything after must need no hand at all.
     // P54b: Bladeren is chosen once before the first song (pre) and carries on in every next song;
     // between songs the pedal moves on (a pedal press is the foot, not a hand).
-    J('lid-stage-turn', 'lid', 'weekly', 'phone', 'Keep reading the set on stage while playing and singing: pages and the next song follow the music', { prep: c.onDay, after: c.offDay, moment: 'hands-free', home: 'Setlijst → Podium (Bladeren once for the whole set; the pedal moves on between songs)',
+    J('lid-stage-turn', 'lid', 'weekly', 'phone', 'Keep reading the set on stage while playing and singing: pages and the next song follow the music', { gigDay: true, moment: 'hands-free', home: 'Setlijst → Podium (Bladeren once for the whole set; the pedal moves on between songs)',
       steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stageMore', { vp: 390, pre: true }), tap('#stagePlay', { pre: true }),
         pedalTo("return document.getElementById('stageQ').textContent.startsWith('2/')")],
       alts: [[{ ...straksSet, pre: true }, tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stageMore', { vp: 390, pre: true }), tap('#stagePlay', { pre: true }),
