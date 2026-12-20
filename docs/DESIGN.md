@@ -1579,7 +1579,7 @@ open band's tier: the Muzikantkaart (read and edit), the Muzikanten list,
 the Prikbord as the person (reading, own posts, reactions, saved searches,
 answering interest), the invallerlijst opt-in and asks, *Nummers die ik ken*,
 contact requests to the person, Gesprekken (direct pairs only) with reactions, and the
-pleinen open to everyone (as for aanhang). `homeRoutes` in
+pleinen once the Muzikantkaart is on (`store.PleinReader`). `homeRoutes` in
 `internal/server/tiers.go` lists them; `auth` lets such a route through for
 a member whose tier refuses it, and for an account in no band at all, when
 the account was ever let in (`store.HasHome`: `accounts.let_in_at`, set by
@@ -1669,10 +1669,15 @@ live sync, cards) is Overleg's, with the rules below on top.
   titel gewijzigd van “X” naar “Y”; omschrijving …"), renames the
   conversation and space, and the admin route also writes `admin_log`; the
   change pings `/api/pleinen` so open plein pages update their header.
-- **Audience:** `muzikanten`: lid/invaller of any band read and write, aanhang
-  never see it (not in lists, 403 on the conversation); `iedereen`: aanhang
-  read and write too. `wacht`: nothing. One rule in `CanSeeConversation`;
-  `TierSees` covers the scope; the routes are in `tiers.go`.
+- **Audience: musicians only** (band leader's decision, 20 Dec 2026: the
+  Scene's forum). Lid and invaller of any band read and write; aanhang and
+  the person in their home (store.TierHome) only once their Muzikantkaart is
+  on (`Store.PleinReader`); otherwise not in lists and 404 on the
+  conversation. `wacht`: nothing. The audience column is always
+  `muzikanten` (migration `0139_plein_musicians` retired `iedereen`; the
+  API refuses it with 400). One rule in `CanSeeConversation`; `TierSees`
+  covers the scope; the routes are in `tiers.go`. `/api/me` carries
+  `musician` for someone who is not lid or invaller but has the card on.
 - **Who speaks:** a post is made by the member of the tab's band and shows
   "Naam · Band", or the band itself (`messages.as_band`, lid only; the
   author id is hidden from others). Pictures (16 Dec): a message carries
@@ -1722,7 +1727,7 @@ live sync, cards) is Overleg's, with the rules below on top.
   `plein_held` and are delivered after. The optional weekly digest *Uit je
   pleinen* (off by default) shows up to three recent lines per joined plein
   on the Pleinen page, without numbers.
-- **Live:** a post, edit or hide pings every member in the plein's audience
+- **Live:** a post, edit or hide pings every member who may read the pleinen
   (topic `talk`, path `/api/convs/{id}`); plein settings ping
   `/api/pleinen`.
 - **Without a moderator (U19, `store/pleinhandover.go`):** an open plein is

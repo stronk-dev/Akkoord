@@ -160,7 +160,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 2. Bespreken | A topic on a song, set or rehearsal; a proposal (add or drop a song, a part) with a deadline; vote, apply. | Overleg → *Onderwerpen en voorstellen*; the song's Overleg; Vandaag → *Te doen* |
 | 3. Bijblijven | Notices, what changed, who wrote to me. | The bell (Meldingen); Vandaag → *Wat heb ik gemist?*; Overleg → Inbox |
 | 4. Eén op één | A Gesprek with a bandmate (*Bericht* on their card or face) or with a musician in another band, after a contact request; every message is told (bell, push, e-mail per your settings). | Band → Leden → card → *Bericht*; Overleg → Inbox (Gesprekken); Vandaag → *Voor jou* |
-| 5. Tussen bands | A space with a connected band; a plein by region, genre or topic. | Overleg → Ruimtes, Overleg → Pleinen |
+| 5. Tussen bands | A space with a connected band; a plein by region, genre or topic. | Overleg → Ruimtes, Scene → Pleinen |
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
@@ -1472,15 +1472,22 @@ The rules are in DESIGN §6.5. In the app:
 
 - **Where** (reworked 16 Dec 2026, band leader's decision: Scene becomes a rail item, out of Overleg).
   **Scene** is a rail item after Overleg (a globe; on a phone under *Meer*), `web/src/app/sceneview.ts`.
-  Its tabs (`.tabs` with `fitTabs`, like Band and Ik) are *Agenda* (`/scene`), *Prikbord*
+  Its tabs (`.tabs` with `fitTabs`, like Band and Ik) are *Agenda* (`/scene`), *Pleinen*
+  (`/scene/pleinen`, the forum, §4o; SC01 moved it out of Overleg; a dot when a joined plein has
+  something new), *Prikbord*
   (`/scene/prikbord`, §4v), *Muzikanten* (`/scene/muzikanten`: every Muzikantkaart that is on,
   with *Mijn Muzikantkaart*) and *Bands* (`/scene/bands`: requests, the band directory,
   *Onze vermelding*, blocked bands; another band's card is `/scene/bands/{id}`). Each tab's page
   has its own heading with its actions (*Plaatsen* on the prikbord); a page under a tab (an
-  event, a post, *Van mij*) keeps the tab lit and has a back button. Aanhang get the Agenda
-  only, without the tab bar. The old routes (`/overleg/scene…`, `/overleg/prikbord…`,
-  `/overleg/banden`, `/overleg/band/{id}`) redirect. Overleg keeps the band's channels,
-  Onderwerpen, *Andere bands* (spaces and *Nieuwe ruimte*) and Pleinen. The planner's event card
+  event, a post, *Van mij*, a plein) keeps the tab lit and has a back button. Pleinen, Prikbord
+  and Muzikanten are for musicians (band leader's decision, 20 Dec 2026): aanhang get the Agenda
+  only, without the tab bar, until their Muzikantkaart is on; then Agenda, Pleinen, Prikbord and
+  Muzikanten. A former member or someone in no band gets Prikbord and Muzikanten, and Pleinen
+  with the card on. The band directory stays for lids and invallers. The old routes
+  (`/overleg/scene…`, `/overleg/prikbord…`, `/overleg/banden`, `/overleg/band/{id}`,
+  `/overleg/pleinen`, `/overleg/plein/{id}`) redirect. Overleg keeps the band's channels,
+  Onderwerpen and *Andere bands* (spaces and *Nieuwe ruimte*); its inbox still lists the joined
+  pleinen, which open in the Scene. The planner's event card
   has a *Scene* button that opens the event page (`/scene/{id}`), where the host band sets it up.
 - **Agenda.** Events shared beyond the band from today on, as date tiles: kind and band, day and
   time, region, the start of the text, my status pill and "n gaan". Filters: *Alles, Optredens,
@@ -1671,7 +1678,7 @@ DESIGN §10.2 *A home without a band*; U32 choice 3. Anyone the server ever let
 in (an approved membership in any tier but *wacht*, at any time) keeps the
 same home when no band is left: the Muzikantkaart with its own recordings,
 Scene → Prikbord and Muzikanten, the invallerlijst and its questions,
-Overleg → Gesprekken with reactions, the pleinen open to everyone, Opnames
+Overleg → Gesprekken with reactions, Scene → Pleinen once the Muzikantkaart is on, Opnames
 zonder band, live updates and the bell. Someone who only ever waited for
 approval keeps what they had: Ik, their Gesprekken (if anyone wrote) and the
 ways in. No new chrome: the rail of a person in no band gains Scene, exactly
@@ -1738,7 +1745,7 @@ question from Vandaag).
 
 **Rules.** In the home a person speaks as themselves: no band label, no
 band post or *Interesse*, no jam call, no *Met onze bands* pair. A plein
-shows to them only when it is open to everyone (as for aanhang). Live
+shows to them only once their Muzikantkaart is on (the forum is for musicians). Live
 updates reach only their own pages (a Gesprek, a notice, their bands
 list); nobody sees them as "here". "Ever let in" is kept on the account
 (`accounts.let_in_at`), so a closed band does not take it away.
@@ -5611,28 +5618,29 @@ landing page:
 
 ## 4o. Pleinen (Dec 2026)
 
-- **Where.** In Overleg's sidebar, under **Pleinen**: the pleinen you joined
-  (a dot when something new was said) and *Alle pleinen*
-  (`/overleg/pleinen`). Aanhang see the section too, with only the pleinen
-  open to aanhang.
-- **The overview** lists pleinen by kind (Regio's, Genres, Instrumenten,
-  Onderwerpen) as rows, joined ones first, then the liveliest: who it is
-  for, how lively it is in words (*Vandaag actief*, *Deze week actief*,
+- **Where** (SC01, 20 Dec 2026). The Scene's *Pleinen* tab (`/scene/pleinen`,
+  §4n): the forum is beyond the band, so it left Overleg's side list; old
+  `/overleg/plein…` links, notices and pushes open it there. For musicians
+  only: lids and invallers, and anyone else let in once their Muzikantkaart
+  is on. No plein is for aanhang ("voor iedereen" is gone).
+- **The overview** shows *Jouw pleinen* (the joined ones, newest activity
+  first) and then the others by kind (Regio's, Genres, Instrumenten,
+  Onderwerpen) as rows: how lively it is in words (*Vandaag actief*, *Deze week actief*,
   *Nog stil*; never a count), for a joined plein *Nieuw* and the last line
   ("Naam · Band: …", as the digest shows it), the owner band and its
   moderators, and *Meedoen* / *Meegedaan*. It says who you speak as
   ("Sanne · De Wolven"). A lid opens *Plein voorstellen* (name, kind,
-  region, about, for whom; while it waits, *Bewerken* on the proposal
+  region, about; while it waits, *Bewerken* on the proposal
   changes any of it): it waits for the admin; a rejection shows the
   admin's note. The weekly *Uit je pleinen* digest shows at the top of the
   page when on. Quiet hours (from–to) and the digest switch live in Ik →
   Instellingen → Meldingen (*Pleinen: stille uren en weekoverzicht*); the
   overview links there. No numbers anywhere.
-- **A plein** (`/overleg/plein/{id}`) is an Overleg conversation: the header
-  has the title, who it is for, *Meedoen*; for moderators *Langzaam* (slow
+- **A plein** (`/scene/plein/{id}`, back to Pleinen) is a conversation: the header
+  has the title, *Meedoen*; for moderators *Langzaam* (slow
   mode) and *Logboek*; for the owner band's lids *Moderatoren* and
   *Bewerken* (pencil: name and *Waarover*, in the inspector; admins also get
-  kind, region, who it is for and *Gesloten*). An edit shows up live in open
+  kind, region and *Gesloten*). An edit shows up live in open
   copies of the plein and goes to the *Logboek* ("titel gewijzigd van X naar
   Y"). Above the
   composer: "Je post als Sanne · De Wolven" (a lid can pick "De Wolven (als
@@ -5647,9 +5655,9 @@ landing page:
   The message menu has *Verbergen…* (reason required) / *Weer tonen* for
   moderators and *Melden…*. A refused post says why (slow mode wait, promo
   quota, `@iedereen`, links on probation).
-- **Beheer → Pleinen:** seed a plein (kind, region, for whom, owner band),
-  approve or reject proposals, *Bewerken* a plein's name and description
-  inline on its card, change who a plein is for, close or reopen it,
+- **Beheer → Pleinen:** seed a plein (kind, region, owner band; a line says
+  it is for musicians only), approve or reject proposals, *Bewerken* a
+  plein's name and description inline on its card, close or reopen it,
   and read the moderation log of all pleinen.
 - **Opnames:** a published take has *In de hub* (uploader or a lid): only
   such takes can be shared in a plein.

@@ -1519,14 +1519,11 @@ async function drawPleinen(body: HTMLElement) {
         <label class="field"><span>Soort</span><select name="kind" id="admPKind"><option value="regio">Regio</option><option value="genre">Genre</option><option value="instrument">Instrument</option><option value="onderwerp" selected>Onderwerp</option></select></label></div>
       <label class="field" id="admPRegion" hidden><span>Regio</span><select name="region">${r.j.regions.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Waarover</span><input name="about" maxlength="280"></label>
-      <fieldset class="field"><legend>Voor wie</legend><div class="checks">
-        <label class="check"><input type="radio" name="aud" value="muzikanten" checked><span>Muzikanten (geen aanhang)</span></label>
-        <label class="check"><input type="radio" name="aud" value="iedereen"><span>Iedereen, ook aanhang</span></label>
-      </div></fieldset>
+      <p class="small">Een plein is alleen voor muzikanten: leden en invallers, en wie zijn Muzikantkaart aan heeft. De aanhang ziet het niet.</p>
       <label class="field"><span>Band die het beheert</span><select name="owner">${(bands.ok ? bands.j : []).map(b => `<option value="${b.id}"${b.id === mine ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
       <div class="admrow"><button class="pri">Klaarzetten</button></div></form></details>
     <section${prop.length?'':' hidden'}><h3>Voorstellen van bands (${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
-      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · ${p.audience === 'iedereen' ? 'iedereen, ook aanhang' : 'muzikanten'} · moderatie: ${esc(mods(p))}</p>
+      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}</p>
       <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} Goedkeuren</button><button class="sm" data-preject="${p.id}">Afwijzen…</button></div></div>`).join('') || '<p class="small">Geen open voorstellen.</p>'}</div></section>
     <section${live.length?'':' hidden'}><h3>Pleinen (${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}${p.orphan ? ' <span class="admpill warn">geen moderator</span>' : ''}</h3>
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner || 'geen band')} · moderatie: ${p.orphan ? `geen (${esc(why[p.orphan_why ?? ''] ?? '')})` : esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}${p.offer_to ? ` · overdracht aangeboden aan ${esc(p.offer_to)}` : ''}</p>
@@ -1535,7 +1532,6 @@ async function drawPleinen(body: HTMLElement) {
       <form class="admpedit" data-pedit hidden><label>Naam <input name="title" maxlength="60" required value="${esc(p.title)}"></label>
         <label>Waarover <textarea name="about" maxlength="280" rows="2">${esc(p.about ?? '')}</textarea></label>
         <div class="admrow"><button class="pri sm">Bewaren</button><button type="button" class="sm" data-pcancel>Annuleren</button></div></form>
-      <label class="field"><span>Voor wie</span><select data-paud><option value="muzikanten"${p.audience === 'muzikanten' ? ' selected' : ''}>muzikanten</option><option value="iedereen"${p.audience === 'iedereen' ? ' selected' : ''}>iedereen, ook aanhang</option></select></label>
         <div class="admrow"><button class="sm" data-pedit-open>${icon('pencil')} Bewerken</button>
         <button class="sm" data-pstate="${p.state === 'gesloten' ? 'open' : 'gesloten'}">${p.state === 'gesloten' ? 'Weer openen' : 'Sluiten (alleen-lezen)'}</button></div></div>`).join('') || '<p class="small">Nog geen pleinen.</p>'}</div></section>
     ${ui.paging(rows)}`;
@@ -1547,7 +1543,7 @@ async function drawPleinen(body: HTMLElement) {
     e.preventDefault();
     const v = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
     const kind = v('kind');
-    const x = await adm('POST', '/api/admin/pleinen', { title: v('title'), kind, region: kind === 'regio' ? v('region') : '', about: v('about'), audience: (f.elements.namedItem('aud') as RadioNodeList).value, owner: +v('owner') });
+    const x = await adm('POST', '/api/admin/pleinen', { title: v('title'), kind, region: kind === 'regio' ? v('region') : '', about: v('about'), owner: +v('owner') });
     if (saved(x, 'Klaargezet.')) drawPleinen(body);
   };
   body.onclick = async e => {
@@ -1584,10 +1580,6 @@ async function drawPleinen(body: HTMLElement) {
     const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
     if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { title: v('title'), about: v('about') }), 'Bewaard.')) drawPleinen(body);
   };
-  body.querySelectorAll<HTMLSelectElement>('[data-paud]').forEach(s => s.onchange = async () => {
-    const id = s.closest<HTMLElement>('[data-plein]')!.dataset.plein;
-    if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { audience: s.value }))) drawPleinen(body);
-  });
 }
 
 // ---------- Ik → Account: becoming admin ----------

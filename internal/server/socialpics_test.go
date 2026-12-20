@@ -54,7 +54,7 @@ func TestPleinPictures(t *testing.T) {
 	setTierDB(t, st, wim, store.TierWacht)
 	makeAdmin(t, st, kees)
 	gear := seedPlein(t, kees, "Gear", "onderwerp", "", "muzikanten")
-	utrecht := seedPlein(t, kees, "", "regio", "Utrecht", "iedereen")
+	utrecht := seedPlein(t, kees, "", "regio", "Utrecht", "muzikanten")
 
 	img := pngBytes(t)
 	sid := meID(sanne)
@@ -67,8 +67,8 @@ func TestPleinPictures(t *testing.T) {
 		}
 	}
 	pleinPost(t, kees, gear.Conv, map[string]any{"text": "Zonder foto"})
-	if code, _, _ := pleinPost(t, lotte, utrecht.Conv, map[string]any{"text": "Aanhang hier"}); code != 201 {
-		t.Fatal("aanhang posts in utrecht")
+	if code, _, _ := pleinPost(t, kees, utrecht.Conv, map[string]any{"text": "Elders hier"}); code != 201 {
+		t.Fatal("kees posts in utrecht")
 	}
 
 	ms := picMsgs(t, kees, gear.Conv)
@@ -107,15 +107,15 @@ func TestPleinPictures(t *testing.T) {
 		t.Fatalf("band logo = %d", code)
 	}
 
-	// Not the audience: aanhang on a muzikanten plein, wacht anywhere.
+	// Not the audience: aanhang (no Muzikantkaart) on a plein, wacht anywhere.
 	if code, _ := getPic(t, lotte, own.Pic); code != 403 {
-		t.Fatalf("aanhang on a muzikanten plein = %d", code)
+		t.Fatalf("aanhang on a plein = %d", code)
 	}
 	if code, _ := getPic(t, wim, own.Pic); code != 403 {
 		t.Fatalf("wacht = %d", code)
 	}
 	// A message of another plein under this plein's path.
-	lm := picMsgs(t, kees, utrecht.Conv)["Aanhang hier"]
+	lm := picMsgs(t, kees, utrecht.Conv)["Elders hier"]
 	if code, _ := getPic(t, kees, "/api/pleinen/"+itoa(gear.ID)+"/messages/"+itoa(lm.ID)+"/avatar"); code != 403 {
 		t.Fatalf("message of another plein = %d", code)
 	}

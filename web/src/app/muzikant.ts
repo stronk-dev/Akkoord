@@ -447,6 +447,7 @@ export async function showCardEditor() {
         <br>Alleen even onzichtbaar? Zet dan <b>Mijn Muzikantkaart laten zien</b> uit: dan blijft alles staan.` })) return;
     const d = await api('DELETE', '/api/me/muzikantkaart');
     toast(d.ok ? (n ? 'Je kaart is weg. Je eigen opnames staan er nog.' : 'Je kaart is weg.') : 'Verwijderen lukte niet.', 4000, d.ok ? 'nod' : 'shake');
+    if (d.ok && app.me) app.me.musician = false;
     if (d.ok) void showCardEditor();
   });
   $('mkForm').onsubmit = async e => {
@@ -458,6 +459,7 @@ export async function showCardEditor() {
       sample: v('sample').startsWith('r:') ? +v('sample').slice(2) : 0, sample_rec: v('sample').startsWith('o:') ? +v('sample').slice(2) : 0 };
     const s = await api('PUT', '/api/me/muzikantkaart', body);
     toast(s.ok ? (body.on ? 'Je Muzikantkaart staat aan.' : 'Bewaard. Je kaart staat uit.') : 'Bewaren lukte niet.', 3500, s.ok ? 'nod' : 'shake');
+    if (s.ok && app.me) app.me.musician = body.on; // the card on makes a musician: the Scene's Pleinen (sceneview.ts)
     if (s.ok) { c.sample_rec = body.sample_rec; cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), body.instruments); drawOwn() }
   };
 }

@@ -58,6 +58,9 @@ const nextSet = [nav('setlijsten', { vp: 1440 }), tap({ t: 'Live aan de kade', i
 // An Ik section: the tab from 701 px, the row of Overzicht's section list on a phone (U92); both carry data-tab.
 const ikSec = (tab, t) => T(t, { in: '#vIk', sel: `[data-tab=${tab}]` });
 const songs = [nav('liedjes')];
+// The Scene's forum (SC01): Scene → Pleinen (a tab), then a plein.
+const pleinen = [nav('scene'), tap('#scTabs a[data-tab=pleinen]')];
+const utrechtPlein = T('Utrecht', { in: '.view.active', sel: 'a,button' });
 // Ik → Instellingen: a group from the jump list, then a folded row's Wijzigen.
 const inst = (group, row) => [...who, menu('Instellingen'), tap(`[data-jump="${group}"]`), ...(row ? [tap(`[data-unfold="${row}"]`)] : [])];
 const who = [tap('#whoBtn')];
@@ -738,25 +741,29 @@ export const JOURNEYS = c => {
       steps: [tap('#admBtn'), ...admTab('moderatie'), tap('[data-view=pleinen]')], goal: '#admPlein' }),
 
     // ---------------- plein moderator (Finn) ----------------
-    J('mod-plein', 'moderator', 'weekly', 'desk', 'Open the plein I moderate', { moment: 'desk', home: 'Overleg → Pleinen',
-      steps: [nav('overleg'), tap('#tPleinen')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tPleinen')]], goal: see('Utrecht', { in: '.view.active' }) }),
+    // SC01: a musician reads the forum. Sanne's Sunday morning on the sofa (DESIGN loop 5): what is
+    // said in the pleinen. The daily budget (2) needs the Scene's Voor jou block "Uit je pleinen"
+    // (SC06) and a Scene place in the phone bar (open question V1); today Scene → Pleinen → the plein.
+    J('lid-plein', 'lid', 'daily', 'phone', 'Read what is said in a plein', { moment: 'glance', home: 'Scene → Pleinen → the plein',
+      steps: [...pleinen, utrechtPlein], goal: see('PA te leen', { in: '#tConv', sel: 'p,div,span' }) }),
+    // SC01: the pleinen are the Scene's forum (a tab), no longer in Overleg's side list.
+    J('mod-plein', 'moderator', 'weekly', 'desk', 'Open the plein I moderate', { moment: 'desk', home: 'Scene → Pleinen',
+      steps: [...pleinen], goal: see('Utrecht', { in: '.view.active' }) }),
     // U56 #20: the pleinen's quiet hours and weekly overview moved from the pleinen list to Instellingen.
     // K13: the leader tells the regional plein about a confirmed gig. The share picker there offers only
     // bevestigde gigs, and the others see the public agenda's fields (store.PromoGig): never the planner place.
     J('leider-plein-promo', 'leider', 'monthly', 'desk', 'Tell the regional plein about a confirmed gig', { moment: 'desk', home: 'the plein → Delen → Optreden (promo)',
-      steps: [nav('overleg'), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' }), tap('#tConv [data-a=share]')],
-      alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' }), tap('#tConv [data-a=share]')]],
+      steps: [...pleinen, utrechtPlein, tap('#tConv [data-a=share]')],
       goal: see('optreden als promo', { sel: 'span' }) }),
     // J38 (band leader, 20 Dec 2026): only an Openbaar gig goes in a plein. A bevestigd gig that is
     // not Openbaar stays in the picker, off, with one line why and "Openbaar maken" (Band → Bandpagina).
     J('leider-plein-openbaar', 'leider', 'monthly', 'desk', 'Why can my gig not go in the plein, and how do I make it Openbaar?', { moment: 'desk', home: 'the plein → Delen → the gig (off) → Openbaar maken',
-      steps: [nav('overleg'), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' }), tap('#tConv [data-a=share]')],
-      alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' }), tap('#tConv [data-a=share]')]],
+      steps: [...pleinen, utrechtPlein, tap('#tConv [data-a=share]')],
       goal: '.cvshare a[data-openbaar]' }),
     J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for the pleinen', { moment: 'desk', home: 'Ik → Instellingen → Meldingen',
       steps: inst('meldingen', 'pleinrust'), goal: '#plPrefs' }),
     J('mod-slow', 'moderator', 'rare', 'desk', 'Slow mode or the plein log', { moment: 'desk', home: 'the plein → its menu', act: true,
-      steps: [nav('overleg'), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' })], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' })]], goal: { sel: 'select', t: '30 seconden' } }),
+      steps: [...pleinen, utrechtPlein], goal: { sel: 'select', t: '30 seconden' } }),
 
     // ---------------- bemiddelaar (Marit) ----------------
     J('med-queue', 'bemiddelaar', 'weekly', 'desk', 'Which requests wait for me?', { moment: 'desk', home: 'Bemiddeling (a tile on Vandaag)',

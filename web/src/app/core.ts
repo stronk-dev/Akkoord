@@ -17,6 +17,8 @@ export interface Me { id: number; name: string; workspace: { id: number; name: s
   may?: TierRule[];
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */
   home?: boolean;
+  /** Not lid or invaller, but the Muzikantkaart is on: a musician, so the Scene's Pleinen (and Prikbord, Muzikanten) are theirs (server: store.PleinReader). */
+  musician?: boolean;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
   admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; /** A member's own Spotify link (spotify.ts), only while the admin offers it. */ spotify?: 'none' | 'linked' | 'expired'; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown'; note?: string; /** unix ms: the band is being closed and is deleted then (bandclose.ts) */ closes?: number } }
 
@@ -294,6 +296,8 @@ export const may = (rule: TierRule): boolean => {
 export const full = () => tier() === 'lid' || tier() === 'invaller';
 /** The home without a band only (UX §4q3): an oud-lid, or someone in no band who was ever let in. */
 export const homeOnly = () => tier() === 'oud-lid' || (tier() === 'geen' && !!app.me?.home);
+/** A musician (the Scene's forum is for them only): lid or invaller, or anyone let in with the Muzikantkaart on. */
+export const musician = () => full() || !!app.me?.musician;
 export const TIER_NAME: Record<Tier, string> = { lid: 'Lid', invaller: 'Invaller', aanhang: 'Aanhang', wacht: 'Wacht op goedkeuring', 'oud-lid': 'Oud-lid', geen: 'Geen band' };
 export const TIER_HINT: Record<Tier, string> = {
   lid: 'Volwaardig lid: ziet en doet alles, ook uitnodigen en goedkeuren.',

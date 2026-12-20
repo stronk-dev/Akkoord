@@ -36,8 +36,8 @@ export function spotOf(where: string | undefined): Spot | null {
   if (p === '/grepen') return { area: 'Grepen', root: '/grepen' };
   if (/^\/band(?:\/(?:statistiek|leden|instellingen))?$/.test(p)) return { area: 'Band', root: '/band' };
   if (/^\/(?:ik|account|privacy)(?:\/|$)/.test(p)) return { area: 'eigen instellingen', root: '', own: true };
-  if ((m = /^\/overleg\/plein\/(\d+)$/.exec(p))) return { area: 'Pleinen', item: 'Plein', kind: 'plein', id: n(m[1]), root: '/overleg/pleinen' };
-  if (p === '/overleg/pleinen') return { area: 'Pleinen', root: '/overleg/pleinen' };
+  if ((m = /^\/scene\/plein\/(\d+)$/.exec(p))) return { area: 'Pleinen', item: 'Plein', kind: 'plein', id: n(m[1]), root: '/scene/pleinen' };
+  if (p === '/scene/pleinen') return { area: 'Pleinen', root: '/scene/pleinen' };
   if ((m = /^\/overleg\/ruimte\/(\d+)$/.exec(p))) return { area: 'Overleg', item: 'Ruimte', kind: 'space', id: n(m[1]), root: '/overleg' };
   if ((m = /^\/overleg\/(\d+)$/.exec(p))) return { area: 'Overleg', item: 'Overleg', kind: 'conv', id: n(m[1]), root: '/overleg' };
   if (/^\/overleg(?:\/|$)/.test(p)) return { area: 'Overleg', root: '/overleg' };

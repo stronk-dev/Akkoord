@@ -143,8 +143,13 @@ type pleinReq struct {
 // pleinIn cleans and checks a pleinReq.
 func pleinIn(w http.ResponseWriter, req pleinReq) (store.PleinIn, bool) {
 	in := store.PleinIn{Title: cleanName(req.Title, 60), Kind: req.Kind, Region: req.Region, About: cleanName(req.About, 280), Audience: req.Audience}
+	// The forum is for musicians only: a plein is never open to aanhang.
 	if in.Audience == "" {
 		in.Audience = store.AudienceMusicians
+	}
+	if in.Audience != store.AudienceMusicians {
+		writeErr(w, http.StatusBadRequest, "a plein is for musicians only (audience muzikanten)")
+		return in, false
 	}
 	if in.Kind == "regio" {
 		// An id of the one list (regions.go); an older plein's city name maps to it.
@@ -158,8 +163,8 @@ func pleinIn(w http.ResponseWriter, req pleinReq) (store.PleinIn, bool) {
 	} else {
 		in.Region = ""
 	}
-	if in.Title == "" || !slices.Contains(store.PleinKinds, in.Kind) || (in.Audience != store.AudienceMusicians && in.Audience != store.AudienceAll) {
-		writeErr(w, http.StatusBadRequest, "title, kind (regio, genre, instrument, onderwerp) and audience (muzikanten, iedereen) required")
+	if in.Title == "" || !slices.Contains(store.PleinKinds, in.Kind) {
+		writeErr(w, http.StatusBadRequest, "title and kind (regio, genre, instrument, onderwerp) required")
 		return in, false
 	}
 	return in, true
@@ -783,18 +788,17 @@ func (s *server) pleinAvatar(w http.ResponseWriter, r *http.Request) {
 // pingPlein tells everyone who may read the plein's conversation that it
 // changed. Only the topic and path travel (never who is in the audience).
 func (s *server) pingPlein(r *http.Request, c store.Conv) {
-	p, err := s.st.PleinByID(r.Context(), c.Plein)
-	if err != nil {
+	if _, err := s.st.PleinByID(r.Context(), c.Plein); err != nil {
 		return
 	}
 	m := member(r)
 	ev := liveEvent{Type: "changed", Topic: "talk", Path: "/api/convs/" + strconv.FormatInt(c.ID, 10), Member: m.ID, Client: clientID(r)}
-	s.hub.publishMembers(s.st.PleinAudience(r.Context(), p.Audience), ev)
+	s.hub.publishMembers(s.st.PleinAudience(r.Context()), ev)
 }
 
 // pingPleinList: a plein's settings changed (or a new one opened).
 func (s *server) pingPleinList(r *http.Request, p store.Plein) {
-	s.hub.publishMembers(s.st.PleinAudience(r.Context(), p.Audience), liveEvent{Type: "changed", Topic: "talk", Path: "/api/pleinen", Client: clientID(r)})
+	s.hub.publishMembers(s.st.PleinAudience(r.Context()), liveEvent{Type: "changed", Topic: "talk", Path: "/api/pleinen", Client: clientID(r)})
 }
 
 // releaseHeld delivers held plein notices whose quiet hours are over.
@@ -990,7 +994,7 @@ func (s *server) adminUpdatePlein(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := s.st.EditPlein(r.Context(), s.actor(r), id, in, state, true)
 	if errors.Is(err, store.ErrPlein) {
-		writeErr(w, http.StatusBadRequest, "audience muzikanten or iedereen; state open or gesloten")
+		writeErr(w, http.StatusBadRequest, "state open or gesloten")
 		return
 	}
 	if err != nil {
@@ -998,12 +1002,7 @@ func (s *server) adminUpdatePlein(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.adminChanged()
-	// A narrower audience: those who just lost it refresh too.
-	wide := p
-	if cur.Audience == store.AudienceAll {
-		wide.Audience = store.AudienceAll
-	}
-	s.pingPleinList(r, wide)
+	s.pingPleinList(r, p)
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -1030,8 +1029,8 @@ func (s *server) sweepPleinen(client string) {
 		s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
 		s.adminChanged()
 	}
-	for _, p := range changed {
-		s.hub.publishMembers(s.st.PleinAudience(ctx, p.Audience), liveEvent{Type: "changed", Topic: "talk", Path: "/api/pleinen", Client: client})
+	if len(changed) > 0 {
+		s.hub.publishMembers(s.st.PleinAudience(ctx), liveEvent{Type: "changed", Topic: "talk", Path: "/api/pleinen", Client: client})
 	}
 }
 

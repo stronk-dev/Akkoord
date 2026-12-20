@@ -24,8 +24,11 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-server',what:'disk',band:'recordings'}), '/beheer?tab=server&focus=admDisk-recordings');
   assert.equal(noticePath({kind:'scene-server',what:'machine',band:'NAS'}), '/beheer?tab=machines&focus=admMachSummary');
   assert.equal(noticePath({kind:'reply',conv:1,message:3}), '/overleg/1#m3');
-  assert.equal(noticePath({kind:'plein',what:'orphan',plein:5}), '/overleg/plein/5');
-  assert.equal(noticePath({kind:'plein',what:'offer',plein:5}), '/overleg/plein/5');
+  assert.equal(noticePath({kind:'plein',what:'orphan',plein:5}), '/scene/plein/5');
+  assert.equal(noticePath({kind:'plein',what:'offer',plein:5}), '/scene/plein/5');
+  assert.equal(noticePath({kind:'plein',what:'offer'}), '/scene/pleinen');
+  assert.equal(noticePath({kind:'reply',conv:7,message:3,page:'/scene/plein/5'}), '/scene/plein/5#m3');
+  assert.equal(noticePath({kind:'mention',conv:7,page:'/scene/plein/5'}), '/scene/plein/5');
   assert.equal(noticePath({kind:'plein',what:'admin',plein:5}), '/beheer?tab=moderatie&view=pleinen');
   assert.equal(noticePath({kind:'leerlijst',day:'2027-01-02'}), '/oefenen');
 });

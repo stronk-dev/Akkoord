@@ -490,7 +490,7 @@ internal/store/prikbord.go      prikbord repertoire
 test/e2e/prikbord.mjs           SELF
 
 # ---- pleinen ------------------------------------------------------------------
-web/src/app/pleinen.ts          pleinen
+web/src/app/pleinen.ts          pleinen tiers thuis
 web/src/app/pleinregions.ts     pleinen
 internal/server/pleinen.go      pleinen social
 internal/store/pleinen.go       pleinen social
@@ -550,7 +550,7 @@ internal/store/cardrec.go       profile thuis
 
 # ---- social events and open jams ----------------------------------------------
 web/src/app/scene.ts            repertoire jam wbw samenspelen prikbord invaller widescreen
-web/src/app/sceneview.ts        prikbord tiers jam samenspelen social profile admin availability trust wbw about review widescreen
+web/src/app/sceneview.ts        prikbord tiers jam samenspelen social profile admin availability trust wbw about review widescreen pleinen
 internal/server/social.go       repertoire jam samenspelen invaller
 internal/store/social.go        jam notify samenspelen prikbord invaller
 internal/server/samen.go        samenspelen

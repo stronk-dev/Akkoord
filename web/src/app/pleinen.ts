@@ -1,10 +1,13 @@
-// Pleinen (/overleg/pleinen, /overleg/plein/{id}): signed-in channels for the
-// scene, inside Overleg. The conversation is conv.ts's (composer, reactions,
-// replies, unread, live); this file adds the plein around it:
+// Pleinen (/scene/pleinen, /scene/plein/{id}): the Scene's forum, for
+// musicians only (a lid or invaller, or anyone let in with the Muzikantkaart
+// on: store.PleinReader). The Scene draws them in its Pleinen tab
+// (sceneview.ts); the old /overleg/plein… paths redirect there. The
+// conversation is conv.ts's (composer, reactions, replies, unread, live);
+// this file adds the plein around it:
 //
-//   - the overview: pleinen by kind as rows with their activity in words
-//     (never a count; the last line once joined), joining (explicit, per
-//     person), the weekly digest "Uit je pleinen" (optional), and a lid's
+//   - the overview: Jouw pleinen (joined, a dot when new), then all pleinen
+//     by kind as rows with their activity in words (never a count; the last
+//     line once joined), joining (explicit, per person), the weekly digest "Uit je pleinen" (optional), and a lid's
 //     proposal for a new plein behind *Plein voorstellen* (an admin approves
 //     it in /beheer); quiet hours and the digest switch live in Ik →
 //     Instellingen → Meldingen (drawPleinRust);
@@ -30,7 +33,7 @@ import { ago } from './quorum.ts';
 import { activity } from './threads.ts';
 import { row } from './settingsui.ts';
 import { mountConv, type Msg } from './conv.ts';
-import { PLEIN_KINDS, AUDIENCE, SLOW, slowLabel, byKind, hat } from './pleinregions.ts';
+import { PLEIN_KINDS, SLOW, slowLabel, byKind, hat } from './pleinregions.ts';
 import type { Region } from './regions.ts';
 import { verb } from './touch.ts';
 
@@ -46,7 +49,7 @@ interface Data { pleinen: Plein[]; proposals: Plein[]; regions: Region[]; prefs:
 
 let data: Data | null = null;
 let view: { sync(): void } | null = null; // the open plein's conversation
-let redrawSide: () => void = () => {};
+let redrawSide: () => void = markPleinTab; // the Pleinen tab's dot (sceneview.ts)
 const go = (path: string) => { if (here() !== path) history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
 
 /** Load the pleinen this person may see (false: failed or not signed in). */
@@ -57,17 +60,19 @@ export async function loadPleinen(): Promise<boolean> {
   return r.ok;
 }
 
-/** The Pleinen part of the Overleg sidebar: joined pleinen (a dot when new), and "Alle pleinen". */
+/** The pleinen I joined (Overleg's inbox lists them, with a dot when new). */
 export const joinedPleinen = () => data?.pleinen.filter(p=>p.joined) ?? [];
-export function pleinSide(cur: { plein?: number; all?: boolean }): string {
-  if (!data || (!full() && !data.pleinen.length)) return ''; // aanhang: only when a plein is open to them
-  const joined = data.pleinen.filter(p => p.joined);
-  return `<h4>Pleinen</h4>
-    ${joined.map(p => `<a class="tch${cur.plein === p.id ? ' on' : ''}${p.unread ? ' unread' : ''}" href="/overleg/plein/${p.id}" data-plein="${p.id}">${icon('globe')}<span class="grow">${esc(p.title)}</span>${p.unread ? '<i class="udot" title="Nieuw"></i>' : ''}</a>`).join('')}
-    <a class="tch${cur.all ? ' on' : ''}" href="/overleg/pleinen" id="tPleinen">${icon('globe')}<span class="grow">${joined.length ? 'Alle pleinen' : 'Pleinen: de scene'}</span></a>`;
+/** Something new in a plein I joined: the dot on the Scene's Pleinen tab (never a number). */
+export function markPleinTab() {
+  const a = document.querySelector<HTMLElement>('#scTabs a[data-tab=pleinen]');
+  if (!a) return;
+  const news = joinedPleinen().some(p => p.unread);
+  a.classList.toggle('unread', news);
+  let dot = a.querySelector('.udot');
+  if (news && !dot) { dot = document.createElement('i'); dot.className = 'udot'; dot.setAttribute('title', 'Nieuw'); a.append(dot) }
+  if (!news) dot?.remove();
 }
 
-const audLabel = (p: Plein) => `<span class="small plaud" data-tip="${esc(AUDIENCE[p.audience]?.[1] ?? '')}">${icon(p.audience === 'iedereen' ? 'people' : 'users')} ${esc(AUDIENCE[p.audience]?.[0] ?? p.audience)}</span>`;
 const mods = (p: Plein) => p.moderators.map(m => hat(m.name, m.band)).join(', ');
 /** Why a plein has no moderator (store.orphanState). */
 const ORPHAN_WHY: Record<string, string> = { rust: 'rust', pauze: 'is alleen-lezen', weg: 'bestaat niet meer', vertrokken: 'heeft geen moderator meer' };
@@ -91,9 +96,10 @@ function stateHtml(p: Plein): string {
 
 // ---------- the overview ----------
 
-/** /overleg/pleinen: every plein I may see, joining, the digest, prefs, proposing. */
+/** /scene/pleinen: every plein I may see, joining, the digest, prefs, proposing. */
 export async function showPleinen(main: HTMLElement, onSide: () => void) {
   redrawSide = onSide;
+  document.title = 'Pleinen · Scene · Akkoord';
   openPlein = 0;
   if (!data && !(await loadPleinen())) { main.innerHTML = '<p>Pleinen laden lukte niet.</p>'; return }
   const d = data!, lid = may('beheer');
@@ -102,7 +108,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
   // a "Nieuw" mark and the last line for a joined plein, then who runs it.
   const now = Date.now();
   const card = (p: Plein) => `<li class="plcard${p.joined && p.unread ? ' unread' : ''}" data-plein="${p.id}">
-      <div class="grow"><a href="/overleg/plein/${p.id}"><b>${esc(p.title)}</b></a> ${audLabel(p)}${p.state === 'gesloten' ? ' <span class="small">(gesloten)</span>' : ''}
+      <div class="grow"><a href="/scene/plein/${p.id}"><b>${esc(p.title)}</b></a>${p.state === 'gesloten' ? ' <span class="small">(gesloten)</span>' : ''}
         <p class="small"><span class="plact">${p.joined && p.unread ? `${icon('chat')} Nieuw · ` : ''}${esc(activity(p.last_at, now))}${p.last_at ? ` <time>(${esc(ago(now - p.last_at))})</time>` : ''}</span></p>
         ${p.joined && p.last_body ? `<span class="small tklast">${esc(p.last_by || '?')}: ${esc(p.last_body)}</span>` : p.about ? `<span class="small tklast">${esc(p.about)}</span>` : ''}
         <span class="small">${p.owner ? `Van ${esc(p.owner)} · ` : ''}${p.orphan ? '<b>geen moderator</b>' : `moderatie: ${esc(mods(p) || 'nog niemand')}`}</span>${p.offer_mine ? ` <span class="small"><b>Aan jou overgedragen: neem je het aan?</b></span>` : ''}</div>
@@ -110,11 +116,15 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
         : `<button class="sm" data-pa="join" data-id="${p.id}" data-on="1" aria-pressed="false" data-tip="Meedoen: dit plein in je lijst, met een stip bij nieuwe berichten">${icon('plus')} Meedoen</button>`}</span></li>`;
   // Joined pleinen first, then the liveliest: within each kind.
   const order = (ps: Plein[]) => [...ps].sort((a, b) => Number(!!b.joined) - Number(!!a.joined) || (b.last_at ?? 0) - (a.last_at ?? 0));
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('globe')}<h2>Pleinen</h2></header>
+  const joined = order(d.pleinen.filter(p => p.joined)), rest = d.pleinen.filter(p => !p.joined);
+  const speaker = full() ? hat(app.me!.name, app.me!.workspace.name) : app.me!.name;
+  main.innerHTML = `<header>${icon('globe')}<h2>Pleinen</h2></header>
     <div class="tkpanel" id="plAll">
-      <p class="small">Pleinen zijn de kanalen van de scene: per regio, genre, instrument of onderwerp. Alleen voor wie is ingelogd. Je praat als <b>${esc(hat(app.me!.name, app.me!.workspace.name))}</b> (de band van dit tabblad), met je foto uit die band (of het bandlogo als je als band post); je andere bands blijven onzichtbaar.${full() ? '' : ' Als aanhang zie je de pleinen die ook voor de aanhang open staan.'}</p>
-      ${digest?.ok && digest.j.on ? `<section class="pldigest" id="plDigest"><h3>Uit je pleinen, deze week</h3>${digest.j.pleinen.length ? digest.j.pleinen.map(x => `<div><a href="/overleg/plein/${x.id}"><b>${esc(x.title)}</b></a><ul>${x.lines.map(l => `<li class="small"><b>${esc(l.by)}</b>: ${esc(l.text)}</li>`).join('')}</ul></div>`).join('') : '<p class="small">Deze week niets nieuws in de pleinen waar je meedoet.</p>'}</section>` : ''}
-      ${d.pleinen.length ? byKind(d.pleinen).map(([g, ps]) => `<h3>${esc(g)}</h3><ul class="tkcards">${order(ps).map(card).join('')}</ul>`).join('') : '<p>Nog geen pleinen. De beheerder zet de eerste klaar.</p>'}
+      <p class="small">Pleinen zijn het forum van de scene: per regio, genre, instrument of onderwerp. Alleen voor muzikanten. Je praat als <b>${esc(speaker)}</b>${full() ? ' (de band van dit tabblad), met je foto uit die band (of het bandlogo als je als band post); je andere bands blijven onzichtbaar' : ''}.</p>
+      ${digest?.ok && digest.j.on ? `<section class="pldigest" id="plDigest"><h3>Uit je pleinen, deze week</h3>${digest.j.pleinen.length ? digest.j.pleinen.map(x => `<div><a href="/scene/plein/${x.id}"><b>${esc(x.title)}</b></a><ul>${x.lines.map(l => `<li class="small"><b>${esc(l.by)}</b>: ${esc(l.text)}</li>`).join('')}</ul></div>`).join('') : '<p class="small">Deze week niets nieuws in de pleinen waar je meedoet.</p>'}</section>` : ''}
+      ${joined.length ? `<section id="plJoined"><h3>Jouw pleinen</h3><ul class="tkcards">${joined.map(card).join('')}</ul></section>` : ''}
+      ${rest.length ? `<section id="plOthers">${joined.length ? '<h3>Alle pleinen</h3>' : ''}${byKind(rest).map(([g, ps]) => `<h4 class="plkind">${esc(g)}</h4><ul class="tkcards">${order(ps).map(card).join('')}</ul>`).join('')}</section>` : ''}
+      ${d.pleinen.length ? '' : '<p>Nog geen pleinen. De beheerder zet de eerste klaar.</p>'}
       ${lid ? proposeHtml(d) : ''}
       <p class="small" id="plRustLink">${icon('bell')} Stille uren en het weekoverzicht “Uit je pleinen”: <a href="/ik/instellingen#plRustH">Ik → Instellingen → Meldingen</a>.</p>
     </div>`;
@@ -135,7 +145,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
     e.preventDefault();
     const v = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
     const kind = v('kind');
-    const r = await api<Plein>('POST', '/api/pleinen/propose', { title: v('title'), kind, region: kind === 'regio' ? v('region') : '', about: v('about'), audience: (f.elements.namedItem('aud') as RadioNodeList).value });
+    const r = await api<Plein>('POST', '/api/pleinen/propose', { title: v('title'), kind, region: kind === 'regio' ? v('region') : '', about: v('about') });
     if (!r.ok) { toast(r.j?.error && /[a-z] [a-z]/.test(r.j.error) && !r.j.error.includes('required') ? r.j.error : 'Voorstellen lukte niet: geef een naam (en bij een regio de regio).', 5000, 'shake'); return }
     toast('Voorgesteld. Een beheerder kijkt ernaar.', 5000, 'nod');
     await loadPleinen();
@@ -157,8 +167,6 @@ function proposeHtml(d: Data): string {
       </div>
       <label class="field" id="plRegion" hidden><span>Regio</span><select name="region">${d.regions.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Waarover (kort)</span><input name="about" maxlength="280"></label>
-      <fieldset class="field"><legend>Voor wie</legend><div class="checks">
-        ${Object.entries(AUDIENCE).map(([k, [l, tip]], i) => `<label class="check"><input type="radio" name="aud" value="${k}"${i ? '' : ' checked'}><span>${esc(l)}<span class="small">${esc(tip)}</span></span></label>`).join('')}</div></fieldset>
       <div class="actions"><button class="pri">Voorstellen</button></div></form></details>`;
 }
 
@@ -167,7 +175,7 @@ function prefsHtml(p: Prefs): string {
   return `<form class="form" id="plPrefs" onsubmit="return false">
     <label class="check"><input type="checkbox" name="quiet"${p.quiet ? ' checked' : ''}><span>Stille uren<span class="small">Noemt of antwoordt iemand je in een plein, dan hoor je het pas daarna.</span></span></label>
     <div class="field-pair hours"><label class="field"><span>Van</span><select name="from">${hours(p.from)}</select></label><label class="field"><span>Tot</span><select name="to">${hours(p.to)}</select></label></div>
-    <label class="check"><input type="checkbox" name="digest"${p.digest ? ' checked' : ''}><span>Weekoverzicht “Uit je pleinen”<span class="small">Bovenaan Overleg → Pleinen: wat er deze week gezegd is in de pleinen waar je meedoet. Zonder getallen.</span></span></label>
+    <label class="check"><input type="checkbox" name="digest"${p.digest ? ' checked' : ''}><span>Weekoverzicht “Uit je pleinen”<span class="small">Bovenaan Scene → Pleinen: wat er deze week gezegd is in de pleinen waar je meedoet. Zonder getallen.</span></span></label>
   </form>`;
 }
 
@@ -211,7 +219,7 @@ async function join(id: number, on: boolean, then: () => void) {
 
 // ---------- one plein ----------
 
-/** /overleg/plein/{id}: the plein's conversation with its rules around it. */
+/** /scene/plein/{id}: the plein's conversation with its rules around it. */
 export async function showPlein(main: HTMLElement, id: number, onSide: () => void) {
   redrawSide = onSide;
   await loadPleinen();
@@ -222,8 +230,8 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
   const frozen = !data?.admin && (p.orphan_why === 'rust' || p.orphan_why === 'pauze');
   openPlein = p.id;
   document.title = `${p.title} · Pleinen · Akkoord`;
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('globe')}<h2 class="tkh">${esc(p.title)}</h2>
-      ${audLabel(p)}<span class="sp"></span>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/scene/pleinen" aria-label="Terug naar Pleinen">${icon('back')}</a>${icon('globe')}<h2 class="tkh">${esc(p.title)}</h2>
+      <span class="sp"></span>
       <span class="tkacts" id="plActs">
         <button class="sm${p.joined ? ' on' : ''}" data-pa="join" data-on="${p.joined ? 0 : 1}" aria-pressed="${!!p.joined}">${icon(p.joined ? 'check' : 'plus')}<span class="lbl"> ${p.joined ? 'Meegedaan' : 'Meedoen'}</span></button>
         ${p.moderator ? `<label class="sm plslow" data-tip="Langzame modus: zo lang wacht iedereen (behalve moderators) tussen twee berichten">${icon('repeat')}<span class="lbl"> Langzaam</span>
@@ -323,20 +331,19 @@ async function showLog(p: Plein) {
 }
 
 /** Bewerken: the owner band's lids change the title and the description; an
- *  admin also the kind, region, who it is for and open/gesloten (through the
+ *  admin also the kind, region and open/gesloten (through the
  *  admin route, which asks for a fresh sign-in). A pending proposal: its
  *  band's lids change all of it. */
 function showEdit(p: Plein, then: () => void, proposal = false) {
   const admin = !!data?.admin && !proposal, all = admin || proposal;
   const b = inspector(proposal ? `Voorstel bewerken · ${p.title}` : `Plein bewerken · ${p.title}`);
   b.innerHTML = `<form class="form" id="plEditF">
-    ${proposal ? '<p class="small">Je voorstel wacht op een beheerder; tot dan kan je band het nog aanpassen.</p>' : `<p class="small">Wat iedereen die het plein ziet bovenaan leest. De wijziging komt in het logboek.${admin ? '' : ' Voor wie het is en of het open is, regelt de beheerder.'}</p>`}
+    ${proposal ? '<p class="small">Je voorstel wacht op een beheerder; tot dan kan je band het nog aanpassen.</p>' : `<p class="small">Wat iedereen die het plein ziet bovenaan leest. De wijziging komt in het logboek.${admin ? '' : ' Of het open is, regelt de beheerder.'}</p>`}
     <label class="field"><span>Naam</span><input name="title" maxlength="60" required value="${esc(p.title)}"></label>
     <label class="field"><span>Waarover (kort)</span><textarea name="about" maxlength="280" rows="3">${esc(p.about ?? '')}</textarea></label>
     ${all ? `<label class="field"><span>Soort</span><select name="kind">${PLEIN_KINDS.map(([k, l]) => `<option value="${k}"${k === p.kind ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field" data-region${p.kind === 'regio' ? '' : ' hidden'}><span>Regio</span><select name="region">${(data?.regions ?? []).map(x => `<option value="${esc(x.id)}"${x.id === p.region ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-      <fieldset class="field"><legend>Voor wie</legend><div class="checks">
-        ${Object.entries(AUDIENCE).map(([k, [l, tip]]) => `<label class="check"><input type="radio" name="aud" value="${k}"${k === p.audience ? ' checked' : ''}><span>${esc(l)}<span class="small">${esc(tip)}</span></span></label>`).join('')}</div></fieldset>` : ''}
+` : ''}
     ${admin ? `<label class="check"><input type="checkbox" name="closed"${p.state === 'gesloten' ? ' checked' : ''}><span>Gesloten<span class="small">Alleen-lezen: niemand kan er nog in schrijven.</span></span></label>` : ''}
     <div class="actions"><button class="pri">Bewaren</button><button type="button" data-x>Annuleren</button></div></form>`;
   const f = b.querySelector<HTMLFormElement>('#plEditF')!;
@@ -350,7 +357,6 @@ function showEdit(p: Plein, then: () => void, proposal = false) {
     if (all) {
       body.kind = el('kind')!.value;
       body.region = body.kind === 'regio' ? el('region')!.value : '';
-      body.audience = (f.elements.namedItem('aud') as RadioNodeList).value;
     }
     if (admin) body.state = el('closed')!.checked ? 'gesloten' : 'open';
     const path = admin ? `/api/admin/pleinen/${p.id}` : `/api/pleinen/${p.id}`;
@@ -410,7 +416,7 @@ let openPlein = 0; // the plein whose page is showing (0: none)
 /** The open plein changed elsewhere (a new title, description, state): its header follows, without remounting the conversation. */
 function refreshOpen() {
   const p = data?.pleinen.find(x => x.id === openPlein);
-  const h = document.querySelector<HTMLElement>('#vTalk .tkmain h2.tkh'), info = document.getElementById('plInfo');
+  const h = document.querySelector<HTMLElement>('#vScene .tkmain h2.tkh'), info = document.getElementById('plInfo');
   if (!p || !h || !info) return;
   h.textContent = p.title;
   info.innerHTML = infoLine(p);
@@ -425,7 +431,7 @@ export function initPleinen(onChange: () => void) {
     const conv = /^\/api\/convs\/(\d+)$/.exec(e.path ?? '')?.[1];
     if (e.path !== '/api/pleinen' && !(conv && data.pleinen.some(p => p.conv === +conv && p.joined))) return;
     clearTimeout(liveTimer);
-    liveTimer = window.setTimeout(async () => { if (await loadPleinen()) { refreshOpen(); onChange() } }, 400);
+    liveTimer = window.setTimeout(async () => { if (await loadPleinen()) { refreshOpen(); markPleinTab(); onChange() } }, 400);
   });
 }
 
@@ -433,4 +439,4 @@ export function initPleinen(onChange: () => void) {
 export const pleinOfConv = (conv: number) => data?.pleinen.find(p => p.conv === conv)?.id ?? 0;
 
 /** Open a plein by its conversation (a notice, a copied message link). */
-export function goPlein(id: number) { go(`/overleg/plein/${id}`) }
+export function goPlein(id: number) { go(`/scene/plein/${id}`) }
