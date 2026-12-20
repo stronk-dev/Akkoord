@@ -96,6 +96,11 @@ const CSS = `
 #scForYou .fyrow>span:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
 #scForYou .fyrow .small{display:block;margin-top:3px}
 #scWeek p a{color:var(--accent-text);text-underline-offset:3px}
+#scWelcome summary,#scWelcomeDone{min-height:44px}
+#scWelcome summary{padding:10px 0;cursor:pointer}
+#scWelcome .fyaction{max-width:45%;text-align:right}
+#scWelcome h2{overflow-wrap:anywhere;min-width:0;margin:0}
+#scWelcome .row{margin-bottom:8px}
 #scWeek .row{margin-top:14px}
 #scForYou .fyaction{color:var(--accent-text);font-weight:600;font-size:13px}
 @media (max-width:760px){#scForYou{display:block}}

@@ -21,7 +21,7 @@
 // 'one-hand' means an instrument in hand: one coarse tap or a pedal, never a drag.
 //
 // Personas (reach.mjs): leider Sanne, lid Jules, nieuw Kees, invaller Vera,
-// uitgenodigd Mila (joined through an invite link in the fixture), aanhang Joris, zonderband Femke, tweebands Anna, admin Noor, beheerzonderband Olaf (admin in no band), moderator Finn,
+// uitgenodigd Mila (joined through an invite link in the fixture), aanhang Joris, zonderband Femke, muzikantnieuw Puck, tweebands Anna, admin Noor, beheerzonderband Olaf (admin in no band), moderator Finn,
 // bemiddelaar Marit, organisator Olga, bezoeker (signed out), leerling.
 const nav = (name, o = {}) => ({ op: 'nav', name, ...o });
 const tap = (spec, o = {}) => ({ op: 'tap', spec, ...o });
@@ -564,6 +564,9 @@ export const JOURNEYS = c => {
     J('nob-plein-propose', 'zonderband', 'rare', 'phone', 'Propose a new forum as an independent musician', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Scene → Pleinen → Plein voorstellen',
       steps: [...pleinen, tap('#plProposeBox summary')], goal: '#plPropose input[name=title]' }),
+    J('nob-day1', 'muzikantnieuw', 'rare', 'phone', 'Find the first steps as a musician without a band', {
+      moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Scene → Voor jou → Welkom', steps: [nav('scene')], goal: '#scWelcome a:first-of-type[href="/ik/muzikantkaart"]' }),
     J('nob-voorjou', 'zonderband', 'weekly', 'phone', 'Find this week’s calls from home without a band', {
       moment: 'glance', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scWeek a[href="/scene/prikbord"]' }),

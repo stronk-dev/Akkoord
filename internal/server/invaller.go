@@ -27,7 +27,7 @@ import (
 //	POST /api/invaller/verzoeken/{id}/close                 no longer needed
 //	POST /api/scene/events/{id}/oproep {instrument}  the host of an open jam calls for an instrument
 //
-// Who may (06 §3): the list: lid or invaller, off probation to switch on.
+// Who may (06 §3): the list: musicians, including during probation.
 // Asking: T2, a lid or invaller off probation, not frozen, of a band at
 // least 14 days old. The jam-oproep:
 // the same, acting for the host band of a hub-visible open jam.
@@ -53,14 +53,8 @@ func (s *server) invalMay(ctx context.Context, m store.Member, what string) prik
 	if (what == "ask" || what == "pick") && !tierMay(m.Tier, ruleBeheer) { // asking or picking for the band is band management (tierrules.go)
 		return refuse("tier", "Een invaller zoeken doet een lid van de band.")
 	}
-	if s.st.FrozenUntil(ctx, m.Account) != 0 {
-		return refuse("frozen", reachMessage(errFrozen))
-	}
-	if until := s.st.ProbationUntil(ctx, m.Account); until != 0 {
-		if what == "list" {
-			return refuse("probation", "Je account is nog nieuw (proeftijd tot "+prikDate(until)+"). Daarna kun je op de invallerlijst.")
-		}
-		return refuse("probation", "Je account is nog nieuw (proeftijd tot "+prikDate(until)+"). Daarna kun je invallers vragen.")
+	if c := s.dayOneMay(ctx, m, what); !c.OK {
+		return c
 	}
 	if what == "ask" {
 		if ok, until := s.st.BandAgeOK(ctx, m.Workspace.ID); !ok {
