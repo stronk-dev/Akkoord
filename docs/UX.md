@@ -123,7 +123,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `lid-members`, `lid-roles`, `leider-leerlijst`, `inv-until`,
 `leider-until`, `lid-next`, `lid-answer`, `lid-day-who`, `lid-which`, `inv-answer`,
 `inv-which`, `inv-begin-answer`, `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`,
-`lid-date-page`, `leider-date-prep`, `lid-wie-speelt`, `leider-date-lineup`, `leider-band-lineup`, `leider-song-part`, `leider-invite-date`,
+`lid-date-page`, `leider-date-prep`, `lid-wie-speelt`, `leider-date-lineup`, `leider-score`, `leider-band-lineup`, `leider-song-part`, `leider-invite-date`,
 `leider-remind`, `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
 `leider-findsub`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`,
@@ -6987,6 +6987,14 @@ who played, the rehearsal's parts leaving Opnames (redirecting
 `/opnames/sessie?deel=plan` and `/repetitie/{id}`), gear and plot per gig with
 one *Link voor buiten*, one Afronden, *Nog eens hier* and the clean-up.
 
+**Rehearsal letters.** On a gig's page just below the phase tabs, the
+Draaiboek's load-in, soundcheck, doors, set and curfew are A–E. Only entered
+times appear. A tap focuses the corresponding time in the day sheet, even
+from Erna. The music between the start and the curfew opens the setlist.
+Vóór shows days remaining, De dag marks the next cue and current position,
+Erna shows a wave on a song with an accessible take. No controls are added
+to a rehearsal without a running order.
+
 ## 4as. De bezetting: one answer to "who plays?" (K47 step 2, built 20 Dec 2026)
 
 **Why.** Before, Akkoord gave several answers to "who plays on Saturday?": the
@@ -7006,6 +7014,13 @@ them read.
 - **Vera, invaller.** Put on bass for that one date, the date waits for her
   answer; on other dates it does not. Her "kan" on the page makes the part
   played.
+
+**The standing score.** Band → Leden shows the standing parts as rows,
+the next four non-cancelled dates in the coming 60 days as measures. A
+substitute, pending answer, open part and omitted part are distinct. A lid
+sees a warning only when a part is open on at least two dates. A part opens
+the member card or the editor for an empty role. A measure opens the date
+(`leider-score`). Answers stay on the appointment.
 
 **The rule.**
 - The band has a **standing line-up**: per part (zang, bas, …) who normally
