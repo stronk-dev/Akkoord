@@ -443,7 +443,7 @@ try {
     await a.click('#sStage');await a.until("return !stage.hidden");
     await action(a,'Sessie starten');
     check(await status(a,'Jij leidt'),'the laptop leads the chunk session',await a.ev("return [samen.textContent,location.pathname]"));
-    for(const p of [b,t]){await p.go('/liedjes');check(await status(p,'Lars leidt'),'invited to the chunk session',await p.ev("return [samen.textContent,samenGroup.textContent,location.pathname]"));await action(p,'Volgen')}
+    for(const p of [b,t]){await p.go('/liedjes');check(await status(p,'Lars leidt'),'invited to the chunk session',[await p.ev("return [samen.textContent,location.pathname,await (await fetch('/api/live/sessions')).text()]"),await a.ev("return [location.pathname,await (await fetch('/api/live/sessions')).text()]")]);await action(p,'Volgen')}
     const devices=[[a,'laptop'],[b,'phone'],[t,'tablet']];
     for(const [p,n] of devices)check(await p.until("return !stage.hidden&&!!stage.querySelector('.ak-chunk')&&stageP.textContent.startsWith('Stuk 1/')"),'Podium shows chunks on the '+n);
     // Before the first turn the breaks follow the screens that joined; then they are the same everywhere.
