@@ -209,7 +209,17 @@ try {
   check(await A.until(`return document.querySelectorAll('#prReeksen li').length===1 && document.querySelector('#prReeksen li .small').textContent==='C G D G Bm C' && 1`), 'section menu → its reeks in play order',
     await A.ev(`return [location.search, document.getElementById('prList')?.textContent.slice(0,200)]`));
 
-  // Setlist with a gig transpose of +2: the trainer practises it as played that night.
+  // One place to practise a gig (UX §4am): the setlist's Oefenen opens that gig's part of Oefenen
+  // (no Leerlijst: its ring, opened, with its songs), and the trainer is one tap from there.
+  await A.go(`/setlijsten/${sl.id}`);
+  await A.until(`return document.querySelector('[data-a="train"]')`);
+  await A.click('[data-a="train"]');
+  check(await A.until(`return location.pathname.endsWith('/oefenen')&&!!document.querySelector('#prReady .prGig.fresh .prReadyL:not([hidden]) [data-train-set="${sl.id}"]')`), 'setlist → Oefenen: the gig\'s ring opened, Grepen oefenen in it',
+    await A.ev(`return location.href+' '+(document.getElementById('prReady')?.innerText||'')`));
+  await A.click(`#prReady .prGig.fresh [data-train-set="${sl.id}"]`);
+  check(await A.until(`return document.getElementById('prBron')?.value==='setlist:${sl.id}'&&!document.getElementById('prWissel').hidden`), 'one tap: the trainer on the gig\'s set');
+
+  // Setlist with a gig transpose of +2 and no gig: the trainer practises it as played that night.
   const sl2 = await A.ev(post('/api/setlists', { name: 'Hoog', items: [{ song: song.id, transpose: 2 }] }));
   await A.go(`/setlijsten/${sl2.id}`);
   await A.until(`return document.querySelector('[data-a="train"]')`);

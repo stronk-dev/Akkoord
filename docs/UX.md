@@ -53,7 +53,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
-`inv-reference`, `inv-tick`, `inv-one-list`, `inv-take-flat`. Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
+`inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`. Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
@@ -6254,6 +6254,18 @@ groep*):
   gig sheet keeps "Leren voor dit optreden · n te gaan"; the Oefenen tab's
   badge counts the open songs for anyone with a Leerlijst, not only an
   invaller.
+- **One place to practise a gig.** Every "oefen het optreden" entry
+  leads to that gig's part of Oefenen (`/oefenen?voor=setlist:N`): the
+  setlist's *Oefenen*, the session page's *Setlijst oefenen*, the gig
+  sheet's *Leren voor dit optreden* and Vandaag's tile. When the member's
+  Leerlijst is for that gig or holds its songs, it opens on the band's
+  group; otherwise on that gig's ring, opened, with its songs and their
+  state. Both carry *Grepen oefenen* (the trainer on the gig's set, with its
+  transpose and capo), so the trainer is one tap further. *Start sessie*
+  sits beside the first ring and the trainer's *Volgende optreden* bron is
+  the trainer itself: both are tools reached from there, not separate
+  entries. A setlist with no upcoming gig has no group; its *Oefenen* opens
+  the trainer on it, as before.
 - **Remaking and removing.** A remade list keeps its sharing and every
   song that stays, with its tick. Removing a list drops its open songs; what
   was ticked stays under *Klaar*.
@@ -6266,6 +6278,7 @@ groep*):
 | The Oefenen tab | 1 to see, 2 to tick | 1 to see, 2 to tick |
 | The bell (songs put on my leerlijst) | 2 to see, 3 to tick | 2 to see, 3 to tick |
 | The gig sheet → *Leren voor dit optreden* | 2 to see (from the event) | 2 to see |
+| The setlist → *Oefenen* | 1 to the gig's group or ring (phone: ⋯ then Oefenen, 2), +1 to the trainer | 1, +1 to the trainer |
 
 Bram without a Leerlijst sees his werklijst as before. Checked by
 `test/e2e/leren.mjs`, `lineup.mjs`, `practice.mjs`, `tiers.mjs` and the

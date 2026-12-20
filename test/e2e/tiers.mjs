@@ -194,7 +194,7 @@ try {
     await V.go(gigUrl);
     const v = await V.until(sheet, 15000);
     check(v && !v.moves && !v.edit && !v.del && !v.inval && !v.vis && v.session, `gig sheet ${w}: on the band's gig an invaller sees no Schrappen, Terug naar optie, Bewerken, Verwijderen, Zichtbaarheid or Invaller zoeken`, v);
-    check(v && v.learn.includes('Leren voor dit optreden · 1 te gaan') && v.href === '/oefenen', `gig sheet ${w}: Leren voor dit optreden · 1 te gaan, to Mijn leerlijst`, v);
+    check(v && v.learn.includes('Leren voor dit optreden · 1 te gaan') && v.href === `/oefenen?voor=setlist:${sl.id}`, `gig sheet ${w}: Leren voor dit optreden · 1 te gaan, to Mijn leerlijst`, v);
     check(v && v.first && v.soundcheck, `gig sheet ${w}: times, address, setlist and leerlijst before the actions`, v);
   }
   await V.click(`.plev[data-ev="${gig.id}"] a.pllearn`);
