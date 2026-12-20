@@ -1452,6 +1452,8 @@ web/src/app/recsongs.ts          recfind
 web/src/app/growth.ts            recfind
 web/src/app/reclib.ts            recfind
 web/src/app/afspraak.ts          recfind
+internal/db/migrations/0147_event_series.sql jam wbw samenspelen agenda reach
+internal/store/eventseries.go   jam wbw samenspelen agenda reach
 
 # ONLY=reach:changed uses these additional rules. Left: script names from
 # the map above. Right: a regexp over ID, home, actual steps and trigger.

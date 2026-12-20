@@ -523,6 +523,14 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   the same rule (U65): up to four faces (initials) of those names, to the same people; everyone
   else sees the count. The tile also carries *Ik kom* (an RSVP as publiek, name hidden; a jam's
   meespelen and the house rules stay on the event page) and, once going, *In je agenda*.
+- **Recurring jam.** A host editing a jam can include `monthly_count` (2–12 dates including
+  this one) and both revisions. The host form and the new dates commit together. Migration
+  `0147_event_series` groups independent planner events around a calendar rule. Monthly dates
+  keep the ordinal weekday, skipping months without that occurrence. The Scene shows only
+  the rule, never the other dates through a hidden event. Each date starts with the same
+  time, place, visibility, admission rules and instrument caps. Notes, setlists, lyric sharing,
+  votes, pool, attendance, signups and takes stay per event. Moving, cancelling or deleting
+  one occurrence leaves the others intact.
 - **Open jam.** The pool (`jam_pool`): host songs (added at once; the host may tick *eigen
   nummer*), suggestions by accepted players (a song of their own band, or a title; the host takes
   them in). Players vote (`jam_votes`, 3 each, the host may close voting). Pool, songs, line-up
