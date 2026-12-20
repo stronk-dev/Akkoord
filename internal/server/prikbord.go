@@ -103,6 +103,9 @@ func postAction(kind string, band bool) string {
 }
 
 func reactionAction(kind string) string {
+	if kind == "support" {
+		return "support"
+	}
 	if kind == "gezocht" {
 		return "react"
 	}
@@ -118,13 +121,17 @@ func (s *server) prikMay(ctx context.Context, m store.Member, what string) prikC
 	if !store.Full(m.Tier) && !home {
 		return refuse("tier", "Het prikbord is er voor leden en invallers.")
 	}
-	if home && (what == "band" || what == "gezocht" || what == "interest") {
+	if home && (what == "support" || what == "band" || what == "gezocht" || what == "interest") {
 		return refuse("band", "Dat doe je namens een band waarin je speelt. Als jezelf kun je plaatsen en reageren.")
 	}
 	if c := s.dayOneMay(ctx, m, what); !c.OK {
 		return c
 	}
 	switch what {
+	case "support":
+		if !tierMay(m.Tier, ruleBeheer) {
+			return refuse("lid", "Een lid reageert namens de band.")
+		}
 	case "band", "gezocht":
 		if !tierMay(m.Tier, ruleBeheer) {
 			return refuse("lid", "Namens de band plaatst een lid.")
@@ -151,7 +158,7 @@ func (s *server) prikBoard(w http.ResponseWriter, r *http.Request) {
 	ctx, m := r.Context(), member(r)
 	q := r.URL.Query()
 	f := store.PostFilter{Kind: q.Get("kind"), Commitment: q.Get("commitment"), Instrument: q.Get("instrument"), Region: q.Get("region"), Genre: strings.TrimSpace(q.Get("genre"))}
-	posts, err := s.st.Board(ctx, m, f)
+	posts, err := s.st.BoardSection(ctx, m, f, q.Get("section"))
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -204,6 +211,20 @@ func (s *server) prikPost(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			storeErr(w, err)
 			return
+		}
+		for i := range rs {
+			x := &rs[i]
+			if x.Band == 0 {
+				continue
+			}
+			if _, shown := s.pageShown(r, x.Band); !shown {
+				x.Band = 0
+				continue
+			}
+			if page, err := s.st.BandPageOf(ctx, x.Band); err == nil {
+				x.Genres = page.Genres
+				x.RegionName = regionName(page.Region)
+			}
 		}
 		out["reactions"] = rs
 	case p.Mine:

@@ -347,6 +347,36 @@ try {
       }
     }
   }
+  // One date, two bands. Only the request leaves the private gig.
+  const booking = (await call(A, 'POST', '/api/planner/events', {kind:'optreden', part:'avond', state:'bevestigd', day:new Date(Date.now()+10*86400000).toISOString().slice(0,10), place:'Privézaal'})).j;
+  await A.go(`/scene/${booking.id}?aankondigen`);
+  check(await A.until(`return !!document.querySelector('#gigAnnounce [name=support]')`), 'support on Laten weten');
+  await A.click('#gigAnnounce [name=support]');
+  await A.ev(`const f=document.querySelector('#gigAnnounce'); f.elements.region.value='utrecht';f.elements.support_text.value='Een folkband voor een korte set'; f.requestSubmit()`);
+  check(await A.until(`return document.querySelector('#gigAudience')?.textContent.includes('support gezocht')`), 'the host sees the support request');
+  await K.go('/scene/prikbord');
+  check(await K.until(`return !!document.querySelector('#pkBoard [href="/scene/spelen/support"]') && !document.querySelector('#pkList')?.textContent.includes('korte set')`), 'Prikbord points to Spelen');
+  await K.click('#pkBoard [href="/scene/spelen/support"]');
+  const supportId = await K.until(`return [...document.querySelectorAll('#pkList [data-post]')].find(x=>x.textContent.includes('Wij willen wel'))?.dataset.post`);
+  check(!!supportId && await K.ev(`return !document.querySelector('#pkList').textContent.includes('Privézaal') && document.querySelector('#scTabs .on').dataset.tab==='agenda' && document.documentElement.scrollWidth<=innerWidth`), 'support call fits Spelen without the address');
+  await K.click(`#pkList [data-post="${supportId}"]`);
+  check(await K.until(`return document.querySelector('#pkReactForm button')?.textContent.includes('Versturen als')`), 'reply as a band');
+  await K.type('#pkReactForm textarea','We spelen een half uur.');
+  await K.click('#pkReactForm button');
+  check(await K.until(`return document.querySelector('#pkReact')?.textContent.includes('Verstuurd')`), 'band reply sent');
+  await A.go(`/scene/prikbord/${supportId}`);
+  check(await A.until(`return document.querySelector('#pkReactions [data-accept]')?.textContent.includes('Ruimte openen') && document.querySelector('#pkReactions').textContent.includes('half uur')`), 'existing link opens the band reply');
+  await K.go('/scene/spelen');
+  await K.until(`return !!document.querySelector('#scAgenda [href="/scene/spelen/wil-spelen"]')`);
+  await K.click('#scAgenda [href="/scene/spelen/wil-spelen"]');
+  await K.until(`return !!document.querySelector('#pkList')`);
+  await K.click('#pkPlace');
+  check(await K.until(`return document.querySelector('#pkForm [value=jammen]')?.checked && !!document.querySelector('#pkForm [value=sessie]')`), 'Wil spelen offers jams and sessions');
+  await K.ev(`const f=document.querySelector('#pkForm');f.querySelector('[name=inst][value=basgitaar]').checked=true; f.querySelector('[value=sessie]').checked=true; f.elements.region.value='utrecht'; f.elements.text.value='Losse sessies in het weekend';f.requestSubmit()`);
+  check(await K.until(`return document.querySelector('#pkPost')?.textContent.includes('Losse sessies')`), 'session availability saved');
+  await A.go('/scene/spelen/wil-spelen');
+  check(await A.until(`const l=document.querySelector('#pkList');return l?.textContent.includes('Losse sessies') && l.textContent.includes('Interesse') && !l.textContent.includes('Kees')`), 'anonymous until mutual interest');
+
   // Keep the accepted musician on the same account through the trial and promotion.
   await A.go(`/scene/prikbord/${gid}`);
   check(await A.until(`return !!document.querySelector('#pkReactions [data-a=trial]')`),'accepted match offers a trial invitation');

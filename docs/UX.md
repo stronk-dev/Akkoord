@@ -201,7 +201,7 @@ visitor and audience (2.18).
 `leider-release`, `leider-releases`, `lid-cijfers`, `leider-post`, `aan-next`,
 `aan-listen`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
 `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`,
-`lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
+`leider-support`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
 
 **Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,
 *Fan follows and gets told*, *Outsider reports a public release for
@@ -1557,6 +1557,11 @@ The rules are in DESIGN §6.5. In the app:
   filters for kind, region, genre and instrument. A jam with
   an opening for one of my instruments says *Plek voor …*. Followed bands come first within a
   day. The row shows up to three visible musician names, familiar players first, then *en anderen*.
+- **Gezocht voor een avond** and **Wil spelen** open from Spelen and from links on the
+  Prikbord. A band can place a support or double bill request there or tick *Support gezocht*
+  on *Laten weten*. *Wij willen wel* sends a note as the band. Acceptance opens a shared
+  space for both bands. Musicians offer to jam or play sessions anonymously, using the
+  existing two-sided *Interesse* flow. Mixed availability can appear on both lists.
 - **Event page.** Title (kind · band), *Volgen* / *Volgend* (not for the host band), when, the
   address (accepted participants and the host) or the region with "Het adres zie je als je bent
   aangemeld", the text, who sees it. *Wie komt er* shows names by instrument to other

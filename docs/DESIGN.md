@@ -2401,7 +2401,13 @@ bands put on a rehearsal-room wall. Migration `0052_prikbord.sql`; store
 *Ruimte te delen* (band only), *Te leen* (lending only, never sales or
 payments) and *Les* (band or person). Gezocht and Beschikbaar carry a
 **commitment** (Decision 5): *Vast bandlid* (default, first in form and
-filters), *Invaller*, *Project*, *Jammen*; a Beschikbaar may tick several.
+filters), *Invaller*, *Project*, *Jammen* or *Sessie*. A Beschikbaar may tick several.
+Spelen lists support requests and short-term availability with the same post ids, visibility,
+limits and saved searches as the Prikbord. A gig announcement can create a support post
+in the same transaction. The post shares only the date, band, region, shared genres and
+the separately entered request. The band can withdraw the request on the sheet. A change
+of date, cancellation or deletion closes it. A member past probation can reply as the
+band. Acceptance uses the shared space between the bands.
 A Gezocht for a vast bandlid must say its rehearsal rhythm and may add gigs
 per year and a *proefrepetitie* line. Fields are typed: instruments (one
 list, `store.PrikInstruments`), region (the one region list,

@@ -157,7 +157,7 @@ export async function showSceneView() {
   if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(label)}</a>`).join('')}</nav><section class="tkmain" id="scMain"></section></div>`;
   const r = parse(here());
   if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }
-  const tab = tabOf(r), bar = $('scTabs');
+  const tab = here().startsWith('/scene/spelen/') && allowed('scene') ? 'agenda' : tabOf(r), bar = $('scTabs');
   const TAB_KIND: Record<Tab, Route['kind']> = { voorjou: 'voorjou', agenda: 'scene', pleinen: 'pleinen', prikbord: 'prikbord', gids: 'muzikanten' };
   for (const a of bar.querySelectorAll<HTMLAnchorElement>('a')) a.hidden = !allowed(TAB_KIND[a.dataset.tab as Tab]);
   // One tab left (aanhang without a Muzikantkaart: the Agenda): no tab bar (UX §4n).

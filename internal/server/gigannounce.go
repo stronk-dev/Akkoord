@@ -23,16 +23,18 @@ func (s *server) announceGig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Aanhang   bool   `json:"aanhang"`
-		Rev       int64  `json:"rev"`
-		SceneRev  int64  `json:"scene_rev"`
-		Region    string `json:"region"`
-		Blurb     string `json:"blurb"`
-		Scene     bool   `json:"scene"`
-		Public    bool   `json:"public"`
-		Followers bool   `json:"followers"`
-		Plein     int64  `json:"plein"`
-		PageGig   bool   `json:"page_gig"`
+		Support     *bool  `json:"support"`
+		SupportText string `json:"support_text"`
+		Aanhang     bool   `json:"aanhang"`
+		Rev         int64  `json:"rev"`
+		SceneRev    int64  `json:"scene_rev"`
+		Region      string `json:"region"`
+		Blurb       string `json:"blurb"`
+		Scene       bool   `json:"scene"`
+		Public      bool   `json:"public"`
+		Followers   bool   `json:"followers"`
+		Plein       int64  `json:"plein"`
+		PageGig     bool   `json:"page_gig"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -113,7 +115,41 @@ func (s *server) announceGig(w http.ResponseWriter, r *http.Request) {
 	}
 	in := store.SceneSettings{Kind: e.Kind, Visibility: vis, Region: region, Blurb: blurb, Address: e.Address, Approval: e.Approval, GuestCap: e.GuestCap, PlayCap: e.PlayCap, Rules: e.Rules, ShareLyrics: e.ShareLyrics, VotesLocked: e.VotesLocked, Public: &req.Public}
 	choice := store.GigAnnouncement{ClearPage: req.PageGig, Scene: req.Scene, Public: req.Public, Followers: req.Followers || current.Followers, Plein: req.Plein}
+	choice.Support, choice.SupportDay = current.Support, current.SupportDay
+	if req.Support != nil {
+		choice.WithdrawSupport = !*req.Support && current.Support != 0
+		if *req.Support && current.Support == 0 {
+			if can := s.prikMay(ctx, m, "band"); !can.OK {
+				prikRefused(w, can)
+				return
+			}
+			date, _ := time.Parse(time.DateOnly, e.Day)
+			post := postReq{Title: "Voorprogramma op " + date.Format("02-01-2006"), Text: req.SupportText, Region: region}
+			if _, shown := s.pageShown(r, e.Band); shown {
+				if page, err := s.st.BandPageOf(ctx, e.Band); err == nil {
+					post.Genres = page.Genres
+				}
+			}
+			if !s.allowPostText(w, r, post) {
+				return
+			}
+			data, why := prikPostIn(post, "support", true)
+			if why != "" {
+				writeErr(w, 400, "Controleer de supportoproep en gebruik maximaal 600 tekens.")
+				return
+			}
+			choice.NewSupport = &data
+		}
+	}
 	after, err := s.st.AnnounceGig(ctx, m, e, in, choice, targets, conv, card, s.now().Add(-promoWeek).UnixMilli())
+	if errors.Is(err, store.ErrPostLimit) {
+		writeErr(w, 409, "Jullie hebben al een open supportoproep. Sluit die eerst in Spelen. Er is niets gewijzigd.")
+		return
+	}
+	if errors.Is(err, store.ErrRate) {
+		writeErr(w, 429, "Je hebt vandaag al te veel oproepen geplaatst. Er is niets gewijzigd.")
+		return
+	}
 	if errors.Is(err, store.ErrLimit) {
 		writeErr(w, 429, "Eén promo per band per week in dit plein. Er is niets gewijzigd.")
 		return
