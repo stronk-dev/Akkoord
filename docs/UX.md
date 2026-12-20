@@ -6353,10 +6353,10 @@ A band remembers an evening by what it played in it ("after the break we did Zou
 
 | Moment | Path | Taps |
 |---|---|---|
-| Jules: one song of Thursday (`lid-evening-strip`) | Opnames → Momenten → De avond → the block | 4 |
-| Noor: what is left (`lid-wrapup-check`) | Opnames → Momenten → De avond (Afronden open on Erna) | 3 |
-| Noor: what did we do lately (`lid-lately`) | Opnames → Momenten | 2 |
-| Bram: log a jam (`lid-record`) | Opnames → Momenten → Avond vastleggen | 3 |
+| Jules: one song of Thursday (`lid-evening-strip`) | Opnames → Momenten → De avond → the block | 4 at 1440, 5 at 390 (Opnames sits under Meer) |
+| Noor: what is left (`lid-wrapup-check`) | Opnames → Momenten → De avond (Afronden open on Erna) | 3 at 1440, 4 at 390 |
+| Noor: what did we do lately (`lid-lately`) | Opnames → Momenten | 2 at 1440, 3 at 390 |
+| Bram: log a jam (`lid-record`) | Opnames → Momenten → Avond vastleggen | 3 at 1440, 4 at 390 |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

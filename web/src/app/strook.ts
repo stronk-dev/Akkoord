@@ -123,11 +123,13 @@ export interface StrookRender {
   sections?: (seg: StrookSeg, lane: StrookLane) => { name: string; at: number }[];
   /** The playing block (a playKey). */
   on?: string;
+  /** A lane's width across the strip when it runs vertically (default 64 px). */
+  lane?: number;
 }
 
 /** The strip's markup: buttons for blocks with something to play, plain spans for the rest. */
 export function strookHtml(st: Strook, l: StrookLayout, r: StrookRender): string {
-  const v = l.orient === 'v', lane = v ? 64 : 30, gap = 6;
+  const v = l.orient === 'v', lane = v ? Math.round(r.lane ?? 64) : 30, gap = 6;
   const pos = (a: number, b: number, i: number) => v
     ? `top:${a.toFixed(1)}px;height:${Math.max(2, b - a).toFixed(1)}px;left:${(i * (lane + gap)).toFixed(0)}px;width:${lane}px`
     : `left:${a.toFixed(1)}px;width:${Math.max(2, b - a).toFixed(1)}px;top:${(i * (lane + gap)).toFixed(0)}px;height:${lane}px`;
@@ -180,7 +182,7 @@ export const STROOK_CSS = `
 .sk-h .sk-body{flex-direction:column-reverse}
 .sk-axis{position:relative;flex:none;color:var(--mut);font-size:11px;font-variant-numeric:tabular-nums}
 .sk-h .sk-axis{height:14px}.sk-v .sk-axis{width:38px}
-.sk-time{position:absolute;white-space:nowrap}.sk-h .sk-time{transform:translateX(-50%)}.sk-v .sk-time{transform:translateY(-50%);right:2px}
+.sk-time{position:absolute;white-space:nowrap}.sk-h .sk-time{transform:translateX(-50%)}.sk-h .sk-time:first-child{transform:none}.sk-v .sk-time{transform:translateY(-50%);right:2px}
 .sk-lanes-in{position:relative;flex:none}
 .sk-b{position:absolute;display:flex;align-items:center;gap:4px;padding:0 6px;border:0;border-radius:6px;background:var(--sk,#888);color:#fff;font:inherit;font-size:12px;overflow:hidden;cursor:pointer;min-width:0;min-height:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
 .sk-b b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;text-shadow:0 1px 1px rgba(0,0,0,.25)}
@@ -195,7 +197,7 @@ export const STROOK_CSS = `
 .sk-v .sk-talk.sq{background:none}
 .sk-v .sk-talk.sq::before{content:"";position:absolute;inset:0 calc(50% - 6px);background:radial-gradient(circle at 6px 0,transparent 4px,var(--mut) 4px 5px,transparent 5px) 0 0/12px 8px repeat-y;opacity:.6}
 .sk-t{position:absolute;pointer-events:none}
-.sk-mark{width:2px;height:40px;background:var(--ink);opacity:.6}.sk-v .sk-mark{width:72px;height:2px}
+.sk-mark{width:2px;height:40px;background:var(--ink);opacity:.6}.sk-v .sk-mark{width:10px;height:2px}
 .sk-comment{width:7px;height:7px;border-radius:50%;background:var(--acc,#d9480f);border:1px solid var(--bg)}
 .sk-photo{width:11px;height:11px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--ink);border:2px solid var(--bg)}
 .sk-head{position:absolute;background:var(--ink);pointer-events:none}.sk-h .sk-head{top:-4px;bottom:-4px;width:2px}.sk-v .sk-head{left:-4px;right:-4px;height:2px}

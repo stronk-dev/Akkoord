@@ -2377,11 +2377,13 @@ export async function eveningStrook(el: HTMLElement, key: string) {
     const v = matchMedia('(max-width:700px)').matches;
     const w = Math.max(240, (el.clientWidth || 600) - 50);
     const lay = strookLayout(lanes, v ? { orient: 'v' } : { orient: 'h', width: w });
+    // On a phone a lane takes the width there is (names stay readable), up to 240 px.
+    laneW = Math.max(64, Math.min(240, ((el.clientWidth || 340) - 70 - (lanes.length - 1) * 6) / lanes.length));
     if (v && !chipsAsked) { chipsAsked = true; void loadChips().then(() => { if (el.isConnected && chips.size) draw() }) }
     drawnFor = `${v}:${w}`;
     const n = lanes.reduce((k, l) => k + l.segs.filter(s => s.kind === 'song').length, 0);
     el.innerHTML = `<h3>${icon('wave')} De avond <span class="small">${n} ${n === 1 ? 'nummer' : 'nummers'}${lanes.length > 1 ? ` · ${lanes.length} opnames` : ''}</span></h3>
-      <p class="small sk-hint">Tik op een nummer om het te horen.</p>${strookHtml(st, lay, { colour: s => songColour(s ?? 0), on, sections })}`;
+      <p class="small sk-hint">Tik op een nummer om het te horen.</p>${strookHtml(st, lay, { colour: s => songColour(s ?? 0), on, sections, lane: laneW })}`;
     head = () => {
       const h = el.querySelector<HTMLElement>('.sk-head');
       const m = /^take:(\d+)$/.exec(on), rr = /^rec:(\d+):([\d.]+)$/.exec(on);
@@ -2393,12 +2395,12 @@ export async function eveningStrook(el: HTMLElement, key: string) {
       if (li < 0) { h.hidden = true; return }
       const p = lay.px(lay.offsets[li] + t0 + P.pos());
       h.hidden = false;
-      if (lay.orient === 'v') { h.style.top = `${p}px`; h.style.left = `${li * 70 - 4}px`; h.style.width = '72px' }
+      if (lay.orient === 'v') { h.style.top = `${p}px`; h.style.left = `${li * (Math.round(laneW) + 6) - 4}px`; h.style.width = `${Math.round(laneW) + 8}px` }
       else { h.style.left = `${p}px`; h.style.top = `${li * 36 - 4}px`; h.style.height = '38px' }
     };
     head();
   };
-  let head = () => {}, chipsAsked = false;
+  let head = () => {}, chipsAsked = false, laneW = 64;
   draw();
   el.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-strook-play]');
