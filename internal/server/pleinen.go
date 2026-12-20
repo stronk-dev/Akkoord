@@ -66,6 +66,8 @@ func (s *server) pleinRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/pleinen", s.auth(s.listPleinen))
 	mux.Handle("GET /api/pleinen/{id}/topics", s.auth(s.listTopics))
 	mux.Handle("POST /api/pleinen/{id}/topics", s.auth(s.startTopic))
+	mux.Handle("PUT /api/topics/{id}/moderation", s.auth(s.moderateTopic))
+	mux.Handle("GET /api/pleinen/{id}/moderation", s.auth(s.moderationLog))
 	mux.Handle("GET /api/topics/{id}", s.auth(s.topicPage))
 	mux.Handle("PUT /api/topics/{id}/follow", s.auth(s.followTopic))
 	mux.Handle("POST /api/pleinen/propose", s.auth(s.proposePlein))
@@ -327,8 +329,9 @@ func (s *server) hidePleinMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Hide   *bool  `json:"hide"`
-		Reason string `json:"reason"`
+		Hide          *bool  `json:"hide"`
+		PublishReason bool   `json:"publish_reason"`
+		Reason        string `json:"reason"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -343,7 +346,7 @@ func (s *server) hidePleinMessage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "a reason, for the author")
 		return
 	}
-	if err := s.st.HidePleinMessage(r.Context(), s.actor(r), p.ID, msg, hide, reason); err != nil {
+	if err := s.st.HidePleinMessage(r.Context(), s.actor(r), p.ID, msg, hide, reason, req.PublishReason); err != nil {
 		storeErr(w, err)
 		return
 	}

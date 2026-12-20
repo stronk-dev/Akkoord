@@ -245,13 +245,37 @@ try {
   check(await A.until(`const m=document.querySelector('#tConv [data-c="${km.id}"]');return m&&!m.textContent.includes('50 euro')&&m.textContent.includes('Verborgen door een moderator')`), 'moderator: the post is hidden for others');
   await K.send('Page.bringToFront');
   await K.go(`/scene/plein/${gear.id}`); // a background tab has no live stream
-  check(await K.until(`const m=document.querySelector('#tConv [data-c="${km.id}"]');return m&&m.textContent.includes('Verborgen door een moderator: Verkoop graag in het plein Tweedehands')&&m.textContent.includes('50 euro')`, 8000), 'author: sees the reason (and still the text)', await K.ev(`return [document.querySelector('#tConv [data-c="${km.id}"]')?.outerHTML.slice(0,600), JSON.stringify((await (await fetch('/api/convs/${gear.conv}/messages')).json()).messages.find(m=>m.id==${km.id}))]`));
+  check(await K.until(`const m=document.querySelector('#tConv [data-c="${km.id}"]');return m&&m.textContent.includes('Verborgen door Anna: Verkoop graag in het plein Tweedehands')&&m.textContent.includes('50 euro')`, 8000), 'author: sees the reason (and still the text)', await K.ev(`return [document.querySelector('#tConv [data-c="${km.id}"]')?.outerHTML.slice(0,600), JSON.stringify((await (await fetch('/api/convs/${gear.conv}/messages')).json()).messages.find(m=>m.id==${km.id}))]`));
+  await K.click(`#tConv [data-c="${km.id}"] [data-a=appeal]`);
+  await K.type('#plAppeal textarea', 'Het gaat om een leenversterker.');
+  await K.click('#plAppeal .pri');
+  check(await K.until(`return !document.querySelector('#plAppeal')`), 'author sends an appeal');
   await S.send('Page.bringToFront');
   await S.go(`/scene/plein/${gear.id}`);
-  check(await S.until(`const m=document.querySelector('#tConv [data-c="${km.id}"]');return m&&!m.textContent.includes('50 euro')`), 'others: the text is gone');
+  check(await S.until(`const m=document.querySelector('#tConv [data-c="${km.id}"]');return m&&!m.textContent.includes('50 euro')&&!m.querySelector('[data-a=appeal]')`), 'others: the text and appeal are absent');
+  await S.click('#plPublicLog');
+  check(await S.until(`const l=document.getElementById('plReaderLog')?.textContent;return l?.includes('Verkoop graag')&&l.includes('Anna')&&!l.includes('50 euro')&&!l.includes('leenversterker')`), 'readers see the moderation reason without snapshots or appeals');
   await A.send('Page.bringToFront');
   await A.click('#plActs [data-pa=log]');
   check(await A.until(`return document.getElementById('plLog')?.textContent.includes('Verkoop graag')`), 'log: the hide with its reason');
+
+  const appeals = JSON.stringify((await call(A, 'GET', '/api/admin/problems')).j);
+  check(appeals.includes('leenversterker') && appeals.includes(`bericht #${km.id}`) && !appeals.includes('50 euro'), 'admin receives an appeal without the message body');
+
+  // Moderate the second topic, preserving the address and all messages.
+  await A.go(`/scene/onderwerp/${other.j.id}`);
+  const moderate = async (label, done) => {
+    await A.click('#plTopicMenu');
+    check(await A.ev(`const b=[...document.querySelectorAll('.ctx button')].find(x=>x.textContent.trim()===${JSON.stringify(label)});b?.click();return !!b`), `topic: ${label} offered`);
+    await A.until(`return !!document.querySelector('#plModerate')`);
+    await A.ev(`const f=document.querySelector('#plModerate');f.elements.reason.value='Repetitieplek gevonden';if(f.elements.rename)f.elements.rename.value='Oefenruimte gezocht';if(f.elements.target)f.elements.target.value='${utrecht.id}';f.requestSubmit()`);
+    check(await A.until(`return !document.querySelector('#plModerate') && (${done})`), `topic: ${label}`, await A.ev(`return document.querySelector('#plModerate [role=alert]')?.textContent`));
+  };
+  await moderate('Titel aanpassen', `document.querySelector('.pltitle')?.textContent==='Oefenruimte gezocht'`);
+  await moderate('Vastzetten', `document.querySelector('#plTopicMenu')?.closest('.tkmain')?.textContent.includes('Vastgezet')`);
+  await moderate('Op slot', `document.querySelector('#plLock')?.textContent.includes('Anna: Repetitieplek gevonden') && !!document.querySelector('#tConv .cvclosed')`);
+  await moderate('Verplaatsen', `document.querySelector('#scMain header .tkback')?.getAttribute('href')==='/scene/plein/${utrecht.id}' && !!document.querySelector('#plLock') && !document.querySelector('#scMain').textContent.includes('Vastgezet')`);
+  await moderate('Heropenen', `!!document.querySelector('#tConv .cvf textarea') && document.querySelector('#tConv').textContent.includes('Wie zoekt een oefenruimte?') && location.pathname.endsWith('/scene/onderwerp/${other.j.id}')`);
 
   // Sharing Anna's band does not make Sanne a moderator.
   await S.send('Page.bringToFront');
