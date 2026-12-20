@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -86,5 +87,114 @@ func TestJamSeries(t *testing.T) {
 	other, _, _ = sceneOf(t, guest, ids[1])
 	if other.Event.Day != "2031-01-09" {
 		t.Fatal("moved another date")
+	}
+}
+
+func TestFollowJamSeries(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	a, _ := st.CreateWorkspace(ctx, "De Maan")
+	b, _ := st.CreateWorkspace(ctx, "De Zon")
+	host, guest := joined(t, ts, st, a, "Iris"), joined(t, ts, st, b, "Bo")
+	now := time.Now()
+	var ev store.Event
+	if code := host.do("POST", "/api/planner/events", map[string]any{"kind": "optreden", "part": "avond", "day": now.Format(time.DateOnly)}, &ev); code != 201 {
+		t.Fatal(code)
+	}
+	path := "/api/scene/events/" + itoa(ev.ID)
+	if code := host.do("PUT", path, map[string]any{"visibility": "hub", "kind": "jam", "instruments": map[string]int{"bas": 1}, "monthly_count": 3, "rev": ev.Rev, "scene_rev": 0}, nil); code != 200 {
+		t.Fatal(code)
+	}
+	follow := func(c *client, on bool, want int) {
+		t.Helper()
+		if code := c.do("PUT", path+"/series-follow", map[string]bool{"on": on}, nil); code != want {
+			t.Fatalf("follow: %d, want %d", code, want)
+		}
+	}
+	check := func(want int) {
+		t.Helper()
+		var counts struct{ Notices int }
+		var ns []store.BandNotice
+		if guest.do("GET", "/api/convs/counts", nil, &counts) != 200 || guest.do("GET", "/api/notices", nil, &ns) != 200 || counts.Notices != want || len(ns) != want || want == 1 && (ns[0].Kind != "scene-event" || ns[0].What != "series" || ns[0].Event != ev.ID) {
+			t.Fatalf("want %d prompts, unread %d: %+v", want, counts.Notices, ns)
+		}
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := st.DB.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	follow(host, true, 403)
+	check(0)
+	follow(guest, true, 200)
+	follow(guest, true, 200)
+	var agenda struct{ Items []store.AgendaItem }
+	if guest.do("GET", "/api/scene/agenda", nil, &agenda) != 200 || len(agenda.Items) != 3 {
+		t.Fatalf("agenda: %+v", agenda)
+	}
+	for _, item := range agenda.Items {
+		if item.Series == nil || !item.Series.Following || item.Followed || item.Mine != "" {
+			t.Fatalf("series only: %+v", item)
+		}
+	}
+	if p, _, _ := sceneOf(t, host, ev.ID); p.Event.Series.Following {
+		t.Fatal("host saw a private follow")
+	}
+	if p, _, _ := sceneOf(t, guest, agenda.Items[1].ID); !p.Event.Series.Following {
+		t.Fatal("missing on the next date")
+	}
+	var acct int64
+	if err := st.DB.QueryRow("SELECT account_id FROM event_series_follows").Scan(&acct); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.MaybeSeries(ctx, acct, now.AddDate(0, 0, -7)); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := st.DB.QueryRow("SELECT count(*) FROM scene_notices WHERE what='series'").Scan(&n); err != nil || n != 0 {
+		t.Fatal("prompt in an empty week", err)
+	}
+	// Also following the band should not announce these dates twice.
+	if guest.do("PUT", "/api/scene/follow/"+itoa(a), map[string]bool{"on": true}, nil) != 200 {
+		t.Fatal("follow band")
+	}
+	exec("UPDATE scene_digests SET last_at=last_at-8*24*3600*1000")
+	check(1)
+	check(1)
+	follow(guest, false, 200)
+	check(0)
+	follow(guest, true, 200)
+	check(1)
+	exec("UPDATE accounts SET frozen_until=? WHERE id=?", now.Unix()+3600, acct)
+	check(0)
+	exec("UPDATE accounts SET frozen_until=NULL WHERE id=?", acct)
+	exec("INSERT INTO person_blocks(account_id, blocked_member, blocked_account, created_at) SELECT ?,id,account_id,? FROM members WHERE workspace_id=?", acct, now.Unix(), a)
+	check(0)
+	exec("DELETE FROM person_blocks WHERE account_id=?", acct)
+	check(1)
+	exec("UPDATE social_events SET visibility='band' WHERE event_id=?", ev.ID)
+	check(0)
+	follow(guest, true, 404)
+	exec("UPDATE social_events SET visibility='hub' WHERE event_id=?", ev.ID)
+	exec("UPDATE events SET state='geschrapt' WHERE id=?", ev.ID)
+	check(0)
+	exec("UPDATE events SET state='bevestigd' WHERE id=?", ev.ID)
+	if guest.do("PUT", path+"/rsvp", map[string]any{"category": "publiek"}, nil) != 200 {
+		t.Fatal("rsvp")
+	}
+	check(0)
+	exec("UPDATE event_rsvps SET status='removed' WHERE event_id=?", ev.ID)
+	check(0)
+	next, _ := time.ParseInLocation(time.DateOnly, agenda.Items[1].Day, time.Local)
+	if err := st.MaybeSeries(ctx, acct, next); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DB.QueryRow("SELECT count(*) FROM scene_notices WHERE what='series'").Scan(&n); err != nil || n != 2 {
+		t.Fatal("one per week with a date", n, err)
+	}
+	exec("DELETE FROM events WHERE series_id IS NOT NULL")
+	if err := st.DB.QueryRow("SELECT count(*) FROM event_series_follows").Scan(&n); err != nil || n != 0 {
+		t.Fatal("follow outlived series", err)
 	}
 }

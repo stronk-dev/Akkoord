@@ -197,7 +197,7 @@ var aanhangRoutes = []string{
 	// the viewer and an RSVP as publiek (store.CheckCategory refuses meespelen
 	// for an aanhang profile). No pool, songs or takes: those are for players.
 	"GET /api/scene/agenda", "PUT /api/scene/follow/{id}", "GET /api/scene/events/{id}",
-	"PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
+	"PUT /api/scene/events/{id}/series-follow", "PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
 	// Pleinen (pleinen.go): only those open to aanhang (store.Pleinen and
 	// CanSeeConversation); no proposing, moderating or cards.
 	"POST /api/pleinen/propose", "PUT /api/pleinen/{id}", "PUT /api/pleinen/{id}/moderators",

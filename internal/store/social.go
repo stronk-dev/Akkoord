@@ -925,7 +925,8 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string, musici
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+sceneCols+`,
 		coalesce((SELECT r.status FROM event_rsvps r WHERE r.event_id = e.id AND r.account_id = ?1), ''),
-		coalesce((SELECT r.show_name FROM event_rsvps r WHERE r.event_id = e.id AND r.account_id = ?1), 0)`+sceneFrom+`
+		coalesce((SELECT r.show_name FROM event_rsvps r WHERE r.event_id = e.id AND r.account_id = ?1), 0),
+		EXISTS(SELECT 1 FROM event_series_follows f WHERE f.account_id=?1 AND f.series_id=e.series_id)`+sceneFrom+`
 		WHERE se.visibility IN ('aanhang', 'hub') AND e.day >= ?2 AND e.state != 'geschrapt' ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT 1000`, acct, from)
 	if err != nil {
 		return nil, err
@@ -936,14 +937,17 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string, musici
 		var a AgendaItem
 		var e SceneEvent
 		var anchor string
-		var showMine bool
+		var showMine, following bool
 		err := rows.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
 			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev, &anchor,
-			&a.Mine, &showMine)
+			&a.Mine, &showMine, &following)
 		if err != nil {
 			return nil, err
 		}
 		e.Series = monthlyRule(anchor)
+		if e.Series != nil {
+			e.Series.Following = following
+		}
 		e.Effective = EffectiveVisibility(e.Visibility, e.State)
 		t := tiers[e.Band]
 		// The agenda lists what is shared beyond the band: the host band's
@@ -1052,6 +1056,8 @@ const sceneNoticeShown = `(n.kind!='reply' OR n.what NOT IN ('first-post','unans
     AND (n.kind <> 'event' OR n.what <> 'announced' OR EXISTS (
     SELECT 1 FROM events e JOIN social_events se ON se.event_id=e.id
     WHERE e.id=n.event_id AND e.state='bevestigd' AND se.visibility='hub'))
+    AND (n.kind <> 'event' OR n.what <> 'series' OR EXISTS (
+        SELECT 1` + seriesCandidate + ` AND f.account_id=n.account_id AND e.id=n.event_id AND e.day=n.day AND e.day>=?))
     AND (n.kind <> 'release' OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.detail) THEN n.detail ELSE '[]' END) j
 	JOIN releases x ON x.id = j.value WHERE x.state = 'live' AND x.mod_hidden = 0
 	AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)))
@@ -1078,7 +1084,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		FROM scene_notices n LEFT JOIN invaller_requests q ON q.id = n.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
 		LEFT JOIN musician_cards mc ON mc.account_id = n.owner_account
 		LEFT JOIN messages msg ON msg.id = n.message_id LEFT JOIN members am ON am.id = msg.author_id
-		WHERE n.account_id = ? AND `+sceneNoticeShown+` ORDER BY n.id DESC LIMIT 60`, acct)
+		WHERE n.account_id = ? AND `+sceneNoticeShown+` ORDER BY n.id DESC LIMIT 60`, acct, s.clock(), s.today())
 	if err != nil {
 		return nil, err
 	}
@@ -1188,7 +1194,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 // SceneUnread: a person's unread scene notices.
 func (s *Store) SceneUnread(ctx context.Context, acct int64) int {
 	var n int
-	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM scene_notices n WHERE n.account_id = ? AND n.read_at IS NULL AND `+sceneNoticeShown, acct).Scan(&n)
+	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM scene_notices n WHERE n.account_id = ? AND n.read_at IS NULL AND `+sceneNoticeShown, acct, s.clock(), s.today()).Scan(&n)
 	return n
 }
 
@@ -1221,7 +1227,7 @@ func (s *Store) MaybeDigest(ctx context.Context, acct int64, now time.Time) (boo
 	}
 	n := 0
 	for _, a := range items {
-		if a.Followed && !a.Host && a.SharedAt > last {
+		if a.Followed && !a.Host && a.SharedAt > last && !(a.Kind == "jam" && a.Series != nil && a.Series.Following) {
 			n++
 		}
 	}

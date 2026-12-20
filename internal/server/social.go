@@ -22,6 +22,7 @@ import (
 //	PUT    /api/scene/follow/{band}       {on}      Volgen (private; no counts anywhere)
 //	GET    /api/scene/events/{id}                   the event page, trimmed to the viewer
 //	PUT    /api/scene/events/{id}         {…}       host: visibility, kind, region, address, blurb, caps, rules…; day, part, start (the planner event)
+//	PUT    /api/scene/events/{id}/series-follow {on}  follow this recurring jam privately
 //	PUT    /api/scene/events/{id}/rsvp    {category, instrument, show_name, note, rules}
 //	DELETE /api/scene/events/{id}/rsvp
 //	POST   /api/scene/events/{id}/rsvps/{rid} {approve}   host: approve or remove
@@ -41,6 +42,7 @@ func (s *server) sceneRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/scene/events/{id}", s.auth(s.getScene))
 	mux.Handle("PUT /api/scene/events/{id}", s.auth(s.putScene))
 	mux.Handle("PUT /api/scene/events/{id}/announce", s.auth(s.announceGig))
+	mux.Handle("PUT /api/scene/events/{id}/series-follow", s.auth(s.seriesFollow))
 	mux.Handle("PUT /api/scene/events/{id}/rsvp", s.auth(s.putRSVP))
 	mux.Handle("DELETE /api/scene/events/{id}/rsvp", s.auth(s.deleteRSVP))
 	mux.Handle("POST /api/scene/events/{id}/rsvps/{rid}", s.auth(s.decideRSVP))
@@ -305,6 +307,28 @@ func (s *server) sceneFollow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"on": req.On})
 }
 
+func (s *server) seriesFollow(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.scene(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		On bool `json:"on"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if v.e.Series == nil || req.On && (v.host || v.e.Kind != "jam" || v.e.State != "bevestigd" || v.e.Effective == store.VisBand) {
+		sceneErr(w, store.ErrForbidden)
+		return
+	}
+	if err := s.st.FollowSeries(r.Context(), member(r).Account, v.e.ID, req.On); err != nil {
+		sceneErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"on": req.On})
+}
+
 // ---------- the event page ----------
 
 type scenePerson struct {
@@ -324,6 +348,14 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	m := member(r)
 	e := v.e
+	if e.Series != nil {
+		following, err := s.st.FollowingSeries(ctx, m.Account, e.ID)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		e.Series.Following = following
+	}
 	if !store.ShowAddress(v.host, v.rsvp.Status) {
 		e.Address = ""
 	}
@@ -1038,6 +1070,8 @@ func (s *server) sceneChanged(r *http.Request, before store.SceneEvent, deleted 
 
 // sceneDigest: the weekly digest, made when the person's notices are counted.
 func (s *server) sceneDigest(r *http.Request) {
-	s.st.MaybeDigest(r.Context(), member(r).Account, time.Now())
+	now := s.now()
+	s.st.MaybeDigest(r.Context(), member(r).Account, now)
+	s.st.MaybeSeries(r.Context(), member(r).Account, now)
 	s.pushNotices(s.st.MaybeSamen(r.Context(), member(r).Account)) // "Nog eens samen spelen?" (samen.go)
 }

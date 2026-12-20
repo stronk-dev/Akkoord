@@ -593,6 +593,8 @@ export const JOURNEYS = c => {
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=week]')], goal: `#scAgenda:has([data-period=week][aria-pressed=true]):has(#scDays [data-day="${gigDay}"]:enabled) #scList [data-ev="${c.demo.jam}"]` }),
     J('lid-spelen-vanavond', 'lid', 'weekly', 'phone', 'Find a jam tonight', { gigDay: true, moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Vanavond',
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=tonight]')], goal: `#scList [data-ev="${c.demo.jam}"]` }),
+    J('lid-vaste-avond', 'lid', 'monthly', 'phone', 'Follow a recurring jam without signing up for a date', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Vaste avonden → Volgen', act: true,
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=series]')], goal: `#scList [data-series="${c.regularJam}"]` }),
     // SC16: the phone bar's third slot is the Scene for a lid (Oefenen for an invaller), so the daily look is one tap.
     J('lid-scene-open', 'lid', 'daily', 'phone', "What's new in the scene, on the sofa with my phone (SC16)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene in the bar (third slot) → Voor jou',
       steps: [nav('scene')], goal: '#scWeek a' }),

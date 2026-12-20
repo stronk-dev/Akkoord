@@ -190,6 +190,9 @@ func alertOf(n store.BandNotice) *Alert {
 		label, p := scene()
 		a.Kind, a.Body, a.Path = "requests", "Iemand wil mee naar "+label+": keur je het goed?", p
 	case "scene-event":
+		if n.What == "series" {
+			return nil
+		} // Weekly prompts, like the scene digest, stay in the app.
 		label, p := scene()
 		a.Kind, a.Path = "events", p
 		a.Body = label + map[bool]string{true: " is afgelast", false: " is verplaatst"}[n.What == "cancelled"]

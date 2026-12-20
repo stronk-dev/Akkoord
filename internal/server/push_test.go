@@ -405,6 +405,7 @@ func TestAlertKinds(t *testing.T) {
 		{store.BandNotice{Notice: store.Notice{ID: 1, Kind: "takes", By: "Anna"}}, "", ""},
 		{store.BandNotice{Notice: store.Notice{ID: 2, Kind: "share"}}, "", ""},
 		{store.BandNotice{Notice: store.Notice{ID: -3, Kind: "scene-digest", Count: 4}}, "", ""},
+		{store.BandNotice{Notice: store.Notice{Kind: "scene-event", What: "series"}}, "", ""},
 		{store.BandNotice{Notice: store.Notice{ID: 4, Kind: "approval", Subject: "Kees", Tier: "invaller", Joining: true}}, "requests", "Kees wil erbij als invaller: keur je het goed?"},
 		{store.BandNotice{Notice: store.Notice{ID: -5, Kind: "scene-request", Band: "De Wolven", Day: "2026-03-12", Event: 9}}, "requests", "Iemand wil mee naar De Wolven, 12 maart: keur je het goed?"},
 		{store.BandNotice{Notice: store.Notice{ID: -6, Kind: "scene-event", Band: "De Wolven", Day: "2026-03-12", What: "cancelled"}}, "events", "De Wolven, 12 maart is afgelast"},
