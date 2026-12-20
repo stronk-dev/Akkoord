@@ -111,7 +111,7 @@ try {
   await A.click(`.ritem[data-id="${nid}"] details.rprev summary`);
   check(await A.until(`const d=document.querySelector('.ritem[data-id="${nid}"] details.rprev');return d.open&&d.textContent.includes('eerst de opener kiezen')&&d.querySelector('li b')?.textContent==='Anna'&&!d.querySelector('button,input')`), 'next rehearsal: one tap shows the note, by Anna, read only');
   check(await A.ev(`return document.getElementById('rPrev')?.textContent.trim()`) === `Vorige keer, ${await A.ev(`return new Date(${JSON.stringify(day(3))}+'T12:00').toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})`)}: 1 van 2 gedaan · 1 doorgeschoven · 2 notities`, 'next rehearsal: the "vorige keer" line at the top', await A.text('#rPrev'));
-  check(await A.ev(`return document.querySelector('#rPrev a')?.getAttribute('href')`) === `/repetitie/${ev.id}`, 'vorige keer: links to that rehearsal');
+  check(await A.ev(`return document.querySelector('#rPrev a')?.getAttribute('href')`) === `/afspraak/${ev.id}?fase=erna`, 'vorige keer: links to that rehearsal (its Erna, K27)');
   // Tonight's note goes under it as usual; the redraw keeps the fold open.
   await A.type(`.rnote[data-id="${nid}"] input`, 'gekozen: Zon');
   await A.ev(`document.querySelector('.rnote[data-id="${nid}"]').requestSubmit()`);

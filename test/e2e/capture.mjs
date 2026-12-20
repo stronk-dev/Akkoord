@@ -1,6 +1,8 @@
 // Real IndexedDB and upload endpoints, deterministic MediaRecorder delivery.
 // recordings.mjs separately exercises a real browser encoder and fake mic.
 import { page, check, finish } from './cdp.mjs';
+// K27: Toevoegen asks "Wat is het?" first; these recordings are an evening.
+const pickOrigin = async p => { if (await p.until(`return !!document.querySelector('#rForm [data-origin=avond]')`, 4000)) await p.ev(`document.querySelector('#rForm [data-origin=avond]').click()`) };
 const [base, invite, second, side] = process.argv.slice(2);
 const shots = process.env.E2E_SHOTS;
 
@@ -25,12 +27,12 @@ try {
     await A.send('Network.clearBrowserCookies');
     await A.send('Network.setCookies', { cookies: cs.map(({name,value,path}) => ({name,value,path,url:base})) });
     await A.go('/opnames');
-    await A.click('#rNew');
+    await A.click('#rNew'); await pickOrigin(A);
     await A.until('return !!document.querySelector("#rForm")');
   };
   const setup = async abort => {
     await A.go('/opnames');
-    await A.click('#rNew');
+    await A.click('#rNew'); await pickOrigin(A);
     await A.until('return !!document.querySelector("[data-a=record]")');
     await A.ev(`
       window.w = new Uint8Array(16044);
@@ -111,7 +113,7 @@ try {
   await A.age16(); await A.click('#inbA .pri');
   await A.until("return location.pathname.startsWith('/b/zijband/')");
   await A.go('/b/zijband/opnames');
-  await A.click('#rNew');
+  await A.click('#rNew'); await pickOrigin(A);
   check(await A.until("return !!document.querySelector('#rForm') && !document.querySelector('.rec-recovery')"), 'same account in another band cannot recover this recording');
   await A.go('/b/testband/opnames/'+id);
   await A.ev(`const orig=fetch;window.fetch=(url,opt)=>url==='${path}'?Promise.resolve(Response.json({},{status:401})):orig(url,opt)`);
@@ -158,7 +160,7 @@ try {
   await A.click('.rec-recovery [data-a=del]'); await A.click('.rec-recovery [data-a=del]');
   check(await A.until(`return (await fetch('/api/recordings/${broken}')).status===404 && !document.querySelector('.rec-recovery')`), 'explicit discard removes the unfinished recording');
   await A.go('/opnames');
-  await A.click('#rNew');
+  await A.click('#rNew'); await pickOrigin(A);
   check(await A.until(`return document.querySelector('#rForm') && !document.querySelector('.rec-recovery')`), 'finished and discarded drafts no longer offered');
   check(await A.ev(`return new Promise(resolve=>{
     const r=indexedDB.open('akkoord-rec');

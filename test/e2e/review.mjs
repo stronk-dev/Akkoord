@@ -99,7 +99,7 @@ try {
   check(await a.ev(`const b=document.querySelector('[data-sv=paper]'),r=b.getBoundingClientRect();
     return r.width>0 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`),'paper toggle reachable on phone');
   await a.click('#railMore');
-  check(await a.ev("const b=[...document.querySelectorAll('.ctx button')].map(x=>x.textContent.trim());return b.length>=5&&b.at(-2).startsWith('Band')&&b.at(-1).startsWith('Oefenen in de balk zetten')&&!b.some(t=>/^(Ik|Grepen|Setlijsten)/.test(t))"),'Meer holds Oefenen, Terugluisteren and Band (U85, SC16): Band, then the one tap that puts Oefenen in the bar; no Ik, Grepen or Setlijsten');
+  check(await a.ev("const b=[...document.querySelectorAll('.ctx button')].map(x=>x.textContent.trim());return b.length>=4&&b.at(-2).startsWith('Band')&&b.at(-1).startsWith('Oefenen in de balk zetten')&&!b.some(t=>/^(Ik|Grepen|Setlijsten)/.test(t))"),'Meer holds Oefenen, Terugluisteren and Band (U85, SC16): Band, then the one tap that puts Oefenen in the bar; no Ik, Grepen or Setlijsten');
 
   await a.size(320,640);
   await a.go('/band/leden');

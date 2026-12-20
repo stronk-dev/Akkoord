@@ -369,7 +369,8 @@ try {
   for(const [href,ready,scroll,label] of [
     ['/setlijsten/'+list,'#vSets.active #lItems [data-i="5"]','.setl','set'],
     ['/liedjes/'+s1,'#vSongs.active #pages .pw:not([hidden])','#pages','song'],
-    ['/repetitie/'+ev.id,'#vReh.active .rAgendaHead','#vRec .recm','rehearsal']
+    // The rehearsal's old address opens its appointment page (K47, K27): the agenda block scrolls with #vAfspraak.
+    ['/repetitie/'+ev.id,'#vAfspraak.active #vReh .rAgendaHead','#vAfspraak','rehearsal']
   ]){
     await visit(href,ready);
     for(const [w,h] of [[1440,900],[1366,768],[1024,768]]){

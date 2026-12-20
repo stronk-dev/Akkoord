@@ -2,6 +2,8 @@
 // editor's Gegevens panel; a field recorder's WAV brings its MARK presses
 // and its BWF start time (U97a).
 import { page, sleep, check, finish } from './cdp.mjs';
+// K27: Toevoegen asks "Wat is het?" first; these recordings are an evening.
+const pickOrigin = async p => { if (await p.until(`return !!document.querySelector('#rForm [data-origin=avond]')`, 4000)) await p.ev(`document.querySelector('#rForm [data-origin=avond]').click()`) };
 const [base, invite] = process.argv.slice(2);
 try {
   const A = await page(base);
@@ -74,7 +76,7 @@ try {
   }`);
   await A.type('#reDay','2026-03-15');
   await A.click('#recEd [data-e=done]');
-  await A.click('#rNew');
+  await A.click('#rNew'); await pickOrigin(A);
   check(await A.until(`return window.blocked && document.querySelector('#rForm') && ${rec}.day==='2026-03-15'`),'opening another form flushes the date without waiting for the planner');
   await A.ev(`window.release()`);
   await A.type('#rForm [name=day]','2026-03-14');
@@ -87,7 +89,7 @@ try {
   // the upload the marks are markers on the chapters, as the browser
   // recorder's are, and the recording's clock is the recorder's start.
   await A.go('/opnames');
-  await A.click('#rNew');
+  await A.click('#rNew'); await pickOrigin(A);
   await A.until(`return !!document.querySelector('#rForm')`);
   const night = await A.ev(`const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')`);
   await A.ev(`const rate=8000,sec=6,data=new Int16Array(rate*sec);let seed=3;
