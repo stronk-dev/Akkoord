@@ -477,13 +477,13 @@ const CSS = `
 .potrooms{list-style:none;margin:0;padding:0;display:grid;gap:12px}.potroom{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:8px}
 .potbook{list-style:none;margin:0;padding:0;display:grid;gap:4px}.potbook li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .potbook li.potclash{color:var(--warn,#b3541e)}.potcode{font-family:var(--mono,monospace);font-size:18px;letter-spacing:2px}
-.potmix{grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:10px 6px;align-items:end}
+.potmix{grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:10px 5px;align-items:end}
 .potbal li.pmch{display:grid;grid-template-rows:auto 128px auto;justify-items:center;align-items:end;gap:4px;text-align:center;min-width:0}
-.pmtxt{font-size:12px;line-height:1.25;font-variant-numeric:tabular-nums;align-self:end}.pmtxt b{white-space:nowrap;font-size:13px}
+.pmtxt{font-size:12px;line-height:1.25;font-variant-numeric:tabular-nums;align-self:end}.pmtxt b{white-space:nowrap;font-size:12.5px}
 .pmtxt .small{display:block;font-size:11px}
 .pmch svg{width:32px;height:120px;overflow:visible}
 .pmname{background:var(--ink);color:var(--bg);border-radius:6px;padding:3px 6px;font-size:12px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box;width:100%}
-.pmmaster{border-left:1px solid var(--line);padding-left:6px}
+.pmmaster{border-left:1px solid var(--line);padding-left:4px}
 .pmtick{stroke:var(--st-mut);stroke-opacity:.45;stroke-width:1}.pmtick.z{stroke-opacity:.9;stroke-width:1.6}
 .pmtrack{stroke:var(--st-ink);stroke-opacity:.6;stroke-width:3;stroke-linecap:round}
 .pmbar{stroke-width:3;stroke-linecap:round;transform-box:view-box;transform-origin:16px 60px}
