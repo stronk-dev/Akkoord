@@ -315,10 +315,19 @@ const pen = P.penState(), dw = P.dwell(), taps = new P.FingerTaps(), gum = P.gum
 let gumBack: Tool = 'pen'; // the tool a one-shot gum goes back to
 let tookUntil = 0; // a pen stroke or a finger tap gesture just ended: its click and turn are ink's
 const took = new Set<number>(); // pointers ink owns (a pen stroke, a gum, fingers of a two-finger tap)
+const tookRecent = new Map<number, number>(); // pointer id -> until when its click is still ink's
+/** A pointer ink owned is done: its click, within ms, is ink's too. */
+function released(id: number, ms = 400) {
+  const until = performance.now() + ms;
+  tookRecent.set(id, until); tookUntil = Math.max(tookUntil, until);
+}
 
-/** Is this pointer (or the click that ends it) ink's? Podium's swipe and edge taps leave it alone. */
+/** Is this pointer (or the click that ends it) ink's? Podium's swipe and edge taps leave it alone.
+ *  A click that names its pointer counts only for that pointer, so the next tap of another one is free. */
 export function inkTook(e?: { pointerId?: number }): boolean {
-  return (e?.pointerId != null && took.has(e.pointerId)) || performance.now() < tookUntil;
+  const id = e?.pointerId, now = performance.now();
+  if (id != null && id >= 0) return took.has(id) || (tookRecent.get(id) ?? 0) > now;
+  return now < tookUntil;
 }
 
 // Replacing a page while it owns pointer capture detaches the stroke
@@ -442,7 +451,7 @@ function bindPen() {
       // The gum takes the contact at once: nothing else hears it.
       e.preventDefault(); e.stopPropagation();
       took.add(e.pointerId);
-      page.setPointerCapture(e.pointerId);
+      try { page.setPointerCapture(e.pointerId) } catch { /* the pointer is gone */ }
       drawing = null;
       startErase(page, e, P.penErases(e));
       return;
@@ -496,7 +505,7 @@ function bindPen() {
     if (mine && (!drawing || drawing.pid !== e.pointerId)) { // a gum contact (or one a one-shot gum ended)
       e.stopPropagation();
       if (page) delete page.dataset.erasing;
-      tookUntil = performance.now() + 400;
+      released(e.pointerId);
       redrawAll();
       return;
     }
@@ -515,7 +524,7 @@ function bindPen() {
       return;
     }
     e.stopPropagation();
-    tookUntil = performance.now() + 400;
+    released(e.pointerId);
     finishStroke(d);
   };
   addEventListener('pointerup', up, true);
@@ -524,12 +533,13 @@ function bindPen() {
   // A pen tap that clicked itself (above) is the only click of that tap.
   addEventListener('click', e => {
     const now = performance.now();
-    if (now < tookUntil || (e.isTrusted && now < eatNative)) { e.stopImmediatePropagation(); e.preventDefault() }
+    if (palEl?.contains(e.target as Node)) return; // the palette right after a stroke is a new tap
+    if (inkTook(e as PointerEvent) || (e.isTrusted && now < eatNative)) { e.stopImmediatePropagation(); e.preventDefault() }
   }, true);
   // A pen's barrel button is a right click on Windows: on the sheet it erases, never a browser menu.
   addEventListener('contextmenu', e => {
     const page = pageAt(e.target);
-    if (page && rootOf(page) && settings.penDraw && ((e as PointerEvent).pointerType === 'pen' || took.size || performance.now() < tookUntil)) { e.preventDefault(); e.stopImmediatePropagation() }
+    if (page && rootOf(page) && settings.penDraw && ((e as PointerEvent).pointerType === 'pen' || took.size || inkTook(e as PointerEvent))) { e.preventDefault(); e.stopImmediatePropagation() }
   }, true);
   addEventListener('pointerout', e => {
     if (e.pointerType !== 'pen' || e.relatedTarget) return;
@@ -583,8 +593,7 @@ function fingerDown(e: PointerEvent) {
   fingers.set(e.pointerId, page);
   taps.down(e.pointerId, e.clientX, e.clientY, performance.now());
   if (taps.multi) {
-    for (const id of fingers.keys()) took.add(id);
-    tookUntil = performance.now() + 600;
+    for (const id of fingers.keys()) { took.add(id); released(id, 600) }
     // In Tekenen the first finger began a dot: a tap with two fingers is not a stroke.
     if (drawing && !drawing.pen && !drawing.pending) { drawing.el?.remove(); drawing = null }
   }
@@ -593,11 +602,11 @@ function fingerUp(e: PointerEvent) {
   const page = fingers.get(e.pointerId);
   if (!page) return;
   fingers.delete(e.pointerId);
+  if (took.has(e.pointerId)) released(e.pointerId);
   // A cancel (the browser took the touches for a pinch or a pan) is never a tap.
   const g = e.type === 'pointercancel' ? taps.cancel(e.pointerId) : taps.up(e.pointerId, performance.now());
   if (!fingers.size) { for (const id of [...took]) if (!drawing || drawing.pid !== id) took.delete(id) }
   if (!g) return;
-  tookUntil = performance.now() + 400;
   const id = songOf(page);
   if (id == null) return;
   if (g === 'undo' ? undoInk(id) : redoInk(id)) {

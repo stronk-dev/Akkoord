@@ -12,7 +12,7 @@
 // undo, three redo; the gum erases one stroke or locks; the eraser end and barrel erase.
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
-const p = await page(base);
+let p = await page(base); // let: a fresh tab after emulated multi-touch (see freshTab)
 const shot = async name => { if (process.env.E2E_SHOTS) await p.shot(process.env.E2E_SHOTS + '/pen-' + name + '.png') };
 const song = `Title: Potlood
 Key: Am
@@ -208,13 +208,24 @@ try {
   // and is still there after a reload (the acceptance base of every pen flow).
   await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const nInk = () => p.ev(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length`);
-  const opened = () => p.ev(`return {ctx:!!document.querySelector('.ctx'),grips:!document.getElementById('insp').hidden&&!!document.querySelector('#inspB [data-scope]'),sec:!document.getElementById('secBar').hidden,mode:document.body.classList.contains('inking')}`);
+  const opened = () => p.ev(`const vis=id=>{const e=document.getElementById(id);return !!e&&!e.hidden};return {ctx:!!document.querySelector('.ctx'),grips:vis('insp')&&!!document.querySelector('#inspB [data-scope]'),sec:vis('secBar'),mode:document.body.classList.contains('inking')}`);
   const penStroke = async (x, y, o = {}) => {
     if (o.hover !== false) await pen('mouseMoved', x, y, { hover: true });
     await pen('mousePressed', x, y, o);
     for (let i = 1; i <= 6; i++) await pen('mouseMoved', x + i * 12, y + (i % 2 ? 2 : -2), o);
     await pen('mouseReleased', x + 72, y, o);
   };
+  // Diagnostics for the finger checks: the touch pointer events the window saw.
+  // Touch emulation is off across every resize and navigation (a page left with emulated
+  // touches in it leaves the next one without any), and on again after, with the diagnostics.
+  // Chrome's touch emulation sends a tab no more touches after it navigated following an emulated
+  // multi-touch (also on a page without ink): the next width and Podium start in a fresh tab.
+  const freshTab = async () => { const old = p; p = await old.newTab(); await old.closeTab() };
+  const touchOn = () => p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const tpOn = async () => {
+    await p.ev(`if(!window.__tp){window.__tp=[];for(const t of ['pointerdown','pointerup','pointercancel'])addEventListener(t,e=>{if(e.pointerType==='touch'&&__tp.length<60)__tp.push(t.slice(7)+e.pointerId+(e.target.closest?.('.ak-page')?'p':'-'))},true)}`);
+  };
+  const tp = () => p.ev(`const v=(window.__tp||[]).join(' ');window.__tp=[];return v`);
   const fingers = async (n, x, y) => {
     const pts = Array.from({ length: n }, (_, i) => ({ x: x + i * 40, y, id: 10 + i, radiusX: 4, radiusY: 4, force: 0.5 }));
     await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts });
@@ -222,14 +233,24 @@ try {
     await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await sleep(250);
   };
+  // A pen contact as synthetic pointer events (CDP has no eraser end, and its right button
+  // disturbs later touch input): buttons held, the pressed button, and a contextmenu after.
+  const synthPen = (x, y, buttons, button, ctx = false) => p.ev(`const x=${x},y=${y},t=document.elementFromPoint(x,y),o={bubbles:true,cancelable:true,composed:true,pointerType:'pen',pointerId:91,isPrimary:true,buttons:${buttons},button:${button},pressure:0.5};
+      t.dispatchEvent(new PointerEvent('pointerdown',{...o,clientX:x,clientY:y}));
+      for(let i=1;i<=6;i++)t.dispatchEvent(new PointerEvent('pointermove',{...o,button:-1,clientX:x+i*12,clientY:y}));
+      let menu=null;if(${ctx}){const c=new PointerEvent('contextmenu',{...o,button:2,clientX:x+72,clientY:y});t.dispatchEvent(c);menu=!c.defaultPrevented}
+      t.dispatchEvent(new PointerEvent('pointerup',{...o,buttons:0,clientX:x+72,clientY:y}));return {menu}`);
   const palBtn = sel => p.ev(`const b=document.querySelector('#penPal ${sel}');if(!b)return;const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
   const palTap = async sel => { const b = await palBtn(sel); await pen('mouseMoved', b.x, b.y, { hover: true }); await pen('mousePressed', b.x, b.y); await pen('mouseReleased', b.x, b.y); await sleep(30) };
   const keyZ = (shift = false) => p.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:${shift ? "'Z'" : "'z'"},ctrlKey:true,shiftKey:${shift},bubbles:true,cancelable:true}))`);
   for (const vp of [1440, 390]) {
     const L = vp === 1440 ? 5 : 17; // each width writes on its own lines
+    if (vp !== 1440) await freshTab();
     await p.size(vp, vp === 390 ? 844 : 900); await sleep(300);
+    await touchOn();
     await p.go('/liedjes/' + id);
     check(await p.until(`return !!${header('Refrein')}&&document.querySelectorAll('#pages svg.ak-ink').length>0`, 6000), `${vp}: the sheet and its ink are drawn`);
+    await tpOn();
     await hidePal();
     const n0 = await nInk();
 
@@ -240,7 +261,7 @@ try {
     const r1 = await p.ev(`const r=document.getElementById('penPal').getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}`);
     check(!(q.x >= r1.l && q.x <= r1.r && q.y >= r1.t && q.y <= r1.b), `${vp}: the palette sits beside the tip, not under it`, { q, r1 });
     check(await p.ev(`const d=document.getElementById('penDot');return !!d&&!d.hidden`), `${vp}: the tool dot shows where the pen hovers`);
-    check(await p.until(`return document.getElementById('penPal').hidden`, 6500), `${vp}: the palette is gone 4 s after the pen`);
+    check(await p.until(`const e=document.getElementById('penPal');return !e||e.hidden`, 6500), `${vp}: the palette is gone 4 s after the pen`);
 
     // A still hover brings it to the tip (the stand-in for squeeze); passing over does not move it.
     const qa = await target(lyricN(L + 1)), qb = await target(lyricN(L + 6));
@@ -272,7 +293,7 @@ try {
     // Two fingers tap: the stroke goes (a toast says so); three: it comes back.
     q = await target(lyricN(L + 3));
     await fingers(2, q.x, q.y);
-    check(await nInk() === n0 && /Streep weg/.test(await p.text('#toast')), `${vp}: a two-finger tap takes back the last stroke`, { n: await nInk(), toast: await p.text('#toast') });
+    check(await nInk() === n0 && /Streep weg/.test(await p.text('#toast')), `${vp}: a two-finger tap takes back the last stroke`, { n: await nInk(), toast: await p.text('#toast'), tp: await tp(), at: q, hit: await p.ev(`const e=document.elementFromPoint(${q.x},${q.y});return e&&(e.className+' in '+e.closest('[id]')?.id)`) });
     await fingers(3, q.x, q.y);
     check(await nInk() === n0 + 1, `${vp}: a three-finger tap puts it back`, await nInk());
 
@@ -303,12 +324,13 @@ try {
     await hidePal();
     const e1 = await target(lyricN(L + 4));
     await penStroke(e1.x, e1.y);
-    await penStroke(e1.x, e1.y, { buttons: 32 });
+    await synthPen(e1.x, e1.y, 32, 5); // CDP cannot press the eraser end: synthetic pointer events
     check(await nInk() === n0 + 1, `${vp}: the pen's eraser end erases`, await nInk());
     await penStroke(e1.x, e1.y);
-    await penStroke(e1.x, e1.y, { button: 'right', buttons: 2 });
+    // The barrel held while drawing (buttons 2), and the right click it makes on Windows.
+    const bm = await synthPen(e1.x, e1.y, 3, 0, true);
     const o2 = await opened();
-    check(await nInk() === n0 + 1 && !o2.ctx, `${vp}: a held barrel button erases, and no menu opens`, { n: await nInk(), o2 });
+    check(await nInk() === n0 + 1 && !o2.ctx && bm?.menu === false, `${vp}: a held barrel button erases, and no menu opens`, { n: await nInk(), o2, bm });
 
     // Cmd/Ctrl+Z takes back a stroke right after drawing; Shift puts it back.
     const z = await target(lyricN(L + 5));
@@ -329,11 +351,15 @@ try {
 
   // 6. Podium (P58): the pen draws there too, without a tap first; a pen tap at the outer quarter
   // still turns, one in the middle does not; a finger swipe turns; two fingers undo; locked, nothing draws.
+  await freshTab();
   await p.size(900, 420); await sleep(300);
-  await hidePal();
+  await touchOn();
+  await p.go('/liedjes/' + id);
+  await p.until(`return !!${header('Refrein')}`);
   await p.click('#sStage'); await sleep(500);
   for (let i = 0; i < 3 && (await p.text('#stageLay')) !== 'Pagina’s'; i++) { await p.click('#stageLay'); await sleep(300) }
   await p.ev(`document.getElementById('toast').hidden=true`);
+  await tpOn();
   const pg = () => p.text('#stageP');
   const nStage = () => p.ev(`return document.querySelectorAll('#stage svg.ak-ink path[data-id]').length`);
   check(/^1\/\d/.test(await pg()), 'Podium: the song has several pages', await pg());
@@ -343,8 +369,9 @@ try {
   for (let x = W * 0.6; x >= W * 0.35; x -= 30) await pen('mouseMoved', x, H / 2 + 3);
   await pen('mouseReleased', W * 0.35, H / 2 + 3); await sleep(600);
   check(await nStage() === s0 + 1 && (await pg()).startsWith('1/'), 'Podium: the pen draws at once, and does not turn the page', { n: await nStage(), s0, pg: await pg() });
+  await tp();
   await fingers(2, W / 2 - 20, H / 2);
-  check(await nStage() === s0 && (await pg()).startsWith('1/'), 'Podium: a two-finger tap takes the stroke back, no turn', { n: await nStage(), pg: await pg() });
+  check(await nStage() === s0 && (await pg()).startsWith('1/'), 'Podium: a two-finger tap takes the stroke back, no turn', { n: await nStage(), pg: await pg(), tp: await tp(), hit: await p.ev(`const e=document.elementFromPoint(${W / 2 - 20},${H / 2});return e&&(e.className+' in '+e.closest('[id]')?.id)`) });
   await fingers(3, W / 2 - 40, H / 2);
   check(await nStage() === s0 + 1, 'Podium: three fingers put it back', await nStage());
   await hidePal();
@@ -356,7 +383,7 @@ try {
   await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: W * 0.7, y: H / 2, id: 1 }] });
   for (let x = W * 0.7; x >= W * 0.2; x -= 30) await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: H / 2 + 2, id: 1 }] });
   await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(700);
-  check((await pg()).startsWith('3/'), 'Podium: a finger swipe turns the page', await pg());
+  check((await pg()).startsWith('3/'), 'Podium: a finger swipe turns the page', { pg: await pg(), tp: await tp() });
   const s1 = await nStage();
   await hidePal();
   await p.click('#stageLockBtn'); await sleep(300);
