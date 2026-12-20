@@ -71,7 +71,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
-`lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
+`lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `lid-stage-turn`, `lid-stage-sections`,
 `leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
 and at a glance `leider-who-sees` (`none`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
@@ -126,7 +126,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `lid-date-page`, `leider-date-prep`, `lid-wie-speelt`, `leider-date-lineup`, `leider-invite-date`,
 `leider-remind`, `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
-`leider-findsub`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`,
+`leider-findsub`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`,
 `inv-fee`, `lid-wbw-add`, `lid-balance`, `lid-stats`, `lid-kroniek`,
 `leider-name`, `leider-plan`, `leider-export`, `lid-leave`, `inv-leave`,
 `leider-rest`, `leider-ready`, `wacht-status` (2.5). Without a path yet
@@ -1801,7 +1801,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
   - **Rijden.** Driver, km, € per km (23 cents suggested) and people in the car. The amount is km × rate.
   - **Verrekend.** From whom to whom, and how much (cash or bank, outside the app).
   Amounts are typed as people write them (`150`, `12,50`, `1.234,50`). Every line has *Wijzigen* and *Weghalen*. A stale edit is refused with "Iemand anders wijzigde deze regel net".
-- **Wie krijgt wat.** Per member: *krijgt nog €…*, *moet nog €… afdragen*, or nothing when they are square. *De pot* shows *in kas €…*.
+- **Wie krijgt wat** (De mengtafel). Per member a channel: *krijgt nog €…* or *moet nog €… afdragen* in words, above a centre-zero fader (up: still gets money, down: still has to pay out; the largest balance is full travel) and the name; nothing when they are square. *De pot* (lid only) shows *in kas €…, van €… binnen* above a VU meter of the kas against this year's income. A tap on a member's channel shows only that member's lines under Regels (an *Alleen {naam}* chip with an x clears it) and, for a lid, when they still owe or are owed, *Verrekend met {naam}* opens the Verrekend form filled in: from them to De pot when they owe, from De pot to them when they are owed, for the open amount. An invaller's channel filters their own lines and offers no Verrekend.
 - **Regels {jaar}.** Newest first. Each line shows the date, kind, gig, who paid or received, the split, and the share per person. A year picker sits in the header.
 - **Jaaroverzicht.** Income, costs per category, result, km driven, and each person's share of the result. It has *Afdrukken* (only the summary prints) and the line "Geen belastingadvies" with a link to the Belastingdienst page *Bron van inkomen*.
 - **CSV {jaar}.** Every line of the year, with semicolons and decimal commas, ready for a Dutch spreadsheet.

@@ -1,5 +1,25 @@
 [
   {
+    "id": "2026-12-20-mengtafel",
+    "date": "2026-12-20",
+    "title": "De pot als mengtafel",
+    "items": [
+      "Bij Band → Pot staat Wie krijgt wat nu als mengtafel: elk lid heeft een schuif rond de 0. Boven de 0 krijg je nog geld, onder de 0 moet je nog afdragen.",
+      "De bedragen staan er gewoon bij, in woorden. De pot zelf is een meter die laat zien hoeveel van wat dit jaar binnenkwam nog in kas zit.",
+      "Tik op iemands schuif en je ziet alleen de regels van die persoon. Moet die nog iets of krijgt die nog iets, dan staat Verrekend al voor je klaar."
+    ]
+  },
+  {
+    "id": "2026-12-20-het-verloop",
+    "date": "2026-12-20",
+    "title": "Het verloop van je setlijst",
+    "items": [
+      "Bij elke setlijst staat nu Het verloop: elk liedje is een blok, zo breed als het duurt en zo hoog als het tempo. Zo zie je in één blik of de set loopt.",
+      "Boven elk blok staat de toonsoort. Een tempo-sprong van 40 of meer krijgt een driehoekje, de pauze twee schuine streepjes.",
+      "Een liedje zonder tempo staat op een grijze stippellijn. Tik op een blok en je opent dat liedje."
+    ]
+  },
+  {
     "id": "2026-12-20-muzikant-uitnodigen",
     "date": "2026-12-20",
     "title": "Nodig een muzikant uit",

@@ -28,6 +28,8 @@ import { parseSong } from '../song/parse.ts';
 import type { Grip } from '../song/resolve.ts';
 import { markPlayed, suggestFill, factsOfBody, today, type EventLike } from './played.ts';
 import { transitions } from './sethints.ts';
+import { layout as curveLayout, draw as curveDraw, legend as curveLegend, CURVE_CSS, type CurveItem } from './setcurve.ts';
+import { installStaffCss, motion } from './staff.ts';
 import type { Candidate } from './sethints.ts';
 
 interface Item { bpm?:number; song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string }
@@ -260,6 +262,33 @@ function compareTempos(c:SetDoc, other:SetDoc) {
   const list = (s:SetDoc) => s.items.map((it,i)=>`<li>${i+1}. ${esc(titleOf(it))}${it.break?'':' · '+(it.bpm ? it.bpm+' bpm' : 'liedtempo')}${it.version?' · '+esc(vers.get(it.song!)?.find(v=>v.id===it.version)?.name || 'versie '+it.version):''}</li>`).join('');
   return `<details><summary>Volgorde en tempo’s vergelijken</summary><div class="row"><div>Jouw invoer<ul>${list(c)}</ul></div><div>Nu bij de band<ul>${list(other)}</ul></div></div></details>`;
 }
+/** Het verloop (J53-1): the set as a tempo map, replacing the duration strip. The set tempo wins over the
+ *  song's; a song without one stays neutral. Each block links to the song, as the row's title does. */
+function curveItems(c: SetDoc): CurveItem[] {
+  return c.items.map((it, pos) => {
+    if (it.break) return { pos, brk: true, note: it.note };
+    const s = songOf(it.song), f = it.song ? factsOf(it.version || it.song) : null;
+    return { pos, song: it.song, title: s?.title || 'Liedje', key: s?.key ? (it.transpose ? transposeKey(s.key, it.transpose) : s.key) : '',
+      from: s?.key && it.transpose ? s.key : '', bpm: it.bpm ?? f?.tempo ?? null, sec: duration(it.song), status: s?.status, capo: it.capo ?? f?.capo ?? 0 };
+  });
+}
+/** The set whose curve was drawn last: the line draws itself once per set opened, not on every edit. */
+let curveFor = 0;
+function curveHtml(c: SetDoc, width?: number) {
+  const host = document.getElementById('lCurve') ?? $('lMain');
+  const W = Math.round(width ?? (host.clientWidth || 360));
+  const lay = curveLayout(curveItems(c), Math.max(280, W));
+  const mo = curveFor === c.id ? 'off' : motion();
+  curveFor = c.id;
+  return curveLegend(lay) + curveDraw(lay, mo);
+}
+/** Redraw the curve at its real width when the page width changed (rotation, a wider window). */
+function fitCurve() {
+  const box = document.getElementById('lCurve'), drawn = box?.querySelector<HTMLElement>('.verloop');
+  if (!box || !drawn || !cur) return;
+  const w = box.clientWidth;
+  if (w && Math.abs(w - Number(drawn.dataset.w)) > Math.max(24, w * .06)) box.innerHTML = curveHtml(cur, w);
+}
 function drawMain() {
   const m = $('lMain');
   if (!cur) {
@@ -298,13 +327,7 @@ function drawMain() {
         ${app.me?.spotify && c.id ? `<button data-a="spotify" data-tip="Deze setlijst als afspeellijst in je eigen Spotify (niet op je profiel), in deze volgorde. Nog een keer werkt dezelfde lijst bij.">${icon('listen')} Naar Spotify</button>` : ''}
         <button data-a="del" data-tip="Setlijst verwijderen (de liedjes blijven)">Verwijderen</button>
       </div>
-      ${count > 1 && known ? `<div class="setTimes" role="group" aria-label="Spring naar een nummer op de setlijst">${c.items.map((it,i)=>{
-        if (it.break) return '<span aria-hidden="true"></span>';
-        const sec = duration(it.song);
-        const length = sec ? Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2,'0') : 'duur onbekend';
-        const label = esc((songOf(it.song)?.title || 'Liedje') + ' · ' + length);
-        return `<button data-a="jump" data-pos="${i}" style="flex-grow:${sec || 0}" data-tip="${label}" aria-label="${label}">${sec ? length : '?'}</button>`;
-      }).join('')}</div>` : ''}
+      ${count > 1 ? `<div class="vlwrap" id="lCurve">${curveHtml(c)}</div>` : ''}
       <p class="small">${count} liedje${count === 1 ? '' : 's'}${total ? ` · ongeveer ${Math.round(total / 60)} min${known < count ? ` (van ${known} met een Duur:)` : ''}` : ''} · <span id="lState">${dirty ? 'Niet opgeslagen…' : 'Opgeslagen voor de band.'}</span> ${offBadge('set', c.id)}</p>
     </div>
     <div id="lRoles"></div>
@@ -317,6 +340,7 @@ function drawMain() {
       <input type="number" id="lFillMin" min="5" max="300" step="5" value="${fillMin}" aria-label="Minuten"> min <button class="sm" data-a="fill">Voorstellen</button></div>
     ${fillSugg ? `<div class="lsugg">${fillSugg.length ? fillSugg.map(f => `<button class="sm" data-add="${f.id}" data-tip="${esc(f.last ? 'Laatst gespeeld ' + fmtDate(f.last) : 'Nog nooit gespeeld')}">${icon('plus')} ${esc(f.title || 'Naamloos')} <span class="small">${Math.floor(f.duration / 60)}:${String(f.duration % 60).padStart(2, '0')}</span></button>`).join('') + `<button class="sm" data-a="fillall">Alles toevoegen</button>` : '<span class="small">Niets voor te stellen: de set is al zo lang, of er zijn geen Klaar-liedjes met een Duur: die er nog niet op staan.</span>'}<button class="sm" data-a="fillx" aria-label="Voorstellen sluiten">${icon('x')}</button></div>` : ''}
     <p id="lMoveHelp" hidden>Pijltje omhoog of omlaag verplaatst het nummer één plek.</p>`;
+  fitCurve();
   drawPoint();
   head();
   if (app.me&&count&&!dirty) roleSummary($('lRoles'),c.id,fromEvent||undefined);
@@ -777,7 +801,10 @@ export async function showSets(id: number | null, following?:()=>boolean) {
   }
 }
 export function initSets() {
-  document.head.append(Object.assign(document.createElement('style'), { id: 'setPhoneCss', textContent: PHONE_CSS }));
+  document.head.append(Object.assign(document.createElement('style'), { id: 'setPhoneCss', textContent: PHONE_CSS + CURVE_CSS }));
+  installStaffCss();
+  let fitT = 0;
+  addEventListener('resize', () => { clearTimeout(fitT); fitT = window.setTimeout(fitCurve, 150) });
   bind();
   onPlayer(e=>{if(e==='state'&&(listenPlan||linkCue))queueMicrotask(listenStep)});
   on('me', () => { ++opening; clearTimeout(saveT); dirty = false; conflict = null; localRow=sharedRow=listenPlan=linkCue=undefined; cur = null; sets = []; docs.clear(); vers.clear(); drawList(); drawMain() });
@@ -802,6 +829,7 @@ export function initSets() {
    move and remove, with Klaar at the bottom. From 701 px nothing here applies. */
 const PHONE_CSS = `
 .lplay .lklaar{display:none}
+.lhead:has(.vlwrap){grid-template-columns:minmax(0,1fr)}
 @media(max-width:700px){
   #vSets:has(.setl>.objhead) #lBack{display:none}
   .setl:has(>.objhead){display:flex;flex-direction:column;padding-bottom:0}
@@ -813,7 +841,7 @@ const PHONE_CSS = `
   .setl:has(>.objhead) :is(#lName,#lDate,#lPlace){order:1;margin-bottom:6px;flex:none;min-height:44px}
   .setl:has(>.objhead) #lItems{order:2}
   .setl:has(>.objhead) :is(.ladd,.lfill,.lsugg){order:4;margin-bottom:8px}
-  .setl:has(>.objhead) .setTimes{order:5}
+  .setl:has(>.objhead) .vlwrap{order:5}
   .setl:has(>.objhead) .lhead>p{order:6;margin:6px 0}
   .setl:has(>.objhead) #lOptions,.setl:has(>.objhead) .lplay [data-a=options]{display:none}
   .setl:has(>.objhead) .lplay{order:99;margin-top:auto;position:sticky;bottom:0;z-index:5;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none;gap:8px;

@@ -119,7 +119,7 @@ try {
       await ready(P, `stage.dataset.light==='${light}' && !!document.querySelector('#stage .ak-page')`);
     }],
     grips: ['/grepen'],
-    setlist: [`/setlijsten/${set}`, P => ready(P, `!!document.querySelector('.setTimes [data-pos="1"]')`)],
+    setlist: [`/setlijsten/${set}`, P => ready(P, `!!document.querySelector('#lCurve .vlb[data-pos="1"]')`)],
     planner: [`/planner/${month}`, async P => {
       await ready(P, `!!document.querySelector('#plGrid .has-ev')`);
       await P.ev(`document.querySelector('[data-a=seen]')?.click()`);
