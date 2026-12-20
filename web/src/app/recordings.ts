@@ -1574,6 +1574,8 @@ function mountReview() {
 }
 function drawMain() {
   checkReview();
+  // The library follows the page: Momenten next to a recording or a night (where it comes from), Liedjes otherwise.
+  if (location.pathname.replace(/^\/b\/[^/]+/, '').startsWith('/opnames')) libraryTabFromUrl();
   const m = document.getElementById('rMain');
   if (!m) return;
   $('vRec').classList.toggle('has-rec', !!(cur || newForm || nightCur || albumKey || songCur));
