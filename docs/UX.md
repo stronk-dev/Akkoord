@@ -48,7 +48,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 
 **Measured by.** Kiezen: `lid-vote`, `lid-topic`, `lid-songs-state`,
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
-`lid-chordsize`, `lid-screenmargin`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-aanvullen`, `lid-aanvullen-tool`,
+`lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
@@ -1985,7 +1985,7 @@ saying for whom it is. The names stay: members just learned *Opmaak* and
 | Tab | For whom, where | Knobs |
 |---|---|---|
 | Liedje | the band, saved in the song's `Opmaak:` line (a revision): every screen, Podium, paper, setlists | pages on paper, columns, text, grip diagrams |
-| Scherm | this device only: the sheet here and Podium | Letters (stage size), Rand (8, 18 or 36 px), and for me everywhere: Grepen (Boven, Per sectie, Geen) and Tabs |
+| Scherm | this device only: the sheet here and Podium | Letters (stage size), Rand (8, 18 or 36 px), and for me everywhere: Grepen (Boven, Per sectie, Geen), Tabs and Solonoten (only a solo's tab, DESIGN §4 *Solos*) |
 | Papier | me, on all my devices: printing a song and a setlist | Formaat (A4, Letter), Letters (text size), Hoogstens (pages per song unless the song sets its own), Marges, Map (geen gaten, 2 gaten, 4 gaten, 23 ringen), Enkel- of dubbelzijdig, Onderaan (page number, the title from page 2), Setlijst (the running order first) |
 
 Opening *Scherm* or *Papier* switches the preview to that view, so every
@@ -1994,6 +1994,20 @@ how you look at the sheet now: Scherm or Papier, Auto/Pagina's/Scrollen,
 and Pagina/Alles/Breedte. Ik → Instellingen keeps one row, *Blad en
 afdrukken*, that says where these went and leads to Liedjes; the search
 finds it by marges, papier, gaten, dubbelzijdig and the rest.
+
+**Solonoten (K81).** The moment: a singer or rhythm guitarist on stage, both
+hands on the instrument or the microphone, eyes on the sheet for words and
+changes. A lead part's solo tab is clutter to them; the riff they play
+themselves is not. So this is a choice made once, at home or at rehearsal,
+never on stage: Opmaak → Scherm → *Solonoten: Verbergen*, next to *Tabs*. It
+follows the account like *Tabs* and *Grepen* and applies to every song on
+the sheet, Podium and the member's own paper and setlist prints. Only the
+staves of a solo go (DESIGN §4 *Solos*: a `[Solo]` section, or under a
+`Solo:` line); the header (marked *solonoten verborgen*), its chords, bars
+and notes stay, so they see the solo coming and how long it lasts. With
+*Tabs: Verbergen* every staff is already gone and Solonoten is greyed out.
+Taps from the open song: 3 at 1440 (Opmaak, Scherm, Verbergen), 4 at 390
+(⋯, Opmaak, Scherm, Verbergen); monthly at most, within its budget of 4.
 
 **Binding.** The holes need room beyond the margin: text starts 22 mm from
 the punched edge for 2 and 4 holes (ISO 838: 12 mm in, 80 mm apart) and

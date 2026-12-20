@@ -147,6 +147,9 @@ export const JOURNEYS = c => {
     J('lid-screenmargin', 'lid', 'monthly', 'desk', 'Give the sheet more room from the tablet edge (P56)', { home: 'Song → Opmaak → Scherm → Rand', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('#pLayBar [data-lt=screen]')], goal: '#pLayBar [data-ps=screenMargin][data-v=wide]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('#pLayBar [data-lt=screen]')] } }),
+    J('lid-hidesolos', 'lid', 'monthly', 'desk', 'Hide a solo\'s tab on my sheet and keep my riff (K81)', { home: 'Song → Opmaak → Scherm → Solonoten', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('#pLayBar [data-lt=screen]')], goal: '#pLayBar [data-ps=hideSolos][data-v=true]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('#pLayBar [data-lt=screen]')] } }),
     // U90: from a take back to step 3 (Oefenen): its song on my own werklijst, a visible action on the take page.
     J('lid-take-werklijst', 'lid', 'weekly', 'phone', "Put a take's song on my werklijst", { home: 'The take → Op mijn werklijst (U90)', act: true,
       steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' }), tap('.view.active .rl-t[data-id]:not(.rl-rec)')],
