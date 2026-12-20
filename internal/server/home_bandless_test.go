@@ -49,7 +49,7 @@ func TestHomeInNoBand(t *testing.T) {
 	var chans []store.Conv
 	want(t, a.do("GET", "/api/convs?kind=channel", nil, &chans), 200)
 	algemeen := chans[0].ID
-	utrecht := seedPlein(t, admin, "", "regio", "Utrecht", "muzikanten")
+	utrecht := seedPlein(t, admin, "Utrecht", "onderwerp", "", "muzikanten")
 	gear := seedPlein(t, admin, "Gear", "onderwerp", "", "muzikanten")
 
 	// While she stands in: her card and the invallerlijst.
@@ -205,7 +205,7 @@ func TestHomeInNoBand(t *testing.T) {
 	// Pleinen: the forum is for musicians; with her Muzikantkaart on she is
 	// one, so every plein, as herself.
 	ps := listPleinen(t, v)
-	if len(ps) != 2 {
+	if len(ps) != 3 {
 		t.Fatalf("pleinen = %+v", ps)
 	}
 	if code, m, _ := pleinPost(t, v, utrecht.Conv, map[string]any{"text": "Wie jamt er zaterdag?"}); code != 201 || m.AuthorName != "Vera" || m.Band != "" {

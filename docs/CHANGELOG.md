@@ -11,6 +11,7 @@ What bands see in the app is not listed here.
 - Whole recordings link to the recording and its grouped night separately from playback and editing, including nights without a planner event.
 
 - Browser checks cover README gallery selectors. Release stops before tagging if the runner is unavailable or capture fails. Use `SKIP_SHOTS=1` to skip the refresh explicitly.
+- Migration 0148 creates the Café and its two pinned topics. Admins can archive a regional plein in the Café without changing message IDs.
 
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
 

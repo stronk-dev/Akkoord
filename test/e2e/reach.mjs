@@ -461,7 +461,7 @@ async function fixture() {
   await park('Olaf');
   await resume('Noor');
   await resume('Finn');
-  const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht' });
+  const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: 'Utrecht', kind: 'onderwerp' });
   const topic = await must(people.Noor, 'POST', `/api/pleinen/${pl.id}/topics`, { title: 'Snaren voor de bas', text: 'Welke snaren klinken warm?', region: 'utrecht' });
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
   await must(people.Finn, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Wie heeft er zaterdag een PA te leen?' }); // something said in the plein (lid-plein)

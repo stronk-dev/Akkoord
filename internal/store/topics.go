@@ -12,6 +12,7 @@ type Topic struct {
 	ID        int64  `json:"id"`
 	Title     string `json:"title"`
 	Region    string `json:"region,omitempty"`
+	Guide     string `json:"guide,omitempty"`
 	Pinned    bool   `json:"pinned,omitempty"`
 	Locked    bool   `json:"locked,omitempty"`
 	Following bool   `json:"following,omitempty"`
@@ -26,7 +27,7 @@ func (s *Store) Topics(ctx context.Context, m Member, id int64) ([]Topic, error)
 		return nil, err
 	}
 	blocked := s.BlockedMembers(ctx, m.Account)
-	rows, err := s.DB.QueryContext(ctx, `SELECT c.id,c.title,c.topic_region,c.topic_pin,c.archived_at IS NOT NULL,
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.id,c.title,c.topic_region,CASE c.id WHEN (SELECT rules FROM cafe) THEN 'rules' WHEN (SELECT intro FROM cafe) THEN 'intro' ELSE '' END,c.topic_pin,c.archived_at IS NOT NULL,
  coalesce(f.following,0),coalesce(c.created_by,0),coalesce(author.display_name,''),
  coalesce(x.author_id,0), CASE WHEN x.as_band THEN coalesce(w.name,'') ELSE coalesce(last.display_name,x.author_label,'') END,
  coalesce(x.created_at,c.created_at),coalesce(x.author_account,0)!=?1 AND coalesce(x.created_at,0)>coalesce(r.seen_at,0)
@@ -38,7 +39,7 @@ func (s *Store) Topics(ctx context.Context, m Member, id int64) ([]Topic, error)
  LEFT JOIN members last ON last.id=x.author_id
  LEFT JOIN workspaces w ON w.id=x.workspace_id
  WHERE c.plein_id=?2
- ORDER BY (c.topic_owner IS NULL AND c.archived_at IS NOT NULL) DESC, c.topic_pin DESC,coalesce(x.created_at,c.created_at) DESC,c.id DESC`, m.Account, id)
+ ORDER BY c.topic_pin DESC, (c.topic_owner IS NULL AND c.archived_at IS NOT NULL) DESC,coalesce(x.created_at,c.created_at) DESC,c.id DESC`, m.Account, id)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +48,7 @@ func (s *Store) Topics(ctx context.Context, m Member, id int64) ([]Topic, error)
 	for rows.Next() {
 		var t Topic
 		var first, last int64
-		if err := rows.Scan(&t.ID, &t.Title, &t.Region, &t.Pinned, &t.Locked, &t.Following, &first, &t.Starter, &last, &t.LastBy, &t.LastAt, &t.Unread); err != nil {
+		if err := rows.Scan(&t.ID, &t.Title, &t.Region, &t.Guide, &t.Pinned, &t.Locked, &t.Following, &first, &t.Starter, &last, &t.LastBy, &t.LastAt, &t.Unread); err != nil {
 			return nil, err
 		}
 		if blocked[first] {

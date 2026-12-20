@@ -561,9 +561,9 @@ try {
   await A.ev(`const s=document.querySelector('.admSelect select'); s.value='moderatie'; s.dispatchEvent(new Event('change',{bubbles:true}))`);
   await A.click('[data-view=pleinen]');
   check(await A.until(`return !!document.querySelector('#admPKind') && getComputedStyle(document.querySelector('.admtabs')).display==='none'`),'phone: the Onderdeel select replaces the tabs and opens Pleinen');
-  await A.ev(`document.getElementById('admCreatePlein').open=true; const k=document.querySelector('#admPKind'); k.value='regio'; k.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await A.ev(`document.getElementById('admCreatePlein').open=true; const k=document.querySelector('#admPKind'); k.value='genre'; k.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.ev(`const fields=[...document.querySelectorAll('#admPlein label.field :is(select,input)')].map(x=>x.getBoundingClientRect());
-    return fields.length===5&&fields.every(r=>r.width>0&&Math.abs(r.left-fields[0].left)<1&&Math.abs(r.width-fields[0].width)<1)`),'phone: conditional region aligns with all the other fields');
+    return fields.length===4&&fields.every(r=>r.width>0&&Math.abs(r.left-fields[0].left)<1&&Math.abs(r.width-fields[0].width)<1)`),'phone: the forum fields align with all the other fields');
   const Q = await page();
   await Q.size(390, 844);
   await Q.go('/aanvragen');

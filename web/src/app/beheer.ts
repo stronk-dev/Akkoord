@@ -1600,9 +1600,8 @@ async function drawPleinen(body: HTMLElement) {
   body.innerHTML = `${ui.controls(rows)}<details class="admcard" id="admCreatePlein"><summary>Een plein klaarzetten</summary>
     <p class="small">Pleinen zijn de kanalen van de scene, alleen voor wie is ingelogd. Een band beheert elk plein; de eerste moderator is jij (als het jouw band is) of het eerste lid van die band.</p>
     <form class="form" id="admPlein">
-      <div class="field-pair"><label class="field"><span>Naam</span><input name="title" maxlength="60" placeholder="Bij een regio mag dit leeg"></label>
-        <label class="field"><span>Soort</span><select name="kind" id="admPKind"><option value="regio">Regio</option><option value="genre">Genre</option><option value="instrument">Instrument</option><option value="onderwerp" selected>Onderwerp</option></select></label></div>
-      <label class="field" id="admPRegion" hidden><span>Regio</span><select name="region">${r.j.regions.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
+      <div class="field-pair"><label class="field"><span>Naam</span><input name="title" maxlength="60" required></label>
+        <label class="field"><span>Soort</span><select name="kind" id="admPKind"><option value="genre">Genre</option><option value="instrument">Instrument</option><option value="onderwerp" selected>Onderwerp</option></select></label></div>
       <label class="field"><span>Waarover</span><input name="about" maxlength="280"></label>
       <p class="small">Een plein is alleen voor muzikanten: leden en invallers, en wie zijn Muzikantkaart aan heeft. De aanhang ziet het niet.</p>
       ${owners.length ? `<label class="field"><span>Band die het beheert</span><select name="owner">${owners.map(b => `<option value="${b.id}"${b.id === mine ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>`
@@ -1611,7 +1610,7 @@ async function drawPleinen(body: HTMLElement) {
     <section${prop.length?'':' hidden'}><h3>Voorstellen van bands (${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}</p>
       <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} Goedkeuren</button><button class="sm" data-preject="${p.id}">Afwijzen…</button></div></div>`).join('') || '<p class="small">Geen open voorstellen.</p>'}</div></section>
-    <section${live.length?'':' hidden'}><h3>Pleinen (${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}${p.orphan ? ' <span class="admpill warn">geen moderator</span>' : ''}</h3>
+    <section${live.length?'':' hidden'}><h3>Pleinen (${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => p.kind==='cafe' ? '<div class="admcard"><h3>Café</h3><p>Iedere muzikant doet mee en kan het Café dempen.</p></div>' : p.kind==='regio' ? `<div class="admcard"><h3>${esc(p.title)}</h3><button data-archive-plein="${p.id}">Archiveren in Café</button></div>` : `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}${p.orphan ? ' <span class="admpill warn">geen moderator</span>' : ''}</h3>
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner || 'geen band')} · moderatie: ${p.orphan ? `geen (${esc(why[p.orphan_why ?? ''] ?? '')})` : esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}${p.offer_to ? ` · overdracht aangeboden aan ${esc(p.offer_to)}` : ''}</p>
       ${p.state === 'open' ? `<form class="admrow" data-passign><label class="field"><span>${p.orphan ? 'Een andere band laten beheren' : 'Andere band'}</span><select name="band">${free.filter(b => b.id !== p.owner_id).map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></label>
         <button class="sm${p.orphan ? ' pri' : ''}">Toewijzen</button></form>` : ''}
@@ -1623,17 +1622,23 @@ async function drawPleinen(body: HTMLElement) {
     ${ui.paging(rows)}`;
   ui.bind(body);
   const f = $<HTMLFormElement>('admPlein');
-  if (!r.j.pleinen.length) (f.parentElement as HTMLDetailsElement).open=true;
-  f.onchange = () => { $('admPRegion').hidden = (f.elements.namedItem('kind') as HTMLSelectElement).value !== 'regio' };
+  if (!r.j.pleinen.some(p=>p.kind!=='cafe')) (f.parentElement as HTMLDetailsElement).open=true;
   f.onsubmit = async e => {
     e.preventDefault();
     const v = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
     const kind = v('kind');
-    const x = await adm('POST', '/api/admin/pleinen', { title: v('title'), kind, region: kind === 'regio' ? v('region') : '', about: v('about'), owner: +v('owner') });
+    const x = await adm('POST', '/api/admin/pleinen', { title: v('title'), kind, about: v('about'), owner: +v('owner') });
     if (saved(x, 'Klaargezet.')) drawPleinen(body);
   };
   body.onclick = async e => {
     const t = e.target as HTMLElement;
+    const archive = t.closest<HTMLElement>('[data-archive-plein]');
+    if (archive) {
+      if (await modal({title:'Archiveren in Café?', note:'De chat en de onderwerpen verhuizen naar het Café. Ze zijn daarna alleen nog te lezen. Dit kun je niet terugdraaien.', ok:'Archiveren'})) {
+        if (saved(await adm('POST', `/api/admin/pleinen/${archive.dataset.archivePlein}/archive`, {}), 'Gearchiveerd in Café.')) drawPleinen(body);
+      }
+      return;
+    }
     const ap = t.closest<HTMLElement>('[data-papprove]'), rj = t.closest<HTMLElement>('[data-preject]'), st = t.closest<HTMLElement>('[data-pstate]');
     if (ap) { if (saved(await adm('POST', `/api/admin/pleinen/${ap.dataset.papprove}`, { approve: true }), 'Goedgekeurd: het plein is open.')) drawPleinen(body); return }
     if (rj) {

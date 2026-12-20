@@ -155,20 +155,9 @@ func pleinIn(w http.ResponseWriter, req pleinReq) (store.PleinIn, bool) {
 		writeErr(w, http.StatusBadRequest, "a plein is for musicians only (audience muzikanten)")
 		return in, false
 	}
-	if in.Kind == "regio" {
-		// An id of the one list (regions.go); an older plein's city name maps to it.
-		if in.Region = regionKey(in.Region); in.Region == "" {
-			writeErr(w, http.StatusBadRequest, "region must be one of the list")
-			return in, false
-		}
-		if in.Title == "" {
-			in.Title = regionShort(in.Region)
-		}
-	} else {
-		in.Region = ""
-	}
+	in.Region = ""
 	if in.Title == "" || !slices.Contains(store.PleinKinds, in.Kind) {
-		writeErr(w, http.StatusBadRequest, "title and kind (regio, genre, instrument, onderwerp) required")
+		writeErr(w, http.StatusBadRequest, "title and kind (genre, instrument, onderwerp) required")
 		return in, false
 	}
 	return in, true
@@ -1186,4 +1175,24 @@ func (s *server) adminAssignPlein(w http.ResponseWriter, r *http.Request) {
 	s.adminChanged()
 	s.pingPleinList(r, p)
 	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *server) archiveRegion(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	p, err := s.st.PleinByID(r.Context(), id)
+	region := regionKey(p.Region)
+	if err != nil || p.Kind != "regio" || region == "" {
+		writeErr(w, 400, "regional plein required")
+		return
+	}
+	if err = s.st.ArchiveRegion(r.Context(), s.actor(r), id, p.Region, region, regionName(region)); err != nil {
+		adminErr(w, err)
+		return
+	}
+	s.adminChanged()
+	s.pingPleinList(r, p)
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
