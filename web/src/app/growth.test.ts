@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, shapeOf, ratingLevel, parseQuery, inMonth, growthSvg, type GTake } from './growth.ts';
+import { layout, shapeOf, ratingLevel, parseQuery, inMonth, growthSvg, legendSvg, legendOf, songInk, type GTake } from './growth.ts';
 
 const takes: GTake[] = [
   { key: 'a', day: '2026-07-12', origin: 'idee', rating: 0 },
@@ -118,3 +118,27 @@ test('the SVG has one tappable group per take, with a hit area a finger finds', 
   assert.ok(hits.every(r => r >= 11));
   assert.ok(svg.includes('stroke-dasharray="3 2"'), 'a search hit is ringed');
 });
+
+test('J69: a row line keeps room for its month axis and draws the labels without hovering', () => {
+  const l = layout(takes, { width: 300, height: 44, axis: 13 });
+  assert.ok(l.dots.every(d => d.y + d.r <= 44 - 13 + 1), 'marks stay above the axis');
+  const svg = growthSvg(l, songInk(1));
+  assert.ok((svg.match(/class="gl-ax"/g) ?? []).length >= 3, 'month labels under the line');
+  assert.ok(svg.includes('class="gl-tick"'));
+  assert.ok(svg.includes('light-dark('), 'the song colour follows the theme');
+  assert.ok(!/ fill="var\(/.test(svg) && !/ stroke="var\(/.test(svg), 'theme colours sit in style, where light-dark() and var() resolve');
+});
+
+test('J69: a line within one month still says when', () => {
+  const l = layout([{ key: 'a', day: '2026-10-12' }, { key: 'b', day: '2026-10-14' }], { width: 200, height: 44, axis: 13 });
+  assert.ok(l.months.length >= 1, 'at least one month label');
+  assert.ok(l.months.some(m => /^(sep|okt)( 2026)?$/.test(m.label)), JSON.stringify(l.months));
+});
+
+test('J69: the legend names only the shapes on screen, and always the size rule', () => {
+  const l = layout([{ key: 'a', day: '2026-10-12', origin: 'optreden' }, { key: 'b', day: '2026-11-14', origin: 'repetitie', fresh: true }], { width: 200, height: 44 });
+  const leg = legendSvg(legendOf(l.dots));
+  assert.match(leg, /optreden/); assert.match(leg, /repetitie of jam/); assert.match(leg, /nieuw/); assert.match(leg, /groter = beter beoordeeld/);
+  assert.doesNotMatch(leg, /studio|master|referentie/);
+});
+

@@ -323,6 +323,9 @@ var bandlessRoutes = []string{
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/problems",
 	// Ik → Uitnodigen (accountinvites.go): a musician who came in with no band invites the next one.
 	"GET /api/me/uitnodigingen", "POST /api/me/uitnodigingen", "DELETE /api/me/uitnodigingen/{ref}",
+	// Beheerder worden with a code from `akkoord admin claim` (admin.go): an
+	// operator may run the server without playing in a band on it.
+	"POST /api/account/admin-claim",
 	// The live channel (live.go): only what is sent to the account itself
 	// (its Gesprekken, notices, bands list); no band, no presence.
 	"GET /api/live",

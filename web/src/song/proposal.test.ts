@@ -118,19 +118,22 @@ test('a catalogue chart gives chord changes, its verdict, and the capo shapes as
   const p = buildProposal(src, {}, sources);
   assert.deepEqual(p.changes.map(c => [c.id, c.kind, c.take, c.source]), [
     ['chords:4', 'chords', true, 'Chordonomicon'], ['chords:5', 'chords', true, 'Chordonomicon'],
+    // The chorus chords sit on a guess with a "?" (spread.ts): shown, and taken all the same (20 Dec 2026).
     ['chords:8', 'chords', true, 'Chordonomicon'], ['chords:9', 'chords', true, 'Chordonomicon']]);
   assert.equal(p.chords?.checks[0].verdict, 'getransponeerd');
   assert.deepEqual(p.chords?.shapes, { capo: 2, label: 'Vormen met Capo: 2', on: false });
   assert.deepEqual(p.used, ['Chordonomicon']);
   assert.equal(counts(p).chords, 4);
+  // Their "?" stays visible on the chord.
+  assert.ok(p.changes.filter(c => c.id === 'chords:8' || c.id === 'chords:9').every(c => c.level === 'Nakijken' && unsure(c).size > 0));
   const out = applyProposal(p).split('\n');
-  assert.equal(out[4].trim(), 'A             D');
+  assert.equal(out[4].trim(), 'A                D');
   assert.equal(proposalLabel(p), 'Aangevuld: akkoorden · Couplet, Refrein · uit Chordonomicon');
   // The shapes: the chart as written plus Capo: 2, one revision.
   const q = buildProposal(src, {}, { chords: { ...sources.chords!, shapes: true } });
   const shaped = applyProposal(q).split('\n');
   assert.equal(shaped[2], 'Capo: 2');
-  assert.equal(shaped[5].trim(), 'G             C');
+  assert.equal(shaped[5].trim(), 'G                C');
   assert.equal(proposalLabel(q), 'Aangevuld: akkoorden · Couplet, Refrein · Capo: 2 · uit Chordonomicon');
   // Words stay as they were.
   assert.deepEqual(shaped.filter(l => /[a-z]{4}/.test(l) && !l.includes(':')), src.split('\n').filter(l => /[a-z]{4}/.test(l) && !l.includes(':')));

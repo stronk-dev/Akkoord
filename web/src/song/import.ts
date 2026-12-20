@@ -4,7 +4,8 @@ import { kantMarks } from './kant.ts';
 import { isChordLine } from './chord.ts';
 import { looksLikeChordPro, fromChordPro } from './chordpro.ts';
 
-import { align, barEvidence, boundaries, refrain, sung, weight, type Cue } from './alignment.ts';
+import { align, barEvidence, boundaries, listEvidence, refrain, sung, weight, type Cue } from './alignment.ts';
+import { spreadSong } from './spread.ts';
 import { barLength } from './place.ts';
 import { restoreWords, wordField } from './wordtimes.ts';
 import { enrichTiming } from './lyricsfile.ts';
@@ -25,6 +26,17 @@ export function checkSize(text: string) {
 function vocal(text: string) {
   const s = text.trim();
   return /^\[.*\]$/.test(s) ? '(' + s.slice(1,-1) + ')' : s;
+}
+
+// A section's chords in one line, as chord sites and notes write them:
+// "Verse: G D Em C", "Chorus 2 - C G D G", "[Bridge] Am F C G".
+const PART = /^\s*(?:\[\s*)?((?:intro|verse|couplet|vers|strofe|pre[- ]?chorus|voorrefrein|chorus|refrein|hook|bridge|brug|middle ?8|solo|instrumental|instrumentaal|interlude|tussenspel|outro|coda|slot)(?:\s*\d{1,2})?)\s*(?:\]\s*:?|:|\s[-–]|\s(?=\S))\s*(\S.*)$/i;
+/** "Verse: G D Em C" → "[Verse]" over the chord line "G D Em C"; other lines stay. */
+export function partLines(src: string): string {
+  return src.split('\n').map(l => {
+    const m = PART.exec(l);
+    return m && isChordLine(m[2]) ? `[${m[1].trim().replace(/^./, c => c.toUpperCase())}]\n${m[2].trim()}` : l;
+  }).join('\n');
 }
 
 export function readImport(source: string, file = ''): Imported {
@@ -54,6 +66,7 @@ export function readImport(source: string, file = ''): Imported {
     format = 'LRCLIB';
   }
   checkSize(src);
+  if (format === 'Tekst' && !/\.lrc$/i.test(file)) src = partLines(src);
   let cues: Cue[] = [];
   let cueBytes = 0;
   const fallback = single(file.replace(/\.[^.]+$/, '')) || 'Nieuw liedje';
@@ -303,6 +316,9 @@ export function planImport(original:string,data:Imported,opts:MergeOptions={}) {
   const mapping=voices.map((v,i)=>({...joins[i],name:v.name,end:joins[i+1]?.start??data.cues.length}));
   // One tempo for the whole song, from the word times of every vocal section.
   const bar=barLength(voices.flatMap((v,i)=>barEvidence(v.p.grid,data.cues.slice(mapping[i].start,mapping[i].end),data.cues[mapping[i].end]?.at)),en);
+  // Lines without word times: the chords of the whole song spread at once (spread.ts).
+  const listed=voices.flatMap((v,i)=>listEvidence(v.p.grid,data.cues.slice(mapping[i].start,mapping[i].end)));
+  const spread=new Map(spreadSong(listed.map(x=>({text:x.c.text,n:x.n})),en).map((s,k)=>[listed[k].c,s.cols]));
   let seq=0, expanded=0;
   for (const {p,name,occ,at} of play) {
     if (!p.vocal) {
@@ -316,7 +332,7 @@ export function planImport(original:string,data:Imported,opts:MergeOptions={}) {
     const time=(opts.useTimes===false || opts.starts?.[seq]!==undefined ? chunk[0].at??at : at??chunk[0].at);
     const header='['+name+(time===undefined?'':' @'+fmtClock(time))+']';
     if (header.length>62) fail('Een sectienaam is te lang voor een tijdcode.');
-    sections.push(header,...align(p.grid,chunk,data.cues[end]?.at,en,bar),'');
+    sections.push(header,...align(p.grid,chunk,data.cues[end]?.at,en,bar,spread),'');
     seq++;
   }
   if (song.order.length) {
