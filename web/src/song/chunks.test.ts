@@ -21,7 +21,7 @@ function env(file: string, grips = true): Env {
   const song = parseSong(readFileSync(join(dir, file), 'utf8')), secs = arranged(song), us = units(secs);
   return { secs, us, titleRows: headRows(song), diagrams: r => grips ? chordsIn(secs, us, r).length : 0 };
 }
-const songs = () => readdirSync(dir).filter(f => f.endsWith('.txt')).sort();
+const songs = () => readdirSync(dir).filter(f => f.endsWith('.txt') && !f.includes('.golden')).sort();
 
 test('chunks: breaks, columns and heads match the golden files', () => {
   for (const f of songs()) {
