@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Answer } from './quorum.ts';
-import { resolveLineup, lineupCoverage, expectedIds, cleanSlots, sameLineup, autoLineup, lineupLine, meets, dayAfter, normRole, wordOf, addRole, playersFor, usualFor, type RoleWord, type LMember, type Slot } from './lineuppure.ts';
+import { staffKind } from './roleicon.ts';
+import { lineupScore, type ScorePlan, resolveLineup, lineupCoverage, expectedIds, cleanSlots, sameLineup, autoLineup, lineupLine, meets, dayAfter, normRole, wordOf, addRole, playersFor, usualFor, type RoleWord, type LMember, type Slot } from './lineuppure.ts';
 
 // De Wolven (fictional): Noor zang, Bram bas, Jules drums, Sanne gitaar; Vera an invaller on bass.
 const band: LMember[] = [
@@ -121,4 +122,25 @@ test('the role vocabulary: normalising, matching and who plays a part', () => {
   assert.equal(usualFor('zang', vocab, players[1]), false);
   assert.equal(usualFor('gitaar', vocab, players[0]), true, 'from the player when the vocabulary has no word');
   assert.deepEqual(playersFor('', vocab, players).plays, []);
+});
+
+test('the score skips cancelled dates, omitted parts and stale answers when counting repeated gaps', () => {
+  const events = [7,6,5,4,3,2,1].map(id=>({id,day:`2026-12-0${id}`,part:'avond',state:id===3?'geschrapt':'bevestigd'}));
+  const p: ScorePlan = {members:band, lineup, events, now:10*86400000, stale_days:5,
+    availability:[2,4,5,6].map(id=>({member:3,day:`2026-12-0${id}`,part:'avond',answer:id===5?'kan':'niet',confirmed_at:1}))};
+  p.events.find(e=>e.id===4)!.lineup = lineup.filter(s=>s.role!=='drums');
+  const {bars,gaps} = lineupScore(p,'2026-12-02');
+  assert.deepEqual(bars.map(b=>b.event.id),[2,4,5,6]);
+  assert.deepEqual(bars.map(b=>b.cells[2]?.state),['open',undefined,'misschien','open']);
+  assert.deepEqual(gaps,[{slot:lineup[2],count:2}]);
+  p.events.find(e=>e.id===6)!.subs = ['drums'];
+  assert.deepEqual(lineupScore(p,'2026-12-02').gaps,[]);
+});
+
+test('same-role players keep their own rows if one sits out', () => {
+  const {bars} = lineupScore({members:band, lineup:[{role:'bas',member:2},{role:'bas',member:5}],
+    events:[{id:1,day:'2026-12-24',part:'avond',state:'bevestigd',lineup:[{role:'basgitaar',member:5}]}],
+    availability:[], now:0, stale_days:30},'2026-12-23');
+  assert.deepEqual(bars[0].cells.map(s=>s?.member),[undefined,5]);
+  assert.deepEqual(['Drums','percussie','piano','toetsen','gitaar','onbekend'].map(staffKind),['one','one','grand','grand','five','five']);
 });

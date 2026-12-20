@@ -272,7 +272,7 @@ function placeMenu(b: Board): CtxItem[] {
   const items: CtxItem[] = [];
   const reasons = new Set<string>();
   for (const k of b.kinds) {
-    const who = k === 'beschikbaar' ? b.can.person : (k === 'gezocht' || k === 'support' || k === 'ruimte') ? b.can.band : (b.can.band.ok ? b.can.band : b.can.person);
+    const who = k === 'beschikbaar' || k === 'gezocht' ? b.can[k] : (k === 'support' || k === 'ruimte') ? b.can.band : (b.can.band.ok ? b.can.band : b.can.person);
     if (!who.ok && who.message && !reasons.has(who.message)) {
       reasons.add(who.message);
       items.push({ label: who.message, off:true, run: () => {} });
@@ -295,7 +295,7 @@ async function showBoard(main: HTMLElement) {
   const chip = (group: string, v: string, label: string) => `<button type="button" data-f="${group}" data-v="${v}" aria-pressed="${(filter as Record<string, string>)[group] === v}">${esc(label)}</button>`;
   const showCommit = !filter.kind || filter.kind === 'gezocht' || filter.kind === 'beschikbaar';
   const anyFilter = Object.values(filter).some(Boolean);
-  const blocked = Object.values(b.can).find(c => c.code === 'probation' || c.code === 'frozen');
+  const blocked = Object.values(b.can).find(c => c.code === 'frozen');
   wrap.innerHTML = `<div class="pkintro"><p class="small">Bands zoeken muzikanten, muzikanten zoeken een band. Een bericht staat ${b.days} dagen. Een band noemt zijn naam; wie zelf iets zoekt blijft naamloos tot jullie allebei interesse hebben. Geen likes, geen tellers, geen “bekeken door”.</p>
       <div class="row"><a class="btn sm" href="/scene/prikbord/mijn" id="pkMine">${icon('list')} Van mij</a><a class="btn sm" href="/scene/prikbord/zoekopdrachten" id="pkSearchesLink">${icon('bell')} Zoekopdrachten <span class="pkcount">${b.searches}/${b.searches_max}</span></a></div></div>
     ${blocked ? `<p class="pknote" id="pkWhy">${esc(blocked.message)}</p>` : ''}
@@ -593,7 +593,7 @@ async function showForm(main: HTMLElement, id: number) {
     const bandOnly = kind === 'gezocht' || kind === 'support' || kind === 'ruimte', personOnly = kind === 'beschikbaar';
     if (bandOnly) asBand = true;
     if (personOnly) asBand = false;
-    const can = asBand ? board.can.band : board.can.person;
+    const can = kind === 'beschikbaar' || kind === 'gezocht' ? board.can[kind] : asBand ? board.can.band : board.can.person;
     const commits = v.commitments?.length ? v.commitments : kind === 'gezocht' ? ['vast'] : kind === 'beschikbaar' ? ['vast'] : [];
     const instReq = kind === 'gezocht' || kind === 'beschikbaar' || kind === 'les';
     main.innerHTML = `<header>${back(edit ? `/scene/prikbord/${edit.id}` : '/scene/prikbord', 'Terug')}${icon(edit ? 'pencil' : 'plus')}<h2>${edit ? 'Bericht bewerken' : 'Op het prikbord plaatsen'}</h2></header>

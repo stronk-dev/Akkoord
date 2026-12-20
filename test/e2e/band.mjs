@@ -266,7 +266,17 @@ try {
   await B.go('/band/instellingen#plan');
   check(await B.until(`const r=document.querySelector('[data-row=plan]');return r&&!r.querySelector('.sred').hidden&&!!r.querySelector('#plan [data-plan-label]')`, 8000), 'instellingen: #plan unfolds Plan en gebruik');
   await B.size(1280, 900); await B.go('/band');
-  const [cx, cy] = await B.ev(`const c=[...document.querySelectorAll('#bGallery .mcard')].find(x=>x.textContent.includes('Anna'));c.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,50));const r=c.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
+  // A presence update replaces the gallery, so re-read the live card after
+  // scrolling. A detached card would return a zero rect and click (0,0).
+  const annaCard = `[...document.querySelectorAll('#bGallery .mcard')].find(x=>x.textContent.includes('Anna'))`;
+  const point = await B.until(`const c=${annaCard};if(!c)return false;
+    c.scrollIntoView({block:'center',behavior:'instant'});
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const live=${annaCard};if(!live)return false;
+    const r=live.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+    return r.width>0 && r.height>0 && live.contains(document.elementFromPoint(x,y)) && [x,y]`);
+  if (!point) throw Error('Anna’s member card is not reachable at its centre');
+  const [cx, cy] = point;
   for (const type of ['mousePressed', 'mouseReleased']) await B.send('Input.dispatchMouseEvent', { type, x: cx, y: cy, button: 'right', buttons: 2, clickCount: 1 });
   items = await B.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
   check(['Profiel bekijken', 'Naam kopiëren', 'Uit de band halen'].every(l => (items||[]).some(t => t.startsWith(l))), 'gallery: right click on a member', items);

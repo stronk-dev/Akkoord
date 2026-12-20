@@ -262,3 +262,34 @@ func TestTakeRecut(t *testing.T) {
 		t.Fatalf("recut without a source = %d", code)
 	}
 }
+
+func TestRenameUnlinkedTake(t *testing.T) {
+	f := newTakeFixture(t)
+	delete(f.chapter(2), "omit")
+	f.save(t)
+	f.publish(t)
+	pubs := f.takes(t)
+	path := "/api/recordings/" + itoa(pubs[f.src.Chapters[2].ID].Take)
+	var before, after recDoc
+	want(t, f.b.do("GET", path, nil, &before), 200)
+	var rc recutView
+	want(t, f.a.do("GET", path+"/recut", nil, &rc), 200)
+	rename := map[string]any{"rev": rc.Rev, "title": "Jam in F"}
+	want(t, f.b.do("POST", path+"/recut", rename, nil), 403)
+	want(t, f.c.do("POST", path+"/recut", rename, nil), 403)
+	want(t, f.a.do("POST", path+"/recut", map[string]any{"rev": rc.Rev, "title": "  "}, nil), 400)
+	linked := "/api/recordings/" + itoa(pubs[f.src.Chapters[0].ID].Take)
+	want(t, f.a.do("POST", linked+"/recut", rename, nil), 400)
+	want(t, f.a.do("POST", path+"/recut", rename, nil), 200)
+	want(t, f.a.do("POST", path+"/recut", rename, nil), 409)
+	want(t, f.b.do("GET", path, nil, &after), 200)
+	want(t, f.a.do("GET", path+"/recut", nil, &rc), 200)
+	if after.ID != before.ID || after.Rev <= before.Rev || after.Chapters[0].Title != "Jam in F" || rc.Chapter.Title != "Jam in F" || after.Duration != before.Duration || rc.Chapter.Song != 0 {
+		t.Fatalf("renamed take %+v chapter %+v", after, rc.Chapter)
+	}
+	f.a.do("GET", f.path, nil, &f.src)
+	f.chapter(2)["end"] = 2.8
+	f.save(t)
+	rename["rev"] = f.src.Rev
+	want(t, f.a.do("POST", path+"/recut", rename, nil), 409)
+}

@@ -92,14 +92,14 @@ async function sheetBody(ev: Ev) {
   const facts: [string, string][] = [['Plaats', ev.place], ['Adres', d.address ?? ''], ['Parkeren', d.parking ?? ''], ['Catering', d.catering ?? '']];
   const body = `
     <p class="small">${esc(fmtDay(ev.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}${ev.setlist_name ? ` · setlijst ${esc(ev.setlist_name)}` : ''}</p>
-    ${lines.length ? `<dl class="gs-time">${lines.map(l => `<dt>${esc(l.at)}</dt><dd><b>${esc(l.what)}</b>${l.sub ? ` <span class="small">${esc(l.sub)}</span>` : ''}</dd>`).join('')}</dl>` : '<p class="small">Nog geen tijden: vul het draaiboek in bij het optreden.</p>'}
+    ${lines.length ? `<dl class="gs-time">${lines.map(l => `<dt${l.cue ? ` data-cue="${l.cue}" tabindex="-1"` : ''}>${esc(l.at)}</dt><dd><b>${esc(l.what)}</b>${l.sub ? ` <span class="small">${esc(l.sub)}</span>` : ''}</dd>`).join('')}</dl>` : '<p class="small">Nog geen tijden: vul het draaiboek in bij het optreden.</p>'}
     ${over !== null && over > 0 ? `<p class="gs-warn">${icon('warn')} De set loopt ${mins(over)} over het einde (${esc(d.curfew!)}).</p>` : ''}
     <dl class="gs-grid">${facts.filter(f => f[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}
       ${d.contact || d.phone ? `<dt>Contact</dt><dd>${esc(d.contact ?? '')}${d.phone ? ` <a href="tel:${esc(d.phone.replace(/[^\d+]/g, ''))}">${esc(d.phone)}</a>` : ''}</dd>` : ''}
       ${d.notes ? `<dt>Notities</dt><dd>${esc(d.notes)}</dd>` : ''}</dl>
     ${songs ? `<h3>Set${start ? ` vanaf ${esc(start)}` : ''}</h3><ol class="gs-songs">${songs}</ol>` : ev.setlist ? '' : '<p class="small">Geen setlijst gekoppeld: dan rekent het draaiboek geen settijden uit.</p>'}
     <p class="small">${icon('layout')} <a href="/band/podium">Podiumplan en inputlijst</a> voor de techniek.</p>`;
-  return { body, set, start, band };
+  return { body, set, start, band, plan: p };
 }
 /** Print the sheet (the dialog's and the afspraak page's Afdrukken). */
 function printSheet(ev: Ev, band: string, body: string) {
@@ -120,7 +120,7 @@ function stageSet(ev: Ev, set: Loaded, start: string) {
 export async function mountDraaiboek(host: HTMLElement, ev: Ev) {
   const who = owner();
   host.innerHTML = '<h3>' + icon('list') + ' Draaiboek</h3><p class="small">Laden…</p>';
-  const { body, set, start, band } = await sheetBody(ev);
+  const { body, set, start, band, plan } = await sheetBody(ev);
   if (!host.isConnected || owner() !== who) return;
   host.innerHTML = `<h3>${icon('list')} Draaiboek</h3>${body}
     <div class="row"><button class="sm" data-g="print">${icon('page')} Afdrukken</button>${set?.entries.length ? `<button class="sm pri" data-g="stage">${icon('play')} Set op het podium</button>` : ''}</div>`;
@@ -129,6 +129,7 @@ export async function mountDraaiboek(host: HTMLElement, ev: Ev) {
     if (a === 'print') printSheet(ev, band, body);
     if (a === 'stage' && set) stageSet(ev, set, start);
   };
+  return set?.entries.map((item, i) => ({ song: item.kind === 'song' ? item.id : undefined, seconds: plan?.items[i].dur ?? 0 }));
 }
 
 /** The day sheet: timeline, set times per song, the practical bits; print or play the set. */

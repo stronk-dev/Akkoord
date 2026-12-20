@@ -235,9 +235,9 @@ func TestInvallerTrust(t *testing.T) {
 	if card.Card.Region != "utrecht" || card.Card.On {
 		t.Fatalf("card: %+v", card.Card)
 	}
-	// Probation: no switching on, no asking.
+	// Probation allows switching on the list, but not asking.
 	w.st.DB.Exec(`UPDATE accounts SET probation_off = NULL, created_at = unixepoch() WHERE id = ?`, w.accts["Joost"])
-	want(t, w.joost.do("PUT", "/api/me/invaller", map[string]any{"instruments": []string{"drums"}, "region": "utrecht"}, nil), 403)
+	want(t, w.joost.do("PUT", "/api/me/invaller", map[string]any{"instruments": []string{"drums"}, "region": "utrecht"}, nil), 200)
 	// A young band cannot ask yet.
 	ev := w.gig(invalDay, "")
 	w.st.DB.Exec(`UPDATE workspaces SET created_at = unixepoch() WHERE name = 'De Wolven'`)

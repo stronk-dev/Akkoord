@@ -72,7 +72,7 @@ var adminRoutes = []string{
 	"GET /api/admin/reports", "POST /api/admin/reports/{id}", "GET /api/admin/modlog", "GET /api/admin/invites", "POST /api/admin/invites/{ref}",
 	"PUT /api/admin/accounts/{id}/trust",
 	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
-	"PUT /api/admin/pleinen/{id}/owner",
+	"POST /api/admin/pleinen/{id}/archive", "PUT /api/admin/pleinen/{id}/owner",
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
 	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
@@ -117,10 +117,11 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"POST /api/admin/accounts/{id}/delete-inactive": s.adminDeleteInactive,
 		// The moderation queue and the trust tools (trust.go).
 		"GET /api/admin/reports": s.adminReports, "POST /api/admin/reports/{id}": s.adminReport, "GET /api/admin/modlog": s.adminModLog,
+		"GET /api/admin/invite-chain": s.adminInviteChain, "PUT /api/admin/invite-chain/{id}": s.adminChangeInviteChain,
 		"GET /api/admin/invites": s.adminHeldInvites, "POST /api/admin/invites/{ref}": s.adminDecideInvite, "PUT /api/admin/accounts/{id}/trust": s.adminTrust,
 		"GET /api/admin/pleinen": s.adminPleinen, "POST /api/admin/pleinen": s.adminCreatePlein, "POST /api/admin/pleinen/{id}": s.adminDecidePlein,
 		"PUT /api/admin/pleinen/{id}": s.adminUpdatePlein, "GET /api/admin/pleinen/log": s.adminPleinLog,
-		"PUT /api/admin/pleinen/{id}/owner": s.adminAssignPlein,
+		"POST /api/admin/pleinen/{id}/archive": s.archiveRegion, "PUT /api/admin/pleinen/{id}/owner": s.adminAssignPlein,
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,

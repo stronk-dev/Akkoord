@@ -453,6 +453,41 @@ func peaksOf(p *[]int) (json.RawMessage, string) {
 
 func (s *server) listRecordings(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
+	if v := r.URL.Query(); v.Has("overview") {
+		if !store.Full(m.Tier) {
+			writeErr(w, http.StatusForbidden, "members only")
+			return
+		}
+		q := store.OverviewQuery{Scope: v.Get("overview"), Text: strings.TrimSpace(v.Get("q")), Limit: 20}
+		if q.Scope != "songs" && q.Scope != "whole" && q.Scope != "loose" {
+			writeErr(w, http.StatusBadRequest, "invalid overview")
+			return
+		}
+		for _, p := range []struct {
+			name   string
+			dest   *int
+			lo, hi int
+		}{
+			{"limit", &q.Limit, 1, 50}, {"offset", &q.Offset, 0, 1000000000}, {"year", &q.Year, 0, 9999}, {"month", &q.Month, 0, 12},
+		} {
+			if !v.Has(p.name) {
+				continue
+			}
+			n, err := strconv.Atoi(v.Get(p.name))
+			if err != nil || n < p.lo || n > p.hi {
+				writeErr(w, http.StatusBadRequest, "invalid "+p.name)
+				return
+			}
+			*p.dest = n
+		}
+		page, err := s.st.RecordingOverview(r.Context(), m.Workspace.ID, m.ID, q)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, page)
+		return
+	}
 	var rs []store.Recording
 	var err error
 	if b, _ := strconv.ParseInt(r.URL.Query().Get("batch"), 10, 64); b > 0 {

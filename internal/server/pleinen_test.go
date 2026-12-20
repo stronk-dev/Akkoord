@@ -148,7 +148,7 @@ func TestPleinen(t *testing.T) {
 	if code := kees.do("POST", "/api/admin/pleinen", map[string]any{"title": "Fans", "kind": "onderwerp", "audience": "iedereen"}, nil); code != 400 {
 		t.Fatalf("a plein for everyone = %d, want 400", code)
 	}
-	utrecht := seedPlein(t, kees, "", "regio", "Utrecht", "")
+	utrecht := seedPlein(t, kees, "Utrecht", "onderwerp", "", "")
 	gear := seedPlein(t, kees, "Gear", "onderwerp", "", "muzikanten")
 	if utrecht.Title != "Utrecht" || utrecht.State != "open" || len(gear.Moderators) != 1 || gear.Moderators[0].Name != "Kees" || gear.Moderators[0].Band != "Koperkapel" {
 		t.Fatalf("seeded = %+v %+v", utrecht, gear)
@@ -168,7 +168,7 @@ func TestPleinen(t *testing.T) {
 	}
 	// With her Muzikantkaart on she is a musician: every plein, as "Lotte · De Wolven".
 	want(t, lotte.do("PUT", "/api/me/muzikantkaart", map[string]any{"on": true, "name": "Lotte", "instruments": []string{"zang"}, "region": "utrecht"}, nil), 200)
-	if ls := listPleinen(t, lotte); len(ls) != 2 {
+	if ls := listPleinen(t, lotte); len(ls) != 3 {
 		t.Fatalf("aanhang with a card sees %+v, want both", ls)
 	}
 	var lme struct{ Musician bool }
@@ -188,7 +188,7 @@ func TestPleinen(t *testing.T) {
 	if code := wacht.do("GET", "/api/convs/"+itoa(utrecht.Conv), nil, nil); code != 403 {
 		t.Fatalf("wacht reads a plein = %d", code)
 	}
-	if len(listPleinen(t, inv)) != 2 {
+	if len(listPleinen(t, inv)) != 3 {
 		t.Fatal("an invaller sees both pleinen")
 	}
 	// A plein is nobody's to rename, archive or delete through Overleg.
@@ -440,7 +440,7 @@ func TestPleinen(t *testing.T) {
 	// ---- joining: explicit; the unread dot only when joined ----
 	ls := listPleinen(t, inv)
 	for _, p := range ls {
-		if p.Joined || p.Unread {
+		if p.Joined != (p.Title == "Café") || p.Unread {
 			t.Fatalf("not joined, no dot: %+v", p)
 		}
 	}
@@ -519,9 +519,8 @@ func TestPleinen(t *testing.T) {
 	}
 }
 
-// Editing a plein: a lid of the owner band changes the title and the
-// description (not who it is for), anyone else is refused, an admin changes
-// everything, a band edits its pending proposal, and each change is logged.
+// Moderators edit the title and description. The proposer alone edits
+// a pending proposal, and each change appears in the log.
 func TestPleinEdit(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
@@ -571,7 +570,7 @@ func TestPleinEdit(t *testing.T) {
 	if code := kees.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID), map[string]any{"audience": "iedereen"}, nil); code != 400 {
 		t.Fatalf("admin opens a plein to everyone = %d, want 400 (musicians only)", code)
 	}
-	want(t, kees.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID), map[string]any{"title": "Gear", "about": "", "kind": "regio", "region": "Utrecht", "state": "gesloten"}, &out), 200)
+	want(t, kees.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID), map[string]any{"title": "Gear", "about": "", "kind": "genre", "state": "gesloten"}, &out), 200)
 	if out.Title != "Gear" || out.About != "" || out.Audience != "muzikanten" || out.State != "gesloten" {
 		t.Fatalf("admin edit = %+v", out)
 	}
@@ -601,7 +600,7 @@ func TestPleinEdit(t *testing.T) {
 		t.Fatalf("admin log = %+v", adminLog)
 	}
 
-	// A pending proposal: its band's lids change all of it; nobody else sees it.
+	// A pending proposal is private to the proposer and admins.
 	st.DB.Exec(`UPDATE accounts SET probation_off = unixepoch()`)
 	var prop pleinRes
 	want(t, piet.do("POST", "/api/pleinen/propose", map[string]any{"title": "Drumers", "kind": "instrument", "audience": "muzikanten"}, &prop), 201)
@@ -694,7 +693,7 @@ func TestMusicianAccountWide(t *testing.T) {
 	scene(200)
 	var out struct{ Pleinen []pleinRes }
 	want(t, femke.do("GET", sa+"/pleinen", nil, &out), 200)
-	if len(out.Pleinen) != 1 {
+	if len(out.Pleinen) != 2 {
 		t.Fatalf("pleinen from band A's tab = %+v", out.Pleinen)
 	}
 	var me struct {
@@ -706,6 +705,13 @@ func TestMusicianAccountWide(t *testing.T) {
 		t.Fatalf("me in band A = %+v, want aanhang and musician", me)
 	}
 	want(t, femke.do("GET", sb+"/prikbord", nil, nil), 200)
+	// Her other membership qualifies her without advertising either band.
+	st.DB.Exec(`UPDATE accounts SET probation_off=unixepoch() WHERE id=?`, acct)
+	var proposal orphanRes
+	want(t, femke.do("POST", sa+"/pleinen/propose", map[string]any{"title": "Toetsen", "kind": "instrument"}, &proposal), 201)
+	if len(proposal.Moderators) != 1 || proposal.Moderators[0].Name != "Femke" || proposal.Moderators[0].Band != "" {
+		t.Fatalf("personal proposal = %+v", proposal.Moderators)
+	}
 	// Aanhang in both bands, no card: not a musician anywhere.
 	setTier(b, store.TierAanhang)
 	if code := femke.do("GET", sa+"/prikbord", nil, nil); code != 403 {
@@ -722,5 +728,52 @@ func TestMusicianAccountWide(t *testing.T) {
 	want(t, femke.do("GET", sa+"/me", nil, &me), 200)
 	if me.Musician {
 		t.Fatal("aanhang everywhere: musician = true")
+	}
+}
+
+func TestCafeArchiveAndMute(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Saturnus")
+	admin := joined(t, ts, st, ws, "Mira")
+	reader := joined(t, ts, st, ws, "Sam")
+	makeAdmin(t, st, admin)
+	c := listPleinen(t, reader)[0]
+	if c.Title != "Café" || !c.Joined {
+		t.Fatal(c)
+	}
+	var updated store.Plein
+	for _, on := range []bool{false, true} {
+		want(t, reader.do("POST", "/api/pleinen/"+itoa(c.ID)+"/join", map[string]bool{"on": on}, &updated), 200)
+		if !updated.Joined || updated.Muted == on {
+			t.Fatal(updated)
+		}
+		updated = store.Plein{}
+	}
+	want(t, admin.do("POST", "/api/admin/pleinen", map[string]string{"title": "Stad", "kind": "regio", "region": "utrecht"}, nil), 400)
+	old := seedPlein(t, admin, "Stad", "onderwerp", "", "muzikanten")
+	if _, err := st.DB.Exec("UPDATE pleinen SET kind='regio',region='Utrecht' WHERE id=?", old.ID); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := pleinPost(t, reader, old.Conv, map[string]any{"text": "Oude chat"}); code != 201 {
+		t.Fatal(code)
+	}
+	path := "/api/admin/pleinen/" + itoa(old.ID) + "/archive"
+	if code := reader.do("POST", path, nil, nil); code < 400 {
+		t.Fatal("unprivileged transfer")
+	}
+	want(t, admin.do("POST", path, nil, nil), 200)
+	if len(listPleinen(t, reader)) != 1 {
+		t.Fatal("old entry still present")
+	}
+	var res struct{ Topics []store.Topic }
+	want(t, reader.do("GET", "/api/pleinen/"+itoa(c.ID)+"/topics", nil, &res), 200)
+	if len(res.Topics) != 3 || !res.Topics[0].Pinned || !res.Topics[1].Pinned || res.Topics[2].ID != old.Conv || !res.Topics[2].Locked || res.Topics[2].Region != "utrecht" {
+		t.Fatal(res)
+	}
+	if code, _, _ := pleinPost(t, reader, old.Conv, map[string]any{"text": "Nieuw"}); code < 400 {
+		t.Fatal("archive writable")
+	}
+	if code := admin.do("POST", path, nil, nil); code < 400 {
+		t.Fatal("duplicate transfer")
 	}
 }
