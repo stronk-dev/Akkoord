@@ -175,6 +175,8 @@ export async function showBandPage(el: HTMLElement) {
   if (draft?.dataset.dirty && draft.dataset.owner === who && lid()) el.querySelector(`#${draft.id}`)?.replaceWith(draft);
   fillFacts();
   fillState();
+  // From a plein's card picker ("Openbaar maken"): straight to the gigs.
+  if (location.hash === '#bpGigsBlk') el.querySelector('#bpGigsBlk')?.scrollIntoView({ block: 'start' });
 }
 
 /** The line at the top of Band → Bandpagina: public at its address, or only for signed-in bands. */
@@ -277,9 +279,9 @@ function gigsBlock(d: Doc) {
       <span class="seg bpseg" role="group" aria-label="Wie ziet dit optreden">${([['off', 'Niet erop', 'Niet op de bandpagina'], ['bands', 'Alleen bands', 'Voor andere bands op deze server (ingelogd)'], ['public', 'Openbaar', 'Iedereen ziet het, ook zonder account: op de openbare bandpagina en op de uitagenda van deze server (die noemt alleen de regio, niet de plaats)']] as const)
         .map(([v, l, tip]) => `<button type="button" data-bp="gstate" data-v="${v}" class="${s === v ? 'on' : ''}" aria-pressed="${s === v}"${lid() ? '' : ' disabled'} data-tip="${esc(tip)}">${v === 'public' ? icon('globe') + ' ' : ''}${l}</button>`).join('')}</span></li>`;
   }).join('')}</ul>${pubOn && hidden && lid() ? `<p class="bphidden" id="bpGigsHidden"><span>${hidden} ${hidden === 1 ? 'optreden' : 'optredens'} niet openbaar</span><button type="button" class="sm" data-bp="gall">${icon('globe')} Alle bevestigde tonen</button></p>` : ''}`
-    : '<p class="bpnote">Geen bevestigde optredens in de planner.</p>';
+    : '<p class="bpnote">Geen bevestigde optredens in de agenda.</p>';
   return `<section class="bpblk${offFor('gigs') ? ' bpoff' : ''}" id="bpGigsBlk" aria-labelledby="bpGigsH">
-    <div class="bpbh"><h4 id="bpGigsH">Optredens</h4>${vis('gigs')}${lid() ? `<a class="bpedit" href="/planner">${icon('calendar')} Planner</a>` : ''}</div>${items}
+    <div class="bpbh"><h4 id="bpGigsH">Optredens</h4>${vis('gigs')}${lid() ? `<a class="bpedit" href="/planner">${icon('calendar')} Agenda</a>` : ''}</div>${items}
     ${d.gigs.length ? '<p class="bpnote">Alleen bevestigde optredens. Openbaar komt met een agenda-bestand (.ics) op de pagina.</p>' : ''}</section>`;
 }
 

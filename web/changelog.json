@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-20-aanvraag-agenda",
+    "date": "2026-12-20",
+    "title": "Een aanvraag wacht tot iemand beslist, en de Planner heet Agenda",
+    "items": [
+      "Vraag je via een uitnodigingslink of je erbij mag, dan blijft dat staan tot een lid beslist of jij het intrekt, ook na een nacht. Open je Akkoord weer, dan zie je dat je aanvraag wacht. De leden krijgen na een dag één herinnering.",
+      "Een andere band ziet alleen dat je bezet bent, niet bij welke band. Per band kun je dat wel laten zien bij Ik → Instellingen → Privacy.",
+      "Alleen openbare optredens kunnen in een plein. Is een optreden nog niet openbaar, dan staat erbij waarom, met Openbaar maken. En de Planner heet nu overal Agenda."
+    ]
+  },
+  {
     "id": "2026-12-20-samen-stukken",
     "date": "2026-12-20",
     "title": "Samen op het podium: elk scherm slaat tegelijk om",

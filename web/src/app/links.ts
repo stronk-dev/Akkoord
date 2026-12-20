@@ -7,7 +7,7 @@ import { pairCode, grouped } from './login.ts';
 import { refusedText } from './badges.ts';
 import { verb } from './touch.ts';
 
-interface Request { id: number; device: boolean; name: string; check: string; expires: number; tier?: Tier }
+interface Request { id: number; device: boolean; name: string; check: string; expires: number; asked?: number; tier?: Tier }
 /** A raise to invaller or lid waiting for a second lid (store/tiers.go). */
 export interface Approval { id: number; member: number; name: string; from: Tier; tier: Tier; asked_by?: number; asker?: string; joining?: boolean; kind?: 'tier' | 'one_lid'; via?: string; note?: string; at: number; can_decide: boolean; mine: boolean }
 let approvalList: Approval[] = [];
@@ -76,7 +76,7 @@ export async function refreshAccess() {
     box.hidden = !qs.length;
     changed(box, qs.length ? `<h3>${title}</h3><p class="small">Vergelijk het nummer met de aanvrager. Alleen bij hetzelfde nummer geef je toegang.</p>` + qs.map(q =>
       `<div class="grant"><div><b>${q.device ? 'Je eigen apparaat koppelen' : esc(q.name) + (q.tier && q.tier !== 'lid' ? ` wil erbij als ${TIER_NAME[q.tier].toLowerCase()}` : ' wil meespelen')}</b>
-        <span class="small">Geldig tot ${time(q.expires)}</span></div><strong class="plate">${esc(q.check)}</strong>
+        <span class="small" data-asked>${q.expires ? 'Geldig tot ' + time(q.expires) : (q.asked ? 'Gevraagd ' + time(q.asked) + ' · ' : '') + 'wacht tot iemand beslist'}</span></div><strong class="plate">${esc(q.check)}</strong>
         <div class="row"><button class="pri" data-allow="${q.id}">${q.device ? 'Koppelen' : 'Toelaten'}</button>
         <button data-deny="${q.id}">Weigeren</button></div></div>`).join('') : '');
   };

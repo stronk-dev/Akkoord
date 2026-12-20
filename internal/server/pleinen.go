@@ -39,6 +39,7 @@ import (
 //	GET  /api/pleinen/prefs, PUT /api/pleinen/prefs   quiet hours, the weekly digest
 //	GET  /api/pleinen/digest                   "uit je pleinen" (joined, this week)
 //	GET  /api/pleinen/hubtakes                 my band's takes in the hub (the card picker)
+//	GET  /api/pleinen/promogigs                my band's bevestigde gigs to come, each with openbaar (the card picker)
 //	PUT  /api/recordings/{id}/hub {on}         a published take into the hub (uploader or lid)
 //
 // Admin (/beheer, admin.go's gate): GET/POST /api/admin/pleinen,
@@ -68,6 +69,7 @@ func (s *server) pleinRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/pleinen/prefs", s.auth(s.putPleinPrefs))
 	mux.Handle("GET /api/pleinen/digest", s.auth(s.pleinDigest))
 	mux.Handle("GET /api/pleinen/hubtakes", s.auth(s.hubTakes))
+	mux.Handle("GET /api/pleinen/promogigs", s.auth(s.promoGigs))
 	mux.Handle("PUT /api/pleinen/{id}", s.auth(s.editPlein))
 	mux.Handle("POST /api/pleinen/{id}/join", s.auth(s.joinPlein))
 	mux.Handle("PUT /api/pleinen/{id}/slow", s.auth(s.slowPlein))
@@ -400,6 +402,23 @@ func (s *server) setHubTake(w http.ResponseWriter, r *http.Request) {
 }
 
 // hubTakes: my band's takes in the hub, for the card picker.
+// promoGigs: the gigs the card picker offers. Only an Openbaar one can be
+// posted (band leader's decision of 20 Dec 2026); the others are listed so
+// the picker can say why and where to make one Openbaar.
+func (s *server) promoGigs(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if !store.Full(m.Tier) {
+		writeJSON(w, http.StatusOK, []store.PromoGigOption{})
+		return
+	}
+	gs, err := s.st.PromoGigOptions(r.Context(), m.Workspace.ID, time.Now().Format(time.DateOnly))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, gs)
+}
+
 func (s *server) hubTakes(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	out := []map[string]any{}
@@ -547,10 +566,10 @@ func (s *server) pleinCardRef(r *http.Request, in cardIn) (json.RawMessage, bool
 		}
 		pc.Promo = in.Promo
 	case "event":
-		// The public agenda's rule (store.PromoGig): a bevestigd gig of the band.
+		// The public agenda's rule (store.PromoGig): an Openbaar, bevestigd gig of the band.
 		ev, err := s.st.PromoGig(ctx, ws, in.ID)
 		if err != nil || ev.Cancelled {
-			return nil, false, http.StatusBadRequest, errors.New("Alleen bevestigde optredens van je band.")
+			return nil, false, http.StatusBadRequest, errors.New("Alleen openbare, bevestigde optredens van je band. Maak het optreden openbaar bij Band → Bandpagina.")
 		}
 		pc.Promo = true
 	default:

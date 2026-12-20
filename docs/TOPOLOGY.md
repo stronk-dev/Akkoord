@@ -208,7 +208,7 @@ members, calendar and notices are absent from the local database.
 | Caller | Local implementation and contract for another cell |
 |---|---|
 | Band selector and account roster | `bands` and `accountMembers` return the active memberships of one account. Keep the global membership directory current through joins, removals, transfers and tier changes. |
-| Planner and invaller | `busyDays` returns a day part, automatic answer, timestamp for overrides, band identity, badges and state for each linked member. Event kind is reduced to an answer inside the provider. No private event fields cross the boundary. `linkedBands` targets invalidations. `freeOn` gives only a boolean. |
+| Agenda (planner) and invaller | `busyDays` returns a day part, automatic answer, timestamp for overrides, band identity (passed on only when the member shows that band, `busy_named`), badges and state for each linked member. Event kind is reduced to an answer inside the provider. No private event fields cross the boundary. `linkedBands` targets invalidations. `freeOn` gives only a boolean. |
 | Mijn agenda | `bandAgenda` returns only the account's own authorised planner view. The global side merges confirmed scene attendance and picked invaller jobs. |
 | Bell and push | `Notices` checks the audience in each membership. `AccountNotices` merges and deduplicates with global scene notices. `seenAccountNotices` updates read state and the conversation dots. Push reuses this same checked feed. Preserve these checks at the cell when introducing summary IDs. |
 | Practice and directory | `otherDrills` returns the person's shape and tempo history without titles or song IDs. `directory` filters hidden bands, blocks and connection state before returning profiles. |

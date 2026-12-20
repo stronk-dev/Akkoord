@@ -322,6 +322,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_join_waits.sql") {
+		// The lids' reminder of a join request that waits a day (store/invites.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'leerlijst', 'vraag')`, `'leerlijst', 'vraag', 'aanvraag')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_ops_notices.sql") {
 		// Operator notices in an admin's bell (store/opsnotices.go).
 		if err := widenChecks(ctx, tx, [][3]string{

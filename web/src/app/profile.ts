@@ -64,7 +64,7 @@ function draw() {
       editor: `<input id="prName" maxlength="40" value="${esc(me.name)}" aria-label="${esc(t('set.name'))}">` })
     + row({ id: 'jij-photo', label: t('set.photo'), value: `${avatar(me, 24)} ${me.avatar ? t('set.photoOwn') : t('set.photoInitials')}`, words: 'foto avatar camera', editor: head(me) })
     + (plays() ? row({ id: 'jij-roles', label: t('set.roles'), value: rolesValue(me), words: 'rollen instrumenten vast soms zang', attrs: 'id="jijRoles"',
-        editor: `<p class="small">Alleen <b>Vast</b> telt automatisch mee in Bezetting en Planner. Met <b>Soms</b> kun je per liedje, set of avond inspringen.</p>
+        editor: `<p class="small">Alleen <b>Vast</b> telt automatisch mee in Bezetting en Agenda. Met <b>Soms</b> kun je per liedje, set of avond inspringen.</p>
         <div id="prRoles"></div>
         <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="Andere rol…" aria-label="Andere rol toevoegen" required><button class="sm" type="submit" value="usual">+ Vast</button><button class="sm" type="submit" value="sometimes">+ Soms</button></form>` })
       + row({ id: 'jij-brings', label: t('set.brings'), words: 'meenemen spullen versterker', editor: '<div id="prBrings"></div>' }) : '')

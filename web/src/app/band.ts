@@ -282,7 +282,7 @@ function tierControl(m: Member) {
 
 const TIER_CHOICES: [Tier, string][] = [
   ['lid', 'Speelt vast mee en beslist mee: alles zien, uitnodigen, goedkeuren.'],
-  ['invaller', 'Valt in of speelt tijdelijk mee: teksten, setlijsten, planner, oefenen en opnames. Niet de kanalen “Alleen leden”.'],
+  ['invaller', 'Valt in of speelt tijdelijk mee: teksten, setlijsten, agenda, oefenen en opnames. Niet de kanalen “Alleen leden”.'],
   ['aanhang', 'Partners, crew, fans: het kanaal Aanhang, de optredens met de titels van de setlijst en opnames die je voor aanhang markeert. Nooit teksten.'],
 ];
 
@@ -478,7 +478,7 @@ function confPane() {
     plan: row({ id: 'plan', label: 'Plan', valueId: 'bPlanVal', value: '…', words: 'opslag ruimte leden abonnement meer nodig aanvragen',
       editor: '<div class="bslot" data-slot="plan-settings" hidden></div><!-- bandplan.ts: Plan en gebruik -->' }),
     gegevens: row({ id: 'exporteren', label: 'Exporteren', words: 'export backup download zip verhuizen',
-      hint: 'Elk liedje met al zijn versies, de setlijsten, de planner, wat er gespeeld is, de opnames en takes die de hele band hoort, de gedeelde foto’s en video’s en de bandafspraken. Privé-opnames van leden zitten er niet in. Songteksten zijn alleen voor de band: deel het bestand niet openbaar.',
+      hint: 'Elk liedje met al zijn versies, de setlijsten, de agenda, wat er gespeeld is, de opnames en takes die de hele band hoort, de gedeelde foto’s en video’s en de bandafspraken. Privé-opnames van leden zitten er niet in. Songteksten zijn alleen voor de band: deel het bestand niet openbaar.',
       action: `<a class="btn sm" id="bExport" href="${bp('/api/band/export')}" download>${icon('download')} Alles downloaden</a>` }),
     ingrijpend: '<div id="rustBox" class="bpane"></div><div id="closeBox" class="bpane"></div>',
   };
