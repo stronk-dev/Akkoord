@@ -304,7 +304,8 @@ export function inkPrint(root: HTMLElement, id: number | null) {
 // hold opens the menu, and once the pen moves the contact becomes a stroke that keeps its
 // first points. A finger turns pages and scrolls. That path listens on the window in the
 // capture phase, so it sees the pen before the sheet's own press handlers.
-type Drawing = { song: number; page: HTMLElement; pid: number; pen: boolean; a: { s: string; o: number; k: string; x0: number; y0: number }; row: number; pts: number[][]; st: Stroke; el: SVGPathElement | null; lastSend: number;
+type Drawing = { song: number; page: HTMLElement; pid: number; pen: boolean; a: { s: string; o: number; k: string; x0: number; y0: number }; row: number; pts: number[][];
+  /** the same points in page pixels, for the live layer */ lp: number[][]; st: Stroke; live: Live | null; lastSend: number;
   /** pen without a mode: not a stroke yet (a tap or a hold until it moves) */ pending?: boolean; free?: boolean; x0?: number; y0?: number; t0?: number; tgt?: Element };
 let drawing: Drawing | null = null;
 let reloadAfter: number | null = null; // someone saved this song's ink while we drew: reload once the stroke is in
@@ -367,7 +368,7 @@ function startStroke(page: HTMLElement, sid: number, e: PointerEvent, t: Tool, p
   if (!a) return null;
   const row = rowOf(page);
   const st: Stroke = { id: uid(), tool: t === 'hl' ? 'hl' : 'pen', color: t === 'hl' ? HL : color, w: t === 'hl' ? 0.8 : 0.09, s: a.s, o: a.o, k: a.k, p: [], t: Math.floor(Date.now() / 1000) };
-  return { song: sid, page, pid: e.pointerId, pen: e.pointerType === 'pen', a, row, pts: [], st, el: null, lastSend: 0,
+  return { song: sid, page, pid: e.pointerId, pen: e.pointerType === 'pen', a, row, pts: [], lp: [], st, live: null, lastSend: 0,
     ...(pending ? { pending: true, free: true, x0: e.clientX, y0: e.clientY, t0: performance.now(), tgt: e.target as Element } : {}) };
 }
 function surface(page: HTMLElement, sid: number) {
@@ -393,7 +394,7 @@ function bindPage(page: HTMLElement) {
     // and a second finger never takes over a stroke in progress.
     if (e.pointerType === 'touch' && drawing) { e.preventDefault(); return }
     // A hand that landed first and the pen comes down: the pen wins, the hand's stroke goes.
-    if (e.pointerType === 'pen' && drawing && !drawing.pen) { drawing.el?.remove(); drawing = null }
+    if (e.pointerType === 'pen' && drawing && !drawing.pen) { liveEnd(drawing); drawing = null }
     if (e.button > 0 && e.pointerType === 'mouse') return;
     surface(page, sid);
     e.preventDefault(); e.stopPropagation();
@@ -408,7 +409,7 @@ function bindPage(page: HTMLElement) {
     if (page.dataset.erasing === String(e.pointerId)) { const { x, y } = local(page, e.clientX, e.clientY); erase(page, x, y, !!page.dataset.eraseHw); return }
     if (!drawing || e.pointerId !== drawing.pid) return;
     if (drawing.pen && P.penErases(e)) { finish(); startErase(page, e, true); return } // the eraser end or barrel pressed mid-stroke
-    for (const c of (e.getCoalescedEvents?.() ?? [e])) addPoint(c);
+    moved(e);
   });
   const end = (e: PointerEvent) => {
     if (cancelling) return;
@@ -480,18 +481,19 @@ function bindPen() {
     if (!d || d.pid !== e.pointerId) return;
     if (P.penErases(e)) { // the eraser end or barrel pressed during the contact
       e.stopPropagation();
-      if (d.pending) { commit(d); d.el?.remove(); drawing = null } // claim the contact; a few still points are no stroke
+      if (d.pending) { commit(d); liveEnd(d); drawing = null } // claim the contact; a few still points are no stroke
       else finishStroke(d);
       took.add(e.pointerId);
       startErase(d.page, e, true);
       return;
     }
-    for (const c of (e.getCoalescedEvents?.() ?? [e])) addPoint(c);
+    moved(e);
     if (d.pending) {
       if (!P.isStroke(d.x0!, d.y0!, e.clientX, e.clientY)) return;
       // A long press already opened a menu, or picked up a header or a bar: no stroke.
       if (document.querySelector('.ctx,.ak-armed')) { drawing = null; afterPending(); return }
       commit(d);
+      liveTail(d, predicted(d, e));
     }
     e.stopPropagation();
     palDodge(e.clientX, e.clientY);
@@ -558,9 +560,7 @@ function commit(d: Drawing) {
   try { d.tgt?.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: d.pid, pointerType: 'pen', isPrimary: true })) } finally { cancelling = false }
   try { d.page.setPointerCapture(d.pid) } catch { /* the pointer is gone */ }
   getSelection()?.removeAllRanges(); // a pen drag over text selects nothing
-  const svg = overlay(d.page);
-  svg.insertAdjacentHTML('beforeend', strokeSvg(d.st, { sec: d.page, x0: d.a.x0, y0: d.a.y0 }, d.row, ' data-live="1"'));
-  d.el = svg.lastElementChild as SVGPathElement;
+  liveBegin(d); // the stroke so far, from its first point
 }
 function afterPending() {
   if (reloadAfter != null && !drawing) { const id = reloadAfter; reloadAfter = null; load(id) }
@@ -596,7 +596,7 @@ function fingerDown(e: PointerEvent) {
   if (taps.multi) {
     for (const id of fingers.keys()) { took.add(id); released(id, 600) }
     // In Tekenen the first finger began a dot: a tap with two fingers is not a stroke.
-    if (drawing && !drawing.pen && !drawing.pending) { drawing.el?.remove(); drawing = null }
+    if (drawing && !drawing.pen && !drawing.pending) { liveEnd(drawing); drawing = null }
   }
 }
 function fingerUp(e: PointerEvent) {
@@ -622,13 +622,95 @@ function addPoint(e: PointerEvent) {
   const { x, y } = local(d.page, e.clientX, e.clientY);
   const p = [r2((x - d.a.x0) / d.row), r2((y - d.a.y0) / d.row)];
   if (e.pointerType === 'pen' && e.pressure > 0) p.push(r2(e.pressure));
-  d.pts.push(p);
+  d.pts.push(p); d.lp.push([x, y]);
   d.st.p = d.pts;
   if (d.pending) return; // not a stroke yet: its points wait
-  const svg = overlay(d.page);
-  if (!d.el) { svg.insertAdjacentHTML('beforeend', strokeSvg(d.st, { sec: d.page, x0: d.a.x0, y0: d.a.y0 }, d.row, ' data-live="1"')); d.el = svg.lastElementChild as SVGPathElement }
-  else d.el.setAttribute('d', pathD(d.pts, d.a.x0, d.a.y0, d.row));
+  if (!d.live) liveBegin(d); else liveSeg(d.live, d.lp, d.lp.length - 1);
   if (tool === 'ptr' && performance.now() - d.lastSend > 90) { d.lastSend = performance.now(); relay({ kind: 'ink-ptr', song: d.song, st: { ...d.st, p: simplify(d.pts, 0.05) } }) }
+}
+/** A move of the drawing pointer: every point the browser coalesced is part of the stroke;
+ *  its predicted points only extend the live tail and are never kept. */
+function moved(e: PointerEvent) {
+  const cs = e.getCoalescedEvents?.();
+  for (const c of cs?.length ? cs : [e]) addPoint(c);
+  const d = drawing;
+  if (d && !d.pending && d.pid === e.pointerId) liveTail(d, predicted(d, e));
+}
+/** The browser's predicted points (page pixels), a short way ahead of the tip only. */
+function predicted(d: Drawing, e: PointerEvent): number[][] {
+  const out: number[][] = [], last = d.lp[d.lp.length - 1];
+  if (!last) return out;
+  for (const q of e.getPredictedEvents?.() ?? []) {
+    const { x, y } = local(d.page, q.clientX, q.clientY);
+    if (Math.hypot(x - last[0], y - last[1]) > d.row * 1.5 || out.length >= 4) break;
+    out.push([x, y]);
+  }
+  return out;
+}
+
+// ---------- the live layer (B10) ----------
+// While the pen is down the stroke is drawn on a canvas over the page, one segment per new
+// point, so a long stroke costs no more per move than a short one (an SVG path's d would be
+// rewritten whole each move). The last half segment and the predicted points go on a second
+// canvas that is cleared each move: the line reaches the tip, and a wrong guess leaves nothing.
+// On the lift the stroke goes into the SVG overlay (saved, simplified) and both canvases go.
+interface Live { c: HTMLCanvasElement; t: HTMLCanvasElement; cx: CanvasRenderingContext2D; tx: CanvasRenderingContext2D; k: number }
+// The two canvases stay on their page between strokes (hidden and cleared): no allocation when the pen comes down.
+const lives = new WeakMap<HTMLElement, Live>();
+function liveBegin(d: Drawing) {
+  const page = d.page, W = page.offsetWidth, H = page.offsetHeight;
+  const r = page.getBoundingClientRect(), scale = r.width / (W || 1) || 1;
+  const k = Math.min(scale * (devicePixelRatio || 1), Math.sqrt(16e6 / Math.max(1, W * H))); // within what Safari allows
+  let l = lives.get(page);
+  if (!l || !l.c.isConnected) {
+    const mk = (cls: string) => { const c = document.createElement('canvas'); c.className = cls; page.append(c); return c };
+    const c = mk('ak-ink-live'), t = mk('ak-ink-tail');
+    l = { c, t, cx: c.getContext('2d')!, tx: t.getContext('2d')!, k };
+    lives.set(page, l);
+  }
+  const hl = d.st.tool === 'hl';
+  for (const [c, x] of [[l.c, l.cx], [l.t, l.tx]] as const) {
+    const w = Math.ceil(W * k), h = Math.ceil(H * k);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h } else { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h) }
+    c.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;pointer-events:none${hl ? ';opacity:.38;mix-blend-mode:multiply' : ''}`;
+    c.hidden = false;
+    x.setTransform(k, 0, 0, k, 0, 0);
+    x.lineWidth = d.st.w * d.row; x.lineCap = 'round'; x.lineJoin = 'round';
+    x.strokeStyle = d.st.color ?? (hl ? HL : COLORS[1]);
+    delete c.dataset.n; delete c.dataset.pred; delete c.dataset.predAll;
+  }
+  l.k = k;
+  d.live = l;
+  for (let i = 1; i < d.lp.length; i++) liveSeg(l, d.lp, i);
+  liveTail(d, []);
+}
+const mid = (a: number[], b: number[]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+/** The smoothed segment up to the middle of point i-1 and i (the same curve as pathD). */
+function liveSeg(l: Live, P: number[][], i: number) {
+  if (i < 1) return;
+  const from = i === 1 ? P[0] : mid(P[i - 2], P[i - 1]), to = mid(P[i - 1], P[i]);
+  const x = l.cx;
+  x.beginPath(); x.moveTo(from[0], from[1]); x.quadraticCurveTo(P[i - 1][0], P[i - 1][1], to[0], to[1]); x.stroke();
+  l.c.dataset.n = String(P.length);
+}
+/** The tip: from the last middle to the last point, then the predicted points. */
+function liveTail(d: Drawing, pred: number[][]) {
+  const l = d.live, P = d.lp, n = P.length;
+  if (!l || !n) return;
+  const x = l.tx;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, l.t.width, l.t.height); x.setTransform(l.k, 0, 0, l.k, 0, 0);
+  const from = n > 1 ? mid(P[n - 2], P[n - 1]) : P[0];
+  x.beginPath(); x.moveTo(from[0], from[1]); x.lineTo(P[n - 1][0] + (n > 1 ? 0 : 0.01), P[n - 1][1]);
+  for (const q of pred) x.lineTo(q[0], q[1]);
+  x.stroke();
+  l.t.dataset.pred = String(pred.length);
+  l.t.dataset.predAll = String(+(l.t.dataset.predAll ?? 0) + pred.length);
+}
+function liveEnd(d: Drawing) {
+  const l = d.live;
+  if (!l) return;
+  d.live = null;
+  for (const [c, x] of [[l.c, l.cx], [l.t, l.tx]] as const) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); c.hidden = true }
 }
 
 function finish() {
@@ -642,10 +724,11 @@ function finish() {
     ghosts.set(st.id, { st, by: '', at: performance.now(), song: d.song });
     relay({ kind: 'ink-ptr', song: d.song, st });
     fadeLoop();
+    liveEnd(d);
     return;
   }
   if (myLayer() >= 0) { addStroke(d.song, myLayer(), st); redrawAll() }
-  else d.el?.remove();
+  liveEnd(d); // the SVG has it now
   if (reloadAfter != null) { const id = reloadAfter; reloadAfter = null; load(id) }
 }
 
@@ -675,7 +758,8 @@ const PAL_CSS = `#penPal{position:fixed;z-index:70;display:grid;grid-template-co
 #penPal button.on{background:var(--acc);color:#fff}
 #penPal .sw{background:var(--c);border:2px solid transparent;border-radius:50%;width:28px;height:28px;min-width:28px;min-height:28px;justify-self:center}
 #penPal .sw.on{outline:3px solid var(--acc);outline-offset:2px;background:var(--c)}
-#penPal .seg{grid-column:span 3;display:flex}#penPal .seg button{flex:1;padding:0 6px;font-size:13px}
+#penPal .seg{grid-column:span 3;display:flex}
+#penPal .ptr1{grid-column:1/-1;display:flex}#penPal button.ptr1,#inkBar button.ptr1{flex:1;display:flex;gap:6px;align-items:center;justify-content:center;padding:0 12px;font-weight:600}#penPal .seg button{flex:1;padding:0 6px;font-size:13px}
 #penPal [data-gum=locked]{box-shadow:inset 0 0 0 2px #fff}
 #penPal details{position:relative}#penPal summary{list-style:none;cursor:pointer;display:grid;place-items:center;min-width:34px;min-height:34px}#penPal summary::-webkit-details-marker{display:none}
 #penPal details>div{position:absolute;right:0;top:calc(100% + 8px);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:200px;box-shadow:0 8px 28px #0003}
@@ -685,9 +769,10 @@ const PAL_CSS = `#penPal{position:fixed;z-index:70;display:grid;grid-template-co
 .pen-near .ak-page{touch-action:pinch-zoom}`;
 let palEl: HTMLElement | null = null, dotEl: HTMLElement | null = null, palT = 0;
 function pal(): HTMLElement | null { return palEl }
+function palCss() { if (!document.getElementById('penPalCss')) { const s = document.createElement('style'); s.id = 'penPalCss'; s.textContent = PAL_CSS; document.head.append(s) } }
 function ensurePal(): HTMLElement {
   if (palEl) return palEl;
-  if (!document.getElementById('penPalCss')) { const s = document.createElement('style'); s.id = 'penPalCss'; s.textContent = PAL_CSS; document.head.append(s) }
+  palCss();
   palEl = document.createElement('div');
   palEl.id = 'penPal'; palEl.hidden = true;
   palEl.setAttribute('role', 'toolbar'); palEl.setAttribute('aria-label', 'Pen');
@@ -759,11 +844,19 @@ function fadeLoop() {
 
 // ---------- toolbar ----------
 const GUM_TIP = 'Gum: één tik gumt één streep, dubbel tikken zet hem vast (ook de achterkant van je stylus)';
-/** Colours, markeerstift, gum, aanwijzen and the layer: the same in the pen bar and the palette. */
+const PTR_TIP = 'Aanwijzen: verdwijnt na een paar seconden en is live te zien bij de rest van de band';
+/** Is this device in a Samen session (bandsession.ts tells us)? Then Aanwijzen comes first. */
+let inSession: () => boolean = () => false;
+export function inkSession(f: () => boolean) { inSession = f }
+/** Colours, markeerstift, gum, aanwijzen and the layer: the same in the pen bar and the palette.
+ *  In a Samen session Aanwijzen leads, with its name: pointing at a bar on everyone's screen is
+ *  what the pen is for then (P58 B9). */
 function toolsHtml(): string {
   const btn = (t: Tool, ic: string, tip: string) => `<button data-tool="${t}" class="${tool === t ? 'on' : ''}" data-tip="${tip}" aria-label="${tip.split(':')[0]}"${t === 'eraser' && tool === 'eraser' ? ` data-gum="${gum.mode === 'locked' ? 'locked' : 'once'}"` : ''}>${icon(ic)}</button>`;
-  return `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${c}" data-tip="Pen" aria-label="Pen"></button>`).join('')}</span>` +
-    `<span class="grp">${btn('hl', 'marker', 'Markeerstift')}${btn('eraser', 'eraser', GUM_TIP)}${btn('ptr', 'pointer', 'Aanwijzen: verdwijnt na een paar seconden en is live te zien bij de rest van de band')}</span>` +
+  const samen = inSession();
+  const lead = samen ? `<span class="grp ptr1"><button data-tool="ptr" class="ptr1${tool === 'ptr' ? ' on' : ''}" data-tip="Live bij iedereen in de sessie; vervaagt na een paar seconden">${icon('pointer')}<span>Aanwijzen</span></button></span>` : '';
+  return lead + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${c}" data-tip="Pen" aria-label="Pen"></button>`).join('')}</span>` +
+    `<span class="grp">${btn('hl', 'marker', 'Markeerstift')}${btn('eraser', 'eraser', GUM_TIP)}${samen ? '' : btn('ptr', 'pointer', PTR_TIP)}</span>` +
     `<span class="seg grp"><button data-target="me" class="${target === 'me' ? 'on' : ''}" data-tip="Teken op je eigen laag">Mijn laag</button><button data-target="band" class="${target === 'band' ? 'on' : ''}" data-tip="Teken op de gedeelde bandlaag">Band</button></span>`;
 }
 function undoHtml(): string {
@@ -856,6 +949,7 @@ export function initInk() {
   bar.addEventListener('click', barClick);
   bar.addEventListener('change', e => barChange(e, bar));
   bindPen();
+  palCss();
   // Cmd/Ctrl+Z takes back ink in Tekenen, while the palette is up, or right after drawing;
   // Shift+Cmd/Ctrl+Z and Ctrl+Y put it back.
   addEventListener('keydown', e => {

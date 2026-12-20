@@ -328,6 +328,21 @@ export const JOURNEYS = c => {
       none: 'needs a follower in the session; covered by followset.mjs: 0 taps, on screen as soon as Podium opens' }),
     J('lid-chunk-follow', 'invaller', 'weekly', 'phone', 'Follow on a phone in portrait while someone else leads from a tablet or laptop; look ahead without dropping out (P54)', { home: 'Samen → Volgen, then Podium; Naar nu after looking ahead', moment: 'hands-free',
       none: 'needs a leader in the session; covered by followset.mjs: 0 taps to follow every turn, 1 tap Naar nu' }),
+    // P58 B9. The moment: at rehearsal, guitar on, iPad on a stand, the leader points at a bar so
+    // everyone looks at the same spot on their own screen. In a Samen session the pen palette puts
+    // Aanwijzen first; the stroke shows live on every screen with his name and fades.
+    J('leider-point', 'leider', 'weekly', 'desk', "Point at a bar on everyone's screen in a Samen session (P58 B9)", { home: 'Podium or the sheet in Samen: the pen palette beside the tip → Aanwijzen (first)', moment: 'one-hand',
+      none: 'needs a stylus and a Samen session with followers; covered by followset.mjs: 1 tap (Aanwijzen, first in the palette the pen brings), then the stroke shows on the phone and the tablet and fades; never saved' }),
+    // P58 B12. The moment: at rehearsal, guitar on, iPad on a stand, the leader spots a wrong chord
+    // or word on the sheet and fixes it in the text (the source of truth) in two taps: a long press
+    // (pen or finger) on the chord or line, then Akkoord/Regel aanpassen: the editor opens with the
+    // caret there (pen.mjs checks the caret line and column at 390 and 1440).
+    J('leider-fix-chord', 'leider', 'monthly', 'desk', 'Fix a wrong chord from the sheet (P58 B12)', { moment: 'one-hand', home: 'Song sheet → long press on the chord → Akkoord aanpassen', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ctx('#pages .ak-c')], goal: { t: '^Akkoord aanpassen', in: '.ctx', sel: 'button' },
+      trigger: { kind: 'the song sheet (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [ctx('#pages .ak-c')] } }),
+    J('leider-fix-line', 'leider', 'monthly', 'desk', 'Fix a wrong word in a line from the sheet (P58 B12)', { moment: 'one-hand', home: 'Song sheet → long press on the line → Regel aanpassen', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ctx('#pages .ak-ly')], goal: { t: '^Regel aanpassen', in: '.ctx', sel: 'button' },
+      trigger: { kind: 'the song sheet (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [ctx('#pages .ak-ly')] } }),
     J('lid-chunk-take', 'lid', 'weekly', 'phone', 'Lead the song you brought in: take over from whoever leads now (P54)', { home: 'Samen → Overnemen', moment: 'one-hand',
       none: 'needs a session led by someone else; covered by followset.mjs: 2 taps (Samen, Overnemen), then the phone leads the laptop' }),
     J('lid-aanvullen', 'lid', 'monthly', 'desk', 'Fill in missing bar lines and take the proposal (Aanvullen J3, P38)', { moment: 'desk', home: 'Song → Bewerken → Aanvullen (editor toolbar)', act: true,

@@ -10,6 +10,9 @@
 // hold opens the menu; a finger scrolls and turns pages; a palette comes beside the tip on
 // hover or first contact and fades after 4 s; a still hover brings it to the tip; two fingers
 // undo, three redo; the gum erases one stroke or locks; the eraser end and barrel erase.
+// P58b: the live stroke is drawn on a canvas and goes into the SVG at the lift; every coalesced
+// point is saved and no predicted one; a pen circle at Podium's edge turns no page; a long press
+// on a chord or a line opens Akkoord/Regel aanpassen, which opens the editor at that line.
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
 let p = await page(base); // let: a fresh tab after emulated multi-touch (see freshTab)
@@ -146,7 +149,7 @@ try {
     touch: { down: (x, y) => touch('touchStart', x, y), move: (x, y) => touch('touchMove', x, y), up: (x, y) => touch('touchEnd', x, y), cancel: (x, y) => touch('touchCancel', x, y) },
   };
   // What the sheet shows right now: saved strokes drawn, and leftover live strokes.
-  const drawn = () => p.ev(`const s=document.querySelectorAll('#pages svg.ak-ink path[data-id]');return {n:s.length,live:document.querySelectorAll('#pages svg.ak-ink [data-live]').length,ids:[...s].map(e=>e.dataset.id)}`);
+  const drawn = () => p.ev(`const s=document.querySelectorAll('#pages svg.ak-ink path[data-id]');return {n:s.length,live:document.querySelectorAll('#pages svg.ak-ink [data-live],#pages canvas.ak-ink-live:not([hidden])').length,ids:[...s].map(e=>e.dataset.id)}`);
   // Does a drawn path cover the client point (x, y)? Checked the frame after the lift.
   const covers = (x, y) => p.ev(`await new Promise(r=>requestAnimationFrame(r));
     return [...document.querySelectorAll('#pages svg.ak-ink path[data-id]')].some(e=>{const r=e.getBoundingClientRect();return r.width+r.height>0&&${x}>=r.left-8&&${x}<=r.right+8&&${y}>=r.top-8&&${y}<=r.bottom+8})`);
@@ -203,6 +206,54 @@ try {
   check(await p.until(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length===${total}`, 6000), 'after a reload the sheet shows the same strokes', { total, now: await p.ev(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length`) });
   await p.click('#pInk'); await sleep(200);
   await p.click('#inkBar [data-a=close]'); await sleep(200);
+
+  // 5d. B10, latency: while the pen is down the stroke is on the live canvas (not rewritten in the
+  // SVG each move); at the lift it is in the SVG and the canvas is cleared. Every coalesced point
+  // is in the saved stroke; the predicted tail is drawn but never saved.
+  {
+    const strokes = async () => (await p.ev(`return (await (await fetch('/api/ink/${id}')).json()).flatMap(l=>l.strokes)`));
+    const before = new Set((await strokes()).map(x => x.id));
+    const newest = async () => { const all = await strokes(); return all.filter(x => !before.has(x.id)) };
+    await hidePal();
+    const z0 = await target(lyricN(6));
+    await p.ev(`window.__co=0;window.__coL=e=>{if(e.pointerType==='pen'&&e.buttons)window.__co+=(e.getCoalescedEvents?.().length||1)};addEventListener('pointermove',__coL,true)`);
+    const svg0 = await p.ev(`return document.querySelectorAll('#pages svg.ak-ink path').length`);
+    await pen('mouseMoved', z0.x, z0.y, { hover: true });
+    await pen('mousePressed', z0.x, z0.y);
+    for (let i = 1; i <= 14; i++) await pen('mouseMoved', z0.x + i * 12, z0.y + (i % 2 ? 9 : -9));
+    const mid = await p.ev(`const c=document.querySelector('#pages canvas.ak-ink-live:not([hidden])');return {canvas:!!c,n:+(c?.dataset.n||0),svg:document.querySelectorAll('#pages svg.ak-ink path').length,live:document.querySelectorAll('#pages svg.ak-ink [data-live]').length}`);
+    await pen('mouseReleased', z0.x + 14 * 12, z0.y - 9);
+    await sleep(150);
+    const after = await p.ev(`return {canvas:document.querySelectorAll('#pages canvas.ak-ink-live:not([hidden])').length,svg:document.querySelectorAll('#pages svg.ak-ink path').length,n:+(document.querySelector('#pages canvas.ak-ink-live')?.dataset.n||0)}`);
+    const co = await p.ev(`removeEventListener('pointermove',__coL,true);return __co`);
+    check(mid.canvas && mid.svg === svg0 && !mid.live, 'B10: while the pen is down the stroke is on the live canvas, the SVG is untouched', { mid, svg0 });
+    check(!after.canvas && after.svg === svg0 + 1, 'B10: at the lift the stroke is in the SVG and the live canvas is cleared', after);
+    let fresh = null;
+    for (let i = 0; i < 20 && !(fresh = (await newest())[0]); i++) await sleep(250);
+    check(fresh && fresh.p.length === 1 + co && after.n === 1 + co, 'B10: the saved stroke has the down point plus every coalesced point', { saved: fresh?.p.length, coalesced: co, live: after.n });
+    before.add(fresh?.id);
+
+    // Synthetic moves carry coalesced and predicted points (CDP input has no predictions to set).
+    const z1 = await target(lyricN(8));
+    const syn = await p.ev(`const x0=${z1.x},y0=${z1.y},t=document.elementFromPoint(x0,y0),o={bubbles:true,cancelable:true,composed:true,pointerType:'pen',pointerId:92,isPrimary:true,buttons:1,button:0,pressure:0.5};
+      const ev=(type,x,y,extra={})=>new PointerEvent(type,{...o,clientX:x,clientY:y,...extra});
+      t.dispatchEvent(ev('pointerdown',x0,y0));
+      let x=x0,live=0,pred=0;const P=[];
+      for(let m=0;m<3;m++){
+        const co=[];for(let i=0;i<3;i++){x+=12;co.push(ev('pointermove',x,y0+(co.length%2?9:-9),{button:-1}))}
+        const pr=[ev('pointermove',x+6,y0+20,{button:-1}),ev('pointermove',x+12,y0+24,{button:-1})];P.push(...pr.map(e=>[e.clientX,e.clientY]));
+        t.dispatchEvent(ev('pointermove',x,co[2].clientY,{button:-1,coalescedEvents:co,predictedEvents:pr}));
+        const c=document.querySelector('#pages canvas.ak-ink-tail:not([hidden])');live+=c?1:0;pred=+(c?.dataset.predAll||0);
+      }
+      t.dispatchEvent(ev('pointerup',x,y0,{buttons:0}));
+      const k=PointerEvent.prototype.getPredictedEvents?1:0;
+      return {live,pred,k,P}`);
+    let fresh2 = null;
+    for (let i = 0; i < 20 && !(fresh2 = (await newest())[0]); i++) await sleep(250);
+    check(syn.live === 3 && (!syn.k || syn.pred === 6), 'B10: the predicted points are drawn as the live tail', syn);
+    const ys = fresh2?.p.map(q => q[1]) ?? [];
+    check(fresh2 && fresh2.p.length === 10 && Math.max(...ys) - Math.min(...ys) < 1.2, 'B10: the saved stroke holds the 1 + 9 coalesced points, none of the 6 predicted', fresh2?.p);
+  }
 
   // 5c. P58, at 1440 and 390: the pen draws without Tekenen. Every stroke shows at the lift
   // and is still there after a reload (the acceptance base of every pen flow).
@@ -384,6 +435,14 @@ try {
   for (let x = W * 0.7; x >= W * 0.2; x -= 30) await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: H / 2 + 2, id: 1 }] });
   await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(700);
   check((await pg()).startsWith('3/'), 'Podium: a finger swipe turns the page', { pg: await pg(), tp: await tp() });
+  // A circle round a bar at the right edge (start and end close together, where a tap would turn): it draws and turns nothing.
+  {
+    const c0 = await nStage(), cx = W * 0.88, cy = H / 2;
+    await pen('mouseMoved', cx + 12, cy, { hover: true }); await pen('mousePressed', cx + 12, cy);
+    for (let a = 1; a <= 16; a++) await pen('mouseMoved', cx + 12 * Math.cos(a * Math.PI / 8), cy + 12 * Math.sin(a * Math.PI / 8));
+    await pen('mouseReleased', cx + 12, cy + 1); await sleep(700);
+    check(await nStage() === c0 + 1 && (await pg()).startsWith('3/'), 'Podium: a pen circle at the right edge draws, and the page stays', { n: await nStage(), c0, pg: await pg() });
+  }
   const s1 = await nStage();
   await hidePal();
   await p.click('#stageLockBtn'); await sleep(300);
@@ -428,5 +487,38 @@ try {
   await p.click('#inkBar [data-a=undo]'); await sleep(200);
   check(await onStage() === 0, 'Ongedaan maken on Podium takes back that stroke', await onStage());
   await esc();
+
+  // 8. B12, at 1440 and 390: a pen long press on a line or a chord, then one tap on Regel/Akkoord
+  // aanpassen: the editor is open with the caret on that line (the chord's own column), in view.
+  const chordG = `[...document.querySelectorAll('#pages [data-sec="Refrein"] .ak-c')].find(c=>c.dataset.c==='G')`;
+  const caret = `const s=document.getElementById('src'),v=s.value,row=v.slice(0,s.selectionStart).split('\\n').length-1,col=s.selectionStart-(v.lastIndexOf('\\n',s.selectionStart-1)+1);
+    const lh=parseFloat(getComputedStyle(s).lineHeight)||20,top=row*lh+12;
+    return {open:!!s.offsetParent&&s.getBoundingClientRect().width>0,focus:document.activeElement===s,row,col,line:v.split('\\n')[row],seen:top>=s.scrollTop&&top<=s.scrollTop+s.clientHeight}`;
+  const pickItem = async label => {
+    const b = await p.until(`const b=[...document.querySelectorAll('.ctx button')].find(b=>b.querySelector('.mi-l')?.firstChild?.textContent===${JSON.stringify(label)});if(!b)return;const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`, 3000);
+    if (!b) return false;
+    await sleep(150); await penTap(b.x, b.y); return true;
+  };
+  for (const vp of [1440, 390]) {
+    await p.size(vp, vp === 390 ? 844 : 900); await sleep(300);
+    await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
+    await p.go('/liedjes/' + id);
+    check(await p.until(`return !!${header('Refrein')}`, 6000), `B12 ${vp}: the sheet is drawn`);
+    await hidePal();
+    let q = await at(lyric('alles wat er komt'), 6);
+    await penHold(q.x, q.y);
+    check(await pickItem('Regel aanpassen'), `B12 ${vp}: a pen long press on a line offers Regel aanpassen`, await p.ev(`return [...document.querySelectorAll('.ctx .mi-l')].map(b=>b.firstChild?.textContent)`));
+    let c = await p.until(`const r=(()=>{${caret}})();return r.open&&r.focus&&r`, 3000);
+    check(c && c.line === 'alles wat er komt' && c.col === 0 && c.seen, `B12 ${vp}: the editor opens with the caret at the start of that line, in view`, c);
+    await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
+    await p.go('/liedjes/' + id);
+    await p.until(`return !!${header('Refrein')}`, 6000);
+    await hidePal();
+    q = await at(chordG);
+    await penHold(q.x, q.y);
+    check(await pickItem('Akkoord aanpassen'), `B12 ${vp}: a pen long press on a chord offers Akkoord aanpassen`, await p.ev(`return [...document.querySelectorAll('.ctx .mi-l')].map(b=>b.firstChild?.textContent)`));
+    c = await p.until(`const r=(()=>{${caret}})();return r.open&&r.focus&&r`, 3000);
+    check(c && /^F\s+G$/.test(c.line ?? '') && c.line[c.col] === 'G' && c.seen, `B12 ${vp}: the editor opens with the caret at that chord`, c);
+  }
   finish();
 } catch (e) { finish(e) }
