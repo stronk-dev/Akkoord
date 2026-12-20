@@ -21,7 +21,7 @@
 // 'one-hand' means an instrument in hand: one coarse tap or a pedal, never a drag.
 //
 // Personas (reach.mjs): leider Sanne, lid Jules, nieuw Kees, invaller Vera,
-// uitgenodigd Mila (joined through an invite link in the fixture), aanhang Joris, zonderband Femke, tweebands Anna, admin Noor, moderator Finn,
+// uitgenodigd Mila (joined through an invite link in the fixture), aanhang Joris, zonderband Femke, tweebands Anna, admin Noor, beheerzonderband Olaf (admin in no band), moderator Finn,
 // bemiddelaar Marit, organisator Olga, bezoeker (signed out), leerling.
 const nav = (name, o = {}) => ({ op: 'nav', name, ...o });
 const tap = (spec, o = {}) => ({ op: 'tap', spec, ...o });
@@ -96,6 +96,7 @@ export const EXPLORE_PATHS = c => {
     zonderband: ['/', '/afscheid', '/ik', '/ik/muzikantkaart', '/scene'],
     tweebands: ['/', '/ik/agenda'],
     admin: ['/', '/beheer'],
+    beheerzonderband: ['/', '/beheer'],
     moderator: ['/', '/overleg', '/scene'],
     bemiddelaar: ['/', '/bemiddeling'],
     bezoeker: ['/', `/p/${c.slug}`, '/uitagenda'],
@@ -889,6 +890,12 @@ export const JOURNEYS = c => {
       trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=machines&focus=admMachSummary' } }),
     J('adm-plein', 'admin', 'rare', 'desk', 'Create a plein', { moment: 'desk', home: 'Beheer → Moderatie → Pleinen',
       steps: [tap('#admBtn'), ...admTab('moderatie'), tap('[data-view=pleinen]')], goal: '#admPlein' }),
+
+    // J61: an operator who plays in no band on the server (Olaf). The admin flag alone opens Beheer:
+    // the lock is in the top bar of the no-band Vandaag, and a waiting request is one more tap.
+    J('adm-no-band', 'beheerzonderband', 'monthly', 'desk', 'I run the server but play in no band on it: handle a band request', { moment: 'desk', home: 'Beheer → Mensen → Bandaanvragen (the top bar lock on the no-band Vandaag)',
+      steps: [tap('#admBtn'), tap('#admAttention [data-attn=requests]')], alts: [[tap('#admBtn'), ...admTab('mensen'), tap('[data-view=aanvragen]')]],
+      goal: '#admReqs [data-req] [data-approve]' }),
 
     // ---------------- plein moderator (Finn) ----------------
     // SC01: a musician reads the forum. Sanne's Sunday morning on the sofa (DESIGN loop 5): what is
