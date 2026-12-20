@@ -358,7 +358,10 @@ async function fixture() {
   const olaf = await person('Olaf', direct(ws));
   const olafAcct = acct('Olaf');
   await must(S, 'PUT', `/api/members/${id('Olaf')}/tier`, { tier: 'aanhang' });
-  check((await call(olaf, 'POST', '/api/band/leave')).j?.bandless === true, 'fixture: Olaf is in no band');
+  await call(olaf, 'POST', '/api/band/leave').catch(() => null); // his page reloads when the tier changes
+  await sleep(1500);
+  await olaf.go('/');
+  check((await call(olaf, 'GET', '/api/me')).j?.tier === 'geen', 'fixture: Olaf is in no band');
   admin('grant', '-account', olafAcct);
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht', audience: 'iedereen' });
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });

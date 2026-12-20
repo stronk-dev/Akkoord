@@ -33,8 +33,11 @@ try {
   const oid = (await call(O, 'GET', '/api/me')).j.id;
   const oacct = (await call(O, 'GET', '/api/me')).j.account;
   check((await call(A, 'PUT', `/api/members/${oid}/tier`, { tier: 'aanhang' })).status < 300, 'setup: Olaf is aanhang');
-  const left = await call(O, 'POST', '/api/band/leave');
-  check(left.status === 200 && left.j?.bandless === true, 'setup: Olaf follows no band any more', left);
+  // Leaving reloads his page (the tier changed), possibly before the answer arrives.
+  await call(O, 'POST', '/api/band/leave').catch(() => null);
+  await sleep(1500);
+  await O.go('/');
+  check((await call(O, 'GET', '/api/me')).j?.tier === 'geen', 'setup: Olaf follows no band any more');
   cli('grant', '-account', String(oacct));
   // A founder's band request waits (the request form itself is admin.mjs's).
   sql(`INSERT INTO band_requests(status_hash, name, band_name, note, created_at, expires_at) VALUES (randomblob(16), 'Lotte', 'De Nieuwe', 'Ik speel bas en wil een band beginnen.', unixepoch(), unixepoch()+14*86400)`);
