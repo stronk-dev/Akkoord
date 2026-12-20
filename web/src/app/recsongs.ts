@@ -21,7 +21,7 @@ export interface OvTake extends GTake { id: number; chapter: string; by: string;
 export interface OvSong { id: number; title: string; status?: string; takes: OvTake[]; last: string }
 export interface OvLoose { id: number; name: string; day: string; by: string; duration: number; origin: string; take: boolean; mine: boolean; unread?: boolean; event?: number }
 /** An evening's whole recording (the source of its takes). pieces: its chapters (0: not cut yet); edit: this member may cut it. */
-export interface OvWhole { id: number; name: string; day: string; by: string; duration: number; pieces: number; edit: boolean; mine: boolean; event?: number; shared: boolean; unread?: boolean }
+export interface OvWhole { id: number; night: string; name: string; day: string; by: string; duration: number; pieces: number; edit: boolean; mine: boolean; event?: number; shared: boolean; unread?: boolean }
 export interface Overview { songs: OvSong[]; loose: OvLoose[]; wholes?: OvWhole[]; lid: boolean; /** every recording the member can see (0: Opnames is empty) */ total?: number;
   /** Aanhang: no song list of their own, so the takes shared with them, newest first. */ shared?: { id: number; title: string; day: string }[] }
 
@@ -68,11 +68,12 @@ const WHOLE_SHOWN = 3;
 function wholeHtml(w: OvWhole): string {
   const state = w.pieces ? `<span class="rs-wst">${w.pieces} ${w.pieces === 1 ? 'stuk' : 'stukken'}</span>` : '<span class="rs-wst todo">Nog op te delen</span>';
   const act = w.edit ? `<a class="btn sm${w.pieces ? '' : ' pri'}" href="/opnames/${w.id}/bewerken" data-wedit="${w.id}" data-tip="${w.pieces ? 'De editor: een knip verschuiven, stukken samenvoegen of splitsen, publiceren' : 'De editor: de avond in nummers en stukken knippen, en ze publiceren voor de band'}">${icon(w.pieces ? 'pencil' : 'scissors')} ${w.pieces ? 'Bewerken' : 'Opdelen'}</a>` : '';
+  const session = w.night ? `<a class="btn sm" href="/opnames/sessie/${esc(w.night)}" data-session="${w.id}">Sessie</a>` : '';
   const eve = w.event ? `<a class="btn sm" href="${afspraakPath(w.event, 'erna')}" data-tip="De avond: wat er gespeeld is, de takes en het afronden" aria-label="De avond">${icon('calendar')}<span class="lbl"> De avond</span></a>` : '';
   return `<div class="rs-lrow rs-wrow" data-whole="${w.id}">
       <button class="sm rl-play" data-lplay="${w.id}" aria-label="Afspelen" data-tip="De hele opname afspelen">${icon('play')}</button>
-      <span class="rs-li"><b>${esc(w.name || 'Opname')}</b> ${state}<span class="small rs-lm">${esc([dayFmt(w.day), w.duration ? clock(w.duration) : '', w.mine ? 'van jou' : `van ${w.by}`, w.shared ? '' : 'alleen jij'].filter(Boolean).join(' · '))}</span>${w.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</span>
-      <span class="rs-la">${act}${eve}</span>
+      <span class="rs-li"><a class="rs-ln" href="/opnames/${w.id}" data-wopen="${w.id}">${esc(w.name || 'Opname')}</a> ${state}<span class="small rs-lm">${esc([dayFmt(w.day), w.duration ? clock(w.duration) : '', w.mine ? 'van jou' : `van ${w.by}`, w.shared ? '' : 'alleen jij'].filter(Boolean).join(' · '))}</span>${w.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</span>
+      <span class="rs-la">${act}${session}${eve}</span>
     </div>`;
 }
 /** Hele opnames: the newest three (what is still to cut first), the rest folded; a search lists every match. */
@@ -132,6 +133,12 @@ export const RECSONGS_CSS = `
 .rs-li{min-width:0;overflow-wrap:anywhere;color:var(--ink)}.rs-li .small{color:var(--mut)}.rs-lm{display:block}
 .rs-ln{color:var(--ink);font-weight:700;text-decoration:none}.rs-ln:hover{text-decoration:underline}
 .rs-la{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.rs-la .sm,.rs-la .btn{min-height:36px}
+.rs-wrow .rs-ln{text-decoration:underline;text-underline-offset:3px}
+@media (max-width:640px){
+  .rs-wrow .rs-li{grid-column:2/-1}
+  .rs-wrow .rs-la{grid-column:2/-1;justify-content:flex-start}
+  .rs-wrow .rs-la .btn{min-height:44px}
+}
 .rs-wst{display:inline-block;font-size:11px;font-weight:600;border:1px solid var(--line);border-radius:20px;padding:0 7px;color:var(--mut);vertical-align:1px}
 .rs-wst.todo{border-color:var(--warn);color:var(--warn)}
 .rs-wmore>summary{cursor:pointer;padding:8px 0 2px;color:var(--sup)}

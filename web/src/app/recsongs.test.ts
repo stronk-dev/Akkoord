@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { wholesInOrder, wholesHtml, songsTabHtml, type Overview, type OvWhole } from './recsongs.ts';
 
-const whole = (id: number, day: string, pieces: number, edit = true): OvWhole => ({ id, name: `Avond ${id}`, day, by: 'Sanne', duration: 3600, pieces, edit, mine: edit, shared: false });
+const whole = (id: number, day: string, pieces: number, edit = true): OvWhole => ({ id, night: `n${day}_avond_0`, name: `Avond ${id}`, day, by: 'Sanne', duration: 3600, pieces, edit, mine: edit, shared: false });
 test('J69: whole recordings: what I still have to cut first, then the newest; three shown, the rest folded', () => {
   const ws = [whole(1, '2026-12-10', 4), whole(2, '2026-10-02', 0), whole(3, '2026-12-18', 3), whole(4, '2026-12-19', 0, false), whole(5, '2026-11-01', 2)];
   assert.deepEqual(wholesInOrder(ws).map(w => w.id), [2, 4, 3, 1, 5]);
@@ -14,6 +14,8 @@ test('J69: whole recordings: what I still have to cut first, then the newest; th
   assert.match(html, /1 nog op te delen/, 'only what this member may cut counts as to do');
   assert.match(html, /href="\/opnames\/2\/bewerken" data-wedit="2"[^>]*>[^<]*<svg[^]*?Opdelen/);
   assert.doesNotMatch(html, /data-wedit="4"/, 'no Opdelen on someone else\'s recording');
+  assert.ok(html.includes('href="/opnames/4" data-wopen="4"'));
+  assert.ok(html.includes('href="/opnames/sessie/n2026-12-19_avond_0" data-session="4"'));
   const oct = wholesHtml(ov, 'okt');
   assert.deepEqual([...oct.matchAll(/data-whole="(\d+)"/g)].map(m => +m[1]), [2], 'a month in the search finds that evening');
 });
