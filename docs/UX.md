@@ -4000,7 +4000,7 @@ opened once.
 - *A newcomer's Vandaag* (U79, built): for the first 14 days in a band the
   person did not start, *Begin hier* names the week-1 jobs as steps of the
   loop, each one tap to where it is done, each gone once done:
-  - *Repetitie wo 23 dec · nog jouw antwoord* "Kom je? · voorstel · 19:30",
+  - *Repetitie wo 23 dec* "Kom je? · voorstel · 19:30",
     the first rehearsal or gig that needs her answer; it opens the day sheet
     on *Kom je?*, where she sees what it is and who comes (U99a: no answer in
     place; Oefenen, together);

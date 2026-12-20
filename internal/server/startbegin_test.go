@@ -71,7 +71,7 @@ func TestBeginRows(t *testing.T) {
 	// only): no answer in place.
 	b, _ := beginRows(week1(), band, now)
 	p := b.Rows[0]
-	if p.Title != "Repetitie wo 23 dec · nog jouw antwoord" || p.Hint != "Kom je? · voorstel · 19:30" || p.Href != "/planner/2026-12?event=7" || p.Group != band.Slug {
+	if p.Title != "Repetitie wo 23 dec" || p.Hint != "Kom je? · voorstel · 19:30" || p.Href != "/planner/2026-12?event=7" || p.Group != band.Slug {
 		t.Fatalf("planner row = %+v", p)
 	}
 	if s := b.Rows[1]; s.Title != "De set voor vr 25 dec" || s.Hint != "Live aan de kade · 7 liedjes" || s.Href != "/setlijsten/3" {
@@ -82,7 +82,7 @@ func TestBeginRows(t *testing.T) {
 	}
 	f := week1()
 	f.Ask.State, f.Ask.Kind = "bevestigd", "optreden"
-	if b, _ := beginRows(f, band, now); b.Rows[0].Title != "Optreden wo 23 dec · nog jouw antwoord" || b.Rows[0].Hint != "Kom je? · 19:30" {
+	if b, _ := beginRows(f, band, now); b.Rows[0].Title != "Optreden wo 23 dec" || b.Rows[0].Hint != "Kom je? · 19:30" {
 		t.Fatalf("confirmed gig row = %+v", b.Rows[0])
 	}
 
