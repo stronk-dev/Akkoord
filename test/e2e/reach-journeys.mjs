@@ -148,8 +148,9 @@ export const JOURNEYS = c => {
       trigger: { kind: 'bell (a reply on the recording)', path: '/liedjes', steps: [tap('#noticeBtn'), T('reageerde', { in: '#insp' })] } }),
     J('lid-chat-news', 'lid', 'daily', 'phone', 'Read the new messages in the band chat (U50)', { home: 'Vandaag → Kanaal (sender, first line, n nieuwe berichten in Algemeen)',
       prep: c.unread, steps: [nav('vandaag'), T('nieuwe? berichte?n? in Algemeen', { in: '.view.active' })], goal: 'textarea' }),
+    // Overleg lands on the Inbox (U99c): Algemeen is one of its rows, at both widths.
     J('lid-chat', 'lid', 'daily', 'phone', 'Read and answer the band chat', { home: 'Overleg → Algemeen',
-      steps: [nav('overleg')], alts: [[nav('overleg'), T('^Algemeen', { in: '.view.active', sel: 'a', vp: 390 })]], goal: 'textarea' }),
+      steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' })], goal: 'textarea' }),
     // Hernoemen and Archiveren sit in the channel's ⋯ (U83), out of the way of reading and writing.
     J('lid-channel-rename', 'lid', 'rare', 'desk', 'Rename a channel (U83)', { home: 'Overleg → the channel → ⋯ → Hernoemen', act: true,
       steps: [nav('overleg'), tap('[data-a=chmore]'), menu('Hernoemen')], goal: '.tkask input' }),
@@ -165,9 +166,10 @@ export const JOURNEYS = c => {
       prep: c.unheard, steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' })], alts: [[newRec]],
       // In place: a take strip's play, or the newest recording's own player on its night page (Nieuw om te horen).
       goal: '.rl-t[data-id]:not(.rl-rec) .rl-play,.view.active #rPlay,.view.active [data-a=cplay]' }),
-    // Vandaag's Kanaal tile shows who wrote; its Alle gesprekken opens the inbox (U70).
+    // Overleg always lands on the Inbox (U99c), unread conversations on top; Vandaag's
+    // Kanaal tile shows who wrote and its Alle gesprekken opens the same inbox (U70).
     J('lid-inbox', 'lid', 'daily', 'phone', 'Who wrote to me?', { home: 'Overleg → Inbox', prep: c.unread,
-      steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('a[href="/overleg/inbox"]')], [tap('#jdChat .tmore')]], goal: see('Algemeen|Onder de brug', { in: '.view.active' }) }),
+      steps: [nav('overleg')], goal: '#talkIndex .jcard > a.tkix.unread:first-child' }),
     // U56 #12: the vote buttons sit on the proposal's row, so the vote is the last tap.
     J('lid-vote', 'lid', 'weekly', 'phone', 'Vote on an open proposal', { home: 'Overleg → Onderwerpen; Vandaag → Te doen', act: true,
       // Or in place on Vandaag: Beslissen carries Ja / Nee on the proposal's row.
@@ -464,9 +466,8 @@ export const JOURNEYS = c => {
     J('aan-listen', 'aanhang', 'monthly', 'phone', 'Is there anything new to hear?', { home: 'Opnames (takes Voor aanhang); Vandaag → Nieuw om te horen',
       steps: [nav('opnames')], goal: see('opnames|sessies', { in: '.view.active' }) }),
     J('aan-chat', 'aanhang', 'weekly', 'phone', 'Chat in the Aanhang channel', { home: 'Overleg → Aanhang',
-      // The invite no longer opens the Aanhang channel first (U79); Overleg itself lands in the
-      // only channel an aanhang has, on a phone too (else unread, else last used, else the list).
-      steps: [nav('overleg')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), T('^Aanhang', { in: '.view.active', sel: 'a' })], [nav('overleg'), T('^Aanhang', { in: '.view.active', sel: 'a', vp: 390 })]], goal: 'textarea' }),
+      // Overleg lands on the Inbox for aanhang too, even with one channel (U99c): predictable.
+      steps: [nav('overleg'), T('^Aanhang$', { in: '#talkIndex', sel: 'b' })], goal: 'textarea' }),
     J('aan-crew', 'aanhang', 'rare', 'phone', 'Take a task at a gig', { home: 'the gig → Taken', act: true,
       steps: [nav('agenda')], goal: { t: 'Taken', sel: 'button[data-crew-event]' } }),
     J('aan-unfollow', 'aanhang', 'rare', 'desk', 'Stop following the band', { home: 'Ik → Instellingen → Ingrijpend (band menu keeps it)', now: 'band chip menu', act: true,
