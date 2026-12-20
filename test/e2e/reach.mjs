@@ -333,11 +333,19 @@ async function resume(name) {
   const p = people[name] = await people[name].newTab();
   await open(p, '/healthz');
 }
+// These accounts seed the state the journeys start from. Use the same
+// join endpoint without booting the entire app for every fixture member.
+// The actual sign-up journeys below still start from the invitation UI.
+async function joinFixture(p, link, name) {
+  await open(p, '/healthz');
+  const token = new URL(link, BASE).pathname.split('/').pop();
+  await must(p, 'POST', '/api/join', { token, name, age16: true });
+}
 async function person(name, link, opts = {}) {
   const p = await newPage(BASE);
   await visible(p);
   await p.size(1440, 900);
-  if (link) await p.join(link, name);
+  if (link) await joinFixture(p, link, name);
   people[name] = p;
   return p;
 }
@@ -348,6 +356,7 @@ async function fixture() {
   for (const [n, p] of Object.entries(demo.pages)) { people[n] = p; await visible(p) }
   people.Sanne = S;
   await park('Noor', 'Finn', 'Jules');
+  console.log(`${shard}: demo ready`);
   const ws = 1;
   // People who join the demo band through a direct link (lid), then get their tier.
   for (const n of ['Vera', 'Joris', 'Kees', 'Femke']) {
@@ -355,7 +364,7 @@ async function fixture() {
     await park(n);
   }
   const A = await person('Anna', NEW_KOPER); // founder lid of Koperkapel (2)
-  await A.join(direct(ws), 'Anna');           // and joins the demo band
+  await joinFixture(A, direct(ws), 'Anna');           // and joins the demo band
   await park('Anna');
   const M = await person('Marit', NEW_MED);   // Bemiddelband (3)
   sql(`UPDATE accounts SET probation_off=unixepoch()`); // every account created so far is an established fixture member
@@ -389,6 +398,7 @@ async function fixture() {
   for (let i = 0; i < 10 && !fq; i++) { try { fq = await call(people.Femke, 'GET', '/api/invaller/vragen') } catch { await sleep(500) } }
   check(kask?.status === 201 && (fq.j ?? []).length > 0, 'fixture: Bemiddelband asks Femke (no band) to stand in', { ev: kev.status, ask: kask?.status, askj: kask?.j, vragen: fq?.status, n: fq?.j?.length });
   await park('Femke');
+  console.log(`${shard}: stand-in ready`);
   // No recording is inserted for her: Opnames zonder band must be filled by the product (U37), not by
   // the fixture, so nob-own-recordings measures what a leaver really finds (K20).
   // Last rehearsal's agenda: a note under Zomerregen · Refrein, carried to the next rehearsal with "Naar volgende repetitie" (U97b).
@@ -424,7 +434,7 @@ async function fixture() {
   await open(olaf, '/healthz');
   await must(S, 'PUT', `/api/members/${id('Olaf')}/tier`, { tier: 'aanhang' });
   await must(olaf, 'POST', '/api/band/leave');
-  await olaf.go('/');
+  console.log(`${shard}: checked departures`);
   check((await call(olaf, 'GET', '/api/me')).j?.tier === 'geen', 'fixture: Olaf is in no band');
   admin('grant', '-account', olafAcct);
   await park('Olaf');
@@ -481,6 +491,7 @@ async function fixture() {
   } catch (e) { console.log('note: no Lesbrief link', e.message) }
   // An organiser's request through /avond, with its private code.
   await park('Marit');
+  console.log(`${shard}: lesson link ready`);
   const O = await newPage(BASE); await visible(O); await O.size(1440, 900);
   let code = '';
   try {
@@ -493,6 +504,7 @@ async function fixture() {
   } catch (e) { console.log('note: no evening request', e.message) }
   people.Olga = O;
   await park('Olga');
+  console.log(`${shard}: evening request ready`);
   // The established members joined weeks ago; Kees, Vera and Mila are new (a newcomer's Vandaag, UX §4ad).
   // Their read marks stay where joining put them (unread chat and planner changes count from the join).
   const est = `SELECT id FROM members WHERE display_name NOT IN ('Kees','Vera')`;
@@ -685,7 +697,7 @@ try {
   console.log(`reach: ${nones.length} journeys without a path (none): ${Object.entries(by).map(([m, l]) => `${m} ${l.length}`).join(', ')}`);
   console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/${shard}.json`);
 } catch (e) {
-  console.error(shard, e.stack, e.stderr?.toString().slice(-300));
+  console.log(shard, e.stack, e.stderr?.toString().slice(-300));
   finish(e);
   await new Promise(() => {}); // finish waits for browser shutdown
 }

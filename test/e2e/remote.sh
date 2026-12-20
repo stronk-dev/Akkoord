@@ -71,6 +71,11 @@ run_job() {
     exec make e2e VERSION=dev ARGS="${1:+--only $1}"
   ' bash "$1" "$3" "${5-}" || result=$?
   if ((result)); then
+    if [[ -d /work/shots ]]; then
+      for log in bin/e2e/last/reach-*.log; do
+        if [[ -f "$log" ]]; then cp "$log" /work/shots/; fi
+      done
+    fi
     grep -hE '^(FAIL|Error:|TypeError:|ReferenceError:|panic:)' bin/e2e/last/*.log 2>/dev/null | cut -c1-240 | head -40 || :
   fi
   df -h /work
