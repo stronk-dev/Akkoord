@@ -272,7 +272,7 @@ class View implements ConvView {
 
   msgHtml(m: Msg, cont: boolean): string {
     const me = this.meId(), mine = this.isMine(m) && !m.deleted;
-    const react = app.me?.tier !== 'geen'; // reacting is a band member's; in no band you read and write
+    const react = app.me?.tier !== 'geen' || !!app.me.home; // in no band: reacting as the person, for anyone ever let in (U35)
     const name = m.author_name || 'Oud lid', full = new Date(m.created_at).toLocaleString('nl-NL', { dateStyle: 'full', timeStyle: 'short' });
     const time = new Date(m.created_at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     const edited = m.edited_at ? ` <span class="cvedited" data-tip="Bewerkt ${esc(new Date(m.edited_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }))}">(bewerkt)</span>` : '';
@@ -653,7 +653,7 @@ class View implements ConvView {
 function items(v: View, m: Msg): CtxItem[] {
   const mine = v.isMine(m);
   const link = `${location.origin}${v.info?.recording ? `/opnames/${v.info.recording}` : `/overleg/${m.conv}`}#m${m.id}`;
-  const react = app.me?.tier !== 'geen'; // in no band: read and write, no reactions
+  const react = app.me?.tier !== 'geen' || !!app.me.home; // in no band without a home: read and write, no reactions
   const out: CtxItem[] = [
     ...(react ? [{ label: 'Reageren', icon: 'smile', hint: QUICK.join(' '), run: () => { const li = v.el.querySelector<HTMLElement>(`li[data-c="${m.id}"]`); emojiPicker(li?.querySelector('.cvbar [data-a=reactpick]') ?? li ?? v.el, em => v.react(m, em, true), 'Reageren met een emoji') } } as CtxItem,
       ...QUICK.map((e): CtxItem => ({ label: `${e}  ${nameOf(e)}`, on: !!m.reactions?.some(r => reactKey(r.key) === e && r.mine), run: () => { v.react(m, e) } })),

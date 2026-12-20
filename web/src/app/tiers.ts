@@ -9,7 +9,9 @@
 //     Overleg → Gesprekken (the server's homeRoutes);
 //   - someone in no band at all (geen) keeps Ik and Overleg → Gesprekken
 //     (the server's gesprekRoutes), and the no-band start page (Vandaag,
-//     today.ts) for anything else;
+//     today.ts) for anything else; ever let in (me.home), the whole home as
+//     an oud-lid has it: Scene → Prikbord and Muzikanten, the pleinen open
+//     to everyone, Ik → Muzikantkaart (body[data-home]);
 //   - Vandaag, the start page, is in every rail but the waiting one;
 //   - on a phone the rail is the bottom bar, arranged around the band's loop
 //     (CSS in app.html, U85): lid and invaller Vandaag, Liedjes, Oefenen,
@@ -41,8 +43,8 @@ const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(
 export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' | 'afscheid' {
   if (!app.me || v === 'beheer' || v === 'aanvragen' || v === 'aanhang' || v === 'over' || v === 'avond' || v === 'bemiddeling') return v; // the account's, not the band's (the server checks)
   const t = tier();
-  // geen: the no-band start page (Vandaag), Ik and their own Gesprekken.
-  if (t === 'geen') return v === 'ik' || v === 'overleg' || v === 'vandaag' ? v : 'vandaag' as V;
+  // geen: the no-band start page (Vandaag), Ik and their own Gesprekken; ever let in, also Scene (the home, UX §4q3).
+  if (t === 'geen') return v === 'ik' || v === 'overleg' || v === 'vandaag' || (v === 'scene' && !!app.me.home) ? v : 'vandaag' as V;
   if (t === 'wacht') return v === 'ik' ? v : 'wacht';
   if (t === 'oud-lid') return v === 'ik' || v === 'scene' || v === 'overleg' || v === 'vandaag' ? v : 'afscheid';
   if (t === 'aanhang') {
@@ -231,6 +233,7 @@ async function recheck() {
 export function initTiers() {
   on('me', () => {
     document.body.dataset.tier = app.me ? tier() : '';
+    document.body.toggleAttribute('data-home', !!app.me?.home);
     learnBadge();
   });
   moreDot();

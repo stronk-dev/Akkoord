@@ -7,12 +7,13 @@ import (
 )
 
 // A home without a band (docs/PERSONAS.md §2.6, DESIGN §10.2): the
-// Muzikantkaart, the Prikbord, the invallerlijst and Gesprekken belong to
-// the account, not to the open band's tier. Anyone the server already let in
-// keeps them: an account with at least one live membership that is not
-// waiting (lid, invaller, aanhang or oud-lid). Someone whose last band ended
-// through Overdracht (oud-lid) keeps that home; a newcomer still comes in
-// only by invitation (or asks to join as aanhang, which waits for a lid).
+// Muzikantkaart, the Prikbord, the invallerlijst, Gesprekken and the
+// pleinen open to everyone belong to the account, not to the open band's
+// tier. Anyone the server ever let in keeps them (U32 choice 3): an account
+// that had a membership in any tier but wacht at any time
+// (accounts.let_in_at, migration 0130), also once no band is left at all.
+// A newcomer still comes in only by invitation (or asks to join as aanhang,
+// which waits for a lid); someone who only ever waited has no home.
 //
 // TierHome is the tier a request carries when it reaches one of these
 // account-level routes from a band where the person is not lid or invaller
@@ -21,9 +22,10 @@ import (
 const TierHome = "thuis"
 
 // TierNone: an account signed in that is in no band at all (it stopped
-// following its last band or withdrew its only request). Its devices stay
-// signed in with an empty home: Ik (account, sign-in, settings, export,
-// delete) and nothing else (server/tiers.go bandlessRoutes).
+// following its last band, its band closed, or it withdrew its only
+// request). Its devices stay signed in: Ik (account, sign-in, settings,
+// export, delete), its own Gesprekken, and its home when it was ever let in
+// (server/tiers.go bandlessRoutes, homeRoutes).
 const TierNone = "geen"
 
 // ErrNoMembership: the session is alive but its account is in no band. The
@@ -34,7 +36,11 @@ var ErrNoMembership = errors.New("signed in without a band")
 // ErrNoMembership, or ErrNotFound for a deleted or unknown account.
 func (s *Store) bandless(ctx context.Context, m Member) (Member, bool, error) {
 	var name string
-	err := s.DB.QueryRowContext(ctx, `SELECT coalesce((SELECT display_name FROM members WHERE account_id = a.id ORDER BY id DESC LIMIT 1), '')
+	// The last band's name for them; after a closure (member rows gone) the
+	// name on their Muzikantkaart, else the one their messages carry.
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce((SELECT display_name FROM members WHERE account_id = a.id ORDER BY id DESC LIMIT 1),
+			(SELECT nullif(name, '') FROM musician_cards WHERE account_id = a.id),
+			(SELECT nullif(author_label, '') FROM messages WHERE author_account = a.id ORDER BY id DESC LIMIT 1), '')
 		FROM accounts a WHERE a.id = ? AND a.deleted_at IS NULL`, m.Account).Scan(&name)
 	if err != nil {
 		return Member{}, false, ErrNotFound
@@ -42,10 +48,12 @@ func (s *Store) bandless(ctx context.Context, m Member) (Member, bool, error) {
 	return Member{Account: m.Account, DisplayName: name, Tier: TierNone}, false, ErrNoMembership
 }
 
-// HasHome: acct has a live membership that is not waiting for approval.
+// HasHome: acct was ever let in (a membership in any tier but wacht, now or
+// before: accounts.let_in_at), and is not deleted.
 func (s *Store) HasHome(ctx context.Context, acct int64) bool {
 	var ok bool
-	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL AND tier != 'wacht')`, acct).Scan(&ok)
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE id = ?1 AND deleted_at IS NULL AND let_in_at IS NOT NULL)
+		OR EXISTS(SELECT 1 FROM members WHERE account_id = ?1 AND removed_at IS NULL AND tier != 'wacht')`, acct).Scan(&ok)
 	return ok
 }
 
@@ -71,6 +79,8 @@ func PairLabel(m Member) string {
 
 // homeHat: acct's first live membership that is not waiting, for someone
 // without a lid or invaller profile (the person speaks only as themselves).
+// In no such band but with a home (ever let in), the person alone: no
+// member, no band, tier TierHome (PersonOf).
 func (s *Store) homeHat(ctx context.Context, acct int64) (Member, bool) {
 	ms, _ := s.AccountMembers(ctx, acct)
 	for _, m := range ms {
@@ -79,7 +89,18 @@ func (s *Store) homeHat(ctx context.Context, acct int64) (Member, bool) {
 			return m, true
 		}
 	}
+	if s.HasHome(ctx, acct) {
+		return s.PersonOf(ctx, acct), true
+	}
 	return Member{}, false
+}
+
+// PersonOf: account acct as the person, without a band: no member id, an
+// empty band, tier TierHome, and the name they go by (store.bandless).
+func (s *Store) PersonOf(ctx context.Context, acct int64) Member {
+	m, _, _ := s.bandless(ctx, Member{Account: acct})
+	m.Account, m.Tier = acct, TierHome
+	return m
 }
 
 // ---------- leaving a band as aanhang, withdrawing a wait ----------

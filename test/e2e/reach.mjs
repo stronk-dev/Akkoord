@@ -270,8 +270,16 @@ async function fixture() {
   await call(people.Vera, 'PUT', '/api/planner/roles', { roles: ['drums'] });
   // Femke: a Muzikantkaart, then she leaves; the demo band was her only band.
   await call(people.Femke, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Femke', instruments: ['gitaar'], region: 'utrecht', genres: ['folk'] });
+  // On the invallerlijst too (before she leaves: her page reloads when the departure is done).
+  await call(people.Femke, 'PUT', '/api/me/invaller', { instruments: ['gitaar'], region: 'utrecht' });
   const dep = await must(people.Femke, 'POST', '/api/departures', {});
   await must(S, 'POST', `/api/departures/${dep.id}/finish`, { afscheid: true });
+  // On the invallerlijst; Bemiddelband (Marit, her only band) asks for a guitarist: Vandaag's Te doen (U35, nob-asked).
+  const kev = await call(M, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:30', place: 'De Kade' });
+  const kask = kev.j?.id ? await call(M, 'POST', `/api/planner/events/${kev.j.id}/invaller`, { instruments: ['gitaar'], region: 'utrecht' }) : null;
+  let fq = null; // her page may still be reloading after the departure
+  for (let i = 0; i < 10 && !fq; i++) { try { fq = await call(people.Femke, 'GET', '/api/invaller/vragen') } catch { await sleep(500) } }
+  check(kask?.status === 201 && (fq.j ?? []).length > 0, 'fixture: Bemiddelband asks Femke (no band) to stand in', { ev: kev.status, ask: kask?.status, askj: kask?.j, vragen: fq?.status, n: fq?.j?.length });
   // A recording she keeps without a band (ownership step 5; step 6 will move her own rounds there on departure).
   sql(`INSERT INTO recordings(workspace_id, owner_account, name, day, size, received, state, visibility, ext, mime)
     VALUES (NULL, ${acct('Femke')}, 'Eigen ronde thuis', '2026-11-20', 1000, 1000, 'draft', 'private', 'mp3', 'audio/mpeg')`);

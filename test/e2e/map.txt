@@ -741,6 +741,7 @@ web/src/app/setlists.ts         pitch pitchnofx
 web/src/app/recordings.ts       pitch pitchnofx
 internal/server/tuning*.go      pitch pitchnofx
 internal/store/tuning.go        pitch pitchnofx
+internal/db/migrations/0129_tuning_range.sql pitch pitchnofx
 
 test/e2e/performance.mjs                 SELF
 web/src/app/performance.ts               performance tracksplay embed
@@ -1246,3 +1247,5 @@ web/src/app/ik.ts                ownrec
 web/src/app/ikoverzicht.ts       ownrec
 internal/server/overzicht.go     ownrec
 internal/store/mystorage.go      ownrec
+# The whole home in no band (U35, ownership step 4): let_in_at, reactions per account, account-only pairs.
+internal/db/migrations/0130_home_let_in.sql thuis bandclose gesprek pleinen prikbord invaller

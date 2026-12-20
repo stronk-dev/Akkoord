@@ -164,7 +164,8 @@ try {
   await A.go(`/overleg/${dm}`);
   check(await A.until(`const t=document.querySelector('#vTalk .tkmain')?.textContent||'';return t.includes('zin om te jammen')&&t.includes('Graag, Carla')&&!!document.querySelector('.cvf textarea')`, 9000), 'she reads the 1-on-1, her own line included, and can write',
     await A.ev(`return (document.querySelector('#vTalk .tkmain')?.textContent||'').slice(0,300)`));
-  check(await A.ev(`return !document.querySelector('#vTalk .cvbar [data-a=reactpick]')`), 'no reacting without a band');
+  // She was let in, so her home stays in no band (U35): she reacts as herself.
+  check(await A.ev(`return !!document.querySelector('#vTalk .cvbar [data-a=reactpick]')`), 'reacting without a band, as herself (U35)');
   check(await A.ev(`const li=[...document.querySelectorAll('#vTalk li[data-c]')].find(l=>l.textContent.includes('Graag, Carla'));return !!li?.querySelector('[data-a=cedit]')`), 'her own line is hers: she can edit it');
   await A.type('.cvf textarea', 'Nog steeds hier, zonder band');
   await A.ev(`document.querySelector('.cvf').requestSubmit()`);
