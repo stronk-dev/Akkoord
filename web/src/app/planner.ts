@@ -1,4 +1,5 @@
 import { crewButton, openCrew } from './crew.ts';
+import { showGone, isGone } from './gone.ts';
 import { roleIcon } from './roleicon.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
 import { discuss, refreshTalk } from './overleg.ts';
@@ -808,7 +809,7 @@ export async function showPlanner(m: string | null, following?:()=>boolean) {
     // The date on an older notification may no longer be the event's month.
     const r = await api<Ev>('GET', `/api/planner/events/${target}`, undefined, true);
     if (location.href !== url) return;
-    if (!r.ok) { toast(r.status === 404 ? 'Deze afspraak bestaat niet meer.' : 'Afspraak laden lukte niet.'); return }
+    if (!r.ok) { if (isGone(r.status)) showGone('event'); else toast('Afspraak laden lukte niet.'); return }
     month = r.j.day.slice(0,7);
     await load();
     if (location.href !== url) return;
