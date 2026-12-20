@@ -167,7 +167,8 @@ async function onCard(e: MouseEvent) {
       const r = await api<any>('POST', `/api/threads/${s.thread.id}/apply`);
       if (!r.ok) { b.removeAttribute('disabled'); toast(r.status === 409 ? 'Iemand anders was je net voor.' : 'Dit lukte niet.', 5000, 'shake'); return }
       toast('Staat nu op Uitzoeken.', 4000, 'nod'); refreshTalk();
-      break; // the songs live event redraws the page and hides the card
+      dispatchEvent(new Event('akkoord:songs')); // the list and the head redraw; the card goes with Suggestie
+      break;
     }
     case 'retire': {
       const th = s.thread;
@@ -176,6 +177,7 @@ async function onCard(e: MouseEvent) {
         const r = await api<any>('POST', `/api/threads/${th.id}/close?retire=1`);
         if (!r.ok) { toast('Dit lukte niet.', 5000, 'shake'); return }
         toast('Staat nu op Niet meer. Terughalen kan altijd vanuit Liedjes.', 5000, 'nod'); refreshTalk();
+        dispatchEvent(new Event('akkoord:songs'));
       });
       break;
     }
