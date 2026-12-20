@@ -298,6 +298,7 @@ try {
   await B.click('#tMute');
   check(await B.until(`return document.getElementById('tMute')?.getAttribute('aria-pressed')==='true'&&!!document.querySelector('#vTalk .tch.muted[href$="/overleg/${alg}"] .tchm')`), 'mute: Stil in the channel header, the channel quiet in the side list');
   check((await call(B, 'GET', `/api/convs/${alg}`)).j.conv.muted === true, 'mute: stored for Bas');
+  await B.go('/liedjes'); // not looking at Algemeen: what comes in stays unread
   await call(A, 'POST', `/api/convs/${alg}/messages`, { text: '@Bas ook stil?' });
   await sleep(300);
   check(!(await call(B, 'GET', '/api/notices')).j.some(n => n.kind === 'mention' && !n.read), 'mute: a mention in a muted channel makes no notice');
@@ -306,7 +307,6 @@ try {
   const u2 = (await call(B, 'GET', '/api/convs/counts')).j;
   check(u1.channels[alg] > 0 && u2.unread === u1.unread + 1, 'mute: the muted channel keeps its count but is out of the rail dot', { u1, u2 });
   await call(B, 'PUT', `/api/convs/${alg}/muted`, { muted: true });
-  await B.go('/liedjes'); // not looking at Algemeen: its notices stay unread
   // Anna, one-handed on a phone: Mededeling, type, send.
   await A.send('Page.bringToFront');
   await A.size(390, 844);
@@ -322,7 +322,6 @@ try {
   check((await call(A, 'POST', `/api/convs/${alg}/messages`, { text: 'nog een', announce: true })).status === 429, 'brake: a second one today is refused');
   // Bas muted Algemeen and still gets it: the bell says who and where, push says the same without the text.
   await B.send('Page.bringToFront');
-  await B.go('/liedjes');
   const ann = await B.until(`const n=(await (await fetch('/api/notices')).json()).find(n=>n.kind==='mededeling'&&!n.read);return n&&n`);
   check(ann && ann.by === 'Anna' && ann.alert?.kind === 'mededeling' && ann.alert.body === 'Mededeling van Anna in Algemeen' && !/lek/.test(ann.alert.title + ann.alert.body), 'announce: Bas is told although Algemeen is muted; the alert never carries the text', ann);
   await B.until(`return !!document.querySelector('#noticeBtn .nb')`);
