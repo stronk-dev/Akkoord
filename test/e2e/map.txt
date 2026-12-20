@@ -1440,6 +1440,9 @@ internal/server/startloop.go     reach
 internal/store/planner.go        afspraak
 # ---- musicians invite musicians (SC08): Ik → Uitnodigen, the /i/{code} sign-up, the welcome sheet
 web/src/app/uitnodigen.ts                signin reach admin
+internal/server/invitechain.go           admin trust signin reach
+internal/server/invitechain_test.go      NONE
+internal/store/invitechain.go            admin trust signin reach
 internal/server/accountinvites.go        signin reach
 internal/server/accountinvites_test.go   NONE
 internal/store/accountinvites.go         signin reach trust admin

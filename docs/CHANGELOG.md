@@ -15,6 +15,7 @@ What bands see in the app is not listed here.
 - Migration 0148 creates the Café and its two pinned topics. Admins can archive a regional plein in the Café without changing message IDs.
 - Scene directory views and filters follow the account. The stand-in filter reads only the visible `#invaller` tag on a musician's card. Private matching is unchanged.
 - New musicians can post their availability, answer recruitment posts, save searches and join the stand-in list from day one. Scene tracks the first steps. Approved bands and bands with an established member can recruit immediately.
+- Beheer → Mensen → Keten shows invitation branches and their moderation history. Admins can pause and resume invitations, set a personal limit or freeze a branch after reviewing the affected accounts.
 
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
 

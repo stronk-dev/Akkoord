@@ -207,7 +207,6 @@ func (s *Store) CreateAccountInvite(ctx context.Context, acct int64, note string
 	if err := s.inviteRefusal(ctx, acct); err != nil {
 		return "", AccountInvite{}, err
 	}
-	quota := s.inviteQuota(ctx, acct)
 	var tok string
 	var out AccountInvite
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -215,6 +214,15 @@ func (s *Store) CreateAccountInvite(ctx context.Context, acct int64, note string
 		// The cleanup write takes the writer lock before the slots are counted.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM account_invites WHERE used_at IS NULL AND expires_at <= ?`, now); err != nil {
 			return err
+		}
+		// Respect quota changes and pauses made while waiting for the writer.
+		var quota int
+		var paused bool
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(invite_quota,?),invites_paused_at IS NOT NULL FROM accounts WHERE id=?`, AccountInviteQuota, acct).Scan(&quota, &paused); err != nil {
+			return err
+		}
+		if paused {
+			return ErrInvitesPaused
 		}
 		used, err := slotsUsed(ctx, tx, acct, now)
 		if err != nil {
