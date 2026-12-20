@@ -32,8 +32,8 @@ interface Destination {
 /** An operator notice (server/opsnotices.go, opsAlert): the place in Beheer that answers it. */
 export function opsPath(what?: string, label?: string): string {
   switch (what) {
-    case 'requests': return '/beheer?tab=mensen&view=aanvragen&category=open';
-    case 'reports': return '/beheer?tab=moderatie&view=meldingen&category=open';
+    case 'requests': return '/beheer?tab=mensen&view=aanvragen&category=open&focus=admReqs';
+    case 'reports': return '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports';
     case 'backup_none': case 'backup_stale': return '/beheer?tab=server&focus=admBackup';
     case 'disk': return '/beheer?tab=server&focus=admDisk-' + (label && /^[a-z]+$/.test(label) ? label : 'db');
     case 'machine': return '/beheer?tab=machines&focus=admMachSummary';

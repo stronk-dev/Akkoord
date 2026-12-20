@@ -206,13 +206,17 @@ async function detail() {
         ${interest.filter(a => a.role !== 'gekozen').map(a => `<button class="sm" data-addband="${a.band}">${icon('plus')} ${esc(a.name)} toevoegen</button>`).join('')}
         <button class="sm" id="medCancel">Avond afzeggen (na overleg)</button></div>`}
       ${q.answer === 'anders' && q.answer_note ? `<p><b>De organisator wil iets anders:</b> “${esc(q.answer_note)}”</p>` : ''}</section>` : '';
+  // Gebeld and its note: before the call nothing else can happen (bands are asked only after it), so a request that
+  // still waits for its call shows them first, under its state (J40); once called they follow the facts.
+  const callBlock = closed ? '' : `<div style="display:grid;gap:6px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="medCalled"${q.called ? ' checked disabled' : ''}> <b>Gebeld</b> ${q.called ? `<span class="small">door ${esc(q.mediator ?? '')}, ${esc(new Date(q.called * 1000).toLocaleDateString('nl-NL'))}</span>` : '<span class="small">Pas na een gesprek kun je bands vragen.</span>'}</label>
+        <input id="medCallNote" maxlength="600" placeholder="Notitie bij het gesprek (alleen voor bemiddelaars)" value="${esc(q.call_note ?? '')}" style="min-height:40px">
+        ${q.state === 'nieuw' || q.state === 'gebeld' && !q.asked ? `<details><summary class="small">Afwijzen</summary><input id="medRejectNote" maxlength="600" placeholder="Reden (de organisator ziet die)"><button class="sm" id="medReject">Afwijzen</button></details>` : ''}</div>`;
   box.innerHTML = `<section><h2>${esc(KIND[q.kind] ?? q.kind)} · ${esc(eveningDay(q.day))} · ${esc(q.town)}</h2>
       <div class="medchips"><span>${esc(stateOf(q))}</span>${c ? `<span>${esc(cardState(c))}</span>` : ''}</div>
+      ${q.called ? '' : callBlock}
       ${closed ? '' : slotsHtml(slotsOf(q, asks, c))}
       <dl class="medfacts">${facts.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl>
-      ${closed ? '' : `<div style="display:grid;gap:6px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="medCalled"${q.called ? ' checked disabled' : ''}> <b>Gebeld</b> ${q.called ? `<span class="small">door ${esc(q.mediator ?? '')}, ${esc(new Date(q.called * 1000).toLocaleDateString('nl-NL'))}</span>` : '<span class="small">Pas na een gesprek kun je bands vragen.</span>'}</label>
-        <input id="medCallNote" maxlength="600" placeholder="Notitie bij het gesprek (alleen voor bemiddelaars)" value="${esc(q.call_note ?? '')}" style="min-height:40px">
-        ${q.state === 'nieuw' || q.state === 'gebeld' && !q.asked ? `<details><summary class="small">Afwijzen</summary><input id="medRejectNote" maxlength="600" placeholder="Reden (de organisator ziet die)"><button class="sm" id="medReject">Afwijzen</button></details>` : ''}</div>`}</section>
+      ${q.called ? callBlock : ''}</section>
     <div class="medcols">
       <section class="medcol" id="medBands"><h2>${icon('users')} Bands · vrij · passend</h2>
         ${closed || c ? '' : cands}

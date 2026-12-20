@@ -9,7 +9,7 @@
 // or redrawing it without a header, gives the top bar back without bookkeeping).
 // From 701 px wide the header is not shown and the page keeps its own layout.
 //
-//   objectHead(host, { back, backLabel, title, sub, chip, more, moreLabel, scroll })
+//   objectHead(host, { back, backLabel, title, sub, chip, tool, more, moreLabel, scroll })
 //
 // host: the element the header lives in (first in the page's scroll area);
 // back: the parent page, used when this page was opened from outside the app
@@ -17,6 +17,8 @@
 // more: builds the sheet's items when ⋯ is tapped (core.ts CtxItem, with headings
 // for groups); without it there is no ⋯. chip: a small button beside the title
 // on the same row (a song's status: the loop position, tap to change it).
+// tool: one icon button beside ⋯ for the page's own panel that a person opens
+// on this page itself (a song's Opmaak), so it is not a sheet away.
 // scroll: an inner scroller below the header (a song's sheet) that collapses it too.
 import { esc, menu, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
@@ -24,6 +26,7 @@ import { icon } from './icons.ts';
 export interface ObjectHead {
   back: string; backLabel: string; title: string; sub?: string;
   chip?: { label: string; icon?: string; tip?: string; run: (el: HTMLElement) => void };
+  tool?: { icon: string; label: string; tip?: string; pressed?: boolean; run: (el: HTMLElement) => void };
   more?: () => CtxItem[]; moreLabel?: string;
   scroll?: HTMLElement | null;
 }
@@ -51,7 +54,7 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   if (!h) {
     h = document.createElement('header');
     h.className = 'objhead';
-    h.innerHTML = `<a class="objback btn" href=""></a><div class="objt"><div class="objrow"><h2 class="objtitle"></h2><button type="button" class="objchip" data-objchip aria-haspopup="menu" hidden></button></div><p class="objsub small"></p></div><button type="button" class="objmore" aria-haspopup="menu" aria-expanded="false">${icon('dots')}</button>`;
+    h.innerHTML = `<a class="objback btn" href=""></a><div class="objt"><div class="objrow"><h2 class="objtitle"></h2><button type="button" class="objchip" data-objchip aria-haspopup="menu" hidden></button></div><p class="objsub small"></p></div><button type="button" class="objtool" hidden></button><button type="button" class="objmore" aria-haspopup="menu" aria-expanded="false">${icon('dots')}</button>`;
     host.prepend(h);
     const back = h.querySelector<HTMLAnchorElement>('.objback')!;
     back.addEventListener('click', e => {
@@ -61,6 +64,8 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
     });
     const chip = h.querySelector<HTMLButtonElement>('.objchip')!;
     chip.addEventListener('click', () => specs.get(h!)?.chip?.run(chip));
+    const tool = h.querySelector<HTMLButtonElement>('.objtool')!;
+    tool.addEventListener('click', () => specs.get(h!)?.tool?.run(tool));
     const more = h.querySelector<HTMLButtonElement>('.objmore')!;
     more.addEventListener('click', () => {
       const s = specs.get(h!);
@@ -85,6 +90,14 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
     if (chip.innerHTML !== html) chip.innerHTML = html;
     chip.setAttribute('aria-label', o.chip.tip ? `${o.chip.label}: ${o.chip.tip}` : o.chip.label);
     if (o.chip.tip) chip.dataset.tip = o.chip.tip; else delete chip.dataset.tip;
+  }
+  const tool = h.querySelector<HTMLButtonElement>('.objtool')!;
+  tool.hidden = !o.tool;
+  if (o.tool) {
+    if (tool.dataset.ic !== o.tool.icon) { tool.innerHTML = icon(o.tool.icon); tool.dataset.ic = o.tool.icon }
+    tool.setAttribute('aria-label', o.tool.label);
+    tool.setAttribute('aria-pressed', String(!!o.tool.pressed));
+    if (o.tool.tip) tool.dataset.tip = o.tool.tip; else delete tool.dataset.tip;
   }
   if (o.scroll) follows.set(o.scroll, h);
   const more = h.querySelector<HTMLButtonElement>('.objmore')!;
@@ -127,8 +140,11 @@ const CSS = `
   body:has(.view.active .objhead) > header.top{display:none}
   .objhead{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:4px;position:sticky;top:0;z-index:7;
     margin:0 0 8px;padding:calc(4px + var(--safe-t,0px)) 2px 4px;background:var(--bg);border-bottom:1px solid var(--line)}
-  .objhead .objback,.objhead .objmore{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:0;background:none;border-radius:10px;color:var(--ink)}
-  .objhead .objback .ic,.objhead .objmore .ic{width:22px;height:22px}
+  .objhead:has(>.objtool:not([hidden])){grid-template-columns:44px minmax(0,1fr) 44px 44px}
+  .objhead .objtool[aria-pressed=true]{background:var(--sel,var(--line))}
+  .objhead .objtool[hidden]{display:none}
+  .objhead .objback,.objhead .objtool,.objhead .objmore{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:0;background:none;border-radius:10px;color:var(--ink)}
+  .objhead .objback .ic,.objhead .objtool .ic,.objhead .objmore .ic{width:22px;height:22px}
   .objhead .objmore[hidden]{display:none}
   .objt{min-width:0}
   .objrow{display:flex;align-items:center;gap:6px;min-width:0}

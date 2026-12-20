@@ -24,10 +24,10 @@ function tasks(o: Attention):Task[] {
   const a = o.attention;
   const disks:Record<string,string> = {db:'Database',recordings:'Opnames',media:'Foto’s en video’s'};
   const list:Task[] = [
-    {n:o.open_requests,title:'Bandaanvragen',url:path('mensen',{view:'aanvragen',category:'open'}),key:'requests'},
+    {n:o.open_requests,title:'Bandaanvragen',url:path('mensen',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'requests'},
     {n:o.open_plan_requests||0,title:'Planaanvragen',url:path('plannen',{focus:'admPlanReqs'}),key:'plans'},
     {n:o.held_invites,title:'Uitnodigingen controleren',url:path('mensen',{view:'uitnodigingen'}),key:'held'},
-    {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open'}),key:'reports'},
+    {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open',focus:'admReports'}),key:'reports'},
     {n:o.open_problems,title:'Problemen uitzoeken',url:path('moderatie',{view:'problemen',category:'open'}),key:'problems'},
     {n:a?.failed_jobs,title:'Mislukte taken',url:path('machines',{focus:'admRuns',jobs:'failed'}),key:'failed'},
     ...(a?.offline_machines || []).map(m=>({n:1,flag:true,title:`${m.name||'Een machine'} is offline`,url:path('machines',{focus:'admMachSummary'}),key:'machine'})),

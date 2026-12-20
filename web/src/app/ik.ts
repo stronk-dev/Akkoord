@@ -77,7 +77,7 @@ export function showIk(want: IkTab) {
   ownPane();
   invitePane();
   if (!allowed(pane)) { history.replaceState(null, '', '/ik/instellingen'); pane = 'instellingen' }
-  if (want === 'profiel' && app.me) unfoldProfile();
+  if (want === 'profiel' && app.me) unfoldProfile(location.hash);
   tab = pane;
   for (const [k, id] of Object.entries(PANES)) $(id).hidden = k !== pane;
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#ikTabs a')) {

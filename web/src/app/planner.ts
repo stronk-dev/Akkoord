@@ -213,11 +213,12 @@ const CSS = `
 .plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}
 #inspB .plday.kom-middag>.plpart[data-part=middag]>.plmine,#inspB .plday.kom-avond>.plpart[data-part=avond]>.plmine{display:none}
 /* From 701 px management stays inline on the day (the ⋯ and its Bevestigen are the phone's). */
-@media (min-width:701px){#inspB .plkh .plkmore,#inspB .plkconf{display:none}}
+@media (min-width:701px){#inspB .plkh .plkmore,#inspB .plkconf,#inspB .plkc [data-remind]{display:none}}
 /* On a phone, Komend and the day sheet carry Bevestigen; the month keeps its room. */
 @media (max-width:700px){#plConfirm{display:none!important}}
 .plkby{display:inline-flex;align-items:center;gap:4px}.plkby .ic{width:14px;height:14px;color:#2f9e44}
 .plconfirm .plk{font-weight:600}.plconfirm>.ic{color:#2f9e44}
+.plkc:has([data-remind]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}.plkc [data-remind]{margin-inline-start:auto;min-height:40px}
 @media (max-width:700px){
   /* One place for management: nothing of it inline on the sheet. */
   #inspB .plday.haskom :is(.plmoves,.plmorebtn,.plextra,[data-remind],[data-a=findsub],.plroom),
@@ -681,8 +682,16 @@ function komHtml(e: Ev, ask: boolean) {
     ${ask ? `<div class="plkans">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}" aria-pressed="${mine === a}"${mine === a ? ' data-tip="Nog eens tikken wist je antwoord"' : ''}>${icon(ANSWER_IC[a])} ${ANSWER_NL[a]}</button>`).join('')}</div>` : ''}
     ${ask && mine ? nextHtml(e.day) : ''}
     ${komConfirm(e) ? `<button type="button" class="pri plkconf" data-a="state" data-to="bevestigd" data-id="${e.id}" data-tip="Het gaat door">${icon('check')} Bevestigen</button>` : ''}
-    ${e.state !== 'geschrapt' ? `<p class="plkc small"><b>${esc(decideCounts(c))}</b>${c.slots.length ? ` · ${c.green ? 'elke partij gespeeld' : 'mist: ' + esc(c.missing.join(', '))}` : ''}</p>` : ''}
+    ${e.state !== 'geschrapt' ? `<p class="plkc small"><span><b>${esc(decideCounts(c))}</b>${c.slots.length ? ` · ${c.green ? 'elke partij gespeeld' : 'mist: ' + esc(c.missing.join(', '))}` : ''}</span>${komRemind(e) ? reminderButton(e.id, false, true) : ''}</p>` : ''}
   </div>`;
+}
+/** Herinner beside the open count in the phone's bar, for whoever may manage
+ *  the appointment, while others still have to answer (J40): the count says
+ *  who is open, the nudge is the next step, not a sheet away. The same rule as
+ *  the card's own Herinner (partHtml's question); from 701 px it stays on the card. */
+function komRemind(e: Ev) {
+  if (!mayManage(e) || e.state === 'geschrapt' || e.day < today() || deleting || editing) return false;
+  return cov(e.day, e.part).by.geen.some(m => m.id !== me()) && eventsOf(e.day, e.part).find(x => x.state !== 'geschrapt')?.id === e.id;
 }
 /** After an answer, while other days still ask: "Volgende: za 26 ›" (it
  *  replaces answering a list of days in place, UX §4ad). */
@@ -711,7 +720,8 @@ function manageItems(d: string): CtxItem[] {
       },
     })) : []);
     const people: CtxItem[] = [];
-    const remind = document.querySelector<HTMLElement>(`#inspB [data-remind="${e.id}"]`);
+    // Herinner of the bar's appointment is in the bar itself, not twice.
+    const remind = komRemind(e) && komEvent(d)?.id === e.id ? null : document.querySelector<HTMLElement>(`#inspB .plday [data-remind="${e.id}"]`);
     if (remind && !remind.hasAttribute('disabled')) people.push({ label: 'Herinner', hint: 'Wie nog niet heeft geantwoord krijgt één melding', icon: 'bell', run: () => void sendReminder(remind, { event: e.id, day: d, part: e.part }) });
     if (invalFor(e, today())) people.push({ label: 'Invaller zoeken', hint: needRoles(c).length ? `Voor ${needRoles(c).join(', ')}` : 'Bij muzikanten die die dag vrij zijn', icon: 'users', run: () => openInval(e.id, needRoles(c)) });
     group('Mensen', people);
@@ -744,7 +754,7 @@ function drawDay() {
   b.innerHTML = `<div class="plday${kom ? ' haskom' : ''}${ask ? ` kom-ask kom-${kom!.part}` : ''}">
     <div class="row plallday"><span class="small" data-tip="Zet middag en avond in één keer">Hele dag</span>
       <div class="seg plmine" role="group" aria-label="Hele dag">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button data-all="${a}" class="${same === a ? 'on' : ''}">${ANSWER_NL[a]}</button>`).join('')}<button data-all="" aria-label="Wissen" data-tip="Beide dagdelen: geen antwoord">${icon('open')}</button></div></div>
-    ${PARTS.map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section></div>`;
+    ${partOrder(d).map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section></div>`;
   b.querySelector('.plday')!.insertAdjacentHTML('afterbegin', nowHtml(d));
   // A link lands on the actual appointment before availability and other
   // bookings. Move the card rather than cloning its forms or action IDs.
@@ -755,8 +765,10 @@ function drawDay() {
     // A reminder opens the actual answer, even on an evening with other bookings.
     b.querySelector('.plday')!.prepend(slot);
     slot.querySelector('.plev')?.before(selected);
-  } else if (selected) {
-    b.querySelector('.plday')!.prepend(selected);
+  } else if (selected && slot) {
+    // Its own part follows the card at once (J40): who comes to it and who has not answered, before the rest of the day.
+    b.querySelector('.plday')!.prepend(slot);
+    slot.prepend(selected);
     selected.insertAdjacentHTML('afterbegin',`<span class="small">${esc(PART_NL[plan.events.find(e=>e.id===target)!.part])}</span>`);
   }
   b.querySelector('.plday')!.insertAdjacentHTML('afterbegin', decideHtml(d));
@@ -771,6 +783,13 @@ function drawDay() {
     if (matchMedia('(pointer:coarse)').matches) form?.scrollIntoView({ block: 'nearest' });
     else form?.querySelector<HTMLElement>('[name=place]')?.focus();
   }
+}
+/** The day's parts in the order the sheet shows them: a part with an appointment
+ *  before one without (J40), so a rehearsal in the evening comes before an
+ *  empty afternoon; otherwise the day's own order. */
+function partOrder(d: string): Part[] {
+  const busy = (p: Part) => eventsOf(d, p).some(e => e.state !== 'geschrapt');
+  return [...PARTS].sort((a, b) => +busy(b) - +busy(a));
 }
 /** Tonight's rehearsal or gig, on top of its day: the quick Foto/video into its night's album (lid and invaller). */
 function nowHtml(d: string) {

@@ -418,10 +418,12 @@ try {
       const rows = await p.ev(`const bar=document.getElementById('pLayBar'),br=bar.getBoundingClientRect();
         return {fits:br.width>0 && br.left>=-1 && br.right<=innerWidth+1 && bar.scrollWidth<=bar.clientWidth+1,
           small:[...bar.querySelectorAll('button')].filter(x=>x.offsetWidth && x.getBoundingClientRect().height<31).length,
-          rows:[...bar.querySelectorAll('.lg')].filter(g=>g.offsetWidth).map(g=>{const l=g.querySelector('.ll').getBoundingClientRect(),c=g.lastElementChild.getBoundingClientRect();
+          rows:[...bar.querySelectorAll('#pLpSong .lg')].filter(g=>g.offsetWidth).map(g=>{const l=g.querySelector('.ll').getBoundingClientRect(),c=g.lastElementChild.getBoundingClientRect();
             return {label:g.querySelector('.ll').firstChild.textContent.trim(),value:(g.querySelector('[data-lv]')||g.querySelector('.on'))?.textContent,
-              oneRow:Math.abs((l.top+l.bottom)/2-(c.top+c.bottom)/2)<14 && c.left>=l.right-1}})}`);
-      check(rows.fits && rows.small===0 && rows.rows.map(r=>r.label).join()==="Passend op,Kolommen,Tekst,Akkoorden" && rows.rows.every(r=>r.oneRow && r.value),
+              oneRow:Math.abs((l.top+l.bottom)/2-(c.top+c.bottom)/2)<14 && c.left>=l.right-1}}),
+          // J40: Scherm shares the Blad tab, under Liedje.
+          screen:!!document.querySelector('#pLpScreen')?.offsetWidth}`);
+      check(rows.fits && rows.small===0 && rows.screen && rows.rows.map(r=>r.label).join()==="Passend op,Kolommen,Tekst,Akkoorden" && rows.rows.every(r=>r.oneRow && r.value),
         'each Opmaak control shares a row with its label and value at '+w,rows);
       if (w===390) check(await p.ev("const b=pLayBar.getBoundingClientRect(),pg=document.getElementById('pages').getBoundingClientRect();return pg.bottom<=b.top+1 && pg.height>120"),'on a phone the panel docks under a smaller live page');
       else check(await p.ev("const b=pLayBar.getBoundingClientRect(),pg=document.getElementById('pages').getBoundingClientRect();return b.left>=pg.right-1"),'on a wide screen the panel sits beside the sheet');
@@ -482,7 +484,7 @@ try {
     check(pdfPages===tree?.n && boxes.length>=pdfPages && boxes.every(b=>b==='612x792'), 'the PDF has one Letter page per sheet page', {pdfPages, boxes:[...new Set(boxes)], n:tree?.n});
     check(box.length>=2 && box[0].w===612 && box[0].left===36+g && box[1].left===36 && box[1].right>=36+g-1, 'printed, the content box keeps the margins and the binding gutter on alternate sides', box);
     // Scherm: the room around the sheet, on this device only.
-    await p.click('#pLayBar [data-lt=screen]');
+    await p.click('#pLayBar [data-lt=song]');
     await p.until("return !!document.querySelector('#pages.screen .ak-page .ak-b')");
     await p.click('#pLpScreen [data-ps=screenMargin][data-v=wide]');
     await p.until("return parseFloat(document.querySelector('#pages.screen .ak-page .ak-b')?.style.left)===36");
@@ -527,7 +529,7 @@ try {
     await open(solo);
     await inspect('#pages', all);
     if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
-    await p.click('#pLayBar [data-lt=screen]');
+    await p.click('#pLayBar [data-lt=song]');
     check(await p.until("const b=document.querySelector('#pLpScreen [data-ps=hideSolos][data-v=true]');return !!b?.offsetWidth && !b.disabled && /tab onder \\[Solo\\]/.test(document.getElementById('pLlSolos').textContent)"),'Opmaak → Scherm offers Solonoten next to Tabs');
     await p.click('#pLpScreen [data-ps=hideSolos][data-v=true]');
     check(await p.until("return document.querySelectorAll('#pages .ak-page .ak-tb[data-r]').length===6"),'Solonoten: Verbergen leaves only the riff staff on the sheet');
@@ -559,7 +561,7 @@ try {
     await resize(1440,900);
     await open(solo);
     if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
-    await p.click('#pLayBar [data-lt=screen]');
+    await p.click('#pLayBar [data-lt=song]');
     await p.click('#pLpScreen [data-ps=hideTabs][data-v=true]');
     check(await p.until("return document.querySelectorAll('#pages .ak-page .ak-tb[data-r]').length===0 && document.querySelector('#pLpScreen [data-ps=hideSolos][data-v=false]').disabled"),'with Tabs hidden every staff goes and Solonoten is greyed out');
     await p.click('#pLpScreen [data-ps=hideTabs][data-v=false]');
