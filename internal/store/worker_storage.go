@@ -157,3 +157,30 @@ func (s *Store) SetMirrorOnly(on bool) { s.mirrorOnly.Store(on) }
 
 // MirrorOnly reports SetMirrorOnly.
 func (s *Store) MirrorOnly() bool { return s.mirrorOnly.Load() }
+
+// RemoteObjects counts this app's objects still on the target: copies of
+// originals and photos and videos, Partijen bundles and retired keys.
+func (s *Store) RemoteObjects(ctx context.Context, target string) int64 {
+	var n int64
+	s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM recording_copies WHERE target=?1)
+ + (SELECT count(*) FROM media_copies WHERE target=?1)
+ + (SELECT count(*) FROM recording_parts WHERE target=?1)
+ + (SELECT count(*) FROM part_retirements WHERE target=?1)`, target).Scan(&n)
+	return n
+}
+
+const returnSetting = "recordings_return"
+
+// SetReturning remembers the machine whose recordings are coming back
+// ("Niet hier" chosen while objects were still on it); "" clears it.
+func (s *Store) SetReturning(ctx context.Context, id string) error {
+	if id == "" {
+		_, err := s.DB.ExecContext(ctx, `DELETE FROM server_settings WHERE key=?`, returnSetting)
+		return err
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO server_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, returnSetting, id)
+	return err
+}
+
+// Returning is the machine SetReturning named, or "".
+func (s *Store) Returning(ctx context.Context) string { return s.Setting(ctx, returnSetting) }

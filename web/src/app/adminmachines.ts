@@ -55,6 +55,19 @@ export const linkedCSS=`
 .admduty select{min-height:34px;max-width:100%}
 .admduty [data-status] label{white-space:nowrap;min-width:auto;gap:6px}
 .admduty>p{grid-column:1/-1;margin:0 0 4px 28px}
+.admduty[data-fixed]>p{margin-left:0}
+.admdutyname{display:flex;gap:8px;align-items:center;min-height:40px;min-width:0}
+.admrec{grid-template-columns:minmax(0,1fr);padding:6px 0 8px}
+.admrec>p{margin:0}
+.admseg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.admseg label{position:relative;display:flex;align-items:center;justify-content:center;min-height:40px;padding:0 6px;text-align:center;font-size:14px;cursor:pointer}
+.admseg label+label{border-left:1px solid var(--line)}
+.admseg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.admseg label:has(input:checked){background:color-mix(in srgb,var(--accent-text) 16%,transparent);font-weight:600}
+.admseg label:has(input:focus-visible){outline:2px solid var(--accent-text);outline-offset:-2px}
+.admrecnote{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.admrecnote p{margin:0;flex:1 1 180px}
+.admduty [data-catwhere]{grid-column:1/-1;margin:4px 0 6px}
 .admmach details summary{cursor:pointer;min-height:40px;line-height:40px}
 .admmach dl{display:grid;grid-template-columns:auto minmax(0,1fr);margin:0;gap:6px 12px;line-height:1.45}
 .admmach dd{margin:0;overflow-wrap:anywhere}
@@ -69,7 +82,7 @@ export const linkedCSS=`
 @container admin (max-width:620px){
  #admOverview table{display:none}
  #admOverview ul{display:grid}
- .admduty,.admduty label{min-height:44px}
+ .admduty,.admduty label,.admdutyname,.admseg label{min-height:44px}
  #admMachines button,.admduty select{min-height:44px}
 }
 `;
@@ -117,8 +130,8 @@ export function machinesLayout() {
       <div id="admMachineCards" aria-live="polite"></div>
       <div data-revoked></div></section>
     <section id="admMove" aria-labelledby="admMoveH"><div><h3 id="admMoveH">${icon('archive')} Verplaatsen</h3>
-      <p class="small">Kopieën van opnames en de catalogus verhuis je hier, nadat de machine de taak heeft.</p></div>
-      <section class="admcard" id="admStorage"></section><section class="admcard" id="admCatWhere" aria-live="polite"></section></section>
+      <p class="small">Hoe ver het kopiëren en terughalen is. Waar iets staat, kies je op de kaart van de machine.</p></div>
+      <section class="admcard" id="admStorage"></section></section>
     <section class="admcard" id="admRuns"><section id="admRunList"></section></section>`;
 }
 
@@ -149,21 +162,72 @@ function overview(o:Overview) {
 
 // ---------- the cards ----------
 
-function dutyRow(m:OvMachine, r:OvRow) {
+// A row nobody can change here: the reason in words, no control (and a
+// link to the row that owns the setting when there is one).
+function textRow(m:OvMachine, r:OvRow, label:string, status:string, why:string, goto?:{id:string;name:string;row:string}) {
+  return `<div class="admduty" data-row="${esc(r.subject)}" data-fixed>
+    <span class="admdutyname"><span>${esc(label)}</span></span>
+    <span data-status class="small">${status}</span>
+    ${why||goto?`<p class="small" data-why>${esc(why)}${goto?` <a href="#admMachine-${esc(goto.id)}" data-goto="${esc(goto.id)}" data-row="${esc(goto.row)}">Wijzigen bij ${esc(goto.name)}</a>`:''}</p>`:''}</div>`;
+}
+
+/** Who holds a data class, among the live machines (not Deze server). */
+function holderOf(o:Overview, subject:string) {
+  return o.machines.find(x=>!x.builtin&&x.state!=='revoked'&&x.duties?.includes(subject));
+}
+
+const recModes:[string,string][]=[['none','Niet hier'],['copy','Kopie hier'],['only','Alleen hier']];
+const recHint:Record<string,string>={
+  none:'Originelen staan alleen op Deze server.',
+  returning:'Wordt teruggehaald naar Deze server',
+  copy:'Originelen op Deze server, een gecontroleerde kopie hier.',
+  only:'Originelen staan alleen hier; Deze server houdt een cache voor afspelen.',
+};
+
+// Opnames on a machine with a store: one choice for the whole server.
+function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
+  const other=holderOf(o,'class:recordings');
+  if(other&&other.id!==m.id)return textRow(m,r,'Opnames','',`${other.name} bewaart de opnames al; er kan er één tegelijk.`,{id:other.id,name:other.name,row:'class:recordings'});
+  if(!r.can&&!r.held)return textRow(m,r,'Opnames','',whyText(r.why,r.subject,m.name));
+  const mode=r.held?r.mode||'none':'none', pick=mode==='returning'?'none':mode;
+  const status=mode==='returning'?`${recHint.returning} · nog ${r.left||0} ${r.left===1?'bestand':'bestanden'}`:recHint[mode];
+  return `<div class="admduty admrec" data-row="class:recordings" data-mode="${esc(mode)}">
+    <span class="admdutyname"><span>Opnames</span></span>
+    <div class="admseg" role="radiogroup" aria-label="Opnames op ${esc(m.name)}">${recModes.map(([v,l])=>`<label><input type="radio" name="rec-${esc(m.id)}" value="${v}" data-rec="${esc(m.id)}"${v===pick?' checked':''}><span>${l}</span></label>`).join('')}</div>
+    <p class="small" data-status>${esc(status)}</p>
+    <div class="admrecnote"><p class="small" data-rec-note>Inclusief foto’s en video’s zonder locatie, en Partijen.${r.bands?` <b data-rec-bands-n>${r.bands} ${r.bands===1?'band kiest':'banden kiezen'} zelf.</b>`:''}</p>
+      <button type="button" class="sm" data-rec-bands="${esc(m.id)}">Per band anders…</button></div></div>`;
+}
+
+function dutyRow(m:OvMachine, r:OvRow, o:Overview) {
   const label=rowTitle(r,m.builtin);
+  if(!m.builtin&&r.subject==='class:recordings')return recordingsRow(m,r,o);
+  // Deze server's data rows say where it lives and link to the machine that has the setting.
+  if(m.builtin&&['class:recordings','class:media','class:catalogue','class:backups'].includes(r.subject)){
+    const holder=holderOf(o,r.subject==='class:media'?'class:recordings':r.subject);
+    const row=textRow(m,r,label,esc(rowStatus(r,true)),whyText(r.why,r.subject,m.name),holder?{id:holder.id,name:holder.name,row:r.subject==='class:media'?'class:recordings':r.subject}:undefined);
+    // The catalogue's place and moves sit with whoever serves it: here
+    // while no machine has the duty.
+    return r.subject==='class:catalogue'&&!holder?row.replace(/<\/div>$/,'<div data-catwhere></div></div>'):row;
+  }
   const locked=!!r.fixed||!!r.with||!r.can&&!r.held||m.status==='revoked';
-  const why=r.with&&r.can?`Volgt ${rowTitle({subject:r.with},m.builtin)}.`:r.fixed||!r.can?whyText(r.why,r.subject,m.name):'';
   let status=esc(rowStatus(r,m.builtin));
+  if(locked){
+    const why=r.with&&r.can?`Volgt ${rowTitle({subject:r.with},m.builtin)}.`:whyText(r.why,r.subject,m.name);
+    return textRow(m,r,label,status,why);
+  }
   // Deze server's reserve delay is set in its own row.
   if(m.builtin&&r.held&&r.reserve_s&&r.subject.startsWith('job:')){
     const opts=[...new Set([...reserves,r.reserve_s])].sort((a,b)=>a-b);
     status=`<label class="small">reserve na <select data-reserve="${esc(r.subject.slice(4))}" data-rev="${r.rev||0}" aria-label="${esc(label)}: Deze server springt in na">
       ${opts.map(n=>`<option value="${n}"${n===r.reserve_s?' selected':''}>${delay(n)}</option>`).join('')}</select></label>${r.running?` · ${r.running} bezig`:''}`;
   }
-  return `<div class="admduty" data-row="${esc(r.subject)}"${r.fixed?' data-fixed':''}>
-    <label><input type="checkbox" data-duty="${esc(r.subject)}"${r.held?' checked':''}${locked?' disabled':''}> <span>${esc(label)}</span></label>
+  const why=!r.can?whyText(r.why,r.subject,m.name):'';
+  return `<div class="admduty" data-row="${esc(r.subject)}">
+    <label><input type="checkbox" data-duty="${esc(r.subject)}"${r.held?' checked':''}> <span>${esc(label)}</span></label>
     <span data-status class="small">${status}</span>
-    ${why?`<p class="small" data-why>${esc(why)}</p>`:''}</div>`;
+    ${why?`<p class="small" data-why>${esc(why)}</p>`:''}
+    ${r.subject==='class:catalogue'&&r.held?'<div data-catwhere></div>':''}</div>`;
 }
 
 function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
@@ -171,7 +235,8 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
   const paused=m.state!=='revoked'&&!!m.paused;
   const offers:Offers=m.offers||{};
   const t=offerText(offers);
-  const keep=m.rows.filter(r=>r.group==='keep'), make=m.rows.filter(r=>r.group==='make');
+  // On a machine card photos and videos are part of Opnames (one choice).
+  const keep=m.rows.filter(r=>r.group==='keep'&&(m.builtin||r.subject!=='class:media')), make=m.rows.filter(r=>r.group==='make');
   const doing=m.rows.some(r=>r.held);
   const space=m.health.folders.filter(f=>f.ok&&f.disk_free>0);
   const spaceLine=space.length?space.filter((f,i)=>space.findIndex(g=>g.disk_free===f.disk_free)===i)
@@ -190,8 +255,8 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
     ${consequences}
     ${m.state==='revoked'?'':`<div data-duties="${esc(m.id)}">
       ${!m.builtin&&!doing?`<p class="small" data-idle>Doet nog niets. Kies hieronder wat ${esc(m.name)} doet.</p>`:''}
-      ${keep.length?`<fieldset><legend>Bewaren</legend>${keep.map(r=>dutyRow(m,r)).join('')}</fieldset>`:''}
-      <fieldset><legend>Maken</legend>${make.length?make.map(r=>dutyRow(m,r)).join(''):`<p class="small">${esc(t.make)}.</p>`}</fieldset>
+      ${keep.length?`<fieldset><legend>Bewaren</legend>${keep.map(r=>dutyRow(m,r,o)).join('')}</fieldset>`:''}
+      <fieldset><legend>Maken</legend>${make.length?make.map(r=>dutyRow(m,r,o)).join(''):`<p class="small">${esc(t.make)}.</p>`}</fieldset>
       ${bulk.length>1?`<button type="button" class="sm" data-all="${esc(m.id)}">Alles wat ${esc(m.name)} kan</button>`:''}
     </div>`}
     <details data-details="${esc(m.id)}"><summary class="small">Details</summary>
@@ -216,10 +281,12 @@ export interface PageHooks {
   drawn:(o:Overview)=>void;
   /** After a change: refresh the boxes that read the same state. */
   changed:()=>void;
+  /** Mount the catalogue's place and moves under its row on the card. */
+  catalogue?:(box:HTMLElement)=>void;
 }
 
 const dutyErr:Record<string,string>={ offer:'Die machine biedt dat (nu) niet aan.', storage:'Opnames op een machine staan op deze server niet aan. Zet AKKOORD_MACHINES_LISTEN en deploy opnieuw.',
-  held:'Een andere machine bewaart dit al. Haal het daar eerst weg.', in_use:'Er staan nog kopieën op deze machine. Zet eerst onder Verplaatsen alle banden op Alleen lokaal en wacht tot alles terug is.',
+  held:'Een andere machine bewaart dit al. Haal het daar eerst weg.', in_use:'Er staan nog opnames op deze machine. Kies bij Opnames eerst Niet hier, ook per band, en wacht tot alles terug is.', session:'De opslag veranderde intussen. Herlaad de pagina.',
   last:'Niemand anders doet dit. Vink het eerst aan op een andere machine of op Deze server.', fixed:'Dit blijft altijd op deze server.', builtin:'Deze server kan niet weg.' };
 
 // The open state of details and the scroll position survive a redraw.
@@ -259,6 +326,8 @@ export async function drawMachineCards(root:HTMLElement, adm:Admin, hooks:PageHo
   root.querySelector<HTMLElement>('[data-revoked]')!.innerHTML=gone.length?`<details><summary class="small">Ingetrokken (${gone.length})</summary><div id="admMachineGone">${gone.map(m=>card(m,o,hooks.extra)).join('')}</div></details>`:'';
   restore();
   bind(root,adm,o,hooks);
+  const cat=root.querySelector<HTMLElement>('#admMachineCards [data-catwhere]');
+  if(cat&&hooks.catalogue){cat.id='admCatWhere';hooks.catalogue(cat)}
   hooks.drawn(o);
   return o;
 }
@@ -276,7 +345,19 @@ export function showCard(root:HTMLElement, id:string, row?:string) {
 function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   const redraw=async()=>{ await drawMachineCards(root,adm,hooks); hooks.changed() };
   const find=(id:string)=>o.machines.find(m=>m.id===id)!;
-  for(const a of root.querySelectorAll<HTMLAnchorElement>('#admOverview a[data-goto]'))a.onclick=e=>{e.preventDefault();showCard(root,a.dataset.goto!,a.dataset.row)};
+  for(const a of root.querySelectorAll<HTMLAnchorElement>('a[data-goto]'))a.onclick=e=>{e.preventDefault();showCard(root,a.dataset.goto!,a.dataset.row)};
+  for(const c of root.querySelectorAll<HTMLInputElement>('input[data-rec]'))c.onchange=async()=>{
+    const m=find(c.dataset.rec!);
+    const row=m.rows.find(r=>r.subject==='class:recordings');
+    const was=row?.held?(row.mode==='returning'?'none':row.mode||'none'):'none';
+    if(!await setRecordings(adm,o,m,c.value,was)){
+      const back=root.querySelector<HTMLInputElement>(`input[data-rec="${CSS.escape(m.id)}"][value="${was}"]`);
+      if(back)back.checked=true;
+      return;
+    }
+    await redraw();
+  };
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-rec-bands]'))b.onclick=()=>void perBand(adm,o,find(b.dataset.recBands!),redraw);
   for(const box of root.querySelectorAll<HTMLElement>('[data-duties]'))for(const c of box.querySelectorAll<HTMLInputElement>('[data-duty]'))c.onchange=async()=>{
     const m=find(box.dataset.duties!), on=c.checked, subject=c.dataset.duty!;
     c.disabled=true;
@@ -321,7 +402,7 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
     if(!chk.ok){toast('Controleren lukte niet.',6000,'shake');return}
     const left=chk.j.blockers||[];
     if(left.length){
-      toast(`${m.name} kan nog niet weg. `+left.map(x=>x==='recordings'?'Er staan nog opnames op. Zet onder Verplaatsen alle banden op Alleen lokaal en wacht tot alles terug is.':'De catalogus draait erop. Kies onder Verplaatsen eerst Deze server.').join(' '),10000,'shake');
+      toast(`${m.name} kan nog niet weg. `+left.map(x=>x==='recordings'?'Er staan nog opnames op. Kies bij Opnames Niet hier, ook per band, en wacht tot alles terug is.':'De catalogus draait erop. Kies bij Catalogus eerst Terug naar lokaal.').join(' '),10000,'shake');
       return;
     }
     if(!await modal({title:`${m.name} uitfaseren?`,note:'Er staat niets meer op dat deze server nodig heeft. De machine krijgt geen taken meer en wordt losgekoppeld; wat alleen hij deed, doet Deze server weer. Opnieuw koppelen kan met een nieuwe code.',ok:'Uitfaseren'}))return;
@@ -350,6 +431,65 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   };
 }
 
+const modeWords:Record<string,string>={none:'Niet hier',copy:'Kopie hier',only:'Alleen hier'};
+const backupNote=(name:string)=>`Zonder ${esc(name)} zijn die opnames, foto’s en video’s niet te beluisteren of te bekijken, en een back-up van de database bevat ze niet: maak ook een back-up van de opslagmap op ${esc(name)}.`;
+
+// Opnames on m: confirm what the choice does, then save it for the server.
+async function setRecordings(adm:Admin, o:Overview, m:OvMachine, mode:string, was:string) {
+  if(mode===was)return false;
+  const notes:Record<string,[string,string]>={
+    copy:[`Kopie op ${m.name}?`,`Akkoord kopieert alle originelen van opnames, Partijen en foto’s en video’s zonder locatie naar ${esc(m.name)} en controleert elke kopie. De originelen blijven ook op Deze server. Wie iets mag beluisteren of bekijken, blijft gelijk.`],
+    only:[`Alleen op ${m.name}?`,`Akkoord kopieert alle originelen naar ${esc(m.name)}, controleert elke kopie en verwijdert pas dan het origineel op Deze server. Deze server houdt een cache voor afspelen. ${backupNote(m.name)}`],
+    none:[`Terug naar Deze server?`,`Akkoord haalt alles van ${esc(m.name)} terug naar Deze server en controleert het; daarna staat er niets meer op ${esc(m.name)}. Zorg dat Deze server genoeg ruimte heeft.`],
+  };
+  const [title,note]=notes[mode];
+  if(!await modal({title,note,ok:modeWords[mode]}))return false;
+  const res=await adm<{reason?:string;mode?:string}>('PUT',`/api/admin/machines/${encodeURIComponent(m.id)}/recordings`,{mode,rev:m.rev,session:o.storage_session});
+  if(!res.ok){
+    toast(dutyErr[(res.j as any)?.reason||'']||(res.status===409?'Er veranderde intussen iets. Bekijk de machine opnieuw.':'Opslaan lukte niet.'),8000,'shake');
+    return false;
+  }
+  toast(mode==='none'?(res.j.mode==='returning'?`Akkoord haalt alles terug van ${m.name}.`:`${m.name} bewaart geen opnames meer.`):mode==='copy'?`${m.name} krijgt een kopie van alle originelen.`:`De originelen gaan naar ${m.name}; Deze server houdt een cache.`,4000,'nod');
+  return true;
+}
+
+// Per band anders…: a band that chose its own place. The server's choice
+// stays the default; nothing here is disabled.
+async function perBand(adm:Admin, o:Overview, m:OvMachine, done:()=>Promise<void>) {
+  const r=await adm<{default:string;bands:{id:number;band:string;override:string}[];worker?:{remote_only:boolean;session?:string}}>('GET','/api/admin/storage');
+  if(!r.ok){toast('Banden laden lukte niet.',6000,'shake');return}
+  const words:Record<string,string>={local:'Niet hier','local+s3':'Kopie hier','s3+local':'Kopie hier',s3:'Alleen hier'};
+  const def=words[r.j.default]||'Niet hier';
+  const back=document.activeElement as HTMLElement|null;
+  const d=document.createElement('dialog');
+  d.className='dlg'; d.id='admPerBand'; d.setAttribute('aria-labelledby','admPerBandH');
+  d.innerHTML=`<form method="dialog"><h2 id="admPerBandH">${icon('archive')}<span>Opnames per band op ${esc(m.name)}</span></h2>
+    <p class="small">Een band zonder eigen keuze volgt de server: <b>${esc(def)}</b>.</p>
+    ${r.j.bands.length?`<div class="admperband">${r.j.bands.map(b=>`<label class="dlgf"><span>${esc(b.band)}</span><select data-band="${b.id}">
+      <option value=""${b.override?'':' selected'}>Zoals de server · ${esc(def)}</option>
+      <option value="local"${b.override==='local'?' selected':''}>Niet hier</option>
+      <option value="local+s3"${b.override==='local+s3'||b.override==='s3+local'?' selected':''}>Kopie hier</option>
+      <option value="s3"${b.override==='s3'?' selected':''}>Alleen hier</option></select></label>`).join('')}</div>`:'<p class="small">Nog geen banden.</p>'}
+    <div class="dlga"><button class="pri" value="">Klaar</button></div></form>`;
+  document.body.append(d);
+  let changed=false;
+  d.onclose=()=>{d.remove();back?.focus?.({preventScroll:true});if(changed)void done()};
+  for(const sel of d.querySelectorAll<HTMLSelectElement>('select[data-band]'))sel.onchange=async()=>{
+    const band=Number(sel.dataset.band), b=r.j.bands.find(x=>x.id===band)!, policy=sel.value;
+    const was=b.override==='s3+local'?'local+s3':b.override;
+    if(policy==='s3'&&!r.j.worker?.remote_only){
+      if(!await modal({title:`${b.band} alleen op ${m.name}?`,note:`De originelen van ${esc(b.band)} komen alleen op ${esc(m.name)}. ${backupNote(m.name)}`,ok:'Alleen hier'})){sel.value=was;return}
+      const on=await adm('PUT','/api/admin/storage/remote-only',{on:true,session:o.storage_session});
+      if(!on.ok){toast('Opslaan lukte niet.',6000,'shake');sel.value=was;return}
+      r.j.worker={...(r.j.worker||{session:o.storage_session}),remote_only:true};
+    }
+    const res=await adm('PUT','/api/admin/storage',{band,policy,session:o.storage_session});
+    if(res.ok){b.override=policy;changed=true;toast(`${b.band}: ${policy?words[policy]:'zoals de server'}.`,2500,'nod')}
+    else{toast(res.status===409?'Er veranderde intussen iets. Sluit en open opnieuw.':'Opslaan lukte niet.',6000,'shake');sel.value=was}
+  };
+  d.showModal();
+}
+
 // One duty change, with the reasons the server can give in words.
 async function setDuty(adm:Admin, o:Overview, m:OvMachine, subject:string, on:boolean) {
   const url=`/api/admin/machines/${encodeURIComponent(m.id)}/duties`;
@@ -366,7 +506,7 @@ async function setDuty(adm:Admin, o:Overview, m:OvMachine, subject:string, on:bo
   }
   const reserve=o.machines.find(x=>x.builtin)?.rows.find(r=>r.subject===subject&&r.held);
   if(m.builtin)toast(on?`Deze server maakt weer ${label}.`:`${label.replace(/^./,c=>c.toUpperCase())} alleen nog op machines.`);
-  else if(subject.startsWith('class:'))toast(on?`${m.name} mag nu ${label} bewaren. Verhuizen gaat onder Verplaatsen.`:`${m.name} bewaart geen ${label} meer.`);
+  else if(subject.startsWith('class:'))toast(on?`${m.name} mag nu ${label} bewaren.`+(subject==='class:catalogue'?' Verhuizen kies je direct eronder.':''):`${m.name} bewaart geen ${label} meer.`);
   else if(on)toast(`${m.name} maakt nu ${label}.`+(reserve?` Deze server springt in na ${delay(reserve.fallback_s||60)}.`:''));
   else toast(`${m.name} maakt geen ${label} meer.`);
   return true;

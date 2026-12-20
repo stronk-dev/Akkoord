@@ -677,6 +677,8 @@ export const JOURNEYS = c => {
       steps: [tap('#admBtn'), ...admTab('server')], goal: '#admDisks' }),
     J('adm-machines', 'admin', 'rare', 'desk', 'Link a machine', { moment: 'desk', home: 'Beheer → Machines',
       steps: [tap('#admBtn'), ...admTab('machines')], goal: '[data-machine-add]' }),
+    J('adm-storage', 'admin', 'once', 'desk', 'Keep recordings and photos only on the storage machine (one place: Opnames on its card)', { moment: 'desk', home: 'Beheer → Machines → the machine\'s card → Opnames',
+      steps: [tap('#admBtn'), ...admTab('machines')], goal: '#admMachineCards [data-machine=app] [data-row="class:recordings"] [data-why]' }),
     J('adm-failed-jobs', 'admin', 'rare', 'desk', 'See what failed on a machine and retry it (Taken, M13)', { moment: 'desk', home: 'Beheer → Machines → Taken',
       steps: [tap('#admBtn'), ...admTab('machines'), tap('#admRunList [data-view=failed]')], goal: '#admRunList[data-view=failed] [data-view=failed][aria-pressed=true]',
       trigger: { kind: 'Overzicht: Mislukte taken', path: '/beheer?tab=machines&focus=admRuns&jobs=failed' } }),

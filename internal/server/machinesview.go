@@ -70,6 +70,9 @@ type ovRow struct {
 	Fallback int64     `json:"fallback_s,omitempty"` // the kind's reserve delay
 	Rev      int64     `json:"rev,omitempty"`        // the kind's placement revision
 	Status   string    `json:"status,omitempty"`
+	Mode     string    `json:"mode,omitempty"`    // class:recordings held: none | copy | only | returning
+	Bands    int64     `json:"bands,omitempty"`   // bands with their own choice
+	Left     int64     `json:"left,omitempty"`    // objects still on the machine
 	Running  int64     `json:"running,omitempty"` // jobs of this kind running on this machine
 	Counts   *ovCounts `json:"counts,omitempty"`  // the kind's queue, all machines
 	P50      int64     `json:"p50_ms,omitempty"`
@@ -174,6 +177,9 @@ func (s *server) appCan(kind string) bool {
 }
 
 func (s *server) adminMachinesOverview(w http.ResponseWriter, r *http.Request) {
+	// A finished "Niet hier" shows at once on the open page (it polls),
+	// not only at the next minute's sweep.
+	s.returnSweep(r.Context())
 	ov, err := s.machinesOverview(r.Context())
 	if err != nil {
 		serverErr(w, err)
@@ -280,6 +286,15 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 			}
 		}
 		v.Rows = machineRows(m, o, ds, place, running, storage, s.originalsOnMachine(ctx), where)
+		if slices.Contains(ds, "class:recordings") {
+			mode, bands, left := s.recordingsMode(ctx)
+			for i := range v.Rows {
+				if v.Rows[i].Subject == "class:recordings" || v.Rows[i].Subject == "class:media" {
+					v.Rows[i].Mode, v.Rows[i].Bands, v.Rows[i].Left = mode, bands, left
+					v.Rows[i].Status = map[string]string{"none": "", "returning": "returning", "copy": "copy", "only": "original"}[mode]
+				}
+			}
+		}
 		if v.Status == "unreachable" || v.Status == "expired" || paused[m.ID] {
 			v.Consequences = consequences(m.ID, ds, place, duties, working)
 		}
@@ -369,7 +384,11 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 		}
 	}
 	machines := append(out, revoked...)
-	return map[string]any{"listener": listener, "listen": listen, "storage": storage, "summary": sum,
+	session := ""
+	if storage {
+		session = s.vault.session
+	}
+	return map[string]any{"listener": listener, "listen": listen, "storage": storage, "storage_session": session, "summary": sum,
 		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote}, nil
 }
 

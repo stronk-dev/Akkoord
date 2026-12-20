@@ -46,12 +46,15 @@ test('media and backups are Bewaren rows; the catalogue without datasets is off'
   assert.equal(cellText({mark: 'off', why: 'none'}), 'Uit');
   assert.equal(rowStatus({subject: 'class:backups', group: 'keep', held: true, can: true, status: 'sealed'}, false), 'versleuteld');
   assert.match(whyText('backups_elsewhere', 'class:backups', 'Deze server'), /Vink Back-ups aan op een machine/);
-  assert.match(whyText('media', 'class:media', 'Deze server'), /kopie van foto’s en video’s/);
+  assert.match(whyText('media', 'class:media', 'Deze server'), /gaan mee met Opnames/);
 });
 
-test('with a storage machine, Deze server’s originals follow Opslag van opnames', () => {
-  assert.match(whyText('storage_choice', 'class:recordings', 'Deze server'), /Volgt de keuze bij Opslag van opnames/);
-  assert.match(whyText('storage_choice', 'class:media', 'Deze server'), /gaan mee met de opnames/);
+test('with a storage machine, Deze server’s originals say where they are', () => {
+  assert.equal(whyText('storage_choice', 'class:recordings', 'Deze server'), 'Originelen staan hier.');
+  assert.match(whyText('storage_choice', 'class:media', 'Deze server'), /gaan ze mee met Opnames/);
+  assert.match(whyText('originals', 'class:recordings', 'Deze server'), /kies dat bij Opnames op de kaart/);
+  assert.match(whyText('storage_off', 'class:recordings', 'kelder'), /AKKOORD_MACHINES_LISTEN/);
+  assert.equal(rowStatus({subject: 'class:recordings', group: 'keep', held: true, can: true, status: 'returning'}, false), 'wordt teruggehaald');
   assert.match(whyText('on_machine', 'class:recordings', 'Deze server'), /alleen op de machine/i);
   assert.equal(cellText({mark: 'fixed', why: 'storage_choice'}), 'hier');
   assert.equal(cellText({mark: 'no', why: 'on_machine'}), 'op de machine');

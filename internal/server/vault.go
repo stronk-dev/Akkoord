@@ -286,16 +286,9 @@ func (s *server) adminRemoteOnly(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	cfg := v.cfg
-	cfg.AllowRemoteOnly = q.On
-	if err := vaultlink.WriteConfig(v.dir, cfg); err != nil {
+	if err := s.setRemoteOnly(r, q.On); err != nil {
 		serverErr(w, err)
 		return
-	}
-	v.cfg.AllowRemoteOnly = q.On // the only field that changes after start
-	s.st.SetMirrorOnly(!q.On)
-	if err := s.st.LogRemoteOnly(r.Context(), s.actor(r), q.On); err != nil {
-		slog.Error("logging remote-only switch", "err", err)
 	}
 	w.WriteHeader(204)
 }

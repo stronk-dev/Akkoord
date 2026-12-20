@@ -38,8 +38,9 @@ try {
   check(await p.ev(`const cs=[...document.querySelectorAll('#admMachineCards [data-machine]')];return cs.length===1&&cs[0].dataset.machine==='app'&&cs[0].hasAttribute('data-builtin')&&cs[0].querySelector('h4').textContent.includes('Deze server')&&cs[0].querySelector('.admpill').textContent==='Verbonden'`),
     'one card: Deze server, as a machine, connected');
   check(await p.ev(`return document.getElementById('admOverview').hidden`), 'no overview with one machine: the card says it all');
-  check(await p.ev(`const c=document.querySelector('${row('app', 'class:db')} input');return c.checked&&c.disabled&&document.querySelector('${row('app', 'class:db')} [data-why]').textContent.startsWith('Altijd hier')`),
-    'Bewaren: database and keys, locked, always here');
+  check(await p.ev(`return !document.querySelector('${row('app', 'class:db')} input')&&document.querySelector('${row('app', 'class:db')}').hasAttribute('data-fixed')&&document.querySelector('${row('app', 'class:db')} [data-why]').textContent.startsWith('Altijd hier')`),
+    'Bewaren: database and keys, always here, as a sentence without a control');
+  check(await p.ev(`return !document.querySelector('#admMachines input:disabled,#admMachines select:disabled,#admMachines button:disabled,#admMachines option:disabled')`), 'no disabled control anywhere on the machines page');
   const why = sub => p.ev(`return document.querySelector('${row('app', sub)} [data-why]')?.textContent||''`);
   check((await why('job:probe')).includes('altijd eerst hier binnenkomt') && (await why('job:mclean')).includes('locatiegegevens uit foto’s en video’s'),
     'the two kinds that stay here say once why', await p.ev(`return [...document.querySelectorAll('${card('app')} [data-why]')].map(e=>e.textContent)`));
@@ -47,7 +48,7 @@ try {
     !/Nu alleen hier/.test(document.querySelector('${card('app')}').textContent)`),
     'only Locatie weghalen and Duur en formaat lezen are fixed; video copies, preparation and timing can move',
     await p.ev(`return [...document.querySelectorAll('${card('app')} [data-fixed]')].map(r=>r.dataset.row)`));
-  check(await p.ev(`const c=document.querySelector('${row('app', 'job:parts')} input');return !c.checked&&c.disabled&&document.querySelector('${row('app', 'job:parts')} [data-why]').textContent.includes('geen Partijen-model')`),
+  check(await p.ev(`return !document.querySelector('${row('app', 'job:parts')} input')&&document.querySelector('${row('app', 'job:parts')} [data-why]').textContent.includes('geen Partijen-model')`),
     'Partijen: cannot, with the reason and who can');
   check(await p.ev(`return document.querySelectorAll('${card('app')} [data-why]').length===new Set([...document.querySelectorAll('${card('app')} [data-why]')].map(e=>e.closest('[data-row]').dataset.row)).size`), 'one reason per row');
   check(await p.ev(`const t=document.querySelector('${card('app')} [data-space]')?.textContent||'';return /^\\d+(,\\d)? (kB|MB|GB|TB) vrij op schijf/.test(t)&&!/[KMGT]iB/.test(document.getElementById('admMachines').textContent)`),
@@ -55,8 +56,8 @@ try {
   check(await p.ev(`return !document.querySelector('#admCompute,#admMirror,#admPlacement,#admLinked,#admThis,#admWhere,[data-where-rows]')&&
     !/Wat draait waar|Gekoppelde machines|Wat staat waar|Bewerkingen op machines|Opslag op een machine|terugval|Bewerkingsmachine|werker|Wacht op capaciteit|Eerste meting loopt/i.test(document.getElementById('admMachines').textContent)`),
     'the old role cards, Wat draait waar and Gekoppelde machines are gone');
-  check(await p.ev(`return !!document.querySelector('#admMove #admStorage [name=policy]')&&!!document.querySelector('#admMove #admCatWhere')&&!!document.querySelector('#admRuns #admRunList')`),
-    'copies and the catalogue move under Verplaatsen; the job list stays');
+  check(await p.ev(`return !!document.querySelector('#admMove #admStorage')&&!document.querySelector('#admMove [name=policy],#admMove #admCatWhere')&&!!document.querySelector('#admRuns #admRunList')`),
+    'Verplaatsen shows progress only, no choices; the job list stays');
   check(await p.until(`return [...document.querySelectorAll('#admRunList [data-view]')].map(b=>b.dataset.view).join()==='running,queued,failed,today'&&!!document.querySelector('${card('app')} [data-machine-jobs=app]')`),
     'Taken: four views, and Taken on Deze server\'s card');
   // The last holder of a kind cannot be unticked.
@@ -89,9 +90,11 @@ try {
     ['geen datasets aan','uit · kies een plek'].includes(document.querySelector('${row('app', 'class:catalogue')} [data-status]').textContent)`),
     'the overview: the catalogue on Deze server is Uit, pointing to the card row that says why', await p.ev(`return document.querySelector('#admOverview tr[data-subject=catalogue]')?.textContent.replace(/\\s+/g,' ')`));
   check(await p.ev(`const r=s=>document.querySelector('#admOverview tr[data-subject='+s+']');return !!r('media')&&!!r('backups')&&
-    !!document.querySelector('${row(kid, 'class:media')}')&&document.querySelector('${row(kid, 'class:media')} [data-duty]').disabled&&!!document.querySelector('${row(kid, 'class:backups')}')&&
-    !document.querySelector('${row('app', 'class:backups')} [data-duty]').checked`),
-    'Bewaren has photos and videos (with the recordings) and back-ups, on the cards and in the overview');
+    !document.querySelector('${row(kid, 'class:media')}')&&!!document.querySelector('${row(kid, 'class:recordings')}')&&!!document.querySelector('${row(kid, 'class:backups')}')&&
+    !document.querySelector('${row('app', 'class:backups')} [data-duty]')&&document.querySelector('${row('app', 'class:backups')}').textContent.includes('Niet hier')`),
+    'Bewaren has back-ups, and photos and videos in the overview; on kelder they are part of Opnames, on Deze server a sentence');
+  check(await p.ev(`return !document.querySelector('${row(kid, 'class:recordings')} input')&&document.querySelector('${row(kid, 'class:recordings')} [data-why]').textContent.includes('geen opslagmap')`),
+    'kelder without a store: Opnames says why, no control');
   check(await p.ev(`const fs=[...document.querySelectorAll('${card(kid)} fieldset')];return fs.length===2&&fs[1].getBoundingClientRect().top-fs[0].getBoundingClientRect().bottom>=10`), 'Maken sits apart from the last Bewaren row');
   await tapWhenThere(p, `${row(kid, 'job:peaks')} input`);
   check(await p.until(`return (document.getElementById('toast')?.textContent||'').includes('kelder maakt nu golfvormen. Deze server springt in na 1 min')`, 8000),
@@ -109,7 +112,7 @@ try {
   await p.ev(`const s=document.querySelector('${row('app', 'job:peaks')} select[data-reserve]');s.value='300';s.dispatchEvent(new Event('change'))`);
   check(await p.until(`return (await (await fetch('/api/admin/job-placement')).json()).kinds.find(k=>k.kind==='peaks').fallback_s===300`, 8000), 'the reserve delay is saved');
   // Unticking Deze server: no machine can take waveforms now, so it asks.
-  await p.until(`return !!document.querySelector('${row('app', 'job:peaks')} input:not([disabled])')`, 8000);
+  await p.until(`return !!document.querySelector('${row('app', 'job:peaks')} input')`, 8000);
   await tapWhenThere(p, `${row('app', 'job:peaks')} input`);
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Alleen op machines?')`, 8000), 'unticking Deze server while no machine can take it asks first');
   await p.click('.dlg[open] .pri');

@@ -3,7 +3,7 @@
 // GET /api/admin/machines/overview. Pure, so the sentences are tested.
 
 export interface OvRow { subject:string; group:'keep'|'make'; held:boolean; can:boolean; fixed?:boolean; with?:string; why?:string; reserve_s?:number; fallback_s?:number; rev?:number;
-  status?:string; running?:number; counts?:{queued:number;leased:number;failed:number}; p50_ms?:number; p50_hour_ms?:number }
+  status?:string; mode?:'none'|'copy'|'only'|'returning'; bands?:number; left?:number; running?:number; counts?:{queued:number;leased:number;failed:number}; p50_ms?:number; p50_hour_ms?:number }
 export interface OvFolder { class:string; disk_free:number; total?:number; ok:boolean; reason?:string }
 export interface OvConsequence { subject:string; code:'app_takes_over'|'other_machine'|'waits'|'copies_wait'|'online'|'backups_wait'; delay_s?:number; waiting?:number }
 export interface OvMachine { id:string; name:string; builtin:boolean; state:'active'|'revoked'; status:'connected'|'unreachable'|'expiring'|'expired'|'revoked';
@@ -13,7 +13,7 @@ export interface OvCell { mark:'does'|'reserve'|'can'|'fixed'|'off'|'no'; delay_
 export interface OvSubject { subject:string; group:'keep'|'make'; waiting?:number; cells:Record<string,OvCell> }
 export interface OvSummary { only_app:boolean; problems:{machine:string;name:string;code:'unreachable'|'expired'|'paused';since?:number;consequences:OvConsequence[]}[];
   waiting:OvSubject[]; does:{machine:string;name:string;subjects:string[]}[]; reserve:string[] }
-export interface Overview { listener:'on'|'off'|'failed'; listen:string[]; storage:boolean; summary:OvSummary; machines:OvMachine[]; subjects:OvSubject[];
+export interface Overview { listener:'on'|'off'|'failed'; listen:string[]; storage:boolean; storage_session?:string; summary:OvSummary; machines:OvMachine[]; subjects:OvSubject[];
   attention:{code:string;subject:string;n:number}[] }
 
 /** Overview rows (merged kinds), as titles. */
@@ -53,14 +53,14 @@ export function rowTitle(r:Pick<OvRow,'subject'>, builtin:boolean) {
 export function whyText(why:string|undefined, subject:string, name:string) {
   switch (why) {
     case 'always': return 'Altijd hier: hier draait Akkoord.';
-    case 'originals': return 'Altijd hier: de originelen blijven op deze server. Een machine kan een kopie bewaren.';
-    case 'media': return 'Altijd hier: de originelen blijven op deze server. Een machine met Kopie van opnames bewaart ook een kopie van foto’s en video’s zonder locatie.';
+    case 'originals': return 'Hier, tot een machine met een opslagmap de opnames bewaart: kies dat bij Opnames op de kaart van die machine.';
+    case 'media': return 'Hier. Foto’s en video’s zonder locatie gaan mee met Opnames op een machine.';
     case 'storage_choice': return subject==='class:media'
-      ? 'Volgt de keuze bij Opslag van opnames, onder Verplaatsen: foto’s en video’s zonder locatie gaan mee met de opnames.'
-      : 'Volgt de keuze bij Opslag van opnames, onder Verplaatsen: hier blijven, of alleen op de machine.';
-    case 'on_machine': return 'Staat alleen op de machine (Opslag van opnames, onder Verplaatsen). Hier blijft een cache voor afspelen.';
+      ? 'Staan hier; zonder locatie gaan ze mee met Opnames op de machine.'
+      : 'Originelen staan hier.';
+    case 'on_machine': return 'Staan alleen op de machine; hier blijft een cache voor afspelen.';
     case 'backups_elsewhere': return 'Niet hier: een back-up op dezelfde schijf helpt niet. Vink Back-ups aan op een machine, of maak ze buiten Akkoord (Server → Back-up).';
-    case 'move_below': return 'Verhuizen gaat onder Verplaatsen.';
+    case 'move_below': return 'Verhuizen kies je bij Catalogus op de kaart van de machine.';
     case 'upload': return 'Altijd hier: leest een nieuwe upload, die altijd eerst hier binnenkomt.';
     case 'location': return 'Altijd hier: haalt locatiegegevens uit foto’s en video’s voordat iets deze server verlaat.';
     case 'no_model': return 'Kan niet: geen Partijen-model op deze server. Een machine met een videokaart kan het.';
@@ -68,7 +68,7 @@ export function whyText(why:string|undefined, subject:string, name:string) {
     case 'no_folder': return subject==='class:catalogue'
       ? `Kan niet: ${name} heeft geen catalogusmap. Geef die bij het installeren (CATALOGUE=…).`
       : `Kan niet: ${name} heeft geen opslagmap. Geef die bij het installeren (STORE=…).`;
-    case 'storage_off': return 'Kan niet: opnames op een machine staan op deze server niet aan.';
+    case 'storage_off': return 'Kan nog niet: opnames op een machine staan op deze server niet aan. Zet AKKOORD_MACHINES_LISTEN in de deploy-instellingen en deploy opnieuw.';
     case 'not_offered': return `${name} biedt dit niet meer aan. Haal het vinkje weg.`;
   }
   return '';
@@ -81,7 +81,7 @@ export function delay(s:number) { return s<60?`${s} s`:`${Math.round(s/60)} min`
 export function rowStatus(r:OvRow, builtin:boolean) {
   const st:Record<string,string> = {
     original:'origineel', copy:'kopie', serves:builtin?'zoekt hier':'zoekt', moving:'verhuist naar een machine', building:'wordt gebouwd',
-    off:'uit · kies een plek', sealed:'versleuteld', elsewhere:'staat op een machine', none:'geen datasets aan', duty_only:'nog niet verhuisd',
+    off:'uit · kies een plek', returning:'wordt teruggehaald', sealed:'versleuteld', elsewhere:'staat op een machine', none:'geen datasets aan', duty_only:'nog niet verhuisd',
   };
   const out:string[] = [];
   if (r.status && st[r.status]) out.push(st[r.status]);
