@@ -4,6 +4,7 @@
 // after that everything of the band is deleted. One lid saying no ends the
 // proposal. Only lids see this section; the others see the band's bar
 // (badges.ts) and a line in their channel.
+import { t } from './i18n.ts';
 import { esc, api, toast, arm, bp, may } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -22,9 +23,9 @@ function what(c: Closure): string {
     : '<li><b>Gedeelde ruimtes</b> met andere bands: de band verlaat ze; wat jullie deelden verdwijnt, jullie berichten blijven onder je eigen naam, de ruimte blijft voor de anderen. Een liedje dat een andere band al kopieerde, blijft van hen.</li>';
   return `<details class="clWhat" id="closeWhat"><summary>Wat er gebeurt, en voor wie</summary>
     <ul class="small">
-      <li><b>Na 30 dagen wordt alles van de band gewist</b>: liedjes met al hun versies, setlijsten, de planner, opnames en takes (ook privé-opnames van leden), foto's en video's, Partijen, alle kanalen en berichten, de pot, de bandafspraken, de bandpagina en uitgaven. Ook de kopieën op de opslag van de beheerder. Dit kan daarna niet meer terug.</li>
+      <li><b>Na 30 dagen wordt alles van de band gewist</b>: liedjes met al hun versies, setlijsten, de planner, gedeelde opnames, takes, foto’s en video’s, Partijen, alle kanalen en berichten, de pot, de bandafspraken, de bandpagina en uitgaven. Ook de kopieën op de opslag van de beheerder. Dit kan daarna niet meer terug.</li>
       <li><b>Tot dan</b> is de band alleen-lezen. Iedereen kan nog lezen, afspelen en (leden) exporteren, en elk lid kan het terugdraaien. De beheerder van de server ook.</li>
-      <li><b>Leden en invallers</b>: de band verdwijnt uit hun lijst. Hun eigen gegevens (ook privé-opnames) downloaden ze zelf onder Ik → Instellingen → Je gegevens en hulp → Mijn gegevens downloaden. Wie in geen andere band speelt, blijft ingelogd met een lege thuis.</li>
+      <li><b>Leden en invallers</b>: de band verdwijnt uit hun lijst. ${esc(t('own.closed'))}</li>
       <li><b>Aanhang</b> volgt de band niet meer. Ze lezen het in het aanhangkanaal zodra alle leden akkoord zijn.</li>
       ${spaces}
       <li><b>Gesprekken</b> (1-op-1) en eigen berichten op een plein zijn van de persoon: iedereen houdt ze, ook wie in geen andere band speelt.</li>

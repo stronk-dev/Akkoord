@@ -232,7 +232,7 @@ ex-member (2.8), invaller looking for work (2.3).
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Opnames zonder band* |
 
 **Measured by.** `nob-join`, `nob-join-via-invite`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-koffie`, `nob-prikbord`,
-`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`,
+`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-farewell-recordings`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`,
 `lid-card-instrument`, `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
 `two-roles`, `two-busy-name`, `lid-agenda`, `lid-ics`, `oud-first` (2.8, `none`). `two-answer`
@@ -1674,9 +1674,9 @@ Rules in DESIGN §10.2b. In the app:
   the same list read-only, plus *Afscheidsmap openlaten*. *Afscheid nemen* /
   *Afronden* (armed) finishes it, and *Toch niet* / *Annuleren* drops it. An
   open departure shows at the top of Leden.
-- **Oud-lid.** Only Ik in the rail; every other link lands on *Afscheid*
-  (`/afscheid`): the date, the takeaway download, the afscheidsmap (own
-  recordings with a player, own photos) if open, the Bandafspraken and, of
+- **Oud-lid.** *Afscheid* (`/afscheid`) shows the date, a link to *Opnames
+  zonder band*, the takeaway download, the optional afscheidsmap (their uploads
+  that stayed with the band), the Bandafspraken and, of
   a resting band, *Band wekken voor een reünie* and the Kroniek. The member
   shows with an *Oud-lid* pill in Leden; ink layers they kept read "Partij
   van …" in the song's Lagen.
@@ -1711,7 +1711,7 @@ Rules in DESIGN §10.2b. In the app:
   *Niet opheffen*. During the 30 days: the date and *Opheffen terugdraaien*.
   Every tier sees the read-only bar with the date in words for their tier.
 
-## 4q2. Opnames en foto's zonder band (U36, ownership step 5, built 19 Dec 2026)
+## 4q2. Opnames en foto's zonder band (U36 and U37, ownership steps 5 and 6)
 
 DESIGN §9 *Without a band*. A recording or photo is the uploader's; the band is
 where it lives while it is shared there. Something that is yours and of no band
@@ -1751,8 +1751,10 @@ stay with the band.
    also in no band) with **Opname toevoegen**, the way to add one (J36).
 
 Taps from the start: 2 at 1440 (Ik, tile), 3 at 390 (avatar, Ik, list row), the player's play button being the act. Within the *rare* budget
-(6). Natural trigger: none yet; step 6 will tell the person on the Overdracht
-screen which rounds go with them, and that line will link here.
+(6). The Overdracht explains which rounds follow the musician and links here.
+Once they leave, *Vandaag → Afscheid → Opnames zonder band* takes them straight
+to the player (`nob-farewell-recordings`). This works with the farewell folder
+closed. The band sees no names or counts of the musician's unshared uploads.
 
 **Rules.** Nobody else sees, hears or counts them; no band list, search, share
 link, space or live event names them; band routes answer 404 even to the owner.

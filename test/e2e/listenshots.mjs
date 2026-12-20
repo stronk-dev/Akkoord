@@ -7,6 +7,13 @@ export const MAKE_WAV = `
   v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,data.byteLength,true);
   b.set(new Uint8Array(data.buffer),44);`;
 
+// A finished private recording, uploaded through the same endpoints as the app.
+export const uploadRound = (page, name) => page.ev(`${MAKE_WAV}
+    const headers={'X-Akkoord':'1','Content-Type':'application/json'};
+    const r=await (await fetch('/api/recordings',{method:'POST',headers,body:JSON.stringify({name:${JSON.stringify(name)},day:'2026-03-10',part:'avond',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    return await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers})).json()`);
+
 // Display the actual player in its originating overlay, including a narrow
 // phone and the tablet breakpoint. Preserve the rest of the walkthrough.
 export async function listenShots(p, name, selector) {

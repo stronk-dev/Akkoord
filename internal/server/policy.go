@@ -25,7 +25,6 @@ var policyTitles = map[string]string{
 	"cookies":    "Cookies en opslag",
 }
 
-
 // inactiveToken in a policy text shows the Lang niet gebruikt threshold
 // in months (store/inactive.go), so the privacy text follows the setting.
 const inactiveToken = "{{maanden}}"
@@ -52,7 +51,8 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 
 ## Wat we bewaren, waarom en hoe lang
 - **Je naam, foto, instrument en rollen in een band**: zodat de band ziet wie wie is. Grondslag: de overeenkomst (je bent lid van een band). Bewaard zolang je lid bent; na je vertrek blijft je naam bij wat je maakte.
-- **Liedjes, songteksten, berichten, opnames, foto's en video's**: het werk van de band. Grondslag: de overeenkomst. Bewaard zolang de band ze bewaart. Songteksten zijn nooit openbaar; een deellink toont alleen nonsens-lettergrepen in plaats van de tekst.
+- **Liedjes, songteksten, berichten en met de band gedeelde opnames, foto's en video's**: het werk van de band. Grondslag: de overeenkomst. Bewaard zolang de band ze bewaart. Songteksten zijn nooit openbaar; een deellink toont alleen nonsens-lettergrepen in plaats van de tekst.
+- **Eigen rondes, foto's en video's** die je nooit met de band deelde, blijven van jou. Na je vertrek of als de band is opgeheven, vind je ze onder Ik → Opnames zonder band. Alleen jij kunt ze dan bekijken of beluisteren. Ze verdwijnen als je ze zelf wist of als je account wordt verwijderd.
 - **Bewerkingen van opnames** (partijen, golfvorm, luisterkopie) kunnen op een tweede machine van de beheerder draaien, ook voor een privé-ronde. Die machine krijgt alleen het geluid, nooit namen, titels of wie het mag zien, en bewaart het niet langer dan de bewerking nodig heeft.
 - **Je beschikbaarheid in de planner**: om repetities en optredens te plannen. Grondslag: de overeenkomst.
 - **Inloggegevens**: een gebruikersnaam, een hash van je wachtwoord (argon2id, nooit het wachtwoord zelf), passkeys (alleen de publieke sleutel) en een hash van je herstelcode. Bewaard tot je ze weghaalt of je account verwijdert.
@@ -95,7 +95,7 @@ Het adres van een evenement zie je pas als je bent ingelogd en je hebt aangemeld
 ## Jouw rechten
 Je mag zien wat we van je hebben, het meenemen, laten verbeteren of laten verwijderen.
 - **Mijn gegevens downloaden** (Ik → Instellingen → Je gegevens en hulp) geeft je alles van jou in één zip.
-- **Account verwijderen** (Ik → Instellingen → Ingrijpend) haalt je inloggegevens, apparaten en sessies weg. Wat je voor de band maakte blijft bij de band, onder je naam.
+- **Account verwijderen** (Ik → Instellingen → Ingrijpend) wist je inloggegevens, apparaten, sessies, eigen opnames voor je Muzikantkaart en nooit met de band gedeelde eigen rondes, foto's en video's. Het werk van de band blijft bij de band, onder je naam of als Oud-lid.
 - Een lid kan de hele band exporteren (Band → Bandinstellingen).
 Ben je het niet eens met hoe we met je gegevens omgaan? Laat het de beheerder weten. Je mag ook een klacht indienen bij de Autoriteit Persoonsgegevens.`
 

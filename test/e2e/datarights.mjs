@@ -76,6 +76,7 @@ try {
   await A.click('#aDelete');
   check(await A.until(`return !!document.querySelector('#delDlg[open]')`), 'Account verwijderen: the dialog opens');
   check(await A.ev(`return !!document.querySelector('#delDlg a[href="/api/account/export"]')`), 'the dialog offers "Download je gegevens eerst"');
+  check(await A.ev(`const t=document.getElementById('delDlg').textContent;return t.includes('nooit met de band deelde') && t.includes('blijven bij de band')`), 'account deletion explains which recordings go and which ones stay');
   check(await A.ev(`return document.getElementById('delGo').disabled`), 'the button waits for the typed word');
   await A.type('#delWord', 'verwijder');
   check(await A.ev(`return document.getElementById('delGo').disabled`), 'a wrong word keeps it disabled');

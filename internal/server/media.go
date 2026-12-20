@@ -688,8 +688,10 @@ func (s *server) dropMedia(ctx context.Context, it store.Media) {
 
 // dropLocked is dropMedia for a caller that holds the item's lock.
 func (s *server) dropLocked(ctx context.Context, it store.Media) {
+	if err := s.st.DeleteMedia(ctx, it.Workspace, it.ID); err != nil {
+		return // It may already have moved to the owner's personal library.
+	}
 	s.jobs.forgetMedia(it.ID)
-	s.st.DeleteMedia(ctx, it.Workspace, it.ID)
 	s.media.RemoveItem(it.ID)
 }
 

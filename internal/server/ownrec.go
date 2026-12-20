@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -262,11 +263,22 @@ func (s *server) deleteOwnMedia(w http.ResponseWriter, r *http.Request) {
 // after store.DeleteAccount deleted their rows (recordings follow their
 // cleanup queue).
 func (s *server) dropOwnFiles(d store.Deleted) {
-	for _, id := range d.Media {
-		if s.media != nil {
+	s.removeDeletedMedia(s.jobs.ctx, d.Media)
+	s.sweepDeletedRecordings(s.jobs.ctx)
+}
+
+// A media id can have been reused since the delete committed. Check
+// under the same lock as upload before removing any files.
+func (s *server) removeDeletedMedia(ctx context.Context, ids []int64) {
+	if s.media == nil {
+		return
+	}
+	for _, id := range ids {
+		unlock := s.mediaLocks.lock(id)
+		if _, err := s.st.MediaByIDAny(ctx, id); errors.Is(err, store.ErrNotFound) {
 			s.jobs.forgetMedia(id)
 			s.media.RemoveItem(id)
 		}
+		unlock()
 	}
-	s.sweepDeletedRecordings(s.jobs.ctx)
 }

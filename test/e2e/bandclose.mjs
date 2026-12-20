@@ -65,7 +65,7 @@ try {
     await A.size(w, w === 390 ? 844 : 900);
     await settings(A);
     check(await A.until(`return document.getElementById('closeH')?.textContent==='Band opheffen'`), `${w}: Band → Instellingen → Ingrijpend has Band opheffen`);
-    check(await A.ev(`const t=document.getElementById('closeWhat').textContent;return t.includes('30 dagen')&&t.includes('Leden en invallers')&&t.includes('Aanhang')&&t.includes('Wolven en Vossen')&&t.includes('Gesprekken')`), `${w}: it says what happens to lids, invallers, aanhang, the shared space and Gesprekken`);
+    check(await A.ev(`const t=document.getElementById('closeWhat').textContent;return t.includes('30 dagen')&&t.includes('Opnames zonder band')&&t.includes('Leden en invallers')&&t.includes('Aanhang')&&t.includes('Wolven en Vossen')&&t.includes('Gesprekken')`), `${w}: it says what happens to lids, invallers, aanhang, the shared space and Gesprekken`);
     check(await A.ev(`return document.getElementById('closeGo').disabled&&document.getElementById('closeExported').textContent.includes('Nog niet')`), `${w}: proposing waits for the export`);
     await A.ev(`document.getElementById('closeWhat').open=true;document.getElementById('closeBox').scrollIntoView()`);
     check(await fits(A, w), `${w}: the section fits`);

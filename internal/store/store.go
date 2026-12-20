@@ -332,6 +332,9 @@ func (s *Store) removeMember(ctx context.Context, workspaceID, memberID int64, s
 	if err != nil {
 		return err
 	}
+	if err := detachOwnTx(ctx, tx, workspaceID, memberID); err != nil {
+		return err
+	}
 	// The person keeps their other bands; with none left, their devices are
 	// signed out, unless they left on their own (an empty home, ErrNoMembership).
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE ? AND account_id = ? AND NOT EXISTS (

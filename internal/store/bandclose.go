@@ -348,6 +348,7 @@ func (s *Store) DueClosures(ctx context.Context) ([]int64, error) {
 type Wiped struct {
 	Name    string
 	Members map[int64]int64
+	Media   []int64
 }
 
 // WipeBand deletes band ws for good, if its 30 days are over. Before the
@@ -357,7 +358,7 @@ type Wiped struct {
 // and anything still marked with the band in a Gesprek or on a plein (a
 // Gesprek and a person's own plein posts have none since 0116). Posts as
 // the band and cards (band material) go with the band. The caller removes
-// the media files first and runs the recording and part sweeps after.
+// only the files of the deleted rows, after commit.
 func (s *Store) WipeBand(ctx context.Context, ws int64) (Wiped, error) {
 	w := Wiped{Members: map[int64]int64{}}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -378,6 +379,15 @@ func (s *Store) WipeBand(ctx context.Context, ws int64) (Wiped, error) {
 			w.Members[id] = acct
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if err := detachOwnTx(ctx, tx, ws, 0); err != nil {
+			return err
+		}
+		if w.Media, err = deleteMediaTx(ctx, tx, `workspace_id=?`, ws); err != nil {
+			return err
+		}
 		for _, q := range []string{
 			// Words outside the band stay without it (the member row goes, the
 			// author's account and name stay on the message).
@@ -403,10 +413,4 @@ func (s *Store) WipeBand(ctx context.Context, ws int64) (Wiped, error) {
 		return s.logTx(ctx, tx, Actor{Name: "Akkoord"}, "band_closed", fmt.Sprintf("%s (band %d)", w.Name, ws), "alle leden waren akkoord; na 30 dagen gewist")
 	})
 	return w, err
-}
-
-// AllBandMedia: every photo and video of band ws, private and unfinished
-// ones included (for WipeBand).
-func (s *Store) AllBandMedia(ctx context.Context, ws int64) ([]Media, error) {
-	return s.mediaWhere(ctx, `m.workspace_id = ?`, ws)
 }

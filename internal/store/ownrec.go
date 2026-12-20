@@ -145,28 +145,100 @@ func (s *Store) OwnTotals(ctx context.Context, acct int64) (o OwnSummary, err er
 	return
 }
 
-// dropOwnTx deletes acct's recordings and media without a band (account
-// deletion: no band keeps them, U32 §3 route C) and returns the media ids
-// whose files the caller removes. Recording files follow the
-// recording_deleted trigger's cleanup queue.
+// ChangeAudience snapshots every share in recording_revisions in the
+// same transaction. Withdrawing clears shared_at but keeps that history.
+// A published cut belongs to the band. Its private source can still go
+// with its owner, just as when the uploader deletes that source.
+const neverSharedRound = `visibility='private' AND shared_at IS NULL
+ AND kind IN ('session','home') AND parent_id IS NULL AND sample IS NULL
+ AND source_id IS NULL AND source_rev=0
+ AND NOT EXISTS (SELECT 1 FROM recording_revisions h WHERE h.recording_id=recordings.id AND h.band=1)`
+
+// detachOwnTx moves finished private originals out of a band. A zero
+// member means everyone (at final closure). Reuse the same IDs throughout
+// the transaction, including after clearing the band and member columns.
+// No audio or photo needs moving. Stored copies keep their object keys.
+func detachOwnTx(ctx context.Context, tx *sql.Tx, ws, member int64) error {
+	const scope = `workspace_id=?1 AND owner_account IS NOT NULL AND (?2=0 OR owner_account=(
+		SELECT account_id FROM members WHERE id=?2 AND workspace_id=?1))`
+	const ids = ` IN (SELECT value FROM json_each(?1))`
+	var recs, media string
+	if err := tx.QueryRowContext(ctx, `SELECT json_group_array(id) FROM recordings WHERE `+scope+` AND state!='uploading' AND `+neverSharedRound, ws, member).Scan(&recs); err != nil {
+		return err
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT json_group_array(id) FROM media WHERE `+scope+` AND shared_at IS NULL AND state='ready'`, ws, member).Scan(&media); err != nil {
+		return err
+	}
+	if recs != "[]" {
+		for _, q := range []string{
+			// End helper access and band work. Published cuts survive, with
+			// their own audio but no route back to the original.
+			`DELETE FROM recording_helpers WHERE recording_id` + ids,
+			`DELETE FROM recordings WHERE parent_id` + ids,
+			`UPDATE recordings SET source_id=NULL WHERE source_id` + ids,
+			`UPDATE recordings SET continuation_of=NULL WHERE continuation_of` + ids,
+			`UPDATE publish_batches SET source_id=NULL WHERE source_id` + ids,
+			`UPDATE capture_requests SET recording_id=NULL WHERE recording_id` + ids,
+			`DELETE FROM jobs WHERE recording_id` + ids,
+			`DELETE FROM recording_parts WHERE recording_id` + ids,
+			`DELETE FROM part_requests WHERE recording_id` + ids,
+			`DELETE FROM song_alignment_proposals WHERE recording_id` + ids,
+			`DELETE FROM song_alignment_revisions WHERE recording_id` + ids,
+			`DELETE FROM recording_takes WHERE recording_id` + ids,
+			`DELETE FROM song_refs WHERE recording_id` + ids,
+			`DELETE FROM lesson_brief_takes WHERE recording_id` + ids,
+			`UPDATE recording_copies SET workspace_id=0 WHERE recording_id` + ids + ` OR retired_id` + ids,
+			// Migration 0127 checks that no band anchors remain. Keep
+			// chapter names and timing, including the original order.
+			`UPDATE recordings SET workspace_id=NULL, uploaded_by=NULL, song_id=NULL, version_id=NULL,
+				event_id=NULL, setlist_id=NULL, batch_id=NULL, for_aanhang=0, stem_group=NULL, continuation_of=NULL,
+				chapters_json=(SELECT json_group_array(json_remove(j.value,'$.song','$.version','$.item')) FROM json_each(chapters_json) j)
+				WHERE id` + ids,
+			`DELETE FROM alignment_pending WHERE recording_id` + ids,
+		} {
+			if _, err := tx.ExecContext(ctx, q, recs); err != nil {
+				return err
+			}
+		}
+	}
+	if media != "[]" {
+		for _, q := range []string{
+			`DELETE FROM jobs WHERE media_id` + ids,
+			`UPDATE media_copies SET workspace_id=0 WHERE media_id` + ids + ` OR retired_id` + ids,
+			`UPDATE media SET workspace_id=NULL, uploader_id=NULL, event_id=0 WHERE id` + ids,
+		} {
+			if _, err := tx.ExecContext(ctx, q, media); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// dropOwnTx deletes personal files with the account, including unshared
+// uploads still in a band (unfinished, or from a previous membership).
+// Recording files follow the recording_deleted trigger's cleanup queue.
 func dropOwnTx(ctx context.Context, tx *sql.Tx, acct int64) ([]int64, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM media WHERE workspace_id IS NULL AND owner_account = ?`, acct)
+	if _, err := tx.ExecContext(ctx, `DELETE FROM recordings WHERE owner_account=? AND (workspace_id IS NULL OR (`+neverSharedRound+`))`, acct); err != nil {
+		return nil, err
+	}
+	return deleteMediaTx(ctx, tx, `owner_account=? AND shared_at IS NULL`, acct)
+}
+
+// Only remove local files after the transaction actually commits.
+func deleteMediaTx(ctx context.Context, tx *sql.Tx, where string, id int64) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, `DELETE FROM media WHERE `+where+` RETURNING id`, id)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	var ids []int64
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		ids = append(ids, id)
 	}
-	rows.Close()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM media WHERE workspace_id IS NULL AND owner_account = ?`, acct); err != nil {
-		return nil, err
-	}
-	_, err = tx.ExecContext(ctx, `DELETE FROM recordings WHERE workspace_id IS NULL AND owner_account = ?`, acct)
-	return ids, err
+	return ids, rows.Err()
 }

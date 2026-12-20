@@ -338,3 +338,63 @@ func TestBandlessRecordingInvariants(t *testing.T) {
 		t.Fatal("a recording without a band went with a band")
 	}
 }
+
+func TestLeaveKeepsOnlyNeverSharedFiles(t *testing.T) {
+	ts, st, _ := setupMedia(t, 1<<22, 1<<30)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	anna := joined(t, ts, st, ws, "Anna")
+	bas := joined(t, ts, st, ws, "Bas")
+	private := uploadRec(t, anna, "Solo", false)
+	photo := upload(t, anna, "n2026-11-01__0", "eigen", photoJPEG(t, 90, 60, 1), nil)
+	withdrawn := uploadRec(t, anna, "Eerder gedeeld", true)
+	if err := st.ShareRecording(ctx, ws, withdrawn, false); err != nil {
+		t.Fatal(err)
+	}
+	other := uploadRec(t, bas, "Van Bas", false)
+	// The rendered take has its own audio and stays with the band.
+	cut := uploadRec(t, anna, "Gedeelde take", true)
+	if _, err := st.DB.Exec(`UPDATE recordings SET source_id=?,source_rev=1 WHERE id=?`, private, cut); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec(`INSERT INTO recording_copies(object_key,workspace_id,recording_id,target,digest) VALUES('fixture',?,?,'fixture','')`, ws, private); err != nil {
+		t.Fatal(err)
+	}
+	setTierDB(t, st, anna, store.TierAanhang)
+	want(t, anna.do("POST", "/api/band/leave", nil, nil), 200)
+	var mine ownList
+	want(t, anna.do("GET", "/api/me/recordings", nil, &mine), 200)
+	if len(mine.Recordings) != 1 || mine.Recordings[0].ID != private || len(mine.Media) != 1 || mine.Media[0].ID != photo.ID {
+		t.Fatalf("personal library after leaving: %+v", mine)
+	}
+	want(t, anna.do("GET", mine.Media[0].File, nil, nil), 200)
+	want(t, bas.do("GET", "/api/recordings/"+itoa(cut)+"/audio", nil, nil), 200)
+	want(t, bas.do("GET", "/api/recordings/"+itoa(withdrawn)+"/audio", nil, nil), 404)
+	var n int
+	if err := st.DB.QueryRow(`SELECT count(*) FROM recordings WHERE workspace_id=? AND id IN (?,?,?) AND source_id IS NULL`, ws, cut, withdrawn, other).Scan(&n); err != nil || n != 3 {
+		t.Fatalf("band recordings = %d, %v", n, err)
+	}
+	if err := st.DB.QueryRow(`SELECT workspace_id FROM recording_copies WHERE recording_id=?`, private).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("copy band = %d, %v", n, err)
+	}
+}
+
+func TestDeleteAccountUnsharedFiles(t *testing.T) {
+	ts, st, _ := setupMedia(t, 1<<22, 1<<30)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	anna := joined(t, ts, st, ws, "Anna")
+	bas := joined(t, ts, st, ws, "Bas")
+	private := uploadRec(t, anna, "Solo", false)
+	shared := uploadRec(t, anna, "Repetitie", true)
+	tray := upload(t, anna, "n2026-11-01__0", "eigen", photoJPEG(t, 90, 60, 1), nil)
+	photo := upload(t, anna, "n2026-11-01__0", "groep", photoJPEG(t, 80, 60, 1), nil)
+	want(t, anna.do("POST", "/api/media/share", map[string]any{"ids": []int64{photo.ID}}, nil), 200)
+	want(t, anna.do("POST", "/api/account/delete", map[string]any{"confirm": "verwijderen"}, nil), 200)
+	var n int
+	if err := st.DB.QueryRow(`SELECT (SELECT count(*) FROM recordings WHERE id=?)+(SELECT count(*) FROM media WHERE id=?)`, private, tray.ID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("private files after deleting account: %d, %v", n, err)
+	}
+	want(t, bas.do("GET", "/api/recordings/"+itoa(shared)+"/audio", nil, nil), 200)
+	want(t, bas.do("GET", "/api/media/"+itoa(photo.ID)+"/file?v=o", nil, nil), 200)
+}

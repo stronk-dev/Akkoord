@@ -429,6 +429,9 @@ func (s *Store) finishTx(ctx context.Context, tx *sql.Tx, ws, id, member int64, 
 	if _, err := tx.ExecContext(ctx, `UPDATE members SET tier = ? WHERE id = ?`, TierOudLid, member); err != nil {
 		return err
 	}
+	if err := detachOwnTx(ctx, tx, ws, member); err != nil {
+		return err
+	}
 	_, err = tx.ExecContext(ctx, `DELETE FROM tier_requests WHERE member_id = ?`, member)
 	return err
 }

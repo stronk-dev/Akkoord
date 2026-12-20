@@ -73,7 +73,14 @@ func TestOverdrachtAndOudLid(t *testing.T) {
 		want(t, sa.do("PUT", "/api/ink/"+itoa(song)+"/"+itoa(sid), map[string]any{"base": 0, "strokes": []any{inkStrokeOf("s" + itoa(int64(i)))}}, nil), 200)
 	}
 	want(t, b.do("PUT", "/api/ink/"+itoa(give)+"/0", map[string]any{"base": 0, "strokes": []any{inkStrokeOf("band")}}, nil), 200)
-	own := uploadRec(t, sa, "Sanne thuis", false)
+	own := uploadRec(t, sa, "Sanne repetitie", true)
+	private := uploadRec(t, sa, "Thuis", false)
+	if _, err := st.DB.Exec(`UPDATE recordings SET song_id=?, chapters_json='[{"id":"a","title":"Refrein","song":1,"version":2,"item":3}]' WHERE id=?`, keep, private); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec(`INSERT INTO recording_helpers VALUES(?,?,1)`, private, meID(b)); err != nil {
+		t.Fatal(err)
+	}
 	other := uploadRec(t, b, "Bas repetitie", true)
 
 	// Only a lid starts it for someone else; an invaller or aanhang cannot.
@@ -144,7 +151,21 @@ func TestOverdrachtAndOudLid(t *testing.T) {
 	want(t, sa.do("PUT", "/api/ink/"+itoa(keep)+"/"+itoa(sid), map[string]any{"base": 1, "strokes": []any{}}, nil), 403)
 	want(t, sa.do("GET", "/api/kroniek", nil, nil), 403) // only while the band rests
 	want(t, sa.do("GET", "/api/afspraken", nil, nil), 200)
-	// The afscheidsmap: closed, so not even their own recording.
+	// The private round follows its owner, independently of the farewell
+	// folder. Neither the old band nor a helper has access.
+	var mine ownList
+	want(t, sa.do("GET", "/api/me/recordings", nil, &mine), 200)
+	if len(mine.Recordings) != 1 || mine.Recordings[0].ID != private {
+		t.Fatalf("personal library = %+v", mine)
+	}
+	want(t, sa.do("GET", mine.Recordings[0].Audio, nil, nil), 200)
+	want(t, b.do("GET", mine.Recordings[0].Audio, nil, nil), 404)
+	want(t, b.do("GET", "/api/recordings/"+itoa(private)+"/audio", nil, nil), 404)
+	var chapters string
+	if err := st.DB.QueryRow(`SELECT chapters_json FROM recordings WHERE id=? AND workspace_id IS NULL AND uploaded_by IS NULL AND song_id IS NULL`, private).Scan(&chapters); err != nil || chapters != `[{"id":"a","title":"Refrein"}]` {
+		t.Fatalf("chapters = %s, %v", chapters, err)
+	}
+	// The afscheidsmap is closed even for the owner's shared recording.
 	var f store.Farewell
 	want(t, sa.do("GET", "/api/afscheid", nil, &f), 200)
 	if f.Open || len(f.Recordings) != 0 {

@@ -251,8 +251,14 @@ func (s *Store) ShareMedia(ctx context.Context, ws, uploader int64, ids []int64)
 
 // DeleteMedia removes a row.
 func (s *Store) DeleteMedia(ctx context.Context, ws, id int64) error {
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM media WHERE workspace_id = ? AND id = ?`, ws, id)
-	return err
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM media WHERE workspace_id = ? AND id = ?`, ws, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // BandMediaBytes is what the band's media take on disk (quota).

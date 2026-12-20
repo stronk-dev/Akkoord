@@ -50,7 +50,7 @@ func closeClock(t *testing.T) (*server, *store.Store, string, string, func(d tim
 // Band opheffen (U16): every lid agrees after the band export; one lid says
 // no and it is off; the 30 days are read-only and a lid or the admin undoes
 // them; afterwards nothing of the band is left: no row that points at it or
-// its members, no recording or media file. A member's own 1-on-1 messages
+// its members, no shared recording or media file. A member's own 1-on-1 messages
 // move to their other band; the shared space stays for the other band.
 func TestBandClose(t *testing.T) {
 	srv, st, recDir, mediaDir, later, ts := closeClock(t)
@@ -72,6 +72,8 @@ func TestBandClose(t *testing.T) {
 	rec := uploadRec(t, a, "Repetitie", true)
 	priv := uploadRec(t, iv, "Privé van Ivo", false)
 	ph := upload(t, a, "n2026-12-12__0", "foto1", photoJPEG(t, 40, 30, 1), nil)
+	sharedPhoto := upload(t, a, "n2026-12-12__0", "foto2", photoJPEG(t, 60, 30, 1), nil)
+	want(t, a.do("POST", "/api/media/share", map[string]any{"ids": []int64{sharedPhoto.ID}}, nil), 200)
 	if rec == 0 || priv == 0 || ph.ID == 0 || song == 0 {
 		t.Fatal("setup")
 	}
@@ -235,18 +237,38 @@ func TestBandClose(t *testing.T) {
 		t.Fatal("wiped before the 30 days")
 	}
 	later(2 * 24 * time.Hour)
+	// An interrupted closure rolls back the transfers and keeps all files.
+	files := countFiles(t, mediaDir)
+	exec(`CREATE TRIGGER stop_wipe BEFORE DELETE ON workspaces BEGIN SELECT RAISE(ABORT,'fixture'); END`)
+	if err := srv.wipeBand(ctx, ws); err == nil {
+		t.Fatal("closure unexpectedly succeeded")
+	}
+	exec(`DROP TRIGGER stop_wipe`)
+	if _, err := st.MediaByID(ctx, ws, ph.ID); err != nil || countFiles(t, mediaDir) != files {
+		t.Fatalf("closure was not atomic: %v", err)
+	}
 	srv.runCloseSweep(ctx)
 
 	// No row points at the band or at its members.
 	if left := bandLeftovers(t, st.DB, ws, members); len(left) > 0 {
 		t.Fatalf("rows left after the wipe: %v", left)
 	}
-	// No file of its recordings or photos.
-	if n := countFiles(t, recDir); n != 0 {
+	// Their unshared originals are still playable, each by its owner alone.
+	var photos, rounds ownList
+	want(t, a.do("GET", "/api/me/recordings", nil, &photos), 200)
+	want(t, iv.do("GET", "/api/me/recordings", nil, &rounds), 200)
+	if len(photos.Media) != 1 || photos.Media[0].ID != ph.ID || len(photos.Recordings) != 0 || len(rounds.Media) != 0 || len(rounds.Recordings) != 1 || rounds.Recordings[0].ID != priv {
+		t.Fatalf("personal files = %+v / %+v", photos, rounds)
+	}
+	want(t, a.do("GET", photos.Media[0].File, nil, nil), 200)
+	want(t, iv.do("GET", photos.Media[0].File, nil, nil), 404)
+	want(t, iv.do("GET", rounds.Recordings[0].Audio, nil, nil), 200)
+	want(t, a.do("GET", rounds.Recordings[0].Audio, nil, nil), 404)
+	if n := countFiles(t, recDir); n != 1 {
 		t.Fatalf("recording files left: %d", n)
 	}
-	if n := countFiles(t, mediaDir); n != 0 {
-		t.Fatalf("media files left: %d", n)
+	if n := countFiles(t, mediaDir); n == 0 {
+		t.Fatal("lost tray files")
 	}
 	// The admin log says so.
 	var logged int
