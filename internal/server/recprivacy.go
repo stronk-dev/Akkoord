@@ -80,6 +80,9 @@ func (s *server) shareRecording(w http.ResponseWriter, r *http.Request) {
 	case rec.State == "uploading":
 		writeErr(w, http.StatusConflict, "upload not complete")
 		return
+	case *q.Band && rec.Origin == store.OriginLes:
+		writeErr(w, http.StatusBadRequest, "a lesson stays personal")
+		return
 	}
 	before := s.audienceOf(r.Context(), m.Workspace.ID, rec)
 	var rev int64

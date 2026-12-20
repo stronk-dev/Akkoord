@@ -101,14 +101,16 @@ try {
   // ---------- the other kinds use the same page ----------
   for (const [url, title, back] of [
     ['/b/wolven/overleg/987654', 'Dit gesprek kun je niet openen', '/overleg'],
-    ['/b/wolven/repetitie/987654', 'Deze repetitie kun je niet openen', '/planner'],
     ['/b/wolven/planner?event=987654', 'Deze afspraak kun je niet openen', '/planner'],
-    ['/b/wolven/opnames/sessie/987654', 'Deze sessie kun je niet openen', '/sessies'],
+    ['/b/wolven/opnames/sessie/987654', 'Deze avond kun je niet openen', '/agenda/geweest'],
   ]) {
     await A.go(url);
     g = await gone(A);
     check(g && g.title === title && g.back === back, `gone: ${url.replace('/b/wolven', '')}`, g);
   }
+  // K27 (20 Dec): /repetitie/{id} is the date page, which says so itself.
+  await A.go('/b/wolven/repetitie/987654');
+  check(await A.until(`return location.pathname.endsWith('/afspraak/987654')&&document.getElementById('vAfspraak')?.textContent.includes('bestaat niet')`), 'gone: /repetitie/987654 opens the date page, which says it does not exist');
 
   // ---------- old links without a band ----------
   await A.go('/b/wolven/vandaag'); // the band this device used last

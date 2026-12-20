@@ -3,7 +3,7 @@
 import { addMonths, monthGrid } from './quorum.ts';
 
 export interface Head { id: number; rev: number; parent?: number; old?: boolean; ink?: string; timing?: number }
-export interface PEvent { id: number; day: string; kind: 'repetitie' | 'optreden'; state?: string; start?: string; setlist?: number }
+export interface PEvent { id: number; day: string; kind: 'repetitie' | 'optreden' | 'studio'; state?: string; start?: string; setlist?: number }
 export interface PSet { id: number; date?: string; items: { song?: number; version?: number; break?: boolean }[] }
 
 /** One kept event, as remembered on the device (ids and days only: no names, no lyrics). */
@@ -59,7 +59,7 @@ export function keepPaths(k: Keep, extra: number[] = []): Set<string> {
   for (const m of k.months) out.add(plannerPath(m));
   for (const id of k.sets) { out.add(`/api/setlists/${id}`); out.add(`/api/songroles?set=${id}`) }
   for (const e of k.events) out.add(`/api/songroles?event=${e.id}`);
-  for (const e of k.events) if (e.kind === 'repetitie') out.add(`/api/agenda/${e.id}`);
+  for (const e of k.events) if (e.kind === 'repetitie' || e.kind === 'studio') out.add(`/api/agenda/${e.id}`);
   for (const id of k.songs) for (const p of songPaths(id)) out.add(p);
   for (const id of extra) out.add(`/api/songs/${id}`);
   for (const id of [...k.songs,...extra]) out.add(`/api/songs/${id}/alignments`);
@@ -75,7 +75,7 @@ export function needsOfSet(id: number, set: PSet | undefined): string[] {
   return ['/api/songs', '/api/setlists', `/api/setlists/${id}`, ...(set ? [...new Set(set.items.flatMap(it => it.song ? [...songPaths(it.song), ...(it.version ? [`/api/songs/${it.version}`] : [])] : []))] : [])];
 }
 export function needsOfEvent(e: KeptEvent, sets: PSet[]): string[] {
-  return [plannerPath(e.day.slice(0, 7)), ...(e.kind === 'repetitie' ? [`/api/agenda/${e.id}`] : []), ...(e.set ? needsOfSet(e.set, sets.find(s => s.id === e.set)) : [])];
+  return [plannerPath(e.day.slice(0, 7)), ...(e.kind === 'repetitie' || e.kind === 'studio' ? [`/api/agenda/${e.id}`] : []), ...(e.set ? needsOfSet(e.set, sets.find(s => s.id === e.set)) : [])];
 }
 
 /** How many of the needed paths are missing, and how many of those are songs. */

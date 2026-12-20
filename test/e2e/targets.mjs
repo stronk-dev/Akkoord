@@ -106,7 +106,7 @@ async function run() {
     ['Oefenen', '/oefenen', `return !!document.getElementById('prGrips')`],
     ['Agenda', '/agenda', `return document.getElementById('vAgenda').classList.contains('active')&&!!document.querySelector('#agList')`],
     ['Overleg', '/overleg', `return !!document.querySelector('#tConv li[data-c], #vTalk .tkside .tch')`],
-    ['Opnames', '/opnames', `return !!document.querySelector('#rList .rl-sh, #rList li')`],
+    ['Opnames', '/opnames', `return !!document.querySelector('#rList .rl-sh, #rList li, #rList .rs-row, #rList .rl-empty')`],
     ['Take', `/opnames/${take}`, `return document.getElementById('vRec')?.classList.contains('active')&&!!document.querySelector('#vRec button')`],
     ['Band', '/band', `return document.getElementById('vBand')?.classList.contains('active')&&!!document.querySelector('#vBand button, #vBand a')`],
     ['Ik', '/ik', `return document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#vIk button, #vIk a')`],

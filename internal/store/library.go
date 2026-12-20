@@ -101,6 +101,8 @@ type LibRow struct {
 	StemGroup  string  `json:"stem_group,omitempty"`
 	StemLabel  string  `json:"stem_label,omitempty"`
 	OwnWork    bool    `json:"own_work,omitempty"`
+	Origin     string  `json:"origin"`           // where it comes from (migration 0131, Origins)
+	Master     bool    `json:"master,omitempty"` // the band's master for a release
 	Sample     bool    `json:"sample,omitempty"` // Voorbeeld (migration 0045)
 	Work       string  `json:"work,omitempty"`   // busy: the server still processes the original; failed: a step failed (uploader and helpers only)
 	Thumb      []int   `json:"thumb,omitempty"`  // a take's or loose recording's waveform thumbnail (ThumbOf), filled by the handler
@@ -423,7 +425,7 @@ func libRow(r Recording, unread, mine, arch bool, gk string) LibRow {
 		Event: r.Event, EventKind: r.EventKind, Setlist: r.Setlist, SetName: r.SetName, Duration: r.Duration, Uploader: r.Uploader,
 		UploadedBy: r.UploadedBy, Take: r.Take, Batch: r.Batch, Kept: r.Kept, Faved: r.Faved, MyFav: mine, Reference: r.Reference,
 		Archived: arch, Unread: unread, Visibility: r.Visibility, State: r.State, Helpers: r.Helpers, Chapters: n, Size: r.Size,
-		Received: r.Received, Group: gk, Kind: r.Kind, StemGroup: r.StemGroup, StemLabel: r.StemLabel, OwnWork: r.OwnWork, Sample: r.Sample}
+		Received: r.Received, Group: gk, Kind: r.Kind, StemGroup: r.StemGroup, StemLabel: r.StemLabel, OwnWork: r.OwnWork, Origin: r.Origin, Master: r.Master, Sample: r.Sample}
 }
 
 // libGroups describes the groups keys (all rows of each under the filter,

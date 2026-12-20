@@ -375,7 +375,7 @@ try {
   check(await A.until(`return !!document.querySelector(${JSON.stringify(cell + ' .avs img.av')})`), 'avatar: planner cell shows who can',
     await A.ev(`return document.querySelector(${JSON.stringify(cell)})?.innerHTML.slice(0,400)`));
   // One button confirms the whole schedule, any time.
-  check(await A.ev(`return document.querySelector('#plHead [data-a=confirmAll]')?.textContent.includes('Mijn rooster bevestigen')&&document.getElementById('plConfAt').textContent.includes('nog nooit')`), 'planner: confirm button always there');
+  check(await A.ev(`return document.querySelector('#plHead [data-a=confirmAll]')?.textContent.includes('Alles klopt nog')&&document.getElementById('plConfAt').textContent.includes('nog nooit')`), 'planner: confirm button always there');
   await A.ev(`document.querySelector('.plrolesd').open=true`); // folded by default (U80)
   await A.click('#plHead [data-a=confirmAll]');
   check(await A.until(`return document.getElementById('plConfAt')?.textContent.includes('laatst bevestigd')`), 'planner: shows when last confirmed', await A.ev(`return document.getElementById('plConfAt')?.textContent`));

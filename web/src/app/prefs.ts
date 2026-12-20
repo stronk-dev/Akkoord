@@ -13,6 +13,15 @@ let state: SyncState = load<SyncState>(LS_SYNC, fresh());
 let busy = false, again = false, timer = 0;
 const listeners: Array<() => void> = [];
 
+let pulled: () => void = () => {};
+const firstPull = new Promise<void>(r => { pulled = r });
+/** Resolves once this login's settings came from the server at least once (at
+ *  once when this device synced before or nobody is signed in; at most ms):
+ *  a page that opens from a remembered choice (Scene, J42) waits for it on a new device. */
+export function settingsReady(ms = 1500): Promise<void> {
+  if (!app.me || (state.base !== null && state.member === (app.me.account ?? app.me.id))) return Promise.resolve();
+  return Promise.race([firstPull, new Promise<void>(r => setTimeout(r, ms))]);
+}
 const keep = (s: SyncState) => { state = s; store(LS_SYNC, s); for (const f of listeners) f() };
 const snapshot = (): Doc => JSON.parse(JSON.stringify(account));
 
@@ -39,7 +48,7 @@ export async function pull() {
     const r = await api<Remote>('GET', '/api/me/settings', undefined, true);
     if (!r.ok || !mine()) return;
     await apply(r.j);
-  } finally { busy = false; if (again) { again = false; pull() } }
+  } finally { busy = false; pulled(); if (again) { again = false; pull() } }
 }
 
 async function apply(theirs: Remote, tries = 3) {

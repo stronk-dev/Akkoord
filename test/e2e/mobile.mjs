@@ -59,7 +59,7 @@ Object.assign(routes,{
   fullSource:[listen,'#rMain [data-a=more]','#rMain [data-a=share]'],
   helpers:[listen,'#rMain [data-a=more]','#rMain [data-a=helpers]','@.rmore'],
   exportAudio:[listen,'#rMain [data-a=more]','#rMain [data-a=export]','@#rExport'],
-  publish:[studio,'#rePub'], library:['/opnames','@#rList'], libraryFilters:['/opnames','#rlFiltBtn'],
+  publish:[studio,'#rePub'], library:['/opnames','@#rList'], libraryFilters:['/agenda/geweest','#snToggle'],
   chapters:[studio,'@#reSide .re-segs'], comments:[listen,'@#rCms','#rCms [data-a=cmnew]','@#rCms'],
   studioMore:[studio,'.re-more'], studioHelp:[studio,'[data-e=help]'],
   studioTimeline:[studio,'@#reMain'], studioSide:[studio,'@#reSide'],

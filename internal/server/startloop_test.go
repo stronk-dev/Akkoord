@@ -290,6 +290,21 @@ func TestStartLoopRoutes(t *testing.T) {
 	}
 }
 
+// A band that never records: Terugluisteren opens its last evening and Geweest, never "Nog geen opnames" (K27).
+func TestLoopTerugWithoutRecordings(t *testing.T) {
+	f := bram()
+	f.Unread, f.Latest, f.LastTake, f.TakeOfMine = 0, nil, nil, nil
+	f.LastNight = &store.LastEvening{ID: 42, Day: "2026-12-17", Kind: "repetitie"}
+	tr := buildLoop(f).Steps[5]
+	if tr.Href != "/afspraak/42?fase=erna" || !strings.HasPrefix(tr.Hint, "Vorige keer: de repetitie van ") || len(tr.Songs) != 1 || tr.Songs[0].Href != "/agenda/geweest" {
+		t.Fatalf("Terugluisteren without recordings: %+v", tr)
+	}
+	f.LastNight = nil
+	if tr := buildLoop(f).Steps[5]; tr.Hint != "Nog geen opnames" || tr.Href != "/opnames" {
+		t.Fatalf("no evenings yet: %+v", tr)
+	}
+}
+
 // What waits for you comes first (UX §4af, J44): Nu, then what holds
 // something only you can do, then the rest; never a tile with nothing for
 // you above one that has something.
@@ -378,6 +393,11 @@ func TestStartYoursFirst(t *testing.T) {
 	begin := &startBegin{Kind: "newcomer", Slug: "de-wolven", Band: "De Wolven", Rows: []startTodo{{Kind: "begin_planner", Group: "de-wolven", Title: "Repetitie · nog jouw antwoord"}}}
 	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,loop,decide,straks" {
 		t.Fatalf("newcomer: %s", got)
+	}
+	// His recovery phrase waits too: part of that first week, before the line.
+	recKees := append([]startTodo{{Kind: "recovery", Title: "Bewaar je herstelcode"}}, vote...)
+	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Todo: recKees, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,account,loop,decide,straks" {
+		t.Fatalf("newcomer with the recovery phrase: %s", got)
 	}
 	// Invited with songs to learn: the leerlijst (dated, so first) is part of that week too, before the line.
 	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Learn: learn, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "learn,begin,loop,decide,straks" {

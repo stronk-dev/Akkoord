@@ -48,12 +48,7 @@ try {
   check(await A.until(`return document.querySelector('#rMain .rkind.k-home')&&!document.querySelector('#rnHead')?.textContent.trim()&&document.getElementById('recEd').hidden`, 8000),
     'its page: the recording without a night (kind chip, no night header), not straight into the editor');
 
-  // Under the song, and in Opnames' Losse opnames.
-  await A.go('/opnames');
-  await A.until(`return document.querySelector('.rl-s[data-key="l"]')`, 8000);
-  check(await A.ev(`const s=[...document.querySelectorAll('#rList .rl-s')];return s.length&&s[s.length-1].dataset.key==='l'&&s[s.length-1].textContent.includes('Losse opnames')`), 'Opnames: a Losse opnames section after the nights');
-  await A.click('.rl-s[data-key="l"] .rl-sh');
-  check(await A.until(`return document.querySelector('.rl-s[data-key="l"] .rl-t[data-id="${home}"] .k-home')`), 'the home take is a line in Losse opnames, with its kind');
+  // Under the song (Opnames is per song, K27).
   await openPanel();
   check(await A.until(`return document.querySelector('#sRecs .rtl [data-rp]')&&document.querySelectorAll('#sRecs .rtl > li.sr-t').length===1`, 8000), 'the home take is a version of the song in its Opnames panel');
 
@@ -100,17 +95,14 @@ try {
   check(await A.until(`return document.getElementById('recAudio')?.src.includes('/recordings/${orig}/audio')`, 8000), 'play on a track plays it in the player',
     await A.ev(`return [document.getElementById('recAudio')?.src,document.querySelectorAll('#sRecs').length,document.querySelector('#sRecs [data-tk="${orig}"]')?.outerHTML.slice(0,200)]`));
 
-  // ----- the Soort filter in Opnames -----
-  await A.go('/opnames');
-  await A.until(`return document.querySelector('.rl-s[data-key="l"]')`, 8000);
-  await A.click('#rlFiltBtn');
-  await A.ev(`const s=document.getElementById('rlSoort');s.value='stem';s.dispatchEvent(new Event('change',{bubbles:true}))`);
-  // The filtered page: Losse opnames holds two rows (the server's group count), no night.
-  await A.until(`const s=document.querySelector('.rl-s[data-key="l"]');return s&&s.dataset.ids.split(',').length===2&&document.querySelectorAll('#rList .rl-s').length===1`, 8000);
-  if (!await A.ev(`return document.querySelector('.rl-s[data-key="l"]')?.classList.contains('open')`)) await A.click('.rl-s[data-key="l"] .rl-sh');
-  const lines = await A.until(`const l=[...document.querySelectorAll('.rl-s[data-key="l"] .rl-t')];return l.length===2&&l.map(x=>!!x.querySelector('.k-stem'))`, 8000);
-  check(lines && lines.length === 2 && lines.every(Boolean), 'Soort: Stemmen lists only the two stems', lines);
-  await A.ev(`const s=document.getElementById('rlSoort');s.value='';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  // ----- K27 (20 Dec): a studio day is an appointment; its Erna shows the day's mixes and stems as the studio card -----
+  const today = await A.ev(`const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')`);
+  const stemDay = t?.stem?.[0]?.day || today; // the stems' own day is the studio day's
+  const studio = (await A.ev(req('POST', '/api/planner/events', { day: stemDay, part: 'middag', kind: 'studio', state: 'bevestigd', place: 'Studio Noord' }))).j;
+  check(studio?.id > 0 && studio.kind === 'studio', 'a studio day is an appointment kind', studio);
+  await A.go(`/afspraak/${studio.id}?fase=erna`);
+  const card = await A.until(`const c=document.querySelector('#vAfspraak [data-b=studio]');return c&&c.querySelector('.afstudio')&&{text:c.querySelector('h3').textContent,stems:c.querySelectorAll('.afstudio .k-stem').length,play:!!c.querySelector('[data-studio-play]')}`, 8000);
+  check(card && /Studiodag/.test(card.text) && /2 stems/.test(card.text) && card.stems === 2 && card.play, 'Erna of the studio day: the studio card ("Studiodag · … · 2 stems") with both stems to play', card ?? { stemDay, text: await A.ev(`return document.querySelector('#vAfspraak [data-b=studio]')?.textContent`) });
 
   // ----- the editor on a loose recording -----
   await A.go(`/opnames/${home}`);
@@ -135,5 +127,16 @@ try {
   check(refused.status === 400, 'sharing the Origineel into a space is refused by the server', refused);
   const ok = await A.ev(req('POST', `/api/convs/${chans[0].id}/messages`, { text: 'onze thuisopname', card: { kind: 'recording', id: home } }));
   check(ok.status === 201 || ok.status === 200, 'the home take (own work) may go', ok.status);
+
+  // ----- K27: an idea without a song is on top of Opnames, under Nog zonder liedje -----
+  const idea = await A.ev(`${WAVS};const f=window.__wav('riff.wav',3,330),b=new Uint8Array(await f.arrayBuffer());
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Riffje',kind:'home',origin:'idee',day:'2026-12-15',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    r=await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json();return r`);
+  check(idea?.id > 0, 'setup: a phone idea without a song', idea);
+  await A.until(`const r=await (await fetch('/api/recordings/${idea.id}')).json();return r.state!=='uploading'&&r.origin==='idee'`, 20000);
+  await A.go('/opnames');
+  const row = await A.until(`const r=document.querySelector('#rList .rs-loose .rs-lrow[data-loose="${idea.id}"]');return r&&{text:r.textContent,song:!!r.querySelector('[data-lsong]')}`, 8000);
+  check(row && /Riffje/.test(row.text) && row.song, 'Opnames: the idea is on top under Nog zonder liedje, with Bij een liedje', row);
   finish();
 } catch (e) { finish(e) }

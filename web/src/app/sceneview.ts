@@ -28,6 +28,7 @@ import { convCss } from './convcss.ts';
 import { showDirectory, type DirRoute } from './talkview.ts';
 import { showRelease } from './releases.ts';
 import { showPost } from './kanaal.ts';
+import { settingsReady } from './prefs.ts';
 
 type Tab = 'agenda' | 'prikbord' | 'muzikanten' | 'bands';
 type Route = { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | PrikRoute | { kind: 'muzikanten' } | { kind: 'muzikant'; id: number } | DirRoute | { kind: 'release'; band: number; id: number } | { kind: 'post'; band: number; id: number };
@@ -115,6 +116,9 @@ export async function showSceneView() {
   const old = $('scMain'), main = old.cloneNode(false) as HTMLElement;
   old.replaceWith(main);
   v.scrollTop = 0;
+  // The last view and filters follow the account (J42): on a new device wait for its settings once.
+  await settingsReady();
+  if (!main.isConnected) return;
   switch (r.kind) {
     case 'scene': case 'sceneEvent': return showScene(main, r);
     case 'prikbord': case 'prikPost': return showPrikbord(main, r);

@@ -17,6 +17,7 @@ import { row } from './settingsui.ts';
 import { t, lang, locale, fmtDate } from './i18n.ts';
 import { phraseWords } from './recoverywords.ts';
 import { drawMailAccount, drawMailRecover } from './mail.ts';
+import { openSecondWay, openReturn } from './secondway.ts';
 
 interface Device { ref: string; label: string; created: number; seen: number; current: boolean }
 interface Account extends Acc { devices: Device[] }
@@ -44,6 +45,8 @@ export function accountRowsHtml(): string {
     + row({ id: 'mail', label: t('set.mailH'), valueId: 'aMailVal', words: 'e-mailadres mail email adres herstellen', editor: '<div id="aMail"></div>', attrs: 'hidden' })
     + row({ id: 'signin', label: t('set.signinRow'), labelId: 'signinH', valueId: 'signinVal', words: 'passkey wachtwoord gebruikersnaam inloggen beveiliging meldingen over je account', editor: '<div id="aSignin"></div>' })
     + '<div id="aAdmin"></div>'
+    + row({ id: 'return', label: 'Ik had al een account', hint: 'Telefoon kwijt en opnieuw binnengekomen? Haal je oude account terug; dit account gaat erin op.', words: 'oud account terug telefoon kwijt gestolen herstellen terugzetcode beheerder samenvoegen',
+      action: `<button class="sm" data-b="return">${icon('link')} Oud account terughalen</button>` })
     + row({ id: 'link', label: t('set.linkRow'), more: t('set.open'), words: 'koppelen koppelcode twee accounts andere account', editor: `<div id="aLinkBox">${linkHtml()}</div>` })
     + '<div id="aMergeBox"></div>';
 }
@@ -72,6 +75,10 @@ export async function showAccount() {
   const none = me.tier === 'geen'; // in no band: the account only (no requests, no members to merge)
   if (!none) refreshAccess();
   void drawMailAccount();
+  if (new URLSearchParams(location.search).get('tweede')) { // Vandaag's row, the gig-eve push
+    history.replaceState(history.state, '', location.pathname + location.hash);
+    void openSecondWay('row');
+  }
   if (new URLSearchParams(location.search).get('hersteld') === 'email') {
     history.replaceState(history.state, '', location.pathname + location.hash);
     toast('Je bent weer ingelogd via je e-mail. Je andere apparaten kregen een melding. Voeg een passkey toe of maak een herstelcode, dan kom je ook zonder mail terug.', 10000, 'nod');
@@ -120,7 +127,8 @@ export async function refreshAccount() {
   const active = r.j.recovery;
   const pk = r.j.passkeys.length;
   setText('phraseVal', t(active ? 'set.phraseOn' : 'set.phraseOff'));
-  setText('signinVal', [pk ? (pk === 1 ? t('set.onePasskey') : t('set.passkeys', { n: pk })) : '', r.j.password ? t('set.password') : ''].filter(Boolean).join(' · ') || t('set.signinNone'));
+  setText('signinVal', r.j.second_way && !r.j.second_way.ok ? (pk ? 'Passkey alleen op dit apparaat' : t('set.signinNone'))
+    : [pk ? (pk === 1 ? t('set.onePasskey') : t('set.passkeys', { n: pk })) : '', r.j.password ? t('set.password') : '', r.j.second_way?.mail ? 'e-mail' : ''].filter(Boolean).join(' · ') || t('set.signinNone'));
   setText('devVal', String(r.j.devices.length));
   if (panel.dataset.active !== String(active)) panel.innerHTML = `<b>${t(active ? 'account.phraseActive' : 'account.phraseNone')}</b>
     <span class="small">${t(active ? 'account.phraseActiveNote' : 'account.phraseNoneNote')}</span>
@@ -231,6 +239,7 @@ export function initAccount() {
     });
     const a = button.dataset.b;
     if (a === 'out') { signOut(button); return }
+    if (a === 'return') { void openReturn(); return }
     if (a === 'linkMake' || a === 'linkUse') { linkClick(a); return }
     if (a === 'approve') { if (await approveDevice()) refreshAccount(); return }
     if (button.id === 'makeProof') {

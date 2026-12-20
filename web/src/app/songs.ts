@@ -4,12 +4,13 @@
 
 import { t as tr, tn, locale } from './i18n.ts';
 import { parseSong, parseClock, arranged, sameHead, headRow, headerName, type Song } from '../song/parse.ts';
+import { sectionPlan, placeAt, cueAt, startClock, songTime, withRate, correct, basisText, BETWEEN, type Plan, type Clock } from '../song/autoscroll.ts';
 import { kantByRow, removeKant, onlyKantChanged } from '../song/kant.ts';
 import { bindKant } from './kantbar.ts';
 import { openSecBar, closeSecBar, secBarJustClosed, secMenu, type SecModel, type SecItem } from './secbar.ts';
 import { renameSection, repeatSection, moveSection, duplicateSection } from '../song/sectionedit.ts';
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
-import { headRows, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
+import { headRows, lineKeys, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
 import { withoutSolo } from '../song/solo.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts } from '../song/render.ts';
@@ -38,9 +39,10 @@ import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLin
 import { showGone, isGone } from './gone.ts';
 import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
-import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
+import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
+import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTabAt, tabNames } from './editor.ts';
+import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTabAt, tabNames, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
 import { initTools, type ToolOptions, type ToolsCtl } from './gereedschap.ts';
@@ -61,7 +63,7 @@ import { listenInto, recSong, songTakeCounts } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
 import { stageView, stageMoved, stageReflow, sheetRendered, samenRole, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
-import { units as chunkUnits, cut as chunkCut, chordsIn, breaks as chunkBreaks, columns as chunkColumns, fitScreen, head as chunkHead, screenCount, screenOf, screenRange, encode as chunkEncode, decode as chunkDecode, screenOfSize, stageOpts, READABLE, type Env as ChunkEnv, type Range as ChunkRange, type Screen as ChunkScreen, type Head as ChunkHeadT } from '../song/chunks.ts';
+import { units as chunkUnits, cut as chunkCut, chordsIn, breaks as chunkBreaks, screens as chunkScreens, screenAt, fitScreen, head as chunkHead, encode as chunkEncode, decode as chunkDecode, screenOfSize, stageOpts, floorOf, READABLE, type Env as ChunkEnv, type Range as ChunkRange, type Screen as ChunkScreen, type Head as ChunkHeadT } from '../song/chunks.ts';
 import { initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, cycleLight, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
 import { facts } from './sethints.ts';
@@ -1187,7 +1189,7 @@ function rowMeta(id: number, st: string, played: Map<number, { n: number; last: 
   const p = played?.get(id), takes = rowExtra?.takes.get(id) ?? 0, learn = rowExtra?.learn.get(id);
   return `<span class="sl-meta"><span class="stw" data-st="${esc(st)}" data-tip="${tr('songs.status')}: tik om te wijzigen">${icon(STATUS_IC[st] ?? 'info', '')}${esc(statusName(st))}</span>${
     p ? `<span class="sl-played${p.stale ? ' stale' : ''}">${p.stale ? tr('songs.playedLong') : esc(tn('songs.playedOn', p.n, { day: shortDay(p.last) }))}</span>` : ''}${
-    takes ? `<span>${tn('songs.takes', takes)}</span>` : ''}${
+    takes ? `<span class="sl-takes" data-takes data-tip="Luisteren: de takes van de band in Bronnen">${icon('wave', '')}${tn('songs.takes', takes)}</span>` : ''}${
     learn !== undefined ? `<span class="sl-learn${learn ? ' done' : ''}">${icon(learn ? 'check' : 'list', '')}${tr(learn ? 'songs.learnDone' : 'songs.learnTodo')}</span>` : ''}</span>`;
 }
 function drawList() {
@@ -1266,7 +1268,31 @@ async function flush() {
   if (dirty && !checkpoint()) { toast('Opslaan mislukt. Houd dit liedje open en kopieer je tekst.', 8000, 'shake'); return false }
   return true;
 }
-function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender() }
+function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender(); caretBack() }
+// Akkoord/Regel aanpassen (P58 B12) opened the editor at a line. A load that lands after it (a slow
+// GET of the song, a live reload) replaces the text and would put the caret at the top: the target
+// line is kept until the person types or moves the caret themselves, and put back after each load
+// (found again by its text when lines moved).
+let caretGoal: { key: string; row: number; col: number; line: string; until: number } | null = null;
+const docKey = () => !cur ? '' : cur.kind === 'band' ? `b${cur.id}:${cur.v ?? ''}` : `l${cur.lid}`;
+function caretGo(row: number, col: number) {
+  caretGoal = { key: docKey(), row, col, line: src().value.split('\n')[row] ?? '', until: performance.now() + 30_000 };
+  caretAt(row, col);
+}
+/** After a load: back to the target line, or the top as before. */
+function caretBack(): boolean {
+  const g = caretGoal;
+  if (!g || g.key !== docKey() || performance.now() > g.until) { caretGoal = null; return false }
+  const lines = src().value.split('\n');
+  let row = Math.min(g.row, lines.length - 1);
+  if (lines[row] !== g.line) for (let d = 1; d < lines.length; d++) {
+    if (lines[g.row - d] === g.line) { row = g.row - d; break }
+    if (lines[g.row + d] === g.line) { row = g.row + d; break }
+  }
+  caretAt(Math.max(0, row), g.col);
+  return true;
+}
+const caretHome = () => { if (!caretBack()) src().setSelectionRange(0, 0) };
 function showSong(on: boolean) {
   const view = $('vSongs');
   if (on) view.dataset.sheetKey = songKeyOpen() + ':' + (cur?.kind === 'band' ? cur.v ?? 0 : '');
@@ -1295,7 +1321,7 @@ export async function openBand(id: number, push = true, v?: number, following?:(
   if (!v) { const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; else band.push(r.j) }
   conflict = null; $('conflict').hidden = true;
   setText(r.j.body);
-  src().setSelectionRange(0,0);
+  caretHome();
   const url = `/liedjes/${id}${v ? `?versie=${v}` : ''}`;
   if (push) history.pushState(null, '', url);
   else if (location.pathname.endsWith(`/liedjes/${id}`)) {
@@ -1327,7 +1353,7 @@ function openLocal(lid: string) {
   sheet = { id: null, rev: 0, chords: s.grips ?? [] };
   conflict = null; $('conflict').hidden = true;
   setText(s.body);
-  src().setSelectionRange(0,0);
+  caretHome();
   history.pushState(null, '', '/liedjes');
   status('Alleen op dit apparaat.');
   closeInspector(); showSong(true); drawList();
@@ -1893,7 +1919,7 @@ export async function poll() {
   if (r.j.rev === c.rev && r.j.body === saved) return;
   const sel = [src().selectionStart, src().selectionEnd];
   c.rev = r.j.rev; setText(r.j.body);
-  src().setSelectionRange(sel[0], sel[1]);
+  if (!caretBack()) src().setSelectionRange(sel[0], sel[1]);
   status(`Bijgewerkt door ${r.j.updated_by || 'iemand anders'}.`);
   mascot('nod');
 }
@@ -1983,7 +2009,7 @@ export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
   if (c?.kind !== 'band' || !app.me) { linkPop($('sRecBtn')); return }
   const b = inspector(`Bronnen van ${song.title || 'dit liedje'}`);
   b.innerHTML = `<nav class="bron-parts row" aria-label="Delen van Bronnen">${back ? `<button class="sm" data-back-fill data-tip="Terug naar het voorstel in de editor">‹ Aanvullen</button>` : ''}<button class="sm" data-part="luisteren">${icon('wave')} Luisteren</button><button class="sm" data-part="koppelen">${icon('link')} Koppelen</button></nav>
-    <section class="bron-part" data-part="luisteren" aria-labelledby="bronPL"><h3 id="bronPL">Luisteren</h3><div id="sRecs"></div></section>
+    <section class="bron-part" data-part="luisteren" aria-labelledby="bronPL"><h3 id="bronPL">Luisteren</h3><div id="sRecs" class="sRecs"></div></section>
     <section class="bron-part" data-part="koppelen" aria-labelledby="bronPK"><h3 id="bronPK">Koppelen</h3><div class="bron-card"></div></section>`;
   const go = (p: BronPart) => b.querySelector(`section[data-part=${p}]`)?.scrollIntoView({ block: 'start' });
   b.querySelector('nav')!.addEventListener('click', e => {
@@ -2382,11 +2408,14 @@ export function positionSheet(p:{page:number;section:number;scroll?:number}){
 }
 // ---------- Samen on Podium: chunks (song/chunks.ts, docs/UX.md §4aq) ----------
 // The leader's device cuts the song into chunks that fit every joined screen and
-// shares the breaks with the cue; every device shows as many chunks as fit, one per
-// column, and the leader's turn moves the current chunk on all of them. Breaks stay
+// shares the breaks with the cue. Every device lays out its own screens as the solo
+// Podium does (one page of as many consecutive chunks as fit at about its solo text
+// size, song/chunks.ts screens), so a tablet turns about as often as alone. The
+// leader's turn moves one of the leader's screens; the shared position is the chunk
+// at its start, and every follower shows its screen with that chunk. Breaks stay
 // fixed for the song once the leader has turned; the next song is cut again.
 interface ChunkSet { song: string; chunks: ChunkRange[]; code: string; binding: string; sizes: string; turned: boolean }
-let chunkSet: ChunkSet | null = null, chunkCur = 0, chunkCols = 1;
+let chunkSet: ChunkSet | null = null, chunkCur = 0, chunkScr: ChunkRange[] = [[0, 1]];
 const OVERLAP = 'akkoord.samen.overlap';
 const chunkSong = () => `${qi}|${songKey()}`;
 export const overlapOn = () => load<boolean>(OVERLAP, false);
@@ -2461,60 +2490,78 @@ export function screensChanged() {
   if (sizes !== chunkSet.sizes) { stageRender(); stageMoved(false) }
 }
 function curView(): View { const e = curEntry(); return e && e.kind === 'song' ? entryView(e, viewSemis) : makeView(viewSemis) }
-/** Render every screen of this device: k chunks side by side, each with its own head (title on the first, its chords). */
+/** Render every screen of this device: one solo-style page of consecutive chunks each, with its head (title on the first, its chords). */
 function chunkStage(v: View): number {
   const cs = chunkSet!.chunks, n = cs.length, env = chunkEnv(v), me = podiumScreen();
-  const scroll = settings.stageLayout === 'scroll';
-  const k = scroll ? 1 : chunkColumns(env, me, cs), width = me.w / k, nt = notation();
-  chunkCols = k;
-  // One text size for all columns on this screen: the largest every screen of the song allows.
+  const scroll = settings.stageLayout === 'scroll', nt = notation();
+  // Scrolling reads top to bottom, one chunk after another; pages group as many chunks as fit.
+  const scr = scroll ? cs.map((_, i): ChunkRange => [i, i + 1]) : chunkScreens(env, me, cs);
+  chunkScr = scr;
+  // One text size for every screen of the song: the largest each of them allows, as the solo Podium does.
   let font = Infinity;
-  for (let j = 0; j < screenCount(n, k); j++) {
-    const [x, y] = screenRange(j, n, k), f = fitScreen(env, me, cs.slice(x, y), x === 0, 46, k);
-    font = Math.min(font, f.ok ? f.font : READABLE * me.k);
-  }
+  for (const [x, y] of scr) { const f = fitScreen(env, me, cs.slice(x, y), x === 0); font = Math.min(font, f.ok ? f.font : floorOf(me.k)) }
   const strip = chordStrip(v.song, v.chords).filter(i => i.section === null).map(i => ({ ...i, sym: showChord(i.sym, nt) }));
   const raw = chordStrip(v.song, v.chords).filter(i => i.section === null).map(i => i.sym);
   const gk = gripScale(layOf(v)), hi = headInfo(v.song);
   if (v.note) hi.sub = [hi.sub, v.note].filter(Boolean).join(' · ');
-  const row = READABLE * me.k * 1.2;
-  const headHtml = (h: ChunkHeadT, i: number) => {
+  const row = READABLE * me.k * 1.2, width = me.w;
+  const headHtml = (h: ChunkHeadT, rs: ChunkRange[]) => {
     if (!h.height) return '';
-    const used = chordsIn(env.secs, env.us, [cs[i]]), items = gk && v.grips === 'top' ? strip.filter((_, j) => used.includes(raw[j])) : [];
+    const used = chordsIn(env.secs, env.us, rs), items = gk && v.grips === 'top' ? strip.filter((_, j) => used.includes(raw[j])) : [];
     const st = items.length ? sheetStrip(items, settings, h.plan.inline ? h.plan.width : width - 2 * me.m, h.plan.w, 'px', { make: true }) : null;
     const title = h.title ? `<div class="ak-ct"><div class="ak-t" style="font-size:${(row * 1.7 / 1.2).toFixed(1)}px;line-height:${(row * 1.7).toFixed(1)}px">${esc(hi.title || 'Naamloos')}</div><div class="ak-s" style="font-size:${(row / 1.2).toFixed(1)}px;line-height:${row.toFixed(1)}px">${esc(hi.sub)}</div></div>` : '';
     return `<div class="ak-chead${h.plan.inline ? ' inline' : ''}" style="height:${h.height.toFixed(1)}px;padding:${(me.m / 2).toFixed(1)}px ${me.m}px 0">${title}${st ? `<div class="ak-cs"${h.plan.inline ? ` style="width:${h.plan.width}px"` : ''}>${st.html}</div>` : ''}</div>`;
   };
-  const chunk = (i: number) => {
-    const c = chunkCut(env.secs, env.us, cs[i][0], cs[i][1]), h = chunkHead(env, me, width, cs[i], i === 0);
+  const screenHtml = (j: number) => {
+    const [x, y] = scr[j], rs = cs.slice(x, y), c = chunkCut(env.secs, env.us, rs[0]?.[0] ?? 0, rs[rs.length - 1]?.[1] ?? 0), h = chunkHead(env, me, width, rs, x === 0);
     const frame: StageFrame = { width, height: me.h - h.height, margin: me.m, gutter: 32, headRows: 0, ...(hasKant(c.sections) ? { kant: kantMargin(width) } : {}) };
     const base = stageOpts(me.k, CW, font / me.k), o: FitOptions = { ...withLayout(base, layOf(v), false), charWidth: CW, minFont: base.minFont, readable: base.readable, maxFont: base.maxFont };
     let f = stageFit(c.sections, frame, o, false, env.extra, nt);
-    // A screen smaller than the breaks were cut for: smaller text first, then it scrolls inside this chunk.
-    if (f.over || f.pages > 1) f = stageFit(c.sections, frame, { ...o, readable: READABLE * me.k }, false, env.extra, nt);
+    // A screen smaller than the breaks were cut for: the smallest text first, then it scrolls inside this page.
+    if (f.over || f.pages > 1) f = stageFit(c.sections, frame, { ...o, maxFont: floorOf(me.k) }, false, env.extra, nt);
     const over = f.over || f.pages > 1;
-    const page = renderPages(v.song, f, { ...frame, height: f.over ? f.height : frame.height }, o, 'px', { flow: f.flow, notation: nt, seqBase: c.seqBase + (env.seqOff ?? 0), foot: false, sectionStrip: env.strips })
+    const page = renderPages(v.song, f, { ...frame, height: over ? Math.max(frame.height, f.height) : frame.height }, o, 'px', { flow: f.flow, notation: nt, seqBase: c.seqBase + (env.seqOff ?? 0), foot: false, sectionStrip: env.strips })
       .replace(/class="ak-page/g, 'class="ak-cp ak-page').replace(/ data-page="\d+"/g, '');
-    return `<div class="ak-chunk${i === chunkCur ? ' cur' : ''}${over ? ' over' : ''}" data-chunk="${i}"><span class="ak-cn">${i + 1}</span>${headHtml(h, i)}<div class="ak-cb">${page}</div></div>`;
+    const cur = chunkCur >= x && chunkCur < y;
+    return `<div class="ak-chunk${cur ? ' cur' : ''}${over ? ' over' : ''}" data-chunk="${x}" data-last="${y - 1}">${headHtml(h, rs)}<div class="ak-cb">${page}</div></div>`;
   };
-  const pages = screenCount(n, k);
-  const html = Array.from({ length: pages }, (_, j) => {
-    const [x, y] = screenRange(j, n, k);
-    let cols = '';
-    for (let i = x; i < y; i++) cols += chunk(i);
-    return `<div class="ak-page ak-screen" data-page="${j + 1}" style="width:${me.w}px;height:${me.h}px;grid-template-columns:repeat(${k},${width.toFixed(2)}px)">${cols}</div>`;
-  }).join('');
+  const pages = scr.length;
+  const html = scr.map((_, j) => `<div class="ak-page ak-screen" data-page="${j + 1}" style="width:${me.w}px;height:${me.h}px;grid-template-columns:${width.toFixed(2)}px">${screenHtml(j)}</div>`).join('');
   const st = $('stage');
   scrolling = scroll;
   st.classList.toggle('scroll', scrolling);
   stopGlide(); off = 0; st.classList.remove('moving');
   st.innerHTML = html;
+  st.dataset.chunks = chunkSet!.code; st.dataset.cur = String(chunkCur); // the shared breaks and position, for tests and tools
+  chunkCuts(env);
   const e = curEntry();
   inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null); // ink on the chunks, anchored to the whole song's lines
   stagePages = pages;
-  stagePage = Math.max(0, Math.min(pages - 1, screenOf(chunkCur, n, k)));
+  stagePage = Math.max(0, Math.min(pages - 1, screenAt(scr, chunkCur)));
   if (!scrolling) showStagePage(); else { chunkScroll(); showLabel() }
   return pages;
+}
+/**
+ * Inside a screen of several chunks, a thin line marks where each next chunk starts (where a
+ * smaller screen turns), and the chunk the leader is on reads "nu" when it is not the first.
+ */
+function chunkCuts(env: ChunkEnv) {
+  if (!chunkSet) return;
+  const st = $('stage'), cs = chunkSet.chunks;
+  st.querySelectorAll('.ak-cut').forEach(el => { el.classList.remove('ak-cut', 'now'); el.removeAttribute('data-cut') });
+  for (const box of st.querySelectorAll<HTMLElement>('.ak-chunk')) {
+    const x = +box.dataset.chunk!, y = +box.dataset.last! + 1;
+    for (let i = x + 1; i < y; i++) {
+      const u = env.us[cs[i][0]];
+      if (!u) continue;
+      const k = lineKeys(env.secs[u.seq].lines)[u.li], seq = u.seq + (env.seqOff ?? 0);
+      if (!k) continue;
+      const q = CSS.escape(k);
+      const el = [...box.querySelectorAll<HTMLElement>(`[data-seq="${seq}"]`)].map(s => s.querySelector<HTMLElement>(`[data-k2="${q}"],[data-k="${q}"]`)).find(Boolean);
+      if (!el) continue;
+      el.classList.add('ak-cut'); el.classList.toggle('now', i === chunkCur); el.dataset.cut = String(i + 1);
+    }
+  }
 }
 function chunkScroll() {
   const st = $('stage'), el = st.querySelector<HTMLElement>(`.ak-chunk[data-chunk="${chunkCur}"]`);
@@ -2523,18 +2570,20 @@ function chunkScroll() {
 /** Show the current chunk: outline it everywhere and bring its screen (the leader's turn, or Naar nu). */
 function chunkShow() {
   if (!chunkSet) return;
-  $('stage').querySelectorAll<HTMLElement>('.ak-chunk').forEach(el => el.classList.toggle('cur', +el.dataset.chunk! === chunkCur));
+  $('stage').querySelectorAll<HTMLElement>('.ak-chunk').forEach(el => el.classList.toggle('cur', chunkCur >= +el.dataset.chunk! && chunkCur <= +el.dataset.last!));
+  $('stage').querySelectorAll<HTMLElement>('.ak-cut').forEach(el => el.classList.toggle('now', +el.dataset.cut! === chunkCur + 1));
+  $('stage').dataset.cur = String(chunkCur);
   if (scrolling) { chunkScroll(); showLabel(); return }
-  turnTo(screenOf(chunkCur, chunkSet.chunks.length, chunkCols));
+  turnTo(screenAt(chunkScr, chunkCur));
 }
-/** A turn on this device. Leader: the next or previous chunk for everyone. Follower: look ahead here, still following. */
+/** A turn on this device. Leader: the next or previous screen of the leader's device, its first chunk for everyone. Follower: look ahead here, still following. */
 function chunkGo(d: number): boolean {
   const m = chunkMode();
   if (!m || !chunkSet) return false;
   if (m === 'lead') {
-    const to = chunkCur + d;
-    if (to < 0 || to >= chunkSet.chunks.length) return false; // past the ends: the set's next or previous song
-    chunkCur = to; chunkSet.turned = true; chunkShow(); stageMoved(); return true;
+    const to = screenAt(chunkScr, chunkCur) + d;
+    if (to < 0 || to >= chunkScr.length) return false; // past the ends: the set's next or previous song
+    chunkCur = chunkScr[to][0]; chunkSet.turned = true; chunkShow(); stageMoved(); return true;
   }
   if (scrolling) { $('stage').scrollBy({ top: d * 0.8 * innerHeight, behavior: 'instant' }); return true }
   const to = stagePage + d;
@@ -2543,7 +2592,8 @@ function chunkGo(d: number): boolean {
 }
 function chunkText(): string {
   if (!chunkSet) return '';
-  const n = chunkSet.chunks.length, base = `Stuk ${chunkCur + 1}/${n}`;
+  // This device's own screens, as alone: the shared chunk is only how the band keeps in step.
+  const base = `${stagePage + 1}/${stagePages}`;
   return chunkMode() === 'lead' && innerWidth >= 600 ? `${base} · maat: ${chunkSet.binding}` : base;
 }
 /** Follower, on a cue that carries chunks: take the leader's breaks and current chunk. */
@@ -2558,13 +2608,15 @@ function chunkCue(p: { chunk?: number; chunks?: string }): boolean {
 }
 function stagePosition() {
   if (chunkMode()==='lead' && chunkSet) {
-    const env=chunkEnv(curView()), u=chunkSet.chunks[chunkCur][0], seq=(env.us[u]?.seq ?? 0)+(env.seqOff ?? 0);
-    return {index:qi, page:chunkCur, section:seq, chunk:chunkCur, chunks:chunkSet.code};
+    const env=chunkEnv(curView()), u=chunkSet.chunks[chunkCur]?.[0] ?? 0, seq=(env.us[u]?.seq ?? 0)+(env.seqOff ?? 0);
+    const playing=auto && autoPlan && autoCue>=0 ? autoPlan.cues[autoCue].seq : seq; // Bladeren: a follower on the sheet gets the section that plays
+    return {index:qi, page:chunkCur, section:playing, chunk:chunkCur, chunks:chunkSet.code};
   }
   const st=$('stage');
   const page=scrolling ? st : st.querySelector<HTMLElement>(`.ak-page[data-page="${stagePage+1}"]`);
   const sections=[...(page?.querySelectorAll<HTMLElement>('[data-seq]') ?? [])];
   const anchor=scrolling ? sections.find(el=>el.getBoundingClientRect().bottom>st.getBoundingClientRect().top+12) : sections[0];
+  if (auto && autoPlan && autoCue >= 0 && !scrolling) return {index:qi, page:stagePage, section:autoPlan.cues[autoCue].seq}; // Bladeren: the section that plays
   return {index:qi, page:stagePage, section:Number(anchor?.dataset.seq ?? -1),scroll:scrolling?sectionScroll(st,anchor):undefined};
 }
 function jumpToCue(p:{index:number;page:number;section:number;scroll?:number;chunk?:number;chunks?:string}) {
@@ -2648,6 +2700,7 @@ function stageRender() {
     scrolling = false; stagePage = 0;
     const st = $('stage'); st.classList.remove('scroll');
     stopGlide(); off = 0; st.classList.remove('moving');
+    delete st.dataset.chunks; delete st.dataset.cur;
     st.innerHTML = `<div class="ak-pause"><b>Pauze</b>${e.note ? `<span>${esc(e.note)}</span>` : ''}</div>`;
     $('stageP').textContent = ''; stagePages = 1; drawDots(); stageQueueInfo(); stageSource(); return 1;
   }
@@ -2671,6 +2724,7 @@ function stageRender() {
   $('stageLay').textContent = { auto: 'Indeling', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
   stagePage = Math.min(stagePage, f.pages - 1);
   const st = $('stage'), top = st.scrollTop;
+  delete st.dataset.chunks; delete st.dataset.cur;
   st.classList.toggle('scroll', scrolling);
   stopGlide(); off = 0; st.classList.remove('moving');
   st.innerHTML = html;
@@ -2743,7 +2797,7 @@ function showLabel() {
   const cm = chunkMode();
   $('stageP').textContent = cm ? chunkText() : stagePages > 1 ? `${stagePage + 1}/${stagePages}` : '';
   $('stageP').title = cm === 'lead' && chunkSet ? 'Alles boven de volgende grens ziet iedereen. De maat komt van ' + chunkSet.binding : '';
-  $('stageNow').hidden = !(cm === 'follow' && chunkSet && !scrolling && stagePage !== screenOf(chunkCur, chunkSet.chunks.length, chunkCols));
+  $('stageNow').hidden = !(cm === 'follow' && chunkSet && !scrolling && stagePage !== screenAt(chunkScr, chunkCur));
   drawDots();
   nextShow();
 }
@@ -2765,7 +2819,9 @@ function drawDots() {
 // the pages, scaled by a speed you can change live. Per device, per song.
 let auto = 0, autoP = 0, autoLast = 0, stageFull = false;
 // Bladeren chosen for this Podium session: it carries on into every next song of the set until switched off.
+// This device remembers the choice: the next Podium starts with it as left (P54b, hands-free on stage).
 let autoSet = false;
+const AUTO_KEY = 'akkoord.stage.auto';
 const speeds = load<Record<string, number>>('akkoord.stage.speed', {});
 const songKey = () => { const e = curEntry(); return e?.kind === 'song' ? (e.id?'b'+e.id:'q'+e.title) : songKeyOpen() };
 const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'local' ? 'l' + cur.lid : '-';
@@ -2835,10 +2891,11 @@ function stageFollow(seq: number, progress=0) {
   if (pg !== stagePage) { autoP = 0; turnTo(pg); drawAuto() }
 }
 const speed = () => speeds[songKey()] ?? 1;
-function songSeconds(): number {
+/** The section plan of the song on stage (song/autoscroll.ts): stamps, bars x tempo, Duur, or 3:30. */
+function stagePlan(): Plan {
   const e = curEntry(), s = e?.kind === 'song' ? (parsed.get(e.body) ?? parseSong(e.body)) : song;
-  const m = /^(\d{1,2}):(\d{2})$/.exec((s.meta.duration || '').trim());
-  return m ? +m[1] * 60 + +m[2] : 210;
+  const bpm = (e?.kind === 'song' ? e.bpm : sheetGig()?.bpm) || parseTempo(s.meta.tempo);
+  return sectionPlan(s, { bpm, beats: parseMeter(s.meta.time).beats });
 }
 function drawAuto() {
   const turn = $('stagePlay');
@@ -2851,40 +2908,163 @@ function drawAuto() {
   $('stageBar').hidden = !auto;
   ($('stageBar').firstElementChild as HTMLElement).style.width = (autoP * 100).toFixed(1) + '%';
 }
-let scrolling = false, scrollAcc = 0;
+let scrolling = false;
 // Podium turns pages on every screen by default; scrolling is a choice (Ik → Instellingen, or Indeling).
 const stageMode = () => settings.stageLayout === 'auto' ? 'pages' : settings.stageLayout;
+// Bladeren (K76): a clock runs through the song's section plan. The page, the
+// band's chunk or the scroll position follows the section that plays; the
+// pedal (next/previous section, or a page turn while it runs) re-anchors it.
+let autoPlan: Plan | null = null, autoClock: Clock | null = null, autoCue = -1, autoWait = 0, autoLeadIn = false;
+const nowS = () => performance.now() / 1000;
+/** Song time now. Before the song starts (between songs) it stays at 0. */
+const autoT = (now = nowS()) => autoClock && !autoWait ? songTime(autoClock, now) : 0;
+/** Seconds to look ahead for a page turn: the next page shows just before its first line is due. */
+const TURN_AHEAD = 1.5;
+/** The sheet parts of section seq on stage (a section can continue over pages or columns), and where p (0..1) falls. */
+function sectionPart(seq: number, p: number): { el: HTMLElement; f: number } | null {
+  const parts = [...$('stage').querySelectorAll<HTMLElement>(`[data-seq="${seq}"]`)];
+  if (!parts.length) return null;
+  const hs = parts.map(el => el.offsetHeight || 1), sum = hs.reduce((a, b) => a + b, 0);
+  let at = p * sum;
+  for (let i = 0; i < parts.length; i++) { if (at <= hs[i] || i === parts.length - 1) return { el: parts[i], f: Math.min(1, at / hs[i]) }; at -= hs[i] }
+  return null;
+}
+/** The chunk (P54b) that holds section seq, leading. */
+function chunkOfSeq(seq: number): number {
+  if (!chunkSet) return -1;
+  const env = chunkEnv(curView()), u = env.us.findIndex(x => x.seq === seq - (env.seqOff ?? 0));
+  return u < 0 ? -1 : chunkSet.chunks.findLastIndex(c => c[0] <= u);
+}
+/** Mark the section that plays (a quiet bar beside it), on every part of it. */
+function markNow(seq: number | null) {
+  const st = $('stage'), was = st.querySelector<HTMLElement>('.ak-now');
+  if (was && seq !== null && was.dataset.seq === String(seq)) return;
+  st.querySelectorAll('.ak-now').forEach(el => el.classList.remove('ak-now'));
+  if (seq !== null) st.querySelectorAll(`[data-seq="${seq}"]`).forEach(el => el.classList.add('ak-now'));
+}
+/** Bring the section at song time t into view: its page, the band's chunk, or the scroll position. */
+function autoShow(t: number, dt: number) {
+  const plan = autoPlan!, now = placeAt(plan, t), ahead = placeAt(plan, Math.min(plan.total - 0.01, t + TURN_AHEAD * (autoClock?.rate ?? 1)));
+  if (now.i < 0) return;
+  const seq = plan.cues[now.i].seq;
+  markNow(seq);
+  const moved = now.i !== autoCue;
+  autoCue = now.i;
+  const st = $('stage');
+  if (chunkMode() === 'lead' && chunkSet) {
+    // The leader's own screens (J45): the clock turns to the screen that holds the coming section,
+    // as one turn by hand does; the shared position stays that screen's first chunk.
+    const c = chunkOfSeq(plan.cues[ahead.i].seq), to = c >= 0 ? screenAt(chunkScr, c) : -1;
+    if (to >= 0 && to !== screenAt(chunkScr, chunkCur)) { chunkCur = chunkScr[to][0]; chunkSet.turned = true; chunkShow(); stageMoved() }
+    return;
+  }
+  if (scrolling) {
+    const part = sectionPart(seq, now.p);
+    if (!part) return;
+    const top = part.el.getBoundingClientRect().top - st.getBoundingClientRect().top + st.scrollTop;
+    const target = Math.max(0, Math.min(st.scrollHeight - st.clientHeight, top + part.f * part.el.offsetHeight - st.clientHeight * 0.3));
+    const d = target - st.scrollTop;
+    if (Math.abs(d) > st.clientHeight * 0.8 || reducedMotion.matches) st.scrollTop = target; // a correction: go there
+    else if (Math.abs(d) >= 1) st.scrollTop += d * Math.min(1, dt * 2.5);
+  } else {
+    const part = sectionPart(plan.cues[ahead.i].seq, ahead.p);
+    const pg = part ? +(part.el.closest<HTMLElement>('.ak-page')?.dataset.page ?? 1) - 1 : stagePage;
+    if (pg !== stagePage) turnTo(pg);
+  }
+  if (moved) stageMoved(false); // followers in Samen get the new section, as with a turn by hand
+}
 function autoTick() {
-  const now = performance.now(), dt = (now - autoLast) / 1000; autoLast = now;
-  if (scrolling) { // glide: the whole text over the song's length
-    const st = $('stage'), max = st.scrollHeight - st.clientHeight;
-    if (max <= 0) { autoStop(); return }
-    scrollAcc += dt * speed() * max / songSeconds();
-    if (scrollAcc >= 1) { const px = Math.floor(scrollAcc); scrollAcc -= px; st.scrollTop += px }
-    autoP = st.scrollTop / max;
-    if (st.scrollTop >= max - 1) { autoP = 1; drawAuto(); autoStop(); return }
-    drawAuto(); return;
+  if (!autoPlan || !autoClock) { autoStop(); return }
+  const now = nowS(), dt = Math.min(1, now - autoLast); autoLast = now;
+  if (autoWait) { // between two songs of a set: the next one starts by itself
+    const left = autoWait - now;
+    autoP = 1 - Math.max(0, left) / BETWEEN;
+    if (left > 0) { markNow(autoPlan.cues[0].seq); drawAuto(); return }
+    autoWait = 0; autoClock = startClock(now, 0, autoClock.rate);
   }
-  if (chunkMode() === 'lead' && chunkSet) { // leading: the band's chunk turns over the song's length
-    const n = chunkSet.chunks.length;
-    autoP += dt * speed() / (songSeconds() / n);
-    if (autoP >= 1) { if (chunkCur >= n - 1) { autoP = 1; drawAuto(); autoStop(); return } autoP = 0; stageGo(1) }
-    drawAuto(); return;
-  }
-  autoP += dt * speed() / (songSeconds() / stagePages);
-  if (autoP >= 1) {
-    if (stagePage >= stagePages - 1) { autoP = 1; drawAuto(); autoStop(); return }
-    autoP = 0; if (chunkMode()) stageGo(1); else turnTo(stagePage + 1);
-  }
+  const t = autoT(now);
+  if (t >= autoPlan.total) { autoEnd(); return }
+  autoShow(t, dt);
+  autoP = Math.min(1, t / (autoPlan.total || 1));
   drawAuto();
 }
-function autoStart() { if (chunkMode() === 'lead' && chunkSet) chunkSet.turned = true; autoStop(); autoLast = performance.now(); auto = window.setInterval(autoTick, scrolling ? 50 : 200); drawAuto() }
-function autoStop() { clearInterval(auto); auto = 0; drawAuto() }
+/** The song is over: in a set, on to the next song after a short wait; else stop at the end. */
+function autoEnd() {
+  if (queue && qi < queue.length - 1) {
+    autoLeadIn = true;
+    try { stageSong(1) } finally { autoLeadIn = false }
+    return;
+  }
+  autoP = 1; drawAuto(); autoStop();
+}
+/** Where Bladeren starts: the section at the top of what is on screen (the start of the song on its first page). */
+function autoFrom(plan: Plan): number {
+  const st = $('stage'), top = scrolling ? st.scrollTop < 8 : chunkMode() === 'lead' ? chunkCur === 0 : stagePage === 0;
+  if (top) return 0;
+  const seq = stagePosition().section, c = plan.cues.find(x => x.seq === seq);
+  return c ? c.start : 0;
+}
+function autoStart(wait = false) {
+  if (chunkMode() === 'lead' && chunkSet) chunkSet.turned = true;
+  autoStop();
+  const plan = stagePlan();
+  if (!plan.cues.length) return;
+  autoPlan = plan; autoCue = -1;
+  const now = nowS();
+  autoClock = startClock(now, wait ? 0 : autoFrom(plan), speed());
+  autoWait = wait ? now + BETWEEN : 0;
+  if (wait) toast(`Volgende liedje begint over ${BETWEEN} s. Pedaal of → start het nu.`, BETWEEN * 1000);
+  autoLast = now; auto = window.setInterval(autoTick, scrolling ? 50 : 200);
+  $('stagePlay').dataset.tip = 'Het blad loopt vanzelf mee: ' + basisText(plan) + '. Pedaal of → bij een nieuwe sectie stelt het bij.';
+  autoTick();
+}
+function autoStop() { clearInterval(auto); auto = 0; autoPlan = null; autoClock = null; autoWait = 0; autoCue = -1; markNow(null); drawAuto() }
 /** The Bladeren button, P and the pedal's mapping: on for this Podium session, or off. */
-function autoToggle() { if (auto || autoSet) { autoSet = false; autoStop() } else { autoSet = true; autoStart() } }
+function autoToggle() {
+  if (auto || autoSet) { autoSet = false; autoStop(); store(AUTO_KEY, false); return }
+  autoSet = true; autoStart(); store(AUTO_KEY, true);
+  if (autoPlan) toast('Bladeren ' + basisText(autoPlan) + '.', 3500);
+}
 /** A new song of the set started: Bladeren carries on when chosen (not while following, the leader turns). */
-function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart() }
-function setSpeed(f: number) { speeds[songKey()] = Math.max(0.3, Math.min(3, Math.round(speed() * f * 20) / 20)); store('akkoord.stage.speed', speeds); drawAuto() }
+function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn) }
+/**
+ * Next or previous section (the pedal, or a turn while Bladeren runs). Running,
+ * it re-anchors the clock (song/autoscroll.ts correct): pressing is a
+ * correction, never required. Past the last section: the next song.
+ */
+function sectionStep(d: number) {
+  if (!auto || !autoPlan || !autoClock) { // not running: show the next or previous section
+    const seq = stagePosition().section, plan = stagePlan(), last = plan.cues.length - 1;
+    const to = Math.max(0, seq) + d;
+    if (to > last || to < 0) { stageGo(d); return }
+    if (!$('stage').querySelector(`[data-seq="${to}"]`)) { stageGo(d); return }
+    stageFollow(to); stageMoved();
+    return;
+  }
+  const now = nowS();
+  if (autoWait) { // waiting for the next song: next starts it now, previous goes back
+    if (d > 0) { autoWait = 0; autoClock = startClock(now, 0, autoClock.rate); autoTick() } else stageSong(-1);
+    return;
+  }
+  const i = cueAt(autoPlan, autoT(now)), to = i + d;
+  if (to >= autoPlan.cues.length) { autoEnd(); return }
+  autoClock = correct(autoPlan, autoClock, now, Math.max(0, to));
+  autoCue = -1; autoTick();
+}
+/** A page turned by hand while Bladeren runs: the clock jumps to that page's first section. */
+function autoToPage() {
+  if (!autoPlan || !autoClock) return;
+  const pg = $('stage').querySelector<HTMLElement>(`.ak-page[data-page="${stagePage + 1}"]`);
+  const seq = Number(pg?.querySelector<HTMLElement>('[data-seq]')?.dataset.seq ?? -1), i = autoPlan.cues.findIndex(c => c.seq === seq);
+  if (i < 0) return;
+  autoWait = 0; autoClock = correct(autoPlan, autoClock, nowS(), i); autoCue = -1;
+}
+function setSpeed(f: number) {
+  const before = speed();
+  speeds[songKey()] = Math.max(0.3, Math.min(3, Math.round(speed() * f * 20) / 20)); store('akkoord.stage.speed', speeds);
+  if (autoClock) autoClock = withRate(autoClock, nowS(), autoClock.rate * speed() / before);
+  drawAuto();
+}
 
 let stageReturn: HTMLElement | null = null;
 const stageBackground = new Set<HTMLElement>();
@@ -2924,6 +3104,8 @@ async function stageOpen(source?:{id:number;rev:number}, remote=false) {
   }
   $('stage').focus({ preventScroll: true });
   stageFull = false;
+  // Bladeren as this device left it: the first song starts turning by itself, as every next song does.
+  if (!remote && load<boolean>(AUTO_KEY, false)) { autoSet = true; requestAnimationFrame(() => { if (!$('stage').hidden) { autoResume(); drawAuto() } }) }
   if(!remote)try { await document.documentElement.requestFullscreen?.() } catch { /* not allowed */ }
   await keepAwake();
 }
@@ -2938,6 +3120,7 @@ function stageClose() {
   stageReturn?.focus({ preventScroll: true }); stageReturn = null;
 }
 function stageGo(d: number) {
+  if (auto && autoPlan) { sectionStep(d); return } // Bladeren runs: a turn is a correction by one section
   if (chunkGo(d)) return;
   stageMoved();
   const st = $('stage');
@@ -3140,6 +3323,9 @@ function bind() {
     // On a phone it is the song page's status sheet (U86, U93).
     const stw = (e.target as Element).closest<HTMLElement>('.stw'), sk = stw?.closest<HTMLElement>('[data-k]')?.dataset.k;
     if (stw && sk?.[0] === 'b' && full()) { e.preventDefault(); e.stopPropagation(); menu(stw, statusCtx(+sk.slice(1)), tr('songs.status'), 'start', { sheet: phoneWidth() }); return }
+    // The row's takes: a tap opens the song with its takes in Bronnen (listen, pick the one to learn from).
+    const tk = (e.target as Element).closest<HTMLElement>('.sl-takes'), tkk = tk?.closest<HTMLElement>('[data-k]')?.dataset.k;
+    if (tk && tkk?.[0] === 'b') { e.preventDefault(); e.stopPropagation(); const id = +tkk.slice(1); void openBand(id).then(() => { if (cur?.kind === 'band' && cur.id === id) { renderNow(); bronnenPanel() } }); return }
     const sb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-smp]');
     if (sb) { samples(sb.dataset.smp as 'add' | 'remove', sb); return }
     if ((e.target as HTMLElement).closest('[data-empty=import]')) { $('sImport').click(); return }
@@ -3374,6 +3560,20 @@ function bind() {
     };
   };
   const sectionCtx = (sh: HTMLElement | null, s: string, extra: CtxItem[], kt?: CtxItem[]): CtxItem[] => secMenu(sectionModel(sh, s, extra, kt));
+  // Verbeteren from the sheet (P58 B12): a long press (pen or finger) on a chord or a line, one
+  // tap on Akkoord/Regel aanpassen, and the editor is open with the caret on that line, the
+  // chord's own column for a chord. The text stays the source of truth; Scribble writes there.
+  const fixAt = (row: number, col: number) => { closeSecBar(); setMode('edit'); requestAnimationFrame(() => caretGo(row, col)) };
+  // The person takes over the caret: no load puts it back at the target any more.
+  for (const t of ['input', 'pointerdown', 'keydown']) src().addEventListener(t, () => { caretGoal = null });
+  const fixLine = (t: HTMLElement): { row: number; col: number } | null => {
+    const el = t.closest<HTMLElement>('.ak-b > div');
+    if (!el || el.matches('.ak-sh')) return null;
+    if (el.dataset.r !== undefined) return { row: +el.dataset.r, col: 0 };
+    if (el.dataset.ln !== undefined) return { row: +el.dataset.ln, col: 0 }; // a chord row over a lyric
+    const ln = el.classList.contains('ak-ly') ? (el.previousElementSibling as HTMLElement | null)?.dataset.ln : undefined;
+    return ln !== undefined ? { row: +ln + 1, col: 0 } : null; // the lyric under it
+  };
   const pagesCtx = (t: HTMLElement, at: { x: number; y: number }): CtxItem[] | null => {
     if (document.body.classList.contains('inking') || kant.open) return null; // drawing, or picking lines
     const extra = sheetItems(t, at);
@@ -3382,11 +3582,17 @@ function bind() {
     const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
     if (sh && s) return sectionCtx(sh, s, extra);
     const kt: CtxItem[] = row !== undefined ? kantItems(row, false) : [];
+    const ed = edHost.editable(), fl = ed ? fixLine(t) : null;
     const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) {
       // A chord over a lyric: also move it, rename it, remove it, or open Uitlijnen.
-      const el = t.closest<HTMLElement>('.ak-c[data-t]'), ln = el?.closest<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
-      return [...chordCtx(c.sym, c.sec), ...(el && ln !== undefined && edHost.editable() ? ['-' as const, ...chordItems(edHost, +ln, +el.dataset.t!)] : []), ...(extra.length ? ['-' as const, ...extra] : []), '-', ...kt];
+      const el = t.closest<HTMLElement>('.ak-c[data-t]'), ln = el?.closest<HTMLElement>('.ak-cl[data-ln],.ak-cl[data-r]');
+      const crow = ln ? +(ln.dataset.ln ?? ln.dataset.r!) : undefined;
+      const col = el && crow !== undefined ? tokenize(src().value.split('\n')[crow] ?? '')[+el.dataset.t!]?.col ?? 0 : 0;
+      const fix: CtxItem[] = ed && crow !== undefined ? [{ label: 'Akkoord aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor bij dit akkoord', run: () => fixAt(crow, col) }] : [];
+      const [head, ...rest] = chordCtx(c.sym, c.sec);
+      return [head, ...fix, ...rest, ...(el && ln?.dataset.ln !== undefined && ed ? ['-' as const, ...chordItems(edHost, +ln.dataset.ln, +el.dataset.t!)] : []), ...(extra.length ? ['-' as const, ...extra] : []), '-', ...kt];
     }
+    if (fl) kt.unshift({ label: 'Regel aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor op deze regel', run: () => fixAt(fl.row, fl.col) });
     if (!s) return null;
     // A long press in a section's body (a lyric line or between lines): the section's own
     // menu, with the line's Kanttekening in place of the header's.
@@ -3517,31 +3723,88 @@ function bind() {
   $('stage').addEventListener('scroll', () => stageMoved(false), {passive:true});
   for (const event of ['wheel','touchmove']) $('stage').addEventListener(event, () => { if (scrolling && chunkMode() !== 'follow') stageMoved() }, {passive:true});
   $('stageNow').onclick = () => { remoteTurn = true; try { chunkShow() } finally { remoteTurn = false } };
-  initStagePack({ page: stageGo, song: stageSong, auto: autoToggle, open: () => !$('stage').hidden });
+  initStagePack({ page: stageGo, section: sectionStep, song: stageSong, auto: autoToggle, open: () => !$('stage').hidden });
   $('stageLight').onclick = cycleLight;
   $('stageLockBtn').onclick = () => setLock(!stageLocked());
   $('stagePedal').onclick = openPedal;
   $('stageTune').onclick = () => { const e = curEntry(); const b = e?.kind === 'song' ? parsed.get(e.body) ?? parseSong(e.body) : song; openTuner(b.meta.tuning || '', b.title) };
   $('stageSlow').onclick = () => setSpeed(1 / 1.1);
   $('stageFast').onclick = () => setSpeed(1.1);
+  // Verbeteren on Podium (P58 B12): a still hold (500 ms, pen or finger; onCtx) on a chord or a
+  // line opens Akkoord/Regel aanpassen. A move cancels the hold, so a swipe stays a swipe and a
+  // pen stroke a stroke; locked Podium and Tekenen open nothing. The text opens in a dialog over
+  // Podium (stagefix.ts): Podium stays on its page or chunk and a Samen session goes on; saving
+  // makes a revision the usual way and Podium redraws with the fix.
+  const stageFixAt = async (row: number, col: number) => {
+    const e = curEntry(), song0 = e?.kind === 'song' ? e : null;
+    const mineHere = !song0 || (cur?.kind === 'band' && song0.id === cur.id && (song0.version ?? undefined) === cur.v);
+    const shifted = song0 ? !!(song0.transpose || song0.mine?.semis || viewSemis) : !!(mine.semis || viewSemis || trying);
+    const note = shifted ? 'Podium toont een andere toonsoort; de tekst staat in de bandtoonsoort.' : undefined;
+    if (mineHere && cur?.kind === 'band') {
+      if (!edHost.editable() || viewing || sheetGig()) { toast('De tekst staat nu op slot (een oude versie, je eigen weergave of de set).', 5000); return }
+      const ok = await stageFix({ title: song.title || 'Liedje', text: src().value, row, col, note, save: async next => {
+        applySource(next); // the editor's own path: undo, revision, live
+        if (song0) song0.body = next;
+        return '';
+      } });
+      if (ok) setTimeout(() => { if (!$('stage').hidden) stageRender() }, 160); // after the sheet has parsed the new text
+      return;
+    }
+    if (!song0?.id) return;
+    const sid = song0.version || song0.id;
+    const r = await api<Doc>('GET', `/api/songs/${sid}`, undefined, true);
+    if (!r.ok) { toast('Het liedje laden lukte niet. Controleer je verbinding.', 5000, 'shake'); return }
+    let base = r.j.rev;
+    const ok = await stageFix({ title: song0.title, text: r.j.body, row, col, note, save: async next => {
+      const u = await api<Doc>('PUT', `/api/songs/${sid}`, { body: next, base }, true);
+      if (u.status === 409) return 'Iemand anders heeft dit liedje net aangepast. Sluit en probeer het opnieuw.';
+      if (!u.ok) return u.status === 403 ? 'Je mag dit liedje niet aanpassen.' : 'Opslaan lukte niet. Controleer je verbinding.';
+      base = u.j.rev; song0.body = u.j.body; song0.rev = u.j.rev;
+      const i = band.findIndex(b => b.id === song0.id); if (i >= 0 && !song0.version) band[i] = u.j;
+      return '';
+    } });
+    if (ok && !$('stage').hidden) stageRender();
+  };
+  const stageCtx = (t0: HTMLElement, at: { x: number; y: number }): CtxItem[] | null => {
+    // What is under the tip when the hold fires (the strip may still have been gliding when it began).
+    const t = (document.elementFromPoint(at.x, at.y) as HTMLElement | null)?.closest('#stage') ? document.elementFromPoint(at.x, at.y) as HTMLElement : t0;
+    if (!app.me || document.body.classList.contains('stage-locked') || document.body.classList.contains('inking')) return null;
+    if (t.closest('button,a,input,select,.stbar,#inkBar,.ak-chead')) return null;
+    if (curEntry()?.kind === 'break' || !t.closest('.ak-page')) return null;
+    const el = t.closest<HTMLElement>('.ak-c[data-t]'), cl = el?.closest<HTMLElement>('.ak-cl[data-ln],.ak-cl[data-r]');
+    if (el && cl) {
+      const row = +(cl.dataset.ln ?? cl.dataset.r!), tok = +el.dataset.t!;
+      return [{ label: el.textContent?.trim() || 'Akkoord' }, { label: 'Akkoord aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor bij dit akkoord', run: () => {
+        const e = curEntry(), text = e?.kind === 'song' ? e.body : src().value;
+        void stageFixAt(row, tokenize(text.split('\n')[row] ?? '')[tok]?.col ?? 0);
+      } }];
+    }
+    const fl = fixLine(t);
+    return fl ? [{ label: 'Regel aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor op deze regel', run: () => void stageFixAt(fl.row, fl.col) }] : null;
+  };
+  onCtx($('stage'), stageCtx, 'Podium');
   // Page turns: grab the page strip and swipe (finger, pen or mouse); the neighbouring
   // page comes along. A tap only turns at the outer quarters. The pen (ink) owns the
-  // pointer while drawing, so no swipe then.
+  // pointer while drawing, so no swipe then; nor for a pen stroke outside Tekenen or a
+  // two-finger tap (undo): those pointers and their clicks are ink's (inkTook).
   {
     const st = $('stage');
-    let x0 = 0, y0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [], tapped = 0;
+    let x0 = 0, y0 = 0, t0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [], tapped = 0;
     // A tap turns at the outer quarters: on the click for a mouse, on the release for a finger or pen
     // (a touch tap's click can be late or missing), never twice.
     const tapTurn = (x: number) => { const f = x / innerWidth; if (f > 0.75) stageGo(1); else if (f < 0.25) stageGo(-1) };
     const busy = (t: EventTarget | null) => !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
     st.addEventListener('pointerdown', e => {
-      if (scrolling || busy(e.target) || e.button > 0) return;
-      x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; dragging = false; swiped = false;
+      if (scrolling || busy(e.target) || e.button > 0 || inkTook(e)) return;
+      x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); pid = e.pointerId; dragging = false; swiped = false;
       trail = [[performance.now(), e.clientX]];
       stopGlide(); // catch a strip that is still gliding
     });
     st.addEventListener('pointermove', e => {
-      if (e.pointerId !== pid) return;
+      // Nothing pressed (a hovering pen or mouse): its release went elsewhere, e.g. onto the menu a
+      // long press opened under it. It is over; it never drags the strip.
+      if (e.pointerId === pid && !e.buttons) { pid = -1; st.classList.remove('grabbing'); if (off) settle(); return }
+      if (e.pointerId !== pid || inkTook(e)) return;
       const dx = e.clientX - x0, dy = e.clientY - y0;
       if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
         dragging = true; st.setPointerCapture(pid); st.classList.add('grabbing');
@@ -3561,7 +3824,7 @@ function bind() {
       pid = -1; st.classList.remove('grabbing');
       if (!dragging) {
         if (off) settle();
-        if (e.type === 'pointerup' && e.pointerType !== 'mouse' && !busy(e.target) && Math.hypot(e.clientX - x0, e.clientY - y0) < 12) { tapped = performance.now(); tapTurn(e.clientX) }
+        if (e.type === 'pointerup' && e.pointerType !== 'mouse' && !busy(e.target) && !inkTook(e) && performance.now() - t0 < 450 && !document.querySelector('.ctx') && Math.hypot(e.clientX - x0, e.clientY - y0) < 12) { tapped = performance.now(); tapTurn(e.clientX) }
         return;
       }
       swiped = true;
@@ -3572,12 +3835,13 @@ function bind() {
       const to = stagePage + d;
       if (chunkMode()) { settle(v); if (d) stageGo(d); return } // Samen: a swipe is the same turn as a tap or a pedal
       if (d && (to < 0 || to >= stagePages)) { stageGo(d); if (off) settle(v); return } // past the ends: the set's next/previous song
+      if (d && auto) { turnTo(to, v); autoToPage(); return } // Bladeren runs: the page swiped to is where the player is
       if (d) { autoP = 0; turnTo(to, v); drawAuto() } else settle(v);
     };
     st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
     st.addEventListener('click', e => {
       if (swiped) { swiped = false; return }
-      if (busy(e.target) || performance.now() - tapped < 800) return;
+      if (busy(e.target) || inkTook(e as PointerEvent) || performance.now() - tapped < 800) return;
       tapTurn(e.clientX);
     });
   }
@@ -3745,8 +4009,8 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
     route.searchParams.delete('uitlijnen');history.replaceState(null,'',route);
     alignTake(+align[1],align[2]);
   }
-  // From a take's page: play along with that take on this sheet.
-  const along=/^(\d+):([a-z0-9]+)$/.exec(route.searchParams.get('meespelen')??'');
+  // Meespelen with one take, from the growth line in Opnames (/liedjes/5?meespelen=12:ch3).
+  const along=/^(\d+):([A-Za-z0-9_-]*)$/.exec(route.searchParams.get('meespelen')??'');
   if(along && id && cur?.kind==='band' && cur.id===id){
     route.searchParams.delete('meespelen');history.replaceState(null,'',route);
     openSource('take:'+along[1]+':'+along[2]);

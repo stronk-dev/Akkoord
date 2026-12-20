@@ -46,7 +46,7 @@ func (s *Store) CheckTarget(ctx context.Context, target string) error {
 
 func (s *Store) placementSQL() string {
 	rule := ruleSQL
-	if s.MirrorOnly {
+	if s.mirrorOnly.Load() {
 		rule = "(CASE WHEN " + rule + "='s3' THEN 'local+s3' ELSE " + rule + " END)"
 	}
 	return rule
@@ -124,3 +124,72 @@ func (s *Store) ReconcileInventory(ctx context.Context, target string, keys []st
 func (s *Store) LogStorageRevocation(ctx context.Context, a Actor) error {
 	return s.logTx(ctx, nil, a, "storage_revoke", "worker", "")
 }
+
+// LogRemoteOnly records an admin switching "only on the machine" on or off.
+func (s *Store) LogRemoteOnly(ctx context.Context, a Actor, on bool) error {
+	detail := "off"
+	if on {
+		detail = "on"
+	}
+	return s.logTx(ctx, nil, a, "storage_remote_only", "worker", detail)
+}
+
+// RemoteOnlyInUse: the server default or a band keeps originals only on
+// the remote target.
+func (s *Store) RemoteOnlyInUse(ctx context.Context) (bool, error) {
+	var inUse bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM server_settings WHERE key=? AND value='s3')
+ OR EXISTS(SELECT 1 FROM recording_policies WHERE policy='s3')`, storageSetting).Scan(&inUse)
+	return inUse, err
+}
+
+// ServerPolicy is the server-wide recording placement ("local" when unset).
+func (s *Store) ServerPolicy(ctx context.Context) string {
+	if v := s.Setting(ctx, storageSetting); v != "" {
+		return v
+	}
+	return "local"
+}
+
+// SetMirrorOnly: originals keep a verified local copy; a policy "s3" acts
+// as "local+s3" and cannot be chosen.
+func (s *Store) SetMirrorOnly(on bool) { s.mirrorOnly.Store(on) }
+
+// MirrorOnly reports SetMirrorOnly.
+func (s *Store) MirrorOnly() bool { return s.mirrorOnly.Load() }
+
+// RemoteObjects counts this app's live objects on the target: copies of
+// originals and of photos and videos, and Partijen bundles.
+func (s *Store) RemoteObjects(ctx context.Context, target string) int64 {
+	var n int64
+	s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM recording_copies WHERE target=?1 AND recording_id IS NOT NULL)
+ + (SELECT count(*) FROM media_copies WHERE target=?1 AND media_id IS NOT NULL)
+ + (SELECT count(*) FROM recording_parts WHERE target=?1)`, target).Scan(&n)
+	return n
+}
+
+// RemoteCleanup counts retired keys on the target that still wait for
+// their deletion or its recheck (Partijen wait 7 hours for open readers).
+func (s *Store) RemoteCleanup(ctx context.Context, target string) int64 {
+	var n int64
+	s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM recording_copies WHERE target=?1 AND recording_id IS NULL)
+ + (SELECT count(*) FROM media_copies WHERE target=?1 AND media_id IS NULL)
+ + (SELECT count(*) FROM part_retirements WHERE target=?1)`, target).Scan(&n)
+	return n
+}
+
+const returnSetting = "recordings_return"
+
+// SetReturning remembers the machine whose recordings are coming back
+// ("Niet hier" chosen while objects were still on it); "" clears it.
+func (s *Store) SetReturning(ctx context.Context, id string) error {
+	if id == "" {
+		_, err := s.DB.ExecContext(ctx, `DELETE FROM server_settings WHERE key=?`, returnSetting)
+		return err
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO server_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, returnSetting, id)
+	return err
+}
+
+// Returning is the machine SetReturning named, or "".
+func (s *Store) Returning(ctx context.Context) string { return s.Setting(ctx, returnSetting) }

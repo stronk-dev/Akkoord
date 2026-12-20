@@ -9,7 +9,7 @@
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2] = process.argv.slice(2);
 const DAY = '2026-12-05';
-const SHOTS = process.env.SHOTS; // optional folder for screenshots
+const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS; // optional folder for screenshots
 
 // A short WAV (mono, 22 kHz): talk, a song, silence, talk, a song.
 const MAKE_WAV = `
@@ -109,7 +109,7 @@ try {
   await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas');
   for (const P of [A, B, G]) await P.size(1440, 900);
   await A.go('/liedjes');
-  const s1 = await A.ev(post('/api/songs', { body: 'Title: Avondlied\n\n[Intro]\nC G\n' }));
+  const s1 = await A.ev(post('/api/songs', { body: 'Title: Avondlied\n\n[Couplet]\nC G\nDe avond valt\n\n[Refrein]\nF G\nZing nog even mee\n' }));
   const s2 = await A.ev(post('/api/songs', { body: 'Title: Nachtlied\n\n[Intro]\nAm F\n' }));
   const set = await A.ev(post('/api/setlists', { name: 'Avondset', items: [{ song: s1.id }, { song: s2.id }] }));
   const ev = await A.ev(post('/api/planner/events', { day: DAY, part: 'avond', kind: 'repetitie', start: '20:00', place: 'Zolder', setlist: set.id }));
@@ -123,12 +123,51 @@ try {
   const onNight = (P, group = 0) => P.until(`return ${path}==='/opnames/sessie/${NIGHT}'&&${group ? `${qp('groep')}==='${group}'&&document.querySelector('#rnTakes .rl-bg.hi[data-batch="${group}"]')&&document.querySelectorAll('#rnTakes .rl-bg.hi').length===1` : 'true'}&&document.querySelector('#rnHead .rl-night')`, 8000);
   const why = P => P.ev(`return [${path}+location.search, [...document.querySelectorAll('#rnTakes .rl-bg')].map(g=>g.dataset.batch+(g.classList.contains('hi')?'*':'')), !!document.querySelector('#rnHead .rl-night')]`);
 
+  // ----- the avondstrook on the date page (K27 step 2): Erna opens with the evening as a strip -----
+  // Bas aligned his Avondlied take (Meespelen): Couplet from 0 s, Refrein from 20 s. Seeded through the alignment API.
+  const aligned = await B.ev(`const l=await (await fetch('/api/songs/${s1.id}/alignments')).json();
+    const it=l.items.find(i=>i.source==='t${bTake.id}')||l.items.find(i=>i.source.startsWith('take:${b.id}:'));if(!it)return {error:'no source',items:l.items.map(i=>i.source)};
+    const r=await fetch('/api/songs/${s1.id}/alignments',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},
+      body:JSON.stringify({source:it.source,rev:it.rev,song_rev:it.song_rev,signature:it.signature,blocks:[{seq:0,start:0,lines:[]},{seq:1,start:20,lines:[]}]})});
+    return {status:r.status,source:it.source,body:r.ok?'':await r.text()}`);
+  check(aligned?.status === 200, 'setup: Bas\'s take of Avondlied is aligned (Couplet, Refrein)', aligned);
+  await B.go(`/afspraak/${ev.id}?fase=erna`);
+  const strip = `document.querySelector('#vAfspraak .af-strook')`;
+  check(await B.until(`const s=${strip};return s&&!s.hidden&&!!s.querySelector('.sk.sk-h')&&s.querySelectorAll('.sk-lanes span').length===2&&s.querySelectorAll('.sk-b[data-strook-play]').length>=4`, 12000),
+    'Erna: the avondstrook, songs as blocks, the two recordings of the night as two lanes', await B.ev(`const s=${strip};return s&&[s.hidden,s.querySelectorAll('.sk-b').length,s.querySelectorAll('.sk-lanes span').length]`));
+  check(await B.ev(`const s=${strip},t=document.querySelector('#vAfspraak [data-b=takes]');return s.getBoundingClientRect().bottom<=t.getBoundingClientRect().top+1&&[...s.querySelectorAll('.sk-b b')].some(b=>b.textContent==='Avondlied')`), 'the strip comes before the takes and names the songs');
+  check(await B.ev(`const s=${strip};return s.scrollWidth<=s.clientWidth+1&&document.getElementById('vAfspraak').scrollWidth<=document.getElementById('vAfspraak').clientWidth+1`), 'the strip fits the page width at 1440');
+  await B.click(`#vAfspraak .af-strook .sk-b[data-strook-play^="take:"]`);
+  check(await B.until(`const au=[...document.querySelectorAll('audio')].find(a=>!a.paused);return !!au&&!!document.querySelector('#vAfspraak .sk-b.sk-on')&&!document.querySelector('#vAfspraak .sk-head').hidden`, 8000), 'a tap on a block plays that take, the play head runs over the strip');
+  if (SHOTS) await B.shot(`${SHOTS}/strook-1440.png`);
+  // Section chips of the aligned take, inside its block on the wide strip; a chip plays from that section.
+  const chipsOf = `[...document.querySelectorAll('#vAfspraak .af-strook .sk-chip')].filter(c=>c.closest('.sk-b')?.dataset.strookPlay==='take:${bTake.id}').map(c=>c.textContent)`;
+  check(await B.until(`return ${chipsOf}.join('|')==='Couplet|Refrein'`, 10000), '1440: the aligned take shows its section chips in its block', await B.ev(`return ${chipsOf}`));
+  await B.send('Runtime.evaluate', { expression: `[...document.querySelectorAll('#vAfspraak .af-strook .sk-chip')].find(c=>c.textContent==='Refrein'&&c.closest('.sk-b')?.dataset.strookPlay==='take:${bTake.id}').click()`, userGesture: true });
+  check(await B.until(`const a=document.getElementById('recAudio');return !a.paused&&/recordings\\/${bTake.id}\\//.test(a.src)&&a.currentTime>=19`, 10000), 'a tap on Refrein plays that take from the chorus',
+    await B.ev(`const a=document.getElementById('recAudio');return [a.src,a.currentTime,a.paused]`));
+  await B.ev(`for(const a of document.querySelectorAll('audio'))a.pause()`);
+  await B.size(390, 844);
+  await B.go(`/afspraak/${ev.id}?fase=erna`);
+  check(await B.until(`const s=${strip};return s&&!s.hidden&&!!s.querySelector('.sk.sk-v')&&[...s.querySelectorAll('.sk-b')].every(b=>b.getBoundingClientRect().height>=43.5)`, 12000), 'at 390 the strip runs vertically, every block at least 44 px high');
+  check(await B.ev(`const v=document.getElementById('vAfspraak');return v.scrollWidth<=v.clientWidth+1`), 'nothing scrolls sideways at 390');
+  check(await B.until(`return ${chipsOf}.join('|')==='Couplet|Refrein'`, 10000), '390: the section chips sit by the aligned take\'s block', await B.ev(`return ${chipsOf}`));
+  if (SHOTS) await B.shot(`${SHOTS}/strook-390.png`);
+  await B.size(1440, 900);
+  // The night page's Afronden tab is gone: De avond opens the date page (one Afronden, there).
+  await B.go(`/opnames/sessie/${NIGHT}?deel=opnames`);
+  check(await B.until(`return !!document.querySelector('#rnSession a[href$="/afspraak/${ev.id}?fase=erna"]')&&!document.querySelector('#rnSession a[href*="deel=gespeeld"]')&&!document.querySelector('#rnSession #rnCheck')`), 'the night page links De avond and has no Afronden of its own');
+
   // ----- an Overleg notice of Anna's takes (Bas has not opened anything yet) -----
   await B.go('/opnames');
   await B.click('#noticeBtn');
   await B.until(`return [...document.querySelectorAll('#inspB .ntl [data-n]')].some(b=>/publiceerde/.test(b.textContent))`);
   await B.ev(`[...document.querySelectorAll('#inspB .ntl [data-n]')].find(b=>/publiceerde/.test(b.textContent)).click()`);
-  check(await onNight(B, a.batch), 'an Overleg takes notice lands on the night page, Anna\'s group highlighted', await why(B));
+  // K27 step 2: a takes notice opens the evening's page on Erna, the strip with a take of that batch marked (one tap plays it).
+  const onDate = (P, takes) => P.until(`const q=new URLSearchParams(location.search);return ${path}==='/afspraak/${ev.id}'&&q.get('fase')==='erna'&&${JSON.stringify(takes.map(t => String(t.id)))}.includes(q.get('take'))&&document.querySelector('#vAfspraak .af-strook .sk-b.sk-on[data-strook-play="take:'+q.get('take')+'"]')`, 12000);
+  check(await onDate(B, a.takes), 'an Overleg takes notice lands on the evening\'s page, the strip with Anna\'s take marked', await why(B));
+  await B.go(`/opnames/sessie/${NIGHT}?groep=${a.batch}`);
+  check(await onNight(B, a.batch), 'the night page still shows Anna\'s group highlighted', await why(B));
   check(await B.ev(`return document.querySelectorAll('#rnTakes .rl-bg').length===2&&/Gepubliceerd door Anna/.test(document.querySelector('#rnTakes .rl-bg[data-batch="${a.batch}"] .rl-bl').textContent)&&/Bas zijn opname/.test(document.querySelector('#rnTakes .rl-bg[data-batch="${b.batch}"] .rl-bl').textContent)`), 'the takes grouped by who published them, with their line');
   check(await B.ev(`return !!document.querySelector('#rnRec .rhead h2')&&!!document.getElementById('rCanvas')&&!!document.querySelector('#rLib').offsetParent`), 'the night page: its whole recording (Bas sees his own) with the waveform, beside the library');
   // The order on desktop: header, the recording expanded, the takes.
@@ -144,24 +183,17 @@ try {
 
   // ----- an old batch URL redirects -----
   await B.go('/opnames/sessie/' + b.batch);
-  check(await onNight(B, b.batch), 'an old /opnames/sessie/{batch} URL redirects to the night page, Bas\'s group highlighted', await why(B));
+  check(await onDate(B, b.takes), 'an old /opnames/sessie/{batch} URL opens the evening\'s page, Bas\'s take marked on the strip', await why(B));
 
-  // ----- the library: the Sessies header has the recording's facts, Bekijken and Bewerken; no sub-lines -----
-  await B.go('/opnames');
-  const sh = `document.querySelector('#rList .rl-s[data-key="${NIGHT}"] .rl-sh')`;
-  check(await B.until(`const h=${sh};return h&&/Bron · 2:10 · 2 nummers · 2 van 2 gepubliceerd · Bas/.test(h.querySelector('.rl-rm')?.textContent)&&h.querySelector('[data-sa=view]')&&h.querySelector('[data-sa=edit][data-id="${b.id}"]')`), 'library header: the recording\'s facts (Bron · length · nummers · published · who), Bekijken and Bewerken',
-    await B.ev(`return ${sh}?.textContent`));
-  await B.ev(`${sh}.click()`);
-  check(await B.until(`const s=document.querySelector('#rList .rl-s[data-key="${NIGHT}"]');return s.classList.contains('open')&&s.querySelectorAll('.rl-t').length===4&&!s.querySelector('.rl-rec')`), 'opened: only the takes (grouped by publisher), no "Bron" / "Hele opname" sub-line');
-  // Keys still walk header → takes.
-  await B.ev(`${sh}.focus();${sh}.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`);
-  check(await B.until(`return document.activeElement?.classList.contains('rl-t')&&!document.activeElement.classList.contains('rl-rec')`), 'keys: ↓ from the header goes to the first take');
-  await B.ev(`${sh}.querySelector('[data-sa=view]').click()`);
-  check(await onNight(B), 'Bekijken lands on the night page', await why(B));
-  // Library take line: plays in the mini player (▶) and is highlighted on the night page.
-  await B.send('Runtime.evaluate', { expression: `document.querySelector('#rList .rl-t[data-id="${aTake.id}"] .rl-play').click()`, userGesture: true });
+  // ----- K27 (20 Dec): the evenings are in Agenda → Geweest; Opnames is per song. The night page stays as
+  // "Alle opnames van de avond". -----
+  await B.go(`/opnames/sessie/${NIGHT}`);
+  check(await onNight(B), 'the night page opens directly', await why(B));
+  // A take line on the night page: plays in the mini player (▶) and is highlighted.
+  await B.until(`return document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"] .rl-play')`);
+  await B.send('Runtime.evaluate', { expression: `document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"] .rl-play').click()`, userGesture: true });
   check(await B.until(`const a=document.getElementById('recAudio');return !a.paused&&/recordings\\/${aTake.id}\\//.test(a.src)&&document.querySelector('#rnTakes .rl-t.cur[data-id="${aTake.id}"]')`, 8000), 'a take played from the library plays in the mini player, highlighted on the night page');
-  await B.ev(`document.querySelector('#rList .rl-t[data-id="${aTake.id}"] .rl-tn').click()`);
+  await B.ev(`document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"] .rl-tn').click()`);
   check(await B.until(`return ${path}==='/opnames/${aTake.id}'&&document.querySelector('#rnHead .rl-night')&&document.querySelector('#rnTakes .rl-t.cur[data-id="${aTake.id}"]')&&document.querySelector('#rnRec .rhead h2 .tname')?.textContent==='Nachtlied'&&!document.getElementById('recAudio').paused`), 'a take opened from the library: on its night page, highlighted, still playing');
   await B.ev(`document.getElementById('recAudio').pause()`);
 
@@ -176,22 +208,15 @@ try {
   await B.ev(`document.querySelector('#rnRec .rpills .tpill[data-href^="/opnames/sessie/"]').click()`);
   check(await onNight(B, a.batch), 'the Sessie pill lands on the night page, the take\'s publisher highlighted', await why(B));
 
-  // ----- Per liedje: the date (.rl-when) -----
+  // ----- K27: Liedjes → a song → a dot → Naar de herkomst: the night page, the take's publisher highlighted -----
   await B.go('/opnames');
-  await B.click('#rLib [data-mode=liedjes]');
-  await B.until(`const s=[...document.querySelectorAll('#rList .rl-s')].find(s=>s.dataset.ids.split(',').includes('${bTake.id}'));if(!s)return false;if(!s.classList.contains('open'))s.querySelector('.rl-sh').click();return s.querySelector('.rl-t[data-id="${bTake.id}"] .rl-when')`);
-  await B.ev(`document.querySelector('#rList .rl-t[data-id="${bTake.id}"] .rl-when').click()`);
-  check(await onNight(B, b.batch), 'Per liedje: the date of a take lands on the night page, its publisher highlighted', await why(B));
-  await B.click('#rLib [data-mode=sessies]');
-
-  // ----- Raster: a card -----
-  await B.go('/opnames');
-  await B.click('#rLib [data-view=grid]');
-  await B.until(`return document.querySelector('#rList .rl-card[data-key="${NIGHT}"] [data-sa=view]')`);
-  check(await B.ev(`const c=document.querySelector('#rList .rl-card[data-key="${NIGHT}"]');return /Bron · 2:10/.test(c.querySelector('.rl-rm')?.textContent)&&c.querySelector('[data-sa=edit]')`), 'Raster: the card has the recording\'s facts, Bekijken and Bewerken');
-  await B.ev(`document.querySelector('#rList .rl-card[data-key="${NIGHT}"] .rl-cb').click()`);
-  check(await onNight(B), 'Raster: a card lands on the night page', await why(B));
-  await B.click('#rLib [data-view=rows]');
+  await B.until(`return document.querySelector('#rList .rs-row .gl-dot[data-dot^="${bTake.id}:"]')`);
+  await B.ev(`document.querySelector('#rList .rs-row .gl-dot[data-dot^="${bTake.id}:"]').closest('.rs-row').click()`);
+  await B.until(`return document.querySelector('#rSongPane .gl-big .gl-dot[data-dot^="${bTake.id}:"]')`);
+  await B.ev(`document.querySelector('#rSongPane .gl-big .gl-dot[data-dot^="${bTake.id}:"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
+  await B.until(`return document.querySelector('#rSongPane .gl-tip a.btn[href*="/afspraak/"]')`);
+  await B.click('#rSongPane .gl-tip a.btn[href*="/afspraak/"]');
+  check(await onDate(B, [bTake]), 'Liedjes: Naar de herkomst of a take opens its place in the avondstrook, the take marked', await why(B));
 
   // ----- the planner day -----
   await B.go('/planner/' + DAY.slice(0, 7));
@@ -229,11 +254,8 @@ try {
   check(await B.until(`return document.getElementById('recEd').parentElement?.id==='rnRec'&&!document.getElementById('recEd').hidden&&document.querySelector('#rnHead .rl-night')&&document.querySelector('#reMain')`), 'the edit deep link /opnames/sessie/{night}/bewerken opens the night page in edit mode');
   await B.go(`/opnames/${b.id}/bewerken`);
   check(await B.until(`return document.getElementById('recEd').parentElement?.id==='rnRec'&&!document.getElementById('recEd').hidden&&document.querySelector('#rnHead .rl-night[data-key="${NIGHT}"]')`), '/opnames/{id}/bewerken: the same page in edit mode');
-  // Bewerken in the library header: the night page in edit mode.
-  await B.go('/opnames');
-  await B.until(`return ${sh}?.querySelector('[data-sa=edit]')`);
-  await B.ev(`${sh}.querySelector('[data-sa=edit]').click()`);
-  check(await B.until(`return ${path}==='/opnames/sessie/${NIGHT}/bewerken'&&document.getElementById('recEd').parentElement?.id==='rnRec'&&!document.getElementById('recEd').hidden`), 'Bewerken in the library: the night page in edit mode');
+  await B.go(`/opnames/sessie/${NIGHT}/bewerken`);
+  check(await B.until(`return ${path}==='/opnames/sessie/${NIGHT}/bewerken'&&document.getElementById('recEd').parentElement?.id==='rnRec'&&!document.getElementById('recEd').hidden`), 'the night page in edit mode');
   await B.click('[data-e=done]');
   await B.until(`return document.getElementById('recEd').hidden`);
 
@@ -277,15 +299,30 @@ try {
   check(await B.until(`return document.getElementById('recEd').hidden&&${path}==='/opnames/sessie/${NIGHT}'&&document.querySelector('#rnTakes .rl-bg')`), 'phone: Klaar back to the night page');
   await B.size(1440, 900);
 
+  // ----- a photo of the evening is a pin on the strip, at the moment it was taken (K27 step 2) -----
+  check(await B.ev(`return (await fetch('/api/media/clock?recording=${b.id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({start:Date.parse('${DAY}T21:00:00'),src:'start'})})).ok`), 'setup: Bas\'s recording started at 21:00 by its clock');
+  await B.go(`/opnames/sessie/${NIGHT}`);
+  await B.until(`return document.querySelector('#rMain .malb[data-night="${NIGHT}"] [data-m=add]')`, 10000);
+  await B.ev(`const c=document.createElement('canvas');c.width=640;c.height=480;const g=c.getContext('2d');g.fillStyle='#c84';g.fillRect(0,0,640,480);
+    const bl=await new Promise(r=>c.toBlob(r,'image/jpeg',0.9));window.__files=[new File([bl],'zaal.jpg',{type:'image/jpeg',lastModified:Date.parse('${DAY}T21:00:30')})];
+    const dt=new DataTransfer();for(const f of window.__files)dt.items.add(f);const el=document.querySelector('#rMain .malb[data-night="${NIGHT}"]');
+    el.dispatchEvent(new DragEvent('dragover',{dataTransfer:dt,bubbles:true,cancelable:true}));el.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));return true`);
+  await B.until(`return document.querySelectorAll('#mUp li.done').length===1`, 30000);
+  await B.until(`return document.querySelector('#rMain [data-m=share]')`, 10000);
+  await B.click('#rMain [data-m=share]');
+  check(await B.until(`return document.querySelectorAll('#rMain .malb > .mgrid .mtile').length===1`, 10000), 'setup: the photo is shared with the band');
+  await B.go(`/afspraak/${ev.id}?fase=erna`);
+  check(await B.until(`const p=document.querySelector('#vAfspraak .af-strook .sk-photo[data-photo]');return !!p&&p.getBoundingClientRect().width>0`, 12000), 'the photo is a pin on the strip',
+    await B.ev(`return (await (await fetch('/api/recordings/strook?night=${NIGHT}')).json()).lanes.map(l=>[l.label,l.clock,l.photos])`));
+  await B.size(390, 844);
+  await B.go(`/afspraak/${ev.id}?fase=erna`);
+  check(await B.until(`return !!document.querySelector('#vAfspraak .af-strook .sk-v .sk-photo[data-photo]')`, 12000), '390: the photo pin on the vertical strip too');
+  await B.size(1440, 900);
+
   // ----- aanhang: Bekijken, never Bewerken -----
   await A.ev(post(`/api/recordings/${aTake.id}/aanhang`, { on: true }, 'PUT'));
   await invite(A, A, G, 'aanhang', 'Groupie');
-  await G.go('/opnames');
-  const gsh = `document.querySelector('#rList .rl-s[data-key="${NIGHT}"] .rl-sh')`;
-  check(await G.until(`const h=${gsh};return h&&h.querySelector('[data-sa=view]')&&!h.querySelector('[data-sa=edit]')`), 'aanhang: the session header has Bekijken, no Bewerken');
-  // Opnames opens on the newest session for aanhang: the take shared with them is there to play, no tap first (J36).
-  check(await G.until(`return document.querySelector('#rList .rl-s[data-key="${NIGHT}"]')?.classList.contains('open')&&!!document.querySelector('#rList .rl-t[data-id="${aTake.id}"]')`), 'aanhang: Opnames opens the newest session, the shared take in view');
-  await G.ev(`${gsh}.querySelector('[data-sa=view]').click()`);
+  await G.go(`/opnames/sessie/${NIGHT}`);
   check(await G.until(`return ${path}==='/opnames/sessie/${NIGHT}'&&document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"]')&&document.querySelectorAll('#rnTakes .rl-t').length===1`), 'aanhang: the night page with only the take marked for aanhang');
   check(await G.ev(`return !document.querySelector('#rMain [data-sa=edit],#rMain [data-a=edit]')&&document.getElementById('rnRec').hidden`), 'aanhang: no Bewerken and no whole recording on the night page');
   await G.go(`/opnames/sessie/${NIGHT}/bewerken`);

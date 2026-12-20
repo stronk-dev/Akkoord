@@ -141,6 +141,7 @@ type loopFacts struct {
 	Unread     int
 	Latest     []store.UnreadRecording
 	LastTake   *store.BeginTake
+	LastNight  *store.LastEvening // a band without recordings: its last evening (K27)
 	TakeOfMine *store.LoopTake
 	Now        time.Time
 }
@@ -574,6 +575,11 @@ func buildLoop(f *loopFacts) *startLoop {
 	}
 	if f.LastTake != nil {
 		tHref, tLabel = fmt.Sprintf("/opnames/%d", f.LastTake.ID), "Opnames · "+takeWhat(f.LastTake.Kind)+" van "+f.day(f.LastTake.Day)
+	} else if n := f.LastNight; n != nil && len(tk) == 0 && f.Tier == store.TierLid {
+		// A band that never records looks back at its evenings (K27): the last one's Erna, the rest in Agenda → Geweest.
+		tHint = "Vorige keer: " + takeWhat(n.Kind) + " van " + f.day(n.Day) + " · wat er gespeeld is"
+		tHref, tLabel = fmt.Sprintf("/afspraak/%d?fase=erna", n.ID), "Agenda · Geweest"
+		tk = append(tk, loopSong{Title: "Alle avonden in Geweest", Href: "/agenda/geweest"})
 	}
 	terug := step(stepTerug, f.Unread, unitOf(f.Unread, "nieuwe opname", "nieuwe opnames"), tHint, tHref, tLabel, tk)
 
@@ -631,6 +637,9 @@ func (s *server) startLoop(r *http.Request, b store.MyBand, o *startOut, now tim
 		f.Founder = tab && o.Begin != nil && o.Begin.Kind == "founder" && o.Begin.Slug == b.Slug
 		founded = bf.Founder && bf.Tier == store.TierLid && now.Sub(bf.BandCreated) < founderDays*24*time.Hour
 		f.LastTake = bf.Take
+		if bf.Take == nil {
+			f.LastNight, _ = s.st.LastEveningOf(r.Context(), b.ID, today)
+		}
 		f.SetSeen = bf.Gig != nil && bf.Gig.Seen
 	}
 	if len(f.Songs) == 0 {

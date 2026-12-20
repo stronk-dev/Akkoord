@@ -1,10 +1,16 @@
-// Sessies is an index into the existing night page. Search text stays in this
-// member's tab, outside the route and therefore out of shared navigation.
-import { $, api, app, esc, full, load, nav, on, owner, removeStored, store, undoToast } from './core.ts';
+// The band's evenings (GET /api/sessions): Agenda → Geweest, the past half of
+// the agenda (band leader's decision of 20 Dec 2026, after the K27 journeys);
+// Vandaag's Afronden reminder; and the dialog that logs an evening the planner
+// did not have. Every past rehearsal, gig, jam or studio day is a row, with or
+// without a recording; a recording without an appointment is a "Losse opname"
+// row with Afspraak van maken. A row opens the evening's page on Erna. Search
+// text stays in this member's tab, outside the route and shared navigation.
+import { $, api, app, esc, full, here, load, nav, on, owner, removeStored, store, undoToast } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { nightKey, parseNight, sessionDay } from './mediapure.ts';
 import { isoLocal } from './quorum.ts';
+import { afspraakPath } from './afspraakpure.ts';
 import { avatarStack } from './avatar.ts';
 import { thumbSvg } from './thumbwave.ts';
 import { wrapOpen } from './wrapup.ts';
@@ -20,12 +26,14 @@ interface Row {
 }
 interface Page { next: Row[]; past: Row[]; more:boolean }
 
-const limit = 20;
 const when = new Intl.DateTimeFormat('nl-NL',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 const date = (day:string) => when.format(new Date(day+'T12:00'));
-const path = (key:string, section:string) => '/opnames/sessie/'+encodeURIComponent(key)+'?deel='+section;
-const href = (r:Row) => path(r.key,r.event?'plan':'opnames');
-const kind = (r:Row) => !r.event?'Losse sessie':r.kind==='optreden'?'Optreden':'Repetitie';
+// Afronden is one list, on the evening's page (K47, Erna; K27 step 2).
+const path = (key:string, section:string) => { const ev=parseNight(key)?.event; return ev&&(section==='gespeeld'||section==='kosten')?afspraakPath(ev,'erna')+'#afronden':'/opnames/sessie/'+encodeURIComponent(key)+'?deel='+section };
+// A logged evening opens its page (K47).
+const page0 = (key:string) => { const ev=parseNight(key)?.event; return ev?afspraakPath(ev):path(key,'opnames') };
+const href = (r:Row) => r.event?afspraakPath(r.event,'erna'):path(r.key,'opnames');
+const kind = (r:Row) => !r.event?'Losse opname':r.kind==='optreden'?'Optreden':r.kind==='studio'?'Studiodag':'Repetitie';
 const heading = (r:Row) => [kind(r),r.title,r.place].filter(Boolean).join(' · ');
 const timing = (r:Row) => [date(r.day), r.time || r.part].filter(Boolean).join(' · ');
 function page(filters:URLSearchParams, offset:number, size:number) {
@@ -51,7 +59,7 @@ function facts(r:Row) {
   const n = (value:number,singular:string,plural:string) => value ? value+' '+(value===1 ? singular : plural) : '';
   return [n(r.played,'liedje gespeeld','liedjes gespeeld'),n(r.takes,'take','takes'),
     n(r.recordings,'opname','opnames'),n(r.photos,'foto',"foto’s"),n(r.videos,'video',"video’s"),
-    r.costs ? (r.costs_open?n(r.costs,'uitgave','uitgaven'):'Kosten verrekend') : ''].filter(Boolean).join(' · ');
+    r.costs ? (r.costs_open?n(r.costs,'uitgave','uitgaven'):'Kosten verrekend') : ''].filter(Boolean).join(' · ') || 'Niets vastgelegd';
 }
 // A past session on the timeline (U56 #16): who said "kan" as faces, what
 // was played as chips, and a small waveform when it was recorded. Upcoming
@@ -75,12 +83,15 @@ function line(r:Row, upcoming=false) {
   const flag=[state,...(upcoming?[]:r.open??[]).map(t=>pending[t])].filter(Boolean).join(' · ');
   const extra=faces(r,upcoming)+(upcoming?'':songChips(r));
   const wave=upcoming?'':thumbSvg(r.thumb,'snWave');
-  return `<a class="snLine${wave?' has-wave':''}" href="${href(r)}">
+  const a = `<a class="snLine${wave?' has-wave':''}" href="${href(r)}">
     <time datetime="${esc(r.day)}">${esc(timing(r))}</time>
     <span class="snBody"><b>${esc(heading(r))}</b>${info?`<small>${esc(info)}</small>`:''}${extra?`<span class="snExtra">${extra}</span>`:''}</span>
     ${wave}
     ${flag?`<span class="snFlag">${esc(flag)}</span>`:''}
     ${icon('right')}</a>`;
+  // A recording without an appointment: one tap makes it an evening in the agenda.
+  return !r.event&&!upcoming&&app.me?.band_status?.state!=='readonly'
+    ? `<div class="snLoose">${a}<button class="sm lidonly" data-link-night="${esc(r.key)}">${icon('calendar')} Afspraak van maken</button></div>` : a;
 }
 const monthName=new Intl.DateTimeFormat('nl-NL',{month:'long',year:'numeric'});
 /** The past as a timeline: a month heading whenever the month changes. */
@@ -93,9 +104,8 @@ function timeline(rows:Row[]) {
   }).join('');
 }
 
-const blank = () => ({q:'',song:'',place:'',who:'',open:false});
-let filter=blank(), offset=0, identity='', expanded=false;
-let refresh: (()=>void)|undefined;
+
+let identity='';
 let dialog: HTMLDialogElement | undefined;
 
 export function initSessies() {
@@ -107,14 +117,12 @@ export function initSessies() {
   on('me',()=>{
     if(app.me&&identity===owner()&&full())return;
     dialog?.close();
-    filter=blank();offset=0;expanded=false;
     identity=owner();
-    refresh=undefined;
-    $('vSessies').replaceChildren();
+    filter=blank();offset=0;expanded=false;refresh=undefined;
     $('vToday').querySelector('#jdWrapUp')?.remove();
   });
   const update=()=>{
-    if($('vSessies').classList.contains('active'))refresh?.();
+    if(document.querySelector('#vAgenda.active #gw'))refresh?.();
     const box=document.querySelector<HTMLElement>('#vToday.active #jdWrapUp');
     if(box)void wrapUp(box);
   };
@@ -127,18 +135,21 @@ export function initSessies() {
   addEventListener('online',update);
 }
 
-// Retain the current page and filters when returning from a session.
-export async function showSessies() {
-  const root=$('vSessies'), who=owner();
-  document.title='Sessies · Akkoord';
-  if(!app.me||!full()) {root.innerHTML='<p class="small">Log in bij je band om sessies te bekijken.</p>';return}
-  if(identity!==who){identity=who;filter=blank();offset=0;expanded=false}
-  root.innerHTML=`<div class="jdwrap">
-    <div class="jhead"><div><span class="small">${esc(app.me.workspace.name)}</span><h2>Sessies</h2></div>
-      ${app.me.band_status?.state==='readonly'?'':`<button class="pri" id="snNew">${icon('plus')} Sessie vastleggen</button>`}</div>
+const limit = 20;
+const blank = () => ({q:'',song:'',place:'',who:'',open:false});
+let filter=blank(), offset=0, expanded=false, filterOwner='';
+let refresh: (()=>void)|undefined;
+/** Agenda → Geweest: the past evenings, newest first, by month, with search and filters. */
+export async function showGeweest(box:HTMLElement, tabs:string) {
+  const who=owner();
+  if(filterOwner!==who){filterOwner=who;filter=blank();offset=0;expanded=false}
+  const ro=app.me?.band_status?.state==='readonly';
+  box.innerHTML=`${tabs}<div id="gw" class="jdwrap">
+    <div class="jhead"><h2 id="agTitle">Geweest</h2>
+      ${ro?'':`<button class="sm lidonly" id="snNew" data-tip="Een avond vastleggen die niet in de planner stond, zoals een jam">${icon('plus')} Avond vastleggen</button>`}</div>
     <form role="search" id="snForm" autocomplete="off">
       <div class="snSearch">
-        <input type="search" name="q" maxlength="100" placeholder="Zoek in sessies" aria-label="Zoek in sessies">
+        <input type="search" name="q" maxlength="100" placeholder="Zoek in wat geweest is" aria-label="Zoek in wat geweest is">
         <button type="button" aria-controls="snFilters" aria-expanded="${expanded}" id="snToggle">${icon('sliders')} Filters</button>
         <label><input type="checkbox" name="open"> Open punten</label>
         <button type="button" class="lnk" id="snReset">Wissen</button>
@@ -153,13 +164,10 @@ export async function showSessies() {
     <div id="snResults"></div>
   </div>`;
   const form=$<HTMLFormElement>('snForm'), result=$('snResults'), status=$('snStatus');
-  const current=()=>who===owner()&&full()&&root.classList.contains('active')&&form.isConnected;
+  const current=()=>who===owner()&&full()&&$('vAgenda').classList.contains('active')&&/^\/agenda\/geweest\/?$/.test(here())&&form.isConnected;
   const field=(key:keyof typeof filter)=>form.elements.namedItem(key) as HTMLInputElement;
   const names=['q','song','place','who'] as const;
-  const filters=()=>{
-    for(const k of names)field(k).value=filter[k];
-    field('open').checked=filter.open;
-  };
+  const filters=()=>{ for(const k of names)field(k).value=filter[k]; field('open').checked=filter.open };
   filters();
   const toggle=$('snToggle');
   toggle.onclick=()=>{
@@ -168,7 +176,11 @@ export async function showSessies() {
     $('snFilters').hidden=!expanded;
     if(expanded)field('song').focus();
   };
-  root.querySelector<HTMLButtonElement>('#snNew')?.addEventListener('click',()=>makeAppointment());
+  box.querySelector<HTMLButtonElement>('#snNew')?.addEventListener('click',()=>makeAppointment());
+  result.onclick=e=>{
+    const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-link-night]');
+    if(b){e.preventDefault();makeAppointment(b.dataset.linkNight!)}
+  };
   let serial=0,timer=0;
   async function draw(focus=false) {
     clearTimeout(timer);
@@ -181,32 +193,27 @@ export async function showSessies() {
     const active=['song','place','who'].filter(k=>params.has(k)).length;
     toggle.innerHTML=icon('sliders')+' Filters'+(active?' ('+active+')':'');
     result.setAttribute('aria-busy','true');
-    status.textContent='Sessies laden…';
+    if(!result.childElementCount)status.textContent='Laden…';
     const response=await page(params,offset,limit);
     if(!current()||seq!==serial)return;
     result.removeAttribute('aria-busy');
     if(!response.ok){
-      status.textContent=response.status===0?'Geen verbinding. Eerder bewaarde afspraken vind je in de Agenda.':'Sessies ophalen is niet gelukt.';
-      result.innerHTML='<div class="row"><button id="snRetry">Opnieuw</button><a href="/planner">Agenda</a></div>';
+      status.textContent=response.status===0?'Geen verbinding. Eerder bewaarde afspraken vind je in Maand.':'Ophalen is niet gelukt.';
+      result.innerHTML='<div class="row"><button id="snRetry">Opnieuw</button></div>';
       $('snRetry').onclick=()=>void draw();
       return;
     }
-    const {next,past,more}=response.j;
+    const {past,more}=response.j;
     if(offset&&!past.length){offset=0;void draw(focus);return}
-    const any=next.length||past.length;
-    status.textContent=any?'':params.size?'Geen sessies gevonden. Probeer een andere zoekopdracht.':'Hier komen de afspraken, opnames en foto’s van je band.';
-    result.innerHTML=`${!offset&&next.length?`<section><h3>Komende sessies</h3><div class="snNext">${next.map(r=>line(r,true)).join('')}</div></section>`:''}
-      ${past.length?`<section><div class="jhead"><h3 id="snPast" tabindex="-1">Voorbij</h3>
-        <span class="small">${offset+1}–${offset+past.length}</span></div>
-        <div class="snPast">${timeline(past)}</div></section>`:''}
+    status.textContent=past.length?'':params.size?'Niets gevonden. Probeer een andere zoekopdracht.':'Hier komen de repetities, optredens en jams van je band zodra ze geweest zijn, met wat er gespeeld is, de kosten, opnames en foto’s.';
+    result.innerHTML=`${past.length?`<section><div class="snPast" id="snPast" tabindex="-1">${timeline(past)}</div></section>`:''}
       ${offset||more?`<div class="snPager">
-        <button id="snPrev" ${offset?'':'disabled'}>Vorige</button><span>Pagina ${1+offset/limit}</span>
-        <button id="snMore" ${more?'':'disabled'}>Volgende</button></div>`:''}
-      ${!any?`<a href="/planner">Naar de Agenda</a>`:''}`;
+        <button id="snPrev" ${offset?'':'disabled'}>Nieuwer</button><span>Pagina ${1+offset/limit}</span>
+        <button id="snMore" ${more?'':'disabled'}>Ouder</button></div>`:''}`;
     result.querySelector<HTMLButtonElement>('#snPrev')?.addEventListener('click',()=>{offset=Math.max(0,offset-limit);void draw(true)});
     result.querySelector<HTMLButtonElement>('#snMore')?.addEventListener('click',()=>{offset+=limit;void draw(true)});
     if(focus){
-      root.scrollTop=0;
+      box.closest<HTMLElement>('.view')?.scrollTo(0,0);
       result.querySelector<HTMLElement>('#snPast')?.focus({preventScroll:true});
     }
   }
@@ -269,7 +276,7 @@ export function makeAppointment(key='') {
   if(!who||!full()||app.me?.band_status?.state==='readonly'||dialog?.open||fixed?.event||(key&&!fixed))return;
   const now=new Date(),day=fixed?.day||sessionDay(now);
   const part=fixed?.part||(now.getHours()>=4&&now.getHours()<18?'middag':'avond');
-  const label=key?'Afspraak maken':'Sessie vastleggen';
+  const label=key?'Afspraak van maken':'Avond vastleggen';
   const d=document.createElement('dialog');
   dialog=d;
   d.className='dlg';
@@ -283,7 +290,7 @@ export function makeAppointment(key='') {
         <option value="middag" ${part==='middag'?'selected':''}>Middag</option>
         <option value="avond" ${part==='avond'?'selected':''}>Avond</option></select></label>
       <label class="dlgf">Soort<select name="kind">
-        <option value="repetitie">Repetitie</option><option value="optreden">Optreden</option></select></label>
+        <option value="repetitie">Repetitie</option><option value="optreden">Optreden</option><option value="studio">Studiodag</option></select></label>
       <label class="dlgf">Aanvang (optioneel)<input type="time" name="time"></label>
     </div>
     <label class="dlgf">Locatie (optioneel)<input name="place" maxlength="120" placeholder="Plaats of zaal"></label>
@@ -319,7 +326,7 @@ export function makeAppointment(key='') {
       if(response.status===409&&key){
         alert.textContent='Deze sessie is al gekoppeld. ';
         const a=document.createElement('a');
-        a.href=path(response.j&&'key' in response.j?response.j.key:key,'plan');a.textContent='Sessie openen';a.onclick=()=>d.close();
+        a.href=page0(response.j&&'key' in response.j?response.j.key:key);a.textContent='Avond openen';a.onclick=()=>d.close();
         alert.append(a);
       }else alert.textContent=response.status===404?'Deze sessie is niet meer beschikbaar.':
         response.status===403?'Je mag hier geen afspraak maken.':
@@ -331,16 +338,19 @@ export function makeAppointment(key='') {
     const target='key' in result?result.key:nightKey(day,part,result.id);
     d.close();
     if(key)dispatchEvent(new Event('akkoord-library-changed'));
-    nav(path(target,'plan'));
+    nav(page0(target));
   };
   d.showModal();
 }
 
 const styles=`
-#vSessies{overflow:auto;width:100%;align-items:flex-start;container:sessies / inline-size}
-#vSessies .jdwrap{grid-template-columns:minmax(0,1fr)}
-#vSessies h3{margin:0;font-size:17px}
-#vSessies button,#sessionForm button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.agwrap:has(>#gw){width:100%}
+#gw{width:100%;container:sessies / inline-size;margin-top:4px}
+#gw .jhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.snLoose{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line)}.snLoose .snLine{border-bottom:0;min-width:0}.snLoose>[data-link-night]{justify-self:start;margin:-6px 0 12px 6px;min-height:40px}
+#gw.jdwrap{grid-template-columns:minmax(0,1fr)}
+#gw h3{margin:0;font-size:17px}
+#gw button,#sessionForm button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 #snForm{display:grid;gap:12px}
 .snSearch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .snSearch input[type=search]{flex:1 1 190px}
@@ -387,8 +397,8 @@ const styles=`
 #sessionForm :is(input,select){width:100%;font-size:16px;font-weight:400;color:var(--ink)}
 #sessionForm .dlga button{white-space:normal;min-height:42px}
 @container sessies (max-width:680px){
-  #vSessies :is(button,input:not([type=checkbox])){min-height:42px;font-size:14px}
-  #vSessies input:not([type=checkbox]){font-size:16px}
+  #gw :is(button,input:not([type=checkbox])){min-height:42px;font-size:14px}
+  #gw input:not([type=checkbox]){font-size:16px}
   .snNext,#snFilters{grid-template-columns:1fr}
   .snLine{grid-template-columns:minmax(0,1fr) auto 18px;gap:4px 8px;padding:12px 0}
   .snPast .snLine{grid-template-columns:minmax(0,1fr) auto 18px}

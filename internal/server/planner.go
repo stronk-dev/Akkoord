@@ -48,6 +48,21 @@ func cleanRoles(in []string) ([]string, bool) {
 	return out, true
 }
 
+// matchRoles maps cleaned roles to the band's vocabulary (store.MatchRole),
+// keeping the order and dropping a role that became a duplicate.
+func matchRoles(in, vocab []string) []string {
+	out := []string{}
+	for _, r := range in {
+		if m, ok := store.MatchRole(r, vocab); ok {
+			r = m
+		}
+		if !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 func (s *server) getPlanner(w http.ResponseWriter, r *http.Request) {
 	from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
 	if !validDay(from) || !validDay(to) {
@@ -122,9 +137,22 @@ func (s *server) putRoles(required bool) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "missing roles")
 			return
 		}
+		// The profile's roles join the band's vocabulary (J49): "Drummer" is
+		// drums, "basgitaar" the band's bas; a new role is kept, lower case.
+		words, err := s.st.RoleVocab(r.Context(), m.Workspace.ID)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		vocab := make([]string, len(words))
+		for i, x := range words {
+			vocab[i] = x.Role
+		}
+		roles = matchRoles(roles, vocab)
 		var usual []string
 		if req.Usual != nil {
 			usual, ok = cleanRoles(req.Usual)
+			usual = matchRoles(usual, vocab)
 			if !ok || slices.ContainsFunc(usual, func(role string) bool { return !slices.Contains(roles, role) }) {
 				writeErr(w, http.StatusBadRequest, "usual must be a subset of roles")
 				return
@@ -245,8 +273,8 @@ func (q eventReq) event() (store.Event, string) {
 	if !validDay(q.Day) || !validPart(q.Part) {
 		return store.Event{}, "bad day or part"
 	}
-	if q.Kind != "repetitie" && q.Kind != "optreden" {
-		return store.Event{}, "kind must be repetitie or optreden"
+	if q.Kind != "repetitie" && q.Kind != "optreden" && q.Kind != "studio" {
+		return store.Event{}, "kind must be repetitie, optreden or studio"
 	}
 	if q.Start != "" && !startRe.MatchString(q.Start) {
 		return store.Event{}, "start must be HH:MM"
@@ -636,7 +664,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(ics(ws.Name, r.Host, evs, time.Now())))
 }
 
-var kindName = map[string]string{"repetitie": "Repetitie", "optreden": "Optreden"}
+var kindName = map[string]string{"repetitie": "Repetitie", "optreden": "Optreden", "studio": "Studiodag"}
 
 // icsText escapes a TEXT value (RFC 5545 §3.3.11).
 func icsText(s string) string {

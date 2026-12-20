@@ -369,7 +369,7 @@ func (s *server) claimWork(w http.ResponseWriter, r *http.Request, m store.Machi
 		}
 		recipe["render"] = plan
 	case "publish":
-		todo, err := s.takesPlan(ctx, c.Workspace, rec)
+		todo, err := s.takesPlan(ctx, c.Workspace, rec, c.Chapter)
 		if err != nil {
 			runner.Yield(ctx, c, time.Minute)
 			w.WriteHeader(503)
@@ -790,7 +790,7 @@ func (s *server) workInstall(ctx context.Context, a *stemAttempt, m workManifest
 		if len(m.Outputs) != 0 {
 			return errChecksum
 		}
-		todo, err := s.takesPlan(ctx, a.claim.Workspace, rec)
+		todo, err := s.takesPlan(ctx, a.claim.Workspace, rec, a.claim.Chapter)
 		if err != nil {
 			return err
 		}
@@ -906,7 +906,7 @@ func (s *server) workTakeInstall(ctx context.Context, a *stemAttempt, chapter st
 	if src.Rev != a.claim.Input.Rev {
 		return store.ErrStale
 	}
-	todo, err := s.takesPlan(ctx, a.claim.Workspace, src)
+	todo, err := s.takesPlan(ctx, a.claim.Workspace, src, a.claim.Chapter)
 	if err != nil {
 		return err
 	}

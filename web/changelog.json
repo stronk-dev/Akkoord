@@ -1,5 +1,116 @@
 [
   {
+    "id": "2026-12-20-geweest-avondstrook",
+    "date": "2026-12-20",
+    "title": "Geweest in de Agenda, elke avond als strook",
+    "items": [
+      "Agenda → Geweest toont elke voorbije repetitie, optreden en jam per maand, ook zonder opname, met wat er gespeeld is, de kosten, opnames en foto’s. Zoeken en filters werken daar; Avond vastleggen staat erboven.",
+      "Tik op een avond en je komt op zijn afspraak, bij Erna. Met een opname zie je hem als strook: de nummers als blokken, het praten gearceerd. Tik op een blok om dat nummer te horen.",
+      "Een studiodag is nu een afspraak, naast repetitie en optreden: plan wie er komt, de kosten en een invaller. Erna staan de mixen en stems van die dag bij elkaar.",
+      "Geen opname? Zet Gespeeld met één tik op Zoals de setlijst en haal weg wat jullie oversloegen.",
+      "Afronden staat op één plek: onder de avond, met wat er gespeeld is en de kosten erbij. Opnames is nu per liedje; de pagina Sessies is weg en oude links komen bij Geweest uit."
+    ]
+  },
+  {
+    "id": "2026-12-20-bevestigen-klopt-nog",
+    "date": "2026-12-20",
+    "title": "Bevestigen en Klopt nog in beeld",
+    "items": [
+      "In Komend staat bij een voorstel of optie meteen Bevestigen; een bevestigde datum zegt door wie. In Maand staat Nog te bevestigen onder de maand.",
+      "Bovenaan Komend staat altijd Alles klopt nog, en bij elk antwoord Klopt nog: zo blijft je antwoord van weken geleden gewoon meetellen.",
+      "In Maand heet Mijn rooster bevestigen nu ook Alles klopt nog: het doet hetzelfde."
+    ]
+  },
+  {
+    "id": "2026-12-20-opnames-per-liedje",
+    "date": "2026-12-20",
+    "title": "Opnames per liedje, met een groeilijn",
+    "items": [
+      "Opnames opent nu per liedje: elke take is een stip op de groeilijn van zijn liedje, met de vorm van wat het was (repetitie, optreden, studio, idee, thuis of les). Zoek bijvoorbeeld op zomerregen okt om de takes van die maand te vinden.",
+      "Bij Toevoegen kies je eerst wat het is. Ideeën zonder liedje staan bovenaan: zet ze met één tik bij een liedje, of stel ze voor als nieuw liedje.",
+      "Eindigt een take te vroeg? Kies Knip aanpassen bij de take, schuif het begin of eind en tik Klaar. Reacties en beoordelingen blijven staan."
+    ]
+  },
+  {
+    "id": "2026-12-20-bezetting-rollen",
+    "date": "2026-12-20",
+    "title": "Partijen kies je uit de rollen van je band",
+    "items": [
+      "In Bezetting aanpassen kies je per partij een rol uit wat jullie spelen, uit de bezetting van liedjes of een gangbare. Een nieuwe rol voeg je toe met Andere rol…; die staat daarna bij de rest.",
+      "Bij wie een partij speelt staan eerst de mensen die die rol spelen, met hun andere rollen erbij. Wie zingt en gitaar speelt, kan op allebei.",
+      "Nog geen vaste bezetting? Dan staat elk lid vanzelf op al zijn vaste rollen."
+    ]
+  },
+  {
+    "id": "2026-12-20-scene-onthouden",
+    "date": "2026-12-20",
+    "title": "Het prikbord onthoudt je weergave en filters",
+    "items": [
+      "Op een groot scherm opent het prikbord nu als bord, op je telefoon als lijst.",
+      "Kies je Bord, Lijst of Kaart, of filter je op soort, instrument of regio, dan staat het er de volgende keer weer zo: ook na herladen, als je vanuit een melding een bericht opende en terugkomt, en op je andere apparaten.",
+      "De scene-agenda, Muzikanten en Bands onthouden hun weergave en filters op dezelfde manier."
+    ]
+  },
+  {
+    "id": "2026-12-20-bladeren-volgt",
+    "date": "2026-12-20",
+    "title": "Bladeren loopt mee met het liedje",
+    "items": [
+      "Op het podium volgt Bladeren nu het liedje zelf: de sectietijden als die er zijn, anders de maten op het tempo, anders de duur. Een intro, een solo of een herhaald refrein duurt dus net zo lang als in het echt.",
+      "De sectie die speelt staat altijd in beeld, met een streepje ervoor. In een set gaat het na een paar tellen vanzelf door met het volgende nummer.",
+      "Je hoeft niets te drukken. Loopt het blad voor of achter, dan zet je pedaal het een sectie verder of terug, en daarna loopt het in jouw tempo verder."
+    ]
+  },
+  {
+    "id": "2026-12-20-minder-tikken",
+    "date": "2026-12-20",
+    "title": "Spelen en oefenen met minder tikken",
+    "items": [
+      "Bij Liedjes opent ‘2 takes’ meteen de takes van dat liedje, en bij Opnames zet Werklijst een liedje in één tik op je werklijst.",
+      "Op het podium onthoudt dit apparaat Bladeren, en de knop staat ook op een telefoon gewoon in beeld. Leidt nog niemand, dan tik je één keer op Samen leiden en volgt de band jouw blad.",
+      "Bij een setlijst staat Oefenen naast Podium en Luisteren. In Meespelen start een tik op de naam van een sectie die sectie meteen, herhalend. De naam van een sectie wijzig je in het paneel zelf: tik erop en typ."
+    ]
+  },
+  {
+    "id": "2026-12-20-pen-verbeteren",
+    "date": "2026-12-20",
+    "title": "Verbeteren vanaf het blad, aanwijzen in Samen",
+    "items": [
+      "Staat er een fout akkoord of woord op het blad of op Podium? Hou je pen of vinger erop en kies Akkoord aanpassen of Regel aanpassen: de tekst opent op die plek, en Podium blijft op dezelfde pagina.",
+      "In een Samen-sessie staat Aanwijzen vooraan in het palet van je pen. Wat je aanwijst zie je bij iedereen op het scherm, en het vervaagt vanzelf.",
+      "De lijn van je pen volgt de punt nu direct, ook bij een lange streep."
+    ]
+  },
+  {
+    "id": "2026-12-20-pen-meteen",
+    "date": "2026-12-20",
+    "title": "Je pen schrijft meteen op het blad",
+    "items": [
+      "Met een stylus (Apple Pencil, S Pen, Surface-pen) schrijf je meteen op het blad, ook op Podium, zonder eerst Tekenen te kiezen. Even tikken blijft tikken, je vinger scrolt en bladert.",
+      "Naast de punt van je pen komt een klein palet met kleuren, markeerstift, gum en ongedaan maken. Hou je de pen even stil boven het blad, dan komt het bij de punt.",
+      "Tik met twee vingers om je laatste streep weg te halen, met drie om hem terug te zetten. De gum haalt met één tik één streep weg; tik twee keer en hij blijft aan."
+    ]
+  },
+  {
+    "id": "2026-12-20-account-terug",
+    "date": "2026-12-20",
+    "title": "Je account terugkrijgen als je telefoon kwijt is",
+    "items": [
+      "Net bij een band? Akkoord vraagt meteen hoe je erin komt als je telefoon kwijt is: met een passkey die meegaat naar je nieuwe telefoon, je e-mailadres of je herstelcode. De avond voor je eerste optreden herinnert Akkoord je eraan.",
+      "Opnieuw binnengekomen met een nieuwe uitnodiging? Kies Ik had al een account en log in op je oude account: alles van beide blijft. Een band zet alleen je plek in die band over; je andere bands vraag je zelf terug bij Band.",
+      "Lukt niets meer? De beheerder kan een terugzetcode maken. Na 72 uur krijg je je account terug, tenzij je oude account het met een passkey, wachtwoord of herstelcode stopt."
+    ]
+  },
+  {
+    "id": "2026-12-20-mededeling",
+    "date": "2026-12-20",
+    "title": "Een mededeling voor de hele band",
+    "items": [
+      "Moet iedereen het nu weten, zoals \"repetitie gaat niet door\"? Tik in een kanaal boven het tekstvak op Mededeling, typ je bericht en verstuur het. Iedereen in dat kanaal krijgt een melding, ook wie het kanaal stil heeft gezet. Je kunt er één per dag sturen.",
+      "Wordt een kanaal je te druk? Tik bovenaan het kanaal op het belletje en kies Stil. Bij Ik, Instellingen, Meldingen zet je een hele band stil. Noemt iemand je of antwoordt iemand je, dan hoor je dat nog wel, net als in een chat-app. Wil je helemaal rust, kies dan ook Ook vermeldingen stil. Mededelingen en gesprekken met z'n tweeën komen altijd door."
+    ]
+  },
+  {
     "id": "2026-12-20-eigen-gage-invaller",
     "date": "2026-12-20",
     "title": "Je eigen gage op de afsprakenkaart, en wat een invaller mag",
@@ -63,7 +174,7 @@
     "title": "Samen op het podium: elk scherm slaat tegelijk om",
     "items": [
       "Wie leidt, verdeelt het liedje in stukken die op ieders scherm passen, van telefoon tot laptop. Eén keer omslaan (pedaal, pijltjestoets of tik) zet iedereen op het volgende stuk.",
-      "Op een tablet of laptop zie je meer stukken naast elkaar en dus al wat er komt. Wie leidt ziet de grenzen en welk scherm de maat bepaalt. Je tekeningen, notities en akkoorden staan gewoon in de stukken.",
+      "Elk scherm toont het liedje zoals wanneer je alleen speelt, even groot en met even vaak omslaan: een tablet slaat een liedje van twee pagina's één keer om, een telefoon hooguit twee keer zo vaak als alleen. Wie leidt ziet de grenzen en welk scherm de maat bepaalt. Je tekeningen, notities en akkoorden staan gewoon in de stukken.",
       "Zelf vooruitkijken kan gewoon: je blijft volgen, en Naar nu brengt je terug. Podium slaat nu op elk scherm om, en Bladeren loopt door in elk volgend nummer van de set tot je het uitzet."
     ]
   },

@@ -169,8 +169,7 @@ try {
   await L.click(`#inspB [data-afspraak="${ev.id}"]`);
   await L.until(`return !!document.querySelector('#vAfspraak [data-fase=erna]')`);
   await L.click('#vAfspraak [data-fase=erna]');
-  await L.until(`return !!document.querySelector('#vAfspraak [data-b=afronden] a[href*="deel=gespeeld"]')`);
-  await L.click('#vAfspraak [data-b=afronden] a[href*="deel=gespeeld"]');
-  check(await L.until(`return document.querySelector('#rnSession [data-wbw="${ev.id}"] .wbwx')?.textContent.includes('Pizza na de jam')`, 10000), 'planner: the event shows its Kosten');
+  // K27 step 2: the costs are part of the one Afronden on the evening's page.
+  check(await L.until(`return document.querySelector('#vAfspraak [data-b=afronden] [data-wbw="${ev.id}"] .wbwx')?.textContent.includes('Pizza na de jam')`, 10000), 'planner: the event shows its Kosten');
   finish();
 } catch (e) { finish(e) }

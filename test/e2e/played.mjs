@@ -67,9 +67,8 @@ try {
   await B.click(`#inspB [data-afspraak="${ev.id}"]`);
   await B.until(`return !!document.querySelector('#vAfspraak [data-fase=erna]')`);
   await B.click('#vAfspraak [data-fase=erna]');
-  await B.until(`return !!document.querySelector('#vAfspraak [data-b=afronden] a[href*="deel=gespeeld"]')`);
-  await B.click('#vAfspraak [data-b=afronden] a[href*="deel=gespeeld"]');
-  await B.until(`return document.querySelector('[data-a=played][data-id="${ev.id}"]')`);
+  // K27 step 2: the one Afronden holds Gespeeld itself (no hop to the session's Afronden tab).
+  await B.until(`return document.querySelector('#vAfspraak [data-b=afronden] [data-a=played][data-id="${ev.id}"]')`);
   await B.click(`[data-a=played][data-id="${ev.id}"]`);
   const titles = `return [...document.querySelectorAll('#pfItems li .pft')].map(e=>e.childNodes[0].textContent.trim()).join('|')`;
   check(await B.until(`${titles.replace('return ', 'return (')})==='Een|Twee|Superstition|Drie'`), 'Gespeeld fills itself from the recording, in recorded order', await B.ev(titles));
@@ -145,9 +144,8 @@ try {
   await B.click(`#inspB [data-afspraak="${ev.id}"]`);
   await B.until(`return !!document.querySelector('#vAfspraak [data-fase=erna]')`);
   await B.click('#vAfspraak [data-fase=erna]');
-  await B.until(`return !!document.querySelector('#vAfspraak [data-b=afronden] a[href*="deel=gespeeld"]')`);
-  await B.click('#vAfspraak [data-b=afronden] a[href*="deel=gespeeld"]');
-  await B.until(`return document.querySelector('[data-a=played][data-id="${ev.id}"]')`);
+  // K27 step 2: the one Afronden holds Gespeeld itself (no hop to the session's Afronden tab).
+  await B.until(`return document.querySelector('#vAfspraak [data-b=afronden] [data-a=played][data-id="${ev.id}"]')`);
   await B.click(`[data-a=played][data-id="${ev.id}"]`);
   await B.until(`return document.querySelector('[data-a=reset]')`);
   await B.click('[data-a=reset]');

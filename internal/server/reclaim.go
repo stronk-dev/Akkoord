@@ -42,6 +42,8 @@ func (s *server) sweepReclaims() {
 		case <-t.C:
 			ns, _ := s.st.SettleReclaims(contextBG())
 			s.reclaimPings(ns, true)
+			s.settleRecoveries(contextBG())
+			s.gigEve(contextBG(), time.Now())
 		}
 	}
 }
@@ -138,6 +140,9 @@ func (s *server) approveReclaim(w http.ResponseWriter, r *http.Request) {
 		reclaimErr(w, err)
 		return
 	}
+	if info.State == "waiting" { // asked by the person: the wait started with this approval
+		s.reclaimPings([]store.ReclaimNotice{s.st.ReclaimNoticeOf(r.Context(), id)}, false)
+	}
 	s.pingReclaimLids(r, id)
 	writeJSON(w, 200, info)
 }
@@ -173,6 +178,10 @@ func (s *server) redeemReclaim(w http.ResponseWriter, r *http.Request) {
 	var req struct{ Code string }
 	r.Body = http.MaxBytesReader(w, r.Body, 1024)
 	if !readJSON(w, r, &req) {
+		return
+	}
+	if s.st.IsRecoverCode(r.Context(), req.Code) { // the same field takes an admin's return code
+		s.redeemRecovery(w, r, req.Code)
 		return
 	}
 	ticket, info, n, err := s.st.RedeemReclaim(r.Context(), req.Code, s.signedInAccount(r))

@@ -31,78 +31,64 @@ try {
     const {id} = await api(a, '/api/planner/events', {day, part:'avond', kind:'repetitie', state:'bevestigd',
       start:'19:30', place, setlist, note:'Begin met het nieuwe refrein.'});
     const path = '/opnames/sessie/n'+day+'_avond_'+id;
+    // K27 (20 Dec): the night page is only "Alle opnames van de avond"; an old link to its plan opens the date page.
     await a.go(path+'?deel=plan');
-    check(await a.until(`return !!document.querySelector('#rnSession #vReh .rAgendaHead')&&
-      !!document.querySelector('#rnSession [data-discuss]')&&
-      !!document.querySelector('#rnSession a[href="/setlijsten/${setlist}?event=${id}"]')&&
-      rnSession.textContent.includes('Studio Noord')`), 'same session has plan, set, agenda and discussion at '+width);
-    await shot(a, width, 'plan', '#rNight');
+    check(await a.until(`return location.pathname.endsWith('/afspraak/${id}')&&!!document.querySelector('#vAfspraak.active [data-b=agenda] .rAgendaHead')&&
+      document.querySelector('#vAfspraak .afhead')?.textContent.includes('Studio Noord')`), 'an old plan link opens the date page with its agenda at '+width);
+    await shot(a, width, 'plan', '#vAfspraak');
+    await a.go(`/afspraak/${id}?fase=erna`);
+    const AF = '#vAfspraak [data-b=afronden]';
+    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&!/foto/i.test(c.textContent)&&/Gespeeld nog niet ingevuld/.test(c.textContent)`), 'De avond: Afronden says what is left, photos are not asked, at '+width);
+    check(await a.until(`return !!document.querySelector('${AF} [data-wbw="${id}"] [data-w=new]')&&!!document.querySelector('${AF} [data-a=played][data-id="${id}"]')`), 'one Afronden: the checklist, costs and log together');
+    await a.click(`${AF} [data-w=new]`);
+    await a.type(`${AF} [name=description]`, 'Zaalhuur');
+    await a.type(`${AF} [name=amount]`, '36');
+    check(await a.ev(`return document.querySelectorAll('${AF} [data-per]').length===2&&wbwSum.textContent.includes('€ 36,00')`), 'split between both bandmates');
+    await shot(a, width, 'costs', `${AF} .wbwcosts`);
+    await a.click(`${AF} .wbwform button.pri`);
+    check(await a.until(`return document.querySelector('${AF} .wbwx')?.textContent.includes('Pim € 18,00')`), 'saved the expense on this evening');
 
-    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&!/foto/i.test(c.textContent)&&/Gespeeld nog niet ingevuld/.test(c.textContent)`), 'the past plan says what is left (Afronden checklist), photos are not asked of a rehearsal, at '+width);
-    await a.click('#rnSession a[href$="?deel=gespeeld"]');
-    check(await a.until(`return !!document.querySelector('#rnSession [data-wbw="${id}"] [data-w=new]')&&
-      !!document.querySelector('#rnSession [data-a=played][data-id="${id}"]')&&!!document.querySelector('#rnCheck:not([hidden]) a[href$="?deel=gespeeld"]')`), 'Afronden opens the checklist, costs and log together');
-    await a.click('#rnSession [data-w=new]');
-    await a.type('#rnSession [name=description]', 'Zaalhuur');
-    await a.type('#rnSession [name=amount]', '36');
-    check(await a.ev("return document.querySelectorAll('#rnSession [data-per]').length===2&&wbwSum.textContent.includes('€ 36,00')"), 'split between both bandmates');
-    await shot(a, width, 'costs', '#rnSession .wbwcosts');
-    await a.click('#rnSession .wbwform button.pri');
-    check(await a.until("return document.querySelector('#rnSession .wbwx')?.textContent.includes('Pim € 18,00')"), 'saved the expense on this session');
-
-    await a.click('#rnSession [data-a=played]');
+    await a.click(`${AF} [data-a=played]`);
     const add = `#pfForm [data-song="${song}"] [data-a=addplan]`;
     check(await a.until(`return !!document.querySelector('${add}')&&document.querySelector('.pfev').textContent.includes('Studio Noord')`), 'played inspector uses this appointment and set');
     await a.click(add);
-    check(await a.until(`return document.querySelector('#rnPlayed a[href="/liedjes/${song}"]')?.textContent==='Zomerregen'`), 'saved song updates the session in place');
+    check(await a.until(`return document.querySelector('#rnPlayed a[href="/liedjes/${song}"]')?.textContent==='Zomerregen'`), 'saved song updates the page in place');
     await a.click('#pfForm [data-a=cancel]');
+    // An old link to the session's costs lands on the one Afronden.
     await a.go(path+'?deel=kosten');
-    check(await a.until(`return document.querySelector('#rnPlayed a')?.textContent==='Zomerregen'&&
-      document.querySelector('#rnSession .wbwx')?.textContent.includes('Zaalhuur')&&
-      document.querySelectorAll('#rnSession .wbwx').length===1`), 'both edits survive a direct link to costs');
-    await shot(a, width, 'played', '#rnSession .rnLog');
-    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&/Gespeeld · 1 liedje/.test(c.textContent)&&/Kosten · open saldo/.test(c.textContent)&&/1 van 2 klaar/.test(c.textContent)`),
+    check(await a.until(`return location.pathname.endsWith('/afspraak/${id}')&&location.search==='?fase=erna'&&document.querySelector('#rnPlayed a')?.textContent==='Zomerregen'&&
+      document.querySelector('${AF} .wbwx')?.textContent.includes('Zaalhuur')&&
+      document.querySelectorAll('${AF} .wbwx').length===1`), 'both edits survive an old direct link to costs');
+    await shot(a, width, 'played', `${AF} .rnLog`);
+    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&/Gespeeld · 1 liedje/.test(c.textContent)&&/Kosten · open saldo/.test(c.textContent)&&/1 van 2 klaar/.test(c.textContent)`),
       'the checklist follows: Gespeeld done, costs still open, at '+width, await a.ev(`return document.getElementById('rnCheck')?.textContent`));
-    await shot(a, width, 'checklist', '#rnCheck');
+    await shot(a, width, 'checklist', `${AF} #rnCheck`);
     await a.go('/ik/wiebetaaldwat');
-    const back=`#wbwList a[href="/repetitie/${id}?deel=kosten"]`;
-    check(await a.until(`return !!document.querySelector('${back}')`),'own expense links to session costs');
+    const back=`#wbwList a[href$="/afspraak/${id}?fase=erna#afronden"]`;
+    check(await a.until(`return !!document.querySelector('${back}')`),'own expense links to the evening costs');
     await a.click(back);
-    check(await a.until(`return location.pathname.endsWith('${path}')&&location.search==='?deel=kosten'&&!!document.querySelector('#rnSession .wbwx')`),'expense reopens its own costs');
-
+    check(await a.until(`return location.pathname.endsWith('/afspraak/${id}')&&!!document.querySelector('${AF} .wbwx')`),'expense reopens its evening, on Afronden');
   }
 
-  // U72: on a phone the plan and Opnames parts fold Afronden to one line so the
-  // takes stay on the first screen; the Afronden part and a wide screen keep it open.
+  // On a phone the one Afronden stays open on Erna; everything done reads Alles klaar.
   {
     const day = past(3);
     const {id} = await api(a, '/api/planner/events', {day, part:'avond', kind:'repetitie', state:'bevestigd', start:'19:30', place:'De Loods'});
-    const path = '/opnames/sessie/n'+day+'_avond_'+id;
-    const fold = `document.querySelector('#rnCheck:not([hidden]) details.rnCheckFold')`;
+    const AF = '#vAfspraak [data-b=afronden]';
     await a.size(390, 844);
-    await a.go(path+'?deel=opnames');
-    const folded = `const d=${fold},s=d?.querySelector('summary');return d&&JSON.stringify({open:d.open,text:s.textContent.trim(),h:Math.round(s.getBoundingClientRect().height),li:d.querySelector('li').checkVisibility()})`;
-    check(await a.until(`const d=${fold},s=d?.querySelector('summary');return d&&!d.open&&/^Nog 1 ding · Afronden$/.test(s.textContent.trim())&&s.getBoundingClientRect().height<56&&!d.querySelector('li').checkVisibility()`),
-      'phone: Afronden folds to one line on Opnames', await a.ev(folded));
-    await shot(a, 390, 'afronden-folded', '#rnSession');
-    await a.click('#rnCheck summary');
-    check(await a.until(`const d=${fold};return d.open&&d.querySelector('li.open a[href$="?deel=gespeeld"]')?.checkVisibility()`), 'tapping the line opens the list with its actions');
-    await a.go(path+'?deel=plan');
-    check(await a.until(`return !!${fold}&&!${fold}.open`), 'phone: the plan part folds it too');
-    await a.go(path+'?deel=gespeeld');
-    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/1 van 2 klaar/.test(c.textContent)`), 'the Afronden part keeps the list open on a phone');
+    await a.go(`/afspraak/${id}?fase=erna`);
+    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/1 van 2 klaar/.test(c.textContent)`), 'phone: Afronden is open on Erna with its actions');
+    await a.go('/opnames/sessie/n'+day+'_avond_'+id+'?deel=opnames');
+    check(await a.until(`return !!document.querySelector('#rnSession .sessionLinks')&&!document.querySelector('#rnCheck')`), 'the night page has no second Afronden');
     const me = await api(a, '/api/me');
     execFileSync('sqlite3', [db, '.timeout 3000', `INSERT INTO media(workspace_id,day,part,event_id,uploader_id,kind,state,shared_at,name,size,created_at,updated_at)
       SELECT workspace_id,'${day}','avond',${id},id,'photo','ready',1,'zaal.jpg',64,1,1 FROM members WHERE id=${me.id}`]);
     await api(a, '/api/played', {day, kind:'repetitie', place:'De Loods', note:'', event:id, reviewed_performance:true, items:[{title:'Inspeelnummer'}]});
-    await a.go(path+'?deel=opnames');
-    check(await a.until(`const d=${fold};return d&&!d.open&&d.querySelector('summary').textContent.trim()==='Afgerond'`), 'phone: everything done reads Afgerond',
+    await a.go(`/afspraak/${id}?fase=erna`);
+    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&/Alles klaar/.test(c.textContent)`), 'phone: everything done reads Alles klaar',
       await a.ev(`return document.getElementById('rnCheck')?.textContent`));
-    await shot(a, 390, 'afronden-done', '#rnCheck');
+    await shot(a, 390, 'afronden-done', `${AF} #rnCheck`);
     await a.size(1440, 900);
-    await a.go(path+'?deel=opnames');
-    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/Alles klaar/.test(c.textContent)`), 'wide: the list stays open');
-    await shot(a, 1440, 'afronden-wide', '#rnSession');
   }
 
   // K24: a gig invites photos, but they never keep it open. Played logged:
@@ -133,9 +119,9 @@ try {
   await a.type('#sessionForm [name=place]', 'De Kade');
   await a.type('#sessionForm [name=time]', '20:15');
   await a.click('#sessionForm button[type=submit]');
-  const event = await a.until(`return location.search.includes('deel=plan')&&document.querySelector('#rnSession .sessionInfo')?.textContent.includes('De Kade')&&
-    Number(location.pathname.match(/n${day}_avond_(\\d+)$/)?.[1])`);
-  check(event, 'converted recording opens the new appointment');
+  const event = await a.until(`return document.getElementById('vAfspraak')?.classList.contains('active')&&document.querySelector('#vAfspraak .afhead')?.textContent.includes('De Kade')&&
+    Number(location.pathname.match(/\\/afspraak\\/(\\d+)$/)?.[1])`);
+  check(event, 'converted recording opens the new evening\'s page');
   const linked = await api(a, '/api/recordings/'+rec);
   check(linked.event===event&&linked.visibility==='private', 'same recording with a planner event, still private');
   await a.go(bookmark);
@@ -153,15 +139,13 @@ try {
   const peaks=JSON.stringify(Array.from({length:400},(_,i)=>i%2?Math.round(30+60*Math.abs(Math.sin(i/9))):-Math.round(30+60*Math.abs(Math.sin(i/9)))));
   seed(`INSERT INTO recordings(workspace_id,day,part,uploaded_by,name,size,received,state,visibility,duration,peaks_json,chapters_json)
     SELECT workspace_id,'${rehearsal}','middag',id,'Bandronde',64,64,'published','band',60,'${peaks}','[{"id":"t","title":"Zomerregen","start":0,"end":60}]' FROM members WHERE id=${me.id}`);
-  await a.go('/sessies');
-  check(await a.until(`const rows=[...document.querySelectorAll('.snPast .snLine')].filter(e=>e.href.includes('n${rehearsal}_'));
-    return rows.length===1 && rows[0].textContent.includes('1 liedje gespeeld · 1 opname')&&rows[0].querySelector('svg.snWave rect')&&rows[0].querySelector('.snChip')?.textContent==='Zomerregen'`),'one rehearsal with played count, matching audio, its waveform and its song');
-  await a.click(`.snPast a[href*="${target}"]`);
-  await a.until("return !!document.querySelector('#rnSession [data-discuss]')");
-  await a.click('#rnSession a[href$="?deel=opnames"]');
-  check(await a.until(`return rnRec.textContent.includes('Bandronde')&&!!document.querySelector('#rnSession a[href*="${target}?deel=plan"]')&&!document.querySelector('[data-link-night]')`),'appointment reaches separately uploaded audio and retains the plan');
+  // Geweest (K27, 20 Dec): the rehearsal is one row with its recording, no Losse opname row of its own.
+  await a.go('/agenda/geweest');
+  check(await a.until(`const rs=[...document.querySelectorAll('#snPast a.snLine')];return rs.some(r=>r.getAttribute('href').endsWith('/afspraak/${plan.id}?fase=erna')&&/opname/.test(r.textContent))&&!rs.some(r=>r.getAttribute('href').includes('${raw}'))`),'a rehearsal with matching audio is one evening in Geweest, not a loose row');
+  await a.go('/opnames/sessie/'+target+'?deel=opnames');
+  check(await a.until(`return rnRec.textContent.includes('Bandronde')&&!!document.querySelector('#rnSession a[href$="/afspraak/${plan.id}?fase=erna"]')&&!document.querySelector('[data-link-night]')`),'appointment reaches separately uploaded audio and links back to the evening');
   await a.go('/opnames/sessie/'+raw);
-  check(await a.until(`return rnRec.textContent.includes('Bandronde')&&!!document.querySelector('#rnSession a[href*="${target}?deel=gespeeld"]')`),'old loose audio bookmark reaches wrap-up');
+  check(await a.until(`return rnRec.textContent.includes('Bandronde')&&!!document.querySelector('#rnSession a[href$="/afspraak/${plan.id}?fase=erna"]')`),'old loose audio bookmark reaches the evening (and its Afronden)');
   seed(`INSERT INTO recordings(workspace_id,day,part,event_id,uploaded_by,name,size,received,state,visibility)
     SELECT workspace_id,'${rehearsal}','middag',${plan.id},id,'Extra ronde',64,64,'published','band' FROM members WHERE id=${me.id}`);
   await a.go('/opnames/sessie/'+target+'?deel=opnames');
@@ -176,15 +160,15 @@ try {
   // U90: on a phone the player comes first, open (its waveform and transport), with the Afronden line above it.
   await a.go('/opnames/sessie/'+raw);
   check(await a.until(`const n=document.querySelector('.rnight'),c=document.querySelector('#rnBody .rwave canvas'),t=document.querySelector('#rnBody .rtrans');
-    return n&&n.classList.contains('rec-open')&&c&&c.offsetHeight>60&&t&&t.offsetHeight&&document.querySelector('#rnCheck:not([hidden])')`), 'phone: the recording opens first with its waveform and transport, Afronden at hand');
+    return n&&n.classList.contains('rec-open')&&c&&c.offsetHeight>60&&t&&t.offsetHeight&&document.querySelector('#rnSession a[href*="/afspraak/"]')`), 'phone: the recording opens first with its waveform and transport, De avond at hand');
   await shot(a,390,'phone-wave','#rnRec');
   await a.size(1440,900);
-  await a.go('/sessies');
-  await a.until(`return document.querySelector('.snPast svg.snWave')`);
-  if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/sessions-timeline-1440.png');
+  await a.go('/agenda/geweest');
+  await a.until(`return document.querySelectorAll('#snPast a.snLine').length>=3`);
+  if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/sessions-geweest-1440.png');
   await a.size(390,844);
   await sleep(200);
-  if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/sessions-timeline-390.png');
+  if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/sessions-geweest-390.png');
   await a.size(1440,900);
   finish();
 } catch (e) { finish(e) }
