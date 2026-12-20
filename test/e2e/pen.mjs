@@ -215,7 +215,7 @@ try {
     const before = new Set((await strokes()).map(x => x.id));
     const newest = async () => { const all = await strokes(); return all.filter(x => !before.has(x.id)) };
     await hidePal();
-    const z0 = await target(lyricN(13)); // lines no later step writes on
+    const z0 = await target(lyricN(6));
     await p.ev(`window.__co=0;window.__coL=e=>{if(e.pointerType==='pen'&&e.buttons)window.__co+=(e.getCoalescedEvents?.().length||1)};addEventListener('pointermove',__coL,true)`);
     const svg0 = await p.ev(`return document.querySelectorAll('#pages svg.ak-ink path').length`);
     await pen('mouseMoved', z0.x, z0.y, { hover: true });
@@ -234,7 +234,7 @@ try {
     before.add(fresh?.id);
 
     // Synthetic moves carry coalesced and predicted points (CDP input has no predictions to set).
-    const z1 = await target(lyricN(15));
+    const z1 = await target(lyricN(8));
     const syn = await p.ev(`const x0=${z1.x},y0=${z1.y},t=document.elementFromPoint(x0,y0),o={bubbles:true,cancelable:true,composed:true,pointerType:'pen',pointerId:92,isPrimary:true,buttons:1,button:0,pressure:0.5};
       const ev=(type,x,y,extra={})=>new PointerEvent(type,{...o,clientX:x,clientY:y,...extra});
       t.dispatchEvent(ev('pointerdown',x0,y0));
@@ -254,6 +254,9 @@ try {
     // The coalesced points step 12 px to the right, 9 steps; a predicted point would reach a 10th.
     const xs = fresh2?.p.map(q => q[0]) ?? [], step = xs.length > 1 ? Math.abs(xs[1] - xs[0]) : 0, span = Math.max(...xs) - Math.min(...xs);
     check(fresh2 && fresh2.p.length === 10 && step > 0 && Math.abs(span / step - 9) < 0.3, 'B10: the saved stroke holds the 1 + 9 coalesced points, none of the 6 predicted', { p: fresh2?.p, span, step });
+    // Take both back (Ctrl+Z right after drawing): the lines are free for the steps below.
+    for (let i = 0; i < 2; i++) await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}))`);
+    check(await p.until(`const l=await (await fetch('/api/ink/${id}')).json();return l.flatMap(x=>x.strokes).every(x=>x.id!==${JSON.stringify(fresh?.id ?? '')}&&x.id!==${JSON.stringify(fresh2?.id ?? '')})`, 5000), 'B10: Ctrl+Z takes both strokes back');
   }
 
   // 5c. P58, at 1440 and 390: the pen draws without Tekenen. Every stroke shows at the lift
