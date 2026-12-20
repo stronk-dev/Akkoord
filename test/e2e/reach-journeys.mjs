@@ -413,7 +413,7 @@ export const JOURNEYS = c => {
     J('lid-source-pick', 'lid', 'weekly', 'desk', 'Which take do we learn from?', { moment: 'desk', home: 'Song → Bronnen (the reference on top, each take a mini waveform with its rating)',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })], goal: '#sRecs li.sr-t .sr-wave svg, #sRecs li.sr-t .jbar' }),
     J('lid-sources', 'lid', 'weekly', 'desk', "Open a song's YouTube or Spotify source", { moment: 'desk', home: 'Song → Bronnen', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })], goal: ':is(#insp,.pop,.view.active) :is(.source-link,.bron-l) :is(a[href*="youtu"],a[href*="spotify"])' }),
+      steps: [...songs, T('Lantaarn', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })], goal: ':is(#insp,.pop,.view.active) :is(.source-link,.bron-l) :is(a[href*="youtu"],a[href*="spotify"])' }),
     // J36: Volgen on the bandgids row; the name opens the band page, which has it too.
     J('lid-follow', 'lid', 'rare', 'desk', 'Follow another band', { moment: 'desk', home: 'Scene → Bands → Volgen on the row (or the band page)', act: true,
       steps: [nav('scene'), T('^Bands$', { sel: '[data-tab=bands]' })], goal: '.view.active [data-volg=band]' }),
@@ -647,7 +647,7 @@ export const JOURNEYS = c => {
       steps: [tap('#vToday a[data-kind=invaller]')], goal: '[data-iv=kan]',
       trigger: { kind: 'the Te doen row on Vandaag', path: '/', steps: [tap('#vToday a[data-kind=invaller]')] } }),
     J('nob-replies', 'zonderband', 'weekly', 'phone', 'Did anyone answer my card or post?', { moment: 'glance', home: 'Vandaag → Te doen', now: 'Overleg → Inbox',
-      steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], goal: '#talkIndex .jcard' }),
+      steps: [nav('overleg')], alts: [[nav('overleg'), tap('a[href="/overleg/inbox"]')]], goal: '#talkIndex .jcard' }),
 
     // ---------------- a member of two bands (Anna) ----------------
     J('two-week', 'tweebands', 'weekly', 'phone', "What's on this week in both bands?", { moment: 'glance', home: 'Vandaag → dagstrook (both bands, U58)',
