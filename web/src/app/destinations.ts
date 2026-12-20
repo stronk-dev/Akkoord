@@ -24,8 +24,19 @@ export const commitmentLabel = (e: Commitment) => e.source === 'scene'
   : e.source === 'invaller' ? 'Invallen · ' + e.kind : e.kind;
 
 interface Destination {
-  kind: string; night?: string; expense?: number; event?: number; day?: string; request?: number; what?: string; post?: number;
+  kind: string; band?: string; night?: string; expense?: number; event?: number; day?: string; request?: number; what?: string; post?: number;
   one_lid?: boolean; page?: string; follow_band?: number; space?: number; plein?: number; batch?: number; recording?: number; t?: number; conv?: number; message?: number;
+}
+/** An operator notice (server/opsnotices.go, opsAlert): the place in Beheer that answers it. */
+export function opsPath(what?: string, label?: string): string {
+  switch (what) {
+    case 'requests': return '/beheer?tab=mensen&view=aanvragen&category=open';
+    case 'reports': return '/beheer?tab=moderatie&view=meldingen&category=open';
+    case 'backup_none': case 'backup_stale': return '/beheer?tab=server&focus=admBackup';
+    case 'disk': return '/beheer?tab=server&focus=admDisk-' + (label && /^[a-z]+$/.test(label) ? label : 'db');
+    case 'machine': return '/beheer?tab=machines&focus=admMachSummary';
+  }
+  return '/beheer';
 }
 export function noticePath(n: Destination): string {
   const request = n.request ? '?vraag=' + n.request : '';
@@ -39,6 +50,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat' + (n.expense ? '?uitgave=' + n.expense : '');
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';
   if (n.kind === 'scene-release' || n.kind === 'scene-post') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : n.follow_band ? '/scene/bands/' + n.follow_band : '/scene/muzikanten';
+  if (n.kind === 'scene-server') return opsPath(n.what, n.band);
   if (n.kind.startsWith('scene-')) return n.event ? '/scene/' + n.event : '/scene';
   // Moved or cancelled: the day itself; a deleted event (no id) opens the day it was on.
   if (n.kind === 'event') return n.event || !n.day ? eventPath(n.day, n.event) : eventPath(n.day) + '?dag=' + n.day;

@@ -478,10 +478,11 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 			Problems  int `json:"open_problems"`
 			Plans     int `json:"open_plan_requests"`
 			Attention struct {
-				Failed  int               `json:"failed_jobs"`
-				Workers []json.RawMessage `json:"offline_workers"`
-				Backup  bool              `json:"stale_backup"`
-				Disks   []json.RawMessage `json:"disks"`
+				Failed   int               `json:"failed_jobs"`
+				Machines []json.RawMessage `json:"offline_machines"`
+				Backup   bool              `json:"stale_backup"`
+				NoBackup bool              `json:"no_backup"`
+				Disks    []json.RawMessage `json:"disks"`
 			} `json:"attention"`
 		}
 		if s.sub(r, acct, "/api/admin", &a) == http.StatusOK {
@@ -496,8 +497,8 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 			add(a.Held, "uitnodiging", "uitnodigingen")
 			add(a.Reports, "melding", "meldingen")
 			add(a.Problems, "probleem", "problemen")
-			server := a.Attention.Failed + len(a.Attention.Workers) + len(a.Attention.Disks)
-			if a.Attention.Backup {
+			server := a.Attention.Failed + len(a.Attention.Machines) + len(a.Attention.Disks)
+			if a.Attention.Backup || a.Attention.NoBackup {
 				server++
 			}
 			add(server, "serverpunt", "serverpunten")
@@ -505,7 +506,7 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 				out.Roles = append(out.Roles, startRole{"admin", "Beheer · " + strings.Join(parts, " · "), "/beheer"})
 			}
 			// A stale backup, a full disk or an offline machine is urgent (Nu).
-			out.attention = a.Attention.Backup || len(a.Attention.Disks) > 0 || len(a.Attention.Workers) > 0
+			out.attention = a.Attention.Backup || len(a.Attention.Disks) > 0 || len(a.Attention.Machines) > 0
 		}
 	}
 	if s.st.IsMediator(ctx, me.Account) {
