@@ -118,7 +118,8 @@ A new band's empty Liedjes list offers *Voorbeeldliedjes toevoegen* (lid only). 
   - output is the same plain-text format, so the normal parser and renderer draw it (a Node test checks the goldens in `testdata/scat` parse into the same structure),
   - generated **on the server** at request time from the current head (it follows edits); the real text never reaches the client,
   - performance notes (`> …`, `{c: …}`) and the metadata `Notes`, `Credits`, `Link`, `Status`, `Opmaak` and unknown fields are dropped, like lyrics; remarks like `(stil)` on chord lines too. Title, artist, key, capo, tuning, tempo, time, duration, order and grip lines stay,
-  - the seed is derived from the link's random `ref`, which link holders never see, so nobody can test guessed lyrics against the scat.
+  - the seed is derived from the link's random `ref`, which link holders never see, so nobody can test guessed lyrics against the scat,
+  - section names keep only their known type plus a number (`internal/scat/sections.go`): Intro, Couplet, Refrein, Pre-refrein, Brug, Solo, Outro, Tussenspel, Instrumentaal and the English words (Verse, Chorus, Bridge, Pre-chorus, Interlude, Break, Coda, Riff, Ending…), and short codes like `V1` or `C`. Any other name becomes *Deel n*, numbered by first appearance. Free text never passes, so `[Refrein: zing de nacht]` reads `[Refrein]`; start times are dropped. Two different names never share one public name (a second one gets a number), and `Order:` is rewritten through the same names, so the structure stays.
 - **Song scat links**: in a band song's ⋯ panel, *Delen zonder tekst* makes a `share_links` row (`kind='song'`, `rights='public-scat'`, optional expiry 7/30 days) via `POST /api/songs/{id}/share`. `GET /api/s/{token}` then returns only `{kind:'scat', title, artist, key, capo, body: <scat>, chords: <song grips>}`; `/s/<token>` shows it read-only with the banner "Gedeelde versie zonder songtekst". Revocable in Band → Bandinstellingen → Actieve links ("Zonder tekst"); deleting the song removes its links.
 - Original songs owned by the band may be shared with real lyrics by explicit choice.
 - Chord progressions, section structure, titles and voicing sheets are fine to share publicly.
@@ -630,7 +631,7 @@ cards, releases and Muzikantkaarten, the bell, push and e-mail kind *volgen* and
 *Iedereen, ook zonder account* gets `/p/{slug}/bericht/{pid}`, a line under *Berichten* on
 `/p/{slug}` and an item in the band's feed, without replies, while the band page is on
 (`internal/server/publicpost.go`; a signed-out notice on one is `public_notices.target_kind`
-`post`, migration 0122; a public post may hold no line of any of the band's songs; a band that
+`post`, migration 0122; a public post, and one for everyone signed in, may hold no line of any of the band's songs; a band that
 beheer hid after a report loses its public pages); and the band's own numbers (U29, migration
 `0128_release_plays`, `internal/server/numbers.go`): plays per release per week and the follower
 total in Band → Bandpagina → *Uitgaven* and a line on Band's *Uitgaven* tile, for lids only. The
@@ -727,9 +728,9 @@ The rule lives in one place, `ReleaseVisible(viewer, release)` / `PostVisible`, 
   session, other takes, the planner, member names other than the author's own "Naam · Band"
   (and on public pages only names their owners ticked, §6.6), the uploader of the take, play
   numbers or follower numbers.
-- **Lyrics guard.** A release has no lyrics field and the form offers no scat. When the take's
-  chapter links a song, the server refuses a note or post that contains any line of that song's
-  text of four or more words (case and punctuation folded; 400 `{lyrics: true}`, *Geen
+- **Lyrics guard.** A release has no lyrics field and the form offers no scat. The server
+  refuses a release note, or a post that announces a release, that contains any line of any of
+  the band's songs (not only the take's) of four or more words (case and punctuation folded; 400 `{lyrics: true}`, *Geen
   songtekst in de toelichting*). The existing warning that sung words are audible stays on
   *Openbaar*.
 - **The take follows.** A release plays the take as it is now: a re-cut (TAKES J10) shows
@@ -1465,7 +1466,7 @@ Not everyone around a band plays in it. A band member has one tier
 | tier | Dutch | sees | does |
 |---|---|---|---|
 | lid | Lid | everything | invites, approves, changes tiers, manages the band |
-| invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along; cannot invite or manage (planning and proposing yes; editing, moving or deleting only events they planned; no Zichtbaarheid, no Invaller zoeken); optionally until a date (§10.2c) |
+| invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along; cannot invite or manage (planning and proposing yes; editing, moving or deleting only events they planned; no Zichtbaarheid, no Invaller zoeken; the band's setup is a lid's: the planner's *Vereist* roles, the band name, the band's calendar link, editing the Podiumplan and making or revoking its links; reading and printing the Podiumplan yes); optionally until a date (§10.2c) |
 | aanhang | Aanhang | the Aanhang channel (and private channels they are in), gigs (not rehearsals) with setlist **titles** only, takes marked "Voor aanhang" | listens, chats, answers nothing in the planner |
 | wacht | (waiting) | nothing of the band: Ik and a "Wacht op goedkeuring" page | waits for a second lid |
 | oud-lid | Oud-lid | nothing current: Ik and an *Afscheid* page with the afscheidsmap (own recordings and photos, only if the band left it open), the takeaway, the Bandafspraken and, of a resting band, the Kroniek | may vote to wake a resting band (§10.2b); history stays attributed |
@@ -2862,6 +2863,10 @@ the notice kind `invaller`. Store: `internal/store/invallerend.go`, server:
   invaller gets 409. Only the lids and the invaller see the date
   (`GET /api/members`). Any tier change other than to invaller or wacht
   drops it (trigger `invaller_until_clear`), so an old date never comes back.
+  A tier change also drops a date that already passed (`setTier` in
+  `store/tiers.go`): someone approved as invaller after their invite's last
+  day starts without one, instead of being swept back to aanhang a minute
+  later. A date still ahead stays with the approval.
 - **The end.** The date is the last day in server time. From midnight on,
   the member is no longer an invaller. The server enforces it in two places.
   `SessionMemberBand` ends an ended period before it serves a request, so the

@@ -24,8 +24,12 @@ func TestPublicPost(t *testing.T) {
 	if code := a.do("POST", "/api/band/posts", map[string]any{"body": "Meezingen: " + lyricLine, "audience": "public"}, &refused); code != 400 || refused["lyrics"] != true {
 		t.Fatalf("a public post with a lyric line = %d %v", code, refused)
 	}
-	// A scene post may (only signed-in people see it, as before).
-	f.post(t, map[string]any{"body": "Binnen: " + lyricLine, "audience": "scene"})
+	// Nor one for everyone signed in (other bands, PERSONAS §1); a post for
+	// the band's aanhang alone may (it stays within the band's circle).
+	if code := a.do("POST", "/api/band/posts", map[string]any{"body": "Binnen: " + lyricLine, "audience": "scene"}, &refused); code != 400 || refused["lyrics"] != true {
+		t.Fatalf("a scene post with a lyric line = %d %v", code, refused)
+	}
+	f.post(t, map[string]any{"body": "Binnen: " + lyricLine, "audience": "aanhang"})
 
 	p := f.post(t, map[string]any{"body": "Zaterdag spelen we in de Kade.\nKom langs!", "audience": "public", "replies": "on", "as_band": false})
 	path := "/p/" + f.slug + "/bericht/" + itoa(p.ID)
