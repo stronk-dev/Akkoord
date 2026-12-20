@@ -2409,8 +2409,8 @@ export async function eveningStrook(el: HTMLElement, key: string) {
     const [k, at] = b.dataset.strookPlay!.split('@');
     const m = /^take:(\d+)$/.exec(k), rr = /^rec:(\d+):([\d.]+)$/.exec(k);
     on = k;
-    for (const x of el.querySelectorAll('.sk-b.on')) x.classList.remove('on');
-    for (const x of el.querySelectorAll<HTMLElement>('.sk-b[data-strook-play]')) if (x.dataset.strookPlay === k) x.classList.add('on');
+    for (const x of el.querySelectorAll('.sk-b.sk-on')) { x.classList.remove('sk-on'); x.removeAttribute('aria-current') };
+    for (const x of el.querySelectorAll<HTMLElement>('.sk-b[data-strook-play]')) if (x.dataset.strookPlay === k) { x.classList.add('sk-on'); x.setAttribute('aria-current', 'true') }
     if (m) void playIds([+m[1]], 0).then(() => { if (at) P.seek(+at) });
     else if (rr) void playIds([+rr[1]], 0).then(() => { P.seek(+rr[2] + (at ? +at : 0)) });
   };
