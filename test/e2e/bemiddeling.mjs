@@ -119,7 +119,7 @@ try {
   check(/Houten/.test(card) && /€\s?405–€\s?495 per muzikant/.test(card) && !/1234|Olga|900|Hooiberg|Bluesbus/.test(card), 'card: town and own fee range; no phone, organiser, budget, place or other band', card);
   await both(K, 'request', '#jdTodo .bkreq', 'Te doen');
   await K.ev(`document.querySelector('#jdTodo [data-note]').value='Graag!';document.querySelector('#jdTodo [data-answer=interesse]').click()`);
-  check(await toast(K, /als voorstel in de planner/), 'Interesse: "De datum staat als voorstel in de planner"');
+  check(await toast(K, /als voorstel in de agenda/), 'Interesse: "De datum staat als voorstel in de agenda"');
   const kp = (await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events;
   check(kp.length === 1 && kp[0].state === 'voorstel' && kp[0].mediated > 0, 'planner: a voorstel marked Bemiddeling', kp);
   check((await call(B, 'POST', `/api/band/bemiddeling/${kp[0].mediated}`, { answer: 'interesse' })).status === 200, 'Bluesbus: Interesse (API)');
