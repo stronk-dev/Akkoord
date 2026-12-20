@@ -638,7 +638,8 @@ export const JOURNEYS = c => {
     // On stage the hands are on the instrument and the voice is busy. Podium is opened before the
     // first song (pre: not counted for the moment); everything after must need no hand at all.
     J('lid-stage-turn', 'lid', 'weekly', 'phone', 'Keep reading the set on stage while playing and singing: pages and the next song follow the music', { moment: 'hands-free', home: 'Setlijst → Podium (the sheet follows by itself)', act: true,
-      steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true }), tap('#stageMore', { vp: 390 })], goal: '#stagePlay' }),
+      steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stageMore', { vp: 390 })],
+      alts: [[{ ...straksSet, pre: true }, tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stageMore', { vp: 390 })]], goal: '#stagePlay' }),
     J('leider-lead-section', 'leider', 'weekly', 'desk', 'Lead the band\'s screens section by section while playing and singing (Samen)', { moment: 'hands-free', home: 'Podium → Samen leiden: the cue follows a clock, the recording or the bar count',
       none: 'on master the leader moves the followers only by turning a page or section on Podium herself: a tap or a pedal press per section (P54 in flight keeps one press per section); no cue follows a clock, the recording or the sheet\'s tempo and bars' }),
     J('leider-who-sees', 'leider', 'weekly', 'desk', 'While leading, see at a glance which part each follower\'s screen shows and what falls off it', { moment: 'glance', home: 'Podium → Samen leiden: one outline on the leader\'s sheet that every follower\'s screen fits',
