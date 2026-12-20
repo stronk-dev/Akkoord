@@ -22,7 +22,6 @@ import (
 //	PUT    /api/scene/follow/{band}       {on}      Volgen (private; no counts anywhere)
 //	GET    /api/scene/events/{id}                   the event page, trimmed to the viewer
 //	PUT    /api/scene/events/{id}         {…}       host: visibility, kind, region, address, blurb, caps, rules…; day, part, start (the planner event)
-//	PUT    /api/scene/events/{id}/series-follow {on}  follow this recurring jam privately
 //	PUT    /api/scene/events/{id}/rsvp    {category, instrument, show_name, note, rules}
 //	DELETE /api/scene/events/{id}/rsvp
 //	POST   /api/scene/events/{id}/rsvps/{rid} {approve}   host: approve or remove
@@ -42,7 +41,6 @@ func (s *server) sceneRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/scene/events/{id}", s.auth(s.getScene))
 	mux.Handle("PUT /api/scene/events/{id}", s.auth(s.putScene))
 	mux.Handle("PUT /api/scene/events/{id}/announce", s.auth(s.announceGig))
-	mux.Handle("PUT /api/scene/events/{id}/series-follow", s.auth(s.seriesFollow))
 	mux.Handle("PUT /api/scene/events/{id}/rsvp", s.auth(s.putRSVP))
 	mux.Handle("DELETE /api/scene/events/{id}/rsvp", s.auth(s.deleteRSVP))
 	mux.Handle("POST /api/scene/events/{id}/rsvps/{rid}", s.auth(s.decideRSVP))
@@ -170,112 +168,24 @@ func (s *server) notifyMoved(r *http.Request, e store.SceneEvent, moved []store.
 
 // ---------- the agenda and following ----------
 
-// scenePreferences uses only this viewer's own instrument choices. It
-// never exposes the host band's private line-up to another musician.
-func (s *server) scenePreferences(r *http.Request, card store.MusicianCard) (string, []string, error) {
-	ctx, m := r.Context(), member(r)
-	region := regionKey(card.Region)
-	if !store.Full(m.Tier) {
-		return region, nil, nil
-	}
-	if region == "" {
-		band, err := s.st.BandPageOf(ctx, m.Workspace.ID)
-		if err != nil {
-			return "", nil, err
-		}
-		region = regionKey(band.Region)
-	}
-	slots, _, err := s.st.BandLineup(ctx, m.Workspace.ID)
-	if err != nil {
-		return "", nil, err
-	}
-	profile, err := s.st.Profile(ctx, m)
-	if err != nil {
-		return "", nil, err
-	}
-	words := append([]string{}, card.Instruments...)
-	for _, slot := range slots {
-		if slot.Member == m.ID {
-			words = append(words, slot.Role)
-		}
-	}
-	words = append(words, profile.Roles...)
-	if inst, ok := instruments.ByID(s.st.Instrument(ctx, m.ID)); ok {
-		words = append(words, inst.Word)
-	}
-	return region, words, nil
-}
-
-func (s *server) matchOpenings(r *http.Request, items []store.AgendaItem, words []string) error {
-	if len(words) == 0 {
-		return nil
-	}
-	open, err := s.st.SceneOpenings(r.Context(), items)
-	if err != nil {
-		return err
-	}
-	for i, e := range items {
-		if e.Mine != "" {
-			continue
-		}
-		for _, word := range words {
-			for _, slot := range open[e.ID] {
-				if instruments.Meets(word, slot) {
-					items[i].Match = slot
-					break
-				}
-			}
-			if items[i].Match != "" {
-				break
-			}
-		}
-	}
-	return nil
-}
-
 func (s *server) sceneAgenda(w http.ResponseWriter, r *http.Request) {
 	from := r.URL.Query().Get("from")
 	if from == "" {
-		from = s.now().Format(time.DateOnly)
+		from = time.Now().Format("2006-01-02")
 	}
 	if !validDay(from) {
 		writeErr(w, http.StatusBadRequest, "from must be YYYY-MM-DD")
 		return
 	}
 	m := member(r)
-	items, err := s.st.SceneAgenda(r.Context(), m.Account, from, store.Full(m.Tier))
+	items, err := s.st.SceneAgenda(r.Context(), m.Account, from)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	card, err := s.st.Card(r.Context(), m.Account)
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	local, words, err := s.scenePreferences(r, card)
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	if err = s.matchOpenings(r, items, words); err != nil {
-		serverErr(w, err)
-		return
-	}
-	genres := map[int64][]string{}
 	// The regions of what is on, for the filter: {id, name} like GET /api/regions.
 	names := map[string]string{}
 	for i := range items {
-		ws := items[i].Band
-		if _, ok := genres[ws]; !ok && store.Full(m.Tier) {
-			genres[ws] = nil
-			if _, shown := s.pageShown(r, ws); shown {
-				if page, err := s.st.BandPageOf(r.Context(), ws); err == nil {
-					genres[ws] = page.Genres
-				}
-			}
-		}
-		items[i].Genres = genres[ws]
 		items[i].Region, items[i].RegionName = shownRegion(items[i].Region)
 		if items[i].Region != "" {
 			names[items[i].Region] = items[i].RegionName
@@ -286,7 +196,7 @@ func (s *server) sceneAgenda(w http.ResponseWriter, r *http.Request) {
 		rl = append(rl, map[string]string{"id": id, "name": n})
 	}
 	sort.Slice(rl, func(i, j int) bool { return rl[i]["name"] < rl[j]["name"] })
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "regions": rl, "local": local, "today": s.now().Format(time.DateOnly), "prefer_match": store.Full(m.Tier) && len(card.Instruments) > 0})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "regions": rl})
 }
 
 func (s *server) sceneFollow(w http.ResponseWriter, r *http.Request) {
@@ -301,28 +211,6 @@ func (s *server) sceneFollow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.Follow(r.Context(), member(r).Account, id, req.On); err != nil {
-		sceneErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"on": req.On})
-}
-
-func (s *server) seriesFollow(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.scene(w, r)
-	if !ok {
-		return
-	}
-	var req struct {
-		On bool `json:"on"`
-	}
-	if !readJSON(w, r, &req) {
-		return
-	}
-	if v.e.Series == nil || req.On && (v.host || v.e.Kind != "jam" || v.e.State != "bevestigd" || v.e.Effective == store.VisBand) {
-		sceneErr(w, store.ErrForbidden)
-		return
-	}
-	if err := s.st.FollowSeries(r.Context(), member(r).Account, v.e.ID, req.On); err != nil {
 		sceneErr(w, err)
 		return
 	}
@@ -348,14 +236,6 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	m := member(r)
 	e := v.e
-	if e.Series != nil {
-		following, err := s.st.FollowingSeries(ctx, m.Account, e.ID)
-		if err != nil {
-			serverErr(w, err)
-			return
-		}
-		e.Series.Following = following
-	}
 	if !store.ShowAddress(v.host, v.rsvp.Status) {
 		e.Address = ""
 	}
@@ -408,30 +288,29 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	// Only the host manages every answer. A fan profile never gets other
-	// attendees' names, even if its account has another musician profile.
-	host := v.host && store.Full(tier)
-	seeNames := host || store.Full(tier) && v.has && v.rsvp.Status == "going" && v.rsvp.ShowName
+	// Wie komt er: a count for everyone; names of those who chose to show
+	// theirs, to the host and to fellow attendees who show their own (the
+	// host sees everyone: they approve).
+	going := map[string]int{store.CatPlay: 0, store.CatPublic: 0}
+	waiting := 0
 	people := []scenePerson{}
-	named := map[int64]bool{}
-	namedMembers := map[int64]bool{}
-	played := s.st.PlayedWith(ctx, m.Account)
+	seeNames := v.host || v.has && v.rsvp.Status == "going" && v.rsvp.ShowName
+	played := s.st.PlayedWith(ctx, m.Account) // "Speelde al met je" (samen.go)
 	for i, x := range rs {
 		rs[i].PlayedWith = played[x.Account]
-		if !seeNames || x.Status != "going" || !x.ShowName {
-			continue
-		}
-		if x.Aanhang {
-			out["audience"] = true
-		} else if x.Musician {
-			people = append(people, scenePerson{Name: x.Name, Band: x.Band, Category: x.Category, Instrument: x.Instrument, PlayedWith: played[x.Account]})
-			named[x.ID] = true
-			namedMembers[x.Member] = true
+		switch x.Status {
+		case "going":
+			going[x.Category]++
+			if seeNames && x.ShowName {
+				people = append(people, scenePerson{Name: x.Name, Band: x.Band, Category: x.Category, Instrument: x.Instrument, Aanhang: x.Aanhang, PlayedWith: played[x.Account]})
+			}
+		case "waitlist":
+			waiting++
 		}
 	}
-	out["people"] = people
-	if host {
-		out["rsvps"] = rs
+	out["going"], out["waitlist"], out["people"] = going, waiting, people
+	if v.host {
+		out["rsvps"] = rs // the host's list: everyone, with status (and who hides their name)
 	}
 	if e.Kind == "jam" {
 		js, err := s.st.JamInstruments(ctx, e.ID)
@@ -439,29 +318,17 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 			serverErr(w, err)
 			return
 		}
-		type instrument struct {
-			Instrument string `json:"instrument"`
-			Cap        int    `json:"cap"`
-			Full       bool   `json:"full"`
-		}
-		instruments := []instrument{}
-		for _, j := range js {
-			instruments = append(instruments, instrument{j.Instrument, j.Cap, j.Cap > 0 && j.Going >= j.Cap})
-		}
-		out["instruments"] = instruments
+		out["instruments"] = js
 	}
-	if v.insider() && store.Full(tier) {
+	if v.insider() {
 		pool, err := s.st.Pool(ctx, e, m.Account)
 		if err != nil {
 			serverErr(w, err)
 			return
 		}
-		if !host { // suggestions waiting for the host stay with their suggester's view only as "voorgesteld"
+		if !v.host { // suggestions waiting for the host stay with their suggester's view only as "voorgesteld"
 			kept := pool[:0]
 			for _, p := range pool {
-				if !namedMembers[p.By] {
-					p.SuggestedBy = ""
-				}
 				if p.Added || p.By == m.ID {
 					kept = append(kept, p)
 				}
@@ -473,17 +340,6 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 			out["pool_knows"] = k
 		}
 		if lu, err := s.st.Lineup(ctx, e); err == nil {
-			if !host {
-				for i := range lu {
-					slots := lu[i].Slots[:0]
-					for _, slot := range lu[i].Slots {
-						if named[slot.Player] {
-							slots = append(slots, slot)
-						}
-					}
-					lu[i].Slots = slots
-				}
-			}
 			out["lineup"] = lu
 		}
 		takes, err := s.st.EventTakes(ctx, e)
@@ -494,7 +350,7 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 		out["takes"] = takes
 		out["lyrics_now"] = e.ShareLyrics && store.JamWindow(e.Day, time.Now())
 	}
-	if c := s.samenCard(r, v); c != nil && store.Full(tier) {
+	if c := s.samenCard(r, v); c != nil {
 		out["samen"] = c
 	}
 	if v.acting {
@@ -1070,8 +926,6 @@ func (s *server) sceneChanged(r *http.Request, before store.SceneEvent, deleted 
 
 // sceneDigest: the weekly digest, made when the person's notices are counted.
 func (s *server) sceneDigest(r *http.Request) {
-	now := s.now()
-	s.st.MaybeDigest(r.Context(), member(r).Account, now)
-	s.st.MaybeSeries(r.Context(), member(r).Account, now)
+	s.st.MaybeDigest(r.Context(), member(r).Account, time.Now())
 	s.pushNotices(s.st.MaybeSamen(r.Context(), member(r).Account)) // "Nog eens samen spelen?" (samen.go)
 }

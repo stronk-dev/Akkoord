@@ -132,12 +132,6 @@ func alertOf(n store.BandNotice) *Alert {
 		a.Kind, a.Body, a.Path = "talk", n.By+" noemde je"+in(), conv
 	case "reply":
 		a.Kind, a.Body, a.Path = "talk", n.By+" antwoordde je"+in(), conv
-		switch n.What {
-		case "first-post":
-			a.Body = n.By + " plaatste een eerste bericht in " + n.PleinTitle + "."
-		case "unanswered":
-			a.Body = "Het eerste onderwerp van " + n.By + " heeft nog geen antwoord."
-		}
 	case "mededeling":
 		// A Mededeling for the band (announce.go): who and where, never the
 		// text; it comes through muted channels, so it has its own kind.
@@ -190,9 +184,6 @@ func alertOf(n store.BandNotice) *Alert {
 		label, p := scene()
 		a.Kind, a.Body, a.Path = "requests", "Iemand wil mee naar "+label+": keur je het goed?", p
 	case "scene-event":
-		if n.What == "series" {
-			return nil
-		} // Weekly prompts, like the scene digest, stay in the app.
 		label, p := scene()
 		a.Kind, a.Path = "events", p
 		a.Body = label + map[bool]string{true: " is afgelast", false: " is verplaatst"}[n.What == "cancelled"]
@@ -270,9 +261,9 @@ func alertOf(n store.BandNotice) *Alert {
 		case "orphan":
 			a.Body, a.Path = title+" heeft geen moderator: kies er een of draag het plein over", plein
 		case "admin":
-			a.Body, a.Path = title+" heeft geen moderator: wijs iemand aan of sluit het", "/beheer?tab=moderatie&view=pleinen"
+			a.Body, a.Path = title+" heeft geen moderator: wijs een band toe of sluit het", "/beheer?tab=moderatie&view=pleinen"
 		case "offer":
-			a.Body, a.Path = clip(n.Subject, 60)+" wil "+title+" aan je overdragen: neem je het aan?", plein
+			a.Body, a.Path = clip(n.Subject, 60)+" wil "+title+" aan jouw band overdragen: neem je het aan?", plein
 		default:
 			return nil
 		}
