@@ -163,6 +163,17 @@ func TestMusicianInvite(t *testing.T) {
 	if mi.Invites.Free != 1 || mi.Invites.Invitees[0].Probation != 0 {
 		t.Fatalf("returned slot = %+v", mi.Invites)
 	}
+	// Off probation, Femke (no band at all) invites the next musician herself.
+	femkesLink := makeMusicianInvite(t, femke, "Joost, drums")
+	// A link past its 14 days admits nobody and frees its slot.
+	st.DB.Exec(`UPDATE account_invites SET expires_at = unixepoch() - 1 WHERE ref = ?`, femkesLink.Invite.Ref)
+	want(t, newClient(t, ts.URL).do("GET", "/api/invites/"+femkesLink.Token, nil, nil), 404)
+	want(t, newClient(t, ts.URL).do("POST", "/api/join", map[string]any{"token": femkesLink.Token, "name": "Joost", "age16": true}, nil), 404)
+	mi = myInvites{}
+	want(t, femke.do("GET", "/api/me/uitnodigingen", nil, &mi), 200)
+	if mi.Invites.Free != 3 || len(mi.Invites.Open) != 0 {
+		t.Fatalf("expired link still counted: %+v", mi.Invites)
+	}
 
 	// Femke gets a moderation action: Sanne's invites stand still, her open
 	// links stop working, and she gets a notice without Femke's name.
@@ -248,6 +259,13 @@ func TestMusicianInvitePauses(t *testing.T) {
 	want(t, sanne.do("POST", "/api/me/uitnodigingen", map[string]any{}, nil), 403)
 	st.DB.Exec(`UPDATE workspaces SET allowed = 1 WHERE id = ?`, ws)
 	makeMusicianInvite(t, sanne, "")
+
+	// At most AccountInvitesPerDay links a day, also with a larger quota (no churn through codes).
+	st.DB.Exec(`UPDATE accounts SET invite_quota = 20 WHERE id = ?`, accountOf(t, sanne))
+	for i := 2; i < store.AccountInvitesPerDay; i++ { // two made above
+		makeMusicianInvite(t, sanne, "")
+	}
+	want(t, sanne.do("POST", "/api/me/uitnodigingen", map[string]any{}, nil), 429)
 
 	// A band invite still works as before beside it (the formats differ).
 	if isMusicianCode("wolven/kroket-42-disco-87") || isMusicianCode("kroket-42-disco-87") || !isMusicianCode("kroket-42-disco-87-sok-11") {
