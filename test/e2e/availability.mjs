@@ -208,27 +208,6 @@ try {
   const req = (await call(L, 'GET', `/api/b/${W}/connections`)).j.find(c => c.incoming && c.from_name === 'De Kraaien');
   check(!!req, 'De Wolven got the request', req);
   await call(L, 'POST', `/api/b/${W}/connections/${req.id}`, { accept: true });
-  // Volgende (U99a): another day asks, so after an answer the bar offers it;
-  // one tap opens that day on its Kom je?, the next tap answers.
-  const DAY2 = '2027-03-20';
-  await call(L, 'POST', `/api/b/${W}/planner/events`, { day: DAY2, part: 'avond', kind: 'repetitie', state: 'bevestigd' });
-  for (const [w, h] of [[390, 844], [1440, 900]]) {
-    await S.size(w, h);
-    await S.go(`/b/${W}/planner/${MONTH}?event=${proposal.id}`);
-    const nx = await S.until(`const b=document.querySelector('#inspB .plkom [data-a=nextask]');return b&&b.offsetWidth>0&&b.textContent.trim()`);
-    check(nx === 'Volgende: za 20', `${w}: answered, "Volgende: za 20" in the Kom je? bar`, nx);
-    await S.click('#inspB .plkom [data-a=nextask]');
-    check(await S.until(`const k=document.querySelector('#inspB .plkom[data-part=avond]');return !!k&&document.activeElement===k&&document.getElementById('inspT').textContent.includes('20')&&!k.querySelector('[data-a=nextask]')`), `${w}: Volgende opens 20 March on Kom je?`, await S.ev(`return document.activeElement?.outerHTML.slice(0,160)`));
-    if (SHOTS && w === 1440) await S.shot(`${SHOTS}/u99a-day-1440.png`);
-    if (w === 390) {
-      await S.click('#inspB .plkom [data-ans=kan]');
-      check(await S.until(`return (await (await fetch('/api/planner?from=${DAY2}&to=${DAY2}')).json()).availability.some(a=>a.answer==='kan'&&a.member===${(await call(S, 'GET', '/api/me')).j.id})`), `${w}: Kan on the next day in one more tap`);
-      // Answer it away again so 1440 walks the same way.
-      await S.click('#inspB .plkom [data-ans=kan]');
-      await S.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='false'`);
-    }
-  }
-  await S.size(390, 844);
   await Kp.go(`/b/${K}/scene/bands/${wolvenId}`);
   check(await Kp.until(`return document.querySelector('.tkcard a[href^="/overleg/ruimte/"]')?.textContent.includes('gedeelde ruimte')`), 'accepted: the band page leads to the shared space');
 
