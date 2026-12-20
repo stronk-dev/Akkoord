@@ -9,7 +9,11 @@
 //   - "Volgorde aanpassen" shows the handles, the add row and the row's move,
 //     a move is saved for the band, Klaar returns to read mode;
 //   - Podium opens the set on stage from the first song;
-//   - at 1440 the top bar, the fields and the Meer row stay as they were.
+//   - at 1440 the top bar, the fields and the Meer row stay as they were;
+//   - Het verloop (J53-1) replaces the duration strip, at 390 and 1440: the set
+//     as a tempo map named in words (tempo range, the jump of 40+), a song
+//     without a tempo drawn neutral (never at a guessed height), and a song in
+//     it opens that song, as the row's title does.
 // usage: node test/e2e/setphone.mjs <base> <newDemoband> <bin> <db>
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -64,6 +68,32 @@ try {
   const A = await page(BASE);
   await A.size(1440, 900);
   const demo = await seedDemo(A, BASE, NEW, BIN, DB);
+  // Lantaarn gets a set tempo of 140 after Zomerregen's 92: a jump of 48. Scarborough and the rest have no tempo.
+  const seeded = await A.ev(`return (await (await fetch('/api/setlists/${demo.set}')).json())`);
+  seeded.items[1].bpm = 140;
+  check((await A.ev(`return (await fetch('/api/setlists/${demo.set}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify(${JSON.stringify(seeded)})})).ok`)), 'seed: a set tempo for the second song');
+  const curve = async (w) => {
+    check(await A.until(`return !!document.querySelector('#lCurve .verloop svg[role=img]')`, 8000), `${w}: Het verloop is drawn`);
+    const v = await A.ev(`const box=document.getElementById('lCurve'),svg=box.querySelector('svg[role=img]');box.scrollIntoView({block:'center'});
+      const links=[...box.querySelectorAll('.vlb')],none=links.filter(a=>a.classList.contains('none'));
+      const first=links[0].getBoundingClientRect(),hit=document.elementFromPoint(first.left+first.width/2,first.top+first.height/2);
+      return {label:svg.getAttribute('aria-label'),links:links.length,none:none.map(a=>a.dataset.pos),noneBpm:none.every(a=>a.dataset.bpm===''),lines:svg.querySelectorAll('.vlnone').length,
+        jump:svg.querySelectorAll('.vljump').length,brk:svg.querySelectorAll('.vlbrk').length,strip:!!document.querySelector('.setTimes'),
+        width:Math.round(svg.getBoundingClientRect().width),boxW:Math.round(box.getBoundingClientRect().width),hit:hit===links[0],
+        keys:[...svg.querySelectorAll('text')].map(t=>t.textContent).filter(t=>/^[A-G]/.test(t)).length,
+        href:links[0].getAttribute('href'),row:document.querySelector('#lItems li[data-i="0"] a.t')?.getAttribute('href')}`);
+    check(/^Het verloop van de set: 7 liedjes/.test(v.label) && /tempo van 92 tot 140 bpm/.test(v.label) && /temposprong/.test(v.label) && /pauze/.test(v.label), `${w}: the tempo map has its name in words`, v);
+    check(v.links === 7 && v.jump === 1 && v.brk === 1 && !v.strip && v.keys >= 6, `${w}: one block per song, the jump marked, the break a caesura, the key on top; the strip is gone`, v);
+    check(v.none.length >= 1 && v.none.includes('5') && v.noneBpm && v.lines === v.none.length, `${w}: a song without a tempo is drawn neutral`, v);
+    check(v.width >= v.boxW - 2 && v.width <= v.boxW + 2 && v.hit, `${w}: it fits the page and a finger on a block lands on its link`, v);
+    await shot(A, `verloop-${w}`);
+    await A.click('#lCurve .vlb[data-pos="0"]');
+    const went = await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')===${JSON.stringify(v.row)}`, 6000);
+    check(went && v.href === v.row, `${w}: a song in Het verloop opens that song, as its row does`, { href: v.href, row: v.row, path: await A.ev('return location.pathname') });
+    await A.go(`/setlijsten/${demo.set}`);
+    await A.until(`return document.querySelectorAll('#lItems li[data-i] .dur').length>=7`, 9000);
+    await settle(A);
+  };
   const order = async () => (await A.ev(`return (await (await fetch('/api/setlists/${demo.set}')).json()).items.map(i=>i.song||'pauze')`));
   const results = {};
   for (const [w, h] of [[390, 844], [360, 740]]) {
@@ -79,6 +109,7 @@ try {
     check(!r.topH && r.objhead > 0 && head.t === 'Live aan de kade' && /De Werf/.test(head.s) && /7 liedjes/.test(head.s) && /min/.test(head.s), `${w}: no top bar; the header names the set with date, place, songs and minutes`, { r, head });
     check(!r.fields && !r.handles && !r.add && !r.meer && !r.options && !r.back, `${w}: read mode: no fields, handles, add row, Meer row or second back button`, flags(r));
     check(await A.ev(`return [...document.querySelectorAll('#lItems li[data-i]:not(.brk)')].every(li=>li.querySelector('.key').checkVisibility()&&li.querySelector('.dur').checkVisibility())`), `${w}: every song shows its key and length`);
+    if (w === 390) { await curve(w); await A.ev(`document.querySelector('#vSets .setl').scrollTop=0`) }
     check(r.playH >= 44 && r.playBottom <= r.barTop && r.playBottom >= r.barTop - 70 && r.listen, `${w}: Podium (and Luisteren) sit at the bottom, above the phone bar`, r);
     // J40 (K29): Oefenen for this gig sits in the same bottom bar, beside Podium and Luisteren, all fitting.
     check(await A.ev(`const b=[...document.querySelectorAll('#lMain .lplay>button')].filter(x=>x.checkVisibility());return b.map(x=>x.dataset.a).join()==='playall,listen,train'&&b.every(x=>x.scrollWidth<=x.clientWidth+1&&x.getBoundingClientRect().height>=44)`),
@@ -145,6 +176,16 @@ try {
   const d = results['read-1440'] = await measure(A);
   await shot(A, 'read-1440');
   check(d.topH > 0 && !d.objhead && d.fields && d.handles && d.add && d.meer && !d.klaar, '1440: top bar, fields, handles, add row and Meer stay; no object header', flags(d));
+  await curve(1440);
+  // Dark: the same tokens, read from the root (light-dark), so the blocks and lines keep their contrast.
+  await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await A.go(`/setlijsten/${demo.set}`);
+  check(await A.until(`return !!document.querySelector('#lCurve .verloop')`, 8000), '1440 dark: Het verloop is drawn');
+  const dark = await A.ev(`const v=document.querySelector('#lCurve .verloop'),line=v.querySelector('.vlline');const cs=getComputedStyle(line);
+    return {motion:v.dataset.motion,ink:getComputedStyle(document.documentElement).getPropertyValue('--st-ink').trim(),stroke:cs.stroke,anim:cs.animationName}`);
+  check(dark.motion === 'off' && dark.stroke !== 'rgb(20, 18, 16)' && dark.anim === 'none', '1440 dark, reduced motion: light ink on dark, and the line does not draw itself', dark);
+  await shot(A, 'verloop-1440-dark');
+  await A.send('Emulation.setEmulatedMedia', { features: [] });
   if (SHOTS) writeFileSync(`${SHOTS}/setphone-measure.json`, JSON.stringify(results, null, 1));
   console.log('measure ' + JSON.stringify(results));
   finish();

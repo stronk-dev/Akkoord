@@ -18,7 +18,7 @@
 /* Self-hosted (web/fonts, SIL OFL 1.1): no font request leaves this server. */
 @font-face{font-family:Inter;font-style:normal;font-weight:400 800;font-display:swap;src:url("/assets/inter.woff2") format("woff2")}
 @font-face{font-family:Archivo;font-style:normal;font-weight:500 800;font-display:swap;src:url("/assets/archivo.woff2") format("woff2")}
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141210,#f1ede8);--mut:light-dark(#6b645c,#a29a90);--line:light-dark(#e4dfd8,#2e2b28);--card:light-dark(#f6f3ef,#1c1a18);--acc:#e2462c;--accent-text:light-dark(#ae301c,#ff8e78);--action:#c33620;--sup:light-dark(#1f45c7,#7f9cff);--wood:#2a1d16;--desk:light-dark(#ebe6df,#0b0a09)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141210,#f1ede8);--mut:light-dark(#6b645c,#a29a90);--line:light-dark(#e4dfd8,#2e2b28);--card:light-dark(#f6f3ef,#1c1a18);--acc:#e2462c;--accent-text:light-dark(#ae301c,#ff8e78);--action:#c33620;--sup:light-dark(#1f45c7,#7f9cff);--wood:#2a1d16;--desk:light-dark(#ebe6df,#0b0a09);--ok:light-dark(#2a7346,#5cc27a);--warn:light-dark(#a8481a,#f08a5d)}
 /* Keep fixed controls inside the visible glass, including in standalone mode.
    --vv-* is zero unless a software keyboard shifts the visual viewport. */
 :root{
@@ -1891,12 +1891,6 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #scHostSec label:has([data-sc=attach]:focus){outline:2px solid var(--acc);outline-offset:3px}
 .rehProgress{display:flex;align-items:center;gap:12px}
 .rehProgress progress{flex:1;min-width:0;height:10px;accent-color:var(--acc)}
-.setTimes{display:flex;gap:3px;overflow-x:auto;min-width:0;padding:3px}
-.setTimes button{display:inline-flex;justify-content:center;align-items:center;min-height:40px;min-width:46px;font-variant-numeric:tabular-nums;font-size:13px;border-radius:6px;padding:4px;background:color-mix(in srgb,var(--sup) 12%,var(--card));border-bottom:3px solid var(--sup)}
-.setTimes button:nth-child(even){border-bottom-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--card))}
-.setTimes button:hover,.setTimes button:focus-visible{border-color:var(--ink)}
-.setTimes>span{border-left:2px dashed var(--mut);margin:4px}
-.lhead:has(.setTimes){grid-template-columns:minmax(0,1fr)}
 #inspB .plev [data-a="del"]{color:var(--mut);margin-inline-start:auto}
 #inspB .plev [data-a="del"][data-armed]{color:var(--accent-text)}
 #vBand .members button.mem{padding:4px;text-align:left;background:none;border:0;white-space:normal;justify-content:flex-start}

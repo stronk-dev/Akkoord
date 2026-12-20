@@ -36,10 +36,12 @@ try {
   const selected = await p.ev("return (await (await fetch('/api/setlists/"+set.id+"')).json())");
   await api('/api/setlists/'+set.id,{...selected,items:[...selected.items,{song:extra.id}]},'PUT');
   await p.go('/setlijsten/'+set.id);
-  await see('.setTimes [data-pos="1"]');
+  await see('#lCurve .vlb[data-pos="1"]');
   await shot('set-phone');
-  await p.click('.setTimes [data-pos="1"]');
-  check(await p.ev("return document.activeElement?.closest('li')?.dataset.i==='1'"),'jump to a song by duration');
+  const second = await p.ev(`return document.querySelector('#lItems li[data-i="1"] a.t')?.getAttribute('href')`);
+  await p.click('#lCurve .vlb[data-pos="1"]');
+  const opened = await p.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')===${JSON.stringify(second)}`);
+  check(opened,'Het verloop: a song in the tempo map opens that song, as its row does', { second, path: await p.ev('return location.pathname') });
   await p.go('/vandaag');
   await see('#tStraks a.tmain');
   await shot('today-phone');
