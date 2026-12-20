@@ -240,12 +240,21 @@ for t in $(seq 80); do
       targets+=("${entry%%:*}|$(seq -s ' ' 1 "$n")")
     done
   fi
+  answered=0
   for target in "${targets[@]}"; do
     host=${target%%|*} slots=${target#*|}
     if attempt; then result=0; break 2; else st=$?; fi
     # Claimed and ran: report its failure. Busy or unreachable: try the next.
     [[ -s "$state/slot" ]] && { result=$st; break 2; }
+    [[ -e "$state/busy" ]] && answered=1
   done
+  # A runner that does not answer SSH on the first round fails at once (exit
+  # 75) instead of waiting; make release relies on that.
+  if ((t == 1 && !answered)); then
+    if ((wide)); then echo "The test runner $full does not answer over SSH." >&2
+    else echo "No test runner in $pool answers over SSH." >&2; fi
+    exit 75
+  fi
   if [[ $t == 1 ]]; then
     if ((wide)); then echo "The full-suite slot on $full is busy; waiting for it." >&2
     else echo "All test slots in $pool are busy; waiting for one." >&2; fi
