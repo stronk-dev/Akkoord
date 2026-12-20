@@ -184,8 +184,9 @@ try {
   check((await call(L, 'POST', '/api/reminders', question)).j.already, 'another sender cannot repeat the same question');
   check(!(await notes(L)).some(n => n.path?.includes('?event=' + event.id)), 'bell only until Lars enables reminders on this device');
   await follow(slot);
-  check(await L.until(`return !!document.querySelector('.plday > .plpart:first-child[data-part=avond] .plev[data-ev="${event.id}"]')`), 'slot reminder opens the right event');
-  await L.click('.plpart[data-part=avond] [data-ans=misschien]');
+  // The reminder opens the appointment's own page (K47, UX §4ar) with its Kom je?.
+  check(await L.until(`return !!document.querySelector('#vAfspraak .plkom[data-ev="${event.id}"] [data-ans=misschien]')`), 'slot reminder opens the right event');
+  await L.click('#vAfspraak .plkom [data-ans=misschien]');
   check(await L.until(`return !(await (await fetch('/api/notices')).json()).some(n=>n.kind==='reminder')`), 'an answer clears the reminder');
 
   await L.go('/ik/instellingen');

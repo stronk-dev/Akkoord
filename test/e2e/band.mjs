@@ -238,8 +238,8 @@ try {
     return {wacht:getComputedStyle(g('wacht')).display,chip:getComputedStyle(document.querySelector('.lnjump a[href$="#wacht"]')).display,chips:[...document.querySelectorAll('.lnjump a')].filter(a=>a.offsetParent).map(a=>a.textContent.trim()),
       order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),links:!!g('links').contains(g('activeLinks'))&&g('ledenlijst').contains(g('uitnodigen'))&&g('uitnodigen').compareDocumentPosition(document.querySelector('#ledenlijst .members'))&Node.DOCUMENT_POSITION_FOLLOWING,
       toegang:g('lnToegang')?.textContent.includes('Wie uitnodigt, beslist')&&g('lnToegang').querySelector('a')?.getAttribute('href').endsWith('/band/instellingen#toegang'),fits:${fitsNow}}`, 8000);
-  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Links en zoeken,Afspraken,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
-    'leden (390): nothing waits so no Wacht op jullie; chips to Leden, Links en zoeken, Afspraken, Leerlijst; Uitnodigen above the members, active links under Links en zoeken; a Toegang line', ln);
+  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Bezetting,Links en zoeken,Afspraken,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
+    'leden (390): nothing waits so no Wacht op jullie; chips to Leden, Bezetting, Links en zoeken, Afspraken, Leerlijst; Uitnodigen above the members, active links under Links en zoeken; a Toegang line', ln);
   // U81: each member row is one tap target (face, name, roles, tier as a word); the tier chip and Uit de band halen live in the member's card.
   const rows = await B.until(`const l=[...document.querySelectorAll('#bLeden .members li')];if(l.length<2)return null;
     return {n:l.length,ctl:l.map(li=>li.querySelectorAll('button,a,input,select').length),words:l.every(li=>!!li.querySelector('.mtier .tierpill,.mtier [data-memoriam]')),
@@ -379,8 +379,10 @@ try {
   await A.ev(`document.querySelector('.plrolesd').open=true`); // folded by default (U80)
   await A.click('#plHead [data-a=confirmAll]');
   check(await A.until(`return document.getElementById('plConfAt')?.textContent.includes('laatst bevestigd')`), 'planner: shows when last confirmed', await A.ev(`return document.getElementById('plConfAt')?.textContent`));
-  await A.click('[data-req="zang"]');
-  check(await A.until(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('ok')`), 'planner: required role covered, green');
+  // The standing line-up (K47, UX §4as) replaced Vereist: one part, zang, played by the member who can.
+  await A.ev(`const me=(await (await fetch('/api/me')).json()).id;await fetch('/api/planner/lineup',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({slots:[{role:'zang',member:me}]})})`);
+  await A.go('/planner/' + day.slice(0, 7));
+  check(await A.until(`return document.querySelector(${JSON.stringify(cell)})?.classList.contains('ok')`), 'planner: every part of the line-up played, green');
   await A.click(`.pday[data-day="${day}"] .dn`);
   await A.until(`return !!document.querySelector('#inspB .plpart[data-part=avond] [data-a=plan]')`);
   await A.click('#inspB .plpart[data-part=avond] [data-a=plan]');
