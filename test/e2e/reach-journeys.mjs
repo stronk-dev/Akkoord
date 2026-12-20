@@ -313,8 +313,11 @@ export const JOURNEYS = c => {
       steps: [nav('scene')], goal: see('Scene-agenda|Open jam', { in: '.view.active' }) }),
     J('lid-prikbord', 'lid', 'monthly', 'desk', 'Post on the Prikbord', { home: 'Scene → Prikbord → Plaatsen', act: true,
       steps: [nav('scene'), T('^Prikbord$', { sel: '[data-tab=prikbord]' })], goal: '#pkPlace' }),
-    J('lid-dm', 'lid', 'monthly', 'phone', 'Message a musician one-on-one', { home: 'Overleg → Inbox (Gesprekken)',
-      steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('a[href="/overleg/inbox"]')]], goal: see('Gesprek|gesprekken', { in: '.view.active' }) }),
+    // K50: Bericht on a bandmate's card opens (or resumes) the one-on-one: no channel, no name, no form.
+    // The goal is the Gesprek itself (its header and composer), not a list that might hold one.
+    J('lid-dm', 'lid', 'monthly', 'phone', 'Message one bandmate privately ("neem jij de DI-box mee?")', { home: "Band → Leden → the bandmate's card → Bericht (also Wie leest mee in a channel)",
+      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Sanne', { sel: '[data-person]' }), T('^\\s*Bericht$', { in: '#inspB', sel: 'button' })],
+      goal: '#vTalk .tkdirect' }),
     J('lid-crewtasks', 'lid', 'monthly', 'phone', 'My tasks at gigs', { home: 'Vandaag → Te doen', act: true,
       none: 'not measurable here: the fixture gives Jules no crew task; with one, Vandaag → Te doen lists it (Ik lost its Mijn taken button in U43)' }),
     // U56 batch B3: the Liedjes rows, the song bar's facts and Bronnen's takes.
