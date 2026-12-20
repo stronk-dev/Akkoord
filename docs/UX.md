@@ -5877,6 +5877,70 @@ audit, same fixture).
 | Verwijderen | Meer → Verwijderen → Echt verwijderen?: 3 taps, in the first Meer row | ⋯ → Verwijderen → Verwijderen in a dialog: 3 taps, last in the sheet | unchanged |
 | Gespeeld after the gig | 1 tap from the appointment, else Meer → Gespeeld | same | unchanged |
 
+## 4ak. Samen on Podium: chunks for every screen (P54, built 20 Dec 2026)
+
+**Moment.** Noor leads a song she brought in, from a laptop or tablet on a
+stand, guitar in hand, with a pedal (or the arrow keys). Bram follows on a
+phone in portrait on a mic stand; Sanne on a tablet in landscape. Nobody has a
+hand free mid-song. Before, each screen turned its own pages, so a phone fell
+behind or a tablet jumped away from what the band played.
+
+**Decisions (band leader, 20 Dec 2026).** Only whoever leads the song turns
+for everyone; everyone else may look ahead on their own screen. Every input
+turns (pedal, key, tap, swipe). Leading has no rules: the existing lease with
+Overnemen stays. The drummer reads the same sheet with lyrics. Turning twice
+on a phone is fine: what counts is that it is predictable. Podium turns pages
+by default on every screen; Scroll stays an option (Indeling).
+
+**The chunk.** The leader's client cuts the song (`web/src/song/chunks.ts`,
+pure) into chunks: runs of whole lines that fit every joined screen at 20 px or
+more with their head, computed with the real `stageFit` from each device's
+reported size (`screen` on the follow refresh: width, height, character width,
+pixel ratio; the server keeps it only while that member follows, and sends the
+list only to the leader). A chunk ends at a section boundary when one lies past
+60% of it, else between lines with at least two lines on each side. The breaks
+travel in the cue (`chunks: "0-7,8-15,…"`, `chunk: n`), so every client cuts
+the same. Each device shows k chunks side by side, the most that fit (a phone
+1, a tablet 2, a laptop 3); its screens are windows that advance only when the
+current chunk is the last one shown, so a big screen stays put and always shows
+what comes next.
+
+**What each person sees.**
+- The leader: thin numbered chunk boundaries, the current chunk outlined, and
+  in the stage bar "Stuk 2/5 · maat: Bram (telefoon)": which screen sets the
+  size. A turn (pedal, key, tap on the side, swipe) moves the current chunk on
+  every device.
+- A follower: the same chunks, the current one outlined. A turn of their own
+  only looks ahead and keeps Volgt; *Naar nu* (one tap) or the leader's next
+  turn brings them back.
+- Samen menu (leader): *Overlapregel aan/uit* repeats the last line of a chunk
+  at the top of the next; *Stukken opnieuw indelen* appears when a screen that
+  joined mid-song does not fit the breaks.
+
+**Joining or rotating mid-song.** Before the first turn of a song the breaks
+follow every screen that joins. After it they stay: a device that joins or
+rotates fits the existing chunks (smaller text down to the floor, then it
+scrolls inside the chunk) and nobody else's breaks move. The next song
+recomputes.
+
+**The head.** A chunk's head is part of what must fit: the title and facts
+(key, capo, tempo) above chunk 1 only, and the grip strip of the chords in
+that chunk above every chunk ("the strip follows the chunk": a guitarist
+glancing mid-song sees the grips of the lines in front of them). The same head
+rule (`planHead`, `web/src/song/strip.ts`) sets out the sheet's head on the
+normal sheet and solo Podium: on a page 640 px wide or more, title and facts in
+the left third and the strip in the right two thirds on one row; with too many
+chords the diagrams shrink to 85%, then 70% (never under 30 px), then wrap to
+two rows; narrower, the strip goes under the title, at most two rows before it
+shrinks. Paper keeps its full-width strip.
+
+**Taps.** At 390 and at 1440: the leader 1 press per chunk (0 to 5 a song with
+a phone joined), followers 0; looking ahead 1, back 1; taking over 2 (Samen,
+Overnemen).
+
+**Open.** In chunk mode, ink, the notes section and grips placed per section
+are not drawn yet.
+
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
 - **Ik → Instellingen → Dit apparaat.** (A group of its own after U40a, §4ad.) One *Wat er komt offline* switch (default Aan) covers every band where the person is lid or invaller, even bands without a setlist. Off clears all offline band copies. *Nu bijwerken* refreshes them on demand. *Offline kopieën wissen* clears copies while leaving drafts and the device preference in place.

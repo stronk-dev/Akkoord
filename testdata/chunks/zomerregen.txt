@@ -1,0 +1,39 @@
+De Testband - Zomerregen
+Key: Am
+Capo: 0
+Tempo: 92
+Order: Intro, Couplet 1, Refrein, Couplet 2, Refrein, Outro
+Am7     x02010
+Dmaj7   xx0222
+E7sus4  0 2 0 2 0 0
+
+[Intro]
+| Am7  | Dmaj7 | Am7 | E7sus4 |  x2
+
+[Couplet 1]
+Am7              Dmaj7
+De stoep is warm, de lucht is grijs
+Am7                E7sus4
+ik tel de druppels op de ruit
+
+
+Am7          Dmaj7
+we zingen zacht, we zingen vals
+E7sus4
+en niemand zet de radio uit
+
+[Refrein]
+C        G/B      Am7
+Zomerregen, zomerregen
+F                E7sus4   E
+spoel de dag maar van ons af
+
+[Couplet 2]
+de fietsen staan te glimmen
+de goot zingt met ons mee
+Solo
+Am7 Dmaj7 / Am7 E7sus4
+
+[Outro]
+Am7   Dmaj7   Am7
+N.C.

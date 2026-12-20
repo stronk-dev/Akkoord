@@ -251,6 +251,16 @@ export const JOURNEYS = c => {
       none: 'needs a song with a staff that has bars only at its ends; covered by layout.mjs: 0 taps from the song at 390 and 1440 (the sheet), 1 tap for the stage' }),
     J('lid-screen-flow', 'lid', 'weekly', 'desk', 'Read a short chart with a drawn staff and big grip diagrams on one screen, without blank bands (P51)', { home: 'Song (the sheet in Scherm), Song → Podium',
       none: 'needs a member with grip diagrams at 160% and a chart with a staff; covered by layout.mjs: 0 taps from the song at 390, 1024 and 1440 (the sheet), 1 tap for the stage' }),
+    // P54: Samen on Podium cuts the song into chunks that fit every joined screen (UX §4ak). moment: what the
+    // person's hands and eyes are doing; a turn by pedal or key while playing counts as hands-free.
+    J('leider-chunk-turn', 'leider', 'weekly', 'desk', 'Lead a song for phones and tablets while playing: one turn moves every screen to the next chunk (P54)', { home: 'Podium in Samen: the pedal, an arrow key, a tap or a swipe', moment: 'hands-free (pedal or key), instrument in hand',
+      none: 'needs three devices in one Samen session; covered by followset.mjs: 1 pedal press or key per chunk for the leader (0 to 5 a song with a phone joined), 0 taps for followers, laptop 1440, tablet 1180 and phone 390' }),
+    J('leider-chunk-see', 'leider', 'weekly', 'desk', 'See where every screen ends: the numbered chunk boundaries and which screen sets the size (P54)', { home: 'Podium in Samen: the column edges and numbers on the sheet, "Stuk 2/5 · maat" in the stage bar', moment: 'a glance at the stand while playing',
+      none: 'needs a follower in the session; covered by followset.mjs: 0 taps, on screen as soon as Podium opens' }),
+    J('lid-chunk-follow', 'invaller', 'weekly', 'phone', 'Follow on a phone in portrait while someone else leads from a tablet or laptop; look ahead without dropping out (P54)', { home: 'Samen → Volgen, then Podium; Naar nu after looking ahead', moment: 'hands-free while following; one tap to look ahead and one for Naar nu',
+      none: 'needs a leader in the session; covered by followset.mjs: 0 taps to follow every turn, 1 tap Naar nu' }),
+    J('lid-chunk-take', 'lid', 'weekly', 'phone', 'Lead the song you brought in: take over from whoever leads now (P54)', { home: 'Samen → Overnemen', moment: 'between songs, a hand free',
+      none: 'needs a session led by someone else; covered by followset.mjs: 2 taps (Samen, Overnemen), then the phone leads the laptop' }),
     J('lid-aanvullen', 'lid', 'monthly', 'desk', 'Fill in missing bar lines and take the proposal (Aanvullen J3, P38)', { home: 'Song → Bewerken → Aanvullen (editor toolbar)', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edFill')], goal: { t: 'Alles overnemen', sel: '#tryApply' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#edFill')] } }),

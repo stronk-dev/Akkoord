@@ -1,0 +1,9 @@
+laatste-tram.golden.golden.txt: 9 lines
+jam: 0 turns · 0-9 · size from tel · columns tel 1, tab 1, lap 1
+jam +overlap: 0 turns · 0-9 · size from tel · columns tel 1, tab 1, lap 1
+klein: 1 turns · 0-7,7-9 · size from klein · columns klein 1, tel 1, tab 2, lap 2
+klein +overlap: 1 turns · 0-7,6-9 · size from klein · columns klein 1, tel 1, tab 2, lap 2
+groot: 0 turns · 0-9 · size from tab · columns tab 1, lap 1
+groot +overlap: 0 turns · 0-9 · size from tab · columns tab 1, lap 1
+telefoon: 0 turns · 0-9 · size from tel · columns tel 1
+telefoon +overlap: 0 turns · 0-9 · size from tel · columns tel 1

@@ -1,0 +1,16 @@
+Title: Drie akkoorden
+Artist: Akkoord testset (origineel)
+Key: G
+Tempo: 96
+
+[Couplet]
+G               C
+Op de dijk staat een bankje van hout
+D                 G
+daar zit een man die van ganzen houdt
+
+[Refrein]
+C            G
+Gak gak, zegt de gans
+D             G
+en de man doet een dans

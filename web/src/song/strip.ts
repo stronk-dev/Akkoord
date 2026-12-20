@@ -42,3 +42,36 @@ export function sheetStrip(items: StripItem[], look: DiaLook, width: number, w: 
   const wrapped = `<div class="ak-gw" style="display:flex;flex-wrap:wrap;align-content:flex-start;gap:${gap}${unit};width:100%">${html}${legend}</div>`;
   return { html: wrapped, width: Math.ceil(shown.length * (w + gap)) + 1, height: rows * cellH + (rows - 1) * gap + gap + (orn ? cap * 0.9 + gap : 0) };
 }
+
+/** Rows, height and width (frame units) of a strip of `n` diagrams `w` wide within `width`, as sheetStrip draws it. */
+export function stripSize(n: number, w: number, width: number, caps = false) {
+  if (!n) return { rows: 0, height: 0, width: 0 };
+  const gap = w * 0.12, per = Math.max(1, Math.floor((width + gap) / (w + gap))), rows = Math.ceil(n / per);
+  const cellH = w * RATIO + (caps ? w * 0.22 : 0);
+  return { rows, height: rows * cellH + (rows - 1) * gap + gap, width: Math.min(width, Math.ceil(Math.min(n, per) * (w + gap)) + 1) };
+}
+export interface HeadPlan { w: number; inline: boolean; rows: number; height: number; width: number }
+/**
+ * Where the grip strip goes in a screen's head, so nobody shrinks chords by hand.
+ * A wide screen (content 640 or more) keeps the title and facts in the left third
+ * and the strip beside it in the right two thirds: one row, smaller diagrams down
+ * to 70%, then two rows. Otherwise, and on a narrow screen, the strip runs under
+ * the title over the whole width, at most two rows before it shrinks.
+ * Never below 30 units a diagram.
+ */
+export function planHead(n: number, contentW: number, w0: number, caps = false): HeadPlan {
+  if (!n) return { w: w0, inline: false, rows: 0, height: 0, width: 0 };
+  const sizes = [1, 0.85, 0.7].map(s => Math.max(30, w0 * s));
+  if (contentW >= 640) {
+    const avail = Math.floor(contentW * 2 / 3);
+    for (const rows of [1, 2]) for (const w of sizes) {
+      const s = stripSize(n, w, avail, caps);
+      if (s.rows <= rows) return { w, inline: true, ...s };
+    }
+  }
+  for (const w of sizes) {
+    const s = stripSize(n, w, contentW, caps);
+    if (s.rows <= 2 || w === sizes[sizes.length - 1]) return { w, inline: false, ...s };
+  }
+  return { w: w0, inline: false, rows: 0, height: 0, width: 0 };
+}

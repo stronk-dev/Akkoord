@@ -1,0 +1,9 @@
+bel-maar.txt: 34 lines
+jam: 3 turns · 0-5,5-13,13-28,28-34 · size from tel · columns tel 1, tab 3, lap 4
+jam +overlap: 4 turns · 0-5,4-9,8-13,12-25,24-34 · size from tel · columns tel 1, tab 4, lap 4
+klein: 4 turns · 0-5,5-11,11-17,17-28,28-34 · size from klein · columns klein 1, tel 1, tab 4, lap 4
+klein +overlap: 5 turns · 0-5,4-9,8-13,12-22,21-32,31-34 · size from klein · columns klein 1, tel 1, tab 4, lap 4
+groot: 1 turns · 0-28,28-34 · size from tab · columns tab 1, lap 1
+groot +overlap: 1 turns · 0-28,27-34 · size from tab · columns tab 1, lap 1
+telefoon: 3 turns · 0-5,5-13,13-28,28-34 · size from tel · columns tel 1
+telefoon +overlap: 4 turns · 0-5,4-9,8-13,12-25,24-34 · size from tel · columns tel 1

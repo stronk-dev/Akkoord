@@ -530,6 +530,39 @@ try {
       'a two-column print shares the sections over both columns, in order and whole', cols);
   }
 
+  // P54. The head of a screen: title and facts in the left third and the grip diagrams in the right
+  // two thirds on a wide screen; with many chords smaller or in two rows; on a phone under the title.
+  // The head never pushes a line off the screen, on the sheet (Scherm) or on Podium.
+  {
+    const chordsSong = (title, list) => 'Title: '+title+'\nArtist: Voorbeeld\nKey: C\nCapo: 2\nTempo: 100\n\n[Couplet]\n'+
+      Array.from({length:Math.ceil(list.length/2)},(_,i)=>(list[2*i]+'          '+(list[2*i+1]||list[0]))+'\nWe zingen regel '+(i+1)+' van dit lied\n').join('')+'\n[Refrein]\n'+list[0]+'       '+list[1]+'\nEn dan nog een keer\n';
+    const sets = [['Drie',['C','F','G']],['Acht',['C','Am','F','G','Em','Dm','G7','E7']],
+      ['Zestien',['Dmaj7','Bm7','Em9','A13','F#m7','Bbmaj7','Gmaj7','Gm6','E7/G#','Em7','A7sus4','A7','F#7','Bm','G6','Gm']]];
+    await p.ev(`localStorage.setItem('akkoord.settings.device',JSON.stringify({diaSize:1}))`);
+    const heads = sel => p.ev(`const pg=[...document.querySelectorAll('${sel} .ak-page')].find(x=>!x.closest('[hidden]')&&x.offsetWidth);if(!pg)return;
+      const r=pg.getBoundingClientRect(),t=pg.querySelector('.ak-head .ak-t')?.getBoundingClientRect(),g=pg.querySelector('.ak-grips')?.getBoundingClientRect();
+      const d=[...pg.querySelectorAll('.ak-grips .ak-dg')].map(x=>x.getBoundingClientRect());
+      const lines=[...pg.querySelectorAll('.ak-b>div')].map(x=>x.getBoundingClientRect()).filter(x=>x.height);
+      const hit=(x,y)=>x.left<y.right-1&&x.right>y.left+1&&x.top<y.bottom-1&&x.bottom>y.top+1, heads=[t,...d].filter(Boolean);
+      return {w:Math.round(r.width),beside:!!(t&&g&&g.left>=t.right-1),under:!!(t&&g&&g.top>=t.bottom-1),n:d.length,rows:new Set(d.map(x=>Math.round(x.top))).size,
+        inside:lines.every(x=>x.bottom<=r.bottom+1&&x.right<=r.right+1&&!heads.some(y=>hit(x,y))),dw:Math.round(d[0]?.width||0)}`);
+    for (const [name,list] of sets) {
+      const c={title:name+' akkoorden'}; c.id=await post('/api/songs',{body:chordsSong(c.title,list)});
+      for (const [w,h] of [[390,844],[1180,820],[1440,900]]) {
+        await resize(w,h); await open(c);
+        await p.click('#sStage');
+        await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-page .ak-grips .ak-dg')");
+        await sleep(250);
+        const m=await heads('#stage');
+        check(m && m.n===list.length && m.inside, `${name} chords on Podium at ${w}: every diagram drawn, no line under the head or off the screen`, m);
+        if (w>=1180) check(m?.beside && m.rows<=2, `${name} chords at ${w}: the diagrams sit beside the title (at most two rows)`, m);
+        else check(m?.under && m.rows<=2, `${name} chords at ${w}: the diagrams sit under the title (at most two rows)`, m);
+        await shot(`head-${name.toLowerCase()}-${w}`);
+        await p.click('#stageX'); await p.until("return document.getElementById('stage').hidden");
+      }
+    }
+  }
+
   await p.go('/setlijsten/'+set);
   await p.until("return !!document.querySelector('#lMain [data-a=playall]')");
   await p.click('#lMain [data-a=playall]');
@@ -537,7 +570,7 @@ try {
   for (const [w,h] of [...sizes,[844,390],[390,844]]) {
     await resize(w,h);
     const state=await endOfStage('Set '+w+'×'+h,true);
-    check(state?.w===w && state?.scroll===(w<h), 'Auto follows rotation at '+w+'×'+h,state);
+    check(state?.w===w && state?.scroll===false, 'Podium turns pages at '+w+'×'+h+' (portrait too)',state);
     check(await p.ev("return stageTools.scrollWidth<=stageTools.clientWidth+1 && stageTools.scrollHeight<=stageTools.clientHeight+1"),'set toolbar shows whole controls at '+w);
     await shot('set-'+w);
     if(w<=1220) {

@@ -404,7 +404,7 @@
   "set.stageApp": "Scène et appli",
   "set.pages": "Pages",
   "set.scroll": "Défilement",
-  "set.stageLayoutHint": "Automatique : écran en portrait défile, en paysage tourne les pages.",
+  "set.stageLayoutHint": "Automatique : tourner les pages sur chaque écran. Choisis Défilement si tu préfères défiler sur un téléphone.",
   "set.stageScale": "Texte sur scène",
   "set.stageLight": "Lumière de scène",
   "set.amber": "Ambre sur noir",
