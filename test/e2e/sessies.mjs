@@ -75,6 +75,18 @@ try{
   await shots(a,'sessions-filters','#vSessies');
   await a.click('#snForm [name=open]');
   check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'open points excludes a completed night');
+  // K24: "Nog open" uses the Afronden definition, including the takes this
+  // member still has to rate. A shared take on the Kade night opens it for Anna.
+  execFileSync('sqlite3',[db,'.timeout 3000',`INSERT INTO recordings(workspace_id,day,part,event_id,uploaded_by,name,size,received,state,visibility,kind,judge_origin,chapters_json)
+    SELECT e.workspace_id,e.day,'avond',e.id,m.id,'Kade-take',64,64,'published','band','session',hex(randomblob(16)),'[{"id":"c1","song":${song},"start":0,"end":30}]'
+    FROM events e JOIN members m ON m.workspace_id=e.workspace_id AND m.display_name='Anna' WHERE e.id=${played.id}`]);
+  const reopen=async()=>{await a.click('#snForm [name=open]');await a.click('#snForm [name=open]')};
+  await reopen();
+  check(await count(1)&&await a.until("return snResults.textContent.includes('Takes te beoordelen')"),'Nog open lists the night whose take this member has not rated',await a.ev('return snResults.textContent'));
+  const take=(await call(a,'GET','/api/recordings/judge')).takes.find(t=>t.title==='Zomerregen');
+  await call(a,'PUT','/api/recordings/judge',{key:take.key,rating:1,rev:0});
+  await reopen();
+  check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'rated: the night leaves Nog open');
   await a.click('#snReset');
   check(await count(20),'return to all sessions');
   await a.click('#snNew');

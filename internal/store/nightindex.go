@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 )
 
@@ -22,22 +23,22 @@ type NightIndexQuery struct {
 }
 
 type NightIndexRow struct {
-	Key        string   `json:"key"`
-	Day        string   `json:"day"`
-	Part       string   `json:"part"`
-	Event      int64    `json:"event,omitempty"`
-	Kind       string   `json:"kind,omitempty"`
-	State      string   `json:"state,omitempty"`
-	Title      string   `json:"title,omitempty"`
-	Place      string   `json:"place,omitempty"`
-	Time       string   `json:"time,omitempty"`
-	Played     int      `json:"played"`
-	Takes      int      `json:"takes"`
-	Recordings int      `json:"recordings"`
-	Photos     int      `json:"photos"`
-	Videos     int      `json:"videos"`
-	Costs      int      `json:"costs"`
-	CostsOpen  bool     `json:"costs_open"`
+	Key        string `json:"key"`
+	Day        string `json:"day"`
+	Part       string `json:"part"`
+	Event      int64  `json:"event,omitempty"`
+	Kind       string `json:"kind,omitempty"`
+	State      string `json:"state,omitempty"`
+	Title      string `json:"title,omitempty"`
+	Place      string `json:"place,omitempty"`
+	Time       string `json:"time,omitempty"`
+	Played     int    `json:"played"`
+	Takes      int    `json:"takes"`
+	Recordings int    `json:"recordings"`
+	Photos     int    `json:"photos"`
+	Videos     int    `json:"videos"`
+	Costs      int    `json:"costs"`
+	CostsOpen  bool   `json:"costs_open"`
 	// Judge and Rated: the night's takes in the judge queue, and how many
 	// of them this member rated (personal: the Afronden item "takes").
 	Judge int `json:"judge,omitempty"`
@@ -241,14 +242,28 @@ var nightIndexSQL = `WITH` + nightBalances + `
    ORDER BY day,part DESC,start,ev LIMIT 2
  ),
  history AS (
-   SELECT * FROM filtered WHERE NOT upcoming AND (NOT ?10 OR outstanding OR audio_open OR notes_open OR played_open)
+   SELECT * FROM filtered WHERE NOT upcoming AND (NOT ?10 OR outstanding OR audio_open OR notes_open OR played_open
+     OR 'n'||day||'_'||coalesce(part,'')||'_'||ev IN (SELECT value FROM json_each(?17)))
    ORDER BY day DESC,part,start DESC,ev DESC LIMIT ?11 OFFSET ?12
  )
  SELECT * FROM future UNION ALL SELECT * FROM history`
 
 func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (NightIndexPage, error) {
 	page := NightIndexPage{Next: []NightIndexRow{}, Past: []NightIndexRow{}}
-	rows, err := s.DB.QueryContext(ctx, nightIndexSQL, m.Workspace.ID, m.ID, m.Account, q.Today, q.Hour, q.Text, q.Song, q.Place, q.Who, q.Open, q.Limit+1, q.Offset, q.Night, q.NightDay, q.NightPart, q.NightEv)
+	// The member's own takes to rate open a night too (wrapup.ts), so the
+	// "Nog open" filter keeps the nights with unrated takes.
+	judge, err := s.nightJudgeCounts(ctx, m)
+	if err != nil {
+		return page, err
+	}
+	unrated := []string{}
+	for night, c := range judge {
+		if c.rated < c.total {
+			unrated = append(unrated, night)
+		}
+	}
+	keys, _ := json.Marshal(unrated)
+	rows, err := s.DB.QueryContext(ctx, nightIndexSQL, m.Workspace.ID, m.ID, m.Account, q.Today, q.Hour, q.Text, q.Song, q.Place, q.Who, q.Open, q.Limit+1, q.Offset, q.Night, q.NightDay, q.NightPart, q.NightEv, string(keys))
 	if err != nil {
 		return page, err
 	}
@@ -287,9 +302,7 @@ func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (Ni
 		return page, err
 	}
 	rows.Close()
-	if err := s.nightJudge(ctx, m, page.Past); err != nil {
-		return page, err
-	}
+	nightJudge(judge, page.Past)
 	for _, list := range [][]NightIndexRow{page.Next, page.Past} {
 		for i := range list {
 			if err := s.nightExtras(ctx, m, &list[i]); err != nil {
@@ -355,22 +368,19 @@ func (s *Store) nightExtras(ctx context.Context, m Member, r *NightIndexRow) err
 	return err
 }
 
-// nightJudge fills each past night's judge counts and opens "takes" first
-// when this member has takes of that night left to rate (the same queue
-// and count as the session page's Beoordelen, judge.go).
-func (s *Store) nightJudge(ctx context.Context, m Member, rows []NightIndexRow) error {
-	if len(rows) == 0 {
-		return nil
-	}
+type judgeCount struct{ total, rated int }
+
+// nightJudgeCounts: per night key, the takes in this member's judge queue and
+// how many of them they rated (the same queue as Beoordelen, judge.go).
+func (s *Store) nightJudgeCounts(ctx context.Context, m Member) (map[string]judgeCount, error) {
+	by := map[string]judgeCount{}
 	j, err := s.Judge(ctx, m)
 	if errors.Is(err, ErrForbidden) {
-		return nil
+		return by, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	type count struct{ total, rated int }
-	by := map[string]count{}
 	for _, t := range j.Takes {
 		c := by[t.Night]
 		c.total++
@@ -382,6 +392,12 @@ func (s *Store) nightJudge(ctx context.Context, m Member, rows []NightIndexRow) 
 		}
 		by[t.Night] = c
 	}
+	return by, nil
+}
+
+// nightJudge fills each past night's judge counts and opens "takes" first
+// when this member has takes of that night left to rate.
+func nightJudge(by map[string]judgeCount, rows []NightIndexRow) {
 	for i := range rows {
 		c := by[rows[i].Key]
 		rows[i].Judge, rows[i].Rated = c.total, c.rated
@@ -389,5 +405,4 @@ func (s *Store) nightJudge(ctx context.Context, m Member, rows []NightIndexRow) 
 			rows[i].Open = append([]string{"takes"}, rows[i].Open...)
 		}
 	}
-	return nil
 }

@@ -205,10 +205,23 @@ func TestJudgeOpensAfronden(t *testing.T) {
 	if r := row(); r.Judge != 3 || r.Rated != 0 || len(r.Open) == 0 || r.Open[0] != "takes" {
 		t.Fatalf("unrated takes should open Afronden: %+v", r)
 	}
+	// "Nog open" on Sessies uses the same definition: the night is listed.
+	openNights := func() []store.NightIndexRow {
+		t.Helper()
+		var page store.NightIndexPage
+		want(t, f.b.do("GET", "/api/sessions?open=1&offset=0&limit=20", nil, &page), 200)
+		return page.Past
+	}
+	if !slices.ContainsFunc(openNights(), func(r store.NightIndexRow) bool { return r.Key == night && r.Open[0] == "takes" }) {
+		t.Fatalf("Nog open misses the night with takes to rate: %+v", openNights())
+	}
 	for _, x := range q.Takes {
 		want(t, f.b.do("PUT", judgeURL, map[string]any{"key": x.Key, "rating": 2, "rev": 0}, nil), 200)
 	}
 	if r := row(); r.Judge != 3 || r.Rated != 3 || slices.Contains(r.Open, "takes") {
 		t.Fatalf("rated takes still open: %+v", r)
+	}
+	if r := row(); len(r.Open) == 0 && slices.ContainsFunc(openNights(), func(x store.NightIndexRow) bool { return x.Key == night }) {
+		t.Fatalf("a finished night stays under Nog open: %+v", r)
 	}
 }
