@@ -67,20 +67,22 @@ try {
   check(await p.until(`const r=document.querySelector('${box} [data-row="class:backups"]');return !!r&&r.querySelector('[data-duty]').checked&&r.querySelector('[data-status]').textContent==='versleuteld'
       &&(document.getElementById('admMachSummary')?.textContent||'').includes('kluis bewaart back-ups van de database')`, 15000),
     'the card and the summary: back-ups on kluis', await p.ev(`return document.getElementById('admMachSummary')?.textContent+' | '+document.querySelector('${box} [data-row="class:backups"]')?.textContent`));
-  check(await p.ev(`const r=document.querySelector('#admMachines [data-machine=app] [data-row="class:backups"]');return !!r&&!r.querySelector('[data-duty]').checked&&r.textContent.includes('Niet hier')`),
-    'Deze server keeps no backups of its own and says why');
+  check(await p.ev(`const r=document.querySelector('#admMachines [data-machine=app] [data-row="class:backups"]');return !!r&&!r.querySelector('input')&&r.textContent.includes('Niet hier')&&r.querySelector('a[data-goto="${kid}"]')?.textContent==='Wijzigen bij kluis'`),
+    'Deze server keeps no backups of its own, says why and links to kluis\'s row');
 
   // ---- Server tab: last backup, Nu back-up maken, Hersteltest ----
   await p.go('/beheer?tab=server&focus=admBackup');
   check(await p.until(`const c=document.querySelector('${card}');return c&&c.textContent.includes('geleden')&&c.querySelector('[data-backup-machine]')?.textContent.includes('kluis')&&c.querySelector('[data-backup-health]')?.textContent==='Gezond'&&!c.classList.contains('on')&&c.querySelector('[data-backup-strip]')?.dataset.state==='ok'&&/In orde|Back-up loopt/.test(c.querySelector('[data-backup-strip]').textContent)`, 15000),
     'the card opens with a status strip (In orde, the last run) and shows age, size, kluis and Gezond', await p.ev(`return document.querySelector('${card}')?.textContent`));
   check(await p.ev(`const t=document.querySelector('${card}').textContent;return t.includes('15 minuten')&&t.includes('backup.key')&&/MB|GB/.test(t)`), 'with the interval, the size and the key to keep');
+  check(await p.ev(`const a=document.querySelector('${card} [data-backup-setting]');return a?.textContent==='Instellen bij kluis'&&a.getAttribute('href').includes('card=${kid}')&&a.getAttribute('href').includes('row=class%3Abackups')&&!document.querySelector('${card} :disabled')`),
+    'the setting is a link to kluis\'s Back-ups row; no disabled button');
   const before = +sql(`SELECT count(*) FROM db_backups`);
-  await p.until(`return !document.querySelector('${card} [data-backup-run]')?.disabled`, 10000);
+  await p.until(`return !!document.querySelector('${card} [data-backup-run]')`, 10000);
   await p.click(`${card} [data-backup-run]`);
   check(await p.until(`return document.querySelector('#toast')?.textContent.includes('Back-up gemaakt')`, 20000), 'Nu back-up maken: a toast', await p.ev(`return document.querySelector('#toast')?.textContent`));
   check(+sql(`SELECT count(*) FROM db_backups`) === before + 1, 'one more backup recorded');
-  await p.until(`return !document.querySelector('${card} [data-backup-drill]')?.disabled`, 10000);
+  await p.until(`return !!document.querySelector('${card} [data-backup-drill]')`, 10000);
   await p.click(`${card} [data-backup-drill]`);
   check(await p.until(`return document.querySelector('${card} [data-backup-drill-result]')?.textContent.startsWith('Gelukt')`, 20000),
     'Hersteltest: the restored copy is whole', await p.ev(`return document.querySelector('${card}')?.textContent`));
@@ -93,6 +95,10 @@ try {
   }
   await p.size(1440, 900);
 
+  // The link opens the row that owns the setting.
+  await p.click(`${card} [data-backup-setting]`);
+  check(await p.until(`const r=document.querySelector('${box} [data-row="class:backups"]');if(!r)return false;const b=r.getBoundingClientRect();return location.search.includes('tab=machines')&&b.top>=0&&b.bottom<=innerHeight&&!!r.querySelector('[data-duty="class:backups"]')`, 15000),
+    'Instellen bij kluis opens kluis\'s Back-ups row in view');
   // ---- the CLI restore drill, through the running server ----
   const listed = admin('backup', 'list', '-data', db);
   check(/akb-\d{8}T\d{6}Z-/.test(listed), 'admin backup list shows the snapshots', listed);
@@ -116,7 +122,7 @@ try {
   try { admin('backup', 'restore', '-data', db, '-to', join(temp(), 'bad'), '-snapshot', newest) } catch (e) { refused = String(e.stderr || e.message) }
   check(/damaged|could not/.test(refused), 'the CLI refuses the damaged snapshot', refused);
   await p.go('/beheer?tab=server&focus=admBackup');
-  await p.until(`return !document.querySelector('${card} [data-backup-drill]')?.disabled`, 10000);
+  await p.until(`return !!document.querySelector('${card} [data-backup-drill]')`, 10000);
   await p.click(`${card} [data-backup-drill]`);
   check(await p.until(`const t=document.querySelector('${card} [data-backup-drill-result]')?.textContent||'';return t.includes('Mislukt')&&t.includes('beschadigd')`, 20000),
     'Hersteltest says the snapshot is damaged', await p.ev(`return document.querySelector('${card}')?.textContent`));

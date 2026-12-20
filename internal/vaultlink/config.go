@@ -108,3 +108,17 @@ func InitConfig(dir string) (Config, error) {
 	}
 	return c, os.Rename(tmp, filepath.Join(dir, "config.json"))
 }
+
+// WriteConfig replaces config.json atomically (an admin switched "only on
+// the machine" in Beheer). The id and keys never change here.
+func WriteConfig(dir string, c Config) error {
+	if !validID.MatchString(c.ID) {
+		return errConfig
+	}
+	b, _ := json.MarshalIndent(c, "", "  ")
+	tmp := filepath.Join(dir, ".config.json.tmp")
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, "config.json"))
+}

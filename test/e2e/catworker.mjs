@@ -54,7 +54,7 @@ try {
   await A.go('/beheer');
   await A.until(`return !!document.querySelector('#admWrap [data-tab=machines]')`);
   await A.ev(`document.querySelector('#admWrap [data-tab=machines]').click()`);
-  check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Lokaal')&&t.includes('lokale index')&&!document.querySelector('${card} [data-where-go]').disabled`, 10000), 'Beheer: the catalogue row says Lokaal with the move available', await text(A));
+  check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Lokaal')&&t.includes('lokale index')&&!!document.querySelector('${card} [data-where-go]')&&!!document.querySelector('#admMachineCards [data-machine=app] [data-row="class:catalogue"] ${card}')`, 10000), 'Beheer: the catalogue box sits in Deze server\'s Catalogus row, Lokaal with the move available', await text(A));
   await fits(A, 'local');
   await A.click(`${card} [data-where-go]`);
   check(await A.until(`const p=document.querySelector('${card} [data-where-preview]');return !p.hidden&&p.textContent.includes('downloadt')&&p.textContent.includes('lokale index tot de opslagmachine klaar is')`), 'move: the preview names the download, the budget and the local fallback', await text(A));
@@ -146,7 +146,7 @@ try {
   check(none.j?.catalogue === 'off' && none.j.results.length === 0 && none.j.warnings?.[0]?.includes('beheerder'), 'revoke: search says the catalogue is off', none.j);
   await A.go('/beheer');
   await A.ev(`document.querySelector('#admWrap [data-tab=machines]').click()`);
-  check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('kies waar de catalogus staat')&&t.includes('online diensten')&&!!document.querySelector('${card} [data-where-local]')&&document.querySelector('${card} [data-where-go]').disabled`, 10000), 'Beheer: the card asks for a location; the revoked worker is not offered', await text(A));
+  check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('kies waar de catalogus staat')&&t.includes('online diensten')&&!!document.querySelector('${card} [data-where-local]')&&!document.querySelector('${card} [data-where-go]')&&!document.querySelector('${card} :disabled')`, 10000), 'Beheer: the card asks for a location; the revoked worker is not offered', await text(A));
   await fits(A, 'off');
   await A.click(`${card} [data-where-local]`);
   check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Lokaal')&&!t.includes('kies waar')`, 10000), 'choose: Lokaal gebruiken', await text(A));
