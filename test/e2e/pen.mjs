@@ -210,5 +210,36 @@ try {
   await penTap(W * 0.9, H / 2); await sleep(600);
   check((await pg()).startsWith('3/'), 'Podium: a pen tap at the right edge turns to the next page', await pg());
   await esc();
+
+  // 7. J35: Podium in a set shows another song than the song page behind it. A stroke on
+  // Podium stays when the screen rerenders (the song page behind it redraws too), and is saved.
+  const id2 = await p.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(song.replace('Title: Potlood', 'Title: Gum'))}})});return (await r.json()).id`);
+  const setId = await p.ev(`const r=await fetch('/api/setlists',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({name:'Kroegavond',items:[{song:${id2}}]})});return (await r.json()).id`);
+  await p.size(1024, 768);
+  await p.go('/liedjes/' + id); // the song page shows Potlood
+  await p.until(`return !!${header('Refrein')}`);
+  await p.go('/setlijsten/' + setId);
+  await p.until(`return !!document.querySelector('#lMain [data-a=playall]')`);
+  await p.click('#lMain [data-a=playall]');
+  check(await p.until(`return !document.getElementById('stage').hidden&&!!document.querySelector('#stage .ak-page')`, 4000), 'Podium shows the set');
+  await p.click('#stageInk');
+  check(await p.until(`return !document.getElementById('inkBar').hidden`, 2000), 'Tekenen on Podium');
+  await sleep(400);
+  const sp = await p.until(`const e=[...document.querySelectorAll('#stage .ak-ly')].find(x=>x.textContent.trim()&&x.getClientRects().length);if(!e)return;
+    const r=e.getBoundingClientRect(),x=r.left+8,y=r.top+r.height/2;if(!document.elementFromPoint(x,y)?.closest('#stage .ak-page'))return;return {x,y}`, 3000);
+  check(!!sp, 'a line on Podium is in reach');
+  await pen('mouseMoved', sp.x, sp.y, { hover: true }); await pen('mousePressed', sp.x, sp.y);
+  for (let i = 1; i <= 6; i++) await pen('mouseMoved', sp.x + i * 12, sp.y + (i % 2 ? 2 : -2));
+  await pen('mouseReleased', sp.x + 72, sp.y);
+  const onStage = () => p.ev(`return document.querySelectorAll('#stage svg.ak-ink path[data-id]').length`);
+  const shown0 = await onStage();
+  await p.size(1000, 760); await sleep(500); // a rerender: the song page behind and Podium both redraw
+  const shown1 = await onStage();
+  check(shown0 === 1 && shown1 === 1, 'a Podium stroke stays after a rerender, with another song behind it', { shown0, shown1 });
+  const saved7 = await p.until(`const l=await (await fetch('/api/ink/${id2}')).json();return l.reduce((a,x)=>a+x.strokes.length,0)`, 5000);
+  check(saved7 === 1, 'and it is saved on the Podium song', saved7);
+  await p.click('#inkBar [data-a=undo]'); await sleep(200);
+  check(await onStage() === 0, 'Ongedaan maken on Podium takes back that stroke', await onStage());
+  await esc();
   finish();
 } catch (e) { finish(e) }
