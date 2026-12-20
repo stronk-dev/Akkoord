@@ -296,7 +296,7 @@ const screen = () => new Set<string>(SCREEN_KEYS);
 /** Blad: the sheet's settings moved to the song's Opmaak panel; this row only leads there. */
 const sheetRow = () => row({ id: 'blad', label: t('set.sheetRow'), hint: t('set.sheetRowHint'), words: SHEET_WORDS,
   action: `<a class="sm btn" href="/liedjes" data-blad>${t('set.sheetRowOpen')} ›</a>` });
-const SHEET_WORDS = 'blad lettergrootte grepen tabs kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
+const SHEET_WORDS = 'blad lettergrootte grepen tabs solo solonoten kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
 /** One display setting as a row: value in words, the segmented control unfolds. */
 function fieldRow([k, label, opts, hint]: Field): string {
   const local = k in device, v = settings[k];

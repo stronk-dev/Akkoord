@@ -11,6 +11,7 @@ import { renameSection, repeatSection, moveSection, duplicateSection } from '../
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { headRows, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
+import { withoutSolo } from '../song/solo.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts } from '../song/render.ts';
 import { paperFrame, holes, setSheets, pageRule, bindingGutter } from '../song/paper.ts';
 import { strokeFloor } from '../song/staff.ts';
@@ -329,10 +330,10 @@ function makeView(extra = 0): View {
   return l ? { ...v, layout: l } : v;
 }
 
-/** Sections to show, with tab staves dropped when asked. */
+/** Sections to show, with tab staves (all, or only a solo's) dropped when asked. */
 function shownSections(v: View) {
   const secs = arranged(v.song);
-  if (!settings.hideTabs) return secs;
+  if (!settings.hideTabs) return settings.hideSolos ? secs.map(withoutSolo) : secs;
   return secs.map(s => {
     const lines = s.lines.filter(l => l.kind !== 'tab')
       .filter((l, i, a) => !(l.kind === 'blank' && (i === 0 || a[i - 1].kind === 'blank')));
@@ -644,6 +645,8 @@ function drawPaperRows(root: HTMLElement) {
   for (const b of root.querySelectorAll<HTMLElement>('[data-ps]')) {
     const on = String(settings[b.dataset.ps as keyof typeof settings]) === b.dataset.v;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    // With every tab hidden, Solonoten has nothing left to hide.
+    if (b.dataset.ps === 'hideSolos') { (b as HTMLButtonElement).disabled = settings.hideTabs; b.title = settings.hideTabs ? 'Alle tabs zijn al verborgen' : '' }
   }
   for (const [k, steps] of Object.entries(STEPS)) {
     const v = settings[k as keyof typeof STEPS];
