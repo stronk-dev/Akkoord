@@ -168,24 +168,112 @@ func (s *server) notifyMoved(r *http.Request, e store.SceneEvent, moved []store.
 
 // ---------- the agenda and following ----------
 
+// scenePreferences uses only this viewer's own instrument choices. It
+// never exposes the host band's private line-up to another musician.
+func (s *server) scenePreferences(r *http.Request, card store.MusicianCard) (string, []string, error) {
+	ctx, m := r.Context(), member(r)
+	region := regionKey(card.Region)
+	if !store.Full(m.Tier) {
+		return region, nil, nil
+	}
+	if region == "" {
+		band, err := s.st.BandPageOf(ctx, m.Workspace.ID)
+		if err != nil {
+			return "", nil, err
+		}
+		region = regionKey(band.Region)
+	}
+	slots, _, err := s.st.BandLineup(ctx, m.Workspace.ID)
+	if err != nil {
+		return "", nil, err
+	}
+	profile, err := s.st.Profile(ctx, m)
+	if err != nil {
+		return "", nil, err
+	}
+	words := append([]string{}, card.Instruments...)
+	for _, slot := range slots {
+		if slot.Member == m.ID {
+			words = append(words, slot.Role)
+		}
+	}
+	words = append(words, profile.Roles...)
+	if inst, ok := instruments.ByID(s.st.Instrument(ctx, m.ID)); ok {
+		words = append(words, inst.Word)
+	}
+	return region, words, nil
+}
+
+func (s *server) matchOpenings(r *http.Request, items []store.AgendaItem, words []string) error {
+	if len(words) == 0 {
+		return nil
+	}
+	open, err := s.st.SceneOpenings(r.Context(), items)
+	if err != nil {
+		return err
+	}
+	for i, e := range items {
+		if e.Mine != "" {
+			continue
+		}
+		for _, word := range words {
+			for _, slot := range open[e.ID] {
+				if instruments.Meets(word, slot) {
+					items[i].Match = slot
+					break
+				}
+			}
+			if items[i].Match != "" {
+				break
+			}
+		}
+	}
+	return nil
+}
+
 func (s *server) sceneAgenda(w http.ResponseWriter, r *http.Request) {
 	from := r.URL.Query().Get("from")
 	if from == "" {
-		from = time.Now().Format("2006-01-02")
+		from = s.now().Format(time.DateOnly)
 	}
 	if !validDay(from) {
 		writeErr(w, http.StatusBadRequest, "from must be YYYY-MM-DD")
 		return
 	}
 	m := member(r)
-	items, err := s.st.SceneAgenda(r.Context(), m.Account, from)
+	items, err := s.st.SceneAgenda(r.Context(), m.Account, from, store.Full(m.Tier))
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
+	card, err := s.st.Card(r.Context(), m.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	local, words, err := s.scenePreferences(r, card)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	if err = s.matchOpenings(r, items, words); err != nil {
+		serverErr(w, err)
+		return
+	}
+	genres := map[int64][]string{}
 	// The regions of what is on, for the filter: {id, name} like GET /api/regions.
 	names := map[string]string{}
 	for i := range items {
+		ws := items[i].Band
+		if _, ok := genres[ws]; !ok && store.Full(m.Tier) {
+			genres[ws] = nil
+			if _, shown := s.pageShown(r, ws); shown {
+				if page, err := s.st.BandPageOf(r.Context(), ws); err == nil {
+					genres[ws] = page.Genres
+				}
+			}
+		}
+		items[i].Genres = genres[ws]
 		items[i].Region, items[i].RegionName = shownRegion(items[i].Region)
 		if items[i].Region != "" {
 			names[items[i].Region] = items[i].RegionName
@@ -196,7 +284,7 @@ func (s *server) sceneAgenda(w http.ResponseWriter, r *http.Request) {
 		rl = append(rl, map[string]string{"id": id, "name": n})
 	}
 	sort.Slice(rl, func(i, j int) bool { return rl[i]["name"] < rl[j]["name"] })
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "regions": rl})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "regions": rl, "local": local, "today": s.now().Format(time.DateOnly), "prefer_match": store.Full(m.Tier) && len(card.Instruments) > 0})
 }
 
 func (s *server) sceneFollow(w http.ResponseWriter, r *http.Request) {
@@ -288,29 +376,30 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	// Wie komt er: a count for everyone; names of those who chose to show
-	// theirs, to the host and to fellow attendees who show their own (the
-	// host sees everyone: they approve).
-	going := map[string]int{store.CatPlay: 0, store.CatPublic: 0}
-	waiting := 0
+	// Only the host manages every answer. A fan profile never gets other
+	// attendees' names, even if its account has another musician profile.
+	host := v.host && store.Full(tier)
+	seeNames := host || store.Full(tier) && v.has && v.rsvp.Status == "going" && v.rsvp.ShowName
 	people := []scenePerson{}
-	seeNames := v.host || v.has && v.rsvp.Status == "going" && v.rsvp.ShowName
-	played := s.st.PlayedWith(ctx, m.Account) // "Speelde al met je" (samen.go)
+	named := map[int64]bool{}
+	namedMembers := map[int64]bool{}
+	played := s.st.PlayedWith(ctx, m.Account)
 	for i, x := range rs {
 		rs[i].PlayedWith = played[x.Account]
-		switch x.Status {
-		case "going":
-			going[x.Category]++
-			if seeNames && x.ShowName {
-				people = append(people, scenePerson{Name: x.Name, Band: x.Band, Category: x.Category, Instrument: x.Instrument, Aanhang: x.Aanhang, PlayedWith: played[x.Account]})
-			}
-		case "waitlist":
-			waiting++
+		if !seeNames || x.Status != "going" || !x.ShowName {
+			continue
+		}
+		if x.Aanhang {
+			out["audience"] = true
+		} else if x.Musician {
+			people = append(people, scenePerson{Name: x.Name, Band: x.Band, Category: x.Category, Instrument: x.Instrument, PlayedWith: played[x.Account]})
+			named[x.ID] = true
+			namedMembers[x.Member] = true
 		}
 	}
-	out["going"], out["waitlist"], out["people"] = going, waiting, people
-	if v.host {
-		out["rsvps"] = rs // the host's list: everyone, with status (and who hides their name)
+	out["people"] = people
+	if host {
+		out["rsvps"] = rs
 	}
 	if e.Kind == "jam" {
 		js, err := s.st.JamInstruments(ctx, e.ID)
@@ -318,17 +407,29 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 			serverErr(w, err)
 			return
 		}
-		out["instruments"] = js
+		type instrument struct {
+			Instrument string `json:"instrument"`
+			Cap        int    `json:"cap"`
+			Full       bool   `json:"full"`
+		}
+		instruments := []instrument{}
+		for _, j := range js {
+			instruments = append(instruments, instrument{j.Instrument, j.Cap, j.Cap > 0 && j.Going >= j.Cap})
+		}
+		out["instruments"] = instruments
 	}
-	if v.insider() {
+	if v.insider() && store.Full(tier) {
 		pool, err := s.st.Pool(ctx, e, m.Account)
 		if err != nil {
 			serverErr(w, err)
 			return
 		}
-		if !v.host { // suggestions waiting for the host stay with their suggester's view only as "voorgesteld"
+		if !host { // suggestions waiting for the host stay with their suggester's view only as "voorgesteld"
 			kept := pool[:0]
 			for _, p := range pool {
+				if !namedMembers[p.By] {
+					p.SuggestedBy = ""
+				}
 				if p.Added || p.By == m.ID {
 					kept = append(kept, p)
 				}
@@ -340,6 +441,17 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 			out["pool_knows"] = k
 		}
 		if lu, err := s.st.Lineup(ctx, e); err == nil {
+			if !host {
+				for i := range lu {
+					slots := lu[i].Slots[:0]
+					for _, slot := range lu[i].Slots {
+						if named[slot.Player] {
+							slots = append(slots, slot)
+						}
+					}
+					lu[i].Slots = slots
+				}
+			}
 			out["lineup"] = lu
 		}
 		takes, err := s.st.EventTakes(ctx, e)
@@ -350,7 +462,7 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 		out["takes"] = takes
 		out["lyrics_now"] = e.ShareLyrics && store.JamWindow(e.Day, time.Now())
 	}
-	if c := s.samenCard(r, v); c != nil {
+	if c := s.samenCard(r, v); c != nil && store.Full(tier) {
 		out["samen"] = c
 	}
 	if v.acting {
