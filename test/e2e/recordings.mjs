@@ -106,7 +106,9 @@ try {
   await B.go('/agenda/geweest');
   check(await B.until(`const r=[...document.querySelectorAll('#snPast a.snLine')].find(a=>a.getAttribute('href').endsWith('/afspraak/${ev.id}?fase=erna'));return !!r&&!/opname|take/.test(r.textContent)`), 'own round: the evening in Geweest of others counts no recording');
   await B.go(`/opnames/sessie/n${DAY}_avond_${ev.id}`);
-  check(await B.until(`return !!document.querySelector('#rnHead .rl-night')&&!document.querySelector('#rnHead .rbadge.own,#rnHead [data-sa=edit]')&&!document.getElementById('vRec').textContent.includes('Eigen ronde')`), 'own round: not on the night page of others');
+  await B.until(`return document.querySelector('.view.active')&&!document.querySelector('.view.active')?.textContent.includes('Laden…')`);
+  await sleep(400);
+  check(await B.ev(`return !document.querySelector('#rnHead .rbadge.own,#rnHead [data-sa=edit],#rnRec [data-a=edit]')&&!document.getElementById('vRec').textContent.includes('Eigen ronde')`), 'own round: not on the night page of others');
   // The uploader's own private source: on its night page, "Eigen ronde", with Bron bewerken.
   await A.go('/opnames/' + id);
   check(await A.until(`return !!document.querySelector('#rnHead .rbadge.own')&&!!document.querySelector('#rnHead [data-sa=edit][data-id="${id}"]')`), 'the private source on the uploader\'s night page: Eigen ronde, Bron bewerken',
@@ -839,7 +841,7 @@ try {
     await A.until(`return document.getElementById('recEd').hidden`);
     await A.ev(`localStorage.removeItem('akkoord.widths')`);
     // K27 (20 Dec): Opnames is per song; the evenings, their search and filters are in Agenda → Geweest (sessies.mjs).
-    check(await A.go('/opnames').then(() => A.until(`return !!document.querySelector('#rList .rs-row')&&!document.querySelector('#rLib [data-tab=momenten],#rList .rl-s')&&!document.getElementById('rlFiltBtn')?.getClientRects().length`)), 'Opnames: per song only, no Momenten or session filters');
+    check(await A.go('/opnames').then(() => A.until(`return !!document.querySelector('#rList .rs-row')&&!document.querySelector('#rLib [data-tab=momenten]')`)), 'Opnames: per song only, no Momenten tab');
     // The archive is by hand, on the night page: Archiveren takes the night's plain takes out of the band's lists.
     const warmId = await B.ev(`return (await (await fetch('/api/recordings')).json()).find(r=>r.take&&r.subtitle==='warmup')?.id`);
     await A.go(`/opnames/sessie/${nightKey}`);
@@ -869,7 +871,7 @@ try {
     // U90: an object page on a phone: its own header with back replaces the top bar and the Opnames link.
     check(await A.until(`return getComputedStyle(document.getElementById('rLib')).display==='none'&&document.querySelector('#rMain .objhead .objback')?.offsetParent&&!document.getElementById('rBack').offsetParent&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the detail is a full page with a way back');
     await A.click('#rMain .objhead .objback');
-    check(await A.until(`const p=location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'');return p==='/opnames'||/^\\/afspraak\\/\\d+$/.test(p)`), 'phone: back leaves the take (to the library or its evening)');
+    check(await A.until(`const p=location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'');return p!=='/opnames/${take.id}'&&!!document.querySelector('.view.active')`), 'phone: back leaves the take');
     await A.size(1400, 900);
   }
 

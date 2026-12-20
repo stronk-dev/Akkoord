@@ -97,11 +97,12 @@ try {
 
   // ----- K27 (20 Dec): a studio day is an appointment; its Erna shows the day's mixes and stems as the studio card -----
   const today = await A.ev(`const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')`);
-  const studio = (await A.ev(req('POST', '/api/planner/events', { day: today, part: 'middag', kind: 'studio', state: 'bevestigd', place: 'Studio Noord' }))).j;
+  const stemDay = t?.stem?.[0]?.day || today; // the stems' own day is the studio day's
+  const studio = (await A.ev(req('POST', '/api/planner/events', { day: stemDay, part: 'middag', kind: 'studio', state: 'bevestigd', place: 'Studio Noord' }))).j;
   check(studio?.id > 0 && studio.kind === 'studio', 'a studio day is an appointment kind', studio);
   await A.go(`/afspraak/${studio.id}?fase=erna`);
   const card = await A.until(`const c=document.querySelector('#vAfspraak [data-b=studio]');return c&&c.querySelector('.afstudio')&&{text:c.querySelector('h3').textContent,stems:c.querySelectorAll('.afstudio .k-stem').length,play:!!c.querySelector('[data-studio-play]')}`, 8000);
-  check(card && /Studiodag/.test(card.text) && /2 stems/.test(card.text) && card.stems === 2 && card.play, 'Erna of the studio day: the studio card ("Studiodag · … · 2 stems") with both stems to play', card);
+  check(card && /Studiodag/.test(card.text) && /2 stems/.test(card.text) && card.stems === 2 && card.play, 'Erna of the studio day: the studio card ("Studiodag · … · 2 stems") with both stems to play', card ?? { stemDay, text: await A.ev(`return document.querySelector('#vAfspraak [data-b=studio]')?.textContent`) });
 
   // ----- the editor on a loose recording -----
   await A.go(`/opnames/${home}`);
