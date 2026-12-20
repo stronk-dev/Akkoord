@@ -1,4 +1,5 @@
 import { openSpotifyPlaylist } from './spotify.ts';
+import { showGone, isGone } from './gone.ts';
 import { shareCard } from './spaceshare.ts';
 import { roleSummary } from './songroles.ts';
 import { discuss } from './overleg.ts';
@@ -462,7 +463,11 @@ export async function openSet(id: number | null, push = true) {
   dirty = false; conflict = null; fillSugg = null;
   if (cur?.id !== id) { optionsOpen = false; arrange = false; openRows.clear() }
   cur = id ? sets.find(s => s.id === id) ?? null : null;
-  if (id && !cur && app.me) { const r = await api<SetDoc>('GET', `/api/setlists/${id}`); if (seq !== opening) return; if (r.ok) cur = r.j }
+  if (id && !cur && app.me) {
+    const r = await api<SetDoc>('GET', `/api/setlists/${id}`); if (seq !== opening) return;
+    if (r.ok) cur = r.j;
+    else if (isGone(r.status)) { if (push) history.pushState(null, '', `/setlijsten/${id}`); $('vSets').classList.remove('has-set'); drawList(); drawMain(); showGone('setlist'); return }
+  }
   if (cur && app.me) {
     const draft = load<SetDoc | null>(draftKey(cur.id), null);
     if (draft) {

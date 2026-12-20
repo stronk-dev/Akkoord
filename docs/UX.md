@@ -140,7 +140,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`, `leider-plein-promo`,
+`lid-vote`, `lid-first`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`, `leider-plein-promo`,
 `mod-slow`, `mod-rust`.
 
 **Flows.** *Lid* 2–3 (Overleg, proposals, Bandafspraken, Melden),
@@ -313,6 +313,8 @@ map replaces).
   browser history carry the id, filter, selected view and band; an old URL
   still opens its place. Scroll is restored per history entry while the
   shell lives; an older notification with no detail id opens the parent view.
+  A link to something that is gone, never existed or is not yours shows one
+  page that says so and leads to its list (§4an).
 - **The server decides visibility.** A link names a destination and grants
   no rights. Aanhang links open their own agenda. Substitute and Scene
   commitments expose only their permitted details. Public and cross-band
@@ -6147,6 +6149,58 @@ preview has *Per sectie nakijken* next to *In de tekst zetten*. The importer
 is missing for *Uit de opname* gives *Naar Bronnen*, and Bronnen has *‹
 Aanvullen* to come back. From the song page at 1440: Liedacties, Tekst
 importeren: 2 taps to the card; 5 to a saved revision.
+## 4an. "Bestaat niet, niet meer of niet voor jou" (K07, 20 Dec 2026)
+
+**Who and when.** A lid taps an old link in the group chat: a setlist the
+band deleted last month, a song link from her other band, a notice about a
+rehearsal that moved, a typo in a shared address. She is on her phone,
+between other things, and wants to know two things: is it gone, and where
+do I go now.
+
+**Before.** Every unknown path under `/b/{band}/` quietly showed Liedjes
+with the wrong address above it. A deleted setlist showed the empty
+Setlijsten page. A missing object announced itself six ways, some as a
+toast that vanished, some inline: *Liedje niet gevonden.*, *Dit gesprek
+bestaat niet (meer) of is niet voor jou.*, *Deze afspraak is niet
+beschikbaar.* (and off to the planner), *Deze afspraak bestaat niet meer.*,
+*Die sessie bestaat niet (meer), of je kunt hem niet zien.*, *Setlijst niet
+gevonden.* Old links without a band reached the right band only for songs,
+setlists and rehearsals.
+
+**Now: one page** (`web/src/app/gone.ts`, words in `goneinfo.ts`).
+- The title names what was asked: *Deze setlijst kun je niet openen*, or
+  *Deze pagina bestaat niet* for an address Akkoord has no page for.
+- One reason: *bestaat niet (meer), of je kunt hem niet zien*. Gone, never
+  existed and not visible to you read exactly the same, because the server
+  answers 404 for all three; the page never tells them apart, so a link
+  never reveals that a private object (an unshared recording, another band's
+  setlist) exists.
+- The address stays in the bar and is repeated under *Gevraagd*.
+- One way back, the list it belongs to: Liedjes, Setlijsten, the planner
+  (appointments and rehearsals), Sessies, Opnames, Overleg; Vandaag for an
+  unknown page. No tab lights up for an unknown page.
+- When the object is in another band of yours, the page asks the server
+  (`GET /api/bands/resolve`, which answers only with a band where you may
+  see it) and offers *Openen in {band}* above the list. Someone outside that
+  band sees the plain page.
+- Offline is not gone: a failed load without a connection keeps its own
+  message, and the gone page shows only for 404, 403 and 410.
+- Inside work in hand (linking a setlist to a recording in the editor) the
+  same sentence is a toast, so the editor stays open. The rehearsal panel
+  inside a session page uses the same words.
+
+**Old links without a band.** `/liedjes/N`, `/setlijsten/N`,
+`/repetitie/N`, `/opnames/N`, `/opnames/sessie/N`, a session or album key
+with its appointment, `/overleg/N`, `/overleg/ruimte/N`,
+`/planner?event=N` and `/overleg/onderwerpen?onderwerp=N` open in the band
+that has the object. For a recording, a publish batch, a conversation or a
+space the server checks the same visibility as opening it. Anything else,
+or an object in none of your bands, opens in the band this device used
+last, and there the gone page says so.
+
+**Taps** (from the link, `lid-gone`): the link opens the page (0), *Naar
+Setlijsten* is 1 tap, at 390 and at 1440. The page is above the fold at
+both widths.
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
