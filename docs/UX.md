@@ -6881,7 +6881,8 @@ them read.
 **The rule.**
 - The band has a **standing line-up**: per part (zang, bas, …) who normally
   plays it, or nobody yet. Until a lid saves one it is automatic: every lid on
-  their first usual role (the profile's *Vaste rollen*). The former *Vereist*
+  each of their usual roles (the profile's *Vaste rollen*; a singer who plays
+  guitar is on both parts). The former *Vereist*
   roles became the standing line-up (migration `0136_event_lineup`: one part
   per required role, played by the lid whose usual role it is).
 - Every rehearsal and gig **follows it**, until someone who may manage the
@@ -6920,6 +6921,48 @@ them read.
 
 Measured by `test/e2e/bezetting.mjs` (both widths) and the reach journeys
 `lid-wie-speelt` and `leider-date-lineup`.
+
+**Partijen kiezen (J49, built 20 Dec 2026).** A part's role is not free
+text: the band already knows its roles.
+
+*Persona and moment.* Noor, leider, at the desk with a coffee, setting the band
+up once: four members, two of whom also sing. Later Jules, lid, on the bus,
+checks who plays bass on Saturday: that is the afspraak page's role slots (one
+tap from Straks), unchanged; only the names there are now the band's own words
+(*bas*, not *Bassist* on one date and *basgitaar* on another).
+
+*Where roles come from.* One vocabulary per band (`store/rolevocab.go`, sent as
+`role_vocab` with the planner):
+1. **Wat jullie spelen**: the members' roles (Ik → Instellingen → Rollen, Vast
+   and Soms), most usual players first, then the usual band order;
+2. **Uit de bezetting van liedjes**: the instruments of the songs' Bezetting;
+3. **Eerder toegevoegd**: roles added to a line-up with *Andere rol…*;
+4. **Gangbaar**: zang, gitaar, bas, drums, toetsen.
+Words are normalised (lower case, synonyms: *Zanger* → zang, *Bassist* and
+*basgitaar* → bas, *Drummer* → drums); the same list runs in
+`lineuppure.ts`.
+
+*The dialog.* Each part's role is a list grouped as above (just the word, so a
+closed list reads whole on a phone); *Andere rol…* opens a field (the platform's instruments offered while
+typing) that adds the normalised role to the list for every part. Who plays a
+part lists first the people who play that role (Vast before Soms), each with
+their other roles ("Noor · ook zang"), then the other leden and invallers with
+their roles. A member on two parts gets one line: "Noor speelt hier ook zang";
+on a role that is not theirs: "Bram heeft trompet niet als rol". A role saved
+before the vocabulary is matched to it (case, synonym, `RoleMeets`); one that
+matches nothing shows under *Zoals eerder getypt* and is kept. The profile's own *Andere rol…* (Ik →
+Instellingen → Rollen) saves through the same matching: *Drummer* is the band's
+drums. A song's Bezetting decision made on an old part name (*Bas*) stays on the
+part once the line-up says *bas*.
+
+| Journey | Before | Now, 390 | Now, 1440 |
+|---|---|---|---|
+| Set the band's usual line-up (`leider-band-lineup`) | Band → Leden → Bezetting aanpassen: 3, then type each role | same 3 taps to the dialog; per part pick a role and a player (2 picks), no typing | same |
+| A new role (*slide gitaar*) | type it, unnoticed typos made a second role | the part's list → Andere rol… → type → Toevoegen: 3 | same |
+| Who plays bass on Saturday (`lid-wie-speelt`) | Straks → page: 1 | 1 | 1 |
+
+Measured by `test/e2e/bezetting.mjs` §7 (both widths) and the reach journey
+`leider-band-lineup`.
 
 **Step 3: an invaller for one date (built 20 Dec 2026).** The invaller
 belongs to one date's line-up, not to the band.

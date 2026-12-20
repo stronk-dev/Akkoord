@@ -11,7 +11,7 @@ import (
 // The line-up (UX §4as, K47 step 2): the one answer to "who plays?".
 //
 // The band has a standing line-up: per part who normally plays it. Without
-// a saved one it is automatic: every lid on their first usual role. Each
+// a saved one it is automatic: every lid on each of their usual roles. Each
 // rehearsal or gig follows it until someone changes that date's line-up:
 // then the date keeps its own copy (a part left out, another player, an
 // invaller of the band for that date only).
@@ -37,8 +37,18 @@ var ErrLineup = errors.New("invalid line-up")
 
 // BandLineup: the standing line-up and whether the band saved one (false:
 // automatic).
+// Roles are read matched to the band's vocabulary (MatchRole).
 func (s *Store) BandLineup(ctx context.Context, ws int64) ([]LineupSlot, bool, error) {
-	return bandLineup(ctx, s.DB, ws)
+	out, set, err := bandLineup(ctx, s.DB, ws)
+	if err != nil {
+		return nil, false, err
+	}
+	vocab, err := roleVocab(ctx, s.DB, ws)
+	if err != nil {
+		return nil, false, err
+	}
+	matchSlots(vocabRoles(vocab), out)
+	return out, set, nil
 }
 
 func bandLineup(ctx context.Context, q queryer, ws int64) ([]LineupSlot, bool, error) {
@@ -99,11 +109,23 @@ func placeOnPart(ctx context.Context, q queryer, ws, ev int64, role string, memb
 	return writeDateLineup(ctx, q, ws, ev, slots)
 }
 
-// autoLineup: every lid (not in memoriam) on their first usual role.
+// autoLineup: every lid (not in memoriam) on each of their usual roles (a
+// singer who plays guitar: zang and gitaar), in member order; a lid without
+// a usual role plays along without a part name.
 func autoLineup(ctx context.Context, q queryer, ws int64) ([]LineupSlot, error) {
-	return lineupRows(ctx, q, `SELECT coalesce((SELECT r.role FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1 ORDER BY r.role LIMIT 1), ''), m.id
-		FROM members m WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.tier = 'lid'
-		AND NOT EXISTS (SELECT 1 FROM memoriam x WHERE x.member_id = m.id AND x.set_at IS NOT NULL) ORDER BY m.id`, ws)
+	all, err := lineupRows(ctx, q, `SELECT coalesce(r.role, ''), m.id FROM members m LEFT JOIN member_roles r ON r.member_id = m.id AND r.usual = 1
+		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.tier = 'lid'
+		AND NOT EXISTS (SELECT 1 FROM memoriam x WHERE x.member_id = m.id AND x.set_at IS NOT NULL) ORDER BY m.id, r.role`, ws)
+	if err != nil {
+		return nil, err
+	}
+	out := all[:0]
+	for _, sl := range all { // "bas" and "basgitaar" of one lid are one part
+		if !slices.ContainsFunc(out, func(x LineupSlot) bool { return x.Member == sl.Member && NormRole(x.Role) == NormRole(sl.Role) }) {
+			out = append(out, sl)
+		}
+	}
+	return out, nil
 }
 
 // EventLineups: the line-up of each event (its own copy, else the standing
@@ -113,10 +135,16 @@ func (s *Store) EventLineups(ctx context.Context, ws int64, ids []int64) (map[in
 	if len(ids) == 0 {
 		return out, own, nil
 	}
-	band, _, err := s.BandLineup(ctx, ws)
+	band, _, err := bandLineup(ctx, s.DB, ws)
 	if err != nil {
 		return nil, nil, err
 	}
+	words, err := roleVocab(ctx, s.DB, ws)
+	if err != nil {
+		return nil, nil, err
+	}
+	vocab := vocabRoles(words)
+	matchSlots(vocab, band)
 	args := []any{ws}
 	for _, id := range ids {
 		args = append(args, id)
@@ -141,6 +169,8 @@ func (s *Store) EventLineups(ctx context.Context, ws int64, ids []int64) (map[in
 	for _, id := range ids {
 		if !own[id] {
 			out[id] = band
+		} else {
+			matchSlots(vocab, out[id])
 		}
 	}
 	return out, own, nil
@@ -176,8 +206,19 @@ func (s *Store) saveLineup(ctx context.Context, ws int64, del string, key int64,
 	if _, err := tx.ExecContext(ctx, del, key); err != nil {
 		return err
 	}
+	words, err := roleVocab(ctx, tx, ws)
+	if err != nil {
+		return err
+	}
+	vocab := vocabRoles(words)
 	for i, sl := range slots {
-		sl.Role = strings.TrimSpace(sl.Role)
+		// A part is named from the band's vocabulary; a role that matches
+		// nothing (typed before, or a new one) is kept as typed.
+		if r, ok := MatchRole(sl.Role, vocab); ok {
+			sl.Role = r
+		} else {
+			sl.Role = strings.Join(strings.Fields(sl.Role), " ")
+		}
 		if len([]rune(sl.Role)) > 40 || (sl.Role == "" && sl.Member == 0) {
 			return ErrLineup
 		}

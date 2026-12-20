@@ -1303,6 +1303,10 @@ web/src/app/lineuppure.test.ts           NONE
 web/src/app/lineupedit.ts                bezetting
 test/e2e/bezetting.mjs                   SELF
 web/src/app/bandoverzicht.ts             bezetting
+# J49: a part's role is chosen from the band's role vocabulary (members, songs' Bezetting, common parts).
+internal/store/rolevocab.go              bezetting afspraak band reach
+internal/store/rolevocab_test.go         NONE
+internal/server/rolevocab_test.go        NONE
 # An invaller for one date and Ik neem over (K47 step 3): the invite names the date and part.
 internal/db/migrations/0137_invite_date.sql invaldatum invallerend
 internal/db/migrations/0138_card_changed.sql bemiddeling
