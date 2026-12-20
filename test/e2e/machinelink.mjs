@@ -119,7 +119,8 @@ try {
   check(await p.until(`const r=document.querySelector('${rec(kid)}');return !!r&&r.querySelector('input[value=none]')?.checked&&!!r.querySelector('input[value=copy]')&&!!r.querySelector('input[value=only]')&&
     r.textContent.includes('foto’s en video’s')&&!!r.querySelector('[data-rec-bands]')&&!document.querySelector('${box(kid)} [data-row="class:media"]')`),
     'kelder: Opnames is one choice, Niet hier, with photos and videos in it and Per band anders beside it');
-  check(await p.ev(`return !document.querySelector('#admMachines input:disabled,#admMachines select:disabled,#admMachines button:disabled,#admMove select,#admMove [name=policy]')`), 'no disabled controls, and no storage choice under Verplaatsen');
+  check(await p.ev(`return !document.querySelector('#admMachines input:disabled,#admMachines select:disabled,#admMachines button:disabled,#admMove :disabled,#admMove [name=policy]')`), 'no disabled controls, and no storage choice under Verplaatsen',
+    await p.ev(`return [...document.querySelectorAll('#admMachines :disabled,#admMove :disabled,#admMove [name=policy]')].map(e=>e.outerHTML.slice(0,120))`));
   await p.click(`${rec(kid)} input[value=copy]`);
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Kopie op kelder?')`), 'Kopie hier asks first');
   await p.click('.dlg[open] .pri');
@@ -256,8 +257,10 @@ try {
   await p.click('.dlg[open] .pri');
   check(await (async () => { for (let i = 0; i < 120; i++) { if (sql(`SELECT count(*) FROM media_copies WHERE media_id=${photo.id}`) === '0' && existsSync(orig)) return true; await sleep(250) } return false })(), 'back to Deze server, the copy is retired');
   check(await rangeOK(), 'the original still reads after the return');
-  check(await p.until(`const r=document.querySelector('${rec(kid)}');return r?.querySelector('input[value=none]')?.checked&&r.dataset.mode==='none'`, 30000) &&
-    sql(`SELECT count(*) FROM placement_machines WHERE subject='class:recordings'`) === '0', 'and kelder no longer holds recordings', sql(`SELECT machine_id FROM placement_machines WHERE subject='class:recordings'`));
+  check(await p.until(`const r=document.querySelector('${rec(kid)}');return r?.querySelector('input[value=none]')?.checked&&r.dataset.mode==='none'&&
+      (!document.querySelector('${rec(kid)} [data-status]')?.textContent||/weer op Deze server|alleen op Deze server/.test(r.textContent))`, 30000),
+    'Niet hier: everything is back; kelder only waits for its cleanup, then drops the duty', await p.ev(`return document.querySelector('${rec(kid)}')?.textContent`));
+  check(sql(`SELECT count(*) FROM recording_copies WHERE recording_id IS NOT NULL`) === '0' && sql(`SELECT count(*) FROM media_copies WHERE media_id IS NOT NULL`) === '0', 'no live copy is left on kelder');
   check(JSON.parse(readFileSync(join(dirname(db), 'storage', 'config.json'), 'utf8')).allow_remote_only === false, 'only-on-the-machine is off again');
 
   // ---- Uitfaseren: zolder has nothing on it, so it goes cleanly ----

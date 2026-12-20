@@ -73,6 +73,7 @@ type ovRow struct {
 	Mode     string    `json:"mode,omitempty"`    // class:recordings held: none | copy | only | returning
 	Bands    int64     `json:"bands,omitempty"`   // bands with their own choice
 	Left     int64     `json:"left,omitempty"`    // objects still on the machine
+	Cleanup  int64     `json:"cleanup,omitempty"` // retired keys still to delete there
 	Running  int64     `json:"running,omitempty"` // jobs of this kind running on this machine
 	Counts   *ovCounts `json:"counts,omitempty"`  // the kind's queue, all machines
 	P50      int64     `json:"p50_ms,omitempty"`
@@ -287,10 +288,10 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 		}
 		v.Rows = machineRows(m, o, ds, place, running, storage, s.originalsOnMachine(ctx), where)
 		if slices.Contains(ds, "class:recordings") {
-			mode, bands, left := s.recordingsMode(ctx)
+			mode, bands, left, cleanup := s.recordingsMode(ctx)
 			for i := range v.Rows {
 				if v.Rows[i].Subject == "class:recordings" || v.Rows[i].Subject == "class:media" {
-					v.Rows[i].Mode, v.Rows[i].Bands, v.Rows[i].Left = mode, bands, left
+					v.Rows[i].Mode, v.Rows[i].Bands, v.Rows[i].Left, v.Rows[i].Cleanup = mode, bands, left, cleanup
 					v.Rows[i].Status = map[string]string{"none": "", "returning": "returning", "copy": "copy", "only": "original"}[mode]
 				}
 			}

@@ -3,7 +3,7 @@
 // GET /api/admin/machines/overview. Pure, so the sentences are tested.
 
 export interface OvRow { subject:string; group:'keep'|'make'; held:boolean; can:boolean; fixed?:boolean; with?:string; why?:string; reserve_s?:number; fallback_s?:number; rev?:number;
-  status?:string; mode?:'none'|'copy'|'only'|'returning'; bands?:number; left?:number; running?:number; counts?:{queued:number;leased:number;failed:number}; p50_ms?:number; p50_hour_ms?:number }
+  status?:string; mode?:'none'|'copy'|'only'|'returning'; bands?:number; left?:number; cleanup?:number; running?:number; counts?:{queued:number;leased:number;failed:number}; p50_ms?:number; p50_hour_ms?:number }
 export interface OvFolder { class:string; disk_free:number; total?:number; ok:boolean; reason?:string }
 export interface OvConsequence { subject:string; code:'app_takes_over'|'other_machine'|'waits'|'copies_wait'|'online'|'backups_wait'; delay_s?:number; waiting?:number }
 export interface OvMachine { id:string; name:string; builtin:boolean; state:'active'|'revoked'; status:'connected'|'unreachable'|'expiring'|'expired'|'revoked';

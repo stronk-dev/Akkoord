@@ -55,7 +55,7 @@ export const linkedCSS=`
 .admduty select{min-height:34px;max-width:100%}
 .admduty [data-status] label{white-space:nowrap;min-width:auto;gap:6px}
 .admduty>p{grid-column:1/-1;margin:0 0 4px 28px}
-.admduty[data-fixed]>p{margin-left:0}
+.admduty:is([data-fixed],[data-locked])>p{margin-left:0}
 .admdutyname{display:flex;gap:8px;align-items:center;min-height:40px;min-width:0}
 .admrec{grid-template-columns:minmax(0,1fr);padding:6px 0 8px}
 .admrec>p{margin:0}
@@ -165,7 +165,7 @@ function overview(o:Overview) {
 // A row nobody can change here: the reason in words, no control (and a
 // link to the row that owns the setting when there is one).
 function textRow(m:OvMachine, r:OvRow, label:string, status:string, why:string, goto?:{id:string;name:string;row:string}) {
-  return `<div class="admduty" data-row="${esc(r.subject)}" data-fixed>
+  return `<div class="admduty" data-row="${esc(r.subject)}" ${r.fixed?'data-fixed':'data-locked'}>
     <span class="admdutyname"><span>${esc(label)}</span></span>
     <span data-status class="small">${status}</span>
     ${why||goto?`<p class="small" data-why>${esc(why)}${goto?` <a href="#admMachine-${esc(goto.id)}" data-goto="${esc(goto.id)}" data-row="${esc(goto.row)}">Wijzigen bij ${esc(goto.name)}</a>`:''}</p>`:''}</div>`;
@@ -190,7 +190,9 @@ function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
   if(other&&other.id!==m.id)return textRow(m,r,'Opnames','',`${other.name} bewaart de opnames al; er kan er één tegelijk.`,{id:other.id,name:other.name,row:'class:recordings'});
   if(!r.can&&!r.held)return textRow(m,r,'Opnames','',whyText(r.why,r.subject,m.name));
   const mode=r.held?r.mode||'none':'none', pick=mode==='returning'?'none':mode;
-  const status=mode==='returning'?`${recHint.returning} · nog ${r.left||0} ${r.left===1?'bestand':'bestanden'}`:recHint[mode];
+  const files=(n:number)=>`${n} ${n===1?'bestand':'bestanden'}`;
+  const status=mode==='returning'?`${recHint.returning} · nog ${files(r.left||0)}`
+    :mode==='none'&&r.held&&r.cleanup?`Alles staat weer op Deze server. Opruimen op ${m.name}: nog ${files(r.cleanup)}; Partijen wachten daar 7 uur voor wie ze nog afspeelt.`:recHint[mode];
   return `<div class="admduty admrec" data-row="class:recordings" data-mode="${esc(mode)}">
     <span class="admdutyname"><span>Opnames</span></span>
     <div class="admseg" role="radiogroup" aria-label="Opnames op ${esc(m.name)}">${recModes.map(([v,l])=>`<label><input type="radio" name="rec-${esc(m.id)}" value="${v}" data-rec="${esc(m.id)}"${v===pick?' checked':''}><span>${l}</span></label>`).join('')}</div>

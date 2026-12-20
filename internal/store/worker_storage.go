@@ -158,13 +158,22 @@ func (s *Store) SetMirrorOnly(on bool) { s.mirrorOnly.Store(on) }
 // MirrorOnly reports SetMirrorOnly.
 func (s *Store) MirrorOnly() bool { return s.mirrorOnly.Load() }
 
-// RemoteObjects counts this app's objects still on the target: copies of
-// originals and photos and videos, Partijen bundles and retired keys.
+// RemoteObjects counts this app's live objects on the target: copies of
+// originals and of photos and videos, and Partijen bundles.
 func (s *Store) RemoteObjects(ctx context.Context, target string) int64 {
 	var n int64
-	s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM recording_copies WHERE target=?1)
- + (SELECT count(*) FROM media_copies WHERE target=?1)
- + (SELECT count(*) FROM recording_parts WHERE target=?1)
+	s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM recording_copies WHERE target=?1 AND recording_id IS NOT NULL)
+ + (SELECT count(*) FROM media_copies WHERE target=?1 AND media_id IS NOT NULL)
+ + (SELECT count(*) FROM recording_parts WHERE target=?1)`, target).Scan(&n)
+	return n
+}
+
+// RemoteCleanup counts retired keys on the target that still wait for
+// their deletion or its recheck (Partijen wait 7 hours for open readers).
+func (s *Store) RemoteCleanup(ctx context.Context, target string) int64 {
+	var n int64
+	s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM recording_copies WHERE target=?1 AND recording_id IS NULL)
+ + (SELECT count(*) FROM media_copies WHERE target=?1 AND media_id IS NULL)
  + (SELECT count(*) FROM part_retirements WHERE target=?1)`, target).Scan(&n)
 	return n
 }

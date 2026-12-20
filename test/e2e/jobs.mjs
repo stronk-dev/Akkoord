@@ -84,8 +84,8 @@ try {
     return d.space.reserve>0 && d.space.pending>=0 && d.transfers.waiting===0 &&
       document.querySelector('#admStorage [data-space]')?.textContent.includes('reserve')`),'upload reservations and copy backlog are visible to admins');
   const change=async v=>{
-    const band=await p.ev(`return (await (await fetch('/api/admin/storage')).json()).bands[0].id`);
-    await p.ev(`await fetch('/api/admin/storage',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({band:${'${band}'},policy:${JSON.stringify(v)}})})`.replace('${band}',band));
+    await p.ev(`const d=await (await fetch('/api/admin/storage')).json();
+      await fetch('/api/admin/storage',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({band:d.bands[0].id,policy:${JSON.stringify(v)},session:d.worker?.session||''})})`);
     check(await p.until(`const d=await (await fetch('/api/admin/storage')).json();return d.bands[0].override===${JSON.stringify(v)}`),'band override '+(v||'inherits again'));
   };
   await change('local');

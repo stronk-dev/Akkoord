@@ -30,7 +30,7 @@ import (
 // recordingsMode: the server-wide choice as a machine row shows it, how
 // many bands chose differently, and how many objects are still on the
 // target (a return to "Niet hier" is done when that reaches 0).
-func (s *server) recordingsMode(ctx context.Context) (mode string, bands, left int64) {
+func (s *server) recordingsMode(ctx context.Context) (mode string, bands, left, cleanup int64) {
 	policy := s.st.ServerPolicy(ctx)
 	switch {
 	case policy == "s3" && !s.st.MirrorOnly():
@@ -43,6 +43,7 @@ func (s *server) recordingsMode(ctx context.Context) (mode string, bands, left i
 	s.st.DB.QueryRowContext(ctx, `SELECT count(*) FROM recording_policies WHERE policy!=?`, policy).Scan(&bands)
 	if s.target != "" {
 		left = s.st.RemoteObjects(ctx, s.target)
+		cleanup = s.st.RemoteCleanup(ctx, s.target)
 	}
 	if mode == "none" && left > 0 {
 		mode = "returning"
@@ -143,7 +144,7 @@ func (s *server) adminMachineRecordings(w http.ResponseWriter, r *http.Request) 
 		s.transfers.signal()
 	}
 	s.adminChanged()
-	mode, _, _ := s.recordingsMode(ctx)
+	mode, _, _, _ := s.recordingsMode(ctx)
 	writeJSON(w, http.StatusOK, map[string]any{"rev": rev, "mode": mode})
 }
 
@@ -151,7 +152,7 @@ func (s *server) adminMachineRecordings(w http.ResponseWriter, r *http.Request) 
 // local and nothing of this app is left on it ("Niet hier" done). Until
 // then the duty stays, so originals can come back from the machine.
 func (s *server) finishReturn(ctx context.Context, a store.Actor, id string, rev int64) int64 {
-	if s.classHolder("recordings") != id || s.st.RecordingsRemote(ctx) || s.target != "" && s.st.RemoteObjects(ctx, s.target) > 0 {
+	if s.classHolder("recordings") != id || s.st.RecordingsRemote(ctx) || s.target != "" && s.st.RemoteObjects(ctx, s.target)+s.st.RemoteCleanup(ctx, s.target) > 0 {
 		return rev
 	}
 	next, err := s.st.SetDuty(ctx, a, id, "class:recordings", false, -1, store.RecordingsInUse(ctx))
