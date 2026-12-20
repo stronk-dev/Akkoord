@@ -189,7 +189,18 @@ export function openSecBar(m: SecModel, find: () => HTMLElement | null, key: str
       x = Math.min(Math.max(minX, r.left), Math.max(minX, maxX));
       if (r.bottom + 8 + h <= innerHeight - 8) y = r.bottom + 8;
       else if (r.top - 8 - h >= 8) y = r.top - 8 - h;
-      else { x = Math.max(minX, Math.min(maxX, r.right + 12)); y = y0 } // a tall section: beside it, at its right
+      else if (r.right + 12 <= maxX) x = r.right + 12;
+      else if (r.left - w - 12 >= minX) x = r.left - w - 12;
+      else {
+        // A wide section can leave no room on either side. Use the
+        // larger vertical gap and let the panel scroll within it.
+        const above = r.top - 16, below = innerHeight - r.bottom - 16;
+        const room = Math.max(above, below);
+        if (room >= 120) {
+          b.style.maxHeight = Math.floor(room) + 'px';
+          y = above >= below ? 8 : r.bottom + 8;
+        } else x = Math.max(minX, maxX);
+      }
     }
     b.style.left = `${Math.round(x)}px`; b.style.top = `${Math.round(y)}px`;
   };

@@ -4,6 +4,9 @@ const [base, invite, other] = process.argv.slice(2);
 try {
   const a = await page(base);
   await a.size(1440, 900);
+  // Automatic downloads are on by default. Exercise a device on which
+  // the user has disabled them before visiting the band's workspace.
+  await a.send('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('akkoord.offline.auto','0')" });
   await a.join(invite, 'Lotte');
   const call = async (method, path, body, status = 200) => {
     const r = await a.ev(`const r=await fetch(${JSON.stringify(path)}, {method:'${method}',
@@ -152,7 +155,7 @@ try {
   check(await a.until("return document.body.innerText.includes('Nieuw kanaal')"),'space channel creation route');
   check(await a.ev(`for (const k of await caches.keys()) if (k.startsWith('akkoord-data')) {
     if ((await (await caches.open(k)).keys()).some(r=>new URL(r.url).pathname.startsWith('/api/'))) return false;
-  } return true`),'no private API responses cached without opt-in');
+  } return true`),'no private API responses cached when automatic downloads are disabled');
   const { checkOverlays } = await import('./mobile-overlays.mjs');
   await checkOverlays(a, song);
   // Open both editors before typing. Their cookie jar and local storage are shared.
