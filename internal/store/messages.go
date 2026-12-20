@@ -91,7 +91,7 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		coalesce(pm.display_name, nullif(p.author_label, ''), ''), CASE WHEN p.mod_hidden THEN '' ELSE coalesce(p.body, '') END, coalesce(p.deleted, 0), p.id IS NOT NULL,
 		(SELECT count(*) FROM messages r WHERE r.parent_id = m.id AND r.deleted = 0), m.mod_hidden,
 		m.as_band, m.hidden_at IS NOT NULL, m.hidden_reason, coalesce(p.as_band, 0), p.hidden_at IS NOT NULL, coalesce(pw.name, ''),
-		coalesce(am.tier, ''), coalesce(m.author_account, 0), m.announce,
+		coalesce(am.tier, ''), coalesce(m.author_account, 0), m.announce, coalesce(p.author_id,0),
  (v.plein_id IS NOT NULL AND m.as_band=0 AND EXISTS (SELECT 1 FROM accounts a WHERE a.id=m.author_account AND a.probation_off IS NULL AND a.admin_at IS NULL AND a.created_at+14*86400>unixepoch()))
 		FROM messages m JOIN conversations v ON v.id = m.conversation_id LEFT JOIN songs sg ON sg.id = v.song_id
 		LEFT JOIN events e ON e.id = m.event_id LEFT JOIN members am ON am.id = m.author_id LEFT JOIN workspaces w ON w.id = coalesce(m.workspace_id, am.workspace_id)
@@ -110,10 +110,10 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		var at, end sql.NullFloat64
 		var qdel, hasParent, qBand, qHidden, modHidden, plHidden bool
 		var qBandName, authorTier string
-		var authorAcct int64
+		var authorAcct, quotedAuthor int64
 		if err := rows.Scan(&c.ID, &c.Conv, &c.Song, &c.SongTitle, &c.Section, &c.Event, &c.EventDay, &c.Item, &c.Author, &c.AuthorName, &c.BandID, &c.Band, &scope,
 			&c.Body, &card, &c.Parent, &at, &end, &c.Deleted, &c.Promoted, &c.CreatedAt, &c.EditedAt, &c.UpdatedAt, &qa, &qb, &qdel, &hasParent, &c.Replies, &modHidden,
-			&c.AsBand, &plHidden, &c.HiddenReason, &qBand, &qHidden, &qBandName, &authorTier, &authorAcct, &c.Announce, &c.NewHere); err != nil {
+			&c.AsBand, &plHidden, &c.HiddenReason, &qBand, &qHidden, &qBandName, &authorTier, &authorAcct, &c.Announce, &quotedAuthor, &c.NewHere); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -131,7 +131,7 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		if qBand {
 			qa = qBandName
 		}
-		if qHidden {
+		if qHidden || (!qBand && blocked[quotedAuthor]) {
 			qb = ""
 		}
 		switch {

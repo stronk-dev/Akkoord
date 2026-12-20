@@ -347,7 +347,7 @@ func (s *Store) viewerFlags(ctx context.Context, m Member, tier string, p *Plein
 		// Unread: a message by someone else (the person, from any band, is
 		// me) after the person's read mark, and from joining on (the same
 		// millisecond counts: a post as you join is new to you).
-		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages x WHERE x.conversation_id IN (SELECT id FROM conversations WHERE space_id=?1) AND x.deleted = 0 AND x.hidden_at IS NULL
+		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages x WHERE x.conversation_id IN (SELECT id FROM conversations WHERE space_id=?1) AND x.deleted = 0 AND x.hidden_at IS NULL AND x.mod_hidden=0
 			AND coalesce(x.author_account, 0) != ?2
 			AND x.created_at >= ?3
 			AND x.created_at > coalesce((SELECT seen_at FROM account_reads WHERE conversation_id = x.conversation_id AND account_id = ?2), 0))`, p.space, m.Account, joined.Int64).Scan(&p.Unread)
@@ -366,7 +366,7 @@ func (s *Store) pleinActivity(ctx context.Context, m Member, p *Plein) {
 	var asBand bool
 	if err := s.DB.QueryRowContext(ctx, `SELECT x.created_at, coalesce(x.author_id, 0), coalesce(mm.display_name, x.author_label, ''), coalesce(w.name, ''), x.as_band, x.body FROM messages x
 		LEFT JOIN members mm ON mm.id = x.author_id LEFT JOIN workspaces w ON w.id = coalesce(x.workspace_id, mm.workspace_id)
-		WHERE x.conversation_id IN (SELECT id FROM conversations WHERE space_id=?) AND x.deleted = 0 AND x.hidden_at IS NULL ORDER BY x.id DESC LIMIT 1`, p.space).Scan(&p.LastAt, &author, &name, &band, &asBand, &body); err != nil {
+		WHERE x.conversation_id IN (SELECT id FROM conversations WHERE space_id=?) AND x.deleted = 0 AND x.hidden_at IS NULL AND x.mod_hidden=0 ORDER BY x.id DESC LIMIT 1`, p.space).Scan(&p.LastAt, &author, &name, &band, &asBand, &body); err != nil {
 		return
 	}
 	if !p.Joined || (author != 0 && s.BlockedMembers(ctx, m.Account)[author]) {
@@ -842,7 +842,7 @@ func (s *Store) Digest(ctx context.Context, m Member, now time.Time) ([]DigestPl
 		}
 		rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(mm.display_name, x.author_label, ''), coalesce(w.name, ''), x.as_band, x.body FROM messages x
 			LEFT JOIN members mm ON mm.id = x.author_id LEFT JOIN workspaces w ON w.id = coalesce(x.workspace_id, mm.workspace_id)
-			WHERE x.conversation_id IN (SELECT id FROM conversations WHERE space_id=?) AND x.deleted = 0 AND x.hidden_at IS NULL AND x.created_at > ? AND x.body != ''
+			WHERE x.conversation_id IN (SELECT id FROM conversations WHERE space_id=?) AND x.deleted = 0 AND x.hidden_at IS NULL AND x.mod_hidden=0 AND x.created_at > ? AND x.body != ''
 			AND coalesce(x.author_account, 0) != ? ORDER BY x.id DESC LIMIT 3`, p.space, since, m.Account)
 		if err != nil {
 			return nil, err

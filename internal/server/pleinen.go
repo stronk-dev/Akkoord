@@ -339,8 +339,10 @@ func (s *server) hidePleinMessage(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	if c, err := s.st.Conv(r.Context(), member(r), p.Conv); err == nil {
-		s.pingConv(r, c)
+	if m, err := s.st.Message(r.Context(), member(r), msg); err == nil {
+		if c, err := s.st.Conv(r.Context(), member(r), m.Conv); err == nil {
+			s.pingConv(r, c)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
