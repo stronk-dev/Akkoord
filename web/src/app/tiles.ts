@@ -3,6 +3,7 @@
 // → Overzicht reuse them. Pure HTML builders (no fetching, no DOM state), so
 // a unit test can pin them; style() adds the CSS once.
 import { icon } from './icons.ts';
+import { SPOOR_CSS } from './spoor.ts';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -272,5 +273,5 @@ let styled = false;
 export function style() {
   if (styled || typeof document === 'undefined') return;
   styled = true;
-  const s = document.createElement('style'); s.textContent = CSS; document.head.append(s);
+  const s = document.createElement('style'); s.textContent = CSS + SPOOR_CSS; document.head.append(s);
 }

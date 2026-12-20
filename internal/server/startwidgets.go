@@ -54,6 +54,7 @@ var startCatalogue = []startDecl{
 	{ID: "todo", Base: 3, Sizes: []string{"wide"}, Fill: "rows", Empty: "hide"},
 	{ID: "chat", Base: 3, Sizes: []string{"card", "row"}, Fill: "quote", Hideable: true, Empty: "hide"},
 	{ID: "practise", Base: 3, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
+	{ID: "loop", Base: 4, Sizes: []string{"wide"}, Fill: "track", Hideable: true, Empty: "hide"},
 	{ID: "takes", Base: 4, Sizes: []string{"card", "wide"}, Hideable: true, Empty: "hide"},
 	{ID: "afscheid", Base: 4, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
 	{ID: "missed", Base: 5, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
@@ -323,6 +324,32 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	}
 	if f.jubilee != nil {
 		add("jubilee", uCalm, 0, f.jubilee)
+	}
+	// Muziek maken (startloop.go): one per band where the person plays, the
+	// tab's band first. Its call-out skips what a widget on the page already
+	// shows; Wacht op je while it points at an undated action for you, else
+	// Rustig (dated things have their own widgets: never Nu or Binnenkort).
+	present := map[string]bool{}
+	for _, w := range ws {
+		present[w.ID] = true
+	}
+	loops := append([]*startLoop{}, out.Loops...)
+	sort.SliceStable(loops, func(i, j int) bool { return loops[i].Slug == f.tab && loops[j].Slug != f.tab })
+	for i, l := range loops {
+		l.Next = pickLoop(l.cands, present)
+		l.Multi = len(loops) > 1
+		u := uCalm
+		if l.Next != nil && l.Next.Waits {
+			u = uWaits
+		}
+		if l.Next == nil && l.Calm == nil && l.Mode != "ghost" {
+			l.Calm = loopAllDone(l)
+		}
+		add("loop", u, 99, l)
+		if i > 0 {
+			ws[len(ws)-1].ID = "loop-" + l.Slug
+			ws[len(ws)-1].Band = l.Slug
+		}
 	}
 	return arrange(ws, f.prefs)
 }
