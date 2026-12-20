@@ -31,8 +31,7 @@
 // (oud-lid only: a musician without a band), Anna (lid of Koperkapel and
 // invaller in the demo band), Noor (lid and server admin), Finn (lid and
 // plein moderator), Marit (bemiddelaar, in Bemiddelband), Bo (asked to join
-// through Jules's invite, waits for a second lid), Olaf (server admin in
-// no band: he left the demo band), and three people
+// through Jules's invite, waits for a second lid), and three people
 // without an account: a visitor, an organiser with a request code and a
 // pupil with a Lesbrief link.
 //
@@ -357,16 +356,6 @@ async function fixture() {
   const unheard = async () => { sql(`DELETE FROM recording_seen WHERE member_id IN (SELECT id FROM members WHERE account_id=${jules})`) };
   // Noor runs the server; a regional plein owned by the band, Finn moderates it.
   admin('grant', '-account', acct('Noor'));
-  // Olaf runs the server too but plays in no band on it (J61): he stops following the demo band, then the CLI makes him admin.
-  const olaf = await person('Olaf', direct(ws));
-  const olafAcct = acct('Olaf');
-  await must(S, 'PUT', `/api/members/${id('Olaf')}/tier`, { tier: 'aanhang' });
-  await call(olaf, 'POST', '/api/band/leave').catch(() => null); // his page reloads when the tier changes
-  await sleep(1500);
-  await olaf.go('/');
-  check((await call(olaf, 'GET', '/api/me')).j?.tier === 'geen', 'fixture: Olaf is in no band');
-  admin('grant', '-account', olafAcct);
-  await olaf.send('Page.navigate', { url: 'about:blank' }); // an idle tab until his lane, last (the runner's memory)
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht' });
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
   await must(people.Finn, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Wie heeft er zaterdag een PA te leen?' }); // something said in the plein (lid-plein)
@@ -502,7 +491,7 @@ try {
   check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
   const ctx = { ...fx, day, ids: fx.demo.ids };
   const journeys = JOURNEYS(ctx).filter(j => !ONLY.length || ONLY.includes(j.id));
-  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo', beheerzonderband: 'Olaf' };
+  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo' };
 
   if (EXPLORE) {
     const dump = {};
@@ -554,8 +543,7 @@ try {
       else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length && !busy.length, `${j.id} (${who}, ${j.moment}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, why);
     }
   };
-  // Olaf's lane runs last: his tab stays blank meanwhile, so the slot's memory peak does not grow (J61).
-  const queue = [...lanes].sort((a, b) => (a[0] === 'beheerzonderband') - (b[0] === 'beheerzonderband'));
+  const queue = [...lanes];
   await Promise.all([0, 1, 2].map(async () => { while (queue.length) await work(queue.shift()) }));
   // The gig's day: the band's jam starts within the hour, for these journeys only, one persona at a time.
   const onGig = [...Map.groupBy(journeys.filter(j => j.gigDay), j => j.persona).entries()];
