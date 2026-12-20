@@ -7,6 +7,7 @@ import { splitSystems } from '../song/staff.ts';
 import { namesFor } from '../song/tabgrid.ts';
 import { parseTuning } from '../music/tuning.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
+import { folding } from './lanefold.ts';
 import { openTabEditor } from './tabedit.ts';
 import { tokenize, isBarMark } from '../song/chord.ts';
 import { transposeTabLines } from '../song/tabs.ts';
@@ -20,6 +21,7 @@ import { dividerItems, dividerCss, headName, type DivAt } from './sheetdrag.ts';
 import { verb } from './touch.ts';
 
 export interface EditorHooks {
+  parts(): {mine:string[];names:string[]};
   /** Diagram SVG and a short label for a chord as resolved in a section. */
   grip(sym: string, section: string | null): { svg: string; label: string } | null;
   /** Open the grip picker for a chord; force = only this section. */
@@ -46,6 +48,8 @@ const QUALS = ['', 'm', '7', 'm7', 'maj7', 'sus4', 'sus2', 'add9', '6', 'm6', '9
 const SECTIONS = ['Intro', 'Couplet', 'Pre-refrein', 'Refrein', 'Brug', 'Solo', 'Tussenspel', 'Outro'];
 
 let ta: HTMLTextAreaElement, hl: HTMLElement, hooks: EditorHooks;
+let folds: ReturnType<typeof folding>;
+export function refreshFolds() { folds?.redraw() }
 let kinds: LineKind[] = [];
 let pairs = new Set<number>(); // rows of chord lines that sit over a lyric (anchor.ts)
 const LS_FOLLOW = 'akkoord.ed.follow';
@@ -84,9 +88,11 @@ export function highlight() {
   pairs = pairRows(ta.value);
   const changed = (l: string, i: number) => !!diffBase && diffBase[i] !== l && kinds[i]?.kind !== 'chord';
   hl.innerHTML = lines.map((l, i) => {
+    const folded = folds?.paint(i);
+    if(folded!==null&&folded!==undefined)return folded||null;
     const h = pairs.has(i - 1) ? lyricHtml(l, lines[i - 1]) : lineHtml(l, kinds[i] ?? { kind: 'text' }, i);
     return changed(l, i) ? `<span class="h-dif">${h}</span>` : h;
-  }).join('\n') + '\n ';
+  }).filter(l=>l!==null).join('\n') + '\n ';
   hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft;
   const w = hooks.warnings();
   $('edWarn').hidden = !w.length;
@@ -149,11 +155,11 @@ function measure() {
 }
 function cellAt(x: number, y: number) {
   const r = ta.getBoundingClientRect();
-  return { row: Math.floor((y - r.top - padT + ta.scrollTop) / lh), col: Math.floor((x - r.left - padL + ta.scrollLeft) / cw) };
+  return { row: folds.sourceRow(Math.floor((y - r.top - padT + ta.scrollTop) / lh)), col: Math.floor((x - r.left - padL + ta.scrollLeft) / cw) };
 }
 function pointOf(row: number, col: number) {
   const r = ta.getBoundingClientRect();
-  return { x: r.left + padL + col * cw - ta.scrollLeft, y: r.top + padT + row * lh - ta.scrollTop };
+  return { x: r.left + padL + col * cw - ta.scrollLeft, y: r.top + padT + folds.screenRow(row) * lh - ta.scrollTop };
 }
 function rowColOf(pos: number) {
   const before = ta.value.slice(0, pos), row = before.split('\n').length - 1;
@@ -249,20 +255,27 @@ export function caretAt(row: number, col = 0) {
   ta.focus({ preventScroll: true });
   ta.setSelectionRange(pos, pos);
   const cs = getComputedStyle(ta), lh = parseFloat(cs.lineHeight) || 20, pad = parseFloat(cs.paddingTop) || 0;
-  ta.scrollTop = Math.max(0, pad + row * lh - ta.clientHeight / 3);
+  ta.scrollTop = Math.max(0, pad + folds.screenRow(row) * lh - ta.clientHeight / 3);
   ta.scrollLeft = 0;
 }
 export function editTabAt(row: number) {
   if (ta.readOnly) { toast('De tekst staat nu op slot: je bekijkt een oude versie, een andere toonsoort of een probeersel.', 5000); return }
   const st = staffAt(row);
   if (!st) return;
-  const lines = ta.value.split('\n'), meta = parseSong(ta.value).meta;
+  const parts=hooks.parts(), parsed=parseSong(ta.value,parts.names);
+  const lines = ta.value.split('\n'), meta = parsed.meta;
+  const lane=parsed.sections.flatMap(s=>s.lanes??[]).find(l=>row>=l.row&&row<l.end);
   openTabEditor({
+    parts, part:lane?.part??'',
     lines: lines.slice(st.from, st.to), kinds: st.kinds, chord: st.chord !== null ? lines[st.chord] : null,
     time: meta.time, names: [],
-    done: out => {
-      const first = st.chord ?? st.from, from = offsetOf(first), to = offsetOf(st.to - 1) + lines[st.to - 1].length;
-      const text = out.join('\n');
+    done: (out,part) => {
+      const first = st.chord ?? st.from;
+      const from = offsetOf(lane?.row??first), to = offsetOf(st.to - 1) + lines[st.to - 1].length;
+      const label=part ? [part+':'+(lane?.remark?' '+lane.remark:'')] : lane?.remark?['> '+lane.remark]:[];
+      const prefix=lane?lines.slice(lane.row+1,first):[];
+      const text = [...label,...prefix,...out].join('\n');
+      if(lane && folds.paint(lane.row)) folds.toggle(lane.row);
       replaceRange(from, to, text, from);
     },
   });
@@ -279,15 +292,27 @@ export function tabNames(src: string): string[] {
  * as one undoable edit. Under a chord row the row keeps its chords: the
  * fragment's chord line only guides the editor and is left out.
  */
+function appendLane(after:number,part:string,rows:string[]){
+  const lines=ta.value.split('\n');
+  let i=Math.max(after,kinds.findIndex(k=>k.kind==='header'))+1;
+  while(i<lines.length && kinds[i]?.kind!=='header')i++;
+  while(i>0 && !lines[i-1].trim())i--;
+  const at=i===0?0:offsetOf(i-1)+lines[i-1].length;
+  const text=(at?'\n\n':'')+part+':\n'+rows.join('\n')+(i<lines.length?'\n':'');
+  const was=toolOn;
+  toolOn=false;
+  try { replaceRange(at,at,text,at+text.length) } finally { toolOn=was }
+}
 export function insertTabAt(after: number, frag: { lines: string[]; kinds: number[]; chord: string | null }, o: { underChords: boolean; where?: string }) {
   if (ta.readOnly) { toast('De tekst staat nu op slot: je bekijkt een oude versie, een andere toonsoort of een probeersel.', 5000); return }
   const meta = parseSong(ta.value).meta;
   openTabEditor({
-    lines: frag.lines, kinds: frag.kinds, chord: frag.chord, time: meta.time, names: tabNames(ta.value), fresh: true, ...(o.where ? { where: o.where } : {}),
-    done: out => {
+    parts: hooks.parts(), lines: frag.lines, kinds: frag.kinds, chord: frag.chord, time: meta.time, names: tabNames(ta.value), fresh: true, ...(o.where ? { where: o.where } : {}),
+    done: (out,part) => {
       const rows = ta.value.split('\n');
       if (after >= rows.length) return;
       const strings = o.underChords && out.length > 1 && tabRows(out)[0] === 0 ? out.slice(1) : out;
+      if (part) {appendLane(after,part,strings);return}
       const at = offsetOf(after) + rows[after].length, next = rows[after + 1];
       const text = '\n' + strings.join('\n') + (next !== undefined && next.trim() ? '\n' : '');
       // The tool's tap mode refuses typed input; this edit goes through the native undo stack like any other.
@@ -303,8 +328,9 @@ export function insertTab() {
   const meta = parseSong(ta.value).meta;
   const pos = ta.selectionEnd, end = ta.value.indexOf('\n', pos);
   openTabEditor({
-    lines: [], kinds: [], chord: null, time: meta.time, names: tabNames(ta.value),
-    done: out => {
+    parts: hooks.parts(), lines: [], kinds: [], chord: null, time: meta.time, names: tabNames(ta.value),
+    done: (out,part) => {
+      if(part){appendLane(rowColOf(pos).row,part,out);return}
       // On its own lines, a blank line apart from what comes before and after it.
       const at = end < 0 ? ta.value.length : end, before = ta.value.slice(0, at), after = ta.value.slice(at);
       const lead = !before.trim() ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
@@ -319,6 +345,7 @@ let nativeLast = false; // the last edit went into the textarea's own undo histo
 function replaceRange(from: number, to: number, text: string, caret = from + text.length) {
   // Paused (an old version, another key just for you, or a try-out): no edits from the toolbar either.
   if (ta.readOnly) { toast('De tekst staat nu op slot: je bekijkt een oude versie, een andere toonsoort of een probeersel.', 5000); return }
+  folds.revealRange(from,to);
   ta.focus(); ta.setSelectionRange(from, to);
   // execCommand types into whatever has focus: only use it when the textarea really has it (it may be hidden).
   nativeLast = document.activeElement === ta && !!document.execCommand?.('insertText', false, text);
@@ -796,6 +823,7 @@ export function initEditor(h: EditorHooks) {
   $('edTools').innerHTML =
     `<select id="edSec" data-tip="Nieuwe sectie op de regel van de cursor" aria-label="Sectie invoegen"><option value="">+ Sectie</option>${SECTIONS.map(s => `<option>${s}</option>`).join('')}${h.fromCollectie ? '<option value="@coll">Uit collectie…</option>' : ''}</select>` +
     `<button id="edNote" data-tip="Een potloodnotitie op de regel van de cursor: ‘allemaal stil’, ‘phaser aan’, ‘opbouwen’… Staat op het blad, nooit openbaar.">${icon('pencil')} Notitie</button>` +
+    `<button id="edFold" hidden>Partijen uitklappen</button>` +
     `<button id="edTab" data-tip="Een tabbalk invoegen onder de cursor: noten per maat in een raster, netjes uitgelijnd">${icon('hash')} Tab</button>` +
     `<button id="edField" data-tip="Titel, toonsoort, stemming, notities, link… bovenaan het liedje">${icon('plus')} Veld</button>` +
     `<button id="edFollow" aria-pressed="${follow}" data-tip="Akkoorden volgen de tekst: typ of wis je iets in een tekstregel, dan schuiven de akkoorden erboven mee en blijven ze op hun lettergreep. Een akkoord verplaatsen: slepen, of Alt+pijltje.">${icon('link')} Volgen</button>` +
@@ -805,11 +833,12 @@ export function initEditor(h: EditorHooks) {
   $('edFollow').onclick = () => { follow = !follow; localStorage.setItem(LS_FOLLOW, follow ? '1' : '0'); $('edFollow').setAttribute('aria-pressed', String(follow)) };
   $('edNote').onmousedown = e => e.preventDefault();
   $('edNote').onclick = () => insertNote();
+  folds=folding(ta,()=>hooks.parts().names,highlight);
   $('edTab').onclick = () => insertTab();
   $('edField').onclick = e => { const r = (e.target as HTMLElement).getBoundingClientRect(); fieldsHelp(r.left, r.bottom + 4) };
   $('edHelp').onclick = e => {
     const r = (e.target as HTMLElement).getBoundingClientRect();
-    openPop(`<b>Zo schrijf je een liedje</b><span class="small">Bovenaan velden (<code>Titel: …</code>). Dan secties tussen haken: <code>[Refrein]</code>. Akkoorden op een eigen regel, precies boven de lettergreep. Greep vastleggen in de tekst: <code>F  133211</code> bovenaan. Tabregels (<code>e|--3--</code>) mogen ook. Notities voor de band: een regel met <code>&gt; allemaal stil</code>. Een kanttekening in de kantlijn: <code>&gt;&gt; fuzz aan</code> direct onder een [sectie] of een regel (of tik op het blad op een sectiekop).</span><span class="small">${verb('click')} op een akkoord voor zijn greep, op een [sectie] voor dupliceren en verplaatsen. Typ een akkoord en kies met Tab.</span><span class="small">Een streepje in de tekst wijst de lettergreep van elk akkoord aan. Akkoord verschuiven: slepen (ook op het blad), of Alt+pijltje. Met Volgen aan schuiven akkoorden mee als je de tekst eronder aanpast.</span><span class="small">Maatstrepen (<code>|</code>, <code>||</code>, <code>|:</code>, <code>:|</code>) en [secties] verplaats je ook zo: sleep een maatstreep opzij of een sectiekop omhoog of omlaag (Esc breekt af; op een tablet eerst even vasthouden). Toetsen, met de cursor erop: Alt+←/→ zet een maatstreep een plek verder (Alt+Shift: een letter), de akkoorden blijven staan; Alt+↑/↓ op een sectiekop laat de sectie een regel eerder of later beginnen. ${verb('context')}: maatstreep invoegen of weghalen. Ctrl+Z maakt het ongedaan, net als typen.</span>`, r.left - 180, r.bottom + 4, 'click');
+    openPop(`<b>Zo schrijf je een liedje</b><span class="small">Bovenaan velden (<code>Titel: …</code>). Dan secties tussen haken: <code>[Refrein]</code>. Akkoorden op een eigen regel, precies boven de lettergreep. Greep vastleggen in de tekst: <code>F  133211</code> bovenaan. Tabregels (<code>e|--3--</code>) mogen ook. Zet <code>Bas:</code> of <code>Drums:</code> op een eigen regel boven een partij. Sluit af met een lege regel. Notities voor de band: een regel met <code>&gt; allemaal stil</code>. Een kanttekening in de kantlijn: <code>&gt;&gt; fuzz aan</code> direct onder een [sectie] of een regel (of tik op het blad op een sectiekop).</span><span class="small">${verb('click')} op een akkoord voor zijn greep, op een [sectie] voor dupliceren en verplaatsen. Typ een akkoord en kies met Tab.</span><span class="small">Een streepje in de tekst wijst de lettergreep van elk akkoord aan. Akkoord verschuiven: slepen (ook op het blad), of Alt+pijltje. Met Volgen aan schuiven akkoorden mee als je de tekst eronder aanpast.</span><span class="small">Maatstrepen (<code>|</code>, <code>||</code>, <code>|:</code>, <code>:|</code>) en [secties] verplaats je ook zo: sleep een maatstreep opzij of een sectiekop omhoog of omlaag (Esc breekt af; op een tablet eerst even vasthouden). Toetsen, met de cursor erop: Alt+←/→ zet een maatstreep een plek verder (Alt+Shift: een letter), de akkoorden blijven staan; Alt+↑/↓ op een sectiekop laat de sectie een regel eerder of later beginnen. ${verb('context')}: maatstreep invoegen of weghalen. Ctrl+Z maakt het ongedaan, net als typen.</span>`, r.left - 180, r.bottom + 4, 'click');
   };
   $('edWarn').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-a=fields]')) { const r = $('edWarn').getBoundingClientRect(); fieldsHelp(r.left + 10, r.top - 8) } });
 
@@ -894,6 +923,7 @@ export function initEditor(h: EditorHooks) {
     if (dragged || Date.now() < eatUntil) { dragged = false; return }
     if (ta.selectionStart !== ta.selectionEnd) return;
     const { row, col } = cellAt(e.clientX, e.clientY);
+    if ((folds.paint(row) || col<=2) && folds.toggle(row)) { closePop(); return }
     const c = chordAt(row, col);
     if (c) { closePop(); hooks.pick(c.sym, secOf(row), false); return } // straight to the grip panel
     if (kinds[row]?.kind === 'header' && col < lineAt(row).trimEnd().length) { closePop(); if (!hooks.sectionMenu?.(row, () => sectionRect(row))) headerPop(row); return }
