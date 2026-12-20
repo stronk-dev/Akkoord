@@ -105,7 +105,7 @@ export function songsTabHtml(ov: Overview, q: string, width: number, phone: bool
   const lw = Math.max(160, Math.min(phone ? width - 24 : 340, width));
   const dots: GDot[] = [];
   const rows = songs.map(s => {
-    const lay = layout(s.takes, { width: lw, height: 44, base: 3, step: 1.3, pad: 10, axis: 13 });
+    const lay = layout(s.takes, { width: lw, height: 46, base: 3, step: 1.3, pad: 10, axis: 15 });
     dots.push(...lay.dots);
     const fresh = s.takes.some(t => t.fresh), ref = s.takes.find(t => t.ref), master = s.takes.some(t => t.master);
     const st = STATUS[s.status ?? ''];
