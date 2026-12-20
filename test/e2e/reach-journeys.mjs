@@ -215,8 +215,8 @@ export const JOURNEYS = c => {
       steps: [nav('sessies'), tap('.snPast .snLine')], alts: [[tap('#jdWrapUp [data-task=notities]')]], goal: '#rnCheck [data-check-carry], #rSum [data-a=carry]',
       trigger: { kind: 'the session page (already open)', path: `/repetitie/${c.demo.last}`, steps: [] } }),
     J('lid-wrapup-check', 'lid', 'weekly', 'phone', 'What is left to do for this session?', { moment: 'glance', home: 'Sessies → the session: Afronden checklist and its waveform (U56 #15); on a phone one line \'Nog 3 dingen · Afronden\' that opens the list (U72)',
-      // J40: a past night's plan keeps the list open on a phone too (no fold to tap); Vandaag's Afronden row leads there.
-      steps: [nav('sessies'), tap('.snPast .snLine')], alts: [[tap('#jdWrapUp [data-task=notities]')]], goal: '#rnCheck:not([hidden]) li' }),
+      // J40: a past night's plan keeps the list open on a phone too (no fold to tap).
+      steps: [nav('sessies'), tap('.snPast .snLine')], goal: '#rnCheck:not([hidden]) li' }),
     J('lid-lately', 'lid', 'weekly', 'phone', 'What did we do lately?', { moment: 'glance', home: 'Sessies: the timeline with faces, songs played and waveforms (U56 #16)',
       steps: [nav('sessies')], goal: '.snPast .snLine' }),
     J('lid-new-take', 'lid', 'weekly', 'phone', 'What is new to hear, and play it in place', { moment: 'glance', home: 'Opnames → Per liedje: take strips with waveform, face and rating (U56 #13)',
