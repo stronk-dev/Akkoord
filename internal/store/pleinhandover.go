@@ -36,7 +36,7 @@ var ErrPleinOffer = errors.New("plein: no hand-over for you")
 func orphanState(p *Plein) {
 	why := ""
 	switch {
-	case p.State != PleinOpen:
+	case p.State != PleinOpen || p.Kind == "cafe":
 	case p.OwnerID == 0:
 		why = "weg"
 	case p.ownerState == BandReadonly && p.ownerReason == "rustend":
@@ -294,7 +294,7 @@ func (s *Store) AssignPlein(ctx context.Context, a Actor, id, ws int64) (Plein, 
 	if err != nil {
 		return p, nil, err
 	}
-	if p.State != PleinOpen || BandStatusClosed(s.BandStatusOf(ctx, ws)) {
+	if p.Kind == "cafe" || p.State != PleinOpen || BandStatusClosed(s.BandStatusOf(ctx, ws)) {
 		return p, nil, ErrPlein
 	}
 	band, err := s.bandName(ctx, s.DB, ws)
