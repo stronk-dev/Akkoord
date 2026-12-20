@@ -138,3 +138,57 @@ test('Muziek maken (track) always gets the full width, never the narrow stack or
   }
   assert.deepEqual(minDesk({ id: 'loop', u: 4, b: 4, d: 99, fill: 'track' }), [12, 3]);
 });
+
+test('what is yours comes first: Nu, then your tiles, then the rest; nothing quiet above a line that waits (J44)', () => {
+  // A lid: a vote and his next step wait; Straks only informs; his account chores and the quiet tiles follow.
+  const lid: TileIn[] = [
+    { id: 'straks', u: 2, b: 2, d: 2, px: 150 },
+    { id: 'decide', u: 2, b: 2, d: 99, mine: true, fill: 'rows', n: { rows: 3 } },
+    { id: 'chat', u: 2, b: 3, d: 99, fill: 'quote' },
+    { id: 'loop', u: 3, b: 4, d: 99, mine: true, fill: 'track' },
+    { id: 'account', u: 3, b: 6, d: 99, fill: 'rows', n: { rows: 2 } },
+    { id: 'takes', u: 4, b: 4, d: 99 },
+    { id: 'quick', u: 4, b: 8, d: 99, quick: true, fill: 'buttons' },
+  ];
+  assert.deepEqual(order(lid).map(w => w.id), ['decide', 'loop', 'straks', 'chat', 'account', 'takes', 'quick']);
+  // 390: in that order, the line right after the vote.
+  assert.deepEqual(layout(lid, 'phone').map(p => p.id).slice(0, 3), ['decide', 'loop', 'straks']);
+  // 1440: the vote is the master with Straks beside it; the line takes the next full row.
+  const d = layout(lid, 'desk'), at = (id: string) => d.find(p => p.id === id)!;
+  assert.equal(at('loop').c, 1);
+  assert.equal(at('loop').cs, 12);
+  assert.equal(at('straks').r, 1, describe(d).join(' | '));
+  for (const p of d) if (p.id !== 'loop' && p.r >= at('loop').r) assert.ok(p.r >= at('loop').r + at('loop').rs, `${p.id} beside the line`);
+  for (const id of ['takes', 'quick']) assert.ok(at(id).r > at('loop').r, `${id} above the line: ${describe(d).join(' | ')}`);
+  // An invaller: Begin hier, her leerlijst and her next step; quiet tiles and Snel never above the line.
+  const inv: TileIn[] = [
+    { id: 'begin', u: 2, b: 1, d: 99, mine: true, r: 2, fill: 'rows', n: { rows: 3 } },
+    { id: 'learn', u: 2, b: 1, d: 6, mine: true, r: 3, fill: 'checks' },
+    { id: 'straks', u: 2, b: 2, d: 2, px: 150 },
+    { id: 'loop', u: 3, b: 4, d: 99, mine: true, fill: 'track' },
+    { id: 'takes', u: 4, b: 4, d: 99 },
+    { id: 'quick', u: 4, b: 8, d: 99, quick: true, fill: 'buttons' },
+  ];
+  assert.deepEqual(layout(inv, 'phone').map(p => p.id).slice(0, 3), ['begin', 'learn', 'loop']);
+  const di = layout(inv, 'desk'), li = di.find(p => p.id === 'loop')!;
+  for (const id of ['takes', 'quick']) assert.ok(di.find(p => p.id === id)!.r > li.r, `${id} above the line: ${describe(di).join(' | ')}`);
+  // Nu still leads, also above what is yours; a newcomer's week (the composer's rank 2) above the rest of yours;
+  // an appointment under way (rank 0) above everything, Nu included.
+  assert.equal(order([...lid, { id: 'gigs', u: 1, b: 1, d: 1 }])[0].id, 'gigs');
+  assert.equal(order([{ id: 'learn', u: 1, b: 1, d: 0, mine: true, r: 1 }, { id: 'decide', u: 2, b: 2, d: 99, mine: true, r: 3 }, { id: 'straks', u: 1, b: 2, d: 0, mine: true, r: 0 }])[0].id, 'straks');
+  const kees = order([{ id: 'decide', u: 2, b: 2, d: 99, mine: true, r: 3 }, { id: 'loop', u: 4, b: 4, d: 99, mine: true, r: 2, fill: 'track' }, { id: 'begin', u: 2, b: 1, d: 99, mine: true, r: 2 }]);
+  assert.deepEqual(kees.map(w => w.id), ['begin', 'loop', 'decide']);
+  // Before a line that waits, the stack takes one more tile when that leaves at most one empty row.
+  assert.ok(at('chat').c > 1 && at('chat').r < at('loop').r, `chat beside the master: ${describe(d).join(' | ')}`);
+});
+
+test('a quiet tile never fills the space under the master while a tile that is not quiet waits (J44)', () => {
+  const ws: TileIn[] = [
+    { id: 'straks', u: 2, b: 2, d: 2, mine: true, px: 150 },
+    { id: 'decide', u: 2, b: 2, d: 99, mine: true, fill: 'rows', n: { rows: 3, groups: 2 } },
+    { id: 'todo', u: 3, b: 3, d: 99, mine: true, fill: 'rows', n: { rows: 2 } },
+    { id: 'takes', u: 4, b: 4, d: 99 },
+  ];
+  const d = layout(ws, 'desk'), at = (id: string) => d.find(p => p.id === id)!;
+  assert.ok(at('takes').r >= at('todo').r, describe(d).join(' | '));
+});

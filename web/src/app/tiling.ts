@@ -4,7 +4,7 @@
 // placements for one width class. No DOM, no text measuring: the same input
 // gives the same layout, so the page only moves when a widget changes band.
 
-/** Urgency band: 1 Nu, 2 Binnenkort, 3 Wacht op je, 4 Rustig. */
+/** Urgency band: 1 Nu, 2 Binnenkort, 3 Wacht op je, 4 Rustig (the order puts what is yours first, `rank`). */
 export type Urgency = 1 | 2 | 3 | 4;
 /** What a widget holds, for its minimum footprint. */
 /** track: the loop's line (Muziek maken), always the full width. */
@@ -17,6 +17,10 @@ export interface TileIn {
   b: number;
   /** Days to the widget's date (99: none). */
   d: number;
+  /** It holds something only you can do: above every tile that does not, after Nu (UX §4af). */
+  mine?: boolean;
+  /** The composer's rank (0 an appointment under way, 1 Nu, 2 a newcomer's week, 3 yours, 4 the rest); else from u and mine. */
+  r?: number;
   fill?: Fill;
   /** A progress bar under faces (Volgend optreden). */
   bar?: boolean;
@@ -35,10 +39,14 @@ const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const UW: Record<Urgency, number> = { 1: 8, 2: 4, 3: 2, 4: 1 };
 export const weight = (w: TileIn) => UW[w.u] * (1.4 - 0.1 * w.b);
 
-/** Composer order (§4af): band, base, nearest date, then the given order. */
+/** Nu, then what is yours, then the rest (§4af, *What waits for you comes first*). */
+export const rank = (w: TileIn) => w.r ?? (w.u === 1 ? 1 : w.mine ? 3 : 4);
+/** Composer order (§4af): rank, band, base, nearest date, then the given order. */
 export function order(ws: TileIn[]): TileIn[] {
-  return ws.map((w, i) => ({ w, i })).sort((a, b) => a.w.u - b.w.u || a.w.b - b.w.b || a.w.d - b.w.d || a.i - b.i).map(x => x.w);
+  return ws.map((w, i) => ({ w, i })).sort((a, b) => rank(a.w) - rank(b.w) || a.w.u - b.w.u || a.w.b - b.w.b || a.w.d - b.w.d || a.i - b.i).map(x => x.w);
 }
+/** Quiet: Rustig and not yours. Never placed above a line (Muziek maken) that is not quiet. */
+const quiet = (w: TileIn) => w.u === 4 && !w.mine;
 
 /** Minimum footprint at 1440: [columns of 12, rows of 84 px]. */
 export function minDesk(w: TileIn): [number, number] {
@@ -91,18 +99,31 @@ function desk(all: TileIn[]): Raw[] {
     // A master with an estimated height sets the base itself (Nu stays at 4).
     const m = o[0], base = m.u === 1 ? 4 : m.px ? Math.max(2, minDesk(m)[1]) : 3;
     const maxRows = m.fill === 'checks' ? 5 : m.fill === 'faces' && m.bar ? 4 : 3;
+    // The line (track) is never in the narrow stack: the stack takes the next
+    // tiles after it and the line keeps its full-width row right under the
+    // hero block, so its call-out stays above the fold. While the line is not
+    // quiet, nothing quiet (nor Snel) goes beside or under the master past it.
+    const line = o.slice(1).find(w => w.fill === 'track');
+    const past = (w: TileIn) => !!line && !quiet(line) && quiet(w) && o.indexOf(w) > o.indexOf(line);
+    const cands = o.slice(1).filter(w => w.fill !== 'track');
     const plan = (k: number) => {
-      const need = o.slice(1, 1 + k).reduce((s, w) => s + minDesk(w)[1], 0);
+      const stack = cands.slice(0, k);
+      if (stack.length < k || stack.some(past)) return null;
+      const need = stack.reduce((s, w) => s + minDesk(w)[1], 0);
       if (k && need > 5) return null;
-      if (o.slice(1, 1 + k).some(w => w.fill === 'track')) return null; // never in the narrow stack
       const H = k ? Math.max(base, need, minDesk(m)[1]) : base;
-      const hero = o.slice(0, 1 + k), sumW = hero.reduce((s, w) => s + weight(w), 0);
+      const hero = [m, ...stack], sumW = hero.reduce((s, w) => s + weight(w), 0);
       const mcols = k ? clamp(Math.round(12 * weight(m) / sumW), 5, 8) : 12;
       const mrows = k ? Math.min(H, m.px ? minDesk(m)[1] : Math.max(maxRows, minDesk(m)[1])) : Math.max(3, minDesk(m)[1]);
-      let left = k ? H - mrows : 0, pool = o.slice(1 + k), q = quick.length > 0;
+      let left = k ? H - mrows : 0, pool = o.slice(1).filter(w => !stack.includes(w)), q = quick.length > 0 && !(line && !quiet(line));
       const under: { w: TileIn; rs: number }[] = [];
+      // A quiet tile fills the space under the master only when nothing that
+      // is not quiet still waits for a place (J44); ahead of a line that
+      // waits, only tiles that rank with it or before it. Snel, a row of
+      // actions, may fill a hole, but not ahead of a line that waits.
+      const waiting = (x?: TileIn) => pool.some(y => y !== x && !quiet(y));
       while (left > 0) {
-        const w = pool.find(x => x.fill !== 'track' && minDesk(x)[1] <= left);
+        const w = pool.find(x => x.fill !== 'track' && !past(x) && !(quiet(x) && waiting(x)) && !(line && !quiet(line) && rank(x) > rank(line)) && minDesk(x)[1] <= left);
         if (w) { const rs = minDesk(w)[1]; under.push({ w, rs }); left -= rs; pool = pool.filter(x => x !== w); continue }
         if (q) { const rs = Math.min(left, mcols >= 7 ? 1 : 2); under.push({ w: quick[0], rs }); left -= rs; q = false; continue }
         break;
@@ -118,10 +139,14 @@ function desk(all: TileIn[]): Raw[] {
     };
     let best: NonNullable<ReturnType<typeof plan>> | null = null;
     // The line needs the full width: as the master it has no stack beside it.
-    for (let k = m.fill === 'track' ? 0 : Math.min(3, o.length - 1); k >= 0; k--) {
+    // Of the stack sizes that fit, the fewest empty rows; ties to the larger.
+    // Before a line that is not quiet, the most tiles that leave at most one
+    // empty row: everything in the hero block is in view, and the line too.
+    const roomy = !!line && !quiet(line) ? 1 : 0;
+    for (let k = m.fill === 'track' ? 0 : Math.min(3, cands.length); k >= 0; k--) {
       const p = plan(k);
       if (!p || (k === 0 && best)) continue;
-      if (!best || p.waste < best.waste) best = p;
+      if (!best || (best.waste > roomy && p.waste < best.waste)) best = p;
     }
     const { k, H, hero, mcols, mr, under } = best!;
     let rest = best!.rest;
@@ -162,7 +187,7 @@ function phone(all: TileIn[]): Raw[] {
     const m = o[0], mr = Math.max(minPhone(m), { 1: 4, 2: 3, 3: 2, 4: 2 }[m.u]);
     out.push({ id: m.id, c: 1, cs: 4, r, rs: mr }); r += mr;
   }
-  const urgent = o.slice(1).filter(w => w.u <= 3), calm = o.slice(1).filter(w => w.u === 4);
+  const urgent = o.slice(1).filter(w => !quiet(w)), calm = o.slice(1).filter(quiet);
   for (const w of urgent) { const rs = minPhone(w); out.push({ id: w.id, c: 1, cs: 4, r, rs }); r += rs }
   // Snel after the urgent tiles, so Opnemen is within reach of the thumb.
   for (const w of quick) { out.push({ id: w.id, c: 1, cs: 4, r, rs: 1 }); r += 1 }

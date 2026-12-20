@@ -123,6 +123,9 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag')], goal: '#wLoop .lpcall .lpgo' }),
     J('lid-first', 'lid', 'daily', 'phone', 'What needs me first today? (U58)', { moment: 'glance', home: 'Vandaag → the largest tile (master)',
       steps: [nav('vandaag')], goal: '#jdTiles>[data-master]' }),
+    // J44: what waits for you comes first (UX §4af): a tile of his (a vote, his next step) in view on opening.
+    J('lid-waits', 'lid', 'daily', 'phone', 'A glance between other things: what waits for me, without scrolling (J44)', { moment: 'glance', home: 'Vandaag → the first tiles: Nu, then what is yours',
+      steps: [nav('vandaag')], goal: '#jdTiles>[data-mine]' }),
     J('lid-which', 'lid', 'weekly', 'phone', 'Which days still need my answer? (U74, U99a)', { moment: 'glance', home: 'Agenda → Nog jouw antwoord (one line on top); Agenda → Komend shows the same line',
       steps: [nav('planner', { vp: 1440 }), agenda], goal: '#plAsk [data-askday], #agAsks [data-askday]' }),
     J('lid-answer', 'lid', 'weekly', 'phone', 'Answer availability for a proposed rehearsal (U99a)', { moment: 'glance', home: 'the day sheet → Kom je?; Komend, Straks and the badge only point there', act: true,
@@ -162,21 +165,21 @@ export const JOURNEYS = c => {
     J('lid-chart-search', 'lid', 'daily', 'desk', 'Find a song by typing its name', { moment: 'one-hand', home: 'Liedjes (search field) or Zoeken',
       // Enter opens the first song the search leaves (U70).
       steps: [...songs, type('#sFind', 'zomer', { enter: true })], alts: [[...songs, type('#sFind', 'zomer'), T('Zomerregen', { sel: '[data-k]' })]], goal: '#sStage' }),
-    J('lid-setlist', 'lid', 'weekly', 'phone', "Open the gig's setlist", { moment: 'glance', home: 'Setlijsten (and the event)',
+    J('lid-setlist', 'lid', 'weekly', 'phone', "Open the gig's setlist", { gigDay: true, moment: 'glance', home: 'Setlijsten (and the event)',
       steps: [...nextSet], alts: [[straksSet]], goal: '#lItems li[data-i]' }),
     // U85: on a phone Agenda opens on Komend, each rehearsal and gig with its set; at 1440 Vandaag → Straks names the next one and its set.
     J('lid-agenda-next', 'lid', 'weekly', 'phone', "What's next, and what's its set? (U85)", { moment: 'glance', home: 'Agenda → Komend (phone); Vandaag → Straks',
       steps: [agenda, nav('vandaag', { vp: 1440 })], goal: '#agList .agrow .agset, #tStraks [data-setlist]' }),
-    J('lid-stage', 'lid', 'weekly', 'phone', 'Play the set on stage (Podium)', { moment: 'one-hand', home: 'Setlijst → Podium', act: true,
+    J('lid-stage', 'lid', 'weekly', 'phone', 'Play the set on stage (Podium)', { gigDay: true, moment: 'one-hand', home: 'Setlijst → Podium', act: true,
       steps: [...nextSet], alts: [[straksSet]], goal: '[data-a=playall]' }),
     // U89: on a phone the set reads first and Podium sticks to the bottom: from Vandaag's Straks, the set for the next night, then Podium.
-    J('lid-set-podium', 'lid', 'weekly', 'phone', "Open the setlist for Friday and start Podium (U89)", { moment: 'one-hand', home: 'Vandaag → Straks → Setlijst, then the sticky Podium', act: true,
+    J('lid-set-podium', 'lid', 'weekly', 'phone', "Open the setlist for Friday and start Podium (U89)", { gigDay: true, moment: 'one-hand', home: 'Vandaag → Straks → Setlijst, then the sticky Podium', act: true,
       steps: [nav('vandaag'), straksSet], alts: [[...nextSet]], goal: '.setl .lplay [data-a=playall]',
       trigger: { kind: 'Vandaag (already open)', path: '/vandaag', steps: [straksSet] } }),
-    J('lid-setkey', 'lid', 'weekly', 'phone', 'What do we play at the gig, in which key? (U62)', { moment: 'one-hand', home: 'Setlijst → the running order',
+    J('lid-setkey', 'lid', 'weekly', 'phone', 'What do we play at the gig, in which key? (U62)', { gigDay: true, moment: 'one-hand', home: 'Setlijst → the running order',
       steps: [...nextSet], alts: [[straksSet]], goal: '#lItems li[data-i] .key' }),
     // Wide: −½ / +½ sit inline in the read row; phone: the key chip opens the row on the step.
-    J('lid-setgigkey', 'lid', 'weekly', 'phone', 'Move a song half a tone for this gig (U62)', { moment: 'one-hand', home: 'Setlijst → −½ / +½ in the row (phone: tap the key)', act: true,
+    J('lid-setgigkey', 'lid', 'weekly', 'phone', 'Move a song half a tone for this gig (U62)', { gigDay: true, moment: 'one-hand', home: 'Setlijst → −½ / +½ in the row (phone: tap the key)', act: true,
       steps: [...nextSet, tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })],
       alts: [[straksSet, tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })]], goal: '#lItems li[data-i] .ktr [data-a=up],#lItems li.open .led [data-a=up]' }),
     // U99b: the ring counts my own ticks ("Jij: 2 van 7 afgevinkt"); *Klaar* is the song status only, the band's readiness lives on Band → Overzicht.
@@ -631,9 +634,10 @@ export const JOURNEYS = c => {
       steps: [tap('#noticeBtn'), T('leerlijst', { not: 'nav.rail' })], goal: see('^Voor .+ · van|^Van de band', { in: '#prLearnG', sel: 'h3' }) }),
     J('inv-learn-vandaag', 'invaller', 'daily', 'phone', 'The leerlijst from the start page', { moment: 'glance', home: 'Vandaag → Leren voor {gig} (counts only, links to the one list)',
       steps: [nav('vandaag')], goal: { t: 'Leren voor|Mijn leerlijst', in: '#tLeren', sel: 'a' } }),
-    // U96: an invaller's loop has three stations; Oefenen is her leerlijst, one tap.
-    J('inv-loop-next', 'invaller', 'daily', 'phone', "A glance: my three steps as invaller, and my leerlijst from there (U96)", { moment: 'glance', home: 'Vandaag → Muziek maken (Oefenen, Spelen, Terugluisteren)', act: true,
-      steps: [nav('vandaag')], goal: '#wLoop[data-mode=invaller] .lpst[data-step=oefenen] .lpname' }),
+    // U96: an invaller's loop has three stations; Oefenen is her leerlijst, one tap. While Oefenen is her
+    // step, the leerlijst is that station: one tile, carrying the step (J44, UX §4ao).
+    J('inv-loop-next', 'invaller', 'daily', 'phone', "A glance: my three steps as invaller, and my leerlijst from there (U96)", { moment: 'glance', home: 'Vandaag → Muziek maken (Oefenen, Spelen, Terugluisteren); while Oefenen is her step, the leerlijst tile carries it',
+      steps: [nav('vandaag')], goal: '#wLoop[data-mode=invaller] .lpst[data-step=oefenen] .lpname, #tLeren[data-spoor=oefenen] .tmain' }),
     J('inv-learn-gigpack', 'invaller', 'weekly', 'phone', 'From the gig to what I learn for it', { moment: 'glance', home: 'the gig\'s page → Oefenen, the band\'s group',
       steps: [nav('vandaag'), T('optreden', { in: '.view.active', sel: 'a' }), T('Leren voor dit optreden', { in: '#vAfspraak' })], goal: see('^Voor .+ · van|^Van de band', { in: '#prLearnG', sel: 'h3' }) }),
     J('inv-reference', 'invaller', 'weekly', 'phone', 'Hear the reference take of a song I learn', { moment: 'one-hand', home: 'Oefenen → Voor {gig} → Referentie on the song\'s row', act: true,
@@ -649,7 +653,9 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag'), straksSet, tap('[data-a=options]', { vp: 1440 }), objMore, tap({ t: '^Oefenen', sel: '[data-a=train],.pop [role=menuitem]' })],
       // J40: Oefenen sits beside Podium and Luisteren on the setlist (the phone's bottom bar too), not under Meer.
       alts: [[...nextSet, tap('[data-a=options]', { vp: 1440 }), objMore, tap({ t: '^Oefenen', sel: '[data-a=train],.pop [role=menuitem]' })],
-        [straksSet, tap('.view.active .lplay [data-a=train]')], [...nextSet, tap('.view.active .lplay [data-a=train]')]],
+        [straksSet, tap('.view.active .lplay [data-a=train]')], [...nextSet, tap('.view.active .lplay [data-a=train]')],
+        // Begin hier's "De set voor …" opens the same set (J44: Straks folds under what waits for her).
+        [tap('#jdBegin a[data-kind=begin_set]'), tap('[data-a=options]', { vp: 1440 }), objMore, tap({ t: '^Oefenen', sel: '[data-a=train],.pop [role=menuitem]' })]],
       goal: '.view.active .fresh [data-train-set]' }),
     J('inv-drill', 'invaller', 'weekly', 'phone', 'Drill the chords of a song I am learning (U70)', { moment: 'one-hand', home: 'Vandaag → Leren voor … → Oefenen → the trainer on the song\'s row',
       steps: [tap('#tLeren .tmain'), tap('#prLearnG li[data-learn] [data-wissel]')], goal: '.view.active .prmodes' }),
@@ -679,7 +685,8 @@ export const JOURNEYS = c => {
     J('inv-begin-answer', 'invaller', 'once', 'phone', 'New in the band: answer the first date I am asked for (U99a)', { moment: 'glance', home: 'Vandaag → Begin hier → the day sheet → Kom je?', act: true,
       steps: [tap('#jdBegin a[data-kind=begin_planner]')], goal: '#inspB .plkom [data-ans=kan]' }),
     J('inv-chart', 'invaller', 'daily', 'phone', 'Open the chart of a song in the set', { moment: 'one-hand', home: 'Setlijst → song',
-      steps: [...nextSet, T('Zomerregen', { sel: 'a' })], alts: [[straksSet, T('Zomerregen', { sel: 'a', in: '.view.active' })]], goal: '#sStage' }),
+      steps: [...nextSet, T('Zomerregen', { sel: 'a' })], alts: [[straksSet, T('Zomerregen', { sel: 'a', in: '.view.active' })],
+        [tap('#jdBegin a[data-kind=begin_set]'), T('Zomerregen', { sel: 'a', in: '.view.active' })]], goal: '#sStage' }),
     J('inv-leave', 'invaller', 'rare', 'desk', 'Leave the band after the last gig', { moment: 'desk', home: 'Ik → Instellingen → Ingrijpend', act: true,
       steps: inst('ingrijpend'), goal: '[data-leave]' }),
     J('inv-fee', 'invaller', 'rare', 'desk', 'My share of the fee', { moment: 'desk', home: 'Band → Pot (own lines)',
@@ -713,8 +720,9 @@ export const JOURNEYS = c => {
       steps: [tap('#jdAccount a[data-kind=recovery]')], alts: [[...who, menu('Account'), tap('[data-unfold="phrase"]')]], goal: '#generate' }),
     J('new-loop', 'nieuw', 'once', 'phone', 'How does this band work, and how far is it? (U96)', { moment: 'glance', home: 'Vandaag → Muziek maken (each step in one line, the band in numbers)',
       steps: [nav('vandaag')], goal: '#wLoop[data-mode=explain] .lpcall' }),
-    J('new-next', 'nieuw', 'weekly', 'phone', 'When is the next rehearsal?', { moment: 'glance', home: 'Vandaag → Straks',
-      steps: [nav('vandaag')], goal: '#tStraks .tmain .tv' }),
+    // The ribbon owns the coming days (UX §4ag); Straks the next event with its actions, under what waits for a newcomer (J44).
+    J('new-next', 'nieuw', 'weekly', 'phone', 'When is the next rehearsal?', { moment: 'glance', home: 'Vandaag → the ribbon; Straks',
+      steps: [nav('vandaag')], goal: '#tStraks .tmain .tv, #jdRibbon a.rev' }),
     J('new-install', 'nieuw', 'once', 'phone', 'Install Akkoord on my phone', { moment: 'desk', home: 'Ik → Instellingen (Installeren)', act: true,
       none: 'the install row appears only when the browser offers installation, which a headless browser never does (not measured)' }),
     J('new-start', 'nieuw', 'once', 'phone', 'Open Vandaag when I start the app', { moment: 'glance', home: '`/` is Vandaag (designed, no setting)',
@@ -906,7 +914,7 @@ export const JOURNEYS = c => {
     // first song (pre: not counted for the moment); everything after must need no hand at all.
     // P54b: Bladeren is chosen once before the first song (pre) and carries on in every next song;
     // between songs the pedal moves on (a pedal press is the foot, not a hand).
-    J('lid-stage-turn', 'lid', 'weekly', 'phone', 'Keep reading the set on stage while playing and singing: pages and the next song follow the music', { moment: 'hands-free', home: 'Setlijst → Podium (Bladeren once for the whole set; the pedal moves on between songs)',
+    J('lid-stage-turn', 'lid', 'weekly', 'phone', 'Keep reading the set on stage while playing and singing: pages and the next song follow the music', { gigDay: true, moment: 'hands-free', home: 'Setlijst → Podium (Bladeren once for the whole set; the pedal moves on between songs)',
       // J40: Bladeren stays in the phone's folded Podium bar, and this device remembers it: the next Podium starts with it on (0 taps then).
       prep: c.stageFresh,
       steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true, opt: true }),

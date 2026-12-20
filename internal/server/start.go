@@ -131,6 +131,9 @@ type startLearn struct {
 	Done  int              `json:"done"`
 	Own   int              `json:"own,omitempty"`
 	Items []startLearnItem `json:"items"`
+	// Spoor: the Spoor's step this list is (an invaller's Oefenen station),
+	// when the leerlijst stands in for the Spoor's tile.
+	Spoor string `json:"spoor,omitempty"`
 }
 type startLearnItem struct {
 	Song      int64  `json:"song"`
@@ -863,7 +866,7 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		}
 	}
 	if s.startNoRoles(r, b.Member, now) {
-		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de agenda en de partijen rekenen ermee.", Href: "/ik/profiel"})
+		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de agenda en de partijen rekenen ermee.", Href: "/ik/profiel#prRoles"})
 	}
 	// Beslissen (lids): who wants in, who waits for a second lid, reclaims, departures, In memoriam.
 	var reqs []struct {

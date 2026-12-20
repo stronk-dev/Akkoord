@@ -19,7 +19,10 @@
 // today (none) is listed as NONE with its reason, so the gap stays visible.
 // Tap budgets live in the catalogue and in the report (notes, private).
 // A journey may carry prep (run before each measurement, e.g. new chat) and
-// start (a path other than `/`, e.g. /uitagenda for a visitor). A FAIL means a path that should exist broke.
+// start (a path other than `/`, e.g. /uitagenda for a visitor). A journey with gigDay: true is
+// measured on the day of a gig, an hour before it starts (UX §4af): after the
+// other journeys, one at a time, since the whole band sees that day.
+// A FAIL means a path that should exist broke.
 // A journey that has no path today is listed with the reason and not run.
 //
 // The fixture is the demo band (demo-band.mjs) plus personas, all fictional:
@@ -415,6 +418,8 @@ async function fixture() {
   const est = `SELECT id FROM members WHERE display_name NOT IN ('Kees','Vera')`;
   sql(`INSERT OR IGNORE INTO conversation_reads(member_id, conversation_id, seen_at) SELECT m.id, c.id, m.created_at*1000 FROM members m JOIN conversations c ON c.workspace_id=m.workspace_id WHERE m.id IN (${est})`);
   sql(`UPDATE members SET planner_seen_at=coalesce(planner_seen_at, created_at*1000), created_at=created_at-30*86400 WHERE id IN (${est})`);
+  // Their accounts are as old (Voor jou's chores are quiet after two weeks, UX §4af).
+  sql(`UPDATE accounts SET created_at=created_at-30*86400 WHERE id IN (SELECT account_id FROM members WHERE id IN (${est}))`);
   // Mila follows a fresh invite link on a phone: the invite lands on Vandaag, which welcomes her (U79).
   const L = await person('Mila');
   await L.size(390, 844);
@@ -469,7 +474,11 @@ async function fixture() {
   const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
   // Podium remembers Bladeren per device (J40a): a journey that chooses it starts from off.
   const stageFresh = async () => { await people.Jules.ev(`localStorage.removeItem('akkoord.stage.auto')`) };
-  return { demo, slug, lesbrief, code, ws, bo, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, studio: studio.id, sheetShown, stageFresh };
+  // The day of a gig (UX §4af): the jam at De Muziekkamer, with the set, starts within the hour, so
+  // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
+  const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
+  const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
+  return { demo, slug, lesbrief, code, ws, bo, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, studio: studio.id, sheetShown, stageFresh };
 }
 
 // ---------------------------------------------------------------------------
@@ -508,7 +517,7 @@ try {
   // Each persona walks its own journeys in its own browser; personas run side by side.
   const report = { base: 'master', when: new Date().toISOString(), viewports: VPS, journeys: [] };
   const nones = [];
-  const byPersona = Map.groupBy(journeys, j => j.persona);
+  const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay), j => j.persona);
   const lanes = [...byPersona.entries()];
   const work = async ([who, list]) => {
     const p = people[PERSONA[who]];
@@ -532,6 +541,12 @@ try {
   };
   const queue = [...lanes];
   await Promise.all([0, 1, 2].map(async () => { while (queue.length) await work(queue.shift()) }));
+  // The gig's day: the band's jam starts within the hour, for these journeys only, one persona at a time.
+  const onGig = [...Map.groupBy(journeys.filter(j => j.gigDay), j => j.persona).entries()];
+  if (onGig.length) {
+    await fx.onDay();
+    try { for (const lane of onGig) await work(lane) } finally { await fx.offDay() }
+  }
   report.journeys.sort((a, b) => journeys.findIndex(j => j.id === a.id) - journeys.findIndex(j => j.id === b.id));
   report.pageErrors = errors.splice(0);
   writeFileSync(`${OUT}/reach.json`, JSON.stringify(report, null, 1));
