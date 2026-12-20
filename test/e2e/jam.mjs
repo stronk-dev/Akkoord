@@ -56,11 +56,13 @@ try {
   await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=instruments]').value='gitaar:2, drums:1';f.querySelector('[name=rules]').value='Speel zacht als een ander soleert.';
     f.elements.monthly_count.value='3'; f.elements.monthly_count.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.ev(`return /Elke [1-5]e/.test(document.querySelector('#scDates').textContent) && document.querySelector('#scDates').textContent.split(' · ').length===3`), 'host previews three dates before publishing');
-  if (process.env.SHOTS) {
+  const previewShots = process.env.SHOTS || process.env.E2E_SHOTS;
+  if (previewShots) {
     for (const w of [390,1440]) {
       await L.size(w,w===390?844:1000);
       await L.ev(`document.querySelector('#scDates').scrollIntoView({block:'center'})`);
-      await L.shot(`${process.env.SHOTS}/jam-repeat-${w}.png`);
+      check(await L.ev(`const r=document.getElementById('scDates').getBoundingClientRect();return r.width>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight`), 'the dates fit at '+w);
+      await L.shot(`${previewShots}/jam-repeat-${w}.png`);
     }
     await L.size(1280,900);
   }

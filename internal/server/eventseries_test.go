@@ -31,6 +31,15 @@ func TestJamSeries(t *testing.T) {
 	data["rev"], data["scene_rev"] = first.Rev, 0
 	data["monthly_count"] = 13
 	put(host, 400)
+	// A previously public evening may outlive the server's public agenda
+	// setting. Only an explicit publication can list the new dates.
+	delete(data, "monthly_count")
+	put(host, 200)
+	if _, err := st.DB.Exec("UPDATE social_events SET public=1 WHERE event_id=?", first.ID); err != nil {
+		t.Fatal(err)
+	}
+	prev, _, _ := sceneOf(t, host, first.ID)
+	data["scene_rev"] = prev.Event.SceneRev
 	data["monthly_count"] = 3
 	put(host, 200)
 	put(host, 409)
@@ -56,7 +65,7 @@ func TestJamSeries(t *testing.T) {
 	}
 	for _, id := range ids {
 		p, code, _ := sceneOf(t, guest, id)
-		if code != 200 || p.Event.Address != "" || p.Mine != nil || p.Event.Start != "20:00" || p.Event.Series == nil || p.Event.Series.Ordinal != 2 || p.Event.Series.Weekday != 4 || p.Event.Kind != "jam" || (id != first.ID && p.Event.ShareLyrics) {
+		if code != 200 || p.Event.Address != "" || p.Mine != nil || p.Event.Start != "20:00" || p.Event.Series == nil || p.Event.Series.Ordinal != 2 || p.Event.Series.Weekday != 4 || p.Event.Kind != "jam" || (id != first.ID && (p.Event.ShareLyrics || p.Event.Public)) {
 			t.Fatalf("before signup %d: %+v", code, p)
 		}
 		var answer store.RSVP

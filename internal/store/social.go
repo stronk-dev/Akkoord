@@ -268,7 +268,7 @@ func (s *Store) SetScene(ctx context.Context, m Member, e SceneEvent, in SceneSe
 		if in.Kind != "jam" || e.State == "geschrapt" || e.Series != nil {
 			return e, ErrConflict
 		}
-		if err := createJamSeries(ctx, tx, m, e, day, part, start, in.MonthlyCount); err != nil {
+		if err := createJamSeries(ctx, tx, m, e, day, part, start, in.MonthlyCount, in.Public != nil && *in.Public); err != nil {
 			return e, err
 		}
 	}
