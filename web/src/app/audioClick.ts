@@ -1,7 +1,7 @@
 // A pulse follows the currently authorised player. It reads the same
 // playable seconds as the waveform and never moves or resamples the music.
 import { on, owner } from './core.ts';
-import { audio, click, getVolume, setVolume } from './metronome.ts';
+import { audio, click, visualTrack, getVolume, setVolume } from './metronome.ts';
 import { clampBpm, tapTempo, type Meter } from '../music/beat.ts';
 import { pulseRange, schedulePulse, type Pulse, type Window } from '../music/clickgrid.ts';
 
@@ -31,7 +31,9 @@ let dialog: HTMLDialogElement | null = null;
 let timer = 0, cursor: Window | undefined;
 const nodes = new Set<OscillatorNode>();
 
+const visuals = visualTrack();
 function cancelNotes() {
+  visuals.stop();
   for (const n of nodes) n.disconnect();
   nodes.clear();
   cursor = undefined;
@@ -62,7 +64,8 @@ function pump() {
   if (slot.jump) cancelNotes();
   cursor = slot.cursor;
   for (const b of slot.beats) {
-    const n = click(b.at, b.accent);
+    const n = click(b.at, b.accent, b.sub);
+    if (!b.sub) visuals.add(b.at, { beat: b.beat, accent: b.accent, meter: s.pulse.meter });
     nodes.add(n);
     n.onended = () => nodes.delete(n);
   }
@@ -201,7 +204,7 @@ function openDialog(s: Session) {
   box.onchange = e => {
     const input = e.target as HTMLInputElement;
     if (input.id === 'acBeats') {
-      s.pulse.meter = { ...s.pulse.meter, beats: +input.value };
+      s.pulse.meter = { ...s.pulse.meter, groups: undefined, beats: +input.value };
       cancelNotes(); paint(); return;
     }
     if (input.id !== 'acBpm') return;

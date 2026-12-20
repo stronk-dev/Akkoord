@@ -36,7 +36,8 @@ import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
 import { songGroups, playsFrom, folded, type GroupId, type SongAct } from './songactions.ts';
 import { assignSong, practiceLater } from './prepare.ts';
 import { choose } from './choose.ts';
-import { tempoText } from '../song/tempo.ts';
+import { patternText, tempoText } from '../song/tempo.ts';
+import { choosePattern } from './clicksettings.ts';
 import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
@@ -879,7 +880,7 @@ function factClick(e: MouseEvent) {
     if (metro) { stopMetro(); return }
     const bpm = sheetGig()?.bpm || parseTempo(song.meta.tempo) || 0;
     if (!bpm) return;
-    metro = runClick(0, bpm, parseMeter(song.meta.time), { clicks: true });
+    metro = runClick(0, bpm, parseMeter(song.meta.time, song.meta.tempo), { clicks: true });
     metroBpm = bpm;
     reflectMetro();
   } else if (c.dataset.fact === 'played') {
@@ -2972,18 +2973,20 @@ const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'l
 
 // ---------- play-along hooks (follow.ts) ----------
 /** The song on screen: the stage's set entry, else the open song. */
-async function saveTempo(value:number) {
+async function saveTempo(value:number, pattern=false) {
   const c=cur;
   if (!app.me || !full() || c?.kind!=='band' || app.me.band_status?.state==='readonly' || !shownSong()?.editable) return;
   if (dirty || conflict || saving) {toast('Bewaar eerst je wijzigingen aan het liedje.'); return}
-  const before=src().value, after=tempoText(before,value);
-  if (!after) {toast('Er staan meerdere temporegels. Kies er één in de teksteditor.',5000);return}
-  if (before===after) {toast('Dit is al het liedtempo.');return}
-  const rev=c.rev, id=docId(c), who=owner();
+  const before=src().value, rev=c.rev, id=docId(c), who=owner();
   const version=shownVersion()?.name || (c.v ? 'Versie '+c.v : 'Bandversie');
-  const label=`Liedtempo ${value} bpm`;
+  const meter=pattern && await choosePattern((song.title || 'Naamloos')+' · '+version,song.meta.time,song.meta.tempo);
+  if (pattern && !meter) return;
+  const after=meter ? patternText(before,meter) : tempoText(before,value);
+  if (!after) {toast('Er staan dubbele tempo- of maatregels. Kies er één in de teksteditor.',5000);return}
+  if (before===after) {toast(pattern?'Dit is al het klikpatroon.':'Dit is al het liedtempo.');return}
+  const label=pattern ? 'Klikpatroon' : `Liedtempo ${value} bpm`;
   const draftKey=`akkoord.tempo.${who}.${id}`;
-  const ok=await modal({title:'Als liedtempo bewaren?',icon:'metro',ok:'Bewaren voor de band',
+  const ok=pattern || await modal({title:'Als liedtempo bewaren?',icon:'metro',ok:'Bewaren voor de band',
     note:`<b>${esc(song.title || 'Naamloos')} · ${esc(version)}</b><br>${esc(song.meta.tempo || 'Geen tempo')} → <b>${value} bpm</b><br>De band krijgt een nieuwe versie. Afwijkende settempo’s blijven staan.`});
   if (!ok || cur!==c || owner()!==who) return;
   const apply=async (from:string,to:string,base:number,name:string) => {
@@ -2998,6 +3001,7 @@ async function saveTempo(value:number) {
       dirty=true; checkpoint(); rerender(); showConflict(r.current);
     } else {
       if (src().value===to) src().value=from;
+      if (pattern) { toast('Klikpatroon niet opgeslagen. Probeer het opnieuw.',5000); return }
       if (!r.status && name===label && store(draftKey,{value,base})) {
         toast('Tempo lokaal bewaard. Controleer het straks in Meespelen.',5000);
       } else toast('Tempo niet opgeslagen. Probeer het opnieuw.',5000);
@@ -3005,9 +3009,9 @@ async function saveTempo(value:number) {
   };
   const committed=await apply(before,after,rev,label);
   if (!committed) return;
-  removeStored(draftKey);
+  if (!pattern) removeStored(draftKey);
   undoToast(label+' voor de band.',async()=>{
-    if(await apply(after,before,committed,'Ongedaan: '+label)) toast('Liedtempo teruggezet.');
+    if(await apply(after,before,committed,'Ongedaan: '+label)) toast(pattern?'Klikpatroon teruggezet.':'Liedtempo teruggezet.');
   });
 }
 

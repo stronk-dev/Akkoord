@@ -1,13 +1,45 @@
 // Metronome timing, pure: meters, tempo, click times, tap tempo. The Web Audio
 // side (app/metronome.ts) only schedules what these functions compute.
 
-export interface Meter { beats: number; unit: number }
+export interface Meter { beats: number; unit: number; subdivision?: 2 | 3; groups?: number[] }
 
-/** "3/4", "6/8", "4" -> meter; anything else (or nothing) is 4/4. */
-export function parseMeter(s = ''): Meter {
-  const m = /^\s*(\d{1,2})\s*(?:\/\s*(\d{1,2}))?\s*$/.exec(s);
-  const beats = m ? +m[1] : 4, unit = m?.[2] ? +m[2] : 4;
-  return beats >= 1 && beats <= 16 && [1, 2, 4, 8, 16].includes(unit) ? { beats, unit } : { beats: 4, unit: 4 };
+/** An optional grouping spells out the lengths between strong beats. */
+export function parseGroups(s: string, beats: number): number[] | null {
+  if (!/^\s*\d{1,2}(?:\s*\+\s*\d{1,2})*\s*$/.test(s)) return null;
+  const groups = s.split('+').map(Number);
+  return groups.every(n => n > 0) && groups.reduce((a,b) => a+b, 0) === beats ? groups : null;
+}
+
+export function accentGroups(m: Meter): number[] {
+  if (m.groups) return m.groups;
+  if (m.unit === 8) {
+    if (m.beats === 7) return [2,2,3];
+    if ([6,9,12].includes(m.beats)) return Array(m.beats / 3).fill(3);
+  }
+  return [m.beats];
+}
+
+export const subdivisionSuffix = /\b(triolen|triplets|achtsten|eighths|dubbel)\s*$/i;
+export function subdivision(tempo: string): 2 | 3 | undefined {
+  const match = subdivisionSuffix.exec(tempo);
+  if (match) return /^tri/i.test(match[1]) ? 3 : 2;
+}
+
+export function readMeter(s: string): Meter | null {
+  if (s.length > 128) return null;
+  const match = /^\s*(\d{1,2})\s*(?:\/\s*(\d{1,2}))?(?:\s+([\d+\s]+))?\s*$/.exec(s);
+  if (!match) return null;
+  const beats = +match[1], unit = match[2] ? +match[2] : 4;
+  if (beats < 1 || beats > 16 || ![1, 2, 4, 8, 16].includes(unit)) return null;
+  const groups = parseGroups(match[3] ?? '', beats);
+  return groups ? { beats, unit, groups } : { beats, unit };
+}
+
+/** "3/4", "6/8", "7/8 3+2+2", "4". A bad grouping leaves the meter intact. */
+export function parseMeter(s = '', tempo = ''): Meter {
+  const meter = readMeter(s) ?? { beats: 4, unit: 4 };
+  const div = subdivision(tempo);
+  return div ? { ...meter, subdivision: div } : meter;
 }
 
 export const MIN_BPM = 30, MAX_BPM = 300;
@@ -21,22 +53,26 @@ export function parseTempo(s = ''): number | null {
   return b >= MIN_BPM && b <= MAX_BPM ? b : null;
 }
 
-/** Seconds per click. The tempo counts the meter's own beats (eighths in 6/8). */
+/** Seconds per main beat. The tempo counts the meter's own beats (eighths in 6/8). */
 export const beatLen = (bpm: number) => 60 / bpm;
 export const barLen = (bpm: number, m: Meter) => m.beats * beatLen(bpm);
 
-export interface Click { t: number; beat: number; accent: boolean }
+export interface Click { t: number; beat: number; accent: boolean; sub?: number }
 
 /**
  * Clicks of a beat grid in [from, to): grid beat k sits at origin + k * beatLen,
- * beat 0 of every bar (k % beats === 0) is accented. Negative k are allowed,
+ * each group starts with an accent. Negative k are allowed,
  * so a grid can start before its origin.
  */
 export function clicks(from: number, to: number, bpm: number, m: Meter, origin = 0): Click[] {
-  const d = beatLen(bpm), out: Click[] = [];
+  const div = m.subdivision ?? 1, d = beatLen(bpm) / div, out: Click[] = [];
+  const accents = new Set<number>();
+  let offset = 0;
+  for (const n of accentGroups(m)) { accents.add(offset); offset += n }
   for (let k = Math.ceil((from - origin) / d - 1e-9); origin + k * d < to - 1e-9; k++) {
-    const beat = ((k % m.beats) + m.beats) % m.beats;
-    out.push({ t: origin + k * d, beat, accent: beat === 0 });
+    const beat = ((Math.floor(k / div) % m.beats) + m.beats) % m.beats;
+    const sub = ((k % div) + div) % div;
+    out.push({ t: origin + k * d, beat, accent: !sub && accents.has(beat), ...(sub ? {sub} : {}) });
   }
   return out;
 }

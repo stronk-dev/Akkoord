@@ -21,12 +21,48 @@ export function audio(): AudioContext {
 export function setVolume(v: number) { volume = Math.max(0, Math.min(1, v)); if (out) out.gain.value = volume }
 export const getVolume = () => volume;
 
-/** One click at audio time t: short, high on beat 1. */
-export function click(t: number, accent: boolean) {
+/** Browser estimate for this output route. Never start an audio context for it. */
+export function outputDelay(): number | null {
+  if (!ctx || ctx.state !== 'running' || !Number.isFinite(ctx.outputLatency)) return null;
+  return Math.round(1000 * (ctx.outputLatency + (ctx.baseLatency || 0)));
+}
+
+type Beat = { beat: number; meter: Meter; accent: boolean };
+let show: ((beat?: Beat) => void) | undefined;
+export function onBeat(f: typeof show) { show = f }
+
+/** Visual events use the same time and beat as their notes. Cancel both on
+ * seek/stop, even when a delayed output has already consumed the oscillator. */
+export function visualTrack() {
+  const timers = new Set<number>();
+  let hide = 0;
+  return {
+    add(t: number, note: Beat) {
+      if (!ctx || !show) return;
+      const delay = (t - ctx.currentTime) * 1000 + (outputDelay() ?? 0);
+      const id = window.setTimeout(() => {
+        timers.delete(id);
+        if (!ctx || ctx.state !== 'running' || document.hidden) return;
+        show?.(note);
+        clearTimeout(hide);
+        hide = window.setTimeout(() => show?.(), 2100);
+      }, Math.max(0, delay));
+      timers.add(id);
+    },
+    stop() {
+      for (const id of timers) clearTimeout(id);
+      timers.clear();
+      if (hide) { clearTimeout(hide); hide = 0; show?.() }
+    },
+  };
+}
+
+/** One click at audio time t. Subdivisions are softer and lower. */
+export function click(t: number, accent: boolean, sub = 0) {
   const a = audio(), o = a.createOscillator(), g = a.createGain();
-  o.type = 'square'; o.frequency.value = accent ? 1760 : 1175;
+  o.type = 'square'; o.frequency.value = accent ? 1760 : sub ? 880 : 1175;
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.3, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(accent ? 0.5 : sub ? 0.13 : 0.3, t + 0.002);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
   o.connect(g).connect(out!);
   o.start(t); o.stop(t + 0.06);
@@ -43,32 +79,40 @@ export function run(pos: number, bpm: number, m: Meter, opts: { countIn?: boolea
   const a = audio(), lead = opts.countIn ? barLen(bpm, m) : 0;
   const t0 = a.currentTime + 0.08 + lead - pos; // audio time of song time 0
   let done = pos - lead, timer = 0;
+  const visuals = visualTrack();
   const scheduled = new Set<OscillatorNode>();
   const pump = () => {
     const until = a.currentTime + LOOKAHEAD - t0;
+    done = Math.max(done, a.currentTime - t0 - 0.01); // skip missed clicks after a stalled tab
     // Count-in clicks before pos; after that the grid only when the metronome is on.
     const cs = clicks(done, until, bpm, m).filter(c => c.t < pos - 1e-6 ? opts.countIn : opts.clicks);
     for (const c of cs) {
-      const o = click(t0 + c.t, c.accent);
+      const o = click(t0 + c.t, c.accent, c.sub);
+      if (!c.sub) visuals.add(t0 + c.t, { beat: c.beat, accent: c.accent, meter: m });
       scheduled.add(o); o.onended = () => scheduled.delete(o);
     }
     done = Math.max(done, until);
   };
   pump(); timer = window.setInterval(pump, TICK);
-  return { stop() { clearInterval(timer); for (const o of scheduled) o.disconnect() }, time: () => a.currentTime - t0, startsAt: t0 + pos };
+  return { stop() { clearInterval(timer); visuals.stop(); for (const o of scheduled) o.disconnect() }, time: () => a.currentTime - t0, startsAt: t0 + pos };
 }
 
 /** Just a count-in bar; resolves when the song should start (audio clock). */
 export function countInOnly(bpm: number, m: Meter, signal?: AbortSignal): Promise<void> {
   const a = audio(), start = a.currentTime + 0.08 + barLen(bpm, m);
-  const notes = countIn(start - a.currentTime, bpm, m).map(c => click(a.currentTime + c.t, c.accent));
+  const visuals = visualTrack();
+  const notes = countIn(start, bpm, m).map(c => {
+    if (!c.sub) visuals.add(c.t, { beat: c.beat, accent: c.accent, meter: m });
+    return click(c.t, c.accent, c.sub);
+  });
   return new Promise(res => {
     const until = performance.now() + (barLen(bpm, m) + 0.3) * 1000;
     const wait = () => {
       if (signal?.aborted || a.state !== 'running' || performance.now() >= until) {
+        visuals.stop();
         for (const o of notes) o.disconnect();
         res();
-      } else if (a.currentTime >= start - 0.01) res();
+      } else if (a.currentTime >= start - 0.01) { visuals.stop(); res() }
       else setTimeout(wait, 5);
     };
     wait();
