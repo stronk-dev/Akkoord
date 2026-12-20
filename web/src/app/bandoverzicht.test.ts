@@ -60,6 +60,8 @@ test('Uitgaven: how often it was played this week, only when it was', () => {
 
 test('the start page line: songs, answers and open tasks in one line', () => {
   assert.equal(readyShort(gig), 'Klaar: 12 van 14 liedjes · 4 kunnen · 1 open · 1 taak open');
+  assert.equal(readyShort({ ...gig, lineup: { complete: false, parts: 4, missing: ['bas'] } }), 'Klaar: 12 van 14 liedjes · 4 kunnen · 1 open · mist bas · 1 taak open');
+  assert.match(readyTile({ ...gig, lineup: { complete: true, parts: 4, missing: [] } }).extra ?? '', /Bezetting:<\/b> compleet/);
 });
 
 test('the phone section list: one line per Band tab, band totals only (U92)', () => {

@@ -488,7 +488,7 @@ export function initNeeds() {
   });
   onLive(e => {
     if (e.type !== 'changed' || !['planner', 'needs', 'agenda', 'songroles', 'members', 'rooms', 'setlists'].includes(e.topic ?? '')) return;
-    const box = document.querySelector<HTMLElement>('.ndBox');
+    const box = document.querySelector<HTMLElement>('.view.active .ndBox') ?? document.querySelector<HTMLElement>('.ndBox');
     if (box && !box.dataset.saving && !document.querySelector('dialog.ndSheet')) void showNeeds(box);
     const prof = document.querySelector<HTMLElement>('#bNeeds');
     if (prof && !prof.hidden && !prof.querySelector('.ndEditor:not([hidden])') && ['needs', 'members', 'stageplot', 'planner', 'agenda', 'songroles'].includes(e.topic ?? '')) void showNeedsProfile(prof);

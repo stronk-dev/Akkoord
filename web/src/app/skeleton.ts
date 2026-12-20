@@ -25,6 +25,7 @@ export const SHAPES: Record<string, Shape> = {
   oefenen: { title: 'Oefenen', side: 0, main: [{ k: 'head' }, { k: 'cards', n: 6 }] },
   opnames: { title: 'Opnames', side: 7, main: [{ k: 'head' }, { k: 'wave', n: 7 }] },
   repetitie: { title: 'Repetitie', side: 0, main: [{ k: 'head' }, { k: 'rows', n: 9, lead: true }] },
+  afspraak: { title: 'Afspraak', side: 0, main: [{ k: 'head' }, { k: 'cards', n: 4 }] },
   overleg: { title: 'Overleg', side: 8, main: [{ k: 'head' }, { k: 'chat', n: 7 }] },
   scene: { title: 'Scene', side: 0, main: [{ k: 'head' }, { k: 'rows', n: 8, lead: true }] },
   band: { title: 'Band', side: 0, main: [{ k: 'head' }, { k: 'cards', n: 4 }] },

@@ -15,6 +15,7 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-inval',what:'kan',day:'2027-01-03',event:4,request:7}), '/planner/2027-01?event=4&vraag=7');
   assert.equal(noticePath({kind:'scene-inval',what:'ask',request:2}), '/ik/muzikantkaart?vraag=2');
   assert.equal(noticePath({kind:'event',day:'2027-01-02'}), '/planner/2027-01');
+  assert.equal(noticePath({kind:'event',day:'2027-01-02',event:5}), '/afspraak/5');
   assert.equal(noticePath({kind:'scene-wbw',expense:4}), '/ik/wiebetaaldwat?uitgave=4');
   assert.equal(noticePath({kind:'reply',conv:1,message:3}), '/overleg/1#m3');
   assert.equal(noticePath({kind:'plein',what:'orphan',plein:5}), '/overleg/plein/5');
@@ -24,7 +25,7 @@ test('pick the exact destination before switching bands', () => {
 });
 test('personal commitments do not take a guest to a private planner', () => {
   const e = {id:42,day:'2027-12-01',part:'avond',kind:'jam',band:'Jazz',slug:'jazz'};
-  assert.equal(commitmentPath(e), '/b/jazz/planner/2027-12?event=42');
+  assert.equal(commitmentPath(e), '/b/jazz/afspraak/42');
   assert.equal(commitmentPath({...e, tier:'aanhang'}), '/b/jazz/agenda?event=42&dag=2027-12-01');
   assert.equal(commitmentPath({...e, source:'scene'}), '/scene/42');
   assert.equal(commitmentPath({...e, source:'invaller',request:9}), '/ik/muzikantkaart?vraag=9');
@@ -35,5 +36,6 @@ test('volunteer and reminder notices reopen the specific decision', () => {
   assert.equal(noticePath({kind:'crew', what:'confirmed:42'}), '/ik?crew=42');
   assert.equal(noticePath({kind:'crew', what:'ended'}), '/ik');
   assert.equal(noticePath({kind:'reminder', conv:81, what:'vote'}), '/overleg/onderwerpen?onderwerp=81');
-  assert.equal(noticePath({kind:'reminder', event:7, day:'2026-12-29', what:'avond'}), '/planner/2026-12?event=7&antwoord=avond');
+  assert.equal(noticePath({kind:'reminder', event:7, day:'2026-12-29', what:'avond'}), '/afspraak/7');
+  assert.equal(noticePath({kind:'reminder', day:'2026-12-29', what:'avond'}), '/planner/2026-12');
 });

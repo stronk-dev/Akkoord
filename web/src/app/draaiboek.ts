@@ -77,9 +77,8 @@ async function loadSet(id: number): Promise<Loaded | null> {
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 
-/** The day sheet: timeline, set times per song, the practical bits; print or play the set. */
-export async function openDaySheet(ev: Ev) {
-  document.getElementById('gigSheet')?.remove();
+/** The sheet's content: timeline, set times per song, the practical bits. */
+async function sheetBody(ev: Ev) {
   const d = ev.details ?? {}, start = d.set_start || ev.start || '';
   const set = ev.setlist ? await loadSet(ev.setlist) : null;
   const p = set ? mkPlan(set.ins) : null;
@@ -100,6 +99,42 @@ export async function openDaySheet(ev: Ev) {
       ${d.notes ? `<dt>Notities</dt><dd>${esc(d.notes)}</dd>` : ''}</dl>
     ${songs ? `<h3>Set${start ? ` vanaf ${esc(start)}` : ''}</h3><ol class="gs-songs">${songs}</ol>` : ev.setlist ? '' : '<p class="small">Geen setlijst gekoppeld: dan rekent het draaiboek geen settijden uit.</p>'}
     <p class="small">${icon('layout')} <a href="/band/podium">Podiumplan en inputlijst</a> voor de techniek.</p>`;
+  return { body, set, start, band };
+}
+/** Print the sheet (the dialog's and the afspraak page's Afdrukken). */
+function printSheet(ev: Ev, band: string, body: string) {
+  document.getElementById('print')!.innerHTML = `<div class="gsprint"><h1>Draaiboek · ${esc(band)}</h1><h2>${esc(ev.place || 'Optreden')}</h2>${body.replace(/<svg[\s\S]*?<\/svg>/g, '')}</div>`;
+  print();
+}
+/** Play the set on stage; today, with a set start that has passed, the clock runs against the planned start. */
+function stageSet(ev: Ev, set: Loaded, start: string) {
+  let anchor: number | undefined;
+  if (start && ev.day === today()) {
+    const [h, m] = start.split(':').map(Number), t = new Date(); t.setHours(h, m, 0, 0);
+    if (t.getTime() <= Date.now()) anchor = t.getTime();
+  }
+  playSet(set.entries, 0, anchor, set.source);
+}
+
+/** The Draaiboek inline on the afspraak page (K47): the same sheet, with Afdrukken and the set on stage. */
+export async function mountDraaiboek(host: HTMLElement, ev: Ev) {
+  const who = owner();
+  host.innerHTML = '<h3>' + icon('list') + ' Draaiboek</h3><p class="small">Laden…</p>';
+  const { body, set, start, band } = await sheetBody(ev);
+  if (!host.isConnected || owner() !== who) return;
+  host.innerHTML = `<h3>${icon('list')} Draaiboek</h3>${body}
+    <div class="row"><button class="sm" data-g="print">${icon('page')} Afdrukken</button>${set?.entries.length ? `<button class="sm pri" data-g="stage">${icon('play')} Set op het podium</button>` : ''}</div>`;
+  host.onclick = e => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g;
+    if (a === 'print') printSheet(ev, band, body);
+    if (a === 'stage' && set) stageSet(ev, set, start);
+  };
+}
+
+/** The day sheet: timeline, set times per song, the practical bits; print or play the set. */
+export async function openDaySheet(ev: Ev) {
+  document.getElementById('gigSheet')?.remove();
+  const { body, set, start, band } = await sheetBody(ev);
   const dlg = document.createElement('dialog');
   dlg.id = 'gigSheet'; dlg.className = 'gigsheet';
   dlg.setAttribute('aria-labelledby', 'gsT');
@@ -111,20 +146,8 @@ export async function openDaySheet(ev: Ev) {
   dlg.addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g;
     if (a === 'x') dlg.close();
-    if (a === 'print') {
-      document.getElementById('print')!.innerHTML = `<div class="gsprint"><h1>Draaiboek · ${esc(band)}</h1><h2>${esc(ev.place || 'Optreden')}</h2>${body.replace(/<svg[\s\S]*?<\/svg>/g, '')}</div>`;
-      print();
-    }
-    if (a === 'stage' && set) {
-      dlg.close();
-      // Today, with a set start that has passed: the clock runs against the planned start.
-      let anchor: number | undefined;
-      if (start && ev.day === today()) {
-        const [h, m] = start.split(':').map(Number), t = new Date(); t.setHours(h, m, 0, 0);
-        if (t.getTime() <= Date.now()) anchor = t.getTime();
-      }
-      playSet(set.entries, 0, anchor, set.source);
-    }
+    if (a === 'print') printSheet(ev, band, body);
+    if (a === 'stage' && set) { dlg.close(); stageSet(ev, set, start) }
   });
   dlg.addEventListener('close', () => dlg.remove());
   dlg.showModal();

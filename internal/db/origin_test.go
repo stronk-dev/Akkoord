@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Migration 0131 gives existing recordings an origin from what they were:
+// Migration 0132 (0135 on master) gives existing recordings an origin from what they were:
 // a session (and its takes) its event's kind, a home take thuis or idee,
 // stems studio, the original the referentie, play-along tracks none.
 func TestOriginMigration(t *testing.T) {
@@ -17,7 +17,7 @@ func TestOriginMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if err := migrateTo(ctx, conn, 130); err != nil {
+	if err := migrateTo(ctx, conn, 131); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(`INSERT INTO workspaces(id, name) VALUES (1, 'Band');

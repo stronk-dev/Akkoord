@@ -1260,5 +1260,31 @@ web/src/app/ik.ts                ownrec
 web/src/app/ikoverzicht.ts       ownrec
 internal/server/overzicht.go     ownrec
 internal/store/mystorage.go      ownrec
+
+# The afspraak page (K47 step 1): one page per rehearsal or gig, its entries
+web/src/app/afspraak.ts                  afspraak overleg journeys reach
+web/src/app/afspraakpure.ts              afspraak overleg journeys reach
+web/src/app/afspraakpure.test.ts         NONE
+test/e2e/afspraak.mjs                    SELF
+web/src/app/planner.ts                   afspraak
+web/src/app/sessionpage.ts               afspraak
+web/src/app/repetitie.ts                 afspraak
+web/src/app/draaiboek.ts                 afspraak
+web/src/app/overleg.ts                   afspraak
+web/src/app/today.ts                     afspraak
+web/src/app/destinations.ts              afspraak
+web/src/app/threads.ts                   afspraak
+internal/server/server.go                afspraak
+# The line-up per date (K47 step 2): band_lineup and event_lineup, Compleet and the role slots read it.
+internal/db/migrations/0131_event_lineup.sql bezetting availability invaller moments afspraak
+internal/store/eventlineup.go            bezetting availability invaller moments afspraak band
+internal/store/eventlineup_test.go       NONE
+internal/server/eventlineup_test.go      NONE
+internal/db/eventlineup_test.go          NONE
+web/src/app/lineuppure.ts                bezetting availability invaller afspraak reach
+web/src/app/lineuppure.test.ts           NONE
+web/src/app/lineupedit.ts                bezetting
+test/e2e/bezetting.mjs                   SELF
+web/src/app/bandoverzicht.ts             bezetting
 # The whole home in no band (U35, ownership step 4): let_in_at, reactions per account, account-only pairs.
 internal/db/migrations/0130_home_let_in.sql thuis bandclose gesprek pleinen prikbord invaller
