@@ -2512,7 +2512,7 @@ function stageSong(d: number) {
   const st = $('stage');
   if (!remoteTurn) stageMoved();
   qi = to; viewSemis = 0; autoStop(); autoP = 0; stagePage = 0; st.scrollTop = 0;
-  stageRender(); drawAuto();
+  stageRender(); drawAuto(); autoResume();
   if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() }
 }
 /** Play a set on stage, starting at entry i. */
@@ -2688,6 +2688,8 @@ function drawDots() {
 // Auto page-turn: the song's length (Duur:/Length: m:ss, else 3:30) spread over
 // the pages, scaled by a speed you can change live. Per device, per song.
 let auto = 0, autoP = 0, autoLast = 0, stageFull = false;
+// Bladeren chosen for this Podium session: it carries on into every next song of the set until switched off.
+let autoSet = false;
 const speeds = load<Record<string, number>>('akkoord.stage.speed', {});
 const songKey = () => { const e = curEntry(); return e?.kind === 'song' ? (e.id?'b'+e.id:'q'+e.title) : songKeyOpen() };
 const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'local' ? 'l' + cur.lid : '-';
@@ -2764,9 +2766,10 @@ function songSeconds(): number {
 }
 function drawAuto() {
   const turn = $('stagePlay');
-  if (turn.getAttribute('aria-pressed') !== String(!!auto)) {
-    turn.textContent = auto ? 'Stop bladeren' : 'Bladeren';
-    turn.setAttribute('aria-pressed', String(!!auto));
+  const on = !!auto || autoSet;
+  if (turn.getAttribute('aria-pressed') !== String(on)) {
+    turn.textContent = on ? 'Stop bladeren' : 'Bladeren';
+    turn.setAttribute('aria-pressed', String(on));
   }
   $('stageSpd').textContent = Math.round(speed() * 100) + '%';
   $('stageBar').hidden = !auto;
@@ -2786,6 +2789,12 @@ function autoTick() {
     if (st.scrollTop >= max - 1) { autoP = 1; drawAuto(); autoStop(); return }
     drawAuto(); return;
   }
+  if (chunkMode() === 'lead' && chunkSet) { // leading: the band's chunk turns over the song's length
+    const n = chunkSet.chunks.length;
+    autoP += dt * speed() / (songSeconds() / n);
+    if (autoP >= 1) { if (chunkCur >= n - 1) { autoP = 1; drawAuto(); autoStop(); return } autoP = 0; stageGo(1) }
+    drawAuto(); return;
+  }
   autoP += dt * speed() / (songSeconds() / stagePages);
   if (autoP >= 1) {
     if (stagePage >= stagePages - 1) { autoP = 1; drawAuto(); autoStop(); return }
@@ -2795,6 +2804,10 @@ function autoTick() {
 }
 function autoStart() { autoStop(); autoLast = performance.now(); auto = window.setInterval(autoTick, scrolling ? 50 : 200); drawAuto() }
 function autoStop() { clearInterval(auto); auto = 0; drawAuto() }
+/** The Bladeren button, P and the pedal's mapping: on for this Podium session, or off. */
+function autoToggle() { if (auto || autoSet) { autoSet = false; autoStop() } else { autoSet = true; autoStart() } }
+/** A new song of the set started: Bladeren carries on when chosen (not while following, the leader turns). */
+function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart() }
 function setSpeed(f: number) { speeds[songKey()] = Math.max(0.3, Math.min(3, Math.round(speed() * f * 20) / 20)); store('akkoord.stage.speed', speeds); drawAuto() }
 
 let stageReturn: HTMLElement | null = null;
@@ -2841,7 +2854,7 @@ async function stageOpen(source?:{id:number;rev:number}, remote=false) {
 function stageClose() {
   stageView();
   stagePackClose();
-  autoStop(); viewSemis = 0; queue = null; soloEntry=null; inkStop(); render();
+  autoSet = false; autoStop(); viewSemis = 0; queue = null; soloEntry=null; inkStop(); render();
   $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true; drawCoEdit();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
@@ -2853,11 +2866,12 @@ function stageGo(d: number) {
   stageMoved();
   const st = $('stage');
   if (queue) { // past the end of a song: next/previous song in the set
-    const atEnd = scrolling ? st.scrollTop >= st.scrollHeight - st.clientHeight - 2 : stagePage >= stagePages - 1;
-    const atStart = scrolling ? st.scrollTop <= 2 : stagePage === 0;
+    const lead = chunkMode() === 'lead' && !!chunkSet; // chunkGo declined: the leader is past the first or last chunk
+    const atEnd = lead || (scrolling ? st.scrollTop >= st.scrollHeight - st.clientHeight - 2 : stagePage >= stagePages - 1);
+    const atStart = lead || (scrolling ? st.scrollTop <= 2 : stagePage === 0);
     if ((d > 0 && atEnd && qi < queue.length - 1) || (d < 0 && atStart && qi > 0)) {
       qi += d; viewSemis = 0; autoStop(); autoP = 0; stagePage = d > 0 ? 0 : 999; st.scrollTop = d > 0 ? 0 : 1e6;
-      stageRender(); drawAuto();
+      stageRender(); drawAuto(); autoResume();
       if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() } // the next song slides in
       return;
     }
@@ -3419,13 +3433,13 @@ function bind() {
     const was = !!auto; autoStop(); stagePage = 0; autoP = 0; $('stage').scrollTop = 0; stageRender(); if (was) autoStart();
     toast({ auto: 'Automatisch: bladeren op elk scherm, het scherm vol.', pages: 'Pagina’s: het scherm vol, bladeren met pijltjes of tikken.', scroll: 'Scrollen: één kolom, van boven naar beneden.' }[settings.stageLayout], 3500);
   };
-  $('stagePlay').onclick = () => auto ? autoStop() : autoStart();
+  $('stagePlay').onclick = autoToggle;
   initSongFiles({ body: () => src().value, set: (b: string) => { if (viewing || cur?.kind !== 'band') return false; src().value = b; src().dispatchEvent(new Event('input')); return true }, title: () => song.title });
   addEventListener('akkoord:songs', () => { void refreshList() });
   $('stage').addEventListener('scroll', () => stageMoved(false), {passive:true});
   for (const event of ['wheel','touchmove']) $('stage').addEventListener(event, () => { if (scrolling && chunkMode() !== 'follow') stageMoved() }, {passive:true});
   $('stageNow').onclick = () => { remoteTurn = true; try { chunkShow() } finally { remoteTurn = false } };
-  initStagePack({ page: stageGo, song: stageSong, auto: () => auto ? autoStop() : autoStart(), open: () => !$('stage').hidden });
+  initStagePack({ page: stageGo, song: stageSong, auto: autoToggle, open: () => !$('stage').hidden });
   $('stageLight').onclick = cycleLight;
   $('stageLockBtn').onclick = () => setLock(!stageLocked());
   $('stagePedal').onclick = openPedal;
@@ -3488,7 +3502,7 @@ function bind() {
     if ((e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]') || (e.key === ' ' && (e.target as HTMLElement)?.closest?.('button,a'))) return;
     if (stageKey(e)) return; // the pedal's mapping and the lock (stagepack.ts)
     if (e.key === 'Escape') stageClose();
-    else if (e.key === 'p' || e.key === 'P') auto ? autoStop() : autoStart();
+    else if (e.key === 'p' || e.key === 'P') autoToggle();
     else if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); stageGo(1) }
     else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); stageGo(-1) }
   });
