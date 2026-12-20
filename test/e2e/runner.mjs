@@ -214,6 +214,7 @@ const JOBS = {
   install:        { est: 9,   setup: c => [c.newBand('Mobiel'), c.direct(1)] },
   offline:        { est: 17,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Offband'), c.bin, c.db, c.addr] },
   offlinenext:    { est: 45,  setup: c => [c.newBand('Gigband')] },
+  screenshots:    { est: 45, server: ['-ffmpeg', 'none', '-ffprobe', 'none', '-presence-grace', '2h'], env: () => ({ TZ: 'Europe/Amsterdam' }), setup: c => [c.newBand('De Demoband'), '--check', c.bin, c.db] },
   // Journey reachability (U46): the demo band plus personas; records taps, never judges budgets.
   reach:          { est: 240, timeout: 1500, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
 };

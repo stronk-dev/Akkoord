@@ -107,14 +107,36 @@ test/e2e/run-mobile.sh          NONE
 test/e2e/mobile.mjs             NONE
 test/e2e/mobile-gallery.mjs     NONE
 test/e2e/run-screenshots.sh     NONE
-test/e2e/screenshots.mjs        NONE
+# The README gallery exercises these pages in both themes and widths.
+web/src/app/songs.ts            screenshots
+web/src/app/stagepack.ts        screenshots
+web/src/app/grepen.ts           screenshots
+web/src/app/setlists.ts         screenshots
+web/src/app/planner.ts          screenshots
+web/src/app/practice.ts         screenshots
+web/src/app/today.ts            screenshots
+web/src/app/recordings.ts       screenshots
+web/src/app/recsongs.ts         screenshots
+web/src/app/reclib.ts           screenshots
+web/src/app/sessies.ts          screenshots
+web/src/app/sessionpage.ts      screenshots
+web/src/app/recplayer.ts        screenshots
+web/src/app/talkview.ts         screenshots
+web/src/app/conv.ts             screenshots
+web/src/app/scene.ts            screenshots
+web/src/app/sceneview.ts        screenshots
+web/src/app/scat.ts             screenshots
+testdata/songs/**               screenshots
+testdata/align/**               screenshots
+testdata/scat/**                screenshots
+test/e2e/screenshots.mjs        screenshots
 test/e2e/gallery.mjs            NONE
 test/e2e/pngdiff.mjs            NONE
 test/e2e/pngdiff.test.mjs       NONE
 test/e2e/release.test.mjs       NONE
 
 # ---- the scripts and their helpers -------------------------------------------
-test/e2e/demo-band.mjs          walkthrough reach targets
+test/e2e/demo-band.mjs          walkthrough reach targets screenshots
 test/e2e/reach-journeys.mjs     reach
 test/e2e/reach-moment.test.mjs  NONE
 test/e2e/reach-plan.mjs         reach
