@@ -5458,7 +5458,9 @@ landing page:
   composer: "Je post als Sanne · De Wolven" (a lid can pick "De Wolven (als
   band)"). Each post shows the poster's band-member picture (round), or the
   band logo for a post als band (rounded square), else initials. *Delen…* offers songs (shown as
-  scat), upcoming gigs (promo, one a week per band) and takes in the hub.
+  scat), upcoming *bevestigde* gigs (promo, one a week per band; others see
+  day, time and the band's region, never the address, and "Gaat niet door"
+  once it is geschrapt) and takes in the hub.
   The message menu has *Verbergen…* (reason required) / *Weer tonen* for
   moderators and *Melden…*. A refused post says why (slow mode wait, promo
   quota, `@iedereen`, links on probation).
