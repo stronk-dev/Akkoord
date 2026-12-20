@@ -215,7 +215,10 @@ try {
   await B.click('#noticeBtn');
   check(await B.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>/publiceerde 1 take/.test(l.textContent))`), 'the bell: "Anna publiceerde 1 take"');
   await B.ev(`[...document.querySelectorAll('#inspB .ntl [data-n]')].find(b=>/publiceerde/.test(b.textContent)).click()`);
-  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/sessie/n${DAY}_avond_${ev.id}'&&new URLSearchParams(location.search).get('groep')==='${batch}'&&document.querySelector('#rnTakes .rl-bg.hi[data-batch="${batch}"] .rl-t[data-id="${take.id}"]')`), 'the notice opens the night page, the publisher\'s group (with its take) highlighted');
+  // K27 step 2: the notice opens the evening's page on Erna, the take marked on the strip (one tap plays it).
+  check(await B.until(`const q=new URLSearchParams(location.search);return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/afspraak/${ev.id}'&&q.get('take')==='${take.id}'&&!!document.querySelector('#vAfspraak .af-strook .sk-b.sk-on[data-strook-play="take:${take.id}"]')`, 12000), 'the notice opens the evening\'s page, the take marked on the strip');
+  await B.go(`/opnames/sessie/n${DAY}_avond_${ev.id}?groep=${batch}`);
+  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/sessie/n${DAY}_avond_${ev.id}'&&new URLSearchParams(location.search).get('groep')==='${batch}'&&document.querySelector('#rnTakes .rl-bg.hi[data-batch="${batch}"] .rl-t[data-id="${take.id}"]')`), 'the night page (its group link): the publisher\'s group (with its take) highlighted');
   check(!(await B.ev(`return document.getElementById('rMain').textContent.includes('Eerste nummer')`)), 'the sessie shows nothing of the source (its other song)');
   await B.click('#rnHead [data-sa=all]');
   check(await B.until(`const a=document.getElementById('recAudio');return !a.paused&&!document.getElementById('recMini').hidden`, 8000), 'Alles afspelen: the takes play in the mini player');
@@ -364,6 +367,9 @@ try {
     check(hrefs.length && !hrefs.some(h => h.startsWith('/opnames/${id}')) && !(await B.ev(`return [...document.querySelectorAll('.tpill')].some(p=>p.textContent.includes(${JSON.stringify(src.name)}+' ')||p.textContent===${JSON.stringify(src.name)})`)), 'no pill points at or names the source', hrefs);
     // The sessie page and the card.
     await B.go('/opnames/sessie/' + batch);
+    check(await B.until(`return /\\/afspraak\\/\\d+$/.test(location.pathname)&&new URLSearchParams(location.search).get('fase')==='erna'`, 10000), 'an old batch URL opens the evening\'s page (K27 step 2)');
+    const wn = await B.ev(`return (await (await fetch('/api/sessies/${batch}')).json()).night`);
+    await B.go(`/opnames/sessie/${wn}?groep=${batch}`);
     check(await B.until(`const a=document.querySelector('#rnTakes .rl-bg.hi[data-batch="${batch}"] .rl-t[data-id="${warm.id}"]');return a&&a.querySelector('.tsub')?.textContent==='warmup'&&a.querySelector('.tpill')`), 'sessie page (an old batch URL: the night page): the take with its subtitle and pills, its group highlighted', await B.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('rMain')?.innerHTML.slice(0,800)]`));
     await B.ev(`return (await fetch('/api/convs/${alg}/messages',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({card:{kind:'recording',id:${warm.id}}})})).status`);
     await B.go('/overleg/' + alg);

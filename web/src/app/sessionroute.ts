@@ -1,7 +1,7 @@
 // Only reconstruct read routes from these fields. Never forward a URL,
 // a fragment, a free-text filter or a query that performs an action.
 const pages: Record<string,string> = {
-  sessies:'Sessies', vandaag:'Vandaag', liedjes:'Liedjes', setlijsten:'Setlijsten', oefenen:'Oefenen', opnames:'Opnames',
+  sessies:'Momenten', vandaag:'Vandaag', liedjes:'Liedjes', setlijsten:'Setlijsten', oefenen:'Oefenen', opnames:'Opnames',
   band:'Band', 'band/statistiek':'Statistiek', 'band/podium':'Podium', 'band/podiumplan':'Podiumplan',
   'band/leden':'Leden', 'band/bandpagina':'Bandpagina', 'band/leerlijst':'Leerlijst', 'band/afspraken':'Bandafspraken',
   'band/kroniek':'Kroniek', 'band/pot':'Bandpot',
@@ -26,6 +26,8 @@ export function destination(path:string, search:string): Destination | undefined
   // Editors, input prompts, personal lookups and invite consumers stay local.
   if (['nieuw','microfoon','bewerken','bronnen','uitlijnen','meespelen','inval','delen','beoordelen','oefen','zoek','q'].some(k=>q.has(k))) return;
   if (view==='opnames' && q.has('dag')) return;
+  // Opnames → Momenten travels as the old 'sessies' view (the Sessies page moved there, K27 step 2).
+  if (view==='opnames' && q.get('tab')==='momenten') return {view:'sessies'};
   if (Object.hasOwn(pages,view)) return {view};
   let m;
   if ((m=/^planner(?:\/(\d{4}-\d{2}))?$/.exec(view))) return {view:'planner',month:m[1],id:number('event')};
@@ -55,6 +57,7 @@ function recording(id:number,q:URLSearchParams):Destination{
 }
 export function readPath(d:Destination): string|undefined {
   const {view,id,month,day,version,night,offset}=d;
+  if (view==='sessies') return '/opnames?tab=momenten';
   if (Object.hasOwn(pages,view)) return '/'+view;
   const section=sessionPart(d.part)?'?deel='+d.part:'';
   switch(view){
