@@ -4173,8 +4173,8 @@ a.btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 1
       <span class="rs-cov" style="background:${v}" aria-hidden="true">${u(wOe(m.title))}</span>
       <span class="rs-t"><span class="rs-tt"><b>${u(m.title||"Naamloos")}</b>${y?`<span class="rs-st st-${u(m.status)}">${u(y)}</span>`:""}${f?'<i class="rs-new" title="Nieuwe take"></i>':""}</span>
         <span class="small rs-sub">${m.takes.length} ${m.takes.length===1?"take":"takes"} · laatst ${u(j6(m.last))}${b?` · ${h("star")} referentie`:""}${k?` · ${h("flag")} master`:""}</span></span>
-      <span class="rs-gl">${x6(g,v,{hi:r.get(m.id),label:j=>w(j.key)})}</span>
-    </div>`}).join(""),c=i.length?"":`<div class="rl-empty"><p>${t.trim()?s?"Geen takes in die maand bij een liedje dat zo heet.":"Geen liedje met opnames dat zo heet.":'Nog geen takes bij een liedje. Publiceer nummers uit een avond (bij <a href="/opnames?tab=momenten" data-tab="momenten">Momenten</a>), of voeg een opname toe met <b>Toevoegen</b>.'}</p></div>`,p=s&&i.length?`<p class="small rs-hint">${h("search")} Gemarkeerd: de takes uit die maand. Tik een liedje om ze te horen.</p>`:"";return`${l}${p}${i.length?`<details class="gl-leg rs-leg"><summary class="small">Wat betekenen de vormen?</summary>${$6()}</details>`:""}<div class="rs-rows${a?" phone":""}">${d}</div>${c}`}var Fbe=`
+      <span class="rs-gl">${x6(g,v,a?{hi:r.get(m.id)}:{hi:r.get(m.id),label:j=>w(j.key)})}</span>
+    </div>`}).join(""),c=i.length?"":`<div class="rl-empty"><p>${t.trim()?s?"Geen takes in die maand bij een liedje dat zo heet.":"Geen liedje met opnames dat zo heet.":'Nog geen takes bij een liedje. Publiceer nummers uit een avond (bij <a href="/agenda/geweest">Agenda → Geweest</a>), of voeg een opname toe met <b>Toevoegen</b>.'}</p></div>`,p=s&&i.length?`<p class="small rs-hint">${h("search")} Gemarkeerd: de takes uit die maand. Tik een liedje om ze te horen.</p>`:"";return`${l}${p}${i.length?`<details class="gl-leg rs-leg"><summary class="small">Wat betekenen de vormen?</summary>${$6()}</details>`:""}<div class="rs-rows${a?" phone":""}">${d}</div>${c}`}var Fbe=`
 .rs-loose{margin:4px 2px 14px;padding:10px 12px;border:1px dashed color-mix(in srgb,var(--mut) 60%,transparent);border-radius:12px;background:color-mix(in srgb,#d9a400 6%,var(--bg))}
 .rs-loose h3{margin:0;font-size:15px;display:flex;align-items:center;gap:6px}.rs-loose h3 .ic{width:16px;height:16px}.rs-loose h3 .small{color:var(--mut);font-weight:400}
 .rs-lnote{margin:2px 0 6px;color:var(--mut)}
@@ -4194,6 +4194,8 @@ a.btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 1
 .rs-new{width:8px;height:8px;border-radius:50%;background:var(--acc);display:inline-block}
 .rs-gl svg{display:block;overflow:visible}
 .rs-rows.phone .rs-row{grid-template-columns:38px minmax(0,1fr);grid-template-areas:"c t" "g g";row-gap:4px}
+/* A phone row is one target: its line shows the takes, the song's own line (once open) picks one. */
+.rs-rows.phone .rs-gl{pointer-events:none}
 .rs-rows.phone .rs-cov{grid-area:c}.rs-rows.phone .rs-t{grid-area:t}.rs-rows.phone .rs-gl{grid-area:g}
 #vRec.has-rec .rs-row{grid-template-columns:30px minmax(0,1fr);grid-template-areas:"c t" "g g";row-gap:4px}
 #vRec.has-rec .rs-cov{grid-area:c;width:30px;height:30px;font-size:11px}#vRec.has-rec .rs-t{grid-area:t}#vRec.has-rec .rs-gl{grid-area:g;overflow:hidden}
