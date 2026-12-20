@@ -85,11 +85,15 @@ export function loopTarget(t: number, loop: Range | null): number | null {
  * is undefined. Acting on the section already repeating turns it off (null);
  * with no section named, any loop turns off. undefined: nothing to repeat
  * (no section here, or it lies outside the media).
+ * A musician notices a mistake as the section ends and reacts a moment later:
+ * within `grace` seconds after a section's start, "the one playing" means the
+ * section that just ended (when it ended right there, not across a gap).
  */
-export function sectionRepeat(loop: Range | null, spans: readonly Range[], t: number, duration: number, i?: number): Range | null | undefined {
+export function sectionRepeat(loop: Range | null, spans: readonly Range[], t: number, duration: number, i?: number, grace = 2): Range | null | undefined {
   if (i === undefined) {
     if (loop) return null;
     i = spans.findIndex(s => s.start <= t && t < s.end);
+    if (i > 0 && t - spans[i].start < grace && Math.abs(spans[i - 1].end - spans[i].start) < 0.05) i--;
   }
   const s = spans[i];
   if (!s) return undefined;

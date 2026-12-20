@@ -130,9 +130,12 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '[data-play]' }),
     // K77: practising at home, the instrument on the lap and the phone on the stand: one coarse tap on the
     // section's name on the sheet repeats it from its start, a second tap plays on; or one pedal press.
-    J('lid-repeat-section', 'lid', 'daily', 'phone', 'Repeat the bridge while playing along, hands on the instrument (K77)', { moment: 'one-hand', act: true,
-      home: 'Song → Meespelen playing → the section name on the sheet (or the pedal, R)',
-      none: 'needs a source that plays (a take, a file or a video); covered by tracksplay.mjs at 390 with touch: 1 tap on the name from the playing sheet (also at 1440), Langzamer 1 tap beside it, or 1 pedal press' }),
+    // The demo band's reference take of Zomerregen plays (an explicit play picks it). Opening Meespelen and
+    // play are the setup; the act itself is the last tap (the moment starts with Meespelen already playing).
+    J('lid-repeat-section', 'lid', 'daily', 'phone', 'Repeat the bridge while playing along, hands on the instrument (K77)', { moment: 'one-hand',
+      home: 'Song → Meespelen playing → the section name on the sheet (or the pedal, R)', prep: c.sheetShown,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sLinks [data-play]'), tap('#dkPlay'), tap('#pages [data-seq] .ak-sh')], goal: '#pages .ak-b.ak-rep',
+      trigger: { kind: 'the song page (Meespelen, play, then the name)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#sLinks [data-play]'), tap('#dkPlay'), tap('#pages [data-seq] .ak-sh')] } }),
     J('lid-transpose', 'lid', 'weekly', 'phone', 'See a song half a tone lower', { home: 'Song → −½', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sDn' }),
     J('lid-chordsize', 'lid', 'monthly', 'desk', 'Make a song\'s grip diagrams smaller so it fits on fewer pages', { home: 'Song → Opmaak → Liedje → Akkoorden', act: true,

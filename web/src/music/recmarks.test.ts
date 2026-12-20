@@ -114,6 +114,15 @@ test('sectionRepeat: one tap repeats a section, the same again stops', () => {
   assert.deepEqual(sectionRepeat({ start: 20, end: 45 }, spans, 30, 70, 0), { start: 0, end: 20 });
   // The section playing (pedal, R), clamped to the media's end.
   assert.deepEqual(sectionRepeat(null, spans, 50, 70), { start: 45, end: 70 });
+  // Reaction time: up to 2 s into a section, the one that just ended repeats.
+  assert.deepEqual(sectionRepeat(null, spans, 21.5, 70), { start: 0, end: 20 });
+  assert.deepEqual(sectionRepeat(null, spans, 46.9, 70), { start: 20, end: 45 });
+  assert.deepEqual(sectionRepeat(null, spans, 22.1, 70), { start: 20, end: 45 });
+  assert.deepEqual(sectionRepeat(null, spans, 1, 70), { start: 0, end: 20 }); // the first section has nothing before it
+  assert.deepEqual(sectionRepeat(null, [{ start: 0, end: 10 }, { start: 15, end: 30 }], 16, 70), { start: 15, end: 30 }); // not across a gap
+  assert.deepEqual(sectionRepeat(null, spans, 21.5, 70, undefined, 0), { start: 20, end: 45 });
+  // A named section (a tap on its name) never shifts.
+  assert.deepEqual(sectionRepeat(null, spans, 21.5, 70, 1), { start: 20, end: 45 });
   assert.equal(sectionRepeat({ start: 45, end: 70 }, spans, 50, 70, 2), null);
   // Without naming a section, any loop (also a dragged one) turns off.
   assert.equal(sectionRepeat({ start: 3, end: 9 }, spans, 5, 70), null);

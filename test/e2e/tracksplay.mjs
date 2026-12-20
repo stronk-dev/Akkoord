@@ -319,6 +319,7 @@ try {
   check(sp.rate === 0.5 && sp.pitch === true && sp.adv > 0.3 && sp.adv < 0.7, 'slow-down: 50 %, pitch kept, the clock runs at half speed', sp);
   await tap('#pages [data-seq="1"] .ak-sh'); // a second tap on the name: no longer repeating, it plays on
   check(await A.until(`return dkSec.getAttribute('aria-pressed')==='false'&&!document.querySelector('#pages .ak-rep')`), 'a second tap on the name stops repeating');
+  await A.ev(`plAudio.currentTime=8.5`); // well inside Refrein, past the reaction-time grace
   await tap('#recNow.np-along [data-a=loop]'); // the section playing, unstamped backing, four of eleven bars into 16 s
   check(await A.until(`return document.getElementById('dkSec').getAttribute('aria-pressed')==='true'&&dkSec.textContent.includes('0:05.8–0:11.6')`), 'loop: Herhaal sectie loops the Refrein', await A.text('#dkSec'));
   await A.ev(`const s=document.getElementById('dkRate');s.value='1';s.dispatchEvent(new Event('change'))`);
@@ -364,6 +365,13 @@ try {
     await A.ev(`return {p:dkSec.getAttribute('aria-pressed'),rep:document.querySelector('#pages .ak-rep')?.dataset.seq,t:plAudio.currentTime,map:localStorage.getItem('akkoord.pedal'),dlg:!!document.querySelector('#pedalDlg'),toast:document.getElementById('toast')?.textContent}`));
   await press('KeyB');
   check(await A.until(`return dkSec.getAttribute('aria-pressed')==='false'`), 'pedal: a second press plays on');
+  // Reaction time: the press comes just after Couplet ended (Refrein starts at 5.8 s): Couplet repeats.
+  await A.ev(`plAudio.currentTime=6.6;await new Promise(r=>setTimeout(r,250))`);
+  await press('KeyB');
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='true'&&document.querySelector('#pages .ak-rep')?.dataset.seq==='0'&&plAudio.currentTime<5.8`), 'pedal within 2 s of a new section repeats the one that just ended',
+    await A.ev(`return {p:dkSec.getAttribute('aria-pressed'),rep:document.querySelector('#pages .ak-rep')?.dataset.seq,t:plAudio.currentTime}`));
+  await press('KeyB');
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='false'`), 'pedal: and again plays on');
   await A.ev(`localStorage.removeItem('akkoord.pedal');dkRate.value='1';dkRate.dispatchEvent(new Event('change'))`);
   await A.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await A.size(1440, 900); await sleep(200);

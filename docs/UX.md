@@ -1721,7 +1721,8 @@ TRACKS.md for the data) are used in four ways, all in the Meespelen controls in 
   repeats that occurrence from its start (a second tap stops, playback runs
   on; another name moves the repeat there); the current section's name in the
   player (and its block in full screen) does the same; so do R and a pedal key
-  mapped in Ik → Instellingen → Pedaal ("Herhaal de sectie die speelt").
+  mapped in Ik → Instellingen → Pedaal ("Herhaal de sectie die speelt"). Pressed within 2 s after a section starts, the pedal, R or the player's
+  button repeat the section that just ended: the musician reacts after it.
   The sheet marks the repeating section "herhaalt" by its name. While
   repeating, **Langzamer** sits beside it (one step slower per tap, pitch kept,
   from the slowest back to normal; Shift+R or a pedal key). On a phone the
