@@ -4,10 +4,18 @@
 //   - at 390 the Overleg tab always lands on the Inbox (U99c), the unread
 //     conversation on top, the back button shows the channel list
 //     (/overleg/kanalen), and with nothing unread the tab lands there too;
-//   - the bottom bar by the loop (U85): lid and invaller Vandaag, Liedjes,
-//     Oefenen, Agenda, Overleg + Meer (Terugluisteren: Opnames, Sessies;
-//     Scene; Band); aanhang Vandaag, Agenda, Opnames, Overleg, Scene and no
-//     Meer. Agenda opens Komend (what is next, its set, Kom je?) with Maand
+//   - the bottom bar by the loop (U85, SC16) at 360 and 390: lid Vandaag,
+//     Liedjes, Scene, Agenda, Overleg + Meer (Oefenen; Terugluisteren:
+//     Opnames, Sessies; Band; "Oefenen in de balk zetten"), invaller the same
+//     with Oefenen in the third slot (the leerlijst count on it) and the Scene
+//     under Meer; aanhang Vandaag, Agenda, Opnames, Overleg, Scene and no
+//     Meer. The third slot is per account: one tap under Meer or Ik →
+//     Instellingen swaps it, it holds after a reload, and with Oefenen under
+//     Meer the leerlijst count becomes a dot on Meer;
+//   - the top bar on a phone (SC16): mascot, band, faces, icons and avatar all
+//     stay; the icons right of Samen stand edge to edge at 44 px each, the band
+//     name takes the room, the logo is a link the keyboard reaches and the
+//     faces are one 44 px button that opens "Nu in Akkoord". Agenda opens Komend (what is next, its set, Kom je?) with Maand
 //     and Setlijsten one tap away, and is lit on /planner and /setlijsten;
 //   - the badge counts only what needs you: a day part waiting for your
 //     answer, never someone else's change; answering in Agenda clears it;
@@ -27,6 +35,16 @@ const path = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'
 // The tabs shown, left to right (CSS order may differ from the DOM's).
 const bar = p => p.ev(`return [...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(a=>a.dataset.nav||'meer')`);
 const menuItems = async p => { await p.click('#railMore'); await p.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>0`); const r = await p.ev(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map(b=>(b.querySelector('.mi-l')??b).textContent.trim())`); await p.ev(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await p.until(`return !document.querySelector('[role=menu] [role=menuitem]')`); return r };
+// The top bar on a phone (SC16): the right-hand targets edge to edge, each 44 px; the mascot stays; the band name has the room.
+const head = p => p.ev(`const vis=e=>!!e&&e.offsetWidth>0&&getComputedStyle(e).display!=='none';
+  const right=['here','admBtn','srchBtn','noticeBtn','whoBtn'].map(id=>document.getElementById(id)).filter(vis).map(e=>e.getBoundingClientRect());
+  const band=document.getElementById('bandBtn'),bn=band?.querySelector('.bn'),b=band?.getBoundingClientRect(),logo=document.getElementById('logo');
+  return {gaps:right.slice(1).map((r,i)=>Math.round(r.left-right[i].right)),small:right.filter(r=>r.width<43.5||r.height<43.5).length,n:right.length,
+    mascot:vis(logo.querySelector('akkoord-mascot')),logo:logo.getAttribute('role')+'/'+logo.tabIndex,logoBox:[Math.round(logo.offsetWidth),Math.round(logo.offsetHeight)],
+    here:vis(document.getElementById('here')),room:!!bn&&(bn.scrollWidth<=bn.clientWidth+1||right[0].left-b.right<=10),
+    fits:document.documentElement.scrollWidth<=innerWidth+1&&right.every(r=>r.right<=innerWidth+1)}`);
+const headOk = h => h.n >= 3 && h.small === 0 && h.gaps.every(g => g <= 1 && g >= -1) && h.mascot && h.logo === 'link/0' && h.logoBox[0] >= 44 && h.logoBox[1] >= 44 && h.room && h.fits;
+const settings = p => p.ev(`return (await (await fetch('/api/me/settings')).json()).settings?.bar3??''`);
 const ready = p => p.until(`return document.getElementById('vToday').classList.contains('active')&&!!document.querySelector('#vToday .tkop')`, 9000);
 
 try {
@@ -72,11 +90,24 @@ try {
 
   // ---- the bottom bar per tier ----
   await B.size(390, 844); await sleep(300);
-  const lid = await bar(B);
-  check(JSON.stringify(lid) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']), 'lid 390: Vandaag, Liedjes, Oefenen, Agenda, Overleg, Meer', lid);
-  check(await B.ev(`return [...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').every(a=>{const r=a.getBoundingClientRect();return r.width>=56&&r.height>=44&&r.right<=innerWidth+1&&a.scrollWidth<=a.clientWidth+1})`), 'lid 390: six slots fit, each at least 56×44, labels not cut');
+  const slotsFit = `return [...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').every(a=>{const r=a.getBoundingClientRect();return r.width>=56&&r.height>=44&&r.right<=innerWidth+1&&a.scrollWidth<=a.clientWidth+1})`;
+  for (const w of [360, 390]) {
+    await B.size(w, 844); await sleep(300);
+    const lid = await bar(B);
+    check(JSON.stringify(lid) === JSON.stringify(['vandaag', 'liedjes', 'scene', 'agenda', 'overleg', 'meer']), `lid ${w}: Vandaag, Liedjes, Scene, Agenda, Overleg, Meer (the Scene holds the third slot)`, lid);
+    check(await B.ev(slotsFit), `lid ${w}: six slots fit, each at least 56×44, labels not cut`);
+    check(await B.until(`return !document.getElementById('here').hidden`), `lid ${w}: bandmates online, their faces in the top bar`);
+    const h = await head(B);
+    check(headOk(h), `lid ${w}: the top bar keeps mascot, band, faces and icons; the icons stand edge to edge at 44 px, the band name has the room, nothing spills`, h);
+    await shot(B, `head-lid-${w}`);
+  }
+  // The faces: one 44 px target that opens Nu in Akkoord.
+  await B.click('#here');
+  check(await B.until(`return document.querySelector('[role=menu] .ctxh')?.textContent==='Nu in Akkoord'&&document.querySelectorAll('[role=menu] .ctxi,[role=menu] [role=menuitem]').length>=2`), 'lid 390: tapping the faces opens Nu in Akkoord with each bandmate');
+  await B.ev(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await B.until(`return !document.querySelector('[role=menu]')`);
   const lidMenu = await menuItems(B);
-  check(JSON.stringify(lidMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Sessies', 'Scene', 'Band']), 'lid 390: Meer has only Opnames, Sessies, Scene and Band (no Setlijsten, Grepen, Planner, Oefenen or Ik)', lidMenu);
+  check(JSON.stringify(lidMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Oefenen', 'Opnames', 'Sessies', 'Band', 'Oefenen']) && lidMenu[4].startsWith('Oefenen in de balk zetten'), 'lid 390: Meer has Oefenen, Opnames, Sessies, Band and "Oefenen in de balk zetten" (no Scene, Setlijsten, Grepen, Planner or Ik)', lidMenu);
   await B.click('#railMore');
   check(await B.until(`return document.querySelector('[role=menu] .ctxh')?.textContent==='Terugluisteren'`), 'lid 390: Meer heads Opnames and Sessies with Terugluisteren');
   await B.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.trim().startsWith('Opnames')).click()`);
@@ -114,6 +145,16 @@ try {
   await B.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>0`);
   await B.ev(`document.querySelector('[role=menu] [role=menuitem]').click()`);
   check(await B.until(`return location.pathname.endsWith('/ik')&&document.getElementById('vIk').classList.contains('active')`), 'lid 390: the avatar’s name row opens Ik', await B.ev(path));
+  // One tap under Meer puts Oefenen in the bar (SC16); the choice is the account's.
+  await B.click('#railMore');
+  await B.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(b=>b.textContent.includes('in de balk zetten'))`);
+  await B.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.includes('Oefenen in de balk zetten')).click()`);
+  check(await B.until(`const a=[...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(a=>a.dataset.nav||'meer');return a.join()==='vandaag,liedjes,oefenen,agenda,overleg,meer'`), 'lid 390: Meer → "Oefenen in de balk zetten" swaps the third slot in one tap', await bar(B));
+  check(await B.until(`return (await (await fetch('/api/me/settings')).json()).settings?.bar3==='oefenen'`, 6000), 'lid: the choice is saved to the account (every device)', await settings(B));
+  const swapped = await menuItems(B);
+  check(swapped.some(m => m.startsWith('Scene in de balk zetten')) && swapped[0].startsWith('Opnames') && swapped.some(m => m.startsWith('Scene')), 'lid 390: now the Scene sits under Meer, with "Scene in de balk zetten"', swapped);
+  await B.go('/liedjes'); await B.until(`return document.getElementById('vSongs').classList.contains('active')`); await sleep(300);
+  check(JSON.stringify(await bar(B)) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']), 'lid 390: after a reload Oefenen is still in the bar', await bar(B));
   await B.click('nav.rail a[data-nav=oefenen]');
   await B.until(`return !!document.getElementById('prGrips')`);
   await B.click('#prGrips');
@@ -151,8 +192,29 @@ try {
   check(await V.until(`return document.querySelector('nav.rail a[data-nav=overleg]').classList.contains('tkunread')`, 9000) && !(await V.ev(`return document.getElementById('railMore').classList.contains('unread')`)), 'invaller 390: unread chat shows on Overleg in the bar, not on Meer');
   check(await V.until(`const b=document.getElementById('gigBadge');return !b.hidden&&b.textContent==='1'`, 9000), 'invaller 390: Agenda counts the rehearsal waiting for her answer');
   const invMenu = await menuItems(V);
-  check(JSON.stringify(invMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Sessies', 'Scene', 'Band']), 'invaller 390: Meer has Opnames, Sessies, Scene and Band', invMenu);
+  check(JSON.stringify(invMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Sessies', 'Scene', 'Band', 'Scene']) && invMenu[4].startsWith('Scene in de balk zetten'), 'invaller 390: Meer has Opnames, Sessies, Scene, Band and "Scene in de balk zetten"', invMenu);
   await shot(V, 'invaller-bar-390');
+  for (const w of [360, 390]) {
+    await V.size(w, 844); await sleep(300);
+    check(JSON.stringify(await bar(V)) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']) && await V.ev(slotsFit), `invaller ${w}: Oefenen in the third slot, six slots fit`, await bar(V));
+    const h = await head(V);
+    check(headOk(h) && h.here, `invaller ${w}: the top bar keeps everything, icons edge to edge at 44 px`, h);
+  }
+  // Ik → Instellingen: the Scene in the bar instead; the leerlijst count becomes a dot on Meer.
+  await V.go('/ik/instellingen#weergave');
+  check(await V.until(`return !!document.querySelector('[data-unfold="f-bar3"]')`), 'invaller: Ik → Instellingen → Weergave has "In de balk op je telefoon"');
+  await V.click('[data-unfold="f-bar3"]');
+  check(await V.until(`return document.querySelector('[data-set=bar3][data-v=oefenen]')?.classList.contains('on')`), 'invaller: Oefenen is chosen by default');
+  await V.click('[data-set=bar3][data-v=scene]');
+  check(await V.until(`const a=[...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(a=>a.dataset.nav||'meer');return a.join()==='vandaag,liedjes,scene,agenda,overleg,meer'`), 'invaller 390: Instellingen puts the Scene in the bar', await bar(V));
+  check(await V.until(`return document.getElementById('railMore').classList.contains('unread')`), 'invaller 390: with Oefenen under Meer, the leerlijst count is a dot on Meer');
+  const invSwap = await menuItems(V);
+  check(invSwap[0] === 'Oefenen 1' && invSwap.some(m => m.startsWith('Oefenen in de balk zetten')), 'invaller 390: Meer lists Oefenen with its count, and "Oefenen in de balk zetten"', invSwap);
+  await shot(V, 'invaller-scene-390');
+  await V.click('#railMore');
+  await V.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(b=>b.textContent.includes('Oefenen in de balk zetten'))`);
+  await V.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.includes('Oefenen in de balk zetten')).click()`);
+  check(await V.until(`return !document.getElementById('railMore').classList.contains('unread')&&getComputedStyle(document.querySelector('nav.rail a[data-nav=oefenen]')).display!=='none'`), 'invaller 390: back in one tap, the count on Oefenen again');
   await V.size(1440, 900); await sleep(200);
   check(await V.ev(`return getComputedStyle(document.getElementById('learnBadge')).display==='none'`), 'invaller 1440: the rail stays as it was (no new badge)');
 
@@ -163,6 +225,12 @@ try {
   await sleep(300);
   const fan = await bar(J);
   check(JSON.stringify(fan) === JSON.stringify(['vandaag', 'agenda', 'opnames', 'overleg', 'scene']), 'aanhang 390: Vandaag, Agenda, Opnames, Overleg, Scene, no Meer', fan);
+  for (const w of [360, 390]) {
+    await J.size(w, 844); await sleep(300);
+    check(JSON.stringify(await bar(J)) === JSON.stringify(fan), `aanhang ${w}: the same bar, untouched by the third slot`, await bar(J));
+    const h = await head(J);
+    check(headOk(h), `aanhang ${w}: the top bar keeps everything, icons edge to edge at 44 px`, h);
+  }
   check(await J.ev(`return document.getElementById('gigBadge').hidden`), 'aanhang 390: no count on Agenda (nothing there needs a fan)');
   check(await J.ev(`return document.documentElement.scrollWidth<=392`), 'aanhang 390: no sideways scroll');
   await shot(J, 'aanhang-bar-390');
@@ -173,5 +241,10 @@ try {
   check(!desk.includes('grepen') && ['vandaag', 'liedjes', 'setlijsten', 'oefenen', 'planner', 'sessies', 'opnames', 'overleg', 'scene', 'band', 'ik'].every(x => desk.includes(x)) && !desk.includes('meer') && !desk.includes('agenda'), 'lid 1440: the rail keeps every tab, no Meer, Agenda or Grepen (a tool of Oefenen)', desk);
   check(await B.until(`const b=document.getElementById('planBadge');return b.hidden`), 'lid 1440: no count on Agenda once Bram answered (changes by others never count)');
   await shot(B, 'rail-1440');
+  check(JSON.stringify(desk.filter(x => x === 'oefenen' || x === 'scene')) === JSON.stringify(['oefenen', 'scene']), 'lid 1440: the third-slot choice leaves the rail alone (Oefenen and Scene both there)', desk);
+  check(await B.ev(`return getComputedStyle(document.querySelector('#logo h1')).display!=='none'&&!!document.querySelector('#logo akkoord-mascot').offsetWidth`), 'lid 1440: the logo with its word mark, as before');
+  await B.go('/liedjes'); await B.until(`return document.getElementById('vSongs').classList.contains('active')`);
+  await B.ev(`const l=document.getElementById('logo');l.focus();l.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
+  check(await B.until(`return location.pathname.endsWith('/vandaag')`), 'lid 1440: the logo is a link the keyboard reaches: Enter opens Vandaag', await B.ev(path));
   finish();
 } catch (e) { finish(e) }

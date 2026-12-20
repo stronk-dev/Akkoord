@@ -26,6 +26,7 @@
 
 import { $, app, esc, on, api, clientId, here as path, bp, menu, nav, type CtxItem } from './core.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
+import { t } from './i18n.ts';
 import { spotOf, presenceLine, stateLine, goTarget, DOING_ORDER, deviceView, streamMode, retryDelay, type Spot, type TabState } from './presencepure.ts';
 
 export interface LiveEvent {
@@ -285,10 +286,11 @@ function drawPresence() {
   if (!el) return;
   const list = others();
   el.hidden = !list.length;
-  el.innerHTML = list.map(o => {
-    const tip = lineOf(o) + (o.same ? ' (op deze pagina)' : '');
-    return `<button type="button" class="hdot${o.same ? ' same' : ''}${o.state ? ' pr-' + o.state : ''}" data-member="${o.id}" data-tip="${esc(tip)}" aria-label="${esc(tip)}" aria-haspopup="menu">${avatar(o, 24)}</button>`;
-  }).join('');
+  // One button for the whole row (SC16): a 44 px target on a phone, the faces as they were; each face keeps its own tip.
+  const tips = list.map(o => lineOf(o) + (o.same ? ' (op deze pagina)' : ''));
+  el.setAttribute('aria-label', t('shell.hereLabel', { names: tips.join(', ') }));
+  el.innerHTML = list.map((o, i) =>
+    `<span class="hdot${o.same ? ' same' : ''}${o.state ? ' pr-' + o.state : ''}" data-member="${o.id}" data-tip="${esc(tips[i])}">${avatar(o, 24)}</span>`).join('');
 }
 
 /** The dots' popover: everyone with their line, and Ga erheen where this viewer may go. */
@@ -336,5 +338,5 @@ export function initLive() {
   document.addEventListener('resume', back);
   addEventListener('online', () => { fails = 0; if (role !== 'follower') sync(true) });
   $('here').hidden = true;
-  $('here').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('.hdot'); if (b) openHere(b) });
+  $('here').addEventListener('click', () => openHere($('here')));
 }

@@ -258,6 +258,8 @@
   "shell.noticesTip": "Benachrichtigungen: wer dich erwähnt, geantwortet oder etwas geteilt hat",
   "shell.noticesLabel": "Benachrichtigungen",
   "shell.whoTip": "Einstellungen, Problem melden, was ist neu",
+  "shell.logoLabel": "Akkoord: zu Heute",
+  "shell.hereLabel": "Jetzt in Akkoord: {names}",
   "shell.whoTipSignedOut": "Anmelden, Einstellungen, Konto wiederherstellen",
   "shell.whoMenu": "Ich: {name} (Menü)",
   "shell.whoMenuNews": "Ich: {name}, etwas Neues (Menü)",
@@ -285,6 +287,9 @@
   "rail.more": "Mehr",
   "rail.moreLabel": "Weitere Bereiche",
   "rail.terugluisteren": "Nachhören",
+  "rail.toBar": "{name} in die Leiste setzen",
+  "rail.toBarHint": "Statt {name}",
+  "rail.toBarDone": "{name} steht jetzt in der Leiste, {other} unter Mehr.",
 
   "places.page": "Seite",
 
@@ -405,6 +410,8 @@
   "set.amber": "Bernstein auf Schwarz",
   "set.redOnBlack": "Rot auf Schwarz",
   "set.stageLightHint": "Auf einer dunklen Bühne: Das Blatt leuchtet nicht auf. Auch mit dem Knopf Licht auf der Bühne.",
+  "set.bar3": "In der Leiste auf dem Handy",
+  "set.bar3Hint": "Das andere steht unter Mehr. Gilt auf allen deinen Geräten.",
   "set.theme": "Design",
   "set.light": "Hell",
   "set.dark": "Dunkel",

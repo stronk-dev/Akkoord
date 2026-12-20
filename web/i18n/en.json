@@ -258,6 +258,8 @@
   "shell.noticesTip": "Notifications: who mentioned you, replied or shared something",
   "shell.noticesLabel": "Notifications",
   "shell.whoTip": "Settings, report a problem, what's new",
+  "shell.logoLabel": "Akkoord: go to Today",
+  "shell.hereLabel": "In Akkoord now: {names}",
   "shell.whoTipSignedOut": "Sign in, settings, restore your account",
   "shell.whoMenu": "Me: {name} (menu)",
   "shell.whoMenuNews": "Me: {name}, something new (menu)",
@@ -285,6 +287,9 @@
   "rail.more": "More",
   "rail.moreLabel": "More sections",
   "rail.terugluisteren": "Listen back",
+  "rail.toBar": "Put {name} in the bar",
+  "rail.toBarHint": "Instead of {name}",
+  "rail.toBarDone": "{name} is now in the bar, {other} under More.",
 
   "places.page": "Page",
 
@@ -405,6 +410,8 @@
   "set.amber": "Amber on black",
   "set.redOnBlack": "Red on black",
   "set.stageLightHint": "On a dark stage: the sheet doesn't light up. Also with the Light button on stage.",
+  "set.bar3": "In your phone's bar",
+  "set.bar3Hint": "The other one is under More. Applies on all your devices.",
   "set.theme": "Theme",
   "set.light": "Light",
   "set.dark": "Dark",

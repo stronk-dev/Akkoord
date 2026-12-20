@@ -179,6 +179,7 @@ export interface Settings {
   spPlay: boolean; // whole Spotify songs through the member's own linked Spotify (Premium), DESIGN §7.0c
   spDevice: 'auto' | 'browser' | 'app'; // where they play: Automatisch, here in the browser (Web Playback SDK), or the member's Spotify app (Connect)
   lang: string; // interface language (i18n.ts): '' = from the browser, else nl, en, de, fr (xx: pseudo-locale, layout checks)
+  bar3: '' | 'scene' | 'oefenen'; // the phone bar's third slot (lid, invaller): '' = by role (bar3()), the other one sits under Meer
 }
 // Settings follow the account (prefs.ts syncs, prefsync.ts merges): defaults,
 // then the account's document (cached here), then this device's overrides for
@@ -186,7 +187,7 @@ export interface Settings {
 const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: this device's settings)
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
 export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, maxPages: 2, columns: 'auto',
-  paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', lang: '' };
+  paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', lang: '', bar3: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
 export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'embeds', 'ytHost', 'spDevice'];
 function loadAccount(): Doc {
@@ -277,6 +278,8 @@ function bandLost(slug: string) { lostHook(slug) }
 export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
 /** My tier in this tab's band ('lid' when signed out: nothing to hide then). */
 export const tier = (): Tier => app.me?.tier ?? 'lid';
+/** The phone bar's third slot for a lid or invaller: the account's choice, else Scene, and Oefenen for an invaller (their leerlijst is their daily work). */
+export const bar3 = (): 'scene' | 'oefenen' => settings.bar3 === 'scene' || settings.bar3 === 'oefenen' ? settings.bar3 : (tier() === 'invaller' ? 'oefenen' : 'scene');
 /** The rules of the one tier table (internal/server/tierrules.go; tiers.ts
  *  explains them): muziek and oefenruimte are an invaller's too; bandnaam,
  *  bandagenda and beheer are a lid's. */

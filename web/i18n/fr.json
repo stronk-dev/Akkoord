@@ -260,6 +260,8 @@
   "shell.noticesTip": "Notifications : qui t’a mentionné, t’a répondu ou a partagé quelque chose",
   "shell.noticesLabel": "Notifications",
   "shell.whoTip": "Réglages, signaler un problème, quoi de neuf",
+  "shell.logoLabel": "Akkoord : vers Aujourd’hui",
+  "shell.hereLabel": "Dans Akkoord maintenant : {names}",
   "shell.whoTipSignedOut": "Se connecter, réglages, récupérer le compte",
   "shell.whoMenu": "Moi : {name} (menu)",
   "shell.whoMenuNews": "Moi : {name}, du nouveau (menu)",
@@ -287,6 +289,9 @@
   "rail.more": "Plus",
   "rail.moreLabel": "Autres rubriques",
   "rail.terugluisteren": "Réécouter",
+  "rail.toBar": "Mettre {name} dans la barre",
+  "rail.toBarHint": "À la place de {name}",
+  "rail.toBarDone": "{name} est maintenant dans la barre, {other} sous Plus.",
 
   "places.page": "Page",
 
@@ -414,6 +419,8 @@
   "set.amber": "Ambre sur noir",
   "set.redOnBlack": "Rouge sur noir",
   "set.stageLightHint": "Sur une scène sombre : la feuille ne s’allume pas. Aussi avec le bouton Lumière sur scène.",
+  "set.bar3": "Dans la barre du téléphone",
+  "set.bar3Hint": "L’autre est sous Plus. Vaut pour tous tes appareils.",
   "set.theme": "Thème",
   "set.light": "Clair",
   "set.dark": "Sombre",

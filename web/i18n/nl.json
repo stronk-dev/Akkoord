@@ -258,6 +258,8 @@
   "shell.noticesTip": "Meldingen: wie je noemde, antwoordde of iets deelde",
   "shell.noticesLabel": "Meldingen",
   "shell.whoTip": "Instellingen, probleem melden, wat is nieuw",
+  "shell.logoLabel": "Akkoord: naar Vandaag",
+  "shell.hereLabel": "Nu in Akkoord: {names}",
   "shell.whoTipSignedOut": "Inloggen, instellingen, account herstellen",
   "shell.whoMenu": "Ik: {name} (menu)",
   "shell.whoMenuNews": "Ik: {name}, iets nieuws (menu)",
@@ -285,6 +287,9 @@
   "rail.more": "Meer",
   "rail.moreLabel": "Meer onderdelen",
   "rail.terugluisteren": "Terugluisteren",
+  "rail.toBar": "{name} in de balk zetten",
+  "rail.toBarHint": "In plaats van {name}",
+  "rail.toBarDone": "{name} staat nu in de balk, {other} onder Meer.",
 
   "places.page": "Pagina",
 
@@ -405,6 +410,8 @@
   "set.amber": "Amber op zwart",
   "set.redOnBlack": "Rood op zwart",
   "set.stageLightHint": "Op een donker podium: het blad licht niet op. Ook met de knop Licht op het podium.",
+  "set.bar3": "In de balk op je telefoon",
+  "set.bar3Hint": "Het andere staat onder Meer. Geldt op al je apparaten.",
   "set.theme": "Thema",
   "set.light": "Licht",
   "set.dark": "Donker",

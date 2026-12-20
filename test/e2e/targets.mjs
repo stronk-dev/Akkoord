@@ -2,6 +2,9 @@
 //   - at 390×844 with touch emulation (pointer:coarse, hover:none), walk the
 //     main phone pages of the demo band as a lid: Vandaag, Liedjes, a song,
 //     Oefenen, Agenda, Overleg, Opnames, a take, Band and Ik;
+//   - the top bar is measured as well (SC16): the logo (a link to Vandaag,
+//     a div with role=link) and the faces of who is here, one button; the
+//     demo's three bandmates stay signed in so the faces show on every page;
 //   - every visible button, link, summary, select, tab and checkbox must own
 //     a 44×44 square that takes its taps: either its own box is that big, or
 //     a hit-area expansion (padding, ::before/::after, a wrapping label)
@@ -35,7 +38,7 @@ const ALLOW = [
 
 const MEASURE = `
   const ALLOW = ${JSON.stringify(ALLOW.map(a => a[0]))};
-  const SEL = 'button,a[href],summary,select,[role=button],[role=tab],[role=menuitem],input[type=checkbox],input[type=radio]';
+  const SEL = 'button,a[href],summary,select,[role=button],[role=tab],[role=menuitem],input[type=checkbox],input[type=radio],#logo';
   document.getElementById('tip')?.setAttribute('hidden','');
   const label = el => (el.getAttribute('aria-label') || el.textContent || el.title || el.id || el.name || el.localName).replace(/\\s+/g,' ').trim().slice(0,40);
   const path = el => { const p=[]; for(let e=el;e&&e!==document.body&&p.length<4;e=e.parentElement){ p.unshift(e.id?'#'+e.id:e.localName+(e.classList[0]?'.'+e.classList[0]:'')); if(e.id)break } return p.join('>') };
@@ -93,7 +96,7 @@ const MEASURE = `
 
 async function run() {
   const p = await page(base);
-  const { song } = await seedDemo(p, base, invite, bin, db);
+  const { song } = await seedDemo(p, base, invite, bin, db, { keep: true }); // the bandmates stay online: the faces in the top bar are measured too
   const take = (await p.ev(`return (await (await fetch('/api/recordings')).json())`)).find(r => r.take && r.song === song)?.id;
   check(take, 'setup: a published take of the song', take);
   await p.size(390, 844);
@@ -118,6 +121,9 @@ async function run() {
     await sleep(500);
     const rows = await p.ev(MEASURE);
     all[name] = rows;
+    // The top bar's own targets are in the walk (SC16): the logo, and the faces once a bandmate is here.
+    const top = rows.filter(r => /^#(logo|here)$/.test(r.path));
+    check(top.some(r => r.path === '#logo') && top.some(r => r.path === '#here'), `${name}: the logo and the faces of who is here are measured`, top);
     const bad = rows.filter(r => !r.ok && !r.allowed);
     // One line per control that is too small, so a long list stays readable.
     for (const r of bad) check(false, `${name}: ${r.path} “${r.label}” ${r.w}×${r.h}, at most ${r.side}×${r.side} its own (next to ${r.lost.join(', ')})`);

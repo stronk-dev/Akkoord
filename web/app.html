@@ -84,11 +84,12 @@ akkoord-mascot{display:inline-block;width:64px}
 #stageMascot{width:30px}
 #who{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;line-height:1.2;font-size:13px;color:#cbbdb0}
 #net:not([hidden])+#who{margin-left:0}
-#here{margin-left:auto;display:flex;gap:4px;margin-right:6px;height:28px;align-items:center;flex:none}
+#here{margin-left:auto;display:flex;gap:4px;margin-right:6px;height:28px;align-items:center;flex:none;background:none;border:0;padding:0;border-radius:22px;color:inherit;min-height:0}
+#here:hover,#here[aria-expanded=true]{background:#ffffff18}
 #here[hidden]{display:none}
 #here:not([hidden])~:is(#who,#srchBtn,#admBtn,#noticeBtn),#net:not([hidden])~#here{margin-left:0}
 #here .hdot{display:inline-flex;border-radius:50%;border:2px solid transparent;background:none;padding:0;min-height:0;cursor:pointer}
-#here .hdot:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#logo:focus-visible{outline:2px solid #a9b9ff;outline-offset:2px;border-radius:10px}
 #here .hdot.same{border-color:var(--acc)}
 #here .hdot.pr-away,.hstate.pr-away{opacity:.6}
 #here .hdot.pr-left,.hstate.pr-left{opacity:.45;filter:grayscale(1)}
@@ -111,6 +112,21 @@ akkoord-mascot{display:inline-block;width:64px}
   .top #here{margin-right:0}
   .top:has(#admBtn:not([hidden])) #who{flex:none}
 }
+/* The top bar on a phone (SC16): everything stays, mascot included. The icons right of Samen stand edge to edge,
+   each its own 44 px square (the glyphs keep their breathing room inside it), and the room that frees up goes to
+   the band name. The logo (a link to Vandaag) and the faces of who is here are one 44 px target each. */
+@media(max-width:700px){
+  body>.top{gap:0}
+  body>.top>:is(#logo,#bandBtn,#net){margin-right:5px}
+  body>.top #logo+#bandBtn{margin-left:0}
+  body>.top #samenGroup{margin-right:4px}
+  body>.top :is(#here,#admBtn,#srchBtn,#noticeBtn){margin-right:0;flex:none}
+  body>.top #who{flex:none}
+  body>.top #bandBtn{max-width:none;min-width:0}
+  body>.top #logo{min-width:44px;min-height:44px;justify-content:center}
+  body>.top #here{min-width:44px;min-height:44px;justify-content:center}
+}
+@media(max-width:380px){body>.top>:is(#logo,#bandBtn,#net){margin-right:3px}}
 #whoBtn{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;padding:2px 2px 2px 8px;min-height:0;border-radius:22px;font-weight:400;line-height:1.2}
 #whoBtn:hover,#whoBtn[aria-expanded=true]{background:#ffffff18}
 .whoav{position:relative;display:inline-flex;flex:none}
@@ -1663,8 +1679,9 @@ body[data-tier=geen][data-home] nav.rail a[data-nav=scene]{display:flex}
 body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=vandaag]{display:flex}
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
 /* The bottom bar on a phone (U85, UX §3), arranged around the band's loop.
-   lid and invaller: Vandaag, Liedjes, Oefenen, Agenda (Komend, Maand and Setlijsten), Overleg, then Meer
-   (Opnames, Sessies, Scene, Band). aanhang: Vandaag, Agenda, Opnames, Overleg, Scene, without Meer.
+   lid and invaller: Vandaag, Liedjes, Scene or Oefenen (body[data-bar3], the account's choice, SC16), Agenda
+   (Komend, Maand and Setlijsten), Overleg, then Meer (Opnames, Sessies, the other of Scene and Oefenen, Band).
+   aanhang: Vandaag, Agenda, Opnames, Overleg, Scene, without Meer.
    Ik is the avatar; Grepen is reached from the song and Oefenen. The desktop rail keeps every tab. */
 @media(max-width:700px){
   body:is([data-tier=lid],[data-tier=invaller],[data-tier=aanhang]) nav.rail a:is([data-nav=setlijsten],[data-nav=planner],[data-nav=oefenen],[data-nav=sessies],[data-nav=opnames],[data-nav=overleg],[data-nav=scene],[data-nav=bemiddeling],[data-nav=band],[data-nav=ik]){display:none}
@@ -1674,6 +1691,9 @@ body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{displa
   body[data-tier=aanhang] nav.rail [data-nav=agenda]{order:1}body[data-tier=aanhang] nav.rail [data-nav=opnames]{order:2}body[data-tier=aanhang] nav.rail [data-nav=overleg]{order:3}body[data-tier=aanhang] nav.rail [data-nav=scene]{order:4}
   body[data-tier=aanhang] #railMore{display:none}
   nav.rail a[data-nav=oefenen]{position:relative}
+  /* The third slot holds the Scene (by default for a lid; Oefenen for an invaller): Oefenen goes under Meer. */
+  body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=oefenen]{display:none}
+  body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=scene]{display:flex}
 }
 /* Agenda (U85): Komend, Maand and Setlijsten as one place; the strip shows on a phone, and on /agenda. */
 .agseg{display:none;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin:0 0 10px}
@@ -1834,7 +1854,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
   .top:has(#samen:not([hidden])) #bandBtn .ic{display:none}
   #stageNav #samenGroup button{max-width:35vw}
 }
-@media(max-width:365px){.top:has(#samen:not([hidden])) #logo{display:none}}
+@media(max-width:365px){.top:has(#samen:not([hidden])):has(#admBtn:not([hidden])) #logo{display:none}} /* the mascot stays; only next to Samen and Beheer at the narrowest is there no room */
 @media print{#samenGroup{display:none}}
 </style>
 <style id="pagecss"></style>
@@ -1958,7 +1978,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="akRed" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter><filter id="akAmber" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  .18 .35 .07 0 0  0 0 0 0 0  0 0 0 1 0"/></filter></svg>
-<header class="top"><div id="logo" title="Akkoord!"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is." data-i18n="shell.offline" data-i18n-tip="shell.offlineTip">Offline</span><div id="samenGroup" role="group" aria-label="Samen"><button id="samenResume" hidden>Weer volgen</button><button id="samen" aria-haspopup="menu" hidden>Samen</button></div><div id="here" hidden></div><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde" data-i18n-tip="shell.noticesTip" data-i18n-label="shell.noticesLabel"></button><div id="who"></div></header>
+<header class="top"><div id="logo" title="Akkoord!" role="link" tabindex="0" aria-label="Akkoord: naar Vandaag" data-i18n-label="shell.logoLabel"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is." data-i18n="shell.offline" data-i18n-tip="shell.offlineTip">Offline</span><div id="samenGroup" role="group" aria-label="Samen"><button id="samenResume" hidden>Weer volgen</button><button id="samen" aria-haspopup="menu" hidden>Samen</button></div><button type="button" id="here" hidden aria-haspopup="menu" aria-label="Nu in Akkoord"></button><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde" data-i18n-tip="shell.noticesTip" data-i18n-label="shell.noticesLabel"></button><div id="who"></div></header>
 <div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name"><label id="inbAge" class="inbage" hidden><input type="checkbox" id="inbAgeBox"><span id="inbAgeT">Ik ben 16 jaar of ouder</span> <a id="inbAgeLink" href="/afspraken" target="_blank" rel="noopener">Onze afspraken</a></label><span class="row" id="inbA"></span></div></div>
 
 <nav class="rail" aria-label="Hoofdmenu" data-i18n-label="rail.main">
