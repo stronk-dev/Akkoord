@@ -2104,8 +2104,11 @@ P-256, HKDF-SHA-256, AES-128-GCM, ECDSA P-256). Migration `0050_push.sql`.
 **The setting.** Ik → Instellingen → *Meldingen op dit apparaat*: off by
 default, per device (`localStorage['akkoord.notify']` = `{on, kinds}`, never
 the account). Turning it on calls `Notification.requestPermission()` on that
-tap only. Four kinds, all on once switched on: *talk* (a mention or a reply;
-no direct-message notices: only @mentions, band leader's decision 16 Dec 2026), *requests* (a tier approval, someone wanting to come to
+tap only. Four kinds, all on once switched on: *talk* (*Berichten aan jou*:
+a mention or a reply in a band conversation, and every message in a Gesprek,
+the one-on-one of §10.10; band leader's decision 20 Dec 2026, "Altijd
+melden": a private message between two people always notifies, where a
+band channel notifies only by @mention as decided 16 Dec 2026), *requests* (a tier approval, someone wanting to come to
 your jam; later the invaller requests and availability questions of
 docs/SOCIAL.md §8), *events* (a planned optie/bevestigd gig or rehearsal of
 the band moved or cancelled, a scene event you answered moved or
@@ -2126,6 +2129,18 @@ Dutch line ("Anna noemde je in Algemeen"), the in-app path with
 `/b/{band}`. Never lyrics, never message text, never an excerpt; an
 expense's description is the one user-written word in it. `GET /api/notices`
 carries each notice's `alert`, so the open tab says the same as a push.
+
+**A Gesprek is always told, once per burst** (K50, `store.addDirectNotice`).
+Every message in a one-on-one makes a `dm` notice for the other person in
+their account's bell (unless they muted that Gesprek or blocked the writer).
+While that notice is unread, a message within 10 minutes of the previous one
+folds into it: it keeps its id (push and e-mail go by id, so they do not
+tell it again), points at the newest message and counts them. After a longer
+pause the unread notice is replaced by a new one with the running count, so
+it is told again; reading the Gesprek reads it. The alert is the other's band
+as the title, "Noor stuurde je 3 berichten" and the path, never the text.
+The same Gesprek gives a row in Vandaag → *Voor jou* ("Gesprek met Noor ·
+De Wolven · 3 nieuw") for everyone, with or without a band.
 
 **While a page is open** (even hidden): the live channel's `notices` ping
 makes the page read the bell and show a local notification
@@ -2296,7 +2311,7 @@ e2e `prikbord.mjs`.
 
 A match for a permanent member can lead to a normal Invaller invite. A lid explicitly creates and privately shares the bearer link. Matching confers no band access. Membership remains in effect until changed, even after the invite expires. When dropping second approval, the decision lists pending joins and promotions that will be granted immediately.
 
-### 10.10 Gesprekken: 1-on-1s across bands (built Dec 2026)
+### 10.10 Gesprekken: 1-on-1s across bands and between bandmates (built Dec 2026)
 
 Band leader's decision (16 Dec 2026, "Person picks"): when two people of
 different bands get in touch after a match (an accepted contact request, a
@@ -2333,9 +2348,18 @@ deleted.
 - **Side list:** Overleg → *Gesprekken* (`GET /api/gesprekken`), "Naam ·
   Band" of the other, newest first, an unread dot (`counts.directs`), also
   for aanhang members who have one. Rename, archive and delete: 403.
-- **Notices:** the opening message is a `dm` notice (push: `talk`, "stuurde
-  je een bericht"); after that, as in every channel, @mentions and replies.
-  Live updates go to both accounts.
+- **Notices:** every message is told to the other as a `dm` notice (push and
+  e-mail: `talk`, "Noor stuurde je een bericht"), one per burst (§10.8, band
+  leader's decision 20 Dec 2026). Vandaag → *Voor jou* has a row per Gesprek
+  with unread messages, also for band members. Live updates go to both accounts.
+- **Between bandmates (K50):** *Bericht* on a member's card in Band → Leden
+  (and its long-press menu), and by a face in *Wie leest mee* of a channel,
+  opens or resumes the Gesprek with that bandmate (`POST
+  /api/members/{id}/gesprek` → `{conv}`): no channel, no name, no form. Only
+  between lids and invallers of the open band (403 otherwise, 404 for someone
+  of another band, 409 when you blocked them). It opens without a message;
+  the other sees it once something is written (`Directs` hides an empty one
+  from the one who did not open it). A private channel stays for a group.
 - **Text only:** no cards (400), so never a song, lyrics or recording; a
   share link pasted as text is the way to show a song (and a link needs
   the account off probation, as in spaces). No `at`/`end`.
@@ -2354,8 +2378,8 @@ deleted.
   in their Gesprekken and closes them for the other ("gebruikt Akkoord niet
   meer", 409 on posting).
 
-Tests: Go `TestGesprekPrivacyAndLife`, `TestGesprekFromPrikbordAndSamen`;
-e2e `gesprek.mjs` (and the chooser in `trust.mjs`, `prikbord.mjs`,
+Tests: Go `TestGesprekPrivacyAndLife`, `TestGesprekFromPrikbordAndSamen`,
+`TestBerichtBandmate`, `TestBerichtPushBurst`; e2e `gesprek.mjs` (and the chooser in `trust.mjs`, `prikbord.mjs`,
 `samenspelen.mjs`).
 
 ### 10.11 Invaller zoeken, the invallerlijst and the jam-oproep (built Dec 2026; SOCIAL §8.3, §8.7)

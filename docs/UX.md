@@ -135,7 +135,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 1. Kletsen | The band channel, the Aanhang channel, channels per topic. | Overleg → Kanalen (*Algemeen*, *Aanhang*); Vandaag → *Kanaal* tile |
 | 2. Bespreken | A topic on a song, set or rehearsal; a proposal (add or drop a song, a part) with a deadline; vote, apply. | Overleg → *Onderwerpen en voorstellen*; the song's Overleg; Vandaag → *Te doen* |
 | 3. Bijblijven | Notices, what changed, who wrote to me. | The bell (Meldingen); Vandaag → *Wat heb ik gemist?*; Overleg → Inbox |
-| 4. Eén op één | A Gesprek with a musician in any band, after a contact request. | Overleg → Inbox (Gesprekken) |
+| 4. Eén op één | A Gesprek with a bandmate (*Bericht* on their card or face) or with a musician in another band, after a contact request; every message is told (bell, push, e-mail per your settings). | Band → Leden → card → *Bericht*; Overleg → Inbox (Gesprekken); Vandaag → *Voor jou* |
 | 5. Tussen bands | A space with a connected band; a plein by region, genre or topic. | Overleg → Ruimtes, Overleg → Pleinen |
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
@@ -5583,6 +5583,17 @@ landing page:
   *Blokkeren*. No rename, archive, *Wie leest mee* or *Delen…*. Messages
   work as everywhere (reply, react, @, edit, Melden). When the other
   deleted their account: "Deze persoon gebruikt Akkoord niet meer".
+- **Bericht to a bandmate (K50, 20 Dec 2026).** Moment: Noor, at home,
+  wants to ask Bram alone "kun je op 14 maart?"; Bram is on the bus with
+  his phone. Noor: Band → Leden → Bram's row → *Bericht* (4 taps at 390 and
+  1440; also by a face in *Wie leest mee*, and in the row's long-press
+  menu). The Gesprek opens with the composer, no channel, no name. Bram:
+  his bell (and push or e-mail when he chose *Berichten aan jou*) says
+  "Noor stuurde je een bericht", title *De Wolven*, never the text; a burst
+  of messages is one notice ("3 berichten"). The push opens the Gesprek
+  at the message (1 tap; from the bell 2); Vandaag → *Voor jou* has "Gesprek met Noor ·
+  De Wolven · 1 nieuw" until he reads it. *Nieuw kanaal → Alleen wie ik
+  kies* points to *Bericht* for one person.
 
 ## 4x. Invaller zoeken, invallerlijst, jam-oproep (built 16 Dec 2026; DESIGN §10.11)
 

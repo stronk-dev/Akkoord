@@ -49,6 +49,7 @@ import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 import { closePane } from './bandclose.ts';
+import { messageBandmate } from './gesprek.ts';
 import { overviewTiles, readyTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
 import { tile, tiles, style as tileStyle } from './tiles.ts';
 
@@ -685,6 +686,8 @@ let cardOf = 0; // the member whose card is open
 function memberActions(m: Member): CtxItem[] {
   const me = m.id === app.me?.id, lid = tier() === 'lid';
   const out: CtxItem[] = me ? [{ label: 'Mijn profiel en rollen bewerken', icon: 'pencil', run: () => nav('/ik/profiel') }] : [];
+  // Bericht (K50): a one-on-one with a bandmate, between lids and invallers.
+  if (!me && full() && !m.memoriam && (m.tier ?? 'lid') !== 'wacht' && (m.tier === 'lid' || m.tier === 'invaller' || !m.tier)) out.push({ label: 'Bericht', icon: 'chat', hint: 'Een gesprek met jullie twee; niemand anders leest mee', run: () => void messageBandmate(m.id) });
   out.push(...memberLineupItems(m));
   if (!me && lid && m.tier !== 'wacht') out.push({ label: 'Lid terugkoppelen…', icon: 'key', hint: 'Toegang kwijt? Na 72 uur gaat de plek naar een nieuw account', run: () => {
     if (tab !== 'leden') nav('/band/leden');
