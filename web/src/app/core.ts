@@ -13,8 +13,6 @@ export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht' | 'oud-lid' | 'geen'
 export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[]; usual?: string[];
   account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier;
-  /** The rules of the server's tier table (internal/server/tierrules.go) this member has: may(). */
-  may?: TierRule[];
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */
   home?: boolean;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
@@ -178,6 +176,8 @@ export interface Settings {
   ytHost: 'nocookie' | 'youtube'; // where the YouTube player loads from: youtube-nocookie.com, or youtube.com (recognises Premium)
   spPlay: boolean; // whole Spotify songs through the member's own linked Spotify (Premium), DESIGN §7.0c
   spDevice: 'auto' | 'browser' | 'app'; // where they play: Automatisch, here in the browser (Web Playback SDK), or the member's Spotify app (Connect)
+  penDraw: boolean; // a stylus draws on the sheet without choosing Tekenen, Podium too (ink.ts, P58); off: it taps and scrolls like a finger
+  penTaps: boolean; // a two-finger tap on the sheet takes back the last stroke, three fingers put it back
   lang: string; // interface language (i18n.ts): '' = from the browser, else nl, en, de, fr (xx: pseudo-locale, layout checks)
 }
 // Settings follow the account (prefs.ts syncs, prefsync.ts merges): defaults,
@@ -186,9 +186,9 @@ export interface Settings {
 const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: this device's settings)
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
 export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, maxPages: 2, columns: 'auto',
-  paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', lang: '' };
+  paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
-export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'embeds', 'ytHost', 'spDevice'];
+export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'embeds', 'ytHost', 'spDevice', 'penDraw', 'penTaps'];
 function loadAccount(): Doc {
   const d: Doc = {};
   const old = load<any>('akkoordkaart.v1', null)?.view; // the original app's view settings
@@ -277,19 +277,6 @@ function bandLost(slug: string) { lostHook(slug) }
 export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
 /** My tier in this tab's band ('lid' when signed out: nothing to hide then). */
 export const tier = (): Tier => app.me?.tier ?? 'lid';
-/** The rules of the one tier table (internal/server/tierrules.go; tiers.ts
- *  explains them): muziek and oefenruimte are an invaller's too; bandnaam,
- *  bandagenda and beheer are a lid's. */
-export type TierRule = 'muziek' | 'oefenruimte' | 'bandnaam' | 'bandagenda' | 'beheer';
-/** May I do this in this tab's band? From /api/me "may", the server's own
- *  table, so a control shows exactly when its endpoint would say yes. Signed
- *  out: yes (nothing to hide then, as tier()); an older cached me without the
- *  list: a lid has every rule, anyone else only muziek when full(). */
-export const may = (rule: TierRule): boolean => {
-  if (!app.me) return true;
-  if (app.me.may) return app.me.may.includes(rule);
-  return tier() === 'lid' || (rule === 'muziek' && full());
-};
 /** Lid or invaller: sees the band's songs, setlists, rehearsals and practice. The server enforces it; this only keeps the UI from asking. */
 export const full = () => tier() === 'lid' || tier() === 'invaller';
 /** The home without a band only (UX §4q3): an oud-lid, or someone in no band who was ever let in. */
@@ -297,7 +284,7 @@ export const homeOnly = () => tier() === 'oud-lid' || (tier() === 'geen' && !!ap
 export const TIER_NAME: Record<Tier, string> = { lid: 'Lid', invaller: 'Invaller', aanhang: 'Aanhang', wacht: 'Wacht op goedkeuring', 'oud-lid': 'Oud-lid', geen: 'Geen band' };
 export const TIER_HINT: Record<Tier, string> = {
   lid: 'Volwaardig lid: ziet en doet alles, ook uitnodigen en goedkeuren.',
-  invaller: 'Speelt mee: teksten, setlijsten, agenda, oefenen en opnames, en boekt de oefenruimte. Geen bandbeheer: niet de bandnaam, de agenda-link van de band of de kanalen “Alleen leden”.',
+  invaller: 'Speelt mee: teksten, setlijsten, planner, oefenen en opnames. Niet de kanalen “Alleen leden”.',
   aanhang: 'Partners, crew, fans: het kanaal Aanhang, optredens met de titels van de setlijst en opnames die voor aanhang zijn gemarkeerd. Nooit teksten.',
   wacht: 'Nog niet binnen: een tweede lid moet het goedkeuren.',
   geen: 'In geen band: alleen Ik (account, instellingen, gegevens).',

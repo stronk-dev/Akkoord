@@ -1,79 +1,12 @@
 [
   {
-    "id": "2026-12-20-account-terug",
+    "id": "2026-12-20-pen-meteen",
     "date": "2026-12-20",
-    "title": "Je account terugkrijgen als je telefoon kwijt is",
+    "title": "Je pen schrijft meteen op het blad",
     "items": [
-      "Net bij een band? Akkoord vraagt meteen hoe je erin komt als je telefoon kwijt is: met een passkey die meegaat naar je nieuwe telefoon, je e-mailadres of je herstelcode. De avond voor je eerste optreden herinnert Akkoord je eraan.",
-      "Opnieuw binnengekomen met een nieuwe uitnodiging? Kies Ik had al een account en log in op je oude account: alles van beide blijft. Een band zet alleen je plek in die band over; je andere bands vraag je zelf terug bij Band.",
-      "Lukt niets meer? De beheerder kan een terugzetcode maken. Na 72 uur krijg je je account terug, tenzij je oude account het met een passkey, wachtwoord of herstelcode stopt."
-    ]
-  },
-  {
-    "id": "2026-12-20-mededeling",
-    "date": "2026-12-20",
-    "title": "Een mededeling voor de hele band",
-    "items": [
-      "Moet iedereen het nu weten, zoals \"repetitie gaat niet door\"? Tik in een kanaal boven het tekstvak op Mededeling, typ je bericht en verstuur het. Iedereen in dat kanaal krijgt een melding, ook wie het kanaal stil heeft gezet. Je kunt er één per dag sturen.",
-      "Wordt een kanaal je te druk? Tik bovenaan het kanaal op het belletje en kies Stil. Bij Ik, Instellingen, Meldingen zet je een hele band stil. Noemt iemand je of antwoordt iemand je, dan hoor je dat nog wel, net als in een chat-app. Wil je helemaal rust, kies dan ook Ook vermeldingen stil. Mededelingen en gesprekken met z'n tweeën komen altijd door."
-    ]
-  },
-  {
-    "id": "2026-12-20-eigen-gage-invaller",
-    "date": "2026-12-20",
-    "title": "Je eigen gage op de afsprakenkaart, en wat een invaller mag",
-    "items": [
-      "Op de afsprakenkaart van een avond ziet je band alleen zijn eigen gage. De organisator en de bemiddelaar zien alle bedragen. Bovenaan staat wanneer de kaart voor het laatst is gewijzigd.",
-      "Een invaller kan nu zelf de gedeelde oefenruimte boeken, vanaf de repetitie met Oefenruimte boeken. Huur en delen blijven bij de leden.",
-      "Een invaller ziet geen knoppen meer die toch niet werken, zoals de bandnaam wijzigen of de agenda-link van de band."
-    ]
-  },
-  {
-    "id": "2026-12-20-accounts-koppelen",
-    "date": "2026-12-20",
-    "title": "Accounts koppelen houdt alles",
-    "items": [
-      "Koppel je twee accounts van jezelf, dan blijft alles van allebei: je Muzikantkaart, eigen opnames, prikbordberichten, gesprekken, e-mailadres en Spotify-koppeling."
-    ]
-  },
-  {
-    "id": "2026-12-20-invaller-datum",
-    "date": "2026-12-20",
-    "title": "Een invaller voor één datum",
-    "items": [
-      "Kan iemand niet? Tik bij de open partij op Iemand uitnodigen: de link geldt voor die datum, tot en met de dag erna.",
-      "Wie zo meedoet staat meteen op die partij en krijgt de setlijst van die avond als leerlijst. De bezetting per liedje volgt die avond.",
-      "Speel jij die partij ook? Tik op Ik neem over."
-    ]
-  },
-  {
-    "id": "2026-12-20-bezetting",
-    "date": "2026-12-20",
-    "title": "Eén bezetting: wie speelt welke partij",
-    "items": [
-      "Bij Band → Leden staat de vaste bezetting: per partij wie die normaal speelt. Elke repetitie en elk optreden volgt die.",
-      "Zegt iemand kan niet, dan staat zijn partij open. Compleet betekent nu: elke partij van die avond heeft iemand die kan.",
-      "Pas de bezetting aan voor één datum: laat de drums weg voor een akoestische set, of zet een invaller van de band op bas."
-    ]
-  },
-  {
-    "id": "2026-12-20-afspraakpagina",
-    "date": "2026-12-20",
-    "title": "Elke repetitie en elk optreden heeft één pagina",
-    "items": [
-      "Tik in de Agenda op Afspraak openen, of op Straks bij Vandaag: je ziet Kom je? en wie er komt, de setlijst en bij een optreden het draaiboek, op één pagina.",
-      "Het programma van een repetitie en wat we nodig hebben staan daar ook, niet meer alleen bij Opnames.",
-      "De pagina kiest zelf Vóór, De dag of Erna. Erna zie je de opnames van die avond, wat er nog af moet en het overleg."
-    ]
-  },
-  {
-    "id": "2026-12-20-aanvraag-agenda",
-    "date": "2026-12-20",
-    "title": "Een aanvraag wacht tot iemand beslist, en de Planner heet Agenda",
-    "items": [
-      "Vraag je via een uitnodigingslink of je erbij mag, dan blijft dat staan tot een lid beslist of jij het intrekt, ook na een nacht. Open je Akkoord weer, dan zie je dat je aanvraag wacht. De leden krijgen na een dag één herinnering.",
-      "Een andere band ziet alleen dat je bezet bent, niet bij welke band. Per band kun je dat wel laten zien bij Ik → Instellingen → Privacy.",
-      "Alleen openbare optredens kunnen in een plein. Is een optreden nog niet openbaar, dan staat erbij waarom, met Openbaar maken. En de Planner heet nu overal Agenda."
+      "Met een stylus (Apple Pencil, S Pen, Surface-pen) schrijf je meteen op het blad, ook op Podium, zonder eerst Tekenen te kiezen. Even tikken blijft tikken, je vinger scrolt en bladert.",
+      "Naast de punt van je pen komt een klein palet met kleuren, markeerstift, gum en ongedaan maken. Hou je de pen even stil boven het blad, dan komt het bij de punt.",
+      "Tik met twee vingers om je laatste streep weg te halen, met drie om hem terug te zetten. De gum haalt met één tik één streep weg; tik twee keer en hij blijft aan."
     ]
   },
   {
@@ -102,7 +35,7 @@
     "title": "Een liedje voorstellen, eerst luisteren, en Niet meer",
     "items": [
       "Hoor je een liedje dat jullie zouden kunnen spelen? Bij Liedjes onder + Liedje kies je Voorstellen aan de band: alleen een titel is genoeg, een link mag erbij. Delen vanuit een andere app of zoeken op de titel kan ook.",
-      "Een voorstel is meteen een liedje met de status Suggestie. Bij het liedje luister je eerst en reageer je daarna met Ja, Nee of Maakt niet uit; het gesprek staat er ook. Stond het liedje al bij Liedjes, dan staan de stemmen en het gesprek nu bij dat liedje en is het lege dubbele liedje weg.",
+      "Een voorstel is meteen een liedje met de status Suggestie. Bij het liedje luister je eerst en reageer je daarna met Ja, Nee of Maakt niet uit; het gesprek staat er ook.",
       "Spelen jullie een liedje niet meer, zet het dan op Niet meer. Het blijft bij Liedjes, maar komt niet meer voor bij setlijsten en oefenen. Terugzetten kan met een tik."
     ]
   },

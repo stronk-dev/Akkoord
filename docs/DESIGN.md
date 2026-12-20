@@ -137,7 +137,7 @@ The vocabulary in `internal/invite/words_nl.txt` is public. Each word is picked 
 | `/s/kaas-38-funk-91-sok` | Until revoked or deleted | Read the current collection and import a copy |
 | `/s/vos-12-jazz-77-pan` (song) | Until revoked, expiry or song deleted | Read the song's current scat version (no lyrics) |
 
-Signed out, every page shows an **Inloggen** card with one Code field that accepts a device code, an invitation code or a pasted link (docs/BANDS.md §15). Device codes use eight symbols from a 29-symbol alphabet without lookalikes (≈38.9 bits), any case, dashes and spaces ignored. Band → Bandinstellingen (or the signed-out Band page) also accepts a link or a code with spaces. Members approve join requests under Band → Leden; a member approves a device that shows a pairing code under Ik → Account → Apparaat koppelen. Before approving, compare the four digits shown on both devices with the person requesting access. The applicant's browser retains a separate 256-bit ticket in local storage, never in a URL; a signed-in request is also bound to the account that asked, so the ticket is useless on any other device or account. **A join request made with a band invite stays until a lid approves or declines it or the requester withdraws it** (band leader's decision, 20 Dec 2026; migration `0135_join_waits`: `join_requests.expires_at` 0, `asked_at`, `reminded_at`): it outlives a day and the link's own end date (the request paths check the invite without its expiry: not held, uses left), and revoking the link (*Intrekken*) still ends its requests. Reopening Akkoord shows *Je aanvraag bij {band} wacht* with the check number, *Gevraagd op …* and *Verzoek intrekken* (signed in to another band: a strip above the page). After a day the band's lids get one notice of kind `aanvraag` (bell, push and mail kind `requests`, path Band → Leden; `store.RemindJoinWaits` in the minute sweep), re-checked against the request when listed. A device pairing request still expires after 15 minutes. The server checks approval again when exchanging the ticket for a session. Pending requests, expired links and rejected requests grant no access. Existing session cookies still use 128 random bits.
+Signed out, every page shows an **Inloggen** card with one Code field that accepts a device code, an invitation code or a pasted link (docs/BANDS.md §15). Device codes use eight symbols from a 29-symbol alphabet without lookalikes (≈38.9 bits), any case, dashes and spaces ignored. Band → Bandinstellingen (or the signed-out Band page) also accepts a link or a code with spaces. Members approve join requests under Band → Leden; a member approves a device that shows a pairing code under Ik → Account → Apparaat koppelen. Before approving, compare the four digits shown on both devices with the person requesting access. The applicant's tab retains a separate 128-bit ticket in session storage. Requests expire after 15 minutes or at link expiry, whichever comes first. The server checks approval again when exchanging the ticket for a session. Pending requests, expired links and rejected requests grant no access. Existing session cookies still use 128 random bits.
 
 In Band → Bandinstellingen → Actieve links, use the reference shown when creating a link to revoke it. Members can revoke band invitations, collection links and song scat links. Only the owner sees and revokes their device links. Revocation cancels associated pending requests and leaves existing sessions and imported copies intact. Old random links retain their original semantics and can be revoked here. Old band invitations marked “Directe toegang” still admit people directly. Offline share codes embed the collection itself and cannot be revoked.
 
@@ -149,7 +149,7 @@ SQLite stores SHA-256 digests of the link codes, session tokens and claim ticket
 
 While signed in, create a recovery phrase under Ik → Account. The server samples 12 independent words from the public 2,048-word list. The resulting 132-bit secret is shown once and can be copied, downloaded or printed. Protect saved copies like a password. The app keeps the preview out of URLs, browser storage, offline API caches and live notifications. The database holds only domain-separated SHA-256 digests.
 
-A preview belongs to the issuing session for 15 minutes. Confirming that it was saved activates it, replacing the previous phrase and clearing all outstanding previews for this member. Leaving without confirmation preserves the active phrase. A signed-out user submits the words under Ik → Account → Account herstellen (the menu behind the header picture, also linked from the signed-out Band page). Spaces, hyphens and differences in letter case are accepted. Failed attempts use the public lookup limits. A transaction consumes the active phrase, invalidates the member's old sessions, pairing links and outstanding approvals, and creates a session on the same member ID. Make a fresh phrase after recovery. Using the phrase also removes the account's passkeys, username and password (whatever a thief added with a stolen device goes with the old sessions). Without a phrase, a device, a passkey or a password, a band can reclaim the person's place in that band (§6.3); a new invitation still creates a separate identity, which *Ik had al een account* folds into the earlier one once the person proves it (§6.3, *Getting the account back*). The phrase also signs in an account that is in no band any more, as long as it was ever let in (it lands on the bandless home).
+A preview belongs to the issuing session for 15 minutes. Confirming that it was saved activates it, replacing the previous phrase and clearing all outstanding previews for this member. Leaving without confirmation preserves the active phrase. A signed-out user submits the words under Ik → Account → Account herstellen (the menu behind the header picture, also linked from the signed-out Band page). Spaces, hyphens and differences in letter case are accepted. Failed attempts use the public lookup limits. A transaction consumes the active phrase, invalidates the member's old sessions, pairing links and outstanding approvals, and creates a session on the same member ID. Make a fresh phrase after recovery. Using the phrase also removes the account's passkeys, username and password (whatever a thief added with a stolen device goes with the old sessions). Without a phrase, a device, a passkey or a password, a band can reclaim the person's place in that band (§6.3); a new invitation still creates a separate identity.
 
 Mijn apparaten shows only the member's own sessions with coarse browser and platform labels. A separate random reference supports remote logout. Closing a session disconnects live streams for that member so clients have to authenticate again. Offline copies can remain on a disconnected device. The client clears its band cache when it detects sign-out.
 
@@ -179,12 +179,6 @@ Before this, a lockout without the phrase or a signed-in device was final. The b
 5. After the wait (`SettleReclaims`: every minute, on every status poll, on Leden) only `members.account_id` of that member changes, so name, roles, history, takes, availability and practice come along; the member's device links go. The old account keeps its other bands, personal collecties, settings, phrase, passkeys and password; its open pages of that band are disconnected. The waiting device exchanges its ticket once for a session of the new account (not fresh; the new account has no credentials, so it may add its first).
 6. The audit trail (who started, who approved and when, the code use, the outcome and who stopped it) stays in Leden → *Terugkoppelen → Eerder* for lids.
 
-**Getting the account back (K54, band leader's decision, 20 Dec 2026).** Recovery is split in three so no band can take an account over:
-1. *A band only moves its own seat.* A reclaim never moves the account (above). After one, the new account's Band → Overzicht shows *Je andere bands*: each other band of the old account with *Vraag je plek terug*. That starts a reclaim in that band marked as asked (`reclaims.asked_at`): it needs the band's lids (two, or the only one), no code, and after the last approval the same 72-hour wait, notices and stop buttons as above. Each band decides separately; a band with no lid to approve cannot be asked.
-2. *The account comes back only with something only the person has*: a synced passkey or one on another device, the password, a sign-in link to the confirmed e-mail address (§10.15) or the 12 words. From a fresh account (tonight's invite after a stolen phone) Ik → Instellingen → Account → *Ik had al een account*, also in the joining sheet, proves the earlier account and folds the fresh account into it with J39's `linkTx` (both keep everything; seats in the same band become one; `account_returned` in the audit log). With the phrase the earlier account's sessions, passkeys and password go first (as with §6.2); with a passkey or password they stay and get the notice. The e-mail link opened while signed in to another account offers *Inloggen en … samenvoegen* (it names the account) besides plain sign-in. Signed out, the phrase, passkey, password and e-mail link sign in as before.
-   Akkoord asks for a **second way in** at two moments: right after joining a band, one sheet (*Kom je er ook in als je telefoon kwijt is?*: a passkey first, named as one that goes along to the next phone, then the e-mail address when the server sends mail, then the 12 words, and *Ik had al een account*; *Later* keeps it from asking again on that device for 14 days), and the evening before the person's first gig as lid or invaller (a notice and a push between 18 and 23 h, once; Vandaag's row says it from 17 h). *Inloggen zonder dit apparaat* counts only a synced passkey (`passkeys.synced`, the backup-eligible flag), a password, a confirmed e-mail (when recovery by mail is on) or another device seen in 60 days (`store.SecondWay`); a passkey on this device only is named as such.
-3. *Last resort: the server admin.* Beheer → Mensen → the account → *Terugzetcode…*, or `akkoord admin recover -account N -note TEXT` (list: `akkoord admin recover`; stop: `-stop ID`). The note (how the admin checked it is the person; 1–300 characters, no contact details) goes to the audit log and the admin list only. The code has the reclaim format (12 symbols, stored hashed, **24 hours**, single use, one open per account, never for one's own account) and is typed in the same Inloggen field, from a new device or while signed in (then that account is the one that folds). Redeeming starts a **72-hour wait**: a notice and a push to every device of the old account and a security mail to its confirmed addresses; other admins get a notice when a code is made. During the wait the old account cannot add a passkey or password (409), and it can stop the restore only with a credential proved after the code was made (passkey, password or phrase re-auth), so a thief holding the unlocked phone can neither stop it nor arm the account against it; an account without any credential cannot stop it (the notice says to contact the admin); an admin can stop it in Beheer. After the wait (`SettleRecoveries`: every minute, on status polls and the admin list) the old account's sessions, push subscriptions, passkeys, password, username, phrase, Spotify tokens and playlists ids, mail tokens and its members' device links are wiped, then the new account folds into it with `linkTx`; the waiting device exchanges its ticket for a session (not fresh). Every step is in the audit log (`account_recover`, `account_recover_redeemed`, `account_recover_cancelled`/`_expired`, `account_recovered`); the admin never sees band content. Table `account_recoveries` (migration 0140).
-
 **Threats and mitigations.**
 
 | Threat | What the attacker gets at most | Mitigations |
@@ -198,10 +192,6 @@ Before this, a lockout without the phrase or a signed-in device was final. The b
 | A passkey on a shared computer | Whoever uses that OS account (and its PIN) signs in as the person. | The UI says to add passkeys only on your own device; user verification preferred; each passkey is named with *last used*; removable from any other device; notices when one is added. |
 | Session fixation | Making a victim use a session id the attacker knows. | Session ids are 128-bit server-generated tokens; every sign-in (password, passkey, phrase, reclaim claim) issues a new one and deletes the session the device had; `HttpOnly`, `SameSite=Lax`, `Secure` behind HTTPS; the CSRF header on every mutating call. |
 | Guessing a reclaim code | A place in a band. | 58 bits, 24 h, single use, public limiter; even a hit starts the 72-hour wait with notices. |
-| A band (or a fake account its lids add and call "the new one") taking an account over | One member's seat in that band, after 72 h, unless stopped. Never the account, its other bands, credentials or settings. | A reclaim moves only `members.account_id` of that seat; other bands are asked one by one from the new account, each with its own lids' approval, wait and notices to the old account; the account itself returns only with a credential, the e-mail link or the phrase, or through the admin's return code. |
-| A thief with the person's unlocked phone during an admin restore | Nothing beyond what the phone already had until the wait ends; then the session is gone. | Adding a passkey or password is refused while a return code is open; stopping it needs a credential proved after the code was made; after the wait every old session, passkey, password, phrase and provider token is wiped. |
-| A thief with the unlocked phone using a reclaim or *Ik had al een account* | The phone's own account only. | A reclaim never moves an account; *Ik had al een account* folds the signed-in (fresh) account into the one proved with a credential, so the thief would have to know the victim's passkey, password, e-mail or phrase. |
-| A guessed or socially engineered admin return code | The account, after 72 h, unless stopped. | 58 bits, 24 h, single use, public limiter, one open per account; the admin writes how they checked the person (audit log); every device and confirmed e-mail of the account is told at once and other admins are told; the account stops it with any credential; an admin stops it in Beheer or with the CLI. |
 | Learning cross-band links | That a member of band A is also in another band. | A peer notice names only the peer band's own member, never the asking band. Accepted: a lid of the other band learns their member is in *some* other band that wants to reclaim them. |
 | A fake band request (spam or a made-up band) | A line in the admin queue. Nothing happens until an admin approves it. | Requests are never auto-approved; the queue shows how many came from the same network (/24 or /48) in 30 days; caps (name 40, band 60, note 600, contact 120 characters); unanswered requests expire after 30 days; a rejection note is the only thing sent back. |
 | A request flood | A full queue and admin time. | Proof of work in the browser (16 bits by default, 8–28 in /beheer, a signed single-use challenge, at least 4 s between form and send); a hidden honeypot field (silently "accepted", never stored); 3 requests per client address a day; 30 per hour and at most 200 open across the server; the public limiter on status and start; the *Band aanvragen* pause in /beheer (with a message on the form). Optional Anubis in front (§6.4). |
@@ -445,14 +435,8 @@ optional `state`. The rules (docs/BANDS.md §13):
   `set_ms >= state_at` of that booking wins (`override`), an older one is hidden behind the
   automatic one (`hand`). Releasing, cancelling, moving or deleting is therefore reflected at
   once, nothing to keep in sync.
-- **What crosses.** A row carries `busy: [{band, name, state}]`: by default only `state`
-  (optie/bevestigd), so the other band sees *bezet* and not where (band leader's decision,
-  20 Dec 2026). The band's id and name come along only when the musician lets their other
-  bands see that band (`members.busy_named`, Ik → Instellingen → Privacy → *Bezet bij je
-  andere bands*, per band, off by default; `GET`/`PUT /api/me/privacy` `busy_names`,
-  `busy_name {member, on}`); the musician always sees their own bands' names. Hidden
-  bookings fold into one *bezet*. A shared person opens another band's card and a
-  connection request only through a band shown by name. Never the event (title, kind, place, time, note, setlist, id). Only
+- **What crosses.** A row carries `busy: [{band, name, state}]`: only the other band's id, name
+  and optie/bevestigd. Never the event (title, kind, place, time, note, setlist, id). Only
   bands the person is an active member of compute it, so only they see it.
 - **Live.** Every event create, edit, state change and delete publishes `changed/planner` to
   the bands that share an active person with the event's band, without path or person.
@@ -984,7 +968,7 @@ Display and music settings (instrument, hand, dot labels, sheet, chords, stage, 
 ### Shared band session
 
 Samen is available to lid and invaller in the signed-in band shell. A
-musician can start from an empty Agenda. The single control moves to
+musician can start from an empty Planner. The single control moves to
 the edge of the Podium toolbar when the header becomes inert. Presence
 still offers one-time visits and follows the user's location setting.
 
@@ -1039,7 +1023,7 @@ Migration 0079 adds `member_roles.usual`. Existing roles remain usual until
 the member opts out per instrument. The profile returns `roles` for the full
 list and `usual` for its automatic subset. An empty subset is valid. Role
 saves compare both base lists in the write transaction. Clients omitting
-`usual` retain prior choices for existing roles. Agenda coverage, missing
+`usual` retain prior choices for existing roles. Planner coverage, missing
 player checks and inherited lineup defaults use only usual roles. An explicit
 song, arrangement, set or event assignment survives the change. Instrument
 icons are decorative and never determine coverage.
@@ -1436,7 +1420,7 @@ topic and the context menu are built once (`internal/store/conversations.go`,
   your directory and its invites and requests, declines pending requests, and
   makes your band leave every space it shares with it.
 - **Notices** (`notices`): mention, reply, dm, share (into a space),
-  connect, space (a band joined), event, mededeling (§10.8). The list re-checks
+  connect, space (a band joined), event (§10.8). The list re-checks
   visibility when read. Opening a conversation marks its notices read. Some
   kinds also as browser notifications on devices that opted in (§10.8), and
   by e-mail for people who chose that kind (§10.15).
@@ -1494,28 +1478,10 @@ Not everyone around a band plays in it. A band member has one tier
 | tier | Dutch | sees | does |
 |---|---|---|---|
 | lid | Lid | everything | invites, approves, changes tiers, manages the band |
-| invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along and books the shared rehearsal room; no band name, no band calendar feed, no band management: the table *Lid and invaller* below; optionally until a date (§10.2c) |
+| invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along; cannot invite or manage (planning and proposing yes; editing, moving or deleting only events they planned; no Zichtbaarheid, no Invaller zoeken; the band's setup is a lid's: the planner's *Vereist* roles, the band name, the band's calendar link, editing the Podiumplan and making or revoking its links; reading and printing the Podiumplan yes); optionally until a date (§10.2c) |
 | aanhang | Aanhang | the Aanhang channel (and private channels they are in), gigs (not rehearsals) with setlist **titles** only, takes marked "Voor aanhang" | listens, chats, answers nothing in the planner |
 | wacht | (waiting) | nothing of the band: Ik and a "Wacht op goedkeuring" page | waits for a second lid |
 | oud-lid | Oud-lid | nothing current: Ik and an *Afscheid* page with the afscheidsmap (own recordings and photos, only if the band left it open), the takeaway, the Bandafspraken and, of a resting band, the Kroniek | may vote to wake a resting band (§10.2b); history stays attributed |
-
-**Lid and invaller** (band leader's decision, 20 Dec 2026). One list, in
-code as `tierRules` (`internal/server/tierrules.go`): the routes of every
-rule an invaller lacks form the server's gate (`lidGate`), handler checks
-that depend on the request ask `tierMay`, and `/api/me` sends the rules the
-member has as `may`, which the client reads with `may()` (`core.ts`,
-explained in `tiers.ts`) for every control. A control shows exactly when
-its endpoint says yes. Go `TestTierRulesOneList` checks each rule's routes
-against the gate, that no route is in two rules, that every route exists,
-and walks the invaller through the room booking and the refusals.
-
-| rule (`may`) | lid | invaller | covers |
-|---|---|---|---|
-| `muziek` | yes | yes | full musical access: everything not under a lid-only rule. Songs with lyrics, versions, setlists, planning and proposing (editing, moving or deleting only events they planned, `store.MayManageEvent`), their own roles, availability, practice, recordings, Overleg except "Alleen leden", reading and printing the Podiumplan, share links of songs and sheets |
-| `oefenruimte` | yes | yes | booking a slot in the shared rehearsal room and removing the band's own slot (Band → Pot → *Gedeelde oefenruimte*, *Oefenruimte boeken* on a rehearsal); the invaller sees the room, its bands and its agenda, not the rent or the shares |
-| `bandnaam` | yes | no | the band's name and logo (`PATCH /api/band`, the logo); an invaller reads the name |
-| `bandagenda` | yes | no | the band's calendar feed (band ics): making, sharing and revoking it. The invaller's own feed is Ik → Agenda |
-| `beheer` | yes | no | everything else that manages the band: invites, approvals, tiers, removal, reclaims, an invaller's end date, band settings, the planner's *Vereist* roles, Zichtbaarheid, Invaller zoeken (asking, picking, closing, the jam-oproep), the Podiumplan and its links, brief and lesbrief links, the band page and its posts and releases, money (the pot, shared costs, renting and sharing rooms, the Wie-betaalde-wat flag), spaces and connections with other bands, Boekbaar and the mediated evening's answers, Leerlijsten, resting, the Bandafspraken, exports, plan and sample songs |
 
 **Who decides.** Only a lid invites (choosing the tier on the link),
 approves joins, changes tiers, removes members or changes band settings.
@@ -1561,7 +1527,7 @@ the routes each tier may call (`aanhangRoutes`, `personalRoutes` for
 for any other route, so a new endpoint is closed to aanhang until someone
 adds it on purpose. On the allowed routes the data is filtered:
 
-- *Agenda* (`/planner`): aanhang gets confirmed gigs (`optreden`, `bevestigd`) only, never an optie or
+- *Planner*: aanhang gets confirmed gigs (`optreden`, `bevestigd`) only, never an optie or
   voorstel (band leader's decision, 18 Dec 2026; also their changes, the unseen badge and
   search), no note, no availability
   grid, no other members' answers, and `setlist_titles` (titles, never a
@@ -1698,14 +1664,8 @@ live sync, cards) is Overleg's, with the rules below on top.
   2); a recording card only for a take the band put in the hub (`PUT
   /api/recordings/{id}/hub`, `hub_takes`: an *In de hub* button on a
   published take; audio through `/audio` on the plein); a gig card is promotion and follows the public agenda's rule
-  (`store.PromoGig`, the same projection and the same `openbaar` rule as
-  `PublicEvents`): only a *bevestigd* optreden marked **Openbaar** may be
-  posted (band leader's decision, 20 Dec 2026: on the band's public page,
-  or a scene event ticked Openbaar); a card whose gig stops being Openbaar
-  is gone until it is Openbaar again. The picker lists the band's other
-  bevestigde gigs off, with one line why and *Openbaar maken* (Band →
-  Bandpagina, the gigs; `GET /api/pleinen/promogigs` says `openbaar` per
-  gig); the card shows day, part, start and the
+  (`store.PromoGig`, the same projection as `PublicEvents`): only a
+  *bevestigd* optreden may be posted; the card shows day, part, start and the
   band's region, never the planner place or note; once *geschrapt* it says so
   (`cancelled`, "Gaat niet door"), and back to *voorstel* or *optie*, or
   deleted, it is gone. Promo cards: one per band
@@ -1954,11 +1914,8 @@ day part in the planner, and a lid adjusts that.
   *oefenruimte*.
 - The calendar holds slots per band. Overlaps are allowed and shown as
   conflicts to every band. A slot's note is seen only by its own band. Only
-  a band's own slots can be removed. An invaller books and removes the
-  band's slots (rule `oefenruimte`, §10.2), from *Oefenruimte boeken* on a
-  rehearsal or Band → Pot → *Gedeelde oefenruimte*; she sees the room, its
-  bands and the agenda but not the rent or the shares (`roomFor`). Renting,
-  shares, codes, leaving and the room's list are a lid's.
+  a band's own slots can be removed. Invallers may book a slot (API); the
+  room settings are a lid's.
 
 **Exports.**
 - `GET /api/pot/export?year=` (lid): CSV with semicolons and decimal commas,
@@ -2158,9 +2115,7 @@ tap only. Four kinds, all on once switched on: *talk* (*Berichten aan jou*:
 a mention or a reply in a band conversation, and every message in a Gesprek,
 the one-on-one of §10.10; band leader's decision 20 Dec 2026, "Altijd
 melden": a private message between two people always notifies, where a
-band channel notifies only by @mention as decided 16 Dec 2026), *mededeling*
-(*Mededelingen van je band*, below: comes through a muted channel or band),
-*requests* (a tier approval, someone wanting to come to
+band channel notifies only by @mention as decided 16 Dec 2026), *requests* (a tier approval, someone wanting to come to
 your jam; later the invaller requests and availability questions of
 docs/SOCIAL.md §8), *events* (a planned optie/bevestigd gig or rehearsal of
 the band moved or cancelled, a scene event you answered moved or
@@ -2193,44 +2148,6 @@ it is told again; reading the Gesprek reads it. The alert is the other's band
 as the title, "Noor stuurde je 3 berichten" and the path, never the text.
 The same Gesprek gives a row in Vandaag → *Voor jou* ("Gesprek met Noor ·
 De Wolven · 3 nieuw") for everyone, with or without a band.
-
-**A Mededeling for the band, and Stil** (K51, `store/announce.go`; band
-leader's decision 20 Dec 2026, like `@all` in a chat app). Any lid or
-invaller marks a message in a band's own channel (not a space, plein,
-Gesprek or channel post; not a reply) as a Mededeling: *Mededeling* in the
-composer toolbar puts it in announce mode (an accent border and a line
-"iedereen in Algemeen krijgt een melding, ook wie het stil heeft gezet. Eén
-per dag."), the send button sends it (`announce: true`). Everyone who reads
-that channel but the writer gets a `mededeling` notice instead of mentions
-and a reply, **whatever they muted**; the message carries `announce` and
-shows *Mededeling* by its name. **The brake:** one per member per 24 hours
-(rolling), a deleted one counted; the server refuses another with 429
-`{next}`, `GET /api/convs/{id}` gives `conv.announce` (unix ms, 0 = now) to
-who may announce there, and the button then reads *Vanaf 17:02* or *Morgen
-17:02* and says so when tapped. The alert: kind `mededeling`, the band as
-the title, "Mededeling van Sanne in Algemeen", the path to the message,
-never its text (the bell, signed in, shows the excerpt like any notice).
-Devices that chose their kinds before get the new kind once (it is on for a
-new device, like *talk*); e-mail stays the person's own choice. Vandaag lists
-an unread Mededeling first among the band's rows, with its first line.
-**Stil** mutes: per channel (the header's bell opens *Meldingen* / *Stil* /
-*Ook vermeldingen stil*, `PUT /api/convs/{id}/muted {muted, quiet}`,
-`conversation_reads.muted` and `.quiet`; any band conversation, a space
-channel too) and per band (Ik → Instellingen → Meldingen → *Bandgesprekken
-stil*, with *Ook vermeldingen stil* under each band, `GET/PUT
-/api/talk/muted {muted, quiet}`, `members.talk_muted` and `.talk_quiet`, per
-membership, aanhang too). As in WhatsApp and Slack (platform default), Stil
-stops the ordinary notices (take comment, share, channel-post replies),
-leaves the Overleg rail dot (`counts.unread`) and Vandaag's chat rows, and
-shows quiet in the side list with its own count kept, but an @mention of
-you or a reply to you still comes through; *Ook vermeldingen stil* (quiet,
-only together with muted) stops those too. A Mededeling and a Gesprek
-always come through. A decision thread's *Niet meer volgen* is total
-(quiet), as before. Migration `0139_announcements.sql` (`messages.announce`,
-`members.talk_muted`, `members.talk_quiet`, `conversation_reads.quiet`;
-db.go widens `notices.kind`). Tests: Go
-`TestMededeling`, `TestMailMededeling`; e2e `overleg.mjs`; reach
-`lid-announce` (one-hand, 4 taps), `lid-mute-channel` (desk, 4 taps: Overleg, the channel, the bell, Stil).
 
 **While a page is open** (even hidden): the live channel's `notices` ping
 makes the page read the bell and show a local notification
@@ -2296,9 +2213,6 @@ changed it (`what` = `moved|cancelled:<kind>`, opens the planner month).
     GET    /api/push/devices         my devices with push
     DELETE /api/push/devices/{id}
     PUT    /api/admin/push           {on}
-    PUT    /api/convs/{id}/muted     {muted, quiet}: Stil for this channel
-    GET    /api/talk/muted           {muted, quiet}: Bandgesprekken stil
-    PUT    /api/talk/muted           {muted, quiet}
 
 **Tests.** `internal/webpush` `TestRFC8291Vector` (the RFC's Appendix A,
 byte for byte, and its intermediate values), `TestEncryptRoundTrip`,
@@ -2443,9 +2357,7 @@ deleted.
   for aanhang members who have one. Rename, archive and delete: 403.
 - **Notices:** every message is told to the other as a `dm` notice (push and
   e-mail: `talk`, "Noor stuurde je een bericht"), one per burst (§10.8, band
-  leader's decision 20 Dec 2026). *Stil* on a band channel or *Bandgesprekken
-  stil* never silences a Gesprek (only muting that Gesprek does), and a
-  Mededeling (§10.8) is for a band channel, never a Gesprek. Vandaag → *Voor jou* has a row per Gesprek
+  leader's decision 20 Dec 2026). Vandaag → *Voor jou* has a row per Gesprek
   with unread messages, also for band members. Live updates go to both accounts.
 - **Between bandmates (K50):** *Bericht* on a member's card in Band → Leden
   (and its long-press menu), and by a face in *Wie leest mee* of a channel,
@@ -2771,18 +2683,7 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   *reservelijst* (their voorstel is struck).
 - **Agreement card** (*Afspraken van de avond*): a line per band, production
   line, the organiser and the mediation (shown at €0 while nothing is
-  charged). **Who sees which amount** (band leader's decision, 20 Dec
-  2026): the organiser and the mediator see every line in full. A band on
-  the card sees every line's party, name, times, what is included and its
-  confirmation, but money only on its own line: another band's, the
-  production's, the organiser's and the mediation's fee, fee agreement,
-  VAT, fee statement, payment status and cancellation cost are blanked on
-  the server (`store.EveningCard.ForBand`, `fee_hidden` per line, the total
-  and cancellation cost the band's own, `own_only`), and a line's change
-  note loses its money parts; never hidden in the client only. The card's
-  head says when it last changed (*Gewijzigd op …*, `card_changed_at`,
-  stamped by a trigger whenever `card_rev` rises), not a revision number;
-  the revision still guards confirms (409 when stale). Each party
+  charged). Every line is open to every party on the card. Each party
   confirms only its own line on the current revision (409 when stale); a
   change clears only that line's confirmation and shows old → new (the
   payment status, a text slot, does not). When the organiser said *Zo is het
@@ -2800,7 +2701,7 @@ Not in this slice: organiser passkeys and organisation accounts, organiser
 e-mail (`notifyOrganiser` is the hook), rooms and gear columns, the run
 sheet, the request list, the Buma setlist export, bell notices.
 
-Tests: Go `TestMediatedEvening` (with `ownFeeOnly`), `TestEveningCardForBand`, `TestMediationLimits`; e2e `bemiddeling.mjs`.
+Tests: Go `TestMediatedEvening`, `TestMediationLimits`; e2e `bemiddeling.mjs`.
 
 ### 10.15 E-mail (built Dec 2026)
 

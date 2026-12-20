@@ -36,9 +36,9 @@ import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { showGone, isGone } from './gone.ts';
-import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
+import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier, byPress } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
-import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
+import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTabAt, tabNames } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
@@ -1210,12 +1210,12 @@ function drawList() {
     if (!q && !view.filter) h += dupeHint();
     if (bare && full()) h += bareBar(bs.length);
     h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status, s.sample, s.versions ?? 0)).join('') ||
-      (bare && bareLoading() ? `<li class="small pad">${tr('songs.checking')}</li>` : band.length ? `<li class="small pad">${tr('songs.nothingFound')}</li>` : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>${tr('songs.emptyFirst')}</span><span class="row"><button class="sm" data-empty="import" data-tip="${tr('songs.importTip')}">${icon('upload')} ${tr('songs.import')}</button>${may('beheer') ? `<button class="sm" data-smp="add" data-tip="${tr('songs.samplesAddTip')}">${icon('plus')} ${tr('songs.samplesAdd')}</button>` : ''}</span></li>`)) + '</ul>';
+      (bare && bareLoading() ? `<li class="small pad">${tr('songs.checking')}</li>` : band.length ? `<li class="small pad">${tr('songs.nothingFound')}</li>` : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>${tr('songs.emptyFirst')}</span><span class="row"><button class="sm" data-empty="import" data-tip="${tr('songs.importTip')}">${icon('upload')} ${tr('songs.import')}</button>${tier() === 'lid' ? `<button class="sm" data-smp="add" data-tip="${tr('songs.samplesAddTip')}">${icon('plus')} ${tr('songs.samplesAdd')}</button>` : ''}</span></li>`)) + '</ul>';
     // Samples: one click takes them all out again (lid only, like adding).
     // An empty band: no search or status filters over nothing; the empty state names the first step.
     $('sFilter').hidden = !band.length;
     $('sFind').hidden = !band.length && !local.length;
-    if (band.some(s => s.sample) && may('beheer')) h += `<p class="small smp-row">${samplePill()} ${tr('songs.samplesNote')} <button class="sm" data-smp="remove" data-tip="${tr('songs.samplesRemoveTip')}">${tr('songs.samplesRemove')}</button></p>`;
+    if (band.some(s => s.sample) && tier() === 'lid') h += `<p class="small smp-row">${samplePill()} ${tr('songs.samplesNote')} <button class="sm" data-smp="remove" data-tip="${tr('songs.samplesRemoveTip')}">${tr('songs.samplesRemove')}</button></p>`;
   } else { $('sFilter').innerHTML = ''; $('sFind').hidden = false }
   const ls = local.filter(s => match(s.body.slice(0, 200)));
   if (ls.length || !app.me) {
@@ -2074,7 +2074,7 @@ async function learnOwnersOf(id: number): Promise<string[]> {
 }
 async function learnOf(id?: number) {
   const b = $('sLearnOf');
-  if (!id || !may('beheer')) { b.hidden = true; return }
+  if (!id || tier() !== 'lid') { b.hidden = true; return }
   const who = await learnOwnersOf(id);
   if (cur?.kind !== 'band' || cur.id !== id) return;
   b.hidden = !who.length;
@@ -2091,7 +2091,7 @@ const actButton = (a: SongAct) => a.id === 'del' ? `<button data-a="del" class="
 function infoPanel() {
   const b = inspector('Liedacties');
   const isBand = cur?.kind === 'band';
-  const lid = isBand && may('beheer');
+  const lid = isBand && tier() === 'lid';
   const info = isBand ? band.find(x => x.id === (cur as { id: number }).id) : undefined;
   // Afdrukken, Grepen oefenen and Werklijst exist when the song page offers them (practice.ts adds the last two).
   const offered = (id: string) => { const x = document.getElementById(id); return !!x && !x.hidden };
@@ -3039,7 +3039,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     const now = a.id === 'learn' && learnOwners?.[id]?.length ? 'Nu: ' + learnOwners[id].join(', ') : '';
     return { label: a.label, icon: a.icon, hint: now || a.hint, danger: a.danger, run: run[a.id] };
   };
-  for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, has: a => !o.omit?.includes(a) && (a.startsWith('st:') ? !!info && full() : a !== 'roles' || full()) })) {
+  for (const g of songGroups('row', { lid: tier() === 'lid', plays: myPlays(), status: info?.status, has: a => !o.omit?.includes(a) && (a.startsWith('st:') ? !!info && full() : a !== 'roles' || full()) })) {
     if (o.skip?.includes(g.id)) continue;
     if (items.length) items.push('-');
     items.push({ label: g.label });
@@ -3109,7 +3109,7 @@ function addItems(): CtxItem[] {
   const via = (id: string) => () => $(id).click();
   return [
     // Kiezen (K38): propose a song to the band, the same form as from Overleg or a shared link.
-    ...(may('beheer') ? [{ label: tr('songs.addPropose'), icon: 'bulb', hint: tr('songs.addProposeHint'), run: () => void proposeSong() }] : []),
+    ...(tier() === 'lid' ? [{ label: tr('songs.addPropose'), icon: 'bulb', hint: tr('songs.addProposeHint'), run: () => void proposeSong() }] : []),
     ...($('sLookup').hidden ? [] : [{ label: tr('songs.addLookup'), icon: 'search', hint: tr('songs.addLookupHint'), run: via('sLookup') }]),
     { label: tr('songs.addBlank'), icon: 'pencil', hint: tr('songs.addBlankHint'), run: via('sNew') },
     { label: tr('songs.addPaste'), icon: 'page', hint: tr('songs.addPasteHint'), run: via('sImport') },
@@ -3526,7 +3526,8 @@ function bind() {
   $('stageFast').onclick = () => setSpeed(1.1);
   // Page turns: grab the page strip and swipe (finger, pen or mouse); the neighbouring
   // page comes along. A tap only turns at the outer quarters. The pen (ink) owns the
-  // pointer while drawing, so no swipe then.
+  // pointer while drawing, so no swipe then; nor for a pen stroke outside Tekenen or a
+  // two-finger tap (undo): those pointers and their clicks are ink's (inkTook).
   {
     const st = $('stage');
     let x0 = 0, y0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [], tapped = 0;
@@ -3535,13 +3536,13 @@ function bind() {
     const tapTurn = (x: number) => { const f = x / innerWidth; if (f > 0.75) stageGo(1); else if (f < 0.25) stageGo(-1) };
     const busy = (t: EventTarget | null) => !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
     st.addEventListener('pointerdown', e => {
-      if (scrolling || busy(e.target) || e.button > 0) return;
+      if (scrolling || busy(e.target) || e.button > 0 || inkTook(e)) return;
       x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; dragging = false; swiped = false;
       trail = [[performance.now(), e.clientX]];
       stopGlide(); // catch a strip that is still gliding
     });
     st.addEventListener('pointermove', e => {
-      if (e.pointerId !== pid) return;
+      if (e.pointerId !== pid || inkTook(e)) return;
       const dx = e.clientX - x0, dy = e.clientY - y0;
       if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
         dragging = true; st.setPointerCapture(pid); st.classList.add('grabbing');
@@ -3561,7 +3562,7 @@ function bind() {
       pid = -1; st.classList.remove('grabbing');
       if (!dragging) {
         if (off) settle();
-        if (e.type === 'pointerup' && e.pointerType !== 'mouse' && !busy(e.target) && Math.hypot(e.clientX - x0, e.clientY - y0) < 12) { tapped = performance.now(); tapTurn(e.clientX) }
+        if (e.type === 'pointerup' && e.pointerType !== 'mouse' && !busy(e.target) && !inkTook(e) && Math.hypot(e.clientX - x0, e.clientY - y0) < 12) { tapped = performance.now(); tapTurn(e.clientX) }
         return;
       }
       swiped = true;
@@ -3577,7 +3578,7 @@ function bind() {
     st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
     st.addEventListener('click', e => {
       if (swiped) { swiped = false; return }
-      if (busy(e.target) || performance.now() - tapped < 800) return;
+      if (busy(e.target) || inkTook(e as PointerEvent) || performance.now() - tapped < 800) return;
       tapTurn(e.clientX);
     });
   }

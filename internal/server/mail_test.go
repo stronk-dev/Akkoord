@@ -74,7 +74,6 @@ type mailEnvT struct {
 	m     *mailer
 	box   *mailBox
 	clock *atomic.Int64 // unix ms of the mail clock
-	srv   *server
 }
 
 func (e *mailEnvT) at(t time.Time) { e.clock.Store(t.UnixMilli()) }
@@ -100,7 +99,7 @@ func setupMail(t *testing.T, send func(context.Context, mail.Config, mail.Messag
 	h := New(conn, opt, WithPublicURL("https://akkoord.example")).(Handler)
 	e.ts = httptest.NewServer(h)
 	t.Cleanup(func() { e.ts.Close(); h.Close() })
-	e.st, e.m, e.srv = &store.Store{DB: conn}, h.jobs.s.mail, h.jobs.s
+	e.st, e.m = &store.Store{DB: conn}, h.jobs.s.mail
 	e.m.quiet = false
 	return e
 }

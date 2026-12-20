@@ -14,7 +14,7 @@ import (
 // carry a workspace_id. E.g. messages.workspace_id is the sender's band,
 // which need not own the conversation.
 const globalTables = `
-recording_id_clock account_alerts account_recoveries account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
+recording_id_clock account_alerts account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
 band_blocks band_cells band_connections band_follows band_profiles band_requests card_follows card_recordings
 capability_revisions cells contact_requests conversation_members conversation_reads conversation_votes
 conversations db_backup_requests db_backups direct_pairs evening_asks evening_lines evening_requests event_rsvps event_takes fed_keys invaller_asks
@@ -34,9 +34,9 @@ webauthn_challenges
 
 // Each row lives in the cell that owns its workspace_id.
 const bandTables = `
-agendas archived_nights availability band_lineup chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
+agendas archived_nights availability chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
 band_page_takes band_pages band_parts band_rest calendar_feeds channel_log crew_jobs departures event_needs events
-event_lineup gear_items hub_takes invites jobs learn_lists media_nights members memoriam night_links part_policies planner_changes played
+gear_items hub_takes invites jobs learn_lists media_nights members memoriam night_links part_policies planner_changes played
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_alignment_proposals song_alignment_revisions song_files song_merges song_refs song_role_revisions songs

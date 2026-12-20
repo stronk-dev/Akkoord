@@ -4,7 +4,6 @@ import { commitmentLabel, commitmentPath, type Commitment } from './destinations
 // joining another one with a code, the read-only agenda over all bands,
 // linking two accounts, and copying a song to another band of yours.
 
-import { afterJoin } from './secondway.ts';
 import { $, esc, api, app, band, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, arm, copy, type CtxItem, type MyBand } from './core.ts';
 import { t, tn, locale } from './i18n.ts';
 import { icon } from './icons.ts';
@@ -129,7 +128,6 @@ async function newBand() {
   const r = await api<{ slug: string }>('POST', '/api/bands', { name });
   if (!r.ok) { toast(refusedText(r.j) ?? 'Band beginnen lukte niet.', 8000, 'shake'); return }
   sessionStorage.setItem('akkoord.hello', `Welkom in ${name}! Nodig je bandleden uit onder Leden.`);
-  sessionStorage.setItem('akkoord.joined', '1');
   switchTo(r.j.slug, '/band/leden');
 }
 
@@ -166,8 +164,6 @@ export function bandGone(slug: string) {
 export function hello() {
   const m = sessionStorage.getItem('akkoord.hello');
   if (m) { sessionStorage.removeItem('akkoord.hello'); toast(m, 7000, 'nod') }
-  // Just joined or started a band: ask once for a second way in (secondway.ts).
-  if (sessionStorage.getItem('akkoord.joined') && app.me) { sessionStorage.removeItem('akkoord.joined'); void afterJoin() }
 }
 
 // Alt+1…9: the n-th band.
@@ -293,7 +289,7 @@ function feedPanel(d: HTMLDetailsElement) {
 }
 
 // ---------- Ik → Account: link two accounts ----------
-export const linkHtml = () => `<p class="small" id="linkHead">Twee accounts die allebei van jou zijn (bijvoorbeeld omdat je met een ander apparaat bij een tweede band kwam)? Koppel ze: daarna log je één keer in en zie je al je bands. In een band waar je twee keer lid bent, worden de twee leden één. Alles van beide accounts blijft: je Muzikantkaart, opnames, berichten, gesprekken en instellingen.</p>
+export const linkHtml = () => `<p class="small" id="linkHead">Twee accounts die allebei van jou zijn (bijvoorbeeld omdat je met een ander apparaat bij een tweede band kwam)? Koppel ze: daarna log je één keer in en zie je al je bands. In een band waar je twee keer lid bent, worden de twee leden één.</p>
   <div class="row"><button data-b="linkMake">${icon('key')} Koppelcode maken</button><button data-b="linkUse" data-tip="Een koppelcode, of de 12 woorden van het andere account">${icon('link')} Code invullen</button></div>
   <div id="linkMsg" class="msgbox" role="status" hidden></div>`;
 
