@@ -7,7 +7,7 @@
 // from its "Overleg" button. Details, forms and replies live in the inspector.
 // Pure logic lives in threads.ts.
 
-import { $, esc, api, app, owner, toast, arm, inspector, closeInspector, on, nav, tier } from './core.ts';
+import { $, esc, api, app, owner, toast, arm, inspector, closeInspector, on, nav, may } from './core.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
 import { icon } from './icons.ts';
 import { shownVersion, versionList } from './versions.ts';
@@ -117,7 +117,7 @@ function pollHtml(t: Thread, buttons: boolean) {
   // Kiezen: listening comes before reacting. A proposed song with a link opens on its page and plays.
   const listen = buttons && !t.closed_at && t.kind === 'add' && t.song && t.link
     ? `<a class="btn sm pri tklisten" href="/liedjes/${t.song}?luister=1">${icon('listen')} Luisteren</a>` : '';
-  const vote = buttons && !t.closed_at && tier() === 'lid'
+  const vote = buttons && !t.closed_at && may('beheer')
     ? `${listen}<div class="tkquick" role="group" aria-label="Stemmen op ${esc(t.title)}">${CHOICES.map(([c, l]) => `<button class="sm${mine === c ? ' on' : ''}" data-vote="${c}" data-thread="${t.id}" aria-pressed="${mine === c}">${l}</button>`).join('')}</div>` : '';
   return `<div class="tkpoll" data-poll="${t.id}">
     ${total ? `<div class="tkbar" role="img" aria-label="${esc(words)}">${parts.filter(p => p.n).map(p => `<i class="tb-${p.key}" style="flex:${p.n}"></i>`).join('')}</div>` : ''}
@@ -144,8 +144,8 @@ function newButtons(song: SongDoc | null) {
   // One Kiezen route (kiezen.ts): the same Voorstellen form as in Liedjes. A song stops
   // with its status chip (Niet meer), not with a vote; from Niet meer it can be proposed again.
   const nietMeer = song?.status === 'nietmeer';
-  if (tier() === 'lid' && (!song || nietMeer)) b.push(`<button class="sm" data-new="add" data-tip="${song ? 'Weer op Suggestie: de band luistert en kiest opnieuw' : 'Een nummer voorstellen: de band luistert en kiest'}">${icon('bulb')} ${song ? 'Opnieuw voorstellen' : 'Liedje voorstellen'}</button>`);
-  if(tier()==='lid'&&!nietMeer)b.push(`<button class="sm" data-new="part">${icon('users')} Bezetting voorstellen</button>`);
+  if (may('beheer') && (!song || nietMeer)) b.push(`<button class="sm" data-new="add" data-tip="${song ? 'Weer op Suggestie: de band luistert en kiest opnieuw' : 'Een nummer voorstellen: de band luistert en kiest'}">${icon('bulb')} ${song ? 'Opnieuw voorstellen' : 'Liedje voorstellen'}</button>`);
+  if(may('beheer')&&!nietMeer)b.push(`<button class="sm" data-new="part">${icon('users')} Bezetting voorstellen</button>`);
   return `<div class="row tknewrow">${b.join('')}</div>`;
 }
 

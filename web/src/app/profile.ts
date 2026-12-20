@@ -4,7 +4,7 @@
 // editor. Only your own profile can be changed. The picture pipeline (shrink +
 // upload) is shared with the band logo.
 
-import { $, esc, api, app, emit, toast, clientId, mascot, nav, owner, band, tier } from './core.ts';
+import { $, esc, api, app, emit, toast, clientId, mascot, nav, owner, band, tier, may } from './core.ts';
 import { icon } from './icons.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 import { SUGGESTED_ROLES } from './quorum.ts';
@@ -42,7 +42,7 @@ export async function showProfile() {
 
 const roles = () => app.me?.roles ?? [];
 type MeT = NonNullable<typeof app.me>;
-const plays = () => tier() === 'lid' || tier() === 'invaller';
+const plays = () => may('beheer') || tier() === 'invaller';
 
 /** "Vast: bas · Soms: zang": the roles row's value. */
 function rolesValue(me: MeT): string {

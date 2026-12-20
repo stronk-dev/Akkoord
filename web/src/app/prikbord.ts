@@ -15,7 +15,7 @@ import { viewSwitch } from './regionmap.ts';
 // may do what and trims every answer (internal/server/prikbord.go); this file
 // only draws and sends.
 
-import { $, esc, api, app, toast, menu, tier, here, type CtxItem, full } from './core.ts';
+import { $, esc, api, app, toast, menu, here, type CtxItem, full, may } from './core.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionOptions, regionName, type Region } from './regions.ts';
 import { openReport, blockPerson } from './report.ts';
@@ -346,7 +346,7 @@ async function showMine(main: HTMLElement) {
   main.innerHTML = `<header>${back('/scene/prikbord', 'Terug naar het prikbord')}${icon('list')}<h2>Van mij</h2></header>
     <div class="pkwrap" id="pkMineList">
       ${full() ? `<h3>${esc(app.me?.workspace.name ?? 'De band')}</h3>
-      ${band.length ? list(band) : `<p class="small">Jullie band heeft nog niets geplaatst.${tier() === 'lid' ? ' <a href="/scene/prikbord/nieuw?soort=gezocht">Gezocht plaatsen</a>' : ''}</p>`}` : ''}
+      ${band.length ? list(band) : `<p class="small">Jullie band heeft nog niets geplaatst.${may('beheer') ? ' <a href="/scene/prikbord/nieuw?soort=gezocht">Gezocht plaatsen</a>' : ''}</p>`}` : ''}
       <h3>Jij</h3>
       ${own.length ? list(own) : '<p class="small">Je hebt zelf nog niets geplaatst. <a href="/scene/prikbord/nieuw?soort=beschikbaar">Beschikbaar plaatsen</a></p>'}
     </div>`;
@@ -666,7 +666,7 @@ export async function ledenPrikbord(el: HTMLElement) {
   el.innerHTML = `<h3>Iemand zoeken</h3>
     <p class="small">Een nieuw bandlid, een invaller, iemand voor een project of om mee te jammen: zet een <b>Gezocht</b> op het prikbord van de scene. Muzikanten reageren met een kort bericht; jullie beslissen wie je leert kennen.</p>
     ${open.length ? `<ul class="pklist">${open.map(p => `<li>${card(p)}</li>`).join('')}</ul>` : ''}
-    <div class="row">${tier() === 'lid' ? `<a class="btn pri" href="/scene/prikbord/nieuw?soort=gezocht" id="bGezocht">${icon('plus')} Gezocht plaatsen</a>` : ''}<a class="btn" href="/scene/prikbord">${icon('flag')} Naar het prikbord</a></div>`;
+    <div class="row">${may('beheer') ? `<a class="btn pri" href="/scene/prikbord/nieuw?soort=gezocht" id="bGezocht">${icon('plus')} Gezocht plaatsen</a>` : ''}<a class="btn" href="/scene/prikbord">${icon('flag')} Naar het prikbord</a></div>`;
 }
 
 /** Ik → Muzikantkaart: "Beschikbaar op het prikbord". */

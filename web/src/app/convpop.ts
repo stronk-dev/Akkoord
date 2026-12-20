@@ -5,7 +5,7 @@
 // button that opened them, close on Escape or a click outside, and are fully
 // keyboard driven.
 
-import { esc, api, placePopup, tier } from './core.ts';
+import { esc, api, placePopup, may } from './core.ts';
 import { icon } from './icons.ts';
 import { emojis, searchEmoji, categories, recent, useEmoji, QUICK, type Emoji } from './emoji.ts';
 import { clock, type CardRef } from './convtext.ts';
@@ -129,7 +129,7 @@ async function pleinOptions(): Promise<Opt[]> {
   const out: Opt[] = [];
   const add = (ref: CardRef, card: Card, label: string, off?: string) => out.push({ ref, card, label, off, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
   for (const x of s.ok ? s.j : []) if (!x.archived_at) add({ kind: 'song', id: x.id }, { kind: 'song', title: x.title || 'Naamloos', artist: x.artist, key: x.key }, x.title || 'Naamloos');
-  const why = tier() === 'lid'
+  const why = may('beheer')
     ? `Alleen openbare optredens kunnen in een plein. <a href="/band/bandpagina#bpGigsBlk" data-openbaar>${icon('globe')} Openbaar maken</a>`
     : 'Alleen openbare optredens kunnen in een plein. Een lid maakt het openbaar bij Band → Bandpagina.';
   for (const x of g.ok ? g.j : [])

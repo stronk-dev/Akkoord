@@ -12,7 +12,7 @@ import { eventPath } from './destinations.ts';
 // (a normal song save, so a revision). Afterwards: a summary, and the open
 // items move to the next rehearsal. Pure logic lives in agenda.ts.
 
-import { $, esc, api, app, toast, arm, store, mascot, tier, owner, on, full } from './core.ts';
+import { $, esc, api, app, toast, arm, store, mascot, owner, on, full, may } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
@@ -237,7 +237,7 @@ function itemHtml(it: Item, i: number, n: number) {
       ${it.song ? `<div class="jlinks">
         <a href="/oefenen?bron=song:${it.song}${it.section ? '&sectie='+encodeURIComponent(it.section) : ''}&oefening=reeks" class="btn sm">${icon('repeat')} Oefenen</a>
         <button class="sm" data-a="work">Op mijn werklijst</button>
-        ${tier()==='lid' ? '<button class="sm" data-a="assign">Op leerlijst van…</button>' : ''}
+        ${may('beheer') ? '<button class="sm" data-a="assign">Op leerlijst van…</button>' : ''}
       </div>` : ''}
       ${carriedHtml(it)}
       ${notesHtml(it)}

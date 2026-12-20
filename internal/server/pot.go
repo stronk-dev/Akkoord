@@ -491,7 +491,26 @@ func (s *server) listRooms(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	for i := range rs {
+		rs[i] = roomFor(member(r).Tier, rs[i])
+	}
 	writeJSON(w, http.StatusOK, rs)
+}
+
+// roomFor: who books a slot (tierrules.go oefenruimte) sees the room, its
+// bands and the agenda; the rent and the shares are money, band management.
+func roomFor(tier string, room store.Room) store.Room {
+	if tierMay(tier, ruleBeheer) {
+		return room
+	}
+	room.Rent = 0
+	bands := make([]store.RoomBand, len(room.Bands))
+	for i, b := range room.Bands {
+		b.Share = 0
+		bands[i] = b
+	}
+	room.Bands = bands
+	return room
 }
 
 func (s *server) createRoom(w http.ResponseWriter, r *http.Request) {
@@ -531,7 +550,7 @@ func (s *server) getRoom(w http.ResponseWriter, r *http.Request) {
 		potErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, room)
+	writeJSON(w, http.StatusOK, roomFor(member(r).Tier, room))
 }
 
 func (s *server) putRoom(w http.ResponseWriter, r *http.Request) {

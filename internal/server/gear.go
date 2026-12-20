@@ -23,7 +23,7 @@ func (s *server) gear(w http.ResponseWriter, r *http.Request) {
 		if people, err := s.st.Members(ctx, m.Workspace.ID); err == nil {
 			var ids []int64
 			for _, p := range people {
-				if p.Tier == store.TierLid {
+				if tierMay(p.Tier, ruleBeheer) {
 					ids = append(ids, p.ID)
 				}
 			}

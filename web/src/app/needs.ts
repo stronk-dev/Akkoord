@@ -4,7 +4,7 @@
 // what a member brings in Ik → Mijn profiel, and a shared room's list in
 // Pot. Only the evening's changes are stored. The copied text for the room
 // has counts and kinds, never names.
-import { api, app, esc, tier, full, owner, toast, copy, modal } from './core.ts';
+import { api, app, esc, full, owner, toast, copy, modal, may } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { roleIcon } from './roleicon.ts';
@@ -86,8 +86,8 @@ function draw(box: HTMLElement, v: NeedsView) {
       ${v.lines.length ? `<span class="ndBadge" data-open="${v.open > 0}">${v.open ? v.open + ' regelen' : 'Geregeld'}</span>` : ''}</div>
     <p class="small">${v.kan} ${v.kan === 1 ? 'kan' : 'kunnen'}${v.maybe ? `, ${v.maybe} misschien` : ''} · wat ze spelen uit ${v.source === 'bezetting' ? 'de bezetting van de agenda' : 'de vaste rollen'}${v.room ? ` · gedeelde ruimte ${esc(v.room.name)}` : ''}</p>
     ${v.carried ? `<p class="small">Begint bij de lijst van de repetitie van ${esc(fmtDay(v.carried.day))}. Wat je weghaalt, blijft ook bij volgende repetities weg.</p>` : ''}
-    ${!v.profile ? `<p class="ndWarn">${icon('warn')} <span>Nog niet ingesteld wat elke rol nodig heeft. ${tier() === 'lid' ? '<a href="/band/spullen#needs">Instellen bij Band → Spullen</a>' : 'Een vast bandlid stelt dat in.'}</span></p>` :
-      v.unmapped.length ? `<p class="ndWarn">${icon('warn')} <span>${v.unmapped.map(r => esc(r)).join(', ')}: wat is nodig? ${tier() === 'lid' ? '<a href="/band/spullen#needs">Instellen</a>' : ''}</span></p>` : ''}
+    ${!v.profile ? `<p class="ndWarn">${icon('warn')} <span>Nog niet ingesteld wat elke rol nodig heeft. ${may('beheer') ? '<a href="/band/spullen#needs">Instellen bij Band → Spullen</a>' : 'Een vast bandlid stelt dat in.'}</span></p>` :
+      v.unmapped.length ? `<p class="ndWarn">${icon('warn')} <span>${v.unmapped.map(r => esc(r)).join(', ')}: wat is nodig? ${may('beheer') ? '<a href="/band/spullen#needs">Instellen</a>' : ''}</span></p>` : ''}
     ${v.asked && v.changed_since_asked?.length ? `<div class="ndChanged" role="status">${icon('warn')} <div><b>Gewijzigd sinds je het vroeg</b> <span class="small">(${esc(asked)}, ${esc(v.asked.name)})</span>
       <p>${esc(v.changed_since_asked.join(', '))}</p>${edit ? '<button class="sm pri" data-nd="copy">Nieuwe lijst kopiëren</button>' : ''}</div></div>` : ''}
     ${v.lines.length ? `<ul class="ndLines">${v.lines.map(row).join('')}</ul>` : `<p class="small">${v.profile ? 'Niets nodig voor deze avond.' : ''}</p>`}
@@ -305,7 +305,7 @@ function upcomingHtml(box: HTMLElement) {
 const profiles = new WeakMap<HTMLElement, ProfileView>();
 function drawProfile(box: HTMLElement, p: ProfileView) {
   profiles.set(box, p);
-  const edit = tier() === 'lid' && !readonly();
+  const edit = may('beheer') && !readonly();
   const ks = p.kinds;
   const roleRow = (r: string) => {
     const items = p.profile.roles[r], sugg = p.suggest[r];
@@ -420,7 +420,7 @@ export async function fillRoomGear(root: HTMLElement) {
     const gear: Item[] = JSON.parse(el.dataset.gear || '[]');
     el.innerHTML = `<h4>Wat staat er</h4><p>${esc(gear.map(i => itemText(i, ks)).join(', ') || 'Nog niets ingevuld.')}</p>
       <p class="small">Eén lijst voor de ruimte: elke band in deze ruimte ziet en wijzigt hem. Wat jullie zelf meenemen en wie er komt, zien de andere bands niet.</p>
-      ${tier() === 'lid' && !readonly() ? `<details><summary>Aanpassen</summary>${editorHtml(gear, ks, false).replace('<button class="sm" value="none">Niets nodig</button>', '').replace(/<button type="button" class="sm" data-np="cancel">Annuleren<\/button>/, '')}</details>` : ''}`;
+      ${may('beheer') && !readonly() ? `<details><summary>Aanpassen</summary>${editorHtml(gear, ks, false).replace('<button class="sm" value="none">Niets nodig</button>', '').replace(/<button type="button" class="sm" data-np="cancel">Annuleren<\/button>/, '')}</details>` : ''}`;
   }
   if (root.dataset.gearBound) return;
   root.dataset.gearBound = '1';

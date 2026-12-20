@@ -22,7 +22,7 @@
 //
 // The server decides everything (server/pleinen.go); this only draws it.
 
-import { $, esc, api, app, toast, inspector, closeInspector, full, tier, here, type CtxItem } from './core.ts';
+import { $, esc, api, app, toast, inspector, closeInspector, full, tier, here, type CtxItem, may } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
@@ -96,7 +96,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
   redrawSide = onSide;
   openPlein = 0;
   if (!data && !(await loadPleinen())) { main.innerHTML = '<p>Pleinen laden lukte niet.</p>'; return }
-  const d = data!, lid = tier() === 'lid';
+  const d = data!, lid = may('beheer');
   const digest = d.prefs.digest ? await api<{ on: boolean; pleinen: { id: number; title: string; lines: { by: string; text: string }[] }[] }>('GET', '/api/pleinen/digest', undefined, true) : null;
   // One row per plein (U56 #20): how lively it is in words (never a count),
   // a "Nieuw" mark and the last line for a joined plein, then who runs it.
@@ -217,7 +217,7 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
   await loadPleinen();
   const found = data?.pleinen.find(p => p.id === id);
   if (!found) { main.innerHTML = '<p>Dit plein bestaat niet (meer) of is niet voor jou.</p>'; return }
-  const p = found, me = app.me!, lid = tier() === 'lid';
+  const p = found, me = app.me!, lid = may('beheer');
   // A resting or paused owner band can only hand the plein over (restGate).
   const frozen = !data?.admin && (p.orphan_why === 'rust' || p.orphan_why === 'pauze');
   openPlein = p.id;

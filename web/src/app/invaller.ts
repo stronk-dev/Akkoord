@@ -1,5 +1,5 @@
 import { offerTrial } from './trialinvite.ts';
-import { revealRequest } from './core.ts';
+import { revealRequest, may } from './core.ts';
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11,
 // UX §4x, docs/SOCIAL.md §8.3 and §8.7). Four places, one module:
 //
@@ -493,5 +493,5 @@ export async function jamCall(ev: number, inst: string): Promise<boolean> {
 
 /** May a planner event get the Invaller slot? (bevestigd, a gig or rehearsal, today or later; lid or invaller). */
 export function invalFor(e: { state: string; kind: string; day: string }, today: string) {
-  return e.state === 'bevestigd' && (e.kind === 'optreden' || e.kind === 'repetitie') && e.day >= today && tier() === 'lid'; // asking is a lid's (invalMay)
+  return e.state === 'bevestigd' && (e.kind === 'optreden' || e.kind === 'repetitie') && e.day >= today && may('beheer'); // asking is a lid's (invalMay)
 }

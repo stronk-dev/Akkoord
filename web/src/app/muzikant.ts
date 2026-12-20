@@ -9,7 +9,7 @@ import { viewSwitch } from './regionmap.ts';
 // picture of the first band on the card (served by a card-scoped route,
 // never an account-level picture); other bands only when ticked.
 
-import { $, api, app, bp, esc, modal, toast, tier, nav, uid, clientId } from './core.ts';
+import { $, api, app, bp, esc, modal, toast, nav, uid, clientId, may } from './core.ts';
 import { icon } from './icons.ts';
 import { avatarColor, avatarUrl, initials } from './avatar.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
@@ -104,7 +104,7 @@ export function musicianCard(c: PublicCard, preview = false, page = false) {
   const chips = [...c.instruments.map(x => `<span>${esc(x)}${page ? '' : dots(lv[x]?.step ?? '')}</span>`), c.region_name ? `<span class="mkreg">${esc(c.region_name)}</span>` : ''].join('');
   const levels = page ? c.instruments.filter(x => lv[x]) : [];
   const name = `<b class="mkn">${esc(c.name)}</b>`;
-  const ask = !c.mine && !preview && !page && tier() === 'lid' ? `<button type="button" class="sm" data-mk="inval" data-card="${c.id}" data-name="${esc(c.name)}">${icon('users')} Vragen om in te vallen</button>` : '';
+  const ask = !c.mine && !preview && !page && may('beheer') ? `<button type="button" class="sm" data-mk="inval" data-card="${c.id}" data-name="${esc(c.name)}">${icon('users')} Vragen om in te vallen</button>` : '';
   return `<div class="mkcard" data-card="${c.id}">${c.photo ? `<img class="av mkav" src="${esc(preview ? c.photo : bp(c.photo))}" alt="" width="48" height="48" style="--s:48px" decoding="async" draggable="false">`
     : `<span class="av mkav" aria-hidden="true" style="--s:48px;--av:${avatarColor(-1000 - c.id)}">${esc(initials(c.name))}</span>`}
     <span class="grow">${preview || page || !c.id ? name : `<a class="mkname" href="/scene/muzikanten/${c.id}">${name}</a>`}${c.mine ? ' <span class="small">(jij)</span>' : ''}${playedHint(c.played_with)}

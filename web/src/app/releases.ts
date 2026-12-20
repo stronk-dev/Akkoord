@@ -12,7 +12,7 @@
 // the members is ever on a release. Plays are counted per release per week
 // for the band's lids only, never who (numbers.go).
 
-import { $, api, esc, toast, arm, bp, tier } from './core.ts';
+import { $, api, esc, toast, arm, bp, may } from './core.ts';
 import { icon } from './icons.ts';
 import { previewHtml } from './preview.ts';
 import { reportButton } from './report.ts';
@@ -105,7 +105,7 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publi
           ? `Op jullie openbare bandpagina, in een RSS-feed voor podcast-apps en als speler om op een andere site in te sluiten. Alleen eigen werk. Niemand ziet tellers.`
           : `Alleen eigen werk. Op jullie openbare bandpagina, in een RSS-feed en als speler om in te sluiten.`}</span></span></label>
         <p class="relwarn" id="relPublicWarn" role="status" hidden>${icon('lock')} <span>Jullie openbare bandpagina staat uit. Zolang die uit staat, zien alleen ingelogde mensen deze uitgave.</span>
-          ${tier() === 'lid' ? `<button type="button" class="sm" data-rel="pubon">${icon('globe')} Openbare bandpagina aanzetten</button>` : ''}</p>
+          ${may('beheer') ? `<button type="button" class="sm" data-rel="pubon">${icon('globe')} Openbare bandpagina aanzetten</button>` : ''}</p>
       </fieldset>
       <label class="check"><input type="checkbox" name="own"${own ? ' checked' : ''}> <span>Eigen werk: de band maakte dit zelf<span class="small" id="relCoverNote"></span></span></label>
       <label class="check"><input type="checkbox" name="down"${rel?.allow_download ? ' checked' : ''}> <span>Downloaden toestaan<span class="small">Alleen voor eigen werk. Standaard uit.</span></span></label>
@@ -243,7 +243,7 @@ let ownCovers = true, ownPublicPage = '';
 /** The band's own releases (lids): edit, cover and withdraw. */
 export async function showOwnReleases(el: HTMLElement) {
   css();
-  if (tier() !== 'lid') { el.innerHTML = ''; return }
+  if (!may('beheer')) { el.innerHTML = ''; return }
   const [r, nr] = await Promise.all([
     api<{ releases: Release[]; covers: boolean; public_page?: string }>('GET', '/api/band/releases', undefined, true),
     api<BandNumbers>('GET', '/api/band/numbers', undefined, true)]);

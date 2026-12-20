@@ -4,7 +4,7 @@
 // decides what this member may see. Keyboard first: type, ↓/↑ through the
 // results, Enter opens one in the app, Esc closes.
 
-import { $, esc, api, app, on, tier } from './core.ts';
+import { $, esc, api, app, on, may } from './core.ts';
 import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { takePills, type TakeCtx } from './takepills.ts';
@@ -74,7 +74,7 @@ function go(path: string, place?: Place) {
 async function run() {
   const q = inp.value.trim(), me = ++seq;
   if (q.length < 2) { draw(null); return }
-  const places = placeHits(q).filter(p => p.href !== '/band/spullen' || (app.me && tier()==='lid')).map(p => ({ kind: 'place', id: 0, title: p.title, sub: p.where, href: p.href, place: p }) as Hit);
+  const places = placeHits(q).filter(p => p.href !== '/band/spullen' || (app.me && may('beheer'))).map(p => ({ kind: 'place', id: 0, title: p.title, sub: p.where, href: p.href, place: p }) as Hit);
   if (places.length) draw({ q, groups: [{ kind: 'place', hits: places }] }); // at once, before the server answers
   const r = await api<Res>('GET', `/api/search?q=${encodeURIComponent(q)}`, undefined, true);
   if (me !== seq || el.hidden) return; // a newer query or closed meanwhile
@@ -88,7 +88,7 @@ function draw(res: Res | null, failed = false) {
   if (failed) { list.innerHTML = `<p class="srnote small">${tr('search.failed')}</p>`; return }
   // A song you looked for and the band does not have yet: propose it from here (one route, kiezen.ts).
   const known = res.groups.some(g => g.kind === 'song' && g.hits.some(h => h.title.trim().toLowerCase() === res.q.toLowerCase()));
-  if (tier() === 'lid' && !known) res = { ...res, groups: [...res.groups, { kind: 'propose', hits: [{ kind: 'propose', id: 0, title: tr('search.propose', { q: res.q }), sub: tr('search.proposeSub'), href: PROPOSE }] }] };
+  if (may('beheer') && !known) res = { ...res, groups: [...res.groups, { kind: 'propose', hits: [{ kind: 'propose', id: 0, title: tr('search.propose', { q: res.q }), sub: tr('search.proposeSub'), href: PROPOSE }] }] };
   if (!res.groups.length) { list.innerHTML = `<p class="srnote small">${tr('search.none', { q: esc(res.q) })}</p>`; return }
   const heads = head();
   list.innerHTML = res.groups.map(g => {

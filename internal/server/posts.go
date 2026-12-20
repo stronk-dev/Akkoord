@@ -136,7 +136,7 @@ func postLabel(msg store.Message) string {
 func (s *server) postOut(ctx context.Context, m store.Member, c store.Conv, root store.Message, bandName string) postView {
 	tiers, _ := s.st.AccountTiers(ctx, m.Account)
 	v := postView{ID: c.ID, Band: c.Band(), BandName: bandName, Message: root.ID, Author: postLabel(root), AsBand: root.AsBand, Body: root.Body, Hidden: root.Moderated,
-		At: root.CreatedAt, Edited: root.EditedAt, Audience: c.PostAudience, Replies: c.Replies, Lid: m.Workspace.ID == c.Band() && tiers[c.Band()] == store.TierLid,
+		At: root.CreatedAt, Edited: root.EditedAt, Audience: c.PostAudience, Replies: c.Replies, Lid: m.Workspace.ID == c.Band() && tierMay(tiers[c.Band()], ruleBeheer),
 		MayReply: s.st.MayReply(ctx, c, m.Account), Page: store.PostPage(c.Band(), c.ID)}
 	if root.AsBand {
 		v.Author = bandName

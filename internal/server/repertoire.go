@@ -32,7 +32,7 @@ func (s *server) repertoireRoutes(mux *http.ServeMux) {
 
 func (s *server) getBandRepertoire(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	writeJSON(w, http.StatusOK, map[string]any{"info": s.st.RepertoireInfoOf(r.Context(), m.Workspace.ID), "lid": m.Tier == store.TierLid})
+	writeJSON(w, http.StatusOK, map[string]any{"info": s.st.RepertoireInfoOf(r.Context(), m.Workspace.ID), "lid": tierMay(m.Tier, ruleBeheer)})
 }
 
 func (s *server) putBandRepertoire(w http.ResponseWriter, r *http.Request) {
