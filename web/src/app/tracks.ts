@@ -45,15 +45,12 @@ export const mayLeave = (r: Kinded) => !isLoose(r) || (!otherArtists(r.kind) && 
  */
 export type Origin = '' | 'repetitie' | 'optreden' | 'jam' | 'soundcheck' | 'studio' | 'idee' | 'thuis' | 'les' | 'referentie';
 export const AVOND: Origin[] = ['repetitie', 'optreden', 'jam', 'soundcheck'];
-export const ORIGIN_NL: Record<string, string> = {
-  repetitie: 'Repetitie', optreden: 'Optreden', jam: 'Jam', soundcheck: 'Soundcheck', studio: 'Studio',
-  idee: 'Idee', thuis: 'Thuis', les: 'Les', referentie: 'Origineel', '': 'Opname',
-};
+export { ORIGIN_NL } from './growth.ts';
 /** The first question of Toevoegen: what is it? (an evening first asks which kind of evening). */
 export const ORIGIN_KINDS: { o: Origin | 'avond'; label: string; ic: string; tip: string }[] = [
   { o: 'avond', label: 'Een avond', ic: 'calendar', tip: 'Repetitie, optreden, jam of soundcheck: één lange opname die je in nummers knipt.' },
   { o: 'studio', label: 'Studio', ic: 'layers', tip: 'Een studiodag: mixen of losse sporen (stems) van een liedje.' },
-  { o: 'idee', label: 'Idee', ic: 'bulb', tip: 'Een riff of spraakmemo. Mag nog zonder liedje: dan staat hij bovenaan in Opnames.' },
+  { o: 'idee', label: 'Idee', ic: 'bulb', tip: 'Een riff of spraakmemo. Mag zonder liedje: dan staat hij in Opnames onder Jams en losse stukken.' },
   { o: 'thuis', label: 'Thuis', ic: 'mic', tip: 'Thuis ingespeeld, alleen of tegen een backing track: hoort bij een liedje.' },
   { o: 'les', label: 'Les', ic: 'user', tip: 'Van je docent of een les: alleen voor jou, nooit voor de band.' },
   { o: 'referentie', label: 'Origineel', ic: 'note', tip: 'Het origineel of een referentie van de artiest: blijft binnen de band.' },
