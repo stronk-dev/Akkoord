@@ -64,6 +64,10 @@ const promoWeek = 7 * 24 * time.Hour
 
 func (s *server) pleinRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/pleinen", s.auth(s.listPleinen))
+	mux.Handle("GET /api/pleinen/{id}/topics", s.auth(s.listTopics))
+	mux.Handle("POST /api/pleinen/{id}/topics", s.auth(s.startTopic))
+	mux.Handle("GET /api/topics/{id}", s.auth(s.topicPage))
+	mux.Handle("PUT /api/topics/{id}/follow", s.auth(s.followTopic))
 	mux.Handle("POST /api/pleinen/propose", s.auth(s.proposePlein))
 	mux.Handle("GET /api/pleinen/prefs", s.auth(s.getPleinPrefs))
 	mux.Handle("PUT /api/pleinen/prefs", s.auth(s.putPleinPrefs))
@@ -666,7 +670,7 @@ func (s *server) pleinMsgCard(w http.ResponseWriter, r *http.Request) (pleinCard
 	}
 	msg, err := s.st.Message(r.Context(), member(r), msgID)
 	var pc pleinCard
-	if err != nil || msg.Conv != p.Conv || msg.Deleted || len(msg.Card) == 0 || json.Unmarshal(msg.Card, &pc) != nil {
+	if err != nil || s.st.PleinOfConv(r.Context(), msg.Conv) != p.ID || msg.Deleted || len(msg.Card) == 0 || json.Unmarshal(msg.Card, &pc) != nil {
 		writeErr(w, http.StatusNotFound, "not found")
 		return pc, false
 	}
@@ -764,7 +768,7 @@ func (s *server) pleinAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg, err := s.st.Message(ctx, me, msgID)
-	if err != nil || msg.Conv != p.Conv || msg.Deleted || msg.Hidden || msg.Blocked {
+	if err != nil || s.st.PleinOfConv(r.Context(), msg.Conv) != p.ID || msg.Deleted || msg.Hidden || msg.Blocked {
 		writeErr(w, http.StatusForbidden, "not for you")
 		return
 	}
@@ -794,6 +798,9 @@ func (s *server) pingPlein(r *http.Request, c store.Conv) {
 	m := member(r)
 	ev := liveEvent{Type: "changed", Topic: "talk", Path: "/api/convs/" + strconv.FormatInt(c.ID, 10), Member: m.ID, Client: clientID(r)}
 	s.hub.publishMembers(s.st.PleinAudience(r.Context()), ev)
+	if c.Kind == store.KindTopic {
+		s.pingPleinList(r, store.Plein{})
+	}
 }
 
 // pingPleinList: a plein's settings changed (or a new one opened).

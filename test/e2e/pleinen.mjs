@@ -159,6 +159,44 @@ try {
   await L.go(`/scene/plein/${utrecht.id}`);
   check(await post(L, 'Leuk optreden gisteren in Tivoli!'), 'aanhang: posts in Utrecht');
   check(await L.ev(`return !document.getElementById('plHat')`), 'aanhang: no "als band" choice');
+  // A musician with no band permissions can start a topic and filter on the card's region.
+  await L.size(390, 844);
+  await L.go(`/scene/plein/${gear.id}`);
+  await L.until(`return !!document.querySelector('#plNew')`);
+  await L.click('#plNew');
+  await L.type('#plStart input', 'Welke snaren voor bas?');
+  await L.type('#plStart textarea', 'Ik zoek een warme klank.');
+  await L.ev(`document.querySelector('#plStart [name=region]').value='utrecht'`);
+  if (SHOTS) await L.shot(`${SHOTS}/topic-new-390.png`);
+  await L.click('#plStart button');
+  check(await L.until(`return location.pathname.includes('/scene/onderwerp/') && document.querySelector('#plFollow')?.getAttribute('aria-pressed')==='true' && document.querySelector('#tConv')?.textContent.includes('warme klank')`),
+    'topic: opens immediately and the author follows', await L.ev(`return document.querySelector('#plStart [role=alert]')?.textContent`));
+  await L.click('#plFollow');
+  check(await L.until(`return document.querySelector('#plFollow')?.getAttribute('aria-pressed')==='false'`), 'topic: opt out');
+  const other = await call(A,'POST',`/api/pleinen/${gear.id}/topics`,{title:'Oefenruimte',text:'Wie zoekt een oefenruimte?',region:'amsterdam'});
+  check(other.status===201, 'topic: second region', other);
+  await L.go(`/scene/plein/${gear.id}`);
+  check(await L.until(`return document.querySelectorAll('#plTopics a').length===2`),'topic: both regions');
+  await L.ev(`const f=document.querySelector('#plTopics select');f.value='mine';f.dispatchEvent(new Event('change'))`);
+  check(await L.until(`return document.querySelectorAll('#plTopics a').length===1 && document.querySelector('#plTopics a').textContent.includes('snaren')`),'topic: only my region');
+  if (SHOTS) await L.shot(`${SHOTS}/topics-390.png`);
+  await L.click('#plNew');
+  await L.type('#plStart input', 'snaren');
+  check(await L.until(`return document.querySelector('#plSimilar a')?.textContent.includes('snaren')`),'topic: similar title while typing');
+  await L.click('#plSimilar a');
+  check(await L.until(`return document.querySelector('#plFollow')?.getAttribute('aria-pressed')==='false'`),'topic: same topic, opt-out remembered');
+  await K.size(1440,900);
+  await K.go(`/scene/plein/${gear.id}`);
+  await K.until(`return !!document.querySelector('#plTopics a')`);
+  await K.type('#plTopics input','snaren');
+  await K.click('#plTopics a');
+  await K.until(`return !!document.querySelector('#tConv [data-a=reply]')`);
+  await K.ev(`document.querySelector('#tConv [data-a=reply]').click()`);
+  check(await post(K, 'Probeer flatwounds.'), 'topic: reply with quote');
+  check(await K.until(`return document.querySelector('.cvq')?.textContent.includes('warme klank') && document.querySelector('#plFollow')?.getAttribute('aria-pressed')==='true'`),'topic: quote visible and responder follows');
+  if (SHOTS) await K.shot(`${SHOTS}/topic-reply-1440.png`);
+  await K.size(1280,900);
+  await L.size(1280,900);
   check((await call(L, 'PUT', '/api/me/muzikantkaart', { on: false, name: 'Lotte', instruments: ['zang'], region: 'utrecht' })).status === 200 && (await pleinen(L)).length === 0, 'aanhang: her card off again, no plein');
 
   // ---- a lid of Koperkapel proposes, the admin approves ----

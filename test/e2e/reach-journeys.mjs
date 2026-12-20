@@ -888,6 +888,17 @@ export const JOURNEYS = c => {
     // SC01: a musician reads the forum. Sanne's Sunday morning on the sofa (DESIGN loop 5): what is
     // said in the pleinen. The daily budget (2) needs the Scene's Voor jou block "Uit je pleinen"
     // (SC06) and a Scene place in the phone bar (open question V1); today Scene → Pleinen → the plein.
+    J('lid-topic-read', 'lid', 'weekly', 'phone', 'Find the question about bass strings after practice', {
+      moment: 'glance', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Scene → Pleinen → the topic', steps: [...pleinen, utrechtPlein, tap('#plTopics a')], goal: see('Welke snaren klinken warm', { in: '#tConv' }),
+      trigger: { kind: 'the plein', path: `/scene/plein/${c.plein}`, steps: [tap('#plTopics a')] } }),
+    J('lid-topic-new', 'lid', 'monthly', 'phone', 'Ask the musicians a question without waiting for approval', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
+      home: 'Scene → Pleinen → Nieuw onderwerp', steps: [...pleinen, tap('#plNew')], goal: '#plStart input[name=title]' }),
+    J('lid-topic-reply', 'lid', 'weekly', 'phone', 'Quote a question from the topic in my reply', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Scene → Pleinen → the topic', steps: [...pleinen, utrechtPlein, tap('#plTopics a'), tap('#tConv [data-a=more]'), menu('Antwoorden')], goal: '#tConv .cvchip [data-a=noreply]',
+      trigger: { kind: 'the open topic', path: `/scene/onderwerp/${c.topic}`, steps: [tap('#tConv [data-a=more]'), menu('Antwoorden')] } }),
     J('lid-plein', 'lid', 'daily', 'phone', 'Read what is said in a plein', { moment: 'glance', home: 'Scene → Pleinen → the plein',
       steps: [...pleinen, utrechtPlein], goal: see('PA te leen', { in: '#tConv', sel: 'p,div,span' }) }),
     // SC01: the pleinen are the Scene's forum (a tab), no longer in Overleg's side list.

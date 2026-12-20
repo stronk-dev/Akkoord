@@ -188,6 +188,13 @@ button.cvctitle{color:inherit;font-size:15px}
 /* Pleinen (pleinen.ts) */
 .plaud{display:inline-flex;gap:4px;align-items:center}.plaud .ic{width:14px;height:14px}
 .plkind{margin:10px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+ .pltopics .row{flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.pltopics h3,.plgeneral,.pltitle{margin:0;overflow-wrap:anywhere}
+.pltopics h3{margin-right:auto}.pltopics input{flex:1;min-width:120px}
+.pltopics .tkcards a{display:block;flex:1;overflow-wrap:anywhere;color:inherit;text-decoration:none}
+.pltopics .tkcards a:hover b{text-decoration:underline}
+.pltopics a .small,#plSimilar a{display:block;margin-top:4px}
+.plregion{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:1em;font-size:12px;padding:2px 8px}
 .plinfo{margin:0}.plcard p{margin:2px 0}
 .plstate{border:1px solid var(--acc);border-radius:12px;background:var(--card);padding:8px 12px;margin:6px 0;display:grid;gap:6px}.plstate p{margin:0}.plstate .ic{width:16px;height:16px;vertical-align:-3px}.plstate .row{gap:6px;flex-wrap:wrap}
 .tkacts .on{border-color:var(--acc)}

@@ -511,6 +511,8 @@ test/e2e/prikbord.mjs           SELF
 web/src/app/pleinen.ts          pleinen tiers thuis
 web/src/app/pleinregions.ts     pleinen
 internal/server/pleinen.go      pleinen social
+internal/server/topics.go       pleinen tiers thuis
+internal/store/topics.go        pleinen social
 internal/store/pleinen.go       pleinen social
 test/e2e/pleinen.mjs            SELF
 
