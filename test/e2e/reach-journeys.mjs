@@ -244,6 +244,12 @@ export const JOURNEYS = c => {
       home: 'Song → Meespelen playing → the section name on the sheet (or the pedal, R)', prep: c.sheetShown,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sLinks [data-play]'), tap('#pages [data-seq] .ak-sh')], goal: '#pages .ak-b.ak-rep',
       trigger: { kind: 'the song page (Meespelen, then the name)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#sLinks [data-play]'), tap('#pages [data-seq] .ak-sh')] } }),
+    J('lid-return-mix', 'lid', 'weekly', 'phone', 'Resume a song with the same backing mix and practice speed', {
+      moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:2,
+      home:'Song → Meespelen → Afspelen', prep:c.sheetShown, act:true,
+      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#sLinks [data-play]')],
+      trigger:{kind:'open song',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#sLinks [data-play]')]},
+      goal:'#dkPlay' }),
     J('lid-toonmix', 'lid', 'weekly', 'phone', 'Adjust the key while practising with a reference take', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 3,
       home: 'Song → Meespelen → Afspelen → Toon en mix', prep: c.sheetShown,

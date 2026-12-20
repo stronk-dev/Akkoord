@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Both players share the device’s song-specific mix and practice speed. Existing personal presets migrate on use. Setlist and stage runs start at normal speed.
+
 - Toon en mix brings key, tuning, available parts, tempo and click together on the players and stage. Recording tuning responses include the author and timestamp of the active revision.
 - Opnames pages recording groups on the server, preserves search and page on return and draws growth lines as they enter view.
 

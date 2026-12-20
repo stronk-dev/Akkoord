@@ -774,6 +774,8 @@ internal/store/rehearsallog.go           played
 internal/server/rehearsallog_test.go     played
 web/src/app/rehearsallog.ts              played
 web/src/music/practicetake*.ts           partijen tracksplay
+web/src/music/practicemix*.ts            partijen tracksplay play practice embed
+web/src/app/playstate.ts                 partijen practice embed
 internal/store/practicetakes.go          partijen tracksplay
 internal/server/practicetakes_test.go    partijen tracksplay
 internal/server/tracks.go                partijen tracksplay
