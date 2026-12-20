@@ -255,15 +255,43 @@ export function editTabAt(row: number) {
     },
   });
 }
+/** String names of a new staff: the player's bass strings, else the song's Tuning:, else standard guitar. Top string first. */
+export function tabNames(src: string): string[] {
+  const meta = parseSong(src).meta;
+  const inst = INSTRUMENTS.find(i => i.id === settings.instrument);
+  return namesFor(inst?.kind === 'bass' ? inst.midi : meta.tuning ? parseTuning(meta.tuning).midi : [40, 45, 50, 55, 59, 64]);
+}
+/**
+ * Tab invoegen at a spot (Gereedschap, song/tabinsert.ts): the tab editor on a
+ * staff fragment; Klaar puts its strings on their own lines after row `after`
+ * as one undoable edit. Under a chord row the row keeps its chords: the
+ * fragment's chord line only guides the editor and is left out.
+ */
+export function insertTabAt(after: number, frag: { lines: string[]; kinds: number[]; chord: string | null }, o: { underChords: boolean; where?: string }) {
+  if (ta.readOnly) { toast('De tekst staat nu op slot: je bekijkt een oude versie, een andere toonsoort of een probeersel.', 5000); return }
+  const meta = parseSong(ta.value).meta;
+  openTabEditor({
+    lines: frag.lines, kinds: frag.kinds, chord: frag.chord, time: meta.time, names: tabNames(ta.value), fresh: true, ...(o.where ? { where: o.where } : {}),
+    done: out => {
+      const rows = ta.value.split('\n');
+      if (after >= rows.length) return;
+      const strings = o.underChords && out.length > 1 && tabRows(out)[0] === 0 ? out.slice(1) : out;
+      const at = offsetOf(after) + rows[after].length, next = rows[after + 1];
+      const text = '\n' + strings.join('\n') + (next !== undefined && next.trim() ? '\n' : '');
+      // The tool's tap mode refuses typed input; this edit goes through the native undo stack like any other.
+      const was = toolOn;
+      toolOn = false;
+      try { replaceRange(at, at, text, at + 1 + strings.join('\n').length) } finally { toolOn = was }
+    },
+  });
+}
 /** "Tab invoegen": a new staff for the song's tuning (or the bass's strings) after the caret's line. */
 export function insertTab() {
   if (ta.readOnly) { toast('De tekst staat nu op slot: je bekijkt een oude versie, een andere toonsoort of een probeersel.', 5000); return }
   const meta = parseSong(ta.value).meta;
-  const inst = INSTRUMENTS.find(i => i.id === settings.instrument);
-  const midi = inst?.kind === 'bass' ? inst.midi : meta.tuning ? parseTuning(meta.tuning).midi : [40, 45, 50, 55, 59, 64];
   const pos = ta.selectionEnd, end = ta.value.indexOf('\n', pos);
   openTabEditor({
-    lines: [], kinds: [], chord: null, time: meta.time, names: namesFor(midi),
+    lines: [], kinds: [], chord: null, time: meta.time, names: tabNames(ta.value),
     done: out => {
       // On its own lines, a blank line apart from what comes before and after it.
       const at = end < 0 ? ta.value.length : end, before = ta.value.slice(0, at), after = ta.value.slice(at);

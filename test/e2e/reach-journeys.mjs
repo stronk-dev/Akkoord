@@ -36,7 +36,8 @@ const ik = [nav('ik', { vp: 1440 }), tap('#whoBtn', { vp: 390 }), tap({ t: 'Jouw
 // Grepen is a tool of the loop (U85; off the desktop rail too, 19 Dec 2026): Oefenen → Grepen at every width.
 const grepen = [nav('oefenen'), tap('#prGrips')];
 // Agenda on a phone (U85): the Planner and Setlijsten in one tab. Komend comes first (what is
-// next, its set, Kom je?); Maand and Setlijsten are one tap away.
+// next, its set, and the line "Nog jouw antwoord" that points to each day sheet: Kom je? is
+// answered there only, U99a); Maand and Setlijsten are one tap away.
 const agenda = nav('agenda', { vp: 390 });
 const month = [nav('planner', { vp: 1440 }), agenda, tap('#vAgenda [data-agseg=maand]', { vp: 390 })];
 // The next gig's set: Setlijsten → the set at 1440; the first event's set in Komend on a phone.
@@ -77,7 +78,10 @@ export const JOURNEYS = c => {
   const day = d => `.pday[data-day="${d}"]`;
   // An event's day sheet: the Planner's day at 1440, the event's row in Agenda → Komend on a phone.
   const daySheet = (d, ev) => [nav('planner', { vp: 1440 }), tap(`${day(d)} [data-a=day]`, { vp: 1440 }), agenda, tap(`#agList [data-gig="${ev}"] .agwhen`, { vp: 390 })];
-  const answerGoal = `#inspB .plkom [data-ans=kan], ${day(prop)} [data-part=avond], #agList [data-gig="${c.prop}"] .agask [data-ans=kan]`;
+  // Kom je? is answered on the day sheet only (U99a): its bar at every width, or the
+  // Planner grid's own quick cycle at 1440 (the same place). Komend only points there.
+  const answerGoal = `#inspB .plkom [data-ans=kan], ${day(prop)} [data-part=avond]`;
+  const askLine = [nav('planner', { vp: 1440 }), agenda, tap(`#agAsks [data-askday="${prop}"]`, { vp: 390 })];
   // The day sheet on a phone (U87): management sits behind ⋯ in Kom je? on top, one grouped sheet.
   const manage = tap('#inspB .plkom [data-a=manage]', { vp: 390, opener: true });
   return [
@@ -86,15 +90,18 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag')], goal: { t: 'repetitie|optreden', in: '#vToday,.view.active', sel: 'a' } }),
     J('lid-first', 'lid', 'daily', 'phone', 'What needs me first today? (U58)', { home: 'Vandaag → the largest tile (master)',
       steps: [nav('vandaag')], goal: '#jdTiles>[data-master]' }),
-    J('lid-which', 'lid', 'weekly', 'phone', 'Which days still need my answer? (U74)', { home: 'Planner → Nog jouw antwoord (one line on top)',
-      steps: [nav('planner', { vp: 1440 }), agenda], goal: '#plAsk [data-askday], #agList .agask' }),
-    J('lid-answer', 'lid', 'weekly', 'phone', 'Answer availability for a proposed rehearsal', { home: 'Planner (the day part); Vandaag → Te doen lists it', act: true,
-      steps: [nav('planner', { vp: 1440 }), agenda], goal: answerGoal,
+    J('lid-which', 'lid', 'weekly', 'phone', 'Which days still need my answer? (U74, U99a)', { home: 'Planner → Nog jouw antwoord (one line on top); Agenda → Komend shows the same line',
+      steps: [nav('planner', { vp: 1440 }), agenda], goal: '#plAsk [data-askday], #agAsks [data-askday]' }),
+    J('lid-answer', 'lid', 'weekly', 'phone', 'Answer availability for a proposed rehearsal (U99a)', { home: 'the day sheet → Kom je?; Komend, Straks and the badge only point there', act: true,
+      steps: askLine, goal: answerGoal,
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
     // U87: on a phone the day sheet opens on Kom je? with how the answers stand; the names follow under Wie kan er?.
     J('lid-day-who', 'lid', 'weekly', 'phone', 'Look at a day and see who comes (U87)', { home: 'Agenda → the row → the day sheet (Kom je? on top)',
       steps: daySheet(prop, c.prop), goal: '#inspB .plkom .plkc, #inspB .plwho',
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
+    // K07 (UX §4an): a link in the group chat to a setlist that was deleted. The gone page says so and leads to the list.
+    J('lid-gone', 'lid', 'rare', 'phone', 'An old link to a setlist that is gone: what happened, and back to the list', { home: 'the gone page → Setlijsten',
+      start: '/setlijsten/987654', steps: [tap('#goneBack')], goal: '#vSets.active' }),
     J('lid-practise', 'lid', 'weekly', 'phone', 'What should I practise?', { home: 'Oefenen (werklijst)',
       steps: [nav('oefenen')], goal: see('werklijst', { in: '.view.active' }) }),
     J('lid-chart', 'lid', 'daily', 'phone', 'Open the chart of a song', { home: 'Liedjes → song',
@@ -122,7 +129,8 @@ export const JOURNEYS = c => {
     J('lid-setgigkey', 'lid', 'weekly', 'phone', 'Move a song half a tone for this gig (U62)', { home: 'Setlijst → −½ / +½ in the row (phone: tap the key)', act: true,
       steps: [...nextSet, tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })],
       alts: [[straksSet, tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })]], goal: '#lItems li[data-i] .ktr [data-a=up],#lItems li.open .led [data-a=up]' }),
-    J('lid-ready', 'lid', 'daily', 'phone', 'How far am I for the next gig? (U62)', { home: 'Oefenen → the ring beside Start sessie',
+    // U99b: the ring counts my own ticks ("Jij: 2 van 7 afgevinkt"); *Klaar* is the song status only, the band's readiness lives on Band → Overzicht.
+    J('lid-ready', 'lid', 'daily', 'phone', 'How far am I for the next gig? (U62)', { home: 'Oefenen → the ring "Jij: … afgevinkt" beside Start sessie',
       steps: [nav('oefenen')], goal: '#prReady .prRingN' }),
     J('lid-playalong', 'lid', 'weekly', 'desk', 'Play along with a song (Meespelen)', { home: 'Song → Meespelen', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '[data-play]' }),
@@ -143,16 +151,21 @@ export const JOURNEYS = c => {
     J('lid-take-werklijst', 'lid', 'weekly', 'phone', "Put a take's song on my werklijst", { home: 'The take → Op mijn werklijst (U90)', act: true,
       steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' }), tap('.view.active .rl-t[data-id]:not(.rl-rec)')],
       goal: '#rnBody [data-a=practiceTake]', trigger: { kind: 'the take page (already open)', path: `/opnames/${c.take}`, steps: [] } }),
+    // U97b: the next rehearsal starts from last time; a carried item shows the notes written under it, folded.
+    J('lid-vorige-keer', 'lid', 'weekly', 'phone', 'What did we note last time about this item?', { home: 'The next rehearsal\'s agenda → the carried item → Vorige keer (U97b)',
+      steps: [nav('vandaag'), T('Repetitie voorbereiden', { sel: 'a' }), tap('.view.active details.rprev summary')], goal: see('brug te snel', { in: 'details.rprev[open]' }),
+      trigger: { kind: 'the next rehearsal (already open)', path: `/repetitie/${c.demo.rehearsal}`, steps: [tap('.view.active details.rprev summary')] } }),
     J('lid-session', 'lid', 'weekly', 'desk', 'Listen back to the last rehearsal', { home: 'Sessies / Opnames → the session',
       prep: c.unheard, steps: [...sessions, T('Bekijken', { sel: '[data-sa=view]' })], alts: [[newRec]], goal: see('Repetitie aan de gracht|Zomerregen', { in: '.view.active' }),
       trigger: { kind: 'bell (a reply on the recording)', path: '/liedjes', steps: [tap('#noticeBtn'), T('reageerde', { in: '#insp' })] } }),
     J('lid-chat-news', 'lid', 'daily', 'phone', 'Read the new messages in the band chat (U50)', { home: 'Vandaag → Kanaal (sender, first line, n nieuwe berichten in Algemeen)',
       prep: c.unread, steps: [nav('vandaag'), T('nieuwe? berichte?n? in Algemeen', { in: '.view.active' })], goal: 'textarea' }),
+    // Overleg lands on the Inbox (U99c): Algemeen is one of its rows, at both widths.
     J('lid-chat', 'lid', 'daily', 'phone', 'Read and answer the band chat', { home: 'Overleg → Algemeen',
-      steps: [nav('overleg')], alts: [[nav('overleg'), T('^Algemeen', { in: '.view.active', sel: 'a', vp: 390 })]], goal: 'textarea' }),
+      steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' })], goal: 'textarea' }),
     // Hernoemen and Archiveren sit in the channel's ⋯ (U83), out of the way of reading and writing.
-    J('lid-channel-rename', 'lid', 'rare', 'desk', 'Rename a channel (U83)', { home: 'Overleg → the channel → ⋯ → Hernoemen', act: true,
-      steps: [nav('overleg'), tap('[data-a=chmore]'), menu('Hernoemen')], goal: '.tkask input' }),
+    J('lid-channel-rename', 'lid', 'rare', 'desk', 'Rename a channel (U83)', { home: 'Overleg → the channel → ⋯ → Hernoemen (Overleg lands on the Inbox, U99c)', act: true,
+      steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('[data-a=chmore]'), menu('Hernoemen')], goal: '.tkask input' }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: see('gemist|nieuw', { in: '.view.active' }) }),
     J('lid-wrapup', 'lid', 'weekly', 'desk', 'Wrap up the rehearsal: rate the takes', { home: 'Vandaag → Afronden; the session page\'s Afronden checklist (U56 #15)',
@@ -165,9 +178,10 @@ export const JOURNEYS = c => {
       prep: c.unheard, steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' })], alts: [[newRec]],
       // In place: a take strip's play, or the newest recording's own player on its night page (Nieuw om te horen).
       goal: '.rl-t[data-id]:not(.rl-rec) .rl-play,.view.active #rPlay,.view.active [data-a=cplay]' }),
-    // Vandaag's Kanaal tile shows who wrote; its Alle gesprekken opens the inbox (U70).
+    // Overleg always lands on the Inbox (U99c), unread conversations on top; Vandaag's
+    // Kanaal tile shows who wrote and its Alle gesprekken opens the same inbox (U70).
     J('lid-inbox', 'lid', 'daily', 'phone', 'Who wrote to me?', { home: 'Overleg → Inbox', prep: c.unread,
-      steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('a[href="/overleg/inbox"]')], [tap('#jdChat .tmore')]], goal: see('Algemeen|Onder de brug', { in: '.view.active' }) }),
+      steps: [nav('overleg')], goal: '#talkIndex .jcard > a.tkix.unread:first-child' }),
     // U56 #12: the vote buttons sit on the proposal's row, so the vote is the last tap.
     J('lid-vote', 'lid', 'weekly', 'phone', 'Vote on an open proposal', { home: 'Overleg → Onderwerpen; Vandaag → Te doen', act: true,
       // Or in place on Vandaag: Beslissen carries Ja / Nee on the proposal's row.
@@ -257,6 +271,12 @@ export const JOURNEYS = c => {
     J('lid-aanvullen-tool', 'lid', 'monthly', 'desk', 'Fix one spot with a tool: wipe, bar lines, transpose or align a line or section (Gereedschap, P39)', { home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap (next to Aanvullen; at the bottom on a phone)', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=erase]')], goal: { t: 'Wissen', sel: '#toolOpt b' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=erase]')] } }),
+    J('lid-aanvullen-tab', 'lid', 'rare', 'desk', 'Put a tab staff under the chord row of a riff, with its measures, and fill it in the tab editor (Tab invoegen, P42)', { home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap → Tab invoegen, then tap the chord row', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=tab]')], goal: { t: 'Tab invoegen', sel: '#toolOpt b' },
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=tab]')] } }),
+    J('lid-aanvullen-import', 'lid', 'monthly', 'desk', 'Bring in the words of a song from Liedacties → Tekst importeren, reviewed per section in the editor (P42)', { home: 'Song → Liedacties → Tekst importeren (opens Bewerken → Aanvullen with Tekst erbij)', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sInfo', { vp: 1440 }), objMore, sheetItem('^Alle liedacties', { vp: 390 }), tap('#inspB [data-a=lyrics]')], goal: { t: 'Tekst erbij', sel: '#fillPane [data-card=lyrics] b' },
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#sInfo', { vp: 1440 }), objMore, sheetItem('^Alle liedacties', { vp: 390 }), tap('#inspB [data-a=lyrics]')] } }),
     J('lid-aanvullen-bron', 'lid', 'monthly', 'desk', 'Add the missing chords (catalogue or paste) or words (LRCLIB or paste) through Aanvullen (P47)', { home: 'Song → Bewerken → Aanvullen → Akkoorden erbij / Tekst erbij',
       none: 'needs a song without chords or without words; covered by aanvullen.mjs: from the song 5 taps at 1440 and 390 (Bewerken, Aanvullen, Zoeken, Gebruiken, Alles overnemen)' }),
     J('lid-history', 'lid', 'monthly', 'desk', "See a song's earlier versions", { home: 'Song → Meer → Geschiedenis',
@@ -314,7 +334,7 @@ export const JOURNEYS = c => {
     J('lid-prikbord', 'lid', 'monthly', 'desk', 'Post on the Prikbord', { home: 'Scene → Prikbord → Plaatsen', act: true,
       steps: [nav('scene'), T('^Prikbord$', { sel: '[data-tab=prikbord]' })], goal: '#pkPlace' }),
     J('lid-dm', 'lid', 'monthly', 'phone', 'Message a musician one-on-one', { home: 'Overleg → Inbox (Gesprekken)',
-      steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('a[href="/overleg/inbox"]')]], goal: see('Gesprek|gesprekken', { in: '.view.active' }) }),
+      steps: [nav('overleg')], goal: see('Gesprek|gesprekken', { in: '.view.active' }) }),
     J('lid-crewtasks', 'lid', 'monthly', 'phone', 'My tasks at gigs', { home: 'Vandaag → Te doen', act: true,
       none: 'not measurable here: the fixture gives Jules no crew task; with one, Vandaag → Te doen lists it (Ik lost its Mijn taken button in U43)' }),
     // U56 batch B3: the Liedjes rows, the song bar's facts and Bronnen's takes.
@@ -344,6 +364,10 @@ export const JOURNEYS = c => {
       steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' })], goal: '[data-mk=inval]' }),
     J('lid-upload', 'lid', 'weekly', 'desk', 'Upload a rehearsal recording', { home: 'Opnames → Opname toevoegen', act: true,
       steps: [nav('opnames')], goal: '#rNew' }),
+    // U97a: the next day, at home with the recorder's SD card. The upload form is the whole journey: the
+    // MARK presses and the BWF start are read on upload and need no tap of their own.
+    J('lid-recorder-marks', 'lid', 'weekly', 'desk', "Upload the recorder's WAV; its MARK presses arrive as markers (U97a)", { home: 'Opnames → Opname toevoegen → bestand → Uploaden', act: true,
+      steps: [nav('opnames'), tap('#rNew')], goal: '#rForm' }),
     J('lid-record', 'lid', 'weekly', 'phone', 'Record the rehearsal on my phone', { home: 'Sessies → Sessie vastleggen', act: true,
       steps: [nav('sessies')], goal: '#snNew' }),
     // Snel keeps the actions the bar has no place for (U83): Opnemen opens the recorder form.
@@ -371,9 +395,10 @@ export const JOURNEYS = c => {
     J('leider-leerlijst', 'leider', 'monthly', 'desk', 'Give the invaller songs to learn', { home: 'Band → Leden → Leerlijst', act: true,
       // Leerlijst maken on Leden starts on the invaller without a list (U70).
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#learnMake button.pri' }),
-    J('leider-ready', 'leider', 'weekly', 'desk', 'Is the band ready for the gig? (U45)', { home: 'Band → Overzicht → Klaar voor …?',
+    // U99b: readiness has one home, the tile first under Band's head (on a phone above the section rows); Vandaag → Straks only points there for a gig this week.
+    J('leider-ready', 'leider', 'weekly', 'desk', 'Is the band ready for the gig? (U45)', { home: 'Band → Overzicht → Klaar voor …? (first tile; Straks links there)',
       steps: [nav('band')], goal: { t: 'Klaar voor', in: '#bReady', sel: '.tq' } }),
-    J('leider-ready-day', 'leider', 'weekly', 'phone', 'From "Klaar voor" to the gig\'s day: who still answers (U45)', { home: 'Band → Overzicht → Klaar voor → the Planner day', act: true,
+    J('leider-ready-day', 'leider', 'weekly', 'phone', 'From "Klaar voor" to the gig\'s day: who still answers (U45)', { home: 'Band → Overzicht → Klaar voor (above the fold at 390) → the Planner day', act: true,
       steps: [nav('band')], goal: '#bReady a.tmain' }),
     J('leider-links', 'leider', 'rare', 'desk', 'Revoke an invite link', { home: 'Band → Leden → Links en zoeken',
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: see('Actieve links') }),
@@ -437,6 +462,9 @@ export const JOURNEYS = c => {
       steps: [nav('oefenen')], goal: '#prLearnG li[data-learn] [data-done]' }),
     J('inv-one-list', 'invaller', 'daily', 'phone', 'Wat moet ik nog oefenen? All of it, in one place (K29)', { home: 'Oefenen: the band\'s songs, then Mijn werklijst, one list',
       steps: [nav('oefenen')], goal: '#prLearnG ~ .prGroupH' }),
+    // U98b: an older take sounds 30 cents flat against her tuned kit; she may not save it for the band, so it stays on her device.
+    J('inv-take-flat', 'invaller', 'monthly', 'phone', 'Correct an old take that sounds 30 cents flat, just for me (U98b)', { home: 'The take → play → the pitch chip → Stemming van de opname → Alleen voor mij',
+      none: 'needs a take that plays audio; covered by pitch.mjs: from the take page 4 taps at 390 and 1440 (play, the pitch chip, the fine slider, Alleen voor mij)' }),
     J('inv-drill', 'invaller', 'weekly', 'phone', 'Drill the chords of a song I am learning (U70)', { home: 'Vandaag → Leren voor … → Oefenen → the trainer on the song\'s row',
       steps: [tap('#tLeren .tmain'), tap('#prLearnG li[data-learn] [data-wissel]')], goal: '.view.active .prmodes' }),
     J('inv-plan', 'invaller', 'monthly', 'phone', 'Propose a rehearsal (U49)', { home: 'Planner → the day → Plannen', act: true,
@@ -446,12 +474,17 @@ export const JOURNEYS = c => {
       trigger: { kind: 'my proposal (direct link)', path: `/planner/${c.veraDay.slice(0, 7)}?event=${c.veraEv}`, steps: [manage] } }),
     J('inv-gig', 'invaller', 'weekly', 'phone', 'When and where is the gig, and what is the set?', { home: 'the event (gig pack); Vandaag → Straks',
       steps: [nav('vandaag'), T('optreden', { in: '.view.active', sel: 'a' })], goal: see('optreden|Live aan de kade', { in: '#insp' }) }),
+    J('inv-podiumplan', 'invaller', 'rare', 'phone', 'Where do we stand on stage at the gig? (K05: read and print, a lid edits)', { home: 'Band → Podiumplan (read-only for an invaller)',
+      steps: [nav('band'), T('Podiumplan', { sel: '[data-tab=podium]' })], goal: see('doet een lid', { in: '.view.active', sel: 'p' }) }),
     J('inv-until', 'invaller', 'rare', 'desk', 'Until when am I in this band?', { home: 'Band → Leden (my row); Ik Mijn bands tile',
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], alts: [[...ik], [nav('vandaag')]], goal: see('t/m', { in: '.view.active' }) }),
-    J('inv-which', 'invaller', 'weekly', 'desk', 'Where do I still need to fill in? (U74)', { home: 'Planner → Nog jouw antwoord → the day', act: true,
-      steps: [nav('planner', { vp: 1440 }), tap('#plAsk [data-askday]', { vp: 1440 }), agenda], goal: '#inspB .plmine [data-ans=kan], #agList .agask [data-ans=kan]' }),
-    J('inv-answer', 'invaller', 'weekly', 'phone', 'Answer availability', { home: 'Planner', act: true,
-      steps: [nav('planner', { vp: 1440 }), agenda], goal: answerGoal }),
+    J('inv-which', 'invaller', 'weekly', 'desk', 'Where do I still need to fill in? (U74, U99a)', { home: 'Planner → Nog jouw antwoord → the day sheet → Kom je?', act: true,
+      steps: [nav('planner', { vp: 1440 }), tap('#plAsk [data-askday]', { vp: 1440 }), agenda, tap('#agAsks [data-askday]', { vp: 390 })], goal: '#inspB .plkom [data-ans=kan]' }),
+    J('inv-answer', 'invaller', 'weekly', 'phone', 'Answer availability (U99a)', { home: 'the day sheet → Kom je?', act: true,
+      steps: askLine, goal: answerGoal }),
+    // U99a: a newcomer's Begin hier row only points; the day sheet shows what is asked and who comes.
+    J('inv-begin-answer', 'invaller', 'once', 'phone', 'New in the band: answer the first date I am asked for (U99a)', { home: 'Vandaag → Begin hier → the day sheet → Kom je?', act: true,
+      steps: [tap('#jdBegin a[data-kind=begin_planner]')], goal: '#inspB .plkom [data-ans=kan]' }),
     J('inv-chart', 'invaller', 'daily', 'phone', 'Open the chart of a song in the set', { home: 'Setlijst → song',
       steps: [...nextSet, T('Zomerregen', { sel: 'a' })], alts: [[straksSet, T('Zomerregen', { sel: 'a', in: '.view.active' })]], goal: '#sStage' }),
     J('inv-leave', 'invaller', 'rare', 'desk', 'Leave the band after the last gig', { home: 'Ik → Instellingen → Ingrijpend', now: 'Band → Leden, context menu on my row', act: true,
@@ -467,9 +500,8 @@ export const JOURNEYS = c => {
     J('aan-listen', 'aanhang', 'monthly', 'phone', 'Is there anything new to hear?', { home: 'Opnames (takes Voor aanhang); Vandaag → Nieuw om te horen',
       steps: [nav('opnames')], goal: see('opnames|sessies', { in: '.view.active' }) }),
     J('aan-chat', 'aanhang', 'weekly', 'phone', 'Chat in the Aanhang channel', { home: 'Overleg → Aanhang',
-      // The invite no longer opens the Aanhang channel first (U79); Overleg itself lands in the
-      // only channel an aanhang has, on a phone too (else unread, else last used, else the list).
-      steps: [nav('overleg')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), T('^Aanhang', { in: '.view.active', sel: 'a' })], [nav('overleg'), T('^Aanhang', { in: '.view.active', sel: 'a', vp: 390 })]], goal: 'textarea' }),
+      // Overleg lands on the Inbox for aanhang too, even with one channel (U99c): predictable.
+      steps: [nav('overleg'), T('^Aanhang$', { in: '#talkIndex', sel: 'b' })], goal: 'textarea' }),
     J('aan-crew', 'aanhang', 'rare', 'phone', 'Take a task at a gig', { home: 'the gig → Taken', act: true,
       steps: [nav('agenda')], goal: { t: 'Taken', sel: 'button[data-crew-event]' } }),
     J('aan-unfollow', 'aanhang', 'rare', 'desk', 'Stop following the band', { home: 'Ik → Instellingen → Ingrijpend (band menu keeps it)', now: 'band chip menu', act: true,
@@ -499,9 +531,9 @@ export const JOURNEYS = c => {
     // Vandaag (Welkom in De Demoband, Begin hier); these start where it lands.
     J('new-invite-landing', 'uitgenodigd', 'once', 'phone', 'The invite link: where am I, what first?', { home: 'Vandaag → Welkom in {band}, Begin hier',
       steps: [], goal: { t: 'Welkom in De Demoband', sel: 'h2' }, trigger: { kind: 'invite link (the landing)', path: '/', steps: [] } }),
-    J('new-invite-planner', 'uitgenodigd', 'once', 'phone', 'Answer the planner for the next rehearsal', { home: 'Vandaag → Begin hier → Kun je op …? (Kan / Kan niet in place)', act: true,
-      steps: [], alts: [[tap('#jdBegin [data-kind=begin_planner] a.rl')]], goal: '#jdBegin [data-kind=begin_planner] [data-a=kan]',
-      trigger: { kind: 'invite link (the landing)', path: '/', steps: [] } }),
+    J('new-invite-planner', 'uitgenodigd', 'once', 'phone', 'Answer the planner for the next rehearsal', { home: 'Vandaag → Begin hier → the day sheet → Kom je? (U99a)', act: true,
+      steps: [tap('#jdBegin a[data-kind=begin_planner]')], goal: '#inspB .plkom [data-ans=kan]',
+      trigger: { kind: 'invite link (the landing)', path: '/', steps: [tap('#jdBegin a[data-kind=begin_planner]')] } }),
     J('new-invite-learn', 'uitgenodigd', 'once', 'phone', 'What do I learn? (my leerlijst)', { home: 'Vandaag → Leren voor {gig} (the leerlijst tile, next to Begin hier)',
       steps: [tap('#tLeren .tmain')], goal: see('^Voor .+ · van|^Van de band', { in: '#prLearnG', sel: 'h3' }),
       trigger: { kind: 'invite link (the landing)', path: '/', steps: [tap('#tLeren .tmain')] } }),
@@ -526,6 +558,9 @@ export const JOURNEYS = c => {
       steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownRecs audio' }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { home: 'Vandaag → Erbij komen → Band aanvragen', now: 'band chip → Nieuwe band beginnen', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Nieuwe band', in: '.pop', sel: '[role=menuitem],button' } }),
+    J('nob-asked', 'zonderband', 'weekly', 'phone', 'A band asks me to stand in: can I? (U35)', { home: 'Vandaag → Te doen → the question with Kan', act: true,
+      steps: [tap('#vToday a[data-kind=invaller]')], goal: '[data-iv=kan]',
+      trigger: { kind: 'the Te doen row on Vandaag', path: '/', steps: [tap('#vToday a[data-kind=invaller]')] } }),
     J('nob-replies', 'zonderband', 'weekly', 'phone', 'Did anyone answer my card or post?', { home: 'Vandaag → Te doen', now: 'Overleg → Inbox',
       steps: [nav('overleg')], alts: [[T('Gesprekken', { in: '.view.active', sel: 'a' })]], goal: see('gesprek|Inbox|Alle', { in: '.view.active' }) }),
 
@@ -536,33 +571,52 @@ export const JOURNEYS = c => {
       steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: see('Deze week|Volgende week|Week van', { in: '.view.active', sel: 'h3' }) }),
     J('two-switch', 'tweebands', 'daily', 'phone', 'Switch to my other band', { home: 'band chip', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Koperkapel', in: '.pop', sel: '[role=menuitem],button' } }),
-    J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { home: 'Vandaag → Te doen (per band)', now: 'Planner per band (switch first)', act: true,
-      steps: [nav('planner', { vp: 1440 }), agenda], goal: answerGoal }),
+    J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { home: 'the day sheet → Kom je? (per band, U99a)', now: 'Planner per band (switch first)', act: true,
+      steps: askLine, goal: answerGoal }),
     J('two-roles', 'tweebands', 'rare', 'desk', 'Do I have the same roles in both?', { home: 'Ik → Instellingen → Jij in {band}',
       steps: [...ik, tap('.ovpic')], goal: '[data-prole]' }),
 
     // ---------------- server admin (Noor) ----------------
-    J('adm-attention', 'admin', 'weekly', 'desk', 'Does the server need me?', { home: 'Beheer → Overzicht (a line on Vandaag)',
-      steps: [tap('#admBtn')], goal: see('Je bent de enige beheerder|Server inrichten|Overzicht', { in: '.view.active' }) }),
-    J('adm-requests', 'admin', 'monthly', 'desk', 'Approve a band request', { home: 'Beheer → Bands → aanvragen',
-      steps: [tap('#admBtn'), ...admTab('bands')], goal: see('aanvra|Bands', { in: '.view.active', sel: 'h2,h3,a,button,summary,legend' }) }),
-    J('adm-reports', 'admin', 'rare', 'desk', 'Handle a report (Meldingen)', { home: 'Beheer → Moderatie',
-      steps: [tap('#admBtn'), ...admTab('moderatie')], goal: see('Meldingen|melding', { in: '.view.active' }) }),
-    J('adm-backup', 'admin', 'rare', 'desk', 'Check the backups / restore', { home: 'Beheer → Server',
-      steps: [tap('#admBtn'), ...admTab('server')], goal: see('back-up|Back-up|Herstel', { in: '.view.active' }) }),
+    // The goals are the answer itself (P1), never the tab picker or a notice: the request rows, a
+    // report card, the backup strip, the machine cards, the plan picker, the mediator switch.
+    J('adm-attention', 'admin', 'weekly', 'desk', 'Does the server need me?', { home: 'Beheer → Overzicht, first (a line on Vandaag)',
+      steps: [tap('#admBtn')], goal: '#admAttention h3' }),
+    J('adm-requests', 'admin', 'monthly', 'desk', 'Approve a band request', { home: 'Beheer → Mensen → Bandaanvragen',
+      steps: [tap('#admBtn'), tap('#admAttention [data-attn=requests]')], alts: [[tap('#admBtn'), ...admTab('mensen'), tap('[data-view=aanvragen]')]],
+      goal: '#admReqs [data-req] [data-approve]' }),
+    J('adm-reports', 'admin', 'rare', 'desk', 'Handle a report (Meldingen)', { home: 'Beheer → Moderatie → Meldingen',
+      steps: [tap('#admBtn'), tap('#admAttention [data-attn=reports]')], alts: [[tap('#admBtn'), ...admTab('moderatie')]], goal: '[data-report-card] [data-act]' }),
+    J('adm-backup', 'admin', 'rare', 'desk', 'Check the backups / restore', { home: 'Beheer → Server → Back-up',
+      steps: [tap('#admBtn'), tap('#admAttention [data-attn^=backup]')], alts: [[tap('#admBtn'), ...admTab('server')]], goal: '#admBackup [data-backup-strip]' }),
     J('adm-health', 'admin', 'monthly', 'desk', 'Is the server healthy: backup strip and disk meters (U67)', { home: 'Beheer → Server',
       steps: [tap('#admBtn'), ...admTab('server')], goal: '#admDisks' }),
     J('adm-machines', 'admin', 'rare', 'desk', 'Link a machine', { home: 'Beheer → Machines',
-      steps: [tap('#admBtn'), ...admTab('machines')], goal: see('Machine|koppel', { in: '.view.active' }) }),
+      steps: [tap('#admBtn'), ...admTab('machines')], goal: '[data-machine-add]' }),
     J('adm-failed-jobs', 'admin', 'rare', 'desk', 'See what failed on a machine and retry it (Taken, M13)', { home: 'Beheer → Machines → Taken',
       steps: [tap('#admBtn'), ...admTab('machines'), tap('#admRunList [data-view=failed]')], goal: '#admRunList[data-view=failed] [data-view=failed][aria-pressed=true]',
       trigger: { kind: 'Overzicht: Mislukte taken', path: '/beheer?tab=machines&focus=admRuns&jobs=failed' } }),
-    J('adm-plan', 'admin', 'rare', 'desk', "Change a band's plan", { home: 'Beheer → Plannen',
-      steps: [tap('#admBtn'), ...admTab('plannen')], goal: see('Plan|plan', { in: '.view.active' }) }),
+    J('adm-plan', 'admin', 'rare', 'desk', "Change a band's plan", { home: 'Beheer → Bands → the band',
+      steps: [tap('#admBtn'), ...admTab('bands'), tap({ t: 'De Demoband', in: '#admBands', sel: 'a' })], goal: '.admbandplan select[data-plan]' }),
     J('adm-mediator', 'admin', 'rare', 'desk', 'Make someone a bemiddelaar', { home: 'Beheer → Mensen → Accounts',
-      steps: [tap('#admBtn'), ...admTab('mensen')], goal: see('Account|Bemiddelaar', { in: '.view.active' }) }),
+      steps: [tap('#admBtn'), ...admTab('mensen')], goal: '#admAccts [data-mediator]' }),
     J('adm-broadcast', 'admin', 'rare', 'desk', 'Put a notice for everyone', { home: 'Beheer → Publiek',
-      steps: [tap('#admBtn'), ...admTab('publiek')], goal: see('Mededeling|bericht|Over', { in: '.view.active' }) }),
+      steps: [tap('#admBtn'), ...admTab('publiek')], goal: '#admNotice' }),
+    // The operator's moments (K06): the server calls the admin, and the notice opens the answer.
+    J('adm-call-request', 'admin', 'weekly', 'phone', 'A founder is waiting: the band request reaches me with Akkoord closed', { home: 'Beheer → Mensen → Bandaanvragen (a notice: bell, push, e-mail)',
+      steps: [tap('#noticeBtn'), T('bandaanvraag wacht', { in: '#insp' })], goal: '#admReqs [data-req] [data-approve]',
+      trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=mensen&view=aanvragen&category=open' } }),
+    J('adm-call-report', 'admin', 'weekly', 'phone', 'A member reported a post: it reaches me', { home: 'Beheer → Moderatie → Meldingen (a notice)',
+      steps: [tap('#noticeBtn'), T('melding wacht', { in: '#insp' })], goal: '[data-report-card] [data-act]',
+      trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=moderatie&view=meldingen&category=open' } }),
+    J('adm-call-backup', 'admin', 'weekly', 'phone', 'The backup is missing or went stale: it reaches me', { home: 'Beheer → Server → Back-up (a notice)',
+      steps: [tap('#admBtn'), tap('#admAttention [data-attn^=backup]')], goal: '#admBackup [data-backup-strip]',
+      trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=server&focus=admBackup' } }),
+    J('adm-call-disk', 'admin', 'weekly', 'phone', 'The disk is filling up: it reaches me', { home: 'Beheer → Server → Schijfruimte (a notice)',
+      steps: [tap('#admBtn'), ...admTab('server')], goal: '#admDisk-db',
+      trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=server&focus=admDisk-db' } }),
+    J('adm-call-machine', 'admin', 'weekly', 'phone', 'A machine went offline: it reaches me', { home: 'Beheer → Machines (a notice)',
+      steps: [tap('#admBtn'), ...admTab('machines')], goal: '#admMachSummary',
+      trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=machines&focus=admMachSummary' } }),
     J('adm-plein', 'admin', 'rare', 'desk', 'Create a plein', { home: 'Beheer → Moderatie → Pleinen',
       steps: [tap('#admBtn'), ...admTab('moderatie'), tap('[data-view=pleinen]')], goal: '#admPlein' }),
 
@@ -570,6 +624,12 @@ export const JOURNEYS = c => {
     J('mod-plein', 'moderator', 'weekly', 'desk', 'Open the plein I moderate', { home: 'Overleg → Pleinen',
       steps: [nav('overleg'), tap('#tPleinen')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tPleinen')]], goal: see('Utrecht', { in: '.view.active' }) }),
     // U56 #20: the pleinen's quiet hours and weekly overview moved from the pleinen list to Instellingen.
+    // K13: the leader tells the regional plein about a confirmed gig. The share picker there offers only
+    // bevestigde gigs, and the others see the public agenda's fields (store.PromoGig): never the planner place.
+    J('leider-plein-promo', 'leider', 'monthly', 'desk', 'Tell the regional plein about a confirmed gig', { home: 'the plein → Delen → Optreden (promo)',
+      steps: [nav('overleg'), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' }), tap('#tConv [data-a=share]')],
+      alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' }), tap('#tConv [data-a=share]')]],
+      goal: see('optreden als promo', { sel: 'span' }) }),
     J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for the pleinen', { home: 'Ik → Instellingen → Meldingen',
       steps: inst('meldingen', 'pleinrust'), goal: '#plPrefs' }),
     J('mod-slow', 'moderator', 'rare', 'desk', 'Slow mode or the plein log', { home: 'the plein → its menu', act: true,

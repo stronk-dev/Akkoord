@@ -216,7 +216,7 @@ journeys per persona (§4), each ending with its exit.
 3. **Pain points.**
    - Facebook groups and Marktplaats ads are noisy and unsafe.
    - No way to show what she plays without a band.
-   - On the platform she cannot exist without a band. If she has only oud-lid memberships, the scene tools close on her (see 8).
+   - On the platform she cannot enter without a band (newcomers by invitation). Once let in, her home stays when her bands end (see 8).
 4. **Current solutions outside Akkoord.** Facebook "muzikanten gezocht" groups, Marktplaats, a poster in the rehearsal studio, open mic nights, friends of friends.
 5. **What Akkoord offers today.**
    - Muzikantkaart. Built: `bandpage.go:38-41`, DESIGN §6.6.
@@ -225,7 +225,7 @@ journeys per persona (§4), each ending with its exit.
    - Open jams. Built: DESIGN §7.0.2.
    - "Nog eens samen spelen?" Built: `samen.go:23`.
    - Contact requests. Built: `trust.go:169`.
-   - **A home without a band** (built, band leader's decision 18 Dec 2026): anyone already on the server with a live membership in any tier but wacht (aanhang, oud-lid included) keeps the Muzikantkaart (editable), Prikbord as herself, the invallerlijst and Gesprekken. The server grants these on the account, not on the open band's tier (`homeRoutes`, `homeMember`, `server/tiers.go`). She speaks as herself: no band labels, no band posts, no jam calls. The Afscheid page links to the home.
+   - **A home without a band** (built, band leader's decision 18 Dec 2026): anyone the server ever let in (a membership in any tier but wacht, now or before; also in no band at all, U35) keeps the Muzikantkaart (editable) with its own recordings, Prikbord as herself, the invallerlijst, Gesprekken with reactions, contact requests from her card and the pleinen open to everyone. The server grants these on the account, not on the open band's tier (`homeRoutes`, `homeMember`, `server/tiers.go`). She speaks as herself: no band labels, no band posts, no jam calls. The Afscheid page links to the home.
    - A brand-new bandless musician still has **no entry** except someone inviting her, asking to become aanhang on a band page, or requesting a band of her own (newcomers by invitation only).
 6. **How we can improve.**
    1. A personal "solo" membership: every account keeps a minimal home where the Muzikantkaart, Prikbord, invallerlijst and Gesprekken stay usable without a band. Built for accounts that keep any membership (oud-lid, aanhang).
@@ -741,7 +741,7 @@ Short numbered flows. Each ends with how the person leaves.
 1. She needs some band membership first (an invite, *Aanhang worden* on a band page, or her own requested band).
 2. With any membership but wacht: fills in the Muzikantkaart, opts into the invallerlijst, posts on Prikbord, saves a search.
 3. A match leads to a contact request, a Gesprek, a trial invaller invite.
-4. Exit: deletes the account. If all her bands end, she keeps her home as oud-lid.
+4. Exit: deletes the account. If all her bands end (Overdracht, a closed band, *Niet meer volgen*), she keeps her home (UX §4q3).
 
 **Multi-band musician.**
 1. Joins a second band while signed in. The band switcher shows both with tier pills.

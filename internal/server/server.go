@@ -117,6 +117,9 @@ type server struct {
 	publicOff bool
 	// data rights and health (datarights.go): the file the backup job touches
 	backupStamp string
+	opsKickCh   chan struct{} // a sweep of the operator's notices is wanted (opsnotices.go)
+	opsMu       sync.Mutex    // one sweep at a time
+	opsDisks    func(context.Context) []string // tests: the full disks (nil: fullDisks)
 	backups     *backupService
 	// browser notifications (push.go): the Web Push dispatcher; pushAllow and
 	// pushRetry are for tests (which endpoints, how long between tries)
@@ -458,6 +461,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.bandOverzichtRoutes(mux) // Band → Overzicht (bandoverzicht.go)
 	s.api = bandPrefix(mux)
 	go s.sweepReclaims()
+	s.opsKickCh = make(chan struct{}, 1)
+	go s.watchOps() // the server calls its admins (opsnotices.go)
 
 	// A Lesbrief links to the signed-out report form only where it exists.
 	if rq, err := http.NewRequest("GET", "/melden", nil); err == nil {
@@ -608,12 +613,18 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		}
 		m, refreshed, err := s.st.SessionMemberBand(r.Context(), c.Value, deviceLabel(r.UserAgent()), bandOf(r))
 		// Signed in, but in no band at all (tiers.go bandlessRoutes): Ik,
-		// and the person's own Gesprekken (bandlessGesprekRoutes).
+		// the person's own Gesprekken (bandlessGesprekRoutes), and for
+		// anyone ever let in the whole home as the person (homeRoutes,
+		// tier thuis, no member and no band: ownership step 4).
 		bandless := errors.Is(err, store.ErrNoMembership)
 		if bandless {
 			if !gateHas(bandlessGate, r) && !s.bandlessGesprek(r, m.Account) {
-				writeJSON(w, http.StatusForbidden, map[string]any{"error": "not in a band", "tier": store.TierNone})
-				return
+				hm, home := s.homeMember(r, m)
+				if !home {
+					writeJSON(w, http.StatusForbidden, map[string]any{"error": "not in a band", "tier": store.TierNone})
+					return
+				}
+				m = hm
 			}
 			h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
 			return

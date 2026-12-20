@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Migration 0129 folds the Leerlijst into the werklijst: every learn item
+// Migration 0132 folds the Leerlijst into the werklijst: every learn item
 // becomes a work item of its list with its tick (ms to seconds), the
 // member's own items stay as they were, nothing is merged away, and the
 // learn_items table is gone.
@@ -16,7 +16,7 @@ func TestOnePracticeListMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := migrateTo(t.Context(), db, 128); err != nil {
+	if err := migrateTo(t.Context(), db, 131); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO workspaces(id,name) VALUES(1,'De Band');

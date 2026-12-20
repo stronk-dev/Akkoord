@@ -1,4 +1,5 @@
 import { reviewRehearsal } from './rehearsallog.ts';
+import { goneCopy, goneLine } from './goneinfo.ts';
 import { prepChecks } from './moments.ts';
 import { roleSummary } from './songroles.ts';
 import { assignSong, practiceLater } from './prepare.ts';
@@ -26,7 +27,9 @@ export interface Note {
   id: number; thread?: number; song?: number; song_title?: string; section?: string; event?: number; event_day?: string; item?: string;
   author: number; author_name: string; body: string; promoted?: number; created_at: number; edited_at?: number;
 }
-interface Agenda extends AgendaDoc { event: Ev; next?: Ev | null; notes: Note[]; updated_by: string }
+/** The last rehearsal before this one that had an agenda: the "vorige keer" line. */
+interface Prev { event: Ev; items: number; done: number; moved: number; notes: number }
+interface Agenda extends AgendaDoc { event: Ev; next?: Ev | null; notes: Note[]; updated_by: string; carried?: Record<string, Note[]>; prev?: Prev | null }
 interface SongInfo { id: number; title: string; artist: string; key: string; status: string }
 
 let ag: Agenda | null = null;
@@ -117,7 +120,8 @@ async function refresh() {
 }
 
 // ---------- rendering ----------
-const gone = () => `<div class="rwrap"><p>Deze repetitie bestaat niet (meer).</p><button data-a="back">${icon('back')} Naar de planner</button></div>`;
+// Inside a session page: the gone page's words (goneinfo.ts), in this panel.
+const gone = () => `<div class="rwrap"><p>${esc(goneLine('rehearsal'))}</p><button data-a="back">${icon('back')} ${esc(goneCopy('rehearsal').backLabel)}</button></div>`;
 
 function notesHtml(it: Item, compact = false) {
   const ns = ag!.notes.filter(n => n.item === it.id);
@@ -131,6 +135,25 @@ function notesHtml(it: Item, compact = false) {
       <span class="rntext">${esc(n.body)}</span>
       ${compact ? '' : `<span class="row">${promo}${mine ? `<button class="sm" data-a="nedit" data-note="${n.id}">${icon('pencil')} Bewerken</button><button class="sm" data-a="ndel" data-note="${n.id}">Verwijderen</button>` : ''}</span>`}</li>`;
   }).join('')}</ul>`;
+}
+const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+/** Under a carried-over item: the notes written under it at the rehearsal(s)
+ *  it came from, folded, latest rehearsal first. Read only: they belong to
+ *  that evening (and to the song's Overleg thread). */
+function carriedHtml(it: Item) {
+  const ns = it.from ? ag!.carried?.[it.id] ?? [] : [];
+  if (!ns.length) return '';
+  const last = ns[0].event_day;
+  return `<details class="rprev" data-id="${esc(it.id)}"><summary>Vorige keer${last ? ` · ${esc(shortDay(last))}` : ''} · ${count(ns.length, 'notitie', 'notities')}</summary>
+    <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
+      <span class="rntext">${esc(n.body)}</span></li>`).join('')}</ul></details>`;
+}
+/** One quiet line at the top: what the last rehearsal's Samenvatting said. */
+function prevHtml() {
+  const p = ag!.prev;
+  if (!p?.items) return '';
+  const bits = [`${p.done} van ${p.items} gedaan`, p.moved ? `${p.moved} doorgeschoven` : '', p.notes ? count(p.notes, 'notitie', 'notities') : ''].filter(Boolean);
+  return `<p class="small rprevline" id="rPrev">Vorige keer, <a href="/repetitie/${p.event.id}">${esc(shortDay(p.event.day))}</a>: ${bits.join(' · ')}</p>`;
 }
 function promoteForm(it: Item, n: Note) {
   const secs = sectionNames(bodies.get(it.song!) ?? '');
@@ -165,6 +188,7 @@ function itemHtml(it: Item, i: number, n: number) {
         <button class="sm" data-a="work">Op mijn werklijst</button>
         ${tier()==='lid' ? '<button class="sm" data-a="assign">Op leerlijst van…</button>' : ''}
       </div>` : ''}
+      ${carriedHtml(it)}
       ${notesHtml(it)}
       <form class="rnote" data-id="${esc(it.id)}"><input name="t" maxlength="2000" placeholder="Notitie…" aria-label="Notitie bij ${esc(title(it))}" autocomplete="off"><button class="sm">Toevoegen</button></form>
     </div></li>`;
@@ -213,6 +237,7 @@ function draw(force = true) {
     .map(el=>[el.form?.className==='rnote'?`.rnote[data-id="${CSS.escape(el.form!.dataset.id!)}"] input`:`.rnedit[data-note="${el.form!.dataset.note}"] input`,el.value] as const);
   const editing = new Set([...v.querySelectorAll<HTMLElement>('.ritem:has([data-a=configure][aria-expanded=true])')].map(row => row.dataset.id));
   const expanded=v.querySelector<HTMLDetailsElement>('#rSum')?.open;
+  const unfolded=new Set([...v.querySelectorAll<HTMLDetailsElement>('.rprev[open]')].map(d=>d.dataset.id));
   const focused=f?.closest<HTMLElement>('.ritem');
   const action=f?.dataset.a;
   const activeId=focused?.dataset.id;
@@ -223,6 +248,7 @@ function draw(force = true) {
     <div class="rAgendaHead"><h3>Agenda</h3>
       <button class="sm" data-a="suggest" aria-haspopup="dialog" aria-label="Voorstellen uit het volgende optreden en mijn werklijst">${icon('bulb')} Voorstellen</button>
       ${n>1?`<button class="sm" data-a="order" aria-haspopup="dialog">${icon('list')} Volgorde</button>`:''}</div>
+    ${prevHtml()}
     ${n > 1 ? `<div class="rehProgress small"><progress max="${n}" value="${summary(a).done.length}" aria-label="Agendapunten klaar"></progress>${summary(a).done.length} van ${n} klaar</div>` : ''}
     ${nowHtml()}
     ${!n && a.event.setlist ? `<button class="primary" data-a="from-set">${icon('list')} Liedjes uit ${esc(a.event.setlist_name || 'de setlijst')} toevoegen</button>` : ''}
@@ -240,6 +266,7 @@ function draw(force = true) {
     if (editing.has(row.dataset.id)) setConfig(row, true);
   }
   if(expanded!==undefined)$<HTMLDetailsElement>('rSum').open=expanded;
+  for(const d of v.querySelectorAll<HTMLDetailsElement>('.rprev'))if(unfolded.has(d.dataset.id))d.open=true;
   for(const [selector,value] of notes){
     const input=v.querySelector<HTMLInputElement>(selector);
     if(input)input.value=value;

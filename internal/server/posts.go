@@ -188,10 +188,10 @@ func (s *server) lidPost(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 // postText checks a post's text: length, the trust layer (frozen posts
-// nothing, a new account no links), for a post that announces a release no
-// line of the take's song, and for a public post no line of any of the
-// band's songs (lyrics are never public).
-func (s *server) postText(w http.ResponseWriter, r *http.Request, raw string, release int64, public bool) (string, bool) {
+// nothing, a new account no links), and no line of any of the band's songs
+// in a post that leaves the band: one for everyone signed in, a public one,
+// or one that announces a release (lyrics stay in the band, AGENTS rule 1).
+func (s *server) postText(w http.ResponseWriter, r *http.Request, raw string, release int64, audience string) (string, bool) {
 	body, ok := cleanText(raw, store.PostMax)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "text required, at most 2000 characters")
@@ -200,18 +200,10 @@ func (s *server) postText(w http.ResponseWriter, r *http.Request, raw string, re
 	if !s.allowSocialText(w, r, body) {
 		return "", false
 	}
-	if public && s.quotesAnySong(r.Context(), member(r).Workspace.ID, body) {
+	wide := audience == store.AudPublic || audience == store.AudScene || release != 0
+	if wide && s.quotesAnySong(r.Context(), member(r).Workspace.ID, body) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "no song text in a post", "lyrics": true})
 		return "", false
-	}
-	if release != 0 {
-		m := member(r)
-		if x, err := s.st.ReleaseByID(r.Context(), release); err == nil && x.Band == m.Workspace.ID {
-			if rec, err := s.st.Recording(r.Context(), m.Workspace.ID, x.Recording); err == nil && s.quotesSong(r.Context(), m.Workspace.ID, rec, body) {
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "no song text in a post", "lyrics": true})
-				return "", false
-			}
-		}
 	}
 	return body, true
 }
@@ -234,7 +226,7 @@ func (s *server) createPost(w http.ResponseWriter, r *http.Request) {
 	if req.Replies == "" {
 		req.Replies = store.RepliesOn
 	}
-	body, ok := s.postText(w, r, req.Body, req.Release, req.Audience == store.AudPublic)
+	body, ok := s.postText(w, r, req.Body, req.Release, req.Audience)
 	if !ok {
 		return
 	}
@@ -294,7 +286,7 @@ func (s *server) putPost(w http.ResponseWriter, r *http.Request) {
 			storeErr(w, err)
 			return
 		}
-		body, ok := s.postText(w, r, *req.Body, c.Release, c.PostAudience == store.AudPublic)
+		body, ok := s.postText(w, r, *req.Body, c.Release, c.PostAudience)
 		if !ok {
 			return
 		}

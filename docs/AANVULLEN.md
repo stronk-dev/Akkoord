@@ -316,17 +316,20 @@ existing Proberen bar.
 
 *Starting state.* `[Intro]` with `| E5 | G5 A5 | E5 | D5 C5 |` and no staff.
 
-1. In the editor, pick *Tab invoegen* in the palette and tap the intro's
-   chord row.
-2. Inline, under the row: three choices, *Lege notenbalk* (strings from
-   `Tuning:`, one cell per bar, the bars of the row above), *Uit de grepen* (the
-   band's grips as columns), *Plakken*.
-3. The choice opens P32's tab editor on that staff, with a loop button that
-   plays the bar or section from the reference. Saving there is a normal
-   revision.
+1. In the editor, pick *Tab invoegen* in the palette (B) and tap the intro's
+   chord row (in the text or on the sheet).
+2. The options line under the palette holds three choices, *Leeg* (the
+   default: strings from `Tuning:` or the player's bass, one measure per bar
+   of the row, its chords above their measure), *Uit de grepen* (the band's
+   grip of each chord as a column where the chord starts) and *Plakken* (a box
+   for a staff copied from elsewhere).
+3. The choice opens P32's tab editor on that staff, titled *Tab invoegen ·
+   Intro*. *Klaar* puts the strings under the chord row as one undoable edit,
+   saved like any other edit (a revision). The chord row stays as it was.
 
 Akkoord does not transcribe notes and says so: "Akkoord schrijft geen noten
-uit een opname. Met de lus kun je meespelen terwijl je typt."
+uit een opname. Met de lus kun je meespelen terwijl je typt." (The loop
+button in the tab editor is not built yet.)
 
 ### J8 · Eén maat
 
@@ -804,7 +807,7 @@ Each item is one PR with its own browser script, run remotely with `ONLY=`.
 | A7 | Meetikken | Tap first beats while the reference, a take or a link plays, with the Timing editor's transport; also for one bar from *Maatstrepen hier*. | `aanvullen-tap.mjs` (new) |
 | A8 | Chords | *akkoorden* groups from the catalogue (with P29), a take's analysis, a collectie or a schema; sounding chords by default with *Vormen + Capo* one tap away; the tool *Akkoorden hier opnieuw*. | `aanvullen.mjs`, `chords.mjs` |
 | A9 | Text | *tekst* groups from LRCLIB, paste or a file through `planImport`; the group "Maatstrepen boven zang weg"; *Regeltijden uit LRCLIB*; the tool *Tekst hier ophalen*. | `import.mjs`, `aanvullen.mjs` |
-| A10 | Tab | The tool *Tab invoegen* (empty, from the grips, pasted) and bars in staves that divide evenly; hands off to P32's editor. Needs P31 and P32. | `aanvullen-tab.mjs` (new) |
+| A10 | Tab | The tool *Tab invoegen* (empty, from the grips, pasted) and bars in staves that divide evenly; hands off to P32's editor. Needs P31 and P32. | `aanvullentab.mjs` (new) |
 | A11 | Hand-offs | *Tekst importeren* and Bronnen → *Tekst of akkoorden zoeken* and *Akkoorden uit catalogus* open the editor with the proposal filtered to that kind; the importer's *Liedje aanvullen* title goes; *Naar Bronnen* and back. Fix the stale *Voorbereiden → Aanvullen* wording in UX.md and CATALOGUE.md (it now points at the editor). Bronnen and *Bronnen aanvullen* stay as they are. Docs and changelog. | `sources.mjs`, `import.mjs` |
 
 ### 7.1 The engines of A8 and A9 (`web/src/song/fill.ts`)
@@ -907,7 +910,97 @@ only what `sheetGaps` reports missing, inside the scope.
 - Not yet: the beat cells of one bar (*Maatstrepen hier* on a bar, with A7's
   Meetikken loop), region markers on the sheet itself (the marker is in the
   review), long-press selection on the sheet, and the tools *Akkoorden hier
-  opnieuw*, *Tekst hier ophalen* and *Tab invoegen*.
+  opnieuw* and *Tekst hier ophalen*. *Tab invoegen* is §7.4.
+
+### 7.4 Tab invoegen (P42, A10)
+
+**Journey.** Sanne plays guitar in the band (a lid, PERSONAS §2.2). The song
+is on *Uitzoeken* (domain 1, step 2). At her desk she has worked out the
+intro riff by ear from the band's reference take; the sheet has `[Intro]`
+with `| E5 | G5 A5 | E5 | D5 C5 |` and no staff, so the rest of the band only
+sees power chords. She wants a staff for that riff at that spot, with the
+measures already in place, and nothing else on the sheet touched.
+
+- **On screen.** The song page with the sheet. *Bewerken* opens the editor
+  with its toolbar; Gereedschap sits after the Aanvullen icon (at 390: docked
+  at the bottom of the editor, five thumb-sized buttons; on a short phone
+  behind the brush). The fifth tool is *Tab invoegen* (the `hash` icon of the
+  existing Tab button, key B).
+- **Taps at 1440**, from the song page (her natural trigger: she is on the
+  song, listening): *Bewerken* (1), *Tab invoegen* (2), the intro's chord row
+  (3), frets typed in the grid, *Klaar* (4). *Uit de grepen* or *Plakken* is
+  one more tap before the row. From `/`: Liedjes and the song first, 6 in all
+  (rare, budget ≤ 6; `lid-tab-new` is rare since U70).
+- **Taps at 390**, from the list: the row's *Bewerken* (U93) (1), *Tab
+  invoegen* in the dock (2), the chord row (3), *Klaar* (4). From the song
+  page: *Meer* → *Bewerken* first, 5.
+- **Rules.** A tap on a chord row places the staff under it; on a sung line
+  under its lyric (the chord line gives the measures); on a section header
+  under the section's first chord row, or right under the header when the
+  section has none (two empty measures). A tap on a staff, or on a chord row
+  with a staff right under it, opens that staff in the tab editor (*Tab
+  bewerken*) instead of adding a second. Inside an open proposal the tool says
+  "Tab invoegen kan weer na Overnemen of Terug", like *Uitlijnen*.
+- **Measures.** One measure per bar of the chord row; `%` repeats the measure
+  before; a row without bar lines gives one measure per chord. The slots come
+  from `Time:` (eighths by default; the editor switches resolution). The
+  chords stand above their measure in the editor for orientation; under a
+  chord row they are left out of the text, because the row already holds
+  them.
+- **From the grips.** For each chord the grip the song uses (`resolve.ts`:
+  section, song, the text's grip table, else the library's suggestion),
+  written as one column where the chord starts, muted strings `x`. A grip for
+  a different number of strings (a bass staff under guitar grips) is left
+  out. This is a chord-shape staff, not the riff.
+- **Pasted.** The box in the options line takes a staff copied from
+  elsewhere; it is read as written (`readGrid`). Text without a staff is
+  refused with "Hierin staat geen tab."
+- **Bars in staves.** *Maatstrepen hier* on a staff that divides evenly
+  writes the bars (A3). On one that does not, it says so and opens the tab
+  editor on that staff, where the measures are set by hand.
+- **The toolbar's *Tab* button** stays: a new empty staff at the caret, for
+  someone typing. The tool is for a tapped spot.
+
+**API** (`web/src/song/tabinsert.ts`, pure, shared with versieringen as short
+tab fragments): `rowMeasures(line)` (the measures of a chord row),
+`staffLines(spec)` / `staffGrid(spec)` (a fragment from string names, `Time:`,
+measures and an optional `grip(chord)`), `readPasted(text)`, `tabPlace(src,
+row)` (where a staff for a tapped row goes) and `insertFragment(src, after,
+lines)` (any lines on their own rows after a row, with the editor's blank-line
+rules). The app side is `editor.ts` `insertTabAt(after, fragment, {underChords,
+where})`, which opens the tab editor and inserts on *Klaar*.
+
+### 7.5 Hand-offs (P42, A11)
+
+**Journey.** Bram (a lid, PERSONAS §2.2) has a song with chords but no words
+(or the reverse). He used to reach the importer from *Liedacties → Tekst
+importeren* or from Bronnen, preview the whole song and merge it. Now the
+missing piece is filled where the sheet is edited, section by section, with
+the same review as the rest of Aanvullen.
+
+- ***Tekst importeren*** (Liedacties, Voorbereiden) opens *Bewerken* with the
+  proposal, the *Tekst erbij* card first and open, the list filtered to
+  *Tekst*. From the song page at 1440: *Liedacties* (1), *Tekst importeren*
+  (2), *Zoeken* (3), *Gebruiken* (4), *Alles overnemen* (5). At 390 the same
+  through *Meer*.
+- **Bronnen → Koppelen → *Tekst of akkoorden zoeken…*** opens the same
+  proposal with both cards (*Akkoorden erbij*, *Tekst erbij*).
+- **Akkoorden uit de catalogus.** In Bronnen's chord preview, next to *In de
+  tekst zetten* (unchanged, one tap), *Per sectie nakijken* opens the proposal
+  with that chart as the chords' source, filtered to *Akkoorden*, with P29's
+  check, *Vormen met Capo* and *Bron* per section.
+- **A card brought here on purpose** shows also when nothing is missing, and
+  says so: "Overal staat al tekst. Een bron vult alleen aan wat ontbreekt."
+- **The whole importer** stays one tap away on the words' card: *Bestand,
+  audio of hele tekst…* opens it (a file, audio → chords, reflowing the
+  whole text). Its search view on an existing song is titled *Tekst of
+  akkoorden zoeken*; the title *Liedje aanvullen* is gone. *Liedjes → Liedje
+  zoeken* still starts a new song in the importer.
+- ***Naar Bronnen* and back.** *Maatstrepen uit tellen → Uit de opname* on a
+  song without a take says "Koppel eerst een opname" with *Naar Bronnen*. That
+  leaves the proposal (nothing was saved), opens Bronnen at Luisteren, and a
+  *‹ Aanvullen* button at the top of Bronnen opens the proposal again.
+- Bronnen and *Bronnen aanvullen* (the slot suggestions) stay as they are.
 
 Order: A1 → A3 → A2 → A4 (the common case with no audio) → A5 → A6 → A7 →
 A8 → A9 → A10 → A11. A8 needs P29; A10 needs P31 and P32.

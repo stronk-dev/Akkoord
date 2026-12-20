@@ -7,6 +7,11 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
+// A recording's correction against the sheet's base key at A = 440: a
+// semitone part and a fine part of at most ±50 cents, stored as one total
+// of at most an octave either way (web/src/music/playsettings.ts).
+const maxTuning = 1200
+
 func (s *server) recordingTuning(w http.ResponseWriter, r *http.Request) {
 	rec, ok := s.recording(w, r)
 	if !ok {
@@ -31,8 +36,8 @@ func (s *server) recordingTuning(w http.ResponseWriter, r *http.Request) {
 		if !readJSON(w, r, &q) {
 			return
 		}
-		if q.AudioRev == nil || q.Rev == nil || *q.Rev < 0 || q.Cents == nil || *q.Cents < -100 || *q.Cents > 100 {
-			writeErr(w, 400, "audio_rev, rev and cents (-100..100) required")
+		if q.AudioRev == nil || q.Rev == nil || *q.Rev < 0 || q.Cents == nil || *q.Cents < -maxTuning || *q.Cents > maxTuning {
+			writeErr(w, 400, "audio_rev, rev and cents (-1200..1200) required")
 			return
 		}
 		s.recAudience(w, r, rec)

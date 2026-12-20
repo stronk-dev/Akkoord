@@ -55,6 +55,16 @@ export interface FillOptions {
   tool?: ToolRun;
   /** A row of the review was tapped (base row): true when a tool took the tap. */
   rowTap?(row: number): boolean;
+  /**
+   * A hand-off from elsewhere (A11): Tekst importeren opens with the words'
+   * card, Bronnen with both cards, a catalogue chart with the chords: those
+   * cards show also when nothing is missing, and the list is filtered to that kind.
+   */
+  focus?: Card | 'both';
+  /** The whole importer (a file, audio, the full text), from the words' card. */
+  importer?(): void;
+  /** Bronnen, to link a take or a recording; the proposal comes back from there. */
+  toSources?(): void;
 }
 
 /** One run of a tool on one spot: its title ("Wissen · Brug") and its changes on the base. */
@@ -163,7 +173,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   /** Aanpassen: the person's own version of a change (rows as they go into the text). */
   let edited = new Map<string, string[]>();
   let editing: string | null = null;
-  let filter: Filter = 'all';
+  let filter: Filter = o.focus === 'chords' ? 'chords' : o.focus === 'lyrics' ? 'lyrics' : 'all';
   let shown = new Set<number>(); // collapsed runs opened by the person
   let staleNote: { retry: () => void } | null = null;
   const song = parseSong(base);
@@ -182,7 +192,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   let recHits: LrcRecord[] = [];
   let lrc: AbortController | null = null;
   // Bar lines from a take or Meetikken (A6, A7): the takes once loaded, the one picked, what the card says.
-  const bt = { takes: null as PracticeTake[] | null, pick: 0, msg: '', busy: false };
+  const bt = { takes: null as PracticeTake[] | null, pick: 0, msg: '', busy: false, link: false };
 
   const root = document.createElement('div');
   root.id = 'fillPane';
@@ -241,7 +251,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   }
 
   function chip(f: Filter, label: string, n: number): string {
-    return n || f === 'all' ? `<button class="sm${filter === f ? ' on' : ''}" data-ff="${f}" aria-pressed="${filter === f}">${label} <span class="small">${n}</span></button>` : '';
+    return n || f === 'all' || f === filter ? `<button class="sm${filter === f ? ' on' : ''}" data-ff="${f}" aria-pressed="${filter === f}">${label} <span class="small">${n}</span></button>` : '';
   }
 
   // ---------- source cards ----------
@@ -282,8 +292,13 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       `<button type="button" class="sm pri" data-use-rec="${i}"${r.instrumental || !(r.hasSyncedLyrics || r.hasPlainLyrics) ? ' disabled' : ''}>Gebruiken</button></li>`).join('')}</ul>` : '';
   }
 
+  const forced = (kind: Card) => o.focus === kind || o.focus === 'both';
   function cardHtml(kind: Card): string {
     const st = cs[kind], c = CARD[kind], used = kind === 'chords' ? !!sources.chords : !!sources.text;
+    const none = lacking(kind);
+    // Brought here on purpose while nothing is missing: say what a source would do.
+    const full = forced(kind) && !none && !used ? `<p class="small" data-full>${kind === 'chords' ? 'Overal staan al akkoorden.' : 'Overal staat al tekst.'} Een bron vult alleen aan wat ontbreekt; je ziet eerst het voorstel.</p>` : '';
+    const more = kind === 'lyrics' && o.importer && forced(kind) ? `<div class="fopt"><button type="button" class="sm" data-importer data-tip="De importer: een bestand, audio naar akkoorden of de hele tekst opnieuw indelen. Ook daar zie je eerst een voorbeeld.">${icon('upload')} Bestand, audio of hele tekst…</button></div>` : '';
     const note = kind === 'chords' ? `${c.note}${spotify ? ' en de Spotify-code van het liedje' : ''}. Er gaat geen tekst mee.` : c.note;
     const body = !st.open ? '' :
       `<div class="seg ftabs" role="group" aria-label="Bron"><button type="button" class="sm" data-card-tab="find" aria-pressed="${st.tab === 'find'}">${c.find}</button><button type="button" class="sm" data-card-tab="paste" aria-pressed="${st.tab === 'paste'}">Plakken</button></div>` +
@@ -291,8 +306,8 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
         ? `<form class="fsrcf" data-find="${kind}"><input name="artist" placeholder="Artiest" aria-label="Artiest" value="${esc(st.artist)}" maxlength="200"><input name="title" placeholder="Titel" aria-label="Titel" value="${esc(st.title)}" maxlength="200"><button class="sm pri"${st.busy ? ' disabled' : ''}>${icon('search')} Zoeken</button></form><p class="small fnote">${esc(note)}</p>`
         : `<textarea class="fpaste" data-paste="${kind}" rows="6" aria-label="${esc(c.paste)}" placeholder="${esc(c.paste)}">${esc(st.paste)}</textarea><div class="fopt"><button type="button" class="sm pri" data-use-paste="${kind}">Voorbeeld</button><span class="small">Blijft in deze browser tot je overneemt.</span></div>`) +
       `<p class="small fmsg" role="status">${esc(st.msg)}</p>` + (st.tab === 'find' ? hitsHtml(kind) : '');
-    return `<section class="fsrc" data-card="${kind}" aria-label="${c.title}"><div class="fsrch">${icon(c.ic)}<b>${c.title}</b><span class="small">${esc(lacking(kind))}</span><span class="sp"></span>` +
-      (used ? `<button type="button" class="sm" data-card-toggle aria-expanded="${st.open}">${st.open ? 'Dicht' : 'Andere bron'}</button>` : '') + `</div>${inUse(kind)}${body}</section>`;
+    return `<section class="fsrc" data-card="${kind}" aria-label="${c.title}"><div class="fsrch">${icon(c.ic)}<b>${c.title}</b><span class="small">${esc(none)}</span><span class="sp"></span>` +
+      (used ? `<button type="button" class="sm" data-card-toggle aria-expanded="${st.open}">${st.open ? 'Dicht' : 'Andere bron'}</button>` : '') + `</div>${full}${inUse(kind)}${body}${more}</section>`;
   }
 
   /** Maatstrepen uit tellen: bar lines from the band's take or from Meetikken instead of the text's times. */
@@ -308,7 +323,8 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       `<button type="button" class="sm" data-bars="tap" data-tip="Speel het liedje af in Meespelen en tik op de 1 van elke maat.">${icon('metro')} Meetikken</button>` +
       (lastOk ? `<button type="button" class="sm" data-bars="last">Getikte maten gebruiken (${Math.max(0, lastOk.taps.length - 1)})</button>` : '') +
       (sources.bars ? `<button type="button" class="sm" data-bars="text">Uit de tekst</button>` : '') + `</div>` +
-      `<p class="small fmsg" role="status" id="fBarsMsg">${esc(bt.msg)}</p></section>`;
+      `<p class="small fmsg" role="status" id="fBarsMsg">${esc(bt.msg)}</p>` +
+      (bt.link && o.toSources ? `<div class="fopt"><button type="button" class="sm" data-to-sources data-tip="Bronnen: een take uploaden of een opname koppelen. Daarna kom je hier terug.">${icon('wave')} Naar Bronnen</button></div>` : '') + `</section>`;
   }
 
   function cardsHtml(): string {
@@ -318,6 +334,9 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     // A card stays while its source is in use, also when the piece is no longer missing in this part.
     if (sources.chords && !list.includes('chords')) list.push('chords');
     if (sources.text && !list.includes('lyrics')) list.push('lyrics');
+    // A hand-off (Tekst importeren, Bronnen) shows its cards also when nothing is missing.
+    for (const k of ['chords', 'lyrics'] as Card[]) if (forced(k) && !list.includes(k)) list.push(k);
+    if (o.focus === 'lyrics') list.sort((a, b) => (a === 'lyrics' ? -1 : 0) - (b === 'lyrics' ? -1 : 0));
     return list.length || bars ? `<div class="fsrcs">${list.map(cardHtml).join('')}${bars}</div>` : '';
   }
 
@@ -529,7 +548,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       bt.takes ??= await practiceTakes(o.song);
       if (open !== ctl) return;
       const take = bt.takes[bt.pick] ?? bt.takes[0];
-      if (!take) { bt.msg = 'Dit liedje heeft nog geen take die je mag afspelen. Probeer Meetikken.'; return }
+      if (!take) { bt.msg = 'Koppel eerst een opname: dit liedje heeft nog geen take die je mag afspelen. Of probeer Meetikken.'; bt.link = true; return }
       const say = (what: string) => { const m = root.querySelector('#fBarsMsg'); if (m) m.textContent = what };
       const r = await analyseTake({ song: o.song, ...(o.version ? { version: o.version } : {}), take, audio: 'ask',
         progress: (f, what) => say(what ? `${what} ${Math.round(f * 100)}%` : ''), cancelled: () => open !== ctl });
@@ -599,6 +618,8 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       else if (a === 'text') useBars(null);
       return;
     }
+    if (t.closest('[data-to-sources]')) { o.toSources?.(); return }
+    if (t.closest('[data-importer]')) { o.importer?.(); return }
     // Source cards.
     const cardEl = t.closest<HTMLElement>('[data-card]'), kind = cardEl?.dataset.card as Card | undefined;
     if (kind && t.closest('[data-card-toggle]')) { cs[kind].open = !cs[kind].open; draw(); root.querySelector<HTMLElement>(`[data-card="${kind}"] [data-card-toggle]`)?.focus(); return }

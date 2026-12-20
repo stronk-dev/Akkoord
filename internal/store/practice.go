@@ -34,7 +34,7 @@ type WorkItem struct {
 	Created    int64  `json:"created"`        // unix seconds
 	Done       int64  `json:"done,omitempty"` // unix seconds; 0 = open
 	// Learn: the Leerlijst this item came from (learn_lists.id), the band's
-	// group in the one list (migration 0129); 0 = the member's own item.
+	// group in the one list (migration 0132); 0 = the member's own item.
 	Learn int64 `json:"learn,omitempty"`
 }
 

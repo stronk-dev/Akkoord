@@ -25,9 +25,10 @@ type BeginFacts struct {
 	Take        *BeginTake
 }
 
-// BeginAsk: the next rehearsal (within 30 days) the member has not answered in the planner.
+// BeginAsk: the next rehearsal or gig that needs the member's answer (askOpen).
 type BeginAsk struct {
 	Event int64  `json:"event"`
+	Kind  string `json:"kind"`
 	Day   string `json:"day"`
 	Part  string `json:"part"`
 	Start string `json:"start,omitempty"`
@@ -75,15 +76,14 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 		WHERE workspace_id = ? AND deleted_at IS NULL AND archived_at IS NULL AND version_of IS NULL`, ws).Scan(&f.Songs, &f.Klaar)
 	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM events WHERE workspace_id = ?`, ws).Scan(&f.Events)
 
-	until := today
-	if d, err := time.Parse("2006-01-02", today); err == nil {
-		until = d.AddDate(0, 0, 30).Format("2006-01-02")
+	from, until, err := AskWindow(today)
+	if err != nil {
+		return f, err
 	}
 	var a BeginAsk
-	switch err := s.DB.QueryRowContext(ctx, `SELECT e.id, e.day, e.part, coalesce(e.start, ''), e.state FROM events e
-		WHERE e.workspace_id = ? AND e.kind = 'repetitie' AND e.state != 'geschrapt' AND e.day BETWEEN ? AND ?
-		AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = ? AND a.day = e.day AND a.part = e.part)
-		ORDER BY e.day, e.part = 'avond', e.start LIMIT 1`, ws, today, until, member).Scan(&a.Event, &a.Day, &a.Part, &a.Start, &a.State); {
+	switch err := s.DB.QueryRowContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.state FROM events e
+		WHERE e.workspace_id = ? AND `+askOpen+`
+		ORDER BY e.day, e.part = 'avond', e.start LIMIT 1`, ws, from, until, member).Scan(&a.Event, &a.Day, &a.Part, &a.Kind, &a.Start, &a.State); {
 	case err == nil:
 		f.Ask = &a
 	case !errors.Is(err, sql.ErrNoRows):

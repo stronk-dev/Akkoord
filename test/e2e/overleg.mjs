@@ -75,7 +75,9 @@ try {
   check(revs1.length === revs0 + 1 && revs1[0].author === 'Anna', 'promote: one new revision by Anna', revs1);
   check(await A.until(`return document.querySelector('.ritem[data-id="${i1}"] .rin')?.textContent.includes('in het liedje')`), 'promote: note marked as in the song');
 
-  // After the rehearsal: carry the open topic to the next one.
+  // After the rehearsal: carry the open topic to the next one; Anna's note under it goes along (U97b).
+  // (Anna writes it: a note by Bas would leave the topic unread for Anna, which the Overleg dots below count.)
+  check((await call(A, 'POST', `/api/agenda/${ev.id}/notes`, { item: i2, text: 'eerst de opener kiezen' })).status === 201, 'note under the open topic');
   const ev2 = (await call(A, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'repetitie' })).j;
   await A.go(`/repetitie/${ev.id}`);
   await A.ev(`document.getElementById('rSum').open=true`);
@@ -85,6 +87,24 @@ try {
   const nx = await A.until(`const a=await (await fetch('/api/agenda/${ev2.id}')).json();return a.items.length===1&&a`);
   check(nx && nx.items[0].topic === 'Setlijst zaterdag' && nx.items[0].from === ev.id, 'carry: open item on the next agenda', nx);
   check(await A.until(`const a=await (await fetch('/api/agenda/${ev.id}')).json();return a.items[1].moved===${ev2.id}`), 'carry: marked as moved here');
+  // The next rehearsal starts from last time: the carried topic shows the note written under it, folded, with who and when,
+  // and one quiet line at the top says what the last Samenvatting said (U97b).
+  await A.go(`/repetitie/${ev2.id}`);
+  const nid = nx.items[0].id;
+  check(await A.until(`const d=document.querySelector('.ritem[data-id="${nid}"] details.rprev');return !!d&&!d.open&&/^Vorige keer · .* · 1 notitie$/.test(d.querySelector('summary').textContent.trim())`), 'next rehearsal: the carried item has a folded "Vorige keer" with its note count', await A.ev(`return document.querySelector('.ritem[data-id="${nid}"]')?.textContent`));
+  await A.click(`.ritem[data-id="${nid}"] details.rprev summary`);
+  check(await A.until(`const d=document.querySelector('.ritem[data-id="${nid}"] details.rprev');return d.open&&d.textContent.includes('eerst de opener kiezen')&&d.querySelector('li b')?.textContent==='Anna'&&!d.querySelector('button,input')`), 'next rehearsal: one tap shows the note, by Anna, read only');
+  check(await A.ev(`return document.getElementById('rPrev')?.textContent.trim()`) === `Vorige keer, ${await A.ev(`return new Date(${JSON.stringify(day(3))}+'T12:00').toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})`)}: 1 van 2 gedaan · 1 doorgeschoven · 2 notities`, 'next rehearsal: the "vorige keer" line at the top', await A.text('#rPrev'));
+  check(await A.ev(`return document.querySelector('#rPrev a')?.getAttribute('href')`) === `/repetitie/${ev.id}`, 'vorige keer: links to that rehearsal');
+  // Tonight's note goes under it as usual; the redraw keeps the fold open.
+  await A.type(`.rnote[data-id="${nid}"] input`, 'gekozen: Zon');
+  await A.ev(`document.querySelector('.rnote[data-id="${nid}"]').requestSubmit()`);
+  check(await A.until(`const r=document.querySelector('.ritem[data-id="${nid}"]');return r.querySelector(':scope .rmain>.rnotes')?.textContent.includes('gekozen: Zon')&&r.querySelector('details.rprev').open`), 'a new note goes under the item and the fold stays open');
+  await A.size(390, 844);
+  check(await A.until(`const s=document.querySelector('.ritem[data-id="${nid}"] details.rprev summary');return s&&s.getBoundingClientRect().height>=44&&document.documentElement.scrollWidth<=390`), 'phone: the fold is a 44 px target and nothing overflows');
+  await A.send('Emulation.clearDeviceMetricsOverride');
+  // Bas has read those rehearsal threads (the band-thread checks below count his unread rows).
+  for (const c of new Set([...(await call(A, 'GET', `/api/agenda/${ev.id}`)).j.notes, ...(await call(A, 'GET', `/api/agenda/${ev2.id}`)).j.notes].map(n => n.conv))) await call(B, 'POST', `/api/convs/${c}/seen`);
 
   // Song threads: B starts one on a section; A gets an unread dot in the songs list.
   await A.go(`/liedjes/${song.id}`);
@@ -213,7 +233,13 @@ try {
   const ix = await A.until(`const r=document.querySelector('#talkIndex .jdrow.tkix');return r&&r.textContent.includes('Algemeen')&&{face:!!r.querySelector('.av'),n:r.querySelector('.tkixn')?.textContent,line:r.querySelector('.tkixl')?.textContent,time:r.querySelector('time')?.textContent,unread:r.classList.contains('unread')}`);
   check(ix && ix.face && ix.n === '1' && ix.line === 'Bas: zonder vermelding' && ix.time && ix.unread, 'inbox: face, unread count, first line and time on the newest row', ix);
   // U93: on a phone the inbox's Contactverzoeken and Nieuwe ruimte sit under + in its header.
-  // Overleg's landing is unchanged (the latest unread conversation, at every width).
+  // Overleg always lands on the Inbox (U99c), at every width, unread conversations on top.
+  for (const w of [1280, 390]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go('/overleg');
+    const top = await A.until(`const rs=[...document.querySelectorAll('#talkIndex .jcard > a.tkix')],u=rs.map(x=>x.classList.contains('unread')),a=rs.findIndex(x=>x.getAttribute('href').endsWith('/overleg/${alg}'));return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/inbox'&&rs.length>1&&{first:u[0],prefix:u.indexOf(false)<0||u.lastIndexOf(true)<u.indexOf(false),alg:a>=0&&u[a]}`);
+    check(top && top.first && top.prefix && top.alg, `${w}: Overleg lands on the Inbox, unread rows (Algemeen) above the rest`, top);
+  }
   await A.size(390, 844);
   await A.go('/overleg/inbox');
   await A.until(`return !!document.querySelector('#talkIndex .jdrow.tkix')`);

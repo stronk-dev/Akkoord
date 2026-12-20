@@ -1,4 +1,5 @@
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
+import { showGone, goneLine, isGone } from './gone.ts';
 import { appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
 import { parseNight } from './mediapure.ts';
 import { loadNights } from './media.ts';
@@ -113,6 +114,8 @@ export interface Rec {
   song?: number; song_title?: string; subtitle?: string;
   // what it is (migration 0040, tracks.ts): a session, a home take or a track of song; stems share a group
   kind?: Kind; stem_group?: string; stem_label?: string; own_work?: boolean;
+  // only in the uploader's /complete answer for a WAV: the recorder's marker presses and its start (local time, no zone)
+  file_meta?: { marks?: { t: number; label?: string }[]; start?: string };
 }
 /** A publish batch: the takes one member published from one night, as the viewer sees them. */
 export interface Batch { id: number; uploader: number; uploaded_by: string; text?: string; created_at: number; takes: number[]; unread?: number; night: string }
@@ -165,6 +168,7 @@ let exportOpen = false;
 let sens: Sensitivity = sensitivity(load('akkoord.rec.sens', DEFAULT_SENS));
 const ups = new Map<number, Up>();
 const analyses = new Map<number, An>();
+const fileMarks = new Map<number, { t: number; label?: string }[]>(); // a recorder's markers, until the analysis is applied
 const regionsOf = new Map<number, Region[]>();
 let lastAn: { id: number; a: Analysis; real: number } | null = null; // the last analysis, to propose again at once
 let caps = { ffmpeg: false, max_file: 0 };
@@ -651,6 +655,7 @@ async function pump(u: Up) {
     if (r.ok) {
       u.done = true; u.err = '';
       setPend(pend().filter(p => p.id !== u.id));
+      fromRecorder(u.id, r.j.file_meta); delete r.j.file_meta; // used once, never kept with the recording
       const i = list.findIndex(x => x.id === u.id);
       if (i >= 0) list[i] = r.j;
       if (cur?.id === u.id) cur = { ...r.j, peaks: cur.peaks };
@@ -666,6 +671,16 @@ async function pump(u: Up) {
     u.err = 'Afronden lukte nog niet, ik probeer het zo opnieuw…'; upProgress(u);
     await sleep(wait2);
   }
+}
+/**
+ * What a field recorder wrote in the file (the server reads it on /complete):
+ * its MARK presses become markers through the same path as the browser
+ * recorder's, and its own start replaces the file time as the clock.
+ */
+function fromRecorder(id: number, fm: Rec['file_meta']) {
+  if (fm?.marks?.length) fileMarks.set(id, fm.marks);
+  const start = fm?.start ? new Date(fm.start).getTime() : NaN; // no zone: the uploader's own
+  if (start > 0) setClock(id, start, 'start');
 }
 function fail(u: Up, msg: string) {
   u.err = msg; u.failed = true;
@@ -786,10 +801,12 @@ async function applyAnalysis(id: number, capture?: Rec) {
   if (loose) { res.chapters = res.duration ? [{ start: 0, end: res.duration, title: '', ...(r.kind === 'home' && r.song ? { song: r.song } : {}) } as Chapter] : []; res.skips = [] }
   r.duration = res.duration;
   if (res.peaks.length) { r.peaks = res.peaks; r.peak_ref = res.ref }
-  if(a.marks?.length && res.duration){
+  const marks = a.marks?.length ? a.marks.map(t => ({ t, label: '' })) : fileMarks.get(id) ?? [];
+  fileMarks.delete(id);
+  if(marks.length && res.duration){
     // A check made during silence must remain reachable too. Make that
     // gap a chapter only if a musician explicitly flagged a point in it.
-    for(const [i,t] of a.marks.entries()){
+    for(const [i,{t,label}] of marks.entries()){
       const at=Math.min(t,res.duration);
       let atIndex=res.chapters.findIndex(c=>c.start<=at&&at<=c.end);
       if(atIndex<0){
@@ -798,7 +815,7 @@ async function applyAnalysis(id: number, capture?: Rec) {
         res.chapters.splice(atIndex,0,{start,end,title:''});
         res.skips=res.skips.filter(x=>x.end<=start||x.start>=end);
       }
-      res.chapters[atIndex]=addMark(res.chapters[atIndex],at,'Markering '+(i+1));
+      res.chapters[atIndex]=addMark(res.chapters[atIndex],at,label||'Markering '+(i+1));
     }
   }
   const fresh = a.replace || (!r.chapters.length && !r.skips.length);
@@ -1270,7 +1287,8 @@ function refHtml(r: Rec) {
 export async function openBatch(id: number) {
   const g = await api<Batch>('GET', `/api/sessies/${id}`);
   if (g.ok && g.j.night) { await openNight(g.j.night, false, { group: id }); return }
-  toast('Die sessie bestaat niet (meer), of je kunt hem niet zien.');
+  if (g.ok || isGone(g.status)) { showGone('session'); return }
+  toast('Sessie laden lukte niet. Controleer je verbinding.');
   await openRec(null, false); history.replaceState(null, '', '/opnames' + libQS());
 }
 /** The night of a recording (store.NightKey), '' for one without a day. */
@@ -2158,7 +2176,7 @@ async function assignSetlist() {
     toast('De hoofdstukken of de setlijst zijn veranderd. Controleer ze en probeer het opnieuw.');
     return;
   }
-  if (!r.ok) { toast('Setlijst niet gevonden.'); return }
+  if (!r.ok) { toast(isGone(r.status) ? goneLine('setlist') : 'Setlijst laden lukte niet.'); return } // a toast, not the page: the editor stays open
   if (!c.chapters.length) { toast('Nog geen liedjes om aan de setlijst te koppelen.'); return }
   c.chapters = assignSetlist0(c.chapters, r.j.items, songTitle);
   const n = r.j.items.filter(it => it.song).length;
