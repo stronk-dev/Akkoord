@@ -996,6 +996,7 @@ function bind(v: HTMLElement, open: () => void) {
       }
     }, { root: v, rootMargin: '-30% 0px -60% 0px' });
     for (const [id] of sections()) { const s = document.getElementById(id); if (s) io.observe(s) }
+    const hero = v.querySelector('header.hero'); if (hero) io.observe(hero); // back at the top: no chip lit
   }
 }
 
