@@ -1022,6 +1022,11 @@ export const JOURNEYS = c => {
     J('lid-plein', 'lid', 'daily', 'phone', 'Read what is said in a plein', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene → Pleinen → the plein',
       steps: [...pleinen, utrechtPlein], goal: see('PA te leen', { in: '#tConv', sel: 'p,div,span' }) }),
     // SC01: the pleinen are the Scene's forum (a tab), no longer in Overleg's side list.
+    J('mod-topic', 'moderator', 'monthly', 'phone', 'Explain why I am closing an answered question', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Scene → Pleinen → the topic → Op slot', goal: '#plModerate input[name=reason]',
+      steps: [...pleinen, utrechtPlein, tap('#plTopics a'), tap('#plTopicMenu'), T('^Op slot', { in: '.ctx', sel: 'button' })],
+      trigger: { kind: 'the open topic', path: `/scene/onderwerp/${c.topic}`, steps: [tap('#plTopicMenu'), T('^Op slot', { in: '.ctx', sel: 'button' })] } }),
     J('mod-plein', 'moderator', 'weekly', 'desk', 'Open the plein I moderate', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Scene → Pleinen',
       steps: [...pleinen], goal: see('Utrecht', { in: '.view.active' }) }),
     // U56 #20: the pleinen's quiet hours and weekly overview moved from the pleinen list to Instellingen.

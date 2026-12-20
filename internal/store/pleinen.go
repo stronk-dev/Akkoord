@@ -600,7 +600,7 @@ func (s *Store) SetPleinSlow(ctx context.Context, a Actor, id int64, secs int) e
 
 // HidePleinMessage hides (or shows again) a message of plein id, with a
 // reason the author sees. The log keeps what it said.
-func (s *Store) HidePleinMessage(ctx context.Context, a Actor, id, msg int64, hide bool, reason string) error {
+func (s *Store) HidePleinMessage(ctx context.Context, a Actor, id, msg int64, hide bool, reason string, publishReason bool) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var body, card string
 		var deleted bool
@@ -612,6 +612,10 @@ func (s *Store) HidePleinMessage(ctx context.Context, a Actor, id, msg int64, hi
 		at := nowMS()
 		action := "verborgen"
 		if hide {
+			// Only publish reasons written with the reader disclosure.
+			if publishReason {
+				action = "bericht verborgen"
+			}
 			_, err = tx.ExecContext(ctx, `UPDATE messages SET hidden_at = ?, hidden_reason = ?, updated_at = ? WHERE id = ?`, at, reason, at, msg)
 		} else {
 			action, reason = "teruggezet", ""

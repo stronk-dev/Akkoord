@@ -1750,12 +1750,23 @@ live sync, cards) is Overleg's, with the rules below on top.
   `@everyone`, `@here` are refused (400 `everyone`). Slow mode: 0, 30 s,
   2 min, 10 min or 1 h between two posts of one account, moderators exempt
   (429 `slow`, `wait`).
-- **Moderation:** moderators hide a message with a reason (`POST
-  …/messages/{msg}/hide`); its author still sees the text and "Verborgen door
-  een moderator: reden", everyone else only that line; replies quote nothing.
-  Hide, show again, slow mode, moderators, creation and decisions go to
-  `plein_log` (with a snapshot of a hidden message), shown to moderators
-  (*Logboek*) and in /beheer. *Melden* sits in the message menu
+- **Topic moderation.** `PUT /api/topics/{id}/moderation` accepts one action
+  and a reason. The server checks the displayed title, plein, pin and lock
+  against the current row. A move requires moderation of both open pleinen.
+  Both log the move. The conversation keeps its ID, replies, followers, lock
+  and read marks and drops its pin. Up to three topics can stay pinned,
+  including the two protected Café guides. A lock with a matching log entry
+  can be lifted. Imported archives remain read-only.
+- **Moderation.** Moderators hide a message with a reason (`POST
+  …/messages/{msg}/hide`). Its author sees the text, moderator and reason
+  and can send an appeal through *Bezwaar maken*. Only the reference and the
+  author's explanation go to the admin problem inbox. Others see an anonymous
+  stub. Replies quote nothing. *Logboek* (`GET /api/pleinen/{id}/moderation`)
+  shows readers the moderator, time, action and disclosed reason. Reasons
+  entered before the disclosure stay private. The reader projection excludes
+  reporters, rejected posts and snapshots. Only moderators (*Beheerlogboek*)
+  and /beheer get the original `plein_log` with snapshots.
+  *Melden* sits in the topic and message menus
   (report.ts, as in every conversation; also for a post made as the band).
   A plein moderator's hide (`hidden_at`) differs from beheer's after a
   report (`mod_hidden`, §10.5: nobody sees the text, JSON `moderated`).
