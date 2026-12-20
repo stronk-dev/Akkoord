@@ -994,20 +994,24 @@ function viewStep(d: number) {
   if (Math.abs(n) >= 12) n = 0;
   setMine({ ...mine, semis: n });
 }
-function setMine(v: MyView, remember = true, say = true) {
+function setMine(v: MyView, remember = true, say = true, immediate = false) {
   mine = v;
   rerender(); drawMine();
   if (!remember) return;
   if (!bandKind()) { status(cur?.kind === 'local' ? 'Alleen op dit apparaat.' : ''); return }
   const id = (cur as { id: number }).id, body = { semis: v.semis, capo: v.capo };
   clearTimeout(mineT);
-  mineT = window.setTimeout(() => {
+  const saveKey = () => {
     // One PUT at a time, in order: a quick −½ then × must not land as −½.
     minePut = minePut.then(async () => {
       const r = await api('PUT', `/api/songs/${id}/myview`, body);
       if (cur?.kind === 'band' && cur.id === id && (say || !r.ok)) status(r.ok ? 'Alleen voor jou bewaard.' : 'Je weergave bewaren lukte niet (offline?).', !r.ok);
     }).catch(() => {});
-  }, 350);
+  };
+  // Closing Toon en mix can take the player straight into a setlist.
+  // Commit that choice now, before navigation cancels a pending timer.
+  if (immediate) saveKey();
+  else mineT = window.setTimeout(saveKey, 350);
 }
 let minePut: Promise<void> = Promise.resolve();
 async function loadMine(id: number): Promise<MyView> {
@@ -2975,7 +2979,7 @@ function playerKey(value: number, temporary = false) {
   }
   const before = mine, chart = cur;
   const next = { ...mine, semis: value };
-  setMine(next, !temporary);
+  setMine(next, !temporary, true, true);
   return () => { if (chart === cur && mine === next) setMine(before, false) };
 }
 function shownSong() {
