@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Scene directory views and filters follow the account. The stand-in filter reads only the visible `#invaller` tag on a musician's card. Private matching is unchanged.
+
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
 
 - README gallery: the Scene shot opens the hub agenda (`/scene/agenda`), since `/scene` opens on *Voor jou*; Scene README images refreshed.

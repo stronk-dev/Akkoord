@@ -3,7 +3,7 @@ import { showGone, isGone } from './gone.ts';
 import { previewHtml } from './preview.ts';
 import { loadRegions } from './regions.ts';
 import { pendingShare } from './spaceshare.ts';
-import { viewSwitch } from './regionmap.ts';
+import { guide } from './guide.ts';
 import { noticePath } from './destinations.ts';
 import { batch } from './batch.ts';
 // The Overleg area (/overleg): the band's channels, the subject threads and
@@ -169,7 +169,7 @@ export function showDirectory(main: HTMLElement, r: DirRoute) {
     if (t.dataset.a === 'dirsort') dirSort = t.checked;
     else if (t.dataset.a === 'dirbadge') dirBadge = t.value;
     else return;
-    setSetting('bandsFilter', { sort: dirSort, badge: dirBadge });
+    setSetting('bandsFilter', { ...settings.bandsFilter, sort: dirSort, badge: dirBadge });
     showBands(main);
   };
   if (r.kind === 'bands') { const k = settings.bandsFilter ?? {}; dirSort = k.sort !== false; dirBadge = typeof k.badge === 'string' ? k.badge.slice(0, 40) : '' }
@@ -516,12 +516,14 @@ async function showBands(main: HTMLElement) {
     </div>`;
   const locations = shown.map(p => {
     const city = p.city?.trim().toLowerCase();
-    const area = regions.find(r => [r.id, r.name.toLowerCase(), r.name.toLowerCase().replace(/ e\.o\.$/,'')].includes(city || ''));
+    const area = regions.find(r => r.id === p.region) ?? regions.find(r => [r.id, r.name.toLowerCase(), r.name.toLowerCase().replace(/ e\.o\.$/,'')].includes(city || ''));
     return { region: area?.id, region_name: area?.name };
   });
-  viewSwitch($('dirViews'), locations, (_, region) => {
-    $('tDir').querySelectorAll<HTMLElement>('li[data-band]').forEach((li,i) => { li.hidden = !!region && locations[i]?.region !== region });
-  }, { memo: 'bandsView' });
+  const rows = $('tDir').querySelectorAll<HTMLElement>('li[data-band]');
+  guide($('dirViews'), $('tDir'), locations, false, results => {
+    const visible = new Set(results);
+    rows.forEach((li,i) => { li.hidden = !visible.has(locations[i]) });
+  });
 }
 
 /** Another band's page: reached from "Bezet bij …" in the planner (a person

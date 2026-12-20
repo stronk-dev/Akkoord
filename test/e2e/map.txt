@@ -561,6 +561,7 @@ test/e2e/trust.mjs              SELF
 
 # ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----
 web/src/app/bandpage.ts         profile band
+web/src/app/guide.ts            profile samenspelen prikbord invaller widescreen journeys
 web/src/app/muzikant.ts         profile samenspelen prikbord invaller repertoire widescreen
 web/src/app/regions.ts          profile pleinen jam
 internal/server/bandpage.go     profile social samenspelen partijen
