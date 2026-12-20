@@ -134,7 +134,7 @@ export function momentWords(c: MomentCard): Words {
         icon: 'globe', kicker: c.band ?? 'Jullie band',
         title: 'Laat de scene jullie vinden',
         why: 'Jullie staan nog niet in de bandgids en deelden niets op de agenda. Andere bands en muzikanten op deze server vinden jullie zo niet.',
-        actions: [{ label: 'In de bandgids', icon: 'globe', pri: true, to: '/band/bandpagina#bandgids' }, { label: 'Scene-agenda', icon: 'calendar', to: '/scene' }],
+        actions: [{ label: 'In de bandgids', icon: 'globe', pri: true, to: '/band/bandpagina#bandgids' }, { label: 'Scene-agenda', icon: 'calendar', to: '/scene/agenda' }],
       };
     case 'sub_list':
       return {
@@ -158,36 +158,36 @@ export function momentHtml(c: MomentCard) {
   </section>`;
 }
 
-let current: MomentCard | null = null;
-let loading = "", cardOwner = "";
+let loading = '';
 
-/** Fill the slot at the top of the Liedjes list (lid and invaller, signed in). */
+/** Only preparation belongs above the songs. */
 export async function fillMoment() {
   const el = document.getElementById('sMoment');
   if (!el) return;
-  const who=owner();
-  if (!who || !full() || who!==cardOwner) { current=null; el.hidden=true; el.replaceChildren() }
-  if (!who || !full() || loading===who) return;
-  loading=who;
-  const r = await api<{ on: boolean; card: MomentCard | null }>('GET', '/api/momenten', undefined, true);
-  if (loading!==who) return;
-  loading='';
-  if (owner()!==who || !full() || !el.isConnected) return;
-  cardOwner=who;
-  current = r.ok ? r.j.card : null;
-  if (!current) { el.hidden = true; el.replaceChildren(); return }
-  css();
-  el.innerHTML = momentHtml(current);
-  el.hidden = false;
-  el.onclick = click;
+  const who = owner();
+  if (!who || !full()) { el.hidden = true; el.replaceChildren(); return }
+  if (loading === who) return;
+  loading = who;
+  const r = await api<{ card: MomentCard | null }>('GET', '/api/momenten?place=songs', undefined, true);
+  if (loading !== who) return;
+  loading = '';
+  if (owner() !== who || !full() || !el.isConnected) return;
+  if (!r.ok || !r.j.card) { el.hidden = true; el.replaceChildren(); return }
+  mountMoment(el, r.j.card);
 }
 
-async function click(e: MouseEvent) {
+export function mountMoment(el: HTMLElement, c: MomentCard) {
+  const cardOwner = owner();
+  css();
+  el.innerHTML = momentHtml(c);
+  el.hidden = false;
+  el.onclick = e => click(e, c, el, cardOwner);
+}
+
+async function click(e: MouseEvent, c: MomentCard, el: HTMLElement, cardOwner: ReturnType<typeof owner>) {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mc]');
-  const c = current, el = document.getElementById('sMoment');
-  if (!b || !c || !el || owner()!==cardOwner || !full()) return;
+  if (!b || owner()!==cardOwner || !full()) return;
   const how = b.dataset.mc as 'act' | 'dismiss' | 'mute';
-  current = null;
   prep=undefined;
   el.hidden = true; el.replaceChildren();
   const who = owner();
@@ -207,7 +207,7 @@ export function momentSwitchHtml() {
   if (!app.me) return '';
   const on = switchOn ?? true;
   return row({ id: 'moments', label: t('set.tipsRow'), attrs: 'data-field="moments"', words: 'tips momentkaarten',
-    hint: 'Een tip boven je liedjes over de scene of jullie voorbereiding. Nooit als melding. Geldt voor al je bands.',
+    hint: 'Tips voor jou in de Scene en over jullie voorbereiding bij Liedjes. Nooit als melding. Geldt voor al je bands.',
     action: `<div class="seg"><button class="${on ? 'on' : ''}" data-moments="1">Ja</button><button class="${on ? '' : 'on'}" data-moments="0">Nee</button></div>` });
 }
 

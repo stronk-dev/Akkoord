@@ -35,6 +35,7 @@ import (
 //	GET    /api/scene/events/{id}/takes/{rid}/audio       participants and host
 
 func (s *server) sceneRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/scene/voorjou", s.auth(s.sceneForYou))
 	mux.Handle("GET /api/scene/agenda", s.auth(s.sceneAgenda))
 	mux.Handle("PUT /api/scene/follow/{id}", s.auth(s.sceneFollow))
 	mux.Handle("GET /api/scene/events/{id}", s.auth(s.getScene))

@@ -91,8 +91,11 @@ try {
   cli('trust', '-account', acct('Uma'), '-lift-probation');
   await contact(U, 1, 'Anna', 'Hallo Anna, zin in een jam?');
   check(await toast(U, /Verstuurd/), 'contact: Uma sends Anna a request');
-  await A.go('/ik/privacy');
-  await A.until(`return !!document.querySelector('#pvIn [data-pv=ignore]')`);
+  cli('trust', '-account', acct('Anna'), '-lift-probation');
+  await A.go('/scene');
+  check(await A.until(`return document.querySelector('#scWait a[href$="#pvIn"]')?.textContent.includes('Uma')`), 'Voor jou: an incoming contact request after probation');
+  await A.click('#scWait a[href$="#pvIn"]');
+  check(await A.until(`return !!document.querySelector('#pvIn [data-pv=ignore]')`), 'the request opens the existing response controls');
   await A.ev(`document.querySelector('#pvIn [data-pv=ignore]').click()`);
   check(await A.until(`return !document.querySelector('#pvIn [data-pv=ignore]')`), 'ignore: the request is gone for Anna');
   const uo = (await privacy(U)).outgoing;

@@ -105,7 +105,7 @@ try {
   await K.click('#noticeBtn');
   check(await K.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Kan jij op')&&l.textContent.includes('De Wolven'))`), 'Kees: "Kan jij op …? De Wolven zoekt een invaller" in the bell');
   await K.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('Kan jij op')).click()`);
-  check(await K.until(`return location.pathname.endsWith('/ik/muzikantkaart')&&!!document.querySelector('#ivQs .ivq')`), 'the bell opens the question card');
+  check(await K.until(`return location.pathname.endsWith('/scene')&&!!document.querySelector('#ivQs .ivq')`), 'the bell opens the question card');
   check(await K.ev(`const q=document.querySelector('#ivQs .ivq');return q.querySelector('h3').textContent.startsWith('Kan jij op')&&q.textContent.includes('basgitaar')&&q.textContent.includes('De Vorst')&&q.textContent.includes('Covers, twee sets')&&q.textContent.includes('Niets zeggen telt als nee')`), 'card: when, what, where, the note, silence is no', await K.ev(`return document.querySelector('#ivQs')?.textContent.replace(/\\s+/g,' ')`));
   await shots(K, 'question', '#ivQuestions');
   await K.ev(`document.querySelector('#ivQs [data-iv=kan]').click()`);
@@ -113,7 +113,9 @@ try {
   check(await K.until(`return document.querySelector('#ivQs .ivstate.kan')?.textContent.includes('Je zei Kan')`), 'card: "Je zei Kan"');
 
   // ---------- Lars: the results, and picking ----------
-  await openDay(L, DAY);
+  await L.go('/scene');
+  check(await L.until(`const row=document.querySelector('#scCalls a[href*="event=${ev.id}&vraag="]');return row&&row.textContent.includes('Kees kan')&&!row.textContent.includes('Koperkapel')`), 'Voor jou: the call names the available person without revealing his band');
+  await L.click(`#scCalls a[href*="event=${ev.id}&vraag="]`);
   check(await L.until(`return [...document.querySelectorAll('[data-inval="${ev.id}"] .ivp b')].some(b=>b.textContent==='Kees · basgitaar')`, 8000), 'the band sees "Kees · basgitaar"');
   check(!(await L.ev(`return document.querySelector('[data-inval="${ev.id}"]').textContent.includes('Koperkapel')`)), 'never his band');
   await shots(L, 'results', '[data-inval]');
@@ -125,7 +127,7 @@ try {
   check(await L.until(`return /\\/overleg\\/\\d+$/.test(location.pathname)&&document.body.textContent.includes('Top Kees, je speelt mee!')`, 10000), 'Lars lands in the 1-on-1 with his message', await L.ev(`return location.pathname`));
   check(sql(`SELECT state FROM invaller_requests WHERE kind='invaller'`) === 'found', 'the request closed (found)');
   check(JSON.stringify((await call(K, 'GET', '/api/gesprekken')).j ?? '').includes('Lars · De Wolven'), 'Kees: the 1-on-1 is under his Gesprekken');
-  await K.go('/ik/muzikantkaart');
+  await K.go('/scene');
   check(await K.until(`return document.querySelector('#ivQs .ivq')?.textContent.includes('De Wolven koos jou')`), 'Kees: "De Wolven koos jou" on the card');
   const kn = (await call(K, 'GET', '/api/notices')).j.filter(n => n.kind === 'scene-inval');
   check(kn[0]?.what === 'picked', 'Kees: the bell says he was picked', kn);
@@ -141,7 +143,7 @@ try {
   await L.ev(`document.querySelector('#scCall [data-sc=call][data-inst=drums]').click()`);
   check(await toast(L, /Oproep verstuurd: drums/), 'Oproep sent');
   check(await L.until(`return !!document.querySelector('#scCall button[disabled]')&&document.querySelector('#scCall').textContent.includes('drums gedaan')`), 'one call per instrument: "Oproep: drums gedaan"');
-  await D.go('/ik/muzikantkaart');
+  await D.go('/scene');
   check(await D.until(`const q=document.querySelector('#ivQs .ivq');return q&&q.textContent.includes('Jam-oproep')&&q.querySelector('h3').textContent.startsWith('Speel je mee')&&q.textContent.includes('Eén nummer per keer.')`), 'Dirk: the jam card, with the house rules');
   await shots(D, 'jamquestion', '#ivQuestions');
   await D.ev(`document.querySelector('#ivQs [data-iv=kan]').click()`);

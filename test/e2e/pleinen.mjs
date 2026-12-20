@@ -66,8 +66,8 @@ try {
   // ---- the Scene's Pleinen tab; Overleg has none; old links redirect ----
   await S.send('Page.bringToFront');
   await S.go('/scene');
-  await S.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scAgenda')`);
-  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Agenda', 'Pleinen', 'Prikbord', 'Muzikanten', 'Bands']), 'Scene: tabs Agenda, Pleinen, Prikbord, Muzikanten, Bands', await S.ev(`return document.getElementById('scTabs')?.textContent`));
+  await S.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scForYou')`);
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Pleinen', 'Prikbord', 'Agenda', 'Gids']), 'Scene: tabs Voor jou, Pleinen, Prikbord, Agenda, Gids', await S.ev(`return document.getElementById('scTabs')?.textContent`));
   await S.click('#scTabs a[data-tab=pleinen]');
   check(await S.until(`return document.querySelectorAll('#plAll .plcard').length===2&&document.querySelector('#scTabs a.on')?.dataset.tab==='pleinen'`) && await S.ev(`return location.pathname.endsWith('/scene/pleinen')`), 'musician: Scene → Pleinen at /scene/pleinen, both pleinen, the tab lit');
   check(await S.ev(`return document.getElementById('plAll').textContent.includes('Sanne · De Wolven')`), 'overview: says who you speak as');
@@ -153,7 +153,7 @@ try {
   check(await L.ev(`return (await fetch(${JSON.stringify(m0.pic.replace(/^\/api\/b\/[^/]+/, '/api'))})).status`) === 403, 'aanhang: 403 on the picture of a plein');
   check((await call(L, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Lotte', instruments: ['zang'], region: 'utrecht' })).status === 200, 'aanhang: puts her Muzikantkaart on');
   await L.go('/scene');
-  check(await L.until(`return !document.getElementById('scTabs').hidden&&[...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()==='agenda,pleinen,prikbord,muzikanten'`), 'aanhang with a card: a musician, so Agenda, Pleinen, Prikbord and Muzikanten', await L.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`));
+  check(await L.until(`return !document.getElementById('scTabs').hidden&&[...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()==='voorjou,pleinen,prikbord,agenda,gids'`), 'aanhang with a card: a musician, so Agenda, Pleinen, Prikbord and Muzikanten', await L.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`));
   await L.click('#scTabs a[data-tab=pleinen]');
   check(await L.until(`return document.querySelectorAll('#plAll .plcard').length===2`), 'aanhang with a card: both pleinen');
   await L.go(`/scene/plein/${utrecht.id}`);
