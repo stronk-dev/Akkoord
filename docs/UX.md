@@ -102,7 +102,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `leider-requests`, `leider-links`, `leider-tier`, `leider-remove`,
 `lid-members`, `lid-roles`, `leider-leerlijst`, `inv-until`,
 `leider-until`, `lid-next`, `lid-answer`, `lid-day-who`, `lid-which`, `inv-answer`,
-`inv-which`, `inv-begin-answer`, `inv-plan`, `inv-own-edit`, `leider-who-open`,
+`inv-which`, `inv-begin-answer`, `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`,
 `leider-remind`, `leider-confirm`, `lid-plan`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
 `leider-findsub`, `leider-podiumplan`, `inv-podiumplan`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`,
