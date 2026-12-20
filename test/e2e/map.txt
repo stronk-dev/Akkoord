@@ -502,6 +502,8 @@ internal/vaultlink/*.go         jobs recordings partijen catworker backups
 internal/vaultdisk/*.go         jobs recordings partijen backups
 internal/vaultcodec/*.go        jobs recordings partijen
 internal/store/placement.go     jobs recordings datarights partijen
+internal/store/placement_plan.go machines machinelink jobs bestanden backups
+internal/server/machinestore.go machines machinelink jobs bestanden backups
 internal/server/mediaplace.go   machinelink photos datarights
 internal/store/mediacopies.go   machinelink photos datarights
 internal/server/jobrunner.go    jobs workerjobs recordings recnoff recedit recformats photos partijen procview

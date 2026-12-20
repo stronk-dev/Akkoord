@@ -193,7 +193,29 @@ func TestPrivateStorageWorker(t *testing.T) {
 	if !after.Remote || after.Key != before.Key || parts.Key != bundle.Key || parts.WantedPolicy != "local+s3" {
 		t.Fatal("changing the audience moved a stored object")
 	}
-	set("local", 200)
+	// A band override moves the private original and its current bundle.
+	// The global preview excludes this band even if the choices coincide.
+	global, _ := recordingPlan(t, owner, mid, "copy", r.machine(mid).Rev, 0, s.vault.session)
+	if global.Parts.Bytes != 0 || global.Originals.Bytes != 0 || len(global.Exceptions) != 1 {
+		t.Fatalf("global plan %+v", global)
+	}
+	url := "/api/admin/machines/" + mid + "/recordings"
+	only, req := recordingPlan(t, owner, mid, "only", r.machine(mid).Rev, ws, s.vault.session)
+	if only.Parts.Remote != parts.Bytes || only.Parts.Local != parts.Bytes || only.Originals.Remote != int64(len(data)) || only.RemotePeak < parts.Bytes || only.RetireLocal != int64(len(data))+parts.Bytes {
+		t.Fatalf("band plan %+v", only)
+	}
+	req["backup"] = true
+	want(t, owner.do("PUT", url, req, nil), 200)
+	awaitPart(t, s, ws, id, "s3")
+	for _, tail := range []string{"/audio?v=o", "/audio?v=part:bass"} {
+		read(owner, tail, 206)
+		read(peer, tail, 404)
+	}
+	restore, back := recordingPlan(t, owner, mid, "none", r.machine(mid).Rev, ws, s.vault.session)
+	if restore.LocalPeak != int64(len(data))+parts.Bytes || restore.RetireRemote != restore.LocalPeak {
+		t.Fatalf("restore plan %+v", restore)
+	}
+	want(t, owner.do("PUT", url, back, nil), 200)
 	until("original restored locally", func() bool {
 		cp, err := s.st.Placement(ctx, id)
 		return err == nil && !cp.Remote && cp.Local

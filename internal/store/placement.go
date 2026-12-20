@@ -115,10 +115,37 @@ func (s *Store) PlacementReport(ctx context.Context, target string) (PlacementRe
 	return report, rows.Err()
 }
 func (s *Store) SetPlacement(ctx context.Context, a Actor, ws int64, policy string) error {
+	return s.SetPlannedPlacement(ctx, a, ws, policy, nil)
+}
+
+// SetPlannedPlacement rechecks the affected generations inside the write
+// transaction. Unmanaged storage continues to use SetPlacement.
+func (s *Store) SetPlannedPlacement(ctx context.Context, a Actor, ws int64, policy string, plan *PlacementPlan) error {
 	if s.mirrorOnly.Load() && policy == "s3" || ws < 0 || policy != "local" && policy != "s3" && policy != "local+s3" && policy != "s3+local" && !(ws > 0 && policy == "") {
 		return ErrConflict
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
+		if plan != nil {
+			if m := plan.Machine; m != nil {
+				var ok bool
+				if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM machines m
+               JOIN placement_machines d ON d.machine_id=m.id AND d.subject='class:recordings'
+               WHERE m.id=? AND m.rev=? AND m.cert_fpr=? AND m.state='active' AND m.paused_at=0 AND m.cert_not_after>?)`,
+					m.ID, m.Rev, m.Fingerprint, s.clock()).Scan(&ok); err != nil {
+					return err
+				}
+				if !ok {
+					return ErrConflict
+				}
+			}
+			current, err := placementPlan(ctx, tx, plan.target, ws, policy)
+			if err != nil {
+				return err
+			}
+			if current.Stamp != plan.Stamp {
+				return ErrConflict
+			}
+		}
 		var err error
 		switch {
 		case ws == 0:

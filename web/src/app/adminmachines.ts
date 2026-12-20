@@ -21,6 +21,12 @@ interface Offers { version?:string; os?:string; arch?:string; cpus?:number; pool
 interface Linked { id:string; name:string; state:string; offers:Offers }
 
 export const linkedCSS=`
+#admStoragePlan form{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+#admStoragePlan .admMoveSizes{display:grid;gap:6px;border-block:1px solid var(--line);padding-block:10px}
+#admStoragePlan summary,#admStoragePlan button,#admStoragePlan label{min-height:44px;cursor:pointer}
+#admStoragePlan details p{margin-block:6px}
+#admStoragePlan [role=alert]{border-left:3px solid var(--accent-text);padding-left:10px}
+
 #admMachines{display:grid;gap:14px;min-width:0}
 #admMachines h3,#admMachines h4{margin:0}
 #admMachSummary{display:flex;gap:10px;align-items:flex-start;margin:0;font-size:15px;line-height:1.5;text-wrap:pretty}
@@ -433,32 +439,88 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   };
 }
 
-const modeWords:Record<string,string>={none:'Niet hier',copy:'Kopie hier',only:'Alleen hier'};
-const backupNote=(name:string)=>`Zonder ${esc(name)} zijn die opnames, foto’s en video’s niet te beluisteren of te bekijken, en een back-up van de database bevat ze niet: maak ook een back-up van de opslagmap op ${esc(name)}.`;
+const modeWords:Record<string,string>={none:'Niet hier',copy:'Kopie hier',only:'Alleen hier',inherit:'Zoals de server'};
+const modeOf:Record<string,string>={local:'none','local+s3':'copy','s3+local':'copy',s3:'only','':'inherit'};
+interface MoveSize {bytes:number; local:number; remote:number}
+interface MovePlan {
+  from:string; to:string; band?:string; exceptions:{band:string;policy:string}[];
+  originals:MoveSize; parts:MoveSize; media:MoveSize;
+  to_local:number; to_remote:number; retain:number; verify:number; retire_local:number; retire_remote:number;
+  running:number; queued:number; cache:number; limit:number;
+  space:{free:number;reserve:number;pending:number;known:boolean};
+  local_peak:number; remote_peak:number; media_peak:number; media_free:number; remote_free:number;
+  blocked?:string; plan?:string;
+}
+const moveBlocked:Record<string,string>={
+  paused:'De machine is gepauzeerd. Hervat haar taken en bekijk de wijziging opnieuw.',
+  offline:'De machine of opslagmap is onbereikbaar. Probeer opnieuw zodra de verbinding terug is.',
+  inventory:'Wacht tot de controle van de opslagmap klaar is. Controleer ontbrekende of onbekende bestanden.',
+  receipt:'Er ontbreekt een geldige kopie of de bestemming klopt niet. Controleer de opslag.',
+  mirror:'Kies eerst Kopie hier. Zodra de machine haar opslagmap heeft gecontroleerd, kun je Alleen hier kiezen.',
+  remote_space:'Op de machine is te weinig ruimte of de vrije ruimte is onbekend.',
+  local_space:'Op Deze server is te weinig ruimte of de vrije ruimte is onbekend. Laat ook ruimte over voor lopende uploads.',
+  media_space:'Controleer de beschikbare ruimte voor foto’s en video’s op Deze server.',
+};
 
-// Opnames on m: confirm what the choice does, then save it for the server.
-async function setRecordings(adm:Admin, o:Overview, m:OvMachine, mode:string, was:string) {
+// A native dialog so the detail rows and the explicit backup confirmation
+// stay together, including over the band picker on a phone.
+function reviewMove(p:MovePlan,m:OvMachine,mode:string):Promise<boolean>{
+  const name=esc(m.name), only=p.to==='s3', local=p.to==='local';
+  const place=(policy:string)=>policy==='local'?'Deze server':policy==='s3'?name:'Deze server en '+name;
+  const title=only?`Alleen op ${name}?`:local?'Terug naar Deze server?':`Kopie op ${name}?`;
+  const size=(label:string,x:MoveSize)=>`<div><b>${label} · ${bytes(x.bytes)}</b><br>${bytes(x.local)} lokaal · ${bytes(x.remote)} gecontroleerd op ${name}</div>`;
+  const back=document.activeElement as HTMLElement|null;
+  const d=document.createElement('dialog');
+  d.className='dlg';d.id='admStoragePlan';d.setAttribute('aria-labelledby','admStoragePlanTitle');
+  d.innerHTML=`<form method="dialog"><h2 id="admStoragePlanTitle">${icon('archive')}<span>${title}</span></h2>
+    <p>${p.band?`<b>${esc(p.band)}</b>`:'<b>Alle bands zonder eigen keuze</b>'}<br>${place(p.from)} → ${place(p.to)}${mode==='inherit'?' (zoals de server)':''}</p>
+    ${p.blocked?`<p role="alert">${esc(moveBlocked[p.blocked]||dutyErr[p.blocked]||'Opnieuw controleren is nodig.')}</p>`:''}
+    <p data-move-bytes>${p.to_remote?`<b>${bytes(p.to_remote)}</b> naar ${name}. `:''}${p.to_local?`<b>${bytes(p.to_local)}</b> naar Deze server. `:''}
+      ${!p.to_local&&!p.to_remote?'Er hoeven nu geen bestanden gekopieerd te worden. ':''}
+      ${bytes(p.verify)} controleren. ${bytes(p.retain)} aan bestaande kopieën blijft staan.
+      ${p.retire_local?`Na controle verdwijnt ${bytes(p.retire_local)} van Deze server. `:''}${p.retire_remote?`Na controle verdwijnt ${bytes(p.retire_remote)} van ${name}.`:''}</p>
+    <div class="small admMoveSizes">${size('Originelen',p.originals)}${size('Partijen',p.parts)}${size('Foto’s en video’s',p.media)}</div>
+    ${p.exceptions.length?`<details data-exceptions><summary>Eigen keuze blijft gelden (${p.exceptions.length})</summary>${p.exceptions.map(b=>`<p class="small">${esc(b.band)} · ${place(b.policy)}</p>`).join('')}</details>`:''}
+    <details data-move-space><summary>Schijfruimte, cache en lopend werk</summary>
+      <p class="small">Deze server · ${p.space.known?freeOnDisk(p.space.free):'Vrije ruimte onbekend'} · ${bytes(p.space.reserve)} reserve · ${bytes(p.space.pending)} voor uploads. Extra nodig voor audio en Partijen tot ${bytes(p.local_peak)}.</p>
+      ${p.media_peak?`<p class="small">Foto’s en video’s · ${freeOnDisk(p.media_free)} · extra nodig ${bytes(p.media_peak)}.</p>`:''}
+      <p class="small">${name} · ${bytes(p.remote_free)} beschikbaar · extra nodig tot ${bytes(p.remote_peak)}, inclusief verpakking.</p>
+      <p class="small">Afspeelcache · ${bytes(p.cache)} van maximaal ${bytes(p.limit)}. ${p.running} overdrachten bezig · ${p.queued} in de wachtrij.</p>
+    </details>
+    <p class="small" data-rollback>${only?`Zonder ${name} kun je deze originelen niet openen. De afspeelcache biedt geen garantie. Kies <b>Niet hier</b> om de bestanden eerst terug te halen en te controleren op Deze server.`:local?`De kopie op ${name} blijft tot het terughalen gelukt is. Kies later <b>Kopie hier</b> om weer een kopie te maken.`:`Deze server houdt een afspeelbaar origineel, ook als ${name} uitvalt. Met <b>Niet hier</b> haal je de kopie na controle weer weg.`}
+      Toegang en delen blijven gelijk. Volg de voortgang bij Verplaatsen.</p>
+    ${only?`<p class="small">De databaseback-up bevat deze bestanden niet. Controleer een aparte back-up van de opslagmap, inclusief het herstel met de juiste sleutels.</p>`:''}
+    ${only&&!p.blocked?'<label class="check"><input type="checkbox" name="backup" required><span>Ik heb het herstel uit een aparte back-up getest. De lokale originelen mogen na controle weg.</span></label>':''}
+    <div class="dlga"><button type="button" data-cancel>${p.blocked?'Sluiten':'Annuleren'}</button>${p.plan?`<button class="pri" value="approve">${modeWords[mode]}</button>`:''}</div></form>`;
+  document.body.append(d);
+  return new Promise(resolve=>{
+    d.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>d.close();
+    d.onclose=()=>{d.remove();back?.focus?.({preventScroll:true});resolve(d.returnValue==='approve')};
+    d.showModal();
+  });
+}
+
+async function setRecordings(adm:Admin,o:Overview,m:OvMachine,mode:string,was:string,band=0){
   if(mode===was)return false;
-  const notes:Record<string,[string,string]>={
-    copy:[`Kopie op ${m.name}?`,`Akkoord kopieert alle originelen van opnames, Partijen en foto’s en video’s zonder locatie naar ${esc(m.name)} en controleert elke kopie. De originelen blijven ook op Deze server. Wie iets mag beluisteren of bekijken, blijft gelijk.`],
-    only:[`Alleen op ${m.name}?`,`Akkoord kopieert alle originelen naar ${esc(m.name)}, controleert elke kopie en verwijdert pas dan het origineel op Deze server. Deze server houdt een cache voor afspelen. ${backupNote(m.name)}`],
-    none:[`Terug naar Deze server?`,`Akkoord haalt alles van ${esc(m.name)} terug naar Deze server en controleert het; daarna staat er niets meer op ${esc(m.name)}. Zorg dat Deze server genoeg ruimte heeft.`],
-  };
-  const [title,note]=notes[mode];
-  if(!await modal({title,note,ok:modeWords[mode]}))return false;
-  const res=await adm<{reason?:string;mode?:string}>('PUT',`/api/admin/machines/${encodeURIComponent(m.id)}/recordings`,{mode,rev:m.rev,session:o.storage_session});
+  const url=`/api/admin/machines/${encodeURIComponent(m.id)}/recordings`;
+  const input={mode,band,rev:m.rev,session:o.storage_session};
+  const r=await adm<MovePlan>('PUT',url,{...input,preview:true});
+  if(!r.ok){toast('De opslag kon niet worden gecontroleerd. Open Machines opnieuw.',6000,'shake');return false}
+  if(!await reviewMove(r.j,m,mode))return false;
+  const res=await adm<{reason?:string;mode:string;rev:number}>('PUT',url,{...input,plan:r.j.plan,backup:r.j.to==='s3'});
   if(!res.ok){
-    toast(dutyErr[(res.j as any)?.reason||'']||(res.status===409?'Er veranderde intussen iets. Bekijk de machine opnieuw.':'Opslaan lukte niet.'),8000,'shake');
+    toast(dutyErr[res.j?.reason||'']||(res.status===409?'De controle is verlopen of er is iets gewijzigd. Bekijk de wijziging opnieuw.':'Opslaan lukte niet.'),8000,'shake');
     return false;
   }
-  toast(mode==='none'?(res.j.mode==='returning'?`Akkoord haalt alles terug van ${m.name}.`:`${m.name} bewaart geen opnames meer.`):mode==='copy'?`${m.name} krijgt een kopie van alle originelen.`:`De originelen gaan naar ${m.name}; Deze server houdt een cache.`,4000,'nod');
+  m.rev=res.j.rev;
+  toast(`${r.j.band||'Standaardopslag'} · ${modeWords[mode]}. Bekijk de voortgang bij Verplaatsen.`,4000,'nod');
   return true;
 }
 
 // Per band anders…: a band that chose its own place. The server's choice
 // stays the default; nothing here is disabled.
 async function perBand(adm:Admin, o:Overview, m:OvMachine, done:()=>Promise<void>) {
-  const r=await adm<{default:string;bands:{id:number;band:string;override:string}[];worker?:{remote_only:boolean;session?:string}}>('GET','/api/admin/storage');
+  const r=await adm<{default:string;bands:{id:number;band:string;override:string}[]}>('GET','/api/admin/storage');
   if(!r.ok){toast('Banden laden lukte niet.',6000,'shake');return}
   const words:Record<string,string>={local:'Niet hier','local+s3':'Kopie hier','s3+local':'Kopie hier',s3:'Alleen hier'};
   const def=words[r.j.default]||'Niet hier';
@@ -479,15 +541,9 @@ async function perBand(adm:Admin, o:Overview, m:OvMachine, done:()=>Promise<void
   for(const sel of d.querySelectorAll<HTMLSelectElement>('select[data-band]'))sel.onchange=async()=>{
     const band=Number(sel.dataset.band), b=r.j.bands.find(x=>x.id===band)!, policy=sel.value;
     const was=b.override==='s3+local'?'local+s3':b.override;
-    if(policy==='s3'&&!r.j.worker?.remote_only){
-      if(!await modal({title:`${b.band} alleen op ${m.name}?`,note:`De originelen van ${esc(b.band)} komen alleen op ${esc(m.name)}. ${backupNote(m.name)}`,ok:'Alleen hier'})){sel.value=was;return}
-      const on=await adm('PUT','/api/admin/storage/remote-only',{on:true,session:o.storage_session});
-      if(!on.ok){toast('Opslaan lukte niet.',6000,'shake');sel.value=was;return}
-      r.j.worker={...(r.j.worker||{session:o.storage_session}),remote_only:true};
-    }
-    const res=await adm('PUT','/api/admin/storage',{band,policy,session:o.storage_session});
-    if(res.ok){b.override=policy;changed=true;toast(`${b.band}: ${policy?words[policy]:'zoals de server'}.`,2500,'nod')}
-    else{toast(res.status===409?'Er veranderde intussen iets. Sluit en open opnieuw.':'Opslaan lukte niet.',6000,'shake');sel.value=was}
+    if(await setRecordings(adm,o,m,modeOf[policy],modeOf[was],band)){
+      b.override=policy;changed=true;
+    }else sel.value=was;
   };
   d.showModal();
 }
