@@ -338,8 +338,12 @@ function learnHtml(open: WorkItem[]): string {
     ${open.length ? `<ol class="prq" id="prLearnL">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>` : `<p class="small">${done < all.length ? 'Geen open liedjes met deze partij.' : 'Alles van de band is afgevinkt.'}</p>`}
     <label class="chk small"><input type="checkbox" id="prLearnShare"${l.share ? ' checked' : ''}> De band laten zien hoe ver ik ben <span class="small">alleen “${done} van ${all.length} afgevinkt”, nooit welke</span></label></section>`;
 }
-/** The upcoming gig the Leerlijst was made for (its day), if any. */
-const learnGig = () => data.learn?.event_day ? (data.gigs ?? []).find(g => g.day === data.learn!.event_day) : undefined;
+/** The upcoming gig the Leerlijst was made for (its day), else the first
+ *  upcoming gig whose set holds one of its songs. */
+const learnGig = () => {
+  const gigs = data.gigs ?? [], songs = data.work.filter(w => w.learn).map(w => w.song);
+  return (data.learn?.event_day ? gigs.find(g => g.day === data.learn!.event_day) : undefined) ?? gigs.find(g => g.songs.some(x => songs.includes(x)));
+};
 /** The trainer one tap from the group: the grips of that gig's set. */
 const trainSet = (setlist?: number) => setlist ? `<button class="sm" data-train-set="${setlist}" data-tip="De wissels en reeksen van de setlijst, in de toonsoort en met de capo van het optreden">${icon('repeat')} Grepen oefenen</button>` : '';
 /** "Oefen het optreden" from anywhere (the setlist, the session page, the gig
