@@ -95,6 +95,7 @@ try{
   execFileSync('sqlite3',[db,'.timeout 3000',`INSERT INTO recordings(workspace_id,day,part,uploaded_by,name,size,received,state,visibility,kind)
     SELECT e.workspace_id,'${date(-1)}','avond',m.id,'Losse jam',64,64,'published','band','session'
     FROM events e JOIN members m ON m.workspace_id=e.workspace_id AND m.display_name='Anna' WHERE e.id=${played.id}`]);
+  await a.size(1440,900);
   await a.go('/vandaag'); await a.go('/agenda/geweest');
   check(await a.until("const l=document.querySelector('#snPast .snLoose');return !!l&&l.textContent.includes('Losse opname')&&!!l.querySelector('[data-link-night]')"),'a recording without an appointment is a Losse opname row with Afspraak van maken');
   await shots(a,'geweest-loose','#snPast');

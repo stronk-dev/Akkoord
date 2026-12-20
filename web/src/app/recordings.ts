@@ -2359,6 +2359,7 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
  */
 export async function studioCard(el: HTMLElement, day: string, event: number) {
   if (!app.me) return;
+  listAt = 0; // fresh: stems may have arrived since the list was read
   const l = (await listCached()).filter(r => (r.event === event || r.day === day) && (r.event === event || originOf(r) === 'studio' || r.kind === 'stem') && !r.take);
   if (!el.isConnected) return;
   const stems = l.filter(r => r.kind === 'stem').length, mixes = l.length - stems, songs = new Set(l.map(r => r.song).filter(Boolean)).size;
