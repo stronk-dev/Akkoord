@@ -6088,11 +6088,80 @@ before the day, the Draaiboek first on a gig's day.
 Measured by `test/e2e/afspraak.mjs` (both widths) and the reach journeys
 `lid-date-page` and `leider-date-prep`.
 
-**Still open (steps 2 to 9 of K47).** One line-up per date (`event_lineup`,
-*Compleet* per evening), the invaller for one date, money that follows who
-played, the rehearsal's parts leaving Opnames (redirecting
+**Still open (steps 3 to 9 of K47).** Step 2, the line-up per date, is built
+(§4an). Still to come: the invaller invited for one date (end date, leerlijst
+from the set, the per-song Bezetting inheriting the date), money that follows
+who played, the rehearsal's parts leaving Opnames (redirecting
 `/opnames/sessie?deel=plan` and `/repetitie/{id}`), gear and plot per gig with
 one *Link voor buiten*, one Afronden, *Nog eens hier* and the clean-up.
+
+## 4an. De bezetting: one answer to "who plays?" (K47 step 2, built 20 Dec 2026)
+
+**Why.** Before, Akkoord gave several answers to "who plays on Saturday?": the
+planner's role slots came from the band-wide *Vereist* roles, *Compleet*
+without them meant "every lid can", an invaller's "kan" counted or not
+depending on the screen, and a date could never leave a part out (an acoustic
+set without drums never turned green). Step 2 gives one line-up that all of
+them read.
+
+**Who and when.**
+- **Noor, leider, at the desk.** Sets once who normally plays what (Band →
+  Leden → *Vaste bezetting*, or the planner's *Rollen en rooster*). For one
+  gig she changes it: drums out for the acoustic set, Vera on bass because
+  Bram is away. (`leider-date-lineup`, moment *desk*.)
+- **Jules, lid, on the bus.** Opens Saturday's page and sees per part who
+  plays, without a tap more. (`lid-wie-speelt`, moment *glance*.)
+- **Vera, invaller.** Put on bass for that one date, the date waits for her
+  answer; on other dates it does not. Her "kan" on the page makes the part
+  played.
+
+**The rule.**
+- The band has a **standing line-up**: per part (zang, bas, …) who normally
+  plays it, or nobody yet. Until a lid saves one it is automatic: every lid on
+  their first usual role (the profile's *Vaste rollen*). The former *Vereist*
+  roles became the standing line-up (migration `0131_event_lineup`: one part
+  per required role, played by the lid whose usual role it is).
+- Every rehearsal and gig **follows it**, until someone who may manage the
+  event gives that date **its own copy** (*Bezetting aanpassen* on the role
+  slots, on the day sheet and on the afspraak page): a part left out, another
+  player, an invaller of the band. *Terug naar de vaste bezetting* drops the
+  copy; saving a copy equal to the standing line-up drops it too.
+- Answers are read, never copied: a part whose player said **kan niet** is
+  **open** at once. Someone else of the band who plays it and said *kan*
+  **takes it over**; a substitute found through *Invaller zoeken* **fills**
+  it. No answer yet: *wacht*; misschien counts as half.
+- **Compleet**: every part of that date is played. The date **waits for**
+  every lid and the invallers its line-up names; an invaller nobody put in
+  the line-up is not waited for, and her "kan" still counts.
+- *Klaar voor* (Band → Overzicht, Vandaag's Straks) reads the same line-up:
+  *Bezetting: compleet* or *mist bas*.
+
+**Where.**
+
+| Screen | What reads the line-up |
+|---|---|
+| Planner grid | the green cell (Compleet) |
+| Day sheet, afspraak page | the role slots (one per part: face, word, *Invaller zoeken* on an open part), *Kom je?*'s line "elke partij gespeeld" / "mist: …", *Bezetting aanpassen* |
+| Planner → Rollen en rooster | *Vaste bezetting* in one line, *Aanpassen* (lid) |
+| Band → Leden → Vaste bezetting | the parts and who plays them, *Bezetting aanpassen* (lid) |
+| Band → Overzicht, Vandaag | *Klaar voor*'s *Bezetting* line |
+
+**Journeys (taps from the natural start).**
+
+| Journey | Before | Now, 390 | Now, 1440 |
+|---|---|---|---|
+| Who plays on the next date (`lid-wie-speelt`) | Planner → day → role slots, only with Vereist set: 2 | Straks → page: 1 | 1 |
+| One date without drums (`leider-date-lineup`) | not possible | Straks → page → Bezetting aanpassen: 2, then the part's × and Opslaan | same |
+| Vera on bass for one date | not possible (only a song-by-song Bezetting) | page → Bezetting aanpassen → bas: Vera → Opslaan: 4 | same |
+| The band's usual line-up | Planner → Rollen en rooster → Vereist chips, plus each member's profile | Band → Leden → Bezetting aanpassen: 2 | same |
+
+Measured by `test/e2e/bezetting.mjs` (both widths) and the reach journeys
+`lid-wie-speelt` and `leider-date-lineup`.
+
+**Not in step 2.** Inviting an outside invaller for one date (end date,
+leerlijst from the set) and the per-song Bezetting following the date are step
+3; the money split following the line-up is step 4; the stage plot following
+it is step 6.
 ## 4ak. One way to play along: pitch, cents and parts (U98, 19 Dec 2026)
 
 **The problem.** A song sounds different depending on where it was opened.

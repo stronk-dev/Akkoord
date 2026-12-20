@@ -268,6 +268,8 @@ async function fixture() {
   // Vera's leerlijst: two songs of the gig's set.
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Vera'), song: demo.ids[k] });
   await call(people.Vera, 'PUT', '/api/planner/roles', { roles: ['drums'] });
+  // The leden's instruments: the automatic line-up (K47 step 2) names a part per lid.
+  for (const [n, r] of [['Sanne', 'gitaar'], ['Jules', 'drums'], ['Noor', 'zang']]) if (people[n]) await call(people[n], 'PUT', '/api/planner/roles', { roles: [r] });
   // Femke: a Muzikantkaart, then she leaves; the demo band was her only band.
   await call(people.Femke, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Femke', instruments: ['gitaar'], region: 'utrecht', genres: ['folk'] });
   // On the invallerlijst too (before she leaves: her page reloads when the departure is done).

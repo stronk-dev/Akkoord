@@ -243,6 +243,7 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 				p.Required = append(p.Required, sl.Role)
 			}
 		}
+		sort.Strings(p.Required)
 	}
 	rows, err = s.DB.QueryContext(ctx, `SELECT a.member_id, a.day, a.part, a.answer, a.updated_at, a.confirmed_at, a.set_ms FROM availability a JOIN members m ON m.id = a.member_id
 		WHERE a.workspace_id = ? AND m.workspace_id = a.workspace_id AND m.removed_at IS NULL AND a.day BETWEEN ? AND ? ORDER BY a.day, a.part, a.member_id`, ws, from, to)
