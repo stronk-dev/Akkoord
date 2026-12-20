@@ -512,6 +512,10 @@ export const JOURNEYS = c => {
     J('leider-lesbrief', 'leider', 'rare', 'desk', 'Make a Lesbrief link for pupils', { moment: 'desk', home: 'Setlijst → Meer → Lesbrief… (phone: ⋯ → Lesbrief, U89)', act: true,
       steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), objMore],
       goal: { t: '^Lesbrief', sel: '[data-a=lesbrief],.pop [role=menuitem]' } }),
+    // J53-1: ordering the set at the desk, "does it flow?": Het verloop draws the set as a tempo map where the duration strip was (0 taps
+    // in the page); a member on the phone finds the same drawing under the running order. A block opens its song, as the row does.
+    J('leider-set-flow', 'leider', 'weekly', 'desk', 'Does the set flow? Tempo jumps and keys at a glance (J53-1)', { moment: 'desk', home: 'Setlijst → Het verloop (where the duration strip was)',
+      steps: [...nextSet], goal: '#lCurve .verloop svg[role=img]' }),
     // P56: the set for the binder: Afdrukken opens the Papier rows (holes, sides) before printing.
     J('leider-setbinder', 'leider', 'rare', 'desk', 'Set up the set print for the binder: holes and sides (P56)', { moment: 'desk', home: 'Setlijst → Meer → Afdrukken → Map (phone: ⋯ → Afdrukken)', act: true,
       steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), objMore, tap({ t: '^Afdrukken', sel: '[data-a=print],.pop [role=menuitem]' })],
