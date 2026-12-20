@@ -36,7 +36,16 @@ try {
     'Server says backups are not set up and names the machine duty', await p.ev(`return document.querySelector('${card}')?.textContent`));
 
   // ---- a machine with a store folder links and offers backups ----
-  const code = JSON.parse(admin('machine', 'code', '-name', 'kluis', '-json', '-data', db)).code;
+  // The remote failure summary only retains the first FAIL line. execFileSync
+  // puts the reason on a later line, and stdout may contain a join code.
+  let issued;
+  try {
+    issued = admin('machine', 'code', '-name', 'kluis', '-json', '-data', db);
+  } catch (e) {
+    const reason = String(e.stderr || '').replace(/AKM1-[A-Z2-7-]+/g, '[redacted]').trim().replace(/\s+/g, ' ');
+    throw new Error(`machine code (${e.signal || e.code || e.status}): ${reason || 'no stderr'}`);
+  }
+  const code = JSON.parse(issued).code;
   const mdir = temp();
   const pool = join(mdir, 'pool');
   let log = '';

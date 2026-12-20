@@ -64,6 +64,12 @@ const month = [nav('planner', { vp: 1440 }), agenda, tap('#vAgenda [data-agseg=m
 // The next gig's set: Setlijsten → the set at 1440; the first event's set in Komend on a phone.
 // In the page: the presence list in the top bar also names the set when a bandmate has it open.
 const nextSet = [nav('setlijsten', { vp: 1440 }), tap({ t: 'Live aan de kade', in: '.view.active', sel: '[data-id],button' }, { vp: 1440 }), agenda, tap('#agList .agset', { vp: 390 })];
+// The phone menu proxies the current set controls. Loading the songs replaces
+// them. Wait for a song duration in the curve (m:ss) before opening that menu.
+const setMore = tap('#vSets.active:has(#lCurve .vlb[aria-label*=":"]) .objhead .objmore', { vp: 390, opener: true });
+// showBand selects the initial settings group after both panels load. An
+// earlier tap on a phone can be undone by that initial selection.
+const bandGroup = group => tap(`#bSet:has(#rustBox > *):has(#closeBox > *) #bJump [data-jump="${group}"]`, { vp: 390 });
 // An Ik section: the tab from 701 px, the row of Overzicht's section list on a phone (U92); both carry data-tab.
 const ikSec = (tab, t) => T(t, { in: '#vIk', sel: `[data-tab=${tab}]` });
 const songs = [nav('liedjes')];
@@ -720,11 +726,11 @@ export const JOURNEYS = c => {
       steps: [nav('band'), tap('[data-tab=bandpagina]')], goal: '#bPost, #knCompose',
       trigger: { kind: 'direct link', path: '/scene/bands/1', steps: [] } }),
     J('leider-plan', 'leider', 'rare', 'desk', 'Are we running out of space? (plan)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Instellingen → Plan en gebruik',
-      steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), tap('[data-jump="plan"]', { vp: 390 })], goal: '#bPlanVal' }),
+      steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), bandGroup('plan')], goal: '#bPlanVal' }),
     J('leider-remove', 'leider', 'rare', 'desk', 'Remove a member', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: "Band → Leden → the member's card (Uit de band halen, U81)", act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Jules', { sel: '[data-person]' })], goal: '#inspB [data-rm]' }),
     J('leider-lesbrief', 'leider', 'rare', 'desk', 'Make a Lesbrief link for pupils', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Setlijst → Meer → Lesbrief… (phone: ⋯ → Lesbrief, U89)', act: true,
-      steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), objMore],
+      steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore],
       goal: { t: '^Lesbrief', sel: '[data-a=lesbrief],.pop [role=menuitem]' } }),
     // J53-1: ordering the set at the desk, "does it flow?": Het verloop draws the set as a tempo map where the duration strip was (0 taps
     // in the page); a member on the phone finds the same drawing under the running order. A block opens its song, as the row does.
@@ -732,7 +738,7 @@ export const JOURNEYS = c => {
       steps: [...nextSet], goal: '#lCurve .verloop svg[role=img]' }),
     // P56: the set for the binder: Afdrukken opens the Papier rows (holes, sides) before printing.
     J('leider-setbinder', 'leider', 'rare', 'desk', 'Set up the set print for the binder: holes and sides (P56)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Setlijst → Meer → Afdrukken → Map (phone: ⋯ → Afdrukken)', act: true,
-      steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), objMore, tap({ t: '^Afdrukken', sel: '[data-a=print],.pop [role=menuitem]' })],
+      steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore, tap({ t: '^Afdrukken', sel: '[data-a=print],.pop [role=menuitem]' })],
       goal: '#setPaper [data-ps=punch][data-v="4"]' }),
     J('leider-podiumplan', 'leider', 'rare', 'desk', 'Send the stage plot to the sound engineer', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Podiumplan → link', act: true,
       steps: [nav('band'), T('Podiumplan', { sel: '[data-tab=podium]' })], goal: '[data-p=link]' }),
@@ -745,11 +751,11 @@ export const JOURNEYS = c => {
     J('leider-findsub', 'leider', 'rare', 'desk', 'Find a stand-in for a gig', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Agenda → gig → Invaller zoeken', act: true,
       steps: [...daySheet(gigDay, c.demo.jam), manage], goal: { t: 'Invaller zoeken', in: '#insp,.pop', sel: 'button,a' } }),
     J('leider-name', 'leider', 'rare', 'desk', "Change the band's name or logo", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Instellingen', act: true,
-      steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), tap('[data-jump="band"]', { vp: 390 }), tap('[data-unfold="bandnaam"]')], goal: '#bNameIn' }),
+      steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), bandGroup('band'), tap('[data-unfold="bandnaam"]')], goal: '#bNameIn' }),
     J('leider-export', 'leider', 'rare', 'desk', 'Download the band export', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Instellingen', act: true,
-      steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), tap('[data-jump="gegevens"]', { vp: 390 })], goal: '#bExport' }),
+      steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), bandGroup('gegevens')], goal: '#bExport' }),
     J('leider-rest', 'leider', 'rare', 'desk', 'Put the band to rest', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Instellingen → Ingrijpend', act: true,
-      steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), tap('[data-jump="ingrijpend"]', { vp: 390 })], goal: '#restBtn' }),
+      steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), bandGroup('ingrijpend')], goal: '#restBtn' }),
     J('leider-crew', 'leider', 'rare', 'desk', 'Ask a helper for the door at a gig (crew task)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Agenda → gig → Taken', act: true,
       steps: daySheet(gigDay, c.demo.jam), goal: '#insp [data-crew-event]' }),
     J('leider-boekbaar', 'leider', 'rare', 'desk', 'Become bookable through a mediator', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Bandpagina → Boekbaar', act: true,
