@@ -129,13 +129,14 @@ async function run() {
     await p.go(path);
     check(await p.until(ready, 9000), `${name}: the page opens at 390`, await p.ev(`return location.pathname`));
     // A fresh page hears who is here a moment after its stream opens: wait for the faces (where the top bar shows).
-    const bar = await p.until(`const t=document.querySelector('body>.top');return !t.offsetWidth?'none':!document.getElementById('here').hidden?'here':''`, 10000);
+    // Below 601 px Samen takes the faces' place once a bandmate is here (app.html; who is here is then in the Samen menu).
+    const bar = await p.until(`const t=document.querySelector('body>.top'),v=e=>!!e&&e.offsetWidth>0;return !t.offsetWidth?'none':v(document.getElementById('samen'))?'samen':v(document.getElementById('here'))?'here':''`, 10000);
     await sleep(500);
     const rows = await p.ev(MEASURE);
     all[name] = rows;
     // The top bar's own targets are in the walk (SC16): the logo, and the faces once a bandmate is here.
     const top = rows.filter(r => /^#(logo|here)$/.test(r.path));
-    if (bar !== 'none') check(top.some(r => r.path === '#logo') && top.some(r => r.path === '#here'), `${name}: the logo and the faces of who is here are measured`, { bar, top });
+    if (bar !== 'none') check(top.some(r => r.path === '#logo') && (bar === 'samen' ? rows.some(r => r.path.endsWith('#samen') && r.ok) : top.some(r => r.path === '#here')), `${name}: the logo is measured, and who is here (the faces, or Samen in their place)`, { bar, top });
     const bad = rows.filter(r => !r.ok && !r.allowed);
     // One line per control that is too small, so a long list stays readable.
     for (const r of bad) check(false, `${name}: ${r.path} “${r.label}” ${r.w}×${r.h}, at most ${r.side}×${r.side} its own (next to ${r.lost.join(', ')})`);
@@ -145,6 +146,12 @@ async function run() {
       check(!/rechtsklik/i.test(said), `${name}: no "rechtsklik" for a phone user`, said.match(/.{0,40}rechtsklik.{0,40}/i)?.[0]);
     }
   }
+  // The faces themselves, where a phone shows them (601 to 700 px): one 44 px target (SC16).
+  await p.size(650, 900); await p.go('/');
+  check(await p.until(`return document.getElementById('here').offsetWidth>0`, 10000), 'Vandaag 650: the faces of who is here show in the top bar');
+  const wide = (await p.ev(MEASURE)).filter(r => /^#(logo|here)$/.test(r.path));
+  check(wide.length === 2 && wide.every(r => r.ok), 'Vandaag 650: the logo and the faces each take a 44×44 tap', wide);
+  await p.size(390, 844);
   // The empty werklijst speaks touch (U78: "of rechtsklik op een sectie").
   const work = (await p.ev(`return (await (await fetch('/api/practice')).json())`))?.work ?? [];
   for (const w of work.filter(w => !w.done)) await p.ev(`await fetch('/api/practice/work/${w.id}',{method:'DELETE',headers:{'X-Akkoord':'1'}})`);

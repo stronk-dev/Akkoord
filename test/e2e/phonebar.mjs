@@ -41,7 +41,7 @@ const head = p => p.ev(`const vis=e=>!!e&&e.offsetWidth>0&&getComputedStyle(e).d
   const band=document.getElementById('bandBtn'),bn=band?.querySelector('.bn'),b=band?.getBoundingClientRect(),logo=document.getElementById('logo');
   return {gaps:right.slice(1).map((r,i)=>Math.round(r.left-right[i].right)),small:right.filter(r=>r.width<43.5||r.height<43.5).length,n:right.length,
     mascot:vis(logo.querySelector('akkoord-mascot')),logo:logo.getAttribute('role')+'/'+logo.tabIndex,logoBox:[Math.round(logo.offsetWidth),Math.round(logo.offsetHeight)],
-    here:vis(document.getElementById('here')),room:!!bn&&(bn.scrollWidth<=bn.clientWidth+1||right[0].left-b.right<=10),
+    here:vis(document.getElementById('here')),samen:vis(document.getElementById('samen')),room:!!bn&&(bn.scrollWidth<=bn.clientWidth+1||right[0].left-b.right<=10),
     fits:document.documentElement.scrollWidth<=innerWidth+1&&right.every(r=>r.right<=innerWidth+1)}`);
 const headOk = h => h.n >= 3 && h.small === 0 && h.gaps.every(g => g <= 1 && g >= -1) && h.mascot && h.logo === 'link/0' && h.logoBox[0] >= 44 && h.logoBox[1] >= 44 && h.room && h.fits;
 const settings = p => p.ev(`return (await (await fetch('/api/me/settings')).json()).settings?.bar3??''`);
@@ -204,7 +204,7 @@ try {
     await V.size(w, 844); await sleep(300);
     check(JSON.stringify(await bar(V)) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']) && await V.ev(slotsFit), `invaller ${w}: Oefenen in the third slot, six slots fit`, await bar(V));
     const h = await head(V);
-    check(headOk(h) && h.here, `invaller ${w}: the top bar keeps everything, icons edge to edge at 44 px`, h);
+    check(headOk(h) && (h.here || h.samen), `invaller ${w}: the top bar keeps everything, icons edge to edge at 44 px; who is here shows as the faces, or in the Samen menu where Samen takes their place below 601 px (app.html)`, h);
   }
   // Ik → Instellingen: the Scene in the bar instead; the leerlijst count becomes a dot on Meer.
   await V.go('/ik/instellingen#weergave');
