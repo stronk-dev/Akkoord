@@ -1533,7 +1533,8 @@ The rules are in DESIGN §6.5. In the app:
   *Tekst delen met deelnemers* and *Stemmen sluiten* (jam). Below: every answer with
   *Goedkeuren* / *Afmelden*, the pool controls (*In de pool*, *eigen nummer*, remove) and the
   night's takes to share. Viewing from another band of yours: *Beheren als <band>*.
-- **Openbaar** (Organiseren, under *Scene*; DESIGN §7.0.3). An indented box with a red edge
+- **Openbaar** (DESIGN §7.0.3). A confirmed gig has one audience line linking to *Laten weten*.
+  For a jam or open rehearsal, *Organiseren* shows an indented box with a red edge
   under the *Scene* radio, shown while Scene is chosen on a bevestigd event and only when the
   server offers the public agenda: the checkbox *Openbaar* and "Ook zichtbaar voor mensen zonder
   account, op de openbare agenda van deze server. Met soort, band, dag, regio en de tekst; nooit
@@ -5764,7 +5765,9 @@ landing page:
   and "Gaat niet door" once it is geschrapt) and takes in the hub. A
   bevestigd gig that is not Openbaar is listed off, with one line ("Alleen
   openbare optredens kunnen in een plein.") and *Openbaar maken* for a lid
-  (Band → Bandpagina at the gigs; an invaller reads that a lid does it).
+  (the gig's *Laten weten* sheet, also reached from the planner). A public
+  gig links to the same sheet for the choice of plein. An invaller sees
+  that a member can make the announcement.
   The message menu has *Verbergen…* (reason required) / *Weer tonen* for
   moderators and *Melden…*. A refused post says why (slow mode wait, promo
   quota, `@iedereen`, links on probation).

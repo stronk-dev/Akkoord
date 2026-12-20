@@ -45,6 +45,21 @@ func TestAnnounceGig(t *testing.T) {
 	if err := st.DB.QueryRow("SELECT count(*) FROM scene_notices WHERE event_id=? AND what='announced'", ev.ID).Scan(&notices); err != nil || notices != 1 {
 		t.Fatal(notices, err)
 	}
+	checkBell := func(show bool) {
+		t.Helper()
+		var ns []store.Notice
+		want(t, b.do("GET", "/api/notices", nil, &ns), 200)
+		var alerts int
+		for _, n := range ns {
+			if n.Kind == "scene-event" && n.What == "announced" && n.Event == ev.ID {
+				alerts++
+			}
+		}
+		if (show && alerts != 1) || (!show && alerts != 0) {
+			t.Fatalf("announcements in bell: %d, want visible %t", alerts, show)
+		}
+	}
+	checkBell(true)
 	next := plan(7)
 	if code, body := raw(t, a, "/api/scene/events/"+itoa(next.ID)); code != 200 || !strings.Contains(body, `"last_announcement":{"scene":true,"public":true,"followers":true,"plein":`+itoa(p.ID)) {
 		t.Fatal(body)
@@ -53,5 +68,19 @@ func TestAnnounceGig(t *testing.T) {
 	want(t, a.do("PUT", "/api/scene/events/"+itoa(next.ID)+"/announce", req, nil), 429)
 	if e, _ := st.SceneEvent(ctx, next.ID); e.Public || e.Visibility == "hub" {
 		t.Fatal("rejected promo also published", e)
+	}
+	// A repeat save never sends a second alert. Withdrawing the gig removes
+	// the original from the same feed used for the bell, mail and push.
+	req["rev"] = ev.Rev
+	req["scene_rev"] = shown.SceneRev
+	req["plein"] = 0
+	want(t, a.do("PUT", path+"/announce", req, &shown), 200)
+	checkBell(true)
+	req["scene_rev"] = shown.SceneRev
+	req["followers"], req["scene"], req["public"] = false, false, false
+	want(t, a.do("PUT", path+"/announce", req, nil), 200)
+	checkBell(false)
+	if gigs, err := st.PageGigs(ctx, ws, true, true); err != nil || len(gigs) != 0 {
+		t.Fatal(gigs, err)
 	}
 }
