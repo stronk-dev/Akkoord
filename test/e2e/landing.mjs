@@ -54,7 +54,8 @@ try {
       check(scheme === 'dark' ? bg < 60 : bg > 200, `${tag}: the theme follows the system`, bg);
       const missing = await L.ev(`return ${JSON.stringify(SECTIONS)}.filter(id=>{const e=document.getElementById(id);return !e||!e.closest('#vLanding')})`);
       check(missing.length === 0, `${tag}: every section anchor exists`, missing);
-      check(await L.ev(`return [...document.querySelectorAll('#vLanding [data-sec]')].filter(a=>a.offsetWidth).length===9`), `${tag}: nine section chips in the bar`);
+      check(await L.ev(`const chips=[...document.querySelectorAll('#vLanding [data-sec]')].filter(a=>a.offsetWidth);return chips.length===9&&new Set(chips.map(a=>Math.round(a.getBoundingClientRect().top))).size===1&&document.querySelector('#vLanding .bar').getBoundingClientRect().height<=110`), `${tag}: nine section chips in one row of the bar`,
+        await L.ev(`return [document.querySelector('#vLanding .bar').getBoundingClientRect().height,[...document.querySelectorAll('#vLanding [data-sec]')].filter(a=>a.offsetWidth).map(a=>Math.round(a.getBoundingClientRect().top))]`));
       check(await L.ev(`return !document.querySelector('header.top')?.offsetWidth&&!document.querySelector('nav.rail')?.offsetWidth`), `${tag}: no app header or rail over the page`);
       // Inloggen in view at every section, while the page scrolls.
       const hidden = [];
