@@ -6,6 +6,10 @@
 // nothing while the pen draws; the page claims the touches so iPadOS Scribble cannot
 // swallow the stroke), and turns pages on Podium by swiping or tapping the edge.
 // Every pen event here is CDP Input.dispatchMouseEvent with pointerType 'pen'.
+// P58: outside Tekenen the pen draws without a mode, also on Podium; a tap stays a tap and a
+// hold opens the menu; a finger scrolls and turns pages; a palette comes beside the tip on
+// hover or first contact and fades after 4 s; a still hover brings it to the tip; two fingers
+// undo, three redo; the gum erases one stroke or locks; the eraser end and barrel erase.
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
 const p = await page(base);
@@ -28,7 +32,7 @@ alles wat er komt
 
 const pen = (type, x, y, o = {}) => p.send('Input.dispatchMouseEvent', {
   type, x, y, pointerType: 'pen', clickCount: 1,
-  button: o.hover ? 'none' : 'left', buttons: o.hover || type === 'mouseReleased' ? 0 : 1,
+  button: o.hover ? 'none' : (o.button ?? 'left'), buttons: o.hover || type === 'mouseReleased' ? 0 : (o.buttons ?? 1),
   force: o.hover || type === 'mouseReleased' ? 0 : (o.force ?? 0.5),
 });
 const penTap = async (x, y) => { await pen('mouseMoved', x, y, { hover: true }); await pen('mousePressed', x, y); await sleep(60); await pen('mouseReleased', x, y) };
@@ -42,6 +46,9 @@ const esc = async () => { await p.ev("document.dispatchEvent(new KeyboardEvent('
 const outside = async () => { await p.ev(`document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'pen'}))`); await sleep(250) };
 const header = name => `[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith(${JSON.stringify(name)}))`;
 const lyric = text => `[...document.querySelectorAll('#pages .ak-ly')].find(x=>x.textContent.includes(${JSON.stringify(text)}))`;
+// The palette (P58) comes on every pen hover; the older steps tap elsewhere, so it is put away between them.
+const hidePal = () => p.ev(`const e=document.getElementById('penPal');if(e)e.hidden=true`);
+const palUp = `const e=document.getElementById('penPal');return !!e&&!e.hidden&&!e.classList.contains('fade')`;
 const chordF = `[...document.querySelectorAll('#pages [data-sec="Refrein"] .ak-c')].find(c=>c.dataset.c==='F')`;
 
 try {
@@ -58,9 +65,10 @@ try {
   await penTap(pt.x, pt.y);
   check((await p.ev('return __pt')).includes('pen'), 'the browser reports the stylus as pointerType pen', await p.ev('return __pt'));
   check(await p.until(`return !!document.querySelector('#inspB [data-scope]')`, 3000), 'a pen tap on a chord opens its grips');
-  check(await p.until(`return /Tekenen met je pen/.test(document.getElementById('toast').textContent)&&!document.getElementById('toast').hidden`, 2000),
-    'the first pen touch outside Tekenen says once where drawing starts', await p.ev(`return document.getElementById('toast').textContent`));
-  await esc(); await p.ev(`document.getElementById('toast').hidden=true;if(!document.getElementById('insp').hidden)document.getElementById('inspX').click()`); await sleep(200);
+  await sleep(300);
+  check(await p.ev(`return !document.querySelector('#pages svg.ak-ink path[data-id]')&&!/Tekenen met je pen/.test(document.getElementById('toast').textContent)`),
+    'a pen tap draws nothing and no longer asks to choose Tekenen first (P58)');
+  await esc(); await hidePal(); await p.ev(`document.getElementById('toast').hidden=true;if(!document.getElementById('insp').hidden)document.getElementById('inspX').click()`); await sleep(200);
 
   // 2. A pen tap on a section header opens the section panel.
   pt = await at(header('Refrein'), 10);
@@ -68,8 +76,9 @@ try {
   const pan = await p.until(`const b=document.getElementById('secBar');return b&&!b.hidden&&b.querySelector('.sb-n')?.textContent`, 3000);
   check(pan === 'Refrein', 'a pen tap on a section header opens its section panel', pan);
   await shot('section-1024');
-  await esc();
+  await esc(); await hidePal();
   if (!(await p.ev(`return document.getElementById('secBar').hidden`))) { pt = await at(header('Refrein'), 10); await penTap(pt.x, pt.y); await sleep(200) }
+  await hidePal();
 
   // 3. A pen long press on a line opens the sheet's menu (iPadOS gives the pencil no contextmenu), and its release does not also tap.
   pt = await at(lyric('Laat maar komen'), 6);
@@ -78,7 +87,8 @@ try {
   check(lm && ['Op mijn werklijst', 'Grepen in de tabel'].every(x => lm.includes(x)), 'a pen long press on a line opens its menu', lm);
   await sleep(300);
   check(await p.ev(`return document.querySelectorAll('.ctx').length===1`), 'the release that ends the long press leaves the one menu open');
-  await outside();
+  check(await p.ev(`return !document.querySelector('#pages svg.ak-ink path[data-id]')`), 'a pen hold draws nothing');
+  await outside(); await hidePal();
 
   // 4. A pen long press on a header: the grouped section menu, as with a finger.
   pt = await at(header('Refrein'), 10);
@@ -93,6 +103,7 @@ try {
   if (!(await p.ev(`return document.getElementById('secBar').hidden`))) await esc();
   const left = await p.ev(`return [...document.querySelectorAll('.ctx')].map(c=>c.textContent.slice(0,60))`);
   check(!left.length, 'a tap beside it closes the menu, and the long press opened only one', left);
+  await hidePal();
 
   // 5. Tekenen: the pen draws, pressure sets the width, the page claims the touches (Scribble), a resting palm does nothing.
   await p.click('#pInk');
@@ -193,22 +204,171 @@ try {
   await p.click('#pInk'); await sleep(200);
   await p.click('#inkBar [data-a=close]'); await sleep(200);
 
-  // 6. Podium: a pen swipe turns the page, a pen tap at the outer quarter turns, one in the middle does not.
+  // 5c. P58, at 1440 and 390: the pen draws without Tekenen. Every stroke shows at the lift
+  // and is still there after a reload (the acceptance base of every pen flow).
+  await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const nInk = () => p.ev(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length`);
+  const opened = () => p.ev(`return {ctx:!!document.querySelector('.ctx'),grips:!document.getElementById('insp').hidden&&!!document.querySelector('#inspB [data-scope]'),sec:!document.getElementById('secBar').hidden,mode:document.body.classList.contains('inking')}`);
+  const penStroke = async (x, y, o = {}) => {
+    if (o.hover !== false) await pen('mouseMoved', x, y, { hover: true });
+    await pen('mousePressed', x, y, o);
+    for (let i = 1; i <= 6; i++) await pen('mouseMoved', x + i * 12, y + (i % 2 ? 2 : -2), o);
+    await pen('mouseReleased', x + 72, y, o);
+  };
+  const fingers = async (n, x, y) => {
+    const pts = Array.from({ length: n }, (_, i) => ({ x: x + i * 40, y, id: 10 + i, radiusX: 4, radiusY: 4, force: 0.5 }));
+    await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts });
+    await sleep(40);
+    await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(250);
+  };
+  const palBtn = sel => p.ev(`const b=document.querySelector('#penPal ${sel}');if(!b)return;const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
+  const palTap = async sel => { const b = await palBtn(sel); await pen('mouseMoved', b.x, b.y, { hover: true }); await pen('mousePressed', b.x, b.y); await pen('mouseReleased', b.x, b.y); await sleep(30) };
+  const keyZ = (shift = false) => p.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:${shift ? "'Z'" : "'z'"},ctrlKey:true,shiftKey:${shift},bubbles:true,cancelable:true}))`);
+  for (const vp of [1440, 390]) {
+    const L = vp === 1440 ? 5 : 17; // each width writes on its own lines
+    await p.size(vp, vp === 390 ? 844 : 900); await sleep(300);
+    await p.go('/liedjes/' + id);
+    check(await p.until(`return !!${header('Refrein')}&&document.querySelectorAll('#pages svg.ak-ink').length>0`, 6000), `${vp}: the sheet and its ink are drawn`);
+    await hidePal();
+    const n0 = await nInk();
+
+    // Hover: the palette comes beside the tip (never under it), the tool dot follows, both go 4 s after the pen.
+    let q = await target(lyricN(L));
+    await pen('mouseMoved', q.x, q.y, { hover: true });
+    check(await p.until(palUp, 1500), `${vp}: a hovering pen brings the palette`);
+    const r1 = await p.ev(`const r=document.getElementById('penPal').getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}`);
+    check(!(q.x >= r1.l && q.x <= r1.r && q.y >= r1.t && q.y <= r1.b), `${vp}: the palette sits beside the tip, not under it`, { q, r1 });
+    check(await p.ev(`const d=document.getElementById('penDot');return !!d&&!d.hidden`), `${vp}: the tool dot shows where the pen hovers`);
+    check(await p.until(`return document.getElementById('penPal').hidden`, 6500), `${vp}: the palette is gone 4 s after the pen`);
+
+    // A still hover brings it to the tip (the stand-in for squeeze); passing over does not move it.
+    const qa = await target(lyricN(L + 1)), qb = await target(lyricN(L + 6));
+    await pen('mouseMoved', qa.x, qa.y, { hover: true }); await sleep(100);
+    await pen('mouseMoved', qb.x + 60, qb.y, { hover: true });
+    await pen('mouseMoved', qb.x + 62, qb.y + 1, { hover: true });
+    await sleep(900);
+    const r2 = await p.ev(`const r=document.getElementById('penPal').getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}`);
+    const dist = (r, x, y) => Math.hypot(Math.max(r.l - x, 0, x - r.r), Math.max(r.t - y, 0, y - r.b));
+    check(await p.ev(palUp) && dist(r2, qb.x + 62, qb.y + 1) < 60, `${vp}: holding the pen still above the sheet brings the palette to its tip`, { r2, at: qb });
+    await hidePal();
+
+    // Contact without hover (an older iPad): the first stroke counts from its first point and is shown at the lift.
+    q = await target(lyricN(L + 1));
+    await penStroke(q.x, q.y, { hover: false, force: 0.6 });
+    check(await nInk() === n0 + 1 && await covers(q.x, q.y), `${vp}: the pen draws without Tekenen, shown at the lift from its first point`, { n: await nInk(), n0 });
+    const o1 = await opened();
+    check(!o1.ctx && !o1.grips && !o1.sec && !o1.mode, `${vp}: the stroke opened no menu, grips or section panel, and no mode`, o1);
+    check(await p.ev(palUp), `${vp}: first contact without hover brings the palette`);
+
+    // A finger drag scrolls: no stroke.
+    q = await target(lyricN(L + 2));
+    await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: q.x, y: q.y, id: 1 }] });
+    for (let i = 1; i <= 5; i++) await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: q.x + 4, y: q.y - i * 15, id: 1 }] });
+    await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(300);
+    check(await nInk() === n0 + 1, `${vp}: a finger outside Tekenen draws nothing`, await nInk());
+
+    // Two fingers tap: the stroke goes (a toast says so); three: it comes back.
+    q = await target(lyricN(L + 3));
+    await fingers(2, q.x, q.y);
+    check(await nInk() === n0 && /Streep weg/.test(await p.text('#toast')), `${vp}: a two-finger tap takes back the last stroke`, { n: await nInk(), toast: await p.text('#toast') });
+    await fingers(3, q.x, q.y);
+    check(await nInk() === n0 + 1, `${vp}: a three-finger tap puts it back`, await nInk());
+
+    // The gum: one tap erases one stroke, then the pen draws again.
+    await hidePal();
+    const g1 = await target(lyricN(L + 2)), g2 = await target(lyricN(L + 3));
+    await penStroke(g1.x, g1.y); await penStroke(g2.x, g2.y);
+    check(await nInk() === n0 + 3, `${vp}: two more strokes`, await nInk());
+    await palTap('[data-tool=eraser]');
+    check(await p.ev(`return !!document.querySelector('#penPal [data-tool=eraser].on')`), `${vp}: one tap on the gum picks it`);
+    await penStroke(g1.x, g1.y);
+    check(await nInk() === n0 + 2, `${vp}: the gum erases one stroke`, await nInk());
+    check(await p.ev(`return !document.querySelector('#penPal [data-tool=eraser].on')&&!!document.querySelector('#penPal .sw.on')`), `${vp}: after one stroke the pen draws again`);
+    // A double tap locks it: it keeps erasing until tapped again.
+    const gb = await palBtn('[data-tool=eraser]');
+    await pen('mouseMoved', gb.x, gb.y, { hover: true });
+    await pen('mousePressed', gb.x, gb.y); await pen('mouseReleased', gb.x, gb.y);
+    const gb2 = await palBtn('[data-tool=eraser]');
+    await pen('mousePressed', gb2.x, gb2.y); await pen('mouseReleased', gb2.x, gb2.y);
+    await sleep(60);
+    check(await p.ev(`return document.querySelector('#penPal [data-tool=eraser]')?.dataset.gum`) === 'locked', `${vp}: a double tap locks the gum`, await p.ev(`return document.querySelector('#penPal [data-tool=eraser]')?.outerHTML.slice(0,120)`));
+    await penStroke(g2.x, g2.y);
+    check(await nInk() === n0 + 1 && await p.ev(`return !!document.querySelector('#penPal [data-tool=eraser].on')`), `${vp}: the locked gum erases and stays`, await nInk());
+    await palTap('[data-tool=eraser]');
+    check(await p.ev(`return !document.querySelector('#penPal [data-tool=eraser].on')`), `${vp}: a tap on the locked gum goes back to the pen`);
+
+    // The eraser end (buttons 32) and a held barrel button (right, buttons 2) erase, with no menu.
+    await hidePal();
+    const e1 = await target(lyricN(L + 4));
+    await penStroke(e1.x, e1.y);
+    await penStroke(e1.x, e1.y, { buttons: 32 });
+    check(await nInk() === n0 + 1, `${vp}: the pen's eraser end erases`, await nInk());
+    await penStroke(e1.x, e1.y);
+    await penStroke(e1.x, e1.y, { button: 'right', buttons: 2 });
+    const o2 = await opened();
+    check(await nInk() === n0 + 1 && !o2.ctx, `${vp}: a held barrel button erases, and no menu opens`, { n: await nInk(), o2 });
+
+    // Cmd/Ctrl+Z takes back a stroke right after drawing; Shift puts it back.
+    const z = await target(lyricN(L + 5));
+    await penStroke(z.x, z.y);
+    await keyZ();
+    check(await nInk() === n0 + 1, `${vp}: Ctrl+Z takes back the stroke`, await nInk());
+    await keyZ(true);
+    check(await nInk() === n0 + 2, `${vp}: Shift+Ctrl+Z puts it back`, await nInk());
+
+    // Saved, and the same after a reload.
+    const want = await nInk();
+    const sv = await p.until(`const l=await (await fetch('/api/ink/${id}')).json();const n=l.reduce((a,x)=>a+x.strokes.length,0);return n===${want}&&n`, 6000);
+    check(sv === want, `${vp}: every pen stroke shown is saved`, { sv, want });
+    await p.go('/liedjes/' + id);
+    check(await p.until(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length===${want}`, 6000), `${vp}: after a reload the sheet shows the same strokes`, await nInk());
+    await shot('p58-' + vp);
+  }
+
+  // 6. Podium (P58): the pen draws there too, without a tap first; a pen tap at the outer quarter
+  // still turns, one in the middle does not; a finger swipe turns; two fingers undo; locked, nothing draws.
   await p.size(900, 420); await sleep(300);
+  await hidePal();
   await p.click('#sStage'); await sleep(500);
   for (let i = 0; i < 3 && (await p.text('#stageLay')) !== 'Pagina’s'; i++) { await p.click('#stageLay'); await sleep(300) }
   await p.ev(`document.getElementById('toast').hidden=true`);
   const pg = () => p.text('#stageP');
+  const nStage = () => p.ev(`return document.querySelectorAll('#stage svg.ak-ink path[data-id]').length`);
   check(/^1\/\d/.test(await pg()), 'Podium: the song has several pages', await pg());
   const W = await p.ev('return innerWidth'), H = await p.ev('return innerHeight');
+  const s0 = await nStage();
   await pen('mouseMoved', W * 0.6, H / 2, { hover: true }); await pen('mousePressed', W * 0.6, H / 2);
-  for (let x = W * 0.6; x >= W * 0.25; x -= 30) await pen('mouseMoved', x, H / 2 + 3);
-  await pen('mouseReleased', W * 0.25, H / 2 + 3); await sleep(600);
-  check((await pg()).startsWith('2/'), 'Podium: a pen swipe turns the page', await pg());
+  for (let x = W * 0.6; x >= W * 0.35; x -= 30) await pen('mouseMoved', x, H / 2 + 3);
+  await pen('mouseReleased', W * 0.35, H / 2 + 3); await sleep(600);
+  check(await nStage() === s0 + 1 && (await pg()).startsWith('1/'), 'Podium: the pen draws at once, and does not turn the page', { n: await nStage(), s0, pg: await pg() });
+  await fingers(2, W / 2 - 20, H / 2);
+  check(await nStage() === s0 && (await pg()).startsWith('1/'), 'Podium: a two-finger tap takes the stroke back, no turn', { n: await nStage(), pg: await pg() });
+  await fingers(3, W / 2 - 40, H / 2);
+  check(await nStage() === s0 + 1, 'Podium: three fingers put it back', await nStage());
+  await hidePal();
+  await penTap(W * 0.9, H / 2); await sleep(600);
+  check((await pg()).startsWith('2/'), 'Podium: a pen tap at the right edge turns to the next page', await pg());
+  await hidePal();
   await penTap(W / 2, H / 2); await sleep(400);
   check((await pg()).startsWith('2/'), 'Podium: a pen tap in the middle does not turn', await pg());
-  await penTap(W * 0.9, H / 2); await sleep(600);
-  check((await pg()).startsWith('3/'), 'Podium: a pen tap at the right edge turns to the next page', await pg());
+  await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: W * 0.7, y: H / 2, id: 1 }] });
+  for (let x = W * 0.7; x >= W * 0.2; x -= 30) await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: H / 2 + 2, id: 1 }] });
+  await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(700);
+  check((await pg()).startsWith('3/'), 'Podium: a finger swipe turns the page', await pg());
+  const s1 = await nStage();
+  await hidePal();
+  await p.click('#stageLockBtn'); await sleep(300);
+  await pen('mouseMoved', W * 0.6, H / 2, { hover: true }); await pen('mousePressed', W * 0.6, H / 2);
+  for (let x = W * 0.6; x >= W * 0.35; x -= 30) await pen('mouseMoved', x, H / 2 + 3);
+  await pen('mouseReleased', W * 0.35, H / 2 + 3); await sleep(400);
+  check(await nStage() === s1 && (await pg()).startsWith('3/'), 'Podium locked: the pen draws nothing and turns nothing', { n: await nStage(), pg: await pg() });
+  const ul = await p.ev(`const r=document.getElementById('stageUnlock').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
+  await pen('mouseMoved', ul.x, ul.y, { hover: true }); await pen('mousePressed', ul.x, ul.y); await sleep(1800); await pen('mouseReleased', ul.x, ul.y);
+  await sleep(200);
+  await p.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await hidePal();
   await esc();
 
   // 7. J35: Podium in a set shows another song than the song page behind it. A stroke on

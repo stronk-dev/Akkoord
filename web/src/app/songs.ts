@@ -36,7 +36,7 @@ import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier, byPress } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
-import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
+import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTabAt, tabNames } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
@@ -3279,19 +3279,20 @@ function bind() {
   $('stageFast').onclick = () => setSpeed(1.1);
   // Page turns: grab the page strip and swipe (finger, pen or mouse); the neighbouring
   // page comes along. A tap only turns at the outer quarters. The pen (ink) owns the
-  // pointer while drawing, so no swipe then.
+  // pointer while drawing, so no swipe then; nor for a pen stroke outside Tekenen or a
+  // two-finger tap (undo): those pointers and their clicks are ink's (inkTook).
   {
     const st = $('stage');
     let x0 = 0, y0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [];
     const busy = (t: EventTarget | null) => !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
     st.addEventListener('pointerdown', e => {
-      if (scrolling || busy(e.target) || e.button > 0) return;
+      if (scrolling || busy(e.target) || e.button > 0 || inkTook(e)) return;
       x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; dragging = false; swiped = false;
       trail = [[performance.now(), e.clientX]];
       stopGlide(); // catch a strip that is still gliding
     });
     st.addEventListener('pointermove', e => {
-      if (e.pointerId !== pid) return;
+      if (e.pointerId !== pid || inkTook(e)) return;
       const dx = e.clientX - x0, dy = e.clientY - y0;
       if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
         dragging = true; st.setPointerCapture(pid); st.classList.add('grabbing');
@@ -3322,7 +3323,7 @@ function bind() {
     st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
     st.addEventListener('click', e => {
       if (swiped) { swiped = false; return }
-      if (busy(e.target)) return;
+      if (busy(e.target) || inkTook(e as PointerEvent)) return;
       const f = e.clientX / innerWidth;
       if (f > 0.75) stageGo(1); else if (f < 0.25) stageGo(-1);
     });

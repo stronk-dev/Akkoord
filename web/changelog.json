@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-20-pen-meteen",
+    "date": "2026-12-20",
+    "title": "Je pen schrijft meteen op het blad",
+    "items": [
+      "Met een stylus (Apple Pencil, S Pen, Surface-pen) schrijf je meteen op het blad, ook op Podium, zonder eerst Tekenen te kiezen. Even tikken blijft tikken, je vinger scrolt en bladert.",
+      "Naast de punt van je pen komt een klein palet met kleuren, markeerstift, gum en ongedaan maken. Hou je de pen even stil boven het blad, dan komt het bij de punt.",
+      "Tik met twee vingers om je laatste streep weg te halen, met drie om hem terug te zetten. De gum haalt met één tik één streep weg; tik twee keer en hij blijft aan."
+    ]
+  },
+  {
     "id": "2026-12-20-tekenen-vinger",
     "date": "2026-12-20",
     "title": "Tekenen met je vinger werkt weer",
