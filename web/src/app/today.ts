@@ -52,7 +52,7 @@ export interface Start {
 /** One event on the day ribbon: a planner commitment plus its shape. */
 export interface Day extends Commitment { mark: 'gig' | 'reh' | 'ask' | 'jam' | 'other' }
 /** One widget as the composer sends it (startwidgets.go). */
-export interface Widget { id: string; u: Urgency; b: number; d: number; fill?: Fill; sizes: string[]; hideable?: boolean; hidden?: boolean; pinned?: boolean; data?: any }
+export interface Widget { id: string; u: Urgency; b: number; d: number; mine?: boolean; r?: number; fill?: Fill; sizes: string[]; hideable?: boolean; hidden?: boolean; pinned?: boolean; data?: any }
 interface Chat { slug: string; band: string; title: string; by?: string; line?: string; unread: number; href: string; aanhang?: boolean }
 
 /** The tab band's Leerlijst while songs on it are open (start.go startLearn). */
@@ -315,14 +315,14 @@ export function tiled(ws: Widget[], s: Start): string {
   const after = (xs: { day: string }[] | undefined) => { const k = deskRows((xs ?? []).slice(1).map(x => x.day), !!s.ribbon); return k ? 35 + 62 * k : 0 };
   const px = (w: Widget) => w.id === 'straks' ? 150 + after(w.data?.next)
     : w.id === 'gigs' && !w.fill ? 150 + after(w.data?.gigs) : undefined;
-  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w) }));
+  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, mine: !!w.mine, r: w.r, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w) }));
   const desk = new Map(layout(ins, 'desk').map(p => [p.id, p])), phone = new Map(layout(ins, 'phone').map(p => [p.id, p]));
   const master = order(ins.filter(w => !w.quick))[0]?.id;
   const area = (p?: Place) => p ? `${p.c}/span ${p.cs}` : 'auto';
   const rows = (p?: Place) => p ? `${p.r}/span ${p.rs}` : 'auto';
   const html = ws.map(w => {
     const dp = desk.get(w.id), pp = phone.get(w.id), word = UWORD[w.u];
-    const attrs = `data-w="${w.id}" data-u="${w.u}" data-sd="${dp?.size}" data-sp="${pp?.size}"${w.id === master ? ' data-master' : ''} style="--dc:${area(dp)};--dr:${rows(dp)};--pc:${area(pp)};--pr:${rows(pp)}"${word ? ` data-word="${word}"` : ''}`;
+    const attrs = `data-w="${w.id}" data-u="${w.u}" data-sd="${dp?.size}" data-sp="${pp?.size}"${w.id === master ? ' data-master' : ''}${w.mine ? ' data-mine' : ''} style="--dc:${area(dp)};--dr:${rows(dp)};--pc:${area(pp)};--pr:${rows(pp)}"${word ? ` data-word="${word}"` : ''}`;
     return widgetTile(w, s, attrs);
   }).filter(Boolean);
   return html.length ? `<div class="tgrid tiled" id="jdTiles">${html.join('')}</div>` : '';

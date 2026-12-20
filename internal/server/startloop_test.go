@@ -289,3 +289,79 @@ func TestStartLoopRoutes(t *testing.T) {
 		t.Fatalf("the ghost line is quiet: %d", u)
 	}
 }
+
+// What waits for you comes first (UX §4af, J44): Nu, then what holds
+// something only you can do, then the rest; never a tile with nothing for
+// you above one that has something.
+func TestStartYoursFirst(t *testing.T) {
+	f := startFacts{now: loopNow, tab: "de-wolven"}
+	day := func(n int) string { return loopNow.AddDate(0, 0, n).Format("2006-01-02") }
+	order := func(o *startOut) string {
+		var ids []string
+		for _, w := range composeWidgets(o, f) {
+			ids = append(ids, w.ID)
+		}
+		return strings.Join(ids, ",")
+	}
+	soon := []store.MyEvent{{Day: day(2), Kind: "repetitie", Slug: "de-wolven"}}
+
+	// Bram: his vote waits in Muziek maken; Straks (answered, in two days) only informs.
+	if got := order(&startOut{Shape: "full", Next: soon, Loops: []*startLoop{buildLoop(bram())}}); got != "loop,straks" {
+		t.Fatalf("lid, the loop waits: %s", got)
+	}
+	// Beslissen on the page: the vote is there, the loop points at his open part; both above Straks.
+	vote := []startTodo{{Kind: "vote", Group: "de-wolven", Title: "Stem: Koffie om drie"}}
+	if got := order(&startOut{Shape: "full", Next: soon, Todo: vote, Loops: []*startLoop{buildLoop(bram())}}); got != "decide,loop,straks" {
+		t.Fatalf("lid with Beslissen: %s", got)
+	}
+	// Gemist with news is yours to read; without news it is not there at all.
+	if got := order(&startOut{Shape: "full", Next: soon, missedHere: 3, Loops: []*startLoop{buildLoop(bram())}}); got != "loop,missed,straks" {
+		t.Fatalf("Gemist with news: %s", got)
+	}
+	for _, w := range composeWidgets(&startOut{Shape: "full", Next: soon, missedHere: 3}, f) {
+		if w.ID == "missed" && (!w.Mine || w.U != uWaits) {
+			t.Fatalf("Gemist with news: %+v", w)
+		}
+	}
+	// Straks asking your answer is yours, above a waiting loop step (Binnenkort before Wacht op je).
+	ask := []store.MyEvent{{Day: day(2), Kind: "repetitie", Slug: "de-wolven", Waits: true}}
+	if got := order(&startOut{Shape: "full", Next: ask, Loops: []*startLoop{buildLoop(bram())}}); got != "straks,loop" {
+		t.Fatalf("Straks asks: %s", got)
+	}
+	// A quiet loop (nothing waits) is not yours: it stays under Straks and the rest.
+	calm := bram()
+	calm.Proposals, calm.OpenParts = nil, nil
+	ws := composeWidgets(&startOut{Shape: "full", Next: soon, Loops: []*startLoop{buildLoop(calm)}}, f)
+	if ws[0].ID != "straks" || ws[1].ID != "loop" || ws[1].Mine {
+		t.Fatalf("quiet loop: %+v", ws)
+	}
+
+	// Vera, invaller: her leerlijst and her next step in the line are both hers;
+	// the leerlijst (Binnenkort, a date) first, and Nu when the gig is near.
+	vera := func() *startLoop {
+		return buildLoop(&loopFacts{Slug: "de-wolven", Band: "De Wolven", Tier: store.TierInvaller, Songs: loopBand(), Gig: loopGigFacts(), Now: loopNow,
+			Learn:  &startLearn{Items: []startLearnItem{{Song: 21, Title: "Zoutwater"}, {Song: 22, Title: "Avondrood"}}},
+			Unread: 1, Latest: []store.UnreadRecording{{ID: 913, Day: "2026-12-17"}}, TakeOfMine: &store.LoopTake{ID: 913, Song: 21, Day: "2026-12-17"}})
+	}
+	learn := &startLearn{Slug: "de-wolven", Day: day(6), Total: 2}
+	if got := order(&startOut{Shape: "full", Next: soon, Learn: learn, Loops: []*startLoop{vera()}}); got != "learn,loop,straks" {
+		t.Fatalf("invaller: %s", got)
+	}
+	near := &startLearn{Slug: "de-wolven", Day: day(2), Total: 2}
+	if got := order(&startOut{Shape: "full", Next: soon, Learn: near, Loops: []*startLoop{vera()}}); got != "learn,loop,straks" {
+		t.Fatalf("invaller, gig near: %s", got)
+	}
+
+	// Kees, new: Begin hier asks his answer (so Straks does not ask it twice) and the
+	// line explains how the band works: his week, above the vote and Straks.
+	kf := bram()
+	kf.Newcomer, kf.Proposals, kf.OpenParts = true, nil, nil
+	begin := &startBegin{Kind: "newcomer", Slug: "de-wolven", Band: "De Wolven", Rows: []startTodo{{Kind: "begin_planner", Group: "de-wolven", Title: "Repetitie · nog jouw antwoord"}}}
+	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,loop,decide,straks" {
+		t.Fatalf("newcomer: %s", got)
+	}
+	// Invited with songs to learn: the leerlijst (dated, so first) is part of that week too, before the line.
+	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Learn: learn, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "learn,begin,loop,decide,straks" {
+		t.Fatalf("newcomer with a leerlijst: %s", got)
+	}
+}

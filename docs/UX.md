@@ -163,7 +163,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`, `leider-plein-promo`,
+`lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`, `leider-plein-promo`,
 `mod-slow`, `mod-rust`. Without a path yet (`none`): `lid-ask-bandmate`,
 `lid-announce`, `lid-mute-channel`, `inv-dm-notice`, `lid-prikbord-replies`
 (steps 1, 3, 4), `lid-space`, `buur-first`, `buur-often` (2.16; step 5),
@@ -4988,6 +4988,24 @@ always the most urgent one, at its largest allowed size. A pin (below)
 only reorders inside *Rustig*. Within a band the order is stable between
 reloads while the urgency band does not change.
 
+**What waits for you comes first (J44, 20 Dec 2026).** A member glances at
+the phone between other things; the one thing that waits for them must be
+in view without scrolling, at 390 and at 1440. So before the bands the
+composer ranks the widgets before the bands: *Nu*; then a newcomer's week
+(Begin hier, their leerlijst and the line of Muziek maken that explains how
+the band works);
+then the widgets that hold something only you can do (`mine`); then the
+rest. Inside each rank the ordering rule above holds. Yours are: Begin
+hier, Beslissen, Te doen, Beheer and Bemiddeling, Erbij komen, the
+leerlijst, Gemist (it only shows with news), Muziek maken while its
+call-out waits for you, and Straks while the next date needs your answer
+and Begin hier does not already ask it. Straks that only informs, unread
+chat, Voor jou (a chore of the account) and the quiet tiles follow. A tile
+with nothing for you never goes above one that has something; a quiet tile
+never moves up for lack of room. On a phone about two tiles fit under the
+ribbon, so when more than two things wait the rank decides which are in
+view; the ribbon keeps the coming days above them all.
+
 **Sizes.**
 - `lead`: full width at the top. Only the first widget may use it.
 - `wide`: two columns at 1440, full width at 390.
@@ -5065,7 +5083,7 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `takes` | Nieuw om te horen | lid, invaller, aanhang | Is there anything new to hear? | Rustig; Binnenkort for a take of a song on your leerlijst | card, wide | hide | **1 play inline** (mini player); 1 → the take | 4 | built (text only) |
 | `mytake` | Jouw opname | uploader | Did the band hear my take? | Rustig | row | hide | 1 → the take | 6 | new |
 | `wrapup` | Afronden | lid, invaller after a session | We just played: what is left? | Binnenkort on the day after a session | card, row | hide | 1 → each task | 3 | built |
-| `missed` | Gemist | lid, invaller | What changed since I was here? | Rustig | card, list | **hide at zero** | 1 → the list in place | 5 | built |
+| `missed` | Gemist | lid, invaller | What changed since I was here? | Wacht op je (it only shows with news, J44) | card, list | **hide at zero** | 1 → the list in place | 5 | built |
 | `money` | Geld | anyone with Wie betaalde wat | Do I owe anyone? | Wacht: a *Klopt dit?* check; Rustig: a balance | card, row | hide at zero balance and no checks | 1 → Ik → Wie betaalde wat | 5 | from Te doen + Ik tile |
 | `storage` | Opslag | lid | Are we running out of space? | Wacht ≥ 85 %; Nu ≥ 98 % | row, card | hide below 85 % | 1 → Band → Instellingen → Plan en gebruik | 4 | new |
 | `followers` | De bandpagina | lid, band public | What did we release; how many follow us? | Rustig; only when changed this week | card | hide | 1 → Band → Bandpagina → Uitgaven | 7 | new (the counts are built, U29: `GET /api/band/numbers`) |
@@ -5456,7 +5474,14 @@ widget declares a minimum footprint from its content (a checklist needs
 4 columns × 3 rows; a list asks for 2 to 5 rows by its rows and band
 headings; faces, a quote or two buttons need 4 × 2; else 3 × 1).
 The hero block is 4 rows when the master is *Nu*, else 3, grown to fit the
-stack's minimums. Master columns = `clamp(round(12 × w_master / Σw_hero), 5, 8)`.
+stack's minimums. The line of Muziek maken needs the full width, so it is
+never in the narrow stack: the stack takes the next tiles after it and the
+line keeps its row right under the hero block. While the line is not quiet,
+no quiet tile and no Snel goes beside or under the master ahead of it, only
+tiles that rank with it or before it go under the master, and of the stack
+sizes the largest that leaves at most one empty row wins, so more is in
+view above the line (J44). A quiet tile never fills a hole under the master
+while a tile that is not quiet still waits for a place. Master columns = `clamp(round(12 × w_master / Σw_hero), 5, 8)`.
 Stack heights and leftover columns are split by weight with largest
 remainder; ties by order. The layout is a pure function of the ordered
 widgets and the width class, computed in the browser (`tiling.ts`), with
@@ -6488,7 +6513,11 @@ loop replaces Gemist's *Zo staat de band ervoor*: one place per question.
   never asked to vote or pick a part.
 - **Urgency.** *Wacht op je* while the call-out is an undated action for
   you, else *Rustig*; never Nu or Binnenkort (dated things have their own
-  widgets).
+  widgets). While the call-out waits the tile counts as yours (§4af, *What
+  waits for you comes first*): it goes above Straks that only informs,
+  chat and the quiet tiles, so the next step is in view without scrolling
+  at 390 and 1440. A newcomer's line (it explains how the band works) comes
+  right under Begin hier: that is their week.
 - **Every station, count, song and the button is one tap to its home:**
   Kiezen → Overleg · Onderwerpen; Uitzoeken → Liedjes filtered on
   Uitzoeken (`/liedjes?status=uitzoeken`); Oefenen → Oefenen (an invaller:

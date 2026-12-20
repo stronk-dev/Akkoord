@@ -18,9 +18,14 @@ import (
 // browser (tiling.ts) turns that order into space for its width.
 //
 // Urgency bands, never a fine score, so the page does not reshuffle between
-// reloads: 1 Nu, 2 Binnenkort, 3 Wacht op je, 4 Rustig. Order: band, base
-// priority, nearest date, catalogue order. Pins reorder only inside Rustig;
-// a hidden widget comes back when it is Nu. Nothing is learned from use.
+// reloads: 1 Nu, 2 Binnenkort, 3 Wacht op je, 4 Rustig. Order (UX §4af, *What
+// waits for you comes first*): Nu; then what holds something only you can do
+// (Mine: your answer, a vote, Begin hier, your next step in Muziek maken,
+// Gemist with news, Te doen; a newcomer's Begin hier and the line that
+// explains the band before those); then the rest; inside each by band, base
+// priority, nearest date, catalogue order. A tile with nothing for you never
+// goes above one that has something. Pins reorder only inside Rustig; a
+// hidden widget comes back when it is Nu. Nothing is learned from use.
 
 const (
 	uNu = 1 + iota
@@ -102,9 +107,15 @@ type startWidget struct {
 	Hideable bool     `json:"hideable,omitempty"`
 	Hidden   bool     `json:"hidden,omitempty"` // hidden by the person, back because it is Nu
 	Pinned   bool     `json:"pinned,omitempty"`
-	Band     string   `json:"band,omitempty"`
-	Data     any      `json:"data,omitempty"`
-	order    int
+	// Mine: it holds something only you can do (UX §4af); it goes above
+	// every widget that does not, after Nu. R: the rank the order starts
+	// with (0 Nu, 1 a newcomer's week, 2 yours, 3 the rest; see rank).
+	Mine  bool `json:"mine,omitempty"`
+	R     int  `json:"r"`
+	week  bool
+	Band  string `json:"band,omitempty"`
+	Data  any    `json:"data,omitempty"`
+	order int
 }
 
 // startPrefs: hide and pin, per account (synced settings, key "start").
@@ -190,10 +201,13 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		decl[d.ID] = i
 	}
 	var ws []startWidget
-	add := func(id string, u, d int, data any) {
+	// add returns the widget's index (ws grows, so never keep a pointer).
+	add := func(id string, u, d int, data any) int {
 		c := startCatalogue[decl[id]]
 		ws = append(ws, startWidget{ID: id, U: u, B: c.Base, D: d, Fill: c.Fill, Sizes: c.Sizes, Hideable: c.Hideable, Data: data, order: decl[id]})
+		return len(ws) - 1
 	}
+	mine := func(i int) { ws[i].Mine = true }
 	playing := out.Shape == "full" || out.Shape == "mixed"
 
 	for _, role := range out.Roles {
@@ -203,11 +217,12 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 			if out.attention {
 				u = uNu
 			}
-			add("beheer", u, 99, role)
+			mine(add("beheer", u, 99, role))
 		case "mediator":
-			add("mediation", uWaits, 99, role)
+			mine(add("mediation", uWaits, 99, role))
 		}
 	}
+	learn, straks := -1, -1
 	if l := out.Learn; l != nil {
 		d := 99
 		if l.Day != "" {
@@ -217,7 +232,8 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		if d <= 3 {
 			u = uNu
 		}
-		add("learn", u, d, l)
+		learn = add("learn", u, d, l)
+		mine(learn)
 	}
 	if playing {
 		if len(out.Next) > 0 {
@@ -226,7 +242,7 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 			if out.ready != nil {
 				data["ready"] = out.ready
 			}
-			add("straks", soon(d), d, data)
+			straks = add("straks", soon(d), d, data)
 		} else if out.Shape == "full" {
 			add("straks", uCalm, 99, map[string]any{"next": []store.MyEvent{}})
 		}
@@ -242,8 +258,23 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 
 	// Begin hier: a newcomer's or a founder's rows, above Te doen and Voor jou.
 	begin, rest, sameTake := composeBegin(out, out.Todo)
+	beginAsks := false
 	if len(begin) > 0 {
-		add("begin", uSoon, 99, map[string]any{"kind": out.Begin.Kind, "band": out.Begin.Band, "rows": begin})
+		i := add("begin", uSoon, 99, map[string]any{"kind": out.Begin.Kind, "band": out.Begin.Band, "rows": begin})
+		mine(i)
+		ws[i].week = true
+		// A newcomer's leerlijst is part of that week (the songs to learn first).
+		if learn >= 0 && out.Begin.Kind == "newcomer" {
+			ws[learn].week = true
+		}
+		for _, t := range begin {
+			beginAsks = beginAsks || t.Kind == "begin_planner"
+		}
+	}
+	// Straks is yours while the next date needs your answer, unless Begin hier
+	// already asks it (one place per question).
+	if straks >= 0 && out.Next[0].Waits && !beginAsks {
+		mine(straks)
 	}
 	// Te doen splits into Beslissen, Kanaal and Voor jou; the rest stays.
 	var decide, chat, account, todo []startTodo
@@ -260,10 +291,10 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		}
 	}
 	if len(decide) > 0 {
-		add("decide", uSoon, 99, map[string]any{"rows": decide})
+		mine(add("decide", uSoon, 99, map[string]any{"rows": decide}))
 	}
 	if len(todo) > 0 {
-		add("todo", uWaits, 99, map[string]any{"rows": todo})
+		mine(add("todo", uWaits, 99, map[string]any{"rows": todo}))
 	}
 	if len(chat) > 0 || out.Channel != nil && out.Channel.Count > 0 {
 		// The latest unread message first; the second is the tile's other face.
@@ -292,11 +323,12 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 			}
 		}
 		if n > 0 {
-			add("missed", uCalm, 99, map[string]any{"here": out.missedHere, "others": others})
+			// Gemist only shows with news, and news is yours to read: Wacht op je.
+			mine(add("missed", uWaits, 99, map[string]any{"here": out.missedHere, "others": others}))
 		}
 	}
 	if h := out.Home; h != nil {
-		add("join", uSoon, 99, map[string]any{"prikbord": h.Prikbord, "wanted": h.Wanted})
+		mine(add("join", uSoon, 99, map[string]any{"prikbord": h.Prikbord, "wanted": h.Wanted}))
 		if h.Card != nil {
 			add("card", uCalm, 99, h.Card)
 		}
@@ -337,12 +369,17 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		present[w.ID] = true
 	}
 	if loops := keepLoops(out.Loops, f.tab, len(f.full)); len(loops) > 0 {
-		u := uCalm
+		u, yours, week := uCalm, false, false
 		for _, l := range loops {
 			l.Next = pickLoop(l.cands, present)
 			l.Multi = len(loops) > 1
 			if l.Next != nil && l.Next.Waits {
-				u = uWaits
+				u, yours = uWaits, true
+			}
+			// A newcomer's line explains how the band works: with Begin hier it is
+			// what Akkoord asks of a newcomer this week, right under it.
+			if l.Slug == f.tab && l.Mode == "explain" {
+				yours, week = true, true
 			}
 			if l.Next == nil && l.Calm == nil && l.Mode != "ghost" {
 				l.Calm = loopAllDone(l)
@@ -353,9 +390,25 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		}
 		first := loops[0]
 		first.Alts = loops[1:]
-		add("loop", u, 99, first)
+		i := add("loop", u, 99, first)
+		ws[i].Mine, ws[i].week = yours, week
 	}
 	return arrange(ws, f.prefs)
+}
+
+// rank: Nu first; then a newcomer's week (Begin hier, their leerlijst and
+// the line that explains the band); then what is yours; then the rest
+// (UX §4af).
+func rank(w startWidget) int {
+	switch {
+	case w.U == uNu:
+		return 0
+	case w.week:
+		return 1
+	case w.Mine:
+		return 2
+	}
+	return 3
 }
 
 // accountKind: the rows of Voor jou (the account's own chores).
@@ -380,10 +433,14 @@ func arrange(ws []startWidget, p startPrefs) []startWidget {
 			w.Hidden = true
 		}
 		w.Pinned = w.U == uCalm && has(p.Pinned, w.ID)
+		w.R = rank(w)
 		out = append(out, w)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
+		if ra, rb := rank(a), rank(b); ra != rb {
+			return ra < rb
+		}
 		if a.U != b.U {
 			return a.U < b.U
 		}
