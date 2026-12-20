@@ -155,6 +155,7 @@ export const RECSONGS_CSS = `
 .rs-li{min-width:0;overflow-wrap:anywhere;color:var(--ink)}.rs-li .small{color:var(--mut)}.rs-lm{display:block}
 .rs-ln{color:var(--ink);font-weight:700;text-decoration:none}.rs-ln:hover{text-decoration:underline}
 .rs-la{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.rs-la .sm,.rs-la .btn{min-height:36px}
+.rs-la [data-lrename]{min-width:44px;min-height:44px}
 .rs-wrow .rs-ln{text-decoration:underline;text-underline-offset:3px}
 @media (max-width:640px){
   .rs-wrow .rs-li{grid-column:2/-1}
