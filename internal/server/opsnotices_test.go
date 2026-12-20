@@ -84,7 +84,7 @@ func TestOpsNotices(t *testing.T) {
 	sweep()
 	ns := opsNotices(t, noor)
 	if len(ns) != 1 || ns[0].What != "requests" || ns[0].Alert == nil || ns[0].Alert.Kind != "beheer" ||
-		ns[0].Alert.Path != "/beheer?tab=mensen&view=aanvragen&category=open" || ns[0].Alert.Body != "1 bandaanvraag wacht op je besluit" {
+		ns[0].Alert.Path != "/beheer?tab=mensen&view=aanvragen&category=open&focus=admReqs" || ns[0].Alert.Body != "1 bandaanvraag wacht op je besluit" {
 		t.Fatalf("request notice: %+v %+v", ns, ns[0].Alert)
 	}
 	// A second request while the first waits: no second notice (rate limit).

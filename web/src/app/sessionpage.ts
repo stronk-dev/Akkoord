@@ -1,5 +1,5 @@
 // A section URL is a read destination. It never submits an edit or starts media.
-import { $, api, app, esc, full, owner, tier } from './core.ts';
+import { $, api, app, esc, full, nav, owner, tier } from './core.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { nightKey, parseNight } from './mediapure.ts';
 import { icon } from './icons.ts';
@@ -91,13 +91,20 @@ function refillChecklist(){
 // and 1440 and the same list as Vandaag's Afronden box (wrapup.ts): takes
 // rated, Gespeeld, a recording in progress, open agenda points, costs.
 // Photos never keep it open. Each open item links to where it is done;
-// nothing is done from here. On a phone (U72) the plan and Opnames parts
+// the open agenda points carry over from here when the next rehearsal is
+// confirmed (J40: the same button as the summary's, which sits far below the
+// agenda). On a phone (U72) the plan and Opnames parts
 // fold it to one line ('Nog 3 dingen · Afronden', or 'Afgerond') so the
 // takes stay on the first screen; the Afronden part keeps it open. Since K27
 // step 2 it is one list, on the evening's page (K47, Erna), with Gespeeld and
 // the costs below it.
 const checklistSlot=(key:string,night:string,fold=true)=>`<section class="rnCheck" id="rnCheck" data-key="${esc(key)}" data-night="${esc(night)}"${fold?' data-fold':''} aria-labelledby="rnCheckH" hidden></section>`;
 const phone=()=>matchMedia('(max-width:700px)').matches;
+/** The summary's Naar volgende repetitie, offered in the list too (only when the next rehearsal is confirmed). */
+const carryButton=()=>{
+  const real=document.querySelector<HTMLElement>('#vRec.active #rSum [data-a=carry]');
+  return real&&!real.hasAttribute('disabled')?`<button class="sm pri" data-check-carry>${esc(real.textContent!.replace(/\s+/g,' ').trim())}</button>`:'';
+};
 let checkSeq=0;
 async function fillChecklist(el:HTMLElement,key:string,night:string){
   const who=owner(), seq=++checkSeq;
@@ -108,7 +115,7 @@ async function fillChecklist(el:HTMLElement,key:string,night:string){
   const go=(part:string,label:string)=>`<a class="btn sm" href="${sessionHref(key,part)}">${label}</a>`;
   const n=(v:number,one:string,many:string)=>`${v} ${v===1?one:many}`;
   const act:Partial<Record<WrapTask,string>>={takes:`<button class="sm" data-judge-night="${esc(night)}">Beoordelen</button>`,
-    gespeeld:go('gespeeld','Invullen'),opnames:go('opnames','Openen'),notities:go('notities','Bekijken'),kosten:go('kosten','Bekijken'),
+    gespeeld:go('gespeeld','Invullen'),opnames:go('opnames','Openen'),notities:carryButton()||go('notities','Bekijken'),kosten:go('kosten','Bekijken'),
     media:'<button class="sm" data-check-media>Toevoegen</button>'};
   const items=wrapItems(r).map(i=>({...i,act:i.done?'':act[i.task]??''}));
   const counted=items.filter(i=>!i.optional), done=counted.filter(i=>i.done).length, left=counted.length-done;
@@ -120,6 +127,12 @@ async function fillChecklist(el:HTMLElement,key:string,night:string){
   }else el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3><span class="small">${left?`${done} van ${counted.length} klaar`:'Alles klaar'}</span></div>${list}`;
   el.classList.toggle('allDone',!left);
   el.hidden=false;
+  el.querySelector<HTMLButtonElement>('[data-check-carry]')?.addEventListener('click',()=>{
+    const real=document.querySelector<HTMLElement>('#vRec.active #rSum [data-a=carry]');
+    if(!real){nav(sessionHref(key,'notities'));return}
+    real.click();
+    setTimeout(refillChecklist,1500);
+  });
   el.querySelector<HTMLButtonElement>('[data-check-media]')?.addEventListener('click',()=>{
     const m=document.getElementById('rnMedia');
     m?.scrollIntoView({block:'start',behavior:'smooth'});

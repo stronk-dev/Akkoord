@@ -126,9 +126,9 @@ var opsDisk = map[string]string{"db": "de database", "recordings": "de opnames",
 func opsAlert(what, label string, n int) (body, path string) {
 	switch what {
 	case "requests":
-		return plural(max(n, 1), "bandaanvraag wacht", "bandaanvragen wachten") + " op je besluit", "/beheer?tab=mensen&view=aanvragen&category=open"
+		return plural(max(n, 1), "bandaanvraag wacht", "bandaanvragen wachten") + " op je besluit", "/beheer?tab=mensen&view=aanvragen&category=open&focus=admReqs"
 	case "reports":
-		return plural(max(n, 1), "melding wacht", "meldingen wachten") + " op beoordeling", "/beheer?tab=moderatie&view=meldingen&category=open"
+		return plural(max(n, 1), "melding wacht", "meldingen wachten") + " op beoordeling", "/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports"
 	case "backup_none":
 		return "Er is geen back-up ingesteld", "/beheer?tab=server&focus=admBackup"
 	case "backup_stale":

@@ -13,7 +13,7 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, menu, modal, settings, setSetting } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, menu, modal, settings, setSetting, nav, type CtxItem } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
@@ -220,13 +220,27 @@ async function showInbox(main: HTMLElement) {
   // On a phone Contactverzoeken and Nieuwe ruimte sit under + in the header (U93), so the list starts higher.
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2><button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.contactRequests')}${full() ? ', ' + tr('talk.newSpace') : ''}">${icon('plus')}</button></header>
     <div class="tkpanel" id="talkIndex">
-      <div class="jlinks tkinlinks"><a href="/ik/privacy#pvIn">${tr('talk.contactRequests')}</a>${full() ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>
+      <div class="jlinks tkinlinks">${full() ? `<a href="/band/leden" data-dmpick aria-haspopup="menu">Bericht aan een bandlid</a>` : ''}<a href="/ik/privacy#pvIn">${tr('talk.contactRequests')}</a>${full() ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
       <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
       <div class="jcard" aria-live="polite">${tr('common.loading')}</div>
     </div>`;
   const add = main.querySelector<HTMLElement>('#tkInboxAdd')!;
-  add.onclick = () => menu(add, [...main.querySelectorAll<HTMLAnchorElement>('.tkinlinks a')].map(a => ({ label: a.textContent!, icon: a.pathname.startsWith('/ik') ? 'user' : 'plus', run: () => a.click() })), tr('talk.inbox'), 'end', { sheet: true });
+  // J40: a private message starts where messages are read: the bandmates under +
+  // (beside it from 701 px), each opening the one-on-one as Bericht on their card does (K50).
+  add.onclick = async () => {
+    const links: CtxItem[] = [...main.querySelectorAll<HTMLAnchorElement>('.tkinlinks a:not([data-dmpick])')].map(a => ({ label: a.textContent!, icon: a.pathname.startsWith('/ik') ? 'user' : 'plus', run: () => a.click() }));
+    const mates = await bandmateItems();
+    if (!add.isConnected) return;
+    menu(add, [...mates, ...(mates.length ? ['-' as const] : []), ...links], tr('talk.inbox'), 'end', { sheet: true });
+  };
+  const pick = main.querySelector<HTMLAnchorElement>('[data-dmpick]');
+  if (pick) pick.onclick = async e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    const mates = await bandmateItems();
+    if (mates.length && pick.isConnected) menu(pick, mates, 'Bericht aan', 'start'); else nav('/band/leden');
+  };
   const box = main.querySelector<HTMLElement>('#talkIndex')!;
   const threads = full() ? await api<Thread[]>('GET','/api/threads',undefined,true) : null;
   if (!box.isConnected) return;
@@ -283,6 +297,15 @@ async function showInbox(main: HTMLElement) {
   input.oninput=draw;
   box.addEventListener('refresh',draw);
   draw();
+}
+
+/** The bandmates one may message privately (lids and invallers, the same rule as Bericht on a card, K50). */
+async function bandmateItems(): Promise<CtxItem[]> {
+  if (!full()) return [];
+  const r = await api<{ id: number; name: string; avatar?: number; tier?: string; memoriam?: boolean }[]>('GET', '/api/members', undefined, true);
+  const mates = (r.ok ? r.j : []).filter(m => m.id !== app.me?.id && !m.memoriam && (!m.tier || m.tier === 'lid' || m.tier === 'invaller'))
+    .sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+  return mates.length ? [{ label: 'Bericht aan' }, ...mates.map((m): CtxItem => ({ label: m.name, lead: avatar(m, 22), hint: 'Alleen jullie twee', run: () => void messageBandmate(m.id) }))] : [];
 }
 
 async function showTopics(main: HTMLElement) {

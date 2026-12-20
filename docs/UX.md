@@ -2051,11 +2051,12 @@ change, and nothing knew about a binder.
 
 **Journeys.**
 - **(a) A guitarist sets up a song for the tablet.** On the song page he
-  taps *Opmaak*. *Liedje* holds the band's layout: *Tekst +* makes the text
-  bigger for everyone (2 taps). For himself he opens *Scherm*: *Letters* is
-  his zoom here, *Rand* gives the sheet room from the tablet's edge (*Ruim*:
-  Opmaak → Scherm → Ruim, 3 taps at 1440, ⋯ → Opmaak → Scherm → Ruim, 4 at 390).
-  The preview switches to the screen layout, so he sees it change. *Scherm*
+  taps *Opmaak* (on a phone the layout icon beside ⋯ in the song's header,
+  J40). Its *Blad* tab holds the band's layout first: *Tekst +* makes the text
+  bigger for everyone (2 taps). Under it, *Scherm* is for himself: *Letters*
+  is his zoom here, *Rand* gives the sheet room from the tablet's edge (*Ruim*:
+  Opmaak → Ruim, 2 taps from the song at 1440 and at 390). Changing a
+  this-screen setting shows the screen layout, so he sees it change. *Scherm*
   stays on this tablet; his phone keeps its own.
 - **(b) The band leader prints the set for the binder.** In the setlist,
   *Meer* (phone: ⋯) → *Afdrukken* opens *Setlijst afdrukken* with the Papier
@@ -2071,18 +2072,24 @@ change, and nothing knew about a binder.
   shows the same page with the holes drawn in the preview and has its own
   *Afdrukken*.
 
-**One panel, three scopes.** *Opmaak* opens one panel with three tabs, each
-saying for whom it is. The names stay: members just learned *Opmaak* and
-*Bladopties*, so only the inside changes.
+**One panel, three scopes.** *Opmaak* opens one panel, each scope saying
+for whom it is. The names stay: members just learned *Opmaak* and
+*Bladopties*, so only the inside changes. Since J40 (20 Dec 2026) Liedje and
+Scherm share the first tab, *Blad*, one under the other with their own
+heading: the sheet's settings that are not about paper are on the panel that
+opens, without a tab between (a tab for Scherm made the margin and Solonoten
+a fifth tap from Liedjes). *Papier* keeps its own tab, because it switches
+the preview to paper.
 
-| Tab | For whom, where | Knobs |
+| Scope | For whom, where | Knobs |
 |---|---|---|
-| Liedje | the band, saved in the song's `Opmaak:` line (a revision): every screen, Podium, paper, setlists | pages on paper, columns, text, grip diagrams |
-| Scherm | this device only: the sheet here and Podium | Letters (stage size), Rand (8, 18 or 36 px), and for me everywhere: Grepen (Boven, Per sectie, Geen), Tabs and Solonoten (only a solo's tab, DESIGN §4 *Solos*) |
-| Papier | me, on all my devices: printing a song and a setlist | Formaat (A4, Letter), Letters (text size), Hoogstens (pages per song unless the song sets its own), Marges, Map (geen gaten, 2 gaten, 4 gaten, 23 ringen), Enkel- of dubbelzijdig, Onderaan (page number, the title from page 2), Setlijst (the running order first) |
+| Liedje (tab Blad) | the band, saved in the song's `Opmaak:` line (a revision): every screen, Podium, paper, setlists | pages on paper, columns, text, grip diagrams |
+| Scherm (tab Blad, under Liedje) | this device only: the sheet here and Podium | Letters (stage size), Rand (8, 18 or 36 px), and for me everywhere: Grepen (Boven, Per sectie, Geen), Tabs and Solonoten (only a solo's tab, DESIGN §4 *Solos*) |
+| Papier (tab Papier) | me, on all my devices: printing a song and a setlist | Formaat (A4, Letter), Letters (text size), Hoogstens (pages per song unless the song sets its own), Marges, Map (geen gaten, 2 gaten, 4 gaten, 23 ringen), Enkel- of dubbelzijdig, Onderaan (page number, the title from page 2), Setlijst (the running order first) |
 
-Opening *Scherm* or *Papier* switches the preview to that view, so every
-knob changes what is on screen. *Bladopties* keeps only
+Opening *Papier* switches the preview to paper; back on *Blad*, or changing
+*Letters* or *Rand*, switches it to the screen, so every knob changes what
+is on screen. *Bladopties* keeps only
 how you look at the sheet now: Scherm or Papier, Auto/Pagina's/Scrollen,
 and Pagina/Alles/Breedte. Ik → Instellingen keeps one row, *Blad en
 afdrukken*, that says where these went and leads to Liedjes; the search
@@ -2092,15 +2099,15 @@ finds it by marges, papier, gaten, dubbelzijdig and the rest.
 hands on the instrument or the microphone, eyes on the sheet for words and
 changes. A lead part's solo tab is clutter to them; the riff they play
 themselves is not. So this is a choice made once, at home or at rehearsal,
-never on stage: Opmaak → Scherm → *Solonoten: Verbergen*, next to *Tabs*. It
+never on stage: Opmaak → *Solonoten: Verbergen*, next to *Tabs*. It
 follows the account like *Tabs* and *Grepen* and applies to every song on
 the sheet, Podium and the member's own paper and setlist prints. Only the
 staves of a solo go (DESIGN §4 *Solos*: a `[Solo]` section, or under a
 `Solo:` line); the header (marked *solonoten verborgen*), its chords, bars
 and notes stay, so they see the solo coming and how long it lasts. With
 *Tabs: Verbergen* every staff is already gone and Solonoten is greyed out.
-Taps from the open song: 3 at 1440 (Opmaak, Scherm, Verbergen), 4 at 390
-(⋯, Opmaak, Scherm, Verbergen); monthly at most, within its budget of 4.
+Taps from the open song: 2 at 1440 and at 390 (Opmaak, Verbergen; J40), 4
+from `/` with Liedjes and the song; monthly at most, within its budget of 4.
 
 **Binding.** The holes need room beyond the margin: text starts 22 mm from
 the punched edge for 2 and 4 holes (ISO 838: 12 mm in, 80 mm apart) and
