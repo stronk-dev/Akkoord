@@ -95,6 +95,14 @@ export const JOURNEYS = c => {
     J('lid-day-who', 'lid', 'weekly', 'phone', 'Look at a day and see who comes (U87)', { home: 'Agenda → the row → the day sheet (Kom je? on top)',
       steps: daySheet(prop, c.prop), goal: '#inspB .plkom .plkc, #inspB .plwho',
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
+    // K47: the date is the page. Vandaag's next appointment (or its notice) opens /afspraak/{id}:
+    // Kom je? with how the answers stand on top, readable in one look on the bus.
+    J('lid-date-page', 'lid', 'weekly', 'phone', 'Open the next rehearsal and see what it asks: Kom je?, who comes (K47)', { home: 'the afspraak page → Vóór (Kom je? on top)', moment: 'glance',
+      steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak .plkom .plkc',
+      trigger: { kind: 'push', path: `/afspraak/${c.prop}` } }),
+    // K47: preparing a rehearsal at the desk: its programme (until now under Opnames) on the same page.
+    J('leider-date-prep', 'leider', 'weekly', 'desk', 'Prepare the coming rehearsal: the programme and what we need (K47)', { home: 'the afspraak page → Vóór → Programma', moment: 'desk',
+      steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak [data-b=agenda] #rAdd' }),
     J('lid-practise', 'lid', 'weekly', 'phone', 'What should I practise?', { home: 'Oefenen (werklijst)',
       steps: [nav('oefenen')], goal: see('werklijst', { in: '.view.active' }) }),
     J('lid-chart', 'lid', 'daily', 'phone', 'Open the chart of a song', { home: 'Liedjes → song',

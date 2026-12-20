@@ -3,6 +3,7 @@ import { roleIcon } from './roleicon.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
 import { discuss, refreshTalk } from './overleg.ts';
 import { eventPath } from './destinations.ts';
+import { afspraakPath } from './afspraakpure.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
 // avond) whether they can; a part turns green when every required role is
 // covered by someone who can. Rehearsals and gigs are planned on a part and
@@ -463,6 +464,11 @@ function waitLine(open: QMember[], e: Ev, may: boolean) {
   const others = open.filter(m => m.id !== me());
   return `<div class="plwait"><span class="plwaitf">${avatarStack(others, 22, 6)}</span><span class="small"><b>${others.length}</b> ${others.length === 1 ? 'heeft' : 'hebben'} nog niet geantwoord</span>${reminderButton(e.id, false, may)}</div>`;
 }
+/** Who comes, per answer: faces and names (the day sheet's Wie kan er?, also on the afspraak page). */
+function whoHtml(day: string, part: Part) {
+  const c = cov(day, part);
+  return `<dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? 'Nog geen antwoord' : ANSWER_NL[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(m => `<span class="pname" data-tip="${esc(m.name)}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}${m.id === me() ? ' (jij)' : ''}</span></span>`).join('')}</span>` : names(c.by[a], day, part)}</dd>`).join('')}</dl>`;
+}
 function partHtml(day: string, part: Part) {
   // A lid manages every event; an invaller only one they planned (edit,
   // state moves, delete: store.MayManageEvent). Zichtbaarheid and Invaller
@@ -481,7 +487,7 @@ function partHtml(day: string, part: Part) {
     <p>Over 10 seconden verwijderen we ook de agenda en aanmeldingen. Sluit je dit paneel, dan blijft alles staan.</p>
     <button class="pri" data-a="undoDel">${icon('undo')} Ongedaan maken</button></div>` : editing?.ev.id === e.id ? formHtml() : `
     <div class="plev ev-${e.kind} st-${e.state}" data-ev="${e.id}">
-      <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <a class="plpermalink" href="${eventPath(e.day,e.id)}" data-tip="Link naar deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''} ${offBadge('ev', e.id)}</div>
+      <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <a class="plpermalink" href="${afspraakPath(e.id)}" data-tip="De pagina van deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''} ${offBadge('ev', e.id)}</div>
       ${manage(e) && !decideFirst(e) ? `<div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>` : ''}
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
       ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
@@ -493,7 +499,7 @@ function partHtml(day: string, part: Part) {
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="/band/bandpagina#boekbaar">Afspraken van de avond</a></div>` : ''}
       ${e.kind === 'repetitie' && tier()==='lid' ? `<a class="small plroom" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
-      <div class="plactions"><a class="btn sm pri" data-session="${e.id}" href="/opnames/sessie/${nightKey(e.day,e.part,e.id)}?deel=plan">${icon('list')} Sessie openen</a>${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="Meer: ${manage(e) ? 'bewerken, ' : ''}${e.kind === 'optreden' ? 'draaiboek, ' : ''}overleg${lid ? ', zichtbaarheid' : ''}${manage(e) ? ', verwijderen' : ''}">${icon('dots')}<span class="plhide"> Meer</span></button></div>
+      <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="Eén pagina voor deze ${e.kind}: Kom je?, ${e.kind === 'optreden' ? 'setlijst, draaiboek' : 'programma, wat we nodig hebben'}, opnames en overleg">${icon('list')} Afspraak openen</a>${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="Meer: ${manage(e) ? 'bewerken, ' : ''}${e.kind === 'optreden' ? 'draaiboek, ' : ''}overleg${lid ? ', zichtbaarheid' : ''}${manage(e) ? ', verwijderen' : ''}">${icon('dots')}<span class="plhide"> Meer</span></button></div>
       <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>` : ''}</div>
       <div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
     </div>`).join('');
@@ -507,7 +513,7 @@ function partHtml(day: string, part: Part) {
     ${evs}
     <h4 class="plwhoh">Wie kan er?</h4>
     ${eventsOf(day, part).some(e => e.state !== 'geschrapt') ? '' : slotStrip(day, part)}
-    <dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? 'Nog geen antwoord' : ANSWER_NL[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(m => `<span class="pname" data-tip="${esc(m.name)}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}${m.id === me() ? ' (jij)' : ''}</span></span>`).join('')}</span>` : names(c.by[a], day, part)}</dd>`).join('')}</dl>
+    ${whoHtml(day, part)}
     ${editing && !editing.ev.id && editing.ev.part === part ? formHtml() : `<button class="sm" data-a="plan" data-tip="Een repetitie of optreden op deze ${part} zetten; iedereen ziet het, ook in de agenda-link">${icon('plus')} Plannen</button>`}
   </section>`;
 }
@@ -980,4 +986,57 @@ function bindLive() {
     if (!$('vPlan').classList.contains('active') || editing) return;
     await load(); drawAll();
   });
+}
+
+// ---------- the afspraak page (K47, UX §4ak): this day sheet's Kom je? for one appointment ----------
+// The page reuses the day sheet's own parts (komHtml, slotStrip, whoHtml, the
+// Invaller zoeken slot) and its calls (setAnswer, moveEvent), so the answer
+// has one implementation and one place. Management (status, Herinner,
+// Bewerken) stays in the Planner's day sheet; the page links there.
+let komHost: HTMLElement | null = null, komId = 0, komLoaded = false;
+/** Mount Kom je?, the role slots and who comes for appointment id in host. */
+export async function mountKom(host: HTMLElement, id: number, day: string) {
+  komHost = host; komId = id; komLoaded = false;
+  host.onclick = komClick; host.onsubmit = null;
+  if (day.slice(0, 7) !== month) { month = day.slice(0, 7); openDay = null }
+  drawKom();
+  await refreshKom();
+}
+/** Reload the month and redraw (a live change, or back on the tab). */
+export async function refreshKom() {
+  if (!komHost?.isConnected || !app.me) return;
+  await Promise.all([load(), loadLearn(), loadSetlists()]);
+  komLoaded = true; drawKom();
+}
+function drawKom() {
+  const host = komHost, e = plan.events.find(x => x.id === komId);
+  if (!host?.isConnected) return;
+  // Before the month loads: a placeholder; an appointment the planner does not show (aanhang): nothing.
+  if (!e) { host.hidden = komLoaded; host.innerHTML = komLoaded ? '' : '<p class="small">Laden…</p>'; return }
+  host.hidden = false;
+  const c = cov(e.day, e.part), live = e.state !== 'geschrapt';
+  host.innerHTML = `${komHtml(e, komAsks(e))}
+    ${learnLine(e)}
+    ${live ? slotStrip(e.day, e.part, e) : ''}
+    <h4 class="plwhoh">Wie kan er?</h4>${whoHtml(e.day, e.part)}
+    ${invalFor(e, today()) ? invalSlot(e.id, c.missing) : ''}`;
+  fillInval(host);
+}
+function komClick(ev: MouseEvent) {
+  const t = ev.target as HTMLElement, e = plan.events.find(x => x.id === komId);
+  if (!e || t.closest('[data-inval]')) return;
+  const ans = t.closest<HTMLElement>('.plkom [data-ans]');
+  if (ans) {
+    const a = ans.dataset.ans as Answer;
+    void setAnswer(e.day, e.part, answers.get(key(me(), e.day, e.part)) === a ? undefined : a).then(drawKom);
+    drawKom(); komHost?.querySelector<HTMLElement>(`.plkom [data-ans="${a}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  const b = t.closest<HTMLElement>('[data-a]');
+  switch (b?.dataset.a) {
+    case 'state': void moveEvent(e, b.dataset.to as EvState).then(drawKom); break;
+    case 'findsub': openInval(e.id, [b.dataset.inst!]); drawKom(); break;
+    // The day sheet's Volgende (another day that asks) opens that day's own page.
+    case 'nextask': nav(b.dataset.ev ? afspraakPath(+b.dataset.ev) : eventPath(b.dataset.day)); break;
+  }
 }

@@ -1243,3 +1243,18 @@ web/src/app/ik.ts                ownrec
 web/src/app/ikoverzicht.ts       ownrec
 internal/server/overzicht.go     ownrec
 internal/store/mystorage.go      ownrec
+
+# The afspraak page (K47 step 1): one page per rehearsal or gig, its entries
+web/src/app/afspraak.ts                  afspraak overleg journeys reach
+web/src/app/afspraakpure.ts              afspraak overleg journeys reach
+web/src/app/afspraakpure.test.ts         NONE
+test/e2e/afspraak.mjs                    SELF
+web/src/app/planner.ts                   afspraak
+web/src/app/sessionpage.ts               afspraak
+web/src/app/repetitie.ts                 afspraak
+web/src/app/draaiboek.ts                 afspraak
+web/src/app/overleg.ts                   afspraak
+web/src/app/today.ts                     afspraak
+web/src/app/destinations.ts              afspraak
+web/src/app/threads.ts                   afspraak
+internal/server/server.go                afspraak

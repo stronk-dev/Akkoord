@@ -1,6 +1,6 @@
 // A section URL is a read destination. It never submits an edit or starts media.
 import { $, api, app, esc, full, owner, tier } from './core.ts';
-import { eventPath } from './destinations.ts';
+import { afspraakPath } from './afspraakpure.ts';
 import { nightKey, parseNight } from './mediapure.ts';
 import { icon } from './icons.ts';
 import { discuss } from './overleg.ts';
@@ -64,11 +64,11 @@ async function playedSummary(){
     `<ol>${rows.map((i,k)=>`<li>${i.song?`<a href="/liedjes/${i.song}">${esc(i.title)}</a>`:esc(i.title)}${i.take?` · <a href="/opnames/${i.take}">Take</a>`:''}${i.performance?`<div class="pfObservation">${esc(performanceText(i,rows[k+1]))}</div>`:''}</li>`).join('')}</ol>`;
 }
 export function initSessionPage(){
-  onPlayed(()=>{ if($('vRec').classList.contains('active')) { void playedSummary(); refillChecklist() } });
+  onPlayed(()=>{ if($('vRec').classList.contains('active')) void playedSummary(); refillChecklist() });
   addEventListener('judgechange',refillChecklist);
 }
 function refillChecklist(){
-  const el=document.querySelector<HTMLElement>('#vRec.active #rnCheck');
+  const el=document.querySelector<HTMLElement>('#vRec.active #rnCheck, #vAfspraak.active #rnCheck');
   if(el)void fillChecklist(el,el.dataset.key!,el.dataset.night!);
 }
 
@@ -113,14 +113,22 @@ async function fillChecklist(el:HTMLElement,key:string,night:string){
   });
 }
 
+/** Afronden on the afspraak page (K47, Erna): the same list, open, each item linking to where it is done. */
+export function mountChecklist(host:HTMLElement,key:string){
+  host.innerHTML=checklistSlot(key,key,false);
+  const el=host.querySelector<HTMLElement>('#rnCheck')!;
+  void fillChecklist(el,key,key).then(()=>{ if(el.hidden&&el.isConnected){el.hidden=false;el.innerHTML='<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3></div><p class="small">Na de avond: takes beoordelen, foto’s, kosten en wat er gespeeld is.</p>'} });
+}
+
 // Keep editors mounted through playback ticks, live library updates and resizing.
-const mounted=new WeakMap<HTMLElement,{token:string;event?:Appointment}>();
+const mounted=new WeakMap<HTMLElement,{token:string;event?:Appointment;panel?:boolean}>();
 export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appointment,match?:SessionGroups) {
   const key=raw && (match?.plan || raw);
   const panel=rehearsalPanel();
   const token=[owner(),tier(),key,raw,section,...(match?.groups??[])].join('/');
   const prev=mounted.get(box);
-  if(prev?.token===token&&prev.event===ev)return;
+  // The agenda panel is shared with the afspraak page: mount again when it was taken there.
+  if(prev?.token===token&&prev.event===ev&&(!prev.panel||box.contains(panel)))return;
   mounted.set(box,{token,event:ev});
   panel.classList.remove('active');
   box.replaceChildren();
@@ -160,7 +168,7 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
   }
   const set=ev.setlist?`<a href="/setlijsten/${ev.setlist}?event=${ev.id}">${esc(ev.setlist_name||'Setlijst')}</a>`:'';
   const info=`<div class="sessionInfo"><div>${[ev.start,ev.place,ev.state==='bevestigd'?'':ev.state].filter(Boolean).map(esc).concat(set||[]).join(' · ')}</div>
-    <a class="small" href="${eventPath(ev.day,ev.id)}">${icon('calendar')} In Planner</a></div>`;
+    <a class="small" href="${afspraakPath(ev.id)}">${icon('calendar')} Afspraakpagina</a></div>`;
   box.insertAdjacentHTML('beforeend',info);
   if(plan){
     // A past session's plan also says what is left (the checklist hides itself before the night).
@@ -174,7 +182,7 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
       // What the band needs from the room sits with place and time (G15).
       box.insertAdjacentHTML('beforeend',needsSlot(ev.id));
       void showNeeds(box.querySelector<HTMLElement>('#needs')!);
-      box.append(panel); panel.classList.add('active');
+      box.append(panel); panel.classList.add('active'); mounted.get(box)!.panel=true;
       void showRehearsal(ev.id).then(()=>{
         if(section!=='notities'||mounted.get(box)?.event!==ev||!panel.closest('#vRec.active'))return;
         const summary=panel.querySelector<HTMLDetailsElement>('#rSum');

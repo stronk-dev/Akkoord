@@ -62,6 +62,8 @@ const JOBS = {
   catchup:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessies:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessionpage:     { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
+  // The afspraak page (K47): two members of one band.
+  afspraak:        { est: 20, setup: c => [c.newBand('Afspraakband'), c.direct(1)] },
   objectpage:     { est: 30, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   setphone:       { est: 25, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   rehearse:       { est:  6,  setup: c => [c.newBand('Repetitieband'), c.direct(1)] },

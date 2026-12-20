@@ -9,7 +9,8 @@ import { wrapUp } from './sessies.ts';
 import { songRoles } from './songroles.ts';
 import { icon } from './icons.ts';
 import { ago, addMonths, isoLocal } from './quorum.ts';
-import { commitmentPath, commitmentLabel, eventPath, type Commitment } from './destinations.ts';
+import { commitmentPath, commitmentLabel, type Commitment } from './destinations.ts';
+import { afspraakPath } from './afspraakpure.ts';
 import { askHtml, bindAsks, type BandAsk } from './boekbaar.ts';
 import { switchTo, joinWithCode } from './bands.ts';
 import { onLive } from './live.ts';
@@ -95,14 +96,14 @@ const straksLine = (e: Commitment) => [commitmentLabel(e), e.waits ? `${e.state}
 function straks(next: Commitment[], ribbon = false): Tile {
   const [first, ...rest] = next;
   if (!first) return { id: 'tStraks', title: 'Straks', lines: [] };
-  const rehearsal = first.slug === band() && !first.source && first.kind === 'repetitie' && full();
   return {
     id: 'tStraks', title: 'Straks', wide: true, accent: true, band: true,
     value: dayText(first.day) + (first.start ? ' · ' + first.start : ''),
     lines: [straksLine(first)],
     href: commitmentPath(first),
     // The set of what comes next, one tap from the start page (the gig pack's setlist, UX §4ad).
-    extra: (rehearsal || first.setlist ? `<div class="row">${rehearsal ? `<a class="btn sm" href="/repetitie/${first.id}">Repetitie voorbereiden</a>` : ''}${first.setlist
+    // The tile opens the appointment's page (K47), which holds the rehearsal's programme too.
+    extra: (first.setlist ? `<div class="row">${first.setlist
       ? `<a class="btn sm" href="/b/${esc(first.slug)}/setlijsten/${first.setlist}" data-band-link data-setlist="${first.setlist}"${first.setlist_name ? ` aria-label="Setlijst: ${esc(first.setlist_name)}" data-tip="${esc(first.setlist_name)}"` : ''}>${icon('list')} Setlijst</a>` : ''}</div>` : '') +
       nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [e.waits ? `${e.state} · jij nog niet` : '', e.band, e.place ?? ''] })), ribbon),
     more: { href: '/ik/agenda', label: 'Hele agenda' },
@@ -432,7 +433,7 @@ async function offline(root: HTMLElement, active: () => boolean) {
   root.innerHTML = `<div class="jdwrap">
     ${kop({ pic: dateBlock(now), title: 'Vandaag', context: app.me?.workspace.name ?? '', kind: 'calm' })}
     <p class="toff" id="jdOffline">${icon('device')} <span>Offline. Te doen en Gemist komen terug zodra je verbinding hebt. <a href="/liedjes">Je liedjes staan klaar ›</a></span></p>
-    ${tiles([next.length ? { ...straks(next), href: eventPath(next[0].day, next[0].id), band: false } : { id: 'tStraks', title: 'Straks' }])}
+    ${tiles([next.length ? { ...straks(next), href: afspraakPath(next[0].id), band: false } : { id: 'tStraks', title: 'Straks' }])}
   </div>`;
   root.querySelectorAll<HTMLAnchorElement>('#tStraks a[data-band-link]').forEach(a => { a.removeAttribute('data-band-link') });
   bindList(root);

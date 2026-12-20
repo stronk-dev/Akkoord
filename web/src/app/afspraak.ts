@@ -1,0 +1,272 @@
+// The afspraak page (K47 step 1, UX §4ak): one page per rehearsal or gig,
+// `/afspraak/{id}` (under its band, /b/<slug>/afspraak/{id}), in three
+// phases: Vóór, De dag, Erna. It shows what exists today and reads only the
+// existing endpoints: the day sheet's Kom je? and who comes (planner.ts
+// mountKom: the same parts and the same answer call), the setlist, the
+// Draaiboek inline, the rehearsal agenda and Wat we nodig hebben (until now
+// only under Opnames), the takes of the evening, Afronden and the thread.
+// Management (status, Herinner, Bewerken) stays in the Planner's day sheet.
+
+import { $, esc, api, app, owner, full, tier, nav, type CtxItem } from './core.ts';
+import { icon } from './icons.ts';
+import { appointment, sessionHref, mountChecklist, type Appointment } from './sessionpage.ts';
+import { mountKom, refreshKom } from './planner.ts';
+import { mountDraaiboek, type Details } from './draaiboek.ts';
+import { showRehearsal, rehearsalPanel } from './repetitie.ts';
+import { needsSlot, showNeeds } from './needs.ts';
+import { roleSummary } from './songroles.ts';
+import { dayRecordings } from './recordings.ts';
+import { eventTopics } from './overleg.ts';
+import { shotButton } from './media.ts';
+import { nightKey } from './mediapure.ts';
+import { eventPath } from './destinations.ts';
+import { objectHead, dropObjectHead } from './objectpage.ts';
+import { onLive } from './live.ts';
+import { fmtDay, bandSongs } from './played.ts';
+import { isoLocal } from './quorum.ts';
+import { PHASES, PHASE_NL, phaseOf, blocksFor, agendaTitle, type Phase, type Block } from './afspraakpure.ts';
+
+type Ev = Appointment & { note?: string; details?: Details; setlist_name?: string };
+const KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden' };
+const STATE: Record<string, string> = { voorstel: 'Voorstel', optie: 'Optie', bevestigd: 'Bevestigd', geschrapt: 'Gaat niet door' };
+const today = () => isoLocal(new Date());
+
+let ev: Ev | null = null, phase: Phase = 'voor', seq = 0;
+const root = () => $('vAfspraak');
+const active = () => root()?.classList.contains('active');
+
+export function initAfspraak() {
+  const v = document.createElement('div');
+  v.className = 'view'; v.id = 'vAfspraak';
+  $('vRec').after(v);
+  document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
+  v.addEventListener('click', onClick);
+  onLive(e => {
+    if (e.type !== 'changed' || !ev || !active()) return;
+    if (e.topic === 'planner') void reload();
+    if (e.topic === 'talk') { const t = v.querySelector<HTMLElement>('[data-b=overleg]'); if (t) void eventTopics(t, ev.id, label(ev)) }
+  });
+  addEventListener('visibilitychange', () => { if (!document.hidden && active() && ev) void reload() });
+}
+
+const label = (e: Ev) => `${KIND[e.kind] ?? e.kind} · ${fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}`;
+
+/** Open the page of appointment id (main.ts route). */
+export async function showAfspraak(id: number, following?: () => boolean) {
+  const v = root(), my = ++seq, who = owner();
+  if (!app.me || !full()) { dropObjectHead(v); v.innerHTML = '<div class="afwrap"><p class="small">Log in bij je band om deze afspraak te zien.</p></div>'; return }
+  if (ev?.id !== id) { ev = null; v.innerHTML = '<div class="afwrap"><p class="small">Laden…</p></div>' }
+  const got = await appointment(id) as Ev | undefined;
+  if (my !== seq || owner() !== who || (following && !following())) return;
+  if (!got) {
+    ev = null; dropObjectHead(v);
+    v.innerHTML = `<div class="afwrap"><p>Deze afspraak bestaat niet (meer), of je hebt er geen toegang toe.</p><a class="btn" href="/planner">${icon('calendar')} Naar de planner</a></div>`;
+    document.title = 'Afspraak · Akkoord';
+    return;
+  }
+  ev = got;
+  phase = phaseOf(ev.day, today(), new URLSearchParams(location.search).get('fase'));
+  draw();
+}
+
+/** A live change: the header and Kom je? follow; the rest keeps its state. */
+async function reload() {
+  if (!ev) return;
+  const id = ev.id, my = seq;
+  const got = await appointment(id) as Ev | undefined;
+  if (my !== seq || !got || !active()) return;
+  const changed = got.state !== ev.state || got.day !== ev.day || got.part !== ev.part || got.setlist !== ev.setlist || got.kind !== ev.kind || JSON.stringify(got.details ?? {}) !== JSON.stringify(ev.details ?? {});
+  ev = got;
+  if (changed) draw(); else { head(); void refreshKom() }
+}
+
+function head() {
+  const v = root(), e = ev!;
+  const when = [fmtDay(e.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), e.start || (e.part === 'middag' ? 'middag' : 'avond'), e.place].filter(Boolean).join(' · ');
+  const state = e.state && e.state !== 'bevestigd' ? STATE[e.state] ?? e.state : '';
+  const h = v.querySelector<HTMLElement>('.afhead');
+  if (h) h.innerHTML = `<div class="afkind small">${icon('calendar')} ${esc(KIND[e.kind] ?? e.kind)}${state ? ` · <span class="afst st-${esc(e.state)}">${esc(state)}</span>` : ''}</div>
+    <h2>${esc(e.place || KIND[e.kind] || 'Afspraak')}</h2><p class="small">${esc(when)}</p>
+    <div class="row afacts"><a class="btn sm" href="${eventPath(e.day, e.id)}" data-tip="Status, herinneren, invaller zoeken, bewerken">${icon('calendar')} In de Planner</a></div>`;
+  const wrap = v.querySelector<HTMLElement>('.afwrap');
+  if (wrap) objectHead(wrap, {
+    back: eventPath(e.day, e.id), backLabel: 'Planner', title: label(e),
+    sub: [e.start, e.place, state].filter(Boolean).join(' · '),
+    more: () => moreItems(), moreLabel: 'Meer voor deze afspraak',
+  });
+  document.title = `${label(e)} · Akkoord`;
+}
+
+function moreItems(): CtxItem[] {
+  const e = ev!;
+  return [
+    { label: 'In de Planner', hint: 'Status, herinneren, invaller zoeken, bewerken', icon: 'calendar', run: () => nav(eventPath(e.day, e.id)) },
+    { label: 'Opname toevoegen', icon: 'upload', run: () => nav(`/opnames?dag=${e.day}&event=${e.id}`) },
+    { label: 'Overleg', icon: 'chat', run: () => root().querySelector('[data-b=overleg]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
+  ];
+}
+
+function draw() {
+  const v = root(), e = ev!;
+  const blocks = blocksFor(e.kind, phase, e.state);
+  const side: Block[] = ['kom', 'set', 'needs', 'opnemen', 'afronden', 'overleg'];
+  const order = (b: Block) => ` style="order:${blocks.indexOf(b)}"`;
+  const sec = (b: Block, inner = '') => `<section class="afb ${side.includes(b) ? 'af-side' : 'af-main'}" data-b="${b}"${order(b)}>${inner}</section>`;
+  const main = blocks.filter(b => !side.includes(b)), aside = blocks.filter(b => side.includes(b));
+  // A phase with nothing for the main column reads as one column.
+  v.innerHTML = `<div class="afwrap${main.length ? '' : ' one'}">
+    <header class="afhead"></header>
+    ${e.state === 'geschrapt' ? `<p class="afgone">${icon('x')} Deze ${esc((KIND[e.kind] ?? 'afspraak').toLowerCase())} gaat niet door.</p>` : ''}
+    <div class="afphase" role="tablist" aria-label="Fase">${PHASES.map(p => `<button type="button" role="tab" id="afT-${p}" data-fase="${p}" aria-selected="${p === phase}" aria-controls="afPanel"${p === phase ? '' : ' tabindex="-1"'}>${PHASE_NL[p]}</button>`).join('')}</div>
+    <div class="afcols" id="afPanel" role="tabpanel" aria-labelledby="afT-${phase}">
+      <div class="afmain">${main.map(b => sec(b)).join('')}</div>
+      <div class="afside">${aside.map(b => sec(b)).join('')}</div>
+    </div></div>`;
+  head();
+  const slot = (b: Block) => v.querySelector<HTMLElement>(`[data-b="${b}"]`);
+  const key = nightKey(e.day, e.part, e.id);
+  for (const b of blocks) {
+    const el = slot(b)!;
+    if (b === 'kom') void mountKom(el, e.id, e.day);
+    if (b === 'draaiboek') void mountDraaiboek(el, { ...e, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '' });
+    if (b === 'set') void drawSet(el, e);
+    if (b === 'agenda') {
+      el.innerHTML = `<h3>${icon('list')} ${agendaTitle(phase)}</h3>`;
+      const panel = rehearsalPanel();
+      el.append(panel); panel.classList.add('active');
+      void showRehearsal(e.id).then(() => {
+        // Erna: the summary (what was done, Doorschuiven) opens by itself.
+        const sum = panel.querySelector<HTMLDetailsElement>('#rSum');
+        if (phase === 'erna' && sum && el.contains(panel)) sum.open = true;
+      });
+    }
+    if (b === 'needs') { el.innerHTML = needsSlot(e.id); void showNeeds(el.querySelector<HTMLElement>('.ndBox')!) }
+    if (b === 'opnemen') el.innerHTML = `<h3>${icon('mic')} Opnemen</h3><p class="small">Neem de avond op of maak een foto; ze komen vanzelf bij deze afspraak.</p>
+      <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} Opnemen</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}">${icon('upload')} Opname toevoegen</a></div>`;
+    if (b === 'takes') void drawTakes(el, e, key);
+    if (b === 'afronden') {
+      mountChecklist(el, key);
+      // Gespeeld and the evening's costs are still done in the session (until K47 step 4).
+      el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'gespeeld')}">${icon('check')} Gespeeld en kosten</a></div>`);
+    }
+    if (b === 'overleg') void eventTopics(el, e.id, label(e));
+  }
+}
+
+async function drawSet(el: HTMLElement, e: Ev) {
+  const lid = tier() === 'lid';
+  if (!e.setlist) {
+    el.innerHTML = `<h3>${icon('list')} Setlijst</h3><p class="small">Nog geen setlijst gekoppeld.${lid ? ` Koppel er een via <a href="${eventPath(e.day, e.id)}">In de Planner</a> → Bewerken.` : ''}</p>`;
+    return;
+  }
+  const who = owner();
+  el.innerHTML = `<h3>${icon('list')} ${esc(e.setlist_name || 'Setlijst')}</h3><p class="small">Laden…</p>`;
+  const [r, songs] = await Promise.all([api<{ items: { song?: number; break?: boolean }[] }>('GET', `/api/setlists/${e.setlist}`, undefined, true), bandSongs()]);
+  if (!el.isConnected || owner() !== who) return;
+  const titles = new Map(songs.map(s => [s.id, s.title]));
+  const items = r.ok ? r.j.items.filter(i => i.song) : [];
+  el.innerHTML = `<h3>${icon('list')} ${esc(e.setlist_name || 'Setlijst')} <span class="small">${items.length} ${items.length === 1 ? 'liedje' : 'liedjes'}</span></h3>
+    ${items.length ? `<ol class="afset">${items.slice(0, 30).map(i => `<li><a href="/liedjes/${i.song}">${esc(titles.get(i.song!) || 'Liedje')}</a></li>`).join('')}</ol>` : r.ok ? '<p class="small">Nog leeg.</p>' : '<p class="small">Laden lukte niet.</p>'}
+    <div class="row"><a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${icon('list')} Setlijst openen</a><a class="btn sm" href="/oefenen?bron=setlist:${e.setlist}">${icon('flag')} Oefenen</a></div>
+    ${e.kind === 'optreden' ? '<div class="afroles"></div>' : ''}`;
+  const roles = el.querySelector<HTMLElement>('.afroles');
+  if (roles) roleSummary(roles, e.setlist, e.id);
+}
+
+async function drawTakes(el: HTMLElement, e: Ev, key: string) {
+  const box = document.createElement('div');
+  box.className = 'aftakes';
+  el.replaceChildren(box);
+  await dayRecordings(box, e.day, e.id);
+  if (!el.isConnected) return;
+  if (box.hidden) {
+    box.hidden = false;
+    box.innerHTML = `<h3>${icon('wave')} Opnames</h3><p class="small">${e.day > today() ? 'Na de avond staan hier de takes.' : 'Nog geen opnames van deze avond.'}</p>`;
+  }
+  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} Alle opnames van de avond</a>${e.day <= today() ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}">${icon('upload')} Opname toevoegen</a>` : ''}</div>`);
+}
+
+function onClick(ev0: MouseEvent) {
+  const t = ev0.target as HTMLElement;
+  const tab = t.closest<HTMLElement>('[data-fase]');
+  if (tab && ev) {
+    phase = tab.dataset.fase as Phase;
+    history.replaceState(history.state, '', location.pathname + '?fase=' + phase);
+    draw();
+    root().querySelector<HTMLElement>(`[data-fase="${phase}"]`)?.focus();
+    return;
+  }
+  // Afronden's Toevoegen (photos): the album lives with the evening's recordings.
+  if (t.closest('[data-check-media]') && ev) { ev0.stopPropagation(); nav(sessionHref(nightKey(ev.day, ev.part, ev.id), 'opnames')) }
+}
+// Arrow keys move between the phase tabs (the tablist pattern).
+addEventListener('keydown', e => {
+  const tab = (e.target as HTMLElement)?.closest?.<HTMLElement>('#vAfspraak [data-fase]');
+  if (!tab || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  const i = PHASES.indexOf(tab.dataset.fase as Phase), j = (i + (e.key === 'ArrowRight' ? 1 : PHASES.length - 1)) % PHASES.length;
+  e.preventDefault();
+  root().querySelector<HTMLElement>(`[data-fase="${PHASES[j]}"]`)?.click();
+});
+
+
+const CSS = `
+#vAfspraak{overflow:auto;width:100%;align-items:flex-start}
+#vAfspraak .afwrap{display:grid;gap:14px;padding:20px 24px 40px;max-width:1180px;margin:0 auto;width:100%;align-content:start}
+#vAfspraak .afhead{display:grid;gap:4px}
+#vAfspraak .afhead h2{margin:0;font-size:24px}
+#vAfspraak .afhead p{margin:0}
+#vAfspraak .afkind{display:flex;align-items:center;gap:6px;text-transform:uppercase;letter-spacing:.05em}
+#vAfspraak .afst.st-voorstel,#vAfspraak .afst.st-optie{color:var(--accent-text)}
+#vAfspraak .afacts{margin-top:4px;gap:8px;flex-wrap:wrap}
+#vAfspraak .afgone{margin:0;padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);display:flex;gap:8px;align-items:center;font-weight:600}
+#vAfspraak .afphase{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:460px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#vAfspraak .afphase button{min-height:40px;border:0;border-radius:0;background:var(--bg);color:var(--mut);font-weight:600}
+#vAfspraak .afphase button+button{border-inline-start:1px solid var(--line)}
+#vAfspraak .afphase button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+#vAfspraak .afcols{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:16px;align-items:start}
+#vAfspraak .afwrap.one .afcols{grid-template-columns:minmax(0,1fr);max-width:720px}
+#vAfspraak .afmain,#vAfspraak .afside{display:grid;gap:14px;align-content:start;min-width:0}
+#vAfspraak .afwrap.one .afmain{display:none}
+#vAfspraak .afb{min-width:0;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);display:grid;gap:8px;align-content:start}
+#vAfspraak .afb:empty{display:none}
+#vAfspraak .afb>h3,#vAfspraak .aftakes>h3{margin:0;font-size:16px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#vAfspraak .afb .row{display:flex;flex-wrap:wrap;gap:6px}
+#vAfspraak .afb p{margin:0}
+#vAfspraak .afb[data-b=needs]{padding:0;border:0}
+#vAfspraak .afb[data-b=needs] .ndBox{margin:0}
+#vAfspraak .afb[data-b=agenda] #vReh .rAgendaHead h3{display:none}
+#vAfspraak .afset{margin:0;padding-inline-start:22px;columns:2 180px;column-gap:18px;font-size:14px}
+#vAfspraak .afset a{color:var(--ink)}
+#vAfspraak .aftakes{display:grid;gap:6px}
+/* Kom je? on this page: the day sheet's bar, at every width (planner.ts komHtml). */
+#vAfspraak .plkom{display:grid;gap:8px}
+#vAfspraak .plkh{display:flex;align-items:center;gap:8px;min-width:0}
+#vAfspraak .plkh .plkt{flex:1;min-width:0;display:grid}
+#vAfspraak .plkh .plkmore{display:none}
+#vAfspraak .plkc{margin:0;overflow-wrap:anywhere}
+#vAfspraak .plkconf{min-height:44px;width:100%;justify-content:center}
+#vAfspraak .plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#vAfspraak .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vAfspraak .plkans button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
+#vAfspraak .plkans button.on[data-ans=misschien]{background:#d9a400;border-color:#d9a400;color:#1d1600}
+#vAfspraak .plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}
+#vAfspraak .gs-time{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
+#vAfspraak .gs-time dt{font-weight:700;font-variant-numeric:tabular-nums;font-size:18px}
+#vAfspraak .gs-time dd,#vAfspraak .gs-grid dd{margin:0}
+#vAfspraak .gs-grid{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
+#vAfspraak .gs-grid dt{color:var(--mut)}
+#vAfspraak .gs-songs{margin:0;padding-inline-start:22px}
+#vAfspraak .gs-songs .t{display:inline-block;min-width:48px;color:var(--mut);font-variant-numeric:tabular-nums}
+@media(max-width:900px){#vAfspraak .afcols{grid-template-columns:minmax(0,1fr)}
+  #vAfspraak .afcols,#vAfspraak .afwrap.one .afcols{display:flex;flex-direction:column;gap:12px}
+  #vAfspraak .afmain,#vAfspraak .afside{display:contents}}
+@media(max-width:700px){
+  #vAfspraak .afwrap{padding:0 10px 24px;gap:10px}
+  #vAfspraak .afwrap>.objhead{margin:0 -10px}
+  #vAfspraak .afhead{display:none}
+  #vAfspraak .afphase{max-width:none}
+  #vAfspraak .afphase button{min-height:44px}
+  #vAfspraak .afb{padding:12px}
+  #vAfspraak .afb .row :is(.btn,button){min-height:44px}
+  #vAfspraak .afset{columns:1}
+}`;
