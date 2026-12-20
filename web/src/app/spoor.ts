@@ -1,4 +1,4 @@
-// Muziek maken on Vandaag (UX §4ao, the Spoor): the band's song loop as a
+// Muziek maken on Vandaag (UX §4ak, the Spoor): the band's song loop as a
 // metro line. Six stations (an invaller's three) with the band's own songs
 // as chips above them, the count and the member's hint below, the set and
 // its readiness at Spelen, a dashed return from Terugluisteren to Oefenen,

@@ -109,9 +109,6 @@ test/e2e/mobile-gallery.mjs     NONE
 test/e2e/run-screenshots.sh     NONE
 test/e2e/screenshots.mjs        NONE
 test/e2e/gallery.mjs            NONE
-test/e2e/pngdiff.mjs            NONE
-test/e2e/pngdiff.test.mjs       NONE
-test/e2e/release.test.mjs       NONE
 
 # ---- the scripts and their helpers -------------------------------------------
 test/e2e/demo-band.mjs          walkthrough reach targets
@@ -818,8 +815,6 @@ web/src/app/follow.ts             tempo tracksplay
 web/src/app/audioClick.ts         tracksplay player
 web/src/music/clickgrid.ts        tracksplay player
 web/src/song/stage.ts             layout
-web/src/song/chunks.ts            layout followset
-web/src/song/strip.ts             layout
 web/src/song/layout.ts            layout
 web/src/song/staff.ts             layout tabedit
 web/src/song/tabgrid.ts           tabedit
@@ -1166,7 +1161,7 @@ web/src/app/today.ts             vandaag thuis offline wbw crew invaller practic
 web/src/app/tiles.ts             vandaag thuis
 web/src/app/tiles.test.ts        NONE
 test/e2e/vandaag.mjs             SELF
-# Muziek maken, the loop as a line (U96, UX §4ao)
+# Muziek maken, the loop as a line (U96, UX §4ak)
 internal/server/startloop.go     vandaag thuis reach
 internal/server/startloop_test.go NONE
 internal/store/loop.go           vandaag reach
@@ -1308,20 +1303,3 @@ internal/db/migrations/0131_ops_notices.sql admin notify
 internal/server/opsnotices.go    admin notify reach
 internal/server/opsnotices_test.go NONE
 internal/store/opsnotices.go     admin notify
-
-# Kiezen in one route, Niet meer as a status (K38)
-web/src/app/kiezen.ts            kiezen overleg songs search vandaag reach
-internal/store/kiezen.go         kiezen overleg songs vandaag
-internal/server/kiezen_test.go   NONE
-internal/db/kiezen_test.go       NONE
-internal/db/migrations/0133_kiezen.sql kiezen overleg songs vandaag reach
-web/src/app/threads.ts           kiezen
-web/src/app/search.ts            kiezen
-web/src/app/songs.ts             kiezen
-web/src/app/overleg.ts           kiezen
-web/src/app/setlists.ts          kiezen
-internal/server/start.go         kiezen
-internal/server/songs.go         kiezen
-internal/store/songs.go          kiezen
-internal/store/conversations.go  kiezen
-test/e2e/kiezen.mjs              kiezen

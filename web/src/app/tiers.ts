@@ -191,12 +191,10 @@ export async function askBadge(): Promise<OpenAsk[]> {
   return asks;
 }
 
-/** The Oefenen tab of anyone with a leerlijst (an invaller, a new lid): its
- *  songs still to tick off in the one list (shown on a phone only). Oefenen
- *  keeps it current while ticking. */
+/** An invaller's Oefenen tab: the leerlijst songs still to learn (shown on a phone only). */
 async function learnBadge() {
   const b = $('learnBadge');
-  if (!['lid', 'invaller'].includes(tier())) { b.hidden = true; return }
+  if (tier() !== 'invaller') { b.hidden = true; return }
   const r = await api<{ items?: { done: boolean }[] }>('GET', '/api/leerlijst', undefined, true);
   const n = r.ok ? (r.j.items ?? []).filter(i => !i.done).length : 0;
   b.hidden = !n; b.textContent = String(n);

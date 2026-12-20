@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spoor, type Loop } from './spoor.ts';
 
-// Fictional band De Wolven (UX §4ao).
+// Fictional band De Wolven (UX §4ak).
 const lid: Loop = {
   slug: 'de-wolven', band: 'De Wolven', mode: 'full',
   next: { step: 'uitzoeken', title: 'Kies je partij in Papieren vliegers', line: 'Gitaar nog open', href: '/liedjes/31', label: 'Naar het liedje', waits: true },

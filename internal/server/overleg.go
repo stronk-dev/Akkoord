@@ -24,7 +24,6 @@ func (s *server) overlegRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/agenda/{id}", s.auth(s.putAgenda))
 	mux.Handle("POST /api/agenda/{id}/notes", s.auth(s.addNote))
 	mux.Handle("PUT /api/songs/{id}/archived", s.auth(s.putArchived))
-	mux.Handle("POST /api/songs/{id}/proposal", s.auth(s.songProposal)) // songs.go: the song's Kiezen conversation
 	// Threads and comments are conversations and messages now (talk.go);
 	// the old paths stay as aliases.
 	mux.Handle("GET /api/threads", s.auth(s.listThreads))
@@ -252,8 +251,8 @@ func cleanLink(s string) (string, bool) {
 	return s, true
 }
 
-// putArchived puts a song on Niet meer or brings it back to the status it
-// had. It stays readable by id (setlists, played log and links keep working).
+// putArchived takes a song out of the repertoire or brings it back. It stays
+// readable by id (setlists, played log and links keep working).
 func (s *server) putArchived(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -265,9 +264,8 @@ func (s *server) putArchived(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	m := member(r)
-	ws := m.Workspace.ID
-	if err := s.st.SetArchived(r.Context(), m, id, req.Archived); err != nil {
+	ws := member(r).Workspace.ID
+	if err := s.st.SetArchived(r.Context(), ws, id, req.Archived); err != nil {
 		storeErr(w, err)
 		return
 	}

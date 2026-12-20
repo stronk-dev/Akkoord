@@ -10,7 +10,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// Fictional band De Wolven on za 19 dec 2026 (UX §4ao, the personas).
+// Fictional band De Wolven on za 19 dec 2026 (UX §4ak, the personas).
 var loopNow = time.Date(2026, 12, 19, 12, 0, 0, 0, time.Local)
 
 func loopBand() []store.SongInfo {

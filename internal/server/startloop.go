@@ -10,7 +10,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// Muziek maken on Vandaag (UX §4ao, the Spoor): the band's six steps of the
+// Muziek maken on Vandaag (UX §4ak, the Spoor): the band's six steps of the
 // song loop (UX domain 1) as stations on a line, the band's own songs on
 // them, and the member's next step, chosen per member and part. Every list
 // comes through the band's own routes (sub), so the tier gates hold; two

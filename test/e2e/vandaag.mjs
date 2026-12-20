@@ -12,7 +12,7 @@
 //     Koperkapel and gets the mixed page.
 //   - Kees (admin) gets the Beheer line once something waits; Vera
 //     (bemiddelaar) the Bemiddeling line; nobody else.
-//   - Muziek maken (U96, the Spoor, UX §4ao): Bram's six stations with the
+//   - Muziek maken (U96, the Spoor, UX §4ak): Bram's six stations with the
 //     band's songs, his next step one tap to its home, every station and
 //     song one tap; Koperkapel (no songs) as the ghost line; Vera's three
 //     stations; nothing for aanhang; full width at 1440 and 390, light and

@@ -274,9 +274,7 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		}
 		add("chat", uSoon, 99, map[string]any{"rows": chat, "channel": out.Channel, "previews": previews})
 	}
-	// One answer to "wat moet ik nog oefenen?": with a Leerlijst open, its
-	// tile counts the own items too and links to the same list.
-	if len(out.Practice) > 0 && out.Learn == nil {
+	if len(out.Practice) > 0 {
 		add("practise", uCalm, 99, map[string]any{"items": out.Practice})
 	}
 	if out.NewTakes != nil && out.NewTakes.Count > 0 && !(sameTake && out.NewTakes.Count == 1) {
