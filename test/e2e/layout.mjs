@@ -544,7 +544,7 @@ try {
       const d=[...pg.querySelectorAll('.ak-grips .ak-dg')].map(x=>x.getBoundingClientRect());
       const lines=[...pg.querySelectorAll('.ak-b>div')].map(x=>x.getBoundingClientRect()).filter(x=>x.height);
       const hit=(x,y)=>x.left<y.right-1&&x.right>y.left+1&&x.top<y.bottom-1&&x.bottom>y.top+1, heads=[t,...d].filter(Boolean);
-      return {w:Math.round(r.width),beside:!!(t&&g&&g.left>=t.right-1),under:!!(t&&g&&g.top>=t.bottom-1),n:d.length,rows:new Set(d.map(x=>Math.round(x.top))).size,
+      return {w:pg.offsetWidth,beside:!!(t&&g&&g.left>=t.right-1),under:!!(t&&g&&g.top>=t.bottom-1),n:d.length,rows:new Set(d.map(x=>Math.round(x.top))).size,
         inside:lines.every(x=>x.bottom<=r.bottom+1&&x.right<=r.right+1&&!heads.some(y=>hit(x,y))),dw:Math.round(d[0]?.width||0)}`);
     for (const [name,list] of sets) {
       const c={title:name+' akkoorden'}; c.id=await post('/api/songs',{body:chordsSong(c.title,list)});
@@ -559,6 +559,12 @@ try {
         else check(m?.under && m.rows<=2, `${name} chords at ${w}: the diagrams sit under the title (at most two rows)`, m);
         await shot(`head-${name.toLowerCase()}-${w}`);
         await p.click('#stageX'); await p.until("return document.getElementById('stage').hidden");
+        // The same head rule on the normal sheet (Scherm).
+        await p.until("return !!document.querySelector('#pages .ak-page .ak-grips .ak-dg')");
+        const sh=await heads('#pages');
+        check(sh && sh.n===list.length && sh.inside, `${name} chords on the sheet at ${w}: every diagram drawn, no line under the head or off the page`, sh);
+        if (sh?.w>=640) check(sh.beside && sh.rows<=2, `${name} chords on the sheet at ${w}: beside the title (at most two rows)`, sh);
+        else check(sh?.under && sh.rows<=2, `${name} chords on the sheet at ${w}: under the title (at most two rows)`, sh);
       }
     }
   }

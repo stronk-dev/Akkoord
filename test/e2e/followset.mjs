@@ -450,6 +450,9 @@ try {
   // nothing off-screen for anyone; then the phone leads the laptop, a tablet rotates mid-song, and the overlap line.
   {
     const mid=await add(a,'/api/songs',{body:BELMAAR});
+    // Ink drawn on the sheet before: a mark on the solo's sixth row and one on the second chorus only.
+    const strokes=[{id:'s1',tool:'pen',w:3,s:'Solo',o:0,k:'c:5',p:[[0,0.2],[3,0.3],[6,0.2]]},{id:'r1',tool:'pen',w:3,s:'Refrein',o:1,k:'l:ik hoor je wel van ver',p:[[0,0.2],[3,0.3],[6,0.2]]}];
+    await a.ev(`const r=await fetch('/api/ink/${mid.id}/0',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:0,strokes:${JSON.stringify(strokes)}})});if(!r.ok)throw Error('ink '+r.status)`);
     const t=await b.newTab();
     await t.send('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(Document.prototype,'hidden',{get:()=>false});HTMLElement.prototype.requestFullscreen=async()=>{}"});
     await a.size(1440,900);await b.size(390,844);await t.size(1180,820);
@@ -473,6 +476,18 @@ try {
     check(await a.ev("return stageP.textContent.includes('maat: Pien (telefoon)')"),'the leader sees which screen sets the size',await a.text('#stageP'));
     check(await a.ev("return stage.querySelectorAll('.ak-screen:not([hidden]) .ak-chunk').length>=2")&&await t.ev("return stage.querySelectorAll('.ak-screen:not([hidden]) .ak-chunk').length>=2"),'laptop and tablet show several chunks side by side');
     check(await b.ev("return stage.querySelectorAll('.ak-screen:not([hidden]) .ak-chunk').length===1"),'the phone shows one chunk');
+    // The strip follows the chunk: each chunk's diagrams are exactly the chords in that chunk.
+    const strips=await a.ev(`return [...document.querySelectorAll('#stage .ak-chunk')].map(c=>[[...new Set([...c.querySelectorAll('.ak-chead .ak-dg')].map(d=>d.dataset.sym))].sort().join(' '),[...new Set([...c.querySelectorAll('.ak-cb .ak-c')].map(x=>x.textContent.trim()))].sort().join(' ')])`);
+    check(strips.some(x=>x[0])&&strips.every(([d,c])=>d===c),'each chunk\'s strip holds exactly the chords of that chunk',strips);
+    check(await a.ev("return !!document.querySelector('#stage .ak-chunk[data-chunk=\"0\"] .ak-chead .ak-t')")&&await a.ev("return document.querySelectorAll('#stage .ak-chunk:not([data-chunk=\"0\"]) .ak-chead .ak-t').length===0"),'the title sits above the first chunk only');
+    // Ink from the sheet lands on the chunks at its own line: the solo's mark, and the second chorus's (not the first).
+    for(const [p,n] of devices){
+      const ink=await p.until(`const at=id=>[...new Set([...document.querySelectorAll('#stage path[data-id="'+id+'"]')].map(x=>x.closest('.ak-chunk')?.dataset.chunk))];
+        const s=at('s1'),r=at('r1');if(!s.length||!r.length)return;
+        const sec=document.querySelector('#stage path[data-id="r1"]').closest('.ak-chunk').querySelector('section.ak-b[data-s="Refrein"][data-o="1"]');
+        return {s,r,second:!!sec,first:[...document.querySelectorAll('#stage section.ak-b[data-s="Refrein"][data-o="0"]')].every(x=>!x.closest('.ak-chunk').querySelector('path[data-id="r1"]')||x.closest('.ak-chunk').querySelector('section.ak-b[data-s="Refrein"][data-o="1"]'))}`);
+      check(ink&&ink.s.length===1&&ink.r.length===1&&ink.second&&ink.first,'ink from the sheet shows once, at its own line, on the '+n,ink);
+    }
     if(shots)for(const [p,n] of devices)await p.shot(`${shots}/chunks-${n}.png`);
     for(let i=1;i<=N;i++){
       for(const [p,n] of devices){
