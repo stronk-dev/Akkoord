@@ -83,7 +83,13 @@ try {
     const cards = await L.ev(`return [...document.querySelectorAll('#lnd-doet .dm[data-flip]')].map(c=>c.id)`);
     check(cards.length === 5, `${w}: five of the ten examples flip`, cards);
     check(await L.ev(`return document.querySelectorAll('#lnd-doet .dm').length===10&&!document.querySelector('#lnd-doet input,#lnd-doet select,#lnd-doet button,#lnd-doet audio,#lnd-doet video')`), `${w}: ten still examples, no controls`);
-    const state = id => `const c=document.getElementById('${id}');const vis=e=>!!e&&getComputedStyle(e).display!=='none'&&e.getClientRects().length>0;return {pressed:c.getAttribute('aria-pressed'),s1:[...c.querySelectorAll('.s1')].some(vis),s2:[...c.querySelectorAll('.s2')].some(vis)}`;
+    // A card either swaps two states (.s1/.s2) or restyles what is there (Partijen: all lanes back on);
+    // the fingerprint is what is visible: the rendered text plus each element's colour and opacity.
+    const state = id => `const c=document.getElementById('${id}');const vis=e=>!!e&&getComputedStyle(e).display!=='none'&&e.getClientRects().length>0;
+      const fp=c.innerText+'|'+[...c.querySelectorAll('*')].map(e=>{const s=getComputedStyle(e);return s.opacity+s.backgroundColor+s.color}).join();
+      return {pressed:c.getAttribute('aria-pressed'),two:!!c.querySelector('.s1'),s1:[...c.querySelectorAll('.s1')].some(vis),s2:[...c.querySelectorAll('.s2')].some(vis),fp}`;
+    const changed = f => f.before.pressed === 'false' && f.after.pressed === 'true' && f.before.fp !== f.after.fp
+      && (!f.before.two || (f.before.s1 && !f.before.s2 && !f.after.s1 && f.after.s2));
     const flipped = [];
     for (const c of cards) {
       // A real tap at 390 (touch), a click at 1440; the mouse is moved away first so hover does not count.
@@ -99,11 +105,12 @@ try {
         for (const type of ['mousePressed', 'mouseReleased']) await L.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
         await L.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
       }
-      await sleep(120);
+      await sleep(450);
       const after = await L.ev(state(c));
       flipped.push({ c, before, after });
     }
-    check(flipped.every(f => f.before.pressed === 'false' && f.before.s1 && !f.before.s2 && f.after.pressed === 'true' && !f.after.s1 && f.after.s2), `${w}: every flip card changes state on a tap`, flipped);
+    const stuck = flipped.filter(f => !changed(f)).map(({ c, before, after }) => ({ c, before: { ...before, fp: undefined }, after: { ...after, fp: undefined }, same: before.fp === after.fp }));
+    check(flipped.length === 5 && stuck.length === 0, `${w}: every flip card changes state on a tap`, stuck);
     // The keyboard: Enter flips back.
     await L.ev(`document.getElementById('${cards[0]}').focus()`);
     for (const type of ['rawKeyDown', 'keyUp']) await L.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
@@ -118,12 +125,13 @@ try {
   check(await L.ev(`return !document.getElementById('vLanding').textContent.includes(${JSON.stringify(LYRIC.split(' ').slice(0, 3).join(' '))})`), 'landing: no song text of the band anywhere on the page');
 
   // ---------- nothing external ----------
-  const urls = (sent.get(L.sessionId) ?? []).filter(u => !u.startsWith('data:') && !u.startsWith('blob:'));
-  const foreign = urls.filter(u => new URL(u).origin !== new URL(BASE).origin);
+  const origin = u => { try { return new URL(u).origin } catch { return u } };
+  const urls = (sent.get(L.sessionId) ?? []).filter(u => /^(https?|wss?):/.test(u));
+  const foreign = urls.filter(u => origin(u) !== origin(BASE));
   check(urls.length > 0 && foreign.length === 0, 'landing: no external requests (network log)', foreign);
-  const apis = [...new Set(urls.map(u => new URL(u).pathname).filter(p => p.startsWith('/api/')))];
+  const apis = [...new Set(urls.filter(u => origin(u) === origin(BASE)).map(u => new URL(u).pathname).filter(p => p.startsWith('/api/')))];
   check(!apis.some(p => /^\/api\/(b\/|songs|setlists|sheets|recordings|events|planner|sessies|threads|media|members|practice)/.test(p)) && ['/api/about', '/api/band-requests/form', '/api/uitagenda'].every(p => apis.includes(p)), 'landing: only the three server facts, no band data', apis);
-  check(await L.ev(`return [...document.querySelectorAll('#vLanding a[href]')].every(a=>{const u=new URL(a.href);return u.origin===location.origin||u.href.startsWith('https://github.com/stronk-dev/Akkoord')})`), 'landing: every link is this server or the repository');
+  check(await L.ev(`return [...document.querySelectorAll('#vLanding a[href]')].every(a=>a.href.startsWith(location.origin+'/')||a.href.startsWith('https://github.com/stronk-dev/Akkoord'))`), 'landing: every link is this server or the repository');
   check(await L.ev(`return ['/afspraken','/privacy','/over','/nieuw','/uitagenda','/grepen','/aanvragen','/avond'].every(h=>!!document.querySelector('#vLanding a[href="'+h+'"]'))`), 'landing: links the existing pages (afspraken, privacy, over, nieuw, uitagenda, grepen, aanvragen, avond)');
   check(await L.ev(`return !document.getElementById('vLanding').textContent.includes('Alleen voor je band')`), 'landing: the old "Alleen voor je band" line is gone');
 
