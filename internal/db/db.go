@@ -347,6 +347,11 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_kiezen_twins.sql") {
+		if err := kiezenBusy(ctx, tx); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err
@@ -356,6 +361,41 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 	}
 	if strings.HasSuffix(name, "_accounts.sql") {
 		return backfillSlugs(ctx, tx)
+	}
+	return nil
+}
+
+// kiezenBusy fills the temp table kiezen_busy, for 0134_kiezen_twins, with
+// every song that a table with a foreign key to songs points at, read from
+// the schema so a table added later counts too. Left out: the song's own
+// revisions, its views, and conversations (0134 counts those itself).
+func kiezenBusy(ctx context.Context, tx *sql.Conn) error {
+	if _, err := tx.ExecContext(ctx, `CREATE TEMP TABLE kiezen_busy(song INTEGER PRIMARY KEY)`); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT m.name, f."from" FROM sqlite_schema m, pragma_foreign_key_list(m.name) f
+		WHERE m.type = 'table' AND f."table" = 'songs' AND m.name NOT IN ('revisions', 'song_views', 'conversations') ORDER BY 1, 2`)
+	if err != nil {
+		return err
+	}
+	var refs [][2]string
+	for rows.Next() {
+		var t, c string
+		if err := rows.Scan(&t, &c); err != nil {
+			rows.Close()
+			return err
+		}
+		refs = append(refs, [2]string{t, c})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, r := range refs {
+		q := fmt.Sprintf(`INSERT OR IGNORE INTO kiezen_busy(song) SELECT "%s" FROM "%s" WHERE "%s" IS NOT NULL`, r[1], r[0], r[1])
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return fmt.Errorf("kiezen busy %s.%s: %w", r[0], r[1], err)
+		}
 	}
 	return nil
 }
