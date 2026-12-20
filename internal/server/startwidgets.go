@@ -109,10 +109,12 @@ type startWidget struct {
 	Pinned   bool     `json:"pinned,omitempty"`
 	// Mine: it holds something only you can do (UX §4af); it goes above
 	// every widget that does not, after Nu. R: the rank the order starts
-	// with (0 Nu, 1 a newcomer's week, 2 yours, 3 the rest; see rank).
+	// with (0 an appointment under way, 1 Nu, 2 a newcomer's week, 3 yours,
+	// 4 the rest; see rank).
 	Mine  bool `json:"mine,omitempty"`
 	R     int  `json:"r"`
 	week  bool
+	appt  bool
 	Band  string `json:"band,omitempty"`
 	Data  any    `json:"data,omitempty"`
 	order int
@@ -276,6 +278,13 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	if straks >= 0 && out.Next[0].Waits && !beginAsks {
 		mine(straks)
 	}
+	// On the day of an appointment you are in, from three hours before until
+	// it ends, Straks (its Setlijst, then Podium) is the most urgent thing for
+	// you: first, above Beslissen and the Spoor (UX §4af).
+	if straks >= 0 && inAppointment(out.Next, f.now) {
+		mine(straks)
+		ws[straks].appt = true
+	}
 	// Te doen splits into Beslissen, Kanaal and Voor jou; the rest stays.
 	var decide, chat, account, todo []startTodo
 	for _, t := range rest {
@@ -347,7 +356,13 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		if f.accountAge < 14*24*time.Hour {
 			u = uWaits
 		}
-		add("account", u, 99, map[string]any{"rows": account})
+		i := add("account", u, 99, map[string]any{"rows": account})
+		// A recovery phrase not yet written down is yours while it waits (only you can).
+		for _, t := range account {
+			if t.Kind == "recovery" && u == uWaits {
+				mine(i)
+			}
+		}
 	}
 	if len(f.full) > 0 {
 		add("quick", uCalm, 99, map[string]any{"buttons": []map[string]string{
@@ -368,7 +383,16 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	for _, w := range ws {
 		present[w.ID] = true
 	}
-	if loops := keepLoops(out.Loops, f.tab, len(f.full)); len(loops) > 0 {
+	loops := keepLoops(out.Loops, f.tab, len(f.full))
+	// An invaller's Oefenen station is her leerlijst: while that is her step,
+	// one tile shows it, the leerlijst carrying the Spoor's step (UX §4ao).
+	if learn >= 0 && len(loops) > 0 && oefenenStep(loops[0], f.tab, out.Learn) {
+		l := *out.Learn
+		l.Spoor = "Oefenen"
+		ws[learn].Data = &l
+		loops = loops[1:]
+	}
+	if len(loops) > 0 {
 		u, yours, week := uCalm, false, false
 		for _, l := range loops {
 			l.Next = pickLoop(l.cands, present)
@@ -396,19 +420,64 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	return arrange(ws, f.prefs)
 }
 
-// rank: Nu first; then a newcomer's week (Begin hier, their leerlijst and
-// the line that explains the band); then what is yours; then the rest
-// (UX §4af).
+// rank: an appointment under way first (Straks from three hours before);
+// then Nu; then a newcomer's week (Begin hier, their leerlijst and the line
+// that explains the band); then what is yours; then the rest (UX §4af).
 func rank(w startWidget) int {
 	switch {
-	case w.U == uNu:
+	case w.appt:
 		return 0
-	case w.week:
+	case w.U == uNu:
 		return 1
-	case w.Mine:
+	case w.week:
 		return 2
+	case w.Mine:
+		return 3
 	}
-	return 3
+	return 4
+}
+
+// apptBefore, apptLength: the window in which an appointment is the person's
+// most urgent thing. An event has no end time; it runs apptLength from its
+// start (its own, else its day part's).
+const (
+	apptBefore = 3 * time.Hour
+	apptLength = 4 * time.Hour
+)
+
+// inAppointment: one of the next events (a lid's or invaller's own, not
+// cancelled) is today and now falls in its window.
+func inAppointment(next []store.MyEvent, now time.Time) bool {
+	for _, e := range next {
+		if e.State == "geschrapt" || e.Tier != "" && e.Tier != store.TierLid && e.Tier != store.TierInvaller {
+			continue
+		}
+		if startDays(e.Day, now) != 0 {
+			continue
+		}
+		at := store.EventStart(e.Day, e.Part, e.Start)
+		if e.Start == "" && e.Part == "" {
+			at = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).Add(apptBefore)
+		}
+		if !now.Before(at.Add(-apptBefore)) && now.Before(at.Add(apptLength)) {
+			return true
+		}
+	}
+	return false
+}
+
+// oefenenStep: the tab band's line is an invaller's whose current step (the
+// first station that holds something of hers) is Oefenen, her leerlijst.
+func oefenenStep(l *startLoop, tab string, learn *startLearn) bool {
+	if l.Slug != tab || l.Mode != "invaller" || learn == nil || learn.Slug != l.Slug {
+		return false
+	}
+	for _, s := range l.Steps {
+		if s.Mine {
+			return s.ID == stepOefenen
+		}
+	}
+	return false
 }
 
 // accountKind: the rows of Voor jou (the account's own chores).

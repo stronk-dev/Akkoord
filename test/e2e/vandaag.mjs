@@ -263,6 +263,35 @@ try {
   check(VL?.mode === 'invaller' && VL.steps.join() === 'oefenen,spelen,terug' && VL.hrefs.spelen.endsWith(`/setlijsten/${set}`) && !/Stem|partij/.test(VL.text), 'loop (invaller): three stations, Oefenen, Spelen and Terugluisteren; no vote or part', VL);
   await both(V, 'loop-invaller', '#wLoop');
   await tiling(V, 'invaller');
+  // While Oefenen is her step, her leerlijst is that station: one tile, the leerlijst carrying the step;
+  // no second tile for the same list (J44, UX §4ao).
+  const vera = sql(`SELECT m.id FROM members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.display_name='Vera' AND w.slug='de-wolven'`);
+  check((await call(B, 'POST', '/api/b/de-wolven/leerlijsten', { member: +vera })).status === 200, 'setup: a leerlijst for Vera from the gig\'s set');
+  await V.go('/');
+  check(await ready(V) && await V.until(`return document.querySelector('#tLeren[data-spoor=oefenen] .tkick')?.textContent`) === 'Jouw stap op het Spoor: Oefenen', 'invaller: her leerlijst carries the Spoor\'s step Oefenen',
+    await V.ev(`return document.querySelector('#tLeren')?.outerHTML.slice(0,300)`));
+  check(await V.ev(`return !document.querySelector('#wLoop')`), 'invaller: no second tile for the same list (the Spoor folds into the leerlijst)');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await V.size(w, h); await sleep(300);
+    check(await V.ev(`scrollTo(0,0);const r=document.querySelector('#tLeren .tmain').getBoundingClientRect();return r.top>=0&&r.top+40<innerHeight-70`), `invaller: at ${w} the leerlijst (her step) is in view without scrolling`);
+  }
+  await V.size(1280, 900);
+  await tiling(V, 'invaller-leerlijst');
+  await call(B, 'DELETE', `/api/b/de-wolven/leerlijsten/${vera}`);
+
+  // The day of the gig, from three hours before: Straks and its Setlijst come first for Bram, above
+  // his vote and the line (J44, UX §4af). Outside that window his vote leads.
+  sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${gig.id}`);
+  await B.go('/');
+  check(await ready(B) && await B.until(`return !!document.querySelector('#tStraks[data-mine] [data-setlist]')`), 'gig day: Straks is yours, with its Setlijst');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await B.size(w, h); await sleep(300);
+    const g = await B.ev(`scrollTo(0,0);const ts=[...document.querySelectorAll('#jdTiles>[data-w]')].filter(e=>e.getClientRects().length&&e.dataset.w!=='quick').sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top||a.getBoundingClientRect().left-b.getBoundingClientRect().left);
+      const s=document.querySelector('#tStraks [data-setlist]').getBoundingClientRect();return {first:ts[0]?.dataset.w,set:Math.round(s.bottom),fold:innerHeight-(innerWidth<701?70:0)}`);
+    check(g.first === 'straks' && g.set < g.fold, `gig day: at ${w} Straks leads and its Setlijst is in view`, g);
+  }
+  await B.size(1280, 900);
+  sql(`UPDATE events SET day='${DAY(2)}', start='21:30' WHERE id=${gig.id}`);
 
   // ---- aanhang: Optredens, Kom je?, never lyrics ----
   const cur = (await call(B, 'GET', `/api/b/de-wolven/scene/events/${gig.id}`)).j?.event;

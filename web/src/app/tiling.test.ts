@@ -162,8 +162,8 @@ test('what is yours comes first: Nu, then your tiles, then the rest; nothing qui
   for (const id of ['takes', 'quick']) assert.ok(at(id).r > at('loop').r, `${id} above the line: ${describe(d).join(' | ')}`);
   // An invaller: Begin hier, her leerlijst and her next step; quiet tiles and Snel never above the line.
   const inv: TileIn[] = [
-    { id: 'begin', u: 2, b: 1, d: 99, mine: true, r: 1, fill: 'rows', n: { rows: 3 } },
-    { id: 'learn', u: 2, b: 1, d: 6, mine: true, r: 2, fill: 'checks' },
+    { id: 'begin', u: 2, b: 1, d: 99, mine: true, r: 2, fill: 'rows', n: { rows: 3 } },
+    { id: 'learn', u: 2, b: 1, d: 6, mine: true, r: 3, fill: 'checks' },
     { id: 'straks', u: 2, b: 2, d: 2, px: 150 },
     { id: 'loop', u: 3, b: 4, d: 99, mine: true, fill: 'track' },
     { id: 'takes', u: 4, b: 4, d: 99 },
@@ -172,9 +172,11 @@ test('what is yours comes first: Nu, then your tiles, then the rest; nothing qui
   assert.deepEqual(layout(inv, 'phone').map(p => p.id).slice(0, 3), ['begin', 'learn', 'loop']);
   const di = layout(inv, 'desk'), li = di.find(p => p.id === 'loop')!;
   for (const id of ['takes', 'quick']) assert.ok(di.find(p => p.id === id)!.r > li.r, `${id} above the line: ${describe(di).join(' | ')}`);
-  // Nu still leads, also above what is yours; a newcomer's week (the composer's rank 1) above the rest of yours.
+  // Nu still leads, also above what is yours; a newcomer's week (the composer's rank 2) above the rest of yours;
+  // an appointment under way (rank 0) above everything, Nu included.
   assert.equal(order([...lid, { id: 'gigs', u: 1, b: 1, d: 1 }])[0].id, 'gigs');
-  const kees = order([{ id: 'decide', u: 2, b: 2, d: 99, mine: true, r: 2 }, { id: 'loop', u: 4, b: 4, d: 99, mine: true, r: 1, fill: 'track' }, { id: 'begin', u: 2, b: 1, d: 99, mine: true, r: 1 }]);
+  assert.equal(order([{ id: 'learn', u: 1, b: 1, d: 0, mine: true, r: 1 }, { id: 'decide', u: 2, b: 2, d: 99, mine: true, r: 3 }, { id: 'straks', u: 1, b: 2, d: 0, mine: true, r: 0 }])[0].id, 'straks');
+  const kees = order([{ id: 'decide', u: 2, b: 2, d: 99, mine: true, r: 3 }, { id: 'loop', u: 4, b: 4, d: 99, mine: true, r: 2, fill: 'track' }, { id: 'begin', u: 2, b: 1, d: 99, mine: true, r: 2 }]);
   assert.deepEqual(kees.map(w => w.id), ['begin', 'loop', 'decide']);
   // Before a line that waits, the stack takes one more tile when that leaves at most one empty row.
   assert.ok(at('chat').c > 1 && at('chat').r < at('loop').r, `chat beside the master: ${describe(d).join(' | ')}`);

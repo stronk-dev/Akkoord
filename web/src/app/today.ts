@@ -57,7 +57,7 @@ export interface Widget { id: string; u: Urgency; b: number; d: number; mine?: b
 interface Chat { slug: string; band: string; title: string; by?: string; line?: string; unread: number; href: string; aanhang?: boolean }
 
 /** The tab band's Leerlijst while songs on it are open (start.go startLearn). */
-export interface Learn { slug: string; day?: string; place?: string; total: number; done: number; own?: number; items: { song: number; title: string; done: boolean; reference?: number }[] }
+export interface Learn { slug: string; day?: string; place?: string; total: number; done: number; own?: number; items: { song: number; title: string; done: boolean; reference?: number }[]; spoor?: string }
 
 let render = 0;
 const date = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -122,6 +122,8 @@ export function learnTile(l: Learn, when: (day: string) => string = dayText): Ti
     lines: [[`${l.done} van ${l.total} afgevinkt`, l.place, own ? (own === 1 ? 'ook 1 eigen oefening' : `ook ${own} eigen oefeningen`) : ''].filter(Boolean).join(' · '),
       open.slice(0, max).map(it => it.title).join(', ') + (open.length > max ? ` en nog ${open.length - max}` : '')],
     href: '/oefenen?lijst=1#prLearnG',
+    // An invaller's Oefenen station is this list: while it is her step, this tile stands in for the Spoor (UX §4ao).
+    ...(l.spoor ? { kicker: `Jouw stap op het Spoor: ${l.spoor}`, attrs: `data-spoor="${esc(l.spoor.toLowerCase())}"` } : {}),
   };
 }
 
@@ -211,7 +213,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
   const badge = UWORD[w.u] || undefined, d = w.data ?? {};
   // Muziek maken (spoor.ts): one tile, the other bands behind its band switcher.
   if (w.id === 'loop') return spoor(d as Loop, { badge, attrs });
-  const T = (t: Tile) => tile({ ...t, wide: false, accent: false, badge, attrs });
+  const T = (t: Tile) => tile({ ...t, wide: false, accent: false, badge, attrs: [attrs, t.attrs].filter(Boolean).join(' ') });
   const L = (id: string, title: string, groups: { name?: string; decide?: boolean; rows: Todo[] }[]) =>
     list(id, title + (badge ? ' · ' + badge : ''), groups.map(g => ({ name: g.name, rows: g.rows.map(todoRow) })), 5, attrs, 'tile');
   switch (w.id) {

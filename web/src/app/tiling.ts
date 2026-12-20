@@ -19,7 +19,7 @@ export interface TileIn {
   d: number;
   /** It holds something only you can do: above every tile that does not, after Nu (UX §4af). */
   mine?: boolean;
-  /** The composer's rank (0 Nu, 1 a newcomer's week, 2 yours, 3 the rest); else from u and mine. */
+  /** The composer's rank (0 an appointment under way, 1 Nu, 2 a newcomer's week, 3 yours, 4 the rest); else from u and mine. */
   r?: number;
   fill?: Fill;
   /** A progress bar under faces (Volgend optreden). */
@@ -40,7 +40,7 @@ const UW: Record<Urgency, number> = { 1: 8, 2: 4, 3: 2, 4: 1 };
 export const weight = (w: TileIn) => UW[w.u] * (1.4 - 0.1 * w.b);
 
 /** Nu, then what is yours, then the rest (§4af, *What waits for you comes first*). */
-export const rank = (w: TileIn) => w.r ?? (w.u === 1 ? 0 : w.mine ? 2 : 3);
+export const rank = (w: TileIn) => w.r ?? (w.u === 1 ? 1 : w.mine ? 3 : 4);
 /** Composer order (§4af): rank, band, base, nearest date, then the given order. */
 export function order(ws: TileIn[]): TileIn[] {
   return ws.map((w, i) => ({ w, i })).sort((a, b) => rank(a.w) - rank(b.w) || a.w.u - b.w.u || a.w.b - b.w.b || a.w.d - b.w.d || a.i - b.i).map(x => x.w);

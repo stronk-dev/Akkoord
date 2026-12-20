@@ -54,6 +54,8 @@ export interface Tile {
   accent?: boolean;
   /** The foot of the tile: a quiet link. */
   more?: { href: string; label: string };
+  /** A short line above the question (a station of the Spoor this tile stands in for). */
+  kicker?: string;
   /** The urgency in words after the question (UX §4ag: never by colour alone). */
   badge?: string;
   /** A second face (start page motion): plain text, shown now and then instead of the first. */
@@ -65,7 +67,7 @@ export interface Tile {
 export function tile(t: Tile): string {
   if (!t.value && !t.lines?.length && !t.extra) return '';
   const cls = `tile${t.wide ? ' wide' : ''}${t.accent ? ' accent' : ''}${t.back ? ' tflip' : ''}`;
-  const head = `<span class="tq">${esc(t.title)}${t.badge ? `<span class="tu"> · ${esc(t.badge)}</span>` : ''}</span>${t.value ? `<b class="tv">${esc(t.value)}</b>` : ''}
+  const head = `${t.kicker ? `<span class="tkick">${esc(t.kicker)}</span>` : ''}<span class="tq">${esc(t.title)}${t.badge ? `<span class="tu"> · ${esc(t.badge)}</span>` : ''}</span>${t.value ? `<b class="tv">${esc(t.value)}</b>` : ''}
     ${(t.lines ?? []).map(l => `<span class="tl">${esc(l)}</span>`).join('')}`;
   // The second face turns over the head only, so the tile's rows and buttons stay in reach.
   const body = head + (t.back ? `<span class="tback" aria-hidden="true"><span class="tq">${esc(t.back.q)}</span><b class="tv">${esc(t.back.v)}</b></span>` : '');
@@ -142,6 +144,7 @@ const CSS = `
 .tile .tmain{display:grid;gap:4px;color:var(--ink);text-decoration:none;position:relative;min-width:0}
 .tile a.tmain:hover .tq,.tile a.tmain:focus-visible .tq{color:var(--accent-text)}
 .tile .tq{font-size:13px;font-weight:700;color:var(--mut)}
+.tile .tkick{display:block;font-size:12px;font-weight:700;color:var(--accent-text);text-transform:uppercase;letter-spacing:.04em}
 .tile .tv{font:800 26px/1.15 Archivo,Inter,sans-serif;color:var(--ink);overflow-wrap:anywhere}
 .tile.accent{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
 .tile.accent .tv{color:var(--accent-text)}

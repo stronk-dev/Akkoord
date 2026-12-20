@@ -131,6 +131,9 @@ type startLearn struct {
 	Done  int              `json:"done"`
 	Own   int              `json:"own,omitempty"`
 	Items []startLearnItem `json:"items"`
+	// Spoor: the Spoor's step this list is (an invaller's Oefenen station),
+	// when the leerlijst stands in for the Spoor's tile.
+	Spoor string `json:"spoor,omitempty"`
 }
 type startLearnItem struct {
 	Song      int64  `json:"song"`
