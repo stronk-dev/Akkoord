@@ -1061,11 +1061,7 @@ func (s *Store) RestStateOf(ctx context.Context, m Member) (RestState, error) {
 	}
 	st.Mine = slices.Contains(ids, m.ID)
 	st.CanVote = slices.Contains(eligible, m.ID) && !st.Blocked
-	if ps, err := s.OwnedPleinen(ctx, ws); err == nil {
-		for _, p := range ps {
-			st.Pleinen = append(st.Pleinen, PleinRef{ID: p.ID, Title: p.Title})
-		}
-	}
+
 	return st, nil
 }
 

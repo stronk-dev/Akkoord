@@ -81,14 +81,14 @@ import * as V from '../music/viewport.ts';
 import { markTake } from './bandpage.ts';
 import { releaseDialog, releaseOptions } from './releases.ts';
 import { verb } from './touch.ts';
-import { layout as growthLayout, growthSvg, legendSvg, legendOf, ratingLevel, songColour, songInk } from './growth.ts';
+import { parseQuery, layout as growthLayout, growthSvg, legendSvg, legendOf, ratingLevel, songColour, songInk } from './growth.ts';
 import { strookLayout, strookHtml, STROOK_CSS, type Strook, type StrookSeg, type StrookLane } from './strook.ts';
 import { parseSong, arranged } from '../song/parse.ts';
 import { originOf, ORIGIN_NL, originPicker, kindOfOrigin, ORIGIN_KINDS, type Origin } from './tracks.ts';
 import { openKnip, KNIP_CSS } from './knip.ts';
 import { openSource } from './follow.ts';
 import { closeInspector, menu, modal } from './core.ts';
-import type { Overview, OvTake, OvLoose, OvWhole } from './recsongs.ts';
+import type { Overview, OverviewRequest, OvTake, OvLoose, OvWhole } from './recsongs.ts';
 import { choose } from './choose.ts';
 import { openThread } from './overleg.ts';
 
@@ -112,7 +112,7 @@ export interface Rec {
   probed?: boolean; proxy?: string; peak_rate?: number; meta?: { format?: string; codec?: string; rate?: number; channels?: number; bitrate?: number }; jobs?: Job[];
   // Takes and keepers: a take is a published chapter of another recording (which it never names);
   // published/disk come with one opened recording: its chapters' takes and what deleting it frees.
-  take?: boolean; kept?: boolean; archived?: boolean; published?: ChapterPub[]; disk?: number;
+  sample?: boolean; take?: boolean; kept?: boolean; archived?: boolean; published?: ChapterPub[]; disk?: number;
   // for the editor's links: the visible takes of a source, a take's source (its uploader only)
   editions?: { id: number; name: string }[]; source?: { id: number; name: string } | null;
   gain?: number; norm?: boolean; peak_ref?: number | null; // levels (the editor's Niveau)
@@ -905,9 +905,21 @@ function libChanged() {
   if (active()) libT = window.setTimeout(() => { libStale = false; void reloadLibrary(true) }, 300);
 }
 // ---------- Opnames → Liedjes (recsongs.ts): the data: Hele opnames, Jams en losse stukken, the songs ----------
-/** Every song with takes the member can hear (newest first), and what has no song yet. */
-async function overview(): Promise<Overview> {
-  const [l] = await Promise.all([listCached(), loadJudge()]);
+/** Keep page rows separate from listCached: a page never stands for the entire band. */
+let overviewRows: Rec[] = [];
+async function overview(req: OverviewRequest): Promise<Overview | null> {
+  let l: Rec[], counts: Overview['counts'], failures: number[] = [];
+  if (full()) {
+    const { text, year, month } = parseQuery(req.q);
+    const p = new URLSearchParams({ overview: req.scope, limit: String(req.limit), offset: String(req.offset), q: text });
+    if (year) p.set('year', String(year));
+    if (month) p.set('month', String(month));
+    const r = await api<{ records: Rec[]; failed?: number[]; counts: NonNullable<Overview['counts']> }>('GET', '/api/recordings?' + p);
+    if (!r.ok) return null;
+    l = r.j.records; counts = r.j.counts; failures = r.j.failed ?? [];
+  } else l = await listCached(); // Aanhang sees a separate shared list.
+  if (!req.current()) return null;
+  overviewRows = l;
   const by = new Map<number, OvTake[]>(), loose: OvLoose[] = [], wholes: OvWhole[] = [];
   const me = app.me?.id ?? 0;
   for (const r of l) {
@@ -915,8 +927,10 @@ async function overview(): Promise<Overview> {
     const origin = originOf(r);
     // An evening's whole recording (J69): the source of its takes, to cut it or fix a cut. Its uploader and helpers edit it.
     if (!r.take && !isLoose(r) && !r.song && full()) {
-      wholes.push({ id: r.id, name: r.name, day: r.day, by: r.uploaded_by, duration: r.duration, pieces: r.chapters?.length ?? 0,
-        edit: isMine(r) || (r.helpers ?? []).includes(me), mine: isMine(r), event: r.event || undefined, shared: r.visibility === 'band', unread: r.unread });
+      const edit = isMine(r) || (r.helpers ?? []).includes(me);
+      const failed = edit && failures.includes(r.id);
+      wholes.push({ id: r.id, night: nightOf(r), failed, sample: r.sample, name: r.name, day: r.day, by: r.uploaded_by, duration: r.duration, pieces: r.chapters?.length ?? 0,
+        edit, mine: isMine(r), event: r.event || undefined, shared: r.visibility === 'band', unread: r.unread });
       continue;
     }
     const song = r.take ? takeSong(r) : isLoose(r) && origin ? r.song ?? 0 : 0;
@@ -940,11 +954,25 @@ async function overview(): Promise<Overview> {
   // Aanhang sees no songs (only the takes the band marked for them): those takes, newest first.
   const shared = tier() === 'aanhang' ? l.filter(r => r.take && r.state !== 'uploading').sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id)
     .map(r => ({ id: r.id, title: nameOf(r).title || r.song_title || r.name || 'Take', day: r.day })) : undefined;
-  return { songs: out, loose, wholes, lid: tier() === 'lid', total: l.length, shared };
+  return { songs: out, loose, wholes, lid: tier() === 'lid', total: counts ? counts.songs + counts.whole + counts.loose : l.length, counts, scope: req.scope, shared };
+}
+async function renameJam(id: number) {
+  const path = `/api/recordings/${id}/recut`;
+  const r = await api<{ rev: number; chapter: { title: string; song?: number } }>('GET', path, undefined, true);
+  if (!r.ok || r.j.chapter.song) {
+    toast(r.status === 403 ? 'Alleen wie de avond opnam kan de naam wijzigen.' : 'Deze knip is niet meer beschikbaar.');
+    return;
+  }
+  const title = await modal({ title: 'Naam wijzigen', field: { label: 'Naam van dit stuk', value: r.j.chapter.title }, ok: 'Bewaren' });
+  if (typeof title !== 'string' || !title.trim() || title.trim() === r.j.chapter.title) return;
+  if (Array.from(title.trim()).length > 120) { toast('Kies een naam van maximaal 120 tekens.'); return }
+  const saved = await api('POST', path, { rev: r.j.rev, title: title.trim() });
+  if (!saved.ok) { toast(saved.status === 409 ? 'De opname is gewijzigd. Controleer de knip in de editor.' : 'De naam bewaren is niet gelukt.'); return }
+  libChanged(); toast('Naam bewaard.');
 }
 /** Jams en losse stukken → Bij een liedje (optional): pick the song; a loose recording moves (its uploader), a take through its source's uploader. */
 async function toSong(id: number) {
-  const r = list.find(x => x.id === id);
+  const r = overviewRows.find(x => x.id === id);
   if (!r) return;
   const pick = await choose('Bij welk liedje hoort dit?', songs.map(s => ({ id: s.id, name: s.title || 'Naamloos', detail: STATUS_NL[s.status ?? ''] })));
   if (!pick || !pick.id) return;
@@ -967,7 +995,7 @@ async function toSong(id: number) {
  * status Suggestie, the recording under it, and a proposal in Overleg so the band can vote. Lids only.
  */
 async function proposeIdea(id: number) {
-  const r = list.find(x => x.id === id);
+  const r = overviewRows.find(x => x.id === id);
   if (!r || r.take) return;
   const title = await modal({ title: 'Voorstellen als nieuw liedje', icon: 'bulb', note: '<p>Het idee wordt een suggestie: de band stemt in Overleg. De opname gaat mee, bij het nieuwe liedje.</p>', field: { label: 'Titel', value: r.name || '' }, ok: 'Voorstellen' });
   if (typeof title !== 'string' || !title.trim()) return;
@@ -1498,7 +1526,7 @@ async function playIds(ids: number[], start: number, at = 0) {
     if (at > 0) { const d = P.duration(); if (d > 0) P.seek(at * d); if (!P.isPlaying()) P.toggle() } else P.toggle();
     drawMain(); return;
   }
-  let all = await listCached();
+  let all = ids.length === 1 && overviewRows.some(r => r.id === ids[0]) ? overviewRows : await listCached();
   if (ids.some(id => !all.some(r => r.id === id))) { listAt = 0; all = await listCached() }
   const recs = ids.map(id => all.find(r => r.id === id)).filter((r): r is Rec => !!r && playable(r));
   if (!recs.length) { toast('Niets om af te spelen.'); return }
@@ -2374,6 +2402,7 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
   el.innerHTML = `<h3>${icon('wave')} Opnames</h3>
     ${wholeRows.join('')}${rows.join('')}${rest.map(r => `<a class="rday${r.unread ? ' new' : ''}" href="/opnames/${r.id}"><b>${nameHtml(nameOf(r), 'span')}${r.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</b><span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', r.take ? 'take' : nrsLabel(r), r.visibility === 'private' ? 'eigen ronde' : r.state === 'draft' ? 'concept' : '', r.state === 'uploading' ? 'onderbroken' : '', r.unread ? `gedeeld door ${r.uploaded_by}` : ''].filter(Boolean).join(' · '))}</span></a>`).join('')}
     ${event ? '' : `<a class="rday add" href="/opnames?dag=${day}" data-tip="Toevoegen in Opnames, met deze dag al ingevuld">${icon('upload')} Toevoegen</a>`}`;
+  return new Set(l.flatMap(r => r.take && r.song ? [r.song] : []));
 }
 
 /**
@@ -2541,7 +2570,7 @@ export async function listenSongs(songIds: number[], transpositions: number[] = 
 
 const pubCache = new Map<string, Map<string, number>>();
 /** Overview peaks per recording revision, for the Bronnen mini waveforms (null: none). */
-const waves = new Map<string, { peaks: number[]; duration: number } | null | 'loading'>();
+const waves = new Map<string, { peaks: number[]; duration: number } | null | symbol>();
 /** Per source (not a take) among recs: its chapters that live on as a take the band hears (published or changed,
  * not withdrawn), so a song's recordings show such a chapter once, as its take. The list leaves the publication
  * out (it is worked out per recording), so this asks for the few sources involved, cached per revision. */
@@ -2704,17 +2733,18 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   // The mini waveform per take (U56): the recording's overview peaks over the chapter, the song's sections behind it.
   const waveHtml = (h: Hit) => {
     const w = waves.get(`${h.r.id}:${h.r.rev}`);
-    if (!w || w === 'loading') return '';
+    if (!w || typeof w === 'symbol') return '';
     const len = h.c.end - h.c.start, bars = waveBars(w.peaks, w.duration, h.c.start, h.c.end, 64);
     if (!bars.length) return '';
     const bands = panel?.bands('take:' + key(h), len) ?? [];
-    return `${bands.length ? `<span class="sw-bands">${bands.map((b, i) => `<i class="${i % 2 ? 'odd' : ''}${b.timed ? '' : ' est'}" style="left:${(100 * b.start / len).toFixed(2)}%;width:${(100 * (b.end - b.start) / len).toFixed(2)}%" title="${esc(b.name)}"><em>${esc(b.name)}</em></i>`).join('')}</span>` : ''}<svg viewBox="0 0 64 20" preserveAspectRatio="none">${bars.map((a, i) => `<rect x="${i + 0.15}" y="${(10 - a * 9.5).toFixed(2)}" width="0.7" height="${Math.max(0.6, a * 19).toFixed(2)}"/>`).join('')}</svg>`;
+    return `${bands.length ? `<span class="sw-bands">${bands.map((b, i) => `<i class="${i % 2 ? 'odd' : ''}${b.timed ? '' : ' est'}" style="left:${(100 * b.start / len).toFixed(2)}%;width:${(100 * (b.end - b.start) / len).toFixed(2)}%" title="${esc(b.name)}"><em>${esc(b.name)}</em></i>`).join('')}</span>` : ''}<svg viewBox="0 0 64 20" preserveAspectRatio="none">${bars.map((a, i) => `<rect x="${i + 0.15}" y="${(10 - a * 9.5).toFixed(2)}" width="0.7" height="${Math.max(0.6, a * 19).toFixed(2)}"/>`).join('')}</svg><i class="sw-head" hidden></i>`;
   };
   const fillWaves = () => {
     for (const h of hits.slice(0, 12)) {
       const k = `${h.r.id}:${h.r.rev}`;
       if (waves.has(k)) continue;
-      waves.set(k, 'loading');
+      const request = Symbol();
+      waves.set(k, request);
       // The stored overview, else the server's coarsest level (a take made on the server has only that).
       void api<Rec>('GET', `/api/recordings/${h.r.id}`, undefined, true).then(async g => {
         let w = g.ok && g.j.peaks?.length && g.j.duration > 0 ? { peaks: g.j.peaks, duration: g.j.duration } : null;
@@ -2722,6 +2752,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
           const c = await coarse(h.r.id);
           if (c?.amp.length) w = { peaks: Array.from(c.amp, a => [-a * 128, a * 128]).flat(), duration: c.amp.length * c.step };
         }
+        if (waves.get(k) !== request) return;
         waves.set(k, w);
         for (const x of hits) if (`${x.r.id}:${x.r.rev}` === k) {
           for (const slot of box.querySelectorAll<HTMLElement>('.sr-wave[data-wk]')) if (slot.dataset.wk === key(x)) slot.innerHTML = waveHtml(x);
@@ -2768,8 +2799,24 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     P.setUntil(loop ? null : h.c.end);
     P.play();
   };
-  P.onPlayer(e => { if (e === 'state' && box.isConnected) draw() });
+  P.onPlayer(e => {
+    if (!box.isConnected) return;
+    if (e === 'state') draw();
+    if (e === 'tick' || e === 'state') {
+      const current = P.playing()?.id, pos = P.pos();
+      for (const mark of box.querySelectorAll<HTMLElement>('.sr-wave .sw-head')) {
+        const h = hits[at(mark.parentElement!.dataset.wk!)];
+        const shown = h && current === h.r.id && pos >= h.c.start && pos < h.c.end;
+        mark.hidden = !shown;
+        if (shown) mark.style.left = `${100 * (pos - h.c.start) / (h.c.end - h.c.start)}%`;
+      }
+    }
+  });
   const clean = new AbortController();
+  window.addEventListener('takepeaks', e => {
+    if (!box.isConnected) { clean.abort(); return }
+    if (hits.some(h => h.r.id === (e as CustomEvent<number>).detail)) fillWaves();
+  }, { signal: clean.signal });
   window.addEventListener('judgechange', () => {
     if (!box.isConnected) { clean.abort(); return }
     draw();
@@ -2978,7 +3025,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   await refresh();
   if (!current())return;
   // The library: drawn once (and again for another member), fetched again when something changed.
-  if (libFor !== owner()) { libFor = owner(); drawLibrary(); libStale = true }
+  if (libFor !== owner()) { libFor = owner(); overviewRows = []; drawLibrary(true); libStale = true }
   if (libStale) { libStale = false; void reloadLibrary(true) }
   syncLibraryUrl(); libraryTabFromUrl();
   albumKey = '';
@@ -3286,7 +3333,8 @@ h2 .rbadge{font-size:12px}
 @container (min-width:560px){.sRecs li.sr-t{grid-template-columns:30px minmax(0,1fr) 44px auto;grid-template-areas:"p w t a" "p i t a" "p v v v"}}
 .sRecs li.sr-t{grid-template-areas:"p w w t" "p i a a" "p v v v"}
 .sRecs .sr-wave{grid-area:v;position:relative;display:block;height:36px;margin-top:4px}.sRecs .sr-wave:empty{display:none}
-.sRecs .sr-wave svg{position:absolute;inset:1px 0 13px;width:100%;height:calc(100% - 14px);fill:var(--mut);opacity:.85}
+.sRecs .sr-wave svg{position:absolute;inset:1px 0 13px;width:100%;height:calc(100% - 14px);fill:var(--mut)}
+.sRecs .sw-head{position:absolute;top:0;bottom:12px;width:3px;background:var(--ink);box-shadow:0 0 0 2px var(--card);pointer-events:none}
 .sRecs li.sr-t.isref .sr-wave svg{fill:light-dark(#1c6fc2,#74b5ff)}
 .sRecs .sw-bands{position:absolute;inset:0;display:block}
 .sRecs .sw-bands i{position:absolute;top:0;bottom:0;display:block;background:color-mix(in srgb,var(--line) 45%,transparent);border-left:1px solid var(--line);overflow:hidden}
@@ -3435,6 +3483,7 @@ export function initRecordings() {
     overview,
     openSong: (id, take) => { nav(`/opnames/liedje/${id}${take ? `?take=${encodeURIComponent(take)}` : ''}`) },
     currentSong: () => songCur,
+    renameJam: id => { void renameJam(id) },
     toSong: id => { void toSong(id) },
     propose: id => { void proposeIdea(id) },
   });
@@ -3598,6 +3647,9 @@ export function initRecordings() {
       if (cur?.id === j.recording && active()) drawJobs();
       if (j.kind === 'peaks' && j.state === 'done') {
         forgetPeaks(j.recording);
+        // The take panel can open before the just-published audio has a waveform.
+        for (const [k, w] of waves) if ((!w || typeof w === 'symbol') && k.startsWith(`${j.recording}:`)) waves.delete(k);
+        window.dispatchEvent(new CustomEvent('takepeaks', { detail: j.recording }));
         if (P.playing()?.id === j.recording) void levelsOf(j.recording);
       }
       if (j.state === 'done' && j.kind === 'chapter' && cur?.id === j.recording) exportJobDone(j.chapter!);

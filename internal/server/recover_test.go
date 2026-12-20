@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,8 +40,10 @@ type redeemed struct {
 }
 
 func TestRecoverAdminCode(t *testing.T) {
-	opt, skip := skipClock()
-	ts, st := setupWith(t, opt)
+	issued := time.Now()
+	var offset atomic.Int64
+	skip := func(d time.Duration) { offset.Add(int64(d)) }
+	ts, st := setupWith(t, withNow(func() time.Time { return issued.Add(time.Duration(offset.Load())) }))
 	ctx := context.Background()
 	wolven, _ := st.CreateWorkspace(ctx, "De Wolven")
 	slug := slugOf(t, st, wolven)
@@ -82,6 +85,11 @@ func TestRecoverAdminCode(t *testing.T) {
 	}
 
 	// ---- run 1: the thief cannot stop it; Bram's password can ----
+	// The old session's proof and the code may have the same second.
+	// Only a proof made after issuance can stop the wait.
+	if _, err := st.DB.Exec(`UPDATE sessions SET auth_at=? WHERE account_id=?`, issued.Unix(), bramAcct); err != nil {
+		t.Fatal(err)
+	}
 	code := make()
 	if a := reclaimAlert(t, sanne, "recover_admin"); a == nil || !strings.Contains(a.Detail, "Bram") {
 		t.Fatalf("other admin not told: %+v", a)
@@ -93,7 +101,8 @@ func TestRecoverAdminCode(t *testing.T) {
 		t.Fatalf("old account notice %+v", old)
 	}
 	// The thief on the unlocked phone: no stop without a credential, no new credential meanwhile.
-	st.DB.Exec(`UPDATE sessions SET auth_at = auth_at - 3600 WHERE account_id = ?`, bramAcct)
+	want(t, bram.do("POST", "/api/account/recoveries/"+itoa(r1.Recovery.ID)+"/stop", nil, nil), 403)
+	st.DB.Exec(`UPDATE sessions SET auth_at = unixepoch() - 3600 WHERE account_id = ?`, bramAcct)
 	want(t, bram.do("POST", "/api/account/recoveries/"+itoa(r1.Recovery.ID)+"/stop", nil, nil), 403)
 	want(t, bram.do("PUT", "/api/account/password", map[string]string{"username": "dief", "password": "het wachtwoord van de dief"}, nil), 409)
 	want(t, bram.do("POST", "/api/passkeys/options", nil, nil), 404) // no passkeys on this test server; refused either way

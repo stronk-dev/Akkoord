@@ -221,9 +221,9 @@ Before this, a lockout without the phrase or a signed-in device was final. The b
 - **Refusals** (`POST /api/me/uitnodigingen`, in this order): the admin's *Nieuwe uitnodigingen* pause (423 `{paused: "invites", message}`), never let in (403 `{no_home}`), probation (403 `{reach: "probation", until, message}`: *Uitnodigen kan vanaf …*), frozen (403 `{reach: "frozen"}`), paused after an invitee's moderation action (403 `{invites_paused}`), allowlist mode without a lid or invaller seat in an allowed band (403 `{refused: "allowlist"}`), no slot (409 `{full}`). `GET /api/me/uitnodigingen` returns `{invites: {quota, free, open, invitees, invited_by, paused, probation, frozen, no_home}, server_paused}`; the pane shows one line instead of the button for each of these.
 - **Signing up** (`GET /api/invites/{code}` → `{musician, inviter, expires}`, `POST /api/join {token, name, instruments, region, age16}`, both under the public lookup limits). The page says who invites you, asks your name, optionally an instrument and a region (they go on the Muzikantkaart, which stays off) and *Ik ben 16 jaar of ouder* (§10.5a). One transaction uses the link, makes the account in **no band** with `let_in_at` (so the whole home: Vandaag, the card, the prikbord, the pleinen), `invited_by` the link's maker, the usual 14-day probation, the card, and a fresh session. A signed-in device gets 409 `{has_account}` and nothing changes: a musician invite never merges accounts or moves a member; signed out, *Ik heb al een account. Inloggen* opens the login card. The admin's *Aansluiten met een uitnodiging* pause holds it (423 `{paused: "join"}`; the link is not used up). A link stops working while its maker is deleted, frozen or paused.
 - **A second way in.** The new account lands on Vandaag, and K54's sheet *Kom je er ook in als je telefoon kwijt is?* (§6.3, `openSecondWay('join')`) asks how they will sign in again, so there is never a second account to merge later: a synced passkey first, then, when the server sends mail, an e-mail address, then the 12 words; a username and password stay in Ik → Account. *Later* closes it. Each of these signs the account in again with no band (`store.SignIn` opens a session without a band for an account that was ever let in, `HasHome`); any other account with no band left stays refused, as a removal by a lid intends.
-- **The chain.** `accounts.invited_by` (the band side stays `members.invited_by`). You see only your own: who you invited (*nog in proeftijd* or *binnen sinds …*) and one line *Jij bent binnengekomen via …*. The admin sees *als muzikant binnen via …* on an account in Beheer → Accounts and in `akkoord admin trust`; the whole tree is SC11.
-- **Pause after a moderation action.** When someone gets a moderation action (hide, freeze, band read-only after a report, or removal), the account that invited them as a musician stops inviting (`accounts.invites_paused_at`, mod log `invites_paused`) and gets the notice `invites_paused` (*Je uitnodigingen staan stil tot de beheerder heeft gekeken*), without the invitee's name or the reason; nothing else happens to that account. The admin resumes it with *Uitnodigingen hervatten* in Beheer → Accounts (`PUT /api/admin/accounts/{id}/trust {resume_invites: true}`, or `akkoord admin trust -account N -resume-invites`; notice `invites_resumed`).
-- Not here yet: a request without an invite (*Erbij vragen*, always to the admin, SC10), the probation rules of day 1 (SC09), the chain in Beheer (SC11).
+- **The chain.** `accounts.invited_by` (the band side stays `members.invited_by`). You see only your own: who you invited (*nog in proeftijd* or *binnen sinds …*) and one line *Jij bent binnengekomen via …*. The admin sees *als muzikant binnen via …* on an account in Beheer → Accounts and in `akkoord admin trust`; the complete tree is restricted to Beheer → Mensen → Keten (`GET /api/admin/invite-chain`). Band invitations identify the band at entry, and approved requests identify the approving admin where available. Each account shows its probation, own sanctions and branch total. Two or more in one branch mark it red.
+- **Managing a branch.** `PUT /api/admin/invite-chain/{id}` pauses or resumes one account’s musician invitations, changes its limit on open invitations, or freezes social posting by that account and its descendants still on probation. Existing freezes and deleted accounts are skipped. The admin confirms the exact list of accounts, which the server verifies again in the write transaction. A changed list or stale quota returns 409. Freezing also applies the usual inviter pause and band review rules. Lift a freeze per account in Beheer → Mensen → Accounts.
+- **Pause after a moderation action.** When someone gets a moderation action (hide, freeze, band read-only after a report, or removal), the account that invited them as a musician stops inviting (`accounts.invites_paused_at`, mod log `invites_paused`) and gets the notice `invites_paused` (*Je uitnodigingen staan stil tot de beheerder ze hervat*), without the invitee's name or the reason; nothing else happens to that account. The admin resumes it with *Uitnodigingen hervatten* in Beheer → Accounts (`PUT /api/admin/accounts/{id}/trust {resume_invites: true}`, or `akkoord admin trust -account N -resume-invites`; notice `invites_resumed`).
 
 **Starting a band.** Any approved member of any band, at any tier (lid, invaller, aanhang), may start a new band from the band menu; not while waiting for approval (`wacht`, 403 `{waiting}`). At most 3 per account per week (`workspaces.created_by_account` + `created_at`; the number is set in /beheer or `akkoord admin set -bands-per-week`, 429 `{limit}`). Enforced by `POST /api/bands`. The *Nieuwe bands* pause (423) and, in allowlist mode, membership of an allowed band (403 `{refused:"allowlist"}`) also apply; a band started this way in allowlist mode is itself allowed.
 
@@ -336,6 +336,10 @@ Band leader's decision, 16 Dec 2026: Akkoord stays a walled garden for signed-in
 - Gigs marked *Openbaar* here are also on the server's public agenda `/uitagenda` (§7.0.3), with the band page's region instead of the place.
 
 **The Muzikantkaart.** One per account (`musician_cards`), off by default, edited in Ik → Muzikantkaart (`/ik/muzikantkaart`, `web/src/app/muzikant.ts`): a name, instruments, region (the same list), genres, availability *typed by the person* (nothing from the planner), a short text, and the bands to show (default none; a band the account left disappears). Others see it only signed in, as lid or invaller (`GET /api/muzikanten`), in Bands zoeken → *Muzikanten* and anywhere that calls `musicianCard()`: initials on a colour, and never a band that was not ticked. Ik → Muzikantkaart previews the card as others see it while it is edited (U57). *Foto tonen* (`show_photo`, migration 0036, off by default) shows the member avatar of the first band shown on the card instead, through `GET /api/muzikanten/{id}/photo` (lid/invaller, not to someone who blocked the person, `private, max-age=300`); never an account-level picture. Designed 18 Dec 2026 (own recordings built as Zo klinkt het, below; the rest not built yet): a card can also hold the person's own recordings, releases and posts, be followed, and have an opt-in public page `/muzikant/{slug}` (§7.0.5); the person alone sees the follower total, nobody sees who.
+
+**Scene → Gids.** Muzikanten and Bands have independent list, board and map preferences per account. Both can filter by region. Musicians can be filtered by instrument and by an explicit `#invaller` in the availability text that the musician can add or remove in the card preview. The directory uses only visible card data. Neither the opt-in list nor a person's schedule is consulted (`10.11).
+
+The card editor offers instruments from the band profile (the selected instrument and usual roles) or an explicitly chosen account instrument. Adding one to the draft is optional. The same suggestions supply unchecked rows on the stand-in list alongside card instruments. Neither action changes the other list, enables matching or shares the card.
 
 **The page per musician** (U65, band leader's decisions 19 Dec 2026; migration `0121_musician_page`). `/scene/muzikanten/{id}` in Scene, for whoever may see the cards, never public: the card (from `GET /api/muzikanten/{id}`, the same card and the same rules as the list: on, not in memoriam, only ticked bands, the picture not to someone who blocked the holder), the bands on it, the open prikbord posts of those bands that the viewer may see (a person's own *Beschikbaar* stays anonymous, §10.9, so it never shows here), *Volgen*, *Melden*, and:
 - **Niveau per instrument** (`levels_json`, optional, empty by default): per instrument on the card one of four steps in words, *Aan het leren*, *Speelt mee*, *Speelt op podia*, *Ervaren* (stored as `leert|speelt|podium|ervaren`, never a number), and a line of its own (≤ 60, "tweede stem"). The list shows the step as dots beside the instrument, the page the words.
@@ -517,12 +521,14 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   The host can remove someone; a removed row stays, so they cannot sign up again (until T's
   person blocks). Every RSVP and jam suggestion calls `mayReach(from, host, "rsvp" |
   "jam-signup")`; `errProbation` turns a signup into one the host approves.
-- **Wie komt er.** Counts (going per category, waitlist) for everyone who sees the event;
-  names only of people who ticked *Laat mijn naam zien*, and only to the host and to fellow
-  attendees who show theirs. The host gets the whole list with status. The agenda tile follows
-  the same rule (U65): up to four faces (initials) of those names, to the same people; everyone
-  else sees the count. The tile also carries *Ik kom* (an RSVP as publiek, name hidden; a jam's
-  meespelen and the house rules stay on the event page) and, once going, *In je agenda*.
+- **Wie komt er.** Only a musician attending under their name or the host can see the names
+  of other confirmed musicians who share theirs. A fan profile sees no names, even on a
+  multi-profile account. Fans appear only as *Ook publiek*. The host has the full list and
+  status separately. *Zonder naam aanmelden* also hides the player in the shared line-up
+  and song suggestions. The Spelen row shows up to three visible names (past collaborators
+  first) and *en anderen* for any more. A quick *Ik kom* signs up as audience without a name.
+  Match instrument openings against the member's card, band line-up, roles and instrument.
+  Only return whether a place is available, never the number attending.
 - **Recurring jam.** A host editing a jam can include `monthly_count` (2–12 dates including
   this one) and both revisions. The host form and the new dates commit together. Migration
   `0147_event_series` groups independent planner events around a calendar rule. Monthly dates
@@ -1694,18 +1700,18 @@ live sync, cards) is Overleg's, with the rules below on top.
   as its id; pleinen made before stored the city name, which `regionKey`
   maps to the id on read and on edit; the title defaults to the short label,
   "Utrecht"), `genre`, `instrument`, `onderwerp`.
-- **Making one:** an admin seeds pleinen in /beheer → Pleinen (owner band:
-  any band, default the admin's); a lid proposes one (`POST
-  /api/pleinen/propose`, invaller/aanhang 403), an admin approves or rejects
-  it with a note the band sees. States: `voorgesteld`, `open`, `afgewezen`,
-  `gesloten` (read-only, archived). Each plein has an owner band and 1–3
-  moderators, lids or invallers of that band (`plein_moderators`; the owner
-  band's lids manage them). Server admins moderate everywhere.
-- **Editing (16 Dec):** `PUT /api/pleinen/{id} {title?, about?}` for the
-  owner band's lids (`Plein.Manager`, admins too): title and about only,
-  checked like creating (`pleinIn`). Who it is for, kind, region and state
-  stay admin-only (`PUT /api/admin/pleinen/{id}`, all six fields, fresh
-  sign-in). A pending proposal: the proposing band's lids change all of it
+- **Making one.** An admin picks the first moderator in Beheer. Any musician
+  past probation may propose a plein (`POST /api/pleinen/propose`), becoming
+  its first moderator on approval. The proposer sees the decision and note.
+  Migration 0149 moves existing moderators to their accounts. A forum has
+  one to five people in `forum_moderators`. Changing or resting a band
+  confers no authority on other members. Server admins moderate everywhere.
+  Only a member ID or the negative ID of a visible musician card appears
+  alongside a moderator's name. Account IDs stay on the server.
+- **Editing.** A moderator can change the title and description through
+  `PUT /api/pleinen/{id} {title?, about?}`. Audience, kind, region and state
+  stay admin-only (`PUT /api/admin/pleinen/{id}`, fresh sign-in).
+  Only the proposer can change all fields of a pending proposal
   through the same route; others get 404, and a decided one is closed.
   `Store.EditPlein` writes one `plein_log` line per save ("bijgewerkt:
   titel gewijzigd van “X” naar “Y”; omschrijving …"), renames the
@@ -1773,41 +1779,19 @@ live sync, cards) is Overleg's, with the rules below on top.
 - **Live:** a post, edit or hide pings every member who may read the pleinen
   (topic `talk`, path `/api/convs/{id}`); plein settings ping
   `/api/pleinen`.
-- **Without a moderator (U19, `store/pleinhandover.go`):** an open plein is
-  without a moderator while its owner band is gone (`weg`), resting
-  (`rust`, §10.2b) or otherwise read-only (`pauze`), or none of its
-  moderators is still a lid or invaller of that band (`vertrokken`: an
-  Overdracht, removal, another tier, a deleted account). Only moderators
-  still in the owner band are listed, and a member of a read-only band no
-  longer moderates. The state is derived on every read (`orphan`,
-  `orphan_why`), so everyone who sees the plein sees *Geen moderator* and
-  why, above the conversation and on its card. Posting goes on as usual
-  (band leader, 18 Dec 2026); the plein's own slow mode still applies. A sweep (right after
-  lineup changes, a removal, a tier or band status change, and every minute)
-  marks the start of a spell (`orphan_since`) and prompts once: the owner
-  band's lids (`plein` notice `orphan`: choose a moderator or hand it over)
-  and each admin through their oldest membership (`admin`: assign a band or
-  close it). These notices are listed only while the plein is still without
-  a moderator. They and the offer below also go out as Web Push under
-  "requests" (§10.8), carrying only a name, the plein's name and the path;
-  `assigned` stays in the bell. Ways out:
-  - the owner band's lids name a moderator (Moderatoren);
-  - **Overdragen**: a moderator or a lid of the owner band, also while the
-    band rests (`restGate`), offers the plein to someone who wrote in it as
-    themselves and is lid or invaller of another band that is not read-only
-    (`GET`/`POST /api/pleinen/{id}/handover`, one pending offer, 0
-    withdraws). The candidates are only what the plein already shows
-    ("Naam · Band"). They get a notice (`offer`) and accept or decline in the
-    plein (`POST …/handover/answer {accept}`); accepting makes their band the
-    owner and them its one moderator;
-  - an admin assigns another band in /beheer → Pleinen → *Toewijzen*
-    (`PUT /api/admin/pleinen/{id}/owner {band}`; its longest-standing lid
-    moderates, its lids get an `assigned` notice, audit `plein-assign`), or
-    closes the plein;
-  - the band wakes, and its moderators count again.
-  Rusten (§10.2b) lists the open pleinen the band runs (`GET /api/rust`
-  `pleinen`) and suggests handing them over before resting. Every step is in
-  the plein's log. Migration 0107.
+- **Without a moderator** (`store/pleinhandover.go`). When the last
+  moderator loses musician access, admins receive a notice once. A plein
+  stays open to musicians. An admin may close it or appoint a musician
+  (`PUT /api/admin/pleinen/{id}/owner {moderator}`). The Café remains under
+  server administration. Moderators can select people from the current
+  roster, their own band and people who have posted in their own name.
+- **Overdragen.** A moderator can offer an open plein to another participant
+  through `GET` and `POST /api/pleinen/{id}/handover`. Only visible personal
+  contributions count. A band post cannot identify a candidate. The person
+  receives a notice in their account bell and accepts or declines through
+  `POST …/handover/answer {accept}`. Acceptance replaces the roster and
+  records the change in the moderation log. Setting a new roster cancels
+  outstanding offers.
 
 Go `TestPleinen`, `TestPleinEdit`, `TestPleinQuietHours`, `TestOneRegionList`,
 `TestPleinHandover`; e2e `pleinen.mjs`.
@@ -2376,12 +2360,20 @@ list, `store.PrikInstruments`), region (the one region list,
 | | read | band post | person post | react / Interesse | saved search |
 |---|---|---|---|---|---|
 | tier | lid, invaller | lid | lid, invaller | lid, invaller | lid, invaller |
-| probation | yes | no | no | no | no |
+| probation | yes | Gezocht for eligible bands | Beschikbaar | one link-free response per Gezocht, no outgoing Interesse | yes |
 | frozen | yes | no | no | no | search yes |
-| band ≥ 14 days | | needed | | | |
+| band ≥ 14 days | | except Gezocht for approved bands or bands with an established full member | | | |
 | Muzikantkaart on | | | needed | | |
 
-Aanhang and wacht never reach the prikbord (tier gate default). Limits: 3
+The first block in Scene → Voor jou helps new musicians with or without a band
+set up their card, post availability, switch on private stand-in matching and
+introduce themselves. The account remembers dismissal or completion. During
+probation, the board checks links on creation, edits and responses. Withdrawing
+a response cannot be used to send a second one. An approved band is one that
+used a start code from an accepted band request. Administrators and full
+members whose probation was lifted count as established.
+
+Limits: 3
 open Gezocht per band, one open post per kind per person, 5 posts, 10
 reactions and 10 Interesse a day.
 
@@ -2529,7 +2521,7 @@ instruments suggest rows, *Ander instrument toevoegen* adds one), the region
 from the one list (stored on the Muzikantkaart, which may stay off), *Ook
 last-minute (binnen 48 uur)*, and with more than one band "Je reageert als"
 (the hat member answers and is named). All off by default
-(`invaller_optin`, `invaller_instruments`). Probation and frozen
+(`invaller_optin`, `invaller_instruments`). Frozen
 accounts cannot switch it on (403 with the reason, shown in the section) and
 are never asked, even if they were on the list before.
 
@@ -2552,7 +2544,7 @@ included, learns whether they were.
 
 - on the list for that instrument, in that region (last-minute: only those
   who ticked it);
-- not a member of the asking band (any tier), not on probation or frozen;
+- not a member of the asking band (any tier), not frozen;
 - no band block either way, no person block with any account of the band;
 - **free that day part across all their bands** (`FreeOn`): the planner's
   automatic answer (an optie or bevestigd event in any band where they are
@@ -3008,10 +3000,7 @@ refuses every non-GET except `restGate` (wake, directory). Waking needs two
 *former lids* (lids at rest time, or oud-leden who left as lid), or one when
 the band had only one. Waking restores the snapshotted tiers, gives a waking
 oud-lid their old tier back, posts "De band is wakker!" in the first band
-channel and clears the rest state. An admin `SetBandStatus` also clears it. A plein the band runs has
-no moderator while it rests (§10.4 *Without a moderator*): Rusten names
-those pleinen so the lids can hand them over first, and they may still do
-so while resting.
+channel and clears the rest state. An admin `SetBandStatus` also clears it. Forum moderation belongs to people and continues during rest (`10.4).
 
 **Export.** One band export (16 Dec: the two merged): `GET /api/export` is
 an alias of `GET /api/band/export` (§ "Band → Exporteren"; `export.go`,

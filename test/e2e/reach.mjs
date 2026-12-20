@@ -461,14 +461,13 @@ async function fixture() {
   await park('Olaf');
   await resume('Noor');
   await resume('Finn');
-  const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: 'Utrecht', kind: 'onderwerp' });
+  const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: 'Utrecht', kind: 'onderwerp', moderator: +id('Finn') });
   const topic = await must(people.Noor, 'POST', `/api/pleinen/${pl.id}/topics`, { title: 'Snaren voor de bas', text: 'Welke snaren klinken warm?', region: 'utrecht' });
   // Restore only Jules's read mark before each width and route, since
   // opening the Café topic counts as read for this account everywhere.
   const cafe = (await must(people.Noor, 'GET', '/api/pleinen')).pleinen.find(p => p.kind === 'cafe');
   const cafePost = await must(people.Noor, 'POST', `/api/pleinen/${cafe.id}/topics`, { title: 'Samen naar een jamsessie?', text: 'Wie gaat er mee deze week?' });
   const cafeUnread = () => { sql(`DELETE FROM account_reads WHERE account_id=${jules} AND conversation_id=${cafePost.id}`) };
-  await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
   await must(people.Finn, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Wie heeft er zaterdag een PA te leen?' }); // something said in the plein (lid-plein)
   // What waits for Noor (the operator's moments): a founder's band request and a member's report.
   sql(`INSERT INTO band_requests(status_hash,name,band_name,region,instruments_json,note,age16_at,created_at,expires_at) VALUES(randomblob(16),'Robin','','utrecht','["basgitaar"]','Ik speel bas en zoek een groep in de buurt.',unixepoch(),unixepoch(),unixepoch()+14*86400)`);
@@ -495,11 +494,14 @@ async function fixture() {
   const zr = (await call(S, 'GET', `/api/songs/${demo.ids.lantaarn}`)).j;
   if (zr?.body) await must(S, 'PUT', `/api/songs/${demo.ids.lantaarn}`, { body: zr.body.replace(/^(Duration: .*)$/m, '$1\nLink: https://www.youtube.com/watch?v=AkkoordDemo'), base: zr.rev, kind: 'text', label: '' });
   await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
+  // Same jam, different visibility for the host and a fan.
+  await must(M, 'PUT', `/api/scene/events/${demo.jam}/rsvp`, { category: 'meespelen', instrument: 'gitaar', show_name: true, rules: true });
   // The Werf gig is public: on the poster page and on the uitagenda.
   await call(S, 'PUT', `/api/band/page/gigs/${demo.gig}`, { shared: true, public: true });
   await call(S, 'PUT', `/api/scene/events/${demo.gig}`, { visibility: 'public', kind: 'gig', region: 'utrecht', blurb: 'Live aan de kade. Twee sets met eigen werk en een paar traditionele liedjes.' });
-  // A bevestigd gig that is not Openbaar (J38, leider-plein-openbaar): the plein's Delen lists it off, with
-  // Openbaar maken. Its own date, far after the Werf gig, so no other journey's next gig changes.
+  // The announcement journeys open this confirmed, private gig by id in
+  // Agenda → Komend. The plein's Delen may only list the already public Werf
+  // gig. Keep this one later so other journeys still see the same next gig.
   const announcedGig = await must(S, 'POST', '/api/planner/events', { day: day(40), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'Het Paviljoen' });
   const slug = (await call(S, 'GET', '/api/band/page')).j?.page?.public?.slug || '';
   // A post for everyone, also without an account (U47): under Berichten on the public page.
@@ -574,6 +576,13 @@ async function fixture() {
   // A musician invite from Jules (Ik → Uitnodigen, SC08): the signed-out newcomer's link.
   let musician = '';
   try { musician = (await must(people.Jules, 'POST', '/api/me/uitnodigingen', { note: 'voor Femke, gitaar' })).path } catch (e) { console.log('note: no musician invite', e.message) }
+  // Femke is an established former band member. Day one starts with a
+  // separate musician invitation, leaving the signed-out journey's link open.
+  if (!ONLY.length || ONLY.includes('nob-day1')) {
+    const welcome = await must(people.Jules, 'POST', '/api/me/uitnodigingen', { note: 'voor Puck' });
+    await person('Puck', welcome.path);
+    await park('Puck');
+  }
   people.Leerling = await person('Leerling');
   await park('Bezoeker', 'Leerling', 'Jules');
   // Let live pushes settle.
@@ -630,7 +639,7 @@ try {
   check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
   const ctx = { ...fx, day, ids: fx.demo.ids };
   const journeys = JOURNEYS(ctx).filter(j => !ONLY.length || ONLY.includes(j.id));
-  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo', beheerzonderband: 'Olaf' };
+  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', muzikantnieuw: 'Puck', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo', beheerzonderband: 'Olaf' };
 
   if (EXPLORE) {
     const dump = {};

@@ -30,7 +30,7 @@ interface LearnItem { item?: number; song: number; title: string; key?: string; 
 interface LearnList { id: number; member: number; name: string; made_by?: string; event?: number; event_day?: string; event_place?: string; share: boolean; total: number; done?: number; items?: LearnItem[] }
 interface Agreement { id: number; version: number; body: string; by: string; at: number; accepted_at?: number; result: 'aangenomen' | 'open' | 'verworpen'; votes: { name: string; choice: 'ja' | 'nee' }[]; mine?: 'ja' | 'nee' }
 interface Agreements { current: Agreement | null; draft: Agreement | null; latest: number; lids: number; versions: Agreement[] }
-interface RestState { resting: boolean; since?: number; hidden: boolean; votes: string[]; need: number; mine: boolean; can_vote: boolean; blocked?: boolean; pleinen?: { id: number; title: string }[] }
+interface RestState { resting: boolean; since?: number; hidden: boolean; votes: string[]; need: number; mine: boolean; can_vote: boolean; blocked?: boolean }
 interface Chron { day: string; kind: string; text: string }
 
 const CHOICES: [Choice, string, string][] = [
@@ -358,19 +358,12 @@ export async function rustPane(box: HTMLElement) {
   const s = r.j, lid = may('beheer');
   const votes = s.votes.length ? `${s.votes.map(esc).join(', ')} (${s.votes.length} van ${s.need} nodig)` : `nog niemand (${s.need} nodig)`;
   // Alles downloaden is Exporteren, just above (band.ts; one band export, lid only).
-  // The pleinen the band runs: resting leaves them without a moderator (pleinen.ts, Overdragen).
-  const pl = s.pleinen?.length ? s.pleinen.map(p => `<a href="/scene/plein/${p.id}">${esc(p.title)}</a>`).join(', ') : '';
-  const plWarn = pl ? `<p class="small" id="rustPleinen">${icon('globe')} ${s.resting
-    ? `Jullie band beheert ${pl}. Zolang de band rust, heeft dat plein geen moderator: draag het over aan een andere band (Overdragen in het plein), anders kiest de beheerder.`
-    : `Jullie band beheert ${pl}. Rust de band, dan heeft dat plein geen moderator. Draag het daarom eerst over aan een andere band (Overdragen in het plein); anders kiest de beheerder.`}</p>` : '';
   box.innerHTML = `<h3>${s.resting ? 'De band rust' : 'De band laten rusten'}</h3>
     ${s.resting ? `<p id="rustState">Sinds ${s.since ? msDay(s.since) : 'kort'} rust de band: alles is alleen-lezen en blijft bewaard. Lezen, afspelen, de <a href="/band#kroniek">Bandkroniek</a> en exporteren (leden) werkt.</p>
       ${lid ? `<label class="chk"><input type="checkbox" id="rustListed"${s.hidden ? '' : ' checked'}> Zichtbaar blijven in de bandgids</label>` : ''}
       <p class="small">Wekken: ${votes}. Twee leden van toen (of het enige lid) wekken de band; ieder krijgt zijn plek terug.</p>
-      ${plWarn}
       ${s.can_vote ? `<div class="row"><button class="pri" id="wakeBtn"${s.mine ? ' disabled' : ''}>${icon('play')} ${s.mine ? 'Je wilt wekken' : 'Band wekken'}</button></div>` : ''}`
     : `<p class="small">Stopt de band? Dan wordt alles alleen-lezen: niets gaat verloren, iedereen kan blijven lezen, afspelen en downloaden, en de band verdwijnt uit de bandgids. Twee leden van toen kunnen hem later wekken voor een reünie. Rusten gaat door als de meerderheid van de leden het wil.</p>
-      ${plWarn}
       ${s.blocked ? '<p class="small">De band is nu al alleen-lezen.</p>' : `<p class="small" id="rustVotes">Willen rusten: ${votes}.</p>
       ${lid ? `<div class="row"><button id="restBtn">${icon('pause')} ${s.mine ? 'Stem intrekken' : 'Ik wil de band laten rusten'}</button></div>` : ''}`}`}`;
   box.onclick = e => {

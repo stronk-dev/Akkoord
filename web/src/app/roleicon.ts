@@ -20,3 +20,9 @@ export function roleIcon(role:string){
   const kind=sec&&KIND[sec];
   return kind?`<svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${symbols[kind]}</svg>`:icon('note');
 }
+
+/** Percussion on one line, keyboards on two staves, other parts on five lines. */
+export function staffKind(role: string) {
+  const kind = sectionOf(role);
+  return kind === 'drums' || kind === 'percussion' ? 'one' : kind === 'keys' ? 'grand' : 'five';
+}

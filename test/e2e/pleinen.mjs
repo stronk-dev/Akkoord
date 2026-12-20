@@ -6,12 +6,10 @@
 // exactly that, through the message-scoped route; a post als band shows the
 // band logo; an aanhang without a Muzikantkaart gets no Pleinen tab, no plein and 403 on a plein's picture, and with
 // the card on is a musician: the Pleinen tab, every plein, and posts there; a joined plein's news is a dot on the tab; a lid of another band proposes a plein and the admin approves it;
-// the moderator hides a post and its author sees why; editing (16 Dec): Koperkapel edits its pending proposal, Sanne (a lid of the
-// owner band) renames Gear and Kees sees the new title live while he has no
-// Bewerken button, the admin edits a description in /beheer; the phone layout;
-// without a moderator (U19): Rusten names the band's plein, Koperkapel rests,
-// everyone sees "Geen moderator" and keeps posting, the admin and Kees are prompted, Kees hands
-// Drummers to Sanne who takes it on, and the admin assigns it back; a gig card (K13) follows the
+// Only named moderators manage a plein. A teammate gets editing rights
+// only after being added. A band going to rest leaves moderators in place.
+// A contributor can accept a transfer and an admin can reassign it. A musician
+// without a band proposes a plein. A gig card (K13) follows the
 // uitagenda's rules: only a bevestigd gig marked Openbaar (J38), the region not the address, "Gaat niet door" once geschrapt.
 // usage: node test/e2e/pleinen.mjs <baseURL> <Wolven setup> <Wolven direct> <Koperkapel setup> <akkoord binary> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
@@ -60,13 +58,13 @@ try {
   check(await seed('Gear', 'onderwerp'), 'beheer: Gear seeded');
   check((await call(A, 'POST', '/api/admin/pleinen', { title: 'Fans', kind: 'onderwerp', audience: 'iedereen' })).status === 400, 'API: no plein for everyone (aanhang too)');
   const all = await pleinen(A), utrecht = all.find(p => p.title === 'Utrecht'), gear = all.find(p => p.title === 'Gear');
-  check(utrecht?.audience === 'muzikanten' && gear?.audience === 'muzikanten' && gear.owner === 'De Wolven' && gear.moderators[0]?.name === 'Anna', 'beheer: audiences, owner band, admin is the first moderator', all);
+  check(utrecht?.audience === 'muzikanten' && gear?.audience === 'muzikanten' && gear.moderators[0]?.name === 'Anna', 'beheer: audiences and the chosen first moderator', all);
 
   // ---- the Scene's Pleinen tab; Overleg has none; old links redirect ----
   await S.send('Page.bringToFront');
   await S.go('/scene');
   await S.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scForYou')`);
-  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Pleinen', 'Prikbord', 'Agenda', 'Gids']), 'Scene: tabs Voor jou, Pleinen, Prikbord, Agenda, Gids', await S.ev(`return document.getElementById('scTabs')?.textContent`));
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Pleinen', 'Prikbord', 'Spelen', 'Gids']), 'Scene: tabs Voor jou, Pleinen, Prikbord, Spelen, Gids', await S.ev(`return document.getElementById('scTabs')?.textContent`));
   await S.click('#scTabs a[data-tab=pleinen]');
   check(await S.until(`return document.querySelectorAll('#plAll .plcard').length===3&&document.querySelector('#scTabs a.on')?.dataset.tab==='pleinen'`) && await S.ev(`return location.pathname.endsWith('/scene/pleinen')`), 'musician: Scene → Pleinen at /scene/pleinen, both pleinen, the tab lit');
   check(await S.ev(`return document.getElementById('plAll').textContent.includes('Sanne · De Wolven')`), 'overview: says who you speak as');
@@ -254,7 +252,7 @@ try {
   await K.until(`return !!document.getElementById('plPropose')`);
   await K.ev(`const f=document.getElementById('plPropose');f.elements.title.value='Drummers';f.elements.kind.value='instrument';f.elements.about.value='Stokken, vellen, oefenpads';f.requestSubmit()`);
   check(await K.until(`return document.getElementById('plMine')?.textContent.includes('wacht op de beheerder')`), 'propose: waits for the admin');
-  // While it waits, the band may still change it.
+  // The proposer can still change it.
   await K.click('#plMine [data-pa=editprop]');
   await K.until(`return !!document.getElementById('plEditF')`);
   check(await K.ev(`const f=document.getElementById('plEditF');return !!f.elements.kind&&!f.querySelector('[name=aud]')&&!f.elements.closed`), 'proposal edit: kind, no audience, no open/gesloten');
@@ -267,7 +265,7 @@ try {
   await A.ev(`[...document.querySelectorAll('#admPProps [data-plein]')].find(c=>c.textContent.includes('Drummers')).querySelector('[data-papprove]').click()`);
   check(await A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.textContent.includes('Drummers'))`), 'beheer: approved, Drummers is open');
   const dr = (await pleinen(K)).find(p => p.title === 'Drummers');
-  check(dr?.state === 'open' && dr.owner === 'Koperkapel' && dr.moderator && dr.moderators[0]?.name === 'Kees', 'propose: Koperkapel owns it, Kees moderates', dr);
+  check(dr?.state === 'open' && dr.moderator && dr.moderators[0]?.name === 'Kees', 'propose: Kees is the first moderator', dr);
 
   // ---- the moderator hides a post; the author sees why ----
   await K.go(`/scene/plein/${gear.id}`);
@@ -298,7 +296,18 @@ try {
   await A.click('#plActs [data-pa=log]');
   check(await A.until(`return document.getElementById('plLog')?.textContent.includes('Verkoop graag')`), 'log: the hide with its reason');
 
-  // ---- editing: the owner band's lid renames Gear, Kees sees it live ----
+  // Sharing Anna's band does not make Sanne a moderator.
+  await S.send('Page.bringToFront');
+  await S.go(`/scene/plein/${gear.id}`);
+  check(await S.until(`return !!document.getElementById('plInfo')&&!document.querySelector('#plEdit,#plActs [data-pa=mods]')`), 'a bandmate has no management rights');
+  check((await call(S, 'PUT', `/api/pleinen/${gear.id}`, {title:'Te vroeg'})).status === 403, 'the server also refuses a bandmate');
+  await A.send('Page.bringToFront');
+  await A.go(`/scene/plein/${gear.id}`);
+  await A.until(`return !!document.querySelector('#plActs [data-pa=mods]')`);
+  await A.click('#plActs [data-pa=mods]');
+  check(await A.until(`return [...document.querySelectorAll('#plMods .check')].some(l=>l.textContent.includes('Sanne · De Wolven'))`), 'a moderator may add a teammate');
+  await A.ev(`const f=document.querySelector('#plMods');[...f.querySelectorAll('.check')].find(l=>l.textContent.includes('Sanne · De Wolven')).querySelector('input').checked=true;f.requestSubmit()`);
+  check(await A.until(`return document.getElementById('plInfo')?.textContent.includes('Sanne · De Wolven')`), 'the team is listed by name');
   await S.send('Page.bringToFront');
   await S.go(`/scene/plein/${gear.id}`);
   await S.until(`return !!document.getElementById('plEdit')`);
@@ -343,37 +352,21 @@ try {
   const po = await S.until(`const c=document.querySelectorAll('#plAll .plcard');return c.length&&{wide:document.scrollingElement.scrollWidth<=innerWidth+1,cards:[...c].every(x=>x.getBoundingClientRect().right<=innerWidth+1)}`);
   check(po && po.wide && po.cards, 'phone: the overview fits', po);
 
-  // ---- without a moderator (U19): Koperkapel rests, Drummers is left without a moderator ----
+  // A band going to rest no longer dismisses a moderator.
   await S.go(`/scene/plein/${dr.id}`);
-  await post(S, 'Welke stokken gebruiken jullie?'); // Sanne wrote here: someone Drummers can be handed to
+  check(await post(S, 'Welke stokken gebruiken jullie?'), 'a future moderator participates first');
+  check(await S.ev(`return !document.querySelector('#plHandover')`), 'contributing alone grants no rights');
+  await S.size(1280, 900);
   await K.send('Page.bringToFront');
-  await K.go('/band/instellingen#rusten');
-  check(await K.until(`return document.getElementById('rustPleinen')?.textContent.includes('Drummers')`, 12000), 'rusten: names the plein the band runs before it rests', await K.ev(`return document.getElementById('rustBox')?.textContent.slice(0,400)`));
   const rv = await call(K, 'POST', '/api/rust/vote');
   check(rv.status === 200 && rv.j?.changed, 'rusten: Koperkapel rests', rv);
-  // Everyone in the plein sees it, with the slow mode that holds until a moderator is named (Sanne on her phone).
-  await S.send('Page.bringToFront');
   await S.go(`/scene/plein/${dr.id}`);
-  const sv = await S.until(`const s=document.getElementById('plState');return s&&!s.hidden&&{state:s.textContent.replace(/\\s+/g,' '),info:document.getElementById('plInfo').textContent,fits:s.getBoundingClientRect().right<=innerWidth+1&&document.scrollingElement.scrollWidth<=innerWidth+1,hand:!!s.querySelector('[data-pa=handover]')}`);
-  check(sv && sv.state.includes('Geen moderator') && sv.state.includes('Koperkapel rust') && sv.state.includes('Schrijven gaat gewoon door') && sv.info.includes('Geen moderator') && !sv.info.includes('langzame modus') && !sv.hand && sv.fits, 'members: "Geen moderator" and why, posting goes on; no hand-over for others; fits the phone', sv);
-  check(await post(S, 'Nog iemand met een oefenpad?'), 'members: posting goes on right away, no forced slow mode');
-  if (SHOTS) await S.shot(`${SHOTS}/plein-orphan-390.png`);
-  await S.size(1280, 900);
-  // The admin's bell: assign a band or close it.
-  await A.send('Page.bringToFront');
-  await A.go('/scene/pleinen');
-  await A.until(`const b=document.getElementById('noticeBtn');return b&&!b.hidden&&!!b.querySelector('.nb')`, 15000);
-  await A.click('#noticeBtn');
-  check(await A.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Drummers')&&l.textContent.includes('geen moderator')&&l.textContent.includes('wijs een andere band toe'))`), 'admin: prompted in the bell');
-  // Kees (a lid of the resting band) is prompted too, and hands Drummers to Sanne.
-  await K.send('Page.bringToFront');
-  await K.go('/scene/pleinen');
-  await K.click('#noticeBtn');
-  check(await K.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Drummers')&&l.textContent.includes('draag het plein over'))`), 'owner band: prompted in the bell');
-  await K.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('Drummers')).click()`);
-  check(await K.until(`return location.pathname.endsWith('/scene/plein/${dr.id}')&&!!document.querySelector('#plState [data-pa=handover]')`), 'the notice opens the plein with Overdragen');
-  check(await K.ev(`return !document.getElementById('plEdit')&&!document.querySelector('#plActs [data-pa=mods]')`), 'a resting band: no Bewerken or Moderatoren, only the hand-over');
-  await K.click('#plState [data-pa=handover]');
+  check(await S.until(`return document.getElementById('plInfo')?.textContent.includes('moderatie: Kees') && !document.getElementById('plInfo')?.textContent.includes('Geen moderator')`), 'Kees continues to moderate independently of his band');
+  check(await post(S, 'Nog iemand met een oefenpad?'), 'members can still post');
+  check((await call(K, 'POST', '/api/rust/wake')).j?.changed, 'wekken: Koperkapel is awake');
+  await K.go(`/scene/plein/${dr.id}`);
+  await K.until(`return !!document.querySelector('#plHandover')`);
+  await K.click('#plHandover');
   const hv = await K.until(`const f=document.getElementById('plHandF');return f&&[...f.querySelectorAll('.check')].map(c=>c.textContent.trim())`);
   check(hv && hv.length === 1 && hv[0] === 'Sanne · De Wolven', 'hand-over: who wrote here, from another band', hv);
   await K.ev(`document.getElementById('plHandF').requestSubmit()`);
@@ -389,16 +382,15 @@ try {
   if (SHOTS) { await S.size(390, 800); await S.shot(`${SHOTS}/plein-offer-390.png`); await S.size(1280, 900) }
   check(await S.ev(`const s=document.getElementById('plState');return s.getBoundingClientRect().right<=innerWidth+1&&document.scrollingElement.scrollWidth<=innerWidth+1`), 'the offer box fits');
   await S.click('#plState [data-pa=accept]');
-  const tk = await S.until(`const i=document.getElementById('plInfo')?.textContent||'';return i.includes('Van De Wolven')&&i.includes('moderatie: Sanne · De Wolven')&&document.getElementById('plState').hidden&&i`);
-  check(tk, 'accepted: De Wolven runs Drummers, Sanne moderates, the state is gone', await S.ev(`return [document.getElementById('plInfo')?.textContent, document.getElementById('plState')?.outerHTML.slice(0,300)]`));
+  const tk = await S.until(`const i=document.getElementById('plInfo')?.textContent||'';return i.includes('moderatie: Sanne · De Wolven')&&document.getElementById('plState').hidden&&i`);
+  check(tk, 'accepted: Sanne moderates, the state is gone', await S.ev(`return [document.getElementById('plInfo')?.textContent, document.getElementById('plState')?.outerHTML.slice(0,300)]`));
   check(await S.until(`return !!document.querySelector('#plActs select[data-pa=slow]')`), 'Sanne: moderator tools in the header');
-  // The admin assigns it back once Koperkapel is awake (Beheer → Pleinen → Toewijzen).
-  check((await call(K, 'POST', '/api/rust/wake')).j?.changed, 'wekken: Koperkapel is awake');
+  // Reassignment is to a specific person.
   await A.send('Page.bringToFront');
   await A.go('/beheer?tab=moderatie&view=pleinen');
   await A.until(`return !!document.querySelector('#admPList [data-plein="${dr.id}"] [data-passign]')`, 15000);
-  await A.ev(`const f=document.querySelector('#admPList [data-plein="${dr.id}"] [data-passign]');const o=[...f.elements.band.options].find(o=>o.textContent==='Koperkapel');f.elements.band.value=o.value;f.requestSubmit()`);
-  check(await A.until(`return document.querySelector('#admPList [data-plein="${dr.id}"]')?.textContent.includes('Van Koperkapel')`), 'beheer: Toewijzen gives Drummers to Koperkapel');
+  await A.ev(`const f=document.querySelector('#admPList [data-plein="${dr.id}"] [data-passign]');const o=[...f.elements.moderator.options].find(o=>o.textContent==='Kees · Koperkapel');f.elements.moderator.value=o.value;f.requestSubmit()`);
+  check(await A.until(`return document.querySelector('#admPList [data-plein="${dr.id}"]')?.textContent.includes('Moderatie: Kees · Koperkapel')`), 'beheer: Toewijzen gives Drummers to Kees');
   const back = (await pleinen(K)).find(p => p.id === dr.id);
   check(back && !back.orphan && back.moderator && back.moderators[0]?.name === 'Kees', 'assigned: Kees moderates again', back);
 
@@ -462,6 +454,25 @@ try {
   await K.go(`/scene/plein/${utrecht.id}`);
   card = await K.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes('Komen jullie 12 juni'));const c=m?.querySelector('.cvcard.k-event');return c&&{gone:c.classList.contains('gone'),text:c.textContent.replace(/\\s+/g,' ')}`);
   check(card && card.gone && !card.text.includes('juni'), 'other band: no longer bevestigd, the card is gone', card);
-  await sleep(100);
+  // The musician card supplies a name for a moderator without a band.
+  await L.send('Page.bringToFront');
+  cli('trust', '-account', String((await call(L, 'GET', '/api/me')).j.account), '-lift-probation');
+  await L.send('Page.navigate', {url: BASE + '/healthz'});
+  await L.until(`return location.pathname==='/healthz' && document.readyState==='complete'`);
+  check((await call(L,'POST','/api/band/leave')).status<300, 'Lotte leaves her only band');
+  check((await call(L,'GET','/api/me')).j?.tier==='geen', 'no band');
+  check((await call(L,'PUT','/api/me/muzikantkaart',{on:true,name:'Lotte',instruments:['zang'],region:'utrecht'})).status===200,'sets up a musician card');
+  await L.go('/scene/pleinen');
+  await L.until(`return !!document.querySelector('#plProposeBox summary')`);
+  await L.click('#plProposeBox summary');
+  await L.type('#plPropose input[name=title]', 'Samen zingen');
+  await L.click('#plPropose button.pri');
+  check(await L.until(`return document.getElementById('plMine')?.textContent.includes('Samen zingen')`), 'a musician with no band can propose a plein');
+  await A.go('/beheer?tab=moderatie&view=pleinen');
+  check(await A.until(`return [...document.querySelectorAll('#admPProps [data-plein]')].some(c=>c.textContent.includes('Samen zingen')&&c.textContent.includes('Eerste moderator: Lotte'))`), 'the admin sees the musician as first moderator');
+  await A.ev(`[...document.querySelectorAll('#admPProps [data-plein]')].find(c=>c.textContent.includes('Samen zingen')).querySelector('[data-papprove]').click()`);
+  check(await A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.textContent.includes('Samen zingen'))`), 'approved');
+  const singing = (await pleinen(L)).find(p=>p.title==='Samen zingen');
+  check(singing?.manager && singing.moderators[0]?.name==='Lotte' && !singing.moderators[0].band, 'the proposer manages the new plein in her own name', singing);
 } catch (e) { finish(e) }
 finish();

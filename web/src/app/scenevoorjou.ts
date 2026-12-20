@@ -1,5 +1,6 @@
 // Personal overview of the Scene. Keep editing and decisions with the
 // existing post, event or planner. An invitation to play can be answered here.
+import { icon } from './icons.ts';
 import { api, esc, settings, setSetting, homeOnly, owner } from './core.ts';
 import { forumNews } from './pleinen.ts';
 import { t } from './i18n.ts';
@@ -7,14 +8,31 @@ import { type Question, showQuestions } from './invaller.ts';
 import { type MomentCard, mountMoment } from './moments.ts';
 
 interface Step { title: string; path: string; hint: string; action: string }
-interface Overview { waiting: Step[]; calls: Step[]; questions?: Question[]; week: Step[]; region: string; tip?: MomentCard }
+interface Welcome { name: string; via: string; until: string; card: boolean; available: boolean; list: boolean; intro: number; hello: boolean }
+interface Overview { welcome?: Welcome; waiting: Step[]; calls: Step[]; questions?: Question[]; week: Step[]; region: string; tip?: MomentCard }
 const rows = (items: Step[]) => items.map(x => `<a class="fyrow" href="${esc(x.path)}"><span><b>${esc(x.title)}</b>
   ${x.hint ? `<span class="small">${esc(x.hint)}</span>` : ''}</span><span class="fyaction">${esc(x.action)} ›</span></a>`).join('');
+
+function welcomeSteps(w: Welcome) {
+  const step = (ok: boolean, title: string, url: string, label: string) =>
+    `<a class="fyrow" href="${url}"><span>${esc(title)}</span><span class="fyaction">${ok ? icon('check') + ' Gedaan' : label + ' ›'}</span></a>`;
+  return `<section id="scWelcome">
+    <div class="row"><h2>Welkom${w.name ? ', ' + esc(w.name) : ''}</h2><span class="sp"></span><button type="button" id="scWelcomeDone">Klaar</button></div>
+    ${w.via ? `<p>Je bent binnen via ${esc(w.via)}.</p>` : ''}
+    ${step(w.card, 'Laat zien wat je speelt', '/ik/muzikantkaart', 'Kaart bekijken')}
+    ${step(w.available, 'Laat bands weten dat je beschikbaar bent, zonder je naam', w.card ? '/scene/prikbord/nieuw?soort=beschikbaar' : '/ik/muzikantkaart', w.card ? 'Plaatsen' : 'Eerst je kaart aanzetten')}
+    ${step(w.list, 'Val in als je vrij bent', '/ik/muzikantkaart#invallerlijst', 'Invallerlijst')}
+    ${w.intro ? step(w.hello, 'Stel je voor in het Café', '/scene/onderwerp/' + w.intro, 'Schrijven') : ''}
+    ${w.until ? `<details><summary>Proeftijd tot ${esc(w.until)} · Wat betekent dat?</summary>
+      <p>Je kunt nu al reageren op Gezocht en zelf Beschikbaar plaatsen. Na je proeftijd kun je ook mensen uitnodigen, contactverzoeken sturen en links delen.</p></details>` : ''}
+  </section>`;
+}
 
 export async function showForYou(main: HTMLElement) {
   document.title = 'Voor jou · Scene · Akkoord';
   const who = owner(), everywhere = !!settings.sceneEverywhere;
-  const r = await api<Overview>('GET', '/api/scene/voorjou' + (everywhere ? '?overal=1' : ''));
+  const welcome = settings.sceneWelcome;
+  const r = await api<Overview>('GET', '/api/scene/voorjou?overal=' + (everywhere ? '1' : '0') + (welcome ? '&welkom=' + (welcome === 'done' ? '0' : '1') : ''));
   if (!main.isConnected || owner() !== who) return;
   if (!r.ok) {
     main.innerHTML = '<p>Voor jou laden lukte niet. <button class="sm">Opnieuw</button></p>';
@@ -24,8 +42,13 @@ export async function showForYou(main: HTMLElement) {
   const d = r.j;
   const waiting = d.waiting.length || d.questions?.length;
   const home = homeOnly();
+  const w = d.welcome;
+  const complete = w && w.card && w.available && w.list && w.hello;
+  if (complete) setSetting('sceneWelcome', 'done');
+  else if (w && !welcome) setSetting('sceneWelcome', 'started');
+  const intro = w && !complete ? welcomeSteps(w) : '';
   main.innerHTML = `<div id="scForYou">
-    <div>
+    <div>${intro}
       ${waiting ? `<section id="scWait"><h2>Wacht op jou</h2><div id="ivQuestions" hidden></div>${rows(d.waiting)}</section>` : ''}
       <section id="scForum" hidden></section>
       ${d.calls.length ? `<section id="scCalls"><h2>Jouw oproepen</h2>${rows(d.calls)}</section>` : ''}
@@ -40,7 +63,7 @@ export async function showForYou(main: HTMLElement) {
       ${rows(d.week) || `<p>Deze week nog geen passende ${home ? 'oproepen' : 'oproepen of avonden'}.</p>`}
       <div class="row">
         ${home || !d.week.length ? '<a class="btn" href="/scene/prikbord">Alle oproepen</a>' : ''}
-        ${home ? '' : '<a class="btn" href="/scene/agenda">Spelen · Alle avonden</a>'}
+        ${home ? '' : '<a class="btn" href="/scene/spelen">Spelen · Alle avonden</a>'}
       </div>
     </section>
   </div>`;
@@ -52,10 +75,15 @@ export async function showForYou(main: HTMLElement) {
       title: n.title, path: n.path, hint: [n.audience,n.by].filter(Boolean).join(' · '), action: t('set.open'),
     })))}
       ${news.length > 3 ? `<a class="btn" href="/overleg/inbox?groep=Pleinen">${t('talk.allForumNews')}</a>` : ''}` : '';
-    forum.parentElement!.hidden = !waiting && !d.calls.length && !d.tip && !news.length;
+    forum.parentElement!.hidden = !intro && !waiting && !d.calls.length && !d.tip && !news.length;
   };
   forum.addEventListener('refresh', drawNews);
   drawNews();
+  const done = main.querySelector<HTMLButtonElement>('#scWelcomeDone');
+  if (done) done.onclick = () => {
+    setSetting('sceneWelcome', 'done');
+    void showForYou(main);
+  };
   if (d.questions?.length) void showQuestions(main.querySelector<HTMLElement>('#ivQuestions')!, d.questions);
   if (d.tip) mountMoment(main.querySelector<HTMLElement>('#scTip')!, d.tip);
   for (const b of main.querySelectorAll<HTMLButtonElement>('#scWeek [data-all]')) b.onclick = () => {

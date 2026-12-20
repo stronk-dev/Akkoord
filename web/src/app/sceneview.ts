@@ -1,9 +1,9 @@
 // Scene: the rail item for what happens beyond the band (UX §4n, §4v;
 // band leader, 16 Dec 2026).
-// Tabs Voor jou | Pleinen | Prikbord | Agenda | Gids over one pane:
+// Tabs Voor jou | Pleinen | Prikbord | Spelen | Gids over one pane:
 //
 //   /scene                      personal overview (scenevoorjou.ts)
-//   /scene/agenda               the hub agenda (scene.ts)
+//   /scene/spelen               the hub agenda (scene.ts)
 //   /scene/{id}                 an event page (scene.ts)
 //   /scene/pleinen              the forum's pleinen (pleinen.ts)
 //   /scene/plein/{id}           a plein (pleinen.ts)
@@ -46,13 +46,14 @@ const TABS: [Tab, string, string, string][] = [
   ['voorjou', '/scene', 'user', 'Voor jou'],
   ['pleinen', '/scene/pleinen', 'globe', 'Pleinen'],
   ['prikbord', '/scene/prikbord', 'flag', 'Prikbord'],
-  ['agenda', '/scene/agenda', 'calendar', 'Agenda'],
+  ['agenda', '/scene/spelen', 'calendar', 'Spelen'],
   ['gids', '/scene/muzikanten', 'people', 'Gids'],
 ];
 
 /** An old Overleg path of the scene, as its new /scene path (null: not one). */
 export function scenePath(p: string): string | null {
   let m: RegExpExecArray | null;
+  if (/^\/scene\/agenda\/?$/.test(p)) return '/scene/spelen';
   if ((m = /^\/overleg\/scene(\/\d+)?\/?$/.exec(p))) return '/scene' + (m[1] ?? '');
   if ((m = /^\/overleg\/prikbord(\/.*)?$/.exec(p))) return '/scene/prikbord' + (m[1] ?? '').replace(/\/$/, '');
   if (/^\/overleg\/banden\/?$/.test(p)) return '/scene/bands';
@@ -98,6 +99,11 @@ const CSS = `
 #scForYou .fyrow>span:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
 #scForYou .fyrow .small{display:block;margin-top:3px}
 #scWeek p a{color:var(--accent-text);text-underline-offset:3px}
+#scWelcome summary,#scWelcomeDone{min-height:44px}
+#scWelcome summary{padding:10px 0;cursor:pointer}
+#scWelcome .fyaction{max-width:45%;text-align:right}
+#scWelcome h2{overflow-wrap:anywhere;min-width:0;margin:0}
+#scWelcome .row{margin-bottom:8px}
 #scWeek .row{margin-top:14px}
 #scForYou .fyaction{color:var(--accent-text);font-weight:600;font-size:13px}
 @media (max-width:760px){#scForYou{display:block}}
@@ -109,6 +115,15 @@ const CSS = `
 #vScene .tkpanel,#vScene .pkwrap{max-width:none}
 .mkintro{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 .mkintro p{margin:0;flex:1 1 320px}
+.guidefilters{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-top:12px}
+.guidefilters select{flex:1 1 135px;min-width:0;max-width:100%;min-height:44px}
+.guidefilters .check,.guidefilters button{min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.guidefilters button{margin-left:auto}
+.guideboard.tkcards{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.guideboard.tkcards>li{align-items:flex-start;padding:14px;border-top:3px solid var(--acc)}
+.guideboard .mkcard{flex-wrap:wrap}
+.guideboard.tkcards>li .acts{flex-basis:100%;align-self:end;justify-content:flex-start}
+.guideboard.tkcards>li .grow{flex-basis:145px}
 @media (max-width:700px){
   .scpage{padding:8px 10px 32px;gap:8px}
   #vScene .tkmain>header{padding-bottom:6px}
@@ -156,7 +171,7 @@ export async function showSceneView() {
   v.querySelector('#scGuide')?.remove();
   if (tab === 'gids' && allowed('bands')) {
     const bands = r.kind !== 'muzikanten' && r.kind !== 'muzikant';
-    bar.insertAdjacentHTML('afterend', `<nav class="tabs" aria-label="Gids" id="scGuide"><a class="${bands ? '' : 'on'}" data-tab="muzikanten" href="/scene/muzikanten">Muzikanten</a><a class="${bands ? 'on' : ''}" data-tab="bands" href="/scene/bands">Bands</a></nav>`);
+    bar.insertAdjacentHTML('afterend', `<nav class="tabs" aria-label="Gids" id="scGuide"><a class="${bands ? '' : 'on'}" ${bands ? '' : 'aria-current="page"'} data-tab="muzikanten" href="/scene/muzikanten">Muzikanten</a><a class="${bands ? 'on' : ''}" ${bands ? 'aria-current="page"' : ''} data-tab="bands" href="/scene/bands">Bands</a></nav>`);
   }
   // A fresh pane per page: no handlers of the previous page linger.
   const old = $('scMain'), main = old.cloneNode(false) as HTMLElement;
@@ -187,7 +202,7 @@ async function showMusicians(main: HTMLElement) {
   document.title = 'Muzikanten · Scene · Akkoord';
   main.innerHTML = `<header>${icon('user')}<h2>Muzikanten</h2></header>
     <div class="tkpanel">
-      <div class="mkintro"><p class="small">Muzikanten op deze server die hun Muzikantkaart aanzetten: wat ze spelen, waar en wanneer. Je eigen kaart zet je aan onder Ik.</p>
+      <div class="mkintro"><p class="small">Zoek op instrument en regio. Invallers hebben zelf #invaller op hun kaart gezet.</p>
         <a class="btn sm" href="/ik/muzikantkaart" id="scMyCard">${icon('pencil')} Mijn Muzikantkaart</a></div>
       <div id="tMuz"><p class="small">Laden…</p></div>
     </div>`;

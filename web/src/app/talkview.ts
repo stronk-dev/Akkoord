@@ -3,7 +3,7 @@ import { showGone, isGone } from './gone.ts';
 import { previewHtml } from './preview.ts';
 import { loadRegions } from './regions.ts';
 import { pendingShare } from './spaceshare.ts';
-import { viewSwitch } from './regionmap.ts';
+import { guide } from './guide.ts';
 import { noticePath } from './destinations.ts';
 import { batch } from './batch.ts';
 // The Overleg area (/overleg): the band's channels, the subject threads and
@@ -169,7 +169,7 @@ export function showDirectory(main: HTMLElement, r: DirRoute) {
     if (t.dataset.a === 'dirsort') dirSort = t.checked;
     else if (t.dataset.a === 'dirbadge') dirBadge = t.value;
     else return;
-    setSetting('bandsFilter', { sort: dirSort, badge: dirBadge });
+    setSetting('bandsFilter', { ...settings.bandsFilter, sort: dirSort, badge: dirBadge });
     showBands(main);
   };
   if (r.kind === 'bands') { const k = settings.bandsFilter ?? {}; dirSort = k.sort !== false; dirBadge = typeof k.badge === 'string' ? k.badge.slice(0, 40) : '' }
@@ -520,12 +520,14 @@ async function showBands(main: HTMLElement) {
     </div>`;
   const locations = shown.map(p => {
     const city = p.city?.trim().toLowerCase();
-    const area = regions.find(r => [r.id, r.name.toLowerCase(), r.name.toLowerCase().replace(/ e\.o\.$/,'')].includes(city || ''));
+    const area = regions.find(r => r.id === p.region) ?? regions.find(r => [r.id, r.name.toLowerCase(), r.name.toLowerCase().replace(/ e\.o\.$/,'')].includes(city || ''));
     return { region: area?.id, region_name: area?.name };
   });
-  viewSwitch($('dirViews'), locations, (_, region) => {
-    $('tDir').querySelectorAll<HTMLElement>('li[data-band]').forEach((li,i) => { li.hidden = !!region && locations[i]?.region !== region });
-  }, { memo: 'bandsView' });
+  const rows = $('tDir').querySelectorAll<HTMLElement>('li[data-band]');
+  guide($('dirViews'), $('tDir'), locations, false, results => {
+    const visible = new Set(results);
+    rows.forEach((li,i) => { li.hidden = !visible.has(locations[i]) });
+  });
 }
 
 /** Another band's page: reached from "Bezet bij …" in the planner (a person
@@ -819,7 +821,6 @@ async function submit(e: SubmitEvent) {
 
 // ---------- notices (top bar) ----------
 let notices: Notice[] = [];
-const PLEIN_WHY: Record<string, string> = { rust: 'de band rust', pauze: 'de band is alleen-lezen', weg: 'de band bestaat niet meer', vertrokken: 'de moderatoren zijn uit de band' };
 const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   reminder: n => n.conv ? 'Wil je nog stemmen op het voorstel?' : `Wil je je beschikbaarheid voor ${esc(n.day)} (${esc(n.what)}) invullen?`,
   crew: n => ({
@@ -858,11 +859,10 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   opheffen: n => `<b>Opheffen van de band voorgesteld</b>${n.by ? ` door ${esc(n.by)}` : ''}: ga je akkoord? Elk lid moet akkoord zijn.`,
   // A plein without a moderator, a hand-over (store/pleinhandover.go). n.state: why; n.subject: who offers it.
   plein: n => {
-    const t = `<b>${esc(n.plein_title ?? 'Een plein')}</b>`, why = PLEIN_WHY[n.state ?? ''] ?? '';
-    if (n.what === 'orphan') return `${t} heeft geen moderator${why ? ` (${why})` : ''}: kies een nieuwe moderator of draag het plein over aan een andere band.`;
-    if (n.what === 'admin') return `${t}${n.band ? ` van ${esc(n.band)}` : ''} heeft geen moderator${why ? ` (${why})` : ''}: wijs een andere band toe of sluit het.`;
-    if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> wil ${t} aan jouw band overdragen, met jou als moderator. Neem je het aan?`;
-    return `Jullie band beheert nu ${t}. Kies gerust zelf de moderatoren.`;
+    const t = `<b>${esc(n.plein_title ?? 'Een plein')}</b>`;
+    if (n.what === 'admin' || n.what === 'orphan') return `${t} heeft geen moderator. Kies een moderator of sluit het plein.`;
+    if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> wil het beheer van ${t} aan jou overdragen. Neem je het aan?`;
+    return `Jij beheert nu ${t}. Je kunt zelf moderatoren toevoegen.`;
   },
   // A visitor's question from the public band page (publicquestion.go): never the visitor's name or text.
   vraag: n => `<b>Een vraag via jullie bandpagina</b> in ${esc(n.conv_title || 'Algemeen')}`,
