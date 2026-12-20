@@ -591,6 +591,12 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup [data-lineup-band]')], goal: 'dialog.lued .luedl .luedr' }),
     J('leider-requests', 'leider', 'monthly', 'phone', 'Let in someone who asked to join', { moment: 'glance', home: 'Band → Leden → Wacht op jullie; Vandaag → Te doen (Beslissen)', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#wacht [data-allow], #approvals [data-approval]' }),
+    J('host-jam-repeat', 'leider', 'rare', 'desk', 'Plan a regular jam at home and check the dates before saving', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6,
+      home: 'Scene → Open jam → Organiseren → Herhalen',
+      steps: [nav('scene'), tap(`#scList [data-ev="${c.demo.jam}"]`), pick('#scHost [name=monthly_count]', '3')],
+      trigger: {kind: 'the jam already open', path: `/scene/${c.demo.jam}`, steps: [pick('#scHost [name=monthly_count]', '3')]},
+      goal: '#scDates:not(:empty)' }),
     J('leider-until', 'leider', 'rare', 'desk', "Set or move an invaller's last day", { moment: 'desk', home: "Band → Leden → the invaller's card", act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Vera', { sel: '[data-person]' })], goal: '[data-until-of]' }),
     J('leider-leerlijst', 'leider', 'monthly', 'desk', 'Give the invaller songs to learn', { moment: 'desk', home: 'Band → Leden → Leerlijst', act: true,

@@ -25,6 +25,7 @@ import { jamCallHtml, jamCall, type JamCall } from './invaller.ts';
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
 interface Ev {
+  series?: {ordinal: number; weekday: number};
   id: number; rev: number; scene_rev: number; band: number; band_name: string; day: string; part: string; start: string; plan_kind: string; state: string;
   visibility: string; effective: string; kind: string; region: string; region_name?: string; address?: string; blurb: string; approval: boolean;
   guest_cap: number; play_cap: number; rules: string; share_lyrics: boolean; votes_locked: boolean; public?: boolean;
@@ -109,6 +110,34 @@ function css() {
 const dayOf = (d: string) => new Date(d + 'T12:00');
 const longDay = (d: string) => dayOf(d).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 const when = (e: Ev) => `${longDay(e.day)}, ${PART_NL[e.part] ?? e.part}${e.start ? ` ${e.start}` : ''}`;
+const monthlyLabel = ({ordinal, weekday}: NonNullable<Ev['series']>) =>
+  `Elke ${ordinal}e ${['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'][weekday]} van de maand`;
+
+// Preview the same ordinal weekday as monthlyWeekdays, in calendar days.
+// Work at noon so crossing a daylight-saving boundary keeps the date.
+function previewSeries(f: HTMLFormElement) {
+  const count = f.querySelector<HTMLSelectElement>('[name=monthly_count]');
+  if (!count) return;
+  const out = f.querySelector<HTMLElement>('#scDates')!;
+  const day = dayOf(f.querySelector<HTMLInputElement>('[name=day]')!.value);
+  out.textContent = '';
+  count.setCustomValidity('');
+  if (count.disabled || !+count.value || !Number.isFinite(day.getTime())) return;
+  const dates: string[] = [];
+  for (let month = 0; dates.length < +count.value; month++) {
+    const next = new Date(day.getFullYear(), day.getMonth() + month, 1, 12);
+    if (next.getFullYear() > 2100) {
+      count.setCustomValidity('Kies minder datums. De agenda loopt tot eind 2100.');
+      out.textContent = count.validationMessage;
+      return;
+    }
+    const m = next.getMonth();
+    next.setDate(1 + (day.getDay() - next.getDay() + 7) % 7 + 7 * Math.floor((day.getDate() - 1) / 7));
+    if (m === next.getMonth()) dates.push(next.toLocaleDateString('nl-NL', {day:'numeric', month:'short', year:'numeric'}));
+  }
+  out.textContent = `${monthlyLabel({ordinal: Math.ceil(day.getDate() / 7), weekday: day.getDay()})}. ${dates.join(' · ')}. De zichtbaarheid, huisregels en plaatsen gelden voor alle datums. Aanmeldingen en wijzigingen gelden per avond.`;
+}
+
 const back = (href: string, label: string) => `<a class="sm btn tkback" href="${href}" aria-label="${esc(label)}">${icon('back')}</a>`;
 
 // The agenda's kind and region: the account's last choice (J42), read again when the agenda opens.
@@ -159,7 +188,7 @@ async function showAgenda(main: HTMLElement) {
       const followed = local.filter(i => i.followed), rest = local.filter(i => !i.followed);
       const li = (i: Item) => `<li data-item="${i.id}"><a href="/scene/${i.id}" data-ev="${i.id}">
         <span class="scdate"><span class="wd">${esc(dayOf(i.day).toLocaleDateString('nl-NL', { weekday: 'short' }))}</span><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
-        <span class="scbody"><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b><span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.region_name || i.region].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
+        <span class="scbody"><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b><span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.region_name || i.region, i.series && monthlyLabel(i.series)].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
         <span class="scwho">${facesHtml(i)}<span>${i.going} ${i.going === 1 ? 'gaat' : 'gaan'}</span></span></span></a>
         <span class="sctacts">${tileActs(i)}</span></li>`;
       wrap.querySelector('#scList')!.innerHTML = (followed.length ? `<h3>${icon('star')} Bands die je volgt</h3><ul class="sclist">${followed.map(li).join('')}</ul>` : '')
@@ -220,8 +249,9 @@ function kindFields(f: HTMLFormElement) {
   const kind = (f.elements.namedItem('kind') as HTMLSelectElement).value;
   f.querySelectorAll<HTMLElement>('[data-kinds]').forEach(x => {
     x.hidden = !x.dataset.kinds!.split(' ').includes(kind);
-    x.querySelectorAll<HTMLInputElement>('input,textarea').forEach(el => { el.disabled = x.hidden });
+    x.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input,textarea,select').forEach(el => { el.disabled = x.hidden });
   });
+  previewSeries(f);
   (f.elements.namedItem('instruments') as HTMLInputElement).required = kind === 'jam';
 }
 function conflict(f: HTMLFormElement) {
@@ -253,6 +283,7 @@ async function showEvent(main: HTMLElement, id: number) {
       ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}
       <div class="scfacts">
         <div class="row"><b>${esc(when(e))}</b>${p.acting ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Agenda</a>` : p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
+        ${e.series ? `<div id="scSeries">Vaste avond · ${esc(monthlyLabel(e.series))}. ${p.acting ? 'Wijzigingen gelden alleen voor deze datum.' : 'Meld je per datum aan.'}</div>` : ''}
         <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
         <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting && may('beheer') ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>
@@ -388,6 +419,13 @@ function hostHtml(p: Page) {
         <label class="field"><span>Soort</span><select name="kind">${Object.entries(KIND_NL).map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="field"><span>Regio</span><select name="region">${regionOptions(e.region)}</select></label>
       </div>
+      ${e.series || e.state === 'geschrapt' ? '' : `<div data-kinds="jam">
+        <label class="field">Herhalen <select name="monthly_count" aria-describedby="scDates">
+          <option value="0">Alleen deze datum</option>
+          ${Array.from({length:11}, (_, i) => `<option value="${i+2}">Maandelijks · ${i+2} avonden in totaal</option>`).join('')}
+        </select></label>
+        <p class="small" id="scDates" aria-live="polite"></p>
+      </div>`}
       <label class="field">Adres <input name="address" value="${esc(e.address ?? '')}" maxlength="200" placeholder="alleen voor wie is aangemeld"></label>
       <label class="field">Tekst <textarea name="blurb" rows="2" maxlength="1000">${esc(e.blurb)}</textarea></label>
       <label class="field">Plaatsen voor publiek <input name="guest_cap" type="number" min="0" value="${e.guest_cap}"> <span class="small">0 = geen grens; daarna een wachtlijst</span></label>
@@ -562,12 +600,13 @@ async function submit(e: SubmitEvent) {
     if (body.kind === 'jam') {
       if (!Object.keys(instruments).length) { toast('Kies minstens één instrument.'); return }
       body.instruments = instruments;
+      if (+val('monthly_count')) body.monthly_count = +val('monthly_count');
     } else { body.share_lyrics = false; body.votes_locked = false }
     const moved = body.day !== cur!.event.day || body.part !== cur!.event.part || body.start !== cur!.event.start;
     const r = await api('PUT', evPath(), body);
     if (!r.ok) { if (r.status === 409 && r.j?.error === 'stale') { conflict(f); f.querySelector('[data-conflict]')?.scrollIntoView({block:'nearest'}); return } failed(r); return }
     delete f.dataset.dirty;
-    toast(moved ? 'Bewaard. Wie zich aanmeldde hoort de nieuwe tijd.' : 'Bewaard.', 3000, 'nod');
+    toast(body.monthly_count ? `${body.monthly_count} avonden in de agenda gezet.` : moved ? 'Bewaard. Wie zich aanmeldde hoort de nieuwe tijd.' : 'Bewaard.', 3000, 'nod');
     redraw();
   }
 }

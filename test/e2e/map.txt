@@ -1415,3 +1415,5 @@ internal/invite/code.go                  signin
 web/src/app/security.ts                  signin
 web/src/app/main.ts                      signin
 web/src/app/beheer.ts                    admin
+internal/db/migrations/0147_event_series.sql jam wbw samenspelen agenda reach
+internal/store/eventseries.go   jam wbw samenspelen agenda reach

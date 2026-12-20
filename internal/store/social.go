@@ -104,46 +104,49 @@ func JamWindow(day string, now time.Time) bool {
 
 // SceneEvent is a planner event with its scene side.
 type SceneEvent struct {
-	Rev         int64  `json:"rev"`
-	SceneRev    int64  `json:"scene_rev"`
-	ID          int64  `json:"id"`
-	Band        int64  `json:"band"`
-	BandName    string `json:"band_name"`
-	Day         string `json:"day"`
-	Part        string `json:"part"`
-	Start       string `json:"start"`
-	PlanKind    string `json:"plan_kind"` // repetitie | optreden
-	State       string `json:"state"`
-	Visibility  string `json:"visibility"` // as set
-	Effective   string `json:"effective"`  // as it works now (hub only while bevestigd)
-	Kind        string `json:"kind"`       // gig | jam | open
-	Region      string `json:"region"`
-	RegionName  string `json:"region_name,omitempty"` // filled by the server (regions.go)
-	Address     string `json:"address,omitempty"`
-	Blurb       string `json:"blurb"`
-	Approval    bool   `json:"approval"`
-	GuestCap    int    `json:"guest_cap"`
-	PlayCap     int    `json:"play_cap"`
-	Rules       string `json:"rules"`
-	ShareLyrics bool   `json:"share_lyrics"`
-	VotesLocked bool   `json:"votes_locked"`
-	Public      bool   `json:"public"` // Openbaar: on the public agenda (stored; listed only while hub, see PublicEvents)
-	SharedAt    int64  `json:"-"`      // social_events.created_at (the digest)
-	HostAccount int64  `json:"-"`      // the account behind the member who planned it (mayReach)
+	Series      *MonthlyRule `json:"series,omitempty"`
+	Rev         int64        `json:"rev"`
+	SceneRev    int64        `json:"scene_rev"`
+	ID          int64        `json:"id"`
+	Band        int64        `json:"band"`
+	BandName    string       `json:"band_name"`
+	Day         string       `json:"day"`
+	Part        string       `json:"part"`
+	Start       string       `json:"start"`
+	PlanKind    string       `json:"plan_kind"` // repetitie | optreden
+	State       string       `json:"state"`
+	Visibility  string       `json:"visibility"` // as set
+	Effective   string       `json:"effective"`  // as it works now (hub only while bevestigd)
+	Kind        string       `json:"kind"`       // gig | jam | open
+	Region      string       `json:"region"`
+	RegionName  string       `json:"region_name,omitempty"` // filled by the server (regions.go)
+	Address     string       `json:"address,omitempty"`
+	Blurb       string       `json:"blurb"`
+	Approval    bool         `json:"approval"`
+	GuestCap    int          `json:"guest_cap"`
+	PlayCap     int          `json:"play_cap"`
+	Rules       string       `json:"rules"`
+	ShareLyrics bool         `json:"share_lyrics"`
+	VotesLocked bool         `json:"votes_locked"`
+	Public      bool         `json:"public"` // Openbaar: on the public agenda (stored; listed only while hub, see PublicEvents)
+	SharedAt    int64        `json:"-"`      // social_events.created_at (the digest)
+	HostAccount int64        `json:"-"`      // the account behind the member who planned it (mayReach)
 }
 
 const sceneCols = `e.id, e.workspace_id, w.name, e.day, e.part, coalesce(e.start, ''), e.kind, e.state,
 	coalesce(se.visibility, 'band'), coalesce(se.hub_kind, CASE e.kind WHEN 'optreden' THEN 'gig' ELSE 'open' END),
 	coalesce(se.region, ''), coalesce(se.address, ''), coalesce(se.blurb, ''), coalesce(se.approval, 0), coalesce(se.guest_cap, 0),
 	coalesce(se.play_cap, 0), coalesce(se.rules, ''), coalesce(se.share_lyrics, 0), coalesce(se.votes_locked, 0), coalesce(se.created_at, 0),
-	coalesce(cm.account_id, 0), coalesce(se.public, 0), e.rev, coalesce(se.updated_at, 0)`
+	coalesce(cm.account_id, 0), coalesce(se.public, 0), e.rev, coalesce(se.updated_at, 0), coalesce(es.anchor_day, '')`
 const sceneFrom = ` FROM events e JOIN workspaces w ON w.id = e.workspace_id LEFT JOIN social_events se ON se.event_id = e.id
-	LEFT JOIN members cm ON cm.id = e.created_by`
+	LEFT JOIN members cm ON cm.id = e.created_by LEFT JOIN event_series es ON es.id=e.series_id AND es.workspace_id=e.workspace_id`
 
 func scanScene(sc interface{ Scan(...any) error }) (SceneEvent, error) {
 	var e SceneEvent
+	var anchor string
 	err := sc.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
-		&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev)
+		&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev, &anchor)
+	e.Series = monthlyRule(anchor)
 	e.Effective = EffectiveVisibility(e.Visibility, e.State)
 	return e, err
 }
@@ -181,19 +184,20 @@ func (s *Store) AccountTiers(ctx context.Context, acct int64) (map[int64]string,
 
 // SceneSettings is what the host sets.
 type SceneSettings struct {
-	Visibility  string         `json:"visibility"`
-	Kind        string         `json:"kind"`
-	Region      string         `json:"region"`
-	Address     string         `json:"address"`
-	Blurb       string         `json:"blurb"`
-	Approval    bool           `json:"approval"`
-	GuestCap    int            `json:"guest_cap"`
-	PlayCap     int            `json:"play_cap"`
-	Rules       string         `json:"rules"`
-	ShareLyrics bool           `json:"share_lyrics"`
-	VotesLocked bool           `json:"votes_locked"`
-	Instruments map[string]int `json:"instruments"` // jam: places per instrument (0 = no cap); nil = keep
-	Public      *bool          `json:"public"`      // Openbaar on the public agenda; nil = keep. Only with hub: anything else clears it
+	MonthlyCount int            `json:"monthly_count,omitempty"`
+	Visibility   string         `json:"visibility"`
+	Kind         string         `json:"kind"`
+	Region       string         `json:"region"`
+	Address      string         `json:"address"`
+	Blurb        string         `json:"blurb"`
+	Approval     bool           `json:"approval"`
+	GuestCap     int            `json:"guest_cap"`
+	PlayCap      int            `json:"play_cap"`
+	Rules        string         `json:"rules"`
+	ShareLyrics  bool           `json:"share_lyrics"`
+	VotesLocked  bool           `json:"votes_locked"`
+	Instruments  map[string]int `json:"instruments"` // jam: places per instrument (0 = no cap); nil = keep
+	Public       *bool          `json:"public"`      // Openbaar on the public agenda; nil = keep. Only with hub: anything else clears it
 }
 
 // SetScene saves an event's scene side (the host band; checked by the caller).
@@ -258,6 +262,14 @@ func (s *Store) SetScene(ctx context.Context, m Member, e SceneEvent, in SceneSe
 			if _, err := tx.ExecContext(ctx, `INSERT INTO jam_instruments(event_id, instrument, cap) VALUES (?, ?, ?)`, id, k, n); err != nil {
 				return e, err
 			}
+		}
+	}
+	if in.MonthlyCount != 0 {
+		if in.Kind != "jam" || e.State == "geschrapt" || e.Series != nil {
+			return e, ErrConflict
+		}
+		if err := createJamSeries(ctx, tx, m, e, day, part, start, in.MonthlyCount); err != nil {
+			return e, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -902,13 +914,15 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string) ([]Age
 	for rows.Next() {
 		var a AgendaItem
 		var e SceneEvent
+		var anchor string
 		var showMine bool
 		err := rows.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
-			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev,
+			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev, &anchor,
 			&a.Going, &a.Mine, &showMine)
 		if err != nil {
 			return nil, err
 		}
+		e.Series = monthlyRule(anchor)
 		e.Effective = EffectiveVisibility(e.Visibility, e.State)
 		t := tiers[e.Band]
 		// The agenda lists what is shared beyond the band: the host band's
