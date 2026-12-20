@@ -473,7 +473,7 @@ try {
     const before=await a.ev('return '+PLAN);
     await t.size(820,1180);await sleep(900);await settled(t);
     check(await t.until(`return stageP.textContent.startsWith('Stuk 2/')&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur')`),'the rotated tablet stays on chunk 2');
-    check(await t.ev('return '+PLAN)===before&&await a.ev('return '+PLAN)===before&&await b.ev('return '+PLAN)===before,'rotating mid-song moves nobody else\'s breaks');
+    check(await t.ev('return '+PLAN)===before&&await a.ev('return '+PLAN)===before&&await b.ev('return '+PLAN)===before,'rotating mid-song moves nobody else\'s breaks',[before,await t.ev('return '+PLAN),await a.ev('return '+PLAN),await b.ev('return '+PLAN)]);
     const offT=await t.ev('return '+OFF);check(!offT,'nothing off-screen on the rotated tablet',offT);
     await t.size(1180,820);await sleep(600);
     // A follower looks ahead on their own screen and keeps following; the next turn brings them back.
@@ -485,7 +485,7 @@ try {
     await action(a,'Overlapregel aan');
     same=false;
     for(let i=0;i<40&&!same;i++){const [x,y,z]=[await a.ev('return '+PLAN),await b.ev('return '+PLAN),await t.ev('return '+PLAN)];same=x===y&&y===z&&x!==before;if(!same)await sleep(250)}
-    check(same,'the overlap line reaches every device');
+    check(same,'the overlap line reaches every device',[before,await a.ev('return '+PLAN),await b.ev('return '+PLAN),await t.ev('return '+PLAN)]);
     for(const [p,n] of devices){await settled(p);const off=await p.ev('return '+OFF);check(!off,'nothing off-screen with the overlap line on the '+n,off)}
     await action(a,'Overlapregel uit');
     // The phone leads the laptop (Overnemen, one menu tap): the laptop still shows several chunks and moves on each turn.
