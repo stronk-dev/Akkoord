@@ -111,6 +111,9 @@ try {
   check(/^\d{4}$/.test(pin) && await B.ev(`return (await fetch('/api/me')).status === 401`), 'approval: waiting without a session');
   await B.go('/band');
   check(await B.until(`return document.querySelector('#inbT .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: survives reload');
+  // Reopening Akkoord on its start page says the request still waits, with Verzoek intrekken (J36).
+  await B.go('/');
+  check(await B.until(`return document.querySelector('#inbT .plate')?.textContent===${JSON.stringify(pin)}&&/aanvraag bij .+ wacht/.test(document.getElementById('inbPending')?.textContent||'')&&[...document.querySelectorAll('#inbA button')].some(b=>b.textContent==='Verzoek intrekken')`), 'approval: reopening Akkoord shows the waiting request', await B.ev(`return document.getElementById('inbT')?.textContent`));
   await A.send('Page.bringToFront');
   await A.pull();
   check(await A.until(`return document.querySelector('#requests .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: numbers match', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('requests')?.outerHTML.slice(0,300), (await (await fetch('/api/requests')).text()).slice(0,300), document.querySelector('.view.active')?.id]`));

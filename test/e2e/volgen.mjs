@@ -1,5 +1,6 @@
 // Browser test of following (DESIGN §7.0.5, "Following and telling"). Xander
-// (a musician of another band) taps Volgen on De Wolven's band card and
+// (a musician of another band) finds De Wolven in the bandgids (Volgen on the
+// row, the name opens the page), taps Volgen on De Wolven's band card and
 // chooses "Nieuw van wie je volgt" for e-mail; push has the same kind, off by
 // default. De Wolven release two takes on one day: Xander gets one bell
 // notice ("2 nieuwe opnames") and one mail with the fixed line, never a title
@@ -83,7 +84,12 @@ try {
 
   // ----- Volgen on De Wolven's band card -----
   check((await A.ev(req('PUT', '/api/directory/profile', { listed: true }))).status === 200, 'De Wolven are in the band directory');
-  await X.go(`/scene/bands/${wolven}`);
+  // The bandgids row (J36): Volgen on the row, and the name opens the band page.
+  await X.go('/scene/bands');
+  check(await X.until(`const li=document.querySelector('#tDir li[data-band="${wolven}"]');return li&&li.querySelector('[data-volg=band]')?.getAttribute('aria-pressed')==='false'&&!!li.querySelector('a[href="/scene/bands/${wolven}"]')`, 8000), 'bandgids: the row offers Volgen and links the band page');
+  await shot(X, 'bandgids', '#tDir');
+  await X.click(`#tDir li[data-band="${wolven}"] a[href="/scene/bands/${wolven}"]`);
+  check(await X.until(`return location.pathname.endsWith('/scene/bands/${wolven}')&&!!document.querySelector('#tCardFollow [data-volg=band]')`, 8000), 'bandgids: the name opens the band page');
   check(await X.until(`const b=document.querySelector('#tCardFollow [data-volg=band]');return b&&b.getAttribute('aria-pressed')==='false'&&/Volgen/.test(b.textContent)`, 8000), 'the band card offers Volgen');
   check(await X.ev(`return /niet wie volgt/.test(document.getElementById('tCardFollow').textContent)`), 'it says following is private');
   await X.click('#tCardFollow [data-volg=band]');

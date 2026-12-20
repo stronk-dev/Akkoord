@@ -4,6 +4,10 @@
 # Optional: with ImageMagick (magick) on PATH the PNGs are reduced to 256
 # colours, which keeps them small enough to commit.
 set -euo pipefail
+# One time zone for the server, the seeding and the browser (screenshots.mjs).
+# The band members who seeded stay as dots in the top bar for the whole run
+# (-presence-grace), however long the capture takes.
+export TZ=Europe/Amsterdam
 cd "$(dirname "$0")/../.."
 tmp="$(mktemp -d)"
 port="${PORT:-18727}"
@@ -12,7 +16,7 @@ out="${SHOTS_OUT:-docs/img}"
 trap 'if [[ -n "${pid:-}" ]]; then kill "$pid" 2>/dev/null || true; fi; rm -rf "$tmp"' EXIT
 go build -o "$tmp/akkoord" ./cmd/akkoord
 invite="$("$tmp/akkoord" invite -data "$tmp/db" -base-url "$base" -new-workspace "De Demoband")"
-"$tmp/akkoord" -addr "127.0.0.1:$port" -data "$tmp/db" -ffmpeg none -ffprobe none 2>"$tmp/log" & pid=$!
+"$tmp/akkoord" -addr "127.0.0.1:$port" -data "$tmp/db" -ffmpeg none -ffprobe none -presence-grace 2h 2>"$tmp/log" & pid=$!
 for _ in $(seq 50); do curl -fs "$base/healthz" >/dev/null && break; sleep 0.1; done
 kill -0 "$pid"
 mkdir -p "$tmp/shots"

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spoor, type Loop } from './spoor.ts';
 
-// Fictional band De Wolven (UX §4ak).
+// Fictional band De Wolven (UX §4ao).
 const lid: Loop = {
   slug: 'de-wolven', band: 'De Wolven', mode: 'full',
   next: { step: 'uitzoeken', title: 'Kies je partij in Papieren vliegers', line: 'Gitaar nog open', href: '/liedjes/31', label: 'Naar het liedje', waits: true },
@@ -39,4 +39,13 @@ test('an invaller has three stations; an empty band a ghost line; another band k
   assert.ok(!ghost.includes('lpchip') && !ghost.includes('lptrav') && ghost.includes('<b class="lpn">—</b>') && !ghost.includes('Jouw volgende stap'));
   const other = spoor({ ...lid, multi: true, slug: 'koperkapel', band: 'Koperkapel' });
   assert.ok(other.includes('href="/b/koperkapel/liedjes/31" data-band-link') && other.includes('Muziek maken · Koperkapel'));
+});
+
+test('two bands: one tile with a band switcher, the tab band shown first', () => {
+  const h = spoor({ ...lid, multi: true, alts: [{ ...lid, multi: true, slug: 'koperkapel', band: 'Koperkapel', mode: 'ghost', next: undefined }] });
+  assert.equal((h.match(/<section/g) ?? []).length, 1);
+  assert.ok(/<button type="button" class="lpband" data-band="de-wolven" aria-pressed="true">De Wolven<i class="lpwait"/.test(h), 'the tab band first, marked when it waits');
+  assert.ok(h.includes('data-band="koperkapel" aria-pressed="false">Koperkapel</button>'));
+  assert.ok(h.includes('<div class="lpview" data-band="de-wolven" data-mode="full">') && h.includes('<div class="lpview" data-band="koperkapel" data-mode="ghost" hidden>'));
+  assert.ok(h.includes('<span class="tq">Muziek maken</span>'), 'the bands are in the switcher, not the title');
 });

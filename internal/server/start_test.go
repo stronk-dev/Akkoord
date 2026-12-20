@@ -26,7 +26,7 @@ type startView struct {
 	Practice []struct{ Title, Hint, Href string }
 	Learn    *struct {
 		Slug, Day, Place string
-		Total, Done      int
+		Total, Done, Own int
 		Items            []struct {
 			Song  int64
 			Title string
@@ -223,6 +223,14 @@ func TestStartPage(t *testing.T) {
 		if p.Title == "Nachtbus" {
 			t.Fatalf("the leerlijst also in the Oefenen tile: %s", raw)
 		}
+	}
+	// One answer (UX §4ap): with a Leerlijst open, its tile also counts her
+	// own werklijst items, and there is no second Oefenen tile.
+	want(t, bram.do("POST", "/api/practice/work", map[string]any{"song": song, "section": "Refrein", "note": ""}, nil), 201)
+	if b, raw := startOf(t, bram, sEen); b.Learn == nil || b.Learn.Own != 1 || len(b.Practice) != 1 {
+		t.Fatalf("learn tile with an own item: %s", raw)
+	} else if _, ok := b.widget("practise"); ok {
+		t.Fatalf("a second Oefenen tile next to Leren voor: %s", b.ids())
 	}
 	want(t, bram.do("PUT", "/api/leerlijst/items/"+itoa(song), map[string]bool{"done": true}, nil), 200)
 	if b, raw := startOf(t, bram, sEen); b.Learn != nil {

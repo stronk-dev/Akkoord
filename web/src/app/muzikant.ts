@@ -275,7 +275,7 @@ function waveSvg(peaks: number[] | undefined, id: string) {
 }
 
 /** Upload one of the person's own recordings in chunks, like a band recording. */
-async function uploadOwn(file: File, status: (t: string) => void): Promise<boolean> {
+export async function uploadOwn(file: File, status: (t: string) => void): Promise<boolean> {
   const c = await api<OwnRec>('POST', '/api/me/opnames', { name: file.name.replace(/\.[^.]+$/, '').slice(0, 80), size: file.size });
   if (!c.ok) {
     toast(c.status === 413 ? (c.j?.error === 'quota' ? 'Je ruimte voor eigen opnames is vol. Verwijder eerst een opname.' : 'Dit bestand is te groot voor deze server.')

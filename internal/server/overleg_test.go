@@ -405,8 +405,10 @@ func TestProposals(t *testing.T) {
 	if _, got = vote(b, add, "ja"); got.Result != "aangenomen" || got.ClosedAt != 0 {
 		t.Fatalf("2 of 3 ja = %+v", got)
 	}
-	if _, ok := songTitles("")["Vlinder"]; ok {
-		t.Fatal("the vote applied itself")
+	// One Kiezen route: the proposal is a song on Suggestie from the start;
+	// the vote alone does not move it.
+	if v := songTitles("")["Vlinder"]; v.ID != add.Song || v.Status != "suggestie" {
+		t.Fatalf("the vote applied itself, or no song on suggestie: %+v", v)
 	}
 	var ap store.Thread
 	if code := c.do("POST", "/api/threads/"+itoa(add.ID)+"/apply", nil, &ap); code != 200 || ap.Outcome != "applied" || ap.Closer != "Cor" || ap.Song == 0 {
@@ -431,10 +433,18 @@ func TestProposals(t *testing.T) {
 		t.Fatalf("a closed proposal waits on nobody: %+v", ap.Waiting)
 	}
 
-	// Add an existing suggestion: applying moves it to uitzoeken.
+	// A song put on Suggestie by a lid gets its proposal at once; a second
+	// proposal for it is a conflict. Applying moves it to uitzoeken.
 	sug, _ := mkSong(t, a, "Title: Maan\n")
 	a.do("PATCH", "/api/songs/"+itoa(sug), map[string]any{"status": "suggestie"}, nil)
-	add2 := mkThread(t, b, map[string]any{"kind": "add", "title": "Maan", "song": sug})
+	if code := b.do("POST", "/api/threads", map[string]any{"kind": "add", "title": "Maan", "song": sug}, nil); code != 409 {
+		t.Fatalf("a second proposal for a suggestie = %d", code)
+	}
+	ths := threadsOf(t, a, "?song="+itoa(sug))
+	if len(ths) != 1 || ths[0].Kind != "add" || ths[0].ClosedAt != 0 {
+		t.Fatalf("the suggestie's proposal = %+v", ths)
+	}
+	add2 := ths[0]
 	vote(a, add2, "ja")
 	vote(b, add2, "ja")
 	if code := a.do("POST", "/api/threads/"+itoa(add2.ID)+"/apply", nil, nil); code != 200 || songTitles("")["Maan"].Status != "uitzoeken" {

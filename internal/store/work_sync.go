@@ -60,7 +60,7 @@ func applyWork(ctx context.Context, tx *sql.Tx, m Member, e WorkEdit) (int64, er
 		return id, err
 	case "order":
 		rows, err := tx.QueryContext(ctx, `SELECT w.id FROM work_items w LEFT JOIN songs s ON s.id=w.song_id
-     WHERE w.member_id=? AND w.done_at IS NULL AND s.deleted_at IS NULL ORDER BY w.pos,w.id`, m.ID)
+     WHERE w.member_id=? AND w.done_at IS NULL AND w.learn_list IS NULL AND s.deleted_at IS NULL ORDER BY w.pos,w.id`, m.ID)
 		if err != nil {
 			return 0, err
 		}
@@ -95,9 +95,9 @@ func applyWork(ctx context.Context, tx *sql.Tx, m Member, e WorkEdit) (int64, er
 		}
 		return 0, nil
 	}
-	var done bool
+	var done, learn bool
 	var note string
-	err := tx.QueryRowContext(ctx, `SELECT done_at IS NOT NULL,note FROM work_items WHERE member_id=? AND id=?`, m.ID, e.ID).Scan(&done, &note)
+	err := tx.QueryRowContext(ctx, `SELECT done_at IS NOT NULL,note,learn_list IS NOT NULL FROM work_items WHERE member_id=? AND id=?`, m.ID, e.ID).Scan(&done, &note, &learn)
 	if errors.Is(err, sql.ErrNoRows) {
 		if e.Action == "remove" {
 			return 0, nil
@@ -114,7 +114,7 @@ func applyWork(ctx context.Context, tx *sql.Tx, m Member, e WorkEdit) (int64, er
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE work_items SET note=? WHERE id=? AND member_id=?`, e.Note, e.ID, m.ID)
 	case "remove":
-		if note != e.BeforeNote || done != e.BeforeDone {
+		if learn || note != e.BeforeNote || done != e.BeforeDone { // the band's Leerlijst items are ticked, not removed
 			return 0, ErrConflict
 		}
 		_, err = tx.ExecContext(ctx, `DELETE FROM work_items WHERE id=? AND member_id=?`, e.ID, m.ID)
@@ -129,7 +129,7 @@ func applyWork(ctx context.Context, tx *sql.Tx, m Member, e WorkEdit) (int64, er
 		if e.Done {
 			_, err = tx.ExecContext(ctx, `UPDATE work_items SET done_at=? WHERE id=? AND member_id=?`, now(), e.ID, m.ID)
 		} else {
-			_, err = tx.ExecContext(ctx, `UPDATE work_items SET done_at=NULL,pos=(SELECT coalesce(max(pos),0)+1 FROM work_items WHERE member_id=? AND done_at IS NULL) WHERE id=? AND member_id=?`, m.ID, e.ID, m.ID)
+			_, err = tx.ExecContext(ctx, `UPDATE work_items SET done_at=NULL,pos=CASE WHEN learn_list IS NULL THEN (SELECT coalesce(max(pos),0)+1 FROM work_items WHERE member_id=? AND done_at IS NULL) ELSE pos END WHERE id=? AND member_id=?`, m.ID, e.ID, m.ID)
 		}
 	default:
 		return 0, ErrConflict

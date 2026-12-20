@@ -118,13 +118,19 @@ function lineRows(l: Section['lines'][number], k: number): number {
   return l.kind === 'pair' ? ROWS.pair - 1 + k : l.kind === 'chords' ? k : l.kind === 'blank' ? ROWS.blank : ROWS.line;
 }
 
+/** A piece of a section shown on its own (a Podium chunk, song/chunks.ts): the whole section's
+ *  name, occurrence and line keys, so ink anchors to the same lines as on the full sheet. */
+export const inkIdentity = new WeakMap<Section, { name: string; occ: number; keys: string[] }>();
+const idKeys = (s: Section) => { const id = inkIdentity.get(s); return id ? new Map(s.lines.map((l, i) => [l, id.keys[i] ?? ''] as const)) : undefined };
+
 function measure(section: Section, lines: Section['lines'], part: number, keys?: Map<Section['lines'][number], string>, k = 1): Block {
+  keys ??= idKeys(section);
   const header = section.name ? (part ? `${section.name} (vervolg)` : section.name) : '';
   return {
     section: part ? { ...section, name: header, lines } : sameHead(section, { ...section, name: header, lines }),
     part,
     occ: 0,
-    name: section.name,
+    name: inkIdentity.get(section)?.name ?? section.name,
     keys: keys ? lines.map(l => keys.get(l) ?? '') : lineKeys(lines),
     notes: lines.flatMap(l => (l.kind === 'note' ? [l.text.length] : [])),
     // A note is written where its first line is; a part it only continues into shows its brace.
@@ -149,12 +155,14 @@ export function blocks(sections: Section[], splitStanzas = false, chordScale = 1
   for (const b of out) {
     if (b.part === 0) { b.occ = seen.get(b.section.name) ?? 0; seen.set(b.section.name, b.occ + 1) }
     else b.inkOcc = (seen.get(b.name ?? '') ?? 1) - 1; // continuation: same occurrence as its first part
+    const id = inkIdentity.get(b.section) ?? inkIdentity.get(sections[b.seq ?? -1]);
+    if (id) { if (b.part === 0) b.occ = id.occ; else b.inkOcc = id.occ }
   }
   return out;
 }
 /** A section as stanza blocks (split at blank lines). */
 function splitInto(out: Block[], s: Section, k: number) {
-  const ks = lineKeys(s.lines), keys = new Map(s.lines.map((l, i) => [l, ks[i]] as const));
+  const ks = lineKeys(s.lines), keys = idKeys(s) ?? new Map(s.lines.map((l, i) => [l, ks[i]] as const));
   let cur: Section['lines'] = [], part = 0;
   for (const l of s.lines) {
     if (l.kind === 'blank') { if (cur.length) out.push(measure(s, cur, part++, keys, k)); cur = []; continue }

@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -15,6 +16,8 @@ import (
 //	PUT    /api/wbw/threshold     {cents}     lid: the band's red flag
 //	GET    /api/wbw/events/{id}               the event's Kosten: who may be ticked, the expenses I am in (404: not there)
 //	POST   /api/wbw/events/{id}/expenses {description, amount, mode, payer, parts:[{member, weight|amount}], pot}
+//	GET    /api/wbw/free                      lid or invaller: a cost at no event: who may be ticked (the band's lids and invallers) and the band's recent evenings
+//	POST   /api/wbw/expenses       {…, day}   the same body, at no event (the day defaults to today)
 //	PUT    /api/wbw/expenses/{id}  {…, rev}   payer or creator; 409 on a stale rev
 //	DELETE /api/wbw/expenses/{id}             payer or creator
 //	POST   /api/wbw/payments       {other, i_pay, amount, note}
@@ -26,6 +29,8 @@ func (s *server) wbwRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/wbw/threshold", s.auth(s.wbwThreshold))
 	mux.Handle("GET /api/wbw/events/{id}", s.auth(s.wbwEvent))
 	mux.Handle("POST /api/wbw/events/{id}/expenses", s.auth(s.wbwCreate))
+	mux.Handle("GET /api/wbw/free", s.auth(s.wbwFree))
+	mux.Handle("POST /api/wbw/expenses", s.auth(s.wbwCreateFree))
 	mux.Handle("PUT /api/wbw/expenses/{id}", s.auth(s.wbwUpdate))
 	mux.Handle("DELETE /api/wbw/expenses/{id}", s.auth(s.wbwDelete))
 	mux.Handle("POST /api/wbw/payments", s.auth(s.wbwPay))
@@ -132,7 +137,70 @@ func (s *server) wbwEvent(w http.ResponseWriter, r *http.Request) {
 
 type wbwReq struct {
 	store.WbwExpenseIn
-	Pot bool `json:"pot"`
+	Pot bool   `json:"pot"`
+	Day string `json:"day"` // at no event only: when it was paid
+}
+
+// wbwFree: a cost at no event (strings, a taxi), added from Ik → Wie betaalde
+// wat. Only a lid or invaller, for the people of the band they act in; the
+// band's recent evenings let them put it on one after all.
+func (s *server) wbwFree(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if !store.Full(m.Tier) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	ctx := r.Context()
+	today := time.Now().Format("2006-01-02")
+	cands, err := s.st.WbwCandidates(ctx, store.WbwNoEvent(m.Workspace.ID, m.Workspace.Name, today), m.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	evs, err := s.st.WbwRecentEvents(ctx, m.Workspace.ID, today)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	type ev struct {
+		ID    int64  `json:"id"`
+		Label string `json:"label"`
+		Day   string `json:"day"`
+	}
+	events := []ev{}
+	for _, e := range evs {
+		events = append(events, ev{e.ID, store.WbwEventLabel(e), e.Day})
+	}
+	out := map[string]any{"event": 0, "label": "", "me": m.ID, "candidates": cands, "expenses": []store.WbwExpense{}, "events": events, "today": today}
+	if m.Tier == store.TierLid {
+		out["pot_band"] = m.Workspace.Name
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) wbwCreateFree(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if !store.Full(m.Tier) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	var q wbwReq
+	if !readJSON(w, r, &q) {
+		return
+	}
+	if msg := q.clean(); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	day := time.Now().Format("2006-01-02")
+	if q.Day != "" {
+		if !validDay(q.Day) || q.Day > day {
+			writeErr(w, http.StatusBadRequest, "day: a date up to today")
+			return
+		}
+		day = q.Day
+	}
+	s.wbwAdd(w, r, store.WbwNoEvent(m.Workspace.ID, m.Workspace.Name, day), m, q)
 }
 
 // clean validates the text and amounts; msg is the reason when it fails.
@@ -166,6 +234,12 @@ func (s *server) wbwCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
+	s.wbwAdd(w, r, e, by, q)
+}
+
+// wbwAdd records a cost at e (ID 0: at no event) filled in by `by`, or with
+// pot a band cost in the acting band's pot.
+func (s *server) wbwAdd(w http.ResponseWriter, r *http.Request, e store.SceneEvent, by store.Member, q wbwReq) {
 	ctx := r.Context()
 	if q.Pot {
 		// Naar de pot: a band cost in the acting band's pot (a lid), paid by one of its members.

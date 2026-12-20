@@ -99,7 +99,7 @@ func (s *server) spotifyList(ctx context.Context, m store.Member, kind string, i
 		}
 	case "werklijst":
 		out.id = m.ID
-		rows, err := s.st.DB.QueryContext(ctx, `SELECT song_id FROM work_items WHERE member_id=? AND workspace_id=? AND done_at IS NULL ORDER BY pos, id`, m.ID, m.Workspace.ID)
+		rows, err := s.st.DB.QueryContext(ctx, `SELECT song_id FROM work_items WHERE member_id=? AND workspace_id=? AND done_at IS NULL AND song_id IS NOT NULL ORDER BY learn_list IS NULL, pos, id`, m.ID, m.Workspace.ID)
 		if err != nil {
 			return out, err
 		}

@@ -93,6 +93,8 @@ try {
   check(await A.until(`const g=document.querySelectorAll('#prReady .prGig')[1];return g&&/^Jij: 1 van 1 afgevinkt voor /.test(g.querySelector('.prGigT b').textContent)&&g.querySelector('li[data-state=klaar]')`), 'Afvinken on a song: Jij: 1 van 1 afgevinkt, and it is under Klaar on the werklijst',
     await A.ev(`return document.getElementById('prReady')?.innerText`));
   check(await A.ev(`return /Derde/.test(document.querySelector('#prDone')?.textContent)`), 'the tick is a done item of my own');
+  check(await A.until(`return /Derde afgevinkt\\. Het staat onder Klaar in je lijst/.test(document.getElementById('toast')?.textContent||'')`), 'the ring says where the tick went, not silently',
+    await A.ev(`return document.getElementById('toast')?.textContent`));
   for (const w of [390, 1440]) {
     await A.size(w, w > 700 ? 900 : 844); await sleep(250);
     check(await A.ev(`const r=document.querySelector('#prReady .prGig.first .prRingN').getBoundingClientRect(),s=document.getElementById('prStart').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&s.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('#prReady .prGig')].every(g=>g.scrollWidth<=g.clientWidth+1)`), `ring and Start sessie above the fold at ${w}`);
@@ -207,7 +209,17 @@ try {
   check(await A.until(`return document.querySelectorAll('#prReeksen li').length===1 && document.querySelector('#prReeksen li .small').textContent==='C G D G Bm C' && 1`), 'section menu → its reeks in play order',
     await A.ev(`return [location.search, document.getElementById('prList')?.textContent.slice(0,200)]`));
 
-  // Setlist with a gig transpose of +2: the trainer practises it as played that night.
+  // One place to practise a gig (UX §4ap): the setlist's Oefenen opens that gig's part of Oefenen
+  // (no Leerlijst: its ring, opened, with its songs), and the trainer is one tap from there.
+  await A.go(`/setlijsten/${sl.id}`);
+  await A.until(`return document.querySelector('[data-a="train"]')`);
+  await A.click('[data-a="train"]');
+  check(await A.until(`return location.pathname.endsWith('/oefenen')&&!!document.querySelector('#prReady .prGig.fresh .prReadyL:not([hidden]) [data-train-set="${sl.id}"]')`), 'setlist → Oefenen: the gig\'s ring opened, Grepen oefenen in it',
+    await A.ev(`return location.href+' '+(document.getElementById('prReady')?.innerText||'')`));
+  await A.click(`#prReady .prGig.fresh [data-train-set="${sl.id}"]`);
+  check(await A.until(`return document.getElementById('prBron')?.value==='setlist:${sl.id}'&&!document.getElementById('prWissel').hidden`), 'one tap: the trainer on the gig\'s set');
+
+  // Setlist with a gig transpose of +2 and no gig: the trainer practises it as played that night.
   const sl2 = await A.ev(post('/api/setlists', { name: 'Hoog', items: [{ song: song.id, transpose: 2 }] }));
   await A.go(`/setlijsten/${sl2.id}`);
   await A.until(`return document.querySelector('[data-a="train"]')`);
@@ -357,10 +369,9 @@ try {
   check(await A.until(`return !!document.querySelector('#prDone [data-id^="-"]')`),'offline completion retained');
   await A.ev(`window.fetch=window.workFetch;window.dispatchEvent(new Event('online'))`);
   check(await A.until(`const items=(await(await fetch('/api/practice')).json()).work.filter(w=>w.note==='Offline oefenen');return items.length===1&&items[0].done>0`),'dependent edits replay in order');
-  await A.go('/band/leerlijst');
-  check(await A.until(`return !!document.querySelector('#learnFilter')`),'learning list exposes part filter');
-  await A.type('#learnFilter','mine');
-  check(await A.ev(`return !document.querySelector('#learnMine [data-song="${song.id}"]').hidden&&!document.querySelector('#learnMine [data-tick="${song.id}"]').checked`),'part practice does not complete the learning assignment');
+  // One list (UX §4ap): the assignment is the band's group of the same list, its tick its own row.
+  await A.go('/oefenen?lijst=1');
+  check(await A.until(`const w=(await(await fetch('/api/practice')).json()).work.find(w=>w.learn&&w.song===${song.id});return !!w&&!w.done&&!!document.querySelector('#prLearnG li[data-id="'+w.id+'"]')`),'part practice does not complete the learning assignment');
   await A.go('/liedjes/'+song.id);
   await A.click('#sTogether #sRoles');
   await A.until(`return !!document.querySelector('.songRoles[open] [data-role="practice"],.songRoles[open] [data-role="more"]')`);

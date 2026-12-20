@@ -8,7 +8,8 @@
 //     and its band routes answer 404 for both; the own routes 404 for Bas.
 //   - Renaming and deleting in the page; the tile goes when nothing is left.
 //   - Someone in no band at all keeps the page: Femke, aanhang who stopped
-//     following her only band, still opens /ik/opnames and plays hers.
+//     following her only band, still opens /ik/opnames and plays hers, and
+//     adds one with Eigen opnames → Opname toevoegen (J36).
 // Phone (390) and desktop (1440).
 // usage: node test/e2e/ownrec.mjs <baseURL> <invite> <direct1> <direct2> <bin> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
@@ -108,6 +109,12 @@ try {
     check(await fits(F, w), `${w}: fits`);
     await shot(F, `bandless-${w}`);
   }
+  // In no band the way to add one is on the page: Eigen opnames → Opname toevoegen (the account's own, J36).
+  check(await F.ev(`return !!document.querySelector('#ownCard #ownAdd input[type=file]')`), 'in no band: Eigen opnames with Opname toevoegen');
+  await F.ev(`const n=20000,b=new Uint8Array(n);for(let i=0;i<n;i++)b[i]=(i*7919)%251;b.set([73,68,51,4,0,0,0,0,0,0]);
+    const dt=new DataTransfer();dt.items.add(new File([b],'Zelf ingespeeld.mp3',{type:'audio/mpeg'}));const i=document.getElementById('ownFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await F.until(`return document.getElementById('ownCardRecs')?.textContent.includes('Zelf ingespeeld')`, 15000), 'in no band: the added recording is listed', await F.ev(`return document.getElementById('ownCard')?.textContent.slice(0,300)`));
+  await shot(F, 'bandless-added');
   check((await call(A, 'GET', `/api/me/recordings/${fr.id}/audio`)).status === 404, 'Anna, who uploaded the file, does not reach Femke\'s recording');
   await sleep(50);
 } catch (e) {

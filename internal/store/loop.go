@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 )
 
-// The band's loop on the start page (UX §4ak, Muziek maken): two small reads
+// The band's loop on the start page (UX §4ao, Muziek maken): two small reads
 // the start composer cannot make through a band route.
 
 // MyRoles: the member's own roles in their band (Jij in {band}).
