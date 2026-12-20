@@ -5,7 +5,7 @@ import { onLive, onLiveOpen, liveConnected, presenceItems, presence, memberName,
 import { withPanes, followLayout, followPositions, resetPanes, watchPanes } from './sessionpanes.ts';
 import { destination, describe, readPath, type Destination } from './sessionroute.ts';
 import { liveEntries, liveSong, setBusy, setPoint, showSetPoint } from './setlists.ts';
-import { playSet, songBusy, closeStage, presentSong, followGig, sheetPoint, sheetSelection, positionSheet, podiumScreen, screensChanged, overlapOn, toggleOverlap, chunkMisfit, regroupChunks, type SetEntry } from './songs.ts';
+import { playSet, songBusy, closeStage, presentSong, followGig, sheetPoint, sheetSelection, positionSheet, podiumScreen, screensChanged, stageRoleChanged, overlapOn, toggleOverlap, chunkMisfit, regroupChunks, type SetEntry } from './songs.ts';
 import { recordingBusy,recordingPoint,showRecordingPoint,clearRecordingPoint } from './recordings.ts';
 import { clockAnchor } from './stagepack.ts';
 import { sharedCollection } from './grepen.ts';
@@ -47,6 +47,7 @@ function choose(s?:Session, role:Mode='watch'){
     document.querySelector<HTMLDialogElement>('#tussendoor')?.close();
   }
   if(mode==='follow' && role!=='follow'){clearRecordingPoint();showSetPoint();resetPanes(role==='paused')}
+  const was=mode;
   mode=role;sessionPlayback(role); selected=s?.session||0; privateLook=false; unavailable=false;
   applied=applying=0; cache=undefined; joining=returning=false; anchor=undefined;
   try {
@@ -54,6 +55,7 @@ function choose(s?:Session, role:Mode='watch'){
     else sessionStorage.removeItem(bookmark);
   }catch{ /* storage disabled */ }
   paint();
+  if(was!==role)stageRoleChanged();
 }
 function local(){return withPanes(localView())}
 function localView():Destination|undefined {

@@ -2381,6 +2381,8 @@ export function chunkMisfit(): string | undefined {
 }
 export function regroupChunks() { if (chunkMode() !== 'lead') return; leadChunks(curView(), true); stageRender(); stageMoved(false) }
 /** Leader: the session's screens changed; before the first turn of a song the breaks follow them. */
+/** Samen role changed (started, took over, followed, stopped): Podium switches between chunks and its own pages. */
+export function stageRoleChanged() { if (!$('stage').hidden) stageRender() }
 export function screensChanged() {
   if (chunkMode() !== 'lead' || !chunkSet || chunkSet.turned) return;
   const sizes = leaderScreens().map(sizeKey).sort().join('|');
