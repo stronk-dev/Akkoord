@@ -628,6 +628,9 @@ export const JOURNEYS = c => {
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pages .ak-c[data-c="Am7"]')] } }),
     J('lid-musician', 'lid', 'monthly', 'desk', 'Find a musician in the Gids and see their level', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Gids → Muzikanten → their page (U65)',
       steps: [nav('scene'), tap('#scTabs [data-tab=gids]'), tap('#mkList a.mkname')], goal: '#vScene:has(#scGuide [data-tab=muzikanten][aria-current=page]) #mpPage' }),
+    J('lid-card-instrument', 'lid', 'rare', 'phone', 'Reuse a fixed band instrument on my card without publishing', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Muzikantkaart → Uit je profiel', act: true,
+      steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart'), tap('#mkSuggest [data-addinst=drums]')], goal: '#mkInsts [data-rminst=drums]' }),
     J('lid-own-recording', 'lid', 'rare', 'phone', 'Put a solo recording of mine on my Muzikantkaart (U71)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Muzikantkaart → Eigen opnames → Opname toevoegen', act: true,
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], goal: '#mkOwnAdd' }),
     J('leider-ask-card', 'leider', 'monthly', 'phone', 'Ask a musician to stand in, from their card', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Gids → Muzikanten → Vragen om in te vallen (U65)', act: true,

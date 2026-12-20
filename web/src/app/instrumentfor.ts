@@ -3,7 +3,7 @@
 // that band, then their account. A multi-instrumentalist gets the right
 // grips on every song of a set without switching anything on stage. Pure:
 // unit-tested in instrumentfor.test.ts; core.ts applies it to the grips.
-import { byId, instOf, meets, type Inst } from '../music/instruments.ts';
+import { byId, instOf, meets, partWord, type Inst } from '../music/instruments.ts';
 
 /** A part of a song's Bezetting as /api/songroles sends it. */
 export interface PartLite { label: string; instrument: string; state: string; players: { id: number; offer?: boolean }[] }
@@ -20,6 +20,21 @@ export interface Playing {
 }
 
 const pick = (s?: string) => (s ? byId(s) ?? instOf(s) : undefined);
+/** Private suggestions for a card or opt-in list. Never suggest the app's
+ *  default guitar or a one-off song part as a personal instrument. */
+export function profileInstruments(p: InstProfile): string[] {
+  const suggested = new Set<string>();
+  const band = pick(p.band);
+  if (band) suggested.add(partWord(band.word));
+  for (const role of p.usual ?? []) {
+    const inst = instOf(role);
+    if (inst) suggested.add(partWord(inst.word));
+  }
+  const account = pick(p.account);
+  if (!suggested.size && account) suggested.add(partWord(account.word));
+  return [...suggested];
+}
+
 /** The more exact of a part's instrument and the player's own: a "bas" part
  *  played by someone whose instrument is the 5-snarige bas gets its grips. */
 function refine(part: Inst, own: (Inst | undefined)[]): Inst {
