@@ -44,7 +44,8 @@ import { loopTarget, sectionRepeat, type Range } from '../music/recmarks.ts';
 import { makeLine, toV, toR, nudge, stepMarkV, clampLoop, type Line } from '../music/playline.ts';
 import { dbToGain, gainToDb, chapterDb } from '../music/levels.ts';
 import { initAudioClick, setAudioClick, type ClickSource } from './audioClick.ts';
-import { initPitch, registerSink } from './playstate.ts';
+import { initPitch, registerSink, pitchSlot } from './playstate.ts';
+import { audioRates } from './speed.ts';
 import { listenCtx, listenResume, mediaNode, busIn, manage, volHtml } from './listen.ts';
 
 /** baked: rendered by the server, chapter gains and normalising are in the audio. */
@@ -178,7 +179,8 @@ function recordingPitch() {
   registerSink({
     recording: rec.id, key: 'r' + rec.id, audio: au, song: item.song ?? chapter?.song,
     source: mixing ? 'stems' : 'audio', context: transpose == null ? 'recording' : 'setlist',
-    transpose, occurrence: item.occurrence,
+    transpose, occurrence: item.occurrence, title: rec.name || 'Opname',
+    controls: () => ({ speed, rates:audioRates, rate:setSpeed, preset, choose:selectPartPreset, mix:partMixer() }),
   });
 }
 function refreshClick() {
@@ -728,6 +730,7 @@ function drawMini() {
     <button class="sm pri" data-m="play" aria-label="Afspelen of pauzeren">${icon(isPlaying() ? 'pause' : 'play')}</button>
     ${q ? `<button class="sm" data-m="qnext" aria-label="Volgende" data-tip="Volgende in de rij"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>`}
     ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}${follow ? `<span class="rmvia small">${esc(follow.source())}</span>` : preview ? `<span class="rmvia small">${esc(preview.context)}</span>` : qi >= 0 && queue[qi]?.via ? `<span class="rmvia small">${esc(queue[qi].via!)}</span>` : ''}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
+    ${qi >= 0 || follow ? pitchSlot() : ''}
     ${follow ? follow.volume() : volHtml({ kind: 'pop' })}
     <button class="sm rmup" data-m="expand" aria-label="Nu speelt openen" aria-expanded="false" data-tip="Groter: scrubben, hoofdstukken, snelheid">${icon('up')}</button>
     <button class="sm rmx" data-m="x" aria-label="Sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>
@@ -760,6 +763,8 @@ export { clock };
 const CSS = `
 #recMini{position:fixed;right:calc(var(--safe-r) + 12px);z-index:52;display:flex;align-items:center;gap:6px;width:min(460px,calc(var(--safe-w) - 24px));
   background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:6px 8px 12px}
+#recMini [data-pitch]{max-width:108px;min-height:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+@media(max-width:500px){#recMini [data-pitch]{max-width:80px}}
 #recMini .rmt{flex:1;display:grid;color:inherit;text-decoration:none;line-height:1.25;overflow:hidden}
 #recMini .rmt b,#recMini .rmt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recMini .rmt span{font-variant-numeric:tabular-nums}
 #recMini .vc .vc-b{border:0;background:none;color:var(--mut)}#recMini .vc .vc-b:hover{color:var(--ink)}

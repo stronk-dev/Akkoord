@@ -70,7 +70,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
-`lid-stage-key`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
+`lid-stage-key`, `lid-toonmix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `lid-stage-turn`, `lid-stage-sections`,
 `leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
@@ -6469,9 +6469,15 @@ my own key (Bekijken) also moves the audio on the song page (wired in U98c).
 both hands are busy once it plays. He sings "Zoutwater" a whole tone lower
 than the band and wants the take, the sheet and his own practice mix to
 agree.
-- *Now:* Liedjes → song (1) → Meespelen (2); on a YouTube source there is no
-  pitch control at all; switching to the band take and finding the chip
-  behind *Meer* is 5–7 taps, and the sheet stays in G.
+The phone dock keeps *Toon en mix* beside the source. With the song open
+and a take ready, Meespelen → play → the chip reaches the key controls
+in three taps. With audio already active the chip takes one. The same
+sheet opens on the take, in Nu speelt, in full screen, in a listening
+queue and on Podium with either an open or folded player. Stage changes
+are temporary. On an editable song, the half steps change the member's
+view, preserving the capo. A provider with fixed pitch offers to match
+the chart until the source closes.
+
 - *With the rule (U98c–d):* Liedjes → song (1) → Meespelen (2); the chip
   reads **F (−1 jij) · Zonder gitaar, toetsen en de rest** from his saved
   key and mix, so playing again is 2 taps at 390 and at 1440. On YouTube the

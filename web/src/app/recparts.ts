@@ -52,6 +52,7 @@ function update() {
     if (rendered.get(slot) !== html) {
       slot.innerHTML = html;
       rendered.set(slot, html);
+      if (slot.id === 'tmParts' && s?.state === 'ready') slot.dispatchEvent(new Event('ready'));
     }
   }
   const note = document.querySelector<HTMLElement>('[data-parts-note]');
@@ -85,7 +86,8 @@ function reset(id: number, revoked = false) {
   if (revoked) P.closePlayer();
   else P.selectPartPreset('all', false);
 }
-export function partsSlot(id: number, where: 'rParts' | 'npParts' | 'pfParts') {
+export const partsReady = (id: number) => states.get(id)?.state === 'ready';
+export function partsSlot(id: number, where: 'rParts' | 'npParts' | 'pfParts' | 'tmParts') {
   if (!allowed() || id <= 0) return '';
   const s = states.get(id), html = button(id, s);
   if (!s && !pending.has(id)) void refresh(id);
