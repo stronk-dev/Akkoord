@@ -928,7 +928,10 @@ textarea#src:focus-visible{outline:none}
 .pp .avs{justify-self:end;overflow:hidden;max-width:100%}
 .pp .avs .av{box-shadow:0 0 0 1.5px var(--bg)}.pp.ok .avs .av{box-shadow:0 0 0 1.5px #2f9e44}
 .plchip{display:inline-flex;align-items:center;min-height:26px;padding:0 9px;border-radius:9px;background:var(--bg);border:1px solid var(--line);font-size:13px}
-.plconf #plConfAt{white-space:nowrap}
+.plnav .plconf{display:flex;align-items:center;gap:8px;min-width:0}
+.plnav .plconf button{min-height:44px;flex:none}
+@media(max-width:980px){.plnav #plConfAt{display:none}}
+@media(max-width:700px){#plHead .plnav{flex-wrap:wrap}#plHead .plnav .plconf{order:1;flex-basis:100%}#plHead .plnav #plConfAt{display:inline;white-space:normal}}
 .plnow{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;margin:0 0 10px}.plnow.ev-optreden{border-left-color:var(--acc)}.plnow .grow{flex:1 1 160px;min-width:0}
 .plev{background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;display:grid;gap:4px}
 .plev.ev-optreden{border-left-color:var(--acc)}.plev a{color:var(--sup)}
@@ -1714,8 +1717,51 @@ body:is([data-tier=lid],[data-tier=invaller]) :is(#vAgenda,#vPlan) .agseg{displa
 @media(min-width:701px){.agseg [data-agseg=sets]{display:none}.agseg{max-width:420px}}
 @media(max-width:700px){body:is([data-tier=lid],[data-tier=invaller]) .agseg{display:flex}#vSets .slist .agseg{margin:0}}
 #vAgenda h2{margin:4px 0 6px}
-/* Komend on a wide screen: the dates as cards side by side, in date order per row, instead of one narrow column. */
-#agList{grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+/* Komend groups dates in calendar order. Each date links to the appointment,
+   with its set and day-sheet actions available independently. */
+#agList{grid-template-columns:minmax(0,1fr)}
+.agperiod{grid-column:1/-1}
+.agperiod h3{margin:8px 0 0;font-size:17px}
+.agperiod h3:first-letter{text-transform:uppercase}
+#agList .agrow{position:relative;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr;min-width:0;align-items:start;overflow-wrap:anywhere}
+#agList .agother{background:var(--bg);border-style:dashed}
+#agList .agother h4{color:var(--mut)}
+#agList .agwhen{grid-template-columns:48px minmax(0,1fr);gap:6px 12px;align-items:start}
+#agList .agrow.aggig{border-inline-start:4px solid var(--acc)}
+#agList .agwhen time{display:grid;justify-items:center;gap:1px;grid-row:span 2;font-size:12px;color:var(--mut);text-transform:uppercase;line-height:1.15}
+#agList .agwhen time b{font-size:23px;color:var(--ink);font-variant-numeric:tabular-nums}
+#agList .aggig time b{color:var(--accent-text)}
+#agList .aginfo{display:grid;gap:3px}
+#agList .agpack{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-width:0}
+#agList .agmine{flex-basis:100%}
+@media(min-width:1050px){
+  #agList .agrow{grid-template-columns:minmax(0,1fr) minmax(218px,25%);grid-template-rows:auto auto;align-content:center;column-gap:18px}
+  #agList .agwhen{grid-template-columns:54px minmax(0,1.3fr) minmax(0,1fr);align-items:center}
+  #agList .agwhen time{grid-row:auto}
+  #agList .agacts{grid-column:2;grid-row:1/3;align-self:center;justify-content:flex-end;text-align:end}
+  #agList .agpack{grid-column:1;padding-inline-start:66px}
+}
+#agList .agwhen h4{font-size:16px;margin:0}
+#agList .agwhen::after{content:"";position:absolute;inset:0;border-radius:12px}
+#agList .agwhen:focus-visible::after{outline:2px solid var(--acc)}
+#agList .agwhen:hover h4{text-decoration:underline;text-underline-offset:3px}
+#agList :is(.agset,.aglearn,.agacts>*,.agmark){position:relative}
+#agList .agset{box-sizing:border-box;padding-block:6px;min-width:0}
+#agList .agset span{white-space:normal}
+#agList .aganswer,#agList .aglearn{display:inline-flex;align-items:center;gap:4px;min-height:44px;max-width:100%;white-space:normal;box-sizing:border-box}
+#agList .aglearn{justify-self:start;text-underline-offset:3px}
+.agline,.agmarks{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.agline{gap:5px;font-weight:600}
+.agline .agmark{display:inline-flex;align-items:center;gap:3px;max-width:100%;font-size:12px;color:var(--mut);border-bottom:2px dashed currentColor}
+.agmark .ic{flex:none}
+.agline>.agmarks:empty{display:none}
+.agline .agmark.yes,.agline.ready{color:light-dark(#186833,#8ddba8)}
+.agline .agmark.yes{border-bottom-style:solid}
+.agline .agmark.maybe,.agline.missing{color:light-dark(#95500a,#ffc57b)}
+.agline .agmark.maybe{border-bottom-style:dotted}
+.agline .ic{width:17px;height:17px}
+#agList .agacts .agconf{min-width:0}
+@media(max-width:390px){#agList .agacts{gap:4px}#agList .agacts .sm{padding-inline:7px}}
 #agAsks{display:flex;align-items:center;gap:6px;margin:0 0 10px}
 .agrow{display:grid;gap:8px;align-content:start}
 .agrow .agacts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
@@ -2001,7 +2047,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <a href="/liedjes" data-nav="liedjes" data-i18n="rail.liedjes"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Liedjes</a>
   <a href="/setlijsten" data-nav="setlijsten" data-i18n="rail.setlijsten"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Setlijsten</a>
   <a href="/oefenen" data-nav="oefenen" data-i18n="rail.oefenen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Oefenen<span id="learnBadge" hidden></span></a>
-  <a href="/planner" data-nav="planner" data-i18n="rail.planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Agenda<span id="planBadge" hidden></span></a>
+  <a href="/agenda" data-nav="planner" data-i18n="rail.planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Agenda<span id="planBadge" hidden></span></a>
   <a href="/opnames" data-nav="opnames" data-i18n="rail.opnames"><svg viewBox="0 0 24 24"><path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/></svg>Opnames<span id="recBadge" hidden></span></a>
   <a href="/overleg" data-nav="overleg" data-i18n="rail.overleg"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>Overleg</a>
   <a href="/scene" data-nav="scene" data-tip="Scene: agenda, prikbord, muzikanten en bands op deze server" data-i18n="rail.scene" data-i18n-tip="rail.sceneTip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></svg>Scene</a>

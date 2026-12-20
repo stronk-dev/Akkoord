@@ -85,9 +85,9 @@ try {
   await O.go('/liedjes');
   check(await O.until(`return document.getElementById('vToday')?.classList.contains('active')`), 'a band page (Liedjes) falls back to Vandaag', await O.ev(path));
 
-  // ---- Pleinen: the form picks a band of the server, not "jouw band" ----
+  // ---- Pleinen: the form picks an individual moderator ----
   await O.go('/beheer?tab=moderatie&view=pleinen');
-  check(await O.until(`const s=document.querySelector('#admPlein [name=owner]');return s&&s.selectedOptions[0]?.textContent==='Wolven'`, 10000), 'Pleinen: the owner picker offers the server\'s band', await O.ev(`return document.getElementById('admPlein')?.textContent.slice(0,200)`));
+  check(await O.until(`const s=document.querySelector('#admPlein [name=owner]');return s&&s.selectedOptions[0]?.textContent==='Anna · Wolven'`, 10000), 'Pleinen: the moderator picker names the musician and band', await O.ev(`return document.getElementById('admPlein')?.textContent.slice(0,200)`));
 } catch (e) {
   check(false, 'exception: ' + (e?.stack || e));
 }

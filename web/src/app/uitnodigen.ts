@@ -63,11 +63,11 @@ export async function showInvites(el: HTMLElement) {
   const r = await api<{ invites: Mine; server_paused?: boolean; message?: string }>('GET', '/api/me/uitnodigingen');
   if (!r.ok) { el.innerHTML = `<p class="small">Uitnodigen lukt nu niet.</p>`; return }
   const m = r.j.invites, used = m.quota - m.free;
-  const slots = Array.from({ length: m.quota }, (_, i) => `<span class="ivslot${i < used ? ' used' : ''}"></span>`).join('');
+  const slots = m.quota > 12 ? '' : Array.from({ length: m.quota }, (_, i) => `<span class="ivslot${i < used ? ' used' : ''}"></span>`).join('');
   // Why you cannot invite now, in the order you could act on it.
   const why = m.no_home ? 'Uitnodigen kan zodra je bent toegelaten.'
     : m.probation ? `Uitnodigen kan vanaf ${dayLong(m.probation)}. Je proeftijd duurt 14 dagen.`
-    : m.paused ? 'Je uitnodigingen staan stil tot de beheerder heeft gekeken. Iemand die jij uitnodigde kreeg een maatregel.'
+    : m.paused ? 'Je uitnodigingen staan stil tot de beheerder ze hervat.'
     : m.frozen ? 'Je berichten in gedeelde plekken zijn bevroren; uitnodigen kan dan ook niet.'
     : r.j.server_paused ? 'Nieuwe uitnodigingen maken staat op deze server even stil.' + (r.j.message ? ` Bericht van de beheerder: “${esc(r.j.message)}”` : '')
     : m.quota === 0 ? 'Op deze server kun je (nog) geen muzikanten uitnodigen.' : '';

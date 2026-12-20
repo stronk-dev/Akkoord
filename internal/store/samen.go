@@ -89,7 +89,7 @@ func (s *Store) PrepareSamen(ctx context.Context, e SceneEvent) ([]int64, error)
 	byRSVP := map[int64]RSVP{}
 	var players []int64
 	for _, r := range rs {
-		if r.Category == CatPlay && r.Status == "going" {
+		if r.Category == CatPlay && r.Status == "going" && r.ShowName && r.Musician {
 			byRSVP[r.ID] = r
 			players = append(players, r.ID)
 		}
@@ -247,7 +247,9 @@ func (s *Store) SamenPeople(ctx context.Context, e SceneEvent, acct int64) ([]Sa
 		LEFT JOIN members me ON me.id = CASE WHEN p.a = ?1 THEN p.a_member ELSE p.b_member END
 			AND me.account_id = ?1 AND me.removed_at IS NULL
 		LEFT JOIN workspaces w ON w.id = me.workspace_id
-		WHERE p.event_id = ?2 AND (p.a = ?1 OR p.b = ?1)`, acct, e.ID)
+		WHERE p.event_id = ?2 AND (p.a = ?1 OR p.b = ?1)
+		AND EXISTS (SELECT 1 FROM event_rsvps r WHERE r.event_id = p.event_id AND r.account_id = p.a AND r.show_name = 1)
+		AND EXISTS (SELECT 1 FROM event_rsvps r WHERE r.event_id = p.event_id AND r.account_id = p.b AND r.show_name = 1)`, acct, e.ID)
 	if err != nil {
 		return nil, err
 	}

@@ -45,7 +45,7 @@ try {
   const set = (await api(A, 'POST', '/api/setlists', { name: 'Zaterdag', items: [{ song }] })).j.id;
   const reh = (await api(A, 'POST', '/api/planner/events', { day: day(3), part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenruimte Zuid', setlist: set })).j;
   const gig = (await api(A, 'POST', '/api/planner/events', { day: day(5), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'Café De Brug', setlist: set,
-    details: { load_in: '17:30', soundcheck: '18:30', address: 'Brugstraat 4', contact: 'Kees' } })).j;
+    details: { load_in: '17:30', soundcheck: '18:30', doors: '20:00', curfew: '00:30', address: 'Brugstraat 4', contact: 'Kees' } })).j;
   const past = (await api(A, 'POST', '/api/planner/events', { day: day(-2), part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenruimte Zuid' })).j;
   check(reh?.id && gig?.id && past?.id, 'setup: a rehearsal, a gig and a past rehearsal', { reh, gig, past });
 
@@ -102,11 +102,29 @@ try {
     await B.go(`/afspraak/${gig.id}`);
     check(await B.until(`const d=document.querySelector('#vAfspraak [data-b=draaiboek]');return d&&d.textContent.includes('17:30')&&d.textContent.includes('Brugstraat 4')&&!!d.querySelector('[data-g=print]')`), `gig: the Draaiboek inline with times and address (${w})`);
     check(await B.until(`return !!document.querySelector('#vAfspraak .plkom [data-ans=kan]')`), `gig: Kom je? for a member (${w})`);
+    check(await B.until(`const strip=document.querySelector('#vAfspraak .afphase + .afcues');
+      return strip?.querySelector('svg[role=img]')?.getAttribute('aria-label').includes('Nog 5 dagen') &&
+        [...strip.querySelectorAll('button[data-afcue]')].map(b=>b.dataset.afcue).join('')==='ABCDE' &&
+        [...strip.querySelectorAll('.afmark')].every(b=>b.offsetWidth>=44&&b.offsetHeight>=44)`),
+      `gig: five Draaiboek marks and touch targets under the phases (${w})`);
+    await B.click('#vAfspraak [data-afcue=B]');
+    check(await B.until(`return document.activeElement?.dataset.cue==='B' && document.activeElement.textContent==='18:30'`), `B lands on soundcheck (${w})`);
+    await B.ev(`document.getElementById('vAfspraak').scrollTop=0`);
+    for (const theme of ['light','dark']) {
+      await B.ev(`document.documentElement.dataset.theme='${theme}'`);
+      await shot(B, `repetitieletters-${theme}-${w}`);
+    }
+    await B.ev(`document.documentElement.dataset.theme='light'`);
     await B.click('#vAfspraak [data-fase=dag]');
     check(await B.until(`return document.querySelector('#vAfspraak [data-b]')?.dataset.b==='draaiboek'||getComputedStyle(document.querySelector('#vAfspraak [data-b=draaiboek]')).order==='0'`), `gig, De dag: the Draaiboek first (${w})`);
     await B.until(`return !!document.querySelector('#vAfspraak [data-b=draaiboek] .gs-time dt')`);
     check(await onScreen(B, '#vAfspraak [data-b=draaiboek] .gs-time dt'), `gig, De dag: the first time on the first screen (${w})`);
     await shot(B, `optreden-dag-${w}`);
+    await B.click('#vAfspraak [data-fase=erna]');
+    await B.click('#vAfspraak [data-afcue=E]');
+    check(await B.until(`return document.activeElement?.dataset.cue==='E'&&document.activeElement.textContent==='00:30'`), `Erna opens the curfew after midnight (${w})`);
+    await B.click('#vAfspraak .afcues a');
+    check(await B.until(`return location.pathname.endsWith('/setlijsten/${set}')`), `the score opens the linked set in one tap (${w})`);
 
     // A past rehearsal opens on Erna, with Afronden.
     await A.go(`/afspraak/${past.id}`);
@@ -167,11 +185,16 @@ try {
   await api(B, 'PUT', '/api/planner/availability', { day: day(8), part: 'avond', answer: 'misschien' });
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await A.size(w, h); await B.size(w, h);
-    await A.go('/agenda');
+    await A.go('/vandaag');
+    await A.click(`nav.rail [data-nav=${w===390 ? 'agenda' : 'planner'}]`);
+    check(await A.until(`return location.pathname.endsWith('/agenda')&&!!document.querySelector('#vAgenda .agseg [data-agseg=komend][aria-selected=true]')`), `the rail opens Komend at ${w}`);
     const row = id => `#agList [data-gig="${id}"]`;
     check(await A.until(`return !!document.querySelector('${row(prop.id)} .agconf[data-confirm="${prop.id}"]')&&!!document.querySelector('${row(opt.id)} .agconf[data-confirm="${opt.id}"]')`), `Komend: Bevestigen on each open date, outside any menu (${w})`);
     check(await A.ev(`const b=document.querySelector('${row(prop.id)} .agconf'),r=b.getBoundingClientRect();return r.width>0&&r.height>=40&&r.right<=innerWidth+1&&!b.closest('.pop')`), `Komend: the button is a real target (${w})`);
+    check(await A.ev(`const r=document.querySelector('${row(gig.id)}');return r?.querySelector('.agload')?.textContent.includes('Laden 17:30 · Brugstraat 4') && r.querySelector('.agset')?.textContent.includes('van 1 klaar') && r.querySelector('.agline')?.textContent.includes('Mist') && !!document.querySelector('#agList .agperiod')`), `gig row: load-in, address, set progress and line-up at ${w}`);
     await shot(A, `komend-bevestigen-${w}`);
+    await A.click(`${row(gig.id)} .agwhen`);
+    check(await A.until(`return location.pathname.endsWith('/afspraak/${gig.id}')&&!!document.querySelector('#vAfspraak .plkom')`), `the date opens the appointment at ${w}`);
     await B.go('/agenda');
     check(await B.until(`return !!document.querySelector('#agStill [data-still-all]')&&!!document.querySelector('${row(reh.id)} [data-still]')`), `Komend: Alles klopt nog on top and Klopt nog on an answered row (${w})`);
     await shot(B, `komend-kloptnog-${w}`);
@@ -204,13 +227,13 @@ try {
   await B.click(`#agList [data-gig="${reh.id}"] [data-still]`);
   check(await B.until(`const a=(await (await fetch('/api/planner?from=${reh.day}&to=${reh.day}')).json()).availability.find(a=>a.member===${pim}&&a.day==='${reh.day}'&&a.answer==='kan');return a&&a.confirmed_at>${before?.confirmed_at ?? 0}`), 'Klopt nog: the same answer, confirmed again', before);
   await B.click('#agStill [data-still-all]');
-  check(await B.until(`return !!document.querySelector('#agStill')&&document.querySelector('#agStill').textContent.includes('recent bevestigd')`), 'Alles klopt nog: every answer confirmed, the line calm');
+  check(await B.until(`return !!document.querySelector('#agStill')&&document.querySelector('#agStill').textContent.includes('Laatst bevestigd') && (await (await fetch('/api/planner?from=${reh.day}&to=${reh.day}')).json()).my_confirmed>0`), 'Alles klopt nog: every answer confirmed, the line calm');
 
   // ----- J68: Komend and Maand fill the screen and scroll (band leader, 20 Dec 2026) -----
   for (let i = 10; i < 34; i++) await api(A, 'POST', '/api/planner/events', { day: day(i), part: 'middag', kind: i % 5 ? 'repetitie' : 'optreden', state: 'bevestigd', place: 'Zaal met een vrij lange naam ' + i, setlist: set });
   await B.size(390, 844);
   await B.go('/agenda');
-  await B.until(`return document.querySelectorAll('#agList > li').length>=24&&!!document.querySelector('#agStill')`);
+  await B.until(`return document.querySelectorAll('#agList > li[data-gig]').length>=24&&!!document.querySelector('#agStill')`);
   check(await B.ev(`const s=document.querySelector('#vAgenda .agseg').getBoundingClientRect(),b=document.querySelector('#agStill [data-still-all]').getBoundingClientRect(),t=document.querySelector('#agStill span').getBoundingClientRect();
     return s.left>=0&&s.right<=innerWidth&&s.height>=44&&b.height>=40&&b.right<=innerWidth&&b.bottom<innerHeight&&t.width>100`), 'Komend 390: the tabs and the Alles klopt nog line fit, the line reads beside its tick');
   await agendaFits(B, '#vAgenda', '#agList > li:last-child', 'Komend');
