@@ -199,8 +199,8 @@ visitor and audience (2.18).
 
 **Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
 `leider-release`, `leider-releases`, `lid-cijfers`, `leider-post`, `aan-next`,
-`aan-listen`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
-`host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`,
+`aan-listen`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
+`host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`,
 `lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
 
 **Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,
@@ -1515,12 +1515,12 @@ The rules are in DESIGN §6.5. In the app:
   Its tabs (`.tabs` with `fitTabs`, like Band and Ik) are *Voor jou* (`/scene`), *Pleinen*
   (`/scene/pleinen`, the forum, §4o; SC01 moved it out of Overleg; a dot when a joined plein has
   something new), *Prikbord*
-  (`/scene/prikbord`, §4v), *Agenda* (`/scene/agenda`) and *Gids*. The directory groups *Muzikanten* (`/scene/muzikanten`: every Muzikantkaart that is on,
+  (`/scene/prikbord`, §4v), *Spelen* (`/scene/spelen`, formerly `/scene/agenda`) and *Gids*. The directory groups *Muzikanten* (`/scene/muzikanten`: every Muzikantkaart that is on,
   with *Mijn Muzikantkaart*) and *Bands* (`/scene/bands`: requests, the band directory,
   *Onze vermelding*, blocked bands; another band's card is `/scene/bands/{id}`). Each tab's page
   has its own heading with its actions (*Plaatsen* on the prikbord); a page under a tab (an
   event, a post, *Van mij*, a plein) keeps the tab lit and has a back button. Pleinen, Prikbord
-  and Muzikanten are for musicians (band leader's decision, 20 Dec 2026): aanhang get the Agenda
+  and Muzikanten are for musicians (band leader's decision, 20 Dec 2026): aanhang get Spelen
   only, without the tab bar, until their Muzikantkaart is on; then Voor jou, Pleinen, Prikbord, Agenda and
   Gids (Muzikanten). A former member or someone in no band gets Voor jou, Prikbord and Muzikanten, and Pleinen
   with the card on. The rule is account-wide (the Scene is the account's): lid or invaller in any band, or the card on, is a musician from every band tab. The server enforces it (`store.Musician`, `musicianRoutes`, `store.PleinReader`). The band directory stays for lids and invallers. The old routes
@@ -1529,16 +1529,18 @@ The rules are in DESIGN §6.5. In the app:
   Onderwerpen and *Andere bands* (spaces and *Nieuwe ruimte*); its inbox still lists the joined
   pleinen, which open in the Scene. The planner's event card
   has a *Scene* button that opens the event page (`/scene/{id}`), where the host band sets it up.
-- **Agenda.** Events shared beyond the band from today on, as date tiles: kind and band, day and
-  time, region, the start of the text, my status pill and "n gaan". Filters: *Alles, Optredens,
-  Jams, Open repetities* and a region list (the regions of the events, labelled from the one list; the host picks the event's region from that list, an older free-text region stays until changed). *Bands die je volgt* come first,
-  then *Verder in de scene*. No counts of followers anywhere.
+- **Spelen.** *Vanavond* shows this evening, *Deze week* starts with the next seven days
+  (a day strip on desktop) and keeps later dates under *Later*. *Vaste avonden* lists dates in
+  a series. Remember the choice and filters for kind, region, genre and instrument. A jam with
+  an opening for one of my instruments says *Plek voor …*. Followed bands come first within a
+  day. The row shows up to three visible musician names, familiar players first, then *en anderen*.
 - **Event page.** Title (kind · band), *Volgen* / *Volgend* (not for the host band), when, the
   address (accepted participants and the host) or the region with "Het adres zie je als je bent
-  aangemeld", the text, who sees it. *Wie komt er*: counts, and names of those who show theirs.
+  aangemeld", the text, who sees it. *Wie komt er* shows names by instrument to other
+  named participants who are musicians. Fans see no names and appear as *Ook publiek*.
   *Aanmelden*: as "Naam · Band"; *Meespelen* (lid/invaller, jam or open repetitie) or *Publiek*;
-  at a jam the instrument with its places ("gitaar (1/2)"), the house rules to tick, *Laat mijn
-  naam zien*. Afterwards the status (*Je bent aangemeld*, *wachtlijst*, *Wacht op de host*) and
+  at a jam the instrument (full means *wachtlijst*), house rules and *Zonder naam aanmelden*.
+  The organiser always sees the full list. Afterwards the status (*Je bent aangemeld*, *wachtlijst*, *Wacht op de host*) and
   *Afmelden*. Aanhang see *Meespelen* greyed out.
 - **Jam, for players and the host.** *Nummers*: the pool with votes, *Bekijken* (the shared
   scat sheet; a shared original of the host opens its words in the inspector), *Stem* (3 each),

@@ -519,12 +519,14 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   The host can remove someone; a removed row stays, so they cannot sign up again (until T's
   person blocks). Every RSVP and jam suggestion calls `mayReach(from, host, "rsvp" |
   "jam-signup")`; `errProbation` turns a signup into one the host approves.
-- **Wie komt er.** Counts (going per category, waitlist) for everyone who sees the event;
-  names only of people who ticked *Laat mijn naam zien*, and only to the host and to fellow
-  attendees who show theirs. The host gets the whole list with status. The agenda tile follows
-  the same rule (U65): up to four faces (initials) of those names, to the same people; everyone
-  else sees the count. The tile also carries *Ik kom* (an RSVP as publiek, name hidden; a jam's
-  meespelen and the house rules stay on the event page) and, once going, *In je agenda*.
+- **Wie komt er.** Only a musician attending under their name or the host can see the names
+  of other confirmed musicians who share theirs. A fan profile sees no names, even on a
+  multi-profile account. Fans appear only as *Ook publiek*. The host has the full list and
+  status separately. *Zonder naam aanmelden* also hides the player in the shared line-up
+  and song suggestions. The Spelen row shows up to three visible names (past collaborators
+  first) and *en anderen* for any more. A quick *Ik kom* signs up as audience without a name.
+  Match instrument openings against the member's card, band line-up, roles and instrument.
+  Only return whether a place is available, never the number attending.
 - **Recurring jam.** A host editing a jam can include `monthly_count` (2–12 dates including
   this one) and both revisions. The host form and the new dates commit together. Migration
   `0147_event_series` groups independent planner events around a calendar rule. Monthly dates

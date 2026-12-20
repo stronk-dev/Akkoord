@@ -64,7 +64,7 @@ try {
   await S.send('Page.bringToFront');
   await S.go('/scene');
   await S.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scForYou')`);
-  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Pleinen', 'Prikbord', 'Agenda', 'Gids']), 'Scene: tabs Voor jou, Pleinen, Prikbord, Agenda, Gids', await S.ev(`return document.getElementById('scTabs')?.textContent`));
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Pleinen', 'Prikbord', 'Spelen', 'Gids']), 'Scene: tabs Voor jou, Pleinen, Prikbord, Spelen, Gids', await S.ev(`return document.getElementById('scTabs')?.textContent`));
   await S.click('#scTabs a[data-tab=pleinen]');
   check(await S.until(`return document.querySelectorAll('#plAll .plcard').length===3&&document.querySelector('#scTabs a.on')?.dataset.tab==='pleinen'`) && await S.ev(`return location.pathname.endsWith('/scene/pleinen')`), 'musician: Scene → Pleinen at /scene/pleinen, both pleinen, the tab lit');
   check(await S.ev(`return document.getElementById('plAll').textContent.includes('Sanne · De Wolven')`), 'overview: says who you speak as');
