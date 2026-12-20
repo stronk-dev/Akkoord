@@ -288,9 +288,9 @@ export const JOURNEYS = c => {
       steps: [...sessions, lastEvening], alts: [[tap('#jdWrapUp [data-task=takes]')]], goal: '#vAfspraak [data-b=afronden] #rnCheck li a, .view.active [data-judge-night], .view.active [data-judge-key]' }),
     // K19: after the rehearsal its open agenda points move to the next confirmed rehearsal (never a proposal);
     // the session page's Samenvatting is open for a past rehearsal.
-    J('lid-carry', 'lid', 'weekly', 'phone', "Move last rehearsal's open agenda points to the next one (K19)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Agenda → Geweest → the rehearsal (its Erna) → Samenvatting → Naar volgende repetitie (K27)', act: true,
+    J('lid-carry', 'lid', 'weekly', 'phone', "Move last rehearsal's open agenda points to the next one (K19)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Agenda → Geweest → the rehearsal (its Erna) → Afronden → Naar volgende repetitie', act: true,
       // J40: Vandaag's Afronden row leads there too; the Afronden list may carry the open points itself.
-      steps: [...sessions, lastEvening], alts: [[tap('#jdWrapUp [data-task=notities]')]], goal: '#rnCheck [data-check-carry], #rSum [data-a=carry]',
+      steps: [...sessions, lastEvening], alts: [[tap('#jdWrapUp [data-task=notities]')]], goal: '#vAfspraak.active #rnCheck [data-check-carry]',
       trigger: { kind: 'the session page (already open)', path: `/repetitie/${c.demo.last}`, steps: [] } }),
     J('lid-wrapup-check', 'lid', 'weekly', 'phone', 'What is left to do for this session?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Nieuw: de avond van … (or Afronden) → the one Afronden list on Erna (U56 #15, K27 step 2)',
       prep: c.unheard, steps: [tap('#tTakes .tmain')], alts: [[tap('#jdWrapUp .snLatest')], [...sessions, lastEvening]], goal: '#vAfspraak [data-b=afronden] #rnCheck:not([hidden]) li' }),

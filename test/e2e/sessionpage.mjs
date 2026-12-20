@@ -170,5 +170,26 @@ try {
   await sleep(200);
   if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/sessions-geweest-390.png');
   await a.size(1440,900);
+  // A past rehearsal shares the summary's carry action with its checklist.
+  const createRehearsal = async day => (await api(a, '/api/planner/events', {day, part:'avond', kind:'repetitie', state:'bevestigd', start:'19:30', place:'Het Podium'})).id;
+  await createRehearsal(past(-7));
+  for (const [width,height,days] of [[390,844,11],[1440,900,12]]) {
+    await a.size(width,height);
+    const id = await createRehearsal(past(days)), url = '/api/agenda/'+id;
+    const agenda = await api(a,url);
+    const items = [{id:'first',topic:'Intro'}, {id:'done',topic:'Tempo',done:true}];
+    if (width===1440) items.push({id:'extra',topic:'Slot'});
+    await a.go(`/afspraak/${id}?fase=erna`);
+    check(await a.until(`const c=document.querySelector('#vAfspraak.active #rnCheck:not([hidden])');return c&&document.querySelector('#vAfspraak #rSum')&&!c.textContent.includes('Agenda ·')&&!c.querySelector('[data-check-carry]')`),width+': an empty agenda adds nothing');
+    await b.ev(`const r=await fetch('${url}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({rev:${agenda.rev},items:${JSON.stringify(items)}})});if(!r.ok)throw Error(await r.text())`);
+    const button='#vAfspraak.active #rnCheck [data-check-carry]';
+    const label=width===390?'Agenda · 1 open punt':'Agenda · 2 open punten';
+    check(await a.until(`const b=document.querySelector('${button}');return b&&b.offsetWidth&&b.closest('li').textContent.includes('${label}')&&b.textContent.includes('Naar volgende repetitie')`),width+': count only the live open agenda items');
+    await shot(a,width,'agenda-carry','#vAfspraak #rnCheck');
+    await a.click(button);
+    check(await a.until(`const j=await(await fetch('${url}')).json();return j.items.every(i=>i.done?!i.moved:i.moved===${agenda.next.id})&&!document.querySelector('${button}')&&!document.querySelector('#vAfspraak #rnCheck').textContent.includes('Agenda ·')`),width+': carrying removes the line immediately');
+    const dest=await api(a,'/api/agenda/'+agenda.next.id);
+    check(dest.items.filter(i=>i.from===id).length===items.length-1,width+': only open points arrive at the next rehearsal');
+  }
   finish();
 } catch (e) { finish(e) }

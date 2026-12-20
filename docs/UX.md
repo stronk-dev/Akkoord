@@ -2901,7 +2901,9 @@ to the conversation. They do not notify people who have yet to vote.
   the song in between, the edit waits as a draft and the song opens with the
   usual conflict choice. The note is then marked "in het liedje".
 - **Afterwards.** *Samenvatting* (open by default once the day has passed): done,
-  still open, moved, notes. *Naar volgende repetitie* appends the open items to
+  still open, moved, notes. On a past rehearsal's *Erna* page, *Afronden* shows
+  the number of open agenda items and the same action as the summary. Done and
+  carried items drop out immediately. *Naar volgende repetitie* appends the open items to
   the next confirmed rehearsal (not twice; never a proposal, an option or a
   cancelled one) and marks them moved here. Without one, *Plan de volgende
   repetitie* opens the Agenda on the day a week on with the planning form on

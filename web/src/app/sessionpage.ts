@@ -1,15 +1,15 @@
 // A section URL is a read destination. It never submits an edit or starts media.
-import { $, api, app, esc, full, nav, owner, tier } from './core.ts';
+import { $, api, app, esc, full, owner, tier } from './core.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { nightKey, parseNight } from './mediapure.ts';
 import { icon } from './icons.ts';
 import { discuss } from './overleg.ts';
-import { showRehearsal, rehearsalPanel } from './repetitie.ts';
+import { showRehearsal, rehearsalPanel, rehearsalWrap } from './repetitie.ts';
 import { roleSummary } from './songroles.ts';
 import { markPlayed, playedAsSet, type EventLike, onPlayed } from './played.ts';
 import { isoLocal } from './quorum.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
-import { makeAppointment, sessionRow } from './sessies.ts';
+import { makeAppointment, sessionRow, type SessionRow } from './sessies.ts';
 import { wrapItems, type WrapTask } from './wrapup.ts';
 import { needsSlot, showNeeds } from './needs.ts';
 import { performanceText, type Played } from './playlog.ts';
@@ -81,6 +81,11 @@ async function playedSummary(){
 export function initSessionPage(){
   onPlayed(()=>{ if(document.querySelector('#vRec.active #rnPlayed, #vAfspraak.active #rnPlayed')) void playedSummary(); refillChecklist() });
   addEventListener('judgechange',refillChecklist);
+  addEventListener('rehearsalwrap', () => {
+    const el = document.querySelector<HTMLElement>('#vAfspraak.active #rnCheck');
+    const row = el && checklistRows.get(el);
+    if (el && row) drawChecklist(el, el.dataset.key!, el.dataset.night!, row);
+  });
 }
 function refillChecklist(){
   const el=document.querySelector<HTMLElement>('#vRec.active #rnCheck, #vAfspraak.active #rnCheck');
@@ -100,24 +105,34 @@ function refillChecklist(){
 // the costs below it.
 const checklistSlot=(key:string,night:string,fold=true)=>`<section class="rnCheck" id="rnCheck" data-key="${esc(key)}" data-night="${esc(night)}"${fold?' data-fold':''} aria-labelledby="rnCheckH" hidden></section>`;
 const phone=()=>matchMedia('(max-width:700px)').matches;
-/** The summary's Naar volgende repetitie, offered in the list too (only when the next rehearsal is confirmed). */
-const carryButton=()=>{
-  const real=document.querySelector<HTMLElement>('#vRec.active #rSum [data-a=carry]');
-  return real&&!real.hasAttribute('disabled')?`<button class="sm pri" data-check-carry>${esc(real.textContent!.replace(/\s+/g,' ').trim())}</button>`:'';
-};
+const checklistRows = new WeakMap<HTMLElement, SessionRow>();
 let checkSeq=0;
 async function fillChecklist(el:HTMLElement,key:string,night:string){
   const who=owner(), seq=++checkSeq;
   const found=await sessionRow(key);
   if(!el.isConnected||owner()!==who||seq!==checkSeq)return;
   if(!found||found.upcoming){el.hidden=true;el.replaceChildren();return}
-  const r=found.row;
+  checklistRows.set(el, found.row);
+  drawChecklist(el, key, night, found.row);
+}
+function drawChecklist(el: HTMLElement, key: string, night: string, r: SessionRow) {
+  const agenda = r.kind === 'repetitie' && r.event ? rehearsalWrap(r.event) : undefined;
+  const open = new Set(r.open);
+  if (agenda) {
+    if (agenda.count) open.add('notities'); else open.delete('notities');
+  }
+  const action = agenda?.next
+    ? `<button class="sm pri" data-check-carry>${esc(agenda.next)}</button>`
+    : agenda?.plan ? `<a class="btn sm" href="${esc(agenda.plan)}">Plan de volgende repetitie</a>` : '';
   const go=(part:string,label:string)=>`<a class="btn sm" href="${sessionHref(key,part)}">${label}</a>`;
   const n=(v:number,one:string,many:string)=>`${v} ${v===1?one:many}`;
   const act:Partial<Record<WrapTask,string>>={takes:`<button class="sm" data-judge-night="${esc(night)}">Beoordelen</button>`,
-    gespeeld:go('gespeeld','Invullen'),opnames:go('opnames','Openen'),notities:carryButton()||go('notities','Bekijken'),kosten:go('kosten','Bekijken'),
+    gespeeld:go('gespeeld','Invullen'),opnames:go('opnames','Openen'),notities:action||go('notities','Bekijken'),kosten:go('kosten','Bekijken'),
     media:'<button class="sm" data-check-media>Toevoegen</button>'};
-  const items=wrapItems(r).map(i=>({...i,act:i.done?'':act[i.task]??''}));
+  const items = wrapItems({ ...r, open: [...open] }).map(i => ({
+    ...i, act: i.done ? '' : act[i.task] ?? '',
+    text: i.task === 'notities' && agenda ? `Agenda · ${n(agenda.count,'open punt','open punten')}` : i.text,
+  }));
   const counted=items.filter(i=>!i.optional), done=counted.filter(i=>i.done).length, left=counted.length-done;
   const list=`<ul>${items.map(i=>`<li class="${i.optional?'opt':i.done?'done':'open'}">${icon(i.optional?'camera':i.done?'check':'right')}<span>${esc(i.text)}</span>${i.act??''}</li>`).join('')}</ul>`;
   if(el.dataset.fold!==undefined&&phone()){
@@ -127,11 +142,10 @@ async function fillChecklist(el:HTMLElement,key:string,night:string){
   }else el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3><span class="small">${left?`${done} van ${counted.length} klaar`:'Alles klaar'}</span></div>${list}`;
   el.classList.toggle('allDone',!left);
   el.hidden=false;
-  el.querySelector<HTMLButtonElement>('[data-check-carry]')?.addEventListener('click',()=>{
-    const real=document.querySelector<HTMLElement>('#vRec.active #rSum [data-a=carry]');
-    if(!real){nav(sessionHref(key,'notities'));return}
-    real.click();
-    setTimeout(refillChecklist,1500);
+  el.querySelector<HTMLButtonElement>('[data-check-carry]')?.addEventListener('click', async e => {
+    const button = e.currentTarget as HTMLButtonElement;
+    button.disabled = true;
+    try { await agenda?.move() } finally { button.disabled = false }
   });
   el.querySelector<HTMLButtonElement>('[data-check-media]')?.addEventListener('click',()=>{
     const m=document.getElementById('rnMedia');
