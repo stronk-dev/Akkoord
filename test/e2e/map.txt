@@ -1270,3 +1270,12 @@ web/src/app/planner.ts           gone
 web/src/app/talkview.ts          gone
 web/src/app/recordings.ts        gone
 web/src/app/repetitie.ts         gone
+# ---- Kom je? answered on the day sheet only (U99a) ----
+web/src/app/askline.ts           availability phonebar reach
+web/src/app/askline.test.ts      NONE
+web/src/app/planner.ts           availability phonebar reach
+web/src/app/tiers.ts             phonebar reach
+web/src/app/today.ts             vandaag reach
+internal/store/begin.go          reach
+internal/server/startbegin.go    reach
+internal/store/accounts.go       vandaag

@@ -67,10 +67,11 @@ func TestBeginRows(t *testing.T) {
 		}
 	}
 
-	// The planner row: a question, waits for your answer, answered in place.
+	// The planner row points to the day sheet (Kom je? is answered there
+	// only): no answer in place.
 	b, _ := beginRows(week1(), band, now)
 	p := b.Rows[0]
-	if p.Title != "Kun je op wo 23 dec?" || p.Hint != "Voorstel voor een repetitie 19:30 · wacht op je antwoord" || p.Avail == nil || p.Avail.Day != "2026-12-23" || p.Avail.Part != "avond" || p.Href != "/planner/2026-12?event=7" || p.Group != band.Slug {
+	if p.Title != "Repetitie wo 23 dec · nog jouw antwoord" || p.Hint != "Kom je? · voorstel · 19:30" || p.Href != "/planner/2026-12?event=7" || p.Group != band.Slug {
 		t.Fatalf("planner row = %+v", p)
 	}
 	if s := b.Rows[1]; s.Title != "De set voor vr 25 dec" || s.Hint != "Live aan de kade · 7 liedjes" || s.Href != "/setlijsten/3" {
@@ -80,9 +81,9 @@ func TestBeginRows(t *testing.T) {
 		t.Fatalf("take row = %+v", h)
 	}
 	f := week1()
-	f.Ask.State = "bevestigd"
-	if b, _ := beginRows(f, band, now); b.Rows[0].Hint != "Repetitie 19:30 · wacht op je antwoord" {
-		t.Fatalf("confirmed rehearsal hint = %q", b.Rows[0].Hint)
+	f.Ask.State, f.Ask.Kind = "bevestigd", "optreden"
+	if b, _ := beginRows(f, band, now); b.Rows[0].Title != "Optreden wo 23 dec · nog jouw antwoord" || b.Rows[0].Hint != "Kom je? · 19:30" {
+		t.Fatalf("confirmed gig row = %+v", b.Rows[0])
 	}
 
 	// Zo staat de band ervoor: only without roles, one line per fact.
@@ -201,6 +202,11 @@ func TestStartBegin(t *testing.T) {
 	// Each job done: the row goes.
 	want(t, kees.do("PUT", "/api/b/"+slug+"/planner/availability", map[string]any{"day": rehDay, "part": "avond", "answer": "kan"}, nil), 204)
 	want(t, kees.do("POST", "/api/b/"+slug+"/setlists/"+itoa(sl.ID)+"/seen", nil, nil), 204)
+	// The one rule: the gig needs an answer too, so the row moves on to it.
+	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "begin_planner,roles" || !strings.Contains(raw, `"title":"Optreden `) {
+		t.Fatalf("after the rehearsal: %s (%s)", beginOf(t, v), raw)
+	}
+	want(t, kees.do("PUT", "/api/b/"+slug+"/planner/availability", map[string]any{"day": gigDay, "part": "avond", "answer": "misschien"}, nil), 204)
 	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "roles" {
 		t.Fatalf("after answering and opening the set: %s (%s)", beginOf(t, v), raw)
 	}

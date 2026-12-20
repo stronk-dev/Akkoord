@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
 )
@@ -179,19 +180,20 @@ type MyEvent struct {
 	// (the start page's Straks links to it).
 	Setlist     int64  `json:"setlist,omitempty"`
 	SetlistName string `json:"setlist_name,omitempty"`
-	// Waits: a proposed or optional event (voorstel, optie) the lid or
-	// invaller has not answered yet for its day part (Straks says so).
+	// Waits: the event needs the lid's or invaller's answer (askOpen, the
+	// one rule; Straks says "nog jouw antwoord" and opens the day sheet).
 	Waits bool `json:"waits,omitempty"`
 }
 
 func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to string) ([]MyEvent, error) {
+	askFrom, askTo, _ := AskWindow(time.Now().Format("2006-01-02"))
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, w.name, coalesce(w.slug, ''), e.state,m.tier,
 		CASE WHEN m.tier IN ('lid', 'invaller') THEN coalesce(l.id, 0) ELSE 0 END, CASE WHEN m.tier IN ('lid', 'invaller') THEN coalesce(l.name, '') ELSE '' END,
-		m.tier IN ('lid', 'invaller') AND e.state IN ('voorstel', 'optie') AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = m.id AND a.day = e.day AND a.part = e.part)
+		m.tier IN ('lid', 'invaller') AND `+strings.Replace(askOpen, "a.member_id = ?", "a.member_id = m.id", 1)+`
 		FROM events e JOIN workspaces w ON w.id = e.workspace_id
 		JOIN members m ON m.workspace_id = e.workspace_id AND m.account_id = ? AND m.removed_at IS NULL
 		LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
-		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden' AND e.state = 'bevestigd') ORDER BY e.day, e.part = 'avond', e.start, w.name`, acct, from, to)
+		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden' AND e.state = 'bevestigd') ORDER BY e.day, e.part = 'avond', e.start, w.name`, askFrom, askTo, acct, from, to)
 	if err != nil {
 		return nil, err
 	}

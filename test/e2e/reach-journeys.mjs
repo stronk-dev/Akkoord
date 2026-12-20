@@ -36,7 +36,8 @@ const ik = [nav('ik', { vp: 1440 }), tap('#whoBtn', { vp: 390 }), tap({ t: 'Jouw
 // Grepen is a tool of the loop (U85; off the desktop rail too, 19 Dec 2026): Oefenen → Grepen at every width.
 const grepen = [nav('oefenen'), tap('#prGrips')];
 // Agenda on a phone (U85): the Planner and Setlijsten in one tab. Komend comes first (what is
-// next, its set, Kom je?); Maand and Setlijsten are one tap away.
+// next, its set, and the line "Nog jouw antwoord" that points to each day sheet: Kom je? is
+// answered there only, U99a); Maand and Setlijsten are one tap away.
 const agenda = nav('agenda', { vp: 390 });
 const month = [nav('planner', { vp: 1440 }), agenda, tap('#vAgenda [data-agseg=maand]', { vp: 390 })];
 // The next gig's set: Setlijsten → the set at 1440; the first event's set in Komend on a phone.
@@ -77,7 +78,10 @@ export const JOURNEYS = c => {
   const day = d => `.pday[data-day="${d}"]`;
   // An event's day sheet: the Planner's day at 1440, the event's row in Agenda → Komend on a phone.
   const daySheet = (d, ev) => [nav('planner', { vp: 1440 }), tap(`${day(d)} [data-a=day]`, { vp: 1440 }), agenda, tap(`#agList [data-gig="${ev}"] .agwhen`, { vp: 390 })];
-  const answerGoal = `#inspB .plkom [data-ans=kan], ${day(prop)} [data-part=avond], #agList [data-gig="${c.prop}"] .agask [data-ans=kan]`;
+  // Kom je? is answered on the day sheet only (U99a): its bar at every width, or the
+  // Planner grid's own quick cycle at 1440 (the same place). Komend only points there.
+  const answerGoal = `#inspB .plkom [data-ans=kan], ${day(prop)} [data-part=avond]`;
+  const askLine = [nav('planner', { vp: 1440 }), agenda, tap(`#agAsks [data-askday="${prop}"]`, { vp: 390 })];
   // The day sheet on a phone (U87): management sits behind ⋯ in Kom je? on top, one grouped sheet.
   const manage = tap('#inspB .plkom [data-a=manage]', { vp: 390, opener: true });
   return [
@@ -86,10 +90,10 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag')], goal: { t: 'repetitie|optreden', in: '#vToday,.view.active', sel: 'a' } }),
     J('lid-first', 'lid', 'daily', 'phone', 'What needs me first today? (U58)', { home: 'Vandaag → the largest tile (master)',
       steps: [nav('vandaag')], goal: '#jdTiles>[data-master]' }),
-    J('lid-which', 'lid', 'weekly', 'phone', 'Which days still need my answer? (U74)', { home: 'Planner → Nog jouw antwoord (one line on top)',
-      steps: [nav('planner', { vp: 1440 }), agenda], goal: '#plAsk [data-askday], #agList .agask' }),
-    J('lid-answer', 'lid', 'weekly', 'phone', 'Answer availability for a proposed rehearsal', { home: 'Planner (the day part); Vandaag → Te doen lists it', act: true,
-      steps: [nav('planner', { vp: 1440 }), agenda], goal: answerGoal,
+    J('lid-which', 'lid', 'weekly', 'phone', 'Which days still need my answer? (U74, U99a)', { home: 'Planner → Nog jouw antwoord (one line on top); Agenda → Komend shows the same line',
+      steps: [nav('planner', { vp: 1440 }), agenda], goal: '#plAsk [data-askday], #agAsks [data-askday]' }),
+    J('lid-answer', 'lid', 'weekly', 'phone', 'Answer availability for a proposed rehearsal (U99a)', { home: 'the day sheet → Kom je?; Komend, Straks and the badge only point there', act: true,
+      steps: askLine, goal: answerGoal,
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
     // U87: on a phone the day sheet opens on Kom je? with how the answers stand; the names follow under Wie kan er?.
     J('lid-day-who', 'lid', 'weekly', 'phone', 'Look at a day and see who comes (U87)', { home: 'Agenda → the row → the day sheet (Kom je? on top)',
@@ -471,10 +475,13 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('Podiumplan', { sel: '[data-tab=podium]' })], goal: see('doet een lid', { in: '.view.active', sel: 'p' }) }),
     J('inv-until', 'invaller', 'rare', 'desk', 'Until when am I in this band?', { home: 'Band → Leden (my row); Ik Mijn bands tile',
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], alts: [[...ik], [nav('vandaag')]], goal: see('t/m', { in: '.view.active' }) }),
-    J('inv-which', 'invaller', 'weekly', 'desk', 'Where do I still need to fill in? (U74)', { home: 'Planner → Nog jouw antwoord → the day', act: true,
-      steps: [nav('planner', { vp: 1440 }), tap('#plAsk [data-askday]', { vp: 1440 }), agenda], goal: '#inspB .plmine [data-ans=kan], #agList .agask [data-ans=kan]' }),
-    J('inv-answer', 'invaller', 'weekly', 'phone', 'Answer availability', { home: 'Planner', act: true,
-      steps: [nav('planner', { vp: 1440 }), agenda], goal: answerGoal }),
+    J('inv-which', 'invaller', 'weekly', 'desk', 'Where do I still need to fill in? (U74, U99a)', { home: 'Planner → Nog jouw antwoord → the day sheet → Kom je?', act: true,
+      steps: [nav('planner', { vp: 1440 }), tap('#plAsk [data-askday]', { vp: 1440 }), agenda, tap('#agAsks [data-askday]', { vp: 390 })], goal: '#inspB .plkom [data-ans=kan]' }),
+    J('inv-answer', 'invaller', 'weekly', 'phone', 'Answer availability (U99a)', { home: 'the day sheet → Kom je?', act: true,
+      steps: askLine, goal: answerGoal }),
+    // U99a: a newcomer's Begin hier row only points; the day sheet shows what is asked and who comes.
+    J('inv-begin-answer', 'invaller', 'once', 'phone', 'New in the band: answer the first date I am asked for (U99a)', { home: 'Vandaag → Begin hier → the day sheet → Kom je?', act: true,
+      steps: [tap('#jdBegin a[data-kind=begin_planner]')], goal: '#inspB .plkom [data-ans=kan]' }),
     J('inv-chart', 'invaller', 'daily', 'phone', 'Open the chart of a song in the set', { home: 'Setlijst → song',
       steps: [...nextSet, T('Zomerregen', { sel: 'a' })], alts: [[straksSet, T('Zomerregen', { sel: 'a', in: '.view.active' })]], goal: '#sStage' }),
     J('inv-leave', 'invaller', 'rare', 'desk', 'Leave the band after the last gig', { home: 'Ik → Instellingen → Ingrijpend', now: 'Band → Leden, context menu on my row', act: true,
@@ -521,9 +528,9 @@ export const JOURNEYS = c => {
     // Vandaag (Welkom in De Demoband, Begin hier); these start where it lands.
     J('new-invite-landing', 'uitgenodigd', 'once', 'phone', 'The invite link: where am I, what first?', { home: 'Vandaag → Welkom in {band}, Begin hier',
       steps: [], goal: { t: 'Welkom in De Demoband', sel: 'h2' }, trigger: { kind: 'invite link (the landing)', path: '/', steps: [] } }),
-    J('new-invite-planner', 'uitgenodigd', 'once', 'phone', 'Answer the planner for the next rehearsal', { home: 'Vandaag → Begin hier → Kun je op …? (Kan / Kan niet in place)', act: true,
-      steps: [], alts: [[tap('#jdBegin [data-kind=begin_planner] a.rl')]], goal: '#jdBegin [data-kind=begin_planner] [data-a=kan]',
-      trigger: { kind: 'invite link (the landing)', path: '/', steps: [] } }),
+    J('new-invite-planner', 'uitgenodigd', 'once', 'phone', 'Answer the planner for the next rehearsal', { home: 'Vandaag → Begin hier → the day sheet → Kom je? (U99a)', act: true,
+      steps: [tap('#jdBegin a[data-kind=begin_planner]')], goal: '#inspB .plkom [data-ans=kan]',
+      trigger: { kind: 'invite link (the landing)', path: '/', steps: [tap('#jdBegin a[data-kind=begin_planner]')] } }),
     J('new-invite-learn', 'uitgenodigd', 'once', 'phone', 'What do I learn? (my leerlijst)', { home: 'Vandaag → Leren voor {gig} (the leerlijst tile, next to Begin hier)',
       steps: [tap('#tLeren .tmain')], goal: see('Mijn leerlijst|Leren voor', { in: '#prLearn' }),
       trigger: { kind: 'invite link (the landing)', path: '/', steps: [tap('#tLeren .tmain')] } }),
@@ -561,8 +568,8 @@ export const JOURNEYS = c => {
       steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: see('Deze week|Volgende week|Week van', { in: '.view.active', sel: 'h3' }) }),
     J('two-switch', 'tweebands', 'daily', 'phone', 'Switch to my other band', { home: 'band chip', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Koperkapel', in: '.pop', sel: '[role=menuitem],button' } }),
-    J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { home: 'Vandaag → Te doen (per band)', now: 'Planner per band (switch first)', act: true,
-      steps: [nav('planner', { vp: 1440 }), agenda], goal: answerGoal }),
+    J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { home: 'the day sheet → Kom je? (per band, U99a)', now: 'Planner per band (switch first)', act: true,
+      steps: askLine, goal: answerGoal }),
     J('two-roles', 'tweebands', 'rare', 'desk', 'Do I have the same roles in both?', { home: 'Ik → Instellingen → Jij in {band}',
       steps: [...ik, tap('.ovpic')], goal: '[data-prole]' }),
 
