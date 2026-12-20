@@ -18,10 +18,15 @@ const get = (p,path) => request(p,'GET',path);
 // A tap from the last node connected to the destination. AnalyserNode has
 // no outgoing connection, so the test cannot change the audible gain.
 function speaker() {
+  // The listening bus connects its limiter first. Other contexts (the
+  // silent waveform decoder and the metronome) can start after playback.
+  // Never move the meter to their destinations.
+  let listening;
   const connect = AudioNode.prototype.connect;
   AudioNode.prototype.connect = function(...args) {
     const result = connect.apply(this,args);
-    if (args[0] === this.context.destination) {
+    if (this instanceof DynamicsCompressorNode && args[0] === this.context.destination) listening = this.context;
+    if (this.context === listening && args[0] === listening.destination) {
       const probe = window.__speaker = this.context.createAnalyser();
       probe.fftSize = 16384;
       connect.call(this,probe);
