@@ -1784,7 +1784,7 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
   chordRedraw = draw;
 }
 let chordRedraw: (() => void) | null = null;
-/** One edit of the band's text from a panel, in the sheet's and editor's undo history (set in init). */
+/** One edit of the band's text from a panel, in the sheet's and editor's undo history (set in init); the panel shows its own undo toast. */
 let textEdit: (next: string) => void = next => applySource(next);
 
 // While a chord is being edited the sheet isn't needed: the chord panel takes
@@ -3176,7 +3176,7 @@ function bind() {
     native: editorNative,
     history: editorHistory,
   });
-  sheetItems = drag.items; sheetEdit = drag.edit; textEdit = drag.edit;
+  sheetItems = drag.items; sheetEdit = next => drag.edit(next); textEdit = next => drag.edit(next, true);
   bindChordProPaste(src());
   onPresence(drawCoEdit);
   src().addEventListener('input', () => {

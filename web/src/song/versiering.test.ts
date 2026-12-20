@@ -83,6 +83,11 @@ test('the strip and the sheet draw a suggestion as a blue ring, with a legend', 
   const plain = sheetStrip(chordStrip(parseSong(body), [{ ...am }]), { lefty: false, lab: 'g' }, 400, 40, 'pt');
   assert.ok(!plain.html.includes(ORN_LEGEND) && !plain.html.includes('#1f45c7'));
   assert.ok(st.height > plain.height);
+  // The letter is repeated under a small diagram at a readable size (12 px on screen, 9 pt on paper).
+  assert.match(st.html, /class="ak-hpc" style="font:700 max\(8pt,9pt\)[^"]*">\s*<div>h B3<\/div>/);
+  const px = sheetStrip(items, { lefty: false, lab: 'g' }, 400, 55, 'px');
+  assert.match(px.html, /max\(11px,12px\)/);
+  assert.ok(px.height > sheetStrip(chordStrip(parseSong(body), [{ ...am }]), { lefty: false, lab: 'g' }, 400, 55, 'px').height + 12);
 });
 
 test('a chord carries at most two versieringen: parse keeps two, a third tick changes nothing', () => {

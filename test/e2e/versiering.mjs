@@ -16,6 +16,10 @@ const am7Line = p => p.ev(`return document.getElementById('src').value.split('\\
 // Visible inside the viewport (not below the fold of the panel).
 const inView = sel => `const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;const r=e.getBoundingClientRect(),p=document.getElementById('inspB').getBoundingClientRect();return r.height>0&&r.top>=Math.max(0,p.top)&&r.bottom<=Math.min(innerHeight,p.bottom)`;
 
+// On Podium the letter under the chord's diagram: visible and at least 12 CSS px.
+const podiumHp = `const c=[...document.querySelectorAll('#stage .ak-dg[data-sym="Am7"] .ak-hpc div')].find(d=>d.getBoundingClientRect().height>0);return !!c && /^[hp] [EADGBe]\\d+$/.test(c.textContent) && c.getBoundingClientRect().height>=13.5`;
+const podiumHpInfo = `const c=document.querySelector('#stage .ak-dg[data-sym="Am7"] .ak-hpc div');return c&&{t:c.textContent,fs:getComputedStyle(c).fontSize,h:c.getBoundingClientRect().height,w:document.querySelector('#stage .ak-dg[data-sym="Am7"]').getBoundingClientRect().width}`;
+
 try {
   const A = await newPage(BASE), B = await newPage(BASE);
   await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas');
@@ -48,6 +52,8 @@ try {
   check(await A.until(`return (await (await fetch('/api/songs/${id}/revisions')).json()).length > ${revs0}`), 'saved as a revision');
   check(await A.until(`const b=document.querySelector('#inspB [data-o="0"]');return b?.getAttribute('aria-pressed')==='true' && /aan bij dit akkoord/.test(b.textContent) && /1 van 2 aan/.test(document.querySelector('#inspB .orn h3').textContent)`),
     'the panel shows it on');
+  check(await A.ev(`const t=document.getElementById('toast');return !t.hidden && t.querySelectorAll('button.undo').length===1 && (document.getElementById('sheetUndo')?.hidden ?? true)`),
+    'one "Ongedaan maken": the toast\'s, no second undo button beside it');
   check(await A.until(`return /data-hp="[hp]"/.test(document.querySelector('#inspB .bigdia svg')?.innerHTML||'')`), 'the panel\'s diagram shows the h/p mark at once');
   check(await A.until(`const s=document.querySelector('#strip [data-sym="Am7"]');return s?.dataset.orn==='1' && /data-hp="[hp]"/.test(s.querySelector('svg').innerHTML)`), 'the strip diagram shows the mark at once');
   check(await A.until(`const d=document.querySelector('#pages .ak-dg[data-sym="Am7"][data-orn]');return !!d && /data-hp="[hp]"/.test(d.innerHTML) && /h hammer-on, p pull-off/.test(document.querySelector('#pages .ak-orn')?.textContent||'')`),
@@ -72,6 +78,7 @@ try {
   // Podium.
   await A.click('#sStage'); await sleep(800);
   check(await A.until(`return [...document.querySelectorAll('#stage .ak-dg[data-sym="Am7"]')].some(d=>/data-hp="[hp]"/.test(d.innerHTML))`), 'Podium shows the mark on the chord\'s diagram');
+  check(await A.until(podiumHp), 'Podium 1440: the h/p is readable, at least 12 px, under the small diagram', await A.ev(podiumHpInfo));
   await shot(A, 'podium-1440');
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
 
@@ -88,6 +95,11 @@ try {
   check(await B.until(inView('#inspB .orn [data-o="0"]')), 'phone: one tap on the chord shows the list in view (390)');
   check(await B.ev(`return document.querySelector('#inspB [data-o="0"]').getAttribute('aria-pressed')==='true'`), 'phone: the one on is ticked');
   await shot(B, 'panel-390');
+  await B.ev(`document.getElementById('inspX')?.click()`); await sleep(300);
+  await B.click('#sStage'); await sleep(800);
+  check(await B.until(podiumHp), 'Podium 390: the h/p is readable, at least 12 px', await B.ev(podiumHpInfo));
+  await shot(B, 'podium-390');
+  await B.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
 
   // Untick: the text is as before.
   await A.go(`/liedjes/${id}`); await A.until(`return document.querySelectorAll('#pages .ak-c').length > 10`);

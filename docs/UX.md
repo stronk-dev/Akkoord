@@ -5898,7 +5898,7 @@ hammer-on or pull-off; the chord name stays.
   hand, a glance at the sheet or Podium between lines. She never operates
   the list; she reads it: a hollow blue note with `h` or `p` on the chord's
   diagram, next to the chord's own black dots, readable without a legend,
-  and in black and white on paper thanks to the letter. One short legend
+  and in black and white on paper thanks to the letter. Podium's diagrams are small, so the letter is repeated under the diagram (`h B2`) at a readable size. One short legend
   line under the grips on paper and in the strip.
 
 **Existing screens checked.** The chord panel (tap a chord on the sheet or
