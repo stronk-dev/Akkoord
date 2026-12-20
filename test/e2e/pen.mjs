@@ -168,6 +168,7 @@ try {
       void label;
     }
   }
+  check(!fails5b.length, 'Tekenen: finger, pen and mouse strokes all show on the sheet right after they are lifted (lines, chord rows, headers, a dash, a dot, a cancelled stroke)', fails5b);
   // Another device of the band saves ink (a live "changed") while this stroke still waits to be saved.
   {
     const at0 = await target(lyricN(1));
@@ -178,10 +179,9 @@ try {
       await fetch('/api/ink/${id}/0',{method:'PUT',headers:{'X-Akkoord':'1','X-Akkoord-Client':'elders','Content-Type':'application/json'},body:JSON.stringify({base:b?.rev??0,strokes:[...(b?.strokes??[]),{id:'elders1',tool:'pen',w:0.09,s:'Coda 3',o:0,k:'',p:[[0,0],[2,0]]}]})})`);
     await sleep(1200); // the live reload has come in, and the stroke's own save is due
     const now = await drawn(), hit = await covers(at0.x, at0.y);
-    if (now.n !== total + 2 || !hit) fails5b.push(`pen stroke during a live reload: shown ${now.n - total} of 2, covers ${hit}`);
+    check(now.n === total + 2 && hit, 'a stroke stays on the sheet when another device saves ink before its own save (live reload)', { shown: now.n - total, of: 2, hit });
     total = now.n;
   }
-  check(!fails5b.length, 'Tekenen: finger, pen and mouse strokes all show on the sheet right after they are lifted (lines, chord rows, headers, a dash, a dot, a cancelled stroke)', fails5b);
   await p.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   const saved5b = await p.until(`const l=await (await fetch('/api/ink/${id}')).json();const n=l.reduce((a,x)=>a+x.strokes.length,0);return n===${total}&&n`, 6000);
   check(saved5b === total, 'every stroke shown is saved', { saved5b, total });
