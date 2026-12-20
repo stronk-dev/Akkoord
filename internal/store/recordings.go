@@ -96,6 +96,10 @@ type Recording struct {
 	VersionName string `json:"version_name,omitempty"`
 	// A sample recording ("Voorbeeld", migration 0045, samples.go).
 	Sample bool `json:"sample,omitempty"`
+	// Where it comes from (migration 0131, Origins) and whether the band
+	// chose it as the master for a release.
+	Origin string `json:"origin"`
+	Master bool   `json:"master,omitempty"`
 }
 
 // The kinds of recording (migration 0040). session: a night's recording or a
@@ -114,6 +118,97 @@ var Kinds = []string{KindSession, KindHome, KindOriginal, KindBacking, KindKarao
 
 // ValidKind reports whether k is a kind.
 func ValidKind(k string) bool { return slices.Contains(Kinds, k) }
+
+// Origins (migration 0131): where a recording comes from. The evening
+// origins belong to a session (and its takes); studio, idee, thuis and les to
+// a loose take of ours (home or stem); referentie to the original. Play-along
+// tracks (backing, karaoke) have none ("").
+const (
+	OriginRepetitie  = "repetitie"
+	OriginOptreden   = "optreden"
+	OriginJam        = "jam"
+	OriginSoundcheck = "soundcheck"
+	OriginStudio     = "studio"
+	OriginIdee       = "idee"
+	OriginThuis      = "thuis"
+	OriginLes        = "les" // personal: never shared with the band
+	OriginReferentie = "referentie"
+)
+
+// Origins are the valid non-empty origins.
+var Origins = []string{OriginRepetitie, OriginOptreden, OriginJam, OriginSoundcheck, OriginStudio, OriginIdee, OriginThuis, OriginLes, OriginReferentie}
+
+// EveningOrigins are the origins of a session (an evening).
+var EveningOrigins = []string{OriginRepetitie, OriginOptreden, OriginJam, OriginSoundcheck}
+
+// ValidOrigin reports whether o is an origin.
+func ValidOrigin(o string) bool { return slices.Contains(Origins, o) }
+
+// OriginFits reports whether origin o may go with kind ("" only for play-along tracks).
+func OriginFits(kind, o string) bool {
+	switch kind {
+	case KindSession, "":
+		return slices.Contains(EveningOrigins, o)
+	case KindHome:
+		return o == OriginStudio || o == OriginIdee || o == OriginThuis || o == OriginLes
+	case KindStem:
+		return o == OriginStudio || o == OriginIdee || o == OriginThuis || o == OriginLes
+	case KindOriginal:
+		return o == OriginReferentie
+	case KindBacking, KindKaraoke:
+		return o == ""
+	}
+	return false
+}
+
+// DefaultOrigin is the origin of a recording that names none: a session
+// follows its event (an optreden, else a repetitie), a home take is thuis
+// with a song and an idee without, a stem is studio, the original the
+// referentie; play-along tracks have none.
+func DefaultOrigin(kind string, hasSong bool, eventKind string) string {
+	switch kind {
+	case KindSession, "":
+		if eventKind == OriginOptreden {
+			return OriginOptreden
+		}
+		return OriginRepetitie
+	case KindHome:
+		if hasSong {
+			return OriginThuis
+		}
+		return OriginIdee
+	case KindStem:
+		return OriginStudio
+	case KindOriginal:
+		return OriginReferentie
+	}
+	return ""
+}
+
+// SetOrigin changes where a recording comes from; the takes published from
+// it follow (they share its evening).
+func (s *Store) SetOrigin(ctx context.Context, ws, id int64, origin string) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET origin = ?, updated_at = ? WHERE workspace_id = ? AND (id = ? OR source_id = ?)`, origin, now(), ws, id, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SetMaster marks (or unmarks) a recording as the band's master for a release.
+func (s *Store) SetMaster(ctx context.Context, ws, id int64, on bool) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET master = ?, updated_at = ? WHERE workspace_id = ? AND id = ?`, on, now(), ws, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
 
 // Loose: not a night's recording (a home take or a song track).
 func (r Recording) Loose() bool { return r.Kind != "" && r.Kind != KindSession }
@@ -193,7 +288,8 @@ const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id,
 	r.input_channels, CASE WHEN EXISTS (SELECT 1 FROM recordings prior
 		WHERE prior.id=r.continuation_of AND prior.workspace_id=r.workspace_id AND prior.uploaded_by=r.uploaded_by)
 		THEN r.continuation_of ELSE 0 END,
-	r.sample IS NOT NULL, coalesce(r.version_id, 0), coalesce((SELECT v.version_name FROM songs v WHERE v.id = r.version_id AND v.deleted_at IS NULL), '')`
+	r.sample IS NOT NULL, coalesce(r.version_id, 0), coalesce((SELECT v.version_name FROM songs v WHERE v.id = r.version_id AND v.deleted_at IS NULL), ''),
+	r.origin, r.master`
 
 const recFrom = ` FROM recordings r
 	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
@@ -209,7 +305,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
 		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.LocalToken, &r.SourceRev, &r.SourceSpec, &r.Kept,
 		&r.Batch, &r.Faved, &r.Reference, &r.SongTitle, &r.ForAanhang,
-		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.InputChannels, &r.ContinuationOf, &r.Sample, &r.Version, &r.VersionName}, extra...)...)
+		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.InputChannels, &r.ContinuationOf, &r.Sample, &r.Version, &r.VersionName, &r.Origin, &r.Master}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -489,6 +585,13 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording, requ
 	if r.Kind == "" {
 		r.Kind = KindSession
 	}
+	if r.Origin == "" {
+		ek := ""
+		if r.Event != 0 {
+			s.DB.QueryRowContext(ctx, `SELECT kind FROM events WHERE id = ? AND workspace_id = ?`, r.Event, m.Workspace.ID).Scan(&ek)
+		}
+		r.Origin = DefaultOrigin(r.Kind, r.SongID != 0, ek)
+	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Recording{}, err
@@ -498,11 +601,11 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording, requ
 		return Recording{}, err
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO recordings(id,workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility,
-		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, gain, norm, kind, song_id, stem_group, stem_label, own_work, created_at, updated_at, version_id, input_channels, continuation_of)
-		VALUES ((SELECT last_id+1 FROM recording_id_clock),?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
+		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, gain, norm, kind, song_id, stem_group, stem_label, own_work, created_at, updated_at, version_id, input_channels, continuation_of, origin)
+		VALUES ((SELECT last_id+1 FROM recording_id_clock),?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
 		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceChapter, r.SourceRev, r.SourceSpec,
 		r.Gain, r.Norm || r.SourceRev == 0, // uploads start normalised; a take has its source's levels
-		r.Kind, nullable(r.SongID), nullable(r.StemGroup), r.StemLabel, r.OwnWork, now(), now(), nullable(r.Version), r.InputChannels, nullable(r.ContinuationOf))
+		r.Kind, nullable(r.SongID), nullable(r.StemGroup), r.StemLabel, r.OwnWork, now(), now(), nullable(r.Version), r.InputChannels, nullable(r.ContinuationOf), r.Origin)
 	if err != nil {
 		return Recording{}, err
 	}

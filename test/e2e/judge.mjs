@@ -196,17 +196,17 @@ try {
   await listen(B, set, old);
 
   await B.size(1440, 900);
+  // K27: Opnames → Liedjes → the song: its takes panel (the same one as on the song page).
   await B.go('/opnames');
-  await waitButton(B, '#rLib [data-mode=liedjes]');
-  const group = `#rList .rl-s[data-key="s${song}"]`;
-  await B.until(`return document.querySelector('${group} .rl-sh')`);
-  await B.ev(`const g=document.querySelector('${group}');if(!g.classList.contains('open'))g.querySelector('.rl-sh').click()`);
-  await checkList(B, group, '.rl-t', [old, best, other], dropped);
+  await waitButton(B, `#rList .rs-row[data-song="${song}"]`);
+  const group = '#rSongRecs';
+  await B.until(`return document.querySelector('${group} [data-judge-key]')`);
+  await checkList(B, group, '.sr-t[data-k]', [old, best, other], dropped);
   await shot(B, 'library-1440');
 
   // Bas is editing in one tab when another device saves first. Keep both
   // versions available for review until he explicitly submits again.
-  await waitButton(B, group + ' .rl-t[data-id="' + other + '"] [data-judge-key]');
+  await waitButton(B, group + ' .sr-t[data-k^="' + other + ':"] [data-judge-key]');
   check(await B.until("return !!document.querySelector('#judge[open] [data-jnote]')"), 'a line opens an individual take');
   await B.type('#judge [data-jnote]', 'Intro inkorten');
   const remote = { key: review.takes.find(t => t.recording === other).key, note: 'Twee maten', rev: 0, rating: 2 };

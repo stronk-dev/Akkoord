@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -131,6 +132,7 @@ func (s *server) putTrack(w http.ResponseWriter, r *http.Request) {
 		StemLabel string  `json:"stem_label"`
 		OwnWork   bool    `json:"own_work"`
 		Version   int64   `json:"version"`
+		Origin    string  `json:"origin"`
 	}
 	if !readJSON(w, r, &q) {
 		return
@@ -157,6 +159,18 @@ func (s *server) putTrack(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "takes were published from this session")
 		return
 	}
+	origin, msg := originFor(cand.Kind, q.Origin, rec.Origin, cand.SongID != 0)
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	if origin == "" && cand.Kind == store.KindSession {
+		origin = store.DefaultOrigin(cand.Kind, false, rec.EventKind)
+	}
+	if origin == store.OriginLes && rec.Visibility == "band" {
+		writeErr(w, http.StatusBadRequest, "a lesson stays personal")
+		return
+	}
 	name := rec.Name
 	if q.Name != nil {
 		name = cleanName(*q.Name, 120)
@@ -176,7 +190,56 @@ func (s *server) putTrack(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	if origin != out.Origin {
+		if err := s.st.SetOrigin(r.Context(), m.Workspace.ID, rec.ID, origin); err != nil {
+			serverErr(w, err)
+			return
+		}
+		out.Origin = origin
+		for _, t := range s.sourceTakeIDs(r.Context(), m.Workspace.ID, rec.ID) {
+			s.publishChanged(m.Workspace.ID, t)
+		}
+	}
 	writeJSON(w, http.StatusOK, s.fullView(r, out))
+}
+
+// originFor validates the origin asked for a recording of kind: asked, else
+// the current one when it still fits, else the default ("" for a session:
+// the store picks it from the event). A mismatch is a message for a 400.
+func originFor(kind, asked, current string, hasSong bool) (string, string) {
+	if asked != "" {
+		if !store.ValidOrigin(asked) {
+			return "", "unknown origin"
+		}
+		if !store.OriginFits(kind, asked) {
+			switch {
+			case slices.Contains(store.EveningOrigins, asked):
+				return "", "an evening (repetitie, optreden, jam, soundcheck) is a session recording"
+			case asked == store.OriginReferentie:
+				return "", "a referentie is the original"
+			default:
+				return "", "studio, idee, thuis and les are a take of ours (home or stem)"
+			}
+		}
+		return asked, ""
+	}
+	if current != "" && store.OriginFits(kind, current) {
+		return current, ""
+	}
+	if kind == store.KindSession || kind == "" {
+		return "", ""
+	}
+	return store.DefaultOrigin(kind, hasSong, ""), ""
+}
+
+// sourceTakeIDs lists the ids of the takes published from src.
+func (s *server) sourceTakeIDs(ctx context.Context, ws, src int64) []int64 {
+	ts, _ := s.st.SourceTakes(ctx, ws, src)
+	out := make([]int64, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, t.ID)
+	}
+	return out
 }
 
 // songTracks lists a song's loose recordings the member may see, newest first,

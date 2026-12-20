@@ -60,9 +60,9 @@ func (s *Store) CreateTake(ctx context.Context, ws, source, rev, by int64, t Rec
 		}
 		n := now()
 		res, err := tx.ExecContext(ctx, `INSERT INTO recordings(id, local_token, workspace_id, name, day, part, event_id, setlist_id, uploaded_by, ext, mime, size, received,
-		state, duration, chapters_json, skips_json, visibility, shared_at, source_id, source_chapter, source_rev, source_spec, gain, norm, created_at, updated_at, batch_id)
+		state, duration, chapters_json, skips_json, visibility, shared_at, source_id, source_chapter, source_rev, source_spec, gain, norm, created_at, updated_at, batch_id, origin)
 		SELECT ?, ?, workspace_id, ?, day, part, event_id, setlist_id, uploaded_by, ?, ?, ?, ?, 'published', ?, ?, '[]', 'band', ?, id, ?, rev, ?, ?, ?, ?, ?,
-		  (SELECT b.id FROM publish_batches b WHERE b.source_id = recordings.id)
+		  (SELECT b.id FROM publish_batches b WHERE b.source_id = recordings.id), origin
 		FROM recordings WHERE workspace_id = ? AND id = ? AND uploaded_by = ? AND parent_id IS NULL AND state != 'uploading' AND NOT EXISTS (SELECT 1 FROM recordings other WHERE other.source_id=recordings.id AND other.source_chapter=? AND other.state!='uploading')`,
 			id, token, t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), n, t.SourceChapter, t.SourceSpec, t.Gain, t.Norm, n, n, ws, source, by, t.SourceChapter)
 		if err != nil {

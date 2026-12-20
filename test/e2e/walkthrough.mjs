@@ -66,7 +66,7 @@ async function run() {
       const sizes=await p.ev(`await document.fonts.ready;return [...document.querySelectorAll('${sel}')].map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height,getComputedStyle(e).borderRadius]})`);
       check(sizes.length===n && sizes.every(([w,h,r])=>w>0 && Math.abs(w-h)<1 && (r==='50%' || parseFloat(r)>=w/2)),`${width} ${path} initials are round ${JSON.stringify(sizes)}`);
     }
-    await p.go('/opnames');
+    await p.go('/opnames?tab=momenten');
     const row=`#rList .rl-sh[data-key="${night}"]`;
     await menu(row,width===390);
     await p.click(row+' [data-sa=view]');
