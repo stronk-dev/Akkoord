@@ -45,7 +45,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { browserSend, page as newPage, check, finish, sleep, errors } from './cdp.mjs';
 import { seedDemo } from './demo-band.mjs';
-import { JOURNEYS, EXPLORE_PATHS } from './reach-journeys.mjs';
+import { JOURNEYS, countStep, overMoment, EXPLORE_PATHS } from './reach-journeys.mjs';
 
 const [BASE, NEW_DEMO, BIN, DB, NEW_KOPER, NEW_MED] = process.argv.slice(2);
 const OUT = process.env.REACH_OUT || process.env.E2E_SHOTS || 'bin/e2e/reach';
@@ -281,8 +281,7 @@ async function arrive(p, j, vp, from, tag, all) {
       const r = await runStep(p, s, vp);
       out.steps.push(r);
       if (!r.ok) { out.error = `step ${out.steps.length}: ${r.error}`; if (r.seen) out.seen = r.seen; break }
-      out.taps += r.taps;
-      if (s.pre) r.pre = true; else if (s.input === 'pedal') out.pedal = (out.pedal || 0) + r.taps; else out.momentTaps += r.taps;
+      countStep(out, s, r);
     }
     if (!out.error) {
       const g = await locate(p, j.goal, 6000);
@@ -301,7 +300,8 @@ async function arrive(p, j, vp, from, tag, all) {
     out.hscroll = pres.h; out.title = pres.title; out.heading = pres.h1; out.onScreen = pres.text; out.words = (pres.text || '').split(/\s+/).filter(Boolean).length; out.tappable = pres.inViewTaps;
     out.hidden = out.steps.some(s => ['menu', 'details', 'select'].includes(s.where) && s.taps);
     out.scrolled = out.steps.some(s => s.scrolled || s.inView === false) || (out.goal && !out.goal.inView);
-    if (SHOTS || !out.ok) {
+    out.overMoment = overMoment(j, out);
+    if (SHOTS || !out.ok || (j.hands === 'none' && out.overMoment)) {
       const r = await p.send('Page.captureScreenshot', { format: 'jpeg', quality: 55 });
       out.shot = `${j.id}-${tag}-${vp[0]}.jpg`;
       writeFileSync(`${OUT}/${out.shot}`, Buffer.from(r.data, 'base64'));
@@ -664,7 +664,7 @@ try {
         await visible(p);
         if (j.prep === fx.sheetShown || j.prep === fx.stageFresh) await open(p, '/healthz');
       }
-      const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
+      const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, hands: j.hands, eyes: j.eyes, noise: j.noise, momentBudget: j.momentBudget, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
       for (let attempt = 0; attempt < 2; attempt++) {
         const suffix = attempt ? '-retry' : '';
         for (const vp of VPS) {
@@ -688,7 +688,7 @@ try {
       const r = row.results;
       const brk = Object.entries(r).filter(([, v]) => !v.ok);
       // Hands-free: any tap or key press in the moment fails, on every path that arrived (start and trigger).
-      const busy = j.moment === 'hands-free' ? Object.entries(r).filter(([, v]) => v.ok && v.momentTaps > 0) : [];
+      const busy = j.hands === 'none' ? Object.entries(r).filter(([, v]) => v.ok && v.overMoment) : [];
       if (busy.length) row.handsFree = busy.map(([k, v]) => `${k}: ${v.momentTaps}`).join(', ');
       const why = [...brk.map(([k, v]) => k + ': ' + v.error + (v.seen ? ' | seen: ' + v.seen.slice(0, 25).join(' · ') : '')),
         ...busy.map(([k, v]) => `${k}: hands-free moment needs ${v.momentTaps} tap(s): ${v.steps.filter(s => !s.pre && s.taps).map(s => s.target).concat(j.act ? ['the act'] : []).join(' → ')}`)].join(' || ');
