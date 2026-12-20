@@ -152,8 +152,8 @@ export const JOURNEYS = c => {
     J('lid-chat', 'lid', 'daily', 'phone', 'Read and answer the band chat', { home: 'Overleg → Algemeen',
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' })], goal: 'textarea' }),
     // Hernoemen and Archiveren sit in the channel's ⋯ (U83), out of the way of reading and writing.
-    J('lid-channel-rename', 'lid', 'rare', 'desk', 'Rename a channel (U83)', { home: 'Overleg → the channel → ⋯ → Hernoemen', act: true,
-      steps: [nav('overleg'), tap('[data-a=chmore]'), menu('Hernoemen')], goal: '.tkask input' }),
+    J('lid-channel-rename', 'lid', 'rare', 'desk', 'Rename a channel (U83)', { home: 'Overleg → the channel → ⋯ → Hernoemen (Overleg lands on the Inbox, U99c)', act: true,
+      steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('[data-a=chmore]'), menu('Hernoemen')], goal: '.tkask input' }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: see('gemist|nieuw', { in: '.view.active' }) }),
     J('lid-wrapup', 'lid', 'weekly', 'desk', 'Wrap up the rehearsal: rate the takes', { home: 'Vandaag → Afronden; the session page\'s Afronden checklist (U56 #15)',
@@ -316,7 +316,7 @@ export const JOURNEYS = c => {
     J('lid-prikbord', 'lid', 'monthly', 'desk', 'Post on the Prikbord', { home: 'Scene → Prikbord → Plaatsen', act: true,
       steps: [nav('scene'), T('^Prikbord$', { sel: '[data-tab=prikbord]' })], goal: '#pkPlace' }),
     J('lid-dm', 'lid', 'monthly', 'phone', 'Message a musician one-on-one', { home: 'Overleg → Inbox (Gesprekken)',
-      steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('a[href="/overleg/inbox"]')]], goal: see('Gesprek|gesprekken', { in: '.view.active' }) }),
+      steps: [nav('overleg')], goal: see('Gesprek|gesprekken', { in: '.view.active' }) }),
     J('lid-crewtasks', 'lid', 'monthly', 'phone', 'My tasks at gigs', { home: 'Vandaag → Te doen', act: true,
       none: 'not measurable here: the fixture gives Jules no crew task; with one, Vandaag → Te doen lists it (Ik lost its Mijn taken button in U43)' }),
     // U56 batch B3: the Liedjes rows, the song bar's facts and Bronnen's takes.
