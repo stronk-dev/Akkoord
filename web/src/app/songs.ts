@@ -18,7 +18,7 @@ import { transposeSource, NEW_SONG } from '../song/edit.ts';
 import { FILL } from '../song/anchor.ts';
 import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords, withOrn, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip, ORN_LEGEND } from '../song/strip.ts';
-import { songOrn, toggleOrn, ornGrip, ornKey } from '../song/versiering.ts';
+import { songOrn, toggleOrn, ornGrip, ornKey, ornTitle } from '../song/versiering.ts';
 import { bindImport, importDialog } from './import.ts';
 import { bindChordProPaste, chordProButtons, chordProAction } from './chordpro.ts';
 import { useTuning, parseTuning } from '../music/tuning.ts';
@@ -870,7 +870,7 @@ function drawStrip(v?: View) {
   const items = v && (mineOn()||sheetGig()) && !trying ? chordStrip(v.song, v.chords) : strip();
   $('strip').innerHTML = items.length ? items.map(i => {
     const g = i.grip ? dia({ ...i.grip, n: showChord(i.sym, notation()) }, { ...look(), ghost: i.ghost }) : noGrip(showChord(i.sym, notation()));
-    const orn = i.ghost?.length ? ` · versiering: ${i.ghost.map(o => o.lab).join(', ')}` : '';
+    const orn = i.ghost?.length ? ` · versiering: ${i.ghost.map(o => ornTitle(o)).join(', ')}` : '';
     const tip = `${i.sym}: ${i.grip ? SRC_LABEL[i.source] : 'geen greep gevonden, tik om hem zelf te maken'}${simpleTip(i.grip)}${orn}`;
     return `<button class="sc src-${i.source}${i.grip?.dropped ? ' simpl' : ''}" data-sym="${esc(i.sym)}" data-sec="${esc(i.section ?? '')}"${i.ghost?.length ? ` data-orn="${i.ghost.length}"` : ''} title="${esc(tip)}">${g}<span class="cap">${i.section ? esc(i.section) : i.grip?.dropped ? 'vereenvoudigd' : SRC_LABEL[i.source]}</span></button>`;
   }).join('') + (items.some(i => i.ghost?.length) ? `<span class="ornleg small" style="flex:0 0 7em;align-self:center;color:var(--sup);white-space:normal">${ORN_LEGEND}</span>` : '') : '<p class="small">Nog geen akkoorden in dit liedje.</p>';
@@ -1734,10 +1734,11 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
     const det = body.querySelector<HTMLElement>('.detail')!;
     if (editing) { editing = new FretEditor(det, draft ?? r.grip ?? blankGrip(sym), g => { draft = g }) }
     else if (r.grip) {
-      // Versieringen are suggestions on this chord's grip, kept in the song text (DESIGN §4);
-      // the row's action is the one way to make the embellished shape the grip, with undo.
+      // Versieringen are optional extra notes on this chord, at most two, kept in the song text
+      // (DESIGN §4). Nothing in that list changes the chord or its grip: choosing another grip is
+      // the Bibliotheek and Zelf aanpassen below, a different chord is a change in the text.
       const grip = r.grip, now = () => parseSong(src().value);
-      new Detail(det, { ...grip, n: showChord(sym, notation()) }, g => use({ ...g, n: sym }, `${sym}: versiering als greep gebruikt`), {
+      new Detail(det, { ...grip, n: showChord(sym, notation()) }, () => {}, {
         song: {
           saved: () => new Set(songOrn(now(), sym, grip).fit.map(ornKey)),
           stale: () => songOrn(now(), sym, grip).stale.map(n => ['E', 'A', 'D', 'G', 'B', 'e'][n.s] + n.f),
@@ -1747,13 +1748,12 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
             if (after === before) return;
             const on = after.length > before.length;
             textEdit(after); draw();
-            undoToast(on ? `Versiering voorgesteld bij ${sym}` : `Versiering bij ${sym} weggehaald`, () => {
+            undoToast(on ? `Versiering bij ${sym} staat aan, voor de band` : `Versiering bij ${sym} weggehaald`, () => {
               if (cur !== cur0 || src().value !== after) { toast('Kan niet meer: de tekst is intussen veranderd.'); return }
               textEdit(before); chordRedraw?.();
             }, 6000);
           },
         },
-        open: { label: 'Als greep gebruiken', hint: 'Vervangt de greep van dit akkoord door deze greep met de extra noot. Ongedaan maken kan.' },
       });
     }
     else det.innerHTML = '';
@@ -2891,7 +2891,7 @@ function bind() {
     grip(sym, sec) {
       const r = resolve(sym, sec, sheet.chords, song);
       const orn = songOrn(song, sym, r.grip).fit;
-      return r.grip ? { svg: dia({ ...r.grip, n: showChord(sym, notation()) }, { ...look(), ghost: orn }), label: (r.source === 'section' ? `gekozen voor ${sec}` : SRC_LABEL[r.source]) + simpleTip(r.grip) + (orn.length ? ` · blauwe ring = versiering` : '') } : null;
+      return r.grip ? { svg: dia({ ...r.grip, n: showChord(sym, notation()) }, { ...look(), ghost: orn }), label: (r.source === 'section' ? `gekozen voor ${sec}` : SRC_LABEL[r.source]) + simpleTip(r.grip) + (orn.length ? ` · blauw = versiering (h hammer-on, p pull-off)` : '') } : null;
     },
     pick: (sym, sec, force) => chordPanel(sym, sec, force),
     sectionGrips(sec) { view.focus = sec; setMode('grips') },

@@ -6,7 +6,7 @@ export interface DiaLook { lefty: boolean; lab: string }
 
 const RATIO = 182 / 148; // dia() viewBox with title
 /** The legend under a strip whose diagrams carry a suggested versiering. */
-export const ORN_LEGEND = 'Blauwe ring = versiering (hammer-on/pull-off)';
+export const ORN_LEGEND = 'Blauw = versiering, het akkoord blijft: h hammer-on, p pull-off';
 const SUP = '#1f45c7';
 
 /**

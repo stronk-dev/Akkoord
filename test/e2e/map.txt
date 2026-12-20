@@ -219,6 +219,7 @@ web/src/song/proposal.ts        aanvullen aanvullentake
 test/e2e/aanvullentake.mjs     SELF
 web/src/app/gereedschap.ts      aanvullentools
 web/src/song/tools.ts           aanvullentools aanvullen
+web/src/song/versiering.ts      versiering songs gig
 web/src/app/aanvullen.ts        aanvullentools
 web/src/song/proposal.ts        aanvullentools
 web/src/app/editor.ts           aanvullentools
@@ -265,7 +266,7 @@ web/src/app/ink.ts              songs lineup pen
 web/src/app/scat.ts             songs review jam
 web/src/app/histdiff.ts         history songs
 web/src/app/grepen.ts           chords reeks practice band songs widescreen
-web/src/app/picker.ts           chords reeks songs
+web/src/app/picker.ts           chords reeks songs versiering
 web/src/app/follow.ts           play embed practice songs tracksplay samples partijen
 web/src/app/sing.ts             tracksplay samples
 web/src/app/trackplay.ts        tracksplay partijen songrecs
@@ -318,8 +319,8 @@ web/src/music/changes.ts        practice reeks
 web/src/music/match.ts          reeks
 web/src/music/practice.ts       practice reeks songs
 web/src/music/vorm.ts           practice
-web/src/music/diagram.ts        chords reeks practice songs
-web/src/music/embellish.ts      chords
+web/src/music/diagram.ts        chords reeks practice songs versiering
+web/src/music/embellish.ts      chords versiering
 web/src/music/find.ts           chords songs
 web/src/music/grips.ts          chords reeks practice songs
 web/src/music/chordname.ts      chords reeks practice songs

@@ -1,9 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { dia } from '../music/diagram.ts';
 import { parseSong, lineKinds } from './parse.ts';
 import { chordStrip, type Grip } from './resolve.ts';
 import { sheetStrip, ORN_LEGEND } from './strip.ts';
-import { setOrn, toggleOrn, songOrn, ornNotes, ornKey } from './versiering.ts';
+import { setOrn, toggleOrn, songOrn, ornNotes, ornKey, ornHow, ornTitle, ORN_MAX } from './versiering.ts';
+
+const gold = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/versiering');
+function golden(name: string, got: string) {
+  const f = join(gold, name);
+  if (process.env.UPDATE || !existsSync(f)) writeFileSync(f, got);
+  assert.equal(got, readFileSync(f, 'utf8'), `${name} differs (UPDATE=1 to accept a deliberate change)`);
+}
 
 const body = 'Title: Rondje\nKey: Am\n\n[Refrein]\nAm      C\nla la la la\n';
 const am: Grip = { n: 'Am', b: 1, f: [-1, 0, 2, 2, 1, 0], g: [0, 0, 2, 3, 1, 0] };
@@ -72,4 +83,37 @@ test('the strip and the sheet draw a suggestion as a blue ring, with a legend', 
   const plain = sheetStrip(chordStrip(parseSong(body), [{ ...am }]), { lefty: false, lab: 'g' }, 400, 40, 'pt');
   assert.ok(!plain.html.includes(ORN_LEGEND) && !plain.html.includes('#1f45c7'));
   assert.ok(st.height > plain.height);
+});
+
+test('a chord carries at most two versieringen: parse keeps two, a third tick changes nothing', () => {
+  assert.equal(ORN_MAX, 2);
+  const s = parseSong('Am  x02210  + B3 G0 D4\n' + body);
+  assert.deepEqual(s.orn, { Am: [{ s: 4, f: 3 }, { s: 3, f: 0 }] });
+  const t = 'Am  x02210  + B3 G0\n' + body;
+  assert.equal(toggleOrn(t, parseSong(t), 'Am', { s: 2, f: 4 }), t);
+  // Turning one off still works, and then another fits.
+  const one = toggleOrn(t, parseSong(t), 'Am', { s: 3, f: 0 });
+  assert.equal(one.split('\n')[0], 'Am  x02210  + B3');
+  assert.equal(toggleOrn(one, parseSong(one), 'Am', { s: 2, f: 4 }).split('\n')[0], 'Am  x02210  + B3 D4');
+});
+
+test('a versiering keeps the chord: rows name string and fret with h or p, never another chord', () => {
+  const s = parseSong('Am  + B3 G0\n' + body);
+  const { fit } = songOrn(s, 'Am', am);
+  assert.deepEqual(fit.map(e => ornTitle(e)), ['h · B-snaar, fret 3', 'p · G-snaar, los']);
+  assert.deepEqual(fit.map(ornHow), ['h', 'p']);
+  for (const e of fit) assert.ok(!ornTitle(e).includes('Am') && !ornTitle(e).includes(e.lab));
+});
+
+test('the diagram marks each versiering as a hollow blue h or p on the chord (golden)', () => {
+  const s = parseSong('Am  + B3 G0\n' + body);
+  const { fit } = songOrn(s, 'Am', am);
+  const look = { lefty: false, lab: 'g', ink: '#141210', bg: '#ffffff', acc: '#e2462c', sup: '#1f45c7' };
+  const svg = dia({ ...am }, { ...look, ghost: fit });
+  assert.deepEqual([...svg.matchAll(/data-hp="([hp])"/g)].map(m => m[1]), ['h', 'p']);
+  // The grip itself is drawn exactly as without versieringen.
+  assert.ok(svg.startsWith(dia({ ...am }, look).replace('</svg>', '')));
+  golden('Am-B3h-G0p.golden.svg', svg + '\n');
+  // The song text with the marks round-trips through the grip table syntax.
+  golden('rondje.golden.txt', setOrn(setOrn(body, 'Am', fit), 'C', [{ s: 4, f: 3 }]));
 });
