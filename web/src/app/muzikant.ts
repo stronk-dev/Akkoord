@@ -13,6 +13,7 @@ import { $, api, app, bp, esc, modal, toast, nav, uid, clientId, may, suggestedI
 import { icon } from './icons.ts';
 import { instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
 import { partWord } from '../music/instruments.ts';
+import { settingsReady } from './prefs.ts';
 import { roleIcon } from './roleicon.ts';
 import { avatarColor, avatarUrl, initials } from './avatar.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
@@ -47,6 +48,7 @@ const dots = (s: string) => {
 };
 
 const MK_CSS = `
+#mkSuggest button{min-height:44px;min-width:44px;white-space:normal;overflow-wrap:anywhere}
 .mkcard .mkname{color:inherit;text-decoration:none}.mkcard a.mkname:hover{text-decoration:underline}
 .mkchips span{display:inline-flex;align-items:center;gap:6px}
 .mkdots{display:inline-flex;gap:2px;font-weight:400}.mkdots i{width:6px;height:6px;border-radius:50%;background:color-mix(in srgb,var(--ink) 18%,transparent)}.mkdots i.on{background:var(--acc)}
@@ -316,7 +318,7 @@ const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
 export async function showCardEditor() {
   css();
   const el = $('ikCard');
-  const [r] = await Promise.all([api<{ card: MyCard; bands: { id: number; name: string }[]; samples: Sample[]; own?: Own }>('GET', '/api/me/muzikantkaart'), loadRegions()]);
+  const [r] = await Promise.all([api<{ card: MyCard; bands: { id: number; name: string }[]; samples: Sample[]; own?: Own }>('GET', '/api/me/muzikantkaart'), loadRegions(), settingsReady()]);
   if (!r.ok) { el.innerHTML = '<h2>Muzikantkaart</h2><p class="small">Je Muzikantkaart komt er zodra een band je heeft toegelaten.</p>'; return }
   const c = r.j.card, bands = r.j.bands, samples = r.j.samples ?? [];
   let own = r.j.own;

@@ -100,7 +100,7 @@ try {
     await B.size(w,w===390?844:900);
     await B.go('/ik/muzikantkaart');
     check(await B.until(`const b=document.querySelector('#mkSuggest [data-addinst=bas]'),i=document.querySelector('#ivList [data-inst=basgitaar]');
-      return b && b.offsetWidth>0 && !document.querySelector('#mkSuggest [data-addinst=drums]') && i && !i.checked && !document.querySelector('#mkOn').checked`),`${w}: fixed bass, not occasional drums, suggested without sharing or signing up`);
+      return b && b.offsetWidth>=44 && b.offsetHeight>=44 && !document.querySelector('#mkSuggest [data-addinst=drums]') && i && !i.checked && !document.querySelector('#mkOn').checked`),`${w}: fixed bass, not occasional drums, suggested without sharing or signing up`);
     if (shotDir) { await B.ev(`document.getElementById('mkSuggest').scrollIntoView({block:'center',behavior:'instant'})`); await B.shot(`${shotDir}/card-suggestion-${w}.png`) }
     await B.click('#mkSuggest [data-addinst=bas]');
     check(await B.ev(`return document.querySelector('#mkForm [name=instruments]').value==='bas' && !!document.querySelector('#mkLevels [data-lvinst=bas]') && document.querySelector('#mkSuggest').hidden`), `${w}: one tap adds the suggested part and its level controls`);
