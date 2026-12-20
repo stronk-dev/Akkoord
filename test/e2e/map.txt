@@ -1472,3 +1472,4 @@ internal/store/eventseries.go   jam wbw samenspelen agenda reach
 # reach-screen pot wbw => pot|fee|balance|betaalt|betaalde|kosten|wbw|geld|gage
 # reach-screen overleg chat => overleg|chat|gesprek|bericht|voorstel|kanaal|plein|inbox
 internal/db/migrations/0148_cafe.sql pleinen social admin thuis reach
+internal/db/migrations/0149_forum_people.sql pleinen social admin adminnoband tiers notify reach

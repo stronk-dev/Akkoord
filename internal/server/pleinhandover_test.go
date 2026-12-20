@@ -60,11 +60,8 @@ func hasPleinNotice(ns []store.Notice, what string, plein int64) bool {
 	return false
 }
 
-// U19: a plein whose moderators leave or whose band rests is without a
-// moderator. Everyone sees it (and slow mode holds), the owner band's lids
-// and the admins are prompted once, a moderator or a lid of the owner band
-// (also while it rests) hands it to someone of another band who accepts,
-// and an admin assigns it to a band.
+// Moderation is personal. Losing the last musician prompts admins only.
+// A band's rest leaves its members' forum roles intact.
 func TestPleinHandover(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
@@ -97,12 +94,11 @@ func TestPleinHandover(t *testing.T) {
 	if !p.Orphan || p.OrphanWhy != "vertrokken" || len(p.Moderators) != 0 || p.Moderator {
 		t.Fatalf("after the departure, everyone sees no moderator: %+v", p)
 	}
-	// The finish swept at once: Bas (the owner band's lid) and the admin are
-	// prompted; Kees (another band) is not. Once.
-	if ns := pleinNotices(t, bas); !hasPleinNotice(ns, "orphan", gear.ID) || ns[0].State != "vertrokken" || ns[0].PleinTitle != "Gear" {
-		t.Fatalf("owner band lid's notices = %+v", ns)
+	// No one in the former band inherits a role or a prompt.
+	if ns := pleinNotices(t, bas); len(ns) != 0 {
+		t.Fatalf("former band got %+v", ns)
 	}
-	if ns := pleinNotices(t, ad); !hasPleinNotice(ns, "admin", gear.ID) || ns[0].Band != "De Wolven" {
+	if ns := pleinNotices(t, ad); !hasPleinNotice(ns, "admin", gear.ID) || ns[0].State != "vertrokken" || ns[0].PleinTitle != "Gear" || ns[0].Band != "" {
 		t.Fatalf("admin's notices = %+v", ns)
 	}
 	if ns := pleinNotices(t, kees); len(ns) != 0 {
@@ -122,8 +118,9 @@ func TestPleinHandover(t *testing.T) {
 			t.Fatalf("post without a moderator = %d %v", code, j)
 		}
 	}
-	// Bas names himself: the plein has a moderator again, the prompts go.
-	want(t, bas.do("PUT", "/api/pleinen/"+itoa(gear.ID)+"/moderators", map[string]any{"members": []int64{basID}}, nil), 200)
+	// Only the admin can restore moderation.
+	want(t, bas.do("PUT", "/api/pleinen/"+itoa(gear.ID)+"/moderators", map[string]any{"members": []int64{basID}}, nil), 403)
+	want(t, ad.do("PUT", "/api/pleinen/"+itoa(gear.ID)+"/moderators", map[string]any{"members": []int64{basID}}, nil), 200)
 	if p := orphanPlein(t, kees, gear.ID); p.Orphan {
 		t.Fatalf("a moderator named, still orphan: %+v", p)
 	}
@@ -134,32 +131,20 @@ func TestPleinHandover(t *testing.T) {
 		t.Fatalf("resolved admin prompt still listed: %+v", ns)
 	}
 
-	// ---- rest: De Wolven goes to rest; Rusten names its pleinen first ----
+	// ---- rest: De Wolven goes to rest; the forum is independent ----
 	var rs store.RestState
 	want(t, bas.do("GET", "/api/rust", nil, &rs), 200)
-	if len(rs.Pleinen) != 1 || rs.Pleinen[0].Title != "Gear" {
-		t.Fatalf("Rusten does not name the plein: %+v", rs)
+	if len(rs.Pleinen) != 0 {
+		t.Fatalf("Rusten still names the plein: %+v", rs)
 	}
 	want(t, bas.do("POST", "/api/rust/vote", nil, nil), 200)
 	if bs := st.BandStatusOf(ctx, wolven); bs.State != store.BandReadonly {
 		t.Fatalf("De Wolven does not rest: %+v", bs)
 	}
 	p = orphanPlein(t, kees, gear.ID)
-	if !p.Orphan || p.OrphanWhy != "rust" {
-		t.Fatalf("resting owner band: %+v", p)
+	if p.Orphan || !orphanPlein(t, bas, gear.ID).Moderator || len(pleinNotices(t, ad)) != 0 {
+		t.Fatalf("rest changed forum roles: %+v", p)
 	}
-	if ns := pleinNotices(t, bas); !hasPleinNotice(ns, "orphan", gear.ID) || ns[0].State != "rust" {
-		t.Fatalf("resting band's lid not prompted: %+v", ns)
-	}
-	if !hasPleinNotice(pleinNotices(t, ad), "admin", gear.ID) {
-		t.Fatal("admin not prompted about the rest")
-	}
-	// Bas's band rests: he no longer moderates, but may still hand the plein
-	// over (restGate), only to someone of another band who wrote in it.
-	if p := orphanPlein(t, bas, gear.ID); p.Moderator {
-		t.Fatal("a resting band's member still moderates")
-	}
-	want(t, bas.do("PUT", "/api/pleinen/"+itoa(gear.ID)+"/moderators", map[string]any{"members": []int64{basID}}, nil), 403)
 	var cand struct{ People []store.PleinPerson }
 	want(t, bas.do("GET", "/api/pleinen/"+itoa(gear.ID)+"/handover", nil, &cand), 200)
 	if len(cand.People) != 1 || cand.People[0].ID != keesID || cand.People[0].Band != "Koperkapel" {
@@ -180,7 +165,7 @@ func TestPleinHandover(t *testing.T) {
 	want(t, ad.do("POST", "/api/pleinen/"+itoa(gear.ID)+"/handover/answer", map[string]any{"accept": true}, nil), 404) // not for the admin
 	var took orphanRes
 	want(t, kees.do("POST", "/api/pleinen/"+itoa(gear.ID)+"/handover/answer", map[string]any{"accept": true}, &took), 200)
-	if took.Orphan || took.OwnerID != koper || !took.Moderator || len(took.Moderators) != 1 || took.Moderators[0].ID != keesID || took.OfferTo != "" {
+	if took.Orphan || took.OwnerID != 0 || !took.Moderator || len(took.Moderators) != 1 || took.Moderators[0].ID != keesID || took.OfferTo != "" {
 		t.Fatalf("after accepting = %+v", took)
 	}
 	if ns := pleinNotices(t, kees); len(ns) != 0 {
@@ -197,14 +182,14 @@ func TestPleinHandover(t *testing.T) {
 	if told, _, _ := st.SweepPleinOrphans(ctx); len(told) == 0 {
 		t.Fatal("the sweep missed a removed moderator")
 	}
-	want(t, ad.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID)+"/owner", map[string]any{"band": wolven}, nil), 400) // resting
+	want(t, ad.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID)+"/owner", map[string]any{"moderator": keesID}, nil), 400) // no longer a musician
 	var as orphanRes
-	want(t, ad.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID)+"/owner", map[string]any{"band": beheer}, &as), 200)
-	if as.Orphan || as.OwnerID != beheer || len(as.Moderators) != 1 || as.Moderators[0].Name != "Ad" {
+	want(t, ad.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID)+"/owner", map[string]any{"moderator": memberID(t, ad)}, &as), 200)
+	if as.Orphan || as.OwnerID != 0 || len(as.Moderators) != 1 || as.Moderators[0].Name != "Ad" {
 		t.Fatalf("assigned = %+v", as)
 	}
 	if !hasPleinNotice(pleinNotices(t, ad), "assigned", gear.ID) {
-		t.Fatal("the assigned band's lid got no notice")
+		t.Fatal("the assigned person got no notice")
 	}
 	want(t, sanne.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID)+"/owner", map[string]any{"band": koper}, nil), 404) // admins only
 }
@@ -236,14 +221,15 @@ func TestPleinHandoverPush(t *testing.T) {
 	want(t, bas.do("POST", "/api/departures", map[string]any{"member": sanneID}, &d), 200)
 	want(t, bas.do("POST", "/api/departures/"+itoa(d.ID)+"/finish", map[string]any{"afscheid": false}, nil), 200)
 	path := "/scene/plein/" + itoa(gear.ID)
-	if a := fp.waitFor(t, "/bas", 1)[0]; a.Kind != "requests" || a.Body != "Gear heeft geen moderator: kies er een of draag het plein over" || !strings.HasSuffix(a.Path, path) {
-		t.Fatalf("owner band lid's push = %+v", a)
-	}
-	if a := fp.waitFor(t, "/ad", 1)[0]; a.Body != "Gear heeft geen moderator: wijs een band toe of sluit het" || !strings.HasSuffix(a.Path, "/beheer?tab=moderatie&view=pleinen") {
+	if a := fp.waitFor(t, "/ad", 1)[0]; a.Body != "Gear heeft geen moderator: wijs iemand aan of sluit het" || !strings.HasSuffix(a.Path, "/beheer?tab=moderatie&view=pleinen") {
 		t.Fatalf("admin's push = %+v", a)
 	}
+	if len(fp.messages("/bas")) != 0 {
+		t.Fatal("former band prompted")
+	}
+	want(t, ad.do("PUT", "/api/pleinen/"+itoa(gear.ID)+"/moderators", map[string]any{"members": []int64{memberID(t, bas)}}, nil), 200)
 	want(t, bas.do("POST", "/api/pleinen/"+itoa(gear.ID)+"/handover", map[string]any{"member": keesID}, nil), 200)
-	if a := fp.waitFor(t, "/kees", 1)[0]; a.Body != "Bas · De Wolven wil Gear aan jouw band overdragen: neem je het aan?" || !strings.HasSuffix(a.Path, path) {
+	if a := fp.waitFor(t, "/kees", 1)[0]; a.Body != "Bas · De Wolven wil Gear aan je overdragen: neem je het aan?" || !strings.HasSuffix(a.Path, path) {
 		t.Fatalf("offer push = %+v", a)
 	}
 	time.Sleep(100 * time.Millisecond)

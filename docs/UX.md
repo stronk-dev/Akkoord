@@ -165,7 +165,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-announce`, `lid-mute-channel`, `lid-plein`, `lid-cafe-read`, `nob-cafe`, `lid-scene-open`, `nob-voorjou`, `inv-voorjou`, `leider-voorjou`, `mod-plein`, `leider-promo`, `leider-plein-promo`, `leider-plein-openbaar`,
+`lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-announce`, `lid-mute-channel`, `lid-plein`, `lid-cafe-read`, `nob-cafe`, `nob-plein-propose`, `lid-scene-open`, `nob-voorjou`, `inv-voorjou`, `leider-voorjou`, `mod-plein`, `leider-promo`, `leider-plein-promo`, `leider-plein-openbaar`,
 `mod-slow`, `mod-rust`. Without a path yet (`none`): `lid-ask-bandmate`,
 `inv-dm-notice`, `lid-prikbord-replies`
 (steps 1, 3, 4), `lid-space`, `buur-first`, `buur-often` (2.16; step 5),
@@ -467,8 +467,7 @@ noted.
 - **Gear for a gig** (2.5): *Wat we nodig hebben* covers rehearsals only.
 - From PERSONAS: reminders for a waiting member (2.2), *Lid aanwijzen*
   when a band's only lid is gone (2.9; CLI only), an organiser deleting
-  her request (6.1), a plein moderator's handover when their band rests
-  (3.6), a guided drain before unpairing a machine (7.3).
+  her request (6.1), a guided drain before unpairing a machine (7.3).
 
 ## Surface review · 17 December 2026
 
@@ -5778,19 +5777,18 @@ landing page:
   first) and then the others by kind (Regio's, Genres, Instrumenten,
   Onderwerpen) as rows: how lively it is in words (*Vandaag actief*, *Deze week actief*,
   *Nog stil*; never a count), for a joined plein *Nieuw* and the last line
-  ("Naam · Band: …", as the digest shows it), the owner band and its
-  moderators, and *Meedoen* / *Meegedaan*. It says who you speak as
-  ("Sanne · De Wolven"). A lid opens *Plein voorstellen* (name, kind,
-  region, about; while it waits, *Bewerken* on the proposal
-  changes any of it): it waits for the admin; a rejection shows the
-  admin's note. The weekly *Uit je pleinen* digest shows at the top of the
+  ("Naam · Band: …", as the digest shows it), the moderators and *Meedoen* /
+  *Meegedaan*. It says who you speak as ("Sanne · De Wolven" or your musician
+  card name). After probation, any musician can open *Plein voorstellen*
+  and enter a name, kind and description. Only the proposer can edit it while
+  it waits for an admin decision. A rejection shows the admin's note. On
+  approval the proposer becomes the first moderator. The weekly *Uit je pleinen* digest shows at the top of the
   page when on. Quiet hours (from–to) and the digest switch live in Ik →
   Instellingen → Meldingen (*Pleinen: stille uren en weekoverzicht*); the
   overview links there. No numbers anywhere.
 - **A plein** (`/scene/plein/{id}`, back to Pleinen) is a conversation: the header
   has the title, *Meedoen*; for moderators *Langzaam* (slow
-  mode) and *Logboek*; for the owner band's lids *Moderatoren* and
-  *Bewerken* (pencil: name and *Waarover*, in the inspector; admins also get
+  mode), *Logboek*, *Moderatoren*, *Overdragen* and *Bewerken* (pencil: name and *Waarover*, in the inspector; admins also get
   kind, region and *Gesloten*). An edit shows up live in open
   copies of the plein and goes to the *Logboek* ("titel gewijzigd van X naar
   Y"). Above the
@@ -5808,8 +5806,14 @@ landing page:
   The message menu has *Verbergen…* (reason required) / *Weer tonen* for
   moderators and *Melden…*. A refused post says why (slow mode wait, promo
   quota, `@iedereen`, links on probation).
-- **Beheer → Pleinen:** seed a plein (kind, region, owner band; a line says
-  it is for musicians only), approve or reject proposals, *Bewerken* a
+- **Moderation** belongs to one to five people. Bandmates have no automatic
+  rights. A moderator can choose teammates and musicians who wrote in the
+  forum. *Overdragen* offers management to an individual contributor.
+  Acceptance replaces the current team. A band going to rest leaves
+  moderators in place. If the last moderator leaves, people can still post
+  and an admin can assign a replacement.
+- **Beheer → Pleinen:** seed a plein (kind and first moderator), reassign
+  moderation with *Toewijzen*, approve or reject proposals, *Bewerken* a
   plein's name and description inline on its card, close or reopen it,
   and read the moderation log of all pleinen.
 - **Opnames:** a published take has *In de hub* (uploader or a lid): only
