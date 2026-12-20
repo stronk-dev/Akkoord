@@ -6350,7 +6350,8 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .logo img{width:32px;height:32px}
 .lnd .bar .wrap{max-width:1320px}
 .lnd .chips{display:flex;flex-wrap:nowrap;gap:2px;flex:1;justify-content:center;min-width:0;overflow-x:auto;scrollbar-width:none}
-.lnd .chips a{padding:7px 10px;border-radius:999px;font-size:14px;font-weight:600;color:var(--mut);text-decoration:none;white-space:nowrap}
+.lnd .bar .row .sp{flex:0 0 0}
+.lnd .chips a{flex:none;padding:7px 10px;border-radius:999px;font-size:14px;font-weight:600;color:var(--mut);text-decoration:none;white-space:nowrap}
 .lnd .chips a.on{color:var(--ink);background:var(--card);box-shadow:0 0 0 1px var(--line)}
 .lnd .bar .btn{flex:none}
 /* hero */
