@@ -327,3 +327,65 @@ func (s *Store) ModerationLog(ctx context.Context, id int64) ([]PleinModerationE
 	}
 	return out, rows.Err()
 }
+
+// ForumItem points into the Scene. No body, member ID or subscriber list
+// travels with the inbox or the personal overview.
+type ForumItem struct {
+	ID    int64  `json:"id"`
+	Plein int64  `json:"plein"`
+	Title string `json:"title"`
+	By    string `json:"by"`
+	At    int64  `json:"at"`
+	Reply bool   `json:"reply"`
+}
+
+// ForumNews returns one unread item per topic in the reader's visible
+// pleinen. Following a topic is independent of joining its plein. In the
+// Café only an unread opening post reaches non-followers, never a reply.
+func (s *Store) ForumNews(ctx context.Context, m Member, visible []Plein) ([]ForumItem, error) {
+	out := []ForumItem{}
+	allowed := make(map[int64]bool)
+	for _, p := range visible {
+		if !p.Muted {
+			allowed[p.ID] = true
+		}
+	}
+	if len(allowed) == 0 {
+		return out, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.id,c.plein_id,c.title,
+ CASE WHEN x.as_band THEN coalesce(w.name,'') ELSE coalesce(a.display_name,x.author_label,'') END,
+ x.created_at,x.id!=first.id OR c.id=(SELECT intro FROM cafe)
+ FROM conversations c
+ LEFT JOIN topic_follows f ON f.conversation_id=c.id AND f.account_id=?1
+ LEFT JOIN account_reads r ON r.conversation_id=c.id AND r.account_id=?1
+ JOIN messages first ON first.id=(SELECT min(id) FROM messages WHERE conversation_id=c.id)
+ JOIN messages x ON x.id=CASE WHEN f.following=1 THEN (
+    SELECT max(id) FROM messages WHERE conversation_id=c.id AND deleted=0 AND hidden_at IS NULL AND mod_hidden=0
+ ) ELSE first.id END
+ LEFT JOIN members a ON a.id=x.author_id
+ LEFT JOIN workspaces w ON w.id=x.workspace_id
+ WHERE c.plein_id IS NOT NULL AND (f.following=1 OR (
+    f.following IS NULL AND c.plein_id=(SELECT plein_id FROM cafe) AND c.topic_owner IS NOT NULL
+ ))
+ AND (x.id!=first.id OR c.id=(SELECT intro FROM cafe) OR
+      (c.plein_id=(SELECT plein_id FROM cafe) AND c.topic_owner IS NOT NULL))
+ AND x.deleted=0 AND x.hidden_at IS NULL AND x.mod_hidden=0
+ AND x.author_account!=?1 AND x.created_at>coalesce(r.seen_at,0)
+ AND NOT EXISTS (SELECT 1 FROM person_blocks WHERE account_id=?1 AND blocked_member IN (c.created_by,x.author_id))
+ ORDER BY x.created_at DESC,x.id DESC`, m.Account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n ForumItem
+		if err := rows.Scan(&n.ID, &n.Plein, &n.Title, &n.By, &n.At, &n.Reply); err != nil {
+			return nil, err
+		}
+		if allowed[n.Plein] {
+			out = append(out, n)
+		}
+	}
+	return out, rows.Err()
+}

@@ -9,6 +9,7 @@ What bands see in the app is not listed here.
 - Plein moderators can lock, move, pin and rename topics. Readers get a separate moderation log. Authors may appeal a hidden message to administrators.
 - Forum first-post and unanswered-topic prompts use the account bell and
   the existing delayed-delivery queue. No schema change.
+- Overleg and the Scene overview now link directly to unread Café topics and replies in followed topics. Both use the same account-wide read marks.
 
 - Opnames pages recording groups on the server, preserves search and page on return and draws growth lines as they enter view.
 

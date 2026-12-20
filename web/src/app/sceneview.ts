@@ -89,6 +89,8 @@ const CSS = `
 .scpage{padding:14px 18px 40px;display:grid;gap:12px;max-width:900px;width:100%;margin:0 auto;align-content:start}
 #scTabs{display:flex;flex-wrap:nowrap;overflow-x:auto}#scTabs>a{flex:none}
 #scForYou{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#scForYou:has(>div[hidden]){display:block}
+#scForum .fyaction{max-width:38%;overflow-wrap:anywhere}
 #scForYou section[hidden],#scForYou section:has(>#scTip:empty){display:none}
 #scForYou h2{margin:0 0 10px;font-size:19px}
 #scForYou section{margin-bottom:20px;min-width:0}

@@ -5787,6 +5787,13 @@ landing page:
   `/overleg/plein…` links, notices and pushes open it there. For musicians
   only: lids and invallers, and anyone else let in once their Muzikantkaart
   is on. No plein is for aanhang ("voor iedereen" is gone).
+- **Reading forum news** (`lid-cafe-read`). A musician can tap Scene and then
+  the topic in *Voor jou → Uit je pleinen*. The newest three appear there.
+  Overleg opens the Inbox with all unread topics, including those three,
+  under *Alles*, *Ongelezen* and *Pleinen*. This also takes two taps when
+  Oefenen occupies the third phone slot. Each row says whether someone
+  started a Café topic or replied in a followed topic. Both links open the
+  same discussion in the Scene. Reading it clears the item on both lists.
 - **The overview** shows *Jouw pleinen* (the joined ones, newest activity
   first) and then the others by kind (Regio's, Genres, Instrumenten,
   Onderwerpen) as rows: how lively it is in words (*Vandaag actief*, *Deze week actief*,

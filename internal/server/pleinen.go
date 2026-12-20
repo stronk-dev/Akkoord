@@ -108,7 +108,12 @@ func (s *server) listPleinen(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"pleinen": pleinRegionIDs(ps), "proposals": pleinRegionIDs(mine), "regions": regionList(), "slow": pleinSlow,
+	news, err := s.st.ForumNews(r.Context(), m, ps)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"pleinen": pleinRegionIDs(ps), "news": news, "proposals": pleinRegionIDs(mine), "regions": regionList(), "slow": pleinSlow,
 		"prefs": s.st.PleinPrefsOf(r.Context(), m.Account), "admin": s.st.IsAdmin(r.Context(), m.Account)})
 }
 

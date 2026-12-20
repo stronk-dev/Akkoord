@@ -1693,6 +1693,15 @@ audience. The bell, push and mail carry no excerpt or topic title.
 Removing the post, losing access or answering a pending question also
 retires the corresponding prompt.
 
+**Forum news.** The signed-in pleinen response also returns a personal list of unread topics.
+It contains title, author label, time and routing IDs, never a post body or follower list.
+Only a musician who can read that plein receives an item. Following a topic works
+independently of joining its plein. A reply is new after the account's read mark.
+A Café opening post is new even without a follow, unless the reader opted out
+or muted the Café. A later reply by itself does not surface that post again.
+The Inbox and Voor jou use these same items. Opening the conversation in
+the Scene updates the existing account read mark.
+
 Pleinen are the scene's channels, for signed-in people only (SOCIAL.md §6). A plein is a `pleinen` row (migration 0035) with its
 own `spaces` row (no `space_bands`) and one channel conversation in it; the
 store reads that conversation as scope `plein` (`ScopePlein`, `Conv.Plein`),

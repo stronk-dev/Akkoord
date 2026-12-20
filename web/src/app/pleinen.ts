@@ -23,7 +23,8 @@
 //
 // The server decides everything (server/pleinen.go); this only draws it.
 
-import { $, esc, api, app, toast, menu, inspector, closeInspector, full, tier, here, settings, setSetting, type CtxItem, may } from './core.ts';
+import { t } from './i18n.ts';
+import { $, esc, api, app, owner, musician, toast, menu, inspector, closeInspector, full, tier, here, settings, setSetting, type CtxItem, may } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
@@ -44,28 +45,44 @@ export interface Plein {
   orphan?: boolean; orphan_why?: string; offer_to?: string; offer_by?: string; offer_mine?: boolean;
 }
 interface Prefs { quiet: boolean; from: number; to: number; tz: number; digest: boolean }
-interface Data { pleinen: Plein[]; proposals: Plein[]; regions: Region[]; prefs: Prefs; admin: boolean }
+interface ForumItem { id: number; plein: number; title: string; at: number; by: string; reply: boolean }
+interface Data { pleinen: Plein[]; news: ForumItem[]; proposals: Plein[]; regions: Region[]; prefs: Prefs; admin: boolean }
 
-let data: Data | null = null;
+let data: Data | null = null, loadedFor = '';
 let view: { sync(): void } | null = null; // the open plein's conversation
 let redrawSide: () => void = markPleinTab; // the Pleinen tab's dot (sceneview.ts)
 const go = (path: string) => { if (here() !== path) history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
 
 /** Load the pleinen this person may see (false: failed or not signed in). */
 export async function loadPleinen(): Promise<boolean> {
+  const who = owner();
+  if (loadedFor !== who) data = null;
   if (!app.me || tier() === 'wacht') { data = null; return false }
   const r = await api<Data>('GET', '/api/pleinen', undefined, true);
-  if (r.ok) data = r.j;
+  if (who !== owner()) return false;
+  if (r.ok) {
+    data = r.j; loadedFor = who;
+    document.getElementById('scForum')?.dispatchEvent(new Event('refresh'));
+  }
   return r.ok;
 }
 
 /** The pleinen I joined (Overleg's inbox lists them, with a dot when new). */
 export const joinedPleinen = () => data?.pleinen.filter(p=>p.joined) ?? [];
+/** One account's unread topics, with the same direct link on both lists. */
+export function forumNews() {
+  if (!musician() || !data || loadedFor !== owner()) return [];
+  const names = new Map(data.pleinen.map(p => [p.id, p.title]));
+  return (data.news ?? []).map(n => ({
+    ...n, path: '/scene/onderwerp/' + n.id,
+    audience: [names.get(n.plein), t(n.reply ? 'talk.newReply' : 'talk.newTopic')].filter(Boolean).join(' · '),
+  }));
+}
 /** Something new in a plein I joined: the dot on the Scene's Pleinen tab (never a number). */
 export function markPleinTab() {
   const a = document.querySelector<HTMLElement>('#scTabs a[data-tab=pleinen]');
   if (!a) return;
-  const news = joinedPleinen().some(p => p.unread);
+  const news = joinedPleinen().some(p => p.unread) || forumNews().length > 0;
   a.classList.toggle('unread', news);
   let dot = a.querySelector('.udot');
   if (news && !dot) { dot = document.createElement('i'); dot.className = 'udot'; dot.setAttribute('title', 'Nieuw'); a.append(dot) }
