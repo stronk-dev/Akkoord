@@ -82,7 +82,7 @@ export function talkDots(list: HTMLElement) {
     const t = counts[b.dataset.k!.slice(1)], has = !!t?.unread || !!t?.proposals;
     let d = b.querySelector<HTMLElement>('.udot');
     if (has && !d) { d = document.createElement('i'); d.className = 'udot'; b.append(d) }
-    if (d && !has) d.remove();
+    if (d && !has) { d.remove(); continue }
     if (d) d.title = [t.unread ? `${t.unread} nieuw${t.unread === 1 ? ' bericht' : 'e berichten'}` : '', t.proposals ? `${t.proposals} open voorstel${t.proposals === 1 ? '' : 'len'}` : ''].filter(Boolean).join(', ');
   }
 }
