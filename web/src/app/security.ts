@@ -211,6 +211,7 @@ function alertText(a: Alert): string {
     case 'password_set': return `Er is een gebruikersnaam en wachtwoord ingesteld voor je account (${esc(a.detail)}).`;
     case 'password_changed': return 'Het wachtwoord van je account is gewijzigd.';
     case 'password_removed': return 'De gebruikersnaam en het wachtwoord van je account zijn verwijderd.';
+    case 'accounts_linked': return `Een ander account is met dit account samengevoegd (${esc(a.detail === 'herstelcode' ? 'met de 12 woorden' : a.detail === 'beheer' ? 'door de beheerder' : a.detail === 'samenvoegen' ? 'door twee leden samen te voegen' : 'met een koppelcode')}). Alles van beide staat nu hier. Was jij dit niet? Log onbekende apparaten uit onder Ik → Instellingen → Apparaten.`;
     case 'reclaim_target': return r?.state === 'waiting'
       ? `Leden van <b>${band}</b> zetten jouw plek in de band (${who}) over naar een nieuw account, omdat je je toegang kwijt zou zijn. Dat gebeurt ${due}. Alleen ${band} gaat mee; je andere bands, persoonlijke collecties, instellingen, herstelcode, passkeys en wachtwoord blijven van dit account.`
       : `Het overzetten van jouw plek in ${band} ${r?.state === 'done' ? 'is gebeurd' : 'is gestopt'}.`;

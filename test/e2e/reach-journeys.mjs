@@ -226,6 +226,9 @@ export const JOURNEYS = c => {
       steps: [...who, menu('Account'), tap('[data-unfold="phrase"]')], goal: '#generate' }),
     J('lid-passkey', 'lid', 'rare', 'desk', 'Sign in without this device (passkey or password)', { home: 'Ik → Instellingen → Account',
       steps: [...who, menu('Account'), tap('[data-unfold="signin"]')], goal: '#aSignin' }),
+    // J39: a second account (a new invite after a lost phone) folds into this one with everything of both.
+    J('lid-link-accounts', 'lid', 'rare', 'phone', 'Join my second account to this one (lost phone, came back with a new invite)', { home: 'Ik → Instellingen → Account → Accounts koppelen', act: true,
+      steps: [...who, menu('Account'), tap('[data-unfold="link"]')], goal: '[data-b=linkUse]' }),
     J('lid-otherdevice', 'lid', 'rare', 'phone', 'Sign in on another device', { home: 'Ik → Instellingen → Apparaten', act: true,
       steps: inst('apparaten'), goal: '[data-b=dev]' }),
     J('lid-export', 'lid', 'rare', 'desk', 'Download my data', { home: 'Ik → Instellingen → Je gegevens', act: true,

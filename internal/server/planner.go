@@ -657,6 +657,8 @@ func (s *server) mergeMember(w http.ResponseWriter, r *http.Request) {
 	err := s.st.MergeMember(r.Context(), member(r).Workspace.ID, id, req.Into, req.Proof, sessionToken(r))
 	if err == nil {
 		s.hub.disconnect(id)
+		// The other account may have folded into this one (accounts_linked).
+		s.hub.publishAccount(member(r).Account, liveEvent{Type: "changed", Topic: "security"})
 	}
 	switch {
 	case errors.Is(err, store.ErrConflict):

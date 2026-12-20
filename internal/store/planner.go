@@ -926,20 +926,47 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 	if err != nil {
 		return err
 	}
+	var fromAcct, intoAcct sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT (SELECT account_id FROM members WHERE id = ?), (SELECT account_id FROM members WHERE id = ?)`, from, into).Scan(&fromAcct, &intoAcct); err != nil {
+		return err
+	}
 	if err := mergeMemberTx(ctx, tx, from, into); err != nil {
 		return err
+	}
+	// When from's account is left without a band, the whole account folds
+	// into into's (linkTx: nothing of it is lost, foldAccountTx), except its
+	// logins: the merged device signs out and its passkeys and password go.
+	if fromAcct.Valid && intoAcct.Valid && fromAcct.Int64 != intoAcct.Int64 {
+		var left bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, fromAcct.Int64).Scan(&left); err != nil {
+			return err
+		}
+		if !left {
+			for _, q := range []string{
+				`DELETE FROM sessions WHERE account_id = ?`,
+				`DELETE FROM pairings WHERE account_id = ?`,
+				`DELETE FROM passkeys WHERE account_id = ?`,
+				`DELETE FROM webauthn_challenges WHERE account_id = ?`,
+				`UPDATE accounts SET username = NULL, username_key = NULL, password_hash = NULL WHERE id = ?`,
+			} {
+				if _, err := tx.ExecContext(ctx, q, fromAcct.Int64); err != nil {
+					return err
+				}
+			}
+			var ref sql.NullString
+			tx.QueryRowContext(ctx, `SELECT ref FROM sessions WHERE token_hash = ?`, HashToken(targetSession)).Scan(&ref)
+			if _, err := linkTx(ctx, tx, intoAcct.Int64, fromAcct.Int64, ViaMerge, ref.String); err != nil {
+				return err
+			}
+		}
 	}
 	return tx.Commit()
 }
 
 // mergeMemberTx moves everything of member from (same band) to member into
-// and deletes from. When from's account is left without a band, it goes too
-// (with its devices); its personal collecties move to into's account.
+// and deletes from. The accounts stay (MergeMember folds an account left
+// without a band; linkTx folds the whole account anyway).
 func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
-	var fromAcct, intoAcct sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT (SELECT account_id FROM members WHERE id = ?), (SELECT account_id FROM members WHERE id = ?)`, from, into).Scan(&fromAcct, &intoAcct); err != nil {
-		return err
-	}
 	for _, q := range []string{
 		// Deletion cascades to source sessions and pairing links. Never transfer logins.
 		`UPDATE invites SET created_by = ?2 WHERE created_by = ?1`,
@@ -1036,23 +1063,6 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {
 			return err
-		}
-	}
-	if fromAcct.Valid && fromAcct.Int64 != intoAcct.Int64 {
-		var left bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, fromAcct.Int64).Scan(&left); err != nil {
-			return err
-		}
-		if !left {
-			if _, err := tx.ExecContext(ctx, `UPDATE voicing_sheets SET owner_account = ? WHERE owner_account = ?`, intoAcct.Int64, fromAcct.Int64); err != nil {
-				return err
-			}
-			if err := moveOwnerTx(ctx, tx, fromAcct.Int64, intoAcct.Int64); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, fromAcct.Int64); err != nil {
-				return err
-			}
 		}
 	}
 	return nil
