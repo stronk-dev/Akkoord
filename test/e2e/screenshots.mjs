@@ -15,8 +15,7 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 
 const [base, inv, dir, bin, db] = process.argv.slice(2);
-const selectorsOnly = dir === '--check';
-if (!selectorsOnly) fs.mkdirSync(dir, { recursive: true });
+fs.mkdirSync(dir, { recursive: true });
 const ZONE = 'Europe/Amsterdam';
 if (process.env.TZ !== ZONE) throw Error('run with TZ=' + ZONE + ' (run-screenshots.sh sets it)');
 const today = new Date();
@@ -119,13 +118,13 @@ try {
       for (let n=0; n<2 && await P.ev(`return stage.dataset.light!=='${light}'`); n++) await P.click('#stageLight');
       await ready(P, `stage.dataset.light==='${light}' && !!document.querySelector('#stage .ak-page')`);
     }],
-    grips: ['/grepen', P => ready(P, `!!document.querySelector('.view.active [data-gtab=coll]')`)],
+    grips: ['/grepen'],
     setlist: [`/setlijsten/${set}`, P => ready(P, `!!document.querySelector('#lCurve .vlb[data-pos="1"]')`)],
     planner: [`/planner/${month}`, async P => {
       await ready(P, `!!document.querySelector('#plGrid .has-ev')`);
       await P.ev(`document.querySelector('[data-a=seen]')?.click()`);
     }],
-    practice: [`/oefenen?bron=song:${song}`, P => ready(P, `!!document.querySelector('.view.active #prChanges')`)],
+    practice: [`/oefenen?bron=song:${song}`],
     today: ['/vandaag', P => ready(P, `!!document.querySelector('#tStraks a.tmain')`)],
     // Opnames is per song (K27, 20 Dec); the evenings are in Agenda → Geweest.
     recordings: ['/opnames', P => ready(P, `!!document.querySelector('#rList .rs-row')`)],
@@ -140,11 +139,11 @@ try {
     scene: ['/scene/agenda', P => ready(P, `!!document.querySelector('#scList [data-ev="${jam}"]')`)],
     scat: [share, P => ready(P, `!!document.querySelector('#scatView .ak-page') && !document.body.innerText.includes('De stoep')`)],
   };
-  const names = selectorsOnly ? Object.keys(views) : process.env.SHOT_VIEWS?.split(',') ?? Object.keys(views);
+  const names = process.env.SHOT_VIEWS?.split(',') ?? Object.keys(views);
   for (const dev of [DESKTOP, PHONE]) {
-    if (!selectorsOnly && process.env.SHOT_DEVICE && dev.name!==process.env.SHOT_DEVICE) continue;
+    if (process.env.SHOT_DEVICE && dev.name!==process.env.SHOT_DEVICE) continue;
     for (const theme of ['light', 'dark']) {
-      if (!selectorsOnly && process.env.SHOT_THEME && theme!==process.env.SHOT_THEME) continue;
+      if (process.env.SHOT_THEME && theme!==process.env.SHOT_THEME) continue;
       for (const name of names) {
         const [path, setup] = views[name];
         const anon = name==='scat';
@@ -156,10 +155,6 @@ try {
           await P.go(path);
           if (!anon) await ready(P, `document.querySelector('#whoBtn')?.textContent.includes('Sanne')`);
           if (setup) await setup(P, theme);
-          if (selectorsOnly) {
-            check(true, `${name} ${dev.name} ${theme} ready`);
-            continue;
-          }
           await P.ev(`await document.fonts.ready;document.activeElement?.blur();document.querySelectorAll('.toast,#toast').forEach(t=>t.remove())`);
           await sleep(400);
           const r = await P.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: dev.w, height: dev.h, scale: 1 } });
@@ -167,7 +162,7 @@ try {
           fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
           check(true, `${name} ${dev.name} ${theme}`);
         } catch (e) {
-          check(false, `${name}-${dev.name}-${theme}.png: ${e.message.slice(0, 160)}`);
+          check(false, `${name} ${dev.name} ${theme}: ${e.message.slice(0, 160)}`);
         } finally {
           if (anon) await P.closeTab();
           if (name==='player') await P.ev('document.querySelector("#recAudio")?.pause()');

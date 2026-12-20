@@ -7,23 +7,25 @@
 //
 //   - the overview: Jouw pleinen (joined, a dot when new), then all pleinen
 //     by kind as rows with their activity in words (never a count; the last
-//     line once joined), joining (explicit, per person), the weekly digest "Uit je pleinen" (optional), and a musician's
+//     line once joined), joining (explicit, per person), the weekly digest "Uit je pleinen" (optional), and a lid's
 //     proposal for a new plein behind *Plein voorstellen* (an admin approves
 //     it in /beheer); quiet hours and the digest switch live in Ik →
 //     Instellingen → Meldingen (drawPleinRust);
-//   - a plein: who it is for, its moderators, the hat you post
+//   - a plein: who it is for, its owner band and moderators, the hat you post
 //     as ("Naam · Band", or the band itself: lids only), with the band-member
 //     picture of that hat (the band logo als band), else initials;
 //     moderators hide messages with a reason and set slow mode; the log;
-//     Bewerken (moderators: title and description; admins also
+//     Bewerken (the owner band's lids: title and description; admins also
 //     kind, region, who it is for and open/gesloten);
-//   - a pending proposal: the proposer edits it until the admin decides;
-//   - up to five people moderate together. A moderator may offer the plein
-//     to someone who wrote in it. The team changes only on acceptance.
+//   - a pending proposal: its band's lids change it until an admin decides;
+//   - without a moderator (the owner band rests or its moderators left):
+//     everyone sees "Geen moderator" and why, and posting goes on; a moderator or a lid of the owner band hands the plein to
+//     someone of another band who wrote in it (Overdragen…), who takes it
+//     on or not; an admin assigns a band in /beheer.
 //
 // The server decides everything (server/pleinen.go); this only draws it.
 
-import { $, esc, api, app, toast, menu, inspector, closeInspector, full, tier, here, settings, setSetting, type CtxItem, may } from './core.ts';
+import { $, esc, api, app, toast, inspector, closeInspector, full, tier, here, settings, setSetting, type CtxItem, may } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
@@ -33,11 +35,10 @@ import { row } from './settingsui.ts';
 import { mountConv, type Msg } from './conv.ts';
 import { PLEIN_KINDS, SLOW, slowLabel, byKind, hat } from './pleinregions.ts';
 import type { Region } from './regions.ts';
-import { reportItem } from './report.ts';
 import { verb } from './touch.ts';
 
 export interface Plein {
-  id: number; conv: number; title: string; kind: string; region?: string; about?: string; audience: string; state: string;
+  id: number; conv: number; title: string; kind: string; region?: string; about?: string; audience: string; state: string; owner: string; owner_id: number;
   slow: number; moderators: { id: number; name: string; band: string }[]; note?: string; created_at: number;
   muted?: boolean; joined?: boolean; unread?: boolean; moderator?: boolean; manager?: boolean;
   last_at?: number; last_by?: string; last_body?: string; // activity: never a count; the preview only once joined
@@ -74,13 +75,20 @@ export function markPleinTab() {
 
 const muteButton = (p: Plein) => `<button class="sm" data-pa="join" data-id="${p.id}" data-on="${p.muted ? 1 : 0}">${p.muted ? 'Dempen opheffen' : 'Dempen'}</button>`;
 const mods = (p: Plein) => p.kind==='cafe' ? 'beheer' : p.moderators.map(m => hat(m.name, m.band)).join(', ');
-const infoLine = (p: Plein) => `${p.about ? `${esc(p.about)} · ` : ''}${p.orphan ? '<b>Geen moderator</b>' : `moderatie: ${esc(mods(p))}`}${p.slow ? ` · langzame modus: ${esc(slowLabel(p.slow))}` : ''}${p.state === 'gesloten' ? ' · gesloten (alleen-lezen)' : ''}`;
+/** Why a plein has no moderator (store.orphanState). */
+const ORPHAN_WHY: Record<string, string> = { rust: 'rust', pauze: 'is alleen-lezen', weg: 'bestaat niet meer', vertrokken: 'heeft geen moderator meer' };
+const orphanWhy = (p: Plein) => p.orphan_why === 'weg' ? 'de band die het beheerde bestaat niet meer' : `${p.owner} ${ORPHAN_WHY[p.orphan_why ?? ''] ?? 'heeft geen moderator meer'}`;
+const infoLine = (p: Plein) => `${p.about ? `${esc(p.about)} · ` : ''}${p.owner ? `Van ${esc(p.owner)} · ` : ''}${p.orphan ? '<b>Geen moderator</b>' : `moderatie: ${esc(mods(p))}`}${p.slow ? ` · langzame modus: ${esc(slowLabel(p.slow))}` : ''}${p.state === 'gesloten' ? ' · gesloten (alleen-lezen)' : ''}`;
 /** The plein's state above the conversation: no moderator (for everyone), a
- *  hand-over offered to you, or one you offered. */
+ *  hand-over offered to you, or one you (or your band) offered. */
 function stateHtml(p: Plein): string {
   const out: string[] = [];
-  if (p.orphan) out.push(`<p>${icon('warn')} <b>Geen moderator</b>. Je kunt blijven schrijven. De beheerder kan een nieuwe moderator kiezen.</p>`);
-  if (p.offer_mine) out.push(`<p>${icon('share')} <b>${esc(p.offer_by ?? '')}</b> wil het beheer van dit plein aan jou overdragen. Als je het aanneemt, vervang je de huidige moderatoren. Je kunt daarna anderen toevoegen.</p>
+  const readonly = p.orphan_why === 'rust' || p.orphan_why === 'pauze';
+  if (p.orphan) out.push(`<p>${icon('warn')} <b>Geen moderator</b>: ${esc(orphanWhy(p))}. Schrijven gaat gewoon door. ${p.manager && !data?.admin
+    ? (readonly ? 'Draag het plein over aan iemand van een andere band, anders kiest de beheerder.' : 'Kies een nieuwe moderator of draag het plein over.')
+    : 'De beheerder is op de hoogte.'}</p>
+    ${p.manager || p.moderator ? `<div class="row">${p.manager && !readonly && app.me?.workspace.id === p.owner_id ? `<button class="sm" data-pa="mods">${icon('users')} Moderator kiezen</button>` : ''}${p.offer_to ? '' : `<button class="sm" data-pa="handover" id="plOrphanHand">${icon('share')} Overdragen…</button>`}</div>` : ''}`);
+  if (p.offer_mine) out.push(`<p>${icon('share')} <b>${esc(p.offer_by ?? '')}</b> wil dit plein aan ${esc(app.me?.workspace.name ?? 'jouw band')} overdragen, met jou als moderator. Jullie band beheert het dan en jij kunt berichten verbergen en de langzame modus zetten.</p>
     <div class="row"><button class="sm pri" data-pa="accept">${icon('check')} Aannemen</button><button class="sm" data-pa="decline">Afslaan</button></div>`);
   else if (p.offer_to) out.push(`<p class="small">${icon('share')} Overdracht aangeboden aan <b>${esc(p.offer_to)}</b>; wacht op antwoord.</p>
     <div class="row"><button class="sm" data-pa="withdraw">Intrekken</button></div>`);
@@ -89,7 +97,6 @@ function stateHtml(p: Plein): string {
 
 interface Topic {
   id: number; title: string; region?: string; guide?: string; pinned?: boolean; locked?: boolean;
-  locked_by?: string; lock_reason?: string; question?: number;
   following?: boolean; unread?: boolean; starter: string; last_by: string; last_at: number;
 }
 interface Topics { topics: Topic[]; region: string }
@@ -208,7 +215,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
   document.title = 'Pleinen · Scene · Akkoord';
   openPlein = 0;
   if (!data && !(await loadPleinen())) { main.innerHTML = '<p>Pleinen laden lukte niet.</p>'; return }
-  const d = data!;
+  const d = data!, lid = may('beheer');
   const digest = d.prefs.digest ? await api<{ on: boolean; pleinen: { id: number; title: string; lines: { by: string; text: string }[] }[] }>('GET', '/api/pleinen/digest', undefined, true) : null;
   // One row per plein (U56 #20): how lively it is in words (never a count),
   // a "Nieuw" mark and the last line for a joined plein, then who runs it.
@@ -217,7 +224,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
       <div class="grow"><a href="/scene/plein/${p.id}"><b>${esc(p.title)}</b></a>${p.state === 'gesloten' ? ' <span class="small">(gesloten)</span>' : ''}
         <p class="small"><span class="plact">${p.joined && p.unread ? `${icon('chat')} Nieuw · ` : ''}${esc(activity(p.last_at, now))}${p.last_at ? ` <time>(${esc(ago(now - p.last_at))})</time>` : ''}</span></p>
         ${p.joined && p.last_body ? `<span class="small tklast">${esc(p.last_by || '?')}: ${esc(p.last_body)}</span>` : p.about ? `<span class="small tklast">${esc(p.about)}</span>` : ''}
-        <span class="small">${p.orphan ? '<b>geen moderator</b>' : `moderatie: ${esc(mods(p) || 'nog niemand')}`}</span>${p.offer_mine ? ` <span class="small"><b>Aan jou overgedragen: neem je het aan?</b></span>` : ''}</div>
+        <span class="small">${p.owner ? `Van ${esc(p.owner)} · ` : ''}${p.orphan ? '<b>geen moderator</b>' : `moderatie: ${esc(mods(p) || 'nog niemand')}`}</span>${p.offer_mine ? ` <span class="small"><b>Aan jou overgedragen: neem je het aan?</b></span>` : ''}</div>
       <span class="acts">${p.kind==='cafe' ? muteButton(p) : p.joined ? `<button class="sm on" data-pa="join" data-id="${p.id}" data-on="0" aria-pressed="true" data-tip="Je doet mee: een stip bij nieuwe berichten. ${verb('click')} om te verlaten.">${icon('check')} Meegedaan</button>`
         : `<button class="sm" data-pa="join" data-id="${p.id}" data-on="1" aria-pressed="false" data-tip="Meedoen: dit plein in je lijst, met een stip bij nieuwe berichten">${icon('plus')} Meedoen</button>`}</span></li>`;
   // Joined pleinen first, then the liveliest: within each kind.
@@ -231,7 +238,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
       ${joined.length ? `<section id="plJoined"><h3>Jouw pleinen</h3><ul class="tkcards">${joined.map(card).join('')}</ul></section>` : ''}
       ${rest.length ? `<section id="plOthers">${joined.length ? '<h3>Alle pleinen</h3>' : ''}${byKind(rest).map(([g, ps]) => `<h4 class="plkind">${esc(g)}</h4><ul class="tkcards">${order(ps).map(card).join('')}</ul>`).join('')}</section>` : ''}
       ${d.pleinen.length ? '' : '<p>Nog geen pleinen. De beheerder zet de eerste klaar.</p>'}
-      ${proposeHtml(d)}
+      ${lid ? proposeHtml(d) : ''}
       <p class="small" id="plRustLink">${icon('bell')} Stille uren en het weekoverzicht “Uit je pleinen”: <a href="/ik/instellingen#plRustH">Ik → Instellingen → Meldingen</a>.</p>
     </div>`;
   main.querySelector('#plNew')?.addEventListener('click', () => newTopic(d));
@@ -250,21 +257,21 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
     const v = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
     const kind = v('kind');
     const r = await api<Plein>('POST', '/api/pleinen/propose', { title: v('title'), kind, about: v('about') });
-    if (!r.ok) { toast(r.j?.error && /[a-z] [a-z]/.test(r.j.error) && !r.j.error.includes('required') ? r.j.error : 'Vul een naam in voor het plein.', 5000, 'shake'); return }
+    if (!r.ok) { toast(r.j?.error && /[a-z] [a-z]/.test(r.j.error) && !r.j.error.includes('required') ? r.j.error : 'Voorstellen lukte niet: geef een naam (en bij een regio de regio).', 5000, 'shake'); return }
     toast('Voorgesteld. Een beheerder kijkt ernaar.', 5000, 'nod');
     await loadPleinen();
     showPleinen(main, onSide);
   };
 }
 
-/** A musician's proposals, then the form behind *Plein voorstellen* (folded). */
+/** A lid's proposals, then the form behind *Plein voorstellen* (folded). */
 function proposeHtml(d: Data): string {
-  return `${d.proposals.length ? '<h3>Mijn voorstellen</h3>' : ''}
+  return `${d.proposals.length ? '<h3>Jullie voorstellen</h3>' : ''}
     ${d.proposals.length ? `<ul class="tkcards" id="plMine">${d.proposals.map(p => `<li data-prop="${p.id}"><span class="grow"><b>${esc(p.title)}</b> <span class="small">${p.state === 'voorgesteld' ? 'wacht op de beheerder' : `afgewezen${p.note ? `: ${esc(p.note)}` : ''}`}</span>${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span>
       ${p.state === 'voorgesteld' ? `<span class="acts"><button class="sm" data-pa="editprop" data-id="${p.id}">${icon('pencil')} Bewerken</button></span>` : ''}</li>`).join('')}</ul>` : ''}
     <details id="plProposeBox"><summary>${icon('plus')} Plein voorstellen</summary>
     <form class="form" id="plPropose">
-      <p class="small">Na je proeftijd kun je een plein voorstellen. Na goedkeuring door de beheerder ben jij de eerste moderator. Je kunt er nog vier bij vragen.</p>
+      <p class="small">Namens je band. Een beheerder keurt het goed; jouw band beheert het plein en jij bent de eerste moderator.</p>
       <div class="field-pair">
         <label class="field"><span>Naam</span><input name="title" maxlength="60" placeholder="bv. Drummers, Oefenruimtes, Wie heeft een PA"></label>
         <label class="field"><span>Soort</span><select name="kind" id="plKind">${PLEIN_KINDS.map(([k, l]) => `<option value="${k}"${k === 'onderwerp' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -328,29 +335,29 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
   await loadPleinen();
   const found = data?.pleinen.find(p => p.id === id);
   if (!found) { main.innerHTML = '<p>Dit plein bestaat niet (meer) of is niet voor jou.</p>'; return }
-  const p = found;
+  const p = found, me = app.me!;
+  // A resting or paused owner band can only hand the plein over (restGate).
+  const frozen = !data?.admin && (p.orphan_why === 'rust' || p.orphan_why === 'pauze');
   openPlein = p.id;
   document.title = `${topic?.title ?? p.title} · Pleinen · Akkoord`;
   main.innerHTML = topic ? `<header><a class="btn sm tkback" href="/scene/plein/${id}">${icon('back')} ${esc(p.title)}</a>
-    <span class="sp"></span><span class="tkacts"><button class="sm" id="plFollow"></button>
-      <button class="sm" id="plTopicMenu" aria-haspopup="menu" aria-label="Acties voor dit onderwerp">${icon('dots')}</button></span></header>
-    ${topic.pinned || topic.region ? `<div class="small">${topic.pinned ? 'Vastgezet ' : ''}${regionChip(data!, topic.region)}</div>` : ''}
+    ${regionChip(data!, topic.region)}<span class="sp"></span><button class="sm" id="plFollow"></button></header>
     <h2 class="pltitle">${esc(topic.title)}</h2>
     ${topic.guide==='rules' ? '<p>Behandel elkaar met respect. Vraag toestemming voor je iets van een ander deelt. Houd privégegevens voor jezelf en meld ongewenste berichten via het berichtmenu.</p>' : ''}
     ${topic.guide==='intro' ? '<p>Wat speel je en met wie zou je graag muziek maken? Vertel het hieronder.</p>' : ''}
-    ${topic.locked ? `<p class="small" id="plLock">${topic.lock_reason ? `Op slot gezet door ${esc(topic.locked_by || 'een moderator')}: ${esc(topic.lock_reason)}` : 'Dit onderwerp is gesloten. Je kunt het alleen lezen.'}</p>` : ''}
+    ${topic.locked ? '<p class="small">Dit onderwerp is gesloten. Je kunt het alleen lezen.</p>' : ''}
     <div class="tkpanel" id="tConv"></div>` : `<header><a class="sm btn tkback" href="/scene/pleinen" aria-label="Terug naar Pleinen">${icon('back')}</a>${icon('globe')}<h2 class="tkh">${esc(p.title)}</h2>
       <span class="sp"></span>
       <span class="tkacts" id="plActs">
         ${p.kind==='cafe' ? muteButton(p) : `<button class="sm${p.joined ? ' on' : ''}" data-pa="join" data-on="${p.joined ? 0 : 1}" aria-pressed="${!!p.joined}">${icon(p.joined ? 'check' : 'plus')}<span class="lbl"> ${p.joined ? 'Meegedaan' : 'Meedoen'}</span></button>`}
         ${p.moderator ? `<label class="sm plslow" data-tip="Langzame modus: zo lang wacht iedereen (behalve moderators) tussen twee berichten">${icon('repeat')}<span class="lbl"> Langzaam</span>
           <select data-pa="slow" aria-label="Langzame modus">${SLOW.map(([s, l]) => `<option value="${s}"${s === p.slow ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-          <button class="sm" data-pa="log">${icon('list')}<span class="lbl"> Beheerlogboek</span></button>` : ''}
-        ${p.kind!=='cafe' && p.manager ? `<button class="sm" data-pa="edit" id="plEdit" data-tip="Naam en omschrijving van dit plein">${icon('pencil')}<span class="lbl"> Bewerken</span></button>` : ''}
-        ${p.kind!=='cafe' && p.manager ? `<button class="sm" data-pa="mods">${icon('users')}<span class="lbl"> Moderatoren</span></button>` : ''}
-        ${p.kind!=='cafe' && (p.moderator || p.manager) && !p.orphan && p.state === 'open' ? `<button class="sm" data-pa="handover" id="plHandover" data-tip="Het beheer aan iemand anders aanbieden">${icon('share')}<span class="lbl"> Overdragen</span></button>` : ''}
+          <button class="sm" data-pa="log">${icon('list')}<span class="lbl"> Logboek</span></button>` : ''}
+        ${p.kind!=='cafe' && p.manager && !frozen ? `<button class="sm" data-pa="edit" id="plEdit" data-tip="Naam en omschrijving van dit plein">${icon('pencil')}<span class="lbl"> Bewerken</span></button>` : ''}
+        ${p.kind!=='cafe' && p.manager && !frozen && me.workspace.id === p.owner_id ? `<button class="sm" data-pa="mods">${icon('users')}<span class="lbl"> Moderatoren</span></button>` : ''}
+        ${p.kind!=='cafe' && (p.moderator || p.manager) && !p.orphan && p.state === 'open' ? `<button class="sm" data-pa="handover" id="plHandover" data-tip="Het plein aan een andere band geven">${icon('share')}<span class="lbl"> Overdragen</span></button>` : ''}
       </span></header>
-    <div class="small plinfo"><span id="plInfo">${infoLine(p)}</span> <button class="sm" id="plPublicLog">Logboek</button></div>
+    <p class="small plinfo" id="plInfo">${infoLine(p)}</p>
     <div class="plstate" id="plState"${stateHtml(p) ? '' : ' hidden'}>${stateHtml(p)}</div>
     <section class="pltopics"><div class="row"><h3>Onderwerpen</h3>${p.state === 'open' ? newButton(data!) : ''}</div>
       <div id="plTopics"></div></section>
@@ -358,28 +365,17 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
   updateList = null;
   if (topic) {
     followControl($('plFollow'), topic);
-    const tools = $('plTopicMenu');
-    tools.onclick = () => topicMenu(tools, p, topic, () => showTopic(main, topic.id, onSide));
-    updateList = async () => {
-      const current = await api<{ topic: Topic; plein: number }>('GET', '/api/topics/' + topic.id, undefined, true);
-      if (!current.ok || !tools.isConnected) return;
-      const t = current.j.topic;
-      if (current.j.plein !== p.id || t.title !== topic.title || t.pinned !== topic.pinned || t.locked !== topic.locked || t.lock_reason !== topic.lock_reason)
-        await showPlein(main, current.j.plein, onSide, t);
-      else topic.question = t.question;
-    };
   } else {
     main.querySelector('#plNew')?.addEventListener('click', () => newTopic(data!, p));
     updateList = topicList($('plTopics'), data!, p);
     void updateList();
     setupActions(p, main, onSide);
-    $('plPublicLog').onclick = () => showReaderLog(p);
   }
   mountDiscussion(p, topic);
 }
 
 function setupActions(p: Plein, main: HTMLElement, onSide: () => void) {
-  const id = p.id;
+  const id = p.id, me = app.me!;
   const acts = $('plActs');
   const again = () => showPlein(main, id, onSide);
   acts.onclick = $('plState').onclick = async e => {
@@ -394,8 +390,8 @@ function setupActions(p: Plein, main: HTMLElement, onSide: () => void) {
     if (b.dataset.pa === 'accept' || b.dataset.pa === 'decline') {
       const accept = b.dataset.pa === 'accept';
       const r = await api('POST', `/api/pleinen/${p.id}/handover/answer`, { accept });
-      if (!r.ok) { toast(r.status === 409 ? 'Je kunt dit plein nu niet overnemen.' : 'Dat lukte niet.', 4000, 'shake'); again(); return }
-      toast(accept ? `Jij beheert nu ${p.title}.` : 'Afgeslagen.', 4000, accept ? 'nod' : undefined);
+      if (!r.ok) { toast(r.status === 409 ? 'Je band kan nu geen plein beheren.' : 'Dat lukte niet.', 4000, 'shake'); again(); return }
+      toast(accept ? `${me.workspace.name} beheert nu ${p.title}; jij bent de moderator.` : 'Afgeslagen.', 4000, accept ? 'nod' : undefined);
       again();
     }
   };
@@ -422,22 +418,17 @@ function mountDiscussion(p: Plein, topic?: Topic) {
     },
     scopedPics: true,
     share: 'plein',
-    placeholder: topic?.guide === 'intro' ? 'Ik ben …, ik speel … in … en ik zoek …' : topic ? 'Schrijf je reactie' : `Bericht in ${p.title}`,
+    placeholder: topic ? 'Schrijf je reactie' : `Bericht in ${p.title}`,
     empty: 'Nog niets gezegd in dit plein. Begin maar.',
     composerTop: () => `<div class="row plhat small">${icon('user')} Je post als ${lid
       ? `<select id="plHat" aria-label="Posten als"><option value="me">${esc(hat(me.name, me.workspace.name))}</option><option value="band">${esc(me.workspace.name)} (als band)</option></select>`
-      : `<b>${esc(full() ? hat(me.name, me.workspace.name) : me.name)}</b>`}</div>`,
+      : `<b>${esc(hat(me.name, me.workspace.name))}</b>`}</div>`,
     postExtra: () => ({ as_band: hatSel()?.value === 'band' }),
     failText: (status, j) => {
       if (status === 429 && j?.slow) return `Langzame modus: nog ${j.wait ?? j.slow} seconden wachten.`;
       if (j?.promo || j?.everyone || j?.as_band || j?.probation || j?.blocked || j?.reach) return j.error;
       if (status === 400 && typeof j?.error === 'string' && /^[A-Z]/.test(j.error) && j.error.endsWith('.')) return j.error;
       return null;
-    },
-    action: (a, m) => {
-      if (a !== 'appeal' || !m?.mine || !m.hidden_reason || m.moderated) return false;
-      appeal(p, m, topic);
-      return true;
     },
     menu: (m: Msg): CtxItem[] => {
       const out: CtxItem[] = [];
@@ -451,110 +442,10 @@ function mountDiscussion(p: Plein, topic?: Topic) {
   });
 }
 
-function topicMenu(btn: HTMLElement, p: Plein, t: Topic, refresh: () => void) {
-  const items: CtxItem[] = [];
-  if (p.moderator && p.state === 'open' && !t.guide && (!t.locked || t.lock_reason)) {
-    const targets = data?.pleinen.filter(x => x.moderator && x.id !== p.id && x.state === 'open') ?? [];
-    const item = (action: string, label: string, icon: string) => items.push({
-      label, icon, run: () => changeTopic(p, t, action, label, targets, refresh)
-    });
-    if (t.locked) item('unlock', 'Heropenen', 'reply');
-    else item('lock', 'Op slot', 'lock');
-    if (targets.length) item('move', 'Verplaatsen', 'move');
-    if (t.pinned) item('unpin', 'Losmaken', 'x');
-    else item('pin', 'Vastzetten', 'star');
-    item('rename', 'Titel aanpassen', 'pencil');
-    items.push('-');
-  }
-  items.push({ label: 'Logboek van het plein', icon: 'list', run: () => showReaderLog(p) });
-  if (t.question) items.push(reportItem('message', t.question, { label: 'eerste bericht van ' + t.title }));
-  menu(btn, items, 'Onderwerp', 'end');
-}
-
-function changeTopic(p: Plein, t: Topic, action: string, label: string, targets: Plein[], refresh: () => void) {
-  const b = inspector(label);
-  b.innerHTML = `<form id="plModerate" class="form"><p>${esc(t.title)}</p>
-    ${action === 'rename' ? `<label class="field"><span>Nieuwe titel</span><input name="rename" maxlength="120" required value="${esc(t.title)}"></label>` : ''}
-    ${action === 'move' ? `<label class="field"><span>Naar welk plein?</span><select name="target" required>
-      <option value="">Kies een plein</option>${targets.map(x => `<option value="${x.id}">${esc(x.title)}</option>`).join('')}</select></label>
-      <p class="small">Reacties en volgers verhuizen mee. De link blijft werken.${t.pinned ? ' Het onderwerp staat daar niet meer vast.' : ''}</p>` : ''}
-    ${action === 'lock' ? '<p class="small">Iedereen kan het onderwerp blijven lezen. Reageren kan pas weer na heropening.</p>' : ''}
-    ${action === 'pin' ? '<p class="small">Bovenaan het plein is ruimte voor drie vastgezette onderwerpen.</p>' : ''}
-    <label class="field"><span>Reden</span><input name="reason" maxlength="200" required></label>
-    <p class="small">Iedereen die ${action === 'move' ? 'een van beide pleinen' : 'dit plein'} kan lezen, ziet je naam en reden in het logboek. Noem geen melder of privégegevens.</p>
-    <p role="alert"></p><div class="actions"><button class="pri">${esc(label)}</button><button type="button" data-x>Annuleren</button></div></form>`;
-  const f = b.querySelector<HTMLFormElement>('#plModerate')!;
-  f.querySelector<HTMLElement>('input,select')!.focus();
-  f.querySelector<HTMLButtonElement>('[data-x]')!.onclick = () => closeInspector();
-  f.onsubmit = async e => {
-    e.preventDefault();
-    const submit = f.querySelector<HTMLButtonElement>('.pri')!, error = f.querySelector<HTMLElement>('[role=alert]')!;
-    const fields = new FormData(f);
-    const reason = String(fields.get('reason') ?? '').trim(), rename = String(fields.get('rename') ?? '').trim();
-    if (!reason) { error.textContent = 'Geef een reden.'; return }
-    if (action === 'rename' && (!rename || rename === t.title)) { error.textContent = 'Vul een andere titel in.'; return }
-    submit.disabled = true;
-    const r = await api<{ error?: string }>('PUT', `/api/topics/${t.id}/moderation`, {
-      plein: p.id, title: t.title, locked: !!t.locked, pinned: !!t.pinned, action, reason, rename, target: Number(fields.get('target')),
-    }, true);
-    submit.disabled = false;
-    if (!r.ok && r.status !== 409) {
-      error.textContent = r.status === 403 ? 'Je kunt dit onderwerp hier niet beheren.' : 'Aanpassen lukte niet. Controleer je invoer en probeer opnieuw.';
-      return;
-    }
-    if (f.isConnected) closeInspector();
-    if (!r.ok) toast(r.j?.error?.startsWith('Er staan') ? r.j.error : 'Het onderwerp is intussen gewijzigd. Controleer de nieuwe gegevens.', 5000);
-    else toast('Onderwerp aangepast.', 2000, 'nod');
-    refresh();
-  };
-}
-
-async function showReaderLog(p: Plein) {
-  const b = inspector(`Logboek · ${p.title}`);
-  b.innerHTML = '<ul class="ntl" id="plReaderLog" aria-live="polite"><li>Laden…</li></ul>';
-  const list = $('plReaderLog');
-  const r = await api<{ at: number; actor: string; action: string; reason?: string; topic?: number }[]>('GET', `/api/pleinen/${p.id}/moderation`);
-  if (!r.ok) { list.innerHTML = '<li>Laden lukte niet.</li>'; return }
-  list.innerHTML = r.j.map(e => {
-    const subject = e.topic ? `<a href="/scene/onderwerp/${e.topic}">Onderwerp #${e.topic}</a> ` : '';
-    const action = e.action === 'slow' ? 'Langzame modus' : e.action === 'verborgen' ? 'Bericht verborgen' : e.action === 'teruggezet' ? 'Bericht teruggezet' : e.action;
-    const reason = e.action === 'slow' ? slowLabel(Number(e.reason)) : e.reason;
-    return `<li><div>${subject}${esc(action)}${reason ? ` · ${esc(reason)}` : ''}
-      <div class="small">${esc(e.actor || 'Beheer')} · ${esc(new Date(e.at).toLocaleString('nl-NL'))}</div></div></li>`;
-  }).join('') || '<li class="small">Nog geen ingrepen.</li>';
-}
-
-// An appeal is a private note to the administrators. Never report the author
-// for their own message or send the hidden text with the appeal.
-function appeal(p: Plein, m: Msg, t?: Topic) {
-  const b = inspector('Bezwaar maken');
-  const ref = `Bezwaar tegen het verbergen van bericht #${m.id} in plein #${p.id}.`;
-  const route = t ? `/scene/onderwerp/${t.id}` : `/scene/plein/${p.id}`;
-  b.innerHTML = `<form class="form" id="plAppeal"><p>${esc(ref)}</p>
-    <label class="field"><span>Waarom wil je dat de beheerder dit opnieuw bekijkt?</span>
-      <textarea name="note" rows="4" maxlength="1700" required></textarea></label>
-    <p class="small">Alleen de beheerders ontvangen je naam, de verwijzing hierboven en je toelichting. Het verborgen bericht sturen we niet mee.</p>
-    <p role="alert"></p><div class="actions"><button class="pri">Naar beheer sturen</button><button type="button" data-x>Annuleren</button></div></form>`;
-  const f = b.querySelector<HTMLFormElement>('#plAppeal')!, note = f.querySelector('textarea')!;
-  note.focus();
-  f.querySelector<HTMLButtonElement>('[data-x]')!.onclick = () => closeInspector();
-  f.onsubmit = async e => {
-    e.preventDefault();
-    const submit = f.querySelector<HTMLButtonElement>('.pri')!, error = f.querySelector<HTMLElement>('[role=alert]')!;
-    if (!note.value.trim()) { error.textContent = 'Geef een toelichting.'; return }
-    submit.disabled = true;
-    const r = await api('POST', '/api/problems', { note: ref + ' ' + note.value.trim(), route }, true);
-    submit.disabled = false;
-    if (!r.ok) { error.textContent = r.status === 429 ? 'Je hebt vandaag al vijf meldingen verstuurd. Probeer het morgen opnieuw.' : 'Versturen lukte niet. Probeer opnieuw.'; return }
-    if (f.isConnected) closeInspector();
-    toast('Je bezwaar is naar beheer gestuurd.', 3000, 'nod');
-  };
-}
-
 function askHide(p: Plein, m: Msg) {
   const b = inspector('Bericht verbergen');
   b.innerHTML = `<form class="form" id="plHide"><p class="small">Van <b>${esc(m.author_name)}</b>${m.band && !m.as_band ? ` · ${esc(m.band)}` : ''}: “${esc(m.body.slice(0, 160))}”</p>
-    <label class="field"><span>Reden voor de schrijver en alle lezers van dit plein. Noem geen melder of privégegevens.</span><input name="reason" maxlength="200" required placeholder="bv. Geen reclame buiten de promo-kaart"></label>
+    <label class="field"><span>Reden (de schrijver ziet dit)</span><input name="reason" maxlength="200" required placeholder="bv. Geen reclame buiten de promo-kaart"></label>
     <div class="actions"><button class="pri danger">Verbergen</button><button type="button" data-x>Annuleren</button></div></form>`;
   const f = b.querySelector<HTMLFormElement>('#plHide')!;
   f.querySelector<HTMLInputElement>('[name=reason]')!.focus();
@@ -568,7 +459,7 @@ function askHide(p: Plein, m: Msg) {
 }
 
 async function hide(p: Plein, m: Msg, on: boolean, reason: string): Promise<boolean> {
-  const r = await api('POST', `/api/pleinen/${p.id}/messages/${m.id}/hide`, { hide: on, reason, publish_reason: on });
+  const r = await api('POST', `/api/pleinen/${p.id}/messages/${m.id}/hide`, { hide: on, reason });
   if (!r.ok) { toast('Dat lukte niet.'); return false }
   toast(on ? 'Verborgen. De schrijver ziet waarom.' : 'Het bericht is weer zichtbaar.', 3000, 'nod');
   view?.sync(); // live skips this tab
@@ -576,18 +467,20 @@ async function hide(p: Plein, m: Msg, on: boolean, reason: string): Promise<bool
 }
 
 async function showLog(p: Plein) {
-  const b = inspector(`Beheerlogboek · ${p.title}`);
+  const b = inspector(`Logboek · ${p.title}`);
   const r = await api<{ at: number; actor: string; action: string; reason?: string; snapshot?: string }[]>('GET', `/api/pleinen/${p.id}/log`);
   b.innerHTML = r.ok ? `<ul class="ntl" id="plLog">${r.j.map(e => `<li><b>${esc(e.actor || 'Beheer')}</b> ${esc(e.action)}${e.reason ? `: ${esc(e.reason)}` : ''} <span class="small">${esc(ago(Date.now() - e.at))}</span>${e.snapshot ? `<blockquote class="small">${esc(e.snapshot.slice(0, 300))}</blockquote>` : ''}</li>`).join('') || '<li class="small">Nog niets.</li>'}</ul>` : '<p class="small">Laden lukte niet.</p>';
 }
 
-/** Moderators edit the title and description. Until approval the proposal
- *  belongs to its author. Admins may also change the kind or close a plein. */
+/** Bewerken: the owner band's lids change the title and the description; an
+ *  admin also the kind, region and open/gesloten (through the
+ *  admin route, which asks for a fresh sign-in). A pending proposal: its
+ *  band's lids change all of it. */
 function showEdit(p: Plein, then: () => void, proposal = false) {
   const admin = !!data?.admin && !proposal, all = admin || proposal;
   const b = inspector(proposal ? `Voorstel bewerken · ${p.title}` : `Plein bewerken · ${p.title}`);
   b.innerHTML = `<form class="form" id="plEditF">
-    ${proposal ? '<p class="small">Je kunt je voorstel nog aanpassen totdat de beheerder beslist.</p>' : `<p class="small">Wat iedereen die het plein ziet bovenaan leest. De wijziging komt in het logboek.${admin ? '' : ' Of het open is, regelt de beheerder.'}</p>`}
+    ${proposal ? '<p class="small">Je voorstel wacht op een beheerder; tot dan kan je band het nog aanpassen.</p>' : `<p class="small">Wat iedereen die het plein ziet bovenaan leest. De wijziging komt in het logboek.${admin ? '' : ' Of het open is, regelt de beheerder.'}</p>`}
     <label class="field"><span>Naam</span><input name="title" maxlength="60" required value="${esc(p.title)}"></label>
     <label class="field"><span>Waarover (kort)</span><textarea name="about" maxlength="280" rows="3">${esc(p.about ?? '')}</textarea></label>
     ${all ? `<label class="field"><span>Soort</span><select name="kind">${PLEIN_KINDS.map(([k, l]) => `<option value="${k}"${k === p.kind ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -611,23 +504,23 @@ function showEdit(p: Plein, then: () => void, proposal = false) {
     const path = admin ? `/api/admin/pleinen/${p.id}` : `/api/pleinen/${p.id}`;
     let r = await api<Plein>('PUT', path, body, true);
     if (admin && r.status === 403 && r.j?.reauth) { if (!await reauth()) return; r = await api<Plein>('PUT', path, body, true) }
-    if (!r.ok) { toast(r.status === 400 ? 'Dat klopt niet: geef het plein een naam.' : r.status === 403 ? 'Alleen een moderator kan dit plein aanpassen.' : 'Bewaren lukte niet.', 5000, 'shake'); return }
+    if (!r.ok) { toast(r.status === 400 ? 'Dat klopt niet: geef het plein een naam.' : r.status === 403 ? 'Alleen leden van de band die het plein beheert.' : 'Bewaren lukte niet.', 5000, 'shake'); return }
     closeInspector(); toast('Bewaard.', 2000, 'nod');
     if (data) { data.pleinen = data.pleinen.map(x => x.id === p.id ? { ...x, ...r.j } : x) }
     then();
   };
 }
 
-/** Overdragen: only people who wrote in this plein may take over. */
+/** Overdragen: offer the plein to someone of another band who wrote in it;
+ *  if they take it on, their band runs it and they moderate it. */
 async function showHandover(p: Plein, then: () => void) {
   const b = inspector(`Overdragen · ${p.title}`);
   const r = await api<{ people: { id: number; name: string; band: string }[] }>('GET', `/api/pleinen/${p.id}/handover`);
-  if (!r.ok) { b.textContent = 'De deelnemers konden niet worden geladen.'; return }
-  const people = r.j.people ?? [];
-  b.innerHTML = `<form class="form" id="plHandF"><p class="small">Kies iemand die hier schreef. Als diegene het aanbod aanneemt, vervangt die alle huidige moderatoren.</p>
+  const people = r.ok ? r.j.people : [];
+  b.innerHTML = `<form class="form" id="plHandF"><p class="small">Kies iemand van een andere band die hier schreef. Neemt die het aan, dan beheert die band het plein en is die de moderator${p.owner ? `; ${esc(p.owner)} dan niet meer` : ''}. Je ziet hier alleen wat het plein al laat zien.</p>
     ${people.length ? `<div class="checks">${people.map((x, i) => `<label class="check"><input type="radio" name="to" value="${x.id}"${i ? '' : ' checked'}><span>${esc(hat(x.name, x.band))}</span></label>`).join('')}</div>
     <div class="actions"><button class="pri">Aanbieden</button><button type="button" data-x>Annuleren</button></div>`
-    : `<p>Er is nog niemand om het plein aan over te dragen. De beheerder kan ook een moderator kiezen.</p><div class="actions"><button type="button" data-x>Sluiten</button></div>`}</form>`;
+    : `<p>Nog niemand van een andere band schreef hier. De beheerder kan het plein ook aan een band toewijzen.</p><div class="actions"><button type="button" data-x>Sluiten</button></div>`}</form>`;
   const f = b.querySelector<HTMLFormElement>('#plHandF')!;
   f.querySelector<HTMLButtonElement>('[data-x]')!.onclick = () => closeInspector();
   f.onsubmit = async e => {
@@ -642,19 +535,17 @@ async function showHandover(p: Plein, then: () => void) {
 
 async function showMods(p: Plein, then: () => void) {
   const b = inspector(`Moderatoren · ${p.title}`);
-  const r = await api<{ people: Plein['moderators'] }>('GET', `/api/pleinen/${p.id}/handover?for=moderators`);
-  if (!r.ok) { b.textContent = 'De deelnemers konden niet worden geladen.'; return }
-  const ms = [...new Map([...p.moderators, ...r.j.people].map(m => [m.id, m])).values()];
+  const r = await api<{ id: number; name: string; tier?: string }[]>('GET', '/api/members');
+  const ms = (r.ok ? r.j : []).filter(m => !m.tier || m.tier === 'lid' || m.tier === 'invaller');
   const on = new Set(p.moderators.map(m => m.id));
-  b.innerHTML = `<form class="form" id="plMods"><p class="small">Kies één tot vijf moderatoren. Zij kunnen berichten verbergen, de langzame modus instellen en andere moderatoren kiezen. Vink jezelf uit om het beheer op te geven.</p>
-    <div class="checks">${ms.map(m => `<label class="check"><input type="checkbox" name="m" value="${m.id}"${on.has(m.id) ? ' checked' : ''}><span>${esc(hat(m.name, m.band))}</span></label>`).join('')}</div>
+  b.innerHTML = `<form class="form" id="plMods"><p class="small">1 tot 3 leden of invallers van ${esc(p.owner)}. Zij kunnen berichten verbergen en de langzame modus zetten.</p>
+    <div class="checks">${ms.map(m => `<label class="check"><input type="checkbox" name="m" value="${m.id}"${on.has(m.id) ? ' checked' : ''}><span>${esc(m.name)}</span></label>`).join('')}</div>
     <div class="actions"><button class="pri">Bewaren</button></div></form>`;
   b.querySelector<HTMLFormElement>('#plMods')!.onsubmit = async e => {
     e.preventDefault();
     const ids = [...b.querySelectorAll<HTMLInputElement>('[name=m]:checked')].map(x => +x.value);
-    if (!ids.length || ids.length > 5) { toast('Kies één tot vijf moderatoren.', 4000, 'shake'); return }
     const x = await api('PUT', `/api/pleinen/${p.id}/moderators`, { members: ids });
-    if (!x.ok) { toast('Kies één tot vijf verschillende personen.', 4000, 'shake'); return }
+    if (!x.ok) { toast('Kies 1 tot 3 mensen.', 4000, 'shake'); return }
     closeInspector(); toast('Bewaard.', 2000, 'nod'); then();
   };
 }
@@ -668,7 +559,6 @@ let openPlein = 0; // the plein whose page is showing (0: none)
 function refreshOpen() {
   const p = data?.pleinen.find(x => x.id === openPlein);
   const h = document.querySelector<HTMLElement>('#vScene .tkmain h2.tkh'), info = document.getElementById('plInfo');
-  if (document.getElementById('plTopicMenu')) { void updateList?.(); return }
   if (!p || !h || !info) return;
   h.textContent = p.title;
   info.innerHTML = infoLine(p);

@@ -22,13 +22,13 @@ import (
 // endpoints (talk.go: /api/convs/{id}, /api/messages/{id}), which call into
 // this file for a plein's rules; what is plein-only lives here:
 //
-//	GET  /api/pleinen                          the pleinen I may see (+ my proposals, my prefs)
-//	POST /api/pleinen/propose {title, kind, region?, about?, audience}   a musician proposes one
-//	PUT  /api/pleinen/{id} {title, about}      a moderator (and admins); a pending proposal: its proposer, all fields
+//	GET  /api/pleinen                          the pleinen I may see (+ my band's proposals, my prefs)
+//	POST /api/pleinen/propose {title, kind, region?, about?, audience}   a lid proposes one
+//	PUT  /api/pleinen/{id} {title, about}      a lid of the owner band (and admins); a pending proposal: its band's lids, all fields
 //	POST /api/pleinen/{id}/join {on}           join or leave (per person)
 //	PUT  /api/pleinen/{id}/slow {secs}         moderators
-//	PUT  /api/pleinen/{id}/moderators {members}  a moderator, or an admin
-//	GET  /api/pleinen/{id}/handover            who it can be handed to (moderators)
+//	PUT  /api/pleinen/{id}/moderators {members}  a lid of the owner band, or an admin
+//	GET  /api/pleinen/{id}/handover            who it can be handed to (moderators, the owner band's lids)
 //	POST /api/pleinen/{id}/handover {member}   offer it to one of them (0: withdraw); also while the band rests
 //	POST /api/pleinen/{id}/handover/answer {accept}  the one it is offered to
 //	POST /api/pleinen/{id}/messages/{msg}/hide {hide, reason}  moderators
@@ -44,7 +44,7 @@ import (
 //
 // Admin (/beheer, admin.go's gate): GET/POST /api/admin/pleinen,
 // POST /api/admin/pleinen/{id} {approve, note}, PUT /api/admin/pleinen/{id},
-// PUT /api/admin/pleinen/{id}/owner {moderator}, GET /api/admin/pleinen/log.
+// PUT /api/admin/pleinen/{id}/owner {band}, GET /api/admin/pleinen/log.
 
 // pleinRegionIDs: a regional plein's region as the app reads it, the id of
 // the one list (regions.go); pleinen made before it stored the city name.
@@ -66,8 +66,6 @@ func (s *server) pleinRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/pleinen", s.auth(s.listPleinen))
 	mux.Handle("GET /api/pleinen/{id}/topics", s.auth(s.listTopics))
 	mux.Handle("POST /api/pleinen/{id}/topics", s.auth(s.startTopic))
-	mux.Handle("PUT /api/topics/{id}/moderation", s.auth(s.moderateTopic))
-	mux.Handle("GET /api/pleinen/{id}/moderation", s.auth(s.moderationLog))
 	mux.Handle("GET /api/topics/{id}", s.auth(s.topicPage))
 	mux.Handle("PUT /api/topics/{id}/follow", s.auth(s.followTopic))
 	mux.Handle("POST /api/pleinen/propose", s.auth(s.proposePlein))
@@ -102,8 +100,8 @@ func (s *server) listPleinen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mine := []store.Plein{}
-	if s.st.PleinReader(r.Context(), m, m.Tier) {
-		if mine, err = s.st.MyProposals(r.Context(), m.Account); err != nil {
+	if tierMay(m.Tier, ruleBeheer) {
+		if mine, err = s.st.MyProposals(r.Context(), m.Workspace.ID); err != nil {
 			serverErr(w, err)
 			return
 		}
@@ -136,15 +134,14 @@ func (s *server) joinPlein(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, p)
 }
 
-// pleinReq is what an admin seeds (owner: a band id) or a musician proposes.
+// pleinReq is what an admin seeds (owner: a band id) or a band proposes.
 type pleinReq struct {
-	Title     string `json:"title"`
-	Kind      string `json:"kind"`
-	Region    string `json:"region"`
-	About     string `json:"about"`
-	Audience  string `json:"audience"`
-	Owner     int64  `json:"owner"`
-	Moderator int64  `json:"moderator"`
+	Title    string `json:"title"`
+	Kind     string `json:"kind"`
+	Region   string `json:"region"`
+	About    string `json:"about"`
+	Audience string `json:"audience"`
+	Owner    int64  `json:"owner"`
 }
 
 // pleinIn cleans and checks a pleinReq.
@@ -166,13 +163,9 @@ func pleinIn(w http.ResponseWriter, req pleinReq) (store.PleinIn, bool) {
 	return in, true
 }
 
-// proposePlein: a musician proposes a plein; an admin decides.
+// proposePlein: a lid proposes a plein for the band; an admin decides.
 func (s *server) proposePlein(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if !s.st.PleinReader(r.Context(), m, m.Tier) {
-		writeErr(w, 403, "musicians only")
-		return
-	}
 	if err := s.mayReach(r.Context(), m.Account, 0, "channel-create"); err != nil {
 		trustErr(w, err)
 		return
@@ -264,26 +257,12 @@ func (s *server) pleinModerators(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !p.Manager {
-		writeErr(w, http.StatusForbidden, "a moderator")
+		writeErr(w, http.StatusForbidden, "a lid of the owner band")
 		return
-	}
-	viewer := member(r)
-	if !s.st.IsAdmin(r.Context(), viewer.Account) {
-		choices, err := s.st.ModeratorChoices(r.Context(), p, viewer)
-		if err != nil {
-			serverErr(w, err)
-			return
-		}
-		for _, id := range req.Members {
-			if !slices.ContainsFunc(choices, func(x store.PleinPerson) bool { return x.ID == id }) {
-				writeErr(w, 400, "unknown participant")
-				return
-			}
-		}
 	}
 	if _, err := s.st.SetPleinModerators(r.Context(), s.actor(r), p.ID, req.Members); err != nil {
 		if errors.Is(err, store.ErrPlein) {
-			writeErr(w, http.StatusBadRequest, "one to five musicians")
+			writeErr(w, http.StatusBadRequest, "1 to 3 members of the owner band")
 			return
 		}
 		storeErr(w, err)
@@ -329,9 +308,8 @@ func (s *server) hidePleinMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Hide          *bool  `json:"hide"`
-		PublishReason bool   `json:"publish_reason"`
-		Reason        string `json:"reason"`
+		Hide   *bool  `json:"hide"`
+		Reason string `json:"reason"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -346,7 +324,7 @@ func (s *server) hidePleinMessage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "a reason, for the author")
 		return
 	}
-	if err := s.st.HidePleinMessage(r.Context(), s.actor(r), p.ID, msg, hide, reason, req.PublishReason); err != nil {
+	if err := s.st.HidePleinMessage(r.Context(), s.actor(r), p.ID, msg, hide, reason); err != nil {
 		storeErr(w, err)
 		return
 	}
@@ -834,15 +812,12 @@ func (s *server) adminPleinen(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	people, err := s.st.AdminForumPeople(r.Context())
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"pleinen": pleinRegionIDs(ps), "regions": regionList(), "people": people})
+	writeJSON(w, http.StatusOK, map[string]any{"pleinen": pleinRegionIDs(ps), "regions": regionList()})
 }
 
-// adminCreatePlein accepts a person or a legacy band seed.
+// adminCreatePlein: an admin seeds a plein. owner: a band id (default the
+// admin's own band; required for an admin in no band); its first moderator
+// is the admin there, else that band's first lid.
 func (s *server) adminCreatePlein(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	var req pleinReq
@@ -854,14 +829,11 @@ func (s *server) adminCreatePlein(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner := req.Owner
-	if req.Moderator != 0 {
-		in.First = req.Moderator
-	}
 	if owner == 0 {
 		owner = m.Workspace.ID
 	}
-	if owner == 0 && in.First == 0 {
-		writeErr(w, http.StatusBadRequest, "moderator required")
+	if owner == 0 { // an admin in no band names the band that runs it
+		writeErr(w, http.StatusBadRequest, "owner required")
 		return
 	}
 	p, err := s.st.CreatePlein(r.Context(), s.actor(r), in, owner, m, store.PleinOpen)
@@ -897,6 +869,7 @@ func (s *server) adminDecidePlein(w http.ResponseWriter, r *http.Request) {
 	}
 	s.adminChanged()
 	s.pingPleinList(r, p)
+	s.pingBandLids(r, p.OwnerID)
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -929,7 +902,11 @@ func (q pleinEditReq) merge(p store.Plein, all bool) pleinReq {
 	return out
 }
 
-// editPlein lets moderators change the title and description. Only the proposer edits a pending proposal.
+// editPlein: {title, about}. A lid of the owner band (the plein's Manager,
+// an admin too) renames an open or closed plein or changes its description;
+// a lid of the band that proposed a plein may change all of the proposal
+// (title, about, kind, region, audience) while it waits. Who a live plein is
+// for, its kind and its state stay with the admins (adminUpdatePlein).
 func (s *server) editPlein(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -948,7 +925,7 @@ func (s *server) editPlein(w http.ResponseWriter, r *http.Request) {
 	proposal := cur.State == store.PleinProposed
 	switch {
 	case proposal:
-		if cur.Proposer != m.Account || !s.st.PleinReader(ctx, m, m.Tier) {
+		if cur.OwnerID != m.Workspace.ID || !tierMay(m.Tier, ruleBeheer) {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}
@@ -959,7 +936,7 @@ func (s *server) editPlein(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !p.Manager {
-			writeErr(w, http.StatusForbidden, "a moderator")
+			writeErr(w, http.StatusForbidden, "a lid of the owner band")
 			return
 		}
 	default:
@@ -970,7 +947,7 @@ func (s *server) editPlein(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	who := store.Actor{Account: m.Account, Name: store.PairLabel(m)}
+	who := store.Actor{Account: m.Account, Name: m.DisplayName + " · " + m.Workspace.Name}
 	p, err := s.st.EditPlein(ctx, who, id, in, "", false)
 	if errors.Is(err, store.ErrPlein) {
 		writeErr(w, http.StatusBadRequest, "title, kind and audience required")
@@ -982,7 +959,7 @@ func (s *server) editPlein(w http.ResponseWriter, r *http.Request) {
 	}
 	s.adminChanged()
 	if proposal {
-		s.pingPleinList(r, p)
+		s.pingBandLids(r, p.OwnerID)
 		writeJSON(w, http.StatusOK, p)
 		return
 	}
@@ -1047,15 +1024,12 @@ func (s *server) adminPleinLog(w http.ResponseWriter, r *http.Request) {
 // tells their audience the state changed. client: the tab that caused it.
 func (s *server) sweepPleinen(client string) {
 	ctx := contextBG()
-	// The existing one-minute sweep also delivers first-topic prompts
-	// and quiet-hour notices when no one has the bell open.
-	s.pingAccounts(s.st.ReleaseHeld(ctx, s.now()).Accounts, 0)
 	told, changed, err := s.st.SweepPleinOrphans(ctx)
 	if err != nil {
 		slog.Error("plein sweep", "err", err)
 	}
 	if len(told) > 0 {
-		s.pingAccounts(told, 0)
+		s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
 		s.adminChanged()
 	}
 	if len(changed) > 0 {
@@ -1079,8 +1053,8 @@ func (s *server) sweepPleinOrphans() {
 	}
 }
 
-// mayHandOver: the Café stays under site administration.
-func mayHandOver(p store.Plein) bool { return p.Kind != "cafe" && (p.Moderator || p.Manager) }
+// mayHandOver: a moderator, or a lid of the owner band (also while it rests).
+func mayHandOver(p store.Plein) bool { return p.Moderator || p.Manager }
 
 // pleinCandidates: who the plein can be handed to.
 func (s *server) pleinCandidates(w http.ResponseWriter, r *http.Request) {
@@ -1088,17 +1062,8 @@ func (s *server) pleinCandidates(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if r.URL.Query().Get("for") == "moderators" && p.Manager {
-		choices, err := s.st.ModeratorChoices(r.Context(), p, member(r))
-		if err != nil {
-			serverErr(w, err)
-			return
-		}
-		writeJSON(w, 200, map[string]any{"people": choices})
-		return
-	}
 	if !mayHandOver(p) {
-		writeErr(w, http.StatusForbidden, "moderators only")
+		writeErr(w, http.StatusForbidden, "moderators or a lid of the owner band")
 		return
 	}
 	cs, err := s.st.PleinCandidates(r.Context(), p, member(r).Account)
@@ -1109,7 +1074,7 @@ func (s *server) pleinCandidates(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"people": cs, "offer_to": p.OfferTo})
 }
 
-// offerPlein: {member}. Offer the plein to a musician who wrote
+// offerPlein: {member}. Offer the plein to someone of another band who wrote
 // in it; member 0 withdraws the offer. They get a notice and accept or not.
 func (s *server) offerPlein(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.pleinFor(w, r)
@@ -1123,21 +1088,21 @@ func (s *server) offerPlein(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !mayHandOver(p) {
-		writeErr(w, http.StatusForbidden, "moderators only")
+		writeErr(w, http.StatusForbidden, "moderators or a lid of the owner band")
 		return
 	}
 	m := member(r)
-	who := store.PairLabel(m)
+	who := m.DisplayName + " · " + m.Workspace.Name
 	if err := s.st.OfferPlein(r.Context(), store.Actor{Account: m.Account, Name: who}, p, req.Member, who); err != nil {
 		if errors.Is(err, store.ErrPlein) {
-			writeErr(w, http.StatusBadRequest, "a musician who wrote here")
+			writeErr(w, http.StatusBadRequest, "someone of another band who wrote here")
 			return
 		}
 		storeErr(w, err)
 		return
 	}
-	if acct := s.st.ForumAccount(r.Context(), req.Member); acct != 0 {
-		s.pingAccounts([]int64{acct}, 0)
+	if req.Member != 0 {
+		s.pingNotices(r, []int64{req.Member})
 	}
 	s.pingPleinList(r, p)
 	out, err := s.st.Plein(r.Context(), m, p.ID)
@@ -1148,7 +1113,8 @@ func (s *server) offerPlein(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// answerPleinOffer lets only the recipient accept or decline.
+// answerPleinOffer: {accept}. The one it was offered to takes the plein for
+// their band (and moderates it), or declines.
 func (s *server) answerPleinOffer(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -1166,7 +1132,7 @@ func (s *server) answerPleinOffer(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, store.ErrPleinOffer):
 			writeErr(w, http.StatusNotFound, "no hand-over for you")
 		case errors.Is(err, store.ErrPlein):
-			writeErr(w, http.StatusConflict, "this handover is no longer available")
+			writeErr(w, http.StatusConflict, "your band cannot take a plein now")
 		default:
 			storeErr(w, err)
 		}
@@ -1182,28 +1148,29 @@ func (s *server) answerPleinOffer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// adminAssignPlein names one musician, including a musician without a band.
+// adminAssignPlein: {band}. An admin gives a plein to another band; its
+// longest-standing lid moderates it and its lids get a notice.
 func (s *server) adminAssignPlein(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
 	var req struct {
-		Moderator int64 `json:"moderator"`
+		Band int64 `json:"band"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	p, told, err := s.st.AssignPlein(r.Context(), s.actor(r), id, req.Moderator)
+	p, told, err := s.st.AssignPlein(r.Context(), s.actor(r), id, req.Band)
 	if errors.Is(err, store.ErrPlein) {
-		writeErr(w, http.StatusBadRequest, "an open plein and an active musician")
+		writeErr(w, http.StatusBadRequest, "an open plein, and a band that is not read-only and has a lid")
 		return
 	}
 	if err != nil {
 		adminErr(w, err)
 		return
 	}
-	s.pingAccounts(told, 0)
+	s.pingNotices(r, told)
 	s.sweepPleinen(clientID(r))
 	s.adminChanged()
 	s.pingPleinList(r, p)

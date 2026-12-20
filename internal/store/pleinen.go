@@ -19,7 +19,7 @@ import (
 //     and anyone else let in whose Muzikantkaart is on (PleinReader); aanhang
 //     without a card, and wacht, never. The audience column is always
 //     muzikanten (migration 0139 retired iedereen);
-//   - one to five moderators; moderators hide
+//   - an owner band and 1–3 moderators (members of that band); moderators hide
 //     messages (the author sees why), set slow mode; everything is logged;
 //   - attention: no counts leave this file (no members, views, messages);
 //     joining is explicit and per person; the unread dot is for joined
@@ -50,8 +50,6 @@ type PleinPerson struct {
 
 // Plein is a plein as one person sees it. No counts, by design.
 type Plein struct {
-	Proposer   int64 `json:"-"`
-	offeredTo  int64
 	ID         int64         `json:"id"`
 	Conv       int64         `json:"conv"`
 	Title      string        `json:"title"`
@@ -77,12 +75,14 @@ type Plein struct {
 	LastBy    string `json:"last_by,omitempty"`
 	LastBody  string `json:"last_body,omitempty"`
 	Moderator bool   `json:"moderator,omitempty"` // may hide and set slow mode
-	Manager   bool   `json:"manager,omitempty"`   // may choose the moderators
-	// An open plein with no remaining moderators needs admin attention.
+	Manager   bool   `json:"manager,omitempty"`   // a lid of the owner band: may choose the moderators
+	// Without a moderator (pleinhandover.go): open, and the owner band is
+	// gone, resting or paused, or none of its moderators is still in it.
+	// Everyone who sees the plein sees why; posting goes on as usual.
 	Orphan    bool   `json:"orphan,omitempty"`
-	OrphanWhy string `json:"orphan_why,omitempty"`
-	// A hand-over offered to another participant: shown to the
-	// moderators and the one it is offered to.
+	OrphanWhy string `json:"orphan_why,omitempty"` // rust | pauze | weg | vertrokken
+	// A hand-over offered to someone of another band: shown to the
+	// moderators, the owner band's lids and the one it is offered to.
 	OfferTo   string `json:"offer_to,omitempty"` // "Naam · Band"
 	OfferBy   string `json:"offer_by,omitempty"`
 	OfferMine bool   `json:"offer_mine,omitempty"` // offered to the viewer
@@ -95,9 +95,8 @@ type Plein struct {
 	ownerReason string
 }
 
-// PleinIn is what an admin seeds or a musician proposes.
+// PleinIn is what an admin seeds or a band proposes.
 type PleinIn struct {
-	First    int64
 	Title    string
 	Kind     string
 	Region   string
@@ -127,8 +126,10 @@ func firstLid(ctx context.Context, q queryer, ws int64) (int64, error) {
 	return id, err
 }
 
-// CreatePlein gives a proposal to its author. Legacy admin seeds that
-// specify only a band still select one person from the band.
+// CreatePlein makes a plein owned by band owner: open when an admin seeds it
+// (a set), voorgesteld when a band proposes it (a.Account 0, by = the
+// proposing member). The first moderator is by when by is in the owner band,
+// else the owner band's first lid.
 func (s *Store) CreatePlein(ctx context.Context, a Actor, in PleinIn, owner int64, by Member, state string) (Plein, error) {
 	if err := validPlein(in); err != nil {
 		return Plein{}, err
@@ -136,20 +137,14 @@ func (s *Store) CreatePlein(ctx context.Context, a Actor, in PleinIn, owner int6
 	var id int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		mod := by.ID
-		if state == PleinOpen && in.First != 0 {
-			mod = in.First
-		} else if state == PleinProposed && !Full(by.Tier) {
-			if err := tx.QueryRowContext(ctx, "SELECT profile FROM forum_people WHERE person=? AND (profile<0 OR profile=?) ORDER BY profile LIMIT 1", by.Account, by.ID).Scan(&mod); err != nil {
-				return ErrPlein
-			}
-		} else if by.Workspace.ID != owner || mod == 0 {
+		if by.Workspace.ID != owner || mod == 0 {
 			var err error
 			if mod, err = firstLid(ctx, tx, owner); err != nil {
 				return err
 			}
 		}
 		at := nowMS()
-		res, err := tx.ExecContext(ctx, `INSERT INTO spaces(name, created_by_ws, created_by, created_at) VALUES (?,?,?,?)`, in.Title, nullable(owner), nullable(by.ID), at)
+		res, err := tx.ExecContext(ctx, `INSERT INTO spaces(name, created_by_ws, created_by, created_at) VALUES (?,?,?,?)`, in.Title, owner, nullable(by.ID), at)
 		if err != nil {
 			return err
 		}
@@ -160,16 +155,16 @@ func (s *Store) CreatePlein(ctx context.Context, a Actor, in PleinIn, owner int6
 		}
 		var proposer any
 		if state == PleinProposed {
-			proposer = nullable(by.Account)
+			proposer = nullable(by.ID)
 		}
-		res, err = tx.ExecContext(ctx, `INSERT INTO pleinen(space_id, title, kind, region, about, audience, state, owner_ws, proposer, created_at, decided_at, decided_by)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, sp, in.Title, in.Kind, in.Region, in.About, in.Audience, state, nil, proposer, at,
+		res, err = tx.ExecContext(ctx, `INSERT INTO pleinen(space_id, title, kind, region, about, audience, state, owner_ws, proposed_by, created_at, decided_at, decided_by)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, sp, in.Title, in.Kind, in.Region, in.About, in.Audience, state, owner, proposer, at,
 			map[bool]any{true: at, false: nil}[state == PleinOpen], nullable(a.Account))
 		if err != nil {
 			return err
 		}
 		id, _ = res.LastInsertId()
-		if _, err := addModerator(ctx, tx, id, mod); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO plein_moderators(plein_id, member_id) VALUES (?, ?)`, id, mod); err != nil {
 			return err
 		}
 		if a.Account != 0 || a == CLI {
@@ -185,7 +180,7 @@ func (s *Store) CreatePlein(ctx context.Context, a Actor, in PleinIn, owner int6
 
 const pleinCols = `p.id, coalesce((SELECT c.id FROM conversations c WHERE c.space_id = p.space_id AND c.kind='channel' ORDER BY c.id LIMIT 1), 0), p.title, CASE WHEN p.id=(SELECT plein_id FROM cafe) THEN 'cafe' ELSE p.kind END, p.region, p.about,
 	p.audience, p.state, coalesce(w.name, ''), coalesce(p.owner_ws, 0), p.slow_secs, p.note, p.created_at, p.space_id,
-	coalesce(p.proposer,0),coalesce(p.offered_to,0),coalesce(p.offer_profile, 0), p.offer_by, coalesce(p.orphan_since, 0), coalesce(w.status, ''), coalesce(w.status_reason, '')`
+	coalesce(p.offer_member, 0), p.offer_by, coalesce(p.orphan_since, 0), coalesce(w.status, ''), coalesce(w.status_reason, '')`
 
 func (s *Store) scanPleinen(ctx context.Context, where string, args ...any) ([]Plein, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+pleinCols+` FROM pleinen p LEFT JOIN workspaces w ON w.id = p.owner_ws WHERE p.id NOT IN (SELECT plein_id FROM cafe_archives) AND (`+where+`) ORDER BY p.id=(SELECT plein_id FROM cafe) DESC, p.kind, p.title COLLATE NOCASE, p.id`, args...)
@@ -196,7 +191,7 @@ func (s *Store) scanPleinen(ctx context.Context, where string, args ...any) ([]P
 	for rows.Next() {
 		var p Plein
 		if err := rows.Scan(&p.ID, &p.Conv, &p.Title, &p.Kind, &p.Region, &p.About, &p.Audience, &p.State, &p.Owner, &p.OwnerID, &p.Slow, &p.Note, &p.CreatedAt, &p.space,
-			&p.Proposer, &p.offeredTo, &p.offerMember, &p.offerBy, &p.orphanSince, &p.ownerState, &p.ownerReason); err != nil {
+			&p.offerMember, &p.offerBy, &p.orphanSince, &p.ownerState, &p.ownerReason); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -207,12 +202,10 @@ func (s *Store) scanPleinen(ctx context.Context, where string, args ...any) ([]P
 		return nil, err
 	}
 	for i := range out {
-		// A new band never inherits moderation. If a profile disappears,
-		// keep the person's chosen label without naming their other bands.
-		mr, err := s.DB.QueryContext(ctx, `SELECT pm.profile,coalesce(f.name,pm.label),coalesce(f.band,'')
-          FROM forum_moderators pm LEFT JOIN forum_people f ON f.profile=pm.profile AND f.person=pm.person
-          WHERE pm.plein_id=? AND EXISTS(SELECT 1 FROM forum_people x WHERE x.person=pm.person)
-          ORDER BY pm.profile`, out[i].ID)
+		// Only moderators still lid or invaller of the owner band count.
+		mr, err := s.DB.QueryContext(ctx, `SELECT mm.id, mm.display_name, w.name FROM plein_moderators pm JOIN members mm ON mm.id = pm.member_id
+			JOIN workspaces w ON w.id = mm.workspace_id WHERE pm.plein_id = ? AND mm.removed_at IS NULL AND mm.workspace_id = ?
+			AND mm.tier IN ('lid', 'invaller') ORDER BY mm.id`, out[i].ID, out[i].OwnerID)
 		if err != nil {
 			return nil, err
 		}
@@ -260,8 +253,12 @@ func (s *Store) IsPleinModerator(ctx context.Context, acct, plein int64) bool {
 		return false
 	}
 	var ok bool
-	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM forum_moderators pm
-        WHERE pm.person=? AND pm.plein_id=? AND EXISTS(SELECT 1 FROM forum_people f WHERE f.person=pm.person))`, acct, plein).Scan(&ok)
+	// A moderator of a band that rests or is paused no longer moderates
+	// (the plein is then without a moderator, pleinhandover.go).
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM plein_moderators pm JOIN members mm ON mm.id = pm.member_id
+		JOIN pleinen p ON p.id = pm.plein_id JOIN workspaces w ON w.id = mm.workspace_id
+		WHERE pm.plein_id = ? AND mm.account_id = ? AND mm.removed_at IS NULL AND mm.tier IN ('lid', 'invaller')
+		AND mm.workspace_id = p.owner_ws AND w.status != 'readonly')`, plein, acct).Scan(&ok)
 	return ok || s.IsAdmin(ctx, acct)
 }
 
@@ -362,8 +359,8 @@ func (s *Store) viewerFlags(ctx context.Context, m Member, tier string, p *Plein
 			AND x.created_at > coalesce((SELECT seen_at FROM account_reads WHERE conversation_id = x.conversation_id AND account_id = ?2), 0))`, p.space, m.Account, joined.Int64).Scan(&p.Unread)
 	}
 	s.pleinActivity(ctx, m, p)
-	p.Moderator = s.IsPleinModerator(ctx, m.Account, p.ID)
-	p.Manager = p.Moderator && (p.Kind != "cafe" || s.IsAdmin(ctx, m.Account))
+	p.Moderator = Full(tier) && s.IsPleinModerator(ctx, m.Account, p.ID)
+	p.Manager = (tier == TierLid && m.Workspace.ID == p.OwnerID) || s.IsAdmin(ctx, m.Account)
 	s.offerFlags(ctx, m, p)
 }
 
@@ -396,9 +393,9 @@ func (s *Store) pleinActivity(ctx context.Context, m Member, p *Plein) {
 	}
 }
 
-// MyProposals: the account's pending and rejected proposals.
-func (s *Store) MyProposals(ctx context.Context, account int64) ([]Plein, error) {
-	return s.scanPleinen(ctx, `p.proposer = ? AND p.state IN ('voorgesteld', 'afgewezen')`, account)
+// MyProposals: the pleinen m's band proposed (any state), newest first.
+func (s *Store) MyProposals(ctx context.Context, ws int64) ([]Plein, error) {
+	return s.scanPleinen(ctx, `p.owner_ws = ? AND p.proposed_by IS NOT NULL AND p.state IN ('voorgesteld', 'afgewezen')`, ws)
 }
 
 // AllPleinen: every plein, for /beheer (with a pending hand-over).
@@ -526,7 +523,7 @@ func (s *Store) JoinPlein(ctx context.Context, m Member, id int64, on bool) erro
 				if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO cafe_mutes VALUES(?)", m.Account); err != nil {
 					return err
 				}
-				_, err := tx.ExecContext(ctx, `DELETE FROM plein_held WHERE kind!='check-topic' AND account_id=? AND conversation_id IN
+				_, err := tx.ExecContext(ctx, `DELETE FROM plein_held WHERE account_id=? AND conversation_id IN
                     (SELECT id FROM conversations WHERE space_id=?)`, m.Account, p.space)
 				return err
 			})
@@ -541,40 +538,30 @@ func (s *Store) JoinPlein(ctx context.Context, m Member, id int64, on bool) erro
 	return err
 }
 
-// addModerator accepts a current profile, never a caller-supplied account id.
-func addModerator(ctx context.Context, tx *sql.Tx, id, profile int64) (string, error) {
-	var name string
-	err := tx.QueryRowContext(ctx, `INSERT OR IGNORE INTO forum_moderators(plein_id,person,profile,label)
- SELECT ?,person,profile,name FROM forum_people WHERE profile=? RETURNING label`, id, profile).Scan(&name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrPlein
-	}
-	return name, err
-}
-
-// SetPleinModerators atomically replaces the roster with one to five distinct people.
+// SetPleinModerators: 1–3 members of the owner band (lid or invaller).
 func (s *Store) SetPleinModerators(ctx context.Context, a Actor, id int64, members []int64) (Plein, error) {
 	p, err := s.PleinByID(ctx, id)
 	if err != nil {
 		return p, err
 	}
-	if len(members) < 1 || len(members) > 5 {
+	if len(members) < 1 || len(members) > 3 {
 		return p, ErrPlein
 	}
 	names := []string{}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM forum_moderators WHERE plein_id=?", id); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM plein_moderators WHERE plein_id = ?`, id); err != nil {
 			return err
 		}
 		for _, mid := range members {
-			name, err := addModerator(ctx, tx, id, mid)
+			var name string
+			err := tx.QueryRowContext(ctx, `SELECT display_name FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller')`, mid, p.OwnerID).Scan(&name)
 			if err != nil {
-				return err
+				return ErrPlein
 			}
 			names = append(names, name)
-		}
-		if _, err := tx.ExecContext(ctx, "UPDATE pleinen SET offer_profile=NULL,offered_to=NULL,offer_member=NULL,offer_by='',offer_at=NULL WHERE id=?", id); err != nil {
-			return err
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO plein_moderators(plein_id, member_id) VALUES (?, ?)`, id, mid); err != nil {
+				return err
+			}
 		}
 		return s.logPlein(ctx, tx, id, a.Account, a.Name, "moderatoren", 0, strings.Join(names, ", "), "")
 	})
@@ -600,7 +587,7 @@ func (s *Store) SetPleinSlow(ctx context.Context, a Actor, id int64, secs int) e
 
 // HidePleinMessage hides (or shows again) a message of plein id, with a
 // reason the author sees. The log keeps what it said.
-func (s *Store) HidePleinMessage(ctx context.Context, a Actor, id, msg int64, hide bool, reason string, publishReason bool) error {
+func (s *Store) HidePleinMessage(ctx context.Context, a Actor, id, msg int64, hide bool, reason string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var body, card string
 		var deleted bool
@@ -612,10 +599,6 @@ func (s *Store) HidePleinMessage(ctx context.Context, a Actor, id, msg int64, hi
 		at := nowMS()
 		action := "verborgen"
 		if hide {
-			// Only publish reasons written with the reader disclosure.
-			if publishReason {
-				action = "bericht verborgen"
-			}
 			_, err = tx.ExecContext(ctx, `UPDATE messages SET hidden_at = ?, hidden_reason = ?, updated_at = ? WHERE id = ?`, at, reason, at, msg)
 		} else {
 			action, reason = "teruggezet", ""
@@ -794,20 +777,8 @@ func (s *Store) NotifyPlein(ctx context.Context, m Member, c Conv, msg Message, 
 		}
 	}
 	me := s.accountOf(ctx, m)
-	if !msg.AsBand {
-		if inviter := s.firstPostInviter(ctx, me, msg.ID); inviter != 0 {
-			targets[inviter] = "first-post"
-		}
-	}
-	return s.sendPleinNotices(ctx, c, msg.ID, m.ID, me, targets, now)
-}
-
-func (s *Store) sendPleinNotices(ctx context.Context, c Conv, msg, by, me int64, targets map[int64]string, now time.Time) Told {
 	var out Told
 	for acct, kind := range targets {
-		if acct == 0 {
-			continue
-		}
 		var muted bool
 		if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM cafe_mutes u JOIN cafe f JOIN pleinen p ON p.id=f.plein_id
             JOIN conversations c ON c.space_id=p.space_id WHERE u.account_id=? AND c.id=?)`, acct, c.ID).Scan(&muted); err != nil || muted {
@@ -821,10 +792,10 @@ func (s *Store) sendPleinNotices(ctx context.Context, c Conv, msg, by, me int64,
 		}
 		if until := QuietUntil(s.PleinPrefsOf(ctx, acct), now); !until.IsZero() {
 			s.DB.ExecContext(ctx, `INSERT INTO plein_held(account_id, kind, conversation_id, message_id, by_member, created_at, release_at) VALUES (?,?,?,?,?,?,?)`,
-				acct, kind, c.ID, msg, nullable(by), now.UnixMilli(), until.UnixMilli())
+				acct, kind, c.ID, msg.ID, nullable(m.ID), now.UnixMilli(), until.UnixMilli())
 			continue
 		}
-		if s.addAccountNotice(ctx, acct, kind, c.ID, msg) {
+		if s.addAccountNotice(ctx, acct, kind, c.ID, msg.ID) {
 			out.Accounts = append(out.Accounts, acct)
 		}
 	}
@@ -865,11 +836,6 @@ func (s *Store) ReleaseHeld(ctx context.Context, now time.Time) Told {
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			continue // another request delivered it
-		}
-		if h.kind == "check-topic" {
-			told := s.unansweredTopic(ctx, h.conv, h.msg, h.acct, now)
-			out.Accounts = append(out.Accounts, told.Accounts...)
-			continue
 		}
 		if s.addAccountNotice(ctx, h.acct, h.kind, h.conv, h.msg) {
 			out.Accounts = append(out.Accounts, h.acct)
@@ -999,41 +965,4 @@ func (s *Store) ArchiveRegion(ctx context.Context, a Actor, id int64, raw, regio
 		}
 		return s.logPlein(ctx, tx, id, a.Account, a.Name, "archief", 0, label, "")
 	})
-}
-
-// ModeratorChoices only adds participants who posted in their own name and
-// people who already share the viewer's band. Never list the other bands.
-func (s *Store) ModeratorChoices(ctx context.Context, p Plein, m Member) ([]PleinPerson, error) {
-	choices, err := s.PleinCandidates(ctx, p, m.Account)
-	if err != nil {
-		return nil, err
-	}
-	if Full(m.Tier) {
-		more, err := s.forumPeople(ctx, m.Workspace.ID)
-		if err != nil {
-			return nil, err
-		}
-		choices = append(choices, more...)
-	}
-	return append(choices, p.Moderators...), nil
-}
-
-func (s *Store) AdminForumPeople(ctx context.Context) ([]PleinPerson, error) {
-	return s.forumPeople(ctx, 0)
-}
-func (s *Store) forumPeople(ctx context.Context, ws int64) ([]PleinPerson, error) {
-	rows, err := s.DB.QueryContext(ctx, "SELECT profile,name,band FROM forum_people WHERE ?1=0 OR workspace=?1 ORDER BY name COLLATE NOCASE,profile", ws)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []PleinPerson{}
-	for rows.Next() {
-		var p PleinPerson
-		if err := rows.Scan(&p.ID, &p.Name, &p.Band); err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-	}
-	return out, rows.Err()
 }
