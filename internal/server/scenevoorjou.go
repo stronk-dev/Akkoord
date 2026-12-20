@@ -21,6 +21,32 @@ type sceneStep struct {
 	priority int
 }
 
+// Only the signed-in person sees their progress. An unfinished welcome
+// can be resumed after probation; none of these flags grant permission.
+func (s *server) firstSceneSteps(r *http.Request, m store.Member, card store.MusicianCard, mine []store.Post) any {
+	ctx := r.Context()
+	var created, inviter int64
+	if err := s.st.DB.QueryRowContext(ctx, `SELECT created_at,coalesce(invited_by,0) FROM accounts WHERE id=?`, m.Account).Scan(&created, &inviter); err != nil {
+		return nil
+	}
+	if created+store.ProbationDays*86400 <= s.now().Unix() && r.URL.Query().Get("welkom") != "1" {
+		return nil
+	}
+	via := ""
+	if inviter > 0 {
+		via = s.st.PersonName(ctx, inviter)
+	}
+	until := ""
+	if at := s.st.ProbationUntil(ctx, m.Account); at > 0 {
+		until = prikDate(at)
+	}
+	var intro int64
+	var saidHi bool
+	s.st.DB.QueryRowContext(ctx, `SELECT intro, EXISTS(SELECT 1 FROM messages WHERE conversation_id=cafe.intro AND author_account=? AND deleted=0) FROM cafe LIMIT 1`, m.Account).Scan(&intro, &saidHi)
+	available := slices.ContainsFunc(mine, func(p store.Post) bool { return p.Person && p.Kind == "beschikbaar" })
+	return map[string]any{"name": s.st.PersonName(ctx, m.Account), "via": via, "until": until, "card": card.On, "available": available, "list": len(s.st.InvalOptInOf(ctx, m.Account).Instruments) > 0, "intro": intro, "hello": saidHi}
+}
+
 func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 	ctx, m := r.Context(), member(r)
 	now := s.now()
@@ -202,7 +228,11 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 		week = append(week, sceneStep{scenePostLabel(p), regionName(p.Region), fmt.Sprintf("/scene/prikbord/%d", p.ID), "Bekijken", 3})
 	}
 	sort.SliceStable(week, func(i, j int) bool { return week[i].priority < week[j].priority })
-	writeJSON(w, 200, map[string]any{"waiting": waiting, "questions": questions, "calls": calls, "tip": tip, "week": week[:min(len(week), 5)], "region": regionName(region)})
+	var welcome any
+	if (home || full) && r.URL.Query().Get("welkom") != "0" {
+		welcome = s.firstSceneSteps(r, m, card, mine)
+	}
+	writeJSON(w, 200, map[string]any{"welcome": welcome, "waiting": waiting, "questions": questions, "calls": calls, "tip": tip, "week": week[:min(len(week), 5)], "region": regionName(region)})
 }
 
 func scenePostLabel(p store.Post) string {

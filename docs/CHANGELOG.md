@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- New musicians can post their availability, answer recruitment posts, save searches and join the stand-in list from day one. Scene tracks the first steps. Approved bands and bands with an established member can recruit immediately.
+
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
 
 - README gallery: the Scene shot opens the hub agenda (`/scene/agenda`), since `/scene` opens on *Voor jou*; Scene README images refreshed.

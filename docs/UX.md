@@ -165,7 +165,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-announce`, `lid-mute-channel`, `lid-plein`, `lid-cafe-read`, `lid-scene-open`, `nob-voorjou`, `inv-voorjou`, `leider-voorjou`, `mod-plein`, `leider-promo`, `leider-plein-promo`, `leider-plein-openbaar`,
+`lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-announce`, `lid-mute-channel`, `lid-plein`, `lid-cafe-read`, `lid-scene-open`, `nob-day1`, `nob-voorjou`, `inv-voorjou`, `leider-voorjou`, `mod-plein`, `leider-promo`, `leider-plein-promo`, `leider-plein-openbaar`,
 `mod-slow`, `mod-rust`. Without a path yet (`none`): `lid-ask-bandmate`,
 `inv-dm-notice`, `lid-prikbord-replies`
 (steps 1, 3, 4), `lid-space`, `buur-first`, `buur-often` (2.16; step 5),

@@ -555,6 +555,9 @@ export const JOURNEYS = c => {
       steps: [...who, menu('Wat is nieuw')], goal: '#ovNews article[data-entry] .ovlist li' }),
     J('lid-report', 'lid', 'rare', 'desk', 'Report a problem to the admin', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Probleem melden', act: true,
       steps: [...who], goal: { t: 'Probleem melden', in: '.pop', sel: '[role=menuitem],button' } }),
+    J('nob-day1', 'zonderband', 'rare', 'phone', 'Find the first steps as a musician without a band', {
+      moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Scene → Voor jou → Welkom', steps: [nav('scene')], goal: '#scWelcome a[href="/ik/muzikantkaart"]' }),
     J('nob-voorjou', 'zonderband', 'weekly', 'phone', 'Find this week’s calls from home without a band', {
       moment: 'glance', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scWeek a[href="/scene/prikbord"]' }),

@@ -223,7 +223,7 @@ Before this, a lockout without the phrase or a signed-in device was final. The b
 - **A second way in.** The new account lands on Vandaag, and K54's sheet *Kom je er ook in als je telefoon kwijt is?* (§6.3, `openSecondWay('join')`) asks how they will sign in again, so there is never a second account to merge later: a synced passkey first, then, when the server sends mail, an e-mail address, then the 12 words; a username and password stay in Ik → Account. *Later* closes it. Each of these signs the account in again with no band (`store.SignIn` opens a session without a band for an account that was ever let in, `HasHome`); any other account with no band left stays refused, as a removal by a lid intends.
 - **The chain.** `accounts.invited_by` (the band side stays `members.invited_by`). You see only your own: who you invited (*nog in proeftijd* or *binnen sinds …*) and one line *Jij bent binnengekomen via …*. The admin sees *als muzikant binnen via …* on an account in Beheer → Accounts and in `akkoord admin trust`; the whole tree is SC11.
 - **Pause after a moderation action.** When someone gets a moderation action (hide, freeze, band read-only after a report, or removal), the account that invited them as a musician stops inviting (`accounts.invites_paused_at`, mod log `invites_paused`) and gets the notice `invites_paused` (*Je uitnodigingen staan stil tot de beheerder heeft gekeken*), without the invitee's name or the reason; nothing else happens to that account. The admin resumes it with *Uitnodigingen hervatten* in Beheer → Accounts (`PUT /api/admin/accounts/{id}/trust {resume_invites: true}`, or `akkoord admin trust -account N -resume-invites`; notice `invites_resumed`).
-- Not here yet: a request without an invite (*Erbij vragen*, always to the admin, SC10), the probation rules of day 1 (SC09), the chain in Beheer (SC11).
+- Not here yet: a request without an invite (*Erbij vragen*, always to the admin, SC10), the chain in Beheer (SC11).
 
 **Starting a band.** Any approved member of any band, at any tier (lid, invaller, aanhang), may start a new band from the band menu; not while waiting for approval (`wacht`, 403 `{waiting}`). At most 3 per account per week (`workspaces.created_by_account` + `created_at`; the number is set in /beheer or `akkoord admin set -bands-per-week`, 429 `{limit}`). Enforced by `POST /api/bands`. The *Nieuwe bands* pause (423) and, in allowlist mode, membership of an allowed band (403 `{refused:"allowlist"}`) also apply; a band started this way in allowlist mode is itself allowed.
 
@@ -2364,12 +2364,20 @@ list, `store.PrikInstruments`), region (the one region list,
 | | read | band post | person post | react / Interesse | saved search |
 |---|---|---|---|---|---|
 | tier | lid, invaller | lid | lid, invaller | lid, invaller | lid, invaller |
-| probation | yes | no | no | no | no |
+| probation | yes | Gezocht for eligible bands | Beschikbaar | one link-free response per Gezocht, no outgoing Interesse | yes |
 | frozen | yes | no | no | no | search yes |
-| band ≥ 14 days | | needed | | | |
+| band ≥ 14 days | | except Gezocht for approved bands or bands with an established full member | | | |
 | Muzikantkaart on | | | needed | | |
 
-Aanhang and wacht never reach the prikbord (tier gate default). Limits: 3
+The first block in Scene → Voor jou helps new musicians with or without a band
+set up their card, post availability, switch on private stand-in matching and
+introduce themselves. The account remembers dismissal or completion. During
+probation, the board checks links on creation, edits and responses. Withdrawing
+a response cannot be used to send a second one. An approved band is one that
+used a start code from an accepted band request. Administrators and full
+members whose probation was lifted count as established.
+
+Limits: 3
 open Gezocht per band, one open post per kind per person, 5 posts, 10
 reactions and 10 Interesse a day.
 
@@ -2517,7 +2525,7 @@ instruments suggest rows, *Ander instrument toevoegen* adds one), the region
 from the one list (stored on the Muzikantkaart, which may stay off), *Ook
 last-minute (binnen 48 uur)*, and with more than one band "Je reageert als"
 (the hat member answers and is named). All off by default
-(`invaller_optin`, `invaller_instruments`). Probation and frozen
+(`invaller_optin`, `invaller_instruments`). Frozen
 accounts cannot switch it on (403 with the reason, shown in the section) and
 are never asked, even if they were on the list before.
 
@@ -2540,7 +2548,7 @@ included, learns whether they were.
 
 - on the list for that instrument, in that region (last-minute: only those
   who ticked it);
-- not a member of the asking band (any tier), not on probation or frozen;
+- not a member of the asking band (any tier), not frozen;
 - no band block either way, no person block with any account of the band;
 - **free that day part across all their bands** (`FreeOn`): the planner's
   automatic answer (an optie or bevestigd event in any band where they are
