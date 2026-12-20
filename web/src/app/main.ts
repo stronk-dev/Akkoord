@@ -149,6 +149,8 @@ async function route(following?:()=>boolean) {
   }
   // Agenda (the phone bar's, U85) is the Planner and Setlijsten together: lit on either.
   if (['planner', 'setlijsten'].includes(selected)) document.querySelector('nav.rail [data-nav=agenda]')?.classList.add('on');
+  // The desktop rail's Agenda (the Planner's tab, J38) is lit on Komend (/agenda) too.
+  if (selected === 'agenda') document.querySelector('nav.rail [data-nav=planner]')?.classList.add('on');
   // Meer is on when the page's own tab is folded into it (which tabs the bottom bar shows depends on the tier).
   $('railMore').classList.toggle('on', moreTabs().some(a => a.dataset.nav === selected));
   closeInspector();
@@ -232,7 +234,7 @@ function leave() {
   history.replaceState(null, '', '/liedjes'); route();
 }
 
-interface Pending { ticket: string; check: string; expires: number; device: boolean; band?: string }
+interface Pending { ticket: string; check: string; expires: number; device: boolean; band?: string; asked?: number }
 const waitingKey = 'akkoord.pending';
 function welcome(me: Me) {
   // A fresh page in the band just joined (also when signed in to other bands),
@@ -244,11 +246,13 @@ function welcome(me: Me) {
 }
 
 // Keep the random claim ticket out of the URL. It stays in this browser
-// (localStorage) until it is decided, withdrawn or expires, so reopening
-// Akkoord shows the request again (J36). The four digits on the screen only
-// help people compare requests.
-function waitForApproval(p: Pending) {
-  history.replaceState(null, '', '/band');
+// (localStorage) until it is decided or withdrawn, so reopening Akkoord shows
+// the request again (J36): a band request waits until a lid decides (J38), a
+// device link expires after 15 minutes. The four digits on the screen only
+// help people compare requests. stay: signed in elsewhere, the banner sits
+// on top of the page they opened instead of replacing it.
+function waitForApproval(p: Pending, stay = false) {
+  if (!stay) history.replaceState(null, '', '/band');
   try { localStorage.setItem(waitingKey, JSON.stringify(p)) } catch { /* private tab */ }
   let stopped = false;
   function clear() {
@@ -258,10 +262,12 @@ function waitForApproval(p: Pending) {
   const cancel = async () => {
     clear();
     await api('POST', '/api/claim', { ticket: p.ticket, cancel: true });
-    leave();
+    if (stay) closeBanner(); else leave();
   };
   const hint = t(p.device ? 'invite.waitDevice' : 'invite.waitMember');
-  banner(`${p.band ? `<b id="inbPending">${t('invite.pendingAt', { band: esc(p.band) })}</b> ` : ''}<strong class="plate">${esc(p.check)}</strong> · ${hint} ${t('invite.waiting', { time: fmtTime(p.expires) })}`,
+  const asked = p.asked ? new Date(p.asked * 1000).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+  const until = p.expires ? t('invite.waiting', { time: fmtTime(p.expires) }) : t('invite.waitingOpen') + (asked ? ' ' + t('invite.askedOn', { date: esc(asked) }) : '');
+  banner(`${p.band ? `<b id="inbPending">${t('invite.pendingAt', { band: esc(p.band) })}</b> ` : ''}<strong class="plate">${esc(p.check)}</strong> · ${hint} ${until}`,
     [[t(p.device ? 'common.cancel' : 'wait.withdraw'), cancel]]);
   async function poll() {
     if (stopped) return;
@@ -273,7 +279,7 @@ function waitForApproval(p: Pending) {
     }
     clear();
     if (r.ok) welcome(r.j);
-    else banner(t('invite.denied'), [[t('common.close'), leave]]);
+    else banner(t('invite.denied'), [[t('common.close'), stay ? closeBanner : leave]]);
   }
   poll();
 }
@@ -283,12 +289,17 @@ const problem = (status: number) => t(status === 429 ? 'common.tooManyRetry' : !
 async function links(): Promise<boolean> {
   const p = here();
   let m: RegExpExecArray | null;
-  // A request to join that still waits, also after reopening Akkoord (J36).
-  if (p === '/band' || (p === '/' && !app.me)) {
+  // A request to join that still waits, also after reopening Akkoord (J36,
+  // J38). Signed out it is the page; signed in (asking to join one more
+  // band) it is a strip above whatever page opens.
+  const invite = /^\/(?:i|d)\//.test(p);
+  if (!invite) {
     try {
       const pending: Pending | null = JSON.parse(localStorage.getItem(waitingKey) || sessionStorage.getItem(waitingKey) || 'null');
-      if (pending?.ticket && pending.expires * 1000 > Date.now()) { waitForApproval(pending); return true }
-      if (pending) { localStorage.removeItem(waitingKey); sessionStorage.removeItem(waitingKey) }
+      if (pending?.ticket && (!pending.expires || pending.expires * 1000 > Date.now())) {
+        if (!app.me && (p === '/band' || p === '/')) { waitForApproval(pending); return true }
+        if (app.me && !pending.device) waitForApproval(pending, true);
+      } else if (pending) { localStorage.removeItem(waitingKey); sessionStorage.removeItem(waitingKey) }
     } catch { /* storage disabled */ }
   }
   if ((m = /^\/(?:i\/((?:[\w-]+\/)?[\w-]+)|d\/([\w-]+))\/?$/.exec(p))) {

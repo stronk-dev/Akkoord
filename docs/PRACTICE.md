@@ -21,7 +21,7 @@ collecties should feed songs.
 | **Collectie** (named, ordered grip list, ≤200) | `voicing_sheets` with `song_id IS NULL`; device copy in `localStorage['akkoordkaart.v1']`, "alleen hier" = device-only | `app/grepen.ts` (sync protocol from the original app) | Grepen → Collecties; share link/code/PNG | band (or one device) |
 | **Song** text and **status** (Suggestie → Uitzoeken → Oefenen → Klaar) | `songs`, `revisions` | `song/parse.ts` | Liedjes | band |
 | **Setlist** (songs + breaks, gig transpose/capo/note) | `setlists.body_json` | `app/setlists.ts`, `app/sethints.ts` | Setlijsten | band |
-| **Planner event** (optreden/repetitie + setlist) | `events` | `store/practice.go NextGig` | Planner; "Volgende optreden" line in Oefenen | band |
+| **Agenda event** (optreden/repetitie + setlist) | `events` | `store/practice.go NextGig` | Agenda; "Volgende optreden" line in Oefenen | band |
 | **Werklijst item** (song or section + note) | `work_items` (0014) | `music/practice.ts`, `app/practice.ts` | Oefenen → Werklijst, song bar, section menu | member |
 | **Drill score** (song, section, change `"Am>F"`, bpm, count, seconds) | `practice_log kind='drill'` (0009) | `music/changes.ts` (ranking, cost, tempo step) | Oefenen → Wisseltrainer | member |
 | **Played log** | `played` (0008) | `app/playlog.ts` | Gespeeld, Statistiek | band |
@@ -77,7 +77,7 @@ Screenshots: `/private/tmp/claude-501/s/271738675158/scratchpad/shots/`
     desktop and phone (07). *Fixed* (`.cdb svg`).
 14. **Bug, every view after Overleg is pushed off-screen:** `#vTalk{display:grid}`
     (`web/src/app/convcss.ts:43`) outranks `.view{display:none}`, so the hidden
-    Overleg view still takes 850px above Planner/Repetitie/Grepen/Band/Ik.
+    Overleg view still takes 850px above Agenda/Repetitie/Grepen/Band/Ik.
     Grepen looked empty (05, 07 first run); measured `#vGrepen` top = 900px.
     Fixed on merged-base3.
 

@@ -276,7 +276,7 @@ function carryHtml(a: Agenda, open: number) {
   const pts = `${open} open punt${open === 1 ? '' : 'en'}`;
   const back = a.items.some(i => revived.has(i.id) && isOpen(i)) ? `<p class="small">${icon('info')} Een repetitie waar punten naartoe gingen, gaat niet door. Ze staan hier weer open.</p>` : '';
   const pending = a.pending && (!a.next || a.pending.day < a.next.day)
-    ? `<p class="small" id="rPending">De repetitie van ${esc(fmtDay(a.pending.day))} is nog ${a.pending.state === 'optie' ? 'een optie' : 'een voorstel'}; punten gaan pas mee als hij bevestigd is. <a href="${eventPath(a.pending.day, a.pending.id)}">Bekijk in de planner</a></p>` : '';
+    ? `<p class="small" id="rPending">De repetitie van ${esc(fmtDay(a.pending.day))} is nog ${a.pending.state === 'optie' ? 'een optie' : 'een voorstel'}; punten gaan pas mee als hij bevestigd is. <a href="${eventPath(a.pending.day, a.pending.id)}">Bekijk in de agenda</a></p>` : '';
   if (a.next) return `${back}<button class="pri" data-a="carry">${icon('right')} Naar volgende repetitie (${esc(shortDay(a.next.day))})</button>
       <p class="small">Zet de ${pts} op de agenda van ${esc(fmtDay(a.next.day))}.</p>${pending}`;
   const day = nextWeekDay(a.event.day, isoLocal(new Date()));

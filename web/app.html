@@ -1662,7 +1662,7 @@ body[data-tier=geen][data-home] nav.rail a[data-nav=scene]{display:flex}
 body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=vandaag]{display:flex}
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
 /* The bottom bar on a phone (U85, UX §3), arranged around the band's loop.
-   lid and invaller: Vandaag, Liedjes, Oefenen, Agenda (Planner and Setlijsten), Overleg, then Meer
+   lid and invaller: Vandaag, Liedjes, Oefenen, Agenda (Komend, Maand and Setlijsten), Overleg, then Meer
    (Opnames, Sessies, Scene, Band). aanhang: Vandaag, Agenda, Opnames, Overleg, Scene, without Meer.
    Ik is the avatar; Grepen is reached from the song and Oefenen. The desktop rail keeps every tab. */
 @media(max-width:700px){
@@ -1965,7 +1965,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <a href="/liedjes" data-nav="liedjes" data-i18n="rail.liedjes"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Liedjes</a>
   <a href="/setlijsten" data-nav="setlijsten" data-i18n="rail.setlijsten"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Setlijsten</a>
   <a href="/oefenen" data-nav="oefenen" data-i18n="rail.oefenen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Oefenen<span id="learnBadge" hidden></span></a>
-  <a href="/planner" data-nav="planner" data-i18n="rail.planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Planner<span id="planBadge" hidden></span></a>
+  <a href="/planner" data-nav="planner" data-i18n="rail.planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Agenda<span id="planBadge" hidden></span></a>
   <a href="/sessies" data-nav="sessies" data-i18n="rail.sessies"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M10 13l4 2.5-4 2.5z"/></svg>Sessies</a>
   <a href="/opnames" data-nav="opnames" data-i18n="rail.opnames"><svg viewBox="0 0 24 24"><path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/></svg>Opnames<span id="recBadge" hidden></span></a>
   <a href="/overleg" data-nav="overleg" data-i18n="rail.overleg"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>Overleg</a>

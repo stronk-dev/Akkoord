@@ -164,7 +164,7 @@ export async function showMusician(main: HTMLElement, id: number) {
       ${c.bands.length ? `<section class="mpsec" id="mpBands"><h3>${icon('people')} Speelt in</h3>
         <div class="mpbands">${c.bands.map(b => `<a class="btn sm" href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join('')}</div></section>` : ''}
       ${p.posts.length ? `<section class="mpsec" id="mpPosts"><h3>${icon('flag')} Op het prikbord</h3><ul class="pklist">${postItems(p.posts)}</ul></section>` : ''}
-      <p class="mpfine">Alleen voor wie is ingelogd. Wat hier staat zet ${c.mine ? 'jij' : esc(c.name)} zelf op de Muzikantkaart; Akkoord haalt niets uit de planner.</p>
+      <p class="mpfine">Alleen voor wie is ingelogd. Wat hier staat zet ${c.mine ? 'jij' : esc(c.name)} zelf op de Muzikantkaart; Akkoord haalt niets uit de agenda.</p>
     </div>`;
   if (p.inval) $('mpInval').onclick = () => askInval(c.id, c.name, p);
   if (p.contact) $('mpContact').onclick = () => contact(c);
@@ -214,7 +214,7 @@ async function askInval(id: number, name: string, page?: Page) {
   d.className = 'dlg'; d.setAttribute('aria-labelledby', hid);
   const evs = iv.events;
   const body = !iv.can.ok ? `<p class="small" id="mpInvalWhy">${esc(iv.can.message ?? 'Dat kan nu niet.')}</p>`
-    : !evs.length ? `<p class="small" id="mpInvalNone">${esc(iv.band)} heeft geen bevestigd optreden of repetitie gepland. Zet er eerst een vast in de planner.</p>`
+    : !evs.length ? `<p class="small" id="mpInvalNone">${esc(iv.band)} heeft geen bevestigd optreden of repetitie gepland. Zet er eerst een vast in de agenda.</p>`
     : `<div class="ivcard">
       <label>Wanneer<select name="event">${evs.map(e => `<option value="${e.id}" data-day="${esc(e.day)}">${esc(KIND_NL[e.kind] ?? e.kind)} · ${esc(longDay(e.day))}${e.start ? ` ${esc(e.start)}` : `, ${esc(e.part)}`}${e.place ? ` · ${esc(e.place)}` : ''}</option>`).join('')}</select></label>
       <fieldset class="mklvedit"><legend>Welk instrument</legend><div class="ivchips" role="group">${chips.map(x => `<button type="button" class="ivchip" data-chip="${esc(x)}" aria-pressed="${picked.has(x)}">${esc(x)}</button>`).join('')}
@@ -254,7 +254,7 @@ async function askInval(id: number, name: string, page?: Page) {
     btn.disabled = false;
     if (!r.ok) { toast(r.j?.message ?? 'Vragen lukte niet.', 6000, 'shake'); return }
     end();
-    toast('Gevraagd. Wie kan, zie je bij het optreden in de planner.', 6000, 'nod');
+    toast('Gevraagd. Wie kan, zie je bij het optreden in de agenda.', 6000, 'nod');
     nav(eventPath(day, ev));
   };
   d.showModal();
@@ -331,7 +331,7 @@ export async function showCardEditor() {
         <label class="field"><span>Regio</span><select name="region">${regionOptions(c.region)}</select></label>
         <label class="field"><span>Genres</span><input name="genres" maxlength="200" value="${esc(c.genres.join(', '))}" placeholder="bv. folk, funk"></label>
       </div>
-      <label class="field"><span>Wanneer kun je</span><input name="availability" maxlength="200" value="${esc(c.availability)}" placeholder="bv. doordeweeks 's avonds, niet in juli"><span class="small">Wat je hier typt. Akkoord haalt niets uit je planner.</span></label>
+      <label class="field"><span>Wanneer kun je</span><input name="availability" maxlength="200" value="${esc(c.availability)}" placeholder="bv. doordeweeks 's avonds, niet in juli"><span class="small">Wat je hier typt. Akkoord haalt niets uit je agenda.</span></label>
       <label class="field"><span>Over jou</span><textarea name="about" maxlength="400" rows="3">${esc(c.about)}</textarea></label>
       <fieldset class="mkbands"><legend class="small">Bands op de kaart (standaard geen)</legend>${bands.map(b => `<label class="check"><input type="checkbox" name="band" value="${b.id}"${c.bands.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
       ${own ? `<fieldset class="mkown" id="mkOwn"><legend>Eigen opnames</legend><div id="mkOwnBody"></div></fieldset>` : ''}

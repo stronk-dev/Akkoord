@@ -62,7 +62,7 @@ function bar(s: NonNullable<Readiness['songs']>): string {
 
 /** *Klaar voor {dag}?*: the next gig (else rehearsal), wide and first. It opens the Planner day. */
 export function readyTile(r: Readiness | undefined, now = new Date()): Tile {
-  if (!r) return { id: 'bReady', title: 'Klaar voor het volgende optreden?', wide: true, accent: true, value: 'Nog niets gepland', href: '/planner', lines: ['Plan een repetitie of optreden in de Planner.'] };
+  if (!r) return { id: 'bReady', title: 'Klaar voor het volgende optreden?', wide: true, accent: true, value: 'Nog niets gepland', href: '/planner', lines: ['Plan een repetitie of optreden in de Agenda.'] };
   const e = r.event, s = r.songs;
   const where = [KIND[e.kind] ?? e.kind, e.start, e.place, e.setlist_name ? `“${e.setlist_name}”` : ''].filter(Boolean).join(' · ');
   const rows: string[] = [];
@@ -81,7 +81,7 @@ export function readyTile(r: Readiness | undefined, now = new Date()): Tile {
     lines: s?.total ? [where] : [e.kind === 'repetitie' ? 'Nog geen optreden gepland.' : 'Nog geen setlijst gekoppeld.'],
     href: eventPath(e.day, e.id),
     extra: rows.length ? `<div class="brrows">${rows.join('')}</div>` : undefined,
-    more: { href: eventPath(e.day, e.id), label: 'Naar de dag in de Planner' },
+    more: { href: eventPath(e.day, e.id), label: 'Naar de dag in de Agenda' },
   };
 }
 

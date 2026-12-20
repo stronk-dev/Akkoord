@@ -913,7 +913,7 @@ function formHtml() {
     <div class="row">
       <input type="date" min="2000-01-01" max="2100-12-31" name="day" value="${esc(f.day)}" aria-label="Datum" required>
       <select name="part" aria-label="Dagdeel"><option value="">Dagdeel</option><option value="middag">Middag</option><option value="avond">Avond</option></select>
-      <select name="event" aria-label="Afspraak in de planner"><option value="0">Geen afspraak</option></select>
+      <select name="event" aria-label="Afspraak in de agenda"><option value="0">Geen afspraak</option></select>
       <select name="setlist" aria-label="Setlijst" data-tip="De setlijst die gespeeld werd: de hoofdstukken krijgen de liedjes in deze volgorde">${setOptions(undefined, 'Setlijst (of die van de afspraak)')}</select>
     </div>`;
   const stems = k === 'stem' ? `<div class="rstems"><b class="small">${many ? 'Welke partij is elk bestand? Samen worden ze één groep stemmen.' : 'Welke partij?'}</b>${files.map((x, i) => `<label class="small"><span>${esc(x.name)}</span><input name="lab${i}" maxlength="60" placeholder="bv. Bas, Drums, Zang" aria-label="Partij van ${esc(x.name)}" value="${esc(f.labels?.[i] ?? baseName(x))}"></label>`).join('')}</div>` : '';

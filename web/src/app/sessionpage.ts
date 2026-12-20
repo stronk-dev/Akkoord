@@ -157,7 +157,7 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
   }
   const set=ev.setlist?`<a href="/setlijsten/${ev.setlist}?event=${ev.id}">${esc(ev.setlist_name||'Setlijst')}</a>`:'';
   const info=`<div class="sessionInfo"><div>${[ev.start,ev.place,ev.state==='bevestigd'?'':ev.state].filter(Boolean).map(esc).concat(set||[]).join(' · ')}</div>
-    <a class="small" href="${eventPath(ev.day,ev.id)}">${icon('calendar')} In Planner</a></div>`;
+    <a class="small" href="${eventPath(ev.day,ev.id)}">${icon('calendar')} In de agenda</a></div>`;
   box.insertAdjacentHTML('beforeend',info);
   if(plan){
     // A past session's plan also says what is left (the checklist hides itself before the night).

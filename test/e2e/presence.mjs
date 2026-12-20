@@ -45,7 +45,7 @@ try {
     await A.go('/planner'); await B.go('/liedjes');
 
     // Visible: as before, with where.
-    check(await waitAnna(B, a => a && a.tip === 'Anna · Planner' && !/away|left/.test(a.cls)), 'visible tab: Bas sees "Anna · Planner"' + at, await anna(B));
+    check(await waitAnna(B, a => a && a.tip === 'Anna · Agenda' && !/away|left/.test(a.cls)), 'visible tab: Bas sees "Anna · Agenda"' + at, await anna(B));
 
     // Hidden: still listed, dimmed, no place; the popover has no Ga erheen.
     await A.ev(`__hide(true)`);
@@ -66,7 +66,7 @@ try {
 
     // Back: bright again, with where.
     await A.ev(`__hide(false)`);
-    check(await waitAnna(B, a => a && a.tip === 'Anna · Planner' && !/away|left/.test(a.cls) && a.op === 1), 'tab shown again: "Anna · Planner", not dimmed' + at, await anna(B));
+    check(await waitAnna(B, a => a && a.tip === 'Anna · Agenda' && !/away|left/.test(a.cls) && a.op === 1), 'tab shown again: "Anna · Agenda", not dimmed' + at, await anna(B));
 
     // Dropped: the page goes away (as a frozen phone's stream would).
     await A.send('Page.navigate', { url: 'about:blank' });
@@ -83,7 +83,7 @@ try {
   check(await waitAnna(B, a => a && a.cls.includes('away')), 'forgotten tab: away at first', await anna(B));
   check(await waitAnna(B, a => !a, AWAY + 6000) === 'gone', 'forgotten tab: gone after the away limit, without "net nog hier"', await anna(B));
   await A.ev(`__hide(false)`);
-  check(await waitAnna(B, a => a && a.tip === 'Anna · Planner'), 'forgotten tab shown again: back as "Anna · Planner"', await anna(B));
+  check(await waitAnna(B, a => a && a.tip === 'Anna · Agenda'), 'forgotten tab shown again: back as "Anna · Agenda"', await anna(B));
 
   // Ik → Privacy off: only "heeft Akkoord open", and hidden says nothing more.
   await A.go('/ik/privacy');
@@ -107,7 +107,7 @@ try {
   check(await waitAnna(B, a => a && a.tip.startsWith('Anna · Liedjes') && !/away|left/.test(a.cls)), 'two tabs: Bas sees the tab Anna looked at last', await anna(B));
   check(await A2.until(`return [...document.querySelectorAll('#here .hdot')].some(d=>d.dataset.tip.startsWith('Bas'))`), 'two tabs: the following tab hears the band too');
   await A2.ev(`__hide(true)`);
-  check(await waitAnna(B, a => a && a.tip === 'Anna · Planner' && !/away|left/.test(a.cls)), 'two tabs: one hidden, the device shows the visible one', await anna(B));
+  check(await waitAnna(B, a => a && a.tip === 'Anna · Agenda' && !/away|left/.test(a.cls)), 'two tabs: one hidden, the device shows the visible one', await anna(B));
   await A.ev(`__hide(true)`);
   check(await waitAnna(B, a => a && a.cls.includes('away')), 'two tabs: both hidden, Anna is away', await anna(B));
   await A2.ev(`__hide(false)`);

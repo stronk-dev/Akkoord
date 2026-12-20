@@ -169,11 +169,50 @@ func TestAutoAnswersAcrossBands(t *testing.T) {
 		t.Fatalf("ping: %+v %v", ev, ok)
 	}
 
-	// Optie: misschien, automatic, "Bezet bij De Wolven".
+	// Optie: misschien, automatic. By default De Kraaien sees only
+	// "bezet": no band id, name or badges, and no card through Sanne (band
+	// leader's decision of 20 Dec 2026).
 	if code := setState(t, lars, sw, &gig, "optie"); code != 200 {
 		t.Fatalf("optie = %d", code)
 	}
 	a := slotOf(planIn(t, kees, sk), sanneK, day, "avond")
+	if a == nil || a.Answer != "misschien" || !a.Auto || len(a.Busy) != 1 || a.Busy[0].Name != "" || a.Busy[0].Band != 0 || a.Busy[0].State != "optie" {
+		t.Fatalf("optie, unnamed: %+v", a)
+	}
+	if res, err := kees.c.Do(mustReq(t, kees, "/api/b/"+sk+march)); err == nil {
+		raw, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if strings.Contains(string(raw), "De Wolven") || strings.Contains(string(raw), `"band":`+itoa(wolven)) {
+			t.Fatalf("De Kraaien learns where Sanne is busy: %s", raw)
+		}
+	}
+	if code := kees.do("GET", "/api/b/"+sk+"/directory/"+itoa(wolven), nil, nil); code != 404 {
+		t.Fatalf("card without the opt-in = %d", code)
+	}
+	// Sanne herself sees her own band's name in De Kraaien's planner.
+	if a := slotOf(planIn(t, sanne, sk), sanneK, day, "avond"); a == nil || len(a.Busy) != 1 || a.Busy[0].Name != "De Wolven" {
+		t.Fatalf("own view: %+v", a)
+	}
+	// Per band, Sanne lets her other bands see "De Wolven" (Ik → Privacy).
+	var priv struct {
+		BusyNames []store.BusyName `json:"busy_names"`
+	}
+	want(t, sanne.do("GET", "/api/b/"+sw+"/me/privacy", nil, &priv), 200)
+	var wolvenM int64
+	for _, b := range priv.BusyNames {
+		if b.Band == "De Wolven" {
+			wolvenM = b.Member
+			if b.On {
+				t.Fatal("showing the band name is off by default")
+			}
+		}
+	}
+	if len(priv.BusyNames) != 3 || wolvenM == 0 {
+		t.Fatalf("privacy lists her three bands: %+v", priv.BusyNames)
+	}
+	want(t, kees.do("PUT", "/api/b/"+sk+"/me/privacy", map[string]any{"busy_name": map[string]any{"member": wolvenM, "on": true}}, nil), 404)
+	want(t, sanne.do("PUT", "/api/b/"+sk+"/me/privacy", map[string]any{"busy_name": map[string]any{"member": wolvenM, "on": true}}, nil), 200)
+	a = slotOf(planIn(t, kees, sk), sanneK, day, "avond")
 	if a == nil || a.Answer != "misschien" || !a.Auto || a.Hand != "kan" || len(a.Busy) != 1 || a.Busy[0].Name != "De Wolven" || a.Busy[0].Band != wolven || a.Busy[0].State != "optie" {
 		t.Fatalf("optie: %+v", a)
 	}

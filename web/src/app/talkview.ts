@@ -533,7 +533,7 @@ async function showBandCard(main: HTMLElement, id: number) {
       ${p.gigs?.length ? `<h3>Optredens</h3>${gigTimeline(p.gigs, 'tCardGigs')}` : ''}
       ${p.names?.length ? `<h3 id="tCardNames">Wie spelen er</h3>${faceList(p.names.map(n => ({ ...n, photo: n.photo && bp(n.photo) })), 'tCardFaces')}` : ''}
       <div id="tCardReleasesBox"></div>
-      ${p.shared ? `<p class="small">${icon('users')} Iemand van jullie speelt ook in ${esc(p.name)}. Daarom zien jullie in de planner soms <i>Bezet bij ${esc(p.name)}</i>: alleen de bandnaam en of het een optie is, nooit wat, waar of hoe laat.</p>` : ''}
+      ${p.shared ? `<p class="small">${icon('users')} Iemand van jullie speelt ook in ${esc(p.name)} en laat dat zien. Daarom zien jullie in de agenda soms <i>Bezet bij ${esc(p.name)}</i>: alleen de bandnaam en of het een optie is, nooit wat, waar of hoe laat.</p>` : ''}
       ${own ? '' : `<p id="tCardFollow">${followButton('band', p.band, !!p.followed, p.name)} <span class="small">Volgen is privé: ${esc(p.name)} ziet niet wie volgt.</span></p>`}
       ${act}
       <div id="tCardPeople"></div>
@@ -806,6 +806,8 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   },
   // A visitor's question from the public band page (publicquestion.go): never the visitor's name or text.
   vraag: n => `<b>Een vraag via jullie bandpagina</b> in ${esc(n.conv_title || 'Algemeen')}`,
+  // A join request that waited a day (store/invites.go): who, and since when.
+  aanvraag: n => `<b>${esc(n.subject)}</b> wacht${n.day ? ` sinds ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''} op een antwoord om erbij te komen: laat je ${n.tier === 'invaller' ? 'de invaller' : n.tier === 'aanhang' ? 'de aanhang' : 'het nieuwe lid'} toe?`,
   approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> wil dat één lid weer genoeg is voor nieuwe leden en invallers: keur je het goed?` : n.joining && n.tier === 'aanhang' ? `<b>${esc(n.subject)}</b> wil aanhang worden (via de bandpagina): keur je het goed?` : `<b>${esc(n.subject)}</b> ${n.joining ? 'wil erbij als' : 'wordt'} ${esc((n.tier === 'invaller' ? 'invaller' : 'lid'))}: keur je het goed?${n.by ? ` (gevraagd door ${esc(n.by)})` : ''}`,
 };
 // Scene notices (social events, scene.ts): your RSVP moved, an event you go to moved or was cancelled, a request to host, the weekly digest.
@@ -863,7 +865,7 @@ NOTICE_TEXT['scene-server'] = n => {
   }
   return '<b>Beheer</b>: de server vraagt iets van je';
 };
-const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', leerlijst: 'list' };
+const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', leerlijst: 'list' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

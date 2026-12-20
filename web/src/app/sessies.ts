@@ -186,8 +186,8 @@ export async function showSessies() {
     if(!current()||seq!==serial)return;
     result.removeAttribute('aria-busy');
     if(!response.ok){
-      status.textContent=response.status===0?'Geen verbinding. Eerder bewaarde afspraken vind je in Planner.':'Sessies ophalen is niet gelukt.';
-      result.innerHTML='<div class="row"><button id="snRetry">Opnieuw</button><a href="/planner">Planner</a></div>';
+      status.textContent=response.status===0?'Geen verbinding. Eerder bewaarde afspraken vind je in de Agenda.':'Sessies ophalen is niet gelukt.';
+      result.innerHTML='<div class="row"><button id="snRetry">Opnieuw</button><a href="/planner">Agenda</a></div>';
       $('snRetry').onclick=()=>void draw();
       return;
     }
@@ -202,7 +202,7 @@ export async function showSessies() {
       ${offset||more?`<div class="snPager">
         <button id="snPrev" ${offset?'':'disabled'}>Vorige</button><span>Pagina ${1+offset/limit}</span>
         <button id="snMore" ${more?'':'disabled'}>Volgende</button></div>`:''}
-      ${!any?`<a href="/planner">Naar Planner</a>`:''}`;
+      ${!any?`<a href="/planner">Naar de Agenda</a>`:''}`;
     result.querySelector<HTMLButtonElement>('#snPrev')?.addEventListener('click',()=>{offset=Math.max(0,offset-limit);void draw(true)});
     result.querySelector<HTMLButtonElement>('#snMore')?.addEventListener('click',()=>{offset+=limit;void draw(true)});
     if(focus){
@@ -276,7 +276,7 @@ export function makeAppointment(key='') {
   d.setAttribute('aria-labelledby','sessionTitle');
   d.innerHTML=`<form id="sessionForm">
     <h2 id="sessionTitle">${icon('calendar')} ${label}</h2>
-    <p class="small">${key?'Maak voor deze sessie een bevestigde afspraak in Planner. De opnames en foto’s houden dezelfde toegang.':'Leg een spontane jam vast als repetitie, of kies een optreden. De afspraak komt als bevestigd in Planner.'}</p>
+    <p class="small">${key?'Maak voor deze sessie een bevestigde afspraak in de Agenda. De opnames en foto’s houden dezelfde toegang.':'Leg een spontane jam vast als repetitie, of kies een optreden. De afspraak komt als bevestigd in de Agenda.'}</p>
     <div class="snPair">
       <label class="dlgf">Datum<input type="date" name="day" min="2000-01-01" max="2100-12-31" required value="${day}" ${fixed?'disabled':''}></label>
       <label class="dlgf">Dagdeel<select name="part" ${fixed?.part?'disabled':''}>
@@ -323,7 +323,7 @@ export function makeAppointment(key='') {
         alert.append(a);
       }else alert.textContent=response.status===404?'Deze sessie is niet meer beschikbaar.':
         response.status===403?'Je mag hier geen afspraak maken.':
-        response.status===0?'Geen verbinding. Controleer in Planner of de afspraak is opgeslagen voordat je het opnieuw probeert.':
+        response.status===0?'Geen verbinding. Controleer in de Agenda of de afspraak is opgeslagen voordat je het opnieuw probeert.':
         'Opslaan is niet gelukt. Controleer de invoer en probeer het opnieuw.';
       return;
     }

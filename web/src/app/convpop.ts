@@ -5,7 +5,7 @@
 // button that opened them, close on Escape or a click outside, and are fully
 // keyboard driven.
 
-import { esc, api, placePopup } from './core.ts';
+import { esc, api, placePopup, tier } from './core.ts';
 import { icon } from './icons.ts';
 import { emojis, searchEmoji, categories, recent, useEmoji, QUICK, type Emoji } from './emoji.ts';
 import { clock, type CardRef } from './convtext.ts';
@@ -114,21 +114,26 @@ export function emojiPicker(anchor: HTMLElement, pick: (e: string) => void, titl
 }
 
 // ---------- Delen… ----------
-interface Opt { ref: CardRef; card: Card; label: string; search: string; pills?: string }
+/** off: why it cannot be shared yet (HTML), with the way to fix it; the row is shown but not picked. */
+interface Opt { ref: CardRef; card: Card; label: string; search: string; pills?: string; off?: string }
 type Filter = '' | CardRef['kind'];
 
 // In a plein (pleinen.go pleinCardRef): songs (the others see scat), the
-// band's bevestigde gigs (promo, one a week; the others see the public
-// agenda's fields, never the planner place) and the takes the band put in the hub.
+// band's Openbare bevestigde gigs (promo, one a week; the others see the
+// public agenda's fields, never the planner place) and the takes the band put
+// in the hub. A bevestigd gig that is not Openbaar is listed but off, with
+// one line why and the way to make it Openbaar (band leader, 20 Dec 2026).
 async function pleinOptions(): Promise<Opt[]> {
-  const from = isoLocal(new Date()), to = isoLocal(new Date(Date.now() + 365 * 864e5));
-  const [s, p, h] = await Promise.all([api<any[]>('GET', '/api/songs', undefined, true),
-    api<{ events: any[] }>('GET', `/api/planner?from=${from}&to=${to}`, undefined, true), api<any[]>('GET', '/api/pleinen/hubtakes', undefined, true)]);
+  const [s, g, h] = await Promise.all([api<any[]>('GET', '/api/songs', undefined, true),
+    api<{ id: number; day: string; part: string; start?: string; openbaar: boolean }[]>('GET', '/api/pleinen/promogigs', undefined, true), api<any[]>('GET', '/api/pleinen/hubtakes', undefined, true)]);
   const out: Opt[] = [];
-  const add = (ref: CardRef, card: Card, label: string) => out.push({ ref, card, label, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
+  const add = (ref: CardRef, card: Card, label: string, off?: string) => out.push({ ref, card, label, off, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
   for (const x of s.ok ? s.j : []) if (!x.archived_at) add({ kind: 'song', id: x.id }, { kind: 'song', title: x.title || 'Naamloos', artist: x.artist, key: x.key }, x.title || 'Naamloos');
-  for (const x of (p.ok ? p.j.events ?? [] : []).filter((e: any) => e.kind === 'optreden' && e.state === 'bevestigd').sort((a: any, b: any) => a.day.localeCompare(b.day)))
-    add({ kind: 'event', id: x.id, promo: true }, { kind: 'event', event_kind: x.kind, day: x.day, start: x.start, part: x.part }, `Optreden ${shortDay(x.day)} (promo)`);
+  const why = tier() === 'lid'
+    ? `Alleen openbare optredens kunnen in een plein. <a href="/band/bandpagina#bpGigsBlk" data-openbaar>${icon('globe')} Openbaar maken</a>`
+    : 'Alleen openbare optredens kunnen in een plein. Een lid maakt het openbaar bij Band → Bandpagina.';
+  for (const x of g.ok ? g.j : [])
+    add({ kind: 'event', id: x.id, promo: true }, { kind: 'event', event_kind: 'optreden', day: x.day, start: x.start, part: x.part }, `Optreden ${shortDay(x.day)} (promo)`, x.openbaar ? undefined : why);
   for (const x of h.ok ? h.j : []) {
     const t = x.subtitle ? `${x.title} · ${x.subtitle}` : x.title || 'Take';
     add({ kind: 'recording', id: x.id }, { kind: 'recording', title: t, day: x.day, duration: x.duration, take: true }, t);
@@ -184,7 +189,9 @@ export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, labe
   const draw = () => {
     const q = inp.value.trim().toLowerCase();
     const shown = opts.filter(o => (!filter || o.ref.kind === filter) && (!q || q.split(/\s+/).every(w => o.search.includes(w)))).slice(0, 80);
-    list.innerHTML = shown.map((o, i) => `<button type="button" role="option" class="shopt" data-i="${opts.indexOf(o)}" aria-selected="${i === 0}">
+    list.innerHTML = shown.map((o, i) => o.off ? `<div role="option" class="shopt shoff" aria-disabled="true" data-off="${opts.indexOf(o)}">
+      <span class="cvci">${icon(KIND_ICON[o.ref.kind])}</span><span class="grow"><b>${esc(o.label)}</b><span class="small">${esc([KIND_LABEL[o.ref.kind], ...cardFacts(o.card)].join(' · '))}</span><span class="small shwhy">${o.off}</span></span></div>`
+      : `<button type="button" role="option" class="shopt" data-i="${opts.indexOf(o)}" aria-selected="${i === 0}">
       <span class="cvci">${icon(KIND_ICON[o.ref.kind])}</span><span class="grow"><b>${esc(o.label)}</b><span class="small">${esc([KIND_LABEL[o.ref.kind], ...cardFacts(o.card)].join(' · '))}</span>${o.pills ?? ''}</span></button>`).join('')
       || `<p class="small">${opts.length ? 'Niets gevonden.' : 'Nog niets om te delen: maak eerst een liedje, setlijst, afspraak of opname.'}</p>`;
     el.querySelectorAll<HTMLElement>('.shtabs button').forEach(b => { const on = b.dataset.f === filter; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)) });
@@ -197,6 +204,7 @@ export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, labe
     const t = e.target as HTMLElement;
     const f = t.closest<HTMLElement>('[data-f]');
     if (f) { filter = f.dataset.f as Filter; draw(); if (!matchMedia('(pointer:coarse)').matches) inp.focus({ preventScroll: true }); return }
+    if (t.closest('[data-openbaar]')) { close(); return } // the link to Band → Bandpagina navigates
     const o = t.closest<HTMLElement>('[data-i]');
     if (o) { const x = opts[+o.dataset.i!]; close(); pick(x.ref, x.label) }
   };

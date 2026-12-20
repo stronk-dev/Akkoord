@@ -100,7 +100,7 @@ export function cardHtml(c: EveningCard, o: CardOpts = {}): string {
   return `<section class="afcard" data-card="${c.request}" data-rev="${c.rev}">
     <header><h3>Afspraken van de avond · ${esc(KIND[c.kind] ?? c.kind)} · ${esc(eveningDay(c.day))} · ${esc(c.town)}</h3>
       <span class="afstate" data-s="${c.cancelled_at ? 'afgezegd' : c.state}">${esc(st)} · rev ${c.rev}</span></header>
-    ${reopened(c) ? `<p class="afreopen" data-reopened>${icon('check')} Was rond. De optredens blijven bevestigd in de planner; alleen ${c.waiting === 1 ? 'de gewijzigde regel vraagt' : 'de gewijzigde regels vragen'} een nieuwe bevestiging.</p>` : ''}
+    ${reopened(c) ? `<p class="afreopen" data-reopened>${icon('check')} Was rond. De optredens blijven bevestigd in de agenda; alleen ${c.waiting === 1 ? 'de gewijzigde regel vraagt' : 'de gewijzigde regels vragen'} een nieuwe bevestiging.</p>` : ''}
     ${lines}
     <div class="affoot">
       <span>Totaal: <b>${euro(c.total)}</b> · ${esc(c.start)}–${esc(c.end)}${c.place ? ' · ' + esc(c.place) : ''}</span>

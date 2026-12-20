@@ -133,6 +133,7 @@ button.cvctitle{color:inherit;font-size:15px}
 .shopt:hover,.shopt:focus-visible{background:var(--bg);border-color:var(--line)}
 .shopt .grow{display:grid;min-width:0}.shopt .grow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shopt .cvci{width:30px;height:30px}
+.shopt.shoff{opacity:.85;cursor:default}.shopt.shoff b{color:var(--mut)}.shopt .shwhy a{display:inline-flex;align-items:center;gap:4px;min-height:44px}
 /* the Overleg area */
 #vTalk{overflow:hidden;width:100%;}#vTalk.active{display:grid;grid-template-columns:minmax(200px,var(--tw,260px)) minmax(0,1fr)}
 .tkside{border-right:1px solid var(--line);overflow:auto;padding:10px 8px 40px;display:grid;gap:2px;align-content:start;background:var(--card)}

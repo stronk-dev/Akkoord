@@ -87,7 +87,7 @@ try {
 
   // ---------- other pages: their own shapes ----------
   await P.go('/planner');
-  check(await P.until(`return document.getElementById('vSkel').classList.contains('active')&&!!document.querySelector('#vSkel .skgrid')&&document.title==='Planner · Akkoord'`) && await P.ev(modal), 'signed out /planner: a planner grid skeleton under the dialog');
+  check(await P.until(`return document.getElementById('vSkel').classList.contains('active')&&!!document.querySelector('#vSkel .skgrid')&&document.title==='Agenda · Akkoord'`) && await P.ev(modal), 'signed out /planner: a planner grid skeleton under the dialog');
   await P.go('/setlijsten');
   check(await P.until(`return !!document.querySelector('#vSkel .skrows .skdot')&&document.title==='Setlijsten · Akkoord'`), 'signed out /setlijsten: setlist rows skeleton');
 

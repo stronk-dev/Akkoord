@@ -56,8 +56,8 @@ type Availability struct {
 // Only the band and the state cross bands, never the event (no title, kind,
 // place, time or setlist).
 type Busy struct {
-	Band   int64   `json:"band"`
-	Name   string  `json:"name"`
+	Band   int64   `json:"band,omitempty"` // 0 and no name: only "bezet" (withAuto)
+	Name   string  `json:"name,omitempty"`
 	State  string  `json:"state"` // optie | bevestigd
 	Badges []Badge `json:"badges,omitempty"`
 }
@@ -242,7 +242,7 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 		p.Availability = append(p.Availability, a)
 	}
 	rows.Close()
-	if p.Availability, err = s.withAuto(ctx, ws, from, to, p.Availability, p.Now); err != nil {
+	if p.Availability, err = s.withAuto(ctx, ws, m.ID, from, to, p.Availability, p.Now); err != nil {
 		return p, err
 	}
 	if p.Events, err = s.events(ctx, `e.workspace_id = ? AND e.day BETWEEN ? AND ?`, ws, from, to); err != nil {
@@ -721,15 +721,19 @@ func (s localCells) linkedBands(ctx context.Context, ws int64) ([]int64, error) 
 }
 
 // A booking stripped of event details before it can cross bands. Since
-// and Answer let the receiving planner apply its own override rules.
+// and Answer let the receiving planner apply its own override rules. Named:
+// the musician lets their other bands see this band's name (members.
+// busy_named, band leader's decision of 20 Dec 2026); otherwise the other
+// band sees only "bezet" (withAuto strips the band).
 type busyDay struct {
 	Busy
 	Member, Since     int64
 	Day, Part, Answer string
+	Named             bool
 }
 
 func (s localCells) busyDays(ctx context.Context, ws int64, from, to string) ([]busyDay, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, e.day, e.part, e.kind, e.state, e.state_at, w.id, w.name
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, e.day, e.part, e.kind, e.state, e.state_at, w.id, w.name, o.busy_named
 		FROM members m
 		JOIN members o ON o.account_id = m.account_id AND o.workspace_id != m.workspace_id AND o.removed_at IS NULL AND o.tier IN ('lid', 'invaller')
 		JOIN events e ON e.workspace_id = o.workspace_id AND e.state IN ('optie', 'bevestigd') AND e.day BETWEEN ? AND ?
@@ -746,7 +750,7 @@ func (s localCells) busyDays(ctx context.Context, ws int64, from, to string) ([]
 	for rows.Next() {
 		var d busyDay
 		var kind string
-		if err := rows.Scan(&d.Member, &d.Day, &d.Part, &kind, &d.State, &d.Since, &d.Band, &d.Name); err != nil {
+		if err := rows.Scan(&d.Member, &d.Day, &d.Part, &kind, &d.State, &d.Since, &d.Band, &d.Name, &d.Named); err != nil {
 			return nil, err
 		}
 		d.Answer = autoAnswer(kind, d.State)
@@ -772,10 +776,21 @@ func (s localCells) busyDays(ctx context.Context, ws int64, from, to string) ([]
 // (kan niet over misschien). A hand answer given after that booking wins
 // (an override); an older one is hidden behind the automatic answer.
 // Nothing is stored, so releasing or cancelling a booking lifts it at once.
-func (s *Store) withAuto(ctx context.Context, ws int64, from, to string, hand []Availability, nowMs int64) ([]Availability, error) {
+//
+// Who sees which band (band leader, 20 Dec 2026): the viewer sees the names
+// of their own other bands; for anyone else a booking shows only "bezet"
+// (no band id, name or badges) unless that musician switched on showing
+// this band's name (Ik → Instellingen → Privacy). Hidden bookings fold into
+// one "bezet".
+func (s *Store) withAuto(ctx context.Context, ws, viewer int64, from, to string, hand []Availability, nowMs int64) ([]Availability, error) {
 	days, err := s.cells().busyDays(ctx, ws, from, to)
 	if err != nil {
 		return nil, err
+	}
+	for i := range days {
+		if days[i].Member != viewer && !days[i].Named {
+			days[i].Busy = Busy{State: days[i].State}
+		}
 	}
 	type slot struct {
 		member    int64

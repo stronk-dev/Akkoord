@@ -114,9 +114,12 @@ try {
   // Reopening Akkoord on its start page says the request still waits, with Verzoek intrekken (J36).
   await B.go('/');
   check(await B.until(`return document.querySelector('#inbT .plate')?.textContent===${JSON.stringify(pin)}&&/aanvraag bij .+ wacht/.test(document.getElementById('inbPending')?.textContent||'')&&[...document.querySelectorAll('#inbA button')].some(b=>b.textContent==='Verzoek intrekken')`), 'approval: reopening Akkoord shows the waiting request', await B.ev(`return document.getElementById('inbT')?.textContent`));
+  // It stays until a lid decides (J38): no end time, the day it was asked, and the lid's list says so too.
+  check(await B.ev(`const t=document.getElementById('inbT').textContent;return /tot een lid beslist/.test(t)&&/Gevraagd op/.test(t)&&!/Geldig tot/.test(t)`), 'approval: the request waits until someone decides', await B.ev(`return document.getElementById('inbT')?.textContent`));
   await A.send('Page.bringToFront');
   await A.pull();
   check(await A.until(`return document.querySelector('#requests .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: numbers match', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('requests')?.outerHTML.slice(0,300), (await (await fetch('/api/requests')).text()).slice(0,300), document.querySelector('.view.active')?.id]`));
+  check(await A.ev(`const t=document.querySelector('#requests [data-asked]')?.textContent||'';return /Gevraagd/.test(t)&&/wacht tot iemand beslist/.test(t)&&!/Geldig tot/.test(t)`), 'approval: the lid sees when it was asked, no expiry', await A.ev(`return document.querySelector('#requests [data-asked]')?.textContent`));
   await A.click('[data-allow]');
   await B.send('Page.bringToFront');
   check(await B.until(`return document.getElementById('who').textContent.includes('Bas')`, 9000), 'approval: applicant joins');

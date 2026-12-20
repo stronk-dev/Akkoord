@@ -15,7 +15,7 @@ export function offerTrial(button: HTMLElement, who: string, conv?: number) {
   d.innerHTML = `<form method="dialog">
     <h2 id="trialTitle">${icon('users')} Een keer meespelen?</h2>
     <p>Vraag ${esc(who || 'de muzikant')} als <b>invaller</b> bij ${esc(band)}.</p>
-    <p class="small">Na goedkeuring ziet een invaller ook jullie songteksten, setlijsten, planner en bandopnames. Die toegang blijft tot jullie die wijzigen bij Band → Leden.</p>
+    <p class="small">Na goedkeuring ziet een invaller ook jullie songteksten, setlijsten, agenda en bandopnames. Die toegang blijft tot jullie die wijzigen bij Band → Leden.</p>
     <p class="small">De link werkt 14 dagen. Deel hem privé en vergelijk het nummer voor je iemand toelaat.</p>
     <div role="status" id="trialResult" hidden></div>
     <div class="dlga"><button value="close">Sluiten</button><button type="button" class="pri" data-create>Link maken</button></div>

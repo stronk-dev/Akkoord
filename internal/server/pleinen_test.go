@@ -292,6 +292,35 @@ func TestPleinen(t *testing.T) {
 	}
 	gigState("bevestigd")
 	st.DB.Exec(`INSERT INTO band_pages(workspace_id, region, updated_at) VALUES(?, 'utrecht', 0)`, wolven)
+	// Only an Openbaar gig (band leader's decision of 20 Dec 2026): a
+	// bevestigd gig the band did not make Openbaar is listed in the picker
+	// as such and cannot be posted.
+	promoOpen := func() (bool, bool) {
+		t.Helper()
+		var gs []store.PromoGigOption
+		want(t, sanne.do("GET", sw+"/pleinen/promogigs", nil, &gs), 200)
+		for _, g := range gs {
+			if g.ID == gig.ID {
+				return true, g.Openbaar
+			}
+		}
+		return false, false
+	}
+	if listed, open := promoOpen(); !listed || open {
+		t.Fatalf("picker: listed %v, openbaar %v", listed, open)
+	}
+	if code, _, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"card": map[string]any{"kind": "event", "id": gig.ID}}); code != 400 {
+		t.Fatalf("a gig that is not Openbaar as promo = %d", code)
+	}
+	want(t, sanne.do("PUT", sw+"/band/page", map[string]any{"region": "utrecht", "public": map[string]any{"on": true, "gigs": true}}, nil), 200)
+	setOpenbaar := func(on bool) {
+		t.Helper()
+		want(t, sanne.do("PUT", sw+"/band/page/gigs/"+itoa(gig.ID), map[string]any{"public": on, "shared": on}, nil), 204)
+	}
+	setOpenbaar(true)
+	if listed, open := promoOpen(); !listed || !open {
+		t.Fatalf("picker after Openbaar: listed %v, openbaar %v", listed, open)
+	}
 	code, gm, _ := pleinPost(t, sanne, utrecht.Conv, map[string]any{"text": "Komen jullie?", "card": map[string]any{"kind": "event", "id": gig.ID}})
 	if code != 201 || gm.Card["promo"] != true || gm.Card["place"] != nil || gm.Card["region"] != "Utrecht e.o." || gm.Card["cancelled"] != nil || gm.Card["rsvp"] != nil {
 		t.Fatalf("gig card = %d %+v", code, gm.Card)
@@ -322,6 +351,15 @@ func TestPleinen(t *testing.T) {
 		}
 		t.Fatalf("gig message %d not in the plein", gm.ID)
 		return nil
+	}
+	// No longer Openbaar: the card is gone; Openbaar again, it is back.
+	setOpenbaar(false)
+	if c := gigCard(); c["gone"] != true || c["day"] != nil {
+		t.Fatalf("gig card after Openbaar off = %+v", c)
+	}
+	setOpenbaar(true)
+	if c := gigCard(); c["gone"] == true || c["day"] != "2027-03-13" {
+		t.Fatalf("gig card after Openbaar again = %+v", c)
 	}
 	gigState("geschrapt")
 	if c := gigCard(); c["cancelled"] != true || c["gone"] == true || c["day"] != "2027-03-13" {
