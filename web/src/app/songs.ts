@@ -600,7 +600,7 @@ function drawLayBar(v: View) {
   // What the sheet shows now, in plain words: what automatic chose, or what the own layout gives.
   const s = layShown, size = s.font ? `tekst ${String(+s.font.toFixed(1)).replace('.', ',')} ${s.paper ? 'pt' : 'px'}` : '';
   const what = [s.paper ? nPages(s.pages) : '', nCols(s.columns), size].filter(Boolean).join(', ');
-  const grips = v.grips === 'off' ? 'geen greepdiagrammen (Opmaak → Scherm)' : l.chords === GRIPS_OFF ? 'geen greepdiagrammen' : '';
+  const grips = v.grips === 'off' ? 'geen greepdiagrammen (Grepen: Geen, hieronder)' : l.chords === GRIPS_OFF ? 'geen greepdiagrammen' : '';
   $('pLayNow').textContent = `${isAuto(l) ? 'Automatisch koos' : 'Nu'}${s.paper ? '' : ' op dit scherm'}: ${[what, grips].filter(Boolean).join(', ')}.`;
   const changed = !!draft && !sameLayout(draft, saved), blocked = layBlocked();
   bar.querySelector<HTMLElement>('.lact')!.hidden = !changed;
@@ -616,11 +616,14 @@ function drawLayBar(v: View) {
 function layPaper() { layShow('paper') }
 function layShow(sheet: 'paper' | 'screen') { if (view.sheet !== sheet) { view.sheet = sheet; saveView(); drawPanes(); render() } }
 // ---------- Opmaak: one panel, three scopes (UX §4b4) ----------
-// Liedje: the band's layout in the song text (above). Scherm: this device's
-// room around the sheet and zoom, plus where grips go and tabs. Papier: my
-// printing (paper, margins, binder holes, sides, footer, setlist index),
-// following my account. Opening Scherm or Papier shows that preview.
-type LayTab = 'song' | 'screen' | 'paper';
+// Blad holds two scopes under one tab (J40): Liedje, the band's layout in the
+// song text (above), and Scherm, this device's room around the sheet and zoom,
+// plus where grips go and tabs, so a chord size, the margin and Solonoten are
+// all on the panel that opens. Papier: my printing (paper, margins, binder
+// holes, sides, footer, setlist index), following my account. Papier shows
+// the paper preview; back on Blad, or changing a this-screen setting, shows
+// the screen again.
+type LayTab = 'song' | 'paper';
 let layTab: LayTab = 'song';
 /** Steps of the two zoom steppers, with what they say. */
 const STEPS = {
@@ -647,9 +650,10 @@ export function paperRowsHtml(id: string): string {
     + seg('setIndex', 'Setlijst', 'eerst een pagina met de volgorde', [['true', 'Aan'], ['false', 'Uit']]);
 }
 function setLayTab(tab: LayTab) {
+  const was = layTab;
   layTab = tab;
   $('pLayBar').dataset.tab = tab;
-  if (tab !== 'song') layShow(tab);
+  if (tab === 'paper') layShow('paper'); else if (was === 'paper') layShow('screen');
   drawLayPrefs();
 }
 function drawLayPrefs() {
@@ -684,6 +688,8 @@ function layPref(k: string, raw: string) {
   const was = settings[k as keyof typeof settings];
   const v = typeof was === 'boolean' ? raw === 'true' : typeof was === 'number' ? +raw : raw;
   if (HERE_ONLY.has(k) && !(k in device)) setDeviceOnly(k as keyof typeof settings, true);
+  // A this-screen setting changed on the Blad tab: show the screen it changes.
+  if (HERE_ONLY.has(k) && layTab === 'song') layShow('screen');
   prevPage = 0;
   setSetting(k as keyof typeof settings, v as never);
   drawLayPrefs();
@@ -846,6 +852,8 @@ function songHead() {
     sub: [$('sSub').textContent!.trim(), ...facts].filter(Boolean).join(' · '),
     chip: info ? { label: statusName(info.status), icon: STATUS_IC[info.status], tip: 'Status: tik om te veranderen',
       run: el => menu(el, statusCtx(info.id), tr('songs.status'), 'start', { sheet: true }) } : undefined,
+    // Opmaak beside ⋯ (J40): chord size, the room around the sheet and Solonoten are one tap from the song itself.
+    tool: { icon: 'layout', label: 'Opmaak', tip: $('pLay').dataset.tip, pressed: $('pLay').getAttribute('aria-expanded') === 'true', run: () => { $('pLay').click(); songHead() } },
     more: () => songSheet(host.querySelector<HTMLElement>(':scope > .objhead .objmore')!), moreLabel: 'Liedacties',
     scroll: $('pages'),
   });
@@ -870,10 +878,14 @@ function songSheet(from: HTMLElement, wide: ReadonlySet<GroupId> = new Set()): C
   add(bpm, bpm ? 'Klik op ' + bpm.textContent!.trim() : '');
   add($('pStrip'), 'Grepenbalk');
   add($('pInk'), 'Tekenen op het blad');
-  add($('pLay'), 'Opmaak');
   add($('pOptions'), 'Bladopties');
   if (view.length) items.push(...(items.length ? ['-' as const] : []), { label: 'Dit blad' }, ...view);
-  items.push('-', { label: 'Alle liedacties…', icon: 'dots', hint: 'Geschiedenis, delen, nieuwe versie, verwijderen', run: infoPanel });
+  // The words and the earlier versions of this song, straight from the sheet (J40): no Liedacties panel between.
+  const text: CtxItem[] = [];
+  if (!cur || cur.kind === 'band') text.push({ label: 'Geschiedenis', icon: 'undo', hint: 'Eerdere versies van dit liedje', run: () => historyPanel() });
+  text.push({ label: 'Tekst importeren', icon: 'upload', hint: 'De woorden erbij, per sectie na te kijken', run: importLyrics });
+  items.push('-', { label: 'Tekst en versies' }, ...text);
+  items.push('-', { label: 'Alle liedacties…', icon: 'dots', hint: 'Delen, nieuwe versie, verwijderen', run: infoPanel });
   return items;
 }
 
@@ -2085,6 +2097,8 @@ function assignHere(id: number) {
   void assignSong(id, band.find(s => s.id === id)?.title || 'Liedje').then(() => { learnOwners = null; void learnOf(cur?.kind === 'band' ? cur.id : undefined) });
 }
 
+/** Tekst importeren (AANVULLEN.md A11): the editor's proposal with the words' card; the whole importer is one tap from there. */
+function importLyrics() { if (app.me && !viewing) { closeInspector(); void fillStart({}, undefined, undefined, 'lyrics') } else startImport(true) }
 /** One action button in Liedacties (songactions.ts): icon, label and, for jargon, a hint line. */
 const actButton = (a: SongAct) => a.id === 'del' ? `<button data-a="del" class="danger">${esc(a.label)}</button>`
   : `<button data-a="${a.id}"><span class="sa-i" aria-hidden="true">${icon(a.icon)}</span><span>${esc(a.label)}${a.hint ? `<span class="small">${esc(a.hint)}</span>` : ''}</span></button>`;
@@ -2139,8 +2153,7 @@ function infoPanel() {
     if (t.dataset.a === 'setlist' && cur?.kind === 'band') { void addToSetMenu(cur.id); return }
     if (t.dataset.a === 'learn' && cur?.kind === 'band') { closeInspector(); assignHere(cur.id); return }
     if (t.dataset.a === 'tune') { closeInspector(); openTuner(song.meta.tuning || '', song.title); return }
-    // Tekst importeren (AANVULLEN.md A11): the editor's proposal with the words' card; the whole importer is one tap from there.
-    if (t.dataset.a === 'lyrics') { if (app.me && !viewing) { closeInspector(); void fillStart({}, undefined, undefined, 'lyrics') } else startImport(true); return }
+    if (t.dataset.a === 'lyrics') { importLyrics(); return }
     if (t.dataset.a === 'kant') { kantPickSection(); return }
     if (t.dataset.a === 'hist') { historyPanel(); return }
     if (t.dataset.a === 'fork') { closeInspector(); void forkVersion(); return }

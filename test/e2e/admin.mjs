@@ -302,7 +302,7 @@ try {
   const opsNote = async () => ((await call(A, 'GET', '/api/notices')).j ?? []).find(n => n.kind === 'scene-server' && n.what === 'requests' && !n.read);
   let note = null;
   for (let i = 0; i < 40 && !note; i++) { note = await opsNote(); if (!note) await sleep(250) }
-  check(note?.alert?.kind === 'beheer' && note.alert.path === '/beheer?tab=mensen&view=aanvragen&category=open' && note.alert.body === '1 bandaanvraag wacht op je besluit' && !/Instagram|lotte|De Nieuwe/i.test(JSON.stringify(note.alert)),
+  check(note?.alert?.kind === 'beheer' && note.alert.path === '/beheer?tab=mensen&view=aanvragen&category=open&focus=admReqs' && note.alert.body === '1 bandaanvraag wacht op je besluit' && !/Instagram|lotte|De Nieuwe/i.test(JSON.stringify(note.alert)),
     'admin: the band request reaches the bell as an operator notice, without the requester\'s details', note);
   await A.go('/liedjes');
   await A.until(`return !document.getElementById('noticeBtn')?.hidden`);

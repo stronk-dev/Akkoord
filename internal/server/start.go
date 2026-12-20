@@ -832,7 +832,7 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		out.Todo = append(out.Todo, t)
 	}
 	if s.startNoRoles(r, b.Member, now) {
-		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de planner en de partijen rekenen ermee.", Href: "/ik/profiel"})
+		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de planner en de partijen rekenen ermee.", Href: "/ik/profiel#prRoles"})
 	}
 	// Beslissen (lids): who wants in, who waits for a second lid, reclaims, departures, In memoriam.
 	var reqs []struct {

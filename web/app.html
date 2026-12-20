@@ -1581,7 +1581,8 @@ dialog.pdfsplit:not([open]){display:none}
 .laybar .lact{display:inline-flex;gap:6px}.laybar .lact[hidden]{display:none}
 #pLayNote{color:var(--mut)}#pLayNote:empty{display:none}.laybar .lmine{color:var(--mut)}
 .laybar .ltabs{display:flex;width:100%}.laybar .ltabs button{flex:1;min-height:36px;font-weight:600}
-.laybar .lpane{display:grid;gap:8px}.laybar:not([data-tab=song]) [data-lpane=song],.laybar:not([data-tab=screen]) [data-lpane=screen],.laybar:not([data-tab=paper]) [data-lpane=paper]{display:none}
+.laybar .lpane{display:grid;gap:8px}.laybar:not([data-tab=song]) :is([data-lpane=song],[data-lpane=screen]),.laybar:not([data-tab=paper]) [data-lpane=paper]{display:none}
+.laybar [data-lpane=screen]{padding-top:8px;border-top:1px solid var(--line)}.laybar .lsec{display:block;color:var(--fg,inherit);font-size:13px}
 .laybar .lpane>.lsub{color:var(--mut);font-size:12px}
 .laybar .lg.lwrap{flex-wrap:wrap}.laybar .lg.lwrap .seg{flex:1 1 auto;display:flex;flex-wrap:wrap}.laybar .lg.lwrap .seg button{flex:1}
 .laybar .lfoot .lmine{flex:1 1 180px}
@@ -2067,10 +2068,10 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
         <div id="pages"></div>
         <div class="laybar" id="pLayBar" role="group" aria-labelledby="pLayT">
           <div class="lhead"><b id="pLayT">Opmaak</b><button class="sm lx" data-ly="close" aria-label="Opmaak sluiten"><span data-ic="x"></span></button></div>
-          <div class="seg ltabs" role="tablist" aria-label="Waarvoor"><button role="tab" data-lt="song" aria-controls="pLpSong">Liedje</button><button role="tab" data-lt="screen" aria-controls="pLpScreen">Scherm</button><button role="tab" data-lt="paper" aria-controls="pLpPaper">Papier</button></div>
+          <div class="seg ltabs" role="tablist" aria-label="Waarvoor"><button role="tab" data-lt="song" aria-controls="pLpSong pLpScreen">Blad</button><button role="tab" data-lt="paper" aria-controls="pLpPaper">Papier</button></div>
           <p class="lnow" id="pLayNow" aria-live="polite"></p>
           <div class="lpane" id="pLpSong" role="tabpanel" data-lpane="song">
-          <p class="lsub">Voor de hele band, bewaard in het liedje: op elk scherm, op het podium en op papier.</p>
+          <p class="lsub"><b class="lsec">Liedje</b> Voor de hele band, bewaard in het liedje: op elk scherm, op het podium en op papier.</p>
           <div class="lg" data-lg="pages"><span class="ll" id="pLlPages">Passend op<small>pagina's op papier</small></span><span class="seg" role="group" aria-labelledby="pLlPages"><button data-lp="pages" data-n="">Automatisch</button><button data-lp="pages" data-n="1" aria-label="1 pagina">1</button><button data-lp="pages" data-n="2" aria-label="2 pagina's">2</button><button data-lp="pages" data-n="3" aria-label="3 pagina's">3</button><button data-lp="pages" data-n="4" aria-label="4 pagina's">4</button></span></div>
           <div class="lg" data-lg="columns"><span class="ll" id="pLlCols">Kolommen<small>naast elkaar</small></span><span class="seg" role="group" aria-labelledby="pLlCols"><button data-lp="columns" data-n="">Automatisch</button><button data-lp="columns" data-n="1">1</button><button data-lp="columns" data-n="2">2</button><button data-lp="columns" data-n="3">3</button></span></div>
           <div class="lg" data-lg="text"><span class="ll" id="pLlText">Tekst<small>liedtekst en akkoordnamen</small></span><span class="lstep" role="group" aria-labelledby="pLlText"><button data-ly="text" data-d="-1" aria-label="Tekst kleiner">−</button><b data-lv="text"></b><button data-ly="text" data-d="1" aria-label="Tekst groter">+</button></span></div>
@@ -2079,7 +2080,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
           <p class="small" id="pLayNote" role="status"></p>
           </div>
           <div class="lpane" id="pLpScreen" role="tabpanel" data-lpane="screen">
-          <p class="lsub">Alleen op dit apparaat: hier op het blad en op het podium.</p>
+          <p class="lsub"><b class="lsec">Scherm</b> Alleen op dit apparaat: hier op het blad en op het podium.</p>
           <div class="lg"><span class="ll" id="pLlScale">Letters<small>jouw zoom op dit scherm</small></span><span class="lstep" role="group" aria-labelledby="pLlScale"><button data-pstep="stageScale" data-d="-1" aria-label="Letters kleiner">−</button><b data-pv="stageScale"></b><button data-pstep="stageScale" data-d="1" aria-label="Letters groter">+</button></span></div>
           <div class="lg"><span class="ll" id="pLlRand">Rand<small>ruimte rond het blad</small></span><span class="seg" role="group" aria-labelledby="pLlRand"><button data-ps="screenMargin" data-v="narrow">Smal</button><button data-ps="screenMargin" data-v="normal">Normaal</button><button data-ps="screenMargin" data-v="wide">Ruim</button></span></div>
           <div class="lg"><span class="ll" id="pLlGrips">Grepen<small>waar de diagrammen staan, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlGrips"><button data-ps="grips" data-v="top">Boven</button><button data-ps="grips" data-v="sections">Per sectie</button><button data-ps="grips" data-v="off">Geen</button></span></div>

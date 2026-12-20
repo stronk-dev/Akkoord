@@ -72,8 +72,9 @@ try {
 
   }
 
-  // U72: on a phone the plan and Opnames parts fold Afronden to one line so the
-  // takes stay on the first screen; the Afronden part and a wide screen keep it open.
+  // U72: on a phone the Opnames part folds Afronden to one line so the takes
+  // stay on the first screen; the Afronden part, a past night's plan (J40) and
+  // a wide screen keep it open.
   {
     const day = past(3);
     const {id} = await api(a, '/api/planner/events', {day, part:'avond', kind:'repetitie', state:'bevestigd', start:'19:30', place:'De Loods'});
@@ -88,7 +89,7 @@ try {
     await a.click('#rnCheck summary');
     check(await a.until(`const d=${fold};return d.open&&d.querySelector('li.open a[href$="?deel=gespeeld"]')?.checkVisibility()`), 'tapping the line opens the list with its actions');
     await a.go(path+'?deel=plan');
-    check(await a.until(`return !!${fold}&&!${fold}.open`), 'phone: the plan part folds it too');
+    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&!c.querySelector('details')&&c.querySelector('li.open')?.checkVisibility()&&c.getBoundingClientRect().top<innerHeight/2`), 'phone: a past night\'s plan opens on the list, high on the page (J40)');
     await a.go(path+'?deel=gespeeld');
     check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/1 van 2 klaar/.test(c.textContent)`), 'the Afronden part keeps the list open on a phone');
     const me = await api(a, '/api/me');

@@ -148,5 +148,18 @@ try {
   await shots(B, 'bandmate-bell');
   await B.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('stuurde je'))?.click()`);
   check(await B.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/overleg/${dm}'&&document.body.textContent.includes('DI-box')`), 'Bas: the notice opens the Gesprek', await path(B));
+
+  // ---- J40: the same one-on-one from Overleg, where messages are read: + on a phone, Bericht aan een bandlid from 701 px ----
+  for (const [w, h, opener] of [[390, 844, '#tkInboxAdd'], [1280, 900, '#talkIndex [data-dmpick]']]) {
+    await A.size(w, h); await sleep(250);
+    await A.go('/overleg');
+    await A.until(`const b=document.querySelector('${opener}');return !!b&&b.checkVisibility()`);
+    await A.click(opener);
+    const item = await A.until(`const m=document.querySelector('.pop[role=menu]');const b=m&&[...m.querySelectorAll('[role=menuitem]')].find(x=>x.textContent.trim().startsWith('Bas'));if(!b)return false;const r=b.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth+1`);
+    check(item, `${w}: Overleg lists the bandmates to message (Bas)`);
+    await A.ev(`[...document.querySelectorAll('.pop[role=menu] [role=menuitem]')].find(x=>x.textContent.trim().startsWith('Bas')).click()`);
+    check(await A.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/overleg/${dm}'&&!!document.querySelector('.tkdirect')`), `${w}: a bandmate from Overleg opens the same Gesprek, no new one`, await path(A));
+  }
+  await A.size(1280, 900);
   finish();
 } catch (e) { finish(e) }

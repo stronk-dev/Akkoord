@@ -34,6 +34,8 @@ const pick = (spec, value, o = {}) => ({ op: 'pick', spec, value, ...o });
 // The song page on a phone (U86): ⋯ in the object header opens the grouped song actions as a sheet.
 const objMore = tap('.view.active .objhead .objmore', { vp: 390, opener: true });
 const sheetItem = (t, o = {}) => tap({ t, in: '.pop', sel: '[role=menuitem]' }, o);
+// Opmaak from the song itself (J40): the button beside the sheet at 1440, the layout icon beside ⋯ in the phone's header.
+const opmaak = [tap('#pLay', { vp: 1440 }), tap('.view.active .objhead .objtool', { vp: 390 })];
 const admTab = (k, label) => [tap(`#admTab-${k}`, { vp: 1440 }), pick('select[aria-label=Beheeronderdeel]', k, { vp: 390 })];
 const sessions = [nav('opnames'), T('^Sessies', { sel: '[data-mode=sessies]', opt: true })];
 const SEE = 'h1,h2,h3,h4,legend,label,summary,button,a,th,dt,b,strong,p,li,[role=tab],[role=switch],input,select,textarea';
@@ -166,8 +168,9 @@ export const JOURNEYS = c => {
     J('lid-transpose', 'lid', 'weekly', 'phone', 'See a song half a tone lower', { moment: 'one-hand', home: 'Song → −½', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sDn' }),
     J('lid-chordsize', 'lid', 'monthly', 'desk', 'Make a song\'s grip diagrams smaller so it fits on fewer pages', { moment: 'desk', home: 'Song → Opmaak → Liedje → Akkoorden', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('[data-ly=chords][data-d="-1"]')], goal: '#pLayBar [data-lg=chords]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('[data-ly=chords][data-d="-1"]')] } }),
+      // The act is the − of Akkoorden itself (counted once, as act: J40; it was tapped and then counted again).
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak], goal: '#pLayBar [data-lg=chords] [data-ly=chords][data-d="-1"]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak] } }),
     J('lid-take', 'lid', 'weekly', 'desk', "Find last rehearsal's take of a song", { moment: 'desk', home: 'Opnames → Per liedje (or the song\'s Bronnen)',
       act: true, prep: c.unheard, steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' })], alts: [[newRec]],
       goal: '.rl-t[data-id]:not(.rl-rec) .rl-play,.view.active #rPlay' }),
@@ -175,11 +178,11 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })], goal: '#sRecs li.sr-t a.sr-o' }),
     // P56: the room around the sheet on this tablet, from the song page.
     J('lid-screenmargin', 'lid', 'monthly', 'desk', 'Give the sheet more room from the tablet edge (P56)', { moment: 'desk', home: 'Song → Opmaak → Scherm → Rand', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('#pLayBar [data-lt=screen]')], goal: '#pLayBar [data-ps=screenMargin][data-v=wide]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('#pLayBar [data-lt=screen]')] } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak], goal: '#pLayBar [data-ps=screenMargin][data-v=wide]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak] } }),
     J('lid-hidesolos', 'lid', 'monthly', 'desk', 'Hide a solo\'s tab on my sheet and keep my riff (K81)', { moment: 'desk', home: 'Song → Opmaak → Scherm → Solonoten', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('#pLayBar [data-lt=screen]')], goal: '#pLayBar [data-ps=hideSolos][data-v=true]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('#pLayBar [data-lt=screen]')] } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak], goal: '#pLayBar [data-ps=hideSolos][data-v=true]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak] } }),
     // U90: from a take back to step 3 (Oefenen): its song on my own werklijst, a visible action on the take page.
     J('lid-take-werklijst', 'lid', 'weekly', 'phone', "Put a take's song on my werklijst", { moment: 'glance', home: 'The take → Op mijn werklijst (U90)', act: true,
       steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' }), tap('.view.active .rl-t[data-id]:not(.rl-rec)')],
@@ -202,14 +205,18 @@ export const JOURNEYS = c => {
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { moment: 'glance', home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
     J('lid-wrapup', 'lid', 'weekly', 'desk', 'Wrap up the rehearsal: rate the takes', { moment: 'desk', home: 'Vandaag → Afronden; the session page\'s Afronden checklist (U56 #15)', act: true,
-      steps: [...sessions, T('Bekijken', { sel: '[data-sa=view]' })], goal: '.view.active [data-judge-night], .view.active [data-judge-key]' }),
+      // J40: Vandaag's Afronden box (its home) leads to the takes, without Meer → Opnames on a phone.
+      steps: [...sessions, T('Bekijken', { sel: '[data-sa=view]' })], alts: [[tap('#jdWrapUp [data-task=takes]')]], goal: '.view.active [data-judge-night], .view.active [data-judge-key]' }),
     // K19: after the rehearsal its open agenda points move to the next confirmed rehearsal (never a proposal);
     // the session page's Samenvatting is open for a past rehearsal.
     J('lid-carry', 'lid', 'weekly', 'phone', "Move last rehearsal's open agenda points to the next one (K19)", { moment: 'desk', home: 'Sessies → the session → Samenvatting → Naar volgende repetitie', act: true,
-      steps: [nav('sessies'), tap('.snPast .snLine')], goal: '#rSum [data-a=carry]',
+      // J40: the session's Afronden list carries the open points too (the summary sits far below the agenda), and a
+      // past night's plan keeps that list open on a phone; Vandaag's Afronden row leads there without Meer → Sessies.
+      steps: [nav('sessies'), tap('.snPast .snLine')], alts: [[tap('#jdWrapUp [data-task=notities]')]], goal: '#rnCheck [data-check-carry], #rSum [data-a=carry]',
       trigger: { kind: 'the session page (already open)', path: `/repetitie/${c.demo.last}`, steps: [] } }),
     J('lid-wrapup-check', 'lid', 'weekly', 'phone', 'What is left to do for this session?', { moment: 'glance', home: 'Sessies → the session: Afronden checklist and its waveform (U56 #15); on a phone one line \'Nog 3 dingen · Afronden\' that opens the list (U72)',
-      steps: [nav('sessies'), tap('.snPast .snLine'), tap('#rnCheck summary', { vp: 390 })], goal: '#rnCheck:not([hidden]) li' }),
+      // J40: a past night's plan keeps the list open on a phone too (no fold to tap); Vandaag's Afronden row leads there.
+      steps: [nav('sessies'), tap('.snPast .snLine')], alts: [[tap('#jdWrapUp [data-task=notities]')]], goal: '#rnCheck:not([hidden]) li' }),
     J('lid-lately', 'lid', 'weekly', 'phone', 'What did we do lately?', { moment: 'glance', home: 'Sessies: the timeline with faces, songs played and waveforms (U56 #16)',
       steps: [nav('sessies')], goal: '.snPast .snLine' }),
     J('lid-new-take', 'lid', 'weekly', 'phone', 'What is new to hear, and play it in place', { moment: 'glance', home: 'Opnames → Per liedje: take strips with waveform, face and rating (U56 #13)',
@@ -337,12 +344,12 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=tab]')], goal: { t: 'Tab invoegen', sel: '#toolOpt b' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=tab]')] } }),
     J('lid-aanvullen-import', 'lid', 'monthly', 'desk', 'Bring in the words of a song from Liedacties → Tekst importeren, reviewed per section in the editor (P42)', { moment: 'desk', home: 'Song → Liedacties → Tekst importeren (opens Bewerken → Aanvullen with Tekst erbij)', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sInfo', { vp: 1440 }), objMore, sheetItem('^Alle liedacties', { vp: 390 }), tap('#inspB [data-a=lyrics]')], goal: { t: 'Tekst erbij', sel: '#fillPane [data-card=lyrics] b' },
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#sInfo', { vp: 1440 }), objMore, sheetItem('^Alle liedacties', { vp: 390 }), tap('#inspB [data-a=lyrics]')] } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sInfo', { vp: 1440 }), tap('#inspB [data-a=lyrics]', { vp: 1440 }), objMore, sheetItem('^Tekst importeren', { vp: 390 })], goal: { t: 'Tekst erbij', sel: '#fillPane [data-card=lyrics] b' },
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#sInfo', { vp: 1440 }), tap('#inspB [data-a=lyrics]', { vp: 1440 }), objMore, sheetItem('^Tekst importeren', { vp: 390 })] } }),
     J('lid-aanvullen-bron', 'lid', 'monthly', 'desk', 'Add the missing chords (catalogue or paste) or words (LRCLIB or paste) through Aanvullen (P47)', { moment: 'desk', home: 'Song → Bewerken → Aanvullen → Akkoorden erbij / Tekst erbij',
       none: 'needs a song without chords or without words; covered by aanvullen.mjs: from the song 5 taps at 1440 and 390 (Bewerken, Aanvullen, Zoeken, Gebruiken, Alles overnemen)' }),
     J('lid-history', 'lid', 'monthly', 'desk', "See a song's earlier versions", { moment: 'desk', home: 'Song → Meer → Geschiedenis',
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sInfo', { vp: 1440 }), objMore, sheetItem('^Alle liedacties', { vp: 390 }), tap('#insp [data-a=hist]')], goal: '#inspB ul.hist [data-r]' }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sInfo', { vp: 1440 }), tap('#insp [data-a=hist]', { vp: 1440 }), objMore, sheetItem('^Geschiedenis', { vp: 390 })], goal: '#inspB ul.hist [data-r]' }),
     J('lid-songstatus', 'lid', 'weekly', 'desk', 'Mark a song ready (status)', { moment: 'desk', home: 'Song → Status', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sState,.view.active .objhead [data-objchip]' }),
     // U93: the status word on a Liedjes row opens the status choice (a sheet on a phone), without opening the song.
@@ -399,6 +406,9 @@ export const JOURNEYS = c => {
     // The goal is the Gesprek itself (its header and composer), not a list that might hold one.
     J('lid-dm', 'lid', 'monthly', 'phone', 'Message one bandmate privately ("neem jij de DI-box mee?")', { moment: 'glance', home: "Band → Leden → the bandmate's card → Bericht (also Wie leest mee in a channel)",
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Sanne', { sel: '[data-person]' }), T('^Bericht\\b', { in: '#inspB', sel: 'button' })],
+      // J40: from Overleg, where messages are read: + (Bericht aan een bandlid from 701 px) lists the bandmates.
+      alts: [[nav('overleg'), tap('#tkInboxAdd', { vp: 390, opener: true }), tap('#talkIndex [data-dmpick]', { vp: 1440, opener: true }), tap({ t: '^Sanne', in: '.pop', sel: '[role=menuitem]' })],
+        [nav('band'), T('Sanne', { in: '#bGallery', sel: '.mcard' }), T('^Bericht\\b', { in: '#inspB', sel: 'button' })]],
       goal: '#vTalk .tkdirect' }),
     J('lid-crewtasks', 'lid', 'monthly', 'phone', 'My tasks at gigs', { moment: 'glance', home: 'Vandaag → Te doen', act: true,
       none: 'not measurable here: the fixture gives Jules no crew task; with one, Vandaag → Te doen lists it (Ik lost its Mijn taken button in U43)' }),
@@ -445,9 +455,10 @@ export const JOURNEYS = c => {
     // ---------------- band leader (Sanne, a lid) ----------------
     J('leider-who-open', 'leider', 'weekly', 'desk', 'Who still has to answer for that day?', { moment: 'desk', home: 'Planner (the day part)',
       steps: daySheet(prop, c.prop), goal: '#insp .plwho dt.a-geen + dd .pname' }),
+    // J40: on a phone Herinner sits beside the open count in Kom je? (the card's own Herinner at 1440, its part first on the day).
     J('leider-remind', 'leider', 'weekly', 'desk', 'Nudge who has not answered for a rehearsal', { moment: 'desk', home: 'Planner (the day part) → Nog geen antwoord → Herinner', act: true,
-      steps: [...daySheet(prop, c.prop), manage], goal: { t: 'Herinner', in: '#insp,.pop', sel: 'button' },
-      trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}`, steps: [manage] } }),
+      steps: [...daySheet(prop, c.prop)], goal: { t: 'Herinner', in: '#insp,.pop', sel: 'button' },
+      trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}`, steps: [] } }),
     J('leider-confirm', 'leider', 'weekly', 'desk', 'Confirm a proposed rehearsal (U51: the decision tops the day sheet)', { moment: 'desk', home: 'Planner → the day → Bevestigen', act: true,
       // On a phone Bevestigen of a voorstel stays in Kom je? on top (band leader's decision, 19 Dec 2026).
       steps: daySheet(prop, c.prop), goal: { t: 'Bevestig', in: '#insp .pldecide,#inspB .plkom', sel: 'button' } }),
@@ -455,7 +466,8 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '[data-b=inv]' }),
     // U81: Leden's rows carry no controls; the row opens the member's card with every action on that member.
     J('leider-tier', 'leider', 'monthly', 'desk', "Change someone's tier (lid, invaller, aanhang)", { moment: 'desk', home: "Band → Leden → the member's card (Soort lid)", act: true,
-      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Jules', { sel: '[data-person]' })], goal: '[data-tier-seg] [data-tier]' }),
+      // J40: the Leden tile on Band's Overzicht has every player's face; a face opens the same card as the Leden row.
+      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Jules', { sel: '[data-person]' })], alts: [[nav('band'), T('Jules', { in: '#bGallery', sel: '.mcard' })]], goal: '[data-tier-seg] [data-tier]' }),
     J('leider-requests', 'leider', 'monthly', 'phone', 'Let in someone who asked to join', { moment: 'glance', home: 'Band → Leden → Wacht op jullie; Vandaag → Te doen (Beslissen)', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#wacht [data-allow], #approvals [data-approval]' }),
     J('leider-until', 'leider', 'rare', 'desk', "Set or move an invaller's last day", { moment: 'desk', home: "Band → Leden → the invaller's card", act: true,
@@ -689,10 +701,10 @@ export const JOURNEYS = c => {
     // The operator's moments (K06): the server calls the admin, and the notice opens the answer.
     J('adm-call-request', 'admin', 'weekly', 'phone', 'A founder is waiting: the band request reaches me with Akkoord closed', { moment: 'glance', home: 'Beheer → Mensen → Bandaanvragen (a notice: bell, push, e-mail)',
       steps: [tap('#noticeBtn'), T('bandaanvraag wacht', { in: '#insp' })], goal: '#admReqs [data-req] [data-approve]',
-      trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=mensen&view=aanvragen&category=open' } }),
+      trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=mensen&view=aanvragen&category=open&focus=admReqs' } }),
     J('adm-call-report', 'admin', 'weekly', 'phone', 'A member reported a post: it reaches me', { moment: 'glance', home: 'Beheer → Moderatie → Meldingen (a notice)',
       steps: [tap('#noticeBtn'), T('melding wacht', { in: '#insp' })], goal: '[data-report-card] [data-act]',
-      trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=moderatie&view=meldingen&category=open' } }),
+      trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports' } }),
     J('adm-call-backup', 'admin', 'weekly', 'phone', 'The backup is missing or went stale: it reaches me', { moment: 'glance', home: 'Beheer → Server → Back-up (a notice)',
       steps: [tap('#admBtn'), tap('#admAttention [data-attn^=backup]')], goal: '#admBackup [data-backup-strip]',
       trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=server&focus=admBackup' } }),

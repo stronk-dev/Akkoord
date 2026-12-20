@@ -482,7 +482,7 @@ try {
     check(pdfPages===tree?.n && boxes.length>=pdfPages && boxes.every(b=>b==='612x792'), 'the PDF has one Letter page per sheet page', {pdfPages, boxes:[...new Set(boxes)], n:tree?.n});
     check(box.length>=2 && box[0].w===612 && box[0].left===36+g && box[1].left===36 && box[1].right>=36+g-1, 'printed, the content box keeps the margins and the binding gutter on alternate sides', box);
     // Scherm: the room around the sheet, on this device only.
-    await p.click('#pLayBar [data-lt=screen]');
+    await p.click('#pLayBar [data-lt=song]');
     await p.until("return !!document.querySelector('#pages.screen .ak-page .ak-b')");
     await p.click('#pLpScreen [data-ps=screenMargin][data-v=wide]');
     await p.until("return parseFloat(document.querySelector('#pages.screen .ak-page .ak-b')?.style.left)===36");
@@ -527,7 +527,7 @@ try {
     await open(solo);
     await inspect('#pages', all);
     if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
-    await p.click('#pLayBar [data-lt=screen]');
+    await p.click('#pLayBar [data-lt=song]');
     check(await p.until("const b=document.querySelector('#pLpScreen [data-ps=hideSolos][data-v=true]');return !!b?.offsetWidth && !b.disabled && /tab onder \\[Solo\\]/.test(document.getElementById('pLlSolos').textContent)"),'Opmaak → Scherm offers Solonoten next to Tabs');
     await p.click('#pLpScreen [data-ps=hideSolos][data-v=true]');
     check(await p.until("return document.querySelectorAll('#pages .ak-page .ak-tb[data-r]').length===6"),'Solonoten: Verbergen leaves only the riff staff on the sheet');
@@ -559,7 +559,7 @@ try {
     await resize(1440,900);
     await open(solo);
     if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
-    await p.click('#pLayBar [data-lt=screen]');
+    await p.click('#pLayBar [data-lt=song]');
     await p.click('#pLpScreen [data-ps=hideTabs][data-v=true]');
     check(await p.until("return document.querySelectorAll('#pages .ak-page .ak-tb[data-r]').length===0 && document.querySelector('#pLpScreen [data-ps=hideSolos][data-v=false]').disabled"),'with Tabs hidden every staff goes and Solonoten is greyed out');
     await p.click('#pLpScreen [data-ps=hideTabs][data-v=false]');

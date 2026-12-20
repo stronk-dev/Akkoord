@@ -160,8 +160,16 @@ try {
     check(row.some(c => c.id === 'pEdit') && row.some(c => c.id === 'sStage'), `${w}: song: Bewerken shows beside Podium`, row);
     check(row.every(c => c.h >= 44 && c.w >= 44 && c.right <= w), `${w}: song: the row's targets are 44 px and inside the screen`, row);
     check(Math.max(...row.map(c => c.top)) - Math.min(...row.map(c => c.top)) < 4, `${w}: song: −½ +½, Podium, Meespelen, Overleg and Bewerken make one row`, row);
-    const sh = await sheet(A, ['Bronnen', 'Op setlijst', 'Afdrukken']);
-    check(sh && !sh.labels.some(l => /^Bewerken/.test(l)), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet, without Bewerken`, sh);
+    // J40: Opmaak sits beside ⋯ in the header; one tap opens the panel with the band's sizes and this screen's Rand and Solonoten, no tab between.
+    await A.click('.view.active .objhead .objtool');
+    const lay = await A.until(`const v=s=>{const e=document.querySelector(s);return !!e&&e.checkVisibility()};
+      return document.getElementById('pLay').getAttribute('aria-expanded')==='true'&&v('#pLayBar [data-ly=chords][data-d="-1"]')&&v('#pLayBar [data-ps=screenMargin][data-v=wide]')&&v('#pLayBar [data-ps=hideSolos][data-v=true]')
+        &&document.querySelector('.view.active .objhead .objtool').getAttribute('aria-pressed')==='true'&&!document.querySelector('#pLayBar [data-lt=screen]')`);
+    check(lay, `${w}: song: the Opmaak icon beside ⋯ opens chord size, Rand and Solonoten in one panel`);
+    await A.click('.view.active .objhead .objtool');
+    await A.until(`return document.getElementById('pLay').getAttribute('aria-expanded')!=='true'`);
+    const sh = await sheet(A, ['Bronnen', 'Op setlijst', 'Afdrukken', 'Geschiedenis', 'Tekst importeren']);
+    check(sh && !sh.labels.some(l => /^Bewerken/.test(l)) && !sh.labels.includes('Opmaak'), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet, without Bewerken or Opmaak (it is beside ⋯), with Geschiedenis and Tekst importeren`, sh);
     // Collapse on scroll, back at the top the meta line returns.
     // The sheet scrolls inside the page (#pages): the header follows it.
     check(await A.ev(`const p=document.getElementById('pages');return p.scrollHeight>p.clientHeight+40`), `${w}: song: the sheet is longer than the screen`);

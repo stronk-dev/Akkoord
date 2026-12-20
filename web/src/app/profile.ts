@@ -24,7 +24,10 @@ export function openProfile() { nav('/ik/profiel') }
 
 /** The rows of Jij in {band}: unfolded when the person came to edit them (/ik/profiel). */
 export const JIJ_ROWS = ['jij-name', 'jij-photo', 'jij-roles', 'jij-brings'];
-export function unfoldProfile() { for (const id of JIJ_ROWS) setOpen(id, true) }
+/** A link to one row (/ik/profiel#prRoles, Begin hier's Kies je rollen; #prBrings) opens only that one, so its
+ *  controls are on the first screen (J40); /ik/profiel alone opens them all. */
+const ROW_OF: Record<string, string> = { '#prRoles': 'jij-roles', '#prBrings': 'jij-brings' };
+export function unfoldProfile(hash = '') { const only = ROW_OF[hash]; for (const id of JIJ_ROWS) setOpen(id, !only || id === only) }
 
 /** Called by ik.ts when Instellingen shows the group Jij in {band}. */
 export async function showProfile() {
