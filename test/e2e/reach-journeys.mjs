@@ -84,6 +84,9 @@ export const JOURNEYS = c => {
     // ---------------- lid (Jules) ----------------
     J('lid-next', 'lid', 'daily', 'phone', 'When and where is my next rehearsal or gig?', { home: 'Vandaag → Straks',
       steps: [nav('vandaag')], goal: { t: 'repetitie|optreden', in: '#vToday,.view.active', sel: 'a' } }),
+    // U96 (the Spoor): a glance at the band's loop on opening Akkoord; the next step is one tap away.
+    J('lid-loop-next', 'lid', 'daily', 'phone', "A glance: where is the band in its loop, and what is my next step? (U96)", { home: 'Vandaag → Muziek maken → Jouw volgende stap', act: true,
+      steps: [nav('vandaag')], goal: '#wLoop .lpcall .lpgo' }),
     J('lid-first', 'lid', 'daily', 'phone', 'What needs me first today? (U58)', { home: 'Vandaag → the largest tile (master)',
       steps: [nav('vandaag')], goal: '#jdTiles>[data-master]' }),
     J('lid-which', 'lid', 'weekly', 'phone', 'Which days still need my answer? (U74)', { home: 'Planner → Nog jouw antwoord (one line on top)',
@@ -428,6 +431,9 @@ export const JOURNEYS = c => {
       steps: [tap('#noticeBtn'), T('leerlijst', { not: 'nav.rail' })], goal: see('Leren voor|Mijn leerlijst', { in: '.view.active' }) }),
     J('inv-learn-vandaag', 'invaller', 'daily', 'phone', 'The leerlijst from the start page', { home: 'Vandaag → Oefenen',
       steps: [nav('vandaag')], goal: see('leerlijst', { in: '.view.active' }) }),
+    // U96: an invaller's loop has three stations; Oefenen is her leerlijst, one tap.
+    J('inv-loop-next', 'invaller', 'daily', 'phone', "A glance: my three steps as invaller, and my leerlijst from there (U96)", { home: 'Vandaag → Muziek maken (Oefenen, Spelen, Terugluisteren)', act: true,
+      steps: [nav('vandaag')], goal: '#wLoop[data-mode=invaller] .lpst[data-step=oefenen] .lpname' }),
     J('inv-learn-gigpack', 'invaller', 'weekly', 'phone', 'From the gig to what I learn for it', { home: 'the event (gig pack) → leerlijst',
       steps: [nav('vandaag'), T('optreden', { in: '.view.active', sel: 'a' }), T('Leren voor dit optreden', { in: '#insp' })], goal: see('Leren voor|Mijn leerlijst', { in: '.view.active' }) }),
     J('inv-reference', 'invaller', 'weekly', 'phone', 'Hear the reference take of a song I learn', { home: 'Oefenen → Mijn leerlijst → Referentie', act: true,
@@ -479,6 +485,8 @@ export const JOURNEYS = c => {
       steps: [tap('#jdBegin a[data-kind=roles]')], alts: [[...ik, tap('.ovpic')]], goal: '[data-prole]' }),
     J('new-recovery', 'nieuw', 'once', 'phone', 'Save my recovery code', { home: 'Vandaag → Voor jou → Account', act: true,
       steps: [tap('#jdAccount a[data-kind=recovery]')], alts: [[...who, menu('Account'), tap('[data-unfold="phrase"]')]], goal: '#generate' }),
+    J('new-loop', 'nieuw', 'once', 'phone', 'How does this band work, and how far is it? (U96)', { home: 'Vandaag → Muziek maken (each step in one line, the band in numbers)',
+      steps: [nav('vandaag')], goal: '#wLoop[data-mode=explain] .lpcall' }),
     J('new-next', 'nieuw', 'weekly', 'phone', 'When is the next rehearsal?', { home: 'Vandaag → Straks',
       steps: [nav('vandaag')], goal: { t: 'repetitie', in: '.view.active', sel: 'a' } }),
     J('new-install', 'nieuw', 'once', 'phone', 'Install Akkoord on my phone', { home: 'Ik → Instellingen (Installeren)', act: true,

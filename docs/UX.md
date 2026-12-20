@@ -59,7 +59,9 @@ Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid
 `lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
 `les-when`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
-`lid-lately`, `lid-upload`, `lid-record`, `lid-record-vandaag`.
+`lid-lately`, `lid-upload`, `lid-record`, `lid-record-vandaag`. The whole
+loop at a glance (Vandaag → Muziek maken, §4ak): `lid-loop-next`,
+`inv-loop-next`, `new-loop`.
 
 **Flows.** *Lid* 2 (songs, recordings), *Invaller* 2–3 (the leerlijst,
 the gig), *Band founder* 3 (the first songs); *Lid publishes a release*
@@ -4769,6 +4771,7 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `decide` | Beslissen | lid | Who wants in? What do we vote on? | Nu: a vote or request deadline ≤ 24 h; else Binnenkort | wide, card, row | hide | 1 inline *Ja/Nee*; 1 → Leden | 2 | from Te doen |
 | `todo` | Te doen | everyone | What waits for me? | per row: deadline ≤ 24 h lifts that row into a Nu strip | wide (list) | Kop says "niets" | 1 → home | 3 | built |
 | `chat` | Kanaal | lid, invaller, aanhang; no band: Gesprekken | Did my band say something? | Binnenkort while unread; Nu when you are @named | card, row | hide | 1 → the channel at the first unread | 3 | from Te doen / channel line |
+| `loop` | Muziek maken | lid, invaller (one per band) | Where are our songs in the loop, and what is my next step? | never; Wacht op je while its call-out is an undated action for you, else Rustig | wide (full width) | ghost line for a band without songs | 1 → each step's home; 1 → the next step | 4 | built (U96, §4ak) |
 | `takes` | Nieuw om te horen | lid, invaller, aanhang | Is there anything new to hear? | Rustig; Binnenkort for a take of a song on your leerlijst | card, wide | hide | **1 play inline** (mini player); 1 → the take | 4 | built (text only) |
 | `mytake` | Jouw opname | uploader | Did the band hear my take? | Rustig | row | hide | 1 → the take | 6 | new |
 | `wrapup` | Afronden | lid, invaller after a session | We just played: what is left? | Binnenkort on the day after a session | card, row | hide | 1 → each task | 3 | built |
@@ -5876,6 +5879,79 @@ audit, same fixture).
 | Afdrukken, Met andere band delen, Lesbrief | Meer → the action: 2 taps | ⋯ → the action: 2 taps | unchanged |
 | Verwijderen | Meer → Verwijderen → Echt verwijderen?: 3 taps, in the first Meer row | ⋯ → Verwijderen → Verwijderen in a dialog: 3 taps, last in the sheet | unchanged |
 | Gespeeld after the gig | 1 tap from the appointment, else Meer → Gespeeld | same | unchanged |
+
+## 4ak. Muziek maken on Vandaag: the band's loop as a line (U96, built 20 Dec 2026)
+
+The song loop of domain 1 (Kiezen, Uitzoeken, Oefenen, Klaar, Spelen,
+Terugluisteren) as one tile on Vandaag, so that a member sees where the
+band's songs are and what the loop asks of them, and goes there in one tap.
+Picked from three mock-ups (a ring, a line, a board): the line (*Spoor*).
+
+**Who and when.** A lid, an invaller or a new member opening Akkoord (the
+natural trigger, Vandaag is the start page): on the sofa or on the way,
+phone in one hand, no instrument yet, a glance of a few seconds. Nothing on
+the tile needs both hands or more than one tap.
+
+**What already answers it.** Leren voor (the leerlijst), Beslissen (votes),
+Oefen vandaag (the werklijst), Straks (when and where), Nieuw om te horen
+(new recordings), Begin hier (a newcomer's first steps). The loop does not
+repeat them: its call-out skips what a widget on the page already shows, and
+it points to their homes. It adds what none of them shows: the band's songs
+per step and the member's place in the loop.
+
+**The tile** (`loop`, *Muziek maken*, base 4, full width at both widths,
+hideable; one per band where the person plays, the tab's band first, another
+band's named in the title).
+- **The line.** Six stations on a line (1440: across; 390: down). Above each
+  station up to two of the band's songs as chips with their status colour
+  (more as *+N*), yours first and ringed; at Spelen the next gig's set with
+  the band's readiness bar (*10 van 12 klaar · 4 ja, 1 open*); at
+  Terugluisteren a small wave and the newest recording. Under each station
+  its count and one line in the member's own terms (*Papieren vliegers:
+  gitaar nog open*, *Zoutwater: jij nog niet, staat vr 25 dec op de set*).
+  A dashed line returns from Terugluisteren to Oefenen: *takes gaan terug
+  naar Oefenen*.
+- **Jouw volgende stap** on top, with a button. Chosen on the server, per
+  member and part: first the undated actions that wait for you, in loop
+  order (a vote on a proposal, a song where your instrument's part is still
+  open, a take of a song you learn or have not ticked for the set), then the
+  rest in loop order (a song on your leerlijst, the set of the next gig you
+  have not opened, a set song you have not ticked, your werklijst, a new
+  recording). An item whose own widget is on the page is skipped (one
+  pointer, never twice); its station still says *Jij:*. An invaller is
+  never asked to vote or pick a part.
+- **Urgency.** *Wacht op je* while the call-out is an undated action for
+  you, else *Rustig*; never Nu or Binnenkort (dated things have their own
+  widgets).
+- **Every station, count, song and the button is one tap to its home:**
+  Kiezen → Overleg · Onderwerpen; Uitzoeken → Liedjes filtered on
+  Uitzoeken (`/liedjes?status=uitzoeken`); Oefenen → Oefenen (an invaller:
+  her leerlijst); Klaar → Liedjes filtered on Klaar; Spelen → the set;
+  Terugluisteren → the latest session recording; a song → the song; a
+  proposal → its thread; a take → the recording.
+- **Motion.** The waiting station breathes (3.2 s); once every 14 s one song
+  travels from Oefenen to Klaar; chips fade in once. Decoration only: off
+  with reduced motion and with the page's motion switch.
+- **Data.** Titles, statuses and counts through the band's own routes
+  (songs, song roles, leerlijst, practice, readiness, unread recordings);
+  never song text.
+
+**Personas and journeys** (taps from opening Akkoord, the same at 390 and 1440).
+
+| Persona | Moment | What the tile says | Taps |
+|---|---|---|---|
+| Bram, lid, guitar | opens Akkoord in the morning | Six stations; *Jouw volgende stap: Stem over 2 voorstellen*, or with Beslissen on the page already, *Kies je partij in Papieren vliegers* (guitar open) | 1 (the button) to the vote or the song (`lid-loop-next`) |
+| Noor, lid, drums | the evening before the gig | She voted already; *Loop de set van vr 25 dec door*; with the drum part open in a song, that song first (what she sees first follows her part) | 1 to the setlist |
+| Vera, invaller, keys | between two rehearsals | Three stations: Oefenen (her leerlijst, *3 van 5 geleerd*), Spelen (the gig she is in), Terugluisteren; Leren voor holds the leerlijst, so *Hoor hoe Zoutwater klonk* (a take of a song on it) | 1 to the take; 1 to her leerlijst (`inv-loop-next`) |
+| Sam, new lid (Begin hier shows) | his first week | No call-out (Begin hier owns the first steps): each step in one line and *24 liedjes, 14 klaar om te spelen* | 1 to Liedjes (`new-loop`) |
+| Lotte, founder of a new band | the band has no songs yet | The ghost line: dashed stations, each step's line, no counts; *Elk liedje begint bij Kiezen. Begin hier zet de eerste stap.* Rustig, below Begin hier | 1 to each step's home |
+
+Not shown for aanhang, someone without a band or an oud-lid.
+
+**Open.** The mock-up's drummer hint *tempo changed since you looked* needs
+tempo data the server does not keep; the hint is left out. The loop sits
+beside Gemist's *Zo staat de band ervoor* for someone without roles; the
+mock-up proposed that it replaces those lines.
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

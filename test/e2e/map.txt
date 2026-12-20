@@ -1145,6 +1145,12 @@ web/src/app/today.ts             vandaag thuis offline wbw crew invaller practic
 web/src/app/tiles.ts             vandaag thuis
 web/src/app/tiles.test.ts        NONE
 test/e2e/vandaag.mjs             SELF
+# Muziek maken, the loop as a line (U96, UX §4ak)
+internal/server/startloop.go     vandaag thuis reach
+internal/server/startloop_test.go NONE
+internal/store/loop.go           vandaag reach
+web/src/app/spoor.ts             vandaag reach
+web/src/app/spoor.test.ts        NONE
 
 # ---- journey reachability (U46): the shell and the start, Ik and Band pages it walks
 web/src/app/today.ts            reach

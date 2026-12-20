@@ -110,3 +110,31 @@ test('Snel keeps actions and drops places the bar or a tile already shows', () =
   assert.deepEqual(quickRepeats(buttons, ['/oefenen?lijst=1']), [false, false, true]);
   assert.deepEqual(quickRepeats(buttons, []), [false, false, false]);
 });
+
+test('Muziek maken (track) always gets the full width, never the narrow stack or a strip', () => {
+  const quiet: TileIn[] = [
+    { id: 'straks', u: 4, b: 2, d: 99, px: 150 },
+    { id: 'loop', u: 4, b: 4, d: 99, fill: 'track' },
+    { id: 'practise', u: 4, b: 3, d: 99 },
+    { id: 'takes', u: 4, b: 4, d: 99 },
+  ];
+  const waits: TileIn[] = [
+    { id: 'straks', u: 2, b: 2, d: 3, px: 150 },
+    { id: 'loop', u: 3, b: 4, d: 99, fill: 'track' },
+    { id: 'todo', u: 3, b: 3, d: 99, fill: 'rows', n: { rows: 1 } },
+  ];
+  const alone: TileIn[] = [{ id: 'loop', u: 4, b: 4, d: 99, fill: 'track' }, { id: 'begin', u: 2, b: 1, d: 99, fill: 'rows', n: { rows: 3 } }];
+  for (const ws of [quiet, waits, alone]) {
+    const d = layout(ws, 'desk').find(p => p.id === 'loop')!, p = layout(ws, 'phone').find(p => p.id === 'loop')!;
+    assert.equal(d.cs, 12, describe(layout(ws, 'desk')).join(' | '));
+    assert.ok(d.rs >= 3);
+    assert.equal(p.cs, 4, describe(layout(ws, 'phone')).join(' | '));
+    assert.ok(p.rs >= 6);
+    // No overlaps at either width.
+    for (const w of ['desk', 'phone'] as const) {
+      const ps = layout(ws, w);
+      for (const a of ps) for (const b of ps) if (a !== b) assert.ok(a.c + a.cs <= b.c || b.c + b.cs <= a.c || a.r + a.rs <= b.r || b.r + b.rs <= a.r, `${w}: ${a.id} overlaps ${b.id}`);
+    }
+  }
+  assert.deepEqual(minDesk({ id: 'loop', u: 4, b: 4, d: 99, fill: 'track' }), [12, 3]);
+});
