@@ -11,11 +11,10 @@ What bands see in the app is not listed here.
   the existing delayed-delivery queue. No schema change.
 - Overleg and the Scene overview now link directly to unread Café topics and replies in followed topics. Both use the same account-wide read marks.
 
-- Follow a recurring jam from Spelen and open this week’s sign-up from the bell.
+- Migration 0150 stores recurring jam follows. The weekly in-app reminder opens the next sign-up.
 - Jam hosts can follow the current and next players per instrument on the event page. Each tab keeps its own position.
 - Both Agenda links open upcoming appointments. Player requests to `GET /api/planner` can include `upcoming=1` for batch gig readiness and the viewer’s own leerlijst progress.
 
-- A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.
 - Song source accepts named parts above staves and note grids. ChordPro
   exports labelled tab and grid environments. On HTTP 409 the editor can
   reapply independent part edits to the current revision. No schema change.
@@ -45,8 +44,6 @@ What bands see in the app is not listed here.
 
 - README gallery: the Scene shot opens the hub agenda (`/scene/agenda`), since `/scene` opens on *Voor jou*; Scene README images refreshed.
 ## v2026.12.20.3 (2026-12-20)
-- A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.
-
 - The signed-out page leads with a rehearsal workflow. Its optional examples open from the band week and compare states using native buttons in all four languages.
 - One pitch owner for both players. Set entries override the personal key for chart and audio, stage changes apply to both, and individual songs use the saved song view. Old device-local per-recording key offsets are ignored.
 - Recurring jams (migration `0147_event_series`). The Scene host form creates separate planner events and signups on a monthly ordinal weekday in a single save.
