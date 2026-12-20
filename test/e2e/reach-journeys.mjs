@@ -316,7 +316,7 @@ export const JOURNEYS = c => {
     // K50: Bericht on a bandmate's card opens (or resumes) the one-on-one: no channel, no name, no form.
     // The goal is the Gesprek itself (its header and composer), not a list that might hold one.
     J('lid-dm', 'lid', 'monthly', 'phone', 'Message one bandmate privately ("neem jij de DI-box mee?")', { home: "Band → Leden → the bandmate's card → Bericht (also Wie leest mee in a channel)",
-      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Sanne', { sel: '[data-person]' }), T('^\\s*Bericht$', { in: '#inspB', sel: 'button' })],
+      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Sanne', { sel: '[data-person]' }), T('^Bericht\\b', { in: '#inspB', sel: 'button' })],
       goal: '#vTalk .tkdirect' }),
     J('lid-crewtasks', 'lid', 'monthly', 'phone', 'My tasks at gigs', { home: 'Vandaag → Te doen', act: true,
       none: 'not measurable here: the fixture gives Jules no crew task; with one, Vandaag → Te doen lists it (Ik lost its Mijn taken button in U43)' }),
