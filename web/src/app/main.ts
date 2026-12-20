@@ -182,7 +182,7 @@ async function route(following?:()=>boolean) {
   if (v === 'wacht') await showWait();
   if (v === 'afscheid') await showAfscheid();
   if (v === 'beheer') await showBeheer();
-  if (v === 'aanvragen') await showAanvraag(); // a full page: no Inloggen dialog over it
+  if (v === 'aanvragen') await showAanvraag(welcomeMusician); // a full page: no Inloggen dialog over it
   if (v === 'aanhang') await showFanJoin(); // a full page, signed in or out
   if (v === 'avond') await showAvond(); // the organiser's public page (no account)
   if (v === 'bemiddeling') await showBemiddeling(); // mediators only (the server 404s anyone else)

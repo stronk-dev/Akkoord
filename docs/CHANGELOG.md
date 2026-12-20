@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0146 extends the admin request queue to musicians without a band. The same abuse controls apply. The private status link opens the existing musician welcome flow after approval.
 - GET `/api/scene/voorjou` assembles the signed-in musician’s outstanding requests, calls, tip and weekly suggestions. The Scene index opens this overview, the calendar moves to `/scene/agenda`, and both directories share Gids. Moment selection separates rehearsal preparation from Scene tips before recording impressions. No migration.
 - Pleinen gains titled topics, musician-only search, flat quoted replies, account follows, optional region and daily creation limits. Migration 0145 keeps populated non-regional chats as locked archive topics in their original space. The new endpoints are GET/POST `/api/pleinen/{id}/topics`, GET `/api/topics/{id}` and PUT `/api/topics/{id}/follow`.
 - Reach records hands, eyes, noise and the moment budget for every journey, including gaps. A hand action while playing fails the check.

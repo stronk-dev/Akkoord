@@ -857,7 +857,7 @@ function erbij() {
   <div class="chain" role="img" aria-label="${esc(t('landing.chainNote'))}">${face('Noor')}<span class="ar">${I('arrow')}</span>${face('Bram')}<span class="ar">${I('arrow')}</span>${face('Femke')}<small aria-hidden="true">${t('landing.chainNote')}</small></div>
   <div class="doorsG">
     ${door(1, t('landing.d1H'), t('landing.d1P'), `<button class="btn sm pri" data-login>${icon('key')} ${t('landing.d1Btn')}</button>`, true)}
-    ${door(2, t('landing.d2H'), t('landing.d2P'), `<a class="btn sm" href="#lnd-q-muzikant" id="lndMusician">${icon('info')} ${t('landing.d2Btn')}</a>`)}
+    ${door(2, t('landing.d2H'), t('landing.d2P'), `<a class="btn sm" href="/aanvragen?muzikant=1" id="lndErbij" hidden>${icon('user')} ${t('login.musicianRequest')}</a><a class="btn sm" href="#lnd-q-muzikant"  id="lndMusician">${icon('info')} ${t('landing.d2Btn')}</a>`)}
     ${door(3, t('landing.d3H'), t('landing.d3P'), `<a class="btn sm" href="/aanvragen" id="lndAanvraag" hidden>${icon('users')} ${t('landing.request')}</a><span class="mut" id="lndAanvraagDicht" hidden>${t('landing.d3Closed')}</span>`)}
     ${door(4, t('landing.d4H'), t('landing.d4P'), `<a class="btn sm" href="/avond">${I('cup')} ${t('landing.d4Btn')}</a>`)}
     ${door(5, t('landing.d5H'), t('landing.d5P'), `<button class="btn sm" data-login>${I('phone')} ${t('landing.barLogin')}</button>`)}
@@ -1013,6 +1013,8 @@ async function facts() {
   }
   const req = document.getElementById('lndAanvraag'), shut = document.getElementById('lndAanvraagDicht');
   if (req && shut && form) { req.hidden = !form.open; shut.hidden = !!form.open }
+  const musician = document.getElementById('lndErbij');
+  if (musician && form) musician.hidden = !form.open;
   const uitLink = document.getElementById('lndUit');
   if (uitLink && uit && uit.on === false) uitLink.hidden = true;
   const evs: UitEvent[] = uit?.on ? uit.events ?? [] : [];

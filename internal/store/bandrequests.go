@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -53,7 +54,14 @@ func GroupRequestCode(c string) string {
 }
 
 // BandRequest is what the public form sends.
+type MusicianDetails struct {
+	Region      string   `json:"region,omitempty"`
+	Instruments []string `json:"instruments,omitempty"`
+}
+
 type BandRequest struct {
+	MusicianDetails
+	Known   string `json:"known,omitempty"`
 	Name    string `json:"name"`
 	Band    string `json:"band"`
 	Note    string `json:"note"`
@@ -80,8 +88,9 @@ func (s *Store) AddBandRequest(ctx context.Context, q BandRequest) (string, erro
 		if open >= maxOpenQueue || hour >= maxPerHour {
 			return ErrQueueFull
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO band_requests(status_hash, name, band_name, note, contact, client, created_at, expires_at, age16_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-			HashToken("status:"+code), q.Name, q.Band, q.Note, q.Contact, q.Client, s.clock(), s.clock()+RequestTTL, s.clock())
+		inst, _ := json.Marshal(q.Instruments)
+		_, err := tx.ExecContext(ctx, `INSERT INTO band_requests(status_hash, name, band_name, note, contact, client, created_at, expires_at, age16_at, region, instruments_json, known) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+			HashToken("status:"+code), q.Name, q.Band, q.Note, q.Contact, q.Client, s.clock(), s.clock()+RequestTTL, s.clock(), q.Region, string(inst), q.Known)
 		return err
 	})
 	return code, err
@@ -93,6 +102,7 @@ func (s *Store) expireRequests(ctx context.Context, q queryer) {
 
 // RequestStatus is what the requester sees.
 type RequestStatus struct {
+	MusicianDetails
 	State   string `json:"state"` // open | approved | rejected | used | expired
 	Name    string `json:"name"`
 	Band    string `json:"band"`
@@ -116,15 +126,21 @@ func (s *Store) BandRequestStatus(ctx context.Context, typed string) (RequestSta
 		s.expireRequests(ctx, tx)
 		var id int64
 		var ws sql.NullInt64
-		err := tx.QueryRowContext(ctx, `SELECT id, state, name, band_name, decision_note, expires_at, created_at, workspace_id, age16_at IS NOT NULL FROM band_requests WHERE status_hash = ?`,
-			HashToken("status:"+code)).Scan(&id, &st.State, &st.Name, &st.Band, &st.Note, &st.Expires, &st.Created, &ws, &st.Age16)
+		var inst string
+		err := tx.QueryRowContext(ctx, `SELECT id, state, name, band_name, decision_note, expires_at, created_at, workspace_id, age16_at IS NOT NULL, region, instruments_json FROM band_requests WHERE status_hash = ?`,
+			HashToken("status:"+code)).Scan(&id, &st.State, &st.Name, &st.Band, &st.Note, &st.Expires, &st.Created, &ws, &st.Age16, &st.Region, &inst)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if st.State != "rejected" {
+		if st.Region != "" {
+			if err := json.Unmarshal([]byte(inst), &st.Instruments); err != nil {
+				return err
+			}
+		}
+		if st.State != "rejected" && !(st.Region != "" && st.State == "approved") {
 			st.Note = ""
 		}
 		if ws.Valid {
@@ -154,7 +170,7 @@ func (s *Store) StartRequestedBand(ctx context.Context, typed string, acct int64
 		var id int64
 		var name, band string
 		var declared sql.NullInt64
-		err := tx.QueryRowContext(ctx, `UPDATE band_requests SET state = 'used', start_hash = NULL WHERE start_hash = ? AND state = 'approved'
+		err := tx.QueryRowContext(ctx, `UPDATE band_requests SET state = 'used', start_hash = NULL WHERE start_hash = ? AND state = 'approved' AND region = ''
 			RETURNING id, name, band_name, age16_at`, HashToken("start:"+code)).Scan(&id, &name, &band, &declared)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -220,6 +236,8 @@ func (s *Store) StartRequestedBand(ctx context.Context, typed string, acct int64
 
 // QueuedRequest is a request as admins see it.
 type QueuedRequest struct {
+	MusicianDetails
+	Known       string `json:"known,omitempty"`
 	ID          int64  `json:"id"`
 	State       string `json:"state"`
 	Name        string `json:"name"`
@@ -241,7 +259,7 @@ type QueuedRequest struct {
 func (s *Store) RequestQueue(ctx context.Context) ([]QueuedRequest, error) {
 	s.expireRequests(ctx, s.DB)
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.state, r.name, r.band_name, r.note, r.contact, r.created_at, r.expires_at, r.decided_name, coalesce(r.decided_at, 0), r.decision_note,
-			(SELECT count(*) FROM band_requests x WHERE x.client = r.client AND r.client <> '' AND x.created_at > ? ), coalesce(r.workspace_id, 0)
+			(SELECT count(*) FROM band_requests x WHERE x.client = r.client AND r.client <> '' AND x.created_at > ? ), coalesce(r.workspace_id, 0), r.region,r.instruments_json,r.known
 		FROM band_requests r ORDER BY r.state <> 'open', r.id DESC LIMIT 250`, s.clock()-RequestTTL)
 	if err != nil {
 		return nil, err
@@ -250,8 +268,14 @@ func (s *Store) RequestQueue(ctx context.Context) ([]QueuedRequest, error) {
 	out := []QueuedRequest{}
 	for rows.Next() {
 		var q QueuedRequest
-		if err := rows.Scan(&q.ID, &q.State, &q.Name, &q.Band, &q.Note, &q.Contact, &q.Created, &q.Expires, &q.DecidedBy, &q.DecidedAt, &q.Decision, &q.SameClient, &q.BandID); err != nil {
+		var inst string
+		if err := rows.Scan(&q.ID, &q.State, &q.Name, &q.Band, &q.Note, &q.Contact, &q.Created, &q.Expires, &q.DecidedBy, &q.DecidedAt, &q.Decision, &q.SameClient, &q.BandID, &q.Region, &inst, &q.Known); err != nil {
 			return nil, err
+		}
+		if q.Region != "" {
+			if err := json.Unmarshal([]byte(inst), &q.Instruments); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, q)
 	}
@@ -280,6 +304,40 @@ func (s *Store) DecideRequest(ctx context.Context, a Actor, id int64, approve bo
 		if approve {
 			action = "request_approve"
 		}
+		if band == "" {
+			band = "Muzikant"
+		}
 		return s.logTx(ctx, tx, a, action, fmt.Sprintf("%s (aanvraag %d)", band, id), note)
 	})
+}
+
+// StartRequestedMusician consumes only an approved musician request. The
+// approving admin is the inviter. A failed signup leaves the code usable.
+func (s *Store) StartRequestedMusician(ctx context.Context, typed string, in MusicianSignup) (string, error) {
+	code, ok := CanonRequestCode(typed)
+	if !ok {
+		return "", ErrNotFound
+	}
+	if in.Name == "" || len(in.Instruments) == 0 || in.Region == "" {
+		return "", ErrBadChoice
+	}
+	var token string
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		s.expireRequests(ctx, tx)
+		var by int64
+		err := tx.QueryRowContext(ctx, `UPDATE band_requests SET state='used',start_hash=NULL
+ WHERE start_hash=? AND state='approved' AND region<>'' AND age16_at IS NOT NULL AND decided_by IS NOT NULL RETURNING decided_by`, HashToken("start:"+code)).Scan(&by)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		token, _, err = s.createMusician(ctx, tx, by, in)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
 }

@@ -36,7 +36,7 @@ interface ModEntry { id: number; at: number; actor: string; action: string; targ
 interface Held { ref: string; band: string; band_id: number; by: string; tier: string; created: number }
 interface Trust { probation_until?: number; frozen_until?: number; invited_by?: string[]; actions?: number; musician_invited_by?: string; invites_paused?: boolean }
 interface PlanReq { id: number; band: number; band_name: string; current_plan: string; by: string; plan: string; plan_label: string; note: string; state: string; created: number; decided_by?: string; decision_note?: string; decided_at?: number }
-interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
+interface Req { region?: string; instruments?: string[]; known?: string; id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
 interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown'; note?: string; since?: number; closes?: number }
 interface ABand { rev:number; effective:Features; overrides:Partial<Features>; recordings:number; media:number; id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean; plan_until?: number }
 interface Acct { email?:string; has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust; mediator?: boolean; deleted?: boolean; last_lid?: string[] }
@@ -676,21 +676,28 @@ async function drawRequests(body: HTMLElement) {
   const r = await adm<Req[]>('GET', '/api/admin/requests');
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  const ui=list({title:'Bandaanvragen',placeholder:'Band of aanvrager',category:'open',categories:{open:'Open',done:'Eerder',all:'Alle'}});
-  const rows=ui.local(r.j,x=>({at:x.created,category:x.state==='open'?'open':'done',terms:[x.name,x.band,x.note,x.contact]}));
-  const card = (x: Req) => `<div class="admcard" data-req="${x.id}"><h3>${esc(x.band)} <span class="small">van ${esc(x.name)}</span>${x.state !== 'open' ? ` <span class="admpill">${esc(x.state)}</span>` : ''}</h3>
+  const ui=list({title:'Aanvragen van bands en muzikanten',placeholder:'Band, muzikant, instrument of regio',category:'open',categories:{open:'Open',done:'Eerder',all:'Alle'}});
+  const rows=ui.local(r.j,x=>({at:x.created,category:x.state==='open'?'open':'done',terms:[x.name,x.band,x.note,x.contact,x.region,x.instruments?.join(' ')]}));
+  const card = (x: Req) => `<div class="admcard" data-req="${x.id}"><h3>${x.region ? `Muzikant · ${esc(x.name)}` : `${esc(x.band)} <span class="small">van ${esc(x.name)}</span>`}${x.state !== 'open' ? ` <span class="admpill">${esc(x.state)}</span>` : ''}</h3>
+    ${x.region ? `<p>${esc(x.instruments?.join(', ') || '')} · ${esc(x.region)}</p>${x.known ? `<p class="small">Kent hier al iemand · ${esc(x.known)}</p>` : ''}` : ''}
     <p>${esc(x.note)}</p>${x.contact ? `<p class="small">Contact: ${esc(x.contact)}</p>` : ''}
     <p class="small">Verstuurd ${day(x.created)} · ${x.same_client > 1 ? `<b>${x.same_client} aanvragen vanaf hetzelfde netwerk</b> (30 dagen)` : 'de enige vanaf dit netwerk'}${x.state === 'open' ? ` · vervalt ${day(x.expires)}` : ''}</p>
     ${x.decided_by ? `<p class="small">${esc(x.decided_by)}, ${day(x.decided_at)}${x.decision_note ? ': “' + esc(x.decision_note) + '”' : ''}</p>` : ''}
-    ${x.state === 'open' ? `<div class="admrow"><button class="pri sm" data-approve="${x.id}">${icon('check')} Goedkeuren</button><button class="sm" data-reject="${x.id}">Afwijzen…</button></div>` : ''}</div>`;
-  body.innerHTML=`${ui.controls(rows)}<p class="small">Na goedkeuring ziet de aanvrager een startcode op de eigen pagina. Daarmee maakt die de band en wordt het eerste lid. Bij afwijzing kun je een bericht meesturen.</p>
+    ${x.state === 'open' ? `<div class="admrow"><button class="pri sm" data-approve="${x.id}"${x.region ? ' data-musician' : ''}>${icon('check')} ${x.region ? 'Toelaten…' : 'Goedkeuren'}</button><button class="sm" data-reject="${x.id}">Afwijzen…</button></div>` : ''}</div>`;
+  body.innerHTML=`${ui.controls(rows)}<p class="small">De aanvrager ziet je besluit via een privélink of code. Een muzikant krijgt een eigen account zonder band. Jij staat dan als uitnodiger vermeld.</p>
     <div class="admgrid" id="admReqs">${rows.items.map(card).join('')}</div>${ui.paging(rows)}`;
   ui.bind(body);
   body.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-approve],[data-reject]');
     if (!t) return;
+    if (t.hasAttribute('data-musician')) {
+      const note = await modal({ title: 'Muzikant toelaten', icon: 'check', ok: 'Toelaten', field: { label: 'Bericht voor de aanvrager (optioneel)', optional: true }, note: 'De aanvrager leest je bericht via de privélink.' });
+      if (note === null) return;
+      if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true, note: note === true ? '' : note }), 'Toegelaten.')) reload();
+      return;
+    }
     if (t.dataset.approve) { if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true }), 'Goedgekeurd.')) reload(); return }
-    const note = await modal({ title: 'Aanvraag afwijzen', icon: 'x', ok: 'Afwijzen', field: { label: 'Bericht voor de aanvrager (mag leeg: typ een streepje)' }, note: 'Dit bericht ziet alleen de aanvrager, op zijn eigen pagina.' });
+    const note = await modal({ title: 'Aanvraag afwijzen', icon: 'x', ok: 'Afwijzen', field: { label: 'Bericht voor de aanvrager (optioneel)', optional: true }, note: 'Dit bericht ziet alleen de aanvrager, op zijn eigen pagina.' });
     if (note === null) return;
     if (saved(await adm('POST', `/api/admin/requests/${t.dataset.reject}`, { approve: false, note: note === '-' || note === true ? '' : note }), 'Afgewezen.')) reload();
   };

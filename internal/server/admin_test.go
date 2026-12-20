@@ -747,3 +747,61 @@ func TestPlanStorageCoversMedia(t *testing.T) {
 	e = nil
 	want(t, a.do("POST", "/api/recordings", map[string]any{"name": "Meer", "day": "2026-12-12", "part": "avond", "size": 5000, "type": "audio/mpeg"}, &e), 507)
 }
+
+func TestMusicianRequestFlow(t *testing.T) {
+	opt, skip := skipClock()
+	ts, st := setupWith(t, opt)
+	ctx := context.Background()
+	st.SetNumber(ctx, store.CLI, "pow_bits", 8)
+	ws, _ := st.CreateWorkspace(ctx, "Beheer")
+	adm := joined(t, ts, st, ws, "Admin")
+	makeAdmin(t, st, adm)
+	pub := newClient(t, ts.URL)
+	const path = "/api/band-requests"
+	request := func(note string, status int) string {
+		f := getForm(t, pub)
+		skip(5 * time.Second)
+		body := map[string]any{"challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "name": "Robin", "musician": true, "instruments": []string{"gitaar", "zang"}, "region": "utrecht", "known": "Iris", "note": note, "age16": true}
+		var reply map[string]any
+		want(t, pub.do("POST", path, body, &reply), status)
+		code, _ := reply["code"].(string)
+		return code
+	}
+	request("Te kort", 400)
+	code := request("Ik zoek een groep in de buurt om samen muziek te maken.", 201)
+	var q []store.QueuedRequest
+	want(t, adm.do("GET", "/api/admin/requests", nil, &q), 200)
+	if len(q) != 1 || q[0].Known != "Iris" || q[0].Region != "utrecht" || len(q[0].Instruments) != 2 || q[0].Band != "" {
+		t.Fatal(q)
+	}
+	counts, err := st.AdminCounts(ctx)
+	if err != nil || counts.Musicians != 1 || counts.Requests != 1 {
+		t.Fatal(counts, err)
+	}
+	var status map[string]any
+	want(t, pub.do("POST", path+"/status", map[string]string{"code": code}, &status), 200)
+	if status["known"] != nil || status["start"] != nil || status["note"] != nil {
+		t.Fatal(status)
+	}
+	want(t, adm.do("POST", "/api/admin/requests/"+itoa(q[0].ID), map[string]any{"approve": true, "note": "Welkom"}, nil), 204)
+	want(t, pub.do("POST", path+"/status", map[string]string{"code": code}, &status), 200)
+	if status["note"] != "Welkom" || status["region"] != "utrecht" {
+		t.Fatal(status)
+	}
+	body := map[string]any{"code": status["start"], "name": "Rob", "instruments": []string{"zang"}, "region": "utrecht"}
+	want(t, pub.do("POST", path+"/start", body, nil), 404)
+	body["musician"] = true
+	want(t, adm.do("POST", path+"/start", body, nil), 409)
+	var me struct{ Tier string }
+	want(t, pub.do("POST", path+"/start", body, &me), 200)
+	if me.Tier != "geen" {
+		t.Fatal(me)
+	}
+	var n int
+	err = st.DB.QueryRow(`SELECT count(*) FROM accounts a JOIN musician_cards c ON c.account_id=a.id JOIN band_requests r ON a.invited_by=r.decided_by
+ WHERE c.name='Rob' AND c.shown=0 AND c.region='utrecht' AND c.instruments_json='["zang"]' AND a.probation_off IS NULL AND r.state='used' AND NOT EXISTS (SELECT 1 FROM members WHERE account_id=a.id)`).Scan(&n)
+	if err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	want(t, newClient(t, ts.URL).do("POST", path+"/start", body, nil), 404)
+}

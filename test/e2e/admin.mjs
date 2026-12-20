@@ -333,6 +333,38 @@ try {
   check(me?.name === 'Lotte' && me?.tier === 'lid' && me?.workspace?.name === 'De Nieuwe', 'start code: Lotte is the first lid of De Nieuwe', me);
   check(await P.ev(`return localStorage.getItem('akkoord.aanvraag')`) === null, 'start code: the stored code is gone');
 
+  // A musician applies from the public page and returns on a different device.
+  const guest = await page();
+  await guest.size(390, 844);
+  await guest.go('/');
+  await guest.click('#lndInvite');
+  check(await guest.until(`return !!document.querySelector('#loginCard #loginMusician')`), 'a musician can ask to join from sign-in');
+  await guest.click('#loginMusician');
+  check(await guest.until(`return !!document.querySelector('#aqInst select option[value=basgitaar]')`), 'the form uses the instrument list');
+  await guest.type('#aqName', 'Robin');
+  await guest.click('#aqAdd');
+  await guest.ev(`const picks=document.querySelectorAll('#aqInst select');picks[0].value='basgitaar';picks[1].value='zang';document.getElementById('aqRegion').value='utrecht';document.getElementById('aqAge').click()`);
+  await guest.type('#aqNote', 'Ik speel bas en zoek een groep in de buurt om mee te oefenen.');
+  await guest.type('#aqKnown', 'Evi');
+  await guest.click('#aqSend');
+  const link = await guest.until(`return document.getElementById('aqLink')?.href`, 12000);
+  check(!!link && link.includes('?muzikant=1#status='), 'private status link keeps the code in its fragment');
+  await A.go('/beheer');
+  check(await A.until(`return document.querySelector('[data-attn=musicians]')?.textContent.includes('Aanvragen van muzikanten')`), 'overview separates musician requests');
+  await A.click('[data-attn=musicians]');
+  check(await A.until(`const c=document.querySelector('#admReqs [data-musician]')?.closest('[data-req]');return ['Robin','basgitaar','zang','utrecht','Evi'].every(v=>c?.textContent.includes(v))`), 'admin sees both instruments and private context');
+  await A.click('#admReqs [data-musician]');
+  await A.type('dialog[open] input', 'Veel speelplezier');
+  await A.click('dialog[open] button[value=ok]');
+  check(await A.until(`return !document.querySelector('#admReqs [data-musician]')`), 'admin admits the musician');
+  const returning = await page();
+  await returning.go(new URL(link).pathname + new URL(link).search + new URL(link).hash);
+  check(await returning.until(`return !location.hash&&document.querySelector('#aqWelcome')&&document.querySelector('#aqStartName').value==='Robin'&&document.querySelector('#aqWrap').textContent.includes('Veel speelplezier')&&document.querySelectorAll('#aqInst select').length===2`), 'status on another device opens the prefilled welcome form');
+  await returning.click('#aqCreate');
+  check(await returning.until(`return location.pathname.endsWith('/vandaag')&&(await (await fetch('/api/me')).json()).tier==='geen'`, 12000), 'approved musician lands on Vandaag without a band');
+  await guest.closeTab();
+  await returning.closeTab();
+
   // ---- allowlist mode: a band not on the list cannot invite ----
   await A.send('Page.bringToFront');
   await A.go('/beheer');
@@ -630,7 +662,11 @@ try {
     mkdirSync(process.env.E2E_SHOTS,{recursive:true});
     // The test administrator has received the grant notices exercised
     // above. Acknowledge them through the UI before capturing the pages.
-    await A.ev(`document.querySelector('#secAlerts [data-all], #secAlerts [data-seen]')?.click()`);
+    await A.ev(`for(let i=0;i<10;i++){
+      const b=document.querySelector('#secAlerts [data-all]')||document.querySelector('#secAlerts [data-seen]:not([data-go]):not([data-second-way])');
+      if(!b)break;
+      b.click();
+    }`);
     check(await A.until(`return !document.querySelector('#secAlerts [data-alert]')`),'grant notices clear before reviewing the dashboard');
     for(const [name,query,selector] of [
       ['overzicht','overzicht','#admNotice'],['bands','bands&plan=proef','#admBands a'],

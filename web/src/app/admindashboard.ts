@@ -6,7 +6,7 @@ import { netCheck, netCheckStyle } from './netcheckview.ts';
 import { summaryText, type Overview as MachinesOverview } from './machinesview.ts';
 
 export interface Attention {
-  open_requests:number; open_reports:number; open_problems:number; held_invites:number; open_plan_requests?:number;
+  open_requests:number; open_musicians?:number; open_reports:number; open_problems:number; held_invites:number; open_plan_requests?:number;
   attention: { failed_jobs:number; offline_machines?:{id:string;name:string;since?:number}[]; stale_backup:boolean; no_backup?:boolean; disks?:string[] };
 }
 interface Check {
@@ -24,7 +24,8 @@ function tasks(o: Attention):Task[] {
   const a = o.attention;
   const disks:Record<string,string> = {db:'Database',recordings:'Opnames',media:'Foto’s en video’s'};
   const list:Task[] = [
-    {n:o.open_requests,title:'Bandaanvragen',url:path('mensen',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'requests'},
+    {n:o.open_musicians||0,title:'Aanvragen van muzikanten',url:path('mensen',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'musicians'},
+    {n:o.open_requests-(o.open_musicians||0),title:'Bandaanvragen',url:path('mensen',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'requests'},
     {n:o.open_plan_requests||0,title:'Planaanvragen',url:path('plannen',{focus:'admPlanReqs'}),key:'plans'},
     {n:o.held_invites,title:'Uitnodigingen controleren',url:path('mensen',{view:'uitnodigingen'}),key:'held'},
     {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open',focus:'admReports'}),key:'reports'},

@@ -912,6 +912,7 @@ const OPS_DISK: Record<string, string> = { db: 'de database', recordings: 'de op
 NOTICE_TEXT['scene-server'] = n => {
   const c = n.count ?? 1;
   switch (n.what) {
+    case 'musicians': return `<b>Beheer</b>: ${c === 1 ? '1 aanvraag van een muzikant wacht' : `${c} aanvragen van muzikanten wachten`} op je besluit`;
     case 'requests': return `<b>Beheer</b>: ${c === 1 ? '1 bandaanvraag wacht' : `${c} bandaanvragen wachten`} op je besluit`;
     case 'reports': return `<b>Beheer</b>: ${c === 1 ? '1 melding wacht' : `${c} meldingen wachten`} op beoordeling`;
     case 'backup_none': return '<b>Beheer</b>: er is geen back-up ingesteld';
