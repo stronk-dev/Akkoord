@@ -316,26 +316,36 @@ func (s *Store) JoinMusician(ctx context.Context, token string, in MusicianSignu
 		if err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO accounts(age16_at, let_in_at, invited_by, created_at) VALUES (?, ?, ?, ?)`, now, now, by, now)
+		tok, acct, err = s.createMusician(ctx, tx, by, in)
 		if err != nil {
 			return err
 		}
-		acct, _ = res.LastInsertId()
 		if err := affected(tx.ExecContext(ctx, `UPDATE account_invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL`, now, acct, id)); err != nil {
 			return ErrNotFound
 		}
-		inst, _ := json.Marshal(in.Instruments)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO musician_cards(account_id, shown, name, instruments_json, region, updated_at) VALUES (?, 0, ?, ?, ?, ?)`,
-			acct, in.Name, string(inst), in.Region, nowMS()); err != nil {
-			return err
-		}
-		tok, err = newSession(ctx, tx, acct, 0, true)
-		return err
+		return nil
 	})
 	if err != nil {
 		return "", 0, err
 	}
 	return tok, acct, nil
+}
+
+// Both routes create a private musician card, with no membership.
+func (s *Store) createMusician(ctx context.Context, tx *sql.Tx, by int64, in MusicianSignup) (string, int64, error) {
+	now := s.clock()
+	res, err := tx.ExecContext(ctx, `INSERT INTO accounts(age16_at, let_in_at, invited_by, created_at) VALUES (?, ?, ?, ?)`, now, now, by, now)
+	if err != nil {
+		return "", 0, err
+	}
+	acct, _ := res.LastInsertId()
+	inst, _ := json.Marshal(in.Instruments)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO musician_cards(account_id, shown, name, instruments_json, region, updated_at) VALUES (?, 0, ?, ?, ?, ?)`,
+		acct, in.Name, string(inst), in.Region, nowMS()); err != nil {
+		return "", 0, err
+	}
+	tok, err := newSession(ctx, tx, acct, 0, true)
+	return tok, acct, err
 }
 
 // PauseInviterOf: account acct got a moderation action, so the account that

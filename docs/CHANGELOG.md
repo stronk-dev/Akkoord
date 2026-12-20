@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0146 extends the admin request queue to musicians without a band. The same abuse controls apply. The private status link opens the existing musician welcome flow after approval.
+
 ## v2026.12.20.2 (2026-12-20)
 
 - README gallery: `test/e2e/gallery.mjs` takes in a view the screenshot script gained since the last release (here *geweest*, from K27) when its whole set came back, instead of refusing the full gallery as unexpected; an incomplete set is still refused. README images refreshed.

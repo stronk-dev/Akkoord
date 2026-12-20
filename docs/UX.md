@@ -118,7 +118,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 | 8. Bijhouden | Name and logo, plan and storage, the band export. | Band → Instellingen (*Plan en gebruik*) |
 | 9. Wisselen en stoppen | Overdracht and oud-lid, In memoriam, resting and waking, ending the band. | Ik → Instellingen → *Ingrijpend*; Band → Leden (the row); Band → Instellingen → *Ingrijpend*; `/afscheid` |
 
-**Measured by.** `nob-request`, `vis-bandrequest`, `leider-invite`,
+**Measured by.** `nob-request`, `vis-bandrequest`, `anon-request`, `leider-invite`,
 `leider-requests`, `leider-links`, `leider-tier`, `leider-band-lineup`, `leider-remove`,
 `lid-members`, `lid-roles`, `leider-leerlijst`, `inv-until`,
 `leider-until`, `lid-next`, `lid-answer`, `lid-day-who`, `lid-which`, `inv-answer`,
@@ -288,7 +288,7 @@ plein moderator for escalation (2.17), providers (2.22).
 | 5. Iedereen iets zeggen | A broadcast notice, policy pages. | Beheer → Publiek |
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
 
-**Measured by.** `adm-attention`, `adm-requests`, `adm-recover`, `adm-plan`, `adm-health`,
+**Measured by.** `adm-attention`, `adm-requests`, `adm-request`, `adm-recover`, `adm-plan`, `adm-health`,
 `adm-backup`, `adm-machines`, `adm-storage`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
 `adm-mediator`, `lid-report`; the operator's moments (K06): `adm-call-request`, `adm-call-report`,
 `adm-call-backup`, `adm-call-disk`, `adm-call-machine`. Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
@@ -841,7 +841,7 @@ and also browsable on its own.
   what you will not find, and looking around without an account: Uitagenda,
   Grepen); *Erbij komen* (why only through someone, six doors: your band's
   link, a musician invite with *Hoe werkt dat?* opening its explanation under
-  Vragen, *Band aanvragen*, *Avond aanvragen*, signing in on a new device,
+  Vragen and *Erbij vragen* for a musician without an invite, *Band aanvragen*, *Avond aanvragen*, signing in on a new device,
   your own server; 16+ and the first 14 days); *Onze afspraken* (the scat
   demo: grey bars where the band's text is, made-up syllables outside, plus
   eight promises and links to `/afspraken` and `/privacy`); *Zelf draaien*

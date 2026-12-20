@@ -875,6 +875,10 @@ export const JOURNEYS = c => {
     // K54: the last resort when someone has no way in at all: a return code, 72 hours, stoppable only with a credential.
     J('adm-recover', 'admin', 'rare', 'desk', 'Someone has no way in at all: give a return code', { moment: 'desk', home: 'Beheer → Mensen → the account → Terugzetcode…', act: true,
       steps: [tap('#admBtn'), ...admTab('mensen')], goal: '#admAccts [data-recover]' }),
+    J('adm-request', 'admin', 'weekly', 'desk', 'Decide on a musician request', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Beheer → Overzicht → Aanvragen van muzikanten', act: true,
+      steps: [tap('#admBtn'), tap('#admAttention [data-attn=musicians]')], goal: '#admReqs [data-musician][data-approve]' }),
     J('adm-requests', 'admin', 'monthly', 'desk', 'Approve a band request', { moment: 'desk', home: 'Beheer → Mensen → Bandaanvragen',
       steps: [tap('#admBtn'), tap('#admAttention [data-attn=requests]')], alts: [[tap('#admBtn'), ...admTab('mensen'), tap('[data-view=aanvragen]')]],
       goal: '#admReqs [data-req] [data-approve]' }),
@@ -973,6 +977,10 @@ export const JOURNEYS = c => {
     // The landing (J63): a visitor finds how to get in with one tap on "Hoe kom ik erbij?" in the hero.
     J('vis-getin', 'bezoeker', 'once', 'phone', 'How do I get in? (the landing)', { moment: 'glance', home: '/ → Hoe kom ik erbij? → Erbij komen',
       steps: [tap('#lndHow')], goal: '#lnd-door-1' }),
+    J('anon-request', 'bezoeker', 'once', 'phone', 'Ask to join as a musician without an invite', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Erbij komen → Erbij vragen', steps: [tap('#lndHow'), tap('#lndErbij')], goal: '#aqInst select',
+      trigger: { kind: 'public agenda', path: '/uitagenda', steps: [tap('a[href="/aanvragen?muzikant=1"]')] } }),
     J('vis-bandrequest', 'bezoeker', 'rare', 'desk', 'Request a band on this server', { moment: 'desk', home: '/ → Hoe kom ik erbij? → Band aanvragen', act: true,
       steps: [tap('#lndHow')], goal: '#lndAanvraag' }),
     J('vis-share', 'bezoeker', 'rare', 'phone', 'Open a shared song link', { moment: 'glance', home: '/s/{token} (scat)',

@@ -147,6 +147,9 @@ func coarse(ip netip.Addr) string {
 
 func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Musician bool `json:"musician"`
+		store.MusicianDetails
+		Known     string `json:"known"`
 		Challenge string `json:"challenge"`
 		Nonce     string `json:"nonce"`
 		Name      string `json:"name"`
@@ -182,7 +185,22 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	q := store.BandRequest{Name: cleanName(req.Name, 1000), Band: cleanName(req.Band, 1000), Contact: cleanName(req.Contact, 1000), Age16: req.Age16, Client: coarse(ip)}
 	q.Note, _ = cleanText(req.Note, 10000)
-	if q.Name == "" || q.Band == "" || strings.TrimSpace(q.Note) == "" {
+	if req.Musician {
+		q.Band = ""
+		q.Known = cleanName(req.Known, 120)
+		q.Region = req.Region
+		q.Instruments = cleanList(req.Instruments, 8, 30)
+		q.Note = strings.TrimSpace(q.Note)
+		if s.signedInAccount(r) != 0 {
+			writeErr(w, http.StatusConflict, "already signed in")
+			return
+		}
+		if regionName(q.Region) == "" || len(q.Instruments) == 0 || utf8.RuneCountInString(q.Note) < 40 {
+			writeErr(w, http.StatusBadRequest, "instrument, region and introduction required")
+			return
+		}
+	}
+	if q.Name == "" || (!req.Musician && q.Band == "") || strings.TrimSpace(q.Note) == "" {
 		writeErr(w, http.StatusBadRequest, "name, band and note required")
 		return
 	}
@@ -266,14 +284,37 @@ func (s *server) bandRequestStatus(w http.ResponseWriter, r *http.Request) {
 // request made before the declaration was asked (U12).
 func (s *server) startRequestedBand(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Code  string `json:"code"`
-		Age16 bool   `json:"age16"`
+		Code     string `json:"code"`
+		Musician bool   `json:"musician"`
+		Name     string `json:"name"`
+		store.MusicianDetails
+		Age16 bool `json:"age16"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
 	acct := s.signedInAccount(r)
-	tok, m, err := s.st.StartRequestedBand(r.Context(), req.Code, acct, req.Age16)
+	var tok string
+	var m store.Member
+	var err error
+	if req.Musician {
+		if acct != 0 {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "already signed in", "has_account": true})
+			return
+		}
+		if on, msg := s.st.Paused(r.Context(), store.PauseJoin); on {
+			writeJSON(w, http.StatusLocked, map[string]any{"error": "paused by the server admin", "paused": store.PauseJoin, "message": msg})
+			return
+		}
+		in := store.MusicianSignup{Name: cleanName(req.Name, 40), Region: req.Region, Instruments: cleanList(req.Instruments, 8, 30)}
+		if regionName(in.Region) == "" || in.Name == "" || len(in.Instruments) == 0 {
+			writeErr(w, http.StatusBadRequest, "name, instrument and region required")
+			return
+		}
+		tok, err = s.st.StartRequestedMusician(r.Context(), req.Code, in)
+	} else {
+		tok, m, err = s.st.StartRequestedBand(r.Context(), req.Code, acct, req.Age16)
+	}
 	if errors.Is(err, store.ErrAge16) {
 		age16Err(w)
 		return
