@@ -951,6 +951,8 @@ textarea#src:focus-visible{outline:none}
   .plnav{flex-wrap:nowrap;gap:4px}.plnav h2{font-size:18px;white-space:nowrap}.plnav button{padding:0 9px}.plroles .chips button{min-height:28px;padding:0 7px;font-size:13px}#plRoleAdd input{width:110px}}
 
 @media (max-width:700px){
+  #vPlan .plhead{gap:4px;margin-bottom:4px}
+  #vPlan>.plwrap{padding-top:6px}
   .plpart,.plform,.plev{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
   .plpart .plmine,.plday>.row .plmine{display:grid;grid-template-columns:1fr 1.5fr 1.25fr 36px;min-width:0;gap:2px}
   .plday>.row .plmine{flex:1 1 270px}
@@ -1595,6 +1597,8 @@ dialog.pdfsplit:not([open]){display:none}
   .objchip.stat .ic:first-child{color:var(--sti)}
 }
 @media(max-width:360px){
+  #vSongs .song:has(>.objhead) .sbar{gap:2px;padding-inline:4px}
+  #vSongs .song:has(>.objhead) .sbar #sStage{flex-basis:60px;padding-inline:2px;font-size:15px}
   #sState .k,#edFollow .ic,#edAlign .ic{display:none}
   .edtools button{padding-inline:7px}
 }
