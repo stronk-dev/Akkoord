@@ -1,12 +1,23 @@
 [
   {
-    "id": "2026-12-20-momenten-avondstrook",
+    "id": "2026-12-20-geweest-avondstrook",
     "date": "2026-12-20",
-    "title": "Elke avond als strook, en Sessies zit nu in Opnames",
+    "title": "Geweest in de Agenda, elke avond als strook",
     "items": [
-      "Opnames → Momenten toont elke voorbije avond per maand, ook een avond zonder opname. Tik op een avond en je ziet hem als strook: de nummers als blokken, het praten gearceerd. Tik op een blok om dat nummer te horen.",
-      "Twee opnames van één avond, zoals een telefoon en de mengtafel, staan als twee sporen onder elkaar. Op de telefoon loopt de strook van boven naar beneden.",
-      "Afronden staat op één plek: onder de avond, met wat er gespeeld is en de kosten erbij. De pagina Sessies is weg; oude links komen bij Momenten uit."
+      "Agenda → Geweest toont elke voorbije repetitie, optreden en jam per maand, ook zonder opname, met wat er gespeeld is, de kosten, opnames en foto’s. Zoeken en filters werken daar; Avond vastleggen staat erboven.",
+      "Tik op een avond en je komt op zijn afspraak, bij Erna. Met een opname zie je hem als strook: de nummers als blokken, het praten gearceerd. Tik op een blok om dat nummer te horen.",
+      "Een studiodag is nu een afspraak, naast repetitie en optreden: plan wie er komt, de kosten en een invaller. Erna staan de mixen en stems van die dag bij elkaar.",
+      "Geen opname? Zet Gespeeld met één tik op Zoals de setlijst en haal weg wat jullie oversloegen.",
+      "Afronden staat op één plek: onder de avond, met wat er gespeeld is en de kosten erbij. Opnames is nu per liedje; de pagina Sessies is weg en oude links komen bij Geweest uit."
+    ]
+  },
+  {
+    "id": "2026-12-20-bevestigen-klopt-nog",
+    "date": "2026-12-20",
+    "title": "Bevestigen en Klopt nog in beeld",
+    "items": [
+      "In Komend staat bij een voorstel of optie meteen Bevestigen; een bevestigde datum zegt door wie. In Maand staat Nog te bevestigen onder de maand.",
+      "Bovenaan Komend staat altijd Alles klopt nog, en bij elk antwoord Klopt nog: zo blijft je antwoord van weken geleden gewoon meetellen."
     ]
   },
   {

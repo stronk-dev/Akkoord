@@ -139,10 +139,10 @@ try {
   check(await B.until(`return !document.querySelector('dialog.mlb')?.open`), 'Esc closes the lightbox');
 
   // ----- the cover in the library, the aanhang switch -----
-  await B.go('/opnames?tab=momenten');
-  check(await B.until(`const c=document.querySelector('#rList .rl-sh[data-key="${NIGHT}"] .mchip-c img');return c&&${mre(solo.id, 't')}.test(c.src)`, 8000), 'library row: the session shows its cover thumbnail (the first landscape photo)',
-    await B.ev(`return document.querySelector('#rList .rl-sh')?.outerHTML.slice(0,600)`));
-  check(await B.ev(`return document.querySelector('#rList .rl-sh[data-key="${NIGHT}"] .mchip-c').textContent.trim()==='${nFiles - 1}'`), 'library row: and its count');
+  // K27 (20 Dec): the evenings are in Agenda → Geweest; the night's row says what was captured, its photos included.
+  await B.go('/agenda/geweest');
+  check(await B.until(`const r=[...document.querySelectorAll('#snPast a.snLine')].find(a=>a.getAttribute('href').includes('${NIGHT}'));return !!r&&/\\d+ (foto|video)/.test(r.textContent)`, 8000), 'Geweest row: the night says its photos',
+    await B.ev(`return document.querySelector('#snPast')?.textContent.slice(0,600)`));
   await A.go(`/opnames/album/${NIGHT}`);
   check(await A.until(`return ${bare}==='/opnames/album/${NIGHT}'&&document.querySelectorAll('#rMain .malb .mgrid .mtile').length>=${nFiles - 1}`), 'the album page of the night');
   await A.ev(`const i=document.querySelector('#rMain .maanh input');i.checked=true;i.dispatchEvent(new Event('change',{bubbles:true}))`);

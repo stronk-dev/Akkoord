@@ -148,7 +148,7 @@ func TestKiezenTwinsAfterRepair(t *testing.T) {
  PRAGMA user_version = 133`, ws, anna, bas); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, st.DB); err != nil {
+	if err := db.MigrateTo(ctx, st.DB, 134); err != nil {
 		t.Fatal(err)
 	}
 	var ts2 []store.Thread

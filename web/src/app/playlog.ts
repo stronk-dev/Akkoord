@@ -4,7 +4,7 @@
 
 import { parseSong, parseClock } from '../song/parse.ts';
 
-export type Kind = 'optreden' | 'repetitie';
+export type Kind = 'optreden' | 'repetitie' | 'studio';
 export interface PerformanceDetail {
   note?: string;
   energy?: 'rustig' | 'stevig' | 'voluit';

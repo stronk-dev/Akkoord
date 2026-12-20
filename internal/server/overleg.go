@@ -175,8 +175,8 @@ func (s *server) putAgenda(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	if ev.Kind != "repetitie" {
-		writeErr(w, http.StatusBadRequest, "only a rehearsal has an agenda")
+	if ev.Kind != "repetitie" && ev.Kind != "studio" {
+		writeErr(w, http.StatusBadRequest, "only a rehearsal or a studio day has an agenda")
 		return
 	}
 	body, _ := json.Marshal(req.agendaBody)

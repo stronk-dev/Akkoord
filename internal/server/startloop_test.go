@@ -289,3 +289,18 @@ func TestStartLoopRoutes(t *testing.T) {
 		t.Fatalf("the ghost line is quiet: %d", u)
 	}
 }
+
+// A band that never records: Terugluisteren opens its last evening and Geweest, never "Nog geen opnames" (K27).
+func TestLoopTerugWithoutRecordings(t *testing.T) {
+	f := bram()
+	f.Unread, f.Latest, f.LastTake, f.TakeOfMine = 0, nil, nil, nil
+	f.LastNight = &store.LastEvening{ID: 42, Day: "2026-12-17", Kind: "repetitie"}
+	tr := buildLoop(f).Steps[5]
+	if tr.Href != "/afspraak/42?fase=erna" || !strings.HasPrefix(tr.Hint, "Vorige keer: de repetitie van ") || len(tr.Songs) != 1 || tr.Songs[0].Href != "/agenda/geweest" {
+		t.Fatalf("Terugluisteren without recordings: %+v", tr)
+	}
+	f.LastNight = nil
+	if tr := buildLoop(f).Steps[5]; tr.Hint != "Nog geen opnames" || tr.Href != "/opnames" {
+		t.Fatalf("no evenings yet: %+v", tr)
+	}
+}

@@ -31,16 +31,12 @@ try {
     const {id} = await api(a, '/api/planner/events', {day, part:'avond', kind:'repetitie', state:'bevestigd',
       start:'19:30', place, setlist, note:'Begin met het nieuwe refrein.'});
     const path = '/opnames/sessie/n'+day+'_avond_'+id;
+    // K27 (20 Dec): the night page is only "Alle opnames van de avond"; an old link to its plan opens the date page.
     await a.go(path+'?deel=plan');
-    check(await a.until(`return !!document.querySelector('#rnSession #vReh .rAgendaHead')&&
-      !!document.querySelector('#rnSession [data-discuss]')&&
-      !!document.querySelector('#rnSession a[href="/setlijsten/${setlist}?event=${id}"]')&&
-      rnSession.textContent.includes('Studio Noord')`), 'same session has plan, set, agenda and discussion at '+width);
-    await shot(a, width, 'plan', '#rNight');
-
-    // K27 step 2: Afronden is one list, on the evening's page (Erna); the night page links it as De avond.
-    check(await a.ev(`return !document.querySelector('#rnSession #rnCheck')&&!document.querySelector('#rnSession a[href*="deel=gespeeld"]')`), 'the session plan has no Afronden of its own at '+width);
-    await a.click(`#rnSession a[href$="/afspraak/${id}?fase=erna"]`);
+    check(await a.until(`return location.pathname.endsWith('/afspraak/${id}')&&!!document.querySelector('#vAfspraak.active [data-b=agenda] .rAgendaHead')&&
+      document.querySelector('#vAfspraak .afhead')?.textContent.includes('Studio Noord')`), 'an old plan link opens the date page with its agenda at '+width);
+    await shot(a, width, 'plan', '#vAfspraak');
+    await a.go(`/afspraak/${id}?fase=erna`);
     const AF = '#vAfspraak [data-b=afronden]';
     check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&!/foto/i.test(c.textContent)&&/Gespeeld nog niet ingevuld/.test(c.textContent)`), 'De avond: Afronden says what is left, photos are not asked, at '+width);
     check(await a.until(`return !!document.querySelector('${AF} [data-wbw="${id}"] [data-w=new]')&&!!document.querySelector('${AF} [data-a=played][data-id="${id}"]')`), 'one Afronden: the checklist, costs and log together');
@@ -68,7 +64,7 @@ try {
       'the checklist follows: Gespeeld done, costs still open, at '+width, await a.ev(`return document.getElementById('rnCheck')?.textContent`));
     await shot(a, width, 'checklist', `${AF} #rnCheck`);
     await a.go('/ik/wiebetaaldwat');
-    const back=`#wbwList a[href="/repetitie/${id}?deel=kosten"]`;
+    const back=`#wbwList a[href$="/afspraak/${id}?fase=erna#afronden"]`;
     check(await a.until(`return !!document.querySelector('${back}')`),'own expense links to the evening costs');
     await a.click(back);
     check(await a.until(`return location.pathname.endsWith('/afspraak/${id}')&&!!document.querySelector('${AF} .wbwx')`),'expense reopens its evening, on Afronden');
@@ -143,13 +139,11 @@ try {
   const peaks=JSON.stringify(Array.from({length:400},(_,i)=>i%2?Math.round(30+60*Math.abs(Math.sin(i/9))):-Math.round(30+60*Math.abs(Math.sin(i/9)))));
   seed(`INSERT INTO recordings(workspace_id,day,part,uploaded_by,name,size,received,state,visibility,duration,peaks_json,chapters_json)
     SELECT workspace_id,'${rehearsal}','middag',id,'Bandronde',64,64,'published','band',60,'${peaks}','[{"id":"t","title":"Zomerregen","start":0,"end":60}]' FROM members WHERE id=${me.id}`);
-  // Momenten: the rehearsal is one night (with its recording), no thin row of its own.
-  await a.go('/opnames?tab=momenten');
-  check(await a.until(`return !!document.querySelector('#rList .rl-s')&&![...document.querySelectorAll('#rList .rl-thin')].some(r=>r.dataset.thin.startsWith('n${rehearsal}_'))`),'a rehearsal with matching audio is a night in Momenten, not a thin row');
-  await a.go('/opnames/sessie/'+target+'?deel=plan');
-  await a.until("return !!document.querySelector('#rnSession [data-discuss]')");
-  await a.click('#rnSession a[href$="?deel=opnames"]');
-  check(await a.until(`return rnRec.textContent.includes('Bandronde')&&!!document.querySelector('#rnSession a[href*="${target}?deel=plan"]')&&!document.querySelector('[data-link-night]')`),'appointment reaches separately uploaded audio and retains the plan');
+  // Geweest (K27, 20 Dec): the rehearsal is one row with its recording, no Losse opname row of its own.
+  await a.go('/agenda/geweest');
+  check(await a.until(`const rs=[...document.querySelectorAll('#snPast a.snLine')];return rs.some(r=>r.getAttribute('href').endsWith('/afspraak/${plan.id}?fase=erna')&&/opname/.test(r.textContent))&&!rs.some(r=>r.getAttribute('href').includes('${raw}'))`),'a rehearsal with matching audio is one evening in Geweest, not a loose row');
+  await a.go('/opnames/sessie/'+target+'?deel=opnames');
+  check(await a.until(`return rnRec.textContent.includes('Bandronde')&&!!document.querySelector('#rnSession a[href$="/afspraak/${plan.id}?fase=erna"]')&&!document.querySelector('[data-link-night]')`),'appointment reaches separately uploaded audio and links back to the evening');
   await a.go('/opnames/sessie/'+raw);
   check(await a.until(`return rnRec.textContent.includes('Bandronde')&&!!document.querySelector('#rnSession a[href$="/afspraak/${plan.id}?fase=erna"]')`),'old loose audio bookmark reaches the evening (and its Afronden)');
   seed(`INSERT INTO recordings(workspace_id,day,part,event_id,uploaded_by,name,size,received,state,visibility)
@@ -169,12 +163,12 @@ try {
     return n&&n.classList.contains('rec-open')&&c&&c.offsetHeight>60&&t&&t.offsetHeight&&document.querySelector('#rnSession a[href*="/afspraak/"]')`), 'phone: the recording opens first with its waveform and transport, De avond at hand');
   await shot(a,390,'phone-wave','#rnRec');
   await a.size(1440,900);
-  await a.go('/opnames?tab=momenten');
-  await a.until(`return document.querySelector('#rList .rl-strip .sk-mini, #rList .rl-thin')`);
-  if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/sessions-momenten-1440.png');
+  await a.go('/agenda/geweest');
+  await a.until(`return document.querySelectorAll('#snPast a.snLine').length>=3`);
+  if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/sessions-geweest-1440.png');
   await a.size(390,844);
   await sleep(200);
-  if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/sessions-momenten-390.png');
+  if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/sessions-geweest-390.png');
   await a.size(1440,900);
   finish();
 } catch (e) { finish(e) }

@@ -1149,7 +1149,7 @@ function playerHtml(r: Rec) {
   const t = now();
   const setLabel = r.setlist ? `<a href="/setlijsten/${r.setlist}">${esc(r.setlist_name || 'setlijst')}</a>` : '';
   const meta = [fmtDay(r.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), PARTS[r.part]?.toLowerCase(),
-    r.event_kind ? `<a href="${full()&&r.event?'/repetitie/'+r.event:eventPath(r.day,r.event)}">${esc(KIND[r.event_kind] ?? r.event_kind)}</a>` : '', setLabel,
+    r.event_kind ? `<a href="${full()&&r.event?afspraakPath(r.event,'erna'):eventPath(r.day,r.event)}">${esc(KIND[r.event_kind] ?? r.event_kind)}</a>` : '', setLabel,
     r.duration ? clock(r.duration) : '', r.uploaded_by ? `door ${esc(r.uploaded_by)}` : ''].filter(Boolean);
   const playingHere = mine() && P.isPlaying(), loop = mine() ? P.currentLoop() : null;
   const sh = shortOf(r), prop = proposals.get(r.id);
@@ -2351,6 +2351,27 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
   el.innerHTML = `<h3>${icon('wave')} Opnames</h3>
     ${rows.join('')}${rest.map(r => `<a class="rday${r.unread ? ' new' : ''}" href="/opnames/${r.id}"><b>${nameHtml(nameOf(r), 'span')}${r.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</b><span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', r.take ? 'take' : nrsLabel(r), r.visibility === 'private' ? 'eigen ronde' : r.state === 'draft' ? 'concept' : '', r.state === 'uploading' ? 'onderbroken' : '', r.unread ? `gedeeld door ${r.uploaded_by}` : ''].filter(Boolean).join(' · '))}</span></a>`).join('')}
     ${event ? '' : `<a class="rday add" href="/opnames?dag=${day}" data-tip="Toevoegen in Opnames, met deze dag al ingevuld">${icon('upload')} Toevoegen</a>`}`;
+}
+
+/**
+ * A studio day's Erna (K27: a studio day is an appointment): its songs, mixes and stems as one card, each with
+ * play and its own page. What counts: the day's recordings with origin studio or a stem, and those linked to it.
+ */
+export async function studioCard(el: HTMLElement, day: string, event: number) {
+  if (!app.me) return;
+  const l = (await listCached()).filter(r => (r.event === event || r.day === day) && (r.event === event || originOf(r) === 'studio' || r.kind === 'stem') && !r.take);
+  if (!el.isConnected) return;
+  const stems = l.filter(r => r.kind === 'stem').length, mixes = l.length - stems, songs = new Set(l.map(r => r.song).filter(Boolean)).size;
+  const n = (v: number, one: string, many: string) => `${v} ${v === 1 ? one : many}`;
+  const facts = [songs ? n(songs, 'liedje', 'liedjes') : '', mixes ? n(mixes, 'mix', 'mixen') : '', stems ? n(stems, 'stem', 'stems') : ''].filter(Boolean).join(' · ');
+  el.innerHTML = `<h3>${icon('layers')} Studiodag${facts ? ` <span class="small">${esc(facts)}</span>` : ''}</h3>
+    ${l.length ? `<ul class="afstudio">${l.map(r => `<li class="${r.kind === 'stem' ? 'k-stem' : 'k-mix'}"><button class="sm" data-studio-play="${r.id}" aria-label="${esc((r.song_title || r.name) + ' afspelen')}">${icon('play')}</button>
+      <a href="/opnames/${r.id}">${nameHtml(nameOf(r), 'span')}</a><span class="small">${esc([r.kind === 'stem' ? (r.stem_label || 'stem') : 'mix', r.duration ? clock(r.duration) : ''].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>`
+      : `<p class="small">Na de studiodag staan hier de mixen en de stems. Voeg ze toe met <a href="/opnames?dag=${day}&amp;event=${event}">Toevoegen</a> en kies <b>Studio</b>.</p>`}`;
+  el.onclick = e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-studio-play]');
+    if (b) { e.preventDefault(); void playIds([+b.dataset.studioPlay!], 0) }
+  };
 }
 
 /**

@@ -122,6 +122,8 @@ func takeWhat(kind string) string {
 		return "de repetitie"
 	case "optreden":
 		return "het optreden"
+	case "studio":
+		return "de studiodag"
 	}
 	return "de opname"
 }

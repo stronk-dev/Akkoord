@@ -103,7 +103,7 @@ try {
     ['/b/wolven/overleg/987654', 'Dit gesprek kun je niet openen', '/overleg'],
     ['/b/wolven/repetitie/987654', 'Deze repetitie kun je niet openen', '/planner'],
     ['/b/wolven/planner?event=987654', 'Deze afspraak kun je niet openen', '/planner'],
-    ['/b/wolven/opnames/sessie/987654', 'Deze sessie kun je niet openen', '/sessies'],
+    ['/b/wolven/opnames/sessie/987654', 'Deze avond kun je niet openen', '/agenda/geweest'],
   ]) {
     await A.go(url);
     g = await gone(A);

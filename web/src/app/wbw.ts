@@ -10,6 +10,7 @@
 // A ledger only: Akkoord moves no money and links no payment service. The
 // server decides who may see and tick whom (internal/store/wbw.go).
 
+import { afspraakPath } from './afspraakpure.ts';
 import { esc, api, toast, arm, owner } from './core.ts';
 import { icon } from './icons.ts';
 import { euro, parseEuro } from './potmoney.ts';
@@ -114,7 +115,7 @@ function partsLine(x: Expense) {
 
 export function expenseHtml(x: Expense, open = false, withEvent = false) {
   const mine = x.mine > 0 ? `je krijgt ${euro(x.mine)}` : x.mine < 0 ? `jouw deel ${euro(-x.mine)}` : '';
-  const meta = [withEvent ? (x.event ? `<a href="${x.session?`/repetitie/${x.event}?deel=kosten`:`/scene/${x.event}`}">${esc(x.event_label)}</a>` : esc(x.event_label)) : '', `betaald door ${who(x.payer)}`, mine ? `<b>${mine}</b>` : ''].filter(Boolean);
+  const meta = [withEvent ? (x.event ? `<a href="${x.session?`${afspraakPath(x.event, 'erna')}#afronden`:`/scene/${x.event}`}">${esc(x.event_label)}</a>` : esc(x.event_label)) : '', `betaald door ${who(x.payer)}`, mine ? `<b>${mine}</b>` : ''].filter(Boolean);
   return `<li data-x="${x.id}" class="wbwx${x.deleted ? ' wbwdel' : ''}"><div class="wbwline"><b class="wbwdesc">${esc(x.description)}</b><span class="wbwamt">${euro(x.amount)}</span></div>
     <div class="small">${meta.join(' · ')}</div>
     <div class="wbwparts small">${partsLine(x)}</div>

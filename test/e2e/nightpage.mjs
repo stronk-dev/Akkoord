@@ -185,22 +185,15 @@ try {
   await B.go('/opnames/sessie/' + b.batch);
   check(await onDate(B, b.takes), 'an old /opnames/sessie/{batch} URL opens the evening\'s page, Bas\'s take marked on the strip', await why(B));
 
-  // ----- the library: the Sessies header has the recording's facts, Bekijken and Bewerken; no sub-lines -----
-  await B.go('/opnames?tab=momenten');
-  const sh = `document.querySelector('#rList .rl-s[data-key="${NIGHT}"] .rl-sh')`;
-  check(await B.until(`const h=${sh};return h&&/Bron · 2:10 · 2 nummers · 2 van 2 gepubliceerd · Bas/.test(h.querySelector('.rl-rm')?.textContent)&&h.querySelector('[data-sa=view]')&&h.querySelector('[data-sa=edit][data-id="${b.id}"]')`), 'library header: the recording\'s facts (Bron · length · nummers · published · who), Bekijken and Bewerken',
-    await B.ev(`return ${sh}?.textContent`));
-  await B.ev(`${sh}.click()`);
-  check(await B.until(`const s=document.querySelector('#rList .rl-s[data-key="${NIGHT}"]');return s.classList.contains('open')&&s.querySelectorAll('.rl-t').length===4&&!s.querySelector('.rl-rec')`), 'opened: only the takes (grouped by publisher), no "Bron" / "Hele opname" sub-line');
-  // Keys still walk header → takes.
-  await B.ev(`${sh}.focus();${sh}.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`);
-  check(await B.until(`return document.activeElement?.classList.contains('rl-t')&&!document.activeElement.classList.contains('rl-rec')`), 'keys: ↓ from the header goes to the first take');
-  await B.ev(`${sh}.querySelector('[data-sa=view]').click()`);
-  check(await onNight(B), 'Bekijken lands on the night page', await why(B));
-  // Library take line: plays in the mini player (▶) and is highlighted on the night page.
-  await B.send('Runtime.evaluate', { expression: `document.querySelector('#rList .rl-t[data-id="${aTake.id}"] .rl-play').click()`, userGesture: true });
+  // ----- K27 (20 Dec): the evenings are in Agenda → Geweest; Opnames is per song. The night page stays as
+  // "Alle opnames van de avond". -----
+  await B.go(`/opnames/sessie/${NIGHT}`);
+  check(await onNight(B), 'the night page opens directly', await why(B));
+  // A take line on the night page: plays in the mini player (▶) and is highlighted.
+  await B.until(`return document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"] .rl-play')`);
+  await B.send('Runtime.evaluate', { expression: `document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"] .rl-play').click()`, userGesture: true });
   check(await B.until(`const a=document.getElementById('recAudio');return !a.paused&&/recordings\\/${aTake.id}\\//.test(a.src)&&document.querySelector('#rnTakes .rl-t.cur[data-id="${aTake.id}"]')`, 8000), 'a take played from the library plays in the mini player, highlighted on the night page');
-  await B.ev(`document.querySelector('#rList .rl-t[data-id="${aTake.id}"] .rl-tn').click()`);
+  await B.ev(`document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"] .rl-tn').click()`);
   check(await B.until(`return ${path}==='/opnames/${aTake.id}'&&document.querySelector('#rnHead .rl-night')&&document.querySelector('#rnTakes .rl-t.cur[data-id="${aTake.id}"]')&&document.querySelector('#rnRec .rhead h2 .tname')?.textContent==='Nachtlied'&&!document.getElementById('recAudio').paused`), 'a take opened from the library: on its night page, highlighted, still playing');
   await B.ev(`document.getElementById('recAudio').pause()`);
 
@@ -261,11 +254,8 @@ try {
   check(await B.until(`return document.getElementById('recEd').parentElement?.id==='rnRec'&&!document.getElementById('recEd').hidden&&document.querySelector('#rnHead .rl-night')&&document.querySelector('#reMain')`), 'the edit deep link /opnames/sessie/{night}/bewerken opens the night page in edit mode');
   await B.go(`/opnames/${b.id}/bewerken`);
   check(await B.until(`return document.getElementById('recEd').parentElement?.id==='rnRec'&&!document.getElementById('recEd').hidden&&document.querySelector('#rnHead .rl-night[data-key="${NIGHT}"]')`), '/opnames/{id}/bewerken: the same page in edit mode');
-  // Bewerken in the library header: the night page in edit mode.
-  await B.go('/opnames?tab=momenten');
-  await B.until(`return ${sh}?.querySelector('[data-sa=edit]')`);
-  await B.ev(`${sh}.querySelector('[data-sa=edit]').click()`);
-  check(await B.until(`return ${path}==='/opnames/sessie/${NIGHT}/bewerken'&&document.getElementById('recEd').parentElement?.id==='rnRec'&&!document.getElementById('recEd').hidden`), 'Bewerken in the library: the night page in edit mode');
+  await B.go(`/opnames/sessie/${NIGHT}/bewerken`);
+  check(await B.until(`return ${path}==='/opnames/sessie/${NIGHT}/bewerken'&&document.getElementById('recEd').parentElement?.id==='rnRec'&&!document.getElementById('recEd').hidden`), 'the night page in edit mode');
   await B.click('[data-e=done]');
   await B.until(`return document.getElementById('recEd').hidden`);
 
@@ -332,12 +322,7 @@ try {
   // ----- aanhang: Bekijken, never Bewerken -----
   await A.ev(post(`/api/recordings/${aTake.id}/aanhang`, { on: true }, 'PUT'));
   await invite(A, A, G, 'aanhang', 'Groupie');
-  await G.go('/opnames?tab=momenten');
-  const gsh = `document.querySelector('#rList .rl-s[data-key="${NIGHT}"] .rl-sh')`;
-  check(await G.until(`const h=${gsh};return h&&h.querySelector('[data-sa=view]')&&!h.querySelector('[data-sa=edit]')`), 'aanhang: the session header has Bekijken, no Bewerken');
-  // Opnames opens on the newest session for aanhang: the take shared with them is there to play, no tap first (J36).
-  check(await G.until(`return document.querySelector('#rList .rl-s[data-key="${NIGHT}"]')?.classList.contains('open')&&!!document.querySelector('#rList .rl-t[data-id="${aTake.id}"]')`), 'aanhang: Opnames opens the newest session, the shared take in view');
-  await G.ev(`${gsh}.querySelector('[data-sa=view]').click()`);
+  await G.go(`/opnames/sessie/${NIGHT}`);
   check(await G.until(`return ${path}==='/opnames/sessie/${NIGHT}'&&document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"]')&&document.querySelectorAll('#rnTakes .rl-t').length===1`), 'aanhang: the night page with only the take marked for aanhang');
   check(await G.ev(`return !document.querySelector('#rMain [data-sa=edit],#rMain [data-a=edit]')&&document.getElementById('rnRec').hidden`), 'aanhang: no Bewerken and no whole recording on the night page');
   await G.go(`/opnames/sessie/${NIGHT}/bewerken`);

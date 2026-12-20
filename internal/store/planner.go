@@ -94,6 +94,8 @@ type Event struct {
 	UpdatedAt     int64    `json:"updated_at"`
 	State         string   `json:"state"`    // voorstel | optie | bevestigd | geschrapt
 	StateAt       int64    `json:"state_at"` // unix ms: took this state (or moved)
+	// StateBy: who gave it this state (Bevestigd door …); empty when unknown.
+	StateBy string `json:"state_by,omitempty"`
 	// Details: the draaiboek of a gig (gig.go); nil when nothing is filled in.
 	Details *GigDetails `json:"details,omitempty"`
 	// Mediated: the mediated evening (mediation.go) this gig came from.
@@ -569,9 +571,9 @@ func (s *Store) SetRequiredRoles(ctx context.Context, ws int64, roles []string) 
 func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, e.note,
 		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), coalesce(e.created_by, 0), e.rev, e.updated_at, e.state, e.state_at, e.details,
-		coalesce((SELECT a.request_id FROM evening_asks a WHERE a.event_id = e.id LIMIT 1), 0)
+		coalesce((SELECT a.request_id FROM evening_asks a WHERE a.event_id = e.id LIMIT 1), 0), coalesce(sb.display_name, '')
 		FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
-		LEFT JOIN members c ON c.id = e.created_by
+		LEFT JOIN members c ON c.id = e.created_by LEFT JOIN members sb ON sb.id = e.state_by
 		WHERE `+where+` ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id`, args...)
 	if err != nil {
 		return nil, err
@@ -581,7 +583,7 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
 	for rows.Next() {
 		var e Event
 		var details string
-		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Creator, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated); err != nil {
+		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Creator, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated, &e.StateBy); err != nil {
 			return nil, err
 		}
 		e.Details = parseDetails(details)
@@ -649,8 +651,8 @@ func insertEvent(ctx context.Context, db execer, m Member, e Event) (int64, erro
 		return 0, ErrConflict
 	}
 	t := now()
-	res, err := db.ExecContext(ctx, `INSERT INTO events(workspace_id, day, part, kind, start, place, note, setlist_id, created_by, updated_by, created_at, updated_at, state, state_at, details)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, m.ID, t, t, e.State, nowMS(), detailsJSON(e.Details))
+	res, err := db.ExecContext(ctx, `INSERT INTO events(workspace_id, day, part, kind, start, place, note, setlist_id, created_by, updated_by, created_at, updated_at, state, state_at, details, state_by)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, m.ID, t, t, e.State, nowMS(), detailsJSON(e.Details), m.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -701,7 +703,7 @@ func (s *Store) SetEventState(ctx context.Context, m Member, id, baseRev int64, 
 	if !CanMove(cur.State, state) {
 		return cur, ErrConflict
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE events SET state = ?, state_at = ?, updated_by = ?, rev = rev + 1, updated_at = ?
+	res, err := s.DB.ExecContext(ctx, `UPDATE events SET state = ?, state_at = ?, updated_by = ?, state_by = ?3, rev = rev + 1, updated_at = ?
 		WHERE workspace_id = ? AND id = ? AND rev = ? AND state = ?`, state, nowMS(), m.ID, now(), m.Workspace.ID, id, baseRev, cur.State)
 	if err != nil {
 		return Event{}, err

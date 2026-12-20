@@ -126,11 +126,9 @@ try {
     }],
     practice: [`/oefenen?bron=song:${song}`],
     today: ['/vandaag', P => ready(P, `!!document.querySelector('#tStraks a.tmain')`)],
-    recordings: ['/opnames?tab=momenten', async P => {
-      await ready(P, `document.querySelectorAll('#rList .rl-s').length===3`);
-      await P.ev(`const row=document.querySelectorAll('#rList .rl-s')[1];if(!row.classList.contains('open'))row.querySelector('.rl-sh').click()`);
-      await ready(P, `document.querySelectorAll('#rList .rl-s.open .rl-t').length===2`);
-    }],
+    // Opnames is per song (K27, 20 Dec); the evenings are in Agenda → Geweest.
+    recordings: ['/opnames', P => ready(P, `!!document.querySelector('#rList .rs-row')`)],
+    geweest: ['/agenda/geweest', P => ready(P, `document.querySelectorAll('#snPast a.snLine').length>=1`)],
     session: [`/opnames/sessie/${night}`, async P => {
       await ready(P, `!!document.querySelector('#rnHead [data-judge-night]')`);
       await P.ev(`document.querySelector('#rnRec .rn-tog[aria-expanded=false]')?.click()`);

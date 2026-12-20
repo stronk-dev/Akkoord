@@ -364,7 +364,7 @@ func (s *Store) AskInvallers(ctx context.Context, m Member, id int64, in InvalAs
 		return nil, err
 	}
 	now := s.nowTime()
-	if ev.State != "bevestigd" || ev.Day < now.Format(time.DateOnly) || ev.Kind != "optreden" && ev.Kind != "repetitie" || EventStart(ev.Day, ev.Part, ev.Start).Before(now) {
+	if ev.State != "bevestigd" || ev.Day < now.Format(time.DateOnly) || ev.Kind != "optreden" && ev.Kind != "repetitie" && ev.Kind != "studio" || EventStart(ev.Day, ev.Part, ev.Start).Before(now) {
 		return nil, ErrInvalEvent
 	}
 	lm := LastMinute(ev.Day, ev.Part, ev.Start, now)

@@ -292,17 +292,13 @@ try {
   // The session's workspace: from the library (Mijn bronnen) a private source opens straight in the editor,
   // whose toolbar holds the publishing; its listening view has no list of buttons per song.
   check(await A.until(`const m=document.getElementById('rMain');return m.querySelector('.reds')&&!m.querySelector('#rChaps,[data-a=cplay],[data-a=ckeep],[data-a=fav]')`), 'the source\'s listening view: a summary, no per-song buttons');
-  await A.go('/opnames?tab=momenten');
-  await A.until(`return document.querySelector('#rList .rl-s .rl-sh [data-sa=edit][data-id="${id}"]')`);
-  check(await A.ev(`return document.querySelectorAll('#rList .rl-s').length===1&&!document.querySelector('#rList .rl-s.open')`), 'Momenten: the source is one session row, collapsed');
-  await A.click(`#rList .rl-sh [data-sa=edit][data-id="${id}"]`);
+  // K27 (20 Dec): Opnames is per song and the evenings are in Agenda → Geweest; the source's night page opens in edit mode.
+  const src = await A.ev(`return (await (await fetch('/api/recordings/${id}')).json())`);
+  await A.go(`/opnames/sessie/n${src.day}_${src.part || ''}_${src.event || 0}/bewerken`);
   check(await A.until(`const p=location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'');return /^\\/opnames\\/sessie\\/n[0-9-]+_[a-z]*_\\d+\\/bewerken$/.test(p)&&!document.getElementById('recEd').hidden&&document.getElementById('recEd').parentElement.id==='rnRec'&&document.querySelector('#rePub')&&document.querySelector('#reSide .re-segs .re-chip.none')`),
-    'Mijn bronnen: Bewerken opens the night page in edit mode, with "Selectie publiceren" and a chip per song');
+    'the source\'s night page opens in edit mode, with "Selectie publiceren" and a chip per song');
   // The editor opens beside the library (desktop and tablet): the library stays usable, its divider works, it hides.
   check(await A.until(`const e=document.getElementById('recEd'),l=document.getElementById('rLib');return e.closest('#vRec')&&l.offsetParent&&!l.inert&&e.getAttribute('aria-modal')==='false'&&e.getBoundingClientRect().left>=l.getBoundingClientRect().right-1`), 'editor beside the library: not modal, the library not inert');
-  await A.ev(`document.querySelector('#rList .rl-sh').focus()`);
-  await A.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
-  check(await A.until(`return document.querySelector('#rList .rl-s.open')&&!document.getElementById('recEd').hidden`), 'keys in the library are the library\'s while the editor is open');
   await A.click('#rlHide');
   check(await A.until(`const v=document.getElementById('vRec').getBoundingClientRect();return getComputedStyle(document.getElementById('rLib')).display==='none'&&document.getElementById('recEd').getBoundingClientRect().left-v.left<130`), 'the library hides: the editor takes the width');
   await A.click('#rLibShow');

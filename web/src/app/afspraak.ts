@@ -15,7 +15,7 @@ import { mountDraaiboek, type Details } from './draaiboek.ts';
 import { showRehearsal, rehearsalPanel } from './repetitie.ts';
 import { needsSlot, showNeeds } from './needs.ts';
 import { roleSummary } from './songroles.ts';
-import { dayRecordings, eveningStrook } from './recordings.ts';
+import { dayRecordings, eveningStrook, studioCard } from './recordings.ts';
 import { eventTopics } from './overleg.ts';
 import { shotButton } from './media.ts';
 import { nightKey } from './mediapure.ts';
@@ -27,7 +27,7 @@ import { isoLocal } from './quorum.ts';
 import { PHASES, PHASE_NL, phaseOf, blocksFor, agendaTitle, type Phase, type Block } from './afspraakpure.ts';
 
 type Ev = Appointment & { note?: string; details?: Details; setlist_name?: string };
-const KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden' };
+const KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden', studio: 'Studiodag' };
 const STATE: Record<string, string> = { voorstel: 'Voorstel', optie: 'Optie', bevestigd: 'Bevestigd', geschrapt: 'Gaat niet door' };
 const today = () => isoLocal(new Date());
 
@@ -145,6 +145,7 @@ function draw() {
     if (b === 'opnemen') el.innerHTML = `<h3>${icon('mic')} Opnemen</h3><p class="small">Neem de avond op of maak een foto; ze komen vanzelf bij deze afspraak.</p>
       <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} Opnemen</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="Een bestand toevoegen in Opnames, bij deze avond">${icon('upload')} Toevoegen</a></div>`;
     if (b === 'strook') { el.hidden = true; void eveningStrook(el, key, +(new URLSearchParams(location.search).get('take') ?? 0)) }
+    if (b === 'studio') void studioCard(el, e.day, e.id);
     if (b === 'takes') void drawTakes(el, e, key);
     if (b === 'afronden') {
       // K27 step 2: the one Afronden: the checklist, then Gespeeld and the costs right here.
@@ -244,6 +245,10 @@ const CSS = `
 #vAfspraak .afb[data-b=agenda] #vReh .rAgendaHead h3{display:none}
 #vAfspraak .afset{margin:0;padding-inline-start:22px;columns:2 180px;column-gap:18px;font-size:14px}
 #vAfspraak .afset a{color:var(--ink)}
+#vAfspraak .afstudio{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+#vAfspraak .afstudio li{display:flex;align-items:center;gap:8px;min-height:40px;border-bottom:1px solid var(--line)}
+#vAfspraak .afstudio a{color:var(--ink);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#vAfspraak .afstudio .k-stem a{padding-left:6px}
 #vAfspraak .aftakes{display:grid;gap:6px}
 /* Kom je? on this page: the day sheet's bar, at every width (planner.ts komHtml). */
 #vAfspraak .plkom{display:grid;gap:8px}
