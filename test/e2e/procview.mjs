@@ -64,7 +64,7 @@ try {
   check(await A.ev(`const li=document.querySelector('#rJobs li[data-kind=peaks]');return li.dataset.state==='failed'&&li.textContent.includes('Mislukt: het bestand kon niet gelezen worden')&&!!li.querySelector('[data-a=jobretry]')`), 'Mislukt: the reason in words, and Opnieuw proberen');
   check(await A.ev(`return document.getElementById('rJobs').textContent.includes('Je kunt al luisteren naar het origineel')`), 'listening to the original still works');
   check(await A.ev(`const l=await (await fetch('/api/recordings/library?kind=alles&group=flat')).json();return l.rows.find(r=>r.id===${rec.id})?.work==='failed'`), 'the library marks it Mislukt for the uploader');
-  check(await A.until(`return document.querySelector('.rl-rm [data-work=failed]')?.textContent==='Mislukt'`), 'the session\'s source line in the library says Mislukt', await A.ev(`return document.querySelector('.rl-rm')?.textContent`));
+  // Opnames lists songs only since K27 (the evenings are Agenda → Geweest): no session source line to badge there.
   await A.size(390, 844); await sleep(300);
   check(await A.ev(fits('#rJobs [data-a=jobretry]')), 'phone: the retry button fits');
   await shots(A, 'failed');
@@ -75,7 +75,6 @@ try {
   check(await B.until(`const li=document.querySelector('#rJobs li[data-kind=peaks]');return li?.textContent.includes('Mislukt')&&li.textContent.includes('Anna kan het opnieuw proberen')&&!li.querySelector('[data-a=jobretry]')`), 'Bas: the failure and who can retry, no button');
   check(await B.ev(`return (await fetch('${path}/jobs/peaks/retry',{method:'POST',headers:{'X-Akkoord':'1'}})).status`) === 403, 'Bas: the server refuses his retry');
   check(await B.ev(`const l=await (await fetch('/api/recordings/library?kind=alles&group=flat')).json();return l.rows.some(r=>r.id===${rec.id})&&!l.rows.find(r=>r.id===${rec.id}).work`), 'Bas: no Mislukt badge in his library');
-  check(await B.until(`return !!document.querySelector('.rl-rm')`) && await B.ev(`return !document.querySelector('.rl-rm [data-work]')`), 'Bas: no badge on the session\'s source line', await B.ev(`return document.querySelector('.rl-rm')?.textContent`));
 
   await A.size(1440, 900); await A.go(`/opnames/${rec.id}`);
   await A.until(`return document.querySelector('#rJobs [data-a=jobretry]')`);

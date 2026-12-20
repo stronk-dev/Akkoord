@@ -17,7 +17,7 @@ async function shots(p,name) {
   for(const [w,h] of [[1440,900],[390,844]]){
     await p.size(w,h); await sleep(120);
     check(await p.ev(`const dialog=document.querySelector('.rTool[open]');
-      const main=dialog||document.querySelector('#vRec.active.session-view .recm');
+      const main=dialog||document.querySelector('#vRec.active.session-view .recm')||document.querySelector('#vAfspraak.active'); // the rehearsal opens on its appointment page (K47, K27)
       if(!main||!main.clientHeight)return false;
       if(!dialog){
         const top=main.scrollTop;

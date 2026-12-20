@@ -79,7 +79,7 @@ try {
   await J.click('nav.rail a[data-nav=ik]');
   // The same Ik as anyone's (UX §4ad): Overzicht, without a band; the ways back in stay on the start page.
   check(await J.until(`return location.pathname==='/ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='overzicht'&&/geen band/.test(document.querySelector('#ikOverview .tkctx')?.textContent||'')&&!!document.getElementById('ovAccount')`), 'no band: Ik opens on Overzicht, who you are and your account', await J.ev(`return location.pathname`));
-  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'overzicht,muzikantkaart,instellingen', 'no band: Ik has Overzicht, Muzikantkaart and Instellingen');
+  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'overzicht,muzikantkaart,uitnodigen,instellingen', 'no band: Ik has Overzicht, Muzikantkaart, Uitnodigen (SC08) and Instellingen');
   // The home in no band (U35): the card editor, and Scene → Prikbord as themselves.
   await refused();
   await J.click('#ikTabs a[data-tab=muzikantkaart]');
