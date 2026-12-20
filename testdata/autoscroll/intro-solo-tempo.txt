@@ -1,0 +1,35 @@
+Title: Tegenwind
+Tempo: 120
+Time: 4/4
+
+[Intro]
+| Am | F | C | G |
+
+[Couplet]
+Am         F
+De weg is lang en nat
+C              G
+de fiets die piept
+Am         F
+een lamp die knippert
+C              G
+nog drie kilometer
+
+[Refrein]
+F    G    Am
+Tegen de wind in
+F    G    C
+fietsen we naar huis
+
+[Solo]
+e|---5---8---|---5---8---|---5---|---3---|
+B|-----------|-----------|-------|-------|
+G|-----------|-----------|-------|-------|
+D|-----------|-----------|-------|-------|
+A|-----------|-----------|-------|-------|
+E|-----------|-----------|-------|-------|
+
+[Refrein]
+
+[Outro] x2
+| Am | F | C | G |

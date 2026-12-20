@@ -573,6 +573,69 @@ try {
   check((await srcVal(A)).includes('C      G'), 'stage transpose never touches the text');
   await A.go('/ik/instellingen'); await A.click('[data-set=capoView][data-v="shapes"]');
 
+  // Bladeren follows the song's structure (K76): a singer-guitarist, tablet on a stand, both hands on the guitar.
+  // Tempo 300 in 1/4 makes a bar 0.2 s; the Duur of 9:00 is ignored because every section's bars are known.
+  {
+    const bar = '| C | G | C | G | C | G | C | G | C | G |';
+    const parts = ['[Intro]\n' + bar];
+    for (let i = 1; i <= 30; i++) parts.push(`[Deel ${i}]\n| C | G | C | G |\nla la la la la\nla la la la la`);
+    parts.push('[Solo]\ne|---3---|---5---|---3---|---5---|\nB|-------|-------|-------|-------|\nG|-------|-------|-------|-------|\nD|-------|-------|-------|-------|\nA|-------|-------|-------|-------|\nE|-------|-------|-------|-------|');
+    const body = 'Title: Meeloper\nTempo: 300\nTime: 1/4\nDuration: 9:00\n\n' + parts.join('\n\n') + '\n';
+    const mk = b => A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(b)}})})).json()).id`);
+    const run = await mk(body);
+    const now = `(()=>{const el=document.querySelector('#stage .ak-b.ak-now');return el?+el.dataset.seq:-1})()`;
+    const inView = `(()=>{const st=document.getElementById('stage'),el=st.querySelector('.ak-b.ak-now');if(!el)return false;const r=el.getBoundingClientRect(),b=st.getBoundingClientRect();return r.height>0&&r.top>=b.top-1&&r.top<b.bottom-10&&r.left>=-1&&r.left<b.right})()`;
+    // A pedal key mapped to "Volgende sectie" on this device.
+    await A.ev(`localStorage.setItem('akkoord.pedal',JSON.stringify({KeyN:'section+'}))`);
+    for (const [w, h] of [[1024, 768], [390, 844]]) {
+      await A.size(w, h); await A.go('/liedjes/' + run); await A.until(`return document.getElementById('src').value.includes('Meeloper')`);
+      await A.click('#sStage'); await A.until(`return !document.getElementById('stage').hidden`); await sleep(300);
+      await A.ev(`document.getElementById('stagePlay').click()`);
+      check(await A.until(`return document.getElementById('toast').textContent.includes('maten × tempo (300 bpm)')`), `bladeren ${w}: says it follows bars × tempo`, await A.text('#toast'));
+      check(await A.until(`return ${now}===0&&${inView}`), `bladeren ${w}: the intro is marked as playing and in view`);
+      const t0 = Date.now();
+      check(await A.until(`return ${now}===1`, 5000), `bladeren ${w}: the clock moves to the first verse after the intro's 10 bars`);
+      const took = Date.now() - t0;
+      check(took > 900 && took < 4000, `bladeren ${w}: the intro lasts its bars at the tempo (≈2 s), not a share of the Duur`, took);
+      // A turn while it runs is a correction by one section; so is the mapped pedal.
+      const arrow = await A.ev(`const a=${now};dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));return [a,${now}]`);
+      check(arrow[1] === arrow[0] + 1, `bladeren ${w}: → moves the clock to the next section at once`, arrow);
+      const ped = await A.ev(`const a=${now};document.getElementById('stage').dispatchEvent(new KeyboardEvent('keydown',{key:'n',code:'KeyN',bubbles:true}));return [a,${now}]`);
+      check(ped[1] === ped[0] + 1, `bladeren ${w}: the pedal's "Volgende sectie" re-anchors the clock`, ped);
+      // The page follows: later sections are on later pages, and the current one stays on screen.
+      check(await A.until(`return +(document.querySelector('#stage .ak-page:not([hidden])')?.dataset.page||0)>=2`, 30000), `bladeren ${w}: turns to the page of the section that plays`, await A.ev(`return [document.getElementById('stageP').textContent,${now}]`));
+      check(await A.ev(`return ${inView}`), `bladeren ${w}: the playing section is on the page shown`);
+      await A.ev(`document.getElementById('stagePlay').click()`);
+      check(await A.until(`return document.getElementById('stagePlay').getAttribute('aria-pressed')==='false'&&!document.querySelector('#stage .ak-now')`), `bladeren ${w}: Stop bladeren clears the marker`);
+      await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
+    }
+    // Scrolling: the sheet glides along with the section that plays.
+    await A.size(1024, 768); await A.go('/liedjes/' + run); await A.until(`return document.getElementById('src').value.includes('Meeloper')`);
+    await A.click('#sStage'); await A.until(`return !document.getElementById('stage').hidden`);
+    await A.click('#stageLay'); await A.click('#stageLay'); await sleep(200);
+    check(await A.ev(`return document.getElementById('stage').classList.contains('scroll')`), 'bladeren: scroll layout');
+    await A.ev(`document.getElementById('stagePlay').click()`);
+    for (let k = 0; k < 8; k++) await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`);
+    check(await A.until(`return ${now}>=8&&document.getElementById('stage').scrollTop>0&&${inView}`, 4000), 'bladeren scroll: the sheet scrolls to the section that plays', await A.ev(`return [${now},document.getElementById('stage').scrollTop]`));
+    await A.ev(`document.getElementById('stagePlay').click()`);
+    await A.click('#stageLay'); await sleep(100);
+    await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
+    // A set: at the end of a song the next one comes up and starts by itself after a short wait; the pedal starts it now.
+    const short = await mk('Title: Kort\nTempo: 300\nTime: 1/4\n\n[A]\n| C | G | C | G | C |\nla la\n');
+    const set = await A.ev(`return (await (await fetch('/api/setlists',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({name:'Doorlopen',items:[{song:${short}},{song:${run}}]})})).json()).id`);
+    await A.go('/setlijsten/' + set); await A.until(`return document.querySelectorAll('#lItems [data-i]').length===2`);
+    await A.click('[data-a=playall]'); await A.until(`return !document.getElementById('stage').hidden&&document.getElementById('stageQ').textContent.startsWith('1/2')`);
+    await A.ev(`document.getElementById('stagePlay').click()`);
+    check(await A.until(`return document.getElementById('stageQ').textContent.startsWith('2/2')&&document.getElementById('toast').textContent.includes('begint over')`, 6000), 'bladeren set: the next song comes up by itself at the end of the song', [await A.text('#stageQ'), await A.text('#toast')]);
+    check(await A.ev(`return ${now}===0&&document.getElementById('stagePlay').getAttribute('aria-pressed')==='true'`), 'bladeren set: it waits at the start of the next song');
+    await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`);
+    check(await A.until(`return ${now}===1`, 4000), 'bladeren set: the pedal starts the next song now and the clock runs', await A.ev(`return ${now}`));
+    await A.ev(`document.getElementById('stagePlay').click()`);
+    await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
+    await A.ev(`localStorage.removeItem('akkoord.pedal');await fetch('/api/setlists/${set}',{method:'DELETE',headers:{'X-Akkoord':'1'}});for(const x of [${run},${short}])await fetch('/api/songs/'+x,{method:'DELETE',headers:{'X-Akkoord':'1'}})`);
+    await A.size(1300, 900);
+  }
+
   // Transpose moves tab frets too, keeping the columns aligned.
   await A.go(`/liedjes/${id}`);
   const capoSrc = await srcVal(A);

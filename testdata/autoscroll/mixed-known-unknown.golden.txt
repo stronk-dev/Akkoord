@@ -1,0 +1,5 @@
+mixed-known-unknown.txt: mixed, 120.0 s, volgt sectietijden en maten
+Intro 0.0-9.6 bars
+Couplet 9.6-90.2 length
+Refrein 90.2-99.8 bars
+Slot 99.8-120.0 length

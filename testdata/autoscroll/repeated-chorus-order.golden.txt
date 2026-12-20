@@ -1,0 +1,6 @@
+repeated-chorus-order.txt: bars, 56.0 s, volgt maten × tempo (90 bpm)
+Couplet 0.0-16.0 bars
+Refrein 16.0-24.0 bars
+Couplet#2 24.0-40.0 bars
+Refrein#2 40.0-48.0 bars
+Refrein#3 48.0-56.0 bars

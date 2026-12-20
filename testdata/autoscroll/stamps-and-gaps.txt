@@ -1,0 +1,21 @@
+Title: Getimed
+Tempo: 120
+Duration: 3:00
+Order: Intro, Couplet, Brug, Refrein, Couplet, Refrein, Slot
+
+[Intro]
+| C | G |
+
+[Couplet @0:20]
+C G Am F
+een regel tekst
+
+[Brug]
+Dm Dm Dm Dm Dm Dm Dm Dm Dm Dm Dm Dm Dm Dm Dm Dm Dm Dm Dm Dm
+
+[Refrein @0:40 @2:10]
+F G
+zing
+
+[Slot]
+alleen tekst

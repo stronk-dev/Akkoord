@@ -582,6 +582,20 @@ try {
       }
       if(i<M)await key(b,'ArrowRight');
     }
+    // Bladeren while leading (K76): the clock turns the band's chunk by itself, the follower moves with it as
+    // with a turn by hand. Back to chunk 1, the song's own speed up to 300% so one chunk lasts seconds.
+    for(let i=M;i>1;i--)await key(b,'ArrowLeft');
+    check(await a.until(`return stageP.textContent.startsWith('Stuk 1/')`),'Bladeren: the band is back at chunk 1');
+    await b.ev("for(let i=0;i<14;i++)document.getElementById('stageFast').click()");
+    await key(b,'p');
+    check(await b.until("return stagePlay.getAttribute('aria-pressed')==='true'&&!!stage.querySelector('.ak-b.ak-now')"),'Bladeren: the leader\'s phone marks the section that plays');
+    check(await b.until("return stageP.textContent.startsWith('Stuk 2/')",45000)&&await a.until("return stageP.textContent.startsWith('Stuk 2/')&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur[data-chunk=\"1\"]')",8000),
+      'Bladeren: the clock turns to chunk 2 on the leading phone and on the following laptop without a tap',[await b.text('#stageP'),await a.text('#stageP')]);
+    // A pedal press while it runs is a correction by one section, not a page: the band stays together.
+    const secBefore=await b.ev("return stage.querySelector('.ak-b.ak-now')?.dataset.seq");
+    await key(b,'ArrowRight');
+    check(await b.until(`return stage.querySelector('.ak-b.ak-now')?.dataset.seq===String(${secBefore}+1)`),'Bladeren: the pedal moves the clock to the next section',secBefore);
+    await key(b,'p');
     await action(b,'Stoppen');
     await a.click('#stageX');await b.click('#stageX');
   }

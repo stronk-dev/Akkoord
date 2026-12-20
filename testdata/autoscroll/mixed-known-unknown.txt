@@ -1,0 +1,19 @@
+Title: Halfweg
+Tempo: 100
+Duration: 2:00
+
+[Intro]
+| D | A | D | A |
+
+[Couplet]
+Alleen tekst hier
+nog een regel
+en nog een
+en de laatste
+
+[Refrein]
+G  D  A  D
+zing het mee
+
+[Slot]
+een woord

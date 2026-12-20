@@ -4,6 +4,7 @@
 
 import { t as tr, tn, locale } from './i18n.ts';
 import { parseSong, parseClock, arranged, sameHead, headRow, headerName, type Song } from '../song/parse.ts';
+import { sectionPlan, placeAt, cueAt, startClock, songTime, withRate, correct, basisText, BETWEEN, type Plan, type Clock } from '../song/autoscroll.ts';
 import { kantByRow, removeKant, onlyKantChanged } from '../song/kant.ts';
 import { bindKant } from './kantbar.ts';
 import { openSecBar, closeSecBar, secBarJustClosed, secMenu, type SecModel, type SecItem } from './secbar.ts';
@@ -2565,6 +2566,7 @@ function stagePosition() {
   const page=scrolling ? st : st.querySelector<HTMLElement>(`.ak-page[data-page="${stagePage+1}"]`);
   const sections=[...(page?.querySelectorAll<HTMLElement>('[data-seq]') ?? [])];
   const anchor=scrolling ? sections.find(el=>el.getBoundingClientRect().bottom>st.getBoundingClientRect().top+12) : sections[0];
+  if (auto && autoPlan && autoCue >= 0 && !scrolling) return {index:qi, page:stagePage, section:autoPlan.cues[autoCue].seq}; // Bladeren: the section that plays
   return {index:qi, page:stagePage, section:Number(anchor?.dataset.seq ?? -1),scroll:scrolling?sectionScroll(st,anchor):undefined};
 }
 function jumpToCue(p:{index:number;page:number;section:number;scroll?:number;chunk?:number;chunks?:string}) {
@@ -2835,10 +2837,11 @@ function stageFollow(seq: number, progress=0) {
   if (pg !== stagePage) { autoP = 0; turnTo(pg); drawAuto() }
 }
 const speed = () => speeds[songKey()] ?? 1;
-function songSeconds(): number {
+/** The section plan of the song on stage (song/autoscroll.ts): stamps, bars x tempo, Duur, or 3:30. */
+function stagePlan(): Plan {
   const e = curEntry(), s = e?.kind === 'song' ? (parsed.get(e.body) ?? parseSong(e.body)) : song;
-  const m = /^(\d{1,2}):(\d{2})$/.exec((s.meta.duration || '').trim());
-  return m ? +m[1] * 60 + +m[2] : 210;
+  const bpm = (e?.kind === 'song' ? e.bpm : sheetGig()?.bpm) || parseTempo(s.meta.tempo);
+  return sectionPlan(s, { bpm, beats: parseMeter(s.meta.time).beats });
 }
 function drawAuto() {
   const turn = $('stagePlay');
@@ -2851,40 +2854,161 @@ function drawAuto() {
   $('stageBar').hidden = !auto;
   ($('stageBar').firstElementChild as HTMLElement).style.width = (autoP * 100).toFixed(1) + '%';
 }
-let scrolling = false, scrollAcc = 0;
+let scrolling = false;
 // Podium turns pages on every screen by default; scrolling is a choice (Ik → Instellingen, or Indeling).
 const stageMode = () => settings.stageLayout === 'auto' ? 'pages' : settings.stageLayout;
+// Bladeren (K76): a clock runs through the song's section plan. The page, the
+// band's chunk or the scroll position follows the section that plays; the
+// pedal (next/previous section, or a page turn while it runs) re-anchors it.
+let autoPlan: Plan | null = null, autoClock: Clock | null = null, autoCue = -1, autoWait = 0, autoLeadIn = false;
+const nowS = () => performance.now() / 1000;
+/** Song time now. Before the song starts (between songs) it stays at 0. */
+const autoT = (now = nowS()) => autoClock && !autoWait ? songTime(autoClock, now) : 0;
+/** Seconds to look ahead for a page turn: the next page shows just before its first line is due. */
+const TURN_AHEAD = 1.5;
+/** The sheet parts of section seq on stage (a section can continue over pages or columns), and where p (0..1) falls. */
+function sectionPart(seq: number, p: number): { el: HTMLElement; f: number } | null {
+  const parts = [...$('stage').querySelectorAll<HTMLElement>(`[data-seq="${seq}"]`)];
+  if (!parts.length) return null;
+  const hs = parts.map(el => el.offsetHeight || 1), sum = hs.reduce((a, b) => a + b, 0);
+  let at = p * sum;
+  for (let i = 0; i < parts.length; i++) { if (at <= hs[i] || i === parts.length - 1) return { el: parts[i], f: Math.min(1, at / hs[i]) }; at -= hs[i] }
+  return null;
+}
+/** The chunk (P54b) that holds section seq, leading. */
+function chunkOfSeq(seq: number): number {
+  if (!chunkSet) return -1;
+  const env = chunkEnv(curView()), u = env.us.findIndex(x => x.seq === seq - (env.seqOff ?? 0));
+  return u < 0 ? -1 : chunkSet.chunks.findLastIndex(c => c[0] <= u);
+}
+/** Mark the section that plays (a quiet bar beside it), on every part of it. */
+function markNow(seq: number | null) {
+  const st = $('stage'), was = st.querySelector<HTMLElement>('.ak-now');
+  if (was && seq !== null && was.dataset.seq === String(seq)) return;
+  st.querySelectorAll('.ak-now').forEach(el => el.classList.remove('ak-now'));
+  if (seq !== null) st.querySelectorAll(`[data-seq="${seq}"]`).forEach(el => el.classList.add('ak-now'));
+}
+/** Bring the section at song time t into view: its page, the band's chunk, or the scroll position. */
+function autoShow(t: number, dt: number) {
+  const plan = autoPlan!, now = placeAt(plan, t), ahead = placeAt(plan, Math.min(plan.total - 0.01, t + TURN_AHEAD * (autoClock?.rate ?? 1)));
+  if (now.i < 0) return;
+  const seq = plan.cues[now.i].seq;
+  markNow(seq);
+  const moved = now.i !== autoCue;
+  autoCue = now.i;
+  const st = $('stage');
+  if (chunkMode() === 'lead' && chunkSet) {
+    const c = chunkOfSeq(plan.cues[ahead.i].seq);
+    if (c >= 0 && c !== chunkCur) { chunkCur = c; chunkSet.turned = true; chunkShow(); stageMoved() }
+    return;
+  }
+  if (scrolling) {
+    const part = sectionPart(seq, now.p);
+    if (!part) return;
+    const top = part.el.getBoundingClientRect().top - st.getBoundingClientRect().top + st.scrollTop;
+    const target = Math.max(0, Math.min(st.scrollHeight - st.clientHeight, top + part.f * part.el.offsetHeight - st.clientHeight * 0.3));
+    const d = target - st.scrollTop;
+    if (Math.abs(d) > st.clientHeight * 0.8 || reducedMotion.matches) st.scrollTop = target; // a correction: go there
+    else if (Math.abs(d) >= 1) st.scrollTop += d * Math.min(1, dt * 2.5);
+  } else {
+    const part = sectionPart(plan.cues[ahead.i].seq, ahead.p);
+    const pg = part ? +(part.el.closest<HTMLElement>('.ak-page')?.dataset.page ?? 1) - 1 : stagePage;
+    if (pg !== stagePage) turnTo(pg);
+  }
+  if (moved) stageMoved(false); // followers in Samen get the new section, as with a turn by hand
+}
 function autoTick() {
-  const now = performance.now(), dt = (now - autoLast) / 1000; autoLast = now;
-  if (scrolling) { // glide: the whole text over the song's length
-    const st = $('stage'), max = st.scrollHeight - st.clientHeight;
-    if (max <= 0) { autoStop(); return }
-    scrollAcc += dt * speed() * max / songSeconds();
-    if (scrollAcc >= 1) { const px = Math.floor(scrollAcc); scrollAcc -= px; st.scrollTop += px }
-    autoP = st.scrollTop / max;
-    if (st.scrollTop >= max - 1) { autoP = 1; drawAuto(); autoStop(); return }
-    drawAuto(); return;
+  if (!autoPlan || !autoClock) { autoStop(); return }
+  const now = nowS(), dt = Math.min(1, now - autoLast); autoLast = now;
+  if (autoWait) { // between two songs of a set: the next one starts by itself
+    const left = autoWait - now;
+    autoP = 1 - Math.max(0, left) / BETWEEN;
+    if (left > 0) { markNow(autoPlan.cues[0].seq); drawAuto(); return }
+    autoWait = 0; autoClock = startClock(now, 0, autoClock.rate);
   }
-  if (chunkMode() === 'lead' && chunkSet) { // leading: the band's chunk turns over the song's length
-    const n = chunkSet.chunks.length;
-    autoP += dt * speed() / (songSeconds() / n);
-    if (autoP >= 1) { if (chunkCur >= n - 1) { autoP = 1; drawAuto(); autoStop(); return } autoP = 0; stageGo(1) }
-    drawAuto(); return;
-  }
-  autoP += dt * speed() / (songSeconds() / stagePages);
-  if (autoP >= 1) {
-    if (stagePage >= stagePages - 1) { autoP = 1; drawAuto(); autoStop(); return }
-    autoP = 0; if (chunkMode()) stageGo(1); else turnTo(stagePage + 1);
-  }
+  const t = autoT(now);
+  if (t >= autoPlan.total) { autoEnd(); return }
+  autoShow(t, dt);
+  autoP = Math.min(1, t / (autoPlan.total || 1));
   drawAuto();
 }
-function autoStart() { if (chunkMode() === 'lead' && chunkSet) chunkSet.turned = true; autoStop(); autoLast = performance.now(); auto = window.setInterval(autoTick, scrolling ? 50 : 200); drawAuto() }
-function autoStop() { clearInterval(auto); auto = 0; drawAuto() }
+/** The song is over: in a set, on to the next song after a short wait; else stop at the end. */
+function autoEnd() {
+  if (queue && qi < queue.length - 1) {
+    autoLeadIn = true;
+    try { stageSong(1) } finally { autoLeadIn = false }
+    return;
+  }
+  autoP = 1; drawAuto(); autoStop();
+}
+/** Where Bladeren starts: the section at the top of what is on screen (the start of the song on its first page). */
+function autoFrom(plan: Plan): number {
+  const st = $('stage'), top = scrolling ? st.scrollTop < 8 : chunkMode() === 'lead' ? chunkCur === 0 : stagePage === 0;
+  if (top) return 0;
+  const seq = stagePosition().section, c = plan.cues.find(x => x.seq === seq);
+  return c ? c.start : 0;
+}
+function autoStart(wait = false) {
+  if (chunkMode() === 'lead' && chunkSet) chunkSet.turned = true;
+  autoStop();
+  const plan = stagePlan();
+  if (!plan.cues.length) return;
+  autoPlan = plan; autoCue = -1;
+  const now = nowS();
+  autoClock = startClock(now, wait ? 0 : autoFrom(plan), speed());
+  autoWait = wait ? now + BETWEEN : 0;
+  if (wait) toast(`Volgende liedje begint over ${BETWEEN} s. Pedaal of → start het nu.`, BETWEEN * 1000);
+  autoLast = now; auto = window.setInterval(autoTick, scrolling ? 50 : 200);
+  $('stagePlay').dataset.tip = 'Het blad loopt vanzelf mee: ' + basisText(plan) + '. Pedaal of → bij een nieuwe sectie stelt het bij.';
+  autoTick();
+}
+function autoStop() { clearInterval(auto); auto = 0; autoPlan = null; autoClock = null; autoWait = 0; autoCue = -1; markNow(null); drawAuto() }
 /** The Bladeren button, P and the pedal's mapping: on for this Podium session, or off. */
-function autoToggle() { if (auto || autoSet) { autoSet = false; autoStop() } else { autoSet = true; autoStart() } }
+function autoToggle() {
+  if (auto || autoSet) { autoSet = false; autoStop(); return }
+  autoSet = true; autoStart();
+  if (autoPlan) toast('Bladeren ' + basisText(autoPlan) + '.', 3500);
+}
 /** A new song of the set started: Bladeren carries on when chosen (not while following, the leader turns). */
-function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart() }
-function setSpeed(f: number) { speeds[songKey()] = Math.max(0.3, Math.min(3, Math.round(speed() * f * 20) / 20)); store('akkoord.stage.speed', speeds); drawAuto() }
+function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn) }
+/**
+ * Next or previous section (the pedal, or a turn while Bladeren runs). Running,
+ * it re-anchors the clock (song/autoscroll.ts correct): pressing is a
+ * correction, never required. Past the last section: the next song.
+ */
+function sectionStep(d: number) {
+  if (!auto || !autoPlan || !autoClock) { // not running: show the next or previous section
+    const seq = stagePosition().section, plan = stagePlan(), last = plan.cues.length - 1;
+    const to = Math.max(0, seq) + d;
+    if (to > last || to < 0) { stageGo(d); return }
+    if (!$('stage').querySelector(`[data-seq="${to}"]`)) { stageGo(d); return }
+    stageFollow(to); stageMoved();
+    return;
+  }
+  const now = nowS();
+  if (autoWait) { // waiting for the next song: next starts it now, previous goes back
+    if (d > 0) { autoWait = 0; autoClock = startClock(now, 0, autoClock.rate); autoTick() } else stageSong(-1);
+    return;
+  }
+  const i = cueAt(autoPlan, autoT(now)), to = i + d;
+  if (to >= autoPlan.cues.length) { autoEnd(); return }
+  autoClock = correct(autoPlan, autoClock, now, Math.max(0, to));
+  autoCue = -1; autoTick();
+}
+/** A page turned by hand while Bladeren runs: the clock jumps to that page's first section. */
+function autoToPage() {
+  if (!autoPlan || !autoClock) return;
+  const pg = $('stage').querySelector<HTMLElement>(`.ak-page[data-page="${stagePage + 1}"]`);
+  const seq = Number(pg?.querySelector<HTMLElement>('[data-seq]')?.dataset.seq ?? -1), i = autoPlan.cues.findIndex(c => c.seq === seq);
+  if (i < 0) return;
+  autoWait = 0; autoClock = correct(autoPlan, autoClock, nowS(), i); autoCue = -1;
+}
+function setSpeed(f: number) {
+  const before = speed();
+  speeds[songKey()] = Math.max(0.3, Math.min(3, Math.round(speed() * f * 20) / 20)); store('akkoord.stage.speed', speeds);
+  if (autoClock) autoClock = withRate(autoClock, nowS(), autoClock.rate * speed() / before);
+  drawAuto();
+}
 
 let stageReturn: HTMLElement | null = null;
 const stageBackground = new Set<HTMLElement>();
@@ -2938,6 +3062,7 @@ function stageClose() {
   stageReturn?.focus({ preventScroll: true }); stageReturn = null;
 }
 function stageGo(d: number) {
+  if (auto && autoPlan) { sectionStep(d); return } // Bladeren runs: a turn is a correction by one section
   if (chunkGo(d)) return;
   stageMoved();
   const st = $('stage');
@@ -3517,7 +3642,7 @@ function bind() {
   $('stage').addEventListener('scroll', () => stageMoved(false), {passive:true});
   for (const event of ['wheel','touchmove']) $('stage').addEventListener(event, () => { if (scrolling && chunkMode() !== 'follow') stageMoved() }, {passive:true});
   $('stageNow').onclick = () => { remoteTurn = true; try { chunkShow() } finally { remoteTurn = false } };
-  initStagePack({ page: stageGo, song: stageSong, auto: autoToggle, open: () => !$('stage').hidden });
+  initStagePack({ page: stageGo, section: sectionStep, song: stageSong, auto: autoToggle, open: () => !$('stage').hidden });
   $('stageLight').onclick = cycleLight;
   $('stageLockBtn').onclick = () => setLock(!stageLocked());
   $('stagePedal').onclick = openPedal;
@@ -3572,6 +3697,7 @@ function bind() {
       const to = stagePage + d;
       if (chunkMode()) { settle(v); if (d) stageGo(d); return } // Samen: a swipe is the same turn as a tap or a pedal
       if (d && (to < 0 || to >= stagePages)) { stageGo(d); if (off) settle(v); return } // past the ends: the set's next/previous song
+      if (d && auto) { turnTo(to, v); autoToPage(); return } // Bladeren runs: the page swiped to is where the player is
       if (d) { autoP = 0; turnTo(to, v); drawAuto() } else settle(v);
     };
     st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
