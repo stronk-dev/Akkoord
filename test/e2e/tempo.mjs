@@ -10,6 +10,26 @@ try {
   const {id:song}=await post('songs',{body});
   const unknown=await post('songs',{body:'Title: Wind\n\n[Intro]\nG D\n'});
   const set=await post('setlists',{name:'Op en neer',items:[{song,bpm:92},{song},{break:true,note:'Water'},{song},{song:unknown.id}]});
+  // The key and click on the sheet use the same controls on both heads.
+  // Leave the two slot fixtures alone: these are personal changes.
+  for(const [w,h] of [[390,844],[1440,900]]){
+    const score=await post('songs',{body:'Title: Nachtveer '+w+'\nKey: Bm\nTempo: 120\nDuration: 3:15\n\n[Intro]\nBm G\n'});
+    await p.size(w,h);
+    await p.go('/liedjes/'+score.id);
+    const head=w<701?'.objhead .objscore':'#sFacts', key=head+' [data-fact=key]', beat=head+' [data-fact=bpm]';
+    check(await p.until(`const k=document.querySelector('${key} .score-key');return k?.checkVisibility()&&k.getAttribute('aria-label').includes('Bm, 2 kruisen')&&document.querySelector('${head} [data-fact=duur]')?.textContent==='3:15'`),'the shown key, staff and duration at '+w);
+    if(shots)await p.shot(shots+'/song-score-'+w+'.png');
+    await p.click(beat);
+    check(await p.until(`const b=document.querySelector('${beat}'),note=b?.querySelector('.score-note');return b?.getAttribute('aria-pressed')==='true'&&b.innerText.includes('klik aan')&&note&&(matchMedia('(prefers-reduced-motion: reduce)').matches?getComputedStyle(note).animationName==='none':getComputedStyle(note).animationDuration==='0.5s')`),'120 bpm starts the click and signals its state at '+w);
+    await p.click(beat);
+    check(await p.until(`const b=document.querySelector('${beat}');return b?.getAttribute('aria-pressed')==='false'&&getComputedStyle(b.querySelector('.score-note')).animationName==='none'`),'stopping the click stops the note at '+w);
+    await p.click(key);
+    check(await p.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(b=>b.textContent.includes('+½'))`),'key opens the two half-step controls');
+    await p.ev(`[...document.querySelectorAll('.pop [role=menuitem]')].find(b=>b.textContent.includes('+½')).click()`);
+    check(await p.until(`return document.querySelector('${key} .score-key')?.getAttribute('aria-label').includes('Cm, 3 mollen')`),'a half-step changes the key signature at '+w);
+  }
+  await p.go('/liedjes/'+song);
+  check(await p.until("return document.querySelector('#sFacts [data-fact=bpm]')?.dataset.bpm==='92'&&!document.querySelector('#sFacts .score-key')"),'a tempo without a key keeps the simple chip');
   const path='/setlijsten/'+set.id;
   const slot=i=>`#lItems [data-i="${i}"] .slotTempo`;
   const edit=async (i,v)=>{

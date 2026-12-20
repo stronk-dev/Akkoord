@@ -82,6 +82,46 @@ export function songHistory(log: Played[], id: number): SongHistory {
   };
 }
 
+// One beat per evening. A rehearsal and a gig on the same day share
+// that beat, with the gig accent only for songs played at the gig.
+export type RhythmBeat = { kind: 'note' | 'gig' } | { kind: 'rest'; count: number };
+export function rhythms(log: readonly Played[], n = 8): Map<number, RhythmBeat[]> {
+  const evenings = [...new Set(log.map(p => p.day))].sort().reverse().slice(0, Math.max(0, n)).reverse();
+  const byDay = new Map(evenings.map(day => [day, new Map<number, boolean>()]));
+  const songs = new Set([0]); // zero is the shared all-rest pattern for every other song
+  for (const p of log) {
+    const day = byDay.get(p.day);
+    if (!day) continue;
+    for (const i of p.items) if (i.song) {
+      songs.add(i.song);
+      day.set(i.song, p.kind === 'optreden' || !!day.get(i.song));
+    }
+  }
+  const map = new Map<number, RhythmBeat[]>();
+  for (const song of songs) {
+    const beats: RhythmBeat[] = [];
+    let rests = 0;
+    const flush = () => {
+      if (rests >= 3) beats.push({ kind: 'rest', count: rests });
+      else for (let i = 0; i < rests; i++) beats.push({ kind: 'rest', count: 1 });
+      rests = 0;
+    };
+    for (const day of byDay.values()) {
+      if (!day.has(song)) { rests++; continue }
+      flush();
+      beats.push({ kind: day.get(song) ? 'gig' : 'note' });
+    }
+    flush();
+    map.set(song, beats);
+  }
+  return map;
+}
+
+export function rhythm(log: readonly Played[], song: number, n = 8): RhythmBeat[] {
+  const map = rhythms(log, n);
+  return map.get(song) ?? map.get(0)!;
+}
+
 /** Song id -> last day played (any kind). */
 export function lastPlayed(log: Played[]): Map<number, string> {
   const m = new Map<number, string>();

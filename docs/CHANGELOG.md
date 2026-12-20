@@ -6,6 +6,9 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Song rows derive the last eight evenings from a shared played-log
+  snapshot. Both song headers use the displayed key and the existing
+  metronome, with a static reduced-motion state.
 - Migration 0152 extends event series to weekly rehearsals. Planner creation accepts `repeat_until`, availability accepts `weekly`, and `preview=middag|avond` returns counts for the selected date range.
 - Migration 0151 adds coffee invitations to the contact inbox. The server checks the personal introduction, probation, silent refusal, expiry and rate limits. Acceptance opens a one-on-one conversation.
 - Find support bands and anonymous jam or session availability in Spelen. Request an opening band when announcing a gig.

@@ -128,8 +128,17 @@ try {
   const old = await B.ev(req('POST', '/api/played', { day: '2026-06-01', kind: 'optreden', items: [{ song: vier }] }));
   await B.go('/liedjes');
   const row = t => `return [...document.querySelectorAll('#sList li button[data-k]')].find(b=>b.querySelector('b')?.textContent==='${t}')?.querySelector('.sl-meta')?.textContent||''`;
-  check(await B.until(`const t=(${row('Een').replace('return ', '')});return /1× gespeeld · 12 dec/.test(t)&&t.includes('Uitzoeken')&&(${!ff}||/1 take/.test(t))`), 'Liedjes row: status word, 1× gespeeld · 12 dec and the take', await B.ev(row('Een')));
+  check(await B.until(`const t=(${row('Een').replace('return ', '')});return /laatst 12 dec/.test(t)&&document.querySelector('#sList [data-k="b${een}"] .sl-played [title]')?.title.includes('1× gespeeld · 12 dec')&&t.includes('Uitzoeken')&&(${!ff}||/1 take/.test(t))`), 'Liedjes row: status word, 1× gespeeld · 12 dec and the take', await B.ev(row('Een')));
   check(await B.until(`return (${row('Vier').replace('return ', '')}).includes('lang niet gespeeld')`), 'Liedjes row: lang niet gespeeld after three months', await B.ev(row('Vier')));
+  for (const [w,h] of [[390,844],[1440,900]]) {
+    await B.size(w,h);
+    const rhythm=await B.until(`const row=document.querySelector('#sList [data-k="b${een}"]'), svg=row?.querySelector('.sl-rhythm');
+      if(!svg?.checkVisibility())return false;
+      const r=svg.getBoundingClientRect(), box=row.getBoundingClientRect();
+      return {label:svg.getAttribute('aria-label'),inside:r.left>=box.left&&r.right<=box.right+1,plain:!svg.closest('.sl-played').querySelector('[tabindex],button,a'),hits:svg.querySelectorAll('ellipse').length}`);
+    check(rhythm&&rhythm.inside&&rhythm.plain&&rhythm.hits===1&&rhythm.label.includes('1 van de laatste 2 avonden')&&rhythm.label.includes('1 keer op een optreden'),'rhythm: one accent and one rest on the row, no extra control at '+w,rhythm);
+    if(process.env.E2E_SHOTS)await B.shot(process.env.E2E_SHOTS+'/played-rhythm-'+w+'.png');
+  }
   await B.go('/liedjes/' + een);
   check(await B.until(`return document.querySelector('#sFacts [data-fact=played]')?.textContent.includes('1× gespeeld')`), 'song bar: a played chip', await B.ev(`return document.getElementById('sFacts').innerHTML`));
   await B.click('#sFacts [data-fact=played]');
