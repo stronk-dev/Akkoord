@@ -841,7 +841,7 @@ try {
     await A.until(`return document.getElementById('recEd').hidden`);
     await A.ev(`localStorage.removeItem('akkoord.widths')`);
     // K27 (20 Dec): Opnames is per song; the evenings, their search and filters are in Agenda → Geweest (sessies.mjs).
-    check(await A.go('/opnames').then(() => A.until(`return !!document.querySelector('#rList .rs-row')&&!document.querySelector('#rLib [data-tab=momenten]')`)), 'Opnames: per song only, no Momenten tab');
+    check(await A.go('/opnames').then(() => A.until(`return !!document.getElementById('rList')&&!document.querySelector('[data-tab=momenten]')`)), 'Opnames: per song only, no Momenten tab');
     // The archive is by hand, on the night page: Archiveren takes the night's plain takes out of the band's lists.
     const warmId = await B.ev(`return (await (await fetch('/api/recordings')).json()).find(r=>r.take&&r.subtitle==='warmup')?.id`);
     await A.go(`/opnames/sessie/${nightKey}`);

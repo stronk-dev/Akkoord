@@ -269,6 +269,9 @@ try {
   await A.go('/opnames');
   await A.click('#rNew');
   await A.until(`return document.querySelector('#rForm [data-a=record]')`);
+  // K27: Toevoegen asks "Wat is het?" first; a rehearsal is an evening.
+  await A.click('#rForm [data-origin=avond]');
+  await A.until(`return document.querySelector('#rForm [name=name]')&&document.querySelector('#rForm [data-a=record]')`);
   await A.ev(`document.querySelector('#rForm [name=name]').value='Avondopname'`);
   await A.send('Runtime.evaluate', { expression: `document.querySelector('#rForm [data-a=record]').click()`, userGesture: true });
   await A.until("return !!document.querySelector('#micStart:enabled')");
