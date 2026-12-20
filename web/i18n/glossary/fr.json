@@ -15,7 +15,7 @@
   "Liedjes": "Morceaux",
   "Setlijsten": "Setlists",
   "Planner": "Planning",
-  "Oefenen": "Exercices",
+  "Oefenen": "Entraînement",
   "Opnames": "Enregistrements",
   "Sessies": "Sessions",
   "Repetitie": "Répétition",
@@ -24,5 +24,16 @@
   "Prikbord": "Tableau",
   "Pleinen": "Forums",
   "Pot": "Caisse",
-  "Beheer": "Administration"
+  "Beheer": "Administration",
+  "Uitzoeken": "Arrangement",
+  "Tweede stem": "Seconde voix",
+  "Contrabas": "Contrebasse",
+  "Basgitaar": "Guitare basse",
+  "Saxofoon": "Saxophone",
+  "Zang": "Chant",
+  "Gitaar": "Guitare",
+  "Drums": "Batterie",
+  "Toetsen": "Claviers",
+  "Bemiddeling": "Programmation",
+  "Agenda": "Agenda"
 }

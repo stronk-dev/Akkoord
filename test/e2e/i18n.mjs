@@ -224,6 +224,27 @@ try {
     await P.ev(`document.querySelector('#vTalk .tkside a.tch[data-conv]:not([data-direct])')?.click()`);
     check(await P.until(`const ta=document.querySelector('#vTalk .cvf textarea');return !!ta&&ta.placeholder.startsWith(${JSON.stringify(c['talk.messageTo'].split('{name}')[0])})&&document.querySelector('#vTalk .cvsend')?.ariaLabel===${JSON.stringify(c['talk.send'])}&&document.querySelector('#vTalk [data-a=people] .lbl')?.textContent.trim()===${JSON.stringify(c['talk.readers'])}`), `${lang}: a channel's header and composer`);
     await shot(P, `${lang}-overleg-1440`);
+
+    // A member checking the next rehearsal on a phone needs the same
+    // navigation vocabulary across band, personal and scene screens.
+    await P.size(390, 844);
+    for (const [area, url, view] of [
+      ['songs', '/liedjes', '#vSongs'], ['calendar', '/agenda', '#vPlan, #vAgenda'],
+      ['recordings', '/opnames', '#vRec'], ['talk', '/overleg', '#vTalk'],
+      ['scene', '/scene', '#vScene'], ['band', '/band', '#vBand'],
+      ['my-calendar', '/ik/agenda', '#vIk'],
+    ]) {
+      await P.go(url);
+      const ready = await P.until(`const v=document.querySelector('.view.active');
+        return v?.matches(${JSON.stringify(view)}) && v.innerText.trim().length > 0 &&
+          document.documentElement.lang === ${JSON.stringify(lang)}`);
+      check(ready && await P.ev(`return document.documentElement.scrollWidth <= innerWidth+1 &&
+        ${own('[data-nav=planner]')} === ${JSON.stringify(c['rail.planner'])} &&
+        ${own('[data-nav=oefenen]')} === ${JSON.stringify(c['rail.oefenen'])}`),
+        `${lang}: ${area} keeps calendar and practice labels and fits at 390`,
+        await P.ev(`return [location.pathname, document.querySelector('.view.active')?.id, document.documentElement.scrollWidth]`));
+      await shot(P, `${lang}-${area}-390`);
+    }
   }
 
   // ---------- the band's song is untouched ----------

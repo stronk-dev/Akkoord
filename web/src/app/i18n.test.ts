@@ -102,6 +102,9 @@ test('product names follow the glossary of each language; Akkoord and chord name
   for (const l of shipped) {
     const g: Dict = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8'));
     assert.equal(g.Akkoord, 'Akkoord');
+    for (const term of ['Pot', 'Pleinen', 'Agenda', 'Oefenen', 'Uitzoeken', 'Tweede stem', 'Basgitaar', 'Contrabas', 'Zang', 'Gitaar', 'Drums', 'Toetsen', 'Saxofoon']) {
+      assert.ok(g[term], `${l}: the glossary must define ${term}`);
+    }
     const c = cat(l);
     let checked = 0;
     for (const [term, tr] of Object.entries(g)) {
@@ -110,6 +113,11 @@ test('product names follow the glossary of each language; Akkoord and chord name
       const re = new RegExp('(?<![\\p{L}])' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}])', cased ? 'u' : 'iu');
       for (const [k, v] of Object.entries(nl)) {
         if (!re.test(strip(v)) || !(k in c)) continue;
+        // German distinguishes the whole instrument family from the keyboard part.
+        if (l === 'de' && k === 'family.keys' && term === 'Toetsen') {
+          assert.equal(c[k], 'Tasteninstrumente');
+          continue;
+        }
         checked++;
         assert.ok(c[k].toLowerCase().replaceAll('-', ' ').includes(tr.toLowerCase().replaceAll('-', ' ')), `${l}: ${k} uses “${term}”, so it needs “${tr}”: ${c[k]}`);
       }
