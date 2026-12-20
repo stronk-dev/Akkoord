@@ -5003,8 +5003,9 @@ reloads while the urgency band does not change.
 
 **What waits for you comes first (J44, 20 Dec 2026).** A member glances at
 the phone between other things; the one thing that waits for them must be
-in view without scrolling, at 390 and at 1440. So before the bands the
-composer ranks the widgets before the bands: *Nu*; then a newcomer's week
+in view without scrolling, at 390 and at 1440. So the composer ranks the
+widgets before the bands: first an appointment under way (below); then
+*Nu*; then a newcomer's week
 (Begin hier, their leerlijst and the line of Muziek maken that explains how
 the band works);
 then the widgets that hold something only you can do (`mine`); then the
@@ -5012,12 +5013,25 @@ rest. Inside each rank the ordering rule above holds. Yours are: Begin
 hier, Beslissen, Te doen, Beheer and Bemiddeling, Erbij komen, the
 leerlijst, Gemist (it only shows with news), Muziek maken while its
 call-out waits for you, and Straks while the next date needs your answer
-and Begin hier does not already ask it. Straks that only informs, unread
-chat, Voor jou (a chore of the account) and the quiet tiles follow. A tile
+and Begin hier does not already ask it. Voor jou is yours while the
+recovery phrase waits to be written down (only you can, and only in the
+first two weeks, when the tile *Wacht op je*). Straks that only informs, unread
+chat, Voor jou's other chores and the quiet tiles follow. A tile
 with nothing for you never goes above one that has something; a quiet tile
 never moves up for lack of room. On a phone about two tiles fit under the
 ribbon, so when more than two things wait the rank decides which are in
 view; the ribbon keeps the coming days above them all.
+
+*The day of an appointment.* On the day of a rehearsal or gig you are in
+(a lid or invaller of that band; not cancelled), from three hours before
+its start until it ends, Straks with its Setlijst (and so Podium, one tap
+on) is the most urgent thing for you: it ranks first, above Nu, Beslissen
+and the Spoor. An event has no end time: it ends four hours after its start,
+its own or its day part's (middag 14:00, avond 20:00). Outside that window
+the rule above holds, so a vote is not pushed down by a gig that is days
+away. Measured by the set journeys in reach on the gig's day (`lid-setlist`,
+`lid-stage`, `lid-set-podium`, `lid-setkey`, `lid-setgigkey`,
+`lid-stage-turn`).
 
 **Sizes.**
 - `lead`: full width at the top. Only the first widget may use it.
@@ -6527,6 +6541,13 @@ loop replaces Gemist's *Zo staat de band ervoor*: one place per question.
   recording). An item whose own widget is on the page is skipped (one
   pointer, never twice); its station still says *Jij:*. An invaller is
   never asked to vote or pick a part.
+- **An invaller's Oefenen is her leerlijst** (J44, platform default, 20 Dec
+  2026). Her Oefenen station and the leerlijst tile are one thing: while her
+  step (the first station with something of hers) is Oefenen, Vandaag shows
+  one tile, the leerlijst, with *Jouw stap op het Spoor: Oefenen* above its
+  question, and no Muziek maken tile for that band beside it. Once all is
+  learned her step moves on and the line comes back. Measured by
+  `inv-loop-next`.
 - **Urgency.** *Wacht op je* while the call-out is an undated action for
   you, else *Rustig*; never Nu or Binnenkort (dated things have their own
   widgets). While the call-out waits the tile counts as yours (§4af, *What

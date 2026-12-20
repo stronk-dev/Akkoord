@@ -343,13 +343,32 @@ func TestStartYoursFirst(t *testing.T) {
 			Learn:  &startLearn{Items: []startLearnItem{{Song: 21, Title: "Zoutwater"}, {Song: 22, Title: "Avondrood"}}},
 			Unread: 1, Latest: []store.UnreadRecording{{ID: 913, Day: "2026-12-17"}}, TakeOfMine: &store.LoopTake{ID: 913, Song: 21, Day: "2026-12-17"}})
 	}
+	// While Oefenen is her step, the leerlijst is that station: one tile, carrying the
+	// Spoor's step, and no line beside it for the same list (UX §4ao).
 	learn := &startLearn{Slug: "de-wolven", Day: day(6), Total: 2}
-	if got := order(&startOut{Shape: "full", Next: soon, Learn: learn, Loops: []*startLoop{vera()}}); got != "learn,loop,straks" {
+	if got := order(&startOut{Shape: "full", Next: soon, Learn: learn, Loops: []*startLoop{vera()}}); got != "learn,straks" {
 		t.Fatalf("invaller: %s", got)
 	}
+	for _, w := range composeWidgets(&startOut{Shape: "full", Next: soon, Learn: learn, Loops: []*startLoop{vera()}}, f) {
+		if l, ok := w.Data.(*startLearn); w.ID == "learn" && (!ok || l.Spoor != "Oefenen") {
+			t.Fatalf("invaller: the leerlijst carries the step: %+v", w.Data)
+		}
+	}
+	if learn.Spoor != "" {
+		t.Fatalf("the page's own leerlijst stays as it was: %+v", learn)
+	}
 	near := &startLearn{Slug: "de-wolven", Day: day(2), Total: 2}
-	if got := order(&startOut{Shape: "full", Next: soon, Learn: near, Loops: []*startLoop{vera()}}); got != "learn,loop,straks" {
+	if got := order(&startOut{Shape: "full", Next: soon, Learn: near, Loops: []*startLoop{vera()}}); got != "learn,straks" {
 		t.Fatalf("invaller, gig near: %s", got)
+	}
+	// All learned: her step moves on (Terugluisteren), the line is back under the leerlijst.
+	learned := func() *startLoop {
+		return buildLoop(&loopFacts{Slug: "de-wolven", Band: "De Wolven", Tier: store.TierInvaller, Songs: loopBand(), Gig: loopGigFacts(), Now: loopNow,
+			Learn:  &startLearn{Items: []startLearnItem{{Song: 21, Title: "Zoutwater", Done: true}}},
+			Unread: 1, Latest: []store.UnreadRecording{{ID: 913, Day: "2026-12-17"}}, TakeOfMine: &store.LoopTake{ID: 913, Song: 21, Day: "2026-12-17"}})
+	}
+	if got := order(&startOut{Shape: "full", Next: soon, Learn: learn, Loops: []*startLoop{learned()}}); !strings.Contains(got, "loop") {
+		t.Fatalf("invaller, all learned: %s", got)
 	}
 
 	// Kees, new: Begin hier asks his answer (so Straks does not ask it twice) and the
@@ -363,5 +382,51 @@ func TestStartYoursFirst(t *testing.T) {
 	// Invited with songs to learn: the leerlijst (dated, so first) is part of that week too, before the line.
 	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Learn: learn, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "learn,begin,loop,decide,straks" {
 		t.Fatalf("newcomer with a leerlijst: %s", got)
+	}
+
+	// The day of an appointment: from three hours before until it ends (four hours
+	// after its start), Straks is first, above Beslissen, the line and Nu.
+	at := func(clock string) []store.MyEvent {
+		return []store.MyEvent{{Day: day(0), Kind: "optreden", Slug: "de-wolven", Part: "avond", Start: clock, Tier: store.TierLid, Setlist: 4}}
+	}
+	for _, c := range []struct {
+		now   string
+		start string
+		first bool
+	}{
+		{"12:00", "14:30", true},  // two and a half hours before
+		{"12:00", "15:30", false}, // three and a half hours before: the usual rule
+		{"12:00", "09:00", true},  // under way
+		{"12:00", "07:30", false}, // over
+		{"12:00", "", false},      // an evening without a start: 20:00, not yet
+		{"18:00", "", true},       // two hours before the evening
+	} {
+		h, _ := time.ParseInLocation("15:04", c.now, time.Local)
+		g := startFacts{now: time.Date(2026, 12, 19, h.Hour(), h.Minute(), 0, 0, time.Local), tab: "de-wolven"}
+		ws := composeWidgets(&startOut{Shape: "full", Next: at(c.start), Todo: vote, Learn: near, Loops: []*startLoop{buildLoop(bram())}}, g)
+		if got := ws[0].ID == "straks" && ws[0].Mine && ws[0].R == 0; got != c.first {
+			t.Fatalf("appointment at %s, now %s: straks first %v, want %v: %s %+v", c.start, c.now, got, c.first, ws[0].ID, ws[0])
+		}
+	}
+	// A cancelled one, or one the aanhang only follows, is no appointment of yours.
+	g := startFacts{now: loopNow, tab: "de-wolven"}
+	off := at("13:00")
+	off[0].State = "geschrapt"
+	if ws := composeWidgets(&startOut{Shape: "full", Next: off, Todo: vote}, g); ws[0].ID == "straks" && ws[0].R == 0 {
+		t.Fatalf("cancelled: %+v", ws[0])
+	}
+
+	// Voor jou's recovery phrase is yours while it waits (a new account), not once it is quiet.
+	rec := []startTodo{{Kind: "recovery", Title: "Schrijf je herstelzin op"}}
+	for _, c := range []struct {
+		age  time.Duration
+		mine bool
+	}{{time.Hour, true}, {30 * 24 * time.Hour, false}} {
+		g := startFacts{now: loopNow, tab: "de-wolven", accountAge: c.age}
+		for _, w := range composeWidgets(&startOut{Shape: "full", Next: soon, Todo: rec}, g) {
+			if w.ID == "account" && w.Mine != c.mine {
+				t.Fatalf("recovery, account %v old: %+v", c.age, w)
+			}
+		}
 	}
 }
