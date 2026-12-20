@@ -1,0 +1,43 @@
+// make release's README image decision (deploy/release.sh --shots-plan) in a
+// throwaway repository: refresh only when a gallery input changed since the
+// last commit that touched docs/img, and never with RELEASE_SHOTS=0.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const script = fileURLToPath(new URL('../../deploy/release.sh', import.meta.url));
+
+test('release refreshes README images only when their inputs changed', t => {
+  const root = mkdtempSync(join(tmpdir(), 'release-test-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: root, encoding: 'utf8' });
+  const put = (path, text) => { mkdirSync(join(root, dirname(path)), { recursive: true }); writeFileSync(join(root, path), text); };
+  const commit = (path, text) => { put(path, text); git('add', path); git('commit', '-qm', 'change ' + path, '--no-verify'); };
+  const plan = (env = {}) => execFileSync('sh', [join(root, 'deploy/release.sh'), '--shots-plan'], { cwd: root, encoding: 'utf8', env: { ...process.env, ...env } }).trim();
+  git('init', '-q', '-b', 'master');
+  mkdirSync(join(root, 'deploy'));
+  copyFileSync(script, join(root, 'deploy/release.sh'));
+  commit('README.md', 'x');
+  assert.match(plan(), /^refresh: docs\/img has no earlier commit/);
+
+  commit('docs/img/today-phone-dark.png', 'png');
+  assert.match(plan(), /^skip: nothing the gallery shows changed/);
+  commit('internal/server/x.go', 'package server');
+  commit('docs/CHANGELOG.md', '## Onuitgebracht');
+  assert.match(plan(), /^skip:/, 'Go code and docs alone keep the images');
+
+  commit('web/app.html', '<main>');
+  assert.match(plan(), /^refresh: 1 gallery input files changed/);
+  commit('test/e2e/demo-band.mjs', '//');
+  assert.match(plan(), /^refresh: 2 gallery input files changed/);
+  assert.equal(plan({ RELEASE_SHOTS: '0' }), 'skip: RELEASE_SHOTS=0');
+
+  commit('docs/img/today-phone-dark.png', 'png2');
+  assert.match(plan(), /^skip:/, 'a refresh resets the reference point');
+  commit('testdata/songs/zomerregen.txt', 'Title: Zomerregen');
+  assert.match(plan(), /^refresh: 1 /);
+});

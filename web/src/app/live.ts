@@ -265,7 +265,9 @@ export function others(): Other[] {
     const had = out.get(h.member);
     if (!had || rank(o) > rank(had)) out.set(h.member, o);
   }
-  return [...out.values()].sort((a, b) => +!!a.state - +!!b.state || +(a.state === 'left') - +(b.state === 'left'));
+  // The server sends them in no fixed order: sort by name too, so the dots stay put.
+  return [...out.values()].sort((a, b) => +!!a.state - +!!b.state || +(a.state === 'left') - +(b.state === 'left') ||
+    (a.name ?? '').localeCompare(b.name ?? '', 'nl') || a.id - b.id);
 }
 /** Who of the band edits the song at path p right now (the editor's "Anna bewerkt dit liedje ook"). */
 export const editingHere = (p: string) => others().filter(o => o.doing === 'edit' && o.where === p).map(o => o.name);

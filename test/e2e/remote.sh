@@ -142,21 +142,28 @@ wide=0
 # The load test takes a small slot with two lanes, never the wide one.
 [[ -n "$full" && -z "$only" && "$mode" != gallery && "$mode" != load ]] && wide=1
 [[ "$mode" != load || -n "$pool" ]] || { echo 'make load-remote needs a small slot: set REMOTE or E2E_REMOTE' >&2; exit 2; }
+# A runner that does not answer SSH on the first round fails at once (exit
+# 75) instead of waiting; make release relies on that.
 for t in $(seq 80); do
   if ((wide)); then
-    ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$full" "! systemctl is-active -q akkoord-e2e-full" </dev/null 2>/dev/null &&
-      { host=$full slot=full lanes=16; break; }
+    rc=0
+    ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$full" "! systemctl is-active -q akkoord-e2e-full" </dev/null 2>/dev/null || rc=$?
+    ((rc == 0)) && { host=$full slot=full lanes=16; break; }
+    ((rc == 255 && t == 1)) && { echo "The test runner $full does not answer over SSH." >&2; exit 75; }
     [[ $t == 1 ]] && echo "The full-suite slot on $full is busy; waiting for it." >&2
     sleep 30; continue
   fi
   IFS=, read -ra hosts <<<"$pool"
+  answered=0
   for entry in "${hosts[@]}"; do
     h=${entry%%:*} n=$defslots
     [[ "$entry" == *:* ]] && n=${entry##*:}
     free=$(ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$h" \
       "for i in \$(seq $n); do systemctl is-active -q akkoord-e2e-\$i || { echo \$i; break; }; done" </dev/null 2>/dev/null) || continue
+    answered=1
     [[ "$free" =~ ^[1-9]$ ]] && { host=$h slot=$free; break 2; }
   done
+  ((answered || t > 1)) || { echo "No test runner in $pool answers over SSH." >&2; exit 75; }
   [[ $t == 1 ]] && echo "All test slots in $pool are busy; waiting for one." >&2
   sleep 30
 done
