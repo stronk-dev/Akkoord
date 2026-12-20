@@ -3640,6 +3640,9 @@ function bind() {
       stopGlide(); // catch a strip that is still gliding
     });
     st.addEventListener('pointermove', e => {
+      // Nothing pressed (a hovering pen or mouse): its release went elsewhere, e.g. onto the menu a
+      // long press opened under it. It is over; it never drags the strip.
+      if (e.pointerId === pid && !e.buttons) { pid = -1; st.classList.remove('grabbing'); if (off) settle(); return }
       if (e.pointerId !== pid || inkTook(e)) return;
       const dx = e.clientX - x0, dy = e.clientY - y0;
       if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
