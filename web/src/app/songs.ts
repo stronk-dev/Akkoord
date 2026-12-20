@@ -39,6 +39,7 @@ import { showGone, isGone } from './gone.ts';
 import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier, byPress } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
+import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTabAt, tabNames, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
@@ -3568,20 +3569,71 @@ function bind() {
   $('stageTune').onclick = () => { const e = curEntry(); const b = e?.kind === 'song' ? parsed.get(e.body) ?? parseSong(e.body) : song; openTuner(b.meta.tuning || '', b.title) };
   $('stageSlow').onclick = () => setSpeed(1 / 1.1);
   $('stageFast').onclick = () => setSpeed(1.1);
+  // Verbeteren on Podium (P58 B12): a still hold (500 ms, pen or finger; onCtx) on a chord or a
+  // line opens Akkoord/Regel aanpassen. A move cancels the hold, so a swipe stays a swipe and a
+  // pen stroke a stroke; locked Podium and Tekenen open nothing. The text opens in a dialog over
+  // Podium (stagefix.ts): Podium stays on its page or chunk and a Samen session goes on; saving
+  // makes a revision the usual way and Podium redraws with the fix.
+  const stageFixAt = async (row: number, col: number) => {
+    const e = curEntry(), song0 = e?.kind === 'song' ? e : null;
+    const mineHere = !song0 || (cur?.kind === 'band' && song0.id === cur.id && (song0.version ?? undefined) === cur.v);
+    const shifted = song0 ? !!(song0.transpose || song0.mine?.semis || viewSemis) : !!(mine.semis || viewSemis || trying);
+    const note = shifted ? 'Podium toont een andere toonsoort; de tekst staat in de bandtoonsoort.' : undefined;
+    if (mineHere && cur?.kind === 'band') {
+      if (!edHost.editable() || viewing || sheetGig()) { toast('De tekst staat nu op slot (een oude versie, je eigen weergave of de set).', 5000); return }
+      const ok = await stageFix({ title: song.title || 'Liedje', text: src().value, row, col, note, save: async next => {
+        applySource(next); // the editor's own path: undo, revision, live
+        if (song0) song0.body = next;
+        return '';
+      } });
+      if (ok) setTimeout(() => { if (!$('stage').hidden) stageRender() }, 160); // after the sheet has parsed the new text
+      return;
+    }
+    if (!song0?.id) return;
+    const sid = song0.version || song0.id;
+    const r = await api<Doc>('GET', `/api/songs/${sid}`, undefined, true);
+    if (!r.ok) { toast('Het liedje laden lukte niet. Controleer je verbinding.', 5000, 'shake'); return }
+    let base = r.j.rev;
+    const ok = await stageFix({ title: song0.title, text: r.j.body, row, col, note, save: async next => {
+      const u = await api<Doc>('PUT', `/api/songs/${sid}`, { body: next, base }, true);
+      if (u.status === 409) return 'Iemand anders heeft dit liedje net aangepast. Sluit en probeer het opnieuw.';
+      if (!u.ok) return u.status === 403 ? 'Je mag dit liedje niet aanpassen.' : 'Opslaan lukte niet. Controleer je verbinding.';
+      base = u.j.rev; song0.body = u.j.body; song0.rev = u.j.rev;
+      const i = band.findIndex(b => b.id === song0.id); if (i >= 0 && !song0.version) band[i] = u.j;
+      return '';
+    } });
+    if (ok && !$('stage').hidden) stageRender();
+  };
+  const stageCtx = (t: HTMLElement): CtxItem[] | null => {
+    if (!app.me || document.body.classList.contains('stage-locked') || document.body.classList.contains('inking')) return null;
+    if (t.closest('button,a,input,select,.stbar,#inkBar,.ak-chead')) return null;
+    if (curEntry()?.kind === 'break' || !t.closest('.ak-page')) return null;
+    const el = t.closest<HTMLElement>('.ak-c[data-t]'), cl = el?.closest<HTMLElement>('.ak-cl[data-ln],.ak-cl[data-r]');
+    if (el && cl) {
+      const row = +(cl.dataset.ln ?? cl.dataset.r!), tok = +el.dataset.t!;
+      return [{ label: el.textContent?.trim() || 'Akkoord' }, { label: 'Akkoord aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor bij dit akkoord', run: () => {
+        const e = curEntry(), text = e?.kind === 'song' ? e.body : src().value;
+        void stageFixAt(row, tokenize(text.split('\n')[row] ?? '')[tok]?.col ?? 0);
+      } }];
+    }
+    const fl = fixLine(t);
+    return fl ? [{ label: 'Regel aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor op deze regel', run: () => void stageFixAt(fl.row, fl.col) }] : null;
+  };
+  onCtx($('stage'), stageCtx, 'Podium');
   // Page turns: grab the page strip and swipe (finger, pen or mouse); the neighbouring
   // page comes along. A tap only turns at the outer quarters. The pen (ink) owns the
   // pointer while drawing, so no swipe then; nor for a pen stroke outside Tekenen or a
   // two-finger tap (undo): those pointers and their clicks are ink's (inkTook).
   {
     const st = $('stage');
-    let x0 = 0, y0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [], tapped = 0;
+    let x0 = 0, y0 = 0, t0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [], tapped = 0;
     // A tap turns at the outer quarters: on the click for a mouse, on the release for a finger or pen
     // (a touch tap's click can be late or missing), never twice.
     const tapTurn = (x: number) => { const f = x / innerWidth; if (f > 0.75) stageGo(1); else if (f < 0.25) stageGo(-1) };
     const busy = (t: EventTarget | null) => !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
     st.addEventListener('pointerdown', e => {
       if (scrolling || busy(e.target) || e.button > 0 || inkTook(e)) return;
-      x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; dragging = false; swiped = false;
+      x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); pid = e.pointerId; dragging = false; swiped = false;
       trail = [[performance.now(), e.clientX]];
       stopGlide(); // catch a strip that is still gliding
     });
@@ -3606,7 +3658,7 @@ function bind() {
       pid = -1; st.classList.remove('grabbing');
       if (!dragging) {
         if (off) settle();
-        if (e.type === 'pointerup' && e.pointerType !== 'mouse' && !busy(e.target) && !inkTook(e) && Math.hypot(e.clientX - x0, e.clientY - y0) < 12) { tapped = performance.now(); tapTurn(e.clientX) }
+        if (e.type === 'pointerup' && e.pointerType !== 'mouse' && !busy(e.target) && !inkTook(e) && performance.now() - t0 < 450 && !document.querySelector('.ctx') && Math.hypot(e.clientX - x0, e.clientY - y0) < 12) { tapped = performance.now(); tapTurn(e.clientX) }
         return;
       }
       swiped = true;

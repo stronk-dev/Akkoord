@@ -535,5 +535,64 @@ try {
     c = await p.until(`const r=(()=>{${caret}})();return r.open&&r.focus&&r`, 3000);
     check(c && /^F\s+G$/.test(c.line ?? '') && c.line[c.col] === 'G' && c.seen, `B12 ${vp}: the editor opens with the caret at that chord`, c);
   }
+
+  // 9. B12 on Podium, at 1180 and 390: the leader at rehearsal, iPad on a stand, guitar on. A still
+  // pen hold on a chord opens Akkoord aanpassen; the text opens over Podium with the caret at that
+  // chord; he fixes it and saves: Podium is on the same page and shows the fix. Regel aanpassen
+  // the same way (closed without saving). A hold turns no page; locked Podium opens no menu.
+  const visChord = `[...document.querySelectorAll('#stage .ak-c')].find(c=>{const r=c.getBoundingClientRect();return r.width&&r.left>=0&&r.right<=innerWidth&&r.top>=40&&r.bottom<=innerHeight-60&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('.ak-c')===c})`;
+  const visLine = `[...document.querySelectorAll('#stage .ak-ly')].find(c=>{if(!c.textContent.trim())return false;const r=c.getBoundingClientRect();return r.width&&r.left>=0&&r.top>=40&&r.bottom<=innerHeight-60&&document.elementFromPoint(r.left+6,r.top+r.height/2)?.closest('.ak-ly')===c})`;
+  const mid = sel => p.until(`const e=${sel};if(!e)return;const r=e.getBoundingClientRect();return {x:r.left+Math.min(6,r.width/2),y:r.top+r.height/2,text:e.textContent.trim()}`, 3000);
+  const fixState = `const t=document.getElementById('sfText');if(!t||!document.getElementById('stageFix')?.open)return;const v=t.value,s=t.selectionStart,row=v.slice(0,s).split('\\n').length-1,col=s-(v.lastIndexOf('\\n',s-1)+1);
+    const lh=parseFloat(getComputedStyle(t).lineHeight)||20,top=row*lh+10;return {row,col,line:v.split('\\n')[row],at:v.slice(s,s+8),focus:document.activeElement===t,seen:top>=t.scrollTop&&top<=t.scrollTop+t.clientHeight}`;
+  const dlgTap = async sel => { const b = await p.ev(`const r=document.querySelector('#stageFix ${sel}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`); await penTap(b.x, b.y) };
+  for (const [vp, h, fix] of [[1180, 820, 'E7'], [390, 844, 'D7']]) {
+    await p.size(vp, h); await sleep(300);
+    await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
+    await p.go('/liedjes/' + id);
+    await p.until(`return !!${header('Refrein')}`, 6000);
+    await p.click('#sStage'); await sleep(500);
+    for (let i = 0; i < 3 && (await p.text('#stageLay')) !== 'Pagina’s'; i++) { await p.click('#stageLay'); await sleep(300) }
+    await p.ev(`document.getElementById('toast').hidden=true;document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`); await sleep(600);
+    await hidePal();
+    const pg0 = await p.text('#stageP');
+    check(/^2\//.test(pg0), `B12 Podium ${vp}: on page 2`, pg0);
+    // A hold at the right edge (where a tap turns): no turn.
+    const W9 = await p.ev('return innerWidth*0.9'), H2 = await p.ev('return innerHeight/2');
+    await penHold(W9, H2); await sleep(300);
+    check(await p.text('#stageP') === pg0, `B12 Podium ${vp}: a long press at the right edge turns no page`, await p.text('#stageP'));
+    await outside(); await hidePal();
+    const c0 = await mid(visChord);
+    check(!!c0, `B12 Podium ${vp}: a chord is in reach on page 2`);
+    await penHold(c0.x, c0.y);
+    check(await pickItem('Akkoord aanpassen'), `B12 Podium ${vp}: a pen hold on a chord offers Akkoord aanpassen`, await p.ev(`return [...document.querySelectorAll('.ctx .mi-l')].map(b=>b.firstChild?.textContent)`));
+    const f0 = await p.until(`const r=(()=>{${fixState}})();return r&&r.focus&&r`, 4000);
+    check(f0 && f0.at.startsWith(c0.text) && f0.seen && await p.ev(`return !document.getElementById('stage').hidden`), `B12 Podium ${vp}: the text opens over Podium with the caret at that chord, in view`, { f0, chord: c0.text });
+    await p.ev(`const t=document.getElementById('sfText'),s=t.selectionStart,m=/^\\S+/.exec(t.value.slice(s));t.setRangeText(${JSON.stringify(fix)},s,s+m[0].length,'end')`);
+    await dlgTap('[data-a=save]');
+    check(await p.until(`return !document.getElementById('stageFix')`, 3000), `B12 Podium ${vp}: Opslaan closes the text`);
+    const after = await p.until(`return [...document.querySelectorAll('#stage .ak-c')].some(c=>c.dataset.c===${JSON.stringify(fix)}&&c.getBoundingClientRect().width>0&&c.getBoundingClientRect().left>=0&&c.getBoundingClientRect().right<=innerWidth)&&stageP.textContent`, 4000);
+    check(after === pg0 && await p.ev(`return !document.getElementById('stage').hidden`), `B12 Podium ${vp}: back on Podium on the same page, with the fix`, { after, pg0 });
+    check(await p.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes(${JSON.stringify(fix)})`, 6000), `B12 Podium ${vp}: the fix is saved as a revision`);
+    // Regel aanpassen, closed without saving.
+    await hidePal();
+    const l0 = await mid(visLine);
+    await penHold(l0.x, l0.y);
+    check(await pickItem('Regel aanpassen'), `B12 Podium ${vp}: a pen hold on a line offers Regel aanpassen`);
+    const f1 = await p.until(`const r=(()=>{${fixState}})();return r&&r.focus&&r`, 4000);
+    check(f1 && f1.line.trim() === l0.text && f1.col === 0 && f1.seen, `B12 Podium ${vp}: the caret is at the start of that line`, { f1, line: l0.text });
+    await dlgTap('[data-a=cancel]');
+    check(await p.until(`return !document.getElementById('stageFix')`, 3000) && await p.text('#stageP') === pg0, `B12 Podium ${vp}: Annuleren goes back to Podium, same page`);
+    // Locked: a hold opens nothing.
+    await hidePal();
+    await p.click('#stageLockBtn'); await sleep(300);
+    const c1 = await mid(visChord);
+    await penHold(c1.x, c1.y); await sleep(300);
+    check(!(await p.ev(`return !!document.querySelector('.ctx')`)), `B12 Podium ${vp}: locked, a hold opens no menu`);
+    const ul = await p.ev(`const r=document.getElementById('stageUnlock').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
+    await pen('mouseMoved', ul.x, ul.y, { hover: true }); await pen('mousePressed', ul.x, ul.y); await sleep(1800); await pen('mouseReleased', ul.x, ul.y);
+    await sleep(200); await hidePal();
+    await esc();
+  }
   finish();
 } catch (e) { finish(e) }
