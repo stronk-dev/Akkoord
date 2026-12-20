@@ -245,7 +245,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       });
     }
     // Begin hier (startbegin.go): a newcomer's first jobs as steps of the loop, or a new band's set-up.
-    case 'begin': return list('jdBegin', 'Begin hier', [{ rows: (d.rows as Todo[]).map(todoRow) }], 6, attrs, 'tile');
+    case 'begin': return list('jdBegin', 'Begin hier', [{ rows: (d.rows as Todo[]).map(todoRow) }], 6, attrs, d.kind === 'newcomer' ? 'tile firstweek' : 'tile');
     case 'decide': return L('jdDecide', 'Beslissen', bandGroups(d.rows as Todo[]));
     case 'todo': return L('jdTodo', 'Te doen', todoGroups(d.rows as Todo[], band()));
     case 'account': return L('jdAccount', 'Voor jou', [{ rows: d.rows as Todo[] }]);

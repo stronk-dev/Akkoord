@@ -263,6 +263,9 @@ const CSS = `
   .tkday{width:48px;height:52px}.tkday b{font-size:22px}
   .tkoptext h2{font-size:24px}
   .tksum{font-size:15px}
+  #jdBegin.firstweek{gap:0}
+  #jdBegin.firstweek .trow{min-height:44px;padding:5px 0;gap:8px;line-height:1.28}
+  #jdBegin.firstweek .rt small{margin-top:1px}
   .trow:has(.rb){flex-wrap:wrap}.trow .rb{flex-basis:100%;justify-content:flex-start}
 }
 @media(max-width:380px){.tgrid:not(.tiled){grid-template-columns:1fr}}

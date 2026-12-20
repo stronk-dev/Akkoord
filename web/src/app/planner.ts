@@ -608,10 +608,10 @@ function partHtml(day: string, part: Part) {
     ${myAutoHtml(day, part)}
     ${status}
     ${changesOf(day, part).length ? `<p class="small plrec">${changesOf(day, part).slice(0, 4).map(x => `<span class="${x.at > lastSeen ? 'isnew' : ''}">${esc(x.name)}: ${esc(changeText(x))}, ${esc(ago(nowMs() - x.at))}</span>`).join('')}</p>` : ''}
-    ${evs}
     <h4 class="plwhoh">Wie kan er?</h4>
-    ${eventsOf(day, part).some(e => e.state !== 'geschrapt') ? '' : slotStrip(day, part)}
     ${whoHtml(day, part)}
+    ${evs}
+    ${eventsOf(day, part).some(e => e.state !== 'geschrapt') ? '' : slotStrip(day, part)}
     ${editing && !editing.ev.id && editing.ev.part === part ? formHtml() : `<button class="sm" data-a="plan" data-tip="Een repetitie of optreden op deze ${part} zetten; iedereen ziet het, ook in de agenda-link">${icon('plus')} Plannen</button>`}
   </section>`;
 }
@@ -767,9 +767,11 @@ function drawDay() {
     b.querySelector('.plday')!.prepend(slot);
     slot.querySelector('.plev')?.before(selected);
   } else if (selected && slot) {
-    // Its own part follows the card at once (J40): who comes to it and who has not answered, before the rest of the day.
+    // Keep the linked event first. Show the shared answers once, before its line-up.
     b.querySelector('.plday')!.prepend(slot);
     slot.prepend(selected);
+    const lineup = selected.querySelector('.plslots, .plslotsf');
+    if (lineup) lineup.before(...slot.querySelectorAll(':scope > .plwhoh, :scope > .plwho'));
     selected.insertAdjacentHTML('afterbegin',`<span class="small">${esc(PART_NL[plan.events.find(e=>e.id===target)!.part])}</span>`);
   }
   b.querySelector('.plday')!.insertAdjacentHTML('afterbegin', decideHtml(d));

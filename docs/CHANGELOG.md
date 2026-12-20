@@ -26,6 +26,7 @@ What bands see in the app is not listed here.
 
 - README gallery: the Scene shot opens the hub agenda (`/scene/agenda`), since `/scene` opens on *Voor jou*; Scene README images refreshed.
 ## v2026.12.20.3 (2026-12-20)
+- A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.
 
 - The signed-out page leads with a rehearsal workflow. Its optional examples open from the band week and compare states using native buttons in all four languages.
 - One pitch owner for both players. Set entries override the personal key for chart and audio, stage changes apply to both, and individual songs use the saved song view. Old device-local per-recording key offsets are ignored.
