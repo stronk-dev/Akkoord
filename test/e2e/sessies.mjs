@@ -22,7 +22,8 @@ const shots=async (p,name,selector)=>{
         [...el.querySelectorAll('button,a,input,select')].every(c=>{
           if(!c.offsetWidth)return true;
           const b=c.getBoundingClientRect();return b.left>=-1&&b.right<=innerWidth+1
-        })`),name+' fits '+w);
+        })`),name+' fits '+w,await p.ev(`const el=document.querySelector('${selector}');if(!el)return 'missing';const r=el.getBoundingClientRect();
+        return {l:r.left,r:r.right,iw:innerWidth,sw:el.scrollWidth,cw:el.clientWidth,out:[...el.querySelectorAll('button,a,input,select')].filter(c=>c.offsetWidth&&(c.getBoundingClientRect().right>innerWidth+1||c.getBoundingClientRect().left<-1)).map(c=>c.className+':'+c.textContent.trim().slice(0,30)+':'+Math.round(c.getBoundingClientRect().right))}`));
     if(process.env.E2E_SHOTS)await p.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
   }
 };
