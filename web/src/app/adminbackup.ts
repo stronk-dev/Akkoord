@@ -47,17 +47,19 @@ function render(box:HTMLElement, b:BackupStatus, adm:Adm, h:{ size:(n:number)=>s
   box.innerHTML=`${last}
     ${b.stale?`<p class="small" data-backup-stale>Ouder dan ${Math.round(b.stale_after/60)} minuten: kijk of de machine verbonden is.</p>`:''}
     <dl>
-      <dt class="small">Machine</dt><dd data-backup-machine>${esc(b.name||'')} · <span data-backup-health>${health}</span></dd>
+      <dt class="small">Machine</dt><dd data-backup-machine>${esc(b.name||'')} · <span data-backup-health>${health}</span><br><a class="small" data-backup-setting href="/beheer?tab=machines&amp;card=${encodeURIComponent(b.machine||'')}&amp;row=class%3Abackups">Instellen bij ${esc(b.name||'de machine')}</a></dd>
       <dt class="small">Wat</dt><dd>De database en de sleutels buiten de database, versleuteld vóór verzending. Opnames en media hebben hun eigen kopieën.</dd>
       <dt class="small">Hoe vaak</dt><dd>Elke ${p.interval_min} minuten: je verliest hoogstens zo veel werk.</dd>
       <dt class="small">Bewaard</dt><dd data-backup-count>${b.count} ${b.count===1?'back-up':'back-ups'} · ${h.size(b.bytes)} van ${h.size(p.budget_mib*(1<<20))}${b.free?` · ${h.size(b.free)} vrij op de machine`:''}<br><span class="small">De laatste ${p.keep}, ${p.daily} per dag en ${p.weekly} per week.</span></dd>
       <dt class="small">Hersteltest</dt><dd data-backup-drill-result>${drill}</dd>
       ${b.key_id?`<dt class="small">Sleutel</dt><dd><code>${esc(b.key_id)}</code><br><span class="small">Bewaar een kopie van <code>backup.key</code> (naast de database) buiten deze server. Zonder die sleutel opent geen back-up.</span></dd>`:''}
     </dl>
-    <div class="admrow"><button type="button" class="primary" data-backup-run${b.connected&&!b.running?'':' disabled'}>Nu back-up maken</button>
-      <button type="button" data-backup-drill${b.connected&&b.count&&!b.running?'':' disabled'}>Hersteltest</button></div>`;
+    <div class="admrow">${b.connected&&!b.running?'<button type="button" class="primary" data-backup-run>Nu back-up maken</button>':''}
+      ${b.connected&&b.count&&!b.running?'<button type="button" data-backup-drill>Hersteltest</button>':''}
+      ${!b.connected?`<p class="small" data-backup-wait>Nu een back-up maken of testen kan zodra ${esc(b.name||'de machine')} verbonden is.</p>`:b.running?'<p class="small" data-backup-wait>Er loopt al een back-up; daarna kun je er weer een maken.</p>':!b.count?'<p class="small" data-backup-wait>Een hersteltest kan na de eerste back-up.</p>':''}</div>`;
   const act=async(btn:HTMLButtonElement, path:string, done:(j:any)=>string)=>{
-    for(const x of box.querySelectorAll('button'))x.disabled=true;
+    for(const x of box.querySelectorAll<HTMLButtonElement>('button'))if(x!==btn)x.hidden=true;
+    btn.style.pointerEvents='none';
     btn.textContent=btn.hasAttribute('data-backup-run')?'Bezig…':'Test loopt…';
     const res=await adm<any>('POST',path,{});
     const j=res.j||{};
@@ -65,6 +67,7 @@ function render(box:HTMLElement, b:BackupStatus, adm:Adm, h:{ size:(n:number)=>s
     if(j.status)render(box,j.status,adm,h);
     else await drawBackup(box,adm,h);
   };
-  box.querySelector<HTMLButtonElement>('[data-backup-run]')!.onclick=e=>act(e.currentTarget as HTMLButtonElement,'/api/admin/backups/run',()=>'Back-up gemaakt');
-  box.querySelector<HTMLButtonElement>('[data-backup-drill]')!.onclick=e=>act(e.currentTarget as HTMLButtonElement,'/api/admin/backups/drill',()=>'Hersteltest gelukt');
+  const runBtn=box.querySelector<HTMLButtonElement>('[data-backup-run]'), drillBtn=box.querySelector<HTMLButtonElement>('[data-backup-drill]');
+  if(runBtn)runBtn.onclick=e=>act(e.currentTarget as HTMLButtonElement,'/api/admin/backups/run',()=>'Back-up gemaakt');
+  if(drillBtn)drillBtn.onclick=e=>act(e.currentTarget as HTMLButtonElement,'/api/admin/backups/drill',()=>'Hersteltest gelukt');
 }

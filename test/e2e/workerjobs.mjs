@@ -94,7 +94,7 @@ try {
       ['peaks','proxy','short','chapter','publish'].every(k=>document.querySelector('${app} [data-row="job:'+k+'"] select[data-reserve]'))`, 10000),
       'Machines: verwerker makes the five kinds, Deze server is reserve for each, at ' + w);
     check(await A.ev(`return [...document.querySelectorAll('#admMachineCards select,#admMachineCards [data-duty]')].every(e=>{const r=e.getBoundingClientRect();return !r.width||r.right<=innerWidth+1&&r.left>=0})`), 'the checklists fit at ' + w);
-    check(await A.ev(`return document.querySelector('${app} [data-row="job:probe"] [data-why]')?.textContent.includes('altijd eerst hier binnenkomt')&&document.querySelector('${app} [data-row="job:probe"] input').disabled&&
+    check(await A.ev(`return document.querySelector('${app} [data-row="job:probe"] [data-why]')?.textContent.includes('altijd eerst hier binnenkomt')&&!document.querySelector('${app} [data-row="job:probe"] input')&&
       !document.querySelector('${vcard} [data-row="job:probe"]')`), 'a kind that stays on Deze server says why, and is not offered on the machine, at ' + w);
     check(await A.ev(`return [...document.querySelectorAll('#admJobs .admjob b')].every(b=>b.title.length>10)`), 'job rows carry an explanation as tooltip at ' + w);
     if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS + '/workerjobs-beheer-' + w + '.png');

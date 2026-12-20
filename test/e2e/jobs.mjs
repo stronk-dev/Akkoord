@@ -78,14 +78,15 @@ try {
   await p.click('#admLoad summary');
   check(await p.ev(`return document.querySelectorAll('#admLoad details[open] .admweek i').length===168 &&
     document.querySelector('#admLoad details[open]').textContent.includes('di 22:00')`),'hourly week and next quiet slot');
-  check(await p.until(`return document.querySelector('#admStorage [name=policy]')?.value==='local' && document.querySelector('#admStorage [value=s3]').disabled`),'local default, unconfigured S3 disabled');
+  check(await p.until(`const b=document.querySelector('#admStorage');return !!b&&!b.querySelector('[name=policy],:disabled')&&b.textContent.includes('Alles staat op deze server')&&!!b.querySelector('a[href*="tab=machines"]')`),'no S3 and no machine: everything here, said in words with the way to a machine, no disabled choice');
   check(await p.ev(`const d=await (await fetch('/api/admin/storage')).json();return !d.s3&&!JSON.stringify(d).includes('Secret')&&d.bands.length>0`),'storage only shows aggregate metadata');
   check(await p.ev(`const d=await (await fetch('/api/admin/storage')).json();
     return d.space.reserve>0 && d.space.pending>=0 && d.transfers.waiting===0 &&
       document.querySelector('#admStorage [data-space]')?.textContent.includes('reserve')`),'upload reservations and copy backlog are visible to admins');
   const change=async v=>{
-    await p.ev(`const f=document.querySelector('#admStorage form:last-of-type'),s=f.querySelector('[name=policy]');s.value=${JSON.stringify(v)};s.dispatchEvent(new Event('change'));f.requestSubmit()`);
-    check(await p.until(`const d=await (await fetch('/api/admin/storage')).json();return d.bands[0].override===${JSON.stringify(v)}&&document.querySelector('#admStorage form:last-of-type [name=policy]')?.value===${JSON.stringify(v)}`),'band override '+(v||'inherits again'));
+    await p.ev(`const d=await (await fetch('/api/admin/storage')).json();
+      await fetch('/api/admin/storage',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({band:d.bands[0].id,policy:${JSON.stringify(v)},session:d.worker?.session||''})})`);
+    check(await p.until(`const d=await (await fetch('/api/admin/storage')).json();return d.bands[0].override===${JSON.stringify(v)}`),'band override '+(v||'inherits again'));
   };
   await change('local');
   await sleep(100);
@@ -171,8 +172,8 @@ try {
   const refreshStorage=()=>p.click('#admStorage [data-refresh]');
   await refreshStorage();
   check(await p.until(`const root=document.querySelector('#admStorage');return root.querySelector('[data-storage-state]')?.textContent==='zolder · Verbonden'&&
-    root.querySelector('[data-protection]')?.textContent.includes('Akkoord versleutelt de bestanden vóór verzending')&&root.querySelector('[value=s3]').disabled&&
-    !root.querySelector('[value="local+s3"]').disabled`),'app encrypts before sending to the storage machine');
+    root.querySelector('[data-protection]')?.textContent.includes('Akkoord versleutelt de bestanden vóór verzending')&&!root.querySelector('[name=policy],:disabled')&&
+    root.textContent.includes('kies je bij Opnames op de kaart van zolder')`),'app encrypts before sending; the choice lives on zolder\'s card, not here');
   // The Partijen state is in the Partijen row of kelder's card.
   const partsRow=`[data-machine="${machine.id}"] [data-row="job:parts"]`;
   const showRole = async (sample,expected)=>{
@@ -207,7 +208,7 @@ try {
   // A machine that no longer holds recordings: this server keeps them.
   await p.ev(`delete window.workerState;window.workerSample.machine=''`);
   await refreshStorage();
-  check(await p.until(`const c=document.getElementById('admStorage');return c.querySelector('[data-storage-state]')?.textContent==='Geen machine'&&c.querySelector('[data-storage-hint]').textContent.includes('Kopie van opnames en Partijen')`),'no machine holds recordings: the box says how to give one the duty');
+  check(await p.until(`const c=document.getElementById('admStorage');return c.querySelector('[data-storage-state]')?.textContent==='Geen machine'&&c.querySelector('[data-storage-hint]').textContent.includes('bij Opnames op de kaart van die machine')`),'no machine holds recordings: the box says how to give one the duty');
   await p.ev(`window.workerSample.machine='m_fixture'`);
   await refreshStorage();
   check(await p.until(`return document.querySelector('#admStorage [data-storage-state]')?.textContent==='zolder · Verbonden'`),'storage machine restored in the fixture');
@@ -229,13 +230,10 @@ try {
       await p.shot(shots+'/audit-'+w+'.png');
     }
   }
-  await p.ev(`const f=document.querySelector('#admStorage form:last-of-type'),s=f.querySelector('[name=policy]');s.value='local+s3';s.dispatchEvent(new Event('change'));f.requestSubmit()`);
-  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('De toegangsrechten in Akkoord blijven gelijk')`),'confirm before copying existing recordings');
-  await p.click('.dlg[open] [type=button]');
   await p.ev(`Object.assign(window.workerSample,{healthy:false,connected:false,ready:false,encrypted:false})`);
   await refreshStorage();
   check(await p.until(`const box=document.querySelector('#admStorage');return box.querySelector('[data-storage-state]')?.textContent==='zolder · Contact verlopen'&&
-    box.querySelector('[data-protection]')?.textContent.includes('beluisteren')&&box.querySelector('[value="local+s3"]').disabled`),'offline blocks new copies and explains plaintext access');
+    box.querySelector('[data-protection]')?.textContent.includes('beluisteren')`),'offline: the box explains plaintext access');
   await p.ev(`window.fetch=window.vaultFetch;delete window.vaultFetch;delete window.workerSample`);
   await refreshStorage();
   check(await p.until(`return document.querySelector('#admStorage [data-storage-state]')?.textContent==='Geen machine'`),'without a machine holding recordings the real view is restored');

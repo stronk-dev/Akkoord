@@ -549,7 +549,7 @@ try {
   await A.ev('history.back()');
   check(await A.until(`return location.search.includes('page=2') && document.querySelector('#admBands')?.textContent.includes('Tourband 051')`),'browser back restores page and filters');
   await A.click('#admBands [data-band]');
-  check(await A.until(`return document.getElementById('admBand')?.textContent.includes('Tourband 051') && !!document.querySelector('#admStorage [name=policy]')`),'band page brings plan, storage and members together');
+  check(await A.until(`return document.getElementById('admBand')?.textContent.includes('Tourband 051') && (document.querySelector('#admStorage [data-band-storage]')?.textContent||'').startsWith('Opslag van deze band')&&!document.querySelector('#admStorage :disabled')`),'band page brings plan, storage (a line, nothing disabled) and members together');
   const current=await A.ev(`return +admBand.dataset.band`);
   await A.type('#admExceptions [name=parts]','request');
   await A.type('#admExceptions [name=video]','off');

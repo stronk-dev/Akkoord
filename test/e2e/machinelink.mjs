@@ -115,20 +115,27 @@ try {
   const pool = join(kelder.dir, 'pool'), used = () => existsSync(pool) && readdirSync(pool).length > 0;
   check(!used(), 'no store on kelder before it has a duty');
   const box = c => `${linked} [data-machine="${c}"]`;
-  check(await p.until(`const f=document.querySelector('${box(kid)} [data-duties]');return !!f&&!!f.querySelector('[data-duty="class:recordings"]')&&!f.querySelector('[data-duty="class:recordings"]').checked`),
-    'kelder offers Opnames bewaren as a duty, unticked');
-  await p.click(`${box(kid)} [data-duty="class:recordings"]`);
-  check(await p.until(`return document.querySelector('${box(kid)} [data-duty="class:recordings"]')?.checked&&document.querySelector('${box(kid)} [data-row="class:recordings"] [data-status]').textContent==='kopie'`, 10000),
-    'after ticking, kelder keeps copies of recordings');
+  const rec = c => `${box(c)} [data-row="class:recordings"]`;
+  check(await p.until(`const r=document.querySelector('${rec(kid)}');return !!r&&r.querySelector('input[value=none]')?.checked&&!!r.querySelector('input[value=copy]')&&!!r.querySelector('input[value=only]')&&
+    r.textContent.includes('foto’s en video’s')&&!!r.querySelector('[data-rec-bands]')&&!document.querySelector('${box(kid)} [data-row="class:media"]')`),
+    'kelder: Opnames is one choice, Niet hier, with photos and videos in it and Per band anders beside it');
+  check(await p.ev(`return !document.querySelector('#admMachines input:disabled,#admMachines select:disabled,#admMachines button:disabled,#admMove :disabled,#admMove [name=policy]')`), 'no disabled controls, and no storage choice under Verplaatsen',
+    await p.ev(`return [...document.querySelectorAll('#admMachines :disabled,#admMove :disabled,#admMove [name=policy]')].map(e=>e.outerHTML.slice(0,120))`));
+  await p.click(`${rec(kid)} input[value=copy]`);
+  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Kopie op kelder?')`), 'Kopie hier asks first');
+  await p.click('.dlg[open] .pri');
+  check(await p.until(`const r=document.querySelector('${rec(kid)}');return r?.dataset.mode==='copy'&&r.querySelector('input[value=copy]').checked&&r.querySelector('[data-status]').textContent.includes('gecontroleerde kopie hier')`, 10000),
+    'Kopie hier: kelder keeps a verified copy of the originals');
+  check(sql(`SELECT value FROM server_settings WHERE key='recording_storage'`) === 'local+s3', 'the server-wide choice is a copy');
   check(await (async () => { for (let i = 0; i < 60; i++) { if (used()) return true; await sleep(250) } return false })(), 'kelder made its store only now', kelder.log);
-  // The card shows the machine's next report after a refresh.
+  check(await p.until(`return document.querySelector('${box('app')} [data-row="class:recordings"] a[data-goto="${kid}"]')?.textContent==='Wijzigen bij kelder'&&!document.querySelector('${box('app')} [data-row="class:recordings"] input')`, 10000),
+    'Deze server: the originals as a sentence with a link to kelder\'s Opnames');
+  // The progress box names the machine after its next report.
   check(await p.until(`document.querySelector('#admStorage [data-refresh]')?.click();await new Promise(r=>setTimeout(r,500));
     return document.querySelector('#admStorage [data-storage-state]')?.textContent==='kelder · Verbonden'`, 20000),
     'the storage box names kelder, connected', await p.ev(`return JSON.stringify((await (await fetch('/api/admin/storage')).json()).worker)`));
-  check(await p.until(`return !!document.querySelector('${box(zid)} [data-duty="class:recordings"]')`), 'zolder offers it too');
-  await p.click(`${box(zid)} [data-duty="class:recordings"]`);
-  check(await p.until(`return document.querySelector('#toast')?.textContent.includes('andere machine')&&!document.querySelector('${box(zid)} [data-duty="class:recordings"]').checked`, 8000),
-    'one machine per data class: zolder is refused with a reason');
+  check(await p.until(`const r=document.querySelector('${rec(zid)}');return !!r&&!r.querySelector('input')&&r.textContent.includes('kelder bewaart de opnames al')&&!!r.querySelector('a[data-goto="${kid}"]')`, 10000),
+    'one machine per data class: zolder says kelder has it, with a link, and no control');
   check(JSON.parse(cli('list', '-json')).find(m => m.name === 'kelder').duties.join() === 'class:recordings', 'admin machine list shows the duty');
   await fits(p, 'with duties');
   if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.querySelector('${linked}').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-duties-${w}.png`) }
@@ -217,30 +224,44 @@ try {
   const orig = join(dirname(db), 'media', `${photo.id}.o.jpg`), bytes = readFileSync(orig);
   const rangeOK = () => p.ev(`const r=await fetch('/api/media/${photo.id}/file?v=o',{headers:{Range:'bytes=10-41'}});const b=new Uint8Array(await r.arrayBuffer());
     return r.status===206&&b.length===32&&r.headers.get('Content-Range')==='bytes 10-41/${bytes.length}'&&JSON.stringify([...b])===${JSON.stringify(JSON.stringify([...bytes.subarray(10, 42)]))}`);
-  await p.ev(`document.getElementById('admStorage').scrollIntoView({block:'start',behavior:'instant'})`);
-  check(await p.until(`return !!document.querySelector('#admStorage form [name=policy] option[value="local+s3"]:not([disabled])')`, 10000), 'the storage choice offers a copy on kelder');
-  await p.ev(`const sel=document.querySelector('#admStorage form [name=policy]');sel.value='local+s3';sel.dispatchEvent(new Event('change'));document.querySelector('#admStorage form button').click()`);
-  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('foto’s en video’s')`), 'the confirmation names photos and videos');
-  await p.click('.dlg[open] .pri');
   check(await (async () => { for (let i = 0; i < 80; i++) { if (sql(`SELECT count(*) FROM media_copies WHERE media_id=${photo.id} AND s3_ok=1 AND local_ok=1`) === '1') return true; await sleep(250) } return false })(),
-    'the photo original has a verified copy on kelder', sql(`SELECT state,error FROM jobs WHERE kind='storage' AND media_id=${photo.id}`));
+    'Kopie hier: the photo original gets a verified copy on kelder', sql(`SELECT state,error FROM jobs WHERE kind='storage' AND media_id=${photo.id}`));
   check(await rangeOK(), 'a Range read of the original');
-  // kelder's card lists photos and videos under Bewaren, following the
-  // recordings tick, and the storage box counts their copies.
   await p.go('/beheer?tab=machines');
-  check(await p.until(`const r=document.querySelector('${box(kid)} [data-row="class:media"]'),c=r?.querySelector('[data-duty]');
-    return !!c&&c.checked&&c.disabled&&r.querySelector('[data-status]').textContent==='kopie'&&r.textContent.includes('Volgt Kopie van opnames en Partijen')
-      &&(document.getElementById('admStorage')?.textContent||'').includes('Foto’s en video’s')&&!!document.querySelector('#admStorage form [name=policy]')`, 15000),
-    'kelder keeps a copy of photos and videos, with the recordings', await p.ev(`return document.querySelector('${box(kid)} [data-row="class:media"]')?.textContent`));
+  check(await p.until(`return (document.getElementById('admStorage')?.textContent||'').includes('Foto’s en video’s')&&!document.querySelector('#admStorage [name=policy]')`, 15000),
+    'Verplaatsen counts the photo copies, without a choice');
   rmSync(orig);
   check(await rangeOK(), 'with the local original gone, the read comes from kelder');
   check(await (async () => { for (let i = 0; i < 80; i++) { if (existsSync(orig) && readFileSync(orig).equals(bytes)) return true; await sleep(250) } return false })(), 'the local original is restored from kelder');
+  // Alleen hier: on the card, with the backup warning; no switch in a file.
+  await p.until(`return !!document.querySelector('${rec(kid)} input[value=only]')`, 10000);
+  await p.click(`${rec(kid)} input[value=only]`);
+  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('back-up van de opslagmap')`), 'Alleen hier says what it means for backups');
+  await p.click('.dlg[open] .pri');
+  check(await (async () => { for (let i = 0; i < 80; i++) { if (sql(`SELECT count(*) FROM media_copies WHERE media_id=${photo.id} AND s3_ok=1 AND local_ok=0`) === '1' && !existsSync(orig)) return true; await sleep(250) } return false })(),
+    'Alleen hier: the photo original is only on kelder', sql(`SELECT local_ok,s3_ok FROM media_copies WHERE media_id=${photo.id}`));
+  check(await rangeOK(), 'and reads from kelder');
+  check(await p.until(`const r=document.querySelector('${rec(kid)}');return r?.dataset.mode==='only'&&r.querySelector('[data-status]').textContent.includes('alleen hier')&&
+    document.querySelector('${box('app')} [data-row="class:media"]')?.textContent.includes('alleen op de machine')`, 10000),
+    'kelder says the originals are only there; Deze server says so for photos and videos');
+  check(JSON.parse(readFileSync(join(dirname(db), 'storage', 'config.json'), 'utf8')).allow_remote_only === true, 'the choice is kept in the storage settings next to the database');
+  // Per band anders: a list of bands, each with the same four choices.
+  await p.click(`${rec(kid)} [data-rec-bands]`);
+  check(await p.until(`const d=document.getElementById('admPerBand');return !!d?.open&&d.querySelectorAll('select[data-band]').length>=1&&!d.querySelector(':disabled')&&d.textContent.includes('Alleen hier')`), 'Per band anders: each band, Zoals de server by default, nothing disabled');
+  await p.click('#admPerBand .pri');
   if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.querySelector('${box(kid)}').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-media-${w}.png`) }
   await p.size(1440, 900);
-  // Back to this server only: the copy retires once the local original checks out.
-  await p.ev(`const sel=document.querySelector('#admStorage form [name=policy]');sel.value='local';sel.dispatchEvent(new Event('change'));document.querySelector('#admStorage form button').click()`);
-  check(await (async () => { for (let i = 0; i < 80; i++) { if (sql(`SELECT count(*) FROM media_copies WHERE media_id=${photo.id}`) === '0') return true; await sleep(250) } return false })(), 'back to local, the copy is retired');
+  // Niet hier: everything comes back, then kelder holds nothing.
+  await p.click(`${rec(kid)} input[value=none]`);
+  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Terug naar Deze server?')`), 'Niet hier asks first');
+  await p.click('.dlg[open] .pri');
+  check(await (async () => { for (let i = 0; i < 120; i++) { if (sql(`SELECT count(*) FROM media_copies WHERE media_id=${photo.id}`) === '0' && existsSync(orig)) return true; await sleep(250) } return false })(), 'back to Deze server, the copy is retired');
   check(await rangeOK(), 'the original still reads after the return');
+  check(await p.until(`const r=document.querySelector('${rec(kid)}');return r?.querySelector('input[value=none]')?.checked&&r.dataset.mode==='none'&&
+      (!document.querySelector('${rec(kid)} [data-status]')?.textContent||/weer op Deze server|alleen op Deze server/.test(r.textContent))`, 30000),
+    'Niet hier: everything is back; kelder only waits for its cleanup, then drops the duty', await p.ev(`return document.querySelector('${rec(kid)}')?.textContent`));
+  check(sql(`SELECT count(*) FROM recording_copies WHERE recording_id IS NOT NULL`) === '0' && sql(`SELECT count(*) FROM media_copies WHERE media_id IS NOT NULL`) === '0', 'no live copy is left on kelder');
+  check(JSON.parse(readFileSync(join(dirname(db), 'storage', 'config.json'), 'utf8')).allow_remote_only === false, 'only-on-the-machine is off again');
 
   // ---- Uitfaseren: zolder has nothing on it, so it goes cleanly ----
   await p.click(`${box(zid)} [data-machine-retire]`);

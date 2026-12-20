@@ -121,9 +121,10 @@ until you remove them.
 
 - **Taking a duty away** (untick it, or `akkoord admin machine duty -name
   kelder -remove job:parts`) stops new work for that kind; a running job
-  finishes. `class:recordings` cannot be taken away while recordings or
-  Partijen live on the machine (move them back first with the storage
-  policy); `class:catalogue` not while it serves the catalogue.
+  finishes. Recordings are not a tick: choose *Niet hier* under Opnames on
+  the machine's card (and for bands with their own choice, *Per band
+  anders…*); Akkoord brings everything back and then drops the duty.
+  `class:catalogue` cannot be taken away while it serves the catalogue.
 - **Pauzeren** in Beheer (or `akkoord admin machine pause kelder`) keeps
   every duty ticked but gives the machine no new work: it claims no jobs,
   and this server takes those kinds over after their fallback delay (kinds

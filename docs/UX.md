@@ -3417,9 +3417,35 @@ Rules in DESIGN §6.4. In the app:
 Replaces the Machines tab as built by M06–M09 and the storage and catalogue
 location parts of §4j/§4k below. Rules and API in DESIGN §9 (*Machines*,
 *One machines page*). M10a built the summary line, the overview, the cards
-with their checklist and Deze server as a machine. Until M10c the storage
-and catalogue boxes stay under *Verplaatsen* below the cards. M13 built the
-job list views (*Taken*).
+with their checklist and Deze server as a machine. M13 built the job list
+views (*Taken*). M10c (20 Dec 2026) gave every setting one place, on the
+card of the machine that does the work:
+
+- **Opnames** on a machine with a store is one choice for the whole server:
+  *Niet hier* / *Kopie hier* / *Alleen hier*, with "inclusief foto’s en
+  video’s zonder locatie, en Partijen" under it and *Per band anders…*
+  beside it. It replaces the recordings tick, the remote-only switch and
+  *Standaardopslag*. *Kopie hier* and *Alleen hier* give the machine the
+  duty; *Alleen hier* warns that the machine's store needs its own backup;
+  *Niet hier* brings everything back and drops the duty once nothing is left
+  on the machine. Another machine shows a sentence naming the holder.
+- **Catalogus**: the tick on the machine's card, and under it the box with
+  its place and moves (on Deze server's row while no machine has the duty).
+- **Back-ups**: the tick on the machine's card.
+- Everywhere else it is read-only text with a link to that row: Deze
+  server's card, the overview, the summary, Server → Back-up (*Instellen bij
+  …*) and a band's page in Beheer (*Opslag van deze band … Wijzigen bij …*).
+  *Verplaatsen* shows progress only (copies, errors, the local file check).
+- No disabled controls: a row that cannot change is a sentence saying why
+  (and how, or a link), never a greyed tick, option or button.
+
+Journey (the operator at the desk, setting up a storage machine once and
+checking it later): from Beheer, Machines (1), *Alleen hier* on the
+machine's Opnames (2), confirm (3); the same at 1440 and 390, where the
+cards stack and the choice fills the card's width. Checking later: Beheer,
+Machines (1), the machine's Opnames row says where the originals are, and
+*Verplaatsen* how far the copies are; from Server → Back-up, *Instellen bij
+…* opens the machine's row (1).
 
 **What was wrong.** The tab stacked nine blocks from three generations: a
 *Deze server* card, the old *Bewerkingen op machines* and *Opslag op een

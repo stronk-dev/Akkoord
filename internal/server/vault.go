@@ -15,9 +15,11 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -28,6 +30,7 @@ import (
 
 type vaultService struct {
 	dir      string
+	mu       sync.Mutex // guards cfg after start (adminRemoteOnly)
 	cfg      vaultlink.Config
 	storage  *vaultcodec.Storage
 	reserved atomic.Int64
@@ -59,7 +62,10 @@ func (s *server) vaultReport() *vaultReport {
 	if v == nil || v.storage == nil {
 		return nil
 	}
-	r := &vaultReport{Enabled: v.cfg.Enabled, RemoteOnly: v.cfg.AllowRemoteOnly, Encrypted: v.cfg.ActiveKey != "", Limit: v.cfg.CacheMiB << 20, Session: v.session}
+	v.mu.Lock()
+	cfg := v.cfg
+	v.mu.Unlock()
+	r := &vaultReport{Enabled: cfg.Enabled, RemoteOnly: cfg.AllowRemoteOnly, Encrypted: cfg.ActiveKey != "", Limit: cfg.CacheMiB << 20, Session: v.session}
 	r.Cache = v.storage.CacheUsed()
 	id, h := s.objectsHub()
 	if id == "" {
@@ -84,7 +90,7 @@ func WithStorageWorker(dir string) Option {
 	return func(s *server) {
 		v := &vaultService{dir: dir}
 		s.vault = v
-		s.st.MirrorOnly = true
+		s.st.SetMirrorOnly(true)
 		s.remote, s.target = nil, ""
 		if err := s.configureVault(v); err != nil {
 			slog.Error("recordings on a machine are disabled; check the storage settings folder", "err", err)
@@ -118,7 +124,7 @@ func (s *server) configureVault(v *vaultService) error {
 	if err != nil {
 		return err
 	}
-	s.st.MirrorOnly = !cfg.AllowRemoteOnly
+	s.st.SetMirrorOnly(!cfg.AllowRemoteOnly)
 	v.storage = codec
 	v.session = rand.Text()
 	s.remote, s.target = codec, target
@@ -237,3 +243,52 @@ func (s *server) startVault() {
 }
 
 func isVaultTarget(target string) bool { return strings.HasPrefix(target, "worker-") }
+
+// adminRemoteOnly switches "Alleen op <machine>" on or off for this server
+// (Beheer → Machines → Opslag van opnames), instead of editing the storage
+// settings file on the host. On: the server policy and band policies may
+// keep originals only on the machine holding recordings. Off is refused
+// while any policy still does; pick another policy first, so nothing is
+// pulled back without a choice.
+//
+//	PUT /api/admin/storage/remote-only {on, session} → 204
+func (s *server) adminRemoteOnly(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		On      bool   `json:"on"`
+		Session string `json:"session"`
+	}
+	if !readJSON(w, r, &q) {
+		return
+	}
+	v := s.vault
+	if v == nil || v.storage == nil {
+		writeErr(w, 400, "target unavailable")
+		return
+	}
+	if q.Session == "" || q.Session != v.session {
+		writeErr(w, 409, "storage session changed")
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if q.On == v.cfg.AllowRemoteOnly {
+		w.WriteHeader(204)
+		return
+	}
+	if !q.On {
+		inUse, err := s.st.RemoteOnlyInUse(r.Context())
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		if inUse {
+			writeErr(w, 409, "remote only in use")
+			return
+		}
+	}
+	if err := s.setRemoteOnly(r, q.On); err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
