@@ -64,13 +64,6 @@ export function initTour(route: Route) {
     const next = dialog.querySelector<HTMLButtonElement>('[data-next]')!;
     const skip = dialog.querySelector<HTMLButtonElement>('[data-skip]')!;
     let plan: Step[] = [], index = -1, busy = false;
-    // With no recording, the phone layout puts Meespelen inside Liedacties.
-    // Reveal the toolbar only for this step, without activating the player.
-    let expanded: HTMLElement | null = null;
-    function restoreToolbar() {
-      expanded?.setAttribute('aria-expanded', 'false');
-      expanded = null;
-    }
     function place() {
       if (!active() || busy || !plan[index]) return;
       const el = target(plan[index].anchor);
@@ -90,7 +83,6 @@ export function initTour(route: Route) {
     const leave = (restore = false) => {
       if (!dialog.open) return;
       const same = active();
-      restoreToolbar();
       resize.disconnect();
       window.removeEventListener('popstate', stop);
       dialog.close(); dialog.remove(); cancel = undefined;
@@ -109,7 +101,6 @@ export function initTour(route: Route) {
       ring.hidden = true;
       try {
         do {
-          restoreToolbar();
           index += direction;
           if (index < 0 || plan.length && index >= plan.length) { leave(true); return }
           const path = plan[index]?.path ?? '/liedjes';
@@ -118,10 +109,6 @@ export function initTour(route: Route) {
           await new Promise(requestAnimationFrame);
           if (!active()) return;
           if (!plan.length) plan = steps();
-          if (plan[index].anchor === 'along' && !target('along')) {
-            expanded = document.querySelector<HTMLElement>('.view.active #sActions[aria-expanded="false"]');
-            expanded?.setAttribute('aria-expanded', 'true');
-          }
         } while (!target(plan[index].anchor));
         const step = plan[index];
         dialog.dataset.step = step.anchor;
