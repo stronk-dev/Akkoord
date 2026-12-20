@@ -1360,3 +1360,9 @@ internal/server/songs.go         kiezen
 internal/store/songs.go          kiezen
 internal/store/conversations.go  kiezen
 test/e2e/kiezen.mjs              kiezen
+
+# A Mededeling for the band, Stil per channel and Bandgesprekken stil (K51)
+internal/store/announce.go       overleg notify reach
+internal/server/announce.go      overleg notify reach
+web/src/app/talkmute.ts          overleg ik
+internal/db/migrations/0139_announcements.sql overleg notify

@@ -39,6 +39,7 @@ import { showWbw } from './wbw.ts';
 import { showOwnRecordings } from './ikopnames.ts';
 import { reportProblem, dataRowsHtml, deleteRowHtml, dataRightsClick } from './datarights.ts';
 import { remindersRow, loadReminders, wireReminders } from './reminders.ts';
+import { talkMuteRow, loadTalkMute, wireTalkMute } from './talkmute.ts';
 import { languageHtml, wireLanguage } from './language.ts';
 import { t } from './i18n.ts';
 import { drawMailSettings } from './mail.ts';
@@ -319,6 +320,7 @@ function meldingenHtml(): string {
     + row({ id: 'pushdevs', label: t('set.pushDevices'), value: pushDevicesSummary(), more: t('set.view'), words: 'pushdienst apparaten meldingen verwijderen', editor: pushDevicesHtml() })
     + '<div id="ikMailRow"></div>'
     + '<div id="ikPleinRow"></div>'
+    + talkMuteRow()
     + remindersRow()
     + momentSwitchHtml();
 }
@@ -433,7 +435,7 @@ function showSettings(at: GroupId | null) {
   void loadSpotify(redraw);
   void showAccount();
   if (state() === 'band') { void showPrivacy($('ikPrivacyBody')); void showProfile() }
-  if (state() !== 'out') { void loadPushDevices(redraw); void loadReminders(redraw) }
+  if (state() !== 'out') { void loadPushDevices(redraw); void loadReminders(redraw); void loadTalkMute(redraw) }
   const [g, spot] = fromLocation(at);
   openGroup(g, false);
   if (!quiet) requestAnimationFrame(() => {
@@ -463,6 +465,7 @@ function places(): Place[] {
     own(t('set.whereRow'), 'meldingen', '[data-row=soorten]', 'wat komt waar meldingen soorten e-mail apparaat standaard'),
     own(t('set.notifyRow'), 'meldingen', '[data-row=notify]', 'meldingen op dit apparaat notificaties push browser'),
     own(t('set.pushDevices'), 'meldingen', '[data-row=pushdevs]', 'pushdienst apparaten meldingen'),
+    own('Bandgesprekken stil', 'meldingen', '[data-row=talkmute]', 'stil dempen mute kanaal band gesprekken vermeldingen mededelingen'),
     own(t('set.remindersRow'), 'meldingen', '[data-row=reminders]', 'herinneringen herinneren stemmen beschikbaarheid'),
     own('Pleinen: stille uren en weekoverzicht', 'meldingen', '[data-row=pleinrust]', 'pleinen rust stille uren weekoverzicht uit je pleinen'),
     own(t('set.signinRow'), 'account', '#signinH', 'passkey wachtwoord gebruikersnaam inloggen'),
@@ -488,6 +491,7 @@ export function initIk() {
   wireMomentSwitch(root, redraw);
   wireSpotify(root, redraw);
   wireReminders(root, redraw, refreshTalk);
+  wireTalkMute(root, redraw);
   root.addEventListener('input', e => {
     const el = e.target as HTMLElement;
     if (el.id === 'ikFilter') { runFilter((el as HTMLInputElement).value); return }
