@@ -23,6 +23,7 @@ import (
 //	GET /uitagenda.ics[?regio=ID]     iCalendar feed (stable UIDs; moves raise SEQUENCE, cancelled = STATUS:CANCELLED)
 //	GET /uitagenda.ics?id=N           one event, for "In je agenda zetten"
 //	GET /uitagenda.rss[?regio=ID]     RSS 2.0
+//	GET /api/uitagenda                the next few, as JSON, for the signed-out landing page (landing.ts)
 //
 // /agenda is taken (aanhang's view in the app), hence /uitagenda. Off (404)
 // when the admin switched it off (akkoord admin set public_agenda off, Beheer)
@@ -34,6 +35,46 @@ func (s *server) publicAgendaRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("GET /uitagenda", lim.wrap(s.agendaPage))
 	mux.HandleFunc("GET /uitagenda.ics", lim.wrap(s.agendaICS))
 	mux.HandleFunc("GET /uitagenda.rss", lim.wrap(s.agendaRSS))
+	mux.HandleFunc("GET /api/uitagenda", lim.wrap(s.agendaNext))
+}
+
+// landingGigs: how many upcoming public events the landing page shows.
+const landingGigs = 4
+
+// agendaNext: the next few public events that go ahead, with the same fields
+// as the page (kind, band, its public page, day, time, region) and nothing
+// more. {on:false} when the public agenda is off, so the landing page drops
+// the block and the Uitagenda link; an empty list drops the block only.
+func (s *server) agendaNext(w http.ResponseWriter, r *http.Request) {
+	type item struct {
+		Kind   string `json:"kind"`
+		Band   string `json:"band"`
+		Slug   string `json:"slug,omitempty"`
+		Day    string `json:"day"`
+		Start  string `json:"start,omitempty"`
+		Part   string `json:"part,omitempty"`
+		Region string `json:"region,omitempty"`
+	}
+	out := []item{}
+	on := s.publicAgendaOn(r)
+	if on {
+		evs, err := s.agendaEvents(r, "")
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		for _, e := range evs {
+			if e.Cancelled {
+				continue
+			}
+			_, region := shownRegion(e.Region)
+			out = append(out, item{Kind: e.Kind, Band: e.BandName, Slug: e.Slug, Day: e.Day, Start: e.Start, Part: e.Part, Region: region})
+			if len(out) == landingGigs {
+				break
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"on": on, "events": out})
 }
 
 // publicAgendaOn: may the public agenda be shown (and events be marked Openbaar)?

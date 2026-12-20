@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-20-welkomstpagina",
+    "date": "2026-12-20",
+    "title": "Een nieuwe welkomstpagina",
+    "items": [
+      "Wie niet is ingelogd, ziet op het adres van je server een lange pagina die vertelt wat Akkoord voor je band doet, wat de Scene is en hoe je erbij komt.",
+      "De pagina noemt wie de server draait, toont Band aanvragen alleen als dat open staat, en laat de komende openbare optredens van deze server zien."
+    ]
+  },
+  {
     "id": "2026-12-20-akkoordenlijst",
     "date": "2026-12-20",
     "title": "Akkoorden bij een tekst komen beter op hun plek",

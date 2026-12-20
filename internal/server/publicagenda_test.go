@@ -191,6 +191,17 @@ func TestPublicAgenda(t *testing.T) {
 	if !strings.Contains(body, `href="/p/`+sw) {
 		t.Errorf("no link to the band page")
 	}
+	// The landing page's few (GET /api/uitagenda): the same fields, nothing more.
+	if code, body, _ := pubGet(t, ts.URL+"/api/uitagenda", nil); code != 200 || !strings.Contains(body, `"on":true`) || !strings.Contains(body, `"band":"De Wolven"`) ||
+		!strings.Contains(body, `"kind":"jam"`) || !strings.Contains(body, `"kind":"gig"`) || !strings.Contains(body, `"region":"Utrecht e.o."`) {
+		t.Fatalf("landing gigs: %d %s", code, body)
+	} else {
+		for _, never := range []string{"Kerkstraat", "Oefenhok", "Café De Kroeg", "Geheime notitie", "Sanne", "Blues en funk", "Alleen voor aanhang"} {
+			if strings.Contains(body, never) {
+				t.Errorf("landing gigs leak %q", never)
+			}
+		}
+	}
 	_, _, hdr := pubGet(t, ts.URL+"/uitagenda", nil)
 	if cc := hdr.Get("Cache-Control"); cc != "no-cache, no-transform" {
 		t.Errorf("page Cache-Control %q", cc)
@@ -338,5 +349,9 @@ func TestPublicAgendaServerOff(t *testing.T) {
 		if code, _, _ := pubGet(t, ts.URL+p, nil); code != 404 {
 			t.Errorf("%s with -public-pages=false = %d", p, code)
 		}
+	}
+	// The landing page asks too: off, with no events (the block and the link go away).
+	if code, body, _ := pubGet(t, ts.URL+"/api/uitagenda", nil); code != 200 || !strings.Contains(body, `"on":false`) || !strings.Contains(body, `"events":[]`) {
+		t.Errorf("landing gigs with -public-pages=false = %d %s", code, body)
 	}
 }
