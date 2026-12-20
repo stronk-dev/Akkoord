@@ -4,6 +4,12 @@ CREATE VIEW forum_people AS
  SELECT m.id AS profile,m.account_id AS person,m.display_name AS name,w.name AS band,m.workspace_id AS workspace
  FROM members m JOIN workspaces w ON w.id=m.workspace_id
  WHERE m.removed_at IS NULL AND m.tier IN ('lid','invaller') AND m.account_id IS NOT NULL
+ -- A musician visiting from a fan tab can speak as themselves without
+ -- exposing another membership or requiring a public card.
+ UNION ALL SELECT m.id,m.account_id,m.display_name,'',0 FROM members m
+ WHERE m.removed_at IS NULL AND m.tier='aanhang'
+ AND EXISTS(SELECT 1 FROM members a WHERE a.account_id=m.account_id AND a.removed_at IS NULL AND a.tier IN ('lid','invaller'))
+ AND NOT EXISTS(SELECT 1 FROM musician_cards c WHERE c.account_id=m.account_id AND c.shown=1)
  UNION ALL SELECT -c.id,c.account_id,c.name,'',0 FROM musician_cards c WHERE c.shown=1;
 
 CREATE TABLE forum_moderators(
