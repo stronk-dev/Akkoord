@@ -2360,9 +2360,10 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
     rows.push(`<a class="rday${nw ? ' new' : ''}" href="${esc(sessieHref(r))}"><b>${ts.length} ${ts.length === 1 ? 'take' : 'takes'}${nw ? ' <span class="rbadge new">Nieuw</span>' : ''}</b><span class="small">${esc([PARTS[r.part], clock(ts.reduce((s, x) => s + (x.duration || 0), 0)), `gepubliceerd door ${r.uploaded_by}`].filter(Boolean).join(' · '))}</span></a>
       <ul class="rdaytakes">${ts.map(t => `<li><a href="/opnames/${t.id}">${nameHtml(nameOf(t))}</a>${pillsOf(t, ['sessie', 'event', 'uploader'])}</li>`).join('')}</ul>`);
   }
-  // The evening's whole recording first (J69): what it is, how far it is cut, and Opdelen or Bewerken one tap away for its uploader and helpers.
+  // On an evening's page (Erna), its whole recording first (J69): what it is, how far it is cut, and Opdelen or Bewerken one tap away
+  // for its uploader and helpers. The Planner's day keeps its plain links.
   const me = app.me?.id ?? 0;
-  const whole = l.filter(r => !r.take && r.kind !== 'stem' && !r.song && r.state !== 'uploading');
+  const whole = event ? l.filter(r => !r.take && r.kind !== 'stem' && !r.song && r.state !== 'uploading') : [];
   const wholeRows = whole.map(r => {
     const n = r.chapters?.length ?? 0, edit = isMine(r) || (r.helpers ?? []).includes(me);
     return `<div class="rday rwhole" data-whole="${r.id}"><a href="/opnames/${r.id}"><b>${icon('wave')} Hele opname: ${esc(r.name || 'Opname')}${r.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</b>
