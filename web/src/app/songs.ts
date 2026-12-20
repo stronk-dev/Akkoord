@@ -40,7 +40,7 @@ import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, de
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTabAt, tabNames } from './editor.ts';
+import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTabAt, tabNames, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
 import { initTools, type ToolOptions, type ToolsCtl } from './gereedschap.ts';
@@ -3374,6 +3374,18 @@ function bind() {
     };
   };
   const sectionCtx = (sh: HTMLElement | null, s: string, extra: CtxItem[], kt?: CtxItem[]): CtxItem[] => secMenu(sectionModel(sh, s, extra, kt));
+  // Verbeteren from the sheet (P58 B12): a long press (pen or finger) on a chord or a line, one
+  // tap on Akkoord/Regel aanpassen, and the editor is open with the caret on that line, the
+  // chord's own column for a chord. The text stays the source of truth; Scribble writes there.
+  const fixAt = (row: number, col: number) => { closeSecBar(); setMode('edit'); requestAnimationFrame(() => caretAt(row, col)) };
+  const fixLine = (t: HTMLElement): { row: number; col: number } | null => {
+    const el = t.closest<HTMLElement>('.ak-b > div');
+    if (!el || el.matches('.ak-sh')) return null;
+    if (el.dataset.r !== undefined) return { row: +el.dataset.r, col: 0 };
+    if (el.dataset.ln !== undefined) return { row: +el.dataset.ln, col: 0 }; // a chord row over a lyric
+    const ln = el.classList.contains('ak-ly') ? (el.previousElementSibling as HTMLElement | null)?.dataset.ln : undefined;
+    return ln !== undefined ? { row: +ln + 1, col: 0 } : null; // the lyric under it
+  };
   const pagesCtx = (t: HTMLElement, at: { x: number; y: number }): CtxItem[] | null => {
     if (document.body.classList.contains('inking') || kant.open) return null; // drawing, or picking lines
     const extra = sheetItems(t, at);
@@ -3382,11 +3394,17 @@ function bind() {
     const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
     if (sh && s) return sectionCtx(sh, s, extra);
     const kt: CtxItem[] = row !== undefined ? kantItems(row, false) : [];
+    const ed = edHost.editable(), fl = ed ? fixLine(t) : null;
     const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) {
       // A chord over a lyric: also move it, rename it, remove it, or open Uitlijnen.
-      const el = t.closest<HTMLElement>('.ak-c[data-t]'), ln = el?.closest<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
-      return [...chordCtx(c.sym, c.sec), ...(el && ln !== undefined && edHost.editable() ? ['-' as const, ...chordItems(edHost, +ln, +el.dataset.t!)] : []), ...(extra.length ? ['-' as const, ...extra] : []), '-', ...kt];
+      const el = t.closest<HTMLElement>('.ak-c[data-t]'), ln = el?.closest<HTMLElement>('.ak-cl[data-ln],.ak-cl[data-r]');
+      const crow = ln ? +(ln.dataset.ln ?? ln.dataset.r!) : undefined;
+      const col = el && crow !== undefined ? tokenize(src().value.split('\n')[crow] ?? '')[+el.dataset.t!]?.col ?? 0 : 0;
+      const fix: CtxItem[] = ed && crow !== undefined ? [{ label: 'Akkoord aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor bij dit akkoord', run: () => fixAt(crow, col) }] : [];
+      const [head, ...rest] = chordCtx(c.sym, c.sec);
+      return [head, ...fix, ...rest, ...(el && ln?.dataset.ln !== undefined && ed ? ['-' as const, ...chordItems(edHost, +ln.dataset.ln, +el.dataset.t!)] : []), ...(extra.length ? ['-' as const, ...extra] : []), '-', ...kt];
     }
+    if (fl) kt.unshift({ label: 'Regel aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor op deze regel', run: () => fixAt(fl.row, fl.col) });
     if (!s) return null;
     // A long press in a section's body (a lyric line or between lines): the section's own
     // menu, with the line's Kanttekening in place of the header's.
