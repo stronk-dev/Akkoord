@@ -563,6 +563,8 @@ var securityLines = map[string]string{
 	"mail_removed":     "Dit e-mailadres is uit je Akkoord-account verwijderd. Je krijgt hier geen mail meer van Akkoord.",
 	"mail_added":       "Dit e-mailadres hoort nu bij je Akkoord-account.",
 	"accounts_linked":  "Een ander Akkoord-account is met je Akkoord-account samengevoegd.",
+	"recover_target":   "Iemand heeft via de beheerder een terugzetcode gebruikt voor je Akkoord-account. Na 72 uur wordt dat nieuwe account met het jouwe samengevoegd en worden je apparaten en inloggegevens gewist. Was jij dit niet? Open Akkoord en stop het met je passkey, wachtwoord of herstelcode.",
+	"recover_done":     "Je Akkoord-account is teruggezet met een terugzetcode van de beheerder. Je oude apparaten zijn uitgelogd en je oude passkeys, wachtwoord en herstelcode werken niet meer.",
 }
 
 const mailSecurityReason = "Je krijgt deze mail omdat dit adres bij een Akkoord-account hoort of hoorde. Over de beveiliging van je account krijg je altijd bericht; daar kun je je niet voor afmelden."

@@ -131,6 +131,7 @@ web/src/app/pow.ts              admin bands
 web/src/app/aanvraag.ts         admin bands signedout i18n
 web/src/app/account.ts          bands signin admin band signedout datarights notify i18n
 web/src/app/reclaim.ts          signin band
+web/src/app/secondway.ts        signin admin bands
 web/src/app/links.ts            band bands signin trust tiers prikbord
 web/src/app/bands.ts            bands band signin availability admin widescreen
 web/src/app/badges.ts           bands admin social signin tiers lineup plans
@@ -189,6 +190,9 @@ internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
+internal/server/recover.go      signin admin mailrecover
+internal/store/recover.go       signin admin mailrecover
+internal/db/migrations/0140_account_return.sql signin admin mailrecover
 internal/server/tiers.go        spotify tiers social band nightpage trust profile jam pleinen pot lineup datarights gig samples wbw partijen
 internal/store/tiers.go         tiers social band nightpage lineup notify
 internal/store/profile.go       band bands social review

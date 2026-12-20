@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-20-account-terug",
+    "date": "2026-12-20",
+    "title": "Je account terugkrijgen als je telefoon kwijt is",
+    "items": [
+      "Net bij een band? Akkoord vraagt meteen hoe je erin komt als je telefoon kwijt is: met een passkey die meegaat naar je nieuwe telefoon, je e-mailadres of je herstelcode. De avond voor je eerste optreden herinnert Akkoord je eraan.",
+      "Opnieuw binnengekomen met een nieuwe uitnodiging? Kies Ik had al een account en log in op je oude account: alles van beide blijft. Een band zet alleen je plek in die band over; je andere bands vraag je zelf terug bij Band.",
+      "Lukt niets meer? De beheerder kan een terugzetcode maken. Na 72 uur krijg je je account terug, tenzij je oude account het met een passkey, wachtwoord of herstelcode stopt."
+    ]
+  },
+  {
     "id": "2026-12-20-mededeling",
     "date": "2026-12-20",
     "title": "Een mededeling voor de hele band",

@@ -57,6 +57,8 @@ type ovAccount struct {
 	// Mail: "" when the server sends no mail, else none | unconfirmed | confirmed.
 	Mail    string `json:"mail,omitempty"`
 	Devices int    `json:"devices"`
+	// SecondWay: a way in that still works when this device is lost (store.SecondWay).
+	SecondWay bool `json:"second_way"`
 	// Missing: what the account still lacks (the same rows Vandaag lists).
 	Missing int `json:"missing"`
 }
@@ -178,7 +180,8 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 
 	// ---- the account: recovery, a second way in, the e-mail address, devices ----
 	if a, err := s.st.Account(ctx, me.Account, sessionToken(r)); err == nil {
-		out.Account = ovAccount{Recovery: a.Recovery, Password: a.Password > 0, Passkeys: len(a.Passkeys), Devices: len(a.Devices)}
+		out.Account = ovAccount{Recovery: a.Recovery, Password: a.Password > 0, Passkeys: len(a.Passkeys), Devices: len(a.Devices),
+			SecondWay: s.st.SecondWay(ctx, me.Account, sessionToken(r), s.mail.use(ctx, "recovery")).OK}
 	}
 	var mail struct {
 		Available bool   `json:"available"`
@@ -199,7 +202,7 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 	if !a.Recovery {
 		a.Missing++
 	}
-	if !a.Password && a.Passkeys == 0 {
+	if !a.SecondWay {
 		a.Missing++
 	}
 	if a.Mail == "unconfirmed" {

@@ -310,7 +310,7 @@ func (s *server) fresh(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (s *server) passkeyOptions(w http.ResponseWriter, r *http.Request) {
-	if !s.passkeysOn(w) || !s.fresh(w, r) {
+	if !s.passkeysOn(w) || s.recovering(w, r) || !s.fresh(w, r) {
 		return
 	}
 	m := member(r)
@@ -348,7 +348,7 @@ func (s *server) passkeyOptions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) addPasskey(w http.ResponseWriter, r *http.Request) {
-	if !s.passkeysOn(w) || !s.fresh(w, r) {
+	if !s.passkeysOn(w) || s.recovering(w, r) || !s.fresh(w, r) {
 		return
 	}
 	var req struct {
@@ -418,7 +418,7 @@ func (s *server) removePasskey(w http.ResponseWriter, r *http.Request) {
 // ---------- password ----------
 
 func (s *server) setPassword(w http.ResponseWriter, r *http.Request) {
-	if !s.fresh(w, r) {
+	if s.recovering(w, r) || !s.fresh(w, r) {
 		return
 	}
 	var req struct{ Username, Password string }

@@ -28,7 +28,7 @@
 
 import { showGear, initGear } from './gear.ts';
 import { showNeedsProfile } from './needs.ts';
-import { refreshReclaims, redrawReclaims, startReclaim } from './reclaim.ts';
+import { refreshReclaims, redrawReclaims, startReclaim, refreshOtherSeats, redrawOtherSeats } from './reclaim.ts';
 import { secListHtml, secBackHtml, setSums, secPhone, type SecRow } from './seclist.ts';
 import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type CtxItem, may } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid } from './links.ts';
@@ -173,6 +173,7 @@ async function load() {
   if (ms.ok) { members = ms.j; rememberAvatars(members) }
   if (b.ok) { band = b.j; setSecondLid(!!band.second_lid) }
   draw();
+  refreshOtherSeats();
   if (tab === 'leden') { refreshReclaims(); const pk = document.getElementById('lnPrikbord'); if (pk) ledenPrikbord(pk) }
 }
 
@@ -386,7 +387,7 @@ function kanaalPane(me: NonNullable<typeof app.me>) {
 function overviewPane(me: NonNullable<typeof app.me>) {
   tileStyle();
   const on = online(), n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
-  return tiles(overviewTiles(full() ? ov : null, {
+  return `<div id="otherSeats" aria-live="polite" hidden></div>` + tiles(overviewTiles(full() ? ov : null, {
     gallery: gallery(me.id), lid: n('lid'), invaller: n('invaller'), aanhang: n('aanhang'), online: members.filter(m => on.has(m.id)).length,
   }));
 }
@@ -543,6 +544,7 @@ function draw() {
   put($('bLeden'), ledenPane(me));
   redrawCard();
   redrawReclaims();
+  redrawOtherSeats();
   if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow());
   put(document.getElementById('bgToegang'), may('beheer') ? secondLidRow() : '');
   for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;

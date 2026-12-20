@@ -7,6 +7,9 @@
 // the list; `akkoord admin claim` → the code in Ik → Account → Beheer
 // appears; a second admin added in Beheerders; a band badged Officieel shows
 // in the directory and on its band page; phone layouts.
+// The last resort for getting an account back (K54): Terugzetcode… in Beheer
+// → Mensen, redeemed on a new phone, stopped only with the password, then from
+// `akkoord admin recover` and restored after the wait (clock skip).
 // usage: node test/e2e/admin.mjs <baseURL> <setup invite> <direct invite> <akkoord binary> <db>   (see run.sh)
 import { mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -15,6 +18,7 @@ const [BASE, INV, INV2, BIN, DB] = process.argv.slice(2);
 const page = () => newPage(BASE);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
 const path = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
 const status = (p, url) => p.ev(`return (await fetch(${JSON.stringify(url)})).status`);
 const whoItems = async p => {
@@ -382,6 +386,88 @@ try {
   check(alerts?.[0]?.kind === 'admin_granted', 'Beheerders: Bas gets a notice', alerts);
   const log = (await call(A, 'GET', '/api/admin/log')).j ?? [];
   check(log.some(e => e.action === 'admin_grant' && e.actor === 'CLI') && log.some(e => e.action === 'admin_grant' && e.actor === 'Anna') && log.some(e => e.action === 'request_approve'), 'audit log: CLI grant, Anna\'s grant, the approval', log.slice(0, 6));
+
+  // ---- K54: the last resort, a return code from the admin (Beheer → Mensen → Terugzetcode…) ----
+  {
+    // Ruud joins Wolven and sets a password. Later his phone is in someone else's hands.
+    const R = await page();
+    const inv = (await call(A, 'POST', '/api/invites', {})).j;
+    await R.go(inv.path);
+    await R.until(`return !!document.querySelector('#inbA .pri')`, 15000);
+    await R.type('#inbName', 'Ruud'); await R.age16(); await R.click('#inbA .pri');
+    for (let i = 0; i < 40 && (await call(R, 'GET', '/api/me')).status !== 200; i++) {
+      const rq = (await call(A, 'GET', '/api/requests')).j;
+      const x = Array.isArray(rq) && rq.find(r => r.name === 'Ruud');
+      if (x) await call(A, 'POST', `/api/requests/${x.id}`, { approve: true });
+      await sleep(400);
+    }
+    await R.until(`return document.body.dataset.ready==='1'`, 15000);
+    await R.ev(`document.getElementById('secondWay')?.close()`);
+    check((await call(R, 'PUT', '/api/account/password', { username: 'ruud', password: 'ruud zijn wachtwoord' })).status === 200, 'setup: Ruud has a password');
+    const ruud = (await call(R, 'GET', '/api/me')).j.account;
+    // The admin makes the code: a note first, then the code once.
+    await A.send('Page.bringToFront');
+    await A.size(1440, 920);
+    await A.go('/beheer?tab=mensen&q=Ruud');
+    check(await A.until(`return !!document.querySelector('#admAccts [data-acct="${ruud}"] [data-recover]')`), 'Beheer → Mensen: "Terugzetcode…" on Ruud\'s card');
+    await A.click(`#admAccts [data-acct="${ruud}"] [data-recover]`);
+    check(await A.until(`return document.getElementById('admRecoverDlg')?.open&&document.getElementById('admRecoverGo').disabled`), 'Terugzetcode: the code waits for the note (how the admin checked it is Ruud)');
+    await A.type('#admRecoverNote', 'Belde zelf, herkend aan de stem en de setlijst van zaterdag');
+    await A.click('#admRecoverGo');
+    const code = await A.until(`return document.getElementById('admRecoverCode')?.textContent.trim()`);
+    check(/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code ?? ''), 'Terugzetcode: shown once, 12 symbols', code);
+    check(await A.ev(`return document.getElementById('admRecoverDlg').textContent.includes('maar één keer')`), 'Terugzetcode: "Je ziet hem maar één keer"');
+    await A.ev(`document.querySelector('#admRecoverDlg [type=button]').click()`);
+    check(await A.until(`return document.querySelector('#admRecoveries [data-state=code]')?.textContent.includes('Ruud')`), 'Beheer: the open code is listed (Terugzetcodes)');
+    // On a new phone Ruud types it in Inloggen.
+    const N = await page();
+    await N.size(390, 844);
+    await N.go('/liedjes');
+    await N.until(`return !!document.getElementById('loginCode')`);
+    await N.type('#loginCode', code.toLowerCase());
+    await N.ev(`document.getElementById('loginForm').requestSubmit()`);
+    check(await N.until(`return document.querySelector('#reclaimWait[data-kind=account]')?.textContent.includes('72 uur')`), 'new phone: the admin code starts the 72-hour wait for the whole account');
+    check(await N.ev(`const t=document.getElementById('reclaimWait').textContent;return t.includes('al je bands')&&t.includes('passkey, wachtwoord of herstelcode')&&document.documentElement.scrollWidth<=innerWidth+1`), 'new phone: what comes back and who can stop it, at 390');
+    // The old phone: the notice, and a stop that needs the password (a thief with the unlocked phone cannot).
+    await R.send('Page.bringToFront');
+    await R.go('/liedjes');
+    check(await R.until(`return !!document.querySelector('#secAlerts [data-kind=recover_target] [data-stop-recovery]')`, 9000), 'old phone: the notice with "Dit ben ik niet, stoppen"',
+      await R.ev(`return document.getElementById('secAlerts')?.textContent.slice(0,300)`));
+    check((await call(R, 'PUT', '/api/account/password', { username: 'ruud', password: 'een dief zijn wachtwoord' })).status === 409, 'thief: no new credential while it runs');
+    await R.click('#secAlerts [data-kind=recover_target] [data-stop-recovery]');
+    check(await R.until(`return document.getElementById('reauthDlg')?.open`), 'stop: the unlocked phone alone is not enough, it asks for the password');
+    await R.click('#reauthDlg [data-r=no]');
+    check(sql(`SELECT state FROM account_recoveries ORDER BY id DESC LIMIT 1`) === 'waiting', 'thief: cancelling the check leaves it running');
+    await R.click('#secAlerts [data-kind=recover_target] [data-stop-recovery]');
+    await R.until(`return document.getElementById('reauthDlg')?.open`);
+    await R.type('#reauthDlg [name=pw]', 'ruud zijn wachtwoord');
+    await R.click('#reauthDlg .pri');
+    check(await R.until(`return document.querySelector('.toast,#toast')?.textContent.includes('Gestopt')`, 9000) && sql(`SELECT state || '/' || ended_how FROM account_recoveries ORDER BY id DESC LIMIT 1`) === 'cancelled/old_account', 'stop: with the password it stops, recorded as the account\'s');
+    await N.send('Page.bringToFront'); await N.pull();
+    check(await N.until(`return document.getElementById('loginMsg')?.textContent.includes('gestopt')`, 9000), 'new phone: told it was stopped, no access');
+    // Second time, from the command line; nobody stops it, and after the wait the new phone has the account.
+    const out = cli('recover', '-account', String(ruud), '-note', 'Tweede keer, nu echt kwijt');
+    const code2 = out.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)?.[0];
+    check(!!code2, 'akkoord admin recover: prints a code', out);
+    const N2 = await page();
+    await N2.go('/liedjes');
+    await N2.until(`return !!document.getElementById('loginCode')`);
+    await N2.type('#loginCode', code2);
+    await N2.ev(`document.getElementById('loginForm').requestSubmit()`);
+    await N2.until(`return !!document.querySelector('#reclaimWait[data-kind=account]')`);
+    sql(`UPDATE account_recoveries SET due_at = unixepoch() - 1 WHERE state = 'waiting'`); // the clock skip
+    await N2.pull();
+    const me = await N2.until(`if(document.body?.dataset.ready!=='1'||document.getElementById('reclaimWait'))return null;const r=await fetch('/api/me');return r.ok?await r.json():null`, 15000);
+    check(me?.account === ruud && me.bands.length === 1, 'after the wait: the new phone is in Ruud\'s account, with his band', me);
+    check((await call(R, 'GET', '/api/me')).status === 401, 'after the wait: the old phone is signed out');
+    check(sql(`SELECT count(*) FROM accounts WHERE id = ${ruud} AND password_hash IS NULL`) === '1', 'after the wait: the old password is wiped');
+    check(cli('recover').includes('done'), 'akkoord admin recover: the list shows it done');
+    const log = (await call(A, 'GET', '/api/admin/log')).j ?? [];
+    const acts = log.map(e => e.action);
+    check(['account_recover', 'account_recover_redeemed', 'account_recover_cancelled', 'account_recovered'].every(a => acts.includes(a)), 'audit log: made, redeemed, stopped, restored', acts.slice(0, 12));
+    check(!JSON.stringify(log).includes('setlijst van zaterdag') || log.some(e => e.action === 'account_recover'), 'audit log: the note is with the admin\'s entry only');
+    await R.closeTab(); await N.closeTab(); await N2.closeTab();
+  }
 
   // ---- a band badge: Officieel in the directory and on the band page ----
   await call(P, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'funk' });

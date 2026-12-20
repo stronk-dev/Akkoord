@@ -21,7 +21,7 @@ function row(r: Reclaim) {
   const code = codes.get(r.id);
   return `<div class="grant reclaim" data-reclaim="${r.id}" data-state="${r.state}"><div>
       <b>${esc(r.member_name)} · ${STATE[r.state] ?? r.state}</b>
-      <span class="small">Gestart door ${esc(r.started_by ?? '?')} op ${esc(when(r.created))}. Akkoord: ${oks || 'nog niemand'}${r.need ? ` (${(r.approvals ?? []).length} van ${r.need})` : ''}.</span>
+      <span class="small">${r.asked ? `Gevraagd door ${esc(r.member_name)} zelf, vanaf het account waar een andere band de plek al naartoe zette` : `Gestart door ${esc(r.started_by ?? '?')}`} op ${esc(when(r.created))}. Akkoord: ${oks || 'nog niemand'}${r.need ? ` (${(r.approvals ?? []).length} van ${r.need})` : ''}.${r.asked && r.state === 'approving' ? ' Na jullie akkoord wacht het 72 uur; er is geen code nodig.' : ''}</span>
       ${r.state === 'code' && r.code_until ? `<span class="small">De code werkt tot ${esc(when(r.code_until))}.</span>` : ''}
       ${r.redeemed ? `<span class="small">Code gebruikt op ${esc(when(r.redeemed))}${r.state === 'waiting' && r.due ? `; overzetten op ${esc(when(r.due))}` : ''}.</span>` : ''}
       ${r.ended ? `<span class="small">${r.state === 'done' ? 'Overgezet' : r.state === 'expired' ? 'Verlopen' : 'Gestopt'} op ${esc(when(r.ended))}${r.state === 'cancelled' && r.ended_by ? ' door ' + esc(r.ended_by) : ''}${HOW[r.ended_how ?? ''] && r.state === 'cancelled' && !r.ended_by ? ' ' + HOW[r.ended_how!] : ''}.</span>` : ''}
@@ -73,7 +73,57 @@ export async function startReclaim(m: { id: number; name: string }) {
   document.querySelector(`[data-reclaim="${r.j.id}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 
+// ---------- "Vraag je plek terug": after a band moved your seat, each other band decides ----------
+
+interface OtherSeat { band: number; name: string; member: string; reclaim?: Reclaim }
+let seats: OtherSeat[] = [];
+const SEAT_STATE: Record<string, string> = { approving: 'Gevraagd: wacht op de leden van die band', waiting: 'Goedgekeurd: na 72 uur is je plek terug', done: 'Terug', cancelled: 'Gestopt', expired: 'Verlopen' };
+
+function seatsHtml() {
+  if (!seats.length) return '';
+  return `<section class="otherseats" aria-labelledby="otherSeatsH"><h3 id="otherSeatsH">${icon('users')} Je andere bands</h3>
+    <p class="small">Je oude account zat ook in deze bands. Een band zet alleen zijn eigen plek over, dus elke band beslist zelf: vraag het hieronder, de leden van die band keuren het goed en daarna wacht het 72 uur. Je oude account wordt nooit door een band overgezet; dat krijg je terug met je passkey, e-mail of herstelcode (Ik → Instellingen → Account → Ik had al een account).</p>
+    ${seats.map(s => {
+      const r = s.reclaim, open = r && ['approving', 'waiting'].includes(r.state);
+      return `<div class="grant" data-seat="${s.band}"><div><b>${esc(s.name)}</b><span class="small">Als ${esc(s.member)}${r ? ' · ' + (SEAT_STATE[r.state] ?? r.state) + (r.state === 'waiting' && r.due ? ' (' + esc(when(r.due)) + ')' : '') : ''}</span></div>
+        ${open ? '' : `<button class="sm pri" data-askseat="${s.band}">Vraag je plek terug</button>`}</div>`;
+    }).join('')}</section>`;
+}
+
+/** Band → Overzicht: the other bands of the account a reclaim moved your seat from. */
+export async function refreshOtherSeats() {
+  const box = document.getElementById('otherSeats');
+  if (!box || !app.me) return;
+  const r = await api<OtherSeat[]>('GET', '/api/reclaim/others', undefined, true);
+  if (!r.ok) return;
+  seats = r.j;
+  redrawOtherSeats();
+}
+export function redrawOtherSeats() {
+  const box = document.getElementById('otherSeats');
+  if (!box) return;
+  const html = seatsHtml();
+  box.hidden = !html;
+  if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html }
+}
+
 export function initReclaims() {
+  document.addEventListener('click', async e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-askseat]');
+    if (!b) return;
+    const s = seats.find(x => x.band === +b.dataset.askseat!);
+    if (!s) return;
+    const ok = await modal({ title: `Je plek in ${s.name} terugvragen?`, icon: 'users', ok: 'Vragen',
+      note: `De leden van <b>${esc(s.name)}</b> krijgen je vraag. Keuren ze het goed, dan wacht het 72 uur en krijgt je oude account een melding. Daarna is de plek van <b>${esc(s.member)}</b> in ${esc(s.name)} weer van jou. Je oude account zelf gaat niet mee.` });
+    if (ok !== true) return;
+    b.disabled = true;
+    const r = await api<Reclaim>('POST', `/api/reclaim/others/${s.band}/ask`);
+    b.disabled = false;
+    if (!r.ok) { toast(r.status === 409 ? (r.j?.no_lids ? `In ${s.name} is niemand die het kan goedkeuren.` : 'Dat loopt al.') : r.status === 429 ? 'Die band heeft deze week al drie keer teruggekoppeld. Probeer het later.' : 'Vragen lukte niet.', 6000, 'shake'); return }
+    toast(`Gevraagd. De leden van ${s.name} krijgen een melding.`, 6000, 'nod');
+    refreshOtherSeats();
+  });
+  onLive(e => { if (e.type === 'changed' && (e.topic === 'security' || e.topic === 'bands') && document.getElementById('otherSeats')?.isConnected) refreshOtherSeats() });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'security' || e.topic === 'members') && document.getElementById('reclaims')?.isConnected) refreshReclaims() });
   document.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('#reclaims button');
@@ -94,7 +144,7 @@ export function initReclaims() {
     if (!r.ok) { toast(r.status === 409 ? 'Dat is al gebeurd.' : 'Dat lukte niet.', 5000, 'shake'); refreshReclaims(); return }
     if (r.j?.code) codes.set(id, r.j.code);
     if (path === 'cancel') codes.delete(id);
-    toast(path === 'cancel' ? 'Gestopt.' : r.j?.code ? 'Code klaar.' : 'Goedgekeurd. Wacht op het volgende lid.', 4000, 'nod');
+    toast(path === 'cancel' ? 'Gestopt.' : r.j?.code ? 'Code klaar.' : r.j?.state === 'waiting' ? 'Goedgekeurd. Over 72 uur gaat de plek over, tenzij iemand het stopt.' : 'Goedgekeurd. Wacht op het volgende lid.', 4000, 'nod');
     delete box.dataset.html;
     refreshReclaims();
   });
