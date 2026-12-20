@@ -390,10 +390,15 @@ noted.
   Sessies** (U76 D1).
 - 1.6 *Record a rehearsal*: Vandaag *Opnemen*, Opnames *Opname toevoegen*,
   Sessies *Sessie vastleggen* (D2).
-- 2.4 *Answer availability*: Planner and Vandaag *Beschikbaarheid* (D4).
-  Since U83 *Beschikbaarheid* shows only while the bar has no Planner or
-  Agenda (which holds the Planner as its Maand tab), and
-  Straks marks a proposal that waits for you: "voorstel · jij nog niet".
+- 2.4 *Answer availability*: one home since U99a, the **day sheet's *Kom
+  je?*** (every width; the Planner grid's quick cycle at 1440 is the same
+  place). Everything else only counts or points there, by one server rule
+  (any rehearsal or gig that is not geschrapt, from today through 30 days,
+  without your answer for its day part): the bar badge, Straks ("nog jouw
+  antwoord"), Begin hier (a row to the day sheet), Agenda → Komend and
+  Maand (the line *Nog jouw antwoord*), and the notices (they open the day
+  itself). Vandaag *Beschikbaarheid* shows only while the bar has no
+  Planner or Agenda (U83, D4).
 - 2.7 *How did the band do*: Band → Statistiek and the Planner header (D6; the header button went in U80).
 - 5.5 *Subscribe to my calendar*: Ik → Agenda and the Planner header (D7; the header button went in U80).
 - 1.2 *Meespelen* and *Bezetting*: the song header and Liedacties (D8, D9).
@@ -679,19 +684,25 @@ and also browsable on its own.
   **Agenda** is one place with two views and no routes of its own besides
   `/agenda`: *Komend* (`/agenda`, the first screen) answers "what's next and
   its set": each rehearsal and gig of the coming months with its setlist one
-  tap away and, while it waits for your answer, *Kom je?* with Kan ·
-  Misschien · Kan niet in place; *Maand* is the Planner (`/planner`) and
+  tap away and, while it waits for your answer, the label *Nog jouw
+  antwoord*; one line on top (*Nog jouw antwoord: do 24, za 26*, the same
+  as on Maand) points to each such day sheet, where *Kom je?* is answered
+  (U99a: no answer buttons in Komend); *Maand* is the Planner (`/planner`) and
   *Setlijsten* the list of sets (`/setlijsten`). A strip on top of all three
   switches between them on a phone, and the Agenda tab is lit on each.
   Aanhang keep their own Agenda (gigs with the setlist's titles).
   **The day sheet and Maand on a phone** (U87, band leader's decisions,
   19 Dec 2026). The day sheet stays a sheet (the inspector), not an object
-  page. Up to 700 px it opens on *Kom je?*, sticky on top of the sheet:
+  page. It opens on *Kom je?*, sticky on top of the sheet (since U99a at
+  every width, on top of the day panel at 1440 too, where that day part's
+  own answer row gives way to it):
   the appointment it asks about (the one the link or notice points at, else
   the first that still waits for your answer, else the first that goes
   ahead), Kan · Misschien · Kan niet as 44 px buttons (the same answer again
   clears it) and how the answers stand ("3 kunnen · 1 open", the roles still
-  missing). While it is a voorstel, *Bevestigen* stays in the bar for whoever
+  missing). After an answer, while other days still need yours, one button
+  *Volgende: za 26 ›* opens the next such day on its *Kom je?* (in a later
+  month too). Up to 700 px, while it is a voorstel, *Bevestigen* stays in the bar for whoever
   may confirm (band leader's decision, 19 Dec 2026: the day, then Bevestigen).
   The rest of management sits in one place, the ⋯ beside it: a grouped bottom
   sheet (*Status*, without the Bevestigen the bar shows; *Mensen*: Herinner, Invaller zoeken;
@@ -702,7 +713,9 @@ and also browsable on its own.
   a second short sheet. On *Maand* a whole day is one target (at least
   44 × 44 at 360 px; the parts show your answer, the count and the event but
   take no tap), so the month fits above the bar and a tap opens the day
-  rather than cycling an answer. From 701 px nothing changes.
+  rather than cycling an answer. From 701 px management stays inline on the
+  day (no ⋯ in the bar, *Bevestigen* on the decision) and a click on a day
+  part in the grid still cycles your answer: the Planner's own quick mode.
   **Badges count only what needs you**, never changes since your last
   visit: Planner (rail) and Agenda (phone) count the day parts in the coming
   30 days that still need your answer (`GET /api/planner/open`). Overleg opens in the channel
@@ -3492,6 +3505,7 @@ line or a link to the home, never a second copy.
 | lid, invaller | What changed since I was last here? | **Vandaag** → *Wat heb ik gemist?* | — |
 | lid, invaller | We just played: what is left to wrap up? | **Vandaag** → *Afronden* | the session page |
 | lid, invaller | Is the band ready for the gig? | **Band** → Overzicht → *Klaar voor …?* | — |
+| lid, invaller | Kom je? Which days still need my answer? | **the day sheet** → *Kom je?* (on top at every width; *Volgende ›* after an answer) | the bar badge (count); Vandaag → *Straks* ("nog jouw antwoord") and *Begin hier* (a row); Agenda → *Komend* and *Maand*: one line *Nog jouw antwoord: do 24, za 26*; notices open the day (U99a) |
 | band leader (lid) | Who still has to answer for that day? | **Planner** (the day part) | Band's gig tile: "4 ja · 1 open" |
 | band leader | Who wants in, and who waits for a second lid? | **Band → Leden** → *Wacht op jullie* | Vandaag → Te doen (one row each); Band's *Leden* tile ("2 wachten") |
 | band leader | How do I invite someone or revoke a link? | **Band → Leden** → *Uitnodigen* (first row); links under *Links en zoeken* | — |
@@ -3593,9 +3607,10 @@ opened once.
 - *A newcomer's Vandaag* (U79, built): for the first 14 days in a band the
   person did not start, *Begin hier* names the week-1 jobs as steps of the
   loop, each one tap to where it is done, each gone once done:
-  - *Kun je op wo 23 dec?* "Voorstel voor een repetitie 19:30 · wacht op je
-    antwoord", with *Kan* / *Kan niet* in place; the question opens the
-    planner day (Oefenen, together);
+  - *Repetitie wo 23 dec · nog jouw antwoord* "Kom je? · voorstel · 19:30",
+    the first rehearsal or gig that needs her answer; it opens the day sheet
+    on *Kom je?*, where she sees what it is and who comes (U99a: no answer in
+    place; Oefenen, together);
   - *De set voor vr 25 dec* until the setlist was opened (Spelen);
   - *Luister de repetitie van do 17 dec terug* until heard (Terugluisteren);
   - *Kies je rollen in De Wolven* (moved here from Te doen).

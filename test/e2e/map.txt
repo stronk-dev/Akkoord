@@ -1243,3 +1243,12 @@ web/src/app/ik.ts                ownrec
 web/src/app/ikoverzicht.ts       ownrec
 internal/server/overzicht.go     ownrec
 internal/store/mystorage.go      ownrec
+# ---- Kom je? answered on the day sheet only (U99a) ----
+web/src/app/askline.ts           availability phonebar reach
+web/src/app/askline.test.ts      NONE
+web/src/app/planner.ts           availability phonebar reach
+web/src/app/tiers.ts             phonebar reach
+web/src/app/today.ts             vandaag reach
+internal/store/begin.go          reach
+internal/server/startbegin.go    reach
+internal/store/accounts.go       vandaag

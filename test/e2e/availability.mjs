@@ -119,13 +119,14 @@ try {
     check(line === `${DAY}=zo 14 mrt`, `${w}: "Nog jouw antwoord: zo 14 mrt" on top of the planner`, line);
     check(await S.ev(`const r=document.querySelector('#plAsk [data-askday]').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), `${w}: the line is in view without scrolling`);
     await S.click(`#plAsk [data-askday="${DAY}"]`);
-    // On a phone the answer is Kom je? on top of the sheet (U87); wider, the day part's own row.
-    const ans = w <= 700 ? '#inspB .plkom[data-part=avond]' : '#inspB .plpart[data-part=avond]';
+    // The answer is Kom je? on top of the day sheet, at every width (U87, U99a).
+    const ans = '#inspB .plkom[data-part=avond]';
     check(await S.until(`return document.activeElement?.matches('${ans}')&&document.getElementById('inspT').textContent.includes('14')`), `${w}: one tap opens 14 March on the avond that asks`, await S.ev(`return document.activeElement?.className`));
     check(await S.ev(`const b=document.querySelector('${ans} [data-ans=kan]');const r=b.getBoundingClientRect();return r.height>0&&r.top>=0&&r.bottom<=innerHeight`), `${w}: the answer buttons are in view`);
     await S.click(`${ans} [data-ans=kan]`);
     check(await S.until(`return document.getElementById('plAsk').hidden`), `${w}: answering clears the line`);
-    await S.click(w <= 700 ? `${ans} [data-ans=kan]` : `${ans} [data-ans=""]`); // Kom je?: the same answer again clears it
+    if (w > 700) check(await S.ev(`return getComputedStyle(document.querySelector('#inspB .plpart[data-part=avond] .plmine')).display==='none'`), `${w}: the part's own answer row gives way to Kom je? (one place to answer)`);
+    await S.click(`${ans} [data-ans=kan]`); // Kom je?: the same answer again clears it
     check(await S.until(`return !document.getElementById('plAsk').hidden`), `${w}: clearing the answer brings the day back`);
     if (SHOTS) await S.shot(`${SHOTS}/u74-ask-${w}.png`);
   }
@@ -207,6 +208,27 @@ try {
   const req = (await call(L, 'GET', `/api/b/${W}/connections`)).j.find(c => c.incoming && c.from_name === 'De Kraaien');
   check(!!req, 'De Wolven got the request', req);
   await call(L, 'POST', `/api/b/${W}/connections/${req.id}`, { accept: true });
+  // Volgende (U99a): another day asks, so after an answer the bar offers it;
+  // one tap opens that day on its Kom je?, the next tap answers.
+  const DAY2 = '2027-03-20';
+  await call(L, 'POST', `/api/b/${W}/planner/events`, { day: DAY2, part: 'avond', kind: 'repetitie', state: 'bevestigd' });
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await S.size(w, h);
+    await S.go(`/b/${W}/planner/${MONTH}?event=${proposal.id}`);
+    const nx = await S.until(`const b=document.querySelector('#inspB .plkom [data-a=nextask]');return b&&b.offsetWidth>0&&b.textContent.trim()`);
+    check(nx === 'Volgende: za 20', `${w}: answered, "Volgende: za 20" in the Kom je? bar`, nx);
+    await S.click('#inspB .plkom [data-a=nextask]');
+    check(await S.until(`const k=document.querySelector('#inspB .plkom[data-part=avond]');return !!k&&document.activeElement===k&&document.getElementById('inspT').textContent.includes('20')&&!k.querySelector('[data-a=nextask]')`), `${w}: Volgende opens 20 March on Kom je?`, await S.ev(`return document.activeElement?.outerHTML.slice(0,160)`));
+    if (SHOTS && w === 1440) await S.shot(`${SHOTS}/u99a-day-1440.png`);
+    if (w === 390) {
+      await S.click('#inspB .plkom [data-ans=kan]');
+      check(await S.until(`return (await (await fetch('/api/planner?from=${DAY2}&to=${DAY2}')).json()).availability.some(a=>a.answer==='kan'&&a.member===${(await call(S, 'GET', '/api/me')).j.id})`), `${w}: Kan on the next day in one more tap`);
+      // Answer it away again so 1440 walks the same way.
+      await S.click('#inspB .plkom [data-ans=kan]');
+      await S.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='false'`);
+    }
+  }
+  await S.size(390, 844);
   await Kp.go(`/b/${K}/scene/bands/${wolvenId}`);
   check(await Kp.until(`return document.querySelector('.tkcard a[href^="/overleg/ruimte/"]')?.textContent.includes('gedeelde ruimte')`), 'accepted: the band page leads to the shared space');
 
@@ -290,9 +312,10 @@ try {
   await phoneDay(L, 390, 844);
   await phoneDay(L, 360, 780);
   if (SHOTS) { await L.size(390, 844); await sleep(300); await L.shot(`${SHOTS}/u87-day-390.png`); await L.size(1440, 900); await sleep(300); await L.shot(`${SHOTS}/u51-decide-1440.png`) }
-  // 1440 stays as it was: no Kom je? bar, the decision and its moves inline.
+  // 1440: Kom je? tops the day panel too (U99a); management stays inline, so
+  // the bar has no ⋯ and Bevestigen stays on the decision.
   await L.size(1440, 900); await sleep(300);
-  check(await L.ev(`const k=document.querySelector('#inspB .plkom');return (!k||getComputedStyle(k).display==='none')&&document.querySelector('#inspB .pldecide [data-to=bevestigd]')?.offsetWidth>0`), '1440: no Kom je? bar; Bevestigen on the decision as before');
+  check(await L.ev(`const k=document.querySelector('#inspB .plkom');return !!k&&getComputedStyle(k).display!=='none'&&k.textContent.includes('Kom je?')&&k.querySelectorAll('[data-ans]').length===3&&getComputedStyle(k.querySelector('[data-a=manage]')).display==='none'&&!k.querySelector('.plkconf')?.offsetWidth&&document.querySelector('#inspB .pldecide [data-to=bevestigd]')?.offsetWidth>0`), '1440: Kom je? on top of the day panel; no ⋯, Bevestigen on the decision as before');
   await L.size(390, 844); await sleep(300);
   // From a reminder (the notice's link): the sheet opens on Kom je? for that appointment.
   const proposal = (await call(L, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events.find(e => e.part === 'avond');
@@ -301,6 +324,27 @@ try {
   check(await S.until(`const k=document.querySelector('#inspB .plkom[data-ev="${proposal.id}"]');return !!k&&document.activeElement===k&&k.textContent.includes('Kom je?')&&k.querySelector('[data-ans=misschien]').getBoundingClientRect().bottom<=innerHeight`), 'phone, from a notice: one tap lands on Kom je? for that gig, answer in view', await S.ev(`return document.activeElement?.outerHTML.slice(0,200)`));
   await S.click('#inspB .plkom [data-ans=misschien]');
   check(await S.until(`return (await (await fetch('/api/planner?from=${DAY}&to=${DAY}')).json()).availability.some(a=>a.part==='avond'&&a.answer==='misschien'&&a.member===${(await call(S, 'GET', '/api/me')).j.id})`), 'phone, from a notice: Misschien saved in the second tap');
+  // Volgende (U99a): another day asks, so after an answer the bar offers it;
+  // one tap opens that day on its Kom je?, the next tap answers.
+  const DAY2 = '2027-03-20';
+  await call(L, 'POST', `/api/b/${W}/planner/events`, { day: DAY2, part: 'avond', kind: 'repetitie', state: 'bevestigd' });
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await S.size(w, h);
+    await S.go(`/b/${W}/planner/${MONTH}?event=${proposal.id}`);
+    const nx = await S.until(`const b=document.querySelector('#inspB .plkom [data-a=nextask]');return b&&b.offsetWidth>0&&b.textContent.trim()`);
+    check(nx === 'Volgende: za 20', `${w}: answered, "Volgende: za 20" in the Kom je? bar`, nx);
+    await S.click('#inspB .plkom [data-a=nextask]');
+    check(await S.until(`const k=document.querySelector('#inspB .plkom[data-part=avond]');return !!k&&document.activeElement===k&&document.getElementById('inspT').textContent.includes('20')&&!k.querySelector('[data-a=nextask]')`), `${w}: Volgende opens 20 March on Kom je?`, await S.ev(`return document.activeElement?.outerHTML.slice(0,160)`));
+    if (SHOTS && w === 1440) await S.shot(`${SHOTS}/u99a-day-1440.png`);
+    if (w === 390) {
+      await S.click('#inspB .plkom [data-ans=kan]');
+      check(await S.until(`return (await (await fetch('/api/planner?from=${DAY2}&to=${DAY2}')).json()).availability.some(a=>a.answer==='kan'&&a.member===${(await call(S, 'GET', '/api/me')).j.id})`), `${w}: Kan on the next day in one more tap`);
+      // Answer it away again so 1440 walks the same way.
+      await S.click('#inspB .plkom [data-ans=kan]');
+      await S.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='false'`);
+    }
+  }
+  await S.size(390, 844);
   await Kp.go(`/b/${K}/scene/bands/${wolvenId}`);
   check(await Kp.until(`const h=document.getElementById('tCardName');return h&&h.getBoundingClientRect().width>0&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), 'phone: the band page fits');
   if (SHOTS) { await L.shot(`${SHOTS}/avail-states-phone.png`); await Kp.shot(`${SHOTS}/avail-card-phone.png`) }
