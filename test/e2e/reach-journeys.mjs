@@ -159,7 +159,7 @@ export const JOURNEYS = c => {
       goal: '#rnBody [data-a=practiceTake]', trigger: { kind: 'the take page (already open)', path: `/opnames/${c.take}`, steps: [] } }),
     // U97b: the next rehearsal starts from last time; a carried item shows the notes written under it, folded.
     J('lid-vorige-keer', 'lid', 'weekly', 'phone', 'What did we note last time about this item?', { home: 'The next rehearsal\'s agenda → the carried item → Vorige keer (U97b)',
-      steps: [nav('vandaag'), T('Repetitie voorbereiden', { sel: 'a' }), tap('.view.active details.rprev summary')], goal: see('brug te snel', { in: 'details.rprev[open]' }),
+      steps: [nav('vandaag'), tap('#tStraks a.tmain'), tap('.view.active details.rprev summary')], goal: see('brug te snel', { in: 'details.rprev[open]' }),
       trigger: { kind: 'the next rehearsal (already open)', path: `/repetitie/${c.demo.rehearsal}`, steps: [tap('.view.active details.rprev summary')] } }),
     J('lid-session', 'lid', 'weekly', 'desk', 'Listen back to the last rehearsal', { home: 'Sessies / Opnames → the session',
       prep: c.unheard, steps: [...sessions, T('Bekijken', { sel: '[data-sa=view]' })], alts: [[newRec]], goal: see('Repetitie aan de gracht|Zomerregen', { in: '.view.active' }),
