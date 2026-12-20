@@ -407,6 +407,24 @@ try {
   await A.go('/beheer');
   await tab(A, 'mensen');
   await A.until(`return !!document.querySelector('#admAcctQ')`);
+  await A.click('.admsubs [data-view=keten]');
+  const keten = await A.until(`const el=[...document.querySelectorAll('#admChain [data-chain]')].find(x=>x.querySelector('summary b').textContent.startsWith('Bas #'));return el?.dataset.chain`);
+  check(!!keten, 'Keten: band sign-ups appear in the tree');
+  const branch = `#admChain [data-chain="${keten}"]`;
+  await A.click(branch + ' summary');
+  await A.click(branch + ' [data-switch]');
+  check(await A.until(`return document.querySelector('${branch}[open] [data-switch]')?.textContent.includes('hervatten')`), 'Keten: pause only the selected account');
+  await A.click(branch + ' [data-switch]');
+  check(await A.until(`return document.querySelector('${branch}[open] [data-switch]')?.textContent.includes('pauzeren')`), 'Keten: resume invitations');
+  for (const n of [1,3]) {
+    await A.ev(`const form=document.querySelector('${branch} form');form.elements.quota.value=${n};form.requestSubmit()`);
+    check(await A.until(`return document.querySelector('${branch}[open] [name=quota]')?.defaultValue==='${n}'`), 'Keten: update open invitation limit to '+n);
+  }
+  await A.click(branch + ' [data-freeze]');
+  check(await A.until(`return document.querySelector('dialog.dlg[open] p')?.textContent.includes('Bas #')`), 'Keten: confirm the exact accounts before freezing');
+  await A.click('dialog.dlg[open] button[type=button]');
+  await A.click('.admsubs [data-view=accounts]');
+  await A.until(`return !!document.querySelector('#admAcctQ')`);
   await A.type('#admAcctQ [name=q]', 'Bas');
   await A.ev(`document.querySelector('#admAcctQ button').click()`);
   const grant = await A.until(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Bas'));return location.search.includes('q=Bas')&&document.querySelectorAll('#admAccts [data-acct]').length===1&&c&&c.querySelector('[data-grant]')&&c.textContent`);

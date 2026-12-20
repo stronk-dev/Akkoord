@@ -6,7 +6,7 @@ export const tabs = [['overzicht','Overzicht'],['bands','Bands'],['plannen','Pla
   ['moderatie','Moderatie'],['machines','Machines'],['server','Server'],['publiek','Publiek'],['logboek','Logboek']] as const;
 export type Tab = typeof tabs[number][0];
 export const views: Partial<Record<Tab, string[][]>> = {
-  mensen: [['accounts','Accounts'],['aanvragen','Bandaanvragen'],['uitnodigingen','Uitnodigingen']],
+  mensen: [['accounts','Accounts'],['keten','Keten'],['aanvragen','Bandaanvragen'],['uitnodigingen','Uitnodigingen']],
   moderatie: [['meldingen','Meldingen'],['problemen','Problemen'],['pleinen','Pleinen'],['geschiedenis','Geschiedenis']],
   publiek: [['informatie','Server en steun'],['beleid','Beleid']],
   server: [['instellingen','Instellingen'],['overdragen','Overdragen of stoppen']],
