@@ -77,6 +77,41 @@ run_job() {
   return "$result"
 }
 
+# Runs on the test host, in the same SSH command that starts the unit: take
+# the first slot of "$1" (space-separated: 1 2 3, or full) whose lock is free
+# and whose unit is not loaded, then become systemd-run for it. The lock is a
+# flock on fd 9, which systemd-run inherits, so it lasts exactly as long as
+# the run: the kernel drops it when systemd-run exits for any reason
+# (success, failure, systemctl stop, SIGKILL, a lost connection), and a lock
+# file never goes stale. A unit that outlived its holder (a lost connection
+# leaves the unit running) is still loaded, so its slot stays skipped. Prints
+# "akkoord-e2e-slot N" before the run's own output, or "akkoord-e2e-busy" and
+# exits 75 when every slot is taken.
+claim_slot() {
+  local dir=${AKKOORD_E2E_LOCKDIR:-/run/lock} i
+  [[ -d "$dir" && -w "$dir" ]] || dir=/tmp
+  for i in $1; do
+    { exec 9>>"$dir/akkoord-e2e-$i.lock"; } 2>/dev/null || continue
+    if flock -n 9; then
+      # A failed unit kept by an older run would block the name.
+      systemctl reset-failed "akkoord-e2e-$i" 2>/dev/null || :
+      if [[ "$(systemctl show -p LoadState --value "akkoord-e2e-$i" 2>/dev/null)" == not-found ]]; then
+        echo "akkoord-e2e-slot $i"
+        shift
+        exec systemd-run --unit="akkoord-e2e-$i" "$@"
+      fi
+    fi
+    exec 9>&-
+  done
+  echo akkoord-e2e-busy
+  exit 75
+}
+claim_src="$(declare -f claim_slot); claim_slot \"\$@\""
+# The claim as the host runs it, for test/e2e/remote_test.go.
+if [[ ${1-} == --claim ]]; then
+  exec bash -c "$claim_src" bash "${@:2}"
+fi
+
 if [[ ${1-} == --job ]]; then
   run_job "$2" "$3" "$4" "$5" "${6-}" >&2
   echo akkoord-e2e-passed
@@ -134,73 +169,103 @@ commit=$(git rev-parse --verify HEAD)
 # each with a number of slots (host:N, default REMOTE_SLOTS or 3): units
 # akkoord-e2e-1..N, each with its own CPU, memory and time caps and its own
 # network namespace. The run takes the first free slot in pool order and waits
-# up to 40 minutes when all are busy.
+# up to 40 minutes when all are busy. The claim is atomic on the host
+# (claim_slot): probing and starting happen in one SSH command under the
+# slot's lock, so parallel runs never pick the same slot.
 defslots=${REMOTE_SLOTS:-3}
 [[ "$defslots" =~ ^[1-9]$ ]] || { echo 'REMOTE_SLOTS must be 1 to 9' >&2; exit 2; }
-host= slot= lanes=2
+host='' slots='' lanes=2
 wide=0
 # The load test takes a small slot with two lanes, never the wide one.
 [[ -n "$full" && -z "$only" && "$mode" != gallery && "$mode" != load ]] && wide=1
 [[ "$mode" != load || -n "$pool" ]] || { echo 'make load-remote needs a small slot: set REMOTE or E2E_REMOTE' >&2; exit 2; }
-for t in $(seq 80); do
-  if ((wide)); then
-    ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$full" "! systemctl is-active -q akkoord-e2e-full" </dev/null 2>/dev/null &&
-      { host=$full slot=full lanes=16; break; }
-    [[ $t == 1 ]] && echo "The full-suite slot on $full is busy; waiting for it." >&2
-    sleep 30; continue
-  fi
-  IFS=, read -ra hosts <<<"$pool"
-  for entry in "${hosts[@]}"; do
-    h=${entry%%:*} n=$defslots
-    [[ "$entry" == *:* ]] && n=${entry##*:}
-    free=$(ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$h" \
-      "for i in \$(seq $n); do systemctl is-active -q akkoord-e2e-\$i || { echo \$i; break; }; done" </dev/null 2>/dev/null) || continue
-    [[ "$free" =~ ^[1-9]$ ]] && { host=$h slot=$free; break 2; }
-  done
-  [[ $t == 1 ]] && echo "All test slots in $pool are busy; waiting for one." >&2
-  sleep 30
-done
-[[ -n "$host" ]] || { echo "No free test slot in $pool after 40 minutes." >&2; exit 75; }
-echo "Testing $commit on $host, slot $slot" >&2
 
-limits='MemoryMax=6G -p CPUQuota=300% -p TasksMax=1400' tmpfs=4G
-[[ $slot == full ]] && limits='MemoryMax=32G -p CPUQuota=3200% -p TasksMax=8000' tmpfs=16G
+limits=(MemoryMax=6G CPUQuota=300% TasksMax=1400) tmpfs=4G
+((wide)) && { limits=(MemoryMax=32G CPUQuota=3200% TasksMax=8000) tmpfs=16G lanes=16; }
+unit=(--quiet --collect --wait --pipe
+  -p DynamicUser=yes -p "TemporaryFileSystem=/work:size=$tmpfs,mode=1777"
+  -p PrivateTmp=disconnected -p ProtectSystem=strict -p ProtectHome=tmpfs
+  -p PrivateDevices=yes -p NoNewPrivileges=yes -p LimitCORE=0
+  -p 'InaccessiblePaths=-/var/lib/akkoord -/var/www/akkoord -/etc/akkoord -/run/docker.sock -/run/user -/run/dbus -/run/systemd/private'
+  -p "${limits[0]}" -p "${limits[1]}" -p "${limits[2]}" -p MemorySwapMax=0 -p Nice=12
+  -p RuntimeMaxSec=5400 -p KillMode=control-group
+  /bin/bash -ec "umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots $mode $lanes $checks")
+# The claim script travels base64-encoded so any login shell passes it intact.
+claim64=$(printf '%s' "$claim_src" | base64 | tr -d '\n')
 remote() {
   ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$host" \
-    "systemd-run --quiet --collect --wait --pipe --unit=akkoord-e2e-$slot \
-    -p DynamicUser=yes -p TemporaryFileSystem=/work:size=$tmpfs,mode=1777 \
-    -p PrivateTmp=disconnected -p ProtectSystem=strict -p ProtectHome=tmpfs \
-    -p PrivateDevices=yes -p NoNewPrivileges=yes -p LimitCORE=0 \
-    -p 'InaccessiblePaths=-/var/lib/akkoord -/var/www/akkoord -/etc/akkoord -/run/docker.sock -/run/user -/run/dbus -/run/systemd/private' \
-    -p $limits -p MemorySwapMax=0 -p Nice=12 \
-    -p RuntimeMaxSec=5400 -p KillMode=control-group \
-    /bin/bash -ec 'umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots $mode $lanes $checks'"
+    "bash -c \"\$(echo $claim64 | base64 -d)\" bash $(printf '%q ' "$slots" "${unit[@]}")"
 }
-# A manual systemctl stop can make systemd-run exit zero. Require a receipt
-# written by the job itself after make has succeeded, even without screenshots.
+state=$(mktemp -d)
+trap 'rm -rf "$state"' EXIT
+# The first line says which slot the host claimed (or that all were busy). A
+# manual systemctl stop can make systemd-run exit zero, so then require a
+# receipt written by the job itself after make has succeeded.
 checked() {
   local line
+  IFS= read -r line || line=
+  if [[ "$line" == akkoord-e2e-busy ]]; then
+    : >"$state/busy"
+    return 75
+  fi
+  [[ "$line" =~ ^akkoord-e2e-slot\ (full|[1-9])$ ]] || return 1
+  echo "${BASH_REMATCH[1]}" >"$state/slot"
+  echo "Testing $commit on $host, slot ${BASH_REMATCH[1]}" >&2
   if ! IFS= read -r line || [[ "$line" != akkoord-e2e-passed ]]; then
     echo 'Remote suite did not confirm success.' >&2
     return 1
   fi
   cat
 }
+# One attempt on $host: claim a slot among $slots and run there. Output goes
+# to $state/out when it is an archive, so a busy host leaves nothing behind.
+attempt() {
+  rm -f "$state/busy" "$state/slot" "$state/out"
+  if [[ "$shots" == 1 ]]; then
+    git archive --format=tar.gz "$commit" | remote | checked >"$state/out"
+  else
+    git archive --format=tar.gz "$commit" | remote | checked
+  fi
+}
+result=
+for t in $(seq 80); do
+  targets=()
+  if ((wide)); then
+    targets=("$full|full")
+  else
+    IFS=, read -ra hosts <<<"$pool"
+    for entry in "${hosts[@]}"; do
+      n=$defslots
+      [[ "$entry" == *:* ]] && n=${entry##*:}
+      targets+=("${entry%%:*}|$(seq -s ' ' 1 "$n")")
+    done
+  fi
+  for target in "${targets[@]}"; do
+    host=${target%%|*} slots=${target#*|}
+    if attempt; then result=0; break 2; else st=$?; fi
+    # Claimed and ran: report its failure. Busy or unreachable: try the next.
+    [[ -s "$state/slot" ]] && { result=$st; break 2; }
+  done
+  if [[ $t == 1 ]]; then
+    if ((wide)); then echo "The full-suite slot on $full is busy; waiting for it." >&2
+    else echo "All test slots in $pool are busy; waiting for one." >&2; fi
+  fi
+  sleep 30
+done
+[[ -n "$result" ]] || { echo "No free test slot in ${pool:-$full} after 40 minutes." >&2; exit 75; }
+((result == 0)) || exit "$result"
 if [[ "$shots" == 1 ]]; then
   if [[ "$mode" == gallery ]]; then
-    tmp=$(mktemp -d)
-    trap 'rm -rf "$tmp"' EXIT
-    git archive --format=tar.gz "$commit" | remote | checked | tar -xzf - -C "$tmp"
+    mkdir "$state/shots"
+    tar -xzf "$state/out" -C "$state/shots"
     [[ "$(git rev-parse HEAD)" == "$commit" ]] && git diff --quiet HEAD -- docs/img ||
       { echo "Checkout or gallery changed during capture. No images installed." >&2; exit 1; }
-    node test/e2e/gallery.mjs install "$tmp"
+    node test/e2e/gallery.mjs install "$state/shots"
     exit
   fi
   mkdir -p bin
   dest=$(mktemp bin/remote-shots.XXXXXXXX)
-  git archive --format=tar.gz "$commit" | remote | checked >"$dest"
+  mv "$state/out" "$dest"
   gzip -t "$dest"
   echo "Screenshots in $dest (tar.gz)"
-else
-  git archive --format=tar.gz "$commit" | remote | checked
 fi
