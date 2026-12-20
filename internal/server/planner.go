@@ -48,21 +48,6 @@ func cleanRoles(in []string) ([]string, bool) {
 	return out, true
 }
 
-// matchRoles maps cleaned roles to the band's vocabulary (store.MatchRole),
-// keeping the order and dropping a role that became a duplicate.
-func matchRoles(in, vocab []string) []string {
-	out := []string{}
-	for _, r := range in {
-		if m, ok := store.MatchRole(r, vocab); ok {
-			r = m
-		}
-		if !slices.Contains(out, r) {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
 func (s *server) getPlanner(w http.ResponseWriter, r *http.Request) {
 	from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
 	if !validDay(from) || !validDay(to) {
@@ -137,22 +122,9 @@ func (s *server) putRoles(required bool) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "missing roles")
 			return
 		}
-		// The profile's roles join the band's vocabulary (J49): "Drummer" is
-		// drums, "basgitaar" the band's bas; a new role is kept, lower case.
-		words, err := s.st.RoleVocab(r.Context(), m.Workspace.ID)
-		if err != nil {
-			serverErr(w, err)
-			return
-		}
-		vocab := make([]string, len(words))
-		for i, x := range words {
-			vocab[i] = x.Role
-		}
-		roles = matchRoles(roles, vocab)
 		var usual []string
 		if req.Usual != nil {
 			usual, ok = cleanRoles(req.Usual)
-			usual = matchRoles(usual, vocab)
 			if !ok || slices.ContainsFunc(usual, func(role string) bool { return !slices.Contains(roles, role) }) {
 				writeErr(w, http.StatusBadRequest, "usual must be a subset of roles")
 				return
@@ -196,9 +168,8 @@ func (s *server) plannerUnseen(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 }
 
-// plannerOpen: the day parts that still need my answer (store.OpenAsks) and
-// how many (the bar badge: only what needs you, never changes since a visit;
-// Komend's line "Nog jouw antwoord" and the day sheet's Volgende). The client sends its own
+// plannerOpen: how many day parts still need my answer (the bar badge: only
+// what needs you, never changes since a visit). The client sends its own
 // today, so time zones can't shift it. Only full members are asked.
 func (s *server) plannerOpen(w http.ResponseWriter, r *http.Request) {
 	today := r.URL.Query().Get("today")
@@ -209,15 +180,15 @@ func (s *server) plannerOpen(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad today")
 		return
 	}
-	asks := []store.OpenAsk{}
+	n := 0
 	if store.Full(member(r).Tier) {
 		var err error
-		if asks, err = s.st.OpenAsks(r.Context(), member(r), today); err != nil {
+		if n, err = s.st.OpenAsks(r.Context(), member(r), today); err != nil {
 			serverErr(w, err)
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"count": len(asks), "asks": asks})
+	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 }
 
 func (s *server) plannerSeen(w http.ResponseWriter, r *http.Request) {
@@ -449,7 +420,7 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 // back to the automatic line-up (every lid on their usual role). Leden only.
 func (s *server) putBandLineup(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if !tierMay(m.Tier, ruleBeheer) { // also gated by lidGate (tierrules.go)
+	if m.Tier != store.TierLid {
 		writeErr(w, http.StatusForbidden, "leden only")
 		return
 	}
@@ -508,44 +479,6 @@ func (s *server) putEventLineup(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if err != nil {
 		serverErr(w, err)
-		return
-	}
-	slots, own, err := s.st.EventLineup(r.Context(), m.Workspace.ID, id)
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
-	writeJSON(w, http.StatusOK, map[string]any{"lineup": slots, "lineup_own": own})
-}
-
-// takeOverPart: "Ik neem over" (K47 step 3). A lid or invaller who plays the
-// role takes an open part of this date (nobody on it, or its player said
-// kan niet); the date keeps its own line-up and their answer becomes kan.
-func (s *server) takeOverPart(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	m := member(r)
-	var req struct {
-		Role string `json:"role"`
-	}
-	if !readJSON(w, r, &req) {
-		return
-	}
-	switch err := s.st.TakeOverPart(r.Context(), m, id, strings.TrimSpace(req.Role)); {
-	case errors.Is(err, store.ErrLineup):
-		writeErr(w, http.StatusBadRequest, "you do not play that part")
-		return
-	case errors.Is(err, store.ErrConflict):
-		writeErr(w, http.StatusConflict, "that part is not open")
-		return
-	case errors.Is(err, store.ErrForbidden):
-		writeErr(w, http.StatusForbidden, "forbidden")
-		return
-	case err != nil:
-		eventErr(w, err)
 		return
 	}
 	slots, own, err := s.st.EventLineup(r.Context(), m.Workspace.ID, id)

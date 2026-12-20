@@ -1,5 +1,4 @@
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
-import { showGone, goneLine, isGone } from './gone.ts';
 import { appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
 import { parseNight } from './mediapure.ts';
 import { loadNights } from './media.ts';
@@ -34,7 +33,7 @@ import { eventPath } from './destinations.ts';
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, full, dragWidth, nav, may } from './core.ts';
+import { $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth, nav } from './core.ts';
 import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
 import { objectHead, proxyItem, type ObjectHead } from './objectpage.ts';
@@ -1005,7 +1004,7 @@ function formHtml() {
     <div class="row">
       <input type="date" min="2000-01-01" max="2100-12-31" name="day" value="${esc(f.day)}" aria-label="Datum" required>
       <select name="part" aria-label="Dagdeel"><option value="">Dagdeel</option><option value="middag">Middag</option><option value="avond">Avond</option></select>
-      <select name="event" aria-label="Afspraak in de agenda"><option value="0">Geen afspraak</option></select>
+      <select name="event" aria-label="Afspraak in de planner"><option value="0">Geen afspraak</option></select>
       <select name="setlist" aria-label="Setlijst" data-tip="De setlijst die gespeeld werd: de hoofdstukken krijgen de liedjes in deze volgorde">${setOptions(undefined, 'Setlijst (of die van de afspraak)')}</select>
     </div>`;
   const stems = k === 'stem' ? `<div class="rstems"><b class="small">${many ? 'Welke partij is elk bestand? Samen worden ze één groep stemmen.' : 'Welke partij?'}</b>${files.map((x, i) => `<label class="small"><span>${esc(x.name)}</span><input name="lab${i}" maxlength="60" placeholder="bv. Bas, Drums, Zang" aria-label="Partij van ${esc(x.name)}" value="${esc(f.labels?.[i] ?? baseName(x))}"></label>`).join('')}</div>` : '';
@@ -1154,9 +1153,7 @@ function playerHtml(r: Rec) {
   const pub = (r.published ?? []).filter(p => p.state !== 'withdrawn');
   const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? 'De editor: de nummers en pauzes, wat de band overslaat, het volume, en welke nummers je publiceert' : 'De editor: segmenten, wat de band overslaat, het volume'}">${icon('pencil')} ${r.take ? 'Take bewerken' : 'Bewerken'}</button>`;
   // Back to step 3 (Oefenen): the take's song on my own werklijst, a visible action, not under Meer (U90).
-  // Practising with this take: the song's sheet with this take playing, where a tap on a section's name repeats it (K77).
-  const along = song && full() && ch0?.id ? `<a class="btn" data-a="alongTake" href="/liedjes/${song}?meespelen=${r.id}:${esc(ch0.id)}" data-tip="Meespelen met deze take op het blad; tik op een sectienaam om hem te herhalen">${icon('metro')} Meespelen</a>` : '';
-  const practice = song && full() ? `${along}<button data-a="practiceTake" data-tip="Het liedje van deze take op je eigen werklijst in Oefenen">${icon('list')} Op mijn werklijst</button>` : '';
+  const practice = song && full() ? `<button data-a="practiceTake" data-tip="Het liedje van deze take op je eigen werklijst in Oefenen">${icon('list')} Op mijn werklijst</button>` : '';
   const more: string[] = [];
   if (loose) {
     more.push(`<button class="sm" data-a="export">${icon('download')} Downloaden</button>`);
@@ -1166,7 +1163,7 @@ function playerHtml(r: Rec) {
     // Who hears it is the ladder (ladderHtml); the menu keeps the finer choices.
     if (r.visibility === 'band' && full()) more.push(`<button class="sm" data-a="xshare" data-tip="Deze take in een gedeelde ruimte met een andere band zetten (alleen de take, nooit de bron)">${icon('space')} Delen met andere band…</button>`);
     if (r.visibility === 'band' && full() && r.event) more.push(`<a class="btn sm" href="/scene/${r.event}?take=${r.id}">Met deelnemers…</a>`);
-    if (r.visibility === 'band' && may('beheer') && r.band_page) {
+    if (r.visibility === 'band' && tier() === 'lid' && r.band_page) {
       if (r.band_page !== 'public') more.push(`<button class="sm" data-a="bppub" data-tip="Ook op de openbare bandpagina: iedereen met de link, zonder account">${icon('globe')} Openbaar op de bandpagina…</button>`);
       if (!r.release) more.push(`<button class="sm" data-a="bpdel" data-tip="Andere bands${r.band_page === 'public' ? ' en bezoekers zonder account' : ''} zien hem niet meer op jullie bandpagina">${icon('x')} Van de bandpagina halen</button>`);
     }
@@ -1188,7 +1185,7 @@ function playerHtml(r: Rec) {
         ${r.visibility === 'band' && mayLeave(r) ? `<button data-a="xshare" data-tip="In een gedeelde ruimte met een andere band zetten (eigen werk)">${icon('space')} Delen met andere band…</button>` : ''}
         ${helps ? `<button data-a="ltrack" data-tip="Naam, soort, liedje, partij en eigen werk">${icon('sliders')} Soort en liedje…</button>` : ''}
         ${r.read_only ? '' : `<button data-a="edit" data-tip="De editor: inkorten, hoofdstukken, het volume">${icon('pencil')} Bewerken</button>`}`;
-  if (song && full() && may('beheer')) more.push(`<button class="sm" data-a="assignTake">Op leerlijst van…</button>`);
+  if (song && full() && tier()==='lid') more.push(`<button class="sm" data-a="assignTake">Op leerlijst van…</button>`);
   const actions = loose ? looseActs : src ? `${edit}<button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden">${icon('download')} Downloaden</button>`
     : r.take && !full() ? '' // aanhang listens; nothing to change
     : r.take ? `${practice}${song && ch0 ? favHtml(ch0, true) : ''}
@@ -1303,7 +1300,7 @@ function ladderPlan(r: Rec, i: number): { ops: LadderOp[]; why?: string } {
   const ops: LadderOp[] = [];
   for (const [j, k] of [[1, 'aanhang'], [2, 'hub'], [3, 'bandpagina']] as const) if ((j <= i) !== stepOn(r, k)) ops.push({ k, on: j <= i });
   if (i === 4 && !r.release) ops.push({ k: 'release', on: true });
-  const lid = may('beheer'), mayShare = isMine(r) || lid;
+  const lid = tier() === 'lid', mayShare = isMine(r) || lid;
   if (ops.some(o => o.k === 'bandpagina' || o.k === 'release') && !lid) return { ops: [], why: 'Alleen een lid zet een take op de bandpagina of brengt hem uit' };
   if (!mayShare && ops.length) return { ops: [], why: 'Alleen wie de take publiceerde of een lid kan dit' };
   return { ops };
@@ -1387,8 +1384,7 @@ function refHtml(r: Rec) {
 export async function openBatch(id: number) {
   const g = await api<Batch>('GET', `/api/sessies/${id}`);
   if (g.ok && g.j.night) { await openNight(g.j.night, false, { group: id }); return }
-  if (g.ok || isGone(g.status)) { showGone('session'); return }
-  toast('Sessie laden lukte niet. Controleer je verbinding.');
+  toast('Die sessie bestaat niet (meer), of je kunt hem niet zien.');
   await openRec(null, false); history.replaceState(null, '', libHome());
 }
 /** The night of a recording (store.NightKey), '' for one without a day. */
@@ -1686,7 +1682,7 @@ function sheetItems(take: boolean): CtxItem[] {
     const items = [...els.map(e => proxyItem(e)), ...extra].filter(i => i !== '-' && i.label && !seen.has(i.label) && !!seen.add(i.label));
     if (items.length) out.push({ label }, ...items);
   };
-  const recording = [...q('#rnBody .rbar > :is(button,a):not([data-a=more],[data-a=practiceTake],[data-a=alongTake],.rfav,.pri)'), ...q('#rnBody .rmore > :is(button,a)')];
+  const recording = [...q('#rnBody .rbar > :is(button,a):not([data-a=more],[data-a=practiceTake],.rfav,.pri)'), ...q('#rnBody .rmore > :is(button,a)')];
   group(take ? (cur?.take ? 'Take' : 'Opname') : 'Opname', take ? [...recording, ...q('#rnRec .rn-pick > button')] : recording);
   const aanhang = document.querySelector<HTMLInputElement>('#rnMedia input[data-m=aanhang]');
   group('Sessie', [...q('#rnHead .rbar > :is(button,a):not(.rn-same-edit)'), ...q('#rnSession .sessUpload > :is(a,button)')],
@@ -1858,8 +1854,10 @@ function tickUI() {
 }
 function toggleLoop() {
   if (!cur || !ensure()) return;
-  // The same Herhaal sectie as everywhere: the chapter playing, from its start; again plays on.
-  if (P.repeatSection() === undefined) { toast('Sleep over de golfvorm om een stuk te herhalen.'); return }
+  if (P.currentLoop()) { P.setLoop(null); drawMain(); return }
+  const i = chapterAt(now(), cur.chapters);
+  if (i >= 0) P.setLoop({ start: cur.chapters[i].start, end: cur.chapters[i].end });
+  else { toast('Sleep over de golfvorm om een stuk te herhalen.'); return }
   drawMain();
 }
 function startMark() {
@@ -2210,7 +2208,7 @@ async function action(b: HTMLElement, a: string, i: number) {
       drawList(); drawMain(); break;
     }
     case 'practiceTake': if (takeSong(c)) void practiceLater(takeSong(c)); break;
-    case 'assignTake': if (may('beheer') && takeSong(c)) void assignSong(takeSong(c), songTitle(takeSong(c)) || 'Liedje'); break;
+    case 'assignTake': if (tier()==='lid' && takeSong(c)) void assignSong(takeSong(c), songTitle(takeSong(c)) || 'Liedje'); break;
     case 'xshare': await shareToSpace(b, c); break;
     case 'lshare': {
       // A loose recording goes to the band whole (it is one piece): publish and share in one step.
@@ -2301,7 +2299,7 @@ async function assignSetlist() {
     toast('De hoofdstukken of de setlijst zijn veranderd. Controleer ze en probeer het opnieuw.');
     return;
   }
-  if (!r.ok) { toast(isGone(r.status) ? goneLine('setlist') : 'Setlijst laden lukte niet.'); return } // a toast, not the page: the editor stays open
+  if (!r.ok) { toast('Setlijst niet gevonden.'); return }
   if (!c.chapters.length) { toast('Nog geen liedjes om aan de setlijst te koppelen.'); return }
   c.chapters = assignSetlist0(c.chapters, r.j.items, songTitle);
   const n = r.j.items.filter(it => it.song).length;
@@ -2488,7 +2486,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   let hits: Hit[] = [];
   const initialTake = compare ? all.find(h => h.r.id === compare) : null;
   let looping = '', ab: string[] = initialTake ? [key(initialTake)] : [];
-  const canRef = (h: Hit) => may('beheer') && h.r.visibility === 'band' && (!!h.r.take || !!judged(h.recording, h.chapter));
+  const canRef = (h: Hit) => tier() === 'lid' && h.r.visibility === 'band' && (!!h.r.take || !!judged(h.recording, h.chapter));
   const newest = () => [...all].sort((a, b) => b.day.localeCompare(a.day) || b.r.id - a.r.id).find(h => h.r.take && h.r.visibility === 'band');
   const dayShort = (h: Hit) => esc(fmtDay(h.r.day, { day: 'numeric', month: 'short', year: 'numeric' }));
   // The growth line (growth.ts): every version of this song on its day, shaped by where it comes from.
@@ -2555,7 +2553,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     const version=(h.c as RChapter).version;
     const timing=full()&&h.chapter&&(!h.r.take||isMine(h.r)||helped.has(h.r.id))
       ? `<a class="sr-timing" href="/liedjes/${songId}?${version?`versie=${version}&amp;`:''}uitlijnen=${h.r.id}:${esc(h.chapter)}">Timing…</a>` : '';
-    return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}${gsel === key(h) ? ' glsel' : ''}" data-k="${esc(key(h))}">
+    return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}${gsel === key(h) ? ' glsel' : ''}" data-k="${esc(key(h))}"${h.r.take ? ' data-take' : ''}>
       <button class="sm rl-play" data-rp="${i}" aria-label="Afspelen" data-tip="Deze versie van het liedje afspelen">${icon(on(h) ? 'pause' : 'play')}</button>
       <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
       <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || '<span class="rl-kind">Take</span>'}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${pills}</span>
@@ -2994,7 +2992,6 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .rnCheck li>span{flex:1;min-width:0;overflow-wrap:anywhere}.rnCheck li .ic{width:15px;height:15px;flex:none}
 .rnCheck li.done{color:var(--mut)}.rnCheck li.done .ic{color:var(--ink)}
 .rnCheck li.open{font-weight:600}.rnCheck li.open .ic{color:var(--mut)}
-.rnCheck li.opt{color:var(--mut)}.rnCheck li.opt .ic{color:var(--mut)}
 .rnCheck li :is(.btn,button){min-height:34px;flex:none}
 .rnCheckFold{border-top:0;padding-top:0;margin-top:0}
 .rnCheckFold>summary{list-style:none;cursor:pointer;justify-content:flex-start;align-items:center;min-height:40px;margin:-4px 0}
@@ -3036,10 +3033,10 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
   .rnight.rec-open:not(.editing) #rnBody{display:flex;flex-direction:column}
   #rnBody>.rhead{order:6}#rnBody>.rwave{order:1;margin-top:0}#rnBody>.rtrans{order:2}#rnBody>.rhead-after{order:3}
   #rnBody>.rtmarks{order:4}#rnBody>h3,#rnBody>#rChaps{order:5}#rnBody>#rCms{order:7}
-  #rnBody .rbar>:not([data-a=practiceTake],[data-a=alongTake],.rfav,.pri,#rState),#rnBody .rmore{display:none}
-  #rnBody .rbar:not(:has(>[data-a=practiceTake],>[data-a=alongTake],>.rfav,>.pri)){display:none}
+  #rnBody .rbar>:not([data-a=practiceTake],.rfav,.pri,#rState),#rnBody .rmore{display:none}
+  #rnBody .rbar:not(:has(>[data-a=practiceTake],>.rfav,>.pri)){display:none}
   #rnBody .rhead-after>.rbar{order:-1}
-  #rnBody .rbar>:is([data-a=practiceTake],[data-a=alongTake]){flex:1 1 auto;justify-content:center;min-height:44px}
+  #rnBody .rbar>[data-a=practiceTake]{flex:1 1 auto;justify-content:center;min-height:44px}
   #rnBody .rbar>.rfav{min-height:44px}
   .rnight.take-open .rn-bar,.rnight.take-open #rnBody>.rhead:first-child>:is(h2,p.small){display:none}
   .rnight.take-open #rnBody{display:grid;grid-template-columns:minmax(0,1fr)}

@@ -4,21 +4,17 @@
 // decides what this member may see. Keyboard first: type, ↓/↑ through the
 // results, Enter opens one in the app, Esc closes.
 
-import { $, esc, api, app, on, may } from './core.ts';
+import { $, esc, api, app, on, tier } from './core.ts';
 import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { takePills, type TakeCtx } from './takepills.ts';
 import { placeHits, land, type Place } from './places.ts';
-import { proposeSong } from './kiezen.ts';
-
-/** The last option for a lid: propose what you typed as a song (Kiezen, kiezen.ts). */
-const PROPOSE = '#voorstellen';
 
 interface Hit { place?: Place; kind: string; id: number; title: string; sub?: string; hit?: string; href: string; t?: number; take?: boolean; kept?: boolean; subtitle?: string; ctx?: TakeCtx }
 interface Res { q: string; groups: { kind: string; hits: Hit[] }[] }
 
 const head = (): Record<string, [string, string]> => ({
-  propose: [tr('search.proposeHead'), 'bulb'], song: [tr('rail.liedjes'), 'note'], setlist: [tr('rail.setlijsten'), 'list'], event: [tr('search.events'), 'calendar'],
+  song: [tr('rail.liedjes'), 'note'], setlist: [tr('rail.setlijsten'), 'list'], event: [tr('search.events'), 'calendar'],
   recording: [tr('rail.opnames'), 'listen'], conv: [tr('rail.overleg'), 'chat'], collectie: [tr('search.collections'), 'chords'], place: [tr('search.places'), 'sliders'],
 });
 
@@ -63,7 +59,6 @@ export function closeSearch() {
 }
 
 function go(path: string, place?: Place) {
-  if (path === PROPOSE) { const q = inp.value.trim(); closeSearch(); void proposeSong({ title: q }); return }
   closeSearch();
   const [route, hash] = path.split('#');
   history.pushState(null, '', route + (hash ? '#' + hash : ''));
@@ -74,7 +69,7 @@ function go(path: string, place?: Place) {
 async function run() {
   const q = inp.value.trim(), me = ++seq;
   if (q.length < 2) { draw(null); return }
-  const places = placeHits(q).filter(p => p.href !== '/band/spullen' || (app.me && may('beheer'))).map(p => ({ kind: 'place', id: 0, title: p.title, sub: p.where, href: p.href, place: p }) as Hit);
+  const places = placeHits(q).filter(p => p.href !== '/band/spullen' || (app.me && tier()==='lid')).map(p => ({ kind: 'place', id: 0, title: p.title, sub: p.where, href: p.href, place: p }) as Hit);
   if (places.length) draw({ q, groups: [{ kind: 'place', hits: places }] }); // at once, before the server answers
   const r = await api<Res>('GET', `/api/search?q=${encodeURIComponent(q)}`, undefined, true);
   if (me !== seq || el.hidden) return; // a newer query or closed meanwhile
@@ -86,9 +81,6 @@ function draw(res: Res | null, failed = false) {
   hits = []; sel = 0;
   if (!res) { list.innerHTML = `<p class="srnote small">${tr('search.intro')}</p>`; return }
   if (failed) { list.innerHTML = `<p class="srnote small">${tr('search.failed')}</p>`; return }
-  // A song you looked for and the band does not have yet: propose it from here (one route, kiezen.ts).
-  const known = res.groups.some(g => g.kind === 'song' && g.hits.some(h => h.title.trim().toLowerCase() === res.q.toLowerCase()));
-  if (may('beheer') && !known) res = { ...res, groups: [...res.groups, { kind: 'propose', hits: [{ kind: 'propose', id: 0, title: tr('search.propose', { q: res.q }), sub: tr('search.proposeSub'), href: PROPOSE }] }] };
   if (!res.groups.length) { list.innerHTML = `<p class="srnote small">${tr('search.none', { q: esc(res.q) })}</p>`; return }
   const heads = head();
   list.innerHTML = res.groups.map(g => {

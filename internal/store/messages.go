@@ -74,8 +74,6 @@ type Message struct {
 	// posted as band, the band's logo: a message-scoped URL (pleinen.go),
 	// never a member or account id. Empty: initials.
 	Pic string `json:"pic,omitempty"`
-	// Announce: a Mededeling for the band (announce.go).
-	Announce bool `json:"announce,omitempty"`
 }
 
 // Comment is the old name of a message.
@@ -90,7 +88,7 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		coalesce(pm.display_name, nullif(p.author_label, ''), ''), CASE WHEN p.mod_hidden THEN '' ELSE coalesce(p.body, '') END, coalesce(p.deleted, 0), p.id IS NOT NULL,
 		(SELECT count(*) FROM messages r WHERE r.parent_id = m.id AND r.deleted = 0), m.mod_hidden,
 		m.as_band, m.hidden_at IS NOT NULL, m.hidden_reason, coalesce(p.as_band, 0), p.hidden_at IS NOT NULL, coalesce(pw.name, ''),
-		coalesce(am.tier, ''), coalesce(m.author_account, 0), m.announce
+		coalesce(am.tier, ''), coalesce(m.author_account, 0)
 		FROM messages m JOIN conversations v ON v.id = m.conversation_id LEFT JOIN songs sg ON sg.id = v.song_id
 		LEFT JOIN events e ON e.id = m.event_id LEFT JOIN members am ON am.id = m.author_id LEFT JOIN workspaces w ON w.id = coalesce(m.workspace_id, am.workspace_id)
 		LEFT JOIN messages p ON p.id = m.parent_id LEFT JOIN members pm ON pm.id = p.author_id LEFT JOIN workspaces pw ON pw.id = p.workspace_id
@@ -111,7 +109,7 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		var authorAcct int64
 		if err := rows.Scan(&c.ID, &c.Conv, &c.Song, &c.SongTitle, &c.Section, &c.Event, &c.EventDay, &c.Item, &c.Author, &c.AuthorName, &c.BandID, &c.Band, &scope,
 			&c.Body, &card, &c.Parent, &at, &end, &c.Deleted, &c.Promoted, &c.CreatedAt, &c.EditedAt, &c.UpdatedAt, &qa, &qb, &qdel, &hasParent, &c.Replies, &modHidden,
-			&c.AsBand, &plHidden, &c.HiddenReason, &qBand, &qHidden, &qBandName, &authorTier, &authorAcct, &c.Announce); err != nil {
+			&c.AsBand, &plHidden, &c.HiddenReason, &qBand, &qHidden, &qBandName, &authorTier, &authorAcct); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -445,17 +443,8 @@ func (s *Store) AddMessage(ctx context.Context, m Member, c Message) (Message, e
 	if label == "" && conv.Scope == ScopeDirect {
 		label = s.directName(ctx, conv.ID, acct)
 	}
-	if c.Announce {
-		// A Mededeling: a band channel, a lid or invaller, the brake (announce.go).
-		if !CanAnnounce(conv, m) || c.Parent != 0 {
-			return Message{}, ErrForbidden
-		}
-		if s.NextAnnounce(ctx, m) != 0 {
-			return Message{}, ErrAnnounceBrake
-		}
-	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, author_account, author_label, parent_id, body, card_json, at, at_end, section, event_id, item, created_at, updated_at, as_band, announce)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.Conv, ws, nullable(m.ID), nullable(acct), label, nullable(c.Parent), c.Body, string(c.Card), atv, endv, c.Section, nullable(c.Event), c.Item, at, at, asBand, c.Announce)
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, author_account, author_label, parent_id, body, card_json, at, at_end, section, event_id, item, created_at, updated_at, as_band)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.Conv, ws, nullable(m.ID), nullable(acct), label, nullable(c.Parent), c.Body, string(c.Card), atv, endv, c.Section, nullable(c.Event), c.Item, at, at, asBand)
 	if err != nil {
 		return Message{}, err
 	}

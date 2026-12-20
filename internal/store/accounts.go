@@ -4,10 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
 )
@@ -181,20 +179,19 @@ type MyEvent struct {
 	// (the start page's Straks links to it).
 	Setlist     int64  `json:"setlist,omitempty"`
 	SetlistName string `json:"setlist_name,omitempty"`
-	// Waits: the event needs the lid's or invaller's answer (askOpen, the
-	// one rule; Straks says "nog jouw antwoord" and opens the day sheet).
+	// Waits: a proposed or optional event (voorstel, optie) the lid or
+	// invaller has not answered yet for its day part (Straks says so).
 	Waits bool `json:"waits,omitempty"`
 }
 
 func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to string) ([]MyEvent, error) {
-	askFrom, askTo, _ := AskWindow(time.Now().Format("2006-01-02"))
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, w.name, coalesce(w.slug, ''), e.state,m.tier,
 		CASE WHEN m.tier IN ('lid', 'invaller') THEN coalesce(l.id, 0) ELSE 0 END, CASE WHEN m.tier IN ('lid', 'invaller') THEN coalesce(l.name, '') ELSE '' END,
-		m.tier IN ('lid', 'invaller') AND `+strings.Replace(askOpen, "a.member_id = ?", "a.member_id = m.id", 1)+`
+		m.tier IN ('lid', 'invaller') AND e.state IN ('voorstel', 'optie') AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = m.id AND a.day = e.day AND a.part = e.part)
 		FROM events e JOIN workspaces w ON w.id = e.workspace_id
 		JOIN members m ON m.workspace_id = e.workspace_id AND m.account_id = ? AND m.removed_at IS NULL
 		LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
-		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden' AND e.state = 'bevestigd') ORDER BY e.day, e.part = 'avond', e.start, w.name`, askFrom, askTo, acct, from, to)
+		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden' AND e.state = 'bevestigd') ORDER BY e.day, e.part = 'avond', e.start, w.name`, acct, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -383,19 +380,18 @@ func (s *Store) LinkCode(ctx context.Context, acct int64) (string, error) {
 // ErrSelf: linking an account with itself.
 var ErrSelf = errors.New("same account")
 
-// LinkWithCode folds the account that issued code into acct. ref is the
-// session ref of the device that did it (its security notice is "mine").
-func (s *Store) LinkWithCode(ctx context.Context, acct int64, code, ref string) ([]int64, error) {
-	return s.link(ctx, acct, `SELECT id FROM accounts WHERE link_hash = ? AND link_until > unixepoch()`, HashToken(strings.TrimSpace(code)), ViaCode, ref)
+// LinkWithCode folds the account that issued code into acct.
+func (s *Store) LinkWithCode(ctx context.Context, acct int64, code string) ([]int64, error) {
+	return s.link(ctx, acct, `SELECT id FROM accounts WHERE link_hash = ? AND link_until > unixepoch()`, HashToken(strings.TrimSpace(code)))
 }
 
 // LinkWithPhrase folds the account whose recovery phrase this is into acct.
 // The phrase is used up (the joined account keeps acct's own phrase).
-func (s *Store) LinkWithPhrase(ctx context.Context, acct int64, phrase, ref string) ([]int64, error) {
-	return s.link(ctx, acct, `SELECT id FROM accounts WHERE recovery_hash = ?`, recoveryHash(phrase), ViaPhrase, ref)
+func (s *Store) LinkWithPhrase(ctx context.Context, acct int64, phrase string) ([]int64, error) {
+	return s.link(ctx, acct, `SELECT id FROM accounts WHERE recovery_hash = ?`, recoveryHash(phrase))
 }
 
-func (s *Store) link(ctx context.Context, into int64, find string, arg []byte, via, ref string) ([]int64, error) {
+func (s *Store) link(ctx context.Context, into int64, find string, arg []byte) ([]int64, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -410,7 +406,7 @@ func (s *Store) link(ctx context.Context, into int64, find string, arg []byte, v
 	if from == into {
 		return nil, ErrSelf
 	}
-	moved, err := linkTx(ctx, tx, into, from, via, ref)
+	moved, err := linkTx(ctx, tx, into, from)
 	if err != nil {
 		return nil, err
 	}
@@ -419,8 +415,7 @@ func (s *Store) link(ctx context.Context, into int64, find string, arg []byte, v
 
 // LinkAccounts is the admin path (akkoord link-accounts): fold account from
 // into account into without proof. Returns the members that were merged away.
-// It is written to the admin log (actor a) and noticed on the account.
-func (s *Store) LinkAccounts(ctx context.Context, a Actor, into, from int64) ([]int64, error) {
+func (s *Store) LinkAccounts(ctx context.Context, into, from int64) ([]int64, error) {
 	if into == from {
 		return nil, ErrSelf
 	}
@@ -434,24 +429,19 @@ func (s *Store) LinkAccounts(ctx context.Context, a Actor, into, from int64) ([]
 	if n != 2 {
 		return nil, ErrNotFound
 	}
-	moved, err := linkTx(ctx, tx, into, from, ViaAdmin, "")
+	moved, err := linkTx(ctx, tx, into, from)
 	if err != nil {
-		return nil, err
-	}
-	if err := s.logTx(ctx, tx, a, "link_accounts", fmt.Sprintf("account %d", into),
-		fmt.Sprintf("account %d samengevoegd met account %d (%d plek(ken) in dezelfde band samengevoegd)", from, into, len(moved))); err != nil {
 		return nil, err
 	}
 	return moved, tx.Commit()
 }
 
-// linkTx moves account from's members, devices and everything else of it
-// to account into (foldAccountTx: nothing of either account is lost), then
-// deletes from, which is empty by then (with its recovery phrase: the
-// joined account keeps into's). Where both are in the same band, from's
-// member is merged into into's (mergeMemberTx). A security notice on into
-// says it happened and how (via). Returns the member ids merged away.
-func linkTx(ctx context.Context, tx *sql.Tx, into, from int64, via, ref string) ([]int64, error) {
+// linkTx moves account from's members, devices, personal collecties and
+// (when into has none) settings to account into, then deletes from (with
+// its recovery phrase: the joined account keeps into's). Where
+// both are in the same band, from's member is merged into into's
+// (mergeMemberTx). Returns the member ids that were merged away.
+func linkTx(ctx context.Context, tx *sql.Tx, into, from int64) ([]int64, error) {
 	type pair struct{ from, into int64 }
 	var same []pair
 	rows, err := tx.QueryContext(ctx, `SELECT f.id, t.id FROM members f JOIN members t ON t.workspace_id = f.workspace_id
@@ -519,13 +509,7 @@ func linkTx(ctx context.Context, tx *sql.Tx, into, from int64, via, ref string) 
 	if err := moveOwnerTx(ctx, tx, from, into); err != nil {
 		return nil, err
 	}
-	if err := foldAccountTx(ctx, tx, into, from); err != nil {
-		return nil, err
-	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, from); err != nil {
-		return nil, err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO account_alerts(account_id, kind, detail, session_ref, created_at) VALUES (?, 'accounts_linked', ?, ?, ?)`, into, via, nullable(ref), now()); err != nil {
 		return nil, err
 	}
 	return merged, nil

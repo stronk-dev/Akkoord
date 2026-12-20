@@ -207,28 +207,6 @@ func TestNoCrossBandThroughPrefix(t *testing.T) {
 	if code := x.do("GET", "/api/bands/resolve?song=999999", nil, nil); code != 404 {
 		t.Fatalf("resolve of a missing song = %d", code)
 	}
-	// The other object routes (UX §4an): a recording and a conversation map
-	// to band 2 for Anna, who may see them, and to nothing for Xander.
-	for _, q := range []string{"recording=" + itoa(rec.ID), "conv=" + itoa(cid), "setlist=" + itoa(sl.ID), "event=" + itoa(ev.ID)} {
-		res.Slug = ""
-		if code := a.do("GET", "/api/bands/resolve?"+q, nil, &res); code != 200 || res.Slug != s2 {
-			t.Fatalf("resolve %s = %d %+v", q, code, res)
-		}
-		if code := x.do("GET", "/api/bands/resolve?"+q, nil, nil); code != 404 {
-			t.Fatalf("resolve %s for a member of another band = %d", q, code)
-		}
-	}
-	// A recording is private to its uploader until shared: a bandmate who may
-	// not see it gets the same 404 as for a missing one, so its existence stays hidden.
-	bert := joined(t, ts, st, w2, "Bert")
-	if code := bert.do("GET", b2+"/recordings/"+itoa(rec.ID), nil, nil); code == 200 {
-		t.Fatal("a bandmate opened an unshared recording")
-	}
-	for _, q := range []string{"recording=" + itoa(rec.ID), "recording=999999", "conv=999999", "batch=999999", "space=999999", "recording=abc"} {
-		if code := bert.do("GET", "/api/bands/resolve?"+q, nil, nil); code != 404 {
-			t.Fatalf("resolve %s for a bandmate who may not see it = %d", q, code)
-		}
-	}
 }
 
 func jsonBody(v any) []byte {
@@ -473,7 +451,7 @@ func TestLinkAccounts(t *testing.T) {
 	var mx, my meRes
 	x.do("GET", "/api/me", nil, &mx)
 	y.do("GET", "/api/me", nil, &my)
-	if _, err := st.LinkAccounts(ctx, store.CLI, mx.Account, my.Account); err != nil {
+	if _, err := st.LinkAccounts(ctx, mx.Account, my.Account); err != nil {
 		t.Fatal(err)
 	}
 	var bands []store.MyBand
@@ -481,7 +459,7 @@ func TestLinkAccounts(t *testing.T) {
 	if len(bands) != 2 {
 		t.Fatalf("admin link: %+v", bands)
 	}
-	if _, err := st.LinkAccounts(ctx, store.CLI, mx.Account, mx.Account); err != store.ErrSelf {
+	if _, err := st.LinkAccounts(ctx, mx.Account, mx.Account); err != store.ErrSelf {
 		t.Fatalf("self link: %v", err)
 	}
 }

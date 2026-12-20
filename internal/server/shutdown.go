@@ -7,6 +7,7 @@ import (
 	"html"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -38,7 +39,12 @@ func (s *server) lifecycleRoutes(h map[string]http.HandlerFunc) {
 // handoverChecks: the store's checks plus what only the server knows.
 func (s *server) handoverChecks(ctx context.Context) []store.HandoverCheck {
 	c := s.st.HandoverChecks(ctx)
-	backup := s.backupTruth(ctx).need() == "" // the same truth as Beheer → Server (datarights.go)
+	backup := false
+	if s.backupStamp != "" {
+		if fi, err := os.Stat(s.backupStamp); err == nil {
+			backup = time.Since(fi.ModTime()) <= backupStale
+		}
+	}
 	return append(c, store.HandoverCheck{Key: "backup", OK: backup}, store.HandoverCheck{Key: "public_url", OK: s.rp != nil})
 }
 

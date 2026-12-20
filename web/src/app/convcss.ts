@@ -69,12 +69,6 @@ const CSS = `
 .cvfmt{display:inline-flex;gap:1px;flex-wrap:wrap}
 .cvaa{display:none}
 .cvshare{margin-left:auto;font-size:13px}
-.cvannb{margin-left:auto;font-size:13px}.cvannb+.cvshare{margin-left:0}.cvannb.wait{opacity:.6}
-.cvannb[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 18%,var(--bg));color:var(--acc);font-weight:700}
-.cvf.ann .cvbox{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
-.cvchip.cvannl{border-color:var(--acc)}.cvchip.cvannl>span{white-space:normal}.cvchip.cvannl .ic{color:var(--acc)}
-.cvann{display:inline-flex;gap:3px;align-items:center;font-size:11.5px;font-weight:700;color:var(--acc)}.cvann .ic{width:13px;height:13px}
-.cvm.ann{background:color-mix(in srgb,var(--acc) 7%,transparent);box-shadow:inset 3px 0 0 var(--acc)}
 .cvta{display:flex;align-items:flex-end;gap:6px;padding-right:6px}
 .cvta textarea{flex:1}
 .cvsend{min-height:34px;width:38px;padding:0;margin-bottom:4px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none}
@@ -139,7 +133,6 @@ button.cvctitle{color:inherit;font-size:15px}
 .shopt:hover,.shopt:focus-visible{background:var(--bg);border-color:var(--line)}
 .shopt .grow{display:grid;min-width:0}.shopt .grow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shopt .cvci{width:30px;height:30px}
-.shopt.shoff{opacity:.85;cursor:default}.shopt.shoff b{color:var(--mut)}.shopt .shwhy a{display:inline-flex;align-items:center;gap:4px;min-height:44px}
 /* the Overleg area */
 #vTalk{overflow:hidden;width:100%;}#vTalk.active{display:grid;grid-template-columns:minmax(200px,var(--tw,260px)) minmax(0,1fr)}
 .tkside{border-right:1px solid var(--line);overflow:auto;padding:10px 8px 40px;display:grid;gap:2px;align-content:start;background:var(--card)}
@@ -151,7 +144,6 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkside .tch.on{background:var(--bg);box-shadow:inset 0 0 0 1px var(--line);color:var(--acc)}
 .tkside .tch.unread{font-weight:700}.tkside .tch .udot{position:static;margin:0 0 0 auto}
 .tkside .tch.sub{padding-left:28px}
-.tkside .tch.muted{color:var(--mut)}.tkside .tch.muted.unread{font-weight:500}.tkside .tch .tchm{width:14px;height:14px}
 .tkside .tch .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tkside details summary{padding:6px 8px;cursor:pointer}
 .tkmain{overflow:auto;padding:12px 18px 0;display:grid;align-content:start;gap:12px;min-width:0}
@@ -194,8 +186,6 @@ button.cvctitle{color:inherit;font-size:15px}
 .plhat{gap:6px;align-items:center;padding:0 2px 4px}.plhat select{min-height:30px;max-width:100%}
 .cvhid{margin:2px 0;color:var(--mut)}.cvm.hid .cvbody{opacity:.7}
 .cvpromo{border-color:var(--acc)!important;color:var(--acc)!important}
-.cvoff{border-color:var(--ink)!important;color:var(--ink)!important}
-.cvcard.off .cvctitle,.cvcard.off .cvcf{text-decoration:line-through;opacity:.75}
 .pldigest{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px;display:grid;gap:6px}.pldigest h3{margin:0}.pldigest ul{margin:2px 0;padding-left:18px}
 #plLog blockquote{margin:4px 0 0;padding-left:8px;border-left:2px solid var(--line)}
 .tkask{max-width:560px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px}

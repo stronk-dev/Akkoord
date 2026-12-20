@@ -4,11 +4,10 @@
 // editor. Only your own profile can be changed. The picture pipeline (shrink +
 // upload) is shared with the band logo.
 
-import { $, esc, api, app, emit, toast, clientId, mascot, nav, owner, band, tier, may } from './core.ts';
+import { $, esc, api, app, emit, toast, clientId, mascot, nav, owner, band, tier } from './core.ts';
 import { icon } from './icons.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 import { SUGGESTED_ROLES } from './quorum.ts';
-import { normRole } from './lineuppure.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
 import { showBrings } from './needs.ts';
 import { roleIcon } from './roleicon.ts';
@@ -43,7 +42,7 @@ export async function showProfile() {
 
 const roles = () => app.me?.roles ?? [];
 type MeT = NonNullable<typeof app.me>;
-const plays = () => may('beheer') || tier() === 'invaller';
+const plays = () => tier() === 'lid' || tier() === 'invaller';
 
 /** "Vast: bas · Soms: zang": the roles row's value. */
 function rolesValue(me: MeT): string {
@@ -65,7 +64,7 @@ function draw() {
       editor: `<input id="prName" maxlength="40" value="${esc(me.name)}" aria-label="${esc(t('set.name'))}">` })
     + row({ id: 'jij-photo', label: t('set.photo'), value: `${avatar(me, 24)} ${me.avatar ? t('set.photoOwn') : t('set.photoInitials')}`, words: 'foto avatar camera', editor: head(me) })
     + (plays() ? row({ id: 'jij-roles', label: t('set.roles'), value: rolesValue(me), words: 'rollen instrumenten vast soms zang', attrs: 'id="jijRoles"',
-        editor: `<p class="small">Alleen <b>Vast</b> telt automatisch mee in Bezetting en Agenda. Met <b>Soms</b> kun je per liedje, set of avond inspringen.</p>
+        editor: `<p class="small">Alleen <b>Vast</b> telt automatisch mee in Bezetting en Planner. Met <b>Soms</b> kun je per liedje, set of avond inspringen.</p>
         <div id="prRoles"></div>
         <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="Andere rol…" aria-label="Andere rol toevoegen" required><button class="sm" type="submit" value="usual">+ Vast</button><button class="sm" type="submit" value="sometimes">+ Soms</button></form>` })
       + row({ id: 'jij-brings', label: t('set.brings'), words: 'meenemen spullen versterker', editor: '<div id="prBrings"></div>' }) : '')
@@ -121,7 +120,7 @@ async function saveRoles(role:string, choice:string) {
   }
   app.me={...app.me,roles:saved.roles,usual:saved.usual};
   if(!r.ok)toast('Je rollen zijn elders gewijzigd. Bekijk ze opnieuw en kies nog eens.',6000,'shake');
-  else if(normRole($<HTMLInputElement>('prRoleNew')?.value??'')===role||!saved.roles.includes(role))$<HTMLInputElement>('prRoleNew')&&($<HTMLInputElement>('prRoleNew').value='');
+  else if($<HTMLInputElement>('prRoleNew')?.value.trim().toLowerCase()===role)$<HTMLInputElement>('prRoleNew').value='';
   if(box.isConnected&&$('vIk').classList.contains('active')){
     fillRoles(app.me);
     const v=document.querySelector('[data-row="jij-roles"] .srv'); if(v) v.innerHTML=rolesValue(app.me);
@@ -211,7 +210,7 @@ function submit(e: SubmitEvent) {
   const f = e.target as HTMLFormElement;
   if (f.id !== 'prRoleAdd') return;
   e.preventDefault();
-  const v = normRole($<HTMLInputElement>('prRoleNew').value); // "Drummer" is drums, as in the band's roles (J49)
+  const v = $<HTMLInputElement>('prRoleNew').value.trim().toLowerCase();
   if(v) void saveRoles(v,(e.submitter as HTMLButtonElement)?.value||'sometimes');
 }
 

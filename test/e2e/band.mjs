@@ -111,15 +111,9 @@ try {
   check(/^\d{4}$/.test(pin) && await B.ev(`return (await fetch('/api/me')).status === 401`), 'approval: waiting without a session');
   await B.go('/band');
   check(await B.until(`return document.querySelector('#inbT .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: survives reload');
-  // Reopening Akkoord on its start page says the request still waits, with Verzoek intrekken (J36).
-  await B.go('/');
-  check(await B.until(`return document.querySelector('#inbT .plate')?.textContent===${JSON.stringify(pin)}&&/aanvraag bij .+ wacht/.test(document.getElementById('inbPending')?.textContent||'')&&[...document.querySelectorAll('#inbA button')].some(b=>b.textContent==='Verzoek intrekken')`), 'approval: reopening Akkoord shows the waiting request', await B.ev(`return document.getElementById('inbT')?.textContent`));
-  // It stays until a lid decides (J38): no end time, the day it was asked, and the lid's list says so too.
-  check(await B.ev(`const t=document.getElementById('inbT').textContent;return /tot een lid beslist/.test(t)&&/Gevraagd op/.test(t)&&!/Geldig tot/.test(t)`), 'approval: the request waits until someone decides', await B.ev(`return document.getElementById('inbT')?.textContent`));
   await A.send('Page.bringToFront');
   await A.pull();
   check(await A.until(`return document.querySelector('#requests .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: numbers match', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('requests')?.outerHTML.slice(0,300), (await (await fetch('/api/requests')).text()).slice(0,300), document.querySelector('.view.active')?.id]`));
-  check(await A.ev(`const t=document.querySelector('#requests [data-asked]')?.textContent||'';return /Gevraagd/.test(t)&&/wacht tot iemand beslist/.test(t)&&!/Geldig tot/.test(t)`), 'approval: the lid sees when it was asked, no expiry', await A.ev(`return document.querySelector('#requests [data-asked]')?.textContent`));
   await A.click('[data-allow]');
   await B.send('Page.bringToFront');
   check(await B.until(`return document.getElementById('who').textContent.includes('Bas')`, 9000), 'approval: applicant joins');
@@ -238,8 +232,8 @@ try {
     return {wacht:getComputedStyle(g('wacht')).display,chip:getComputedStyle(document.querySelector('.lnjump a[href$="#wacht"]')).display,chips:[...document.querySelectorAll('.lnjump a')].filter(a=>a.offsetParent).map(a=>a.textContent.trim()),
       order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),links:!!g('links').contains(g('activeLinks'))&&g('ledenlijst').contains(g('uitnodigen'))&&g('uitnodigen').compareDocumentPosition(document.querySelector('#ledenlijst .members'))&Node.DOCUMENT_POSITION_FOLLOWING,
       toegang:g('lnToegang')?.textContent.includes('Wie uitnodigt, beslist')&&g('lnToegang').querySelector('a')?.getAttribute('href').endsWith('/band/instellingen#toegang'),fits:${fitsNow}}`, 8000);
-  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Bezetting,Links en zoeken,Afspraken,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
-    'leden (390): nothing waits so no Wacht op jullie; chips to Leden, Bezetting, Links en zoeken, Afspraken, Leerlijst; Uitnodigen above the members, active links under Links en zoeken; a Toegang line', ln);
+  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Links en zoeken,Afspraken,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
+    'leden (390): nothing waits so no Wacht op jullie; chips to Leden, Links en zoeken, Afspraken, Leerlijst; Uitnodigen above the members, active links under Links en zoeken; a Toegang line', ln);
   // U81: each member row is one tap target (face, name, roles, tier as a word); the tier chip and Uit de band halen live in the member's card.
   const rows = await B.until(`const l=[...document.querySelectorAll('#bLeden .members li')];if(l.length<2)return null;
     return {n:l.length,ctl:l.map(li=>li.querySelectorAll('button,a,input,select').length),words:l.every(li=>!!li.querySelector('.mtier .tierpill,.mtier [data-memoriam]')),
@@ -379,10 +373,8 @@ try {
   await A.ev(`document.querySelector('.plrolesd').open=true`); // folded by default (U80)
   await A.click('#plHead [data-a=confirmAll]');
   check(await A.until(`return document.getElementById('plConfAt')?.textContent.includes('laatst bevestigd')`), 'planner: shows when last confirmed', await A.ev(`return document.getElementById('plConfAt')?.textContent`));
-  // The standing line-up (K47, UX §4as) replaced Vereist: one part, zang, played by the member who can.
-  await A.ev(`const me=(await (await fetch('/api/me')).json()).id;await fetch('/api/planner/lineup',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({slots:[{role:'zang',member:me}]})})`);
-  await A.go('/planner/' + day.slice(0, 7));
-  check(await A.until(`return document.querySelector(${JSON.stringify(cell)})?.classList.contains('ok')`), 'planner: every part of the line-up played, green');
+  await A.click('[data-req="zang"]');
+  check(await A.until(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('ok')`), 'planner: required role covered, green');
   await A.click(`.pday[data-day="${day}"] .dn`);
   await A.until(`return !!document.querySelector('#inspB .plpart[data-part=avond] [data-a=plan]')`);
   await A.click('#inspB .plpart[data-part=avond] [data-a=plan]');
@@ -624,14 +616,13 @@ try {
   await B.go('/band');
   const ready = `const t=document.getElementById('bReady');return t&&t.textContent.replace(/\\s+/g,' ')`;
   check(await B.until(`const t=document.getElementById('bReady')?.textContent||'';return /Klaar voor/.test(t)&&t.includes('1 van 2 klaar')&&t.includes('Lantaarn')&&t.includes('1 kan')&&t.includes('Café De Ruif')`), 'overzicht: Klaar voor {dag}? with the set, the open song and the answers', await B.ev(ready));
-  check(await B.ev(`return !document.getElementById('bSum')&&document.querySelectorAll('#bReady').length===1&&!!document.querySelector('#bReadyTop>#bReady')`), 'overzicht: readiness has one home, the tile first under the head (no second line in the Kop)');
-  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: after Klaar voor: Leden, Dit jaar, Uitgaven, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
+  check(await B.ev(`return document.getElementById('bSum')?.textContent.startsWith('Klaar voor')&&document.getElementById('bSum').textContent.includes('1 van 2 liedjes op Klaar')`), 'overzicht: the Kop says how ready the band is', await B.ev(`return document.getElementById('bSum')?.textContent`));
+  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'bReady,bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: Klaar voor, Leden, Dit jaar, Uitgaven, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
   check(await B.ev(`return document.querySelector('#bYear a.tmain')?.getAttribute('href')==='/band/statistiek'&&!!document.querySelector('#bLedenTile #bGallery .mcard')&&!document.getElementById('kroniek').hidden`), 'overzicht: Dit jaar opens Statistiek, the faces sit in Leden, the Kroniek follows');
   check(!(await B.ev(`return /Bas|Anna/.test(document.getElementById('bReady').textContent+document.getElementById('bYear').textContent)`)), 'overzicht: band totals only, no names in Klaar voor or Dit jaar');
   if (process.env.E2E_SHOTS) { await sleep(300); await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-1440.png') }
   await B.size(390, 844); await sleep(300);
   check(await B.ev(`const r=document.getElementById('bReady').getBoundingClientRect();return r.top>=0&&r.top<innerHeight-120&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'overzicht, phone: Klaar voor is on screen without scrolling and nothing runs sideways', await B.ev(`return Math.round(document.getElementById('bReady').getBoundingClientRect().top)`));
-  check(await B.ev(`const r=document.getElementById('bReady').getBoundingClientRect(),l=document.getElementById('bSecs').getBoundingClientRect();return r.bottom<=l.top+1`), 'overzicht, phone: the tile sits above the section rows (U99b)');
   if (process.env.E2E_SHOTS) await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-390.png');
   await B.click('#bReady a.tmain');
   check(await B.until(`return location.pathname.includes('/planner/')&&!!document.querySelector('#inspB .plev[data-ev="${gev.id}"]')`), 'overzicht: one tap opens the gig\'s day in the Planner', await B.ev(`return location.pathname+location.search`));
@@ -639,13 +630,6 @@ try {
   // The invaller's start page carries the same readiness on Straks (the gig is this week).
   const st = await api('GET', '/api/me/start');
   check(!!st.j?.widgets?.find(w => w.id === 'straks')?.data?.ready, 'start page: Straks carries the readiness of this week\'s gig');
-  // Straks only points to the tile: one line, no figures of its own (U99b).
-  await B.size(390, 844); await B.go('/vandaag');
-  check(await B.until(`const a=document.querySelector('#tStraks #tReady');return a&&/^Klaar voor .+\\? 1 van 2$/.test(a.textContent.trim())`), 'start page: Straks has one line "Klaar voor {dag}? 1 van 2" and nothing more', await B.ev(`return document.getElementById('tStraks')?.textContent.replace(/\\s+/g,' ')`));
-  check(!(await B.ev(`return /kunnen|taak open|liedjes ·/.test(document.getElementById('tStraks').textContent)`)), 'start page: no answers or tasks in Straks');
-  await B.click('#tStraks #tReady');
-  check(await B.until(`return /\\/band$/.test(location.pathname)&&!!document.getElementById('bReady')&&document.getElementById('bReady').getBoundingClientRect().top<innerHeight-120`), 'start page: one tap opens the tile on Band → Overzicht, in view', await B.ev(`return location.pathname+location.hash`));
-  await B.size(1280, 900);
   finish();
 } catch (e) {
   finish(e);

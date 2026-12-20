@@ -1,5 +1,4 @@
 import { openSpotifyPlaylist } from './spotify.ts';
-import { showGone, isGone } from './gone.ts';
 import { shareCard } from './spaceshare.ts';
 import { roleSummary } from './songroles.ts';
 import { discuss } from './overleg.ts';
@@ -9,7 +8,7 @@ import { objectHead, dropObjectHead, proxyItem } from './objectpage.ts';
 // be transposed or capo'd for this gig only; the song itself never changes.
 // Play goes through the whole set on stage; print makes one bundle.
 
-import { $, modal, esc, api, emit, app, full, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem, may } from './core.ts';
+import { $, modal, esc, api, emit, app, full, tier, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
 import { openBulkSources } from './bulkbronnen.ts';
 import { openLesbrief } from './lesbrief.ts';
 import { onLive } from './live.ts';
@@ -47,7 +46,7 @@ const vers = new Map<number, VerName[]>();
 let learnOwners: Record<string, string[]> = {};
 let roster = new Map<string, AvMember>();
 async function loadLearnOwners() {
-  if (!may('beheer')) { learnOwners = {}; return }
+  if (tier() !== 'lid') { learnOwners = {}; return }
   const [r, ms] = await Promise.all([api<Record<string, string[]>>('GET', '/api/leerlijsten/liedjes', undefined, true), api<AvMember[]>('GET', '/api/members', undefined, true)]);
   learnOwners = r.ok ? r.j : {};
   if (ms.ok) roster = new Map(ms.j.map(m => [m.name, m]));
@@ -121,7 +120,7 @@ let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten
 const hintHtml = (hs: string[]) => hs.length ? `<li class="lhint">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
 
 const songOf = (id?: number) => songs.find(s => s.id === id);
-const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar', nietmeer: 'Niet meer' };
+const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar' };
 const fmtDate = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 // ---------- data ----------
@@ -284,7 +283,6 @@ function drawMain() {
         <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Podium</button>
         ${app.me ? `<button data-a="listen" aria-label="Luisteren: band-takes" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Per liedje zie je wat speelt en welke links je apart kunt openen.">${icon('listen')} <span>Luisteren<span class="listen-label">: band-takes</span></span></button>` : ''}
         ${logNow ? logButton : ''}
-        <button data-a="train" data-tip="Naar Oefenen: wat jij voor dit optreden nog moet afvinken, met Grepen oefenen erbij">${icon('repeat')} Oefenen</button>
         <button data-a="options" aria-expanded="${optionsOpen}" aria-controls="lOptions">${optionsOpen ? 'Minder' : 'Meer'} ${icon('down')}</button>
         <button class="pri lklaar" data-a="arrangedone" data-tip="Klaar met aanpassen: terug naar de setlijst om te lezen">${icon('check')} Klaar</button>
         </div>
@@ -293,7 +291,8 @@ function drawMain() {
         ${app.me ? `<button data-a="discuss">${icon('chat')} Overleg</button><button data-a="space">${icon('space')} Met andere band delen…</button>` : ''}
         ${logNow ? '' : logButton}
         ${app.me && full() && count ? `<button data-a="sources" data-tip="Zoekt voor alle liedjes op deze setlijst de ontbrekende Spotify, Deezer en MusicBrainz, liedje voor liedje. Je kijkt alles na voor er iets bewaard wordt.">${icon('link')} Bronnen aanvullen</button>` : ''}
-        ${app.me && may('beheer') && c.id ? `<button data-a="lesbrief" data-tip="Voor de leerlingen en ouders van je lesband, zonder account: tijden, plaats, akkoorden per instrument en je oefenopnames. Nooit songteksten of namen.">${icon('link')} Lesbrief…</button>` : ''}
+        <button data-a="train" data-tip="De grepen van deze setlijst oefenen, met de transpose en capo van het optreden: wissels, reeksen of door elkaar">${icon('repeat')} Oefenen</button>
+        ${app.me && tier() === 'lid' && c.id ? `<button data-a="lesbrief" data-tip="Voor de leerlingen en ouders van je lesband, zonder account: tijden, plaats, akkoorden per instrument en je oefenopnames. Nooit songteksten of namen.">${icon('link')} Lesbrief…</button>` : ''}
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
         ${app.me?.spotify && c.id ? `<button data-a="spotify" data-tip="Deze setlijst als afspeellijst in je eigen Spotify (niet op je profiel), in deze volgorde. Nog een keer werkt dezelfde lijst bij.">${icon('listen')} Naar Spotify</button>` : ''}
         <button data-a="del" data-tip="Setlijst verwijderen (de liedjes blijven)">Verwijderen</button>
@@ -378,10 +377,10 @@ async function confirmRemove(c: SetDoc) {
 /** Lower case, no accents: "Café" finds "cafe". */
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 /** Every song that matches all typed words (title, artist, key, status), none cut off: the list scrolls.
- *  Klaar first, then alphabetical; songs already on the set last. Never a song on Niet meer (K38). */
+ *  Klaar first, then alphabetical; songs already on the set last. */
 export function songMatches(all: SongInfo[], q: string, onSet: (id: number) => boolean = () => false): SongInfo[] {
   const words = fold(q).split(/\s+/).filter(Boolean);
-  return all.filter(s => s.status !== 'nietmeer').filter(s => { const hay = fold([s.title, s.artist, s.key, STATUS[s.status] ?? s.status].join(' ')); return words.every(w => hay.includes(w)) })
+  return all.filter(s => { const hay = fold([s.title, s.artist, s.key, STATUS[s.status] ?? s.status].join(' ')); return words.every(w => hay.includes(w)) })
     .sort((a, b) => (+onSet(a.id) - +onSet(b.id)) || (+(b.status === 'klaar') - +(a.status === 'klaar')) || a.title.localeCompare(b.title, 'nl'));
 }
 function drawResults() {
@@ -463,11 +462,7 @@ export async function openSet(id: number | null, push = true) {
   dirty = false; conflict = null; fillSugg = null;
   if (cur?.id !== id) { optionsOpen = false; arrange = false; openRows.clear() }
   cur = id ? sets.find(s => s.id === id) ?? null : null;
-  if (id && !cur && app.me) {
-    const r = await api<SetDoc>('GET', `/api/setlists/${id}`); if (seq !== opening) return;
-    if (r.ok) cur = r.j;
-    else if (isGone(r.status)) { if (push) history.pushState(null, '', `/setlijsten/${id}`); $('vSets').classList.remove('has-set'); drawList(); drawMain(); showGone('setlist'); return }
-  }
+  if (id && !cur && app.me) { const r = await api<SetDoc>('GET', `/api/setlists/${id}`); if (seq !== opening) return; if (r.ok) cur = r.j }
   if (cur && app.me) {
     const draft = load<SetDoc | null>(draftKey(cur.id), null);
     if (draft) {
@@ -660,8 +655,7 @@ function bind() {
         if (cur === c) await markPlayed({setlist:c, event});
         break;
       }
-      // One place to practise a gig (UX §4ap): its group on Oefenen, the trainer one tap from there.
-      case 'train': nav(`/oefenen?voor=setlist:${c.id}`); break;
+      case 'train': nav(`/oefenen?bron=setlist:${c.id}`); break;
       case 'sources': void openBulkSources({ title: c.name ? 'Setlijst ' + c.name : 'Setlijst', ids: c.items.flatMap(x => x.song ? [x.version || x.song] : []) }); break;
       case 'fill': {
         const onSet = c.items.flatMap(x => x.song ? [x.song] : []);
@@ -740,7 +734,7 @@ function bind() {
     const items: CtxItem[] = [];
     if (it.song) items.push({ label: 'Speel vanaf hier', icon: 'play', run: () => act(i, 'play') },
       { label: 'Liedje openen', icon: 'open', run: () => { nav('/liedjes/' + it.song) } },
-      ...(may('beheer') ? [{ label: 'Op leerlijst van…', icon: 'people', hint: learnOwners[it.song!]?.length ? 'Nu: ' + learnOwners[it.song!].join(', ') : undefined,
+      ...(tier() === 'lid' ? [{ label: 'Op leerlijst van…', icon: 'people', hint: learnOwners[it.song!]?.length ? 'Nu: ' + learnOwners[it.song!].join(', ') : undefined,
         run: () => void assignSong(it.song!, titleOf(it)).then(async () => { await loadLearnOwners(); drawMain() }) }] : []),
       { label: 'Halve toon omhoog', icon: 'up', run: () => act(i, 'up') }, { label: 'Halve toon omlaag', icon: 'down', run: () => act(i, 'dn') }, '-');
     items.push({ label: 'Naar boven', icon: 'up', off: i === 0, run: () => move(0) },
@@ -820,8 +814,7 @@ const PHONE_CSS = `
     margin-inline:-10px;padding:8px 10px calc(8px + var(--safe-b,0px));background:var(--bg);border-top:1px solid var(--line)}
   main.player-float .setl:has(>.objhead) .lplay{bottom:var(--player-overlap,0px)}
   .setl:has(>.objhead) .lplay button{min-height:48px;font-size:16px;white-space:nowrap;width:auto;padding:0 10px}
-  /* Oefenen for this gig beside Podium and Luisteren (K29); on the day itself Gespeeld takes its place (Oefenen stays in ⋯). */
-  .setl:has(>.objhead) .lplay:has([data-a=played]) [data-a=train]{display:none}
+  .setl:has(>.objhead) .lplay:not(:has([data-a=played])) [data-a=playall]{grid-column:span 2}
   .setl.can-done .lplay>:not(.lklaar){display:none}
   .setl.can-done .lplay .lklaar{display:inline-flex}
   /* Read mode: number, title, key, tempo and length; notes under the title. */

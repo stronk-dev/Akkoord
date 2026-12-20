@@ -323,7 +323,7 @@ func (m *mailer) round(ctx context.Context) {
 func quietHour(t time.Time) bool { return t.Hour() >= 23 || t.Hour() < 8 }
 
 var mailKindLabel = map[string]string{"events": "Optredens en repetities", "requests": "Vragen aan jou", "reminders": "Herinneringen",
-	"talk": "Gesprekken", "mededeling": "Mededelingen van je band", "wbw": "Wie betaalde wat", "volgen": "Nieuw van wie je volgt", "beheer": "Serverpunten (beheer)", "digest": "Weekoverzicht"}
+	"talk": "Gesprekken", "wbw": "Wie betaalde wat", "volgen": "Nieuw van wie je volgt", "digest": "Weekoverzicht"}
 
 // notices mails a's notices that are still unread after the wait, in one mail.
 func (m *mailer) notices(ctx context.Context, st mailSettings, a store.MailAddr) {
@@ -562,9 +562,6 @@ var securityLines = map[string]string{
 	"mail_recovered":   "Iemand is ingelogd op je Akkoord-account met een herstellink uit deze mailbox.",
 	"mail_removed":     "Dit e-mailadres is uit je Akkoord-account verwijderd. Je krijgt hier geen mail meer van Akkoord.",
 	"mail_added":       "Dit e-mailadres hoort nu bij je Akkoord-account.",
-	"accounts_linked":  "Een ander Akkoord-account is met je Akkoord-account samengevoegd.",
-	"recover_target":   "Iemand heeft via de beheerder een terugzetcode gebruikt voor je Akkoord-account. Na 72 uur wordt dat nieuwe account met het jouwe samengevoegd en worden je apparaten en inloggegevens gewist. Was jij dit niet? Open Akkoord en stop het met je passkey, wachtwoord of herstelcode.",
-	"recover_done":     "Je Akkoord-account is teruggezet met een terugzetcode van de beheerder. Je oude apparaten zijn uitgelogd en je oude passkeys, wachtwoord en herstelcode werken niet meer.",
 }
 
 const mailSecurityReason = "Je krijgt deze mail omdat dit adres bij een Akkoord-account hoort of hoorde. Over de beveiliging van je account krijg je altijd bericht; daar kun je je niet voor afmelden."

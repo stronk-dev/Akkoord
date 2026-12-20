@@ -1,5 +1,5 @@
 import { offerTrial } from './trialinvite.ts';
-import { revealRequest, may } from './core.ts';
+import { revealRequest } from './core.ts';
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11,
 // UX §4x, docs/SOCIAL.md §8.3 and §8.7). Four places, one module:
 //
@@ -22,7 +22,6 @@ import { playedHint } from './samen.ts';
 import { pairFields, pairOf, pairPath, type PairRes } from './gesprek.ts';
 import { onLive } from './live.ts';
 import { knowsHint } from './repertoire.ts';
-import { listOf } from './quorum.ts';
 
 interface Can { ok: boolean; code?: string; message?: string }
 interface Region { id: string; name: string }
@@ -38,7 +37,17 @@ interface Limits { dates: string[]; dates_max: number; last_minute: boolean }
 interface BandRes { requests: Req[]; limits: Limits; can: Can; last_minute: boolean; instruments: string[]; regions: Region[]; region: string; ask_max: number; lid: boolean }
 export interface JamCall { instrument: string; at: number }
 
-export { listOf };
+/** What a free-text instrument (a card, a planner role, a jam) means in the list. */
+const ALIAS: Record<string, string[]> = {
+  bas: ['basgitaar', 'contrabas'], bassist: ['basgitaar'], 'bas gitaar': ['basgitaar'], drum: ['drums'], drummer: ['drums'], slagwerk: ['drums', 'percussie'],
+  toetsen: ['toetsen', 'piano', 'orgel'], keys: ['toetsen'], keyboard: ['toetsen'], piano: ['piano', 'toetsen'], zang: ['zang', 'tweede stem'], zanger: ['zang'], zangeres: ['zang'],
+  vocals: ['zang'], sax: ['saxofoon'], blazers: ['trompet', 'trombone', 'saxofoon', 'klarinet', 'dwarsfluit'], fluit: ['dwarsfluit'], gitarist: ['gitaar'], guitar: ['gitaar'],
+};
+export function listOf(word: string, list: string[]): string[] {
+  const w = word.toLowerCase().trim();
+  if (list.includes(w)) return [w];
+  return (ALIAS[w] ?? []).filter(x => list.includes(x));
+}
 /** The pills the ask form shows first; the rest sit under "Ander instrument". */
 const COMMON = ['zang', 'gitaar', 'basgitaar', 'drums', 'toetsen', 'percussie', 'saxofoon', 'trompet'];
 
@@ -317,7 +326,7 @@ function answerRow(q: Req, a: Answer, res: BandRes) {
   let acts = '';
   if (a.picked) {
     acts = `${a.conv ? `<button class="sm pri" data-iv="conv" data-conv="${a.conv}">${icon('chat')} Naar het gesprek</button>` : a.space ? `<button class="sm" data-iv="space" data-space="${a.space}">${icon('space')} Naar de ruimte</button>` : ''}
-      ${res.lid ? `<button class="sm" data-iv="invite" data-name="${esc(a.name)}" data-conv="${a.conv || 0}" data-ev="${q.event || 0}" data-role="${esc(q.instrument)}" data-day="${esc(q.day)}" data-tip="Een uitnodigingslink als invaller voor deze datum: stuur hem in jullie gesprek">${icon('link')} Uitnodigen als invaller</button>` : ''}`;
+      ${res.lid ? `<button class="sm" data-iv="invite" data-name="${esc(a.name)}" data-conv="${a.conv || 0}" data-tip="Een uitnodigingslink als invaller van jullie band: stuur hem in jullie gesprek">${icon('link')} Uitnodigen als invaller</button>` : ''}`;
   } else if (q.state === 'open') {
     acts = `<button class="sm pri" data-iv="pick" data-req="${q.id}" data-ask="${a.id}" data-name="${esc(a.name)}">${icon('check')} Kiezen</button>`;
   }
@@ -349,7 +358,7 @@ function formHtml(id: number, res: BandRes) {
     </fieldset>
     <label class="f"><span>Regio</span><select name="region">${res.regions.map(x => `<option value="${esc(x.id)}"${x.id === (st.region ?? res.region) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
     <label class="f"><span>Erbij zeggen <span class="ivopt">(optioneel)</span></span><textarea name="note" rows="2" maxlength="200" placeholder="bv. covers, twee sets, soundcheck 19:00">${esc(st.note ?? '')}</textarea></label>
-    <p class="ivhow">We vragen alleen muzikanten op de invallerlijst voor dit instrument in deze regio die die dag vrij zijn in hun eigen agenda, hoogstens ${res.ask_max} per instrument. Jullie zien alleen wie Kan zegt; nooit wie bezet is of in welke band iemand speelt.
+    <p class="ivhow">We vragen alleen muzikanten op de invallerlijst voor dit instrument in deze regio die die dag vrij zijn in hun eigen planner, hoogstens ${res.ask_max} per instrument. Jullie zien alleen wie Kan zegt; nooit wie bezet is of in welke band iemand speelt.
       ${lim.dates.length ? ` Deze week nog ${Math.max(0, datesLeft)} van de ${lim.dates_max} datums.` : ` Hoogstens ${lim.dates_max} datums per week.`}</p>
     <div class="row"><button class="pri" type="submit">${icon('send')} ${lm ? 'Invallerlijn bellen' : 'Vragen'}</button><button type="button" data-iv="cancel">Annuleren</button></div>
   </form>`;
@@ -383,8 +392,7 @@ async function slotClick(e: MouseEvent, el: HTMLElement, id: number) {
     case 'cancel': st.open = false; drawSlot(el, id); return;
     case 'conv': nav(`/overleg/${b.dataset.conv}`); return;
     case 'space': nav(`/overleg/ruimte/${b.dataset.space}`); return;
-    // For this date (K47 step 3): until the day after, on the part, with the set as leerlijst.
-    case 'invite': return offerTrial(b, b.dataset.name || '', +b.dataset.conv!, +b.dataset.ev! ? { event: +b.dataset.ev!, role: b.dataset.role!, day: b.dataset.day! } : undefined);
+    case 'invite': return offerTrial(b, b.dataset.name || '', +b.dataset.conv!);
     case 'close': arm(b, 'Echt intrekken?', async () => {
       const r = await api('POST', `/api/invaller/verzoeken/${b.dataset.req}/close`);
       toast(r.ok ? 'Ingetrokken. Wie de vraag kreeg, hoort dat het niet meer nodig is.' : 'Dat lukte niet.', 4000, r.ok ? 'nod' : 'shake');
@@ -493,5 +501,5 @@ export async function jamCall(ev: number, inst: string): Promise<boolean> {
 
 /** May a planner event get the Invaller slot? (bevestigd, a gig or rehearsal, today or later; lid or invaller). */
 export function invalFor(e: { state: string; kind: string; day: string }, today: string) {
-  return e.state === 'bevestigd' && (e.kind === 'optreden' || e.kind === 'repetitie') && e.day >= today && may('beheer'); // asking is a lid's (invalMay)
+  return e.state === 'bevestigd' && (e.kind === 'optreden' || e.kind === 'repetitie') && e.day >= today && tier() === 'lid'; // asking is a lid's (invalMay)
 }

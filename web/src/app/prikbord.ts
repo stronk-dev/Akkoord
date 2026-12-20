@@ -1,5 +1,5 @@
 import { offerTrial } from './trialinvite.ts';
-import { viewSwitch, type Mode } from './regionmap.ts';
+import { viewSwitch } from './regionmap.ts';
 // The prikbord (Scene → Prikbord; DESIGN §10.9, UX §4v,
 // docs/SOCIAL.md §8.1–8.2). Routes under Scene (sceneview.ts):
 //
@@ -15,7 +15,7 @@ import { viewSwitch, type Mode } from './regionmap.ts';
 // may do what and trims every answer (internal/server/prikbord.go); this file
 // only draws and sends.
 
-import { $, esc, api, app, toast, menu, here, type CtxItem, full, may, settings, setSetting } from './core.ts';
+import { $, esc, api, app, toast, menu, tier, here, type CtxItem, full } from './core.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionOptions, regionName, type Region } from './regions.ts';
 import { openReport, blockPerson } from './report.ts';
@@ -223,19 +223,7 @@ const errMsg = (r: { status: number; j: any }, fallback: string) => r.j?.message
 
 // ---------- the board ----------
 
-/** The view the board opens in until a member picks one (band leader, 20 Dec 2026):
- *  the board on a wide screen, the list on a phone. */
-export const PRIKBORD_VIEW = (): Mode => matchMedia('(min-width:701px)').matches ? 'bord' : 'lijst';
-const BLANK = { kind: '', commitment: '', instrument: '', region: '', genre: '' };
-/** The filters: the account's last choice (J42), read again whenever the board is opened. */
-const filter = { ...BLANK };
-function keptFilter(): typeof BLANK {
-  const k: Record<string, unknown> = settings.prikFilter ?? {}, f = { ...BLANK };
-  for (const key of Object.keys(f) as (keyof typeof BLANK)[]) if (typeof k[key] === 'string') f[key] = (k[key] as string).slice(0, 60);
-  if (f.kind && !Object.hasOwn(KIND, f.kind)) f.kind = '';
-  return f;
-}
-const keepFilter = () => setSetting('prikFilter', { ...filter });
+const filter = { kind: '', commitment: '', instrument: '', region: '', genre: '' };
 let lastBoard: Board | null = null;
 let filtersOpen = false; // the three filter rows fold into one summary line (U65)
 
@@ -252,10 +240,8 @@ export async function showPrikbord(main: HTMLElement, r: PrikRoute) {
   if (r.view === 'mine') return showMine(main);
   if (r.view === 'searches') return showSearches(main);
   if (r.view === 'new') return showForm(main, 0);
-  Object.assign(filter, keptFilter());
-  // A link's ?soort= sets the kind for this visit and keeps the other filters.
   const kind = new URLSearchParams(location.search).get('soort');
-  if (kind && Object.hasOwn(KIND, kind)) { filter.kind = kind; if (kind !== 'gezocht' && kind !== 'beschikbaar') filter.commitment = '' }
+  if (kind && Object.hasOwn(KIND,kind)) Object.assign(filter,{ kind, commitment:'', instrument:'', region:'', genre:'' });
   return showBoard(main);
 }
 
@@ -315,7 +301,7 @@ async function showBoard(main: HTMLElement) {
     const list = $('pkList');
     list.classList.toggle('pinboard', mode === 'bord');
     list.innerHTML = b.posts.filter(p => !region || p.region === region).map(p => `<li>${card(p)}</li>`).join('');
-  }, { board: true, memo: 'prikView', start: PRIKBORD_VIEW() });
+  }, true);
   const form = $<HTMLFormElement>('pkFilters');
   $('pkSumBtn').onclick = () => {
     filtersOpen = !filtersOpen;
@@ -325,13 +311,12 @@ async function showBoard(main: HTMLElement) {
     b.querySelector('u')!.textContent = filtersOpen ? 'Klaar' : 'Wijzigen';
   };
   const clear = document.getElementById('pkClear');
-  if (clear) clear.onclick = () => { Object.assign(filter, BLANK); keepFilter(); showBoard(main) };
+  if (clear) clear.onclick = () => { Object.assign(filter, { kind: '', commitment: '', instrument: '', region: '', genre: '' }); showBoard(main) };
   form.onclick = e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-f]');
     if (!t) return;
     (filter as Record<string, string>)[t.dataset.f!] = t.dataset.v!;
     if (t.dataset.f === 'kind' && t.dataset.v !== 'gezocht' && t.dataset.v !== 'beschikbaar' && t.dataset.v !== '') filter.commitment = '';
-    keepFilter();
     const url = new URL(location.href);
     url.searchParams.delete('soort');
     history.replaceState(history.state,'',url);
@@ -339,7 +324,7 @@ async function showBoard(main: HTMLElement) {
   };
   form.onchange = e => {
     const t = e.target as HTMLInputElement;
-    if (t.name in filter) { (filter as Record<string, string>)[t.name] = t.value.trim(); keepFilter(); showBoard(main) }
+    if (t.name in filter) { (filter as Record<string, string>)[t.name] = t.value.trim(); showBoard(main) }
   };
   $('pkSave').onclick = async () => {
     if (!b.can.search.ok) { toast(b.can.search.message ?? 'Dat kan nu niet.', 6000, 'shake'); return }
@@ -361,7 +346,7 @@ async function showMine(main: HTMLElement) {
   main.innerHTML = `<header>${back('/scene/prikbord', 'Terug naar het prikbord')}${icon('list')}<h2>Van mij</h2></header>
     <div class="pkwrap" id="pkMineList">
       ${full() ? `<h3>${esc(app.me?.workspace.name ?? 'De band')}</h3>
-      ${band.length ? list(band) : `<p class="small">Jullie band heeft nog niets geplaatst.${may('beheer') ? ' <a href="/scene/prikbord/nieuw?soort=gezocht">Gezocht plaatsen</a>' : ''}</p>`}` : ''}
+      ${band.length ? list(band) : `<p class="small">Jullie band heeft nog niets geplaatst.${tier() === 'lid' ? ' <a href="/scene/prikbord/nieuw?soort=gezocht">Gezocht plaatsen</a>' : ''}</p>`}` : ''}
       <h3>Jij</h3>
       ${own.length ? list(own) : '<p class="small">Je hebt zelf nog niets geplaatst. <a href="/scene/prikbord/nieuw?soort=beschikbaar">Beschikbaar plaatsen</a></p>'}
     </div>`;
@@ -681,7 +666,7 @@ export async function ledenPrikbord(el: HTMLElement) {
   el.innerHTML = `<h3>Iemand zoeken</h3>
     <p class="small">Een nieuw bandlid, een invaller, iemand voor een project of om mee te jammen: zet een <b>Gezocht</b> op het prikbord van de scene. Muzikanten reageren met een kort bericht; jullie beslissen wie je leert kennen.</p>
     ${open.length ? `<ul class="pklist">${open.map(p => `<li>${card(p)}</li>`).join('')}</ul>` : ''}
-    <div class="row">${may('beheer') ? `<a class="btn pri" href="/scene/prikbord/nieuw?soort=gezocht" id="bGezocht">${icon('plus')} Gezocht plaatsen</a>` : ''}<a class="btn" href="/scene/prikbord">${icon('flag')} Naar het prikbord</a></div>`;
+    <div class="row">${tier() === 'lid' ? `<a class="btn pri" href="/scene/prikbord/nieuw?soort=gezocht" id="bGezocht">${icon('plus')} Gezocht plaatsen</a>` : ''}<a class="btn" href="/scene/prikbord">${icon('flag')} Naar het prikbord</a></div>`;
 }
 
 /** Ik → Muzikantkaart: "Beschikbaar op het prikbord". */

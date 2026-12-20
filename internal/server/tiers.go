@@ -14,11 +14,8 @@ import (
 // member handler (auth → tierAllows):
 //
 //   - lid: everything.
-//   - invaller: the one list in tierrules.go (band leader, 20 Dec 2026):
-//     full musical access and booking the shared rehearsal room; not the
-//     band name, not the band's calendar feed, no band management. The
-//     routes of the lid-only rules there form lidGate. The "Alleen leden"
-//     talk is hidden by the audience rule (store.TierSees).
+//   - invaller: everything but band management (lidOnly below). The
+//     "Alleen leden" talk is hidden by the audience rule (store.TierSees).
 //   - aanhang: only the routes in aanhangRoutes. Nothing that carries song
 //     text is on it (songs, sheets, setlists, practice, ink, played, agenda,
 //     spaces, share links, song copies): AGENTS rule 1 holds by construction
@@ -89,9 +86,6 @@ var personalRoutes = []string{
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
 	"GET /api/account/alerts", "POST /api/account/alerts/seen", "POST /api/reclaims/{id}/cancel",
-	// Getting the account back (recover.go): stopping a return code, "Ik had al een account", "Vraag je plek terug".
-	"POST /api/account/recoveries/{id}/stop", "POST /api/account/return", "POST /api/account/return/options", "POST /api/account/return/passkey",
-	"GET /api/reclaim/others", "POST /api/reclaim/others/{band}/ask",
 	// Ik → Privacy (trust.go): the person's own blocks, contact settings and requests.
 	"GET /api/me/privacy", "PUT /api/me/privacy", "GET /api/person-blocks", "POST /api/person-blocks", "DELETE /api/person-blocks/{member}",
 	"GET /api/contact", "DELETE /api/contact/{id}",
@@ -168,8 +162,6 @@ var aanhangRoutes = []string{
 	"GET /api/convs", "GET /api/convs/counts", "GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people",
 	"POST /api/convs/{id}/seen", "POST /api/convs/{id}/messages", "GET /api/messages/{id}", "PUT /api/messages/{id}",
 	"DELETE /api/messages/{id}", "POST /api/messages/{id}/reactions",
-	// Muting the Aanhang channel or the band's talk, for oneself (announce.go).
-	"PUT /api/convs/{id}/muted", "GET /api/talk/muted", "PUT /api/talk/muted",
 	// Opnames: store.CanSee and visibleSQL admit only takes marked for aanhang.
 	"GET /api/recordings", "GET /api/recordings/library", "GET /api/recordings/unread", "GET /api/recordings/caps",
 	"GET /api/recordings/{id}", "GET /api/recordings/{id}/audio", "GET /api/recordings/{id}/peaks", "POST /api/recordings/{id}/seen",
@@ -216,6 +208,72 @@ var oudLidRoutes = []string{
 // hand its pleinen to another band (pleinen.go).
 var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
 	"POST /api/band/opheffen", "DELETE /api/band/opheffen", "POST /api/pleinen/{id}/handover"})
+
+// lidOnly: band management (invites, approvals, tiers, removal, the band's
+// profile, links, the calendar feed, spaces and connections between bands).
+var lidOnly = []string{
+	"GET /api/gear", "POST /api/gear",
+	// Zichtbaarheid of a band event (social.go putScene: who sees it, the
+	// scene settings) is a lid's call. Editing, moving and deleting the
+	// planner event is a lid's, or the invaller's who planned it
+	// (store.MayManageEvent in planner.go).
+	"PUT /api/scene/events/{id}",
+	// Event brief links (brief.go): what leaves the band about a gig is a lid's call.
+	"GET /api/planner/events/{id}/briefs", "POST /api/planner/events/{id}/briefs", "DELETE /api/planner/events/{id}/briefs/{ref}",
+	// Lesbrief links (lesbrief.go): a teacher shares a setlist with pupils and parents.
+	"GET /api/setlists/{id}/lesbrief", "POST /api/setlists/{id}/lesbrief", "PUT /api/setlists/{id}/lesbrief/{ref}", "DELETE /api/setlists/{id}/lesbrief/{ref}",
+	// What the band needs from a room (needs.go): a substitute reads the list
+	// and sets only what they bring.
+	"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",
+	"GET /api/needs/tasks", "PUT /api/rooms/{id}/gear",
+	"POST /api/threads/part", "POST /api/threads/{id}/decision",
+	"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo", "POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
+	"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
+	"POST /api/approvals/{id}", "POST /api/planner/feed", "DELETE /api/planner/feed",
+	"PUT /api/planner/lineup", // the standing line-up (eventlineup.go); a date's own line-up follows MayManageEvent
+	"PUT /api/band/repertoire", // Repertoire-overlap tonen (repertoire.go)
+	"PUT /api/directory/profile", "POST /api/connections", "POST /api/connections/{id}", "POST /api/blocks", "DELETE /api/blocks/{id}",
+	"POST /api/spaces", "PUT /api/spaces/{id}", "POST /api/spaces/{id}/leave", "POST /api/spaces/{id}/invites", "POST /api/space-invites/{token}",
+	"PUT /api/spaces/{id}/items/{item}/copyable",
+	"DELETE /api/songs/{id}/versions/{vid}", // Oude versies are deleted by a lid (versions.go)
+	// The band page and its public version (bandpage.go). My own name on it
+	// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
+	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}", "GET /api/band/page/takes",
+	// The group photo next to the logo, and a visitor's question from the public page (Weghalen).
+	"PUT /api/band/photo", "DELETE /api/band/photo", "DELETE /api/band/vragen/{id}",
+	// Releases (releases.go): only lids release, edit and withdraw for the band.
+	"GET /api/band/releases", "POST /api/band/releases", "PUT /api/band/releases/{id}", "PUT /api/band/releases/{id}/cover",
+	"GET /api/band/numbers", // plays per week and the follower total, never who (numbers.go)
+	// The band's channel (posts.go): only lids post, edit, switch replies and hide.
+	"POST /api/band/posts", "PUT /api/band/posts/{id}", "DELETE /api/band/posts/{id}", "GET /api/band/posts/log",
+	"POST /api/posts/{id}/replies/{msg}/hide",
+	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
+	"POST /api/pleinen/propose",   // a plein is proposed on behalf of the band
+	// The pot (pot.go): an invaller only reads their own lines (store.PotView)
+	// and books room slots; money is a lid's call.
+	"POST /api/pot/entries", "PUT /api/pot/entries/{id}", "DELETE /api/pot/entries/{id}", "GET /api/pot/export",
+	"GET /api/shared-costs", "GET /api/shared-costs/candidates", "POST /api/shared-costs", "POST /api/shared-costs/{id}/accept",
+	"POST /api/shared-costs/{id}/decline", "DELETE /api/shared-costs/{id}",
+	"POST /api/rooms", "POST /api/rooms/join", "PUT /api/rooms/{id}", "POST /api/rooms/{id}/code", "POST /api/rooms/{id}/leave", "POST /api/rooms/{id}/rent",
+	"PUT /api/wbw/threshold", // the band's red flag in Wie betaalde wat
+	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
+	"PUT /api/members/{id}/invaller", // an invaller's end date (invallerend.go)
+	// Band transitions (lineup.go): Leerlijsten, resting, the agreement.
+	"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "GET /api/leerlijsten/liedjes", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
+	"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
+	// In memoriam (memoriam.go): asking, confirming and withdrawing is a lid's call.
+	"GET /api/memoriam", "POST /api/memoriam", "DELETE /api/memoriam/{id}",
+	// Band opheffen (bandclose.go): every lid agrees; any lid says no or undoes it.
+	"GET /api/band/opheffen", "POST /api/band/opheffen", "DELETE /api/band/opheffen",
+	"GET /api/band/export", "GET /api/export", // the whole band in one zip (export.go; /api/export is the old path)
+	// Plan en gebruik (plans.go): the band's plan, use and a request for more.
+	"GET /api/band/plan", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
+	// Sample songs (samples.go): what goes into the band's library is a lid's call.
+	"POST /api/songs/samples", "DELETE /api/songs/samples",
+	// The mediated evening (mediation.go): Boekbaar, answers, the band's card line, the gage.
+	"PUT /api/band/boekbaar", "POST /api/band/bemiddeling/{id}", "POST /api/band/bemiddeling/{id}/confirm",
+	"POST /api/band/bemiddeling/{id}/afzeggen", "POST /api/pot/gage/{id}",
+}
 
 var (
 	// Server admin routes (admin.go) are the account's, in any band and any
@@ -288,7 +346,6 @@ var bandlessRoutes = []string{
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
 	"GET /api/account/alerts", "POST /api/account/alerts/seen",
-	"POST /api/account/recoveries/{id}/stop", "POST /api/account/return", "POST /api/account/return/options", "POST /api/account/return/passkey",
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete",
 	// The recovery code (Herstelcode maken), linking accounts and approving a
 	// device: all on the account.
@@ -570,7 +627,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 		return
 	}
 	p.Members, p.Availability, p.Required, p.Feed = []store.PlanMember{}, []store.Availability{}, []string{}, false
-	p.Lineup, p.LineupSet, p.RoleVocab = []store.LineupSlot{}, false, []store.RoleWord{}
+	p.Lineup, p.LineupSet = []store.LineupSlot{}, false
 	p.StaleDays, p.MyStale, p.MyConfirmed = 0, 0, 0
 	evs := []store.Event{}
 	gig := map[string]bool{} // day+part of a confirmed gig: the only changes aanhang see
@@ -579,8 +636,8 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 			continue // aanhang see confirmed gigs only, never an optie or voorstel
 		}
 		gig[e.Day+" "+e.Part] = true
-		e.Note, e.CreatedBy, e.Creator, e.Asked, e.Subs = "", "", 0, nil, nil
-		e.Lineup, e.LineupOwn = nil, false // the line-up names members
+		e.Note, e.CreatedBy, e.Creator = "", "", 0
+		e.Lineup, e.LineupOwn, e.Subs = nil, false, nil // the line-up names members
 		if e.Details != nil { // times and place, not the contact person (gig.go)
 			if d := e.Details.Public(); !d.Empty() {
 				e.Details = &d

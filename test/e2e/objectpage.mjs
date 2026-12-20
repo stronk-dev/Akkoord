@@ -148,7 +148,7 @@ try {
     check(s.contentShare >= 75, `${w}: song: the sheet starts high (content ${s.contentShare}%)`, s);
     // The status chip opens the status choice.
     await A.click('.view.active .objhead [data-objchip]');
-    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitem]').length===5&&/Oefenen|Klaar|Uitzoeken|Suggestie/.test(m.querySelector('[aria-current=true]')?.textContent)`), `${w}: song: the status chip opens the four steps and Niet meer as a sheet, the current one marked`);
+    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitem]').length===4&&/Oefenen|Klaar|Uitzoeken|Suggestie/.test(m.querySelector('[aria-current=true]')?.textContent)`), `${w}: song: the status chip opens the four steps as a sheet, the current one marked`);
     await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     await A.until(`return !document.querySelector('.pop.sheet')`);
     // U93: Bewerken sits in the row beside Podium (with −½ +½, Meespelen and Overleg when present):
@@ -195,7 +195,7 @@ try {
       return {h:Math.round(r.height),bottom:Math.round(r.bottom),at4:at(4),at6:at(6),pos:getComputedStyle(s).position,z:getComputedStyle(s).zIndex,before:getComputedStyle(s,'::before').inset}`);
     check(stw.h >= 32 && stw.at4 === 'stw', `${w}: Liedjes: the row's status word is a 32 px chip with a larger hit area`, stw);
     await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw').click()`);
-    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitem]').length===5&&!!m.querySelector('[aria-current=true]')&&!document.querySelector('#vSongs').classList.contains('has-song')`), `${w}: Liedjes: the row's status word opens the status sheet (the song stays closed)`, await A.ev(`const m=document.querySelector('.pop[role=menu]');return {pop:!!m,sheet:!!m?.classList.contains('sheet'),items:m?.querySelectorAll('[role=menuitem]').length,cur:!!m?.querySelector('[aria-current=true]'),song:document.querySelector('#vSongs').classList.contains('has-song'),path:location.pathname}`));
+    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitem]').length===4&&!!m.querySelector('[aria-current=true]')&&!document.querySelector('#vSongs').classList.contains('has-song')`), `${w}: Liedjes: the row's status word opens the status sheet (the song stays closed)`, await A.ev(`const m=document.querySelector('.pop[role=menu]');return {pop:!!m,sheet:!!m?.classList.contains('sheet'),items:m?.querySelectorAll('[role=menuitem]').length,cur:!!m?.querySelector('[aria-current=true]'),song:document.querySelector('#vSongs').classList.contains('has-song'),path:location.pathname}`));
     await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     await A.until(`return !document.querySelector('.pop.sheet')`);
     if (w === 390) await shot(A, 'liedjes-390');
@@ -233,17 +233,6 @@ try {
   await shot(A, 'take-1440');
   check(results['take-1440'].topH > 0 && !results['take-1440'].objhead, '1440: the top bar stays and no object header shows', results['take-1440']);
   check(await A.ev(`return !!document.querySelector('#rnBody [data-a=practiceTake]')?.checkVisibility()`), '1440: Op mijn werklijst shows on the take');
-  // J40: Opnames → Per liedje: the song's own row has Werklijst beside Alles afspelen (one tap, no take page first).
-  {
-    await A.ev(`const w=(await (await fetch('/api/practice')).json()).work.filter(x=>x.song===${demo.song});for(const x of w)await fetch('/api/practice/work/'+x.id,{method:'DELETE',headers:{'X-Akkoord':'1'}})`);
-    await A.go('/opnames');
-    await A.until(`return !!document.querySelector('#vRec.active [data-mode=liedjes]')`, 9000);
-    await A.ev(`const b=document.querySelector('#vRec.active [data-mode=liedjes]');if(b.getAttribute('aria-pressed')!=='true'&&!b.classList.contains('on'))b.click()`);
-    const wb = `.view.active .rl-s[data-key="s${demo.song}"] [data-sa=work]`;
-    check(await A.until(`return !!document.querySelector(${JSON.stringify(wb)})?.checkVisibility()`, 9000), '1440: Per liedje, the song row offers Werklijst');
-    await A.click(wb);
-    check(await A.until(`return (await (await fetch('/api/practice')).json()).work.some(x=>x.song===${demo.song})`), '1440: Werklijst on the song row puts the song on my werklijst');
-  }
   await A.go(`/opnames/sessie/${demo.night}`);
   check(await A.until(`return !!document.querySelector('#vRec.active #rnHead .rnhead')?.checkVisibility()&&!!document.querySelector('.sessBack')?.checkVisibility()`, 9000), '1440: the session keeps its own header and Sessies link');
   results['session-1440'] = await measure(A);

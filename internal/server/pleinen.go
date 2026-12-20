@@ -39,7 +39,6 @@ import (
 //	GET  /api/pleinen/prefs, PUT /api/pleinen/prefs   quiet hours, the weekly digest
 //	GET  /api/pleinen/digest                   "uit je pleinen" (joined, this week)
 //	GET  /api/pleinen/hubtakes                 my band's takes in the hub (the card picker)
-//	GET  /api/pleinen/promogigs                my band's bevestigde gigs to come, each with openbaar (the card picker)
 //	PUT  /api/recordings/{id}/hub {on}         a published take into the hub (uploader or lid)
 //
 // Admin (/beheer, admin.go's gate): GET/POST /api/admin/pleinen,
@@ -69,7 +68,6 @@ func (s *server) pleinRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/pleinen/prefs", s.auth(s.putPleinPrefs))
 	mux.Handle("GET /api/pleinen/digest", s.auth(s.pleinDigest))
 	mux.Handle("GET /api/pleinen/hubtakes", s.auth(s.hubTakes))
-	mux.Handle("GET /api/pleinen/promogigs", s.auth(s.promoGigs))
 	mux.Handle("PUT /api/pleinen/{id}", s.auth(s.editPlein))
 	mux.Handle("POST /api/pleinen/{id}/join", s.auth(s.joinPlein))
 	mux.Handle("PUT /api/pleinen/{id}/slow", s.auth(s.slowPlein))
@@ -96,7 +94,7 @@ func (s *server) listPleinen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mine := []store.Plein{}
-	if tierMay(m.Tier, ruleBeheer) {
+	if m.Tier == store.TierLid {
 		if mine, err = s.st.MyProposals(r.Context(), m.Workspace.ID); err != nil {
 			serverErr(w, err)
 			return
@@ -389,7 +387,7 @@ func (s *server) setHubTake(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "only a published take of the band")
 		return
 	}
-	if rec.Uploader != m.ID && !tierMay(m.Tier, ruleBeheer) {
+	if rec.Uploader != m.ID && m.Tier != store.TierLid {
 		writeErr(w, http.StatusForbidden, "the uploader or a lid")
 		return
 	}
@@ -402,23 +400,6 @@ func (s *server) setHubTake(w http.ResponseWriter, r *http.Request) {
 }
 
 // hubTakes: my band's takes in the hub, for the card picker.
-// promoGigs: the gigs the card picker offers. Only an Openbaar one can be
-// posted (band leader's decision of 20 Dec 2026); the others are listed so
-// the picker can say why and where to make one Openbaar.
-func (s *server) promoGigs(w http.ResponseWriter, r *http.Request) {
-	m := member(r)
-	if !store.Full(m.Tier) {
-		writeJSON(w, http.StatusOK, []store.PromoGigOption{})
-		return
-	}
-	gs, err := s.st.PromoGigOptions(r.Context(), m.Workspace.ID, time.Now().Format(time.DateOnly))
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, gs)
-}
-
 func (s *server) hubTakes(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	out := []map[string]any{}
@@ -480,7 +461,7 @@ func (s *server) postPlein(w http.ResponseWriter, r *http.Request, c store.Conv,
 	if !s.pleinText(w, r, msg.Body) {
 		return
 	}
-	if asBand && !tierMay(m.Tier, ruleBeheer) {
+	if asBand && m.Tier != store.TierLid {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Alleen leden posten als band.", "as_band": true})
 		return
 	}
@@ -566,10 +547,9 @@ func (s *server) pleinCardRef(r *http.Request, in cardIn) (json.RawMessage, bool
 		}
 		pc.Promo = in.Promo
 	case "event":
-		// The public agenda's rule (store.PromoGig): an Openbaar, bevestigd gig of the band.
-		ev, err := s.st.PromoGig(ctx, ws, in.ID)
-		if err != nil || ev.Cancelled {
-			return nil, false, http.StatusBadRequest, errors.New("Alleen openbare, bevestigde optredens van je band. Maak het optreden openbaar bij Band → Bandpagina.")
+		ev, err := s.st.Event(ctx, ws, in.ID)
+		if err != nil || ev.Kind != "optreden" {
+			return nil, false, http.StatusBadRequest, errors.New("Alleen optredens van je band.")
 		}
 		pc.Promo = true
 	default:
@@ -587,9 +567,7 @@ func newSeed() string {
 // pleinCardOut: a card in a plein, for any viewer of it. A song: title,
 // artist, key, capo and a scat view; never its text. A take: title, day,
 // length and a plein-scoped audio stream, while it stays in the hub. A gig:
-// what the public agenda shows of it (store.PromoGig): date, part, time and
-// the band's region, "cancelled" once geschrapt, gone once it is no longer
-// bevestigd; never the planner place, the band's notes or an RSVP.
+// date, time, place and kind; never the band's notes, never an RSVP.
 func (s *server) pleinCardOut(r *http.Request, c store.Conv, msgID int64, raw json.RawMessage) map[string]any {
 	ctx, m := r.Context(), member(r)
 	var pc pleinCard
@@ -622,17 +600,11 @@ func (s *server) pleinCardOut(r *http.Request, c store.Conv, msgID int64, raw js
 		}
 		out["wave"] = miniWave(rec, 0, rec.Duration)
 	case "event":
-		ev, err := s.st.PromoGig(ctx, pc.Band, pc.ID)
-		if err != nil {
+		ev, err := s.st.Event(ctx, pc.Band, pc.ID)
+		if err != nil || ev.Kind != "optreden" {
 			return gone(pc.Kind)
 		}
-		out["event_kind"], out["day"], out["part"], out["start"] = "optreden", ev.Day, partLabel[ev.Part], ev.Start
-		if _, name := shownRegion(ev.Region); name != "" {
-			out["region"] = name
-		}
-		if ev.Cancelled {
-			out["cancelled"] = true
-		}
+		out["event_kind"], out["day"], out["part"], out["start"], out["place"] = ev.Kind, ev.Day, partLabel[ev.Part], ev.Start, ev.Place
 	default:
 		return gone(pc.Kind)
 	}
@@ -918,7 +890,7 @@ func (s *server) editPlein(w http.ResponseWriter, r *http.Request) {
 	proposal := cur.State == store.PleinProposed
 	switch {
 	case proposal:
-		if cur.OwnerID != m.Workspace.ID || !tierMay(m.Tier, ruleBeheer) {
+		if cur.OwnerID != m.Workspace.ID || m.Tier != store.TierLid {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}

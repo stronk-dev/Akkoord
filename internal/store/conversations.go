@@ -191,12 +191,6 @@ type Conv struct {
 	Unread        int       `json:"unread"` // messages by others I have not read (1 for a new thread without any)
 	Archived      int64     `json:"archived_at,omitempty"`
 	People        []int64   `json:"people,omitempty"` // scope private: who is in it
-	// Muted: the viewer muted it (announce.go): no ordinary notices, not in
-	// the rail dot or Vandaag. Announce: set by the server for who may post
-	// a Mededeling here: when the next may go (unix ms; 0 = now).
-	Muted    bool   `json:"muted,omitempty"`
-	Quiet    bool   `json:"quiet,omitempty"` // muted with "Ook vermeldingen stil": mentions and replies stopped too
-	Announce *int64 `json:"announce,omitempty"`
 	// Proposals only.
 	ClosedAt int64        `json:"closed_at,omitempty"`
 	Closer   string       `json:"closer,omitempty"`
@@ -396,7 +390,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), coalesce(e.kind, ''), c.item,
 		coalesce(c.recording_id, 0), coalesce(`+takeNameSQL("rc")+`, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
 		coalesce(c.created_by, 0), coalesce(cm.display_name, ''), c.created_at, c.last_at, coalesce(c.closed_at, 0), coalesce(xm.display_name, ''), coalesce(c.outcome, ''),
-		coalesce(c.decision_json,''),coalesce(c.decision_due,0),coalesce(c.decision_state,''),coalesce(CASE WHEN `+person+` THEN ar.muted ELSE r.muted END,0),coalesce(CASE WHEN `+person+` THEN 0 ELSE r.quiet END,0),coalesce(c.decision_at,0)>`+seen+`,
+		coalesce(c.decision_json,''),coalesce(c.decision_due,0),coalesce(c.decision_state,''),coalesce(CASE WHEN `+person+` THEN ar.muted ELSE r.muted END,0),coalesce(c.decision_at,0)>`+seen+`,
         coalesce(c.archived_at, 0), coalesce(pl.id, 0), coalesce(pl.audience, ''), coalesce(pl.state, ''), dp.space_id IS NOT NULL,
 		coalesce(c.post_audience, ''), coalesce(c.replies, ''), coalesce(c.release_id, 0),
 		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0),
@@ -428,12 +422,11 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		var d Decision
 		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived, &c.Version, &c.VersionName,
 			&c.Section, &c.Setlist, &c.SetlistName, &c.Event, &c.EventDay, &c.EventKind, &c.Item, &c.Recording, &c.RecordingName, &c.SpaceItem, &c.Artist, &c.Link,
-			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &payload, &d.Deadline, &d.State, &d.Muted, &c.Quiet, &changed, &c.Archived, &c.Plein, &c.plAudience, &c.plState, &direct,
+			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &payload, &d.Deadline, &d.State, &d.Muted, &changed, &c.Archived, &c.Plein, &c.plAudience, &c.plState, &direct,
 			&c.PostAudience, &c.Replies, &c.Release, &c.Messages, &c.Unread, &last); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		c.Muted = d.Muted
 		if payload != "" {
 			var record decisionRecord
 			if err := json.Unmarshal([]byte(payload), &record); err != nil {
@@ -708,7 +701,7 @@ func (s *Store) TalkCounts(ctx context.Context, m Member) (Counts, error) {
 		return out, err
 	}
 	for _, c := range cs {
-		if c.Unread > 0 && c.Archived == 0 && !c.Muted { // a muted conversation keeps its own count, not the rail dot
+		if c.Unread > 0 && c.Archived == 0 {
 			out.Unread++
 			if c.Kind != KindChannel && c.Scope != ScopePrivate && (c.Recording == 0 || s.bandRecording(ctx, m.Workspace.ID, c.Recording)) {
 				out.Topics++
@@ -928,12 +921,6 @@ func (s *Store) CreateConv(ctx context.Context, m Member, c Conv, first string, 
 		return Conv{}, err
 	}
 	defer tx.Rollback()
-	if c.Kind == KindAdd {
-		// One Kiezen route (kiezen.go): the proposal is a song on suggestie.
-		if err := proposeSongTx(ctx, tx, m, &c); err != nil {
-			return Conv{}, err
-		}
-	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, space_id, kind, title, song_id, section, setlist_id, event_id, recording_id, artist, link, created_by, created_at, last_at, version_id)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, scope, wsArg, spaceArg, c.Kind, c.Title, nullable(c.Song), c.Section, nullable(c.Setlist), nullable(c.Event), nullable(c.Recording),
 		c.Artist, c.Link, m.ID, at, at, nullable(c.Version))
@@ -1262,9 +1249,9 @@ func (s *Store) ApplyProposal(ctx context.Context, m Member, id int64) (Thread, 
 	}
 	switch {
 	case t.Kind == KindDrop:
-		_, err = setStatus(ctx, tx, ws, t.Song, StatusNietMeer)
+		_, err = tx.ExecContext(ctx, `UPDATE songs SET archived_at = ? WHERE id = ? AND archived_at IS NULL`, now(), t.Song)
 	case t.Song != 0:
-		_, err = setStatus(ctx, tx, ws, t.Song, "uitzoeken")
+		_, err = tx.ExecContext(ctx, `UPDATE songs SET status = 'uitzoeken', archived_at = NULL WHERE id = ?`, t.Song)
 	default:
 		var song int64
 		song, err = createSong(ctx, tx, ws, m.ID, NewSongBody(t.Title, t.Artist, t.Link))
@@ -1281,11 +1268,9 @@ func (s *Store) ApplyProposal(ctx context.Context, m Member, id int64) (Thread, 
 	return s.Conv(ctx, m, id)
 }
 
-// CloseProposal closes an open proposal without carrying it out (rejected,
-// withdrawn or no longer relevant). retire: a proposal to add puts its song
-// on Niet meer at once (the band decided against it; it stays in Liedjes).
-// ErrConflict: it was closed already.
-func (s *Store) CloseProposal(ctx context.Context, m Member, id int64, retire bool) (Thread, error) {
+// CloseProposal closes an open proposal without doing anything (rejected,
+// withdrawn or no longer relevant). ErrConflict: it was closed already.
+func (s *Store) CloseProposal(ctx context.Context, m Member, id int64) (Thread, error) {
 	t, err := s.Conv(ctx, m, id)
 	if err != nil {
 		return t, err
@@ -1293,21 +1278,8 @@ func (s *Store) CloseProposal(ctx context.Context, m Member, id int64, retire bo
 	if !isProposal(t) {
 		return t, ErrBadChoice
 	}
-	tx, err := s.DB.BeginTx(ctx, nil)
+	res, err := s.DB.ExecContext(ctx, `UPDATE conversations SET closed_at = ?, closed_by = ?, outcome = 'closed' WHERE id = ? AND closed_at IS NULL`, nowMS(), m.ID, id)
 	if err != nil {
-		return t, err
-	}
-	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE conversations SET closed_at = ?, closed_by = ?, outcome = 'closed' WHERE id = ? AND closed_at IS NULL`, nowMS(), m.ID, id)
-	if err != nil {
-		return t, err
-	}
-	if n, _ := res.RowsAffected(); n > 0 && retire && t.Kind == KindAdd && t.Song != 0 {
-		if _, err := setStatus(ctx, tx, m.Workspace.ID, t.Song, StatusNietMeer); err != nil {
-			return t, err
-		}
-	}
-	if err := tx.Commit(); err != nil {
 		return t, err
 	}
 	t2, err := s.Conv(ctx, m, id)
@@ -1320,21 +1292,21 @@ func (s *Store) CloseProposal(ctx context.Context, m Member, id int64, retire bo
 	return t2, nil
 }
 
-// SetArchived puts a song on Niet meer (or brings it back to the status it
-// had); the API of the old archive, kept for its callers.
-func (s *Store) SetArchived(ctx context.Context, m Member, id int64, archived bool) error {
+// SetArchived takes a song out of the repertoire (or brings it back).
+func (s *Store) SetArchived(ctx context.Context, ws, id int64, archived bool) error {
+	var at any
 	if archived {
-		_, err := s.ChangeSongStatus(ctx, m, id, StatusNietMeer)
+		at = now()
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE songs SET archived_at = CASE WHEN ?1 IS NULL THEN NULL ELSE coalesce(archived_at, ?1) END
+		WHERE workspace_id = ?2 AND id = ?3 AND deleted_at IS NULL`, at, ws, id)
+	if err != nil {
 		return err
 	}
-	var ok bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL)`, m.Workspace.ID, id).Scan(&ok); err != nil {
-		return err
-	}
-	if !ok {
+	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return s.RestoreSong(ctx, m, id)
+	return nil
 }
 
 // bandRecording: the recording is the whole band's (a take or a shared

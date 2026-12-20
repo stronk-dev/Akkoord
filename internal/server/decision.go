@@ -83,7 +83,7 @@ func (s *server) startDecisions() {
 				}
 				var ids []int64
 				for _, m := range members {
-					if tierMay(m.Tier, ruleBeheer) {
+					if m.Tier == store.TierLid {
 						ids = append(ids, m.ID)
 					}
 				}

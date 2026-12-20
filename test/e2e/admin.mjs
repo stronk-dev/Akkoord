@@ -7,9 +7,6 @@
 // the list; `akkoord admin claim` → the code in Ik → Account → Beheer
 // appears; a second admin added in Beheerders; a band badged Officieel shows
 // in the directory and on its band page; phone layouts.
-// The last resort for getting an account back (K54): Terugzetcode… in Beheer
-// → Mensen, redeemed on a new phone, stopped only with the password, then from
-// `akkoord admin recover` and restored after the wait (clock skip).
 // usage: node test/e2e/admin.mjs <baseURL> <setup invite> <direct invite> <akkoord binary> <db>   (see run.sh)
 import { mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -18,7 +15,6 @@ const [BASE, INV, INV2, BIN, DB] = process.argv.slice(2);
 const page = () => newPage(BASE);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
-const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
 const path = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
 const status = (p, url) => p.ev(`return (await fetch(${JSON.stringify(url)})).status`);
 const whoItems = async p => {
@@ -76,18 +72,8 @@ try {
     return banner?.querySelector('[data-kind=admin_granted]') && tabs && banner.getBoundingClientRect().bottom<=tabs.getBoundingClientRect().top`),'grant notice sits above the tabs');
   // ---- Server inrichten: per journey what is on, missing and needed ----
   const journey = (id) => `const j=document.querySelector('#admSetup [data-journey=${id}]');return j&&{state:j.dataset.state,text:j.textContent,action:j.querySelector('[data-setup-action]')?.getAttribute('href'),label:j.querySelector('[data-setup-action]')?.textContent.trim()}`;
-  // "Vraagt de server iets van mij?" comes first; the one-off setup checklist below it.
   check(await A.until(`const s=document.getElementById('admSetup'),first=document.querySelector('#admDashboard>*');
-    return s&&first?.id==='admAttention'&&(first.compareDocumentPosition(s)&Node.DOCUMENT_POSITION_FOLLOWING)&&[...s.querySelectorAll('[data-journey]')].map(j=>j.dataset.journey).join()==='liedjes,akkoorden,meldingen,email,opnames,publiek,partijen'&&s.querySelector('details').open`),'Beheer opens with the attention list, then Server inrichten: seven journeys, open while something is missing');
-  // No backup set up is an action, never "Alles in orde" (C2).
-  check(await A.until(`const a=document.querySelector('#admAttention');return a&&a.querySelector('[data-attn=backup_none]')?.textContent.includes('Geen back-up ingesteld')&&a.querySelector('h3').textContent.includes('Vraagt aandacht')`),
-    'fresh server: Geen back-up ingesteld is in the attention list', await A.ev(`return document.querySelector('#admAttention')?.textContent.replace(/\\s+/g,' ')`));
-  for (const w of [1440,390]) {
-    await A.size(w, w===390?844:900);
-    await sleep(150);
-    check(await A.ev(`const r=document.querySelector('#admAttention h3').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight`),'the attention answer is above the fold at '+w);
-  }
-  await A.size(1366,844);
+    return s&&first===s&&[...s.querySelectorAll('[data-journey]')].map(j=>j.dataset.journey).join()==='liedjes,akkoorden,meldingen,email,opnames,publiek,partijen'&&s.querySelector('details').open`),'Beheer opens with Server inrichten: seven journeys, open while something is missing');
   const songs = await A.until(journey('liedjes'));
   check(songs.state==='aan' && songs.text.includes('Spotify') && songs.text.includes('Geplakte YouTube-links werken zonder sleutel') && !/nodig: /.test(songs.text),
     'fresh server: song lookup is on with the keyless sources; Spotify, YouTube search and the local index are extras', songs);
@@ -301,19 +287,6 @@ try {
   await P.ev(`document.querySelector('[data-q=status]').click()`);
   check(await P.until(`return document.getElementById('aqState')?.dataset.state==='open'`), 'Band aanvragen: status "Wacht op de beheerder"');
   await A.send('Page.bringToFront');
-  // The server calls its admins (B2): the waiting request is a notice in the bell (and so push and
-  // e-mail, kind beheer), which opens the request rows themselves.
-  const opsNote = async () => ((await call(A, 'GET', '/api/notices')).j ?? []).find(n => n.kind === 'scene-server' && n.what === 'requests' && !n.read);
-  let note = null;
-  for (let i = 0; i < 40 && !note; i++) { note = await opsNote(); if (!note) await sleep(250) }
-  check(note?.alert?.kind === 'beheer' && note.alert.path === '/beheer?tab=mensen&view=aanvragen&category=open' && note.alert.body === '1 bandaanvraag wacht op je besluit' && !/Instagram|lotte|De Nieuwe/i.test(JSON.stringify(note.alert)),
-    'admin: the band request reaches the bell as an operator notice, without the requester\'s details', note);
-  await A.go('/liedjes');
-  await A.until(`return !document.getElementById('noticeBtn')?.hidden`);
-  await A.click('#noticeBtn');
-  await A.until(`return [...document.querySelectorAll('#insp .ntl [data-n]')].some(b=>b.textContent.includes('bandaanvraag wacht'))`);
-  await A.ev(`[...document.querySelectorAll('#insp .ntl [data-n]')].find(b=>b.textContent.includes('bandaanvraag wacht')).click()`);
-  check(await A.until(`return location.search.includes('view=aanvragen')&&!!document.querySelector('#admReqs [data-req]')`, 10000), 'admin: the notice opens the request rows under Mensen', await A.ev(path));
   await A.go('/beheer');
   await A.until(`return !!document.querySelector('.admattention [href*="aanvragen"]')`);
   await A.click('.admattention [href*="aanvragen"]');
@@ -386,88 +359,6 @@ try {
   check(alerts?.[0]?.kind === 'admin_granted', 'Beheerders: Bas gets a notice', alerts);
   const log = (await call(A, 'GET', '/api/admin/log')).j ?? [];
   check(log.some(e => e.action === 'admin_grant' && e.actor === 'CLI') && log.some(e => e.action === 'admin_grant' && e.actor === 'Anna') && log.some(e => e.action === 'request_approve'), 'audit log: CLI grant, Anna\'s grant, the approval', log.slice(0, 6));
-
-  // ---- K54: the last resort, a return code from the admin (Beheer → Mensen → Terugzetcode…) ----
-  {
-    // Ruud joins Wolven and sets a password. Later his phone is in someone else's hands.
-    const R = await page();
-    const inv = (await call(A, 'POST', '/api/invites', {})).j;
-    await R.go(inv.path);
-    await R.until(`return !!document.querySelector('#inbA .pri')`, 15000);
-    await R.type('#inbName', 'Ruud'); await R.age16(); await R.click('#inbA .pri');
-    for (let i = 0; i < 40 && (await call(R, 'GET', '/api/me')).status !== 200; i++) {
-      const rq = (await call(A, 'GET', '/api/requests')).j;
-      const x = Array.isArray(rq) && rq.find(r => r.name === 'Ruud');
-      if (x) await call(A, 'POST', `/api/requests/${x.id}`, { approve: true });
-      await sleep(400);
-    }
-    await R.until(`return document.body.dataset.ready==='1'`, 15000);
-    await R.ev(`document.getElementById('secondWay')?.close()`);
-    check((await call(R, 'PUT', '/api/account/password', { username: 'ruud', password: 'ruud zijn wachtwoord' })).status === 200, 'setup: Ruud has a password');
-    const ruud = (await call(R, 'GET', '/api/me')).j.account;
-    // The admin makes the code: a note first, then the code once.
-    await A.send('Page.bringToFront');
-    await A.size(1440, 920);
-    await A.go('/beheer?tab=mensen&q=Ruud');
-    check(await A.until(`return !!document.querySelector('#admAccts [data-acct="${ruud}"] [data-recover]')`), 'Beheer → Mensen: "Terugzetcode…" on Ruud\'s card');
-    await A.click(`#admAccts [data-acct="${ruud}"] [data-recover]`);
-    check(await A.until(`return document.getElementById('admRecoverDlg')?.open&&document.getElementById('admRecoverGo').disabled`), 'Terugzetcode: the code waits for the note (how the admin checked it is Ruud)');
-    await A.type('#admRecoverNote', 'Belde zelf, herkend aan de stem en de setlijst van zaterdag');
-    await A.click('#admRecoverGo');
-    const code = await A.until(`return document.getElementById('admRecoverCode')?.textContent.trim()`);
-    check(/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code ?? ''), 'Terugzetcode: shown once, 12 symbols', code);
-    check(await A.ev(`return document.getElementById('admRecoverDlg').textContent.includes('maar één keer')`), 'Terugzetcode: "Je ziet hem maar één keer"');
-    await A.ev(`document.querySelector('#admRecoverDlg [type=button]').click()`);
-    check(await A.until(`return document.querySelector('#admRecoveries [data-state=code]')?.textContent.includes('Ruud')`), 'Beheer: the open code is listed (Terugzetcodes)');
-    // On a new phone Ruud types it in Inloggen.
-    const N = await page();
-    await N.size(390, 844);
-    await N.go('/liedjes');
-    await N.until(`return !!document.getElementById('loginCode')`);
-    await N.type('#loginCode', code.toLowerCase());
-    await N.ev(`document.getElementById('loginForm').requestSubmit()`);
-    check(await N.until(`return document.querySelector('#reclaimWait[data-kind=account]')?.textContent.includes('72 uur')`), 'new phone: the admin code starts the 72-hour wait for the whole account');
-    check(await N.ev(`const t=document.getElementById('reclaimWait').textContent;return t.includes('al je bands')&&t.includes('passkey, wachtwoord of herstelcode')&&document.documentElement.scrollWidth<=innerWidth+1`), 'new phone: what comes back and who can stop it, at 390');
-    // The old phone: the notice, and a stop that needs the password (a thief with the unlocked phone cannot).
-    await R.send('Page.bringToFront');
-    await R.go('/liedjes');
-    check(await R.until(`return !!document.querySelector('#secAlerts [data-kind=recover_target] [data-stop-recovery]')`, 9000), 'old phone: the notice with "Dit ben ik niet, stoppen"',
-      await R.ev(`return document.getElementById('secAlerts')?.textContent.slice(0,300)`));
-    check((await call(R, 'PUT', '/api/account/password', { username: 'ruud', password: 'een dief zijn wachtwoord' })).status === 409, 'thief: no new credential while it runs');
-    await R.click('#secAlerts [data-kind=recover_target] [data-stop-recovery]');
-    check(await R.until(`return document.getElementById('reauthDlg')?.open`), 'stop: the unlocked phone alone is not enough, it asks for the password');
-    await R.click('#reauthDlg [data-r=no]');
-    check(sql(`SELECT state FROM account_recoveries ORDER BY id DESC LIMIT 1`) === 'waiting', 'thief: cancelling the check leaves it running');
-    await R.click('#secAlerts [data-kind=recover_target] [data-stop-recovery]');
-    await R.until(`return document.getElementById('reauthDlg')?.open`);
-    await R.type('#reauthDlg [name=pw]', 'ruud zijn wachtwoord');
-    await R.click('#reauthDlg .pri');
-    check(await R.until(`return document.querySelector('.toast,#toast')?.textContent.includes('Gestopt')`, 9000) && sql(`SELECT state || '/' || ended_how FROM account_recoveries ORDER BY id DESC LIMIT 1`) === 'cancelled/old_account', 'stop: with the password it stops, recorded as the account\'s');
-    await N.send('Page.bringToFront'); await N.pull();
-    check(await N.until(`return document.getElementById('loginMsg')?.textContent.includes('gestopt')`, 9000), 'new phone: told it was stopped, no access');
-    // Second time, from the command line; nobody stops it, and after the wait the new phone has the account.
-    const out = cli('recover', '-account', String(ruud), '-note', 'Tweede keer, nu echt kwijt');
-    const code2 = out.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)?.[0];
-    check(!!code2, 'akkoord admin recover: prints a code', out);
-    const N2 = await page();
-    await N2.go('/liedjes');
-    await N2.until(`return !!document.getElementById('loginCode')`);
-    await N2.type('#loginCode', code2);
-    await N2.ev(`document.getElementById('loginForm').requestSubmit()`);
-    await N2.until(`return !!document.querySelector('#reclaimWait[data-kind=account]')`);
-    sql(`UPDATE account_recoveries SET due_at = unixepoch() - 1 WHERE state = 'waiting'`); // the clock skip
-    await N2.pull();
-    const me = await N2.until(`if(document.body?.dataset.ready!=='1'||document.getElementById('reclaimWait'))return null;const r=await fetch('/api/me');return r.ok?await r.json():null`, 15000);
-    check(me?.account === ruud && me.bands.length === 1, 'after the wait: the new phone is in Ruud\'s account, with his band', me);
-    check((await call(R, 'GET', '/api/me')).status === 401, 'after the wait: the old phone is signed out');
-    check(sql(`SELECT count(*) FROM accounts WHERE id = ${ruud} AND password_hash IS NULL`) === '1', 'after the wait: the old password is wiped');
-    check(cli('recover').includes('done'), 'akkoord admin recover: the list shows it done');
-    const log = (await call(A, 'GET', '/api/admin/log')).j ?? [];
-    const acts = log.map(e => e.action);
-    check(['account_recover', 'account_recover_redeemed', 'account_recover_cancelled', 'account_recovered'].every(a => acts.includes(a)), 'audit log: made, redeemed, stopped, restored', acts.slice(0, 12));
-    check(!JSON.stringify(log).includes('setlijst van zaterdag') || log.some(e => e.action === 'account_recover'), 'audit log: the note is with the admin\'s entry only');
-    await R.closeTab(); await N.closeTab(); await N2.closeTab();
-  }
 
   // ---- a band badge: Officieel in the directory and on the band page ----
   await call(P, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'funk' });
@@ -549,7 +440,7 @@ try {
   await A.ev('history.back()');
   check(await A.until(`return location.search.includes('page=2') && document.querySelector('#admBands')?.textContent.includes('Tourband 051')`),'browser back restores page and filters');
   await A.click('#admBands [data-band]');
-  check(await A.until(`return document.getElementById('admBand')?.textContent.includes('Tourband 051') && (document.querySelector('#admStorage [data-band-storage]')?.textContent||'').startsWith('Opslag van deze band')&&!document.querySelector('#admStorage :disabled')`),'band page brings plan, storage (a line, nothing disabled) and members together');
+  check(await A.until(`return document.getElementById('admBand')?.textContent.includes('Tourband 051') && !!document.querySelector('#admStorage [name=policy]')`),'band page brings plan, storage and members together');
   const current=await A.ev(`return +admBand.dataset.band`);
   await A.type('#admExceptions [name=parts]','request');
   await A.type('#admExceptions [name=video]','off');
@@ -600,12 +491,11 @@ try {
       if(!path.endsWith('/admin'))return r;
       const j=await r.clone().json();
       return Response.json({...j,open_requests:2,open_reports:3,open_problems:4,held_invites:5,
-        attention:{failed_jobs:6,offline_machines:[{id:'m1',name:'NAS van Yusuf',since:1},{id:'m2',name:'Gpu-doos'}],stale_backup:true,no_backup:false,disks:['db','recordings','media']}});
+        attention:{failed_jobs:6,offline_workers:['parts','storage'],stale_backup:true,disks:['db','recordings','media']}});
     }`});
   await A.go('/beheer');
   const expected=['view=aanvragen','view=uitnodigingen','view=meldingen','view=problemen','jobs=failed','focus=admMachSummary','focus=admBackup','focus=admDisk-db','focus=admDisk-recordings','focus=admDisk-media'];
   check(await A.until(`const links=[...document.querySelectorAll('.admattention a')];return ${JSON.stringify(expected)}.every(s=>links.some(a=>a.href.includes(s)))`),'every attention link targets its specific queue, the machines summary, a disk or the backup');
-  check(await A.ev(`const t=[...document.querySelectorAll('.admattention [data-attn=machine]')].map(a=>a.textContent.trim());return t.length===2&&t[0].includes('NAS van Yusuf is offline')&&t[1].includes('Gpu-doos is offline')`),'each offline machine is one attention point with its name');
   check(await A.until(`const l=document.querySelector('#admSummary [data-machines-line]');return l?.textContent.includes('Alles draait op deze server.')&&l.querySelector('a[href*="tab=machines"][href*="admMachSummary"]')`),
     'Overzicht: the machines summary line, linking to Machines', await A.ev(`return document.querySelector('#admSummary')?.textContent`));
   check(await A.until(`const on=(j,label)=>document.querySelector('#admSetup [data-journey='+j+'] [data-item="'+label+'"]')?.dataset.on==='true';

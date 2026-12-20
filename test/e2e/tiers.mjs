@@ -194,11 +194,11 @@ try {
     await V.go(gigUrl);
     const v = await V.until(sheet, 15000);
     check(v && !v.moves && !v.edit && !v.del && !v.inval && !v.vis && v.session, `gig sheet ${w}: on the band's gig an invaller sees no Schrappen, Terug naar optie, Bewerken, Verwijderen, Zichtbaarheid or Invaller zoeken`, v);
-    check(v && v.learn.includes('Leren voor dit optreden · 1 te gaan') && v.href === `/oefenen?voor=setlist:${sl.id}`, `gig sheet ${w}: Leren voor dit optreden · 1 te gaan, to Mijn leerlijst`, v);
+    check(v && v.learn.includes('Leren voor dit optreden · 1 te gaan') && v.href === '/oefenen', `gig sheet ${w}: Leren voor dit optreden · 1 te gaan, to Mijn leerlijst`, v);
     check(v && v.first && v.soundcheck, `gig sheet ${w}: times, address, setlist and leerlijst before the actions`, v);
   }
   await V.click(`.plev[data-ev="${gig.id}"] a.pllearn`);
-  check(await V.until(`${path}==='/oefenen'&&document.getElementById('prLearnLeft')?.textContent==='0 van 1 afgevinkt'&&!!document.querySelector('#prLearnG li[data-learn]')`, 10000), 'gig sheet: the link opens the band\'s songs in her one list on Oefenen');
+  check(await V.until(`${path}==='/oefenen'&&document.getElementById('prLearn')?.textContent.includes('Mijn leerlijst · 1 te gaan')`, 10000), 'gig sheet: the link opens Mijn leerlijst on Oefenen');
   check((await call(V, 'PUT', `/api/planner/events/${gig.id}/state`, { state: 'geschrapt', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Schrappen to an invaller');
   check((await call(V, 'DELETE', `/api/planner/events/${gig.id}`)).status === 403, 'gig sheet: the server refuses Verwijderen to an invaller');
   check((await call(V, 'PUT', `/api/scene/events/${gig.id}`, { visibility: 'aanhang', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Zichtbaarheid to an invaller');
@@ -220,45 +220,6 @@ try {
   await A.go(gigUrl);
   const a = await A.until(`const c=document.querySelector('.plev[data-ev="${gig.id}"]');return c&&{moves:!!c.querySelector('.plmoves [data-to=geschrapt]'),edit:!!c.querySelector('[data-a=edit]'),del:!!c.querySelector('[data-a=del]'),learn:!!c.querySelector('a.pllearn')}`, 15000);
   check(a && a.moves && a.edit && a.del && !a.learn, 'gig sheet: the lid keeps Schrappen, Bewerken and Verwijderen (no leerlijst of her own)', a);
-
-  // ---- the invaller rule as one list (tierrules.go, band leader 20 Dec 2026) ----
-  // Vera books the shared rehearsal room for her own rehearsal; the band name,
-  // the band's calendar link and the room's rent and shares stay with the lids.
-  const me = (await call(V, 'GET', '/api/me')).j;
-  check(JSON.stringify(me.may) === '["muziek","oefenruimte"]', 'rule: /api/me tells the invaller muziek and oefenruimte', me.may);
-  const room = (await call(A, 'POST', '/api/rooms', { name: 'De Kelder', rent: 30000 })).j;
-  const roomUrl = `/band/pot?dag=${own.day}&start=19:30&event=${own.id}#potRooms`;
-  for (const [w, h] of [[1440, 900], [390, 844]]) {
-    await V.size(w, h);
-    await V.go(`/planner/${own.day.slice(0, 7)}?event=${own.id}`);
-    await V.until(`return !!document.querySelector('.plev[data-ev="${own.id}"]')`, 15000);
-    if (w === 1440) {
-      check(await V.until(`return document.querySelector('.plev[data-ev="${own.id}"] a.plroom')?.offsetWidth>0`), '1440: Oefenruimte boeken on the invaller\'s rehearsal');
-      await V.click(`.plev[data-ev="${own.id}"] a.plroom`);
-    } else {
-      await V.until(`return document.querySelector('#inspB .plkom [data-a=manage]')?.offsetWidth>0`, 10000);
-      await V.click('#inspB .plkom [data-a=manage]');
-      const items = await V.until(`const m=document.querySelector('.pop.ctx.sheet');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())`);
-      check(items && items.some(x => x.includes('Oefenruimte boeken')), '390: Oefenruimte boeken in the ⋯ sheet of the rehearsal', items);
-      await V.ev(`[...document.querySelectorAll('.pop.ctx.sheet [role=menuitem]')].find(x=>x.textContent.includes('Oefenruimte boeken')).click()`);
-    }
-    const f = await V.until(`const r=document.querySelector('#potRooms [data-room="${room.id}"]');const b=r?.querySelector('form.roomBook');return b&&b.querySelector('[name=day]').value?{day:b.querySelector('[name=day]').value,shares:!!r.querySelector('.roomShares'),rent:!!r.querySelector('.roomRent'),code:!!r.querySelector('[data-r=code]'),add:!!document.getElementById('roomNew'),money:/30[.,]00|300/.test(r.textContent),wide:document.documentElement.scrollWidth<=innerWidth+1}:null`, 15000);
-    check(f && f.day === own.day && !f.shares && !f.rent && !f.code && !f.add && !f.money && f.wide, `${w}: the room opens on her day with Inplannen; no rent, shares, code or Ruimte toevoegen`, f);
-    if (w === 1440) {
-      await V.ev(`const b=document.querySelector('#potRooms form.roomBook');b.querySelector('[name=start]').value='19:30';b.querySelector('[name=until]').value='22:00';b.querySelector('[name=note]').value='Oefenen voor zaterdag';b.requestSubmit()`);
-      check(await V.until(`return [...document.querySelectorAll('#potRooms .potbook li')].some(li=>li.textContent.includes('19:30')&&li.querySelector('[data-r=unbook]'))`, 10000), '1440: Inplannen: her slot in the room\'s agenda, hers to remove');
-    }
-  }
-  const rv = (await call(V, 'GET', `/api/rooms/${room.id}?from=${own.day}&to=${own.day}`)).j;
-  check(rv.rent === 0 && rv.bands.every(b => b.share === 0) && rv.bookings.length === 1, 'rule: the server sends the invaller no rent or shares; the booking is there', rv);
-  check((await call(A, 'GET', `/api/rooms/${room.id}`)).j.rent === 30000, 'rule: the lid still sees the rent');
-  for (const [m, u, b, what] of [['PATCH', '/api/band', { name: 'Overgenomen' }, 'the band name'], ['POST', '/api/planner/feed', null, 'the band calendar link'], ['PUT', `/api/rooms/${room.id}`, { name: 'X', rent: 1 }, 'the rent'], ['POST', '/api/rooms', { name: 'Eigen hok' }, 'a new room']])
-    check((await call(V, m, u, b)).status === 403, `rule: the server refuses ${what} to an invaller`);
-  await V.size(1440, 900);
-  await V.go('/band/instellingen');
-  check(await V.until(`return !!document.querySelector('[data-row=bandnaam]')&&!document.querySelector('[data-unfold=bandnaam]')&&!document.getElementById('bNameIn')`, 10000), 'rule: Bandinstellingen shows the band name without an editor');
-  await V.go(`/planner/${own.day.slice(0, 7)}`);
-  check(await V.until(`const b=document.querySelector('[data-a=feed]');return !!b&&b.hidden`, 10000), 'rule: no Link voor deze band in the planner');
 
   // ---- invite a lid, rejected by the second lid ----
   await invite(A, A, W, 'lid', 'Wim').catch(() => {});

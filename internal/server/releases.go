@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/image/draw"
 
+	"github.com/stronk-dev/akkoord/internal/scat"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -175,7 +176,7 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 			v.Download = "/api/releases/" + id + "/download"
 		}
 	}
-	if tierMay(c.tier, ruleBeheer) {
+	if c.tier == store.TierLid {
 		v.Mine, v.Recording, v.Chosen, v.OwnWork, v.AllowDown, v.Replies, v.State, v.Hidden, v.Gone =
 			true, x.Recording, x.Audience, c.own, x.Download, x.Replies, x.State, x.ModHidden, !c.recOK
 		if c.recOK {
@@ -297,7 +298,7 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 		return "own_work", nil
 	case !own && x.Audience != store.AudAanhang && !s.st.ReleaseCoversOn(ctx):
 		return "covers", nil
-	case s.quotesAnySong(ctx, m.Workspace.ID, x.Note):
+	case s.quotesSong(ctx, m.Workspace.ID, rec, x.Note):
 		return "lyrics", nil
 	}
 	if req.OwnWork != nil {
@@ -309,6 +310,19 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 }
 
 var errBadAudience = errors.New("bad choice")
+
+// quotesSong: does text quote a line (≥ 4 words) of a song the take links?
+func (s *server) quotesSong(ctx context.Context, ws int64, rec store.Recording, text string) bool {
+	if strings.TrimSpace(text) == "" {
+		return false
+	}
+	for _, id := range store.ReleaseSongIDs(rec) {
+		if d, err := s.st.Song(ctx, ws, id); err == nil && scat.QuotesLyrics(text, d.Body, 4) {
+			return true
+		}
+	}
+	return false
+}
 
 func (s *server) bandReleases(w http.ResponseWriter, r *http.Request) {
 	ctx, m := r.Context(), member(r)
@@ -366,7 +380,7 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "a post is at most 2000 characters")
 			return
 		}
-		if s.quotesAnySong(ctx, m.Workspace.ID, body) {
+		if s.quotesSong(ctx, m.Workspace.ID, rec, body) {
 			refuseRelease(w, "lyrics")
 			return
 		}
@@ -712,12 +726,12 @@ func (s *server) bandChannel(w http.ResponseWriter, r *http.Request) {
 	// may_post: a lid of this band, signed in as that band (Kanaal's composer).
 	// public_page: the band's public page slug, for the composer's
 	// "Iedereen, ook zonder account" ("" while off; only to the band's lids).
-	mayPost := tierMay(tier, ruleBeheer) && m.Workspace.ID == id
+	mayPost := tier == store.TierLid && m.Workspace.ID == id
 	pub := ""
 	if mayPost {
 		pub = s.publicSlug(ctx, id)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"band": id, "name": b.Name, "releases": out, "posts": posts, "lid": tierMay(tier, ruleBeheer),
+	writeJSON(w, http.StatusOK, map[string]any{"band": id, "name": b.Name, "releases": out, "posts": posts, "lid": tier == store.TierLid,
 		"followed": follows[id], "own": store.Full(tier), "may_post": mayPost, "public_page": pub})
 }
 

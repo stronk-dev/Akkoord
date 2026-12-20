@@ -20,7 +20,7 @@ import (
 // Notice is one entry of the notice list.
 type Notice struct {
 	ID         int64    `json:"id"`
-	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag
+	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst
 	At         int64    `json:"at"`
 	Read       bool     `json:"read"`
 	By         string   `json:"by,omitempty"`
@@ -67,11 +67,11 @@ type Notice struct {
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
-	// A muted conversation, or a band whose talk the member muted, makes no
-	// notice, but a mention or a reply only when also quiet (announce.go);
-	// an announcement comes through all the same.
-	if id := refs["conversation_id"]; id != 0 && kind != "mededeling" && s.talkMuted(ctx, member, id, kind) {
-		return
+	if id := refs["conversation_id"]; id != 0 {
+		var muted bool
+		if err := s.DB.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM conversation_reads WHERE conversation_id=? AND member_id=? AND muted=1)", id, member).Scan(&muted); err != nil || muted {
+			return
+		}
 	}
 	cols, ph, args := []string{"member_id", "kind", "by_member", "created_at"}, []string{"?", "?", "?", "?"}, []any{member, kind, nullable(by), nowMS()}
 	for _, k := range []string{"conversation_id", "message_id", "connection_id", "space_id", "batch_id", "recording_id"} {
@@ -153,10 +153,6 @@ func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message
 	if c.Scope == ScopeDirect {
 		return s.notifyDirect(ctx, m, c, msg)
 	}
-	if msg.Announce {
-		// One notice for everyone, instead of mentions and a reply.
-		return Told{Members: s.notifyAnnounce(ctx, m, c, msg, people)}
-	}
 	refs := map[string]int64{"conversation_id": c.ID, "message_id": msg.ID}
 	if c.Space != 0 {
 		refs["space_id"] = c.Space
@@ -183,8 +179,9 @@ func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message
 			}
 		}
 	}
-	// A Gesprek (one-on-one) notifies on every message (notifyDirect); a
-	// private channel of the band notifies like any other, by mention or reply.
+	// No dm notices (band leader, 16 Dec 2026): a private
+	// conversation notifies like any other, by mention or reply. The 'dm' kind
+	// stays valid in the table for notices made before.
 	// A comment on a recording reaches its followers: the uploader, whoever
 	// wrote in its conversation before, and whoever made it their favourite
 	// take; only those who can read the conversation (people).
@@ -218,72 +215,29 @@ func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message
 	return Told{Members: out}
 }
 
-// notifyDirect: every message in a Gesprek reaches the other person's bell
-// (band leader, 20 Dec 2026: a private message between two people always
-// notifies; push and e-mail follow the person's own settings). Not when they
-// blocked the writer (then they no longer have it) or muted the Gesprek.
+// notifyDirect: a message in a Gesprek reaches the other person's bell
+// when it mentions them or answers their message (not when they blocked
+// the writer: then they no longer have it).
 func (s *Store) notifyDirect(ctx context.Context, m Member, c Conv, msg Message) Told {
 	me := s.accountOf(ctx, m)
 	other := c.DirectOther(me)
 	if other == 0 || s.BlockedBy(ctx, other, me) {
 		return Told{}
 	}
-	if !s.addDirectNotice(ctx, other, c.ID, msg.ID) {
+	kind := ""
+	if Mentions(msg.Body, []Person{{ID: other, Name: s.directName(ctx, c.ID, other)}}) != nil {
+		kind = "mention"
+	} else if msg.Parent != 0 {
+		var author sql.NullInt64
+		s.DB.QueryRowContext(ctx, `SELECT author_account FROM messages WHERE id = ?`, msg.Parent).Scan(&author)
+		if author.Int64 == other {
+			kind = "reply"
+		}
+	}
+	if kind == "" || !s.addAccountNotice(ctx, other, kind, c.ID, msg.ID) {
 		return Told{}
 	}
 	return Told{Accounts: []int64{other}}
-}
-
-// dmBurst: messages in a Gesprek closer together than this are one burst,
-// told by one notice (one push, one e-mail line).
-const dmBurst = 10 * 60 * 1000 // ms
-
-// addDirectNotice: the 'dm' notice of a Gesprek for acct, at most one in the
-// bell per Gesprek while it is unread. A message within dmBurst of the
-// previous one folds into the unread notice (its id stays, so push and
-// e-mail, which go by id, do not tell it again; it points at the newest
-// message and counts them). After a pause the unread notice is replaced by
-// a new one with the running count, so a message hours later is told again.
-// Reading the Gesprek reads the notice (SeenConv), and the next message
-// starts a new one.
-func (s *Store) addDirectNotice(ctx context.Context, acct, conv, msg int64) bool {
-	if acct == 0 {
-		return false
-	}
-	var muted bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM account_reads WHERE conversation_id = ? AND account_id = ? AND muted = 1)`, conv, acct).Scan(&muted); err != nil || muted {
-		return false
-	}
-	now := nowMS()
-	var id, at int64
-	var count int
-	s.DB.QueryRowContext(ctx, `SELECT id, created_at, count FROM scene_notices WHERE account_id = ? AND conversation_id = ? AND kind = 'dm' AND read_at IS NULL ORDER BY id DESC LIMIT 1`,
-		acct, conv).Scan(&id, &at, &count)
-	if count < 1 {
-		count = 1
-	}
-	if id != 0 && now-at < dmBurst {
-		if _, err := s.DB.ExecContext(ctx, `UPDATE scene_notices SET message_id = ?, count = ?, created_at = ? WHERE id = ?`, nullable(msg), count+1, now, id); err != nil {
-			return false
-		}
-		s.noticed(acct, 0, 0)
-		return true
-	}
-	next := 1
-	if id != 0 {
-		next = count + 1
-	}
-	// Insert before removing the old one: a new id above every one before
-	// (SQLite reuses the highest id once deleted), so push and e-mail see it.
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, conversation_id, message_id, count, created_at) VALUES (?, 'dm', ?, ?, ?, ?)`,
-		acct, conv, nullable(msg), next, now); err != nil {
-		return false
-	}
-	if id != 0 {
-		s.DB.ExecContext(ctx, `DELETE FROM scene_notices WHERE id = ?`, id)
-	}
-	s.noticed(acct, 0, 0)
-	return true
 }
 
 // Notices lists m's newest notices (at most 60), dropping any whose
@@ -376,9 +330,6 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		}
 		if n.Kind == "plein" && !s.pleinNotice(ctx, m, tier, &n) {
 			continue
-		}
-		if n.Kind == "aanvraag" && !s.currentJoinNotice(ctx, m, tier, &n) {
-			continue // decided, withdrawn, or no longer a lid (invites.go)
 		}
 		if n.Kind == "approval" {
 			q, err := s.tierRequest(ctx, m.Workspace.ID, n.Request)

@@ -57,8 +57,6 @@ type ovAccount struct {
 	// Mail: "" when the server sends no mail, else none | unconfirmed | confirmed.
 	Mail    string `json:"mail,omitempty"`
 	Devices int    `json:"devices"`
-	// SecondWay: a way in that still works when this device is lost (store.SecondWay).
-	SecondWay bool `json:"second_way"`
 	// Missing: what the account still lacks (the same rows Vandaag lists).
 	Missing int `json:"missing"`
 }
@@ -69,8 +67,7 @@ type ovOut struct {
 	Card      *ovCard    `json:"card,omitempty"`
 	Account   ovAccount  `json:"account"`
 	TodoCount int        `json:"todo_count"`
-	// Own: recordings and media you keep without a band (ownrec.go), when any,
-	// and always for someone in no band they play in (where to add one).
+	// Own: recordings and media you keep without a band (ownrec.go), when any.
 	Own *store.OwnSummary `json:"own,omitempty"`
 }
 
@@ -151,8 +148,7 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 	if n, p, err := s.st.AccountStorage(ctx, me.Account); err == nil && n > 0 {
 		out.Storage = &ovStorage{n, p}
 	}
-	// Without a band you play in, the place is always there (empty too): yours, and where to add one.
-	if o, err := s.st.OwnTotals(ctx, me.Account); err == nil && (o.Recordings+o.Media > 0 || len(full) == 0) {
+	if o, err := s.st.OwnTotals(ctx, me.Account); err == nil && o.Recordings+o.Media > 0 {
 		out.Own = &o
 	}
 
@@ -180,8 +176,7 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 
 	// ---- the account: recovery, a second way in, the e-mail address, devices ----
 	if a, err := s.st.Account(ctx, me.Account, sessionToken(r)); err == nil {
-		out.Account = ovAccount{Recovery: a.Recovery, Password: a.Password > 0, Passkeys: len(a.Passkeys), Devices: len(a.Devices),
-			SecondWay: s.st.SecondWay(ctx, me.Account, sessionToken(r), s.mail.use(ctx, "recovery")).OK}
+		out.Account = ovAccount{Recovery: a.Recovery, Password: a.Password > 0, Passkeys: len(a.Passkeys), Devices: len(a.Devices)}
 	}
 	var mail struct {
 		Available bool   `json:"available"`
@@ -202,7 +197,7 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 	if !a.Recovery {
 		a.Missing++
 	}
-	if !a.SecondWay {
+	if !a.Password && a.Passkeys == 0 {
 		a.Missing++
 	}
 	if a.Mail == "unconfirmed" {

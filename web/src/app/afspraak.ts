@@ -1,4 +1,4 @@
-// The afspraak page (K47 step 1, UX §4ar): one page per rehearsal or gig,
+// The afspraak page (K47 step 1, UX §4am): one page per rehearsal or gig,
 // `/afspraak/{id}` (under its band, /b/<slug>/afspraak/{id}), in three
 // phases: Vóór, De dag, Erna. It shows what exists today and reads only the
 // existing endpoints: the day sheet's Kom je? and who comes (planner.ts
@@ -7,7 +7,7 @@
 // only under Opnames), the takes of the evening, Afronden and the thread.
 // Management (status, Herinner, Bewerken) stays in the Planner's day sheet.
 
-import { $, esc, api, app, owner, full, may, nav, type CtxItem } from './core.ts';
+import { $, esc, api, app, owner, full, tier, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { appointment, sessionHref, mountChecklist, type Appointment } from './sessionpage.ts';
 import { mountKom, refreshKom } from './planner.ts';
@@ -154,7 +154,7 @@ function draw() {
 }
 
 async function drawSet(el: HTMLElement, e: Ev) {
-  const lid = may('beheer');
+  const lid = tier() === 'lid';
   if (!e.setlist) {
     el.innerHTML = `<h3>${icon('list')} Setlijst</h3><p class="small">Nog geen setlijst gekoppeld.${lid ? ` Koppel er een via <a href="${eventPath(e.day, e.id)}">In de Planner</a> → Bewerken.` : ''}</p>`;
     return;

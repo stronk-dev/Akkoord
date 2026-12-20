@@ -22,7 +22,7 @@ export interface Overzicht {
   storage?: { bytes: number; private: number };
   own?: { recordings: number; media: number; bytes: number };
   card?: { on: boolean; instruments: string[]; region?: string; invallerlijst?: boolean };
-  account: { recovery: boolean; password: boolean; passkeys: number; mail?: '' | 'none' | 'unconfirmed' | 'confirmed'; devices: number; missing: number; second_way?: boolean };
+  account: { recovery: boolean; password: boolean; passkeys: number; mail?: '' | 'none' | 'unconfirmed' | 'confirmed'; devices: number; missing: number };
   todo_count: number;
 }
 
@@ -82,7 +82,7 @@ function moneyTile(m: NonNullable<Overzicht['money']>): Tile {
 }
 
 /** Where the account's first missing thing is set (the tile, and the phone's Instellingen row). */
-export const accountHref = (a: Overzicht['account']) => !a.recovery ? '/ik/instellingen#personal' : !a.second_way ? '/ik/account?tweede=1' : a.mail === 'unconfirmed' ? '/ik/instellingen#aMail' : '/ik/instellingen#account';
+export const accountHref = (a: Overzicht['account']) => !a.recovery ? '/ik/instellingen#personal' : !a.password && !a.passkeys ? '/ik/instellingen#signinH' : a.mail === 'unconfirmed' ? '/ik/instellingen#aMail' : '/ik/instellingen#account';
 
 function accountTile(a: Overzicht['account']): Tile {
   const tick = (ok: boolean, label: string) => `<span class="ovchk${ok ? ' ok' : ''}">${icon(ok ? 'check' : 'warn')} ${esc(label)}</span>`;
@@ -92,7 +92,7 @@ function accountTile(a: Overzicht['account']): Tile {
     id: 'ovAccount', title: t('ov.account'), wide: true, href,
     value: a.missing ? tn('ov.accMissing', a.missing) : t('ov.accOk'),
     lines: [[tn('ov.devices', a.devices), t('ov.push', { v: notifySummary().toLowerCase() })].join(' · ')],
-    extra: `<p class="ovchks">${tick(a.recovery, t('ov.recovery'))}${tick(!!a.second_way, signin)}${a.mail ? tick(a.mail === 'confirmed', t(a.mail === 'none' ? 'ov.mailNone' : 'ov.mail')) : ''}</p>`,
+    extra: `<p class="ovchks">${tick(a.recovery, t('ov.recovery'))}${tick(a.password || a.passkeys > 0, signin)}${a.mail ? tick(a.mail === 'confirmed', t(a.mail === 'none' ? 'ov.mailNone' : 'ov.mail')) : ''}</p>`,
   };
 }
 
@@ -103,7 +103,7 @@ export function ikSums(o: Overzicht): { wiebetaaldwat?: string; muzikantkaart?: 
   return {
     wiebetaaldwat: m ? (m.total > 0 ? '+ ' + euro(m.total) : m.total < 0 ? '− ' + euro(-m.total) : t('ov.even')) + (m.check ? ' · ' + tn('ov.check', m.check) : '') : undefined,
     muzikantkaart: o.card ? [t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), o.card.instruments.join(', ')].filter(Boolean).join(' · ') : undefined,
-    opnames: o.own ? (o.own.recordings + o.own.media ? `${bytes(o.own.bytes)} · ${t('ov.ownWhat')}` : t('ov.ownEmpty')) : undefined,
+    opnames: o.own ? `${bytes(o.own.bytes)} · ${t('ov.ownWhat')}` : undefined,
     instellingen: `${t('ov.account')}: ${acc.charAt(0).toLowerCase()}${acc.slice(1)}`,
   };
 }
@@ -116,8 +116,7 @@ export function tilesOf(o: Overzicht): Tile[] {
     lines: [t('ov.storageWhat'), o.storage.private ? t('ov.storagePrivate', { size: bytes(o.storage.private) }) : ''].filter(Boolean),
   });
   // Recordings and media of no band (ownership step 5): yours alone, /ik/opnames.
-  // In no band it is there empty too (the server sends it then): where to add one.
-  if (o.own) out.push({ id: 'ovOwn', title: t('ov.own'), value: o.own.recordings + o.own.media ? bytes(o.own.bytes) : t('ov.ownEmpty'), href: '/ik/opnames', lines: [t('ov.ownWhat')] });
+  if (o.own) out.push({ id: 'ovOwn', title: t('ov.own'), value: bytes(o.own.bytes), href: '/ik/opnames', lines: [t('ov.ownWhat')] });
   if (o.card) out.push({
     id: 'ovCard', title: t('ik.tabCard'), value: t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), href: '/ik/muzikantkaart',
     lines: [[o.card.instruments.join(', '), o.card.region ?? ''].filter(Boolean).join(' · '), o.card.invallerlijst ? t('ov.cardInvaller') : ''].filter(Boolean),
