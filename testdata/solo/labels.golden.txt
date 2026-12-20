@@ -1,0 +1,31 @@
+== Couplet (solonoten verborgen): hides 12 of 18 tab lines
+pair  | Em              C / Het water is zo stil vannacht
+label | Solo:
+blank | 
+pair  | Em              C / en wij zingen zacht
+label | Riff
+tab   | e|-----------------|
+tab   | B|-----------------|
+tab   | G|-----------------|
+tab   | D|-----------------|
+tab   | A|-2-2-0-----------|
+tab   | E|-------3-2-0-----|
+== Tussenspel (solonoten verborgen): hides 6 of 12 tab lines
+lyric | (Gitaarsolo)
+chords| | Em | C |
+note  | Riff
+tab   | e|-----------------|
+tab   | B|-----------------|
+tab   | G|-----------------|
+tab   | D|-----------------|
+tab   | A|-2-2-0-----------|
+tab   | E|-------3-2-0-----|
+== Outro (solonoten verborgen): hides 6 of 12 tab lines
+note  | solo
+lyric | Ik zing solo vannacht
+tab   | e|-0---------------|
+tab   | B|-----------------|
+tab   | G|-----------------|
+tab   | D|-----------------|
+tab   | A|-----------------|
+tab   | E|-----------------|

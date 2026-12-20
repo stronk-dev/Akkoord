@@ -819,6 +819,7 @@ web/src/song/staff.ts             layout tabedit
 web/src/song/tabgrid.ts           tabedit
 web/src/song/render.ts            layout
 web/src/song/sheetlayout.ts       layout
+web/src/song/solo.ts              layout
 web/src/song/paper.ts             layout
 web/src/app/sheetdrag.ts          layout
 
