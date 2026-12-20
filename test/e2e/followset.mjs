@@ -439,7 +439,8 @@ try {
     await a.size(1440,900);await b.size(390,844);await t.size(1180,820);
     await a.go('/liedjes/'+mid.id);await a.until("return src.value.includes('Bel maar')");
     await action(a,'Sessie starten');
-    for(const p of [b,t]){await p.go('/liedjes');check(await status(p,'Lars leidt'),'invited to the chunk session');await action(p,'Volgen')}
+    check(await status(a,'Jij leidt'),'the laptop leads the chunk session',await a.ev("return [samen.textContent,location.pathname]"));
+    for(const p of [b,t]){await p.go('/liedjes');check(await status(p,'Lars leidt'),'invited to the chunk session',await p.ev("return [samen.textContent,samenGroup.textContent,location.pathname]"));await action(p,'Volgen')}
     await a.click('#sStage');
     const devices=[[a,'laptop'],[b,'phone'],[t,'tablet']];
     for(const [p,n] of devices)check(await p.until("return !stage.hidden&&!!stage.querySelector('.ak-chunk')&&stageP.textContent.startsWith('Stuk 1/')"),'Podium shows chunks on the '+n);

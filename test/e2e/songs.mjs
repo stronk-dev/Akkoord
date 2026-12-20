@@ -622,8 +622,17 @@ try {
   check(await A.until(`return !document.getElementById('stage').hidden && [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent).join(' ')==='D A'`), 'setlist: plays transposed on stage',
     await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)`));
   check((await A.text('#stageQ')).startsWith('1/2'), 'setlist: stage shows position in the set');
+  // Bladeren once for the whole set: it pauses on the break and carries on in the next song by itself (no tap per song).
+  await A.click('#stagePlay');
+  check(await A.until(`return !document.getElementById('stageBar').hidden`), 'setlist: Bladeren runs');
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`); await sleep(200);
   check(await A.until(`return !!document.querySelector('#stage .ak-pause')`), 'setlist: next goes to the break');
+  check(await A.ev(`return document.getElementById('stagePlay').getAttribute('aria-pressed')==='true'&&document.getElementById('stageBar').hidden`), 'setlist: Bladeren stays chosen over the break');
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}))`);
+  check(await A.until(`return !document.querySelector('#stage .ak-pause')&&!document.getElementById('stageBar').hidden`), 'setlist: Bladeren carries on in the song without a tap');
+  await A.click('#stagePlay');
+  check(await A.until(`return document.getElementById('stageBar').hidden&&document.getElementById('stagePlay').getAttribute('aria-pressed')==='false'`), 'setlist: Stop bladeren switches it off for the set');
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`); await sleep(200);
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
   check((await srcVal(A)).includes('C      G') || true, 'setlist never changes the song');
   await B.go('/setlijsten');
