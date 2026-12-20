@@ -67,11 +67,23 @@ func TestTopics(t *testing.T) {
 	if err := st.DB.QueryRow("SELECT parent_id FROM messages WHERE id=?", third).Scan(&parent); err != nil || parent != second {
 		t.Fatal(parent, err)
 	}
+	// The question and its quote must both respect a personal block.
+	member := meIn(t, b, "").ID
+	checkQuestion := func(visible bool) {
+		t.Helper()
+		code, body := raw(t, a, "/api/convs/"+itoa(id))
+		if code != 200 || !strings.Contains(body, "Antwoord") || strings.Contains(body, "Vraag") != visible {
+			t.Fatalf("question visible=%v, status %d: %s", visible, code, body)
+		}
+	}
+	checkQuestion(true)
+	want(t, a.do("POST", "/api/person-blocks", map[string]int64{"member": member}, nil), 201)
+	checkQuestion(false)
+	want(t, a.do("DELETE", "/api/person-blocks/"+itoa(member), nil, nil), 204)
+	checkQuestion(true)
 	// A moderator hiding the question also removes its text from the inline quote.
 	want(t, a.do("POST", "/api/pleinen/"+itoa(p.ID)+"/messages/"+itoa(first)+"/hide", map[string]string{"reason": "Dubbel"}, nil), 204)
-	if code, body := raw(t, a, "/api/convs/"+itoa(id)); code != 200 || strings.Contains(body, "Vraag") {
-		t.Fatal("hidden text in a quote", code)
-	}
+	checkQuestion(false)
 	// The delay applies across the whole plein, including a different thread.
 	want(t, a.do("PUT", "/api/pleinen/"+itoa(p.ID)+"/slow", map[string]int{"secs": 30}, nil), 200)
 	slow, _, _ := pleinPost(t, b, p.Conv, map[string]any{"text": "Algemeen"})
