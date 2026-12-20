@@ -31,7 +31,7 @@ const OFF=`(()=>{const st=document.getElementById('stage'),box=st.getBoundingCli
       if(r.top<Math.max(box.top,cr.top)-1||r.bottom>Math.min(box.bottom,cr.bottom)+1||r.left<Math.max(0,cr.left)-1||r.right>Math.min(innerWidth,cr.right)+1)bad.push(c.dataset.chunk+' '+l.className+' '+(l.textContent||'').trim().slice(0,24))}}
   return bad.slice(0,6).join(' · ')})()`;
 // Which sections each chunk holds, by chunk number: the same on every device when the breaks are shared.
-const PLAN=`(()=>{const m={};for(const c of document.querySelectorAll('#stage .ak-chunk'))m[c.dataset.chunk]=[...c.querySelectorAll('section.ak-b')].map(x=>x.dataset.s+':'+x.querySelectorAll(':scope>.ak-ly,:scope>.ak-cl[data-r]').length).join('|');return JSON.stringify(Object.keys(m).sort((x,y)=>x-y).map(k=>m[k]))})()`;
+const PLAN=`(()=>{const m={};for(const c of document.querySelectorAll('#stage .ak-chunk'))m[c.dataset.chunk]=[...c.querySelectorAll('section.ak-b')].map(x=>x.dataset.s+':'+new Set([...x.querySelectorAll('[data-ln],[data-r]')].map(e=>e.dataset.ln??e.dataset.r)).size).join('|');return JSON.stringify(Object.keys(m).sort((x,y)=>x-y).map(k=>m[k]))})()`;
 const settled=p=>p.until("return !document.getElementById('stage').classList.contains('moving')");
 async function shot(p,w,h,section){
   await p.size(w,h); await sleep(260);
@@ -485,7 +485,7 @@ try {
     await action(a,'Overlapregel aan');
     same=false;
     for(let i=0;i<40&&!same;i++){const [x,y,z]=[await a.ev('return '+PLAN),await b.ev('return '+PLAN),await t.ev('return '+PLAN)];same=x===y&&y===z&&x!==before;if(!same)await sleep(250)}
-    check(same,'the overlap line reaches every device',[before,await a.ev('return '+PLAN),await b.ev('return '+PLAN),await t.ev('return '+PLAN)]);
+    check(same,'the overlap line reaches every device',[await b.ev('return '+PLAN),await t.ev('return '+PLAN)]);
     for(const [p,n] of devices){await settled(p);const off=await p.ev('return '+OFF);check(!off,'nothing off-screen with the overlap line on the '+n,off)}
     await action(a,'Overlapregel uit');
     // The phone leads the laptop (Overnemen, one menu tap): the laptop still shows several chunks and moves on each turn.
