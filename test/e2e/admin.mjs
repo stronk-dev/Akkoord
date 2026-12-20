@@ -662,7 +662,11 @@ try {
     mkdirSync(process.env.E2E_SHOTS,{recursive:true});
     // The test administrator has received the grant notices exercised
     // above. Acknowledge them through the UI before capturing the pages.
-    await A.ev(`document.querySelector('#secAlerts [data-all], #secAlerts [data-seen]')?.click()`);
+    await A.ev(`for(let i=0;i<10;i++){
+      const b=document.querySelector('#secAlerts [data-all]')||document.querySelector('#secAlerts [data-seen]:not([data-go]):not([data-second-way])');
+      if(!b)break;
+      b.click();
+    }`);
     check(await A.until(`return !document.querySelector('#secAlerts [data-alert]')`),'grant notices clear before reviewing the dashboard');
     for(const [name,query,selector] of [
       ['overzicht','overzicht','#admNotice'],['bands','bands&plan=proef','#admBands a'],
