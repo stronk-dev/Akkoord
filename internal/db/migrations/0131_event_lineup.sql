@@ -1,8 +1,8 @@
--- The line-up (UX §4al, K47 step 2): one answer to "who plays?".
+-- The line-up (UX §4ao, K47 step 2): one answer to "who plays?".
 --
 -- band_lineup is the band's standing line-up: per part (zang, bas, ...) who
 -- normally plays it (NULL: nobody yet). Without rows the band uses the
--- automatic line-up: every lid on their usual role (lineup.go).
+-- automatic line-up: every lid on their usual role (eventlineup.go).
 --
 -- event_lineup is one date's own copy, made when someone changes the
 -- line-up of that rehearsal or gig (a part left out, another player, an

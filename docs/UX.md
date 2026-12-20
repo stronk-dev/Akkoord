@@ -6089,13 +6089,13 @@ Measured by `test/e2e/afspraak.mjs` (both widths) and the reach journeys
 `lid-date-page` and `leider-date-prep`.
 
 **Still open (steps 3 to 9 of K47).** Step 2, the line-up per date, is built
-(§4an). Still to come: the invaller invited for one date (end date, leerlijst
+(§4ao). Still to come: the invaller invited for one date (end date, leerlijst
 from the set, the per-song Bezetting inheriting the date), money that follows
 who played, the rehearsal's parts leaving Opnames (redirecting
 `/opnames/sessie?deel=plan` and `/repetitie/{id}`), gear and plot per gig with
 one *Link voor buiten*, one Afronden, *Nog eens hier* and the clean-up.
 
-## 4an. De bezetting: one answer to "who plays?" (K47 step 2, built 20 Dec 2026)
+## 4ao. De bezetting: one answer to "who plays?" (K47 step 2, built 20 Dec 2026)
 
 **Why.** Before, Akkoord gave several answers to "who plays on Saturday?": the
 planner's role slots came from the band-wide *Vereist* roles, *Compleet*

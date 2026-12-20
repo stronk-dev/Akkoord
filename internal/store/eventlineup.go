@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// The line-up (UX §4al, K47 step 2): the one answer to "who plays?".
+// The line-up (UX §4ao, K47 step 2): the one answer to "who plays?".
 //
 // The band has a standing line-up: per part who normally plays it. Without
 // a saved one it is automatic: every lid on their first usual role. Each

@@ -1,4 +1,4 @@
-// The line-up (K47 step 2, UX §4an): one answer to "who plays?". The band's
+// The line-up (K47 step 2, UX §4ao): one answer to "who plays?". The band's
 // standing line-up in Band → Leden (the former Vereist and Vast together);
 // each date follows it until it gets its own copy; "kan niet" opens that
 // part; an invaller of the band plays one date; Compleet, the role slots,
