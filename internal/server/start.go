@@ -831,6 +831,25 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		t.Group, t.Band = b.Slug, b.Name
 		out.Todo = append(out.Todo, t)
 	}
+	// A Mededeling for the band not read yet (announce.go): first, also when
+	// its channel or the band's talk is muted.
+	var ns []struct {
+		Kind     string `json:"kind"`
+		Read     bool   `json:"read"`
+		By       string `json:"by"`
+		Conv     int64  `json:"conv"`
+		Title    string `json:"conv_title"`
+		Message  int64  `json:"message"`
+		Excerpt  string `json:"excerpt"`
+		HomeSlug string `json:"home_slug"`
+	}
+	if s.sub(r, b.Slug, "/api/notices", &ns) == http.StatusOK {
+		for _, n := range ns {
+			if n.Kind == "mededeling" && !n.Read && n.HomeSlug == b.Slug {
+				add(startTodo{Kind: "mededeling", Icon: "megaphone", Title: "Mededeling van " + n.By + " · " + n.Title, Hint: firstLine(n.Excerpt), Href: fmt.Sprintf("/overleg/%d#m%d", n.Conv, n.Message)})
+			}
+		}
+	}
 	if s.startNoRoles(r, b.Member, now) {
 		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de agenda en de partijen rekenen ermee.", Href: "/ik/profiel"})
 	}
@@ -955,13 +974,18 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		}
 	}
 	// The rest: unread chat, room needs, gear, open votes.
+	// A muted channel, or the band's talk muted, gives no rows (announce.go).
 	var chans []startChan
-	if s.sub(r, b.Slug, "/api/convs?kind=channel", &chans) == http.StatusOK {
+	var talk struct {
+		Muted bool `json:"muted"`
+	}
+	s.sub(r, b.Slug, "/api/talk/muted", &talk)
+	if !talk.Muted && s.sub(r, b.Slug, "/api/convs?kind=channel", &chans) == http.StatusOK {
 		for _, t := range chatTodos(chans) {
 			add(t)
 		}
 		for _, c := range chans {
-			if c.Kind == "channel" && c.Archived == 0 && c.Unread > 0 {
+			if c.Kind == "channel" && c.Archived == 0 && c.Unread > 0 && !c.Muted {
 				out.chats = append(out.chats, startChat{Slug: b.Slug, Band: b.Name, Title: c.Title, By: c.LastBy, Line: firstLine(c.LastBody),
 					Unread: c.Unread, At: c.LastAt, Href: fmt.Sprintf("/overleg/%d", c.ID)})
 			}
@@ -1053,6 +1077,7 @@ type startChan struct {
 	LastAt   int64  `json:"last_at"`
 	LastBy   string `json:"last_by"`
 	LastBody string `json:"last_body"`
+	Muted    bool   `json:"muted"`
 }
 
 // chatTodos: one Te doen row per channel with unread messages, the latest
@@ -1062,7 +1087,7 @@ type startChan struct {
 func chatTodos(cs []startChan) []startTodo {
 	var un []startChan
 	for _, c := range cs {
-		if c.Kind == "channel" && c.Archived == 0 && c.Unread > 0 {
+		if c.Kind == "channel" && c.Archived == 0 && c.Unread > 0 && !c.Muted {
 			un = append(un, c)
 		}
 	}

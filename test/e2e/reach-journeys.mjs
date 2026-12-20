@@ -214,6 +214,11 @@ export const JOURNEYS = c => {
     // Hernoemen and Archiveren sit in the channel's ⋯ (U83), out of the way of reading and writing.
     J('lid-channel-rename', 'lid', 'rare', 'desk', 'Rename a channel (U83)', { moment: 'desk', home: 'Overleg → the channel → ⋯ → Hernoemen (Overleg lands on the Inbox, U99c)', act: true,
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('[data-a=chmore]'), menu('Hernoemen')], goal: '.tkask input' }),
+    // K51: a Mededeling for the band (one per day) reaches everyone, also who muted the channel; Stil on a channel's header.
+    J('lid-announce', 'lid', 'monthly', 'phone', 'Tell the whole band now ("repetitie gaat niet door, zaal lek")', { moment: 'one-hand', home: 'Overleg → Algemeen → Mededeling → send', act: true,
+      steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('.cvf [data-a=announce]')], goal: '.cvf.ann .cvsend' }),
+    J('lid-mute-channel', 'lid', 'rare', 'desk', 'Silence a noisy channel; @mentions and Mededelingen still reach me', { moment: 'desk', home: 'Overleg → the channel → Meldingen → Stil or Ook vermeldingen stil (per band: Ik → Instellingen → Meldingen → Bandgesprekken stil)', act: true,
+      steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('#tMute')], goal: { t: '^Stil', in: '.pop', sel: '[role=menuitem]' } }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { moment: 'glance', home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
     J('lid-wrapup', 'lid', 'weekly', 'desk', 'Wrap up the rehearsal: rate the takes', { moment: 'desk', home: 'Vandaag → Afronden; the session page\'s Afronden checklist (U56 #15)', act: true,

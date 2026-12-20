@@ -117,7 +117,8 @@ async function loadDirects() {
 
 function chanLink(c: Chan, on: boolean) {
   const n = counts?.channels?.[c.id] ?? c.unread;
-  return `<a class="tch${on ? ' on' : ''}${n ? ' unread' : ''}" href="/overleg/${c.id}" data-conv="${c.id}">${icon(aud()[c.scope]?.[0] ?? 'hash')}<span class="grow">${esc(c.title)}</span>${n ? `<i class="udot" title="${tr('talk.newCount', { n })}"></i>` : ''}</a>`;
+  // Muted (announce.go): quiet in the list, no dot; Mededelingen still reach you.
+  return `<a class="tch${on ? ' on' : ''}${n ? ' unread' : ''}${c.muted ? ' muted' : ''}" href="/overleg/${c.id}" data-conv="${c.id}">${icon(aud()[c.scope]?.[0] ?? 'hash')}<span class="grow">${esc(c.title)}</span>${c.muted ? `<span class="tchm" title="Stil">${icon('belloff')}</span>` : n ? `<i class="udot" title="${tr('talk.newCount', { n })}"></i>` : ''}</a>`;
 }
 
 /** Gesprekken: the 1-on-1s, "Naam · Band" of the other, newest first (none: no section). */
@@ -319,11 +320,27 @@ async function showConv(main: HTMLElement, id: number) {
   const arch = tr(c.archived_at ? 'talk.restore' : 'talk.archive');
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a>${icon(a[0])}<h2 class="tkh">${esc(c.title)}</h2>
       <span class="small${sp ? ' tkspace' : ''}"${tip ? ` data-tip="${tip}"` : ''}>${sp ? `${esc(sp.name)}: ${esc(sp.bands.map(b => b.name).join(` ${tr('talk.and')} `))}` : esc(a[1])}</span><span class="sp"></span>
-      <span class="tkacts"><button class="sm" data-a="people" aria-label="${tr('talk.readers')}">${icon('people')}<span class="lbl"> ${tr('talk.readers')}</span></button>
+      <span class="tkacts">${muteButton(c)}<button class="sm" data-a="people" aria-label="${tr('talk.readers')}">${icon('people')}<span class="lbl"> ${tr('talk.readers')}</span></button>
       <button class="sm" data-a="chmore" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}" aria-haspopup="menu" aria-label="Meer voor dit kanaal: ${tr('talk.rename')}, ${arch}" data-tip="${tr('talk.rename')}, ${arch}">${icon('dots')}</button></span></header>
     <div class="tkpanel" id="tConv"></div>`;
   mountConv($('tConv'), id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: tr('talk.emptyStart') });
 
+}
+
+/** Meldingen of this channel for me (announce.go): normal; Stil (no dot,
+ *  no Vandaag row, but an @mention or reply to you and a Mededeling still
+ *  come through, as in a chat app); or Ook vermeldingen stil (only a
+ *  Mededeling). The button says the current choice and opens the three. */
+const MUTE_LEVELS: [level: string, label: string, hint: string][] = [
+  ['', 'Meldingen', 'Zoals altijd: als iemand je noemt of je antwoordt'],
+  ['stil', 'Stil', 'Geen stip en geen rij op Vandaag; @vermeldingen en mededelingen komen wel door'],
+  ['quiet', 'Ook vermeldingen stil', 'Alleen een mededeling voor de band komt nog door'],
+];
+const muteLevel = (c: { muted?: boolean; quiet?: boolean }) => c.quiet ? 'quiet' : c.muted ? 'stil' : '';
+function muteButton(c: Chan) {
+  const lv = muteLevel(c), [, label, hint] = MUTE_LEVELS.find(x => x[0] === lv)!;
+  const tip = `Meldingen van dit kanaal: ${label}. ${hint}.`;
+  return `<button class="sm" data-a="chmute" data-id="${c.id}" id="tMute" data-level="${lv}" aria-haspopup="menu" aria-pressed="${!!c.muted}" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon(c.muted ? 'belloff' : 'bell')}<span class="lbl"> ${lv === 'quiet' ? 'Helemaal stil' : label}</span></button>`;
 }
 
 // ---------- a 1-on-1 (Gesprekken) ----------
@@ -624,6 +641,22 @@ async function click(e: MouseEvent) {
       if (!r.ok) toast('Lukte niet.'); else showTalk();
     }); return;
     // The channel's ⋯: Hernoemen and Archiveren (or Terughalen), out of the way of reading and writing.
+    case 'chmute': {
+      const c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id), now = b.dataset.level ?? '';
+      const set = async (lv: string) => {
+        if (lv === now) return;
+        const muted = lv !== '', quiet = lv === 'quiet';
+        const r = await api('PUT', `/api/convs/${id}/muted`, { muted, quiet });
+        if (!r.ok) { toast('Lukte niet. Probeer het zo opnieuw.'); return }
+        if (c) { c.muted = muted; c.quiet = quiet }
+        document.getElementById('tMute')?.replaceWith(Object.assign(document.createElement('template'), { innerHTML: muteButton(c ?? { id, muted, quiet } as Chan) }).content);
+        refreshTalk(); drawSide();
+        const name = c?.title ?? 'dit kanaal';
+        toast(quiet ? `${name} staat helemaal stil: alleen mededelingen komen nog door.` : muted ? `${name} staat stil: @vermeldingen en mededelingen komen nog door.` : `Je krijgt weer meldingen van ${name}.`, 4000, 'nod');
+      };
+      menu(b, MUTE_LEVELS.map(([lv, label, hint]) => ({ label, hint, icon: lv ? 'belloff' : 'bell', on: lv === now, run: () => { void set(lv) } })), 'Meldingen van dit kanaal', 'end');
+      return;
+    }
     case 'chmore': {
       const on = b.dataset.on === '1', c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id);
       menu(b, [
@@ -771,6 +804,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
     ended: 'Je taak bij een optreden is vervallen.',
   } as Record<string, string>)[(n.what || '').split(':')[0]] || 'Je taak is gewijzigd.',
   mention: n => `<b>${esc(n.by)}</b> noemde je in ${esc(n.conv_title || 'een gesprek')}`,
+  mededeling: n => `<b>Mededeling</b> van ${esc(n.by || 'een bandlid')} in ${esc(n.conv_title || 'een kanaal')}`,
   reply: n => `<b>${esc(n.by)}</b> antwoordde je in ${esc(n.conv_title || 'een gesprek')}`,
   dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || 'Iemand')}</b>${band ? ` · ${esc(band)}` : ''} stuurde je ${(n.count ?? 1) > 1 ? `${n.count} berichten` : 'een bericht'}` },
   event: n => `<b>${n.event_kind === 'optreden' ? 'Het optreden' : n.event_kind === 'repetitie' ? 'De repetitie' : 'De afspraak'} van ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}${n.by ? ` door ${esc(n.by)}` : ''}`,
@@ -865,7 +899,7 @@ NOTICE_TEXT['scene-server'] = n => {
   }
   return '<b>Beheer</b>: de server vraagt iets van je';
 };
-const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', leerlijst: 'list' };
+const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', leerlijst: 'list' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

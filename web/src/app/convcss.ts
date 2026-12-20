@@ -69,6 +69,12 @@ const CSS = `
 .cvfmt{display:inline-flex;gap:1px;flex-wrap:wrap}
 .cvaa{display:none}
 .cvshare{margin-left:auto;font-size:13px}
+.cvannb{margin-left:auto;font-size:13px}.cvannb+.cvshare{margin-left:0}.cvannb.wait{opacity:.6}
+.cvannb[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 18%,var(--bg));color:var(--acc);font-weight:700}
+.cvf.ann .cvbox{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.cvchip.cvannl{border-color:var(--acc)}.cvchip.cvannl>span{white-space:normal}.cvchip.cvannl .ic{color:var(--acc)}
+.cvann{display:inline-flex;gap:3px;align-items:center;font-size:11.5px;font-weight:700;color:var(--acc)}.cvann .ic{width:13px;height:13px}
+.cvm.ann{background:color-mix(in srgb,var(--acc) 7%,transparent);box-shadow:inset 3px 0 0 var(--acc)}
 .cvta{display:flex;align-items:flex-end;gap:6px;padding-right:6px}
 .cvta textarea{flex:1}
 .cvsend{min-height:34px;width:38px;padding:0;margin-bottom:4px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none}
@@ -145,6 +151,7 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkside .tch.on{background:var(--bg);box-shadow:inset 0 0 0 1px var(--line);color:var(--acc)}
 .tkside .tch.unread{font-weight:700}.tkside .tch .udot{position:static;margin:0 0 0 auto}
 .tkside .tch.sub{padding-left:28px}
+.tkside .tch.muted{color:var(--mut)}.tkside .tch.muted.unread{font-weight:500}.tkside .tch .tchm{width:14px;height:14px}
 .tkside .tch .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tkside details summary{padding:6px 8px;cursor:pointer}
 .tkmain{overflow:auto;padding:12px 18px 0;display:grid;align-content:start;gap:12px;min-width:0}
