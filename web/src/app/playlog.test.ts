@@ -35,17 +35,17 @@ test('song history counts entries, not repeats, and splits gig and rehearsal', (
 });
 
 test('played details follow repeats while a segue needs the same two neighbours', () => {
-  const first = it(1, 'Eerste', { version: 9, performance: { energy:'stevig', segue:'door', note:'Met orgel' } });
-  const second = it(1, 'Tweede', { version: 8, performance: { energy:'voluit' } });
+  const first = it(1, 'Eerste', { version: 9, performance: { segue:'door', note:'Met orgel' } });
+  const second = it(1, 'Tweede', { version: 8, performance: { note:'Strak' } });
   const rest = it(2);
   assert.deepEqual(unplayed([first,second,rest],[second,rest]), [first]);
   assert.deepEqual(unplayed([first,second],[first]), [second]);
   assert.deepEqual(changedTransitions([first,second,rest],[rest,first,second]), []);
   assert.deepEqual(changedTransitions([first,second,rest],[first,rest,second]), [first]);
   assert.deepEqual(changedTransitions([first,second,rest],[first]), [first]);
-  assert.equal(performanceText(first,second), 'Stevig · Door naar Tweede · Met orgel');
+  assert.equal(performanceText(first,second), 'Door naar Tweede · Met orgel');
   const h = songHistory([{...log[0],items:[first,second]}],1);
-  assert.deepEqual(h.last?.details,['1. Stevig · Door naar Tweede · Met orgel','2. Voluit']);
+  assert.deepEqual(h.last?.details,['1. Door naar Tweede · Met orgel','2. Strak']);
   assert.equal(h.gigs,1);
 });
 

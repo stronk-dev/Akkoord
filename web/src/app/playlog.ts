@@ -7,15 +7,13 @@ import { parseSong, parseClock } from '../song/parse.ts';
 export type Kind = 'optreden' | 'repetitie';
 export interface PerformanceDetail {
   note?: string;
-  energy?: 'rustig' | 'stevig' | 'voluit';
   segue?: 'door' | 'stop';
 }
-export const energyLabels = { rustig:'Rustig', stevig:'Stevig', voluit:'Voluit' };
 export function performanceText(item: PlayedItem, next?: PlayedItem): string {
   const d = item.performance;
   if (!d) return '';
   const transition = next && d.segue ? (d.segue === 'door' ? 'Door naar ' : 'Stop voor ') + next.title : '';
-  return [d.energy && energyLabels[d.energy], transition, d.note].filter(Boolean).join(' · ');
+  return [transition, d.note].filter(Boolean).join(' · ');
 }
 
 // Match each actual play to one planned occurrence. Prefer a specific
