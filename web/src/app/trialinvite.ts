@@ -1,12 +1,12 @@
 // A match or a place on the lineup is not permission to read the band.
 // Use the ordinary Invaller link, number check and second approval flow.
 // Never post a bearer link automatically or into a shared conversation.
-import { api, app, copy, esc, owner, tier } from './core.ts';
+import { api, app, copy, esc, owner, may } from './core.ts';
 import { icon } from './icons.ts';
 import { refusedText } from './badges.ts';
 
 export function offerTrial(button: HTMLElement, who: string, conv?: number) {
-  if (tier() !== 'lid' || !app.me || document.getElementById('trialInvite')) return;
+  if (!may('beheer') || !app.me || document.getElementById('trialInvite')) return;
   const member = owner(), band = app.me.workspace.name;
   const d = document.createElement('dialog');
   d.id = 'trialInvite';
@@ -26,7 +26,7 @@ export function offerTrial(button: HTMLElement, who: string, conv?: number) {
   const controller = new AbortController();
   d.onclose = () => { controller.abort(); d.remove(); if (button.isConnected) button.focus({preventScroll:true}) };
   create.onclick = async () => {
-    if (member !== owner() || tier() !== 'lid') { d.close(); return }
+    if (member !== owner() || !may('beheer')) { d.close(); return }
     create.disabled = true;
     const r = await api<{path:string;held?:boolean}>('POST','/api/invites',{tier:'invaller'});
     if (!d.open || member !== owner() || !button.isConnected) { d.close(); return }

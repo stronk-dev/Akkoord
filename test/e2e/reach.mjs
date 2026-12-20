@@ -294,6 +294,8 @@ async function fixture() {
   // Vera proposes a rehearsal of her own (an invaller may manage what she planned).
   const veraDay = day(7);
   const veraEv = await must(people.Vera, 'POST', '/api/planner/events', { day: veraDay, part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Oefenhok' });
+  // The band shares a rehearsal room (K17: an invaller books a slot in it).
+  await must(S, 'POST', '/api/rooms', { name: 'De Kelder', rent: 25000 });
   // Unread chat for the start page's Te doen row: Sanne writes in Algemeen (again before each measurement, as reading clears it).
   const alg = ((await call(S, 'GET', '/api/convs?kind=channel')).j ?? []).find(c => c.title === 'Algemeen' || c.name === 'Algemeen')?.id;
   let said = 0;

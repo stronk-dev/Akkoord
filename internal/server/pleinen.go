@@ -94,7 +94,7 @@ func (s *server) listPleinen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mine := []store.Plein{}
-	if m.Tier == store.TierLid {
+	if tierMay(m.Tier, ruleBeheer) {
 		if mine, err = s.st.MyProposals(r.Context(), m.Workspace.ID); err != nil {
 			serverErr(w, err)
 			return
@@ -387,7 +387,7 @@ func (s *server) setHubTake(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "only a published take of the band")
 		return
 	}
-	if rec.Uploader != m.ID && m.Tier != store.TierLid {
+	if rec.Uploader != m.ID && !tierMay(m.Tier, ruleBeheer) {
 		writeErr(w, http.StatusForbidden, "the uploader or a lid")
 		return
 	}
@@ -461,7 +461,7 @@ func (s *server) postPlein(w http.ResponseWriter, r *http.Request, c store.Conv,
 	if !s.pleinText(w, r, msg.Body) {
 		return
 	}
-	if asBand && m.Tier != store.TierLid {
+	if asBand && !tierMay(m.Tier, ruleBeheer) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Alleen leden posten als band.", "as_band": true})
 		return
 	}
@@ -899,7 +899,7 @@ func (s *server) editPlein(w http.ResponseWriter, r *http.Request) {
 	proposal := cur.State == store.PleinProposed
 	switch {
 	case proposal:
-		if cur.OwnerID != m.Workspace.ID || m.Tier != store.TierLid {
+		if cur.OwnerID != m.Workspace.ID || !tierMay(m.Tier, ruleBeheer) {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}

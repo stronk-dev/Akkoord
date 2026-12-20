@@ -1,0 +1,161 @@
+package server
+
+import (
+	"slices"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// What an invaller may do, as one list (band leader's decision, 20 Dec 2026;
+// DESIGN §10.2, the table "Lid and invaller"). Every rule names what it
+// covers and whether an invaller has it; a lid has every rule. The server
+// gate (lidGate in tiers.go: the routes of every rule an invaller lacks) and
+// the client (/api/me "may", read by may() in web/src/app/core.ts and
+// tiers.ts) both come from this table, and handler checks that depend on
+// the request body ask tierMay. Aanhang, wacht and oud-lid have their own
+// allow-lists in tiers.go and none of these rules.
+//
+//   - muziek: full musical access. Everything not listed under a lid-only
+//     rule is open to an invaller (songs with lyrics, setlists, planning and
+//     proposing, practice, recordings, Overleg but "Alleen leden"); the
+//     routes below are a sample the tests pin.
+//   - oefenruimte: booking a slot in the shared rehearsal room (and
+//     removing the band's own slot); renting, sharing, codes and the room's
+//     list stay band management.
+//   - bandnaam: the band's name and logo.
+//   - bandagenda: the band's calendar feed (band ics). The invaller's own
+//     feed is Ik → Agenda (/api/me/agenda/feed), an account route.
+//   - beheer: everything else that manages the band.
+type tierRule struct {
+	Key      string   // stable key, sent in /api/me "may"
+	Dutch    string   // what it is, as the app says it
+	Invaller bool     // an invaller has this rule (a lid has every rule)
+	Routes   []string // ServeMux patterns; for a lid-only rule, lidGate
+}
+
+const (
+	ruleMuziek      = "muziek"
+	ruleOefenruimte = "oefenruimte"
+	ruleBandnaam    = "bandnaam"
+	ruleBandagenda  = "bandagenda"
+	ruleBeheer      = "beheer"
+)
+
+var tierRules = []tierRule{
+	{Key: ruleMuziek, Invaller: true, Dutch: "Volledige muzikale toegang: liedjes met tekst, setlijsten, plannen en voorstellen, oefenen, opnames en overleg",
+		Routes: []string{"GET /api/songs/{id}", "PUT /api/songs/{id}", "POST /api/songs", "POST /api/setlists", "PUT /api/setlists/{id}", "POST /api/planner/events",
+			"PUT /api/planner/availability", "PUT /api/planner/roles", "GET /api/practice", "POST /api/recordings", "GET /api/stageplot", "POST /api/threads"}},
+	{Key: ruleOefenruimte, Invaller: true, Dutch: "Een slot in de gedeelde oefenruimte boeken",
+		Routes: []string{"GET /api/rooms", "GET /api/rooms/{id}", "POST /api/rooms/{id}/bookings", "DELETE /api/rooms/{id}/bookings/{booking}"}},
+	{Key: ruleBandnaam, Dutch: "De bandnaam en het logo wijzigen",
+		Routes: []string{"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo"}},
+	{Key: ruleBandagenda, Dutch: "De agenda-link van de band (band-ics) maken, delen of intrekken",
+		Routes: []string{"POST /api/planner/feed", "DELETE /api/planner/feed"}},
+	{Key: ruleBeheer, Dutch: "Bandbeheer: uitnodigen, goedkeuren, rollen en instellingen van de band, geld, links naar buiten, ruimtes en verbindingen met andere bands",
+		Routes: []string{
+			"GET /api/gear", "POST /api/gear",
+			// The band's setup (PERSONAS §2.3: full musical access, no band
+			// management): the roles a day needs to be complete, the Podiumplan and
+			// its public links. An invaller reads them (GET) and fills in their own
+			// roles (PUT /api/planner/roles).
+			"PUT /api/planner/required", "PUT /api/stageplot", "POST /api/stageplot/links", "DELETE /api/stageplot/links/{ref}",
+			// Zichtbaarheid of a band event (social.go putScene: who sees it, the
+			// scene settings) is a lid's call. Editing, moving and deleting the
+			// planner event is a lid's, or the invaller's who planned it
+			// (store.MayManageEvent in planner.go).
+			"PUT /api/scene/events/{id}",
+			// Event brief links (brief.go): what leaves the band about a gig is a lid's call.
+			"GET /api/planner/events/{id}/briefs", "POST /api/planner/events/{id}/briefs", "DELETE /api/planner/events/{id}/briefs/{ref}",
+			// Lesbrief links (lesbrief.go): a teacher shares a setlist with pupils and parents.
+			"GET /api/setlists/{id}/lesbrief", "POST /api/setlists/{id}/lesbrief", "PUT /api/setlists/{id}/lesbrief/{ref}", "DELETE /api/setlists/{id}/lesbrief/{ref}",
+			// What the band needs from a room (needs.go): a substitute reads the list
+			// and sets only what they bring.
+			"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",
+			"GET /api/needs/tasks", "PUT /api/rooms/{id}/gear",
+			"POST /api/threads/part", "POST /api/threads/{id}/decision",
+			"POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
+			"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
+			"POST /api/approvals/{id}",
+			"PUT /api/band/repertoire", // Repertoire-overlap tonen (repertoire.go)
+			"PUT /api/directory/profile", "POST /api/connections", "POST /api/connections/{id}", "POST /api/blocks", "DELETE /api/blocks/{id}",
+			"POST /api/spaces", "PUT /api/spaces/{id}", "POST /api/spaces/{id}/leave", "POST /api/spaces/{id}/invites", "POST /api/space-invites/{token}",
+			"PUT /api/spaces/{id}/items/{item}/copyable",
+			"DELETE /api/songs/{id}/versions/{vid}", // Oude versies are deleted by a lid (versions.go)
+			// The band page and its public version (bandpage.go). My own name on it
+			// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
+			"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}", "GET /api/band/page/takes",
+			// The group photo next to the logo, and a visitor's question from the public page (Weghalen).
+			"PUT /api/band/photo", "DELETE /api/band/photo", "DELETE /api/band/vragen/{id}",
+			// Releases (releases.go): only lids release, edit and withdraw for the band.
+			"GET /api/band/releases", "POST /api/band/releases", "PUT /api/band/releases/{id}", "PUT /api/band/releases/{id}/cover",
+			"GET /api/band/numbers", // plays per week and the follower total, never who (numbers.go)
+			// The band's channel (posts.go): only lids post, edit, switch replies and hide.
+			"POST /api/band/posts", "PUT /api/band/posts/{id}", "DELETE /api/band/posts/{id}", "GET /api/band/posts/log",
+			"POST /api/posts/{id}/replies/{msg}/hide",
+			"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
+			"POST /api/pleinen/propose",   // a plein is proposed on behalf of the band
+			// The pot (pot.go): an invaller only reads their own lines (store.PotView)
+			// and books room slots; money is a lid's call.
+			"POST /api/pot/entries", "PUT /api/pot/entries/{id}", "DELETE /api/pot/entries/{id}", "GET /api/pot/export",
+			"GET /api/shared-costs", "GET /api/shared-costs/candidates", "POST /api/shared-costs", "POST /api/shared-costs/{id}/accept",
+			"POST /api/shared-costs/{id}/decline", "DELETE /api/shared-costs/{id}",
+			"POST /api/rooms", "POST /api/rooms/join", "PUT /api/rooms/{id}", "POST /api/rooms/{id}/code", "POST /api/rooms/{id}/leave", "POST /api/rooms/{id}/rent",
+			"PUT /api/wbw/threshold", // the band's red flag in Wie betaalde wat
+			"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
+			"PUT /api/members/{id}/invaller", // an invaller's end date (invallerend.go)
+			// Band transitions (lineup.go): Leerlijsten, resting, the agreement.
+			"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "GET /api/leerlijsten/liedjes", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
+			"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
+			// In memoriam (memoriam.go): asking, confirming and withdrawing is a lid's call.
+			"GET /api/memoriam", "POST /api/memoriam", "DELETE /api/memoriam/{id}",
+			// Band opheffen (bandclose.go): every lid agrees; any lid says no or undoes it.
+			"GET /api/band/opheffen", "POST /api/band/opheffen", "DELETE /api/band/opheffen",
+			"GET /api/band/export", "GET /api/export", // the whole band in one zip (export.go; /api/export is the old path)
+			// Plan en gebruik (plans.go): the band's plan, use and a request for more.
+			"GET /api/band/plan", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
+			// Sample songs (samples.go): what goes into the band's library is a lid's call.
+			"POST /api/songs/samples", "DELETE /api/songs/samples",
+			// The mediated evening (mediation.go): Boekbaar, answers, the band's card line, the gage.
+			"PUT /api/band/boekbaar", "POST /api/band/bemiddeling/{id}", "POST /api/band/bemiddeling/{id}/confirm",
+			"POST /api/band/bemiddeling/{id}/afzeggen", "POST /api/pot/gage/{id}",
+			// Invaller zoeken (invaller.go): asking the pool, picking who said
+			// Kan, closing the search and the jam-oproep are for the band.
+			"POST /api/planner/events/{id}/invaller", "POST /api/invaller/verzoeken/{id}/pick", "POST /api/invaller/verzoeken/{id}/close",
+			"POST /api/scene/events/{id}/oproep",
+		}},
+}
+
+// lidOnly: the routes of every rule an invaller lacks (lidGate).
+var lidOnly = func() []string {
+	var out []string
+	for _, r := range tierRules {
+		if !r.Invaller {
+			out = append(out, r.Routes...)
+		}
+	}
+	return out
+}()
+
+// tierMay: does this tier have rule key? A lid has every rule, an invaller
+// those marked Invaller, any other tier none.
+func tierMay(tier, key string) bool {
+	switch tier {
+	case store.TierLid:
+		return true
+	case store.TierInvaller:
+		i := slices.IndexFunc(tierRules, func(r tierRule) bool { return r.Key == key })
+		return i >= 0 && tierRules[i].Invaller
+	}
+	return false
+}
+
+// tierMayList: the rule keys this tier has, for /api/me "may".
+func tierMayList(tier string) []string {
+	out := []string{}
+	for _, r := range tierRules {
+		if tierMay(tier, r.Key) {
+			out = append(out, r.Key)
+		}
+	}
+	return out
+}

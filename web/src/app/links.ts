@@ -1,4 +1,4 @@
-import { revealRequest } from './core.ts';
+import { revealRequest, may } from './core.ts';
 // Band access, pairing and revocable collection links.
 // Band → Leden shows people asking to join and makes invites; Band →
 // Band → Leden lists the active links; Ik → Instellingen → Apparaten pairs your own devices.
@@ -87,7 +87,7 @@ export async function refreshAccess() {
   revealRequest(document.getElementById('vBand')!, 'approval');
   const n = document.getElementById('bReqN');
   if (n) { n.hidden = !(join.length + decide); n.textContent = String(join.length + decide) }
-  if (tier() !== 'lid') return; // links are band management
+  if (!may('beheer')) return; // links are band management
   const links = await api<Link[]>('GET', '/api/links');
   const list = document.getElementById('activeLinks');
   if (seq !== current || app.me?.id !== who.id || !list || !links.ok) return;

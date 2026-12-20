@@ -105,7 +105,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `inv-which`, `inv-begin-answer`, `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`,
 `leider-remind`, `leider-confirm`, `lid-plan`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
-`leider-findsub`, `leider-podiumplan`, `inv-podiumplan`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`,
+`leider-findsub`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`,
 `inv-fee`, `lid-wbw-add`, `lid-balance`, `lid-stats`, `lid-kroniek`,
 `leider-name`, `leider-plan`, `leider-export`, `lid-leave`, `inv-leave`,
 `leider-rest`, `leider-ready`.
@@ -233,7 +233,7 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 | 5. De ruimte vragen | The copyable list of what the band needs, counts only. | The rehearsal → *Wat we nodig hebben* → *Lijst voor de ruimte kopiëren* |
 
 **Measured by.** `org-request`, `org-status`, `org-delete`, `med-queue`,
-`med-request`, `med-needs`, `leider-boekbaar`, `leider-avond-verlopen`,
+`med-request`, `med-needs`, `leider-boekbaar`, `leider-avond-verlopen`, `leider-card-ownfee`,
 `adm-mediator`.
 
 **Flows.** *Organiser*, *Mediator*, *Venue staff*, *Shared-room bands*.
@@ -714,7 +714,9 @@ and also browsable on its own.
   sheet (*Status*, without the Bevestigen the bar shows; *Mensen*: Herinner, Invaller zoeken;
   *Regelen*: Oefenruimte boeken, Draaiboek, Overleg, Zichtbaarheid;
   *Beheren*: Bewerken, Verwijderen), the same for every lid, by the same
-  rules as before (an invaller manages only what she planned). Nothing of it
+  rules as before (an invaller manages only what she planned, and books the
+  shared room with *Oefenruimte boeken* like a lid: DESIGN §10.2 *Lid and
+  invaller*). Nothing of it
   shows inline on the sheet; steps that cannot simply be undone ask again in
   a second short sheet. On *Maand* a whole day is one target (at least
   44 × 44 at 360 px; the parts show your answer, the count and the event but

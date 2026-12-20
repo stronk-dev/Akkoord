@@ -36,7 +36,7 @@ import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { showGone, isGone } from './gone.ts';
-import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier, byPress } from './core.ts';
+import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -1188,12 +1188,12 @@ function drawList() {
     if (!q && !view.filter) h += dupeHint();
     if (bare && full()) h += bareBar(bs.length);
     h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status, s.sample, s.versions ?? 0)).join('') ||
-      (bare && bareLoading() ? `<li class="small pad">${tr('songs.checking')}</li>` : band.length ? `<li class="small pad">${tr('songs.nothingFound')}</li>` : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>${tr('songs.emptyFirst')}</span><span class="row"><button class="sm" data-empty="import" data-tip="${tr('songs.importTip')}">${icon('upload')} ${tr('songs.import')}</button>${tier() === 'lid' ? `<button class="sm" data-smp="add" data-tip="${tr('songs.samplesAddTip')}">${icon('plus')} ${tr('songs.samplesAdd')}</button>` : ''}</span></li>`)) + '</ul>';
+      (bare && bareLoading() ? `<li class="small pad">${tr('songs.checking')}</li>` : band.length ? `<li class="small pad">${tr('songs.nothingFound')}</li>` : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>${tr('songs.emptyFirst')}</span><span class="row"><button class="sm" data-empty="import" data-tip="${tr('songs.importTip')}">${icon('upload')} ${tr('songs.import')}</button>${may('beheer') ? `<button class="sm" data-smp="add" data-tip="${tr('songs.samplesAddTip')}">${icon('plus')} ${tr('songs.samplesAdd')}</button>` : ''}</span></li>`)) + '</ul>';
     // Samples: one click takes them all out again (lid only, like adding).
     // An empty band: no search or status filters over nothing; the empty state names the first step.
     $('sFilter').hidden = !band.length;
     $('sFind').hidden = !band.length && !local.length;
-    if (band.some(s => s.sample) && tier() === 'lid') h += `<p class="small smp-row">${samplePill()} ${tr('songs.samplesNote')} <button class="sm" data-smp="remove" data-tip="${tr('songs.samplesRemoveTip')}">${tr('songs.samplesRemove')}</button></p>`;
+    if (band.some(s => s.sample) && may('beheer')) h += `<p class="small smp-row">${samplePill()} ${tr('songs.samplesNote')} <button class="sm" data-smp="remove" data-tip="${tr('songs.samplesRemoveTip')}">${tr('songs.samplesRemove')}</button></p>`;
   } else { $('sFilter').innerHTML = ''; $('sFind').hidden = false }
   const ls = local.filter(s => match(s.body.slice(0, 200)));
   if (ls.length || !app.me) {
@@ -2051,7 +2051,7 @@ async function learnOwnersOf(id: number): Promise<string[]> {
 }
 async function learnOf(id?: number) {
   const b = $('sLearnOf');
-  if (!id || tier() !== 'lid') { b.hidden = true; return }
+  if (!id || !may('beheer')) { b.hidden = true; return }
   const who = await learnOwnersOf(id);
   if (cur?.kind !== 'band' || cur.id !== id) return;
   b.hidden = !who.length;
@@ -2068,7 +2068,7 @@ const actButton = (a: SongAct) => a.id === 'del' ? `<button data-a="del" class="
 function infoPanel() {
   const b = inspector('Liedacties');
   const isBand = cur?.kind === 'band';
-  const lid = isBand && tier() === 'lid';
+  const lid = isBand && may('beheer');
   const info = isBand ? band.find(x => x.id === (cur as { id: number }).id) : undefined;
   // Afdrukken, Grepen oefenen and Werklijst exist when the song page offers them (practice.ts adds the last two).
   const offered = (id: string) => { const x = document.getElementById(id); return !!x && !x.hidden };
@@ -2800,7 +2800,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     const now = a.id === 'learn' && learnOwners?.[id]?.length ? 'Nu: ' + learnOwners[id].join(', ') : '';
     return { label: a.label, icon: a.icon, hint: now || a.hint, danger: a.danger, run: run[a.id] };
   };
-  for (const g of songGroups('row', { lid: tier() === 'lid', plays: myPlays(), status: info?.status, has: a => !o.omit?.includes(a) && (a.startsWith('st:') ? !!info && full() : a !== 'roles' || full()) })) {
+  for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, has: a => !o.omit?.includes(a) && (a.startsWith('st:') ? !!info && full() : a !== 'roles' || full()) })) {
     if (o.skip?.includes(g.id)) continue;
     if (items.length) items.push('-');
     items.push({ label: g.label });

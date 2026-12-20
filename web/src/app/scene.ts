@@ -10,7 +10,7 @@ import { eventPath } from './destinations.ts';
 // (internal/server/social.go); this file only draws and sends.
 // DESIGN §7.0.2, UX §4n.
 
-import { $, esc, api, toast, inspector, tier, menu, type CtxItem } from './core.ts';
+import { $, esc, api, toast, inspector, tier, menu, type CtxItem, may } from './core.ts';
 import { avatarColor, initials } from './avatar.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
@@ -247,7 +247,7 @@ async function showEvent(main: HTMLElement, id: number) {
         <div class="row"><b>${esc(when(e))}</b>${p.acting ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Planner</a>` : p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
         <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
-        <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting && tier() === 'lid' ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>
+        <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting && may('beheer') ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>
       </div>
       ${samenHtml(p.samen, e.band_name)}
       ${whoHtml(p)}
@@ -340,7 +340,7 @@ function poolHtml(p: Page) {
     <p class="small">Akkoorden en scat: de tekst blijft bij de band.${p.lyrics_now ? ' Van eigen nummers van de host deelt die vanavond de tekst met wie meespeelt.' : ''}${voter ? ` Je hebt 3 stemmen; nog ${Math.max(0, left)} over.` : ''}${p.event.votes_locked ? ' Stemmen is gesloten.' : ''}</p>
     <ul class="scpool">${pool.map(item).join('') || '<li class="small">Nog geen nummers.</li>'}</ul>
     ${voter || p.acting ? `<form id="scSuggest" class="row">
-      ${p.acting ? '<select name="song" id="scHostSong"><option value="">Nummer van de band…</option></select>' : tier() === 'lid' || tier() === 'invaller' ? '<select name="song" id="scOwnSong"><option value="">Nummer van je eigen band…</option></select>' : ''}
+      ${p.acting ? '<select name="song" id="scHostSong"><option value="">Nummer van de band…</option></select>' : may('beheer') || tier() === 'invaller' ? '<select name="song" id="scOwnSong"><option value="">Nummer van je eigen band…</option></select>' : ''}
       <input name="title" placeholder="of een titel (bv. Stormy Monday)" maxlength="120">
       <button class="sm" type="submit">${icon('plus')} ${p.acting ? 'Toevoegen' : 'Voorstellen'}</button></form>` : ''}
   </section>`;
@@ -367,7 +367,7 @@ function hostHtml(p: Page) {
   // Zichtbaarheid and the settings are a lid's (tiers.go lidOnly); an
   // invaller of the band still sees and handles the Aanmeldingen.
   return `<section class="scsec" id="scHostSec"><h3>${icon('sliders')} Organiseren</h3>
-    ${tier() !== 'lid' ? '<p class="small" id="scLidOnly">Wie dit ziet en de gegevens van de afspraak wijzigt een lid van de band.</p>' : `<form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
+    ${!may('beheer') ? '<p class="small" id="scLidOnly">Wie dit ziet en de gegevens van de afspraak wijzigt een lid van de band.</p>' : `<form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
       <div role="alert" data-conflict hidden>De afspraak is intussen gewijzigd. Je invoer staat hieronder. <a href="/scene/${e.id}" target="_blank" rel="noopener">Bekijk de huidige versie</a> of <button type="button" class="sm">Verwerp mijn invoer en herlaad</button></div>
       <fieldset class="field"><legend>Wie ziet dit in Akkoord?</legend><div class="checks">
         ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ' <span class="small">(eerst bevestigen in de planner)</span>' : ''}</label>`).join('')}

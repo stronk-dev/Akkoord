@@ -4,7 +4,7 @@
 // contact, the catering, the Podiumplan and the setlist titles only when ticked. The server
 // builds the page from that list; it stops the day after the gig.
 
-import { esc, api, app, arm, copy, toast, tier } from './core.ts';
+import { esc, api, app, arm, copy, toast, may } from './core.ts';
 import { icon } from './icons.ts';
 import { fmtDay } from './played.ts';
 
@@ -16,7 +16,7 @@ const until = (d: string) => d ? fmtDay(d, { weekday: 'long', day: 'numeric', mo
 
 /** Fills host with the brief links of a gig (a lid, a confirmed gig only). */
 export async function briefSection(host: HTMLElement, ev: Ev) {
-  if (tier() !== 'lid' || ev.kind !== 'optreden') { host.hidden = true; return }
+  if (!may('beheer') || ev.kind !== 'optreden') { host.hidden = true; return }
   if (ev.state && ev.state !== 'bevestigd') {
     host.innerHTML = `<h3>${icon('link')} Briefing zonder account</h3><p class="small">Een link voor crew of de organisator kan pas als het optreden bevestigd is.</p>`;
     return;

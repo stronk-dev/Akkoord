@@ -4,7 +4,7 @@
 // after that everything of the band is deleted. One lid saying no ends the
 // proposal. Only lids see this section; the others see the band's bar
 // (badges.ts) and a line in their channel.
-import { esc, api, toast, arm, tier, bp } from './core.ts';
+import { esc, api, toast, arm, bp, may } from './core.ts';
 import { icon } from './icons.ts';
 
 interface Closure {
@@ -32,7 +32,7 @@ function what(c: Closure): string {
 }
 
 export async function closePane(box: HTMLElement) {
-  if (tier() !== 'lid') { box.innerHTML = ''; return }
+  if (!may('beheer')) { box.innerHTML = ''; return }
   const r = await api<Closure>('GET', '/api/band/opheffen', undefined, true);
   if (!r.ok) { box.innerHTML = ''; return }
   const c = r.j;

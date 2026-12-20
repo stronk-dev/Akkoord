@@ -4,7 +4,7 @@
 // decides what this member may see. Keyboard first: type, ↓/↑ through the
 // results, Enter opens one in the app, Esc closes.
 
-import { $, esc, api, app, on, tier } from './core.ts';
+import { $, esc, api, app, on, may } from './core.ts';
 import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { takePills, type TakeCtx } from './takepills.ts';
@@ -69,7 +69,7 @@ function go(path: string, place?: Place) {
 async function run() {
   const q = inp.value.trim(), me = ++seq;
   if (q.length < 2) { draw(null); return }
-  const places = placeHits(q).filter(p => p.href !== '/band/spullen' || (app.me && tier()==='lid')).map(p => ({ kind: 'place', id: 0, title: p.title, sub: p.where, href: p.href, place: p }) as Hit);
+  const places = placeHits(q).filter(p => p.href !== '/band/spullen' || (app.me && may('beheer'))).map(p => ({ kind: 'place', id: 0, title: p.title, sub: p.where, href: p.href, place: p }) as Hit);
   if (places.length) draw({ q, groups: [{ kind: 'place', hits: places }] }); // at once, before the server answers
   const r = await api<Res>('GET', `/api/search?q=${encodeURIComponent(q)}`, undefined, true);
   if (me !== seq || el.hidden) return; // a newer query or closed meanwhile

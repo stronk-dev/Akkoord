@@ -280,7 +280,7 @@ func (s *server) createConv(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "kind must be channel, topic, add or drop")
 		return
 	}
-	if member(r).Tier != store.TierLid && (t.Scope == store.ScopeInternal || t.Kind == store.KindAdd || t.Kind == store.KindDrop) {
+	if !tierMay(member(r).Tier, ruleBeheer) && (t.Scope == store.ScopeInternal || t.Kind == store.KindAdd || t.Kind == store.KindDrop) {
 		// "Alleen leden" talk and repertoire proposals are for lids (an invaller would not see them).
 		writeErr(w, http.StatusForbidden, "only for lids")
 		return

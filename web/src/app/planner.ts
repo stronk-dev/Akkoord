@@ -17,7 +17,7 @@ import { eventPath } from './destinations.ts';
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
 import { detailsForm, detailsOf, timesLine, openDaySheet, type Details } from './draaiboek.ts';
-import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, type CtxItem } from './core.ts';
+import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, type CtxItem, may } from './core.ts';
 import { phoneWidth } from './objectpage.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
@@ -287,7 +287,7 @@ function drawHead() {
         <button class="sm" data-a="profile" data-tip="Je rollen, naam en foto staan in je profiel">${icon('pencil')} aanpassen in profiel</button>
       </div>
       <div class="row"><span class="small plk" data-tip="Een dagdeel wordt groen als elke vereiste rol gedekt is door iemand die kan. Zonder vereiste rollen: als iedereen kan. Geldt voor de hele band.">Vereist</span>
-        <span class="chips">${tier() === 'lid' ? allRoles().map(r => `<button class="sm ${req.includes(r) ? 'on' : ''}" data-req="${esc(r)}" aria-pressed="${req.includes(r)}">${roleIcon(r)}${esc(r)}</button>`).join('')
+        <span class="chips">${may('beheer') ? allRoles().map(r => `<button class="sm ${req.includes(r) ? 'on' : ''}" data-req="${esc(r)}" aria-pressed="${req.includes(r)}">${roleIcon(r)}${esc(r)}</button>`).join('')
           : req.length ? req.map(r => `<span class="plchip">${roleIcon(r)}${esc(r)}</span>`).join('') + ' <span class="small">· een lid stelt dit in</span>' : '<span class="small">niets · een lid stelt dit in</span>'}</span>
       </div>
       <div class="row plconf"><span class="small plk" data-tip="Klopt alles wat je hebt ingevuld nog, ook van lang geleden? Bevestig het in één keer, dan telt het weer volledig mee.">Mijn rooster</span>
@@ -296,7 +296,7 @@ function drawHead() {
       </div>
     </div></details>${notesHtml()}`;
   // The band's own calendar link is a lid's (lidOnly); the tier can change while the page lives.
-  document.querySelector<HTMLElement>('#plLegend [data-a=feed]')?.toggleAttribute('hidden', tier() !== 'lid');
+  document.querySelector<HTMLElement>('#plLegend [data-a=feed]')?.toggleAttribute('hidden', !may('beheer'));
   document.title = `Planner · Akkoord`;
 }
 /** The days in view, from today, where a rehearsal or gig (not geschrapt)
@@ -490,15 +490,15 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
 }
 /** On the event card: who has not answered yet, as faces, with Herinner
  *  for whoever may edit the event (once a day per day part). */
-function waitLine(open: QMember[], e: Ev, may: boolean) {
+function waitLine(open: QMember[], e: Ev, allowed: boolean) {
   const others = open.filter(m => m.id !== me());
-  return `<div class="plwait"><span class="plwaitf">${avatarStack(others, 22, 6)}</span><span class="small"><b>${others.length}</b> ${others.length === 1 ? 'heeft' : 'hebben'} nog niet geantwoord</span>${reminderButton(e.id, false, may)}</div>`;
+  return `<div class="plwait"><span class="plwaitf">${avatarStack(others, 22, 6)}</span><span class="small"><b>${others.length}</b> ${others.length === 1 ? 'heeft' : 'hebben'} nog niet geantwoord</span>${reminderButton(e.id, false, allowed)}</div>`;
 }
 function partHtml(day: string, part: Part) {
   // A lid manages every event; an invaller only one they planned (edit,
   // state moves, delete: store.MayManageEvent). Zichtbaarheid and Invaller
-  // zoeken stay a lid's (tiers.go lidOnly, invalMay).
-  const lid = tier() === 'lid', manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
+  // zoeken stay a lid's (tierrules.go beheer, invalMay).
+  const lid = may('beheer'), manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
   const c = cov(day, part), mine = answers.get(key(me(), day, part));
   const status = c.green
     ? `<p class="plok">${icon('check')} ${plan.required.length ? 'Compleet: alle vereiste rollen gedekt.' : c.replaced.length ? `Compleet: ${esc(nameList(c.replaced))} ${c.replaced.length === 1 ? 'heeft' : 'hebben'} een invaller.` : 'Compleet: iedereen kan.'}</p>`
@@ -523,7 +523,7 @@ function partHtml(day: string, part: Part) {
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.day, e.part, e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="/band/bandpagina#boekbaar">Afspraken van de avond</a></div>` : ''}
-      ${e.kind === 'repetitie' && tier()==='lid' ? `<a class="small plroom" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
+      ${e.kind === 'repetitie' && may('oefenruimte') ? `<a class="small plroom" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
       <div class="plactions"><a class="btn sm pri" data-session="${e.id}" href="/opnames/sessie/${nightKey(e.day,e.part,e.id)}?deel=plan">${icon('list')} Sessie openen</a>${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="Meer: ${manage(e) ? 'bewerken, ' : ''}${e.kind === 'optreden' ? 'draaiboek, ' : ''}overleg${lid ? ', zichtbaarheid' : ''}${manage(e) ? ', verwijderen' : ''}">${icon('dots')}<span class="plhide"> Meer</span></button></div>
       <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>` : ''}</div>
       <div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
@@ -544,7 +544,7 @@ function partHtml(day: string, part: Part) {
 }
 /** A voorstel or optie this person may decide on: its Bevestigen sits on top of the day sheet (U51). */
 const decideFirst = (e: Ev) => (e.state === 'voorstel' || e.state === 'optie') && deleting?.id !== e.id && editing?.ev.id !== e.id
-  && (tier() === 'lid' || (tier() === 'invaller' && !!e.creator && e.creator === me()));
+  && (may('beheer') || (tier() === 'invaller' && !!e.creator && e.creator === me()));
 /** "4 kunnen · 1 misschien · 1 open": the answers for the decision, in words. */
 function decideCounts(c: ReturnType<typeof cov>) {
   return [c.can ? `${c.can} ${c.can === 1 ? 'kan' : 'kunnen'}` : '', c.maybe ? `${c.maybe} misschien` : '', c.no ? `${c.no} kan niet` : '', c.open ? `${c.open} open` : ''].filter(Boolean).join(' · ') || 'nog niemand geantwoord';
@@ -594,7 +594,7 @@ function komEvent(d: string): Ev | undefined {
   return evs.find(e => e.id === target) ?? live.find(e => !answers.has(key(me(), d, e.part))) ?? live[0] ?? evs[0];
 }
 /** Who may move an event's state (store.MayManageEvent): a lid, or the invaller who planned it. */
-const mayManage = (e: Ev) => tier() === 'lid' || (tier() === 'invaller' && !!e.creator && e.creator === me());
+const mayManage = (e: Ev) => may('beheer') || (tier() === 'invaller' && !!e.creator && e.creator === me());
 /** A voorstel keeps Bevestigen in the bar for whoever may confirm (band leader's decision, 19 Dec 2026). */
 const komConfirm = (e: Ev) => e.state === 'voorstel' && mayManage(e) && !editing && deleting?.id !== e.id;
 /** Kom je? asks only a member, for an appointment that still goes ahead, from today on. */
@@ -624,15 +624,15 @@ function nextHtml(d: string) {
 /** Everything that manages the day's appointments, grouped by step, for the ⋯
  *  sheet. The same rules as the inline buttons (who may manage which event). */
 function manageItems(d: string): CtxItem[] {
-  const lid = tier() === 'lid', manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
+  const lid = may('beheer'), manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
   const evs = eventsOf(d).filter(e => deleting?.id !== e.id && editing?.ev.id !== e.id);
   const out: CtxItem[] = [];
   for (const e of evs) {
-    const may = manage(e), c = cov(d, e.part);
+    const canManage = manage(e), c = cov(d, e.part);
     const group = (head: string, items: CtxItem[]) => { if (items.length) out.push({ label: evs.length > 1 ? `${head} · ${KIND_NL[e.kind].toLowerCase()} ${e.start || e.part}` : head }, ...items) };
     // Bevestigen of the bar's voorstel is in the bar itself, not twice.
     const shown = komConfirm(e) && komEvent(d)?.id === e.id;
-    group('Status', may ? [...MOVES[e.state]].filter(([to]) => !(shown && to === 'bevestigd')).sort((a, b) => +(b[0] === 'bevestigd') - +(a[0] === 'bevestigd')).map(([to, l, tip]): CtxItem => ({
+    group('Status', canManage ? [...MOVES[e.state]].filter(([to]) => !(shown && to === 'bevestigd')).sort((a, b) => +(b[0] === 'bevestigd') - +(a[0] === 'bevestigd')).map(([to, l, tip]): CtxItem => ({
       label: l, hint: tip, icon: STATE_IC[to], danger: to === 'geschrapt',
       run: () => {
         const sure = e.kind === 'optreden' && e.state === 'bevestigd' ? (to === 'optie' ? 'Terug naar optie en taken wissen?' : 'Ook taken schrappen?') : to === 'geschrapt' ? 'Echt schrappen?' : '';
@@ -645,12 +645,12 @@ function manageItems(d: string): CtxItem[] {
     if (invalFor(e, today())) people.push({ label: 'Invaller zoeken', hint: needRoles(c).length ? `Voor ${needRoles(c).join(', ')}` : 'Bij muzikanten die die dag vrij zijn', icon: 'users', run: () => openInval(e.id, needRoles(c)) });
     group('Mensen', people);
     const arrange: CtxItem[] = [];
-    if (e.kind === 'repetitie' && lid) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`/band/pot?dag=${e.day}&start=${encodeURIComponent(e.start || '')}&event=${e.id}#potRooms`) });
+    if (e.kind === 'repetitie' && may('oefenruimte')) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`/band/pot?dag=${e.day}&start=${encodeURIComponent(e.start || '')}&event=${e.id}#potRooms`) });
     if (e.kind === 'optreden') arrange.push({ label: 'Draaiboek', hint: 'Tijden, adres, contact; af te drukken', icon: 'list', run: () => openDaySheet(e) });
     arrange.push({ label: 'Overleg', icon: 'chat', run: () => void discuss('event', e.id, e.kind + ' · ' + e.day) });
     if (lid) arrange.push({ label: 'Zichtbaarheid', hint: 'Aanhang, scene, aanmeldingen', icon: 'globe', run: () => nav(`/scene/${e.id}`) });
     group('Regelen', arrange);
-    group('Beheren', may ? [
+    group('Beheren', canManage ? [
       { label: 'Bewerken', icon: 'pencil', run: () => { editing = { ev: { ...e } }; drawDay() } },
       { label: 'Verwijderen', icon: 'x', danger: true, run: () => confirmSheet(e.kind === 'optreden' && e.state === 'bevestigd' ? 'Ook taken en aanmeldingen wissen?' : 'Ook agenda en aanmeldingen wissen?', 'Verwijderen', () => startDelete(e)) },
     ] : []);
@@ -734,7 +734,7 @@ async function loadSetlists() {
 }
 async function loadLearn() {
   learn = null;
-  if (!app.me || (tier() !== 'lid' && tier() !== 'invaller')) return;
+  if (!app.me || (!may('beheer') && tier() !== 'invaller')) return;
   const r = await api<Learn>('GET', '/api/leerlijst', undefined, true); // 404: no list
   if (r.ok) learn = r.j;
 }
@@ -888,7 +888,7 @@ export function initPlanner() {
       : mouse()
       ? 'Klik een dagdeel om je antwoord te wisselen: leeg, kan, misschien, kan niet, weer leeg (rechtsklik: terug naar het vorige; met het toetsenbord: pijltjes en spatie); klik de datum voor details en plannen. Rechtsklik op de geselecteerde dag of Esc sluit hem.'
       : 'Tik een dagdeel om je antwoord te wisselen: leeg, kan, misschien, kan niet, weer leeg. Een tik te veel? Tik nog eens tot het klopt. Tik de datum voor details en plannen; het kruisje sluit de dag weer.'}</p>
-    <p class="plfeed">${icon('calendar')} Afspraken in je eigen agenda-app: <a href="/ik/agenda">Ik → Agenda</a> (al je bands in één link). <button class="sm" data-a="feed" data-tip="Een geheime agenda-link voor de hele band, apart van je eigen link"${tier() === 'lid' ? '' : ' hidden'}>Link voor deze band</button></p></details>`;
+    <p class="plfeed">${icon('calendar')} Afspraken in je eigen agenda-app: <a href="/ik/agenda">Ik → Agenda</a> (al je bands in één link). <button class="sm" data-a="feed" data-tip="Een geheime agenda-link voor de hele band, apart van je eigen link"${may('bandagenda') ? '' : ' hidden'}>Link voor deze band</button></p></details>`;
   $('plLegend').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-a=feed]')) openFeed() });
   $('plHead').addEventListener('toggle', e => {
     const d = e.target as HTMLDetailsElement;
@@ -909,7 +909,7 @@ export function initPlanner() {
     const gd = t.closest<HTMLElement>('[data-goday]')?.dataset.goday;
     if (gd) { if (gd.slice(0, 7) !== month) { go(gd.slice(0, 7)); setTimeout(() => openDayPanel(gd), 0) } else openDayPanel(gd); return }
     const req = t.closest<HTMLElement>('[data-req]')?.dataset.req;
-    if (req && tier() === 'lid') saveRequired(plan.required.includes(req) ? plan.required.filter(r => r !== req) : [...plan.required, req]);
+    if (req && may('beheer')) saveRequired(plan.required.includes(req) ? plan.required.filter(r => r !== req) : [...plan.required, req]);
   });
   $('plGrid').addEventListener('click', e => {
     const t = e.target as HTMLElement, day = t.closest<HTMLElement>('[data-day]')?.dataset.day;

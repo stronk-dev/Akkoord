@@ -18,7 +18,7 @@ import { previewHtml } from './preview.ts';
 //     a resting band, the Kroniek and Wekken.
 import { practiceParts, filterHtml } from './workparts.ts';
 import { matches } from '../music/workplan.ts';
-import { $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, tier, emit } from './core.ts';
+import { $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, emit, may } from './core.ts';
 import { icon } from './icons.ts';
 import { sparkBars, monthName } from './minibars.ts';
 
@@ -74,7 +74,7 @@ export async function startDeparture(member: number, name: string) {
 export async function openDeparture(id: number) {
   const [r, ag] = await Promise.all([api<Departure>('GET', `/api/departures/${id}`), api<Agreements>('GET', '/api/afspraken')]);
   if (!r.ok) { toast('Deze overdracht is er niet meer.'); return }
-  const d = r.j, me = app.me?.id === d.member, lid = tier() === 'lid';
+  const d = r.j, me = app.me?.id === d.member, lid = may('beheer');
   const b = inspector(me ? 'Ik vertrek' : `${d.name} vertrekt`);
   const agreed = ag.ok && ag.j.current ? ag.j.current : null;
   b.innerHTML = `<div class="lnpanel" id="depPanel" data-dep="${d.id}">
@@ -130,7 +130,7 @@ export async function openDeparture(id: number) {
 /** Leden: open departures and, for a lid, In memoriam asks waiting for a
  *  second lid (the Leerlijsten have their own section below). */
 export async function ledenExtras(box: HTMLElement) {
-  const lid = tier() === 'lid';
+  const lid = may('beheer');
   const [dr, mr] = await Promise.all([api<Departure[]>('GET', '/api/departures', undefined, true), lid ? api<MemoriamAsk[]>('GET', '/api/memoriam', undefined, true) : null]);
   const deps = dr.ok ? dr.j : [], asks = mr?.ok ? mr.j.filter(x => !x.set_at) : [];
   const html = (deps.length ? `<h3>Vertrek</h3><ul class="lnlist" id="depList">${deps.map(d => `<li><span><b>${esc(d.member === app.me?.id ? 'Jij' : d.name)}</b>
@@ -212,7 +212,7 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
     ${it.reference ? `<a class="btn sm" href="/opnames/${it.reference}" data-tip="De referentie-opname van dit liedje">${icon('listen')} Referentie</a>` : ''}
     <a class="btn sm" href="/oefenen?bron=song:${it.song}&oefening=reeks" data-tip="De grepen van dit liedje als reeks oefenen">${icon('repeat')} Reeks</a></span></li>`;
   const done = mine?.items?.filter(i => i.done).length ?? 0;
-  box.closest('section')?.toggleAttribute('data-empty', !mine && !lists.length && tier() !== 'lid');
+  box.closest('section')?.toggleAttribute('data-empty', !mine && !lists.length && !may('beheer'));
   box.innerHTML = (mine ? `<h4>Mijn leerlijst</h4>
       <p class="small">${mine.event_day ? `Voor ${esc(mine.event_place || 'het optreden')} op ${esc(longDay(mine.event_day))}` : 'Voor de setlijst'}${mine.made_by ? ', gemaakt door ' + esc(mine.made_by) : ''}.
         Vink af wat je kunt: dat is voor jou, niemand houdt scores bij.</p>
@@ -268,7 +268,7 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
 export async function afsprakenPane(box: HTMLElement) {
   const r = await api<Agreements>('GET', '/api/afspraken');
   if (!r.ok) { box.innerHTML = '<p class="small">De bandafspraken zijn nu niet te laden.</p>'; return }
-  const a = r.j, lid = tier() === 'lid';
+  const a = r.j, lid = may('beheer');
   const votes = (x: Agreement) => x.votes.length ? x.votes.map(v => `${esc(v.name)}: ${v.choice}`).join(' · ') : 'nog niemand';
   const result = (x: Agreement) => x.result === 'aangenomen' ? 'aangenomen' : x.result === 'verworpen' ? 'verworpen' : 'stemmen loopt';
   box.innerHTML = `<p class="small">Afspraken over de naam, opnames, geld en vertrekken. Een versie geldt zodra de meerderheid van de leden ja zegt (zoals een voorstel). Wie vertrekt, ziet ze terug.</p>
@@ -378,7 +378,7 @@ function kronCss() {
 export async function rustPane(box: HTMLElement) {
   const r = await api<RestState>('GET', '/api/rust', undefined, true);
   if (!r.ok) { box.innerHTML = ''; return }
-  const s = r.j, lid = tier() === 'lid';
+  const s = r.j, lid = may('beheer');
   const votes = s.votes.length ? `${s.votes.map(esc).join(', ')} (${s.votes.length} van ${s.need} nodig)` : `nog niemand (${s.need} nodig)`;
   // Alles downloaden is Exporteren, just above (band.ts; one band export, lid only).
   // The pleinen the band runs: resting leaves them without a moderator (pleinen.ts, Overdragen).
@@ -459,7 +459,7 @@ export async function showAfscheid() {
 
 /** Band → Leden context menu items for member m. */
 export function memberLineupItems(m: { id: number; name: string; tier?: string; memoriam?: boolean }) {
-  const mine = m.id === app.me?.id, lid = tier() === 'lid', playing = !m.tier || m.tier === 'lid' || m.tier === 'invaller';
+  const mine = m.id === app.me?.id, lid = may('beheer'), playing = !m.tier || m.tier === 'lid' || m.tier === 'invaller';
   const out = [];
   if (playing && (mine || lid)) out.push({ label: mine ? 'Ik vertrek…' : `${m.name} vertrekt…`, icon: 'leave', hint: 'Overdracht: partijen achterlaten of meenemen, daarna oud-lid', run: () => startDeparture(m.id, m.name) });
   if (playing && lid) out.push({ label: 'Leerlijst maken…', icon: 'list', hint: 'De liedjes van het volgende optreden om te leren', run: () => nav(`/band/leden?voor=${m.id}#leerlijst`) });

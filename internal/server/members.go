@@ -216,7 +216,8 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	bands, _ := s.st.Bands(r.Context(), m.Account)
 	tier, _ := s.st.MemberTier(r.Context(), m)
 	out := map[string]any{"id": m.ID, "name": m.DisplayName, "workspace": m.Workspace, "account": m.Account, "bands": bands,
-		"instrument": s.st.Instrument(r.Context(), m.ID), "tier": tier}
+		"instrument": s.st.Instrument(r.Context(), m.ID), "tier": tier,
+		"may": tierMayList(tier)} // the rules of tierrules.go this tier has: the client's may()
 	// Admin status only ever reaches the admin themself (admin.go).
 	if s.st.IsAdmin(r.Context(), m.Account) {
 		out["admin"] = true
@@ -323,7 +324,7 @@ func (s *server) listMembers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// An invaller's end date is for the lids and the invaller (invallerend.go).
-	if me := member(r); me.Tier != store.TierLid {
+	if me := member(r); !tierMay(me.Tier, ruleBeheer) {
 		for i := range ms {
 			if ms[i].ID != me.ID {
 				ms[i].InvallerUntil, ms[i].InvallerAfter = "", ""

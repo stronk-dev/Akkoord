@@ -1,4 +1,4 @@
-import { api, app, esc, owner, tier } from './core.ts';
+import { api, app, esc, owner, may } from './core.ts';
 import { avatar } from './avatar.ts';
 import { roleIcon } from './roleicon.ts';
 import { icon } from './icons.ts';
@@ -19,7 +19,7 @@ export function decisionHtml(t:Thread) {
   const d=t.decision!,g=byChoice(t.votes);
   const mine=t.votes?.find(v=>v.member===app.me?.id)?.choice;
   const open=d.state==='pending'&&Date.now()<d.deadline;
-  const canEdit=tier()==='lid'&&app.me?.band_status?.state!=='readonly';
+  const canEdit=may('beheer')&&app.me?.band_status?.state!=='readonly';
   const canAct=open&&canEdit;
   const scope=d.target.event?'Alleen deze avond':d.target.set?'Alleen deze set':d.target.version?'Alleen deze versie':'Voor dit liedje';
   const volunteers=d.volunteers??[],offered=volunteers.includes(app.me!.id);

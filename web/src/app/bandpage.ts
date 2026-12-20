@@ -17,7 +17,7 @@
 // the page; "Logo, foto en stukje" (3) opens the hero's fields in place,
 // Bewaren (4). "3 optredens niet openbaar · Alle bevestigde tonen" is one tap.
 
-import { api, copy, owner, esc, toast, tier, app, emit, clientId, bp } from './core.ts';
+import { api, copy, owner, esc, toast, app, emit, clientId, bp, may } from './core.ts';
 import { icon } from './icons.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
 import { avatarColor, initials } from './avatar.ts';
@@ -89,7 +89,7 @@ let view: 'bands' | 'public' | '' = '';
 let editing: '' | 'hero' | 'links' = '';
 
 const day = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
-const lid = () => tier() === 'lid';
+const lid = () => may('beheer');
 
 /** The band's region, genres and links as one line of HTML (the band header). */
 export function pageFacts(p: Page | null) {

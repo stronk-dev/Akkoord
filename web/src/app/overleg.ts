@@ -7,7 +7,7 @@
 // from its "Overleg" button. Details, forms and replies live in the inspector.
 // Pure logic lives in threads.ts.
 
-import { $, esc, api, app, owner, toast, arm, inspector, closeInspector, on, nav, tier } from './core.ts';
+import { $, esc, api, app, owner, toast, arm, inspector, closeInspector, on, nav, may } from './core.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
 import { icon } from './icons.ts';
 import { shownVersion, versionList } from './versions.ts';
@@ -113,7 +113,7 @@ function pollHtml(t: Thread, buttons: boolean) {
   const parts = tally(t), total = parts.reduce((n, p) => n + p.n, 0);
   const words = parts.map(p => `${p.label} ${p.n}`).join(', ');
   const mine = t.votes?.find(v => v.member === app.me?.id)?.choice;
-  const vote = buttons && !t.closed_at && tier() === 'lid'
+  const vote = buttons && !t.closed_at && may('beheer')
     ? `<div class="tkquick" role="group" aria-label="Stemmen op ${esc(t.title)}">${CHOICES.map(([c, l]) => `<button class="sm${mine === c ? ' on' : ''}" data-vote="${c}" data-thread="${t.id}" aria-pressed="${mine === c}">${l}</button>`).join('')}</div>` : '';
   return `<div class="tkpoll" data-poll="${t.id}">
     ${total ? `<div class="tkbar" role="img" aria-label="${esc(words)}">${parts.filter(p => p.n).map(p => `<i class="tb-${p.key}" style="flex:${p.n}"></i>`).join('')}</div>` : ''}
@@ -139,7 +139,7 @@ function newButtons(song: SongDoc | null) {
   const b = [`<button class="sm pri" data-new="topic">${icon('plus')} Nieuw onderwerp</button>`];
   if (!song || song.status === 'suggestie' || song.archived_at) b.push(`<button class="sm" data-new="add" data-tip="De band stemt of dit nummer erbij komt">${song ? 'Voorstel: liedje erbij' : 'Liedje voorstellen'}</button>`);
   if (!song || !song.archived_at) b.push(`<button class="sm" data-new="drop" data-tip="De band stemt of dit nummer uit het repertoire gaat">Voorstel: liedje eruit</button>`);
-  if(tier()==='lid'&&!song?.archived_at)b.push(`<button class="sm" data-new="part">${icon('users')} Bezetting voorstellen</button>`);
+  if(may('beheer')&&!song?.archived_at)b.push(`<button class="sm" data-new="part">${icon('users')} Bezetting voorstellen</button>`);
   return `<div class="row tknewrow">${b.join('')}</div>`;
 }
 
