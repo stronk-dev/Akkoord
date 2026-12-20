@@ -842,7 +842,7 @@ export const JOURNEYS = c => {
       steps: [tap('#bandBtn')], goal: { t: 'niet meer volgen', in: '.pop', sel: '[role=menuitem],button' } }),
 
     // ---------------- a new member (Kees, just joined as lid) ----------------
-    J('new-first', 'nieuw', 'once', 'phone', 'First visit: what do I do first?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier (the week-1 jobs), Voor jou (herstelcode, inloggen zonder dit apparaat)',
+    J('new-first', 'nieuw', 'once', 'phone', 'First visit: what do I do first?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier (first week and recovery), Voor jou (inloggen zonder dit apparaat)',
       steps: [], goal: '#jdBegin .trow' }),
     // K54: stolen phone, back in tonight with a new invite: the earlier account comes back with
     // its passkey, password, e-mail link, 12 words or the admin's code, and this one folds into it.
@@ -850,8 +850,8 @@ export const JOURNEYS = c => {
       steps: [...who, menu('Account'), tap('[data-row=return] [data-b=return]')], goal: '#returnDlg [data-rt=phrase]' }),
     J('new-roles', 'nieuw', 'once', 'phone', 'Choose my roles', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier → Kies je rollen', act: true,
       steps: [tap('#jdBegin a[data-kind=roles]')], alts: [[...ik, tap('.ovpic')]], goal: '[data-prole]' }),
-    J('new-recovery', 'nieuw', 'once', 'phone', 'Save my recovery code', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Voor jou → Account', act: true,
-      steps: [tap('#jdAccount a[data-kind=recovery]')], alts: [[...who, menu('Account'), tap('[data-unfold="phrase"]')]], goal: '#generate' }),
+    J('new-recovery', 'nieuw', 'once', 'phone', 'Save my recovery code', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier → Account', act: true,
+      steps: [tap('#jdBegin a[data-kind=recovery]')], alts: [[...who, menu('Account'), tap('[data-unfold="phrase"]')]], goal: '#generate' }),
     J('new-loop', 'nieuw', 'once', 'phone', 'How does this band work, and how far is it? (U96)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Muziek maken (each step in one line, the band in numbers)',
       steps: [nav('vandaag')], goal: '#wLoop[data-mode=explain] .lpcall' }),
     // The ribbon owns the coming days (UX §4ag); Straks the next event with its actions, under what waits for a newcomer (J44).
