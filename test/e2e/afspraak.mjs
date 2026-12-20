@@ -173,10 +173,11 @@ try {
   await B.size(390, 844);
   await B.go('/agenda');
   await B.until(`return !!document.querySelector('#agList [data-gig="${reh.id}"] [data-still]')`);
-  const before = (await api(B, 'GET', `/api/planner?from=${reh.day}&to=${reh.day}`)).j.availability.find(a => a.day === reh.day && a.answer === 'kan');
+  const pim = (await api(B, 'GET', '/api/me')).j.id;
+  const before = (await api(B, 'GET', `/api/planner?from=${reh.day}&to=${reh.day}`)).j.availability.find(a => a.member === pim && a.day === reh.day);
   await sleep(1100);
   await B.click(`#agList [data-gig="${reh.id}"] [data-still]`);
-  check(await B.until(`const a=(await (await fetch('/api/planner?from=${reh.day}&to=${reh.day}')).json()).availability.find(a=>a.day==='${reh.day}'&&a.answer==='kan');return a&&a.confirmed_at>${before?.confirmed_at ?? 0}`), 'Klopt nog: the same answer, confirmed again');
+  check(await B.until(`const a=(await (await fetch('/api/planner?from=${reh.day}&to=${reh.day}')).json()).availability.find(a=>a.member===${pim}&&a.day==='${reh.day}'&&a.answer==='kan');return a&&a.confirmed_at>${before?.confirmed_at ?? 0}`), 'Klopt nog: the same answer, confirmed again', before);
   await B.click('#agStill [data-still-all]');
   check(await B.until(`return !!document.querySelector('#agStill')&&document.querySelector('#agStill').textContent.includes('recent bevestigd')`), 'Alles klopt nog: every answer confirmed, the line calm');
 
