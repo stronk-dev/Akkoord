@@ -98,6 +98,10 @@ async function run() {
   const p = await page(base);
   const { song, pages: mates } = await seedDemo(p, base, invite, bin, db, { keep: true }); // the bandmates stay online: the faces in the top bar are measured too
   const others = Object.values(mates).filter(q => q !== p);
+  // A background tab in headless Chrome hides and soon stops counting as here (live.ts): the bandmates' tabs, and this one,
+  // stay visible, as people who have Akkoord open in front of them (the same override as presence.mjs).
+  const VISIBLE = `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'});`;
+  for (const q of [p, ...others]) await q.send('Page.addScriptToEvaluateOnNewDocument', { source: VISIBLE });
   for (const q of others) await q.go('/liedjes'); // each bandmate on a page of the band, its stream open
   await p.go('/');
   const seen = await p.until(`return !document.getElementById('here').hidden`, 15000);

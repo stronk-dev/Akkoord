@@ -49,7 +49,10 @@ const ready = p => p.until(`return document.getElementById('vToday').classList.c
 
 try {
   const B = await newPage(BASE), A = await newPage(BASE), V = await newPage(BASE), J = await newPage(BASE);
-  for (const p of [B, A, V, J]) await p.size(1440, 900);
+  // Four people with Akkoord open at once: every tab counts as visible (headless background tabs hide and soon stop
+  // counting as here, live.ts), as in presence.mjs, so each sees the others in the top bar.
+  const VISIBLE = `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'});`;
+  for (const p of [B, A, V, J]) { await p.size(1440, 900); await p.send('Page.addScriptToEvaluateOnNewDocument', { source: VISIBLE }) }
   await B.join(NEW, 'Bram');
   await A.join(D1, 'Anna');
   await V.join(D2, 'Vera');
@@ -194,7 +197,6 @@ try {
   const invMenu = await menuItems(V);
   check(JSON.stringify(invMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Sessies', 'Scene', 'Band', 'Scene']) && invMenu[4].startsWith('Scene in de balk zetten'), 'invaller 390: Meer has Opnames, Sessies, Scene, Band and "Scene in de balk zetten"', invMenu);
   await shot(V, 'invaller-bar-390');
-  // A tab in the background closes its stream after a while and hears no one (live.ts streamMode): the invaller's own tab in front.
   // Invallers get the full presence list like a lid (store.Full in liveFor, internal/server/tiers.go); aanhang get who, not where.
   await V.send('Page.bringToFront');
   check(await V.until(`return !document.getElementById('here').hidden`, 10000), 'invaller: bandmates online, their faces in the top bar (invallers hear presence)');
