@@ -720,12 +720,14 @@ try {
   await A.click('[data-a=brk]');
   check(await A.until(`return document.querySelectorAll('#lItems [data-i]').length===2 && document.querySelector('#lItems .tr b').textContent==='+1'`), 'setlist: gig transpose (two half tones read +1) and a break');
   check(await A.until(`return (await (await fetch('/api/setlists')).json())[0]?.items?.length===2`), 'setlist: saved', await A.ev(`return (await (await fetch('/api/setlists')).json())`));
+  // This device left Bladeren on (J40; the K76 steps above end with it off, so say it here).
+  await A.ev(`localStorage.setItem('akkoord.stage.auto','true')`);
   await A.click('[data-a=playall]');
   check(await A.until(`return !document.getElementById('stage').hidden && [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent).join(' ')==='D A'`), 'setlist: plays transposed on stage',
     await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)`));
   check((await A.text('#stageQ')).startsWith('1/2'), 'setlist: stage shows position in the set');
   // Bladeren once for the whole set: it pauses on the break and carries on in the next song by itself (no tap per song).
-  // This device remembers it (J40): Bladeren was left on on the stage above, so the set's Podium starts with it running.
+  // This device remembers it (J40): Bladeren was left on, so the set's Podium starts with it running.
   check(await A.until(`return !document.getElementById('stageBar').hidden&&document.getElementById('stagePlay').getAttribute('aria-pressed')==='true'`), 'setlist: Bladeren runs from the first song, as this device left it (no tap)');
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`); await sleep(200);
   check(await A.until(`return !!document.querySelector('#stage .ak-pause')`), 'setlist: next goes to the break');
