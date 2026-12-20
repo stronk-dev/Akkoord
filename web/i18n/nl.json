@@ -258,6 +258,8 @@
   "shell.noticesTip": "Meldingen: wie je noemde, antwoordde of iets deelde",
   "shell.noticesLabel": "Meldingen",
   "shell.whoTip": "Instellingen, probleem melden, wat is nieuw",
+  "shell.logoLabel": "Akkoord: naar Vandaag",
+  "shell.hereLabel": "Nu in Akkoord: {names}",
   "shell.whoTipSignedOut": "Inloggen, instellingen, account herstellen",
   "shell.whoMenu": "Ik: {name} (menu)",
   "shell.whoMenuNews": "Ik: {name}, iets nieuws (menu)",
@@ -284,6 +286,9 @@
   "rail.more": "Meer",
   "rail.moreLabel": "Meer onderdelen",
   "rail.terugluisteren": "Terugluisteren",
+  "rail.toBar": "{name} in de balk zetten",
+  "rail.toBarHint": "In plaats van {name}",
+  "rail.toBarDone": "{name} staat nu in de balk, {other} onder Meer.",
 
   "places.page": "Pagina",
 
@@ -410,6 +415,8 @@
   "set.penTaps": "Tikken met twee vingers maakt ongedaan",
   "set.penTapsHint": "Tik met twee vingers op het blad om je laatste streep weg te halen, met drie om hem terug te zetten. Knijpen en vegen doen dat nooit.",
   "set.penPlatform": "Knijpen en dubbeltikken met je Pencil komen niet bij een webpagina aan, en oppakken of terugleggen ook niet: dat geeft iPadOS alleen aan echte apps door. Akkoord reageert daarom op je pen zodra die boven of op het scherm komt. Hou je de pen even stil boven het blad, dan komt het palet bij de punt.",
+  "set.bar3": "In de balk op je telefoon",
+  "set.bar3Hint": "Het andere staat onder Meer. Geldt op al je apparaten.",
   "set.theme": "Thema",
   "set.light": "Licht",
   "set.dark": "Donker",

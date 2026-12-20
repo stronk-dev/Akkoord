@@ -258,6 +258,8 @@
   "shell.noticesTip": "Benachrichtigungen: wer dich erwähnt, geantwortet oder etwas geteilt hat",
   "shell.noticesLabel": "Benachrichtigungen",
   "shell.whoTip": "Einstellungen, Problem melden, was ist neu",
+  "shell.logoLabel": "Akkoord: zu Heute",
+  "shell.hereLabel": "Jetzt in Akkoord: {names}",
   "shell.whoTipSignedOut": "Anmelden, Einstellungen, Konto wiederherstellen",
   "shell.whoMenu": "Ich: {name} (Menü)",
   "shell.whoMenuNews": "Ich: {name}, etwas Neues (Menü)",
@@ -284,6 +286,9 @@
   "rail.more": "Mehr",
   "rail.moreLabel": "Weitere Bereiche",
   "rail.terugluisteren": "Nachhören",
+  "rail.toBar": "{name} in die Leiste setzen",
+  "rail.toBarHint": "Statt {name}",
+  "rail.toBarDone": "{name} steht jetzt in der Leiste, {other} unter Mehr.",
 
   "places.page": "Seite",
 
@@ -410,6 +415,8 @@
   "set.penTaps": "Mit zwei Fingern tippen macht rückgängig",
   "set.penTapsHint": "Tippe mit zwei Fingern auf das Blatt, um deinen letzten Strich zu entfernen, mit drei, um ihn zurückzuholen. Zoomen und Wischen tun das nie.",
   "set.penPlatform": "Drücken und Doppeltippen mit deinem Pencil kommen auf einer Webseite nicht an, Aufnehmen und Zurücklegen auch nicht: Das gibt iPadOS nur an echte Apps weiter. Darum reagiert Akkoord auf deinen Stift, sobald er über oder auf dem Bildschirm ist. Hältst du den Stift kurz still über dem Blatt, kommt die Palette zur Spitze.",
+  "set.bar3": "In der Leiste auf dem Handy",
+  "set.bar3Hint": "Das andere steht unter Mehr. Gilt auf allen deinen Geräten.",
   "set.theme": "Design",
   "set.light": "Hell",
   "set.dark": "Dunkel",

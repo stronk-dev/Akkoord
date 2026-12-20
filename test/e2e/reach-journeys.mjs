@@ -185,6 +185,8 @@ export const JOURNEYS = c => {
     J('lid-setgigkey', 'lid', 'weekly', 'phone', 'Move a song half a tone for this gig (U62)', { gigDay: true, moment: 'one-hand', home: 'Setlijst → −½ / +½ in the row (phone: tap the key)', act: true,
       steps: [...nextSet, tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })],
       alts: [[straksSet, tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })]], goal: '#lItems li[data-i] .ktr [data-a=up],#lItems li.open .led [data-a=up]' }),
+    // SC16: a lid's third bar slot is the Scene by default, so Oefenen is Meer → Oefenen at 390 (2 taps) until
+    // they put it back with one tap ("Oefenen in de balk zetten", lid-bar-swap); an invaller keeps Oefenen in the bar (inv-learn, 1).
     // U99b: the ring counts my own ticks ("Jij: 2 van 7 afgevinkt"); *Klaar* is the song status only, the band's readiness lives on Band → Overzicht.
     J('lid-ready', 'lid', 'daily', 'phone', 'How far am I for the next gig? (U62)', { moment: 'glance', home: 'Oefenen → the ring "Jij: … afgevinkt" beside Start sessie',
       steps: [nav('oefenen')], goal: '#prReady .prRingN' }),
@@ -486,6 +488,13 @@ export const JOURNEYS = c => {
       steps: [...who], goal: { t: 'Probleem melden', in: '.pop', sel: '[role=menuitem],button' } }),
     J('lid-scene', 'lid', 'monthly', 'desk', "What's on in the scene?", { moment: 'desk', home: 'Scene → Agenda',
       steps: [nav('scene')], goal: '.view.active li[data-item] a[data-ev]' }),
+    // SC16: the phone bar's third slot is the Scene for a lid (Oefenen for an invaller), so the daily look is one tap.
+    J('lid-scene-open', 'lid', 'daily', 'phone', "What's new in the scene, on the sofa with my phone (SC16)", { moment: 'glance', home: 'Scene in the bar (third slot) → Agenda',
+      steps: [nav('scene')], goal: '.view.active li[data-item] a[data-ev]' }),
+    J('lid-cafe-read', 'lid', 'daily', 'phone', 'Read what is new in the café and my pleinen', { moment: 'glance', home: 'Scene → Voor jou → Uit je pleinen → the topic (2)',
+      none: 'the café and topics come with SC02/SC03; the Scene itself is one tap from the bar (lid-scene-open)' }),
+    J('lid-bar-swap', 'lid', 'rare', 'phone', 'Put Oefenen in the bar instead of the Scene (SC16)', { moment: 'desk', home: 'Meer → Oefenen in de balk zetten (phone), or Ik → Instellingen → Weergave → In de balk op je telefoon', act: true,
+      steps: inst('weergave', 'f-bar3'), goal: '[data-set=bar3][data-v=oefenen]' }), // Meer's one tap is checked in phonebar.mjs
     J('lid-prikbord', 'lid', 'monthly', 'desk', 'Post on the Prikbord', { moment: 'desk', home: 'Scene → Prikbord → Plaatsen', act: true,
       steps: [nav('scene'), T('^Prikbord$', { sel: '[data-tab=prikbord]' })], goal: '#pkPlace' }),
     // K50: Bericht on a bandmate's card opens (or resumes) the one-on-one: no channel, no name, no form.

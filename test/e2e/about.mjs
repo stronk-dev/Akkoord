@@ -157,15 +157,18 @@ try {
   await B.until(`return document.body.dataset.ready==='1'`, 8000);
   check(!(await B.ev(shown('reloadBar'))), 'reload bar: Herladen loads the new version');
 
-  // ---- phone: Ik is the avatar, Meer holds Terugluisteren, Scene and Band (U85) ----
+  // ---- phone: Ik is the avatar, Meer holds Oefenen, Terugluisteren and Band (U85; the Scene holds a lid's third slot, SC16) ----
   await A.size(390, 800);
   await A.go('/liedjes');
   check(await A.until(`const a=document.querySelector('nav.rail a[data-nav=ik]');return !!a&&!a.offsetWidth&&document.getElementById('railMore').offsetWidth>0`), 'phone: Ik is not in the bottom bar itself');
   await A.click('#railMore');
-  check(JSON.stringify(await A.until(`const m=[...document.querySelectorAll('[role=menu] [role=menuitem]')];return m.length&&m.map(x=>x.querySelector('.mi-l').textContent.trim())`)) === JSON.stringify(['Opnames', 'Sessies', 'Scene', 'Band']) && await A.ev(`const separators=[...document.querySelectorAll('[role=menu] hr')];return separators.map(h=>h.nextElementSibling.querySelector('.mi-l').textContent.trim()).join(',')==='Scene,Band'&&document.querySelector('[role=menu] .ctxh')?.textContent==='Terugluisteren'`), 'phone: Meer lists Terugluisteren (Opnames, Sessies), Scene and Band, no Ik', await A.ev(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map(x=>x.querySelector('.mi-l')?.textContent.trim())`));
+  const meer = `return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map(x=>x.querySelector('.mi-l')?.textContent.trim())`;
+  check(JSON.stringify(await A.until(`const m=[...document.querySelectorAll('[role=menu] [role=menuitem]')];return m.length&&m.map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())`)) === JSON.stringify(['Oefenen', 'Opnames', 'Sessies', 'Band', 'Oefenen in de balk zetten']) && await A.ev(`return document.querySelector('[role=menu] .ctxh')?.textContent==='Terugluisteren'`), 'phone: Meer lists Oefenen, Terugluisteren (Opnames, Sessies), Band and "Oefenen in de balk zetten", no Ik or Scene', await A.ev(meer));
   await shot(A, 'phone-meer-390');
-  await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.querySelector('.mi-l').textContent.trim()==='Scene').click()`);
-  check(await A.until(`return document.getElementById('vScene').classList.contains('active')&&document.getElementById('railMore').classList.contains('on')&&!!document.getElementById('scAgenda')`), 'phone: Meer → Scene opens the scene agenda (Meer lit)', await A.ev(path));
+  await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.querySelector('.mi-l').textContent.trim()==='Oefenen').click()`);
+  check(await A.until(`return document.getElementById('vPrac').classList.contains('active')&&document.getElementById('railMore').classList.contains('on')`), 'phone: Meer → Oefenen opens Oefenen (Meer lit)', await A.ev(path));
+  await A.click('nav.rail a[data-nav=scene]');
+  check(await A.until(`return document.getElementById('vScene').classList.contains('active')&&!document.getElementById('railMore').classList.contains('on')&&document.querySelector('nav.rail a[data-nav=scene]').classList.contains('on')&&!!document.getElementById('scAgenda')`), 'phone: the Scene in the bar opens the scene agenda, lit', await A.ev(path));
   check(await A.ev(`const t=document.getElementById('scTabs');return t.scrollWidth<=t.clientWidth+1||t.classList.contains('fade-r')`) && await A.ev(`return document.getElementById('vScene').scrollWidth<=document.getElementById('vScene').clientWidth+1`), 'phone: the Scene tabs fit (or scroll with a fade) and the page fits the width');
   await shot(A, 'scene-agenda-390');
   await A.click('#whoBtn');

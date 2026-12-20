@@ -188,6 +188,7 @@ export interface Settings {
   agendaView: ViewMemo; agendaFilter: Record<string, string>;
   musiciansView: ViewMemo;
   bandsView: ViewMemo; bandsFilter: { sort?: boolean; badge?: string };
+  bar3: '' | 'scene' | 'oefenen'; // the phone bar's third slot (lid, invaller): '' = by role (bar3()), the other one sits under Meer
 }
 /** A list/bord/kaart switch's last choice (regionmap.ts): the view and, on the map, the area. */
 export interface ViewMemo { mode?: string; gebied?: string }
@@ -198,7 +199,7 @@ const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: t
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
 export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, maxPages: 2, columns: 'auto',
   paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
-  prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, musiciansView: {}, bandsView: {}, bandsFilter: {} };
+  prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, musiciansView: {}, bandsView: {}, bandsFilter: {}, bar3: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
 export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'embeds', 'ytHost', 'spDevice', 'penDraw', 'penTaps'];
 function loadAccount(): Doc {
@@ -289,6 +290,8 @@ function bandLost(slug: string) { lostHook(slug) }
 export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
 /** My tier in this tab's band ('lid' when signed out: nothing to hide then). */
 export const tier = (): Tier => app.me?.tier ?? 'lid';
+/** The phone bar's third slot for a lid or invaller: the account's choice, else Scene, and Oefenen for an invaller (their leerlijst is their daily work). */
+export const bar3 = (): 'scene' | 'oefenen' => settings.bar3 === 'scene' || settings.bar3 === 'oefenen' ? settings.bar3 : (tier() === 'invaller' ? 'oefenen' : 'scene');
 /** The rules of the one tier table (internal/server/tierrules.go; tiers.ts
  *  explains them): muziek and oefenruimte are an invaller's too; bandnaam,
  *  bandagenda and beheer are a lid's. */

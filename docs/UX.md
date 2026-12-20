@@ -713,10 +713,25 @@ and also browsable on its own.
   and `/` becomes the start page for everyone signed in (no opt-in). Explicit links always win. On phones the bottom
   bar follows the band's loop (U85, band leader's decision, 19 Dec 2026;
   it replaced U50's bar by daily use). A lid, the leader and an invaller get
-  Vandaag, Liedjes, Oefenen (an invaller's with the count of leerlijst songs
-  to go), **Agenda** and Overleg, then Meer with Terugluisteren (Opnames,
-  Sessies), Scene and Band. Aanhang get Vandaag, Agenda, Opnames, Overleg and
-  Scene, without Meer. **Ik is the avatar** on every tier (its name row opens
+  Vandaag, Liedjes, a third slot, **Agenda** and Overleg, then Meer with
+  Terugluisteren (Opnames, Sessies), the other of Scene and Oefenen, and Band.
+  The third slot is **Scene or Oefenen, per account** (SC16, band leader's
+  decision, 20 Dec 2026): Scene by default for a lid and the leader (the
+  café is read daily), Oefenen for an invaller (the leerlijst is their daily
+  work, with the count of songs to go on the tab, or a dot on Meer when
+  Oefenen sits there). One tap under Meer (*Oefenen in de balk zetten* /
+  *Scene in de balk zetten*) or Ik → Instellingen → Weergave (*In de balk op
+  je telefoon*) swaps them; the choice follows the account to every device,
+  and the desktop rail keeps both. Aanhang get Vandaag, Agenda, Opnames,
+  Overleg and Scene, without Meer; zonder band, oud-lid and wacht keep their
+  own bars.
+  **The top bar on a phone** keeps everything (SC16): logo with the mascot,
+  band chip, Offline, Samen, the faces of who is here, Beheer, search, the
+  bell and the avatar. The icons right of Samen stand edge to edge, each its
+  own 44 px square, and the room that frees goes to the band name. The logo
+  is a link to Vandaag the keyboard reaches; the faces are one 44 px button
+  that opens *Nu in Akkoord*. Only next to Samen and Beheer below 366 px does
+  the logo give way. **Ik is the avatar** on every tier (its name row opens
   Ik → Overzicht); **Grepen** is a tool of steps 2 and 3, reached from the
   song and from Oefenen (*Grepen* next to *Stemmen*), not from the bar,
   Meer or the desktop rail (band leader's decision, 19 Dec 2026; `/grepen`
