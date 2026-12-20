@@ -10,7 +10,7 @@ import { bindKant } from './kantbar.ts';
 import { openSecBar, closeSecBar, secBarJustClosed, secMenu, type SecModel, type SecItem } from './secbar.ts';
 import { renameSection, repeatSection, moveSection, duplicateSection } from '../song/sectionedit.ts';
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
-import { headRows, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
+import { headRows, lineKeys, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
 import { withoutSolo } from '../song/solo.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts } from '../song/render.ts';
@@ -63,7 +63,7 @@ import { listenInto, recSong, songTakeCounts } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
 import { stageView, stageMoved, stageReflow, sheetRendered, samenRole, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
-import { units as chunkUnits, cut as chunkCut, chordsIn, breaks as chunkBreaks, columns as chunkColumns, fitScreen, head as chunkHead, screenCount, screenOf, screenRange, encode as chunkEncode, decode as chunkDecode, screenOfSize, stageOpts, READABLE, type Env as ChunkEnv, type Range as ChunkRange, type Screen as ChunkScreen, type Head as ChunkHeadT } from '../song/chunks.ts';
+import { units as chunkUnits, cut as chunkCut, chordsIn, breaks as chunkBreaks, screens as chunkScreens, screenAt, fitScreen, head as chunkHead, encode as chunkEncode, decode as chunkDecode, screenOfSize, stageOpts, floorOf, READABLE, type Env as ChunkEnv, type Range as ChunkRange, type Screen as ChunkScreen, type Head as ChunkHeadT } from '../song/chunks.ts';
 import { initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, cycleLight, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
 import { facts } from './sethints.ts';
@@ -2408,11 +2408,14 @@ export function positionSheet(p:{page:number;section:number;scroll?:number}){
 }
 // ---------- Samen on Podium: chunks (song/chunks.ts, docs/UX.md §4aq) ----------
 // The leader's device cuts the song into chunks that fit every joined screen and
-// shares the breaks with the cue; every device shows as many chunks as fit, one per
-// column, and the leader's turn moves the current chunk on all of them. Breaks stay
+// shares the breaks with the cue. Every device lays out its own screens as the solo
+// Podium does (one page of as many consecutive chunks as fit at about its solo text
+// size, song/chunks.ts screens), so a tablet turns about as often as alone. The
+// leader's turn moves one of the leader's screens; the shared position is the chunk
+// at its start, and every follower shows its screen with that chunk. Breaks stay
 // fixed for the song once the leader has turned; the next song is cut again.
 interface ChunkSet { song: string; chunks: ChunkRange[]; code: string; binding: string; sizes: string; turned: boolean }
-let chunkSet: ChunkSet | null = null, chunkCur = 0, chunkCols = 1;
+let chunkSet: ChunkSet | null = null, chunkCur = 0, chunkScr: ChunkRange[] = [[0, 1]];
 const OVERLAP = 'akkoord.samen.overlap';
 const chunkSong = () => `${qi}|${songKey()}`;
 export const overlapOn = () => load<boolean>(OVERLAP, false);
@@ -2487,60 +2490,78 @@ export function screensChanged() {
   if (sizes !== chunkSet.sizes) { stageRender(); stageMoved(false) }
 }
 function curView(): View { const e = curEntry(); return e && e.kind === 'song' ? entryView(e, viewSemis) : makeView(viewSemis) }
-/** Render every screen of this device: k chunks side by side, each with its own head (title on the first, its chords). */
+/** Render every screen of this device: one solo-style page of consecutive chunks each, with its head (title on the first, its chords). */
 function chunkStage(v: View): number {
   const cs = chunkSet!.chunks, n = cs.length, env = chunkEnv(v), me = podiumScreen();
-  const scroll = settings.stageLayout === 'scroll';
-  const k = scroll ? 1 : chunkColumns(env, me, cs), width = me.w / k, nt = notation();
-  chunkCols = k;
-  // One text size for all columns on this screen: the largest every screen of the song allows.
+  const scroll = settings.stageLayout === 'scroll', nt = notation();
+  // Scrolling reads top to bottom, one chunk after another; pages group as many chunks as fit.
+  const scr = scroll ? cs.map((_, i): ChunkRange => [i, i + 1]) : chunkScreens(env, me, cs);
+  chunkScr = scr;
+  // One text size for every screen of the song: the largest each of them allows, as the solo Podium does.
   let font = Infinity;
-  for (let j = 0; j < screenCount(n, k); j++) {
-    const [x, y] = screenRange(j, n, k), f = fitScreen(env, me, cs.slice(x, y), x === 0, 46, k);
-    font = Math.min(font, f.ok ? f.font : READABLE * me.k);
-  }
+  for (const [x, y] of scr) { const f = fitScreen(env, me, cs.slice(x, y), x === 0); font = Math.min(font, f.ok ? f.font : floorOf(me.k)) }
   const strip = chordStrip(v.song, v.chords).filter(i => i.section === null).map(i => ({ ...i, sym: showChord(i.sym, nt) }));
   const raw = chordStrip(v.song, v.chords).filter(i => i.section === null).map(i => i.sym);
   const gk = gripScale(layOf(v)), hi = headInfo(v.song);
   if (v.note) hi.sub = [hi.sub, v.note].filter(Boolean).join(' · ');
-  const row = READABLE * me.k * 1.2;
-  const headHtml = (h: ChunkHeadT, i: number) => {
+  const row = READABLE * me.k * 1.2, width = me.w;
+  const headHtml = (h: ChunkHeadT, rs: ChunkRange[]) => {
     if (!h.height) return '';
-    const used = chordsIn(env.secs, env.us, [cs[i]]), items = gk && v.grips === 'top' ? strip.filter((_, j) => used.includes(raw[j])) : [];
+    const used = chordsIn(env.secs, env.us, rs), items = gk && v.grips === 'top' ? strip.filter((_, j) => used.includes(raw[j])) : [];
     const st = items.length ? sheetStrip(items, settings, h.plan.inline ? h.plan.width : width - 2 * me.m, h.plan.w, 'px', { make: true }) : null;
     const title = h.title ? `<div class="ak-ct"><div class="ak-t" style="font-size:${(row * 1.7 / 1.2).toFixed(1)}px;line-height:${(row * 1.7).toFixed(1)}px">${esc(hi.title || 'Naamloos')}</div><div class="ak-s" style="font-size:${(row / 1.2).toFixed(1)}px;line-height:${row.toFixed(1)}px">${esc(hi.sub)}</div></div>` : '';
     return `<div class="ak-chead${h.plan.inline ? ' inline' : ''}" style="height:${h.height.toFixed(1)}px;padding:${(me.m / 2).toFixed(1)}px ${me.m}px 0">${title}${st ? `<div class="ak-cs"${h.plan.inline ? ` style="width:${h.plan.width}px"` : ''}>${st.html}</div>` : ''}</div>`;
   };
-  const chunk = (i: number) => {
-    const c = chunkCut(env.secs, env.us, cs[i][0], cs[i][1]), h = chunkHead(env, me, width, cs[i], i === 0);
+  const screenHtml = (j: number) => {
+    const [x, y] = scr[j], rs = cs.slice(x, y), c = chunkCut(env.secs, env.us, rs[0]?.[0] ?? 0, rs[rs.length - 1]?.[1] ?? 0), h = chunkHead(env, me, width, rs, x === 0);
     const frame: StageFrame = { width, height: me.h - h.height, margin: me.m, gutter: 32, headRows: 0, ...(hasKant(c.sections) ? { kant: kantMargin(width) } : {}) };
     const base = stageOpts(me.k, CW, font / me.k), o: FitOptions = { ...withLayout(base, layOf(v), false), charWidth: CW, minFont: base.minFont, readable: base.readable, maxFont: base.maxFont };
     let f = stageFit(c.sections, frame, o, false, env.extra, nt);
-    // A screen smaller than the breaks were cut for: smaller text first, then it scrolls inside this chunk.
-    if (f.over || f.pages > 1) f = stageFit(c.sections, frame, { ...o, readable: READABLE * me.k }, false, env.extra, nt);
+    // A screen smaller than the breaks were cut for: the smallest text first, then it scrolls inside this page.
+    if (f.over || f.pages > 1) f = stageFit(c.sections, frame, { ...o, maxFont: floorOf(me.k) }, false, env.extra, nt);
     const over = f.over || f.pages > 1;
-    const page = renderPages(v.song, f, { ...frame, height: f.over ? f.height : frame.height }, o, 'px', { flow: f.flow, notation: nt, seqBase: c.seqBase + (env.seqOff ?? 0), foot: false, sectionStrip: env.strips })
+    const page = renderPages(v.song, f, { ...frame, height: over ? Math.max(frame.height, f.height) : frame.height }, o, 'px', { flow: f.flow, notation: nt, seqBase: c.seqBase + (env.seqOff ?? 0), foot: false, sectionStrip: env.strips })
       .replace(/class="ak-page/g, 'class="ak-cp ak-page').replace(/ data-page="\d+"/g, '');
-    return `<div class="ak-chunk${i === chunkCur ? ' cur' : ''}${over ? ' over' : ''}" data-chunk="${i}"><span class="ak-cn">${i + 1}</span>${headHtml(h, i)}<div class="ak-cb">${page}</div></div>`;
+    const cur = chunkCur >= x && chunkCur < y;
+    return `<div class="ak-chunk${cur ? ' cur' : ''}${over ? ' over' : ''}" data-chunk="${x}" data-last="${y - 1}">${headHtml(h, rs)}<div class="ak-cb">${page}</div></div>`;
   };
-  const pages = screenCount(n, k);
-  const html = Array.from({ length: pages }, (_, j) => {
-    const [x, y] = screenRange(j, n, k);
-    let cols = '';
-    for (let i = x; i < y; i++) cols += chunk(i);
-    return `<div class="ak-page ak-screen" data-page="${j + 1}" style="width:${me.w}px;height:${me.h}px;grid-template-columns:repeat(${k},${width.toFixed(2)}px)">${cols}</div>`;
-  }).join('');
+  const pages = scr.length;
+  const html = scr.map((_, j) => `<div class="ak-page ak-screen" data-page="${j + 1}" style="width:${me.w}px;height:${me.h}px;grid-template-columns:${width.toFixed(2)}px">${screenHtml(j)}</div>`).join('');
   const st = $('stage');
   scrolling = scroll;
   st.classList.toggle('scroll', scrolling);
   stopGlide(); off = 0; st.classList.remove('moving');
   st.innerHTML = html;
+  st.dataset.chunks = chunkSet!.code; st.dataset.cur = String(chunkCur); // the shared breaks and position, for tests and tools
+  chunkCuts(env);
   const e = curEntry();
   inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null); // ink on the chunks, anchored to the whole song's lines
   stagePages = pages;
-  stagePage = Math.max(0, Math.min(pages - 1, screenOf(chunkCur, n, k)));
+  stagePage = Math.max(0, Math.min(pages - 1, screenAt(scr, chunkCur)));
   if (!scrolling) showStagePage(); else { chunkScroll(); showLabel() }
   return pages;
+}
+/**
+ * Inside a screen of several chunks, a thin line marks where each next chunk starts (where a
+ * smaller screen turns), and the chunk the leader is on reads "nu" when it is not the first.
+ */
+function chunkCuts(env: ChunkEnv) {
+  if (!chunkSet) return;
+  const st = $('stage'), cs = chunkSet.chunks;
+  st.querySelectorAll('.ak-cut').forEach(el => { el.classList.remove('ak-cut', 'now'); el.removeAttribute('data-cut') });
+  for (const box of st.querySelectorAll<HTMLElement>('.ak-chunk')) {
+    const x = +box.dataset.chunk!, y = +box.dataset.last! + 1;
+    for (let i = x + 1; i < y; i++) {
+      const u = env.us[cs[i][0]];
+      if (!u) continue;
+      const k = lineKeys(env.secs[u.seq].lines)[u.li], seq = u.seq + (env.seqOff ?? 0);
+      if (!k) continue;
+      const q = CSS.escape(k);
+      const el = [...box.querySelectorAll<HTMLElement>(`[data-seq="${seq}"]`)].map(s => s.querySelector<HTMLElement>(`[data-k2="${q}"],[data-k="${q}"]`)).find(Boolean);
+      if (!el) continue;
+      el.classList.add('ak-cut'); el.classList.toggle('now', i === chunkCur); el.dataset.cut = String(i + 1);
+    }
+  }
 }
 function chunkScroll() {
   const st = $('stage'), el = st.querySelector<HTMLElement>(`.ak-chunk[data-chunk="${chunkCur}"]`);
@@ -2549,18 +2570,20 @@ function chunkScroll() {
 /** Show the current chunk: outline it everywhere and bring its screen (the leader's turn, or Naar nu). */
 function chunkShow() {
   if (!chunkSet) return;
-  $('stage').querySelectorAll<HTMLElement>('.ak-chunk').forEach(el => el.classList.toggle('cur', +el.dataset.chunk! === chunkCur));
+  $('stage').querySelectorAll<HTMLElement>('.ak-chunk').forEach(el => el.classList.toggle('cur', chunkCur >= +el.dataset.chunk! && chunkCur <= +el.dataset.last!));
+  $('stage').querySelectorAll<HTMLElement>('.ak-cut').forEach(el => el.classList.toggle('now', +el.dataset.cut! === chunkCur + 1));
+  $('stage').dataset.cur = String(chunkCur);
   if (scrolling) { chunkScroll(); showLabel(); return }
-  turnTo(screenOf(chunkCur, chunkSet.chunks.length, chunkCols));
+  turnTo(screenAt(chunkScr, chunkCur));
 }
-/** A turn on this device. Leader: the next or previous chunk for everyone. Follower: look ahead here, still following. */
+/** A turn on this device. Leader: the next or previous screen of the leader's device, its first chunk for everyone. Follower: look ahead here, still following. */
 function chunkGo(d: number): boolean {
   const m = chunkMode();
   if (!m || !chunkSet) return false;
   if (m === 'lead') {
-    const to = chunkCur + d;
-    if (to < 0 || to >= chunkSet.chunks.length) return false; // past the ends: the set's next or previous song
-    chunkCur = to; chunkSet.turned = true; chunkShow(); stageMoved(); return true;
+    const to = screenAt(chunkScr, chunkCur) + d;
+    if (to < 0 || to >= chunkScr.length) return false; // past the ends: the set's next or previous song
+    chunkCur = chunkScr[to][0]; chunkSet.turned = true; chunkShow(); stageMoved(); return true;
   }
   if (scrolling) { $('stage').scrollBy({ top: d * 0.8 * innerHeight, behavior: 'instant' }); return true }
   const to = stagePage + d;
@@ -2569,7 +2592,8 @@ function chunkGo(d: number): boolean {
 }
 function chunkText(): string {
   if (!chunkSet) return '';
-  const n = chunkSet.chunks.length, base = `Stuk ${chunkCur + 1}/${n}`;
+  // This device's own screens, as alone: the shared chunk is only how the band keeps in step.
+  const base = `${stagePage + 1}/${stagePages}`;
   return chunkMode() === 'lead' && innerWidth >= 600 ? `${base} · maat: ${chunkSet.binding}` : base;
 }
 /** Follower, on a cue that carries chunks: take the leader's breaks and current chunk. */
@@ -2584,7 +2608,7 @@ function chunkCue(p: { chunk?: number; chunks?: string }): boolean {
 }
 function stagePosition() {
   if (chunkMode()==='lead' && chunkSet) {
-    const env=chunkEnv(curView()), u=chunkSet.chunks[chunkCur][0], seq=(env.us[u]?.seq ?? 0)+(env.seqOff ?? 0);
+    const env=chunkEnv(curView()), u=chunkSet.chunks[chunkCur]?.[0] ?? 0, seq=(env.us[u]?.seq ?? 0)+(env.seqOff ?? 0);
     const playing=auto && autoPlan && autoCue>=0 ? autoPlan.cues[autoCue].seq : seq; // Bladeren: a follower on the sheet gets the section that plays
     return {index:qi, page:chunkCur, section:playing, chunk:chunkCur, chunks:chunkSet.code};
   }
@@ -2676,6 +2700,7 @@ function stageRender() {
     scrolling = false; stagePage = 0;
     const st = $('stage'); st.classList.remove('scroll');
     stopGlide(); off = 0; st.classList.remove('moving');
+    delete st.dataset.chunks; delete st.dataset.cur;
     st.innerHTML = `<div class="ak-pause"><b>Pauze</b>${e.note ? `<span>${esc(e.note)}</span>` : ''}</div>`;
     $('stageP').textContent = ''; stagePages = 1; drawDots(); stageQueueInfo(); stageSource(); return 1;
   }
@@ -2699,6 +2724,7 @@ function stageRender() {
   $('stageLay').textContent = { auto: 'Indeling', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
   stagePage = Math.min(stagePage, f.pages - 1);
   const st = $('stage'), top = st.scrollTop;
+  delete st.dataset.chunks; delete st.dataset.cur;
   st.classList.toggle('scroll', scrolling);
   stopGlide(); off = 0; st.classList.remove('moving');
   st.innerHTML = html;
@@ -2771,7 +2797,7 @@ function showLabel() {
   const cm = chunkMode();
   $('stageP').textContent = cm ? chunkText() : stagePages > 1 ? `${stagePage + 1}/${stagePages}` : '';
   $('stageP').title = cm === 'lead' && chunkSet ? 'Alles boven de volgende grens ziet iedereen. De maat komt van ' + chunkSet.binding : '';
-  $('stageNow').hidden = !(cm === 'follow' && chunkSet && !scrolling && stagePage !== screenOf(chunkCur, chunkSet.chunks.length, chunkCols));
+  $('stageNow').hidden = !(cm === 'follow' && chunkSet && !scrolling && stagePage !== screenAt(chunkScr, chunkCur));
   drawDots();
   nextShow();
 }
@@ -2926,8 +2952,10 @@ function autoShow(t: number, dt: number) {
   autoCue = now.i;
   const st = $('stage');
   if (chunkMode() === 'lead' && chunkSet) {
-    const c = chunkOfSeq(plan.cues[ahead.i].seq);
-    if (c >= 0 && c !== chunkCur) { chunkCur = c; chunkSet.turned = true; chunkShow(); stageMoved() }
+    // The leader's own screens (J45): the clock turns to the screen that holds the coming section,
+    // as one turn by hand does; the shared position stays that screen's first chunk.
+    const c = chunkOfSeq(plan.cues[ahead.i].seq), to = c >= 0 ? screenAt(chunkScr, c) : -1;
+    if (to >= 0 && to !== screenAt(chunkScr, chunkCur)) { chunkCur = chunkScr[to][0]; chunkSet.turned = true; chunkShow(); stageMoved() }
     return;
   }
   if (scrolling) {

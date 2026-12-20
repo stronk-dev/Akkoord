@@ -1,9 +1,9 @@
 drie-akkoorden.txt: 4 lines
-jam: 0 turns · 0-4 · size from tel · columns tel 1, tab 1, lap 1
-jam +overlap: 0 turns · 0-4 · size from tel · columns tel 1, tab 1, lap 1
-klein: 0 turns · 0-4 · size from klein · columns klein 1, tel 1, tab 1, lap 1
-klein +overlap: 0 turns · 0-4 · size from klein · columns klein 1, tel 1, tab 1, lap 1
-groot: 0 turns · 0-4 · size from tab · columns tab 1, lap 1
-groot +overlap: 0 turns · 0-4 · size from tab · columns tab 1, lap 1
-telefoon: 0 turns · 0-4 · size from tel · columns tel 1
-telefoon +overlap: 0 turns · 0-4 · size from tel · columns tel 1
+jam: 1 chunks · 0-4 · size from tel · turns tel 0, tab 0, lap 0
+jam +overlap: 1 chunks · 0-4 · size from tel · turns tel 0, tab 0, lap 0
+klein: 1 chunks · 0-4 · size from klein · turns klein 0, tel 0, tab 0, lap 0
+klein +overlap: 1 chunks · 0-4 · size from klein · turns klein 0, tel 0, tab 0, lap 0
+groot: 1 chunks · 0-4 · size from tab · turns tab 0, lap 0
+groot +overlap: 1 chunks · 0-4 · size from tab · turns tab 0, lap 0
+telefoon: 1 chunks · 0-4 · size from tel · turns tel 0
+telefoon +overlap: 1 chunks · 0-4 · size from tel · turns tel 0
