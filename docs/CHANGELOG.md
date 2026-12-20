@@ -13,6 +13,9 @@ What bands see in the app is not listed here.
 
 - Follow a recurring jam from Spelen and open this week’s sign-up from the bell.
 - Jam hosts can follow the current and next players per instrument on the event page. Each tab keeps its own position.
+- Both Agenda links open upcoming appointments. Player requests to `GET /api/planner` can include `upcoming=1` for batch gig readiness and the viewer’s own leerlijst progress.
+
+- A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.
 - Opnames pages recording groups on the server, preserves search and page on return and draws growth lines as they enter view.
 
 - Unlinked takes can be renamed from Opnames. Whole recordings show sample and processing badges, and take waveforms show playback position.

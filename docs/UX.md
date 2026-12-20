@@ -69,7 +69,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
-Spelen: `lid-agenda-next`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
+Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
 `lid-stage-key`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `lid-stage-turn`, `lid-stage-sections`,
@@ -735,15 +735,17 @@ and also browsable on its own.
   song and from Oefenen (*Grepen* next to *Stemmen*), not from the bar,
   Meer or the desktop rail (band leader's decision, 19 Dec 2026; `/grepen`
   stays a route, and Oefenen is lit on it). Meer gets a dot when a tab inside it has something new.
-  **Agenda** is one place with two views and no routes of its own besides
-  `/agenda`: *Komend* (`/agenda`, the first screen) answers "what's next and
-  its set": each rehearsal and gig of the coming months with its setlist one
-  tap away and, while it waits for your answer, the label *Nog jouw
-  antwoord*; one line on top (*Nog jouw antwoord: do 24, za 26*, the same
-  as on Maand) points to each such day sheet, where *Kom je?* is answered
-  (U99a: no answer buttons in Komend); *Maand* is the Agenda (`/planner`) and
-  *Setlijsten* the list of sets (`/setlijsten`). A strip on top of all three
-  switches between them on a phone, and the Agenda tab is lit on each.
+  **Agenda** opens *Komend* (`/agenda`) on the rail and phone bar. The
+  same strip switches between *Komend*, *Maand* (`/planner`) and
+  *Geweest* (`/agenda/geweest`) at all widths. On phones *Setlijsten* is a
+  fourth tab. On larger screens it has its own rail link.
+  Upcoming dates are grouped by this week, next week, then month. The row
+  opens `/afspraak/{id}`. The separate *Kom je?* or *Nog jouw antwoord*
+  button and the open-asks line jump to the day sheet. Each row shows
+  *Compleet* or the missing parts using the same rules as that sheet.
+  A gig adds load-in, address, the set's readiness and any personal
+  leerlijst progress. An invaller's requested dates lead the list.
+  Remaining dates are quieter under *Ook bij de band*.
   Aanhang keep their own Agenda (gigs with the setlist's titles).
   **The day sheet and Maand on a phone** (U87, band leader's decisions,
   19 Dec 2026). The day sheet stays a sheet (the inspector), not an object
@@ -7263,13 +7265,13 @@ The band leader asked on 20 Dec 2026 how a member ever finds a session recording
 Two different confirms, two words. *Bevestigen* is the leader saying a proposed date goes ahead (a voorstel or optie becomes bevestigd). *Klopt nog* is a member saying "what I answered weeks ago still holds": the same answer again, which re-confirms it without telling the band about a change. An answer not re-confirmed for six weeks counts less (an old *kan* as *misschien*), so it must be easy before it goes stale (band leader, 20 Dec 2026: "niet verstoppen").
 
 - *Komend*: on top, always, "Je antwoorden: 6 komende datums, 3 al lang niet bevestigd · **Alles klopt nog**" (calm when everything is recent). Each row you answered says "Jij: kan · 7 weken geleden" with **Klopt nog**. An open date has **Bevestigen** for whoever may manage it (a lid, or the invaller who planned it); a confirmed one says *Bevestigd door Noor* (who moved it there, `events.state_by`).
-- *Maand*: under the month, "Nog te bevestigen: **Bevestigen · za 26**", one button per open date in view (on the desk; a phone keeps the month in sight and confirms on Komend or the day sheet). The day sheet says *Bevestigd door …* by the state.
+- *Maand*: *Alles klopt nog* stays visible by the month title, outside *Rollen en rooster*. Under the month, "Nog te bevestigen: **Bevestigen · za 26**", one button per open date in view (on the desk; a phone keeps the month in sight and confirms on Komend or the day sheet). The day sheet says *Bevestigd door …* by the state.
 - *The day sheet* keeps Bevestigen in the Kom je? bar for a voorstel and an optie at every width; on the desk the decision block on top carries it. It is no longer only behind ⋯ on a phone (was `planner.ts:622`, `:656`).
 
 | Moment | Path | Taps |
 |---|---|---|
-| Noor: confirm a proposed date (`leider-confirm-date`) | Agenda → Komend: Bevestigen (phone); Planner → Nog te bevestigen (desk) | 2 |
-| Jules: my old answers still hold (`lid-still-right`) | Agenda → Alles klopt nog | 2 at 390, 3 at 1440 (Planner → Komend) |
+| Noor: confirm a proposed date (`leider-confirm-date`) | Agenda → Komend → Bevestigen | 2 |
+| Jules: my old answers still hold (`lid-still-right`) | Agenda → Alles klopt nog | 2 at either width |
 
 ## 4aw. One list of instruments, and which one I play in each song (J57, Instruments I1, built 20 Dec 2026)
 
