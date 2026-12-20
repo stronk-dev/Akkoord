@@ -47,6 +47,8 @@ let form: { kind: string; entry?: Entry } | null = null;
 let accepting = 0;
 /** The faders recall their positions once when the Pot opens, not on every redraw. */
 let recall = true;
+/** The member whose lines Regels shows alone (a tap on their channel), 0 for everyone. */
+let who = 0;
 
 const lid = () => may('beheer');
 const name = (id: number) => id === 0 ? 'De pot' : pot?.names[String(id)] ?? (id < 0 ? 'iemand anders' : 'oud lid');
@@ -59,6 +61,7 @@ export async function showPot(el: HTMLElement) {
   installStaffCss();
   host = el;
   recall = true;
+  who = 0;
   if (!el.dataset.bound) { el.dataset.bound = '1'; bind(el) }
   await load();
 }
@@ -109,7 +112,7 @@ function draw() {
     ${lid() ? '<section class="potcard potwide" id="potGage" hidden></section>' : ''}
     <section class="potcard" id="potBal"><h4>${p.limited ? 'Jouw saldo' : 'Wie krijgt wat'}</h4>${balHtml(p)}</section>
     ${p.limited ? '' : monthsHtml(p)}
-    <section class="potcard potwide"><h4>Regels ${year}</h4>${p.entries.length ? `<ul id="potList">${p.entries.slice().reverse().map(entryHtml).join('')}</ul>` : '<p class="small" id="potList">Nog niets in ' + year + '.</p>'}</section>
+    <section class="potcard potwide" id="potRegels"><h4>Regels ${year}</h4>${whoHtml(p)}${listHtml(p)}</section>
     ${p.summary ? summaryHtml(p.summary) : ''}
     ${lid() ? '<section class="potcard potwide" id="potShared"></section>' : ''}${may('oefenruimte') ? '<section class="potcard potwide" id="potRooms"></section>' : ''}
   </div>`;
@@ -172,7 +175,7 @@ function eventLink(e: Entry) {
 function balHtml(p: Pot) {
   const mix = mixLayout(p.balances, p.kas, p.summary?.income ?? 0, !!p.limited, year);
   const amt = (c: number) => balanceText(c).replace(euro(Math.abs(c)), `<b>${euro(Math.abs(c))}</b>`);
-  const out = mix.channels.map(c => `<li data-m="${c.member}" class="pmch"><span class="pmtxt ${c.balance >= 0 ? 'potpos' : 'potneg'}">${amt(c.balance)}</span>${faderSvg(c)}<span class="pmname">${esc(c.name)}</span></li>`);
+  const out = mix.channels.map(c => `<li data-m="${c.member}" class="pmch"><button type="button" class="pmbtn" data-p="who" data-who="${c.member}" aria-pressed="${who === c.member}" aria-label="${esc(c.words)}. Toon alleen de regels van ${esc(c.name)}"><span class="pmtxt ${c.balance >= 0 ? 'potpos' : 'potneg'}">${amt(c.balance)}</span>${faderSvg(c)}<span class="pmname">${esc(c.name)}</span></button></li>`);
   if (mix.master) {
     const pb = p.balances.find(b => b.member === 0)?.balance ?? 0, m = mix.master;
     out.push(`<li data-m="0" class="pmch pmmaster"><span class="pmtxt">in kas <b>${euro(p.kas)}</b>${m.income > 0 ? ` <span class="small">van <b>${euro(m.income)}</b> binnen</span>` : ''}${pb ? ' · ' + balanceText(pb, true) : ''}</span>${vuSvg(m)}<span class="pmname">De pot</span></li>`);
@@ -182,6 +185,29 @@ function balHtml(p: Pot) {
   recall = false;
   return `<ul class="potbal potmix" data-motion="${mo}" aria-label="${esc(mix.words)}">${out.join('')}</ul>
     <p class="small pmkey">Boven de 0: krijgt nog. Onder de 0: moet nog. Op de 0: quitte.</p>`;
+}
+
+/** An entry is someone's when they received or paid it, settled it, or carry a share of it. */
+const touches = (e: Entry, m: number) => e.holder === m || e.to === m && e.kind === 'verrekend' || e.shares.some(s => s.member === m && s.amount !== 0);
+
+/** Regels, all of them or only the tapped member's (newest first). */
+function listHtml(p: Pot) {
+  const list = (who ? p.entries.filter(e => touches(e, who)) : p.entries).slice().reverse();
+  if (!list.length) return `<p class="small" id="potList">${who ? 'Geen regels met ' + esc(name(who)) + ' in ' + year + '.' : 'Nog niets in ' + year + '.'}</p>`;
+  return `<ul id="potList">${list.map(entryHtml).join('')}</ul>`;
+}
+
+/**
+ * The tapped channel's chip above Regels: "Alleen Jan" with an x, and for a
+ * lid, when Jan still owes or is owed, Verrekend with the amount ready
+ * (owes: from Jan to De pot; is owed: from De pot to Jan).
+ */
+function whoHtml(p: Pot) {
+  if (!who) return '';
+  const bal = p.balances.find(b => b.member === who)?.balance ?? 0;
+  const settle = lid() && bal !== 0
+    ? `<button class="sm" data-p="new" data-kind="verrekend" data-holder="${bal < 0 ? who : 0}" data-to="${bal < 0 ? 0 : who}" data-amount="${Math.abs(bal)}">${icon('check')} Verrekend met ${esc(name(who))}</button>` : '';
+  return `<div class="row potwho"><span class="potwhochip">Alleen ${esc(name(who))}<button type="button" class="potwhox" data-p="whoclear" aria-label="Alle regels tonen">${icon('x')}</button></span>${settle}</div>`;
 }
 
 function entryHtml(e: Entry) {
@@ -426,7 +452,21 @@ function bind(el: HTMLElement) {
     if (!b) return;
     const li = b.closest<HTMLElement>('[data-e]'), sc = b.closest<HTMLElement>('[data-sc]');
     switch (b.dataset.p) {
-      case 'new': form = { kind: b.dataset.kind! }; draw(); host?.querySelector<HTMLElement>('#potForm input[name=day]')?.focus(); break;
+      case 'new': {
+        form = { kind: b.dataset.kind! }; draw();
+        const f = host?.querySelector<HTMLFormElement>('#potForm');
+        // Verrekend from a channel's chip: who, to whom and the open amount are filled in.
+        if (f && b.dataset.amount) {
+          f.querySelector<HTMLSelectElement>('[name=holder]')!.value = b.dataset.holder!;
+          f.querySelector<HTMLSelectElement>('[name=to]')!.value = b.dataset.to!;
+          f.querySelector<HTMLInputElement>('[name=amount]')!.value = euro(+b.dataset.amount).replace('€ ', '');
+        }
+        f?.scrollIntoView({ block: 'nearest' });
+        f?.querySelector<HTMLElement>('input[name=day]')?.focus();
+        break;
+      }
+      case 'who': { const m = +b.dataset.who!; who = who === m ? 0 : m; draw(); if (who) host?.querySelector('#potRegels')?.scrollIntoView({ block: 'nearest' }); break }
+      case 'whoclear': who = 0; draw(); break;
       case 'cancel': form = null; draw(); break;
       case 'edit': { const en = pot?.entries.find(x => x.id === +li!.dataset.e!); if (en) { form = { kind: en.kind, entry: en }; draw(); host?.querySelector('#potForm')?.scrollIntoView({ block: 'nearest' }) } break }
       case 'del': arm(b, 'Echt weghalen?', async () => { const r = await api('DELETE', `/api/pot/entries/${li!.dataset.e}`); if (r.ok) { toast('Weggehaald.', 3000); await load() } else toast('Weghalen lukte niet.') }); break;
@@ -483,6 +523,10 @@ const CSS = `
 .pmtxt .small{display:block;font-size:11px}.pmtxt .small b{font-size:11px;font-weight:400}
 .pmch svg{width:32px;height:120px;overflow:visible}
 .pmname{background:var(--ink);color:var(--bg);border-radius:6px;padding:3px 6px;font-size:12px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box;width:100%}
+.pmbtn{all:unset;box-sizing:border-box;display:grid;grid-template-rows:subgrid;grid-row:1/-1;justify-items:center;align-items:end;gap:4px;width:100%;cursor:pointer;border-radius:8px;padding:2px 0}
+.pmbtn:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}.pmbtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pmbtn[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 12%,transparent)}.pmbtn[aria-pressed=true] .pmname{background:var(--acc);color:#fff}
+.potwho{gap:8px;flex-wrap:wrap;align-items:center}.potwhochip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--acc);color:var(--accent-text);border-radius:999px;padding:3px 6px 3px 10px;font-size:13px;font-weight:600}.potwhox{all:unset;cursor:pointer;display:inline-flex;padding:2px}.potwhox .ic{width:14px;height:14px}
 .pmmaster{border-left:1px solid var(--line);padding-left:4px}
 .pmtick{stroke:var(--st-mut);stroke-opacity:.45;stroke-width:1}.pmtick.z{stroke-opacity:.9;stroke-width:1.6}
 .pmtrack{stroke:var(--st-ink);stroke-opacity:.6;stroke-width:3;stroke-linecap:round}
