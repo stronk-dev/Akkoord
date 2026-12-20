@@ -66,11 +66,11 @@ try {
         if (!ok) hidden.push(s);
       }
       check(hidden.length === 0, `${tag}: Inloggen stays visible while scrolling`, hidden);
+      check(await L.ev(`const v=document.getElementById('vLanding');return v.scrollTop>1000`), `${tag}: the page is long and scrolls`);
       await L.ev(`document.getElementById('lnd-erbij').scrollIntoView({block:'start',behavior:'instant'})`);
       check(await L.until(`return [...document.querySelectorAll('#vLanding [data-sec].on')].filter(a=>a.offsetWidth).map(a=>a.dataset.sec).join()==='lnd-erbij'`, 3000), `${tag}: the chip of the section in view is lit`);
       await L.ev(`document.getElementById('vLanding').scrollTo({top:0,behavior:'instant'})`);
       check(await L.until(`return !document.querySelector('#vLanding [data-sec].on')`, 3000), `${tag}: back at the top, no chip is lit`);
-      check(await L.ev(`const v=document.getElementById('vLanding');return v.scrollTop>1000`), `${tag}: the page is long and scrolls`);
       const over = await L.ev(`const v=document.getElementById('vLanding');const wide=[...v.querySelectorAll('*')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+1&&!e.closest('.chips,.chipsM,.term')}).slice(0,5).map(e=>e.className||e.tagName);return {doc:document.documentElement.scrollWidth-innerWidth,view:v.scrollWidth-v.clientWidth,wide}`);
       check(over.doc <= 1 && over.view <= 1 && over.wide.length === 0, `${tag}: no horizontal overflow`, over);
       if (SHOTS) {
