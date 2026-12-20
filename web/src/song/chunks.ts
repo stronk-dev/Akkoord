@@ -1,9 +1,12 @@
 // Chunks (stukken) for playing together on unlike screens (docs/UX.md, Samen on Podium).
-// A chunk is a run of whole lines and sections that fits, with its head, on every joined
-// screen at a readable size. The leader's device computes the breaks once per song from
-// the screens the session reports and shares them; every device then shows as many
-// consecutive chunks as fit, one per column, and a turn moves the current chunk by one
-// everywhere. Pure: no DOM, the fit is song/stage.ts.
+// A chunk is a run of whole lines that fits, with its head, as one page on every joined
+// screen, laid out by the same stage fit as the solo Podium (1 to 3 columns, the largest
+// text). The leader's device computes the breaks once per song from the screens the
+// session reports and shares them. Each device then groups consecutive chunks into its
+// own screens (screens()): a screen is one solo-style page of as many chunks as fit at
+// about the device's solo text size, so a tablet turns about as often as alone and a
+// phone about as often as its own pages. The shared position is a chunk index; a turn
+// moves one screen of the device that turns. Pure: no DOM, the fit is song/stage.ts.
 import { stageFit } from './stage.ts';
 import { hasKant, kantMargin, inkIdentity, lineKeys, type Extra, type FitOptions, type Frame } from './layout.ts';
 import { sameHead, type Line, type Section } from './parse.ts';
@@ -16,10 +19,9 @@ export interface Screen { w: number; h: number; k: number; m: number; cw: number
 export interface Unit { seq: number; li: number }
 export type Range = [number, number];
 
-/** Stage fit options at scale k; the fit never goes under `floor` px. */
-export function stageOpts(k: number, cw: number, max = 46, floor = 20): FitOptions {
-  // splitFit's floor is ceil(readable * 0.85): ask for that floor exactly.
-  return { minFont: 12 * k, readable: floor * k / 0.85, maxFont: Math.max(floor * k, max * k), step: 1, columns: [1, 2, 3], charWidth: cw, lineHeight: 1.2 };
+/** Stage fit options at scale k: the solo Podium's own (songs.ts stageLayout), its floor ceil(readable * 0.85). */
+export function stageOpts(k: number, cw: number, max = 46): FitOptions {
+  return { minFont: 12 * k, readable: READABLE * k, maxFont: Math.max(READABLE * k, max * k), step: 1, columns: [1, 2, 3], charWidth: cw, lineHeight: 1.2 };
 }
 export const READABLE = 20;
 /** Room the stage keeps under a page for its dots (song/stage.ts reserves it too). */
@@ -77,51 +79,44 @@ export interface Env {
 }
 export interface Head { plan: HeadPlan; height: number; title: number }
 /**
- * The head of one column (one chunk) `width` wide: the title above the song's first
- * chunk, and the strip of the chords this chunk uses (the strip follows the chunk, so
- * the grip you need now is beside the lines you play). A wide column keeps title and
- * facts in the left third and the diagrams in the right two thirds (planHead).
+ * The head of one screen `width` wide: the title above the song's first chunk, and the
+ * strip of the chords these chunks use (the strip follows the screen, so the grip you
+ * need now is above the lines you play). A wide screen keeps title and facts in the left
+ * third and the diagrams in the right two thirds (planHead).
  */
-export function head(env: Env, s: Screen, width: number, range: Range, first: boolean): Head {
+export function head(env: Env, s: Screen, width: number, ranges: Range[], first: boolean): Head {
   const cw = width - 2 * s.m, row = READABLE * s.k * 1.2;
   const title = first ? env.titleRows * row : 0;
-  const n = env.diagrams([range]), w0 = Math.min(width, s.h) / 11 * s.d * (env.gk ?? 1);
+  const n = env.diagrams(ranges), w0 = Math.min(width, s.h) / 11 * s.d * (env.gk ?? 1);
   const plan = planHead(n, cw, w0);
   const height = plan.inline ? Math.max(title, plan.height) : title + plan.height;
   return { plan, height: height ? height + s.m / 2 : 0, title };
 }
-export interface Fitted { ok: boolean; font: number; heads: Head[]; cols: number; over: boolean[] }
+/** The smallest text size the stage accepts at scale k: the floor of the solo page fit (stageFit: ceil(readable * 0.85)). */
+export const floorOf = (k: number) => Math.ceil(READABLE * k * 0.85);
+export interface Fitted { ok: boolean; font: number; head: Head; pages: number; columns: number }
 /**
- * Fit chunks side by side on one screen, one column each, every column with its own
- * head. ok: every chunk fits its column in one screen at READABLE px or more. With
- * `max` the fit grows the text up to max (font: the smallest over the columns).
- * firstAt: the index (in ranges) of the song's first chunk, if shown.
+ * Lay out units [a, b) of consecutive chunks as one page of this screen, exactly as the
+ * solo Podium does: its own head, then the stage fit over 1 to 3 columns, the largest
+ * text that fits (up to `max`). ok: it fits one screen at the stage's floor or larger.
  */
-export function fitScreen(env: Env, s: Screen, ranges: Range[], first: boolean, max = READABLE, cols = ranges.length): Fitted {
-  const n = cols, width = s.w / n, heads: Head[] = [], over: boolean[] = [];
-  let ok = true, font = Infinity;
-  for (const [i, r] of ranges.entries()) {
-    const h = head(env, s, width, r, first && i === 0);
-    heads.push(h);
-    const sections = cut(env.secs, env.us, r[0], r[1]).sections;
-    const frame: Frame = { width, height: s.h - h.height, margin: s.m, gutter: GUTTER, headRows: 0, ...(hasKant(sections) ? { kant: kantMargin(width) } : {}) };
-    if (!ok || frame.height < 120) { ok = false; over.push(true); continue }
-    const base = stageOpts(s.k, s.cw, max), o = env.opts ? { ...env.opts(base), charWidth: s.cw, minFont: base.minFont, readable: base.readable, maxFont: base.maxFont } : base;
-    const f = stageFit(sections, frame, o, false, env.extra);
-    const fits = !f.over && f.pages === 1 && f.font >= READABLE * s.k - 1e-6;
-    over.push(!fits);
-    if (!fits) ok = false;
-    font = Math.min(font, f.font);
-  }
-  return { ok, font: Number.isFinite(font) ? font : 0, heads, cols: n, over };
+export function fitScreen(env: Env, s: Screen, ranges: Range[], first: boolean, max = 46): Fitted {
+  const r: Range = ranges.length ? [ranges[0][0], ranges[ranges.length - 1][1]] : [0, 0]; // a song without lines: an empty page
+  const h = head(env, s, s.w, ranges, first);
+  const sections = cut(env.secs, env.us, r[0], r[1]).sections;
+  const frame: Frame = { width: s.w, height: s.h - h.height, margin: s.m, gutter: GUTTER, headRows: 0, ...(hasKant(sections) ? { kant: kantMargin(s.w) } : {}) };
+  if (frame.height < 120) return { ok: false, font: 0, head: h, pages: 2, columns: 1 };
+  const base = stageOpts(s.k, s.cw, max), o = env.opts ? { ...env.opts(base), charWidth: s.cw, minFont: base.minFont, readable: base.readable, maxFont: base.maxFont } : base;
+  const f = stageFit(sections, frame, o, false, env.extra);
+  return { ok: !f.over && f.pages === 1 && f.font >= floorOf(s.k) - 1e-6, font: f.font, head: h, pages: f.pages, columns: f.columns };
 }
 
 /**
- * The chunk breaks for these screens: greedy, the longest run that fits every screen,
- * cut at the last section boundary in the last 40% of it, else between lines with at
- * least two lines of a section on each side. overlap: the next chunk starts with the
- * last line of this one (a turn during that line is on time). binding: index of the
- * screen that stopped most chunks (it sets the size).
+ * The chunk breaks for these screens: greedy, the longest run of whole lines that fits
+ * every screen as its page. A run is cut back to a section boundary only when one falls
+ * in its last 15%, else between lines with at least two lines of a section on each side.
+ * overlap: the next chunk starts with the last line of this one (a turn during that line
+ * is on time). binding: index of the screen that stopped most chunks (it sets the size).
  */
 export function breaks(env: Env, screens: Screen[], overlap = false): { chunks: Range[]; binding: number } {
   const us = env.us, out: Range[] = [], stops = screens.map(() => 0);
@@ -132,18 +127,27 @@ export function breaks(env: Env, screens: Screen[], overlap = false): { chunks: 
   };
   let a = 0;
   while (a < us.length) {
-    let e = a + 1, stop = -1;
-    while (e < us.length) {
-      stop = fits(a, e + 1);
-      if (stop >= 0) break;
-      e++;
+    // The longest run from a: grow by doubling, then bisect (a fit is the costly part).
+    let lo = a + 1, hi = a + 1, stop = -1;
+    for (let step = 1; ; step *= 2) {
+      const e = Math.min(us.length, a + 1 + step);
+      const st = fits(a, e);
+      if (st >= 0) { hi = e; stop = st; break }
+      lo = e;
+      if (e >= us.length) { hi = e; break }
     }
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1, st = fits(a, mid);
+      if (st >= 0) { hi = mid; stop = st } else lo = mid;
+    }
+    const e = lo;
     let end = e;
     if (e < us.length) {
       if (stop >= 0) stops[stop]++;
       let lastB = 0;
-      for (let i = a + 1; i <= e; i++) if (us[i].seq !== us[i - 1].seq) lastB = i;
-      if (lastB && lastB - a >= 0.6 * (e - a)) end = lastB;
+      for (let i = a + 1; i < e; i++) if (us[i].seq !== us[i - 1].seq) lastB = i;
+      if (us[e].seq !== us[e - 1].seq) lastB = e;
+      if (lastB && lastB - a >= 0.85 * (e - a)) end = lastB;
       else {
         const seq = us[end - 1].seq;
         let tail = 0;
@@ -164,27 +168,39 @@ export function breaks(env: Env, screens: Screen[], overlap = false): { chunks: 
   return { chunks: out, binding };
 }
 
-// Screens of a device showing k chunks at a time. A screen stays until the current
-// chunk is its last one, then the next screen starts at that chunk: the next chunk is
-// always in view and a large screen changes rarely. Screen j shows chunks
-// [j(k-1), j(k-1)+k-1]; with k = 1 every chunk is a screen.
-export function screenCount(n: number, k: number) { return k <= 1 ? n : Math.max(1, Math.ceil((n - 1) / (k - 1))) }
-export function screenOf(cur: number, n: number, k: number) { return k <= 1 ? cur : Math.min(screenCount(n, k) - 1, Math.floor(cur / (k - 1))) }
-export function screenRange(j: number, n: number, k: number): Range { if (k <= 1) return [j, j + 1]; const s = j * (k - 1); return [s, Math.min(n, s + k)] }
-
-/** How many chunks this screen shows at once (1 to 4): the most for which every screen of the song fits. */
-export function columns(env: Env, s: Screen, chunks: Range[]): number {
+/**
+ * The screens of one device: runs of consecutive chunks [x, y), each laid out as one page
+ * by the solo fit (fitScreen). A screen takes the next chunk while the page still fits at
+ * the size threshold; the threshold starts near the text size this device's solo Podium
+ * picks for the whole song (90%) and steps down to the floor only as far as needed to turn
+ * no more often than alone. So a large screen shows about as much per page as alone and
+ * a small screen shows one chunk a page. A turn on this device moves one of its screens.
+ */
+export function screens(env: Env, s: Screen, chunks: Range[]): Range[] {
   const n = chunks.length;
-  for (let k = Math.min(4, n); k > 1; k--) {
-    let ok = true;
-    for (let j = 0; ok && j < screenCount(n, k); j++) {
-      const [x, y] = screenRange(j, n, k);
-      ok = fitScreen(env, s, chunks.slice(x, y), x === 0, READABLE, k).ok;
+  if (!n) return [[0, 0]];
+  const whole = fitScreen(env, s, [[chunks[0][0], chunks[n - 1][1]]], true), floor = floorOf(s.k);
+  const memo = new Map<string, Fitted>();
+  const fit = (x: number, y: number) => { const k = x + '-' + y; let f = memo.get(k); if (!f) memo.set(k, f = fitScreen(env, s, chunks.slice(x, y), x === 0)); return f };
+  const group = (want: number) => {
+    const out: Range[] = [];
+    for (let x = 0; x < n;) {
+      let y = x + 1;
+      while (y < n) { const f = fit(x, y + 1); if (!f.ok || f.font < want - 1e-6) break; y++ }
+      out.push([x, y]);
+      x = y;
     }
-    if (ok) return k;
+    return out;
+  };
+  let best = group(Math.max(floor, whole.font * 0.9));
+  for (let want = Math.floor(Math.max(floor, whole.font * 0.9)) - 1; best.length > whole.pages && want >= floor; want--) {
+    const g = group(want);
+    if (g.length < best.length) best = g;
   }
-  return 1;
+  return best;
 }
+/** The screen (index into screens) that shows chunk cur. */
+export function screenAt(ss: Range[], cur: number): number { const j = ss.findIndex(([x, y]) => cur >= x && cur < y); return j < 0 ? Math.max(0, ss.length - 1) : j }
 
 /** Shared form: "0-9,8-17,16-28". Bounded: at most 200 chunks of at most 9999 units. */
 export function encode(chunks: Range[]): string { return chunks.map(([a, b]) => a + '-' + b).join(',') }

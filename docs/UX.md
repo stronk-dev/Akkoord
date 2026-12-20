@@ -6602,26 +6602,38 @@ on a phone is fine: what counts is that it is predictable. Podium turns pages
 by default on every screen; Scroll stays an option (Indeling).
 
 **The chunk.** The leader's client cuts the song (`web/src/song/chunks.ts`,
-pure) into chunks: runs of whole lines that fit every joined screen at 20 px or
-more with their head, computed with the real `stageFit` from each device's
-reported size (`screen` on the follow refresh: width, height, character width,
-pixel ratio; the server keeps it only while that member follows, and sends the
-list only to the leader). A chunk ends at a section boundary when one lies past
-60% of it, else between lines with at least two lines on each side. The breaks
-travel in the cue (`chunks: "0-7,8-15,…"`, `chunk: n`), so every client cuts
-the same. Each device shows k chunks side by side, the most that fit (a phone
-1, a tablet 2, a laptop 3); its screens are windows that advance only when the
-current chunk is the last one shown, so a big screen stays put and always shows
-what comes next.
+pure) into chunks: runs of whole lines that fit every joined screen as one page
+with their head, laid out by the same `stageFit` as the solo Podium (1 to 3
+columns, its floor of 17 px at scale 1), from each device's reported size
+(`screen` on the follow refresh: width, height, character width, pixel ratio;
+the server keeps it only while that member follows, and sends the list only to
+the leader). A chunk is as long as the smallest screen allows; it is cut back to
+a section boundary only when one falls in its last 15%, else between lines with
+at least two lines on each side. The breaks travel in the cue
+(`chunks: "0-7,8-15,…"`, `chunk: n`), so every client cuts the same.
+
+**Each device's screens (J45, 20 Dec 2026).** A device does not put chunks in
+narrow columns side by side. It groups consecutive chunks into its own screens
+(`screens`): one solo-style page each, as many chunks as fit at about the text
+size its solo Podium picks for the song (90%), stepping down to the floor only
+as far as needed to turn no more often than alone. So a tablet turns as often as
+alone (a two-page song: once, with or without a phone in the session) at the
+same layout and size, and a phone shows one chunk a page, at most about twice its
+own pages. The shared position stays a chunk index; one turn moves one screen of
+the device that turns, and every follower shows its screen with the leader's
+first chunk. A phone following a tablet turns its own screens in between; the
+leader's next turn brings it to the same lines.
 
 **What each person sees.**
-- The leader: thin numbered chunk boundaries, the current chunk outlined, and
-  in the stage bar "Stuk 2/5 · maat: Bram (telefoon)": which screen sets the
-  size. A turn (pedal, key, tap on the side, swipe) moves the current chunk on
-  every device.
-- A follower: the same chunks, the current one outlined. A turn of their own
-  only looks ahead and keeps Volgt; *Naar nu* (one tap) or the leader's next
-  turn brings them back.
+- The leader: their own screens as alone, a thin dashed line where each next
+  chunk starts (where a phone turns), and in the stage bar "1/2 · maat: Bram
+  (telefoon)": this device's screen and which screen sets the chunk size. A turn
+  (pedal, key, tap on the side, swipe) moves one of the leader's screens; every
+  device follows to the same lines.
+- A follower: their own screens of the same chunks; on a large screen the
+  leader's chunk reads "nu" when it is not the first. A turn of their own reads
+  on or back and keeps Volgt; *Naar nu* (one tap) or the leader's next turn
+  brings them back.
 - Samen menu (leader): *Overlapregel aan/uit* repeats the last line of a chunk
   at the top of the next; *Stukken opnieuw indelen* appears when a screen that
   joined mid-song does not fit the breaks.

@@ -30,11 +30,8 @@ const OFF=`(()=>{const st=document.getElementById('stage'),box=st.getBoundingCli
     for(const l of c.querySelectorAll('section.ak-b>div,.ak-dg,.ak-t,.ak-s')){const r=l.getBoundingClientRect();if(!r.height)continue;
       if(r.top<Math.max(box.top,cr.top)-1||r.bottom>Math.min(box.bottom,cr.bottom)+1||r.left<Math.max(0,cr.left)-1||r.right>Math.min(innerWidth,cr.right)+1)bad.push(c.dataset.chunk+' '+l.className+' '+(l.textContent||'').trim().slice(0,24))}}
   return bad.slice(0,6).join(' · ')})()`;
-// Which sections each chunk holds, by chunk number: the same on every device when the breaks are shared.
-const PLAN=`(()=>{const m={};for(const c of document.querySelectorAll('#stage .ak-chunk')){const g=new Map();
-  for(const x of c.querySelectorAll('section.ak-b')){const k=x.dataset.s+'#'+x.dataset.o;if(!g.has(k))g.set(k,new Set());for(const e of x.querySelectorAll('[data-ln],[data-r]'))g.get(k).add(e.dataset.ln??e.dataset.r)}
-  m[c.dataset.chunk]=[...g].map(([k,v])=>k.split('#')[0]+':'+v.size).join('|')}
-  return JSON.stringify(Object.keys(m).sort((x,y)=>x-y).map(k=>m[k]))})()`;
+// The shared chunk breaks on this device (the same on every device of the session).
+const PLAN=`document.getElementById('stage').dataset.chunks||''`;
 const settled=p=>p.until("return !document.getElementById('stage').classList.contains('moving')");
 // A finger on Podium (CDP touch): a tap at a fraction of the width, a swipe from one fraction to another.
 const fingers=async(p,on)=>p.send('Emulation.setTouchEmulationEnabled',{enabled:on,maxTouchPoints:5});
@@ -213,11 +210,11 @@ try {
   await a.click('#sStage');
   check(await b.until("return !stage.hidden&&stage.textContent.includes('Havenlicht')"),'Podium follows from an ordinary phone sheet');
   check(await a.until(`const el=stage.querySelector('[data-seq="${fromPreview}"]'),r=el?.getBoundingClientRect();return !!r&&r.left>=0&&r.left<innerWidth`),'opening Podium keeps the section from the sheet');
-  // Leading on Podium, a turn moves the current chunk (UX §4aq) on the phone too.
-  const curSeq=p=>p.ev("return stage.querySelector('.ak-page:not([hidden]) .ak-chunk.cur [data-seq]')?.dataset.seq");
-  await key(a,'ArrowRight');
-  const next=await curSeq(a);
-  check(next!==undefined&&await b.until(`const el=stage.querySelector('.ak-page:not([hidden]) .ak-chunk.cur [data-seq="${next}"]'),r=el?.getBoundingClientRect();return !!r&&r.top>=stage.getBoundingClientRect().top-1&&r.top<stage.getBoundingClientRect().bottom&&r.left>=0&&r.left<innerWidth`),'a turn moves the current chunk on the phone');
+  // Leading on Podium, a turn moves the leader's screen (UX §4aq) and the phone to the same chunk.
+  const was=await a.ev('return stage.dataset.cur');
+  await key(a,was==='0'?'ArrowRight':'ArrowLeft');
+  const now=await a.until(`return stage.dataset.cur!==${JSON.stringify(was)}&&stage.dataset.cur`);
+  check(!!now&&await b.until(`return stage.dataset.cur===${JSON.stringify(now)}&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur')`),'a turn moves the phone to the leader\'s chunk',[was,now,await b.ev("return [stage.hidden,stage.dataset.cur,stageP.textContent]")]);
   await b.click('#stageX');
   await a.ev("for(let i=0;i<60;i++)document.getElementById('stage').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))");
   check(await b.until("return stage.hidden && pages.scrollTop===0")&&await status(b,'Volgt Lars'),'local sheet preference preserves following',await b.ev("return [stage.hidden,pages.scrollTop,samen.textContent,pages.querySelector('[data-seq]')?.dataset.seq]"));
@@ -242,11 +239,11 @@ try {
   await b.click('#stageUp');
   const transpose=await b.text('#stageT');
   await key(a,'ArrowRight');
-  check(await b.until(`return document.getElementById('stageP').textContent.startsWith('Stuk 2/')`),'the turn reaches chunk 2 on the other screen');
+  check(await b.until(`return document.getElementById('stage').dataset.cur>'0'&&document.getElementById('stageP').textContent.startsWith('2/')`),'the turn reaches the next screen on the other screen');
   check(transpose===await b.text('#stageT') && transpose!==await a.text('#stageT'),'separate transpose');
-  // Looking ahead on your own screen keeps following; Naar nu brings you back.
-  await key(b,'ArrowRight');
-  check(await status(b,'Volgt Lars')&&await b.until('return !stageNow.hidden'),'a follower looks ahead and keeps following');
+  // Looking back on your own screen keeps following; Naar nu brings you back.
+  await key(b,'ArrowLeft');
+  check(await status(b,'Volgt Lars')&&await b.until('return !stageNow.hidden'),'a follower looks back and keeps following');
   await b.click('#stageNow');
   check(await b.until('return stageNow.hidden')&&await status(b,'Volgt Lars'),'Naar nu returns to the current chunk');
   const section=await a.ev(`return document.querySelector('#stage .ak-page:not([hidden]) .ak-chunk.cur [data-seq]').dataset.seq`);
@@ -449,8 +446,9 @@ try {
   check(await b.until("return !document.querySelector('#songImport[open]')")&&await a.ev(`const l=await(await fetch('/api/songs')).json();return l.some(x=>x.title==='In de wacht') && stage.hidden && location.pathname.endsWith('/setlijsten/${listen.id}')`),'late save adds the chart without taking the band along');
   await action(a,'Stoppen');
   await b.click('#stageX');
-  // Chunks: a laptop leads, a phone and a tablet follow (UX §4aq). One set of breaks, one turn for everyone,
-  // nothing off-screen for anyone; then the phone leads the laptop, a tablet rotates mid-song, and the overlap line.
+  // Chunks: a laptop leads, a phone and a tablet follow (UX §4aq). One set of breaks for everyone; each device lays
+  // out its own screens as alone (a tablet turns as often as alone, a phone at most twice as often); nothing
+  // off-screen for anyone; then the phone leads, a tablet rotates mid-song, and the overlap line.
   {
     const mid=await add(a,'/api/songs',{body:BELMAAR});
     // Ink drawn on the sheet before: a mark on the solo's sixth row and one on the second chorus only.
@@ -459,6 +457,19 @@ try {
     const t=await b.newTab();
     await t.send('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(Document.prototype,'hidden',{get:()=>false});HTMLElement.prototype.requestFullscreen=async()=>{}"});
     await a.size(1440,900);await b.size(390,844);await t.size(1180,820);
+    const devices=[[a,'laptop'],[b,'phone'],[t,'tablet']];
+    const SCREENS="return stage.querySelectorAll('.ak-page[data-page]').length";
+    const FONT="return parseFloat(getComputedStyle(stage.querySelector('.ak-page:not([hidden]) .ak-ly')).fontSize)";
+    // Alone first: each device's own Podium page count and text size for this song.
+    const alone={};
+    for(const [p,n] of devices){
+      await p.go('/liedjes/'+mid.id);await p.until("return src.value.includes('Bel maar')");
+      await p.ev('document.activeElement?.blur?.()');
+      await p.click('#sStage');await p.until("return !stage.hidden&&!!stage.querySelector('.ak-page .ak-ly')");await sleep(300);
+      check(await p.ev("return !stage.dataset.chunks"),'alone, Podium uses its own page fit on the '+n);
+      alone[n]={pages:await p.ev(SCREENS),font:await p.ev(FONT)};
+      await p.click('#stageX');await p.until('return stage.hidden');
+    }
     for(const p of [b,t])await p.go('/liedjes');
     for(const p of [b,t])check(await status(p,'Samen'),'no session before the chunk session',await p.text('#samen'));
     // Noor opens Podium before the song, then starts Samen from it: the band joins straight into Podium.
@@ -468,22 +479,31 @@ try {
     await action(a,'Sessie starten');
     check(await status(a,'Jij leidt'),'the laptop leads the chunk session',await a.ev("return [samen.textContent,location.pathname]"));
     for(const p of [b,t]){check(await status(p,'Lars leidt'),'invited to the chunk session',[await p.ev("return [samen.textContent,location.pathname,await (await fetch('/api/live/sessions')).text()]"),await a.ev("return [location.pathname,await (await fetch('/api/live/sessions')).text()]")]);await action(p,'Volgen')}
-    const devices=[[a,'laptop'],[b,'phone'],[t,'tablet']];
-    for(const [p,n] of devices)check(await p.until("return !stage.hidden&&!!stage.querySelector('.ak-chunk')&&stageP.textContent.startsWith('Stuk 1/')"),'Podium shows chunks on the '+n);
+    for(const [p,n] of devices)check(await p.until("return !stage.hidden&&!!stage.querySelector('.ak-chunk')&&!!stage.dataset.chunks&&stage.dataset.cur==='0'"),'Podium shows chunks on the '+n);
     // Before the first turn the breaks follow the screens that joined; then they are the same everywhere.
     let same=false;
-    for(let i=0;i<40&&!same;i++){const [x,y,z]=[await a.ev('return '+PLAN),await b.ev('return '+PLAN),await t.ev('return '+PLAN)];same=x===y&&y===z&&x!=='[]';if(!same)await sleep(250)}
+    for(let i=0;i<40&&!same;i++){const [x,y,z]=[await a.ev('return '+PLAN),await b.ev('return '+PLAN),await t.ev('return '+PLAN)];same=x===y&&y===z&&!!x;if(!same)await sleep(250)}
     check(same,'every device cuts the song at the same breaks',[await a.ev('return '+PLAN),await b.ev('return '+PLAN)]);
-    const N=+(await a.ev("return (stageP.textContent.match(/Stuk \\d+\\/(\\d+)/)||[])[1]||0"));
-    check(N>=3,'the phone needs several chunks for this song',N);
+    await sleep(400);for(const [p] of devices)await settled(p);
+    const N=(await a.ev('return '+PLAN)).split(',').length;
+    check(N>=2,'the phone needs several chunks for this song',N);
     check(await a.ev("return stageP.textContent.includes('maat: Pien (telefoon)')"),'the leader sees which screen sets the size',await a.text('#stageP'));
-    check(await a.ev("return stage.querySelectorAll('.ak-screen:not([hidden]) .ak-chunk').length>=2")&&await t.ev("return stage.querySelectorAll('.ak-screen:not([hidden]) .ak-chunk').length>=2"),'laptop and tablet show several chunks side by side');
-    check(await b.ev("return stage.querySelectorAll('.ak-screen:not([hidden]) .ak-chunk').length===1"),'the phone shows one chunk');
-    // The strip follows the chunk: each chunk's diagrams are exactly the chords in that chunk.
+    // Each device turns about as often as alone: the tablet and laptop as alone, the phone at most twice as often.
+    const samen={};
+    for(const [p,n] of devices)samen[n]={pages:await p.ev(SCREENS),font:await p.ev(FONT)};
+    for(const n of ['laptop','tablet']){
+      check(samen[n].pages<=alone[n].pages,`the ${n} turns no more often than alone`,[alone[n],samen[n]]);
+      check(samen[n].font>=alone[n].font*0.85,`the ${n} keeps about its solo text size, no cramped columns`,[alone[n],samen[n]]);
+    }
+    check(samen.phone.pages<=Math.max(2*alone.phone.pages,1)&&samen.phone.pages>=2,'the phone turns at most twice as often as alone',[alone.phone,samen.phone]);
+    console.log('turns alone / in Samen:',JSON.stringify({alone,samen,chunks:N}));
+    check(await t.ev(`const c=stage.querySelector('.ak-screen:not([hidden]) .ak-chunk');return c.dataset.chunk==='0'&&+c.dataset.last>=1`),'the tablet shows several chunks on one screen');
+    check(await t.ev("return stage.querySelectorAll('.ak-screen:not([hidden]) .ak-cut').length>=1"),'the tablet marks where the next chunk starts');
+    // The strip follows the screen: its diagrams are exactly the chords on it.
     const strips=await a.ev(`return [...document.querySelectorAll('#stage .ak-chunk')].map(c=>[[...new Set([...c.querySelectorAll('.ak-chead .ak-dg')].map(d=>d.dataset.sym))].sort().join(' '),[...new Set([...c.querySelectorAll('.ak-cb .ak-c')].map(x=>x.textContent.trim()))].sort().join(' ')])`);
-    check(strips.some(x=>x[0])&&strips.every(([d,c])=>d===c),'each chunk\'s strip holds exactly the chords of that chunk',strips);
-    check(await a.ev("return !!document.querySelector('#stage .ak-chunk[data-chunk=\"0\"] .ak-chead .ak-t')")&&await a.ev("return document.querySelectorAll('#stage .ak-chunk:not([data-chunk=\"0\"]) .ak-chead .ak-t').length===0"),'the title sits above the first chunk only');
-    // Ink from the sheet lands on the chunks at its own line: the solo's mark, and the second chorus's (not the first).
+    check(strips.some(x=>x[0])&&strips.every(([d,c])=>d===c),'each screen\'s strip holds exactly its chords',strips);
+    check(await b.ev("return !!document.querySelector('#stage .ak-chunk[data-chunk=\"0\"] .ak-chead .ak-t')")&&await b.ev("return document.querySelectorAll('#stage .ak-chunk:not([data-chunk=\"0\"]) .ak-chead .ak-t').length===0"),'the title sits above the first chunk only');
+    // Ink from the sheet lands at its own line: the solo's mark, and the second chorus's (not the first).
     for(const [p,n] of devices){
       const ink=await p.until(`const at=id=>[...new Set([...document.querySelectorAll('#stage path[data-id="'+id+'"]')].map(x=>x.closest('.ak-chunk')?.dataset.chunk))];
         const s=at('s1'),r=at('r1');if(!s.length||!r.length)return;
@@ -492,96 +512,90 @@ try {
       check(ink&&ink.s.length===1&&ink.r.length===1&&ink.second&&ink.first,'ink from the sheet shows once, at its own line, on the '+n,ink);
     }
     if(shots)for(const [p,n] of devices)await p.shot(`${shots}/chunks-${n}.png`);
-    for(let i=1;i<=N;i++){
-      for(const [p,n] of devices){
-        check(await p.until(`return stageP.textContent.startsWith('Stuk ${i}/${N}')&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur[data-chunk="${i-1}"]')`)&&await settled(p),`one turn: the ${n} shows chunk ${i} of ${N}`);
-        const off=await p.ev('return '+OFF);check(!off,`nothing off-screen on the ${n} at chunk ${i}`,off);
-        if(n!=='phone'&&i<N)check(await p.ev(`return !!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk[data-chunk="${i}"]')`),`the ${n} already shows chunk ${i+1}`);
-      }
-      if(i<N)await key(a,'ArrowRight');
+    for(const [p,n] of devices){const off=await p.ev('return '+OFF);check(!off,`nothing off-screen on the ${n}`,off)}
+    // The phone reads on with its own turns while the laptop shows the whole song; it keeps following.
+    for(let j=2;j<=samen.phone.pages;j++){
+      await key(b,'ArrowRight');
+      check(await b.until(`return stageP.textContent.startsWith('${j}/${samen.phone.pages}')`)&&await settled(b),`the phone turns to its screen ${j}`);
+      const off=await b.ev('return '+OFF);check(!off,`nothing off-screen on the phone at screen ${j}`,off);
     }
-    check(await status(b,'Volgt Lars')&&await status(t,'Volgt Lars'),'followers keep following through the song');
-    // Back to chunk 2, then the tablet rotates: the breaks stay, the tablet fits them in.
-    for(let i=N;i>2;i--)await key(a,'ArrowLeft');
-    check(await b.until(`return stageP.textContent.startsWith('Stuk 2/')`),'the leader turns back');
+    check(await status(b,'Volgt Lars')&&await b.until('return !stageNow.hidden'),'a follower reads ahead and keeps following');
+    await b.click('#stageNow');
+    check(await b.until("return stageNow.hidden&&stageP.textContent.startsWith('1/')"),'Naar nu returns to the leader\'s place');
+    // The phone leads (Overnemen, one menu tap): each turn moves one phone screen, the laptop and tablet mark the chunk it is on.
+    await action(b,'Overnemen');
+    check(await status(a,'Pien leidt'),'the phone takes over');
+    for(const p of [a,t])await action(p,'Volgen');
+    check(await status(a,'Volgt Pien')&&await status(t,'Volgt Pien'),'laptop and tablet follow the phone');
+    same=false;
+    for(let i=0;i<40&&!same;i++){const x=await a.ev('return '+PLAN),y=await b.ev('return '+PLAN),z=await t.ev('return '+PLAN);same=x===y&&y===z&&!!x;if(!same)await sleep(250)}
+    check(same,'laptop and tablet take the phone\'s breaks');
+    const firsts=async()=>(await b.ev(`return [...stage.querySelectorAll('.ak-chunk')].map(c=>+c.dataset.chunk)`));
+    const F=await firsts(), M=F.length;
+    check(M>=2,'the leading phone has several screens',M);
+    if(await b.ev('return stage.dataset.cur')!=='0')for(let i=0;i<M;i++)await key(b,'ArrowLeft');
+    for(let j=0;j<M;j++){
+      for(const [p,n] of devices){
+        check(await p.until(`return stage.dataset.cur==='${F[j]}'&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur')`)&&await settled(p),`phone leads: the ${n} is at chunk ${F[j]+1} after ${j} turns`);
+        const off=await p.ev('return '+OFF);check(!off,`phone leads: nothing off-screen on the ${n} at chunk ${F[j]+1}`,off);
+      }
+      if(j)check(await t.ev(`return !!stage.querySelector('.ak-screen:not([hidden]) .ak-cut.now[data-cut="${F[j]+1}"]')`)||await t.ev(`return stage.querySelector('.ak-screen:not([hidden]) .ak-chunk').dataset.chunk==='${F[j]}'`),`the tablet marks the leader's chunk ${F[j]+1}`);
+      if(j<M-1)await key(b,'ArrowRight');
+    }
+    check(await status(a,'Volgt Pien')&&await status(t,'Volgt Pien'),'followers keep following through the song');
+    // A finger turns too (CDP touch): the leader's swipe and tap move everyone.
+    await key(b,'ArrowLeft');
+    check(await t.until(`return stage.dataset.cur==='${F[M-2]}'`),'the leader turns back');
     const before=await a.ev('return '+PLAN);
     await t.size(820,1180);await sleep(900);await settled(t);
-    check(await t.until(`return stageP.textContent.startsWith('Stuk 2/')&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur')`),'the rotated tablet stays on chunk 2');
+    check(await t.until(`return stage.dataset.cur==='${F[M-2]}'&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur')`),'the rotated tablet stays at the chunk');
     check(await t.ev('return '+PLAN)===before&&await a.ev('return '+PLAN)===before&&await b.ev('return '+PLAN)===before,'rotating mid-song moves nobody else\'s breaks',[before,await t.ev('return '+PLAN),await a.ev('return '+PLAN),await b.ev('return '+PLAN)]);
     const offT=await t.ev('return '+OFF);check(!offT,'nothing off-screen on the rotated tablet',offT);
     await t.size(1180,820);await sleep(600);
-    // A finger turns too (CDP touch): the leader's swipe and tap move every device; a follower's swipe only looks ahead.
-    await fingers(a,true);await fingers(t,true);
-    await swipe(a,0.75,0.2);
-    for(const [p,n] of devices)check(await p.until(`return stageP.textContent.startsWith('Stuk 3/')`),'the leader\'s swipe moves the '+n+' to chunk 3');
-    await a.ev("window.__clicks=[];addEventListener('click',e=>window.__clicks.push([e.target.className,e.clientX|0,e.defaultPrevented]),true);for(const t of ['pointerdown','pointerup','pointercancel','touchstart','touchend','touchcancel','mousedown','mouseup'])addEventListener(t,e=>window.__clicks.push([t,e.pointerType||'',e.defaultPrevented,e.target?.className]),true)");
-    await tapAt(a,0.08);
-    for(const [p,n] of devices)check(await p.until(`return stageP.textContent.startsWith('Stuk 2/')`),'the leader\'s tap on the left edge moves the '+n+' back to chunk 2',
-      await a.ev("const e=document.elementFromPoint(innerWidth*0.08,innerHeight*0.55);return [stageP.textContent,e?.tagName,e?.className,e?.id,e?.closest('[id]')?.id,window.__clicks]"));
-    await swipe(t,0.75,0.2);
-    check(await t.until('return !stageNow.hidden')&&await status(t,'Volgt Lars'),'the tablet\'s swipe looks ahead and keeps following');
-    check(await a.ev("return stageP.textContent.startsWith('Stuk 2/')")&&await b.ev("return stageP.textContent.startsWith('Stuk 2/')"),'a follower\'s swipe moves nobody else');
-    await t.click('#stageNow');
-    check(await t.until('return stageNow.hidden'),'Naar nu after the swipe');
-    await fingers(a,false);await fingers(t,false);
-    // A follower looks ahead on their own screen and keeps following; the next turn brings them back.
-    await key(t,'ArrowRight');
-    check(await status(t,'Volgt Lars')&&await t.until('return !stageNow.hidden'),'the tablet looks ahead and keeps following');
-    await key(a,'ArrowRight');
-    check(await t.until(`return stageP.textContent.startsWith('Stuk 3/')&&stageNow.hidden&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur[data-chunk="2"]')`),'the leader\'s turn brings the follower back to now');
+    await b.send('Page.bringToFront');await fingers(b,true); // a gesture needs the tab in front
+    for(let i=0;i<M;i++)await key(b,'ArrowLeft');
+    check(await t.until(`return stage.dataset.cur==='0'`),'the leader turns back to the start');
+    await swipe(b,0.75,0.2);
+    for(const [p,n] of devices)check(await p.until(`return stage.dataset.cur==='${F[1]}'`),'the leader\'s swipe moves the '+n);
+    await tapAt(b,0.08);
+    for(const [p,n] of devices)check(await p.until(`return stage.dataset.cur==='0'`),'the leader\'s tap on the left edge moves the '+n+' back',await b.ev("return [stageP.textContent,stage.dataset.cur]"));
+    await fingers(b,false);await t.send('Page.bringToFront');
     // The overlap line: the leader switches it on; everyone gets the new breaks at once.
-    await action(a,'Overlapregel aan');
+    await action(b,'Overlapregel aan');
     same=false;
     for(let i=0;i<40&&!same;i++){const [x,y,z]=[await a.ev('return '+PLAN),await b.ev('return '+PLAN),await t.ev('return '+PLAN)];same=x===y&&y===z&&x!==before;if(!same)await sleep(250)}
-    check(same,'the overlap line reaches every device',[await b.ev('return '+PLAN),await t.ev('return '+PLAN)]);
+    check(same,'the overlap line reaches every device',[before,await b.ev('return '+PLAN),await t.ev('return '+PLAN)]);
     for(const [p,n] of devices){await settled(p);const off=await p.ev('return '+OFF);check(!off,'nothing off-screen with the overlap line on the '+n,off)}
-    await action(a,'Overlapregel uit');
+    check(await t.ev(SCREENS)<=alone.tablet.pages,'with the overlap line the tablet still turns as alone',[alone.tablet,await t.ev(SCREENS)]);
+    await action(b,'Overlapregel uit');
     // A screen joins mid-song (after the first turn): the breaks stay, it fits in with smaller text or scrolls
-    // inside a chunk, and the leader may cut again (Stukken opnieuw indelen) for everyone.
+    // inside a screen, and the leader may cut again (Stukken opnieuw indelen) for everyone.
     {
-      const now=await a.ev("return (stageP.textContent.match(/Stuk (\\d+)/)||[])[1]");
-      const before=await a.ev('return '+PLAN);
+      await key(b,'ArrowRight');await a.until(`return stage.dataset.cur!=='0'`);
+      const now=await b.ev('return stage.dataset.cur');
+      const before=await b.ev('return '+PLAN);
       const late=await b.newTab();
       await late.send('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(Document.prototype,'hidden',{get:()=>false});HTMLElement.prototype.requestFullscreen=async()=>{}"});
       await late.size(360,560);await late.go('/liedjes');
-      check(await status(late,'Lars leidt'),'the late screen sees the session',await late.ev("return [samen.textContent,navigator.onLine,document.hidden,location.pathname,await (await fetch('/api/live/sessions')).text(),JSON.stringify(sessionStorage)]"));
+      check(await status(late,'Pien leidt'),'the late screen sees the session',await late.ev("return [samen.textContent,navigator.onLine,document.hidden,location.pathname,await (await fetch('/api/live/sessions')).text(),JSON.stringify(sessionStorage)]"));
       await action(late,'Volgen');
-      check(await late.until(`return !stage.hidden&&stageP.textContent.startsWith('Stuk ${now}/')&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur')`),'the late screen joins at the current chunk');
+      check(await late.until(`return !stage.hidden&&stage.dataset.cur==='${now}'&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur')`),'the late screen joins at the current chunk');
       await sleep(1500);
-      const kept=await a.ev('return '+PLAN);
-      check(kept===before&&await late.ev('return '+PLAN)===before&&await b.ev('return '+PLAN)===before,'a late join moves nobody\'s breaks',[before,await late.ev('return '+PLAN),await b.ev('return '+PLAN)]);
+      const kept=await b.ev('return '+PLAN);
+      check(kept===before&&await late.ev('return '+PLAN)===before&&await a.ev('return '+PLAN)===before,'a late join moves nobody\'s breaks',[before,await late.ev('return '+PLAN),await a.ev('return '+PLAN)]);
       await settled(late);
-      const lateOff=await late.ev('return '+LATE);check(!lateOff,'the late screen reads every line (smaller text or scrolling inside the chunk)',lateOff);
+      const lateOff=await late.ev('return '+LATE);check(!lateOff,'the late screen reads every line (smaller text or scrolling inside the screen)',lateOff);
       const misfit=await late.ev("return !!stage.querySelector('.ak-chunk.over')");
       if(misfit){
-        await action(a,'Stukken opnieuw indelen');
+        await action(b,'Stukken opnieuw indelen');
         let ok=false;
-        for(let i=0;i<40&&!ok;i++){const x=await a.ev('return '+PLAN);ok=x!==before&&x===await late.ev('return '+PLAN)&&x===await b.ev('return '+PLAN)&&x===await t.ev('return '+PLAN);if(!ok)await sleep(250)}
+        for(let i=0;i<40&&!ok;i++){const x=await b.ev('return '+PLAN);ok=x!==before&&x===await late.ev('return '+PLAN)&&x===await a.ev('return '+PLAN)&&x===await t.ev('return '+PLAN);if(!ok)await sleep(250)}
         check(ok,'Stukken opnieuw indelen cuts again for every screen, the late one included');
         for(const [p,n] of [...devices,[late,'late phone']]){await settled(p);const off=await p.ev('return '+OFF);check(!off,'after cutting again nothing is off-screen on the '+n,off)}
       } else check(true,'the late screen fits the existing breaks');
       await action(late,'Loslaten');await late.closeTab();
     }
-    // The phone leads the laptop (Overnemen, one menu tap): the laptop still shows several chunks and moves on each turn.
     await t.closeTab();
-    await action(b,'Overnemen');
-    check(await status(a,'Pien leidt'),'the phone takes over');
-    await action(a,'Volgen');
-    check(await status(a,'Volgt Pien'),'the laptop follows the phone');
-    await b.until("return !stage.hidden&&!!stage.querySelector('.ak-chunk')");
-    await a.until("return !stage.hidden&&!!stage.querySelector('.ak-chunk')");
-    same=false;
-    for(let i=0;i<40&&!same;i++){const x=await a.ev('return '+PLAN),y=await b.ev('return '+PLAN);await sleep(400);same=x===y&&x!=='[]'&&x===await a.ev('return '+PLAN)}
-    check(same,'the laptop takes the phone\'s breaks');
-    const M=+(await b.ev("return (stageP.textContent.match(/Stuk \\d+\\/(\\d+)/)||[])[1]||0"));
-    const from=+(await b.ev("return (stageP.textContent.match(/Stuk (\\d+)/)||[])[1]||0"));
-    for(let i=from;i<=M;i++){
-      for(const [p,n] of [[b,'leading phone'],[a,'following laptop']]){
-        check(await p.until(`return stageP.textContent.startsWith('Stuk ${i}/${M}')&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur[data-chunk="${i-1}"]')`)&&await settled(p),`phone leads: the ${n} shows chunk ${i}`);
-        const off=await p.ev('return '+OFF);check(!off,`phone leads: nothing off-screen on the ${n} at chunk ${i}`,off);
-      }
-      if(i<M)await key(b,'ArrowRight');
-    }
     await action(b,'Stoppen');
     await a.click('#stageX');await b.click('#stageX');
   }
