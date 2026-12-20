@@ -2932,10 +2932,11 @@ body>#recNow.np-along .np-time{justify-content:space-between}
   body>#recNow.np-along:not(.np-more) :is(.np-source,#dkMedia,#dkHint,#dkNote){grid-column:1/-1}
   body>#recNow.np-along:not(.np-more) #dkMedia:has(iframe){position:absolute;left:-10000px;visibility:hidden;width:100%}
   body>#recNow.np-along:not(.np-more) #dkSources .np-ctx{font-size:14px}
-  /* Repeating: a second row says what repeats (tap to play on) with the slower step beside it. */
-  body>#recNow.np-along.np-rep:not(.np-more) #dkSec{display:inline-flex;grid-row:2;grid-column:1/3;min-height:44px}
+  /* Repeating: a second row says what repeats (tap to play on) with the slower step beside it.
+     .np-time> outweighs the hide rule above (its :is() counts .np-ctl button:not(#dkPlay)). */
+  body>#recNow.np-along.np-rep:not(.np-more) .np-time>#dkSec{display:inline-flex;grid-row:2;grid-column:1/3;min-height:44px}
   body>#recNow.np-along.np-rep:not(.np-more) #dkSlow:not([hidden]){display:inline-flex;align-items:center;gap:4px;grid-row:2;grid-column:3/5;min-height:44px}
-  body>#recNow.np-along.np-rep:not(.np-more):has(#dkSlow[hidden]) #dkSec{grid-column:1/-1}
+  body>#recNow.np-along.np-rep:not(.np-more):has(#dkSlow[hidden]) .np-time>#dkSec{grid-column:1/-1}
 }
 #recNow.np-along #dkMedia{min-width:0}
 #recNow.np-along .dk-tr{gap:8px}

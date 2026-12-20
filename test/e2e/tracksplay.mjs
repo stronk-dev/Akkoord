@@ -550,9 +550,8 @@ try {
   await A.ev('window.testPart=document.querySelector("#followTracks audio.pl-stem")');
   for(const [w,h] of [[1440,900],[390,844]]){
     await A.size(w,h);
-    if(w===390)await A.ev('if(!dkSec.offsetWidth)dkMore.click()');
-    await tap('#pages [data-seq="1"] .ak-sh');
-    await tap('#dkSec');
+    await A.ev("if(dkSec.getAttribute('aria-pressed')==='true')dkSec.click()");
+    await tap('#pages [data-seq="1"] .ak-sh'); // one tap on the name: Refrein repeats
     await A.ev("window.savedPosition=recNow.scrollTop;window.savedSource=dkSources.textContent");
     await tap(w === 390 ? 'nav.rail [data-nav=agenda]' : '[data-nav=setlijsten]'); // the phone bar's Agenda holds Setlijsten (U85)
     check(await A.until(`return (vSets.classList.contains('active')||vAgenda.classList.contains('active'))&&recNow.hidden&&recMini.offsetWidth&&!testPart.paused&&testPart.isConnected`),'leaving the song folds playback without interrupting it at '+w);
