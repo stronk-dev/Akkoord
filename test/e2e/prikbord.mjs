@@ -241,6 +241,19 @@ try {
   const SCENE_KEYS = ['prikView', 'prikFilter', 'agendaView', 'agendaFilter', 'musiciansView', 'bandsView', 'bandsFilter'];
   const serverSettings = p => p.ev(`return (await (await fetch('/api/me/settings')).json()).settings||{}`);
   const newDevice = async p => p.ev(`for (const k of Object.keys(localStorage)) if (k.startsWith('akkoord.settings')) localStorage.removeItem(k)`);
+  // The regional switch follows the musician, independently of board filters.
+  await K.size(390, 844);
+  await K.go('/scene');
+  check(await K.until(`return !!document.querySelector('#scWeek [data-all="0"][aria-pressed=true]')`), 'Voor jou starts in the musician’s region');
+  await K.click('#scWeek [data-all="1"]');
+  check(await K.until(`return (await (await fetch('/api/me/settings')).json()).settings?.sceneEverywhere===true`), 'Overal is saved with the account');
+  await newDevice(K);
+  await K.size(1440, 900);
+  await K.go('/scene');
+  check(await K.until(`return !!document.querySelector('#scWeek [data-all="1"][aria-pressed=true]')`), 'Voor jou restores Overal on a desktop with no settings cache');
+  await K.click('#scWeek [data-all="0"]');
+  check(await K.until(`return (await (await fetch('/api/me/settings')).json()).settings?.sceneEverywhere===false`), 'choosing the home region again is saved');
+
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await A.size(w, h);
     const d = await A.ev(`return await (await fetch('/api/me/settings')).json()`);
