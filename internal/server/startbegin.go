@@ -110,7 +110,7 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 			add(startTodo{Kind: "begin_songs", Icon: "note", Title: "Zet je eerste liedjes erin", Hint: "Importeren, plakken of de voorbeeldliedjes", Href: "/liedjes"})
 		}
 		if f.Events == 0 {
-			add(startTodo{Kind: "begin_plan", Icon: "calendar", Title: "Plan de eerste repetitie", Hint: "Kies een dag in de planner; de band laat weten wie kan", Href: "/planner"})
+			add(startTodo{Kind: "begin_plan", Icon: "calendar", Title: "Plan de eerste repetitie", Hint: "Kies een dag in de agenda; de band laat weten wie kan", Href: "/planner"})
 		}
 	}
 	return begin, bandState(f, b, now)

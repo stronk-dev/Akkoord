@@ -2,7 +2,7 @@
 -- a third kind next to repetitie and optreden, planned like a rehearsal (who
 -- comes, costs, an invaller); afterwards its page shows the stems and mixes of
 -- that day. db.go widens the kind CHECKs of events and played in place
--- (widenChecks). Placeholder number: 0142 on landing.
+-- (widenChecks). Placeholder number; renumber on landing.
 --
 -- Bevestigen in sight (same round): who moved an appointment to its current
 -- state, so a confirmed date can say "Bevestigd door …". Empty for older rows

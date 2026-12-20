@@ -175,7 +175,7 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 			v.Download = "/api/releases/" + id + "/download"
 		}
 	}
-	if c.tier == store.TierLid {
+	if tierMay(c.tier, ruleBeheer) {
 		v.Mine, v.Recording, v.Chosen, v.OwnWork, v.AllowDown, v.Replies, v.State, v.Hidden, v.Gone =
 			true, x.Recording, x.Audience, c.own, x.Download, x.Replies, x.State, x.ModHidden, !c.recOK
 		if c.recOK {
@@ -712,12 +712,12 @@ func (s *server) bandChannel(w http.ResponseWriter, r *http.Request) {
 	// may_post: a lid of this band, signed in as that band (Kanaal's composer).
 	// public_page: the band's public page slug, for the composer's
 	// "Iedereen, ook zonder account" ("" while off; only to the band's lids).
-	mayPost := tier == store.TierLid && m.Workspace.ID == id
+	mayPost := tierMay(tier, ruleBeheer) && m.Workspace.ID == id
 	pub := ""
 	if mayPost {
 		pub = s.publicSlug(ctx, id)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"band": id, "name": b.Name, "releases": out, "posts": posts, "lid": tier == store.TierLid,
+	writeJSON(w, http.StatusOK, map[string]any{"band": id, "name": b.Name, "releases": out, "posts": posts, "lid": tierMay(tier, ruleBeheer),
 		"followed": follows[id], "own": store.Full(tier), "may_post": mayPost, "public_page": pub})
 }
 

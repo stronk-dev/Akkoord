@@ -43,7 +43,7 @@ type releaseNumbers struct {
 
 func (s *server) bandNumbers(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if m.Tier != store.TierLid { // invallers and aanhang never see counts
+	if !tierMay(m.Tier, ruleBeheer) { // invallers and aanhang never see counts
 		writeErr(w, http.StatusForbidden, "forbidden")
 		return
 	}

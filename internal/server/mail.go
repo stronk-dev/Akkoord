@@ -562,6 +562,7 @@ var securityLines = map[string]string{
 	"mail_recovered":   "Iemand is ingelogd op je Akkoord-account met een herstellink uit deze mailbox.",
 	"mail_removed":     "Dit e-mailadres is uit je Akkoord-account verwijderd. Je krijgt hier geen mail meer van Akkoord.",
 	"mail_added":       "Dit e-mailadres hoort nu bij je Akkoord-account.",
+	"accounts_linked":  "Een ander Akkoord-account is met je Akkoord-account samengevoegd.",
 }
 
 const mailSecurityReason = "Je krijgt deze mail omdat dit adres bij een Akkoord-account hoort of hoorde. Over de beveiliging van je account krijg je altijd bericht; daar kun je je niet voor afmelden."

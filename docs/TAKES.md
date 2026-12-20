@@ -34,8 +34,8 @@ the gig. Cas and Dirk joined afterwards and walked every surface at
 | Stage | nothing | `desk-14-stage` |
 | Meespelen dock | nothing: its sources are YouTube, Spotify, a local file and the metronome | – |
 | Setlist | nothing (its ▶ opens stage) | `desk-07-setlist` |
-| Planner day | each take as its own row: "Nachtbus · Avond · 0:59 · 1 nummers · gedeeld door Anna" | `desk-08-planner-day` |
-| Planner event (the gig) | no link to that night's takes | `desk-08-planner-day` |
+| Agenda day | each take as its own row: "Nachtbus · Avond · 0:59 · 1 nummers · gedeeld door Anna" | `desk-08-planner-day` |
+| Agenda event (the gig) | no link to that night's takes | `desk-08-planner-day` |
 | Oefenen | nothing | `desk-09-oefenen` |
 | Overleg channels | nothing, unless someone posts a card | `desk-10`, `desk-16` |
 | Overleg *Onderwerpen* | nothing, even after a timed comment on a take (its conversation is a `topic` anchored to the recording but not listed) | `desk-12` |
@@ -280,7 +280,7 @@ Members: Anna (uploads, plays keys), Bas (bass), Cas (drums, was away).
 | **Opnames list** | the archive of what the band recorded | Grouped by **sessie** (batch): day, event, setlist, uploader, its takes as sub-rows. Toggle *Per liedje*. The uploader's sources go under *Mijn bronnen* (Q7). Filters and search (J7). |
 | **Song** | the song's history | An *Opnames* button in the song bar with a count; the timeline and A/B (J3); the reference in the Meespelen dock (J8). Off the ⋯ panel. |
 | **Setlist / gig event** | the night and the set | The event shows its batch ("3 takes", link). The setlist gets *Luisteren* (J5). |
-| **Planner day** | the calendar | One row per batch instead of per take. |
+| **Agenda day** | the calendar | One row per batch instead of per take. |
 | **Overleg** | talk | The optional digest card per publish (J1); take conversations under *Onderwerpen* (filter *Opnames*); timed quotes. |
 | **Oefenen** | practice | *Luister de referentie* on a werklijst song; a take as a loop source. |
 | **A band home / "Nieuw" feed** | everything new in one place | Not proposed now: the bell plus the grouped Opnames list cover it for a band of five. Reconsider with multi-band (BANDS.md §5.1 combines notices across bands) (Q12). |

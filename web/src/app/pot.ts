@@ -7,7 +7,7 @@
 // A ledger only: no payments, payment links or bank numbers. A lid sees and
 // edits everything; an invaller sees only the lines they are in.
 
-import { esc, api, app, toast, arm, bp, tier } from './core.ts';
+import { esc, api, app, toast, arm, bp, may } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { euro, parseEuro, balanceText } from './potmoney.ts';
@@ -44,7 +44,7 @@ let avail: Avail[] = [];
 let form: { kind: string; entry?: Entry } | null = null;
 let accepting = 0;
 
-const lid = () => tier() === 'lid';
+const lid = () => may('beheer');
 const name = (id: number) => id === 0 ? 'De pot' : pot?.names[String(id)] ?? (id < 0 ? 'iemand anders' : 'oud lid');
 const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
 const evName = (e: Ev) => `${fmtDay(e.day)} · ${e.kind === 'optreden' ? 'Optreden' : e.kind === 'studio' ? 'Studiodag' : 'Repetitie'}${e.place ? ' ' + e.place : ''}`;
@@ -94,7 +94,7 @@ function draw() {
         <button class="sm" data-p="new" data-kind="kosten">${icon('plus')} Kosten</button>
         <button class="sm" data-p="new" data-kind="rijden">${icon('plus')} Rijden</button>
         <button class="sm" data-p="new" data-kind="verrekend">${icon('check')} Verrekend</button>
-        ${lid() ? '<a class="btn sm" href="/band/pot#potRooms">Oefenruimtes</a>' : ''}
+        <a class="btn sm" href="/band/pot#potRooms">Oefenruimtes</a>
         <a class="btn sm" id="potCsv" href="${bp('/api/pot/export?year=' + year)}" download data-tip="Alle regels van ${year} voor een spreadsheet">${icon('download')} CSV ${year}</a></span>` : ''}
     </div>
     <p class="small">Een kasboek, geen bank: Akkoord betaalt en int niets. Pizza of drankjes na een avond, betaald door één persoon voor wie er was (ook van andere banden)? Dat zet je bij de avond onder Kosten; je eigen stand staat in <a href="/ik/wiebetaaldwat">Ik → Wie betaalde wat</a>. Wat jullie contant of per bank regelen, zet je hier als <b>verrekend</b>.${p.limited ? ' Je ziet alleen de regels waarin jij staat.' : ''}</p>
@@ -105,14 +105,15 @@ function draw() {
     ${p.limited ? '' : monthsHtml(p)}
     <section class="potcard potwide"><h4>Regels ${year}</h4>${p.entries.length ? `<ul id="potList">${p.entries.slice().reverse().map(entryHtml).join('')}</ul>` : '<p class="small" id="potList">Nog niets in ' + year + '.</p>'}</section>
     ${p.summary ? summaryHtml(p.summary) : ''}
-    ${lid() ? '<section class="potcard potwide" id="potShared"></section><section class="potcard potwide" id="potRooms"></section>' : ''}
+    ${lid() ? '<section class="potcard potwide" id="potShared"></section>' : ''}${may('oefenruimte') ? '<section class="potcard potwide" id="potRooms"></section>' : ''}
   </div>`;
   if (keep) fillForm(keep);
-  if (!lid()) return;
   for (const [k, sel] of [['shared', '#potShared'], ['rooms', '#potRooms']] as const) { const n = box.querySelector(sel), o = old[k]; if (n && o) n.replaceWith(o) }
+  // Booking a slot in the shared rehearsal room is an invaller's too (tierrules.go oefenruimte).
+  if (may('oefenruimte')) drawRooms(box.querySelector('#potRooms')!, () => load());
+  if (!lid()) return;
   drawShared(box.querySelector('#potShared')!);
   drawGage(box.querySelector<HTMLElement>('#potGage')!);
-  drawRooms(box.querySelector('#potRooms')!, () => load());
 }
 
 // A mediated evening that is rond (store/mediation.go): its gage waits here
@@ -259,7 +260,7 @@ function formHtml(kind: string, e?: Entry) {
         : who('holder', k === 'inkomst' ? 'Ontvangen door' : rijden ? 'Bestuurder' : 'Betaald door', e?.holder ?? 0)}
     </div>
     ${k !== 'verrekend' ? `<div class="potsplit"><label>Verdeling <select name="split">${Object.entries(SPLIT).map(([v, l]) => `<option value="${v}"${(e?.split ?? 'equal') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <p class="small potsplithint">${k === 'inkomst' ? 'Wie speelde mee? Ingevuld uit wie er in de planner “kan” zei; pas het aan. Kosten bij hetzelfde optreden gaan er eerst af.' : 'Wie draagt deze kosten? Bij een optreden met gage gaan ze eerst van de gage af.'}</p>
+      <p class="small potsplithint">${k === 'inkomst' ? 'Wie speelde mee? Ingevuld uit wie er in de agenda “kan” zei; pas het aan. Kosten bij hetzelfde optreden gaan er eerst af.' : 'Wie draagt deze kosten? Bij een optreden met gage gaan ze eerst van de gage af.'}</p>
       <ul class="potparts">${ms.map(m => partRow(m.id, m.name)).join('')}${partRow(0, 'De pot')}</ul></div>` : ''}
     <div class="row"><button class="pri">${e ? 'Opslaan' : 'Toevoegen'}</button><button type="button" data-p="cancel">Annuleren</button></div>
   </form>`;

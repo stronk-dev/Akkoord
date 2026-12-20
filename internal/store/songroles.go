@@ -81,6 +81,9 @@ type rolePlan struct {
 	snapshots        map[SongRoleTarget]roleSnapshot
 	day, slot        string
 	eventRev, setRev int64
+	// sub: for an evening, who plays instead of whom (the date's line-up,
+	// K47 step 3): inherited song decisions follow the date.
+	sub map[int64]int64
 }
 type roleSong struct {
 	title      string
@@ -167,6 +170,9 @@ func (p *rolePlan) load(ctx context.Context, tx *sql.Tx, m Member, q SongRoleTar
 		}
 		if q.Set != 0 && set != q.Set {
 			return ErrNotFound
+		}
+		if err := p.followDate(ctx, tx, ws, q.Event); err != nil {
+			return err
 		}
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id,title,coalesce(band_row,0),coalesce(version_of,0) FROM songs WHERE workspace_id=?1 AND deleted_at IS NULL AND (?2=0 OR id=?2 OR version_of=?2) ORDER BY id`, ws, q.Song)
@@ -302,10 +308,14 @@ func (p *rolePlan) resolve(t SongRoleTarget) SongRoles {
 	fmt.Fprintln(hash, t, song.band, p.eventRev, p.setRev)
 	_ = json.NewEncoder(hash).Encode(p.members)
 	_ = json.NewEncoder(hash).Encode(p.defaults)
+	fmt.Fprintln(hash, p.sub)
 	for _, scope := range chain {
 		snap := p.snapshots[scope]
 		fmt.Fprintln(hash, snap.id)
 		for _, part := range snap.parts {
+			if t.Event != 0 && scope.Event == 0 {
+				part = p.followSub(part)
+			}
 			part = p.current(part)
 			part.Source = scope.scope()
 			if i := indexPart(r.Parts, part.Key); i >= 0 {
@@ -550,4 +560,72 @@ func (s *Store) roleAnswers(ctx context.Context, m Member, p *rolePlan) error {
 		}
 	}
 	return nil
+}
+
+// followDate: an evening's Bezetting follows its line-up (K47 step 3). The
+// parts without a decision are the date's parts with its players; a song
+// decision made for the band, a version or a set names the date's player
+// where the line-up put someone else on that part (Vera for Bram on bass:
+// she plays bass in every song). A decision for that evening stays as made.
+func (p *rolePlan) followDate(ctx context.Context, tx *sql.Tx, ws, ev int64) error {
+	date, own, err := dateLineup(ctx, tx, ws, ev)
+	if err != nil {
+		return err
+	}
+	band, set, err := bandLineup(ctx, tx, ws)
+	if err != nil || !own && !set {
+		return err // the automatic line-up: the parts stay everyone's usual roles
+	}
+	p.sub = map[int64]int64{}
+	used := map[int]bool{}
+	for _, d := range date {
+		for j, b := range band {
+			if used[j] || !strings.EqualFold(b.Role, d.Role) {
+				continue
+			}
+			used[j] = true
+			if b.Member != 0 && d.Member != 0 && b.Member != d.Member {
+				p.sub[b.Member] = d.Member
+			}
+			break
+		}
+	}
+	index := map[string]int{}
+	parts := []SongPart{}
+	for _, sl := range date {
+		if sl.Role == "" {
+			continue
+		}
+		i, ok := index[strings.ToLower(sl.Role)]
+		if !ok {
+			i = len(parts)
+			index[strings.ToLower(sl.Role)] = i
+			parts = append(parts, SongPart{Key: "role:" + sl.Role, Label: sl.Role, Instrument: sl.Role, State: "assigned", Source: "lineup"})
+		}
+		if sl.Member != 0 {
+			parts[i].Players = append(parts[i].Players, SongPlayer{ID: sl.Member})
+		}
+	}
+	if len(parts) > 0 {
+		p.defaults = parts
+	}
+	return nil
+}
+
+// followSub: an inherited part with the date's players.
+func (p *rolePlan) followSub(v SongPart) SongPart {
+	if len(p.sub) == 0 {
+		return v
+	}
+	players := make([]SongPlayer, 0, len(v.Players))
+	for _, a := range v.Players {
+		if to, ok := p.sub[a.ID]; ok {
+			a.ID = to
+		}
+		if !slices.ContainsFunc(players, func(x SongPlayer) bool { return x.ID == a.ID }) {
+			players = append(players, a)
+		}
+	}
+	v.Players = players
+	return v
 }

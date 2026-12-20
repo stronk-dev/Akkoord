@@ -264,7 +264,7 @@ function stateOf(kind: Kind, id: number): { st: 'klaar' | 'bezig' | 'deels'; rea
 }
 const TIP = {
   set: 'Deze setlijst en de liedjes erop (tekst, akkoorden, grepen, jouw eigen weergave) staan op dit apparaat: ze werken ook zonder internet.',
-  ev: 'Dit staat op dit apparaat, met de planner, het draaiboek en de setlijst: het werkt ook zonder internet.',
+  ev: 'Dit staat op dit apparaat, met de agenda, het draaiboek en de setlijst: het werkt ook zonder internet.',
 };
 function inner(kind: Kind, id: number, compact: boolean): [string, string] {
   const s = stateOf(kind, id);

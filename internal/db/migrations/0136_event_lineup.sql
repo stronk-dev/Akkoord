@@ -1,4 +1,4 @@
--- The line-up (UX §4ao, K47 step 2): one answer to "who plays?".
+-- The line-up (UX §4as, K47 step 2): one answer to "who plays?".
 --
 -- band_lineup is the band's standing line-up: per part (zang, bas, ...) who
 -- normally plays it (NULL: nobody yet). Without rows the band uses the

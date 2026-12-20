@@ -113,9 +113,9 @@ func Migrate(ctx context.Context, conn *sql.DB) error {
 	return migrateTo(ctx, conn, 0)
 }
 
-// MigrateTo applies the migrations up to version upto only. Tests that replay
-// one migration on a database rewound to before it use it, so later
-// migrations (which need not be repeatable) are not applied twice.
+// MigrateTo applies the migrations newer than PRAGMA user_version up to
+// version upto (0: the latest). For upgrade tests that replay one repair on
+// a database already past it.
 func MigrateTo(ctx context.Context, conn *sql.DB, upto int) error {
 	return migrateTo(ctx, conn, upto)
 }
@@ -334,6 +334,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 		// A visitor's question from the public band page (store/bandquestions.go).
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"notices", `'plein', 'leerlijst')`, `'plein', 'leerlijst', 'vraag')`},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_join_waits.sql") {
+		// The lids' reminder of a join request that waits a day (store/invites.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'leerlijst', 'vraag')`, `'leerlijst', 'vraag', 'aanvraag')`},
 		}); err != nil {
 			return err
 		}

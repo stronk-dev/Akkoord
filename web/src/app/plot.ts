@@ -4,7 +4,7 @@
 // a read-only token link (/podiumplan/<token>: the plot only, no lyrics, no
 // member contacts; revocable). One plot per band, saved with a rev.
 
-import { esc, api, app, toast, copy, full, tier, arm, on } from './core.ts';
+import { esc, api, app, toast, copy, full, arm, on, may } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { lineupFill, type FillItem } from './stagefill.ts';
@@ -24,7 +24,7 @@ let lineup: FillItem[] | null = null; // the members' fixed roles as positions, 
 
 const CSS_ID = 'bPlot';
 /** Editing and sharing the plan is a lid's (the band's setup); an invaller reads and prints it. */
-const editable = () => tier() === 'lid';
+const editable = () => may('beheer');
 
 export async function showPlot(el: HTMLElement) {
   let box = el.querySelector<HTMLElement>('#' + CSS_ID);

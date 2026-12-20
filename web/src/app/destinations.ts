@@ -61,6 +61,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'event') return n.event || !n.day ? eventPath(n.day, n.event) : eventPath(n.day) + '?dag=' + n.day;
   if (n.kind === 'plan') return '/band/instellingen#plan';
   if (n.kind === 'invaller') return '/band/leden';
+  if (n.kind === 'aanvraag') return '/band/leden';
   if ((n.kind === 'reply' || n.kind === 'mention') && n.page && /^\/scene\/bands\/\d+\/bericht\/\d+$/.test(n.page)) return n.page;
   if (n.kind === 'release') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : '/band/bandpagina#uitgaven';
   if (n.kind === 'opheffen') return '/band/instellingen#opheffen';

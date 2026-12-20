@@ -77,7 +77,7 @@ try {
   await c.go('/setlijsten');
   check(await a.ev("return !(await (await fetch('/api/setlists')).json()).length && !(await (await fetch('/api/songs')).json()).length"),'empty rehearsal');
   await action(a,'Sessie starten');
-  check(await status(a,'Jij leidt · Planner'),'starts in Planner');
+  check(await status(a,'Jij leidt · Agenda'),'starts in Agenda');
   check(await status(b,'Lars leidt')&&await at(b,'/liedjes'),'invitation leaves phone alone');
   const initial=await b.ev("return history.length");
   await b.ev(`window.visits=[];const old=window.fetch;window.fetch=(u,o)=>{if(String(u).includes('seen=1'))window.visits.push(u);return old(u,o)}`);
@@ -265,7 +265,7 @@ try {
   check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('2/2')"),'leader resumes the saved occurrence');
   check(await a.until(`return !stage.hidden&&stageQ.textContent.startsWith('2/2')`),'other device resumes the same slot');
   await b.click('#stageX');
-  check(await at(a,'/planner'),'closing the resumed set returns to Planner');
+  check(await at(a,'/planner'),'closing the resumed set returns to the Agenda');
   await action(b,'Stoppen');
   check(await status(a,'Samen'),'stopped');
   await nav(a,'/setlijsten/'+set.id);

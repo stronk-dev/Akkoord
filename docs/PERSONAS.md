@@ -199,15 +199,16 @@ journeys per persona (§4), each ending with its exit.
    - The wacht tier with personal routes only. Built: `tiers.go:57`, DESIGN §10.2.
    - The page opens by itself once approved (UX §4i).
    - Lids get an approval notice.
+   - **A join request stays until someone decides** (band leader's decision, 20 Dec 2026; DESIGN §6). Bo asks on Friday night through an invite link; reopening Akkoord shows *Je aanvraag bij {band} wacht*, the check number, *Gevraagd op vrijdag …* and *Verzoek intrekken*. On Saturday afternoon the leader still finds it under Band → Leden, after each lid got one reminder in the bell a day after the request.
 6. **How we can improve.**
    1. *Verzoek intrekken* for the waiting person. Built: a button on the waiting screen and in the band menu (`POST /api/band/leave`).
-   2. A visible "asked on…, by…" line and an automatic expiry with a neutral notice.
-   3. A reminder to the other lids after 3 days.
+   2. A visible "asked on…, by…" line (built for a join request: *Gevraagd op …*). No automatic expiry: a request stays until someone decides (band leader, 20 Dec 2026).
+   3. A reminder to the lids. Built for a join request: one notice after a day.
 7. **Entry points.** An invaller or lid invite in a band with *Een tweede lid keurt goed*. Joining with an approval invite (`/api/claim`, `links.go:24`).
 8. **Rights and limits.** Nothing of the band: Ik, devices, privacy, export and delete only. Cannot start a band (`store/admin.go:928`) unless he is approved somewhere else.
 9. **Interactions.** Lids of the band (approval). Nobody else.
 10. **Exit.** Rejection removes him. He withdraws himself with *Verzoek intrekken* (built); with no other band he stays signed in with an empty home (Ik). He can delete the account.
-11. **Open questions.** How long may a wait last before it lapses?
+11. **Open questions.** None: a wait lasts until someone decides (band leader, 20 Dec 2026).
 
 ### 2.6 Musician without a band
 
@@ -262,12 +263,13 @@ journeys per persona (§4), each ending with its exit.
    - Gesprekken follow the person across bands (DESIGN §10.10).
    - Copy a song between bands where she is full (BANDS §14).
    - Muzikantkaart shows only the bands she ticks (BANDS §20).
+   - Another band sees only *bezet* for a date taken in one of her bands; per band she may let it see the band's name (Ik → Instellingen → Privacy → *Bezet bij je andere bands*, off by default; band leader's decision, 20 Dec 2026).
 6. **How we can improve.**
    1. A combined notice inbox across bands with per-band muting.
    2. A personal `.ics` feed across bands with each band's tier applied (built: Ik → Agenda → *Abonneren*, DESIGN §7.0.1).
 7. **Entry points.** Each band invites her separately. Signing in once opens every band (BANDS §15, §18).
 8. **Rights and limits.** Per band, never mixed. Band reclaim moves one membership, never the account (BANDS §18).
-9. **Interactions.** All bands she is in. Other bands only ever learn "busy", not where.
+9. **Interactions.** All bands she is in. Other bands only ever learn "busy", not where, unless she shows a band by name.
 10. **Exit.** Per band, independently (BANDS §17, *Oud-lid* per band). Account deletion ends all memberships at once.
 11. **Open questions.** None open beyond BANDS §13.
 

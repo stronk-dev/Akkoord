@@ -97,7 +97,7 @@ export function momentWords(c: MomentCard): Words {
         case 'book': return tip('Is er een ruimte geregeld?',`Voor ${when} is geen locatie ingevuld en geen boeking op dit tijdstip gevonden.`,'Ruimte boeken',room);
         case 'clash': return tip('Dubbele boeking',`De boeking voor ${when} overlapt met een andere reservering.`,'Boekingen bekijken',room);
         case 'place': return tip('Waar repeteren jullie?',`Bij de repetitie van ${when} staat nog geen locatie.`,'Locatie invullen');
-        case 'next': return tip('Volgende repetitie plannen?',`Na ${when} staat er nog geen repetitie in de planner.`,'Datum prikken','/planner');
+        case 'next': return tip('Volgende repetitie plannen?',`Na ${when} staat er nog geen repetitie in de agenda.`,'Datum prikken','/planner');
       }
       throw new Error('unknown band check');
     }

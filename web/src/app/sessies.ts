@@ -283,7 +283,7 @@ export function makeAppointment(key='') {
   d.setAttribute('aria-labelledby','sessionTitle');
   d.innerHTML=`<form id="sessionForm">
     <h2 id="sessionTitle">${icon('calendar')} ${label}</h2>
-    <p class="small">${key?'Maak voor deze sessie een bevestigde afspraak in Planner. De opnames en foto’s houden dezelfde toegang.':'Leg een spontane jam vast als repetitie, of kies een optreden. De afspraak komt als bevestigd in Planner.'}</p>
+    <p class="small">${key?'Maak voor deze sessie een bevestigde afspraak in de Agenda. De opnames en foto’s houden dezelfde toegang.':'Leg een spontane jam vast als repetitie, of kies een optreden. De afspraak komt als bevestigd in de Agenda.'}</p>
     <div class="snPair">
       <label class="dlgf">Datum<input type="date" name="day" min="2000-01-01" max="2100-12-31" required value="${day}" ${fixed?'disabled':''}></label>
       <label class="dlgf">Dagdeel<select name="part" ${fixed?.part?'disabled':''}>
@@ -330,7 +330,7 @@ export function makeAppointment(key='') {
         alert.append(a);
       }else alert.textContent=response.status===404?'Deze sessie is niet meer beschikbaar.':
         response.status===403?'Je mag hier geen afspraak maken.':
-        response.status===0?'Geen verbinding. Controleer in Planner of de afspraak is opgeslagen voordat je het opnieuw probeert.':
+        response.status===0?'Geen verbinding. Controleer in de Agenda of de afspraak is opgeslagen voordat je het opnieuw probeert.':
         'Opslaan is niet gelukt. Controleer de invoer en probeer het opnieuw.';
       return;
     }

@@ -5,6 +5,8 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"os"
 	"regexp"
 	"slices"
@@ -724,4 +726,109 @@ func TestTierInvallerKeepsOffTheSetup(t *testing.T) {
 	want(t, v.do("PUT", "/api/planner/roles", map[string]any{"roles": []string{"bas"}}, nil), 200)
 	want(t, a.do("PUT", "/api/planner/required", map[string]any{"roles": []string{"drums"}}, nil), 200)
 	want(t, a.do("DELETE", "/api/stageplot/links/"+link.Ref, nil, nil), 204)
+}
+
+// The invaller rule as one list (band leader's decision, 20 Dec 2026;
+// tierrules.go): every route of a rule an invaller has passes the gate for
+// an invaller, every route of a lid-only rule is refused to an invaller and
+// open to a lid, no route is in two rules, every route is registered, and
+// /api/me tells the client which rules the member has.
+func TestTierRulesOneList(t *testing.T) {
+	registered := map[string]bool{}
+	files, _ := filepath.Glob("*.go")
+	re := regexp.MustCompile(`mux\.Handle(?:Func)?\("([A-Z]+ /api/[^"]+)"`)
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, _ := os.ReadFile(f)
+		for _, m := range re.FindAllStringSubmatch(string(b), -1) {
+			registered[m[1]] = true
+		}
+	}
+	param := regexp.MustCompile(`\{[^}]+\}`)
+	seen := map[string]string{}
+	keys := map[string]bool{}
+	for _, rule := range tierRules {
+		if keys[rule.Key] || rule.Dutch == "" {
+			t.Fatalf("rule %q: duplicate or without a Dutch line", rule.Key)
+		}
+		keys[rule.Key] = true
+		for _, rt := range rule.Routes {
+			if other, ok := seen[rt]; ok {
+				t.Fatalf("%s is in %s and %s", rt, other, rule.Key)
+			}
+			seen[rt] = rule.Key
+			if !registered[rt] {
+				t.Fatalf("rule %s names %q, which is no route", rule.Key, rt)
+			}
+			method, path, _ := strings.Cut(rt, " ")
+			req := httptest.NewRequest(method, param.ReplaceAllString(path, "1"), nil)
+			if got := tierAllows(store.TierInvaller, req); got != rule.Invaller {
+				t.Errorf("invaller %s (%s): allowed %v, the rule says %v", rt, rule.Key, got, rule.Invaller)
+			}
+			if !tierAllows(store.TierLid, req) {
+				t.Errorf("lid refused %s", rt)
+			}
+			if tierMay(store.TierInvaller, rule.Key) != rule.Invaller || !tierMay(store.TierLid, rule.Key) || tierMay(store.TierAanhang, rule.Key) {
+				t.Errorf("tierMay disagrees with rule %s", rule.Key)
+			}
+		}
+	}
+	for _, k := range []string{ruleMuziek, ruleOefenruimte, ruleBandnaam, ruleBandagenda, ruleBeheer} {
+		if !keys[k] {
+			t.Fatalf("no rule %s", k)
+		}
+	}
+
+	// In the running app: Vera, invaller, books the rehearsal room for
+	// Thursday night; the rent and shares stay with the lids; the band name,
+	// the band's calendar feed and the rest of band management are refused.
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Een")
+	a := joined(t, ts, st, ws, "Anna")
+	v := newClient(t, ts.URL)
+	inviteAs(t, a, a, v, "invaller", "Vera")
+	var me, meLid struct{ May []string }
+	want(t, v.do("GET", "/api/me", nil, &me), 200)
+	want(t, a.do("GET", "/api/me", nil, &meLid), 200)
+	if strings.Join(me.May, ",") != "muziek,oefenruimte" || strings.Join(meLid.May, ",") != "muziek,oefenruimte,bandnaam,bandagenda,beheer" {
+		t.Fatalf("/api/me may: invaller %v, lid %v", me.May, meLid.May)
+	}
+	var room store.Room
+	want(t, a.do("POST", "/api/rooms", map[string]any{"name": "De Kelder", "rent": 30000}, &room), 201)
+	var rooms []store.Room
+	want(t, v.do("GET", "/api/rooms", nil, &rooms), 200)
+	if len(rooms) != 1 || rooms[0].Rent != 0 || rooms[0].Bands[0].Share != 0 {
+		t.Fatalf("invaller's rooms: %+v", rooms)
+	}
+	thursday := time.Now().AddDate(0, 0, (11-int(time.Now().Weekday()))%7+1).Format(time.DateOnly)
+	var bk store.Booking
+	want(t, v.do("POST", "/api/rooms/"+itoa(room.ID)+"/bookings", map[string]any{"day": thursday, "start": "19:30", "until": "22:00", "note": "Oefenen voor zaterdag"}, &bk), 201)
+	var got store.Room
+	want(t, v.do("GET", "/api/rooms/"+itoa(room.ID)+"?from="+thursday+"&to="+thursday, nil, &got), 200)
+	if len(got.Bookings) != 1 || got.Bookings[0].Start != "19:30" || got.Rent != 0 {
+		t.Fatalf("invaller's room: %+v", got)
+	}
+	want(t, a.do("GET", "/api/rooms/"+itoa(room.ID), nil, &got), 200)
+	if got.Rent != 30000 {
+		t.Fatalf("the lid sees the rent: %+v", got)
+	}
+	want(t, v.do("DELETE", "/api/rooms/"+itoa(room.ID)+"/bookings/"+itoa(bk.ID), nil, nil), 204)
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"PATCH", "/api/band", map[string]string{"name": "Overgenomen"}},
+		{"POST", "/api/planner/feed", nil},
+		{"DELETE", "/api/planner/feed", nil},
+		{"POST", "/api/rooms", map[string]any{"name": "Eigen hok"}},
+		{"PUT", "/api/rooms/" + itoa(room.ID), map[string]any{"name": "De Kelder", "rent": 1}},
+		{"POST", "/api/rooms/" + itoa(room.ID) + "/code", nil},
+		{"POST", "/api/invites", map[string]string{"tier": "lid"}},
+		{"POST", "/api/invaller/verzoeken/1/close", nil},
+	} {
+		want(t, v.do(c.method, c.path, c.body, nil), 403)
+	}
+	want(t, a.do("POST", "/api/planner/feed", nil, nil), 200)
 }

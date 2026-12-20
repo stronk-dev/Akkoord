@@ -985,6 +985,11 @@ type CardLine struct {
 	Cancelled    int64  `json:"cancelled_at,omitempty"`
 	CancelReason string `json:"cancel_reason,omitempty"` // the mediator's only
 	PublicSlug   string `json:"public_slug,omitempty"`
+	// Due: what the cancellation terms say this line is owed (text), only
+	// after the organiser cancelled; EveningCard.CancelCost lists them.
+	Due string `json:"due,omitempty"`
+	// FeeHidden: the money on this line is not the viewer's (ForBand).
+	FeeHidden bool `json:"fee_hidden,omitempty"`
 }
 
 // EveningCard is the agreement card of an evening.
@@ -998,6 +1003,7 @@ type EveningCard struct {
 	Place       string     `json:"place"`
 	State       string     `json:"state"`
 	Rev         int64      `json:"rev"`
+	Changed     int64      `json:"changed_at,omitempty"` // when the card last changed (unix)
 	Answer      string     `json:"answer"`
 	Buma        string     `json:"buma"`
 	CancelTerms string     `json:"cancel_terms"`
@@ -1011,6 +1017,8 @@ type EveningCard struct {
 	// CancelCost: per line, what the cancellation terms say is due (text;
 	// settling is outside Akkoord). Only after the organiser cancelled.
 	CancelCost []string `json:"cancel_cost,omitempty"`
+	// OwnOnly: a band's view (ForBand): Total and CancelCost are its own.
+	OwnOnly bool `json:"own_only,omitempty"`
 }
 
 // EveningCard loads the card of request id (ErrNotFound before a proposal).
@@ -1028,6 +1036,7 @@ func (s *Store) eveningCard(ctx context.Context, q queryer, id int64) (EveningCa
 	}
 	c := EveningCard{Request: id, Kind: r.Kind, Day: r.Day, Start: r.Start, End: r.End, Town: r.Town, Place: r.Place, State: r.State, Rev: r.CardRev, Answer: r.Answer,
 		Buma: r.Buma, CancelTerms: r.CancelTerms, Mediator: r.Mediator, Rond: r.Rond, Cancelled: r.Cancelled, Replace: r.Replace, Lines: []CardLine{}}
+	q.QueryRowContext(ctx, `SELECT card_changed_at FROM evening_requests WHERE id = ?`, id).Scan(&c.Changed)
 	rows, err := q.QueryContext(ctx, `SELECT l.id, l.party, coalesce(l.workspace_id, 0), l.label, l.set_start, l.set_end, l.fee, l.fee_note, l.vat, l.included, l.fee_form, l.pay_status,
 		coalesce(l.confirmed_at, 0), l.confirmed_by, l.changed, coalesce(l.cancelled_at, 0), l.cancel_reason, CASE WHEN bp.public_on = 1 THEN coalesce(bp.public_slug, '') ELSE '' END
 		FROM evening_lines l LEFT JOIN band_pages bp ON bp.workspace_id = l.workspace_id WHERE l.request_id = ? ORDER BY l.position, l.id`, id)
@@ -1061,9 +1070,10 @@ func (s *Store) eveningCard(ctx context.Context, q queryer, id int64) (EveningCa
 		case days < 30:
 			pct = 50
 		}
-		for _, l := range c.Lines {
+		for i, l := range c.Lines {
 			if l.Party == "band" || l.Party == "productie" {
-				c.CancelCost = append(c.CancelCost, fmt.Sprintf("%s: volgens de afspraak %d%% van €%s = €%s", l.Label, pct, euros(l.Fee), euros(l.Fee*int64(pct)/100)))
+				c.Lines[i].Due = fmt.Sprintf("%s: volgens de afspraak %d%% van €%s = €%s", l.Label, pct, euros(l.Fee), euros(l.Fee*int64(pct)/100))
+				c.CancelCost = append(c.CancelCost, c.Lines[i].Due)
 			}
 		}
 	}
@@ -1078,8 +1088,49 @@ func daysBefore(day string, at int64) int {
 	return int(t.Sub(time.Unix(at, 0)).Hours() / 24)
 }
 
+// moneyDiff: the parts of a line's "changed" text that are about money
+// (UpdateLine writes them), dropped from a line that is not the viewer's.
+var moneyDiff = []string{"Gage ", "Gage-afspraak ", "Btw ", "Gageverklaring "}
+
+// ForBand is the card as members of band ws see it (band leader's
+// decision, 20 Dec 2026; DESIGN §10.14): every line with its party, times,
+// what is included and its confirmation, but money only on the band's own
+// line. Another line's fee, fee agreement, VAT, fee statement, payment
+// status and cancellation cost are blanked here, on the server, and its
+// change note keeps only what is not money. Total is the band's own sum.
+// The organiser and the mediator get the whole card.
+func (c EveningCard) ForBand(ws int64) EveningCard {
+	out := c
+	out.Lines = make([]CardLine, 0, len(c.Lines))
+	out.Total, out.CancelCost, out.OwnOnly = 0, nil, true
+	for _, l := range c.Lines {
+		l.CancelReason = "" // the mediator's
+		if l.Party == "band" && l.Band == ws {
+			if l.Cancelled == 0 {
+				out.Total += l.Fee
+			}
+			if l.Due != "" {
+				out.CancelCost = append(out.CancelCost, l.Due)
+			}
+		} else {
+			l.Fee, l.FeeNote, l.VAT, l.FeeForm, l.PayStatus, l.Due, l.FeeHidden = 0, "", "", "", "", "", true
+			if l.Changed != "" {
+				var keep []string
+				for _, part := range strings.Split(l.Changed, "; ") {
+					if !slices.ContainsFunc(moneyDiff, func(p string) bool { return strings.HasPrefix(part, p) }) {
+						keep = append(keep, part)
+					}
+				}
+				l.Changed = strings.Join(keep, "; ")
+			}
+		}
+		out.Lines = append(out.Lines, l)
+	}
+	return out
+}
+
 // CardBand reports whether ws has a line on request id's card (its members
-// may then read the whole card: all lines are open).
+// may then read the card, money only on their own line: ForBand).
 func (s *Store) CardBand(ctx context.Context, id, ws int64) bool {
 	var ok bool
 	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM evening_lines WHERE request_id = ? AND workspace_id = ? AND party = 'band')`, id, ws).Scan(&ok)

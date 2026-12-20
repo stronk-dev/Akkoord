@@ -421,7 +421,7 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 // back to the automatic line-up (every lid on their usual role). Leden only.
 func (s *server) putBandLineup(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if m.Tier != store.TierLid {
+	if !tierMay(m.Tier, ruleBeheer) { // also gated by lidGate (tierrules.go)
 		writeErr(w, http.StatusForbidden, "leden only")
 		return
 	}
@@ -480,6 +480,44 @@ func (s *server) putEventLineup(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if err != nil {
 		serverErr(w, err)
+		return
+	}
+	slots, own, err := s.st.EventLineup(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
+	writeJSON(w, http.StatusOK, map[string]any{"lineup": slots, "lineup_own": own})
+}
+
+// takeOverPart: "Ik neem over" (K47 step 3). A lid or invaller who plays the
+// role takes an open part of this date (nobody on it, or its player said
+// kan niet); the date keeps its own line-up and their answer becomes kan.
+func (s *server) takeOverPart(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	var req struct {
+		Role string `json:"role"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	switch err := s.st.TakeOverPart(r.Context(), m, id, strings.TrimSpace(req.Role)); {
+	case errors.Is(err, store.ErrLineup):
+		writeErr(w, http.StatusBadRequest, "you do not play that part")
+		return
+	case errors.Is(err, store.ErrConflict):
+		writeErr(w, http.StatusConflict, "that part is not open")
+		return
+	case errors.Is(err, store.ErrForbidden):
+		writeErr(w, http.StatusForbidden, "forbidden")
+		return
+	case err != nil:
+		eventErr(w, err)
 		return
 	}
 	slots, own, err := s.st.EventLineup(r.Context(), m.Workspace.ID, id)
