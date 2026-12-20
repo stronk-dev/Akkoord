@@ -14,8 +14,9 @@ package server
 // Private to the account until it is chosen as "Zo klinkt het" on the card.
 // Then GET /api/muzikanten/{card}/opname plays it to whoever may see the
 // card (homeRoutes: signed in with a home; the card on; not someone the
-// person blocked). Deleting the recording, the card or the account deletes
-// the files; each account has a quota (server setting card_quota_mb).
+// person blocked). Deleting the recording or the account deletes the files;
+// deleting the card keeps them (they are the account's, not the card's);
+// each account has a quota (server setting card_quota_mb).
 //
 //	GET    /api/me/opnames                 {recordings, used, quota, max}
 //	POST   /api/me/opnames                 {name, size} -> 201 recording
@@ -24,7 +25,7 @@ package server
 //	PUT    /api/me/opnames/{id}/chunk?offset=
 //	POST   /api/me/opnames/{id}/complete   {size?, duration?, peaks?}
 //	GET    /api/me/opnames/{id}/audio      the owner's own playback
-//	DELETE /api/me/muzikantkaart           the card and every recording of it
+//	DELETE /api/me/muzikantkaart           the card; the own recordings stay
 //	GET    /api/muzikanten/{id}/opname     Zo klinkt het, by the card's rule
 
 import (
@@ -194,16 +195,13 @@ func (s *server) deleteCardRec(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// deleteCard deletes the person's Muzikantkaart and every recording of it.
+// deleteCard deletes the person's Muzikantkaart. Their own recordings stay
+// (they are the account's, not the card's) and are listed again on the
+// next GET /api/me/muzikantkaart.
 func (s *server) deleteCard(w http.ResponseWriter, r *http.Request) {
-	ctx, m := r.Context(), member(r)
-	recs, _ := s.st.CardRecordings(ctx, m.Account)
-	if err := s.st.DeleteCard(ctx, m.Account); err != nil {
+	if err := s.st.DeleteCard(r.Context(), member(r).Account); err != nil {
 		serverErr(w, err)
 		return
-	}
-	for _, c := range recs {
-		s.removeCardFiles(c.ID)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

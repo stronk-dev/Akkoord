@@ -197,13 +197,13 @@ ex-member (2.8), invaller looking for work (2.3).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Erbij komen | A code, *Aanhang worden*, a band of your own. | No-band start page → *Erbij komen*; band chip → *Bij een andere band aansluiten* |
-| 2. Gevonden worden | The Muzikantkaart, the invallerlijst, *Beschikbaar* on the Prikbord, a saved search. | Ik → Muzikantkaart; Scene → Prikbord |
+| 2. Gevonden worden | The Muzikantkaart, the invallerlijst, *Beschikbaar* on the Prikbord, a saved search. Invisible for a while: switch the card off. *Kaart verwijderen…* asks in the app's dialog, names what goes and keeps your own recordings (K14). | Ik → Muzikantkaart; Scene → Prikbord |
 | 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Muzikanten → *Vragen om in te vallen*; Vandaag → *Te doen* |
 | 4. Eigen werk | Upload, release and post as yourself; a public musician page. | Ik → Muzikantkaart → *Opnames*; `/muzikant/{slug}` |
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Opnames zonder band* |
 
-**Measured by.** `nob-join`, `nob-card`, `nob-prikbord`,
+**Measured by.** `nob-join`, `nob-card`, `nob-card-delete`, `nob-prikbord`,
 `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `nob-asked`, `lid-musician`,
 `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,

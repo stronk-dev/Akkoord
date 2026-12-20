@@ -71,8 +71,11 @@ try {
   await wait(g,'.crewBrief');
   await h.send('Page.bringToFront');
   await wait(h,action('remove'));
-  await h.ev("window.confirm=()=>true");
+  // Removing a helper asks in the app's own dialog (K14), never the browser's confirm.
+  await h.ev("window.confirm=()=>{throw new Error('native confirm')}");
   await press(h,'remove');
+  check(await h.until("const t=document.querySelector('dialog.dlg[open]:not(#crewDialog)')?.textContent||'';return t.includes('van de taak halen?')&&t.includes('toegang')"),'removing a helper asks in the app dialog and says access ends');
+  await h.ev("document.querySelector('dialog.dlg[open]:not(#crewDialog) .pri').click()");
   check(await h.until("return document.getElementById('crewMessage')?.textContent.includes('weer open')"),'host can reopen the task');
   await g.send('Page.bringToFront');
   check(await g.until("return document.getElementById('crewBody')?.innerText.length>0 && !document.querySelector('.crewBrief')"),'returning guest loses access');
