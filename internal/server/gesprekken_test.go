@@ -130,9 +130,11 @@ func TestGesprekPrivacyAndLife(t *testing.T) {
 	if _, body := raw(t, a, "/api/convs/"+itoa(conv)); strings.Contains(body, "Uilen") {
 		t.Fatalf("Kees's other band leaks: %s", body)
 	}
+	// Every message of a Gesprek is told (K50); a second one within the
+	// burst folds into the unread notice, which now points at it.
 	want(t, a.do("GET", "/api/notices", nil, &ns), 200)
-	if ns[0].Kind != "mention" || ns[0].Conv != conv || ns[0].ConvTitle != "Kees · Kraaien" {
-		t.Fatalf("mention = %+v", ns[0])
+	if ns[0].Kind != "dm" || ns[0].Conv != conv || ns[0].ConvTitle != "Kees · Kraaien" || ns[0].Count != 2 || ns[0].Message != m.ID || ns[0].ID != -1 {
+		t.Fatalf("folded dm = %+v", ns[0])
 	}
 	// Kees's own message is not unread for him, in either band.
 	if directCount(t, k, ks, conv) != 0 || directCount(t, k, us, conv) != 0 {

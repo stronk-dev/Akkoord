@@ -88,9 +88,8 @@ type startTodo struct {
 	Vote   *struct {
 		Thread int64 `json:"thread"`
 	} `json:"vote,omitempty"`
-	Ask   *startAsk   `json:"ask,omitempty"`
-	RSVP  *startRSVP  `json:"rsvp,omitempty"`
-	Avail *startAvail `json:"avail,omitempty"`
+	Ask  *startAsk  `json:"ask,omitempty"`
+	RSVP *startRSVP `json:"rsvp,omitempty"`
 }
 type startAsk struct {
 	Ask json.RawMessage `json:"ask"`
@@ -479,10 +478,11 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 			Problems  int `json:"open_problems"`
 			Plans     int `json:"open_plan_requests"`
 			Attention struct {
-				Failed  int               `json:"failed_jobs"`
-				Workers []json.RawMessage `json:"offline_workers"`
-				Backup  bool              `json:"stale_backup"`
-				Disks   []json.RawMessage `json:"disks"`
+				Failed   int               `json:"failed_jobs"`
+				Machines []json.RawMessage `json:"offline_machines"`
+				Backup   bool              `json:"stale_backup"`
+				NoBackup bool              `json:"no_backup"`
+				Disks    []json.RawMessage `json:"disks"`
 			} `json:"attention"`
 		}
 		if s.sub(r, acct, "/api/admin", &a) == http.StatusOK {
@@ -497,8 +497,8 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 			add(a.Held, "uitnodiging", "uitnodigingen")
 			add(a.Reports, "melding", "meldingen")
 			add(a.Problems, "probleem", "problemen")
-			server := a.Attention.Failed + len(a.Attention.Workers) + len(a.Attention.Disks)
-			if a.Attention.Backup {
+			server := a.Attention.Failed + len(a.Attention.Machines) + len(a.Attention.Disks)
+			if a.Attention.Backup || a.Attention.NoBackup {
 				server++
 			}
 			add(server, "serverpunt", "serverpunten")
@@ -506,7 +506,7 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 				out.Roles = append(out.Roles, startRole{"admin", "Beheer · " + strings.Join(parts, " · "), "/beheer"})
 			}
 			// A stale backup, a full disk or an offline machine is urgent (Nu).
-			out.attention = a.Attention.Backup || len(a.Attention.Disks) > 0 || len(a.Attention.Workers) > 0
+			out.attention = a.Attention.Backup || len(a.Attention.Disks) > 0 || len(a.Attention.Machines) > 0
 		}
 	}
 	if s.st.IsMediator(ctx, me.Account) {
@@ -643,6 +643,23 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 			}
 		}
 	}
+	// Gesprekken (one-on-one) with unread messages: the person's own, so one
+	// row in Voor jou whatever band is open, also without a band (K50: a
+	// private message is always told).
+	var talks []struct {
+		ID       int64  `json:"id"`
+		Unread   int    `json:"unread"`
+		Other    string `json:"other"`
+		Archived int64  `json:"archived_at"`
+		LastBody string `json:"last_body"`
+	}
+	if s.sub(r, acct, "/api/gesprekken", &talks) == http.StatusOK {
+		for _, c := range talks {
+			if c.Unread > 0 && c.Archived == 0 {
+				todo(startTodo{Kind: "gesprek", Icon: "chat", Title: "Gesprek met " + c.Other + " · " + fmt.Sprint(c.Unread) + " nieuw", Hint: firstLine(c.LastBody), Href: fmt.Sprintf("/overleg/%d", c.ID)})
+			}
+		}
+	}
 	for _, b := range waiting {
 		if len(bands) > 1 {
 			todo(startTodo{Kind: "wacht", Icon: "users", Title: "Wacht op goedkeuring van " + b.Name, Hint: "Een tweede lid keurt het goed.", Href: "/b/" + b.Slug + "/band"})
@@ -671,7 +688,7 @@ func (s *server) startCrew(r *http.Request, slug string, slugOf map[string]strin
 	}
 }
 
-// startHome: no band: the ways in, the card, the farewell, prikbord replies and conversations.
+// startHome: no band: the ways in, the card, the farewell and prikbord replies (Gesprekken: startAccount).
 func (s *server) startHome(r *http.Request, tab string, oudLid bool, out *startOut) {
 	todo := func(t startTodo) { out.Todo = append(out.Todo, t) }
 	h := &startHome{}
@@ -727,18 +744,6 @@ func (s *server) startHome(r *http.Request, tab string, oudLid bool, out *startO
 				if p.Open > 0 {
 					todo(startTodo{Kind: "prikbord", Icon: "list", Title: plural(p.Open, "reactie", "reacties") + " op je bericht op het prikbord", Hint: p.Title, Href: fmt.Sprintf("/scene/prikbord/%d", p.ID)})
 				}
-			}
-		}
-	}
-	var talks []struct {
-		ID     int64  `json:"id"`
-		Unread int    `json:"unread"`
-		Other  string `json:"other"`
-	}
-	if s.sub(r, tab, "/api/gesprekken", &talks) == http.StatusOK {
-		for _, c := range talks {
-			if c.Unread > 0 {
-				todo(startTodo{Kind: "gesprek", Icon: "chat", Title: "Gesprek met " + c.Other + " · " + fmt.Sprint(c.Unread) + " nieuw", Href: fmt.Sprintf("/overleg/%d", c.ID)})
 			}
 		}
 	}

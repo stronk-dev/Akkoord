@@ -354,7 +354,7 @@ async function tickLearn(t: HTMLInputElement) {
 // Klaar voor het optreden: one ring per upcoming gig, counting only this
 // member's own ticks for it (the Leerlijst for that day when there is one,
 // else every song on its setlist); never compared with anyone.
-const READY: Record<Ready, string> = { klaar: 'klaar', leren: 'op je leerlijst', werk: 'op je werklijst', open: 'nog niet afgevinkt' };
+const READY: Record<Ready, string> = { klaar: 'afgevinkt', leren: 'op je leerlijst', werk: 'op je werklijst', open: 'nog niet afgevinkt' };
 const gigDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
 const openRings = new Set<string>();
 function gigReady(g: Gig) {
@@ -369,15 +369,15 @@ function ring(done: number, total: number, size: number) {
 function readyHtml(open: WorkItem[]): string {
   const gigs = (data.gigs?.length ? data.gigs : data.gig ? [data.gig] : []).filter(g => daysBetween(dayKey(now()), g.day) >= 0);
   if (!gigs.length) return sessionHtml(open);
-  return `<section id="prReady" class="prReady" aria-label="Klaar voor de optredens">${gigs.map((g, n) => {
+  return `<section id="prReady" class="prReady" aria-label="Jouw voorbereiding">${gigs.map((g, n) => {
     const { forDay, rows } = gigReady(g), done = rows.filter(r => r.state === 'klaar').length, key = g.day + ':' + g.setlist;
     const d = daysBetween(dayKey(now()), g.day), opened = openRings.has(key), id = 'prRing' + n;
-    const label = rows.length ? `${done} van ${rows.length} klaar voor ${gigDay(g.day)}` : `Optreden ${gigDay(g.day)}`;
+    const label = rows.length ? `Jij: ${done} van ${rows.length} afgevinkt voor ${gigDay(g.day)}` : `Optreden ${gigDay(g.day)}`;
     const sub = [g.place, g.setlist_name ? 'setlijst ' + g.setlist_name : '', gigLabel(d).replace('optreden ', '')].filter(Boolean).join(' · ');
     const list = !forDay && rows.length ? `<ul class="prReadyL" id="${id}"${opened ? '' : ' hidden'}>${rows.map(r => `<li data-state="${r.state}">
         <span class="prst" aria-hidden="true">${icon(r.state === 'klaar' ? 'check' : r.state === 'open' ? 'maybe' : 'list')}</span>
         <a href="/liedjes/${r.song}">${esc(songTitle(r.song))}</a><span class="small">${READY[r.state]}</span>
-        ${r.state === 'open' || r.state === 'leren' ? `<button class="sm" data-tickready="${r.song}" data-state="${r.state}" aria-label="Klaar: ${esc(songTitle(r.song))}">${icon('check')} Klaar</button>` : ''}</li>`).join('')}</ul>` : '';
+        ${r.state === 'open' || r.state === 'leren' ? `<button class="sm" data-tickready="${r.song}" data-state="${r.state}" aria-label="Afvinken: ${esc(songTitle(r.song))}">${icon('check')} Afvinken</button>` : ''}</li>`).join('')}</ul>` : '';
     const ringEl = `<span class="prRingN">${ring(done, rows.length, n ? 40 : 60)}<b>${done}/${rows.length}</b></span>`;
     return `<div class="prGig${n ? '' : ' first'}">
       ${list ? `<button class="prRing" data-ring="${key}" aria-expanded="${opened}" aria-controls="${id}">${ringEl}<span class="prGigT"><b>${esc(label)}</b><span class="small">${esc(sub)}</span></span></button>`

@@ -288,7 +288,8 @@ async function fixture() {
   // Last rehearsal's agenda: a note under Zomerregen · Refrein, carried to the next rehearsal with "Naar volgende repetitie" (U97b).
   await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 0, items: [{ id: 'vk1', song: demo.ids.zomerregen, section: 'Refrein' }, { id: 'vk2', topic: 'Opener kiezen', done: true }] });
   await must(S, 'POST', `/api/agenda/${demo.last}/notes`, { item: 'vk1', song: demo.ids.zomerregen, section: 'Refrein', text: 'brug te snel' });
-  await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 1, items: [{ id: 'vk1', song: demo.ids.zomerregen, section: 'Refrein', moved: demo.rehearsal }, { id: 'vk2', topic: 'Opener kiezen', done: true }] });
+  await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 1, items: [{ id: 'vk1', song: demo.ids.zomerregen, section: 'Refrein', moved: demo.rehearsal }, { id: 'vk2', topic: 'Opener kiezen', done: true }, { id: 'k19b', topic: 'Setlijst voor de kade' }] });
+  // (K19: Setlijst voor de kade stays open, for Naar volgende repetitie.)
   await must(S, 'PUT', `/api/agenda/${demo.rehearsal}`, { rev: 0, items: [{ id: 'vk3', song: demo.ids.zomerregen, section: 'Refrein', from: demo.last }] });
   // Something new to answer: a proposed rehearsal nobody answered yet.
   const prop = await must(S, 'POST', '/api/planner/events', { day: day(4), part: 'avond', kind: 'repetitie', state: 'voorstel', start: '19:30', place: 'Studio aan de gracht', setlist: demo.set });
@@ -306,6 +307,10 @@ async function fixture() {
   admin('grant', '-account', acct('Noor'));
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht', audience: 'iedereen' });
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
+  // What waits for Noor (the operator's moments): a founder's band request and a member's report.
+  // The report wakes the server's check, which puts both in Noor's bell (opsnotices.go).
+  sql(`INSERT INTO band_requests(status_hash, name, band_name, note, created_at, expires_at) VALUES (randomblob(16), 'Lotte', 'De Nieuwe', 'Ik speel bas en wil een band beginnen.', unixepoch(), unixepoch()+14*86400)`);
+  await must(people.Jules, 'POST', '/api/reports', { kind: 'member', id: +id('Kees'), category: 'spam', note: 'Reclame in Algemeen' });
   // Marit mediates (the admin's switch in Beheer → Mensen).
   sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id=${acct('Marit')}`);
   // The public band page.

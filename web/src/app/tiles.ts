@@ -148,6 +148,7 @@ const CSS = `
 .tile .tgo{position:absolute;right:0;top:0;color:var(--mut)}
 .tile .tgo svg,.tmore svg{width:16px;height:16px;vertical-align:-3px}
 .tile .tmore{font-size:13.5px;justify-self:start;color:var(--accent-text);text-decoration:none;font-weight:600}.tile .tmore:hover{text-decoration:underline}
+.tile .tready{display:inline-flex;align-items:center;gap:4px;min-height:44px;justify-self:start;font-size:14.5px;font-weight:600;color:var(--accent-text);text-decoration:none}.tile .tready:hover{text-decoration:underline}.tile .tready svg{width:16px;height:16px}
 .tile .row{gap:6px;flex-wrap:wrap}
 .tile .tsub{display:block;font-size:14px;color:var(--ink);text-decoration:none;padding:3px 0}
 .tile .tsub small{color:var(--mut)}

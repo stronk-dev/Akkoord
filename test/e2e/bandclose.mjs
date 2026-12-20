@@ -172,7 +172,8 @@ try {
   check(await A.until(`return document.querySelector('#vTalk .tkmain')?.textContent.includes('Nog steeds hier')`, 9000), 'she writes in it');
   check(await C.until(`return (await (await fetch('/api/convs/${dm}/messages')).json()).messages.some(m=>m.body==='Nog steeds hier, zonder band'&&m.author_name==='Anna'&&!m.mine)`, 9000), 'Carla reads it, from Anna');
   await call(C, 'POST', `/api/convs/${dm}/messages`, { text: '@Anna fijn' });
-  check(await A.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='mention'&&n.conv===${dm})`, 9000), 'a mention reaches Anna\'s bell without a band');
+  // A 1-on-1 always notifies, as one 'dm' notice per conversation (K50), mention or not.
+  check(await A.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='dm'&&n.conv===${dm})`, 9000), 'a private message reaches Anna\'s bell without a band');
   await shot(A, 'bandless-gesprek-1440');
   await A.go('/ik');
   check(await A.until(`return document.body.dataset.ready==='1'`, 9000), 'Anna\'s app still opens');

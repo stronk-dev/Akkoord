@@ -11,6 +11,7 @@ import { renameSection, repeatSection, moveSection, duplicateSection } from '../
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { headRows, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
+import { withoutSolo } from '../song/solo.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts } from '../song/render.ts';
 import { paperFrame, holes, setSheets, pageRule, bindingGutter } from '../song/paper.ts';
 import { strokeFloor } from '../song/staff.ts';
@@ -18,7 +19,7 @@ import { transposeSource, NEW_SONG } from '../song/edit.ts';
 import { FILL } from '../song/anchor.ts';
 import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords, withOrn, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip, ORN_LEGEND } from '../song/strip.ts';
-import { songOrn, toggleOrn, ornGrip, ornKey } from '../song/versiering.ts';
+import { songOrn, toggleOrn, ornGrip, ornKey, ornTitle } from '../song/versiering.ts';
 import { bindImport, importDialog } from './import.ts';
 import { bindChordProPaste, chordProButtons, chordProAction } from './chordpro.ts';
 import { useTuning, parseTuning } from '../music/tuning.ts';
@@ -34,6 +35,7 @@ import { tempoText } from '../song/tempo.ts';
 import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
+import { showGone, isGone } from './gone.ts';
 import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier, byPress } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
@@ -331,10 +333,10 @@ function makeView(extra = 0): View {
   return l ? { ...v, layout: l } : v;
 }
 
-/** Sections to show, with tab staves dropped when asked. */
+/** Sections to show, with tab staves (all, or only a solo's) dropped when asked. */
 function shownSections(v: View) {
   const secs = arranged(v.song);
-  if (!settings.hideTabs) return secs;
+  if (!settings.hideTabs) return settings.hideSolos ? secs.map(withoutSolo) : secs;
   return secs.map(s => {
     const lines = s.lines.filter(l => l.kind !== 'tab')
       .filter((l, i, a) => !(l.kind === 'blank' && (i === 0 || a[i - 1].kind === 'blank')));
@@ -646,6 +648,8 @@ function drawPaperRows(root: HTMLElement) {
   for (const b of root.querySelectorAll<HTMLElement>('[data-ps]')) {
     const on = String(settings[b.dataset.ps as keyof typeof settings]) === b.dataset.v;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    // With every tab hidden, Solonoten has nothing left to hide.
+    if (b.dataset.ps === 'hideSolos') { (b as HTMLButtonElement).disabled = settings.hideTabs; b.title = settings.hideTabs ? 'Alle tabs zijn al verborgen' : '' }
   }
   for (const [k, steps] of Object.entries(STEPS)) {
     const v = settings[k as keyof typeof STEPS];
@@ -872,7 +876,7 @@ function drawStrip(v?: View) {
   const items = v && (mineOn()||sheetGig()) && !trying ? chordStrip(v.song, v.chords) : strip();
   $('strip').innerHTML = items.length ? items.map(i => {
     const g = i.grip ? dia({ ...i.grip, n: showChord(i.sym, notation()) }, { ...look(), ghost: i.ghost }) : noGrip(showChord(i.sym, notation()));
-    const orn = i.ghost?.length ? ` · versiering: ${i.ghost.map(o => o.lab).join(', ')}` : '';
+    const orn = i.ghost?.length ? ` · versiering: ${i.ghost.map(o => ornTitle(o)).join(', ')}` : '';
     const tip = `${i.sym}: ${i.grip ? SRC_LABEL[i.source] : 'geen greep gevonden, tik om hem zelf te maken'}${simpleTip(i.grip)}${orn}`;
     return `<button class="sc src-${i.source}${i.grip?.dropped ? ' simpl' : ''}" data-sym="${esc(i.sym)}" data-sec="${esc(i.section ?? '')}"${i.ghost?.length ? ` data-orn="${i.ghost.length}"` : ''} title="${esc(tip)}">${g}<span class="cap">${i.section ? esc(i.section) : i.grip?.dropped ? 'vereenvoudigd' : SRC_LABEL[i.source]}</span></button>`;
   }).join('') + (items.some(i => i.ghost?.length) ? `<span class="ornleg small" style="flex:0 0 7em;align-self:center;color:var(--sup);white-space:normal">${ORN_LEGEND}</span>` : '') : '<p class="small">Nog geen akkoorden in dit liedje.</p>';
@@ -1256,7 +1260,8 @@ export async function openBand(id: number, push = true, v?: number, following?:(
   const [r, my, vs] = await Promise.all([api<Doc>('GET', `/api/songs/${v || id}`), loadMine(id), loadVersions(id)]);
   if ((following && !following()) || seq !== opening || who !== owner() || (dirty && !checkpoint())) return;
   if (!r.ok && v) return openBand(id, push);
-  if (!r.ok) { status('Liedje niet gevonden.', true); return }
+  if (!r.ok && isGone(r.status)) { if (push) history.pushState(null, '', `/liedjes/${id}`); showGone('song'); return }
+  if (!r.ok) { status('Liedje laden lukte niet. Controleer je verbinding.', true); return }
   // A song that became a version of another (Samenvoegen als versies): its old link opens that version.
   if (r.j.version_of && !v) { history.replaceState(null, '', `/liedjes/${r.j.version_of}?versie=${id}`); return openBand(r.j.version_of, false, id) }
   if (v && (r.j.version_of !== id || vs?.band === v)) v = undefined; // not a version of this song, or the Bandversie itself
@@ -1774,10 +1779,11 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
     const det = body.querySelector<HTMLElement>('.detail')!;
     if (editing) { editing = new FretEditor(det, draft ?? r.grip ?? blankGrip(sym), g => { draft = g }) }
     else if (r.grip) {
-      // Versieringen are suggestions on this chord's grip, kept in the song text (DESIGN §4);
-      // the row's action is the one way to make the embellished shape the grip, with undo.
+      // Versieringen are optional extra notes on this chord, at most two, kept in the song text
+      // (DESIGN §4). Nothing in that list changes the chord or its grip: choosing another grip is
+      // the Bibliotheek and Zelf aanpassen below, a different chord is a change in the text.
       const grip = r.grip, now = () => parseSong(src().value);
-      new Detail(det, { ...grip, n: showChord(sym, notation()) }, g => use({ ...g, n: sym }, `${sym}: versiering als greep gebruikt`), {
+      new Detail(det, { ...grip, n: showChord(sym, notation()) }, () => {}, {
         song: {
           saved: () => new Set(songOrn(now(), sym, grip).fit.map(ornKey)),
           stale: () => songOrn(now(), sym, grip).stale.map(n => ['E', 'A', 'D', 'G', 'B', 'e'][n.s] + n.f),
@@ -1787,13 +1793,12 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
             if (after === before) return;
             const on = after.length > before.length;
             textEdit(after); draw();
-            undoToast(on ? `Versiering voorgesteld bij ${sym}` : `Versiering bij ${sym} weggehaald`, () => {
+            undoToast(on ? `Versiering bij ${sym} staat aan, voor de band` : `Versiering bij ${sym} weggehaald`, () => {
               if (cur !== cur0 || src().value !== after) { toast('Kan niet meer: de tekst is intussen veranderd.'); return }
               textEdit(before); chordRedraw?.();
             }, 6000);
           },
         },
-        open: { label: 'Als greep gebruiken', hint: 'Vervangt de greep van dit akkoord door deze greep met de extra noot. Ongedaan maken kan.' },
       });
     }
     else det.innerHTML = '';
@@ -1824,7 +1829,7 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
   chordRedraw = draw;
 }
 let chordRedraw: (() => void) | null = null;
-/** One edit of the band's text from a panel, in the sheet's and editor's undo history (set in init). */
+/** One edit of the band's text from a panel, in the sheet's and editor's undo history (set in init); the panel shows its own undo toast. */
 let textEdit: (next: string) => void = next => applySource(next);
 
 // While a chord is being edited the sheet isn't needed: the chord panel takes
@@ -2936,7 +2941,7 @@ function bind() {
     grip(sym, sec) {
       const r = resolve(sym, sec, sheet.chords, song);
       const orn = songOrn(song, sym, r.grip).fit;
-      return r.grip ? { svg: dia({ ...r.grip, n: showChord(sym, notation()) }, { ...look(), ghost: orn }), label: (r.source === 'section' ? `gekozen voor ${sec}` : SRC_LABEL[r.source]) + simpleTip(r.grip) + (orn.length ? ` · blauwe ring = versiering` : '') } : null;
+      return r.grip ? { svg: dia({ ...r.grip, n: showChord(sym, notation()) }, { ...look(), ghost: orn }), label: (r.source === 'section' ? `gekozen voor ${sec}` : SRC_LABEL[r.source]) + simpleTip(r.grip) + (orn.length ? ` · blauw = versiering (h hammer-on, p pull-off)` : '') } : null;
     },
     pick: (sym, sec, force) => chordPanel(sym, sec, force),
     sectionGrips(sec) { view.focus = sec; setMode('grips') },
@@ -3221,7 +3226,7 @@ function bind() {
     native: editorNative,
     history: editorHistory,
   });
-  sheetItems = drag.items; sheetEdit = drag.edit; textEdit = drag.edit;
+  sheetItems = drag.items; sheetEdit = next => drag.edit(next); textEdit = next => drag.edit(next, true);
   bindChordProPaste(src());
   onPresence(drawCoEdit);
   src().addEventListener('input', () => {

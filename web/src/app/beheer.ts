@@ -400,9 +400,9 @@ async function drawTab() {
   const band=positive(params.get('band'));
   switch(tab) {
     case 'overzicht': {
-      panel.innerHTML=lifecycleCards(ov.admins,ov.shutdown)+'<div id="admDashboard"></div><div class="admpanel" id="admEmergency"></div><div id="admBroadcast"></div>';
+      panel.innerHTML='<div id="admDashboard"></div><div class="admpanel" id="admEmergency"></div><div id="admBroadcast"></div>';
+      const task=dashboard($('admDashboard'),ov,adm,ago,lifecycleCards(ov.admins,ov.shutdown));
       drawPauses($('admEmergency'));
-      const task=dashboard($('admDashboard'),ov,adm,ago);
       panel.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void reload();
       await Promise.all([task,drawServerTab($('admBroadcast'),adm,saved,true)]);
       break;
@@ -1379,7 +1379,7 @@ async function drawHealth(body: HTMLElement) {
       <p class="small admmeterhint">${hint}${d.path ? ` <span class="admpath">${esc(d.path)}</span>` : ''}</p></div>`;
   };
   // The backup as a status strip: one word for the state, then the last run.
-  const strip = (state: 'ok' | 'warn' | 'none', word: string, last: string) => `<div class="admstrip" data-state="${state}"><span class="admstripword">${state === 'ok' ? icon('check') : icon('warn')} ${word}</span><span class="admstriplast">${last}</span></div>`;
+  const strip = (state: 'ok' | 'warn' | 'none', word: string, last: string) => `<div class="admstrip" data-state="${state}" data-backup-strip><span class="admstripword">${state === 'ok' ? icon('check') : icon('warn')} ${word}</span><span class="admstriplast">${last}</span></div>`;
   const backup = b.machine !== undefined ? `<div data-machine-backup><p class="small">Back-ups laden…</p></div>`
     : !b.configured ? `${strip('none', 'Niet ingesteld', 'Nog geen back-up bekend')}<p class="small">Vink op de kaart van een gekoppelde machine <b>Back-ups van de database</b> aan bij ${link('Machines','machines')}: dan maakt Akkoord zelf elke 15 minuten een versleutelde back-up. Of start de server met <code>-backup-stamp /pad/naar/laatste-backup</code> en laat je eigen back-up (Litestream, rsync van opnames en media) dat bestand aanraken na elke geslaagde run (<code>touch</code>).</p>`
     : b.missing ? `${strip('warn', 'Nog nooit', 'Het stempelbestand bestaat (nog) niet')}<p class="small">Draait de back-up wel?</p>`

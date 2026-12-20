@@ -1,12 +1,14 @@
 // Grip strip: chord diagrams for a song, for the sheet head (print/stage) and the app.
 import { dia } from '../music/diagram.ts';
 import type { StripItem } from './resolve.ts';
+import { ornHow } from './versiering.ts';
+import { ORN_STRINGS } from './parse.ts';
 
 export interface DiaLook { lefty: boolean; lab: string }
 
 const RATIO = 182 / 148; // dia() viewBox with title
 /** The legend under a strip whose diagrams carry a suggested versiering. */
-export const ORN_LEGEND = 'Blauwe ring = versiering (hammer-on/pull-off)';
+export const ORN_LEGEND = 'Blauw = versiering, het akkoord blijft: h hammer-on, p pull-off';
 const SUP = '#1f45c7';
 
 /**
@@ -21,7 +23,12 @@ export function sheetStrip(items: StripItem[], look: DiaLook, width: number, w: 
   const gap = w * 0.12, cap = w * 0.22;
   const per = Math.max(1, Math.floor((width + gap) / (w + gap)));
   const hasCap = shown.some(i => i.section);
-  const cellH = w * RATIO + (hasCap ? cap : 0);
+  // Under a diagram with versieringen, one line each ("h B2"): the mark inside a small
+  // diagram (Podium, paper) is too small to read at a glance, so the letter is repeated at
+  // a readable size, never below 12 CSS px (9 pt on paper).
+  const hpLines = Math.max(0, ...shown.map(i => i.ghost?.length ?? 0));
+  const hpMin = unit === 'px' ? 12 : unit === 'pt' ? 9 : 0, hpFont = Math.max(w * 0.2, hpMin), hpH = hpFont * 1.15;
+  const cellH = w * RATIO + (hasCap ? cap : 0) + hpLines * hpH;
   const rows = Math.ceil(shown.length / per);
   const attr = (x: string) => x.replace(/[&<>"]/g, '');
   const html = shown.map(i => {
@@ -33,7 +40,8 @@ export function sheetStrip(items: StripItem[], look: DiaLook, width: number, w: 
     const notes = [i.grip?.dropped?.length ? `vereenvoudigd, zonder ${i.grip.dropped.join(' en ')}` : '', i.grip?.nobass ? `zonder basnoot ${i.grip.nobass}` : ''].filter(Boolean);
     const tip = notes.length ? ` title="${attr(i.sym)}: ${attr(notes.join(' · '))}"` : '';
     const orn = i.ghost?.length ? ` data-orn="${i.ghost.length}"` : '';
-    return `<div class="ak-dg" data-sym="${attr(i.sym)}" data-sec="${attr(i.section ?? '')}"${orn}${tip} style="width:${w}${unit};text-align:center;font:${cap * 0.75}${unit}/1 Inter,system-ui,sans-serif;color:#6b645c">${svg}${i.section ? `<div>${i.section.replace(/[&<>"]/g, '')}</div>` : ''}</div>`;
+    const hp = i.ghost?.length ? `<div class="ak-hpc" style="font:700 max(${w * 0.2}${unit},${hpMin}${unit === 'pt' ? 'pt' : 'px'})/1.15 Inter,system-ui,sans-serif;color:${SUP};white-space:nowrap">${i.ghost.map(e => `<div>${ornHow(e)} ${ORN_STRINGS[e.s]}${e.f}</div>`).join('')}</div>` : '';
+    return `<div class="ak-dg" data-sym="${attr(i.sym)}" data-sec="${attr(i.section ?? '')}"${orn}${tip} style="width:${w}${unit};text-align:center;font:${cap * 0.75}${unit}/1 Inter,system-ui,sans-serif;color:#6b645c">${svg}${hp}${i.section ? `<div>${i.section.replace(/[&<>"]/g, '')}</div>` : ''}</div>`;
   }).join('');
   // The gap sits only between diagrams (not after the last of a row), so the
   // browser wraps them exactly at `per` a row and draws the height counted here.

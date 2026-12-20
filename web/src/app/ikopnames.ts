@@ -3,8 +3,10 @@
 // are yours and belong to no band: only you see, play, rename, download or
 // delete them, also when you are in no band at all. The server reaches them
 // only through /api/me/recordings and /api/me/media (ownrec.go); no band
-// route sees them. Own recordings made for the Muzikantkaart stay on the card.
-import { api, esc, toast } from './core.ts';
+// route sees them. Own recordings made for the Muzikantkaart are listed there
+// (they stay when the card is deleted). Deleting asks in the app's own
+// dialog (core.modal), naming what goes.
+import { api, esc, modal, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { bytes } from './units.ts';
 
@@ -66,23 +68,30 @@ export async function showOwnRecordings(root: HTMLElement) {
     ${none ? `<p class="onote" id="ownNone">Nog niets zonder band.</p>` : ''}
     ${recs ? `<ul class="orecs" id="ownRecs">${recs}</ul>` : ''}
     ${items ? `<h3>Foto's en video's</h3><ul class="ogrid" id="ownMedia">${items}</ul>` : ''}
-    ${o.card ? `<p class="onote">Je ${o.card === 1 ? 'eigen opname' : o.card + ' eigen opnames'} voor je Muzikantkaart ${o.card === 1 ? 'staat' : 'staan'} bij je kaart. <a href="/ik/muzikantkaart">Naar je Muzikantkaart ›</a></p>` : ''}`;
+    ${o.card ? `<p class="onote">Je ${o.card === 1 ? 'eigen opname' : o.card + ' eigen opnames'} voor de Muzikantkaart ${o.card === 1 ? 'staat' : 'staan'} onder Muzikantkaart → Eigen opnames, ook als je geen kaart (meer) hebt. <a href="/ik/muzikantkaart">Naar Eigen opnames ›</a></p>` : ''}`;
   root.querySelectorAll<HTMLButtonElement>('[data-rename]').forEach(b => b.onclick = async () => {
     const x = o.recordings.find(y => y.id === +b.dataset.rename!);
-    const name = prompt('Nieuwe naam', x?.name ?? '')?.trim();
+    const v = await modal({ title: 'Naam van de opname', icon: 'pencil', ok: 'Bewaren', field: { label: 'Nieuwe naam', value: x?.name ?? '' } });
+    const name = typeof v === 'string' ? v.trim() : '';
     if (!name || name === x?.name) return;
     const d = await api('PUT', `/api/me/recordings/${b.dataset.rename}`, { name });
     toast(d.ok ? 'Naam bewaard.' : 'Opslaan lukte niet.', 3000, d.ok ? 'nod' : 'shake');
     if (d.ok) void showOwnRecordings(root);
   });
   root.querySelectorAll<HTMLButtonElement>('[data-drop-rec]').forEach(b => b.onclick = async () => {
-    if (!confirm('Deze opname verwijderen? Dat kan niet ongedaan.')) return;
+    const x = o.recordings.find(y => y.id === +b.dataset.dropRec!);
+    const what = x ? [day(x.day), clock(x.duration)].filter(Boolean).join(', ') : '';
+    if (!await modal({ title: `${x?.name || 'Opname'} verwijderen?`, icon: 'warn', ok: 'Opname verwijderen',
+      note: `De opname${what ? ` (${esc(what)})` : ''} gaat weg, voor altijd: geen band heeft een kopie. Dit kan niet ongedaan.${x ? ` <a href="${esc(x.audio.replace('?v=proxy', ''))}" download>Eerst downloaden</a>` : ''}` })) return;
     const d = await api('DELETE', `/api/me/recordings/${b.dataset.dropRec}`);
     toast(d.ok ? 'Opname verwijderd.' : 'Verwijderen lukte niet.', 3000, d.ok ? 'nod' : 'shake');
     if (d.ok) void showOwnRecordings(root);
   });
   root.querySelectorAll<HTMLButtonElement>('[data-drop-item]').forEach(b => b.onclick = async () => {
-    if (!confirm('Deze foto of video verwijderen? Dat kan niet ongedaan.')) return;
+    const x = o.media.find(y => y.id === +b.dataset.dropItem!);
+    const kind = x?.kind === 'video' ? 'video' : 'foto';
+    if (!await modal({ title: `Deze ${kind} verwijderen?`, icon: 'warn', ok: 'Verwijderen',
+      note: `De ${kind}${x?.day ? ` van ${esc(day(x.day))}` : ''} gaat weg, voor altijd: geen band heeft een kopie. Dit kan niet ongedaan.${x ? ` <a href="${esc(x.file)}&dl=1" download>Eerst downloaden</a>` : ''}` })) return;
     const d = await api('DELETE', `/api/me/media/${b.dataset.dropItem}`);
     toast(d.ok ? 'Verwijderd.' : 'Verwijderen lukte niet.', 3000, d.ok ? 'nod' : 'shake');
     if (d.ok) void showOwnRecordings(root);
