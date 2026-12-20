@@ -57,6 +57,12 @@ func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "target unavailable")
 			return
 		}
+		// An older page cannot retire local copies by setting a raw policy,
+		// including by removing an override under a machine-only default.
+		if s.vault != nil && (q.Policy == "s3" || q.Policy == "" && s.st.ServerPolicy(r.Context()) == "s3") {
+			writeErr(w, 400, "review the change on the machine card")
+			return
+		}
 		// Accept old clients without creating new remote-first worker rules.
 		if s.vault != nil && q.Policy == "s3+local" {
 			q.Policy = "local+s3"

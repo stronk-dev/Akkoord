@@ -51,6 +51,7 @@ type Hub struct {
 	lane    map[string]chan *request
 	mu      sync.Mutex
 	boot    string
+	epoch   uint64
 	status  Status
 	pending map[string]*request
 	notify  chan struct{}
@@ -66,6 +67,15 @@ func NewHub(target string) *Hub {
 
 // Close ends every pending and future call with ErrUnavailable.
 func (h *Hub) Close() { h.cancel() }
+
+// Epoch changes when the machine restarts or loses its healthy session.
+// A pending decision may not outlive the session it inspected.
+func (h *Hub) Epoch() uint64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.epoch
+}
+
 func (h *Hub) Status() Status {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -114,6 +124,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if reset {
 			h.status.Ready = false
 			h.boot = boot
+			h.epoch++
 			h.interruptPending()
 		}
 		h.status.Version = version.Reported(f.Version)

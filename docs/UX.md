@@ -3488,8 +3488,11 @@ card of the machine that does the work:
   *Niet hier* / *Kopie hier* / *Alleen hier*, with "inclusief foto’s en
   video’s zonder locatie, en Partijen" under it and *Per band anders…*
   beside it. It replaces the recordings tick, the remote-only switch and
-  *Standaardopslag*. *Kopie hier* and *Alleen hier* give the machine the
-  duty; *Alleen hier* warns that the machine's store needs its own backup;
+  *Standaardopslag*. Both the default and band choices open a preview
+  showing the current and proposed locations, affected bytes, peak space,
+  exceptions, cache, outage consequences and the way back. Cancelling leaves
+  the policy and duties alone. *Kopie hier* assigns the duty. Once inventory
+  is ready, *Alleen hier* asks the operator to confirm an independent restore.
   *Niet hier* brings everything back and drops the duty once nothing is left
   on the machine. Another machine shows a sentence naming the holder.
 - **Catalogus**: the tick on the machine's card, and under it the box with
@@ -3504,7 +3507,7 @@ card of the machine that does the work:
 
 Journey (the operator at the desk, setting up a storage machine once and
 checking it later): from Beheer, Machines (1), *Alleen hier* on the
-machine's Opnames (2), confirm (3); the same at 1440 and 390, where the
+machine's Opnames (2), check the estimate and acknowledge the tested backup (3), confirm (4). The same at 1440 and 390, where the
 cards stack and the choice fills the card's width. Checking later: Beheer,
 Machines (1), the machine's Opnames row says where the originals are, and
 *Verplaatsen* how far the copies are; from Server → Back-up, *Instellen bij

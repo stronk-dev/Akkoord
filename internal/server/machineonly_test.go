@@ -13,6 +13,19 @@ import (
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
 )
 
+func recordingPlan(t *testing.T, c *client, id, mode string, rev, band int64, session string) (recordingEstimate, map[string]any) {
+	t.Helper()
+	req := map[string]any{"mode": mode, "rev": rev, "session": session, "band": band, "preview": true}
+	var p recordingEstimate
+	want(t, c.do("PUT", "/api/admin/machines/"+id+"/recordings", req, &p), 200)
+	if p.Blocked != "" || p.Plan == "" {
+		t.Fatalf("blocked %s: %+v", mode, p)
+	}
+	delete(req, "preview")
+	req["plan"] = p.Plan
+	return p, req
+}
+
 // Recordings and photos only on the machine that holds class:recordings,
 // switched on in Beheer (Opslag van opnames → Toestaan) instead of in the
 // host's storage settings file: before the switch "Alleen op <machine>" is
@@ -74,7 +87,10 @@ func TestMachineOnlyStorage(t *testing.T) {
 	if c, err := vaultlink.ReadConfig(app); err != nil || !c.AllowRemoteOnly || c.ID != s.vault.cfg.ID {
 		t.Fatalf("switch not kept in the settings file: %+v %v", c, err)
 	}
-	want(t, a.do("PUT", "/api/admin/storage", map[string]any{"band": 0, "policy": "s3", "session": s.vault.session}, nil), 200)
+	want(t, a.do("PUT", "/api/admin/storage", map[string]any{"band": 0, "policy": "s3", "session": s.vault.session}, nil), 400)
+	_, req := recordingPlan(t, a, mid, "only", r.machine(mid).Rev, 0, s.vault.session)
+	req["backup"] = true
+	want(t, a.do("PUT", "/api/admin/machines/"+mid+"/recordings", req, nil), 200)
 	var o overviewReply
 	want(t, r.ad.do("GET", "/api/admin/machines/overview", nil, &o), 200)
 	for _, sub := range []string{"class:recordings", "class:media"} {
@@ -145,7 +161,7 @@ func TestMachineRecordingsChoice(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, "pool")
 	lanes := &machine.Lanes{Store: machine.StoreConfig{Root: root, BudgetMiB: 32}}
-	_, enrolled := r.startWith(r.code("kelder"), dir, func(c *machine.Config) { c.Store = root; c.Lanes = lanes.Run })
+	stop, enrolled := r.startWith(r.code("kelder"), dir, func(c *machine.Config) { c.Store = root; c.Lanes = lanes.Run })
 	mid := <-enrolled
 	r.until("pool offered", func() bool { return strings.Contains(string(r.machine(mid).Offers), `"recordings"`) })
 	until := func(label string, ok func() bool) {
@@ -170,11 +186,30 @@ func TestMachineRecordingsChoice(t *testing.T) {
 	choose := func(mode string, status int) map[string]any {
 		t.Helper()
 		var out map[string]any
-		want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/recordings", map[string]any{"mode": mode, "rev": r.machine(mid).Rev, "session": s.vault.session}, &out), status)
+		p, req := recordingPlan(t, r.ad, mid, mode, r.machine(mid).Rev, 0, s.vault.session)
+		if mode == "only" {
+			if p.Originals.Remote == 0 || p.RetireLocal != p.Originals.Remote || p.Verify < p.Originals.Remote {
+				t.Fatalf("only plan: %+v", p)
+			}
+			want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/recordings", req, nil), 409)
+			if s.vaultReport().RemoteOnly {
+				t.Fatal("unconfirmed preview enabled machine-only")
+			}
+			req["backup"] = true
+		}
+		want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/recordings", req, &out), status)
+		want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/recordings", req, nil), 409)
 		return out
 	}
 	want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/recordings", map[string]any{"mode": "copy", "session": "old"}, nil), 409)
-	want(t, a.do("PUT", "/api/admin/machines/"+mid+"/recordings", map[string]any{"mode": "copy", "session": s.vault.session}, nil), 200) // a is admin too
+	url := "/api/admin/machines/" + mid + "/recordings"
+	want(t, a.do("PUT", url, map[string]any{"mode": "copy", "session": s.vault.session}, nil), 409)
+	_, copyReq := recordingPlan(t, a, mid, "copy", r.machine(mid).Rev, 0, s.vault.session)
+	if s.classHolder("recordings") != "" || s.st.ServerPolicy(ctx) != "local" {
+		t.Fatal("preview changed placement")
+	}
+	want(t, r.ad.do("PUT", url, copyReq, nil), 409)
+	want(t, a.do("PUT", url, copyReq, nil), 200)
 	if s.classHolder("recordings") != mid || s.st.ServerPolicy(ctx) != "local+s3" {
 		t.Fatalf("Kopie hier: holder %q policy %q", s.classHolder("recordings"), s.st.ServerPolicy(ctx))
 	}
@@ -209,12 +244,40 @@ func TestMachineRecordingsChoice(t *testing.T) {
 		t.Fatalf("read from kelder %d", code)
 	}
 
+	// Even a warm cache must not mask a disconnected storage machine.
+	_, back := recordingPlan(t, a, mid, "none", r.machine(mid).Rev, 0, s.vault.session)
+	stop()
+	r.link.dropHub(mid) // end the fixture lane without waiting for the heartbeat timeout
+	until("offline", func() bool { return !s.vaultReport().Connected })
+	code, _, hdr := a.raw("GET", "/api/recordings/"+itoa(rec.ID)+"/audio?v=o", nil, map[string]string{"Range": "bytes=8-11"})
+	if code != 503 || hdr.Get("Retry-After") == "" {
+		t.Fatalf("offline read %d %v", code, hdr)
+	}
+	want(t, a.do("PUT", url, back, nil), 409)
+	var blocked recordingEstimate
+	want(t, a.do("PUT", url, map[string]any{"mode": "none", "rev": r.machine(mid).Rev, "session": s.vault.session, "preview": true}, &blocked), 200)
+	if blocked.Blocked != "offline" || blocked.Plan != "" {
+		t.Fatalf("offline plan %+v", blocked)
+	}
+	r.startWith("", dir, func(c *machine.Config) { c.Store = root; c.Lanes = lanes.Run })
+	until("reconnected", func() bool { return s.vaultReport().Ready })
+	want(t, a.do("PUT", url, back, nil), 409)
+	_, old := recordingPlan(t, a, mid, "none", r.machine(mid).Rev, 0, s.vault.session)
 	// A band with its own choice is counted on the row.
 	want(t, a.do("PUT", "/api/admin/storage", map[string]any{"band": ws, "policy": "local+s3", "session": s.vault.session}, nil), 200)
+	want(t, a.do("PUT", url, old, nil), 409)
 	if row, _ := overview().row(mid, "class:recordings"); row.Bands != 1 {
 		t.Fatalf("bands: %+v", row)
 	}
-	want(t, a.do("PUT", "/api/admin/storage", map[string]any{"band": ws, "policy": "", "session": s.vault.session}, nil), 200)
+	want(t, a.do("PUT", "/api/admin/storage", map[string]any{"band": ws, "policy": "", "session": s.vault.session}, nil), 400)
+	until("band mirror", func() bool { p, e := s.st.Placement(ctx, rec.ID); return e == nil && p.Local && p.Remote })
+	bandPlan, inherit := recordingPlan(t, a, mid, "inherit", r.machine(mid).Rev, ws, s.vault.session)
+	if bandPlan.To != "s3" || bandPlan.Band != "Band" {
+		t.Fatalf("effective inheritance: %+v", bandPlan)
+	}
+	inherit["backup"] = true
+	want(t, a.do("PUT", url, inherit, nil), 200)
+	until("inherited", func() bool { p, e := s.st.Placement(ctx, rec.ID); return e == nil && !p.Local && p.Remote })
 
 	// Niet hier: everything comes back, then the duty goes.
 	out := choose("none", 200)
@@ -241,5 +304,31 @@ func TestMachineRecordingsChoice(t *testing.T) {
 	code, body, _ = a.raw("GET", "/api/recordings/"+itoa(rec.ID)+"/audio?v=o", nil, map[string]string{"Range": "bytes=8-11"})
 	if code != 206 || string(body) != "WAVE" {
 		t.Fatalf("local read after the return %d", code)
+	}
+}
+
+func TestStorageEstimateCapacity(t *testing.T) {
+	p := recordingEstimate{Space: recordingSpace{Known: true, Reserve: 100, Pending: 10, Free: maxChunk + 150}, RemoteFree: 12, MediaFree: diskReserve + 10}
+	p.LocalPeak, p.MediaPeak, p.RemotePeak = 30, 10, 12
+	if reason := p.capacityBlock(true); reason != "" {
+		t.Fatalf("exact fit: %s", reason)
+	}
+	p.RetireLocal = 1000
+	p.Space.Free--
+	if p.capacityBlock(true) != "local_space" {
+		t.Fatal("counted future retirement as available")
+	}
+	p.Space.Free++
+	p.Space.Known = false
+	if p.capacityBlock(true) != "local_space" {
+		t.Fatal("unknown capacity")
+	}
+	p.Space.Known = true
+	if p.capacityBlock(false) != "media_space" {
+		t.Fatal("unknown media capacity")
+	}
+	p.RemoteFree--
+	if p.capacityBlock(true) != "remote_space" {
+		t.Fatal("machine budget exhausted")
 	}
 }
