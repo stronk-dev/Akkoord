@@ -81,6 +81,8 @@ try {
   await outside();
 
   // 4. A pen long press on a header: the grouped section menu, as with a finger.
+  await p.ev(`window.__ctxlog=[];const t0=performance.now();new MutationObserver(ms=>{for(const m of ms){for(const n of m.addedNodes)if(n.classList?.contains('ctx'))__ctxlog.push('+'+Math.round(performance.now()-t0)+' '+n.textContent.slice(0,20)+' '+(new Error().stack||'').split('\\n').slice(2,6).join('|'));for(const n of m.removedNodes)if(n.classList?.contains('ctx'))__ctxlog.push('-'+Math.round(performance.now()-t0)+' '+n.textContent.slice(0,20))}}).observe(document.body,{childList:true});
+    for(const t of ['pointerdown','pointerup','click','contextmenu'])addEventListener(t,e=>__ctxlog.push(t+'@'+Math.round(performance.now()-t0)+':'+e.pointerType+':'+e.isTrusted+':'+(e.target.className||e.target.tagName)),true)`);
   pt = await at(header('Refrein'), 10);
   await penHold(pt.x, pt.y);
   const hm = await p.until(`const c=document.querySelector('.ctx');if(!c)return;return [...c.children].filter(k=>k.classList.contains('ctxh')).map(k=>k.textContent)`, 3000);
@@ -88,7 +90,8 @@ try {
   await outside();
   if (!(await p.ev(`return document.getElementById('secBar').hidden`))) await esc();
   const left = await p.ev(`return [...document.querySelectorAll('.ctx')].map(c=>c.textContent.slice(0,60))`);
-  check(!left.length, 'a tap beside it closes the menu, and the long press opened only one', left);
+  check(!left.length, 'a tap beside it closes the menu, and the long press opened only one', { left, log: await p.ev('return __ctxlog') });
+  if (left.length) for (const l of await p.ev('return __ctxlog')) console.log('FAIL diag ' + l.slice(0, 220));
   if (left.length) { await outside(); await esc() } // keep a slow runner's leftover from blocking the steps below
 
   // 5. Tekenen: the pen draws, pressure sets the width, the page claims the touches (Scribble), a resting palm does nothing.
