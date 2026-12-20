@@ -63,6 +63,7 @@ const JOBS = {
   catchup:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessies:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessionpage:     { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
+  recfind:         { est: 12,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   // The afspraak page (K47): two members of one band.
   afspraak:        { est: 20, setup: c => [c.newBand('Afspraakband'), c.direct(1)] },
   bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },

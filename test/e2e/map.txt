@@ -1437,3 +1437,8 @@ web/src/app/instrumentfor.test.ts         NONE
 web/src/app/ik.ts                         instruments
 web/src/app/songs.ts                      instruments
 web/src/app/songroles.ts                  instruments
+# J69 (20 Dec): the whole recording found again (Opdelen), the growth line's axis and legend, dark Opnames
+web/src/app/recsongs.ts          recfind
+web/src/app/growth.ts            recfind
+web/src/app/reclib.ts            recfind
+web/src/app/afspraak.ts          recfind
