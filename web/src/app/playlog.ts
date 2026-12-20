@@ -146,7 +146,7 @@ export function leastPlayed(log: Played[], songs: SongLite[], n = 5, kind: Kind 
 /** Current songs never played at a gig; Klaar first. */
 export function neverLive<S extends SongLite>(songs: S[], log: Played[]): S[] {
   const live = new Set(log.filter(p => p.kind === 'optreden').flatMap(p => p.items.map(i => i.song)));
-  const rank: Record<string, number> = { klaar: 0, oefenen: 1, uitzoeken: 2, suggestie: 3 };
+  const rank: Record<string, number> = { klaar: 0, oefenen: 1, uitzoeken: 2, suggestie: 3, nietmeer: 4 };
   return songs.filter(s => !live.has(s.id)).sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || a.title.localeCompare(b.title, 'nl'));
 }
 

@@ -921,6 +921,12 @@ func (s *Store) CreateConv(ctx context.Context, m Member, c Conv, first string, 
 		return Conv{}, err
 	}
 	defer tx.Rollback()
+	if c.Kind == KindAdd {
+		// One Kiezen route (kiezen.go): the proposal is a song on suggestie.
+		if err := proposeSongTx(ctx, tx, m, &c); err != nil {
+			return Conv{}, err
+		}
+	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, space_id, kind, title, song_id, section, setlist_id, event_id, recording_id, artist, link, created_by, created_at, last_at, version_id)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, scope, wsArg, spaceArg, c.Kind, c.Title, nullable(c.Song), c.Section, nullable(c.Setlist), nullable(c.Event), nullable(c.Recording),
 		c.Artist, c.Link, m.ID, at, at, nullable(c.Version))
@@ -1249,9 +1255,9 @@ func (s *Store) ApplyProposal(ctx context.Context, m Member, id int64) (Thread, 
 	}
 	switch {
 	case t.Kind == KindDrop:
-		_, err = tx.ExecContext(ctx, `UPDATE songs SET archived_at = ? WHERE id = ? AND archived_at IS NULL`, now(), t.Song)
+		_, err = setStatus(ctx, tx, ws, t.Song, StatusNietMeer)
 	case t.Song != 0:
-		_, err = tx.ExecContext(ctx, `UPDATE songs SET status = 'uitzoeken', archived_at = NULL WHERE id = ?`, t.Song)
+		_, err = setStatus(ctx, tx, ws, t.Song, "uitzoeken")
 	default:
 		var song int64
 		song, err = createSong(ctx, tx, ws, m.ID, NewSongBody(t.Title, t.Artist, t.Link))
@@ -1268,9 +1274,11 @@ func (s *Store) ApplyProposal(ctx context.Context, m Member, id int64) (Thread, 
 	return s.Conv(ctx, m, id)
 }
 
-// CloseProposal closes an open proposal without doing anything (rejected,
-// withdrawn or no longer relevant). ErrConflict: it was closed already.
-func (s *Store) CloseProposal(ctx context.Context, m Member, id int64) (Thread, error) {
+// CloseProposal closes an open proposal without carrying it out (rejected,
+// withdrawn or no longer relevant). retire: a proposal to add puts its song
+// on Niet meer at once (the band decided against it; it stays in Liedjes).
+// ErrConflict: it was closed already.
+func (s *Store) CloseProposal(ctx context.Context, m Member, id int64, retire bool) (Thread, error) {
 	t, err := s.Conv(ctx, m, id)
 	if err != nil {
 		return t, err
@@ -1278,8 +1286,21 @@ func (s *Store) CloseProposal(ctx context.Context, m Member, id int64) (Thread, 
 	if !isProposal(t) {
 		return t, ErrBadChoice
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE conversations SET closed_at = ?, closed_by = ?, outcome = 'closed' WHERE id = ? AND closed_at IS NULL`, nowMS(), m.ID, id)
+	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
+		return t, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE conversations SET closed_at = ?, closed_by = ?, outcome = 'closed' WHERE id = ? AND closed_at IS NULL`, nowMS(), m.ID, id)
+	if err != nil {
+		return t, err
+	}
+	if n, _ := res.RowsAffected(); n > 0 && retire && t.Kind == KindAdd && t.Song != 0 {
+		if _, err := setStatus(ctx, tx, m.Workspace.ID, t.Song, StatusNietMeer); err != nil {
+			return t, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return t, err
 	}
 	t2, err := s.Conv(ctx, m, id)
@@ -1292,21 +1313,21 @@ func (s *Store) CloseProposal(ctx context.Context, m Member, id int64) (Thread, 
 	return t2, nil
 }
 
-// SetArchived takes a song out of the repertoire (or brings it back).
-func (s *Store) SetArchived(ctx context.Context, ws, id int64, archived bool) error {
-	var at any
+// SetArchived puts a song on Niet meer (or brings it back to the status it
+// had); the API of the old archive, kept for its callers.
+func (s *Store) SetArchived(ctx context.Context, m Member, id int64, archived bool) error {
 	if archived {
-		at = now()
-	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE songs SET archived_at = CASE WHEN ?1 IS NULL THEN NULL ELSE coalesce(archived_at, ?1) END
-		WHERE workspace_id = ?2 AND id = ?3 AND deleted_at IS NULL`, at, ws, id)
-	if err != nil {
+		_, err := s.ChangeSongStatus(ctx, m, id, StatusNietMeer)
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	var ok bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL)`, m.Workspace.ID, id).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
 		return ErrNotFound
 	}
-	return nil
+	return s.RestoreSong(ctx, m, id)
 }
 
 // bandRecording: the recording is the whole band's (a take or a shared

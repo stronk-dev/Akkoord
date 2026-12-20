@@ -565,6 +565,8 @@
   "songs.stUitzoekenHint": "We're doing it, but there's a lot left: form, chords, who plays and sings what.",
   "songs.stOefenenHint": "The form is set; now practise together until it sits.",
   "songs.stKlaarHint": "Ready to play: can go on the setlist.",
+  "songs.stNietmeer": "Retired",
+  "songs.stNietmeerHint": "We no longer play it. Stays in Songs; bring it back any time.",
   "songs.status": "Status",
   "songs.untitled": "Untitled",
   "songs.versions_one": "{n} version",
@@ -598,6 +600,8 @@
   "songs.addLookupHint": "Artist and title; fetch lyrics and chords, preview first",
   "songs.addBlank": "Blank song sheet",
   "songs.addBlankHint": "Write it yourself or type it over",
+  "songs.addPropose": "Propose to the band",
+  "songs.addProposeHint": "A title and a link: the band listens and decides",
   "songs.addPaste": "Paste or file",
   "songs.addPasteHint": "Text, ChordPro or audio of one song",
   "songs.addFolder": "Whole folder or zip",
@@ -746,5 +750,8 @@
   "search.intro": "Search songs (lyrics too), setlists, events, recordings (markers and comments), Talk and collections, and pages and settings (e.g. <i>pedal</i>).",
   "search.failed": "Searching didn't work. Try again.",
   "search.none": "Nothing found for “{q}”.",
+  "search.proposeHead": "Propose",
+  "search.propose": "Propose “{q}” to the band",
+  "search.proposeSub": "As a Suggestion in Songs: the band listens and decides",
   "search.kept": "kept"
 }

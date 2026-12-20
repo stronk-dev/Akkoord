@@ -207,6 +207,19 @@ export const JOURNEYS = c => {
     J('lid-vote', 'lid', 'weekly', 'phone', 'Vote on an open proposal', { home: 'Overleg → Onderwerpen; Vandaag → Te doen', act: true,
       // Or in place on Vandaag: Beslissen carries Ja / Nee on the proposal's row.
       steps: [nav('overleg'), tap('#tTopics')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tTopics')], []], goal: { sel: '#bTalk [data-thread][data-vote],#jdDecide [data-vote] [data-v]' } }),
+    // Kiezen (K38): one route. Heard a song on the radio, phone in one hand: Liedjes → + Liedje →
+    // Voorstellen aan de band opens the form with the title focused (then the title and Voorstellen).
+    // A link shared from another app (manifest share_target) opens the same form, filled in.
+    J('lid-propose', 'lid', 'monthly', 'phone', 'Propose a song I just heard (one hand)', { home: 'Liedjes → + Liedje → Voorstellen aan de band (also Zoeken, a shared link)',
+      steps: [...songs, tap('#sAdd'), menu('Voorstellen aan de band')], alts: [[tap('#srchBtn'), type('#srch input', 'Maanlicht'), T('voorstellen', { in: '#srch', sel: '.sropt' })]],
+      goal: 'dialog.kzdlg[open] [name=title]',
+      trigger: { kind: 'a link shared from another app', path: `/liedjes?vtext=${encodeURIComponent('Maanlicht by De Nachtegaal https://example.com/maan')}`, steps: [] } }),
+    // That evening at the desk: Vandaag's "Luister en stem" opens the song and starts the music; the
+    // reactions sit under Luisteren on the song's Kiezen card (no Ja/Nee before listening).
+    J('lid-react-listen', 'lid', 'weekly', 'desk', 'Listen to a proposed song, then react', { home: 'the song (Suggestie, Kiezen card); Vandaag → Te doen links there', act: true,
+      steps: [T('Luister en stem: Vlinder', { sel: 'a' })], alts: [[...songs, T('Vlinder', { sel: '[data-k]' })]],
+      goal: '#sKiezen [data-kz-vote=ja]',
+      trigger: { kind: 'Vandaag (already open)', path: '/vandaag', steps: [T('Luister en stem: Vlinder', { sel: 'a' })] } }),
     J('lid-topic', 'lid', 'monthly', 'desk', 'Start a topic or proposal', { home: 'Overleg → Onderwerpen', act: true,
       steps: [nav('overleg'), tap('#tTopics')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tTopics')]], goal: see('Nieuw|onderwerp', { in: '.view.active', sel: 'button,a' }) }),
     J('lid-agenda', 'lid', 'weekly', 'desk', 'See all my appointments', { home: 'Ik → Agenda',

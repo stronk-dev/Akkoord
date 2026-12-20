@@ -565,6 +565,8 @@
   "songs.stUitzoekenHint": "Wir machen ihn, aber es ist noch viel zu tun: Form, Akkorde, wer spielt und singt was.",
   "songs.stOefenenHint": "Die Form steht; jetzt zusammen üben, bis es sitzt.",
   "songs.stKlaarHint": "Spielfertig: kann auf die Setlist.",
+  "songs.stNietmeer": "Nicht mehr",
+  "songs.stNietmeerHint": "Spielen wir nicht mehr. Bleibt in Songs; zurückholen geht immer.",
   "songs.status": "Status",
   "songs.untitled": "Ohne Titel",
   "songs.versions_one": "{n} Version",
@@ -598,6 +600,8 @@
   "songs.addLookupHint": "Künstler und Titel; Text und Akkorde holen, zuerst eine Vorschau",
   "songs.addBlank": "Leeres Songblatt",
   "songs.addBlankHint": "Selbst schreiben oder abtippen",
+  "songs.addPropose": "Der Band vorschlagen",
+  "songs.addProposeHint": "Titel und ein Link: die Band hört rein und entscheidet",
   "songs.addPaste": "Einfügen oder Datei",
   "songs.addPasteHint": "Text, ChordPro oder Audio eines Songs",
   "songs.addFolder": "Ganzer Ordner oder Zip",
@@ -746,5 +750,8 @@
   "search.intro": "Such in Songs (auch im Text), Setlisten, Terminen, Aufnahmen (Markierungen und Kommentare), Austausch und Sammlungen, und in Seiten und Einstellungen (z. B. <i>Pedal</i>).",
   "search.failed": "Suchen hat nicht geklappt. Versuch es noch einmal.",
   "search.none": "Nichts gefunden für „{q}“.",
+  "search.proposeHead": "Vorschlagen",
+  "search.propose": "„{q}“ der Band vorschlagen",
+  "search.proposeSub": "Als Vorschlag in Songs: die Band hört rein und entscheidet",
   "search.kept": "behalten"
 }
