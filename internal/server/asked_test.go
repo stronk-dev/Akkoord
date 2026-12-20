@@ -1,0 +1,84 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Compleet asks who a date waits for: every lid, and an invaller only when
+// the band asked them for that date (a leerlijst for it, the evening's own
+// Bezetting, or the event they planned). A found substitute counts with
+// their instrument. The planner gets the facts; quorum.ts decides.
+func TestPlannerAsksAndReadiness(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	a := joined(t, ts, st, ws, "Anna")
+	v, w := joined(t, ts, st, ws, "Vera"), joined(t, ts, st, ws, "Wim")
+	setTierDB(t, st, v, store.TierInvaller)
+	setTierDB(t, st, w, store.TierInvaller)
+	day := time.Now().AddDate(0, 0, 4).Format(time.DateOnly)
+	ev := mkEvent(t, a, day, "avond", "optreden")
+	if _, err := st.DB.Exec(`UPDATE events SET state = 'bevestigd' WHERE id = ?`, ev.ID); err != nil {
+		t.Fatal(err)
+	}
+	plan := func() store.Planner {
+		var p store.Planner
+		want(t, a.do("GET", "/api/planner?from="+day+"&to="+day, nil, &p), 200)
+		return p
+	}
+	open := func() int {
+		var out struct{ Ready *store.Readiness }
+		want(t, a.do("GET", "/api/band/klaar", nil, &out), 200)
+		if out.Ready == nil || out.Ready.Event.ID != ev.ID {
+			t.Fatalf("readiness for the wrong event: %+v", out.Ready)
+		}
+		return out.Ready.Avail.Open
+	}
+
+	p := plan()
+	tiers := map[string]string{}
+	for _, m := range p.Members {
+		tiers[m.Name] = m.Tier
+	}
+	if tiers["Anna"] != store.TierLid || tiers["Vera"] != store.TierInvaller || tiers["Wim"] != store.TierInvaller {
+		t.Fatalf("tiers = %v", tiers)
+	}
+	if len(p.Events) != 1 || len(p.Events[0].Asked) != 0 || len(p.Events[0].Subs) != 0 {
+		t.Fatalf("nobody asked yet: %+v", p.Events)
+	}
+	if n := open(); n != 1 {
+		t.Fatalf("Klaar voor waits for %d people, want only the lid", n)
+	}
+
+	vid, wid := memberID(t, v), memberID(t, w)
+	if _, err := st.DB.Exec(`INSERT INTO learn_lists(workspace_id, member_id, event_id, created_at) VALUES (?,?,?,1)`, ws, vid, ev.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec(`INSERT INTO invaller_requests(workspace_id, event_id, kind, instrument, region, day, part, state, created_at)
+		VALUES (?,?,'invaller','Basgitaar','nl-ut',?,'avond','found',1)`, ws, ev.ID, day); err != nil {
+		t.Fatal(err)
+	}
+	song, _ := mkSong(t, a, "Title: Zomerregen\n\n[Refrein]\nAm G\n")
+	body := fmt.Sprintf(`[{"key":"toetsen","label":"Toetsen","instrument":"toetsen","state":"assigned","players":[{"id":%d}]}]`, wid)
+	if _, err := st.DB.Exec(`INSERT INTO song_role_revisions(workspace_id, song_id, event_id, author_id, base, part_key, body) VALUES (?,?,?,?,'','toetsen',?)`,
+		ws, song, ev.ID, memberID(t, a), body); err != nil {
+		t.Fatal(err)
+	}
+	p = plan()
+	e := p.Events[0]
+	if !slices.Contains(e.Asked, vid) || !slices.Contains(e.Asked, wid) || len(e.Asked) != 2 {
+		t.Fatalf("asked = %v, want Vera (leerlijst) and Wim (Bezetting)", e.Asked)
+	}
+	if !slices.Equal(e.Subs, []string{"basgitaar"}) {
+		t.Fatalf("subs = %v", e.Subs)
+	}
+	if n := open(); n != 3 {
+		t.Fatalf("Klaar voor waits for %d people, want the lid and both asked invallers", n)
+	}
+}

@@ -56,12 +56,6 @@ export function judgeButton(night: string) {
   return count ? `<button class="sm" data-judge-night="${esc(night)}">${icon('check')} Takes beoordelen (${count})</button>` : '';
 }
 
-/** How many of a night's takes this member rated (the session page's Afronden checklist). */
-export function judgeProgress(night: string) {
-  const mineNight = identity === owner() && full() ? takes.filter(t => t.night === night) : [];
-  return { rated: mineNight.filter(t => (mine(t)?.rating ?? 0) > 0).length, total: mineNight.length };
-}
-
 function counts(t: JudgeTake) {
   const me = mine(t);
   return [t.good, t.ok, t.bad].map((n, i) => {

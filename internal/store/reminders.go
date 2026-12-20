@@ -104,6 +104,10 @@ func (s *Store) pendingReminder(ctx context.Context, m Member, n Notice) bool {
 		if err != nil || busy[m.ID] {
 			return false
 		}
+		// An invaller nobody asked for this date is not waited for (asked.go).
+		if skip, err := s.unasked(ctx, m.Workspace.ID, q.Event); err != nil || skip[m.ID] {
+			return false
+		}
 	}
 	where, args := q.waiting()
 	var ok bool
@@ -167,6 +171,13 @@ func (s *Store) Remind(ctx context.Context, m Member, q Reminder) ([]int64, bool
 	if err != nil {
 		return nil, false, err
 	}
+	skip := map[int64]bool{}
+	if q.Event > 0 {
+		// An invaller nobody asked for this date is not waited for (asked.go).
+		if skip, err = s.unasked(ctx, ws, q.Event); err != nil {
+			return nil, false, err
+		}
+	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, err
@@ -207,7 +218,7 @@ func (s *Store) Remind(ctx context.Context, m Member, q Reminder) ([]int64, bool
 			rows.Close()
 			return nil, false, err
 		}
-		if !busy[id] {
+		if !busy[id] && !skip[id] {
 			ids = append(ids, id)
 		}
 	}

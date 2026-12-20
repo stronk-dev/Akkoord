@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 )
@@ -102,10 +103,18 @@ func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readine
 	if err != nil {
 		return nil, err
 	}
-	player := map[int64]bool{}
+	asks, err := s.eventAsks(ctx, ws, []int64{ev.ID})
+	if err != nil {
+		return nil, err
+	}
+	// player: who may answer; expected: who the date waits for (a lid, or
+	// an invaller asked for it, asked.go). An unasked invaller's answer
+	// still counts, their silence does not.
+	player, expected := map[int64]bool{}, map[int64]bool{}
 	for _, x := range ms {
 		if Full(x.Tier) && !x.Memoriam {
 			player[x.ID] = true
+			expected[x.ID] = x.Tier == TierLid || slices.Contains(asks.asked[ev.ID], x.ID)
 		}
 	}
 	answered := map[int64]bool{}
@@ -129,7 +138,7 @@ func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readine
 		}
 	}
 	for id := range player {
-		if !answered[id] {
+		if !answered[id] && expected[id] {
 			out.Avail.Open++
 		}
 	}

@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-20-compleet-afronden",
+    "date": "2026-12-20",
+    "title": "Compleet, Afronden en het aantal leden kloppen weer",
+    "items": [
+      "Een datum is compleet als alle leden kunnen of een invaller hebben. Op een invaller wacht de planner alleen als je hem voor die datum hebt gevraagd, bijvoorbeeld met een leerlijst.",
+      "Een repetitie zonder foto's is gewoon afgerond. Afronden op Vandaag en bij de sessie laten nu hetzelfde lijstje zien, met de takes die jij nog moet beoordelen.",
+      "Bij Band staat nu hoeveel leden en invallers er spelen, zoals op de Leden-tegel."
+    ]
+  },
+  {
     "id": "2026-12-20-doorschuiven",
     "date": "2026-12-20",
     "title": "Open agendapunten gaan alleen naar een repetitie die doorgaat",
