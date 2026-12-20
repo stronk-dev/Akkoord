@@ -1,3 +1,4 @@
+import { announceButton, gigSheet } from './gigannounce.ts';
 // The afspraak page (K47 step 1, UX §4ar): one page per rehearsal or gig,
 // `/afspraak/{id}` (under its band, /b/<slug>/afspraak/{id}), in three
 // phases: Vóór, De dag, Erna. It shows what exists today and reads only the
@@ -87,7 +88,8 @@ function head() {
   const h = v.querySelector<HTMLElement>('.afhead');
   if (h) h.innerHTML = `<div class="afkind small">${icon('calendar')} ${esc(KIND[e.kind] ?? e.kind)}${state ? ` · <span class="afst st-${esc(e.state)}">${esc(state)}</span>` : ''}</div>
     <h2>${esc(e.place || KIND[e.kind] || 'Afspraak')}</h2><p class="small">${esc(when)}</p>
-    <div class="row afacts"><a class="btn sm" href="${eventPath(e.day, e.id)}" data-tip="Status, herinneren, invaller zoeken, bewerken">${icon('calendar')} In de Planner</a></div>`;
+    <div class="row afacts">${announceButton(e)}<a class="btn sm" href="${eventPath(e.day, e.id)}" data-tip="Status, herinneren, invaller zoeken, bewerken">${icon('calendar')} In de Planner</a></div>`;
+  h?.querySelector('[data-a=announce]')?.addEventListener('click', () => gigSheet(e.id));
   const wrap = v.querySelector<HTMLElement>('.afwrap');
   if (wrap) objectHead(wrap, {
     back: eventPath(e.day, e.id), backLabel: 'Planner', title: label(e),
@@ -100,6 +102,7 @@ function head() {
 function moreItems(): CtxItem[] {
   const e = ev!;
   return [
+    ...(announceButton(e) ? [{ label: e.day < today() ? 'Hoe ging het' : 'Laten weten', icon: 'megaphone', run: () => void gigSheet(e.id) } as CtxItem] : []),
     { label: 'In de Planner', hint: 'Status, herinneren, invaller zoeken, bewerken', icon: 'calendar', run: () => nav(eventPath(e.day, e.id)) },
     { label: 'Overleg', icon: 'chat', run: () => root().querySelector('[data-b=overleg]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
   ];

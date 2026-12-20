@@ -81,6 +81,7 @@ type Event struct {
 	Day         string `json:"day"`
 	Part        string `json:"part"`
 	Kind        string `json:"kind"`
+	SceneKind   string `json:"scene_kind,omitempty"`
 	Start       string `json:"start"`
 	Place       string `json:"place"`
 	Note        string `json:"note"`
@@ -579,8 +580,8 @@ func (s *Store) SetRequiredRoles(ctx context.Context, ws int64, roles []string) 
 func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, e.note,
 		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), coalesce(e.created_by, 0), e.rev, e.updated_at, e.state, e.state_at, e.details,
-		coalesce((SELECT a.request_id FROM evening_asks a WHERE a.event_id = e.id LIMIT 1), 0), coalesce(sb.display_name, '')
-		FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
+		coalesce((SELECT a.request_id FROM evening_asks a WHERE a.event_id = e.id LIMIT 1), 0), coalesce(sb.display_name, ''),coalesce((SELECT hub_kind FROM social_events WHERE event_id=e.id),'')
+        FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
 		LEFT JOIN members c ON c.id = e.created_by LEFT JOIN members sb ON sb.id = e.state_by
 		WHERE `+where+` ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id`, args...)
 	if err != nil {
@@ -591,7 +592,7 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
 	for rows.Next() {
 		var e Event
 		var details string
-		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Creator, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated, &e.StateBy); err != nil {
+		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Creator, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated, &e.StateBy, &e.SceneKind); err != nil {
 			return nil, err
 		}
 		e.Details = parseDetails(details)
@@ -681,7 +682,9 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	// booking for the automatic answers in the members' other bands.
 	res, err := s.DB.ExecContext(ctx, `UPDATE events SET state_at = CASE WHEN day != ?1 OR part != ?2 OR kind != ?3 THEN ?12 ELSE state_at END,
 		day = ?1, part = ?2, kind = ?3, start = ?4, place = ?5, note = ?6, setlist_id = ?7,
-		details = coalesce(?14, details),
+		details = CASE WHEN ?14 IS NULL THEN details
+            WHEN json_type(details,'$.announcement')='object' THEN json_set(?14,'$.announcement',json_extract(details,'$.announcement'))
+            ELSE ?14 END,
 		updated_by = ?8, rev = rev + 1, updated_at = ?9 WHERE workspace_id = ?10 AND id = ?11 AND rev = ?13`,
 		e.Day, e.Part, e.Kind, nullable(e.Start), e.Place, e.Note, nullable(e.Setlist), m.ID, now(), m.Workspace.ID, e.ID, nowMS(), baseRev, detailsArg(e.Details))
 	if err != nil {

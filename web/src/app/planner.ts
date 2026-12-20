@@ -1,3 +1,4 @@
+import { announceButton, gigSheet } from './gigannounce.ts';
 import { crewButton, openCrew } from './crew.ts';
 import { showGone, isGone } from './gone.ts';
 import { roleIcon } from './roleicon.ts';
@@ -596,8 +597,8 @@ function partHtml(day: string, part: Part) {
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="/band/bandpagina#boekbaar">Afspraken van de avond</a></div>` : ''}
       ${e.kind === 'repetitie' && may('oefenruimte') ? `<a class="small plroom" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
-      <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="Eén pagina voor deze ${e.kind}: Kom je?, ${e.kind === 'optreden' ? 'setlijst, draaiboek' : 'programma, wat we nodig hebben'}, opnames en overleg">${icon('list')} Afspraak openen</a>${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="Meer: ${manage(e) ? 'bewerken, ' : ''}${e.kind === 'optreden' ? 'draaiboek, ' : ''}overleg${lid ? ', zichtbaarheid' : ''}${manage(e) ? ', verwijderen' : ''}">${icon('dots')}<span class="plhide"> Meer</span></button></div>
-      <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>` : ''}</div>
+      <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="Eén pagina voor deze ${e.kind}: Kom je?, ${e.kind === 'optreden' ? 'setlijst, draaiboek' : 'programma, wat we nodig hebben'}, opnames en overleg">${icon('list')} Afspraak openen</a>${announceButton(e)}${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="Meer: ${manage(e) ? 'bewerken, ' : ''}${e.kind === 'optreden' ? 'draaiboek, ' : ''}overleg${lid ? ', zichtbaarheid' : ''}${manage(e) ? ', verwijderen' : ''}">${icon('dots')}<span class="plhide"> Meer</span></button></div>
+      <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} ${e.kind === 'optreden' ? 'Organiseren' : 'Zichtbaarheid'}</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>` : ''}</div>
       <div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
@@ -729,7 +730,7 @@ function manageItems(d: string): CtxItem[] {
     if (e.kind === 'repetitie' && may('oefenruimte')) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`/band/pot?dag=${e.day}&start=${encodeURIComponent(e.start || '')}&event=${e.id}#potRooms`) });
     if (e.kind === 'optreden') arrange.push({ label: 'Draaiboek', hint: 'Tijden, adres, contact; af te drukken', icon: 'list', run: () => openDaySheet(e) });
     arrange.push({ label: 'Overleg', icon: 'chat', run: () => void discuss('event', e.id, e.kind + ' · ' + e.day) });
-    if (lid) arrange.push({ label: 'Zichtbaarheid', hint: 'Aanhang, scene, aanmeldingen', icon: 'globe', run: () => nav(`/scene/${e.id}`) });
+    if (lid) arrange.push({ label: e.kind === 'optreden' ? 'Organiseren' : 'Zichtbaarheid', hint: 'Aanhang, scene, aanmeldingen', icon: 'globe', run: () => nav(`/scene/${e.id}`) });
     group('Regelen', arrange);
     group('Beheren', canManage ? [
       { label: 'Bewerken', icon: 'pencil', run: () => { editing = { ev: { ...e } }; drawDay() } },
@@ -1049,6 +1050,7 @@ function dayClick(e: MouseEvent) {
   const ev = plan.events.find(x => x.id === +(b.dataset.id ?? 0));
   if (deleting) { keepEvent(); drawDay() }
   switch (b.dataset.a) {
+    case 'announce': if (ev) void gigSheet(ev.id); return;
     case 'more': {
       const id = +b.dataset.id!, box = document.getElementById('plMore' + id);
       if (moreOpen.has(id)) moreOpen.delete(id); else moreOpen.add(id);

@@ -187,6 +187,9 @@ func alertOf(n store.BandNotice) *Alert {
 		label, p := scene()
 		a.Kind, a.Path = "events", p
 		a.Body = label + map[bool]string{true: " is afgelast", false: " is verplaatst"}[n.What == "cancelled"]
+		if n.What == "announced" {
+			a.Body = "Nieuw optreden van " + label
+		}
 	case "event":
 		what := map[string]string{"optreden": "Het optreden", "repetitie": "De repetitie", "studio": "De studiodag"}[n.EventKind]
 		if what == "" {

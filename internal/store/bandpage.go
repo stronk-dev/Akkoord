@@ -163,12 +163,38 @@ func (s *Store) PageGigs(ctx context.Context, ws int64, onlyShared, onlyPublic b
 		marks[id] = pub
 	}
 	rows.Close()
+	// Announcements join an enabled band page without publishing the private planner place.
+	announced := map[int64]bool{}
+	if onlyShared && !s.PublicAgendaOff(ctx) && s.MayPublic(ctx, ws) {
+		rows, err := s.DB.QueryContext(ctx, `SELECT e.id FROM events e JOIN social_events se ON se.event_id=e.id
+        WHERE e.workspace_id=? AND se.public=1 AND se.visibility='hub' AND se.hub_kind='gig'
+        AND json_extract(e.details,'$.announcement.public')=1`, ws)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			announced[id] = true
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
 	out := []PageGig{}
 	for _, e := range evs {
 		if e.Kind != "optreden" || e.State != "bevestigd" {
 			continue // a voorstel or optie never leaves the band (BANDS §13)
 		}
 		pub, shared := marks[e.ID]
+		if announced[e.ID] {
+			pub, shared = true, true
+			e.Place = ""
+		}
 		if (onlyShared && !shared) || (onlyPublic && !pub) {
 			continue
 		}

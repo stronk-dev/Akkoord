@@ -165,7 +165,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-announce`, `lid-mute-channel`, `lid-plein`, `lid-cafe-read`, `lid-scene-open`, `nob-voorjou`, `inv-voorjou`, `leider-voorjou`, `mod-plein`, `leider-plein-promo`, `leider-plein-openbaar`,
+`lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-announce`, `lid-mute-channel`, `lid-plein`, `lid-cafe-read`, `lid-scene-open`, `nob-voorjou`, `inv-voorjou`, `leider-voorjou`, `mod-plein`, `leider-promo`, `leider-plein-promo`, `leider-plein-openbaar`,
 `mod-slow`, `mod-rust`. Without a path yet (`none`): `lid-ask-bandmate`,
 `inv-dm-notice`, `lid-prikbord-replies`
 (steps 1, 3, 4), `lid-space`, `buur-first`, `buur-often` (2.16; step 5),
@@ -1560,7 +1560,8 @@ The rules are in DESIGN §6.5. In the app:
   *Tekst delen met deelnemers* and *Stemmen sluiten* (jam). Below: every answer with
   *Goedkeuren* / *Afmelden*, the pool controls (*In de pool*, *eigen nummer*, remove) and the
   night's takes to share. Viewing from another band of yours: *Beheren als <band>*.
-- **Openbaar** (Organiseren, under *Scene*; DESIGN §7.0.3). An indented box with a red edge
+- **Openbaar** (DESIGN §7.0.3). A confirmed gig has one audience line linking to *Laten weten*.
+  For a jam or open rehearsal, *Organiseren* shows an indented box with a red edge
   under the *Scene* radio, shown while Scene is chosen on a bevestigd event and only when the
   server offers the public agenda: the checkbox *Openbaar* and "Ook zichtbaar voor mensen zonder
   account, op de openbare agenda van deze server. Met soort, band, dag, regio en de tekst; nooit
@@ -5768,6 +5769,7 @@ landing page:
 
 - **Topics** (SC02). Musicians open a question in Scene → Pleinen, or start one directly from the list or a plein. The optional region filters titles across the account. A title suggestion links to an existing discussion without blocking submission. The topic page (`/scene/onderwerp/{id}`) uses flat chronological messages with inline quotes. Starting or replying follows the topic until explicitly switched off. The archive keeps old message links. Regional channels remain available during the transition.
 - **Voor jou** (SC06). Scene opens with the musician's outstanding requests, their own and band calls, contextual tips and up to five recommendations for this week. The region switch follows the account. The rehearsal preparation card stays on Liedjes. The Agenda lives at `/scene/agenda` and Gids combines the musician and band directories. The audience without a musician card retains its agenda. A musician without a band gets the board, without event RSVP privileges.
+- **Announce a gig** (SC13). In a confirmed gig on the planner day, *Laten weten* offers followers, the Scene agenda, public visibility and a plein card. The appointment, event audience line and card picker open that same sheet. Previous band choices are suggestions until submitted. After the date the host can read the names of people who answered *Ik kom* in *Hoe ging het*. These are RSVPs, not attendance.
 - **Where** (SC01, 20 Dec 2026). The Scene's *Pleinen* tab (`/scene/pleinen`,
   §4n): the forum is beyond the band, so it left Overleg's side list; old
   `/overleg/plein…` links, notices and pushes open it there. For musicians
@@ -5801,7 +5803,9 @@ landing page:
   and "Gaat niet door" once it is geschrapt) and takes in the hub. A
   bevestigd gig that is not Openbaar is listed off, with one line ("Alleen
   openbare optredens kunnen in een plein.") and *Openbaar maken* for a lid
-  (Band → Bandpagina at the gigs; an invaller reads that a lid does it).
+  (the gig's *Laten weten* sheet, also reached from the planner). A public
+  gig links to the same sheet for the choice of plein. An invaller sees
+  that a member can make the announcement.
   The message menu has *Verbergen…* (reason required) / *Weer tonen* for
   moderators and *Melden…*. A refused post says why (slow mode wait, promo
   quota, `@iedereen`, links on probation).

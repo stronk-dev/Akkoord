@@ -1,0 +1,133 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+func (s *server) announceGig(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.hostScene(w, r)
+	if !ok {
+		return
+	}
+	ctx, m, e := r.Context(), member(r), v.e
+	if m.Tier != store.TierLid {
+		writeErr(w, 403, "Alleen een lid kan het optreden bekendmaken.")
+		return
+	}
+	if e.PlanKind != "optreden" || e.Kind != "gig" || e.State != "bevestigd" || e.Day < s.now().Format(time.DateOnly) {
+		writeErr(w, 409, "Kies een bevestigd optreden dat nog moet plaatsvinden.")
+		return
+	}
+	var req struct {
+		Aanhang   bool   `json:"aanhang"`
+		Rev       int64  `json:"rev"`
+		SceneRev  int64  `json:"scene_rev"`
+		Region    string `json:"region"`
+		Blurb     string `json:"blurb"`
+		Scene     bool   `json:"scene"`
+		Public    bool   `json:"public"`
+		Followers bool   `json:"followers"`
+		Plein     int64  `json:"plein"`
+		PageGig   bool   `json:"page_gig"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Rev != e.Rev || req.SceneRev != e.SceneRev || req.PageGig != s.st.PublicPageGig(ctx, e.Band, e.ID) {
+		writeErr(w, 409, "Het optreden is gewijzigd. Open het blad opnieuw.")
+		return
+	}
+	if !req.Scene && (req.Public || req.Followers) || req.Plein != 0 && !req.Public {
+		writeErr(w, 400, "Volgers en Openbaar vereisen de Scene-agenda. Een pleinbericht vereist Openbaar.")
+		return
+	}
+	if req.Public && (!s.publicAgendaOn(r) || !s.st.MayPublic(ctx, e.Band)) {
+		writeErr(w, 403, "Openbaar is hier niet beschikbaar.")
+		return
+	}
+	region := regionKey(req.Region)
+	if req.Region != "" && region == "" {
+		if req.Region != e.Region {
+			writeErr(w, 400, "Kies een regio uit de lijst.")
+			return
+		}
+		region = e.Region
+	}
+	blurb, valid := cleanText(req.Blurb, 1000)
+	if !valid && req.Blurb != "" {
+		writeErr(w, 400, "Gebruik maximaal 1000 tekens.")
+		return
+	}
+	if !s.allowSocialText(w, r, blurb) {
+		return
+	}
+	current, _, err := s.st.GigAnnouncements(ctx, e)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	var targets []int64
+	if req.Plein != 0 || req.Followers && !current.Followers {
+		if err := s.mayReach(ctx, m.Account, 0, "post"); err != nil {
+			trustErr(w, err)
+			return
+		}
+	}
+	if req.Followers && !current.Followers {
+		for _, a := range s.st.Followers(ctx, store.FollowOwner{Band: e.Band}) {
+			tiers, err := s.st.AccountTiers(ctx, a)
+			if err == nil && !store.Full(tiers[e.Band]) && store.SceneVisible(store.VisHub, e.State, tiers[e.Band], false) && !s.st.BlockedBy(ctx, a, m.Account) {
+				targets = append(targets, a)
+			}
+		}
+	}
+	var conv int64
+	var card []byte
+	if req.Plein != 0 {
+		p, err := s.st.Plein(ctx, m, req.Plein)
+		if err != nil || p.State != store.PleinOpen {
+			writeErr(w, 403, "Kies een open plein.")
+			return
+		}
+		if p.Slow > 0 && !p.Moderator && s.now().UnixMilli()-s.st.LastPleinPost(ctx, p.Conv, m.Account) < int64(p.Slow)*1000 {
+			writeErr(w, 429, "Dit plein staat op Langzaam. Wacht even.")
+			return
+		}
+		if !s.pleinText(w, r, blurb) || !s.allowPost(w, m) {
+			return
+		}
+		conv = p.Conv
+		card = jsonRaw(pleinCard{Kind: "event", ID: e.ID, Band: e.Band, Promo: true})
+	}
+	vis := e.Visibility
+	if req.Scene {
+		vis = store.VisHub
+	} else if req.Aanhang {
+		vis = store.VisAanhang
+	} else {
+		vis = store.VisBand
+	}
+	in := store.SceneSettings{Kind: e.Kind, Visibility: vis, Region: region, Blurb: blurb, Address: e.Address, Approval: e.Approval, GuestCap: e.GuestCap, PlayCap: e.PlayCap, Rules: e.Rules, ShareLyrics: e.ShareLyrics, VotesLocked: e.VotesLocked, Public: &req.Public}
+	choice := store.GigAnnouncement{ClearPage: req.PageGig, Scene: req.Scene, Public: req.Public, Followers: req.Followers || current.Followers, Plein: req.Plein}
+	after, err := s.st.AnnounceGig(ctx, m, e, in, choice, targets, conv, card, s.now().Add(-promoWeek).UnixMilli())
+	if errors.Is(err, store.ErrLimit) {
+		writeErr(w, 429, "Eén promo per band per week in dit plein. Er is niets gewijzigd.")
+		return
+	}
+	if err != nil {
+		sceneErr(w, err)
+		return
+	}
+	for _, a := range targets {
+		s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "notices"})
+	}
+	if conv != 0 {
+		s.pingPlein(r, store.Conv{ID: conv, Plein: req.Plein})
+	}
+	s.pingScene(r, after)
+	writeJSON(w, 200, after)
+}
