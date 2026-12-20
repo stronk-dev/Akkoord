@@ -39,14 +39,15 @@ musician (2.7); low-tech members (2.23) through print and offline.
 
 | Step | Song status | What the band does | Where |
 |---|---|---|---|
-| 1. Kiezen | Suggestie | Someone proposes a song; the band talks and decides. | Liedjes, Overleg (Beslissen) |
+| 1. Kiezen | Suggestie | Someone proposes a song; the band listens, reacts and decides on the song. | Liedjes → + Liedje → Voorstellen; the song's Kiezen card |
 | 2. Uitzoeken | Uitzoeken | Make the sheet (import, Aanvullen, Bronnen), pick the key, decide who plays what. | The song: Bewerken, Bronnen, Bezetting |
 | 3. Oefenen | Oefenen | At home: one work list (the leerlijst a group in it, §4ap), Meespelen. Together: rehearsals in the Planner. | Oefenen, Planner |
 | 4. Klaar | Klaar | The song is in the band's repertoire. | Liedjes |
+| Stoppen | Niet meer | The band no longer plays it: kept in the library, out of every picker; reversible. | The song's status chip; Liedjes → Niet meer |
 | 5. Spelen | Klaar | A gig is planned, a setlist made, the song played from the stage. | Planner, Setlijsten, Podium |
 | 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
 
-**Measured by.** Kiezen: `lid-vote`, `lid-topic`, `lid-songs-state`,
+**Measured by.** Kiezen: `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
@@ -2831,33 +2832,61 @@ to the conversation. They do not notify people who have yet to vote.
   may delete a thread nobody else wrote in. *Overleg → Onderwerpen en
   voorstellen* (`/overleg/onderwerpen`) lists all threads, newest activity
   first, with filters *Voorstellen* and *Ongelezen* and buttons *Onderwerp*,
-  *Voorstel: nieuw liedje*, *Voorstel: liedje eruit*. A song's *Overleg* button
+  *Liedje voorstellen* (the Kiezen form above). A song's *Overleg* button
   (count of its threads; a dot for unread or open proposals, also in the
   Liedjes list) lists the song's threads. Threads open in the inspector, with
   the conversation component (§4e) for the messages; a message in a song
   thread can go into the text as `> note` like an agenda note. Messages are not
   song text and are never in a revision, scat view or share link.
-- **Proposals.** Votes exist only for the repertoire. *Voorstel: nieuw liedje*:
-  title, artist, optional link, optionally an existing song in *Suggestie*.
-  *Voorstel: liedje eruit*: a song. Each is a thread (its discussion) with
-  *Ja / Nee / Maakt niet uit*; the tally shows who voted what (avatars). In
-  the Onderwerpen list (and a song's list) an open proposal's row carries a
-  tally bar with each choice and *Nog niet* in words and counts (never the
-  colour alone), the faces of the lids who have not voted yet ("Nog niet
-  gestemd: Bas, jij"), and for a lid the three vote buttons, so voting needs
-  no extra tap. A vote
-  can change until the proposal is closed. *Aangenomen* once ja beats nee even
-  if everyone who has not voted says nee; *Verworpen* once ja can no longer beat
-  nee (a tie, or nobody for it). Nothing happens by itself: any member applies
-  an accepted proposal with one click (*Liedje aanmaken* / *Naar Uitzoeken*:
-  a new song with the proposal's Title/Artist/Link, or the linked song moved to
-  *Uitzoeken*; *Naar het archief*), or closes it without action (*Afsluiten*).
-- **Archief.** A dropped song is archived (`songs.archived_at`), not deleted and
-  not a status: it leaves the Liedjes list and pickers (`GET /api/songs`), but
-  stays readable by id, so setlists, the played log, recordings and share links
-  keep working. *Overleg → Onderwerpen en voorstellen → Archief* lists them with *Terughalen*
-  (`PUT /api/songs/{id}/archived`). No status polls: anyone changes a song's
-  status directly.
+- **Kiezen: one route (K38, 20 Dec 2026).** *Persona and moment.* Sanne (lid,
+  2.2) hears a song on the radio and proposes it from her phone with one hand;
+  that evening Bas and Jules listen at home, on the phone or the laptop, and
+  react; months later the band is tired of a song and stops playing it. Before
+  K38 Kiezen lived twice (status *Suggestie* in Liedjes and a *voorstel* in
+  Overleg that made a song only after the vote), the archive lived in Overleg,
+  and the vote buttons came before any way to hear the song. Now:
+  - **A proposal is a song on *Suggestie*.** Proposing (*Liedjes → + Liedje →
+    Voorstellen aan de band*; Zoeken when no song has that title; a link shared
+    from another app, the manifest's `share_target` on `/liedjes`; the
+    *Liedje voorstellen* button in Overleg) opens one form: Titel (focused,
+    the only required field), Artiest, Link, Waarom. It makes the song at once
+    and opens it. Its discussion is the song's own proposal thread (kind
+    `add`, anchored to the song), so reactions, votes and the decision live on
+    the song. Setting a song to *Suggestie* from its status chip does the same
+    for a lid; an older *Suggestie* song gets its thread on the first reaction
+    (`POST /api/songs/{id}/proposal`).
+  - **Listening comes first.** The song page shows the *Kiezen* card under the
+    head while the song is on *Suggestie*: *Luisteren* (the song's link, its
+    reference or a recording; primary until pressed), then *Ja / Nee / Maakt
+    niet uit*, the tally in words, who has not reacted yet, *Gesprek*.
+    Vandaag's Te doen row for a proposal with a link reads *Luister en stem: X*
+    and opens the song with `?luister=1`, which starts the music; it carries no
+    inline Ja/Nee. Without a link the row keeps its inline vote. The Overleg
+    list puts *Luisteren* before the vote buttons too.
+  - **The status is the decision.** *Aangenomen* once ja beats nee even if
+    everyone who has not voted says nee; *Verworpen* once ja can no longer beat
+    nee. Nothing happens by itself: *Naar Uitzoeken* on the card (or any status
+    change on the chip) applies it; *Niet meer* on a rejected song closes it.
+    Leaving *Suggestie* closes the open proposal.
+  - **Taps.** Propose from `/`: Liedjes, + Liedje, Voorstellen aan de band (3 to
+    the form, then the title and Voorstellen), at 390 and 1440; from a shared
+    link 0 to the filled form (`lid-propose`). React: Vandaag, *Luister en
+    stem* (1, the music starts), *Ja* (2) at 390 and 1440 (`lid-react-listen`).
+- **Niet meer (K38).** A status after *Klaar*: a song the band no longer plays.
+  It stays in the library (readable by id, so setlists, the played log,
+  recordings and share links keep working) but leaves every picker: setlists,
+  practice suggestions, the repetitie plan and the start page's counts
+  (`GET /api/songs` leaves it out; `?all=1` is the library, `?archived=1` only
+  Niet meer). One tap on the status chip or the row's status word sets it;
+  the same tap back restores it, and *Terughalen* returns it to the status it
+  had (`songs.status_before`). Liedjes shows a *Niet meer (n)* filter chip
+  once a song has it; *Alle* leaves those songs out unless you search. Overleg
+  keeps no archive of its own: its Onderwerpen list links to the Liedjes
+  filter. Old *liedje eruit* proposals still apply (*Naar Niet meer*), but
+  there is no new one: anyone changes a song's status directly.
+- **Migration 0133.** Archived songs became *Niet meer*. Every proposal to add
+  a song that had no song became one (open: *Suggestie*; closed: *Niet meer*,
+  as it was never taken up), with its thread, votes and outcome kept.
 
 ## 4e. Overleg: channels, spaces, notices (built Dec 2026)
 - **Rail.** *Overleg* is its own rail item (after Opnames) with a dot when a

@@ -565,6 +565,8 @@
   "songs.stUitzoekenHint": "We doen hem, maar er moet nog veel gebeuren: vorm, akkoorden, wie speelt en zingt wat.",
   "songs.stOefenenHint": "De vorm staat; nu samen oefenen tot het zit.",
   "songs.stKlaarHint": "Speelklaar: kan op de setlist.",
+  "songs.stNietmeer": "Niet meer",
+  "songs.stNietmeerHint": "We spelen het niet meer. Blijft in Liedjes; terughalen kan altijd.",
   "songs.status": "Status",
   "songs.untitled": "Naamloos",
   "songs.versions_one": "{n} versie",
@@ -598,6 +600,8 @@
   "songs.addLookupHint": "Artiest en titel; tekst en akkoorden ophalen, eerst een voorbeeld",
   "songs.addBlank": "Leeg liedblad",
   "songs.addBlankHint": "Zelf schrijven of overtikken",
+  "songs.addPropose": "Voorstellen aan de band",
+  "songs.addProposeHint": "Titel en een link: de band luistert en kiest",
   "songs.addPaste": "Plakken of bestand",
   "songs.addPasteHint": "Tekst, ChordPro of audio van één liedje",
   "songs.addFolder": "Hele map of zip",
@@ -746,5 +750,8 @@
   "search.intro": "Zoek in liedjes (ook de tekst), setlijsten, afspraken, opnames (markeringen en opmerkingen), Overleg en collecties, en in pagina’s en instellingen (bv. <i>pedaal</i>).",
   "search.failed": "Zoeken lukte niet. Probeer het opnieuw.",
   "search.none": "Niets gevonden voor “{q}”.",
+  "search.proposeHead": "Voorstellen",
+  "search.propose": "“{q}” voorstellen aan de band",
+  "search.proposeSub": "Als Suggestie in Liedjes: de band luistert en kiest",
   "search.kept": "bewaard"
 }

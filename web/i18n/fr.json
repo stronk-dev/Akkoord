@@ -574,6 +574,8 @@
   "songs.stUitzoekenHint": "On le fait, mais il reste beaucoup à faire : forme, accords, qui joue et chante quoi.",
   "songs.stOefenenHint": "La forme est fixée ; maintenant on répète ensemble jusqu’à ce que ça tienne.",
   "songs.stKlaarHint": "Prêt à jouer : peut aller dans la setlist.",
+  "songs.stNietmeer": "Plus joué",
+  "songs.stNietmeerHint": "On ne le joue plus. Reste dans Morceaux ; on peut le reprendre à tout moment.",
   "songs.status": "Statut",
   "songs.untitled": "Sans titre",
   "songs.versions_one": "{n} version",
@@ -611,6 +613,8 @@
   "songs.addLookupHint": "Artiste et titre ; récupérer paroles et accords, d’abord un aperçu",
   "songs.addBlank": "Feuille vierge",
   "songs.addBlankHint": "L’écrire toi-même ou le recopier",
+  "songs.addPropose": "Proposer au groupe",
+  "songs.addProposeHint": "Un titre et un lien : le groupe écoute et choisit",
   "songs.addPaste": "Coller ou fichier",
   "songs.addPasteHint": "Texte, ChordPro ou audio d’un morceau",
   "songs.addFolder": "Dossier entier ou zip",
@@ -762,5 +766,8 @@
   "search.intro": "Cherche dans les morceaux (paroles comprises), setlists, rendez-vous, enregistrements (repères et commentaires), Échanges et collections, et dans les pages et réglages (par ex. <i>pédale</i>).",
   "search.failed": "La recherche n’a pas marché. Réessaie.",
   "search.none": "Rien trouvé pour « {q} ».",
+  "search.proposeHead": "Proposer",
+  "search.propose": "Proposer « {q} » au groupe",
+  "search.proposeSub": "Comme suggestion dans Morceaux : le groupe écoute et choisit",
   "search.kept": "gardé"
 }

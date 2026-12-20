@@ -31,7 +31,7 @@ export interface SongFacts { artist?: string; key?: string; tempo?: number | str
 export type PillKind = 'sessie' | 'song' | 'event' | 'setlist' | 'kept' | 'faved' | 'uploader';
 
 const KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden' };
-const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar' };
+const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar', nietmeer: 'Niet meer' };
 const short = (d: string) => { const t = new Date(d + 'T12:00:00'); return isNaN(+t) ? d : t.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }).replace('.', '') };
 
 function pill(ic: string, label: string, href: string, tip: string, cls = '') {

@@ -32,6 +32,7 @@ export const SONG_GROUPS: SongGroup[] = [
     { id: 'st:uitzoeken', label: 'Uitzoeken', hint: 'Blad, toonsoort en wie wat speelt', icon: 'search', where: ['row'] },
     { id: 'st:oefenen', label: 'Oefenen', hint: 'De vorm staat, nu oefenen tot het zit', icon: 'repeat', where: ['row'] },
     { id: 'st:klaar', label: 'Klaar', hint: 'Kan op de setlijst', icon: 'check', where: ['row'] },
+    { id: 'st:nietmeer', label: 'Niet meer', hint: 'We spelen het niet meer; blijft in Liedjes', icon: 'archive', where: ['row'] },
   ] },
   // Step 2 (Uitzoeken): the sheet, the sources, who plays what.
   { id: 'prepare', label: 'Voorbereiden', acts: [

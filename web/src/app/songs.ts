@@ -69,6 +69,7 @@ import { shareScat } from './scat.ts';
 import { practiceSong, practiceCtx } from './practice.ts';
 import { sectionPanel, insertPanel, type SheetWrite } from './reeks.ts';
 import { talkSong, talkDots, syncStatusLine } from './overleg.ts';
+import { drawKiezen, proposeSong, fromShare, initKiezen } from './kiezen.ts';
 import { diffSong, diffGrips } from '../song/diff.ts';
 import { diffHtml, gripsHtml } from './histdiff.ts';
 import { initVersions, loadVersions, clearVersions, drawVersions, shownVersion, versionList, forkVersion, versionsPanel, pickMerge, undoMerge, dupeHint, dupeClick } from './versions.ts';
@@ -84,8 +85,11 @@ type Cur = { kind: 'band'; id: number; rev: number; v?: number } | { kind: 'loca
 /** The id that reads and saves what is on screen: the version's own, else the song's. */
 const docId = (c: { id: number; v?: number }) => c.v || c.id;
 
-// Funnel order: an idea, then working it out (parts, roles), then rehearsing a fixed form, then ready.
-export const STATUSES: [string, string][] = [['suggestie', 'Suggestie'], ['uitzoeken', 'Uitzoeken'], ['oefenen', 'Oefenen'], ['klaar', 'Klaar']];
+// Funnel order: an idea, then working it out (parts, roles), then rehearsing a fixed form, then ready;
+// last Niet meer: out of the repertoire, still in Liedjes, never in the pickers (K38).
+export const STATUSES: [string, string][] = [['suggestie', 'Suggestie'], ['uitzoeken', 'Uitzoeken'], ['oefenen', 'Oefenen'], ['klaar', 'Klaar'], ['nietmeer', 'Niet meer']];
+/** Songs that are offered for setlists, practice and other pickers: every status but Niet meer. */
+export const inPlay = <S extends { status?: string }>(s: S) => s.status !== 'nietmeer';
 /** A Status: value from the text, as a funnel status (Dutch or English). */
 export function statusFromText(v = ''): string | null {
   const t = v.trim().toLowerCase();
@@ -94,17 +98,19 @@ export function statusFromText(v = ''): string | null {
   if (/^(uitzoeken|todo|to do|draft|concept|wip)/.test(t)) return 'uitzoeken';
   if (/^(oefenen|repeteren|practi[cs]e|rehears)/.test(t)) return 'oefenen';
   if (/^(klaar|af|speelklaar|done|ready|gig ?ready)/.test(t)) return 'klaar';
+  if (/^(niet ?meer|retired|archie[fv]|archived|gestopt|dropped)/.test(t)) return 'nietmeer';
   return null;
 }
-const STATUS_IC: Record<string, string> = { uitzoeken: 'search', suggestie: 'bulb', oefenen: 'repeat', klaar: 'check' };
+const STATUS_IC: Record<string, string> = { uitzoeken: 'search', suggestie: 'bulb', oefenen: 'repeat', klaar: 'check', nietmeer: 'archive' };
 /** The statuses on screen, in the interface language (STATUSES stays Dutch: it is written into song text). */
-const statusNames = (): Record<string, string> => ({ suggestie: tr('songs.stSuggestie'), uitzoeken: tr('songs.stUitzoeken'), oefenen: tr('songs.stOefenen'), klaar: tr('songs.stKlaar') });
+const statusNames = (): Record<string, string> => ({ suggestie: tr('songs.stSuggestie'), uitzoeken: tr('songs.stUitzoeken'), oefenen: tr('songs.stOefenen'), klaar: tr('songs.stKlaar'), nietmeer: tr('songs.stNietmeer') });
 const statusName = (s: string) => statusNames()[s] ?? s;
 const statusHints = (): Record<string, string> => ({
   suggestie: tr('songs.stSuggestieHint'),
   uitzoeken: tr('songs.stUitzoekenHint'),
   oefenen: tr('songs.stOefenenHint'),
   klaar: tr('songs.stKlaarHint'),
+  nietmeer: tr('songs.stNietmeerHint'),
 });
 let setStatus: (v: string, undoable?: boolean) => void = () => {};
 function statusMenu() {
@@ -227,6 +233,7 @@ import { initSongRoles, songRoles, showMyParts } from './songroles.ts';
 import { verb } from './touch.ts';
 export function initSongs() {
   initSongRoles();
+  initKiezen();
   const c = document.createElement('canvas').getContext('2d')!;
   c.font = `100px ${MONO}`;
   CW = (c.measureText('M'.repeat(20)).width / 2000) * 1.01;
@@ -768,6 +775,7 @@ function drawHead() {
     st.innerHTML = `<span class="k">${tr('songs.status')}</span>${icon(STATUS_IC[info.status], '')}<span>${statusName(info.status)}</span>${icon('down')}`;
     st.querySelector('.ic')!.classList.add('st');
   }
+  void drawKiezen(info ? { id: info.id, status: info.status, title: info.title } : null, links);
   showMyParts(info ? {song:info.id,version:shownVersion()?.id} : undefined);
   void learnOf(info?.id);
   talkSong(info?.id ?? null);
@@ -1180,10 +1188,14 @@ function drawList() {
     `<li><button data-k="${key}" class="${on ? 'cur' : ''}"><b>${esc(title || tr('songs.untitled'))}${sample ? samplePill() : ''}${versions > 1 ? `<span class="vercount" title="${tn('songs.versionsOf', versions)}">${tn('songs.versions', versions)}</span>` : ''}</b><span class="small">${esc(sub)}</span>${st ? rowMeta(+key.slice(1), st, played) : ''}</button>${key.startsWith('b') ? `<button class="songMenu" data-song-menu="${key.slice(1)}" aria-haspopup="menu" aria-label="${tr('songs.actionsFor', { title: esc(title) })}">${icon('dots')}</button>` : ''}</li>`;
   let h = '';
   if (app.me) {
-    $('sFilter').innerHTML = [['', tr('songs.all')], ...STATUSES.map(([k]) => [k, statusName(k)])].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter) + moreFilters(view.filter);
-    const stale = staleList(view.filter, band.filter(s => match(s.title + ' ' + s.artist)), drawList);
-    const bare = bareList(view.filter, band.filter(s => match(s.title + ' ' + s.artist)), drawList);
-    const bs = stale?.map(x => x.song) ?? bare ?? band.filter(s => match(s.title + ' ' + s.artist) && (!view.filter || s.status === view.filter))
+    // Niet meer is a status filter like the others (K38: the old archive of Overleg), shown once a song has it.
+    // Alle leaves those songs out unless you search for one ("speelden we dat vroeger niet?").
+    const retired = band.filter(b => b.status === 'nietmeer').length;
+    $('sFilter').innerHTML = [['', tr('songs.all')], ...STATUSES.filter(([k]) => k !== 'nietmeer' || retired || view.filter === k).map(([k]) => [k, statusName(k)])].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${k ? `${icon(STATUS_IC[k], '')}` : ''}${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter) + moreFilters(view.filter);
+    const playing = band.filter(inPlay);
+    const stale = staleList(view.filter, playing.filter(s => match(s.title + ' ' + s.artist)), drawList);
+    const bare = bareList(view.filter, playing.filter(s => match(s.title + ' ' + s.artist)), drawList);
+    const bs = stale?.map(x => x.song) ?? bare ?? band.filter(s => match(s.title + ' ' + s.artist) && (view.filter ? s.status === view.filter : q || inPlay(s)))
       .sort((a, b) => (a.title || '').localeCompare(b.title || '', locale()));
     if (!q && !view.filter) h += dupeHint();
     if (bare && full()) h += bareBar(bs.length);
@@ -1209,7 +1221,8 @@ function drawList() {
 
 async function refreshList() {
   if (!app.me || !full()) { band = []; drawList(); return } // aanhang never asks for songs (the server would refuse)
-  const r = await api<Info[]>('GET', '/api/songs');
+  // The library is every song, Niet meer included (the pickers ask /api/songs, which leaves it out).
+  const r = await api<Info[]>('GET', '/api/songs?all=1');
   if (r.ok) { band = r.j; drawList(); drawHead(); void loadRowExtra() }
 }
 
@@ -2869,6 +2882,8 @@ function chordFromEvent(e: Event): { sym: string; sec: string | null } | null {
 function addItems(): CtxItem[] {
   const via = (id: string) => () => $(id).click();
   return [
+    // Kiezen (K38): propose a song to the band, the same form as from Overleg or a shared link.
+    ...(tier() === 'lid' ? [{ label: tr('songs.addPropose'), icon: 'bulb', hint: tr('songs.addProposeHint'), run: () => void proposeSong() }] : []),
     ...($('sLookup').hidden ? [] : [{ label: tr('songs.addLookup'), icon: 'search', hint: tr('songs.addLookupHint'), run: via('sLookup') }]),
     { label: tr('songs.addBlank'), icon: 'pencil', hint: tr('songs.addBlankHint'), run: via('sNew') },
     { label: tr('songs.addPaste'), icon: 'page', hint: tr('songs.addPasteHint'), run: via('sImport') },
@@ -3450,6 +3465,17 @@ export function songBusy(id?:number){
   return !!(dirty || saving || conflict || trying || viewing || (id && load<Draft|null>(LS_DRAFT()+id,null)));
 }
 export async function showSongs(id: number | null, following?:()=>boolean) {
+  const q0 = new URL(location.href);
+  // /liedjes?status=nietmeer (Overleg points here): open the list on that status filter.
+  const stq = q0.searchParams.get('status');
+  if (stq && STATUSES.some(([k]) => k === stq)) { view.filter = stq; saveView(); q0.searchParams.delete('status'); history.replaceState(null, '', q0) }
+  // A link shared from another app (manifest share_target): the Voorstellen form, filled in.
+  if (q0.searchParams.has('vtitle') || q0.searchParams.has('vtext') || q0.searchParams.has('vurl')) {
+    const pre = fromShare({ title: q0.searchParams.get('vtitle'), text: q0.searchParams.get('vtext'), url: q0.searchParams.get('vurl') });
+    for (const k of ['vtitle', 'vtext', 'vurl']) q0.searchParams.delete(k);
+    history.replaceState(null, '', q0);
+    if (app.me) setTimeout(() => void proposeSong(pre), 0);
+  }
   await refreshList();
   if (following && !following()) return;
   // ?status=klaar (Vandaag's Muziek maken): the list opens on that status's filter.
@@ -3498,7 +3524,8 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   }
 }
 
-/** For other views ("toevoegen aan liedje"): band songs list. */
+/** For other views ("toevoegen aan liedje"): band songs list, Niet meer included
+ *  (for names of songs already on a set); pickers filter with inPlay. */
 export const bandSongs = () => band;
 export async function loadBandSongs() { await refreshList(); return band }
 export type SheetBase = { id: number | null; rev: number; chords: Grip[] };
