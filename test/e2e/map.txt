@@ -109,6 +109,9 @@ test/e2e/mobile-gallery.mjs     NONE
 test/e2e/run-screenshots.sh     NONE
 test/e2e/screenshots.mjs        NONE
 test/e2e/gallery.mjs            NONE
+test/e2e/pngdiff.mjs            NONE
+test/e2e/pngdiff.test.mjs       NONE
+test/e2e/release.test.mjs       NONE
 
 # ---- the scripts and their helpers -------------------------------------------
 test/e2e/demo-band.mjs          walkthrough reach targets
