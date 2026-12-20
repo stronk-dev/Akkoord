@@ -79,6 +79,7 @@ try {
     check(await B.until(`return !!document.querySelector('#vAfspraak .plkom [data-ans=kan]')`), `gig: Kom je? for a member (${w})`);
     await B.click('#vAfspraak [data-fase=dag]');
     check(await B.until(`return document.querySelector('#vAfspraak [data-b]')?.dataset.b==='draaiboek'||getComputedStyle(document.querySelector('#vAfspraak [data-b=draaiboek]')).order==='0'`), `gig, De dag: the Draaiboek first (${w})`);
+    await B.until(`return !!document.querySelector('#vAfspraak [data-b=draaiboek] .gs-time dt')`);
     check(await onScreen(B, '#vAfspraak [data-b=draaiboek] .gs-time dt'), `gig, De dag: the first time on the first screen (${w})`);
     await shot(B, `optreden-dag-${w}`);
 
