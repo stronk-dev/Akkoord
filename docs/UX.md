@@ -5902,6 +5902,11 @@ U77's grouped song actions (§4ah). From top to bottom:
    (U93, band leader's decision 19 Dec 2026) and your key chip when you look
    in another key. Every target is 44 px and the row fits at 360; below
    420 px Meespelen shows only its icon. It stays while the sheet scrolls.
+   −½ and +½ stay directly visible in this row for every part (band leader's
+   decision, 20 Dec 2026): a singer, a horn or a bassist changes key here,
+   and a capo is no general answer (most parts have none, and a casual
+   guitarist's capo only changes the shapes), so the key is never folded
+   behind a key chip or a capo control.
 3. The sheet.
 
 ⋯ holds, grouped by the loop from where the song is: Spelen (Op het podium,
