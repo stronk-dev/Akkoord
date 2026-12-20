@@ -1286,7 +1286,7 @@ web/src/app/destinations.ts              afspraak
 web/src/app/threads.ts                   afspraak
 internal/server/server.go                afspraak
 # The line-up per date (K47 step 2): band_lineup and event_lineup, Compleet and the role slots read it.
-internal/db/migrations/0135_event_lineup.sql bezetting availability invaller moments afspraak
+internal/db/migrations/0136_event_lineup.sql bezetting availability invaller moments afspraak
 internal/store/eventlineup.go            bezetting availability invaller moments afspraak band
 internal/store/eventlineup_test.go       NONE
 internal/server/eventlineup_test.go      NONE
@@ -1297,8 +1297,8 @@ web/src/app/lineupedit.ts                bezetting
 test/e2e/bezetting.mjs                   SELF
 web/src/app/bandoverzicht.ts             bezetting
 # An invaller for one date and Ik neem over (K47 step 3): the invite names the date and part.
-internal/db/migrations/0136_invite_date.sql invaldatum invallerend
-internal/db/migrations/0137_card_changed.sql bemiddeling
+internal/db/migrations/0137_invite_date.sql invaldatum invallerend
+internal/db/migrations/0138_card_changed.sql bemiddeling
 test/e2e/invaldatum.mjs                  SELF
 web/src/app/trialinvite.ts               invaldatum invaller prikbord
 internal/store/songroles.go              invaldatum
