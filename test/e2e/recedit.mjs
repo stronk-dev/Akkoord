@@ -320,6 +320,12 @@ try {
   await A.click('#rReview [data-pick=publish]');
   const jam = await B.until(`const rs=await (await fetch('/api/recordings')).json();return rs.find(r=>r.take&&r.chapters[0]?.title==='Jam in E')?.id`,60000);
   if (!jam) throw Error('unlinked piece missing after publication: '+JSON.stringify(await A.ev(`return ${R}.chapters.map(c=>[c.title,c.song,c.omit])`)));
+  // Wait for both publication jobs and the linked take's peaks before leaving the editor.
+  const linked=await B.until(`const rs=await (await fetch('/api/recordings')).json();
+    const t=rs.find(r=>r.take&&r.chapters[0]?.song===${song.id});
+    if(!t)return false;const r=await(await fetch('/api/recordings/'+t.id)).json();
+    return (r.peak_rate||r.peaks?.length)&&r.id`,30000);
+  if(!linked)throw Error('Missing published song or peaks: '+JSON.stringify(await B.ev(`return (await(await fetch('/api/recordings')).json()).map(r=>[r.id,r.peak_rate,r.chapters[0]?.song,r.jobs?.map(j=>[j.kind,j.state])])`)));
   const row=`#rList .rs-loose [data-loose="${jam}"]`;
   const named = (p,name) => p.until(`return document.querySelector('${row} .rs-ln')?.textContent==='${name}'`);
   await A.go('/opnames'); await B.go('/opnames');
@@ -337,7 +343,7 @@ try {
   for (const [width,height] of [[390,844],[1440,900]]) {
     await B.size(width,height);
     await B.go(`/opnames/liedje/${song.id}`);
-    if (!await B.until("return document.querySelector('.sr-t .sr-wave svg rect')",15000)) throw Error('Take waveform missing: '+await B.ev("return document.querySelector('#rSongPane')?.innerText.slice(0,320)"));
+    if (!await B.until("return !!document.querySelector('.sr-t .sr-wave svg rect')",15000)) throw Error('Take waveform missing: '+await B.ev("return JSON.stringify(document.querySelector('#rSongPane')?.innerText.slice(0,320))"));
     await B.click('.sr-t [data-rp]');
     for (const theme of ['light','dark']) {
       await B.ev(`document.documentElement.dataset.theme='${theme}';document.querySelector('.sr-wave').scrollIntoView({block:'center',behavior:'instant'})`);
