@@ -312,14 +312,24 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 
 | Step | What happens | Where |
 |---|---|---|
-| 1. Eerste keer | Choose roles, save the recovery code, a second way in, install. | Vandaag → *Te doen* (*Voor jou*) |
+| 1. Eerste keer | Tour the workspace, choose roles, save the recovery code, add another way in and install. | Vandaag → *Begin hier* and *Voor jou*. Replay the tour in Ik. |
 | 2. Binnenkomen | Passkey, password, device code, recovery by code or e-mail; *Ik had al een account* folds a fresh account into the earlier one; the last resort is the admin's return code. A second way in is asked right after joining and the evening before the first gig. | Ik → Instellingen → *Account*, *Apparaten*; the sheet *Kom je er ook in als je telefoon kwijt is?* |
 | 3. Instellen | Display, listening, players, Spotify link, offline songs. | Ik → Instellingen → *Weergave*, *Luisteren*, *Dit apparaat* |
 | 4. Wat bereikt me | Per kind: bell, push on this device, e-mail. | Ik → Instellingen → *Meldingen* |
 | 5. Mijn gegevens | Privacy choices, download, delete the account. | Ik → Instellingen → *Privacy*, *Je gegevens*, *Ingrijpend* |
 | 6. Hulp | What is new, a problem for the admin, the house rules. | Avatar menu → *Wat is nieuw*, *Probleem melden*; Over Akkoord |
 
-**Measured by.** `new-first`, `new-roles`, `new-recovery`, `new-next`,
+**Optional first visit.** A new member or the founder of a new band can
+start *Rondleiding* from the heading of *Begin hier*. The tour uses the
+active band's actual controls. It points at search in Liedjes, Meespelen
+on a visible song, the new-set button and today's date in the calendar.
+An empty library starts at Liedje toevoegen and skips the playback step.
+Nothing plays, no song or set is created and there is no permission prompt.
+Each step offers *Overslaan*. Finishing or skipping returns to the original
+page, retires the offer on this device for that band member and keeps
+*Rondleiding starten* available in Ik.
+
+**Measured by.** `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
 `new-invite-learn`, `new-invite-set`, `vis-login`, `vis-getin`, `lid-me`, `lid-bar-swap`, `lid-recovery`,
 `lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,

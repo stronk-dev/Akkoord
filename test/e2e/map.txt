@@ -693,6 +693,11 @@ test/e2e/notify.mjs             SELF
 test/e2e/presence.mjs           presence
 
 # Cross-feature handoffs
+test/e2e/tour.mjs SELF
+web/src/app/tour.ts             tour reach
+web/src/app/today.ts            tour
+web/src/app/tiles.ts            tour
+web/src/app/ik.ts               tour
 test/e2e/journeys.mjs SELF
 web/src/app/today.ts journeys
 web/src/app/prepare.ts journeys practice

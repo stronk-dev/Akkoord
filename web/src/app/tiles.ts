@@ -99,7 +99,7 @@ export function row(r: Row): string {
   return `<a class="jdrow trow" href="${esc(r.href ?? '#')}"${attrs(r.data)}>${text}${icon('right')}</a>`;
 }
 /** A titled card of rows: groups each with an optional subheading, and Alles tonen past max. */
-export function list(id: string, title: string, groups: { name?: string; rows: string[] }[], max = 8, attrs = '', cls = ''): string {
+export function list(id: string, title: string, groups: { name?: string; rows: string[] }[], max = 8, attrs = '', cls = '', action = ''): string {
   const all = groups.filter(g => g.rows.length);
   if (!all.length) return '';
   let left = max, hidden = 0;
@@ -108,7 +108,7 @@ export function list(id: string, title: string, groups: { name?: string; rows: s
     return `${g.name ? `<h4 class="tgroup">${esc(g.name)}</h4>` : ''}${shown.join('')}`;
   }).join('');
   const total = all.reduce((n, g) => n + g.rows.length, 0);
-  return `<section class="jcard tlist${cls ? ' ' + cls : ''}" id="${esc(id)}"${attrs ? ' ' + attrs : ''}><div class="jhead"><h3>${esc(title)}${total ? ` <span class="small">· ${total}</span>` : ''}</h3></div>${html}
+  return `<section class="jcard tlist${cls ? ' ' + cls : ''}" id="${esc(id)}"${attrs ? ' ' + attrs : ''}><div class="jhead"><h3>${esc(title)}${total ? ` <span class="small">· ${total}</span>` : ''}</h3>${action}</div>${html}
     ${hidden ? `<button type="button" class="sm tall" data-all>Alles tonen</button>` : ''}</section>`;
 }
 /** Quiet links at the foot of a page. */

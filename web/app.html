@@ -1129,6 +1129,20 @@ a.btn.sm{min-height:32px;padding:0 9px;font-size:13px}a.btn:hover{border-color:v
 a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
 #vGone{overflow:auto}#goneBox h2{display:flex;gap:8px;align-items:center;margin:0}#goneBox code{overflow-wrap:anywhere}
 .ikpane h2{margin-bottom:2px}
+#jdBegin [data-tour-start]{min-height:44px;margin-block:-5px;color:var(--accent-text)}
+#ikTour{min-height:44px}
+#ikFoot:has(#ikTour:not([hidden])){align-items:center}
+#appTour{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;padding:0;border:0;margin:0;background:transparent;box-shadow:none}
+#appTour::backdrop{background:transparent}
+#appTour .tourTarget{position:absolute;border:2px solid #fff;outline:3px solid var(--acc);border-radius:11px;box-shadow:0 0 0 200vmax rgb(0 0 0 / .55)}
+#appTour:has(.tourTarget[hidden]){background:rgb(0 0 0 / .55)}
+#appTour section{position:absolute;top:12px;left:12px;box-sizing:border-box;width:min(364px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:12px 16px 16px;box-shadow:0 10px 38px #0004}
+#appTour h2{margin:6px 0 4px;font-size:21px}
+#appTour p{margin:0 0 16px;line-height:1.45}
+#appTour .tourRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#appTour button{min-height:44px}
+#appTour #tourCount{color:var(--accent-text);font-size:14px}
+#appTour [data-skip]{border:0;background:transparent;text-decoration:underline}
 .ikfoot{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;padding:6px 0 4px}
 .ikfoot a{color:var(--mut);text-decoration:none}.ikfoot a:hover{color:var(--ink);text-decoration:underline}
 .ikSync{display:flex;gap:6px;align-items:center}.ikSync .ic{width:16px;height:16px;flex:none}
@@ -2074,7 +2088,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
         <button id="sInstallHide" aria-label="Installatietip verbergen" data-i18n-label="songs.installHide"><span data-ic="x"></span></button>
       </div>
       <div class="song-create">
-      <button class="pri" id="sAdd" aria-haspopup="menu" aria-expanded="false" aria-label="Liedje toevoegen" data-tip="Opzoeken, leeg liedblad, plakken of bestand, of een hele map" data-i18n="songs.add" data-i18n-tip="songs.addTip" data-i18n-label="songs.addLabel"><span data-ic="plus"></span> Liedje</button>
+      <button class="pri" id="sAdd" data-tour="add" aria-haspopup="menu" aria-expanded="false" aria-label="Liedje toevoegen" data-tip="Opzoeken, leeg liedblad, plakken of bestand, of een hele map" data-i18n="songs.add" data-i18n-tip="songs.addTip" data-i18n-label="songs.addLabel"><span data-ic="plus"></span> Liedje</button>
       <!-- The four ways in, picked from the + Liedje menu (songs.ts). Kept as buttons: their hidden state says what is available, and drops and tests use them. -->
       <span hidden>
       <button class="pri" id="sLookup" hidden data-tip="Begin met artiest en titel. Bekijk het voorbeeld voordat je iets bewaart." data-i18n="songs.lookup" data-i18n-tip="songs.lookupTip"><span data-ic="search"></span> Liedje zoeken</button>
@@ -2083,7 +2097,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
       <button id="sBulk" hidden data-tip="Een map of zip met ChordPro, OnSong, tekst en PDF’s in één keer naar de band" data-i18n="songs.bulk" data-i18n-tip="songs.bulkTip"><span data-ic="upload"></span> Verhuizen naar Akkoord</button>
       </span>
       </div>
-      <input id="sFind" placeholder="Zoek in je lijst…" aria-label="Zoek liedje" autocomplete="off" data-i18n-label="songs.find" data-i18n-ph="songs.findPh">
+      <input id="sFind" data-tour="songs" placeholder="Zoek in je lijst…" aria-label="Zoek liedje" autocomplete="off" data-i18n-label="songs.find" data-i18n-ph="songs.findPh">
       <div class="row" id="sFilter"></div>
       <div id="sList"></div>
       <p class="small" id="sAnon" hidden data-i18n="songs.anon">Je bent niet aangemeld bij een band. Liedjes blijven op dit apparaat.</p>
@@ -2186,7 +2200,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
 
   <div class="view" id="vSets">
     <aside class="slist" aria-label="Setlijsten">
-      <button class="pri" id="lNew">Nieuwe setlijst</button>
+      <button class="pri" id="lNew" data-tour="sets" data-i18n="tour.newSet">Nieuwe setlijst</button>
       <div id="lList"></div>
     </aside>
     <section class="setl" aria-label="Setlijst"><button id="lBack" class="sm" aria-label="Terug naar de lijst"><span data-ic="back"></span></button><div id="lMain"></div><p id="lLive" class="vh" aria-live="polite"></p></section>
@@ -2255,7 +2269,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
     <section id="ikAgenda" class="ikpane" hidden></section>
     <section id="ikCard" class="ikpane" hidden></section>
     <section id="ikWbw" class="ikpane" hidden></section>
-    <footer class="ikfoot small" id="ikFoot"><a href="/over">Over Akkoord</a><a href="/afspraken">Onze afspraken</a><a href="/nieuw">Wat is nieuw</a></footer>
+    <footer class="ikfoot small" id="ikFoot"><button type="button" class="sm" data-tour-start id="ikTour" data-i18n="tour.replay" hidden>Rondleiding starten</button><a href="/over">Over Akkoord</a><a href="/afspraken">Onze afspraken</a><a href="/nieuw">Wat is nieuw</a></footer>
   </div></div>
 </main>
 

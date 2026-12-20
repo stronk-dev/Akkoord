@@ -31,6 +31,7 @@ import { aliases, practiceKey, specific, takeLine, isTakePick, takeFor, sameTake
 import { songTracks, type TrackSource } from './trackplay.ts';
 import { loopJump, type Loop } from '../music/stems.ts';
 import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
+import { t as tr } from './i18n.ts';
 import { PARTS, PRESETS, type PartPreset } from '../music/parts.ts';
 import { onLive, onLiveOpen, setDoing } from './live.ts';
 import { editTiming, dismissTiming } from './performance.ts';
@@ -1256,7 +1257,7 @@ export const karaokeLink = (title: string, artist: string) => app.me && full() &
   : '';
 
 /** The "Meespelen" button next to the song's links. */
-export const playButton = () => `<button class="sm lnk" data-play aria-label="Meespelen" data-tip="Meespelen met een opname of de metronoom; de secties lichten mee op">${icon('metro')}<span class="lbl"> Meespelen</span></button>`;
+export const playButton = () => `<button class="sm lnk" data-play data-tour="along" aria-label="${esc(tr('tour.along'))}" data-tip="${esc(tr('tour.alongTip'))}">${icon('metro')}<span class="lbl"> ${esc(tr('tour.along'))}</span></button>`;
 
 export function initFollow(h: FollowHooks) {
   alongRepeat({ repeat: () => repeatSection(), slower });
