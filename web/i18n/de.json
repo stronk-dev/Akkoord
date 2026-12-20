@@ -135,6 +135,7 @@
   "invite.waitDevice": "Bestätige auf deinem angemeldeten Gerät unter Konto (dein Bild oben rechts).",
   "invite.waitMember": "Bitte ein Bandmitglied, diese Nummer unter Band → Mitglieder zu bestätigen.",
   "invite.waiting": "Lass diese Seite offen, bis es bestätigt ist. Gültig bis {time}.",
+  "invite.pendingAt": "Deine Anfrage bei {band} wartet.",
   "invite.denied": "Die Anfrage wurde abgelehnt, zurückgezogen oder ist abgelaufen.",
   "invite.bad": "Der Link ist abgelaufen, zurückgezogen oder ungültig.",
 
@@ -318,6 +319,7 @@
   "ov.storagePrivate": "{size} privat",
   "ov.own": "Aufnahmen ohne Band",
   "ov.ownWhat": "nur deine, ohne Band",
+  "ov.ownEmpty": "Noch leer",
   "ov.cardOn": "Sichtbar",
   "ov.cardOff": "Aus",
   "ov.cardInvaller": "auf der Aushilfsliste",

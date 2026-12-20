@@ -112,7 +112,7 @@ function ikList(o?: Overzicht): string {
     { tab: 'wiebetaaldwat', href: '/ik/wiebetaaldwat', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
     { tab: 'muzikantkaart', href: '/ik/muzikantkaart', icon: 'note', name: t('ik.tabCard'), sum: s?.muzikantkaart ?? '' },
   ];
-  // Opnames zonder band only when there is something (the server sends `own` then), in no band too.
+  // Opnames zonder band when there is something, and always without a band you play in (the server sends `own` then).
   if (o?.own) rows.push({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' });
   rows.push({ tab: 'instellingen', href: o?.account.missing ? accountHref(o.account) : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' });
   return secListHtml('ikSecs', t('ik.secsLabel'), rows);

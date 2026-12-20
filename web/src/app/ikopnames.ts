@@ -7,10 +7,14 @@
 import { api, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { bytes } from './units.ts';
+import { uploadOwn } from './muzikant.ts';
 
 interface OwnRec { id: number; name: string; day: string; kind: string; size: number; duration: number; audio: string; type: string }
 interface OwnItem { id: number; kind: string; name: string; day: string; thumb?: string; display?: string; poster?: string; file: string; play?: string }
 interface Own { recordings: OwnRec[]; media: OwnItem[]; card: number }
+// The account's own recordings (cardrec.go, /api/me/opnames): added here, also in no band.
+interface CardRec { id: number; name: string; state: string; duration: number; audio: string; working?: boolean }
+interface CardRecs { recordings: CardRec[]; used: number; quota: number }
 
 const dayFmt = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 const day = (d: string) => d ? dayFmt.format(new Date(d + 'T12:00')) : '';
@@ -34,6 +38,8 @@ const CSS = `
 #ikOpnames .oitem img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--line)}
 #ikOpnames .oitem .ophold{display:grid;place-items:center;aspect-ratio:1;border-radius:8px;background:var(--line)}
 #ikOpnames .oitem small{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ikOpnames #ownCard{display:grid;gap:10px}#ikOpnames #ownCard h3{margin:0}
+#ikOpnames #ownAdd{position:relative;overflow:hidden}#ikOpnames #ownAdd input{position:absolute;inset:0;opacity:0;cursor:pointer}
 `;
 let styled = false;
 let turn = 0;
@@ -43,7 +49,7 @@ export async function showOwnRecordings(root: HTMLElement) {
   if (!styled) { styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
   const mine = ++turn;
   if (!root.firstChild) root.innerHTML = `<h2>Opnames zonder band</h2><p class="onote" role="status">Laden…</p>`;
-  const r = await api<Own>('GET', '/api/me/recordings', undefined, true);
+  const [r, c] = await Promise.all([api<Own>('GET', '/api/me/recordings', undefined, true), api<CardRecs>('GET', '/api/me/opnames', undefined, true)]);
   if (mine !== turn || root.hidden) return;
   if (!r.ok) { root.innerHTML = `<h2>Opnames zonder band</h2><p class="onote">Dit lukt nu niet. Probeer het zo opnieuw.</p>`; return }
   const o = r.j;
@@ -60,13 +66,32 @@ export async function showOwnRecordings(root: HTMLElement) {
       <small>${esc(day(x.day))}</small>
       <div class="oacts"><a class="btn sm" href="${esc(x.file)}&dl=1">${icon('download')}<span class="vh">Downloaden</span></a>
         <button type="button" class="sm" data-drop-item="${x.id}" aria-label="Verwijderen">${icon('x')}</button></div></li>`).join('');
-  const none = !o.recordings.length && !o.media.length;
+  const own = c.ok ? c.j.recordings : [];
+  const none = !o.recordings.length && !o.media.length && !own.length;
+  // Eigen opnames: the way to add one, in no band too (U36, J36).
+  const cardSec = c.ok ? `<section id="ownCard"><h3>Eigen opnames</h3>
+      <p class="onote">Een solo- of oefenopname van jezelf, van geen band. Alleen jij hoort hem, tot je hem op je Muzikantkaart kiest bij Zo klinkt het.</p>
+      ${own.length ? `<ul class="orecs" id="ownCardRecs">${own.map(x => `<li class="orec" data-card-rec="${x.id}"><header><b>${esc(x.name || 'Opname')}</b> <small>${esc([clock(x.duration), x.state !== 'ready' ? 'niet afgemaakt' : x.working ? 'wordt klaargemaakt…' : ''].filter(Boolean).join(' · '))}</small></header>
+        ${x.state === 'ready' ? `<audio controls preload="none" src="${esc(x.audio)}"></audio>` : ''}</li>`).join('')}</ul>` : ''}
+      <div class="oacts"><label class="btn sm pri" id="ownAdd">${icon('upload')} Opname toevoegen<input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" id="ownFile" aria-label="Opname toevoegen"></label>
+        <span class="small" id="ownUse" role="status"></span></div></section>` : '';
   root.innerHTML = `<h2>Opnames zonder band</h2>
     <p class="onote">Alleen van jou: geen band ziet ze, ook niet als je er later weer bij komt. Hier staan opnames en foto's die bij geen band (meer) horen, zoals een eigen ronde die je nooit met de band deelde.</p>
     ${none ? `<p class="onote" id="ownNone">Nog niets zonder band.</p>` : ''}
+    ${cardSec}
     ${recs ? `<ul class="orecs" id="ownRecs">${recs}</ul>` : ''}
     ${items ? `<h3>Foto's en video's</h3><ul class="ogrid" id="ownMedia">${items}</ul>` : ''}
     ${o.card ? `<p class="onote">Je ${o.card === 1 ? 'eigen opname' : o.card + ' eigen opnames'} voor je Muzikantkaart ${o.card === 1 ? 'staat' : 'staan'} bij je kaart. <a href="/ik/muzikantkaart">Naar je Muzikantkaart ›</a></p>` : ''}`;
+  const file = root.querySelector<HTMLInputElement>('#ownFile');
+  if (file) file.onchange = async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    root.querySelector('#ownAdd')?.setAttribute('aria-disabled', 'true');
+    const ok = await uploadOwn(f, t => { const u = root.querySelector('#ownUse'); if (u) u.textContent = t });
+    if (ok) toast('Toegevoegd. Alleen jij hoort hem.', 4000, 'nod');
+    void showOwnRecordings(root);
+  };
+  if (own.some(x => x.working)) setTimeout(() => { if (!root.hidden) void showOwnRecordings(root) }, 2500);
   root.querySelectorAll<HTMLButtonElement>('[data-rename]').forEach(b => b.onclick = async () => {
     const x = o.recordings.find(y => y.id === +b.dataset.rename!);
     const name = prompt('Nieuwe naam', x?.name ?? '')?.trim();

@@ -28,7 +28,21 @@ step lives (screen names as in the Dutch UI), the journeys in
 [PERSONAS.md](PERSONAS.md) §4 it carries (by flow name and step), and its
 rules: what belongs there and what does not. *Designed* means written down,
 not on master. Every journey in `reach-journeys.mjs` is listed under at
-least one domain; `go test ./docs/` fails when one is missing. One §4 flow
+least one domain; `go test ./docs/` fails when one is missing.
+
+**What a journey measures (K20, K22).** A journey's goal is the element
+that answers the persona's question or completes the action: the names
+under *Nog geen antwoord*, a gear item, the row in *Wacht op jullie*, the
+link button. Never a heading, a tab or a section that is on screen whatever
+the answer. Each journey also names its **moment**, from its persona and
+trigger: *hands-free* (while playing or singing), *one-hand* (standing,
+holding an instrument), *glance* (on stage or on the bus) or *desk* (at home
+with both hands). A hands-free journey that needs a single tap or key press
+in that moment fails, whatever its tap budget, so "one press per section"
+is a failure while the leader plays. A persona of [PERSONAS.md](PERSONAS.md)
+§2 or a step below with no path on master has a journey marked `none` with
+its reason; reach lists it as NONE on every run, so a gap stays visible
+until a feature turns it into a measured journey. One §4 flow
 has no domain: the *Outside contributor* works in the repository
 (CONTRIBUTING.md), not in the app.
 
@@ -53,11 +67,13 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`. Oefenen: `lid-practise`, `lid-playalong`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
-`inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
+`inv-reference`, `inv-tick`, `les-songs`, `les-chords`, `les-when` (the
+pupil practises from the Lesbrief), `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
-`lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
-`les-when`. Terugluisteren: `lid-session`, `lid-take`,
+`lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`).
+While playing (hands-free): `lid-stage-turn`, `leider-lead-section` (`none`),
+and at a glance `leider-who-sees` (`none`). Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
 `lid-lately`, `lid-upload`, `lid-record`, `lid-record-vandaag`.
 
@@ -108,7 +124,11 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `leider-findsub`, `leider-podiumplan`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`,
 `inv-fee`, `lid-wbw-add`, `lid-balance`, `lid-stats`, `lid-kroniek`,
 `leider-name`, `leider-plan`, `leider-export`, `lid-leave`, `inv-leave`,
-`leider-rest`, `leider-ready`.
+`leider-rest`, `leider-ready`, `wacht-status` (2.5). Without a path yet
+(`none`): `wacht-remind` and `leider-remind-waiting` (step 2),
+`geluid-first`, `geluid-often` (2.11), `inv-one-gig` and `lid-gig-gear`
+(step 5), `leider-handover`, `leider-end`, `leider-wake`,
+`nabestaand-first` (2.25; step 9).
 
 **Flows.** *Band founder* 1–4, *Lid* 1, 2 (planner, pot), 4–5, *Invaller*
 1, 3–4, *Waiting member*, *Ex-member* 1 and 3, *Crew helper*, *Sound
@@ -141,7 +161,10 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
 `lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`,
-`mod-slow`, `mod-rust`.
+`mod-slow`, `mod-rust`. Without a path yet (`none`): `lid-ask-bandmate`,
+`lid-announce`, `lid-mute-channel`, `inv-dm-notice`, `lid-prikbord-replies`
+(steps 1, 3, 4), `lid-space`, `buur-first`, `buur-often` (2.16; step 5),
+`lid-report-message` (step 6).
 
 **Flows.** *Lid* 2–3 (Overleg, proposals, Bandafspraken, Melden),
 *Aanhang* 2 (the Aanhang channel), *Other bands* 1–2 (spaces, pleinen),
@@ -173,7 +196,7 @@ visitor and audience (2.18).
 `leider-release`, `leider-releases`, `lid-cijfers`, `leider-post`, `aan-next`,
 `aan-listen`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
 `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`,
-`lid-prikbord`.
+`lid-prikbord`, `oud-often` (2.8, `none`).
 
 **Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,
 *Fan follows and gets told*, *Outsider reports a public release for
@@ -207,7 +230,8 @@ ex-member (2.8), invaller looking for work (2.3).
 `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `lid-musician`,
 `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
-`two-roles`, `lid-agenda`, `lid-ics`.
+`two-roles`, `lid-agenda`, `lid-ics`, `oud-first` (2.8, `none`). `two-answer`
+is `none` until one answer list spans the bands.
 
 **Flows.** *Musician without a band*, *Musician without a band publishes
 publicly*, *Multi-band musician* 1–2, *Ex-member* 2, *Invaller* 1 (found
@@ -234,7 +258,8 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 
 **Measured by.** `org-request`, `org-status`, `org-delete`, `med-queue`,
 `med-request`, `med-needs`, `leider-boekbaar`, `leider-avond-verlopen`,
-`adm-mediator`.
+`adm-mediator`. Without a path yet (`none`): `leider-avond-confirm` (step 3),
+`ruimte-first`, `ruimte-often` (2.15; step 4), `zaal-first` (2.14; step 5).
 
 **Flows.** *Organiser*, *Mediator*, *Venue staff*, *Shared-room bands*.
 
@@ -260,7 +285,9 @@ plein moderator for escalation (2.17), providers (2.22).
 
 **Measured by.** `adm-attention`, `adm-requests`, `adm-plan`, `adm-health`,
 `adm-backup`, `adm-machines`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
-`adm-mediator`, `lid-report`.
+`adm-mediator`. Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
+(step 6), `machine-first` (2.20), `nabestaand-often` (2.25), `minder-report`
+(2.9).
 
 **Flows.** *Operator*, *Machine operator*, *After a death* 2 (a lid
 invite from the operator), *A reply is reported* 4–5, *Outsider reports a
@@ -291,7 +318,9 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 `new-invite-learn`, `new-invite-set`, `vis-login`, `lid-me`, `lid-recovery`,
 `lid-passkey`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-offline`,
 `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
-`lid-mail`, `lid-export`, `lid-delete`, `lid-news`.
+`lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
+Without a path yet (`none`): `laag-first` (2.23), `taal-first`, `taal-often`
+(2.24).
 
 **Flows.** Every flow's exit by account deletion (*Lid* 5, *Multi-band
 musician* 3, *Ex-member* 4), *Minor* (16 or older at sign-up), *Fan
@@ -1571,11 +1600,14 @@ stay with the band.
 1. She opens **Ik** (rail at 1440; the avatar menu's name row at 390): Overzicht
    shows the tile **Opnames zonder band** with the size and "alleen van jou, van
    geen band"; on a phone it is a row of Ik's section list (§4ad, U92) with the
-   same line, and the tile steps aside. Both show only when there is something.
+   same line, and the tile steps aside. Both show when there is something, and
+   always for someone in no band they play in ("Nog leeg" when empty, J36).
 2. One tap opens `/ik/opnames`: per recording its name, day, length and size, a
    player, **Naam**, **Downloaden** and **Verwijderen**; photos and videos as a
    grid, each with Downloaden and Verwijderen. A line links to the own recordings
-   on the Muzikantkaart when there are any. Empty, the page says so.
+   on the Muzikantkaart when there are any. Empty, the page says so. **Eigen
+   opnames** lists the person's own recordings (the account's, `/api/me/opnames`,
+   also in no band) with **Opname toevoegen**, the way to add one (J36).
 
 Taps from the start: 2 at 1440 (Ik, tile), 3 at 390 (avatar, Ik, list row), the player's play button being the act. Within the *rare* budget
 (6). Natural trigger: none yet; step 6 will tell the person on the Overdracht
