@@ -17,10 +17,11 @@ import { afspraakPath } from './afspraakpure.ts';
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
 import { detailsForm, detailsOf, timesLine, openDaySheet, type Details } from './draaiboek.ts';
-import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, type CtxItem } from './core.ts';
+import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, type CtxItem, may } from './core.ts';
 import { phoneWidth } from './objectpage.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
+import { t } from './i18n.ts';
 import { onLive } from './live.ts';
 import { askBadge, agendaTabs, openAsks } from './tiers.ts';
 import { askLine, nextAsk } from './askline.ts';
@@ -37,13 +38,15 @@ import {
   nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
 } from './quorum.ts';
 import { finePointer } from './touch.ts';
-import { lineupCoverage, lineupLine, PLAYED, type Slot, type SlotState } from './lineuppure.ts';
+import { lineupCoverage, lineupLine, meets, PLAYED, type Slot, type SlotState } from './lineuppure.ts';
+import { offerTrial } from './trialinvite.ts';
 import { editLineup } from './lineupedit.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
 interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
 /** Another band of the member's that has them booked (only band and state cross). */
-interface Busy { band: number; name: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
+// No band and no name: only "bezet" (the musician did not let this band see where, store withAuto).
+interface Busy { band?: number; name?: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
 interface Avail { member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
 interface Change { member: number; name: string; day: string; part: Part; what: string; event_kind?: Ev['kind']; at: number }
 type PMember = QMember & { avatar?: number; all_roles?: string[]; tier?: string };
@@ -98,8 +101,16 @@ const MOVES: Record<EvState, [EvState, string, string][]> = {
   bevestigd: [['optie', 'Terug naar optie', 'Toch nog niet zeker'], ['geschrapt', 'Schrappen', 'Gaat niet door (blijft zichtbaar)']],
   geschrapt: [['voorstel', 'Terughalen', 'Weer als voorstel']],
 };
-const busyHtml = (bs: Busy[]) => 'Bezet bij ' + bs.map(b => `<a href="/scene/bands/${b.band}" data-tip="Profiel van ${esc(b.name)}: daar vraag je ook een kanaal aan">${esc(b.name)}</a>${badgePills(b.badges)}${b.state === 'optie' ? ' (optie)' : ''}`).join(' en ');
-const busyText = (bs: Busy[]) => 'bezet bij ' + bs.map(b => b.name + (b.state === 'optie' ? ' (optie)' : '')).join(' en ');
+// Another band sees only "Bezet" unless the musician lets it see the band's
+// name (Ik → Instellingen → Privacy, per band; band leader, 20 Dec 2026).
+const named = (bs: Busy[]) => bs.filter(b => b.band && b.name), unnamed = (bs: Busy[]) => bs.find(b => !b.band || !b.name);
+const busyHtml = (bs: Busy[]) => {
+  const n = named(bs), u = unnamed(bs);
+  const anon = (word: string) => `<span data-busy-anon data-tip="In een andere band; waar laat Akkoord niet zien">${word}${u?.state === 'optie' ? ' (optie)' : ''}</span>`;
+  if (!n.length) return anon('Bezet');
+  return 'Bezet bij ' + n.map(b => `<a href="/scene/bands/${b.band}" data-tip="Profiel van ${esc(b.name)}: daar vraag je ook een kanaal aan">${esc(b.name)}</a>${badgePills(b.badges)}${b.state === 'optie' ? ' (optie)' : ''}`).join(' en ') + (u ? ' en ' + anon('elders') : '');
+};
+const busyText = (bs: Busy[]) => { const n = named(bs), u = unnamed(bs); return (n.length ? 'bezet bij ' + n.map(b => b.name + (b.state === 'optie' ? ' (optie)' : '')).join(' en ') + (u ? ' en elders' : '') : 'bezet' + (u?.state === 'optie' ? ' (optie)' : '')) };
 const key = (m: number, day: string, part: Part) => `${m} ${day} ${part}`;
 const me = () => app.me?.id ?? 0;
 const myRoles = () => plan.members.find(m => m.id === me())?.roles ?? [];
@@ -176,6 +187,7 @@ const CSS = `
 .plsnone{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px dashed var(--line);color:var(--mut)}.plsnone .ic{width:14px;height:14px}
 .plsa{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600}.plsa .ic{width:13px;height:13px}
 .plslot button{justify-self:start;margin-top:2px}
+.plsacts{display:flex;flex-wrap:wrap;gap:4px}.plsacts button{margin-top:0}
 .plslotsf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 0}.plown{color:var(--mut)}
 .plbandline .plline{flex:1;min-width:0}
 #inspB .plextra{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:6px}
@@ -291,16 +303,16 @@ function drawHead() {
       </div>
       <div class="row plbandline"><span class="small plk" data-tip="Per partij wie die normaal speelt. Elke repetitie en elk optreden volgt deze bezetting, tenzij je die datum zelf aanpast. Compleet: elke partij heeft iemand die kan.">Vaste bezetting</span>
         <span class="small plline">${esc(lineupLine(line, plan.members)) || 'nog geen partijen'}${plan.lineup_set ? '' : ' <i>(vanzelf: elk lid op zijn vaste rol)</i>'}</span>
-        ${tier() === 'lid' ? `<button class="sm" data-a="bandlineup" data-tip="Partijen en wie ze normaal speelt; ook bij Band → Leden">${icon('pencil')} Aanpassen</button>` : ''}
+        ${may('beheer') ? `<button class="sm" data-a="bandlineup" data-tip="Partijen en wie ze normaal speelt; ook bij Band → Leden">${icon('pencil')} Aanpassen</button>` : ''}
       </div>
       <div class="row plconf"><span class="small plk" data-tip="Klopt alles wat je hebt ingevuld nog, ook van lang geleden? Bevestig het in één keer, dan telt het weer volledig mee.">Mijn rooster</span>
-        <button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="Al je antwoorden vanaf vandaag in één keer bevestigen, ook die van lang geleden (de band ziet dat niet als wijziging)">${icon('check')} Mijn rooster bevestigen</button>
+        <button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(t('agenda.stillAllTip'))}">${icon('check')} ${esc(t('agenda.stillAll'))}</button>
         <span class="small" id="plConfAt">${plan.my_confirmed ? `laatst bevestigd ${esc(ago(nowMs() - plan.my_confirmed * 1000))}` : 'nog nooit in één keer bevestigd'}</span>
       </div>
     </div></details>${notesHtml()}`;
   // The band's own calendar link is a lid's (lidOnly); the tier can change while the page lives.
-  document.querySelector<HTMLElement>('#plLegend [data-a=feed]')?.toggleAttribute('hidden', tier() !== 'lid');
-  document.title = `Planner · Akkoord`;
+  document.querySelector<HTMLElement>('#plLegend [data-a=feed]')?.toggleAttribute('hidden', !may('beheer'));
+  document.title = `${t('rail.planner')} · Akkoord`;
 }
 /** The days in view, from today, where a rehearsal or gig (not geschrapt)
  *  asks for an answer and I have none yet, with the parts that ask. */
@@ -466,7 +478,7 @@ function autoNote(id: number, day: string, part: Part) {
   const a = autos.get(key(id, day, part));
   if (!a?.busy?.length) return '';
   return a.auto
-    ? ` <span class="plauto" data-tip="Automatisch ingevuld uit een andere band van ${id === me() ? 'jou' : 'dit bandlid'}. Alleen de bandnaam en of het een optie is, verder niets."><span class="plsrc">${icon('auto')} automatisch</span> ${busyHtml(a.busy)}</span>`
+    ? ` <span class="plauto" data-tip="Automatisch ingevuld uit een andere band van ${id === me() ? 'jou' : 'dit bandlid'}. Alleen dat het bezet is en of het een optie is; de bandnaam alleen als ${id === me() ? 'je' : 'diegene'} dat zelf aanzette."><span class="plsrc">${icon('auto')} automatisch</span> ${busyHtml(a.busy)}</span>`
     : ` <span class="plauto ov" data-tip="Zelf ingevuld, na de boeking in de andere band"><span class="plsrc">${icon('pencil')} zelf</span> ondanks ${busyHtml(a.busy).replace('Bezet', 'bezet')}</span>`;
 }
 function names(ms: QMember[], day: string, part: Part) {
@@ -513,18 +525,38 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
       <span class="plsr">${x.role ? roleIcon(x.role) : ''}${esc(role)}</span>
       <span class="plsw">${who && x.state !== 'invaller' ? avatar(who, 26) : `<span class="plsnone" aria-hidden="true">${icon('people')}</span>`}<span class="plsn">${name}</span></span>
       <span class="plsa ${SLOT_CLASS[x.state].split(' ')[0]}">${icon(SLOT_IC[x.state])} ${esc(word)}</span>
-      ${x.state === 'open' && ask && x.role ? `<button class="sm" data-a="findsub" data-id="${ev!.id}" data-inst="${esc(x.role)}" data-tip="Een invaller voor ${esc(x.role)} vragen bij muzikanten die die dag vrij zijn">${icon('users')} Invaller zoeken</button>` : ''}
+      ${x.state === 'open' && ev && x.role && day >= today() ? `<span class="plsacts">${takeable(x, c.slots) ? `<button class="sm pri" data-a="takeover" data-id="${ev.id}" data-role="${esc(x.role)}" data-tip="Jij speelt ${esc(x.role)} op deze datum">${icon('check')} Ik neem over</button>` : ''}${ask ? `<button class="sm" data-a="findsub" data-id="${ev.id}" data-inst="${esc(x.role)}" data-tip="Een invaller voor ${esc(x.role)} vragen bij muzikanten die die dag vrij zijn">${icon('users')} Invaller zoeken</button>` : ''}${may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}" data-tip="Een uitnodigingslink voor iemand die je kent: invaller voor alleen deze datum">${icon('link')} Iemand uitnodigen</button>` : ''}</span>` : ''}
     </li>`;
   }).join('');
   const short = c.missing.length;
   return `<ul class="plslots" aria-label="Bezetting: ${short ? `${short} van de ${c.slots.length} partijen nog niet gespeeld` : 'elke partij gespeeld'}">${slots}</ul>
     ${editBtn || ev?.lineup_own ? `<p class="plslotsf small">${ev?.lineup_own ? '<span class="plown">Eigen bezetting voor deze datum.</span> ' : ''}${editBtn}</p>` : ''}`;
 }
+/** Ik neem over: an open part I play (one of my roles), while I play no other part that date. */
+function takeable(x: SlotState, slots: SlotState[]): boolean {
+  const mine = plan.members.find(m => m.id === me());
+  if (!mine || !may('muziek') || x.member === me()) return false;
+  if (slots.some(s => PLAYED.has(s.state) && (s.by ?? s.member) === me())) return false;
+  return (mine.all_roles ?? mine.roles).some(r => meets(x.role, r));
+}
+/** Ik neem over (K47 step 3): this date's line-up puts me on the part, and my answer becomes Kan. */
+async function takeOver(e: Ev, role: string) {
+  const r = await api<{ lineup: Slot[]; lineup_own: boolean }>('POST', `/api/planner/events/${e.id}/lineup/take`, { role });
+  if (!r.ok) { toast(r.status === 409 ? 'Die partij is niet meer open.' : 'Dat lukte niet.', 4000, 'shake'); return }
+  e.lineup = r.j.lineup; e.lineup_own = r.j.lineup_own;
+  { const k = key(me(), e.day, e.part as Part); answers.set(k, 'kan'); confirmed.set(k, Math.floor(nowMs() / 1000)); autos.delete(k) }
+  toast(`Jij speelt ${role} op ${fmtDay(e.day, { weekday: 'long', day: 'numeric', month: 'long' })}.`, 3500, 'nod');
+  drawAll(); if (openDay) drawDay(); drawKom();
+}
+/** Iemand uitnodigen: an invaller link for this date and part only. */
+function inviteForDate(b: HTMLElement, e: Ev, role: string) {
+  offerTrial(b, '', 0, { event: e.id, role, day: e.day, kind: e.kind });
+}
 /** On the event card: who has not answered yet, as faces, with Herinner
  *  for whoever may edit the event (once a day per day part). */
-function waitLine(open: QMember[], e: Ev, may: boolean) {
+function waitLine(open: QMember[], e: Ev, allowed: boolean) {
   const others = open.filter(m => m.id !== me());
-  return `<div class="plwait"><span class="plwaitf">${avatarStack(others, 22, 6)}</span><span class="small"><b>${others.length}</b> ${others.length === 1 ? 'heeft' : 'hebben'} nog niet geantwoord</span>${reminderButton(e.id, false, may)}</div>`;
+  return `<div class="plwait"><span class="plwaitf">${avatarStack(others, 22, 6)}</span><span class="small"><b>${others.length}</b> ${others.length === 1 ? 'heeft' : 'hebben'} nog niet geantwoord</span>${reminderButton(e.id, false, allowed)}</div>`;
 }
 /** Who comes, per answer: faces and names (the day sheet's Wie kan er?, also on the afspraak page). */
 function whoHtml(day: string, part: Part) {
@@ -534,8 +566,8 @@ function whoHtml(day: string, part: Part) {
 function partHtml(day: string, part: Part) {
   // A lid manages every event; an invaller only one they planned (edit,
   // state moves, delete: store.MayManageEvent). Zichtbaarheid and Invaller
-  // zoeken stay a lid's (tiers.go lidOnly, invalMay).
-  const lid = tier() === 'lid', manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
+  // zoeken stay a lid's (tierrules.go beheer, invalMay).
+  const lid = may('beheer'), manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
   const c = cov(day, part), mine = answers.get(key(me(), day, part));
   const status = c.green
     ? `<p class="plok">${icon('check')} Compleet: elke partij wordt gespeeld.</p>`
@@ -560,7 +592,7 @@ function partHtml(day: string, part: Part) {
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.day, e.part, e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="/band/bandpagina#boekbaar">Afspraken van de avond</a></div>` : ''}
-      ${e.kind === 'repetitie' && tier()==='lid' ? `<a class="small plroom" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
+      ${e.kind === 'repetitie' && may('oefenruimte') ? `<a class="small plroom" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
       <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="Eén pagina voor deze ${e.kind}: Kom je?, ${e.kind === 'optreden' ? 'setlijst, draaiboek' : 'programma, wat we nodig hebben'}, opnames en overleg">${icon('list')} Afspraak openen</a>${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="Meer: ${manage(e) ? 'bewerken, ' : ''}${e.kind === 'optreden' ? 'draaiboek, ' : ''}overleg${lid ? ', zichtbaarheid' : ''}${manage(e) ? ', verwijderen' : ''}">${icon('dots')}<span class="plhide"> Meer</span></button></div>
       <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>` : ''}</div>
       <div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
@@ -581,7 +613,7 @@ function partHtml(day: string, part: Part) {
 }
 /** A voorstel or optie this person may decide on: its Bevestigen sits on top of the day sheet (U51). */
 const decideFirst = (e: Ev) => (e.state === 'voorstel' || e.state === 'optie') && deleting?.id !== e.id && editing?.ev.id !== e.id
-  && (tier() === 'lid' || (tier() === 'invaller' && !!e.creator && e.creator === me()));
+  && (may('beheer') || (tier() === 'invaller' && !!e.creator && e.creator === me()));
 /** "4 kunnen · 1 misschien · 1 open": the answers for the decision, in words. */
 function decideCounts(c: ReturnType<typeof cov>) {
   return [c.can ? `${c.can} ${c.can === 1 ? 'kan' : 'kunnen'}` : '', c.maybe ? `${c.maybe} misschien` : '', c.no ? `${c.no} kan niet` : '', c.open ? `${c.open} open` : ''].filter(Boolean).join(' · ') || 'nog niemand geantwoord';
@@ -602,7 +634,7 @@ function myAutoHtml(day: string, part: Part) {
   const a = autos.get(key(me(), day, part));
   if (!a?.busy?.length) return '';
   return a.auto
-    ? `<p class="plautome">${icon('auto')} <span>Automatisch ingevuld: ${busyHtml(a.busy)}. De band ziet alleen de bandnaam${a.busy.some(b => b.state === 'optie') ? ' en dat het een optie is' : ''}. Kies hierboven zelf een antwoord om het te overschrijven.</span></p>`
+    ? `<p class="plautome">${icon('auto')} <span>Automatisch ingevuld: ${busyHtml(a.busy)}. Deze band ziet alleen dat je bezet bent${a.busy.some(b => b.state === 'optie') ? ' en dat het een optie is' : ''}, niet waar, tenzij je de bandnaam laat zien (<a href="/ik/privacy#pvBusy">Ik → Instellingen → Privacy</a>). Kies hierboven zelf een antwoord om het te overschrijven.</span></p>`
     : `<p class="plautome ov">${icon('pencil')} <span>Je hebt het automatische antwoord overschreven (${busyHtml(a.busy).replace('Bezet', 'bezet')}). <button class="sm" data-ans="" data-tip="Je eigen antwoord wissen; dan geldt weer wat uit je andere band komt">Automatisch terugzetten</button></span></p>`;
 }
 function formHtml() {
@@ -631,7 +663,7 @@ function komEvent(d: string): Ev | undefined {
   return evs.find(e => e.id === target) ?? live.find(e => !answers.has(key(me(), d, e.part))) ?? live[0] ?? evs[0];
 }
 /** Who may move an event's state (store.MayManageEvent): a lid, or the invaller who planned it. */
-const mayManage = (e: Ev) => tier() === 'lid' || (tier() === 'invaller' && !!e.creator && e.creator === me());
+const mayManage = (e: Ev) => may('beheer') || (tier() === 'invaller' && !!e.creator && e.creator === me());
 /** A voorstel or optie keeps Bevestigen in the bar for whoever may confirm, at every width (band leader's decisions, 19 and 20 Dec 2026: not behind ⋯). */
 const komConfirm = (e: Ev) => (e.state === 'voorstel' || e.state === 'optie') && mayManage(e) && !editing && deleting?.id !== e.id;
 /** Kom je? asks only a member, for an appointment that still goes ahead, from today on. */
@@ -661,15 +693,15 @@ function nextHtml(d: string) {
 /** Everything that manages the day's appointments, grouped by step, for the ⋯
  *  sheet. The same rules as the inline buttons (who may manage which event). */
 function manageItems(d: string): CtxItem[] {
-  const lid = tier() === 'lid', manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
+  const lid = may('beheer'), manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
   const evs = eventsOf(d).filter(e => deleting?.id !== e.id && editing?.ev.id !== e.id);
   const out: CtxItem[] = [];
   for (const e of evs) {
-    const may = manage(e), c = cov(d, e.part);
+    const canManage = manage(e), c = cov(d, e.part);
     const group = (head: string, items: CtxItem[]) => { if (items.length) out.push({ label: evs.length > 1 ? `${head} · ${KIND_NL[e.kind].toLowerCase()} ${e.start || e.part}` : head }, ...items) };
     // Bevestigen of the bar's voorstel is in the bar itself, not twice.
     const shown = komConfirm(e) && komEvent(d)?.id === e.id;
-    group('Status', may ? [...MOVES[e.state]].filter(([to]) => !(shown && to === 'bevestigd')).sort((a, b) => +(b[0] === 'bevestigd') - +(a[0] === 'bevestigd')).map(([to, l, tip]): CtxItem => ({
+    group('Status', canManage ? [...MOVES[e.state]].filter(([to]) => !(shown && to === 'bevestigd')).sort((a, b) => +(b[0] === 'bevestigd') - +(a[0] === 'bevestigd')).map(([to, l, tip]): CtxItem => ({
       label: l, hint: tip, icon: STATE_IC[to], danger: to === 'geschrapt',
       run: () => {
         const sure = e.kind === 'optreden' && e.state === 'bevestigd' ? (to === 'optie' ? 'Terug naar optie en taken wissen?' : 'Ook taken schrappen?') : to === 'geschrapt' ? 'Echt schrappen?' : '';
@@ -682,12 +714,12 @@ function manageItems(d: string): CtxItem[] {
     if (invalFor(e, today())) people.push({ label: 'Invaller zoeken', hint: needRoles(c).length ? `Voor ${needRoles(c).join(', ')}` : 'Bij muzikanten die die dag vrij zijn', icon: 'users', run: () => openInval(e.id, needRoles(c)) });
     group('Mensen', people);
     const arrange: CtxItem[] = [];
-    if (e.kind === 'repetitie' && lid) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`/band/pot?dag=${e.day}&start=${encodeURIComponent(e.start || '')}&event=${e.id}#potRooms`) });
+    if (e.kind === 'repetitie' && may('oefenruimte')) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`/band/pot?dag=${e.day}&start=${encodeURIComponent(e.start || '')}&event=${e.id}#potRooms`) });
     if (e.kind === 'optreden') arrange.push({ label: 'Draaiboek', hint: 'Tijden, adres, contact; af te drukken', icon: 'list', run: () => openDaySheet(e) });
     arrange.push({ label: 'Overleg', icon: 'chat', run: () => void discuss('event', e.id, e.kind + ' · ' + e.day) });
     if (lid) arrange.push({ label: 'Zichtbaarheid', hint: 'Aanhang, scene, aanmeldingen', icon: 'globe', run: () => nav(`/scene/${e.id}`) });
     group('Regelen', arrange);
-    group('Beheren', may ? [
+    group('Beheren', canManage ? [
       { label: 'Bewerken', icon: 'pencil', run: () => { editing = { ev: { ...e } }; drawDay() } },
       { label: 'Verwijderen', icon: 'x', danger: true, run: () => confirmSheet(e.kind === 'optreden' && e.state === 'bevestigd' ? 'Ook taken en aanmeldingen wissen?' : 'Ook agenda en aanmeldingen wissen?', 'Verwijderen', () => startDelete(e)) },
     ] : []);
@@ -771,7 +803,7 @@ async function loadSetlists() {
 }
 async function loadLearn() {
   learn = null;
-  if (!app.me || (tier() !== 'lid' && tier() !== 'invaller')) return;
+  if (!app.me || (!may('beheer') && tier() !== 'invaller')) return;
   const r = await api<Learn>('GET', '/api/leerlijst', undefined, true); // 404: no list
   if (r.ok) learn = r.j;
 }
@@ -846,8 +878,8 @@ function drawFeed() {
 // ---------- view ----------
 function drawAll() {
   if (!app.me) {
-    $('plHead').innerHTML = '<h2>Planner</h2>';
-    $('plGrid').innerHTML = '<div class="lempty" style="grid-column:1/-1"><akkoord-mascot follow></akkoord-mascot><p>De planner is van de band. Meld je aan met een uitnodiging (Band).</p></div>';
+    $('plHead').innerHTML = `<h2>${t('rail.planner')}</h2>`;
+    $('plGrid').innerHTML = '<div class="lempty" style="grid-column:1/-1"><akkoord-mascot follow></akkoord-mascot><p>De agenda is van de band. Meld je aan met een uitnodiging (Band).</p></div>';
     $('plLegend').hidden = true;
     return;
   }
@@ -925,7 +957,7 @@ export function initPlanner() {
       : mouse()
       ? 'Klik een dagdeel om je antwoord te wisselen: leeg, kan, misschien, kan niet, weer leeg (rechtsklik: terug naar het vorige; met het toetsenbord: pijltjes en spatie); klik de datum voor details en plannen. Rechtsklik op de geselecteerde dag of Esc sluit hem.'
       : 'Tik een dagdeel om je antwoord te wisselen: leeg, kan, misschien, kan niet, weer leeg. Een tik te veel? Tik nog eens tot het klopt. Tik de datum voor details en plannen; het kruisje sluit de dag weer.'}</p>
-    <p class="plfeed">${icon('calendar')} Afspraken in je eigen agenda-app: <a href="/ik/agenda">Ik → Agenda</a> (al je bands in één link). <button class="sm" data-a="feed" data-tip="Een geheime agenda-link voor de hele band, apart van je eigen link"${tier() === 'lid' ? '' : ' hidden'}>Link voor deze band</button></p></details>`;
+    <p class="plfeed">${icon('calendar')} Afspraken in je eigen agenda-app: <a href="/ik/agenda">Ik → Agenda</a> (al je bands in één link). <button class="sm" data-a="feed" data-tip="Een geheime agenda-link voor de hele band, apart van je eigen link"${may('bandagenda') ? '' : ' hidden'}>Link voor deze band</button></p></details>`;
   $('plLegend').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-a=feed]')) openFeed() });
   $('plHead').addEventListener('toggle', e => {
     const d = e.target as HTMLDetailsElement;
@@ -1005,6 +1037,8 @@ function dayClick(e: MouseEvent) {
     } break;
     case 'findsub': openInval(+b.dataset.id!, [b.dataset.inst!]); break;
     case 'lineup': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void openEventLineup(x) } break;
+    case 'takeover': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void takeOver(x, b.dataset.role!) } break;
+    case 'invitedate': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) inviteForDate(b, x, b.dataset.role!) } break;
     case 'nextask': void goNextAsk({ day: b.dataset.day!, event: +(b.dataset.ev ?? 0) || undefined }); break;
     case 'undoDel': toast('De afspraak blijft staan.'); break;
     case 'plan': editing = { ev: { kind: 'repetitie', state: 'bevestigd', part: b.closest<HTMLElement>('[data-part]')!.dataset.part as Part } }; drawDay(); break;
@@ -1069,7 +1103,7 @@ function bindLive() {
   });
 }
 
-// ---------- the afspraak page (K47, UX §4ap): this day sheet's Kom je? for one appointment ----------
+// ---------- the afspraak page (K47, UX §4ar): this day sheet's Kom je? for one appointment ----------
 // The page reuses the day sheet's own parts (komHtml, slotStrip, whoHtml, the
 // Invaller zoeken slot) and its calls (setAnswer, moveEvent), so the answer
 // has one implementation and one place. Management (status, Herinner,
@@ -1118,6 +1152,8 @@ function komClick(ev: MouseEvent) {
     case 'state': void moveEvent(e, b.dataset.to as EvState).then(drawKom); break;
     case 'findsub': openInval(e.id, [b.dataset.inst!]); drawKom(); break;
     case 'lineup': void openEventLineup(e); break;
+    case 'takeover': void takeOver(e, b.dataset.role!); break;
+    case 'invitedate': inviteForDate(b, e, b.dataset.role!); break;
     // The day sheet's Volgende (another day that asks) opens that day's own page.
     case 'nextask': nav(b.dataset.ev ? afspraakPath(+b.dataset.ev) : eventPath(b.dataset.day)); break;
   }

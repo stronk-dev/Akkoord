@@ -171,7 +171,7 @@ try {
   await B.size(1440, 900); await sleep(300);
   const desk = await bar(B);
   check(!desk.includes('grepen') && ['vandaag', 'liedjes', 'setlijsten', 'oefenen', 'planner', 'opnames', 'overleg', 'scene', 'band', 'ik'].every(x => desk.includes(x)) && !desk.includes('meer') && !desk.includes('agenda'), 'lid 1440: the rail keeps every tab, no Meer, Agenda or Grepen (a tool of Oefenen)', desk);
-  check(await B.until(`const b=document.getElementById('planBadge');return b.hidden`), 'lid 1440: no count on Planner once Bram answered (changes by others never count)');
+  check(await B.until(`const b=document.getElementById('planBadge');return b.hidden`), 'lid 1440: no count on Agenda once Bram answered (changes by others never count)');
   await shot(B, 'rail-1440');
   finish();
 } catch (e) { finish(e) }

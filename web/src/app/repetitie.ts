@@ -13,7 +13,7 @@ import { eventPath } from './destinations.ts';
 // (a normal song save, so a revision). Afterwards: a summary, and the open
 // items move to the next rehearsal. Pure logic lives in agenda.ts.
 
-import { $, esc, api, app, toast, arm, store, mascot, tier, owner, on, full } from './core.ts';
+import { $, esc, api, app, toast, arm, store, mascot, owner, on, full, may } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
@@ -238,7 +238,7 @@ function itemHtml(it: Item, i: number, n: number) {
       ${it.song ? `<div class="jlinks">
         <a href="/oefenen?bron=song:${it.song}${it.section ? '&sectie='+encodeURIComponent(it.section) : ''}&oefening=reeks" class="btn sm">${icon('repeat')} Oefenen</a>
         <button class="sm" data-a="work">Op mijn werklijst</button>
-        ${tier()==='lid' ? '<button class="sm" data-a="assign">Op leerlijst van…</button>' : ''}
+        ${may('beheer') ? '<button class="sm" data-a="assign">Op leerlijst van…</button>' : ''}
       </div>` : ''}
       ${carriedHtml(it)}
       ${notesHtml(it)}
@@ -277,7 +277,7 @@ function carryHtml(a: Agenda, open: number) {
   const pts = `${open} open punt${open === 1 ? '' : 'en'}`;
   const back = a.items.some(i => revived.has(i.id) && isOpen(i)) ? `<p class="small">${icon('info')} Een repetitie waar punten naartoe gingen, gaat niet door. Ze staan hier weer open.</p>` : '';
   const pending = a.pending && (!a.next || a.pending.day < a.next.day)
-    ? `<p class="small" id="rPending">De repetitie van ${esc(fmtDay(a.pending.day))} is nog ${a.pending.state === 'optie' ? 'een optie' : 'een voorstel'}; punten gaan pas mee als hij bevestigd is. <a href="${eventPath(a.pending.day, a.pending.id)}">Bekijk in de planner</a></p>` : '';
+    ? `<p class="small" id="rPending">De repetitie van ${esc(fmtDay(a.pending.day))} is nog ${a.pending.state === 'optie' ? 'een optie' : 'een voorstel'}; punten gaan pas mee als hij bevestigd is. <a href="${eventPath(a.pending.day, a.pending.id)}">Bekijk in de agenda</a></p>` : '';
   if (a.next) return `${back}<button class="pri" data-a="carry">${icon('right')} Naar volgende repetitie (${esc(shortDay(a.next.day))})</button>
       <p class="small">Zet de ${pts} op de agenda van ${esc(fmtDay(a.next.day))}.</p>${pending}`;
   const day = nextWeekDay(a.event.day, isoLocal(new Date()));

@@ -1,7 +1,7 @@
 // Lid terugkoppelen in Band → Leden (DESIGN §6.3): a lid starts it from a
 // member's menu, a second lid approves (or the only other lid alone), a lid
 // hands the person the code; then the 72-hour wait and the audit trail.
-import { api, app, esc, modal, toast, copy, tier } from './core.ts';
+import { api, app, esc, modal, toast, copy, may } from './core.ts';
 import { icon } from './icons.ts';
 import { when, type Reclaim } from './security.ts';
 import { onLive } from './live.ts';
@@ -37,7 +37,7 @@ function row(r: Reclaim) {
 /** Band → Leden: open reclaims first, then what happened (lids only). */
 export async function refreshReclaims() {
   const box = document.getElementById('reclaims');
-  if (!box || !app.me || tier() !== 'lid') { if (box) box.hidden = true; return }
+  if (!box || !app.me || !may('beheer')) { if (box) box.hidden = true; return }
   const r = await api<Reclaim[]>('GET', '/api/reclaims', undefined, true);
   if (!r.ok || !box.isConnected) return;
   list = r.j;
@@ -45,7 +45,7 @@ export async function refreshReclaims() {
 }
 
 /** band.ts re-rendered Leden: put the last list back. */
-export function redrawReclaims() { const box = document.getElementById('reclaims'); if (box && tier() === 'lid' && !box.dataset.html) draw(box) }
+export function redrawReclaims() { const box = document.getElementById('reclaims'); if (box && may('beheer') && !box.dataset.html) draw(box) }
 
 function draw(box: HTMLElement) {
   box.hidden = !list.length;

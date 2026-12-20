@@ -9,7 +9,7 @@ const pages: Record<string,string> = {
   over:'Over Akkoord', afspraken:'Afspraken', nieuw:'Wat is er nieuw?',
 };
 const sessionPart = (s?:string|null) => s && ['agenda','plan','notities','kosten','gespeeld','opnames'].includes(s) ? s : undefined;
-const details:Record<string,string> = { planner:'Planner', repetitie:'Repetitie', song:'Liedje',
+const details:Record<string,string> = { planner:'Agenda', repetitie:'Repetitie', song:'Liedje',
   set:'Setlijst', slot:'Setlijst', grepen:'Grepen', recording:'Opname', night:'Sessie',
   album:'Album', post:'Prikbord', card:'Band', gig:'Scene' };
 export interface Destination {

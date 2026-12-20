@@ -13,6 +13,8 @@ export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht' | 'oud-lid' | 'geen'
 export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[]; usual?: string[];
   account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier;
+  /** The rules of the server's tier table (internal/server/tierrules.go) this member has: may(). */
+  may?: TierRule[];
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */
   home?: boolean;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
@@ -275,6 +277,19 @@ function bandLost(slug: string) { lostHook(slug) }
 export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
 /** My tier in this tab's band ('lid' when signed out: nothing to hide then). */
 export const tier = (): Tier => app.me?.tier ?? 'lid';
+/** The rules of the one tier table (internal/server/tierrules.go; tiers.ts
+ *  explains them): muziek and oefenruimte are an invaller's too; bandnaam,
+ *  bandagenda and beheer are a lid's. */
+export type TierRule = 'muziek' | 'oefenruimte' | 'bandnaam' | 'bandagenda' | 'beheer';
+/** May I do this in this tab's band? From /api/me "may", the server's own
+ *  table, so a control shows exactly when its endpoint would say yes. Signed
+ *  out: yes (nothing to hide then, as tier()); an older cached me without the
+ *  list: a lid has every rule, anyone else only muziek when full(). */
+export const may = (rule: TierRule): boolean => {
+  if (!app.me) return true;
+  if (app.me.may) return app.me.may.includes(rule);
+  return tier() === 'lid' || (rule === 'muziek' && full());
+};
 /** Lid or invaller: sees the band's songs, setlists, rehearsals and practice. The server enforces it; this only keeps the UI from asking. */
 export const full = () => tier() === 'lid' || tier() === 'invaller';
 /** The home without a band only (UX §4q3): an oud-lid, or someone in no band who was ever let in. */
@@ -282,7 +297,7 @@ export const homeOnly = () => tier() === 'oud-lid' || (tier() === 'geen' && !!ap
 export const TIER_NAME: Record<Tier, string> = { lid: 'Lid', invaller: 'Invaller', aanhang: 'Aanhang', wacht: 'Wacht op goedkeuring', 'oud-lid': 'Oud-lid', geen: 'Geen band' };
 export const TIER_HINT: Record<Tier, string> = {
   lid: 'Volwaardig lid: ziet en doet alles, ook uitnodigen en goedkeuren.',
-  invaller: 'Speelt mee: teksten, setlijsten, planner, oefenen en opnames. Niet de kanalen “Alleen leden”.',
+  invaller: 'Speelt mee: teksten, setlijsten, agenda, oefenen en opnames, en boekt de oefenruimte. Geen bandbeheer: niet de bandnaam, de agenda-link van de band of de kanalen “Alleen leden”.',
   aanhang: 'Partners, crew, fans: het kanaal Aanhang, optredens met de titels van de setlijst en opnames die voor aanhang zijn gemarkeerd. Nooit teksten.',
   wacht: 'Nog niet binnen: een tweede lid moet het goedkeuren.',
   geen: 'In geen band: alleen Ik (account, instellingen, gegevens).',

@@ -289,7 +289,7 @@ function feedPanel(d: HTMLDetailsElement) {
 }
 
 // ---------- Ik → Account: link two accounts ----------
-export const linkHtml = () => `<p class="small" id="linkHead">Twee accounts die allebei van jou zijn (bijvoorbeeld omdat je met een ander apparaat bij een tweede band kwam)? Koppel ze: daarna log je één keer in en zie je al je bands. In een band waar je twee keer lid bent, worden de twee leden één.</p>
+export const linkHtml = () => `<p class="small" id="linkHead">Twee accounts die allebei van jou zijn (bijvoorbeeld omdat je met een ander apparaat bij een tweede band kwam)? Koppel ze: daarna log je één keer in en zie je al je bands. In een band waar je twee keer lid bent, worden de twee leden één. Alles van beide accounts blijft: je Muzikantkaart, opnames, berichten, gesprekken en instellingen.</p>
   <div class="row"><button data-b="linkMake">${icon('key')} Koppelcode maken</button><button data-b="linkUse" data-tip="Een koppelcode, of de 12 woorden van het andere account">${icon('link')} Code invullen</button></div>
   <div id="linkMsg" class="msgbox" role="status" hidden></div>`;
 

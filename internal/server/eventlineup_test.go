@@ -103,3 +103,106 @@ func mustMember(t *testing.T, st *store.Store, ws, id int64) store.Member {
 	}
 	return m
 }
+
+// An invaller for one date (K47 step 3): an invite for a date ends the day
+// after it; joining puts her on the part in that date's line-up and makes her
+// leerlijst from the set; the evening's Bezetting follows (a song decision
+// for Bram on bass names Vera that night, not elsewhere). "Ik neem over":
+// someone who plays the part takes it once its player cannot.
+func TestInvallerForOneDate(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	noor := joined(t, ts, st, ws, "Noor")
+	bram := joined(t, ts, st, ws, "Bram")
+	nid, bid := meID(noor), meID(bram)
+	noor.do("PUT", "/api/planner/roles", map[string]any{"roles": []string{"zang"}}, nil)
+	bram.do("PUT", "/api/planner/roles", map[string]any{"roles": []string{"bas"}}, nil)
+	want(t, noor.do("PUT", "/api/planner/lineup", map[string]any{"slots": []store.LineupSlot{{Role: "zang", Member: nid}, {Role: "bas", Member: bid}}}, nil), 200)
+	song, _ := mkSong(t, noor, "Title: Avondlicht\n\n[Vers]\nC\n")
+	var sl store.Setlist
+	want(t, noor.do("POST", "/api/setlists", map[string]any{"name": "Kade", "items": []SetItem{{Song: song}}}, &sl), 201)
+	var ev, other store.Event
+	want(t, noor.do("POST", "/api/planner/events", map[string]any{"day": "2030-07-12", "part": "avond", "kind": "optreden", "setlist": sl.ID}, &ev), 201)
+	want(t, noor.do("POST", "/api/planner/events", map[string]any{"day": "2030-07-19", "part": "avond", "kind": "optreden", "setlist": sl.ID}, &other), 201)
+	// A song decision for the band: Bram plays bass with a cue.
+	root := "/api/songroles/" + itoa(song)
+	var r store.SongRoles
+	want(t, noor.do("GET", root, nil, &r), 200)
+	bas := store.SongPart{Key: "role:bas", Label: "bas", Instrument: "bas", Cue: "Slap", State: "assigned", Players: []store.SongPlayer{{ID: bid}}}
+	want(t, noor.do("PUT", root, store.RoleEdit{Base: r.Base, Key: "role:bas", Part: &bas}, nil), 200)
+
+	// The invite: for a cancelled or someone else's date it is refused.
+	want(t, noor.do("POST", "/api/invites", map[string]any{"tier": "lid", "event": ev.ID, "role": "bas"}, nil), 400)
+	want(t, noor.do("POST", "/api/invites", map[string]any{"tier": "invaller", "event": 99999, "role": "bas"}, nil), 400)
+	var link struct{ Token, Until string }
+	want(t, noor.do("POST", "/api/invites", map[string]any{"tier": "invaller", "event": ev.ID, "role": "bas"}, &link), 200)
+	if link.Until != "2030-07-13" {
+		t.Fatalf("until = %q, want the day after the date", link.Until)
+	}
+	vera := newClient(t, noor.url)
+	p, path := requestJoin(t, noor, vera, link.Token, "Vera")
+	want(t, noor.do("POST", path, map[string]bool{"approve": true}, nil), 204)
+	want(t, vera.do("POST", "/api/claim", p, nil), 200)
+	vid := meID(vera)
+	// A second lid lets the invaller in (the band's usual rule).
+	var pend []store.TierRequest
+	want(t, bram.do("GET", "/api/approvals", nil, &pend), 200)
+	for _, q := range pend {
+		want(t, bram.do("POST", "/api/approvals/"+itoa(q.ID), map[string]bool{"approve": true}, nil), 200)
+	}
+	var until, tier string
+	st.DB.QueryRow(`SELECT coalesce(invaller_until,''), tier FROM members WHERE id=?`, vid).Scan(&until, &tier)
+	if until != "2030-07-13" || tier != "invaller" {
+		t.Fatalf("member until = %q (tier %s)", until, tier)
+	}
+	slots, own, err := st.EventLineup(ctx, ws, ev.ID)
+	if err != nil || !own || len(slots) != 2 || slots[1] != (store.LineupSlot{Role: "bas", Member: vid}) {
+		t.Fatalf("date line-up = %+v own=%v %v", slots, own, err)
+	}
+	if s2, own2, _ := st.EventLineup(ctx, ws, other.ID); own2 || s2[1].Member != bid {
+		t.Fatalf("another date changed: %+v", s2)
+	}
+	var list, items int64
+	st.DB.QueryRow(`SELECT coalesce(event_id,0), (SELECT count(*) FROM work_items WHERE learn_list = l.id) FROM learn_lists l WHERE member_id = ?`, vid).Scan(&list, &items)
+	if list != ev.ID || items != 1 {
+		t.Fatalf("leerlijst event=%d items=%d", list, items)
+	}
+	// The evening's Bezetting follows the date: Vera plays bass, the cue stays.
+	partOf := func(path string) store.SongPart {
+		t.Helper()
+		var r store.SongRoles
+		want(t, noor.do("GET", path, nil, &r), 200)
+		for _, x := range r.Parts {
+			if x.Key == "role:bas" {
+				return x
+			}
+		}
+		t.Fatalf("no bass part at %s: %+v", path, r.Parts)
+		return store.SongPart{}
+	}
+	if x := partOf(root + "?set=" + itoa(sl.ID) + "&event=" + itoa(ev.ID)); len(x.Players) != 1 || x.Players[0].ID != vid || x.Cue != "Slap" {
+		t.Fatalf("that evening's bass = %+v", x)
+	}
+	if x := partOf(root + "?set=" + itoa(sl.ID) + "&event=" + itoa(other.ID)); len(x.Players) != 1 || x.Players[0].ID != bid {
+		t.Fatalf("another evening's bass = %+v", x)
+	}
+	if x := partOf(root); x.Players[0].ID != bid {
+		t.Fatalf("the song's bass = %+v", x)
+	}
+
+	// Ik neem over: not while Vera may play, not a part you do not play.
+	take := "/api/planner/events/" + itoa(ev.ID) + "/lineup/take"
+	want(t, bram.do("POST", take, map[string]string{"role": "bas"}, nil), 409)
+	want(t, vera.do("PUT", "/api/planner/availability", map[string]any{"day": ev.Day, "part": "avond", "answer": "niet"}, nil), 204)
+	want(t, noor.do("POST", take, map[string]string{"role": "bas"}, nil), 400)
+	want(t, bram.do("POST", take, map[string]string{"role": "bas"}, nil), 200)
+	if slots, _, _ = st.EventLineup(ctx, ws, ev.ID); slots[1].Member != bid {
+		t.Fatalf("after take-over = %+v", slots)
+	}
+	var ans string
+	st.DB.QueryRow(`SELECT answer FROM availability WHERE member_id=? AND day=?`, bid, ev.Day).Scan(&ans)
+	if ans != "kan" {
+		t.Fatalf("Bram's answer = %q", ans)
+	}
+}

@@ -1,4 +1,4 @@
-// The line-up (K47 step 2, UX §4ao): the one answer to "who plays?". Pure
+// The line-up (K47 step 2, UX §4as): the one answer to "who plays?". Pure
 // rules, shared by the planner's Compleet, its role slots and Kom je?, and
 // the afspraak page. The same rule runs on the server for Klaar voor
 // (internal/store/eventlineup.go ResolveLineup); keep them in step.
@@ -121,4 +121,10 @@ export function lineupLine(slots: Slot[], players: { id: number; name: string }[
     const who = players.find(p => p.id === s.member)?.name;
     return s.role ? `${s.role} ${who ?? 'open'}` : who ?? 'open';
   }).join(' · ');
+}
+
+/** The day after date d (YYYY-MM-DD): the last day an invaller for that date keeps access. */
+export function dayAfter(d: string): string {
+  const t = new Date(d + 'T12:00'); t.setDate(t.getDate() + 1);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 }

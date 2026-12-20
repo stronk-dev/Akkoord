@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/invite"
@@ -96,6 +97,22 @@ const inviteAlive = `(i.expires_at IS NULL OR i.expires_at>unixepoch())
 // and not held for an admin (a band on invite review, trust.go).
 const validInvite = inviteAlive + ` AND i.held=0`
 
+// A join request outlives its invite's end date (band leader, 20 Dec 2026:
+// it stays until a lid decides or the requester withdraws it), so the
+// request paths check the invite without its expiry: not held, uses left,
+// and a device link still needs its owner. Revoking the link (Intrekken)
+// deletes it and so its requests: that is a lid's decision too.
+const requestInvite = `i.held=0 AND (i.max_uses IS NULL OR i.uses<i.max_uses)
+ AND (i.member_id IS NULL OR (` + inviteAlive + `))`
+
+// requestAlive: a band join request has no end (expires_at 0); a device
+// pairing request lives 15 minutes.
+const requestAlive = `(r.expires_at=0 OR r.expires_at>unixepoch())`
+
+// JoinRemindAfter: the lids get one reminder of a join request that has
+// waited this long (notice kind 'aanvraag').
+const JoinRemindAfter = 24 * time.Hour
+
 func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 	token, _ = invite.Canon(token) // a pairing code as typed: k7qm 3xpa
 	var in InviteInfo
@@ -121,7 +138,8 @@ func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 type Pending struct {
 	Ticket  string `json:"ticket"`
 	Check   string `json:"check"`
-	Expires int64  `json:"expires"`
+	Expires int64  `json:"expires"` // 0: until someone decides (a band invite)
+	Asked   int64  `json:"asked"`   // unix s
 }
 
 var ErrBusy = errors.New("too many pending requests")
@@ -160,7 +178,7 @@ func (s *Store) Join(ctx context.Context, token, name string, acct int64, age16 
 		return "", 0, nil, err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, "DELETE FROM join_requests WHERE expires_at<=unixepoch()"); err != nil {
+	if _, err = tx.ExecContext(ctx, "DELETE FROM join_requests WHERE expires_at<>0 AND expires_at<=unixepoch()"); err != nil {
 		return "", 0, nil, err
 	}
 	ticket, h := NewToken()
@@ -185,11 +203,13 @@ func (s *Store) Join(ctx context.Context, token, name string, acct int64, age16 
 	if p.Check == "" {
 		return "", 0, nil, ErrBusy
 	}
-	err = tx.QueryRowContext(ctx, `INSERT INTO join_requests(invite_hash,ticket_hash,display_name,check_code,expires_at,account_id)
- SELECT i.token_hash,?,?,?,min(coalesce(i.expires_at,unixepoch()+900),unixepoch()+900),nullif(?,0)
+	// A band invite's request waits until someone decides; a device link's
+	// lives 15 minutes (both devices are in the person's hands).
+	err = tx.QueryRowContext(ctx, `INSERT INTO join_requests(invite_hash,ticket_hash,display_name,check_code,expires_at,account_id,asked_at)
+ SELECT i.token_hash,?,?,?,CASE WHEN i.member_id IS NULL THEN 0 ELSE min(coalesce(i.expires_at,unixepoch()+900),unixepoch()+900) END,nullif(?,0),?
  FROM invites i WHERE i.token_hash=? AND i.approval=1 AND `+validInvite+`
- AND (SELECT count(*) FROM join_requests WHERE invite_hash=i.token_hash)<10 RETURNING expires_at`,
-		h, name, p.Check, acct, hash).Scan(&p.Expires)
+ AND (SELECT count(*) FROM join_requests WHERE invite_hash=i.token_hash)<10 RETURNING expires_at,asked_at`,
+		h, name, p.Check, acct, s.clock(), hash).Scan(&p.Expires, &p.Asked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, nil, ErrBusy
 	}
@@ -208,7 +228,7 @@ func (s *Store) Claim(ctx context.Context, ticket string, acct int64) (string, i
 	h := HashToken(ticket)
 	var ready bool
 	err := s.DB.QueryRowContext(ctx, `SELECT r.approved_by IS NOT NULL FROM join_requests r
- JOIN invites i ON i.token_hash=r.invite_hash WHERE r.ticket_hash=? AND r.expires_at>unixepoch() AND `+validInvite, h).Scan(&ready)
+ JOIN invites i ON i.token_hash=r.invite_hash WHERE r.ticket_hash=? AND `+requestAlive+` AND `+requestInvite, h).Scan(&ready)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, ErrNotFound
 	}
@@ -236,7 +256,7 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 	var approver sql.NullInt64 // who let the join in (approval invites)
 	if ticket != nil {
 		var asked sql.NullInt64
-		err = tx.QueryRowContext(ctx, `DELETE FROM join_requests WHERE ticket_hash=? AND expires_at>unixepoch()
+		err = tx.QueryRowContext(ctx, `DELETE FROM join_requests AS r WHERE ticket_hash=? AND `+requestAlive+`
    AND approved_by IN (SELECT id FROM members WHERE removed_at IS NULL)
    RETURNING invite_hash,display_name,account_id,approved_by`, ticket).Scan(&hash, &name, &asked, &approver)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -254,8 +274,13 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 	var tier string
 	var until sql.NullString // an invaller invite's end date (invallerend.go)
 	var after string
+	alive := validInvite
+	if ticket != nil {
+		alive = requestInvite // an approved request outlives the link's end date
+	}
+	var date dateInvite // an invaller invited for one date (eventlineup.go)
 	err = tx.QueryRowContext(ctx, `UPDATE invites AS i SET uses=uses+1
- WHERE token_hash=? AND approval=? AND `+validInvite+` RETURNING workspace_id,member_id,tier,created_by,invaller_until,invaller_after`, hash, ticket != nil).Scan(&ws, &bound, &tier, &creator, &until, &after)
+ WHERE token_hash=? AND approval=? AND `+alive+` RETURNING workspace_id,member_id,tier,created_by,invaller_until,invaller_after,coalesce(event_id,0),event_role`, hash, ticket != nil).Scan(&ws, &bound, &tier, &creator, &until, &after, &date.event, &date.role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, ErrNotFound
 	}
@@ -297,6 +322,9 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		if err := setJoinEnd(ctx, tx, id, tier, until, after); err != nil {
 			return "", 0, err
 		}
+		if err := joinDate(ctx, tx, ws, id, creator.Int64, tier, date); err != nil {
+			return "", 0, err
+		}
 		if err := tx.Commit(); err != nil {
 			return "", 0, err
 		}
@@ -319,6 +347,9 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		return "", 0, err
 	}
 	if err := setJoinEnd(ctx, tx, id, tier, until, after); err != nil {
+		return "", 0, err
+	}
+	if err := joinDate(ctx, tx, ws, id, creator.Int64, tier, date); err != nil {
 		return "", 0, err
 	}
 	tok, err := newSession(ctx, tx, newAcct, ws, true)
@@ -351,17 +382,18 @@ type Request struct {
 	Name    string `json:"name"`
 	Device  bool   `json:"device"`
 	Check   string `json:"check"`
-	Expires int64  `json:"expires"`
+	Expires int64  `json:"expires"` // 0: until someone decides
+	Asked   int64  `json:"asked"`   // unix s
 	Tier    string `json:"tier,omitempty"` // a band invite: the tier it grants
 }
 
 const canApprove = `i.workspace_id=? AND (i.member_id IS NULL OR i.member_id=?)
- AND i.approval=1 AND ` + validInvite
+ AND i.approval=1 AND ` + requestInvite
 
 func (s *Store) Requests(ctx context.Context, m Member) ([]Request, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id,r.display_name,i.member_id IS NOT NULL,r.check_code,r.expires_at,CASE WHEN i.member_id IS NULL THEN i.tier ELSE '' END
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id,r.display_name,i.member_id IS NOT NULL,r.check_code,r.expires_at,r.asked_at,CASE WHEN i.member_id IS NULL THEN i.tier ELSE '' END
  FROM join_requests r JOIN invites i ON i.token_hash=r.invite_hash
- WHERE r.approved_by IS NULL AND r.expires_at>unixepoch() AND `+canApprove+` ORDER BY r.id`, m.Workspace.ID, m.ID)
+ WHERE r.approved_by IS NULL AND `+requestAlive+` AND `+canApprove+` ORDER BY r.id`, m.Workspace.ID, m.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +401,7 @@ func (s *Store) Requests(ctx context.Context, m Member) ([]Request, error) {
 	list := []Request{}
 	for rows.Next() {
 		var r Request
-		if err := rows.Scan(&r.ID, &r.Name, &r.Device, &r.Check, &r.Expires, &r.Tier); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Device, &r.Check, &r.Expires, &r.Asked, &r.Tier); err != nil {
 			return nil, err
 		}
 		list = append(list, r)
@@ -378,7 +410,7 @@ func (s *Store) Requests(ctx context.Context, m Member) ([]Request, error) {
 }
 
 func (s *Store) Decide(ctx context.Context, m Member, id int64, allow bool) error {
-	where := ` WHERE id=? AND approved_by IS NULL AND expires_at>unixepoch()
+	where := ` WHERE id=? AND approved_by IS NULL AND (expires_at=0 OR expires_at>unixepoch())
  AND invite_hash IN (SELECT i.token_hash FROM invites i WHERE ` + canApprove + `)`
 	args := []any{id, m.Workspace.ID, m.ID}
 	query := "DELETE FROM join_requests"
@@ -394,4 +426,79 @@ func (s *Store) Decide(ctx context.Context, m Member, id int64, allow bool) erro
 		return ErrNotFound
 	}
 	return nil
+}
+
+// RemindJoinWaits gives the lids of a band one reminder (notice kind
+// 'aanvraag', what = the request id) of each join request that has waited
+// JoinRemindAfter without a decision. Returns who got one, for live pings.
+func (s *Store) RemindJoinWaits(ctx context.Context) ([]int64, error) {
+	due := s.clock() - int64(JoinRemindAfter/time.Second)
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, i.workspace_id FROM join_requests r JOIN invites i ON i.token_hash=r.invite_hash
+ WHERE r.approved_by IS NULL AND r.reminded_at IS NULL AND r.expires_at=0 AND r.asked_at>0 AND r.asked_at<=?
+ AND i.member_id IS NULL AND i.approval=1 AND `+requestInvite, due)
+	if err != nil {
+		return nil, err
+	}
+	type wait struct{ id, ws int64 }
+	var all []wait
+	for rows.Next() {
+		var w wait
+		if err := rows.Scan(&w.id, &w.ws); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		all = append(all, w)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []int64
+	for _, w := range all {
+		res, err := s.DB.ExecContext(ctx, `UPDATE join_requests SET reminded_at=? WHERE id=? AND reminded_at IS NULL`, s.clock(), w.id)
+		if err != nil {
+			return out, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			continue // another sweep took it
+		}
+		got, err := s.DB.QueryContext(ctx, `INSERT OR IGNORE INTO notices(member_id,kind,what,created_at)
+ SELECT id,'aanvraag',?,? FROM members WHERE workspace_id=? AND removed_at IS NULL AND tier='lid' RETURNING member_id`,
+			strconv.FormatInt(w.id, 10), nowMS(), w.ws)
+		if err != nil {
+			return out, err
+		}
+		for got.Next() {
+			var id int64
+			if got.Scan(&id) == nil {
+				out = append(out, id)
+			}
+		}
+		got.Close()
+	}
+	for _, id := range out {
+		s.noticed(0, id, 0)
+	}
+	return out, nil
+}
+
+// currentJoinNotice: is the join request of an 'aanvraag' notice still
+// waiting for m to decide? Fills who asked and on which day.
+func (s *Store) currentJoinNotice(ctx context.Context, m Member, tier string, n *Notice) bool {
+	id, err := strconv.ParseInt(n.What, 10, 64)
+	if err != nil || tier != TierLid {
+		return false
+	}
+	var asked int64
+	err = s.DB.QueryRowContext(ctx, `SELECT r.display_name, r.asked_at, CASE WHEN i.member_id IS NULL THEN i.tier ELSE '' END
+ FROM join_requests r JOIN invites i ON i.token_hash=r.invite_hash
+ WHERE r.id=? AND r.approved_by IS NULL AND `+requestAlive+` AND `+canApprove, id, m.Workspace.ID, m.ID).Scan(&n.Subject, &asked, &n.Tier)
+	if err != nil {
+		return false
+	}
+	n.Request, n.Joining, n.What = id, true, ""
+	if asked > 0 {
+		n.Day = time.Unix(asked, 0).Format(time.DateOnly)
+	}
+	return true
 }

@@ -107,7 +107,7 @@ func (s *server) startDeparture(w http.ResponseWriter, r *http.Request) {
 	if req.Member == 0 {
 		req.Member = m.ID
 	}
-	if req.Member != m.ID && m.Tier != store.TierLid {
+	if req.Member != m.ID && !tierMay(m.Tier, ruleBeheer) {
 		writeErr(w, http.StatusForbidden, "a lid, or the member themselves")
 		return
 	}
@@ -147,7 +147,7 @@ func (s *server) departure(w http.ResponseWriter, r *http.Request) (store.Depart
 	}
 	m := member(r)
 	d, err := s.st.Departure(r.Context(), m.Workspace.ID, id)
-	if err == nil && d.Member != m.ID && m.Tier != store.TierLid {
+	if err == nil && d.Member != m.ID && !tierMay(m.Tier, ruleBeheer) {
 		err = store.ErrNotFound
 	}
 	return d, s.departureErr(w, err)
@@ -172,7 +172,7 @@ func (s *server) putDeparture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	if req.Afscheid != nil && m.Tier != store.TierLid {
+	if req.Afscheid != nil && !tierMay(m.Tier, ruleBeheer) {
 		writeErr(w, http.StatusForbidden, "the band decides the afscheidsmap (a lid)")
 		return
 	}
@@ -256,7 +256,7 @@ func (s *server) finishDeparture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	if req.Afscheid != nil && m.Tier == store.TierLid {
+	if req.Afscheid != nil && tierMay(m.Tier, ruleBeheer) {
 		if !s.departureErr(w, s.st.UpdateDeparture(r.Context(), m.Workspace.ID, d.ID, nil, req.Afscheid)) {
 			return
 		}

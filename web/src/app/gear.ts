@@ -1,5 +1,5 @@
 // The physical handover is deliberately separate from a reservation.
-import { api, app, arm, esc, owner, tier } from './core.ts';
+import { api, app, arm, esc, owner, may } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive, onLiveOpen } from './live.ts';
 
@@ -108,11 +108,11 @@ function markup(b:GearBoard){
 
 let turn=0;
 function present(box:HTMLElement) {
-  return box.isConnected && !box.hidden && !!box.closest('#vBand.active') && tier()==='lid' && !!app.me;
+  return box.isConnected && !box.hidden && !!box.closest('#vBand.active') && may('beheer') && !!app.me;
 }
 export async function showGear(box:HTMLElement,focus=0,live=false){
   const who=owner(), n=++turn;
-  if(!app.me||tier()!=='lid'){box.textContent='Alleen vaste bandleden kunnen spullen lenen.';return}
+  if(!app.me||!may('beheer')){box.textContent='Alleen vaste bandleden kunnen spullen lenen.';return}
   if(!live&&!focus) box.textContent='Spullen laden…';
   const res=await api<GearBoard>('GET','/api/gear',undefined,true);
   if(n!==turn||who!==owner()||!present(box))return;

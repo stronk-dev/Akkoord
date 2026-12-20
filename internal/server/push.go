@@ -159,6 +159,13 @@ func alertOf(n store.BandNotice) *Alert {
 			a.Body = n.Subject + " wordt " + tier + ": keur je het goed?"
 		}
 		a.Kind, a.Path = "requests", "/band/leden"
+	case "aanvraag":
+		// A join request that waited a day (store/invites.go): who, since when.
+		a.Body = n.Subject + " vroeg om erbij te komen en wacht nog op een antwoord"
+		if n.Day != "" {
+			a.Body = n.Subject + " wacht sinds " + nlDay(n.Day) + " op een antwoord om erbij te komen"
+		}
+		a.Kind, a.Path = "requests", "/band/leden"
 	case "scene-request":
 		label, p := scene()
 		a.Kind, a.Body, a.Path = "requests", "Iemand wil mee naar "+label+": keur je het goed?", p

@@ -1,7 +1,7 @@
 import { roleIcon } from './roleicon.ts';
 // Bezetting. One editor for a song, its arrangements, a set and one night.
 // An edit always addresses the scope that was on screen when it started.
-import { api, app, esc, full, load, nav, on, owner, removeStored, store, tier, toast } from './core.ts';
+import { api, app, esc, full, load, nav, on, owner, removeStored, store, toast, may } from './core.ts';
 import { avatar, avatarStack } from './avatar.ts';
 import { icon } from './icons.ts';
 import { t as tr } from './i18n.ts';
@@ -251,7 +251,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
   const revisit=action&&'revisit' in action?action.revisit:undefined;
   const ticket=++opening;
   const me=app.me.id, identity=owner();
-  const canEdit=tier()==='lid', volunteer=canEdit||!!(target.event||target.set);
+  const canEdit=may('beheer'), volunteer=canEdit||!!(target.event||target.set);
   const url=songRolesPath(target);
   const draft='akkoord.role.draft.'+app.me.workspace.slug+'.'+identity+'.'+url;
   const same=()=>owner()===identity&&full()&&ticket===opening;

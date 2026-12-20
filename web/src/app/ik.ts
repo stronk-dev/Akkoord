@@ -406,7 +406,7 @@ function fromLocation(at: GroupId | null): [GroupId | null, string] {
   at ??= (p && GROUP_URL[p]) ?? null;
   if (h && (ORDER as string[]).includes(h)) return [h as GroupId, ''];
   // Old anchors whose rows are drawn later (Spotify's return, mail, Privacy).
-  const later: Record<string, GroupId> = { diensten: 'luisteren', plRustH: 'meldingen', aMail: 'account', pvIn: 'privacy', pvRequests: 'privacy', personal: 'account', myDevices: 'apparaten' };
+  const later: Record<string, GroupId> = { diensten: 'luisteren', plRustH: 'meldingen', aMail: 'account', pvIn: 'privacy', pvRequests: 'privacy', pvBusy: 'privacy', pvBusyH: 'privacy', personal: 'account', myDevices: 'apparaten' };
   if (later[h] && !document.getElementById(h)) return [later[h], ''];
   if (h && /^[A-Za-z][\w-]*$/.test(h)) {
     const el = document.getElementById(h), g = el?.closest<HTMLElement>('.sgroup')?.dataset.group as GroupId | undefined;

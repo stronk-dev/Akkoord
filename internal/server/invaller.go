@@ -50,7 +50,7 @@ func (s *server) invalMay(ctx context.Context, m store.Member, what string) prik
 	if !store.Full(m.Tier) && !(m.Tier == store.TierHome && what == "list") { // the list is the person's (store/home.go)
 		return refuse("tier", "Invallers zoeken en de invallerlijst zijn er voor leden en invallers.")
 	}
-	if (what == "ask" || what == "pick") && m.Tier != store.TierLid { // asking or picking for the band is band management (tiers.go lidOnly)
+	if (what == "ask" || what == "pick") && !tierMay(m.Tier, ruleBeheer) { // asking or picking for the band is band management (tierrules.go)
 		return refuse("tier", "Een invaller zoeken doet een lid van de band.")
 	}
 	if s.st.FrozenUntil(ctx, m.Account) != 0 {
@@ -248,7 +248,7 @@ func (s *server) invalRequests(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"requests": rs, "limits": s.st.InvalLimitsOf(ctx, m.Workspace.ID), "can": s.invalMay(ctx, m, "ask"),
 		"last_minute": store.LastMinute(ev.Day, ev.Part, ev.Start, s.now()), "instruments": store.PrikInstruments, "regions": regionList(), "region": region,
-		"ask_max": store.InvalAskMax, "lid": m.Tier == store.TierLid})
+		"ask_max": store.InvalAskMax, "lid": tierMay(m.Tier, ruleBeheer)})
 }
 
 func (s *server) invalAsk(w http.ResponseWriter, r *http.Request) {

@@ -1297,7 +1297,7 @@ web/src/app/destinations.ts              afspraak
 web/src/app/threads.ts                   afspraak
 internal/server/server.go                afspraak
 # The line-up per date (K47 step 2): band_lineup and event_lineup, Compleet and the role slots read it.
-internal/db/migrations/0135_event_lineup.sql bezetting availability invaller moments afspraak
+internal/db/migrations/0136_event_lineup.sql bezetting availability invaller moments afspraak
 internal/store/eventlineup.go            bezetting availability invaller moments afspraak band
 internal/store/eventlineup_test.go       NONE
 internal/server/eventlineup_test.go      NONE
@@ -1307,6 +1307,16 @@ web/src/app/lineuppure.test.ts           NONE
 web/src/app/lineupedit.ts                bezetting
 test/e2e/bezetting.mjs                   SELF
 web/src/app/bandoverzicht.ts             bezetting
+# An invaller for one date and Ik neem over (K47 step 3): the invite names the date and part.
+internal/db/migrations/0137_invite_date.sql invaldatum invallerend
+internal/db/migrations/0138_card_changed.sql bemiddeling
+test/e2e/invaldatum.mjs                  SELF
+web/src/app/trialinvite.ts               invaldatum invaller prikbord
+internal/store/songroles.go              invaldatum
+internal/store/invites.go                invaldatum invallerend
+internal/store/eventlineup.go            invaldatum
+internal/server/members.go               invaldatum invallerend
+web/src/app/planner.ts                   invaldatum
 # Compleet, Afronden and the member count (K24)
 internal/store/asked.go                  compleet availability
 internal/store/readiness.go              compleet
@@ -1364,7 +1374,7 @@ test/e2e/kiezen.mjs              kiezen
 
 # K27 (20 Dec): Agenda → Geweest, a studio day as an appointment, Gespeeld zoals de setlijst,
 # Bevestigen and Klopt nog in sight on Komend and Maand
-internal/db/migrations/0137_event_studio.sql afspraak sessies tracks played reach
+internal/db/migrations/0140_event_studio.sql afspraak sessies tracks played reach
 web/src/app/sessies.ts           sessies followset afspraak reach
 web/src/app/tiers.ts             afspraak sessies phonebar reach
 web/src/app/planner.ts           afspraak

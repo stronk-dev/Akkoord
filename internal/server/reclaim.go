@@ -121,7 +121,7 @@ func (s *server) pingReclaimLids(r *http.Request, id int64) {
 	}
 	var ids []int64
 	for _, m := range ms {
-		if m.Tier == store.TierLid {
+		if tierMay(m.Tier, ruleBeheer) {
 			ids = append(ids, m.ID)
 		}
 	}

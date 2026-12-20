@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// The line-up (UX §4ao, K47 step 2): the one answer to "who plays?".
+// The line-up (UX §4as, K47 step 2): the one answer to "who plays?".
 //
 // The band has a standing line-up: per part who normally plays it. Without
 // a saved one it is automatic: every lid on their first usual role. Each
@@ -38,17 +38,70 @@ var ErrLineup = errors.New("invalid line-up")
 // BandLineup: the standing line-up and whether the band saved one (false:
 // automatic).
 func (s *Store) BandLineup(ctx context.Context, ws int64) ([]LineupSlot, bool, error) {
-	out, err := lineupRows(ctx, s.DB, `SELECT role, coalesce(member_id, 0) FROM band_lineup WHERE workspace_id = ? ORDER BY pos, id`, ws)
+	return bandLineup(ctx, s.DB, ws)
+}
+
+func bandLineup(ctx context.Context, q queryer, ws int64) ([]LineupSlot, bool, error) {
+	out, err := lineupRows(ctx, q, `SELECT role, coalesce(member_id, 0) FROM band_lineup WHERE workspace_id = ? ORDER BY pos, id`, ws)
 	if err != nil || len(out) > 0 {
 		return out, len(out) > 0, err
 	}
-	auto, err := s.autoLineup(ctx, ws)
+	auto, err := autoLineup(ctx, q, ws)
 	return auto, false, err
 }
 
+// dateLineup: one date's line-up (its own copy, else the standing one) inside q.
+func dateLineup(ctx context.Context, q queryer, ws, ev int64) ([]LineupSlot, bool, error) {
+	own, err := lineupRows(ctx, q, `SELECT role, coalesce(member_id, 0) FROM event_lineup WHERE workspace_id = ? AND event_id = ? ORDER BY pos, id`, ws, ev)
+	if err != nil || len(own) > 0 {
+		return own, len(own) > 0, err
+	}
+	band, _, err := bandLineup(ctx, q, ws)
+	return band, false, err
+}
+
+// writeDateLineup replaces date ev's own line-up inside q (no checks: callers place members of the band).
+func writeDateLineup(ctx context.Context, q queryer, ws, ev int64, slots []LineupSlot) error {
+	if _, err := q.ExecContext(ctx, `DELETE FROM event_lineup WHERE event_id = ?`, ev); err != nil {
+		return err
+	}
+	for i, sl := range slots {
+		if _, err := q.ExecContext(ctx, `INSERT INTO event_lineup(workspace_id, event_id, pos, role, member_id) VALUES (?,?,?,?,?)`, ws, ev, i, sl.Role, nullable(sl.Member)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// placeOnPart puts member on the part role of date ev: the first part of that
+// role nobody is assigned to, else the first of that role (whose player is
+// replaced for that date), else a new part. The date keeps its own copy.
+func placeOnPart(ctx context.Context, q queryer, ws, ev int64, role string, member int64) error {
+	slots, _, err := dateLineup(ctx, q, ws, ev)
+	if err != nil {
+		return err
+	}
+	slots = slices.Clone(slots)
+	for _, sl := range slots {
+		if sl.Member == member {
+			return nil // already plays that date
+		}
+	}
+	i := slices.IndexFunc(slots, func(sl LineupSlot) bool { return sl.Member == 0 && (strings.EqualFold(sl.Role, role) || RoleMeets(sl.Role, role)) })
+	if i < 0 {
+		i = slices.IndexFunc(slots, func(sl LineupSlot) bool { return strings.EqualFold(sl.Role, role) || RoleMeets(sl.Role, role) })
+	}
+	if i < 0 {
+		slots = append(slots, LineupSlot{Role: role})
+		i = len(slots) - 1
+	}
+	slots[i].Member = member
+	return writeDateLineup(ctx, q, ws, ev, slots)
+}
+
 // autoLineup: every lid (not in memoriam) on their first usual role.
-func (s *Store) autoLineup(ctx context.Context, ws int64) ([]LineupSlot, error) {
-	return lineupRows(ctx, s.DB, `SELECT coalesce((SELECT r.role FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1 ORDER BY r.role LIMIT 1), ''), m.id
+func autoLineup(ctx context.Context, q queryer, ws int64) ([]LineupSlot, error) {
+	return lineupRows(ctx, q, `SELECT coalesce((SELECT r.role FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1 ORDER BY r.role LIMIT 1), ''), m.id
 		FROM members m WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.tier = 'lid'
 		AND NOT EXISTS (SELECT 1 FROM memoriam x WHERE x.member_id = m.id AND x.set_at IS NOT NULL) ORDER BY m.id`, ws)
 }
@@ -182,7 +235,7 @@ func (s *Store) LineupFromRoles(ctx context.Context, ws int64, roles []string) (
 	return out, nil
 }
 
-func lineupRows(ctx context.Context, db *sql.DB, q string, args ...any) ([]LineupSlot, error) {
+func lineupRows(ctx context.Context, db queryer, q string, args ...any) ([]LineupSlot, error) {
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -301,4 +354,126 @@ func lineupPlayers(ms []Member) []SlotPlayer {
 		}
 	}
 	return out
+}
+
+// ---------- an invaller for one date (K47 step 3) ----------
+
+type dateInvite struct {
+	event int64
+	role  string
+}
+
+// SetInviteDate ties invaller invite ref of band ws to date ev and part
+// role. The caller set its end date (the day after the date).
+func (s *Store) SetInviteDate(ctx context.Context, ws int64, ref string, ev int64, role string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE invites SET event_id=?, event_role=? WHERE workspace_id=? AND ref=? AND tier='invaller'`, ev, strings.TrimSpace(role), ws, ref)
+	return err
+}
+
+// joinDate: member joined with an invite for one date. They play the
+// invite's part on that date (the date keeps its own line-up), and their
+// leerlijst is the date's set. A date that was deleted or cancelled meanwhile
+// is skipped; the person still joins.
+func joinDate(ctx context.Context, tx queryer, ws, member, by int64, tier string, d dateInvite) error {
+	if d.event == 0 || tier != TierInvaller {
+		return nil
+	}
+	var set int64
+	err := tx.QueryRowContext(ctx, `SELECT coalesce(setlist_id, 0) FROM events WHERE id = ? AND workspace_id = ? AND state != 'geschrapt'`, d.event, ws).Scan(&set)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if d.role != "" {
+		if err := placeOnPart(ctx, tx, ws, d.event, d.role, member); err != nil {
+			return err
+		}
+	}
+	var songs []int64
+	if set != 0 {
+		var body string
+		if err := tx.QueryRowContext(ctx, `SELECT body_json FROM setlists WHERE id = ? AND workspace_id = ?`, set, ws).Scan(&body); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		for _, id := range setlistSongs(body) {
+			var ok bool
+			tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL)`, id, ws).Scan(&ok)
+			if ok && !slices.Contains(songs, id) {
+				songs = append(songs, id)
+			}
+		}
+	}
+	var list int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO learn_lists(workspace_id, member_id, made_by, event_id, created_at) VALUES (?,?,?,?,?)
+		ON CONFLICT(member_id) DO UPDATE SET event_id = excluded.event_id RETURNING id`, ws, member, nullable(by), d.event, nowMS()).Scan(&list); err != nil {
+		return err
+	}
+	for i, id := range songs {
+		// The leerlijst is a group of the member's one list (work items with learn_list, UX §4ap).
+		if _, err := tx.ExecContext(ctx, `INSERT INTO work_items(workspace_id, member_id, song_id, learn_list, pos, created_at) VALUES (?,?,?,?,?,?)
+			ON CONFLICT(learn_list, song_id) WHERE learn_list IS NOT NULL DO NOTHING`, ws, member, id, list, i, now()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// TakeOverPart: member m takes part role of date ev for themselves ("Ik neem
+// over"): they must play it (a usual or other role of theirs) and the part
+// must be open, its player having said kan niet or nobody on it. Their
+// answer becomes kan.
+func (s *Store) TakeOverPart(ctx context.Context, m Member, ev int64, role string) error {
+	if !Full(m.Tier) {
+		return ErrForbidden
+	}
+	roles, err := memberRoles(ctx, s.DB, m.ID)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(roles.Roles, func(r string) bool { return strings.EqualFold(r, role) || RoleMeets(role, r) }) {
+		return ErrLineup
+	}
+	e, err := s.Event(ctx, m.Workspace.ID, ev)
+	if err != nil {
+		return err
+	}
+	if e.State == "geschrapt" {
+		return ErrNotFound
+	}
+	if err := s.tx(ctx, func(tx *sql.Tx) error {
+		slots, _, err := dateLineup(ctx, tx, m.Workspace.ID, ev)
+		if err != nil {
+			return err
+		}
+		slots = slices.Clone(slots)
+		open := -1
+		for i, sl := range slots {
+			if !strings.EqualFold(sl.Role, role) {
+				continue
+			}
+			var a string
+			if sl.Member != 0 {
+				tx.QueryRowContext(ctx, `SELECT answer FROM availability WHERE member_id = ? AND day = ? AND part = ?`, sl.Member, e.Day, e.Part).Scan(&a)
+			}
+			if sl.Member == 0 || a == "niet" || sl.Member == m.ID {
+				open = i
+				break
+			}
+		}
+		if open < 0 {
+			return ErrConflict
+		}
+		for i := range slots { // one part per person on a date
+			if i != open && slots[i].Member == m.ID {
+				slots[i].Member = 0
+			}
+		}
+		slots[open].Member = m.ID
+		return writeDateLineup(ctx, tx, m.Workspace.ID, ev, slots)
+	}); err != nil {
+		return err
+	}
+	return s.SetAvailability(ctx, m, e.Day, e.Part, "kan")
 }

@@ -1,4 +1,4 @@
-// Bezetting aanpassen (K47 step 2, UX §4ao): one dialog for the band's
+// Bezetting aanpassen (K47 step 2, UX §4as): one dialog for the band's
 // standing line-up (Band → Leden, the planner's Rollen en rooster) and for
 // one date's own line-up (the role slots on the day sheet and the afspraak
 // page). Per part: its name and who plays it, or open; parts can be added,

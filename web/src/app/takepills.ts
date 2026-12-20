@@ -54,7 +54,7 @@ export function takePills(c: TakeCtx, omit: PillKind[] = []): string {
     out.push(c.reference ? pill('flag', 'Referentie', `/liedjes/${c.song}`, `De referentie van de band voor ${c.song_title}: naar het liedje`, 'ref')
       : pill('note', c.song_title, `/liedjes/${c.song}`, 'Naar het liedje'));
   if (c.batch && c.day && !no('sessie')) out.push(pill('wave', `Sessie ${short(c.day)}`, sessieHref(c), 'Naar de sessie: alle takes van die dag'));
-  if (c.event && c.day && !no('event')) out.push(pill('calendar', `${KIND[c.event_kind ?? ''] ?? 'Afspraak'} ${short(c.day)}`, `/planner/${c.day.slice(0, 7)}`, 'Naar de planner'));
+  if (c.event && c.day && !no('event')) out.push(pill('calendar', `${KIND[c.event_kind ?? ''] ?? 'Afspraak'} ${short(c.day)}`, `/planner/${c.day.slice(0, 7)}`, 'Naar de agenda'));
   if (c.setlist && c.setlist_name && !no('setlist')) out.push(pill('list', c.setlist_name, `/setlijsten/${c.setlist}`, 'Naar de setlijst'));
   if (c.kept && !no('kept')) out.push(pill('heart', 'Bewaard', '', 'Bewaard: gaat nooit naar het archief'));
   if (c.faved && !no('faved')) out.push(pill('star', 'Favoriet', '', 'Iemand koos dit als favoriete take'));

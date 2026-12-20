@@ -270,7 +270,7 @@ func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[stri
 		}
 		t, _ := s.st.MemberTier(ctx, m)
 		return map[string]any{"kind": "vraag", "id": q.ID, "title": q.Name, "contact": q.Contact, "period": q.Period, "body": q.Body,
-			"at": q.At, "until": q.At + store.BandQuestionKeep, "may_delete": t == store.TierLid}
+			"at": q.At, "until": q.At + store.BandQuestionKeep, "may_delete": tierMay(t, ruleBeheer)}
 	}
 	return gone(sc.Kind)
 }
