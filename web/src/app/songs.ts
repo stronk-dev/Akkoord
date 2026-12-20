@@ -1266,7 +1266,31 @@ async function flush() {
   if (dirty && !checkpoint()) { toast('Opslaan mislukt. Houd dit liedje open en kopieer je tekst.', 8000, 'shake'); return false }
   return true;
 }
-function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender() }
+function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender(); caretBack() }
+// Akkoord/Regel aanpassen (P58 B12) opened the editor at a line. A load that lands after it (a slow
+// GET of the song, a live reload) replaces the text and would put the caret at the top: the target
+// line is kept until the person types or moves the caret themselves, and put back after each load
+// (found again by its text when lines moved).
+let caretGoal: { key: string; row: number; col: number; line: string; until: number } | null = null;
+const docKey = () => !cur ? '' : cur.kind === 'band' ? `b${cur.id}:${cur.v ?? ''}` : `l${cur.lid}`;
+function caretGo(row: number, col: number) {
+  caretGoal = { key: docKey(), row, col, line: src().value.split('\n')[row] ?? '', until: performance.now() + 30_000 };
+  caretAt(row, col);
+}
+/** After a load: back to the target line, or the top as before. */
+function caretBack(): boolean {
+  const g = caretGoal;
+  if (!g || g.key !== docKey() || performance.now() > g.until) { caretGoal = null; return false }
+  const lines = src().value.split('\n');
+  let row = Math.min(g.row, lines.length - 1);
+  if (lines[row] !== g.line) for (let d = 1; d < lines.length; d++) {
+    if (lines[g.row - d] === g.line) { row = g.row - d; break }
+    if (lines[g.row + d] === g.line) { row = g.row + d; break }
+  }
+  caretAt(Math.max(0, row), g.col);
+  return true;
+}
+const caretHome = () => { if (!caretBack()) src().setSelectionRange(0, 0) };
 function showSong(on: boolean) {
   const view = $('vSongs');
   if (on) view.dataset.sheetKey = songKeyOpen() + ':' + (cur?.kind === 'band' ? cur.v ?? 0 : '');
@@ -1295,7 +1319,7 @@ export async function openBand(id: number, push = true, v?: number, following?:(
   if (!v) { const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; else band.push(r.j) }
   conflict = null; $('conflict').hidden = true;
   setText(r.j.body);
-  src().setSelectionRange(0,0);
+  caretHome();
   const url = `/liedjes/${id}${v ? `?versie=${v}` : ''}`;
   if (push) history.pushState(null, '', url);
   else if (location.pathname.endsWith(`/liedjes/${id}`)) {
@@ -1327,7 +1351,7 @@ function openLocal(lid: string) {
   sheet = { id: null, rev: 0, chords: s.grips ?? [] };
   conflict = null; $('conflict').hidden = true;
   setText(s.body);
-  src().setSelectionRange(0,0);
+  caretHome();
   history.pushState(null, '', '/liedjes');
   status('Alleen op dit apparaat.');
   closeInspector(); showSong(true); drawList();
@@ -1893,7 +1917,7 @@ export async function poll() {
   if (r.j.rev === c.rev && r.j.body === saved) return;
   const sel = [src().selectionStart, src().selectionEnd];
   c.rev = r.j.rev; setText(r.j.body);
-  src().setSelectionRange(sel[0], sel[1]);
+  if (!caretBack()) src().setSelectionRange(sel[0], sel[1]);
   status(`Bijgewerkt door ${r.j.updated_by || 'iemand anders'}.`);
   mascot('nod');
 }
@@ -3377,7 +3401,9 @@ function bind() {
   // Verbeteren from the sheet (P58 B12): a long press (pen or finger) on a chord or a line, one
   // tap on Akkoord/Regel aanpassen, and the editor is open with the caret on that line, the
   // chord's own column for a chord. The text stays the source of truth; Scribble writes there.
-  const fixAt = (row: number, col: number) => { closeSecBar(); setMode('edit'); requestAnimationFrame(() => caretAt(row, col)) };
+  const fixAt = (row: number, col: number) => { closeSecBar(); setMode('edit'); requestAnimationFrame(() => caretGo(row, col)) };
+  // The person takes over the caret: no load puts it back at the target any more.
+  for (const t of ['input', 'pointerdown', 'keydown']) src().addEventListener(t, () => { caretGoal = null });
   const fixLine = (t: HTMLElement): { row: number; col: number } | null => {
     const el = t.closest<HTMLElement>('.ak-b > div');
     if (!el || el.matches('.ak-sh')) return null;
