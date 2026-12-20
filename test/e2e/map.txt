@@ -1285,6 +1285,15 @@ web/src/app/lineuppure.test.ts           NONE
 web/src/app/lineupedit.ts                bezetting
 test/e2e/bezetting.mjs                   SELF
 web/src/app/bandoverzicht.ts             bezetting
+# An invaller for one date and Ik neem over (K47 step 3): the invite names the date and part.
+internal/db/migrations/0137_invite_date.sql invaldatum invallerend
+test/e2e/invaldatum.mjs                  SELF
+web/src/app/trialinvite.ts               invaldatum invaller prikbord
+internal/store/songroles.go              invaldatum
+internal/store/invites.go                invaldatum invallerend
+internal/store/eventlineup.go            invaldatum
+internal/server/members.go               invaldatum invallerend
+web/src/app/planner.ts                   invaldatum
 # Compleet, Afronden and the member count (K24)
 internal/store/asked.go                  compleet availability
 internal/store/readiness.go              compleet

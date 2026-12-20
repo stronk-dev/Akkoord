@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-20-invaller-datum",
+    "date": "2026-12-20",
+    "title": "Een invaller voor één datum",
+    "items": [
+      "Kan iemand niet? Tik bij de open partij op Iemand uitnodigen: de link geldt voor die datum, tot en met de dag erna.",
+      "Wie zo meedoet staat meteen op die partij en krijgt de setlijst van die avond als leerlijst. De bezetting per liedje volgt die avond.",
+      "Speel jij die partij ook? Tik op Ik neem over."
+    ]
+  },
+  {
     "id": "2026-12-20-bezetting",
     "date": "2026-12-20",
     "title": "Eén bezetting: wie speelt welke partij",

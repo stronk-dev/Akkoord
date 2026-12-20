@@ -135,7 +135,7 @@ export async function seedDemo(A, base, invite, bin, db, opts = {}) {
   const jam = await event(6,'optreden','De Muziekkamer');
   await event(9);
   const gig = await event(11,'optreden','De Werf');
-  await event(16);
+  const later = await event(16); // a rehearsal one member cannot make (an open part)
   await event(23,'optreden','De Korenmolen');
   await api('/api/scene/events/'+jam,{ visibility:'hub',kind:'jam',region:'utrecht',blurb:'Akoestische jam. Neem je instrument mee en speel een paar nummers mee.', instruments:{gitaar:3,bas:1,zang:2} },'PUT');
   await api('/api/scene/events/'+gig,{ visibility:'hub',kind:'gig',region:'utrecht',blurb:'Live aan de kade. Twee sets met eigen werk en een paar traditionele liedjes.' },'PUT');
@@ -193,5 +193,5 @@ export async function seedDemo(A, base, invite, bin, db, opts = {}) {
   assert.equal((await api('/api/members')).length,4);
   const { path:share } = await api(`/api/songs/${song}/share`,{});
   assert.match(share,/^\/s\//);
-  return { ids,song,set,month:day(6).slice(0,7),night,recording,channel,jam,share,last,rehearsal,gig,pages };
+  return { ids,song,set,month:day(6).slice(0,7),night,recording,channel,jam,share,last,rehearsal,gig,later,pages };
 }

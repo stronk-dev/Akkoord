@@ -6278,10 +6278,51 @@ them read.
 Measured by `test/e2e/bezetting.mjs` (both widths) and the reach journeys
 `lid-wie-speelt` and `leider-date-lineup`.
 
-**Not in step 2.** Inviting an outside invaller for one date (end date,
-leerlijst from the set) and the per-song Bezetting following the date are step
-3; the money split following the line-up is step 4; the stage plot following
-it is step 6.
+**Step 3: an invaller for one date (built 20 Dec 2026).** The invaller
+belongs to one date's line-up, not to the band.
+
+*Persona and moment.* Noor (lid) gets "Bram kan niet" on the bus, five days
+before the gig. She knows a bassist, Vera. Vera, new to Akkoord, opens the
+link on her phone and wants to know when, where and what to learn. On another
+date Sanne, who also plays bass, sees Bram's part open and simply takes it.
+
+- An open part (nobody on it, or its player said *kan niet*) on the day sheet
+  and the afspraak page offers, besides *Invaller zoeken*:
+  - **Iemand uitnodigen** (lid): the invaller link dialog *for this date*. It
+    says what the link does: Vera is on that part in that date's line-up (other
+    dates stay as they are), her leerlijst is that evening's set, and her access
+    runs through the day after the date; then she becomes aanhang. The invite
+    carries the date and part (`invites.event_id`, `event_role`; migration
+    0137); the server sets `invaller_until` to the day after the date, never the
+    browser.
+  - *Uitnodigen als invaller* after a pick in *Invaller zoeken* makes the same
+    invite for that request's date and instrument.
+  - **Ik neem over** for a lid or invaller who plays that role and plays no
+    other part that date: one tap puts them on the part (the date gets its own
+    line-up) and makes their answer *Kan*.
+- Joining with such a link (after the band's usual approval) places the person
+  on the first unassigned part of that role, else instead of its player; makes
+  the leerlijst from the date's set (made for that date, so the date's page says
+  *Leren voor dit optreden · n te gaan*). A date cancelled meanwhile is skipped;
+  the person still joins.
+- The evening's per-song *Bezetting* follows the date: without a decision for
+  that evening, a part's players come from the date's line-up, and a song
+  decision for the band, a version or the set names the date's player where the
+  line-up put someone else on that part (Vera for Bram on bass plays bass in
+  every song, the cue stays). A decision made for that evening stays as made.
+  With the automatic line-up and no own copy nothing changes.
+
+| Journey | Before | Now, 390 | Now, 1440 |
+|---|---|---|---|
+| Invite someone for one date (`leider-invite-date`) | Band → Leden → Uitnodigen → type an end date → send; then make a leerlijst and set the Bezetting per song: 8+ | the date's page → open part → Iemand uitnodigen → Link maken: 2 from the notice | same |
+| Vera: when, where, what to learn | not linked to a date | Vandaag → Straks → the gig page with *Leren voor dit optreden*: 1 | 1 |
+| Take an open part (Ik neem over) | answer Kan and ask a lid to change the Bezetting per song | the date's page → Ik neem over: 1 | 1 |
+
+Measured by `test/e2e/invaldatum.mjs` (390 and 1440) and the reach journey
+`leider-invite-date`.
+
+**Not yet.** The money split following the line-up is step 4; the stage plot
+following it is step 6.
 ## 4ak. One way to play along: pitch, cents and parts (U98, 19 Dec 2026)
 
 **The problem.** A song sounds different depending on where it was opened.

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Answer } from './quorum.ts';
-import { resolveLineup, lineupCoverage, expectedIds, cleanSlots, sameLineup, autoLineup, lineupLine, meets, type LMember, type Slot } from './lineuppure.ts';
+import { resolveLineup, lineupCoverage, expectedIds, cleanSlots, sameLineup, autoLineup, lineupLine, meets, dayAfter, type LMember, type Slot } from './lineuppure.ts';
 
 // De Wolven (fictional): Noor zang, Bram bas, Jules drums, Sanne gitaar; Vera an invaller on bass.
 const band: LMember[] = [
@@ -81,4 +81,11 @@ test('editing helpers', () => {
   assert.equal(lineupLine([{ role: 'zang', member: 1 }, { role: 'drums' }], band), 'zang Noor · drums open');
   assert.equal(meets('bas', 'basgitaar'), true);
   assert.equal(meets('gitaar', 'basgitaar'), false);
+});
+
+test('an invaller for one date keeps access through the day after it (K47 step 3)', () => {
+  assert.equal(dayAfter('2030-07-12'), '2030-07-13');
+  assert.equal(dayAfter('2030-12-31'), '2031-01-01');
+  assert.equal(dayAfter('2032-02-28'), '2032-02-29');
+  assert.equal(dayAfter('2030-03-30'), '2030-03-31'); // across the clock change
 });

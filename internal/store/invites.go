@@ -254,8 +254,9 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 	var tier string
 	var until sql.NullString // an invaller invite's end date (invallerend.go)
 	var after string
+	var date dateInvite // an invaller invited for one date (eventlineup.go)
 	err = tx.QueryRowContext(ctx, `UPDATE invites AS i SET uses=uses+1
- WHERE token_hash=? AND approval=? AND `+validInvite+` RETURNING workspace_id,member_id,tier,created_by,invaller_until,invaller_after`, hash, ticket != nil).Scan(&ws, &bound, &tier, &creator, &until, &after)
+ WHERE token_hash=? AND approval=? AND `+validInvite+` RETURNING workspace_id,member_id,tier,created_by,invaller_until,invaller_after,coalesce(event_id,0),event_role`, hash, ticket != nil).Scan(&ws, &bound, &tier, &creator, &until, &after, &date.event, &date.role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, ErrNotFound
 	}
@@ -297,6 +298,9 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		if err := setJoinEnd(ctx, tx, id, tier, until, after); err != nil {
 			return "", 0, err
 		}
+		if err := joinDate(ctx, tx, ws, id, creator.Int64, tier, date); err != nil {
+			return "", 0, err
+		}
 		if err := tx.Commit(); err != nil {
 			return "", 0, err
 		}
@@ -319,6 +323,9 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		return "", 0, err
 	}
 	if err := setJoinEnd(ctx, tx, id, tier, until, after); err != nil {
+		return "", 0, err
+	}
+	if err := joinDate(ctx, tx, ws, id, creator.Int64, tier, date); err != nil {
 		return "", 0, err
 	}
 	tok, err := newSession(ctx, tx, newAcct, ws, true)

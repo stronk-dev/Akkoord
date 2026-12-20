@@ -491,6 +491,44 @@ func (s *server) putEventLineup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"lineup": slots, "lineup_own": own})
 }
 
+// takeOverPart: "Ik neem over" (K47 step 3). A lid or invaller who plays the
+// role takes an open part of this date (nobody on it, or its player said
+// kan niet); the date keeps its own line-up and their answer becomes kan.
+func (s *server) takeOverPart(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	var req struct {
+		Role string `json:"role"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	switch err := s.st.TakeOverPart(r.Context(), m, id, strings.TrimSpace(req.Role)); {
+	case errors.Is(err, store.ErrLineup):
+		writeErr(w, http.StatusBadRequest, "you do not play that part")
+		return
+	case errors.Is(err, store.ErrConflict):
+		writeErr(w, http.StatusConflict, "that part is not open")
+		return
+	case errors.Is(err, store.ErrForbidden):
+		writeErr(w, http.StatusForbidden, "forbidden")
+		return
+	case err != nil:
+		eventErr(w, err)
+		return
+	}
+	slots, own, err := s.st.EventLineup(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
+	writeJSON(w, http.StatusOK, map[string]any{"lineup": slots, "lineup_own": own})
+}
+
 // pingLinkedBands: a booking changed, so the automatic answers of the
 // people this band shares with other bands changed there too. Those bands'
 // open planners reload; the ping names nothing (no path, no person).
