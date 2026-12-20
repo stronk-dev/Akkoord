@@ -494,7 +494,11 @@ is one rewritten row or staff, `{ from, to, before, after, bars, level, why,
 taken }`, with every bar's `{ line, col, at, conf, level, why }`. A row is the
 unit that is taken or left: leaving out one bar line of a row would merge two
 bars and change what the others mean, so a row with a *Nakijken* bar is not
-taken by default (`taken: false`) and its bars carry the `?`. A note is a row
+taken by default (`taken: false`) and its bars carry the `?`. One exception
+(band leader's decision, 20 Dec 2026): a chord line whose only doubt is a
+chord placed by guess on the words (`spread.ts` unsure, "plek op de lettergreep
+onzeker") is taken, with the `?` on that chord visible; a line that is
+*Nakijken* for any other reason stays untaken. A note is a row
 left as it is, with its reason ("heeft al maatstrepen", "bestaande
 maatstrepen wijken af van de tellen", "opmerking op de regel: zelf indelen",
 "In de tab-editor indelen").
@@ -823,8 +827,9 @@ only what `sheetGaps` reports missing, inside the scope.
   (the nearest lower one), then order; lines by count, or with a chart that
   has words by syllable count (an extra line borrows the chords of the line
   before and is *Nakijken*); a section the chart lacks is a note. Chords go on
-  syllables (the same syllable when the chart's words agree, else spread from
-  the first stressed syllable). P29 sets the shift: sounding chords, with
+  syllables (the same syllable when the chart's words agree, else spread with
+  the rest of the song by `spread.ts`, the weakest guesses marked `?` but
+  taken). P29 sets the shift: sounding chords, with
   `shapes` (the chart's shapes plus `Capo:`) for a shift up; *twijfelachtig*
   and *past niet* make every change *Nakijken*; a sheet with `Capo:` gets the
   shapes for that capo.

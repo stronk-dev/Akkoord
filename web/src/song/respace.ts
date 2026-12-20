@@ -10,8 +10,7 @@ import { isChordLine, tokenize } from './chord.ts';
 import { isTabLine, isHeaderLine } from './parse.ts';
 import { layoutPair, type Mark } from './anchor.ts';
 import { syllables, english, type Syl } from './syllable.ts';
-import { downbeat } from './place.ts';
-import { beatSyllable } from './stress.ts';
+import { spreadSong } from './spread.ts';
 
 export type Reading = 'mono' | 'tabs8' | 'tabs4' | 'proportional' | 'spread';
 export interface Respaced {
@@ -84,14 +83,6 @@ const listed = (chords: string, lyric: string) => {
     chords.trimEnd().length * 2 <= lyric.trimEnd().length;
 };
 
-/** Spread n chords over a lyric by syllables, like an untimed import (place.ts). */
-function spreadCols(lyric: string, n: number, en: boolean): number[] {
-  const syls = syllables(lyric, en);
-  if (!syls.length) return Array.from({ length: n }, (_, k) => k * 2);
-  const d = downbeat(lyric, syls, en);
-  return Array.from({ length: n }, (_, k) => syls[beatSyllable(lyric, syls, en, d, k / n, n >= 3 && k === n - 1)].col);
-}
-
 export function respace(src: string): Respaced {
   const raw = src.split('\n');
   const tabs = raw.some(l => l.includes('\t'));
@@ -121,7 +112,9 @@ export function respace(src: string): Respaced {
   if (reading === base.r) return { body: tabs ? base.lines.join('\n') : src, reading, doubt: [] };
 
   const lines = base.lines.slice(), doubt: string[] = [];
-  for (const p of pairs) {
+  // A listed chart is spread as one song (spread.ts): its lines share a pickup.
+  const spreadAt = spread ? spreadSong(pairs.map(p => ({ text: p.lyric, n: tokenize(p.chords).length })), en) : [];
+  for (const [pi, p] of pairs.entries()) {
     const toks = tokenize(p.chords), syls = syllables(p.lyric, en);
     let cols: number[], unsure: boolean;
     if (reading === 'proportional') {
@@ -132,7 +125,7 @@ export function respace(src: string): Respaced {
       });
       unsure = cost(p.lyric, cols, syls) > 0;
     } else if (listed(p.chords, p.lyric) || (toks.length === 1 && toks[0].col === 0)) { // in a listed chart, a lone chord at the start is a list too
-      cols = spreadCols(p.lyric, toks.length, en);
+      cols = spreadAt[pi].cols;
       unsure = true;
     } else continue;
     const ms: Mark[] = toks.map((t, k) => ({ at: cols[k], text: t.text }));

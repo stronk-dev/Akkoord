@@ -81,14 +81,14 @@ import * as V from '../music/viewport.ts';
 import { markTake } from './bandpage.ts';
 import { releaseDialog, releaseOptions } from './releases.ts';
 import { verb } from './touch.ts';
-import { layout as growthLayout, growthSvg, legendSvg, ratingLevel, songColour } from './growth.ts';
+import { layout as growthLayout, growthSvg, legendSvg, legendOf, ratingLevel, songColour, songInk } from './growth.ts';
 import { strookLayout, strookHtml, STROOK_CSS, type Strook, type StrookSeg, type StrookLane } from './strook.ts';
 import { parseSong, arranged } from '../song/parse.ts';
 import { originOf, ORIGIN_NL, originPicker, kindOfOrigin, ORIGIN_KINDS, type Origin } from './tracks.ts';
 import { openKnip, KNIP_CSS } from './knip.ts';
 import { openSource } from './follow.ts';
 import { closeInspector, menu, modal } from './core.ts';
-import type { Overview, OvTake, OvLoose } from './recsongs.ts';
+import type { Overview, OvTake, OvLoose, OvWhole } from './recsongs.ts';
 import { choose } from './choose.ts';
 import { openThread } from './overleg.ts';
 
@@ -904,18 +904,25 @@ function libChanged() {
   clearTimeout(libT);
   if (active()) libT = window.setTimeout(() => { libStale = false; void reloadLibrary(true) }, 300);
 }
-// ---------- Opnames → Liedjes (recsongs.ts): the data, and Nog zonder liedje ----------
+// ---------- Opnames → Liedjes (recsongs.ts): the data: Hele opnames, Jams en losse stukken, the songs ----------
 /** Every song with takes the member can hear (newest first), and what has no song yet. */
 async function overview(): Promise<Overview> {
   const [l] = await Promise.all([listCached(), loadJudge()]);
-  const by = new Map<number, OvTake[]>(), loose: OvLoose[] = [];
+  const by = new Map<number, OvTake[]>(), loose: OvLoose[] = [], wholes: OvWhole[] = [];
+  const me = app.me?.id ?? 0;
   for (const r of l) {
     if (r.state === 'uploading' || r.archived && !r.reference && !r.kept) continue;
     const origin = originOf(r);
+    // An evening's whole recording (J69): the source of its takes, to cut it or fix a cut. Its uploader and helpers edit it.
+    if (!r.take && !isLoose(r) && !r.song && full()) {
+      wholes.push({ id: r.id, name: r.name, day: r.day, by: r.uploaded_by, duration: r.duration, pieces: r.chapters?.length ?? 0,
+        edit: isMine(r) || (r.helpers ?? []).includes(me), mine: isMine(r), event: r.event || undefined, shared: r.visibility === 'band', unread: r.unread });
+      continue;
+    }
     const song = r.take ? takeSong(r) : isLoose(r) && origin ? r.song ?? 0 : 0;
     if (!r.take && !(isLoose(r) && origin)) continue; // a night's own recording: its takes are what the band hears
     if (!song) {
-      if (r.kind !== 'original') loose.push({ id: r.id, name: r.take ? nameOf(r).title : r.name, day: r.day, by: r.uploaded_by, duration: r.duration, origin, take: !!r.take, mine: isMine(r), unread: r.unread });
+      if (r.kind !== 'original') loose.push({ id: r.id, name: r.take ? nameOf(r).title : r.name, day: r.day, by: r.uploaded_by, duration: r.duration, origin, take: !!r.take, mine: isMine(r), unread: r.unread, event: r.take && r.event && full() ? r.event : undefined });
       continue;
     }
     const c = r.chapters[0];
@@ -933,9 +940,9 @@ async function overview(): Promise<Overview> {
   // Aanhang sees no songs (only the takes the band marked for them): those takes, newest first.
   const shared = tier() === 'aanhang' ? l.filter(r => r.take && r.state !== 'uploading').sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id)
     .map(r => ({ id: r.id, title: nameOf(r).title || r.song_title || r.name || 'Take', day: r.day })) : undefined;
-  return { songs: out, loose, lid: tier() === 'lid', total: l.length, shared };
+  return { songs: out, loose, wholes, lid: tier() === 'lid', total: l.length, shared };
 }
-/** Nog zonder liedje → Bij een liedje: pick the song; a loose recording moves (its uploader), a take through its source's uploader. */
+/** Jams en losse stukken → Bij een liedje (optional): pick the song; a loose recording moves (its uploader), a take through its source's uploader. */
 async function toSong(id: number) {
   const r = list.find(x => x.id === id);
   if (!r) return;
@@ -956,7 +963,7 @@ async function toSong(id: number) {
   actToast(`Staat nu bij ${pick.name}.`, [{ label: 'Bekijken', run: () => nav(`/opnames/liedje/${pick.id}?take=${id}:${r.chapters[0]?.id ?? ''}`) }]);
 }
 /**
- * Nog zonder liedje → Voorstellen: the idea becomes a suggestion (Kiezen, the loop's first step): a song with
+ * Jams en losse stukken → Voorstellen: the idea becomes a suggestion (Kiezen, the loop's first step): a song with
  * status Suggestie, the recording under it, and a proposal in Overleg so the band can vote. Lids only.
  */
 async function proposeIdea(id: number) {
@@ -1018,7 +1025,7 @@ function formHtml() {
   const own = ownWorkKind(k) ? `<label class="chk small" data-tip="${esc(OWN_TIP)}"><input type="checkbox" name="own"${f.own ?? k === 'home' ? ' checked' : ''}> Eigen werk: de band maakte dit zelf</label>` : '';
   const o = f.origin ?? '';
   const lesNote = o === 'les' ? `<p class="small rnote">${icon('lock')} Een les is alleen voor jou: je deelt hem nooit met de band. Hij staat op jouw groeilijn van het liedje.</p>` : '';
-  const ideaNote = o === 'idee' ? '<p class="small">Nog geen liedje? Laat het op "Geen liedje (nog)": het idee staat dan bovenaan in Opnames, onder <b>Nog zonder liedje</b>.</p>' : '';
+  const ideaNote = o === 'idee' ? '<p class="small">Nog geen liedje? Laat het op "Geen liedje (nog)": het idee staat dan in Opnames, onder <b>Jams en losse stukken</b>.</p>' : '';
   const looseHtml = `${lesNote}${ideaNote}<p class="small">Hij hoort bij een liedje, niet bij een avond. Alleen jij hoort hem tot je hem publiceert voor de band.</p>
     ${many ? '' : `<input name="name" maxlength="120" placeholder="Naam, bv. Thuis, akoestisch" aria-label="Naam" value="${esc(name)}">`}
     <div class="row">${songSel}<label class="small">Datum <input type="date" min="2000-01-01" max="2100-12-31" name="day" value="${esc(f.day)}" aria-label="Datum" required></label></div>
@@ -2353,9 +2360,19 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
     rows.push(`<a class="rday${nw ? ' new' : ''}" href="${esc(sessieHref(r))}"><b>${ts.length} ${ts.length === 1 ? 'take' : 'takes'}${nw ? ' <span class="rbadge new">Nieuw</span>' : ''}</b><span class="small">${esc([PARTS[r.part], clock(ts.reduce((s, x) => s + (x.duration || 0), 0)), `gepubliceerd door ${r.uploaded_by}`].filter(Boolean).join(' · '))}</span></a>
       <ul class="rdaytakes">${ts.map(t => `<li><a href="/opnames/${t.id}">${nameHtml(nameOf(t))}</a>${pillsOf(t, ['sessie', 'event', 'uploader'])}</li>`).join('')}</ul>`);
   }
-  const rest = l.filter(r => !(r.take && r.batch));
+  // On an evening's page (Erna), its whole recording first (J69): what it is, how far it is cut, and Opdelen or Bewerken one tap away
+  // for its uploader and helpers. The Planner's day keeps its plain links.
+  const me = app.me?.id ?? 0;
+  const whole = event ? l.filter(r => !r.take && r.kind !== 'stem' && !r.song && r.state !== 'uploading') : [];
+  const wholeRows = whole.map(r => {
+    const n = r.chapters?.length ?? 0, edit = isMine(r) || (r.helpers ?? []).includes(me);
+    return `<div class="rday rwhole" data-whole="${r.id}"><a href="/opnames/${r.id}"><b>${icon('wave')} Hele opname: ${esc(r.name || 'Opname')}${r.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</b>
+      <span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', n ? `${n} ${n === 1 ? 'stuk' : 'stukken'}` : 'nog op te delen', r.visibility === 'private' ? 'alleen jij' : '', isMine(r) ? '' : `van ${r.uploaded_by}`].filter(Boolean).join(' · '))}</span></a>
+      ${edit ? `<a class="btn sm${n ? '' : ' pri'}" href="/opnames/${r.id}/bewerken" data-wedit="${r.id}">${icon(n ? 'pencil' : 'scissors')} ${n ? 'Bewerken' : 'Opdelen'}</a>` : ''}</div>`;
+  });
+  const rest = l.filter(r => !(r.take && r.batch) && !whole.includes(r));
   el.innerHTML = `<h3>${icon('wave')} Opnames</h3>
-    ${rows.join('')}${rest.map(r => `<a class="rday${r.unread ? ' new' : ''}" href="/opnames/${r.id}"><b>${nameHtml(nameOf(r), 'span')}${r.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</b><span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', r.take ? 'take' : nrsLabel(r), r.visibility === 'private' ? 'eigen ronde' : r.state === 'draft' ? 'concept' : '', r.state === 'uploading' ? 'onderbroken' : '', r.unread ? `gedeeld door ${r.uploaded_by}` : ''].filter(Boolean).join(' · '))}</span></a>`).join('')}
+    ${wholeRows.join('')}${rows.join('')}${rest.map(r => `<a class="rday${r.unread ? ' new' : ''}" href="/opnames/${r.id}"><b>${nameHtml(nameOf(r), 'span')}${r.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</b><span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', r.take ? 'take' : nrsLabel(r), r.visibility === 'private' ? 'eigen ronde' : r.state === 'draft' ? 'concept' : '', r.state === 'uploading' ? 'onderbroken' : '', r.unread ? `gedeeld door ${r.uploaded_by}` : ''].filter(Boolean).join(' · '))}</span></a>`).join('')}
     ${event ? '' : `<a class="rday add" href="/opnames?dag=${day}" data-tip="Toevoegen in Opnames, met deze dag al ingevuld">${icon('upload')} Toevoegen</a>`}`;
 }
 
@@ -2627,17 +2644,17 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     const gt = all.filter(h => originOf(h.r) !== '').map(h => ({ key: key(h), day: h.r.day, origin: originOf(h.r), rating: ratingLevel(judged(h.recording, h.chapter)),
       ref: isReference(h), master: !!h.r.master, fresh: !!h.r.unread }));
     if (!gt.length) return '';
-    const lay = growthLayout(gt, { width: w, height: 96, base: 4.5, step: 2.4, pad: 20, today: isoDay(Date.now()) });
+    const lay = growthLayout(gt, { width: w, height: 104, base: 4.5, step: 2.4, pad: 20, today: isoDay(Date.now()), axis: 18 });
     const byKey = new Map(all.map(h => [key(h), h]));
-    const svg = growthSvg(lay, songColour(songId), { sel: gsel, big: true, label: d => esc(dotLine(byKey.get(d.key)!)) });
+    const svg = growthSvg(lay, songInk(songId), { sel: gsel, big: true, label: d => esc(dotLine(byKey.get(d.key)!)) });
     const h = gsel ? byKey.get(gsel) : undefined;
     const tip = h ? `<div class="gl-tip" role="group" aria-label="${esc(dotLine(h))}"><b>${esc(fmtDay(h.r.day, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</b> · ${esc(dotLine(h).split(' · ').slice(1).join(' · '))}
         <div class="row"><button class="sm pri" data-gplay="${esc(key(h))}">${icon(on(h) ? 'pause' : 'play')} ${on(h) ? 'Pauze' : 'Spelen'}</button>
         <button class="sm" data-gmee="${esc(key(h))}" data-tip="Open het liedje en speel mee met deze take">${icon('metro')} Meespelen</button>
         <a class="btn sm" href="${esc(herkomst(h))}" data-tip="Waar hij vandaan komt: de avond, op deze plek">${icon('calendar')} Naar de herkomst</a>
         <button class="sm" data-gab="${esc(key(h))}" aria-pressed="${ab.includes(key(h))}" data-tip="Vergelijk met een andere take op dezelfde plek">A/B</button></div></div>`
-      : `<p class="small gl-hint">Tik op een stip om die take te horen. Groter is beter beoordeeld.</p>`;
-    return `<div class="gl-wrap"><p class="small gl-h"><b>Groeilijn</b> · ${gt.length} ${gt.length === 1 ? 'take' : 'takes'} sinds ${esc(fmtDay(lay.dots[0]?.day ?? '', { month: 'long', year: 'numeric' }))}</p><div class="gl-big" data-gl>${svg}</div>${tip}<details class="gl-leg"><summary class="small">Wat betekenen de vormen?</summary>${legendSvg()}</details></div>`;
+      : `<p class="small gl-hint">Tik op een stip om die take te horen.</p>`;
+    return `<div class="gl-wrap"><p class="small gl-h"><b>Groeilijn</b> · ${gt.length} ${gt.length === 1 ? 'take' : 'takes'} sinds ${esc(fmtDay(lay.dots[0]?.day ?? '', { month: 'long', year: 'numeric' }))}</p><div class="gl-big" data-gl>${svg}</div>${legendSvg(legendOf(lay.dots))}${tip}</div>`;
   };
   const along = (h: Hit) => {
     if (ctx && panel) { closeInspector(); openSource('take:' + key(h)); return }
@@ -3030,8 +3047,7 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .gl-tip{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--card);margin:6px 0 4px;font-size:13.5px}
 .gl-tip .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.gl-tip .sm,.gl-tip .btn{min-height:36px}
 .gl-hint{margin:4px 0 0;color:var(--mut)}
-.gl-leg summary{cursor:pointer;color:var(--mut);min-height:28px;display:inline-flex;align-items:center}
-.gl-legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:4px 0 0;color:var(--mut)}.gl-legend span{display:inline-flex;gap:4px;align-items:center}
+.gl-wrap .gl-legend{margin:2px 0 0}
 .sRecs li.sr-t.glsel{background:color-mix(in srgb,var(--acc) 10%,var(--card));box-shadow:inset 3px 0 0 var(--acc)}
 .rsongpane{max-width:900px;padding:4px 4px 40px}.rsp-head{margin:0 0 8px}.rsp-head h2{margin:2px 0 4px;font-size:22px}
 .rsp-back{display:inline-flex;align-items:center;gap:4px;color:var(--mut);text-decoration:none;min-height:32px}.rsp-back .ic{width:14px;height:14px}
@@ -3222,7 +3238,7 @@ h2 .rbadge{font-size:12px}
 .rchaps .rbtns{display:inline-flex;gap:2px;flex-wrap:wrap}.rchaps .rm,.rmk .rm{border:0;background:none;color:var(--mut)}
 .rfav .avs{margin-left:2px}
 .rmks{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px;padding-left:2.4em}
-.rmk{display:inline-flex;align-items:center}.rmk .ic{color:#7a3fd0}
+.rmk{display:inline-flex;align-items:center}.rmk .ic{color:light-dark(#6a33bd,#b197fc)}
 .rmkf{display:inline-flex;gap:4px;align-items:center}.rmkf input{min-height:32px}
 .rskips{list-style:none;padding:0;margin:4px 0;display:grid;gap:3px;max-width:700px}
 .rskips li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -3234,7 +3250,7 @@ h2 .rbadge{font-size:12px}
 .rprog{height:10px;border-radius:6px;background:var(--card);overflow:hidden;border:1px solid var(--line)}
 .rprog i{display:block;height:100%;background:var(--acc);transition:width .3s}.rprog.an i{background:#2f9e44}
 .rday{display:grid;gap:1px;padding:6px 10px;border-radius:8px;background:var(--card);color:inherit;text-decoration:none;margin-top:4px}
-.rday:hover b{text-decoration:underline}.rday.add{display:flex;gap:6px;align-items:center;background:none;border:1px dashed var(--line);font-size:13px}
+.rday:hover b{text-decoration:underline}.rwhole{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px}.rwhole>a:first-child{display:grid;gap:1px;color:inherit;text-decoration:none;min-width:0}.rwhole b .ic{width:15px;height:15px;vertical-align:-2px}.rwhole .small{color:var(--mut)}.rwhole .btn{min-height:36px}.rday.add{display:flex;gap:6px;align-items:center;background:none;border:1px dashed var(--line);font-size:13px}
 .rsong{list-style:none;padding:0;margin:0;display:grid;gap:4px}.rsong li{display:flex;gap:6px;align-items:center}.rsong .sp{flex:1}
 .rsong a{color:inherit;text-decoration:none}.rsong a:hover b{text-decoration:underline}.rsong .rsl{padding-left:40px;gap:10px}
 .rcmsec{margin-top:10px}
@@ -3243,14 +3259,14 @@ h2 .rbadge{font-size:12px}
 /* the song's Opnames panel (inspector): lines like the library's (reclib.ts): play, date + part (to the sessie), pills, length, actions */
 .sRecs{container-type:inline-size}
 .sRecs .srh{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;margin:0 0 10px;color:var(--mut)}.sRecs .srh-n{color:var(--ink);font-weight:650}
-.sRecs .rrefh .ic{width:14px;height:14px;flex:none;align-self:center;color:#1c7ed6}
+.sRecs .rrefh .ic{width:14px;height:14px;flex:none;align-self:center;color:light-dark(#1c6fc2,#74b5ff)}
 .sRecs .rtl{display:block;list-style:none;margin:0;padding:0}
 .sRecs li.sr-g{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;margin:14px 0 2px;padding:0 6px;border-radius:0;background:none;font-size:12.5px;color:var(--mut)}
 .sRecs li.sr-g:first-child{margin-top:0}.sRecs li.sr-g b{color:var(--ink);font-weight:650}.sRecs li.sr-g .ic{width:14px;height:14px;flex:none}
-.sRecs li.sr-g.rrefh .ic{color:#1c7ed6}
+.sRecs li.sr-g.rrefh .ic{color:light-dark(#1c6fc2,#74b5ff)}
 .sRecs li.sr-t{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;grid-template-areas:"p w w t" "p i a a";gap:2px 8px;align-items:center;padding:6px;border-radius:8px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
 .sRecs li.sr-t:hover,.sRecs li.sr-t.on{background:var(--card)}
-.sRecs li.sr-t.isref{box-shadow:inset 3px 0 0 #1c7ed6}
+.sRecs li.sr-t.isref{box-shadow:inset 3px 0 0 light-dark(#1c6fc2,#74b5ff)}
 .sRecs .sr-t>.rl-play{grid-area:p;align-self:center}
 .sRecs .rl-when{grid-area:w;display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;min-width:0;font-size:13.5px;color:var(--mut)}
 .sRecs .source-facts{flex-basis:100%;min-width:0;white-space:normal;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
@@ -3271,14 +3287,14 @@ h2 .rbadge{font-size:12px}
 .sRecs li.sr-t{grid-template-areas:"p w w t" "p i a a" "p v v v"}
 .sRecs .sr-wave{grid-area:v;position:relative;display:block;height:36px;margin-top:4px}.sRecs .sr-wave:empty{display:none}
 .sRecs .sr-wave svg{position:absolute;inset:1px 0 13px;width:100%;height:calc(100% - 14px);fill:var(--mut);opacity:.85}
-.sRecs li.sr-t.isref .sr-wave svg{fill:#1c7ed6}
+.sRecs li.sr-t.isref .sr-wave svg{fill:light-dark(#1c6fc2,#74b5ff)}
 .sRecs .sw-bands{position:absolute;inset:0;display:block}
 .sRecs .sw-bands i{position:absolute;top:0;bottom:0;display:block;background:color-mix(in srgb,var(--line) 45%,transparent);border-left:1px solid var(--line);overflow:hidden}
 .sRecs .sw-bands i.odd{background:transparent}.sRecs .sw-bands i.est{border-left-style:dashed}
 .sRecs .sw-bands em{position:absolute;left:3px;bottom:0;font-style:normal;font-size:9.5px;line-height:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 4px)}
 .sRecs .sr-det{grid-column:2/-1;font-size:12px;color:var(--mut)}.sRecs .sr-det summary{cursor:pointer;min-height:24px;display:inline-flex;align-items:center}
 .sRecs .sr-det .source-facts{display:block}
-.rbadge.new{background:var(--acc);color:#fff}.rbadge.sel{background:color-mix(in srgb,#2f9e44 22%,var(--card))}.rbadge.keep{background:none;padding:0 2px;color:#c2255c;line-height:0}.rbadge.keep .ic{width:13px;height:13px}.rbadge.own{background:color-mix(in srgb,#7a3fd0 22%,var(--card))}
+.rbadge.new{background:color-mix(in srgb,var(--acc) 20%,var(--card));color:var(--accent-text)}.rbadge.sel{background:color-mix(in srgb,#2f9e44 22%,var(--card))}.rbadge.keep{background:none;padding:0 2px;color:light-dark(#b0215a,#f783ac);line-height:0}.rbadge.keep .ic{width:13px;height:13px}.rbadge.own{background:color-mix(in srgb,#7a3fd0 22%,var(--card))}
 .rhelp{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;max-width:820px}.rhelp .row{flex-basis:100%}
 #rJobs:empty,#rMeta:empty{display:none}#rJobs .ic{vertical-align:-3px}
 .rwork{margin:6px 0;border:1px solid var(--line);border-radius:8px;padding:4px 10px;max-width:560px}.rwork summary{cursor:pointer;font-weight:600;padding:2px 0}

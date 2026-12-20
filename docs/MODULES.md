@@ -74,7 +74,7 @@ the views.
 |---|---|
 | `parse`, `chord`, `tabs`, `display`, `edit`, `bars` | Source text to structure; chord parse, spelling, transpose; tab transposition; display-only notation; text-preserving edits. |
 | `chordpro`, `import`, `bulk`, `library`, `lyricsfile`, `media` | ChordPro conversion, file and clipboard import, bulk import, exports from other apps, timed-lyrics files, external music link parsing. |
-| `anchor`, `syllable`, `place`, `respace`, `realign`, `draft`, `review` | Chord anchoring to syllables, placement on import, spacing repair, alignment edits, import preview edits, post-layout review. |
+| `anchor`, `syllable`, `place`, `spread`, `respace`, `realign`, `draft`, `review` | Chord anchoring to syllables, placement on import (timed, and chord lists spread as one song), spacing repair, alignment edits, import preview edits, post-layout review. |
 | `alignment`, `recording`, `wordtimes`, `linetime`, `schemes`, `aligneval` | Timing alignment against audio and timed lyrics; suggestions; evaluation tooling. |
 | `layout`, `stage`, `render`, `strip`, `resolve` | Fit to pages or stage, HTML rendering, grip strip, which grip a chord uses. |
 | `timeline`, `performance`, `diff` | Position in the song over time, performance clock, history compare. |

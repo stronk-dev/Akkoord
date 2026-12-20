@@ -5,19 +5,15 @@
 // which is what every grip made before instruments existed is).
 
 import { setTuning, BASE, TUN, STD_BASE, NOTES } from './theory.ts';
+import { INSTS } from './instruments.ts';
 
 export type Kind = 'chords' | 'bass';
 export interface Instrument { id: string; name: string; midi: number[]; kind: Kind }
 
-/** Low string first, as MIDI notes. Ukulele is re-entrant: its G string sits above C. */
-export const INSTRUMENTS: Instrument[] = [
-  { id: 'guitar', name: 'Gitaar', midi: [40, 45, 50, 55, 59, 64], kind: 'chords' },
-  { id: 'guitar7', name: '7-snarige gitaar', midi: [35, 40, 45, 50, 55, 59, 64], kind: 'chords' },
-  { id: 'bass', name: 'Basgitaar', midi: [28, 33, 38, 43], kind: 'bass' },
-  { id: 'bass5', name: '5-snarige bas', midi: [23, 28, 33, 38, 43], kind: 'bass' },
-  { id: 'ukulele', name: 'Ukelele', midi: [67, 60, 64, 69], kind: 'chords' },
-  { id: 'bariuke', name: 'Baritonukelele', midi: [50, 55, 59, 64], kind: 'chords' },
-];
+/** The instruments with grips: the fretted entries of the one list
+ *  (instruments.json, grip: true), low string first, as MIDI notes.
+ *  Ukulele is re-entrant: its G string sits above C. */
+export const INSTRUMENTS: Instrument[] = INSTS.filter(i => i.grip).map(i => ({ id: i.id, name: i.name, midi: i.strings!.slice(), kind: i.chordal ? 'chords' : 'bass' }));
 export const instById = (id?: string | null) => INSTRUMENTS.find(x => x.id === id) ?? INSTRUMENTS[0];
 /** The instrument a grip is for. */
 export const instOf = (g: { i?: string }) => instById(g.i).id;
