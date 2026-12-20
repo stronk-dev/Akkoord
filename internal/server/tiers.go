@@ -213,6 +213,11 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // profile, links, the calendar feed, spaces and connections between bands).
 var lidOnly = []string{
 	"GET /api/gear", "POST /api/gear",
+	// The band's setup (PERSONAS §2.3: full musical access, no band
+	// management): the roles a day needs to be complete, the Podiumplan and
+	// its public links. An invaller reads them (GET) and fills in their own
+	// roles (PUT /api/planner/roles).
+	"PUT /api/planner/required", "PUT /api/stageplot", "POST /api/stageplot/links", "DELETE /api/stageplot/links/{ref}",
 	// Zichtbaarheid of a band event (social.go putScene: who sees it, the
 	// scene settings) is a lid's call. Editing, moving and deleting the
 	// planner event is a lid's, or the invaller's who planned it
@@ -634,7 +639,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 			continue // aanhang see confirmed gigs only, never an optie or voorstel
 		}
 		gig[e.Day+" "+e.Part] = true
-		e.Note, e.CreatedBy, e.Creator = "", "", 0
+		e.Note, e.CreatedBy, e.Creator, e.Asked, e.Subs = "", "", 0, nil, nil
 		if e.Details != nil { // times and place, not the contact person (gig.go)
 			if d := e.Details.Public(); !d.Empty() {
 				e.Details = &d

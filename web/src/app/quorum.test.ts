@@ -99,3 +99,55 @@ test('right-click cycles backwards, undoing a tap', () => {
   }
   assert.equal(prevAnswer(undefined), 'niet');
 });
+
+// Compleet answers the leader's question for one date: does the band have
+// every part covered? Invallers are not expected unless asked (asked.go).
+const withSub: QMember[] = [
+  { id: 1, name: 'Anna', roles: ['zang'] },
+  { id: 2, name: 'Bas', roles: ['bas'] },
+  { id: 3, name: 'Cor', roles: ['drums'] },
+  { id: 8, name: 'Vera', roles: ['bas'], tier: 'invaller' },
+  { id: 9, name: 'Wim', roles: ['toetsen'], tier: 'invaller' },
+];
+
+test('no required roles: an invaller nobody asked never keeps a date open', () => {
+  const c = coverage(withSub, ans({ 1: 'kan', 2: 'kan', 3: 'kan' }), []);
+  assert.equal(c.green, true);
+  assert.equal(countLabel(c), '3/3');
+  assert.deepEqual(c.by.geen, []);
+  // Asked for this date and still silent: the date waits for that answer.
+  const asked = coverage(withSub, ans({ 1: 'kan', 2: 'kan', 3: 'kan' }), [], { asked: [9] });
+  assert.equal(asked.green, false);
+  assert.deepEqual(asked.absent.map(m => m.name), ['Wim']);
+  assert.deepEqual(asked.by.geen.map(m => m.name), ['Wim']);
+  assert.equal(coverage(withSub, ans({ 1: 'kan', 2: 'kan', 3: 'kan', 9: 'niet' }), [], { asked: [9] }).green, true);
+});
+
+test('no required roles: an invaller who can replaces the lid who cannot, one for one', () => {
+  const c = coverage(withSub, ans({ 1: 'kan', 2: 'niet', 3: 'kan', 8: 'kan' }), []);
+  assert.equal(c.green, true);
+  assert.deepEqual(c.replaced.map(m => m.name), ['Bas']);
+  assert.equal(countLabel(c), '3/4'); // Vera answered herself, so she is counted
+  // The wrong instrument does not replace anyone.
+  const d = coverage(withSub, ans({ 1: 'kan', 2: 'kan', 3: 'niet', 9: 'kan' }), []);
+  assert.equal(d.green, false);
+  assert.deepEqual(d.absent.map(m => m.name), ['Cor']);
+  // Another lid who plays the same never stands in for a missing lid.
+  const two: QMember[] = [{ id: 1, name: 'Anna', roles: ['gitaar'] }, { id: 2, name: 'Bo', roles: ['gitaar'] }];
+  assert.equal(coverage(two, ans({ 1: 'kan', 2: 'niet' }), []).green, false);
+});
+
+test('a substitute found through Invaller zoeken covers their instrument', () => {
+  const c = coverage(withSub, ans({ 1: 'kan', 2: 'niet', 3: 'kan' }), [], { subs: ['basgitaar'] });
+  assert.equal(c.green, true);
+  assert.deepEqual(c.replaced.map(m => m.name), ['Bas']);
+  const r = coverage(withSub, ans({ 1: 'kan', 3: 'kan' }), ['zang', 'bas', 'drums'], { subs: ['Basgitaar'] });
+  assert.equal(r.green, true);
+  assert.deepEqual(r.covered, ['zang', 'bas', 'drums']);
+});
+
+test('required roles: an unasked invaller who can still covers a role', () => {
+  const c = coverage(withSub, ans({ 1: 'kan', 3: 'kan', 8: 'kan' }), ['zang', 'bas', 'drums']);
+  assert.equal(c.green, true);
+  assert.deepEqual(c.by.geen.map(m => m.name), ['Bas']); // Wim was not asked, so he is not waited for
+});

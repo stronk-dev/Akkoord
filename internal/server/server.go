@@ -117,6 +117,9 @@ type server struct {
 	publicOff bool
 	// data rights and health (datarights.go): the file the backup job touches
 	backupStamp string
+	opsKickCh   chan struct{} // a sweep of the operator's notices is wanted (opsnotices.go)
+	opsMu       sync.Mutex    // one sweep at a time
+	opsDisks    func(context.Context) []string // tests: the full disks (nil: fullDisks)
 	backups     *backupService
 	// browser notifications (push.go): the Web Push dispatcher; pushAllow and
 	// pushRetry are for tests (which endpoints, how long between tries)
@@ -458,6 +461,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.bandOverzichtRoutes(mux) // Band → Overzicht (bandoverzicht.go)
 	s.api = bandPrefix(mux)
 	go s.sweepReclaims()
+	s.opsKickCh = make(chan struct{}, 1)
+	go s.watchOps() // the server calls its admins (opsnotices.go)
 
 	// A Lesbrief links to the signed-out report form only where it exists.
 	if rq, err := http.NewRequest("GET", "/melden", nil); err == nil {
@@ -488,6 +493,7 @@ func serveBrand(w http.ResponseWriter, r *http.Request) {
 
 const manifest = `{"name":"Akkoord","short_name":"Akkoord","start_url":"/","scope":"/","display":"standalone",
 "background_color":"#fff7ec","theme_color":"#2a1d16","lang":"nl",
+"share_target":{"action":"/liedjes","method":"GET","params":{"title":"vtitle","text":"vtext","url":"vurl"}},
 "icons":[{"src":"/brand/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/brand/icon-512.png","sizes":"512x512","type":"image/png"},
 {"src":"/brand/favicon.svg","sizes":"any","type":"image/svg+xml"}]}`
 

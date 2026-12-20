@@ -1,11 +1,14 @@
 import { crewButton, openCrew } from './crew.ts';
+import { showGone, isGone } from './gone.ts';
 import { roleIcon } from './roleicon.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
 import { discuss, refreshTalk } from './overleg.ts';
 import { eventPath } from './destinations.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
-// avond) whether they can; a part turns green when every required role is
-// covered by someone who can. Rehearsals and gigs are planned on a part and
+// avond) whether they can; a part turns green (Compleet) when every required
+// role is covered by someone who can, or without required roles when every
+// lid can or has a stand-in; an invaller counts only on a date they were
+// asked for (quorum.ts coverage, asked.go). Rehearsals and gigs are planned on a part and
 // can be subscribed to as an .ics feed. Changes by others since your last
 // visit are highlighted (and counted on the rail badge); answers nobody
 // re-confirmed for weeks are stale: faded, and a stale "kan" counts as maybe.
@@ -19,7 +22,8 @@ import { phoneWidth } from './objectpage.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
-import { askBadge, agendaTabs } from './tiers.ts';
+import { askBadge, agendaTabs, openAsks } from './tiers.ts';
+import { askLine, nextAsk } from './askline.ts';
 import { offBadge } from './offline.ts';
 import { dayRecordings, markRecordingDays } from './recordings.ts';
 import { shotButton, isTonight } from './media.ts';
@@ -29,13 +33,13 @@ import { fillNeedsChips, needsHref } from './needs.ts';
 import { avatar, avatarStack, rememberAvatars } from './avatar.ts';
 import { openProfile } from './profile.ts';
 import {
-  type Answer, type Part, type QMember, PARTS, SUGGESTED_ROLES,
+  type Answer, type Part, type QMember, type Coverage, PARTS, SUGGESTED_ROLES,
   nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
 } from './quorum.ts';
 import { finePointer } from './touch.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; details?: Details; mediated?: number }
+interface Ev { asked?: number[]; subs?: string[]; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; details?: Details; mediated?: number }
 /** Another band of the member's that has them booked (only band and state cross). */
 interface Busy { band: number; name: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
 interface Avail { member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
@@ -107,7 +111,16 @@ const changesOf = (day: string, part: Part) => plan.changes.filter(c => c.day ==
 const WHAT_NL: Record<string, string> = { kan: 'kan', misschien: 'misschien', niet: 'kan niet', gewist: 'antwoord gewist', gepland: 'gepland', gewijzigd: 'gewijzigd', geschrapt: 'geschrapt',
   voorgesteld: 'voorgesteld', optie: 'als optie', bevestigd: 'bevestigd', vrijgegeven: 'vrijgegeven', teruggehaald: 'teruggehaald' };
 const changeText = (c: Change) => c.event_kind ? `${KIND_NL[c.event_kind]} ${WHAT_NL[c.what]}` : WHAT_NL[c.what] ?? c.what;
-const cov = (day: string, part: Part) => coverage(plan.members, answerOf(day, part), plan.required);
+/** Who a day part waits for: every lid, and the invallers asked for one of its events (asked.go). */
+const asksOf = (day: string, part: Part) => {
+  const evs = plan.events.filter(e => e.day === day && e.part === part && e.state !== 'geschrapt');
+  return { asked: evs.flatMap(e => e.asked ?? []), subs: evs.flatMap(e => e.subs ?? []) };
+};
+const nameList = (ms: QMember[]) => ms.map(m => m.id === me() ? 'jij' : m.name).join(', ');
+/** The roles to ask an invaller for: the missing required roles, or else what the absent leden play. */
+const needRoles = (c: Coverage) => plan.required.length ? c.missing
+  : [...new Set(c.absent.filter(m => m.tier !== 'invaller').flatMap(m => m.roles))];
+const cov = (day: string, part: Part) => coverage(plan.members, answerOf(day, part), plan.required, asksOf(day, part));
 const eventsOf = (day: string, part?: Part) => plan.events.filter(e => e.day === day && (!part || e.part === part));
 /** A mouse (or trackpad) is the main pointer: right-click hints may show. On
  *  touch the hints say what a finger does instead (touch.ts, shared). */
@@ -136,8 +149,8 @@ const CSS = `
 .plrec span+span::before{content:" · ";color:var(--mut)}
 /* The days that still ask for my answer, one quiet line under the month (U74). */
 .plask{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:2px 0 8px;font-size:14px}.plask[hidden]{display:none}
-.plask>.ic{width:16px;height:16px;color:var(--sup);flex:none}.plask button{font-variant-numeric:tabular-nums}
-@media (max-width:700px){.plask button{min-height:36px}}
+.plask>.ic{width:16px;height:16px;color:var(--sup);flex:none}.plask :is(button,.btn){font-variant-numeric:tabular-nums}
+@media (max-width:700px){.plask :is(button,.btn){min-height:36px}}
 /* The decision on top of the day sheet (U51): what, the answers, Bevestigen. */
 .pldecide{display:grid;gap:6px;padding:10px 12px;margin:0 0 10px;border:1px solid color-mix(in srgb,var(--action) 35%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--action) 6%,var(--bg))}
 .pldecide .pldh{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
@@ -165,34 +178,36 @@ const CSS = `
 #inspB .plextra:is([hidden]){display:none}
 #inspB .plextra :is(button,.btn){width:100%;min-height:40px;white-space:normal;justify-content:center}
 #inspB .plactions{display:flex;flex-wrap:wrap}#inspB .plactions>*{flex:1 1 125px}#inspB .plactions>.plmorebtn{flex:0 0 auto;width:auto;min-width:44px}
-/* The day sheet on a phone (U87): "Kom je?" sticks on top; management sits
-   behind its ⋯ as one grouped bottom sheet. From 701 px nothing changes. */
-.plkom{display:none}
+/* The day sheet (U87, U99a): "Kom je?" sticks on top at every width and is
+   the one place to answer (UX §4ad); that part's own answer row goes. On a
+   phone management sits behind its ⋯ as one grouped bottom sheet. */
+#inspB .plkom{display:grid;gap:8px;position:sticky;top:-12px;z-index:3;margin:-12px -16px 12px;padding:10px 16px 12px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 6px 12px -10px #0005}
+.plkh{display:flex;align-items:center;gap:8px;min-width:0}
+.plkh .plkt{flex:1;min-width:0;display:grid}
+.plkh .plkt>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plkh .plkmore{flex:none;min-width:44px;min-height:44px;padding:0;display:inline-grid;place-items:center}
+.plkc{margin:0;overflow-wrap:anywhere}
+.plkconf,.plknext{min-height:44px;width:100%;justify-content:center}
+.plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plkans button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
+.plkans button.on[data-ans=misschien]{background:#d9a400;border-color:#d9a400;color:#1d1600}
+.plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}
+#inspB .plday.kom-middag>.plpart[data-part=middag]>.plmine,#inspB .plday.kom-avond>.plpart[data-part=avond]>.plmine{display:none}
+/* From 701 px management stays inline on the day (the ⋯ and its Bevestigen are the phone's). */
+@media (min-width:701px){#inspB .plkh .plkmore,#inspB .plkconf{display:none}}
 @media (max-width:700px){
-  #inspB .plkom{display:grid;gap:8px;position:sticky;top:-12px;z-index:3;margin:-12px -16px 12px;padding:10px 16px 12px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 6px 12px -10px #0005}
-  .plkh{display:flex;align-items:center;gap:8px;min-width:0}
-  .plkh .plkt{flex:1;min-width:0;display:grid}
-  .plkh .plkt>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .plkh .plkmore{flex:none;min-width:44px;min-height:44px;padding:0;display:inline-grid;place-items:center}
-  .plkc{margin:0;overflow-wrap:anywhere}
-  .plkconf{min-height:44px;width:100%;justify-content:center}
-  .plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-  .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .plkans button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
-  .plkans button.on[data-ans=misschien]{background:#d9a400;border-color:#d9a400;color:#1d1600}
-  .plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}
   /* One place for management: nothing of it inline on the sheet. */
   #inspB .plday.haskom :is(.plmoves,.plmorebtn,.plextra,[data-remind],[data-a=findsub],.plroom),
   #inspB .plday.haskom .ivslot .row:has(>[data-iv=open]){display:none!important}
-  #inspB .plday.haskom.kom-ask>.plallday,#inspB .plday.haskom>.pldecide,
-  #inspB .plday.kom-middag>.plpart[data-part=middag]>.plmine,#inspB .plday.kom-avond>.plpart[data-part=avond]>.plmine{display:none}
+  #inspB .plday.haskom.kom-ask>.plallday,#inspB .plday.haskom>.pldecide{display:none}
   /* Maand: the whole day is one target (at least 44 px); the parts show, a tap opens the day. */
   .plgrid .pday{position:relative;min-height:58px;padding:18px 2px 2px;gap:2px}
   .plgrid .pday .dn{position:absolute;inset:0;width:100%;min-height:44px;border-radius:7px;padding:2px 4px;display:block;text-align:start;vertical-align:top;font-size:12px;line-height:14px;z-index:1;background:transparent}
   .plgrid .pday .pp{pointer-events:none;min-height:17px;padding:0 3px;gap:2px}
   .plgrid .pday .pp .avs{display:none}
   #plHead .plnav button{min-height:44px;min-width:44px}
-  .plask button,.plrolesd>summary,.plchg summary{min-height:44px}
+  .plask :is(button,.btn),.plrolesd>summary,.plchg summary{min-height:44px}
 }`;
 
 // ---------- data ----------
@@ -233,7 +248,8 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   drawGrid(); if (openDay === day) drawDay();
   ++loadSeq; // a refresh already on its way would bring back the old answer
   const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true);
-  if (r.ok) refreshBadge();
+  // The badge's list also tells Volgende which later months still ask.
+  if (r.ok) void askBadge().then(() => { if (openDay === day && !editing) drawDay() });
   if (r.ok && !editing) { await load(); drawAll(); if (a) void refreshTalk() }
   if (!r.ok) {
     if (before) answers.set(k, before); else answers.delete(k);
@@ -271,13 +287,16 @@ function drawHead() {
         <button class="sm" data-a="profile" data-tip="Je rollen, naam en foto staan in je profiel">${icon('pencil')} aanpassen in profiel</button>
       </div>
       <div class="row"><span class="small plk" data-tip="Een dagdeel wordt groen als elke vereiste rol gedekt is door iemand die kan. Zonder vereiste rollen: als iedereen kan. Geldt voor de hele band.">Vereist</span>
-        <span class="chips">${allRoles().map(r => `<button class="sm ${req.includes(r) ? 'on' : ''}" data-req="${esc(r)}" aria-pressed="${req.includes(r)}">${roleIcon(r)}${esc(r)}</button>`).join('')}</span>
+        <span class="chips">${tier() === 'lid' ? allRoles().map(r => `<button class="sm ${req.includes(r) ? 'on' : ''}" data-req="${esc(r)}" aria-pressed="${req.includes(r)}">${roleIcon(r)}${esc(r)}</button>`).join('')
+          : req.length ? req.map(r => `<span class="plchip">${roleIcon(r)}${esc(r)}</span>`).join('') + ' <span class="small">· een lid stelt dit in</span>' : '<span class="small">niets · een lid stelt dit in</span>'}</span>
       </div>
       <div class="row plconf"><span class="small plk" data-tip="Klopt alles wat je hebt ingevuld nog, ook van lang geleden? Bevestig het in één keer, dan telt het weer volledig mee.">Mijn rooster</span>
         <button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="Al je antwoorden vanaf vandaag in één keer bevestigen, ook die van lang geleden (de band ziet dat niet als wijziging)">${icon('check')} Mijn rooster bevestigen</button>
         <span class="small" id="plConfAt">${plan.my_confirmed ? `laatst bevestigd ${esc(ago(nowMs() - plan.my_confirmed * 1000))}` : 'nog nooit in één keer bevestigd'}</span>
       </div>
     </div></details>${notesHtml()}`;
+  // The band's own calendar link is a lid's (lidOnly); the tier can change while the page lives.
+  document.querySelector<HTMLElement>('#plLegend [data-a=feed]')?.toggleAttribute('hidden', tier() !== 'lid');
   document.title = `Planner · Akkoord`;
 }
 /** The days in view, from today, where a rehearsal or gig (not geschrapt)
@@ -292,23 +311,33 @@ function askDays() {
 function drawAsk() {
   const el = document.getElementById('plAsk');
   if (!el) return;
-  const all = askDays(), shown = all.slice(0, 6);
+  const all = askDays();
   el.hidden = !all.length;
-  if (!all.length) { el.innerHTML = ''; return }
-  const mon = (d: string) => fmtDay(d, { month: 'short' }).replace('.', '');
-  el.innerHTML = `${icon('open')} <b>Nog jouw antwoord:</b> ${shown.map((x, i) => {
-    const next = shown[i + 1], label = `${fmtDay(x.day, { weekday: 'short' }).replace('.', '')} ${+x.day.slice(8)}${!next || next.day.slice(0, 7) !== x.day.slice(0, 7) ? ' ' + mon(x.day) : ''}`;
-    const what = x.parts.map(p => { const e = eventsOf(x.day, p).find(e => e.state !== 'geschrapt')!; return `${KIND_NL[e.kind]}${e.state !== 'bevestigd' ? ` (${STATE_NL[e.state].toLowerCase()})` : ''}, ${p}` }).join('; ');
-    return `<button class="sm" data-askday="${x.day}" aria-label="${esc(fmtDay(x.day))}: ${esc(what)}" data-tip="${esc(what)}">${esc(label)}</button>`;
-  }).join('')}${all.length > shown.length ? ` <span class="small">en nog ${all.length - shown.length}</span>` : ''}`;
+  el.innerHTML = all.length ? `${icon('open')} ${askLine(all.map(x => ({ day: x.day, what: x.parts.map(p => { const e = eventsOf(x.day, p).find(e => e.state !== 'geschrapt')!; return `${KIND_NL[e.kind]}${e.state !== 'bevestigd' ? ` (${STATE_NL[e.state].toLowerCase()})` : ''}, ${p}` }).join('; ') })))}` : '';
+}
+/** The day sheet's Volgende (UX §4ad, *Kom je?*): the next day that still
+ *  needs my answer, from this month's own answers or, past it, the server's
+ *  list behind the badge (openAsks); after the last, the first left. */
+function nextAskOf(d: string): { day: string; event?: number } | undefined {
+  const here = askDays().filter(x => x.day !== d).map(x => ({ day: x.day }));
+  const later = openAsks().filter(a => a.day.slice(0, 7) !== month && a.day !== d).map(a => ({ day: a.day, event: a.event }));
+  const all = [...here, ...later].sort((a, b) => a.day.localeCompare(b.day));
+  return nextAsk(all, d) ?? all[0];
+}
+/** Volgende: in this month the day opens on its Kom je?; another month loads first. */
+async function goNextAsk(n: { day: string; event?: number }) {
+  if (n.day.slice(0, 7) === month) { jumpToAsk(n.day); return }
+  month = n.day.slice(0, 7);
+  history.pushState(null, '', n.event ? eventPath(n.day, n.event) : `/planner/${month}`);
+  await load(); drawAll(); jumpToAsk(n.day);
 }
 /** From the line to the answer: the day sheet open on the first part that asks. */
 function jumpToAsk(d: string) {
   const part = askDays().find(x => x.day === d)?.parts[0];
   openDayPanel(d);
   if (matchMedia('(min-width:701px)').matches) document.querySelector(`.pday[data-day="${d}"]`)?.scrollIntoView({ block: 'nearest' });
-  // On a phone Kom je? on top is the answer (U87).
-  const kom = phoneWidth() ? $('inspB').querySelector<HTMLElement>(`.plkom[data-part="${part}"]`) : null;
+  // Kom je? on top is the answer, at every width (U87, U99a).
+  const kom = $('inspB').querySelector<HTMLElement>(`.plkom[data-part="${part}"]`);
   if (kom) { kom.tabIndex = -1; kom.focus({ preventScroll: true }); return }
   const sec = part && $('inspB').querySelector<HTMLElement>(`.plpart[data-part="${part}"]`);
   if (sec) { sec.tabIndex = -1; sec.focus({ preventScroll: true }); if (part !== PARTS[0]) sec.scrollIntoView({ block: 'start' }) }
@@ -427,7 +456,7 @@ function learnLine(e: Ev) {
   const mine = learn.event === e.id ? learn.items : learn.items.filter(i => set.has(i.song));
   if (!mine.length) return '';
   const todo = mine.filter(i => !i.done).length;
-  return `<a class="small pllearn" href="/oefenen" data-tip="Mijn leerlijst op Oefenen">${icon('flag')} Leren voor ${e.kind === 'optreden' ? 'dit optreden' : 'deze repetitie'} · ${todo ? `${todo} te gaan` : 'alles geleerd'}</a>`;
+  return `<a class="small pllearn" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}` : '/oefenen?lijst=1#prLearnG'}" data-tip="De liedjes van de band op je werklijst">${icon('flag')} Leren voor ${e.kind === 'optreden' ? 'dit optreden' : 'deze repetitie'} · ${todo ? `${todo} te gaan` : 'alles geleerd'}</a>`;
 }
 const norm = (r: string) => r.trim().toLocaleLowerCase('nl');
 const SLOT_ORDER: (Answer | 'geen')[] = ['kan', 'misschien', 'geen', 'niet'];
@@ -438,9 +467,11 @@ const SLOT_WORD: Record<Answer | 'geen', string> = { kan: 'kan', misschien: 'mis
 function slotStrip(day: string, part: Part, ev?: Ev) {
   if (!plan.required.length) return '';
   const ans = answerOf(day, part), ask = ev && invalFor(ev, today());
+  // An invaller nobody asked for this date fills a slot only with an answer of their own.
+  const c = cov(day, part), counted = new Set(Object.values(c.by).flat().map(m => m.id));
   const slots = plan.required.map(role => {
     const r = norm(role);
-    const players = plan.members.filter(m => m.roles.some(x => norm(x) === r));
+    const players = plan.members.filter(m => counted.has(m.id) && m.roles.some(x => norm(x) === r));
     const best = SLOT_ORDER.map(a => [a, players.filter(m => (ans(m.id) ?? 'geen') === a)] as const).find(([, ms]) => ms.length);
     const [a, ms] = best ?? ['niet', []];
     const open = a === 'niet';
@@ -470,10 +501,10 @@ function partHtml(day: string, part: Part) {
   const lid = tier() === 'lid', manage = (e: Ev) => lid || (tier() === 'invaller' && !!e.creator && e.creator === me());
   const c = cov(day, part), mine = answers.get(key(me(), day, part));
   const status = c.green
-    ? `<p class="plok">${icon('check')} ${plan.required.length ? 'Compleet: alle vereiste rollen gedekt.' : 'Compleet: iedereen kan.'}</p>`
+    ? `<p class="plok">${icon('check')} ${plan.required.length ? 'Compleet: alle vereiste rollen gedekt.' : c.replaced.length ? `Compleet: ${esc(nameList(c.replaced))} ${c.replaced.length === 1 ? 'heeft' : 'hebben'} een invaller.` : 'Compleet: iedereen kan.'}</p>`
     : plan.required.length
       ? `<p class="small">Mist: <b>${esc(c.missing.join(', '))}</b>${c.maybeCovers.length ? ` (misschien wel: ${esc(c.maybeCovers.join(', '))})` : ''}</p>`
-      : `<p class="small">${c.can} van ${c.total} kunnen.</p>`;
+      : `<p class="small">${c.can} van ${c.total} kunnen${c.absent.length ? ` · nog niet rond: <b>${esc(nameList(c.absent))}</b>` : ''}.</p>`;
   const question = day >= today() && !deleting && c.by.geen.some(m => m.id !== me())
     ? eventsOf(day, part).find(e => e.state !== 'geschrapt') : undefined;
   const evs = eventsOf(day, part).map(e => deleting?.id === e.id ? `<div class="plev" role="status" data-ev="${e.id}">
@@ -488,7 +519,7 @@ function partHtml(day: string, part: Part) {
       ${learnLine(e)}
       ${e.state !== 'geschrapt' ? slotStrip(day, part, e) : ''}
       ${question?.id === e.id ? waitLine(c.by.geen, e, manage(e)) : ''}
-      ${invalFor(e, today()) ? invalSlot(e.id, c.missing) : ''}
+      ${invalFor(e, today()) ? invalSlot(e.id, needRoles(c)) : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.day, e.part, e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="/band/bandpagina#boekbaar">Afspraken van de avond</a></div>` : ''}
@@ -577,9 +608,18 @@ function komHtml(e: Ev, ask: boolean) {
     <div class="plkh"><span class="plkt">${ask ? `<b>Kom je?</b><span class="small">${esc(what)} · ${esc(when)}</span>` : `<b>${esc(what)}</b><span class="small">${esc(when)}</span>`}</span>
       ${n ? `<button type="button" class="plkmore" data-a="manage" aria-haspopup="menu" aria-label="Meer voor deze dag: status, mensen, regelen, beheren" data-tip="Status, herinneren, invaller, bewerken: alles op één plek">${icon('dots')}</button>` : ''}</div>
     ${ask ? `<div class="plkans">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}" aria-pressed="${mine === a}"${mine === a ? ' data-tip="Nog eens tikken wist je antwoord"' : ''}>${icon(ANSWER_IC[a])} ${ANSWER_NL[a]}</button>`).join('')}</div>` : ''}
+    ${ask && mine ? nextHtml(e.day) : ''}
     ${komConfirm(e) ? `<button type="button" class="pri plkconf" data-a="state" data-to="bevestigd" data-id="${e.id}" data-tip="Het gaat door">${icon('check')} Bevestigen</button>` : ''}
     ${e.state !== 'geschrapt' ? `<p class="plkc small"><b>${esc(decideCounts(c))}</b>${plan.required.length ? ` · ${c.green ? 'alle rollen gedekt' : 'mist: ' + esc(c.missing.join(', '))}` : ''}</p>` : ''}
   </div>`;
+}
+/** After an answer, while other days still ask: "Volgende: za 26 ›" (it
+ *  replaces answering a list of days in place, UX §4ad). */
+function nextHtml(d: string) {
+  const n = nextAskOf(d);
+  if (!n) return '';
+  const label = `${fmtDay(n.day, { weekday: 'short' }).replace('.', '')} ${+n.day.slice(8)}${n.day.slice(0, 7) !== d.slice(0, 7) ? ' ' + fmtDay(n.day, { month: 'short' }).replace('.', '') : ''}`;
+  return `<button type="button" class="plknext" data-a="nextask" data-day="${n.day}"${n.event ? ` data-ev="${n.event}"` : ''} aria-label="Volgende dag die nog jouw antwoord vraagt: ${esc(fmtDay(n.day))}">Volgende: ${esc(label)} ${icon('right')}</button>`;
 }
 /** Everything that manages the day's appointments, grouped by step, for the ⋯
  *  sheet. The same rules as the inline buttons (who may manage which event). */
@@ -602,7 +642,7 @@ function manageItems(d: string): CtxItem[] {
     const people: CtxItem[] = [];
     const remind = document.querySelector<HTMLElement>(`#inspB [data-remind="${e.id}"]`);
     if (remind && !remind.hasAttribute('disabled')) people.push({ label: 'Herinner', hint: 'Wie nog niet heeft geantwoord krijgt één melding', icon: 'bell', run: () => void sendReminder(remind, { event: e.id, day: d, part: e.part }) });
-    if (invalFor(e, today())) people.push({ label: 'Invaller zoeken', hint: c.missing.length ? `Voor ${c.missing.join(', ')}` : 'Bij muzikanten die die dag vrij zijn', icon: 'users', run: () => openInval(e.id, c.missing) });
+    if (invalFor(e, today())) people.push({ label: 'Invaller zoeken', hint: needRoles(c).length ? `Voor ${needRoles(c).join(', ')}` : 'Bij muzikanten die die dag vrij zijn', icon: 'users', run: () => openInval(e.id, needRoles(c)) });
     group('Mensen', people);
     const arrange: CtxItem[] = [];
     if (e.kind === 'repetitie' && lid) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`/band/pot?dag=${e.day}&start=${encodeURIComponent(e.start || '')}&event=${e.id}#potRooms`) });
@@ -789,7 +829,7 @@ export async function showPlanner(m: string | null, following?:()=>boolean) {
   await Promise.all([load(!following), loadSetlists(), loadLearn()]);
   if ((following && !following()) || location.href !== url) return;
   drawAll();
-  // A link from a moment card (moments.ts): ?dag=YYYY-MM-DD opens that day;
+  // A link from a moment card (moments.ts) or an agenda: ?dag=YYYY-MM-DD opens that day;
   // &inval=<event>&inst=a,b opens Invaller zoeken on the event with those instruments on.
   const dag = q.get('dag');
   if (!target && dag && /^\d{4}-\d{2}-\d{2}$/.test(dag) && dag.slice(0, 7) === month) {
@@ -797,6 +837,13 @@ export async function showPlanner(m: string | null, following?:()=>boolean) {
     if (ev) presetInval(ev, (q.get('inst') ?? '').split(',').filter(Boolean));
     if(!following)history.replaceState(null, '', location.pathname);
     openDayPanel(dag);
+    // &plannen=middag|avond (from a rehearsal agenda without a next one): the
+    // planning form on that part, as if Plannen was tapped there.
+    const part = q.get('plannen');
+    if (part === 'middag' || part === 'avond') {
+      document.querySelector<HTMLElement>(`#inspB .plpart[data-part="${part}"] [data-a=plan]`)?.click();
+      document.querySelector(`#inspB .plpart[data-part="${part}"] form`)?.scrollIntoView({ block: 'center' });
+    }
     if (ev) setTimeout(() => document.querySelector(`[data-inval="${ev}"]`)?.scrollIntoView({ block: 'center' }), 400);
   }
   if (!Number.isSafeInteger(target) || target <= 0 || !app.me || editing) return;
@@ -805,7 +852,7 @@ export async function showPlanner(m: string | null, following?:()=>boolean) {
     // The date on an older notification may no longer be the event's month.
     const r = await api<Ev>('GET', `/api/planner/events/${target}`, undefined, true);
     if (location.href !== url) return;
-    if (!r.ok) { toast(r.status === 404 ? 'Deze afspraak bestaat niet meer.' : 'Afspraak laden lukte niet.'); return }
+    if (!r.ok) { if (isGone(r.status)) showGone('event'); else toast('Afspraak laden lukte niet.'); return }
     month = r.j.day.slice(0,7);
     await load();
     if (location.href !== url) return;
@@ -816,7 +863,7 @@ export async function showPlanner(m: string | null, following?:()=>boolean) {
   const answering = q.get('antwoord') === event.part && event.state !== 'geschrapt';
   history.replaceState(history.state, '', eventPath(event.day, target, Number(q.get('vraag'))) + (answering ? '&antwoord=' + event.part : ''));
   openDayPanel(event.day);
-  const kom = phoneWidth() ? document.querySelector<HTMLElement>(`#inspB .plkom[data-ev="${target}"]`) : null;
+  const kom = document.querySelector<HTMLElement>(`#inspB .plkom[data-ev="${target}"]`);
   const card = kom ?? document.querySelector<HTMLElement>(answering ? `.plpart[data-part="${event.part}"]` : `.plev[data-ev="${target}"]`);
   if (card) { card.tabIndex = -1; card.focus({preventScroll:true}); card.scrollIntoView({block:'start'}) }
   const job = Number(q.get('crew'));
@@ -841,7 +888,7 @@ export function initPlanner() {
       : mouse()
       ? 'Klik een dagdeel om je antwoord te wisselen: leeg, kan, misschien, kan niet, weer leeg (rechtsklik: terug naar het vorige; met het toetsenbord: pijltjes en spatie); klik de datum voor details en plannen. Rechtsklik op de geselecteerde dag of Esc sluit hem.'
       : 'Tik een dagdeel om je antwoord te wisselen: leeg, kan, misschien, kan niet, weer leeg. Een tik te veel? Tik nog eens tot het klopt. Tik de datum voor details en plannen; het kruisje sluit de dag weer.'}</p>
-    <p class="plfeed">${icon('calendar')} Afspraken in je eigen agenda-app: <a href="/ik/agenda">Ik → Agenda</a> (al je bands in één link). <button class="sm" data-a="feed" data-tip="Een geheime agenda-link voor de hele band, apart van je eigen link">Link voor deze band</button></p></details>`;
+    <p class="plfeed">${icon('calendar')} Afspraken in je eigen agenda-app: <a href="/ik/agenda">Ik → Agenda</a> (al je bands in één link). <button class="sm" data-a="feed" data-tip="Een geheime agenda-link voor de hele band, apart van je eigen link"${tier() === 'lid' ? '' : ' hidden'}>Link voor deze band</button></p></details>`;
   $('plLegend').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-a=feed]')) openFeed() });
   $('plHead').addEventListener('toggle', e => {
     const d = e.target as HTMLDetailsElement;
@@ -862,7 +909,7 @@ export function initPlanner() {
     const gd = t.closest<HTMLElement>('[data-goday]')?.dataset.goday;
     if (gd) { if (gd.slice(0, 7) !== month) { go(gd.slice(0, 7)); setTimeout(() => openDayPanel(gd), 0) } else openDayPanel(gd); return }
     const req = t.closest<HTMLElement>('[data-req]')?.dataset.req;
-    if (req) saveRequired(plan.required.includes(req) ? plan.required.filter(r => r !== req) : [...plan.required, req]);
+    if (req && tier() === 'lid') saveRequired(plan.required.includes(req) ? plan.required.filter(r => r !== req) : [...plan.required, req]);
   });
   $('plGrid').addEventListener('click', e => {
     const t = e.target as HTMLElement, day = t.closest<HTMLElement>('[data-day]')?.dataset.day;
@@ -919,6 +966,7 @@ function dayClick(e: MouseEvent) {
       if (moreOpen.has(id)) box?.querySelector<HTMLElement>('button,a')?.focus();
     } break;
     case 'findsub': openInval(+b.dataset.id!, [b.dataset.inst!]); break;
+    case 'nextask': void goNextAsk({ day: b.dataset.day!, event: +(b.dataset.ev ?? 0) || undefined }); break;
     case 'undoDel': toast('De afspraak blijft staan.'); break;
     case 'plan': editing = { ev: { kind: 'repetitie', state: 'bevestigd', part: b.closest<HTMLElement>('[data-part]')!.dataset.part as Part } }; drawDay(); break;
     case 'edit': if (ev) { editing = { ev: { ...ev } }; drawDay() } break;

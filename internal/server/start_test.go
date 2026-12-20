@@ -26,7 +26,7 @@ type startView struct {
 	Practice []struct{ Title, Hint, Href string }
 	Learn    *struct {
 		Slug, Day, Place string
-		Total, Done      int
+		Total, Done, Own int
 		Items            []struct {
 			Song  int64
 			Title string
@@ -223,6 +223,14 @@ func TestStartPage(t *testing.T) {
 		if p.Title == "Nachtbus" {
 			t.Fatalf("the leerlijst also in the Oefenen tile: %s", raw)
 		}
+	}
+	// One answer (UX §4ap): with a Leerlijst open, its tile also counts her
+	// own werklijst items, and there is no second Oefenen tile.
+	want(t, bram.do("POST", "/api/practice/work", map[string]any{"song": song, "section": "Refrein", "note": ""}, nil), 201)
+	if b, raw := startOf(t, bram, sEen); b.Learn == nil || b.Learn.Own != 1 || len(b.Practice) != 1 {
+		t.Fatalf("learn tile with an own item: %s", raw)
+	} else if _, ok := b.widget("practise"); ok {
+		t.Fatalf("a second Oefenen tile next to Leren voor: %s", b.ids())
 	}
 	want(t, bram.do("PUT", "/api/leerlijst/items/"+itoa(song), map[string]bool{"done": true}, nil), 200)
 	if b, raw := startOf(t, bram, sEen); b.Learn != nil {
@@ -485,8 +493,8 @@ func TestStartDeadline(t *testing.T) {
 	}
 }
 
-// Straks marks a proposed rehearsal that still waits for your answer
-// ("voorstel · jij nog niet"); answering the day part clears it.
+// Straks marks an event that still needs your answer ("nog jouw antwoord",
+// the one rule: any state but geschrapt); answering the day part clears it.
 func TestStartNextWaits(t *testing.T) {
 	ts, st := setup(t)
 	een, _ := st.CreateWorkspace(context.Background(), "Een")
@@ -511,5 +519,16 @@ func TestStartNextWaits(t *testing.T) {
 	want(t, kees.do("PUT", "/api/planner/availability", map[string]string{"day": day, "part": "avond", "answer": "niet"}, nil), 204)
 	if e := next(); e.Waits {
 		t.Fatalf("answered proposal still waits: %+v", e)
+	}
+	// A confirmed gig asks too (not only a voorstel or optie).
+	var gig store.Event
+	soon := time.Now().AddDate(0, 0, 2).Format("2006-01-02")
+	want(t, anna.do("POST", "/api/planner/events", map[string]any{"day": soon, "part": "avond", "kind": "optreden", "state": "bevestigd"}, &gig), 201)
+	if e := next(); e.ID != gig.ID || !e.Waits {
+		t.Fatalf("unanswered confirmed gig = %+v, want waits", e)
+	}
+	want(t, anna.do("PUT", "/api/planner/events/"+itoa(gig.ID)+"/state", map[string]any{"state": "geschrapt", "rev": gig.Rev}, nil), 200)
+	if e := next(); e.ID == gig.ID && e.Waits {
+		t.Fatalf("a geschrapt gig still waits: %+v", e)
 	}
 }

@@ -1,0 +1,125 @@
+package server
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Kiezen at the song (UX §1, step 1): proposing makes a song on Suggestie
+// that carries its conversation; the status is the decision; "Niet meer" is
+// a reversible status that the pickers leave out.
+func TestKiezen(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Een")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	list := func(q string) map[int64]store.SongInfo {
+		var ss []store.SongInfo
+		want(t, a.do("GET", "/api/songs"+q, nil, &ss), 200)
+		out := map[int64]store.SongInfo{}
+		for _, s := range ss {
+			out[s.ID] = s
+		}
+		return out
+	}
+
+	// Sanne's moment: a title and a link from her phone. One call makes the
+	// song on Suggestie with its proposal; the reason is its first message.
+	p := mkThread(t, a, map[string]any{"kind": "add", "title": "Vlinder", "artist": "De Rups", "link": "https://open.spotify.com/track/abc", "text": "Hoorde dit op de radio"})
+	if p.Song == 0 || p.SongStatus != "suggestie" || p.Kind != "add" {
+		t.Fatalf("proposal = %+v", p)
+	}
+	if s := list("")[p.Song]; s.Status != "suggestie" || s.Title != "Vlinder" {
+		t.Fatalf("proposed song in the pickers = %+v", s)
+	}
+
+	// The others: Vandaag opens the song to listen first, no Ja/Nee in place.
+	v, raw := startOf(t, b, "")
+	found := false
+	for _, r := range v.Todo {
+		if r.Kind == "vote" && r.Href == "/liedjes/"+itoa(p.Song)+"?luister=1" {
+			found = true
+			if r.Vote != nil || r.Title != "Luister en stem: Vlinder" {
+				t.Fatalf("vote row with a link = %+v", r)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no Kiezen row for Bas: %s", raw)
+	}
+	// Without anything to listen to, Ja/Nee stay in place.
+	q := mkThread(t, a, map[string]any{"kind": "add", "title": "Rups"})
+	v, _ = startOf(t, b, "")
+	for _, r := range v.Todo {
+		if r.Href == "/liedjes/"+itoa(q.Song) && (r.Vote == nil || r.Vote.Thread != q.ID) {
+			t.Fatalf("vote row without a link = %+v", r)
+		}
+	}
+
+	// The status is the decision: Uitzoeken carries the proposal out.
+	want(t, b.do("PATCH", "/api/songs/"+itoa(p.Song), map[string]any{"status": "uitzoeken"}, nil), 200)
+	var th struct{ Thread store.Thread }
+	want(t, a.do("GET", "/api/threads/"+itoa(p.ID), nil, &th), 200)
+	if th.Thread.ClosedAt == 0 || th.Thread.Outcome != "applied" {
+		t.Fatalf("proposal after Uitzoeken = %+v", th.Thread)
+	}
+
+	// Rejected: closing with retire puts the song on Niet meer, still in
+	// Liedjes (all=1 and archived=1), never in the pickers (the default list).
+	want(t, a.do("POST", "/api/threads/"+itoa(q.ID)+"/close?retire=1", nil, nil), 200)
+	if _, in := list("")[q.Song]; in {
+		t.Fatal("a Niet meer song is offered in the pickers")
+	}
+	if s := list("?all=1")[q.Song]; s.Status != "nietmeer" || s.Archived == 0 {
+		t.Fatalf("Niet meer in the library = %+v", s)
+	}
+	if _, in := list("?archived=1")[q.Song]; !in {
+		t.Fatal("Niet meer filter misses the song")
+	}
+
+	// Niet meer from the status chip, and back: one PATCH each way.
+	k, _ := mkSong(t, a, "Title: Zon\n")
+	want(t, a.do("PATCH", "/api/songs/"+itoa(k), map[string]any{"status": "klaar"}, nil), 200)
+	want(t, a.do("PATCH", "/api/songs/"+itoa(k), map[string]any{"status": "nietmeer"}, nil), 200)
+	if _, in := list("")[k]; in {
+		t.Fatal("Niet meer song still offered")
+	}
+	// Terughalen puts it back where it was (Klaar).
+	want(t, b.do("PUT", "/api/songs/"+itoa(k)+"/archived", map[string]any{"archived": false}, nil), 200)
+	if s := list("")[k]; s.Status != "klaar" || s.Archived != 0 {
+		t.Fatalf("brought back = %+v", s)
+	}
+	// From Niet meer, a lid proposes it again: back on Suggestie with a new
+	// proposal ("dat speelden we vroeger toch?").
+	want(t, a.do("PATCH", "/api/songs/"+itoa(k), map[string]any{"status": "nietmeer"}, nil), 200)
+	again := mkThread(t, b, map[string]any{"kind": "add", "title": "Zon", "song": k})
+	if s := list("")[k]; s.Status != "suggestie" || again.Song != k {
+		t.Fatalf("proposed again = %+v %+v", s, again)
+	}
+
+	// A suggestie from before (no proposal yet) gets its conversation on the
+	// first reaction; a second call returns the same one. Not for Klaar.
+	old, _ := mkSong(t, a, "Title: Maan\nLink: https://youtu.be/xyz\n")
+	if err := st.SetSongStatus(ctx, ws, old, "suggestie"); err != nil {
+		t.Fatal(err)
+	}
+	var c1, c2 store.Thread
+	want(t, a.do("POST", "/api/songs/"+itoa(old)+"/proposal", nil, &c1), 201)
+	want(t, b.do("POST", "/api/songs/"+itoa(old)+"/proposal", nil, &c2), 200)
+	if c1.ID == 0 || c1.ID != c2.ID || c1.Link != "https://youtu.be/xyz" || c1.Song != old {
+		t.Fatalf("ensured proposal = %+v / %+v", c1, c2)
+	}
+	if code := a.do("POST", "/api/songs/"+itoa(k)+"/proposal", nil, nil); code != 200 {
+		t.Fatalf("ensure on a song with an open proposal = %d", code)
+	}
+	want(t, a.do("PATCH", "/api/songs/"+itoa(old), map[string]any{"status": "klaar"}, nil), 200)
+	if code := a.do("POST", "/api/songs/"+itoa(old)+"/proposal", nil, nil); code != 409 {
+		t.Fatalf("ensure on a Klaar song = %d", code)
+	}
+	if code := a.do("PATCH", "/api/songs/"+itoa(old), map[string]any{"status": "weg"}, nil); code != 400 {
+		t.Fatalf("unknown status = %d", code)
+	}
+}

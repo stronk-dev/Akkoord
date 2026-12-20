@@ -149,6 +149,7 @@ export interface Settings {
   grips: 'top' | 'sections' | 'off'; // where grip diagrams go on the sheet
   textSize: 'compact' | 'normal' | 'large' | 'xl';
   hideTabs: boolean;
+  hideSolos: boolean; // solo notes only: tab in a [Solo] section or under a Solo label (song/solo.ts)
   maxPages: number;
   columns: 'auto' | '1' | '2';
   // paper (Opmaak → Papier; paper.ts): follows the account, it is about my printer and binder
@@ -184,7 +185,7 @@ export interface Settings {
 // the settings that depend on the screen ("alleen op dit apparaat").
 const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: this device's settings)
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
-export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
+export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, maxPages: 2, columns: 'auto',
   paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
 export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'embeds', 'ytHost', 'spDevice', 'penDraw', 'penTaps'];

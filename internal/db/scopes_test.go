@@ -20,7 +20,7 @@ capability_revisions cells contact_requests conversation_members conversation_re
 conversations db_backup_requests db_backups direct_pairs evening_asks evening_lines evening_requests event_rsvps event_takes fed_keys invaller_asks
 machine_ca machine_codes machines mail_addresses mail_marks mail_sent mail_tokens placement placement_machines
 invaller_instruments invaller_optin invaller_requests jam_comparisons
-jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log
+jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log ops_conditions
 moment_cards moment_mutes moment_off musician_cards pairings part_policy_revisions passkeys person_blocks
 plan_requests plans plein_held plein_joins plein_log plein_moderators plein_prefs pleinen
 prikbord_interest prikbord_posts prikbord_reactions prikbord_searches provider_links provider_playlists
@@ -68,7 +68,6 @@ var bandChildren = map[string]bandKey{
 	"ink":                   {"song_id", "songs", "id"},
 	"join_requests":         {"invite_hash", "invites", "token_hash"},
 	"judge_progress":        {"member_id", "members", "id"},
-	"learn_items":           {"list_id", "learn_lists", "id"},
 	"member_avatars":        {"member_id", "members", "id"},
 	"member_roles":          {"member_id", "members", "id"},
 	"member_brings":         {"member_id", "members", "id"},

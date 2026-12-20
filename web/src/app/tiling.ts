@@ -7,7 +7,8 @@
 /** Urgency band: 1 Nu, 2 Binnenkort, 3 Wacht op je, 4 Rustig. */
 export type Urgency = 1 | 2 | 3 | 4;
 /** What a widget holds, for its minimum footprint. */
-export type Fill = '' | 'checks' | 'faces' | 'quote' | 'rows' | 'buttons';
+/** track: the loop's line (Muziek maken), always the full width. */
+export type Fill = '' | 'checks' | 'faces' | 'quote' | 'rows' | 'buttons' | 'track';
 
 export interface TileIn {
   id: string;
@@ -41,6 +42,7 @@ export function order(ws: TileIn[]): TileIn[] {
 
 /** Minimum footprint at 1440: [columns of 12, rows of 84 px]. */
 export function minDesk(w: TileIn): [number, number] {
+  if (w.fill === 'track') return [12, 3];
   if (w.fill === 'checks') return [4, 3];
   // A list: about 50 px of title, 75 per row and 35 per group heading, in rows of 84 + 12 gap.
   if (w.fill === 'rows' && w.n) return [4, clamp(Math.ceil((62 + 75 * w.n.rows + (w.n.groups ?? 0) * 35) / 96), 2, 5)];
@@ -50,6 +52,7 @@ export function minDesk(w: TileIn): [number, number] {
 }
 /** Minimum rows of 64 px at 390. */
 export function minPhone(w: TileIn): number {
+  if (w.fill === 'track') return 6;
   if (w.fill === 'checks') return 4;
   if (w.fill === 'faces' && w.bar) return 3;
   return 2;
@@ -91,6 +94,7 @@ function desk(all: TileIn[]): Raw[] {
     const plan = (k: number) => {
       const need = o.slice(1, 1 + k).reduce((s, w) => s + minDesk(w)[1], 0);
       if (k && need > 5) return null;
+      if (o.slice(1, 1 + k).some(w => w.fill === 'track')) return null; // never in the narrow stack
       const H = k ? Math.max(base, need, minDesk(m)[1]) : base;
       const hero = o.slice(0, 1 + k), sumW = hero.reduce((s, w) => s + weight(w), 0);
       const mcols = k ? clamp(Math.round(12 * weight(m) / sumW), 5, 8) : 12;
@@ -98,7 +102,7 @@ function desk(all: TileIn[]): Raw[] {
       let left = k ? H - mrows : 0, pool = o.slice(1 + k), q = quick.length > 0;
       const under: { w: TileIn; rs: number }[] = [];
       while (left > 0) {
-        const w = pool.find(x => minDesk(x)[1] <= left);
+        const w = pool.find(x => x.fill !== 'track' && minDesk(x)[1] <= left);
         if (w) { const rs = minDesk(w)[1]; under.push({ w, rs }); left -= rs; pool = pool.filter(x => x !== w); continue }
         if (q) { const rs = Math.min(left, mcols >= 7 ? 1 : 2); under.push({ w: quick[0], rs }); left -= rs; q = false; continue }
         break;
@@ -113,7 +117,8 @@ function desk(all: TileIn[]): Raw[] {
       return { k, H, hero, mcols, mr, under, rest: pool, waste };
     };
     let best: NonNullable<ReturnType<typeof plan>> | null = null;
-    for (let k = Math.min(3, o.length - 1); k >= 0; k--) {
+    // The line needs the full width: as the master it has no stack beside it.
+    for (let k = m.fill === 'track' ? 0 : Math.min(3, o.length - 1); k >= 0; k--) {
       const p = plan(k);
       if (!p || (k === 0 && best)) continue;
       if (!best || p.waste < best.waste) best = p;
@@ -137,7 +142,7 @@ function desk(all: TileIn[]): Raw[] {
     const flush = () => {
       if (!row.length) return;
       const extra = share(12 - used, row.map(x => weight(x.w)), row.map(() => 0));
-      const orphan = row.length === 1 && row[0].w.u === 4;
+      const orphan = row.length === 1 && row[0].w.u === 4 && row[0].w.fill !== 'track';
       const rs = orphan ? 1 : Math.max(2, ...row.map(x => minDesk(x.w)[1]));
       let c = 1;
       row.forEach((x, i) => { const cs = x.cs + extra[i]; out.push({ id: x.w.id, c, cs, r: r0, rs }); c += cs });
@@ -161,11 +166,16 @@ function phone(all: TileIn[]): Raw[] {
   for (const w of urgent) { const rs = minPhone(w); out.push({ id: w.id, c: 1, cs: 4, r, rs }); r += rs }
   // Snel after the urgent tiles, so Opnemen is within reach of the thumb.
   for (const w of quick) { out.push({ id: w.id, c: 1, cs: 4, r, rs: 1 }); r += 1 }
-  // Quiet tiles as half-width squares in pairs; an odd last one becomes a strip.
-  for (let i = 0; i < calm.length; i += 2) {
-    if (i + 1 < calm.length) { out.push({ id: calm[i].id, c: 1, cs: 2, r, rs: 2 }, { id: calm[i + 1].id, c: 3, cs: 2, r, rs: 2 }); r += 2 }
-    else { out.push({ id: calm[i].id, c: 1, cs: 4, r, rs: 1 }); r += 1 }
+  // Quiet tiles as half-width squares in pairs; an odd one before the line
+  // or at the end becomes a strip. The line (track) keeps the full width.
+  let half: TileIn | null = null;
+  const strip = () => { if (half) { out.push({ id: half.id, c: 1, cs: 4, r, rs: 1 }); r += 1; half = null } };
+  for (const w of calm) {
+    if (w.fill === 'track') { strip(); const rs = minPhone(w); out.push({ id: w.id, c: 1, cs: 4, r, rs }); r += rs; continue }
+    if (!half) { half = w; continue }
+    out.push({ id: half.id, c: 1, cs: 2, r, rs: 2 }, { id: w.id, c: 3, cs: 2, r, rs: 2 }); r += 2; half = null;
   }
+  strip();
   return out;
 }
 

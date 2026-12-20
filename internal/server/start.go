@@ -88,9 +88,8 @@ type startTodo struct {
 	Vote   *struct {
 		Thread int64 `json:"thread"`
 	} `json:"vote,omitempty"`
-	Ask   *startAsk   `json:"ask,omitempty"`
-	RSVP  *startRSVP  `json:"rsvp,omitempty"`
-	Avail *startAvail `json:"avail,omitempty"`
+	Ask  *startAsk  `json:"ask,omitempty"`
+	RSVP *startRSVP `json:"rsvp,omitempty"`
 }
 type startAsk struct {
 	Ask json.RawMessage `json:"ask"`
@@ -120,13 +119,17 @@ type startPractice struct {
 }
 
 // startLearn: the tab band's Leerlijst while songs on it are open, for the
-// Leren voor {gig} tile with a tick box per song (UX §4ae, the invaller).
+// Leren voor {gig} tile (UX §4ae, the invaller). The tile counts and links to
+// the one list on Oefenen, where the songs are ticked off (UX §4ap). Own: the
+// member's own open werklijst items next to it, so one tile answers "wat
+// moet ik nog oefenen?".
 type startLearn struct {
 	Slug  string           `json:"slug"`
 	Day   string           `json:"day,omitempty"` // the gig it is for (from today on)
 	Place string           `json:"place,omitempty"`
 	Total int              `json:"total"`
 	Done  int              `json:"done"`
+	Own   int              `json:"own,omitempty"`
 	Items []startLearnItem `json:"items"`
 }
 type startLearnItem struct {
@@ -178,7 +181,11 @@ type startOut struct {
 	Widgets []startWidget `json:"widgets"`
 	Late    []string      `json:"late,omitempty"` // providers past the deadline
 
+	// Muziek maken (startloop.go): one loop per band where the person plays.
+	Loops []*startLoop `json:"-"`
+
 	missedHere int              // Gemist in the tab's band
+	proposals  []loopProposal   // the band's open proposals (startBand → startLoop)
 	chats      []startChat      // unread channels, for the Kanaal preview
 	attention  bool             // the server needs its admin now
 	ready      *store.Readiness // the band's readiness for Next[0] (a gig within a week)
@@ -352,6 +359,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			} else if s.sub(rc, b.Slug, "/api/catchup", &c) == http.StatusOK {
 				o.Missed = append(o.Missed, startMissed{b.Slug, b.Name, len(c.Items)})
 			}
+			s.startLoop(rc, b, o, now, b.Slug == tab, o.proposals)
 		}})
 	}
 	if out.Shape == "home" {
@@ -462,6 +470,7 @@ func (o *startOut) merge(p *startOut) {
 		o.BandState = p.BandState
 	}
 	o.Missed = append(o.Missed, p.Missed...)
+	o.Loops = append(o.Loops, p.Loops...)
 	o.missedHere += p.missedHere
 	o.chats = append(o.chats, p.chats...)
 	o.attention = o.attention || p.attention
@@ -479,10 +488,11 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 			Problems  int `json:"open_problems"`
 			Plans     int `json:"open_plan_requests"`
 			Attention struct {
-				Failed  int               `json:"failed_jobs"`
-				Workers []json.RawMessage `json:"offline_workers"`
-				Backup  bool              `json:"stale_backup"`
-				Disks   []json.RawMessage `json:"disks"`
+				Failed   int               `json:"failed_jobs"`
+				Machines []json.RawMessage `json:"offline_machines"`
+				Backup   bool              `json:"stale_backup"`
+				NoBackup bool              `json:"no_backup"`
+				Disks    []json.RawMessage `json:"disks"`
 			} `json:"attention"`
 		}
 		if s.sub(r, acct, "/api/admin", &a) == http.StatusOK {
@@ -497,8 +507,8 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 			add(a.Held, "uitnodiging", "uitnodigingen")
 			add(a.Reports, "melding", "meldingen")
 			add(a.Problems, "probleem", "problemen")
-			server := a.Attention.Failed + len(a.Attention.Workers) + len(a.Attention.Disks)
-			if a.Attention.Backup {
+			server := a.Attention.Failed + len(a.Attention.Machines) + len(a.Attention.Disks)
+			if a.Attention.Backup || a.Attention.NoBackup {
 				server++
 			}
 			add(server, "serverpunt", "serverpunten")
@@ -506,7 +516,7 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 				out.Roles = append(out.Roles, startRole{"admin", "Beheer · " + strings.Join(parts, " · "), "/beheer"})
 			}
 			// A stale backup, a full disk or an offline machine is urgent (Nu).
-			out.attention = a.Attention.Backup || len(a.Attention.Disks) > 0 || len(a.Attention.Workers) > 0
+			out.attention = a.Attention.Backup || len(a.Attention.Disks) > 0 || len(a.Attention.Machines) > 0
 		}
 	}
 	if s.st.IsMediator(ctx, me.Account) {
@@ -643,6 +653,23 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 			}
 		}
 	}
+	// Gesprekken (one-on-one) with unread messages: the person's own, so one
+	// row in Voor jou whatever band is open, also without a band (K50: a
+	// private message is always told).
+	var talks []struct {
+		ID       int64  `json:"id"`
+		Unread   int    `json:"unread"`
+		Other    string `json:"other"`
+		Archived int64  `json:"archived_at"`
+		LastBody string `json:"last_body"`
+	}
+	if s.sub(r, acct, "/api/gesprekken", &talks) == http.StatusOK {
+		for _, c := range talks {
+			if c.Unread > 0 && c.Archived == 0 {
+				todo(startTodo{Kind: "gesprek", Icon: "chat", Title: "Gesprek met " + c.Other + " · " + fmt.Sprint(c.Unread) + " nieuw", Hint: firstLine(c.LastBody), Href: fmt.Sprintf("/overleg/%d", c.ID)})
+			}
+		}
+	}
 	for _, b := range waiting {
 		if len(bands) > 1 {
 			todo(startTodo{Kind: "wacht", Icon: "users", Title: "Wacht op goedkeuring van " + b.Name, Hint: "Een tweede lid keurt het goed.", Href: "/b/" + b.Slug + "/band"})
@@ -671,7 +698,7 @@ func (s *server) startCrew(r *http.Request, slug string, slugOf map[string]strin
 	}
 }
 
-// startHome: no band: the ways in, the card, the farewell, prikbord replies and conversations.
+// startHome: no band: the ways in, the card, the farewell and prikbord replies (Gesprekken: startAccount).
 func (s *server) startHome(r *http.Request, tab string, oudLid bool, out *startOut) {
 	todo := func(t startTodo) { out.Todo = append(out.Todo, t) }
 	h := &startHome{}
@@ -727,18 +754,6 @@ func (s *server) startHome(r *http.Request, tab string, oudLid bool, out *startO
 				if p.Open > 0 {
 					todo(startTodo{Kind: "prikbord", Icon: "list", Title: plural(p.Open, "reactie", "reacties") + " op je bericht op het prikbord", Hint: p.Title, Href: fmt.Sprintf("/scene/prikbord/%d", p.ID)})
 				}
-			}
-		}
-	}
-	var talks []struct {
-		ID     int64  `json:"id"`
-		Unread int    `json:"unread"`
-		Other  string `json:"other"`
-	}
-	if s.sub(r, tab, "/api/gesprekken", &talks) == http.StatusOK {
-		for _, c := range talks {
-			if c.Unread > 0 {
-				todo(startTodo{Kind: "gesprek", Icon: "chat", Title: "Gesprek met " + c.Other + " · " + fmt.Sprint(c.Unread) + " nieuw", Href: fmt.Sprintf("/overleg/%d", c.ID)})
 			}
 		}
 	}
@@ -974,6 +989,8 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		ID       int64  `json:"id"`
 		Kind     string `json:"kind"`
 		Title    string `json:"title"`
+		Song     int64  `json:"song"`
+		Link     string `json:"link"`
 		Closed   int64  `json:"closed_at"`
 		Outcome  string `json:"outcome"`
 		Result   string `json:"result"`
@@ -998,9 +1015,22 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			for _, v := range t.Votes {
 				voted = voted || v.Member == b.Member
 			}
+			if open && (t.Kind == store.KindAdd || t.Kind == store.KindDrop) {
+				out.proposals = append(out.proposals, loopProposal{ID: t.ID, Kind: t.Kind, Title: t.Title, Song: t.Song, Voted: voted})
+			}
 			if open && !voted {
 				row := startTodo{Kind: "vote", Icon: "check", Title: "Stem: " + t.Title, Hint: "Overleg", Href: fmt.Sprintf("/overleg/%d", t.ID)}
-				if t.Decision == nil {
+				// Kiezen: a proposed song opens on its page, where you listen
+				// before you react (UX §1, step 1). With something to hear,
+				// no Ja/Nee in place: voting without listening is what went.
+				listen := t.Decision == nil && t.Kind == "add" && t.Song != 0 && t.Link != ""
+				if t.Decision == nil && t.Kind == "add" && t.Song != 0 {
+					row.Hint, row.Href = "Suggestie", fmt.Sprintf("/liedjes/%d", t.Song)
+					if listen {
+						row.Icon, row.Title, row.Href = "listen", "Luister en stem: "+t.Title, row.Href+"?luister=1"
+					}
+				}
+				if t.Decision == nil && !listen {
 					row.Vote = &struct {
 						Thread int64 `json:"thread"`
 					}{t.ID}
@@ -1083,7 +1113,8 @@ func gearTasks(b store.GearBoard, me int64) []startTodo {
 }
 
 // startPractice: the tab band's Leerlijst while it has open songs (its own
-// tile, by title only), and up to three items of the werklijst.
+// tile, by title only), and up to three of the member's own werklijst items
+// (the Leerlijst songs are in the same list but counted by the learn tile).
 func (s *server) startPractice(r *http.Request, b store.MyBand, out *startOut) {
 	var learn struct {
 		EventDay   string           `json:"event_day"`
@@ -1114,13 +1145,20 @@ func (s *server) startPractice(r *http.Request, b store.MyBand, out *startOut) {
 			PartLabel  string  `json:"part_label"`
 			Collection string  `json:"collection"`
 			Done       int64   `json:"done"`
+			Learn      int64   `json:"learn"`
 		} `json:"work"`
 	}
-	if len(out.Practice) >= 3 || s.sub(r, b.Slug, "/api/practice?today="+time.Now().Format("2006-01-02"), &p) != http.StatusOK {
+	if len(out.Practice) >= 3 && out.Learn == nil || s.sub(r, b.Slug, "/api/practice?today="+time.Now().Format("2006-01-02"), &p) != http.StatusOK {
 		return
 	}
 	for _, it := range p.Work {
-		if it.Done != 0 || len(out.Practice) >= 3 {
+		if it.Done != 0 || it.Learn != 0 {
+			continue
+		}
+		if out.Learn != nil && out.Learn.Slug == b.Slug {
+			out.Learn.Own++
+		}
+		if len(out.Practice) >= 3 {
 			continue
 		}
 		title := it.Collection

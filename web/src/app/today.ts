@@ -16,7 +16,8 @@ import { onLive } from './live.ts';
 import { nextEvents, plannerPath, type PEvent } from './offlineplan.ts';
 import { kop, dateBlock, tile, tiles, row, list, style, bindList, type Tile, type Kind } from './tiles.ts';
 import { layout, order, quickRepeats, ribbonSide, type TileIn, type Fill, type Urgency, type Place } from './tiling.ts';
-import { readyShort, type Readiness } from './bandoverzicht.ts';
+import { readyLink, type Readiness } from './bandoverzicht.ts';
+import { spoor, type Loop } from './spoor.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -25,8 +26,6 @@ export interface Todo {
   vote?: { thread: number };
   ask?: { ask: BandAsk; may: boolean };
   rsvp?: { event: number };
-  /** A planner answer in place (Begin hier: the next rehearsal you have not answered). */
-  avail?: { day: string; part: string };
 }
 interface Gig { slug: string; band: string; id: number; day: string; start?: string; place?: string; songs?: number }
 export interface Start {
@@ -57,7 +56,7 @@ export interface Widget { id: string; u: Urgency; b: number; d: number; fill?: F
 interface Chat { slug: string; band: string; title: string; by?: string; line?: string; unread: number; href: string; aanhang?: boolean }
 
 /** The tab band's Leerlijst while songs on it are open (start.go startLearn). */
-export interface Learn { slug: string; day?: string; place?: string; total: number; done: number; items: { song: number; title: string; done: boolean; reference?: number }[] }
+export interface Learn { slug: string; day?: string; place?: string; total: number; done: number; own?: number; items: { song: number; title: string; done: boolean; reference?: number }[] }
 
 let render = 0;
 const date = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -87,8 +86,10 @@ function nextRows(items: { day: string; href: string; title: string; sub: string
 /** How many Daarna rows show at 1440 (for the tile's height estimate). */
 const deskRows = (days: string[], ribbon: boolean) => days.slice(0, 2).filter(d => !ribbon || ribbonSide(d) === 'both').length;
 
+/** Whether it needs your answer (the server's one rule); you answer on the day sheet the row opens. */
+const waitsText = (e: Commitment) => e.waits ? [e.state && e.state !== 'bevestigd' ? e.state : '', 'nog jouw antwoord'].filter(Boolean).join(' · ') : '';
 /** The line under Straks: the kind, whether it waits for your answer, the place and band. */
-const straksLine = (e: Commitment) => [commitmentLabel(e), e.waits ? `${e.state} · jij nog niet` : '', e.place, e.band].filter(Boolean).join(' · ');
+const straksLine = (e: Commitment) => [commitmentLabel(e), waitsText(e), e.place, e.band].filter(Boolean).join(' · ');
 
 /** The Straks tile: the next commitment large, with its actions; what comes
  * after only where the ribbon does not show it already. */
@@ -104,24 +105,22 @@ function straks(next: Commitment[], ribbon = false): Tile {
     // The set of what comes next, one tap from the start page (the gig pack's setlist, UX §4ad).
     extra: (rehearsal || first.setlist ? `<div class="row">${rehearsal ? `<a class="btn sm" href="/repetitie/${first.id}">Repetitie voorbereiden</a>` : ''}${first.setlist
       ? `<a class="btn sm" href="/b/${esc(first.slug)}/setlijsten/${first.setlist}" data-band-link data-setlist="${first.setlist}"${first.setlist_name ? ` aria-label="Setlijst: ${esc(first.setlist_name)}" data-tip="${esc(first.setlist_name)}"` : ''}>${icon('list')} Setlijst</a>` : ''}</div>` : '') +
-      nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [e.waits ? `${e.state} · jij nog niet` : '', e.band, e.place ?? ''] })), ribbon),
+      nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [waitsText(e), e.band, e.place ?? ''] })), ribbon),
     more: { href: '/ik/agenda', label: 'Hele agenda' },
   };
 }
 
 /** Leren voor {gig}: first for whoever has songs to learn (an invaller, a
- * new member), with a tick box per open song (UX §4ae). Ticking is the same
- * private tick as on Oefenen and Band → Leden. */
+ * new member). Vandaag only counts and points (UX §4ap): the songs are ticked
+ * off in the one list on Oefenen, where the member's own items are too. */
 export function learnTile(l: Learn, when: (day: string) => string = dayText): Tile {
-  const open = l.items.filter(i => !i.done), max = 4;
+  const open = l.items.filter(i => !i.done), max = 3, own = l.own ?? 0;
   return {
     id: 'tLeren', title: l.day ? `Leren voor ${when(l.day)}` : 'Mijn leerlijst', wide: true, accent: true,
     value: open.length === 1 ? '1 liedje te gaan' : `${open.length} liedjes te gaan`,
-    lines: [[`${l.done} van ${l.total} afgevinkt`, l.place].filter(Boolean).join(' · ')],
-    href: '/oefenen?lijst=1',
-    extra: `<ul class="tlearn" data-slug="${esc(l.slug)}">${open.slice(0, max).map(it => `<li><label class="chk"><input type="checkbox" data-learn-tick="${it.song}"> <span>${esc(it.title)}</span></label>
-      <a class="btn sm" href="/oefenen?bron=song:${it.song}&oefening=reeks" aria-label="Oefenen: ${esc(it.title)}" data-tip="De grepen als reeks oefenen">${icon('repeat')}</a></li>`).join('')}</ul>`,
-    more: { href: '/oefenen?lijst=1', label: open.length > max ? `Nog ${open.length - max} · Oefenen` : 'Oefenen' },
+    lines: [[`${l.done} van ${l.total} afgevinkt`, l.place, own ? (own === 1 ? 'ook 1 eigen oefening' : `ook ${own} eigen oefeningen`) : ''].filter(Boolean).join(' · '),
+      open.slice(0, max).map(it => it.title).join(', ') + (open.length > max ? ` en nog ${open.length - max}` : '')],
+    href: '/oefenen?lijst=1#prLearnG',
   };
 }
 
@@ -131,12 +130,6 @@ function todoRow(t: Todo): string {
   let inline: string | undefined;
   if (t.vote) { data.vote = String(t.vote.thread); inline = `<button class="sm" data-v="ja">${icon('check')} Ja</button><button class="sm" data-v="nee">Nee</button>` }
   if (t.rsvp) { data.rsvp = String(t.rsvp.event); inline = RSVP.map(([v, l], i) => `<button class="sm${i ? '' : ' pri'}" data-r="${v}">${l}</button>`).join('') }
-  // Kun je op …? The question opens the planner day; Kan and Kan niet answer in place.
-  if (t.avail && !data.switch) {
-    const label = `<span class="ri">${icon(t.icon)}</span><span class="rt"><b>${esc(t.title)}</b>${t.hint ? `<small>${esc(t.hint)}</small>` : ''}</span>`;
-    return `<div class="jdrow trow" data-kind="${esc(t.kind)}" data-avail="${esc(t.avail.day)}" data-part="${esc(t.avail.part)}"><a class="rl" href="${esc(t.href)}">${label}</a>
-      <span class="rb"><button class="sm pri" data-a="kan">${icon('check')} Kan</button><button class="sm" data-a="niet">Kan niet</button></span></div>`;
-  }
   // Answered in place in the tab's band; another band's ask opens there (its answer call is that band's).
   if (t.ask && !data.switch) return `<div class="jdrow trow" data-kind="ask">${askHtml(t.ask.ask, t.ask.may)}</div>`;
   return row({ icon: t.icon, title: t.title, hint: [t.hint, t.group && t.group !== band() ? t.band : ''].filter(Boolean).join(' · '), href: t.href, inline, data });
@@ -215,6 +208,8 @@ function quickTrim(root: ParentNode = document) {
 /** One widget as a tile: its HTML from the data, and what a flip may show. */
 function widgetTile(w: Widget, s: Start, attrs: string): string {
   const badge = UWORD[w.u] || undefined, d = w.data ?? {};
+  // Muziek maken (spoor.ts): one tile, the other bands behind its band switcher.
+  if (w.id === 'loop') return spoor(d as Loop, { badge, attrs });
   const T = (t: Tile) => tile({ ...t, wide: false, accent: false, badge, attrs });
   const L = (id: string, title: string, groups: { name?: string; decide?: boolean; rows: Todo[] }[]) =>
     list(id, title + (badge ? ' · ' + badge : ''), groups.map(g => ({ name: g.name, rows: g.rows.map(todoRow) })), 5, attrs, 'tile');
@@ -228,8 +223,9 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       const next = (d.next ?? []) as Commitment[];
       if (!next.length) return T({ id: 'tStraks', title: 'Straks', value: 'Nog niets gepland', lines: [], more: { href: '/planner', label: 'Beschikbaarheid invullen' } });
       const rib = !!s.ribbon, t = straks(next, rib), second = next[1], ready = d.ready as Readiness | undefined;
-      // The band's readiness for this gig (U45), the same figures as Band → Overzicht.
-      if (ready) t.lines = [...(t.lines ?? []), readyShort(ready)];
+      // The band's readiness for this gig: one line that points to its home, the tile on Band → Overzicht (U99b).
+      const rl = readyLink(ready);
+      if (rl) t.extra = (t.extra ?? '') + `<a class="tready" id="tReady" href="/b/${esc(next[0].slug)}/band#bReady" data-band-link>${esc(rl)} ${icon('right')}</a>`;
       return T({ ...t, accent: false, back: second ? { q: 'Daarna', v: `${dayText(second.day)} · ${dayLabel(second)}` } : undefined });
     }
     case 'gigs': {
@@ -474,21 +470,6 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     switchTo(slug, a.getAttribute('href')!);
   });
   root.querySelector<HTMLButtonElement>('[data-code]')?.addEventListener('click', () => void joinWithCode());
-  // Leren voor {gig}: tick a song in place; the tile's counts follow.
-  root.querySelectorAll<HTMLInputElement>('#tLeren [data-learn-tick]').forEach(c => c.onchange = async () => {
-    const slug = c.closest<HTMLElement>('[data-slug]')?.dataset.slug ?? '';
-    c.disabled = true;
-    const res = await api<{ total: number; items?: { done: boolean }[] }>('PUT', `${slug && slug !== band() ? '/api/b/' + slug : '/api'}/leerlijst/items/${c.dataset.learnTick}`, { done: c.checked }, true);
-    if (!active()) return;
-    c.disabled = false;
-    if (!res.ok) { c.checked = !c.checked; toast('Afvinken lukte niet.', 6000, 'shake'); return }
-    c.closest('li')?.classList.toggle('done', c.checked);
-    const done = (res.j.items ?? []).filter(i => i.done).length, left = res.j.total - done;
-    const tv = root.querySelector('#tLeren .tv'), tl = root.querySelector('#tLeren .tl');
-    if (tv) tv.textContent = !left ? 'Alles geleerd' : left === 1 ? '1 liedje te gaan' : `${left} liedjes te gaan`;
-    if (tl) tl.textContent = tl.textContent!.replace(/^\d+ van \d+/, `${done} van ${res.j.total}`);
-    if (!left && c.checked) { mascot('nod'); toast('Alles afgevinkt. Klaar voor de gig!', 4000, 'nod') }
-  });
   // Votes: Ja / Nee in place, with the thread's own vote call.
   root.querySelectorAll<HTMLElement>('.trow[data-vote]').forEach(r => r.querySelectorAll<HTMLButtonElement>('[data-v]').forEach(b => b.onclick = async () => {
     b.disabled = true;
@@ -496,15 +477,6 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     if (!active()) return;
     if (!res.ok) { b.disabled = false; toast('Stemmen lukte niet.', 6000, 'shake'); return }
     mascot('nod'); toast('Je stem is bewaard.');
-    void showToday();
-  }));
-  // Kun je op …? Kan / Kan niet in place, the planner's own answer call (the tab's band).
-  root.querySelectorAll<HTMLElement>('.trow[data-avail]').forEach(r => r.querySelectorAll<HTMLButtonElement>('[data-a]').forEach(b => b.onclick = async () => {
-    b.disabled = true;
-    const res = await api('PUT', '/api/planner/availability', { day: r.dataset.avail, part: r.dataset.part, answer: b.dataset.a }, true);
-    if (!active()) return;
-    if (!res.ok) { b.disabled = false; toast('Antwoorden lukte niet.', 6000, 'shake'); return }
-    mascot('nod'); toast(b.dataset.a === 'kan' ? 'Genoteerd: je kunt.' : 'Genoteerd: je kunt niet.');
     void showToday();
   }));
   // RSVP (aanhang): Ja / Misschien / Nee in place.

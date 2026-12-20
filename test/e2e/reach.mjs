@@ -8,8 +8,16 @@
 // answer is presented: above the fold or not, horizontal scroll, the words on
 // screen, and a screenshot of each width.
 //
-// The harness records; it never judges. Budgets live in the catalogue and in
-// the report (notes, private).
+// The harness records; it judges only two things. A path that should exist
+// broke (the goal is the answer itself, never a heading or a tab: K20). And
+// the moment: every journey names when it happens (moment: hands-free while
+// playing or singing, one-hand standing with an instrument, glance on stage or
+// on the bus, desk at home with both hands), and a hands-free journey that
+// needs a single tap or key press in that moment is a FAIL, whatever its tap
+// budget. Steps marked pre: true happen before the moment (opening Podium
+// before the first song) and do not count for it. A journey without a path
+// today (none) is listed as NONE with its reason, so the gap stays visible.
+// Tap budgets live in the catalogue and in the report (notes, private).
 // A journey may carry prep (run before each measurement, e.g. new chat) and
 // start (a path other than `/`, e.g. /uitagenda for a visitor). A FAIL means a path that should exist broke.
 // A journey that has no path today is listed with the reason and not run.
@@ -19,7 +27,8 @@
 // Vera (invaller until a date, with a leerlijst), Joris (aanhang), Femke
 // (oud-lid only: a musician without a band), Anna (lid of Koperkapel and
 // invaller in the demo band), Noor (lid and server admin), Finn (lid and
-// plein moderator), Marit (bemiddelaar, in Bemiddelband), and three people
+// plein moderator), Marit (bemiddelaar, in Bemiddelband), Bo (asked to join
+// through Jules's invite, waits for a second lid), and three people
 // without an account: a visitor, an organiser with a request code and a
 // pupil with a Lesbrief link.
 //
@@ -52,7 +61,7 @@ const direct = ws => cli('invite', '-direct', '-workspace-id', String(ws), '-bas
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : JSON.stringify(JSON.stringify(body))}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const must = async (p, method, path, body) => { const r = await call(p, method, path, body); if (r.status >= 300) throw Error(`fixture ${method} ${path}: ${r.status} ${JSON.stringify(r.j)}`); return r.j };
 const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-') };
-const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
+const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'});window.open=()=>null` }); // a link that opens outside (Luisteren) stays a no-op: no new tab steals the front
 
 // ---------------------------------------------------------------------------
 // In-page helpers: find a target, describe it, sample what is on screen.
@@ -108,7 +117,14 @@ const settle = p => p.until(`const n=document.body.innerHTML.length;await new Pr
 //   type(spec, text) one field, one interaction ({enter: true}: the field's
 //                    Enter is part of typing it, as on a phone keyboard's Ga)
 //   hover(spec)      the mouse over it (desk only; no tap, counts 0)
-// Options on any step: vp: 390|1440 (only at that width), why: a label.
+// Options on any step: vp: 390|1440 (only at that width), why: a label,
+// pre: true (done before the moment begins; counted in taps, not in the
+// moment's taps: opening Podium before the first song).
+// press: { op: 'press', key, input: 'pedal', until, max }: a key press on Podium
+// as a page-turn pedal sends it (PageDown by default), repeated until the page
+// condition `until` holds (at most max presses). A pedal press is the foot, not
+// a hand: it counts in taps but never against a hands-free moment. A key
+// without input: 'pedal' counts like a tap.
 // ---------------------------------------------------------------------------
 async function locate(p, spec, ms = 4000) {
   const end = Date.now() + ms; let d = null;
@@ -130,6 +146,18 @@ async function act(p, spec, how, value) {
 }
 async function runStep(p, s, vp) {
   const rec = { step: s.op + (s.why ? ': ' + s.why : ''), target: null, inView: null, where: null, taps: 1, ok: false };
+  if (s.op === 'press') {
+    const key = s.key || 'PageDown', max = s.max || 1;
+    let n = 0, done = false;
+    while (n < max && !done) {
+      await inPage(p, `document.getElementById('stage').dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},code:${JSON.stringify(key)},bubbles:true,cancelable:true}))`);
+      n++; await settle(p);
+      done = !s.until || !!await inPage(p, s.until).catch(() => false);
+    }
+    Object.assign(rec, { target: (s.input === 'pedal' ? 'pedal ' : 'key ') + key, where: s.input || 'key', taps: n, ok: done, input: s.input });
+    if (!done) rec.error = `still not there after ${n} press(es): ${s.until}`;
+    return rec;
+  }
   if (s.op === 'nav') {
     const rail = await inPage(p, `const a=document.querySelector('nav.rail [data-nav=${s.name}]');return a&&a.offsetWidth&&shown(a)?desc(a):null`);
     if (rail) {
@@ -197,7 +225,7 @@ async function best(p, j, vp, from, tag) {
 }
 
 async function arrive(p, j, vp, from, tag, all) {
-  const out = { from, steps: [], taps: 0, ok: false };
+  const out = { from, steps: [], taps: 0, momentTaps: 0, ok: false };
   try {
     await p.size(vp[0], vp[1]);
     if (j.prep) await j.prep();
@@ -208,6 +236,7 @@ async function arrive(p, j, vp, from, tag, all) {
       out.steps.push(r);
       if (!r.ok) { out.error = `step ${out.steps.length}: ${r.error}`; if (r.seen) out.seen = r.seen; break }
       out.taps += r.taps;
+      if (s.pre) r.pre = true; else if (s.input === 'pedal') out.pedal = (out.pedal || 0) + r.taps; else out.momentTaps += r.taps;
     }
     if (!out.error) {
       const g = await locate(p, j.goal, 6000);
@@ -218,6 +247,7 @@ async function arrive(p, j, vp, from, tag, all) {
         out.ok = true;
         out.goal = g;
         out.taps += (j.act ? 1 : 0);
+        out.momentTaps += (j.act ? 1 : 0);
       }
     }
     out.url = await p.ev('return location.pathname+location.search');
@@ -280,16 +310,18 @@ async function fixture() {
   let fq = null; // her page may still be reloading after the departure
   for (let i = 0; i < 10 && !fq; i++) { try { fq = await call(people.Femke, 'GET', '/api/invaller/vragen') } catch { await sleep(500) } }
   check(kask?.status === 201 && (fq.j ?? []).length > 0, 'fixture: Bemiddelband asks Femke (no band) to stand in', { ev: kev.status, ask: kask?.status, askj: kask?.j, vragen: fq?.status, n: fq?.j?.length });
-  // A recording she keeps without a band (ownership step 5; step 6 will move her own rounds there on departure).
-  sql(`INSERT INTO recordings(workspace_id, owner_account, name, day, size, received, state, visibility, ext, mime)
-    VALUES (NULL, ${acct('Femke')}, 'Eigen ronde thuis', '2026-11-20', 1000, 1000, 'draft', 'private', 'mp3', 'audio/mpeg')`);
+  // No recording is inserted for her: Opnames zonder band must be filled by the product (U37), not by
+  // the fixture, so nob-own-recordings measures what a leaver really finds (K20).
   // Last rehearsal's agenda: a note under Zomerregen · Refrein, carried to the next rehearsal with "Naar volgende repetitie" (U97b).
   await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 0, items: [{ id: 'vk1', song: demo.ids.zomerregen, section: 'Refrein' }, { id: 'vk2', topic: 'Opener kiezen', done: true }] });
   await must(S, 'POST', `/api/agenda/${demo.last}/notes`, { item: 'vk1', song: demo.ids.zomerregen, section: 'Refrein', text: 'brug te snel' });
-  await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 1, items: [{ id: 'vk1', song: demo.ids.zomerregen, section: 'Refrein', moved: demo.rehearsal }, { id: 'vk2', topic: 'Opener kiezen', done: true }] });
+  await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 1, items: [{ id: 'vk1', song: demo.ids.zomerregen, section: 'Refrein', moved: demo.rehearsal }, { id: 'vk2', topic: 'Opener kiezen', done: true }, { id: 'k19b', topic: 'Setlijst voor de kade' }] });
+  // (K19: Setlijst voor de kade stays open, for Naar volgende repetitie.)
   await must(S, 'PUT', `/api/agenda/${demo.rehearsal}`, { rev: 0, items: [{ id: 'vk3', song: demo.ids.zomerregen, section: 'Refrein', from: demo.last }] });
   // Something new to answer: a proposed rehearsal nobody answered yet.
   const prop = await must(S, 'POST', '/api/planner/events', { day: day(4), part: 'avond', kind: 'repetitie', state: 'voorstel', start: '19:30', place: 'Studio aan de gracht', setlist: demo.set });
+  // Sanne proposes a song with a link (Kiezen, K38): Vlinder on Suggestie, its proposal open for the others.
+  const vlinder = await must(S, 'POST', '/api/threads', { kind: 'add', title: 'Vlinder', artist: 'De Rups', link: 'https://example.com/vlinder', text: 'Hoorde ik op de radio' });
   // Vera proposes a rehearsal of her own (an invaller may manage what she planned).
   const veraDay = day(7);
   const veraEv = await must(people.Vera, 'POST', '/api/planner/events', { day: veraDay, part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Oefenhok' });
@@ -304,10 +336,30 @@ async function fixture() {
   admin('grant', '-account', acct('Noor'));
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht', audience: 'iedereen' });
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
+  // What waits for Noor (the operator's moments): a founder's band request and a member's report.
+  // The report wakes the server's check, which puts both in Noor's bell (opsnotices.go).
+  sql(`INSERT INTO band_requests(status_hash, name, band_name, note, created_at, expires_at) VALUES (randomblob(16), 'Lotte', 'De Nieuwe', 'Ik speel bas en wil een band beginnen.', unixepoch(), unixepoch()+14*86400)`);
+  await must(people.Jules, 'POST', '/api/reports', { kind: 'member', id: +id('Kees'), category: 'spam', note: 'Reclame in Algemeen' });
   // Marit mediates (the admin's switch in Beheer → Mensen).
   sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id=${acct('Marit')}`);
-  // The public band page.
-  await call(S, 'PUT', '/api/band/page', { public: { on: true, bio: true, takes: true } });
+  // The public band page, with its gigs (the poster's QR answers "when do they play next?").
+  await call(S, 'PUT', '/api/band/page', { public: { on: true, bio: true, takes: true, gigs: true } });
+  // What a running band has, so each goal can be the answer itself rather than a heading (K20):
+  // Jules's own werklijst, a bass amp Noor lends out, what the band needs per rehearsal,
+  // a gig fee in the Pot shared with Vera, a YouTube link on Zomerregen, another band in the bandgids.
+  await must(people.Jules, 'POST', '/api/practice/work', { song: demo.ids.zomerregen, section: 'Refrein', note: 'Baslijn in het refrein' });
+  await must(people.Noor, 'POST', '/api/gear', { action: 'add', item: 0, base: 0, loan: 0, name: 'Basversterker', band: false });
+  const needs = (await call(S, 'GET', '/api/needs/profile')).j;
+  await must(S, 'PUT', '/api/needs/profile', { suggested: true, rev: needs?.rev ?? 0 });
+  await must(S, 'POST', '/api/pot/entries', { kind: 'inkomst', day: day(-9), description: 'Gage De Binnentuin', holder: +id('Sanne'), event: 0, category: 'gage', amount: 40000, split: 'equal',
+    shares: ['Sanne', 'Jules', 'Noor', 'Finn', 'Vera'].map(n => ({ member: +id(n) })) });
+  // The link sits on Lantaarn: Zomerregen keeps its reference take as Meespelen's source (K77, lid-repeat-section).
+  const zr = (await call(S, 'GET', `/api/songs/${demo.ids.lantaarn}`)).j;
+  if (zr?.body) await must(S, 'PUT', `/api/songs/${demo.ids.lantaarn}`, { body: zr.body.replace(/^(Duration: .*)$/m, '$1\nLink: https://www.youtube.com/watch?v=AkkoordDemo'), base: zr.rev, kind: 'text', label: '' });
+  await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
+  // The Werf gig is public: on the poster page and on the uitagenda.
+  await call(S, 'PUT', `/api/band/page/gigs/${demo.gig}`, { shared: true, public: true });
+  await call(S, 'PUT', `/api/scene/events/${demo.gig}`, { visibility: 'public', kind: 'gig', region: 'utrecht', blurb: 'Live aan de kade. Twee sets met eigen werk en een paar traditionele liedjes.' });
   const slug = (await call(S, 'GET', '/api/band/page')).j?.page?.public?.slug || '';
   // A post for everyone, also without an account (U47): under Berichten on the public page.
   await call(S, 'POST', '/api/band/posts', { body: 'Zaterdag spelen we in de Kade. Kom langs!', audience: 'public', as_band: true });
@@ -351,15 +403,37 @@ async function fixture() {
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Mila'), song: demo.ids[k] });
   const mila = memberId('Mila', ws);
   const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
+  // Bo asked to join as lid through Jules's invite (persona 2.5). A band invite needs approval: the join
+  // gives Bo a check number and no session (store.Join) until a lid lets him in; until then his request
+  // waits under Band → Leden → Wacht op jullie (leider-requests), and reopening Akkoord shows it (J36).
+  let bo = false;
+  try {
+    const inv = await must(people.Jules, 'POST', '/api/invites', { tier: 'lid' });
+    const B = await person('Bo');
+    await B.go(inv.path);
+    await B.until(`return !!document.querySelector('#inbA .pri')`, 15000);
+    await B.type('#inbName', 'Bo');
+    await B.age16();
+    await B.ev(`document.querySelector('#inbA .pri').click()`);
+    const req = await people.Jules.until(`const r=await (await fetch('/api/requests')).json();return r.find(x=>x.name==='Bo')`, 15000);
+    bo = !!req && !!await B.until(`return !!localStorage.getItem('akkoord.pending')`, 8000);
+    // A request lives at most 15 minutes; the run is longer, so the fixture keeps it open (server and browser alike).
+    if (bo) { sql(`UPDATE join_requests SET expires_at = unixepoch() + 7200`); await B.ev(`const p=JSON.parse(localStorage.getItem('akkoord.pending'));p.expires=Math.floor(Date.now()/1000)+7200;localStorage.setItem('akkoord.pending',JSON.stringify(p))`) }
+    check(bo, 'fixture: Bo asked to join and waits', { req: !!req, path: await B.ev('return location.pathname') });
+  } catch (e) { console.log('note: no waiting member', e.message) }
   people.Bezoeker = await person('Bezoeker');
   people.Leerling = await person('Leerling');
   // Ten seconds of quiet so notices and live pushes settle.
   await sleep(500);
   // A published take of Zomerregen (the take page's own journeys, U90).
   const take = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen)?.id ?? 0;
+  // One take is for the aanhang, so "is there anything new to hear?" has an answer for Joris.
+  if (take) await must(S, 'PUT', `/api/recordings/${take}/aanhang`, { on: true });
+  const joris = ((await call(people.Joris, 'GET', '/api/recordings')).j ?? []).map(r => r.id);
+  check(!!take && joris.includes(take), 'fixture: a take of Zomerregen is shared with the aanhang', { take, joris });
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
   const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
-  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown };
+  return { demo, slug, lesbrief, code, ws, bo, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown };
 }
 
 // ---------------------------------------------------------------------------
@@ -368,7 +442,7 @@ try {
   check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
   const ctx = { ...fx, day, ids: fx.demo.ids };
   const journeys = JOURNEYS(ctx).filter(j => !ONLY.length || ONLY.includes(j.id));
-  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling' };
+  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo' };
 
   if (EXPLORE) {
     const dump = {};
@@ -397,12 +471,13 @@ try {
 
   // Each persona walks its own journeys in its own browser; personas run side by side.
   const report = { base: 'master', when: new Date().toISOString(), viewports: VPS, journeys: [] };
+  const nones = [];
   const byPersona = Map.groupBy(journeys, j => j.persona);
   const lanes = [...byPersona.entries()];
   const work = async ([who, list]) => {
     const p = people[PERSONA[who]];
     for (const j of list) {
-      const row = { id: j.id, persona: who, title: j.title, freq: j.freq, device: j.device, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
+      const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
       for (const vp of VPS) {
         if (!j.none) row.results['start-' + vp[0]] = await best(p, j, vp, j.start || '/', 'start');
         if (j.trigger?.path && !j.trigger.none) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger');
@@ -410,8 +485,13 @@ try {
       report.journeys.push(row);
       const r = row.results;
       const brk = Object.entries(r).filter(([, v]) => !v.ok);
-      if (j.none) console.log(`ok   ${j.id} (${who}): no path: ${j.none}`);
-      else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length, `${j.id} (${who}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, brk.map(([k, v]) => k + ': ' + v.error + (v.seen ? ' | seen: ' + v.seen.slice(0, 25).join(' · ') : '')).join(' || '));
+      // Hands-free: any tap or key press in the moment fails, on every path that arrived (start and trigger).
+      const busy = j.moment === 'hands-free' ? Object.entries(r).filter(([, v]) => v.ok && v.momentTaps > 0) : [];
+      if (busy.length) row.handsFree = busy.map(([k, v]) => `${k}: ${v.momentTaps}`).join(', ');
+      const why = [...brk.map(([k, v]) => k + ': ' + v.error + (v.seen ? ' | seen: ' + v.seen.slice(0, 25).join(' · ') : '')),
+        ...busy.map(([k, v]) => `${k}: hands-free moment needs ${v.momentTaps} tap(s): ${v.steps.filter(s => !s.pre && s.taps).map(s => s.target).concat(j.act ? ['the act'] : []).join(' → ')}`)].join(' || ');
+      if (j.none) { nones.push(j); console.log(`NONE ${j.id} (${who}${j.who ? ' ' + j.who : ''}, ${j.moment}): ${j.none}`) }
+      else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length && !busy.length, `${j.id} (${who}, ${j.moment}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, why);
     }
   };
   const queue = [...lanes];
@@ -419,6 +499,9 @@ try {
   report.journeys.sort((a, b) => journeys.findIndex(j => j.id === a.id) - journeys.findIndex(j => j.id === b.id));
   report.pageErrors = errors.splice(0);
   writeFileSync(`${OUT}/reach.json`, JSON.stringify(report, null, 1));
+  // The gaps: personas, workflow-map steps and moments with no path today (K22).
+  const by = Object.groupBy(nones, j => j.moment);
+  console.log(`reach: ${nones.length} journeys without a path (none): ${Object.entries(by).map(([m, l]) => `${m} ${l.length}`).join(', ')}`);
   console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/reach.json`);
 } catch (e) { finish(e); process.exit() }
 errors.length = 0; // recorded in the report; page errors are not this script's verdict

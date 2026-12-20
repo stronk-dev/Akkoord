@@ -69,6 +69,7 @@ try {
   await confirm(J);
   check(await J.until(`return document.getElementById('vToday').classList.contains('active')&&!!document.querySelector('#tErbij [data-code]')&&!!document.querySelector('#tErbij a[href="/aanvragen"]')&&document.querySelector('.tkctx')?.textContent.includes('geen band')`, 9000), 'aanhang: left the only band, the no-band start page shows the ways back in', await J.ev(`return location.pathname`));
   check(await tierOf(J) === 'geen', 'aanhang: still signed in, in no band');
+  check(await J.ev(`return !document.querySelector('[id^=wLoop]')`), 'no band: no Muziek maken (U96)');
   check((await call(J, 'GET', '/api/account')).status === 200 && (await call(J, 'GET', '/api/songs')).status === 403 && (await call(J, 'GET', '/api/members')).status === 403, 'no band: the account answers, nothing of the band');
   check((await call(J, 'GET', '/api/me')).j?.home === true && (await call(J, 'GET', '/api/prikbord')).status === 200 && (await call(J, 'GET', '/api/me/muzikantkaart')).status === 200, 'no band, let in once: the home answers (card, Prikbord)');
   // Their own Gesprekken stay theirs in no band (route C), and the home (U35): Ik, Overleg, Scene, and the bell.
@@ -145,6 +146,7 @@ try {
   check(await S.until(`${path}==='/vandaag'&&!!document.querySelector('#tErbij')&&!!document.querySelector('#tAfscheid a[href$="/afscheid"]')&&!!document.querySelector('#tKaart')`, 9000), 'oud-lid: the start page has Erbij komen, the Muzikantkaart and Afscheid', await S.ev(`return [location.pathname, ...[...document.querySelectorAll('#vToday .tile')].map(t=>t.id+'>'+[...t.querySelectorAll('a')].map(a=>a.getAttribute('href')).join(','))].join(' | ')`));
   check(await S.ev(`return !document.querySelector('#tStraks,#jdCatchup,#jdWrapUp')`), 'oud-lid: no Straks, Gemist or Afronden of the band');
   check((await railShown(S)).includes('vandaag'), 'oud-lid: Vandaag in the rail');
+  check(await S.ev(`return !document.querySelector('[id^=wLoop]')`), 'oud-lid: no Muziek maken (U96)');
   await both(S, 'oudlid-start', '#tErbij');
 
   // ---- Aanhang worden from the public band page (U21), withdraw (U10) ----

@@ -5,7 +5,7 @@
 // contact request), the prikbord (Kennismaken, Ook interesse) and samen
 // spelen (Contact opnemen). The server does the rest (store.openPair).
 
-import { esc, nav, uid } from './core.ts';
+import { api, esc, nav, toast, uid } from './core.ts';
 import { icon } from './icons.ts';
 
 export type PairMode = 'pair' | 'bands';
@@ -77,4 +77,14 @@ export const pairPath = (r: PairRes) => r.mode === 'pair' && r.conv ? `/overleg/
 export function goPair(r: PairRes, toast: (t: string, ms?: number, mood?: 'nod') => void) {
   toast(r.mode === 'pair' ? 'Jullie gesprek staat onder Overleg → Gesprekken.' : 'Er is een gedeelde ruimte tussen jullie bands.', 5000, 'nod');
   nav(pairPath(r));
+}
+
+/** Bericht (K50): open, or carry on, the one-on-one with a bandmate, from
+ *  their card in Leden or their face (Wie leest mee). No channel, no name,
+ *  no form: the Gesprek opens with the cursor in the composer, and the other
+ *  is told of every message (DESIGN §10.8). */
+export async function messageBandmate(member: number) {
+  const r = await api<{ conv: number; message?: string }>('POST', `/api/members/${member}/gesprek`);
+  if (!r.ok) { toast(r.j?.message || 'Een bericht openen lukte niet. Ben je online?', 5000, 'shake'); return }
+  nav(`/overleg/${r.j.conv}`);
 }

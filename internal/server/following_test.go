@@ -54,6 +54,18 @@ func TestFollowNotices(t *testing.T) {
 	if card["followed"] != true {
 		t.Fatalf("the channel says whether I follow: %v", card)
 	}
+	// The bandgids row says it too (Volgen on the row), only for the viewer.
+	var dir []store.Profile
+	want(t, f.other.do("GET", "/api/directory", nil, &dir), 200)
+	found := false
+	for _, p := range dir {
+		if p.Band == f.ws {
+			found = p.Followed
+		}
+	}
+	if !found {
+		t.Fatalf("the bandgids row says whether I follow: %+v", dir)
+	}
 
 	// A release for the band and its aanhang: only the fan hears of it.
 	code, rel1 := f.release(map[string]any{"recording": f.take, "title": "Nachtbus", "note": "Notitie KROKODIL", "audience": "aanhang"})

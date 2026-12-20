@@ -1,4 +1,4 @@
-# Rendered by deploy/deploy.sh: @DEPLOY_DIR@, @ADDR@, @URL@ (AKKOORD_URL: passkeys) and @MACHINES@
+# Rendered by deploy/deploy.sh: @DEPLOY_DIR@, @ADDR@, @URL@ (AKKOORD_PUBLIC_URL: passkeys) and @MACHINES@
 # (AKKOORD_MACHINES_LISTEN: the private machine listener, empty = off) are substituted.
 [Unit]
 Description=Akkoord

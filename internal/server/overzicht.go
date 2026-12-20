@@ -67,7 +67,8 @@ type ovOut struct {
 	Card      *ovCard    `json:"card,omitempty"`
 	Account   ovAccount  `json:"account"`
 	TodoCount int        `json:"todo_count"`
-	// Own: recordings and media you keep without a band (ownrec.go), when any.
+	// Own: recordings and media you keep without a band (ownrec.go), when any,
+	// and always for someone in no band they play in (where to add one).
 	Own *store.OwnSummary `json:"own,omitempty"`
 }
 
@@ -148,7 +149,8 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 	if n, p, err := s.st.AccountStorage(ctx, me.Account); err == nil && n > 0 {
 		out.Storage = &ovStorage{n, p}
 	}
-	if o, err := s.st.OwnTotals(ctx, me.Account); err == nil && o.Recordings+o.Media > 0 {
+	// Without a band you play in, the place is always there (empty too): yours, and where to add one.
+	if o, err := s.st.OwnTotals(ctx, me.Account); err == nil && (o.Recordings+o.Media > 0 || len(full) == 0) {
 		out.Own = &o
 	}
 

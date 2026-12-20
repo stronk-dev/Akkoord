@@ -1,0 +1,19 @@
+== Intro: hides 0 of 6 tab lines
+label | Riff
+tab   | e|-----------------|
+tab   | B|-----------------|
+tab   | G|-----------------|
+tab   | D|-----2-----------|
+tab   | A|-0-3---3-0-------|
+tab   | E|-----------------|
+== Couplet 1: hides 0 of 0 tab lines
+pair  | Am              Dm / Wij wachten op de laatste pont
+pair  | Am              E7 / de lantaarns gaan al aan
+== Solo (solonoten verborgen): hides 6 of 6 tab lines
+chords| | Am | Dm | Am | E7 |
+note  | gitaar neemt over
+== Gitaarsolo 2 (solonoten verborgen): hides 6 of 6 tab lines
+== Brug (gitaarsolo · solonoten verborgen): hides 6 of 6 tab lines
+chords| F               G
+== Refrein (fuzz aan): hides 0 of 0 tab lines
+pair  | Am      G / oe, de pont, oe

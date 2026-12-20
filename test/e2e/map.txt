@@ -109,6 +109,9 @@ test/e2e/mobile-gallery.mjs     NONE
 test/e2e/run-screenshots.sh     NONE
 test/e2e/screenshots.mjs        NONE
 test/e2e/gallery.mjs            NONE
+test/e2e/pngdiff.mjs            NONE
+test/e2e/pngdiff.test.mjs       NONE
+test/e2e/release.test.mjs       NONE
 
 # ---- the scripts and their helpers -------------------------------------------
 test/e2e/demo-band.mjs          walkthrough reach targets
@@ -219,6 +222,7 @@ web/src/song/proposal.ts        aanvullen aanvullentake
 test/e2e/aanvullentake.mjs     SELF
 web/src/app/gereedschap.ts      aanvullentools
 web/src/song/tools.ts           aanvullentools aanvullen
+web/src/song/versiering.ts      versiering songs gig
 web/src/app/aanvullen.ts        aanvullentools
 web/src/song/proposal.ts        aanvullentools
 web/src/app/editor.ts           aanvullentools
@@ -275,7 +279,7 @@ web/src/app/inkpen.ts           pen
 web/src/app/scat.ts             songs review jam
 web/src/app/histdiff.ts         history songs
 web/src/app/grepen.ts           chords reeks practice band songs widescreen
-web/src/app/picker.ts           chords reeks songs
+web/src/app/picker.ts           chords reeks songs versiering
 web/src/app/follow.ts           play embed practice songs tracksplay samples partijen
 web/src/app/sing.ts             tracksplay samples
 web/src/app/trackplay.ts        tracksplay partijen songrecs
@@ -328,8 +332,8 @@ web/src/music/changes.ts        practice reeks
 web/src/music/match.ts          reeks
 web/src/music/practice.ts       practice reeks songs
 web/src/music/vorm.ts           practice
-web/src/music/diagram.ts        chords reeks practice songs
-web/src/music/embellish.ts      chords
+web/src/music/diagram.ts        chords reeks practice songs versiering
+web/src/music/embellish.ts      chords versiering
 web/src/music/find.ts           chords songs
 web/src/music/grips.ts          chords reeks practice songs
 web/src/music/chordname.ts      chords reeks practice songs
@@ -497,7 +501,7 @@ test/e2e/pleinen.mjs            SELF
 web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview wbw invaller widescreen offlinenext walkthrough
 web/src/app/agenda.ts           overleg availability tiers
 web/src/app/repetitie.ts        overleg availability walkthrough
-web/src/app/quorum.ts           overleg availability played social
+web/src/app/quorum.ts           overleg availability played social compleet
 web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen
 web/src/app/threads.ts          overleg social
 web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen judge
@@ -815,11 +819,14 @@ web/src/app/follow.ts             tempo tracksplay
 web/src/app/audioClick.ts         tracksplay player
 web/src/music/clickgrid.ts        tracksplay player
 web/src/song/stage.ts             layout
+web/src/song/chunks.ts            layout followset
+web/src/song/strip.ts             layout
 web/src/song/layout.ts            layout
 web/src/song/staff.ts             layout tabedit
 web/src/song/tabgrid.ts           tabedit
 web/src/song/render.ts            layout
 web/src/song/sheetlayout.ts       layout
+web/src/song/solo.ts              layout
 web/src/song/paper.ts             layout
 web/src/app/sheetdrag.ts          layout
 
@@ -1090,6 +1097,7 @@ internal/store/shutdown.go       shutdown admin
 internal/server/shutdown.go      shutdown admin
 internal/server/shutdown_test.go NONE
 cmd/akkoord/shutdown_test.go     NONE
+cmd/akkoord/publicurl_test.go    NONE
 internal/server/about.go         shutdown
 web/src/app/adminlifecycle.ts    shutdown admin
 web/src/app/about.ts             shutdown
@@ -1159,6 +1167,12 @@ web/src/app/today.ts             vandaag thuis offline wbw crew invaller practic
 web/src/app/tiles.ts             vandaag thuis
 web/src/app/tiles.test.ts        NONE
 test/e2e/vandaag.mjs             SELF
+# Muziek maken, the loop as a line (U96, UX §4ao)
+internal/server/startloop.go     vandaag thuis reach
+internal/server/startloop_test.go NONE
+internal/store/loop.go           vandaag reach
+web/src/app/spoor.ts             vandaag reach
+web/src/app/spoor.test.ts        NONE
 
 # ---- journey reachability (U46): the shell and the start, Ik and Band pages it walks
 web/src/app/today.ts            reach
@@ -1257,5 +1271,58 @@ web/src/app/ik.ts                ownrec
 web/src/app/ikoverzicht.ts       ownrec
 internal/server/overzicht.go     ownrec
 internal/store/mystorage.go      ownrec
+
+# Compleet, Afronden and the member count (K24)
+internal/store/asked.go                  compleet availability
+internal/store/readiness.go              compleet
+internal/store/reminders.go              compleet availability
+web/src/app/wrapup.ts                    sessies sessionpage
+web/src/app/band.ts                      compleet
+web/src/app/planner.ts                   compleet
+internal/store/planner.go                compleet
+test/e2e/compleet.mjs                    compleet
 # The whole home in no band (U35, ownership step 4): let_in_at, reactions per account, account-only pairs.
 internal/db/migrations/0130_home_let_in.sql thuis bandclose gesprek pleinen prikbord invaller
+# ---- the gone page and old links without a band (UX §4an) ----
+web/src/app/gone.ts              gone bands
+web/src/app/goneinfo.ts          gone bands
+web/src/app/goneinfo.test.ts     NONE
+internal/server/bands.go         gone
+test/e2e/gone.mjs                SELF
+web/src/app/songs.ts             gone
+web/src/app/setlists.ts          gone
+web/src/app/planner.ts           gone
+web/src/app/talkview.ts          gone
+web/src/app/recordings.ts        gone
+web/src/app/repetitie.ts         gone
+# ---- Kom je? answered on the day sheet only (U99a) ----
+web/src/app/askline.ts           availability phonebar reach
+web/src/app/askline.test.ts      NONE
+web/src/app/planner.ts           availability phonebar reach
+web/src/app/tiers.ts             phonebar reach
+web/src/app/today.ts             vandaag reach
+internal/store/begin.go          reach
+internal/server/startbegin.go    reach
+internal/store/accounts.go       vandaag
+# ---- the server calls its admins, Overzicht attention, one backup truth (K06) ----
+internal/db/migrations/0131_ops_notices.sql admin notify
+internal/server/opsnotices.go    admin notify reach
+internal/server/opsnotices_test.go NONE
+internal/store/opsnotices.go     admin notify
+
+# Kiezen in one route, Niet meer as a status (K38)
+web/src/app/kiezen.ts            kiezen overleg songs search vandaag reach
+internal/store/kiezen.go         kiezen overleg songs vandaag
+internal/server/kiezen_test.go   NONE
+internal/db/kiezen_test.go       NONE
+internal/db/migrations/0133_kiezen.sql kiezen overleg songs vandaag reach
+web/src/app/threads.ts           kiezen
+web/src/app/search.ts            kiezen
+web/src/app/songs.ts             kiezen
+web/src/app/overleg.ts           kiezen
+web/src/app/setlists.ts          kiezen
+internal/server/start.go         kiezen
+internal/server/songs.go         kiezen
+internal/store/songs.go          kiezen
+internal/store/conversations.go  kiezen
+test/e2e/kiezen.mjs              kiezen

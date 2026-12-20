@@ -79,6 +79,36 @@ export function loopTarget(t: number, loop: Range | null): number | null {
   return null;
 }
 
+/**
+ * Herhaal sectie with one action (a tap on the section's name, the pedal, R):
+ * the loop after acting on section i, or on the section playing at t when i
+ * is undefined. Acting on the section already repeating turns it off (null);
+ * with no section named, any loop turns off. undefined: nothing to repeat
+ * (no section here, or it lies outside the media).
+ * A musician notices a mistake as the section ends and reacts a moment later:
+ * within `grace` seconds after a section's start, "the one playing" means the
+ * section that just ended (when it ended right there, not across a gap).
+ */
+export function sectionRepeat(loop: Range | null, spans: readonly Range[], t: number, duration: number, i?: number, grace = 2): Range | null | undefined {
+  if (i === undefined) {
+    if (loop) return null;
+    i = spans.findIndex(s => s.start <= t && t < s.end);
+    if (i > 0 && t - spans[i].start < grace && Math.abs(spans[i - 1].end - spans[i].start) < 0.05) i--;
+  }
+  const s = spans[i];
+  if (!s) return undefined;
+  const end = Math.min(s.end, duration > 0 ? duration : Infinity);
+  if (end - s.start < 0.5) return undefined;
+  if (loop && Math.abs(loop.start - s.start) < 0.05 && Math.abs(loop.end - end) < 0.05) return null;
+  return { start: s.start, end };
+}
+
+/** One step slower among the offered rates (never below half speed); from the slowest back to normal. */
+export function slowerRate(current: number, rates: readonly number[]): number {
+  const lower = rates.filter(r => r >= 0.5 && r < current - 0.001);
+  return lower.length ? Math.max(...lower) : 1;
+}
+
 /** Practice speeds (pitch kept). */
 export const LOOP_SPEEDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1];
 

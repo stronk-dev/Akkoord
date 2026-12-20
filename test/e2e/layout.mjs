@@ -513,6 +513,62 @@ try {
     await p.click('#pOptions'); await p.click('.pctl [data-sv=screen]'); await p.click('#pOptions');
   }
 
+  // K81. Solonoten: a member hides a solo's tab (a [Solo] section, or tab
+  // under a "Solo:" line) and keeps the riff they play and the chords under
+  // the solo, on the sheet, in the print tree and on Podium, at 1440 and 390.
+  // The choice follows the account; with Tabs hidden it is greyed out.
+  {
+    const st = n => Array.from('eBGDAE', (s,i) => s+'|-'+((n+i)%10)+'---'+((n+i+2)%10)+'---|').join('\n');
+    const solo = { title:'Solo op de kade' };
+    solo.id = await post('/api/songs',{body:'Title: Solo op de kade\nKey: C\n\n[Intro]\nRiff\n'+st(1)+'\n\n[Couplet]\nC     G\nKoffie op de trap\nSolo:\n'+st(3)+'\nF     C\nDe stoelen staan al klaar\n\n[Solo]\n| Am | E7 |\n'+st(5)+'\n'});
+    const all = { ...solo, chords:6, tabs:18 }, kept = { ...solo, chords:6, tabs:6 };
+    const marks = sel => p.ev(`return [...document.querySelectorAll('${sel} .ak-page .ak-rm')].map(e=>e.textContent.trim()).filter(t=>/solonoten verborgen/.test(t)).length`);
+    await resize(1440,900);
+    await open(solo);
+    await inspect('#pages', all);
+    if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
+    await p.click('#pLayBar [data-lt=screen]');
+    check(await p.until("const b=document.querySelector('#pLpScreen [data-ps=hideSolos][data-v=true]');return !!b?.offsetWidth && !b.disabled && /tab onder \\[Solo\\]/.test(document.getElementById('pLlSolos').textContent)"),'Opmaak → Scherm offers Solonoten next to Tabs');
+    await p.click('#pLpScreen [data-ps=hideSolos][data-v=true]');
+    check(await p.until("return document.querySelectorAll('#pages .ak-page .ak-tb[data-r]').length===6"),'Solonoten: Verbergen leaves only the riff staff on the sheet');
+    await inspect('#pages', kept);
+    const sheet = await p.ev(`const secs=[...document.querySelectorAll('#pages .ak-page .ak-b')].map(b=>({sec:b.dataset.sec, tabs:b.querySelectorAll('.ak-tb[data-r]').length, chords:b.querySelectorAll('.ak-c').length}));
+      return {secs, acct:JSON.parse(localStorage.getItem('akkoord.settings')||'{}').hideSolos, dev:JSON.parse(localStorage.getItem('akkoord.settings.device')||'{}').hideSolos}`);
+    check(sheet.secs.filter(b=>b.tabs).every(b=>b.sec==='Intro') && sheet.secs.some(b=>b.sec==='Solo' && b.chords===2) && sheet.acct===true && sheet.dev===undefined,
+      'the riff stays, the solo keeps its chords, and the choice follows the account', sheet);
+    check(await marks('#pages')===2, 'both headers with a hidden solo say solonoten verborgen', await marks('#pages'));
+    await p.ev("window.print=()=>{};document.getElementById('sPrint').click()");
+    await inspect('#print', kept);
+    check(await marks('#print')===2, 'the print tree marks the hidden solos too');
+    await p.click('[data-ly=close]');
+    await p.click('#sStage');
+    await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-page')");
+    await inspect('#stage', kept);
+    await p.click('#stageX');
+    await p.until("return document.getElementById('stage').hidden");
+    await resize(390,844);
+    await open(solo);
+    await inspect('#pages', kept);
+    await p.click('#sStage');
+    await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-page')");
+    await inspect('#stage', kept);
+    await shot('solos-stage-390');
+    await p.click('#stageX');
+    await p.until("return document.getElementById('stage').hidden");
+    // Tabs: Verbergen hides every staff; Solonoten has nothing left and is greyed out.
+    await resize(1440,900);
+    await open(solo);
+    if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
+    await p.click('#pLayBar [data-lt=screen]');
+    await p.click('#pLpScreen [data-ps=hideTabs][data-v=true]');
+    check(await p.until("return document.querySelectorAll('#pages .ak-page .ak-tb[data-r]').length===0 && document.querySelector('#pLpScreen [data-ps=hideSolos][data-v=false]').disabled"),'with Tabs hidden every staff goes and Solonoten is greyed out');
+    await p.click('#pLpScreen [data-ps=hideTabs][data-v=false]');
+    await p.click('#pLpScreen [data-ps=hideSolos][data-v=false]');
+    check(await p.until("return document.querySelectorAll('#pages .ak-page .ak-tb[data-r]').length===18"),'Solonoten: Tonen brings the solo staves back');
+    await p.click('#pLayBar [data-lt=song]');
+    await p.click('[data-ly=close]');
+  }
+
   // P36. Two columns on paper end at about the same height: a short song set
   // to two columns prints two sections in each, not four in the first.
   {
@@ -530,6 +586,45 @@ try {
       'a two-column print shares the sections over both columns, in order and whole', cols);
   }
 
+  // P54. The head of a screen: title and facts in the left third and the grip diagrams in the right
+  // two thirds on a wide screen; with many chords smaller or in two rows; on a phone under the title.
+  // The head never pushes a line off the screen, on the sheet (Scherm) or on Podium.
+  {
+    const chordsSong = (title, list) => 'Title: '+title+'\nArtist: Voorbeeld\nKey: C\nCapo: 2\nTempo: 100\n\n[Couplet]\n'+
+      Array.from({length:Math.ceil(list.length/2)},(_,i)=>(list[2*i]+'          '+(list[2*i+1]||list[0]))+'\nWe zingen regel '+(i+1)+' van dit lied\n').join('')+'\n[Refrein]\n'+list[0]+'       '+list[1]+'\nEn dan nog een keer\n';
+    const sets = [['Drie',['C','F','G']],['Acht',['C','Am','F','G','Em','Dm','G7','E7']],
+      ['Zestien',['Dmaj7','Bm7','Em9','A13','F#m7','Bbmaj7','Gmaj7','Gm6','E7/G#','Em7','A7sus4','A7','F#7','Bm','G6','Gm']]];
+    await p.ev(`localStorage.setItem('akkoord.settings.device',JSON.stringify({diaSize:1}))`);
+    const heads = sel => p.ev(`const pg=[...document.querySelectorAll('${sel} .ak-page')].find(x=>!x.closest('[hidden]')&&x.offsetWidth);if(!pg)return;
+      const r=pg.getBoundingClientRect(),t=pg.querySelector('.ak-head .ak-t')?.getBoundingClientRect(),g=pg.querySelector('.ak-grips')?.getBoundingClientRect();
+      const d=[...pg.querySelectorAll('.ak-grips .ak-dg')].map(x=>x.getBoundingClientRect());
+      const lines=[...pg.querySelectorAll('.ak-b>div')].map(x=>x.getBoundingClientRect()).filter(x=>x.height);
+      const hit=(x,y)=>x.left<y.right-1&&x.right>y.left+1&&x.top<y.bottom-1&&x.bottom>y.top+1, heads=[t,...d].filter(Boolean);
+      return {w:pg.offsetWidth,beside:!!(t&&g&&g.left>=t.right-1),under:!!(t&&g&&g.top>=t.bottom-1),n:d.length,rows:new Set(d.map(x=>Math.round(x.top))).size,
+        inside:lines.every(x=>x.bottom<=r.bottom+1&&x.right<=r.right+1&&!heads.some(y=>hit(x,y))),dw:Math.round(d[0]?.width||0)}`);
+    for (const [name,list] of sets) {
+      const c={title:name+' akkoorden'}; c.id=await post('/api/songs',{body:chordsSong(c.title,list)});
+      for (const [w,h] of [[390,844],[1180,820],[1440,900]]) {
+        await resize(w,h); await open(c);
+        await p.click('#sStage');
+        await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-page .ak-grips .ak-dg')");
+        await sleep(250);
+        const m=await heads('#stage');
+        check(m && m.n===list.length && m.inside, `${name} chords on Podium at ${w}: every diagram drawn, no line under the head or off the screen`, m);
+        if (w>=1180) check(m?.beside && m.rows<=2, `${name} chords at ${w}: the diagrams sit beside the title (at most two rows)`, m);
+        else check(m?.under && m.rows<=2, `${name} chords at ${w}: the diagrams sit under the title (at most two rows)`, m);
+        await shot(`head-${name.toLowerCase()}-${w}`);
+        await p.click('#stageX'); await p.until("return document.getElementById('stage').hidden");
+        // The same head rule on the normal sheet (Scherm).
+        await p.until("return !!document.querySelector('#pages .ak-page .ak-grips .ak-dg')");
+        const sh=await heads('#pages');
+        check(sh && sh.n===list.length && sh.inside, `${name} chords on the sheet at ${w}: every diagram drawn, no line under the head or off the page`, sh);
+        if (sh?.w>=640) check(sh.beside && sh.rows<=2, `${name} chords on the sheet at ${w}: beside the title (at most two rows)`, sh);
+        else check(sh?.under && sh.rows<=2, `${name} chords on the sheet at ${w}: under the title (at most two rows)`, sh);
+      }
+    }
+  }
+
   await p.go('/setlijsten/'+set);
   await p.until("return !!document.querySelector('#lMain [data-a=playall]')");
   await p.click('#lMain [data-a=playall]');
@@ -537,7 +632,7 @@ try {
   for (const [w,h] of [...sizes,[844,390],[390,844]]) {
     await resize(w,h);
     const state=await endOfStage('Set '+w+'×'+h,true);
-    check(state?.w===w && state?.scroll===(w<h), 'Auto follows rotation at '+w+'×'+h,state);
+    check(state?.w===w && state?.scroll===false, 'Podium turns pages at '+w+'×'+h+' (portrait too)',state);
     check(await p.ev("return stageTools.scrollWidth<=stageTools.clientWidth+1 && stageTools.scrollHeight<=stageTools.clientHeight+1"),'set toolbar shows whole controls at '+w);
     await shot('set-'+w);
     if(w<=1220) {

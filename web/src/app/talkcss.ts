@@ -76,6 +76,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .rnotes li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;border-left:3px solid var(--line);padding:2px 8px}
 .rntext{flex:1 1 200px;font-family:var(--hand,inherit)}
 .rin{color:#2f9e44}
+.rbounced{display:grid;gap:8px;margin:0 0 10px}.rbitem{border:1px dashed var(--line);border-radius:8px;padding:8px 10px;display:grid;gap:4px}.rbhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.rbhead .rbt{flex:1 1 auto;min-width:0}.rbhead a{color:inherit}
 .rprev{font-size:13px;color:var(--mut)}.rprev summary{cursor:pointer;display:flex;align-items:center;min-height:32px;width:max-content;max-width:100%}
 .rprev .rnotes li{border-left-style:dashed}.rprev .rntext{color:var(--ink)}.rprevline{margin:0}.rprevline a{color:inherit;font-weight:600}
 @media (max-width:700px){.rprev summary{min-height:44px}}
@@ -158,6 +159,16 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .tkform{display:grid;gap:8px}.tkform label{display:grid;gap:3px;font-size:13px}.tkform input,.tkform select{min-height:34px}
 .tkform textarea,.tkf textarea,.tkedit textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
 .tkarchnote{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0;background:var(--card)}
+/* Kiezen on a Suggestie song (kiezen.ts): listen first, then react. */
+.kzbox{padding:8px 12px 0}
+.kzcard{display:grid;gap:8px;border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--acc));border-radius:12px;background:var(--card);padding:10px 12px;max-width:760px}
+.kzcard p{margin:0}
+.kzhead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.kzhead .ic{width:18px;height:18px;align-self:center;color:var(--accent-text,var(--acc))}
+.kzrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kzrow .kzvote{flex:1 1 260px}
+.kzlisten{min-height:40px}.kzthen{flex:none}
+.kzdlg textarea{width:100%;font-size:16px;font-weight:400;color:var(--ink);border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
+@media(max-width:700px){.kzbox{padding:6px 8px 0}.kzlisten{flex:1 1 100%;min-height:44px}.kzthen{flex:1 1 100%}}
 .tkdone summary{cursor:pointer;font-size:13px;color:var(--mut);margin:6px 0}
 .tkarch{list-style:none;margin:0;padding:0;display:grid;gap:4px}.tkarch li{display:flex;gap:8px;align-items:center}.tkarch a{color:var(--sup)}
 .tkc{list-style:none;margin:0;padding:0;display:grid;gap:8px}
