@@ -1,0 +1,42 @@
+{
+  "about": "Shared by internal/instruments (Go) and web/src/music/instruments.test.ts: the same words give the same answers on both sides.",
+  "of": [
+    ["Bassist", "bass"], ["basgitaar", "bass"], ["bas", "bass"], ["Bas gitaar", "bass"], ["contrabas", "upright"],
+    ["Zangeres", "vocals"], ["Tweede stem hoog", "backing"], ["backings", "backing"], ["lead vocals", "vocals"],
+    ["slaggitaar", "guitar"], ["jazzgitaar", "guitar"], ["7-snarige gitaar", "guitar7"], ["guitar7", "guitar7"],
+    ["Keys", "keys"], ["Hammond", "organ"], ["synth", "synth"], ["Sax", "sax"], ["Altsax", "altosax"], ["alto sax", "altosax"],
+    ["Tenorsax", "tenorsax"], ["trompettist", "trumpet"], ["fluit", "flute"], ["Cajón", "percussion"], ["drummer", "drums"],
+    ["slagwerk", "drums"], ["Violist", "violin"], ["ukulele", "ukulele"], ["Dj", "dj"], ["laptop", "electronics"],
+    ["Akkoordenschema", ""], ["", ""], ["blazers", ""], ["tamboerijn en shaker", "percussion"]
+  ],
+  "family": [
+    ["blazers", "wind"], ["strijkers", "bowed"], ["Trompet", "wind"], ["contrabas", "bowed"], ["bas", "fretted"],
+    ["Tweede stem hoog", "vocals"], ["piano", "keys"], ["elektronica", "electronic"], ["percussie", "drums"], ["koekje", ""]
+  ],
+  "word": [
+    ["Bassist", "basgitaar"], ["Basgitaar", "basgitaar"], ["bas", "basgitaar"], ["Zanger", "zang"], ["Fluit", "dwarsfluit"],
+    ["sax", "saxofoon"], ["Slide  Gitaar", "slide gitaar"], ["Theremin", "theremin"], ["Bas/zang", "bas/zang"], ["Blazers", "blazers"], ["Tweede stem hoog", "tweede stem hoog"]
+  ],
+  "part": [
+    ["Bassist", "bas"], ["basgitaar", "bas"], ["bas", "bas"], ["Zangeres", "zang"], ["keys", "toetsen"], ["sax", "saxofoon"],
+    ["5-snarige bas", "5-snarige bas"], ["Blazers", "blazers"], ["Slide gitaar", "slide gitaar"], ["Backings", "backings"], ["Tweede  stem hoog", "tweede stem hoog"]
+  ],
+  "meets": [
+    ["bas", "basgitaar", true], ["bas", "contrabas", true], ["contrabas", "bas", true], ["bas", "5-snarige bas", true],
+    ["5-snarige bas", "contrabas", false], ["toetsen", "piano", true], ["piano", "toetsen", true], ["piano", "orgel", false],
+    ["zang", "tweede stem", true], ["tweede stem", "zang", true], ["blazers", "trompet", true], ["trompet", "blazers", true],
+    ["blazers", "viool", false], ["viool", "altviool", true], ["sax", "altsaxofoon", true], ["altsax", "tenorsax", false],
+    ["drums", "percussie", false], ["gitaar", "basgitaar", false], ["Tweede stem hoog", "zang", true],
+    ["theremin", "Theremin", true], ["theremin", "zang", false], ["", "", false]
+  ],
+  "wordsFor": [
+    ["bas", ["basgitaar", "5-snarige bas", "6-snarige bas", "contrabas"]],
+    ["toetsen", ["toetsen", "piano", "orgel", "synthesizer"]],
+    ["zang", ["zang", "tweede stem"]],
+    ["blazers", ["saxofoon", "altsaxofoon", "tenorsaxofoon", "sopraansaxofoon", "baritonsaxofoon", "trompet", "trombone", "hoorn", "tuba", "klarinet", "dwarsfluit", "mondharmonica"]],
+    ["koekje", []]
+  ],
+  "rank": [
+    ["drums", 0], ["bas", 1], ["contrabas", 1], ["gitaar", 2], ["toetsen", 3], ["zang", 4], ["trompet", 5], ["blazers", 5], ["viool", 6], ["dj", 7], ["koekje", 8]
+  ]
+}

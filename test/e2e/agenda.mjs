@@ -41,7 +41,8 @@ try {
   await L.ev(`document.querySelector('#scHost [name=vis][value=hub]').click()`);
   check(await L.until(`return document.getElementById('scPublic')?.hidden===false`), 'choosing Scene shows Openbaar');
   check(await L.ev(`return !document.querySelector('#scPublic [name=public]').checked&&document.getElementById('scPublic').textContent.includes('Ook zichtbaar voor mensen zonder account')`), 'Openbaar: off by default, with what it means');
-  await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=kind]').value='jam';f.elements.kind.dispatchEvent(new Event('change',{bubbles:true}));f.elements.instruments.value='gitaar:3, drums:1';f.querySelector('[name=region]').value='utrecht';
+  // The jam's instruments are rows of the one list (J57), as in jam.mjs.
+  await L.ev(`const fill=(f,l)=>{const ol=f.querySelector('.scinsts');while(ol.children.length<l.length)f.querySelector('[data-sc=addinst]').click();while(ol.children.length>l.length)ol.lastElementChild.remove();l.forEach(([w,n],i)=>{const li=ol.children[i];li.querySelector('select').value=w;li.querySelector('[name=jcap]').value=n||''})};const f=document.getElementById('scHost');f.querySelector('[name=kind]').value='jam';f.elements.kind.dispatchEvent(new Event('change',{bubbles:true}));fill(f,[['gitaar',3],['drums',1]]);f.querySelector('[name=region]').value='utrecht';
     f.querySelector('[name=address]').value='Kerkstraat 12';f.querySelector('[name=blurb]').value='Blues en funk, iedereen welkom. Neem je eigen kabel mee.';
     f.querySelector('[name=public]').checked=true;f.requestSubmit()`);
   check(await L.until(`return !!document.getElementById('scIsPublic')&&document.querySelector('#scPublic [name=public]')?.checked`), 'host: saved as Openbaar');

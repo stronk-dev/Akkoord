@@ -16,6 +16,7 @@ import { revealRequest, may } from './core.ts';
 // in (internal/server/invaller.go). This file only draws and sends.
 
 import { esc, api, toast, arm, app, tier, nav, uid } from './core.ts';
+import { instOptions } from './instpick.ts';
 import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
 import { playedHint } from './samen.ts';
@@ -212,7 +213,7 @@ export async function showOptIn(el: HTMLElement, cardInstruments: string[]) {
       ${res.hats.length > 1 ? `<label>Je reageert als<select id="ivHat"${blocked ? ' disabled' : ''}>${res.hats.map(h => `<option value="${h.id}"${h.id === o.member ? ' selected' : ''}>${esc(h.label)}</option>`).join('')}</select></label>` : ''}
     </div>
     ${rows.length ? `<ul class="ivsws" id="ivSws">${rows.map(sw).join('')}</ul>` : ''}
-    <div class="ivadd"><select id="ivAdd" aria-label="Instrument toevoegen"${blocked ? ' disabled' : ''}><option value="">${rows.length ? 'Ander instrument toevoegen…' : 'Kies een instrument…'}</option>${res.instruments.filter(x => !shown.has(x)).map(x => `<option>${esc(x)}</option>`).join('')}</select></div>
+    <div class="ivadd"><select id="ivAdd" aria-label="Instrument toevoegen"${blocked ? ' disabled' : ''}><option value="">${rows.length ? 'Ander instrument toevoegen…' : 'Kies een instrument…'}</option>${instOptions(res.instruments.filter(x => !shown.has(x)))}</select></div>
     <ul class="ivsws"><li><label class="ivsw${!any ? ' dim' : ''}"><span><b>Ook last-minute (binnen 48 uur)</b><span class="small">Voor noodgevallen: een band die vandaag of morgen nog iemand zoekt.</span></span>
       <input type="checkbox" class="ivtg" role="switch" id="ivLast"${o.last_minute ? ' checked' : ''}${!any || blocked ? ' disabled' : ''} aria-label="Ook last-minute, binnen 48 uur"></label></li></ul>
     <p class="ivfine">Per vraag worden hoogstens ${res.ask_max} muzikanten gevraagd, en een band vraagt voor hoogstens 3 dagen per week. Akkoord bewaart niet of je vrij was; je antwoorden verdwijnen als de vraag voorbij is. Uitzetten kan altijd.</p>
@@ -345,7 +346,7 @@ function formHtml(id: number, res: BandRes) {
     ${lm ? `<p class="ivnote ivwarn">${icon('warn')}<span><b>Invallerlijn</b>: dit is binnen 48 uur. Alleen wie last-minute aanzette, krijgt de vraag. Eén keer per week.</span></p>` : ''}
     <fieldset><legend>Welk instrument missen jullie?</legend>
       <div class="ivchips" role="group">${pills.map(x => `<button type="button" data-chip="${esc(x)}" class="ivchip${st.picked.has(x) ? ' on' : ''}" aria-pressed="${st.picked.has(x)}"${taken.has(x) ? ' disabled data-tip="Hiervoor loopt al een vraag"' : ''}>${esc(x)}</button>`).join('')}
-        <select data-iv="more" aria-label="Ander instrument"><option value="">Ander…</option>${res.instruments.filter(x => !pills.includes(x)).map(x => `<option>${esc(x)}</option>`).join('')}</select></div>
+        <select data-iv="more" aria-label="Ander instrument"><option value="">Ander…</option>${instOptions(res.instruments.filter(x => !pills.includes(x)))}</select></div>
     </fieldset>
     <label class="f"><span>Regio</span><select name="region">${res.regions.map(x => `<option value="${esc(x.id)}"${x.id === (st.region ?? res.region) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
     <label class="f"><span>Erbij zeggen <span class="ivopt">(optioneel)</span></span><textarea name="note" rows="2" maxlength="200" placeholder="bv. covers, twee sets, soundcheck 19:00">${esc(st.note ?? '')}</textarea></label>

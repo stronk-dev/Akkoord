@@ -68,7 +68,7 @@ try{
   const add=async label=>{
     await a.click(sel('add'));
     await a.type(path+'[name=label]',label);
-    await a.type(path+'[name=instrument]','Zang');
+    await a.type(path+'select[name=instrument]','zang'); // the one list (J57): a word, chosen
     await a.type(path+'[name=cue]','Tweede refrein');
     await a.click(path+'[type=submit]');
     check(await text(a,path+'.srBody',label),'created '+label);

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/instruments"
 	"github.com/stronk-dev/akkoord/internal/scat"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -428,11 +429,12 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 	if in.Instruments != nil {
 		clean := map[string]int{}
 		for k, n := range in.Instruments {
-			k = strings.ToLower(cleanName(k, 30))
+			// A jam's instrument is a word of the one list (internal/instruments): "Bassist" is bas.
+			k = instruments.PartWord(cleanName(k, 30))
 			if k == "" || n < 0 || n > 100 {
 				continue
 			}
-			clean[k] = n
+			clean[k] = max(clean[k], n)
 		}
 		if len(clean) > 20 {
 			writeErr(w, http.StatusBadRequest, "too many instruments")

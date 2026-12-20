@@ -27,6 +27,30 @@ const shots=async (p,name,selector)=>{
     if(process.env.E2E_SHOTS)await p.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
   }
 };
+// J68: an Agenda view (Komend, Maand, Geweest) is the one scroll owner under the header. It fills that
+// space and the column's width (up to 1200px), scrolls when its content is taller, brings its last item
+// fully into sight and never scrolls sideways; at 390, 1024 and 1440.
+const agendaFits = async (p, view, last, name, mustScroll = true) => {
+  for (const [w, h] of [[390, 844], [1024, 768], [1440, 900]]) {
+    await p.size(w, h);
+    await sleep(250);
+    const m = await p.ev(`const v=document.querySelector('${view}'),main=document.querySelector('main'),wrap=v.firstElementChild;
+      v.scrollTop=0;
+      const vr=v.getBoundingClientRect(),mr=main.getBoundingClientRect(),tall=wrap.scrollHeight>v.clientHeight+1;
+      v.scrollTop=v.scrollHeight;await new Promise(r=>setTimeout(r,150));
+      const scrolled=v.scrollTop>0,l=document.querySelector('${last}')?.getBoundingClientRect(),r=v.getBoundingClientRect();
+      const floor=Math.min(r.bottom,innerWidth<=700?document.querySelector('nav.rail').getBoundingClientRect().top:innerHeight);
+      const seen=!!l&&l.height>0&&l.top>=r.top-1&&l.bottom<=floor+1;
+      v.scrollTop=0;
+      return {tall,scrolled,ovY:getComputedStyle(v).overflowY,seen,last:l&&[Math.round(l.top),Math.round(l.bottom),Math.round(floor)],
+        fillH:+(vr.height/mr.height).toFixed(2),fillW:+(wrap.getBoundingClientRect().width/Math.min(v.clientWidth,1200)).toFixed(2),
+        xo:Math.max(document.documentElement.scrollWidth-innerWidth,v.scrollWidth-v.clientWidth)}`);
+    check((mustScroll ? m.tall : true) && (!m.tall || m.scrolled) && /auto|scroll/.test(m.ovY), `${name} ${w}: the view itself scrolls its content`, m);
+    check(m.seen, `${name} ${w}: the last item comes fully into sight after scrolling`, m);
+    check(m.xo <= 1, `${name} ${w}: nothing scrolls sideways`, m);
+    check(m.fillH >= 0.9 && m.fillW >= 0.9, `${name} ${w}: the view fills the space under the header`, m);
+  }
+};
 try{
   const a=await page(base),b=await page(base);
   await a.join(one,'Anna');await b.join(two,'Pim');
@@ -64,6 +88,9 @@ try{
   check(await a.until(`const r=${kade};return r&&r.textContent.includes('2 liedjes gespeeld')&&r.getAttribute('href').endsWith('/afspraak/${played.id}?fase=erna')`),'a row says what was captured ("2 liedjes gespeeld") and opens Erna');
   check(await a.ev(`const r=[...document.querySelectorAll('${rows}')].find(r=>r.textContent.includes('Studio Noord'));return !!r&&r.textContent.includes('Niets vastgelegd')`),'an evening with nothing captured says so');
   check(await a.ev(`return ![...document.querySelectorAll('${rows}')].some(r=>/Fabriek|Haven|Tuin/.test(r.textContent))`),'the future stays in Komend');
+  await agendaFits(a,'#vAgenda','#snResults > :last-child','Geweest');
+  await a.size(390,844);await sleep(200);
+  check(await a.ev("const v=document.getElementById('vAgenda').getBoundingClientRect(),r=document.getElementById('snResults').getBoundingClientRect();return r.top-v.top<v.height*.45"),'Geweest 390: the search and filters leave most of the screen to the evenings');
   await shots(a,'geweest','#gw');
   await a.size(1440,900);
   await a.ev(`${kade}.click()`);

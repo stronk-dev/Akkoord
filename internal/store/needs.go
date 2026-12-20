@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/stronk-dev/akkoord/internal/instruments"
 )
 
 // What the band needs from a rehearsal room (DESIGN §10.6b). The list for an
@@ -125,30 +127,24 @@ type NeedsProfile struct {
 	Extras []NeedItem            `json:"extras"`
 }
 
-// SuggestNeeds proposes equipment for a role name. It only pre-fills the
-// profile editor; the band confirms it. Derivation never guesses from words.
+// SuggestNeeds proposes equipment for a role name, by the family of the
+// instrument it names in the one list (internal/instruments: "backings" is
+// zang, "Tweede stem hoog" too). It only pre-fills the profile editor; the
+// band confirms it. Derivation never guesses from letters.
 func SuggestNeeds(role string) []NeedItem {
-	words := strings.FieldsFunc(strings.ToLower(role), func(r rune) bool { return !unicode.IsLetter(r) })
-	has := func(names ...string) bool {
-		for _, w := range words {
-			if slices.Contains(names, w) {
-				return true
-			}
-		}
-		return false
-	}
-	switch {
-	case has("zang", "zanger", "zangeres", "stem", "backings", "backing", "vocals", "vocal", "koor", "achtergrondzang", "leadzang"):
+	in, isInst := instruments.Of(role)
+	switch fam := instruments.FamilyOf(role); {
+	case fam == "vocals":
 		return []NeedItem{{K: "mic:zang", N: 1}}
-	case has("bas", "bass", "basgitaar", "bassist"):
+	case isInst && (in.ID == "bass" || in.Covers == "bass" && in.Family == "fretted"):
 		return []NeedItem{{K: "versterker:bas", N: 1}}
-	case has("gitaar", "guitar", "gitarist", "slaggitaar", "sologitaar", "leadgitaar"):
+	case isInst && (in.ID == "guitar" || in.Covers == "guitar"):
 		return []NeedItem{{K: "versterker:gitaar", N: 1}}
-	case has("drums", "drum", "drummer", "slagwerk"):
+	case isInst && in.ID == "drums":
 		return []NeedItem{{K: "drumstel", N: 1}}
-	case has("toetsen", "keys", "keyboard", "piano", "synth", "orgel"):
+	case fam == "keys" && in.ID != "accordion":
 		return []NeedItem{{K: "di", N: 2}, {K: "standaard:toetsen", N: 1}}
-	case has("blazers", "sax", "saxofoon", "trompet", "trombone", "hoorn"):
+	case fam == "wind", fam == "bowed", isInst && fam == "fretted":
 		return []NeedItem{{K: "mic:instrument", N: 1}}
 	}
 	return nil

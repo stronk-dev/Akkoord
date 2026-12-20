@@ -62,21 +62,21 @@ musician (2.7); low-tech members (2.23) through print and offline.
 | 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
 
 **Measured by.** Kiezen: `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
-`drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
+`drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `lid-tab-new`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
-Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
+Spelen: `lid-agenda-next`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `lid-stage-turn`, `lid-stage-sections`,
 `leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
 and at a glance `leider-who-sees` (`none`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-carry`,
-`lid-lately`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-idea-to-song`, `lid-fix-cut`, `lid-studio-plan`, `lid-studio-mixes`,
+`lid-lately`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-idea-to-song`, `lid-fix-cut`, `lid-split-session`, `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`,
 `lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`. The whole
 loop at a glance (Vandaag → Muziek maken, §4ao): `lid-loop-next`,
 `inv-loop-next`, `new-loop`.
@@ -123,7 +123,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `lid-members`, `lid-roles`, `leider-leerlijst`, `inv-until`,
 `leider-until`, `lid-next`, `lid-answer`, `lid-day-who`, `lid-which`, `inv-answer`,
 `inv-which`, `inv-begin-answer`, `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`,
-`lid-date-page`, `leider-date-prep`, `lid-wie-speelt`, `leider-date-lineup`, `leider-invite-date`,
+`lid-date-page`, `leider-date-prep`, `lid-wie-speelt`, `leider-date-lineup`, `leider-band-lineup`, `leider-song-part`, `leider-invite-date`,
 `leider-remind`, `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
 `leider-findsub`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`,
@@ -232,7 +232,7 @@ ex-member (2.8), invaller looking for work (2.3).
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Opnames zonder band* |
 
 **Measured by.** `nob-join`, `nob-join-via-invite`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-prikbord`,
-`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `nob-asked`, `lid-musician`,
+`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`,
 `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
 `two-roles`, `two-busy-name`, `lid-agenda`, `lid-ics`, `oud-first` (2.8, `none`). `two-answer`
@@ -321,7 +321,7 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 
 **Measured by.** `new-first`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
-`new-invite-learn`, `new-invite-set`, `vis-login`, `lid-me`, `lid-bar-swap`, `lid-recovery`,
+`new-invite-learn`, `new-invite-set`, `vis-login`, `vis-getin`, `lid-me`, `lid-bar-swap`, `lid-recovery`,
 `lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
 `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
@@ -820,16 +820,43 @@ and also browsable on its own.
   bands* (Ik → Agenda, read only), *Bij een andere band aansluiten* and *Nieuwe
   band beginnen*. Switching loads the other band's page; two tabs can be in two
   bands.
-- **Landing page** (`/` signed out, 16 Dec 2026; `web/src/app/landing.ts`):
-  static and Dutch, with self-hosted fonts, no rail and no band data. The pitch "Akkoord: waar je band het eens
-  wordt" (chord and agreement), what it does with pictures made from markup
-  (a scat sheet of made-up syllables, never real lyrics), *Onze afspraken*
-  (no ads, no tracking, no AI training on your songs, lyrics never public) and
-  three doors: *Inloggen of code invullen* (the Inloggen dialog over the page,
-  here Esc or *Terug* closes it), *Band aanvragen* (`/aanvragen`) and *Zelf
-  draaien* (the GitHub repository). Footer: `/afspraken`, `/privacy`, `/over`.
-  Signed in, `/` goes to the band as before; deep links (`/liedjes`) get the
-  skeleton and dialog below.
+- **Landing page** (`/` signed out; rebuilt 20 Dec 2026, J63; `web/src/app/landing.ts`):
+  one long page in the interface language, with self-hosted fonts, no rail,
+  no app header and no band data. A sticky bar carries the logo, nine section
+  chips (a scrolling row on a phone; the chip of the section in view is lit)
+  and *Inloggen*, always in view. Sections, in order: the hero ("Akkoord: waar
+  je band het eens wordt", the band's tool and the Scene around it, *Inloggen
+  of code invullen*, *Hoe kom ik erbij?* and the line "tik op je link"); *Twee
+  kanten, één plek* (the band's private workplace beside the Scene, musicians
+  only, with the bridge "only what you choose goes to the Scene, never
+  lyrics"); *Een week bij De Wolven* (a made-up band, rehearsal letters A–G
+  from Kiezen to Terug, each step a picture and "Hoe werkt dit?" links into
+  the examples); *Wat Akkoord voor je doet* (ten still examples drawn in
+  markup and SVG: Partijen, Samen, grip and capo, Meetikken, the sheet that
+  follows the form, tab as staff, pen, takes, offline, sharing without text;
+  five flip between two states on hover, tap, Enter or Space and say so; no
+  buttons, sliders or sound; then *En verder*); *Wie ben jij?* (in the band,
+  per instrument, around the band without an account, each pointing at its
+  door); *De Scene* (Agenda, Prikbord, invallers, Pleinen, *Nog eens samen?*,
+  what you will not find, and looking around without an account: Uitagenda,
+  Grepen); *Erbij komen* (why only through someone, six doors: your band's
+  link, a musician invite with *Hoe werkt dat?* opening its explanation under
+  Vragen, *Band aanvragen*, *Avond aanvragen*, signing in on a new device,
+  your own server; 16+ and the first 14 days); *Onze afspraken* (the scat
+  demo: grey bars where the band's text is, made-up syllables outside, plus
+  eight promises and links to `/afspraken` and `/privacy`); *Zelf draaien*
+  (the three commands of SELFHOST.md, guide, source, security); *Vragen*;
+  the same two doors again and the footer (language, `/afspraken`, `/privacy`,
+  `/over`, `/nieuw`, source). Anchors scroll inside the page and leave the
+  address alone; `/#erbij` opens at that section. Three facts come from this
+  server only, after the first paint: the operator's name (`/api/about`, in
+  the footer, at Erbij komen and in Vragen), *Band aanvragen* only while
+  requests are open (`/api/band-requests/form`; closed, one line says so) and
+  the next public gigs (`/api/uitagenda`, at most four, the public agenda's
+  fields only; none, or the public agenda off, and the block is not there).
+  Motion (a playhead, breathing waves, the flip's fade) runs only without
+  *prefers-reduced-motion*. Signed in, `/` goes to the band as before; deep
+  links (`/liedjes`) get the skeleton and dialog below.
 - **Inloggen** (signed out; reworked 16 Dec 2026 so it no longer pushes the
   rest of the app away). The shell renders as usual (top bar, rail, the requested route
   highlighted, the title "Liedjes · Akkoord"), with the page as **skeleton
@@ -1101,7 +1128,7 @@ and also browsable on its own.
 - Each song has its own transpose, capo, note and tempo. Click its BPM to override the selected version for this slot. Clear the number to follow the chart. A dash means unknown.
 - A personal tempo survives rotation and pauses. The next slot starts fresh, even on a repeat. Open the saved song itself for *Als liedtempo bewaren*. Review the song, version and old and new values. A disconnected save offers review on return.
 - *Klik bij de opname* follows a playable audio source. Tap to align, mark beat one for accents, then adjust the offset. After a cut, tap again. The click leaves speed and lyric cues alone.
-- *Gespeeld* keeps a shared note and energy per performance and a transition to the following song. Check that transition when changing the order.
+- *Gespeeld* keeps a shared band note per performance and a transition to the following song (the energy field was removed, 20 Dec 2026). Check that transition when changing the order.
 - Play: stage through the whole set; print the bundle; make it available offline.
 - Flow hints between consecutive songs (a break resets them): *Omstemmen*
   (different `Tuning:`), capo change (the gig capo counts), tempo jump of
@@ -7111,7 +7138,8 @@ A recording is not always a rehearsal. A band hears a gig, a studio day, a phone
 **Where things are**
 
 - *Origin.* Every recording says what it is: avond (repetitie, optreden, jam, soundcheck), studio, idee, thuis, les or referentie (the original). Toevoegen asks "Wat is het?" first. Instrumentaal, karaoke and losse partijen sit under *Iets anders*. A take shares its source's origin. A les stays personal: the server refuses to share it with the band. *Master* is a flag a member sets from a take's ⋯ on something the band already hears.
-- *Opnames opens on Liedjes.* On top is *Nog zonder liedje*: ideas and takes without a song. Each has *Bij een liedje* (pick the song) and, for a member's own idea, *Voorstellen*. Voorstellen makes the idea a Suggestie, puts the recording under it and opens a proposal in Overleg (Kiezen, step 1 of the loop). Below that, each song is a row with its growth line: one dot per take over time. The shape is the origin (square optreden, diamond studio, ring idee or thuis, star referentie, tick les, dot avond). The size is the rating. A flag marks the master, a small dot marks what is new. A month in the search ("zomerregen okt") marks that month's dots and points at the best-rated one.
+- *Opnames opens on Liedjes.* On top is *Hele opnames* (J69, 20 Dec): the long recording of an evening, the source of its takes, each with *Opdelen* (not cut yet) or *Bewerken* (cut: fix a cut, split or join pieces) for its uploader and helpers, play, and *De avond*. What this member still has to cut comes first, then the newest; three show, the rest fold under *Alle N hele opnames*, and a search (a name or a month, "okt") lists every match. Then *Jams en losse stukken*: a jam, an idea, a home take, pieces that belong to no song. That is a fine end state, not a to-do (band leader's decision, 20 Dec 2026: a piece without a song can simply be a jam): a piece is named when it is cut (the chapter's title, "Jam in E"), keeps its evening (*De avond*), plays and shares like a take, and the search finds it by its name. *Bij een liedje* (pick the song) stays optional and, for a member's own idea, *Voorstellen*. Voorstellen makes the idea a Suggestie, puts the recording under it and opens a proposal in Overleg (Kiezen, step 1 of the loop). Nothing on Vandaag or in the Spoor asks to give a piece a song. Below, under *Per liedje*, each song is a row with its growth line: one mark per take over time, over a month axis (a baseline with a tick and a label per month, never hover-only). The shape is the origin (square optreden, diamond studio, ring idee or thuis, star referentie, tick les, dot avond). The size is the rating. A flag marks the master, a small dot marks what is new. One legend sits in sight next to *Per liedje*, naming only the shapes and markers on screen, plus "groter = beter beoordeeld"; the song's panel has the same axis and legend under its big line. A month in the search ("zomerregen okt") marks that month's dots and points at the best-rated one.
+- *Both themes.* Every colour on the page comes from the theme tokens (`--ink`, `--mut`, `--card`, `--line`, `--warn`, `--accent-text`, `--sup`). A song's marks use its hue in light and a lighter one in dark (`songInk`, `light-dark()`), the cover keeps the darker hue under white initials. Text reads at 4.5:1 and marks at 3:1 in both (the `recfind` browser test measures them). The song's state is a word with a small dot, never a filled pill.
 - *The song's panel* (`/opnames/liedje/{id}`) is the takes panel of the song page (Bronnen → Luisteren), built once (`songRecordings`). Its big growth line sits on top. A dot opens a tip with *Spelen*, *Meespelen* (the song page's play-along with that take), *Naar de herkomst* (the night page, the publisher's group highlighted and the take chosen) and *A/B*. Each take line has ⋯ with *Knip aanpassen*, Meespelen, Naar de herkomst and Als master.
 - *Knip aanpassen* opens the source zoomed in on that take, with the neighbouring takes as limits. It has two big grips (30 × 56 px, or 24 × 46 px with a mouse), ±1 s per edge, *Naar stilte*, *Overgang* (play two seconds around an edge) and *Klaar*. Klaar moves only that chapter's edges in the source, as a new source revision, and republishes only that take. Its id, conversation, ratings and favourites stay, and timed comments move with the start. Only the uploader cuts. Anyone else is told whom to ask and can leave them a comment.
 - *No second tab.* Opnames is per song only (band leader's decision, 20 Dec 2026). The past evenings, recorded or not, are in Agenda → Geweest (§4au); `?tab=momenten` lands there.
@@ -7166,6 +7194,20 @@ A band remembers an evening by what it played in it ("after the break we did Zou
 | Kwartet Noord: plan a studio day (`lid-studio-plan`) | Maand → the day → Plannen → Studiodag | 4 at 1440, 5 at 390 |
 | Kwartet Noord: the mixes (`lid-studio-mixes`) | Agenda → Geweest → the studio day → play on the studio card | 4 |
 
+### The whole recording, found again (J69, 20 Dec 2026)
+
+The band leader asked on 20 Dec 2026 how a member ever finds a session recording again to edit or split it. Since K27 an evening's whole recording was no row in Opnames any more (Opnames lists takes per song), so the one long file of the night had no home a member would look in.
+
+**Persona and moment.** *Sanne* recorded Thursday's rehearsal on her phone. Friday evening, at her laptop or on the sofa with her phone (both hands free, full attention, no music playing), she wants to cut it into takes (Opdelen). Days or weeks later she, or the leader she made a helper, wants to fix one cut of a session from October. Later still the band wants to hear "that jam in E" again, which belongs to no song.
+
+**Screens that already answer it.** The night page (`/opnames/sessie/{key}`, *Alle opnames van de avond*) with *Bron bewerken*; the evening's Erna, whose Opnames box listed the source by its file name only; Vandaag's *Afronden* box ("Een opname is nog in bewerking", the newest past evening only, hidable per device); a take's *Naar de herkomst*. None of them sits where a member looks for "a recording": Opnames. Rehearsal recorders keep the long file next to the pieces split from it (Dubnote, Tape It!, K27 §2), so the fix improves the existing places instead of adding a screen or a bar: Opnames gets *Hele opnames* on top (above), Erna names its whole recording first with *Opdelen* one tap away, and Vandaag's Afronden line stays the gentle notice. Nothing new on Vandaag.
+
+| Moment | Before (master `7e45f400`) | After | 390 | 1440 |
+|---|---|---|---|---|
+| Sanne: cut yesterday's rehearsal (`lid-split-session`) | Agenda → Geweest → the evening → scroll to the file name in Opnames → Bewerken (5 at 390, 5 at 1440); or Vandaag → Afronden → *Bron bewerken* (2, only while that box shows) | Opnames → *Hele opnames* → **Opdelen** (at 390 Opnames is under Meer); also Agenda → Geweest → the evening → **Opdelen** on Erna (4) | 3 | 2 |
+| Sanne: fix a cut of a session from October (`lid-find-old-session`) | Agenda → Geweest → *Ouder* page by page → the evening → the file → Bewerken (6 or more) | Opnames → type "okt" + Enter → **Bewerken** | 4 | 3 |
+| The band: hear the jam kept from that session (`lid-find-jam`) | Opnames → *Nog zonder liedje* (as a to-do) → play (3) | Opnames → *Jams en losse stukken* → play; or type "jam" | 3 | 2 |
+
 ## 4av. Bevestigen and Klopt nog in sight (20 Dec 2026)
 
 Two different confirms, two words. *Bevestigen* is the leader saying a proposed date goes ahead (a voorstel or optie becomes bevestigd). *Klopt nog* is a member saying "what I answered weeks ago still holds": the same answer again, which re-confirms it without telling the band about a change. An answer not re-confirmed for six weeks counts less (an old *kan* as *misschien*), so it must be easy before it goes stale (band leader, 20 Dec 2026: "niet verstoppen").
@@ -7178,6 +7220,64 @@ Two different confirms, two words. *Bevestigen* is the leader saying a proposed 
 |---|---|---|
 | Noor: confirm a proposed date (`leider-confirm-date`) | Agenda → Komend: Bevestigen (phone); Planner → Nog te bevestigen (desk) | 2 |
 | Jules: my old answers still hold (`lid-still-right`) | Agenda → Alles klopt nog | 2 at 390, 3 at 1440 (Planner → Komend) |
+
+## 4aw. One list of instruments, and which one I play in each song (J57, Instruments I1, built 20 Dec 2026)
+
+*Persona and moment.* Bram plays bass in the band and sings lead on two
+songs. On stage his tablet is on a stand, both hands on the bass; he turns
+pages with a pedal and has no hand for a setting. Lies plays alto sax: she
+sets her instrument once, at home. Sanne, the leader, assigns the parts of a
+song at her desk.
+
+*What existed.* Six word lists that had drifted apart (the grip instrument,
+the server's grip ids, the prikbord's 24 words, the invaller aliases twice,
+the needs' families, the role icons and Partijen's regular expressions), a
+grip instrument per account and a free-text instrument per band that nothing
+read, and free text for the instrument in the Bezetting, the Muzikantkaart,
+the jam and the departure. No screen answered "which instrument do I play in
+this song".
+
+*The model.* One list (`web/src/music/instruments.json`, read by
+`music/instruments.ts` and `internal/instruments`, one test file for both):
+per instrument an id, a Dutch word and name (en, de, fr through i18n), a
+family (fretted, keys, wind, drums, vocals, bowed, electronic), pitched and
+chordal, the key the player reads (B♭, E♭, F) and the octave, strings and
+tuning for fretted instruments, synonyms (the same instrument: *Bassist* is
+basgitaar) and kinds (slaggitaar, backings, cajón: they match it, but a role
+typed so keeps its own word), and which part it also plays (contrabas plays
+bas, piano plays toetsen, tweede stem plays zang). Family words ("blazers",
+"strijkers") match every instrument of the family. Every earlier list now
+reads it; stored words stay readable through the synonyms.
+
+*Which instrument I play* (band leader, 20 Dec): the song's Bezetting part
+first, then my profile in this band (the instrument set in Ik, then my usual
+roles, which only choose among instruments with grips), then my account. A
+part played on my own kind of it keeps mine (a "bas" part on my 5-snarige
+bas). With a bass part and a vocal part, the grips follow the bass. An
+instrument without grips (zang, sax, drums) shows none on the sheet. On
+stage every song of the set resolves on its own: the sheet head says
+"Jij: Bas" or "Jij: Zang", and the grips follow, without a tap.
+
+*Where it is chosen.* One grouped select with *Andere…* (typed, normalised
+by the list) for the song Bezetting's instrument, the Muzikantkaart, the
+jam's instruments and places, the departure's part; the prikbord and the
+invallerlijst group their typed lists by family; Ik → Instellingen →
+Weergave → Instrument offers every instrument (per band; an account without
+its own instrument takes it too, so a new band starts from it).
+
+| Journey | Before | Now, 390 | Now, 1440 |
+|---|---|---|---|
+| Bram on stage, song 3 is one he sings (`lid-stage-mypart`) | switch the instrument in Ik between songs, or read guitar grips | 0 taps per song once Podium is open (Setlijst → Podium: 2 to start) | same |
+| Lies sets alto sax once (`lid-instrument`) | not possible: six fretted instruments only | Ik → Instellingen → Weergave → Instrument → Altsaxofoon: 4 | 3 (Ik is on the rail) |
+| Sanne gives the tweede stem its instrument (`leider-song-part`) | free text | Song → ⋯ → Bezetting → Partij toevoegen → Instrument: 4 from the song | Song → Bezetting → Partij toevoegen → Instrument: 3 |
+
+Measured by `test/e2e/instruments.mjs` (390 and 1440) and the reach journeys
+above; the list and the resolver by `internal/instruments` and
+`web/src/app/instrumentfor.test.ts`.
+
+**Not yet (later items).** The written key for B♭, E♭ and F instruments, a
+lyrics-only view and Nashville numbers (I2); hits, stops and pushes (I3);
+part lanes (J58, J60); a keyboard diagram (I5).
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

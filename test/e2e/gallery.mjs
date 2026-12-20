@@ -31,6 +31,11 @@ function select(key, allowed) {
 const paths = execFileSync('git', ['ls-files', 'docs/img/*.png'], {encoding:'utf8'}).split('\n');
 const known = new Set(paths.map(p => /^docs\/img\/([a-z]+)-(desktop|phone)-(light|dark)\.png$/.exec(p)?.[1]).filter(Boolean));
 if (!known.size) fail('No tracked README images.');
+// A view the screenshot script gained since the last release is new, not
+// unexpected: on a full install, take it in as long as its whole set came back.
+if (process.argv[2] === 'install' && !process.env.SHOT_VIEWS && process.argv[3])
+  for (const f of fs.readdirSync(process.argv[3]))
+    { const v = /^([a-z]+)-(desktop|phone)-(light|dark)\.png$/.exec(f)?.[1]; if (v) known.add(v); }
 const views = select('SHOT_VIEWS', [...known]);
 const devices = select('SHOT_DEVICE', ['desktop', 'phone']);
 const themes = select('SHOT_THEME', ['light', 'dark']);

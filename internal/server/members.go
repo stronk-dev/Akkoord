@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/stronk-dev/akkoord/internal/instruments"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -313,7 +314,19 @@ func (s *server) patchMe(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	if req.Instrument != nil {
+		// An id of the one list (internal/instruments); a word or synonym becomes its id.
 		inst := cleanName(*req.Instrument, 24)
+		if inst != "" {
+			in, ok := instruments.ByID(inst)
+			if !ok {
+				in, ok = instruments.Exact(inst)
+			}
+			if !ok {
+				writeErr(w, http.StatusBadRequest, "unknown instrument")
+				return
+			}
+			inst = in.ID
+		}
 		if err := s.st.SetInstrument(r.Context(), m.ID, inst); err != nil {
 			serverErr(w, err)
 			return
