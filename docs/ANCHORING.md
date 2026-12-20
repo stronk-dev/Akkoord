@@ -348,3 +348,72 @@ Limits: the rules for Dutch stress are crude (*pa-PIER* gets the stress on
 chords changing on the bar; a song with half-bar changes gets the old
 placement. The share of the line, with and without word times, remains the
 fallback.
+
+### 7.2 Chord lists spread as one song (Dec 2026)
+
+"The automatic alignment when importing lyrics is iffy." A chord list on
+words is still the most common source: chords typed with single spaces above
+the lines, a chart from one site with the words from another (LRCLIB without
+word times, a pasted text), or Aanvullen's *Akkoorden erbij* on a sheet that
+has only words. Before this, each of those paths placed every line on its own,
+and Aanvullen spread the chords over the syllables by count alone.
+
+`spread.ts` places all lines of a song at once, for all four paths
+(`respace.ts`, `planImport` through `align`, `fill.ts`):
+
+- **A steady pace.** Chord *k* of *n* goes near *k/n* of the line, counted in
+  syllables from the first chord to the end, the last syllable held for three
+  more (a line ends on a long note), and then on the nearest stressed
+  syllable: an unstressed one costs 1.5 syllables of distance, after the words
+  1. Of three or more chords the last goes on the line's last beat, as before.
+- **A shared pickup.** When at least three lines start with a pickup word and
+  60% of them agree on its length (*In a | CAV-ern*, *Oh my | DAR-ling*), a
+  line that starts with a content word but is longer by exactly that much
+  (from the first chord to its last stress, compared with those lines) gets
+  the same pickup, if the syllable after it is stressed (*Dwelt a | MI-ner*).
+- **A section in one line.** "Verse: G D Em C", "Chorus 2 - C G D G" or
+  "[Bridge] Am F" become a section with one chord line (`partLines` in
+  `import.ts`). A section whose only chord line has words under several lines
+  in the song gets its chords over those lines in order, a short loop
+  repeating per line (`loopRows`, the rule of `progression.ts` `spread`);
+  Aanvullen reads such a part as the section's progression.
+- **"?"**: every placement is a guess, so the lines stay striped in the import
+  preview. The chords most likely wrong get a "?" (`unsure`): a first chord on
+  an unstressed syllable, a last one not on the last syllable, a middle one
+  whose second choice is within 0.75 of the first. On the set about one chord
+  in four gets one, of which about 60% is right, against about 90% of the
+  rest. The preview draws the "?" on the chord and says how many there are; a
+  chord moved in Uitlijnen loses it (`unsureChords` compares the draft with
+  the spread). In Aanvullen the chord's mark is Nakijken, so the line carries
+  the "?" and, by the band leader's rule of 18 Dec 2026, is not taken until
+  the member ticks it.
+
+Three songs were written before any of these rules as a held-out check
+(*Amazing Grace*, public domain; *Late Bus* and *Op de markt*, originals).
+Two new styles measure the other paths: `plain` (a chord chart plus plain
+lyrics as a new song) and `fill` (Aanvullen with a pasted chart without
+words on a sheet with only words). 272 chords.
+
+| Style | Before (7 songs) | After (7 songs) | Before (3 held out) | After (3 held out) | Before (all 10) | After (all 10) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| compact | 70.6 | 80.2 | 69.3 | 81.3 | 70.2 | 80.5 |
+| lrc | 70.6 | 80.2 | 69.3 | 81.3 | 70.2 | 80.5 |
+| plain | 70.6 | 80.2 | 69.3 | 81.3 | 70.2 | 80.5 |
+| fill | 39.1 | 80.2 | 37.3 | 81.3 | 38.6 | 80.5 |
+
+The other styles do not change (mono, inline, tabs 100; arial 99.3; times
+97.1; lrc-words 87.9). `fill` scores every proposed line, as after the member
+ticked the lines with a "?"; with only the lines taken by default, 58 of 112
+lines carry chords and the score is 38.6% (before: every line taken, 38.6%).
+
+Tried and left out, each worse on the held-out songs or on the set: a hold
+per song chosen by how well its targets land on stresses, a beat between two
+stresses four syllables apart, a secondary stress on the last syllable of a
+long last word, modal verbs as pickup words, a joint pattern for lines with
+the same chords, and a lone chord moved to the end of its line when the next
+line starts with it (right for *Clementine*, a guess for most pop charts).
+
+Limits: one chord in five is still wrong, mostly a pickup in a waltz
+(*Scarborough Fair*'s chord on "She"), Dutch stress (*lan-TAARN*, *voor-BIJ*)
+and lone chords that change late in a line. A loop's split over the lines is
+a convention, not knowledge.

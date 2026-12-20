@@ -235,6 +235,9 @@ try {
     check(t.includes('de fietsen staan te glimmen') && /^\s*A\s+D\s*$/m.test(t), 'the sheet shows the sounding chords (P29: +2) before anything is saved');
     check((await p.text('#fillPane [data-card=chords] .fverdict')).includes('Past na transponeren'), 'the P29 verdict line is shown', await p.text('#fillPane [data-card=chords] .fused'));
     check((await revs(id)).length === n0, 'a source saves nothing');
+    // K84: the chart's chords are spread over the words; where that is least sure the change has a "?" on its chord and waits to be checked.
+    const cb = await blocks(), cq = cb.filter(b => b.qb);
+    check(cq.length >= 1 && cq.every(b => b.level === 'lv-Nakijken' && !b.on && b.q) && cb.some(b => b.on && !b.qb), 'an unsure spot carries a "?" and is not taken, the rest is at ' + w, cb);
     await shot('chords-' + w);
     if (w === 1440) {
       // The capo alternative, one tap.
@@ -256,6 +259,9 @@ try {
       check(await p.until(`return document.getElementById('src').value.includes('Bm                 D\\nde fietsen staan te glimmen')`), 'the edit becomes the accepted version');
     }
     check(!(await leaked()).length, 'no request carried the words', await leaked());
+    // Checked: the member takes the lines with a "?" too.
+    for (const b of cq) await tapIn(b.id, 'take');
+    check(await p.until(`return !document.querySelector('#fillPane .fch.k-chords.off')`), 'the checked lines are taken at ' + w);
     await tapOn('#tryApply');
     check(await p.until(`return !document.getElementById('fillPane')`, 6000), 'Alles overnemen saves at ' + w);
     const d = await doc(id), rl = await revs(id);

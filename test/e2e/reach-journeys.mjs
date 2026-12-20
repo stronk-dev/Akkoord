@@ -59,6 +59,8 @@ const nextSet = [nav('setlijsten', { vp: 1440 }), tap({ t: 'Live aan de kade', i
 // An Ik section: the tab from 701 px, the row of Overzicht's section list on a phone (U92); both carry data-tab.
 const ikSec = (tab, t) => T(t, { in: '#vIk', sel: `[data-tab=${tab}]` });
 const songs = [nav('liedjes')];
+// A chord list typed above its words (K84): the last line's first chord is the unsure one.
+const CHORDLIST = 'Title: Wind\n\n[Couplet]\nAm F\nTegen de wind in, trappen maar door\nC G Am\nelke kilometer een kilo meer\nC G\ner staat een doos met brieven\n';
 // Ik → Instellingen: a group from the jump list, then a folded row's Wijzigen.
 const inst = (group, row) => [...who, menu('Instellingen'), tap(`[data-jump="${group}"]`), ...(row ? [tap(`[data-unfold="${row}"]`)] : [])];
 const who = [tap('#whoBtn')];
@@ -332,6 +334,10 @@ export const JOURNEYS = c => {
     J('lid-meetikken', 'lid', 'rare', 'desk', 'Tap the first beats so the chord rows get bar lines (Meetikken)', { moment: 'one-hand', home: 'Song → Meespelen → Meetikken, or Bewerken → Aanvullen → Meetikken', none: 'needs a source that plays (a take, a file or a link); covered by meetikken.mjs: from the song 3 taps at 1440 (Meespelen, source, Meetikken), 4 at 390 (Meer)' }),
     J('lid-addsong', 'lid', 'monthly', 'desk', 'Add a new song', { moment: 'desk', home: 'Liedjes → Liedje toevoegen', act: true,
       steps: [...songs], goal: '#sAdd' }),
+    // K84: Sunday at the desk, a cover with chords from one site and words from another: the preview says which chords to check.
+    J('lid-import-chordlist', 'lid', 'monthly', 'desk', 'Paste a chord list with its words and see which chords to check before saving (K84)', { moment: 'desk', home: 'Liedjes → Liedje toevoegen → Plakken of bestand → Voorbeeld bekijken (unsure chords carry a ?)',
+      steps: [...songs, tap('#sAdd'), menu('Plakken of bestand'), type('#imRaw', CHORDLIST), tap('#imShow')], goal: '#imSheet .imPair b.q',
+      trigger: { kind: 'the Liedjes page (already open)', path: '/liedjes', steps: [tap('#sAdd'), menu('Plakken of bestand'), type('#imRaw', CHORDLIST), tap('#imShow')] } }),
     // P50: a kanttekening beside the chorus while looking at the sheet. Desk: the mouse over the
     // header shows "+ Kanttekening" in its margin (press, type: 2). Phone: the header's menu
     // (header, Kanttekening, type: 3). Typing the note and Enter count as one.

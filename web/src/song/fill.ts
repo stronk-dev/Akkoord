@@ -43,7 +43,7 @@ import { sheetGaps, type GapScope, type SectionGaps } from './gaps.ts';
 import { gridLine, isBeatDot, isHeld } from './gridline.ts';
 import { readImport, type Imported } from './import.ts';
 import { arranged, lineKinds, parseSong, rowOf, type Line, type Section, type Song } from './parse.ts';
-import { downbeat } from './place.ts';
+import { spreadSong, type Spread } from './spread.ts';
 import { plausibility, signed, songFlats, type Plausibility, type Verdict } from './plausible.ts';
 import { PART_NAME, chartParts, creditOf, sectionKind, spread } from './progression.ts';
 import { staffGroups } from './staff.ts';
@@ -152,9 +152,11 @@ export function chartFromPaste(text: string): ChordChart {
       }
     }
     if (!lines.length) continue;
+    // One chord line without words ("Verse: G D Em C"): the section's progression, spread over its lines.
+    if (lines.length === 1 && lines[0].lyric === undefined) lines.length = 0;
     const kind = sectionKind(s.name), num = /(\d+)\s*$/.exec(s.name);
     seen[kind] = (seen[kind] ?? 0) + 1;
-    parts.push({ kind, n: num ? +num[1] : seen[kind], name: s.name, chords: lines.flatMap(l => l.chords), lines });
+    parts.push({ kind, n: num ? +num[1] : seen[kind], name: s.name, chords: s.lines.flatMap(l => l.kind === 'pair' || l.kind === 'chords' ? lineChords(l.chords).map(c => c.sym) : []), lines });
   }
   if (!parts.length) throw new Error('Geen akkoorden gevonden in de geplakte tekst.');
   const progression: Progression = {
@@ -177,11 +179,11 @@ function sylCol(lyric: string, syls: Syl[], i: number, past = 0): number {
 /**
  * Chords over one sung line. With a source line that has words, each chord
  * keeps its syllable (the same index when the counts agree, else the same
- * share of the line); without, the chords are spread over the syllables from
- * the first stressed one. The words keep their letters; a space may widen at a
+ * share of the line); without, the chords go where spread.ts put them with
+ * the rest of the song (its unsure ones to check). The words keep their letters; a space may widen at a
  * word boundary to make room for a long chord, as everywhere in the editor.
  */
-function placeLine(lyric: string, chords: string[], src: ChartLine | null, en: boolean, base: { conf: number; why: string }): Placed {
+function placeLine(lyric: string, chords: string[], src: ChartLine | null, en: boolean, base: { conf: number; why: string }, spread?: Spread): Placed {
   const text = noCr(lyric), syls = syllables(text, en), n = syls.length;
   const at: number[] = [], conf: number[] = [], why: string[] = [];
   if (src?.lyric !== undefined && src.cols) {
@@ -203,12 +205,12 @@ function placeLine(lyric: string, chords: string[], src: ChartLine | null, en: b
       else { conf.push(CHECK); why.push('regel wijkt af van de bron') }
     });
   } else {
-    const d = n ? downbeat(text, syls, en) : 0, from = d < n / 2 ? d : 0, room = Math.max(1, n - from);
+    const s = spread ?? spreadSong([{ text, n: chords.length }], en)[0];
     chords.forEach((_, k) => {
-      at.push(n ? sylCol(text, syls, from + Math.floor((k * room) / chords.length)) : k * 6);
-      const crowded = chords.length > room;
-      conf.push(crowded ? CHECK : LIKELY - 0.05);
-      why.push(crowded ? 'meer akkoorden dan lettergrepen' : 'plek op de lettergreep geschat');
+      at.push(n ? s.cols[k] : k * 6);
+      const crowded = chords.length > n + 1;
+      conf.push(crowded || s.unsure[k] ? CHECK : LIKELY - 0.05);
+      why.push(crowded ? 'meer akkoorden dan lettergrepen' : s.unsure[k] ? 'plek op de lettergreep onzeker' : 'plek op de lettergreep geschat');
     });
   }
   const marks: Mark[] = chords.map((sym, k) => ({ at: at[k] ?? 0, text: sym }));
@@ -343,6 +345,8 @@ function chordEdits(src: string, song: Song, parts: ChartPart[], gaps: SectionGa
   const concat: ChartPart | null = plain ? { kind: '', n: 1, name: parts.length === 1 ? parts[0].name : '', chords: parts.flatMap(p => p.chords), lines: parts.every(p => p.lines.length) ? parts.flatMap(p => p.lines) : [] } : null;
   const inRows = (r: number) => !scope.rows || (r >= scope.rows[0] && r < scope.rows[1]);
   const edits: FillEdit[] = [], notes: RowNote[] = [], used = new Set<ChartPart>();
+  // Lines placed without the chart's words are spread as one song once all are known (spread.ts).
+  const jobs: { lyric: string; chords: string[]; src: ChartLine | null; base: { conf: number; why: string }; done: (p: Placed) => void }[] = [];
   let order = 0;
   for (const g of gaps) {
     const st = g.pieces.chords.state;
@@ -374,11 +378,14 @@ function chordEdits(src: string, song: Song, parts: ChartPart[], gaps: SectionGa
       const chords = m ? m.line!.chords : spreadOver![k];
       if (!chords?.length) return;
       const lineBase = m && m.conf < 1 ? { conf: Math.min(base.conf, m.conf), why: base.conf <= m.conf ? base.why : m.why } : spreadOver && chords.length && pick.part.chords.length % lines.length ? { conf: Math.min(base.conf, 0.65), why: base.conf <= 0.65 ? base.why : 'akkoorden gelijk over de regels verdeeld' } : base;
-      const p = placeLine(raw[row], chords, m?.line?.cols ? m.line : null, en, lineBase);
       const end = cr(raw[row]);
-      edits.push({ kind: 'chords', section: g.index, where: x.name, from: row, to: row + 1, before: [raw[row]], after: [p.line + end, p.lyric + end], bars: p.marks, ...judged(p.marks, lineBase) });
+      jobs.push({ lyric: raw[row], chords, src: m?.line?.cols ? m.line : null, base: lineBase, done: p =>
+        edits.push({ kind: 'chords', section: g.index, where: x.name, from: row, to: row + 1, before: [raw[row]], after: [p.line + end, p.lyric + end], bars: p.marks, ...judged(p.marks, lineBase) }) });
     });
   }
+  const loose = jobs.filter(j => !j.src);
+  const spreads = new Map(spreadSong(loose.map(j => ({ text: noCr(j.lyric), n: j.chords.length })), en).map((s, k) => [loose[k], s]));
+  for (const j of jobs) j.done(placeLine(j.lyric, j.chords, j.src, en, j.base, spreads.get(j)));
   // A part no section took, unless it repeats one that was taken (chorus 2 with the chords of chorus 1).
   const same = (a: ChartPart, b: ChartPart) => a.kind === b.kind && a.chords.join(' ') === b.chords.join(' ');
   return { edits, notes, unused: parts.filter(p => !used.has(p) && ![...used].some(u => same(u, p))).map(p => p.name) };
