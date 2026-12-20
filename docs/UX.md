@@ -41,7 +41,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 |---|---|---|---|
 | 1. Kiezen | Suggestie | Someone proposes a song; the band talks and decides. | Liedjes, Overleg (Beslissen) |
 | 2. Uitzoeken | Uitzoeken | Make the sheet (import, Aanvullen, Bronnen), pick the key, decide who plays what. | The song: Bewerken, Bronnen, Bezetting |
-| 3. Oefenen | Oefenen | At home: work list, Meespelen, leerlijst. Together: rehearsals in the Planner. | Oefenen, Planner |
+| 3. Oefenen | Oefenen | At home: one work list (the leerlijst a group in it, §4ap), Meespelen. Together: rehearsals in the Planner. | Oefenen, Planner |
 | 4. Klaar | Klaar | The song is in the band's repertoire. | Liedjes |
 | 5. Spelen | Klaar | A gig is planned, a setlist made, the song played from the stage. | Planner, Setlijsten, Podium |
 | 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
@@ -53,7 +53,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
-`inv-reference`, `inv-tick`, `inv-take-flat`. Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
+`inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`. Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
@@ -2235,14 +2235,16 @@ Start at the song's actions or context menu. A fixed lineup needs no edits. Chan
   nearest first; the first one large, with *Start sessie* beside it): "Jij: 2 van 7
   afgevinkt voor vr 25 dec", place, setlist and days to go. It never says
   *klaar*: that word is the song status, and the band's readiness lives on
-  Band → Overzicht. It counts only the
-  member's own ticks for that gig, never compared with anyone: a song is klaar
-  when it is ticked on the Leerlijst, or when every werklijst item on it is
-  done. When the member's Leerlijst is for that day, the ring counts the
-  Leerlijst; otherwise every song on the setlist. A tap on the ring lists the
-  songs with their state in words (afgevinkt, op je leerlijst, op je werklijst,
-  nog niet afgevinkt) and *Afvinken* for a song not ticked yet (a done item on
-  the werklijst, reopened under *Klaar*).
+  Band → Overzicht. It counts only the member's own ticks for that gig, read
+  from the one list (§4ap), never compared with anyone: a song counts when its
+  Leerlijst row is ticked, or when every werklijst item on it is done. When the
+  member's Leerlijst is for that day, the ring counts the Leerlijst; otherwise
+  every song on the setlist. A tap on the ring lists the songs with their state
+  in words (afgevinkt, op je leerlijst, op je werklijst, nog niet afgevinkt) and
+  *Afvinken* for a song not ticked yet (its Leerlijst row, or a ticked row for
+  the whole song, said in a toast and reopened under *Klaar*).
+- **Leerlijst as a group** (§4ap): the band's songs for this member are the
+  first group of the werklijst, ticked with the same tick.
 - **Oefensessie** starts from the filtered list, the next gig or both. *Verder* returns to the current exercise in this tab. Skipping and pausing leave the list untouched. A running timer is never restored.
 - **Werklijst** (`/oefenen`): synced collections, individual changes, songs or song sections (`''` = the whole song)
   that need work, each with an optional short note ("bridge: wissel naar F#m",
@@ -6326,6 +6328,75 @@ song panel): changing the grip is a different moment, served by the same
 panel's Bibliotheek and *Zelf aanpassen*, and a different chord is a text
 edit. Reach: `lid-versiering`, moment desk.
 
+## 4ap. One list, one tick: the Leerlijst is a group of the werklijst (K29, 20 Dec 2026)
+
+**Moment.** Vera (invaller) and Bram (lid) sit at home with the instrument
+on their lap, the phone or laptop beside them, the evening before a
+rehearsal or days before a gig, and ask "wat moet ik nog oefenen?". Their
+hands are on the instrument; they look, play a song, and tick it off
+between songs. There is one answer.
+
+**Before.** Five places answered it and "done" lived in two stores: the
+werklijst (`work_items.done_at`), the Leerlijst card on Oefenen, the
+Leerlijst in Band → Leden with its own tick boxes, the gig ring with its own
+*Klaar* buttons (which silently made a done werklijst item), and on Vandaag
+both the *Leren voor* tile (with tick boxes) and the *Oefenen* tile. A
+Leerlijst tick was `learn_items.done_at`.
+
+**Now** (band leader's decision, 20 Dec 2026: *Eén lijst, leerlijst als
+groep*):
+- **One list** on Oefenen → Werklijst. The songs the band gave the member
+  are its first group, headed "Voor za 26 dec · van Sanne" (or "Van de
+  band" without a gig), with the reference take, the predecessor's part
+  and the trainer on each row, the count "1 van 3 afgevinkt" and *De band
+  laten zien hoe ver ik ben*. Below, under *Mijn werklijst*, the member's
+  own items and the search field to add one. *Klaar (n)* holds every ticked
+  item of both groups.
+- **One tick, stored once.** A Leerlijst song is a `work_items` row with
+  `learn_list` set (migration 0132 moved every learn item over with its
+  tick and dropped `learn_items`). The Leerlijst API (`PUT
+  /api/leerlijst/items/{song}`) writes the same row. The band's songs keep
+  the band's order and cannot be removed by the member (409); they are
+  ticked off, and the band takes them away.
+- **The gig ring counts the same rows.** *Afvinken* in the ring ticks the
+  song's row; a song not on the list yet gets a ticked row for the whole
+  song, and a toast says it is under *Klaar*.
+- **The other places only count or link.** Band → Leden shows "n van m
+  afgevinkt" and *Naar mijn werklijst*; Vandaag shows one tile, *Leren voor
+  {gig}*, with what is left, "ook n eigen oefeningen" and a link (no tick
+  boxes, no second *Oefenen* tile while a Leerlijst is open); the planner's
+  gig sheet keeps "Leren voor dit optreden · n te gaan"; the Oefenen tab's
+  badge counts the open songs for anyone with a Leerlijst, not only an
+  invaller.
+- **One place to practise a gig.** Every "oefen het optreden" entry
+  leads to that gig's part of Oefenen (`/oefenen?voor=setlist:N`): the
+  setlist's *Oefenen*, the session page's *Setlijst oefenen*, the gig
+  sheet's *Leren voor dit optreden* and Vandaag's tile. When the member's
+  Leerlijst is for that gig or holds its songs, it opens on the band's
+  group; otherwise on that gig's ring, opened, with its songs and their
+  state. Both carry *Grepen oefenen* (the trainer on the gig's set, with its
+  transpose and capo), so the trainer is one tap further. *Start sessie*
+  sits beside the first ring and the trainer's *Volgende optreden* bron is
+  the trainer itself: both are tools reached from there, not separate
+  entries. A setlist with no upcoming gig has no group; its *Oefenen* opens
+  the trainer on it, as before.
+- **Remaking and removing.** A remade list keeps its sharing and every
+  song that stays, with its tick. Removing a list drops its open songs; what
+  was ticked stays under *Klaar*.
+
+**Journey and taps** (UX §4ae; daily, budget 2):
+
+| From | 390 | 1440 |
+|---|---|---|
+| Vandaag → *Leren voor* tile → Oefenen, the band's group | 1 tap to see, 2 to tick | 1 to see, 2 to tick |
+| The Oefenen tab | 1 to see, 2 to tick | 1 to see, 2 to tick |
+| The bell (songs put on my leerlijst) | 2 to see, 3 to tick | 2 to see, 3 to tick |
+| The gig sheet → *Leren voor dit optreden* | 2 to see (from the event) | 2 to see |
+| The setlist → *Oefenen* | 1 to the gig's group or ring (phone: ⋯ then Oefenen, 2), +1 to the trainer | 1, +1 to the trainer |
+
+Bram without a Leerlijst sees his werklijst as before. Checked by
+`test/e2e/leren.mjs`, `lineup.mjs`, `practice.mjs`, `tiers.mjs` and the
+reach journeys `inv-learn`, `inv-tick`, `inv-one-list`, `inv-drill`.
 ## 4an. "Bestaat niet, niet meer of niet voor jou" (K07, 20 Dec 2026)
 
 **Who and when.** A lid taps an old link in the group chat: a setlist the

@@ -1688,7 +1688,7 @@ body:is([data-tier=lid],[data-tier=invaller]) #vAgenda .agseg{display:flex}
 .agrow .agset svg{width:18px;height:18px;flex:none}
 .agrow .agopen{display:inline-flex;align-items:center;gap:4px;font-weight:600;color:var(--sup)}.agrow .agopen .ic{width:14px;height:14px}
 #learnBadge{display:none}
-@media(max-width:700px){body[data-tier=invaller] #learnBadge:not([hidden]){display:block;position:absolute;text-align:center;top:3px;right:6px;border-radius:20px;min-width:20px;line-height:20px;background:var(--acc);color:white}}
+@media(max-width:700px){body:is([data-tier=invaller],[data-tier=lid]) #learnBadge:not([hidden]){display:block;position:absolute;text-align:center;top:3px;right:6px;border-radius:20px;min-width:20px;line-height:20px;background:var(--acc);color:white}}
 body[data-tier]:not([data-tier=lid]) .lidonly{display:none!important}
 body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) .fullonly{display:none!important}
 .tierpill{display:inline-block;border-radius:20px;padding:0 8px;font-size:11.5px;font-weight:700;line-height:18px;vertical-align:1px;background:var(--bg);color:var(--mut);box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap}

@@ -26,14 +26,14 @@ export function localOverlay(initial:WorkItem[], queue:PendingWork[]) {
     if(e.action==='add'){
       if(!list.some(w=>sameSource(w,e.source!)))list.push({...e.source!,id:local,created,collection,note:e.note||'',pos:next()});
     } else if(e.action==='order'){
-      e.ids!.forEach((id,i)=>{const w=list.find(w=>w.id===id);if(w&&!w.done)w.pos=i+1});
+      e.ids!.forEach((id,i)=>{const w=list.find(w=>w.id===id);if(w&&!w.done&&!w.learn)w.pos=i+1});
     } else if(e.action==='remove') list=list.filter(w=>w.id!==e.id);
     else {
       const w=list.find(w=>w.id===e.id);
       if(!w)continue;
       if(e.action==='note')w.note=e.note||'';
       if(e.action==='tick'){
-        if(!e.done&&w.done)w.pos=next();
+        if(!e.done&&w.done&&!w.learn)w.pos=next(); // a Leerlijst song keeps the band's order
         w.done=e.done?created:undefined;
       }
     }
@@ -56,7 +56,7 @@ export function changeFor(items:WorkItem[],method:string,path:string,body:any,to
     if(existing&&note)return {token,action:'note',id:existing.id,note,before_note:existing.note};
     return {token,action:'add',source,note};
   }
-  if(method==='PUT')return {token,action:'order',ids:body.ids,before_ids:splitWork(items).open.map(w=>w.id)};
+  if(method==='PUT')return {token,action:'order',ids:body.ids,before_ids:splitWork(items).open.filter(w=>!w.learn).map(w=>w.id)};
   const id=Number(path.slice(1)),item=items.find(w=>w.id===id);
   if(!item)return null;
   if(method==='DELETE')return {token,action:'remove',id,before_note:item.note,before_done:!!item.done};

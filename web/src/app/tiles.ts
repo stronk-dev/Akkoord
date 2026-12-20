@@ -160,11 +160,6 @@ const CSS = `
 .tile .tnrow:hover b{text-decoration:underline}
 .tile .tnday{flex:none;display:grid;place-items:center;align-content:center;width:40px;height:42px;border-radius:8px;background:var(--card);border:1px solid var(--line);line-height:1.1}
 .tile .tnday small{font-size:10px;font-weight:700;color:var(--accent-text)}.tile .tnday b{font:800 17px Archivo,Inter,sans-serif}
-.tile .tlearn{list-style:none;margin:2px 0 0;padding:0;display:grid}
-.tile .tlearn li{display:flex;align-items:center;gap:8px;min-height:40px;border-top:1px solid var(--line)}
-.tile .tlearn label{flex:1;min-width:0;display:flex;gap:10px;align-items:center;font-size:15px;overflow-wrap:anywhere}
-.tile .tlearn input{width:22px;height:22px;margin:0;flex:none}
-.tile .tlearn li.done span{text-decoration:line-through;color:var(--mut)}
 .tlist .tgroup{margin:10px 0 0;font-size:13px;color:var(--mut);text-transform:none}
 .tlist .tgroup.decide{color:var(--accent-text)}
 .trow{gap:12px}
