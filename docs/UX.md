@@ -5917,6 +5917,13 @@ what comes next.
   at the top of the next; *Stukken opnieuw indelen* appears when a screen that
   joined mid-song does not fit the breaks.
 
+**No tap per song.** Bladeren (automatic turning by the song's length) is
+chosen once for the Podium session: it pauses on a break and carries on in
+every next song of the set until switched off. Leading, the pedal on the last
+chunk of a song goes to the next song for everyone; Bladeren while leading
+turns the band's chunks. Starting or taking over Samen while Podium is open
+switches it to chunks at once.
+
 **Joining or rotating mid-song.** Before the first turn of a song the breaks
 follow every screen that joins. After it they stay: a device that joins or
 rotates fits the existing chunks (smaller text down to the floor, then it
