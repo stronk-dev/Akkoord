@@ -34,6 +34,7 @@ import { tempoText } from '../song/tempo.ts';
 import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
+import { showGone, isGone } from './gone.ts';
 import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier, byPress } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
@@ -1216,7 +1217,8 @@ export async function openBand(id: number, push = true, v?: number, following?:(
   const [r, my, vs] = await Promise.all([api<Doc>('GET', `/api/songs/${v || id}`), loadMine(id), loadVersions(id)]);
   if ((following && !following()) || seq !== opening || who !== owner() || (dirty && !checkpoint())) return;
   if (!r.ok && v) return openBand(id, push);
-  if (!r.ok) { status('Liedje niet gevonden.', true); return }
+  if (!r.ok && isGone(r.status)) { if (push) history.pushState(null, '', `/liedjes/${id}`); showGone('song'); return }
+  if (!r.ok) { status('Liedje laden lukte niet. Controleer je verbinding.', true); return }
   // A song that became a version of another (Samenvoegen als versies): its old link opens that version.
   if (r.j.version_of && !v) { history.replaceState(null, '', `/liedjes/${r.j.version_of}?versie=${id}`); return openBand(r.j.version_of, false, id) }
   if (v && (r.j.version_of !== id || vs?.band === v)) v = undefined; // not a version of this song, or the Bandversie itself

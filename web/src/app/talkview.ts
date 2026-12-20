@@ -1,4 +1,5 @@
 import { t as tr } from './i18n.ts';
+import { showGone, isGone } from './gone.ts';
 import { previewHtml } from './preview.ts';
 import { loadRegions } from './regions.ts';
 import { pendingShare } from './spaceshare.ts';
@@ -316,7 +317,7 @@ async function showConv(main: HTMLElement, id: number) {
     // Not a channel: a recording's discussion lives on the recording, a band
     // subject thread in the inspector; a shared item's discussion shows here.
     const r = await api<{ conv: Chan }>('GET', `/api/convs/${id}`);
-    if (!r.ok) { main.innerHTML = '<p>Dit gesprek bestaat niet (meer) of is niet voor jou.</p>'; return }
+    if (!r.ok) { if (isGone(r.status)) showGone('conv'); else main.innerHTML = '<p>Laden lukte niet. Controleer je verbinding.</p>'; return }
     if (r.j.conv.recording) { history.replaceState(null, '', `/opnames/${r.j.conv.recording}${location.hash}`); dispatchEvent(new PopStateEvent('popstate')); return }
     if (r.j.conv.plein) { history.replaceState(null, '', `/overleg/plein/${r.j.conv.plein}${location.hash}`); route = { kind: 'plein', id: r.j.conv.plein }; drawSide(); return showPlein(main, r.j.conv.plein, drawSide) }
     if (r.j.conv.scope !== 'space' && r.j.conv.scope !== 'direct') {

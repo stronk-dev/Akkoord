@@ -1243,3 +1243,15 @@ web/src/app/ik.ts                ownrec
 web/src/app/ikoverzicht.ts       ownrec
 internal/server/overzicht.go     ownrec
 internal/store/mystorage.go      ownrec
+# ---- the gone page and old links without a band (UX §4ak) ----
+web/src/app/gone.ts              gone bands
+web/src/app/goneinfo.ts          gone bands
+web/src/app/goneinfo.test.ts     NONE
+internal/server/bands.go         gone
+test/e2e/gone.mjs                SELF
+web/src/app/songs.ts             gone
+web/src/app/setlists.ts          gone
+web/src/app/planner.ts           gone
+web/src/app/talkview.ts          gone
+web/src/app/recordings.ts        gone
+web/src/app/repetitie.ts         gone

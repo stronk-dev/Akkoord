@@ -1,4 +1,5 @@
 import { reviewRehearsal } from './rehearsallog.ts';
+import { goneCopy, goneLine } from './goneinfo.ts';
 import { prepChecks } from './moments.ts';
 import { roleSummary } from './songroles.ts';
 import { assignSong, practiceLater } from './prepare.ts';
@@ -117,7 +118,8 @@ async function refresh() {
 }
 
 // ---------- rendering ----------
-const gone = () => `<div class="rwrap"><p>Deze repetitie bestaat niet (meer).</p><button data-a="back">${icon('back')} Naar de planner</button></div>`;
+// Inside a session page: the gone page's words (goneinfo.ts), in this panel.
+const gone = () => `<div class="rwrap"><p>${esc(goneLine('rehearsal'))}</p><button data-a="back">${icon('back')} ${esc(goneCopy('rehearsal').backLabel)}</button></div>`;
 
 function notesHtml(it: Item, compact = false) {
   const ns = ag!.notes.filter(n => n.item === it.id);
