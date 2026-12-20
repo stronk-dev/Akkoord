@@ -123,6 +123,12 @@ try {
   await overview(L, W);
   await sleep(800);
   check(await L.ev(`return !document.querySelector('#scTip .momc')`), 'Niet nu: not back after a reload');
+  // Restore just this fixture to exercise the other destination.
+  for (const table of ['moment_cards', 'moment_mutes']) sql(`DELETE FROM ${table} WHERE account_id=${acct('Lars')} AND kind='be_found'`);
+  await overview(L, W);
+  check(await card(L) === 'be_found', 'restore the discovery tip');
+  await L.click('#scTip [data-mc=act][data-i="1"]');
+  check(await L.until(`return location.pathname.endsWith('/scene/agenda')&&!!document.querySelector('#scAgenda')`), 'Scene-agenda opens Agenda');
   // Kees closes his own with ×: it does not come back.
   await overview(Ke, W);
   const kk = await card(Ke);

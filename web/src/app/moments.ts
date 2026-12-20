@@ -134,7 +134,7 @@ export function momentWords(c: MomentCard): Words {
         icon: 'globe', kicker: c.band ?? 'Jullie band',
         title: 'Laat de scene jullie vinden',
         why: 'Jullie staan nog niet in de bandgids en deelden niets op de agenda. Andere bands en muzikanten op deze server vinden jullie zo niet.',
-        actions: [{ label: 'In de bandgids', icon: 'globe', pri: true, to: '/band/bandpagina#bandgids' }, { label: 'Scene-agenda', icon: 'calendar', to: '/scene' }],
+        actions: [{ label: 'In de bandgids', icon: 'globe', pri: true, to: '/band/bandpagina#bandgids' }, { label: 'Scene-agenda', icon: 'calendar', to: '/scene/agenda' }],
       };
     case 'sub_list':
       return {
@@ -207,7 +207,7 @@ export function momentSwitchHtml() {
   if (!app.me) return '';
   const on = switchOn ?? true;
   return row({ id: 'moments', label: t('set.tipsRow'), attrs: 'data-field="moments"', words: 'tips momentkaarten',
-    hint: 'Een tip boven je liedjes over de scene of jullie voorbereiding. Nooit als melding. Geldt voor al je bands.',
+    hint: 'Tips voor jou in de Scene en over jullie voorbereiding bij Liedjes. Nooit als melding. Geldt voor al je bands.',
     action: `<div class="seg"><button class="${on ? 'on' : ''}" data-moments="1">Ja</button><button class="${on ? '' : 'on'}" data-moments="0">Nee</button></div>` });
 }
 

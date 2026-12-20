@@ -247,7 +247,7 @@ async function showEvent(main: HTMLElement, id: number) {
   const p = cur = r.j, e = p.event;
   document.title = `${KIND_NL[e.kind]} · ${e.band_name} · Akkoord`;
   const jam = e.kind === 'jam', insider = p.pool !== undefined;
-  main.innerHTML = `<header>${back('/scene', 'Terug naar de agenda')}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
+  main.innerHTML = `<header>${back('/scene/agenda', 'Terug naar de agenda')}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
       <span class="sp"></span>${p.host ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow">${icon(p.followed ? 'check' : 'star')} ${p.followed ? 'Volgend' : 'Volgen'}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
       ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}

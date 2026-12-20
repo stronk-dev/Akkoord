@@ -193,8 +193,8 @@ visitor and audience (2.18).
 | 1. Laten zien | The band page and the public page, a group photo, *Gevonden worden* (bandgids, repertoire answers). | Band → Bandpagina; `/p/{slug}` |
 | 2. Uitbrengen | A take's audience (band, aanhang, server, public); a release with its page; posts on the band's channel. | Opnames → take → *Wie hoort dit?*; Band → Bandpagina → *Uitgaven* (with the lids' numbers: plays per week, followers, never who), channel |
 | 3. Aanhang | Aanhang join by link or ask on the public page; they see gigs, takes *Voor aanhang*, RSVP, help. | Vandaag (aanhang start page) → *Optredens*; Agenda; Opnames |
-| 4. Volgen | Follow a band or musician; feed, RSS, `.ics`, the weekly digest. | Scene → Bands → *Volgen*; `/p/{slug}` feeds |
-| 5. De scene | The hub agenda, event pages with RSVP, open jams with signups and a song pool, *Nog eens samen spelen?*, the Prikbord. | Scene → Agenda, Prikbord, Bands, Muzikanten; `/uitagenda` |
+| 4. Volgen | Follow a band or musician; feed, RSS, `.ics`, the weekly digest. | Scene → Gids → Bands → *Volgen*; `/p/{slug}` feeds |
+| 5. De scene | The hub agenda, event pages with RSVP, open jams with signups and a song pool, *Nog eens samen spelen?*, the Prikbord. | Scene → Voor jou, Pleinen, Prikbord, Agenda, Gids; `/uitagenda` |
 | 6. Melden | Report a post, reply or release, also without an account. | *Melden*; the public report form, `/melden/{code}` |
 
 **Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
@@ -226,7 +226,7 @@ ex-member (2.8), invaller looking for work (2.3).
 |---|---|---|
 | 1. Erbij komen | A code, *Aanhang worden*, a band of your own; a musician invite from someone you know (no band, DESIGN §6.4), with K54's second-way sheet right after. Invite a musician yourself once off probation: three open links, a used one comes back after the invitee's probation. | No-band start page → *Erbij komen*; band chip → *Bij een andere band aansluiten*; the link `/i/{code}`; Ik → *Uitnodigen* |
 | 2. Gevonden worden | The Muzikantkaart, the invallerlijst, *Beschikbaar* on the Prikbord, a saved search. Invisible for a while: switch the card off. *Kaart verwijderen…* asks in the app's dialog, names what goes and keeps your own recordings (K14). | Ik → Muzikantkaart; Scene → Prikbord |
-| 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Muzikanten → *Vragen om in te vallen*; Vandaag → *Te doen* |
+| 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Gids → Muzikanten → *Vragen om in te vallen*. Answer in Scene → Voor jou |
 | 4. Eigen werk | Upload, release and post as yourself; a public musician page. | Ik → Muzikantkaart → *Opnames*; `/muzikant/{slug}` |
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Opnames zonder band* |
@@ -1488,17 +1488,17 @@ The rules are in DESIGN §6.5. In the app:
 
 - **Where** (reworked 16 Dec 2026, band leader's decision: Scene becomes a rail item, out of Overleg).
   **Scene** is a rail item after Overleg (a globe; on a phone under *Meer*), `web/src/app/sceneview.ts`.
-  Its tabs (`.tabs` with `fitTabs`, like Band and Ik) are *Agenda* (`/scene`), *Pleinen*
+  Its tabs (`.tabs` with `fitTabs`, like Band and Ik) are *Voor jou* (`/scene`), *Pleinen*
   (`/scene/pleinen`, the forum, §4o; SC01 moved it out of Overleg; a dot when a joined plein has
   something new), *Prikbord*
-  (`/scene/prikbord`, §4v), *Muzikanten* (`/scene/muzikanten`: every Muzikantkaart that is on,
+  (`/scene/prikbord`, §4v), *Agenda* (`/scene/agenda`) and *Gids*. The directory groups *Muzikanten* (`/scene/muzikanten`: every Muzikantkaart that is on,
   with *Mijn Muzikantkaart*) and *Bands* (`/scene/bands`: requests, the band directory,
   *Onze vermelding*, blocked bands; another band's card is `/scene/bands/{id}`). Each tab's page
   has its own heading with its actions (*Plaatsen* on the prikbord); a page under a tab (an
   event, a post, *Van mij*, a plein) keeps the tab lit and has a back button. Pleinen, Prikbord
   and Muzikanten are for musicians (band leader's decision, 20 Dec 2026): aanhang get the Agenda
-  only, without the tab bar, until their Muzikantkaart is on; then Agenda, Pleinen, Prikbord and
-  Muzikanten. A former member or someone in no band gets Prikbord and Muzikanten, and Pleinen
+  only, without the tab bar, until their Muzikantkaart is on; then Voor jou, Pleinen, Prikbord, Agenda and
+  Gids (Muzikanten). A former member or someone in no band gets Voor jou, Prikbord and Muzikanten, and Pleinen
   with the card on. The rule is account-wide (the Scene is the account's): lid or invaller in any band, or the card on, is a musician from every band tab. The server enforces it (`store.Musician`, `musicianRoutes`, `store.PleinReader`). The band directory stays for lids and invallers. The old routes
   (`/overleg/scene…`, `/overleg/prikbord…`, `/overleg/banden`, `/overleg/band/{id}`,
   `/overleg/pleinen`, `/overleg/plein/{id}`) redirect. Overleg keeps the band's channels,
@@ -1717,8 +1717,8 @@ volgen*): she is in no band at all. Monday evening, opening Akkoord.
    op je bericht op het prikbord"). 0 taps to see it.
 2. Card: tap the tile → Ik → Muzikantkaart, edit and save: 2 taps at 1440
    and 390 (tile, Opslaan). Before U35: impossible.
-3. Prikbord: *Erbij komen* → *Prikbord* (or Scene in the rail at 1440 / the
-   bar at 390) → the board with *Plaatsen* as herself: 1 tap to read.
+3. *Erbij komen* opens *Voor jou* with personal calls. The *Prikbord* tab
+   opens the full board where she can choose *Plaatsen* as herself.
 4. A conversation: the Te doen row opens the Gesprek: 1 tap; she reacts with
    an emoji (2 taps: hold or ⋯, the emoji); replies arrive live.
 5. Her own recordings: Ik → Overzicht → *Opnames zonder band* (§4q2): 2 taps
@@ -2980,7 +2980,7 @@ to the conversation. They do not notify people who have yet to vote.
   Kroeg, Aanhang and any made with *+*; archived ones folded away),
   **Onderwerpen** (threads and proposals, §4d), **Andere bands** (each space
   with its channels; *Nieuwe ruimte met een andere band*; the directory moved
-  to Scene → Bands). Right: the open conversation or page. Under 700 px the two panes
+  to Scene → Gids → Bands). Right: the open conversation or page. Under 700 px the two panes
   alternate with a back button.
 - **Alle gesprekken** (`/overleg/inbox`): every conversation the person may
   read in one list, newest first, with filters (*Alles, Ongelezen*, then the
@@ -4056,7 +4056,7 @@ rows. The group has four blocks:
   approval it reads *Verzoek … intrekken…*.
 - With no band left, `/` opens the no-band start page. It shows *Afscheid
   van De Wolven* (the takeaway and the afscheidsmap), her Muzikantkaart,
-  the ways back in (*Code invullen*, *Band aanvragen*, *Prikbord*) and her
+  the ways back in (*Code invullen*, *Band aanvragen*, *Voor jou in de Scene*) and her
   open conversations. Her rail is Vandaag and Ik.
 - *Account verwijderen…* stays the last row, below a line: "Dit gaat over
   je hele account, niet over één band."
@@ -4257,7 +4257,7 @@ under the subheading *Beslissen*, at the top for every lid. No separate role is 
 | **Band leader** (a lid) | The same, plus: who wants in, who waits for a second lid, is the plan full? | As lid. In each band's group the *Beslissen* rows come first: requests, approvals, reclaims, departures, In memoriam asks, a decided plan request, Bemiddeling asks, links ending within 3 days | the decisions themselves (they happen in Leden, Overleg and Bandinstellingen) |
 | **Invaller** | Which gigs am I in, what is the set, what do I learn, until when am I in? | Kop with "Invaller in De Wolven t/m 14 mrt, daarna aanhang" · *Straks* (only events they are in or asked for; the gig pack link) · *Oefenen* with *Mijn leerlijst* first · *Te doen* · *Gemist* | lid-only rows, *Alleen leden* channels, band money beyond their own lines |
 | **Aanhang** | When do they play? Anything new to hear? Did I say I'm coming? | Kop ("Aanhang van De Wolven") · *Optredens* (wide: the next gigs, day, place, the number of songs in the set) · *Nieuw om te horen* (takes *Voor aanhang*) · *Te doen* (RSVP, crew task, Wie betaalde wat) · one line for the Aanhang channel | lyrics, rehearsals, practice, readiness, other members' answers, *Gemist*, *Afronden* |
-| **No band** (tier *geen*; also someone with only a Muzikantkaart) | How do I get (back) into a band? Did anyone react to me? | Kop ("Je zit nu in geen band") · *Erbij komen* (wide: *Code invullen*, *Band aanvragen*, *Prikbord*) · *Muzikantkaart* (on or off, on the invallerlijst) · *Te doen* (invaller questions, prikbord reactions, contact requests, unread conversations) | band data of any kind |
+| **No band** (tier *geen*; also someone with only a Muzikantkaart) | How do I get (back) into a band? Did anyone react to me? | Kop ("Je zit nu in geen band") · *Erbij komen* (wide: *Code invullen*, *Band aanvragen*, *Voor jou in de Scene*) · *Muzikantkaart* (on or off, on the invallerlijst) · *Te doen* (invaller questions, prikbord reactions, contact requests, unread conversations) | band data of any kind |
 | **Oud-lid** (no other band) | What can I take along? Where do I go now? | As *no band*, plus an *Afscheid van {band}* tile (date, takeaway, afscheidsmap) that opens `/afscheid` | anything new from the band |
 | **Waiting** (tier *wacht*) | Am I in yet? | The waiting page as today. For a person who also has another band, it is one row, "Wacht op goedkeuring van Koperkapel", in *Voor jou* | the waiting band's content |
 | **Two bands, mixed tiers** (lid in De Wolven, aanhang of Koperkapel) | What is on in both? | One page. *Straks* merges both: Koperkapel's gigs as aanhang events, De Wolven's as commitments. *Te doen* groups per band, each with that band's tier rules. *Oefenen* and *Gemist* only for De Wolven. *Nieuw om te horen* for Koperkapel | anything of Koperkapel that an aanhang may not see |
@@ -5919,12 +5919,9 @@ landing page:
 
 ## 4z. Moment cards: Tips op het juiste moment (built 16 Dec 2026; DESIGN §10.13)
 
-- **Where: the top of the Liedjes list**, above *+ Liedje*. Liedjes is the
-  home every member opens first, on every device; on a phone it is the
-  whole screen, on a wide screen the list column next to the sheet. The
-  planner was the alternative, but most kinds are not about a date, and the
-  bell and Overleg are for people talking to you. One card at a time; no
-  card, no space.
+- **Where.** Scene → Voor jou shows one relevant tip under *Tips*. Only
+  the band's preparation check (`prep`) appears above the Liedjes list.
+  Both views omit the block when there is no tip.
 - **The card.** A soft blue frame (the *sup* colour of the scene and
   invaller cards), a kicker with a line icon (the band, *Optreden · ma 21
   dec*, *Jam · De Wolven*, *Invallerlijst*), a short question as title, one
