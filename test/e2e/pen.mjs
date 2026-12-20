@@ -215,7 +215,7 @@ try {
     const before = new Set((await strokes()).map(x => x.id));
     const newest = async () => { const all = await strokes(); return all.filter(x => !before.has(x.id)) };
     await hidePal();
-    const z0 = await target(lyricN(6));
+    const z0 = await target(lyricN(13)); // lines no later step writes on
     await p.ev(`window.__co=0;window.__coL=e=>{if(e.pointerType==='pen'&&e.buttons)window.__co+=(e.getCoalescedEvents?.().length||1)};addEventListener('pointermove',__coL,true)`);
     const svg0 = await p.ev(`return document.querySelectorAll('#pages svg.ak-ink path').length`);
     await pen('mouseMoved', z0.x, z0.y, { hover: true });
@@ -234,14 +234,14 @@ try {
     before.add(fresh?.id);
 
     // Synthetic moves carry coalesced and predicted points (CDP input has no predictions to set).
-    const z1 = await target(lyricN(8));
+    const z1 = await target(lyricN(15));
     const syn = await p.ev(`const x0=${z1.x},y0=${z1.y},t=document.elementFromPoint(x0,y0),o={bubbles:true,cancelable:true,composed:true,pointerType:'pen',pointerId:92,isPrimary:true,buttons:1,button:0,pressure:0.5};
       const ev=(type,x,y,extra={})=>new PointerEvent(type,{...o,clientX:x,clientY:y,...extra});
       t.dispatchEvent(ev('pointerdown',x0,y0));
       let x=x0,live=0,pred=0;const P=[];
       for(let m=0;m<3;m++){
         const co=[];for(let i=0;i<3;i++){x+=12;co.push(ev('pointermove',x,y0+(co.length%2?9:-9),{button:-1}))}
-        const pr=[ev('pointermove',x+6,y0+20,{button:-1}),ev('pointermove',x+12,y0+24,{button:-1})];P.push(...pr.map(e=>[e.clientX,e.clientY]));
+        const pr=[ev('pointermove',x+6,y0-5,{button:-1}),ev('pointermove',x+12,y0-1,{button:-1})];P.push(...pr.map(e=>[e.clientX,e.clientY]));
         t.dispatchEvent(ev('pointermove',x,co[2].clientY,{button:-1,coalescedEvents:co,predictedEvents:pr}));
         const c=document.querySelector('#pages canvas.ak-ink-tail:not([hidden])');live+=c?1:0;pred=+(c?.dataset.predAll||0);
       }
@@ -251,8 +251,9 @@ try {
     let fresh2 = null;
     for (let i = 0; i < 20 && !(fresh2 = (await newest())[0]); i++) await sleep(250);
     check(syn.live === 3 && (!syn.k || syn.pred === 6), 'B10: the predicted points are drawn as the live tail', syn);
-    const ys = fresh2?.p.map(q => q[1]) ?? [];
-    check(fresh2 && fresh2.p.length === 10 && Math.max(...ys) - Math.min(...ys) < 1.2, 'B10: the saved stroke holds the 1 + 9 coalesced points, none of the 6 predicted', fresh2?.p);
+    // The coalesced points step 12 px to the right, 9 steps; a predicted point would reach a 10th.
+    const xs = fresh2?.p.map(q => q[0]) ?? [], step = xs.length > 1 ? Math.abs(xs[1] - xs[0]) : 0, span = Math.max(...xs) - Math.min(...xs);
+    check(fresh2 && fresh2.p.length === 10 && step > 0 && Math.abs(span / step - 9) < 0.3, 'B10: the saved stroke holds the 1 + 9 coalesced points, none of the 6 predicted', { p: fresh2?.p, span, step });
   }
 
   // 5c. P58, at 1440 and 390: the pen draws without Tekenen. Every stroke shows at the lift
@@ -504,6 +505,7 @@ try {
     await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
     await p.go('/liedjes/' + id);
     check(await p.until(`return !!${header('Refrein')}`, 6000), `B12 ${vp}: the sheet is drawn`);
+    await sleep(800); // the song has settled (a late reload puts the caret back at the top)
     await hidePal();
     let q = await at(lyric('alles wat er komt'), 6);
     await penHold(q.x, q.y);
@@ -513,6 +515,7 @@ try {
     await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
     await p.go('/liedjes/' + id);
     await p.until(`return !!${header('Refrein')}`, 6000);
+    await sleep(800);
     await hidePal();
     q = await at(chordG);
     await penHold(q.x, q.y);
