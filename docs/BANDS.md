@@ -504,9 +504,11 @@ that two "Anna"s are one person, and guessing would be a privacy failure.
      proof, since control of both was just proven), or to cancel.
 - `MergeMember` (two members, one band) stays for the old case of "the same
   person joined my band twice". The entry point moves from the Band page to Ik
-  → Account, next to *Accounts koppelen*. When the merged member's account
-  is left without a band, that account folds into the other the same way
-  (step 3), except its logins: its sessions, passkeys and password go.
+  → Account, next to *Accounts koppelen*. It merges the two seats only:
+  a band never moves an account (band leader, 20 Dec 2026). The merged
+  member's account stays its owner's, with its card, recordings, 1-on-1s
+  and logins, also when it is left without a band. Folding a whole account
+  needs the person's own proof (step 2) or the admin path below.
 - **Admin path** for a broken case: `akkoord link-accounts -data … -into Y
   -from X`, which prints what it would move and needs `-yes`. Never exposed
   over HTTP. It folds the same way, writes `link_accounts` to the admin log

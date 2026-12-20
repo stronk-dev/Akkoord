@@ -926,46 +926,18 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 	if err != nil {
 		return err
 	}
-	var fromAcct, intoAcct sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT (SELECT account_id FROM members WHERE id = ?), (SELECT account_id FROM members WHERE id = ?)`, from, into).Scan(&fromAcct, &intoAcct); err != nil {
-		return err
-	}
 	if err := mergeMemberTx(ctx, tx, from, into); err != nil {
 		return err
 	}
-	// When from's account is left without a band, the whole account folds
-	// into into's (linkTx: nothing of it is lost, foldAccountTx), except its
-	// logins: the merged device signs out and its passkeys and password go.
-	if fromAcct.Valid && intoAcct.Valid && fromAcct.Int64 != intoAcct.Int64 {
-		var left bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, fromAcct.Int64).Scan(&left); err != nil {
-			return err
-		}
-		if !left {
-			for _, q := range []string{
-				`DELETE FROM sessions WHERE account_id = ?`,
-				`DELETE FROM pairings WHERE account_id = ?`,
-				`DELETE FROM passkeys WHERE account_id = ?`,
-				`DELETE FROM webauthn_challenges WHERE account_id = ?`,
-				`UPDATE accounts SET username = NULL, username_key = NULL, password_hash = NULL WHERE id = ?`,
-			} {
-				if _, err := tx.ExecContext(ctx, q, fromAcct.Int64); err != nil {
-					return err
-				}
-			}
-			var ref sql.NullString
-			tx.QueryRowContext(ctx, `SELECT ref FROM sessions WHERE token_hash = ?`, HashToken(targetSession)).Scan(&ref)
-			if _, err := linkTx(ctx, tx, intoAcct.Int64, fromAcct.Int64, ViaMerge, ref.String); err != nil {
-				return err
-			}
-		}
-	}
+	// Only the band seat merges (band leader, 20 Dec 2026): lids never move
+	// an account. The other account stays its owner's, with its card,
+	// recordings, gesprekken and logins, also when it is left without a band.
 	return tx.Commit()
 }
 
 // mergeMemberTx moves everything of member from (same band) to member into
-// and deletes from. The accounts stay (MergeMember folds an account left
-// without a band; linkTx folds the whole account anyway).
+// and deletes from. The accounts stay (linkTx folds a whole account only
+// with the person's own proof or the admin's CLI).
 func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 	for _, q := range []string{
 		// Deletion cascades to source sessions and pairing links. Never transfer logins.

@@ -7,9 +7,10 @@ import (
 	"strings"
 )
 
-// Folding one person's second account into the first (Accounts koppelen,
-// MergeMember when the merged account is left without a band, and
-// `akkoord link-accounts`). The rule: nothing that belongs to either
+// Folding one person's second account into the first: only with proof from
+// the person themself (Accounts koppelen: their recovery phrase or link
+// code) or by the server admin (`akkoord link-accounts`). A band never moves
+// an account: MergeMember merges two seats and leaves both accounts. The rule: nothing that belongs to either
 // account is lost. Every row that names the folded account moves to the
 // account that stays; where both hold one of a kind, a fixed rule picks:
 //
@@ -39,7 +40,6 @@ const (
 	ViaCode   = "koppelcode"
 	ViaPhrase = "herstelcode"
 	ViaAdmin  = "beheer"
-	ViaMerge  = "samenvoegen"
 )
 
 // pairTables have one row per pair of accounts, ordered a < b, with columns
