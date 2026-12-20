@@ -11,6 +11,8 @@
 // goal (what must be on screen on arrival), act (the final tap is the act
 // itself: counted, not performed), trigger ({kind, path, steps}: the natural
 // start: a notice, the bell, a shared link, a page the person is already on).
+// moment: the real-world moment when it is not hands-free at a desk, e.g.
+// 'one-hand' (an instrument in hand: one coarse tap or a pedal, never a drag).
 //
 // Personas (reach.mjs): leider Sanne, lid Jules, nieuw Kees, invaller Vera,
 // uitgenodigd Mila (joined through an invite link in the fixture), aanhang Joris, zonderband Femke, tweebands Anna, admin Noor, moderator Finn,
@@ -134,6 +136,14 @@ export const JOURNEYS = c => {
       steps: [nav('oefenen')], goal: '#prReady .prRingN' }),
     J('lid-playalong', 'lid', 'weekly', 'desk', 'Play along with a song (Meespelen)', { home: 'Song → Meespelen', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '[data-play]' }),
+    // K77: practising at home, the instrument on the lap and the phone on the stand: one coarse tap on the
+    // section's name on the sheet repeats it from its start, a second tap plays on; or one pedal press.
+    // The demo band's reference take of Zomerregen plays (an explicit play picks it). Opening Meespelen and
+    // play are the setup; the act itself is the last tap (the moment starts with Meespelen already playing).
+    J('lid-repeat-section', 'lid', 'daily', 'phone', 'Repeat the bridge while playing along, hands on the instrument (K77)', { moment: 'one-hand',
+      home: 'Song → Meespelen playing → the section name on the sheet (or the pedal, R)', prep: c.sheetShown,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sLinks [data-play]'), tap('#dkPlay'), tap('#pages [data-seq] .ak-sh')], goal: '#pages .ak-b.ak-rep',
+      trigger: { kind: 'the song page (Meespelen, play, then the name)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#sLinks [data-play]'), tap('#dkPlay'), tap('#pages [data-seq] .ak-sh')] } }),
     J('lid-transpose', 'lid', 'weekly', 'phone', 'See a song half a tone lower', { home: 'Song → −½', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sDn' }),
     J('lid-chordsize', 'lid', 'monthly', 'desk', 'Make a song\'s grip diagrams smaller so it fits on fewer pages', { home: 'Song → Opmaak → Liedje → Akkoorden', act: true,

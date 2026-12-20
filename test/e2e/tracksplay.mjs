@@ -198,8 +198,8 @@ try {
     }return hits>c.width/20`;
   if(ff)check(await A.until(realPeaks,8000),'uploaded original paints actual audio peaks on the practice timeline');
   await tap('#dkAB [data-n=ab]');await tap('#recNow [data-n=f5]');await tap('#dkAB [data-n=ab]');
-  check(await A.until(`return dkLoop.getAttribute('aria-pressed')==='true'&&!recNow.querySelector('.np-loop').hidden`),'A–B loops the selected range on the practice waveform');
-  await tap('#dkLoop');
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='true'&&!recNow.querySelector('.np-loop').hidden`),'A–B loops the selected range on the practice waveform');
+  await tap('#dkSec');
   await tap('#recNow [data-n=b5]');
   for(const [w,h] of [[1440,900],[1024,768],[390,844]]){
     await A.size(w,h); await sleep(220);
@@ -288,7 +288,7 @@ try {
   for(const [w,h] of views){
     await A.size(w,h); await sleep(160);
     check(await A.ev(`return testPanel===recNow&&testRate===dkRate&&testPicker===dkSources&&plAudio===testSource&&
-      [...document.querySelectorAll('#playerFull [data-exit],#dkPlay,#dkRate,#dkLoop')].every(e=>{const r=e.getBoundingClientRect();return e.offsetWidth>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1})`),'same player, practice controls and clock fit full screen at '+w);
+      [...document.querySelectorAll('#playerFull [data-exit],#dkPlay,#dkRate,#dkSec')].every(e=>{const r=e.getBoundingClientRect();return e.offsetWidth>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1})`),'same player, practice controls and clock fit full screen at '+w);
     await shot('along-full-'+w);
     if(w===390)await A.click('#playerFull [data-panel]');
     check(await A.ev(`return !pfPanel.hidden&&pfPanel.contains(dkSources)&&pfPanel.contains(dkCount)&&!pfPanel.querySelector('[data-item]')&&pfPanel.scrollWidth<=pfPanel.clientWidth+1`),'song tools replace the recording queue at '+w);
@@ -309,23 +309,72 @@ try {
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='0'`), 'chords follow: Couplet lit at the start');
   await tap('#pages [data-seq="1"] .ak-sh');
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='1'&&document.getElementById('dkSec').textContent.startsWith('Refrein')`),
-    'chords follow: tapping Refrein seeks the track there and lights it', await A.text('#dkSec'));
+    'chords follow: tapping Refrein repeats it from its start and lights it', await A.text('#dkSec'));
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='true'&&document.querySelector('#pages [data-seq="1"]').classList.contains('ak-rep')`), 'one tap on the name: Refrein repeats, the sheet says so by the name');
 
   // ---- slow-down (pitch kept) and loop ----
   check(await A.ev(`return !document.getElementById('dkPrac').hidden&&!document.getElementById('dkRate').hidden`), 'practice row: loop and speed for an uploaded track');
   await A.ev(`const s=document.getElementById('dkRate');s.value='0.5';s.dispatchEvent(new Event('change'))`);
   const sp = await A.ev(`const a=document.getElementById('plAudio');const t0=a.currentTime,w0=performance.now();await new Promise(r=>setTimeout(r,1500));return {rate:a.playbackRate,pitch:a.preservesPitch,adv:(a.currentTime-t0)/((performance.now()-w0)/1000)}`);
   check(sp.rate === 0.5 && sp.pitch === true && sp.adv > 0.3 && sp.adv < 0.7, 'slow-down: 50 %, pitch kept, the clock runs at half speed', sp);
-  await tap('#pages [data-seq="1"] .ak-sh'); // unstamped backing, four of eleven bars into 16 s
-  await tap('#recNow.np-along [data-a=loop]');
-  check(await A.until(`return document.getElementById('dkLoop').getAttribute('aria-pressed')==='true'&&dkLoop.textContent.includes('0:05.8–0:11.6')`), 'loop: Herhaal sectie loops the Refrein', await A.text('#dkLoop'));
+  await tap('#pages [data-seq="1"] .ak-sh'); // a second tap on the name: no longer repeating, it plays on
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='false'&&!document.querySelector('#pages .ak-rep')`), 'a second tap on the name stops repeating');
+  await A.ev(`plAudio.currentTime=8.5`); // well inside Refrein, past the reaction-time grace
+  await tap('#recNow.np-along [data-a=loop]'); // the section playing, unstamped backing, four of eleven bars into 16 s
+  check(await A.until(`return document.getElementById('dkSec').getAttribute('aria-pressed')==='true'&&dkSec.textContent.includes('0:05.8–0:11.6')`), 'loop: Herhaal sectie loops the Refrein', await A.text('#dkSec'));
   await A.ev(`const s=document.getElementById('dkRate');s.value='1';s.dispatchEvent(new Event('change'))`);
-  const loopEnd = await A.ev(`return +document.getElementById('dkLoop').textContent.match(/–(\\d+):(\\d+)/).slice(1).reduce((m,s)=>m*60+ +s,0)`);
+  const loopEnd = await A.ev(`return +document.getElementById('dkSec').textContent.match(/–(\\d+):(\\d+)/).slice(1).reduce((m,s)=>m*60+ +s,0)`);
   await A.ev(`document.getElementById('plAudio').currentTime=${loopEnd - 0.4}`);
   check(await A.until(`const a=document.getElementById('plAudio');return !a.paused&&a.currentTime>=5.8&&a.currentTime<6.9`, 4000), 'loop: at its end the track jumps back to the Refrein',
     await A.ev(`return document.getElementById('plAudio').currentTime`));
   await tap('#recNow.np-along [data-a=loop]');
-  check(await A.ev(`return document.getElementById('dkLoop').getAttribute('aria-pressed')==='false'`), 'loop off');
+  check(await A.ev(`return document.getElementById('dkSec').getAttribute('aria-pressed')==='false'`), 'loop off');
+
+  // ---- Herhaal sectie with the instrument on your lap (K77): a phone on the stand, one coarse touch, or the pedal ----
+  await A.size(390, 844); await sleep(250);
+  await A.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await A.ev(`if(recNow.classList.contains('np-more'))dkMore.click();const a=plAudio;a.currentTime=1;if(a.paused)await a.play()`);
+  const touchOn = async sel => {
+    const p = await A.ev(`const e=document.querySelector(${JSON.stringify(sel)});e.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,120));const r=e.getBoundingClientRect(),x=r.left+Math.min(r.width/2,40),y=r.top+r.height/2;return {x,y,top:document.elementFromPoint(x,y)?.closest(${JSON.stringify(sel)})===e}`);
+    check(p.top, `${sel}: nothing covers it at 390`, p);
+    await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); await sleep(40);
+    await A.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(120);
+  };
+  await touchOn('#pages [data-seq="1"] .ak-sh');
+  check(await A.until(`const a=plAudio;return dkSec.getAttribute('aria-pressed')==='true'&&document.querySelector('#pages [data-seq="1"]').classList.contains('ak-rep')&&!a.paused&&a.currentTime>=5.8&&a.currentTime<7.5`),
+    '390, touch: one tap on Refrein repeats it from its start', await A.ev(`return {p:dkSec.getAttribute('aria-pressed'),t:plAudio.currentTime}`));
+  const row = await A.ev(`return ['dkSec','dkSlow'].map(id=>{const e=document.getElementById(id),r=e.getBoundingClientRect();return {id,h:r.height,in:e.offsetWidth>0&&r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,text:e.textContent}})`);
+  check(row.every(x => x.in && x.h >= 44) && row[0].text.includes('Refrein') && row[1].text.includes('100%'), '390: the compact player says what repeats, with Langzamer beside it (44 px targets)', row);
+  await shot('k77-repeat-390');
+  await touchOn('#dkSlow');
+  check(await A.until(`return dkRate.value==='0.9'&&Math.abs(plAudio.playbackRate-0.9)<.01&&plAudio.preservesPitch&&dkSlow.textContent.includes('90%')`), '390: Langzamer is one step slower, pitch kept', await A.ev(`return {v:dkRate.value,r:plAudio.playbackRate}`));
+  await touchOn('#pages [data-seq="1"] .ak-sh');
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='false'&&!document.querySelector('#pages .ak-rep')&&!plAudio.paused&&dkSlow.hidden`), '390: a second tap on the name plays on without repeating');
+  // The pedal: once mapped on this device, one press repeats the section playing, again plays on.
+  await A.ev(`stagePedal.click()`);
+  await A.until(`return document.querySelector('#pedalDlg [data-p=set][data-a=loop]')`);
+  await A.ev(`document.querySelector('#pedalDlg [data-p=set][data-a=loop]').click()`);
+  const press = async code => { for (const type of ['rawKeyDown', 'keyUp']) await A.send('Input.dispatchKeyEvent', { type, key: 'b', code, windowsVirtualKeyCode: 66 }) };
+  await press('KeyB');
+  check(await A.until(`return document.querySelector('#pedalDlg tr[data-act=loop]')?.textContent.includes('B')`), 'pedal: B is mapped to Herhaal sectie');
+  await A.ev(`document.querySelector('#pedalDlg [data-p=x]').click()`);
+  await A.until(`return !document.querySelector('#pedalDlg[open]')`);
+  await A.ev(`plAudio.currentTime=1;await new Promise(r=>setTimeout(r,300))`);
+  await press('KeyB');
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='true'&&document.querySelector('#pages .ak-rep')?.dataset.seq==='0'`), 'pedal: one press repeats the section playing (Couplet)',
+    await A.ev(`return {p:dkSec.getAttribute('aria-pressed'),rep:document.querySelector('#pages .ak-rep')?.dataset.seq,t:plAudio.currentTime,map:localStorage.getItem('akkoord.pedal'),dlg:!!document.querySelector('#pedalDlg'),toast:document.getElementById('toast')?.textContent}`));
+  await press('KeyB');
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='false'`), 'pedal: a second press plays on');
+  // Reaction time: the press comes just after Couplet ended (Refrein starts at 5.8 s): Couplet repeats.
+  await A.ev(`plAudio.currentTime=6.6;await new Promise(r=>setTimeout(r,250))`);
+  await press('KeyB');
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='true'&&document.querySelector('#pages .ak-rep')?.dataset.seq==='0'&&plAudio.currentTime<5.8`), 'pedal within 2 s of a new section repeats the one that just ended',
+    await A.ev(`return {p:dkSec.getAttribute('aria-pressed'),rep:document.querySelector('#pages .ak-rep')?.dataset.seq,t:plAudio.currentTime}`));
+  await press('KeyB');
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='false'`), 'pedal: and again plays on');
+  await A.ev(`localStorage.removeItem('akkoord.pedal');dkRate.value='1';dkRate.dispatchEvent(new Event('change'))`);
+  await A.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await A.size(1440, 900); await sleep(200);
 
   // ---- the listening volume: Muziek and Klik, 0–200 % through Web Audio ----
   const lab = await A.ev(`const d=document.querySelector('#recNow.np-along'),r=d.querySelector('#dkMus .vc-r');return {mus:d.querySelector('#dkMus .vc-l')?.textContent,klik:d.querySelector('.dk-klik .vc-l')?.textContent,btn:!!d.querySelector('#dkMus [data-lvb]'),max:r?.max,v:r?.value,klik2:!!d.querySelector('.dk-klik #dkVol')}`);
@@ -511,9 +560,8 @@ try {
   await A.ev('window.testPart=document.querySelector("#followTracks audio.pl-stem")');
   for(const [w,h] of [[1440,900],[390,844]]){
     await A.size(w,h);
-    if(w===390)await A.ev('if(!dkLoop.offsetWidth)dkMore.click()');
-    await tap('#pages [data-seq="1"] .ak-sh');
-    await tap('#dkLoop');
+    await A.ev("if(dkSec.getAttribute('aria-pressed')==='true')dkSec.click()");
+    await tap('#pages [data-seq="1"] .ak-sh'); // one tap on the name: Refrein repeats
     await A.ev("window.savedPosition=recNow.scrollTop;window.savedSource=dkSources.textContent");
     await tap(w === 390 ? 'nav.rail [data-nav=agenda]' : '[data-nav=setlijsten]'); // the phone bar's Agenda holds Setlijsten (U85)
     check(await A.until(`return (vSets.classList.contains('active')||vAgenda.classList.contains('active'))&&recNow.hidden&&recMini.offsetWidth&&!testPart.paused&&testPart.isConnected`),'leaving the song folds playback without interrupting it at '+w);
@@ -529,9 +577,9 @@ try {
     await shot('along-setlist-'+w);
     await A.ev('history.back()');
     await A.until(`return vSongs.matches('.active.has-song')&&document.querySelector('#pages [data-seq="1"] .ak-sh')`);
-    check(await A.until(`return !recNow.hidden&&recNow.offsetWidth>0&&testPart.isConnected&&dkLoop.getAttribute('aria-pressed')==='true'`),'same practice loop after returning at '+w);
+    check(await A.until(`return !recNow.hidden&&recNow.offsetWidth>0&&testPart.isConnected&&dkSec.getAttribute('aria-pressed')==='true'`),'same practice loop after returning at '+w);
     check(await A.ev('return dkSources.textContent===savedSource&&Math.abs(recNow.scrollTop-savedPosition)<2'),'return preserves practice source and scroll at '+w);
-    await tap('#dkLoop');
+    await tap('#dkSec');
   }
   await A.size(1440,900);
   await tap('#recNow.np-along [data-a=close]');

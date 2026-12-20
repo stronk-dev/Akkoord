@@ -185,6 +185,17 @@ try {
   await B.go('/opnames/' + take.id);
   check(await B.until(`const l=document.querySelector('#rList .rl-t[data-id="${take.id}"]');return l&&!l.querySelector('.rl-nrs')&&!/\\d+ (nrs|nummers?)/.test(l.querySelector('.rl-tn').textContent)`), 'the list: a take shows no "1 nrs"');
   check(!(await B.ev(`return !!document.querySelector('#rMain .rsrc')`)) && !(await B.ev(`return document.getElementById('rMain').textContent.includes('Editie van')`)), 'the band sees no "Editie van" on the take');
+  // K77: practising with this take: Meespelen opens its song with the take playing along, where a tap on a name repeats it.
+  {
+    const ch = take.chapters[0];
+    const href = await B.until(`return document.querySelector('#rMain [data-a=alongTake]')?.getAttribute('href')`);
+    check(href === `/liedjes/${ch.song}?meespelen=${take.id}:${ch.id}`, 'take page: Meespelen links to its song with this take', href);
+    await B.click('#rMain [data-a=alongTake]');
+    check(await B.until(`return location.pathname.endsWith('/liedjes/${ch.song}')&&!location.search.includes('meespelen')&&document.getElementById('recNow')?.dataset.choice==='take:${take.id}:${ch.id}'`, 15000),
+      'take page → Meespelen: the song opens with that take as the source', await B.ev(`return {p:location.pathname+location.search,c:document.getElementById('recNow')?.dataset.choice}`));
+    await B.ev(`document.querySelector('#recNow.np-along [data-a=close]')?.click()`);
+    await B.go('/opnames/' + take.id);
+  }
   await A.go('/opnames/' + take.id);
   check(await A.until(`return document.querySelector('#rMain .rsrc a[href="/opnames/${id}"]')?.closest('p').textContent.includes('Editie van')`), 'the uploader, listening to the take: "Editie van" links to the source');
   // Delen…: the take once, never the private source or its chapters; the server refuses those too, even from the uploader.

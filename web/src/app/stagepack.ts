@@ -9,10 +9,18 @@ import { $, esc, load, store, settings, setSetting, toast, on } from './core.ts'
 import { icon } from './icons.ts';
 import { plan as mkPlan, clock, clockText, type Plan, type PlanIn } from './settimes.ts';
 
-export type PedalAction = 'page+' | 'page-' | 'song+' | 'song-' | 'auto';
+export type PedalAction = 'page+' | 'page-' | 'song+' | 'song-' | 'auto' | 'loop' | 'slower';
 export const PEDAL_ACTIONS: [PedalAction, string][] = [
   ['page+', 'Volgende pagina'], ['page-', 'Vorige pagina'], ['song+', 'Volgend liedje'], ['song-', 'Vorig liedje'], ['auto', 'Automatisch bladeren aan/uit'],
+  ['loop', 'Herhaal de sectie die speelt, aan/uit'], ['slower', 'Herhalen: een stap langzamer'],
 ];
+/** Practice actions work wherever something plays (sheet, stage, a recording), not only on stage. */
+const PRACTICE: Partial<Record<PedalAction, string>> = { loop: 'R', slower: 'Shift + R' };
+/** The practice action this key is mapped to on this device, if any. */
+export function pedalPractice(e: KeyboardEvent): 'loop' | 'slower' | undefined {
+  const a = pedal[keyName(e)];
+  return a === 'loop' || a === 'slower' ? a : undefined;
+}
 const LS_PEDAL = 'akkoord.pedal'; // this device's pedal: key → action (a pedal is paired with one device)
 let pedal: Record<string, PedalAction> = load(LS_PEDAL, {});
 
@@ -59,7 +67,7 @@ export function initStagePack(h: Hooks) {
 export function stageKey(e: KeyboardEvent): boolean {
   if (locked && e.key === 'Escape') { e.preventDefault(); toast('Vergrendeld: houd het slot onderaan vast om te ontgrendelen.', 2500); return true }
   const a = pedal[keyName(e)];
-  if (!a || !hooks) return false;
+  if (!a || !hooks || PRACTICE[a]) return false;
   e.preventDefault();
   if (a === 'page+') hooks.page(1); else if (a === 'page-') hooks.page(-1);
   else if (a === 'song+') hooks.song(1); else if (a === 'song-') hooks.song(-1);
@@ -159,11 +167,11 @@ export function openPedal() {
   let assigning: PedalAction | null = null, last = '';
   const draw = () => {
     d.innerHTML = `<div class="row"><h2 id="pdT">${icon('key')} Pedaal</h2><span class="sp"></span><button data-p="x" aria-label="Sluiten">${icon('x')}</button></div>
-      <p class="small">Een bluetooth-pedaal doet zich voor als toetsenbord. Druk op je pedaal om te zien welke toets het stuurt, en kies wat die toets op het podium doet. Geldt alleen op dit apparaat.</p>
+      <p class="small">Een bluetooth-pedaal doet zich voor als toetsenbord. Druk op je pedaal om te zien welke toets het stuurt, en kies wat die toets doet: bladeren op het podium, of een sectie herhalen terwijl je meespeelt. Geldt alleen op dit apparaat.</p>
       <div class="pd-test" id="pdTest" aria-live="polite">${last ? `Ontvangen: <b id="pdLast">${esc(keyLabel(last))}</b> <span class="small">(${esc(last)})</span>${pedal[last] ? ` · doet nu: <b>${esc(PEDAL_ACTIONS.find(a => a[0] === pedal[last])![1])}</b>` : ''}` : 'Druk op je pedaal…'}</div>
       <table class="pd-map"><tbody>${PEDAL_ACTIONS.map(([a, l]) => {
         const keys = Object.entries(pedal).filter(([, v]) => v === a).map(([k]) => k);
-        return `<tr data-act="${a}"><th>${l}</th><td>${keys.map(k => `<span class="pd-key">${esc(keyLabel(k))}<button class="sm" data-p="rm" data-k="${esc(k)}" aria-label="${esc(keyLabel(k))} loskoppelen">${icon('x')}</button></span>`).join(' ') || '<span class="small">standaard</span>'}</td>
+        return `<tr data-act="${a}"><th>${l}</th><td>${keys.map(k => `<span class="pd-key">${esc(keyLabel(k))}<button class="sm" data-p="rm" data-k="${esc(k)}" aria-label="${esc(keyLabel(k))} loskoppelen">${icon('x')}</button></span>`).join(' ') || `<span class="small">${PRACTICE[a] ? 'toets ' + PRACTICE[a] : 'standaard'}</span>`}</td>
           <td><button class="sm${assigning === a ? ' pri' : ''}" data-p="set" data-a="${a}">${assigning === a ? 'Druk nu op het pedaal…' : 'Toewijzen'}</button></td></tr>`;
       }).join('')}</tbody></table>
       <p class="small">Altijd: pijltjes, PageUp/PageDown en spatie bladeren. Een toegewezen toets gaat voor.</p>

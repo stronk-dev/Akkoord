@@ -207,15 +207,15 @@ try {
   await click(B,'#dkMore');
   await B.ev(`if(dkCount.getAttribute('aria-pressed')==='true')dkCount.click()`);
   await select(B,'dkRate','0.75');
-  await click(B,'#dkLoop');
+  await click(B,'#dkSec');
   await click(B,'#dkPlay');
   await B.ev('plAudio.currentTime=5.8');
   check(await B.until('return !plAudio.paused&&plAudio.currentTime>=8&&plAudio.currentTime<10'),'playing jumps the skip');
   await select(B,'dkTakePart','no-bass');
-  check(await B.until(`return decodeURIComponent(plAudio.src).includes('part:no-bass')&&!plAudio.paused&&plAudio.currentTime>=8&&plAudio.playbackRate===0.75&&dkLoop.getAttribute('aria-pressed')==='true'`),'minus bass keeps chapter, speed and loop');
+  check(await B.until(`return decodeURIComponent(plAudio.src).includes('part:no-bass')&&!plAudio.paused&&plAudio.currentTime>=8&&plAudio.playbackRate===0.75&&dkSec.getAttribute('aria-pressed')==='true'`),'minus bass keeps chapter, speed and loop');
   await B.ev('plAudio.currentTime=15.8');
   check(await B.until('return !plAudio.paused&&plAudio.currentTime>=2&&plAudio.currentTime<4'),'section loop wraps in chapter time');
-  await click(B,'#dkLoop');
+  await click(B,'#dkSec');
   await B.ev('plAudio.currentTime=17.8');
   check(await B.until('return plAudio.paused&&Math.abs(plAudio.currentTime-18)<.05'),'chapter stops before the next performance');
   await click(B,'#recNow.np-along [data-a=close]');

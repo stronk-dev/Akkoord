@@ -112,9 +112,9 @@ try {
   await at(68);
   check(await A.until(`return document.querySelector('.sg-l.on')?.dataset.i==='3'`),'singing follows second chorus');
   await A.click('[data-sg=close]');
-  await A.click('#dkLoop');
-  check(await A.until(`return dkLoop.textContent.includes('1:04')&&dkLoop.textContent.includes('1:20')`),'loop targets the second occurrence',await A.text('#dkLoop'));
-  await A.click('#dkLoop');
+  await A.click('#dkSec');
+  check(await A.until(`return dkSec.textContent.includes('1:04')&&dkSec.textContent.includes('1:20')`),'loop targets the second occurrence',await A.text('#dkSec'));
+  await A.click('#dkSec');
   await A.size(1440,900);
   await at(66);await A.click('#dkSing');await A.click('[data-sg=align]');await A.click('#sing [data-i="3"]');
   await A.click('[data-sg=save]');

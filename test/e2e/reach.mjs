@@ -407,7 +407,7 @@ try {
   const work = async ([who, list]) => {
     const p = people[PERSONA[who]];
     for (const j of list) {
-      const row = { id: j.id, persona: who, title: j.title, freq: j.freq, device: j.device, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
+      const row = { id: j.id, persona: who, title: j.title, freq: j.freq, device: j.device, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, moment: j.moment, results: {} };
       for (const vp of VPS) {
         if (!j.none) row.results['start-' + vp[0]] = await best(p, j, vp, j.start || '/', 'start');
         if (j.trigger?.path && !j.trigger.none) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger');
