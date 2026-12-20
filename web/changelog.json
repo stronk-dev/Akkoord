@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-20-kaart-opnames",
+    "date": "2026-12-20",
+    "title": "Je kaart verwijderen kost je je opnames niet meer",
+    "items": [
+      "Kaart verwijderen haalt alleen je Muzikantkaart weg. Je eigen opnames blijven staan onder Ik → Muzikantkaart → Eigen opnames, alleen voor jou.",
+      "Verwijderen vraagt het nu in Akkoord zelf en zegt precies wat er weggaat. Alleen even onzichtbaar? Zet je kaart dan uit."
+    ]
+  },
+  {
     "id": "2026-12-20-solonoten",
     "date": "2026-12-20",
     "title": "Solonoten verbergen, je riff blijft staan",
