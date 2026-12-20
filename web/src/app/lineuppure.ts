@@ -1,4 +1,4 @@
-// The line-up (K47 step 2, UX §4an): the one answer to "who plays?". Pure
+// The line-up (K47 step 2, UX §4ao): the one answer to "who plays?". Pure
 // rules, shared by the planner's Compleet, its role slots and Kom je?, and
 // the afspraak page. The same rule runs on the server for Klaar voor
 // (internal/store/eventlineup.go ResolveLineup); keep them in step.
