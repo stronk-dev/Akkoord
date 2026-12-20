@@ -70,7 +70,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
 Spelen: `lid-agenda-next`, `lid-agenda-date`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
-`lid-stage-key`, `lid-toonmix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
+`lid-stage-key`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `drummer-click`, `lid-stage-turn`, `lid-stage-sections`,
 `leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,

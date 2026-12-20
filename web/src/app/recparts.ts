@@ -73,6 +73,7 @@ async function refresh(id: number) {
   if (r.ok) {
     const last = states.get(id);
     states.set(id, r.j);
+    if (!last && r.j.state === 'ready') P.restoreParts(id);
     if (last?.state === 'ready' && (r.j.state !== 'ready' || r.j.gen !== last.gen)) reset(id);
   } else if (r.status === 403 || r.status === 404) {
     const known = states.delete(id);
@@ -85,6 +86,9 @@ function reset(id: number, revoked = false) {
   dialog?.close();
   if (revoked) P.closePlayer();
   else P.selectPartPreset('all', false);
+}
+export function checkParts(id:number) {
+  if (!states.has(id) && !pending.has(id)) void refresh(id);
 }
 export const partsReady = (id: number) => states.get(id)?.state === 'ready';
 export function partsSlot(id: number, where: 'rParts' | 'npParts' | 'pfParts' | 'tmParts') {

@@ -4,8 +4,14 @@ import { api, esc, full, load, on, owner, removeStored, store } from './core.ts'
 import { resolvePlay, fmtCents, CENTS_MAX, type PlayInput } from '../music/playsettings.ts';
 import { drawMixSheet, mixStyle, type MixControls } from './toonmix.ts';
 import { PRESETS } from '../music/parts.ts';
+import { practiceMix } from '../music/practicemix.ts';
 import { onLive, onLiveOpen } from './live.ts';
 import { connectPitch, disconnect, resetPitch, readTuning, writeTuning, tuningPath, type Tuning } from './pitch.ts';
+
+export function playbackPrefs(song?:number, recording?:number) {
+  const member=owner();
+  return practiceMix({load,store:(key,v)=>member===owner() && store(key,v),removeStored},member,song,recording);
+}
 
 export interface PlayKey {
   song?: number;
@@ -216,6 +222,7 @@ export function redrawMixSheet() {
 }
 
 export function initPitch() {
+  removeStored('akkoord.rec.speed'); // global, no song or member attribution
   mixStyle();
   document.addEventListener('click', e => {
     if (!(e.target as HTMLElement).closest('[data-pitch]:not([hidden])') || !current || dialog) return;
