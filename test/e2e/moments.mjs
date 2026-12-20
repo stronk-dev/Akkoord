@@ -128,7 +128,7 @@ try {
   await overview(L, W);
   check(await card(L) === 'be_found', 'restore the discovery tip');
   await L.click('#scTip [data-mc=act][data-i="1"]');
-  check(await L.until(`return location.pathname.endsWith('/scene/agenda')&&!!document.querySelector('#scAgenda')`), 'Scene-agenda opens Agenda');
+  check(await L.until(`return location.pathname.endsWith('/scene/spelen')&&!!document.querySelector('#scAgenda')`), 'Spelen opens the Scene calendar');
   // Kees closes his own with ×: it does not come back.
   await overview(Ke, W);
   const kk = await card(Ke);

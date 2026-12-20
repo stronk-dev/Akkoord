@@ -207,5 +207,5 @@ export const RECSONGS_CSS = `
 #vRec.has-rec .rs-la .sm,#vRec.has-rec .rs-la .btn{padding:0 8px}
 /* A phone keeps the sections short, so the songs stay near: the note folds away, De avond is its icon. */
 @media (max-width:640px){.rs-lrow{grid-template-columns:30px minmax(0,1fr) auto}.rs-lnote{display:none}.rs-la .lbl{display:none}.rs-la .btn,.rs-la .sm{padding:0 10px}.rs-la [data-wedit] .lbl,.rs-la [data-lsong] .lbl{display:inline}}
-#vRec.has-rec .rs-lrow{grid-template-columns:30px minmax(0,1fr)}#vRec.has-rec .rs-la{grid-column:2;justify-content:flex-start}
+#vRec.has-rec .rs-lrow{grid-template-columns:44px minmax(0,1fr)}#vRec.has-rec .rs-la{grid-column:2;justify-content:flex-start}
 `;

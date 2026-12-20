@@ -414,8 +414,8 @@ func TestAlertKinds(t *testing.T) {
 		{store.BandNotice{Notice: store.Notice{ID: 12, Kind: "plan", What: "rejected"}}, "requests", "De beheerder wees jullie aanvraag voor een ander plan af"},
 		{store.BandNotice{Notice: store.Notice{ID: 13, Kind: "plan", What: "ending", Day: "2026-03-12"}}, "requests", "Jullie plan loopt nog tot en met 12 maart"},
 		{store.BandNotice{Notice: store.Notice{ID: 14, Kind: "plein", What: "orphan", Plein: 3, PleinTitle: "Gear", State: "rust"}}, "requests", "Gear heeft geen moderator: kies er een of draag het plein over"},
-		{store.BandNotice{Notice: store.Notice{ID: 15, Kind: "plein", What: "admin", Plein: 3, PleinTitle: "Gear", Band: "De Wolven"}}, "requests", "Gear heeft geen moderator: wijs een band toe of sluit het"},
-		{store.BandNotice{Notice: store.Notice{ID: 16, Kind: "plein", What: "offer", Plein: 3, PleinTitle: "Gear", Subject: "Bas · De Wolven"}}, "requests", "Bas · De Wolven wil Gear aan jouw band overdragen: neem je het aan?"},
+		{store.BandNotice{Notice: store.Notice{ID: 15, Kind: "plein", What: "admin", Plein: 3, PleinTitle: "Gear", Band: "De Wolven"}}, "requests", "Gear heeft geen moderator: wijs iemand aan of sluit het"},
+		{store.BandNotice{Notice: store.Notice{ID: 16, Kind: "plein", What: "offer", Plein: 3, PleinTitle: "Gear", Subject: "Bas · De Wolven"}}, "requests", "Bas · De Wolven wil Gear aan je overdragen: neem je het aan?"},
 		{store.BandNotice{Notice: store.Notice{ID: 17, Kind: "plein", What: "assigned", Plein: 3, PleinTitle: "Gear"}}, "", ""},
 	} {
 		a := alertOf(c.n)

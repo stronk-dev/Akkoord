@@ -21,7 +21,7 @@
 // 'one-hand' means an instrument in hand: one coarse tap or a pedal, never a drag.
 //
 // Personas (reach.mjs): leider Sanne, lid Jules, nieuw Kees, invaller Vera,
-// uitgenodigd Mila (joined through an invite link in the fixture), aanhang Joris, zonderband Femke, tweebands Anna, admin Noor, beheerzonderband Olaf (admin in no band), moderator Finn,
+// uitgenodigd Mila (joined through an invite link in the fixture), aanhang Joris, zonderband Femke, muzikantnieuw Puck, tweebands Anna, admin Noor, beheerzonderband Olaf (admin in no band), moderator Finn,
 // bemiddelaar Marit, organisator Olga, bezoeker (signed out), leerling.
 const nav = (name, o = {}) => ({ op: 'nav', name, ...o });
 const tap = (spec, o = {}) => ({ op: 'tap', spec, ...o });
@@ -558,6 +558,15 @@ export const JOURNEYS = c => {
       steps: [...who, menu('Wat is nieuw')], goal: '#ovNews article[data-entry] .ovlist li' }),
     J('lid-report', 'lid', 'rare', 'desk', 'Report a problem to the admin', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Probleem melden', act: true,
       steps: [...who], goal: { t: 'Probleem melden', in: '.pop', sel: '[role=menuitem],button' } }),
+    J('nob-cafe', 'zonderband', 'weekly', 'phone', 'Find the introduction topic as a new musician without a band', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 4, home: 'Scene → Pleinen → Café → Stel je voor',
+      steps: [...pleinen, tap('#plJoined [data-kind=cafe] .grow>a'), T('Stel je voor', { in:'#plTopics', sel:'a' })], goal: '#tConv' }),
+    J('nob-plein-propose', 'zonderband', 'rare', 'phone', 'Propose a new forum as an independent musician', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Scene → Pleinen → Plein voorstellen',
+      steps: [...pleinen, tap('#plProposeBox summary')], goal: '#plPropose input[name=title]' }),
+    J('nob-day1', 'muzikantnieuw', 'rare', 'phone', 'Find the first steps as a musician without a band', {
+      moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Scene → Voor jou → Welkom', steps: [nav('scene')], goal: '#scWelcome a:first-of-type[href="/ik/muzikantkaart"]' }),
     J('nob-voorjou', 'zonderband', 'weekly', 'phone', 'Find this week’s calls from home without a band', {
       moment: 'glance', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scWeek a[href="/scene/prikbord"]' }),
@@ -567,8 +576,14 @@ export const JOURNEYS = c => {
     J('leider-voorjou', 'leider', 'weekly', 'desk', 'Check my band’s calls and upcoming opportunities', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scCalls .fyrow, #scWeek a' }),
-    J('lid-scene', 'lid', 'monthly', 'desk', "What's on in the scene?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Agenda',
+    J('lid-scene', 'lid', 'monthly', 'desk', "What's on in the scene?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Spelen',
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]')], goal: '.view.active li[data-item] a[data-ev]' }),
+    J('lid-event-names', 'lid', 'monthly', 'phone', 'See who is playing at the jam', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Wie komt er',
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap(`#scList [data-ev="${c.demo.jam}"]`)], goal: '#scPeople .scpill' }),
+    J('lid-spelen-week', 'lid', 'weekly', 'desk', 'Find this week’s jam in the seven-day strip', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Spelen → Deze week',
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=week]')], goal: `#scDays [data-day="${gigDay}"]:enabled` }),
+    J('lid-spelen-vanavond', 'lid', 'weekly', 'phone', 'Find a jam tonight', { gigDay: true, moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Vanavond',
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=tonight]')], goal: `#scList [data-ev="${c.demo.jam}"]` }),
     // SC16: the phone bar's third slot is the Scene for a lid (Oefenen for an invaller), so the daily look is one tap.
     J('lid-scene-open', 'lid', 'daily', 'phone', "What's new in the scene, on the sofa with my phone (SC16)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene in the bar (third slot) → Voor jou',
       steps: [nav('scene')], goal: '#scWeek a' }),
@@ -611,8 +626,11 @@ export const JOURNEYS = c => {
     J('lid-versiering', 'lid', 'monthly', 'desk', 'Mark one or two versieringen (hammer-on/pull-off notes) on a chord in the song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → tap the chord → tick a versiering', act: true,
       prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pages .ak-c[data-c="Am7"]')], goal: '#inspB .orn [data-o]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pages .ak-c[data-c="Am7"]')] } }),
-    J('lid-musician', 'lid', 'monthly', 'desk', 'What does that musician play, and how well?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Gids → Muzikanten → their page (U65)',
-      steps: [nav('scene'), tap('#scTabs [data-tab=gids]'), tap('#mkList a.mkname')], goal: '#mpPage' }),
+    J('lid-musician', 'lid', 'monthly', 'desk', 'Find a musician in the Gids and see their level', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Gids → Muzikanten → their page (U65)',
+      steps: [nav('scene'), tap('#scTabs [data-tab=gids]'), tap('#mkList a.mkname')], goal: '#vScene:has(#scGuide [data-tab=muzikanten][aria-current=page]) #mpPage' }),
+    J('lid-card-instrument', 'lid', 'rare', 'phone', 'Reuse a fixed band instrument on my card without publishing', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Muzikantkaart → Uit je profiel', act: true,
+      steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart'), tap('#mkSuggest [data-addinst=drums]')], goal: '#mkInsts [data-rminst=drums]' }),
     J('lid-own-recording', 'lid', 'rare', 'phone', 'Put a solo recording of mine on my Muzikantkaart (U71)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Muzikantkaart → Eigen opnames → Opname toevoegen', act: true,
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], goal: '#mkOwnAdd' }),
     J('leider-ask-card', 'leider', 'monthly', 'phone', 'Ask a musician to stand in, from their card', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Gids → Muzikanten → Vragen om in te vallen (U65)', act: true,
@@ -659,6 +677,9 @@ export const JOURNEYS = c => {
     // J57: the leader gives a song's part its instrument from the one list (Bezetting: Partij toevoegen → Instrument).
     J('leider-song-part', 'leider', 'monthly', 'desk', "Give a song's part its instrument at the desk: who plays the tweede stem, on what (J57)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bezetting → Partij toevoegen → Instrument', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRoles', { vp: 1440 }), objMore, sheetItem('^Bezetting', { vp: 390 }), tap('.songRoles [data-role=add]')], goal: '.songRoles select[name=instrument]' }),
+    J('leider-score', 'leider', 'monthly', 'desk', 'See who is missing across the next dates and open the next line-up', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Leden → Vaste bezetting → a date',
+      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup a.lnbar')], goal: '#vAfspraak [data-b=kom] .plslots' }),
     J('leider-band-lineup', 'leider', 'rare', 'desk', "Set the band's usual line-up: per part its role and who plays it (J49)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Leden → Vaste bezetting → Bezetting aanpassen', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup [data-lineup-band]')], goal: 'dialog.lued .luedl .luedr' }),
     J('leider-requests', 'leider', 'monthly', 'phone', 'Let in someone who asked to join', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Band → Leden → Wacht op jullie; Vandaag → Te doen (Beslissen)', act: true,
@@ -806,6 +827,8 @@ export const JOURNEYS = c => {
     // ---------------- aanhang (Joris) ----------------
     J('aan-next', 'aanhang', 'weekly', 'phone', 'When do they play next?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag (aanhang start page) → Optredens', now: 'Agenda (rail); / opens Overleg',
       steps: [nav('agenda')], goal: '#gigsNext > li' }),
+    J('aan-event-nonames', 'aanhang', 'monthly', 'phone', 'Visit the jam without seeing participant names', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Wie komt er',
+      steps: [nav('scene'), tap(`#scList [data-ev="${c.demo.jam}"]`)], goal: '#scWho:not(:has(#scPeople))' }),
     J('aan-rsvp', 'aanhang', 'monthly', 'phone', "Say I'm coming to a gig", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Vandaag → Te doen (RSVP)', now: 'Scene → the event', act: true,
       steps: [nav('scene'), T('Optreden · De Demoband', { sel: 'a' })], goal: see('Ik kom|kom|RSVP', { sel: 'button' }) }),
     J('aan-listen', 'aanhang', 'monthly', 'phone', 'Is there anything new to hear?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Opnames (takes Voor aanhang); Vandaag → Nieuw om te horen',
@@ -921,6 +944,9 @@ export const JOURNEYS = c => {
     // K54: the last resort when someone has no way in at all: a return code, 72 hours, stoppable only with a credential.
     J('adm-recover', 'admin', 'rare', 'desk', 'Someone has no way in at all: give a return code', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Mensen → the account → Terugzetcode…', act: true,
       steps: [tap('#admBtn'), ...admTab('mensen')], goal: '#admAccts [data-recover]' }),
+    J('adm-chain', 'admin', 'rare', 'desk', 'Trace who invited someone and review the branch', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Mensen → Keten',
+      steps: [tap('#admBtn'), ...admTab('mensen'), tap('.admsubs [data-view=keten]')], goal: '#admChain [data-chain] summary' }),
     J('adm-request', 'admin', 'weekly', 'desk', 'Decide on a musician request', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       home: 'Beheer → Overzicht → Aanvragen van muzikanten', act: true,

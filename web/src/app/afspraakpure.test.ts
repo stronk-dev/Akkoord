@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { afspraakPath, phaseOf, blocksFor, agendaTitle } from './afspraakpure.ts';
+import { dayLines } from './settimes.ts';
+import { cueLayout, afspraakPath, phaseOf, blocksFor, agendaTitle } from './afspraakpure.ts';
 
 test('the page opens on the phase of the date, or the one asked for', () => {
   assert.equal(phaseOf('2027-03-12', '2027-03-10'), 'voor');
@@ -58,4 +59,25 @@ test('a studio day is planned like a rehearsal and afterwards shows its mixes an
   assert.deepEqual(b.slice(0, 3), ['strook', 'studio', 'takes']);
   assert.equal(b.filter(x => x === 'afronden').length, 1);
   assert.ok(!blocksFor('repetitie', 'erna').includes('studio'));
+});
+
+test('the Draaiboek drives ordinal marks, a wide set and the cursor across midnight', () => {
+  const cues = dayLines({load_in:'18:30', soundcheck:'19:00', doors:'20:45', set_start:'21:00', curfew:'01:00'},null)
+    .flatMap(row => row.cue ? [{...row,cue:row.cue}] : []);
+  for (const width of [370,1120]) {
+    const {marks, next, cursor, from, to} = cueLayout(cues,width,0,20*60+50,true);
+    assert.deepEqual(marks.map(m=>m.cue), ['A','B','C','D','E']);
+    assert.equal(next,3);
+    assert.equal(marks[4].atMin,25*60);
+    assert.ok(Math.abs((marks[1].x-marks[0].x)-(marks[2].x-marks[1].x)) < 0.001);
+    assert.ok(cursor! > marks[2].x && cursor! < marks[3].x);
+    assert.ok(from > marks[3].x && to < marks[4].x && to-from>=44);
+    assert.equal(cueLayout(cues,width,-1,30,true).next,4);
+    assert.equal(cueLayout(cues,width,-1,61,true).next,-1);
+    const before = cueLayout(cues,width,5,0,true);
+    assert.ok(before.marks[0].x > marks[0].x && before.to-before.from>=44);
+  }
+  assert.equal(cueLayout([],370,0,600,false).cursor,null);
+  const tie = cueLayout([{cue:'B',at:'16:00',what:'Check'},{cue:'C',at:'16:00',what:'Deuren'}],370,0,960,false);
+  assert.equal(tie.cursor,tie.marks[1].x);
 });

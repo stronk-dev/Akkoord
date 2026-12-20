@@ -49,7 +49,7 @@ func TestHomeInNoBand(t *testing.T) {
 	var chans []store.Conv
 	want(t, a.do("GET", "/api/convs?kind=channel", nil, &chans), 200)
 	algemeen := chans[0].ID
-	utrecht := seedPlein(t, admin, "", "regio", "Utrecht", "muzikanten")
+	utrecht := seedPlein(t, admin, "Utrecht", "onderwerp", "", "muzikanten")
 	gear := seedPlein(t, admin, "Gear", "onderwerp", "", "muzikanten")
 
 	// While she stands in: her card and the invallerlijst.
@@ -205,7 +205,7 @@ func TestHomeInNoBand(t *testing.T) {
 	// Pleinen: the forum is for musicians; with her Muzikantkaart on she is
 	// one, so every plein, as herself.
 	ps := listPleinen(t, v)
-	if len(ps) != 2 {
+	if len(ps) != 3 {
 		t.Fatalf("pleinen = %+v", ps)
 	}
 	if code, m, _ := pleinPost(t, v, utrecht.Conv, map[string]any{"text": "Wie jamt er zaterdag?"}); code != 201 || m.AuthorName != "Vera" || m.Band != "" {
@@ -228,7 +228,49 @@ func TestHomeInNoBand(t *testing.T) {
 		t.Fatalf("plein post with the card off = %d", code)
 	}
 	st.DB.Exec(`UPDATE musician_cards SET shown = 1 WHERE name = 'Vera'`)
-	want(t, v.do("POST", "/api/pleinen/propose", map[string]any{"title": "X"}, nil), 403)
+	// A musician without a band proposes in person and becomes moderator
+	// on approval. No band or account id is exposed in the public label.
+	st.DB.Exec("UPDATE accounts SET probation_off=unixepoch()")
+	var minePlein orphanRes
+	want(t, v.do("POST", "/api/pleinen/propose", map[string]any{"title": "Baslijnen", "kind": "instrument"}, &minePlein), 201)
+	want(t, admin.do("POST", "/api/admin/pleinen/"+itoa(minePlein.ID), map[string]any{"approve": true}, nil), 200)
+	own := orphanPlein(t, v, minePlein.ID)
+	if !own.Moderator || len(own.Moderators) != 1 || own.Moderators[0].Name != "Vera" || own.Moderators[0].ID >= 0 || own.Moderators[0].Band != "" {
+		t.Fatalf("moderator without a band: %+v", own)
+	}
+	path := "/api/pleinen/" + itoa(own.ID)
+	want(t, v.do("PUT", path, map[string]any{"about": "Alles over bas"}, nil), 200)
+	ids := []int64{own.Moderators[0].ID}
+	for _, name := range []string{"Elif", "Jip", "Tess", "Ari", "Emil"} {
+		other := joined(t, ts, st, kraaien, name)
+		if code, _, _ := pleinPost(t, other, own.Conv, map[string]any{"text": "Hallo"}); code != 201 {
+			t.Fatalf("posting to forum: %d", code)
+		}
+		ids = append(ids, memberID(t, other))
+	}
+	for _, bad := range [][]int64{nil, ids, {ids[0], ids[0]}} {
+		want(t, v.do("PUT", path+"/moderators", map[string]any{"members": bad}, nil), 400)
+	}
+	want(t, v.do("PUT", path+"/moderators", map[string]any{"members": ids[:5]}, nil), 200)
+	if p := orphanPlein(t, v, own.ID); len(p.Moderators) != 5 || !p.Moderator {
+		t.Fatalf("mixed roster: %+v", p)
+	}
+	st.DB.Exec("UPDATE musician_cards SET shown=0 WHERE name='Vera'")
+	want(t, v.do("PUT", path+"/moderators", map[string]any{"members": ids[:1]}, nil), 404)
+	want(t, v.do("POST", "/api/pleinen/propose", map[string]any{"title": "Ritme", "kind": "onderwerp"}, nil), 403)
+	st.DB.Exec("UPDATE musician_cards SET shown=1 WHERE name='Vera'")
+
+	// A personal contribution lets another moderator offer a forum to
+	// a musician with no member id. The offer reaches her account bell.
+	hand := "/api/pleinen/" + itoa(utrecht.ID) + "/handover"
+	want(t, admin.do("POST", hand, map[string]any{"member": ids[0]}, nil), 200)
+	if !hasPleinNotice(pleinNotices(t, v), "offer", utrecht.ID) {
+		t.Fatal("no offer for the musician")
+	}
+	want(t, v.do("POST", hand+"/answer", map[string]any{"accept": true}, nil), 200)
+	if !orphanPlein(t, v, utrecht.ID).Moderator || hasPleinNotice(pleinNotices(t, v), "offer", utrecht.ID) {
+		t.Fatal("handover did not complete")
+	}
 
 	// Live: her own pages hear her Gesprek, and nobody sees her as here.
 	ch, stop := stream(t, v, "vera")

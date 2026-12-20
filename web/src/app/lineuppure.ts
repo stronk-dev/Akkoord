@@ -9,7 +9,7 @@
 // stored: a part whose player said "kan niet" is open, unless someone else
 // of the band who plays it said "kan" (they take it over) or a substitute
 // was found for it (Invaller zoeken). Compleet: every part is played.
-import type { Answer, Coverage, QMember } from './quorum.ts';
+import { effective, isStale, type Answer, type Coverage, type QMember } from './quorum.ts';
 import { meets as instMeets, partWord } from '../music/instruments.ts';
 
 export interface Slot { role: string; member?: number }
@@ -169,4 +169,38 @@ export function lineupLine(slots: Slot[], players: { id: number; name: string }[
 export function dayAfter(d: string): string {
   const t = new Date(d + 'T12:00'); t.setDate(t.getDate() + 1);
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+
+/** The next four measures in the standing score. A date may omit a part
+ *  altogether, or replace its player. Match identical pairs first so a
+ *  second guitar never takes the first guitar's place by accident. */
+export interface ScorePlan {
+  members: LMember[];
+  lineup: Slot[];
+  events: { id: number; day: string; part: string; start?: string; state: string; lineup?: Slot[]; subs?: string[] }[];
+  availability: { member: number; day: string; part: string; answer: Answer; confirmed_at: number }[];
+  stale_days: number;
+  now: number;
+}
+export function lineupScore(plan: ScorePlan, today: string) {
+  const { lineup, members } = plan;
+  const dates = plan.events.filter(e => e.day >= today && e.state !== 'geschrapt')
+    .sort((a,b) => a.day.localeCompare(b.day) || (a.start || (a.part === 'middag' ? '12:00' : '19:00')).localeCompare(b.start || (b.part === 'middag' ? '12:00' : '19:00')) || a.id-b.id)
+    .slice(0, 4);
+  const bars = dates.map(event => {
+    const answers = new Map(plan.availability.filter(a => a.day === event.day && a.part === event.part)
+      .map(a => [a.member, effective(a.answer, isStale(a.day, a.confirmed_at, today, plan.now / 1000, plan.stale_days))]));
+    const result = resolveLineup(event.lineup ?? lineup, members, id => answers.get(id), event.subs);
+    const unmatched = result.slots.slice();
+    function take(slot: Slot, exact: boolean) {
+      const i = unmatched.findIndex(s => normRole(s.role) === normRole(slot.role) && (s.member === slot.member || (!exact && !!slot.role)));
+      return i < 0 ? undefined : unmatched.splice(i, 1)[0];
+    }
+    const cells = lineup.map(s => take(s, true));
+    lineup.forEach((s,i) => { cells[i] ??= take(s, false) });
+    return { event, cells, complete: result.complete, missing: result.missing };
+  });
+  const gaps = lineup.map((slot,i) => ({ slot, count: bars.filter(b => b.cells[i]?.state === 'open').length }))
+    .filter(g => g.count >= 2).sort((a,b) => b.count-a.count);
+  return { bars, gaps };
 }

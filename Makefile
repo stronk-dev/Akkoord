@@ -113,9 +113,9 @@ e2e-clean:
 
 # README screenshots: a demo band (original and public-domain songs from
 # testdata/ only) on a fresh server, desktop and phone, light and dark, into
-# docs/img/. Not part of make e2e. ImageMagick, if present, shrinks the PNGs.
+# docs/img/. The e2e suite checks the same views without writing images.
 # Name what is on master: date the changelog's Onuitgebracht section, refresh the
-# README images whose inputs changed (RELEASE_SHOTS=0 skips) and make a local tag
+# README images whose inputs changed (SKIP_SHOTS=1 skips) and make a local tag
 # (deploy/release.sh). Never pushes.
 release:
 	deploy/release.sh
