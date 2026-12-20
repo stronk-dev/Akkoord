@@ -49,7 +49,9 @@ try {
   await call(L, 'POST', `/api/scene/events/${ev.id}/pool`, { title: 'Stormy Monday' });
 
   // ---------- the day after: the card and one prompt in the bell ----------
-  await S.go(`/b/${K}/scene/${ev.id}`);
+  await S.go(`/b/${K}/scene`);
+  check(await S.until(`return document.querySelector('#scWait a[href="/scene/${ev.id}"]')?.textContent.includes('Nog eens samen spelen?')`), 'Voor jou links a participant back to yesterday’s jam');
+  await S.click(`#scWait a[href="/scene/${ev.id}"]`);
   check(await S.until(`return !!document.getElementById('scSamen')`), 'Sanne: the card "Nog eens samen spelen?" on the jam page');
   check(await S.ev(`return document.querySelector('#scSamen h3').textContent.includes('Nog eens samen spelen?')`), 'card: the question as its title');
   check(await S.ev(`return [...document.querySelectorAll('#scSamen .smwho b')].map(b=>b.textContent).sort().join()`) === 'Anna,Piet', 'card: the people she shared a line-up with');

@@ -113,7 +113,9 @@ try {
   check(await K.until(`return document.querySelector('#ivQs .ivstate.kan')?.textContent.includes('Je zei Kan')`), 'card: "Je zei Kan"');
 
   // ---------- Lars: the results, and picking ----------
-  await openDay(L, DAY);
+  await L.go('/scene');
+  check(await L.until(`const row=document.querySelector('#scCalls a[href*="event=${ev.id}&vraag="]');return row&&row.textContent.includes('Kees kan')&&!row.textContent.includes('Koperkapel')`), 'Voor jou: the call names the available person without revealing his band');
+  await L.click(`#scCalls a[href*="event=${ev.id}&vraag="]`);
   check(await L.until(`return [...document.querySelectorAll('[data-inval="${ev.id}"] .ivp b')].some(b=>b.textContent==='Kees · basgitaar')`, 8000), 'the band sees "Kees · basgitaar"');
   check(!(await L.ev(`return document.querySelector('[data-inval="${ev.id}"]').textContent.includes('Koperkapel')`)), 'never his band');
   await shots(L, 'results', '[data-inval]');
