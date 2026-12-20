@@ -126,7 +126,7 @@ func (s *server) putInvalOptIn(w http.ResponseWriter, r *http.Request) {
 	}
 	insts := []string{}
 	for _, x := range req.Instruments {
-		if !slices.Contains(store.PrikInstruments, x) {
+		if !store.KnownPrik(&x) {
 			writeErr(w, http.StatusBadRequest, "unknown instrument")
 			return
 		}
@@ -276,7 +276,7 @@ func (s *server) invalAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	insts := []string{}
 	for _, x := range req.Instruments {
-		if !slices.Contains(store.PrikInstruments, x) {
+		if !store.KnownPrik(&x) {
 			writeErr(w, http.StatusBadRequest, "unknown instrument")
 			return
 		}

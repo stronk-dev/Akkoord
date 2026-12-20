@@ -10,6 +10,7 @@
 // of the band who plays it said "kan" (they take it over) or a substitute
 // was found for it (Invaller zoeken). Compleet: every part is played.
 import type { Answer, Coverage, QMember } from './quorum.ts';
+import { meets as instMeets, partWord } from '../music/instruments.ts';
 
 export interface Slot { role: string; member?: number }
 export type SlotStateName = 'speelt' | 'over' | 'invaller' | 'misschien' | 'wacht' | 'open';
@@ -20,18 +21,13 @@ export type LMember = QMember & { tier?: string };
 /** The states that count as played. */
 export const PLAYED: ReadonlySet<SlotStateName> = new Set(['speelt', 'over', 'invaller']);
 
-/** What a free-text instrument means in the invallerlijst (as invaller.ts listOf). */
-const ALIAS: Record<string, string[]> = {
-  bas: ['basgitaar', 'contrabas'], bassist: ['basgitaar'], 'bas gitaar': ['basgitaar'], drum: ['drums'], drummer: ['drums'], slagwerk: ['drums', 'percussie'],
-  toetsen: ['toetsen', 'piano', 'orgel'], keys: ['toetsen'], keyboard: ['toetsen'], piano: ['piano', 'toetsen'], zang: ['zang', 'tweede stem'], zanger: ['zang'], zangeres: ['zang'],
-  vocals: ['zang'], sax: ['saxofoon'], blazers: ['trompet', 'trombone', 'saxofoon', 'klarinet', 'dwarsfluit'], fluit: ['dwarsfluit'], gitarist: ['gitaar'], guitar: ['gitaar'],
-};
 const norm = (s: string) => s.trim().toLowerCase();
-/** Does a player's or substitute's instrument play this part? */
+/** Does a player's or substitute's instrument play this part? The one list
+ *  decides (music/instruments.ts meets: contrabas plays bas, piano plays
+ *  toetsen, "blazers" is every wind instrument); the server's RoleMeets is the same. */
 export function meets(role: string, inst: string): boolean {
-  const r = norm(role), i = norm(inst);
-  if (!r || !i) return false;
-  return r === i || (ALIAS[r] ?? []).includes(i) || (ALIAS[i] ?? []).includes(r);
+  if (!norm(role) || !norm(inst)) return false;
+  return instMeets(role, inst);
 }
 
 /** Read a line-up with the answers (a stale "kan" already counted as
@@ -123,24 +119,13 @@ export function autoLineup(members: LMember[]): Slot[] {
 // A part is chosen from the band's roles, never typed loose: what members
 // play (usual players first), the songs' Bezetting, roles added before and
 // the common parts. The server sends the vocabulary (store/rolevocab.go);
-// "Andere rol…" normalises here with the same synonym list (keep in step).
+// "Andere rol…" normalises here with the one list's synonyms (music/instruments.ts).
 
 /** One role of the band's vocabulary (GET /api/planner → role_vocab). */
 export interface RoleWord { role: string; usual: number[]; plays: number[]; songs?: number; source: 'leden' | 'liedjes' | 'bezetting' | 'gangbaar' | 'nieuw' }
-const SYNONYMS: Record<string, string> = {
-  zanger: 'zang', zangeres: 'zang', leadzang: 'zang', 'lead zang': 'zang', vocals: 'zang', vocal: 'zang', 'lead vocals': 'zang', singer: 'zang',
-  gitarist: 'gitaar', gitariste: 'gitaar', guitar: 'gitaar',
-  bassist: 'bas', bass: 'bas', basgitaar: 'bas', 'bas gitaar': 'bas', basgitarist: 'bas',
-  drum: 'drums', drummer: 'drums', drumstel: 'drums', slagwerk: 'drums',
-  keys: 'toetsen', keyboard: 'toetsen', keyboards: 'toetsen', toetsenist: 'toetsen',
-  pianist: 'piano', organist: 'orgel', violist: 'viool', cellist: 'cello',
-  sax: 'saxofoon', saxofonist: 'saxofoon', trompettist: 'trompet', trombonist: 'trombone',
-  klarinettist: 'klarinet', fluit: 'dwarsfluit', fluitist: 'dwarsfluit', percussionist: 'percussie',
-};
-/** A role as the vocabulary keeps it: lower case, one space, a synonym as the band's word ("Zanger" → zang). */
+/** A role as the vocabulary keeps it: lower case, one space, a synonym as the list's part word ("Zanger" → zang, "Bassist" → bas). */
 export function normRole(s: string): string {
-  const w = s.toLowerCase().split(/\s+/).filter(Boolean).join(' ');
-  return [...(SYNONYMS[w] ?? w)].slice(0, 40).join('').trim();
+  return [...partWord(s)].slice(0, 40).join('').trim();
 }
 /** The vocabulary word a role is (same word in other case or as a synonym), if any. */
 export function wordOf(role: string, vocab: RoleWord[]): RoleWord | undefined {

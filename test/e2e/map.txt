@@ -1424,3 +1424,16 @@ internal/server/start.go         adminnoband
 web/src/app/admindashboard.ts    adminnoband
 web/src/app/today.ts             adminnoband
 test/e2e/adminnoband.mjs         adminnoband
+# ---- J57: one list of instruments, and which one I play per song ------------
+test/e2e/instruments.mjs                  SELF
+web/src/music/instruments.json            instruments songroles bezetting jam prikbord invaller needs profile band bands reach
+web/src/music/instruments.ts              instruments songroles bezetting jam prikbord invaller profile band reach
+web/src/music/instruments.test.ts         NONE
+internal/instruments/instruments.go       instruments prikbord invaller needs bezetting jam band
+internal/instruments/instruments_test.go  NONE
+web/src/app/instpick.ts                   instruments songroles jam prikbord invaller profile band bands
+web/src/app/instrumentfor.ts              instruments songroles band
+web/src/app/instrumentfor.test.ts         NONE
+web/src/app/ik.ts                         instruments
+web/src/app/songs.ts                      instruments
+web/src/app/songroles.ts                  instruments

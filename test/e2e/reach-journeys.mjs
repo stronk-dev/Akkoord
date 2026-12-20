@@ -180,6 +180,9 @@ export const JOURNEYS = c => {
       steps: [agenda, nav('vandaag', { vp: 1440 })], goal: '#agList .agrow .agset, #tStraks [data-setlist]' }),
     J('lid-stage', 'lid', 'weekly', 'phone', 'Play the set on stage (Podium)', { gigDay: true, moment: 'one-hand', home: 'Setlijst → Podium', act: true,
       steps: [...nextSet], alts: [[straksSet]], goal: '[data-a=playall]' }),
+    // J57: on stage every song shows my part from its Bezetting ("Jij: Bas") and the grips for it; nothing to switch between songs.
+    J('lid-stage-mypart', 'lid', 'weekly', 'phone', 'On stage, each song of the set shows my part and its grips (J57)', { moment: 'one-hand', home: 'Setlijst → Podium: the sheet head names my part ("Jij: Bas")',
+      steps: [...nextSet, tap('[data-a=playall]')], alts: [[straksSet, tap('[data-a=playall]')]], goal: { t: 'Jij: ', in: '#stage', sel: '.ak-s' } }),
     // U89: on a phone the set reads first and Podium sticks to the bottom: from Vandaag's Straks, the set for the next night, then Podium.
     J('lid-set-podium', 'lid', 'weekly', 'phone', "Open the setlist for Friday and start Podium (U89)", { gigDay: true, moment: 'one-hand', home: 'Vandaag → Straks → Setlijst, then the sticky Podium', act: true,
       steps: [nav('vandaag'), straksSet], alts: [[...nextSet]], goal: '.setl .lplay [data-a=playall]',
@@ -367,6 +370,9 @@ export const JOURNEYS = c => {
       steps: inst('ingrijpend'), goal: '#aDelete' }),
     J('lid-leave', 'lid', 'rare', 'desk', 'Leave the band (Overdracht)', { moment: 'desk', home: 'Ik → Instellingen → Ingrijpend (also my row in Leden)', act: true,
       steps: inst('ingrijpend'), goal: '[data-leave]' }),
+    // J57: a sax player sets the instrument once, from the one list grouped by family (per band; a new band starts from it).
+    J('lid-instrument', 'lid', 'rare', 'phone', 'Set my instrument once: altsaxofoon, from every family (J57)', { moment: 'desk', home: 'Ik → Instellingen → Weergave → Instrument', act: true,
+      steps: inst('weergave', 'f-instrument'), goal: '.ikinst select[name=instrument]' }),
     J('lid-theme', 'lid', 'rare', 'phone', 'Switch to dark mode or left-handed grips', { moment: 'desk', home: 'Ik → Instellingen', act: true,
       steps: inst('weergave', 'f-lefty'), goal: '[data-set=lefty]' }),
     J('lid-offline', 'lid', 'rare', 'phone', 'Keep the songs on this phone for offline', { moment: 'desk', home: 'Ik → Instellingen → Dit apparaat',
@@ -594,6 +600,9 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Jules', { sel: '[data-person]' })], alts: [[nav('band'), T('Jules', { in: '#bGallery', sel: '.mcard' })]], goal: '[data-tier-seg] [data-tier]' }),
     // J49: setting the band up once at the desk: per part who normally plays it, each part's role
     // chosen from what the members play (no free text), the people who play it offered first.
+    // J57: the leader gives a song's part its instrument from the one list (Bezetting: Partij toevoegen → Instrument).
+    J('leider-song-part', 'leider', 'monthly', 'desk', "Give a song's part its instrument at the desk: who plays the tweede stem, on what (J57)", { moment: 'desk', home: 'Song → Bezetting → Partij toevoegen → Instrument', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRoles', { vp: 1440 }), objMore, sheetItem('^Bezetting', { vp: 390 }), tap('.songRoles [data-role=add]')], goal: '.songRoles select[name=instrument]' }),
     J('leider-band-lineup', 'leider', 'rare', 'desk', "Set the band's usual line-up: per part its role and who plays it (J49)", { moment: 'desk', home: 'Band → Leden → Vaste bezetting → Bezetting aanpassen', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup [data-lineup-band]')], goal: 'dialog.lued .luedl .luedr' }),
     J('leider-requests', 'leider', 'monthly', 'phone', 'Let in someone who asked to join', { moment: 'glance', home: 'Band → Leden → Wacht op jullie; Vandaag → Te doen (Beslissen)', act: true,

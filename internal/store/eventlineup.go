@@ -6,6 +6,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	"github.com/stronk-dev/akkoord/internal/instruments"
 )
 
 // The line-up (UX §4as, K47 step 2): the one answer to "who plays?".
@@ -97,7 +99,9 @@ func placeOnPart(ctx context.Context, q queryer, ws, ev int64, role string, memb
 			return nil // already plays that date
 		}
 	}
-	i := slices.IndexFunc(slots, func(sl LineupSlot) bool { return sl.Member == 0 && (strings.EqualFold(sl.Role, role) || RoleMeets(sl.Role, role)) })
+	i := slices.IndexFunc(slots, func(sl LineupSlot) bool {
+		return sl.Member == 0 && (strings.EqualFold(sl.Role, role) || RoleMeets(sl.Role, role))
+	})
 	if i < 0 {
 		i = slices.IndexFunc(slots, func(sl LineupSlot) bool { return strings.EqualFold(sl.Role, role) || RoleMeets(sl.Role, role) })
 	}
@@ -323,11 +327,10 @@ type SlotState struct {
 
 // RoleMeets: does a player's or substitute's instrument play role?
 func RoleMeets(role, inst string) bool {
-	r, i := strings.ToLower(strings.TrimSpace(role)), strings.ToLower(strings.TrimSpace(inst))
-	if r == "" || i == "" {
+	if strings.TrimSpace(role) == "" || strings.TrimSpace(inst) == "" {
 		return false
 	}
-	return r == i || slices.Contains(InvalMatch(r), i) || slices.Contains(InvalMatch(i), r)
+	return instruments.Meets(role, inst)
 }
 
 // ResolveLineup reads a line-up with the answers (stale kan already counted
