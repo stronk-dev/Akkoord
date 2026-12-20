@@ -148,7 +148,11 @@ func TestKiezenTwinsAfterRepair(t *testing.T) {
  PRAGMA user_version = 133`, ws, anna, bas); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, st.DB); err != nil {
+	// Replay only the repair (0134): the later migrations are already applied.
+	if err := db.MigrateTo(ctx, st.DB, 134); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec(`PRAGMA user_version = ` + itoa(int64(db.Latest()))); err != nil {
 		t.Fatal(err)
 	}
 	var ts2 []store.Thread
