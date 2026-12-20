@@ -134,7 +134,7 @@ function drawChecklist(el: HTMLElement, key: string, night: string, r: SessionRo
     text: i.task === 'notities' && agenda ? `Agenda · ${n(agenda.count,'open punt','open punten')}` : i.text,
   }));
   const counted=items.filter(i=>!i.optional), done=counted.filter(i=>i.done).length, left=counted.length-done;
-  const list=`<ul>${items.map(i=>`<li class="${i.optional?'opt':i.done?'done':'open'}">${icon(i.optional?'camera':i.done?'check':'right')}<span>${esc(i.text)}</span>${i.act??''}</li>`).join('')}</ul>`;
+  const list=`<ul>${items.map(i=>`<li data-wrap="${i.task}" class="${i.optional?'opt':i.done?'done':'open'}">${icon(i.optional?'camera':i.done?'check':'right')}<span>${esc(i.text)}</span>${i.act??''}</li>`).join('')}</ul>`;
   if(el.dataset.fold!==undefined&&phone()){
     // Keep the member's own open/closed choice through live refills.
     const open=el.querySelector('details')?.open??false;

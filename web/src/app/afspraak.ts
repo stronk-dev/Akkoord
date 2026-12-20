@@ -246,6 +246,10 @@ const CSS = `
 #vAfspraak .afb[data-b=needs]{padding:0;border:0}
 #vAfspraak .afb[data-b=needs] .ndBox{margin:0}
 #vAfspraak .afb[data-b=agenda] #vReh .rAgendaHead h3{display:none}
+@media (max-width:640px){
+  #vAfspraak .rnCheck li[data-wrap=notities]{display:grid;grid-template-columns:15px minmax(0,1fr);padding-block:8px}
+  #vAfspraak .rnCheck li[data-wrap=notities] :is(button,a){grid-column:2;justify-self:start;min-height:44px;white-space:normal}
+}
 #vAfspraak .afset{margin:0;padding-inline-start:22px;columns:2 180px;column-gap:18px;font-size:14px}
 #vAfspraak .afset a{color:var(--ink)}
 #vAfspraak .afstudio{list-style:none;margin:0;padding:0;display:grid;gap:4px}
