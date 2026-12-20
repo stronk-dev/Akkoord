@@ -576,8 +576,14 @@ export const JOURNEYS = c => {
     J('leider-voorjou', 'leider', 'weekly', 'desk', 'Check my band’s calls and upcoming opportunities', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scCalls .fyrow, #scWeek a' }),
-    J('lid-scene', 'lid', 'monthly', 'desk', "What's on in the scene?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Agenda',
+    J('lid-scene', 'lid', 'monthly', 'desk', "What's on in the scene?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Spelen',
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]')], goal: '.view.active li[data-item] a[data-ev]' }),
+    J('lid-event-names', 'lid', 'monthly', 'phone', 'See who is playing at the jam', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Wie komt er',
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap(`#scList [data-ev="${c.demo.jam}"]`)], goal: '#scPeople .scpill' }),
+    J('lid-spelen-week', 'lid', 'weekly', 'desk', 'Find this week’s jam in the seven-day strip', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Spelen → Deze week',
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=week]')], goal: `#scDays [data-day="${gigDay}"]:enabled` }),
+    J('lid-spelen-vanavond', 'lid', 'weekly', 'phone', 'Find a jam tonight', { gigDay: true, moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Vanavond',
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=tonight]')], goal: `#scList [data-ev="${c.demo.jam}"]` }),
     // SC16: the phone bar's third slot is the Scene for a lid (Oefenen for an invaller), so the daily look is one tap.
     J('lid-scene-open', 'lid', 'daily', 'phone', "What's new in the scene, on the sofa with my phone (SC16)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene in the bar (third slot) → Voor jou',
       steps: [nav('scene')], goal: '#scWeek a' }),
@@ -815,6 +821,8 @@ export const JOURNEYS = c => {
     // ---------------- aanhang (Joris) ----------------
     J('aan-next', 'aanhang', 'weekly', 'phone', 'When do they play next?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag (aanhang start page) → Optredens', now: 'Agenda (rail); / opens Overleg',
       steps: [nav('agenda')], goal: '#gigsNext > li' }),
+    J('aan-event-nonames', 'aanhang', 'monthly', 'phone', 'Visit the jam without seeing participant names', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Wie komt er',
+      steps: [nav('scene'), tap(`#scList [data-ev="${c.demo.jam}"]`)], goal: '#scWho:not(:has(#scPeople))' }),
     J('aan-rsvp', 'aanhang', 'monthly', 'phone', "Say I'm coming to a gig", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Vandaag → Te doen (RSVP)', now: 'Scene → the event', act: true,
       steps: [nav('scene'), T('Optreden · De Demoband', { sel: 'a' })], goal: see('Ik kom|kom|RSVP', { sel: 'button' }) }),
     J('aan-listen', 'aanhang', 'monthly', 'phone', 'Is there anything new to hear?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Opnames (takes Voor aanhang); Vandaag → Nieuw om te horen',

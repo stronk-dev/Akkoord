@@ -1,9 +1,9 @@
 // Scene: the rail item for what happens beyond the band (UX §4n, §4v;
 // band leader, 16 Dec 2026).
-// Tabs Voor jou | Pleinen | Prikbord | Agenda | Gids over one pane:
+// Tabs Voor jou | Pleinen | Prikbord | Spelen | Gids over one pane:
 //
 //   /scene                      personal overview (scenevoorjou.ts)
-//   /scene/agenda               the hub agenda (scene.ts)
+//   /scene/spelen               the hub agenda (scene.ts)
 //   /scene/{id}                 an event page (scene.ts)
 //   /scene/pleinen              the forum's pleinen (pleinen.ts)
 //   /scene/plein/{id}           a plein (pleinen.ts)
@@ -46,13 +46,14 @@ const TABS: [Tab, string, string, string][] = [
   ['voorjou', '/scene', 'user', 'Voor jou'],
   ['pleinen', '/scene/pleinen', 'globe', 'Pleinen'],
   ['prikbord', '/scene/prikbord', 'flag', 'Prikbord'],
-  ['agenda', '/scene/agenda', 'calendar', 'Agenda'],
+  ['agenda', '/scene/spelen', 'calendar', 'Spelen'],
   ['gids', '/scene/muzikanten', 'people', 'Gids'],
 ];
 
 /** An old Overleg path of the scene, as its new /scene path (null: not one). */
 export function scenePath(p: string): string | null {
   let m: RegExpExecArray | null;
+  if (/^\/scene\/agenda\/?$/.test(p)) return '/scene/spelen';
   if ((m = /^\/overleg\/scene(\/\d+)?\/?$/.exec(p))) return '/scene' + (m[1] ?? '');
   if ((m = /^\/overleg\/prikbord(\/.*)?$/.exec(p))) return '/scene/prikbord' + (m[1] ?? '').replace(/\/$/, '');
   if (/^\/overleg\/banden\/?$/.test(p)) return '/scene/bands';

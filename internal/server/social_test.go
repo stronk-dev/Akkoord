@@ -161,6 +161,17 @@ func TestSocialEventsAndJam(t *testing.T) {
 	if r, code := rsvp(anna, map[string]any{"category": "publiek"}); code != 200 || r.Status != "waitlist" {
 		t.Fatalf("publiek over the cap: %d %+v", code, r)
 	}
+	// A playing role is enough to match, even without a public musician card.
+	want(t, kees.do("PUT", "/api/planner/roles", map[string]any{"roles": []string{"gitaar"}}, nil), 200)
+	checkPlace := func(match string) {
+		t.Helper()
+		var agenda struct{ Items []store.AgendaItem }
+		want(t, kees.do("GET", "/api/scene/agenda", nil, &agenda), 200)
+		if len(agenda.Items) != 1 || agenda.Items[0].Match != match {
+			t.Fatalf("want opening %q, got %+v", match, agenda)
+		}
+	}
+	checkPlace("gitaar")
 	// ---- signups per instrument, rules, waitlist ----
 	if _, code := rsvp(sanne, map[string]any{"category": "meespelen", "instrument": "gitaar"}); code != 400 {
 		t.Fatalf("without ticking the rules = %d", code)
@@ -171,6 +182,7 @@ func TestSocialEventsAndJam(t *testing.T) {
 	if r, code := rsvp(sanne, map[string]any{"category": "meespelen", "instrument": "gitaar", "rules": true, "show_name": true}); code != 200 || r.Status != "going" {
 		t.Fatalf("sanne gitaar: %d %+v", code, r)
 	}
+	checkPlace("") // the last place was taken
 	if r, code := rsvp(kees, map[string]any{"category": "meespelen", "instrument": "Gitaar", "rules": true, "show_name": true}); code != 200 || r.Status != "waitlist" {
 		t.Fatalf("kees gitaar waits: %d %+v", code, r)
 	}
@@ -216,13 +228,23 @@ func TestSocialEventsAndJam(t *testing.T) {
 	if code != 200 || strings.Contains(raw, "Kerkstraat") || !strings.Contains(raw, "Utrecht") {
 		t.Fatalf("outsider: %d %s", code, raw)
 	}
-	// Wie komt er: counts for everyone; names only of those who show theirs,
-	// to fellow attendees who show their own (Joris hid his).
-	if !strings.Contains(raw, `"going":{"meespelen":1,"publiek":1}`) || strings.Contains(raw, "Kees") || strings.Contains(raw, "Joris") {
-		t.Fatalf("outsider sees counts, no names: %s", raw)
+	// The roster has no attendance totals. A spectator cannot retrieve the names.
+	if strings.Contains(raw, `"going":`) || strings.Contains(raw, `"waitlist":`) || strings.Contains(raw, "Kees") || strings.Contains(raw, "Joris") {
+		t.Fatalf("outside viewer received attendance information: %s", raw)
+	}
+	if _, code := rsvp(joris, map[string]any{"category": "publiek", "show_name": true}); code != 200 {
+		t.Fatal(code)
+	}
+	if _, _, raw := sceneOf(t, joris, ev.ID); strings.Contains(raw, "Kees") {
+		t.Fatalf("fan sees attendee: %s", raw)
+	}
+	var fans struct{ Items []store.AgendaItem }
+	joris.do("GET", "/api/scene/agenda", nil, &fans)
+	if len(fans.Items) != 1 || len(fans.Items[0].Faces) != 0 || fans.Items[0].Others {
+		t.Fatalf("fan agenda: %+v", fans)
 	}
 	p, _, raw = sceneOf(t, kees, ev.ID)
-	if len(p.People) != 1 || p.People[0].Name != "Kees" || strings.Contains(raw, "Joris") || p.RSVPs != nil {
+	if !strings.Contains(raw, `"audience":true`) || len(p.People) != 1 || p.People[0].Name != "Kees" || strings.Contains(raw, "Joris") || p.RSVPs != nil {
 		t.Fatalf("fellow attendee: %s", raw)
 	}
 	p, _, _ = sceneOf(t, lars, ev.ID)
@@ -339,7 +361,12 @@ func TestSocialEventsAndJam(t *testing.T) {
 	if code := vote(joris, po.ID, true); code != 403 {
 		t.Fatalf("aanhang votes = %d", code)
 	}
-	p, _, _ = sceneOf(t, kees, ev.ID)
+	p, _, raw = sceneOf(t, kees, ev.ID)
+	if len(p.Lineup) != 4 || len(p.Lineup[0].Slots) != 1 || strings.Contains(raw, "Piet") {
+		t.Fatalf("anonymous player named: %s", raw)
+	}
+	// The organiser still needs the full running order.
+	p, _, _ = sceneOf(t, lars, ev.ID)
 	if len(p.Lineup) != 4 || len(p.Lineup[0].Slots) != 2 || p.Lineup[0].Votes != 1 {
 		t.Fatalf("line-up: %+v", p.Lineup)
 	}
