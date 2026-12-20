@@ -569,6 +569,13 @@ async function fixture() {
   // A musician invite from Jules (Ik → Uitnodigen, SC08): the signed-out newcomer's link.
   let musician = '';
   try { musician = (await must(people.Jules, 'POST', '/api/me/uitnodigingen', { note: 'voor Femke, gitaar' })).path } catch (e) { console.log('note: no musician invite', e.message) }
+  // Femke is an established former band member. Day one starts with a
+  // separate musician invitation, leaving the signed-out journey's link open.
+  if (!ONLY.length || ONLY.includes('nob-day1')) {
+    const welcome = await must(people.Jules, 'POST', '/api/me/uitnodigingen', { note: 'voor Puck' });
+    await person('Puck', welcome.path);
+    await park('Puck');
+  }
   people.Leerling = await person('Leerling');
   await park('Bezoeker', 'Leerling', 'Jules');
   // Let live pushes settle.
@@ -625,7 +632,7 @@ try {
   check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
   const ctx = { ...fx, day, ids: fx.demo.ids };
   const journeys = JOURNEYS(ctx).filter(j => !ONLY.length || ONLY.includes(j.id));
-  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo', beheerzonderband: 'Olaf' };
+  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', muzikantnieuw: 'Puck', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo', beheerzonderband: 'Olaf' };
 
   if (EXPLORE) {
     const dump = {};

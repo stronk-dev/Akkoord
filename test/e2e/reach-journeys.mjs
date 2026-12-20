@@ -21,7 +21,7 @@
 // 'one-hand' means an instrument in hand: one coarse tap or a pedal, never a drag.
 //
 // Personas (reach.mjs): leider Sanne, lid Jules, nieuw Kees, invaller Vera,
-// uitgenodigd Mila (joined through an invite link in the fixture), aanhang Joris, zonderband Femke, tweebands Anna, admin Noor, beheerzonderband Olaf (admin in no band), moderator Finn,
+// uitgenodigd Mila (joined through an invite link in the fixture), aanhang Joris, zonderband Femke, muzikantnieuw Puck, tweebands Anna, admin Noor, beheerzonderband Olaf (admin in no band), moderator Finn,
 // bemiddelaar Marit, organisator Olga, bezoeker (signed out), leerling.
 const nav = (name, o = {}) => ({ op: 'nav', name, ...o });
 const tap = (spec, o = {}) => ({ op: 'tap', spec, ...o });
@@ -555,9 +555,9 @@ export const JOURNEYS = c => {
       steps: [...who, menu('Wat is nieuw')], goal: '#ovNews article[data-entry] .ovlist li' }),
     J('lid-report', 'lid', 'rare', 'desk', 'Report a problem to the admin', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Probleem melden', act: true,
       steps: [...who], goal: { t: 'Probleem melden', in: '.pop', sel: '[role=menuitem],button' } }),
-    J('nob-day1', 'zonderband', 'rare', 'phone', 'Find the first steps as a musician without a band', {
+    J('nob-day1', 'muzikantnieuw', 'rare', 'phone', 'Find the first steps as a musician without a band', {
       moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 3,
-      home: 'Scene → Voor jou → Welkom', steps: [nav('scene')], goal: '#scWelcome a[href="/ik/muzikantkaart"]' }),
+      home: 'Scene → Voor jou → Welkom', steps: [nav('scene')], goal: '#scWelcome a:first-of-type[href="/ik/muzikantkaart"]' }),
     J('nob-voorjou', 'zonderband', 'weekly', 'phone', 'Find this week’s calls from home without a band', {
       moment: 'glance', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scWeek a[href="/scene/prikbord"]' }),
