@@ -153,5 +153,73 @@ try {
       }
     }
   }
+  // Every scope spans six pages. Keep the existing recordings to exercise
+  // mixed access, chapters and several takes of the same song.
+  const tone = await a.ev(`const rate=8000,n=rate*6,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+    tag(0,'RIFF');v.setUint32(4,36+n*2,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,n*2,true);
+    for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(6000*Math.sin(2*Math.PI*220*i/rate)),true);
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({name:'Jam aan zee',day:'${past(1)}',kind:'home',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    return (await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json())`);
+  if (!tone.id) throw Error('Could not upload the playable jam');
+  sql(`BEGIN;
+    CREATE TEMP TABLE series AS WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<105) SELECT i FROM n;
+    INSERT INTO songs(workspace_id,title) SELECT ${ws},printf('Sein %03d',i) FROM series;
+    INSERT INTO revisions(song_id,author_id,body) SELECT id,${me.id},'Title: '||title||char(10)||'[Intro]'||char(10)||'Am G' FROM songs WHERE workspace_id=${ws} AND title LIKE 'Sein %';
+    UPDATE songs SET head_revision_id=(SELECT max(id) FROM revisions WHERE song_id=songs.id) WHERE workspace_id=${ws} AND title LIKE 'Sein %';
+    INSERT INTO recordings(workspace_id,uploaded_by,size,received,ext,mime,name,day,state,visibility,kind,duration,chapters_json,song_id)
+      SELECT ${ws},${me.id},64,64,'mp3','audio/mpeg',title,'${past(260)}','published','private','home',90,'[]',id FROM songs WHERE workspace_id=${ws} AND title LIKE 'Sein %';
+    INSERT INTO recordings(workspace_id,uploaded_by,size,received,ext,mime,name,day,state,visibility,kind,duration,chapters_json)
+      SELECT ${ws},${me.id},64,64,'mp3','audio/mpeg',printf('Avond %03d',i),'${past(240)}','draft','private','session',1800,'[]' FROM series
+      UNION ALL SELECT ${ws},${me.id},64,64,'mp3','audio/mpeg',printf('Idee %03d',i),'${past(45)}','published','private','home',90,'[]' FROM series;
+    COMMIT;`);
+  for (const [scope, query, field] of [['songs','Sein','song'],['whole','Avond','id'],['loose','Idee','id']]) {
+    const ids = new Set();
+    for (let i=0;i<105;i+=20) {
+      const res = await api(a, `/api/recordings?overview=${scope}&q=${query}&offset=${i}&limit=20`);
+      if (res.counts[scope]!==105 || res.records.length!==Math.min(20,105-i)) throw Error('Unexpected page '+scope+' '+i+' '+JSON.stringify(res.counts)+' rows '+res.records.length);
+      for (const r of res.records) ids.add(r[field]);
+    }
+    check(ids.size===105, scope+' pages cover each match exactly once including ties',ids.size);
+  }
+  for (const [w,h] of [[390,844],[1440,900]]) {
+    await a.size(w,h);
+    await a.go('/opnames?scope=loose&page=6');
+    check(await a.until(`const r=document.querySelector('[data-loose="${jam}"]');return r?.querySelector('[data-lrename]')&&r.querySelector('[data-lplay]')&&r.querySelector('.rs-ln')?.textContent==='Jam in E'`),`${w}: deep link to page six keeps the jam's play and rename actions`);
+    await a.go('/opnames');
+    const ready = await a.until(`return document.querySelectorAll('#rList .rs-row').length===20&&document.querySelector('.rs-row svg.gl-svg')`,10000);
+    const metrics = await a.ev(`return {ms:Math.round(performance.now()),lines:document.querySelectorAll('.rs-row svg.gl-svg').length,
+      entries:document.querySelectorAll('#rList [data-whole],#rList [data-loose]').length,
+      full:performance.getEntriesByType('resource').filter(e=>e.name.endsWith('/api/recordings')).length}`);
+    console.log('first page',w,metrics);
+    check(ready&&metrics.lines>0&&metrics.lines<20&&metrics.entries<=4&&!metrics.full,`${w}: bounded first render in ${metrics.ms} ms with ${metrics.lines} charts and no full recording list`,metrics);
+    check(await a.ev(visible('.rs-row .rs-tt b')),`${w}: first song is visible without scrolling past shortcuts`);
+    await shot(a,`large-${w}-${metrics.ms}ms-${metrics.lines}lines`);
+    check(await a.ev(visible(`[data-wedit="${yrec}"]`)),`${w}: the latest uncut session stays in view`);
+    await a.click(`[data-wedit="${yrec}"]`);
+    check(await a.until(`return location.pathname.endsWith('/opnames/${yrec}/bewerken')&&!document.getElementById('recEd').hidden`),`${w}: cut the latest session in one tap from Opnames`);
+    await a.go('/opnames');
+    await a.until(`return document.querySelector('[data-lplay="${tone.id}"]')`);
+    await a.click(`[data-lplay="${tone.id}"]`);
+    check(await a.until(`const el=document.querySelector('#recAudio');return el&&!el.paused&&el.currentTime>0&&el.currentSrc.includes('/recordings/${tone.id}/')`),`${w}: play the loose jam in one tap from Opnames`);
+    await a.ev("document.querySelector('#recAudio').pause()");
+    for (const [scope,query,row] of [['whole','Avond','[data-whole]'],['loose','Idee','[data-loose]'],['songs','Sein','.rs-row']]) {
+      await a.click(`[data-oscope="${scope}"]`);
+      await a.type('#rlQ',query);
+      const ready=await a.until(`return document.querySelector('[data-oscope="${scope}"][aria-pressed=true] span')?.textContent==='105'&&document.querySelectorAll('#rList ${row}').length===20`);
+      check(ready,`${w}: ${scope} keeps its search and has 20 of 105 rows`);
+      await a.click('[data-opage="20"]');
+      check(await a.until(`return document.querySelector('.rs-pages')?.textContent.includes('21–40 van 105') && document.querySelector('#rlQ').value==='${query}'`),`${w}: next page of ${scope}`);
+    }
+    const before = await a.ev(`const el=document.querySelector('#rList');el.scrollTop=420;return el.scrollTop`);
+    await a.click('#rList .rs-row:nth-child(8)');
+    await a.until("return location.pathname.includes('/opnames/liedje/')&&document.querySelector('.rsp-back')");
+    await a.ev("history.back()");
+    check(await a.until(`return location.pathname.endsWith('/opnames')&&document.querySelector('#rlQ')?.value==='Sein'&&document.querySelector('.rs-pages')?.textContent.includes('21–40')&&${before}>0&&Math.abs(document.querySelector('#rList').scrollTop-${before})<3`),`${w}: Back restores page, search and scroll`);
+    await a.type('#rlQ', 'zomerregen '+o.slice(0,4)+' '+['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'][+o.slice(5,7)-1]);
+    await a.ev(`document.querySelector('#rlQ').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
+    check(await a.until(`return location.pathname.endsWith('/opnames/liedje/${songs.Zomerregen}')&&location.search.includes('take=')&&document.querySelector('.gl-tip [data-gplay]')`),`${w}: search and Enter select the older take directly`);
+  }
   finish();
 } catch (e) { finish(e) }
