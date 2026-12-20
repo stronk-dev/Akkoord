@@ -141,7 +141,8 @@ export function strookHtml(st: Strook, l: StrookLayout, r: StrookRender): string
     }
     const key = playKey(ln, s), name = s.title || 'Nummer';
     const style = `${pos(it.a, it.b, it.lane)};--sk:${r.colour(s.song)}`;
-    const chips = v && key && r.sections ? r.sections(s, ln) : [];
+    // Section chips: by the block on a phone; on a wide strip inside it, when it has the room.
+    const chips = key && r.sections && (v || it.b - it.a >= 110) ? r.sections(s, ln) : [];
     const inner = `<b>${escH(name)}</b>${chips.length ? `<span class="sk-chips">${chips.slice(0, 4).map(c => `<span class="sk-chip" data-strook-play="${escH(`${key}@${c.at}`)}">${escH(c.name)}</span>`).join('')}</span>` : ''}`;
     return key
       ? `<button type="button" class="sk-b${r.on === key ? ' sk-on" aria-current="true' : ''}" data-strook-play="${escH(key)}" style="${style}" aria-label="${escH(`${name} afspelen`)}">${inner}</button>`
@@ -190,7 +191,7 @@ export const STROOK_CSS = `
 .sk-b.off{cursor:default;opacity:.55}
 .sk-b.sk-on{outline:2px solid var(--ink);outline-offset:1px}
 .sk-b:focus-visible{outline:2px solid var(--acc,var(--ink));outline-offset:2px}
-.sk-chips{display:flex;flex-wrap:wrap;gap:3px}
+.sk-chips{display:flex;flex-wrap:wrap;gap:3px}.sk-h .sk-chips{flex-wrap:nowrap;overflow:hidden;margin-left:6px;min-width:0}
 .sk-chip{padding:0 5px;border-radius:8px;background:rgba(255,255,255,.85);color:#222;font-size:11px;line-height:16px;cursor:pointer}
 .sk-talk{position:absolute;border-radius:6px;background:repeating-linear-gradient(135deg,var(--line) 0 4px,transparent 4px 8px);color:var(--mut);font-size:11px;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .sk-talk i{font-style:normal;white-space:nowrap;background:var(--bg);padding:0 4px;border-radius:4px}
