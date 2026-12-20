@@ -140,7 +140,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`,
+`lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`, `leider-plein-promo`,
 `mod-slow`, `mod-rust`.
 
 **Flows.** *Lid* 2–3 (Overleg, proposals, Bandafspraken, Melden),
