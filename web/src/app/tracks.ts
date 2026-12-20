@@ -45,7 +45,8 @@ export const mayLeave = (r: Kinded) => !isLoose(r) || (!otherArtists(r.kind) && 
  */
 export type Origin = '' | 'repetitie' | 'optreden' | 'jam' | 'soundcheck' | 'studio' | 'idee' | 'thuis' | 'les' | 'referentie';
 export const AVOND: Origin[] = ['repetitie', 'optreden', 'jam', 'soundcheck'];
-export { ORIGIN_NL } from './growth.ts';
+import { ORIGIN_NL } from './growth.ts';
+export { ORIGIN_NL };
 /** The first question of Toevoegen: what is it? (an evening first asks which kind of evening). */
 export const ORIGIN_KINDS: { o: Origin | 'avond'; label: string; ic: string; tip: string }[] = [
   { o: 'avond', label: 'Een avond', ic: 'calendar', tip: 'Repetitie, optreden, jam of soundcheck: één lange opname die je in nummers knipt.' },
