@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0152 extends event series to weekly rehearsals. Planner creation accepts `repeat_until`, availability accepts `weekly`, and `preview=middag|avond` returns counts for the selected date range.
+
 - Both Agenda links open upcoming appointments. Player requests to `GET /api/planner` can include `upcoming=1` for batch gig readiness and the viewer’s own leerlijst progress.
 
 - A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.

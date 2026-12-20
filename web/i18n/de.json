@@ -1029,6 +1029,8 @@
   "agenda.learnGig": "Für diesen Auftritt lernen",
   "agenda.toLearn": "Noch {n}",
   "agenda.learned": "Alles gelernt",
+  "agenda.exception": "Ausnahme",
+  "agenda.completeSeries": "Alle {n} Termine vollständig besetzt",
   "agenda.complete": "Vollständig",
   "agenda.missing": "Fehlt: {parts}",
   "agenda.noParts": "Noch keine Besetzung",

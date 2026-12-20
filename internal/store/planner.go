@@ -38,6 +38,8 @@ type PlanMember struct {
 }
 
 type Availability struct {
+	Weekly    bool   `json:"weekly,omitempty"`
+	Exception bool   `json:"exception,omitempty"`
 	Member    int64  `json:"member"`
 	Day       string `json:"day"`
 	Part      string `json:"part"`
@@ -77,16 +79,17 @@ type Change struct {
 }
 
 type Event struct {
-	ID          int64  `json:"id"`
-	Day         string `json:"day"`
-	Part        string `json:"part"`
-	Kind        string `json:"kind"`
-	SceneKind   string `json:"scene_kind,omitempty"`
-	Start       string `json:"start"`
-	Place       string `json:"place"`
-	Note        string `json:"note"`
-	Setlist     int64  `json:"setlist,omitempty"`
-	SetlistName string `json:"setlist_name,omitempty"`
+	WeeklySeries int64  `json:"weekly_series,omitempty"`
+	ID           int64  `json:"id"`
+	Day          string `json:"day"`
+	Part         string `json:"part"`
+	Kind         string `json:"kind"`
+	SceneKind    string `json:"scene_kind,omitempty"`
+	Start        string `json:"start"`
+	Place        string `json:"place"`
+	Note         string `json:"note"`
+	Setlist      int64  `json:"setlist,omitempty"`
+	SetlistName  string `json:"setlist_name,omitempty"`
 	// SetlistTitles: the linked setlist's song titles (aanhang's planner only, tiers.go).
 	SetlistTitles []string `json:"setlist_titles,omitempty"`
 	CreatedBy     string   `json:"created_by"`
@@ -154,8 +157,9 @@ func autoAnswer(kind, state string) string {
 
 // Planner is everything the planner view needs for a date range.
 type Planner struct {
-	Members  []PlanMember `json:"members"`
-	Required []string     `json:"required"` // the standing line-up's parts when saved (former Vereist)
+	Weekly   []WeeklyAnswer `json:"weekly,omitempty"`
+	Members  []PlanMember   `json:"members"`
+	Required []string       `json:"required"` // the standing line-up's parts when saved (former Vereist)
 	// Lineup: the band's standing line-up (eventlineup.go); LineupSet: the
 	// band saved one (false: every lid on their usual role).
 	Lineup    []LineupSlot `json:"lineup"`
@@ -258,14 +262,18 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 		}
 		sort.Strings(p.Required)
 	}
-	rows, err = s.DB.QueryContext(ctx, `SELECT a.member_id, a.day, a.part, a.answer, a.updated_at, a.confirmed_at, a.set_ms FROM availability a JOIN members m ON m.id = a.member_id
+	rows, err = s.DB.QueryContext(ctx, `SELECT a.member_id, a.day, a.part, a.answer, a.updated_at, a.confirmed_at, a.set_ms, a.weekly, EXISTS(
+        SELECT 1 FROM weekly_answers w WHERE w.member_id=a.member_id AND w.part=a.part
+        AND w.weekday=CAST(strftime('%w',a.day) AS INTEGER) AND w.answer<>a.answer
+        AND EXISTS(SELECT 1 FROM events e WHERE e.workspace_id=a.workspace_id AND e.day=a.day AND e.part=a.part AND e.kind='repetitie' AND e.state<>'geschrapt')
+    ) FROM availability a JOIN members m ON m.id = a.member_id
 		WHERE a.workspace_id = ? AND m.workspace_id = a.workspace_id AND m.removed_at IS NULL AND a.day BETWEEN ? AND ? ORDER BY a.day, a.part, a.member_id`, ws, from, to)
 	if err != nil {
 		return p, err
 	}
 	for rows.Next() {
 		var a Availability
-		if err := rows.Scan(&a.Member, &a.Day, &a.Part, &a.Answer, &a.Updated, &a.Confirmed, &a.setMS); err != nil {
+		if err := rows.Scan(&a.Member, &a.Day, &a.Part, &a.Answer, &a.Updated, &a.Confirmed, &a.setMS, &a.Weekly, &a.Exception); err != nil {
 			rows.Close()
 			return p, err
 		}
@@ -274,6 +282,11 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	rows.Close()
 	if p.Availability, err = s.withAuto(ctx, ws, m.ID, from, to, p.Availability, p.Now); err != nil {
 		return p, err
+	}
+	if Full(m.Tier) {
+		if p.Weekly, err = s.weeklyAnswers(ctx, ws, m.ID); err != nil {
+			return p, err
+		}
 	}
 	if p.Events, err = s.events(ctx, `e.workspace_id = ? AND e.day BETWEEN ? AND ?`, ws, from, to); err != nil {
 		return p, err
@@ -481,6 +494,9 @@ func logChange(ctx context.Context, db execer, m Member, day, part, what, eventK
 func (s *Store) ConfirmAvailability(ctx context.Context, m Member, today, month string) (int64, error) {
 	t := now()
 	if month == "" {
+		if _, err := s.DB.ExecContext(ctx, `UPDATE weekly_answers SET updated_at=? WHERE member_id=?`, t, m.ID); err != nil {
+			return 0, err
+		}
 		if _, err := s.DB.ExecContext(ctx, `UPDATE members SET planner_confirmed_at = ? WHERE id = ?`, t, m.ID); err != nil {
 			return 0, err
 		}
@@ -532,7 +548,7 @@ func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer
 		_, err = tx.ExecContext(ctx, `DELETE FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part)
 	default:
 		_, err = tx.ExecContext(ctx, `INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at, set_ms) VALUES (?,?,?,?,?,?,?,?)
-		ON CONFLICT(member_id, day, part) DO UPDATE SET answer = excluded.answer, updated_at = excluded.updated_at, confirmed_at = excluded.confirmed_at, set_ms = excluded.set_ms`,
+		ON CONFLICT(member_id, day, part) DO UPDATE SET answer = excluded.answer, updated_at = excluded.updated_at, confirmed_at = excluded.confirmed_at, set_ms = excluded.set_ms, weekly=0`,
 			m.Workspace.ID, m.ID, day, part, answer, t, t, nowMS())
 	}
 	if err != nil {
@@ -541,6 +557,9 @@ func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer
 	what := answer
 	if what == "" {
 		what = "gewist"
+		if _, err = tx.ExecContext(ctx, applyWeekly+` AND day=? ON CONFLICT DO NOTHING`, m.ID, part, day); err != nil {
+			return err
+		}
 	}
 	if err := logChange(ctx, tx, m, day, part, what, ""); err != nil {
 		return err
@@ -580,7 +599,8 @@ func (s *Store) SetRequiredRoles(ctx context.Context, ws int64, roles []string) 
 func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, e.note,
 		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), coalesce(e.created_by, 0), e.rev, e.updated_at, e.state, e.state_at, e.details,
-		coalesce((SELECT a.request_id FROM evening_asks a WHERE a.event_id = e.id LIMIT 1), 0), coalesce(sb.display_name, ''),coalesce((SELECT hub_kind FROM social_events WHERE event_id=e.id),'')
+		coalesce((SELECT a.request_id FROM evening_asks a WHERE a.event_id = e.id LIMIT 1), 0), coalesce(sb.display_name, ''),coalesce((SELECT hub_kind FROM social_events WHERE event_id=e.id),''),
+        coalesce((SELECT s.id FROM event_series s WHERE s.id=e.series_id AND s.cadence='weekly' AND s.workspace_id=e.workspace_id),0)
         FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
 		LEFT JOIN members c ON c.id = e.created_by LEFT JOIN members sb ON sb.id = e.state_by
 		WHERE `+where+` ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id`, args...)
@@ -592,7 +612,7 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
 	for rows.Next() {
 		var e Event
 		var details string
-		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Creator, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated, &e.StateBy, &e.SceneKind); err != nil {
+		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Creator, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated, &e.StateBy, &e.SceneKind, &e.WeeklySeries); err != nil {
 			return nil, err
 		}
 		e.Details = parseDetails(details)
@@ -891,7 +911,7 @@ func (s *Store) withAuto(ctx context.Context, ws, viewer int64, from, to string,
 			delete(autos, k)
 		default:
 			out = append(out, Availability{Member: h.Member, Day: h.Day, Part: h.Part, Answer: a.answer, Updated: a.since / 1000,
-				Confirmed: nowMs / 1000, Auto: true, Hand: h.Answer, Busy: a.busy})
+				Confirmed: nowMs / 1000, Auto: true, Weekly: h.Weekly, Exception: h.Exception || h.Weekly && h.Answer != a.answer, Hand: h.Answer, Busy: a.busy})
 			delete(autos, k)
 		}
 	}
@@ -1006,8 +1026,10 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE events SET created_by = ?2 WHERE created_by = ?1`,
 		`UPDATE events SET updated_by = ?2 WHERE updated_by = ?1`,
 		`UPDATE calendar_feeds SET created_by = ?2 WHERE created_by = ?1`,
-		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at, set_ms)
-			SELECT workspace_id, ?2, day, part, answer, updated_at, confirmed_at, set_ms FROM availability WHERE member_id = ?1`,
+		`INSERT OR IGNORE INTO weekly_answers(workspace_id,member_id,weekday,part,answer,updated_at)
+        SELECT workspace_id,?2,weekday,part,answer,updated_at FROM weekly_answers WHERE member_id=?1`,
+		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at, set_ms, weekly)
+            SELECT workspace_id, ?2, day, part, answer, updated_at, confirmed_at, set_ms, weekly FROM availability WHERE member_id = ?1`,
 		`UPDATE planner_changes SET member_id = ?2 WHERE member_id = ?1`,
 		// Practice: drill scores and the work list move over; an open item
 		// the remaining member already has open is dropped.
