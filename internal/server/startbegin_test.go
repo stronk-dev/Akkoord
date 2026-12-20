@@ -127,19 +127,18 @@ func TestComposeBegin(t *testing.T) {
 			}
 		}
 	}
-	if len(rows) != 2 || rows[0].Kind != "begin_take" || rows[1].Kind != "roles" {
+	if len(rows) != 3 || rows[0].Kind != "begin_take" || rows[1].Kind != "roles" || rows[2].Kind != "recovery" {
 		t.Fatalf("Begin hier rows = %+v", rows)
 	}
 	all := strings.Join(ids, ",")
 	if strings.Contains(all, "takes") {
 		t.Fatalf("Nieuw om te horen repeats the Terugluisteren row: %s", all)
 	}
-	if out.Kop.Title != "Welkom in De Demoband" || out.Kop.Text != "Drie dingen om mee te beginnen." {
+	if out.Kop.Title != "Welkom in De Demoband" || out.Kop.Text != "Vier dingen om mee te beginnen." {
 		t.Fatalf("newcomer Kop = %+v", out.Kop)
 	}
-	// Begin hier before Voor jou (the account's own rows).
-	if strings.Index(all, "begin") > strings.Index(all, "account") && strings.Contains(all, "account") {
-		t.Fatalf("Begin hier below Voor jou: %s", all)
+	if strings.Contains(all, "account") {
+		t.Fatalf("recovery appears twice: %s", all)
 	}
 
 	// A founder's rows sit above the recovery row too, and the Kop stays Vandaag.
@@ -182,14 +181,14 @@ func TestStartBegin(t *testing.T) {
 		t.Fatalf("founder after songs and a gig: %s", beginOf(t, v))
 	}
 
-	// Kees joins as lid: welcomed, the week-1 rows in loop order, roles last.
+	// Kees joins as lid: welcomed, the week-1 rows in loop order, then roles and recovery.
 	kees := newClient(t, ts.URL)
 	inviteAs(t, sanne, sanne, kees, "lid", "Kees")
 	v, raw = startOf(t, kees, slug)
-	if got := beginOf(t, v); got != "begin_planner,begin_set,roles" {
+	if got := beginOf(t, v); got != "begin_planner,begin_set,roles,recovery" {
 		t.Fatalf("newcomer rows = %s (%s)", got, raw)
 	}
-	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Drie dingen om mee te beginnen." {
+	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Vier dingen om mee te beginnen." {
 		t.Fatalf("newcomer Kop = %+v", v.Kop)
 	}
 	// The band has a song: Muziek maken says how the band stands (U96b), no Zo staat de band ervoor beside it.
@@ -204,11 +203,11 @@ func TestStartBegin(t *testing.T) {
 	want(t, kees.do("PUT", "/api/b/"+slug+"/planner/availability", map[string]any{"day": rehDay, "part": "avond", "answer": "kan"}, nil), 204)
 	want(t, kees.do("POST", "/api/b/"+slug+"/setlists/"+itoa(sl.ID)+"/seen", nil, nil), 204)
 	// The one rule: the gig needs an answer too, so the row moves on to it.
-	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "begin_planner,roles" || !strings.Contains(raw, `"title":"Optreden `) {
+	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "begin_planner,roles,recovery" || !strings.Contains(raw, `"title":"Optreden `) {
 		t.Fatalf("after the rehearsal: %s (%s)", beginOf(t, v), raw)
 	}
 	want(t, kees.do("PUT", "/api/b/"+slug+"/planner/availability", map[string]any{"day": gigDay, "part": "avond", "answer": "misschien"}, nil), 204)
-	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "roles" {
+	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "roles,recovery" {
 		t.Fatalf("after answering and opening the set: %s (%s)", beginOf(t, v), raw)
 	}
 	// Another band's setlist cannot be marked.

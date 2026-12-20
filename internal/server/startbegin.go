@@ -155,7 +155,7 @@ func bandState(f store.BeginFacts, b store.MyBand, now time.Time) *startBandStat
 }
 
 // composeBegin: the Begin hier widget's rows (the band's roles row moves in
-// from Te doen) and, for a newcomer, the Kop. Returns the rows left for Te
+// from Te doen) and, for a newcomer, the recovery link and the Kop. Returns the rows left for Te
 // doen and whether the Nieuw om te horen tile opens the same recording as the
 // Terugluisteren row (then only the row stays).
 func composeBegin(out *startOut, todo []startTodo) (rows, rest []startTodo, sameTake bool) {
@@ -164,12 +164,21 @@ func composeBegin(out *startOut, todo []startTodo) (rows, rest []startTodo, same
 		return nil, todo, false // a set-up band: the founder's roles row stays in Te doen
 	}
 	rows = append(rows, bg.Rows...)
+	var recovery *startTodo
 	for _, t := range todo {
 		if t.Kind == "roles" && t.Group == bg.Slug {
 			rows = append(rows, t)
 			continue
 		}
+		if bg.Kind == "newcomer" && t.Kind == "recovery" && t.Group == "" {
+			t.Hint = "Om later weer in te loggen"
+			recovery = &t
+			continue
+		}
 		rest = append(rest, t)
+	}
+	if recovery != nil {
+		rows = append(rows, *recovery)
 	}
 	learn := out.Learn != nil && out.Learn.Slug == bg.Slug
 	if bg.Kind == "newcomer" && (len(rows) > 0 || learn) {
