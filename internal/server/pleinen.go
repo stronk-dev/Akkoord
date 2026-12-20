@@ -1044,6 +1044,9 @@ func (s *server) adminPleinLog(w http.ResponseWriter, r *http.Request) {
 // tells their audience the state changed. client: the tab that caused it.
 func (s *server) sweepPleinen(client string) {
 	ctx := contextBG()
+	// The existing one-minute sweep also delivers first-topic prompts
+	// and quiet-hour notices when no one has the bell open.
+	s.pingAccounts(s.st.ReleaseHeld(ctx, s.now()).Accounts, 0)
 	told, changed, err := s.st.SweepPleinOrphans(ctx)
 	if err != nil {
 		slog.Error("plein sweep", "err", err)

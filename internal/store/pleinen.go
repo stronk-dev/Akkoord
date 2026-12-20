@@ -526,7 +526,7 @@ func (s *Store) JoinPlein(ctx context.Context, m Member, id int64, on bool) erro
 				if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO cafe_mutes VALUES(?)", m.Account); err != nil {
 					return err
 				}
-				_, err := tx.ExecContext(ctx, `DELETE FROM plein_held WHERE account_id=? AND conversation_id IN
+				_, err := tx.ExecContext(ctx, `DELETE FROM plein_held WHERE kind!='check-topic' AND account_id=? AND conversation_id IN
                     (SELECT id FROM conversations WHERE space_id=?)`, m.Account, p.space)
 				return err
 			})
@@ -790,8 +790,20 @@ func (s *Store) NotifyPlein(ctx context.Context, m Member, c Conv, msg Message, 
 		}
 	}
 	me := s.accountOf(ctx, m)
+	if !msg.AsBand {
+		if inviter := s.firstPostInviter(ctx, me, msg.ID); inviter != 0 {
+			targets[inviter] = "first-post"
+		}
+	}
+	return s.sendPleinNotices(ctx, c, msg.ID, m.ID, me, targets, now)
+}
+
+func (s *Store) sendPleinNotices(ctx context.Context, c Conv, msg, by, me int64, targets map[int64]string, now time.Time) Told {
 	var out Told
 	for acct, kind := range targets {
+		if acct == 0 {
+			continue
+		}
 		var muted bool
 		if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM cafe_mutes u JOIN cafe f JOIN pleinen p ON p.id=f.plein_id
             JOIN conversations c ON c.space_id=p.space_id WHERE u.account_id=? AND c.id=?)`, acct, c.ID).Scan(&muted); err != nil || muted {
@@ -805,10 +817,10 @@ func (s *Store) NotifyPlein(ctx context.Context, m Member, c Conv, msg Message, 
 		}
 		if until := QuietUntil(s.PleinPrefsOf(ctx, acct), now); !until.IsZero() {
 			s.DB.ExecContext(ctx, `INSERT INTO plein_held(account_id, kind, conversation_id, message_id, by_member, created_at, release_at) VALUES (?,?,?,?,?,?,?)`,
-				acct, kind, c.ID, msg.ID, nullable(m.ID), now.UnixMilli(), until.UnixMilli())
+				acct, kind, c.ID, msg, nullable(by), now.UnixMilli(), until.UnixMilli())
 			continue
 		}
-		if s.addAccountNotice(ctx, acct, kind, c.ID, msg.ID) {
+		if s.addAccountNotice(ctx, acct, kind, c.ID, msg) {
 			out.Accounts = append(out.Accounts, acct)
 		}
 	}
@@ -849,6 +861,11 @@ func (s *Store) ReleaseHeld(ctx context.Context, now time.Time) Told {
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			continue // another request delivered it
+		}
+		if h.kind == "check-topic" {
+			told := s.unansweredTopic(ctx, h.conv, h.msg, h.acct, now)
+			out.Accounts = append(out.Accounts, told.Accounts...)
+			continue
 		}
 		if s.addAccountNotice(ctx, h.acct, h.kind, h.conv, h.msg) {
 			out.Accounts = append(out.Accounts, h.acct)

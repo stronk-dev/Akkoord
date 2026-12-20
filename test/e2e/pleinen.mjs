@@ -163,6 +163,7 @@ try {
   check(await L.until(`return document.querySelectorAll('#plAll .plcard').length===3`), 'aanhang with a card: both pleinen');
   await L.go(`/scene/plein/${utrecht.id}`);
   check(await post(L, 'Leuk optreden gisteren in Tivoli!'), 'aanhang: posts in Utrecht');
+  check(await L.until(`return [...document.querySelectorAll('#tConv .cvband')].some(b=>b.textContent==='Nieuw hier')`), 'a new musician gets a short-lived label on the general discussion too');
   check(await L.ev(`return !document.getElementById('plHat')`), 'aanhang: no "als band" choice');
   // A musician with no band permissions can start a topic and filter on the card's region.
   await L.size(390, 844);
@@ -176,6 +177,7 @@ try {
   await L.click('#plStart button');
   check(await L.until(`return location.pathname.includes('/scene/onderwerp/') && document.querySelector('#plFollow')?.getAttribute('aria-pressed')==='true' && document.querySelector('#tConv')?.textContent.includes('warme klank')`),
     'topic: opens immediately and the author follows', await L.ev(`return document.querySelector('#plStart [role=alert]')?.textContent`));
+  check(await L.ev(`return [...document.querySelectorAll('#tConv .cvband')].some(b=>b.textContent==='Nieuw hier')`), 'the topic shows the same label');
   await L.click('#plFollow');
   check(await L.until(`return document.querySelector('#plFollow')?.getAttribute('aria-pressed')==='false'`), 'topic: opt out');
   const other = await call(A,'POST',`/api/pleinen/${gear.id}/topics`,{title:'Oefenruimte',text:'Wie zoekt een oefenruimte?',region:'amsterdam'});

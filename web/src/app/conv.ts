@@ -300,7 +300,7 @@ class View implements ConvView {
     const who = m.as_band ? { id: -1 - (m.band_id ?? 0), name } : { id: m.author, name };
     if (m.announce) cont = false;
     const gutter = cont ? `<time class="cvgt" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>` : this.o.scopedPics ? picAvatar(m.pic ? bp(m.pic) : '', who, 34, m.as_band ? 'band' : '') : avatar(who, 34);
-    const head = cont ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.as_band ? '<span class="cvband">als band</span>' : m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}${m.new_here && !m.deleted ? '<span class="cvband">Nieuw hier</span>' : ''}${m.announce && !m.deleted ? `<span class="cvann">${icon('megaphone')} Mededeling</span>` : ''}
+    const head = cont && !m.new_here ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.as_band ? '<span class="cvband">als band</span>' : m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}${m.new_here && !m.deleted ? '<span class="cvband">Nieuw hier</span>' : ''}${m.announce && !m.deleted ? `<span class="cvann">${icon('megaphone')} Mededeling</span>` : ''}
       ${m.at != null ? `<span class="rtime">${clock(m.at)}</span>` : ''}<time class="small" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>${edited}</div>`;
     const cls = `cvm${cont ? ' cont' : ''}${mine ? ' mine' : ''}${this.mentionsMe(m) ? ' at' : ''}${m.announce && !m.deleted ? ' ann' : ''}`;
     const aria = `${esc(name)}, ${esc(full)}`;

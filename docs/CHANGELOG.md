@@ -6,6 +6,9 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Forum first-post and unanswered-topic prompts use the account bell and
+  the existing delayed-delivery queue. No schema change.
+
 - Opnames pages recording groups on the server, preserves search and page on return and draws growth lines as they enter view.
 
 - Unlinked takes can be renamed from Opnames. Whole recordings show sample and processing badges, and take waveforms show playback position.
