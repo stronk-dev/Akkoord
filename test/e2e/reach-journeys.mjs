@@ -656,6 +656,9 @@ export const JOURNEYS = c => {
     // J57: the leader gives a song's part its instrument from the one list (Bezetting: Partij toevoegen → Instrument).
     J('leider-song-part', 'leider', 'monthly', 'desk', "Give a song's part its instrument at the desk: who plays the tweede stem, on what (J57)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bezetting → Partij toevoegen → Instrument', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRoles', { vp: 1440 }), objMore, sheetItem('^Bezetting', { vp: 390 }), tap('.songRoles [data-role=add]')], goal: '.songRoles select[name=instrument]' }),
+    J('leider-score', 'leider', 'monthly', 'desk', 'See who is missing across the next dates and open the next line-up', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Leden → Vaste bezetting → a date',
+      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup a.lnbar')], goal: '#vAfspraak [data-b=kom] .plslots' }),
     J('leider-band-lineup', 'leider', 'rare', 'desk', "Set the band's usual line-up: per part its role and who plays it (J49)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Leden → Vaste bezetting → Bezetting aanpassen', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup [data-lineup-band]')], goal: 'dialog.lued .luedl .luedr' }),
     J('leider-requests', 'leider', 'monthly', 'phone', 'Let in someone who asked to join', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Band → Leden → Wacht op jullie; Vandaag → Te doen (Beslissen)', act: true,

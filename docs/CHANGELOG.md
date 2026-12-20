@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Gig rehearsal letters link to running order times and the setlist. The standing line-up shows coverage across four upcoming dates using the planner's existing rules.
+
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
 
 - README gallery: the Scene shot opens the hub agenda (`/scene/agenda`), since `/scene` opens on *Voor jou*; Scene README images refreshed.
