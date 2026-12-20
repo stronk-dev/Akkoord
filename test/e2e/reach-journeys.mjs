@@ -39,7 +39,7 @@ const sheetItem = (t, o = {}) => tap({ t, in: '.pop', sel: '[role=menuitem]' }, 
 const opmaak = [tap('#pLay', { vp: 1440 }), tap('.view.active .objhead .objtool', { vp: 390 })];
 const admTab = (k, label) => [tap(`#admTab-${k}`, { vp: 1440 }), pick('select[aria-label=Beheeronderdeel]', k, { vp: 390 })];
 // Past evenings live in Agenda → Geweest (K27, band leader's decision of 20 Dec 2026), next to Komend and
-// Maand: Agenda on a phone, the Planner (Maand) on the desk rail, then the Geweest tab. Each row opens its Erna.
+// Maand: Agenda on a phone, Agenda on the desk rail, then the Geweest tab. Each row opens its Erna.
 const sessions = [nav('agenda', { vp: 390 }), nav('planner', { vp: 1440 }), tap('.view.active [data-agseg=geweest]')];
 const lastEvening = tap('#gw .snPast a.snLine[href*="/afspraak/"]');
 // A song's takes panel in Opnames (K27): Liedjes → the song's row; its take opens from its name.
@@ -60,7 +60,8 @@ const grepen = [nav('oefenen'), tap('#prGrips')];
 // next, its set, and the line "Nog jouw antwoord" that points to each day sheet: Kom je? is
 // answered there only, U99a); Maand and Setlijsten are one tap away.
 const agenda = nav('agenda', { vp: 390 });
-const month = [nav('planner', { vp: 1440 }), agenda, tap('#vAgenda [data-agseg=maand]', { vp: 390 })];
+const upcoming = [agenda, nav('planner', { vp: 1440 })];
+const month = [...upcoming, tap('#vAgenda [data-agseg=maand]')];
 // The next gig's set: Setlijsten → the set at 1440; the first event's set in Komend on a phone.
 // In the page: the presence list in the top bar also names the set when a bandmate has it open.
 const nextSet = [nav('setlijsten', { vp: 1440 }), tap({ t: 'Live aan de kade', in: '.view.active', sel: '[data-id],button' }, { vp: 1440 }), agenda, tap('#agList .agset', { vp: 390 })];
@@ -136,12 +137,10 @@ export const JOURNEYS = c => {
     return { id, persona, freq, device, title, budget: BUDGET[freq], fold: ['daily', 'weekly', 'once'].includes(freq), ...o };
   };
   const day = d => `.pday[data-day="${d}"]`;
-  // An event's day sheet: the Planner's day at 1440, the event's row in Agenda → Komend on a phone.
-  const daySheet = (d, ev) => [nav('planner', { vp: 1440 }), tap(`${day(d)} [data-a=day]`, { vp: 1440 }), agenda, tap(`#agList [data-gig="${ev}"] .agwhen`, { vp: 390 })];
-  // Kom je? is answered on the day sheet only (U99a): its bar at every width, or the
-  // Planner grid's own quick cycle at 1440 (the same place). Komend only points there.
-  const answerGoal = `#inspB .plkom [data-ans=kan], ${day(prop)} [data-part=avond]`;
-  const askLine = [nav('planner', { vp: 1440 }), agenda, tap(`#agAsks [data-askday="${prop}"]`, { vp: 390 })];
+  // The date opens the appointment, the separate answer button opens the day sheet.
+  const daySheet = (_d, ev) => [...upcoming, tap(`#agList [data-gig="${ev}"] .aganswer`)];
+  const answerGoal = '#inspB .plkom [data-ans=kan]';
+  const askLine = [...upcoming, tap(`#agAsks [data-askday="${prop}"]`)];
   // The day sheet on a phone (U87): management sits behind ⋯ in Kom je? on top, one grouped sheet.
   const manage = tap('#inspB .plkom [data-a=manage]', { vp: 390, opener: true });
   return [
@@ -157,12 +156,12 @@ export const JOURNEYS = c => {
     J('lid-waits', 'lid', 'daily', 'phone', 'A glance between other things: what waits for me, without scrolling (J44)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Vandaag → the first tiles: Nu, then what is yours',
       steps: [nav('vandaag')], goal: '#jdTiles>[data-mine]' }),
     J('lid-which', 'lid', 'weekly', 'phone', 'Which days still need my answer? (U74, U99a)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → Nog jouw antwoord (one line on top); Agenda → Komend shows the same line',
-      steps: [nav('planner', { vp: 1440 }), agenda], goal: '#plAsk [data-askday], #agAsks [data-askday]' }),
+      steps: upcoming, goal: '#agAsks [data-askday]' }),
     J('lid-answer', 'lid', 'weekly', 'phone', 'Answer availability for a proposed rehearsal (U99a)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'the day sheet → Kom je?; Komend, Straks and the badge only point there', act: true,
       steps: askLine, goal: answerGoal,
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
     // U87: on a phone the day sheet opens on Kom je? with how the answers stand; the names follow under Wie kan er?.
-    J('lid-day-who', 'lid', 'weekly', 'phone', 'Look at a day and see who comes (U87)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 3, home: 'Agenda → the row → the day sheet (Kom je? on top)',
+    J('lid-day-who', 'lid', 'weekly', 'phone', 'Look at a day and see who comes (U87)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 3, home: 'Agenda → the answer button → the day sheet (Kom je? on top)',
       steps: daySheet(prop, c.prop), goal: '#inspB .plwho dd',
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
     // K47: the date is the page. Vandaag's next appointment (or its notice) opens /afspraak/{id}:
@@ -201,8 +200,11 @@ export const JOURNEYS = c => {
     J('lid-agenda-next', 'lid', 'weekly', 'phone', "What's next, and what's its set? (U85)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → Komend (phone); Vandaag → Straks',
       steps: [agenda, nav('vandaag', { vp: 1440 })], goal: '#agList .agrow .agset, #tStraks [data-setlist]' }),
     // J68: Komend scrolls inside its view down to the last date (the view is the one scroll owner under the header).
+    J('lid-agenda-date', 'lid', 'weekly', 'phone', 'Open an appointment from the upcoming dates', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → Komend → appointment',
+      steps: [...upcoming, tap(`#agList [data-gig="${c.prop}"] .agwhen`)], goal: '#vAfspraak.active .afphase' }),
     J('lid-agenda-last', 'lid', 'monthly', 'phone', 'How far ahead is the band booked: the last date in Komend (J68)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Agenda → Komend',
-      steps: [agenda, nav('planner', { vp: 1440 }), tap('.view.active [data-agseg=komend]', { vp: 1440 })], goal: '#agList > li:last-child .agwhen' }),
+      steps: upcoming, goal: '#agList > li:last-child .agwhen' }),
     J('lid-stage', 'lid', 'weekly', 'phone', 'Play the set on stage (Podium)', { gigDay: true, moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 1, home: 'Setlijst → Podium', act: true,
       steps: [...nextSet], alts: [[straksSet]], goal: '[data-a=playall]' }),
     // J57: on stage every song shows my part from its Bezetting ("Jij: Bas") and the grips for it; nothing to switch between songs.
@@ -637,11 +639,11 @@ export const JOURNEYS = c => {
     // and from Maand's "Nog te bevestigen" line on the desk, never behind ⋯.
     J('leider-confirm-date', 'leider', 'weekly', 'phone', 'Confirm a proposed date in one tap', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, budget: 2, act: true,
       home: 'Agenda → Komend: the row\'s Bevestigen; Maand: Nog te bevestigen',
-      steps: [agenda, nav('planner', { vp: 1440 })], goal: `#agList [data-confirm="${c.prop}"], #plConfirm [data-confirm-ev="${c.prop}"]` }),
+      steps: upcoming, goal: `#agList [data-confirm="${c.prop}"], #plConfirm [data-confirm-ev="${c.prop}"]` }),
     // Klopt nog (band leader, 20 Dec 2026): re-confirm your own answers before they go stale, always in sight on Komend.
     J('lid-still-right', 'lid', 'weekly', 'phone', 'My old answers: do they still hold?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, act: true,
       home: 'Agenda → Komend: Alles klopt nog on top, Klopt nog per row',
-      steps: [agenda, nav('planner', { vp: 1440 }), tap('#vPlan [data-agseg=komend]', { vp: 1440 })], goal: '#agStill [data-still-all]' }),
+      steps: upcoming, goal: '#agStill [data-still-all]' }),
     J('leider-confirm', 'leider', 'weekly', 'desk', 'Confirm a proposed rehearsal (U51: the decision tops the day sheet)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Agenda → the day → Bevestigen', act: true,
       // On a phone Bevestigen of a voorstel stays in Kom je? on top (band leader's decision, 19 Dec 2026).
       steps: daySheet(prop, c.prop), goal: { t: 'Bevestig', in: '#insp .pldecide,#inspB .plkom', sel: 'button' } }),
@@ -677,7 +679,7 @@ export const JOURNEYS = c => {
     J('leider-ready-day', 'leider', 'weekly', 'phone', 'From "Klaar voor" to the gig\'s day: who still answers (U45)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → Overzicht → Klaar voor (above the fold at 390) → the Agenda day', act: true,
       steps: [nav('band')], goal: '#bReady a.tmain' }),
     // K24: Compleet waits for every lid, and for an invaller only on a date the band asked them for.
-    J('leider-complete', 'leider', 'weekly', 'phone', 'Is the gig at the end of the week complete? (K24)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → the row → the day sheet: Compleet, or who is not settled',
+    J('leider-complete', 'leider', 'weekly', 'phone', 'Is the gig at the end of the week complete? (K24)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → the answer button → the day sheet: Compleet, or who is not settled',
       steps: daySheet(gigDay, c.demo.jam), goal: '#inspB .plpart :is(.plok,.plwho)',
       trigger: { kind: 'push', path: gig } }),
     J('leider-links', 'leider', 'rare', 'desk', 'Revoke an invite link', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Leden → Links en zoeken', act: true,
@@ -786,7 +788,7 @@ export const JOURNEYS = c => {
     J('inv-until', 'invaller', 'rare', 'desk', 'Until when am I in this band?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Leden (my row); Ik Mijn bands tile',
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], alts: [[...ik], [nav('vandaag')]], goal: see('t/m', { in: '.view.active' }) }),
     J('inv-which', 'invaller', 'weekly', 'desk', 'Where do I still need to fill in? (U74, U99a)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Agenda → Nog jouw antwoord → the day sheet → Kom je?', act: true,
-      steps: [nav('planner', { vp: 1440 }), tap('#plAsk [data-askday]', { vp: 1440 }), agenda, tap('#agAsks [data-askday]', { vp: 390 })], goal: '#inspB .plkom [data-ans=kan]' }),
+      steps: [...upcoming, tap('#agAsks [data-askday]')], goal: '#inspB .plkom [data-ans=kan]' }),
     J('inv-answer', 'invaller', 'weekly', 'phone', 'Answer availability (U99a)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'the day sheet → Kom je?', act: true,
       steps: askLine, goal: answerGoal }),
     // U99a: a newcomer's Begin hier row only points; the day sheet shows what is asked and who comes.
@@ -997,7 +999,7 @@ export const JOURNEYS = c => {
     ].map(([id,title,field]) => J(id, 'leider', 'monthly', 'desk', title, {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
       home: 'Agenda → Komend → confirmed gig → Laten weten', trigger: promoTrigger,
-      steps: [agenda, nav('planner', { vp: 1440 }), tap('#vPlan [data-agseg=komend]', { vp: 1440 }),
+      steps: [...upcoming,
         tap(`#agList [data-gig="${c.announcedGig}"] .agwhen`), promoSheet],
       goal: `#gigAnnounce [name=${field}]` })),
     J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for the pleinen', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen',

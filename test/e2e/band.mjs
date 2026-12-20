@@ -297,7 +297,7 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await B.size(w, h); await sleep(250);
     const c = await B.ev(plCount);
-    check(c.length === 4 && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed])')||document.querySelector('.plrolesd').open`)), `planner ${w}: ${c.length} controls above the grid, roles folded, no Statistiek or Agenda`, c.join(' | '));
+    check(c.length === 5 && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed])')||document.querySelector('.plrolesd').open`)), `planner ${w}: ${c.length} controls above the grid, roles folded, no Statistiek or Agenda`, c.join(' | '));
   }
   await B.size(1280, 900);
   const pointer = fine => B.ev(`window.__mm??=window.matchMedia;window.matchMedia=q=>q==='(hover:hover) and (pointer:fine)'?{matches:${fine},media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:window.__mm.call(window,q);document.querySelector('#plHead [data-a=prev]').click();document.querySelector('#plHead [data-a=next]').click()`);
@@ -376,7 +376,7 @@ try {
     await A.ev(`return document.querySelector(${JSON.stringify(cell)})?.innerHTML.slice(0,400)`));
   // One button confirms the whole schedule, any time.
   check(await A.ev(`return document.querySelector('#plHead [data-a=confirmAll]')?.textContent.includes('Alles klopt nog')&&document.getElementById('plConfAt').textContent.includes('nog nooit')`), 'planner: confirm button always there');
-  await A.ev(`document.querySelector('.plrolesd').open=true`); // folded by default (U80)
+  check(await A.ev(`return !document.querySelector('[data-a=confirmAll]').closest('details') && document.querySelector('[data-a=confirmAll]').checkVisibility()`), 'the schedule can be confirmed outside the folded roles');
   await A.click('#plHead [data-a=confirmAll]');
   check(await A.until(`return document.getElementById('plConfAt')?.textContent.includes('laatst bevestigd')`), 'planner: shows when last confirmed', await A.ev(`return document.getElementById('plConfAt')?.textContent`));
   // The standing line-up (K47, UX §4as) replaced Vereist: one part, zang, played by the member who can.
@@ -423,6 +423,8 @@ try {
   await sleep(400);
   check(await A.ev(`return document.getElementById('planBadge').hidden`), 'planner: no badge for B\'s change (only open answers count)', await A.ev(`return document.getElementById('planBadge').outerHTML`));
   await A.click('[data-nav=planner]');
+  check(await A.until(`return location.pathname.endsWith('/agenda') && !!document.querySelector('#vAgenda [data-agseg=maand]')`), 'the rail opens Komend before visiting the month');
+  await A.click('#vAgenda [data-agseg=maand]');
   check(await A.until(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('new')&&document.querySelector('.plchg')?.textContent.includes('Bas')`), 'planner: change since last visit highlighted', await A.ev(`return document.querySelector('.plchg')?.textContent`));
   // The change list (U51): one row per day part, the names in it; on a phone the folded line stays one line.
   check(await A.ev(`const li=[...document.querySelectorAll('.plchg li')];return li.length===1&&li[0].textContent.includes('Bas')&&/avond:/.test(li[0].textContent)`), 'planner: changes grouped per day part', await A.ev(`return document.querySelector('.plchg ul')?.textContent`));

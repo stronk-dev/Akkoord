@@ -529,6 +529,9 @@ web/src/app/planner.ts          availability overleg played band tiers social pr
 web/src/app/agenda.ts           overleg availability tiers
 web/src/app/repetitie.ts        overleg availability walkthrough
 web/src/app/quorum.ts           overleg availability played social compleet
+web/src/app/upcoming.ts         afspraak availability tiers phonebar reach
+internal/store/readiness.go     afspraak tiers
+web/src/app/tiers.ts            afspraak band player
 web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen
 web/src/app/threads.ts          overleg social
 web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen judge
