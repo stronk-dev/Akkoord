@@ -172,7 +172,7 @@ func TestMusicianSample(t *testing.T) {
 
 // Faces on the scene agenda (U65): who comes, by their own tick, only to
 // whom the event page names them (the host, or someone going who shows
-// their own name); everyone else sees the count.
+// their own name). Never approximate hidden attendees from counts.
 func TestSceneAgendaFaces(t *testing.T) {
 	ts, st := setup(t)
 	ctx := t.Context()
@@ -193,7 +193,7 @@ func TestSceneAgendaFaces(t *testing.T) {
 	}{{sanne, true}, {kees, true}, {piet, false}} { // in this order: the faces follow it
 		want(t, x.c.do("PUT", "/api/scene/events/"+itoa(ev.ID)+"/rsvp", map[string]any{"category": "publiek", "show_name": x.show}, nil), 200)
 	}
-	faces := func(c *client) (int, []string) {
+	faces := func(c *client) (bool, []string) {
 		var ag struct{ Items []store.AgendaItem }
 		want(t, c.do("GET", "/api/scene/agenda", nil, &ag), 200)
 		if len(ag.Items) != 1 {
@@ -203,12 +203,18 @@ func TestSceneAgendaFaces(t *testing.T) {
 		for _, f := range ag.Items[0].Faces {
 			names = append(names, f.Name)
 		}
-		return ag.Items[0].Going, names
+		return ag.Items[0].Others, names
 	}
 	for c, wantFaces := range map[*client]string{lars: "Sanne,Kees", kees: "Sanne,Kees", piet: "", anna: ""} {
-		n, got := faces(c)
-		if n != 3 || strings.Join(got, ",") != wantFaces {
-			t.Errorf("faces = %d %v, want 3 %q", n, got, wantFaces)
+		more, got := faces(c)
+		if more || strings.Join(got, ",") != wantFaces {
+			t.Errorf("more=%v, names=%v, want only %q", more, got, wantFaces)
 		}
+	}
+	for _, c := range []*client{piet, anna} {
+		want(t, c.do("PUT", "/api/scene/events/"+itoa(ev.ID)+"/rsvp", map[string]any{"category": "publiek", "show_name": true}, nil), 200)
+	}
+	if more, names := faces(lars); !more || len(names) != 3 {
+		t.Fatalf("four attendees: got %v, more %v", names, more)
 	}
 }

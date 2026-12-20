@@ -407,6 +407,24 @@ try {
   await A.go('/beheer');
   await tab(A, 'mensen');
   await A.until(`return !!document.querySelector('#admAcctQ')`);
+  await A.click('.admsubs [data-view=keten]');
+  const keten = await A.until(`const el=[...document.querySelectorAll('#admChain [data-chain]')].find(x=>x.querySelector('summary b').textContent.startsWith('Bas #'));return el?.dataset.chain`);
+  check(!!keten, 'Keten: band sign-ups appear in the tree');
+  const branch = `#admChain [data-chain="${keten}"]`;
+  await A.click(branch + ' summary');
+  await A.click(branch + ' [data-switch]');
+  check(await A.until(`return document.querySelector('${branch}[open] [data-switch]')?.textContent.includes('hervatten')`), 'Keten: pause only the selected account');
+  await A.click(branch + ' [data-switch]');
+  check(await A.until(`return document.querySelector('${branch}[open] [data-switch]')?.textContent.includes('pauzeren')`), 'Keten: resume invitations');
+  for (const n of [1,3]) {
+    await A.ev(`const form=document.querySelector('${branch} form');form.elements.quota.value=${n};form.requestSubmit()`);
+    check(await A.until(`return document.querySelector('${branch}[open] [name=quota]')?.defaultValue==='${n}'`), 'Keten: update open invitation limit to '+n);
+  }
+  await A.click(branch + ' [data-freeze]');
+  check(await A.until(`return document.querySelector('dialog.dlg[open] p')?.textContent.includes('Bas #')`), 'Keten: confirm the exact accounts before freezing');
+  await A.click('dialog.dlg[open] button[type=button]');
+  await A.click('.admsubs [data-view=accounts]');
+  await A.until(`return !!document.querySelector('#admAcctQ')`);
   await A.type('#admAcctQ [name=q]', 'Bas');
   await A.ev(`document.querySelector('#admAcctQ button').click()`);
   const grant = await A.until(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Bas'));return location.search.includes('q=Bas')&&document.querySelectorAll('#admAccts [data-acct]').length===1&&c&&c.querySelector('[data-grant]')&&c.textContent`);
@@ -561,9 +579,9 @@ try {
   await A.ev(`const s=document.querySelector('.admSelect select'); s.value='moderatie'; s.dispatchEvent(new Event('change',{bubbles:true}))`);
   await A.click('[data-view=pleinen]');
   check(await A.until(`return !!document.querySelector('#admPKind') && getComputedStyle(document.querySelector('.admtabs')).display==='none'`),'phone: the Onderdeel select replaces the tabs and opens Pleinen');
-  await A.ev(`document.getElementById('admCreatePlein').open=true; const k=document.querySelector('#admPKind'); k.value='regio'; k.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await A.ev(`document.getElementById('admCreatePlein').open=true; const k=document.querySelector('#admPKind'); k.value='genre'; k.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.ev(`const fields=[...document.querySelectorAll('#admPlein label.field :is(select,input)')].map(x=>x.getBoundingClientRect());
-    return fields.length===5&&fields.every(r=>r.width>0&&Math.abs(r.left-fields[0].left)<1&&Math.abs(r.width-fields[0].width)<1)`),'phone: conditional region aligns with all the other fields');
+    return fields.length===4&&fields.every(r=>r.width>0&&Math.abs(r.left-fields[0].left)<1&&Math.abs(r.width-fields[0].width)<1)`),'phone: the forum fields align with all the other fields');
   const Q = await page();
   await Q.size(390, 844);
   await Q.go('/aanvragen');

@@ -81,6 +81,7 @@ try {
   check(await L.until(`return document.querySelector('#scPool [data-sc=orig]')?.checked`), 'host: the first is marked "eigen nummer"');
 
   // ---------- a musician of another band signs up on guitar ----------
+  check((await call(S, 'PUT', '/api/planner/roles', { roles: ['gitaar'], usual: ['gitaar'] })).status === 200, 'Sanne plays guitar');
   await S.go(`/b/${K}/scene`);
   check(await S.until(`return !!document.querySelector('#scWeek a[href="/scene/${ev.id}"]')`),'Voor jou includes the jam this week');
   await S.click('#scTabs [data-tab=agenda]');
@@ -89,11 +90,23 @@ try {
   check(await S.ev(`return document.querySelector('#scRegion option[value=utrecht]')?.textContent==='Utrecht e.o.'`), 'agenda: the region filter offers it by id');
   const dates = await S.ev(`return [...document.querySelectorAll('#scList [data-ev]')].filter(a=>a.textContent.includes('van de maand')).map(a=>a.dataset.ev)`);
   check(new Set(dates).size===3, 'three distinct dates on the scene agenda');
+  check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"] .scgap')?.textContent==='Plek voor gitaar'`), 'a place that matches her instrument');
+  for (const w of [390, 1440]) {
+    await S.size(w, w === 390 ? 844 : 1000);
+    check(await S.until(`const d=document.querySelector('#scDays');return d?.children.length===7 && !!d.offsetWidth===${w===1440} && document.querySelector('#scDays [data-day="${TODAY}"]:enabled') && document.documentElement.scrollWidth<=window.innerWidth`), `Spelen: seven-day strip only on desktop and no page overflow at ${w}`);
+  }
+  await S.click('#scPeriods [data-period=tonight]');
+  check(await S.until(`return document.querySelectorAll('#scList [data-ev]').length===1 && !!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'only tonight');
+  await S.click('#scPeriods [data-period=series]');
+  check(await S.until(`return document.querySelectorAll('#scList [data-ev]').length===3`), 'recurring evenings');
+  await S.go('/scene/spelen');
+  check(await S.until(`return !!document.querySelector('#scPeriods [data-period=series][aria-pressed=true]')`), 'remember the selected period');
+  await S.click('#scPeriods [data-period=week]');
   await S.click(`#scList [data-ev="${ev.id}"]`);
   await S.until(`return !!document.getElementById('scRsvp')`);
   check(!(await S.ev(`return document.getElementById('scEvent').textContent.includes('Kerkstraat')`)), 'Sanne before signing up: no address');
   await S.ev(`const f=document.getElementById('scRsvp');f.querySelector('[name=cat][value=meespelen]').click();f.querySelector('[name=instrument]').value='gitaar';
-    f.querySelector('[name=rules]').checked=true;f.querySelector('[name=show]').checked=true;f.requestSubmit()`);
+    f.querySelector('[name=rules]').checked=true;f.requestSubmit()`);
   check(await S.until(`return document.getElementById('scStatus')?.textContent.includes('Je bent aangemeld')`), 'Sanne: signed up on guitar');
   check(await S.until(`return document.getElementById('scAddress')?.textContent==='Kerkstraat 12'`), 'Sanne (accepted): sees the address');
   const later = (await call(S, 'GET', '/api/scene/events/'+dates.find(id=>+id!==ev.id))).j;
@@ -104,10 +117,15 @@ try {
   check(await S.until(`return document.getElementById('scLineup')?.textContent.includes('gitaar: Sanne · Koperkapel')`), 'line-up: Sanne on guitar', await S.ev(`return document.getElementById('scLineup')?.textContent`));
   check(await S.ev(`return document.querySelector('#scLineup tr th')?.textContent.includes('Waterweg')`), 'line-up: the voted song first');
   check(await S.ev(`return !document.getElementById('scNight')`), 'a player sees the proposed line-up without the host controls');
+  check(await S.ev(`return document.querySelector('#scPeople .scpill')?.textContent.includes('Sanne') && !document.querySelector('#scRsvp [name=anonymous]').checked`), 'musicians grouped by instrument with names by default');
+  for (const hide of [true, false]) {
+    await S.ev(`const f=document.querySelector('#scRsvp');f.querySelector('[name=anonymous]').checked=${hide};f.requestSubmit()`);
+    check(await S.until(`return !!document.querySelector('#scWho') && !!document.querySelector('#scPeople .scpill')===${!hide}`), `Zonder naam aanmelden: ${hide}`);
+  }
   // The agenda tile (U65): she goes and shows her name, so she sees who else does; In je agenda.
-  await S.click('#scMain a[aria-label="Terug naar de agenda"]');
-  check(await S.until(`return location.pathname.endsWith('/scene/agenda')&&!!document.querySelector('#scAgenda')`), 'an event returns to Agenda');
-  check(await S.until(`const t=document.querySelector('#scList [data-item="${ev.id}"]');return t&&t.querySelector('.scfaces .av')?.title==='Sanne'&&/1 gaat/.test(t.textContent)&&!!t.querySelector('a[href="/ik/agenda"]')&&!t.querySelector('[data-come]')`), 'agenda tile: her face, the count, In je agenda');
+  await S.click('#scMain a[aria-label="Terug naar Spelen"]');
+  check(await S.until(`return location.pathname.endsWith('/scene/spelen')&&!!document.querySelector('#scAgenda')`), 'an event returns to Spelen');
+  check(await S.until(`const t=document.querySelector('#scList [data-item="${ev.id}"]');return t&&t.querySelector('.scfaces')?.textContent.includes('Sanne')&&!/1 gaat/.test(t.textContent)&&!!t.querySelector('a[href="/ik/agenda"]')&&!t.querySelector('[data-come]')`), 'agenda tile: her name, no count, In je agenda');
   const tileShots = process.env.SHOTS || process.env.E2E_SHOTS; // the remote runner sets E2E_SHOTS
   if (tileShots) { for (const w of [390, 1440]) { await S.size(w, w === 390 ? 844 : 1000); await new Promise(r => setTimeout(r, 200)); await S.shot(`${tileShots}/jam-agenda-tile-${w}.png`) } await S.size(1280, 900) }
   await S.go(`/b/${K}/scene/${ev.id}`);
@@ -125,7 +143,7 @@ try {
   // ---------- aanhang: publiek ----------
   await G.go(`/b/${W}/scene`);
   check(await G.until(`return !!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Joris (aanhang): the agenda lists the jam');
-  check(await G.ev(`const t=document.querySelector('#scList [data-item="${ev.id}"]');return !!t.querySelector('[data-come="${ev.id}"]')&&!t.querySelector('.scfaces')&&/1 gaat/.test(t.textContent)`), 'agenda tile: Ik kom, and only the count for someone not going');
+  check(await G.ev(`const t=document.querySelector('#scList [data-item="${ev.id}"]');return !!t.querySelector('[data-come="${ev.id}"]')&&!t.querySelector('.scfaces')&&!/1 gaat/.test(t.textContent)`), 'agenda tile: Ik kom, no names or count for a fan');
   await G.go(`/b/${W}/scene/${ev.id}`);
   await G.until(`return !!document.getElementById('scRsvp')`);
   check(await G.ev(`return document.querySelector('#scRsvp [name=cat][value=meespelen]').disabled`), 'aanhang: meespelen is not offered');
@@ -134,7 +152,8 @@ try {
   check(!(await G.ev(`return !!document.getElementById('scPool')`)), 'publiek: no song pool');
   const asPlayer = await call(G, 'PUT', `/api/scene/events/${ev.id}/rsvp`, { category: 'meespelen', instrument: 'drums', rules: true });
   check(asPlayer.status === 403, 'aanhang cannot sign up to play (server)', asPlayer.status);
-  check(await S.until(`return document.getElementById('scCounts')?.textContent.includes('1 publiek')`, 8000), 'Sanne: the count shows publiek live');
+  check(await S.until(`return document.getElementById('scAudience')?.textContent.includes('Ook publiek')`, 8000), 'Sanne sees audience presence live');
+  check(await G.ev(`return !document.querySelector('#scPeople')`) && !JSON.stringify((await call(G, 'GET', '/api/scene/events/'+ev.id)).j).includes('Sanne'), 'no musician name reaches the fan');
 
   // ---------- a non-participant ----------
   await Kp.go(`/b/${K}/scene/${ev.id}`);
@@ -219,7 +238,7 @@ try {
   await S.click('#scFollow');
   check(await S.until(`return document.getElementById('scFollow')?.textContent.includes('Volgend')`), 'Sanne follows De Wolven');
   await S.go(`/b/${K}/scene/agenda`);
-  check(await S.until(`return document.querySelector('#scList h3')?.textContent.includes('Bands die je volgt')`), 'agenda: followed bands first');
+  check(await S.until(`return location.pathname.endsWith('/scene/spelen') && document.querySelector('#scList [data-ev="${ev.id}"]')?.textContent.includes('Je volgt deze band')`), 'old agenda link: followed band marked on its date');
   check(!JSON.stringify((await call(L, 'GET', `/api/scene/events/${ev.id}`)).j).includes('follow_count'), 'the host sees no follower count');
   // A second guitarist plays after the voter. The controls only move this tab.
   const play = {category:'meespelen',instrument:'gitaar',rules:true,show_name:true};

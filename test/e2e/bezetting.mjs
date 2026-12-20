@@ -34,6 +34,9 @@ try {
     await N.go('/band/leden#bezetting');
     check(await N.until(`const b=document.querySelector('#bLineup');return b&&b.textContent.includes('Noor')&&b.textContent.includes('Bram')&&b.textContent.includes('Nog niet ingesteld')`), `Band → Leden: the automatic line-up, every lid on their role (${w})`);
     await N.ev(`document.getElementById('bezetting')?.scrollIntoView({block:'start'})`); await sleep(200);
+    check(await N.ev(`const avatars=[...document.querySelectorAll('#bBand .members button.mem > .av')];
+      return avatars.length===3 && avatars.every(a=>a.offsetWidth===32 && a.offsetHeight===32)`),
+      `member avatars stay square beside the line-up (${w})`);
     await shot(N, `leden-${w}`);
   }
   await N.size(1440, 900);
@@ -91,6 +94,10 @@ try {
   await V.click('#vAfspraak .plkom [data-ans=kan]');
   check(await N.until(`const s=document.querySelector('#vAfspraak [data-b=kom] .plslot[data-role=bas]');return s?.dataset.state==='speelt'&&document.querySelector('#vAfspraak .plkom .plkc')?.textContent.includes('elke partij gespeeld')`, 8000), 'Noor sees Vera play bass and every part played (live)', await N.ev(`return document.querySelector('#vAfspraak .plkom .plkc')?.textContent`));
   await shot(N, 'afspraak-compleet-1440');
+  await N.go('/band/leden#bezetting');
+  check(await N.until(`const b=document.querySelector('#bLineup .lnbar');return b?.getAttribute('aria-label').includes('Vera valt in')&&
+    b.querySelector('[data-state=omitted]') && b.textContent.includes('Compleet') && !document.querySelector('#bLineup .lngap')`),
+    'the standing score shows the alternate by name and no open drums on an acoustic date');
   // The Planner's day sheet says the same.
   await N.go(`/planner/${gig.day.slice(0, 7)}`);
   await N.click(`.pday[data-day="${gig.day}"] .dn`);
@@ -161,5 +168,30 @@ try {
   await B.size(390, 844);
   await B.go(`/afspraak/${gig.id}`);
   check(await B.until(`const s=document.querySelector('#vAfspraak [data-b=kom] .plslot[data-role=bas]');return !!s&&s.textContent.includes('Bram')&&s.getBoundingClientRect().width>0`), 'Bram on the phone: the gig page names who plays bas');
+  // Score: the next four appointments, with the same direct actions as the parts.
+  await api(N,'PUT','/api/planner/lineup',{slots:[{role:'zang',member:noor},{role:'bas',member:bram},{role:'toetsen'},{role:'drums'}]});
+  for (const n of [6,7,8,9]) await api(N,'POST','/api/planner/events',{day:day(n),part:'avond',kind:'repetitie',state:'bevestigd',start:'19:30'});
+  for (const w of [390,1440]) {
+    await N.size(w,w===390?844:900);
+    await N.go('/band/leden#bezetting');
+    check(await N.until(`const b=document.querySelector('#bLineup');return b?.querySelectorAll('a.lnbar').length===4&&
+      b.querySelector('.lngap')?.textContent.includes('4 van de komende 4')&&b.querySelector('.lnbrace')&&
+      b.querySelector('[data-staff=one] .lnstaff')?.children.length===1&&b.querySelector('[data-staff=grand] .lnstaff')?.children.length===10&&
+      b.querySelector('.lncell svg[role=img]')?.getAttribute('aria-label') && b.scrollWidth<=b.clientWidth+1`),
+      `score: four dates, repeated open parts, a brace and one percussion line at ${w}`);
+    for (const theme of ['light','dark']) {
+      await N.ev(`document.documentElement.dataset.theme='${theme}';document.querySelector('#bezetting').scrollIntoView({block:'center',behavior:'instant'})`);
+      await shot(N, `partituur-${theme}-${w}`);
+    }
+    await N.ev(`document.documentElement.dataset.theme='light'`);
+    await N.click(`#bLineup [data-ln-member="${bram}"]`);
+    check(await N.until(`return !!document.querySelector('#inspB [data-card="${bram}"]')`), `a standing player opens their card at ${w}`);
+    await N.click('#inspX');
+    await N.click('#bLineup [data-ln-edit]');
+    check(await N.until(`return !!document.querySelector('dialog.lued[open]')`), `an empty part opens the standing editor at ${w}`);
+    await N.ev(`document.querySelector('dialog.lued').close()`);
+    await N.click('#bLineup .lnbar');
+    check(await N.until(`return location.pathname.endsWith('/afspraak/${gig.id}')&&!!document.querySelector('#vAfspraak .plslots')`), `one tap opens the appointment at ${w}`);
+  }
 } catch (e) { console.error(e); check(false, 'threw: ' + e.message) }
 finish();

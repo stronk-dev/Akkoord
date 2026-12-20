@@ -45,7 +45,7 @@ try {
   const set = (await api(A, 'POST', '/api/setlists', { name: 'Zaterdag', items: [{ song }] })).j.id;
   const reh = (await api(A, 'POST', '/api/planner/events', { day: day(3), part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenruimte Zuid', setlist: set })).j;
   const gig = (await api(A, 'POST', '/api/planner/events', { day: day(5), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'Café De Brug', setlist: set,
-    details: { load_in: '17:30', soundcheck: '18:30', address: 'Brugstraat 4', contact: 'Kees' } })).j;
+    details: { load_in: '17:30', soundcheck: '18:30', doors: '20:00', curfew: '00:30', address: 'Brugstraat 4', contact: 'Kees' } })).j;
   const past = (await api(A, 'POST', '/api/planner/events', { day: day(-2), part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'Oefenruimte Zuid' })).j;
   check(reh?.id && gig?.id && past?.id, 'setup: a rehearsal, a gig and a past rehearsal', { reh, gig, past });
 
@@ -102,11 +102,29 @@ try {
     await B.go(`/afspraak/${gig.id}`);
     check(await B.until(`const d=document.querySelector('#vAfspraak [data-b=draaiboek]');return d&&d.textContent.includes('17:30')&&d.textContent.includes('Brugstraat 4')&&!!d.querySelector('[data-g=print]')`), `gig: the Draaiboek inline with times and address (${w})`);
     check(await B.until(`return !!document.querySelector('#vAfspraak .plkom [data-ans=kan]')`), `gig: Kom je? for a member (${w})`);
+    check(await B.until(`const strip=document.querySelector('#vAfspraak .afphase + .afcues');
+      return strip?.querySelector('svg[role=img]')?.getAttribute('aria-label').includes('Nog 5 dagen') &&
+        [...strip.querySelectorAll('button[data-afcue]')].map(b=>b.dataset.afcue).join('')==='ABCDE' &&
+        [...strip.querySelectorAll('.afmark')].every(b=>b.offsetWidth>=44&&b.offsetHeight>=44)`),
+      `gig: five Draaiboek marks and touch targets under the phases (${w})`);
+    await B.click('#vAfspraak [data-afcue=B]');
+    check(await B.until(`return document.activeElement?.dataset.cue==='B' && document.activeElement.textContent==='18:30'`), `B lands on soundcheck (${w})`);
+    await B.ev(`document.getElementById('vAfspraak').scrollTop=0`);
+    for (const theme of ['light','dark']) {
+      await B.ev(`document.documentElement.dataset.theme='${theme}'`);
+      await shot(B, `repetitieletters-${theme}-${w}`);
+    }
+    await B.ev(`document.documentElement.dataset.theme='light'`);
     await B.click('#vAfspraak [data-fase=dag]');
     check(await B.until(`return document.querySelector('#vAfspraak [data-b]')?.dataset.b==='draaiboek'||getComputedStyle(document.querySelector('#vAfspraak [data-b=draaiboek]')).order==='0'`), `gig, De dag: the Draaiboek first (${w})`);
     await B.until(`return !!document.querySelector('#vAfspraak [data-b=draaiboek] .gs-time dt')`);
     check(await onScreen(B, '#vAfspraak [data-b=draaiboek] .gs-time dt'), `gig, De dag: the first time on the first screen (${w})`);
     await shot(B, `optreden-dag-${w}`);
+    await B.click('#vAfspraak [data-fase=erna]');
+    await B.click('#vAfspraak [data-afcue=E]');
+    check(await B.until(`return document.activeElement?.dataset.cue==='E'&&document.activeElement.textContent==='00:30'`), `Erna opens the curfew after midnight (${w})`);
+    await B.click('#vAfspraak .afcues a');
+    check(await B.until(`return location.pathname.endsWith('/setlijsten/${set}')`), `the score opens the linked set in one tap (${w})`);
 
     // A past rehearsal opens on Erna, with Afronden.
     await A.go(`/afspraak/${past.id}`);
