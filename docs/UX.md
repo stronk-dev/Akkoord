@@ -1160,7 +1160,11 @@ link to the shared space.
   event they planned themselves (`store.MayManageEvent`); *Zichtbaarheid*
   (and the scene page's settings form) and *Invaller zoeken* only for a lid.
   The server refuses each of them in the same cases (`tiers.go` lidOnly,
-  `invalMay`, the planner handlers). An invaller may still plan or propose
+  `invalMay`, the planner handlers). The same goes for the band's setup: an
+  invaller sees the *Vereist* roles under *Rollen en rooster* as plain chips
+  ("een lid stelt dit in"), not as switches, and no *Link voor deze band*
+  under the legend; Band → Instellingen shows the Bandnaam without
+  *Wijzigen*. An invaller may still plan or propose
   an event; it starts with the band's visibility. They keep *Sessie
   openen*, *Draaiboek*, *Taken*, *Overleg*, the Aanmeldingen and their own
   answer.
@@ -3120,7 +3124,10 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   with a revision check, live to other members. Afdrukken prints it. *Link
   voor de geluidsman* makes a read-only link (`/podiumplan/{token}`): the
   plan, inputs and note only, no lyrics, no member names beyond the labels
-  you typed, no contacts, no script; revocable.
+  you typed, no contacts, no script; revocable. Editing and the links are a
+  lid's (`lidOnly`): an invaller sees the plan, the input list and the note
+  read-only, with Afdrukken and the line "Aanpassen en delen met de
+  geluidsman doet een lid."
 - **Stemmen** (Oefenen's header, the stage toolbar, the song menu; U52 moved it
   out of Ik > Dit apparaat): a tuner on
   the microphone, entirely in the browser. Explains first that nothing is

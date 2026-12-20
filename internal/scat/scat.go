@@ -90,9 +90,17 @@ func render(src string, seed uint64, chart, meta bool) string {
 		}
 	}
 
+	// Section names, by first appearance in the body (DESIGN §6: type plus number only).
+	names := newSectionNames()
+	for _, l := range lines[first:] {
+		if name, ok := header(l); ok {
+			names.name(name)
+		}
+	}
+
 	var out []string
 	if meta {
-		out = append(out, metadata(lines[:first])...)
+		out = append(out, metadata(lines[:first], names)...)
 	}
 	body := lines[first:]
 	tabs := tabRows(body)
@@ -126,7 +134,7 @@ func render(src string, seed uint64, chart, meta bool) string {
 		l := body[i]
 		if name, ok := header(l); ok {
 			flush()
-			emit("[" + name + "]")
+			emit("[" + names.name(name) + "]")
 			prev = "header"
 			continue
 		}
@@ -207,7 +215,7 @@ func kind(body []string, tabs []int, i int, header func(string) (string, bool)) 
 }
 
 // metadata keeps the shareable fields (title, key, tempo…) and grip lines.
-func metadata(lines []string) []string {
+func metadata(lines []string, names *sectionNames) []string {
 	meta := map[string]string{}
 	var grips, free []string
 	for _, l := range lines {
@@ -243,6 +251,9 @@ func metadata(lines []string) []string {
 		}
 	}
 	var out []string
+	if v := strings.TrimSpace(meta["order"]); v != "" {
+		meta["order"] = names.order(v)
+	}
 	for _, f := range keep {
 		if v := strings.TrimSpace(meta[f.key]); v != "" {
 			out = append(out, f.name+": "+v)

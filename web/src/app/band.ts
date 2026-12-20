@@ -444,6 +444,8 @@ function secondLidRow() {
 
 function nameRow() {
   const name = band?.name ?? app.me?.workspace.name ?? '';
+  // Renaming the band is a lid's (PATCH /api/band is lidOnly): an invaller reads the name.
+  if (tier() !== 'lid') return row({ id: 'bandnaam', label: 'Bandnaam', value: esc(name), words: 'naam hernoemen', hint: 'Een lid past de naam aan.' });
   return row({ id: 'bandnaam', label: 'Bandnaam', value: esc(name), words: 'naam hernoemen',
     editor: `<div class="row"><input id="bNameIn" maxlength="60" value="${esc(name)}" aria-label="Bandnaam"></div>
     <p class="small">Bestaande uitnodigingen blijven werken; nieuwe gebruiken de nieuwe naam.</p>` });

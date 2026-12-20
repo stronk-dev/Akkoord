@@ -257,7 +257,7 @@ func (s *Store) SetTier(ctx context.Context, m Member, id int64, tier string) (p
 			return true, nil
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE members SET tier = ? WHERE id = ?`, tier, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE members SET `+setTier+` WHERE id = ?`, tier, s.today(), id); err != nil {
 		return false, err
 	}
 	// A lower tier (or the same) settles an open raise of this member.
@@ -305,11 +305,11 @@ func (s *Store) DecideTier(ctx context.Context, m Member, id int64, approve bool
 		return req, false, nil, ErrNotFound
 	}
 	if approve && req.Kind == "one_lid" {
-		if settled, err = oneLid(ctx, tx, m.Workspace.ID); err != nil {
+		if settled, err = oneLid(ctx, tx, m.Workspace.ID, s.today()); err != nil {
 			return req, false, nil, err
 		}
 	} else if approve {
-		if _, err := tx.ExecContext(ctx, `UPDATE members SET tier = ? WHERE id = ? AND removed_at IS NULL`, req.Tier, req.Member); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE members SET `+setTier+` WHERE id = ? AND removed_at IS NULL`, req.Tier, s.today(), req.Member); err != nil {
 			return req, false, nil, err
 		}
 	}
@@ -345,11 +345,19 @@ func secondLid(ctx context.Context, q queryer, ws int64) bool {
 // SecondLid: band ws's setting "Een tweede lid keurt goed".
 func (s *Store) SecondLid(ctx context.Context, ws int64) bool { return secondLid(ctx, s.DB, ws) }
 
+// setTier is the SET clause of a tier change (args: tier, today). The end
+// date belongs to the invaller tier, and to someone waiting to get in as
+// one; the trigger invaller_until_clear (migration 0096) drops it for any
+// other tier. A date that already passed goes too: someone approved as
+// invaller after their invite's last day, or raised again, starts without
+// one, so the sweep (ExpireInvallers) never sends them straight back.
+const setTier = `tier = ?, invaller_until = CASE WHEN invaller_until < ? THEN NULL ELSE invaller_until END`
+
 // oneLid switches band ws to "Wie uitnodigt, beslist" (inside tx): the
 // setting goes off, every open 'one_lid' request goes, and every open raise
 // or join is approved (the band chose that one lid is enough; each was asked
 // by one). Returns the members whose tier changed.
-func oneLid(ctx context.Context, tx *sql.Tx, ws int64) ([]int64, error) {
+func oneLid(ctx context.Context, tx *sql.Tx, ws int64, today string) ([]int64, error) {
 	if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET second_lid = 0 WHERE id = ?`, ws); err != nil {
 		return nil, err
 	}
@@ -379,7 +387,7 @@ func oneLid(ctx context.Context, tx *sql.Tx, ws int64) ([]int64, error) {
 	}
 	var out []int64
 	for _, r := range raises {
-		if _, err := tx.ExecContext(ctx, `UPDATE members SET tier = ? WHERE id = ? AND removed_at IS NULL`, r.tier, r.id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE members SET `+setTier+` WHERE id = ? AND removed_at IS NULL`, r.tier, today, r.id); err != nil {
 			return nil, err
 		}
 		out = append(out, r.id)
@@ -442,7 +450,7 @@ func (s *Store) SetSecondLid(ctx context.Context, m Member, on bool) (pending bo
 		s.noticed(0, 0, ws)
 		return true, nil, nil
 	}
-	if settled, err = oneLid(ctx, tx, ws); err != nil {
+	if settled, err = oneLid(ctx, tx, ws, s.today()); err != nil {
 		return false, nil, err
 	}
 	return false, settled, tx.Commit()

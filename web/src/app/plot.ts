@@ -4,7 +4,7 @@
 // a read-only token link (/podiumplan/<token>: the plot only, no lyrics, no
 // member contacts; revocable). One plot per band, saved with a rev.
 
-import { esc, api, app, toast, copy, full, arm, on } from './core.ts';
+import { esc, api, app, toast, copy, full, tier, arm, on } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { lineupFill, type FillItem } from './stagefill.ts';
@@ -23,6 +23,8 @@ let saveT = 0, saving: Promise<void> | null = null, dirty = false, fresh = '';
 let lineup: FillItem[] | null = null; // the members' fixed roles as positions, for an empty plan
 
 const CSS_ID = 'bPlot';
+/** Editing and sharing the plan is a lid's (the band's setup); an invaller reads and prints it. */
+const editable = () => tier() === 'lid';
 
 export async function showPlot(el: HTMLElement) {
   let box = el.querySelector<HTMLElement>('#' + CSS_ID);
@@ -47,14 +49,14 @@ async function load() {
   body = { items: r.j.body.items ?? [], inputs: r.j.body.inputs ?? [], note: r.j.body.note ?? '' }; rev = r.j.rev; links = r.j.links ?? []; sel = -1; dirty = false;
   lineup = null;
   draw();
-  if (!body.items.length) {
+  if (!body.items.length && editable()) {
     const m = await api<Parameters<typeof lineupFill>[0]>('GET', '/api/members', undefined, true);
     if (m.ok && !body.items.length) { lineup = lineupFill(m.j); draw() }
   }
 }
 
 function itemHtml(it: Item, i: number) {
-  return `<div class="ppit k-${esc(it.k)}${i === sel ? ' sel' : ''}" data-it="${i}" tabindex="0" role="button" aria-label="${esc(NAME[it.k] + (it.l ? ': ' + it.l : ''))}, verslepen of pijltjes" style="left:${it.x}%;top:${it.y}%">${it.l ? `<b>${esc(NAME[it.k])}</b>${esc(it.l)}` : esc(NAME[it.k])}</div>`;
+  return `<div class="ppit k-${esc(it.k)}${i === sel ? ' sel' : ''}" data-it="${i}"${editable() ? ` tabindex="0" role="button" aria-label="${esc(NAME[it.k] + (it.l ? ': ' + it.l : ''))}, verslepen of pijltjes"` : ''} style="left:${it.x}%;top:${it.y}%">${it.l ? `<b>${esc(NAME[it.k])}</b>${esc(it.l)}` : esc(NAME[it.k])}</div>`;
 }
 
 function gridHtml() { return `<div class="ppgrid" id="ppGrid" aria-label="Podium, publiek onderaan">${body.items.map(itemHtml).join('')}</div><div class="ppfront">PUBLIEK</div>` }
@@ -71,8 +73,18 @@ function inputsHtml(edit: boolean) {
     <button class="sm" data-p="addin">${icon('plus')} Kanaal</button>`;
 }
 
+/** An invaller's view: the plan as it is, to read and print. */
+function readHtml() {
+  return `<div class="row"><h2>${icon('layout')} Podiumplan</h2><span class="sp"></span><button data-p="print">${icon('page')} Afdrukken</button></div>
+    <p class="small">Zo staan we op het podium. Aanpassen en delen met de geluidsman doet een lid.</p>
+    ${body.items.length ? gridHtml() : '<p class="small">Nog geen posities.</p>'}
+    <h3>Inputlijst</h3>${body.inputs.length ? inputsHtml(false) : '<p class="small">Nog geen kanalen.</p>'}
+    ${body.note ? `<h3>Voor de techniek</h3><p style="white-space:pre-wrap">${esc(body.note)}</p>` : ''}`;
+}
+
 function draw() {
   if (!host) return;
+  if (!editable()) { host.innerHTML = readHtml(); return }
   const it = body.items[sel];
   host.innerHTML = `<div class="row"><h2>${icon('layout')} Podiumplan</h2><span class="sp"></span><span class="small" id="ppState">${rev ? 'Opgeslagen.' : 'Nog leeg.'}</span><button data-p="print">${icon('page')} Afdrukken</button></div>
     <p class="small">Sleep de posities op het podium (publiek onderaan). Voor de geluidsman: een link die alleen dit plan en de inputlijst toont, zonder liedteksten of telefoonnummers. Intrekken kan altijd.</p>
@@ -112,6 +124,7 @@ const clamp = (v: number) => Math.max(2, Math.min(98, Math.round(v * 2) / 2));
 function bind(box: HTMLElement) {
   box.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
+    if (!editable()) { if (t.closest('[data-p="print"]')) printPlot(); return }
     const add = t.closest<HTMLElement>('[data-add]')?.dataset.add;
     if (add) {
       // New positions fan out a little so they don't stack.
@@ -157,7 +170,7 @@ function bind(box: HTMLElement) {
   let drag = -1, moved = false, x0 = 0, y0 = 0;
   box.addEventListener('pointerdown', e => {
     const it = (e.target as HTMLElement).closest<HTMLElement>('[data-it]');
-    if (!it || e.button > 0) return;
+    if (!it || e.button > 0 || !editable()) return;
     drag = +it.dataset.it!; moved = false; x0 = e.clientX; y0 = e.clientY;
     it.setPointerCapture(e.pointerId);
   });
@@ -174,7 +187,7 @@ function bind(box: HTMLElement) {
   box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
   box.addEventListener('keydown', e => {
     const it = (e.target as HTMLElement).closest<HTMLElement>('[data-it]');
-    if (!it) return;
+    if (!it || !editable()) return;
     const i = +it.dataset.it!, d = e.shiftKey ? 5 : 1, m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sel = i; draw(); box.querySelector<HTMLElement>(`[data-it="${i}"]`)?.focus(); return }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); body.items.splice(i, 1); sel = -1; draw(); queueSave(); return }
