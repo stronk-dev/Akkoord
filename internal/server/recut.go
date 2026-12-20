@@ -13,7 +13,7 @@ import (
 // uploader's private round) is named only to its uploader.
 //
 //	GET  /api/recordings/{take}/recut  source uploader -> {source, rev, duration, chapter, prev_end, next_start, proxy}
-//	POST /api/recordings/{take}/recut  {rev, start, end, song?} -> {state, render?, job?, rev, take}
+//	POST /api/recordings/{take}/recut  {rev, start, end, song?} or {rev, title} -> {state, render?, job?, rev, take}
 //	PUT  /api/recordings/{id}/master   {master} lid -> the recording
 //
 // Klaar moves only that chapter's edges in the source (a new source
@@ -121,6 +121,7 @@ func (s *server) postRecut(w http.ResponseWriter, r *http.Request) {
 		Start float64 `json:"start"`
 		End   float64 `json:"end"`
 		Song  int64   `json:"song"`
+		Title *string `json:"title"`
 	}
 	if !readJSON(w, r, &q) {
 		return
@@ -139,6 +140,25 @@ func (s *server) postRecut(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.mayPublish(w, m, src, q.Rev) {
 		return
+	}
+	if q.Title != nil {
+		// A rename must not publish a withdrawn take or edits still waiting
+		// in the source. Keep its exact boundaries, gain, marks and identity.
+		c := chs[i]
+		title := cleanName(*q.Title, 120)
+		if c.Song != 0 || q.Song != 0 || title == "" || q.Start != 0 || q.End != 0 {
+			writeErr(w, http.StatusBadRequest, "expected a name for an unlinked take")
+			return
+		}
+		var skips []recSpan
+		json.Unmarshal(src.Skips, &skips)
+		plan := planTake(src, skips, c, s.derives("publish"))
+		if take.Visibility != "band" || c.Omit || plan == nil || plan.spec.String() != take.SourceSpec {
+			writeErr(w, http.StatusConflict, "review pending edits before renaming")
+			return
+		}
+		q.Start, q.End = c.Start, c.End
+		chs[i].Title = title
 	}
 	prev, next := recutBounds(src, chs, i)
 	start, end := roundMS(q.Start), roundMS(q.End)

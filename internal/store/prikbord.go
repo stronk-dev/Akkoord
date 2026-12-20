@@ -421,6 +421,19 @@ func (s *Store) BandAgeOK(ctx context.Context, ws int64) (bool, int64) {
 	return until <= s.clock(), until
 }
 
+// CanRecruit lets approved bands and bands with an established full member
+// find players immediately. Other kinds of band posts keep the age rule.
+func (s *Store) CanRecruit(ctx context.Context, ws int64) bool {
+	var ok bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(
+		SELECT 1 FROM band_requests WHERE workspace_id=? AND state='used'
+		UNION ALL SELECT 1 FROM members m JOIN accounts a ON a.id=m.account_id
+		WHERE m.workspace_id=? AND m.removed_at IS NULL AND m.tier='lid'
+		AND (a.admin_at IS NOT NULL OR a.probation_off IS NOT NULL OR a.created_at<=?)
+	)`, ws, ws, s.clock()-ProbationDays*86400).Scan(&ok)
+	return err == nil && ok
+}
+
 // CreatePost places a post for v (the server checked who may). A band post
 // belongs to v's band; a person post to v's account. Limits: PostsPerDay per
 // person (ErrRate), open posts per kind per owner (ErrPostLimit).
@@ -574,10 +587,16 @@ func (s *Store) ReactToPost(ctx context.Context, v Member, id int64, text string
 	if !deliver {
 		state = "dropped"
 	}
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO prikbord_reactions(post_id, member_id, account_id, body, state, created_at) VALUES (?,?,?,?,?,?)
+	result, err := s.DB.ExecContext(ctx, `INSERT INTO prikbord_reactions(post_id, member_id, account_id, body, state, created_at) VALUES (?,?,?,?,?,?)
 		ON CONFLICT(post_id, account_id) DO UPDATE SET member_id = excluded.member_id, body = excluded.body, state = excluded.state, created_at = excluded.created_at, decided_at = NULL, space_id = NULL
-		WHERE prikbord_reactions.state = 'withdrawn'`, id, nullable(v.ID), v.Account, text, state, now); err != nil {
+		WHERE prikbord_reactions.state = 'withdrawn' AND ?`, id, nullable(v.ID), v.Account, text, state, now, s.ProbationUntil(ctx, v.Account) == 0)
+	if err != nil {
 		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrConflict
 	}
 	if deliver {
 		who := PairLabel(v)

@@ -2,7 +2,7 @@
 
 import { useInstrument } from '../music/instrument.ts';
 import { byId, gripId } from '../music/instruments.ts';
-import { instrumentFor, type PartLite, type Playing } from './instrumentfor.ts';
+import { instrumentFor, profileInstruments, type PartLite, type Playing } from './instrumentfor.ts';
 import { icon } from './icons.ts';
 import { effective, type Doc } from './prefsync.ts';
 
@@ -187,9 +187,9 @@ export interface Settings {
   lang: string; // interface language (i18n.ts): '' = from the browser, else nl, en, de, fr (xx: pseudo-locale, layout checks)
   // Scene (J42): the last view and filters, following the account across devices; {} = not chosen yet
   prikView: ViewMemo; prikFilter: Record<string, string>;
-  agendaView: ViewMemo; agendaFilter: Record<string, string>; topicMine: boolean; sceneEverywhere: boolean;
-  musiciansView: ViewMemo;
-  bandsView: ViewMemo; bandsFilter: { sort?: boolean; badge?: string };
+  agendaView: ViewMemo; agendaFilter: Record<string, string>; topicMine: boolean; sceneEverywhere: boolean; sceneWelcome: '' | 'started' | 'done';
+  musiciansView: ViewMemo; musiciansFilter: { instrument?: string; region?: string; sub?: boolean };
+  bandsView: ViewMemo; bandsFilter: { sort?: boolean; badge?: string; region?: string };
   bar3: '' | 'scene' | 'oefenen'; // the phone bar's third slot (lid, invaller): '' = by role (bar3()), the other one sits under Meer
 }
 /** A list/bord/kaart switch's last choice (regionmap.ts): the view and, on the map, the area. */
@@ -201,7 +201,7 @@ const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: t
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
 export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, maxPages: 2, columns: 'auto',
   paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
-  prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, topicMine: false, sceneEverywhere: false, musiciansView: {}, bandsView: {}, bandsFilter: {}, bar3: '' };
+  prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, topicMine: false, sceneEverywhere: false, sceneWelcome: '', musiciansView: {}, musiciansFilter: {}, bandsView: {}, bandsFilter: {}, bar3: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
 export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'embeds', 'ytHost', 'spDevice', 'penDraw', 'penTaps'];
 function loadAccount(): Doc {
@@ -228,9 +228,15 @@ export const settings: Settings = layered();
 
 // ---------- the instrument I play (J57): the song's part, my band, my account ----------
 let songParts: readonly PartLite[] | null = null;
+function instrumentProfile() {
+  return { band: bandOver.instrument as string | undefined, usual: app.me?.usual,
+    account: (device.instrument ?? account.instrument) as string | undefined };
+}
+export const suggestedInstruments = () => profileInstruments(instrumentProfile());
 /** The instrument I play now: in the open song (its Bezetting), else this band's, else the account's (instrumentfor.ts). */
 export function playing(parts: readonly PartLite[] | null = songParts): Playing {
-  return instrumentFor(app.me?.id ?? 0, parts, { band: bandOver.instrument as string | undefined, usual: app.me?.usual, account: (device.instrument ?? account.instrument ?? DEFAULTS.instrument) as string });
+  const profile = instrumentProfile();
+  return instrumentFor(app.me?.id ?? 0, parts, { ...profile, account: profile.account ?? DEFAULTS.instrument });
 }
 /** Grips go with the instrument: one without (zang, sax, drums) shows none on the sheet. */
 export const sheetGrips = (p: Playing = playing()) => !p.inst || !!p.inst.grip;
@@ -355,6 +361,7 @@ type Ev = 'setcue' | 'destination' | 'me' | 'settings' | 'route' | 'profile' | '
 const subs: Record<string, Array<() => void>> = {};
 export const on = (e: Ev, f: () => void) => { (subs[e] ||= []).push(f) };
 export const emit = (e: Ev) => { for (const f of subs[e] || []) f() };
+on('profile', applyInst);
 
 // ---------- toast ----------
 let toastT = 0;

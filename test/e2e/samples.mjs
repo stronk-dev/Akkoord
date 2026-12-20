@@ -3,7 +3,7 @@
 // click adds the public-domain songs with Voorbeeld pills, each with a
 // generated backing track that Meezingen plays with the highlighted line
 // advancing (timed by the section stamps that match the audio); the
-// Voorbeeld-sessie exists (Opnames lists songs only since K27); "Zoek karaoke op YouTube" is a plain link to
+// Voorbeeld-sessie opens from Opnames; "Zoek karaoke op YouTube" is a plain link to
 // YouTube's search in a new tab (Bronnen); Voorbeelden
 // verwijderen clears all of it. SHOTS=<dir>: screenshots of the empty state
 // and Meezingen.
@@ -82,8 +82,9 @@ try {
   const sess = recs.find(r => r.name === 'Voorbeeld-sessie');
   check(sess && sess.sample && sess.chapters.length === 2 && sess.chapters.every(c => c.song), 'the Voorbeeld-sessie exists, its chapters tagged to the songs', sess && sess.chapters);
   await A.go('/opnames');
-  // Opnames lists songs with takes since K27 (a night's own recording is reached from Agenda → Geweest), so the session itself is not a row there.
-  await A.until(`return !!document.querySelector('#vRec.active')`, 8000);
+  check(await A.until(`const row=document.querySelector('#rList [data-whole="${sess.id}"]');return row?.querySelector('.smpb')&&row.querySelector('[data-wopen]')?.textContent==='Voorbeeld-sessie'`), 'Opnames labels the sample session');
+  await A.click(`[data-wopen="${sess.id}"]`);
+  check(await A.until(`return location.pathname.endsWith('/opnames/${sess.id}')&&document.querySelector('#rCanvas')`),'the sample recording opens from its title');
   check(!(await A.ev(`return document.body.innerText.includes('niet gepubliceerd')`)), 'no nudge to publish takes from the sample');
   if (SHOTS) await A.shot(`${SHOTS}/samples-opnames.png`);
 

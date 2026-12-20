@@ -9,10 +9,27 @@ What bands see in the app is not listed here.
 - Both Agenda links open upcoming appointments. Player requests to `GET /api/planner` can include `upcoming=1` for batch gig readiness and the viewer’s own leerlijst progress.
 
 - A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.
+- Opnames pages recording groups on the server, preserves search and page on return and draws growth lines as they enter view.
+
+- Unlinked takes can be renamed from Opnames. Whole recordings show sample and processing badges, and take waveforms show playback position.
+
+- Whole recordings link to the recording and its grouped night separately from playback and editing, including nights without a planner event.
+
+- Browser checks cover README gallery selectors. Release stops before tagging if the runner is unavailable or capture fails. Use `SKIP_SHOTS=1` to skip the refresh explicitly.
+- Migration 0149 preserves existing moderators as people, including when their band changes. Proposals, handovers and notices work without a band.
+- Migration 0148 creates the Café and its two pinned topics. Admins can archive a regional plein in the Café without changing message IDs.
+- Scene directory views and filters follow the account. The stand-in filter reads only the visible `#invaller` tag on a musician's card. Private matching is unchanged.
+- New musicians can post their availability, answer recruitment posts, save searches and join the stand-in list from day one. Scene tracks the first steps. Approved bands and bands with an established member can recruit immediately.
+- Beheer → Mensen → Keten shows invitation branches and their moderation history. Admins can pause and resume invitations, set a personal limit or freeze a branch after reviewing the affected accounts.
+- Scene events moved to `/scene/spelen` with `/scene/agenda` retained as an alias. The agenda and event APIs omit attendance totals and filter names by active profile, including in jam song suggestions and line-ups.
+- Instrument suggestions in the card editor and stand-in list follow the band profile. They never publish a card or enable a switch.
+- Gig rehearsal letters link to running order times and the setlist. The standing line-up shows coverage across four upcoming dates using the planner's existing rules.
+
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
 
 - README gallery: the Scene shot opens the hub agenda (`/scene/agenda`), since `/scene` opens on *Voor jou*; Scene README images refreshed.
 ## v2026.12.20.3 (2026-12-20)
+- A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.
 
 - The signed-out page leads with a rehearsal workflow. Its optional examples open from the band week and compare states using native buttons in all four languages.
 - One pitch owner for both players. Set entries override the personal key for chart and audio, stage changes apply to both, and individual songs use the saved song view. Old device-local per-recording key offsets are ignored.

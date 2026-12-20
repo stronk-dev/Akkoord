@@ -261,9 +261,9 @@ func alertOf(n store.BandNotice) *Alert {
 		case "orphan":
 			a.Body, a.Path = title+" heeft geen moderator: kies er een of draag het plein over", plein
 		case "admin":
-			a.Body, a.Path = title+" heeft geen moderator: wijs een band toe of sluit het", "/beheer?tab=moderatie&view=pleinen"
+			a.Body, a.Path = title+" heeft geen moderator: wijs iemand aan of sluit het", "/beheer?tab=moderatie&view=pleinen"
 		case "offer":
-			a.Body, a.Path = clip(n.Subject, 60)+" wil "+title+" aan jouw band overdragen: neem je het aan?", plein
+			a.Body, a.Path = clip(n.Subject, 60)+" wil "+title+" aan je overdragen: neem je het aan?", plein
 		default:
 			return nil
 		}

@@ -344,6 +344,31 @@ try {
   check(await X.until(`const l=document.getElementById('mkList');return l&&/Anna K/.test(l.textContent)&&[...l.querySelectorAll('.mkchips span')].map(x=>x.textContent).join('|')==='bas|zang|Utrecht e.o.'&&/di-avond/.test(l.textContent)&&!l.querySelector('img')&&l.querySelector('.mkav')?.textContent==='AK'`), 'another band sees the card: instruments, region, availability, initials, no photo');
   check(await X.ev(`return !/Profielband/.test(document.getElementById('mkList').textContent)`), 'no bands on it unless ticked');
   check((await A.ev(`return (await (await fetch('/api/me/muzikantkaart')).json()).card.levels.bas`))?.step === 'podium', 'the level is saved in words');
+  await X.click('#mkViews [name=sub]');
+  check(await X.until(`return /Geen muzikanten/.test(document.querySelector('#mkList')?.textContent)`), 'a card with availability is not automatically a stand-in');
+  await A.click('#mkSubLabel');
+  check(await A.until(`return /di-avond en weekends #invaller/.test(document.querySelector('#mkPreview')?.textContent)`), 'the musician sees the label before saving');
+  await A.click('#mkForm .pri');
+  check(await A.until(`return (await (await fetch('/api/me/muzikantkaart')).json()).card.availability.endsWith('#invaller')`), 'stand-in label saved on the visible card');
+  await X.go('/scene/muzikanten');
+  check(await X.until(`return document.querySelector('#mkViews [name=sub]')?.checked && !!document.querySelector('#mkList .mkname')`), 'only an explicitly labelled card now matches');
+  await X.ev(`for(const [name,value] of [['instrument','bas'],['region','utrecht']]){
+    const s=document.querySelector('#mkViews [name='+name+']');s.value=value;s.dispatchEvent(new Event('change',{bubbles:true}));
+  }`);
+  await X.click('#mkViews [data-mode=bord]');
+  for (const w of [390,1440]) {
+    await X.size(w,w===390?844:900);
+    await X.go('/scene/muzikanten');
+    check(await X.until(`const q=s=>document.querySelector('#mkViews '+s),l=document.querySelector('#mkList.guideboard');
+      return l?.querySelectorAll('a.mkname').length===1 && q('[name=instrument]').value==='bas' && q('[name=region]').value==='utrecht'
+        && q('[name=sub]').checked && q('[role=status]').textContent==='1 resultaat' && l.scrollWidth<=l.clientWidth+1`), `${w}: Gids restores board and all three filters with the right count`);
+    if (SHOTS) await X.shot(`${SHOTS}/gids-${w}.png`);
+  }
+  await X.click('#mkViews .guidefilters button');
+  await X.click('#mkViews [data-mode=lijst]');
+  check(await X.ev(`return !document.querySelector('#mkViews [name=sub]').checked && !document.querySelector('#mkViews [name=instrument]').value && !document.querySelector('#mkViews [name=region]').value`), 'clearing filters restores the whole directory');
+  await A.click('#mkSubLabel');
+  check(await A.ev(`return document.querySelector('#mkForm [name=availability]').value==='di-avond en weekends'`), 'removing the label keeps the availability text');
   // The page per musician (U65): Scene (1) → Gids (2) → the name (3).
   await X.click('#mkList .mkcard a.mkname');
   check(await X.until(`return /^\\/scene\\/muzikanten\\/\\d+$/.test(location.pathname.replace(/^\\/b\\/[^/]+/,''))&&document.getElementById('mpTitle')?.textContent==='Anna K'&&document.querySelector('#scTabs a.on')?.dataset.tab==='gids'&&document.querySelector('#scGuide a.on')?.dataset.tab==='muzikanten'`), 'the name opens her page under Gids → Muzikanten');

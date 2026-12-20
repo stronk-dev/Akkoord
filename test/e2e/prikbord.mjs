@@ -1,9 +1,9 @@
 // Browser test of the prikbord (docs/DESIGN.md §10.9, UX §4v, docs/SOCIAL.md §8
 // §2.1–2.2) and the Scene rail item (UX §4n): Scene after Overleg in the rail,
-// tabs Voor jou | Pleinen | Prikbord | Agenda | Gids, the old /overleg routes
+// tabs Voor jou | Pleinen | Prikbord | Spelen | Gids, the old /overleg routes
 // redirecting, the scene gone from Overleg's side list; a lid places a
-// Gezocht (vast bandlid, with expectations) from Band → Leden; a new band is
-// refused until it is 14 days old; Kees needs his Muzikantkaart for a
+// Gezocht (vast bandlid, with expectations) from Band → Leden; a new band can
+// recruit through an established member; Kees needs his Muzikantkaart for a
 // Beschikbaar (Ik → Muzikantkaart), which shows no name; Kees reacts to the
 // Gezocht; the band shows Interesse in Kees's post and Kees sees "een band"
 // only, until he answers (mutual: a space, names); the band accepts the
@@ -37,23 +37,33 @@ try {
   await A.join(INV_W, 'Anna');
   await K.join(INV_V, 'Kees');
   cli('trust', '-account', acct('Anna'), '-lift-probation');
+  await K.go('/scene');
+  check(await K.until(`return !!document.querySelector('#scWelcome a[href="/ik/muzikantkaart"]')&&document.querySelector('#scWelcome details')?.textContent.includes('Proeftijd')`),'first day shows private steps and probation on Voor jou');
+  await K.click('#scWelcomeDone');
+  check(await K.until(`return !document.querySelector('#scWelcome') && !!document.querySelector('#scWeek')`), 'Klaar dismisses the introduction');
+  await K.go('/scene');
+  check(await K.until(`return !!document.querySelector('#scWeek') && !document.querySelector('#scWelcome')`),'Klaar stays dismissed');
   cli('trust', '-account', acct('Kees'), '-lift-probation');
   await call(A, 'PUT', '/api/band/page', { region: 'utrecht', genres: ['folk', 'americana'] });
 
-  // ---- Scene: a rail item with tabs Voor jou | Pleinen | Prikbord | Agenda | Gids ----
+  // ---- Scene: a rail item with tabs Voor jou | Pleinen | Prikbord | Spelen | Gids ----
   await A.go('/liedjes');
   check(await A.until(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>a.offsetWidth).map(a=>a.dataset.nav);return r.indexOf('scene')===r.indexOf('overleg')+1&&r.join()`), 'rail: Scene sits right after Overleg', await A.ev(`return [...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>a.offsetWidth).map(a=>a.dataset.nav)`));
   check(await A.ev(`const a=document.querySelector('nav.rail a[data-nav=scene]'),o=document.querySelector('nav.rail a[data-nav=overleg]');return a.textContent.trim()==='Scene'&&!!a.querySelector('svg')&&a.querySelector('svg').innerHTML!==o.querySelector('svg').innerHTML`), 'rail: Scene has its own line icon');
   await A.click('nav.rail a[data-nav=scene]');
   check(await A.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scForYou')&&document.querySelector('nav.rail a[data-nav=scene]').classList.contains('on')&&!document.querySelector('nav.rail a[data-nav=overleg]').classList.contains('on')`) && (await path(A)) === '/scene', 'rail: Scene opens Voor jou at /scene, lit (Overleg is not)');
-  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#scTabs a')].map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Pleinen', 'Prikbord', 'Agenda', 'Gids']) && await A.ev(`return document.querySelector('#scTabs a.on')?.dataset.tab==='voorjou'&&document.getElementById('scTabs').dataset.fit==='1'`), 'Scene: tabs Voor jou, Pleinen, Prikbord, Agenda, Gids (fitTabs), Voor jou lit', await A.ev(`return document.getElementById('scTabs')?.outerHTML.slice(0,300)`));
+  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#scTabs a')].map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Pleinen', 'Prikbord', 'Spelen', 'Gids']) && await A.ev(`return document.querySelector('#scTabs a.on')?.dataset.tab==='voorjou'&&document.getElementById('scTabs').dataset.fit==='1'`), 'Scene: tabs Voor jou, Pleinen, Prikbord, Spelen, Gids (fitTabs), Voor jou lit', await A.ev(`return document.getElementById('scTabs')?.outerHTML.slice(0,300)`));
   await A.click('#scTabs a[data-tab=prikbord]');
   check(await A.until(`return !!document.getElementById('pkFilters')&&document.querySelector('#scTabs a.on')?.dataset.tab==='prikbord'`) && (await path(A)) === '/scene/prikbord', 'Prikbord opens at /scene/prikbord with its filters');
   check(await A.ev(`return document.getElementById('pkEmpty')?.textContent.includes('Nog niets')`), 'Prikbord: empty at first, with what to do');
   await A.click('#scTabs a[data-tab=gids]');
   check(await A.until(`return !!document.getElementById('mkList')&&!!document.getElementById('scMyCard')`) && (await path(A)) === '/scene/muzikanten', 'Muzikanten: the Muzikantkaart directory at /scene/muzikanten');
   await A.click('#scGuide a[data-tab=bands]');
-  check(await A.until(`return !!document.getElementById('tDir')&&!!document.getElementById('tDirProfile')&&!document.getElementById('tMuz')`) && (await path(A)) === '/scene/bands', 'Bands: the band directory at /scene/bands (Muzikanten has its own tab)');
+  check(await A.until(`return !!document.getElementById('tDir')&&!!document.getElementById('tDirProfile')&&!document.getElementById('tMuz')`) && (await path(A)) === '/scene/bands', 'Bands: the band directory at /scene/bands (both under Gids)');
+  await A.click('#dirViews [data-mode=bord]');
+  await A.go('/scene/bands');
+  check(await A.until(`return document.querySelector('#scGuide [aria-current=page]')?.dataset.tab==='bands'&&!!document.querySelector('#tDir.guideboard')`), 'Gids remembers the band board separately');
+  await A.click('#dirViews [data-mode=lijst]');
   // Overleg keeps the band's talk and spaces; the scene (and its Pleinen) left its side list.
   await A.go('/overleg');
   check(await A.until(`const s=document.querySelector('#vTalk .tkside');return s&&s.querySelector('#tNewSpace')&&!s.querySelector('#tScene,#tPrikbord,#tBands')&&!/Scene-agenda|Prikbord|Bands zoeken/.test(s.textContent)`), 'Overleg: no Scene section or directory link in the side list', await A.ev(`return document.querySelector('#vTalk .tkside')?.textContent.replace(/\\s+/g,' ')`));
@@ -63,11 +73,11 @@ try {
     check(await A.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')===${JSON.stringify(to)}&&document.getElementById('vScene').classList.contains('active')&&document.querySelector('${to === '/scene' ? '#scForYou #scWeek' : '#scMain header h2'}')`), `redirect: ${from} → ${to}`, await path(A));
   }
 
-  // ---- a new band may not post yet (14 days) ----
+  // ---- a new band with an established member may recruit ----
   await A.go('/band/leden');
   check(await A.until(`return !!document.getElementById('bGezocht')`), 'Band → Leden: "Gezocht plaatsen"');
   await A.ev(`document.getElementById('bGezocht').click()`);
-  check(await A.until(`return document.getElementById('pkFormWhy')?.textContent.includes('nog nieuw')&&document.getElementById('pkSubmit').disabled`), 'form: a band younger than 14 days is told when it may post', await A.ev(`return document.getElementById('pkFormWhy')?.textContent`));
+  check(await A.until(`return !!document.getElementById('pkForm')&&!document.getElementById('pkFormWhy')`),'the established member can recruit immediately');
   sql(`UPDATE workspaces SET created_at = created_at - 15*86400`);
 
   // ---- Anna places a Gezocht: vast bandlid with expectations ----
@@ -238,7 +248,7 @@ try {
   // notice's deep link to one post (that post opens; its back leads to the kept board) and on another
   // device (the local settings cache wiped: they come from the account). ?weergave= in a link wins,
   // ?soort= keeps the other filters. The scene agenda's kind and view, and Muzikanten's view, the same.
-  const SCENE_KEYS = ['prikView', 'prikFilter', 'agendaView', 'agendaFilter', 'musiciansView', 'bandsView', 'bandsFilter'];
+  const SCENE_KEYS = ['prikView', 'prikFilter', 'agendaView', 'agendaFilter', 'musiciansView', 'musiciansFilter', 'bandsView', 'bandsFilter'];
   const serverSettings = p => p.ev(`return (await (await fetch('/api/me/settings')).json()).settings||{}`);
   const newDevice = async p => p.ev(`for (const k of Object.keys(localStorage)) if (k.startsWith('akkoord.settings')) localStorage.removeItem(k)`);
   // The regional switch follows the musician, independently of board filters.
