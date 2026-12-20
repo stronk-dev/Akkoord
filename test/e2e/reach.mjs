@@ -304,6 +304,10 @@ async function fixture() {
   admin('grant', '-account', acct('Noor'));
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht', audience: 'iedereen' });
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
+  // What waits for Noor (the operator's moments): a founder's band request and a member's report.
+  // The report wakes the server's check, which puts both in Noor's bell (opsnotices.go).
+  sql(`INSERT INTO band_requests(status_hash, name, band_name, note, created_at, expires_at) VALUES (randomblob(16), 'Lotte', 'De Nieuwe', 'Ik speel bas en wil een band beginnen.', unixepoch(), unixepoch()+14*86400)`);
+  await must(people.Jules, 'POST', '/api/reports', { kind: 'member', id: +id('Kees'), category: 'spam', note: 'Reclame in Algemeen' });
   // Marit mediates (the admin's switch in Beheer → Mensen).
   sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id=${acct('Marit')}`);
   // The public band page.

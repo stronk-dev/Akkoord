@@ -1279,3 +1279,8 @@ web/src/app/today.ts             vandaag reach
 internal/store/begin.go          reach
 internal/server/startbegin.go    reach
 internal/store/accounts.go       vandaag
+# ---- the server calls its admins, Overzicht attention, one backup truth (K06) ----
+internal/db/migrations/0131_ops_notices.sql admin notify
+internal/server/opsnotices.go    admin notify reach
+internal/server/opsnotices_test.go NONE
+internal/store/opsnotices.go     admin notify

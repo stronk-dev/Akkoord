@@ -841,7 +841,21 @@ NOTICE_TEXT['scene-inval'] = n => ({
   found: `${esc(n.band)}: er is al iemand gevonden voor ${ivDay(n)}, dank je`,
   closed: `${esc(n.band)}: de invalvraag voor ${ivDay(n)} is niet meer nodig`,
 } as Record<string, string>)[n.what ?? ''] ?? `Invalvraag van ${esc(n.band)}`;
-const NOTICE_ICON: Record<string, string> = { reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', leerlijst: 'list' };
+// The server calls its admins (server/opsnotices.go): the same words as the push. n.band is the disk or the machine.
+const OPS_DISK: Record<string, string> = { db: 'de database', recordings: 'de opnames', media: "de foto's en video's" };
+NOTICE_TEXT['scene-server'] = n => {
+  const c = n.count ?? 1;
+  switch (n.what) {
+    case 'requests': return `<b>Beheer</b>: ${c === 1 ? '1 bandaanvraag wacht' : `${c} bandaanvragen wachten`} op je besluit`;
+    case 'reports': return `<b>Beheer</b>: ${c === 1 ? '1 melding wacht' : `${c} meldingen wachten`} op beoordeling`;
+    case 'backup_none': return '<b>Beheer</b>: er is geen back-up ingesteld';
+    case 'backup_stale': return '<b>Beheer</b>: de back-up is te oud, kijk of hij nog draait';
+    case 'disk': return `<b>Beheer</b>: de schijf van ${esc(OPS_DISK[n.band ?? ''] ?? 'een opslag')} is bijna vol`;
+    case 'machine': return `<b>Beheer</b>: ${esc(n.band || 'een machine')} is offline`;
+  }
+  return '<b>Beheer</b>: de server vraagt iets van je';
+};
+const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', leerlijst: 'list' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
