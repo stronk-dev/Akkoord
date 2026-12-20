@@ -542,7 +542,9 @@ try {
   // the same way (closed without saving). A hold turns no page; locked Podium opens no menu.
   const visChord = `[...document.querySelectorAll('#stage .ak-c')].find(c=>{const r=c.getBoundingClientRect();return r.width&&r.left>=0&&r.right<=innerWidth&&r.top>=40&&r.bottom<=innerHeight-60&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('.ak-c')===c})`;
   const visLine = `[...document.querySelectorAll('#stage .ak-ly')].find(c=>{if(!c.textContent.trim())return false;const r=c.getBoundingClientRect();return r.width&&r.left>=0&&r.top>=40&&r.bottom<=innerHeight-60&&document.elementFromPoint(r.left+6,r.top+r.height/2)?.closest('.ak-ly')===c})`;
-  const mid = sel => p.until(`const e=${sel};if(!e)return;const r=e.getBoundingClientRect();return {x:r.left+Math.min(6,r.width/2),y:r.top+r.height/2,text:e.textContent.trim()}`, 3000);
+  // The page strip glides after a turn or a release: measure once it stands still.
+  const mid = sel => p.until(`const still=async()=>{const s=document.querySelector('#stage .ak-page');const a=s?.getBoundingClientRect().left;await new Promise(r=>setTimeout(r,250));return s&&s.isConnected&&s.getBoundingClientRect().left===a&&!stage.classList.contains('moving')};
+    if(!await still())return;const e=${sel};if(!e)return;const r=e.getBoundingClientRect();return {x:r.left+Math.min(6,r.width/2),y:r.top+r.height/2,text:e.textContent.trim()}`, 5000);
   const fixState = `const t=document.getElementById('sfText');if(!t||!document.getElementById('stageFix')?.open)return;const v=t.value,s=t.selectionStart,row=v.slice(0,s).split('\\n').length-1,col=s-(v.lastIndexOf('\\n',s-1)+1);
     const lh=parseFloat(getComputedStyle(t).lineHeight)||20,top=row*lh+10;return {row,col,line:v.split('\\n')[row],at:v.slice(s,s+8),focus:document.activeElement===t,seen:top>=t.scrollTop&&top<=t.scrollTop+t.clientHeight}`;
   const dlgTap = async sel => { const b = await p.ev(`const r=document.querySelector('#stageFix ${sel}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`); await penTap(b.x, b.y) };
@@ -565,7 +567,7 @@ try {
     const c0 = await mid(visChord);
     check(!!c0, `B12 Podium ${vp}: a chord is in reach on page 2`);
     await penHold(c0.x, c0.y);
-    check(await pickItem('Akkoord aanpassen'), `B12 Podium ${vp}: a pen hold on a chord offers Akkoord aanpassen`, await p.ev(`return [...document.querySelectorAll('.ctx .mi-l')].map(b=>b.firstChild?.textContent)`));
+    check(await pickItem('Akkoord aanpassen'), `B12 Podium ${vp}: a pen hold on a chord offers Akkoord aanpassen`, await p.ev(`const e=document.elementFromPoint(${c0.x},${c0.y});return {menu:[...document.querySelectorAll('.ctx .mi-l')].map(b=>b.firstChild?.textContent),hit:e?.outerHTML.slice(0,160),line:e?.closest('.ak-b > div')?.outerHTML.slice(0,300),up:e?.parentElement?.outerHTML.slice(0,200)}`));
     const f0 = await p.until(`const r=(()=>{${fixState}})();return r&&r.focus&&r`, 4000);
     check(f0 && f0.at.startsWith(c0.text) && f0.seen && await p.ev(`return !document.getElementById('stage').hidden`), `B12 Podium ${vp}: the text opens over Podium with the caret at that chord, in view`, { f0, chord: c0.text });
     await p.ev(`const t=document.getElementById('sfText'),s=t.selectionStart,m=/^\\S+/.exec(t.value.slice(s));t.setRangeText(${JSON.stringify(fix)},s,s+m[0].length,'end')`);
