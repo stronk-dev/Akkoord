@@ -53,7 +53,7 @@ import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
 import { objectHead, dropObjectHead, proxyItem, phoneWidth } from './objectpage.ts';
-import { initFollow, alignTake, playButton, playLink, embedsAllowed, stageSource, karaokeLink, onMeetikken } from './follow.ts';
+import { initFollow, alignTake, openSource, playButton, playLink, embedsAllowed, stageSource, karaokeLink, onMeetikken } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
 import { shareCard } from './spaceshare.ts';
@@ -3478,6 +3478,12 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   if(align && id && cur?.kind==='band' && cur.id===id){
     route.searchParams.delete('uitlijnen');history.replaceState(null,'',route);
     alignTake(+align[1],align[2]);
+  }
+  // From a take's page: play along with that take on this sheet.
+  const along=/^(\d+):([a-z0-9]+)$/.exec(route.searchParams.get('meespelen')??'');
+  if(along && id && cur?.kind==='band' && cur.id===id){
+    route.searchParams.delete('meespelen');history.replaceState(null,'',route);
+    openSource('take:'+along[1]+':'+along[2]);
   }
   if (id && cur?.kind === 'band' && cur.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/liedjes/'+id);
