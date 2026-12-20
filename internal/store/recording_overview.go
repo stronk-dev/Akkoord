@@ -49,6 +49,7 @@ type OverviewQuery struct {
 }
 
 type RecordingPage struct {
+	Failed  []int64        `json:"failed,omitempty"`
 	Counts  map[string]int `json:"counts"`
 	Records []Recording    `json:"records"`
 }
@@ -130,5 +131,26 @@ func (s *Store) RecordingOverview(ctx context.Context, ws, viewer int64, q Overv
 		r.Unread = unread
 		out.Records = append(out.Records, r)
 	}
-	return out, details.Err()
+	if err := details.Err(); err != nil {
+		return out, err
+	}
+	if err := tx.Commit(); err != nil {
+		return out, err
+	}
+	// Reuse the library's uploader/helper check and batch the job lookup.
+	var sources []LibRow
+	for _, r := range out.Records {
+		if !r.Take && !r.Loose() {
+			sources = append(sources, LibRow{ID: r.ID, Uploader: r.Uploader, Helpers: r.Helpers})
+		}
+	}
+	if err := s.libWork(ctx, viewer, sources); err != nil {
+		return out, err
+	}
+	for _, r := range sources {
+		if r.Work == "failed" {
+			out.Failed = append(out.Failed, r.ID)
+		}
+	}
+	return out, nil
 }
