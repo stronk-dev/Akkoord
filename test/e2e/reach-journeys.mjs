@@ -517,6 +517,10 @@ export const JOURNEYS = c => {
     // U81: Leden's rows carry no controls; the row opens the member's card with every action on that member.
     J('leider-tier', 'leider', 'monthly', 'desk', "Change someone's tier (lid, invaller, aanhang)", { moment: 'desk', home: "Band → Leden → the member's card (Soort lid)", act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Jules', { sel: '[data-person]' })], goal: '[data-tier-seg] [data-tier]' }),
+    // J49: setting the band up once at the desk: per part who normally plays it, each part's role
+    // chosen from what the members play (no free text), the people who play it offered first.
+    J('leider-band-lineup', 'leider', 'rare', 'desk', "Set the band's usual line-up: per part its role and who plays it (J49)", { moment: 'desk', home: 'Band → Leden → Vaste bezetting → Bezetting aanpassen', act: true,
+      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup [data-lineup-band]')], goal: 'dialog.lued .luedl .luedr' }),
     J('leider-requests', 'leider', 'monthly', 'phone', 'Let in someone who asked to join', { moment: 'glance', home: 'Band → Leden → Wacht op jullie; Vandaag → Te doen (Beslissen)', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#wacht [data-allow], #approvals [data-approval]' }),
     J('leider-until', 'leider', 'rare', 'desk', "Set or move an invaller's last day", { moment: 'desk', home: "Band → Leden → the invaller's card", act: true,

@@ -8,6 +8,7 @@ import { $, esc, api, app, emit, toast, clientId, mascot, nav, owner, band, tier
 import { icon } from './icons.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 import { SUGGESTED_ROLES } from './quorum.ts';
+import { normRole } from './lineuppure.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
 import { showBrings } from './needs.ts';
 import { roleIcon } from './roleicon.ts';
@@ -120,7 +121,7 @@ async function saveRoles(role:string, choice:string) {
   }
   app.me={...app.me,roles:saved.roles,usual:saved.usual};
   if(!r.ok)toast('Je rollen zijn elders gewijzigd. Bekijk ze opnieuw en kies nog eens.',6000,'shake');
-  else if($<HTMLInputElement>('prRoleNew')?.value.trim().toLowerCase()===role)$<HTMLInputElement>('prRoleNew').value='';
+  else if(normRole($<HTMLInputElement>('prRoleNew')?.value??'')===role||!saved.roles.includes(role))$<HTMLInputElement>('prRoleNew')&&($<HTMLInputElement>('prRoleNew').value='');
   if(box.isConnected&&$('vIk').classList.contains('active')){
     fillRoles(app.me);
     const v=document.querySelector('[data-row="jij-roles"] .srv'); if(v) v.innerHTML=rolesValue(app.me);
@@ -210,7 +211,7 @@ function submit(e: SubmitEvent) {
   const f = e.target as HTMLFormElement;
   if (f.id !== 'prRoleAdd') return;
   e.preventDefault();
-  const v = $<HTMLInputElement>('prRoleNew').value.trim().toLowerCase();
+  const v = normRole($<HTMLInputElement>('prRoleNew').value); // "Drummer" is drums, as in the band's roles (J49)
   if(v) void saveRoles(v,(e.submitter as HTMLButtonElement)?.value||'sometimes');
 }
 

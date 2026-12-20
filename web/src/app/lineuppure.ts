@@ -111,9 +111,66 @@ export function cleanSlots(slots: Slot[]): Slot[] {
 export function sameLineup(a: Slot[], b: Slot[]) {
   return a.length === b.length && a.every((s, i) => norm(s.role) === norm(b[i].role) && (s.member ?? 0) === (b[i].member ?? 0));
 }
-/** A suggested standing line-up: every lid on their first usual role (the server's automatic one). */
+/** A suggested standing line-up: every lid on each usual role (the server's automatic one). */
 export function autoLineup(members: LMember[]): Slot[] {
-  return members.filter(m => m.tier !== 'invaller').map(m => ({ role: [...m.roles].sort()[0] ?? '', member: m.id }));
+  return members.filter(m => m.tier !== 'invaller').flatMap(m => {
+    const roles = [...new Set([...m.roles].sort().map(normRole))];
+    return roles.length ? roles.map(role => ({ role, member: m.id })) : [{ role: '', member: m.id }];
+  });
+}
+
+// ---------- the band's role vocabulary (J49, UX §4as) ----------
+// A part is chosen from the band's roles, never typed loose: what members
+// play (usual players first), the songs' Bezetting, roles added before and
+// the common parts. The server sends the vocabulary (store/rolevocab.go);
+// "Andere rol…" normalises here with the same synonym list (keep in step).
+
+/** One role of the band's vocabulary (GET /api/planner → role_vocab). */
+export interface RoleWord { role: string; usual: number[]; plays: number[]; songs?: number; source: 'leden' | 'liedjes' | 'bezetting' | 'gangbaar' | 'nieuw' }
+const SYNONYMS: Record<string, string> = {
+  zanger: 'zang', zangeres: 'zang', leadzang: 'zang', 'lead zang': 'zang', vocals: 'zang', vocal: 'zang', 'lead vocals': 'zang', singer: 'zang',
+  gitarist: 'gitaar', gitariste: 'gitaar', guitar: 'gitaar',
+  bassist: 'bas', bass: 'bas', basgitaar: 'bas', 'bas gitaar': 'bas', basgitarist: 'bas',
+  drum: 'drums', drummer: 'drums', drumstel: 'drums', slagwerk: 'drums',
+  keys: 'toetsen', keyboard: 'toetsen', keyboards: 'toetsen', toetsenist: 'toetsen',
+  pianist: 'piano', organist: 'orgel', violist: 'viool', cellist: 'cello',
+  sax: 'saxofoon', saxofonist: 'saxofoon', trompettist: 'trompet', trombonist: 'trombone',
+  klarinettist: 'klarinet', fluit: 'dwarsfluit', fluitist: 'dwarsfluit', percussionist: 'percussie',
+};
+/** A role as the vocabulary keeps it: lower case, one space, a synonym as the band's word ("Zanger" → zang). */
+export function normRole(s: string): string {
+  const w = s.toLowerCase().split(/\s+/).filter(Boolean).join(' ');
+  return [...(SYNONYMS[w] ?? w)].slice(0, 40).join('').trim();
+}
+/** The vocabulary word a role is (same word in other case or as a synonym), if any. */
+export function wordOf(role: string, vocab: RoleWord[]): RoleWord | undefined {
+  const n = normRole(role);
+  return n ? vocab.find(w => normRole(w.role) === n) : undefined;
+}
+/** "Andere rol…": the typed role as vocabulary, the band's own word when it already has it. */
+export function addRole(typed: string, vocab: RoleWord[]): { role: string; added: boolean } {
+  const n = normRole(typed);
+  if (!n) return { role: '', added: false };
+  const w = wordOf(n, vocab);
+  if (w) return { role: w.role, added: false };
+  vocab.push({ role: n, usual: [], plays: [], source: 'nieuw' });
+  return { role: n, added: true };
+}
+/** A possible player of the dialog: all their roles and the usual ones. */
+export interface RolePlayer { id: number; name: string; tier?: string; roles?: string[]; usual?: string[] }
+/** Who plays a part, usual players first, then those who sometimes play it;
+ *  the rest of the band after. A player's roles meet it by the vocabulary or
+ *  as an instrument that plays it (meets). */
+export function playersFor(role: string, vocab: RoleWord[], players: RolePlayer[]): { plays: RolePlayer[]; others: RolePlayer[] } {
+  const w = wordOf(role, vocab);
+  const playsIt = (p: RolePlayer) => !!role && (!!w?.plays.includes(p.id) || (p.roles ?? []).some(r => normRole(r) === normRole(role) || meets(role, r)));
+  const usualIt = (p: RolePlayer) => !!w?.usual.includes(p.id) || (p.usual ?? []).some(r => normRole(r) === normRole(role));
+  const plays = players.filter(playsIt).sort((a, b) => Number(usualIt(b)) - Number(usualIt(a)));
+  return { plays, others: players.filter(p => !plays.includes(p)) };
+}
+/** Is role a usual one of player p (Vast)? */
+export function usualFor(role: string, vocab: RoleWord[], p: RolePlayer): boolean {
+  return !!wordOf(role, vocab)?.usual.includes(p.id) || (p.usual ?? []).some(r => normRole(r) === normRole(role));
 }
 /** One line for a line-up: "zang Noor · bas Bram · drums open". */
 export function lineupLine(slots: Slot[], players: { id: number; name: string }[]) {

@@ -2,7 +2,11 @@
 // standing line-up in Band → Leden (the former Vereist and Vast together);
 // each date follows it until it gets its own copy; "kan niet" opens that
 // part; an invaller of the band plays one date; Compleet, the role slots,
-// Kom je? and Klaar voor all read the same line-up.
+// Kom je? and Klaar voor all read the same line-up. J49: a part's role is
+// chosen from the band's roles (what members play, usual players first, the
+// songs' Bezetting, the common parts); Andere rol… adds a normalised one; a
+// player is offered for the roles they play, with their other roles; a role
+// typed before is matched or kept as typed.
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base, one, two, three] = process.argv.slice(2);
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -104,5 +108,58 @@ try {
   await N.click('dialog.lued [data-reset]');
   check(await N.until(`return !document.querySelector('dialog.lued')&&!!document.querySelector('#vAfspraak .plslot[data-role=drums]')&&!document.querySelector('#vAfspraak .plown')`), 'Terug naar de vaste bezetting: drums is back, own line-up gone');
   check(await N.until(`return document.querySelector('#vAfspraak .plkom .plkc')?.textContent.includes('mist')`), 'and the date is no longer complete');
+
+  // 7. J49: roles are chosen, not typed. Noor sings and plays guitar; a line-up typed
+  // before the vocabulary ("Zanger", "Leadgitaar") is matched or kept as typed.
+  await api(N, 'PUT', '/api/planner/roles', { roles: ['zang', 'gitaar'], usual: ['zang', 'gitaar'] });
+  const noor = (await api(N, 'GET', '/api/me')).j.id, bram = (await api(B, 'GET', '/api/me')).j.id;
+  check((await api(N, 'PUT', '/api/planner/lineup', { slots: [{ role: 'Zanger', member: noor }, { role: 'BAS', member: bram }, { role: 'Leadgitaar' }] })).ok, 'setup: a line-up typed the old way');
+  p = await plan(N);
+  check(p.lineup.map(x => x.role).join() === 'zang,bas,Leadgitaar', 'stored roles are matched (Zanger → zang, BAS → bas); Leadgitaar is kept as typed', p.lineup);
+  check(p.role_vocab.slice(0, 3).map(w => w.role).join() === 'bas,gitaar,zang' && p.role_vocab.find(w => w.role === 'zang').plays.includes(noor), 'the vocabulary: what members play first (most usual players first: Bram and Vera play bas)', p.role_vocab.map(w => w.role));
+  const rowOf = role => `[...document.querySelectorAll('dialog.lued .luedl li')].find(l=>l.querySelector('.luedr').value===${JSON.stringify(role)})`;
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await N.size(w, h);
+    await N.go('/band/leden#bezetting');
+    await N.until(`return !!document.querySelector('#bLineup [data-lineup-band]')`);
+    await N.click('#bLineup [data-lineup-band]');
+    check(await N.until(`return document.querySelectorAll('dialog.lued .luedl li').length===3`), `the dialog opens on the three parts (${w})`);
+    const groups = await N.ev(`const s=document.querySelector('dialog.lued .luedr');return {groups:[...s.querySelectorAll('optgroup')].map(g=>g.label),tag:s.tagName,first:[...s.querySelectorAll('optgroup')[0].querySelectorAll('option')].map(o=>o.value),other:[...s.options].some(o=>o.textContent==='Andere rol…')}`);
+    check(groups.tag === 'SELECT' && groups.groups[0] === 'Wat jullie spelen' && groups.first.join() === 'bas,gitaar,zang' && groups.groups.includes('Gangbaar') && groups.other, `a part's role is a list of the band's roles, with Andere rol… (${w})`, groups);
+    const old = await N.ev(`const l=${rowOf('Leadgitaar')};return l&&{label:l.querySelector('.luedr option:checked').parentElement.label}`);
+    check(old?.label === 'Zoals eerder getypt', `a role typed before shows as it was typed (${w})`, old);
+    const bas = await N.ev(`const l=${rowOf('bas')};const g=l.querySelector('.luedm optgroup');return {label:g.label,opts:[...g.querySelectorAll('option')].map(o=>o.textContent),rest:[...l.querySelectorAll('.luedm optgroup')].slice(1).map(x=>x.label+': '+[...x.querySelectorAll('option')].map(o=>o.textContent).join('|'))}`);
+    check(bas.label === 'Speelt bas' && bas.opts[0].startsWith('Bram') && bas.opts.some(o => o.startsWith('Vera') && o.includes('invaller')) && bas.rest.some(r => r.includes('Noor · zang, gitaar') || r.includes('Noor · gitaar, zang')), `bas: who plays bass first (Vera's basgitaar too), Noor with her roles after (${w})`, bas);
+    if (w === 390) { await shot(N, `rollen-${w}`); await N.click('dialog.lued [data-cancel]'); continue }
+    // A guitar part: Noor first, and she can play both parts.
+    await N.click('dialog.lued [data-add]');
+    await N.type('dialog.lued .luedl li:last-child .luedr', 'gitaar');
+    const git = await N.ev(`const g=document.querySelector('dialog.lued .luedl li:last-child .luedm optgroup');return {label:g.label,opts:[...g.querySelectorAll('option')].map(o=>o.textContent)}`);
+    check(git.label === 'Speelt gitaar' && git.opts[0] === 'Noor · ook zang', 'gitaar: Noor first, "ook zang"', git);
+    await N.type('dialog.lued .luedl li:last-child .luedm', String(noor));
+    check(await N.until(`return document.querySelector('dialog.lued .luedl li:last-child .luedh')?.textContent.includes('Noor speelt hier ook zang')`), 'the dialog shows Noor on two parts (zang and gitaar)');
+    // Andere rol…: typed, normalised, and one of the band's roles.
+    await N.click('dialog.lued [data-add]');
+    await N.type('dialog.lued .luedl li:last-child .luedr', ' andere');
+    check(await N.until(`return !!document.querySelector('dialog.lued .luedl li:last-child .luedot')`), 'Andere rol… asks for the name');
+    await N.type('dialog.lued .luedl li:last-child .luedot', '  Trompettist ');
+    await N.click('dialog.lued .luedl li:last-child [data-addrole]');
+    check(await N.until(`return document.querySelector('dialog.lued .luedl li:last-child .luedr')?.value==='trompet'`), 'Trompettist becomes the role trompet');
+    await N.click('dialog.lued [data-add]');
+    await N.type('dialog.lued .luedl li:last-child .luedr', ' andere');
+    await N.until(`return !!document.querySelector('dialog.lued .luedl li:last-child .luedot')`);
+    await N.type('dialog.lued .luedl li:last-child .luedot', 'Slide  Gitaar');
+    await N.ev(`document.querySelector('dialog.lued .luedl li:last-child .luedot').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
+    check(await N.until(`const s=document.querySelector('dialog.lued .luedr');return [...s.querySelectorAll('optgroup')].find(g=>g.label==='Eerder toegevoegd')?.textContent.includes('slide gitaar')`), 'slide gitaar joins the band\'s roles, offered on every part');
+    await shot(N, 'rollen-1440');
+    await N.ev(`document.querySelector('dialog.lued form').requestSubmit()`);
+    check(await N.until(`const b=document.querySelector('#bLineup');return !document.querySelector('dialog.lued')&&b.textContent.includes('trompet')&&b.textContent.includes('slide gitaar')&&b.textContent.includes('Leadgitaar')`), 'saved: trompet, slide gitaar, and Leadgitaar kept');
+    p = await plan(N);
+    check(p.lineup.filter(x => x.member === noor).map(x => x.role).join() === 'zang,gitaar' && p.role_vocab.some(w => w.role === 'slide gitaar'), 'Noor plays zang and gitaar; slide gitaar is vocabulary', p.lineup);
+  }
+  // A lid on the phone: who plays bass on Saturday.
+  await B.size(390, 844);
+  await B.go(`/afspraak/${gig.id}`);
+  check(await B.until(`const s=document.querySelector('#vAfspraak [data-b=kom] .plslot[data-role=bas]');return !!s&&s.textContent.includes('Bram')&&s.getBoundingClientRect().width>0`), 'Bram on the phone: the gig page names who plays bas');
 } catch (e) { console.error(e); check(false, 'threw: ' + e.message) }
 finish();

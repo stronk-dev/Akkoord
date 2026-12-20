@@ -155,11 +155,15 @@ type Planner struct {
 	Required []string     `json:"required"` // the standing line-up's parts when saved (former Vereist)
 	// Lineup: the band's standing line-up (eventlineup.go); LineupSet: the
 	// band saved one (false: every lid on their usual role).
-	Lineup       []LineupSlot   `json:"lineup"`
-	LineupSet    bool           `json:"lineup_set"`
-	Availability []Availability `json:"availability"`
-	Events       []Event        `json:"events"`
-	Feed         bool           `json:"feed"`
+	Lineup    []LineupSlot `json:"lineup"`
+	LineupSet bool         `json:"lineup_set"`
+	// RoleVocab: the band's roles a part is chosen from (rolevocab.go);
+	// RoleInstruments: the platform's instrument list, for "Andere rol…".
+	RoleVocab       []RoleWord     `json:"role_vocab"`
+	RoleInstruments []string       `json:"role_instruments"`
+	Availability    []Availability `json:"availability"`
+	Events          []Event        `json:"events"`
+	Feed            bool           `json:"feed"`
 	// LastSeen: when this member opened the planner before (unix ms).
 	LastSeen int64 `json:"last_seen"`
 	// FirstVisit: this member never opened the planner before, so there is
@@ -238,6 +242,10 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	if p.Lineup, p.LineupSet, err = s.BandLineup(ctx, ws); err != nil {
 		return p, err
 	}
+	if p.RoleVocab, err = s.RoleVocab(ctx, ws); err != nil {
+		return p, err
+	}
+	p.RoleInstruments = PrikInstruments
 	p.Required = []string{}
 	if p.LineupSet {
 		for _, sl := range p.Lineup {
