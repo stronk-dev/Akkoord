@@ -930,7 +930,10 @@ async function overview(): Promise<Overview> {
     return { id, title: s?.title || songTitle(id) || 'Liedje', status: s?.status, takes, last };
   }).filter(s => songs.some(x => x.id === s.id)).sort((a, b) => b.last.localeCompare(a.last) || a.title.localeCompare(b.title, 'nl'));
   loose.sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id);
-  return { songs: out, loose, lid: tier() === 'lid', total: l.length };
+  // Aanhang sees no songs (only the takes the band marked for them): those takes, newest first.
+  const shared = tier() === 'aanhang' ? l.filter(r => r.take && r.state !== 'uploading').sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id)
+    .map(r => ({ id: r.id, title: nameOf(r).title || r.song_title || r.name || 'Take', day: r.day })) : undefined;
+  return { songs: out, loose, lid: tier() === 'lid', total: l.length, shared };
 }
 /** Nog zonder liedje → Bij een liedje: pick the song; a loose recording moves (its uploader), a take through its source's uploader. */
 async function toSong(id: number) {
