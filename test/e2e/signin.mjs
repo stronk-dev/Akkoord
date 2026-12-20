@@ -18,6 +18,16 @@
 //   account" folds the new account into the old one and the seats become one;
 // - minimum age 16: a new account needs "Ik ben 16 jaar of ouder", a
 //   signed-in join into another band does not ask it again;
+// - musicians invite musicians (DESIGN §6.4): Anna (off probation) makes a
+//   link in Ik → Uitnodigen on her phone; Femke opens it signed out, signs up
+//   with name, instrument, region and the 16+ tick, lands on Vandaag in no
+//   band and makes a passkey in K54's second-way sheet; Anna sees her "nog in
+//   proeftijd" and one slot taken; Femke cannot invite yet; revoke; a signed-in
+//   device opening a musician link changes nothing; Gijs signs up and takes
+//   the sheet's other ways (a username and password, then signs in with
+//   them; the 12 words; the e-mail row only when mail is on); Anna reports
+//   Femke's card, the admin hides it, Anna's invites stand still (the line has
+//   no name, a new link is refused) until the admin resumes in Beheer;
 // - phone layout of the login card and the notice;
 // - fonts: signed out, no request to a Google domain; Inter and Archivo self-hosted.
 // usage: node test/e2e/signin.mjs <baseURL> <setupBand1> <directBand1> <directBand1> <setupBand2> <directBand2> <db>   (see run.sh)
@@ -321,6 +331,141 @@ try {
   check(sql(`SELECT count(*) FROM admin_log WHERE action = 'account_returned'`) !== '0', 'the fold is in the audit log', sql(`SELECT group_concat(DISTINCT action) FROM admin_log`));
   await K.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: kAuth });
   await K2.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: k2Auth });
+  // ================= musicians invite musicians =================
+  {
+    sql(`UPDATE accounts SET probation_off = unixepoch() WHERE id = ${meA.account}`);
+    await A.send('Page.bringToFront');
+    await A.size(390, 844);
+    await A.go('/ik/uitnodigen');
+    check(await A.until(`return document.querySelector('#ikInvite h2')?.textContent.includes('Uitnodigen')&&!!document.querySelector('#ivNew button')`, 9000), 'Ik → Uitnodigen: the pane and its button on a phone',
+      await A.ev(`return document.getElementById('ikInvite')?.textContent.slice(0,300)`));
+    check(await A.ev(`return document.querySelector('#ikInvite').textContent.includes('Het geeft geen toegang tot je band')&&document.querySelector('#ikInvite .ivslots').textContent.includes('3 van 3 vrij')`), 'Uitnodigen: no band access said, 3 of 3 free');
+    await A.type('#ivNote', 'voor Femke, gitaar');
+    await A.ev(`document.querySelector('#ivNew button').click()`);
+    const url = await A.until(`return document.querySelector('#ivMade input')?.value`, 9000);
+    check(/\/i\/[a-z]+-\d\d-[a-z]+-\d\d-[a-z]+-\d\d$/.test(url || ''), 'Uitnodigen: a link without a band in it', url);
+    check(await A.ev(`return document.querySelector('#ivOpen').textContent.includes('voor Femke, gitaar')&&document.querySelector('#ikInvite .ivslots').textContent.includes('2 van 3 vrij')`), 'Uitnodigen: the open link with its note; 2 of 3 free');
+    // Femke, signed out on her phone, from WhatsApp.
+    const F = await page();
+    const fAuth = await authenticator(F);
+    await F.size(390, 844);
+    await F.go(new URL(url).pathname);
+    check(await F.until(`return !!document.getElementById('mjName')&&document.getElementById('inbT').textContent.includes('Anna nodigt je uit op Akkoord')`, 9000), 'invite page: who invites, a name field', await F.ev(`return document.getElementById('inbT')?.textContent.slice(0,200)`));
+    await F.type('#mjName', 'Femke');
+    await F.ev(`document.getElementById('mjInst').value='gitaar';const r=document.getElementById('mjRegion');r.value=[...r.options].find(o=>o.value==='utrecht')?'utrecht':''`);
+    await F.ev(`document.querySelector('#inbA .pri').click()`); // without the 16+ tick: refused in the page
+    check(await toastHas(F, '16 jaar of ouder'), 'invite page: the 16+ tick is needed');
+    await F.age16();
+    await F.ev(`document.querySelector('#inbA .pri').click()`);
+    check(await F.until(`return !!document.querySelector('#secondWay[open]')&&document.body.dataset.ready==='1'`, 15000), 'signed up: K54\'s "Kom je er ook in als je telefoon kwijt is?" opens', await F.ev(`return location.pathname`));
+    check(await F.ev(`return document.querySelector('#vToday.active')!==null`), 'signed up: lands on Vandaag', await F.ev(`return [location.pathname,[...document.querySelectorAll('.view.active')].map(v=>v.id)]`));
+    const fme = (await call(F, 'GET', '/api/me')).j;
+    check(fme?.tier === 'geen' && fme.home === true && (fme.bands ?? []).length === 0 && fme.name === 'Femke', 'signed up: no band, let in (home), her name', fme);
+    check((await call(F, 'GET', `/api/b/${slug1}/songs`)).status >= 400, 'signed up: no access to Anna\'s band');
+    await F.ev(`document.querySelector('#secondWay [data-sw=passkey]').click()`);
+    check(await F.until(`return document.querySelector('#secondWay [data-sw=msg]')?.textContent.includes('Passkey gemaakt')`, 9000), 'the second-way sheet: a passkey made in one tap');
+    check(((await call(F, 'GET', '/api/account')).j?.passkeys ?? []).length === 1, 'the second-way sheet: the account has the passkey');
+    const card = (await call(F, 'GET', '/api/me/muzikantkaart')).j?.card;
+    check(card && !card.on && card.instruments?.[0] === 'gitaar' && card.name === 'Femke', 'her Muzikantkaart: instrument and region, still off', card);
+    await F.ev(`document.querySelector('#secondWay [data-sw=later]').click()`);
+    // Femke on probation: no button, from when; who invited her.
+    await F.go('/ik/uitnodigen');
+    check(await F.until(`const t=document.getElementById('ikInvite')?.textContent||'';return t.includes('Uitnodigen kan vanaf')&&t.includes('binnengekomen via Anna')&&!document.querySelector('#ivNew')`, 9000), 'Femke: on probation, invites later; came in via Anna',
+      await F.ev(`return document.getElementById('ikInvite')?.textContent.slice(0,400)`));
+    // Anna sees Femke on probation and the slot still taken.
+    await A.go('/ik/uitnodigen');
+    check(await A.until(`const t=document.getElementById('ikInvite')?.textContent||'';return t.includes('Femke')&&t.includes('nog in proeftijd')&&document.querySelector('#ikInvite .ivslots').textContent.includes('2 van 3 vrij')`, 9000), 'Anna: Femke nog in proeftijd, her slot stays taken',
+      await A.ev(`return document.getElementById('ikInvite')?.textContent.slice(0,500)`));
+    // A second link, revoked: the slot is free again.
+    await A.ev(`document.querySelector('#ivNew button').click()`);
+    const url2 = await A.until(`const v=document.querySelector('#ivMade input')?.value;return v&&v!==${JSON.stringify(url)}&&v`, 9000);
+    await A.ev(`const b=document.querySelector('#ivOpen [data-iv=revoke]');b.click();b.click()`);
+    check(await A.until(`return !document.querySelector('#ivOpen [data-iv=revoke]')&&document.querySelector('#ikInvite .ivslots').textContent.includes('2 van 3 vrij')`, 9000), 'Uitnodigen: revoked, the slot is free again');
+    check((await call(F, 'GET', '/api/invites/' + new URL(url2).pathname.slice(3))).status === 404, 'a revoked link admits nobody');
+    // A signed-in device opening a musician link: nothing changes.
+    await A.ev(`document.querySelector('#ivNew button').click()`);
+    const url3 = await A.until(`const v=document.querySelector('#ivMade input')?.value;return v&&v!==${JSON.stringify(url2)}&&v`, 9000);
+    await F.go(new URL(url3).pathname);
+    check(await F.until(`return document.getElementById('inbT')?.textContent.includes('Je hebt al een account')&&!document.getElementById('mjName')`, 9000), 'signed in: a musician link changes nothing');
+
+    // Gijs signs up with that link and takes the other ways in the second-way sheet:
+    // a username and password, the 12 words, and the e-mail row only when the server sends mail.
+    const G = await page();
+    await G.size(390, 844);
+    await G.go(new URL(url3).pathname);
+    await G.until(`return !!document.getElementById('mjName')`, 9000);
+    await G.type('#mjName', 'Gijs');
+    await G.age16();
+    await G.ev(`document.querySelector('#inbA .pri').click()`);
+    check(await G.until(`return !!document.querySelector('#secondWay[open]')&&document.body.dataset.ready==='1'`, 15000), 'Gijs: signed up, the second-way sheet opens');
+    const mailOn = !!(await call(G, 'GET', '/api/mail')).j?.available;
+    check(await G.ev(`return !!document.getElementById('swMail')`) === mailOn, `second-way sheet: the e-mail row ${mailOn ? 'is there (mail is on)' : 'is absent (no mail on this server)'}`);
+    if (mailOn) {
+      await G.type('#swAddress', 'gijs@example.org');
+      await G.ev(`document.querySelector('#secondWay [data-sw=mail]').click()`);
+      check(await G.until(`return document.querySelector('#secondWay [data-sw=msg]')?.textContent.includes('We stuurden een link')`, 9000), 'second-way sheet: Link sturen');
+    }
+    // A username and password (Ik → Account; a fresh account may set its first one at once).
+    check((await call(G, 'PUT', '/api/account/password', { username: 'gijs.gitaar', password: 'gijs zijn wachtwoord' })).status < 300, 'Gijs: a username and password set');
+    check((await call(G, 'GET', '/api/account')).j?.username === 'gijs.gitaar', 'the account has the username');
+    await G.ev(`document.querySelector('#secondWay [data-sw=phrase]').click()`);
+    await G.until(`return !document.querySelector('#secondWay')&&!!document.getElementById('generate')`, 9000);
+    await G.ev(`document.getElementById('generate').click()`);
+    const words = await G.until(`const w=document.querySelectorAll('#draft .words span');return w.length===12&&w.length`, 9000);
+    check(words === 12, 'second-way sheet → Herstelcode maken: 12 words shown', words);
+    await G.ev(`document.getElementById('activate').click()`);
+    check(await G.until(`return (await (await fetch('/api/account')).json()).recovery===true`, 9000), 'the 12 words confirmed: the recovery phrase is active');
+    // Sign out, sign in again with the username and password.
+    const gAcct = (await call(G, 'GET', '/api/me')).j.account;
+    await signOut(G);
+    await G.ev(`document.getElementById('loginPw').open=true`);
+    await G.type('#loginUser', 'gijs.gitaar'); await G.type('#loginPass', 'gijs zijn wachtwoord');
+    await G.ev(`document.getElementById('loginPwForm').requestSubmit()`);
+    check(await G.until(`const r=await fetch('/api/me');return r.ok&&(await r.json()).account===${gAcct}`, 9000), 'Gijs: signed in again with the username and password');
+
+    // A moderation action against Femke pauses Anna's invites: Anna reports Femke's card, the admin hides it.
+    const fCard = (await call(F, 'GET', '/api/me/muzikantkaart')).j.card;
+    check((await call(F, 'PUT', '/api/me/muzikantkaart', { ...fCard, on: true })).status === 200, 'Femke switches her card on');
+    const fAcct = (await call(F, 'GET', '/api/me')).j.account;
+    const cardId = +sql(`SELECT id FROM musician_cards WHERE account_id = ${fAcct} AND shown = 1`);
+    check((await call(A, 'POST', '/api/reports', { kind: 'card', id: cardId, category: 'spam' })).status === 201, 'Anna reports the card', cardId);
+    // Bas, in Anna's band, is this server's admin and has just confirmed it is him.
+    const bAcct = (await call(B, 'GET', '/api/me')).j.account;
+    sql(`UPDATE accounts SET admin_at = unixepoch() WHERE id = ${bAcct}; UPDATE sessions SET auth_at = unixepoch() WHERE account_id = ${bAcct}`);
+    await B.send('Page.bringToFront');
+    await B.size(1440, 900);
+    await B.go('/beheer');
+    await B.until(`return !!document.querySelector('#admWrap [data-tab=moderatie]')`, 9000);
+    await B.ev(`document.querySelector('#admWrap [data-tab=moderatie]').click()`);
+    const femkeCard = `[...document.querySelectorAll('#admReports [data-report-card]')].find(c=>c.textContent.includes('Femke'))`;
+    await B.until(`return !!${femkeCard}?.querySelector('[data-act=hide]')`, 9000);
+    await B.ev(`${femkeCard}.querySelector('[data-act=hide]').click()`);
+    check(await B.until(`return !!document.getElementById('admReports')&&!${femkeCard}?.querySelector('[data-act=hide]')`, 9000), 'beheer: the admin hides the card');
+    await A.go('/ik/uitnodigen');
+    const why = await A.until(`return document.querySelector('#ikInvite [data-iv=why]')?.textContent`, 9000);
+    check(/staan stil tot de beheerder/.test(why || '') && !/Femke/.test(why) && !(await A.ev(`return !!document.getElementById('ivNew')`)), 'Anna: Ik → Uitnodigen shows the pause line, no name, no button', why);
+    const refused = await call(A, 'POST', '/api/me/uitnodigingen', { note: 'nog een' });
+    check(refused.status === 403 && refused.j?.invites_paused, 'Anna: making a link is refused while paused', refused);
+    check(await A.until(`const j=await (await fetch('/api/account/alerts')).json();return (Array.isArray(j)?j:j.alerts||[]).some(a=>a.kind==='invites_paused'&&!a.detail)`, 9000), 'Anna: the notice, without the name');
+    // The admin resumes in Beheer → Accounts.
+    sql(`UPDATE sessions SET auth_at = unixepoch() WHERE account_id = ${bAcct}`);
+    await B.go('/beheer');
+    await B.until(`return !!document.querySelector('#admWrap [data-tab=mensen]')`, 9000);
+    await B.ev(`document.querySelector('#admWrap [data-tab=mensen]').click()`);
+    await B.until(`return !!document.getElementById('admAcctQ')`, 9000);
+    await B.type('#admAcctQ [name=q]', 'Anna');
+    await B.ev(`document.getElementById('admAcctQ').requestSubmit()`);
+    check(await B.until(`return !!document.querySelector('#admAccts [data-resume]')&&!!document.querySelector('#admAccts [data-invpaused]')`, 9000), 'beheer: Anna shows "uitnodigingen staan stil" and Uitnodigingen hervatten',
+      await B.ev(`return document.getElementById('admAccts')?.textContent.slice(0,400)`));
+    await B.ev(`document.querySelector('#admAccts [data-resume]').click()`);
+    check(await B.until(`return !document.querySelector('#admAccts [data-resume]')`, 9000), 'beheer: resumed');
+    await A.go('/ik/uitnodigen');
+    check(await A.until(`return !!document.querySelector('#ivNew button')&&!document.querySelector('#ikInvite [data-iv=why]')`, 9000), 'Anna: can invite again after the admin resumed');
+    sql(`UPDATE accounts SET admin_at = NULL WHERE id = ${bAcct}`);
+    await G.closeTab();
+    await F.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: fAuth });
+    await A.size(1440, 900);
+  }
 
   // ================= phone layout =================
   const M = await page();

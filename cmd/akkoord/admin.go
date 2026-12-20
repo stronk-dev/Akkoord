@@ -99,7 +99,7 @@ Moderation (Melden; the queue in /beheer → Meldingen):
   report -id N -action hide|freeze|readonly|dismiss [-days N] [-why TEXT]
                                 every action but dismiss sends the person a statement of reasons
   modlog [-n 50]                the moderation log
-  trust -account N [-lift-probation] [-unfreeze]   probation, freeze, invite chain of an account
+  trust -account N [-lift-probation] [-unfreeze] [-resume-invites]   probation, freeze, invite chain of an account
   invites                       invite links held for review (a band on invite review)
   invite -ref REF [-reject]     let a held invite link work (or delete it)
 Audit log:
@@ -171,6 +171,7 @@ func admin(args []string) error {
 	why := fs.String("why", "", "the reason the person is told")
 	lift := fs.Bool("lift-probation", false, "end the account's probation now")
 	unfreeze := fs.Bool("unfreeze", false, "lift a freeze")
+	resume := fs.Bool("resume-invites", false, "let the account invite musicians again after a pause")
 	ref := fs.String("ref", "", "invite link ref")
 	rejectInv := fs.Bool("reject", false, "delete the held invite instead")
 	off := fs.Bool("off", false, "mediator: take the role away")
@@ -608,12 +609,19 @@ func admin(args []string) error {
 				return err
 			}
 		}
+		if *resume {
+			if err := st.ResumeInvites(ctx, a, *acct); err != nil {
+				return err
+			}
+		}
 		t := st.TrustOf(ctx, *acct)
 		fmt.Fprintf(tw, "account\t%d (%s)\n", *acct, st.AccountName(ctx, *acct))
 		fmt.Fprintf(tw, "probation until\t%s\n", day(t.ProbationUntil))
 		fmt.Fprintf(tw, "frozen until\t%s\n", day(t.FrozenUntil))
 		fmt.Fprintf(tw, "invited by\t%s\n", strings.Join(t.InvitedBy, ", "))
 		fmt.Fprintf(tw, "actions against\t%d\n", t.Actions)
+		fmt.Fprintf(tw, "musician invite from\t%s\n", t.Musician)
+		fmt.Fprintf(tw, "invites paused\t%v\n", t.InvitesPaused)
 	case "invites":
 		hs, err := st.HeldInvites(ctx)
 		if err != nil {

@@ -899,7 +899,12 @@ func (s *Store) ModAction(ctx context.Context, a Actor, id int64, action string,
 	if err := s.AddAlert(ctx, nil, r.TargetAccount, "mod_action", text, 0, ""); err != nil {
 		return 0, err
 	}
-	return r.TargetAccount, s.checkInviteChain(ctx, a, r.TargetAccount)
+	if err := s.checkInviteChain(ctx, a, r.TargetAccount); err != nil {
+		return r.TargetAccount, err
+	}
+	// A musician invite (accountinvites.go): the inviter's invites stand still.
+	_, err = s.PauseInviterOf(ctx, a, r.TargetAccount)
+	return r.TargetAccount, err
 }
 
 // RemoveReportedAccount: the admin removes the account a "jonger dan 16"
@@ -925,7 +930,11 @@ func (s *Store) RemoveReportedAccount(ctx context.Context, a Actor, id int64, re
 	if _, err := s.DB.ExecContext(ctx, `UPDATE reports SET state = 'actioned', decided_by = ?, decided_at = ? WHERE id = ?`, a.Name, s.clock(), id); err != nil {
 		return d, err
 	}
-	return d, s.modLog(ctx, a, ModRemove, r.TargetAccount, r.TargetLabel, id, reason)
+	if err := s.modLog(ctx, a, ModRemove, r.TargetAccount, r.TargetLabel, id, reason); err != nil {
+		return d, err
+	}
+	_, err = s.PauseInviterOf(ctx, a, r.TargetAccount)
+	return d, err
 }
 
 func (s *Store) modLog(ctx context.Context, a Actor, action string, target int64, label string, report int64, reason string) error {
@@ -1107,6 +1116,10 @@ type Trust struct {
 	FrozenUntil    int64    `json:"frozen_until,omitempty"`
 	InvitedBy      []string `json:"invited_by,omitempty"` // "Bas · De Wolven" per band it came into by invite
 	Actions        int      `json:"actions,omitempty"`    // moderation actions against it
+	// Musician invites (accountinvites.go): who brought the account onto the
+	// server, and whether its own invites stand still.
+	Musician      string `json:"musician_invited_by,omitempty"`
+	InvitesPaused bool   `json:"invites_paused,omitempty"`
 }
 
 func (s *Store) TrustOf(ctx context.Context, acct int64) Trust {
@@ -1122,6 +1135,12 @@ func (s *Store) TrustOf(ctx context.Context, acct int64) Trust {
 		rows.Close()
 	}
 	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM mod_log WHERE target_account = ? AND action IN `+actionedSQL, acct).Scan(&t.Actions)
+	var by sql.NullInt64
+	s.DB.QueryRowContext(ctx, `SELECT invited_by FROM accounts WHERE id = ?`, acct).Scan(&by)
+	if by.Valid {
+		t.Musician = s.PersonName(ctx, by.Int64)
+	}
+	t.InvitesPaused = s.InvitesPaused(ctx, acct)
 	return t
 }
 

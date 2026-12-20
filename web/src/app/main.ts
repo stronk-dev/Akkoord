@@ -42,6 +42,8 @@ import { bareObject, type GoneKind } from './goneinfo.ts';
 type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'gone';
 const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie:'vRec', afspraak:'vAfspraak', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed', gone: 'vGone' };
 import { initSecurity } from './security.ts';
+import { openSecondWay } from './secondway.ts';
+import { musicianJoin, markWelcome, welcomeDue } from './uitnodigen.ts';
 import { initMail } from './mail.ts';
 import { initReclaims } from './reclaim.ts';
 import { initTiers, tierView, showAgenda, showWait, moreTabs } from './tiers.ts';
@@ -101,7 +103,7 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/afspraak\/(\d+)\/?$/.exec(p))) { v = 'afspraak'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if ((m = /^\/band(?:\/(statistiek|podium|podiumplan|leden|leerlijst|afspraken|kroniek|bandpagina|instellingen|pot|spullen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
-  else if ((m = /^\/ik(?:\/(profiel|instellingen|account|agenda|privacy|muzikantkaart|wiebetaaldwat|opnames))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'overzicht' }
+  else if ((m = /^\/ik(?:\/(profiel|instellingen|account|agenda|privacy|muzikantkaart|uitnodigen|wiebetaaldwat|opnames))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'overzicht' }
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   else if (/^\/scene(?:\/.*)?$/.test(p)) v = 'scene';
   else if (/^\/agenda(\/geweest)?\/?$/.test(p)) v = 'agenda';
@@ -253,6 +255,14 @@ function welcome(me: Me) {
   app.me = me; emit('me'); closeBanner(); history.replaceState(null, '', '/'); route(); hello();
 }
 
+/** Signed up with a musician invite: a fresh start on Vandaag in no band, then K54's second-way sheet. */
+function welcomeMusician(me: Me) {
+  sessionStorage.setItem('akkoord.hello', `Welkom op Akkoord, ${me.name}!`);
+  markWelcome();
+  try { localStorage.removeItem('akkoord.band') } catch { /* storage disabled */ }
+  location.assign('/');
+}
+
 // Keep the random claim ticket out of the URL. It stays in this browser
 // (localStorage) until it is decided or withdrawn, so reopening Akkoord shows
 // the request again (J36): a band request waits until a lid decides (J38), a
@@ -312,6 +322,8 @@ async function links(): Promise<boolean> {
   }
   if ((m = /^\/(?:i\/((?:[\w-]+\/)?[\w-]+)|d\/([\w-]+))\/?$/.exec(p))) {
     const tok = m[1] || m[2], r = await api('GET', '/api/invites/' + tok);
+    // A musician invite (uitnodigen.ts): no band; the account lands on Vandaag.
+    if (r.ok && r.j?.musician) { await musicianJoin(tok, r.j, banner, leave, welcomeMusician); return true }
     const until = r.j?.until ? new Date(r.j.until + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
     const as = r.j?.tier === 'invaller' ? (until ? t('invite.asInvallerUntil', { date: esc(until) }) : t('invite.asInvaller')) : r.j?.tier === 'aanhang' ? t('invite.asAanhang') : r.j?.tier === 'lid' ? t('invite.asLid') : '';
     const close: [string, () => void] = [t('common.close'), leave], notNow: [string, () => void] = [t('common.notNow'), leave];
@@ -535,5 +547,6 @@ onBandLost(slug => bandGone(slug));
   spotifyReturn(); // back from Spotify's consent, on whatever page the member started it
   if (!(await links())) await route();
   else { for (const el of Object.values(VIEWS)) $(el).classList.remove('active'); $('vSongs').classList.add('active'); await showSongs(null) }
+  if (app.me && welcomeDue()) void openSecondWay('join'); // just signed up with a musician invite: K54's second way in
   document.body.dataset.ready = '1';
 })();

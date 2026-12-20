@@ -34,7 +34,7 @@ interface Report { id: number; kind: string; target: number; target_label: strin
   notice?: { code: string; target_kind: string; work?: string; role?: string; name?: string; contact?: string; state: string } }
 interface ModEntry { id: number; at: number; actor: string; action: string; target: string; report?: number; reason?: string }
 interface Held { ref: string; band: string; band_id: number; by: string; tier: string; created: number }
-interface Trust { probation_until?: number; frozen_until?: number; invited_by?: string[]; actions?: number }
+interface Trust { probation_until?: number; frozen_until?: number; invited_by?: string[]; actions?: number; musician_invited_by?: string; invites_paused?: boolean }
 interface PlanReq { id: number; band: number; band_name: string; current_plan: string; by: string; plan: string; plan_label: string; note: string; state: string; created: number; decided_by?: string; decision_note?: string; decided_at?: number }
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
 interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown'; note?: string; since?: number; closes?: number }
@@ -51,8 +51,8 @@ interface Health extends StemInfo { version: string; go: string; started: number
   bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
 
 const PAUSES: [string, string, string][] = [
-  ['invites', 'Nieuwe uitnodigingen', 'Geen band kan nog iemand uitnodigen (Band → Leden).'],
-  ['join', 'Aansluiten met een uitnodiging', 'Bestaande uitnodigingslinks werken even niet.'],
+  ['invites', 'Nieuwe uitnodigingen', 'Niemand kan nog iemand uitnodigen (Band → Leden, Ik → Uitnodigen).'],
+  ['join', 'Aansluiten met een uitnodiging', 'Bestaande uitnodigingslinks, ook die van muzikanten, werken even niet.'],
   ['bands', 'Nieuwe bands beginnen', 'Niemand kan via het bandmenu een band beginnen.'],
   ['requests', 'Band aanvragen', 'Het openbare formulier zegt “Aanmelden is even gesloten”.'],
 ];
@@ -902,7 +902,7 @@ async function drawAdmins(body: HTMLElement) {
       ${idle && a.last_lid?.length ? `<p class="small" data-last-lid>Laatste lid van ${esc(a.last_lid.join(', '))}: verwijderen zet die band op alleen-lezen.</p>` : ''}
       ${trustLine(a)}
       <label class="check small admmed" data-tip="Bemiddelaar: ziet aanvragen van organisatoren via /avond, vraagt boekbare bands en stelt de afspraken van de avond op. Los van beheerder."><input type="checkbox" data-mediator="${a.id}"${a.mediator ? ' checked' : ''}> Bemiddelaar</label>
-      <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}${idle && a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-idle="${a.id}">Verwijderen…</button>` : ''}${a.id !== ov!.me && !a.deleted ? `<button class="sm" data-recover="${a.id}" data-tip="Laatste redmiddel als iemand er op geen enkele manier meer in komt">Terugzetcode…</button><button class="sm danger" data-kin="${a.id}" data-tip="Als iemand is overleden en nabestaanden erom vragen">Verwijderen voor nabestaanden…</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;
+      <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}${a.trust?.invites_paused ? `<button class="sm" data-resume="${a.id}">Uitnodigingen hervatten</button>` : ''}${idle && a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-idle="${a.id}">Verwijderen…</button>` : ''}${a.id !== ov!.me && !a.deleted ? `<button class="sm" data-recover="${a.id}" data-tip="Laatste redmiddel als iemand er op geen enkele manier meer in komt">Terugzetcode…</button><button class="sm danger" data-kin="${a.id}" data-tip="Als iemand is overleden en nabestaanden erom vragen">Verwijderen voor nabestaanden…</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;
   void drawRecoveries(body);
   ui.bind(body);
   // The Bemiddelaar role: a plain switch, separate from admin (mediation.go).
@@ -938,10 +938,11 @@ async function drawAdmins(body: HTMLElement) {
     }
     const kin = (e.target as HTMLElement).closest<HTMLElement>('[data-kin]');
     if (kin) { const a = r.j.items.find(x => x.id === +kin.dataset.kin!); if (a) kinDialog(a, () => drawAdmins(body)); return }
-    const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-lift],[data-unfreeze]');
+    const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-lift],[data-unfreeze],[data-resume]');
     if (tr) {
-      const id = +(tr.dataset.lift ?? tr.dataset.unfreeze!);
-      if (saved(await adm('PUT', `/api/admin/accounts/${id}/trust`, tr.dataset.lift ? { lift_probation: true } : { unfreeze: true }), tr.dataset.lift ? 'Proeftijd opgeheven.' : 'Bevriezing opgeheven.')) drawAdmins(body);
+      const id = +(tr.dataset.lift ?? tr.dataset.unfreeze ?? tr.dataset.resume!);
+      const body_ = tr.dataset.lift ? { lift_probation: true } : tr.dataset.resume ? { resume_invites: true } : { unfreeze: true };
+      if (saved(await adm('PUT', `/api/admin/accounts/${id}/trust`, body_), tr.dataset.lift ? 'Proeftijd opgeheven.' : tr.dataset.resume ? 'Uitnodigingen hervat.' : 'Bevriezing opgeheven.')) drawAdmins(body);
       return;
     }
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-grant],[data-revoke]');
@@ -1037,6 +1038,8 @@ function trustLine(a: Acct) {
   if (!t) return '';
   const bits = [
     t.invited_by?.length ? 'uitgenodigd door ' + esc(t.invited_by.join(', ')) : '',
+    t.musician_invited_by ? 'als muzikant binnen via ' + esc(t.musician_invited_by) : '',
+    t.invites_paused ? '<span class="admpill warn" data-invpaused>uitnodigingen staan stil</span>' : '',
     t.probation_until ? `<span class="admpill" data-probation>proeftijd tot ${day(t.probation_until)}</span>` : '',
     t.frozen_until ? `<span class="admpill warn" data-frozen>bevroren${t.frozen_until < 253402300000 ? ' tot ' + day(t.frozen_until) : ''}</span>` : '',
     t.actions ? `${t.actions} maatregel${t.actions === 1 ? '' : 'en'}` : '',
@@ -1047,7 +1050,8 @@ function trustLine(a: Acct) {
 // ---------- reports (Melden), held invites, the moderation log ----------
 const CAT: Record<string, string> = { spam: 'Spam of reclame', oplichting: 'Oplichting', intimidatie: 'Intimidatie', onwettig: 'Onwettig (DSA)', anders: 'Anders', jonger16: 'Jonger dan 16', auteursrecht: 'Auteursrecht' };
 const MOD: Record<string, string> = { hide: 'verborgen', freeze: 'bevroren', readonly: 'band alleen-lezen', dismiss: 'afgewezen', unfreeze: 'bevriezing opgeheven', lift_probation: 'proeftijd opgeheven',
-  invite_review: 'uitnodigingen ter controle', invite_review_off: 'uitnodigingen weer vrij', invite_approve: 'uitnodiging goedgekeurd', invite_reject: 'uitnodiging geweigerd', remove: 'account verwijderd' };
+  invite_review: 'uitnodigingen ter controle', invite_review_off: 'uitnodigingen weer vrij', invite_approve: 'uitnodiging goedgekeurd', invite_reject: 'uitnodiging geweigerd', remove: 'account verwijderd',
+  invites_paused: 'uitnodigingen stilgezet', invites_resumed: 'uitnodigingen hervat' };
 
 async function drawReports(body: HTMLElement) {
   const r = await adm<Report[]>('GET','/api/admin/reports');
