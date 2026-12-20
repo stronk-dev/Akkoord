@@ -1,0 +1,8 @@
+stamps-and-gaps.txt: mixed, 180.0 s, volgt de sectietijden en maten × tempo (120 bpm) en de duur van het liedje
+Intro 0.0-20.0 stamp
+Couplet 20.0-23.3 stamp @
+Brug 23.3-40.0 stamp
+Refrein 40.0-70.0 stamp @
+Couplet#2 70.0-130.0 stamp
+Refrein#2 130.0-134.0 bars @
+Slot 134.0-180.0 length

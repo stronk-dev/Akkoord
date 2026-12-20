@@ -68,7 +68,7 @@ export function storageState(data:PlacementReport|null|undefined):State {
   const {worker:w,transfers:t}=data;
   const failed=t.access+t.checksum+t.target+t.generation+t.other;
   if(!w)return ['Geen machine',data.s3?'De server gebruikt een rechtstreekse S3-koppeling.':'Opnames staan alleen op deze server.'];
-  if(!w.machine)return ['Geen machine','Opnames staan alleen op deze server. Wil je een kopie op een eigen machine, vink dan Kopie van opnames en Partijen aan op die machine.'];
+  if(!w.machine)return ['Geen machine','Opnames staan alleen op deze server. Wil je ze ook of alleen op een eigen machine, kies dan Kopie hier of Alleen hier bij Opnames op de kaart van die machine.'];
   if(!w.enabled)return ['Uitgeschakeld','Opslag op een machine staat uit in de opslaginstellingen van deze server.'];
   if(!w.connected)return [w.seen?'Contact verlopen':'Geen contact',`Controleer of <code>akkoord-machine</code> op ${w.name||'de machine'} draait.`,true];
   if(!w.healthy)return ['Opslag onbereikbaar','Lokale opnames blijven beschikbaar. Kopiëren gaat verder zodra de opslag terug is. Controleer de gekoppelde schijven en toegang tot de opslagmap.',true];

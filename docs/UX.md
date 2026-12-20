@@ -65,15 +65,15 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
-`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
+`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
-`les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `lid-stage-turn`,
-`leider-lead-section` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
+`les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `lid-stage-turn`, `lid-stage-sections`,
+`leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
 and at a glance `leider-who-sees` (`none`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-carry`,
 `lid-lately`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-idea-to-song`, `lid-fix-cut`, `lid-studio-plan`, `lid-studio-mixes`,
@@ -157,17 +157,17 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 
 | Step | What happens | Where |
 |---|---|---|
-| 1. Kletsen | The band channel, the Aanhang channel, channels per topic. | Overleg → Kanalen (*Algemeen*, *Aanhang*); Vandaag → *Kanaal* tile |
+| 1. Kletsen | The band channel, the Aanhang channel, channels per topic; a *Mededeling* that reaches everyone, one per day (K51). | Overleg → Kanalen (*Algemeen*, *Aanhang*) → composer → *Mededeling*; Vandaag → *Kanaal* tile |
 | 2. Bespreken | A topic on a song, set or rehearsal; a proposal (add or drop a song, a part) with a deadline; vote, apply. | Overleg → *Onderwerpen en voorstellen*; the song's Overleg; Vandaag → *Te doen* |
-| 3. Bijblijven | Notices, what changed, who wrote to me. | The bell (Meldingen); Vandaag → *Wat heb ik gemist?*; Overleg → Inbox |
+| 3. Bijblijven | Notices, what changed, who wrote to me; *Stil* for a channel or a band (K51). | The bell (Meldingen); Vandaag → *Wat heb ik gemist?*; Overleg → Inbox; the channel's header → *Stil*; Ik → Instellingen → Meldingen → *Bandgesprekken stil* |
 | 4. Eén op één | A Gesprek with a bandmate (*Bericht* on their card or face) or with a musician in another band, after a contact request; every message is told (bell, push, e-mail per your settings). | Band → Leden → card → *Bericht*; Overleg → Inbox (Gesprekken); Vandaag → *Voor jou* |
 | 5. Tussen bands | A space with a connected band; a plein by region, genre or topic. | Overleg → Ruimtes, Overleg → Pleinen |
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`, `leider-plein-promo`, `leider-plein-openbaar`,
+`lid-vote`, `lid-first`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-announce`, `lid-mute-channel`, `mod-plein`, `leider-plein-promo`, `leider-plein-openbaar`,
 `mod-slow`, `mod-rust`. Without a path yet (`none`): `lid-ask-bandmate`,
-`lid-announce`, `lid-mute-channel`, `inv-dm-notice`, `lid-prikbord-replies`
+`inv-dm-notice`, `lid-prikbord-replies`
 (steps 1, 3, 4), `lid-space`, `buur-first`, `buur-often` (2.16; step 5),
 `lid-report-message` (step 6).
 
@@ -201,7 +201,7 @@ visitor and audience (2.18).
 `leider-release`, `leider-releases`, `lid-cijfers`, `leider-post`, `aan-next`,
 `aan-listen`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
 `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`,
-`lid-prikbord`, `oud-often` (2.8, `none`).
+`lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
 
 **Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,
 *Fan follows and gets told*, *Outsider reports a public release for
@@ -288,7 +288,7 @@ plein moderator for escalation (2.17), providers (2.22).
 | 5. Iedereen iets zeggen | A broadcast notice, policy pages. | Beheer → Publiek |
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
 
-**Measured by.** `adm-attention`, `adm-requests`, `adm-plan`, `adm-health`,
+**Measured by.** `adm-attention`, `adm-requests`, `adm-recover`, `adm-plan`, `adm-health`,
 `adm-backup`, `adm-machines`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
 `adm-mediator`, `lid-report`; the operator's moments (K06): `adm-call-request`, `adm-call-report`,
 `adm-call-backup`, `adm-call-disk`, `adm-call-machine`. Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
@@ -313,7 +313,7 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Eerste keer | Choose roles, save the recovery code, a second way in, install. | Vandaag → *Te doen* (*Voor jou*) |
-| 2. Binnenkomen | Passkey, password, device code, recovery by code or e-mail. | Ik → Instellingen → *Account*, *Apparaten* |
+| 2. Binnenkomen | Passkey, password, device code, recovery by code or e-mail; *Ik had al een account* folds a fresh account into the earlier one; the last resort is the admin's return code. A second way in is asked right after joining and the evening before the first gig. | Ik → Instellingen → *Account*, *Apparaten*; the sheet *Kom je er ook in als je telefoon kwijt is?* |
 | 3. Instellen | Display, listening, players, Spotify link, offline songs. | Ik → Instellingen → *Weergave*, *Luisteren*, *Dit apparaat* |
 | 4. Wat bereikt me | Per kind: bell, push on this device, e-mail. | Ik → Instellingen → *Meldingen* |
 | 5. Mijn gegevens | Privacy choices, download, delete the account. | Ik → Instellingen → *Privacy*, *Je gegevens*, *Ingrijpend* |
@@ -322,7 +322,7 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 **Measured by.** `new-first`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
 `new-invite-learn`, `new-invite-set`, `vis-login`, `lid-me`, `lid-recovery`,
-`lid-passkey`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-offline`,
+`lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
 `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
 Without a path yet (`none`): `laag-first` (2.23), `taal-first`, `taal-often`
@@ -2187,9 +2187,20 @@ The first part (E1) as built. Each change says for whom it is.
   (the pen: pressure → width, barrel/eraser end erases); a finger draws also after
   the pen drew (band leader, 20 Dec, J35). Palm rejection: a touch while a stroke
   is in progress does nothing, and a pen landing on a touch stroke replaces it.
-  Outside Tekenen the pen taps, scrolls and pages like a finger. A stroke is on the
-  sheet the moment it is lifted, also when a live reload comes in before its save.
-  Strokes are simplified (RDP). Pen flows beyond this are P58's design.
+  Outside Tekenen the pen draws without a mode, on the sheet and on Podium (band
+  leader, 20 Dec, P58): a still, short pen tap stays a tap (grips, the section
+  panel, an edge turn on Podium), a still hold opens the menu, and once the pen
+  moves the contact is a stroke from its first point. A finger scrolls and turns
+  pages; Vergrendelen keeps the pen off Podium. A palette with the pen bar's tools
+  comes beside the tip on hover or first contact (never under it) and fades 4 s
+  after the pen; holding the pen still above the sheet brings it to the tip, the
+  stand-in for squeeze and double tap, which a web page never receives. Undo: a
+  two-finger tap (three fingers redo; never a pinch or pan), the button, Cmd/Ctrl+Z.
+  The gum erases one stroke per tap, a double tap locks it. Ik → Instellingen →
+  Weergave → Pen switches the pen's drawing and the finger taps off per device and
+  says plainly what iPadOS does not pass to a web page. A stroke is on the sheet
+  the moment it is lifted, also when a live reload comes in before its save.
+  Strokes are simplified (RDP).
 - **Live.** Server-Sent Events from the server (no deps, heartbeats for Cloudflare),
   POSTs upstream. The same channel later carries presence and stage follow.
 - Ink is band-only, like lyrics: never in public or scat views.
@@ -2963,6 +2974,13 @@ to the conversation. They do not notify people who have yet to vote.
   confirmation). Right-click or long-press opens the same menu. A message
   that mentions you is tinted with an accent bar. A link to a message
   (`/overleg/{id}#m{message}`) opens the conversation there.
+- **A Mededeling** (K51): in a band channel, lids and invallers have
+  *Mededeling* (a megaphone) in the composer toolbar, next to *Delen…*. It
+  turns the composer into announce mode (accent border, a line saying
+  everyone in the channel is told, also who muted it, one per day); send
+  sends it, and the message is marked *Mededeling*. Within the day the button
+  reads *Vanaf 17:02* or *Morgen 17:02*. One-handed on a phone: Overleg →
+  the channel → *Mededeling* → type → send (4 taps).
 - **The composer**: grows with the text (up to 40 % of the screen); Enter
   sends, Shift+Enter is a new line; on a touch screen Enter is a new line and
   the send button sends. A light toolbar (on a phone folded behind *Aa*):
@@ -2989,7 +3007,10 @@ to the conversation. They do not notify people who have yet to vote.
   plays it in place in the shared player, date, length, a small waveform).
   Gone or no longer visible: a muted "Niet (meer) beschikbaar".
 - **Channel header**: audience (*De band*, *Alleen leden*, *Band en aanhang*,
-  *Privé*, or the space and its bands), *Wie leest mee* (the people list in the
+  *Privé*, or the space and its bands), *Meldingen* (a bell that opens three
+  choices: *Meldingen*; *Stil*, no dot or Vandaag row and no ordinary
+  notices, but an @mention of you or a reply still comes through; *Ook
+  vermeldingen stil*, only a Mededeling comes through; DESIGN §10.8), *Wie leest mee* (the people list in the
   inspector), *Hernoemen*, *Archiveren* / *Terughalen* (icons only on a
   phone). *Nieuw kanaal* (`/overleg/nieuw`): name and who reads (the band,
   only members, band and aanhang, or people you pick). In a space it is for
@@ -3224,7 +3245,9 @@ For bands that play out. The set, clock and page controls work locally. Live fol
      sends them again.
   7. At the end of term it stops by itself; earlier, *Intrekken* stops the
      page and its audio at once ("Deze link werkt niet meer").
-- **Samen.** Open Agenda and choose *Samen → Sessie starten*. Even
+- **Samen.** Open Agenda and choose *Samen → Sessie starten*. On Podium,
+  with nobody leading, the button reads *Samen leiden* and its first tap
+  starts the session (J40). Even
   without songs, a set or a second member online, *Jij leidt* identifies
   the shared view. One-time *Ga erheen* stays distinct from *Volgen*.
   Members can choose a leader, follow the next shared page, see who is
@@ -3395,9 +3418,35 @@ Rules in DESIGN §6.4. In the app:
 Replaces the Machines tab as built by M06–M09 and the storage and catalogue
 location parts of §4j/§4k below. Rules and API in DESIGN §9 (*Machines*,
 *One machines page*). M10a built the summary line, the overview, the cards
-with their checklist and Deze server as a machine. Until M10c the storage
-and catalogue boxes stay under *Verplaatsen* below the cards. M13 built the
-job list views (*Taken*).
+with their checklist and Deze server as a machine. M13 built the job list
+views (*Taken*). M10c (20 Dec 2026) gave every setting one place, on the
+card of the machine that does the work:
+
+- **Opnames** on a machine with a store is one choice for the whole server:
+  *Niet hier* / *Kopie hier* / *Alleen hier*, with "inclusief foto’s en
+  video’s zonder locatie, en Partijen" under it and *Per band anders…*
+  beside it. It replaces the recordings tick, the remote-only switch and
+  *Standaardopslag*. *Kopie hier* and *Alleen hier* give the machine the
+  duty; *Alleen hier* warns that the machine's store needs its own backup;
+  *Niet hier* brings everything back and drops the duty once nothing is left
+  on the machine. Another machine shows a sentence naming the holder.
+- **Catalogus**: the tick on the machine's card, and under it the box with
+  its place and moves (on Deze server's row while no machine has the duty).
+- **Back-ups**: the tick on the machine's card.
+- Everywhere else it is read-only text with a link to that row: Deze
+  server's card, the overview, the summary, Server → Back-up (*Instellen bij
+  …*) and a band's page in Beheer (*Opslag van deze band … Wijzigen bij …*).
+  *Verplaatsen* shows progress only (copies, errors, the local file check).
+- No disabled controls: a row that cannot change is a sentence saying why
+  (and how, or a link), never a greyed tick, option or button.
+
+Journey (the operator at the desk, setting up a storage machine once and
+checking it later): from Beheer, Machines (1), *Alleen hier* on the
+machine's Opnames (2), confirm (3); the same at 1440 and 390, where the
+cards stack and the choice fills the card's width. Checking later: Beheer,
+Machines (1), the machine's Opnames row says where the originals are, and
+*Verplaatsen* how far the copies are; from Server → Back-up, *Instellen bij
+…* opens the machine's row (1).
 
 **What was wrong.** The tab stacked nine blocks from three generations: a
 *Deze server* card, the old *Bewerkingen op machines* and *Opslag op een
@@ -5978,8 +6027,9 @@ twice, earlier in the song, other grips, and practice at home.
   *Deze sectie* (Herhalen, Dupliceren, Aanvullen in …, Uitlijnen…),
   *Verplaatsen* (Sectie omhoog, Sectie omlaag, the boundary a line earlier
   or later). Every item has a hint.
-- *Rename or comment.* The pencil beside the title turns it into two fields,
-  *Naam* and *Opmerking achter de kop*; Bewaren writes `[Chorus] vol gas`.
+- *Rename or comment.* The title is the name and edits in place: tap it, type,
+  Enter (J40). The pencil beside it opens two fields, *Naam* and *Opmerking
+  achter de kop*; Bewaren writes `[Chorus] vol gas`.
   Repeats of the same section and `Order:` follow the new name.
 - *Repeat.* *Herhalen* plays it again right after: an empty `[Refrein]` repeat
   header (with `Order:`, a second entry there). *Dupliceren* writes a full
@@ -6619,36 +6669,75 @@ on a phone is fine: what counts is that it is predictable. Podium turns pages
 by default on every screen; Scroll stays an option (Indeling).
 
 **The chunk.** The leader's client cuts the song (`web/src/song/chunks.ts`,
-pure) into chunks: runs of whole lines that fit every joined screen at 20 px or
-more with their head, computed with the real `stageFit` from each device's
-reported size (`screen` on the follow refresh: width, height, character width,
-pixel ratio; the server keeps it only while that member follows, and sends the
-list only to the leader). A chunk ends at a section boundary when one lies past
-60% of it, else between lines with at least two lines on each side. The breaks
-travel in the cue (`chunks: "0-7,8-15,…"`, `chunk: n`), so every client cuts
-the same. Each device shows k chunks side by side, the most that fit (a phone
-1, a tablet 2, a laptop 3); its screens are windows that advance only when the
-current chunk is the last one shown, so a big screen stays put and always shows
-what comes next.
+pure) into chunks: runs of whole lines that fit every joined screen as one page
+with their head, laid out by the same `stageFit` as the solo Podium (1 to 3
+columns, its floor of 17 px at scale 1), from each device's reported size
+(`screen` on the follow refresh: width, height, character width, pixel ratio;
+the server keeps it only while that member follows, and sends the list only to
+the leader). A chunk is as long as the smallest screen allows; it is cut back to
+a section boundary only when one falls in its last 15%, else between lines with
+at least two lines on each side. The breaks travel in the cue
+(`chunks: "0-7,8-15,…"`, `chunk: n`), so every client cuts the same.
+
+**Each device's screens (J45, 20 Dec 2026).** A device does not put chunks in
+narrow columns side by side. It groups consecutive chunks into its own screens
+(`screens`): one solo-style page each, as many chunks as fit at about the text
+size its solo Podium picks for the song (90%), stepping down to the floor only
+as far as needed to turn no more often than alone. So a tablet turns as often as
+alone (a two-page song: once, with or without a phone in the session) at the
+same layout and size, and a phone shows one chunk a page, at most about twice its
+own pages. The shared position stays a chunk index; one turn moves one screen of
+the device that turns, and every follower shows its screen with the leader's
+first chunk. A phone following a tablet turns its own screens in between; the
+leader's next turn brings it to the same lines.
 
 **What each person sees.**
-- The leader: thin numbered chunk boundaries, the current chunk outlined, and
-  in the stage bar "Stuk 2/5 · maat: Bram (telefoon)": which screen sets the
-  size. A turn (pedal, key, tap on the side, swipe) moves the current chunk on
-  every device.
-- A follower: the same chunks, the current one outlined. A turn of their own
-  only looks ahead and keeps Volgt; *Naar nu* (one tap) or the leader's next
-  turn brings them back.
+- The leader: their own screens as alone, a thin dashed line where each next
+  chunk starts (where a phone turns), and in the stage bar "1/2 · maat: Bram
+  (telefoon)": this device's screen and which screen sets the chunk size. A turn
+  (pedal, key, tap on the side, swipe) moves one of the leader's screens; every
+  device follows to the same lines.
+- A follower: their own screens of the same chunks; on a large screen the
+  leader's chunk reads "nu" when it is not the first. A turn of their own reads
+  on or back and keeps Volgt; *Naar nu* (one tap) or the leader's next turn
+  brings them back.
 - Samen menu (leader): *Overlapregel aan/uit* repeats the last line of a chunk
   at the top of the next; *Stukken opnieuw indelen* appears when a screen that
   joined mid-song does not fit the breaks.
 
-**No tap per song.** Bladeren (automatic turning by the song's length) is
-chosen once for the Podium session: it pauses on a break and carries on in
-every next song of the set until switched off. Leading, the pedal on the last
+**No tap per song.** Bladeren is chosen once for the Podium session: it
+pauses on a break and carries on in every next song of the set until switched
+off. Leading, the pedal on the last
 chunk of a song goes to the next song for everyone; Bladeren while leading
 turns the band's chunks. Starting or taking over Samen while Podium is open
 switches it to chunks at once.
+
+**Bladeren follows the song (K76).** Where it lives: Podium's toolbar
+(*Bladeren*, under ⋯ on a phone, also P and the pedal's *Automatisch bladeren
+aan/uit*). The moment: a singer-guitarist with a tablet on a stand, both hands
+on the guitar, playing through a set; the sheet must keep up without a press.
+A clock runs through the song's section plan (`web/src/song/autoscroll.ts`,
+pure, independent of the clock source so a hands-free leader cue can reuse
+it): a section's start time in its header (`[Refrein @1:02]`) wins; else its
+bars at the song's tempo (or the set's tempo for this song) when the sheet
+shows them (bar marks, chords on chord lines, tab staff bars, `x2` in the
+header comment, an empty repeat header takes the length of the section it
+repeats); sections whose bars cannot be read share what is left of `Duur:`;
+without tempo, stamps or Duur, 3:30 is spread over the sections as before.
+Starting says what it follows ("volgt maten × tempo (96 bpm)"). The section
+that plays gets a quiet accent bar beside it. Pages turn to the page of the
+section about to play (1.5 s ahead); in Scrollen the sheet glides along with
+it; leading in Samen it turns the band's chunk, and followers move as with a
+turn by hand (the cue carries the section that plays). At the end of a song
+in a set the next song comes up and starts by itself after 8 s (a toast
+counts it in); the pedal starts it at once. Pressing is a correction, never a
+requirement: while Bladeren runs, a turn (pedal, arrow, tap on the side) is
+one section forward or back and re-anchors the clock; a press that shows the
+clock was slow or fast moves its speed halfway towards the player's (not in
+stamped stretches). The pedal can also be mapped to *Volgende sectie* /
+*Vorige sectie*. A swiped page re-anchors to that page's first section; −/+
+still set the song's speed. Playing along with a take or embed takes over
+(its own clock).
 
 **Joining or rotating mid-song.** The breaks freeze once the song starts:
 the first turn, Bladeren starting, or the leader opening the song in a running
@@ -6793,7 +6882,8 @@ them read.
 **The rule.**
 - The band has a **standing line-up**: per part (zang, bas, …) who normally
   plays it, or nobody yet. Until a lid saves one it is automatic: every lid on
-  their first usual role (the profile's *Vaste rollen*). The former *Vereist*
+  each of their usual roles (the profile's *Vaste rollen*; a singer who plays
+  guitar is on both parts). The former *Vereist*
   roles became the standing line-up (migration `0136_event_lineup`: one part
   per required role, played by the lid whose usual role it is).
 - Every rehearsal and gig **follows it**, until someone who may manage the
@@ -6832,6 +6922,48 @@ them read.
 
 Measured by `test/e2e/bezetting.mjs` (both widths) and the reach journeys
 `lid-wie-speelt` and `leider-date-lineup`.
+
+**Partijen kiezen (J49, built 20 Dec 2026).** A part's role is not free
+text: the band already knows its roles.
+
+*Persona and moment.* Noor, leider, at the desk with a coffee, setting the band
+up once: four members, two of whom also sing. Later Jules, lid, on the bus,
+checks who plays bass on Saturday: that is the afspraak page's role slots (one
+tap from Straks), unchanged; only the names there are now the band's own words
+(*bas*, not *Bassist* on one date and *basgitaar* on another).
+
+*Where roles come from.* One vocabulary per band (`store/rolevocab.go`, sent as
+`role_vocab` with the planner):
+1. **Wat jullie spelen**: the members' roles (Ik → Instellingen → Rollen, Vast
+   and Soms), most usual players first, then the usual band order;
+2. **Uit de bezetting van liedjes**: the instruments of the songs' Bezetting;
+3. **Eerder toegevoegd**: roles added to a line-up with *Andere rol…*;
+4. **Gangbaar**: zang, gitaar, bas, drums, toetsen.
+Words are normalised (lower case, synonyms: *Zanger* → zang, *Bassist* and
+*basgitaar* → bas, *Drummer* → drums); the same list runs in
+`lineuppure.ts`.
+
+*The dialog.* Each part's role is a list grouped as above (just the word, so a
+closed list reads whole on a phone); *Andere rol…* opens a field (the platform's instruments offered while
+typing) that adds the normalised role to the list for every part. Who plays a
+part lists first the people who play that role (Vast before Soms), each with
+their other roles ("Noor · ook zang"), then the other leden and invallers with
+their roles. A member on two parts gets one line: "Noor speelt hier ook zang";
+on a role that is not theirs: "Bram heeft trompet niet als rol". A role saved
+before the vocabulary is matched to it (case, synonym, `RoleMeets`); one that
+matches nothing shows under *Zoals eerder getypt* and is kept. The profile's own *Andere rol…* (Ik →
+Instellingen → Rollen) saves through the same matching: *Drummer* is the band's
+drums. A song's Bezetting decision made on an old part name (*Bas*) stays on the
+part once the line-up says *bas*.
+
+| Journey | Before | Now, 390 | Now, 1440 |
+|---|---|---|---|
+| Set the band's usual line-up (`leider-band-lineup`) | Band → Leden → Bezetting aanpassen: 3, then type each role | same 3 taps to the dialog; per part pick a role and a player (2 picks), no typing | same |
+| A new role (*slide gitaar*) | type it, unnoticed typos made a second role | the part's list → Andere rol… → type → Toevoegen: 3 | same |
+| Who plays bass on Saturday (`lid-wie-speelt`) | Straks → page: 1 | 1 | 1 |
+
+Measured by `test/e2e/bezetting.mjs` §7 (both widths) and the reach journey
+`leider-band-lineup`.
 
 **Step 3: an invaller for one date (built 20 Dec 2026).** The invaller
 belongs to one date's line-up, not to the band.

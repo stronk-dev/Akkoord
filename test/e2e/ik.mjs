@@ -69,6 +69,16 @@ try {
   check(await A.until(`return /De Wolven aan · Koperkapel uit/.test(document.querySelector('[data-row=reminders] .srv').textContent)&&location.pathname.startsWith('/b/de-wolven/')`), 'the value follows; still in De Wolven');
   check((await call(A, 'GET', '/api/b/de-wolven/reminders')).j?.enabled === true, 'De Wolven stays on');
   check(await A.ev(`return !!document.querySelector('[data-group=meldingen] #pvPush')&&!document.querySelector('#ikPrivacy #pvPush')&&!!document.querySelector('[data-group=meldingen] [data-field=moments]')`), 'Meldingen holds the push devices and the tips; Privacy not');
+  // Bandgesprekken stil, per band: Stil, and under it "Ook vermeldingen stil" (only with Stil).
+  await A.click('[data-unfold=talkmute]');
+  await A.until(`return !!document.querySelector('#ikTalkMute input[data-talkmute=koperkapel]:not([disabled])')`);
+  check(await A.ev(`return document.querySelector('#ikTalkMute [data-talkquiet=koperkapel]').disabled&&/@naam/.test(document.querySelector('[data-row=talkmute] .sred').textContent)`), 'Bandgesprekken stil: Ook vermeldingen stil waits for Stil; the line says mentions still come through');
+  await A.click('#ikTalkMute input[data-talkmute=koperkapel]');
+  await A.until(`return !document.querySelector('#ikTalkMute [data-talkquiet=koperkapel]').disabled`);
+  await A.click('#ikTalkMute input[data-talkquiet=koperkapel]');
+  check(await A.until(`const j=await (await fetch('/api/b/koperkapel/talk/muted')).json();return j.muted&&j.quiet&&/Koperkapel helemaal stil/.test(document.querySelector('[data-row=talkmute] .srv').textContent)`), 'Koperkapel helemaal stil: stored and in the value');
+  await A.click('#ikTalkMute input[data-talkmute=koperkapel]');
+  check(await A.until(`const j=await (await fetch('/api/b/koperkapel/talk/muted')).json();return !j.muted&&!j.quiet&&document.querySelector('#ikTalkMute [data-talkquiet=koperkapel]').disabled`), 'Stil off takes Ook vermeldingen stil with it');
   await shot(A, 'meldingen-1440');
 
   // ---------- the bell: Meldingen instellen ----------

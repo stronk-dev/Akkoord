@@ -131,6 +131,7 @@ web/src/app/pow.ts              admin bands
 web/src/app/aanvraag.ts         admin bands signedout i18n
 web/src/app/account.ts          bands signin admin band signedout datarights notify i18n
 web/src/app/reclaim.ts          signin band
+web/src/app/secondway.ts        signin admin bands
 web/src/app/links.ts            band bands signin trust tiers prikbord
 web/src/app/bands.ts            bands band signin availability admin widescreen
 web/src/app/badges.ts           bands admin social signin tiers lineup plans
@@ -189,6 +190,9 @@ internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
+internal/server/recover.go      signin admin mailrecover
+internal/store/recover.go       signin admin mailrecover
+internal/db/migrations/0140_account_return.sql signin admin mailrecover
 internal/server/tiers.go        spotify tiers social band nightpage trust profile jam pleinen pot lineup datarights gig samples wbw partijen
 internal/store/tiers.go         tiers social band nightpage lineup notify
 internal/store/profile.go       band bands social review
@@ -274,7 +278,10 @@ internal/server/cataloguework.go catworker admin
 internal/server/fakecatalogue.go catworker
 internal/store/catalogue.go     admin import catworker
 internal/catalogue/**           admin import chords catworker
-web/src/app/ink.ts              songs lineup pen
+web/src/app/ink.ts              songs lineup pen followset
+web/src/app/editor.ts           pen
+web/src/app/stagefix.ts         pen gig
+web/src/app/inkpen.ts           pen
 web/src/app/scat.ts             songs review jam
 web/src/app/histdiff.ts         history songs
 web/src/app/grepen.ts           chords reeks practice band songs widescreen
@@ -1307,6 +1314,10 @@ web/src/app/lineuppure.test.ts           NONE
 web/src/app/lineupedit.ts                bezetting
 test/e2e/bezetting.mjs                   SELF
 web/src/app/bandoverzicht.ts             bezetting
+# J49: a part's role is chosen from the band's role vocabulary (members, songs' Bezetting, common parts).
+internal/store/rolevocab.go              bezetting afspraak band reach
+internal/store/rolevocab_test.go         NONE
+internal/server/rolevocab_test.go        NONE
 # An invaller for one date and Ik neem over (K47 step 3): the invite names the date and part.
 internal/db/migrations/0137_invite_date.sql invaldatum invallerend
 internal/db/migrations/0138_card_changed.sql bemiddeling
@@ -1372,9 +1383,14 @@ internal/store/songs.go          kiezen
 internal/store/conversations.go  kiezen
 test/e2e/kiezen.mjs              kiezen
 
+# A Mededeling for the band, Stil per channel and Bandgesprekken stil (K51)
+internal/store/announce.go       overleg notify reach
+internal/server/announce.go      overleg notify reach
+web/src/app/talkmute.ts          overleg ik
+internal/db/migrations/0139_announcements.sql overleg notify
 # K27 (20 Dec): Agenda → Geweest, a studio day as an appointment, Gespeeld zoals de setlijst,
 # Bevestigen and Klopt nog in sight on Komend and Maand
-internal/db/migrations/0140_event_studio.sql afspraak sessies tracks played reach
+internal/db/migrations/0142_event_studio.sql afspraak sessies tracks played reach
 web/src/app/sessies.ts           sessies followset afspraak reach
 web/src/app/tiers.ts             afspraak sessies phonebar reach
 web/src/app/planner.ts           afspraak

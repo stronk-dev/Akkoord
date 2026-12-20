@@ -49,6 +49,7 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("POST /api/notices/seen", s.auth(s.seenNotices))
 	s.spaceRoutes(mux, limits)
 	s.pleinRoutes(mux)
+	s.announceRoutes(mux)
 }
 
 // ---------- live pings, to the conversation's audience only ----------
@@ -365,6 +366,7 @@ func (s *server) getConv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cards(r, c, p.Messages)
+	s.withAnnounce(r, m, &c)
 	writeJSON(w, http.StatusOK, map[string]any{"conv": c, "messages": p.Messages, "more": p.More, "read_at": readAt})
 }
 
@@ -606,6 +608,8 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		End    *float64 `json:"end"`
 		Card   *cardIn  `json:"card"`
 		AsBand bool     `json:"as_band"` // a plein: post as the band (lid only)
+		// A Mededeling for the band (announce.go): a band channel only.
+		Announce bool `json:"announce"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -621,7 +625,11 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	msg := store.Message{Conv: id, Body: text, Parent: req.Parent}
+	msg := store.Message{Conv: id, Body: text, Parent: req.Parent, Announce: req.Announce}
+	if req.Announce && !store.CanAnnounce(c, m) {
+		writeErr(w, http.StatusForbidden, "an announcement is for a band channel")
+		return
+	}
 	if c.Scope == store.ScopePlein {
 		if req.At != nil || req.End != nil {
 			writeErr(w, http.StatusBadRequest, "a position needs a recording")
@@ -703,6 +711,10 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 	out, err := s.st.AddMessage(r.Context(), m, msg)
 	if errors.Is(err, store.ErrConflict) {
 		writeErr(w, http.StatusConflict, "archived")
+		return
+	}
+	if errors.Is(err, store.ErrAnnounceBrake) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "one announcement per day", "next": s.st.NextAnnounce(r.Context(), m)})
 		return
 	}
 	if err != nil {

@@ -1,0 +1,125 @@
+// The pen's state (P58): pure, no DOM, so it is unit tested.
+//
+// A web page never hears that a stylus was picked up, put back, squeezed or
+// double-tapped (iPadOS gives that only to native apps). What it does see is the
+// pen hovering over the glass (Apple Pencil hover on an M2 iPad or newer, S Pen,
+// Windows pens) and the pen touching it. From those this module keeps:
+//   - "a pen is around": the last hover or contact, for 15 minutes;
+//   - the palette's life: it shows on hover or contact and fades 4 s after the last;
+//   - the dwell: the pen held still while hovering opens the palette at its tip
+//     (the stand-in for squeeze);
+//   - the tap/stroke split: a still, short pen contact stays a tap, movement makes a stroke;
+//   - two- and three-finger taps: undo and redo;
+//   - the gum: one tap erases one stroke, a double tap locks it on.
+
+export const AROUND_MS = 15 * 60_000;
+export const PALETTE_MS = 4000;
+export const DWELL_MS = 600;
+export const DWELL_PX = 6;
+export const STROKE_PX = 4;
+
+export interface PenState { last: number; x: number; y: number; hover: boolean }
+export const penState = (): PenState => ({ last: -Infinity, x: 0, y: 0, hover: false });
+
+/** Note a pen event (hover or contact) at client point (x, y). */
+export function penSeen(s: PenState, now: number, x: number, y: number, hover: boolean) {
+  s.last = now; s.x = x; s.y = y; s.hover = hover;
+}
+/** Has a pen been seen recently (hover or contact within 15 minutes)? */
+export const penAround = (s: PenState, now: number) => now - s.last < AROUND_MS;
+/** Should the palette still show (pen activity within the last 4 s)? */
+export const paletteDue = (s: PenState, now: number) => now - s.last < PALETTE_MS;
+
+/** A still hover: feed every hover point; returns true once, when the pen has stayed within 6 px for 600 ms. */
+export interface Dwell { x: number; y: number; t: number; fired: boolean }
+export const dwell = (): Dwell => ({ x: NaN, y: NaN, t: 0, fired: false });
+export function dwellMove(d: Dwell, now: number, x: number, y: number) {
+  if (!(Math.hypot(x - d.x, y - d.y) <= DWELL_PX)) { d.x = x; d.y = y; d.t = now; d.fired = false }
+}
+export function dwellDue(d: Dwell, now: number): boolean {
+  if (d.fired || Number.isNaN(d.x) || now - d.t < DWELL_MS) return false;
+  d.fired = true;
+  return true;
+}
+export function dwellReset(d: Dwell) { d.x = NaN; d.y = NaN; d.fired = false }
+
+/** Has a pending pen contact moved far enough to be a stroke rather than a tap? */
+export const isStroke = (x0: number, y0: number, x: number, y: number) => Math.hypot(x - x0, y - y0) > STROKE_PX;
+
+/** Which tool a pen event asks for: the eraser end (buttons 32 or button 5) and a held barrel button (buttons 2) erase. */
+export const penErases = (e: { buttons: number; button?: number }) => !!(e.buttons & 32) || e.button === 5 || !!(e.buttons & 2);
+
+// ---------- two- and three-finger taps ----------
+/** Fingers that land within 150 ms of each other, lift within 300 ms of the first and move under 10 px:
+ *  two is undo, three is redo. A pinch, a pan or a slow press is none of them. */
+export const TAP_GATHER_MS = 150, TAP_MAX_MS = 300, TAP_MOVE_PX = 10;
+interface Finger { x0: number; y0: number; up: boolean; moved: boolean }
+export class FingerTaps {
+  private f = new Map<number, Finger>();
+  private t0 = 0;
+  private bad = false;
+  private max = 0;
+  /** True while two or more fingers of one tap are down (callers then leave the touches alone). */
+  get multi() { return this.max >= 2 && !this.bad }
+  down(id: number, x: number, y: number, now: number) {
+    if (!this.f.size || [...this.f.values()].every(v => v.up)) { this.f.clear(); this.t0 = now; this.bad = false; this.max = 0 }
+    else if (now - this.t0 > TAP_GATHER_MS) this.bad = true;
+    this.f.set(id, { x0: x, y0: y, up: false, moved: false });
+    this.max = Math.max(this.max, [...this.f.values()].filter(v => !v.up).length);
+    if (this.max > 3) this.bad = true;
+  }
+  move(id: number, x: number, y: number) {
+    const v = this.f.get(id);
+    if (v && !v.up && Math.hypot(x - v.x0, y - v.y0) >= TAP_MOVE_PX) { v.moved = true; this.bad = true }
+  }
+  /** The browser took a finger (a pinch or a pan began): this is no tap. */
+  cancel(id: number): 'undo' | 'redo' | null { this.bad = true; return this.up(id, this.t0) }
+  /** A finger lifts. Returns the gesture once the last finger is up. */
+  up(id: number, now: number): 'undo' | 'redo' | null {
+    const v = this.f.get(id);
+    if (!v) return null;
+    v.up = true;
+    if (now - this.t0 > TAP_MAX_MS) this.bad = true;
+    if (![...this.f.values()].every(x => x.up)) return null;
+    const n = this.max, ok = !this.bad;
+    this.f.clear(); this.max = 0;
+    if (!ok) return null;
+    return n === 2 ? 'undo' : n === 3 ? 'redo' : null;
+  }
+}
+
+// ---------- the gum ----------
+/** The gum button: one tap arms it for one stroke, a second tap within 350 ms locks it,
+ *  a tap on a locked gum (or on any other tool) goes back to drawing. */
+export const GUM_DOUBLE_MS = 350;
+export type GumMode = 'off' | 'once' | 'locked';
+export interface Gum { mode: GumMode; at: number }
+export const gum = (): Gum => ({ mode: 'off', at: -Infinity });
+export function gumTap(g: Gum, now: number): GumMode {
+  if (g.mode === 'once' && now - g.at < GUM_DOUBLE_MS) g.mode = 'locked';
+  else if (g.mode === 'off') g.mode = 'once';
+  else g.mode = 'off';
+  g.at = now;
+  return g.mode;
+}
+/** A stroke was erased: a one-shot gum is spent. Returns true when the tool goes back to the pen. */
+export function gumUsed(g: Gum): boolean {
+  if (g.mode !== 'once') return false;
+  g.mode = 'off';
+  return true;
+}
+
+// ---------- where the palette goes ----------
+/** Place a w×h palette beside the pen tip (x, y) in a W×H viewport, never under the tip or the
+ *  writing hand: left of the tip first, then above, then right, then below, kept on screen. */
+export function palettePlace(x: number, y: number, w: number, h: number, W: number, H: number, gap = 28): { left: number; top: number } {
+  const clampY = (t: number) => Math.max(8, Math.min(H - h - 8, t));
+  const clampX = (l: number) => Math.max(8, Math.min(W - w - 8, l));
+  if (x - gap - w >= 8) return { left: x - gap - w, top: clampY(y - h / 2) };
+  if (y - gap - h >= 8) return { left: clampX(x - w / 2), top: y - gap - h };
+  if (x + gap + w <= W - 8) return { left: x + gap, top: clampY(y - h / 2) };
+  return { left: clampX(x - w / 2), top: Math.min(H - h - 8, y + gap) };
+}
+/** Does a rect (with a margin) contain the point? The palette steps aside when the pen writes into it. */
+export const near = (r: { left: number; top: number; right: number; bottom: number }, x: number, y: number, m = 24) =>
+  x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m;

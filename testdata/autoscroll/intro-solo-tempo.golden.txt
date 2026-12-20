@@ -1,0 +1,7 @@
+intro-solo-tempo.txt: bars, 72.0 s, volgt maten × tempo (120 bpm)
+Intro 0.0-8.0 bars
+Couplet 8.0-24.0 bars
+Refrein 24.0-36.0 bars
+Solo 36.0-44.0 bars
+Refrein 44.0-56.0 bars
+Outro 56.0-72.0 bars

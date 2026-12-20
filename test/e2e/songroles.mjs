@@ -152,6 +152,13 @@ try{
   await a.type('#prRoleNew','solo');
   await a.click('#prRoleAdd [value=usual]');
   check(await a.until(`return !!document.querySelector('[data-prole="solo"].on')`),'custom usual role');
+  // J49: Andere rol… joins the band's roles: Trompettist is trompet, Drummer the drums already there.
+  await a.type('#prRoleNew','Trompettist');
+  await a.click('#prRoleAdd [value=sometimes]');
+  check(await a.until(`return !!document.querySelector('#prRoles [data-choice=sometimes][data-instrument="trompet"].on')&&!document.querySelector('#prRoles [data-instrument="trompettist"]')&&prRoleNew.value===''`),'Andere rol: Trompettist becomes trompet');
+  await a.type('#prRoleNew','Drummer');
+  await a.click('#prRoleAdd [value=sometimes]');
+  check(await a.until(`return !document.querySelector('#prRoles [data-instrument="drummer"]')&&!!document.querySelector('#prRoles [data-choice=sometimes][data-instrument="drums"].on')&&prRoleNew.value===''`),'Andere rol: Drummer is the band\'s drums, no second role');
   await a.go('/ik/profiel#prRoles');
   check(await a.until(`return !!document.querySelector('#prRoles [data-choice=sometimes][data-instrument=bas].on')`),'occasional role survives reload');
   for(const [w,h] of [[1440,900],[390,844]]){

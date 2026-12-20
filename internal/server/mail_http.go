@@ -596,16 +596,27 @@ func (s *server) mailRecoverPage(w http.ResponseWriter, r *http.Request) {
 			Lines: []string{"De link is verlopen of al gebruikt. Vraag een nieuwe aan bij Inloggen → Account herstellen → Via e-mail."}, Link: "/ik/account", LinkText: "Account herstellen"})
 		return
 	}
-	renderMailPage(w, 200, mailPageData{Title: "Inloggen op dit apparaat", State: "ask",
+	d := mailPageData{Title: "Inloggen op dit apparaat", State: "ask",
 		Lines:   []string{"Met deze link log je hier in op je eigen Akkoord-account, met al je bands. Je andere apparaten blijven ingelogd en krijgen een melding."},
-		Buttons: []pageButton{{"ja", "Inloggen op dit apparaat", false}}, Small: "De link werkt één keer. Heb je dit niet zelf gevraagd? Sluit deze pagina."})
+		Buttons: []pageButton{{"ja", "Inloggen op dit apparaat", false}}, Small: "De link werkt één keer. Heb je dit niet zelf gevraagd? Sluit deze pagina."}
+	// "Ik had al een account": this browser is signed in to another (new)
+	// account, say one from an invite tonight. The person may fold it into
+	// the account the link is for: both are in their hands.
+	if now := s.signedInAccount(r); now != 0 {
+		name := s.st.AccountName(r.Context(), now)
+		d.Lines = append(d.Lines, "Je bent hier nu ingelogd als "+name+". Is dat een nieuw account van jou, bijvoorbeeld van een uitnodiging nadat je je telefoon kwijt was? Voeg het dan samen met je account: alles van beide blijft, en in een band waar je twee keer in staat, worden de twee plekken één.")
+		d.Buttons = []pageButton{{"samen", "Inloggen en " + name + " samenvoegen", false}, {"ja", "Alleen inloggen", true}}
+	}
+	renderMailPage(w, 200, d)
 }
 
 // mailRecoverSignIn: the link, once: a new session for the account on this
 // device. Old sessions stay signed in and get a security notice.
 func (s *server) mailRecoverSignIn(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 4096))
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	fold := r.PostFormValue("soort") == "samen"
+	io.Copy(io.Discard, r.Body)
 	if !sameOrigin(r) || !s.mail.use(ctx, "recovery") {
 		renderMailPage(w, 403, expiredLink)
 		return
@@ -624,11 +635,18 @@ func (s *server) mailRecoverSignIn(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		old = c.Value
 	}
-	tok, err := s.st.SignIn(ctx, acct, old)
-	if errors.Is(err, store.ErrNoMember) {
-		renderMailPage(w, 409, mailPageData{Title: "Geen band meer", State: "noband", Lines: []string{"Dit account zit in geen enkele band meer."}})
-		return
+	if now := s.signedInAccount(r); fold && now != 0 && now != acct {
+		merged, err := s.st.ReturnTo(ctx, now, acct, store.ViaMail, s.st.SessionRef(ctx, old))
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		for _, id := range merged {
+			s.hub.disconnect(id)
+		}
+		s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "bands"})
 	}
+	tok, err := s.st.SignIn(ctx, acct, old)
 	if err != nil {
 		serverErr(w, err)
 		return

@@ -22,7 +22,7 @@ export interface Overzicht {
   storage?: { bytes: number; private: number };
   own?: { recordings: number; media: number; bytes: number };
   card?: { on: boolean; instruments: string[]; region?: string; invallerlijst?: boolean };
-  account: { recovery: boolean; password: boolean; passkeys: number; mail?: '' | 'none' | 'unconfirmed' | 'confirmed'; devices: number; missing: number };
+  account: { recovery: boolean; password: boolean; passkeys: number; mail?: '' | 'none' | 'unconfirmed' | 'confirmed'; devices: number; missing: number; second_way?: boolean };
   todo_count: number;
 }
 
@@ -82,7 +82,7 @@ function moneyTile(m: NonNullable<Overzicht['money']>): Tile {
 }
 
 /** Where the account's first missing thing is set (the tile, and the phone's Instellingen row). */
-export const accountHref = (a: Overzicht['account']) => !a.recovery ? '/ik/instellingen#personal' : !a.password && !a.passkeys ? '/ik/instellingen#signinH' : a.mail === 'unconfirmed' ? '/ik/instellingen#aMail' : '/ik/instellingen#account';
+export const accountHref = (a: Overzicht['account']) => !a.recovery ? '/ik/instellingen#personal' : !a.second_way ? '/ik/account?tweede=1' : a.mail === 'unconfirmed' ? '/ik/instellingen#aMail' : '/ik/instellingen#account';
 
 function accountTile(a: Overzicht['account']): Tile {
   const tick = (ok: boolean, label: string) => `<span class="ovchk${ok ? ' ok' : ''}">${icon(ok ? 'check' : 'warn')} ${esc(label)}</span>`;
@@ -92,7 +92,7 @@ function accountTile(a: Overzicht['account']): Tile {
     id: 'ovAccount', title: t('ov.account'), wide: true, href,
     value: a.missing ? tn('ov.accMissing', a.missing) : t('ov.accOk'),
     lines: [[tn('ov.devices', a.devices), t('ov.push', { v: notifySummary().toLowerCase() })].join(' · ')],
-    extra: `<p class="ovchks">${tick(a.recovery, t('ov.recovery'))}${tick(a.password || a.passkeys > 0, signin)}${a.mail ? tick(a.mail === 'confirmed', t(a.mail === 'none' ? 'ov.mailNone' : 'ov.mail')) : ''}</p>`,
+    extra: `<p class="ovchks">${tick(a.recovery, t('ov.recovery'))}${tick(!!a.second_way, signin)}${a.mail ? tick(a.mail === 'confirmed', t(a.mail === 'none' ? 'ov.mailNone' : 'ov.mail')) : ''}</p>`,
   };
 }
 

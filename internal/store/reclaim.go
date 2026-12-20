@@ -61,6 +61,10 @@ type ReclaimInfo struct {
 	CanCancel  bool        `json:"can_cancel,omitempty"`
 	CanApprove bool        `json:"can_approve,omitempty"`
 	CanCode    bool        `json:"can_code,omitempty"` // an approving lid may make a new code
+	// Asked: the person asked for it themself from the account another band
+	// already moved their seat to ("Vraag je plek terug"): no code, the wait
+	// starts when the lids approve.
+	Asked bool `json:"asked,omitempty"`
 	Code       string      `json:"code,omitempty"`     // only in the answer that made it
 }
 
@@ -73,14 +77,15 @@ type reclaimRow struct {
 	memberName, state, endedBy, endedHow        string
 	need                                        int
 	created, codeUntil, redeemed, due, ended    int64
+	asked                                       bool
 }
 
 func (s *Store) reclaimRow(ctx context.Context, q queryer, id int64) (reclaimRow, error) {
 	var r reclaimRow
 	var oldA, newA, by, cu, rd, due, end sql.NullInt64
 	err := q.QueryRowContext(ctx, `SELECT id, workspace_id, member_id, member_name, old_account, new_account, state, need, started_by,
-		code_until, redeemed_at, due_at, created_at, ended_at, ended_by, ended_how FROM reclaims WHERE id = ?`, id).
-		Scan(&r.id, &r.ws, &r.member, &r.memberName, &oldA, &newA, &r.state, &r.need, &by, &cu, &rd, &due, &r.created, &end, &r.endedBy, &r.endedHow)
+		code_until, redeemed_at, due_at, created_at, ended_at, ended_by, ended_how, asked_at IS NOT NULL FROM reclaims WHERE id = ?`, id).
+		Scan(&r.id, &r.ws, &r.member, &r.memberName, &oldA, &newA, &r.state, &r.need, &by, &cu, &rd, &due, &r.created, &end, &r.endedBy, &r.endedHow, &r.asked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -115,7 +120,7 @@ func (s *Store) reclaimFor(ctx context.Context, acct, id int64, kind string) (Re
 	if err != nil {
 		return ReclaimInfo{}, err
 	}
-	info := ReclaimInfo{ID: r.id, State: r.state, Created: r.created, Due: r.due, Ended: r.ended, EndedHow: r.endedHow, Redeemed: r.redeemed}
+	info := ReclaimInfo{ID: r.id, State: r.state, Created: r.created, Due: r.due, Ended: r.ended, EndedHow: r.endedHow, Redeemed: r.redeemed, Asked: r.asked}
 	open := reclaimOpen(r.state)
 	lid, _ := lidIn(ctx, s.DB, acct, r.ws)
 	switch {
@@ -148,7 +153,7 @@ func (s *Store) reclaimFor(ctx context.Context, acct, id int64, kind string) (Re
 // reclaimInfo: the full record, for a lid (viewer: their member) of its band.
 func (s *Store) reclaimInfo(ctx context.Context, r reclaimRow, viewer int64) (ReclaimInfo, error) {
 	info := ReclaimInfo{ID: r.id, State: r.state, Side: "lid", Member: r.member, MemberName: r.memberName, Need: r.need, Created: r.created,
-		CodeUntil: r.codeUntil, Redeemed: r.redeemed, Due: r.due, Ended: r.ended, EndedBy: r.endedBy, EndedHow: r.endedHow}
+		CodeUntil: r.codeUntil, Redeemed: r.redeemed, Due: r.due, Ended: r.ended, EndedBy: r.endedBy, EndedHow: r.endedHow, Asked: r.asked}
 	s.DB.QueryRowContext(ctx, `SELECT name, coalesce(slug, '') FROM workspaces WHERE id = ?`, r.ws).Scan(&info.Band, &info.BandSlug)
 	s.DB.QueryRowContext(ctx, `SELECT coalesce((SELECT name FROM reclaim_approvals WHERE reclaim_id = ? AND member_id = ?), (SELECT display_name FROM members WHERE id = ?), '')`,
 		r.id, r.startedBy, r.startedBy).Scan(&info.StartedBy)
@@ -324,7 +329,13 @@ func (s *Store) ApproveReclaim(ctx context.Context, m Member, id int64) (Reclaim
 	tx.QueryRowContext(ctx, `SELECT count(*) FROM reclaim_approvals a JOIN members x ON x.id = a.member_id AND x.removed_at IS NULL AND x.tier = 'lid'
 		WHERE a.reclaim_id = ?`, id).Scan(&n)
 	var code string
-	if n >= r.need {
+	switch {
+	case n >= r.need && r.asked:
+		// The person asked from their new account: no code to hand over, the wait starts now.
+		if _, err = s.startWaitTx(ctx, tx, r, r.newAcct); err != nil {
+			return ReclaimInfo{}, err
+		}
+	case n >= r.need:
 		if code, _, err = s.newReclaimCode(ctx, tx, id); err != nil {
 			return ReclaimInfo{}, err
 		}
@@ -383,6 +394,15 @@ func (s *Store) notice(ctx context.Context, q queryer, r reclaimRow) ReclaimNoti
 		n.Peers = append(n.Peers, a)
 	}
 	return n
+}
+
+// ReclaimNoticeOf: who hears about reclaim id (after an approval started its wait).
+func (s *Store) ReclaimNoticeOf(ctx context.Context, id int64) ReclaimNotice {
+	r, err := s.reclaimRow(ctx, s.DB, id)
+	if err != nil {
+		return ReclaimNotice{}
+	}
+	return s.notice(ctx, s.DB, r)
 }
 
 // bandLidAccounts: the accounts of band ws's lids except member skip.
@@ -445,29 +465,11 @@ func (s *Store) RedeemReclaim(ctx context.Context, typed string, acct int64) (st
 		acct, _ = res.LastInsertId()
 	}
 	ticket, th := NewToken()
-	at := s.clock()
-	if _, err := tx.ExecContext(ctx, `UPDATE reclaims SET state = 'waiting', code_hash = NULL, new_account = ?, ticket_hash = ?, redeemed_at = ?, due_at = ? WHERE id = ?`,
-		acct, th, at, at+ReclaimWait, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE reclaims SET ticket_hash = ? WHERE id = ?`, th, id); err != nil {
 		return "", ReclaimInfo{}, ReclaimNotice{}, err
 	}
-	r.state, r.newAcct, r.redeemed, r.due = "waiting", acct, at, at+ReclaimWait
-	n := s.notice(ctx, tx, r)
-	if r.oldAcct != 0 {
-		if err := s.AddAlert(ctx, tx, r.oldAcct, "reclaim_target", "", id, ""); err != nil {
-			return "", ReclaimInfo{}, ReclaimNotice{}, err
-		}
-	}
-	for _, p := range n.Peers {
-		if err := s.AddAlert(ctx, tx, p, "reclaim_peer", "", id, ""); err != nil {
-			return "", ReclaimInfo{}, ReclaimNotice{}, err
-		}
-	}
-	for _, l := range bandLidAccounts(ctx, tx, r.ws, r.member) {
-		if err := s.AddAlert(ctx, tx, l, "reclaim_wait", "", id, ""); err != nil {
-			return "", ReclaimInfo{}, ReclaimNotice{}, err
-		}
-	}
-	if err := s.AddAlert(ctx, tx, acct, "reclaim_new", "", id, ""); err != nil {
+	n, err := s.startWaitTx(ctx, tx, r, acct)
+	if err != nil {
 		return "", ReclaimInfo{}, ReclaimNotice{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -475,6 +477,35 @@ func (s *Store) RedeemReclaim(ctx context.Context, typed string, acct int64) (st
 	}
 	info, err := s.reclaimFor(ctx, acct, id, "reclaim_new")
 	return ticket, info, n, err
+}
+
+// startWaitTx starts the 72-hour wait of reclaim r for account acct (the
+// code was typed there, or the lids approved what acct asked for) and tells
+// the old account, the old account's other bands, this band's lids and acct.
+func (s *Store) startWaitTx(ctx context.Context, tx *sql.Tx, r reclaimRow, acct int64) (ReclaimNotice, error) {
+	at := s.clock()
+	if _, err := tx.ExecContext(ctx, `UPDATE reclaims SET state = 'waiting', code_hash = NULL, new_account = ?, redeemed_at = ?, due_at = ? WHERE id = ?`,
+		acct, at, at+ReclaimWait, r.id); err != nil {
+		return ReclaimNotice{}, err
+	}
+	r.state, r.newAcct, r.redeemed, r.due = "waiting", acct, at, at+ReclaimWait
+	n := s.notice(ctx, tx, r)
+	if r.oldAcct != 0 {
+		if err := s.AddAlert(ctx, tx, r.oldAcct, "reclaim_target", "", r.id, ""); err != nil {
+			return n, err
+		}
+	}
+	for _, p := range n.Peers {
+		if err := s.AddAlert(ctx, tx, p, "reclaim_peer", "", r.id, ""); err != nil {
+			return n, err
+		}
+	}
+	for _, l := range bandLidAccounts(ctx, tx, r.ws, r.member) {
+		if err := s.AddAlert(ctx, tx, l, "reclaim_wait", "", r.id, ""); err != nil {
+			return n, err
+		}
+	}
+	return n, s.AddAlert(ctx, tx, acct, "reclaim_new", "", r.id, "")
 }
 
 // CancelReclaim stops an open reclaim. Who may: the old account (any of its
@@ -674,4 +705,131 @@ func (s *Store) ClaimReclaim(ctx context.Context, ticket, old string) (string, e
 
 func isUnique(err error) bool {
 	return err != nil && (errors.Is(err, ErrDuplicate) || strings.Contains(err.Error(), "UNIQUE"))
+}
+
+// ---------- "Vraag je plek terug": each other band decides about its own seat ----------
+
+// OtherSeat is a seat of the person's earlier account in a band the new
+// account is not in, after another band moved their seat ("Vraag je plek terug").
+type OtherSeat struct {
+	Band    int64        `json:"band"`
+	Name    string       `json:"name"`
+	Member  string       `json:"member"` // the earlier account's name there
+	Reclaim *ReclaimInfo `json:"reclaim,omitempty"`
+}
+
+// otherSeatRows: (band, member, old account) of acct's earlier accounts, in
+// bands acct is not in. An earlier account is one whose seat a band moved
+// to acct (a finished reclaim).
+func otherSeatRows(ctx context.Context, q queryer, acct int64) ([][4]any, error) {
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT o.workspace_id, o.id, o.account_id, w.name, o.display_name FROM reclaims r
+		JOIN members o ON o.account_id = r.old_account AND o.removed_at IS NULL AND o.tier <> 'wacht'
+		JOIN workspaces w ON w.id = o.workspace_id
+		WHERE r.new_account = ? AND r.state = 'done' AND r.old_account IS NOT NULL
+		AND NOT EXISTS(SELECT 1 FROM members x WHERE x.account_id = ? AND x.workspace_id = o.workspace_id AND x.removed_at IS NULL)
+		ORDER BY w.name`, acct, acct)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out [][4]any
+	for rows.Next() {
+		var ws, mem, old int64
+		var band, name string
+		if err := rows.Scan(&ws, &mem, &old, &band, &name); err != nil {
+			return nil, err
+		}
+		out = append(out, [4]any{ws, mem, old, [2]string{band, name}})
+	}
+	return out, rows.Err()
+}
+
+// OtherSeats lists them for acct, each with the reclaim acct last asked for there.
+func (s *Store) OtherSeats(ctx context.Context, acct int64) ([]OtherSeat, error) {
+	s.SettleReclaims(ctx)
+	rs, err := otherSeatRows(ctx, s.DB, acct)
+	if err != nil {
+		return nil, err
+	}
+	out := []OtherSeat{}
+	for _, x := range rs {
+		names := x[3].([2]string)
+		o := OtherSeat{Band: x[0].(int64), Name: names[0], Member: names[1]}
+		var id int64
+		s.DB.QueryRowContext(ctx, `SELECT id FROM reclaims WHERE member_id = ? AND new_account = ? AND asked_at IS NOT NULL ORDER BY id DESC LIMIT 1`, x[1].(int64), acct).Scan(&id)
+		if id != 0 {
+			if info, err := s.reclaimFor(ctx, acct, id, "reclaim_new"); err == nil {
+				o.Reclaim = &info
+			}
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+// AskReclaim: acct asks band ws for the seat of their earlier account there.
+// It is that band's own reclaim: its lids approve it (two, or the only
+// other lid), then the 72-hour wait with the usual notices; the old account,
+// any lid of that band and any lid of the old account's other bands can stop
+// it. Nothing of the account itself moves.
+func (s *Store) AskReclaim(ctx context.Context, acct, ws int64) (ReclaimInfo, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return ReclaimInfo{}, err
+	}
+	defer tx.Rollback()
+	rs, err := otherSeatRows(ctx, tx, acct)
+	if err != nil {
+		return ReclaimInfo{}, err
+	}
+	var target, old int64
+	var name string
+	for _, x := range rs {
+		if x[0].(int64) == ws {
+			target, old, name = x[1].(int64), x[2].(int64), x[3].([2]string)[1]
+		}
+	}
+	if target == 0 {
+		return ReclaimInfo{}, ErrNotFound
+	}
+	var open bool
+	tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM reclaims WHERE member_id = ? AND state IN ('approving', 'code', 'waiting'))`, target).Scan(&open)
+	if open {
+		return ReclaimInfo{}, ErrPending
+	}
+	var recent int
+	tx.QueryRowContext(ctx, `SELECT count(*) FROM reclaims WHERE workspace_id = ? AND created_at > ?`, ws, s.clock()-7*86400).Scan(&recent)
+	if recent >= reclaimPerWeek {
+		return ReclaimInfo{}, ErrBusy
+	}
+	lids, err := otherLids(ctx, tx, ws, target)
+	if err != nil {
+		return ReclaimInfo{}, err
+	}
+	if len(lids) == 0 {
+		return ReclaimInfo{}, ErrForbidden // nobody in that band can say yes
+	}
+	var id int64
+	err = tx.QueryRowContext(ctx, `INSERT INTO reclaims(workspace_id, member_id, member_name, old_account, new_account, state, need, created_at, asked_at)
+		VALUES (?,?,?,?,?, 'approving', ?,?,?) RETURNING id`, ws, target, name, old, acct, min(2, len(lids)), s.clock(), s.clock()).Scan(&id)
+	if err != nil {
+		if isUnique(err) {
+			return ReclaimInfo{}, ErrPending
+		}
+		return ReclaimInfo{}, err
+	}
+	for _, l := range lids {
+		var la int64
+		tx.QueryRowContext(ctx, `SELECT account_id FROM members WHERE id = ?`, l).Scan(&la)
+		if la == 0 {
+			continue
+		}
+		if err := s.AddAlert(ctx, tx, la, "reclaim_ask", "", id, ""); err != nil {
+			return ReclaimInfo{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return ReclaimInfo{}, err
+	}
+	return s.reclaimFor(ctx, acct, id, "reclaim_new")
 }

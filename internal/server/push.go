@@ -55,7 +55,7 @@ func pushHost(u *url.URL) bool {
 // Alert is what a notification says: also in GET /api/notices, so the open
 // tab's local notification and the push message read the same.
 type Alert struct {
-	Kind  string `json:"kind"`  // the device setting it falls under: talk | requests | events | wbw | reminders | volgen | beheer
+	Kind  string `json:"kind"`  // the device setting it falls under: talk | mededeling | requests | events | wbw | reminders | volgen | beheer
 	Title string `json:"title"` // the band, or Akkoord
 	Body  string `json:"body"`
 	Path  string `json:"path"` // in-app path, with /b/{band} for a band notice
@@ -126,6 +126,14 @@ func alertOf(n store.BandNotice) *Alert {
 		a.Kind, a.Body, a.Path = "talk", n.By+" noemde je"+in(), conv
 	case "reply":
 		a.Kind, a.Body, a.Path = "talk", n.By+" antwoordde je"+in(), conv
+	case "mededeling":
+		// A Mededeling for the band (announce.go): who and where, never the
+		// text; it comes through muted channels, so it has its own kind.
+		who := n.By
+		if who == "" {
+			who = "Iemand"
+		}
+		a.Kind, a.Body, a.Path = "mededeling", "Mededeling van "+who+in(), conv
 	case "dm":
 		// A Gesprek (band leader, 20 Dec 2026: always told): who and from
 		// which band, how many, the path; never the text.

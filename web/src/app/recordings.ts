@@ -35,7 +35,7 @@ import { eventPath } from './destinations.ts';
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, full, dragWidth, nav, may } from './core.ts';
+import { $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, full, dragWidth, nav, may, tier } from './core.ts';
 import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
 import { objectHead, proxyItem, type ObjectHead } from './objectpage.ts';
@@ -1625,8 +1625,11 @@ function drawSongPane(m: HTMLElement) {
   m.innerHTML = `<div id="rSongPane" class="rsongpane" data-song="${songCur}">
     <div class="rsp-head"><a class="rsp-back small" href="${libHome()}">${icon('left')} Opnames</a>
       <p class="small rsp-kick">Liedje${st ? ' · ' + esc(st) : ''}</p><h2>${esc(s?.title || 'Liedje')}</h2>
-      <a class="small" href="/liedjes/${songCur}">Naar het liedje ›</a></div>
+      <a class="small" href="/liedjes/${songCur}">Naar het liedje ›</a>${full() ? ` <button class="sm rsp-work" data-sa="work" aria-label="Op mijn werklijst" data-tip="Dit liedje op je eigen werklijst in Oefenen">${icon('list')}<span class="lbl"> Werklijst</span></button>` : ''}</div>
     <div class="sRecs" id="rSongRecs"></div></div>`;
+  // J40a: the song, heard, on my own werklijst in one tap (U90's take action, for the song as a whole).
+  const song = songCur;
+  m.querySelector<HTMLButtonElement>('.rsp-work')?.addEventListener('click', () => void practiceLater(song));
   void songRecordings(m.querySelector<HTMLElement>('#rSongRecs')!, songCur, 0, undefined, { sel: songSel });
 }
 const STATUS_NL: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar' };

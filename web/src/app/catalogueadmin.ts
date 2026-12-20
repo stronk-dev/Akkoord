@@ -286,7 +286,7 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
   if(l.where==='local'&&!l.pending&&!l.offered)hint=l.paired?
     'De machine met de taak Catalogus biedt nog geen catalogus. Controleer op die machine de catalogusmap (<code>make machine CATALOGUE=…</code>).':
     'Geen machine heeft de taak Catalogus. Vink Catalogus aan op de kaart van een machine met een catalogusmap; tot dan blijft de catalogus op deze server.';
-  else if(l.where==='local'&&!l.pending&&!enabled)hint='Kies eerst een bron en bewaar.';
+  else if(!l.pending&&!enabled)hint='Kan nog niet verhuizen: kies eerst een bron bij Liedjes opzoeken (Beheer → Liedjes) en bewaar.';
   box.innerHTML=`<style>${whereCSS}</style><h3>Catalogus</h3>
     <div class="admrow"><b>${state}</b>${l.unreachable?'<span class="admpill warn">Opslagmachine niet bereikbaar</span>':''}</div>
     <p class="small" data-where-facts>${facts.join(' · ')||'Nog geen index.'}</p>
@@ -297,11 +297,11 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
     ${errors.map(([id,e])=>`<div class="admrow"><p role="alert">${esc(e)}</p><button class="sm" data-where-retry="${esc(id)}">${icon('redo')} Opnieuw proberen</button></div>`).join('')}
     ${hint?`<p class="small" data-where-hint>${hint}</p>`:''}
     <div class="admrow" data-where-actions>
-      ${l.where==='off'?`<button class="pri" data-where-local ${enabled?'':'disabled'}>Lokaal gebruiken</button>`:''}
-      ${(l.where==='local'||l.where==='off')&&!l.pending?`<button data-where-go ${l.offered&&enabled?'':'disabled'}>Naar de opslagmachine</button>`:''}
+      ${l.where==='off'&&enabled?`<button class="pri" data-where-local>Lokaal gebruiken</button>`:''}
+      ${(l.where==='local'||l.where==='off')&&!l.pending&&l.offered&&enabled?`<button data-where-go>Naar de opslagmachine</button>`:''}
       ${l.pending&&l.where!=='off'?`<button data-where-cancel>Verhuizing stoppen</button>`:''}
       ${l.where==='worker'&&!l.pending?`<button data-where-back>Terug naar lokaal</button>`:''}
-      <button class="sm" data-where-check ${l.pending?'disabled':''}>Controleren</button>
+      ${l.pending?'':'<button class="sm" data-where-check>Controleren</button>'}
       ${l.where==='worker'&&!l.pending&&l.local_bytes>0?`<button class="sm" data-where-remove>Lokale index verwijderen · ${bytes(l.local_bytes)} vrijmaken</button>`:''}
     </div>
     <div data-where-preview hidden></div><p class="small" role="status" data-where-result></p>`;
@@ -323,9 +323,9 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
     preview.querySelector<HTMLButtonElement>('[data-where-nope]')!.onclick=()=>{preview.hidden=true;preview.replaceChildren()};
   };
   for(const b of box.querySelectorAll<HTMLButtonElement>('[data-where-retry]'))b.onclick=async()=>{
-    b.disabled=true;
+    b.hidden=true;
     if(saved(await adm('POST',index+'/retry',{id:b.dataset.whereRetry}),'Opnieuw gestart.'))await reload();
-    else b.disabled=false;
+    else b.hidden=false;
   };
   const cancel=$('[data-where-cancel]');
   if(cancel)cancel.onclick=()=>move(l.pending==='worker'?'local':'worker','Verhuizing gestopt.');
@@ -333,7 +333,8 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
   if(local)local.onclick=()=>move('local','De catalogus wordt lokaal gebouwd.');
   const back=$('[data-where-back]');
   if(back)back.onclick=()=>move('local','De catalogus wordt weer lokaal gebouwd.');
-  $('[data-where-check]')!.onclick=async()=>{
+  const check=$('[data-where-check]');
+  if(check)check.onclick=async()=>{
     result.textContent='Controleren…';
     const r=await adm<{hits:number;total:number;ms:number;reachable:boolean}>('POST',index+'/check',{});
     if(!box.isConnected)return;
@@ -351,9 +352,9 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
         result.textContent='Opnieuw bouwen kost uren. Zoeken blijft de opslagmachine gebruiken.';
         return;
       }
-      remove.disabled=true;
+      remove.hidden=true;
       if(saved(await adm('POST',index+'/remove-local',{confirm:true}),'Lokale index verwijderd.'))await reload();
-      else remove.disabled=false;
+      else remove.hidden=false;
     };
   }
   clearTimeout(pollWhere);

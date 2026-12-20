@@ -89,6 +89,9 @@ var personalRoutes = []string{
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
 	"GET /api/account/alerts", "POST /api/account/alerts/seen", "POST /api/reclaims/{id}/cancel",
+	// Getting the account back (recover.go): stopping a return code, "Ik had al een account", "Vraag je plek terug".
+	"POST /api/account/recoveries/{id}/stop", "POST /api/account/return", "POST /api/account/return/options", "POST /api/account/return/passkey",
+	"GET /api/reclaim/others", "POST /api/reclaim/others/{band}/ask",
 	// Ik → Privacy (trust.go): the person's own blocks, contact settings and requests.
 	"GET /api/me/privacy", "PUT /api/me/privacy", "GET /api/person-blocks", "POST /api/person-blocks", "DELETE /api/person-blocks/{member}",
 	"GET /api/contact", "DELETE /api/contact/{id}",
@@ -165,6 +168,8 @@ var aanhangRoutes = []string{
 	"GET /api/convs", "GET /api/convs/counts", "GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people",
 	"POST /api/convs/{id}/seen", "POST /api/convs/{id}/messages", "GET /api/messages/{id}", "PUT /api/messages/{id}",
 	"DELETE /api/messages/{id}", "POST /api/messages/{id}/reactions",
+	// Muting the Aanhang channel or the band's talk, for oneself (announce.go).
+	"PUT /api/convs/{id}/muted", "GET /api/talk/muted", "PUT /api/talk/muted",
 	// Opnames: store.CanSee and visibleSQL admit only takes marked for aanhang.
 	"GET /api/recordings", "GET /api/recordings/library", "GET /api/recordings/unread", "GET /api/recordings/caps",
 	"GET /api/recordings/{id}", "GET /api/recordings/{id}/audio", "GET /api/recordings/{id}/peaks", "POST /api/recordings/{id}/seen",
@@ -283,6 +288,7 @@ var bandlessRoutes = []string{
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
 	"GET /api/account/alerts", "POST /api/account/alerts/seen",
+	"POST /api/account/recoveries/{id}/stop", "POST /api/account/return", "POST /api/account/return/options", "POST /api/account/return/passkey",
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete",
 	// The recovery code (Herstelcode maken), linking accounts and approving a
 	// device: all on the account.
@@ -564,7 +570,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 		return
 	}
 	p.Members, p.Availability, p.Required, p.Feed = []store.PlanMember{}, []store.Availability{}, []string{}, false
-	p.Lineup, p.LineupSet = []store.LineupSlot{}, false
+	p.Lineup, p.LineupSet, p.RoleVocab = []store.LineupSlot{}, false, []store.RoleWord{}
 	p.StaleDays, p.MyStale, p.MyConfirmed = 0, 0, 0
 	evs := []store.Event{}
 	gig := map[string]bool{} // day+part of a confirmed gig: the only changes aanhang see

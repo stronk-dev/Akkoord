@@ -5,7 +5,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSong, arranged } from './parse.ts';
 import { headRows } from './layout.ts';
-import { units, cut, chordsIn, breaks, columns, fitScreen, head, screenCount, screenOf, screenRange, encode, decode, screenOfSize, type Env, type Screen } from './chunks.ts';
+import { stageFit } from './stage.ts';
+import { units, cut, chordsIn, breaks, screens, screenAt, fitScreen, head, floorOf, encode, decode, screenOfSize, type Env, type Screen } from './chunks.ts';
 import { planHead } from './strip.ts';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/chunks');
@@ -27,11 +28,11 @@ test('chunks: breaks, columns and heads match the golden files', () => {
   for (const f of songs()) {
     const e = env(f), lines: string[] = [`${f}: ${e.us.length} lines`];
     for (const [name, set] of Object.entries(SETS)) {
-      const screens = set.map(k => S[k]);
+      const scr = set.map(k => S[k]);
       for (const ov of [false, true]) {
-        const { chunks, binding } = breaks(e, screens, ov);
-        const cols = set.map(k => `${k} ${columns(e, S[k], chunks)}`).join(', ');
-        lines.push(`${name}${ov ? ' +overlap' : ''}: ${chunks.length - 1} turns · ${encode(chunks)} · size from ${set[binding]} · columns ${cols}`);
+        const { chunks, binding } = breaks(e, scr, ov);
+        const turns = set.map(k => `${k} ${screens(e, S[k], chunks).length - 1}`).join(', ');
+        lines.push(`${name}${ov ? ' +overlap' : ''}: ${chunks.length} chunks · ${encode(chunks)} · size from ${set[binding]} · turns ${turns}`);
       }
     }
     const golden = join(dir, f.replace(/\.txt$/, '.golden.txt')), got = lines.join('\n') + '\n';
@@ -44,35 +45,58 @@ test('chunks: nothing ever falls off a joined screen, with or without overlap', 
   for (const f of songs()) {
     const e = env(f);
     for (const set of Object.values(SETS)) for (const ov of [false, true]) {
-      const screens = set.map(k => S[k]), { chunks } = breaks(e, screens, ov);
+      const scr = set.map(k => S[k]), { chunks } = breaks(e, scr, ov);
       // Every unit is in a chunk, in order, without gaps.
       assert.equal(chunks[0][0], 0); assert.equal(chunks[chunks.length - 1][1], e.us.length);
       for (let i = 1; i < chunks.length; i++) assert.ok(chunks[i][0] === chunks[i - 1][1] - (ov ? 1 : 0) || chunks[i][0] === chunks[i - 1][1], `${f} contiguous`);
       // Each chunk fits each screen alone, and each screen of every device shows its window.
-      for (const s of screens) {
+      for (const s of scr) {
         for (const [i, c] of chunks.entries()) assert.ok(fitScreen(e, s, [c], i === 0).ok, `${f} chunk ${i} fits ${s.w}x${s.h}`);
-        const k = columns(e, s, chunks);
-        for (let j = 0; j < screenCount(chunks.length, k); j++) {
-          const [x, y] = screenRange(j, chunks.length, k);
-          assert.ok(fitScreen(e, s, chunks.slice(x, y), x === 0, 20, k).ok, `${f} screen ${j} of ${s.w}`);
+        const ss = screens(e, s, chunks);
+        assert.equal(ss[0][0], 0); assert.equal(ss[ss.length - 1][1], chunks.length);
+        for (const [j, [x, y]] of ss.entries()) {
+          if (j) assert.equal(x, ss[j - 1][1], `${f} screens follow on`);
+          assert.ok(fitScreen(e, s, chunks.slice(x, y), x === 0).ok, `${f} screen ${j} of ${s.w}`);
         }
       }
     }
   }
 });
 
-test('chunks: a large screen stays until the current chunk is its last one, and always shows the next', () => {
-  for (const [n, k] of [[5, 3], [4, 3], [3, 3], [7, 2], [6, 4], [1, 3], [4, 1]]) {
-    let changes = 0, prev = screenOf(0, n, k);
-    for (let cur = 0; cur < n; cur++) {
-      const j = screenOf(cur, n, k), [a, b] = screenRange(j, n, k);
-      assert.ok(cur >= a && cur < b, `cur ${cur} in screen ${j} (n ${n}, k ${k})`);
-      if (cur < n - 1 && k > 1) assert.ok(cur + 1 < b, `next chunk in view (n ${n}, k ${k}, cur ${cur})`);
-      if (j !== prev) changes++;
-      prev = j;
+// The leader's fixture: a song that is two pages on a tablet on a stand (1180×820, Podium's
+// stage 1180×756) and five on a phone. Before, a phone in the session cut it into phone-sized
+// chunks, the tablet showed them as 3 or 4 narrow columns at the floor size and the leader's
+// pedal moved one chunk: 6 turns (9 with the overlap line) instead of 1, and a one-page song
+// became 4 cramped columns. Now each device turns about as often as alone.
+test('chunks: every device turns about as often as its own solo Podium, solo or in Samen', () => {
+  const tab = screenOfSize(1180, 756), tel = screenOfSize(390, 707), lap = screenOfSize(1440, 734);
+  const solo = (e: Env, s: Screen) => fitScreen(e, s, [[0, e.us.length]], true);
+  const pagesAlone = (e: Env, s: Screen) => stageFit(cut(e.secs, e.us, 0, e.us.length).sections, { width: s.w, height: s.h - head(e, s, s.w, [[0, e.us.length]], true).height, margin: s.m, gutter: 32, headRows: 0 }, { minFont: 12, readable: 20, maxFont: 46, step: 1, columns: [1, 2, 3], charWidth: s.cw, lineHeight: 1.2 }, false).pages;
+  const e = env('laatste-tram.txt');
+  assert.equal(pagesAlone(e, tab), 2, 'the fixture is two pages on the tablet');
+  const telAlone = pagesAlone(e, tel);
+  for (const [name, set] of Object.entries({ alone: [tab], 'tablet + phone': [tab, tel], 'tablet + tablet': [tab, tab], 'tablet + laptop': [tab, lap], 'phone alone': [tel] })) {
+    for (const ov of [false, true]) {
+      const { chunks } = breaks(e, set, ov), at = `${name}${ov ? ' +overlap' : ''}`;
+      if (set.includes(tab)) assert.equal(screens(e, tab, chunks).length, 2, `${at}: the tablet turns once, as alone`);
+      if (set.includes(tel)) assert.ok(screens(e, tel, chunks).length <= 2 * telAlone, `${at}: the phone turns at most twice as often as alone`);
+      // A leader's turn lands every follower on a screen that holds the leader's first line.
+      for (const [lead, follow] of [[tab, tel], [tel, tab], [tab, lap]] as const) {
+        const fs = screens(e, follow, chunks);
+        for (const [x] of screens(e, lead, chunks)) { const [fx, fy] = fs[screenAt(fs, x)]; assert.ok(x >= fx && x < fy, `${at}: chunk ${x} in view`) }
+      }
     }
-    assert.equal(changes, screenCount(n, k) - 1);
   }
+  // A one-page song stays one page on the tablet, laid out and sized as alone, with a phone in the session.
+  const b = env('bel-maar.txt'), alone = solo(b, tab), { chunks } = breaks(b, [tab, tel]);
+  assert.ok(alone.ok);
+  const ss = screens(b, tab, chunks);
+  assert.equal(ss.length, 1, 'one screen on the tablet');
+  const f = fitScreen(b, tab, chunks, true);
+  assert.equal(f.font, alone.font, 'the solo text size'); assert.equal(f.columns, alone.columns, 'the solo columns');
+  assert.ok(f.font >= floorOf(1));
+  // A screen takes the next chunk only while it still fits near its solo size; it never stops short when the next one fits.
+  for (const [x, y] of ss.slice(0, -1)) assert.ok(!fitScreen(b, tab, chunks.slice(x, y + 1), x === 0).ok || fitScreen(b, tab, chunks.slice(x, y + 1), x === 0).font < alone.font * 0.9);
 });
 
 test('chunks: a cut section continues as "(vervolg)" and keeps its data-seq', () => {
@@ -94,7 +118,7 @@ test('head: metadata left, diagrams right on wide screens; wraps, shrinks or mov
   for (const f of ['drie-akkoorden.txt', 'acht-akkoorden.txt', 'zestien-akkoorden.txt']) {
     const e = env(f), all: [number, number][] = [[0, e.us.length]], n = e.diagrams(all);
     for (const k of ['tel', 'tab', 'lap']) {
-      const s = S[k], h = head(e, s, s.w, all[0], true), p = h.plan;
+      const s = S[k], h = head(e, s, s.w, all, true), p = h.plan;
       lines.push(`${f} (${n} chords) at ${k}: ${p.inline ? 'beside the title' : 'under the title'}, ${p.rows} row${p.rows > 1 ? 's' : ''}, diagrams ${Math.round(p.w)} px (${Math.round(p.w / (Math.min(s.w, s.h) / 11) * 100)}%), head ${Math.round(h.height)} px`);
       // The head never pushes a line off: the chunks of this song fit with it.
       const { chunks } = breaks(e, [s]);
@@ -108,4 +132,13 @@ test('head: metadata left, diagrams right on wide screens; wraps, shrinks or mov
   assert.equal(planHead(3, 1144, 65).inline, true);
   assert.ok(planHead(16, 1144, 65).w >= 65 * 0.7 - 1e-9);
   assert.equal(planHead(16, 354, 35).inline, false);
+});
+
+test('chunks: a song without lines is one empty screen', () => {
+  const song = parseSong('Title: Leeg\n'), secs = arranged(song), us = units(secs);
+  const e: Env = { secs, us, titleRows: headRows(song), diagrams: () => 0 };
+  const { chunks } = breaks(e, [S.tab, S.tel]);
+  assert.deepEqual(chunks, []);
+  assert.deepEqual(screens(e, S.tab, chunks), [[0, 0]]);
+  assert.equal(typeof fitScreen(e, S.tab, [], true).ok, 'boolean');
 });

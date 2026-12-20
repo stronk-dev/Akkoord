@@ -67,11 +67,11 @@ type Notice struct {
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
-	if id := refs["conversation_id"]; id != 0 {
-		var muted bool
-		if err := s.DB.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM conversation_reads WHERE conversation_id=? AND member_id=? AND muted=1)", id, member).Scan(&muted); err != nil || muted {
-			return
-		}
+	// A muted conversation, or a band whose talk the member muted, makes no
+	// notice, but a mention or a reply only when also quiet (announce.go);
+	// an announcement comes through all the same.
+	if id := refs["conversation_id"]; id != 0 && kind != "mededeling" && s.talkMuted(ctx, member, id, kind) {
+		return
 	}
 	cols, ph, args := []string{"member_id", "kind", "by_member", "created_at"}, []string{"?", "?", "?", "?"}, []any{member, kind, nullable(by), nowMS()}
 	for _, k := range []string{"conversation_id", "message_id", "connection_id", "space_id", "batch_id", "recording_id"} {
@@ -152,6 +152,10 @@ func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message
 	}
 	if c.Scope == ScopeDirect {
 		return s.notifyDirect(ctx, m, c, msg)
+	}
+	if msg.Announce {
+		// One notice for everyone, instead of mentions and a reply.
+		return Told{Members: s.notifyAnnounce(ctx, m, c, msg, people)}
 	}
 	refs := map[string]int64{"conversation_id": c.ID, "message_id": msg.ID}
 	if c.Space != 0 {
