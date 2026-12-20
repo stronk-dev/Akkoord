@@ -822,8 +822,17 @@ function dot(x: number | null, y = 0) {
   dotEl.style.border = tool === 'eraser' ? '2px solid var(--ink)' : '0';
 }
 
-let fading = 0;
+let fading = 0, fadeT = 0;
 function fadeLoop() {
+  // A screen in the background runs no animation frames: a timer still takes the pointer away.
+  clearTimeout(fadeT);
+  fadeT = window.setTimeout(() => {
+    const now = performance.now();
+    let gone = false;
+    for (const [id, g] of ghosts) if (now - g.at > FADE) { ghosts.delete(id); gone = true }
+    if (gone) redrawAll();
+    if (ghosts.size) fadeLoop();
+  }, FADE + 100);
   if (fading) return;
   const tick = () => {
     const now = performance.now();
