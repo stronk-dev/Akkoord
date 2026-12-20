@@ -979,7 +979,7 @@
   "agenda.stillFailed": "Dat lukte niet. Ben je online?",
   "agenda.confirm": "Bevestigen",
   "agenda.confirmAria": "{what} bevestigen",
-  "agenda.confirmed": "Bevestigd.",
+  "agenda.confirmDone": "Bevestigd.",
   "agenda.confirmedBy": "Bevestigd door {name}",
   "agenda.confirmStale": "Iemand anders heeft dit intussen aangepast; kijk nog eens.",
   "agenda.confirmFailed": "Bevestigen lukte niet.",

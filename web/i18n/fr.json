@@ -993,7 +993,7 @@
   "agenda.stillFailed": "Ça n’a pas marché. Es-tu en ligne ?",
   "agenda.confirm": "Confirmer",
   "agenda.confirmAria": "Confirmer {what}",
-  "agenda.confirmed": "Confirmé.",
+  "agenda.confirmDone": "Confirmé.",
   "agenda.confirmedBy": "Confirmé par {name}",
   "agenda.confirmStale": "Quelqu’un d’autre l’a modifié entre-temps ; regarde à nouveau.",
   "agenda.confirmFailed": "La confirmation n’a pas fonctionné.",

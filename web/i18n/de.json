@@ -979,7 +979,7 @@
   "agenda.stillFailed": "Das hat nicht geklappt. Bist du online?",
   "agenda.confirm": "Bestätigen",
   "agenda.confirmAria": "{what} bestätigen",
-  "agenda.confirmed": "Bestätigt.",
+  "agenda.confirmDone": "Bestätigt.",
   "agenda.confirmedBy": "Bestätigt von {name}",
   "agenda.confirmStale": "Jemand anderes hat das inzwischen geändert; schau noch einmal.",
   "agenda.confirmFailed": "Bestätigen hat nicht geklappt.",

@@ -979,7 +979,7 @@
   "agenda.stillFailed": "That did not work. Are you online?",
   "agenda.confirm": "Confirm",
   "agenda.confirmAria": "Confirm {what}",
-  "agenda.confirmed": "Confirmed.",
+  "agenda.confirmDone": "Confirmed.",
   "agenda.confirmedBy": "Confirmed by {name}",
   "agenda.confirmStale": "Someone else changed this meanwhile; take another look.",
   "agenda.confirmFailed": "Confirming did not work.",
