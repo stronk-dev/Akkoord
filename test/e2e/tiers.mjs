@@ -100,6 +100,12 @@ try {
     await G.go(to);
     check(await G.until(`${path}==='/scene'&&!!document.getElementById('scAgenda')`), `aanhang: ${to} lands on the scene agenda`, await G.ev(path));
   }
+  // The server refuses them too (tiers.go musicianRoutes, store.PleinReader), not only the app.
+  const refusedApi = [];
+  for (const p of ['/api/prikbord', '/api/prikbord/mine', '/api/muzikanten', '/api/directory']) { const r = await call(G, 'GET', p); if (r.status !== 403) refusedApi.push([p, r.status]) }
+  const pl = await call(G, 'GET', '/api/pleinen');
+  check(!refusedApi.length && (pl.j?.pleinen ?? []).length === 0, 'aanhang without a Muzikantkaart: the API refuses Prikbord, Muzikanten and the band directory, and lists no plein', { refusedApi, pleinen: pl.status });
+  check((await call(G, 'GET', '/api/me/muzikantkaart')).status === 200, 'aanhang: the Muzikantkaart editor stays open (the way in)');
   await G.go('/agenda');
   check(await G.until(`return document.getElementById('vAgenda').classList.contains('active')&&document.querySelector('#gigsNext .gig')?.textContent.includes('Paradiso')`), 'agenda: the gig');
   check(await G.ev(`const t=document.getElementById('vAgenda').textContent;return t.includes('Nachtvlucht')&&t.includes('Zomertour')&&!t.includes('Oefenhok')`), 'agenda: setlist titles, no rehearsal',

@@ -664,8 +664,15 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		// server let in, as the person, whatever the open band's tier.
 		home := false
 		if !tierAllows(m.Tier, r) {
+			tier := m.Tier
 			if m, home = s.homeMember(r, m); !home {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "not for your tier", "tier": m.Tier})
+				return
+			}
+			// The Prikbord and Muzikanten are for musicians (tiers.go
+			// musicianRoutes): aanhang only with their Muzikantkaart on.
+			if tier == store.TierAanhang && gateHas(musicianGate, r) && !s.st.CardShown(r.Context(), m.Account) {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "for musicians: put your Muzikantkaart on", "tier": tier, "musician": false})
 				return
 			}
 		}

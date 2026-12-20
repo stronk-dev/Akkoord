@@ -43,7 +43,9 @@ import (
 //     band: homeMember), so aanhang and a former member keep them. A route
 //     of a conversation or message passes only for the account's own
 //     Gesprek or a plein. Someone who only ever waited gets none of it.
-//     The pleinen open to everyone are part of the home (as for aanhang).
+//     The pleinen are part of the home once the Muzikantkaart is on
+//     (store.PleinReader); for aanhang so are the Prikbord and Muzikanten
+//     (musicianRoutes).
 //   - in no band at all (store.TierNone): Ik (bandlessRoutes), and the
 //     person's own Gesprekken (bandlessGesprekRoutes), which need no band;
 //     an account ever let in (store.HasHome: accounts.let_in_at) also keeps
@@ -212,7 +214,22 @@ var oudLidRoutes = []string{
 var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
 	"POST /api/band/opheffen", "DELETE /api/band/opheffen", "POST /api/pleinen/{id}/handover"})
 
+// musicianRoutes: the Scene's tools for musicians (UX §4n; band leader's
+// decision, 20 Dec 2026): the Prikbord and the Muzikanten directory. Aanhang
+// reach them through the home only once their Muzikantkaart is on, the same
+// rule as the pleinen (store.PleinReader); a former member or someone in no
+// band keeps them as before. The card editor itself stays open, so aanhang
+// can put their card on.
+var musicianRoutes = []string{
+	"GET /api/muzikanten", "GET /api/muzikanten/{id}", "GET /api/muzikanten/{id}/photo", "GET /api/muzikanten/{id}/opname", "PUT /api/muzikanten/{id}/follow",
+	"GET /api/prikbord", "GET /api/prikbord/mine", "GET /api/prikbord/{id}", "POST /api/prikbord", "PUT /api/prikbord/{id}",
+	"POST /api/prikbord/{id}/renew", "POST /api/prikbord/{id}/close", "POST /api/prikbord/{id}/react", "DELETE /api/prikbord/{id}/react",
+	"POST /api/prikbord/{id}/interest/{iid}",
+	"GET /api/prikbord-searches", "POST /api/prikbord-searches", "PUT /api/prikbord-searches/{id}", "DELETE /api/prikbord-searches/{id}",
+}
+
 var (
+	musicianGate = gateMux(musicianRoutes)
 	// Server admin routes (admin.go) are the account's, in any band and any
 	// tier; the handlers themselves answer 404 to non-admins.
 	// ownRecRoutesList (ownrec.go): recordings and media without a band are

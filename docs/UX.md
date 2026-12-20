@@ -1483,7 +1483,7 @@ The rules are in DESIGN §6.5. In the app:
   and Muzikanten are for musicians (band leader's decision, 20 Dec 2026): aanhang get the Agenda
   only, without the tab bar, until their Muzikantkaart is on; then Agenda, Pleinen, Prikbord and
   Muzikanten. A former member or someone in no band gets Prikbord and Muzikanten, and Pleinen
-  with the card on. The band directory stays for lids and invallers. The old routes
+  with the card on. The server enforces the same rule (`musicianRoutes`, `store.PleinReader`). The band directory stays for lids and invallers. The old routes
   (`/overleg/scene…`, `/overleg/prikbord…`, `/overleg/banden`, `/overleg/band/{id}`,
   `/overleg/pleinen`, `/overleg/plein/{id}`) redirect. Overleg keeps the band's channels,
   Onderwerpen and *Andere bands* (spaces and *Nieuwe ruimte*); its inbox still lists the joined
