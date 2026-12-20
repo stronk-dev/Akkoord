@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-20-momenten-avondstrook",
+    "date": "2026-12-20",
+    "title": "Elke avond als strook, en Sessies zit nu in Opnames",
+    "items": [
+      "Opnames → Momenten toont elke voorbije avond per maand, ook een avond zonder opname. Tik op een avond en je ziet hem als strook: de nummers als blokken, het praten gearceerd. Tik op een blok om dat nummer te horen.",
+      "Twee opnames van één avond, zoals een telefoon en de mengtafel, staan als twee sporen onder elkaar. Op de telefoon loopt de strook van boven naar beneden.",
+      "Afronden staat op één plek: onder de avond, met wat er gespeeld is en de kosten erbij. De pagina Sessies is weg; oude links komen bij Momenten uit."
+    ]
+  },
+  {
     "id": "2026-12-20-opnames-per-liedje",
     "date": "2026-12-20",
     "title": "Opnames per liedje, met een groeilijn",

@@ -9,13 +9,13 @@
 
 import { $, esc, api, app, owner, full, tier, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
-import { appointment, sessionHref, mountChecklist, type Appointment } from './sessionpage.ts';
+import { appointment, sessionHref, mountChecklist, mountWrapUp, type Appointment } from './sessionpage.ts';
 import { mountKom, refreshKom } from './planner.ts';
 import { mountDraaiboek, type Details } from './draaiboek.ts';
 import { showRehearsal, rehearsalPanel } from './repetitie.ts';
 import { needsSlot, showNeeds } from './needs.ts';
 import { roleSummary } from './songroles.ts';
-import { dayRecordings } from './recordings.ts';
+import { dayRecordings, eveningStrook } from './recordings.ts';
 import { eventTopics } from './overleg.ts';
 import { shotButton } from './media.ts';
 import { nightKey } from './mediapure.ts';
@@ -101,7 +101,6 @@ function moreItems(): CtxItem[] {
   const e = ev!;
   return [
     { label: 'In de Planner', hint: 'Status, herinneren, invaller zoeken, bewerken', icon: 'calendar', run: () => nav(eventPath(e.day, e.id)) },
-    { label: 'Opname toevoegen', icon: 'upload', run: () => nav(`/opnames?dag=${e.day}&event=${e.id}`) },
     { label: 'Overleg', icon: 'chat', run: () => root().querySelector('[data-b=overleg]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
   ];
 }
@@ -110,14 +109,16 @@ function draw() {
   const v = root(), e = ev!;
   const blocks = blocksFor(e.kind, phase, e.state);
   const side: Block[] = ['kom', 'set', 'needs', 'opnemen', 'afronden', 'overleg'];
+  // The avondstrook spans the page, above both columns (K27 step 2).
   const order = (b: Block) => ` style="order:${blocks.indexOf(b)}"`;
   const sec = (b: Block, inner = '') => `<section class="afb ${side.includes(b) ? 'af-side' : 'af-main'}" data-b="${b}"${order(b)}>${inner}</section>`;
-  const main = blocks.filter(b => !side.includes(b)), aside = blocks.filter(b => side.includes(b));
+  const main = blocks.filter(b => !side.includes(b) && b !== 'strook'), aside = blocks.filter(b => side.includes(b));
   // A phase with nothing for the main column reads as one column.
   v.innerHTML = `<div class="afwrap${main.length ? '' : ' one'}">
     <header class="afhead"></header>
     ${e.state === 'geschrapt' ? `<p class="afgone">${icon('x')} Deze ${esc((KIND[e.kind] ?? 'afspraak').toLowerCase())} gaat niet door.</p>` : ''}
     <div class="afphase" role="tablist" aria-label="Fase">${PHASES.map(p => `<button type="button" role="tab" id="afT-${p}" data-fase="${p}" aria-selected="${p === phase}" aria-controls="afPanel"${p === phase ? '' : ' tabindex="-1"'}>${PHASE_NL[p]}</button>`).join('')}</div>
+    ${blocks.includes('strook') ? '<section class="afb af-strook" data-b="strook" hidden></section>' : ''}
     <div class="afcols" id="afPanel" role="tabpanel" aria-labelledby="afT-${phase}">
       <div class="afmain">${main.map(b => sec(b)).join('')}</div>
       <div class="afside">${aside.map(b => sec(b)).join('')}</div>
@@ -142,12 +143,15 @@ function draw() {
     }
     if (b === 'needs') { el.innerHTML = needsSlot(e.id); void showNeeds(el.querySelector<HTMLElement>('.ndBox')!) }
     if (b === 'opnemen') el.innerHTML = `<h3>${icon('mic')} Opnemen</h3><p class="small">Neem de avond op of maak een foto; ze komen vanzelf bij deze afspraak.</p>
-      <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} Opnemen</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}">${icon('upload')} Opname toevoegen</a></div>`;
+      <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} Opnemen</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="Een bestand toevoegen in Opnames, bij deze avond">${icon('upload')} Toevoegen</a></div>`;
+    if (b === 'strook') { el.hidden = true; void eveningStrook(el, key) }
     if (b === 'takes') void drawTakes(el, e, key);
     if (b === 'afronden') {
+      // K27 step 2: the one Afronden: the checklist, then Gespeeld and the costs right here.
+      el.id = 'afronden';
       mountChecklist(el, key);
-      // Gespeeld and the evening's costs are still done in the session (until K47 step 4).
-      el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'gespeeld')}">${icon('check')} Gespeeld en kosten</a></div>`);
+      mountWrapUp(el, e);
+      if (location.hash === '#afronden') requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
     }
     if (b === 'overleg') void eventTopics(el, e.id, label(e));
   }
@@ -183,7 +187,7 @@ async function drawTakes(el: HTMLElement, e: Ev, key: string) {
     box.hidden = false;
     box.innerHTML = `<h3>${icon('wave')} Opnames</h3><p class="small">${e.day > today() ? 'Na de avond staan hier de takes.' : 'Nog geen opnames van deze avond.'}</p>`;
   }
-  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} Alle opnames van de avond</a>${e.day <= today() ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}">${icon('upload')} Opname toevoegen</a>` : ''}</div>`);
+  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} Alle opnames van de avond</a>${e.day <= today() && phase === 'erna' ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="Een bestand toevoegen in Opnames, bij deze avond">${icon('upload')} Toevoegen</a>` : ''}</div>`);
 }
 
 function onClick(ev0: MouseEvent) {
@@ -229,6 +233,9 @@ const CSS = `
 #vAfspraak .afwrap.one .afmain{display:none}
 #vAfspraak .afb{min-width:0;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);display:grid;gap:8px;align-content:start}
 #vAfspraak .afb:empty{display:none}
+#vAfspraak .afb[hidden]{display:none}
+#vAfspraak .af-strook{overflow:hidden}
+#vAfspraak .af-strook .sk-hint{color:var(--mut)}
 #vAfspraak .afb>h3,#vAfspraak .aftakes>h3{margin:0;font-size:16px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #vAfspraak .afb .row{display:flex;flex-wrap:wrap;gap:6px}
 #vAfspraak .afb p{margin:0}

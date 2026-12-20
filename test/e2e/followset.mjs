@@ -123,8 +123,9 @@ try {
   const set=await add(a,'/api/setlists',{name:'Op het water',items:[{song:first.id},{song:song.id,transpose:3,capo:1}]});
   await nav(a,'/liedjes/'+first.id);
   check(await at(b,'/liedjes/'+first.id)&&await b.until("return src.value.includes('De steiger')"),'opens the band sheet');
+  // Sessies is Opnames → Momenten (K27 step 2): the old link lands there for both.
   await nav(a,'/sessies');
-  check(await at(b,'/sessies'),'shared session directory');
+  check(await at(a,'/opnames')&&await at(b,'/opnames')&&await b.until("return new URLSearchParams(location.search).get('tab')==='momenten'"),'shared session directory: /sessies follows to Momenten');
   await nav(a,'/liedjes');
   check(await at(b,'/liedjes/'+first.id)&&await b.until("return vSongs.matches('.active.has-song') && pages.offsetWidth>0 && sTitle.textContent.includes('De steiger')"),'returning to Liedjes opens the visible sheet without another selection');
   await a.click('#sInfo');

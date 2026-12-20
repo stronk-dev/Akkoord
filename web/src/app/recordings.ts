@@ -1,6 +1,7 @@
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
 import { appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
 import { parseNight } from './mediapure.ts';
+import { afspraakPath } from './afspraakpure.ts';
 import { loadNights } from './media.ts';
 import { fmtSteps } from '../song/chord.ts';
 import { audioClickSlot } from './audioClick.ts';
@@ -80,6 +81,8 @@ import { markTake } from './bandpage.ts';
 import { releaseDialog, releaseOptions } from './releases.ts';
 import { verb } from './touch.ts';
 import { layout as growthLayout, growthSvg, legendSvg, ratingLevel, songColour } from './growth.ts';
+import { strookLayout, strookHtml, STROOK_CSS, type Strook, type StrookSeg, type StrookLane } from './strook.ts';
+import { parseSong, arranged } from '../song/parse.ts';
 import { originOf, ORIGIN_NL, originPicker, kindOfOrigin, ORIGIN_KINDS, type Origin } from './tracks.ts';
 import { openKnip, KNIP_CSS } from './knip.ts';
 import { openSource } from './follow.ts';
@@ -1670,7 +1673,7 @@ function headSpec(): ObjectHead {
   };
   if (n) return {
     title: when(n.g), sub: [PARTS[n.g.part ?? ''], n.g.setlist_name, nightMeta(n)].filter(Boolean).join(' · '),
-    back: parseNight(n.key)?.event && full() ? '/sessies' : '/opnames', backLabel: parseNight(n.key)?.event && full() ? 'Sessies' : 'Opnames', more, moreLabel: 'Meer bij deze sessie',
+    back: parseNight(n.key)?.event && full() ? afspraakPath(parseNight(n.key)!.event!, 'erna') : '/opnames?tab=momenten', backLabel: parseNight(n.key)?.event && full() ? 'De avond' : 'Momenten', more, moreLabel: 'Meer bij deze sessie',
   };
   return { title: r ? takeLine(nameOf(r)) : 'Opname', back: '/opnames', backLabel: 'Opnames', more, moreLabel: 'Meer bij deze opname' };
 }
@@ -2048,7 +2051,7 @@ function bind() {
     if (!await flushRecording()) return;
     cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); songCur = 0; newForm = { day: sessionDay(new Date()), file: null, kind: '', song: 0 }; history.pushState(null, '', libHome()); void checkPend(); drawList(); drawMain();
   });
-  $('rBack').onclick = () => { if($('vRec').classList.contains('session-view')){nav('/sessies');return} if (songCur) { songCur = 0; nav(libHome()); return } newForm = null; openRec(null) };
+  $('rBack').onclick = () => { if($('vRec').classList.contains('session-view')){nav('/opnames?tab=momenten');return} if (songCur) { songCur = 0; nav(libHome()); return } newForm = null; openRec(null) };
   $('rClose').onclick = () => $('rBack').click();
   const m = $('rMain');
   m.addEventListener('change', e => {
@@ -2338,7 +2341,81 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
   const rest = l.filter(r => !(r.take && r.batch));
   el.innerHTML = `<h3>${icon('wave')} Opnames</h3>
     ${rows.join('')}${rest.map(r => `<a class="rday${r.unread ? ' new' : ''}" href="/opnames/${r.id}"><b>${nameHtml(nameOf(r), 'span')}${r.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</b><span class="small">${esc([PARTS[r.part], r.duration ? clock(r.duration) : '', r.take ? 'take' : nrsLabel(r), r.visibility === 'private' ? 'eigen ronde' : r.state === 'draft' ? 'concept' : '', r.state === 'uploading' ? 'onderbroken' : '', r.unread ? `gedeeld door ${r.uploaded_by}` : ''].filter(Boolean).join(' · '))}</span></a>`).join('')}
-    ${event ? '' : `<a class="rday add" href="/opnames?dag=${day}">${icon('upload')} Opname toevoegen</a>`}`;
+    ${event ? '' : `<a class="rday add" href="/opnames?dag=${day}" data-tip="Toevoegen in Opnames, met deze dag al ingevuld">${icon('upload')} Toevoegen</a>`}`;
+}
+
+/**
+ * The avondstrook of one evening (K27 step 2, strook.ts) into el: songs as blocks, talk hatched, a second
+ * recording as a second lane, MARK ticks, comments and photos. A tap on a block plays its take (or the
+ * visible recording from there); the play head runs over the strip. Vertical on a phone (≤ 700 px).
+ */
+export async function eveningStrook(el: HTMLElement, key: string) {
+  const who = owner();
+  const r = await api<Strook>('GET', `/api/recordings/strook?night=${encodeURIComponent(key)}`, undefined, true);
+  if (!el.isConnected || owner() !== who) return;
+  const lanes = r.ok ? r.j.lanes.filter(l => l.segs.length) : [];
+  if (!lanes.length) { el.hidden = true; return }
+  el.hidden = false;
+  if (!document.getElementById('strookCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'strookCss', textContent: STROOK_CSS }));
+  const st: Strook = { night: key, lanes };
+  let on = '', drawnFor = '';
+  // Section chips (on a phone): the song's aligned sections of that take, when someone aligned it (Meespelen).
+  const chips = new Map<string, { name: string; at: number }[]>();
+  const sections = (s: StrookSeg, l: StrookLane) => chips.get(s.take ? `t${s.take}` : l.id && s.chapter ? `take:${l.id}:${s.chapter}` : '') ?? [];
+  const loadChips = async () => {
+    const songs = [...new Set(lanes.flatMap(l => l.segs.map(s => s.song ?? 0)).filter(Boolean))].slice(0, 20);
+    await Promise.all(songs.map(async id => {
+      const [al, sg] = await Promise.all([
+        api<{ items: { source: string; blocks: { seq: number; start: number }[] }[] }>('GET', `/api/songs/${id}/alignments`, undefined, true),
+        api<{ body: string }>('GET', `/api/songs/${id}`, undefined, true)]);
+      if (!al.ok || !sg.ok || !sg.j.body) return;
+      const parts = arranged(parseSong(sg.j.body));
+      for (const it of al.j.items ?? []) if (it.blocks?.length) chips.set(it.source, it.blocks.filter(b => parts[b.seq]).map(b => ({ name: parts[b.seq].name, at: b.start })));
+    }));
+  };
+  const draw = () => {
+    const v = matchMedia('(max-width:700px)').matches;
+    const w = Math.max(240, (el.clientWidth || 600) - 50);
+    const lay = strookLayout(lanes, v ? { orient: 'v' } : { orient: 'h', width: w });
+    if (v && !chipsAsked) { chipsAsked = true; void loadChips().then(() => { if (el.isConnected && chips.size) draw() }) }
+    drawnFor = `${v}:${w}`;
+    const n = lanes.reduce((k, l) => k + l.segs.filter(s => s.kind === 'song').length, 0);
+    el.innerHTML = `<h3>${icon('wave')} De avond <span class="small">${n} ${n === 1 ? 'nummer' : 'nummers'}${lanes.length > 1 ? ` · ${lanes.length} opnames` : ''}</span></h3>
+      <p class="small sk-hint">Tik op een nummer om het te horen.</p>${strookHtml(st, lay, { colour: s => songColour(s ?? 0), on, sections })}`;
+    head = () => {
+      const h = el.querySelector<HTMLElement>('.sk-head');
+      const m = /^take:(\d+)$/.exec(on), rr = /^rec:(\d+):([\d.]+)$/.exec(on);
+      const cur = P.playing();
+      if (!h || !cur) { if (h) h.hidden = true; return }
+      let li = -1, t0 = 0;
+      if (m && cur.id === +m[1]) lanes.forEach((l, i) => { const sg = l.segs.find(s => s.take === +m[1]); if (sg) { li = i; t0 = sg.start } });
+      else if (rr && cur.id === +rr[1]) li = lanes.findIndex(l => l.id === +rr[1]);
+      if (li < 0) { h.hidden = true; return }
+      const p = lay.px(lay.offsets[li] + t0 + P.pos());
+      h.hidden = false;
+      if (lay.orient === 'v') { h.style.top = `${p}px`; h.style.left = `${li * 70 - 4}px`; h.style.width = '72px' }
+      else { h.style.left = `${p}px`; h.style.top = `${li * 36 - 4}px`; h.style.height = '38px' }
+    };
+    head();
+  };
+  let head = () => {}, chipsAsked = false;
+  draw();
+  el.onclick = e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-strook-play]');
+    if (!b) return;
+    e.stopPropagation();
+    const [k, at] = b.dataset.strookPlay!.split('@');
+    const m = /^take:(\d+)$/.exec(k), rr = /^rec:(\d+):([\d.]+)$/.exec(k);
+    on = k;
+    for (const x of el.querySelectorAll('.sk-b.on')) x.classList.remove('on');
+    el.querySelector(`.sk-b[data-strook-play="${CSS.escape(k)}"]`)?.classList.add('on');
+    if (m) void playIds([+m[1]], 0).then(() => { if (at) P.seek(+at) });
+    else if (rr) void playIds([+rr[1]], 0).then(() => { P.seek(+rr[2] + (at ? +at : 0)) });
+  };
+  const tick = () => { if (!el.isConnected) return; head(); requestAnimationFrame(() => setTimeout(tick, 250)) };
+  tick();
+  const ro = new ResizeObserver(() => { if (!el.isConnected) { ro.disconnect(); return } const v = matchMedia('(max-width:700px)').matches, w = Math.max(240, (el.clientWidth || 600) - 50); if (`${v}:${w}` !== drawnFor) draw() });
+  ro.observe(el);
 }
 
 /** Planner grid: a small mark on days with recordings (accented when one is new to you). */
@@ -3413,7 +3490,7 @@ export function initRecordings() {
     const t = e.target as HTMLElement;
     if (t.closest('input:not([type=checkbox]):not([type=range]),select,textarea,[contenteditable]')) return;
     if ($('vRec').classList.contains('session-view') && e.key==='Escape' && !inspectorOpen() && !document.querySelector('.pop.ctx')) {
-      e.preventDefault(); nav('/sessies'); return;
+      e.preventDefault(); nav('/opnames?tab=momenten'); return;
     }
     if(t.closest('#rnSession')||document.querySelector('#rNight.session-plan'))return;
     // The library: "/" searches; Esc closes what is open next to it (back to the list, on its row).

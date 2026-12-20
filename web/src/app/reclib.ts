@@ -29,7 +29,7 @@
 // it (from a take: back to its session), Enter or Space opens, Home/End,
 // PgUp/PgDn, / searches.
 
-import { esc, api, load, store, app, toast, onCtx, full } from './core.ts';
+import { esc, api, load, store, app, toast, onCtx, full, nav } from './core.ts';
 import { judged, ratingLine, revealButton } from './judge.ts';
 import { rankTakes } from '../music/recmarks.ts';
 import { icon } from './icons.ts';
@@ -38,7 +38,13 @@ import { takePills, nameHtml, sessieHref, type PillKind } from './takepills.ts';
 import type { TakeName } from '../music/takename.ts';
 import { kindChip, isLoose, KIND_SHORT, type Kind } from './tracks.ts';
 import { avatar } from './avatar.ts';
-import { songsTabHtml, searchSongs, pointAt, RECSONGS_CSS, type Overview } from './recsongs.ts';
+import { songsTabHtml, searchSongs, RECSONGS_CSS, type Overview } from './recsongs.ts';
+import { miniStrook } from './strook.ts';
+import { songColour } from './growth.ts';
+import { afspraakPath } from './afspraakpure.ts';
+import { makeAppointment } from './sessies.ts';
+import { isoLocal } from './quorum.ts';
+import { parseNight } from './mediapure.ts';
 import { thumbSvg } from './thumbwave.ts';
 
 export interface LibRow {
@@ -126,6 +132,9 @@ let o: Opts = (() => {
   return { ...DEF, ...s, mode: tab === 'momenten' || new URLSearchParams(location.search).has('open') || /^\/(b\/[^/]+\/)?opnames\/(\d+|sessie|album)(\/|$)/.test(location.pathname) ? 'momenten' : 'liedjes', group: 'sessie', view: 'rows' };
 })();
 let ov: Overview | null = null;
+/** Momenten: past evenings without a recording (GET /api/sessions), drawn thin between the others. */
+interface Thin { key: string; day: string; event?: number; kind?: string; title?: string; place?: string; played: number; photos: number; videos: number; costs: number; costs_open: boolean; recordings: number; takes: number }
+let thin: Thin[] = [];
 let q = '';
 let rows: LibRow[] = []; // flat
 let keys: string[] = []; // grouped: the sessions in order
@@ -236,10 +245,14 @@ export async function reloadLibrary(keep = false) {
   const n = keep ? Math.min(500, Math.max(per, grouped() ? keys.length : rows.length)) : per;
   const my = ++seq;
   loading = true;
-  const [r, u] = await Promise.all([
+  const now = new Date();
+  const [r, u, sv] = await Promise.all([
     api<Page>('GET', `/api/recordings/library?${params(0, n)}`, undefined, true),
     filtered() ? api<Page>('GET', `/api/recordings/library?${params(0, 1, false, true)}`, undefined, true) : Promise.resolve(null),
+    // Every past evening is a moment, also one nobody recorded (thin rows); a filter or search shows only what it finds.
+    filtered() || q.trim() || o.group !== 'sessie' || o.sort !== 'day' || o.dir === 'asc' || !full() ? Promise.resolve(null) : api<{ past: Thin[] }>('GET', `/api/sessions?today=${isoLocal(now)}&hour=${now.getHours()}&offset=0&limit=100`, undefined, true),
   ]);
+  thin = sv?.ok ? sv.j.past.filter(x => !x.recordings && !x.takes) : [];
   loading = false;
   if (my !== seq || !r.ok) return;
   const list = root.querySelector<HTMLElement>('#rList');
@@ -395,12 +408,14 @@ function drawBody() {
     (r.state === 'uploading' || r.state === 'draft' || groups[r.group]?.recordings?.some(x=>x.id===r.id && (x.unpublished || x.changed)))) : [];
   const resume = unfinished.length ? `<details class="rl-resume"><summary>Verder werken · ${unfinished.length} in deze selectie</summary>
     ${unfinished.map(r=>`<a href="/opnames/${r.id}${r.state === 'uploading' ? '' : '/bewerken'}"><span>${esc(r.name)} · ${esc(r.day)}</span>${host.badge(r)}</a>`).join('')}</details>` : '';
-  el.innerHTML = `${noticeHtml()}${resume}${head}<div id="rlItems" class="${gridOn() ? 'rl-grid' : 'rl-acc'}"></div><div id="rlArchive"></div>`;
+  const nightBtn = full() && app.me?.band_status?.state !== 'readonly' && !filtered() && !q.trim()
+    ? `<div class="rl-mtop"><button class="sm lidonly" id="rlNight" data-tip="Een avond vastleggen die niet in de planner stond, zoals een jam">${icon('plus')} Avond vastleggen</button></div>` : '';
+  el.innerHTML = `${noticeHtml()}${resume}${head}${nightBtn}<div id="rlItems" class="${gridOn() ? 'rl-grid' : 'rl-acc'}"></div><div id="rlArchive"></div>`;
   // Nothing at all (Sessies holds the member's own sources too): no search,
   // views or filters over nothing; the empty state names the first step.
-  const bare = empty && !filtered() && !q && !archN;
+  const bare = empty && !filtered() && !q && !archN && !thin.length;
   root.classList.toggle('rl-bare', bare);
-  if (empty) {
+  if (empty && !(thin.length && !filtered())) {
     el.querySelector('#rlItems')!.innerHTML = `<div class="rl-empty"><p>${filtered() ? 'Niets gevonden met deze filters.' : archN ? 'Alles staat in het archief (hieronder).'
       : !bare ? 'Nog geen opnames van de band.' : full() ? 'Nog geen opnames. Neem de volgende repetitie op met je telefoon of voeg een bestand toe met <b>Toevoegen</b>. Een opname blijft privé tot je er nummers uit deelt.'
       : 'De band heeft nog geen opnames met je gedeeld. Ze verschijnen hier zodra dat gebeurt.'}</p>${filtered() ? '<button class="sm" data-lf="clear">Filters wissen</button>' : ''}</div>`;
@@ -409,12 +424,41 @@ function drawBody() {
   restoreRow(focus);
 }
 /** Draw items[from…] at the end and watch the last one for more. */
+let thinAt = 0;
+const monthOf = (day: string) => day.slice(0, 7);
+const monthHtml = (day: string) => `<h4 class="rl-month small" role="none">${esc(new Date(day + 'T12:00').toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' }))}</h4>`;
+/** An evening without a recording: one thin line ("geen opname · 3 liedjes gespeeld · kosten verrekend") to its page. */
+function thinHtml(t: Thin) {
+  const kind = !t.event ? 'Losse avond' : t.kind === 'optreden' ? 'Optreden' : 'Repetitie';
+  const facts = ['geen opname', t.played ? `${t.played} ${t.played === 1 ? 'liedje' : 'liedjes'} gespeeld` : '', t.photos + t.videos ? `${t.photos + t.videos} foto’s` : '',
+    t.costs ? (t.costs_open ? 'kosten open' : 'kosten verrekend') : ''].filter(Boolean).join(' · ');
+  const href = t.event ? afspraakPath(t.event, 'erna') : `/opnames/sessie/${encodeURIComponent(t.key)}`;
+  return `<a class="rl-thin" href="${esc(href)}" data-thin="${esc(t.key)}"><span class="rl-thd">${esc(fmtLong(t.day))}</span><span><b>${esc([kind, t.title, t.place].filter(Boolean).join(' · '))}</b> <span class="small">${esc(facts)}</span></span></a>`;
+}
 function appendItems(from: number) {
   const el = root?.querySelector<HTMLElement>('#rlItems');
   if (!el) return;
   root.querySelector('.rl-more')?.remove();
   const cur = host.current(), out: string[] = [];
-  if (grouped()) for (let i = from; i < keys.length; i++) out.push(gridOn() && keys[i] !== LOOSE ? cardHtml(keys[i], cur) : sessHtml(keys[i], cur));
+  if (grouped()) {
+    let month = from > 0 ? monthOf(groups[keys[from - 1]]?.day ?? '') : '';
+    const until = (day: string) => {
+      // Thin rows (an evening without a recording) newer than this day, each under its month.
+      while (thinAt < thin.length && thin[thinAt].day > day) {
+        const t = thin[thinAt++];
+        if (monthOf(t.day) !== month) { month = monthOf(t.day); out.push(monthHtml(t.day)) }
+        out.push(thinHtml(t));
+      }
+    };
+    if (from === 0) thinAt = 0;
+    for (let i = from; i < keys.length; i++) {
+      const k = keys[i], day = k === LOOSE ? '' : groups[k]?.day ?? '';
+      if (day && !filtered() && !q.trim()) { until(day); if (monthOf(day) !== month) { month = monthOf(day); out.push(monthHtml(day)) } }
+      else if (k === LOOSE && !next) until('');
+      out.push(gridOn() && k !== LOOSE ? cardHtml(k, cur) : sessHtml(k, cur));
+    }
+    if (!next && !keys.includes(LOOSE)) until('');
+  }
   else for (let i = from; i < rows.length; i++) out.push(rowHtml(rows[i], i, cur.id));
   el.insertAdjacentHTML('beforeend', out.join(''));
   if (next) el.insertAdjacentHTML('afterend', `<div class="rl-more small" role="none"><button class="sm" data-lf="more">Meer laden (${grouped() ? keys.length : rows.length} van ${total})</button></div>`);
@@ -511,6 +555,13 @@ function sessActions(g: LibGroup, k: string, page = false) {
 function isCur(k: string, cur: { id: number; night: string }) {
   return cur.night === k || (!!cur.id && (rowsBy.get(k) ?? []).some(r => r.id === cur.id));
 }
+/** A night in Momenten: its takes as a small strip (K27 step 2), and De avond: its page, phase Erna (the full avondstrook). */
+function nightStrip(k: string, g: LibGroup) {
+  const takes = (rowsBy.get(k) ?? []).filter(r => r.take).map(r => ({ song: r.song, duration: r.duration, title: r.song_title || r.name }));
+  const strip = miniStrook(takes, s => songColour(s ?? 0), 160);
+  const ev = g.event ?? parseNight(k)?.event;
+  return `<span class="rl-strip">${strip}${ev ? `<a class="rl-erna small" href="${afspraakPath(ev, 'erna')}" data-tip="De avond als strook, met de takes en Afronden">${icon('wave')} De avond</a>` : ''}</span>`;
+}
 function sessHtml(k: string, cur: { id: number; night: string }) {
   const g = groups[k];
   if (!g) return '';
@@ -518,8 +569,9 @@ function sessHtml(k: string, cur: { id: number; night: string }) {
   return `<div class="rl-s${open ? ' open' : ''}${isCur(k, cur) ? ' cur' : ''}${g.archived ? ' arch' : ''}" data-key="${esc(k)}" data-ids="${(rowsBy.get(k) ?? []).map(r => r.id).join(',')}" role="none">
     <div class="rl-sh" role="treeitem" tabindex="-1" aria-expanded="${open}" data-key="${esc(k)}">
       <span class="rl-chev">${icon('right')}</span>
-      <span class="rl-st"><span class="rl-stt"><b${k.startsWith('n') ? ' data-tip="Sessie bekijken" class="rl-jump"' : ''}>${esc(sessTitle(g, k))}</b>${sessBadges(g)}</span><span class="small rl-sm">${esc(sessMeta(g, k))}</span>${k.startsWith('n') ? recInfo(g, rowsBy.get(k) ?? []) : ''}${soonHtml(g, k)}</span>
+      <span class="rl-st"><span class="rl-stt">${k === LOOSE ? `<span class="rl-form">${icon('bulb')}</span>` : ''}<b${k.startsWith('n') ? ` data-tip="${(g.event ?? parseNight(k)?.event) ? 'De avond openen' : 'Sessie bekijken'}" class="rl-jump"` : ''}>${esc(sessTitle(g, k))}</b>${sessBadges(g)}</span><span class="small rl-sm">${esc(sessMeta(g, k))}</span>${k.startsWith('n') ? recInfo(g, rowsBy.get(k) ?? []) : ''}${soonHtml(g, k)}</span>
       <span class="rl-sa">${sessActions(g, k)}</span>
+      ${k.startsWith('n') ? nightStrip(k, g) : ''}
     </div>
     <div class="rl-sb"${open ? '' : ' inert'}><div class="rl-sbi" role="group">${open ? bodyHtml(k, cur.id) : ''}</div></div>
   </div>`;
@@ -764,6 +816,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
   });
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
+    if (t.closest('#rlNight')) { makeAppointment(); return }
     const tb = t.closest<HTMLElement>('[data-tab]');
     if (tb) { e.preventDefault(); setTab(tb.dataset.tab as Mode); return }
     if (o.mode === 'liedjes') {
@@ -800,11 +853,15 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
     if (sessionClick(e)) return;
     const card = t.closest<HTMLElement>('.rl-card');
     if (card) { focusItem(card); host.openNight(card.dataset.key!); return }
+    // The evening's page and the thin rows are links: the router opens them.
+    if (t.closest('.rl-erna, .rl-thin')) return;
     const sh = t.closest<HTMLElement>('.rl-sh');
     if (sh) {
       focusItem(sh);
       const key = sh.dataset.key!;
-      if (key.startsWith('n') && t.closest('.rl-stt b')) host.openNight(key);
+      // K27 step 2: an evening with an appointment opens as its date page, on Erna (the strip, the takes, Afronden).
+      const ev = key.startsWith('n') ? groups[key]?.event ?? parseNight(key)?.event : 0;
+      if (key.startsWith('n') && t.closest('.rl-stt b')) { if (ev && full()) nav(afspraakPath(ev, 'erna')); else host.openNight(key) }
       else toggle(key);
       return;
     }
@@ -948,6 +1005,15 @@ export function nightTakesHtml(n: Night, cur: number, hi = 0): string {
 }
 
 export const LIB_CSS = `${RECSONGS_CSS}
+.rl-month{margin:14px 12px 4px;color:var(--mut);text-transform:capitalize;font-weight:600;letter-spacing:.02em}
+.rl-thin{display:flex;gap:10px;align-items:baseline;padding:6px 12px 6px 40px;color:var(--mut);text-decoration:none;border-top:1px dashed var(--line);min-height:32px;overflow-wrap:anywhere}
+.rl-thin b{color:var(--ink);font-weight:500}.rl-thin:hover b{text-decoration:underline}
+.rl-thd{flex:none;min-width:110px;font-size:12px}
+.rl-strip{grid-column:2/-1;display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}.rl-strip:empty{display:none}
+.rl-erna{display:inline-flex;align-items:center;gap:4px;color:var(--ink);text-decoration:none}.rl-erna .ic{width:14px;height:14px}.rl-erna:hover{text-decoration:underline}
+.rl-form{display:inline-flex;margin-right:4px;color:var(--mut)}.rl-form .ic{width:14px;height:14px}
+.rl-mtop{display:flex;justify-content:flex-end;padding:6px 12px 0}
+@media(max-width:700px){.rl-thin{padding-left:12px}.rl-thd{min-width:84px}}
 .rlib{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;border-right:1px solid var(--line);position:relative}
 .rl-top{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:12px 16px 8px}
 .rl-h{margin:0;font-size:20px;display:flex;gap:8px;align-items:baseline;margin-right:auto}.rl-h .small{font-weight:400;color:var(--mut)}

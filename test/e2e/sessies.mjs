@@ -1,5 +1,7 @@
-// Sessies: server-paged history, returning from a row, recording a jam and
-// dismissing one reminder without changing another person's queue.
+// The evenings of the band after K27 step 2: /sessies lands on Opnames → Momenten,
+// evenings without a recording are thin rows that open the date page on Erna (the
+// one Afronden), Avond vastleggen logs a jam, and Vandaag's reminder is dismissed
+// without changing another person's queue.
 import { execFileSync } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base,one,two,db]=process.argv.slice(2);
@@ -38,35 +40,32 @@ try{
   await event(3,'De Fabriek');
   await event(4,'De Haven');
   await event(7,'De Tuin');
+  // K27 step 2: Sessies is gone from the rail; /sessies lands on Opnames → Momenten.
   await a.go('/sessies');
-  const list=".snPast .snLine";
-  const count=n=>a.until(`return vSessies.classList.contains('active') && document.querySelectorAll('${list}').length===${n}&&!snResults.hasAttribute('aria-busy')`);
-  check(await count(20)&&await a.ev(`return document.querySelectorAll('.snNext a').length===2&&document.querySelector('${list}').textContent.includes('Studio Noord')`),'two upcoming sessions and first 20 past sessions');
-  await shots(a,'sessions-list','#vSessies');
-  await a.click('#snMore');
-  check(await a.until("return document.querySelector('.snPager span')?.textContent==='Pagina 2' && !document.querySelector('.snNext')"),'pagination keeps the next two off later pages');
-  await a.click('#snMore');
-  check(await a.until("return document.querySelector('.snPager span')?.textContent==='Pagina 3'"),'third session page');
-  await a.click('#snMore');
-  check(await count(2)&&await a.ev("return snMore.disabled && snResults.textContent.includes('Zaal 60')"),'page four has the last two evenings');
-  await a.click(list);
-  check(await a.until("return location.pathname.includes('/opnames/sessie/n') && location.search.includes('deel=plan')"),'appointment row opens the plan on its session');
+  check(await a.until("return location.pathname.endsWith('/opnames')&&new URLSearchParams(location.search).get('tab')==='momenten'&&vRec.classList.contains('active')"),'/sessies redirects to Opnames → Momenten');
+  check(await a.ev("return !document.querySelector('[data-nav=sessies]')&&!document.getElementById('vSessies')"),'no Sessies tab or page any more');
+  // Every past evening is a moment, also one nobody recorded: a thin row under its month.
+  const thin='#rList .rl-thin';
+  check(await a.until(`return document.querySelectorAll('${thin}').length>=40&&!!document.querySelector('#rList .rl-month')`,10000),'evenings without a recording are thin rows, by month',await a.ev(`return document.querySelectorAll('${thin}').length`));
+  const kade=`[...document.querySelectorAll('${thin}')].find(r=>r.textContent.includes('De Kade'))`;
+  check(await a.until(`const r=${kade};return r&&r.textContent.includes('geen opname')&&r.textContent.includes('2 liedjes gespeeld')&&r.getAttribute('href').endsWith('/afspraak/${played.id}?fase=erna')`),'a thin row says what is there ("geen opname · 2 liedjes gespeeld") and opens the evening');
+  check(await a.ev(`return ![...document.querySelectorAll('${thin}')].some(r=>/Fabriek|Haven|Tuin/.test(r.textContent))`),'the future stays in the Planner');
+  await shots(a,'momenten-thin','#rList');
+  await a.size(1440,900);
+  await a.ev(`${kade}.click()`);
+  check(await a.until(`return location.pathname.endsWith('/afspraak/${played.id}')&&document.querySelector('#vAfspraak [data-fase=erna]')?.getAttribute('aria-selected')==='true'`),'the thin row opens Erna of the date page');
+  check(await a.until("return !!document.querySelector('#vAfspraak [data-b=afronden] #rnCheck:not([hidden])')&&!!document.querySelector('#vAfspraak [data-b=afronden] [data-a=played]')&&!!document.querySelector('#vAfspraak [data-b=afronden] .rnLog #rnPlayed')"),'one Afronden there: the list, then Gespeeld right below it');
+  check(await a.until("return !document.querySelector('#vAfspraak [data-b=afronden] a[href*=\"deel=gespeeld\"]')"),'no hop to a second Afronden');
   await a.ev('history.back()');
-  check(await count(2)&&await a.ev("return vSessies.classList.contains('active') && snMore.disabled"),'back restores the page');
-  // K27: one search, in Opnames; the Sessies page points there instead of a second search with its own filters.
-  check(await a.ev("return !document.getElementById('snForm')&&!document.getElementById('snFilters')&&!!document.querySelector('.snFind a[href=\"/opnames?tab=momenten\"]')"),'no second search here: a pointer to the one in Opnames');
-  // U56 #16: the timeline row shows who said "kan" as faces (named in words) and the songs played as chips.
-  await a.go('/sessies');
-  await count(20);
-  const kade=`[...document.querySelectorAll('.snPast .snLine')].find(r=>r.textContent.includes('Kade'))`;
-  for(let i=0;i<4&&!await a.ev(`return !!${kade}`);i++){await a.click('#snMore');await a.until("return !snResults.hasAttribute('aria-busy')")}
-  check(await a.until(`const r=${kade},f=r?.querySelector('.snFaces');
-    return f&&/Pim/.test(f.getAttribute('aria-label'))&&f.querySelectorAll('.av').length===1&&[...r.querySelectorAll('.snChip')].map(c=>c.textContent).join('|')==='Zomerregen|Zomerregen'&&document.querySelector('.snPast .snMonth')`),
-    'timeline: faces of who said kan, played songs as chips, a month heading');
-  await shots(a,'sessions-filters','#vSessies');
-  await a.go('/sessies');
-  check(await count(20),'return to all sessions');
-  await a.click('#snNew');
+  check(await a.until(`return location.pathname.endsWith('/opnames')&&!!${kade}`),'back returns to Momenten');
+  // An old Afronden link of a session lands on the one Afronden.
+  await a.go(`/opnames/sessie/n${played.day}_avond_${played.id}?deel=gespeeld`);
+  check(await a.until(`return location.pathname.endsWith('/afspraak/${played.id}')&&location.search==='?fase=erna'&&!!document.querySelector('#vAfspraak [data-b=afronden] #rnCheck')`),'an old ?deel=gespeeld link opens the date page on Erna');
+  // A jam the planner did not have: Avond vastleggen in Momenten.
+  await a.go('/opnames?tab=momenten');
+  await a.until("return !!document.getElementById('rlNight')");
+  await a.click('#rlNight');
+  await a.until("return !!document.querySelector('#sessionForm [name=day]')");
   await a.type('#sessionForm [name=day]',date(-2));
   await a.type('#sessionForm [name=part]','avond');
   await a.type('#sessionForm [name=time]','20:30');
@@ -74,12 +73,12 @@ try{
   await a.type('#sessionForm [name=title]','Vrije jam');
   await shots(a,'sessions-jam','#sessionForm');
   await a.click('#sessionForm button[type=submit]');
-  const id=await a.until(`return Number(location.pathname.match(/\\/opnames\\/sessie\\/n${date(-2)}_avond_(\\d+)/)?.[1])`);
-  check(id,'jam opens the new session');
+  const id=await a.until(`return Number(location.pathname.match(/\\/afspraak\\/(\\d+)$/)?.[1])`);
+  check(id,'Avond vastleggen opens the new evening\'s page');
   const ev=await call(a,'GET','/api/planner/events/'+id);
   check(ev.kind==='repetitie'&&ev.place==='Het Pakhuis'&&ev.note==='Vrije jam'&&ev.start==='20:30','one confirmed planner appointment for the jam');
   await a.go('/vandaag');
-  const points=`return !!document.querySelector('#jdWrapUp:not([hidden]) a[href*="_${id}?deel=gespeeld"]')`;
+  const points=`return !!document.querySelector('#jdWrapUp:not([hidden]) a[href*="/afspraak/${id}?fase=erna#afronden"]')`;
   check(await a.until(points),'Afronden shows the latest appointment and links to the missing log');
   await shots(a,'sessions-wrapup','#jdWrapUp');
   await a.click('#jdWrapUp [data-dismiss]');

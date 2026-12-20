@@ -389,6 +389,13 @@ web/src/app/growth.ts           recordings judge nightpage reach
 web/src/app/recsongs.ts         recordings judge nightpage reach
 web/src/app/knip.ts             recordings
 internal/server/recut.go        recordings
+# K27 step 2: Momenten, the avondstrook on Erna, one Afronden, Sessies gone.
+web/src/app/strook.ts           nightpage afspraak sessies reach
+web/src/app/strook.test.ts      NONE
+internal/server/strook.go       nightpage reach
+internal/server/strook_test.go  NONE
+internal/store/strook.go        nightpage reach
+web/src/app/reclib.ts           sessies sessionpage recordings reach
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
 web/src/app/nowplaying.ts       player playerfull recordings songrecs played partijen
 # Derived private audio, also exercised without a parts worker by jobs.

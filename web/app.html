@@ -1633,7 +1633,7 @@ dialog.pdfsplit:not([open]){display:none}
   .lres{width:calc(var(--safe-w,100vw) - 30px);max-height:40dvh}
   .lres button{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;white-space:normal;overflow-wrap:anywhere;min-height:42px;padding-block:6px}
   nav.rail a,#railMore{font-size:clamp(10px,2.95vw,12px);padding:5px 0;min-height:50px}
-  nav.rail a:is([data-nav=sessies],[data-nav=oefenen],[data-nav=overleg],[data-nav=scene],[data-nav=band],[data-nav=ik]){display:none}
+  nav.rail a:is([data-nav=oefenen],[data-nav=overleg],[data-nav=scene],[data-nav=band],[data-nav=ik]){display:none}
   nav.rail a[data-nav=ik]{margin-top:0}nav.rail a[data-nav=ik]::before{display:none}
   #railMore{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:1;background:none;color:var(--mut);border:0;font-weight:600;position:relative}
   #railMore svg{width:24px;height:24px}
@@ -1659,10 +1659,10 @@ body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[dat
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
 /* The bottom bar on a phone (U85, UX §3), arranged around the band's loop.
    lid and invaller: Vandaag, Liedjes, Oefenen, Agenda (Planner and Setlijsten), Overleg, then Meer
-   (Opnames, Sessies, Scene, Band). aanhang: Vandaag, Agenda, Opnames, Overleg, Scene, without Meer.
+   (Opnames, Scene, Band). aanhang: Vandaag, Agenda, Opnames, Overleg, Scene, without Meer.
    Ik is the avatar; Grepen is reached from the song and Oefenen. The desktop rail keeps every tab. */
 @media(max-width:700px){
-  body:is([data-tier=lid],[data-tier=invaller],[data-tier=aanhang]) nav.rail a:is([data-nav=setlijsten],[data-nav=planner],[data-nav=oefenen],[data-nav=sessies],[data-nav=opnames],[data-nav=overleg],[data-nav=scene],[data-nav=bemiddeling],[data-nav=band],[data-nav=ik]){display:none}
+  body:is([data-tier=lid],[data-tier=invaller],[data-tier=aanhang]) nav.rail a:is([data-nav=setlijsten],[data-nav=planner],[data-nav=oefenen],[data-nav=opnames],[data-nav=overleg],[data-nav=scene],[data-nav=bemiddeling],[data-nav=band],[data-nav=ik]){display:none}
   body:is([data-tier=lid],[data-tier=invaller]) nav.rail a:is([data-nav=oefenen],[data-nav=agenda],[data-nav=overleg]){display:flex}
   body:is([data-tier=lid],[data-tier=invaller]) nav.rail [data-nav=overleg]{order:1}body:is([data-tier=lid],[data-tier=invaller]) #railMore{order:2}
   body[data-tier=aanhang] nav.rail a:is([data-nav=agenda],[data-nav=opnames],[data-nav=overleg],[data-nav=scene]){display:flex}
@@ -1876,7 +1876,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 .jdrow:hover,.jdrow:focus-visible{color:var(--accent-text)}
 @media(max-width:820px){.jdwrap{padding:14px;gap:12px}}
 /* Vandaag, the start page (UX §4ad): in every signed-in rail but the waiting one; on phones the first bottom tab. */
-body:not([data-tier=lid],[data-tier=invaller]) nav.rail [data-nav=sessies],body[data-tier=wacht] nav.rail [data-nav=vandaag],body:not([data-tier]) nav.rail [data-nav=vandaag],body[data-tier=""] nav.rail :is([data-nav=vandaag],[data-nav=sessies]){display:none}
+body[data-tier=wacht] nav.rail [data-nav=vandaag],body:not([data-tier]) nav.rail [data-nav=vandaag],body[data-tier=""] nav.rail [data-nav=vandaag]{display:none}
 @media(min-width:701px){
  nav.rail a:is([data-nav=planner],[data-nav=overleg],[data-nav=band]){border-top:1px solid var(--line);border-radius:3px 3px 12px 12px}
 }
@@ -1964,7 +1964,6 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <a href="/setlijsten" data-nav="setlijsten" data-i18n="rail.setlijsten"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Setlijsten</a>
   <a href="/oefenen" data-nav="oefenen" data-i18n="rail.oefenen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Oefenen<span id="learnBadge" hidden></span></a>
   <a href="/planner" data-nav="planner" data-i18n="rail.planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Planner<span id="planBadge" hidden></span></a>
-  <a href="/sessies" data-nav="sessies" data-i18n="rail.sessies"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M10 13l4 2.5-4 2.5z"/></svg>Sessies</a>
   <a href="/opnames" data-nav="opnames" data-i18n="rail.opnames"><svg viewBox="0 0 24 24"><path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/></svg>Opnames<span id="recBadge" hidden></span></a>
   <a href="/overleg" data-nav="overleg" data-i18n="rail.overleg"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>Overleg</a>
   <a href="/scene" data-nav="scene" data-tip="Scene: agenda, prikbord, muzikanten en bands op deze server" data-i18n="rail.scene" data-i18n-tip="rail.sceneTip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></svg>Scene</a>
@@ -2101,7 +2100,6 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   </div>
 
   <div class="view" id="vPrac"></div>
-  <section class="view" id="vSessies"></section>
   <div class="view" id="vRec"></div>
   <div class="view" id="vTalk"></div>
   <div class="view" id="vScene"></div>
