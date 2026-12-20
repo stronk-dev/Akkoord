@@ -85,7 +85,7 @@ try {
   const nextWeek = (() => { const d = new Date(day(3) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10) })();
   check(await A.ev(`return document.getElementById('rPlanNext').getAttribute('href')`) === `/planner/${nextWeek.slice(0, 7)}?dag=${nextWeek}&plannen=avond`, 'carry: plan link with the day a week on');
   await A.click('#rPlanNext');
-  check(await A.until(`return location.pathname.startsWith('/planner')&&!!document.querySelector('#inspB .plpart[data-part="avond"] form')`), 'carry: the planner opens that day with the form on the evening');
+  check(await A.until(`return location.pathname.includes('/planner/')&&!!document.querySelector('#inspB .plpart[data-part="avond"] form')`), 'carry: the planner opens that day with the form on the evening', await A.ev(`return location.pathname+location.search+' | '+(document.getElementById('inspT')?.textContent||'no day')+' | plan buttons '+document.querySelectorAll('#inspB [data-a=plan]').length`));
 
   // After the rehearsal: carry the open topic to the next confirmed one.
   const ev2 = (await call(A, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'repetitie' })).j;
