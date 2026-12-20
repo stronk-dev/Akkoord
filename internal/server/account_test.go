@@ -98,7 +98,11 @@ func TestRecoveryRaceAndRemoval(t *testing.T) {
 	if err := st.RemoveMember(ctx, ws, meID(b)); err != nil {
 		t.Fatal(err)
 	}
-	want(t, a.do("POST", "/api/recover", p, nil), 404)
+	// Removed from their only band, the account itself still comes back
+	// (an empty home: its Muzikantkaart, own recordings), never the band.
+	bas := newClient(t, ts.URL)
+	want(t, bas.do("POST", "/api/recover", p, nil), 200)
+	want(t, bas.do("GET", "/api/b/"+slugOf(t, st, ws)+"/songs", nil, nil), 403)
 	var count int
 	if err := st.DB.QueryRow("SELECT count(*) FROM sessions WHERE account_id=(SELECT account_id FROM members WHERE id=?)", id).Scan(&count); err != nil || count != 1 {
 		t.Fatal("expected one session")

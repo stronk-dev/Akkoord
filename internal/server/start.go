@@ -568,16 +568,28 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 	me := member(r)
 	todo := func(t startTodo) { out.Todo = append(out.Todo, t) }
 	var account struct {
-		Recovery bool              `json:"recovery"`
-		Password int64             `json:"password"`
-		Passkeys []json.RawMessage `json:"passkeys"`
+		Recovery  bool              `json:"recovery"`
+		Passkeys  []json.RawMessage `json:"passkeys"`
+		SecondWay store.SecondWay   `json:"second_way"`
 	}
 	if s.sub(r, acct, "/api/account", &account) == http.StatusOK {
 		if !account.Recovery {
 			todo(startTodo{Kind: "recovery", Icon: "key", Title: "Bewaar je herstelcode", Hint: "Zonder herstelcode kom je er op een nieuw apparaat niet meer in.", Href: "/ik/instellingen#personal"})
 		}
-		if account.Password == 0 && len(account.Passkeys) == 0 {
-			todo(startTodo{Kind: "signin", Icon: "lock", Title: "Inloggen zonder dit apparaat", Hint: "Een passkey of wachtwoord, voor als je telefoon kwijt is.", Href: "/ik/instellingen#signinH"})
+		// Only what still works when this device is gone counts (store.SecondWay):
+		// a passkey on this phone alone goes with the phone.
+		if !account.SecondWay.OK {
+			t := startTodo{Kind: "signin", Icon: "lock", Title: "Inloggen zonder dit apparaat", Hint: "Een passkey die meegaat naar je nieuwe telefoon, een wachtwoord of je e-mailadres, voor als je telefoon kwijt is.", Href: "/ik/account?tweede=1"}
+			if len(account.Passkeys) > 0 {
+				t.Hint = "Je passkey staat alleen op dit apparaat. Kies er een die meegaat naar je nieuwe telefoon, een wachtwoord of je e-mailadres."
+			}
+			// The evening before the first gig (and on the day): the moment it matters.
+			if band, ok := s.st.FirstGig(r.Context(), me.Account, now.AddDate(0, 0, 1).Format("2006-01-02")); ok && now.Hour() >= 17 {
+				t.Kind, t.Title = "signin_gig", "Morgen speel je met "+band+". Kom je er nog in als je telefoon kwijt is?"
+			} else if band, ok := s.st.FirstGig(r.Context(), me.Account, now.Format("2006-01-02")); ok {
+				t.Kind, t.Title = "signin_gig", "Vandaag speel je met "+band+". Kom je er nog in als je telefoon kwijt is?"
+			}
+			todo(t)
 		}
 	}
 	var mail struct {

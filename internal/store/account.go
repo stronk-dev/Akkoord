@@ -24,6 +24,10 @@ type Account struct {
 	Fresh    int64     `json:"fresh,omitempty"` // this session may change credentials until (unix s)
 	// First: no password and no passkey yet: the first may be added without re-auth.
 	First bool `json:"first,omitempty"`
+	// SecondWay: how the person gets in when this device is lost (the server fills it).
+	SecondWay SecondWay `json:"second_way"`
+	// Recovering: an admin return code for this account is open: no new credential meanwhile.
+	Recovering bool `json:"recovering,omitempty"`
 }
 
 // Account lists the devices of account acct (token marks this one) and
@@ -119,8 +123,10 @@ func (s *Store) Recover(ctx context.Context, phrase string) (string, int64, erro
 	}
 	defer tx.Rollback()
 	var id int64
-	err = tx.QueryRowContext(ctx, `UPDATE accounts SET recovery_hash=NULL WHERE recovery_hash=?
- AND EXISTS(SELECT 1 FROM members WHERE account_id = accounts.id AND removed_at IS NULL) RETURNING id`, recoveryHash(phrase)).Scan(&id)
+	// Also an account in no band that was ever let in (its Muzikantkaart,
+	// own recordings: HasHome): the account itself comes back.
+	err = tx.QueryRowContext(ctx, `UPDATE accounts SET recovery_hash=NULL WHERE recovery_hash=? AND deleted_at IS NULL
+ AND (let_in_at IS NOT NULL OR EXISTS(SELECT 1 FROM members WHERE account_id = accounts.id AND removed_at IS NULL)) RETURNING id`, recoveryHash(phrase)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, ErrNotFound
 	}
@@ -129,16 +135,13 @@ func (s *Store) Recover(ctx context.Context, phrase string) (string, int64, erro
 	}
 	// The phrase is the root credential: whatever a thief added with a stolen
 	// device (passkeys, a password) goes with the old sessions (DESIGN §6.3).
-	for _, q := range []string{"DELETE FROM sessions WHERE account_id=?",
-		"DELETE FROM passkeys WHERE account_id=?",
-		"UPDATE accounts SET username=NULL, username_key=NULL, password_hash=NULL, password_at=NULL WHERE id=?",
-		"DELETE FROM invites WHERE member_id IN (SELECT id FROM members WHERE account_id=?)",
-		"DELETE FROM join_requests WHERE approved_by IN (SELECT id FROM members WHERE account_id=?)"} {
-		if _, err = tx.ExecContext(ctx, q, id); err != nil {
-			return "", 0, err
-		}
+	// Push devices and Spotify tokens go too (wipeTx).
+	if err = wipeTx(ctx, tx, id); err != nil {
+		return "", 0, err
 	}
-	token, err := newSession(ctx, tx, id, 0, true)
+	var ws int64
+	tx.QueryRowContext(ctx, `SELECT coalesce((SELECT workspace_id FROM members WHERE account_id = ? AND removed_at IS NULL ORDER BY id LIMIT 1), 0)`, id).Scan(&ws)
+	token, err := newSession(ctx, tx, id, ws, true)
 	if err != nil {
 		return "", 0, err
 	}

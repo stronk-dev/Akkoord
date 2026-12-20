@@ -902,7 +902,8 @@ async function drawAdmins(body: HTMLElement) {
       ${idle && a.last_lid?.length ? `<p class="small" data-last-lid>Laatste lid van ${esc(a.last_lid.join(', '))}: verwijderen zet die band op alleen-lezen.</p>` : ''}
       ${trustLine(a)}
       <label class="check small admmed" data-tip="Bemiddelaar: ziet aanvragen van organisatoren via /avond, vraagt boekbare bands en stelt de afspraken van de avond op. Los van beheerder."><input type="checkbox" data-mediator="${a.id}"${a.mediator ? ' checked' : ''}> Bemiddelaar</label>
-      <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}${idle && a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-idle="${a.id}">Verwijderen…</button>` : ''}${a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-kin="${a.id}" data-tip="Als iemand is overleden en nabestaanden erom vragen">Verwijderen voor nabestaanden…</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;
+      <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}${idle && a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-idle="${a.id}">Verwijderen…</button>` : ''}${a.id !== ov!.me && !a.deleted ? `<button class="sm" data-recover="${a.id}" data-tip="Laatste redmiddel als iemand er op geen enkele manier meer in komt">Terugzetcode…</button><button class="sm danger" data-kin="${a.id}" data-tip="Als iemand is overleden en nabestaanden erom vragen">Verwijderen voor nabestaanden…</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;
+  void drawRecoveries(body);
   ui.bind(body);
   // The Bemiddelaar role: a plain switch, separate from admin (mediation.go).
   body.querySelectorAll<HTMLInputElement>('[data-mediator]').forEach(c => c.onchange = async () => {
@@ -928,6 +929,13 @@ async function drawAdmins(body: HTMLElement) {
       if (saved(await adm('POST', `/api/admin/accounts/${a.id}/delete-inactive`, { confirm: v }), 'Account verwijderd. Het staat in het logboek.')) drawAdmins(body);
       return;
     }
+    const rc = (e.target as HTMLElement).closest<HTMLElement>('[data-recover]');
+    if (rc) { const a = r.j.items.find(x => x.id === +rc.dataset.recover!); if (a) recoverDialog(a, () => drawRecoveries(body)); return }
+    const rs = (e.target as HTMLElement).closest<HTMLElement>('[data-rcvstop]');
+    if (rs) {
+      arm(rs, 'Echt stoppen?', async () => { if (saved(await adm('POST', `/api/admin/recoveries/${rs.dataset.rcvstop}/stop`), 'Gestopt. Het staat in het logboek.')) drawRecoveries(body) });
+      return;
+    }
     const kin = (e.target as HTMLElement).closest<HTMLElement>('[data-kin]');
     if (kin) { const a = r.j.items.find(x => x.id === +kin.dataset.kin!); if (a) kinDialog(a, () => drawAdmins(body)); return }
     const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-lift],[data-unfreeze]');
@@ -946,6 +954,54 @@ async function drawAdmins(body: HTMLElement) {
       }
     });
   };
+}
+
+// ---------- getting an account back: the admin's return code (DESIGN §6.3) ----------
+
+interface Rcv { id: number; state: string; account: number; account_name: string; made_by: string; note: string; created: number; code_until?: number; redeemed?: number; due?: number; ended?: number; ended_by?: string; ended_how?: string; can_stop?: boolean; code?: string }
+const RCV_STATE: Record<string, string> = { code: 'code nog niet gebruikt', waiting: 'gebruikt: 72 uur wachten', done: 'teruggezet', cancelled: 'gestopt', expired: 'verlopen' };
+const rcvWhen = (s?: number) => s ? new Date(s * 1000).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+
+/** Beheer → Accounts: open return codes first, then the last that ended. */
+async function drawRecoveries(body: HTMLElement) {
+  let box = body.querySelector<HTMLElement>('#admRecoveries');
+  if (!box) { box = document.createElement('div'); box.id = 'admRecoveries'; body.querySelector('#admAccts')?.before(box) }
+  const r = await adm<Rcv[]>('GET', '/api/admin/recoveries');
+  if (!r.ok || !box.isConnected) return;
+  box.hidden = !r.j.length;
+  box.innerHTML = r.j.length ? `<div class="admcard"><h3>Terugzetcodes</h3><p class="small">Voor wie er op geen enkele manier meer in komt (geen apparaat, passkey, wachtwoord, e-mail of herstelcode). Na het gebruik van de code wacht het 72 uur; alle apparaten en het bevestigde e-mailadres van het account krijgen een melding, en alleen een passkey, wachtwoord of herstelcode van dat account kan het stoppen. Jij ziet nooit wat er in de bands staat.</p>
+    ${r.j.map(x => `<div class="admrow" data-rcv="${x.id}" data-state="${x.state}"><span class="small"><b>${esc(x.account_name)}</b> · ${esc(RCV_STATE[x.state] ?? x.state)}${x.state === 'waiting' && x.due ? ' tot ' + rcvWhen(x.due) : x.state === 'code' && x.code_until ? ' (geldig tot ' + rcvWhen(x.code_until) + ')' : x.ended ? ' op ' + rcvWhen(x.ended) + (x.ended_by ? ' door ' + esc(x.ended_by) : '') : ''} · gemaakt door ${esc(x.made_by)} op ${rcvWhen(x.created)} · ${esc(x.note)}</span>
+      ${x.can_stop ? `<button class="sm" data-rcvstop="${x.id}">Stoppen</button>` : ''}</div>`).join('')}</div>` : '';
+}
+
+/** Terugzetcode…: the note for the audit log, then the code, shown once. */
+function recoverDialog(a: Acct, done: () => void) {
+  const d = document.createElement('dialog');
+  d.className = 'dlg'; d.id = 'admRecoverDlg'; d.setAttribute('aria-labelledby', 'admRecoverH');
+  d.innerHTML = `<form method="dialog"><h2 id="admRecoverH">${icon('key')}<span>Terugzetcode voor ${esc(a.name)}</span></h2>
+    <p class="small">Alleen als ${esc(a.name)} er op geen enkele manier meer in komt en het je zelf vraagt. Lukt het met een passkey, het e-mailadres of de herstelcode, dan is dat beter. ${esc(a.name)} typt de code (24 uur geldig) op een nieuw apparaat in het vak Inloggen. Daarna wacht het 72 uur; alle apparaten en het bevestigde e-mailadres van dit account krijgen een melding, en alleen een passkey, wachtwoord of herstelcode van dit account kan het stoppen. Na de wachttijd zijn de oude apparaten uitgelogd en de oude inloggegevens gewist.</p>
+    <label class="dlgf"><span>Hoe heb je gecontroleerd dat het ${esc(a.name)} is? (komt in het logboek; geen contactgegevens)</span><textarea id="admRecoverNote" rows="3" maxlength="300" required></textarea></label>
+    <div id="admRecoverOut" role="status"></div>
+    <div class="dlga"><button type="button" value="">Sluiten</button><button class="pri" id="admRecoverGo" disabled>Code maken</button></div></form>`;
+  document.body.append(d);
+  const f = d.querySelector('form')!, note = d.querySelector<HTMLTextAreaElement>('#admRecoverNote')!, go = d.querySelector<HTMLButtonElement>('#admRecoverGo')!;
+  note.oninput = () => { go.disabled = !note.value.trim() };
+  const end = () => { if (d.open) d.close(); d.remove(); done() };
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  d.onclose = () => d.remove();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (go.disabled) return;
+    go.disabled = true;
+    const r = await adm<Rcv>('POST', `/api/admin/accounts/${a.id}/recover`, { note: note.value.trim() });
+    if (!r.ok) { toast(r.status === 409 ? 'Voor dit account loopt al een terugzetcode.' : 'Code maken lukte niet.', 6000, 'shake'); go.disabled = false; return }
+    note.disabled = true; go.hidden = true;
+    d.querySelector('#admRecoverOut')!.innerHTML = `<p class="small">Geef deze code zelf aan ${esc(a.name)} (niet via een kanaal waar een ander meeleest). Je ziet hem maar één keer. Geldig tot ${rcvWhen(r.j.code_until)}.</p>
+      <strong class="plate" id="admRecoverCode">${esc(r.j.code ?? '')}</strong> <button type="button" class="sm" id="admRecoverCopy">Kopiëren</button>`;
+    d.querySelector<HTMLButtonElement>('#admRecoverCopy')!.onclick = async () => toast(await copy(r.j.code ?? '') ? 'Code gekopieerd.' : 'Kopieer de code hierboven.');
+  };
+  d.showModal();
+  note.focus();
 }
 
 /** Delete an account at the request of next of kin (DESIGN §10.2d): the
