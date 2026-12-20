@@ -246,7 +246,8 @@ try {
   check(await A.until(`return dkSec.getAttribute('aria-pressed')==='true'`), 'YouTube: one tap on the name repeats that section');
   await A.click('#pages [data-seq="2"] .ak-sh');
   check(await A.until(`return dkSec.getAttribute('aria-pressed')==='false'`), 'YouTube: a second tap on the name plays on');
-  await A.click('#dkPlay');
+  // J40a: the first tap on a name while paused also started playback (no separate play first).
+  check(await A.until(`return window.__yt.players[0].s===1&&document.getElementById('dkPlay').dataset.on==='true'`), 'YouTube: a tap on the name while paused starts playing');
   await A.ev(`window.__yt.players[0].t=9.8`);
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'the player\'s clock drives section follow');
 
