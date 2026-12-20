@@ -45,7 +45,7 @@ export interface Msg {
   event?: number; event_day?: string; created_at: number; edited_at?: number; updated_at: number;
   /** Hidden by a moderator (moderated: by beheer after a report, a stub for everyone; else a plein's moderator); or written by a member you blocked (trust layer). */
   hidden?: boolean; moderated?: boolean; blocked?: boolean;
-  as_band?: boolean; hidden_reason?: string; // pleinen: posted as the band; why a moderator hid it (the author sees it)
+  as_band?: boolean; hidden_reason?: string; new_here?: boolean; // pleinen: posted as the band; why a moderator hid it (the author sees it)
   pic?: string; // pleinen: the author's picture (or the band logo), a message-scoped URL
   /** A Mededeling for the band: everyone who reads the channel was told (store/announce.go). */
   announce?: boolean;
@@ -138,6 +138,7 @@ class View implements ConvView {
   ac: Ac | null = null;
   scroller: HTMLElement | null = null;
   readonly who = owner();
+  get lockedTopic() { return !!(this.info?.plein && this.info.kind === 'topic' && this.info.archived_at) }
   get draftKey() { return `akkoord.draft.${this.who}.${this.id}` }
   private needsSeen = false;
   private sendingSeen = false;
@@ -292,14 +293,14 @@ class View implements ConvView {
 
   msgHtml(m: Msg, cont: boolean): string {
     const me = this.meId(), mine = this.isMine(m) && !m.deleted;
-    const react = app.me?.tier !== 'geen' || !!app.me.home; // in no band: reacting as the person, for anyone ever let in (U35)
+    const react = !this.lockedTopic && (app.me?.tier !== 'geen' || !!app.me.home); // in no band: reacting as the person, for anyone ever let in (U35)
     const name = m.author_name || 'Oud lid', full = new Date(m.created_at).toLocaleString('nl-NL', { dateStyle: 'full', timeStyle: 'short' });
     const time = new Date(m.created_at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     const edited = m.edited_at ? ` <span class="cvedited" data-tip="Bewerkt ${esc(new Date(m.edited_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }))}">(bewerkt)</span>` : '';
     const who = m.as_band ? { id: -1 - (m.band_id ?? 0), name } : { id: m.author, name };
     if (m.announce) cont = false;
     const gutter = cont ? `<time class="cvgt" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>` : this.o.scopedPics ? picAvatar(m.pic ? bp(m.pic) : '', who, 34, m.as_band ? 'band' : '') : avatar(who, 34);
-    const head = cont ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.as_band ? '<span class="cvband">als band</span>' : m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}${m.announce && !m.deleted ? `<span class="cvann">${icon('megaphone')} Mededeling</span>` : ''}
+    const head = cont ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.as_band ? '<span class="cvband">als band</span>' : m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}${m.new_here && !m.deleted ? '<span class="cvband">Nieuw hier</span>' : ''}${m.announce && !m.deleted ? `<span class="cvann">${icon('megaphone')} Mededeling</span>` : ''}
       ${m.at != null ? `<span class="rtime">${clock(m.at)}</span>` : ''}<time class="small" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>${edited}</div>`;
     const cls = `cvm${cont ? ' cont' : ''}${mine ? ' mine' : ''}${this.mentionsMe(m) ? ' at' : ''}${m.announce && !m.deleted ? ' ann' : ''}`;
     const aria = `${esc(name)}, ${esc(full)}`;
@@ -318,8 +319,8 @@ class View implements ConvView {
     const bar = `<div class="cvbar" role="toolbar" aria-label="Acties voor dit bericht">
       ${react ? `${QUICK.slice(0, 3).map(e => `<button type="button" class="cvtb e" data-react="${e}" aria-label="Reageer met ${e}">${e}</button>`).join('')}
       <button type="button" class="cvtb" data-a="reactpick" aria-label="Reactie toevoegen" data-tip="Reactie toevoegen">${icon('smile')}</button>` : ''}
-      <button type="button" class="cvtb" data-a="reply" aria-label="Antwoorden" data-tip="Antwoorden (met citaat)">${icon('reply')}</button>
-      ${mine ? `<button type="button" class="cvtb" data-a="cedit" aria-label="Bewerken" data-tip="Bewerken">${icon('pencil')}</button>` : ''}
+      ${this.lockedTopic ? '' : `<button type="button" class="cvtb" data-a="reply" aria-label="Antwoorden" data-tip="Antwoorden (met citaat)">${icon('reply')}</button>`}
+      ${mine && !this.lockedTopic ? `<button type="button" class="cvtb" data-a="cedit" aria-label="Bewerken" data-tip="Bewerken">${icon('pencil')}</button>` : ''}
       <button type="button" class="cvtb" data-a="more" aria-label="Meer" data-tip="Meer: kopiëren, link, verwijderen">${icon('dots')}</button></div>`;
     const extra = this.o.extra?.(m) ?? '';
     const hid = m.hidden ? `<p class="small cvhid" role="note">${icon('eye')} <i>Verborgen door een moderator${m.hidden_reason ? `: ${esc(m.hidden_reason)}` : ''}</i>${m.body ? ' <span>(alleen jij ziet dit nog)</span>' : ''}</p>` : '';
@@ -582,6 +583,7 @@ class View implements ConvView {
   }
 
   edit(m: Msg) {
+    if (this.lockedTopic) return;
     this.editing = m.id; this.redraw(true);
     const ta = this.el.querySelector<HTMLTextAreaElement>('.cvedit textarea');
     if (!ta) return;
@@ -595,6 +597,7 @@ class View implements ConvView {
   }
 
   reply(m: Msg) {
+    if (this.lockedTopic) return;
     this.replyTo = m;
     this.drawCtx();
     this.ta()?.focus();
@@ -609,6 +612,7 @@ class View implements ConvView {
   }
 
   async react(m: Msg, key: string, recent = false) {
+    if (this.lockedTopic) return;
     if (recent) useEmoji(key);
     const on = !(m.reactions ?? []).some(r => reactKey(r.key) === key && r.mine);
     const r = await api<Msg>('POST', `/api/messages/${m.id}/reactions`, { key, on });
@@ -624,7 +628,7 @@ class View implements ConvView {
     toast(answer === 'kan' ? 'Je kunt: doorgegeven.' : answer === 'niet' ? 'Je kunt niet: doorgegeven.' : 'Misschien: doorgegeven.', 3000, 'nod');
   }
 
-  askDelete(m: Msg) { this.confirmDel = m.id; this.redraw(true); this.el.querySelector<HTMLElement>('.cvconfirm .danger')?.focus() }
+  askDelete(m: Msg) { if (this.lockedTopic) return; this.confirmDel = m.id; this.redraw(true); this.el.querySelector<HTMLElement>('.cvconfirm .danger')?.focus() }
 
   async del(m: Msg) {
     const r = await api('DELETE', `/api/messages/${m.id}`);
@@ -703,12 +707,12 @@ class View implements ConvView {
 function items(v: View, m: Msg): CtxItem[] {
   const mine = v.isMine(m);
   const link = `${location.origin}${v.info?.recording ? `/opnames/${v.info.recording}` : `/overleg/${m.conv}`}#m${m.id}`;
-  const react = app.me?.tier !== 'geen' || !!app.me.home; // in no band without a home: read and write, no reactions
+  const react = !v.lockedTopic && (app.me?.tier !== 'geen' || !!app.me.home); // in no band without a home: read and write, no reactions
   const out: CtxItem[] = [
     ...(react ? [{ label: 'Reageren', icon: 'smile', hint: QUICK.join(' '), run: () => { const li = v.el.querySelector<HTMLElement>(`li[data-c="${m.id}"]`); emojiPicker(li?.querySelector('.cvbar [data-a=reactpick]') ?? li ?? v.el, em => v.react(m, em, true), 'Reageren met een emoji') } } as CtxItem,
       ...QUICK.map((e): CtxItem => ({ label: `${e}  ${nameOf(e)}`, on: !!m.reactions?.some(r => reactKey(r.key) === e && r.mine), run: () => { v.react(m, e) } })),
       '-' as CtxItem] : []),
-    { label: 'Antwoorden', icon: 'reply', run: () => v.reply(m) },
+    ...(!v.lockedTopic ? [{ label: 'Antwoorden', icon: 'reply', run: () => v.reply(m) } as CtxItem] : []),
     { label: 'Tekst kopiëren', icon: 'copy', run: () => { copy(m.body).then(ok => toast(ok ? 'Gekopieerd.' : 'Kopiëren lukte niet.', 2000)) } },
     { label: 'Link naar bericht kopiëren', icon: 'link', run: () => { copy(link).then(ok => toast(ok ? 'Link gekopieerd.' : 'Kopiëren lukte niet.', 2000)) } },
   ];
@@ -718,8 +722,8 @@ function items(v: View, m: Msg): CtxItem[] {
     else if (m.card.kind === 'song' || m.card.kind === 'setlist') out.push({ label: `${KIND_LABEL[m.card.kind]} bekijken`, icon: 'eye', run: () => viewCard(m.card!) });
     if (m.card.kind === 'recording') out.push({ label: 'Afspelen', icon: 'play', run: () => playCard(m.card!) });
   }
-  if (mine) out.push('-', { label: 'Bewerken', icon: 'pencil', run: () => v.edit(m) }, { label: 'Verwijderen…', icon: 'x', danger: true, run: () => v.askDelete(m) });
-  else if (m.author || m.as_band) {
+  if (mine && !v.lockedTopic) out.push('-', { label: 'Bewerken', icon: 'pencil', run: () => v.edit(m) }, { label: 'Verwijderen…', icon: 'x', danger: true, run: () => v.askDelete(m) });
+  else if (!mine && (m.author || m.as_band)) {
     // Melden with the messages just before it to pick from; Blokkeren in places other bands share.
     const list = v.messages(), at = list.findIndex(x => x.id === m.id);
     const earlier = list.slice(Math.max(0, at - 10), Math.max(0, at)).filter(x => !x.deleted && !x.hidden && !x.blocked)

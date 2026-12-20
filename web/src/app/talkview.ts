@@ -324,7 +324,7 @@ async function showConv(main: HTMLElement, id: number) {
     if (!r.ok) { if (isGone(r.status)) showGone('conv'); else main.innerHTML = '<p>Laden lukte niet. Controleer je verbinding.</p>'; return }
     if (r.j.conv.recording) { history.replaceState(null, '', `/opnames/${r.j.conv.recording}${location.hash}`); dispatchEvent(new PopStateEvent('popstate')); return }
     // A plein lives in the Scene (Pleinen tab): an old link to its conversation opens it there.
-    if (r.j.conv.plein) { history.replaceState(null, '', `/scene/plein/${r.j.conv.plein}${location.hash}`); dispatchEvent(new PopStateEvent('popstate')); return }
+    if (r.j.conv.plein) { history.replaceState(null, '', `/scene/${r.j.conv.kind === 'topic' ? 'onderwerp/' + id : 'plein/' + r.j.conv.plein}${location.hash}`); dispatchEvent(new PopStateEvent('popstate')); return }
     if (r.j.conv.scope !== 'space' && r.j.conv.scope !== 'direct') {
       if (route.kind !== 'conv' || route.id !== id || !main.isConnected) return;
       history.replaceState(null, '', '/overleg/onderwerpen?onderwerp=' + id + location.hash);

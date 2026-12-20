@@ -812,3 +812,32 @@ func TestTakeFileOwnerUpgrade(t *testing.T) {
 		t.Fatal("accepted a receipt without an owner")
 	}
 }
+
+func TestPleinArchiveMigration(t *testing.T) {
+	ctx := context.Background()
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "forum.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err = MigrateTo(ctx, conn, 144); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = conn.Exec(`
+ INSERT INTO spaces(id,name,created_at) VALUES(81,'Bas',1),(82,'Utrecht',1);
+ INSERT INTO pleinen(id,space_id,title,kind,created_at) VALUES (41,81,'Bas','instrument',1),(42,82,'Utrecht','regio',1);
+ INSERT INTO conversations(id,scope,space_id,kind,title,created_at,last_at) VALUES (51,'space',81,'channel','Bas',1,1),(52,'space',82,'channel','Utrecht',1,1);
+ INSERT INTO messages(id,conversation_id,body,created_at,updated_at) VALUES(71,51,'Snaren',1,1),(72,52,'Ruimte',1,1);`); err != nil {
+		t.Fatal(err)
+	}
+	if err = MigrateTo(ctx, conn, 145); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	if err = conn.QueryRow(`SELECT EXISTS(SELECT 1 FROM conversations c JOIN messages m ON m.conversation_id=c.id
+   WHERE c.id=51 AND m.id=71 AND c.plein_id=41 AND c.kind='topic' AND c.title='Archief' AND c.archived_at IS NOT NULL AND m.body='Snaren')
+   AND EXISTS(SELECT 1 FROM conversations WHERE id=52 AND kind='channel' AND archived_at IS NULL)
+   AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check)`).Scan(&ok); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+}

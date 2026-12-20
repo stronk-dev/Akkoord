@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -400,7 +401,10 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 				n.ConvTitle, n.Page = "het kanaal", PostPage(c.ws, c.ID)
 			}
 			if c.Plein != 0 {
-				n.Page = PleinPage(c.Plein) // a plein lives in the Scene, not in Overleg
+				n.Page = PleinPage(c.Plein)
+				if c.Kind == KindTopic {
+					n.Page = "/scene/onderwerp/" + strconv.FormatInt(c.ID, 10)
+				}
 			}
 		}
 		if n.Space != 0 {

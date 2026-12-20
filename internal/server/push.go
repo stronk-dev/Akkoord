@@ -102,7 +102,7 @@ func alertOf(n store.BandNotice) *Alert {
 	if strings.HasPrefix(n.Page, "/scene/bands/") && strings.Contains(n.Page, "/bericht/") {
 		conv = n.Page // a reply on the band's channel (posts.go)
 	}
-	if strings.HasPrefix(n.Page, "/scene/plein/") {
+	if strings.HasPrefix(n.Page, "/scene/plein/") || strings.HasPrefix(n.Page, "/scene/onderwerp/") {
 		conv = n.Page // a mention or reply in a plein (the Scene's Pleinen)
 		if n.Message > 0 {
 			conv += "#m" + strconv.FormatInt(n.Message, 10)
