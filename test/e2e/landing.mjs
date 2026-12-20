@@ -131,7 +131,7 @@ try {
   check(urls.length > 0 && foreign.length === 0, 'landing: no external requests (network log)', foreign);
   const apis = [...new Set(urls.filter(u => origin(u) === origin(BASE)).map(u => new URL(u).pathname).filter(p => p.startsWith('/api/')))];
   check(!apis.some(p => /^\/api\/(b\/|songs|setlists|sheets|recordings|events|planner|sessies|threads|media|members|practice)/.test(p)) && ['/api/about', '/api/band-requests/form', '/api/uitagenda'].every(p => apis.includes(p)), 'landing: only the three server facts, no band data', apis);
-  check(await L.ev(`return [...document.querySelectorAll('#vLanding a[href]')].every(a=>a.href.startsWith(location.origin+'/')||a.href.startsWith('https://github.com/stronk-dev/Akkoord'))`), 'landing: every link is this server or the repository');
+  check(await L.ev(`return [...document.querySelectorAll('#vLanding a[href]')].map(a=>new URL(a.getAttribute('href'),location.href).href).every(h=>h.startsWith(location.origin+'/')||h.startsWith('https://github.com/stronk-dev/Akkoord'))`), 'landing: every link is this server or the repository');
   check(await L.ev(`return ['/afspraken','/privacy','/over','/nieuw','/uitagenda','/grepen','/aanvragen','/avond'].every(h=>!!document.querySelector('#vLanding a[href="'+h+'"]'))`), 'landing: links the existing pages (afspraken, privacy, over, nieuw, uitagenda, grepen, aanvragen, avond)');
   check(await L.ev(`return !document.getElementById('vLanding').textContent.includes('Alleen voor je band')`), 'landing: the old "Alleen voor je band" line is gone');
 
