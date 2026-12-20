@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -15,7 +16,17 @@ func TestEventLineupMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if err := migrateTo(t.Context(), conn, 130); err != nil {
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := 0
+	for _, m := range ms {
+		if strings.HasSuffix(m.name, "_event_lineup.sql") {
+			before = m.version - 1
+		}
+	}
+	if err := migrateTo(t.Context(), conn, before); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(`INSERT INTO workspaces(id,name) VALUES (1,'De Wolven'),(2,'Los Zand');

@@ -186,6 +186,8 @@ button.cvctitle{color:inherit;font-size:15px}
 .plhat{gap:6px;align-items:center;padding:0 2px 4px}.plhat select{min-height:30px;max-width:100%}
 .cvhid{margin:2px 0;color:var(--mut)}.cvm.hid .cvbody{opacity:.7}
 .cvpromo{border-color:var(--acc)!important;color:var(--acc)!important}
+.cvoff{border-color:var(--ink)!important;color:var(--ink)!important}
+.cvcard.off .cvctitle,.cvcard.off .cvcf{text-decoration:line-through;opacity:.75}
 .pldigest{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px;display:grid;gap:6px}.pldigest h3{margin:0}.pldigest ul{margin:2px 0;padding-left:18px}
 #plLog blockquote{margin:4px 0 0;padding-left:8px;border-left:2px solid var(--line)}
 .tkask{max-width:560px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px}

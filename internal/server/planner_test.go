@@ -569,8 +569,10 @@ func TestPlannerAnswerDuringWrite(t *testing.T) {
 	}
 }
 
-// The bar badge counts what needs me: day parts in the next 30 days with an
-// event and no answer of mine, never changes by others.
+// The bar badge counts what needs me (the one rule, UX §4ad *Kom je?*):
+// day parts in the next 30 days with an event that is not geschrapt and no
+// answer of mine, never changes by others. The list behind the count feeds
+// Komend's line and the day sheet's Volgende.
 func TestPlannerOpenAsks(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
@@ -596,6 +598,24 @@ func TestPlannerOpenAsks(t *testing.T) {
 	}
 	if n := open(b, "2026-12-19"); n != 2 {
 		t.Fatalf("two asks within 30 days = %d", n)
+	}
+	var l struct {
+		Count int
+		Asks  []store.OpenAsk
+	}
+	b.do("GET", "/api/planner/open?today=2026-12-19", nil, &l)
+	if l.Count != 2 || len(l.Asks) != 2 || l.Asks[0].Event != e1.ID || l.Asks[0].Day != "2026-12-22" || l.Asks[0].Kind != "repetitie" || l.Asks[1].Event != e2.ID || l.Asks[1].Kind != "optreden" {
+		t.Fatalf("asks = %+v", l)
+	}
+	// A cancelled event asks nothing.
+	var e3 store.Event
+	a.do("POST", "/api/planner/events", map[string]any{"day": "2026-12-29", "part": "avond", "kind": "repetitie"}, &e3)
+	if n := open(b, "2026-12-19"); n != 3 {
+		t.Fatalf("a third ask = %d", n)
+	}
+	a.do("PUT", "/api/planner/events/"+itoa(e3.ID)+"/state", map[string]any{"state": "geschrapt", "rev": e3.Rev}, nil)
+	if n := open(b, "2026-12-19"); n != 2 {
+		t.Fatalf("geschrapt still asks = %d", n)
 	}
 	// Others answering is a change, not a to-do for Bas.
 	a.do("PUT", "/api/planner/availability", map[string]any{"day": "2026-12-22", "part": "avond", "answer": "kan"}, nil)

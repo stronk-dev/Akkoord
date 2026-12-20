@@ -198,6 +198,7 @@ func (s *server) adminChanged() {
 	for _, id := range s.st.Admins(contextBG()) {
 		s.hub.publishAccount(id, liveEvent{Type: "changed", Topic: "admin"})
 	}
+	s.opsKick() // a request or a report came in, or one was handled: the notices follow
 }
 
 func adminErr(w http.ResponseWriter, err error) {

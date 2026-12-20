@@ -701,3 +701,27 @@ func TestTierConfirmedGigsOnly(t *testing.T) {
 		t.Fatalf("after confirming: %+v", ag)
 	}
 }
+
+// An invaller who joined for one gig does not change the band's setup
+// (PERSONAS §2.3): the required roles, the Podiumplan and its public links
+// are a lid's. She still reads the plan and fills in her own roles.
+func TestTierInvallerKeepsOffTheSetup(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Een")
+	a := joined(t, ts, st, ws, "Anna")
+	v := newClient(t, ts.URL)
+	inviteAs(t, a, a, v, "invaller", "Vera")
+	plot := map[string]any{"body": map[string]any{"items": []map[string]any{{"k": "zang", "x": 50, "y": 50}}}, "rev": 0}
+	want(t, a.do("PUT", "/api/stageplot", plot, nil), 200)
+	var link struct{ Ref string }
+	want(t, a.do("POST", "/api/stageplot/links", nil, &link), 201)
+
+	want(t, v.do("PUT", "/api/planner/required", map[string]any{"roles": []string{"drums"}}, nil), 403)
+	want(t, v.do("PUT", "/api/stageplot", map[string]any{"body": plot["body"], "rev": 1}, nil), 403)
+	want(t, v.do("POST", "/api/stageplot/links", nil, nil), 403)
+	want(t, v.do("DELETE", "/api/stageplot/links/"+link.Ref, nil, nil), 403)
+	want(t, v.do("GET", "/api/stageplot", nil, nil), 200)
+	want(t, v.do("PUT", "/api/planner/roles", map[string]any{"roles": []string{"bas"}}, nil), 200)
+	want(t, a.do("PUT", "/api/planner/required", map[string]any{"roles": []string{"drums"}}, nil), 200)
+	want(t, a.do("DELETE", "/api/stageplot/links/"+link.Ref, nil, nil), 204)
+}

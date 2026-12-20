@@ -1,4 +1,4 @@
-// The afspraak page (K47 step 1, UX §4am): one page per rehearsal or gig,
+// The afspraak page (K47 step 1, UX §4ap): one page per rehearsal or gig,
 // `/afspraak/{id}` (under its band, /b/<slug>/afspraak/{id}), in three
 // phases: Vóór, De dag, Erna. It shows what exists today and reads only the
 // existing endpoints: the day sheet's Kom je? and who comes (planner.ts

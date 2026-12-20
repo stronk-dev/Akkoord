@@ -1,4 +1,5 @@
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
+import { showGone, goneLine, isGone } from './gone.ts';
 import { appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
 import { parseNight } from './mediapure.ts';
 import { loadNights } from './media.ts';
@@ -1286,7 +1287,8 @@ function refHtml(r: Rec) {
 export async function openBatch(id: number) {
   const g = await api<Batch>('GET', `/api/sessies/${id}`);
   if (g.ok && g.j.night) { await openNight(g.j.night, false, { group: id }); return }
-  toast('Die sessie bestaat niet (meer), of je kunt hem niet zien.');
+  if (g.ok || isGone(g.status)) { showGone('session'); return }
+  toast('Sessie laden lukte niet. Controleer je verbinding.');
   await openRec(null, false); history.replaceState(null, '', '/opnames' + libQS());
 }
 /** The night of a recording (store.NightKey), '' for one without a day. */
@@ -2174,7 +2176,7 @@ async function assignSetlist() {
     toast('De hoofdstukken of de setlijst zijn veranderd. Controleer ze en probeer het opnieuw.');
     return;
   }
-  if (!r.ok) { toast('Setlijst niet gevonden.'); return }
+  if (!r.ok) { toast(isGone(r.status) ? goneLine('setlist') : 'Setlijst laden lukte niet.'); return } // a toast, not the page: the editor stays open
   if (!c.chapters.length) { toast('Nog geen liedjes om aan de setlijst te koppelen.'); return }
   c.chapters = assignSetlist0(c.chapters, r.j.items, songTitle);
   const n = r.j.items.filter(it => it.song).length;
@@ -2777,6 +2779,7 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
 .rnCheck li>span{flex:1;min-width:0;overflow-wrap:anywhere}.rnCheck li .ic{width:15px;height:15px;flex:none}
 .rnCheck li.done{color:var(--mut)}.rnCheck li.done .ic{color:var(--ink)}
 .rnCheck li.open{font-weight:600}.rnCheck li.open .ic{color:var(--mut)}
+.rnCheck li.opt{color:var(--mut)}.rnCheck li.opt .ic{color:var(--mut)}
 .rnCheck li :is(.btn,button){min-height:34px;flex:none}
 .rnCheckFold{border-top:0;padding-top:0;margin-top:0}
 .rnCheckFold>summary{list-style:none;cursor:pointer;justify-content:flex-start;align-items:center;min-height:40px;margin:-4px 0}

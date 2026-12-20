@@ -20,7 +20,8 @@ import (
 // Own recordings on the Muzikantkaart (U71, DESIGN §7.0.5): private to the
 // account until chosen as Zo klinkt het; then played, by the card's rule,
 // to whoever may see the card and not to someone the person blocked;
-// deleting the card or the account deletes them; a quota per account.
+// deleting the account deletes them, deleting the card keeps them; a quota
+// per account.
 
 // cardUpload uploads data as one of c's own recordings and completes it.
 func cardUpload(t *testing.T, c *client, name string, data []byte) cardRecView {
@@ -126,33 +127,66 @@ func TestCardRecordingVisibility(t *testing.T) {
 		t.Fatalf("over quota = %d %v", code, q)
 	}
 
-	// Deleting the card deletes its recordings and their files.
+	// Deleting the card keeps the person's own recordings: they are the
+	// account's, not the card's. The card and Zo klinkt het go; the
+	// recording is private again and still plays for its owner.
+	var before int
+	f.st.DB.QueryRow(`SELECT count(*) FROM card_recordings WHERE account_id = (SELECT account_id FROM musician_cards WHERE id = ?)`, anna).Scan(&before)
+	filesBefore, _ := os.ReadDir(filepath.Join(f.dir, "card"))
 	want(t, f.a.do("DELETE", "/api/me/muzikantkaart", nil, nil), 204)
 	var n int
-	f.st.DB.QueryRow(`SELECT count(*) FROM card_recordings`).Scan(&n)
-	if left, _ := os.ReadDir(filepath.Join(f.dir, "card")); n != 0 || len(left) != 0 {
-		t.Fatalf("after deleting the card: %d rows, files %v", n, left)
+	f.st.DB.QueryRow(`SELECT count(*) FROM card_recordings WHERE id = ?`, rec.ID).Scan(&n)
+	if left, _ := os.ReadDir(filepath.Join(f.dir, "card")); before == 0 || n != 1 || len(left) != len(filesBefore) {
+		t.Fatalf("after deleting the card: row %d (of %d), files %v (were %v)", n, before, left, filesBefore)
 	}
-	want(t, f.a.do("GET", rec.Audio, nil, nil), 404)
+	want(t, f.a.do("GET", rec.Audio, nil, nil), 200)
+	want(t, f.other.do("GET", rec.Audio, nil, nil), 404)
+	want(t, f.other.do("GET", sample, nil, nil), 404)
 	var mine struct {
-		Card struct{ ID int64 }
-		Own  struct{ Recordings []cardRecView }
+		Card struct {
+			ID        int64
+			SampleRec int64 `json:"sample_rec"`
+		}
+		Own struct{ Recordings []cardRecView }
 	}
 	want(t, f.a.do("GET", "/api/me/muzikantkaart", nil, &mine), 200)
-	if mine.Card.ID != 0 || len(mine.Own.Recordings) != 0 {
+	if mine.Card.ID != 0 || len(mine.Own.Recordings) != 1 || mine.Own.Recordings[0].ID != rec.ID || mine.Own.Recordings[0].Name != "Oefenen thuis" {
 		t.Fatalf("a deleted card: %+v", mine)
 	}
+	var list struct{ Recordings []cardRecView }
+	want(t, f.a.do("GET", "/api/me/opnames", nil, &list), 200)
+	if len(list.Recordings) != 1 || list.Recordings[0].ID != rec.ID {
+		t.Fatalf("own recordings after deleting the card: %+v", list)
+	}
+	// A new card starts without Zo klinkt het; choosing the kept recording works again.
+	card = map[string]any{"on": true, "name": "Anna", "instruments": []string{"zang"}, "bands": []int64{}}
+	want(t, f.a.do("PUT", "/api/me/muzikantkaart", card, nil), 200)
+	mine.Card.ID, mine.Card.SampleRec = 0, 0
+	want(t, f.a.do("GET", "/api/me/muzikantkaart", nil, &mine), 200)
+	if mine.Card.ID == 0 || mine.Card.SampleRec != 0 {
+		t.Fatalf("a new card: %+v", mine.Card)
+	}
+	want(t, f.other.do("GET", "/api/muzikanten/"+itoa(mine.Card.ID)+"/opname", nil, nil), 404)
+	card["sample_rec"] = rec.ID
+	want(t, f.a.do("PUT", "/api/me/muzikantkaart", card, nil), 200)
+	want(t, f.other.do("GET", "/api/muzikanten/"+itoa(mine.Card.ID)+"/opname", nil, nil), 200)
 
-	// Deleting the account deletes them too, and retires a remote copy.
+	// Deleting the account deletes them, and retires a remote copy.
 	cor := cardUpload(t, f.c, "Cor solo", fakeMP3(800))
 	cardRecReady(t, f.c, cor.ID)
 	f.st.DB.Exec(`UPDATE card_recordings SET object_key = 'k-cor', target = 's3', digest = 'd', remote_ok = 1 WHERE id = ?`, cor.ID)
 	want(t, f.c.do("POST", "/api/account/delete", map[string]any{"confirm": "verwijderen"}, nil), 200)
-	f.st.DB.QueryRow(`SELECT count(*) FROM card_recordings`).Scan(&n)
+	f.st.DB.QueryRow(`SELECT count(*) FROM card_recordings WHERE id = ?`, cor.ID).Scan(&n)
 	var tomb int
 	f.st.DB.QueryRow(`SELECT count(*) FROM recording_copies WHERE object_key = 'k-cor' AND recording_id IS NULL`).Scan(&tomb)
-	if left, _ := os.ReadDir(filepath.Join(f.dir, "card")); n != 0 || len(left) != 0 || tomb != 1 {
-		t.Fatalf("after deleting the account: %d rows, files %v, tombstone %d", n, left, tomb)
+	left, _ := os.ReadDir(filepath.Join(f.dir, "card"))
+	for _, e := range left {
+		if strings.HasPrefix(e.Name(), itoa(cor.ID)+".") {
+			t.Fatalf("after deleting the account a file stays: %s", e.Name())
+		}
+	}
+	if n != 0 || tomb != 1 {
+		t.Fatalf("after deleting the account: %d rows, tombstone %d", n, tomb)
 	}
 }
 

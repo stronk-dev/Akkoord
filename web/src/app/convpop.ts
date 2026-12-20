@@ -118,7 +118,8 @@ interface Opt { ref: CardRef; card: Card; label: string; search: string; pills?:
 type Filter = '' | CardRef['kind'];
 
 // In a plein (pleinen.go pleinCardRef): songs (the others see scat), the
-// band's gigs (promo, one a week) and the takes the band put in the hub.
+// band's bevestigde gigs (promo, one a week; the others see the public
+// agenda's fields, never the planner place) and the takes the band put in the hub.
 async function pleinOptions(): Promise<Opt[]> {
   const from = isoLocal(new Date()), to = isoLocal(new Date(Date.now() + 365 * 864e5));
   const [s, p, h] = await Promise.all([api<any[]>('GET', '/api/songs', undefined, true),
@@ -126,8 +127,8 @@ async function pleinOptions(): Promise<Opt[]> {
   const out: Opt[] = [];
   const add = (ref: CardRef, card: Card, label: string) => out.push({ ref, card, label, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
   for (const x of s.ok ? s.j : []) if (!x.archived_at) add({ kind: 'song', id: x.id }, { kind: 'song', title: x.title || 'Naamloos', artist: x.artist, key: x.key }, x.title || 'Naamloos');
-  for (const x of (p.ok ? p.j.events ?? [] : []).filter((e: any) => e.kind === 'optreden').sort((a: any, b: any) => a.day.localeCompare(b.day)))
-    add({ kind: 'event', id: x.id, promo: true }, { kind: 'event', event_kind: x.kind, day: x.day, start: x.start, part: x.part, place: x.place }, `Optreden ${shortDay(x.day)} (promo)`);
+  for (const x of (p.ok ? p.j.events ?? [] : []).filter((e: any) => e.kind === 'optreden' && e.state === 'bevestigd').sort((a: any, b: any) => a.day.localeCompare(b.day)))
+    add({ kind: 'event', id: x.id, promo: true }, { kind: 'event', event_kind: x.kind, day: x.day, start: x.start, part: x.part }, `Optreden ${shortDay(x.day)} (promo)`);
   for (const x of h.ok ? h.j : []) {
     const t = x.subtitle ? `${x.title} · ${x.subtitle}` : x.title || 'Take';
     add({ kind: 'recording', id: x.id }, { kind: 'recording', title: t, day: x.day, duration: x.duration, take: true }, t);

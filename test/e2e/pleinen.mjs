@@ -9,7 +9,8 @@
 // Bewerken button, the admin edits a description in /beheer; the phone layout;
 // without a moderator (U19): Rusten names the band's plein, Koperkapel rests,
 // everyone sees "Geen moderator" and keeps posting, the admin and Kees are prompted, Kees hands
-// Drummers to Sanne who takes it on, and the admin assigns it back.
+// Drummers to Sanne who takes it on, and the admin assigns it back; a gig card (K13) follows the
+// uitagenda's rules: only a bevestigd gig, the region not the address, "Gaat niet door" once geschrapt.
 // usage: node test/e2e/pleinen.mjs <baseURL> <Wolven setup> <Wolven direct> <Koperkapel setup> <akkoord binary> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
@@ -282,6 +283,51 @@ try {
   check(await A.until(`return document.querySelector('#admPList [data-plein="${dr.id}"]')?.textContent.includes('Van Koperkapel')`), 'beheer: Toewijzen gives Drummers to Koperkapel');
   const back = (await pleinen(K)).find(p => p.id === dr.id);
   check(back && !back.orphan && back.moderator && back.moderators[0]?.name === 'Kees', 'assigned: Kees moderates again', back);
+
+  // ---- K13: a gig card follows the uitagenda's rules (store.PromoGig): only a bevestigd gig,
+  // the band's region and never the planner place, "Gaat niet door" once geschrapt ----
+  await A.send('Page.bringToFront');
+  check((await call(A, 'PUT', '/api/band/page', { region: 'utrecht' })).status === 200, 'promo: De Wolven are from Utrecht e.o.');
+  await S.send('Page.bringToFront');
+  await S.size(1280, 900);
+  const gig = (await call(S, 'POST', '/api/planner/events', { day: '2027-06-12', part: 'avond', kind: 'optreden', state: 'voorstel', start: '21:00', place: 'Achterom 7, zolder' })).j;
+  const gigState = async state => { const cur = (await call(S, 'GET', `/api/planner/events/${gig.id}`)).j; return (await call(S, 'PUT', `/api/planner/events/${gig.id}/state`, { state, rev: cur.rev })).status };
+  await S.go(`/overleg/plein/${utrecht.id}`);
+  const shareOpts = async () => {
+    await S.until(`return !!document.querySelector('#tConv [data-a=share]')`);
+    await S.click('#tConv [data-a=share]');
+    return S.until(`const l=document.querySelector('.cvshare .shlist');return l&&[...l.querySelectorAll('.shopt')].map(o=>o.textContent.replace(/\\s+/g,' ').trim())`);
+  };
+  const gigOpt = o => /^Optreden .*\(promo\)/.test(o);
+  let so = await shareOpts();
+  check(so && !so.some(gigOpt), 'promo: a voorstel is not offered in the plein', so);
+  await S.ev(`document.querySelector('.cvshare .cvpopclose')?.click()`);
+  check(await gigState('optie') === 200, 'promo: the gig is an optie');
+  so = await shareOpts();
+  check(so && !so.some(gigOpt), 'promo: an optie is not offered either', so);
+  await S.ev(`document.querySelector('.cvshare .cvpopclose')?.click()`);
+  check(await gigState('bevestigd') === 200, 'promo: the gig is bevestigd');
+  so = await shareOpts();
+  const opt = so && so.find(gigOpt);
+  check(opt && !opt.includes('Achterom'), 'promo: a bevestigd gig is offered, without the planner place', so);
+  await S.ev(`[...document.querySelectorAll('.cvshare .shopt')].find(o=>/^Optreden .*\(promo\)/.test(o.textContent.trim())).click()`);
+  check(await post(S, 'Komen jullie 12 juni?'), 'promo: Sanne posts the gig card');
+  await K.send('Page.bringToFront');
+  await K.go(`/overleg/plein/${utrecht.id}`);
+  const gc = () => K.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes('Komen jullie 12 juni'));const c=m?.querySelector('.cvcard.k-event');return c&&{text:c.textContent.replace(/\\s+/g,' '),off:c.classList.contains('off'),gone:c.classList.contains('gone')}`);
+  let card = await gc();
+  check(card && card.text.includes('promo') && card.text.includes('Utrecht e.o.') && card.text.includes('21:00') && !card.text.includes('Achterom') && !card.off, 'other band: the gig card shows day, time and region, never the address', card);
+  const rawConv = JSON.stringify((await call(K, 'GET', `/api/convs/${utrecht.conv}`)).j);
+  check(!rawConv.includes('Achterom'), 'API: the planner place never reaches another band');
+  check(await gigState('geschrapt') === 200, 'promo: the gig is geschrapt');
+  await K.go(`/overleg/plein/${utrecht.id}`);
+  card = await K.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes('Komen jullie 12 juni'));const c=m?.querySelector('.cvcard.k-event.off');return c&&{text:c.textContent.replace(/\\s+/g,' ')}`);
+  check(card && card.text.includes('Gaat niet door') && card.text.includes('Utrecht e.o.'), 'other band: a geschrapt gig says "Gaat niet door"', card);
+  if (SHOTS) { for (const w of [390, 1440]) { await K.size(w, w === 390 ? 844 : 900); await sleep(300); await K.ev(`[...document.querySelectorAll('#tConv .cvcard.k-event')].pop()?.scrollIntoView({block:'center'})`); await K.shot(`${SHOTS}/k13-plein-gig-off-${w}.png`) } await K.size(1280, 900) }
+  check(await gigState('voorstel') === 200, 'promo: the gig is a voorstel again');
+  await K.go(`/overleg/plein/${utrecht.id}`);
+  card = await K.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes('Komen jullie 12 juni'));const c=m?.querySelector('.cvcard.k-event');return c&&{gone:c.classList.contains('gone'),text:c.textContent.replace(/\\s+/g,' ')}`);
+  check(card && card.gone && !card.text.includes('juni'), 'other band: no longer bevestigd, the card is gone', card);
   await sleep(100);
 } catch (e) { finish(e) }
 finish();

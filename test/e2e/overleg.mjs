@@ -75,6 +75,19 @@ try {
   check(revs1.length === revs0 + 1 && revs1[0].author === 'Anna', 'promote: one new revision by Anna', revs1);
   check(await A.until(`return document.querySelector('.ritem[data-id="${i1}"] .rin')?.textContent.includes('in het liedje')`), 'promote: note marked as in the song');
 
+  // After the rehearsal, only a proposed next one: nothing moves there; the
+  // summary links to planning one (a week on, same part) and names the proposal.
+  const prop = (await call(A, 'POST', '/api/planner/events', { day: day(7), part: 'avond', kind: 'repetitie', state: 'voorstel' })).j;
+  await A.go(`/repetitie/${ev.id}`);
+  await A.ev(`document.getElementById('rSum').open=true`);
+  check(await A.until(`return !!document.getElementById('rPlanNext')&&!document.querySelector('[data-a=carry]')`), 'carry: no target while the next rehearsal is only proposed', await A.text('#rSum'));
+  check(await A.ev(`return document.querySelector('#rPending a')?.getAttribute('href').includes('event=${prop.id}')`), 'carry: the proposal is named with a link to the planner');
+  const nextWeek = (() => { const d = new Date(day(3) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10) })();
+  check(await A.ev(`return document.getElementById('rPlanNext').getAttribute('href')`) === `/planner/${nextWeek.slice(0, 7)}?dag=${nextWeek}&plannen=avond`, 'carry: plan link with the day a week on');
+  await A.click('#rPlanNext');
+  check(await A.until(`return location.pathname.includes('/planner/')&&!!document.querySelector('#inspB .plpart[data-part="avond"] form')`), 'carry: the planner opens that day with the form on the evening', await A.ev(`return location.pathname+location.search+' | '+(document.getElementById('inspT')?.textContent||'no day')+' | plan buttons '+document.querySelectorAll('#inspB [data-a=plan]').length`));
+
+  // After the rehearsal: carry the open topic to the next confirmed one.
   // After the rehearsal: carry the open topic to the next one; Anna's note under it goes along (U97b).
   // (Anna writes it: a note by Bas would leave the topic unread for Anna, which the Overleg dots below count.)
   check((await call(A, 'POST', `/api/agenda/${ev.id}/notes`, { item: i2, text: 'eerst de opener kiezen' })).status === 201, 'note under the open topic');
@@ -82,6 +95,7 @@ try {
   await A.go(`/repetitie/${ev.id}`);
   await A.ev(`document.getElementById('rSum').open=true`);
   check(await A.until(`return !!document.querySelector('[data-a=carry]')`), 'summary: offers the next rehearsal');
+  check(await A.ev(`const a=await (await fetch('/api/agenda/${ev.id}')).json();return a.next?.id===${ev2.id}&&a.pending?.id===${prop.id}`), 'carry: the confirmed rehearsal, not the proposal');
   check(await A.ev(`return document.getElementById('rSum').textContent.includes('1 van 2 gedaan')`), 'summary: what was done', await A.text('#rSum'));
   await A.click('[data-a=carry]');
   const nx = await A.until(`const a=await (await fetch('/api/agenda/${ev2.id}')).json();return a.items.length===1&&a`);
@@ -105,6 +119,24 @@ try {
   await A.send('Emulation.clearDeviceMetricsOverride');
   // Bas has read those rehearsal threads (the band-thread checks below count his unread rows).
   for (const c of new Set([...(await call(A, 'GET', `/api/agenda/${ev.id}`)).j.notes, ...(await call(A, 'GET', `/api/agenda/${ev2.id}`)).j.notes].map(n => n.conv))) await call(B, 'POST', `/api/convs/${c}/seen`);
+  // The target is cancelled later: the item is open here again and moves on.
+  const ev2now = (await call(A, 'GET', `/api/planner/events/${ev2.id}`)).j;
+  check((await call(A, 'PUT', `/api/planner/events/${ev2.id}/state`, { state: 'geschrapt', rev: ev2now.rev })).status === 200, 'carry: target cancelled');
+  const ev3 = (await call(A, 'POST', '/api/planner/events', { day: day(17), part: 'avond', kind: 'repetitie' })).j;
+  // The source session shows it open again ...
+  await A.go(`/repetitie/${ev.id}`);
+  await A.ev(`document.getElementById('rSum').open=true`);
+  check(await A.until(`return !!document.querySelector('.ritem .rback')&&!!document.querySelector('[data-a=carry]')`), 'carry: back from the cancelled rehearsal, offered again', await A.text('#rSum'));
+  // ... and the next confirmed rehearsal, where the band looks, lists it with its notes (also the one written at the cancelled rehearsal).
+  await A.go(`/repetitie/${ev3.id}`);
+  check(await A.until(`const b=document.getElementById('rBounced');return !!b&&b.textContent.includes('terug: die repetitie ging niet door')&&b.textContent.includes('Setlijst zaterdag')`), 'next rehearsal: the item back from the cancelled one is listed', await A.text('#vReh'));
+  await A.click('#rBounced details.rprev summary');
+  check(await A.until(`const d=document.querySelector('#rBounced details.rprev');return d?.open&&d.textContent.includes('eerst de opener kiezen')&&d.textContent.includes('gekozen: Zon')`), 'next rehearsal: its notes come along', await A.text('#rBounced'));
+  await A.click('#rBounced [data-a=takeback]');
+  const nx3 = await A.until(`const a=await (await fetch('/api/agenda/${ev3.id}')).json();return a.items.length===1&&a`);
+  check(nx3 && nx3.items[0].topic === 'Setlijst zaterdag' && nx3.items[0].from === ev.id, 'next rehearsal: one tap puts it on this agenda', nx3);
+  check(await A.until(`const a=await (await fetch('/api/agenda/${ev.id}')).json();return a.items[1].moved===${ev3.id}`), 'carry: marked as moved to the new one at the source');
+  check(await A.until(`return !document.getElementById('rBounced')&&!!document.querySelector('.ritem[data-id="${nx3.items[0].id}"] details.rprev')`), 'next rehearsal: no longer listed apart; the item carries its notes as Vorige keer');
 
   // Song threads: B starts one on a section; A gets an unread dot in the songs list.
   await A.go(`/liedjes/${song.id}`);
@@ -233,7 +265,13 @@ try {
   const ix = await A.until(`const r=document.querySelector('#talkIndex .jdrow.tkix');return r&&r.textContent.includes('Algemeen')&&{face:!!r.querySelector('.av'),n:r.querySelector('.tkixn')?.textContent,line:r.querySelector('.tkixl')?.textContent,time:r.querySelector('time')?.textContent,unread:r.classList.contains('unread')}`);
   check(ix && ix.face && ix.n === '1' && ix.line === 'Bas: zonder vermelding' && ix.time && ix.unread, 'inbox: face, unread count, first line and time on the newest row', ix);
   // U93: on a phone the inbox's Contactverzoeken and Nieuwe ruimte sit under + in its header.
-  // Overleg's landing is unchanged (the latest unread conversation, at every width).
+  // Overleg always lands on the Inbox (U99c), at every width, unread conversations on top.
+  for (const w of [1280, 390]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go('/overleg');
+    const top = await A.until(`const rs=[...document.querySelectorAll('#talkIndex .jcard > a.tkix')],u=rs.map(x=>x.classList.contains('unread')),a=rs.findIndex(x=>x.getAttribute('href').endsWith('/overleg/${alg}'));return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/inbox'&&rs.length>1&&{first:u[0],prefix:u.indexOf(false)<0||u.lastIndexOf(true)<u.indexOf(false),alg:a>=0&&u[a]}`);
+    check(top && top.first && top.prefix && top.alg, `${w}: Overleg lands on the Inbox, unread rows (Algemeen) above the rest`, top);
+  }
   await A.size(390, 844);
   await A.go('/overleg/inbox');
   await A.until(`return !!document.querySelector('#talkIndex .jdrow.tkix')`);

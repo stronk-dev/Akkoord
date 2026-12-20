@@ -1,9 +1,9 @@
 // Browser test of the phone bar and the chat landing (U50, U85, UX §3):
 //   - Bram (lid) sees "3 nieuwe berichten in Algemeen" in Te doen; the row
 //     opens Algemeen at the first unread message, and reading clears it;
-//   - at 390 the Overleg tab lands in the channel with unread messages, the
-//     back button shows the channel list (/overleg/kanalen), and with nothing
-//     unread the tab lands in the channel used last;
+//   - at 390 the Overleg tab always lands on the Inbox (U99c), the unread
+//     conversation on top, the back button shows the channel list
+//     (/overleg/kanalen), and with nothing unread the tab lands there too;
 //   - the bottom bar by the loop (U85): lid and invaller Vandaag, Liedjes,
 //     Oefenen, Agenda, Overleg + Meer (Terugluisteren: Opnames, Sessies;
 //     Scene; Band); aanhang Vandaag, Agenda, Opnames, Overleg, Scene and no
@@ -101,10 +101,14 @@ try {
   await B.until(`return document.getElementById('vSongs').classList.contains('active')`);
   check(await B.until(`const b=document.getElementById('gigBadge');return !b.hidden&&b.textContent==='1'&&getComputedStyle(b).display!=='none'`, 12000), 'lid 390: Agenda counts 1 day part waiting for Bram’s answer', await B.ev(`return document.getElementById('gigBadge').outerHTML`));
   await B.click('nav.rail a[data-nav=agenda]');
-  const row = await B.until(`const r=document.querySelector('#agList [data-gig="${ev?.id}"]');if(!r)return false;const b=r.querySelector('.agask [data-ans=kan]');return b&&{text:r.textContent,inView:b.getBoundingClientRect().bottom<=document.querySelector('nav.rail').getBoundingClientRect().top}`);
-  check(row && row.text.includes('Repetitie') && row.text.includes('Oefenhok') && row.text.includes('Kom je?') && row.inView, 'lid 390: Komend shows the rehearsal with Kom je? above the fold', row);
-  await B.click(`#agList [data-gig="${ev?.id}"] [data-ans=kan]`);
-  check(await B.until(`return document.querySelector('#agList [data-gig="${ev?.id}"] .agmine')?.textContent.includes('kan')&&document.getElementById('gigBadge').hidden`), 'lid 390: Kan in place, the badge clears');
+  // Kom je? is answered on the day sheet only (U99a): Komend's row says so and the line on top points there.
+  const row = await B.until(`const r=document.querySelector('#agList [data-gig="${ev?.id}"]');if(!r)return false;const l=document.querySelector('#agAsks [data-askday="${askDay}"]');return l&&{text:r.textContent,buttons:r.querySelectorAll('[data-ans]').length,inView:l.getBoundingClientRect().bottom<=document.querySelector('nav.rail').getBoundingClientRect().top}`);
+  check(row && row.text.includes('Repetitie') && row.text.includes('Oefenhok') && row.text.includes('Nog jouw antwoord') && row.buttons === 0 && row.inView, 'lid 390: Komend lists the rehearsal as "Nog jouw antwoord" without answer buttons; the line on top points to its day', row);
+  await B.click(`#agAsks [data-askday="${askDay}"]`);
+  check(await B.until(`const k=document.querySelector('#inspB .plkom[data-ev="${ev?.id}"]');return !!k&&k.textContent.includes('Kom je?')&&location.search.includes('event=${ev?.id}')`), 'lid 390: the line opens the day sheet on Kom je?');
+  await B.click('#inspB .plkom [data-ans=kan]');
+  check(await B.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='true'&&document.getElementById('gigBadge').hidden`), 'lid 390: Kan on the day sheet, the badge clears');
+  await B.click('#inspX');
   // Ik is the avatar; Grepen is on Oefenen.
   await B.click('#whoBtn');
   await B.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>0`);
@@ -115,12 +119,12 @@ try {
   await B.click('#prGrips');
   check(await B.until(`return location.pathname.endsWith('/grepen')&&document.getElementById('vGrepen').classList.contains('active')`), 'lid 390: Oefenen → Grepen', await B.ev(path));
 
-  // ---- Overleg at 390: unread first, the list one tap back, else the last used ----
+  // ---- Overleg at 390: always the Inbox, unread on top, the list one tap back ----
   check((await call(A, 'POST', `/api/convs/${kroeg}/messages`, { text: 'Wie gaat er mee na afloop?' })).status === 201, 'setup: Anna writes in Kroeg');
   await B.go('/liedjes');
   await B.until(`return document.getElementById('vSongs').classList.contains('active')`);
   await B.click('nav.rail a[data-nav=overleg]');
-  check(await B.until(`return location.pathname.endsWith('/overleg/${kroeg}')&&!!document.querySelector('#tConv')`), 'lid 390: the Overleg tab lands in Kroeg (unread)', await B.ev(path));
+  check(await B.until(`const r=document.querySelector('#talkIndex .jcard > a.tkix');return location.pathname.endsWith('/overleg/inbox')&&!!r&&r.classList.contains('unread')&&r.getAttribute('href').endsWith('/overleg/${kroeg}')`), 'lid 390: the Overleg tab lands on the Inbox, Kroeg (unread) on top', await B.ev(path));
   await B.click('#vTalk .tkmain .tkback');
   check(await B.until(`const s=document.querySelector('#vTalk .tkside');return location.pathname.endsWith('/overleg/kanalen')&&s&&s.offsetWidth>0&&s.querySelectorAll('.tch').length>=2`), 'lid 390: back shows the channel list', await B.ev(path));
   await shot(B, 'overleg-list-390');
@@ -130,7 +134,7 @@ try {
   await B.go('/liedjes');
   await B.until(`return document.getElementById('vSongs').classList.contains('active')`);
   await B.click('nav.rail a[data-nav=overleg]');
-  check(await B.until(`return location.pathname.endsWith('/overleg/${alg}')`), 'lid 390: nothing unread, the tab lands in the channel used last (Algemeen)', await B.ev(path));
+  check(await B.until(`return location.pathname.endsWith('/overleg/inbox')&&!!document.querySelector('#talkIndex a.tkix')`), 'lid 390: nothing unread, the tab lands on the Inbox again', await B.ev(path));
   await shot(B, 'overleg-landing-390');
 
   // ---- invaller: Oefenen with the leerlijst count; unread chat lights Meer ----

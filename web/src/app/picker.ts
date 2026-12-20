@@ -9,6 +9,7 @@ import { embell, nameSet, pcsOf } from '../music/embellish.ts';
 import { esc, look, settings, setSetting, toast } from './core.ts';
 import { icon } from './icons.ts';
 import type { Grip } from '../song/resolve.ts';
+import { ORN_MAX, ornTitle } from '../song/versiering.ts';
 
 export const cpGrip = (g: Grip): Grip => ({ n: g.n, b: g.b, f: g.f.slice(), g: g.g.slice(), ...(g.s ? { s: g.s } : {}), ...(g.i ? { i: g.i } : {}) });
 export const sameShape = (a: Grip | null | undefined, b: Grip | null | undefined) => !!a && !!b && a.f.join() === b.f.join() && a.b === b.b && (a.i || '') === (b.i || '');
@@ -61,9 +62,11 @@ function notesHtml(c: Grip): string {
 
 /**
  * How the Versieringen list behaves. In the library (Grepen) a tick only
- * previews a versiering on the big diagram. In a song (`song`) a tick
- * suggests it for this chord in the song: it is written in the song's text
- * (DESIGN §4) and drawn as a blue ring wherever the chord's diagram shows.
+ * previews a versiering on the big diagram. In a song (`song`) a tick marks
+ * it on this chord in the song (at most ORN_MAX): it is written in the song's
+ * text (DESIGN §4) and drawn as a blue h/p mark wherever the chord's diagram
+ * shows. The song list is always open beside the diagram and never changes
+ * the grip: replacing the grip is the panel's own Bibliotheek or Zelf aanpassen.
  */
 export interface DetailOpts {
   song?: {
@@ -75,7 +78,7 @@ export interface DetailOpts {
     lock: () => string;
     toggle: (n: { s: number; f: number }) => void;
   };
-  /** The labelled action of a row: "Als greep gebruiken" (song), "Openen als eigen greep" (library). */
+  /** The labelled action of a library row ("Openen als eigen greep"); a song panel has none. */
   open?: { label: string; hint: string };
 }
 
@@ -108,6 +111,7 @@ export class Detail {
         if (this.inSong()) {
           const why = this.o.song!.lock();
           if (why) { toast(why, 5000); return }
+          if (!this.on(i) && this.count() >= ORN_MAX) { toast(`Hooguit ${ORN_MAX} versieringen per akkoord: zet er eerst een uit.`, 5000); return }
           this.o.song!.toggle({ s: this.emb[i].s, f: this.emb[i].f }); return;
         }
         this.pin.has(i) ? this.pin.delete(i) : this.pin.add(i);
@@ -132,11 +136,14 @@ export class Detail {
   }
   /** Ticks write to the song: a song panel on a guitar grip (the text's grip table is guitar). */
   inSong() { return !!this.o.song && instOf(this.g) === 'guitar' && this.g.f.length === 6 }
+  /** Versieringen on this chord in the song, also written ones that do not fit the grip shown. */
+  count() { return this.emb.filter((_, i) => this.on(i)).length + (this.inSong() ? this.o.song!.stale().length : 0) }
   on(i: number) { return this.inSong() ? this.o.song!.saved().has(`${this.emb[i].s}/${this.emb[i].f}`) : this.pin.has(i) }
   set(g: Grip) { this.g = g; this.emb = embell(g); this.pin.clear(); this.hov = -1; this.draw() }
   ghosts() { return this.emb.filter((_, i) => this.all || this.on(i) || this.hov === i) }
   drawDia() { const d = this.el.querySelector('.bigdia'); if (d) d.innerHTML = dia(this.g, { ...look(), title: false, ghost: this.ghosts() }) }
   draw() {
+    if (this.inSong()) { this.drawSong(); return }
     const song = this.inSong(), lock = song ? this.o.song!.lock() : '', open = this.o.open ?? { label: 'Openen als eigen greep', hint: 'Opent de greep met deze noot erbij als een greep op zich.' };
     const n = this.emb.filter((_, i) => this.on(i)).length, stale = song ? this.o.song!.stale() : [];
     const intro = song
@@ -151,8 +158,26 @@ export class Detail {
         <div class="ornl">${this.emb.map((e, i) => { const on = this.on(i); return `<div class="oi${on ? ' pin' : ''}"><button type="button" style="text-align:left;white-space:normal;flex:1" data-o="${i}" aria-pressed="${on}"${song && lock ? ' aria-disabled="true"' : ''}><b>${on ? icon('check') + ' ' : ''}${esc(e.lab)}</b>${song && on ? ' <span class="small" style="color:var(--sup)">voorgesteld in dit liedje</span>' : ''}<span class="small">${esc(e.txt)}</span></button>` +
           (song && lock ? '' : `<button class="sm" data-ou="${i}" title="${esc(open.hint)}">${esc(open.label)}</button>`) + `</div>` }).join('')}</div>` +
         (stale.length ? `<p class="small">Voorgesteld, maar past niet bij deze greep: ${stale.map(x => `<b>${esc(x)}</b>`).join(', ')}.${lock ? '' : ` ${stale.map(x => `<button class="sm" data-ornrm="${esc(staleKey(x))}">${esc(x)} weghalen</button>`).join(' ')}`}</p>` : '') +
-        `<p class="small">Blauwe ring = versiering: een extra noot via hammer-on of pull-off.${song && !lock ? ` ${esc(open.hint)}` : ''}</p></details>` : '');
+        `<p class="small">Blauw = versiering: een extra noot bij het akkoord, h hammer-on, p pull-off.${song && !lock ? ` ${esc(open.hint)}` : ''}</p></details>` : '');
     const d = this.el.querySelector('details'); if (d && (ornOpen || n || this.all || stale.length)) d.open = true;
+    this.drawDia();
+  }
+  /** A song panel: the chord's diagram with its versieringen beside it, always open. */
+  drawSong() {
+    const lock = this.o.song!.lock(), n = this.count(), stale = this.o.song!.stale(), full = n >= ORN_MAX;
+    const intro = lock ? `Aangevinkt staat bij dit akkoord in dit liedje. ${esc(lock)}`
+      : `Vink er hooguit ${ORN_MAX} aan: zo kun je met dit akkoord spelen. Het akkoord en de greep blijven; de extra noot staat blauw op het diagram, met h (hammer-on) of p (pull-off), op het blad, Podium en papier.`;
+    const rows = this.emb.map((e, i) => {
+      const on = this.on(i), off = !!lock || (full && !on);
+      return `<div class="oi${on ? ' pin' : ''}"><button type="button" style="text-align:left;white-space:normal" data-o="${i}" aria-pressed="${on}"${off ? ' aria-disabled="true"' : ''}>` +
+        `<b>${on ? icon('check') + ' ' : ''}${esc(ornTitle(e))}</b>${on ? ' <span class="small" style="color:var(--sup)">aan bij dit akkoord</span>' : ''}<span class="small">${esc(e.txt)}</span></button></div>`;
+    }).join('');
+    this.el.innerHTML = `<div class="ornwrap"><div class="ornbig"><div class="bigdia"></div><div class="nts">${notesHtml(this.g)}</div></div>` +
+      (this.emb.length || stale.length ? `<section class="orn" aria-label="Versieringen"><h3>Versieringen <span class="small">${n} van ${ORN_MAX} aan</span></h3>
+        <p class="small">${intro}</p><div class="ornl">${rows}</div>` +
+        (full && !lock ? `<p class="small">Twee is het maximum: zet er een uit om een andere te kiezen.</p>` : '') +
+        (stale.length ? `<p class="small">Aangevinkt, maar past niet bij deze greep: ${stale.map(x => `<b>${esc(x)}</b>`).join(', ')}.${lock ? '' : ` ${stale.map(x => `<button class="sm" data-ornrm="${esc(staleKey(x))}">${esc(x)} weghalen</button>`).join(' ')}`}</p>` : '') +
+        `</section>` : '') + `</div>`;
     this.drawDia();
   }
 }

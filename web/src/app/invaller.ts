@@ -22,6 +22,7 @@ import { playedHint } from './samen.ts';
 import { pairFields, pairOf, pairPath, type PairRes } from './gesprek.ts';
 import { onLive } from './live.ts';
 import { knowsHint } from './repertoire.ts';
+import { listOf } from './quorum.ts';
 
 interface Can { ok: boolean; code?: string; message?: string }
 interface Region { id: string; name: string }
@@ -37,17 +38,7 @@ interface Limits { dates: string[]; dates_max: number; last_minute: boolean }
 interface BandRes { requests: Req[]; limits: Limits; can: Can; last_minute: boolean; instruments: string[]; regions: Region[]; region: string; ask_max: number; lid: boolean }
 export interface JamCall { instrument: string; at: number }
 
-/** What a free-text instrument (a card, a planner role, a jam) means in the list. */
-const ALIAS: Record<string, string[]> = {
-  bas: ['basgitaar', 'contrabas'], bassist: ['basgitaar'], 'bas gitaar': ['basgitaar'], drum: ['drums'], drummer: ['drums'], slagwerk: ['drums', 'percussie'],
-  toetsen: ['toetsen', 'piano', 'orgel'], keys: ['toetsen'], keyboard: ['toetsen'], piano: ['piano', 'toetsen'], zang: ['zang', 'tweede stem'], zanger: ['zang'], zangeres: ['zang'],
-  vocals: ['zang'], sax: ['saxofoon'], blazers: ['trompet', 'trombone', 'saxofoon', 'klarinet', 'dwarsfluit'], fluit: ['dwarsfluit'], gitarist: ['gitaar'], guitar: ['gitaar'],
-};
-export function listOf(word: string, list: string[]): string[] {
-  const w = word.toLowerCase().trim();
-  if (list.includes(w)) return [w];
-  return (ALIAS[w] ?? []).filter(x => list.includes(x));
-}
+export { listOf };
 /** The pills the ask form shows first; the rest sit under "Ander instrument". */
 const COMMON = ['zang', 'gitaar', 'basgitaar', 'drums', 'toetsen', 'percussie', 'saxofoon', 'trompet'];
 

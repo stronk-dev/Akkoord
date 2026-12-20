@@ -1,6 +1,6 @@
 // Gig tasks stay out of the cached planner. Only the server knows whether a
 // member or invited musician may still see a task and its handover.
-import { $, api, app, bp, copy, esc, here, on, owner } from './core.ts';
+import { $, api, app, bp, copy, esc, here, modal, on, owner } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive, onLiveOpen } from './live.ts';
 
@@ -142,7 +142,9 @@ function openBoard(event?:EventRef, target=0, token='') {
   let view:Board|undefined, expiry = 0, serial = 0, busy = false;
   let link: {id:number;url:string;rev?:number}|undefined;
   let draft: {id:number; rev:number; role:string; brief:string; contact:string; media:number[]; changed?:boolean}|undefined;
-  const discard = () => !draft?.changed || window.confirm('De aanpassingen zijn nog niet opgeslagen. Wil je ze weggooien?');
+  // Unsaved edits ask in the app's own dialog before they go (never the browser's confirm).
+  const discard = async () => !draft?.changed || !!await modal({ title:'Aanpassingen weggooien?', icon:'warn', ok:'Weggooien', cancel:'Verder bewerken',
+    note:'Wat je aan deze taak veranderde is nog niet opgeslagen en gaat verloren.' });
   const valid = () => dialog.open && owner()===who;
   // A different band's events are not guaranteed to reach this tab's stream.
   const poll = window.setInterval(()=>{ if (view && !document.hidden) refresh() },15000);
@@ -301,11 +303,11 @@ function openBoard(event?:EventRef, target=0, token='') {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-crew]');
     const action = b?.dataset.crew;
     if (!action || action==='save') return;
-    if (action==='close') { if (discard()) close(); return }
+    if (action==='close') { if (await discard()) close(); return }
     if (action==='retry') { void refresh(); return }
     if (!view || busy) return;
     const j = view.jobs.find(j=>j.id===Number(b!.closest<HTMLElement>('[data-crew-job]')?.dataset.crewJob));
-    if (action==='back') { if (discard()) { draft=undefined; draw() } return }
+    if (action==='back') { if (await discard()) { draft=undefined; draw() } return }
     if (action==='resume' && draft && view.host) {
       const current = view.jobs.find(x=>x.id===draft!.id);
       if (current) { draft.rev=current.rev; draw(); $('crewBrief')?.focus() }
@@ -329,19 +331,21 @@ function openBoard(event?:EventRef, target=0, token='') {
     const person = Number(b!.dataset.person);
     const name = j.people?.find(p=>p.id===person)?.name;
     const replacing = j.people?.find(p=>p.state==='confirmed');
-    const question:Record<string,string|undefined> = {
-      cancel:'Deze taak en alle aanmeldingen verwijderen? De helper verliest direct toegang.',
-      withdraw:j.mine==='confirmed'?'Je afmelden? De taak komt weer vrij en je verliest meteen toegang tot de instructies.':undefined,
-      remove:`${name} van deze taak halen en de plek weer openstellen?`,
-      decline:`De aanmelding van ${name} afwijzen?`,
-      accept:replacing ? `${replacing.name} vervangen door ${name}? De vorige helper verliest meteen toegang.` : undefined,
-      invite:j.invite?'De huidige privélink ongeldig maken en vervangen?':undefined,
+    const nm = esc(name ?? 'de helper'), prev = esc(replacing?.name ?? 'de vorige helper');
+    const question:Record<string,{title:string;ok:string;note:string}|undefined> = {
+      cancel:{title:'Taak schrappen?', ok:'Taak schrappen', note:'De taak en alle aanmeldingen gaan weg. De helper verliest direct toegang tot de instructies.'},
+      withdraw:j.mine==='confirmed'?{title:'Afmelden?', ok:'Afmelden', note:'De taak komt weer vrij en je verliest meteen toegang tot de instructies.'}:undefined,
+      remove:{title:`${name ?? 'Helper'} van de taak halen?`, ok:'Van de taak halen', note:`${nm} verliest meteen toegang tot de instructies. De plek gaat weer open.`},
+      decline:{title:'Aanmelding afwijzen?', ok:'Afwijzen', note:`De aanmelding van ${nm} gaat weg.`},
+      accept:replacing ? {title:'Helper vervangen?', ok:'Vervangen', note:`${nm} komt in de plaats van ${prev}. ${prev} verliest meteen toegang tot de instructies.`} : undefined,
+      invite:j.invite?{title:'Nieuwe privélink?', ok:'Vervangen', note:'De huidige privélink werkt daarna niet meer. Wie hem al heeft, kan zich er niet meer mee aanmelden.'}:undefined,
     };
-    if (question[action] && !window.confirm(question[action])) return;
+    const q = question[action];
+    if (q && !await modal({ title:q.title, icon:'warn', ok:q.ok, note:q.note })) return;
     await write({action,id:j.id,rev:j.rev,...(person?{person}:{}),...(token && action==='apply'?{token}:{})});
   };
   active = {close, hide, refresh};
-  dialog.oncancel = e=>{ if (!discard()) e.preventDefault() };
+  dialog.oncancel = e=>{ if (!draft?.changed) return; e.preventDefault(); void discard().then(go=>{ if (go) close() }) };
   dialog.onclose = close;
   dialog.showModal();
   title.textContent = 'Taken bij optredens';

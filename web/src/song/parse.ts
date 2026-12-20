@@ -166,6 +166,8 @@ const KV = /^\s*([A-Za-z][A-Za-z ]{0,19}?)\s*:\s*(.*?)\s*$/;
 const ORN_NOTES = '\\+\\s*[EADGBe]\\d{1,2}(?:[\\s,]+[EADGBe]\\d{1,2})*';
 export const GRIP = new RegExp(`^\\s*(\\S+)\\s*[=:]?\\s+([x\\dX]{6}|(?:(?:x|X|\\d{1,2})[\\s-]){5}(?:x|X|\\d{1,2}))(?:\\s+(${ORN_NOTES}))?\\s*$`);
 export const ORN_LINE = new RegExp(`^\\s*(\\S+)\\s*[=:]?\\s+(${ORN_NOTES})\\s*$`);
+/** The most versieringen one chord carries in a song; more in the text are ignored. */
+export const ORN_MAX = 2;
 /** Guitar strings as the versiering notes name them, low to high. */
 export const ORN_STRINGS = ['E', 'A', 'D', 'G', 'B', 'e'];
 /** "+ B3, G0" -> [{s:4,f:3},{s:3,f:0}] */
@@ -236,7 +238,8 @@ function addOrn(song: Song, name: string, notes: string) {
   const add = ornNotes(notes);
   if (!add.length) return;
   const have = ((song.orn ??= {})[name] ??= []);
-  for (const n of add) if (!have.some(o => o.s === n.s && o.f === n.f)) have.push(n);
+  // A chord carries at most ORN_MAX versieringen: "this is the chord, and you can play with it this way".
+  for (const n of add) if (have.length < ORN_MAX && !have.some(o => o.s === n.s && o.f === n.f)) have.push(n);
 }
 
 function gripFrets(s: string): number[] | null {

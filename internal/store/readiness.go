@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 )
@@ -113,14 +114,15 @@ func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readine
 	if err != nil {
 		return nil, err
 	}
-	// The date's line-up: who it waits for are the leden and the invallers
-	// it names (an invaller nobody put in the line-up is not waited for;
-	// their "kan" still counts).
+	// The date's line-up (eventlineup.go) and who it waits for: the leden,
+	// the invallers it names and those asked for it otherwise (asked.go).
+	// An unasked invaller's answer still counts, their silence does not.
 	slots := []LineupSlot{}
 	var subs []string
+	var asked []int64
 	for _, e := range p.Events {
 		if e.ID == ev.ID {
-			slots, subs = e.Lineup, e.Subs
+			slots, subs, asked = e.Lineup, e.Subs, e.Asked
 		}
 	}
 	inLineup := map[int64]bool{}
@@ -131,7 +133,7 @@ func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readine
 	for _, x := range ms {
 		if Full(x.Tier) && !x.Memoriam {
 			player[x.ID] = true
-			expected[x.ID] = x.Tier == TierLid || inLineup[x.ID]
+			expected[x.ID] = x.Tier == TierLid || inLineup[x.ID] || slices.Contains(asked, x.ID)
 		}
 	}
 	answer := map[int64]string{}
