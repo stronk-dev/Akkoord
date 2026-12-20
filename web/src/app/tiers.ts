@@ -18,8 +18,8 @@
 //   - someone in no band at all (geen) keeps Ik and Overleg → Gesprekken
 //     (the server's gesprekRoutes), and the no-band start page (Vandaag,
 //     today.ts) for anything else; ever let in (me.home), the whole home as
-//     an oud-lid has it: Scene → Prikbord and Muzikanten, the pleinen open
-//     to everyone, Ik → Muzikantkaart (body[data-home]);
+//     an oud-lid has it: Scene → Prikbord and Muzikanten (and the Pleinen
+//     once the Muzikantkaart is on), Ik → Muzikantkaart (body[data-home]);
 //   - Vandaag, the start page, is in every rail but the waiting one;
 //   - on a phone the rail is the bottom bar, arranged around the band's loop
 //     (CSS in app.html, U85): lid and invaller Vandaag, Liedjes, Oefenen,

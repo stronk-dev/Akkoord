@@ -46,7 +46,7 @@ try {
   check(await A.ev(`const a=document.querySelector('nav.rail a[data-nav=scene]'),o=document.querySelector('nav.rail a[data-nav=overleg]');return a.textContent.trim()==='Scene'&&!!a.querySelector('svg')&&a.querySelector('svg').innerHTML!==o.querySelector('svg').innerHTML`), 'rail: Scene has its own line icon');
   await A.click('nav.rail a[data-nav=scene]');
   check(await A.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scAgenda')&&document.querySelector('nav.rail a[data-nav=scene]').classList.contains('on')&&!document.querySelector('nav.rail a[data-nav=overleg]').classList.contains('on')`) && (await path(A)) === '/scene', 'rail: Scene opens the agenda at /scene, lit (Overleg is not)');
-  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#scTabs a')].map(a=>a.textContent.trim())`)) === JSON.stringify(['Agenda', 'Prikbord', 'Muzikanten', 'Bands', 'Pleinen']) && await A.ev(`return document.querySelector('#scTabs a.on')?.dataset.tab==='agenda'&&document.getElementById('scTabs').dataset.fit==='1'`), 'Scene: tabs Agenda, Prikbord, Muzikanten, Bands (fitTabs), Agenda lit', await A.ev(`return document.getElementById('scTabs')?.outerHTML.slice(0,300)`));
+  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#scTabs a')].map(a=>a.textContent.trim())`)) === JSON.stringify(['Agenda', 'Pleinen', 'Prikbord', 'Muzikanten', 'Bands']) && await A.ev(`return document.querySelector('#scTabs a.on')?.dataset.tab==='agenda'&&document.getElementById('scTabs').dataset.fit==='1'`), 'Scene: tabs Agenda, Pleinen, Prikbord, Muzikanten, Bands (fitTabs), Agenda lit', await A.ev(`return document.getElementById('scTabs')?.outerHTML.slice(0,300)`));
   await A.click('#scTabs a[data-tab=prikbord]');
   check(await A.until(`return !!document.getElementById('pkFilters')&&document.querySelector('#scTabs a.on')?.dataset.tab==='prikbord'`) && (await path(A)) === '/scene/prikbord', 'Prikbord opens at /scene/prikbord with its filters');
   check(await A.ev(`return document.getElementById('pkEmpty')?.textContent.includes('Nog niets')`), 'Prikbord: empty at first, with what to do');
@@ -54,7 +54,7 @@ try {
   check(await A.until(`return !!document.getElementById('mkList')&&!!document.getElementById('scMyCard')`) && (await path(A)) === '/scene/muzikanten', 'Muzikanten: the Muzikantkaart directory at /scene/muzikanten');
   await A.click('#scTabs a[data-tab=bands]');
   check(await A.until(`return !!document.getElementById('tDir')&&!!document.getElementById('tDirProfile')&&!document.getElementById('tMuz')`) && (await path(A)) === '/scene/bands', 'Bands: the band directory at /scene/bands (Muzikanten has its own tab)');
-  // Overleg keeps the band's talk, spaces and Pleinen; the scene left its side list.
+  // Overleg keeps the band's talk and spaces; the scene (and its Pleinen) left its side list.
   await A.go('/overleg');
   check(await A.until(`const s=document.querySelector('#vTalk .tkside');return s&&s.querySelector('#tNewSpace')&&!s.querySelector('#tScene,#tPrikbord,#tBands')&&!/Scene-agenda|Prikbord|Bands zoeken/.test(s.textContent)`), 'Overleg: no Scene section or directory link in the side list', await A.ev(`return document.querySelector('#vTalk .tkside')?.textContent.replace(/\\s+/g,' ')`));
   // Old routes redirect to their new place.

@@ -1,9 +1,11 @@
 // Scene: the rail item for what happens beyond the band (UX §4n, §4v;
 // band leader, 16 Dec 2026).
-// Tabs Agenda | Prikbord | Muzikanten | Bands over one pane:
+// Tabs Agenda | Pleinen | Prikbord | Muzikanten | Bands over one pane:
 //
 //   /scene                      the hub agenda (scene.ts)
 //   /scene/{id}                 an event page (scene.ts)
+//   /scene/pleinen              the forum's pleinen (pleinen.ts)
+//   /scene/plein/{id}           a plein (pleinen.ts)
 //   /scene/prikbord…            the prikbord (prikbord.ts)
 //   /scene/muzikanten           the Muzikantkaart directory (muzikant.ts)
 //   /scene/muzikanten/{id}      a musician's page (muzikant.ts)
@@ -12,14 +14,18 @@
 //   /scene/bands/{id}/r/{rid}   a band's release (releases.ts)
 //   /scene/bands/{id}/bericht/{pid}  a post on a band's channel (kanaal.ts)
 //
-// Aanhang get the Agenda, the Prikbord and Muzikanten; a former member
-// (oud-lid) the Prikbord and Muzikanten: their home without a band (the
-// server's homeRoutes). The band directory is for lids and invallers; a
-// band's page shows aanhang and former members only its releases, and a
-// release page is anyone's who may see it (the server decides). The old routes under
-// /overleg redirect here (scenePath), so links in old notices keep working.
+// The forum (Pleinen), the Prikbord and Muzikanten are for musicians (UX
+// §4n): a lid or invaller, or anyone let in whose Muzikantkaart is on
+// (musician(); the server's store.PleinReader). Aanhang get the Agenda only,
+// without the tab bar, until their card is on; a former member (oud-lid) or
+// someone in no band keeps the Prikbord and Muzikanten (their home, the
+// server's homeRoutes), and the Pleinen with the card on. The band directory
+// is for lids and invallers; a band's page shows aanhang and former members
+// only its releases, and a release page is anyone's who may see it (the
+// server decides). The old routes under /overleg redirect here (scenePath),
+// so links in old notices keep working.
 
-import { $, esc, app, full, fitTabs, here, tier, homeOnly } from './core.ts';
+import { $, esc, app, full, fitTabs, here, homeOnly, musician } from './core.ts';
 import { icon } from './icons.ts';
 import { showScene } from './scene.ts';
 import { showPrikbord, prikRoute, type PrikRoute } from './prikbord.ts';
@@ -29,12 +35,14 @@ import { showDirectory, type DirRoute } from './talkview.ts';
 import { showRelease } from './releases.ts';
 import { showPost } from './kanaal.ts';
 import { settingsReady } from './prefs.ts';
+import { showPleinen, showPlein, markPleinTab, loadPleinen } from './pleinen.ts';
 
-type Tab = 'agenda' | 'prikbord' | 'muzikanten' | 'bands';
-type Route = { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | PrikRoute | { kind: 'muzikanten' } | { kind: 'muzikant'; id: number } | DirRoute | { kind: 'release'; band: number; id: number } | { kind: 'post'; band: number; id: number };
+type Tab = 'agenda' | 'pleinen' | 'prikbord' | 'muzikanten' | 'bands';
+type Route = { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'pleinen' } | { kind: 'plein'; id: number } | PrikRoute | { kind: 'muzikanten' } | { kind: 'muzikant'; id: number } | DirRoute | { kind: 'release'; band: number; id: number } | { kind: 'post'; band: number; id: number };
 
 const TABS: [Tab, string, string, string][] = [
   ['agenda', '/scene', 'calendar', 'Agenda'],
+  ['pleinen', '/scene/pleinen', 'globe', 'Pleinen'],
   ['prikbord', '/scene/prikbord', 'flag', 'Prikbord'],
   ['muzikanten', '/scene/muzikanten', 'user', 'Muzikanten'],
   ['bands', '/scene/bands', 'people', 'Bands'],
@@ -47,6 +55,9 @@ export function scenePath(p: string): string | null {
   if ((m = /^\/overleg\/prikbord(\/.*)?$/.exec(p))) return '/scene/prikbord' + (m[1] ?? '').replace(/\/$/, '');
   if (/^\/overleg\/banden\/?$/.test(p)) return '/scene/bands';
   if ((m = /^\/overleg\/band\/(\d+)\/?$/.exec(p))) return '/scene/bands/' + m[1];
+  // The pleinen left Overleg for the Scene (SC01).
+  if (/^\/overleg\/pleinen\/?$/.test(p)) return '/scene/pleinen';
+  if ((m = /^\/overleg\/plein\/(\d+)\/?$/.exec(p))) return '/scene/plein/' + m[1];
   return null;
 }
 
@@ -55,6 +66,8 @@ function parse(p: string): Route {
   const pk = prikRoute(p);
   if (pk) return pk;
   if ((m = /^\/scene\/(\d+)\/?$/.exec(p))) return { kind: 'sceneEvent', id: +m[1] };
+  if (/^\/scene\/pleinen\/?$/.test(p)) return { kind: 'pleinen' };
+  if ((m = /^\/scene\/plein\/(\d+)\/?$/.exec(p))) return { kind: 'plein', id: +m[1] };
   if (/^\/scene\/muzikanten\/?$/.test(p)) return { kind: 'muzikanten' };
   if ((m = /^\/scene\/muzikanten\/(\d+)\/?$/.exec(p))) return { kind: 'muzikant', id: +m[1] };
   if (/^\/scene\/bands\/?$/.test(p)) return { kind: 'bands' };
@@ -64,12 +77,13 @@ function parse(p: string): Route {
   return { kind: 'scene' };
 }
 
-const tabOf = (r: Route): Tab => r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' || r.kind === 'muzikant' ? 'muzikanten' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'release' || r.kind === 'post' ? 'bands' : 'agenda';
+const tabOf = (r: Route): Tab => r.kind === 'pleinen' || r.kind === 'plein' ? 'pleinen' : r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' || r.kind === 'muzikant' ? 'muzikanten' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'release' || r.kind === 'post' ? 'bands' : 'agenda';
 
 const CSS = `
 #vScene{overflow:auto;width:100%}
 .scpage{padding:14px 18px 40px;display:grid;gap:12px;max-width:900px;width:100%;margin:0 auto;align-content:start}
 #scTabs[hidden]{display:none}
+#scTabs .udot{display:inline-block;position:static;width:8px;height:8px;margin:0 0 0 2px;border-radius:50%;background:var(--acc);flex:none}
 #vScene .tkmain{overflow:visible;padding:0;gap:12px}
 #vScene .tkmain>header{position:static;margin:0;padding:2px 0 8px}
 #vScene .tkmain>header .tkback{display:inline-flex;justify-content:center;min-height:34px;min-width:34px}
@@ -89,23 +103,31 @@ function css() {
 
 const go = (path: string) => { history.replaceState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
 
+/** May this person open a Scene page of this kind (UX §4n)? The server decides what each one holds. */
+function allowed(k: Route['kind']): boolean {
+  if (full()) return true;
+  const oud = homeOnly(); // a former member, or someone in no band with a home
+  if (k === 'pleinen' || k === 'plein') return musician(); // the forum: musicians only
+  if (k === 'prikbord' || k === 'prikPost' || k === 'muzikanten' || k === 'muzikant') return oud || musician();
+  if (k === 'band' || k === 'release' || k === 'post') return true; // a band's page and releases (the server trims them)
+  if (k === 'scene' || k === 'sceneEvent') return !oud;
+  return false; // the band directory: lids and invallers
+}
+
 /** Show the Scene area for the current URL. */
 export async function showSceneView() {
   convCss(); css();
   const v = $('vScene');
   document.title = 'Scene · Akkoord';
   if (!app.me) { v.innerHTML = '<div class="scpage"><p>De scene is er voor wie in een band zit. Vraag een bandlid om een uitnodigingslink.</p></div>'; return }
-  if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(label)}</a>`).join('')}<a href="/overleg/pleinen">${icon('globe')} Pleinen</a></nav><section class="tkmain" id="scMain"></section></div>`;
-  let r = parse(here());
-  // Aanhang: the agenda, the prikbord and the cards; a former member, or someone in no band with a home: the prikbord and the cards.
-  const oud = homeOnly(), home = ['prikbord', 'prikPost', 'muzikanten', 'muzikant', 'band', 'release', 'post'].includes(r.kind);
-  if (oud && !home) { go('/scene/prikbord'); return }
-  if (!full() && !oud && !home && r.kind !== 'scene' && r.kind !== 'sceneEvent') { go('/scene'); return }
+  if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(label)}</a>`).join('')}</nav><section class="tkmain" id="scMain"></section></div>`;
+  const r = parse(here());
+  if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }
   const tab = tabOf(r), bar = $('scTabs');
-  for (const a of bar.querySelectorAll<HTMLAnchorElement>('a')) {
-    const k = a.dataset.tab;
-    a.hidden = !full() && (!k || k === 'bands' || oud && k === 'agenda'); // Pleinen and Bands: lid and invaller
-  }
+  const TAB_KIND: Record<Tab, Route['kind']> = { agenda: 'scene', pleinen: 'pleinen', prikbord: 'prikbord', muzikanten: 'muzikanten', bands: 'bands' };
+  for (const a of bar.querySelectorAll<HTMLAnchorElement>('a')) a.hidden = !allowed(TAB_KIND[a.dataset.tab as Tab]);
+  // One tab left (aanhang without a Muzikantkaart: the Agenda): no tab bar (UX §4n).
+  bar.hidden = [...bar.querySelectorAll('a')].filter(a => !a.hidden).length < 2;
   for (const a of bar.querySelectorAll<HTMLAnchorElement>('a')) {
     const on = a.dataset.tab === tab;
     a.classList.toggle('on', on);
@@ -119,8 +141,12 @@ export async function showSceneView() {
   // The last view and filters follow the account (J42): on a new device wait for its settings once.
   await settingsReady();
   if (!main.isConnected) return;
+  // The dot on Pleinen when a plein I joined has something new (never a number).
+  if (musician() && r.kind !== 'pleinen' && r.kind !== 'plein') void loadPleinen().then(markPleinTab);
   switch (r.kind) {
     case 'scene': case 'sceneEvent': return showScene(main, r);
+    case 'pleinen': await showPleinen(main, markPleinTab); return markPleinTab();
+    case 'plein': await showPlein(main, r.id, markPleinTab); return markPleinTab();
     case 'prikbord': case 'prikPost': return showPrikbord(main, r);
     case 'muzikanten': return showMusicians(main);
     case 'muzikant': return showMusician(main, r.id);

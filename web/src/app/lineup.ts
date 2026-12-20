@@ -354,7 +354,7 @@ export async function rustPane(box: HTMLElement) {
   const votes = s.votes.length ? `${s.votes.map(esc).join(', ')} (${s.votes.length} van ${s.need} nodig)` : `nog niemand (${s.need} nodig)`;
   // Alles downloaden is Exporteren, just above (band.ts; one band export, lid only).
   // The pleinen the band runs: resting leaves them without a moderator (pleinen.ts, Overdragen).
-  const pl = s.pleinen?.length ? s.pleinen.map(p => `<a href="/overleg/plein/${p.id}">${esc(p.title)}</a>`).join(', ') : '';
+  const pl = s.pleinen?.length ? s.pleinen.map(p => `<a href="/scene/plein/${p.id}">${esc(p.title)}</a>`).join(', ') : '';
   const plWarn = pl ? `<p class="small" id="rustPleinen">${icon('globe')} ${s.resting
     ? `Jullie band beheert ${pl}. Zolang de band rust, heeft dat plein geen moderator: draag het over aan een andere band (Overdragen in het plein), anders kiest de beheerder.`
     : `Jullie band beheert ${pl}. Rust de band, dan heeft dat plein geen moderator. Draag het daarom eerst over aan een andere band (Overdragen in het plein); anders kiest de beheerder.`}</p>` : '';

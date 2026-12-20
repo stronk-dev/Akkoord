@@ -167,7 +167,7 @@ journeys per persona (§4), each ending with its exit.
    - Could not leave a band's aanhang on their own (now *Niet meer volgen*, see 10).
 4. **Current solutions outside Akkoord.** Instagram, a Facebook event, a separate WhatsApp "fans" group, word of mouth.
 5. **What Akkoord offers today.**
-   - Aanhang tier: the Aanhang channel, gigs with setlist titles, takes marked *Voor aanhang*, nights marked for aanhang, the scene agenda, pleinen open to aanhang, RSVP as publiek, Wie betaalde wat for events they attended (`aanhangRoutes`, `tiers.go:80`; DESIGN §10.2, UX §4i). Built.
+   - Aanhang tier: the Aanhang channel, gigs with setlist titles, takes marked *Voor aanhang*, nights marked for aanhang, the scene agenda, the pleinen only with the Muzikantkaart on (musicians only, 20 Dec 2026), RSVP as publiek, Wie betaalde wat for events they attended (`aanhangRoutes`, `tiers.go:80`; DESIGN §10.2, UX §4i). Built.
    - `TestAanhangNeverGetsLyrics` guards the lyric boundary.
    - Crew Taken at a gig are open to aanhang (`GET/POST /api/crew` in `aanhangRoutes`).
 6. **How we can improve.**
@@ -692,7 +692,7 @@ symmetric, so each pair is listed once. Missing and designed paths are marked.
 | Invaller | Bands looking for a stand-in | Invallerlijst, Invaller zoeken, jam call (built) |
 | Musician without a band | Bands | Muzikantkaart, Prikbord, invallerlijst, Gesprekken (built, with any membership but wacht, oud-lid included) |
 | Musician | Musician | Contact request, Gesprekken, "Nog eens samen spelen?" (built) |
-| Aanhang | Scene | Scene agenda, RSVP as publiek, pleinen open to aanhang (built) |
+| Aanhang | Scene | Scene agenda, RSVP as publiek; the pleinen only with the Muzikantkaart on (built) |
 | Any member | Operator | Probleem melden, Melden, moderation statements (built) |
 | Plein moderator | Plein members | Hide, slow mode, log (built) |
 | Public visitor | Band | `/p/{slug}`, `/uitagenda`, `.ics`, RSS, share links with scat (built) |

@@ -83,8 +83,11 @@ func TestPrikbordTrustLevels(t *testing.T) {
 	setTierDB(t, st, inge, store.TierInvaller)
 	setTierDB(t, st, fan, store.TierAanhang)
 
-	// Tiers: aanhang reads the board as themselves (their home, tiers.go
-	// homeRoutes) and never places for the band.
+	// Tiers: the board is for musicians (tiers.go musicianRoutes): aanhang
+	// read it as themselves once their Muzikantkaart is on, and never place
+	// for the band.
+	want(t, fan.do("GET", "/api/prikbord", nil, nil), 403)
+	want(t, fan.do("PUT", "/api/me/muzikantkaart", map[string]any{"on": true, "name": "Fan", "instruments": []string{"zang"}, "region": "utrecht"}, nil), 200)
 	want(t, fan.do("GET", "/api/prikbord", nil, nil), 200)
 	want(t, fan.do("POST", "/api/prikbord", gezocht("basgitaar"), nil), 403)
 

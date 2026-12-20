@@ -9,7 +9,7 @@ test('presence: paths name their area and item', () => {
   assert.equal(spotOf('/planner/2026-12')?.area, 'Agenda');
   assert.equal(spotOf('/opnames/5/bewerken')?.id, 5);
   assert.equal(spotOf('/opnames/sessie/n2026-12-12_x_1')?.kind, undefined);
-  assert.equal(spotOf('/overleg/plein/4')?.kind, 'plein');
+  assert.equal(spotOf('/scene/plein/4')?.kind, 'plein');
   assert.equal(spotOf('/overleg/9')?.kind, 'conv');
   assert.equal(spotOf('/overleg/onderwerpen')?.area, 'Overleg');
   assert.ok(spotOf('/ik/privacy')?.own);
@@ -23,7 +23,7 @@ test('presence: the line in the top bar', () => {
   assert.equal(presenceLine('Anna', '/liedjes/12', 'edit', 'Maybe in Time'), 'Anna bewerkt Maybe in Time');
   assert.equal(presenceLine('Anna', '/setlijsten/2', '', 'Paaspop'), 'Anna · Setlijst: Paaspop');
   assert.equal(presenceLine('Anna', '/overleg/3', '', 'algemeen'), 'Anna · Overleg: #algemeen');
-  assert.equal(presenceLine('Anna', '/overleg/plein/3', '', 'Gear'), 'Anna · Plein: Gear');
+  assert.equal(presenceLine('Anna', '/scene/plein/3', '', 'Gear'), 'Anna · Plein: Gear');
   assert.equal(presenceLine('Anna', '/planner', '', undefined), 'Anna · Agenda');
   assert.equal(presenceLine('Anna', '/grepen', '', undefined), 'Anna · Grepen');
   // Not visible to the viewer: the area only.

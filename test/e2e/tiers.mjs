@@ -91,18 +91,21 @@ try {
     await G.ev(`return [...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim())`));
   check(await G.until(`return document.getElementById('vTalk').textContent.includes('Welkom bij de aanhang')`), 'aanhang: reads the Aanhang channel');
   check(!(await G.ev(`return !!document.querySelector('#vTalk .cvshare')`)), 'aanhang: no "Delen…" for cards');
-  // Scene: the agenda, and the person's home (Prikbord, Muzikanten); the band directory and Pleinen are for lids and invallers.
+  // Scene (UX §4n): aanhang without a Muzikantkaart get the agenda only, without the tab bar; Pleinen, Prikbord,
+  // Muzikanten and the band directory are for musicians.
   await G.click('nav.rail a[data-nav=scene]');
   const scTabs = `return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`;
-  check(await G.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scAgenda')`) && (await G.ev(path)) === '/scene' && await G.ev(scTabs) === 'agenda,prikbord,muzikanten', 'aanhang: Scene shows the agenda, the Prikbord and Muzikanten tabs', [await G.ev(path), await G.ev(scTabs)]);
-  for (const to of ['/scene/prikbord', '/scene/muzikanten']) {
-    await G.go(to);
-    check(await G.until(`${path}===${JSON.stringify(to)}`), `aanhang: ${to} opens (their home)`, await G.ev(path));
-  }
-  for (const to of ['/scene/bands', '/overleg/banden']) {
+  check(await G.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scAgenda')`) && (await G.ev(path)) === '/scene' && await G.ev(`return document.getElementById('scTabs').hidden`), 'aanhang: Scene shows the agenda only, without a tab bar', [await G.ev(path), await G.ev(scTabs)]);
+  for (const to of ['/scene/prikbord', '/scene/muzikanten', '/scene/pleinen', '/overleg/pleinen', '/scene/bands', '/overleg/banden']) {
     await G.go(to);
     check(await G.until(`${path}==='/scene'&&!!document.getElementById('scAgenda')`), `aanhang: ${to} lands on the scene agenda`, await G.ev(path));
   }
+  // The server refuses them too (tiers.go musicianRoutes, store.PleinReader), not only the app.
+  const refusedApi = [];
+  for (const p of ['/api/prikbord', '/api/prikbord/mine', '/api/muzikanten', '/api/directory']) { const r = await call(G, 'GET', p); if (r.status !== 403) refusedApi.push([p, r.status]) }
+  const pl = await call(G, 'GET', '/api/pleinen');
+  check(!refusedApi.length && (pl.j?.pleinen ?? []).length === 0, 'aanhang without a Muzikantkaart: the API refuses Prikbord, Muzikanten and the band directory, and lists no plein', { refusedApi, pleinen: pl.status });
+  check((await call(G, 'GET', '/api/me/muzikantkaart')).status === 200, 'aanhang: the Muzikantkaart editor stays open (the way in)');
   await G.go('/agenda');
   check(await G.until(`return document.getElementById('vAgenda').classList.contains('active')&&document.querySelector('#gigsNext .gig')?.textContent.includes('Paradiso')`), 'agenda: the gig');
   check(await G.ev(`const t=document.getElementById('vAgenda').textContent;return t.includes('Nachtvlucht')&&t.includes('Zomertour')&&!t.includes('Oefenhok')`), 'agenda: setlist titles, no rehearsal',

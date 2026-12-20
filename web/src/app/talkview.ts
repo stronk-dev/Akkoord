@@ -13,7 +13,7 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, homeOnly, menu, modal, settings, setSetting } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, menu, modal, settings, setSetting } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
@@ -32,7 +32,7 @@ import { sceneLive } from './scene.ts';
 import { state as proposalState, decisionLabel, shortWhen, type Thread } from './threads.ts';
 import { avatar } from './avatar.ts';
 import { messageBandmate } from './gesprek.ts';
-import { joinedPleinen, loadPleinen, pleinSide, showPleinen, showPlein, initPleinen } from './pleinen.ts';
+import { joinedPleinen, loadPleinen, initPleinen } from './pleinen.ts';
 
 interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[]; last_body?: string; last_by?: string; last_member?: number }
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
@@ -50,7 +50,7 @@ export interface Notice { night?: string; expense?: number; event?: number; what
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
 type Route = { kind: 'conv'; id: number } | { kind: 'topics' } | { kind: 'space'; id: number } | { kind: 'new'; space: number } | { kind: 'home' } | { kind: 'inbox' }
-  | { kind: 'pleinen' } | { kind: 'plein'; id: number } | { kind: 'newspace' } | DirRoute;
+  | { kind: 'newspace' } | DirRoute;
 
 let route: Route = { kind: 'home' };
 let chans: Chan[] = [];
@@ -82,8 +82,6 @@ function parse(p: string): Route {
   if (/^\/overleg\/ruimte\/nieuw\/?$/.test(p)) return { kind: 'newspace' };
   if ((m = /^\/overleg\/ruimte\/(\d+)\/?$/.exec(p))) return { kind: 'space', id: +m[1] };
   if ((m = /^\/overleg\/nieuw(?:\/(\d+))?\/?$/.exec(p))) return { kind: 'new', space: m[1] ? +m[1] : 0 };
-  if (/^\/overleg\/pleinen\/?$/.test(p)) return { kind: 'pleinen' };
-  if ((m = /^\/overleg\/plein\/(\d+)\/?$/.exec(p))) return { kind: 'plein', id: +m[1] };
   return { kind: 'home' };
 }
 
@@ -135,13 +133,12 @@ function sideHtml() {
   const topicsUnread = (counts?.topics ?? 0) > 0;
   const chanList = `${open.map(c => chanLink(c, c.id === cur)).join('')}
     ${gone.length ? `<details><summary class="small">${tr('talk.archived', { n: gone.length })}</summary>${gone.map(c => chanLink(c, c.id === cur)).join('')}</details>` : ''}`;
-  const pleinen = pleinSide({ plein: route.kind === 'plein' ? route.id : 0, all: route.kind === 'pleinen' });
   const anyUnread = (counts?.topics ?? 0) + Object.values(counts?.channels ?? {}).filter(Boolean).length + Object.values(counts?.spaces ?? {}).filter(Boolean).length + Object.values(counts?.directs ?? {}).filter(Boolean).length > 0;
   const gesprekken = directSide(cur);
   const allRead = anyUnread ? `<button class="sm btn" data-a="allread" id="tAllRead" data-tip="${tr('talk.allRead')}" aria-label="${tr('talk.allRead')}">${icon('check')}</button>` : '';
   const inbox = `<a class="tch${route.kind==='inbox'?' on':''}" href="/overleg/inbox">${icon('list')} ${tr('talk.inbox')}</a>`;
-  if (tier() === 'oud-lid' || tier() === 'geen') return `${inbox}${gesprekken || `<h4>${tr('talk.directs')}</h4><p class="small" id="tNoDirects">${tr('talk.noDirects')}</p>`}${homeOnly() ? pleinen : ''}`; // a former member, or someone in no band: their own Gesprekken, and with a home the pleinen open to everyone
-  if (!full()) return `${inbox}<h4>${tr('talk.channels')}<span class="sp"></span>${allRead}</h4>${chanList}${gesprekken}${pleinen}`; // aanhang: the Aanhang channel (and private ones they are in), their 1-on-1s, pleinen open to aanhang
+  if (tier() === 'oud-lid' || tier() === 'geen') return `${inbox}${gesprekken || `<h4>${tr('talk.directs')}</h4><p class="small" id="tNoDirects">${tr('talk.noDirects')}</p>`}`; // a former member, or someone in no band: their own Gesprekken (the pleinen are in the Scene)
+  if (!full()) return `${inbox}<h4>${tr('talk.channels')}<span class="sp"></span>${allRead}</h4>${chanList}${gesprekken}`; // aanhang: the Aanhang channel (and private ones they are in), their 1-on-1s
   return `${inbox}<h4>${tr('talk.channels')}<span class="sp"></span>${allRead}<a class="sm btn" href="/overleg/nieuw" data-tip="${tr('talk.newChannel')}" aria-label="${tr('talk.newChannel')}">${icon('plus')}</a></h4>
     ${chanList}
     <h4>${tr('talk.topics')}</h4>
@@ -150,8 +147,7 @@ function sideHtml() {
     <h4>${tr('talk.otherBands')}</h4>
     ${spaces.map(sp => `<a class="tch${route.kind === 'space' && route.id === sp.id ? ' on' : ''}" href="/overleg/ruimte/${sp.id}" data-space="${sp.id}">${icon('space')}<span class="grow">${esc(sp.name)}</span></a>
       ${(spaceChans[sp.id] ?? []).filter(c => !c.archived_at).map(c => chanLink(c, c.id === cur).replace('class="tch', 'class="tch sub')).join('')}`).join('')}
-    <a class="tch${route.kind === 'newspace' ? ' on' : ''}" href="/overleg/ruimte/nieuw" id="tNewSpace">${icon('plus')}<span class="grow">${tr('talk.newSpaceWith')}</span></a>
-    ${pleinen}`;
+    <a class="tch${route.kind === 'newspace' ? ' on' : ''}" href="/overleg/ruimte/nieuw" id="tNewSpace">${icon('plus')}<span class="grow">${tr('talk.newSpaceWith')}</span></a>`;
 }
 
 function drawSide() {
@@ -214,8 +210,6 @@ export async function showTalk() {
     case 'space': return showSpace(main, route.id);
     case 'new': return showNew(main, route.space);
     case 'newspace': return showNewSpace(main);
-    case 'pleinen': document.title = tr('talk.pleinen') + ' · Akkoord'; return showPleinen(main, drawSide);
-    case 'plein': return showPlein(main, route.id, drawSide);
   }
 }
 
@@ -256,7 +250,7 @@ async function showInbox(main: HTMLElement) {
         path:'/overleg/'+c.id, unread:c.scope==='direct' ? counts?.directs?.[c.id] ?? c.unread : counts?.channels?.[c.id] ?? c.unread, at:c.last_at||0,
         by:c.last_by, who:c.last_member, body:c.last_body, icon:aud()[c.scope]?.[0] ?? 'hash',
       })),
-      ...joinedPleinen().map(p=>({group:'Pleinen',title:p.title,audience:'Plein',path:'/overleg/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
+      ...joinedPleinen().map(p=>({group:'Pleinen',title:p.title,audience:'Plein',path:'/scene/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
       ...(threads?.ok ? threads.j : []).filter(t=>!t.closed_at || (t.decision && t.unread)).map(t=>({
         group:t.decision?(t.decision.muted?'Onderwerpen':'Voorstellen'):proposalState(t)==='open' && !t.votes?.some(v=>v.member===app.me?.id)?'Stemmen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || 'Onderwerp',
         audience:[t.decision?decisionLabel(t):'Band',t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
@@ -306,7 +300,8 @@ async function showConv(main: HTMLElement, id: number) {
     const r = await api<{ conv: Chan }>('GET', `/api/convs/${id}`);
     if (!r.ok) { if (isGone(r.status)) showGone('conv'); else main.innerHTML = '<p>Laden lukte niet. Controleer je verbinding.</p>'; return }
     if (r.j.conv.recording) { history.replaceState(null, '', `/opnames/${r.j.conv.recording}${location.hash}`); dispatchEvent(new PopStateEvent('popstate')); return }
-    if (r.j.conv.plein) { history.replaceState(null, '', `/overleg/plein/${r.j.conv.plein}${location.hash}`); route = { kind: 'plein', id: r.j.conv.plein }; drawSide(); return showPlein(main, r.j.conv.plein, drawSide) }
+    // A plein lives in the Scene (Pleinen tab): an old link to its conversation opens it there.
+    if (r.j.conv.plein) { history.replaceState(null, '', `/scene/plein/${r.j.conv.plein}${location.hash}`); dispatchEvent(new PopStateEvent('popstate')); return }
     if (r.j.conv.scope !== 'space' && r.j.conv.scope !== 'direct') {
       if (route.kind !== 'conv' || route.id !== id || !main.isConnected) return;
       history.replaceState(null, '', '/overleg/onderwerpen?onderwerp=' + id + location.hash);

@@ -1,15 +1,10 @@
-// Pleinen: the kinds, audiences and slow-mode steps. Pure: no DOM. The
+// Pleinen: the kinds and slow-mode steps (a plein is for musicians only: no audience to pick). Pure: no DOM. The
 // region list is the server's one list (GET /api/regions and the pleinen
 // answers' `regions`, internal/server/regions.go), never a copy here.
 
 export const PLEIN_KINDS: [kind: string, label: string, group: string][] = [
   ['regio', 'Regio', "Regio's"], ['genre', 'Genre', 'Genres'], ['instrument', 'Instrument', 'Instrumenten'], ['onderwerp', 'Onderwerp', 'Onderwerpen'],
 ];
-
-export const AUDIENCE: Record<string, [label: string, tip: string]> = {
-  muzikanten: ['Muzikanten', 'Leden en invallers van alle bands lezen en schrijven hier. De aanhang ziet dit plein niet.'],
-  iedereen: ['Iedereen, ook aanhang', 'Ook de aanhang van bands (partners, crew, fans) leest en schrijft hier mee.'],
-};
 
 /** Slow mode steps (seconds) with their Dutch label. */
 export const SLOW: [secs: number, label: string][] = [[0, 'Uit'], [30, '30 seconden'], [120, '2 minuten'], [600, '10 minuten'], [3600, '1 uur']];

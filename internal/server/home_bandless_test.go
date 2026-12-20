@@ -49,7 +49,7 @@ func TestHomeInNoBand(t *testing.T) {
 	var chans []store.Conv
 	want(t, a.do("GET", "/api/convs?kind=channel", nil, &chans), 200)
 	algemeen := chans[0].ID
-	utrecht := seedPlein(t, admin, "", "regio", "Utrecht", "iedereen")
+	utrecht := seedPlein(t, admin, "", "regio", "Utrecht", "muzikanten")
 	gear := seedPlein(t, admin, "Gear", "onderwerp", "", "muzikanten")
 
 	// While she stands in: her card and the invallerlijst.
@@ -202,19 +202,32 @@ func TestHomeInNoBand(t *testing.T) {
 		t.Fatalf("interest answered = %+v, want the pair with Noor %d", ip, cp.Conv)
 	}
 
-	// Pleinen: those open to everyone, as herself; not the musicians' one.
+	// Pleinen: the forum is for musicians; with her Muzikantkaart on she is
+	// one, so every plein, as herself.
 	ps := listPleinen(t, v)
-	if len(ps) != 1 || ps[0].ID != utrecht.ID {
+	if len(ps) != 2 {
 		t.Fatalf("pleinen = %+v", ps)
 	}
 	if code, m, _ := pleinPost(t, v, utrecht.Conv, map[string]any{"text": "Wie jamt er zaterdag?"}); code != 201 || m.AuthorName != "Vera" || m.Band != "" {
 		t.Fatalf("plein post = %d %+v", code, m)
 	}
 	want(t, v.do("GET", "/api/convs/"+itoa(utrecht.Conv), nil, nil), 200)
-	want(t, v.do("GET", "/api/convs/"+itoa(gear.Conv), nil, nil), 404)
-	if code, _, _ := pleinPost(t, v, gear.Conv, map[string]any{"text": "hoi"}); code != 404 {
-		t.Fatalf("muzikanten plein post = %d", code)
+	want(t, v.do("GET", "/api/convs/"+itoa(gear.Conv), nil, nil), 200)
+	var vme struct{ Musician bool }
+	want(t, v.do("GET", "/api/me", nil, &vme), 200)
+	if !vme.Musician {
+		t.Fatalf("bandless me with the card on: musician = false")
 	}
+	// Her card off: no longer a musician, no pleinen.
+	st.DB.Exec(`UPDATE musician_cards SET shown = 0 WHERE name = 'Vera'`)
+	if ps := listPleinen(t, v); len(ps) != 0 {
+		t.Fatalf("pleinen with the card off = %+v", ps)
+	}
+	want(t, v.do("GET", "/api/convs/"+itoa(utrecht.Conv), nil, nil), 404)
+	if code, _, _ := pleinPost(t, v, utrecht.Conv, map[string]any{"text": "hoi"}); code != 404 {
+		t.Fatalf("plein post with the card off = %d", code)
+	}
+	st.DB.Exec(`UPDATE musician_cards SET shown = 1 WHERE name = 'Vera'`)
 	want(t, v.do("POST", "/api/pleinen/propose", map[string]any{"title": "X"}, nil), 403)
 
 	// Live: her own pages hear her Gesprek, and nobody sees her as here.

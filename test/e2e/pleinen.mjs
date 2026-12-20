@@ -1,9 +1,11 @@
-// Browser test of Pleinen (docs/DESIGN.md §10.4): the admin seeds "Utrecht"
-// (for everyone) and "Gear" (musicians only) in /beheer; a musician posts as
+// Browser test of Pleinen (docs/DESIGN.md §10.4), the Scene's forum for
+// musicians only (SC01): the admin seeds "Utrecht" and "Gear" in /beheer
+// (no audience to pick); the pleinen are a Scene tab (/scene/pleinen), gone
+// from Overleg's side list, and the old /overleg/plein… links redirect; a musician posts as
 // "Sanne · De Wolven" with her band-member picture (16 Dec) and a musician of another band sees
 // exactly that, through the message-scoped route; a post als band shows the
-// band logo; an aanhang gets 403 on a muzikanten plein's picture; an aanhang sees only the `iedereen` plein and posts
-// there; a lid of another band proposes a plein and the admin approves it;
+// band logo; an aanhang without a Muzikantkaart gets no Pleinen tab, no plein and 403 on a plein's picture, and with
+// the card on is a musician: the Pleinen tab, every plein, and posts there; a joined plein's news is a dot on the tab; a lid of another band proposes a plein and the admin approves it;
 // the moderator hides a post and its author sees why; editing (16 Dec): Koperkapel edits its pending proposal, Sanne (a lid of the
 // owner band) renames Gear and Kees sees the new title live while he has no
 // Bewerken button, the admin edits a description in /beheer; the phone layout;
@@ -37,7 +39,7 @@ try {
   const A = await page(), S = await page(), K = await page(), L = await page();
   await A.join(INV, 'Anna'); await S.join(INV2, 'Sanne'); await K.join(INVK, 'Kees');
 
-  // ---- the admin seeds Utrecht (iedereen) and Gear (muzikanten) in /beheer ----
+  // ---- the admin seeds Utrecht and Gear in /beheer (musicians only: no audience to pick) ----
   const id = /^(\d+)\s/m.exec(cli('list', '-q', 'Anna').split('\n').slice(1).find(l => l.includes('Anna')) ?? '')?.[1];
   cli('grant', '-account', id);
   // Established musicians: a new account's probation (trust.mjs) refuses proposing a plein.
@@ -48,31 +50,48 @@ try {
   await A.click('#admWrap [data-tab=moderatie]');
   await A.click('[data-view=pleinen]');
   await A.until(`return !!document.getElementById('admPlein')`);
-  const seed = async (title, kind, aud, region = '') => {
-    await A.ev(`const f=document.getElementById('admPlein');f.parentElement.open=true;f.elements.title.value=${JSON.stringify(title)};f.elements.kind.value=${JSON.stringify(kind)};f.dispatchEvent(new Event('change',{bubbles:true}));${region ? `f.elements.region.value=${JSON.stringify(region)};` : ''}f.querySelector('[name=aud][value=${aud}]').checked=true;f.requestSubmit()`);
+  check(await A.ev(`return !document.querySelector('#admPlein [name=aud]')&&!document.querySelector('[data-paud]')`), 'beheer: no "Voor wie" choice (the forum is for musicians only)');
+  const seed = async (title, kind, region = '') => {
+    await A.ev(`const f=document.getElementById('admPlein');f.parentElement.open=true;f.elements.title.value=${JSON.stringify(title)};f.elements.kind.value=${JSON.stringify(kind)};f.dispatchEvent(new Event('change',{bubbles:true}));${region ? `f.elements.region.value=${JSON.stringify(region)};` : ''}f.requestSubmit()`);
     return A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.querySelector('h3').textContent.includes(${JSON.stringify(title || 'Utrecht')}))`);
   };
   // The region select holds the server's one list (GET /api/regions): ids, with their labels.
   check(await A.ev(`const o=document.querySelector('#admPlein [name=region] option[value=utrecht]');return o?.textContent==='Utrecht e.o.'&&document.querySelectorAll('#admPlein [name=region] option').length===(await (await fetch('/api/regions')).json()).length`), 'beheer: the region select is the server\'s one list');
-  check(await seed('', 'regio', 'iedereen', 'utrecht'), 'beheer: Utrecht seeded (title from the region)');
-  check(await seed('Gear', 'onderwerp', 'muzikanten'), 'beheer: Gear seeded');
+  check(await seed('', 'regio', 'utrecht'), 'beheer: Utrecht seeded (title from the region)');
+  check(await seed('Gear', 'onderwerp'), 'beheer: Gear seeded');
+  check((await call(A, 'POST', '/api/admin/pleinen', { title: 'Fans', kind: 'onderwerp', audience: 'iedereen' })).status === 400, 'API: no plein for everyone (aanhang too)');
   const all = await pleinen(A), utrecht = all.find(p => p.title === 'Utrecht'), gear = all.find(p => p.title === 'Gear');
-  check(utrecht?.audience === 'iedereen' && gear?.audience === 'muzikanten' && gear.owner === 'De Wolven' && gear.moderators[0]?.name === 'Anna', 'beheer: audiences, owner band, admin is the first moderator', all);
+  check(utrecht?.audience === 'muzikanten' && gear?.audience === 'muzikanten' && gear.owner === 'De Wolven' && gear.moderators[0]?.name === 'Anna', 'beheer: audiences, owner band, admin is the first moderator', all);
+
+  // ---- the Scene's Pleinen tab; Overleg has none; old links redirect ----
+  await S.send('Page.bringToFront');
+  await S.go('/scene');
+  await S.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scAgenda')`);
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Agenda', 'Pleinen', 'Prikbord', 'Muzikanten', 'Bands']), 'Scene: tabs Agenda, Pleinen, Prikbord, Muzikanten, Bands', await S.ev(`return document.getElementById('scTabs')?.textContent`));
+  await S.click('#scTabs a[data-tab=pleinen]');
+  check(await S.until(`return document.querySelectorAll('#plAll .plcard').length===2&&document.querySelector('#scTabs a.on')?.dataset.tab==='pleinen'`) && await S.ev(`return location.pathname.endsWith('/scene/pleinen')`), 'musician: Scene → Pleinen at /scene/pleinen, both pleinen, the tab lit');
+  check(await S.ev(`return document.getElementById('plAll').textContent.includes('Sanne · De Wolven')`), 'overview: says who you speak as');
+  await S.go('/overleg/inbox');
+  check(await S.until(`const s=document.querySelector('#vTalk .tkside');return s&&!!s.querySelector('#tNewSpace')&&!s.querySelector('#tPleinen,[data-plein]')&&!/Pleinen/.test(s.textContent)`), 'Overleg: no Pleinen in the side list', await S.ev(`return document.querySelector('#vTalk .tkside')?.textContent.replace(/\\s+/g,' ')`));
+  await S.go('/overleg/pleinen');
+  check(await S.until(`return location.pathname.endsWith('/scene/pleinen')&&!!document.getElementById('plAll')`), 'old link: /overleg/pleinen opens Scene → Pleinen', await S.ev(`return location.pathname`));
+  await S.go(`/overleg/plein/${gear.id}`);
+  check(await S.until(`return location.pathname.endsWith('/scene/plein/${gear.id}')&&!!document.querySelector('#vScene #tConv')&&document.querySelector('#scTabs a.on')?.dataset.tab==='pleinen'`), 'old link: /overleg/plein/{id} opens the plein in the Scene, Pleinen lit', await S.ev(`return location.pathname`));
+  await S.go(`/overleg/${gear.conv}`);
+  check(await S.until(`return location.pathname.endsWith('/scene/plein/${gear.id}')&&!!document.querySelector('#vScene #tConv')`), "old link: the plein's conversation id opens it in the Scene", await S.ev(`return location.pathname`));
 
   // ---- Sanne joins Gear and posts as "Sanne · De Wolven" ----
-  await S.send('Page.bringToFront');
-  await S.go('/overleg/pleinen');
-  check(await S.until(`return document.querySelectorAll('#plAll .plcard').length===2`), 'musician: sees both pleinen');
-  check(await S.ev(`return document.getElementById('plAll').textContent.includes('Sanne · De Wolven')`), 'overview: says who you speak as');
+  await S.go('/scene/pleinen');
+  await S.until(`return document.querySelectorAll('#plAll .plcard').length===2`);
   await S.click(`.plcard[data-plein="${gear.id}"] [data-pa=join]`);
-  check(await S.until(`return !!document.querySelector('.tkside [data-plein="${gear.id}"]')`), 'join: Gear in the sidebar');
-  await S.click(`.tkside [data-plein="${gear.id}"]`);
+  check(await S.until(`return !!document.querySelector('#plJoined .plcard[data-plein="${gear.id}"]')`), 'join: Gear under Jouw pleinen');
+  await S.click(`#plJoined .plcard[data-plein="${gear.id}"] .grow>a`);
   check(await S.until(`return document.querySelector('#tConv .plhat')?.textContent.includes('Sanne · De Wolven')`), 'composer: "Je post als Sanne · De Wolven"');
   check(await S.ev(`return [...document.querySelectorAll('#plHat option')].map(o=>o.textContent).join('|').includes('De Wolven (als band)')`), 'composer: a lid may post as the band');
   check(await putPng(S, '/api/members/{me}/avatar', '#d9480f', 'face') === 200, 'Sanne has a band-member picture');
   await post(S, 'Wie heeft een goede DI-box over?');
   await K.send('Page.bringToFront');
-  await K.go(`/overleg/plein/${gear.id}`);
+  await K.go(`/scene/plein/${gear.id}`);
   const picRe = new RegExp(`^/api/(b/[^/]+/)?pleinen/${gear.id}/messages/\\d+/avatar\\?v=\\d+$`);
   const seen = await K.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes('goede DI-box'));const i=m?.querySelector('img.av');return i&&i.complete&&i.naturalWidth>0&&{name:m.querySelector('.cvname')?.textContent,band:m.querySelector('.cvband')?.textContent,src:i.getAttribute('src')}`);
   check(seen && seen.name === 'Sanne' && seen.band === 'De Wolven' && picRe.test(seen.src), 'other band: sees Sanne · De Wolven with her picture from the plein route', seen);
@@ -84,12 +103,12 @@ try {
   await A.send('Page.bringToFront');
   check(await putPng(A, '/api/band/logo', '#1c7ed6', 'logo') === 200, 'De Wolven has a logo');
   await S.send('Page.bringToFront');
-  await S.go(`/overleg/plein/${gear.id}`);
+  await S.go(`/scene/plein/${gear.id}`);
   await S.until(`return !!document.getElementById('plHat')`);
   await S.ev(`document.getElementById('plHat').value='band'`);
   await post(S, 'De Wolven zoeken een oefenruimte');
   await K.send('Page.bringToFront');
-  await K.go(`/overleg/plein/${gear.id}`);
+  await K.go(`/scene/plein/${gear.id}`);
   const bp = await K.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes('oefenruimte'));const i=m?.querySelector('img.av.band');return i&&i.complete&&i.naturalWidth>0&&{name:m.querySelector('.cvname')?.textContent,src:i.getAttribute('src')}`);
   check(bp && bp.name === 'De Wolven' && picRe.test(bp.src), 'other band: a post als band shows the band logo', bp);
   if (process.env.PLEIN_SHOT) await K.shot(process.env.PLEIN_SHOT); // a look at the pictures (optional)
@@ -97,7 +116,7 @@ try {
   // ---- the overview as rows with activity (U56 #20): words, never a count;
   // the last line only for a joined plein; proposing folded; Rust in Instellingen ----
   await S.send('Page.bringToFront');
-  await S.go('/overleg/pleinen');
+  await S.go('/scene/pleinen');
   const rows = await S.until(`const r=id=>{const c=document.querySelector('#plAll .plcard[data-plein="'+id+'"]');return c&&{act:c.querySelector('.plact')?.textContent.trim(),last:c.querySelector('.tklast')?.textContent,text:c.textContent}};const g=r(${gear.id}),u=r(${utrecht.id});return g&&u&&{g,u}`);
   check(rows && /^Vandaag actief/.test(rows.g.act) && rows.g.last === 'De Wolven: De Wolven zoeken een oefenruimte' && rows.u.act === 'Nog stil' && !/\d+ (leden|berichten|members)/.test(rows.g.text + rows.u.text), 'overview: activity in words, the last line of a joined plein, no counts', rows);
   check(await S.ev(`const d=document.getElementById('plProposeBox');return !!d&&!d.open&&!!d.querySelector('#plPropose')&&!document.getElementById('plPrefs')&&!!document.querySelector('#plRustLink a[href="/ik/instellingen#plRustH"]')`), 'overview: proposing behind Plein voorstellen, quiet hours moved to Instellingen');
@@ -110,10 +129,10 @@ try {
   await S.ev(`const c=document.querySelector('#plPrefs [name=digest]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await S.until(`return document.querySelector('[data-row=pleinrust] .srv')?.textContent.includes('weekoverzicht')&&(await (await fetch('/api/pleinen')).json()).prefs.digest===true`), 'Instellingen: switching on the weekly overview saves and shows in the row');
   if (SHOTS) { for (const [w, h] of [[390, 844], [1440, 900]]) { await S.size(w, h); await sleep(300); await S.ev(`document.querySelector('[data-row=pleinrust]').scrollIntoView({block:'center'})`); await S.shot(`${SHOTS}/u60-pleinrust-${w}.png`) } await S.size(1280, 900) }
-  await S.go('/overleg/pleinen');
+  await S.go('/scene/pleinen');
   check(await S.until(`return !!document.getElementById('plDigest')`), 'overview: the weekly overview shows once switched on');
 
-  // ---- aanhang: only the iedereen plein, and posts there ----
+  // ---- aanhang: musicians only; with the Muzikantkaart on she is one ----
   await A.send('Page.bringToFront');
   const inv = await call(A, 'POST', '/api/invites', { tier: 'aanhang' });
   await L.send('Page.bringToFront');
@@ -127,24 +146,30 @@ try {
   await A.ev(`[...document.querySelectorAll('#requests .grant')].find(g=>g.querySelector('.plate')?.textContent===${JSON.stringify(pin)}).querySelector('[data-allow]').click()`);
   await L.send('Page.bringToFront');
   await L.until(`return document.getElementById('who')?.textContent.includes('Lotte')`, 15000);
-  await L.go('/overleg/pleinen');
-  const lv = await L.until(`const c=[...document.querySelectorAll('#plAll .plcard')];return c.length&&c.map(x=>x.textContent)`);
-  check(lv && lv.length === 1 && lv[0].includes('Utrecht'), 'aanhang: only Utrecht', lv || await L.ev(`return [location.pathname, (await (await fetch('/api/me')).text()).slice(0,300), (await (await fetch('/api/pleinen')).text()).slice(0,300), document.querySelector('.view.active')?.id, document.querySelector('#vTalk .tkmain')?.innerHTML.slice(0,300)]`));
-  check((await call(L, 'GET', `/api/convs/${gear.conv}/messages`)).status >= 400, 'aanhang: Gear is closed to her');
-  check(await L.ev(`return (await fetch(${JSON.stringify(m0.pic.replace(/^\/api\/b\/[^/]+/, '/api'))})).status`) === 403, 'aanhang: 403 on the picture of a muzikanten plein');
-  await L.go(`/overleg/plein/${utrecht.id}`);
+  await L.go('/scene/pleinen');
+  check(await L.until(`return location.pathname.endsWith('/scene')&&!!document.getElementById('scAgenda')`) && await L.ev(`return document.getElementById('scTabs').hidden`), 'aanhang: /scene/pleinen lands on the agenda, without a tab bar (UX §4n)', await L.ev(`return [location.pathname, document.getElementById('scTabs')?.hidden]`));
+  check((await pleinen(L)).length === 0, 'aanhang: no plein');
+  check((await call(L, 'GET', `/api/convs/${gear.conv}/messages`)).status >= 400 && (await call(L, 'GET', `/api/convs/${utrecht.conv}/messages`)).status >= 400, 'aanhang: the pleinen are closed to her');
+  check(await L.ev(`return (await fetch(${JSON.stringify(m0.pic.replace(/^\/api\/b\/[^/]+/, '/api'))})).status`) === 403, 'aanhang: 403 on the picture of a plein');
+  check((await call(L, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Lotte', instruments: ['zang'], region: 'utrecht' })).status === 200, 'aanhang: puts her Muzikantkaart on');
+  await L.go('/scene');
+  check(await L.until(`return !document.getElementById('scTabs').hidden&&[...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()==='agenda,pleinen,prikbord,muzikanten'`), 'aanhang with a card: a musician, so Agenda, Pleinen, Prikbord and Muzikanten', await L.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`));
+  await L.click('#scTabs a[data-tab=pleinen]');
+  check(await L.until(`return document.querySelectorAll('#plAll .plcard').length===2`), 'aanhang with a card: both pleinen');
+  await L.go(`/scene/plein/${utrecht.id}`);
   check(await post(L, 'Leuk optreden gisteren in Tivoli!'), 'aanhang: posts in Utrecht');
   check(await L.ev(`return !document.getElementById('plHat')`), 'aanhang: no "als band" choice');
+  check((await call(L, 'PUT', '/api/me/muzikantkaart', { on: false, name: 'Lotte', instruments: ['zang'], region: 'utrecht' })).status === 200 && (await pleinen(L)).length === 0, 'aanhang: her card off again, no plein');
 
   // ---- a lid of Koperkapel proposes, the admin approves ----
-  await K.go('/overleg/pleinen');
+  await K.go('/scene/pleinen');
   await K.until(`return !!document.getElementById('plPropose')`);
   await K.ev(`const f=document.getElementById('plPropose');f.elements.title.value='Drummers';f.elements.kind.value='instrument';f.elements.about.value='Stokken, vellen, oefenpads';f.requestSubmit()`);
   check(await K.until(`return document.getElementById('plMine')?.textContent.includes('wacht op de beheerder')`), 'propose: waits for the admin');
   // While it waits, the band may still change it.
   await K.click('#plMine [data-pa=editprop]');
   await K.until(`return !!document.getElementById('plEditF')`);
-  check(await K.ev(`const f=document.getElementById('plEditF');return !!f.elements.kind&&!!f.querySelector('[name=aud]')&&!f.elements.closed`), 'proposal edit: kind and audience, no open/gesloten');
+  check(await K.ev(`const f=document.getElementById('plEditF');return !!f.elements.kind&&!f.querySelector('[name=aud]')&&!f.elements.closed`), 'proposal edit: kind, no audience, no open/gesloten');
   await K.ev(`const f=document.getElementById('plEditF');f.elements.about.value='Stokken, vellen, oefenpads en metronomen';f.requestSubmit()`);
   check(await K.until(`return document.getElementById('plMine')?.textContent.includes('oefenpads en metronomen')`), 'proposal edit: the new description in the waiting list');
   await A.go('/beheer');
@@ -157,10 +182,15 @@ try {
   check(dr?.state === 'open' && dr.owner === 'Koperkapel' && dr.moderator && dr.moderators[0]?.name === 'Kees', 'propose: Koperkapel owns it, Kees moderates', dr);
 
   // ---- the moderator hides a post; the author sees why ----
-  await K.go(`/overleg/plein/${gear.id}`);
+  await K.go(`/scene/plein/${gear.id}`);
   await post(K, 'Koop mijn versterker, 50 euro');
   const km = await msgOf(K, 'Koop mijn versterker');
-  await A.go(`/overleg/plein/${gear.id}`);
+  // Sanne joined Gear: something new there is a dot on the Scene's Pleinen tab (never a number).
+  await S.send('Page.bringToFront');
+  await S.go('/scene/prikbord');
+  check(await S.until(`const a=document.querySelector('#scTabs a[data-tab=pleinen]');return !!a?.querySelector('.udot')&&!/\\d/.test(a.textContent)`), 'news in a joined plein: a dot on the Pleinen tab', await S.ev(`return document.querySelector('#scTabs a[data-tab=pleinen]')?.outerHTML`));
+  await K.send('Page.bringToFront');
+  await A.go(`/scene/plein/${gear.id}`);
   check(await A.until(`return !!document.querySelector('#plActs select[data-pa=slow]')`), 'moderator: slow mode and the log in the header');
   await A.until(`return !!document.querySelector('#tConv [data-c="${km.id}"]')`);
   await A.ev(`document.querySelector('#tConv [data-c="${km.id}"] [data-a=more]').click()`);
@@ -171,10 +201,10 @@ try {
   await A.ev(`const f=document.getElementById('plHide');f.elements.reason.value='Verkoop graag in het plein Tweedehands';f.requestSubmit()`);
   check(await A.until(`const m=document.querySelector('#tConv [data-c="${km.id}"]');return m&&!m.textContent.includes('50 euro')&&m.textContent.includes('Verborgen door een moderator')`), 'moderator: the post is hidden for others');
   await K.send('Page.bringToFront');
-  await K.go(`/overleg/plein/${gear.id}`); // a background tab has no live stream
+  await K.go(`/scene/plein/${gear.id}`); // a background tab has no live stream
   check(await K.until(`const m=document.querySelector('#tConv [data-c="${km.id}"]');return m&&m.textContent.includes('Verborgen door een moderator: Verkoop graag in het plein Tweedehands')&&m.textContent.includes('50 euro')`, 8000), 'author: sees the reason (and still the text)', await K.ev(`return [document.querySelector('#tConv [data-c="${km.id}"]')?.outerHTML.slice(0,600), JSON.stringify((await (await fetch('/api/convs/${gear.conv}/messages')).json()).messages.find(m=>m.id==${km.id}))]`));
   await S.send('Page.bringToFront');
-  await S.go(`/overleg/plein/${gear.id}`);
+  await S.go(`/scene/plein/${gear.id}`);
   check(await S.until(`const m=document.querySelector('#tConv [data-c="${km.id}"]');return m&&!m.textContent.includes('50 euro')`), 'others: the text is gone');
   await A.send('Page.bringToFront');
   await A.click('#plActs [data-pa=log]');
@@ -182,7 +212,7 @@ try {
 
   // ---- editing: the owner band's lid renames Gear, Kees sees it live ----
   await S.send('Page.bringToFront');
-  await S.go(`/overleg/plein/${gear.id}`);
+  await S.go(`/scene/plein/${gear.id}`);
   await S.until(`return !!document.getElementById('plEdit')`);
   await S.click('#plEdit');
   const ef = await S.until(`const f=document.getElementById('plEditF');return f&&{title:f.elements.title.value,aud:!!f.querySelector('[name=aud]'),kind:!!f.elements.kind,closed:!!f.elements.closed}`);
@@ -191,19 +221,19 @@ try {
   if (process.env.SHOT_DIR) await S.shot(`${process.env.SHOT_DIR}/plein-edit.png`);
   // A fresh tab for Kees: the one in view (live needs a visible tab; older background tabs stay hidden in headless).
   const K2 = await K.newTab();
-  await K2.go(`/overleg/plein/${gear.id}`);
-  await K2.until(`return document.querySelector('#vTalk h2.tkh')?.textContent==='Gear'`);
+  await K2.go(`/scene/plein/${gear.id}`);
+  await K2.until(`return document.querySelector('#vScene h2.tkh')?.textContent==='Gear'`);
   check(await K2.ev(`return !document.getElementById('plEdit')`), 'non-manager: no Bewerken button');
   await K2.until(`return !document.hidden`, 3000);
   await sleep(400); // the live stream is up
   await S.ev(`document.getElementById('plEditF').requestSubmit()`);
-  check(await K2.until(`return document.querySelector('#vTalk h2.tkh')?.textContent==='Gear en pedalen'&&document.getElementById('plInfo').textContent.includes('DI-boxen: vraag en deel')`, 8000), 'live: Kees sees the new title and description without reloading', await K2.ev(`return [document.querySelector('#vTalk h2.tkh')?.textContent, document.getElementById('plInfo')?.textContent, document.hidden, location.pathname, (await (await fetch('/api/pleinen')).json()).pleinen.map(p=>p.title).join('|')]`));
+  check(await K2.until(`return document.querySelector('#vScene h2.tkh')?.textContent==='Gear en pedalen'&&document.getElementById('plInfo').textContent.includes('DI-boxen: vraag en deel')`, 8000), 'live: Kees sees the new title and description without reloading', await K2.ev(`return [document.querySelector('#vScene h2.tkh')?.textContent, document.getElementById('plInfo')?.textContent, document.hidden, location.pathname, (await (await fetch('/api/pleinen')).json()).pleinen.map(p=>p.title).join('|')]`));
   check((await call(K, 'PUT', `/api/pleinen/${gear.id}`, { title: 'Gekaapt' })).status === 403, 'non-manager: the API refuses too');
   await K2.closeTab();
   await S.send('Page.bringToFront');
-  check(await S.until(`return document.querySelector('#vTalk h2.tkh')?.textContent==='Gear en pedalen'`), 'manager: the header shows the new title');
+  check(await S.until(`return document.querySelector('#vScene h2.tkh')?.textContent==='Gear en pedalen'`), 'manager: the header shows the new title');
   await A.send('Page.bringToFront');
-  await A.go(`/overleg/plein/${gear.id}`);
+  await A.go(`/scene/plein/${gear.id}`);
   await A.click('#plActs [data-pa=log]');
   check(await A.until(`return document.getElementById('plLog')?.textContent.includes('titel gewijzigd van “Gear” naar “Gear en pedalen”')`), 'log: the rename, from and to');
   // The admin: Bewerken on a plein card in /beheer.
@@ -218,15 +248,15 @@ try {
   // ---- phone ----
   await S.send('Page.bringToFront');
   await S.size(390, 800);
-  await S.go(`/overleg/plein/${gear.id}`);
+  await S.go(`/scene/plein/${gear.id}`);
   const ph = await S.until(`const f=document.querySelector('#tConv .cvf');return f&&{wide:document.scrollingElement.scrollWidth<=innerWidth+1,form:f.getBoundingClientRect().right<=innerWidth+1,hat:document.querySelector('.plhat').getBoundingClientRect().right<=innerWidth+1,head:document.getElementById('plActs').getBoundingClientRect().right<=innerWidth+1}`);
   check(ph && ph.wide && ph.form && ph.hat && ph.head, 'phone: a plein fits', ph);
-  await S.go('/overleg/pleinen');
+  await S.go('/scene/pleinen');
   const po = await S.until(`const c=document.querySelectorAll('#plAll .plcard');return c.length&&{wide:document.scrollingElement.scrollWidth<=innerWidth+1,cards:[...c].every(x=>x.getBoundingClientRect().right<=innerWidth+1)}`);
   check(po && po.wide && po.cards, 'phone: the overview fits', po);
 
   // ---- without a moderator (U19): Koperkapel rests, Drummers is left without a moderator ----
-  await S.go(`/overleg/plein/${dr.id}`);
+  await S.go(`/scene/plein/${dr.id}`);
   await post(S, 'Welke stokken gebruiken jullie?'); // Sanne wrote here: someone Drummers can be handed to
   await K.send('Page.bringToFront');
   await K.go('/band/instellingen#rusten');
@@ -235,7 +265,7 @@ try {
   check(rv.status === 200 && rv.j?.changed, 'rusten: Koperkapel rests', rv);
   // Everyone in the plein sees it, with the slow mode that holds until a moderator is named (Sanne on her phone).
   await S.send('Page.bringToFront');
-  await S.go(`/overleg/plein/${dr.id}`);
+  await S.go(`/scene/plein/${dr.id}`);
   const sv = await S.until(`const s=document.getElementById('plState');return s&&!s.hidden&&{state:s.textContent.replace(/\\s+/g,' '),info:document.getElementById('plInfo').textContent,fits:s.getBoundingClientRect().right<=innerWidth+1&&document.scrollingElement.scrollWidth<=innerWidth+1,hand:!!s.querySelector('[data-pa=handover]')}`);
   check(sv && sv.state.includes('Geen moderator') && sv.state.includes('Koperkapel rust') && sv.state.includes('Schrijven gaat gewoon door') && sv.info.includes('Geen moderator') && !sv.info.includes('langzame modus') && !sv.hand && sv.fits, 'members: "Geen moderator" and why, posting goes on; no hand-over for others; fits the phone', sv);
   check(await post(S, 'Nog iemand met een oefenpad?'), 'members: posting goes on right away, no forced slow mode');
@@ -243,17 +273,17 @@ try {
   await S.size(1280, 900);
   // The admin's bell: assign a band or close it.
   await A.send('Page.bringToFront');
-  await A.go('/overleg/pleinen');
+  await A.go('/scene/pleinen');
   await A.until(`const b=document.getElementById('noticeBtn');return b&&!b.hidden&&!!b.querySelector('.nb')`, 15000);
   await A.click('#noticeBtn');
   check(await A.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Drummers')&&l.textContent.includes('geen moderator')&&l.textContent.includes('wijs een andere band toe'))`), 'admin: prompted in the bell');
   // Kees (a lid of the resting band) is prompted too, and hands Drummers to Sanne.
   await K.send('Page.bringToFront');
-  await K.go('/overleg/pleinen');
+  await K.go('/scene/pleinen');
   await K.click('#noticeBtn');
   check(await K.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Drummers')&&l.textContent.includes('draag het plein over'))`), 'owner band: prompted in the bell');
   await K.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('Drummers')).click()`);
-  check(await K.until(`return location.pathname.endsWith('/overleg/plein/${dr.id}')&&!!document.querySelector('#plState [data-pa=handover]')`), 'the notice opens the plein with Overdragen');
+  check(await K.until(`return location.pathname.endsWith('/scene/plein/${dr.id}')&&!!document.querySelector('#plState [data-pa=handover]')`), 'the notice opens the plein with Overdragen');
   check(await K.ev(`return !document.getElementById('plEdit')&&!document.querySelector('#plActs [data-pa=mods]')`), 'a resting band: no Bewerken or Moderatoren, only the hand-over');
   await K.click('#plState [data-pa=handover]');
   const hv = await K.until(`const f=document.getElementById('plHandF');return f&&[...f.querySelectorAll('.check')].map(c=>c.textContent.trim())`);
@@ -262,7 +292,7 @@ try {
   check(await K.until(`return document.getElementById('plState')?.textContent.includes('Overdracht aangeboden aan Sanne · De Wolven')`), 'hand-over: offered, waiting for an answer');
   // Sanne gets the offer and takes it on.
   await S.send('Page.bringToFront');
-  await S.go('/overleg/pleinen');
+  await S.go('/scene/pleinen');
   await S.until(`const b=document.getElementById('noticeBtn');return b&&!b.hidden&&!!b.querySelector('.nb')`, 15000);
   await S.click('#noticeBtn');
   check(await S.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Kees · Koperkapel')&&l.textContent.includes('Drummers')&&l.textContent.includes('Neem je het aan'))`), 'Sanne: the offer in the bell');
@@ -292,7 +322,7 @@ try {
   await S.size(1280, 900);
   const gig = (await call(S, 'POST', '/api/planner/events', { day: '2027-06-12', part: 'avond', kind: 'optreden', state: 'voorstel', start: '21:00', place: 'Achterom 7, zolder' })).j;
   const gigState = async state => { const cur = (await call(S, 'GET', `/api/planner/events/${gig.id}`)).j; return (await call(S, 'PUT', `/api/planner/events/${gig.id}/state`, { state, rev: cur.rev })).status };
-  await S.go(`/overleg/plein/${utrecht.id}`);
+  await S.go(`/scene/plein/${utrecht.id}`);
   const shareOpts = async () => {
     await S.until(`return !!document.querySelector('#tConv [data-a=share]')`);
     await S.click('#tConv [data-a=share]');
@@ -321,26 +351,26 @@ try {
   check(await S.until(`return location.pathname.endsWith('/band/bandpagina')&&!!document.querySelector('#bpGigsBlk [data-gig="${gig.id}"] [data-bp=gstate][data-v=public]')`), 'promo: "Openbaar maken" opens the gig on Band → Bandpagina', await S.ev(`return location.pathname+location.hash`));
   await S.click(`#bpGigsBlk [data-gig="${gig.id}"] [data-bp=gstate][data-v=public]`);
   check(await S.until(`return document.querySelector('#bpGigsBlk [data-gig="${gig.id}"] [data-bp=gstate][data-v=public]')?.getAttribute('aria-pressed')==='true'`), 'promo: the gig is Openbaar');
-  await S.go(`/overleg/plein/${utrecht.id}`);
+  await S.go(`/scene/plein/${utrecht.id}`);
   so = await shareOpts();
   const opt = so && so.find(gigOpt);
   check(opt && !opt.includes('Achterom') && !(await S.ev(`return !!document.querySelector('.cvshare .shopt.shoff')`)), 'promo: an Openbaar bevestigd gig is offered, without the planner place', so);
   await S.ev(`[...document.querySelectorAll('.cvshare .shopt')].find(o=>/^Optreden .*\(promo\)/.test(o.textContent.trim())).click()`);
   check(await post(S, 'Komen jullie 12 juni?'), 'promo: Sanne posts the gig card');
   await K.send('Page.bringToFront');
-  await K.go(`/overleg/plein/${utrecht.id}`);
+  await K.go(`/scene/plein/${utrecht.id}`);
   const gc = () => K.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes('Komen jullie 12 juni'));const c=m?.querySelector('.cvcard.k-event');return c&&{text:c.textContent.replace(/\\s+/g,' '),off:c.classList.contains('off'),gone:c.classList.contains('gone')}`);
   let card = await gc();
   check(card && card.text.includes('promo') && card.text.includes('Utrecht e.o.') && card.text.includes('21:00') && !card.text.includes('Achterom') && !card.off, 'other band: the gig card shows day, time and region, never the address', card);
   const rawConv = JSON.stringify((await call(K, 'GET', `/api/convs/${utrecht.conv}`)).j);
   check(!rawConv.includes('Achterom'), 'API: the planner place never reaches another band');
   check(await gigState('geschrapt') === 200, 'promo: the gig is geschrapt');
-  await K.go(`/overleg/plein/${utrecht.id}`);
+  await K.go(`/scene/plein/${utrecht.id}`);
   card = await K.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes('Komen jullie 12 juni'));const c=m?.querySelector('.cvcard.k-event.off');return c&&{text:c.textContent.replace(/\\s+/g,' ')}`);
   check(card && card.text.includes('Gaat niet door') && card.text.includes('Utrecht e.o.'), 'other band: a geschrapt gig says "Gaat niet door"', card);
   if (SHOTS) { for (const w of [390, 1440]) { await K.size(w, w === 390 ? 844 : 900); await sleep(300); await K.ev(`[...document.querySelectorAll('#tConv .cvcard.k-event')].pop()?.scrollIntoView({block:'center'})`); await K.shot(`${SHOTS}/k13-plein-gig-off-${w}.png`) } await K.size(1280, 900) }
   check(await gigState('voorstel') === 200, 'promo: the gig is a voorstel again');
-  await K.go(`/overleg/plein/${utrecht.id}`);
+  await K.go(`/scene/plein/${utrecht.id}`);
   card = await K.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes('Komen jullie 12 juni'));const c=m?.querySelector('.cvcard.k-event');return c&&{gone:c.classList.contains('gone'),text:c.textContent.replace(/\\s+/g,' ')}`);
   check(card && card.gone && !card.text.includes('juni'), 'other band: no longer bevestigd, the card is gone', card);
   await sleep(100);

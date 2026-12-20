@@ -25,6 +25,7 @@ function base(): Place[] {
     { title: t('rail.opnames'), where: page, href: '/opnames', words: 'opnames recordings sessies takes audio' },
     { title: t('rail.overleg'), where: page, href: '/overleg', words: 'overleg chat kanalen berichten onderwerpen gesprekken ruimtes' },
     { title: t('rail.scene'), where: page, href: '/scene', words: 'scene agenda jams uitgaan optredens' },
+    { title: 'Pleinen', where: t('rail.scene'), href: '/scene/pleinen', words: 'pleinen forum plein café regio genre instrument onderwerp muzikanten' },
     { title: 'Prikbord', where: t('rail.scene'), href: '/scene/prikbord', words: 'bandlid zoeken gezocht invaller project jammen oproep' },
     { title: 'Muzikanten', where: t('rail.scene'), href: '/scene/muzikanten', words: 'muzikantkaart zoeken' },
     { title: 'Bands en de bandgids', where: t('rail.scene'), href: '/scene/bands', words: 'bandgids directory verbinden contact andere bands vermelding' },

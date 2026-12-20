@@ -102,6 +102,12 @@ func alertOf(n store.BandNotice) *Alert {
 	if strings.HasPrefix(n.Page, "/scene/bands/") && strings.Contains(n.Page, "/bericht/") {
 		conv = n.Page // a reply on the band's channel (posts.go)
 	}
+	if strings.HasPrefix(n.Page, "/scene/plein/") {
+		conv = n.Page // a mention or reply in a plein (the Scene's Pleinen)
+		if n.Message > 0 {
+			conv += "#m" + strconv.FormatInt(n.Message, 10)
+		}
+	}
 	scene := func() (string, string) {
 		label := n.Band
 		if n.Day != "" {
@@ -247,7 +253,7 @@ func alertOf(n store.BandNotice) *Alert {
 	case "plein":
 		// A plein without a moderator, or offered to you (store/pleinhandover.go):
 		// only a name, the plein's name and the path. "assigned" stays in the bell.
-		title, plein := clip(n.PleinTitle, 60), "/overleg/plein/"+strconv.FormatInt(n.Plein, 10)
+		title, plein := clip(n.PleinTitle, 60), store.PleinPage(n.Plein)
 		switch n.What {
 		case "orphan":
 			a.Body, a.Path = title+" heeft geen moderator: kies er een of draag het plein over", plein
