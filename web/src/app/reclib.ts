@@ -374,6 +374,10 @@ function drawSongs(el: HTMLElement) {
       : 'De band heeft nog geen opnames met je gedeeld. Ze verschijnen hier zodra dat gebeurt.'}</p></div>`;
     return;
   }
+  if (ov.shared) {
+    el.innerHTML = `<p class="small pad">Wat de band met je deelde.</p><ul class="rs-shared">${ov.shared.map(x => `<li><a class="rs-srow" href="/opnames/${x.id}" data-id="${x.id}">${icon('play')} <b>${esc(x.title)}</b> <span class="small">${esc(new Date(x.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }))}</span></a></li>`).join('')}</ul>`;
+    return;
+  }
   const w = el.clientWidth || root.clientWidth || 360;
   const narrow = w < 640 || document.getElementById('vRec')?.classList.contains('has-rec') === true;
   el.innerHTML = songsTabHtml(ov, q, narrow ? w - 16 : Math.min(360, w - 420), narrow);

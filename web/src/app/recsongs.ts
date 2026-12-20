@@ -17,7 +17,8 @@ import { ORIGIN_NL } from './tracks.ts';
 export interface OvTake extends GTake { id: number; chapter: string; by: string; origin: string; rating: number }
 export interface OvSong { id: number; title: string; status?: string; takes: OvTake[]; last: string }
 export interface OvLoose { id: number; name: string; day: string; by: string; duration: number; origin: string; take: boolean; mine: boolean; unread?: boolean }
-export interface Overview { songs: OvSong[]; loose: OvLoose[]; lid: boolean; /** every recording the member can see (0: Opnames is empty) */ total?: number }
+export interface Overview { songs: OvSong[]; loose: OvLoose[]; lid: boolean; /** every recording the member can see (0: Opnames is empty) */ total?: number;
+  /** Aanhang: no song list of their own, so the takes shared with them, newest first. */ shared?: { id: number; title: string; day: string }[] }
 
 const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar' };
 const dayFmt = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', o) : '';
@@ -74,6 +75,7 @@ export function songsTabHtml(ov: Overview, q: string, width: number, phone: bool
 }
 
 export const RECSONGS_CSS = `
+.rs-shared{list-style:none;margin:0;padding:0}.rs-srow{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 8px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}.rs-srow .small{margin-left:auto}
 .rs-loose{margin:4px 2px 14px;padding:10px 12px;border:1px dashed color-mix(in srgb,var(--mut) 60%,transparent);border-radius:12px;background:color-mix(in srgb,#d9a400 6%,var(--bg))}
 .rs-loose h3{margin:0;font-size:15px;display:flex;align-items:center;gap:6px}.rs-loose h3 .ic{width:16px;height:16px}.rs-loose h3 .small{color:var(--mut);font-weight:400}
 .rs-lnote{margin:2px 0 6px;color:var(--mut)}
