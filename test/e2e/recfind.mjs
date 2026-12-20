@@ -172,7 +172,7 @@ try {
       SELECT ${ws},${me.id},64,64,'mp3','audio/mpeg',title,'${past(260)}','published','private','home',90,'[]',id FROM songs WHERE workspace_id=${ws} AND title LIKE 'Sein %';
     INSERT INTO recordings(workspace_id,uploaded_by,size,received,ext,mime,name,day,state,visibility,kind,duration,chapters_json)
       SELECT ${ws},${me.id},64,64,'mp3','audio/mpeg',printf('Avond %03d',i),'${past(240)}','draft','private','session',1800,'[]' FROM series
-      UNION ALL SELECT ${ws},${me.id},64,64,'mp3','audio/mpeg',printf('Idee %03d',i),'${past(220)}','published','private','home',90,'[]' FROM series;
+      UNION ALL SELECT ${ws},${me.id},64,64,'mp3','audio/mpeg',printf('Idee %03d',i),'${past(45)}','published','private','home',90,'[]' FROM series;
     COMMIT;`);
   for (const [scope, query, field] of [['songs','Sein','song'],['whole','Avond','id'],['loose','Idee','id']]) {
     const ids = new Set();
@@ -185,6 +185,8 @@ try {
   }
   for (const [w,h] of [[390,844],[1440,900]]) {
     await a.size(w,h);
+    await a.go('/opnames?scope=loose&page=6');
+    check(await a.until(`const r=document.querySelector('[data-loose="${jam}"]');return r?.querySelector('[data-lrename]')&&r.querySelector('[data-lplay]')&&r.querySelector('.rs-ln')?.textContent==='Jam in E'`),`${w}: deep link to page six keeps the jam's play and rename actions`);
     await a.go('/opnames');
     const ready = await a.until(`return document.querySelectorAll('#rList .rs-row').length===20&&document.querySelector('.rs-row svg.gl-svg')`,10000);
     const metrics = await a.ev(`return {ms:Math.round(performance.now()),lines:document.querySelectorAll('.rs-row svg.gl-svg').length,

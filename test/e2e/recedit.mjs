@@ -92,7 +92,7 @@ try {
   await A.ev(`document.querySelector('#reSide [data-si="${pause + 1}"]').click()`);
   const label = () => A.ev(`const l=document.getElementById('reTitleL');return l&&[l.firstChild.textContent.trim(),l.querySelector('input').placeholder,l.querySelector('input').value]`);
   const l0 = await label();
-  check(l0 && l0[0] === 'Titel van het nummer', 'an unlinked segment: the field is the song\'s title', l0);
+  check(l0 && l0[0] === 'Naam van het stuk', 'an unlinked segment: a piece can have its own name', l0);
   await A.ev(`const s=document.getElementById('reSong');s.value='${song.id}';s.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`const r=${R};return r.chapters[1].song===${song.id}&&r.chapters[1].title===''`, 8000), 'Koppelen: the song is linked; it names the segment, no subtitle');
   check(await A.until(`return document.querySelector('#reVersion')?.options.length===2`), 'a linked song offers both versions');
@@ -118,16 +118,16 @@ try {
     await type('warmup');
     check(await A.until(`return ${R}.chapters[1].title==='warmup'`, 8000), 'the subtitle is saved as the segment\'s own title');
     await pick('Nummer');
-    check((await label())?.[0] === 'Titel van het nummer', 'back on the unlinked segment: "Titel van het nummer"');
-    await type('Superstition');
-    check(await A.until(`return ${R}.chapters[0].title==='Superstition'`, 8000), 'an unlinked segment keeps its own title');
+    check((await label())?.[0] === 'Naam van het stuk', 'back on the unlinked segment: "Naam van het stuk"');
+    await type('Jam in E');
+    check(await A.until(`return ${R}.chapters[0].title==='Jam in E'`, 8000), 'an unlinked segment keeps its own title');
     await pick('Zachte ballade');
     const names = await seg();
-    check(names.some(t => t.startsWith('Zachte ballade · warmup')) && names.some(t => t.startsWith('Superstition')), 'segments: "Zachte ballade · warmup" and "Superstition"', names);
+    check(names.some(t => t.startsWith('Zachte ballade · warmup')) && names.some(t => t.startsWith('Jam in E')), 'segments: "Zachte ballade · warmup" and "Jam in E"', names);
     // the title equal to the song's name shows no subtitle
     await type('zachte ballade');
     await A.until(`return ${R}.chapters[1].title==='zachte ballade'`, 8000);
-    await pick('Superstition'); await pick('Zachte ballade');
+    await pick('Jam in E'); await pick('Zachte ballade');
     check((await label())?.[2] === '' && (await seg()).some(t => t.startsWith('Zachte ballade') && !t.includes('·')), 'a title equal to the song: kept, shown as no subtitle', await label());
     await type('warmup');
     await A.until(`return ${R}.chapters[1].title==='warmup'`, 8000);
@@ -307,6 +307,10 @@ try {
   await A.size(390, 844);
   check(await A.until(`const e=document.getElementById('recEd').getBoundingClientRect();return e.left<=1&&e.top<=60&&e.width>=380&&document.getElementById('recEd').getAttribute('aria-modal')==='true'&&document.getElementById('rLib').closest('[inert]')`), 'phone: the editor is a full window (modal)');
   await A.size(1400, 900);
+  // Detection above recreated the second segment from audio alone.
+  await A.click(`#reSide [data-si="${songs[1]}"]`);
+  await A.ev(`const s=document.getElementById('reSong');s.value='${song.id}';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`const r=${R};return !r.chapters[0].song&&r.chapters[1].song===${song.id}`), 'a named jam and a linked take before publishing');
   // Publish both pieces of the uploaded WAV. One was cut and named without a song.
   const B = await newPage(BASE);
   await B.join(OTHER, 'Tess');
@@ -314,12 +318,12 @@ try {
   await A.click('#rePub');
   await A.until("return document.querySelectorAll('#rReview .rReviewList input:checked').length===2");
   await A.click('#rReview [data-pick=publish]');
-  const jam = await B.until(`const rs=await (await fetch('/api/recordings')).json();return rs.find(r=>r.take&&r.chapters[0]?.title==='Superstition')?.id`,60000);
+  const jam = await B.until(`const rs=await (await fetch('/api/recordings')).json();return rs.find(r=>r.take&&r.chapters[0]?.title==='Jam in E')?.id`,60000);
   if (!jam) throw Error('unlinked piece missing after publication: '+JSON.stringify(await A.ev(`return ${R}.chapters.map(c=>[c.title,c.song,c.omit])`)));
   const row=`#rList .rs-loose [data-loose="${jam}"]`;
   const named = (p,name) => p.until(`return document.querySelector('${row} .rs-ln')?.textContent==='${name}'`);
   await A.go('/opnames'); await B.go('/opnames');
-  check(await named(A,'Superstition')&&await named(B,'Superstition'),'the named jam is on both devices after reload');
+  check(await named(A,'Jam in E')&&await named(B,'Jam in E'),'the named jam is on both devices after reload');
   check(await B.ev(`return !document.querySelector('${row} [data-lrename]')`),'only the uploader sees the rename action');
   await A.click(row+' [data-lrename]');
   await A.until("return document.querySelector('dialog.dlg[open] [name=v]')");
@@ -333,7 +337,7 @@ try {
   for (const [width,height] of [[390,844],[1440,900]]) {
     await B.size(width,height);
     await B.go(`/opnames/liedje/${song.id}`);
-    await B.until("return document.querySelector('.sr-t .sr-wave svg rect')",15000);
+    if (!await B.until("return document.querySelector('.sr-t .sr-wave svg rect')",15000)) throw Error('Take waveform missing: '+await B.ev("return document.querySelector('#rSongPane')?.innerText.slice(0,320)"));
     await B.click('.sr-t [data-rp]');
     for (const theme of ['light','dark']) {
       await B.ev(`document.documentElement.dataset.theme='${theme}';document.querySelector('.sr-wave').scrollIntoView({block:'center',behavior:'instant'})`);
