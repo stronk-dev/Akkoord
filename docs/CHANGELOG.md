@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Follow a recurring jam from Spelen and open this week’s sign-up from the bell.
 - Jam hosts can follow the current and next players per instrument on the event page. Each tab keeps its own position.
 - Opnames pages recording groups on the server, preserves search and page on return and draws growth lines as they enter view.
 

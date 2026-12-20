@@ -200,7 +200,7 @@ visitor and audience (2.18).
 **Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
 `leider-release`, `leider-releases`, `lid-cijfers`, `leider-post`, `aan-next`,
 `aan-listen`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
-`host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`,
+`host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`,
 `lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
 
 **Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,
@@ -1533,7 +1533,10 @@ The rules are in DESIGN §6.5. In the app:
   has a *Scene* button that opens the event page (`/scene/{id}`), where the host band sets it up.
 - **Spelen.** *Vanavond* shows this evening, *Deze week* starts with the next seven days
   (a day strip on desktop) and keeps later dates under *Later*. *Vaste avonden* lists dates in
-  a series. Remember the choice and filters for kind, region, genre and instrument. A jam with
+  a series. *Volgen* here or on the event follows the recurring jam privately. It never signs
+  anyone up. In weeks with a date, the bell opens that night's sign-up with *Ik speel mee*
+  (*Ik kom* for audience). Tap *Volgend* on any date to stop. Remember the choice and
+  filters for kind, region, genre and instrument. A jam with
   an opening for one of my instruments says *Plek voor …*. Followed bands come first within a
   day. The row shows up to three visible musician names, familiar players first, then *en anderen*.
 - **Event page.** Title (kind · band), *Volgen* / *Volgend* (not for the host band), when, the

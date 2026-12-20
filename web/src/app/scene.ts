@@ -27,7 +27,7 @@ import { instSelect, instValue, instStyle, wireInst, showInst } from './instpick
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
 interface Ev {
-  series?: {ordinal: number; weekday: number};
+  series?: {ordinal: number; weekday: number; following?: boolean};
   id: number; rev: number; scene_rev: number; band: number; band_name: string; day: string; part: string; start: string; plan_kind: string; state: string;
   visibility: string; effective: string; kind: string; region: string; region_name?: string; address?: string; blurb: string; approval: boolean;
   guest_cap: number; play_cap: number; rules: string; share_lyrics: boolean; votes_locked: boolean; public?: boolean;
@@ -105,7 +105,8 @@ const CSS = `
 .scbody{display:grid;gap:3px;min-width:0}.scbody>b{overflow:hidden;text-overflow:ellipsis}
 .scwho{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut)}
 .scfaces{overflow-wrap:anywhere}.scgroup{display:grid;gap:4px}.scgroup h4{margin:0;font-size:14px}
-.sctacts{display:flex;flex-direction:column;gap:6px;align-items:flex-end;padding:8px 12px 8px 0}
+#scSeries [data-series]{min-height:44px}
+.sctacts{display:flex;flex-wrap:wrap;flex-direction:column;gap:6px;align-items:flex-end;padding:8px 12px 8px 0}
 .sctacts .btn,.sctacts button{white-space:nowrap}
 /* On a phone (U93): the intro behind ⓘ, the links under ⋯, Regio and Lijst/Kaart under Filter. */
 .scph{display:none}
@@ -207,6 +208,23 @@ function facesHtml(i: Item) {
   return `<span class="scwho scfaces">Gaan: ${esc(i.faces.map(x => x.name).join(', '))}${i.others ? ' en anderen' : ''}</span>`;
 }
 
+function seriesButton(e: Ev, host?: boolean) {
+  if (!e.series || (!e.series.following && (host || e.kind !== 'jam' || e.state !== 'bevestigd' || e.effective === 'band'))) return '';
+  const on = !!e.series.following;
+  const title = `Vaste avond van ${e.band_name}, ${monthlyLabel(e.series)}${on ? ' niet meer volgen' : ' volgen'}`;
+  return `<button type="button" class="sm" data-series="${e.id}" aria-pressed="${on}" aria-label="${esc(title)}">${icon(on ? 'check' : 'star')} ${on ? 'Volgend' : 'Volgen'}</button>`;
+}
+
+async function toggleSeries(button: HTMLButtonElement) {
+  const on = button.getAttribute('aria-pressed') !== 'true';
+  button.disabled = true;
+  const r = await api('PUT', `/api/scene/events/${button.dataset.series}/series-follow`, { on });
+  button.disabled = false;
+  if (!r.ok) { failed(r); return false }
+  toast(on ? 'Je volgt deze vaste avond. In de week van de jam krijg je een melding.' : 'Je volgt deze vaste avond niet meer.', 4500, 'nod');
+  return true;
+}
+
 /** Ik kom and In je agenda on a tile: a guest's answer without opening the page
  *  (a jam's meespelen and the house rules stay on the page). */
 function tileActs(i: Item) {
@@ -238,7 +256,7 @@ async function showAgenda(main: HTMLElement) {
     <span class="scbody"><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b>
       <span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.region_name || i.region, i.series && monthlyLabel(i.series), i.followed && 'Je volgt deze band'].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
       ${i.match ? `<span class="scgap">Plek voor ${esc(i.match)}</span>` : ''}${facesHtml(i)}</span></a>
-    <span class="sctacts">${tileActs(i)}</span></li>`;
+    <span class="sctacts">${period === 'series' ? seriesButton(i, i.host) : ''}${tileActs(i)}</span></li>`;
   const draw = () => {
     const shown = items.filter(i => (!kindFilter || i.kind === kindFilter) && (!regionFilter || i.region === regionFilter)
       && (!genreFilter || i.genres?.includes(genreFilter)) && (!matchOnly || i.match || i.mine || i.host)
@@ -302,7 +320,12 @@ async function showAgenda(main: HTMLElement) {
     menu(filt, out, 'Filter', 'end', { sheet: true });
   };
   wrap.onclick = async e => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('button');
+    const el = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (el?.dataset.series) {
+      // Read the new state of all visible dates without exposing other dates or a series id.
+      if (await toggleSeries(el) && wrap.isConnected) await showAgenda(main);
+      return;
+    }
     if (el?.id === 'scResetRegion') {
       regionFilter = '';
       wrap.querySelector<HTMLSelectElement>('#scRegion')!.value = '';
@@ -382,13 +405,13 @@ async function showEvent(main: HTMLElement, id: number) {
   document.title = `${KIND_NL[e.kind]} · ${e.band_name} · Akkoord`;
   const jam = e.kind === 'jam', insider = p.pool !== undefined;
   main.innerHTML = `<header>${back('/scene/spelen', 'Terug naar Spelen')}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
-      <span class="sp"></span>${p.host ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow">${icon(p.followed ? 'check' : 'star')} ${p.followed ? 'Volgend' : 'Volgen'}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
+      <span class="sp"></span>${p.host ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow" aria-label="${p.followed ? 'Band niet meer volgen' : 'Band volgen'}">${icon(p.followed ? 'check' : 'star')} ${p.followed ? 'Volgend' : e.series ? 'Band volgen' : 'Volgen'}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
       ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}
       ${p.acting && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
       <div class="scfacts">
         <div class="row"><b>${esc(when(e))}</b>${p.acting ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Agenda</a>` : p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
-        ${e.series ? `<div id="scSeries">Vaste avond · ${esc(monthlyLabel(e.series))}. ${p.acting ? 'Wijzigingen gelden alleen voor deze datum.' : 'Meld je per datum aan.'}</div>` : ''}
+        ${e.series ? `<div id="scSeries">Vaste avond · ${esc(monthlyLabel(e.series))}. ${p.acting ? 'Wijzigingen gelden alleen voor deze datum.' : 'Meld je per datum aan.'} ${seriesButton(e, p.host)}</div>` : ''}
         <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
         ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting && may('beheer') ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>`}
@@ -610,6 +633,14 @@ const failed = (r: { status: number; j: any }) => toast(r.j?.removed ? 'De host 
 
 async function click(e: MouseEvent) {
   if (cur && await samenClick(e.target as HTMLElement, cur.event.id, cur.samen, redraw)) return;
+  const series = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-series]');
+  if (series) {
+    if (await toggleSeries(series) && series.isConnected && cur?.event.series) {
+      cur.event.series.following = series.getAttribute('aria-pressed') !== 'true';
+      series.outerHTML = seriesButton(cur.event, cur.host);
+    }
+    return;
+  }
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sc]');
   if (!b || !cur) return;
   const id = +(b.dataset.id ?? 0), p = cur;
