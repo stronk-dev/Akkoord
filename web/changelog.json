@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-20-scene-onthouden",
+    "date": "2026-12-20",
+    "title": "Het prikbord onthoudt je weergave en filters",
+    "items": [
+      "Op een groot scherm opent het prikbord nu als bord, op je telefoon als lijst.",
+      "Kies je Bord, Lijst of Kaart, of filter je op soort, instrument of regio, dan staat het er de volgende keer weer zo: ook na herladen, als je vanuit een melding een bericht opende en terugkomt, en op je andere apparaten.",
+      "De scene-agenda, Muzikanten en Bands onthouden hun weergave en filters op dezelfde manier."
+    ]
+  },
+  {
     "id": "2026-12-20-bladeren-volgt",
     "date": "2026-12-20",
     "title": "Bladeren loopt mee met het liedje",

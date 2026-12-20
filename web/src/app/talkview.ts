@@ -13,7 +13,7 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, homeOnly, menu, modal } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, homeOnly, menu, modal, settings, setSetting } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
@@ -173,8 +173,10 @@ export function showDirectory(main: HTMLElement, r: DirRoute) {
     if (t.dataset.a === 'dirsort') dirSort = t.checked;
     else if (t.dataset.a === 'dirbadge') dirBadge = t.value;
     else return;
+    setSetting('bandsFilter', { sort: dirSort, badge: dirBadge });
     showBands(main);
   };
+  if (r.kind === 'bands') { const k = settings.bandsFilter ?? {}; dirSort = k.sort !== false; dirBadge = typeof k.badge === 'string' ? k.badge.slice(0, 40) : '' }
   return r.kind === 'bands' ? showBands(main) : showBandCard(main, r.id);
 }
 /** Draw the current page again after an action. */
@@ -431,6 +433,7 @@ export async function saveDirectory(f: HTMLFormElement) {
   toast(r.ok ? 'Bewaard.' : 'Bewaren lukte niet.', 3000, r.ok ? 'nod' : 'shake');
 }
 
+// Scene → Bands: Officieel eerst and the badge, the account's last choice (J42).
 let dirSort = true, dirBadge = '';
 /** "Nieuwe ruimte met een andere band": pick the band from the band gids
  *  (one contact request; after their yes you share a space), or, for a band
@@ -473,6 +476,7 @@ async function showBands(main: HTMLElement) {
   // first of all), or show only bands with one badge.
   const badgeKeys: [string, string][] = [];
   for (const p of dir) for (const b of p.badges ?? []) if (!badgeKeys.some(x => x[0] === b.key)) badgeKeys.push([b.key, b.label]);
+  if (dirBadge && !badgeKeys.some(x => x[0] === dirBadge)) dirBadge = ''; // a kept badge that no band has any more
   const rank = (p: Profile) => p.contact ? 0 : p.badges?.some(b => b.key === 'officieel') ? 1 : p.badges?.some(b => b.key === 'geverifieerd') ? 2 : 3;
   let shown = dir.filter(p => !dirBadge || p.badges?.some(b => b.key === dirBadge));
   if (dirSort) shown = [...shown].sort((a, b) => rank(a) - rank(b));
@@ -499,7 +503,7 @@ async function showBands(main: HTMLElement) {
   });
   viewSwitch($('dirViews'), locations, (_, region) => {
     $('tDir').querySelectorAll<HTMLElement>('li[data-band]').forEach((li,i) => { li.hidden = !!region && locations[i]?.region !== region });
-  });
+  }, { memo: 'bandsView' });
 }
 
 /** Another band's page: reached from "Bezet bij …" in the planner (a person

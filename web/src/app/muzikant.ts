@@ -123,7 +123,7 @@ export async function musicianList(el: HTMLElement) {
   el.innerHTML = '<div id="mkViews"></div><ul class="tkcards" id="mkList"></ul>';
   viewSwitch(el.querySelector<HTMLElement>('#mkViews')!, r.j, (_, region) => {
     el.querySelector('#mkList')!.innerHTML = r.j.filter(c => !region || c.region === region).map(c => `<li>${musicianCard(c)}</li>`).join('');
-  });
+  }, { memo: 'musiciansView' });
   el.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mk=inval]');
     if (b) askInval(+b.dataset.card!, b.dataset.name!);
