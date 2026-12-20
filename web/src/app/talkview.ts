@@ -876,7 +876,9 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
 const SCENE_RSVP: Record<string, string> = { going: 'je bent aangemeld (er kwam plek of de host keurde het goed)', waitlist: 'je staat op de wachtlijst', removed: 'de host heeft je afgemeld' };
 const sceneWhat = (n: Notice) => `${esc(n.band)}${n.day ? `, ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }))}` : ''}`;
 NOTICE_TEXT['scene-rsvp'] = n => `<b>${sceneWhat(n)}</b>: ${esc(SCENE_RSVP[n.what ?? ''] ?? 'je aanmelding is gewijzigd')}`;
-NOTICE_TEXT['scene-event'] = n => `<b>${sceneWhat(n)}</b> ${n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}`;
+NOTICE_TEXT['scene-event'] = n => n.what === 'series' && n.day
+  ? `<b>Jam van ${esc(n.band)}</b> · Ga je ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'}))}? <b>${tier() === 'lid' || tier() === 'invaller' ? 'Ik speel mee' : 'Ik kom'}</b>`
+  : `<b>${sceneWhat(n)}</b> ${n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}`;
 NOTICE_TEXT['scene-request'] = n => `Iemand wil mee naar <b>${sceneWhat(n)}</b>: keur je het goed?`;
 // Wie betaalde wat (wbw.ts): n.band is who did it, n.day what it was about.
 const WBW_NOTICE: Record<string, string> = { expense: 'zette een uitgave met jou erin', payment: 'noteerde een Betaling met jou', klopt: 'zegt dat je Betaling klopt', klopt_niet: 'zegt dat je Betaling niet klopt' };

@@ -9,8 +9,9 @@ import (
 // MonthlyRule describes the usual evening without disclosing any other
 // occurrence's date or ID. Visibility can change independently per date.
 type MonthlyRule struct {
-	Ordinal int          `json:"ordinal"`
-	Weekday time.Weekday `json:"weekday"`
+	Ordinal   int          `json:"ordinal"`
+	Weekday   time.Weekday `json:"weekday"`
+	Following bool         `json:"following,omitempty"`
 }
 
 func monthlyRule(anchor string) *MonthlyRule {
@@ -89,4 +90,68 @@ func createJamSeries(ctx context.Context, tx *sql.Tx, m Member, e SceneEvent, da
 	}
 	_, err = tx.ExecContext(ctx, "UPDATE events SET series_id=? WHERE id=?", series, e.ID)
 	return err
+}
+
+// FollowSeries takes a visible occurrence, never an arbitrary series id.
+// The host does not learn who follows or how many people follow.
+func (s *Store) FollowSeries(ctx context.Context, acct, event int64, on bool) error {
+	query := `DELETE FROM event_series_follows WHERE account_id=? AND series_id=(SELECT series_id FROM events WHERE id=?)`
+	if on {
+		query = `INSERT OR IGNORE INTO event_series_follows(account_id,series_id)
+            SELECT ?,series_id FROM events WHERE id=? AND series_id IS NOT NULL`
+	}
+	_, err := s.DB.ExecContext(ctx, query, acct, event)
+	return err
+}
+
+func (s *Store) FollowingSeries(ctx context.Context, acct, event int64) (bool, error) {
+	var on bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM event_series_follows f
+        JOIN events e ON e.series_id=f.series_id WHERE f.account_id=? AND e.id=?)`, acct, event).Scan(&on)
+	return on, err
+}
+
+// Shared by insertion, bell and unread count. SceneVisible for a confirmed
+// non-host without any answer (including pending, waitlisted and removed).
+// A fan may come as audience. Never advertise a date through a block.
+const seriesCandidate = ` FROM event_series_follows f
+    JOIN events e ON e.series_id=f.series_id
+    JOIN social_events se ON se.event_id=e.id
+    JOIN workspaces w ON w.id=e.workspace_id
+    LEFT JOIN members host ON host.id=e.created_by
+    WHERE se.hub_kind='jam' AND e.state='bevestigd'
+    AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id=f.account_id AND a.frozen_until>?)
+    AND EXISTS (SELECT 1 FROM members m WHERE m.account_id=f.account_id AND m.removed_at IS NULL AND m.tier IN ('lid','invaller','aanhang'))
+    AND NOT EXISTS (SELECT 1 FROM members m WHERE m.account_id=f.account_id AND m.workspace_id=e.workspace_id AND m.removed_at IS NULL AND m.tier IN ('lid','invaller','wacht'))
+    AND (se.visibility='hub' OR (se.visibility='aanhang' AND EXISTS (
+        SELECT 1 FROM members m WHERE m.account_id=f.account_id AND m.workspace_id=e.workspace_id AND m.removed_at IS NULL AND m.tier='aanhang')))
+    AND NOT EXISTS (SELECT 1 FROM event_rsvps r WHERE r.event_id=e.id AND r.account_id=f.account_id)
+    AND NOT EXISTS (SELECT 1 FROM person_blocks b WHERE (b.account_id=host.account_id AND b.blocked_account=f.account_id)
+        OR (b.account_id=f.account_id AND b.blocked_member=host.id))`
+
+// MaybeSeries asks only in weeks with a real, still upcoming date. Unlike
+// the band digest, this works for dates shared months before the follow.
+func (s *Store) MaybeSeries(ctx context.Context, acct int64, now time.Time) error {
+	monday := now.AddDate(0, 0, -((int(now.Weekday()) + 6) % 7))
+	week := monday.Format(time.DateOnly)
+	// Keep frequent badge refreshes read-only unless a new question is due.
+	// The unique index also guards against concurrent reads by two devices.
+	const due = seriesCandidate + ` AND f.account_id=? AND e.day>=? AND e.day<?
+        AND NOT EXISTS(SELECT 1 FROM scene_notices n WHERE n.kind='event' AND n.what='series'
+            AND n.event_id IS NOT NULL AND n.account_id=f.account_id AND n.detail=f.series_id||'/'||?)`
+	args := []any{now.Unix(), acct, now.Format(time.DateOnly), monday.AddDate(0, 0, 7).Format(time.DateOnly), week}
+	var found bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1`+due+`)`, args...).Scan(&found); err != nil || !found {
+		return err
+	}
+	res, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO scene_notices(account_id,kind,event_id,band_name,day,what,created_at,detail)
+        SELECT f.account_id,'event',e.id,w.name,e.day,'series',?,f.series_id||'/'||?`+due+`
+        ORDER BY e.day, e.part='avond', e.start,e.id`, append([]any{now.UnixMilli(), week}, args...)...)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		s.noticed(acct, 0, 0)
+	}
+	return nil
 }

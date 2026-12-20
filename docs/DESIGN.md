@@ -566,7 +566,11 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   someone else (waitlist → going, approved, removed); an event I answered moved (day, part,
   time) or was cancelled or deleted (band name and day are kept on the notice); a pending signup
   for the host band. Weekly: *Deze week in de scene*, made on the first notice count after Monday
-  00:00 with the new aanhang/hub events of followed bands. The app has no quiet-hours setting;
+  00:00 with the new aanhang/hub events of followed bands. Following a recurring jam is
+  independent of following the band. It replaces that series in the band digest with one
+  in-app question per person and series in weeks with a visible, confirmed, unanswered jam.
+  The first count that week picks the earliest remaining date. Both the bell and its count
+  recheck visibility, blocks, attendance and the follow. The app has no quiet-hours setting;
   the digest is in-app and made while the person has the app open (never a browser
   notification, §10.8; a moved or cancelled event and a pending signup can be).
 - **Tiers.** Aanhang may call the agenda, Volgen, the event page and their own RSVP
