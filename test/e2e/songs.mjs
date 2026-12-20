@@ -587,6 +587,8 @@ try {
     const inView = `(()=>{const st=document.getElementById('stage'),el=st.querySelector('.ak-b.ak-now');if(!el)return false;const r=el.getBoundingClientRect(),b=st.getBoundingClientRect();return r.height>0&&r.top>=b.top-1&&r.top<b.bottom-10&&r.left>=-1&&r.left<b.right})()`;
     // A pedal key mapped to "Volgende sectie" on this device.
     await A.ev(`localStorage.setItem('akkoord.pedal',JSON.stringify({KeyN:'section+',KeyB:'section-'}))`);
+    // Podium remembers Bladeren per device (J40a): the auto page-turn above left it on; these steps start it themselves.
+    await A.ev(`localStorage.removeItem('akkoord.stage.auto')`);
     for (const [w, h] of [[1024, 768], [390, 844]]) {
       await A.size(w, h); await A.go('/liedjes/' + run); await A.until(`return document.getElementById('src').value.includes('Meeloper')`);
       await A.click('#sStage'); await A.until(`return !document.getElementById('stage').hidden`); await sleep(300);

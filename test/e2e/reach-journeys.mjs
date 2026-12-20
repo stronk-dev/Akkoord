@@ -150,8 +150,9 @@ export const JOURNEYS = c => {
     // P55/P58: with an Apple Pencil a still tap stays a tap and a hold opens the menu; a pen line on the
     // song page draws at once, without a mode (P58: no Tekenen first). The stroke is the act.
     // Tekenen (the pencil above the sheet; ⋯ → Tekenen op het blad on a phone) stays for a finger or a mouse.
+    // The stroke waits for the sheet's ink layer: before it is attached the pen has nothing to draw on.
     J('lid-pen-ink', 'lid', 'weekly', 'phone', 'Write a note on the sheet with a pencil (P55, P58)', { moment: 'one-hand', home: 'Song → draw on the sheet with the pen (no mode, P58)',
-      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), stroke('#pages .ak-ly')], goal: '#pages svg.ak-ink path[data-id]' }),
+      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), stroke('#pages .ak-page:has(svg.ak-ink) .ak-ly:not(:empty)')], goal: '#pages svg.ak-ink path[data-id]' }),
     J('lid-chart-search', 'lid', 'daily', 'desk', 'Find a song by typing its name', { moment: 'one-hand', home: 'Liedjes (search field) or Zoeken',
       // Enter opens the first song the search leaves (U70).
       steps: [...songs, type('#sFind', 'zomer', { enter: true })], alts: [[...songs, type('#sFind', 'zomer'), T('Zomerregen', { sel: '[data-k]' })]], goal: '#sStage' }),
