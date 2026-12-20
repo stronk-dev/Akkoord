@@ -245,6 +245,9 @@ web/src/app/aanvullen.ts        sources import
 web/src/app/bronnen.ts          sources
 test/e2e/aanvullentab.mjs       SELF
 web/src/app/tabedit.ts          tabedit
+web/src/app/lanefold.ts         tabedit songs editview align anchor
+web/src/song/lanes.ts           tabedit instruments layout gig
+web/src/song/laneops.ts         tabedit songs history
 internal/samples/**             samples
 internal/server/samples.go      samples
 internal/store/samples.go       samples

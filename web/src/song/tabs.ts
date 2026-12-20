@@ -8,6 +8,7 @@
 // shifted an octave, with a warning. Columns are re-padded on every string
 // together, so vertical stacks stay aligned when "9" becomes "10".
 
+import { drumRow } from './lanes.ts';
 import { tabPrefix, tabRows } from './parse.ts';
 import { splitSystems, staffNames } from './staff.ts';
 import type { Tuning } from '../music/tuning.ts';
@@ -282,6 +283,18 @@ function transposeSystem(lines: string[], semis: number, opts: TabOptions, warni
 /** Transpose one block of staff lines (one or more systems). */
 export function transposeTab(lines: string[], semis: number, opts: TabOptions = {}): TabResult {
   const warnings: string[] = [];
+  if (lines.some(l => drumRow.test(l))) {
+    const out = lines.slice();
+    for (let i=0; i<lines.length;) {
+      if (drumRow.test(lines[i])) { i++; continue }
+      let j=i+1;
+      while(j<lines.length && !drumRow.test(lines[j])) j++;
+      const part=transposeTab(lines.slice(i,j),semis,opts);
+      out.splice(i,j-i,...part.lines); warnings.push(...part.warnings);
+      i=j;
+    }
+    return {lines:out,warnings};
+  }
   const out = splitSystems(lines).flatMap(sys => transposeSystem(sys, semis, opts, warnings));
   return { lines: out, warnings };
 }
