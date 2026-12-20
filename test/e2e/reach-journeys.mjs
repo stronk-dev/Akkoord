@@ -175,6 +175,9 @@ export const JOURNEYS = c => {
     // U85: on a phone Agenda opens on Komend, each rehearsal and gig with its set; at 1440 Vandaag → Straks names the next one and its set.
     J('lid-agenda-next', 'lid', 'weekly', 'phone', "What's next, and what's its set? (U85)", { moment: 'glance', home: 'Agenda → Komend (phone); Vandaag → Straks',
       steps: [agenda, nav('vandaag', { vp: 1440 })], goal: '#agList .agrow .agset, #tStraks [data-setlist]' }),
+    // J68: Komend scrolls inside its view down to the last date (the view is the one scroll owner under the header).
+    J('lid-agenda-last', 'lid', 'monthly', 'phone', 'How far ahead is the band booked: the last date in Komend (J68)', { moment: 'glance', home: 'Agenda → Komend',
+      steps: [agenda, nav('planner', { vp: 1440 }), tap('.view.active [data-agseg=komend]', { vp: 1440 })], goal: '#agList > li:last-child .agwhen' }),
     J('lid-stage', 'lid', 'weekly', 'phone', 'Play the set on stage (Podium)', { gigDay: true, moment: 'one-hand', home: 'Setlijst → Podium', act: true,
       steps: [...nextSet], alts: [[straksSet]], goal: '[data-a=playall]' }),
     // U89: on a phone the set reads first and Podium sticks to the bottom: from Vandaag's Straks, the set for the next night, then Podium.

@@ -4021,11 +4021,11 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
     <p class="small" role="alert"></p>
     <div class="dlga"><button type="button">Annuleren</button><button type="submit" class="pri">${s}</button></div>
   </form>`,document.body.append(o);let l=o.querySelector("form"),d=l.querySelector("[role=alert]");o.onclose=()=>{o.remove(),Vw===o&&(Vw=void 0)},l.querySelector("[type=button]").onclick=()=>o.close(),l.onsubmit=async c=>{if(c.preventDefault(),t!==Z()||!ae()||l.hasAttribute("aria-busy"))return;let p=new FormData(l),m=w=>String(p.get(w)||"").trim(),g=n?.day||m("day"),f=n?.part||m("part"),b=m("kind"),k=m("time"),v=m("place"),x=m("title"),y=l.querySelectorAll("input:enabled,select:enabled,button:enabled");l.setAttribute("aria-busy","true"),o.oncancel=w=>w.preventDefault(),y.forEach(w=>w.disabled=!0),d.textContent="Opslaan…";let T=e?await E("POST","/api/sessions/link",{key:e,part:f,kind:b,time:k,place:v,title:x}):await E("POST","/api/planner/events",{day:g,part:f,kind:b,start:k,place:v,note:x,state:"bevestigd"});if(t!==Z()||!ae()||!o.open)return;if(o.oncancel=null,y.forEach(w=>w.disabled=!1),l.removeAttribute("aria-busy"),!T.ok){if(T.status===409&&e){d.textContent="Deze sessie is al gekoppeld. ";let w=document.createElement("a");w.href=Tke(T.j&&"key"in T.j?T.j.key:e),w.textContent="Avond openen",w.onclick=()=>o.close(),d.append(w)}else d.textContent=T.status===404?"Deze sessie is niet meer beschikbaar.":T.status===403?"Je mag hier geen afspraak maken.":T.status===0?"Geen verbinding. Controleer in de Agenda of de afspraak is opgeslagen voordat je het opnieuw probeert.":"Opslaan is niet gelukt. Controleer de invoer en probeer het opnieuw.";return}let L=T.j,M="key"in L?L.key:pi(g,f,L.id);o.close(),e&&dispatchEvent(new Event("akkoord-library-changed")),ve(Tke(M))},o.showModal()}var c8e=`
-.agwrap:has(>#gw){width:100%}
 #gw{width:100%;container:sessies / inline-size;margin-top:4px}
 #gw .jhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .snLoose{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line)}.snLoose .snLine{border-bottom:0;min-width:0}.snLoose>[data-link-night]{justify-self:start;margin:-6px 0 12px 6px;min-height:40px}
-#gw.jdwrap{grid-template-columns:minmax(0,1fr)}
+/* Inside the Agenda's column (app.html, J68): its padding and width are the column's, not a second frame. */
+#gw.jdwrap{grid-template-columns:minmax(0,1fr);padding:0;max-width:none}
 #gw h3{margin:0;font-size:17px}
 #gw button,#sessionForm button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 #snForm{display:grid;gap:12px}
