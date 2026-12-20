@@ -915,7 +915,7 @@ async function overview(): Promise<Overview> {
     const origin = originOf(r);
     // An evening's whole recording (J69): the source of its takes, to cut it or fix a cut. Its uploader and helpers edit it.
     if (!r.take && !isLoose(r) && !r.song && full()) {
-      wholes.push({ id: r.id, name: r.name, day: r.day, by: r.uploaded_by, duration: r.duration, pieces: r.chapters?.length ?? 0,
+      wholes.push({ id: r.id, night: nightOf(r), name: r.name, day: r.day, by: r.uploaded_by, duration: r.duration, pieces: r.chapters?.length ?? 0,
         edit: isMine(r) || (r.helpers ?? []).includes(me), mine: isMine(r), event: r.event || undefined, shared: r.visibility === 'band', unread: r.unread });
       continue;
     }
