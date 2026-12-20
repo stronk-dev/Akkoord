@@ -411,7 +411,9 @@ func joinDate(ctx context.Context, tx queryer, ws, member, by int64, tier string
 		return err
 	}
 	for i, id := range songs {
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO learn_items(list_id, song_id, pos) VALUES (?,?,?)`, list, id, i); err != nil {
+		// The leerlijst is a group of the member's one list (work items with learn_list, UX §4ap).
+		if _, err := tx.ExecContext(ctx, `INSERT INTO work_items(workspace_id, member_id, song_id, learn_list, pos, created_at) VALUES (?,?,?,?,?,?)
+			ON CONFLICT(learn_list, song_id) WHERE learn_list IS NOT NULL DO NOTHING`, ws, member, id, list, i, now()); err != nil {
 			return err
 		}
 	}
