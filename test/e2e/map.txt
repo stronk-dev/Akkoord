@@ -602,6 +602,7 @@ internal/server/cardrec.go      profile thuis
 internal/store/cardrec.go       profile thuis
 
 # ---- social events and open jams ----------------------------------------------
+web/src/app/hostnight.ts        jam nightpage samenspelen
 web/src/app/scene.ts            repertoire jam wbw samenspelen prikbord invaller widescreen
 web/src/app/sceneview.ts        prikbord tiers jam samenspelen social profile admin availability trust wbw about review widescreen pleinen
 internal/server/social.go       repertoire jam samenspelen invaller

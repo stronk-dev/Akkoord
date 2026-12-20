@@ -116,6 +116,7 @@ try {
   check(await S.until(`return document.querySelectorAll('#scPool [data-sc=vote]')[1]?.getAttribute('aria-pressed')==='true'`), 'Sanne: votes for a song');
   check(await S.until(`return document.getElementById('scLineup')?.textContent.includes('gitaar: Sanne · Koperkapel')`), 'line-up: Sanne on guitar', await S.ev(`return document.getElementById('scLineup')?.textContent`));
   check(await S.ev(`return document.querySelector('#scLineup tr th')?.textContent.includes('Waterweg')`), 'line-up: the voted song first');
+  check(await S.ev(`return !document.getElementById('scNight')`), 'a player sees the proposed line-up without the host controls');
   check(await S.ev(`return document.querySelector('#scPeople .scpill')?.textContent.includes('Sanne') && !document.querySelector('#scRsvp [name=anonymous]').checked`), 'musicians grouped by instrument with names by default');
   for (const hide of [true, false]) {
     await S.ev(`const f=document.querySelector('#scRsvp');f.querySelector('[name=anonymous]').checked=${hide};f.requestSubmit()`);
@@ -239,5 +240,30 @@ try {
   await S.go(`/b/${K}/scene/agenda`);
   check(await S.until(`return location.pathname.endsWith('/scene/spelen') && document.querySelector('#scList [data-ev="${ev.id}"]')?.textContent.includes('Je volgt deze band')`), 'old agenda link: followed band marked on its date');
   check(!JSON.stringify((await call(L, 'GET', `/api/scene/events/${ev.id}`)).j).includes('follow_count'), 'the host sees no follower count');
+  // A second guitarist plays after the voter. The controls only move this tab.
+  const play = {category:'meespelen',instrument:'gitaar',rules:true,show_name:true};
+  const join = await call(Kp,'PUT',`/api/scene/events/${ev.id}/rsvp`,play);
+  check(join.status===200,'a second guitarist joins the evening', join.status);
+  const guitar = `const row=[...document.querySelectorAll('#scNight .nightpart')].find(x=>x.querySelector('b').textContent==='gitaar');
+    const names=[...(row?.querySelectorAll('span')||[])].map(x=>x.textContent.split(' · ')[0]);`;
+  for (const w of [390,1440]) {
+    await L.size(w,w===390?844:900);
+    await L.go(`/b/${W}/scene/${ev.id}`);
+    await L.click('#scNight summary');
+    check(await L.until(`${guitar} return names.join('|')==='Sanne|Kees' && document.querySelector('.nightpair strong').textContent==='Waterweg'`),`${w}: current and next player follow votes and fair rotation`);
+    check(await L.ev(`const n=document.querySelector('#scNight');return n.scrollWidth<=n.clientWidth+1&&[...n.querySelectorAll('summary,button')].every(x=>x.getBoundingClientRect().height>=48)`),`${w}: the host can use the night list one-handed`);
+    if (tileShots) await L.shot(`${tileShots}/jam-night-${w}.png`);
+    await L.click('#scNight [data-step="1"]');
+    check(await L.ev(`${guitar} return names.join('|')==='Kees|—' && document.querySelector('#scNight [data-step="1"]').disabled`),`${w}: next stops at the last song`);
+    await L.go(`/b/${W}/scene/${ev.id}`);
+    await L.click('#scNight summary');
+    check(await L.ev(`${guitar} return names[0]==='Kees'`),`${w}: the host can resume after reloading`);
+    await L.click('#scNight [data-step="-1"]');
+    check(await L.ev(`${guitar} return names[0]==='Sanne'`),`${w}: undo an accidental advance`);
+  }
+  await call(S,'PUT',`/api/scene/events/${later.event.id}/rsvp`,play);
+  await L.go(`/b/${W}/scene/${later.event.id}`);
+  await L.click('#scNight summary');
+  check(await L.ev(`${guitar} return names.join('|')==='Sanne|Sanne' && document.querySelector('.nightpair strong').textContent==='Ronde 1'`),'without a pool only this date’s confirmed players rotate');
   finish();
 } catch (e) { finish(e) }

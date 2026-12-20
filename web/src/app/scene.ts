@@ -12,6 +12,7 @@ import { eventPath } from './destinations.ts';
 // DESIGN §7.0.2, UX §4n.
 
 import { $, esc, api, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may } from './core.ts';
+import { hostNight } from './hostnight.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
 import { volHtml } from './listen.ts';
@@ -56,6 +57,15 @@ const STATUS_NL: Record<string, string> = { going: 'Je bent aangemeld', waitlist
 const PART_NL: Record<string, string> = { middag: 'middag', avond: 'avond' };
 
 const CSS = `
+#scNight{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px}
+#scNight summary{cursor:pointer;min-height:52px;padding:14px 0;font-size:17px;font-weight:700}
+.nightpair,.nightsteps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;overflow-wrap:anywhere}
+.nightpair strong{display:block;font-size:18px}
+.nightpair>:first-child{font-weight:700}
+.nightpart{padding:9px 0;border-top:1px solid var(--line);margin-top:8px;overflow-wrap:anywhere}
+.nightpart b{display:block;font-size:14px;color:var(--mut);margin-bottom:3px}
+.nightsteps{margin-top:10px}
+.nightsteps button{min-height:52px;font-size:17px}
 .scwrap{display:grid;gap:10px;align-content:start;max-width:820px;width:100%}
 #scAgenda{min-width:0;grid-template-columns:minmax(0,1fr)}
 #scPeriods,#scDays{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
@@ -366,6 +376,7 @@ async function showEvent(main: HTMLElement, id: number) {
     return;
   }
   const firstVisit = !main.querySelector(`#scEvent[data-id="${id}"]`);
+  const nightOpen = !firstVisit && main.querySelector<HTMLDetailsElement>('#scNight')?.open;
   const draft = main.querySelector<HTMLFormElement>(`#scEvent[data-id="${id}"] #scHost[data-dirty]`);
   const p = cur = r.j, e = p.event;
   document.title = `${KIND_NL[e.kind]} · ${e.band_name} · Akkoord`;
@@ -374,6 +385,7 @@ async function showEvent(main: HTMLElement, id: number) {
       <span class="sp"></span>${p.host ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow">${icon(p.followed ? 'check' : 'star')} ${p.followed ? 'Volgend' : 'Volgen'}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
       ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}
+      ${p.acting && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
       <div class="scfacts">
         <div class="row"><b>${esc(when(e))}</b>${p.acting ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Agenda</a>` : p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
         ${e.series ? `<div id="scSeries">Vaste avond · ${esc(monthlyLabel(e.series))}. ${p.acting ? 'Wijzigingen gelden alleen voor deze datum.' : 'Meld je per datum aan.'}</div>` : ''}
@@ -391,6 +403,11 @@ async function showEvent(main: HTMLElement, id: number) {
       ${p.acting ? hostHtml(p) : p.host && p.host_slug ? `<p class="small">Jullie band organiseert dit. <button class="sm" data-sc="tohost">Beheren als ${esc(e.band_name)}</button></p>` : ''}
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scEvent')!;
+  const night = wrap.querySelector<HTMLDetailsElement>('#scNight');
+  if (night) {
+    hostNight(night, id, (p.instruments ?? []).map(i => i.instrument), p.lineup ?? [], p.rsvps ?? []);
+    night.open = !!nightOpen;
+  }
   const fresh = wrap.querySelector<HTMLFormElement>('#scHost');
   if (fresh) {
     if (draft) {
