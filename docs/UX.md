@@ -62,7 +62,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 | 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
 
 **Measured by.** Kiezen: `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
-`drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `lid-tab-new`,
+`drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `lid-tab-new`, `lid-part-lane`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
@@ -5017,6 +5017,14 @@ reason:
   Vandaag (*Leren voor …* → *Reeks*, `inv-drill`) or from Oefenen. Drilling
   an arbitrary song from its page (*Liedacties* → *Oefen deze grepen*, U56)
   is occasional.
+- *Write a part in the shared song* (`lid-part-lane`): from an open song,
+  choose Bewerken → Tab. Voor starts on the player's assigned part or
+  Iedereen. Picking Bas or Drums sets up strings or drum rows on an empty
+  grid. A tap on a folded part in the text opens its lines for editing.
+  On the sheet, players see the shared chart and their parts by default.
+  Tap the hidden names at a section to see the rest, or set Andere partijen
+  in Opmaak. Stage and print omit the reveal control. A player without a
+  part sees the complete chart. Tab and solo visibility still apply.
 - *Write a new tab staff* (`lid-tab-new`): monthly → rare. A tab staff is
   written once per riff, while arranging a song; most songs never get one.
   From the song page it is 3 taps (Bewerken, Tab, Invoegen).

@@ -56,7 +56,7 @@ export function newGrid(names: string[], slots: number, measures = 2): Grid {
 }
 
 // A cell in a row of text: optional "(" or "<", a fret or x, then marks.
-const CELL = /[(<]?(?:\d{1,2}|[xX])[)>]?(?:[hpbrst\/\\]|~+|[)>])*/g;
+const CELL = /[(<]?(?:\d{1,2}|[xXoO])[)>]?(?:[hpbrst\/\\]|~+|[)>])*/g;
 
 /**
  * Read a staff (its string lines, palm-mute lines beside it, and the chord

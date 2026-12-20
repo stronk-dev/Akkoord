@@ -109,5 +109,56 @@ try {
   await p.click('#tabEdit [data-a=ok]');
   const added = await p.until(`const v=document.getElementById('src').value.split('\\n');return v.filter(l=>/^E\\|/.test(l)).length===2&&v`, 3000);
   check(!!added && added.some(l => /^E\|-{17}\|-3-{15}\|$/.test(l)), 'a new staff with two measures and the typed note', added);
+  // The same band document holds both parts. A folded line is presentation
+  // only: editing, copying and saving must all see the original source.
+  const request = (method,path,data) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${data?JSON.stringify(JSON.stringify(data)):'undefined'}});
+    if(!r.ok)throw new Error(r.status+' '+await r.text());return await r.json()`);
+  const laneText = ['Title: Dijklicht','','[Refrein]','C','Lichten aan','','Bas: kort','G|--------|','D|--------|','A|-3------|','E|--------|','Drums:','HH|x-x-x-x-|','SD|--o---o-|','BD|o---o---|'].join('\n');
+  const laneId = (await request('POST','/api/songs',{body:laneText})).id;
+  const path = '/api/songs/'+laneId, roles = '/api/songroles/'+laneId;
+  const me = await request('GET','/api/me'), lineup = await request('GET',roles);
+  await request('PUT',roles,{key:'',base:lineup.base,part:{label:'Bas',instrument:'bas',cue:'',players:[{id:me.id}],state:'assigned'}});
+  await p.go('/liedjes/'+laneId);
+  await p.until(`return document.getElementById('src')?.value.includes('Dijklicht')`);
+  await p.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`);
+  check(await p.until(`return document.getElementById('srcHl').textContent.includes('▸ Bas ·')&&document.querySelector('#pages [data-showparts]')?.textContent.includes('Drums')`,5000),
+    'the assigned player sees a folded part in the editor and a single reveal control on the sheet');
+  check(await src()===laneText,'folding leaves the full song intact');
+  check(await p.ev(`const ta=document.getElementById('src'), data=new DataTransfer();
+    ta.select();ta.dispatchEvent(new ClipboardEvent('copy',{cancelable:true,clipboardData:data}));ta.setSelectionRange(0,0);
+    return data.getData('text/plain')===ta.value`),'copy expands every folded part');
+  await shot('parts');
+  await p.click('#pages [data-showparts]');
+  check(await p.until(`return !document.querySelector('#pages [data-showparts]')&&[...document.querySelectorAll('#pages .ak-lb')].some(l=>l.textContent.includes('Drums'))`),
+    'one tap reveals the other parts in this section');
+  await p.click('#edFold');
+  check(await p.ev(`return document.getElementById('srcHl').textContent.includes('HH|x-x-x-x-|')`)&&await src()===laneText,'expanding all parts keeps every source row');
+  await p.click('#edFold');
+  await p.click('#edTab');
+  check(await p.until(`return document.querySelector('#tgPart')?.selectedOptions[0].textContent==='Bas (jij)'&&document.querySelectorAll('.tgm[data-m="0"] .tgn').length===4`),
+    'Voor starts at the assigned part with four strings');
+  await p.ev(`const part=document.getElementById('tgPart');part.value='Drums';part.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await p.ev(`return [...document.querySelectorAll('.tgm[data-m="0"] .tgn')].map(e=>e.textContent).join(',')==='HH,SD,BD' && !!document.querySelector('.tgpad [data-k="o"]')`),
+    'an empty grid adopts the drum rows and hit keys');
+  await shot('drums');
+  await p.click('#tabEdit [data-a=cancel]');
+
+  // Change the server version while the local editor is dirty, before
+  // autosave. The normal stale-revision response must drive both decisions.
+  const write = body => p.ev(`const ta=document.getElementById('src');ta.value=${JSON.stringify(body)};ta.dispatchEvent(new Event('input',{bubbles:true}))`);
+  const saved = body => p.until(`return (await (await fetch('${path}')).json()).body===${JSON.stringify(body)}`,8000);
+  let current = await request('GET',path);
+  await write(current.body.replace('A|-3','A|-5'));
+  const other = current.body.replace('Lichten aan','Lampen aan');
+  await request('PUT',path,{base:current.rev,body:other});
+  check(await saved(other.replace('A|-3','A|-5')),'a concurrent change to the shared text survives the bass edit');
+  current = await request('GET',path);
+  await write(current.body.replace('A|-5','A|-7'));
+  const rival = current.body.replace('A|-5','A|-9').replace('Lampen aan','Lampen uit');
+  await request('PUT',path,{base:current.rev,body:rival});
+  check(await p.until(`return !document.getElementById('conflict').hidden&&document.getElementById('conflictT').textContent.includes('Bas · Refrein')`,8000),
+    'the same part edited twice asks which bass line to keep');
+  await p.click('#cMine');
+  check(await saved(rival.replace('A|-9','A|-7')),'choosing my bass line also preserves their other changes');
   finish();
 } catch (e) { finish(e) }

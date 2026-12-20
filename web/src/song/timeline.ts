@@ -20,7 +20,10 @@ export interface Span {
  */
 export function sectionBars(s: Section): number {
   let n = 0;
+  // Parallel notation describes the same measures as the shared chart.
+  const parallel = new Set(s.lanes?.flatMap(l => l.lines));
   for (const l of s.lines) {
+    if (parallel.has(l)) continue;
     if (l.kind === 'pair' || l.kind === 'chords') n += lineBarCount(l.chords);
     else if (l.kind === 'lyric') n += 1;
   }

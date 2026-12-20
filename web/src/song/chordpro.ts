@@ -7,6 +7,8 @@
 // {meta: name value}, so a round trip keeps them.
 
 import { FIELDS, parseSong, isHeaderLine, type Line, type Section } from './parse.ts';
+import { lanePart } from './lanes.ts';
+import { instOf, familyOf } from '../music/instruments.ts';
 import { kantMarks } from './kant.ts';
 import { isChordLine, parseChord, tokenize } from './chord.ts';
 import { layoutPair } from './anchor.ts';
@@ -107,7 +109,7 @@ export function splitInline(line: string): string[] {
 interface Out { name: string; lines: string[] }
 
 /** ChordPro text -> Akkoord plain text. */
-export function fromChordPro(text: string): string {
+export function fromChordPro(text: string, parts: readonly string[] = []): string {
   const meta: Record<string, string[]> = {};
   const add = (k: string, v: string) => { if (v) (meta[k] ??= []).push(v) };
   const grips: string[] = [];
@@ -145,6 +147,14 @@ export function fromChordPro(text: string): string {
       if (kind) {
         if (start || /^so/.test(name)) {
           const label = v.replace(/^label\s*=\s*"?(.*?)"?$/i, '$1');
+          const selector = /^\s*\{\s*(?:start_of_tab|start_of_grid|sot|sog)-([\w]+)/i.exec(line)?.[1];
+          const lane = lanePart(label,parts) || lanePart(selector ?? '',parts);
+          if ((kind === 'tab' || kind === 'grid') && lane) {
+            cur = sections.at(-1) ?? open(verse());
+            cur.lines.push(lane + ':');
+            env = kind;
+            continue;
+          }
           const sec = open(label || (kind === 'verse' ? verse() : DEFAULT_NAME[kind] ?? kind[0].toUpperCase() + kind.slice(1)));
           if (kind === 'chorus') lastChorus = sec.name;
           env = kind;
@@ -153,7 +163,12 @@ export function fromChordPro(text: string): string {
       }
       continue; // unknown directive: dropped
     }
-    if (verbatim) { cur!.lines.push(line); continue }
+    if (verbatim) {
+      const prev = cur!.lines.at(-1) ?? '';
+      if (/^> /.test(line) && prev.endsWith(':') && lanePart(prev.slice(0,-1),parts)) cur!.lines[cur!.lines.length-1] += ' '+line.slice(2);
+      else cur!.lines.push(line);
+      continue;
+    }
     if (!line.trim()) {
       if (cur) cur.lines.push('');
       if (!env) cur = null; // outside environments a blank line ends the stanza
@@ -220,8 +235,8 @@ function lineOut(l: Line): string {
 }
 
 /** Akkoord text -> ChordPro, from the parsed song. */
-export function toChordPro(text: string): string {
-  const song = parseSong(text);
+export function toChordPro(text: string, parts: readonly string[] = []): string {
+  const song = parseSong(text,parts), raw = text.replace(/\r\n?/g, "\n").split("\n");
   const out: string[] = [];
   if (song.title) out.push(`{title: ${song.title}}`);
   if (song.artist) out.push(`{artist: ${song.artist}}`);
@@ -247,13 +262,22 @@ export function toChordPro(text: string): string {
     out.push(s.name ? `{start_of_${kind}: ${s.name}}` : `{start_of_${kind}}`);
     if (s.remark) out.push(`{comment: ${s.remark}}`); // the comment after its header
     if (s.kant) out.push(`{comment: >> ${s.kant}}`);
+    const laneLines = new Set(s.lanes?.flatMap(l=>l.lines));
     const km = kantMarks(s.lines);
     for (const l of s.lines) {
+      if (laneLines.has(l)) continue;
       for (const k of km.before.get(l) ?? []) out.push(`{comment: >> ${k}}`);
       out.push(lineOut(l));
       for (const k of km.after.get(l) ?? []) out.push(`{comment: >> ${k}}`);
     }
     out.push(`{end_of_${kind}}`);
+    for (const lane of s.lanes ?? []) {
+      const mode = lane.lines.some(l=>l.kind==='tab') ? 'tab' : 'grid';
+      const selector = instOf(lane.part)?.id ?? familyOf(lane.part) ?? 'part';
+      out.push(`{start_of_${mode}-${selector}: ${lane.part}}`);
+      if (lane.remark) out.push('> '+lane.remark);
+      out.push(...raw.slice(lane.row+1,lane.end),`{end_of_${mode}}`);
+    }
   }
   return out.join('\n').replace(/^\n+/, '') + '\n';
 }

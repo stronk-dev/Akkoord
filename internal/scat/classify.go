@@ -36,6 +36,7 @@ var (
 	// Tab staves, as parse.ts tabRows: a named line ("e|--3--") always; the
 	// looser forms (spaced "e  --3--", nameless "|---3---|") only in a run of
 	// four or more; palm-mute lines beside a staff.
+	reDrum     = regexp.MustCompile(`^\s*(HHf?|SD|BD|T1|T2|FT|CR|RD|CB)\s*\|[-xXoO.*+| \d]+(?:\s+x\d+)?\s*$`)
 	reTab      = regexp.MustCompile(`^\s*[a-gA-G][#b]?\s*\|` + tabBody + `{3,}$`)
 	reTabLoose = regexp.MustCompile(`^\s*[a-gA-G][#b]?\s+[-\x{2014}\x{2013}]` + tabBody + `{2,}$`)
 	reTabBare  = regexp.MustCompile(`^\s*(?:\|{1,2}:?|[-\x{2014}\x{2013}])` + tabBody + `{2,}$`)
@@ -231,7 +232,7 @@ func tabRows(lines []string) []int {
 	loose := func(l string) bool { return (reTabLoose.MatchString(l) || reTabBare.MatchString(l)) && dashy(l) }
 	out := make([]int, len(lines))
 	for i, l := range lines {
-		if reTab.MatchString(l) {
+		if reTab.MatchString(l) || reDrum.MatchString(l) {
 			out[i] = 1
 		}
 	}

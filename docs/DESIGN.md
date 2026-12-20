@@ -79,6 +79,23 @@ la la la la la
 - Arrangement: an `Order:` metadata line (`Order: Intro, V1, C, V2, C, Bridge, C, C`) or UI drag-and-drop that writes it back.
 - **LRCLIB timings (karaoke, 16 Dec 2026).** The per-line cue times of a timed lyric import (LRCLIB `syncedLyrics`, an LRC file) are stored in the text itself as the `Line times:` metadata field (one time per sung line of the vocal sections, in play order; `Word times:` for word marks). This is the cleanest option consistent with rule 3: the text stays the one source of truth, every save of it is a revision, nothing needs a schema or a side field, and the field is a derived cache that the parser drops (`lineTimes`) as soon as the sung lines no longer match its count, instead of shifting every later line. It is band-only like the lyrics and never reaches scat. For saved sources these imported cues belong to the Origineel or first link. [Performance timing](TRACKS.md#timing-a-performance) supplies a separate revision history per version and recording, chapter or link. Reading legacy stamps does not edit the text.
 
+### Named parts within one song
+
+A part belongs to a section. A recognised instrument or Bezetting label
+followed by a colon and then a staff or note grid introduces its lines.
+For example, `Drums:` above `HH|x-x-x-x-|`, `SD|--o---o-|` and `BD|o---o---|`.
+The block ends at a blank, another label or a section boundary. Ordinary
+lyrics with a colon stay lyrics. A part is a derived range of source rows.
+Folding only changes the text editor's display. Clipboard, transforms,
+exports, drafts and revisions use the expanded source. ChordPro uses
+labelled tab environments under the same section.
+
+On a stale save the editor compares base, draft and current snapshot by
+section name, occurrence and part. It retries independent changes once
+against the current revision. A competing edit to the same part keeps
+unrelated edits on both sides of the choice. Ambiguous changes go through
+the ordinary song conflict dialog. No partial source is saved.
+
 ### 4b. Song versions: Bandversie, Nieuwe versie, Samenvoegen als versies (built 16 Dec 2026)
 One song can have several named versions (an acoustic and an electric arrangement, the band's old and new take on it). Each version has its own text, grips and revision history. Title, artist and status belong to the song. Exactly one version is the **Bandversie**: the default for setlists, Podium, Meespelen/Meezingen, share links and scat. Migration `0049_song_versions.sql`.
 - **Model.** A version is a `songs` row with `version_of` set to the song (the *root*). The root stays the song's identity: every link (recordings, chapters and takes, favourites, the reference take, Gespeeld, Sporen, Overleg threads, setlist items, share links) points at the root, so readers that take a song id need no change. The first time a song gets a second version, its own revisions and grip sheet move into a new row named "Origineel" (`ensureVersions`). `songs.band_row` points at the Bandversie; the root mirrors that row's head revision, grip sheet, title, artist, key, capo and `updated_at` (`syncBand`, inside the same transaction as every save, restore and grip change). `GET /api/songs/{id}` and `PUT /api/songs/{id}` on the root read and save the Bandversie (rule 4 holds per version: stale base → 409); a version is read and saved by its own id. The Liedjes list, search, Overleg pickers and exports show roots only; a version's own URL redirects to `/liedjes/{song}?versie={id}`.
@@ -108,6 +125,11 @@ A new band's empty Liedjes list offers *Voorbeeldliedjes toevoegen* (lid only). 
   - **Restore.** `POST /api/songs/{id}/revisions/{rid}/restore {base, label}` saves the old text **and its grips** as a new `restore` revision (409 on a stale base). For a revision with unknown grips the current grips stay and the answer says `grips_known: false`. `GET /api/songs/{id}/revisions` lists `kind`, `label` and `grips` (known); `GET …/revisions/{rid}` returns `body`, `chords` (null: unknown), `kind`, `label`. Undo of a restore is a new revision with the state from before, on the restored one (never a delete of history).
 
 ## 6. Privacy and scat view
+
+A part name can pass only as a canonical instrument vocabulary entry or a
+numbered voice above notation. Free-form Bezetting labels, remarks after
+the colon and prose inside the block are never copied. Staff rows and
+chord grids still pass the server's notation classifiers.
 - Everything is private to the workspace by default. Members join via invite link → long-lived session cookie. Once signed in, a person may add passkeys and a username with a password to sign in elsewhere (§6.3).
 - Share links are unguessable tokens with rights `view`, `edit` or `public-scat`.
 - **Scat view** (for anything leaving the band): each lyric syllable is replaced by a scat syllable (da, ba, doo, dap, bee, la…) chosen by a per-link random seed. `internal/scat`, rules:
