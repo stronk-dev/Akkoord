@@ -1655,7 +1655,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
   "YouTube Music ▸" / "Spotify ▸": it opens the dock with the player
   docked in it (beside the controls on a wide screen, above them on a phone),
   and the transport drives it: play/pause, ±5 s, the position and length,
-  tapping a section seeks the player, pausing in the player itself shows in
+  tapping a section's name repeats it (see Practising), pausing in the player itself shows in
   the transport, and the timed sections follow its clock.
   - **Several links:** the dock lists every source; the one picked is
     remembered per song on this device (`akkoord.play.src`) and starts
@@ -1714,7 +1714,22 @@ TRACKS.md for the data) are used in four ways, all in the Meespelen controls in 
   `track:t{id}` / `track:g{group}`). Without a pick the **Origineel** starts,
   else the first link, else the first track. The sheet follows the track's
   clock like any source.
-- **Practising.** Herhaal sectie loops the current occurrence. Slow down a track
+- **Practising.** *A guitarist at home, instrument on the lap, phone on the
+  stand, wants the bridge again until it sits: hands stay on the instrument,
+  so one coarse tap or a foot, never a drag* (K77). **Herhaal sectie** is one
+  action wherever the player is: a tap on the section's name on the sheet
+  repeats that occurrence from its start (a second tap stops, playback runs
+  on; another name moves the repeat there); the current section's name in the
+  player (and its block in full screen) does the same; so do R and a pedal key
+  mapped in Ik → Instellingen → Pedaal ("Herhaal de sectie die speelt").
+  The sheet marks the repeating section "herhaalt" by its name. While
+  repeating, **Langzamer** sits beside it (one step slower per tap, pitch kept,
+  from the slowest back to normal; Shift+R or a pedal key). On a phone the
+  compact player grows a second row with both. On stage a tap on a name only
+  jumps there: a performance never gets stuck in a loop. On a recording's page
+  R, the pedal and Herhalen repeat the chapter playing; a take's page offers
+  Meespelen, which opens its song with that take as the source. Dragging over
+  the waveform remains the fine-tuned loop. Slow down a track
   with pitch preserved or choose a supported YouTube rate. Spotify explains its
   restriction. [Tuning and practice pitch](TRACKS.md#pitch-tuning-and-speed) apply to local media only.
 - **Legacy stamps** such as `[Refrein @1:02 @2:30]` and imported lyric times

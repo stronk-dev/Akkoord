@@ -14,7 +14,7 @@
 
 import { $, app, on, owner, esc, api, load, settings, store, removeStored, toast, bp, full } from './core.ts';
 import * as P from './recplayer.ts';
-import { mountAlong, unmountAlong, listenAlong, expand, collapse } from './nowplaying.ts';
+import { mountAlong, unmountAlong, listenAlong, expand, collapse, alongRepeat } from './nowplaying.ts';
 import { icon } from './icons.ts';
 import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
 import { timeline, spanAt, type TimelineOpts, type Span } from '../song/timeline.ts';
@@ -39,6 +39,7 @@ import { corrected, estimated, legacy, performanceSpans, performanceLines, valid
 import { volHtml } from './listen.ts';
 import { setPitchTarget } from './pitch.ts';
 import { drawSpeed } from './speed.ts';
+import { slowerRate } from '../music/recmarks.ts';
 import { openMeetikken, closeMeetikken } from './meetikken.ts';
 import { tapInputs, withText, type Used } from '../song/takeinputs.ts';
 import { writeBars, type BarInputs } from '../song/barlines.ts';
@@ -417,6 +418,20 @@ function paint() {
   const seq=passes[cur]?.seq??cur;
   if (!dock || seq < 0 || detached()) return;
   for (const el of document.querySelectorAll(`#pages [data-seq="${seq}"], #stage [data-seq="${seq}"]`)) el.classList.add('ak-now');
+  paintRepeat();
+}
+/** The section that repeats, if the loop is exactly one section (else -1: a dragged stretch, or none). */
+function repeating() {
+  if (!loop) return -1;
+  const d = media?.duration() || Infinity;
+  return tl.findIndex(x => Math.abs(x.start - loop!.a) < 0.05 && Math.abs(Math.min(x.end, d) - loop!.b) < 0.05);
+}
+/** On the sheet, the repeating section carries "herhaalt" by its name: what a second tap stops. */
+function paintRepeat() {
+  for (const el of document.querySelectorAll('.ak-b.ak-rep')) el.classList.remove('ak-rep');
+  const i = repeating(), seq = passes[i]?.seq ?? i;
+  if (!dock || i < 0 || detached()) return;
+  for (const el of document.querySelectorAll(`#pages [data-seq="${seq}"]`)) el.classList.add('ak-rep');
 }
 const watch = new MutationObserver(() => { if (dock) paint() });
 
@@ -442,7 +457,7 @@ function tick() {
   const shown = shownSource();
   const independent=detached();
   if (!independent && shown && shown.semis !== shownSteps) practicePitch(shown.semis);
-  if ((!independent || mode==='metro' || !shown) && !sync(shown)) { $('dkSec').textContent = 'Pauze'; P.tickFollow(); return }
+  if ((!independent || mode==='metro' || !shown) && !sync(shown)) { secLabel('Pauze'); P.tickFollow(); return }
   const t = now(), i = mode === 'none' ? -1 : spanAt(tl, t);
   if (i !== cur) { cur = i; paint() }
   // The loop: back to its start at its end (the media's own seek: no tick from inside a tick).
@@ -453,7 +468,7 @@ function tick() {
   const d = mode === 'media' ? media?.duration() : null;
   $('dkTime').textContent = `${fmtClock(Math.max(0, t))}${d ? ' / ' + fmtClock(d) : ''}`;
   const sp = tl[cur];
-  $('dkSec').textContent = sp ? sp.name + (sp.occ ? ` (${sp.occ + 1}e keer)` : '') + (sp.timed ? '' : ' ~') : '';
+  secLabel(sp ? sp.name + (sp.occ ? ` (${sp.occ + 1}e keer)` : '') + (sp.timed ? '' : ' ~') : '');
   $('dkSec').title = sp && !sp.timed ? 'Geschat uit de akkoorden en het tempo.' : '';
   const p = playingOrPending();
   setDoing('play', playing()); // presence: "Anna speelt mee"
@@ -601,11 +616,8 @@ function drawPractice() {
   $('dkTakeInfo').textContent = activeTake ? takeDescription(activeTake) : '';
   $('dkPartLabel').hidden = !activeTake?.parts_ready;
   $<HTMLSelectElement>('dkTakePart').value = takePart;
-  const lb = $('dkLoop');
-  lb.setAttribute('aria-pressed', String(!!loop));
-  lb.innerHTML = `${icon('repeat')} ${loop ? `Herhaalt ${fmtClock(loop.a)}–${fmtClock(loop.b)}` : 'Herhaal sectie'}`;
-  lb.dataset.tip = loop ? 'Herhalen uitzetten' : 'Herhaal de sectie die nu speelt';
   drawSpeed($<HTMLSelectElement>('dkRate'), media, rate);
+  drawRepeat(live);
   const orig = tracks.find(t => t.kind === 'original'), ob = $('dkOrig');
   ob.hidden = !orig || mediaId === orig.id;
   $('dkSing').hidden = !canSing();
@@ -932,6 +944,50 @@ function setBpm(b: number) {
   draw();
 }
 
+// ---------- Herhaal sectie (K77) ----------
+let secShown = '';
+function secLabel(text: string) {
+  if (text === secShown) return;
+  secShown = text;
+  const n = document.querySelector('#dkSec .dk-secn');
+  if (n) n.textContent = text;
+}
+/** One action repeats a section: a tap on its name (sheet, the dock, full screen), the pedal or R. */
+export function repeatSection(index?: number) {
+  if (!dock || mode !== 'media' || !media?.synced) { toast('Herhalen kan met een opname, bestand of video als bron.', 3000); return }
+  const was = repeating(), r = P.repeatSection(index);
+  if (r === undefined) { toast(index === undefined ? 'Speel eerst even, dan herhaalt Akkoord de sectie die op dat moment klinkt.' : 'Deze sectie valt buiten de opname.', 3000); return }
+  const sp = tl[r];
+  if (r < 0) toast(was >= 0 ? `${tl[was].name} niet meer herhalen: het speelt door.` : 'Herhalen staat uit: het speelt door.', 2200);
+  else if (sp) toast(`${sp.name} herhaalt. Tik nog eens op de naam om door te spelen.`, 2500, 'nod');
+}
+/** One step slower among what the source offers (pitch kept); from the slowest back to normal. */
+export function slower() {
+  const sel = document.getElementById('dkRate') as HTMLSelectElement | null;
+  if (!dock || !sel || sel.disabled) { toast('Deze bron laat de snelheid niet aanpassen.', 2500); return }
+  const rates = [...sel.options].filter(o => !o.disabled).map(o => +o.value);
+  const next = slowerRate(+sel.value || 1, rates);
+  if (next === +sel.value) { toast('Deze bron laat de snelheid niet aanpassen.', 2500); return }
+  sel.value = String(next);
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+}
+/** The current section's name is the repeat button; while repeating, the slower step sits beside it. */
+function drawRepeat(live: boolean) {
+  const b = $('dkSec'), sl = $('dkSlow'), i = repeating();
+  b.setAttribute('aria-pressed', String(!!loop));
+  b.toggleAttribute('disabled', !live && !loop);
+  b.dataset.tip = loop ? (i >= 0 ? `${tl[i].name} herhaalt: tik om door te spelen (R)` : 'Herhalen uitzetten (R)') : 'Herhaal deze sectie (R)';
+  const range = b.querySelector<HTMLElement>('.dk-secr')!;
+  range.textContent = loop ? `${i < 0 ? 'Herhaalt ' : ''}${fmtClock(loop.a)}–${fmtClock(loop.b)}` : '';
+  range.hidden = !range.textContent;
+  dock!.classList.toggle('np-rep', !!loop);
+  const sel = document.getElementById('dkRate') as HTMLSelectElement | null;
+  const can = !!sel && !sel.disabled && [...sel.options].filter(o => !o.disabled).length > 1;
+  sl.hidden = !loop || !can;
+  if (!sl.hidden) sl.querySelector('b')!.textContent = Math.round((+sel!.value || 1) * 100) + '%';
+  paintRepeat();
+}
+
 /** Open the dock; it starts this device's pick for the song (or its first link, embedded). min: folded away (stage). */
 export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; source?: string; align?: boolean } = {}) {
   if(detached())closeDock();
@@ -967,6 +1023,7 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
   rack = document.createElement('div'); rack.id = 'followTracks'; rack.hidden = true;
   document.body.append(rack);
   dock = mountAlong(!!o.min);
+  secShown = '';
   $<HTMLInputElement>('dkVol').value = String(getVolume());
   $('dkVol').oninput = e => setVolume(+(e.target as HTMLInputElement).value);
   $('dkFile').onchange = e => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) useFile(f) };
@@ -1004,16 +1061,8 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
       case 'close': closeDock(); break;
       case 'align': alignSource(); break;
       case 'copyTiming': alignSource(true); break;
-      case 'loop': {
-        if (loop) { P.setLoop(null); break }
-        const sp = tl[cur];
-        if (!sp) { toast('Speel eerst even, dan herhaalt Akkoord de sectie die op dat moment klinkt.'); break }
-        const end = Math.min(sp.end, media?.duration() || Infinity);
-        if (end <= sp.start) { toast('Deze sectie valt buiten de opname.'); break }
-        P.setLoop({ start: sp.start, end });
-        toast(`${sp.name} wordt herhaald (${fmtClock(sp.start)}–${fmtClock(end)}).`, 2500, 'nod');
-        break;
-      }
+      case 'loop': repeatSection(); break;
+      case 'slower': slower(); break;
       case 'orig': { const o = tracks.find(t => t.kind === 'original'); if (o) void choose(o.id, true); break }
       case 'sing': sing(); break;
       case 'meetikken': meetikken(); break;
@@ -1155,6 +1204,7 @@ export const karaokeLink = (title: string, artist: string) => app.me && full() &
 export const playButton = () => `<button class="sm lnk" data-play aria-label="Meespelen" data-tip="Meespelen met een opname of de metronoom; de secties lichten mee op">${icon('metro')}<span class="lbl"> Meespelen</span></button>`;
 
 export function initFollow(h: FollowHooks) {
+  alongRepeat({ repeat: () => repeatSection(), slower });
   hooks = h;
   let identity = owner();
   on('me', () => {
@@ -1179,7 +1229,10 @@ export function initFollow(h: FollowHooks) {
     } else if (/^\/api\/recordings\/(?:refs|judge|archive|takes|\d+(?:\/(?:share|helpers|track|publish|keep))?)$/.test(e.path ?? '')) recheck();
   });
   $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-play]')) openDock() });
-  // Tapping a section title while playing along jumps there.
+  // Tapping a section title while playing along: on the sheet it repeats
+  // that section from its start (a second tap stops, playback runs on), for
+  // practising with the instrument in hand. On stage it only jumps there: a
+  // performance never gets stuck in a loop.
   document.addEventListener('click', e => {
     if (!dock || mode === 'none' || detached()) return;
     const sh = (e.target as HTMLElement).closest('.ak-sh'), b = sh?.closest<HTMLElement>('[data-seq]');
@@ -1189,7 +1242,8 @@ export function initFollow(h: FollowHooks) {
     const sp = tl[index];
     if (!sp) return;
     e.stopPropagation(); e.preventDefault();
-    seek(sp.start);
+    if (b.closest('#stage') || mode !== 'media') seek(sp.start);
+    else repeatSection(index);
   }, true);
   // On stage: a button to open the dock.
   const sb = document.createElement('button');

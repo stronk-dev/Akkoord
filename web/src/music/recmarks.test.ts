@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rankTakes, addMark, removeMark, keepMarksInside, splitMarks, allMarks, stepMark, snapPoints, snap, loopRange, loopTarget, orderTakes, orderSongTakes, votesByTake, MAX_MARKS } from './recmarks.ts';
+import { rankTakes, addMark, removeMark, keepMarksInside, splitMarks, allMarks, stepMark, snapPoints, snap, loopRange, loopTarget, sectionRepeat, slowerRate, orderTakes, orderSongTakes, votesByTake, MAX_MARKS } from './recmarks.ts';
 
 const ch = (start: number, end: number, marks?: { t: number; label: string }[]) => ({ start, end, title: 'x', id: 'a' + start, marks });
 
@@ -104,4 +104,33 @@ test('take ratings: prefer publication, reference survives rejection, tie stays,
   assert.equal(result.hidden, 1);
   assert.deepEqual(result.items.map(r => r[0]), [2,8,4,6,7,5]);
   assert.deepEqual(rankTakes(rows.reverse(), describe, true).items.map(r => r[0]), [2,8,4,6,7,5,3]);
+});
+
+test('sectionRepeat: one tap repeats a section, the same again stops', () => {
+  const spans = [{ start: 0, end: 20 }, { start: 20, end: 45 }, { start: 45, end: 80 }];
+  assert.deepEqual(sectionRepeat(null, spans, 5, 70, 1), { start: 20, end: 45 });
+  assert.equal(sectionRepeat({ start: 20, end: 45 }, spans, 30, 70, 1), null);
+  // Another section while repeating: the repeat moves there.
+  assert.deepEqual(sectionRepeat({ start: 20, end: 45 }, spans, 30, 70, 0), { start: 0, end: 20 });
+  // The section playing (pedal, R), clamped to the media's end.
+  assert.deepEqual(sectionRepeat(null, spans, 50, 70), { start: 45, end: 70 });
+  assert.equal(sectionRepeat({ start: 45, end: 70 }, spans, 50, 70, 2), null);
+  // Without naming a section, any loop (also a dragged one) turns off.
+  assert.equal(sectionRepeat({ start: 3, end: 9 }, spans, 5, 70), null);
+  // Nothing to repeat: past the last section, or a section beyond the media.
+  assert.equal(sectionRepeat(null, spans, 90, 100), undefined);
+  assert.equal(sectionRepeat(null, spans, 5, 44.8, 2), undefined);
+  assert.equal(sectionRepeat(null, spans, 5, 70, 7), undefined);
+  // An unknown duration (a clock still loading) keeps the section's end.
+  assert.deepEqual(sectionRepeat(null, spans, 5, 0, 2), { start: 45, end: 80 });
+});
+
+test('slowerRate: one step down, back to normal from the slowest', () => {
+  const rates = [0.5, 0.75, 0.9, 1, 1.25, 1.5];
+  assert.equal(slowerRate(1, rates), 0.9);
+  assert.equal(slowerRate(0.9, rates), 0.75);
+  assert.equal(slowerRate(0.5, rates), 1);
+  assert.equal(slowerRate(1.5, rates), 1.25);
+  assert.equal(slowerRate(1, [0.25, 1]), 1); // never below half speed
+  assert.equal(slowerRate(1, [1]), 1);
 });

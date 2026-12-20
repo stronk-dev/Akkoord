@@ -1039,7 +1039,9 @@ function playerHtml(r: Rec) {
   const pub = (r.published ?? []).filter(p => p.state !== 'withdrawn');
   const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? 'De editor: de nummers en pauzes, wat de band overslaat, het volume, en welke nummers je publiceert' : 'De editor: segmenten, wat de band overslaat, het volume'}">${icon('pencil')} ${r.take ? 'Take bewerken' : 'Bewerken'}</button>`;
   // Back to step 3 (Oefenen): the take's song on my own werklijst, a visible action, not under Meer (U90).
-  const practice = song && full() ? `<button data-a="practiceTake" data-tip="Het liedje van deze take op je eigen werklijst in Oefenen">${icon('list')} Op mijn werklijst</button>` : '';
+  // Practising with this take: the song's sheet with this take playing, where a tap on a section's name repeats it (K77).
+  const along = song && full() && ch0?.id ? `<a class="btn" data-a="alongTake" href="/liedjes/${song}?meespelen=${r.id}:${esc(ch0.id)}" data-tip="Meespelen met deze take op het blad; tik op een sectienaam om hem te herhalen">${icon('metro')} Meespelen</a>` : '';
+  const practice = song && full() ? `${along}<button data-a="practiceTake" data-tip="Het liedje van deze take op je eigen werklijst in Oefenen">${icon('list')} Op mijn werklijst</button>` : '';
   const more: string[] = [];
   if (loose) {
     more.push(`<button class="sm" data-a="export">${icon('download')} Downloaden</button>`);
@@ -1551,7 +1553,7 @@ function sheetItems(take: boolean): CtxItem[] {
     const items = [...els.map(e => proxyItem(e)), ...extra].filter(i => i !== '-' && i.label && !seen.has(i.label) && !!seen.add(i.label));
     if (items.length) out.push({ label }, ...items);
   };
-  const recording = [...q('#rnBody .rbar > :is(button,a):not([data-a=more],[data-a=practiceTake],.rfav,.pri)'), ...q('#rnBody .rmore > :is(button,a)')];
+  const recording = [...q('#rnBody .rbar > :is(button,a):not([data-a=more],[data-a=practiceTake],[data-a=alongTake],.rfav,.pri)'), ...q('#rnBody .rmore > :is(button,a)')];
   group(take ? (cur?.take ? 'Take' : 'Opname') : 'Opname', take ? [...recording, ...q('#rnRec .rn-pick > button')] : recording);
   const aanhang = document.querySelector<HTMLInputElement>('#rnMedia input[data-m=aanhang]');
   group('Sessie', [...q('#rnHead .rbar > :is(button,a):not(.rn-same-edit)'), ...q('#rnSession .sessUpload > :is(a,button)')],
@@ -1723,10 +1725,8 @@ function tickUI() {
 }
 function toggleLoop() {
   if (!cur || !ensure()) return;
-  if (P.currentLoop()) { P.setLoop(null); drawMain(); return }
-  const i = chapterAt(now(), cur.chapters);
-  if (i >= 0) P.setLoop({ start: cur.chapters[i].start, end: cur.chapters[i].end });
-  else { toast('Sleep over de golfvorm om een stuk te herhalen.'); return }
+  // The same Herhaal sectie as everywhere: the chapter playing, from its start; again plays on.
+  if (P.repeatSection() === undefined) { toast('Sleep over de golfvorm om een stuk te herhalen.'); return }
   drawMain();
 }
 function startMark() {
@@ -2802,10 +2802,10 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
   .rnight.rec-open:not(.editing) #rnBody{display:flex;flex-direction:column}
   #rnBody>.rhead{order:6}#rnBody>.rwave{order:1;margin-top:0}#rnBody>.rtrans{order:2}#rnBody>.rhead-after{order:3}
   #rnBody>.rtmarks{order:4}#rnBody>h3,#rnBody>#rChaps{order:5}#rnBody>#rCms{order:7}
-  #rnBody .rbar>:not([data-a=practiceTake],.rfav,.pri,#rState),#rnBody .rmore{display:none}
-  #rnBody .rbar:not(:has(>[data-a=practiceTake],>.rfav,>.pri)){display:none}
+  #rnBody .rbar>:not([data-a=practiceTake],[data-a=alongTake],.rfav,.pri,#rState),#rnBody .rmore{display:none}
+  #rnBody .rbar:not(:has(>[data-a=practiceTake],>[data-a=alongTake],>.rfav,>.pri)){display:none}
   #rnBody .rhead-after>.rbar{order:-1}
-  #rnBody .rbar>[data-a=practiceTake]{flex:1 1 auto;justify-content:center;min-height:44px}
+  #rnBody .rbar>:is([data-a=practiceTake],[data-a=alongTake]){flex:1 1 auto;justify-content:center;min-height:44px}
   #rnBody .rbar>.rfav{min-height:44px}
   .rnight.take-open .rn-bar,.rnight.take-open #rnBody>.rhead:first-child>:is(h2,p.small){display:none}
   .rnight.take-open #rnBody{display:grid;grid-template-columns:minmax(0,1fr)}
