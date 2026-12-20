@@ -623,8 +623,8 @@ try {
     await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent)`));
   check((await A.text('#stageQ')).startsWith('1/2'), 'setlist: stage shows position in the set');
   // Bladeren once for the whole set: it pauses on the break and carries on in the next song by itself (no tap per song).
-  await A.click('#stagePlay');
-  check(await A.until(`return !document.getElementById('stageBar').hidden`), 'setlist: Bladeren runs');
+  // This device remembers it (J40): Bladeren was left on on the stage above, so the set's Podium starts with it running.
+  check(await A.until(`return !document.getElementById('stageBar').hidden&&document.getElementById('stagePlay').getAttribute('aria-pressed')==='true'`), 'setlist: Bladeren runs from the first song, as this device left it (no tap)');
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`); await sleep(200);
   check(await A.until(`return !!document.querySelector('#stage .ak-pause')`), 'setlist: next goes to the break');
   check(await A.ev(`return document.getElementById('stagePlay').getAttribute('aria-pressed')==='true'&&document.getElementById('stageBar').hidden`), 'setlist: Bladeren stays chosen over the break');

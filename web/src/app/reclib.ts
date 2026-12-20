@@ -38,6 +38,7 @@ import { takePills, nameHtml, sessieHref, type PillKind } from './takepills.ts';
 import type { TakeName } from '../music/takename.ts';
 import { kindChip, isLoose, KIND_SHORT, type Kind } from './tracks.ts';
 import { avatar } from './avatar.ts';
+import { practiceLater } from './prepare.ts';
 import { thumbSvg } from './thumbwave.ts';
 
 export interface LibRow {
@@ -456,7 +457,9 @@ function sessActions(g: LibGroup, k: string, page = false) {
   const ed = (g.recordings ?? []).find(r => r.edit);
   const night = k.startsWith('n');
   if (k === LOOSE) return (rowsBy.get(k) ?? []).length ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle losse opnames na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '';
-  return (night && !page ? nightChip(k) : '') + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
+  // A song's takes, heard: the song on my own werklijst in one tap (U90's take action, here for the song as a whole).
+  const work = k.startsWith('s') && +k.slice(1) && full() && !page ? `<button class="sm" data-sa="work" data-key="${esc(k)}" aria-label="Op mijn werklijst" data-tip="Dit liedje op je eigen werklijst in Oefenen">${icon('list')}<span class="lbl"> Werklijst</span></button>` : '';
+  return (night && !page ? nightChip(k) : '') + work + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
     + (night && !page ? `<button class="sm" data-sa="view" data-key="${esc(k)}" aria-label="Bekijken" data-tip="De sessie bekijken: de hele opname met hoofdstukken en alle takes, per wie ze publiceerde">${icon('listen')}<span class="lbl"> Bekijken</span></button>` : '')
     + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" data-key="${esc(night ? k : '')}" aria-label="${page ? 'Bron bewerken' : 'Bewerken'}" data-tip="De opname van deze sessie bewerken: hoofdstukken, overslaan, publiceren">${icon('pencil')}<span class="lbl"> ${page ? 'Bron bewerken' : 'Bewerken'}</span></button>` : '')
     + (k.startsWith('n') ? g.archived
@@ -686,6 +689,7 @@ export function sessionClick(e: MouseEvent, scope: { rows(k: string): LibRow[] }
         host.play(takes.map(r => r.id), Math.max(0, i), at); break;
       }
       case 'view': host.openNight(k); break;
+      case 'work': void practiceLater(+k.slice(1)); break;
       case 'edit': host.edit(+a.dataset.id!, a.dataset.key ?? ''); break;
       case 'arch': void archiveSession(k, true); break;
       case 'unarch': void archiveSession(k, false); break;

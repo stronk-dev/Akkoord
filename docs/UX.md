@@ -3244,7 +3244,9 @@ For bands that play out. The set, clock and page controls work locally. Live fol
      sends them again.
   7. At the end of term it stops by itself; earlier, *Intrekken* stops the
      page and its audio at once ("Deze link werkt niet meer").
-- **Samen.** Open Agenda and choose *Samen → Sessie starten*. Even
+- **Samen.** Open Agenda and choose *Samen → Sessie starten*. On Podium,
+  with nobody leading, the button reads *Samen leiden* and its first tap
+  starts the session (J40). Even
   without songs, a set or a second member online, *Jij leidt* identifies
   the shared view. One-time *Ga erheen* stays distinct from *Volgen*.
   Members can choose a leader, follow the next shared page, see who is
@@ -5998,8 +6000,9 @@ twice, earlier in the song, other grips, and practice at home.
   *Deze sectie* (Herhalen, Dupliceren, Aanvullen in …, Uitlijnen…),
   *Verplaatsen* (Sectie omhoog, Sectie omlaag, the boundary a line earlier
   or later). Every item has a hint.
-- *Rename or comment.* The pencil beside the title turns it into two fields,
-  *Naam* and *Opmerking achter de kop*; Bewaren writes `[Chorus] vol gas`.
+- *Rename or comment.* The title is the name and edits in place: tap it, type,
+  Enter (J40). The pencil beside it opens two fields, *Naam* and *Opmerking
+  achter de kop*; Bewaren writes `[Chorus] vol gas`.
   Repeats of the same section and `Order:` follow the new name.
 - *Repeat.* *Herhalen* plays it again right after: an empty `[Refrein]` repeat
   header (with `Order:`, a second entry there). *Dupliceren* writes a full

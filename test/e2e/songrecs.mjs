@@ -109,6 +109,15 @@ try {
   const n = await A.ev(`return document.querySelectorAll('#sRecs .rtl > li [data-rp]').length`);
   check(await A.ev(`return document.querySelectorAll('#sRecs .rtl .sr-timing[href*="uitlijnen="]').length===4`),'owner can align each linked chapter');
   check(n === 4, 'every version once: two takes, the shared session, the own round (published chapters not twice)', n);
+  // J40: in Liedjes the row's "2 takes" is the way in: it opens the song with its takes in Bronnen (no ⋯ first).
+  if (ff) {
+    await A.go('/liedjes');
+    const chip = `#sList [data-k="b${song}"] [data-takes]`;
+    check(await A.until(`return document.querySelector(${JSON.stringify(chip)})?.textContent.includes('2 takes')`, 8000), 'Liedjes: the row says 2 takes', await A.ev(`return document.querySelector('#sList [data-k="b${song}"]')?.textContent`));
+    await A.click(chip);
+    check(await A.until(`return location.pathname.endsWith('/liedjes/${song}')&&document.querySelectorAll('#sRecs .rtl > li [data-rp]').length===${n}`, 8000), 'Liedjes: a tap on the row\'s takes opens the song with its takes in Bronnen',
+      await A.ev(`return [location.pathname, document.querySelectorAll('#sRecs .rtl > li [data-rp]').length]`));
+  }
 
   // Header: the song's title, a count, close.
   check(await A.ev(`return document.getElementById('inspT').textContent.includes('Lange avond')&&!document.getElementById('inspX').hidden`), 'header: the song title and a close button', await A.ev(`return document.getElementById('inspT').textContent`));

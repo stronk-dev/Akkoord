@@ -117,6 +117,8 @@ const settle = p => p.until(`const n=document.body.innerHTML.length;await new Pr
 //   type(spec, text) one field, one interaction ({enter: true}: the field's
 //                    Enter is part of typing it, as on a phone keyboard's Ga)
 //   hover(spec)      the mouse over it (desk only; no tap, counts 0)
+//   stroke(spec)     a stylus line across it (pointerType pen): one interaction, the
+//                    stroke itself (drawing on the sheet, P55)
 // Options on any step: vp: 390|1440 (only at that width), why: a label,
 // pre: true (done before the moment begins; counted in taps, not in the
 // moment's taps: opening Podium before the first song).
@@ -195,6 +197,19 @@ async function runStep(p, s, vp) {
   if (s.op === 'pick') {
     await inPage(p, `const e=find(${JSON.stringify(s.spec)});e.value=${JSON.stringify(s.value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))`);
     Object.assign(rec, { taps: 2, ok: true, where: 'select' });
+    await settle(p);
+    return rec;
+  }
+  if (s.op === 'stroke') {
+    const d = await locate(p, s.spec, s.wait ?? 4000);
+    if (!d) { rec.error = 'not found: ' + JSON.stringify(s.spec); return rec }
+    const pt = await inPage(p, `const e=find(${JSON.stringify(s.spec)});e.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const r=e.getBoundingClientRect();return {x:r.left+Math.min(12,r.width/4),y:r.top+r.height/2}`);
+    const pen = (type, x, y, down) => p.send('Input.dispatchMouseEvent', { type, x, y, pointerType: 'pen', clickCount: 1, button: down || type === 'mouseReleased' ? 'left' : 'none', buttons: down ? 1 : 0, force: down ? 0.5 : 0 });
+    await pen('mouseMoved', pt.x, pt.y, false);
+    await pen('mousePressed', pt.x, pt.y, true);
+    for (let i = 1; i <= 6; i++) await pen('mouseMoved', pt.x + i * 12, pt.y + (i % 2 ? 2 : -2), true);
+    await pen('mouseReleased', pt.x + 72, pt.y, false);
+    Object.assign(rec, { target: 'pen stroke on ' + (d.text || d.tag), inView: d.inView, where: 'page', input: 'pen', ok: true });
     await settle(p);
     return rec;
   }
