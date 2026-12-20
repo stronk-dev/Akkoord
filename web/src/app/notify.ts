@@ -21,6 +21,7 @@ import { mailColumn, saveMailKinds, onMailInfo, MAIL_DEFAULT } from './mail.ts';
 /** The kinds a device can switch on: [key, label, hint]. */
 export const NOTIFY_KINDS: [string, string, string][] = [
   ['talk', 'Berichten aan jou', 'Een bericht in een gesprek met z\'n tweeën, iemand noemt je (@naam) of antwoordt op je bericht.'],
+  ['mededeling', 'Mededelingen van je band', 'Een bandlid wil dat iedereen het nu weet ("repetitie gaat niet door"). Ook als je het kanaal of de band stil hebt gezet. Hooguit één per bandlid per dag.'],
   ['requests', 'Invalverzoeken en beschikbaarheidsvragen', 'Ook: liedjes op je leerlijst, iemand wil erbij in je band of mee naar je jam, en nieuws over het plan van je band.'],
   ['events', 'Optreden of repetitie verplaatst of afgelast', ''],
   ['reminders', 'Herinneringen van je band', 'Als je nog niet hebt gestemd of je beschikbaarheid nog niet hebt ingevuld.'],
@@ -34,7 +35,7 @@ export const shownKinds = () => NOTIFY_KINDS.filter(k => k[0] !== 'beheer' || !!
 const visible = (ks: string[]) => ks.filter(k => k !== 'beheer' || !!app.me?.admin);
 export const KIND_LABEL: Record<string, string> = Object.fromEntries(NOTIFY_KINDS.map(([k, l]) => [k, l]));
 
-interface Pref { on: boolean; kinds: string[] }
+interface Pref { on: boolean; kinds: string[]; ann?: boolean }
 interface Alert { kind: string; title: string; body: string; path: string; tag: string }
 interface PushInfo { push: boolean; key: string; subscribed: boolean; kinds: string[] }
 
@@ -43,7 +44,10 @@ const KEY = 'akkoord.notify';
 export const DEVICE_DEFAULT = NOTIFY_KINDS.map(k => k[0]).filter(k => k !== 'reminders' && k !== 'volgen');
 export const pref = (): Pref => {
   const p = load<Partial<Pref>>(KEY, {});
-  return { on: !!p.on, kinds: Array.isArray(p.kinds) ? p.kinds : DEVICE_DEFAULT.slice() };
+  // Mededelingen (20 Dec 2026) came after many devices chose their kinds:
+  // on once for them too, like for a new device; a later "off" stays off.
+  const kinds = Array.isArray(p.kinds) ? (p.ann || p.kinds.includes('mededeling') ? p.kinds : [...p.kinds, 'mededeling']) : DEVICE_DEFAULT.slice();
+  return { on: !!p.on, kinds, ann: true };
 };
 const setPref = (p: Pref) => store(KEY, p);
 
@@ -237,7 +241,7 @@ export function notifyHtml(): string {
 // (this device: open tab and push share one choice; e-mail per account),
 // with "Zoals standaard" on top. The bell itself always lists everything.
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(k => b.includes(k));
-const short: Record<string, string> = { talk: 'vermeldingen', requests: 'verzoeken', events: 'verplaatst', reminders: 'herinneringen', wbw: 'wie betaalde wat', volgen: 'volgen', beheer: 'serverpunten' };
+const short: Record<string, string> = { talk: 'vermeldingen', mededeling: 'mededelingen', requests: 'verzoeken', events: 'verplaatst', reminders: 'herinneringen', wbw: 'wie betaalde wat', volgen: 'volgen', beheer: 'serverpunten' };
 
 /** The value of the Wat komt waar row: "Dit apparaat 4 · e-mail 2". */
 export function gridSummary(): string {

@@ -2,7 +2,8 @@
 // live (now playing, checks, notes), a note promoted into the song text as a
 // new revision, carrying open items to the next rehearsal, song threads with an
 // unread dot, a band-wide thread from the Band page, and proposals to add and
-// to drop a song that a member applies with one click after the vote.
+// to drop a song that a member applies with one click after the vote; a
+// Mededeling for the band, muting a channel and Bandgesprekken stil (K51).
 // usage: node test/e2e/overleg.mjs <baseURL> <invite1> <invite2>   (see run.sh)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2] = process.argv.slice(2);
@@ -288,6 +289,54 @@ try {
   }
   await A.click('#tAllRead');
   check(await A.until(`return (${'async()=>{' + chUnread + '}'})().then(n=>n===0)&&!document.querySelector('#tAllRead')&&!document.querySelector('[data-nav=overleg]').classList.contains('tkunread')`), 'read: Overleg Alles gelezen clears every dot');
+  // K51: Stil on a channel, a Mededeling for the band that still reaches Bas,
+  // the brake (one per day), and Bandgesprekken stil per band.
+  await B.send('Page.bringToFront');
+  await B.size(1280, 900);
+  await B.go(`/overleg/${alg}`);
+  await B.until(`return !!document.getElementById('tMute')`);
+  await B.click('#tMute');
+  check(await B.until(`return document.getElementById('tMute')?.getAttribute('aria-pressed')==='true'&&!!document.querySelector('#vTalk .tch.muted[href$="/overleg/${alg}"] .tchm')`), 'mute: Stil in the channel header, the channel quiet in the side list');
+  check((await call(B, 'GET', `/api/convs/${alg}`)).j.conv.muted === true, 'mute: stored for Bas');
+  await call(A, 'POST', `/api/convs/${alg}/messages`, { text: '@Bas ook stil?' });
+  await sleep(300);
+  check(!(await call(B, 'GET', '/api/notices')).j.some(n => n.kind === 'mention' && !n.read), 'mute: a mention in a muted channel makes no notice');
+  check((await call(B, 'GET', '/api/convs/counts')).j.unread === 0, 'mute: the muted channel is out of the rail dot');
+  // Anna, one-handed on a phone: Mededeling, type, send.
+  await A.send('Page.bringToFront');
+  await A.size(390, 844);
+  await A.go(`/overleg/${alg}`);
+  await A.until(`return !!document.querySelector('.cvf [data-a=announce]')`);
+  check(await A.ev(`const b=document.querySelector('.cvf [data-a=announce]');const r=b.getBoundingClientRect();return r.height>=34&&r.right<=390&&b.textContent.includes('Mededeling')`), '390: the Mededeling button sits in the composer toolbar');
+  await A.click('.cvf [data-a=announce]');
+  check(await A.until(`return !!document.querySelector('.cvf.ann .cvannl')&&document.querySelector('.cvf .cvannl').textContent.includes('ook wie het stil heeft gezet')&&document.querySelector('.cvf .cvsend').getAttribute('aria-label')==='Mededeling versturen'&&document.documentElement.scrollWidth<=390`), '390: announce mode says who gets it, also who muted');
+  await A.type('.cvf textarea', 'Repetitie gaat niet door, zaal lek');
+  await A.click('.cvf .cvsend');
+  check(await A.until(`const l=[...document.querySelectorAll('.cvl .cvm.ann')].pop();return !!l&&l.querySelector('.cvann')?.textContent.includes('Mededeling')&&l.textContent.includes('zaal lek')&&!document.querySelector('.cvf.ann')`), 'announce: the message stands out as a Mededeling, the composer back to normal');
+  check(await A.until(`const b=document.querySelector('.cvf [data-a=announce]');return b?.getAttribute('aria-disabled')==='true'&&/^(Vanaf|Morgen) \d\d:\d\d$/.test(b.textContent.trim())`), 'brake: the button says when the next Mededeling can go', await A.ev(`return document.querySelector('.cvf [data-a=announce]')?.outerHTML`));
+  check((await call(A, 'POST', `/api/convs/${alg}/messages`, { text: 'nog een', announce: true })).status === 429, 'brake: a second one today is refused');
+  // Bas muted Algemeen and still gets it: the bell says who and where, push says the same without the text.
+  await B.send('Page.bringToFront');
+  const ann = await B.until(`const n=(await (await fetch('/api/notices')).json()).find(n=>n.kind==='mededeling'&&!n.read);return n&&n`);
+  check(ann && ann.by === 'Anna' && ann.alert?.kind === 'mededeling' && ann.alert.body === 'Mededeling van Anna in Algemeen' && !/lek/.test(ann.alert.title + ann.alert.body), 'announce: Bas is told although Algemeen is muted; the alert never carries the text', ann);
+  await B.until(`return !!document.querySelector('#noticeBtn .nb')`);
+  await B.click('#noticeBtn');
+  check(await B.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Mededeling van Anna in Algemeen')&&l.textContent.includes('zaal lek'))`), 'bell: the Mededeling with its text, in the app');
+  await B.ev(`[...document.querySelectorAll('#inspB .ntl [data-n]')].find(b=>b.textContent.includes('Mededeling'))?.click()`);
+  check(await B.until(`return location.pathname.endsWith('/overleg/${alg}')&&!!document.querySelector('.cvm.ann')`), 'bell: the notice opens the channel at the Mededeling');
+  // Bandgesprekken stil, per band, in Ik → Instellingen → Meldingen; then all back on.
+  await call(B, 'PUT', `/api/convs/${alg}/muted`, { muted: false });
+  await B.go('/ik/instellingen#meldingen');
+  await B.until(`return !!document.querySelector('[data-unfold="talkmute"]')`);
+  await B.click('[data-unfold="talkmute"]');
+  await B.until(`return !!document.querySelector('#ikTalkMute input[data-talkmute]:not([disabled])')`);
+  await B.click('#ikTalkMute input[data-talkmute]');
+  check(await B.until(`return (await (await fetch('/api/talk/muted')).json()).muted===true`), 'band: Bandgesprekken stil stored for the band');
+  await call(A, 'POST', `/api/convs/${alg}/messages`, { text: '@Bas en nu?' });
+  await sleep(300);
+  check(!(await call(B, 'GET', '/api/notices')).j.some(n => n.kind === 'mention' && !n.read), 'band: no mention notice while the band is stil');
+  await call(B, 'PUT', '/api/talk/muted', { muted: false });
+  await A.size(1280, 900);
   if (process.env.SHOTS) { await A.shot(process.env.SHOTS + '/song.png'); await B.ev(`document.getElementById('bTalk').scrollIntoView()`); await B.click('#bTalk .tkrow'); await B.until(`return !!document.querySelector('#inspB .tkh')`); await B.shot(process.env.SHOTS + '/band.png') }
 } catch (e) { finish(e) }
 finish();

@@ -1420,7 +1420,7 @@ topic and the context menu are built once (`internal/store/conversations.go`,
   your directory and its invites and requests, declines pending requests, and
   makes your band leave every space it shares with it.
 - **Notices** (`notices`): mention, reply, dm, share (into a space),
-  connect, space (a band joined), event (§10.8). The list re-checks
+  connect, space (a band joined), event, mededeling (§10.8). The list re-checks
   visibility when read. Opening a conversation marks its notices read. Some
   kinds also as browser notifications on devices that opted in (§10.8), and
   by e-mail for people who chose that kind (§10.15).
@@ -2108,7 +2108,9 @@ tap only. Four kinds, all on once switched on: *talk* (*Berichten aan jou*:
 a mention or a reply in a band conversation, and every message in a Gesprek,
 the one-on-one of §10.10; band leader's decision 20 Dec 2026, "Altijd
 melden": a private message between two people always notifies, where a
-band channel notifies only by @mention as decided 16 Dec 2026), *requests* (a tier approval, someone wanting to come to
+band channel notifies only by @mention as decided 16 Dec 2026), *mededeling*
+(*Mededelingen van je band*, below: comes through a muted channel or band),
+*requests* (a tier approval, someone wanting to come to
 your jam; later the invaller requests and availability questions of
 docs/SOCIAL.md §8), *events* (a planned optie/bevestigd gig or rehearsal of
 the band moved or cancelled, a scene event you answered moved or
@@ -2141,6 +2143,38 @@ it is told again; reading the Gesprek reads it. The alert is the other's band
 as the title, "Noor stuurde je 3 berichten" and the path, never the text.
 The same Gesprek gives a row in Vandaag → *Voor jou* ("Gesprek met Noor ·
 De Wolven · 3 nieuw") for everyone, with or without a band.
+
+**A Mededeling for the band, and Stil** (K51, `store/announce.go`; band
+leader's decision 20 Dec 2026, like `@all` in a chat app). Any lid or
+invaller marks a message in a band's own channel (not a space, plein,
+Gesprek or channel post; not a reply) as a Mededeling: *Mededeling* in the
+composer toolbar puts it in announce mode (an accent border and a line
+"iedereen in Algemeen krijgt een melding, ook wie het stil heeft gezet. Eén
+per dag."), the send button sends it (`announce: true`). Everyone who reads
+that channel but the writer gets a `mededeling` notice instead of mentions
+and a reply, **whatever they muted**; the message carries `announce` and
+shows *Mededeling* by its name. **The brake:** one per member per 24 hours
+(rolling), a deleted one counted; the server refuses another with 429
+`{next}`, `GET /api/convs/{id}` gives `conv.announce` (unix ms, 0 = now) to
+who may announce there, and the button then reads *Vanaf 17:02* or *Morgen
+17:02* and says so when tapped. The alert: kind `mededeling`, the band as
+the title, "Mededeling van Sanne in Algemeen", the path to the message,
+never its text (the bell, signed in, shows the excerpt like any notice).
+Devices that chose their kinds before get the new kind once (it is on for a
+new device, like *talk*); e-mail stays the person's own choice. Vandaag lists
+an unread Mededeling first among the band's rows, with its first line.
+**Stil** mutes: per channel (the header's *Stil* / *Meldingen*, `PUT
+/api/convs/{id}/muted`, `conversation_reads.muted`; any band conversation,
+a space channel too) and per band (Ik → Instellingen → Meldingen →
+*Bandgesprekken stil*, `GET/PUT /api/talk/muted`, `members.talk_muted`, per
+membership, aanhang too). Muted, a conversation makes no ordinary notice
+(no mention, reply, take comment or channel-post reply), leaves the Overleg
+rail dot (`counts.unread`) and Vandaag's chat rows, and shows quiet in the
+side list with its own count kept. A Mededeling and a Gesprek still come
+through. Migration `0139_announcements.sql` (`messages.announce`,
+`members.talk_muted`; db.go widens `notices.kind`). Tests: Go
+`TestMededeling`, `TestMailMededeling`; e2e `overleg.mjs`; reach
+`lid-announce` (one-hand, 4 taps), `lid-mute-channel` (desk, 3 taps).
 
 **While a page is open** (even hidden): the live channel's `notices` ping
 makes the page read the bell and show a local notification
@@ -2206,6 +2240,9 @@ changed it (`what` = `moved|cancelled:<kind>`, opens the planner month).
     GET    /api/push/devices         my devices with push
     DELETE /api/push/devices/{id}
     PUT    /api/admin/push           {on}
+    PUT    /api/convs/{id}/muted     {muted}: Stil for this channel
+    GET    /api/talk/muted           {muted}: Bandgesprekken stil
+    PUT    /api/talk/muted           {muted}
 
 **Tests.** `internal/webpush` `TestRFC8291Vector` (the RFC's Appendix A,
 byte for byte, and its intermediate values), `TestEncryptRoundTrip`,
@@ -2350,7 +2387,9 @@ deleted.
   for aanhang members who have one. Rename, archive and delete: 403.
 - **Notices:** every message is told to the other as a `dm` notice (push and
   e-mail: `talk`, "Noor stuurde je een bericht"), one per burst (§10.8, band
-  leader's decision 20 Dec 2026). Vandaag → *Voor jou* has a row per Gesprek
+  leader's decision 20 Dec 2026). *Stil* on a band channel or *Bandgesprekken
+  stil* never silences a Gesprek (only muting that Gesprek does), and a
+  Mededeling (§10.8) is for a band channel, never a Gesprek. Vandaag → *Voor jou* has a row per Gesprek
   with unread messages, also for band members. Live updates go to both accounts.
 - **Between bandmates (K50):** *Bericht* on a member's card in Band → Leden
   (and its long-press menu), and by a face in *Wie leest mee* of a channel,

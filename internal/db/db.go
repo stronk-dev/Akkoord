@@ -330,6 +330,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_announcements.sql") {
+		// A Mededeling for the band (store/announce.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'leerlijst', 'vraag')`, `'leerlijst', 'vraag', 'mededeling')`},
+		}); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err

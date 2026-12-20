@@ -47,11 +47,15 @@ export interface Msg {
   hidden?: boolean; moderated?: boolean; blocked?: boolean;
   as_band?: boolean; hidden_reason?: string; // pleinen: posted as the band; why a moderator hid it (the author sees it)
   pic?: string; // pleinen: the author's picture (or the band logo), a message-scoped URL
+  /** A Mededeling for the band: everyone who reads the channel was told (store/announce.go). */
+  announce?: boolean;
 }
 export interface ConvInfo {
   id: number; scope: string; kind: string; title: string; space?: number; space_name?: string; archived_at?: number; recording?: number; plein?: number;
   /** A 1-on-1 across bands (scope direct): my hat there (the member I speak as, in every band), the other's "Naam · Band" and hat, the space opened later, the other left Akkoord. */
   self?: number; other?: string; other_member?: number; band_space?: number; gone?: boolean;
+  /** I muted it. announce: I may post a Mededeling here, from this time (unix ms; 0 = now). */
+  muted?: boolean; announce?: number;
 }
 export interface Person { id: number; name: string; band?: string; avatar?: number }
 
@@ -98,6 +102,19 @@ const fmtNames = (): Record<string, string> => ({ b: tr('talk.fmtBold'), i: tr('
 
 type Ac = { kind: 'mention'; start: number; q: string; list: Person[]; i: number } | { kind: 'emoji'; start: number; q: string; list: Emoji[]; i: number };
 
+/** "om 17:02", "morgen om 17:02" or a date: when the next Mededeling may go. */
+export function nextAnnText(ms: number): string {
+  const d = new Date(ms), now = new Date(), t = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 864e5);
+  return days <= 0 ? `vanaf ${t}` : days === 1 ? `morgen vanaf ${t}` : `vanaf ${d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })} ${t}`;
+}
+/** The composer's Mededeling button; within the brake it says when the next may go. */
+function annButton(next: number): string {
+  const wait = next > Date.now();
+  const tip = wait ? `Je volgende mededeling kan ${nextAnnText(next)}` : 'Mededeling: iedereen in dit kanaal krijgt een melding, ook wie het stil heeft gezet. Eén per dag.';
+  return `<button type="button" class="cvtb cvannb${wait ? ' wait' : ''}" data-a="announce" aria-pressed="false"${wait ? ' aria-disabled="true"' : ''} aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon('megaphone')}<span>${wait ? nextAnnText(next).replace(/^vanaf /, 'Vanaf ').replace(/^morgen vanaf /, 'Morgen ') : 'Mededeling'}</span></button>`;
+}
+
 class View implements ConvView {
   el: HTMLElement;
   id: number;
@@ -110,6 +127,8 @@ class View implements ConvView {
   people: Person[] | null = null;
   replyTo: Msg | null = null;
   card: (CardRef & { label: string }) | null = null;
+  /** The composer sends a Mededeling (announce mode). */
+  announcing = false;
   editing = 0;
   confirmDel = 0;
   pending = false;
@@ -190,6 +209,7 @@ class View implements ConvView {
               <span class="cvfmt">${FMT.map(([k, , h, keys]) => `<button type="button" class="cvtb" data-fmt="${k}" aria-label="${names[k]}" data-tip="${names[k]}${keys ? ` (${keys.replace('Ctrl', navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl')})` : ''}">${h}</button>`).join('')}</span>
               <button type="button" class="cvtb cvaa" data-a="fmt" aria-label="${tr('talk.formatShow')}" aria-expanded="false" data-tip="${tr('talk.format')}">Aa</button>
               <button type="button" class="cvtb" data-a="emoji" aria-label="Emoji" data-tip="${tr('talk.emojiTip')}">${icon('smile')}</button>
+              ${c.announce != null && !closed ? annButton(c.announce) : ''}
               ${cards ? `<button type="button" class="cvtb cvshare" data-a="share" data-tip="${tr('talk.shareTip')}">${icon('share')}<span>${tr('talk.share')}</span></button>` : ''}
             </div>
             <div class="cvta"><textarea name="t" rows="1" maxlength="4000" enterkeyhint="${touch() ? 'enter' : 'send'}" placeholder="${esc(this.o.placeholder ?? tr('talk.messageTo', { name: c.title || tr('talk.theConversation') }))}" aria-label="${tr('talk.message')}" aria-describedby="cvhint${c.id}">${esc(draft)}</textarea>
@@ -277,10 +297,11 @@ class View implements ConvView {
     const time = new Date(m.created_at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     const edited = m.edited_at ? ` <span class="cvedited" data-tip="Bewerkt ${esc(new Date(m.edited_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }))}">(bewerkt)</span>` : '';
     const who = m.as_band ? { id: -1 - (m.band_id ?? 0), name } : { id: m.author, name };
+    if (m.announce) cont = false;
     const gutter = cont ? `<time class="cvgt" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>` : this.o.scopedPics ? picAvatar(m.pic ? bp(m.pic) : '', who, 34, m.as_band ? 'band' : '') : avatar(who, 34);
-    const head = cont ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.as_band ? '<span class="cvband">als band</span>' : m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}
+    const head = cont ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.as_band ? '<span class="cvband">als band</span>' : m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}${m.announce && !m.deleted ? `<span class="cvann">${icon('megaphone')} Mededeling</span>` : ''}
       ${m.at != null ? `<span class="rtime">${clock(m.at)}</span>` : ''}<time class="small" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>${edited}</div>`;
-    const cls = `cvm${cont ? ' cont' : ''}${mine ? ' mine' : ''}${this.mentionsMe(m) ? ' at' : ''}`;
+    const cls = `cvm${cont ? ' cont' : ''}${mine ? ' mine' : ''}${this.mentionsMe(m) ? ' at' : ''}${m.announce && !m.deleted ? ' ann' : ''}`;
     const aria = `${esc(name)}, ${esc(full)}`;
     if (m.deleted) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>Verwijderd bericht</i></p></div></li>`;
     if (m.moderated || m.blocked) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del${m.moderated ? ' modhid' : ' blk'}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>${m.moderated ? 'Verborgen door beheer na een melding' : 'Bericht van iemand die je hebt geblokkeerd'}</i></p></div></li>`;
@@ -315,8 +336,21 @@ class View implements ConvView {
     const bits: string[] = [];
     if (this.replyTo) bits.push(`<span class="cvchip">${icon('reply')} <span>Antwoord op <b>${esc(this.replyTo.author_name)}</b>: ${esc(plainBody(this.replyTo.body).slice(0, 80))}</span> <button type="button" class="lnk" data-a="noreply" aria-label="Niet meer antwoorden">${icon('x')}</button></span>`);
     if (this.card) bits.push(`<span class="cvchip">${icon('share')} <span>${esc(KIND_LABEL[this.card.kind])}: <b>${esc(this.card.label)}</b></span> <button type="button" class="lnk" data-a="nocard" aria-label="Niet delen">${icon('x')}</button></span>`);
+    if (this.announcing) bits.push(`<span class="cvchip cvannl" role="status">${icon('megaphone')} <span><b>Mededeling</b>: iedereen in ${esc(this.info?.title || 'dit kanaal')} krijgt een melding, ook wie het stil heeft gezet. Eén per dag.</span> <button type="button" class="lnk" data-a="announce" aria-label="Toch een gewoon bericht">${icon('x')}</button></span>`);
     box.innerHTML = bits.join('');
     box.hidden = !bits.length;
+    const f = this.el.querySelector<HTMLElement>('.cvf');
+    f?.classList.toggle('ann', this.announcing);
+    const send = f?.querySelector<HTMLElement>('.cvsend');
+    if (send) send.setAttribute('aria-label', this.announcing ? 'Mededeling versturen' : tr('talk.send'));
+    const ab = f?.querySelector<HTMLElement>('[data-a=announce].cvtb');
+    if (ab) ab.setAttribute('aria-pressed', String(this.announcing));
+  }
+
+  /** The Mededeling button again (after sending, or the brake). */
+  drawAnn() {
+    const b = this.el.querySelector<HTMLElement>('.cvf [data-a=announce].cvtb');
+    if (b && this.info?.announce != null) b.outerHTML = annButton(this.info.announce);
   }
 
   async older() {
@@ -506,6 +540,12 @@ class View implements ConvView {
       }
       case 'fmt': { const box = this.el.querySelector<HTMLElement>('.cvtools')!; const on = box.classList.toggle('show'); b.setAttribute('aria-expanded', String(on)); return }
       case 'nocard': this.card = null; this.drawCtx(); return;
+      case 'announce': {
+        const next = this.info?.announce ?? 0;
+        if (!this.announcing && next > Date.now()) { toast(`Je stuurde vandaag al een mededeling. De volgende kan ${nextAnnText(next)}.`, 6000); return }
+        this.announcing = !this.announcing; this.replyTo = null; this.drawCtx(); this.ta()?.focus({ preventScroll: true });
+        return;
+      }
       case 'noreply': this.replyTo = null; this.drawCtx(); return;
       case 'reply': if (m) this.reply(m); return;
       case 'reactpick': if (m) emojiPicker(b, em => this.react(m, em, true), 'Reageren met een emoji'); return;
@@ -624,14 +664,24 @@ class View implements ConvView {
     if (this.replyTo) body.parent = this.replyTo.id;
     if (card) body.card = { kind: card.kind, id: card.id, ...(card.chapter ? { chapter: card.chapter } : {}), ...(card.promo ? { promo: true } : {}) };
     Object.assign(body, this.o.postExtra?.() ?? {});
+    const announcing = this.announcing;
+    if (announcing) { body.announce = true; delete body.parent }
     const r = await api<Msg>('POST', `/api/convs/${this.id}/messages`, body);
     if (btn) btn.disabled = false;
+    if (!r.ok && announcing && r.status === 429 && (r.j as any)?.next) {
+      // The brake (one per day): keep the text, back to an ordinary message.
+      if (this.info) this.info.announce = (r.j as any).next;
+      this.announcing = false; this.drawCtx(); this.drawAnn();
+      toast(`Je stuurde vandaag al een mededeling. De volgende kan ${nextAnnText((r.j as any).next)}. Je tekst staat er nog: verstuur hem als gewoon bericht.`, 8000, 'shake');
+      return;
+    }
     if (!r.ok) {
       const own = this.o.failText?.(r.status, r.j);
       if (own) { toast(own, 6000, 'shake'); return }
       toast((r.j as any)?.reach ? (r.j as any).message : r.status === 429 ? 'Even rustig aan: je plaatst wel heel snel.' : r.status === 409 ? 'Dit gesprek is gearchiveerd.' : r.status === 0 ? 'Geen verbinding: je bericht staat er nog, probeer het zo opnieuw.' : r.status === 400 && card ? 'Die kaart kan hier niet.' : 'Plaatsen lukte niet.', 6000, 'shake');
       return;
     }
+    if (announcing && this.info) { this.info.announce = r.j.created_at + 24 * 3600e3; this.announcing = false; this.drawAnn(); toast('Mededeling verstuurd: iedereen in het kanaal krijgt een melding.', 4000, 'nod') }
     ta.value = ''; this.grow(ta); this.replyTo = null; this.card = null; this.drawCtx();
     try { localStorage.removeItem(this.draftKey) } catch { /* ok */ }
     this.put(r.j);

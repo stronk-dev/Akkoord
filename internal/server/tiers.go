@@ -162,6 +162,8 @@ var aanhangRoutes = []string{
 	"GET /api/convs", "GET /api/convs/counts", "GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people",
 	"POST /api/convs/{id}/seen", "POST /api/convs/{id}/messages", "GET /api/messages/{id}", "PUT /api/messages/{id}",
 	"DELETE /api/messages/{id}", "POST /api/messages/{id}/reactions",
+	// Muting the Aanhang channel or the band's talk, for oneself (announce.go).
+	"PUT /api/convs/{id}/muted", "GET /api/talk/muted", "PUT /api/talk/muted",
 	// Opnames: store.CanSee and visibleSQL admit only takes marked for aanhang.
 	"GET /api/recordings", "GET /api/recordings/library", "GET /api/recordings/unread", "GET /api/recordings/caps",
 	"GET /api/recordings/{id}", "GET /api/recordings/{id}/audio", "GET /api/recordings/{id}/peaks", "POST /api/recordings/{id}/seen",

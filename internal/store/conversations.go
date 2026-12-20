@@ -191,6 +191,11 @@ type Conv struct {
 	Unread        int       `json:"unread"` // messages by others I have not read (1 for a new thread without any)
 	Archived      int64     `json:"archived_at,omitempty"`
 	People        []int64   `json:"people,omitempty"` // scope private: who is in it
+	// Muted: the viewer muted it (announce.go): no ordinary notices, not in
+	// the rail dot or Vandaag. Announce: set by the server for who may post
+	// a Mededeling here: when the next may go (unix ms; 0 = now).
+	Muted    bool   `json:"muted,omitempty"`
+	Announce *int64 `json:"announce,omitempty"`
 	// Proposals only.
 	ClosedAt int64        `json:"closed_at,omitempty"`
 	Closer   string       `json:"closer,omitempty"`
@@ -427,6 +432,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 			rows.Close()
 			return nil, err
 		}
+		c.Muted = d.Muted
 		if payload != "" {
 			var record decisionRecord
 			if err := json.Unmarshal([]byte(payload), &record); err != nil {
@@ -701,7 +707,7 @@ func (s *Store) TalkCounts(ctx context.Context, m Member) (Counts, error) {
 		return out, err
 	}
 	for _, c := range cs {
-		if c.Unread > 0 && c.Archived == 0 {
+		if c.Unread > 0 && c.Archived == 0 && !c.Muted { // a muted conversation keeps its own count, not the rail dot
 			out.Unread++
 			if c.Kind != KindChannel && c.Scope != ScopePrivate && (c.Recording == 0 || s.bandRecording(ctx, m.Workspace.ID, c.Recording)) {
 				out.Topics++

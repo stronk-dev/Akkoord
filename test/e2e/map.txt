@@ -1297,3 +1297,9 @@ internal/db/migrations/0131_ops_notices.sql admin notify
 internal/server/opsnotices.go    admin notify reach
 internal/server/opsnotices_test.go NONE
 internal/store/opsnotices.go     admin notify
+
+# A Mededeling for the band, Stil per channel and Bandgesprekken stil (K51)
+internal/store/announce.go       overleg notify reach
+internal/server/announce.go      overleg notify reach
+web/src/app/talkmute.ts          overleg ik
+internal/db/migrations/0132_announcements.sql overleg notify
