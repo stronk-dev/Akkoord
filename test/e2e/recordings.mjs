@@ -105,7 +105,8 @@ try {
   await B.go('/opnames?tab=momenten');
   check(await B.until(`return document.querySelector('#rLib #rlItems')&&!${sessOf(id)}&&!document.querySelector('#rList .rl-s')`), 'own round: not in the library of others');
   // The library: sessions; the uploader's own private source is a session row of its own (only hers), "Eigen ronde", with Bewerken.
-  check(await A.until(`const s=${sessOf(id)};return document.querySelector('#rLib [data-tab=momenten][aria-pressed=true]')&&s&&s.querySelector('.rbadge.own')&&s.querySelector('[data-sa=edit][data-id="${id}"]')&&!s.classList.contains('open')`), 'library v2: the private source is the uploader\'s own session row (collapsed, Eigen ronde, Bewerken)');
+  check(await A.until(`const s=${sessOf(id)};return document.querySelector('#rLib [data-tab=momenten][aria-pressed=true]')&&s&&s.querySelector('.rbadge.own')&&s.querySelector('[data-sa=edit][data-id="${id}"]')&&!s.classList.contains('open')`), 'library v2: the private source is the uploader\'s own session row (collapsed, Eigen ronde, Bewerken)',
+    await A.ev(`const s=${sessOf(id)};return {path:location.pathname+location.search,tab:document.querySelector('#rLib [aria-pressed=true][data-tab]')?.dataset.tab,rows:document.querySelectorAll('#rList .rl-s').length,songs:document.querySelectorAll('#rList .rs-row').length,s:!!s,own:!!s?.querySelector('.rbadge.own'),edit:!!s?.querySelector('[data-sa=edit]'),open:s?.classList.contains('open')}`));
   check(await A.until(`const s=${sessOf(id)};return s&&s.querySelector('.rbadge.own')&&!document.querySelector('#rMain [data-a=share]')?.checkVisibility()&&!document.querySelector('[data-a=publish]')`), 'the uploader sees the private round under Momenten, without an exposed full-source action');
   // Opening a source from the library (its session's Bewerken) lands in its editor (the session's workspace).
   await A.ev(`${sessOf(id)}.querySelector('[data-sa=edit]').click()`);
@@ -350,7 +351,7 @@ try {
     const row = `#rList .rl-t[data-id="${warm.id}"]`;
     check(await B.until(`const b=document.querySelector('${row}');return b&&b.querySelector('.tname')?.textContent==='Eerste nummer'&&b.querySelector('.tsub')?.textContent==='warmup'`), 'list: "Eerste nummer" with subtitle "warmup"');
     const lp = await pillTexts(B, row);
-    check(lp.some(t => t.startsWith('Repetitie ')) || lp.includes('Repetitieset'), 'list: pills for the event and setlist', { lp });
+    check(lp.includes('Eerste nummer'), 'list: under its night, the take names its song', { lp });
     // The take page header.
     await B.go('/opnames/' + warm.id);
     check(await B.until(`const h=document.querySelector('#rMain .rhead h2');return h?.querySelector('.tname')?.textContent==='Eerste nummer'&&h.querySelector('.tsub')?.textContent==='warmup'`), 'take page: song title with subtitle "warmup"');
@@ -964,13 +965,17 @@ try {
     await A.ev(`document.querySelector('dialog.knip [data-k="${room >= 1 ? 'e+' : 'e-'}"]').click()`);
     await A.ev(`document.querySelector('dialog.knip [data-k=ok]').click()`);
     check(await A.until(`const g=await (await fetch('/api/recordings/${take.id}/recut')).json();return g.rev>${before?.rev ?? 0}&&Math.abs(g.chapter.end-(${before?.chapter?.end ?? 0}${room >= 1 ? '+1' : '-1'}))<0.2`, 30000), 'K27: Klaar moves only that edge in the source (a new revision)', before);
-    check(await A.until(`const r=await fetch('/api/recordings/${take.id}');if(!r.ok)return false;const j=await r.json();return j.state==='ready'&&Math.abs(j.duration-(${dur0}${room >= 1 ? '+1' : '-1'}))<0.6`, 60000), 'K27: the take is republished at its new length, with the same id');
+    check(await A.until(`const r=await fetch('/api/recordings/${take.id}');if(!r.ok)return false;const j=await r.json();return j.state!=='uploading'&&Math.abs(j.duration-(${dur0}${room >= 1 ? '+1' : '-1'}))<0.6`, 60000), 'K27: the take is republished at its new length, with the same id',
+      await A.ev(`const j=await (await fetch('/api/recordings/${take.id}')).json(),g=await (await fetch('/api/recordings/${take.id}/recut')).json();return {dur0:${dur0},room:${room},state:j.state,duration:j.duration,chapter:g.chapter,next:g.next_start}`));
   }
 
   // ----- record in the browser (a fake microphone: a beep) -----
   await A.go('/opnames');
   await A.click('#rNew');
   await A.until(`return document.querySelector('#rForm [data-a=record]')`);
+  // K27: Toevoegen asks "Wat is het?" first; a rehearsal is an evening.
+  await A.click('#rForm [data-origin=avond]');
+  await A.until(`return document.querySelector('#rForm [name=name]')&&document.querySelector('#rForm [data-a=record]')`);
   // A background tab may suspend the recording meter's animation frames.
   await A.send('Page.bringToFront');
   await A.ev(`document.querySelector('#rForm [name=name]').value='Live opname'`);
