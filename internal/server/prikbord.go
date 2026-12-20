@@ -37,6 +37,13 @@ import (
 //	POST   /api/prikbord-searches     {kind, commitment, instrument, region, genre}
 //	PUT    /api/prikbord-searches/{id} {paused}
 //	DELETE /api/prikbord-searches/{id}
+//
+// Who may (06 §3): reading: lid or invaller. A band post: a lid, off
+// probation, of a band at least 14 days old (and not read-only: the auth
+// middleware). A person post: off probation, with the Muzikantkaart on.
+// Reacting, Interesse and saved searches: off probation. Nobody frozen
+// places, reacts or shows interest.
+
 func (s *server) prikbordRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/prikbord", s.auth(s.prikBoard))
 	mux.Handle("GET /api/prikbord/mine", s.auth(s.prikMine))
@@ -71,68 +78,31 @@ func prikDate(unix int64) string {
 	return strconv.Itoa(t.Day()) + " " + nlMonths[t.Month()-1]
 }
 
-// dayOneMay is shared by the board and stand-in list. A first-day
-// exception never grants permission to contact someone or post links.
-func (s *server) dayOneMay(ctx context.Context, m store.Member, what string) prikCan {
-	if s.st.FrozenUntil(ctx, m.Account) != 0 {
-		return refuse("frozen", reachMessage(errFrozen))
-	}
-	until := s.st.ProbationUntil(ctx, m.Account)
-	if until == 0 {
-		return prikCan{OK: true}
-	}
-	switch what {
-	case "beschikbaar", "react", "search", "list", "answer":
-		return prikCan{OK: true}
-	case "gezocht":
-		if s.st.CanRecruit(ctx, m.Workspace.ID) {
-			return prikCan{OK: true}
-		}
-	}
-	return refuse("probation", "Dit kan na je proeftijd op "+prikDate(until)+". Je kunt al wel Beschikbaar plaatsen en reageren op Gezocht, zonder links.")
-}
-
-func postAction(kind string, band bool) string {
-	if kind == "gezocht" || kind == "beschikbaar" {
-		return kind
-	}
-	if band {
-		return "band"
-	}
-	return "person"
-}
-
-func reactionAction(kind string) string {
-	if kind == "gezocht" {
-		return "react"
-	}
-	return "otherReaction"
-}
-
-func (s *server) allowPostText(w http.ResponseWriter, r *http.Request, req postReq) bool {
-	return s.allowSocialText(w, r, strings.Join([]string{req.Title, req.Text, req.Rhythm, req.Trial, strings.Join(req.Genres, " ")}, "\n"))
-}
-
+// prikMay: may m do this on the prikbord? what: band (place a band post),
+// person (place a person post), react, interest, search.
 func (s *server) prikMay(ctx context.Context, m store.Member, what string) prikCan {
 	home := m.Tier == store.TierHome // the person, without a band (store/home.go)
 	if !store.Full(m.Tier) && !home {
 		return refuse("tier", "Het prikbord is er voor leden en invallers.")
 	}
-	if home && (what == "band" || what == "gezocht" || what == "interest") {
+	if home && (what == "band" || what == "interest") {
 		return refuse("band", "Dat doe je namens een band waarin je speelt. Als jezelf kun je plaatsen en reageren.")
 	}
-	if c := s.dayOneMay(ctx, m, what); !c.OK {
-		return c
+	if s.st.FrozenUntil(ctx, m.Account) != 0 {
+		return refuse("frozen", reachMessage(errFrozen))
+	}
+	if until := s.st.ProbationUntil(ctx, m.Account); until != 0 {
+		return refuse("probation", "Je account is nog nieuw (proeftijd tot "+prikDate(until)+"). Lezen kan al; plaatsen, reageren, interesse tonen en zoekopdrachten bewaren kan daarna.")
 	}
 	switch what {
-	case "band", "gezocht":
+	case "band":
 		if !tierMay(m.Tier, ruleBeheer) {
 			return refuse("lid", "Namens de band plaatst een lid.")
 		}
-		if ok, until := s.st.BandAgeOK(ctx, m.Workspace.ID); !ok && (what != "gezocht" || !s.st.CanRecruit(ctx, m.Workspace.ID)) {
+		if ok, until := s.st.BandAgeOK(ctx, m.Workspace.ID); !ok {
 			return refuse("young", "Jullie band is nog nieuw op deze server. Namens de band plaatsen kan vanaf "+prikDate(until)+".")
 		}
-	case "person", "beschikbaar":
+	case "person":
 		if !s.st.CardOn(ctx, m.Account) {
 			return refuse("card", "Zet eerst je Muzikantkaart aan (Ik → Muzikantkaart). Je bericht toont hem niet; hij hoort erbij zodat er een echte muzikant achter staat.")
 		}
@@ -162,7 +132,7 @@ func (s *server) prikBoard(w http.ResponseWriter, r *http.Request) {
 	searches, _ := s.st.Searches(ctx, m.Account)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"posts": posts,
-		"can": map[string]prikCan{"gezocht": s.prikMay(ctx, m, "gezocht"), "beschikbaar": s.prikMay(ctx, m, "beschikbaar"), "band": s.prikMay(ctx, m, "band"), "person": s.prikMay(ctx, m, "person"), "react": s.prikMay(ctx, m, "react"),
+		"can": map[string]prikCan{"band": s.prikMay(ctx, m, "band"), "person": s.prikMay(ctx, m, "person"), "react": s.prikMay(ctx, m, "react"),
 			"interest": s.prikMay(ctx, m, "interest"), "search": s.prikMay(ctx, m, "search")},
 		"kinds": store.PostKinds, "commitments": store.Commitments, "instruments": store.PrikInstruments, "regions": regionList(),
 		"searches": len(searches), "searches_max": store.SearchesMax, "cap": store.ReactionCap, "days": store.PostDays,
@@ -238,7 +208,7 @@ func (s *server) prikPost(w http.ResponseWriter, r *http.Request) {
 		}
 		out["about"] = about
 	}
-	out["can"] = map[string]prikCan{"react": s.prikMay(ctx, m, reactionAction(p.Kind)), "interest": s.prikMay(ctx, m, "interest")}
+	out["can"] = map[string]prikCan{"react": s.prikMay(ctx, m, "react"), "interest": s.prikMay(ctx, m, "interest")}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -347,12 +317,9 @@ func (s *server) prikCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	asBand := store.BandKind(req.Kind) || (!store.PersonKind(req.Kind) && req.As != "person")
-	who := postAction(req.Kind, asBand)
+	who := map[bool]string{true: "band", false: "person"}[asBand]
 	if c := s.prikMay(ctx, m, who); !c.OK {
 		prikRefused(w, c)
-		return
-	}
-	if !s.allowPostText(w, r, req) {
 		return
 	}
 	in, bad := prikPostIn(req, req.Kind, asBand)
@@ -406,11 +373,8 @@ func (s *server) prikUpdate(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if c := s.prikMay(r.Context(), member(r), postAction(p.Kind, p.Band != 0)); !c.OK {
-		prikRefused(w, c)
-		return
-	}
-	if !s.allowPostText(w, r, req) {
+	if c := s.prikMay(r.Context(), member(r), map[bool]string{true: "react", false: "person"}[p.Band != 0]); !c.OK {
+		prikRefused(w, c) // frozen, probation; a person post also needs the card
 		return
 	}
 	in, bad := prikPostIn(req, p.Kind, p.Band != 0)
@@ -434,10 +398,6 @@ func (s *server) prikUpdate(w http.ResponseWriter, r *http.Request) {
 func (s *server) prikRenew(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.prikOwned(w, r)
 	if !ok {
-		return
-	}
-	if c := s.prikMay(r.Context(), member(r), postAction(p.Kind, p.Band != 0)); !c.OK {
-		prikRefused(w, c)
 		return
 	}
 	p, err := s.st.RenewPost(r.Context(), member(r), p.ID)
@@ -508,13 +468,6 @@ func (s *server) prikReact(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	if c := s.prikMay(ctx, m, reactionAction(p.Kind)); !c.OK {
-		prikRefused(w, c)
-		return
-	}
-	if !s.allowSocialText(w, r, text) {
-		return
-	}
 	deliver := true
 	for _, a := range s.st.HostAccounts(ctx, p.Band) {
 		if s.st.BlockedBy(ctx, a, m.Account) {
@@ -575,7 +528,7 @@ func (s *server) prikDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, m := r.Context(), member(r)
 	if req.Action == "accept" {
-		if c := s.prikMay(ctx, m, "accept"); !c.OK {
+		if c := s.prikMay(ctx, m, "react"); !c.OK {
 			prikRefused(w, c)
 			return
 		}
@@ -668,7 +621,7 @@ func (s *server) prikAnswer(w http.ResponseWriter, r *http.Request) {
 	ctx, m := r.Context(), member(r)
 	// Answering is the person's own (the post is theirs), also in the home
 	// without a band: the same rule as reacting, not a band's Interesse.
-	if c := s.prikMay(ctx, m, "answer"); !c.OK {
+	if c := s.prikMay(ctx, m, "react"); !c.OK {
 		prikRefused(w, c)
 		return
 	}
