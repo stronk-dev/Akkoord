@@ -815,7 +815,6 @@ async function submit(e: SubmitEvent) {
 
 // ---------- notices (top bar) ----------
 let notices: Notice[] = [];
-const PLEIN_WHY: Record<string, string> = { rust: 'de band rust', pauze: 'de band is alleen-lezen', weg: 'de band bestaat niet meer', vertrokken: 'de moderatoren zijn uit de band' };
 const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   reminder: n => n.conv ? 'Wil je nog stemmen op het voorstel?' : `Wil je je beschikbaarheid voor ${esc(n.day)} (${esc(n.what)}) invullen?`,
   crew: n => ({
@@ -854,11 +853,10 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   opheffen: n => `<b>Opheffen van de band voorgesteld</b>${n.by ? ` door ${esc(n.by)}` : ''}: ga je akkoord? Elk lid moet akkoord zijn.`,
   // A plein without a moderator, a hand-over (store/pleinhandover.go). n.state: why; n.subject: who offers it.
   plein: n => {
-    const t = `<b>${esc(n.plein_title ?? 'Een plein')}</b>`, why = PLEIN_WHY[n.state ?? ''] ?? '';
-    if (n.what === 'orphan') return `${t} heeft geen moderator${why ? ` (${why})` : ''}: kies een nieuwe moderator of draag het plein over aan een andere band.`;
-    if (n.what === 'admin') return `${t}${n.band ? ` van ${esc(n.band)}` : ''} heeft geen moderator${why ? ` (${why})` : ''}: wijs een andere band toe of sluit het.`;
-    if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> wil ${t} aan jouw band overdragen, met jou als moderator. Neem je het aan?`;
-    return `Jullie band beheert nu ${t}. Kies gerust zelf de moderatoren.`;
+    const t = `<b>${esc(n.plein_title ?? 'Een plein')}</b>`;
+    if (n.what === 'admin' || n.what === 'orphan') return `${t} heeft geen moderator. Kies een moderator of sluit het plein.`;
+    if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> wil het beheer van ${t} aan jou overdragen. Neem je het aan?`;
+    return `Jij beheert nu ${t}. Je kunt zelf moderatoren toevoegen.`;
   },
   // A visitor's question from the public band page (publicquestion.go): never the visitor's name or text.
   vraag: n => `<b>Een vraag via jullie bandpagina</b> in ${esc(n.conv_title || 'Algemeen')}`,

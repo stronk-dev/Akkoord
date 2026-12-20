@@ -1001,7 +1001,15 @@ const sceneNoticeShown = `(n.kind <> 'event' OR n.what <> 'announced' OR EXISTS 
     AND (n.kind <> 'release' OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.detail) THEN n.detail ELSE '[]' END) j
 	JOIN releases x ON x.id = j.value WHERE x.state = 'live' AND x.mod_hidden = 0
 	AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)))
-	AND (n.kind <> 'server' OR EXISTS (SELECT 1 FROM accounts adm WHERE adm.id = n.account_id AND adm.admin_at IS NOT NULL))`
+	AND (n.kind <> 'plein' OR EXISTS (
+      SELECT 1 FROM pleinen p WHERE p.id=CAST(n.detail AS INTEGER) AND p.state='open' AND (
+        (n.what='admin' AND p.orphan_since IS NOT NULL AND EXISTS (SELECT 1 FROM accounts a WHERE a.id=n.account_id AND a.admin_at IS NOT NULL))
+        OR (EXISTS (SELECT 1 FROM forum_people f WHERE f.person=n.account_id) AND (
+          (n.what='offer' AND p.offered_to=n.account_id)
+          OR (n.what='assigned' AND EXISTS (SELECT 1 FROM forum_moderators m WHERE m.plein_id=p.id AND m.person=n.account_id))
+        ))
+      )))
+    AND (n.kind <> 'server' OR EXISTS (SELECT 1 FROM accounts adm WHERE adm.id = n.account_id AND adm.admin_at IS NOT NULL))`
 
 // sceneNotices lists a person's scene notices as notices (ids negated, so
 // they never clash with band notices in one list).
@@ -1046,6 +1054,11 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		}
 		n.By, n.Excerpt = "", ""
 		switch n.Kind {
+		case "plein":
+			n.What += ":" + detail
+			own = true
+			out = append(out, BandNotice{Notice: n})
+			continue
 		case "release", "post": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
 			n.Following, n.Release, n.detail = following, release, detail
 		case "digest":
@@ -1091,6 +1104,9 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	viewer := s.personViewer(ctx, acct)
 	keep := out[:0]
 	for _, b := range out {
+		if b.Kind == "plein" && !s.pleinNotice(ctx, Member{Account: acct}, "", &b.Notice) {
+			continue
+		}
 		if b.Conv != 0 {
 			c, err := s.Conv(ctx, viewer, b.Conv)
 			if err != nil {

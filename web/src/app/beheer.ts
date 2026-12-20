@@ -41,7 +41,8 @@ interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' |
 interface ABand { rev:number; effective:Features; overrides:Partial<Features>; recordings:number; media:number; id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean; plan_until?: number }
 interface Acct { email?:string; has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust; mediator?: boolean; deleted?: boolean; last_lid?: string[] }
 interface Entry { category:string; id: number; at: number; actor: string; action: string; target: string; detail?: string }
-interface Plein { id: number; title: string; kind: string; about?: string; audience: string; state: string; owner: string; owner_id: number; slow: number; moderators: { name: string; band: string }[]; orphan?: boolean; orphan_why?: string; offer_to?: string; offer_by?: string }
+interface ForumPerson { id: number; name: string; band: string }
+interface Plein { id: number; title: string; kind: string; about?: string; audience: string; state: string; slow: number; moderators: ForumPerson[]; orphan?: boolean; orphan_why?: string; offer_to?: string; offer_by?: string }
 interface History extends ModEntry { category:string; plein?:number; snapshot?:string }
 
 interface Problem { id: number; name: string; note: string; route: string; version: string; browser: string; screen?: string; errors?: string; created: number; done?: number; done_by?: string }
@@ -1576,43 +1577,37 @@ async function drawHistory(body:HTMLElement) {
 }
 
 // ---------- pleinen ----------
-// Seed pleinen (region, genre, instrument, topic), decide the bands'
-// proposals, rename a plein or change its description (Bewerken), change
-// who a plein is for or close it, give a plein without a moderator to
-// another band (Toewijzen), and read every plein's moderation log.
-// Moderators come from the owner band (pleinen.ts).
+// One person may have a band identity and a separate musician card.
 async function drawPleinen(body: HTMLElement) {
-  const [r, bands] = await Promise.all([adm<{ pleinen: Plein[]; regions: { id: string; name: string }[] }>('GET', '/api/admin/pleinen'), adm<ABand[]>('GET', '/api/admin/bands')]);
+  const r = await adm<{ pleinen: Plein[]; people: ForumPerson[] }>('GET', '/api/admin/pleinen');
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  const ui=list({title:'Pleinen',placeholder:'Naam, soort of eigenaar',
+  const label = (m: ForumPerson) => m.band ? `${m.name} · ${m.band}` : m.name;
+  const mods = (p: Plein) => p.moderators.map(label).join(', ') || 'nog niemand';
+  const ui=list({title:'Pleinen',placeholder:'Naam, soort of moderator',
     categories:{'':'Alle',voorgesteld:'Voorstellen',open:'Open',gesloten:'Gesloten'},
     sorts:{newest:'Nieuwste eerst',oldest:'Oudste eerst',name:'Naam'}});
   const rows=ui.local(r.j.pleinen.filter(p=>['voorgesteld','open','gesloten'].includes(p.state)),p=>({
-    at:p.id,category:p.state,name:p.title,terms:[p.title,p.kind,p.about,p.owner]}));
+    at:p.id,category:p.state,name:p.title,terms:[p.title,p.kind,p.about,mods(p)]}));
   const prop=rows.items.filter(p=>p.state==='voorgesteld'),live=rows.items.filter(p=>p.state!=='voorgesteld');
-  const mine = app.me?.workspace.id; // none for an admin in no band: the first band is picked
-  const owners = bands.ok ? bands.j : [];
-  const mods = (p: Plein) => p.moderators.map(m => `${m.name} · ${m.band}`).join(', ') || 'nog niemand';
-  // Toewijzen: bands that can run a plein (not read-only), except its owner.
-  const free = (bands.ok ? bands.j : []).filter(b => b.status?.state !== 'readonly');
-  const why: Record<string, string> = { rust: 'de band rust', pauze: 'de band is alleen-lezen', weg: 'de band bestaat niet meer', vertrokken: 'de moderatoren zijn uit de band' };
+  const owners = r.j.people;
+  const options = (chosen?: number) => owners.map(m => `<option value="${m.id}"${m.id === chosen ? ' selected' : ''}>${esc(label(m))}</option>`).join('');
   body.innerHTML = `${ui.controls(rows)}<details class="admcard" id="admCreatePlein"><summary>Een plein klaarzetten</summary>
-    <p class="small">Pleinen zijn de kanalen van de scene, alleen voor wie is ingelogd. Een band beheert elk plein; de eerste moderator is jij (als het jouw band is) of het eerste lid van die band.</p>
+    <p class="small">Kies wie het plein beheert. De eerste moderator kan zelf anderen toevoegen, tot vijf personen in totaal.</p>
     <form class="form" id="admPlein">
       <div class="field-pair"><label class="field"><span>Naam</span><input name="title" maxlength="60" required></label>
         <label class="field"><span>Soort</span><select name="kind" id="admPKind"><option value="genre">Genre</option><option value="instrument">Instrument</option><option value="onderwerp" selected>Onderwerp</option></select></label></div>
       <label class="field"><span>Waarover</span><input name="about" maxlength="280"></label>
       <p class="small">Een plein is alleen voor muzikanten: leden en invallers, en wie zijn Muzikantkaart aan heeft. De aanhang ziet het niet.</p>
-      ${owners.length ? `<label class="field"><span>Band die het beheert</span><select name="owner">${owners.map(b => `<option value="${b.id}"${b.id === mine ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>`
-        : '<p class="small" id="admPNoBand">Er is nog geen band op deze server. Een plein heeft een band nodig die het beheert; zodra er een band is, kies je die hier.</p>'}
+      ${owners.length ? `<label class="field"><span>Eerste moderator</span><select name="owner">${options(app.me?.id)}</select></label>`
+        : '<p class="small" id="admPNoModerator">Er is nog geen muzikant die dit plein kan beheren.</p>'}
       <div class="admrow"><button class="pri"${owners.length ? '' : ' disabled'}>Klaarzetten</button></div></form></details>
-    <section${prop.length?'':' hidden'}><h3>Voorstellen van bands (${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
-      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}</p>
+    <section${prop.length?'':' hidden'}><h3>Voorstellen van muzikanten (${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
+      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Eerste moderator: ${esc(mods(p))}</p>
       <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} Goedkeuren</button><button class="sm" data-preject="${p.id}">Afwijzen…</button></div></div>`).join('') || '<p class="small">Geen open voorstellen.</p>'}</div></section>
     <section${live.length?'':' hidden'}><h3>Pleinen (${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => p.kind==='cafe' ? '<div class="admcard"><h3>Café</h3><p>Iedere muzikant doet mee en kan het Café dempen.</p></div>' : p.kind==='regio' ? `<div class="admcard"><h3>${esc(p.title)}</h3><button data-archive-plein="${p.id}">Archiveren in Café</button></div>` : `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}${p.orphan ? ' <span class="admpill warn">geen moderator</span>' : ''}</h3>
-      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner || 'geen band')} · moderatie: ${p.orphan ? `geen (${esc(why[p.orphan_why ?? ''] ?? '')})` : esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}${p.offer_to ? ` · overdracht aangeboden aan ${esc(p.offer_to)}` : ''}</p>
-      ${p.state === 'open' ? `<form class="admrow" data-passign><label class="field"><span>${p.orphan ? 'Een andere band laten beheren' : 'Andere band'}</span><select name="band">${free.filter(b => b.id !== p.owner_id).map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></label>
+      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Moderatie: ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}${p.offer_to ? ` · overdracht aangeboden aan ${esc(p.offer_to)}` : ''}</p>
+      ${p.state === 'open' && owners.length ? `<form class="admrow" data-passign><label class="field"><span>${p.orphan ? 'Moderator kiezen' : 'Moderatoren vervangen door'}</span><select name="moderator" required><option value="">Kies een muzikant</option>${options()}</select></label>
         <button class="sm${p.orphan ? ' pri' : ''}">Toewijzen</button></form>` : ''}
       <form class="admpedit" data-pedit hidden><label>Naam <input name="title" maxlength="60" required value="${esc(p.title)}"></label>
         <label>Waarover <textarea name="about" maxlength="280" rows="2">${esc(p.about ?? '')}</textarea></label>
@@ -1627,7 +1622,7 @@ async function drawPleinen(body: HTMLElement) {
     e.preventDefault();
     const v = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
     const kind = v('kind');
-    const x = await adm('POST', '/api/admin/pleinen', { title: v('title'), kind, about: v('about'), owner: +v('owner') });
+    const x = await adm('POST', '/api/admin/pleinen', { title: v('title'), kind, about: v('about'), moderator: +v('owner') });
     if (saved(x, 'Klaargezet.')) drawPleinen(body);
   };
   body.onclick = async e => {
@@ -1660,8 +1655,8 @@ async function drawPleinen(body: HTMLElement) {
     const as = (e.target as HTMLElement).closest<HTMLFormElement>('[data-passign]');
     if (as) {
       e.preventDefault();
-      const band = +(as.elements.namedItem('band') as HTMLSelectElement).value;
-      if (band && saved(await adm('PUT', `/api/admin/pleinen/${as.closest<HTMLElement>('[data-plein]')!.dataset.plein}/owner`, { band }), 'Toegewezen: die band beheert het plein nu.')) drawPleinen(body);
+      const moderator = +(as.elements.namedItem('moderator') as HTMLSelectElement).value;
+      if (moderator && saved(await adm('PUT', `/api/admin/pleinen/${as.closest<HTMLElement>('[data-plein]')!.dataset.plein}/owner`, { moderator }), 'De nieuwe moderator beheert het plein nu.')) drawPleinen(body);
       return;
     }
     const f = (e.target as HTMLElement).closest<HTMLFormElement>('[data-pedit]');

@@ -1685,18 +1685,18 @@ live sync, cards) is Overleg's, with the rules below on top.
   as its id; pleinen made before stored the city name, which `regionKey`
   maps to the id on read and on edit; the title defaults to the short label,
   "Utrecht"), `genre`, `instrument`, `onderwerp`.
-- **Making one:** an admin seeds pleinen in /beheer → Pleinen (owner band:
-  any band, default the admin's); a lid proposes one (`POST
-  /api/pleinen/propose`, invaller/aanhang 403), an admin approves or rejects
-  it with a note the band sees. States: `voorgesteld`, `open`, `afgewezen`,
-  `gesloten` (read-only, archived). Each plein has an owner band and 1–3
-  moderators, lids or invallers of that band (`plein_moderators`; the owner
-  band's lids manage them). Server admins moderate everywhere.
-- **Editing (16 Dec):** `PUT /api/pleinen/{id} {title?, about?}` for the
-  owner band's lids (`Plein.Manager`, admins too): title and about only,
-  checked like creating (`pleinIn`). Who it is for, kind, region and state
-  stay admin-only (`PUT /api/admin/pleinen/{id}`, all six fields, fresh
-  sign-in). A pending proposal: the proposing band's lids change all of it
+- **Making one.** An admin picks the first moderator in Beheer. Any musician
+  past probation may propose a plein (`POST /api/pleinen/propose`), becoming
+  its first moderator on approval. The proposer sees the decision and note.
+  Migration 0149 moves existing moderators to their accounts. A forum has
+  one to five people in `forum_moderators`. Changing or resting a band
+  confers no authority on other members. Server admins moderate everywhere.
+  Only a member ID or the negative ID of a visible musician card appears
+  alongside a moderator's name. Account IDs stay on the server.
+- **Editing.** A moderator can change the title and description through
+  `PUT /api/pleinen/{id} {title?, about?}`. Audience, kind, region and state
+  stay admin-only (`PUT /api/admin/pleinen/{id}`, fresh sign-in).
+  Only the proposer can change all fields of a pending proposal
   through the same route; others get 404, and a decided one is closed.
   `Store.EditPlein` writes one `plein_log` line per save ("bijgewerkt:
   titel gewijzigd van “X” naar “Y”; omschrijving …"), renames the
@@ -1764,41 +1764,19 @@ live sync, cards) is Overleg's, with the rules below on top.
 - **Live:** a post, edit or hide pings every member who may read the pleinen
   (topic `talk`, path `/api/convs/{id}`); plein settings ping
   `/api/pleinen`.
-- **Without a moderator (U19, `store/pleinhandover.go`):** an open plein is
-  without a moderator while its owner band is gone (`weg`), resting
-  (`rust`, §10.2b) or otherwise read-only (`pauze`), or none of its
-  moderators is still a lid or invaller of that band (`vertrokken`: an
-  Overdracht, removal, another tier, a deleted account). Only moderators
-  still in the owner band are listed, and a member of a read-only band no
-  longer moderates. The state is derived on every read (`orphan`,
-  `orphan_why`), so everyone who sees the plein sees *Geen moderator* and
-  why, above the conversation and on its card. Posting goes on as usual
-  (band leader, 18 Dec 2026); the plein's own slow mode still applies. A sweep (right after
-  lineup changes, a removal, a tier or band status change, and every minute)
-  marks the start of a spell (`orphan_since`) and prompts once: the owner
-  band's lids (`plein` notice `orphan`: choose a moderator or hand it over)
-  and each admin through their oldest membership (`admin`: assign a band or
-  close it). These notices are listed only while the plein is still without
-  a moderator. They and the offer below also go out as Web Push under
-  "requests" (§10.8), carrying only a name, the plein's name and the path;
-  `assigned` stays in the bell. Ways out:
-  - the owner band's lids name a moderator (Moderatoren);
-  - **Overdragen**: a moderator or a lid of the owner band, also while the
-    band rests (`restGate`), offers the plein to someone who wrote in it as
-    themselves and is lid or invaller of another band that is not read-only
-    (`GET`/`POST /api/pleinen/{id}/handover`, one pending offer, 0
-    withdraws). The candidates are only what the plein already shows
-    ("Naam · Band"). They get a notice (`offer`) and accept or decline in the
-    plein (`POST …/handover/answer {accept}`); accepting makes their band the
-    owner and them its one moderator;
-  - an admin assigns another band in /beheer → Pleinen → *Toewijzen*
-    (`PUT /api/admin/pleinen/{id}/owner {band}`; its longest-standing lid
-    moderates, its lids get an `assigned` notice, audit `plein-assign`), or
-    closes the plein;
-  - the band wakes, and its moderators count again.
-  Rusten (§10.2b) lists the open pleinen the band runs (`GET /api/rust`
-  `pleinen`) and suggests handing them over before resting. Every step is in
-  the plein's log. Migration 0107.
+- **Without a moderator** (`store/pleinhandover.go`). When the last
+  moderator loses musician access, admins receive a notice once. A plein
+  stays open to musicians. An admin may close it or appoint a musician
+  (`PUT /api/admin/pleinen/{id}/owner {moderator}`). The Café remains under
+  server administration. Moderators can select people from the current
+  roster, their own band and people who have posted in their own name.
+- **Overdragen.** A moderator can offer an open plein to another participant
+  through `GET` and `POST /api/pleinen/{id}/handover`. Only visible personal
+  contributions count. A band post cannot identify a candidate. The person
+  receives a notice in their account bell and accepts or declines through
+  `POST …/handover/answer {accept}`. Acceptance replaces the roster and
+  records the change in the moderation log. Setting a new roster cancels
+  outstanding offers.
 
 Go `TestPleinen`, `TestPleinEdit`, `TestPleinQuietHours`, `TestOneRegionList`,
 `TestPleinHandover`; e2e `pleinen.mjs`.
@@ -2999,10 +2977,7 @@ refuses every non-GET except `restGate` (wake, directory). Waking needs two
 *former lids* (lids at rest time, or oud-leden who left as lid), or one when
 the band had only one. Waking restores the snapshotted tiers, gives a waking
 oud-lid their old tier back, posts "De band is wakker!" in the first band
-channel and clears the rest state. An admin `SetBandStatus` also clears it. A plein the band runs has
-no moderator while it rests (§10.4 *Without a moderator*): Rusten names
-those pleinen so the lids can hand them over first, and they may still do
-so while resting.
+channel and clears the rest state. An admin `SetBandStatus` also clears it. Forum moderation belongs to people and continues during rest (`10.4).
 
 **Export.** One band export (16 Dec: the two merged): `GET /api/export` is
 an alias of `GET /api/band/export` (§ "Band → Exporteren"; `export.go`,
