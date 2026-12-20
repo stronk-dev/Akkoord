@@ -36,7 +36,7 @@ import { page as newPage, check, finish, sleep, listeners } from './cdp.mjs';
 const [BASE, W1, W1B, W1T, K1, K1T, DB] = process.argv.slice(2);
 const page = opts => newPage(BASE, opts);
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
-const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
+const sql = q => execFileSync('sqlite3', [DB, '.timeout 3000', q], { encoding: 'utf8' }).trim();
 const route = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
 const signOut = async p => { await call(p, 'POST', '/api/logout'); await p.go('/liedjes'); await p.until(`return !document.getElementById('loginCard')?.hidden&&!!document.getElementById('loginCode')`) };
 const authenticator = async (p, synced = false) => {
