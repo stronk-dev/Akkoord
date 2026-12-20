@@ -21,6 +21,7 @@ What bands see in the app is not listed here.
   reapply independent part edits to the current revision. No schema change.
 
 - Toon en mix brings key, tuning, available parts, tempo and click together on the players and stage. Recording tuning responses include the author and timestamp of the active revision.
+- The rehearsal checklist counts open agenda items and carries them to the next confirmed rehearsal through the existing agenda action.
 - Opnames pages recording groups on the server, preserves search and page on return and draws growth lines as they enter view.
 
 - Unlinked takes can be renamed from Opnames. Whole recordings show sample and processing badges, and take waveforms show playback position.
