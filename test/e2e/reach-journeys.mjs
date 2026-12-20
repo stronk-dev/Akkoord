@@ -780,6 +780,7 @@ export const JOURNEYS = c => {
     // section that plays marked and in view; after choosing it once, nothing is pressed (0 steps counted).
     J('lid-stage-sections', 'lid', 'weekly', 'phone', 'Play and sing through a song on stage, tablet on a stand: the sheet keeps the section that plays in view without a press', { moment: 'hands-free', home: 'Setlijst → Podium → Bladeren once; the pedal only corrects',
       steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stageMore', { vp: 390, pre: true }), tap('#stagePlay', { pre: true })],
+      alts: [[{ ...straksSet, pre: true }, tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stageMore', { vp: 390, pre: true }), tap('#stagePlay', { pre: true })]],
       goal: '#stage .ak-b.ak-now' }),
     // P54b: leading on Podium in Samen, the pedal turns the band's chunk; followers need nothing (followset.mjs).
     J('leider-lead-section', 'leider', 'weekly', 'desk', 'Lead the band\'s screens chunk by chunk while playing and singing (Samen)', { moment: 'hands-free', home: 'Podium → Samen → Sessie starten, then the pedal',
