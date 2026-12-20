@@ -348,7 +348,7 @@ async function fixture() {
   await A.join(direct(ws), 'Anna');           // and joins the demo band
   await park('Anna', 'Kees');
   const M = await person('Marit', NEW_MED);   // Bemiddelband (3)
-  for (const n of ['Sanne', 'Jules', 'Noor', 'Finn', 'Vera', 'Joris', 'Kees', 'Femke', 'Anna', 'Marit']) admin('trust', '-account', acct(n), '-lift-probation');
+  sql(`UPDATE accounts SET probation_off=unixepoch()`); // every account created so far is an established fixture member
   sql(`UPDATE workspaces SET created_at=created_at-30*86400`);
   const id = n => memberId(n, ws);
   await must(S, 'PUT', `/api/members/${id('Vera')}/tier`, { tier: 'invaller' });
@@ -403,9 +403,10 @@ async function fixture() {
   await park('Vera');
   const olaf = await person('Olaf', direct(ws));
   const olafAcct = acct('Olaf');
+  // A quiet same-origin page cannot reload on the tier change before the leave request is sent.
+  await open(olaf, '/healthz');
   await must(S, 'PUT', `/api/members/${id('Olaf')}/tier`, { tier: 'aanhang' });
-  await call(olaf, 'POST', '/api/band/leave').catch(() => null); // his page reloads when the tier changes
-  await sleep(1500);
+  await must(olaf, 'POST', '/api/band/leave');
   await olaf.go('/');
   check((await call(olaf, 'GET', '/api/me')).j?.tier === 'geen', 'fixture: Olaf is in no band');
   admin('grant', '-account', olafAcct);
@@ -484,7 +485,7 @@ async function fixture() {
   await L.join(direct(ws), 'Mila');
   const landing = await L.until(`return location.pathname.endsWith('/vandaag')&&document.querySelector('#vToday .tkop h2')?.textContent.startsWith('Welkom in')&&!!document.querySelector('#jdBegin')&&location.pathname`, 15000);
   check(!!landing, 'fixture: the invite link lands on Vandaag with Welkom and Begin hier', await L.ev(`return [location.pathname, document.querySelector('#vToday .tkop')?.textContent.trim().slice(0, 120)]`));
-  admin('trust', '-account', acct('Mila'), '-lift-probation');
+  sql(`UPDATE accounts SET probation_off=unixepoch() WHERE id=${acct('Mila')}`);
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Mila'), song: demo.ids[k] });
   const mila = memberId('Mila', ws);
   const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
@@ -607,8 +608,8 @@ try {
       for (let attempt = 0; attempt < 2; attempt++) {
         const suffix = attempt ? '-retry' : '';
         for (const vp of VPS) {
-        if (!j.none) row.results['start-' + vp[0]] = await best(p, j, vp, j.start || '/', 'start' + suffix);
-        if (j.trigger?.path && !j.trigger.none) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger' + suffix);
+          if (!j.none) row.results['start-' + vp[0]] = await best(p, j, vp, j.start || '/', 'start' + suffix);
+          if (j.trigger?.path && !j.trigger.none) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger' + suffix);
         }
         const broken = Object.values(row.results).some(v => !v.ok);
         if (!broken || attempt) {
@@ -634,8 +635,7 @@ try {
       else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length && !busy.length, `${j.id} (${who}, ${j.moment}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, why);
     }
   };
-  // Olaf's lane runs last: his tab stays blank meanwhile, so the slot's memory peak does not grow (J61).
-  const queue = [...lanes].sort((a, b) => (a[0] === 'beheerzonderband') - (b[0] === 'beheerzonderband'));
+  const queue = [...lanes];
   await Promise.all([0, 1, 2].map(async () => { while (queue.length) await work(queue.shift()) }));
   // The gig's day: the band's jam starts within the hour, for these journeys only, one persona at a time.
   const onGig = [...Map.groupBy(journeys.filter(j => j.gigDay), j => j.persona).entries()];
@@ -653,6 +653,10 @@ try {
   const by = Object.groupBy(nones, j => j.moment);
   console.log(`reach: ${nones.length} journeys without a path (none): ${Object.entries(by).map(([m, l]) => `${m} ${l.length}`).join(', ')}`);
   console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/${shard}.json`);
-} catch (e) { finish(e); process.exit() }
+} catch (e) {
+  console.error(shard, e.stack, e.stderr?.toString().slice(-300));
+  finish(e);
+  await new Promise(() => {}); // finish waits for browser shutdown
+}
 errors.length = 0; // recorded in the report; page errors are not this script's verdict
 finish();

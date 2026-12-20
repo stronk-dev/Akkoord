@@ -13,7 +13,7 @@
 // PORT+10k and CDP_PORT+10k), E2E_TIMEOUT (seconds per script, default 600),
 // E2E_ALLOW_FLAKY=1 (a script that fails and then passes alone does not fail
 // the run), CHROME (browser binary, as in cdp.mjs).
-import { catalogue, selection, partition, combine } from './reach-plan.mjs';
+import { catalogue, selection, partition, combine, changedJourneys } from './reach-plan.mjs';
 import { checkLoad, clean, processes, jobProcess } from './browser-clean.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, createWriteStream, symlinkSync, unlinkSync } from 'node:fs';
@@ -274,7 +274,9 @@ async function runOne(name, lane, slot, tag = '') {
     script = spawn(process.execPath, [`--diagnostic-dir=${join(dir, 'tmp')}`, `test/e2e/${job.script || name}.mjs`, base, ...args], { detached: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
     groups.add(script.pid);
     let rest = '';
-    const count = l => { if (l.startsWith('ok  ')) res.ok++; else if (l.startsWith('FAIL')) res.fail++ };
+    const count = l => {
+      if (job.script === 'reach' && /^(FAIL|FLAKY|reach-\d)/.test(l)) console.log(`[${id}] ${l.slice(0, 340)}`);
+      if (l.startsWith('ok  ')) res.ok++; else if (l.startsWith('FAIL')) res.fail++ };
     script.stdout.on('data', d => { log.write(d); const ls = (rest + d).split('\n'); rest = ls.pop(); ls.forEach(count) });
     script.stdout.on('end', () => count(rest));
     script.stderr.on('data', d => log.write(d));
@@ -323,6 +325,16 @@ async function main() {
   }
 
   const names = (opt.only || []).filter(s => s.startsWith('reach:')).map(s => s.slice(6));
+  if (names.includes('changed')) {
+    if (names.length !== 1 || opt.only.length !== 1) throw Error('Use reach:changed on its own');
+    const { mb, files } = changedFiles(opt.changed || 'master', opt.head);
+    const ctx = opt.head ? atRef(mb, opt.head) : workTree(ROOT, mb);
+    const text = ctx.newText('test/e2e/map.txt');
+    const { why } = pick(files, { map: parseMap(text), scripts: SCRIPTS, ctx });
+    const matches = changedJourneys(catalogue(), why, text);
+    if (!matches.length) return 0;
+    names.splice(0, 1, ...matches.map(j => j.id));
+  }
   if (names.length) opt.only = [...opt.only.filter(s => !s.startsWith('reach:')), 'reach'];
   let scripts = SCRIPTS;
   if (opt.only) {

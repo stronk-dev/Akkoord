@@ -176,6 +176,13 @@ if [[ "$mode" == gallery ]]; then
 fi
 git diff --quiet HEAD -- || { echo 'Commit tracked changes before testing HEAD remotely.' >&2; exit 2; }
 commit=$(git rev-parse --verify HEAD)
+# There is no .git in the archive. Send only validated journey IDs.
+if [[ "$only" == reach:changed ]]; then
+  ids=$(node test/e2e/runner.mjs --only reach:changed --changed "${REACH_BASE:-master}" --list)
+  [[ -n "$ids" ]] || { echo 'No changed journeys.'; exit 0; }
+  only=$(printf '%s\n' "$ids" | sed 's/^/reach:/' | paste -sd, -)
+  [[ "$only" =~ ^reach:[a-zA-Z0-9_-]+(,reach:[a-zA-Z0-9_-]+)*$ ]] || exit 2
+fi
 # The privileged side only starts a bounded transient unit. Extraction and
 # the whole repository run under a temporary uid. REMOTE is a pool of hosts,
 # each with a number of slots (host:N, default REMOTE_SLOTS or 3): units

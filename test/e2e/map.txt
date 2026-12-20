@@ -1443,3 +1443,18 @@ web/src/app/recsongs.ts          recfind
 web/src/app/growth.ts            recfind
 web/src/app/reclib.ts            recfind
 web/src/app/afspraak.ts          recfind
+
+# ONLY=reach:changed uses these additional rules. Left: script names from
+# the map above. Right: a regexp over ID, home, actual steps and trigger.
+# Unknown screens keep the whole catalogue. The full suite never narrows.
+# reach-screen recordings recfind judge nightpage opnames sessionpage tracksplay procview publish recorder => opname|recording|take|session|/sessie|knip|studio|growth|album|upload|#r[ls]|#tTakes|aan-listen
+# reach-screen gig afspraak agenda beschikbaar availability sessies mijnagenda played => agenda|planner|afspraak|avond|gig|event|date|kom je|straks|wrapup|carry|day|setlist|laatste|repetitie|studio|meeting
+# reach-screen jam prikbord invaller pleinen samenspelen social => scene|prikbord|plein|#sc|jam|musician|muzikant|vraag|invaller|^mod-|^nob-|^inv-|follow
+# reach-screen songs align practice chords songroles import songrecs sources editview instruments => liedje|songs?|part|bezetting|oefenen|practice|grepen|instrument|stage|podium|chart|^drummer|learn|akkoord|blad|chord|source
+# reach-screen setphone setlists followset stage pitch play embed => setlist|setlijst|setkey|stage|podium|pitch|play|meespelen|toonsoort|spotify|youtube|rehear|liedje
+# reach-screen admin adminnoband jobs machines trust => beheer|^adm-|^mod-|contact|report|request|^med-|^wacht-
+# reach-screen signin signedout landing about => ^vis-|^new-|^wacht-|^nob-|^org-|^les-|invite|login|aanvragen|uitnodig|recovery|passkey|install
+# reach-screen band bands profile lineup => band|leden|roles|kaart|profiel|profile|uitnodig|^two-|^new-|^nob-|^aan-
+# reach-screen thuis vandaag journeys => vandaag|straks|^nob-|^new-|^aan-|loop|^two-|te doen|#t[A-Z]
+# reach-screen pot wbw => pot|fee|balance|betaalt|betaalde|kosten|wbw|geld|gage
+# reach-screen overleg chat => overleg|chat|gesprek|bericht|voorstel|kanaal|plein|inbox

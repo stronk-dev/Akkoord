@@ -34,3 +34,22 @@ export function combine(expected, parts) {
   return { ...parts[0], journeys: expected.map(j => rows.get(j.id)), pageErrors: parts.flatMap(p => p.pageErrors),
     shards: parts.map(p => ({ name: p.shard, peakMiB: p.peakMiB, journeys: p.journeys.length })) };
 }
+
+// Narrow only when every changed screen has a rule. The general script
+// selector still owns the file globs, shared-file narrowing and exclusions.
+export function changedJourneys(all, why, text) {
+  const rules = [...text.matchAll(/^# reach-screen (.+?) => (.+)$/gm)]
+    .map(([, scripts, pattern]) => [scripts.split(' '), new RegExp(pattern, 'i')]);
+  const keep = new Set();
+  for (const [, scripts] of why) {
+    if (scripts.every(n => n === 'none')) continue;
+    if (scripts.includes('ALL')) return all;
+    const patterns = rules.filter(([names]) => names.some(n => scripts.includes(n)));
+    if (!patterns.length) return all;
+    const hits = all.filter(j => patterns.some(([, re]) =>
+      re.test(j.id + ' ' + JSON.stringify([j.home, j.trigger, j.steps, j.alts, j.goal]))));
+    if (!hits.length) return all;
+    for (const j of hits) keep.add(j.id);
+  }
+  return all.filter(j => keep.has(j.id));
+}
