@@ -974,17 +974,16 @@ func (s *Store) MergeMember(ctx context.Context, ws, from, into int64, proof, ta
 	if err := mergeMemberTx(ctx, tx, from, into); err != nil {
 		return err
 	}
+	// Only the band seat merges (band leader, 20 Dec 2026): lids never move
+	// an account. The other account stays its owner's, with its card,
+	// recordings, gesprekken and logins, also when it is left without a band.
 	return tx.Commit()
 }
 
 // mergeMemberTx moves everything of member from (same band) to member into
-// and deletes from. When from's account is left without a band, it goes too
-// (with its devices); its personal collecties move to into's account.
+// and deletes from. The accounts stay (linkTx folds a whole account only
+// with the person's own proof or the admin's CLI).
 func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
-	var fromAcct, intoAcct sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT (SELECT account_id FROM members WHERE id = ?), (SELECT account_id FROM members WHERE id = ?)`, from, into).Scan(&fromAcct, &intoAcct); err != nil {
-		return err
-	}
 	for _, q := range []string{
 		// Deletion cascades to source sessions and pairing links. Never transfer logins.
 		`UPDATE invites SET created_by = ?2 WHERE created_by = ?1`,
@@ -1081,23 +1080,6 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 	} {
 		if _, err := tx.ExecContext(ctx, q, from, into); err != nil {
 			return err
-		}
-	}
-	if fromAcct.Valid && fromAcct.Int64 != intoAcct.Int64 {
-		var left bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, fromAcct.Int64).Scan(&left); err != nil {
-			return err
-		}
-		if !left {
-			if _, err := tx.ExecContext(ctx, `UPDATE voicing_sheets SET owner_account = ? WHERE owner_account = ?`, intoAcct.Int64, fromAcct.Int64); err != nil {
-				return err
-			}
-			if err := moveOwnerTx(ctx, tx, fromAcct.Int64, intoAcct.Int64); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, fromAcct.Int64); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

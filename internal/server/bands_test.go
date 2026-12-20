@@ -473,7 +473,7 @@ func TestLinkAccounts(t *testing.T) {
 	var mx, my meRes
 	x.do("GET", "/api/me", nil, &mx)
 	y.do("GET", "/api/me", nil, &my)
-	if _, err := st.LinkAccounts(ctx, mx.Account, my.Account); err != nil {
+	if _, err := st.LinkAccounts(ctx, store.CLI, mx.Account, my.Account); err != nil {
 		t.Fatal(err)
 	}
 	var bands []store.MyBand
@@ -481,7 +481,7 @@ func TestLinkAccounts(t *testing.T) {
 	if len(bands) != 2 {
 		t.Fatalf("admin link: %+v", bands)
 	}
-	if _, err := st.LinkAccounts(ctx, mx.Account, mx.Account); err != store.ErrSelf {
+	if _, err := st.LinkAccounts(ctx, store.CLI, mx.Account, mx.Account); err != store.ErrSelf {
 		t.Fatalf("self link: %v", err)
 	}
 }

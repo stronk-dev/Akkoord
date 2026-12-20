@@ -321,7 +321,7 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 **Measured by.** `new-first`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
 `new-invite-learn`, `new-invite-set`, `vis-login`, `lid-me`, `lid-recovery`,
-`lid-passkey`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-offline`,
+`lid-passkey`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-offline`,
 `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
 Without a path yet (`none`): `laag-first` (2.23), `taal-first`, `taal-often`

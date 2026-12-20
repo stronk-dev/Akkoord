@@ -96,7 +96,7 @@ function mergeHtml(id: number) {
   return row({ id: 'merge', label: 'Twee accounts?', value: dups.length ? `${icon('warn')} Je naam staat er meer dan eens in` : '', more: 'Samenvoegen', open: dups.length > 0, words: 'samenvoegen dubbel account merge',
     editor: `<div id="bMerge"><b>Mijn accounts samenvoegen</b>
       <div class="accountBox">
-        <p class="small">Je bent ingelogd op account #${id}. Je hebt beide accounts nodig. Het dubbele account verdwijnt en de apparaten daarvan worden uitgelogd. Rollen en bijdragen gaan mee. Bij dubbele antwoorden telt de beschikbaarheid van het account dat je houdt.</p>
+        <p class="small">Je bent ingelogd op account #${id}. Je hebt beide accounts nodig. Alleen je twee plekken in deze band worden één: rollen en bijdragen gaan mee, en bij dubbele antwoorden telt de beschikbaarheid van de plek die je houdt. Het andere account blijft bestaan met alles wat erop staat en blijft ingelogd. Wil je ook de accounts zelf samenvoegen, gebruik dan Accounts koppelen.</p>
         <label for="mergeOther">Mijn andere account</label><select id="mergeOther">${options}</select>
         <b>1 · Op het dubbele account</b>
         <button id="makeProof">Code maken voor overdracht</button><div id="mergeResult"></div>
@@ -248,7 +248,7 @@ export function initAccount() {
       const from = +$<HTMLSelectElement>('mergeOther').value, into = app.me.id;
       const proof = $<HTMLInputElement>('mergeCode').value.trim();
       if (!proof) { toast('Vul de overdrachtscode van het dubbele account in.'); return }
-      arm(button, `#${from} opheffen en #${into} houden?`, async () => {
+      arm(button, `Plek #${from} samenvoegen met #${into}?`, async () => {
         const r = await api('POST', `/api/members/${from}/merge`, { into, proof });
         if (!r.ok) { toast('Controleer beide accounts en de overdrachtscode.', 5000, 'shake'); return }
         toast('Samengevoegd.', 4000, 'nod');

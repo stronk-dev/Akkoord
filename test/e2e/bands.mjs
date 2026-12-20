@@ -4,7 +4,8 @@
 // - two bands in two tabs of one browser: lists, service-worker buckets and
 //   drafts stay per band; removed from a band, its cache goes (wipe on leave);
 // - copying a song to another band of yours (rights notice once, origin);
-// - linking two accounts of one person (koppelcode);
+// - linking two accounts of one person (koppelcode): the folded account's
+//   card and address come along, and the other device sees the notice;
 // - log in by typing a code (both directions), a wrong code, an expired code,
 //   and the rate limit (last: it blocks this IP for the rest of the minute).
 // usage: node test/e2e/bands.mjs <baseURL> <inviteBand1> <inviteBand2> <directBand2> <inviteBand1b> <db>   (see run.sh)
@@ -196,6 +197,10 @@ try {
   const req = await B.until(`const r=await (await fetch('/api/requests')).json();return r.find(x=>x.name==='Carla')`);
   await call(B, 'POST', `/api/requests/${req.id}`, { approve: true });
   check(await D.until(`return location.pathname.startsWith('/b/koperkapel/')&&document.body.dataset.ready==='1'`, 10000), 'link: Carla is also in Koperkapel, as another account', await path(D));
+  // The account that folds in has a Muzikantkaart and a confirmed address (J39).
+  const cAcct = (await call(C, 'GET', '/api/me')).j.account;
+  check((await call(C, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Carla', instruments: ['bas'], region: 'utrecht', about: 'Speelt al twintig jaar.' })).status === 200, 'link: the folding account has a Muzikantkaart');
+  sql(`INSERT INTO mail_addresses(account_id, address, lookup, verified_at, added_at) VALUES (${cAcct}, 'carla@example.org', randomblob(16), 1, 1)`);
   await C.go('/ik/account');
   await C.until(`return !!document.querySelector('[data-b=linkMake]')`);
   await C.click('[data-b=linkMake]');
@@ -209,6 +214,14 @@ try {
   check(await D.until(`return document.getElementById('linkMsg')?.textContent.includes('Gekoppeld')`), 'link: done', await D.ev(`return [document.getElementById('linkMsg')?.textContent, document.getElementById('toast')?.textContent]`));
   const cm = (await call(C, 'GET', '/api/me')).j, dm = (await call(D, 'GET', '/api/me')).j;
   check(cm.account === dm.account && dm.bands.length === 2, 'link: one account, both bands on both devices', [cm, dm]);
+  check(await D.ev(`return document.getElementById('linkHead')?.textContent.includes('Alles van beide accounts blijft')`), 'link: the card says what comes along');
+  const card = (await call(D, 'GET', '/api/me/muzikantkaart')).j?.card;
+  check(card?.name === 'Carla' && card?.about === 'Speelt al twintig jaar.', 'link: the Muzikantkaart came along', card);
+  check(sql(`SELECT count(*) FROM accounts WHERE id = ${cAcct}`).trim() === '0' && sql(`SELECT address FROM mail_addresses WHERE account_id = ${dm.account}`).trim() === 'carla@example.org', 'link: the folded account is empty and gone, its address kept');
+  // The other device hears it as a security notice.
+  await C.go('/ik/account');
+  check(await C.until(`return document.getElementById('secAlerts')?.textContent.includes('samengevoegd')`, 8000), 'link: the other device sees the notice', await C.ev(`return document.getElementById('secAlerts')?.textContent`));
+  await C.ev(`document.querySelector('#secAlerts [data-seen]')?.click()`);
 
   // ---------- log in on another device by typing a code ----------
   await A.go('/ik/account');
