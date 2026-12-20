@@ -65,10 +65,10 @@ export function songsTabHtml(ov: Overview, q: string, width: number, phone: bool
       <span class="rs-cov" style="background:${col}" aria-hidden="true">${esc(initials(s.title))}</span>
       <span class="rs-t"><span class="rs-tt"><b>${esc(s.title || 'Naamloos')}</b>${st ? `<span class="rs-st st-${esc(s.status!)}">${esc(st)}</span>` : ''}${fresh ? '<i class="rs-new" title="Nieuwe take"></i>' : ''}</span>
         <span class="small rs-sub">${s.takes.length} ${s.takes.length === 1 ? 'take' : 'takes'} · laatst ${esc(dayFmt(s.last))}${ref ? ` · ${icon('star')} referentie` : ''}${master ? ` · ${icon('flag')} master` : ''}</span></span>
-      <span class="rs-gl">${growthSvg(lay, col, { hi: hi.get(s.id), label: d => label(d.key) })}</span>
+      <span class="rs-gl">${growthSvg(lay, col, phone ? { hi: hi.get(s.id) } : { hi: hi.get(s.id), label: d => label(d.key) })}</span>
     </div>`;
   }).join('');
-  const empty = !songs.length ? `<div class="rl-empty"><p>${q.trim() ? (month ? 'Geen takes in die maand bij een liedje dat zo heet.' : 'Geen liedje met opnames dat zo heet.') : 'Nog geen takes bij een liedje. Publiceer nummers uit een avond (bij <a href="/opnames?tab=momenten" data-tab="momenten">Momenten</a>), of voeg een opname toe met <b>Toevoegen</b>.'}</p></div>` : '';
+  const empty = !songs.length ? `<div class="rl-empty"><p>${q.trim() ? (month ? 'Geen takes in die maand bij een liedje dat zo heet.' : 'Geen liedje met opnames dat zo heet.') : 'Nog geen takes bij een liedje. Publiceer nummers uit een avond (bij <a href="/agenda/geweest">Agenda → Geweest</a>), of voeg een opname toe met <b>Toevoegen</b>.'}</p></div>` : '';
   const hint = month && songs.length ? `<p class="small rs-hint">${icon('search')} Gemarkeerd: de takes uit die maand. Tik een liedje om ze te horen.</p>` : '';
   return `${loose}${hint}${songs.length ? `<details class="gl-leg rs-leg"><summary class="small">Wat betekenen de vormen?</summary>${legendSvg()}</details>` : ''}<div class="rs-rows${phone ? ' phone' : ''}">${rows}</div>${empty}`;
 }
@@ -93,6 +93,8 @@ export const RECSONGS_CSS = `
 .rs-new{width:8px;height:8px;border-radius:50%;background:var(--acc);display:inline-block}
 .rs-gl svg{display:block;overflow:visible}
 .rs-rows.phone .rs-row{grid-template-columns:38px minmax(0,1fr);grid-template-areas:"c t" "g g";row-gap:4px}
+/* A phone row is one target: its line shows the takes, the song's own line (once open) picks one. */
+.rs-rows.phone .rs-gl{pointer-events:none}
 .rs-rows.phone .rs-cov{grid-area:c}.rs-rows.phone .rs-t{grid-area:t}.rs-rows.phone .rs-gl{grid-area:g}
 #vRec.has-rec .rs-row{grid-template-columns:30px minmax(0,1fr);grid-template-areas:"c t" "g g";row-gap:4px}
 #vRec.has-rec .rs-cov{grid-area:c;width:30px;height:30px;font-size:11px}#vRec.has-rec .rs-t{grid-area:t}#vRec.has-rec .rs-gl{grid-area:g;overflow:hidden}
