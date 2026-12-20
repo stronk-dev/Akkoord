@@ -312,9 +312,15 @@ func TestDuplicateNameAndMerge(t *testing.T) {
 	want(t, b.do("POST", path, payload, nil), 404)
 	want(t, b.do("POST", path, map[string]any{"into": bid, "proof": proof.Proof}, nil), 404)
 	want(t, a.do("POST", path, payload, nil), 204)
-	want(t, a2.do("GET", "/api/me", nil, nil), 401)
-	// What the second Anna made is the first Anna's account's now, also
-	// where the second account is gone.
+	// Only the seat merged: a band never moves an account (band leader,
+	// 20 Dec 2026), so the second account stays its owner's and signed in.
+	want(t, a2.do("GET", "/api/me", nil, nil), 200)
+	var left int
+	st.DB.QueryRow(`SELECT count(*) FROM members WHERE id = ?`, a2id).Scan(&left)
+	if left != 0 {
+		t.Fatal("the merged seat is still there")
+	}
+	// What the second Anna made in the band is the first Anna's account's now.
 	if miss, err := db.MissingOwners(ctx, st.DB); err != nil || len(miss) > 0 {
 		t.Fatalf("after merge, rows without their author's account: %v %v", miss, err)
 	}

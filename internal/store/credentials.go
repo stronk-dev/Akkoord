@@ -430,6 +430,7 @@ type Alert struct {
 
 // Alert kinds:
 //   passkey_added, passkey_removed, password_set, password_removed  (detail: name / username)
+//   accounts_linked  another account of the person was folded into this one (detail: ViaCode, ViaPhrase, ViaAdmin)
 //   reclaim_target   a band wants to move your member there to a new account (can stop)
 //   reclaim_peer     a member of your band is being reclaimed in another band (a lid there; can stop)
 //   reclaim_ask      a lid of your band started a reclaim that needs your approval

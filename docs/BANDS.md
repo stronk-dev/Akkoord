@@ -481,7 +481,22 @@ that two "Anna"s are one person, and guessing would be a privacy failure.
      to Y (they were the same person's devices, and she just proved control).
      X's recovery hash is dropped, and Y's phrase is kept. Settings: Y's
      document wins, and X's keys fill only the gaps. Avatar: Y's, or X's when Y
-     has none. Then X is deleted.
+     has none. **Everything else of X moves to Y too** (`foldAccountTx`,
+     internal/store/accountfold.go): every row with a foreign key on
+     `accounts`, found from the schema, so a table added later moves without
+     code changes. The Muzikantkaart and its own recordings (files keyed by
+     the recording id, untouched), releases, prikbord posts, 1-on-1s, the
+     e-mail address, Spotify, the invallerlijst, follows and settings. Where
+     both hold one of a kind: Y's card stays and takes X's text where Y's is
+     empty; a confirmed address wins over an unconfirmed one, otherwise Y's;
+     Y's Spotify link stays and X's tokens go (X's moves when Y has none); two
+     1-on-1s with the same person become one conversation with both
+     histories; duplicate marks keep one; rows that would name the person
+     twice go; rights (beheerder, bemiddelaar) carry over and the longer
+     freeze stays. Content tables must then hold nothing of X, or the link is
+     refused and rolled back. Then X, now empty, is deleted, and Y gets the
+     security notice `accounts_linked` (live, and by mail to a confirmed
+     address).
   4. **If X and Y both have a member in the same band**, the band now holds
      two members for one account, which the unique index forbids. The flow
      first asks to **merge those two members** with the existing
@@ -489,10 +504,15 @@ that two "Anna"s are one person, and guessing would be a privacy failure.
      proof, since control of both was just proven), or to cancel.
 - `MergeMember` (two members, one band) stays for the old case of "the same
   person joined my band twice". The entry point moves from the Band page to Ik
-  → Account, next to *Accounts koppelen*.
+  → Account, next to *Accounts koppelen*. It merges the two seats only:
+  a band never moves an account (band leader, 20 Dec 2026). The merged
+  member's account stays its owner's, with its card, recordings, 1-on-1s
+  and logins, also when it is left without a band. Folding a whole account
+  needs the person's own proof (step 2) or the admin path below.
 - **Admin path** for a broken case: `akkoord link-accounts -data … -into Y
   -from X`, which prints what it would move and needs `-yes`. Never exposed
-  over HTTP.
+  over HTTP. It folds the same way, writes `link_accounts` to the admin log
+  (actor CLI) and leaves the `accounts_linked` notice on Y.
 
 ### 7.3 Joining a band while signed in (new flow)
 - **`POST /api/join` with a valid session cookie**, for an invite of a band
