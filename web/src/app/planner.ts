@@ -39,7 +39,7 @@ import { lineupCoverage, lineupLine, type Slot, type SlotState } from './lineupp
 import { editLineup } from './lineupedit.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; details?: Details; mediated?: number; lineup?: Slot[]; lineup_own?: boolean; subs?: string[] }
+interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; details?: Details; mediated?: number; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
 /** Another band of the member's that has them booked (only band and state cross). */
 interface Busy { band: number; name: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
 interface Avail { member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
@@ -118,7 +118,7 @@ const liveEvent = (day: string, part: Part) => plan.events.find(e => e.day === d
 /** The line-up a day part is read with: its appointment's, else the band's standing one. */
 const lineupOf = (day: string, part: Part) => liveEvent(day, part)?.lineup ?? plan.lineup;
 /** Who comes and whether every part is played (Compleet), from the line-up (K47 step 2). */
-const cov = (day: string, part: Part) => { const e = liveEvent(day, part); return lineupCoverage(plan.members, answerOf(day, part), e?.lineup ?? plan.lineup, e?.subs ?? []) };
+const cov = (day: string, part: Part) => { const e = liveEvent(day, part); return lineupCoverage(plan.members, answerOf(day, part), e?.lineup ?? plan.lineup, e?.subs ?? [], e?.asked ?? []) };
 const eventsOf = (day: string, part?: Part) => plan.events.filter(e => e.day === day && (!part || e.part === part));
 /** A mouse (or trackpad) is the main pointer: right-click hints may show. On
  *  touch the hints say what a finger does instead (touch.ts, shared). */
