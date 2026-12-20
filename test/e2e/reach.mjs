@@ -319,19 +319,32 @@ async function arrive(p, j, vp, from, tag, all) {
 // The fixture.
 // ---------------------------------------------------------------------------
 const people = {};
-// Keep the isolated cookie jar and local storage, release the renderer.
-const parked = new Set();
+// Closing a tab leaves a context's service worker and renderer processes
+// alive. Keep only the synthetic cookies and storage in this test process.
+const snapshots = new Map();
+async function snapshot(name, p) {
+  const { cookies } = await browserSend('Storage.getCookies', { browserContextId: p.ctx });
+  const local = await p.ev(`return location.origin===${JSON.stringify(BASE)} ? {...localStorage} : {}`);
+  snapshots.set(name, { cookies, local });
+}
 async function park(...names) {
-  for (const n of names) if (!parked.has(n) && people[n]) {
-    await people[n].closeTab();
-    parked.add(n);
+  for (const n of names) if (people[n]) {
+    const p = people[n];
+    await snapshot(n, p);
+    await browserSend('Target.disposeBrowserContext', { browserContextId: p.ctx });
+    delete people[n];
   }
 }
-// Reopen a parked fixture only for the API calls that need its cookies.
-async function resume(name) {
-  if (!parked.delete(name)) return;
-  const p = people[name] = await people[name].newTab();
+async function restore(name) {
+  const p = await newPage(BASE);
+  const { cookies, local } = snapshots.get(name);
+  if (cookies.length) await browserSend('Storage.setCookies', { browserContextId: p.ctx, cookies });
   await open(p, '/healthz');
+  await p.ev(`for(const [k,v] of Object.entries(${JSON.stringify(local)}))localStorage.setItem(k,v)`);
+  return p;
+}
+async function resume(name) {
+  if (!people[name]) people[name] = await restore(name);
 }
 // These accounts seed the state the journeys start from. Use the same
 // join endpoint without booting the entire app for every fixture member.
@@ -520,6 +533,7 @@ async function fixture() {
   check(!!landing, 'fixture: the invite link lands on Vandaag with Welkom and Begin hier', await L.ev(`return [location.pathname, document.querySelector('#vToday .tkop')?.textContent.trim().slice(0, 120)]`));
   sql(`UPDATE accounts SET probation_off=unixepoch() WHERE id=${acct('Mila')}`);
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Mila'), song: demo.ids[k] });
+  await park('Mila');
   const mila = memberId('Mila', ws);
   const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
   // Bo asked to join as lid through Jules's invite (persona 2.5). A band invite needs approval: the join
@@ -540,7 +554,7 @@ async function fixture() {
     if (bo) { sql(`UPDATE join_requests SET expires_at = unixepoch() + 7200`); await B.ev(`const p=JSON.parse(localStorage.getItem('akkoord.pending'));p.expires=Math.floor(Date.now()/1000)+7200;localStorage.setItem('akkoord.pending',JSON.stringify(p))`) }
     check(bo, 'fixture: Bo asked to join and waits', { req: !!req, path: await B.ev('return location.pathname') });
   } catch (e) { console.log('note: no waiting member', e.message) }
-  await park('Bo', 'Mila');
+  await park('Bo');
   people.Bezoeker = await person('Bezoeker');
   // A musician invite from Jules (Ik → Uitnodigen, SC08): the signed-out newcomer's link.
   let musician = '';
@@ -599,7 +613,8 @@ try {
   console.log(`${shard}: fixture ready, peak ${peakMiB} MiB`);
   // Sanne sends messages to set up unread journeys. Keep her fixture
   // tab on a quiet same-origin page, independent of her measured journeys.
-  await people.Sanne.send('Page.navigate', { url: BASE + '/healthz' });
+  await open(people.Sanne, '/healthz');
+  await snapshot('Sanne', people.Sanne);
   await park(...Object.keys(people).filter(n => n !== 'Sanne'));
   check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
   const ctx = { ...fx, day, ids: fx.demo.ids };
@@ -609,7 +624,7 @@ try {
   if (EXPLORE) {
     const dump = {};
     for (const [who, paths] of Object.entries(EXPLORE_PATHS(ctx))) {
-      const p = await people[PERSONA[who]].newTab();
+      const p = await restore(PERSONA[who]);
       await visible(p);
       for (const [i, path] of paths.entries()) {
         for (const vp of (i === 0 ? VPS : [[1440, 900]])) {
@@ -628,6 +643,7 @@ try {
           }
         }
       }
+      await browserSend('Target.disposeBrowserContext', { browserContextId: p.ctx });
     }
     writeFileSync(`${OUT}/${shard}-explore.json`, JSON.stringify(dump));
   }
@@ -638,9 +654,11 @@ try {
   const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay), j => j.persona);
   const lanes = [...byPersona.entries()];
   const work = async ([who, list]) => {
+    const n = PERSONA[who];
+    let last;
     for (const j of list) {
-      const n = PERSONA[who];
-      const p = j.none ? null : await people[n].newTab();
+      const p = j.none ? null : last ? await last.newTab() : await restore(n);
+      if (p) last = p;
       if (p) {
         people[n] = p;
         await visible(p);
@@ -677,6 +695,7 @@ try {
       if (j.none) { nones.push(j); console.log(`NONE ${j.id} (${who}${j.who ? ' ' + j.who : ''}, ${j.moment}): ${j.none}`) }
       else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length && !busy.length, `${j.id} (${who}, ${j.moment}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, why);
     }
+    if (last) await browserSend('Target.disposeBrowserContext', { browserContextId: last.ctx });
   };
   const queue = [...lanes];
   await Promise.all([0, 1, 2].map(async () => { while (queue.length) await work(queue.shift()) }));
