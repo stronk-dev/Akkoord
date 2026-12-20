@@ -660,7 +660,7 @@ function bandCss() {
 #bBand .members li:not(.lninv){display:block;padding:0;min-height:0;background:none}
 #bBand .members button.mem{display:flex;width:100%;align-items:center;gap:9px;min-height:48px;padding:6px 8px;margin:0;background:var(--bg);border:0;border-radius:10px;text-align:left;white-space:normal;color:inherit;font:inherit;justify-content:flex-start}
 #bBand .members button.mem:hover{background:var(--card)}
-#bBand .members .mem>span:not(.mtier){flex:1;display:grid;min-width:0}
+#bBand .members .mem>span:not(.mtier,.av){flex:1;display:grid;min-width:0}
 #bBand .members .mem .mtier{flex:none;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;justify-content:flex-end;margin:0 0 0 auto;max-width:45%;text-align:right}
 #bBand .members .mem .muntil{white-space:normal}
 #bBand .members .mem>.ic{flex:none;width:16px;height:16px;color:var(--mut)}

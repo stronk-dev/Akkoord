@@ -34,6 +34,9 @@ try {
     await N.go('/band/leden#bezetting');
     check(await N.until(`const b=document.querySelector('#bLineup');return b&&b.textContent.includes('Noor')&&b.textContent.includes('Bram')&&b.textContent.includes('Nog niet ingesteld')`), `Band → Leden: the automatic line-up, every lid on their role (${w})`);
     await N.ev(`document.getElementById('bezetting')?.scrollIntoView({block:'start'})`); await sleep(200);
+    check(await N.ev(`const avatars=[...document.querySelectorAll('#bBand .members button.mem > .av')];
+      return avatars.length===3 && avatars.every(a=>a.offsetWidth===32 && a.offsetHeight===32)`),
+      `member avatars stay square beside the line-up (${w})`);
     await shot(N, `leden-${w}`);
   }
   await N.size(1440, 900);
