@@ -1637,8 +1637,12 @@ live sync, cards) is Overleg's, with the rules below on top.
   view (`/api/pleinen/{id}/messages/{msg}/scat`, seeded per card; rule 1 and
   2); a recording card only for a take the band put in the hub (`PUT
   /api/recordings/{id}/hub`, `hub_takes`: an *In de hub* button on a
-  published take; audio through `/audio` on the plein); a gig card (an
-  optreden: day, part, start, place) is promotion. Promo cards: one per band
+  published take; audio through `/audio` on the plein); a gig card is promotion and follows the public agenda's rule
+  (`store.PromoGig`, the same projection as `PublicEvents`): only a
+  *bevestigd* optreden may be posted; the card shows day, part, start and the
+  band's region, never the planner place or note; once *geschrapt* it says so
+  (`cancelled`, "Gaat niet door"), and back to *voorstel* or *optie*, or
+  deleted, it is gone. Promo cards: one per band
   per plein per 7 days (429 `promo`). Aanhang post no cards. Links go
   through `mayReach(…, "link")`, every post through `mayReach(…, "post")`
   (T's trust layer, `trust.go`; a refusal answers like `reachErr`, plus the code as a flag). `@iedereen`, `@allen`,

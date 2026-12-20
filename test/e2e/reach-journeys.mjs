@@ -567,6 +567,12 @@ export const JOURNEYS = c => {
     J('mod-plein', 'moderator', 'weekly', 'desk', 'Open the plein I moderate', { home: 'Overleg → Pleinen',
       steps: [nav('overleg'), tap('#tPleinen')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tPleinen')]], goal: see('Utrecht', { in: '.view.active' }) }),
     // U56 #20: the pleinen's quiet hours and weekly overview moved from the pleinen list to Instellingen.
+    // K13: the leader tells the regional plein about a confirmed gig. The share picker there offers only
+    // bevestigde gigs, and the others see the public agenda's fields (store.PromoGig): never the planner place.
+    J('leider-plein-promo', 'leider', 'monthly', 'desk', 'Tell the regional plein about a confirmed gig', { home: 'the plein → Delen → Optreden (promo)',
+      steps: [nav('overleg'), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' }), tap('#tConv [data-a=share]')],
+      alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' }), tap('#tConv [data-a=share]')]],
+      goal: see('optreden als promo', { sel: 'span' }) }),
     J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for the pleinen', { home: 'Ik → Instellingen → Meldingen',
       steps: inst('meldingen', 'pleinrust'), goal: '#plPrefs' }),
     J('mod-slow', 'moderator', 'rare', 'desk', 'Slow mode or the plein log', { home: 'the plein → its menu', act: true,
