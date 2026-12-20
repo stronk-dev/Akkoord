@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Browser checks cover README gallery selectors. Release stops before tagging if the runner is unavailable or capture fails. Use `SKIP_SHOTS=1` to skip the refresh explicitly.
+
 - Condensed the public news archive and retained its latest ID so existing devices keep their read status.
 
 - README gallery: the Scene shot opens the hub agenda (`/scene/agenda`), since `/scene` opens on *Voor jou*; Scene README images refreshed.

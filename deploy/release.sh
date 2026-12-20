@@ -7,16 +7,16 @@
 # RELEASE_E2E=1 also runs the full browser suite first.
 #
 # README images: after the tests, when anything the gallery shows changed since
-# the last commit that touched docs/img, it runs `make screenshots-remote`,
+# the last commit that touched docs/img, it runs the remote gallery job,
 # which installs only the images that really changed (gallery.mjs), and puts
-# them in the release commit. RELEASE_SHOTS=0 skips that. When the runner is
-# unreachable or the capture fails, the release goes on with the images as
-# they are. `deploy/release.sh --shots-plan` prints the decision and stops.
+# them in the release commit. SKIP_SHOTS=1 explicitly skips the refresh.
+# deploy/release.sh --shots-plan prints the decision and stops.
 set -eu
 cd "$(dirname "$0")/.."
 
 shot_inputs='web test/e2e/screenshots.mjs test/e2e/demo-band.mjs test/e2e/run-screenshots.sh test/e2e/gallery.mjs testdata/songs testdata/align testdata/scat'
 shots_plan() {
+  if [ "${SKIP_SHOTS:-0}" = 1 ]; then echo "skip: SKIP_SHOTS=1"; return; fi
   if [ "${RELEASE_SHOTS:-1}" = 0 ]; then echo "skip: RELEASE_SHOTS=0"; return; fi
   last=$(git log -1 --format=%H -- docs/img)
   if [ -z "$last" ]; then echo "refresh: docs/img has no earlier commit"; return; fi
@@ -42,7 +42,8 @@ if [ "${RELEASE_E2E:-}" = 1 ]; then make e2e || { echo "release: make e2e failed
 plan=$(shots_plan)
 echo "release: README images: $plan"
 case $plan in refresh*)
-  if make screenshots-remote; then
+  # Call the same command directly. Make collapses the runner's exit 75 to 2.
+  if bash test/e2e/remote.sh gallery; then
     imgs=$(git diff --name-only -- docs/img)
     if [ -n "$imgs" ]; then
       # shellcheck disable=SC2086 # file names without spaces (gallery.mjs)
@@ -50,8 +51,14 @@ case $plan in refresh*)
       echo "release: $(echo "$imgs" | wc -l | tr -d ' ') README images go into the release commit"
     else echo "release: no README image changed"; fi
   else
-    git checkout -q -- docs/img
-    echo "release: the screenshot runner could not be reached or the capture failed; README images left as they are" >&2
+    status=$?
+    if [ "$status" = 75 ]; then
+      echo "release: screenshot runner unavailable. No tag created." >&2
+    else
+      echo "release: gallery capture or installation failed. See the failed shot above. No tag created." >&2
+    fi
+    echo "Fix the problem and retry. To keep the current images explicitly, use SKIP_SHOTS=1 make release." >&2
+    exit "$status"
   fi
 esac
 today=$(date +%Y-%m-%d)
