@@ -209,7 +209,7 @@ try {
   check(await A.until(`return document.querySelectorAll('#prReeksen li').length===1 && document.querySelector('#prReeksen li .small').textContent==='C G D G Bm C' && 1`), 'section menu → its reeks in play order',
     await A.ev(`return [location.search, document.getElementById('prList')?.textContent.slice(0,200)]`));
 
-  // One place to practise a gig (UX §4am): the setlist's Oefenen opens that gig's part of Oefenen
+  // One place to practise a gig (UX §4ap): the setlist's Oefenen opens that gig's part of Oefenen
   // (no Leerlijst: its ring, opened, with its songs), and the trainer is one tap from there.
   await A.go(`/setlijsten/${sl.id}`);
   await A.until(`return document.querySelector('[data-a="train"]')`);
@@ -369,7 +369,7 @@ try {
   check(await A.until(`return !!document.querySelector('#prDone [data-id^="-"]')`),'offline completion retained');
   await A.ev(`window.fetch=window.workFetch;window.dispatchEvent(new Event('online'))`);
   check(await A.until(`const items=(await(await fetch('/api/practice')).json()).work.filter(w=>w.note==='Offline oefenen');return items.length===1&&items[0].done>0`),'dependent edits replay in order');
-  // One list (UX §4am): the assignment is the band's group of the same list, its tick its own row.
+  // One list (UX §4ap): the assignment is the band's group of the same list, its tick its own row.
   await A.go('/oefenen?lijst=1');
   check(await A.until(`const w=(await(await fetch('/api/practice')).json()).work.find(w=>w.learn&&w.song===${song.id});return !!w&&!w.done&&!!document.querySelector('#prLearnG li[data-id="'+w.id+'"]')`),'part practice does not complete the learning assignment');
   await A.go('/liedjes/'+song.id);

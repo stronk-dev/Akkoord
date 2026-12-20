@@ -81,7 +81,7 @@ try {
   check(await K.until(`return [...document.querySelectorAll('.cvl li')].some(li=>li.textContent.includes('donderdag?'))`), 'Kees posts from Uilen');
   const ms = (await call(A, 'GET', `/api/convs/${conv}/messages`)).j.messages;
   check(ms.at(-1)?.author_name === 'Kees' && !ms.at(-1).band && !JSON.stringify(ms).includes('Uilen'), 'Anna sees Kees, never his other band', ms.at(-1));
-  check(await A.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='mention'&&n.conv===${conv})`), 'the bell: Anna is mentioned');
+  check(await A.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='dm'&&n.conv===${conv}&&!n.read&&n.alert?.body==='Kees stuurde je een bericht'&&n.alert?.title==='Kraaien')`), 'the bell: every message of a Gesprek is told (K50), titled with the band, never the text', await A.ev(`return JSON.stringify((await (await fetch('/api/notices')).json()).slice(0,2))`));
   check(await A.until(`return !!document.querySelector('#vTalk .tkside [data-direct="${conv}"] .udot')`, 10000), 'unread: a dot on the 1-on-1', await A.ev(`return JSON.stringify(await (await fetch('/api/convs/counts')).json())`));
   check(await A.until(`return document.querySelector('[data-nav="overleg"]')?.classList.contains('tkunread')`, 10000), 'unread: a dot on Overleg in the rail');
   if (SHOTS) { // the side list: at 390 it is Overleg's start page
@@ -125,5 +125,28 @@ try {
   check(await A.until(`return !document.querySelector('#vTalk .tkside [data-direct="${conv}"]')&&(await (await fetch('/api/gesprekken')).json()).length===0`), 'block: the 1-on-1 leaves Anna\'s list');
   const kp = await call(K, 'POST', `/api/b/kraaien/convs/${conv}/messages`, { text: 'hallo?' });
   check(kp.status === 403 && kp.j?.reach === 'blocked', 'block: Kees can no longer write in it', kp);
+
+  // ---- Bericht to a bandmate (K50): Band → Leden → Bas's card → Bericht ----
+  const bas = (await call(B, 'GET', '/api/me')).j.id;
+  const chans = (await call(A, 'GET', '/api/convs?kind=channel')).j.length;
+  await A.go('/band/leden');
+  await A.until(`return !!document.querySelector('[data-person="${bas}"]')`);
+  await A.ev(`document.querySelector('[data-person="${bas}"]').click()`);
+  check(await A.until(`return [...document.querySelectorAll('#inspB [data-ci]')].some(b=>b.textContent.trim()==='Bericht')`), "Leden: Bas's card offers Bericht");
+  await A.ev(`[...document.querySelectorAll('#inspB [data-ci]')].find(b=>b.textContent.trim()==='Bericht').click()`);
+  const dm = await A.until(`return /^\\/overleg\\/(\\d+)$/.exec(location.pathname.replace(/^\\/b\\/[^/]+/,''))?.[1]`);
+  check(!!dm && dm !== conv && await A.until(`return document.querySelector('#vTalk .tkmain h2')?.textContent==='Bas · Wolven'&&!!document.querySelector('.tkdirect')&&!!document.querySelector('.cvf textarea')`), 'Bericht: the one-on-one with Bas opens, header and composer, no form', await path(A));
+  check((await call(A, 'GET', '/api/convs?kind=channel')).j.length === chans, 'Bericht: no channel was made');
+  check((await call(B, 'GET', '/api/gesprekken')).j.length === 0, 'Bericht: nothing for Bas until Anna writes');
+  await A.type('.cvf textarea', 'Neem jij de DI-box mee?');
+  await A.ev(`document.querySelector('.cvf').requestSubmit()`);
+  check(await A.until(`return [...document.querySelectorAll('.cvl li')].some(li=>li.textContent.includes('DI-box'))`), 'Anna writes Bas');
+  await B.go('/vandaag');
+  check(await B.until(`return [...document.querySelectorAll('[data-kind=gesprek]')].some(r=>r.textContent.includes('Gesprek met Anna · Wolven'))`, 10000), 'Bas (a band member): Vandaag → Voor jou has the Gesprek', await B.ev(`return document.querySelector('.view.active')?.textContent.slice(0,600)`));
+  await B.ev(`document.getElementById('noticeBtn')?.click()`);
+  check(await B.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(li=>/Anna\\s*· Wolven stuurde je een bericht/.test(li.textContent))`), 'Bas: the bell says "Anna · Wolven stuurde je een bericht"', await B.ev(`return document.getElementById('inspB')?.textContent.slice(0,400)`));
+  await shots(B, 'bandmate-bell');
+  await B.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('stuurde je'))?.click()`);
+  check(await B.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/overleg/${dm}'&&document.body.textContent.includes('DI-box')`), 'Bas: the notice opens the Gesprek', await path(B));
   finish();
 } catch (e) { finish(e) }

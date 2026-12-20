@@ -20,7 +20,7 @@ import { mailColumn, saveMailKinds, onMailInfo, MAIL_DEFAULT } from './mail.ts';
 
 /** The kinds a device can switch on: [key, label, hint]. */
 export const NOTIFY_KINDS: [string, string, string][] = [
-  ['talk', 'Vermeldingen en antwoorden', 'Iemand noemt je (@naam) of antwoordt op je bericht.'],
+  ['talk', 'Berichten aan jou', 'Een bericht in een gesprek met z\'n tweeën, iemand noemt je (@naam) of antwoordt op je bericht.'],
   ['requests', 'Invalverzoeken en beschikbaarheidsvragen', 'Ook: liedjes op je leerlijst, iemand wil erbij in je band of mee naar je jam, en nieuws over het plan van je band.'],
   ['events', 'Optreden of repetitie verplaatst of afgelast', ''],
   ['reminders', 'Herinneringen van je band', 'Als je nog niet hebt gestemd of je beschikbaarheid nog niet hebt ingevuld.'],

@@ -163,6 +163,7 @@ main{grid-row:2;min-height:0;overflow:hidden;position:relative}
 details{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
 summary{cursor:pointer;font-family:Archivo,sans-serif;font-weight:700;font-size:14px;padding:4px 0}
 .ornl{display:grid;gap:4px;margin-top:6px}
+.ornwrap{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:flex-start}.ornbig{flex:0 1 230px;margin:0 auto}.ornwrap>.orn{flex:1 1 300px;min-width:0}.ornwrap>.orn h3{margin:4px 0}
 .oi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;background:var(--card);border-radius:10px;padding:4px 4px 4px 10px;border:2px solid transparent;cursor:pointer}
 .oi.pin{border-color:var(--sup)}.oi .small{display:block;line-height:1.3}
 .big{width:min(240px,100%);margin:6px auto;touch-action:none;user-select:none}.big svg{display:block;width:100%;height:auto}
@@ -2081,6 +2082,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
           <div class="lg"><span class="ll" id="pLlRand">Rand<small>ruimte rond het blad</small></span><span class="seg" role="group" aria-labelledby="pLlRand"><button data-ps="screenMargin" data-v="narrow">Smal</button><button data-ps="screenMargin" data-v="normal">Normaal</button><button data-ps="screenMargin" data-v="wide">Ruim</button></span></div>
           <div class="lg"><span class="ll" id="pLlGrips">Grepen<small>waar de diagrammen staan, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlGrips"><button data-ps="grips" data-v="top">Boven</button><button data-ps="grips" data-v="sections">Per sectie</button><button data-ps="grips" data-v="off">Geen</button></span></div>
           <div class="lg"><span class="ll" id="pLlTabs">Tabs<small>notenbalken met fretnummers, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlTabs"><button data-ps="hideTabs" data-v="false">Tonen</button><button data-ps="hideTabs" data-v="true">Verbergen</button></span></div>
+          <div class="lg" data-lg="solos"><span class="ll" id="pLlSolos">Solonoten<small>tab onder [Solo] of Solo:; riffs en akkoorden blijven, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlSolos"><button data-ps="hideSolos" data-v="false">Tonen</button><button data-ps="hideSolos" data-v="true">Verbergen</button></span></div>
           </div>
           <div class="lpane" id="pLpPaper" role="tabpanel" data-lpane="paper">
           <p class="lsub">Voor jou, op al je apparaten: bij afdrukken van een liedje en van een setlijst.</p>

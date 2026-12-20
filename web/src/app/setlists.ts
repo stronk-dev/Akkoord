@@ -660,7 +660,7 @@ function bind() {
         if (cur === c) await markPlayed({setlist:c, event});
         break;
       }
-      // One place to practise a gig (UX §4am): its group on Oefenen, the trainer one tap from there.
+      // One place to practise a gig (UX §4ap): its group on Oefenen, the trainer one tap from there.
       case 'train': nav(`/oefenen?voor=setlist:${c.id}`); break;
       case 'sources': void openBulkSources({ title: c.name ? 'Setlijst ' + c.name : 'Setlijst', ids: c.items.flatMap(x => x.song ? [x.version || x.song] : []) }); break;
       case 'fill': {

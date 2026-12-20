@@ -286,7 +286,8 @@ async function fixture() {
   // Last rehearsal's agenda: a note under Zomerregen · Refrein, carried to the next rehearsal with "Naar volgende repetitie" (U97b).
   await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 0, items: [{ id: 'vk1', song: demo.ids.zomerregen, section: 'Refrein' }, { id: 'vk2', topic: 'Opener kiezen', done: true }] });
   await must(S, 'POST', `/api/agenda/${demo.last}/notes`, { item: 'vk1', song: demo.ids.zomerregen, section: 'Refrein', text: 'brug te snel' });
-  await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 1, items: [{ id: 'vk1', song: demo.ids.zomerregen, section: 'Refrein', moved: demo.rehearsal }, { id: 'vk2', topic: 'Opener kiezen', done: true }] });
+  await must(S, 'PUT', `/api/agenda/${demo.last}`, { rev: 1, items: [{ id: 'vk1', song: demo.ids.zomerregen, section: 'Refrein', moved: demo.rehearsal }, { id: 'vk2', topic: 'Opener kiezen', done: true }, { id: 'k19b', topic: 'Setlijst voor de kade' }] });
+  // (K19: Setlijst voor de kade stays open, for Naar volgende repetitie.)
   await must(S, 'PUT', `/api/agenda/${demo.rehearsal}`, { rev: 0, items: [{ id: 'vk3', song: demo.ids.zomerregen, section: 'Refrein', from: demo.last }] });
   // Something new to answer: a proposed rehearsal nobody answered yet.
   const prop = await must(S, 'POST', '/api/planner/events', { day: day(4), part: 'avond', kind: 'repetitie', state: 'voorstel', start: '19:30', place: 'Studio aan de gracht', setlist: demo.set });
@@ -406,7 +407,7 @@ try {
   const work = async ([who, list]) => {
     const p = people[PERSONA[who]];
     for (const j of list) {
-      const row = { id: j.id, persona: who, title: j.title, freq: j.freq, device: j.device, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
+      const row = { id: j.id, persona: who, title: j.title, freq: j.freq, device: j.device, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, moment: j.moment, results: {} };
       for (const vp of VPS) {
         if (!j.none) row.results['start-' + vp[0]] = await best(p, j, vp, j.start || '/', 'start');
         if (j.trigger?.path && !j.trigger.none) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger');

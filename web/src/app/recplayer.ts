@@ -40,7 +40,7 @@ import { icon } from './icons.ts';
 import { setDoing } from './live.ts';
 import { skipTarget, chapterAt, stepChapter, type Chapter, type Span } from '../music/segment.ts';
 import { toShort, toLong } from '../music/export.ts';
-import { loopTarget, type Range } from '../music/recmarks.ts';
+import { loopTarget, sectionRepeat, type Range } from '../music/recmarks.ts';
 import { makeLine, toV, toR, nudge, stepMarkV, clampLoop, type Line } from '../music/playline.ts';
 import { dbToGain, gainToDb, chapterDb } from '../music/levels.ts';
 import { initAudioClick, setAudioClick, type ClickSource } from './audioClick.ts';
@@ -506,6 +506,22 @@ export function setLoop(r: Range | null) {
   if (r && bound && (r.start < bound.start - 0.5 || r.end > bound.end + 0.5)) bound = null;
   if (r && rec && (pos() < r.start || pos() >= r.end)) seek(r.start);
   emit('state'); drawMini();
+}
+/**
+ * Herhaal sectie (one tap on a section's name, the pedal or R): repeat chapter
+ * i, or the one playing, from its start. In Meespelen the chapters are the
+ * song's sections on the source's clock. The same again stops repeating and
+ * playback runs on. Returns the chapter now repeating, -1 for off, undefined
+ * when there is nothing to repeat here.
+ */
+export function repeatSection(i?: number): number | undefined {
+  if (!rec) return undefined;
+  const spans = rec.chapters, r = sectionRepeat(currentLoop(), spans, pos(), dur(), i);
+  if (r === undefined) return undefined;
+  setLoop(r);
+  if (!r) return -1;
+  seek(r.start);
+  return i ?? spans.findIndex(s => s.start === r.start);
 }
 /**
  * Stop when playback reaches t (one chapter from a song's panel): that chapter

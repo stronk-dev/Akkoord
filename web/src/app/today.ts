@@ -17,6 +17,7 @@ import { nextEvents, plannerPath, type PEvent } from './offlineplan.ts';
 import { kop, dateBlock, tile, tiles, row, list, style, bindList, type Tile, type Kind } from './tiles.ts';
 import { layout, order, quickRepeats, ribbonSide, type TileIn, type Fill, type Urgency, type Place } from './tiling.ts';
 import { readyLink, type Readiness } from './bandoverzicht.ts';
+import { spoor, type Loop } from './spoor.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -110,7 +111,7 @@ function straks(next: Commitment[], ribbon = false): Tile {
 }
 
 /** Leren voor {gig}: first for whoever has songs to learn (an invaller, a
- * new member). Vandaag only counts and points (UX §4am): the songs are ticked
+ * new member). Vandaag only counts and points (UX §4ap): the songs are ticked
  * off in the one list on Oefenen, where the member's own items are too. */
 export function learnTile(l: Learn, when: (day: string) => string = dayText): Tile {
   const open = l.items.filter(i => !i.done), max = 3, own = l.own ?? 0;
@@ -207,6 +208,8 @@ function quickTrim(root: ParentNode = document) {
 /** One widget as a tile: its HTML from the data, and what a flip may show. */
 function widgetTile(w: Widget, s: Start, attrs: string): string {
   const badge = UWORD[w.u] || undefined, d = w.data ?? {};
+  // Muziek maken (spoor.ts): one per band where you play; another band's is loop-{slug}.
+  if (w.id === 'loop' || w.id.startsWith('loop-')) return spoor(d as Loop, { badge, attrs, id: w.id === 'loop' ? 'wLoop' : 'wLoop-' + (d as Loop).slug });
   const T = (t: Tile) => tile({ ...t, wide: false, accent: false, badge, attrs });
   const L = (id: string, title: string, groups: { name?: string; decide?: boolean; rows: Todo[] }[]) =>
     list(id, title + (badge ? ' · ' + badge : ''), groups.map(g => ({ name: g.name, rows: g.rows.map(todoRow) })), 5, attrs, 'tile');

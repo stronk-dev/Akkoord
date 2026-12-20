@@ -10,6 +10,91 @@
     ]
   },
   {
+    "id": "2026-12-20-muziek-maken",
+    "date": "2026-12-20",
+    "title": "Vandaag: Muziek maken, de lus van je band in één lijn",
+    "items": [
+      "Op Vandaag staat Muziek maken: Kiezen, Uitzoeken, Oefenen, Klaar, Spelen en Terugluisteren als stations op één lijn, met jullie eigen liedjes erop en de set voor het volgende optreden.",
+      "Bovenaan staat Jouw volgende stap, voor jou en je instrument gekozen, met een knop erheen. Elke stap en elk liedje is één tik naar de plek waar het gebeurt.",
+      "Als invaller zie je drie stappen: je leerlijst, het optreden en de opnames. Een nieuwe band ziet de lijn nog leeg, met per stap wat er gebeurt."
+    ]
+  },
+  {
+    "id": "2026-12-20-herhaal-sectie",
+    "date": "2026-12-20",
+    "title": "Een stuk herhalen zonder je gitaar los te laten",
+    "items": [
+      "Speel je mee, tik dan op de naam van een sectie op het blad: die sectie herhaalt vanaf het begin. Tik nog eens en het liedje speelt door.",
+      "Tijdens het herhalen staat Langzamer ernaast: elke tik een stapje trager, de toonhoogte blijft gelijk.",
+      "Met een pedaal kan het ook: kies in Ik → Instellingen → Pedaal welke toets de sectie herhaalt. Op een take kies je Meespelen om met het blad te oefenen."
+    ]
+  },
+  {
+    "id": "2026-12-20-tekenen-vinger",
+    "date": "2026-12-20",
+    "title": "Tekenen met je vinger werkt weer",
+    "items": [
+      "Bij Tekenen tekent je vinger weer, ook nadat je met je pen hebt getekend, en een streep staat meteen op het blad, ook als iemand anders net iets tekende of als je op het podium in een set tekent."
+    ]
+  },
+  {
+    "id": "2026-12-20-versieringen",
+    "date": "2026-12-20",
+    "title": "Versieringen staan op het akkoord",
+    "items": [
+      "Tik een akkoord op het blad aan en vink hooguit twee versieringen aan. Ze staan meteen blauw op het diagram van dat akkoord, met h (hammer-on) of p (pull-off), op het blad, in de strook, op het podium en op papier, ook in leesbare letters onder een klein diagram. Het akkoord zelf blijft hetzelfde."
+    ]
+  },
+  {
+    "id": "2026-12-20-compleet-afronden",
+    "date": "2026-12-20",
+    "title": "Compleet, Afronden en het aantal leden kloppen weer",
+    "items": [
+      "Een datum is compleet als alle leden kunnen of een invaller hebben. Op een invaller wacht de planner alleen als je hem voor die datum hebt gevraagd, bijvoorbeeld met een leerlijst.",
+      "Een repetitie zonder foto's is gewoon afgerond. Afronden op Vandaag en bij de sessie laten nu hetzelfde lijstje zien, met de takes die jij nog moet beoordelen.",
+      "Bij Band staat nu hoeveel leden en invallers er spelen, zoals op de Leden-tegel."
+    ]
+  },
+  {
+    "id": "2026-12-20-doorschuiven",
+    "date": "2026-12-20",
+    "title": "Open agendapunten gaan alleen naar een repetitie die doorgaat",
+    "items": [
+      "Naar volgende repetitie zet de open punten op de eerstvolgende bevestigde repetitie, nooit op een voorstel of een geschrapte.",
+      "Is er nog geen volgende repetitie, dan opent Plan de volgende repetitie de planner op die dag, een week later.",
+      "Gaat een repetitie waar punten naartoe gingen toch niet door, dan zie je ze met hun notities bovenaan de agenda van de volgende repetitie. Eén tik zet ze erop."
+    ]
+  },
+  {
+    "id": "2026-12-20-bericht",
+    "date": "2026-12-20",
+    "title": "Eén bandgenoot een bericht sturen, en je mist er geen",
+    "items": [
+      "Bij een bandgenoot onder Band → Leden staat nu Bericht. Dat opent een gesprek met jullie twee, zonder eerst een kanaal te maken. Ook bij de gezichten onder Wie leest mee.",
+      "Schrijft iemand je in een gesprek met z'n tweeën, dan zie je dat altijd in de bel en onder Vandaag → Voor jou. Een paar berichten vlak na elkaar komen als één melding.",
+      "Pushmeldingen en e-mail volgen je eigen keuze bij Berichten aan jou. Daarin staat wie je schreef, nooit wat."
+    ]
+  },
+  {
+    "id": "2026-12-20-kaart-opnames",
+    "date": "2026-12-20",
+    "title": "Je kaart verwijderen kost je je opnames niet meer",
+    "items": [
+      "Kaart verwijderen haalt alleen je Muzikantkaart weg. Je eigen opnames blijven staan onder Ik → Muzikantkaart → Eigen opnames, alleen voor jou.",
+      "Verwijderen vraagt het nu in Akkoord zelf en zegt precies wat er weggaat. Alleen even onzichtbaar? Zet je kaart dan uit."
+    ]
+  },
+  {
+    "id": "2026-12-20-solonoten",
+    "date": "2026-12-20",
+    "title": "Solonoten verbergen, je riff blijft staan",
+    "items": [
+      "Bij Opmaak → Scherm staat Solonoten naast Tabs. Kies Verbergen en de tab van een solo verdwijnt van je blad, het podium en je papier.",
+      "Een solo is een sectie [Solo] of [Gitaarsolo], of tab onder een regel Solo:. Andere tab, zoals een riff, en de akkoorden onder de solo blijven staan.",
+      "Je keuze geldt voor jou, in elk liedje, op al je apparaten."
+    ]
+  },
+  {
     "id": "2026-12-20-server-roept",
     "date": "2026-12-20",
     "title": "Voor beheerders: de server laat van zich horen",

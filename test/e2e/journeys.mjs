@@ -76,7 +76,7 @@ try {
   await see('#rForm select[name=event]');
   check(await p.until(`return document.querySelector('#rForm select[name=event]').value==='${ev.id}'`),'upload selects this rehearsal among two events');
   await p.go('/oefenen?lijst=1');
-  // One list (UX §4am): the assigned song is the band's row; "Op mijn werklijst" for it found that row, no second one.
+  // One list (UX §4ap): the assigned song is the band's row; "Op mijn werklijst" for it found that row, no second one.
   await see('#prLearnG li[data-learn]');
   check(await p.until(`return (await (await fetch('/api/practice')).json()).work.filter(w=>w.song===${song.id}&&!w.done).length===1`),'the song is once on the one list');
   await shot('practice-phone');

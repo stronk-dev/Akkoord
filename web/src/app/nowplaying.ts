@@ -17,7 +17,9 @@ import { partsSlot } from './recparts.ts';
 // work anywhere (space, ←/→, J/K/L, [ ], , .) and double-tap ±10 s on the
 // expanded waveform.
 
-import { $, esc, inspectorOpen, tipHide } from './core.ts';
+import { $, esc, inspectorOpen, tipHide, toast } from './core.ts';
+import { pedalPractice } from './stagepack.ts';
+import { slowerRate } from '../music/recmarks.ts';
 import { icon } from './icons.ts';
 import * as P from './recplayer.ts';
 import { toV, toR, markAt, type Line } from '../music/playline.ts';
@@ -27,7 +29,7 @@ import { studioOpen } from './recstudio.ts';
 import { volHtml } from './listen.ts';
 import { audioClickSlot } from './audioClick.ts';
 import { pitchSlot } from './pitch.ts';
-import { speedPicker } from './speed.ts';
+import { speedPicker, audioRates } from './speed.ts';
 import { waveGestures, waveHint } from './wavegesture.ts';
 import { transport } from './playercontrols.ts';
 import { PRESETS } from '../music/parts.ts';
@@ -44,6 +46,8 @@ export const NP_KEYS: [string, string][] = [
   ['K', 'Pauzeren'],
   [', / .', '1 seconde terug / vooruit'],
   ['[ / ]', 'Vorig / volgend hoofdstuk (of take in de rij)'],
+  ['R', 'Herhaal het hoofdstuk of de sectie die speelt; nog eens: doorspelen'],
+  ['Shift + R', 'Een stap langzamer (de toonhoogte blijft)'],
   ['↑ / ↓', 'Volume 5 % harder / zachter (met de focus in de speler, niet op de tijdlijn)'],
   ['Esc', 'Nu speelt kleiner maken'],
   ['F / V', 'Vergroten of terug / wissel beeld in de grote speler'],
@@ -233,10 +237,9 @@ export function mountAlong(folded:boolean) {
       <div id="dkMedia" class="dk-media"></div>
       <div id="dkNote" class="dk-note small" role="status" hidden></div>
       <div id="dkHint" class="small" hidden>Deze speler geeft geen positie door. Druk hier en in de speler tegelijk op afspelen.</div>`,
-    time:'<span id="dkTime" class="dk-time"></span><b id="dkSec" class="dk-sec">·</b><button class="sm" id="dkMore" data-n="more" aria-label="Meer afspeelopties" aria-controls="dkOpts dkTools" aria-expanded="false">Meer</button>',
+    time:`<span id="dkTime" class="dk-time"></span><button class="sm dk-sec" id="dkSec" data-a="loop" aria-pressed="false" aria-keyshortcuts="R" disabled>${icon('repeat')}<span class="dk-secn">·</span><span class="dk-secr" hidden></span></button><button class="sm" id="dkSlow" data-a="slower" aria-keyshortcuts="Shift+R" data-tip="Een stap langzamer, de toonhoogte blijft gelijk; vanaf de laagste terug naar normaal" hidden>Langzamer <b>100%</b></button><button class="sm" id="dkMore" data-n="more" aria-label="Meer afspeelopties" aria-controls="dkOpts dkTools" aria-expanded="false">Meer</button>`,
     options:`<div id="dkPrac" class="dk-row" hidden>
         ${audioOptions()}
-        <button class="sm" id="dkLoop" data-a="loop"></button>
       </div>
       <button class="sm" id="dkSing" data-a="sing" data-tip="De tekst groot in beeld, regel voor regel met de opname mee" hidden>${icon('mic')} Meezingen</button>
       <button class="sm" id="dkTap" data-a="meetikken" data-tip="Tik de 1 van elke maat terwijl het liedje speelt; Akkoord maakt er maatstrepen van" hidden>${icon('metro')} Meetikken</button>
@@ -654,6 +657,35 @@ function rangeIn(l: Line, a: number, b: number) {
   return { start: Math.max(l.lo, s), end: Math.min(l.hi, e) };
 }
 
+// ---------- Herhaal sectie: R, Shift+R and the pedal ----------
+// Meespelen repeats the song's sections (follow.ts registers its handlers);
+// a recording repeats the chapter that plays. One action, no precise hands.
+let along: { repeat(): void; slower(): void } | null = null;
+export const alongRepeat = (h: typeof along) => { along = h };
+function repeatNow() {
+  if (P.following()) { along?.repeat(); return }
+  const r = P.repeatSection(), rec = P.playing();
+  if (r === undefined) toast('Sleep over de golfvorm om een stuk te herhalen.', 3000);
+  else if (r < 0) toast('Herhalen staat uit: het speelt door.', 2200);
+  else if (rec) toast(`${chTitle(rec, r)} herhaalt. Nog eens R of het pedaal om door te spelen.`, 2500, 'nod');
+}
+function slowerNow() {
+  if (P.following()) { along?.slower(); return }
+  const next = slowerRate(P.recordingSpeed(), audioRates);
+  P.setSpeed(next);
+  toast(next === 1 ? 'Weer op normaal tempo.' : `Tempo ${Math.round(next * 100)}%, de toonhoogte blijft.`, 1800);
+}
+/** A pedal key mapped to a practice action (Ik → Instellingen → Pedaal) works wherever something plays, also on stage. */
+function pedalKey(e: KeyboardEvent) {
+  const a = pedalPractice(e);
+  if (!a || e.repeat || !P.loaded() || document.querySelector('#pedalDlg[open]')) return;
+  const t = e.target as HTMLElement;
+  if (t?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return;
+  e.preventDefault(); e.stopPropagation();
+  if (a === 'loop') repeatNow(); else slowerNow();
+  tick();
+}
+
 // ---------- keys anywhere ----------
 /**
  * The player keys, anywhere something is loaded. They come after every other
@@ -680,6 +712,7 @@ function globalKey(e: KeyboardEvent) {
   else if (k === 'k' || k === 'K') run(() => P.pause());
   else if (k === ',' || k === '.') run(() => P.skipBy(k === ',' ? -1 : 1));
   else if (k === '[' || k === ']') run(() => { P.stepCtx(k === '[' ? -1 : 1) });
+  else if (!e.repeat && (k === 'r' || k === 'R')) run(() => e.shiftKey ? slowerNow() : repeatNow());
   else if (k === 'Escape' && open && !inspectorOpen()) run(() => collapse()); // one Esc closes one thing: the side panel first
   else if (k === '?' && open && !P.following()) run(() => { help = !help; draw() });
 }
@@ -704,7 +737,7 @@ body>#recNow #dkSources,#playerFull #dkSources{display:flex;align-items:center;j
 #recNow.np-along .np-opts button{min-height:40px}
 #recNow.np-along #dkPrac:not([hidden]){display:contents}
 body>#recNow #dkMus{margin-left:auto}
-body>#recNow #dkLoop[aria-pressed=false],body>#recNow #dkSing,body>#recNow #dkTap{order:1}
+body>#recNow #dkSing,body>#recNow #dkTap{order:1}
 /* Timing details can wrap to several rows. Keep them out of the way
    of the waveform and play button once the source has been chosen. */
 body>#recNow .np-source:has(#dkSrc[hidden]){order:1}
@@ -733,6 +766,11 @@ body>#recNow.np-along .np-time{justify-content:space-between}
   body>#recNow.np-along:not(.np-more) :is(.np-source,#dkMedia,#dkHint,#dkNote){grid-column:1/-1}
   body>#recNow.np-along:not(.np-more) #dkMedia:has(iframe){position:absolute;left:-10000px;visibility:hidden;width:100%}
   body>#recNow.np-along:not(.np-more) #dkSources .np-ctx{font-size:14px}
+  /* Repeating: a second row says what repeats (tap to play on) with the slower step beside it.
+     .np-time> outweighs the hide rule above (its :is() counts .np-ctl button:not(#dkPlay)). */
+  body>#recNow.np-along.np-rep:not(.np-more) .np-time>#dkSec{display:inline-flex;grid-row:2;grid-column:1/3;min-height:44px}
+  body>#recNow.np-along.np-rep:not(.np-more) #dkSlow:not([hidden]){display:inline-flex;align-items:center;gap:4px;grid-row:2;grid-column:3/5;min-height:44px}
+  body>#recNow.np-along.np-rep:not(.np-more):has(#dkSlow[hidden]) .np-time>#dkSec{grid-column:1/-1}
 }
 #recNow.np-along #dkMedia{min-width:0}
 #recNow.np-along .dk-tr{gap:8px}
@@ -758,7 +796,18 @@ body>#recNow.np-along .np-time{justify-content:space-between}
 .np-along .dk-media>iframe:not(.pl-yt){width:100%;height:80px}
 .np-along .np-time{justify-content:space-between;align-items:center}
 .np-along .dk-time{font-variant-numeric:tabular-nums}
-.np-along .dk-sec{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent-text)}
+.np-along .dk-sec{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;min-height:40px;color:var(--accent-text);font-weight:600}
+.np-along .dk-sec .dk-secn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.np-along .dk-sec .ic{flex:none;width:16px;height:16px}
+.np-along .dk-sec[disabled]{opacity:1;cursor:default;background:none;border-color:transparent}
+.np-along .dk-sec[disabled] .ic{display:none}
+.np-along .dk-sec[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.np-along .dk-secr{font-variant-numeric:tabular-nums;font-weight:400}
+.np-along #dkSlow b{font-variant-numeric:tabular-nums}
+/* On the sheet: the repeating section says so by its name, where the next tap goes. */
+#pages .ak-b.ak-rep{outline:.18em solid var(--ak-chord,#2f9e44);outline-offset:.25em;border-radius:.2em}
+#pages .ak-b.ak-rep .ak-sh::after{content:"herhaalt";margin-left:.6em;padding:.05em .5em;border-radius:1em;background:var(--ak-chord,#2f9e44);color:#fff;font:600 .7em/1.4 Inter,system-ui,sans-serif;vertical-align:.15em;letter-spacing:.02em}
+@media print{#pages .ak-b.ak-rep{outline:0}#pages .ak-b.ak-rep .ak-sh::after{content:none}}
 .np-along .dk-grp,.np-along .dk-klik{display:inline-flex;align-items:center;gap:4px}
 .np-along #dkTempoActions{flex-wrap:wrap;max-width:100%}
 .np-along .dk-grp b{min-width:2em;text-align:center;font-variant-numeric:tabular-nums}
@@ -918,4 +967,5 @@ export function initNowPlaying() {
   onPeaks(() => { waveKey = ''; drawWave() });
   addEventListener('resize', () => { waveKey = ''; drawWave() });
   addEventListener('keydown', globalKey);
+  addEventListener('keydown', pedalKey, true);
 }

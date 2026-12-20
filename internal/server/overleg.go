@@ -133,8 +133,8 @@ func agendaOut(a store.Agenda) map[string]any {
 		b.Items = []agendaItem{}
 	}
 	return map[string]any{"event": a.Event, "rev": a.Rev, "current": b.Current, "started": b.Started, "items": b.Items,
-		"updated_by": a.UpdatedBy, "updated_at": a.UpdatedAt, "next": a.Next, "notes": a.Notes,
-		"carried": a.Carried, "prev": a.Prev}
+		"updated_by": a.UpdatedBy, "updated_at": a.UpdatedAt, "next": a.Next, "pending": a.Pending, "returned": a.Returned, "notes": a.Notes,
+		"carried": a.Carried, "prev": a.Prev, "bounced": a.Bounced}
 }
 
 func (s *server) getAgenda(w http.ResponseWriter, r *http.Request) {
