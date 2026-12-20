@@ -62,7 +62,7 @@ async function tone(p,cents,message) {
   const want=440*2**(cents/1200);
   await sleep(500);
   const ok=await p.until(`return Math.abs(1200*Math.log2(__hz()/${want}))<10`,3000);
-  check(ok,message,{measured:await p.ev('return __hz()'),want});
+  check(ok,message,{measured:await p.ev('return __hz()'),want,player:ok ? null : await p.ev(`const a=document.querySelector('#plAudio')??document.querySelector('#recAudio');return [a?.currentTime,a?.paused,a?.readyState,window.__speaker?.context.state,document.querySelector('#recNow [data-pitch]')?.textContent]`)});
 }
 try {
   const A=await page(base), B=await page(base);
@@ -158,8 +158,9 @@ try {
     await A.click(opener);
     await A.until("return !!document.querySelector('#dkSrc [data-src=ref]')");
     await A.ev("if (!document.querySelector('#plAudio')?.src) document.querySelector('#dkSrc [data-src=ref]')?.click()");
-    await A.until("return !!document.querySelector('#plAudio')?.src");
+    check(await A.until("const el=document.querySelector('#plAudio');return el?.readyState>=2 && el.duration>0"),opener+' reference decoded');
     await A.ev("if (document.querySelector('#plAudio')?.paused) document.getElementById('dkPlay').click()");
+    check(await A.until("const el=document.querySelector('#plAudio');return el && !el.paused && el.currentTime>0.15"),opener+' clock advances before measuring the speaker');
   };
   await A.go('/liedjes/'+song.id);
   check(await A.until("return document.querySelector('#pages .ak-c')?.textContent==='B'"),'personal sheet A to B');
