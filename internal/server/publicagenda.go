@@ -587,6 +587,8 @@ footer a{font-weight:600}
 <p class="small">Voeg deze link toe als agenda-abonnement{{if .Region}} (alleen {{.Region}}){{end}}. Nieuwe, verschoven en afgelaste evenementen komen dan vanzelf binnen. Google Agenda: <i>Andere agenda's → Via URL</i>. Apple Agenda: <i>Archief → Nieuw agenda-abonnement</i>.</p>
 <code class="feed" id="feedUrl">{{.ICSHost}}<wbr>/uitagenda.ics{{.Query}}</code>
 <div class="acts"><a class="btn" href="{{.Webcal}}" id="webcal">Abonneren</a><a class="btn ghost" href="/uitagenda.ics{{.Query}}" id="icsFeed">iCal-feed</a><a class="btn ghost" href="/uitagenda.rss{{.Query}}" id="rssFeed">RSS-feed</a></div></section>
+<section class="sub"><h2>Meedoen op Akkoord</h2>
+<div class="acts"><a class="btn" href="/aanvragen?muzikant=1">Ik ben muzikant · Erbij vragen</a><a class="btn ghost" href="/aanvragen">Ik heb een band · Band aanvragen</a></div></section>
 </main>
 <footer class="wrap"><img src="/brand/akkoord-logo.svg" alt=""><span>Een uitagenda op Akkoord. Het adres zie je pas als je bent aangemeld. <a href="/privacy">Privacy</a></span></footer>
 </body></html>

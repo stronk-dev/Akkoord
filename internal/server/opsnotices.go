@@ -42,8 +42,11 @@ func (s *server) opsConditions(ctx context.Context) ([]store.OpsCondition, error
 		return nil, err
 	}
 	var out []store.OpsCondition
-	if counts.Requests > 0 {
-		out = append(out, store.OpsCondition{Key: "requests", What: "requests", Count: counts.Requests})
+	if counts.Musicians > 0 {
+		out = append(out, store.OpsCondition{Key: "musicians", What: "musicians", Count: counts.Musicians})
+	}
+	if counts.Requests > counts.Musicians {
+		out = append(out, store.OpsCondition{Key: "requests", What: "requests", Count: counts.Requests - counts.Musicians})
 	}
 	if counts.Reports > 0 {
 		out = append(out, store.OpsCondition{Key: "reports", What: "reports", Count: counts.Reports})
@@ -125,6 +128,8 @@ var opsDisk = map[string]string{"db": "de database", "recordings": "de opnames",
 // same) and gives the place in Beheer that answers it.
 func opsAlert(what, label string, n int) (body, path string) {
 	switch what {
+	case "musicians":
+		return plural(max(n, 1), "aanvraag van een muzikant wacht", "aanvragen van muzikanten wachten") + " op je besluit", "/beheer?tab=mensen&view=aanvragen&category=open&focus=admReqs"
 	case "requests":
 		return plural(max(n, 1), "bandaanvraag wacht", "bandaanvragen wachten") + " op je besluit", "/beheer?tab=mensen&view=aanvragen&category=open&focus=admReqs"
 	case "reports":

@@ -279,15 +279,16 @@ func (s *Store) AdminModeration(ctx context.Context, q AdminQuery) (AdminPage[Mo
 	})
 }
 
-type AdminCounts struct{ Requests, Reports, Held, Problems, Failed int }
+type AdminCounts struct{ Requests, Musicians, Reports, Held, Problems, Failed int }
 
 func (s *Store) AdminCounts(ctx context.Context) (AdminCounts, error) {
 	var c AdminCounts
 	err := s.DB.QueryRowContext(ctx, `SELECT
  (SELECT count(*) FROM band_requests WHERE state='open' AND expires_at>?1),
+ (SELECT count(*) FROM band_requests WHERE state='open' AND expires_at>?1 AND region<>''),
  (SELECT count(*) FROM reports WHERE state='open'),
  (SELECT count(*) FROM invites i WHERE i.held=1 AND `+inviteAlive+`),
  (SELECT count(*) FROM problem_reports WHERE done_at IS NULL),
- (SELECT count(*) FROM jobs j WHERE state='failed' AND `+jobPermitted("j")+`)`, s.clock()).Scan(&c.Requests, &c.Reports, &c.Held, &c.Problems, &c.Failed)
+ (SELECT count(*) FROM jobs j WHERE state='failed' AND `+jobPermitted("j")+`)`, s.clock()).Scan(&c.Requests, &c.Musicians, &c.Reports, &c.Held, &c.Problems, &c.Failed)
 	return c, err
 }

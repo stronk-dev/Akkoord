@@ -486,6 +486,7 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 	if s.st.IsAdmin(ctx, me.Account) {
 		var a struct {
 			Requests  int `json:"open_requests"`
+			Musicians int `json:"open_musicians"`
 			Reports   int `json:"open_reports"`
 			Held      int `json:"held_invites"`
 			Problems  int `json:"open_problems"`
@@ -505,7 +506,8 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 					parts = append(parts, plural(n, one, many))
 				}
 			}
-			add(a.Requests, "bandaanvraag", "bandaanvragen")
+			add(a.Requests-a.Musicians, "bandaanvraag", "bandaanvragen")
+			add(a.Musicians, "aanvraag van een muzikant", "aanvragen van muzikanten")
 			add(a.Plans, "planaanvraag", "planaanvragen")
 			add(a.Held, "uitnodiging", "uitnodigingen")
 			add(a.Reports, "melding", "meldingen")
