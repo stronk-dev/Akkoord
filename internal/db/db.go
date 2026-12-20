@@ -113,6 +113,13 @@ func Migrate(ctx context.Context, conn *sql.DB) error {
 	return migrateTo(ctx, conn, 0)
 }
 
+// MigrateTo applies the migrations newer than PRAGMA user_version up to
+// version upto (0: the latest). For upgrade tests that replay one repair on
+// a database already past it.
+func MigrateTo(ctx context.Context, conn *sql.DB, upto int) error {
+	return migrateTo(ctx, conn, upto)
+}
+
 // migrateTo migrates up to version upto (0: the latest).
 func migrateTo(ctx context.Context, conn *sql.DB, upto int) error {
 	ms, err := migrations()
