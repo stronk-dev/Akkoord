@@ -31,7 +31,7 @@ const admTab = (k, label) => [tap(`#admTab-${k}`, { vp: 1440 }), pick('select[ar
 const sessions = [nav('opnames'), T('^Momenten', { sel: '[data-tab=momenten]' })];
 // A song's takes panel in Opnames (K27): Liedjes → the song's row; its take opens from its name.
 const songTakes = (t = '^Zomerregen') => [nav('opnames'), T(t, { in: '.view.active', sel: '.rs-row' })];
-const takePage = tap({ sel: '.sRecs .sr-o', in: '.view.active' });
+const takePage = tap({ sel: '.sRecs .sr-t[data-take] .sr-o', in: '.view.active' });
 const SEE = 'h1,h2,h3,h4,legend,label,summary,button,a,th,dt,b,strong,p,li,[role=tab],[role=switch],input,select,textarea';
 const see = (t, o = {}) => ({ t, sel: SEE, ...o });
 const BUDGET = { daily: 2, weekly: 3, monthly: 4, rare: 6, once: 3 };
