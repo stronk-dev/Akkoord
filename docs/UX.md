@@ -352,7 +352,7 @@ map replaces).
 | Scene | 4.4, 4.5; 5.2, 5.3 |
 | Agenda (aanhang) | 4.3 |
 | Bemiddeling (mediator) | 6.2 |
-| Band → Overzicht | 2.7 (Kroniek); readiness for the gig (designed) |
+| Band → Overzicht | 2.7 (Kroniek); 2.5 readiness for the gig (*Klaar voor …?*, the one home, U99b) |
 | Band → Leden | 2.2, 2.3, 2.9 |
 | Band → Bandpagina | 4.1, 4.2; 6.2 (Boekbaar) |
 | Band → Pot | 2.6; 6.4 |
@@ -418,9 +418,6 @@ noted.
   planner, open the set, hear the last rehearsal). U76 C1, U70.
 - **The founder's first steps** (2.2, 1.1, 2.4): invite the band, add the
   first songs, plan the first rehearsal. Nothing leads there from Vandaag.
-- **Is the band ready for the gig** (2.5): Band → Overzicht → *Klaar voor
-  …?* is designed (U74); today only Liedjes filters and each member's
-  ring in Oefenen (`leider-ready`).
 - **Set a song's status from its row or menu** (1, rule 1): only the song
   header has it (D17); the row menu lists 14 actions flat (D18).
 - **My tasks at gigs** (2.5): Ik lost *Mijn taken bij optredens*; only a
@@ -2175,15 +2172,17 @@ Start at the song's actions or context menu. A fixed lineup needs no edits. Chan
 - **No scheduling.** A first version had SM-2 style ratings and a computed
   "Vandaag" queue; its defaults and weights were untuned guesses, so it was
   replaced (Dec 2026) by a plain list the member controls.
-- **Klaar voor** (U62): a ring per upcoming gig with a setlist (up to three,
-  nearest first; the first one large, with *Start sessie* beside it): "2 van 7
-  klaar voor vr 25 dec", place, setlist and days to go. It counts only the
+- **Jouw voorbereiding** (U62, relabelled U99b): a ring per upcoming gig with a setlist (up to three,
+  nearest first; the first one large, with *Start sessie* beside it): "Jij: 2 van 7
+  afgevinkt voor vr 25 dec", place, setlist and days to go. It never says
+  *klaar*: that word is the song status, and the band's readiness lives on
+  Band → Overzicht. It counts only the
   member's own ticks for that gig, never compared with anyone: a song is klaar
   when it is ticked on the Leerlijst, or when every werklijst item on it is
   done. When the member's Leerlijst is for that day, the ring counts the
   Leerlijst; otherwise every song on the setlist. A tap on the ring lists the
-  songs with their state in words (klaar, op je leerlijst, op je werklijst,
-  nog niet afgevinkt) and *Klaar* for a song not ticked yet (a done item on
+  songs with their state in words (afgevinkt, op je leerlijst, op je werklijst,
+  nog niet afgevinkt) and *Afvinken* for a song not ticked yet (a done item on
   the werklijst, reopened under *Klaar*).
 - **Oefensessie** starts from the filtered list, the next gig or both. *Verder* returns to the current exercise in this tab. Skipping and pausing leave the list untouched. A running timer is never restored.
 - **Werklijst** (`/oefenen`): synced collections, individual changes, songs or song sections (`''` = the whole song)
@@ -3623,7 +3622,7 @@ line or a link to the home, never a second copy.
 | lid, invaller | What should I practise? | **Oefenen** (*Leren voor {gig}* at the top with a tick box per song, then the werklijst; Leden keeps the band's overview: decided, C9) | Vandaag → *Leren voor {gig}* tile (ticks) and *Oefenen* tile (names); the bell when a lid puts songs on the list |
 | lid, invaller | What changed since I was last here? | **Vandaag** → *Wat heb ik gemist?* | — |
 | lid, invaller | We just played: what is left to wrap up? | **Vandaag** → *Afronden* | the session page |
-| lid, invaller | Is the band ready for the gig? | **Band** → Overzicht → *Klaar voor …?* | — |
+| lid, invaller | Is the band ready for the gig? | **Band** → Overzicht → *Klaar voor …?* (the first tile, on a phone above the section rows; U99b) | Vandaag → *Straks*: one line "Klaar voor vrijdag? 12 van 14 ›" for a gig with a set this week, which opens the tile. Oefenen's ring answers another question ("Jij: 2 van 7 afgevinkt") |
 | band leader (lid) | Who still has to answer for that day? | **Planner** (the day part) | Band's gig tile: "4 ja · 1 open" |
 | band leader | Who wants in, and who waits for a second lid? | **Band → Leden** → *Wacht op jullie* | Vandaag → Te doen (one row each); Band's *Leden* tile ("2 wachten") |
 | band leader | How do I invite someone or revoke a link? | **Band → Leden** → *Uitnodigen* (first row); links under *Links en zoeken* | — |
@@ -3753,8 +3752,8 @@ opened once.
 - *Te doen → De Wolven* has two rows: "Taak bij het optreden: geluid", and
   "Spullen: monitor terugbrengen".
 - *Oefenen* names "Avondrood · refrein" and "Am → F".
-- To see whether the band is ready, he taps the band name on the *Straks*
-  tile. That opens Band → Overzicht, where *Klaar voor vr 20 dec?* shows
+- To see whether the band is ready, he taps "Klaar voor vrijdag? 12 van 14 ›"
+  on the *Straks* tile (U99b). That opens Band → Overzicht, where *Klaar voor vr 20 dec?* shows
   the readiness bar (12 Klaar, 2 Oefenen, 0 Uitzoeken), "4 ja · 1 open"
   and the two titles still on Oefenen.
 
@@ -4212,16 +4211,19 @@ and Opslag stay. Inside a group of Instellingen only the group's own back shows.
 ┌ Band ─────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ [logo 88] De Wolven                                                             [mascot, nod]             │
 │           Folk en americana uit Utrecht · 4 leden · 1 invaller · 12 aanhang                               │
-│           Klaar voor vrijdag: 12 van 14 liedjes op Klaar. Nog één antwoord open.                          │
 │ [ Overzicht ]  Leden ²  Bandpagina   Pot   Podiumplan   Spullen   Instellingen                            │
 │                                                                                                           │
-│ ┌ Klaar voor vr 20 dec? ──────────────────────┐ ┌ Leden ────────────────┐ ┌ Dit jaar ──────────────┐      │
-│ │ Optreden · 21:30 · Café De Ruif · "Winter"  │ │ (BV)(SK)(JM)(TR)(VO)  │ │ 23 optredens           │      │
-│ │ ███████████████████████░░░  12 · 2 · 0      │ │ ● 2 online            │ │ 61 liedjes             │      │
-│ │ Klaar · Oefenen · Uitzoeken                 │ │ 4 leden · 1 invaller  │ │ meest: Hotel Zuid      │      │
-│ │ Nog op Oefenen: Avondrood, Zwerver          │ │ 2 wachten op jullie   │ │                      › │      │
-│ │ 4 ja · 1 open · Taken: geluid open          │ │                     › │ └────────────────────────┘      │
-│ └───────────────────────────────────────────› ┘ └───────────────────────┘                                 │
+│ ┌ Klaar voor vr 20 dec? ────────────────────────────────────────────────────────────────────────────────┐ │
+│ │ 12 van 14 klaar · Optreden · 21:30 · Café De Ruif · "Winter"                                          │ │
+│ │ ███████████████████████████████████████████░░░░░  12 klaar · 2 oefenen · 0 uitzoeken                  │ │
+│ │ Nog niet op Klaar: Avondrood, Zwerver · Beschikbaar: 4 kunnen · 1 open · Taken open: geluid           │ │
+│ └─────────────────────────────────────────────────────────────────────── Naar de dag in de Planner › ┘ │
+│ ┌ Leden ────────────────┐ ┌ Dit jaar ──────────────┐                                                      │
+│ │ (BV)(SK)(JM)(TR)(VO)  │ │ 23 optredens           │                                                      │
+│ │ ● 2 online            │ │ 61 liedjes             │                                                      │
+│ │ 4 leden · 1 invaller  │ │ meest: Hotel Zuid      │                                                      │
+│ │ 2 wachten op jullie › │ │                      › │                                                      │
+│ └───────────────────────┘ └────────────────────────┘                                                      │
 │ ┌ Uitgaven (lid) ───────┐ ┌ Plan en opslag (lid) ──┐                                                      │
 │ │ 3 · 1 openbaar        │ │ Basis                  │                                                      │
 │ │ 41 volgers            │ │ ███░░░ 3,2 van 20 GB   │                                                      │
@@ -4235,19 +4237,21 @@ and Opslag stay. Inside a group of Instellingen only the group's own back shows.
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Kop.** The logo, the name, the facts line, and the summary about the
-  band (readiness, a resting band, a plan in grace). A soft wash of the
+- **Kop.** The logo, the name and the facts line. Since U99b it carries no
+  readiness line: the *Klaar voor …?* tile below is the one place for it. A soft wash of the
   band's colour (`avatarColor(-id)` at 8 %) sits behind it. The other tabs
   get a 56 px bar with the logo at 32 px and the name.
 - **Tiles** (built U45: `GET /api/band/overzicht`, `bandoverzicht.ts`), filtered on the server by tier:
-  - *Klaar voor {dag}?* (wide, accent; lid and invaller). It shows the
+  - *Klaar voor {dag}?* (full width, accent, first under the tabs; lid and invaller; U99b: the one home of readiness). It shows the
     next gig, the set's readiness from its song statuses, the titles not
     yet Klaar, availability counts and open crew roles. It opens the
     Planner day. With no gig planned it shows the next rehearsal; with
     neither, "Nog niets gepland · Planner ›". Only optie and bevestigd
     count as planned. The readiness is computed once (`store.Readiness`)
-    and also rides on the start page's *Straks* tile while the first
-    commitment is that band's gig within a week. There is no personal
+    and rides on the start page's *Straks* tile while the first
+    commitment is that band's gig within a week, there only as one link
+    line "Klaar voor vrijdag? 12 van 14 ›" to this tile (`/band#bReady`)
+    when the gig has songs in its set. There is no personal
     practice state (decided).
   - *Leden* (lid, invaller): faces with presence, the count per tier and,
     for lids, "n wachten op jullie". It opens Leden.
@@ -4266,7 +4270,8 @@ and Opslag stay. Inside a group of Instellingen only the group's own back shows.
 ### Band → Overzicht at 390
 
 Since U92 (U78 M8) Overzicht stays the landing, and on a phone the tab strip
-gives way to a section list under the readiness line: one row per tab the
+gives way to a section list under the *Klaar voor …?* tile (U99b: the tile
+first, above the fold): one row per tab the
 viewer has, with a live line (band totals and what the tab itself shows the
 viewer: an invaller's Pot line is her own balance). A row opens the section
 with *‹ Band* and its name, the band header folded; deep links such as
@@ -4277,8 +4282,11 @@ tabs stay as before.
 ```text
 ┌──────────────────────────────┐
 │ ‹ Meer  [logo] De Wolven  [m]│
-│ Klaar voor vrijdag: 12 van   │
-│ 14 op Klaar.                 │
+│ ┌──────────────────────────┐ │
+│ │ Klaar voor vr 20 dec?    │ │
+│ │ 12 van 14 klaar          │ │
+│ │ ████████████░░  12·2·0   │ │
+│ └──────────────────────── › │
 │ ┌──────────────────────────┐ │
 │ │ Leden                  › │ │
 │ │ 5 leden · 2 invallers ·… │ │
@@ -4293,10 +4301,6 @@ tabs stay as before.
 │ │ Bandinstellingen       › │ │
 │ │ Basis · 3,2 GB van 20 GB │ │
 │ └──────────────────────────┘ │
-│ ┌──────────────────────────┐ │
-│ │ Klaar voor vr 20 dec?    │ │
-│ │ ████████████░░  12·2·0   │ │
-│ └──────────────────────── › │
 │ ┌───────────┐┌────────────┐ │
 │ │ Leden     ││ Dit jaar   │ │
 │ │ ● 2 online││ 23 optred. │ │
@@ -4556,7 +4560,6 @@ job: Vandaag is about now, Ik about you, Band about the band.
 | Vandaag, offline | "Offline. Te doen en Gemist komen terug zodra je verbinding hebt. Je liedjes staan klaar ›" |
 | Role line, admin | "Beheer · 2 bandaanvragen · 1 melding ›" |
 | Role line, bemiddelaar | "Bemiddeling · 3 aanvragen · 2 antwoorden binnen ›" |
-| Band, gig near | "Klaar voor vrijdag: 12 van 14 liedjes op Klaar. Nog één antwoord open." |
 | Band, nothing planned | "Nog niets gepland. De laatste repetitie was op 14 dec." |
 | Band, resting | "De band rust sinds 1 dec. Alles is te lezen; wekken kan onder Instellingen." |
 | Te doen, security | "Bewaar je herstelcode" · "Zonder herstelcode kom je er op een nieuw apparaat niet meer in." |

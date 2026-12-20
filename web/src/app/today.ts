@@ -16,7 +16,7 @@ import { onLive } from './live.ts';
 import { nextEvents, plannerPath, type PEvent } from './offlineplan.ts';
 import { kop, dateBlock, tile, tiles, row, list, style, bindList, type Tile, type Kind } from './tiles.ts';
 import { layout, order, quickRepeats, ribbonSide, type TileIn, type Fill, type Urgency, type Place } from './tiling.ts';
-import { readyShort, type Readiness } from './bandoverzicht.ts';
+import { readyLink, type Readiness } from './bandoverzicht.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -228,8 +228,9 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       const next = (d.next ?? []) as Commitment[];
       if (!next.length) return T({ id: 'tStraks', title: 'Straks', value: 'Nog niets gepland', lines: [], more: { href: '/planner', label: 'Beschikbaarheid invullen' } });
       const rib = !!s.ribbon, t = straks(next, rib), second = next[1], ready = d.ready as Readiness | undefined;
-      // The band's readiness for this gig (U45), the same figures as Band → Overzicht.
-      if (ready) t.lines = [...(t.lines ?? []), readyShort(ready)];
+      // The band's readiness for this gig: one line that points to its home, the tile on Band → Overzicht (U99b).
+      const rl = readyLink(ready);
+      if (rl) t.extra = (t.extra ?? '') + `<a class="tready" id="tReady" href="/b/${esc(next[0].slug)}/band#bReady" data-band-link>${esc(rl)} ${icon('right')}</a>`;
       return T({ ...t, accent: false, back: second ? { q: 'Daarna', v: `${dayText(second.day)} · ${dayLabel(second)}` } : undefined });
     }
     case 'gigs': {

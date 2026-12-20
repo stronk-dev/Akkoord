@@ -49,8 +49,8 @@ import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 import { closePane } from './bandclose.ts';
-import { overviewTiles, summaryLine, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
-import { tiles, style as tileStyle } from './tiles.ts';
+import { overviewTiles, readyTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
+import { tile, tiles, style as tileStyle } from './tiles.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean }
 /** The quiet mark by the name of someone in memoriam (DESIGN §10.2d). */
@@ -66,7 +66,7 @@ const SET_AT: Record<string, [SetGroup, string?]> = {
 };
 /** The sections of a tab: an anchor opens the tab it lives on (old URLs and moved sections land there). */
 const SECTION_TAB: Record<string, BandTab> = {
-  kroniek: 'overzicht',
+  kroniek: 'overzicht', bReady: 'overzicht',
   wacht: 'leden', ledenlijst: 'leden', uitnodigen: 'leden', links: 'leden', afspraken: 'leden', leerlijst: 'leden',
   kanaal: 'bandpagina', overdeband: 'bandpagina', bPageBox: 'bandpagina', uitgaven: 'bandpagina', gevonden: 'bandpagina', bGids: 'bandpagina', bandgids: 'bandpagina', boekbaar: 'bandpagina',
   ...Object.fromEntries(Object.keys(SET_AT).map(k => [k, 'instellingen' as BandTab])),
@@ -346,7 +346,6 @@ function header(me: NonNullable<typeof app.me>) {
       ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">Nog geen beschrijving. ${tab === 'bandpagina' ? '' : '<a href="/band/bandpagina#overdeband">Schrijf er een</a>'}</p>`}
       <div class="bslot" data-slot="directory" id="bFacts" hidden></div><!-- region · genres · links (bandpage.ts) -->
       <span class="small">${members.length} ${members.length === 1 ? 'lid' : 'leden'}</span>
-      ${tab === 'overzicht' && ov?.ready ? `<p class="bsum" id="bSum" role="status">${esc(summaryLine(ov.ready))}</p>` : ''}
     </div></header>
     <nav class="tabs" id="bTabs" aria-label="Band">
       <a href="/band" data-tab="overzicht">${icon('mic')} Overzicht</a>
@@ -358,6 +357,7 @@ function header(me: NonNullable<typeof app.me>) {
       <a href="/band/instellingen" data-tab="instellingen" aria-label="Bandinstellingen">${icon('sliders')} Instellingen</a>
     </nav>
     ${secBackHtml('bBack', '/band', 'Band', TAB_TITLE[tab], land)}
+    ${land && full() && ov ? (tileStyle(), `<div class="tgrid" id="bReadyTop">${tile(readyTile(ov.ready))}</div>`) : ''}
     ${secListHtml('bSecs', 'Onderdelen van de band', bandRows(), !land)}`;
 }
 
@@ -372,7 +372,8 @@ function kanaalPane(me: NonNullable<typeof app.me>) {
       <a class="btn sm" id="bChannel" href="${channelPath(me)}#knChannel">Kanaal bekijken</a></div>`;
 }
 
-/** Overzicht: the band's tiles (bandoverzicht.ts); the Kroniek follows in its own section. */
+/** Overzicht: the band's tiles (bandoverzicht.ts); the Kroniek follows in its own section.
+ *  *Klaar voor …?* is drawn by header(), above the phone's section rows (U99b). */
 function overviewPane(me: NonNullable<typeof app.me>) {
   tileStyle();
   const on = online(), n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
@@ -607,7 +608,7 @@ function bandCss() {
   styled = true;
   document.head.append(Object.assign(document.createElement('style'), { textContent: `
 #bBand .lnjump{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
-#bBand .bsum{margin:2px 0 0;font-size:15px;font-weight:600}
+#bReadyTop{margin:4px 0 10px}#bReadyTop .tile.wide{grid-column:1/-1}
 #bProf .tgrid{margin:4px 0 6px}
 #bProf .bfaces{grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;margin-top:4px}
 #bProf .bfaces .mcard{padding:8px 4px 6px;border-radius:10px;gap:2px;font-size:13.5px}
