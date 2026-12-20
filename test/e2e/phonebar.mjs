@@ -1,9 +1,9 @@
 // Browser test of the phone bar and the chat landing (U50, U85, UX §3):
 //   - Bram (lid) sees "3 nieuwe berichten in Algemeen" in Te doen; the row
 //     opens Algemeen at the first unread message, and reading clears it;
-//   - at 390 the Overleg tab lands in the channel with unread messages, the
-//     back button shows the channel list (/overleg/kanalen), and with nothing
-//     unread the tab lands in the channel used last;
+//   - at 390 the Overleg tab always lands on the Inbox (U99c), the unread
+//     conversation on top, the back button shows the channel list
+//     (/overleg/kanalen), and with nothing unread the tab lands there too;
 //   - the bottom bar by the loop (U85): lid and invaller Vandaag, Liedjes,
 //     Oefenen, Agenda, Overleg + Meer (Terugluisteren: Opnames, Sessies;
 //     Scene; Band); aanhang Vandaag, Agenda, Opnames, Overleg, Scene and no
@@ -115,12 +115,12 @@ try {
   await B.click('#prGrips');
   check(await B.until(`return location.pathname.endsWith('/grepen')&&document.getElementById('vGrepen').classList.contains('active')`), 'lid 390: Oefenen → Grepen', await B.ev(path));
 
-  // ---- Overleg at 390: unread first, the list one tap back, else the last used ----
+  // ---- Overleg at 390: always the Inbox, unread on top, the list one tap back ----
   check((await call(A, 'POST', `/api/convs/${kroeg}/messages`, { text: 'Wie gaat er mee na afloop?' })).status === 201, 'setup: Anna writes in Kroeg');
   await B.go('/liedjes');
   await B.until(`return document.getElementById('vSongs').classList.contains('active')`);
   await B.click('nav.rail a[data-nav=overleg]');
-  check(await B.until(`return location.pathname.endsWith('/overleg/${kroeg}')&&!!document.querySelector('#tConv')`), 'lid 390: the Overleg tab lands in Kroeg (unread)', await B.ev(path));
+  check(await B.until(`const r=document.querySelector('#talkIndex .jcard > a.tkix');return location.pathname.endsWith('/overleg/inbox')&&!!r&&r.classList.contains('unread')&&r.getAttribute('href').endsWith('/overleg/${kroeg}')`), 'lid 390: the Overleg tab lands on the Inbox, Kroeg (unread) on top', await B.ev(path));
   await B.click('#vTalk .tkmain .tkback');
   check(await B.until(`const s=document.querySelector('#vTalk .tkside');return location.pathname.endsWith('/overleg/kanalen')&&s&&s.offsetWidth>0&&s.querySelectorAll('.tch').length>=2`), 'lid 390: back shows the channel list', await B.ev(path));
   await shot(B, 'overleg-list-390');
@@ -130,7 +130,7 @@ try {
   await B.go('/liedjes');
   await B.until(`return document.getElementById('vSongs').classList.contains('active')`);
   await B.click('nav.rail a[data-nav=overleg]');
-  check(await B.until(`return location.pathname.endsWith('/overleg/${alg}')`), 'lid 390: nothing unread, the tab lands in the channel used last (Algemeen)', await B.ev(path));
+  check(await B.until(`return location.pathname.endsWith('/overleg/inbox')&&!!document.querySelector('#talkIndex a.tkix')`), 'lid 390: nothing unread, the tab lands on the Inbox again', await B.ev(path));
   await shot(B, 'overleg-landing-390');
 
   // ---- invaller: Oefenen with the leerlijst count; unread chat lights Meer ----

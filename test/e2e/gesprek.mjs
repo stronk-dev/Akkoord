@@ -86,7 +86,7 @@ try {
   check(await A.until(`return document.querySelector('[data-nav="overleg"]')?.classList.contains('tkunread')`, 10000), 'unread: a dot on Overleg in the rail');
   if (SHOTS) { // the side list: at 390 it is Overleg's start page
     await A.size(1440, 900); await sleep(350); await A.shot(`${SHOTS}/gesprek-sidelist-1440.png`);
-    await A.size(390, 844); await A.go('/overleg'); await A.until(`return !!document.querySelector('#vTalk .tkside [data-direct]')`); await sleep(350);
+    await A.size(390, 844); await A.go('/overleg/kanalen'); await A.until(`return !!document.querySelector('#vTalk .tkside [data-direct]')`); await sleep(350);
     await A.shot(`${SHOTS}/gesprek-sidelist-390.png`);
     await A.size(1280, 900); await A.go('/overleg/onderwerpen'); await A.until(`return !!document.querySelector('#vTalk .tkside [data-direct="${conv}"]')`);
   }

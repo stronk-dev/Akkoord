@@ -404,6 +404,11 @@ noted.
   `inv-leave`) and, for aanhang, the band chip (`aan-unfollow`).
 - 2.4 and 6.4 *When do we rehearse in the room*: the Planner and the
   shared room's slot calendar in Band → Pot.
+- 3.3 *Who wrote to me*: one home, **Overleg → Inbox**. Since U99c Overleg
+  always lands there, at every width, for any number of unread messages and
+  for aanhang with one channel too; unread conversations are on top, then the
+  rest by time. The bell, a notice and a Te doen row open the conversation
+  itself; Vandaag's Kanaal tile ends in *Alle gesprekken* (the inbox).
 - One word, two things: *Kanaal* is the band chat (Vandaag tile, 3.1) and
   the band's public posts (Band → Bandpagina, 4.2) (D14).
 
@@ -708,9 +713,8 @@ and also browsable on its own.
   rather than cycling an answer. From 701 px nothing changes.
   **Badges count only what needs you**, never changes since your last
   visit: Planner (rail) and Agenda (phone) count the day parts in the coming
-  30 days that still need your answer (`GET /api/planner/open`). Overleg opens in the channel
-  with unread messages, else the one used last; on a phone with two or more
-  unread conversations it opens the inbox instead (U93); its back button shows the
+  30 days that still need your answer (`GET /api/planner/open`). Overleg always opens on the
+  Inbox (U99c), unread conversations on top; its back button on a phone shows the
   channel list (`/overleg/kanalen`). The desktop rail keeps every tab but
   Grepen.
   Overleg includes the band's own talk and spaces with other bands (§4n).
@@ -3648,7 +3652,7 @@ line or a link to the home, never a second copy.
 | member of two bands | What is on this week in both bands? | **Vandaag** (across bands) | Ik → Agenda |
 | member of two bands | Which band am I in now, and how do I switch? | **band chip** | Ik's *Mijn bands* tile |
 | member of two bands | Do I have the same roles in both? | **Ik → Instellingen → Jij in {band}** (per band, with a switch link) | — |
-| anyone | Who wrote to me? | **Overleg → Inbox** | bell; Vandaag shows only what needs an answer, and its Kanaal tile ends in *Alle gesprekken* (the inbox) |
+| anyone | Who wrote to me? | **Overleg → Inbox** (Overleg always lands there, unread on top; U99c) | bell; Vandaag shows only what needs an answer, and its Kanaal tile ends in *Alle gesprekken* (the inbox) |
 | anyone | How do I leave a band? | **Ik → Instellingen → Ingrijpend** | band menu (aanhang, wacht); my row in Leden |
 
 ### One job per page
@@ -5945,9 +5949,8 @@ and the sheet's options row (it returns while Bladopties is open).
 Liedjes: search and + (Liedje toevoegen) share one row, then the status
 chips with a Filter chip for *Lang niet gespeeld* and *Zonder bronnen*; the
 status word on a row is a chip that opens the song page's status sheet
-without opening the song. Overleg keeps its landing (the latest unread
-conversation; where it should land is a separate design item); on a phone
-the inbox puts *Contactverzoeken* and *Nieuwe ruimte* under +. Scene → Agenda
+without opening the song. Overleg lands on the Inbox at every width
+(U99c, below); on a phone the inbox puts *Contactverzoeken* and *Nieuwe ruimte* under +. Scene → Agenda
 on a phone: Filter (Lijst/Kaart, Regio), ⓘ (the intro) and ⋯ (Mijn
 agenda, Openbare uitagenda) in the header, so the tabs and one row of kinds
 come before the list. Grepen, a tool of Oefenen, has the object header
@@ -5959,6 +5962,26 @@ with back to Oefenen.
 | Aanvullen from the song (`lid-aanvullen`) | 4 taps (6 from `/`) | 3 taps (5 from `/`) | 3 (5 from `/`) |
 | A tool from the song (`lid-aanvullen-tool`) | 4 taps (6 from `/`) | 3 taps (5 from `/`) | 3 (5 from `/`) |
 | Set a status from Liedjes (`lid-songstatus-row`) | open the song, then the chip: 3 taps | the row's status: 2 taps | 2 taps |
+
+**Overleg lands on the Inbox (U99c, band leader's decision 19 Dec 2026).**
+Bram in the bus asks "who wrote to me?" and taps Overleg: he should see the
+same screen every time. Before, `landing()` picked the newest unread
+conversation, else the one used last on this device, else the only one,
+else on a desktop the first channel and on a phone the list, so the landing
+depended on the unread count, the width and the device. Now `/overleg`
+always replaces itself with `/overleg/inbox`, at both widths, for any count
+and for aanhang with one channel too; the remembered conversation
+(`akkoord.overleg.last.*`) is gone. The inbox puts unread conversations
+first (bold, with their count), newest first within each group, then the
+rest by time. At 1440 the channel list stays beside it; at 390 ‹ goes to the
+channel list (`/overleg/kanalen`). A notice, a Te doen row or a link still
+opens the conversation itself.
+
+| Journey | Before | After 390 | 1440 |
+|---|---|---|---|
+| Who wrote to me? (`lid-inbox`) | 1–2 taps, depending on the state | Overleg: 1 tap | 1 tap |
+| Read the band chat (`lid-chat`) | Overleg: 1 tap when Algemeen had the newest message, else 2 | Overleg → Algemeen: 2 taps | 2 taps |
+| Aanhang reads its channel (`aan-chat`) | Overleg: 1 tap (the only channel) | Overleg → Aanhang: 2 taps | 2 taps |
 
 **The setlist on a phone (U89, band leader's decision 19 Dec 2026).** Step 5
 (Spelen): on gig day the set is read and played, not edited. It opens in
