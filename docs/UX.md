@@ -1212,7 +1212,9 @@ link to the shared space.
   gave, with who has not answered as one row of faces), which
   required roles are missing (and which a "misschien" would cover), and
   events: *Repetitie* or *Optreden* with optional start time, place, note and
-  setlist. The required roles show as slots, on each event and on a part
+  setlist. The attendance list comes before the line-up. An event link
+  keeps the selected event first with that part's answers above its slots.
+  The required roles show as slots, on each event and on a part
   without one: per role the face, mark and word of the best answer among
   those who play it; a slot nobody can fill is dashed and, where asking is
   allowed, has its own *Invaller zoeken* with that role picked (U59). On the
@@ -3998,7 +4000,7 @@ opened once.
 - *A newcomer's Vandaag* (U79, built): for the first 14 days in a band the
   person did not start, *Begin hier* names the week-1 jobs as steps of the
   loop, each one tap to where it is done, each gone once done:
-  - *Repetitie wo 23 dec · nog jouw antwoord* "Kom je? · voorstel · 19:30",
+  - *Repetitie wo 23 dec* "Kom je? · voorstel · 19:30",
     the first rehearsal or gig that needs her answer; it opens the day sheet
     on *Kom je?*, where she sees what it is and who comes (U99a: no answer in
     place; Oefenen, together);
@@ -4010,8 +4012,9 @@ opened once.
   *Nieuw om te horen* steps aside when it would open only the same
   recording. Without roles, Gemist's empty line becomes *Zo staat de band
   ervoor*: songs and Klaar, the next gig's setlist, the last recording.
-- *Voor jou* keeps the account's rows below Begin hier: *Bewaar je
-  herstelcode*, *Inloggen zonder dit apparaat*. None is red.
+- A newcomer gets *Bewaar je herstelcode* in *Begin hier* alongside
+  the first week's tasks. *Inloggen zonder dit apparaat* stays in *Voor jou*.
+  For founders and established members both account tasks stay in *Voor jou*.
 - *A new band* (U79, built): the founder of a band in its first 30 days gets
   Begin hier with *Nodig je bandleden uit* (Leden, the invite row), *Zet je
   eerste liedjes erin* (Liedjes) and *Plan de eerste repetitie* (Agenda),
