@@ -1,6 +1,6 @@
 // Browser test of the prikbord (docs/DESIGN.md §10.9, UX §4v, docs/SOCIAL.md §8
 // §2.1–2.2) and the Scene rail item (UX §4n): Scene after Overleg in the rail,
-// tabs Agenda | Prikbord | Muzikanten | Bands, the old /overleg routes
+// tabs Voor jou | Pleinen | Prikbord | Agenda | Gids, the old /overleg routes
 // redirecting, the scene gone from Overleg's side list; a lid places a
 // Gezocht (vast bandlid, with expectations) from Band → Leden; a new band is
 // refused until it is 14 days old; Kees needs his Muzikantkaart for a
@@ -40,7 +40,7 @@ try {
   cli('trust', '-account', acct('Kees'), '-lift-probation');
   await call(A, 'PUT', '/api/band/page', { region: 'utrecht', genres: ['folk', 'americana'] });
 
-  // ---- Scene: a rail item with tabs Agenda | Prikbord | Muzikanten | Bands ----
+  // ---- Scene: a rail item with tabs Voor jou | Pleinen | Prikbord | Agenda | Gids ----
   await A.go('/liedjes');
   check(await A.until(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>a.offsetWidth).map(a=>a.dataset.nav);return r.indexOf('scene')===r.indexOf('overleg')+1&&r.join()`), 'rail: Scene sits right after Overleg', await A.ev(`return [...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>a.offsetWidth).map(a=>a.dataset.nav)`));
   check(await A.ev(`const a=document.querySelector('nav.rail a[data-nav=scene]'),o=document.querySelector('nav.rail a[data-nav=overleg]');return a.textContent.trim()==='Scene'&&!!a.querySelector('svg')&&a.querySelector('svg').innerHTML!==o.querySelector('svg').innerHTML`), 'rail: Scene has its own line icon');
@@ -60,7 +60,7 @@ try {
   // Old routes redirect to their new place.
   for (const [from, to] of [['/overleg/scene', '/scene'], ['/overleg/prikbord', '/scene/prikbord'], ['/overleg/prikbord/zoekopdrachten', '/scene/prikbord/zoekopdrachten'], ['/overleg/banden', '/scene/bands']]) {
     await A.go(from);
-    check(await A.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')===${JSON.stringify(to)}&&document.getElementById('vScene').classList.contains('active')&&document.querySelector('#scMain header h2')`), `redirect: ${from} → ${to}`, await path(A));
+    check(await A.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')===${JSON.stringify(to)}&&document.getElementById('vScene').classList.contains('active')&&document.querySelector('${to === '/scene' ? '#scForYou #scWeek' : '#scMain header h2'}')`), `redirect: ${from} → ${to}`, await path(A));
   }
 
   // ---- a new band may not post yet (14 days) ----
@@ -148,7 +148,10 @@ try {
 
   // ---- Anna sees the reaction (the Gezocht with reactions) ----
   check((await prikNotices(A)).some(n => n.what === 'reaction'), 'notice: the band hears of the reaction');
-  await A.go(`/scene/prikbord/${gid}`);
+  await A.go('/scene');
+  check(await A.until(`return document.querySelector('#scWait a[href="/scene/prikbord/${gid}"]')&&document.querySelector('#scCalls a[href="/scene/prikbord/${gid}"]')`), 'Voor jou: the pending reaction and the band’s call point to the same post');
+  await shots(A, 'voorjou');
+  await A.click(`#scWait a[href="/scene/prikbord/${gid}"]`);
   check(await A.until(`return document.querySelector('#pkReactions [data-reaction]')?.textContent.includes('Kees · Vlaam')&&document.getElementById('pkReactions').textContent.includes('1 van 8')`), 'post: the reaction with "Kees · Vlaam", 1 van 8 open');
   await shots(A, 'gezocht-reactions');
 
@@ -300,7 +303,7 @@ try {
   await K.go('/scene/prikbord');
   check(await K.until(`return !!document.getElementById('pkFilters')&&document.documentElement.scrollWidth<=390`), 'phone: the board fits 390 wide', await K.ev(`return document.documentElement.scrollWidth`));
   // Every Scene tab fits a phone: the tabs fit or scroll with a fade, nothing wider than the screen.
-  for (const [tab, ready] of [['agenda', 'scAgenda'], ['muzikanten', 'mkList'], ['bands', 'tDir']]) {
+  for (const [tab, ready] of [['voorjou', 'scForYou'], ['agenda', 'scAgenda'], ['muzikanten', 'mkList'], ['bands', 'tDir']]) {
     await K.click(tab === 'bands' ? '#scGuide a[data-tab=bands]' : `#scTabs a[data-tab=${tab === 'muzikanten' ? 'gids' : tab}]`);
     check(await K.until(`const t=document.getElementById('scTabs');return !!document.getElementById('${ready}')&&document.documentElement.scrollWidth<=390&&document.getElementById('vScene').scrollWidth<=document.getElementById('vScene').clientWidth+1&&(t.scrollWidth<=t.clientWidth+1||t.classList.contains('fade-r')||t.classList.contains('fade-l'))`), `phone: Scene → ${tab} fits 390 wide`);
   }
