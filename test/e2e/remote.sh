@@ -166,7 +166,7 @@ if [[ "$mode" == verify && -n "$only" ]]; then
   exit 2
 fi
 [[ "$mode" == verify || "$mode" == browser || "$mode" == gallery || "$mode" == load ]] || exit 2
-[[ "$pool" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*(:[1-9])?(,[a-zA-Z0-9_][a-zA-Z0-9_.@-]*(:[1-9])?)*$ && "$only" =~ ^[a-zA-Z0-9_,:-]*$ && "$shots" =~ ^[01]$ ]] ||
+[[ "$pool" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*(:[1-9])?(,[a-zA-Z0-9_][a-zA-Z0-9_.@-]*(:[1-9])?)*$ && "$only" =~ ^(([a-zA-Z0-9_]+|reach:[a-zA-Z0-9_-]+)(,([a-zA-Z0-9_]+|reach:[a-zA-Z0-9_-]+))*)?$ && "$shots" =~ ^[01]$ ]] ||
   { echo 'Invalid REMOTE, ONLY or REMOTE_SHOTS' >&2; exit 2; }
 if [[ "$mode" == gallery ]]; then
   [[ -z "$only" ]] || { echo "Use SHOT_VIEWS instead of ONLY for screenshots" >&2; exit 2; }

@@ -327,6 +327,12 @@ async function park(...names) {
     parked.add(n);
   }
 }
+// Reopen a parked fixture only for the API calls that need its cookies.
+async function resume(name) {
+  if (!parked.delete(name)) return;
+  const p = people[name] = await people[name].newTab();
+  await open(p, '/healthz');
+}
 async function person(name, link, opts = {}) {
   const p = await newPage(BASE);
   await visible(p);
@@ -341,12 +347,16 @@ async function fixture() {
   const demo = await seedDemo(S, BASE, NEW_DEMO, BIN, DB, { keep: true });
   for (const [n, p] of Object.entries(demo.pages)) { people[n] = p; await visible(p) }
   people.Sanne = S;
+  await park('Noor', 'Finn', 'Jules');
   const ws = 1;
   // People who join the demo band through a direct link (lid), then get their tier.
-  for (const n of ['Vera', 'Joris', 'Kees', 'Femke']) await person(n, direct(ws));
+  for (const n of ['Vera', 'Joris', 'Kees', 'Femke']) {
+    await person(n, direct(ws));
+    await park(n);
+  }
   const A = await person('Anna', NEW_KOPER); // founder lid of Koperkapel (2)
   await A.join(direct(ws), 'Anna');           // and joins the demo band
-  await park('Anna', 'Kees');
+  await park('Anna');
   const M = await person('Marit', NEW_MED);   // Bemiddelband (3)
   sql(`UPDATE accounts SET probation_off=unixepoch()`); // every account created so far is an established fixture member
   sql(`UPDATE workspaces SET created_at=created_at-30*86400`);
@@ -357,9 +367,15 @@ async function fixture() {
   await must(S, 'PUT', `/api/members/${id('Joris')}/tier`, { tier: 'aanhang' });
   // Vera's leerlijst: two songs of the gig's set.
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Vera'), song: demo.ids[k] });
+  await resume('Vera');
   await call(people.Vera, 'PUT', '/api/planner/roles', { roles: ['drums'] });
+  await park('Vera');
+  await resume('Jules');
+  await resume('Noor');
   // The leden's instruments: the automatic line-up (K47 step 2) names a part per lid.
   for (const [n, r] of [['Sanne', 'gitaar'], ['Jules', 'drums'], ['Noor', 'zang']]) if (people[n]) await call(people[n], 'PUT', '/api/planner/roles', { roles: [r] });
+  await park('Jules', 'Noor');
+  await resume('Femke');
   // Femke: a Muzikantkaart, then she leaves; the demo band was her only band.
   await call(people.Femke, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Femke', instruments: ['gitaar'], region: 'utrecht', genres: ['folk'] });
   // On the invallerlijst too (before she leaves: her page reloads when the departure is done).
@@ -387,6 +403,7 @@ async function fixture() {
   const vlinder = await must(S, 'POST', '/api/threads', { kind: 'add', title: 'Vlinder', artist: 'De Rups', link: 'https://example.com/vlinder', text: 'Hoorde ik op de radio' });
   // Vera proposes a rehearsal of her own (an invaller may manage what she planned).
   const veraDay = day(7);
+  await resume('Vera');
   const veraEv = await must(people.Vera, 'POST', '/api/planner/events', { day: veraDay, part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Oefenhok' });
   // The band shares a rehearsal room (K17: an invaller books a slot in it).
   await must(S, 'POST', '/api/rooms', { name: 'De Kelder', rent: 25000 });
@@ -411,12 +428,16 @@ async function fixture() {
   check((await call(olaf, 'GET', '/api/me')).j?.tier === 'geen', 'fixture: Olaf is in no band');
   admin('grant', '-account', olafAcct);
   await park('Olaf');
+  await resume('Noor');
+  await resume('Finn');
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht' });
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
   await must(people.Finn, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Wie heeft er zaterdag een PA te leen?' }); // something said in the plein (lid-plein)
   // What waits for Noor (the operator's moments): a founder's band request and a member's report.
   // The report wakes the server's check, which puts both in Noor's bell (opsnotices.go).
   sql(`INSERT INTO band_requests(status_hash, name, band_name, note, created_at, expires_at) VALUES (randomblob(16), 'Lotte', 'De Nieuwe', 'Ik speel bas en wil een band beginnen.', unixepoch(), unixepoch()+14*86400)`);
+  await park('Finn');
+  await resume('Jules');
   await must(people.Jules, 'POST', '/api/reports', { kind: 'member', id: +id('Kees'), category: 'spam', note: 'Reclame in Algemeen' });
   // Marit mediates (the admin's switch in Beheer → Mensen).
   sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id=${acct('Marit')}`);
@@ -507,12 +528,14 @@ async function fixture() {
     if (bo) { sql(`UPDATE join_requests SET expires_at = unixepoch() + 7200`); await B.ev(`const p=JSON.parse(localStorage.getItem('akkoord.pending'));p.expires=Math.floor(Date.now()/1000)+7200;localStorage.setItem('akkoord.pending',JSON.stringify(p))`) }
     check(bo, 'fixture: Bo asked to join and waits', { req: !!req, path: await B.ev('return location.pathname') });
   } catch (e) { console.log('note: no waiting member', e.message) }
+  await park('Bo', 'Mila');
   people.Bezoeker = await person('Bezoeker');
   // A musician invite from Jules (Ik → Uitnodigen, SC08): the signed-out newcomer's link.
   let musician = '';
   try { musician = (await must(people.Jules, 'POST', '/api/me/uitnodigingen', { note: 'voor Femke, gitaar' })).path } catch (e) { console.log('note: no musician invite', e.message) }
   people.Leerling = await person('Leerling');
-  // Ten seconds of quiet so notices and live pushes settle.
+  await park('Bezoeker', 'Leerling', 'Jules');
+  // Let live pushes settle.
   await sleep(500);
   // A published take of Zomerregen (the take page's own journeys, U90).
   const takeRec = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen);
@@ -539,6 +562,7 @@ async function fixture() {
       VALUES (${ws}, ${id('Sanne')}, '${name}', '${day(-12)}', 'middag', ${studio.id}, 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', '${kind}', 'studio', 180, ${demo.ids.zomerregen}, '${label}')`);
   // One take is for the aanhang, so "is there anything new to hear?" has an answer for Joris.
   if (take) await must(S, 'PUT', `/api/recordings/${take}/aanhang`, { on: true });
+  await resume('Joris');
   const joris = ((await call(people.Joris, 'GET', '/api/recordings')).j ?? []).map(r => r.id);
   check(!!take && joris.includes(take), 'fixture: a take of Zomerregen is shared with the aanhang', { take, joris });
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
@@ -554,7 +578,13 @@ async function fixture() {
 
 // ---------------------------------------------------------------------------
 try {
+  const watchdog = setTimeout(() => {
+    console.error(shard, 'fixture timed out');
+    finish(Error('reach fixture timed out'));
+  }, 100000);
   const fx = await fixture();
+  clearTimeout(watchdog);
+  console.log(`${shard}: fixture ready, peak ${peakMiB} MiB`);
   // Sanne sends messages to set up unread journeys. Keep her fixture
   // tab on a quiet same-origin page, independent of her measured journeys.
   await people.Sanne.send('Page.navigate', { url: BASE + '/healthz' });
@@ -624,6 +654,7 @@ try {
       }
       if (p) await p.closeTab();
       report.journeys.push(row);
+      if (report.journeys.length % 40 === 0) console.log(`${shard}: ${report.journeys.length}/${journeys.length}, peak ${peakMiB} MiB`);
       const r = row.results;
       const brk = Object.entries(r).filter(([, v]) => !v.ok);
       // Hands-free: any tap or key press in the moment fails, on every path that arrived (start and trigger).
