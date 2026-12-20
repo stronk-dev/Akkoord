@@ -710,6 +710,9 @@ export const JOURNEYS = c => {
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]], goal: '#mkDelete' }),
     J('nob-prikbord', 'zonderband', 'weekly', 'phone', 'Browse the Prikbord', { moment: 'glance', home: 'Vandaag → Erbij komen → Prikbord',
       steps: [T('^Prikbord', { in: '.view.active', sel: 'a' })], goal: '#pkList [data-post], #pkEmpty' }),
+    // J42: Bord and the filters are kept on the device; picking Bord is a one-time act, the next visit opens as Bord.
+    J('lid-prikbord-bord', 'lid', 'weekly', 'phone', 'Look at the Prikbord as a board (kept for next time)', { moment: 'glance', home: 'Scene → Prikbord → Bord', act: true,
+      steps: [nav('scene'), T('^Prikbord$', { sel: '[data-tab=prikbord]' })], goal: '#pkViews [data-mode=bord]' }),
     J('nob-invallerlijst', 'zonderband', 'rare', 'desk', 'Be on the invallerlijst', { moment: 'desk', home: 'Ik → Muzikantkaart → Invallerlijst', act: true,
       // In no band Ik keeps its tab in the slim bar.
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]], goal: '[data-inst=gitaar]' }),
