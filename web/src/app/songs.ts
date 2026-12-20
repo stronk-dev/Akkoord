@@ -2560,7 +2560,8 @@ function chunkCue(p: { chunk?: number; chunks?: string }): boolean {
 function stagePosition() {
   if (chunkMode()==='lead' && chunkSet) {
     const env=chunkEnv(curView()), u=chunkSet.chunks[chunkCur][0], seq=(env.us[u]?.seq ?? 0)+(env.seqOff ?? 0);
-    return {index:qi, page:chunkCur, section:seq, chunk:chunkCur, chunks:chunkSet.code};
+    const playing=auto && autoPlan && autoCue>=0 ? autoPlan.cues[autoCue].seq : seq; // Bladeren: a follower on the sheet gets the section that plays
+    return {index:qi, page:chunkCur, section:playing, chunk:chunkCur, chunks:chunkSet.code};
   }
   const st=$('stage');
   const page=scrolling ? st : st.querySelector<HTMLElement>(`.ak-page[data-page="${stagePage+1}"]`);

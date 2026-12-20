@@ -1,4 +1,4 @@
-stamps-and-gaps.txt: mixed, 180.0 s, volgt sectietijden en maten
+stamps-and-gaps.txt: mixed, 180.0 s, volgt de sectietijden en maten × tempo (120 bpm) en de duur van het liedje
 Intro 0.0-20.0 stamp
 Couplet 20.0-23.3 stamp @
 Brug 23.3-40.0 stamp

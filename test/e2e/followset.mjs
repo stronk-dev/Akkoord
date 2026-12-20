@@ -595,9 +595,19 @@ try {
     const secBefore=await b.ev("return stage.querySelector('.ak-b.ak-now')?.dataset.seq");
     await key(b,'ArrowRight');
     check(await b.until(`return stage.querySelector('.ak-b.ak-now')?.dataset.seq===String(${secBefore}+1)`),'Bladeren: the pedal moves the clock to the next section',secBefore);
+    // A follower reading the sheet instead of Podium (no chunks) follows the section that plays.
+    await a.click('#stageX');
+    check(await status(a,'Volgt Pien')&&await a.until("return stage.hidden&&src.value.includes('Bel maar')"),'Bladeren: the laptop leaves Podium and keeps following on the sheet');
+    const onSheet=seq=>`const box=document.getElementById('pages'),el=box.querySelector('.pw:not([hidden]) [data-seq="${seq}"]')||box.querySelector('[data-seq="${seq}"]'),r=el?.getBoundingClientRect(),b=box.getBoundingClientRect();return !!r&&r.height>0&&!el.closest('[hidden]')&&r.bottom>b.top+4&&r.top<b.bottom-4`;
+    const s1=+(await b.ev("return stage.querySelector('.ak-b.ak-now')?.dataset.seq"));
+    const s2=await b.until(`const s=+stage.querySelector('.ak-b.ak-now')?.dataset.seq;return s>${s1}&&s`,30000);
+    check(!!s2&&await a.until(onSheet(s2),8000),'Bladeren: when the clock moves on, the follower\'s sheet shows the new section',[s1,s2]);
+    const last=+(await b.ev("return Math.max(...[...stage.querySelectorAll('[data-seq]')].map(e=>+e.dataset.seq))"));
+    for(let k=+(await b.ev("return stage.querySelector('.ak-b.ak-now').dataset.seq"));k<last;k++)await key(b,'ArrowRight');
+    check(await b.until(`return stage.querySelector('.ak-b.ak-now')?.dataset.seq==='${last}'`)&&await a.until(onSheet(last),8000),'Bladeren: the leader\'s clock at the last section brings the follower\'s sheet there',last);
     await key(b,'p');
     await action(b,'Stoppen');
-    await a.click('#stageX');await b.click('#stageX');
+    await b.click('#stageX');
   }
 } catch(e){finish(e)}
 finish();

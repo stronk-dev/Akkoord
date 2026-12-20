@@ -1,4 +1,4 @@
-mixed-known-unknown.txt: mixed, 120.0 s, volgt sectietijden en maten
+mixed-known-unknown.txt: mixed, 120.0 s, volgt maten × tempo (100 bpm) en de duur van het liedje
 Intro 0.0-9.6 bars
 Couplet 9.6-90.2 length
 Refrein 90.2-99.8 bars

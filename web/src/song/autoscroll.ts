@@ -154,10 +154,8 @@ export function sectionPlan(song: Song, o: PlanIn = {}): Plan {
     basis: basis[i], stamped: r.at !== undefined,
   }));
   const total = cues[n - 1].end;
-  const kinds = new Set(cues.map(c => (c.stamped ? 'stamp' : c.basis)));
-  const summary: Plan['basis'] = anchors.length && kinds.size === 1 ? 'stamps'
-    : kinds.size === 1 ? ({ stamp: 'stamps', bars: 'bars', length: 'length', guess: 'guess' } as const)[[...kinds][0] as Basis]
-    : anchors.length || kinds.has('bars') ? 'mixed' : kinds.has('length') ? 'length' : 'guess';
+  const stamped = anchors.length > 0, bars = cues.some(c => c.basis === 'bars'), len = cues.some(c => c.basis === 'length');
+  const summary: Plan['basis'] = stamped ? (bars ? 'mixed' : 'stamps') : bars ? (len ? 'mixed' : 'bars') : len ? 'length' : 'guess';
   return { cues, total, basis: summary, bpm };
 }
 
@@ -211,11 +209,10 @@ export function correct(plan: Plan, c: Clock, now: number, to: number): Clock {
 
 /** What the plan is based on, in Dutch, for the stage's label. */
 export function basisText(plan: Plan): string {
-  switch (plan.basis) {
-    case 'stamps': return 'volgt de sectietijden';
-    case 'bars': return `volgt maten × tempo (${Math.round(plan.bpm ?? 0)} bpm)`;
-    case 'length': return 'volgt de duur van het liedje';
-    case 'mixed': return 'volgt sectietijden en maten';
-    default: return 'geschat: zet Duur, Tempo of sectietijden in het liedje';
-  }
+  if (plan.basis === 'guess') return 'geschat: zet Duur, Tempo of sectietijden in het liedje';
+  const parts: string[] = [];
+  if (plan.cues.some(c => c.stamped)) parts.push('de sectietijden');
+  if (plan.cues.some(c => c.basis === 'bars')) parts.push(`maten × tempo (${Math.round(plan.bpm ?? 0)} bpm)`);
+  if (plan.cues.some(c => c.basis === 'length')) parts.push('de duur van het liedje');
+  return 'volgt ' + (parts.join(' en ') || 'de duur van het liedje');
 }
