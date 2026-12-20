@@ -662,8 +662,8 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#wacht [data-allow], #approvals [data-approval]' }),
     J('host-jam-repeat', 'leider', 'rare', 'desk', 'Plan a regular jam at home and check the dates before saving', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6,
-      home: 'Scene → Open jam → Organiseren → Herhalen',
-      steps: [nav('scene'), tap(`#scList [data-ev="${c.demo.jam}"]`), pick('#scHost [name=monthly_count]', '3')],
+      home: 'Scene → Agenda → Open jam → Organiseren → Herhalen',
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap(`#scList [data-ev="${c.demo.jam}"]`), pick('#scHost [name=monthly_count]', '3')],
       trigger: {kind: 'the jam already open', path: `/scene/${c.demo.jam}`, steps: [pick('#scHost [name=monthly_count]', '3')]},
       goal: '#scDates:not(:empty)' }),
     J('leider-until', 'leider', 'rare', 'desk', "Set or move an invaller's last day", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: "Band → Leden → the invaller's card", act: true,
@@ -874,8 +874,8 @@ export const JOURNEYS = c => {
     J('nob-card-delete', 'zonderband', 'rare', 'desk', 'Tidy up: delete my Muzikantkaart but keep my own recordings (K14)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Muzikantkaart → Kaart verwijderen… (the dialog names what goes; the own recordings stay)', act: true,
       // In no band Ik keeps its tab in the slim bar.
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]], goal: '#mkDelete' }),
-    J('nob-prikbord', 'zonderband', 'weekly', 'phone', 'Browse the Prikbord', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Erbij komen → Prikbord',
-      steps: [T('^Prikbord', { in: '.view.active', sel: 'a' })], goal: '#pkList [data-post], #pkEmpty' }),
+    J('nob-prikbord', 'zonderband', 'weekly', 'phone', 'Browse the Prikbord', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Voor jou in de Scene → Prikbord',
+      steps: [T('^Voor jou in de Scene', { in: '.view.active', sel: 'a' }), tap('#scTabs [data-tab=prikbord]')], goal: '#pkList [data-post], #pkEmpty' }),
     // J42: Bord and the filters are kept on the device; picking Bord is a one-time act, the next visit opens as Bord.
     J('lid-prikbord-bord', 'lid', 'weekly', 'phone', 'Look at the Prikbord as a board (kept for next time)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Scene → Prikbord → Bord', act: true,
       steps: [nav('scene'), T('^Prikbord$', { sel: '[data-tab=prikbord]' })], goal: '#pkViews [data-mode=bord]' }),
@@ -982,8 +982,8 @@ export const JOURNEYS = c => {
       home: 'Scene → Pleinen → Nieuw onderwerp', steps: [...pleinen, tap('#plNew')], goal: '#plStart input[name=title]' }),
     J('lid-topic-reply', 'lid', 'weekly', 'phone', 'Quote a question from the topic in my reply', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
-      home: 'Scene → Pleinen → the topic', steps: [...pleinen, utrechtPlein, tap('#plTopics a'), tap('#tConv [data-a=more]'), menu('Antwoorden')], goal: '#tConv .cvchip [data-a=noreply]',
-      trigger: { kind: 'the open topic', path: `/scene/onderwerp/${c.topic}`, steps: [tap('#tConv [data-a=more]'), menu('Antwoorden')] } }),
+      home: 'Scene → Pleinen → the topic', steps: [...pleinen, utrechtPlein, tap('#plTopics a'), ctx('#tConv li[data-c] .cvmb'), T('^Antwoorden', { in: '.ctx', sel: 'button' })], goal: '#tConv .cvchip [data-a=noreply]',
+      trigger: { kind: 'the open topic', path: `/scene/onderwerp/${c.topic}`, steps: [ctx('#tConv li[data-c] .cvmb'), T('^Antwoorden', { in: '.ctx', sel: 'button' })] } }),
     J('lid-plein', 'lid', 'daily', 'phone', 'Read what is said in a plein', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene → Pleinen → the plein',
       steps: [...pleinen, utrechtPlein], goal: see('PA te leen', { in: '#tConv', sel: 'p,div,span' }) }),
     // SC01: the pleinen are the Scene's forum (a tab), no longer in Overleg's side list.
@@ -996,8 +996,9 @@ export const JOURNEYS = c => {
       ['leider-plein-openbaar', 'See who can read the announcement and make it public', 'public'],
     ].map(([id,title,field]) => J(id, 'leider', 'monthly', 'desk', title, {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
-      home: 'Planner → confirmed gig → Laten weten', trigger: promoTrigger,
-      steps: [nav('planner'), tap('[data-a=next]'), tap(`${day(c.day(40))} [data-a=day]`), promoSheet],
+      home: 'Agenda → Komend → confirmed gig → Laten weten', trigger: promoTrigger,
+      steps: [agenda, nav('planner', { vp: 1440 }), tap('#vPlan [data-agseg=komend]', { vp: 1440 }),
+        tap(`#agList [data-gig="${c.announcedGig}"] .agwhen`), promoSheet],
       goal: `#gigAnnounce [name=${field}]` })),
     J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for the pleinen', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen',
       steps: inst('meldingen', 'pleinrust'), goal: '#plPrefs' }),
