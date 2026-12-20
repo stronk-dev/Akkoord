@@ -43,6 +43,9 @@ const CSS = `
 #secBar .sb-h{display:flex;align-items:flex-start;gap:8px}
 #secBar .sb-t{flex:1;min-width:0}
 #secBar .sb-n{font:700 18px/1.2 Archivo,Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+#secBar .sb-nm{border-radius:6px;outline:none;padding:0 2px;margin:0 -2px;cursor:text}
+#secBar .sb-nm:hover{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+#secBar .sb-nm:focus{background:var(--bg);box-shadow:0 0 0 2px var(--acc)}
 #secBar .sb-rm{font-style:italic;color:var(--mut);font-weight:400;font-size:14px;margin-left:6px}
 #secBar .sb-k{display:flex;align-items:center;gap:5px;margin-top:4px;color:#2f5fa7;font-size:13px}
 #secBar .sb-k svg{width:14px;height:14px;flex:none}
@@ -111,7 +114,8 @@ export function openSecBar(m: SecModel, find: () => HTMLElement | null, key: str
     items.push(it);
     return `<button type="button" class="${cls}${it.danger ? ' danger' : ''}" data-si="${items.length - 1}"${it.off ? ' disabled' : ''}${it.hint ? ` data-tip="${esc(it.hint)}" aria-description="${esc(it.hint)}"` : ''}${it.sub ? ' aria-haspopup="menu"' : ''}>${it.icon ? icon(it.icon) : ''}<span>${esc(label)}</span>${it.sub ? icon('down') : ''}</button>`;
   };
-  const head = () => `<div class="sb-h"><div class="sb-t"><div class="sb-n">${esc(m.name)}${m.remark ? `<span class="sb-rm">${esc(m.remark)}</span>` : ''}</div>
+  // The name is the title, and it edits in place (a tap, type, Enter): the pencil also opens the comment.
+  const head = () => `<div class="sb-h"><div class="sb-t"><div class="sb-n">${m.rename ? `<span class="sb-nm" contenteditable="plaintext-only" role="textbox" aria-label="Naam van de sectie" spellcheck="false" data-tip="Tik om de naam te wijzigen">${esc(m.name)}</span>` : esc(m.name)}${m.remark ? `<span class="sb-rm">${esc(m.remark)}</span>` : ''}</div>
       ${m.note ? `<div class="sb-k">${icon('pencil')}<span>${esc(m.note)}</span></div>` : ''}</div>
       ${m.rename ? `<button type="button" class="sm" data-sb="name" data-tip="Naam en opmerking van deze sectie wijzigen" aria-label="Naam en opmerking wijzigen">${icon('pencil')}</button>` : ''}
       <button type="button" class="sm" data-sb="x" aria-label="Sluiten">${icon('x')}</button></div>`;
@@ -126,6 +130,18 @@ export function openSecBar(m: SecModel, find: () => HTMLElement | null, key: str
         const rest = g.items.filter(i => !i.top);
         return rest.length ? `<div class="sb-g">${g.label ? `<div class="sb-gh">${esc(g.label)}</div>` : ''}<div class="sb-chips">${rest.map(i => btn(i, 'sb-chip', i.label)).join('')}</div></div>` : '';
       }).join('');
+    const nm = b.querySelector<HTMLElement>('.sb-nm');
+    if (nm) {
+      let done = false;
+      const commit = () => {
+        if (done || !nm.isConnected) return;
+        const n = (nm.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
+        if (!n) { nm.textContent = m.name; return }
+        if (n !== m.name) { done = true; close(); m.rename?.(n, m.remark ?? '') }
+      };
+      nm.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); commit() } };
+      nm.onblur = commit;
+    }
   };
   const nameForm = () => {
     b.querySelector('.sb-h')!.outerHTML = `<form class="sb-f" data-sb-form><div class="sb-n">${esc(m.name)}</div>

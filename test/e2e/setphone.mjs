@@ -80,6 +80,9 @@ try {
     check(!r.fields && !r.handles && !r.add && !r.meer && !r.options && !r.back, `${w}: read mode: no fields, handles, add row, Meer row or second back button`, flags(r));
     check(await A.ev(`return [...document.querySelectorAll('#lItems li[data-i]:not(.brk)')].every(li=>li.querySelector('.key').checkVisibility()&&li.querySelector('.dur').checkVisibility())`), `${w}: every song shows its key and length`);
     check(r.playH >= 44 && r.playBottom <= r.barTop && r.playBottom >= r.barTop - 70 && r.listen, `${w}: Podium (and Luisteren) sit at the bottom, above the phone bar`, r);
+    // J40 (K29): Oefenen for this gig sits in the same bottom bar, beside Podium and Luisteren, all fitting.
+    check(await A.ev(`const b=[...document.querySelectorAll('#lMain .lplay>button')].filter(x=>x.checkVisibility());return b.map(x=>x.dataset.a).join()==='playall,listen,train'&&b.every(x=>x.scrollWidth<=x.clientWidth+1&&x.getBoundingClientRect().height>=44)`),
+      `${w}: Oefenen sits beside Podium and Luisteren in the bottom bar, all three fitting`, await A.ev(`return [...document.querySelectorAll('#lMain .lplay>button')].map(x=>[x.dataset.a,x.checkVisibility(),x.scrollWidth,x.clientWidth])`));
     check(r.wholeRows >= 5, `${w}: at least five rows of the order fit on the first screen (${r.wholeRows})`, r);
     await A.ev(`document.querySelector('#vSets .setl').scrollTop=9999`);
     await sleep(300);

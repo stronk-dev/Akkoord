@@ -350,6 +350,14 @@ try {
   check(await A.until(`return dkRate.value==='0.9'&&Math.abs(plAudio.playbackRate-0.9)<.01&&plAudio.preservesPitch&&dkSlow.textContent.includes('90%')`), '390: Langzamer is one step slower, pitch kept', await A.ev(`return {v:dkRate.value,r:plAudio.playbackRate}`));
   await touchOn('#pages [data-seq="1"] .ak-sh');
   check(await A.until(`return dkSec.getAttribute('aria-pressed')==='false'&&!document.querySelector('#pages .ak-rep')&&!plAudio.paused&&dkSlow.hidden`), '390: a second tap on the name plays on without repeating');
+  // J40: paused, the first tap on a name repeats that section and starts it (no separate Afspelen with the instrument in hand).
+  await A.ev(`dkPlay.click();await new Promise(r=>setTimeout(r,200))`);
+  check(await A.until(`return plAudio.paused`), '390: paused before the name tap');
+  await touchOn('#pages [data-seq="1"] .ak-sh');
+  check(await A.until(`const a=plAudio;return dkSec.getAttribute('aria-pressed')==='true'&&document.querySelector('#pages [data-seq="1"]').classList.contains('ak-rep')&&!a.paused&&a.currentTime>=5.8&&a.currentTime<7.5`),
+    '390, paused: one tap on Refrein repeats it and plays (no Afspelen first)', await A.ev(`return {p:dkSec.getAttribute('aria-pressed'),paused:plAudio.paused,t:plAudio.currentTime}`));
+  await touchOn('#pages [data-seq="1"] .ak-sh');
+  check(await A.until(`return dkSec.getAttribute('aria-pressed')==='false'&&!plAudio.paused`), '390: and the next tap plays on');
   // The pedal: once mapped on this device, one press repeats the section playing, again plays on.
   await A.ev(`stagePedal.click()`);
   await A.until(`return document.querySelector('#pedalDlg [data-p=set][data-a=loop]')`);
