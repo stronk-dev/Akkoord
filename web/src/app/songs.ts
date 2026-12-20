@@ -232,10 +232,32 @@ const bandKind = () => cur?.kind === 'band' && !!app.me;
 // ---------- measuring + pages ----------
 const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
-import { initSongRoles, songRoles, showMyParts } from './songroles.ts';
+import { initSongRoles, songRoles, showMyParts, onSongParts, type SongPart } from './songroles.ts';
+import { setSongParts, playing, sheetGrips } from './core.ts';
+import type { PartLite } from './instrumentfor.ts';
+/** The open song's Bezetting parts, and on stage each set song's (J57): the sheet plays my part. */
+let openParts: readonly PartLite[] | null = null;
+const setParts = new Map<number, SongPart[]>();
+/** The set's Bezetting for the stage: per song, so each song of a set shows my part with its grips. */
+async function loadSetParts(set?: number) {
+  setParts.clear();
+  if (!app.me || !full()) return;
+  const r = await api<{ song: number; set?: number; parts: SongPart[] }[]>('GET', '/api/songroles' + (set ? '?set=' + set : ''), undefined, true);
+  if (!r.ok || !queue) return;
+  for (const row of r.j) if (!set || row.set === set || !setParts.has(row.song)) setParts.set(row.song, row.parts);
+  if (!$('stage').hidden) stageRender();
+}
+/** "Jij: Bas" for the sheet's head on stage, when the song's Bezetting gives me a part. */
+function partLine() {
+  const p = playing();
+  return p.source === 'song' && p.parts.length ? 'Jij: ' + p.parts.map(x => x.slice(0, 1).toLocaleUpperCase('nl') + x.slice(1)).join(', ') : '';
+}
 import { verb } from './touch.ts';
 export function initSongs() {
   initSongRoles();
+  onSongParts(parts => { openParts = parts; if (setSongParts(parts)) { rerender(); if (!$('stage').hidden && !queue) stageRender() } });
+  // Away from the songs (Grepen, Oefenen): grips for my band's or account's instrument again.
+  on('route', () => { if (!$('vSongs').classList.contains('active') && $('stage').hidden) setSongParts(null) });
   initKiezen();
   const c = document.createElement('canvas').getContext('2d')!;
   c.font = `100px ${MONO}`;
@@ -282,7 +304,7 @@ function strip(): StripItem[] { return chordStrip(song, sheet.chords) }
  * What the sheet shows. Usually the song as written; with "klinkend" capo view
  * or a stage-only transpose it is a transposed copy (text and grips), never saved.
  */
-interface View { song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout }
+interface View { song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout; part?: string }
 /** The layout a view is shown with: a layout being tried in the bar, else the song's own line. */
 const layOf = (v: View): SheetLayout => v.layout ?? parseLayout(v.song.meta.layout).layout;
 /** Opmaak being tried for the open song (not saved yet), keyed to that song. */
@@ -298,7 +320,8 @@ const capoOf = (s: Song) => Math.max(0, Math.min(12, parseInt(s.meta.capo || '0'
 function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)): View {
   const c = capoOf(base), sounding = settings.capoView === 'sounding' && g > 0;
   const semis = sounding ? t + c : t + c - g;
-  if (!semis && g === c) return { song: base, chords, grips: settings.grips, semis: 0, note: '' };
+  const place = sheetGrips() ? settings.grips : 'off', part = partLine(); // an instrument without grips (zang, sax) shows none
+  if (!semis && g === c) return { song: base, chords, grips: place, semis: 0, note: '', part };
   const tabWarn: string[] = [];
   // View-only fill keeps every chord on its syllable, even inside a word (never saved).
   let txt = semis ? transposeSource(src, semis, tabWarn, { fill: FILL }) : src;
@@ -315,7 +338,7 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
     song: vs, semis, note: notes.join(' · '),
     // Grips are guitar shapes: with the capo gone they no longer apply.
     chords: sounding ? [] : semis ? transposeSheet(chords, base.chords, vs.chords, semis) : chords,
-    grips: sounding ? 'off' : settings.grips,
+    grips: sounding ? 'off' : place, part,
   };
 }
 /**
@@ -337,6 +360,7 @@ export function followGig(entry?:SetEntry,index=0){
   if($('stage').hidden && $('vSongs').classList.contains('active'))rerender();
 }
 function makeView(extra = 0): View {
+  setSongParts(openParts);
   const gig=sheetGig(), l = layHere();
   const v = trying ? viewOf(text(), song, trying.chords, extra)
     : gigView(viewOf(text(), song, sheet.chords, (gig?.transpose??0) + mine.semis + extra, mine.capo ?? gig?.capo ?? capoOf(song)),gig?.bpm);
@@ -415,6 +439,7 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   if (screen) fr = { ...fr, height: screen.height };
   const head = headInfo(v.song);
   if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
+  if (v.part && unit === 'px' && !$('stage').hidden) head.sub = [head.sub, v.part].filter(Boolean).join(' · ');
   return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0, ...paperOpts }) };
 }
 
@@ -2364,6 +2389,7 @@ function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0, personal =
   let base = parsed.get(e.body);
   if (!base) { base = parseSong(e.body); parsed.set(e.body, base) }
   useTuning(parseTuning(base.meta.tuning));
+  setSongParts(e.id ? setParts.get(e.id) ?? null : null);
   const m = personal ? e.mine : undefined;
   return gigView(viewOf(e.body, base, e.chords, e.transpose + (m?.semis ?? 0) + extra, m?.capo ?? e.capo ?? capoOf(base)),e.bpm);
 }
@@ -2660,6 +2686,9 @@ function stageSong(d: number) {
 export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { id:number; rev:number }, remote=false) {
   if (!entries.length) return;
   soloEntry=null;queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i));
+  // The set: its source, else the occurrence of its songs ("set:rev:index").
+  const occ = entries.find((x): x is Extract<SetEntry, { kind: 'song' }> => x.kind === 'song' && !!x.occurrence)?.occurrence;
+  void loadSetParts(source?.id ?? (occ ? +occ.split(':')[0] || undefined : undefined));
   stageOpen(source,remote);
   clockStart(entries.map(e => e.kind === 'break' ? { song: false as const, note: e.note } : { song: true as const, title: e.title, seconds: facts(e.body).duration }), qi, anchor);
 }

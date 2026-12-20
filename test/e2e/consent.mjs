@@ -33,7 +33,7 @@ try{
  await seen(a,root+'[data-role=add]');
  await a.click(root+'[data-role=add]');
  await a.type(root+'[name=label]','Tweede stem');
- await a.type(root+'[name=instrument]','Zang');
+ await a.type(root+'select[name=instrument]','zang');
  await a.type(root+'[name=cue]','Vanaf het refrein');
  await a.click(root+'[data-member="'+pim+'"][value=yes]');
  await a.click(root+'[name=mode][value=later]');

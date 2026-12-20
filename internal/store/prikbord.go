@@ -7,6 +7,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	"github.com/stronk-dev/akkoord/internal/instruments"
 )
 
 // The prikbord (DESIGN §10.9, docs/SOCIAL.md §8.1–8.2, Decisions 3 and 5).
@@ -47,11 +49,43 @@ var PostKinds = []string{"gezocht", "beschikbaar", "support", "ruimte", "teleen"
 // Commitments: Vast bandlid first (the default), then Invaller, Project, Jammen.
 var Commitments = []string{"vast", "invaller", "project", "jammen"}
 
-// PrikInstruments: the one list a post's instruments come from (typed, so a
-// search can match; voice types, never genders).
-var PrikInstruments = []string{"zang", "tweede stem", "gitaar", "basgitaar", "contrabas", "drums", "percussie", "toetsen", "piano",
-	"orgel", "viool", "altviool", "cello", "trompet", "trombone", "saxofoon", "klarinet", "dwarsfluit", "accordeon", "banjo",
-	"mandoline", "ukelele", "mondharmonica", "elektronica"}
+// PrikInstruments: the words of the one list of instruments
+// (internal/instruments) a post's instruments, the invallerlijst and the
+// Muzikantkaart come from (typed, so a search can match; voice types, never
+// genders). A word stored before (or a synonym) reads as its list word
+// (PrikWord).
+var PrikInstruments = instruments.Words()
+
+// PrikWord: the list word for an instrument ("Bassist" → basgitaar); ok=false
+// when it is not an instrument of the list.
+func PrikWord(s string) (string, bool) {
+	in, ok := instruments.Exact(s)
+	return in.Word, ok
+}
+
+// KnownPrik: *s is an instrument of the list; it becomes its list word.
+func KnownPrik(s *string) bool {
+	w, ok := PrikWord(*s)
+	if ok {
+		*s = w
+	}
+	return ok
+}
+
+// prikWords maps stored instruments to their list words (old words and
+// synonyms read as today's), keeping an unknown one as it was.
+func prikWords(xs []string) []string {
+	out := make([]string, 0, len(xs))
+	for _, x := range xs {
+		if w, ok := PrikWord(x); ok {
+			x = w
+		}
+		if !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
 
 // BandKind: only a band places this kind.
 func BandKind(k string) bool { return k == "gezocht" || k == "support" || k == "ruimte" }
@@ -130,6 +164,7 @@ func scanPost(row interface{ Scan(...any) error }) (Post, error) {
 	p.Commitments = splitList(comm)
 	p.Instruments, p.Genres = []string{}, []string{}
 	json.Unmarshal([]byte(inst), &p.Instruments)
+	p.Instruments = prikWords(p.Instruments)
 	json.Unmarshal([]byte(genres), &p.Genres)
 	p.Person = p.Band == 0
 	return p, nil
@@ -250,7 +285,7 @@ func (f PostFilter) match(p Post) bool {
 	if f.Commitment != "" && !slices.Contains(p.Commitments, f.Commitment) {
 		return false
 	}
-	if f.Instrument != "" && !slices.Contains(p.Instruments, f.Instrument) {
+	if f.Instrument != "" && !slices.Contains(p.Instruments, f.Instrument) && !slices.Contains(p.Instruments, prikWords([]string{f.Instrument})[0]) {
 		return false
 	}
 	if f.Region != "" && p.Region != f.Region {

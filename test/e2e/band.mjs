@@ -48,7 +48,7 @@ try {
   check(['Account', 'Instellingen', 'Probleem melden', 'Wat is nieuw', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))) && !(items||[]).some(t => /^(Mijn profiel|Privacy)/.test(t)), 'ik-menu: account, settings, report, what is new, sign out (no profile or privacy)', items);
   check(await A.ev(`return document.querySelectorAll('#who .av').length`) === 1, 'ik-menu: one picture in the header');
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Instellingen')).click()`);
-  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikSettings [data-set=instrument]')`), 'ik-menu: Instellingen is its own page');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikSettings .ikinst select')`), 'ik-menu: Instellingen is its own page');
   const [wx, wy] = await A.ev(`const r=document.getElementById('whoBtn').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
   for (const type of ['mousePressed', 'mouseReleased']) await A.send('Input.dispatchMouseEvent', { type, x: wx, y: wy, button: 'right', buttons: 2, clickCount: 1 });
   items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
@@ -78,7 +78,7 @@ try {
   check(sh && sh[0].rev === 2, 'edit: added chord synced', sh && sh.map(s => [s.rev, s.chords.length]));
 
   // Instrument per device: ukulele shows 4-string grips, and its picks say so.
-  await A.go('/ik/instellingen'); await A.click('[data-set=instrument][data-v=ukulele]');
+  await A.go('/ik/instellingen'); await A.until(`const s=document.querySelector('#ikSettings .ikinst select');if(!s)return false;s.value='ukulele';s.dispatchEvent(new Event('change',{bubbles:true}));return true`); // the one list, grouped (J57)
   await A.go('/grepen'); await A.click('[data-gtab=lib]');
   check(await A.until(`return document.querySelector('#gGrid .gb svg')?.getAttribute('viewBox')?.startsWith('0 0 108 ')`), 'ukulele: library shows 4-string diagrams',
     await A.ev(`return document.querySelector('#gGrid .gb svg')?.getAttribute('viewBox')`));
@@ -87,7 +87,7 @@ try {
   sh = await A.until(`const s=await (await fetch('/api/sheets')).json();return s[0].chords.length===6&&s`);
   check(sh && sh[0].chords[5].i === 'ukulele' && sh[0].chords[5].f.length === 4, 'ukulele: grip stored with its instrument', sh && sh[0].chords[5]);
   await A.ev(`document.getElementById('inspX').click()`);
-  await A.go('/ik/instellingen'); await A.click('[data-set=instrument][data-v=guitar]');
+  await A.go('/ik/instellingen'); await A.until(`const s=document.querySelector('#ikSettings .ikinst select');if(!s)return false;s.value='guitar';s.dispatchEvent(new Event('change',{bubbles:true}));return true`); // the one list, grouped (J57)
   await A.go('/grepen'); await A.click('[data-gtab=coll]');
   check(await A.until(`return [...document.querySelectorAll('#gCards .inst')].map(e=>e.textContent).join()==='Ukelele'`), 'guitar: the ukulele grip in a collectie is labelled');
   check(await A.ev(`return document.querySelector('#gGrid .gb svg')?.getAttribute('viewBox')?.startsWith('0 0 148 ')`), 'guitar: library back to 6 strings');

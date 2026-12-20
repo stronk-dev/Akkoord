@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/instruments"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -494,7 +495,21 @@ func (s *server) putCard(w http.ResponseWriter, r *http.Request) {
 	if req.Name == "" {
 		req.Name = m.DisplayName
 	}
+	// The card's instruments are words of the one list (internal/instruments:
+	// "Bassist" is bas); one the list does not know is kept as typed.
 	req.Instruments = cleanList(req.Instruments, 8, 30)
+	for i, x := range req.Instruments {
+		if _, ok := instruments.Exact(x); ok {
+			w := instruments.PartWord(x)
+			if lv, ok := req.Levels[x]; ok && w != x {
+				delete(req.Levels, x)
+				req.Levels[w] = lv
+			}
+			req.Instruments[i] = w
+		}
+	}
+	seen := map[string]bool{}
+	req.Instruments = slices.DeleteFunc(req.Instruments, func(x string) bool { d := seen[x]; seen[x] = true; return d })
 	req.Genres = cleanList(req.Genres, 6, 30)
 	req.Availability = cleanBio(req.Availability, 200)
 	req.About = cleanBio(req.About, 400)

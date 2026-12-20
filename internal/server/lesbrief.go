@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/instruments"
 	"github.com/stronk-dev/akkoord/internal/scat"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -374,11 +375,18 @@ func (s *server) putLessonGrips(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Instruments as in web/src/music/instrument.ts ("" is the guitar).
-var (
-	instrumentOrder = []string{"", "guitar7", "bass", "bass5", "ukulele", "bariuke"}
-	instrumentNames = map[string]string{"": "Gitaar", "guitar7": "7-snarige gitaar", "bass": "Basgitaar", "bass5": "5-snarige bas", "ukulele": "Ukelele", "bariuke": "Baritonukelele"}
-)
+// The grip instruments of the one list (internal/instruments; "" is the guitar).
+var instrumentOrder, instrumentNames = func() ([]string, map[string]string) {
+	order, names := []string{}, map[string]string{}
+	for _, in := range instruments.Grips() {
+		id := in.ID
+		if id == "guitar" {
+			id = ""
+		}
+		order, names[id] = append(order, id), in.Name
+	}
+	return order, names
+}()
 
 // fretText: "x32010", or "x 10 12 12 10 x" when a fret has two digits.
 func fretText(f []int) string {

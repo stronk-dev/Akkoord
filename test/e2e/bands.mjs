@@ -116,7 +116,7 @@ try {
   check(await A.ev(`return (await fetch('/api/b/wolven/members/${annaW}/avatar',{method:'PUT',headers:{'Content-Type':'image/png','X-Akkoord':'1'},body:new Uint8Array(${JSON.stringify(png)})})).ok`), 'picture: uploaded in Wolven');
   check(await B.until(`const l=await (await fetch('/api/members')).json();return l.find(m=>m.name==='Anna')?.avatar>0`), 'picture: Koperkapel sees the same picture');
   await A.go('/b/koperkapel/ik/instellingen');
-  await A.click('[data-set=instrument][data-v=bass]');
+  await A.until(`const s=document.querySelector('#ikSettings .ikinst select');if(!s)return false;s.value='bass';s.dispatchEvent(new Event('change',{bubbles:true}));return true`); // the one list, grouped (J57)
   check(await A.until(`return (await (await fetch('/api/b/koperkapel/me')).json()).instrument==='bass'`) && (await call(A, 'GET', '/api/b/wolven/me')).j.instrument === '', 'instrument: per band (bass in Koperkapel only)');
   // One bell: Bert mentions Anna in Koperkapel; she sees it while in Wolven and it opens there.
   const kAlg = (await call(B, 'GET', '/api/convs')).j.find(c => c.title === 'Algemeen').id;

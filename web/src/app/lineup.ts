@@ -20,6 +20,7 @@ import { previewHtml } from './preview.ts';
 //     a resting band, the Kroniek and Wekken.
 import { $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, emit, may } from './core.ts';
 import { icon } from './icons.ts';
+import { instSelect, instValue, instStyle, wireInst, OTHER } from './instpick.ts';
 import { sparkBars, monthName } from './minibars.ts';
 
 export interface Departure { id: number; member: number; name: string; starter?: string; prev_tier: string; part: string; afscheid: boolean; done_at?: number;
@@ -76,12 +77,13 @@ export async function openDeparture(id: number) {
   if (!r.ok) { toast('Deze overdracht is er niet meer.'); return }
   const d = r.j, me = app.me?.id === d.member, lid = may('beheer');
   const b = inspector(me ? 'Ik vertrek' : `${d.name} vertrekt`);
+  instStyle(); wireInst(b);
   const agreed = ag.ok && ag.j.current ? ag.j.current : null;
   b.innerHTML = `<div class="lnpanel" id="depPanel" data-dep="${d.id}">
     <p>${me ? 'Wat je in de liedjes tekende (je inktlaag) kun je achterlaten of meenemen. Kies per liedje.'
       : `${esc(d.name)} kiest per liedje wat er met de eigen inktlaag gebeurt. Jij kunt het afronden.`}</p>
     <label class="small" for="depPart">Partij of instrument</label>
-    <input id="depPart" maxlength="40" placeholder="drums, zang, gitaar…" value="${esc(d.part)}"${me || lid ? '' : ' disabled'}>
+    ${instSelect({ name: 'depPart', as: 'part', value: d.part, empty: 'Geen', label: 'Partij of instrument' }).replace('<select ', `<select id="depPart"${me || lid ? '' : ' disabled'} `)}
     <p class="small">Een bewaarde laag heet dan “Partij van ${esc(d.name)}${d.part ? ' (' + esc(d.part) + ')' : ''}”.</p>
     ${d.items.length ? `<ul class="depitems">${d.items.map(it => `<li data-song="${it.song}"><b>${esc(it.title)}</b> <span class="small">${it.strokes} ${it.strokes === 1 ? 'streek' : 'streken'}</span>
       <span class="seg" role="radiogroup" aria-label="${esc(it.title)}">${CHOICES.map(([c, l, hint]) =>
@@ -121,7 +123,10 @@ export async function openDeparture(id: number) {
   };
   b.onchange = async e => {
     const t = e.target as HTMLInputElement;
-    if (t.id === 'depPart') { if (!(await api('PUT', `/api/departures/${d.id}`, { part: t.value })).ok) toast('Opslaan lukte niet.') }
+    // The part comes from the one list (instpick.ts); Andere… saves once typed.
+    if ((t.id === 'depPart' && t.value !== OTHER) || t.matches('.instother')) {
+      if (!(await api('PUT', `/api/departures/${d.id}`, { part: instValue($('depPart') as HTMLSelectElement, 'part') })).ok) toast('Opslaan lukte niet.')
+    }
     if (t.id === 'depAfscheid') { if (!(await api('PUT', `/api/departures/${d.id}`, { afscheid: t.checked })).ok) toast('Opslaan lukte niet.') }
   };
   b.oninput = null; b.onsubmit = null;

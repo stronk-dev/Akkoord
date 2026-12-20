@@ -7,6 +7,7 @@ import { icon } from './icons.ts';
 import { t as tr } from './i18n.ts';
 import { practiceLater } from './prepare.ts';
 import { onLive } from './live.ts';
+import { instSelect, instValue, instStyle, wireInst, showInst, OTHER } from './instpick.ts';
 
 type Source = 'lineup' | 'song' | 'version' | 'set' | 'event';
 interface Player { id:number; offer?:boolean }
@@ -166,6 +167,9 @@ function rolesChip(parts:string[],open:number){
   box.dataset.chip=label;
   box.dispatchEvent(new Event('chip'));
 }
+let partsHook:(parts:SongPart[]|null)=>void=()=>{};
+/** Set by songs.ts: the open song's parts arrived (null: no song, or none known), so the sheet plays my part (core.ts playing). */
+export const onSongParts=(f:typeof partsHook)=>{partsHook=f};
 export function showMyParts(target?:Target) {
   const box=document.getElementById('sMineParts')!;
   const id=target && full()?owner()+'/'+songRolesPath(target):'';
@@ -173,6 +177,7 @@ export function showMyParts(target?:Target) {
   activeSong=id;
   box.hidden=true;box.textContent='';
   rolesChip([],0);
+  partsHook(null);
   refreshSong=undefined;
   if(!id||!target)return;
   refreshSong=async()=>{
@@ -180,6 +185,7 @@ export function showMyParts(target?:Target) {
     const r=await api<SongRoles>('GET',songRolesPath(target),undefined,true);
     if(seq!==songSeq||id!==activeSong||!full()||id!==owner()+'/'+songRolesPath(target))return;
     const parts=r.ok?myParts(r.j):[];
+    if(r.ok)partsHook(r.j.parts);
     const active=r.ok?r.j.parts.filter(p=>p.state!=='skip'):[];
     const open=active.filter(p=>p.state==='open').length;
     const offers=active.filter(p=>p.players.some(a=>a.offer)).length;
@@ -192,7 +198,7 @@ export function showMyParts(target?:Target) {
   refreshSong();
 }
 export function initSongRoles(){
-  const style=document.createElement('style'); style.textContent=styles; document.head.append(style);
+  const style=document.createElement('style'); style.textContent=styles; document.head.append(style); instStyle();
   on('me',()=>{ if (activeSong&&(!full()||!activeSong.startsWith(owner()+'/'))) showMyParts(); if (activeOwner!==owner()||!full()) dialog?.close() });
   on('route',()=>{opening++;dialog?.close()});
   onLive(e=>{ if(e.type==='changed'&&['planner','members','songroles','setlists','agenda'].includes(e.topic??'')) {refreshSummary?.();refreshSong?.()} });
@@ -364,8 +370,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
     body.innerHTML=`<form>
       ${revisit&&initial===revisit?'<p class="small">Controleer de partij uit het eerdere voorstel. Kies direct opslaan of begin een nieuw voorstel zonder de oude stemmen.</p>':''}
       <label class="dlgf">Partij<input name="label" maxlength="60" required value="${esc(p.label)}" placeholder="Bijv. Tweede stem hoog"></label>
-      <label class="dlgf">Instrument<input name="instrument" list="srInstruments" maxlength="60" value="${esc(p.instrument)}" placeholder="Bijv. Zang"></label>
-      <datalist id="srInstruments">${[...new Set(r.members.flatMap(m=>m.roles??[]))].map(s=>`<option value="${esc(s)}"></option>`).join('')}</datalist>
+      <label class="dlgf">Instrument${instSelect({name:'instrument',value:p.instrument,empty:'Geen instrument',label:'Instrument'})}</label>
       <label class="dlgf">Inzet <input name="cue" maxlength="120" value="${esc(p.cue)}" placeholder="Bijv. tweede refrein"></label>
       <div class="srPeople">${r.members.map(m=>{
         const player=p.players.find(a=>a.id===m.id);
@@ -406,12 +411,18 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
           form.querySelector<HTMLSelectElement>('[name=empty]')!.value==='skip'?'Deze partij is niet nodig.':'Open partij · je stelt nog geen speler voor.';
       }
     };
-    form.onchange=sync;sync();
+    form.onchange=e=>{
+      // An instrument picked for a part without a name names it ("Basgitaar").
+      const t=e.target as HTMLElement, lab=form.querySelector<HTMLInputElement>('[name=label]')!;
+      if(t.matches('select[name=instrument]')&&!lab.value.trim()&&(t as HTMLSelectElement).value&&(t as HTMLSelectElement).value!==OTHER)lab.value=showInst((t as HTMLSelectElement).value);
+      sync();
+    };
+    wireInst(form);sync();
     form.onsubmit=async e=>{
       e.preventDefault();
       const f=new FormData(form), selected=players();
       if(!active()||busy)return;
-      const change:Edit={key,base:r.base,part:{key,label:String(f.get('label')),instrument:String(f.get('instrument')),cue:String(f.get('cue')),players:selected,state:selected.length?'assigned':f.get('empty')==='skip'?'skip':'open'}};
+      const change:Edit={key,base:r.base,part:{key,label:String(f.get('label')),instrument:instValue(form.querySelector<HTMLSelectElement>('select[name=instrument]')),cue:String(f.get('cue')),players:selected,state:selected.length?'assigned':f.get('empty')==='skip'?'skip':'open'}};
       if(!deadline||deadline.disabled)return void save(change);
       const error=form.querySelector<HTMLElement>('[role=alert]')!;
       const warn=(text:string)=>{error.textContent=text;error.hidden=false;error.scrollIntoView({block:'nearest'})};

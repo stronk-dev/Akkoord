@@ -100,9 +100,9 @@ try {
   await p.go('/scene/'+ev.id);
   await see('#scHost');
   await p.type('#scHost [name=kind]','jam');
-  await see('#scHost [name=instruments]');
-  check(await p.ev('return document.querySelector("#scHost [name=instruments]").required'),'instrument controls on first edit');
-  await p.type('#scHost [name=instruments]','gitaar:3');
+  await see('#scHost .scinst select');
+  check(await p.ev('return !document.querySelector("#scHost .scinst select").disabled'),'instrument controls on first edit');
+  await p.ev(`const fill=(f,l)=>{const ol=f.querySelector('.scinsts');while(ol.children.length<l.length)f.querySelector('[data-sc=addinst]').click();while(ol.children.length>l.length)ol.lastElementChild.remove();l.forEach(([w,n],i)=>{const li=ol.children[i];li.querySelector('select').value=w;li.querySelector('[name=jcap]').value=n||''})};fill(document.getElementById('scHost'),[['gitaar',3]])`);
   await p.type('#scHost [name=blurb]','Mijn concept');
   await api('/api/planner/events/'+ev.id,{...ev,start:'21:45'},'PUT');
   await p.ev('document.querySelector("#scHost").requestSubmit()');

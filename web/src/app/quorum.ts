@@ -5,22 +5,21 @@ export type Answer = 'kan' | 'misschien' | 'niet';
 export type Part = 'middag' | 'avond';
 export const PARTS: Part[] = ['middag', 'avond'];
 export const ANSWERS: Answer[] = ['kan', 'misschien', 'niet'];
+import { wordOf, wordsFor } from '../music/instruments.ts';
+
 export const SUGGESTED_ROLES = ['zang', 'gitaar', 'bas', 'drums', 'toetsen'];
 
 /** tier: 'invaller' marks a stand-in; anything else (or none) is a lid. */
 export interface QMember { id: number; name: string; roles: string[]; tier?: string }
 
 /** What a free-text instrument (a card, a planner role, a jam) means in the
- *  invallerlijst; also how a found substitute's instrument meets a role. */
-const ALIAS: Record<string, string[]> = {
-  bas: ['basgitaar', 'contrabas'], bassist: ['basgitaar'], 'bas gitaar': ['basgitaar'], drum: ['drums'], drummer: ['drums'], slagwerk: ['drums', 'percussie'],
-  toetsen: ['toetsen', 'piano', 'orgel'], keys: ['toetsen'], keyboard: ['toetsen'], piano: ['piano', 'toetsen'], zang: ['zang', 'tweede stem'], zanger: ['zang'], zangeres: ['zang'],
-  vocals: ['zang'], sax: ['saxofoon'], blazers: ['trompet', 'trombone', 'saxofoon', 'klarinet', 'dwarsfluit'], fluit: ['dwarsfluit'], gitarist: ['gitaar'], guitar: ['gitaar'],
-};
+ *  invallerlijst (the one list, music/instruments.ts): its own word when the
+ *  list has it ("Bassist" → basgitaar), else what the part asks for
+ *  ("blazers": every wind instrument). */
 export function listOf(word: string, list: string[]): string[] {
-  const w = word.toLowerCase().trim();
+  const w = wordOf(word);
   if (list.includes(w)) return [w];
-  return (ALIAS[w] ?? []).filter(x => list.includes(x));
+  return wordsFor(word).filter(x => list.includes(x));
 }
 
 /** Tapping a cell: no answer → kan → misschien → kan niet → no answer. */

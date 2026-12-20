@@ -50,11 +50,13 @@ try {
   check(await L.until(`return !!document.querySelector('#inspB [data-scene="${ev.id}"]')`), 'planner: the event has a Scene link');
   await L.click(`#inspB [data-scene="${ev.id}"]`);
   check(await L.until(`return location.pathname.endsWith('/scene/${ev.id}')&&!!document.getElementById('scHost')`), 'Scene link opens the event page with the host form');
-  await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=vis][value=hub]').click();f.querySelector('[name=kind]').value='jam';f.elements.kind.dispatchEvent(new Event('change',{bubbles:true}));f.elements.instruments.value='gitaar:3, drums:1';
+  // The jam's instruments are rows of the one list (J57): an instrument and its places.
+  await L.ev(`const fill=(f,l)=>{const ol=f.querySelector('.scinsts');while(ol.children.length<l.length)f.querySelector('[data-sc=addinst]').click();while(ol.children.length>l.length)ol.lastElementChild.remove();l.forEach(([w,n],i)=>{const li=ol.children[i];li.querySelector('select').value=w;li.querySelector('[name=jcap]').value=n||''})};const f=document.getElementById('scHost');f.querySelector('[name=vis][value=hub]').click();f.querySelector('[name=kind]').value='jam';f.elements.kind.dispatchEvent(new Event('change',{bubbles:true}));fill(f,[['gitaar',3],['drums',1]]);
     f.querySelector('[name=region]').value='utrecht';f.querySelector('[name=address]').value='Kerkstraat 12';f.querySelector('[name=blurb]').value='Blues en funk, iedereen welkom';f.requestSubmit()`);
-  check(await L.until(`return !!document.querySelector('#scHost [name=instruments]')&&document.getElementById('scTitle').textContent.includes('Open jam')`), 'host: saved as an open jam on the scene');
-  await L.ev(`const f=document.getElementById('scHost');f.querySelector('[name=instruments]').value='gitaar:2, drums:1';f.querySelector('[name=rules]').value='Speel zacht als een ander soleert.';f.requestSubmit()`);
-  check(await L.until(`return [...document.querySelectorAll('#scHost [name=instruments]')].some(i=>i.value.includes('gitaar:2'))`), 'host: instruments with places and house rules');
+  check(await L.until(`return !!document.querySelector('#scHost .scinst select')&&document.getElementById('scTitle').textContent.includes('Open jam')`), 'host: saved as an open jam on the scene');
+  check(await L.ev(`return [...document.querySelectorAll('#scHost .scinst select optgroup')].map(g=>g.label).join('|').includes('Blazers')`), 'host: the instruments come from the one list, grouped by family');
+  await L.ev(`const fill=(f,l)=>{const ol=f.querySelector('.scinsts');while(ol.children.length<l.length)f.querySelector('[data-sc=addinst]').click();while(ol.children.length>l.length)ol.lastElementChild.remove();l.forEach(([w,n],i)=>{const li=ol.children[i];li.querySelector('select').value=w;li.querySelector('[name=jcap]').value=n||''})};const f=document.getElementById('scHost');fill(f,[['gitaar',2],['drums',1]]);f.querySelector('[name=rules]').value='Speel zacht als een ander soleert.';f.requestSubmit()`);
+  check(await L.until(`return [...document.querySelectorAll('#scHost .scinst')].some(li=>li.querySelector('select').value==='gitaar'&&li.querySelector('[name=jcap]').value==='2')`), 'host: instruments with places and house rules');
   // The pool: two songs of the band; one marked as their own original.
   for (const s of [orig, cover]) {
     await L.until(`const x=document.getElementById('scHostSong');if(!x||x.options.length<3)return false;x.value='${s.id}';x.form.requestSubmit();return true`);

@@ -11,6 +11,8 @@ import { viewSwitch } from './regionmap.ts';
 
 import { $, api, app, bp, esc, modal, toast, nav, uid, clientId, may } from './core.ts';
 import { icon } from './icons.ts';
+import { instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
+import { roleIcon } from './roleicon.ts';
 import { avatarColor, avatarUrl, initials } from './avatar.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
 import { reportButton } from './report.ts';
@@ -54,6 +56,7 @@ const MK_CSS = `
 .mkcard .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 @media (max-width:560px){#mkList .mkcard{flex-wrap:wrap}#mkList .mkcard .acts{flex-basis:100%;justify-content:flex-start;padding-left:60px}}
 .mklvedit{border:0;margin:0;padding:0;display:grid;gap:6px}
+.mkinsts{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}.mkinst{display:inline-flex;align-items:center;gap:4px;padding:2px 2px 2px 8px;border:1px solid var(--line);border-radius:999px;background:var(--card)}.mkinst .ic{width:16px;height:16px}.mkinst button{min-height:32px;min-width:32px;border:0;background:none}
 .mklvedit legend{font-size:12.5px;font-weight:600;color:var(--mut);padding:0;margin-bottom:2px}
 .mklvrow{display:grid;grid-template-columns:minmax(80px,140px) minmax(130px,190px) minmax(0,1fr);gap:6px 8px;align-items:center}
 .mklvrow b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
@@ -218,7 +221,7 @@ async function askInval(id: number, name: string, page?: Page) {
     : `<div class="ivcard">
       <label>Wanneer<select name="event">${evs.map(e => `<option value="${e.id}" data-day="${esc(e.day)}">${esc(KIND_NL[e.kind] ?? e.kind)} · ${esc(longDay(e.day))}${e.start ? ` ${esc(e.start)}` : `, ${esc(e.part)}`}${e.place ? ` · ${esc(e.place)}` : ''}</option>`).join('')}</select></label>
       <fieldset class="mklvedit"><legend>Welk instrument</legend><div class="ivchips" role="group">${chips.map(x => `<button type="button" class="ivchip" data-chip="${esc(x)}" aria-pressed="${picked.has(x)}">${esc(x)}</button>`).join('')}
-        <select data-more aria-label="Ander instrument"><option value="">Ander…</option>${iv.instruments.filter(x => !chips.includes(x)).map(x => `<option>${esc(x)}</option>`).join('')}</select></div></fieldset>
+        <select data-more aria-label="Ander instrument"><option value="">Ander…</option>${instOptions(iv.instruments.filter(x => !chips.includes(x)))}</select></div></fieldset>
       <label>Regio<select name="region">${iv.regions.map(x => `<option value="${esc(x.id)}"${x.id === iv.region ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
       <label>Erbij zeggen <span class="small">(optioneel)</span><textarea name="note" rows="2" maxlength="200" placeholder="bv. covers, twee sets, soundcheck 19:00"></textarea></label>
       <p class="small">We vragen ${esc(name)} als eerste, als ${esc(name)} op de invallerlijst staat voor dit instrument en die dag vrij is. Verder vragen we anderen van de lijst in deze regio die vrij zijn, hoogstens ${iv.ask_max}. Jullie zien alleen wie Kan zegt; nooit wie bezet is.</p></div>`;
@@ -324,7 +327,9 @@ export async function showCardEditor() {
       <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>Mijn Muzikantkaart laten zien<span class="small">Uit: niemand ziet hem.</span></span></label>
       <div class="field-pair">
         <label class="field"><span>Naam op de kaart</span><input name="name" maxlength="40" value="${esc(c.name)}"></label>
-        <label class="field"><span>Instrumenten</span><input name="instruments" maxlength="200" value="${esc(c.instruments.join(', '))}" placeholder="bv. bas, zang"></label>
+        <div class="field"><span id="mkInstL">Instrumenten</span><div class="mkinsts" id="mkInsts" role="list" aria-labelledby="mkInstL"></div>
+          ${instSelect({ name: 'addinst', as: 'part', empty: 'Instrument toevoegen…', label: 'Instrument toevoegen' })}
+          <input type="hidden" name="instruments" value="${esc(c.instruments.join(', '))}"></div>
       </div>
       <fieldset class="mklvedit" id="mkLevels"></fieldset>
       <div class="field-pair">
@@ -348,9 +353,14 @@ export async function showCardEditor() {
   const ticked = () => [...f0.querySelectorAll<HTMLInputElement>('[name=band]:checked')].map(x => +x.value);
   // Niveau per instrument: one row per instrument on the card, optional.
   let shownInsts = '';
+  // Instrumenten: chips from the one list (instpick.ts), kept in the hidden field as "bas, zang".
+  const instField = f0.elements.namedItem('instruments') as HTMLInputElement;
+  const setInsts = (xs: string[]) => { instField.value = [...new Set(xs)].slice(0, 12).join(', '); f0.dispatchEvent(new Event('input')) };
+  const addInst = (x: string) => { if (x) setInsts([...list(v('instruments')), x]) };
   const drawLevels = () => {
     shownInsts = v('instruments');
     const insts = list(shownInsts);
+    $('mkInsts').innerHTML = insts.map(x => `<span class="mkinst" role="listitem">${roleIcon(x)}${esc(x)}<button type="button" class="sm" data-rminst="${esc(x)}" aria-label="${esc(x)} weghalen">${icon('x')}</button></span>`).join('') || '<span class="small">Nog geen instrument.</span>';
     $('mkLevels').innerHTML = insts.length ? `<legend>Niveau per instrument <span class="small">(niet verplicht, in woorden)</span></legend>${insts.map(x => `<div class="mklvrow" data-lvinst="${esc(x)}"><b>${esc(x)}</b>
       <select data-lv="step" aria-label="Niveau ${esc(x)}"><option value="">Niet invullen</option>${STEPS.map(([k, w]) => `<option value="${k}"${levels[x]?.step === k ? ' selected' : ''}>${esc(w)}</option>`).join('')}</select>
       <input data-lv="line" maxlength="60" aria-label="Over ${esc(x)}" placeholder="bv. tweede stem, alleen akoestisch" value="${esc(levels[x]?.line ?? '')}"${levels[x]?.step ? '' : ' hidden'}></div>`).join('')}` : '';
@@ -422,8 +432,23 @@ export async function showCardEditor() {
     if (!row && v('instruments') !== shownInsts) drawLevels();
     preview();
   });
+  instStyle(); wireInst(f0);
+  f0.addEventListener('keydown', e => {
+    const t = e.target as HTMLElement;
+    if (e.key === 'Enter' && t.matches('.instother')) { e.preventDefault(); t.dispatchEvent(new Event('change', { bubbles: true })) }
+  });
+  f0.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rminst]');
+    if (b) setInsts(list(v('instruments')).filter(x => x !== b.dataset.rminst));
+  });
   f0.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement, row = t.closest<HTMLElement>('.mklvrow');
+    const pick = f0.querySelector<HTMLSelectElement>('select[name=addinst]')!;
+    if ((t === pick && t.value && t.value !== OTHER) || t.matches?.('.instother')) {
+      addInst(instValue(pick, 'part'));
+      pick.value = ''; const box = pick.parentElement!.querySelector<HTMLInputElement>('.instother')!; box.value = ''; box.hidden = true;
+      return;
+    }
     if (row && t.dataset.lv === 'step') {
       const x = row.dataset.lvinst!, line = row.querySelector<HTMLInputElement>('[data-lv=line]')!;
       if (t.value) levels[x] = { step: t.value, line: line.value }; else delete levels[x];

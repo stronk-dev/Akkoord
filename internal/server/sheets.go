@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/stronk-dev/akkoord/internal/instruments"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -20,8 +21,9 @@ type Grip struct {
 	I string `json:"i,omitempty"` // instrument id; absent for guitar (all grips before instruments existed)
 }
 
-// instrumentStrings: string count per instrument id, as in web/src/music/instrument.ts.
-var instrumentStrings = map[string]int{"": 6, "guitar7": 7, "bass": 4, "bass5": 5, "ukulele": 4, "bariuke": 4}
+// instrumentStrings: string count per grip instrument id, from the one list
+// (internal/instruments; "" is the 6-string guitar).
+var instrumentStrings = instruments.GripStrings()
 
 // fit pads (with zeros, as a fixed-size JSON array used to) or truncates to n entries.
 func fit(a []int, n int) []int {

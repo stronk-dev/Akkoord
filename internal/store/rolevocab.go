@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/stronk-dev/akkoord/internal/instruments"
 )
 
 // The band's role vocabulary (UX §4as, *Partijen kiezen*): what a part of the
@@ -21,26 +23,11 @@ import (
 // DefaultRoles: the common parts a band without roles yet is offered.
 var DefaultRoles = []string{"zang", "gitaar", "bas", "drums", "toetsen"}
 
-// roleSynonyms: other words for one role, to the band's usual word.
-var roleSynonyms = map[string]string{
-	"zanger": "zang", "zangeres": "zang", "leadzang": "zang", "lead zang": "zang", "vocals": "zang", "vocal": "zang", "lead vocals": "zang", "singer": "zang",
-	"gitarist": "gitaar", "gitariste": "gitaar", "guitar": "gitaar",
-	"bassist": "bas", "bass": "bas", "basgitaar": "bas", "bas gitaar": "bas", "basgitarist": "bas",
-	"drum": "drums", "drummer": "drums", "drumstel": "drums", "slagwerk": "drums",
-	"keys": "toetsen", "keyboard": "toetsen", "keyboards": "toetsen", "toetsenist": "toetsen",
-	"pianist": "piano", "organist": "orgel", "violist": "viool", "cellist": "cello",
-	"sax": "saxofoon", "saxofonist": "saxofoon", "trompettist": "trompet", "trombonist": "trombone",
-	"klarinettist": "klarinet", "fluit": "dwarsfluit", "fluitist": "dwarsfluit", "percussionist": "percussie",
-}
-
 // NormRole: a role as the vocabulary keeps it: trimmed, lower case, one
 // space between words, a synonym as the band's usual word ("Zanger" → zang,
 // "Bassist" → bas); at most 40 characters.
 func NormRole(s string) string {
-	s = strings.Join(strings.Fields(strings.ToLower(s)), " ")
-	if w, ok := roleSynonyms[s]; ok {
-		s = w
-	}
+	s = instruments.PartWord(s) // a synonym as the list's part word (internal/instruments)
 	for utf8.RuneCountInString(s) > 40 {
 		_, n := utf8.DecodeLastRuneInString(s)
 		s = strings.TrimSpace(s[:len(s)-n])
@@ -48,16 +35,18 @@ func NormRole(s string) string {
 	return s
 }
 
-// knownRole: an instrument of the platform's list (the Muzikantkaart's and
-// the invallerlijst's) or a common part: vocabulary in its own right.
+// knownRole: an instrument of the one list (internal/instruments, its own
+// words) or a common part: vocabulary in its own right. A family word
+// ("blazers") is not: it matches the band's one word of that family.
 func knownRole(r string) bool {
-	return slices.Contains(PrikInstruments, r) || slices.Contains(DefaultRoles, r)
+	_, ok := instruments.Exact(r)
+	return ok || slices.Contains(DefaultRoles, r)
 }
 
 // MatchRole maps a role (typed before the vocabulary existed, or by an older
 // client) to the vocabulary: the same word in other case or as a synonym, a
-// known instrument as itself, else the one word of vocab it plays
-// (RoleMeets: "blazers" → saxofoon when only that is known). ok=false: it
+// known instrument as itself, else the one word of vocab it plays (exact
+// words of the one list: "blazers" → saxofoon when only that is known). ok=false: it
 // matches nothing; the role comes back trimmed, as typed.
 func MatchRole(role string, vocab []string) (string, bool) {
 	n := NormRole(role)
@@ -74,7 +63,7 @@ func MatchRole(role string, vocab []string) (string, bool) {
 	}
 	hit := ""
 	for _, v := range vocab {
-		if RoleMeets(n, v) {
+		if instruments.MeetsExact(n, v) {
 			if hit != "" {
 				return strings.Join(strings.Fields(role), " "), false // more than one: not ours to choose
 			}

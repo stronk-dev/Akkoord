@@ -20,7 +20,8 @@
 import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
 import { openPedal } from './stagepack.ts';
 import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
-import { INSTRUMENTS } from '../music/instrument.ts';
+import { INSTS, byId } from '../music/instruments.ts';
+import { instSelect, instName, instStyle } from './instpick.ts';
 import { icon } from './icons.ts';
 import { showProfile, initProfile, unfoldProfile } from './profile.ts';
 import { showOverview, ikSums, accountHref, type Overzicht } from './ikoverzicht.ts';
@@ -175,7 +176,7 @@ function settingsList(): [string, Field[]][] {
   const auto = t('set.auto'), normal = t('set.normal'), large = t('set.large'), xl = t('set.xl');
   return [
     [t('rail.grepen'), [
-      ['instrument', t('set.instrument'), INSTRUMENTS.map(x => [x.id, x.name] as [string, string]), t('set.instrumentHint')],
+      ['instrument', t('set.instrument'), INSTS.map(x => [x.id, instName(x)] as [string, string]), t('set.instrumentHint')],
       ['lefty', t('set.hand'), [[false, t('set.rightHanded')], [true, t('set.leftHanded')]]],
       ['lab', t('set.dots'), [['g', t('set.dotsFingers')], ['i', t('set.dotsIntervals')], ['n', t('set.dotsNotes')], ['-', t('set.dotsNone')]]],
       ['diaSize', t('set.diaSize'), 'range:0.5:3:0.05', t('set.diaSizeHint')],
@@ -250,7 +251,7 @@ function groupInfo(id: GroupId): Group {
 function summary(id: GroupId): string {
   const me = app.me;
   if (id === 'jij' && me) return esc([me.name, ...(me.usual ?? [])].join(' · '));
-  if (id === 'weergave') return esc([INSTRUMENTS.find(x => x.id === settings.instrument)?.name ?? '', settings.theme === 'auto' ? '' : settings.theme === 'dark' ? t('set.dark') : t('set.light')].filter(Boolean).join(' · '));
+  if (id === 'weergave') return esc([byId(settings.instrument) ? instName(byId(settings.instrument)!) : '', settings.theme === 'auto' ? '' : settings.theme === 'dark' ? t('set.dark') : t('set.light')].filter(Boolean).join(' · '));
   if (id === 'meldingen' && me) return t('set.browserIs', { v: notifySummary().toLowerCase() });
   return '';
 }
@@ -258,6 +259,7 @@ function summary(id: GroupId): string {
 let built = '';
 /** The page's frame: header, filter, jump list, one section per group. Built once per person and language. */
 function buildSettings() {
+  instStyle();
   const root = $('ikSettings'), st = state();
   const key = [st, app.me?.id ?? 0, app.me?.tier ?? '', (app.me?.bands ?? []).map(b => b.slug + b.tier).join(','), t('menu.settings')].join('|');
   if (built === key && root.querySelector('#ikSet')) return;
@@ -319,7 +321,9 @@ const SHEET_WORDS = 'blad lettergrootte grepen tabs solo solonoten kolommen pagi
 function fieldRow([k, label, opts, hint]: Field): string {
   const local = k in device, v = k === 'bar3' ? bar3() : settings[k]; // the bar's slot: by role until chosen
   const value = typeof opts === 'string' ? `${Math.round((v as number) * 100)}%` : opts.find(([o]) => String(o) === String(v))?.[1] ?? '';
-  const control = typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([o, l]) =>
+  // The instrument: the one list grouped by family (J57), too long for a row of buttons.
+  const control = k === 'instrument' ? instSelect({ name: 'instrument', as: 'id', value: String(v), other: false, label: label, cls: 'ikinst' })
+    : typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([o, l]) =>
     `<button class="${String(v) === String(o) ? 'on' : ''}" data-set="${k}" data-v="${o}">${l}</button>`).join('')}</div>`;
   return row({ id: 'f-' + k, label, value: esc(String(value)), device: local, attrs: `data-field="${k}"`, words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
     editor: `${control}${hint ? `<span class="small">${hint}</span>` : ''}${screen().has(k) ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> ${t('set.deviceOnly')}</label>` : ''}` });
@@ -522,6 +526,8 @@ export function initIk() {
     const c = (e.target as HTMLElement).closest<HTMLInputElement>('[data-devonly]');
     if (c) { setDeviceOnly(c.dataset.devonly as keyof Settings, c.checked); toast(t(c.checked ? 'set.nowDeviceOnly' : 'set.followsAccount'), 3000) }
     if ((e.target as HTMLElement).matches('[data-range]')) (e.target as HTMLElement).blur();
+    const ins = (e.target as HTMLElement).closest<HTMLSelectElement>('.ikinst select');
+    if (ins?.value) setSetting('instrument', ins.value);
   });
   root.addEventListener('click', async e => {
     const el = e.target as HTMLElement;
