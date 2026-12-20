@@ -135,7 +135,8 @@ try {
     }],
     player: [`/opnames/${recording}`, player],
     overleg: [`/overleg/${channel}`, P => ready(P, `document.querySelector('#tConv')?.textContent.includes('Goed plan!')`)],
-    scene: ['/scene', P => ready(P, `!!document.querySelector('#scList [data-ev="${jam}"]')`)],
+    // Scene opens on Voor jou since wave 28; the README shows the hub agenda.
+    scene: ['/scene/agenda', P => ready(P, `!!document.querySelector('#scList [data-ev="${jam}"]')`)],
     scat: [share, P => ready(P, `!!document.querySelector('#scatView .ak-page') && !document.body.innerText.includes('De stoep')`)],
   };
   const names = process.env.SHOT_VIEWS?.split(',') ?? Object.keys(views);
