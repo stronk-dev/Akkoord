@@ -42,7 +42,7 @@ export function changedJourneys(all, why, text) {
     .map(([, scripts, pattern]) => [scripts.split(' '), new RegExp(pattern, 'i')]);
   const keep = new Set();
   for (const [, scripts] of why) {
-    if (scripts.every(n => n === 'none')) continue;
+    if (scripts.every(n => n === 'none' || n.startsWith('('))) continue;
     if (scripts.includes('ALL')) return all;
     const patterns = rules.filter(([names]) => names.some(n => scripts.includes(n)));
     if (!patterns.length) return all;

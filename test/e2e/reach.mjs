@@ -136,7 +136,7 @@ async function open(p, path) {
 }
 // Wait until the page stops changing for a moment (after a tap).
 const settle = p => p.ev(`const end=Date.now()+4000;
-  do { const n=document.body.innerHTML.length;await new Promise(r=>setTimeout(r,75));
+  do { const n=document.body.innerHTML.length;await new Promise(r=>setTimeout(r,55));
     if(document.body.innerHTML.length===n&&document.readyState==='complete')return true;
   } while(Date.now()<end)`).catch(() => false);
 
@@ -169,9 +169,12 @@ async function locate(p, spec, ms = 4000) {
   return null;
 }
 async function act(p, spec, how, value) {
-  return inPage(p, `const e=find(${JSON.stringify(spec)});if(!e)return false;let scrolled=false;
+  return inPage(p, `let e=find(${JSON.stringify(spec)});if(!e)throw Error('target disappeared');let scrolled=false;
     // A person scrolls, then taps: let the scroll settle so it cannot close a menu the tap opens.
-    if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});scrolled=true;await new Promise(r=>setTimeout(r,300))}
+    if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});scrolled=true;await new Promise(r=>setTimeout(r,100))}
+    // A live refresh can replace the scrolled element before the tap.
+    if(!e.isConnected) e=find(${JSON.stringify(spec)});
+    if(!e)throw Error('target disappeared after scrolling');
     ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));` : ''}`
     : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
     : `e.click();`}
@@ -433,7 +436,12 @@ async function fixture() {
   // Unread chat for the start page's Te doen row: Sanne writes in Algemeen (again before each measurement, as reading clears it).
   const alg = ((await call(S, 'GET', '/api/convs?kind=channel')).j ?? []).find(c => c.title === 'Algemeen' || c.name === 'Algemeen')?.id;
   let said = 0;
-  const unread = async () => { if (alg) await must(S, 'POST', `/api/convs/${alg}/messages`, { text: `Wie neemt de versterker mee? (${++said})` }) };
+  const unread = async () => {
+    if (!alg) return;
+    const sender = await restore('Sanne');
+    try { await must(sender, 'POST', `/api/convs/${alg}/messages`, { text: `Wie neemt de versterker mee? (${++said})` }) }
+    finally { await browserSend('Target.disposeBrowserContext', { browserContextId: sender.ctx }) }
+  };
   // Nothing heard yet of what the band shared (again before each measurement, as opening a recording marks it heard).
   const jules = acct('Jules');
   const unheard = async () => { sql(`DELETE FROM recording_seen WHERE member_id IN (SELECT id FROM members WHERE account_id=${jules})`) };
@@ -611,11 +619,7 @@ try {
   const fx = await fixture();
   clearTimeout(watchdog);
   console.log(`${shard}: fixture ready, peak ${peakMiB} MiB`);
-  // Sanne sends messages to set up unread journeys. Keep her fixture
-  // tab on a quiet same-origin page, independent of her measured journeys.
-  await open(people.Sanne, '/healthz');
-  await snapshot('Sanne', people.Sanne);
-  await park(...Object.keys(people).filter(n => n !== 'Sanne'));
+  await park(...Object.keys(people));
   check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
   const ctx = { ...fx, day, ids: fx.demo.ids };
   const journeys = JOURNEYS(ctx).filter(j => !ONLY.length || ONLY.includes(j.id));
@@ -653,15 +657,23 @@ try {
   const nones = [];
   const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay), j => j.persona);
   const lanes = [...byPersona.entries()];
+  const stalled = setTimeout(() => {
+    console.error(shard, 'no journey completed in 100 seconds');
+    finish(Error('reach stopped making progress'));
+  }, 100000);
   const work = async ([who, list]) => {
     const n = PERSONA[who];
     let last;
     for (const j of list) {
-      const p = j.none ? null : last ? await last.newTab() : await restore(n);
-      if (p) last = p;
+      // One fresh context per persona. Reuse its tab with a full navigation
+      // between journeys so closed renderers cannot accumulate.
+      if (!j.none && !last) {
+        last = await restore(n);
+        await visible(last);
+      }
+      const p = j.none ? null : last;
       if (p) {
         people[n] = p;
-        await visible(p);
         if (j.prep === fx.sheetShown || j.prep === fx.stageFresh) await open(p, '/healthz');
       }
       const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
@@ -682,7 +694,7 @@ try {
         row.firstAttempt = row.results;
         row.results = {};
       }
-      if (p) await p.closeTab();
+      stalled.refresh();
       report.journeys.push(row);
       if (report.journeys.length % 40 === 0) console.log(`${shard}: ${report.journeys.length}/${journeys.length}, peak ${peakMiB} MiB`);
       const r = row.results;
@@ -698,7 +710,7 @@ try {
     if (last) await browserSend('Target.disposeBrowserContext', { browserContextId: last.ctx });
   };
   const queue = [...lanes];
-  await Promise.all([0, 1, 2].map(async () => { while (queue.length) await work(queue.shift()) }));
+  await Promise.all([0, 1].map(async () => { while (queue.length) await work(queue.shift()) }));
   // The gig's day: the band's jam starts within the hour, for these journeys only, one persona at a time.
   const onGig = [...Map.groupBy(journeys.filter(j => j.gigDay), j => j.persona).entries()];
   if (onGig.length) {
@@ -706,6 +718,7 @@ try {
     try { for (const lane of onGig) await work(lane) } finally { await fx.offDay() }
   }
   report.journeys.sort((a, b) => journeys.findIndex(j => j.id === a.id) - journeys.findIndex(j => j.id === b.id));
+  clearTimeout(stalled);
   clearInterval(sampler);
   report.shard = shard;
   report.peakMiB = peakMiB;
