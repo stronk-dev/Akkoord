@@ -335,7 +335,6 @@ try {
     check(await G.until(`return (await (await fetch('/api/account')).json()).recovery===true`, 9000), 'the 12 words confirmed: the recovery phrase is active');
     // Sign out, sign in again with the username and password from the sheet.
     const gAcct = (await call(G, 'GET', '/api/me')).j.account;
-    sql(`UPDATE accounts SET admin_at = unixepoch() WHERE id = ${gAcct}`); // Gijs is this server's admin for the moderation step below
     await signOut(G);
     await G.ev(`document.getElementById('loginPw').open=true`);
     await G.type('#loginUser', 'gijs.gitaar'); await G.type('#loginPass', 'gijs zijn wachtwoord');
@@ -348,14 +347,18 @@ try {
     const fAcct = (await call(F, 'GET', '/api/me')).j.account;
     const cardId = +sql(`SELECT id FROM musician_cards WHERE account_id = ${fAcct} AND shown = 1`);
     check((await call(A, 'POST', '/api/reports', { kind: 'card', id: cardId, category: 'spam' })).status === 201, 'Anna reports the card', cardId);
-    await G.size(1440, 900);
-    await G.go('/beheer');
-    await G.until(`return !!document.querySelector('#admWrap [data-tab=moderatie]')`, 9000);
-    await G.ev(`document.querySelector('#admWrap [data-tab=moderatie]').click()`);
+    // Bas, in Anna's band, is this server's admin and has just confirmed it is him.
+    const bAcct = (await call(B, 'GET', '/api/me')).j.account;
+    sql(`UPDATE accounts SET admin_at = unixepoch() WHERE id = ${bAcct}; UPDATE sessions SET auth_at = unixepoch() WHERE account_id = ${bAcct}`);
+    await B.send('Page.bringToFront');
+    await B.size(1440, 900);
+    await B.go('/beheer');
+    await B.until(`return !!document.querySelector('#admWrap [data-tab=moderatie]')`, 9000);
+    await B.ev(`document.querySelector('#admWrap [data-tab=moderatie]').click()`);
     const femkeCard = `[...document.querySelectorAll('#admReports [data-report-card]')].find(c=>c.textContent.includes('Femke'))`;
-    await G.until(`return !!${femkeCard}?.querySelector('[data-act=hide]')`, 9000);
-    await G.ev(`${femkeCard}.querySelector('[data-act=hide]').click()`);
-    check(await G.until(`return !!document.getElementById('admReports')&&!${femkeCard}?.querySelector('[data-act=hide]')`, 9000), 'beheer: the admin hides the card');
+    await B.until(`return !!${femkeCard}?.querySelector('[data-act=hide]')`, 9000);
+    await B.ev(`${femkeCard}.querySelector('[data-act=hide]').click()`);
+    check(await B.until(`return !!document.getElementById('admReports')&&!${femkeCard}?.querySelector('[data-act=hide]')`, 9000), 'beheer: the admin hides the card');
     await A.go('/ik/uitnodigen');
     const why = await A.until(`return document.querySelector('#ikInvite [data-iv=why]')?.textContent`, 9000);
     check(/staan stil tot de beheerder/.test(why || '') && !/Femke/.test(why) && !(await A.ev(`return !!document.getElementById('ivNew')`)), 'Anna: Ik → Uitnodigen shows the pause line, no name, no button', why);
@@ -363,18 +366,20 @@ try {
     check(refused.status === 403 && refused.j?.invites_paused, 'Anna: making a link is refused while paused', refused);
     check(await A.until(`const j=await (await fetch('/api/account/alerts')).json();return (Array.isArray(j)?j:j.alerts||[]).some(a=>a.kind==='invites_paused'&&!a.detail)`, 9000), 'Anna: the notice, without the name');
     // The admin resumes in Beheer → Accounts.
-    await G.go('/beheer');
-    await G.until(`return !!document.querySelector('#admWrap [data-tab=mensen]')`, 9000);
-    await G.ev(`document.querySelector('#admWrap [data-tab=mensen]').click()`);
-    await G.until(`return !!document.getElementById('admAcctQ')`, 9000);
-    await G.type('#admAcctQ [name=q]', 'Anna');
-    await G.ev(`document.getElementById('admAcctQ').requestSubmit()`);
-    check(await G.until(`return !!document.querySelector('#admAccts [data-resume]')&&!!document.querySelector('#admAccts [data-invpaused]')`, 9000), 'beheer: Anna shows "uitnodigingen staan stil" and Uitnodigingen hervatten',
-      await G.ev(`return document.getElementById('admAccts')?.textContent.slice(0,400)`));
-    await G.ev(`document.querySelector('#admAccts [data-resume]').click()`);
-    check(await G.until(`return !document.querySelector('#admAccts [data-resume]')`, 9000), 'beheer: resumed');
+    sql(`UPDATE sessions SET auth_at = unixepoch() WHERE account_id = ${bAcct}`);
+    await B.go('/beheer');
+    await B.until(`return !!document.querySelector('#admWrap [data-tab=mensen]')`, 9000);
+    await B.ev(`document.querySelector('#admWrap [data-tab=mensen]').click()`);
+    await B.until(`return !!document.getElementById('admAcctQ')`, 9000);
+    await B.type('#admAcctQ [name=q]', 'Anna');
+    await B.ev(`document.getElementById('admAcctQ').requestSubmit()`);
+    check(await B.until(`return !!document.querySelector('#admAccts [data-resume]')&&!!document.querySelector('#admAccts [data-invpaused]')`, 9000), 'beheer: Anna shows "uitnodigingen staan stil" and Uitnodigingen hervatten',
+      await B.ev(`return document.getElementById('admAccts')?.textContent.slice(0,400)`));
+    await B.ev(`document.querySelector('#admAccts [data-resume]').click()`);
+    check(await B.until(`return !document.querySelector('#admAccts [data-resume]')`, 9000), 'beheer: resumed');
     await A.go('/ik/uitnodigen');
     check(await A.until(`return !!document.querySelector('#ivNew button')&&!document.querySelector('#ikInvite [data-iv=why]')`, 9000), 'Anna: can invite again after the admin resumed');
+    sql(`UPDATE accounts SET admin_at = NULL WHERE id = ${bAcct}`);
     await G.closeTab();
     await F.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: fAuth });
     await A.size(1440, 900);
