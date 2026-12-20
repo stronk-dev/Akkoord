@@ -516,11 +516,11 @@ internal/server/scenevoorjou.go prikbord moments jam invaller vandaag thuis prof
 web/src/app/gigannounce.ts      gig agenda afspraak pleinen jam
 internal/server/gigannounce.go  gig agenda afspraak pleinen jam
 internal/store/gigannounce.go   gig agenda afspraak pleinen jam
-web/src/app/pleinen.ts          pleinen tiers thuis
+web/src/app/pleinen.ts          pleinen tiers thuis social overleg gesprek
 web/src/app/pleinregions.ts     pleinen
-internal/server/pleinen.go      pleinen social
+internal/server/pleinen.go      pleinen social overleg gesprek
 internal/server/topics.go       pleinen tiers thuis
-internal/store/topics.go        pleinen social
+internal/store/topics.go        pleinen social overleg gesprek
 internal/store/pleinen.go       pleinen social
 test/e2e/pleinen.mjs            SELF
 

@@ -101,3 +101,90 @@ func TestTopics(t *testing.T) {
 	}
 	start(a, "", "Zesde", 429)
 }
+
+func TestForumNews(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "De Bogen")
+	author := joined(t, ts, st, ws, "Mira")
+	reader := joined(t, ts, st, ws, "Rik")
+	guest := joined(t, ts, st, ws, "Els")
+	setTierDB(t, st, guest, store.TierAanhang)
+	makeAdmin(t, st, author)
+	cafe := listPleinen(t, reader)[0]
+	gear := seedPlein(t, author, "Gitaar", "onderwerp", "", "muzikanten")
+	news := func(c *client, ids ...int64) []store.ForumItem {
+		t.Helper()
+		var out struct{ News []store.ForumItem }
+		want(t, c.do("GET", "/api/pleinen", nil, &out), 200)
+		if len(out.News) != len(ids) {
+			t.Fatalf("want news %v, got %+v", ids, out.News)
+		}
+		for i, id := range ids {
+			if out.News[i].ID != id {
+				t.Fatalf("want news %v, got %+v", ids, out.News)
+			}
+		}
+		return out.News
+	}
+	start := func(p pleinRes, title string) int64 {
+		t.Helper()
+		var item struct{ ID int64 }
+		want(t, author.do("POST", "/api/pleinen/"+itoa(p.ID)+"/topics", map[string]string{"title": title, "text": "Wie heeft er tips?"}, &item), 201)
+		return item.ID
+	}
+	reply := func(id int64) int64 {
+		t.Helper()
+		code, m, why := pleinPost(t, author, id, map[string]any{"text": "Een aanvulling"})
+		if code != 201 {
+			t.Fatalf("reply %d: %v", code, why)
+		}
+		return m.ID
+	}
+	ask := start(gear, "Hoe stem je een bas?")
+	c := start(cafe, "Mee naar de jamsessie?")
+	if item := news(reader, c)[0]; item.Reply || item.Plein != cafe.ID || item.Title != "Mee naar de jamsessie?" || item.By != "Mira" {
+		t.Fatal(item)
+	}
+	news(author)
+	news(guest)
+	mute := func(on bool) {
+		want(t, reader.do("POST", "/api/pleinen/"+itoa(cafe.ID)+"/join", map[string]bool{"on": !on}, nil), 200)
+	}
+	mute(true)
+	news(reader)
+	mute(false)
+	reply(c)
+	// Without a follow the Café item stays the opening post.
+	if item := news(reader, c)[0]; item.Reply {
+		t.Fatal(item)
+	}
+	want(t, reader.do("POST", "/api/convs/"+itoa(c)+"/seen", nil, nil), 204)
+	reply(c)
+	news(reader)
+	follow := func(on bool) {
+		want(t, reader.do("PUT", "/api/topics/"+itoa(ask)+"/follow", map[string]bool{"on": on}, nil), 200)
+	}
+	follow(true)
+	news(reader) // the opening post in an ordinary plein is not a reply
+	reply(ask)
+	last := reply(ask)
+	if item := news(reader, ask)[0]; !item.Reply || item.Plein != gear.ID || item.By != "Mira" {
+		t.Fatal(item)
+	}
+	news(guest)
+	follow(false)
+	news(reader)
+	follow(true)
+	if _, err := st.DB.Exec("UPDATE messages SET mod_hidden=1 WHERE conversation_id=? AND id<=?", ask, last); err != nil {
+		t.Fatal(err)
+	}
+	news(reader)
+	if _, err := st.DB.Exec("UPDATE messages SET mod_hidden=0 WHERE conversation_id=?", ask); err != nil {
+		t.Fatal(err)
+	}
+	news(reader, ask)
+	if _, err := st.DB.Exec("INSERT INTO person_blocks(account_id,blocked_member,name,created_at) SELECT account_id,?,'Mira',1 FROM members WHERE id=?", memberID(t, author), memberID(t, reader)); err != nil {
+		t.Fatal(err)
+	}
+	news(reader)
+}

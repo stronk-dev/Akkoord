@@ -463,6 +463,11 @@ async function fixture() {
   await resume('Finn');
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: 'Utrecht', kind: 'onderwerp' });
   const topic = await must(people.Noor, 'POST', `/api/pleinen/${pl.id}/topics`, { title: 'Snaren voor de bas', text: 'Welke snaren klinken warm?', region: 'utrecht' });
+  // Restore only Jules's read mark before each width and route, since
+  // opening the Café topic counts as read for this account everywhere.
+  const cafe = (await must(people.Noor, 'GET', '/api/pleinen')).pleinen.find(p => p.kind === 'cafe');
+  const cafePost = await must(people.Noor, 'POST', `/api/pleinen/${cafe.id}/topics`, { title: 'Samen naar een jamsessie?', text: 'Wie gaat er mee deze week?' });
+  const cafeUnread = () => { sql(`DELETE FROM account_reads WHERE account_id=${jules} AND conversation_id=${cafePost.id}`) };
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
   await must(people.Finn, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Wie heeft er zaterdag een PA te leen?' }); // something said in the plein (lid-plein)
   // What waits for Noor (the operator's moments): a founder's band request and a member's report.
@@ -609,7 +614,7 @@ async function fixture() {
   // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
-  return { demo, slug, announcedGig: announcedGig.id, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
+  return { demo, slug, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
 }
 
 // ---------------------------------------------------------------------------

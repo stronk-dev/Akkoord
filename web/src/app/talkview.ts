@@ -32,7 +32,7 @@ import { sceneLive } from './scene.ts';
 import { state as proposalState, decisionLabel, shortWhen, type Thread } from './threads.ts';
 import { avatar } from './avatar.ts';
 import { messageBandmate } from './gesprek.ts';
-import { joinedPleinen, loadPleinen, initPleinen } from './pleinen.ts';
+import { joinedPleinen, loadPleinen, initPleinen, forumNews } from './pleinen.ts';
 
 interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[]; last_body?: string; last_by?: string; last_member?: number }
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
@@ -257,6 +257,8 @@ async function showInbox(main: HTMLElement) {
   // lists): a plein gives a dot, never a number, and its preview only once joined.
   type Row = { group: string; title: string; audience: string; path: string; unread: number; dot?: boolean; at: number; by?: string; who?: number; body?: string; icon: string };
   const draw = () => {
+    const news = forumNews();
+    const latest = new Map(news.map(n => [n.plein, n.at] as const).reverse());
     const rows: Row[] = [
       ...[...chans,...directs,...Object.values(spaceChans).flat()].filter(c=>!c.archived_at).map(c=>({
         group:c.scope==='direct'?'Privé':c.scope==='space'?'Ruimtes':'Band', title:c.other || c.title,
@@ -264,7 +266,9 @@ async function showInbox(main: HTMLElement) {
         path:'/overleg/'+c.id, unread:c.scope==='direct' ? counts?.directs?.[c.id] ?? c.unread : counts?.channels?.[c.id] ?? c.unread, at:c.last_at||0,
         by:c.last_by, who:c.last_member, body:c.last_body, icon:aud()[c.scope]?.[0] ?? 'hash',
       })),
-      ...joinedPleinen().map(p=>({group:'Pleinen',title:p.title,audience:'Plein',path:'/scene/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
+      ...news.map(n=>({...n,group:'Pleinen',unread:1,dot:true,icon:'globe'})),
+      // Keep general discussion links, but don't repeat the same post as a plein preview.
+      ...joinedPleinen().filter(p=>!p.muted && (!latest.has(p.id) || (p.last_at || 0)>latest.get(p.id)!)).map(p=>({group:'Pleinen',title:p.title,audience:'Plein',path:'/scene/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
       ...(threads?.ok ? threads.j : []).filter(t=>!t.closed_at || (t.decision && t.unread)).map(t=>({
         group:t.decision?(t.decision.muted?'Onderwerpen':'Voorstellen'):proposalState(t)==='open' && !t.votes?.some(v=>v.member===app.me?.id)?'Stemmen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || 'Onderwerp',
         audience:[t.decision?decisionLabel(t):'Band',t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),

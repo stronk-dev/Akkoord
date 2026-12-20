@@ -192,6 +192,8 @@ try {
   check(await L.until(`return document.querySelector('#plSimilar a')?.textContent.includes('snaren')`),'topic: similar title while typing');
   await L.click('#plSimilar a');
   check(await L.until(`return document.querySelector('#plFollow')?.getAttribute('aria-pressed')==='false'`),'topic: same topic, opt-out remembered');
+  const followed = await L.ev("return Number(location.pathname.split('/').pop())");
+  check((await call(S,'PUT',`/api/topics/${followed}/follow`,{on:true})).status===200,'follow a topic independently of the author');
   await K.size(1440,900);
   await K.go(`/scene/plein/${gear.id}`);
   await K.until(`return !!document.querySelector('#plTopics a')`);
@@ -202,6 +204,47 @@ try {
   check(await post(K, 'Probeer flatwounds.'), 'topic: reply with quote');
   check(await K.until(`return document.querySelector('.cvq')?.textContent.includes('warme klank') && document.querySelector('#plFollow')?.getAttribute('aria-pressed')==='true'`),'topic: quote visible and responder follows');
   if (SHOTS) await K.shot(`${SHOTS}/topic-reply-1440.png`);
+  // Two ways into the same unread topics. A musician who keeps Oefenen
+  // in the phone bar also reaches them from Overleg.
+  const cafe = (await pleinen(S)).find(p=>p.kind==='cafe');
+  const opening = await call(K,'POST',`/api/pleinen/${cafe.id}/topics`,{title:'Naar het park?',text:'Wie wil buiten spelen?'});
+  check(opening.status===201,'start an unpinned Café topic',opening);
+  const forumLink = (root,id) => `${root} a[href$="/scene/onderwerp/${id}"]`;
+  const fresh = opening.j.id;
+  await S.send('Page.bringToFront');
+  for (const w of [390,1440]) {
+    await S.size(w,w===390?844:900);
+    await S.go('/overleg');
+    const ask=forumLink('#talkIndex',followed), start=forumLink('#talkIndex',fresh);
+    check(await S.until(`const a=document.querySelector('${ask}'),b=document.querySelector('${start}');
+      return a?.textContent.includes('Nieuwe reactie')&&a.textContent.includes('Welke snaren')&&b?.textContent.includes('Café')&&
+        b.textContent.includes('Nieuw onderwerp')&&!!a.querySelector('.tkixn.dot')&&!!b.querySelector('.tkixn.dot')`),
+      `Inbox: a followed reply and a new Café topic have dots (${w})`);
+    await S.click('#talkIndex [data-group=Pleinen]');
+    check(await S.until(`return !!document.querySelector('${ask}')&&!!document.querySelector('${start}')&&
+      !document.querySelector('#talkIndex a[href$="/scene/onderwerp/${other.j.id}"]')&&document.documentElement.scrollWidth<=innerWidth+1`),
+      `Pleinen filter excludes the unrelated topic and fits (${w})`);
+    if (SHOTS) await S.shot(`${SHOTS}/forum-inbox-${w}.png`);
+    await S.go('/scene');
+    check(await S.until(`return document.querySelector('#scForum h2')?.textContent==='Uit je pleinen'&&
+      [${fresh},${followed}].every(id=>document.querySelector('#scForum a[href$="/scene/onderwerp/'+id+'"]')?.offsetHeight>=44)
+      &&document.documentElement.scrollWidth<=innerWidth+1`), `Voor jou: the same two topics are touch targets (${w})`);
+    if (SHOTS) await S.shot(`${SHOTS}/forum-voorjou-${w}.png`);
+  }
+  await S.click(forumLink('#scForum',fresh));
+  check(await S.until(`return document.querySelector('#vScene #tConv')?.textContent.includes('Wie wil buiten spelen?')`),'Voor jou opens the Café topic');
+  const read = id => S.until(`return !(await (await fetch('/api/pleinen')).json()).news.some(n=>n.id===${id})`);
+  check(await read(fresh),'reading the Café topic clears its item');
+  await S.size(390,844);
+  await S.go('/overleg');
+  check(await S.until(`return !!document.querySelector('${forumLink('#talkIndex',followed)}')&&!document.querySelector('${forumLink('#talkIndex',fresh)}')`),'the other topic is still unread');
+  await S.click(forumLink('#talkIndex',followed));
+  check(await S.until(`return location.pathname.endsWith('/scene/onderwerp/${followed}')&&document.querySelector('#vScene #tConv')?.textContent.includes('Probeer flatwounds.')`),'Inbox opens the followed reply in the Scene');
+  check(await read(followed),'reading the reply clears its item');
+  await S.go('/scene');
+  check(await S.until(`return !!document.querySelector('#scForum[hidden]')`),'no empty forum panel when caught up');
+  await S.size(1280,900);
+  await K.send('Page.bringToFront');
   await K.size(1280,900);
   await L.size(1280,900);
   check((await call(L, 'PUT', '/api/me/muzikantkaart', { on: false, name: 'Lotte', instruments: ['zang'], region: 'utrecht' })).status === 200 && (await pleinen(L)).length === 0, 'aanhang: her card off again, no plein');
