@@ -266,9 +266,8 @@ func (s *Store) DecisionAction(ctx context.Context, m Member, id int64, action s
 			_, err = tx.ExecContext(ctx, `UPDATE conversations SET last_at=?1,decision_at=?1,decision_json=?2 WHERE id=?3`, at, string(b), id)
 			return err
 		case "mute", "unmute":
-			// A proposal's mute is total: no mentions either (announce.go quiet).
-			_, err := tx.ExecContext(ctx, `INSERT INTO conversation_reads(member_id,conversation_id,seen_at,muted,quiet) VALUES(?,?,?,?,?)
-       ON CONFLICT(member_id,conversation_id) DO UPDATE SET muted=excluded.muted,quiet=excluded.quiet,seen_at=max(seen_at,excluded.seen_at)`, m.ID, id, at, action == "mute", action == "mute")
+			_, err := tx.ExecContext(ctx, `INSERT INTO conversation_reads(member_id,conversation_id,seen_at,muted) VALUES(?,?,?,?)
+       ON CONFLICT(member_id,conversation_id) DO UPDATE SET muted=excluded.muted,seen_at=max(seen_at,excluded.seen_at)`, m.ID, id, at, action == "mute")
 			return err
 		case "withdraw":
 			if c.CreatedBy != m.ID {

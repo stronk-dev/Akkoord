@@ -10,7 +10,7 @@ import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
 import { workerCSS, partsState, storageState, type StorageWorker, type PlacementBand, type PlacementReport } from './adminworkers.ts';
 import { drawRuns, runsCSS } from './adminruns.ts';
-import { drawMachineCards, linkedCSS, machinesLayout, showCard } from './adminmachines.ts';
+import { drawMachineCards, linkedCSS, machinesLayout } from './adminmachines.ts';
 import type { OvMachine, Overview as MachinesOverview } from './machinesview.ts';
 import { bytes } from './units.ts';
 import { drawStemLoad, stemLoadCSS, type StemInfo } from './stemload.ts';
@@ -902,8 +902,7 @@ async function drawAdmins(body: HTMLElement) {
       ${idle && a.last_lid?.length ? `<p class="small" data-last-lid>Laatste lid van ${esc(a.last_lid.join(', '))}: verwijderen zet die band op alleen-lezen.</p>` : ''}
       ${trustLine(a)}
       <label class="check small admmed" data-tip="Bemiddelaar: ziet aanvragen van organisatoren via /avond, vraagt boekbare bands en stelt de afspraken van de avond op. Los van beheerder."><input type="checkbox" data-mediator="${a.id}"${a.mediator ? ' checked' : ''}> Bemiddelaar</label>
-      <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}${idle && a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-idle="${a.id}">Verwijderen…</button>` : ''}${a.id !== ov!.me && !a.deleted ? `<button class="sm" data-recover="${a.id}" data-tip="Laatste redmiddel als iemand er op geen enkele manier meer in komt">Terugzetcode…</button><button class="sm danger" data-kin="${a.id}" data-tip="Als iemand is overleden en nabestaanden erom vragen">Verwijderen voor nabestaanden…</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;
-  void drawRecoveries(body);
+      <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}${idle && a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-idle="${a.id}">Verwijderen…</button>` : ''}${a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-kin="${a.id}" data-tip="Als iemand is overleden en nabestaanden erom vragen">Verwijderen voor nabestaanden…</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;
   ui.bind(body);
   // The Bemiddelaar role: a plain switch, separate from admin (mediation.go).
   body.querySelectorAll<HTMLInputElement>('[data-mediator]').forEach(c => c.onchange = async () => {
@@ -929,13 +928,6 @@ async function drawAdmins(body: HTMLElement) {
       if (saved(await adm('POST', `/api/admin/accounts/${a.id}/delete-inactive`, { confirm: v }), 'Account verwijderd. Het staat in het logboek.')) drawAdmins(body);
       return;
     }
-    const rc = (e.target as HTMLElement).closest<HTMLElement>('[data-recover]');
-    if (rc) { const a = r.j.items.find(x => x.id === +rc.dataset.recover!); if (a) recoverDialog(a, () => drawRecoveries(body)); return }
-    const rs = (e.target as HTMLElement).closest<HTMLElement>('[data-rcvstop]');
-    if (rs) {
-      arm(rs, 'Echt stoppen?', async () => { if (saved(await adm('POST', `/api/admin/recoveries/${rs.dataset.rcvstop}/stop`), 'Gestopt. Het staat in het logboek.')) drawRecoveries(body) });
-      return;
-    }
     const kin = (e.target as HTMLElement).closest<HTMLElement>('[data-kin]');
     if (kin) { const a = r.j.items.find(x => x.id === +kin.dataset.kin!); if (a) kinDialog(a, () => drawAdmins(body)); return }
     const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-lift],[data-unfreeze]');
@@ -954,54 +946,6 @@ async function drawAdmins(body: HTMLElement) {
       }
     });
   };
-}
-
-// ---------- getting an account back: the admin's return code (DESIGN §6.3) ----------
-
-interface Rcv { id: number; state: string; account: number; account_name: string; made_by: string; note: string; created: number; code_until?: number; redeemed?: number; due?: number; ended?: number; ended_by?: string; ended_how?: string; can_stop?: boolean; code?: string }
-const RCV_STATE: Record<string, string> = { code: 'code nog niet gebruikt', waiting: 'gebruikt: 72 uur wachten', done: 'teruggezet', cancelled: 'gestopt', expired: 'verlopen' };
-const rcvWhen = (s?: number) => s ? new Date(s * 1000).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-
-/** Beheer → Accounts: open return codes first, then the last that ended. */
-async function drawRecoveries(body: HTMLElement) {
-  let box = body.querySelector<HTMLElement>('#admRecoveries');
-  if (!box) { box = document.createElement('div'); box.id = 'admRecoveries'; body.querySelector('#admAccts')?.before(box) }
-  const r = await adm<Rcv[]>('GET', '/api/admin/recoveries');
-  if (!r.ok || !box.isConnected) return;
-  box.hidden = !r.j.length;
-  box.innerHTML = r.j.length ? `<div class="admcard"><h3>Terugzetcodes</h3><p class="small">Voor wie er op geen enkele manier meer in komt (geen apparaat, passkey, wachtwoord, e-mail of herstelcode). Na het gebruik van de code wacht het 72 uur; alle apparaten en het bevestigde e-mailadres van het account krijgen een melding, en alleen een passkey, wachtwoord of herstelcode van dat account kan het stoppen. Jij ziet nooit wat er in de bands staat.</p>
-    ${r.j.map(x => `<div class="admrow" data-rcv="${x.id}" data-state="${x.state}"><span class="small"><b>${esc(x.account_name)}</b> · ${esc(RCV_STATE[x.state] ?? x.state)}${x.state === 'waiting' && x.due ? ' tot ' + rcvWhen(x.due) : x.state === 'code' && x.code_until ? ' (geldig tot ' + rcvWhen(x.code_until) + ')' : x.ended ? ' op ' + rcvWhen(x.ended) + (x.ended_by ? ' door ' + esc(x.ended_by) : '') : ''} · gemaakt door ${esc(x.made_by)} op ${rcvWhen(x.created)} · ${esc(x.note)}</span>
-      ${x.can_stop ? `<button class="sm" data-rcvstop="${x.id}">Stoppen</button>` : ''}</div>`).join('')}</div>` : '';
-}
-
-/** Terugzetcode…: the note for the audit log, then the code, shown once. */
-function recoverDialog(a: Acct, done: () => void) {
-  const d = document.createElement('dialog');
-  d.className = 'dlg'; d.id = 'admRecoverDlg'; d.setAttribute('aria-labelledby', 'admRecoverH');
-  d.innerHTML = `<form method="dialog"><h2 id="admRecoverH">${icon('key')}<span>Terugzetcode voor ${esc(a.name)}</span></h2>
-    <p class="small">Alleen als ${esc(a.name)} er op geen enkele manier meer in komt en het je zelf vraagt. Lukt het met een passkey, het e-mailadres of de herstelcode, dan is dat beter. ${esc(a.name)} typt de code (24 uur geldig) op een nieuw apparaat in het vak Inloggen. Daarna wacht het 72 uur; alle apparaten en het bevestigde e-mailadres van dit account krijgen een melding, en alleen een passkey, wachtwoord of herstelcode van dit account kan het stoppen. Na de wachttijd zijn de oude apparaten uitgelogd en de oude inloggegevens gewist.</p>
-    <label class="dlgf"><span>Hoe heb je gecontroleerd dat het ${esc(a.name)} is? (komt in het logboek; geen contactgegevens)</span><textarea id="admRecoverNote" rows="3" maxlength="300" required></textarea></label>
-    <div id="admRecoverOut" role="status"></div>
-    <div class="dlga"><button type="button" value="">Sluiten</button><button class="pri" id="admRecoverGo" disabled>Code maken</button></div></form>`;
-  document.body.append(d);
-  const f = d.querySelector('form')!, note = d.querySelector<HTMLTextAreaElement>('#admRecoverNote')!, go = d.querySelector<HTMLButtonElement>('#admRecoverGo')!;
-  note.oninput = () => { go.disabled = !note.value.trim() };
-  const end = () => { if (d.open) d.close(); d.remove(); done() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
-  d.onclose = () => d.remove();
-  f.onsubmit = async e => {
-    e.preventDefault();
-    if (go.disabled) return;
-    go.disabled = true;
-    const r = await adm<Rcv>('POST', `/api/admin/accounts/${a.id}/recover`, { note: note.value.trim() });
-    if (!r.ok) { toast(r.status === 409 ? 'Voor dit account loopt al een terugzetcode.' : 'Code maken lukte niet.', 6000, 'shake'); go.disabled = false; return }
-    note.disabled = true; go.hidden = true;
-    d.querySelector('#admRecoverOut')!.innerHTML = `<p class="small">Geef deze code zelf aan ${esc(a.name)} (niet via een kanaal waar een ander meeleest). Je ziet hem maar één keer. Geldig tot ${rcvWhen(r.j.code_until)}.</p>
-      <strong class="plate" id="admRecoverCode">${esc(r.j.code ?? '')}</strong> <button type="button" class="sm" id="admRecoverCopy">Kopiëren</button>`;
-    d.querySelector<HTMLButtonElement>('#admRecoverCopy')!.onclick = async () => toast(await copy(r.j.code ?? '') ? 'Code gekopieerd.' : 'Kopieer de code hierboven.');
-  };
-  d.showModal();
-  note.focus();
 }
 
 /** Delete an account at the request of next of kin (DESIGN §10.2d): the
@@ -1242,7 +1186,6 @@ async function drawMachines(panel:HTMLElement) {
       if(box&&health)drawStemLoad(box,health,async()=>{ const h=await readHealth(); if(current){ const st=root.querySelectorAll('[data-parts-state],[data-parts-hint]'); st.forEach(e=>e.remove()); paintParts(current) } return h });
     },
     changed:()=>{ void drawStorage($('admStorage')) },
-    catalogue:(box:HTMLElement)=>{ void catalogueWhere(box,adm,saved,()=>{}) },
   };
   // Taken: ?jobs= opens a view, ?machine= a machine (links from Overzicht);
   // Taken on a card filters the list to that machine.
@@ -1263,10 +1206,8 @@ async function drawMachines(panel:HTMLElement) {
   const first=await drawMachineCards(root,adm,hooks);
   current=first;
   await Promise.all([drawStorage($('admStorage'),0,false,p=>{ placement=p; if(current){ root.querySelectorAll('[data-parts-state],[data-parts-hint]').forEach(e=>e.remove()); paintParts(current) } }),
-    drawRuns(jobsBox,{...runs(),title:'Taken'})]);
-  // A link from elsewhere (?card=&row=) opens the row that owns a setting.
-  const goCard=params.get('card');
-  if(goCard)showCard(root,goCard,params.get('row')||undefined);
+    drawRuns(jobsBox,{...runs(),title:'Taken'}),
+    catalogueWhere($('admCatWhere'),adm,saved,()=>{})]);
   // Live: a fresh snapshot every 5 s while the page is visible. Cards are
   // redrawn only when something changed and nothing in them has focus.
   // What a redraw would change: states, duties and the summary, not the
@@ -1323,19 +1264,10 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
   const labels:Record<string,string>=worker?
     {local:'Alleen lokaal','local+s3':'Lokaal + kopie '+on,s3:'Alleen '+on}:
     {local:'Alleen lokaal','local+s3':'Lokaal + kopie in S3',s3:'Alleen S3','s3+local':'S3 + lokale kopie'};
-  // Only choices that can be made now; a choice that cannot is left out
-  // (S3 without a bucket), never shown disabled.
-  const can=(v:string)=>!v.includes('s3')||data.s3||key0===v;
-  const key0=data.default;
   const pick=(key:string,inherit=false)=>`<label class="small"><span>${inherit?'Opslag voor deze band':'Standaardopslag'}</span><select name="policy">
-    ${inherit?`<option value="">Standaard · ${labels[data.default]}</option>`:''}
-    ${Object.entries(labels).filter(([v])=>can(v)||key===v).map(([v,label])=>`<option value="${v}" ${key===v?'selected':''}>${label}</option>`).join('')}</select></label>`;
-  // With a storage machine the choice lives on its card (Opnames); here
-  // only progress, and in a band's page a line with a link to that row.
-  const onCard=!!worker?.machine;
-  const words:Record<string,string>={local:'Niet op de machine','local+s3':'Kopie '+on,'s3+local':'Kopie '+on,s3:'Alleen '+on};
-  const cardLink=(title:string)=>worker?.machine?link(title,'machines',{card:worker.machine,row:'class:recordings'}):link(title,'machines');
-  const save='<button class="sm" hidden>Opslaan</button>';
+    ${inherit?`<option value="" ${worker&&!worker.session?"disabled":""}>Standaard · ${labels[data.default]}</option>`:''}
+    ${Object.entries(labels).map(([v,label])=>`<option value="${v}" ${key===v?'selected':''} ${v.includes('s3')&&(!data.s3&&!worker?.healthy||v==='s3'&&worker&&!worker.remote_only)?'disabled':''}>${label}</option>`).join('')}</select></label>`;
+  const save='<button class="sm" disabled>Opslaan</button>';
   const [stLabel,stHint,stWarn]=storageState(data);
   box.innerHTML=`<div class="admrow"><h3 class="grow">${icon('wave')} Opslag van opnames</h3>${fixed?'':`<span class="admpill${stWarn?' warn':''}" data-storage-state>${esc(worker?.name&&worker.machine?worker.name+' · ':'')}${esc(stLabel)}</span>`}<button class="sm" data-refresh>Vernieuwen</button></div>
     ${!fixed&&stHint?`<p class="small admworkerhint${stWarn?' warn':''}" data-storage-hint>${stHint}</p>`:''}
@@ -1348,68 +1280,63 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     ${copies('Partijen',totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
     ${totals('Media')?copies('Foto’s en video’s',totals('Media'),totals('RemoteMedia'),totals('MediaBytes'),totals('RemoteMediaBytes')):''}
     </div><p class="small">Lokale bestanden · ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} aan originelen, partijen, foto’s en video’s. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
-    ${worker?`<p class="small">Bij een dubbele kopie speelt Akkoord eerst het lokale bestand af. De cache is tijdelijke ruimte voor afspelen via de opslagmachine.</p>`:''}
-
+    ${worker?`<p class="small">Bij een dubbele kopie speelt Akkoord eerst het lokale bestand af. De cache is tijdelijke ruimte voor afspelen via de opslagmachine.${!worker.remote_only?' Alleen op de opslagmachine opslaan is uitgeschakeld op de Akkoord-server.':''}</p>`:''}
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
     ${problems.length?`<p class="small" role="alert">Kopiëren mislukt · ${problems.join(' · ')}. Controleer de opslag en probeer het opnieuw bij Verwerking.</p>`:''}
-    <p class="small">${onCard?`Waar de originelen staan, kies je bij Opnames op de kaart van ${esc(worker!.name||'de opslagmachine')}. ${cardLink('Naar Opnames')}`:data.s3?'De keuze geldt voor originelen en partijen van alle opnames en voor originele foto’s en video’s. Wie ze kan beluisteren of bekijken in Akkoord blijft gelijk. Luisterkopieën, weergaven en videokopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':`Alles staat op deze server. Een machine met een opslagmap kan een kopie bewaren of alles bewaren: ${link('Machine toevoegen','machines')}.`}</p>
+    <p class="small">${worker||data.s3?'De keuze geldt voor originelen en partijen van alle opnames en voor originele foto’s en video’s. Wie ze kan beluisteren of bekijken in Akkoord blijft gelijk. Luisterkopieën, weergaven en videokopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
     ${data.foreign?`<p class="small" role="alert">${data.foreign} bestanden horen bij een andere of niet-bereikbare opslag. Controleer de serverinstellingen.</p>`:''}
     ${data.pending_delete?`<p class="small">Nog op te ruimen · ${data.pending_delete}</p>`:''}
     ${!fixed?`<div class="admrow"><button class="sm" type="button" data-audit>Lokale bestanden controleren</button></div><div class="small" aria-live="polite" data-audit-results></div>`:''}
-    ${data.s3&&!onCard?`<form class="admpl"><div><b>Hele server</b><span class="small">Voor bands zonder eigen keuze</span></div>${pick(data.default)}${save}</form>`:''}
-    ${data.bands.length&&!fixed?`<form class="admpl"><label class="small"><span>Band</span><select name="band">${data.bands.map(b=>`<option value="${b.id}" ${b.id===band?'selected':''}>${esc(b.band)}</option>`).join('')}</select></label>
-    <div></div>${data.s3&&!onCard?save:''}</form>`:''}
-    ${fixed?`<p data-band-storage>${(()=>{const b=data.bands[0];const k=b.override||data.default;
-      return onCard?`Opslag van deze band: <b>${esc(words[k]||labels[k]||k)}</b> · ${b.override?'eigen keuze':'zoals de server'}. ${cardLink('Wijzigen bij '+(worker!.name||'de opslagmachine'))}`
-        :data.s3?'':`Opslag van deze band: <b>op deze server</b>. ${link('Machines','machines')}`})()}</p>${data.s3&&!onCard?`<form class="admpl"><div></div><div></div>${save}</form>`:''}`:''}
-    <p class="small" role="status"></p><p class="small admderived" data-derived></p>`;
+    <form class="admpl"><div><b>Hele server</b><span class="small">Voor bands zonder eigen keuze</span></div>${pick(data.default)}${save}</form>
+    ${data.bands.length?`<form class="admpl"><label class="small"><span>Band</span><select name="band">${data.bands.map(b=>`<option value="${b.id}" ${b.id===band?'selected':''}>${esc(b.band)}</option>`).join('')}</select></label>
+    <div></div>${save}</form><p class="small" role="status"></p><p class="small admderived" data-derived></p>`:''}`;
   bindStorageAudit(box);
-  const forms=[...box.querySelectorAll<HTMLFormElement>('form')];
-  const global=forms.find(f=>!f.querySelector('[name=band]')&&f.querySelector('[name=policy]'));
-  const one=forms.find(f=>f.querySelector('[name=band]'))||(fixed?forms[forms.length-1]:undefined);
+  const [global,one]=box.querySelectorAll<HTMLFormElement>('form');
   if(fixed) {
-    for(const node of [...box.children]) if (!node.querySelector('h3') && node!==one && !node.hasAttribute('data-band-storage') && node.getAttribute('role')!=='status')node.remove();
+    for(const node of [...box.children]) if (!node.querySelector('h3') && node!==one && node.getAttribute('role')!=='status')node.remove();
+    one.querySelector<HTMLSelectElement>('[name=band]')!.disabled=true;
   }
-  const current=()=>fixed?band:Number(one?.querySelector<HTMLSelectElement>('[name=band]')?.value)||0;
+  const current=()=>Number(one?.querySelector<HTMLSelectElement>('[name=band]')?.value)||0;
   box.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void drawStorage(box,current(),fixed,report);
-  // Opslaan shows once the choice differs; nothing waits disabled.
   const bind=(form:HTMLFormElement,id:number,initial:string)=>{
-    const choice=form.querySelector<HTMLSelectElement>('[name=policy]'), button=form.querySelector('button');
-    if(!choice||!button)return;
-    choice.onchange=()=>{button.hidden=choice.value===initial};
-    button.disabled=false;
-    button.hidden=true;
+    const choice=form.querySelector<HTMLSelectElement>('[name=policy]')!, button=form.querySelector('button')!;
+    choice.onchange=()=>{button.disabled=choice.value===initial};
+    button.disabled=true;
     form.onsubmit=async e=>{
       e.preventDefault();
-      if(button.hidden)return;
-      button.hidden=true;
+      if(button.disabled)return;
+      button.disabled=true;
       const policy=choice.value;
-      const res=await adm('PUT','/api/admin/storage',{band:id,policy});
+      if(worker&&(policy||data.default).includes('s3')){
+        const who=id?data.bands.find(b=>b.id===id)?.band:'alle bands zonder eigen keuze';
+        const note=`Dit geldt voor alle bestaande en nieuwe opnames, foto’s en video’s van ${esc(who||"deze band")}. De toegangsrechten in Akkoord blijven gelijk. ${storageProtection(worker)}`+
+          ((policy||data.default)==='s3'?' Na controle verwijdert Akkoord de lokale originelen.':'');
+        if(!await modal({title:'Opnames kopiëren?',note,ok:'Opslaan'})||!form.isConnected||policy!==choice.value){button.disabled=choice.value===initial;return}
+      }
+      const res=await adm('PUT','/api/admin/storage',{band:id,policy,session:worker?.session});
       if(saved(res,'Opslagkeuze bewaard.'))await drawStorage(box,current(),fixed,report);
-      else button.hidden=false;
+      else button.disabled=false;
     };
   };
-  if (!fixed&&global) bind(global,0,data.default);
+  if (!fixed) bind(global,0,data.default);
   if(!one)return;
   const show=()=>{
     const b=data.bands.find(b=>b.id===current())!;
-    if(!b)return;
-    const slot=one.querySelector('div');
-    if(slot&&data.s3&&!onCard){slot.innerHTML=pick(b.override,true);bind(one,b.id,b.override)}
-    box.querySelector('[role=status]')!.textContent=`${b.Total} ${b.Total===1?'opname':'opnames'} · ${b.Local} lokaal · ${b.Remote} gecontroleerd ${worker?'op '+(worker.name||'de opslagmachine'):data.s3?'in S3':'elders'}`+(b.Failed?` · ${b.Failed} mislukt, zie Verwerking`:'');
+    one.querySelector('div')!.innerHTML=pick(b.override,true);
+    bind(one,b.id,b.override);
+    box.querySelector('[role=status]')!.textContent=`${b.Total} ${b.Total===1?'opname':'opnames'} · ${b.Local} lokaal · ${b.Remote} gecontroleerd ${worker?'op de opslagmachine':'in S3'}`+(b.Failed?` · ${b.Failed} mislukt, zie Verwerking`:'');
     const extra=box.querySelector<HTMLElement>('[data-derived]');
     if(extra&&derived?.ok){
       extra.innerHTML=derivedLine(derived.j.bands.find(d=>d.id===b.id));
       const again=extra.querySelector<HTMLButtonElement>('[data-derive]');
       if(again)again.onclick=async()=>{
-        again.hidden=true;
+        again.disabled=true;
         const res=await adm('POST','/api/admin/storage/derived',{});
         toast(res.ok?'Ontbrekende bestanden worden gemaakt. Bekijk de voortgang bij Taken.':'Dat lukte niet. Probeer het later opnieuw.');
       };
     }
   };
-  const sel=one.querySelector<HTMLSelectElement>('[name=band]');
-  if(sel)sel.onchange=show;
+  one.querySelector<HTMLSelectElement>('[name=band]')!.onchange=show;
   show();
 }
 

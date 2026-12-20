@@ -185,7 +185,6 @@ func (j *jobRunner) work() {
 			j.s.cleanRetired(j.ctx)
 			j.s.cleanRetiredParts(j.ctx, true)
 			j.s.cleanRetiredMedia(j.ctx)
-			j.s.returnSweep(j.ctx)
 		}
 		if j == j.s.jobs {
 			j.s.refreshFeatures(j.ctx)

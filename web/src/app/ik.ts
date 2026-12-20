@@ -39,7 +39,6 @@ import { showWbw } from './wbw.ts';
 import { showOwnRecordings } from './ikopnames.ts';
 import { reportProblem, dataRowsHtml, deleteRowHtml, dataRightsClick } from './datarights.ts';
 import { remindersRow, loadReminders, wireReminders } from './reminders.ts';
-import { talkMuteRow, loadTalkMute, wireTalkMute } from './talkmute.ts';
 import { languageHtml, wireLanguage } from './language.ts';
 import { t } from './i18n.ts';
 import { drawMailSettings } from './mail.ts';
@@ -191,11 +190,6 @@ function settingsList(): [string, Field[]][] {
       ['stageLight', t('set.stageLight'), [['normal', normal], ['amber', t('set.amber')], ['red', t('set.redOnBlack')]], t('set.stageLightHint')],
       ['theme', t('set.theme'), [['auto', auto], ['light', t('set.light')], ['dark', t('set.dark')]]],
     ]],
-    // Pen (P58): what a stylus does on the sheet, and the honest line about what a web page cannot hear.
-    [t('set.pen'), [
-      ['penDraw', t('set.penDraw'), YN, t('set.penDrawHint')],
-      ['penTaps', t('set.penTaps'), YN, t('set.penTapsHint')],
-    ]],
     [t('set.listen'), [
       ['embeds', t('set.embeds'), YN, t('set.embedsHint')],
       ['ytHost', t('set.ytHost'), [['nocookie', 'youtube-nocookie.com'], ['youtube', 'youtube.com']], t('set.ytHostHint')],
@@ -289,8 +283,8 @@ function drawSettings() {
   $('ikJump').innerHTML = jumpList(groupsFor(st).map(groupInfo));
   markJump(current);
   const sync = document.getElementById('ikSync'); if (sync) sync.innerHTML = syncLine();
-  const [grepen, blad, akkoorden, podium, penGroup, listen, whole] = settingsList();
-  fill('ikWeergave', languageHtml() + [grepen, blad, akkoorden, podium, penGroup].map(([title, fields]) => sub(title) + (fields.length ? fields.map(fieldRow).join('') : sheetRow())).join('') + penLine());
+  const [grepen, blad, akkoorden, podium, listen, whole] = settingsList();
+  fill('ikWeergave', languageHtml() + [grepen, blad, akkoorden, podium].map(([title, fields]) => sub(title) + (fields.length ? fields.map(fieldRow).join('') : sheetRow())).join(''));
   fill('ikLuisteren', listen[1].map(fieldRow).join('') + spotifyHtml() + (spotifyLinked() ? whole[1].filter(f => f[0] === 'spPlay' || settings.spPlay).map(fieldRow).join('') : ''));
   if (st !== 'out') fill('ikMeld', meldingenHtml());
   fill('ikDevice', deviceHtml());
@@ -302,8 +296,6 @@ function drawSettings() {
 }
 
 const screen = () => new Set<string>(SCREEN_KEYS);
-/** Under Pen: what iPadOS never tells a web page, so nobody looks for a setting that cannot exist. */
-const penLine = () => `<p class="small" id="penPlatform" data-words="pen stylus apple pencil knijpen dubbeltikken s pen">${icon('info')} ${t('set.penPlatform')}</p>`;
 /** Blad: the sheet's settings moved to the song's Opmaak panel; this row only leads there. */
 const sheetRow = () => row({ id: 'blad', label: t('set.sheetRow'), hint: t('set.sheetRowHint'), words: SHEET_WORDS,
   action: `<a class="sm btn" href="/liedjes" data-blad>${t('set.sheetRowOpen')} ›</a>` });
@@ -327,7 +319,6 @@ function meldingenHtml(): string {
     + row({ id: 'pushdevs', label: t('set.pushDevices'), value: pushDevicesSummary(), more: t('set.view'), words: 'pushdienst apparaten meldingen verwijderen', editor: pushDevicesHtml() })
     + '<div id="ikMailRow"></div>'
     + '<div id="ikPleinRow"></div>'
-    + talkMuteRow()
     + remindersRow()
     + momentSwitchHtml();
 }
@@ -442,7 +433,7 @@ function showSettings(at: GroupId | null) {
   void loadSpotify(redraw);
   void showAccount();
   if (state() === 'band') { void showPrivacy($('ikPrivacyBody')); void showProfile() }
-  if (state() !== 'out') { void loadPushDevices(redraw); void loadReminders(redraw); void loadTalkMute(redraw) }
+  if (state() !== 'out') { void loadPushDevices(redraw); void loadReminders(redraw) }
   const [g, spot] = fromLocation(at);
   openGroup(g, false);
   if (!quiet) requestAnimationFrame(() => {
@@ -458,21 +449,20 @@ function showSettings(at: GroupId | null) {
 /** Every row of Instellingen in the search (places.ts), with its group. */
 function places(): Place[] {
   const P = (...p: string[]) => [t('rail.ik'), t('menu.settings'), ...p].join(' → ');
-  const [grepen, blad, akkoorden, podium, penGroup, listen] = settingsList();
+  const [grepen, blad, akkoorden, podium, listen] = settingsList();
   const fields = ([section, fields]: [string, Field[]], g: string, hash: string): Place[] => fields.map(([k, label, opts, hint]) => ({
     title: label, where: P(g, section), href: '/ik/instellingen#' + hash, at: `#ikSettings [data-field="${k}"]`,
     words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
   }));
   const own = (title: string, g: GroupId, at: string, words: string): Place => ({ title, where: P(groupInfo(g).title), href: '/ik/instellingen#' + g, at, words });
   return [
-    ...[grepen, blad, akkoorden, podium, penGroup].flatMap(x => fields(x, t('set.gWeergave'), 'weergave')),
+    ...[grepen, blad, akkoorden, podium].flatMap(x => fields(x, t('set.gWeergave'), 'weergave')),
     { title: t('set.sheetRow'), where: [t('rail.liedjes'), 'Opmaak'].join(' → '), href: '/liedjes', words: SHEET_WORDS },
     ...fields([t('set.gLuisteren'), listen[1]], t('set.gLuisteren'), 'luisteren').map(p => ({ ...p, where: P(t('set.gLuisteren')) })),
     own(t('lang.h'), 'weergave', '#langField', 'taal language vertaling'),
     own(t('set.whereRow'), 'meldingen', '[data-row=soorten]', 'wat komt waar meldingen soorten e-mail apparaat standaard'),
     own(t('set.notifyRow'), 'meldingen', '[data-row=notify]', 'meldingen op dit apparaat notificaties push browser'),
     own(t('set.pushDevices'), 'meldingen', '[data-row=pushdevs]', 'pushdienst apparaten meldingen'),
-    own('Bandgesprekken stil', 'meldingen', '[data-row=talkmute]', 'stil dempen mute kanaal band gesprekken vermeldingen mededelingen'),
     own(t('set.remindersRow'), 'meldingen', '[data-row=reminders]', 'herinneringen herinneren stemmen beschikbaarheid'),
     own('Pleinen: stille uren en weekoverzicht', 'meldingen', '[data-row=pleinrust]', 'pleinen rust stille uren weekoverzicht uit je pleinen'),
     own(t('set.signinRow'), 'account', '#signinH', 'passkey wachtwoord gebruikersnaam inloggen'),
@@ -498,7 +488,6 @@ export function initIk() {
   wireMomentSwitch(root, redraw);
   wireSpotify(root, redraw);
   wireReminders(root, redraw, refreshTalk);
-  wireTalkMute(root, redraw);
   root.addEventListener('input', e => {
     const el = e.target as HTMLElement;
     if (el.id === 'ikFilter') { runFilter((el as HTMLInputElement).value); return }

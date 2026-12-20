@@ -106,9 +106,9 @@ try {
     check(await A.until(`const s=(()=>{${scrolled}})();return s.min&&!s.sub&&s.top>=0&&s.top<4`), `${w}: session: on scroll the header stays as one title row`, await A.ev(scrolled));
     await A.ev(`document.querySelector('#vRec .recm').scrollTop=0`);
     check(await A.until(`return !document.querySelector('.view.active .objhead').classList.contains('min')`), `${w}: session: back at the top the meta line returns`);
-    // Opened directly (no app page behind it): back goes to the evening's page (K27 step 2), or Geweest for a loose night (K27, 20 Dec).
+    // Opened directly (no app page behind it): back goes to Sessies.
     await A.click('.view.active .objhead .objback');
-    check(await A.until(`return /\\/afspraak\\/\\d+$/.test(location.pathname)?!!document.querySelector('#vAfspraak.active'):/\\/(opnames|agenda\\/geweest)$/.test(location.pathname)&&getComputedStyle(document.querySelector('header.top')).display!=='none'`), `${w}: session: back (opened directly) goes to the evening's page (or Geweest with the top bar again)`, await A.ev(`return [location.pathname+location.search,getComputedStyle(document.querySelector('header.top')).display]`));
+    check(await A.until(`return location.pathname.endsWith('/sessies')&&getComputedStyle(document.querySelector('header.top')).display!=='none'`), `${w}: session: back (opened directly) goes to Sessies, with the top bar again`);
 
     // ---- a take: header, player, Op mijn werklijst, back to where you came from ----
     await A.go(`/opnames/sessie/${demo.night}`);
@@ -233,19 +233,8 @@ try {
   await shot(A, 'take-1440');
   check(results['take-1440'].topH > 0 && !results['take-1440'].objhead, '1440: the top bar stays and no object header shows', results['take-1440']);
   check(await A.ev(`return !!document.querySelector('#rnBody [data-a=practiceTake]')?.checkVisibility()`), '1440: Op mijn werklijst shows on the take');
-  // J40: Opnames → Per liedje: the song's own row has Werklijst beside Alles afspelen (one tap, no take page first).
-  {
-    await A.ev(`const w=(await (await fetch('/api/practice')).json()).work.filter(x=>x.song===${demo.song});for(const x of w)await fetch('/api/practice/work/'+x.id,{method:'DELETE',headers:{'X-Akkoord':'1'}})`);
-    await A.go('/opnames');
-    await A.until(`return !!document.querySelector('#vRec.active [data-mode=liedjes]')`, 9000);
-    await A.ev(`const b=document.querySelector('#vRec.active [data-mode=liedjes]');if(b.getAttribute('aria-pressed')!=='true'&&!b.classList.contains('on'))b.click()`);
-    const wb = `.view.active .rl-s[data-key="s${demo.song}"] [data-sa=work]`;
-    check(await A.until(`return !!document.querySelector(${JSON.stringify(wb)})?.checkVisibility()`, 9000), '1440: Per liedje, the song row offers Werklijst');
-    await A.click(wb);
-    check(await A.until(`return (await (await fetch('/api/practice')).json()).work.some(x=>x.song===${demo.song})`), '1440: Werklijst on the song row puts the song on my werklijst');
-  }
   await A.go(`/opnames/sessie/${demo.night}`);
-  check(await A.until(`return !!document.querySelector('#vRec.active #rnHead .rnhead')?.checkVisibility()&&!!document.querySelector('.sessBack')?.checkVisibility()`, 9000), '1440: the session keeps its own header and its back link');
+  check(await A.until(`return !!document.querySelector('#vRec.active #rnHead .rnhead')?.checkVisibility()&&!!document.querySelector('.sessBack')?.checkVisibility()`, 9000), '1440: the session keeps its own header and Sessies link');
   results['session-1440'] = await measure(A);
   await shot(A, 'session-1440');
   await A.go(`/liedjes/${demo.song}`);

@@ -568,28 +568,16 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 	me := member(r)
 	todo := func(t startTodo) { out.Todo = append(out.Todo, t) }
 	var account struct {
-		Recovery  bool              `json:"recovery"`
-		Passkeys  []json.RawMessage `json:"passkeys"`
-		SecondWay store.SecondWay   `json:"second_way"`
+		Recovery bool              `json:"recovery"`
+		Password int64             `json:"password"`
+		Passkeys []json.RawMessage `json:"passkeys"`
 	}
 	if s.sub(r, acct, "/api/account", &account) == http.StatusOK {
 		if !account.Recovery {
 			todo(startTodo{Kind: "recovery", Icon: "key", Title: "Bewaar je herstelcode", Hint: "Zonder herstelcode kom je er op een nieuw apparaat niet meer in.", Href: "/ik/instellingen#personal"})
 		}
-		// Only what still works when this device is gone counts (store.SecondWay):
-		// a passkey on this phone alone goes with the phone.
-		if !account.SecondWay.OK {
-			t := startTodo{Kind: "signin", Icon: "lock", Title: "Inloggen zonder dit apparaat", Hint: "Een passkey die meegaat naar je nieuwe telefoon, een wachtwoord of je e-mailadres, voor als je telefoon kwijt is.", Href: "/ik/account?tweede=1"}
-			if len(account.Passkeys) > 0 {
-				t.Hint = "Je passkey staat alleen op dit apparaat. Kies er een die meegaat naar je nieuwe telefoon, een wachtwoord of je e-mailadres."
-			}
-			// The evening before the first gig (and on the day): the moment it matters.
-			if band, ok := s.st.FirstGig(r.Context(), me.Account, now.AddDate(0, 0, 1).Format("2006-01-02")); ok && now.Hour() >= 17 {
-				t.Kind, t.Title = "signin_gig", "Morgen speel je met "+band+". Kom je er nog in als je telefoon kwijt is?"
-			} else if band, ok := s.st.FirstGig(r.Context(), me.Account, now.Format("2006-01-02")); ok {
-				t.Kind, t.Title = "signin_gig", "Vandaag speel je met "+band+". Kom je er nog in als je telefoon kwijt is?"
-			}
-			todo(t)
+		if account.Password == 0 && len(account.Passkeys) == 0 {
+			todo(startTodo{Kind: "signin", Icon: "lock", Title: "Inloggen zonder dit apparaat", Hint: "Een passkey of wachtwoord, voor als je telefoon kwijt is.", Href: "/ik/instellingen#signinH"})
 		}
 	}
 	var mail struct {
@@ -843,27 +831,8 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		t.Group, t.Band = b.Slug, b.Name
 		out.Todo = append(out.Todo, t)
 	}
-	// A Mededeling for the band not read yet (announce.go): first, also when
-	// its channel or the band's talk is muted.
-	var ns []struct {
-		Kind     string `json:"kind"`
-		Read     bool   `json:"read"`
-		By       string `json:"by"`
-		Conv     int64  `json:"conv"`
-		Title    string `json:"conv_title"`
-		Message  int64  `json:"message"`
-		Excerpt  string `json:"excerpt"`
-		HomeSlug string `json:"home_slug"`
-	}
-	if s.sub(r, b.Slug, "/api/notices", &ns) == http.StatusOK {
-		for _, n := range ns {
-			if n.Kind == "mededeling" && !n.Read && n.HomeSlug == b.Slug {
-				add(startTodo{Kind: "mededeling", Icon: "megaphone", Title: "Mededeling van " + n.By + " · " + n.Title, Hint: firstLine(n.Excerpt), Href: fmt.Sprintf("/overleg/%d#m%d", n.Conv, n.Message)})
-			}
-		}
-	}
 	if s.startNoRoles(r, b.Member, now) {
-		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de agenda en de partijen rekenen ermee.", Href: "/ik/profiel"})
+		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de agenda en de partijen rekenen ermee.", Href: "/ik/profiel#prRoles"})
 	}
 	// Beslissen (lids): who wants in, who waits for a second lid, reclaims, departures, In memoriam.
 	var reqs []struct {
@@ -986,18 +955,13 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		}
 	}
 	// The rest: unread chat, room needs, gear, open votes.
-	// A muted channel, or the band's talk muted, gives no rows (announce.go).
 	var chans []startChan
-	var talk struct {
-		Muted bool `json:"muted"`
-	}
-	s.sub(r, b.Slug, "/api/talk/muted", &talk)
-	if !talk.Muted && s.sub(r, b.Slug, "/api/convs?kind=channel", &chans) == http.StatusOK {
+	if s.sub(r, b.Slug, "/api/convs?kind=channel", &chans) == http.StatusOK {
 		for _, t := range chatTodos(chans) {
 			add(t)
 		}
 		for _, c := range chans {
-			if c.Kind == "channel" && c.Archived == 0 && c.Unread > 0 && !c.Muted {
+			if c.Kind == "channel" && c.Archived == 0 && c.Unread > 0 {
 				out.chats = append(out.chats, startChat{Slug: b.Slug, Band: b.Name, Title: c.Title, By: c.LastBy, Line: firstLine(c.LastBody),
 					Unread: c.Unread, At: c.LastAt, Href: fmt.Sprintf("/overleg/%d", c.ID)})
 			}
@@ -1089,7 +1053,6 @@ type startChan struct {
 	LastAt   int64  `json:"last_at"`
 	LastBy   string `json:"last_by"`
 	LastBody string `json:"last_body"`
-	Muted    bool   `json:"muted"`
 }
 
 // chatTodos: one Te doen row per channel with unread messages, the latest
@@ -1099,7 +1062,7 @@ type startChan struct {
 func chatTodos(cs []startChan) []startTodo {
 	var un []startChan
 	for _, c := range cs {
-		if c.Kind == "channel" && c.Archived == 0 && c.Unread > 0 && !c.Muted {
+		if c.Kind == "channel" && c.Archived == 0 && c.Unread > 0 {
 			un = append(un, c)
 		}
 	}
@@ -1244,9 +1207,6 @@ type startNewTakes struct {
 	Count  int      `json:"count"`
 	Titles []string `json:"titles"`
 	Latest int64    `json:"latest,omitempty"`
-	// The latest one's evening (K27 step 2): the tile opens its date page on Erna, the take marked on the strip.
-	Event int64  `json:"event,omitempty"`
-	Day   string `json:"day,omitempty"`
 }
 
 // startUnread adds a band's unread recordings to Nieuw om te horen, through
@@ -1269,9 +1229,6 @@ func (s *server) startUnread(r *http.Request, b store.MyBand, out *startOut) {
 	for _, u := range unread.Latest {
 		if out.NewTakes.Latest == 0 {
 			out.NewTakes.Latest = u.ID
-			if b.Tier == store.TierLid || b.Tier == store.TierInvaller {
-				out.NewTakes.Event, out.NewTakes.Day = u.Event, u.Day
-			}
 		}
 		if b.Tier == store.TierAanhang {
 			continue // aanhang's start page names no songs (UX §4ad)

@@ -313,15 +313,6 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
-	if strings.HasSuffix(name, "_event_studio.sql") {
-		// A studio day is a third kind of appointment (K27).
-		if err := widenChecks(ctx, tx, [][3]string{
-			{"events", `'repetitie', 'optreden')`, `'repetitie', 'optreden', 'studio')`},
-			{"played", `'optreden', 'repetitie')`, `'optreden', 'repetitie', 'studio')`},
-		}); err != nil {
-			return err
-		}
-	}
 	if strings.HasSuffix(name, "_learn_notices.sql") {
 		// Songs put on your Leerlijst (store/transitions.go, NotifyLearn).
 		if err := widenChecks(ctx, tx, [][3]string{
@@ -365,14 +356,6 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 	}
 	if strings.HasSuffix(name, "_kiezen_twins.sql") {
 		if err := kiezenBusy(ctx, tx); err != nil {
-			return err
-		}
-	}
-	if strings.HasSuffix(name, "_announcements.sql") {
-		// A Mededeling for the band (store/announce.go).
-		if err := widenChecks(ctx, tx, [][3]string{
-			{"notices", `'vraag', 'aanvraag')`, `'vraag', 'aanvraag', 'mededeling')`},
-		}); err != nil {
 			return err
 		}
 	}

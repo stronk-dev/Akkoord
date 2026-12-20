@@ -204,8 +204,6 @@ func (s *server) publishTakes(w http.ResponseWriter, r *http.Request) {
 		Rev  int64   `json:"rev"`
 		Text *string `json:"text"` // the uploader's line for the band (the batch's digest)
 		Post *bool   `json:"post"` // post the digest card in Algemeen (on by default in the app)
-		// Chapter restricts the publication to that one chapter (Knip aanpassen).
-		Chapter string `json:"chapter"`
 	}
 	if !readJSON(w, r, &q) {
 		return
@@ -236,27 +234,10 @@ func (s *server) publishTakes(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	res, status, msg, err := s.publishChapters(ctx, m, src, q.Rev, q.Chapter)
-	switch {
-	case err != nil:
-		serverErr(w, err)
-	case status != 0:
-		writeErr(w, status, msg)
-	default:
-		writeJSON(w, http.StatusOK, res)
-	}
-}
-
-// publishChapters publishes the saved selection of src at rev (only: just
-// that chapter, which must be playable): chapters without a take or with new
-// audio are rendered (a server job, else listed for the browser), changed
-// words update the take in place, withdrawn takes come back. A refusal is a
-// status and message; err is a server error.
-func (s *server) publishChapters(ctx context.Context, m store.Member, src store.Recording, rev int64, only string) (publishResult, int, string, error) {
-	var res publishResult
 	takes, err := s.st.SourceTakes(ctx, m.Workspace.ID, src.ID)
 	if err != nil {
-		return res, 0, "", err
+		serverErr(w, err)
+		return
 	}
 	byCh := map[string]store.Recording{}
 	for _, t := range takes {
@@ -266,13 +247,11 @@ func (s *server) publishChapters(ctx context.Context, m store.Member, src store.
 	var skips []recSpan
 	json.Unmarshal(src.Chapters, &chs)
 	json.Unmarshal(src.Skips, &skips)
+	var res publishResult
 	playable := false
 	for i, c := range chs {
-		if only != "" && c.ID != only {
-			continue
-		}
 		p := planTake(src, skips, c, s.derives("publish"))
-		if (c.Omit && only == "") || p == nil {
+		if c.Omit || p == nil {
 			continue
 		}
 		playable = true
@@ -293,9 +272,11 @@ func (s *server) publishChapters(ctx context.Context, m store.Member, src store.
 			nt.Chapters, _ = json.Marshal(nc)
 			if err := s.st.UpdateTakeMeta(ctx, m.Workspace.ID, t.ID, t.Rev, nt); err != nil {
 				if errors.Is(err, store.ErrStale) || errors.Is(err, store.ErrNotFound) {
-					return res, http.StatusConflict, "recording changed, publish again", nil
+					writeErr(w, 409, "recording changed, publish again")
+					return
 				}
-				return res, 0, "", err
+				serverErr(w, err)
+				return
 			}
 			res.Updated++
 			s.publishChanged(m.Workspace.ID, t.ID)
@@ -304,28 +285,31 @@ func (s *server) publishChapters(ctx context.Context, m store.Member, src store.
 		}
 		if t.Visibility == "private" {
 			if err := s.reshareTake(ctx, m, t.ID); err != nil {
-				return res, 0, "", err
+				serverErr(w, err)
+				return
 			}
 			res.Reshared++
 		}
 	}
 	if !playable {
-		return res, http.StatusBadRequest, "no chapters selected", nil
+		writeErr(w, http.StatusBadRequest, "no chapters selected")
+		return
 	}
 	switch {
 	case len(res.Render) == 0:
 		res.State = "done"
 	case s.derives("publish"):
 		res.State = "queued"
-		jv, err := s.jobs.enqueue(store.JobSpec{Workspace: m.Workspace.ID, Recording: src.ID, Kind: "publish", Chapter: only, Input: store.JobInput{By: m.ID, Rev: rev}})
+		jv, err := s.jobs.enqueue(store.JobSpec{Workspace: m.Workspace.ID, Recording: src.ID, Kind: "publish", Input: store.JobInput{By: m.ID, Rev: q.Rev}})
 		if err != nil {
-			return res, 0, "", err
+			serverErr(w, err)
+			return
 		}
 		res.Job = &jv
 	default:
 		res.State = "browser"
 	}
-	return res, 0, "", nil
+	writeJSON(w, http.StatusOK, res)
 }
 
 // mayPublish: only the uploader publishes the current revision of a complete recording.
@@ -339,8 +323,6 @@ func (s *server) mayPublish(w http.ResponseWriter, m store.Member, src store.Rec
 		writeErr(w, http.StatusForbidden, "only the uploader publishes")
 	case src.State == "uploading":
 		writeErr(w, http.StatusConflict, "upload not complete")
-	case src.Origin == store.OriginLes:
-		writeErr(w, http.StatusBadRequest, "a lesson stays personal")
 	case rev <= 0 || rev != src.Rev:
 		writeErr(w, http.StatusConflict, "stale")
 	default:
@@ -418,10 +400,7 @@ type takeWork struct {
 // takesPlan lists the chapters of src whose take is missing or whose audio
 // changed. A take installed by an earlier attempt drops out, so a retry
 // skips finished takes.
-//
-// only: just that chapter (a publish job for one take, JobSpec.Chapter);
-// "" plans every chapter.
-func (s *server) takesPlan(ctx context.Context, ws int64, src store.Recording, only string) ([]takeWork, error) {
+func (s *server) takesPlan(ctx context.Context, ws int64, src store.Recording) ([]takeWork, error) {
 	takes, err := s.st.SourceTakes(ctx, ws, src.ID)
 	if err != nil {
 		return nil, err
@@ -437,11 +416,8 @@ func (s *server) takesPlan(ctx context.Context, ws int64, src store.Recording, o
 	gains := chapterGains(chs)
 	var todo []takeWork
 	for i, c := range chs {
-		if only != "" && c.ID != only {
-			continue
-		}
 		p := planTake(src, skips, c, true)
-		if (c.Omit && only == "") || p == nil {
+		if c.Omit || p == nil {
 			continue
 		}
 		wk := takeWork{i: i, c: c, p: p, recipe: mediaproc.RenderRecipe{Keeps: spans(p.spec.Keeps), Gains: gains, Duration: src.Duration,
@@ -466,7 +442,7 @@ func (s *server) takesJob(ctx context.Context, q *job, src store.Recording, file
 	if src.Rev != q.rev {
 		return errors.New("the recording changed since; publish again")
 	}
-	todo, err := s.takesPlan(ctx, q.ws, src, q.Chapter)
+	todo, err := s.takesPlan(ctx, q.ws, src)
 	if err != nil {
 		return err
 	}
@@ -625,7 +601,6 @@ func (s *server) takeUpload(w http.ResponseWriter, r *http.Request, q *recReq) s
 	}
 	rec := takeRecord(src, chs[i], i, p, old)
 	rec.Day, rec.Part, rec.Event, rec.OwnSetlist, rec.Peaks = src.Day, src.Part, src.Event, src.OwnSetlist, peaks
-	rec.Origin = src.Origin // a take shares its source's evening
 	return rec
 }
 

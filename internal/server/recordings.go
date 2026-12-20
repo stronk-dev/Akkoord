@@ -121,7 +121,6 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/recordings/{id}/keep", s.auth(s.recEnabled(s.keepRecording)))
 	mux.Handle("PUT /api/recordings/{id}/aanhang", s.auth(s.recEnabled(s.setRecAanhang)))
 	s.trackRoutes(mux)
-	s.recutRoutes(mux)
 }
 
 func (s *server) recEnabled(h http.HandlerFunc) http.HandlerFunc {
@@ -248,7 +247,6 @@ type recReq struct {
 	StemLabel string `json:"stem_label"`
 	OwnWork   bool   `json:"own_work"`
 	Version   int64  `json:"version"` // the song version (migration 0049)
-	Origin    string `json:"origin"`  // where it comes from (migration 0131); "" picks the default
 	// create: a session started now in the browser, its local wall-clock time
 	// ("2006-01-02T15:04"); without an event it joins tonight's (startedNight).
 	Started string `json:"started"`
@@ -668,10 +666,6 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 		}
 		if msg == "" {
 			msg = s.applyTrack(r.Context(), member(r).Workspace.ID, &rec, q.Kind, q.Song, q.Version, q.StemGroup, q.StemLabel, q.OwnWork)
-		}
-		if msg == "" {
-			// A session without one follows its event (the store's default).
-			rec.Origin, msg = originFor(rec.Kind, q.Origin, "", rec.SongID != 0)
 		}
 	}
 	if msg != "" {

@@ -1,9 +1,0 @@
-Title: Kaal
-
-[Couplet]
-regel een
-regel twee
-regel drie
-
-[Refrein]
-zing mee

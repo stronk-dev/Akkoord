@@ -117,8 +117,6 @@ const settle = p => p.until(`const n=document.body.innerHTML.length;await new Pr
 //   type(spec, text) one field, one interaction ({enter: true}: the field's
 //                    Enter is part of typing it, as on a phone keyboard's Ga)
 //   hover(spec)      the mouse over it (desk only; no tap, counts 0)
-//   stroke(spec)     a stylus line across it (pointerType pen): one interaction, the
-//                    stroke itself (drawing on the sheet, P55)
 // Options on any step: vp: 390|1440 (only at that width), why: a label,
 // pre: true (done before the moment begins; counted in taps, not in the
 // moment's taps: opening Podium before the first song).
@@ -197,19 +195,6 @@ async function runStep(p, s, vp) {
   if (s.op === 'pick') {
     await inPage(p, `const e=find(${JSON.stringify(s.spec)});e.value=${JSON.stringify(s.value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))`);
     Object.assign(rec, { taps: 2, ok: true, where: 'select' });
-    await settle(p);
-    return rec;
-  }
-  if (s.op === 'stroke') {
-    const d = await locate(p, s.spec, s.wait ?? 4000);
-    if (!d) { rec.error = 'not found: ' + JSON.stringify(s.spec); return rec }
-    const pt = await inPage(p, `const e=find(${JSON.stringify(s.spec)});e.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const r=e.getBoundingClientRect();return {x:r.left+Math.min(12,r.width/4),y:r.top+r.height/2}`);
-    const pen = (type, x, y, down) => p.send('Input.dispatchMouseEvent', { type, x, y, pointerType: 'pen', clickCount: 1, button: down || type === 'mouseReleased' ? 'left' : 'none', buttons: down ? 1 : 0, force: down ? 0.5 : 0 });
-    await pen('mouseMoved', pt.x, pt.y, false);
-    await pen('mousePressed', pt.x, pt.y, true);
-    for (let i = 1; i <= 6; i++) await pen('mouseMoved', pt.x + i * 12, pt.y + (i % 2 ? 2 : -2), true);
-    await pen('mouseReleased', pt.x + 72, pt.y, false);
-    Object.assign(rec, { target: 'pen stroke on ' + (d.text || d.tag), inView: d.inView, where: 'page', input: 'pen', ok: true });
     await settle(p);
     return rec;
   }
@@ -379,9 +364,6 @@ async function fixture() {
   // The Werf gig is public: on the poster page and on the uitagenda.
   await call(S, 'PUT', `/api/band/page/gigs/${demo.gig}`, { shared: true, public: true });
   await call(S, 'PUT', `/api/scene/events/${demo.gig}`, { visibility: 'public', kind: 'gig', region: 'utrecht', blurb: 'Live aan de kade. Twee sets met eigen werk en een paar traditionele liedjes.' });
-  // A bevestigd gig that is not Openbaar (J38, leider-plein-openbaar): the plein's Delen lists it off, with
-  // Openbaar maken. Its own date, far after the Werf gig, so no other journey's next gig changes.
-  await must(S, 'POST', '/api/planner/events', { day: day(40), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'Het Paviljoen' });
   const slug = (await call(S, 'GET', '/api/band/page')).j?.page?.public?.slug || '';
   // A post for everyone, also without an account (U47): under Berichten on the public page.
   await call(S, 'POST', '/api/band/posts', { body: 'Zaterdag spelen we in de Kade. Kom langs!', audience: 'public', as_band: true });
@@ -448,28 +430,14 @@ async function fixture() {
   // Ten seconds of quiet so notices and live pushes settle.
   await sleep(500);
   // A published take of Zomerregen (the take page's own journeys, U90).
-  const takeRec = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen);
-  const take = takeRec?.id ?? 0;
-  // K27: "that take from October": the month of the fixture's take, as a member would type it.
-  const takeMonth = takeRec?.day ? ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][+takeRec.day.slice(5, 7) - 1] : '';
-  // K27: an idea without a song, Jules's own (a phone memo), for Nog zonder liedje.
-  sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, size, received, state, visibility, ext, mime, kind, origin, duration)
-    VALUES (${ws}, ${id('Jules')}, 'Riffje', '${day(-1)}', 1000, 1000, 'draft', 'private', 'mp3', 'audio/mpeg', 'home', 'idee', 20)`);
-  const idea = +sql(`SELECT id FROM recordings WHERE name='Riffje' AND workspace_id=${ws} LIMIT 1`) || 0;
-  // K27: a studio day is an appointment (20 Dec): last week's, with a mix and a stem of Zomerregen shared with the band.
-  const studio = await must(S, 'POST', '/api/planner/events', { day: day(-12), part: 'middag', kind: 'studio', state: 'bevestigd', place: 'Studio Noord' });
-  for (const [name, kind, label] of [['Zomerregen mix 1', 'session', ''], ['Zomerregen bas', 'stem', 'bas']])
-    sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, event_id, size, received, state, visibility, ext, mime, kind, origin, duration, song_id, stem_label)
-      VALUES (${ws}, ${id('Sanne')}, '${name}', '${day(-12)}', 'middag', ${studio.id}, 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', '${kind}', 'studio', 180, ${demo.ids.zomerregen}, '${label}')`);
+  const take = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen)?.id ?? 0;
   // One take is for the aanhang, so "is there anything new to hear?" has an answer for Joris.
   if (take) await must(S, 'PUT', `/api/recordings/${take}/aanhang`, { on: true });
   const joris = ((await call(people.Joris, 'GET', '/api/recordings')).j ?? []).map(r => r.id);
   check(!!take && joris.includes(take), 'fixture: a take of Zomerregen is shared with the aanhang', { take, joris });
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
   const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
-  // Podium remembers Bladeren per device (J40a): a journey that chooses it starts from off.
-  const stageFresh = async () => { await people.Jules.ev(`localStorage.removeItem('akkoord.stage.auto')`) };
-  return { demo, slug, lesbrief, code, ws, bo, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, studio: studio.id, sheetShown, stageFresh };
+  return { demo, slug, lesbrief, code, ws, bo, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown };
 }
 
 // ---------------------------------------------------------------------------

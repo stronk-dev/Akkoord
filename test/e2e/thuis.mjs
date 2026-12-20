@@ -148,6 +148,17 @@ try {
   check((await railShown(S)).includes('vandaag'), 'oud-lid: Vandaag in the rail');
   check(await S.ev(`return !document.querySelector('[id^=wLoop]')`), 'oud-lid: no Muziek maken (U96)');
   await both(S, 'oudlid-start', '#tErbij');
+  // What waits for you comes first (UX §4af, J44): the way back into a band is in view without
+  // scrolling, above Afscheid and the Muzikantkaart, at both widths.
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await S.size(w, h); await sleep(300);
+    const y = await S.ev(`for(let a=document.getElementById('vToday');a;a=a.parentElement)a.scrollTop=0;scrollTo(0,0);
+      let fold=innerHeight;for(let a=document.getElementById('jdTiles').parentElement;a&&a!==document.body;a=a.parentElement){const s=getComputedStyle(a);if(/(auto|scroll)/.test(s.overflowY))fold=Math.min(fold,a.getBoundingClientRect().bottom)}
+      const top=id=>Math.round(document.getElementById(id)?.getBoundingClientRect().top??-1),code=document.querySelector('#tErbij [data-code]').getBoundingClientRect();
+      return {fold:Math.round(fold),erbij:top('tErbij'),code:Math.round(code.top),afscheid:top('tAfscheid'),kaart:top('tKaart'),mine:document.getElementById('tErbij').closest('[data-w]')?.hasAttribute('data-mine')}`);
+    check(y.mine && y.code + 24 < y.fold && y.erbij <= y.afscheid && y.erbij <= y.kaart, `oud-lid (${w}): Erbij komen is yours, in view without scrolling, above Afscheid and the Muzikantkaart`, y);
+  }
+  await S.size(1440, 900);
 
   // ---- Aanhang worden from the public band page (U21), withdraw (U10) ----
   const pg = (await call(A, 'PUT', '/api/band/page', { public: { on: true } })).j;

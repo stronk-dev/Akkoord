@@ -27,11 +27,10 @@ test('on the day of a gig the Draaiboek comes first; a rehearsal keeps its agend
   assert.ok(blocksFor('optreden', 'dag').includes('opnemen'));
 });
 
-test('afterwards: the avondstrook, the takes, one Afronden and the thread; never Kom je?', () => {
+test('afterwards: the takes, Afronden and the thread; never Kom je?', () => {
   for (const kind of ['repetitie', 'optreden']) {
     const b = blocksFor(kind, 'erna');
-    assert.deepEqual(b.slice(0, 2), ['strook', 'takes'], 'K27: the evening as a strip on top, then its takes');
-    assert.equal(b.filter(x => x === 'afronden').length, 1);
+    assert.equal(b[0], 'takes');
     assert.ok(b.includes('afronden') && b.includes('overleg'));
     assert.ok(!b.includes('kom'));
   }
@@ -50,12 +49,4 @@ test('a cancelled appointment asks nothing', () => {
 test('the agenda heading follows the phase', () => {
   assert.equal(agendaTitle('voor'), 'Programma');
   assert.match(agendaTitle('dag'), /nu bezig/);
-});
-
-test('a studio day is planned like a rehearsal and afterwards shows its mixes and stems (K27)', () => {
-  assert.deepEqual(blocksFor('studio', 'voor'), ['kom', 'agenda', 'set', 'overleg']);
-  const b = blocksFor('studio', 'erna');
-  assert.deepEqual(b.slice(0, 3), ['strook', 'studio', 'takes']);
-  assert.equal(b.filter(x => x === 'afronden').length, 1);
-  assert.ok(!blocksFor('repetitie', 'erna').includes('studio'));
 });

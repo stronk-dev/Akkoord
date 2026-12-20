@@ -56,6 +56,19 @@ async function tiling(p, name) {
       const solid=ts.filter(t=>t.bg==='rgb(195, 54, 32)');
       return {n:ts.length,over,master:m?.w,first:first?.w,solid:solid.map(t=>t.w),ok:!over&&m&&first&&m.w===first.w&&solid.every(t=>t.m&&t.u==='1')&&solid.length<=1}`);
     check(r?.ok, `${name}: tiles at ${w}: no overlap, the master first, at most one solid tile`, r);
+    // What waits for you comes first (UX §4af, J44): in view without scrolling; on a phone every
+    // tile of yours above every other one but Nu; at 1440 nothing quiet above one of yours; a line
+    // whose step waits shows that step.
+    const y = await p.ev(`for(let a=document.getElementById('vToday');a;a=a.parentElement)a.scrollTop=0;scrollTo(0,0);
+      let fold=innerHeight;for(let a=document.getElementById('jdTiles').parentElement;a&&a!==document.body;a=a.parentElement){const s=getComputedStyle(a);if(/(auto|scroll)/.test(s.overflowY))fold=Math.min(fold,a.getBoundingClientRect().bottom)}
+      const ts=[...document.querySelectorAll('#jdTiles>[data-w]')].filter(e=>e.getClientRects().length).map(e=>({w:e.dataset.w,u:e.dataset.u,mine:e.hasAttribute('data-mine'),top:Math.round(e.getBoundingClientRect().top)}));
+      const mine=ts.filter(t=>t.mine),rest=ts.filter(t=>!t.mine&&t.u!=='1'&&t.w!=='quick'),quiet=rest.filter(t=>t.u==='4');
+      const go=document.querySelector('#wLoop[data-mine] .lpview:not([hidden]) .lpcall');
+      return {fold:Math.round(fold),ts,first:mine.length?Math.min(...mine.map(t=>t.top)):null,
+        phoneOk:mine.every(m=>rest.every(o=>o.top>m.top)),deskOk:mine.every(m=>quiet.every(o=>o.top>=m.top-1)),call:go?Math.round(go.getBoundingClientRect().top):null}`);
+    check(y.first === null || y.first + 40 < y.fold, `${name}: at ${w} the first tile of yours is in view without scrolling`, y);
+    check(w < 701 ? y.phoneOk : y.deskOk, `${name}: at ${w} ${w < 701 ? 'your tiles come before the rest (but Nu)' : 'nothing quiet above a tile of yours'}`, y.ts);
+    if (y.call !== null) check(y.call + 24 < y.fold, `${name}: at ${w} the line's waiting step is in view without scrolling`, y);
   }
   await p.size(1280, 900); await sleep(200);
 }
@@ -112,7 +125,7 @@ try {
   // Snel holds actions, never a place the navigation in view already has (U83, D4/D5).
   const snel = () => B.ev(`return [...document.querySelectorAll('#wSnel [data-q]')].filter(b=>b.getClientRects().length).map(b=>b.dataset.q)`);
   const bar = () => B.ev(`return [...document.querySelectorAll('nav.rail a[href]')].filter(a=>a.getClientRects().length).map(a=>a.getAttribute('href').replace(/^\\/b\\/[^/]+/,''))`);
-  check(JSON.stringify(await snel()) === '["record","night"]', 'lid (1440): Snel keeps only actions (Opnemen, Avond vastleggen); the rail has Agenda and Oefenen', await snel());
+  check(JSON.stringify(await snel()) === '["record"]', 'lid (1440): Snel keeps only Opnemen; the rail has Agenda and Oefenen', await snel());
   await B.size(390, 844); await sleep(400);
   const s390 = await snel(), b390 = await bar(), hrefs = await B.ev(`return Object.fromEntries([...document.querySelectorAll('#wSnel [data-q]')].map(b=>[b.dataset.q,b.getAttribute('href')]))`);
   check(s390.includes('record') && s390.every(q => q === 'record' || !b390.includes(hrefs[q])), 'lid (390): Snel has Opnemen and nothing the phone bar holds', { s390, b390 });
@@ -249,6 +262,7 @@ try {
   const VL = await loopOf(V);
   check(VL?.mode === 'invaller' && VL.steps.join() === 'oefenen,spelen,terug' && VL.hrefs.spelen.endsWith(`/setlijsten/${set}`) && !/Stem|partij/.test(VL.text), 'loop (invaller): three stations, Oefenen, Spelen and Terugluisteren; no vote or part', VL);
   await both(V, 'loop-invaller', '#wLoop');
+  await tiling(V, 'invaller');
 
   // ---- aanhang: Optredens, Kom je?, never lyrics ----
   const cur = (await call(B, 'GET', `/api/b/de-wolven/scene/events/${gig.id}`)).j?.event;

@@ -268,19 +268,7 @@ func (p *rolePlan) load(ctx context.Context, tx *sql.Tx, m Member, q SongRoleTar
 }
 
 func indexPart(parts []SongPart, key string) int {
-	if i := slices.IndexFunc(parts, func(v SongPart) bool { return v.Key == key }); i >= 0 {
-		return i
-	}
-	return slices.IndexFunc(parts, func(v SongPart) bool { return sameRoleKey(v.Key, key) })
-}
-
-// sameRoleKey: two keys of a line-up part ("role:<name>") name the same role
-// (NormRole: case and synonyms), so a decision saved under role:Bas still
-// attaches to the part once the line-up says bas (J49).
-func sameRoleKey(a, b string) bool {
-	ra, okA := strings.CutPrefix(a, "role:")
-	rb, okB := strings.CutPrefix(b, "role:")
-	return okA && okB && ra != "" && NormRole(ra) == NormRole(rb)
+	return slices.IndexFunc(parts, func(v SongPart) bool { return v.Key == key })
 }
 func (p *rolePlan) current(v SongPart) SongPart {
 	players := make([]SongPlayer, 0, len(v.Players))
@@ -592,7 +580,7 @@ func (p *rolePlan) followDate(ctx context.Context, tx *sql.Tx, ws, ev int64) err
 	used := map[int]bool{}
 	for _, d := range date {
 		for j, b := range band {
-			if used[j] || NormRole(b.Role) != NormRole(d.Role) {
+			if used[j] || !strings.EqualFold(b.Role, d.Role) {
 				continue
 			}
 			used[j] = true
@@ -608,10 +596,10 @@ func (p *rolePlan) followDate(ctx context.Context, tx *sql.Tx, ws, ev int64) err
 		if sl.Role == "" {
 			continue
 		}
-		i, ok := index[NormRole(sl.Role)]
+		i, ok := index[strings.ToLower(sl.Role)]
 		if !ok {
 			i = len(parts)
-			index[NormRole(sl.Role)] = i
+			index[strings.ToLower(sl.Role)] = i
 			parts = append(parts, SongPart{Key: "role:" + sl.Role, Label: sl.Role, Instrument: sl.Role, State: "assigned", Source: "lineup"})
 		}
 		if sl.Member != 0 {

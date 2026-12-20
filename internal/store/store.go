@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/invite"
@@ -29,8 +28,8 @@ var (
 // Store wraps the database handle.
 type Store struct {
 	DB *sql.DB
-	// Keep verified local copies when required by the app (SetMirrorOnly).
-	mirrorOnly atomic.Bool
+	// Keep verified local copies when required by the app.
+	MirrorOnly bool
 	// Now is the clock of the reclaim wait (nil: time.Now); tests skip ahead.
 	Now func() time.Time
 	// Noticed, when set, hears that a notice was recorded for a person

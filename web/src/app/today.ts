@@ -40,7 +40,7 @@ export interface Start {
   practice: { title: string; hint?: string; href: string }[];
   learn?: Learn;
   gigs: Gig[];
-  new_takes?: { slug: string; band: string; count: number; titles: string[]; latest?: number; event?: number; day?: string };
+  new_takes?: { slug: string; band: string; count: number; titles: string[]; latest?: number };
   channel?: { slug: string; band: string; count: number; href: string };
   home?: { card?: { visible: boolean; lines: string[] }; wanted?: number; prikbord?: boolean; afscheid?: { band: string; since: string } };
   missed: { slug: string; name: string; count: number }[];
@@ -53,7 +53,7 @@ export interface Start {
 /** One event on the day ribbon: a planner commitment plus its shape. */
 export interface Day extends Commitment { mark: 'gig' | 'reh' | 'ask' | 'jam' | 'other' }
 /** One widget as the composer sends it (startwidgets.go). */
-export interface Widget { id: string; u: Urgency; b: number; d: number; fill?: Fill; sizes: string[]; hideable?: boolean; hidden?: boolean; pinned?: boolean; data?: any }
+export interface Widget { id: string; u: Urgency; b: number; d: number; mine?: boolean; r?: number; fill?: Fill; sizes: string[]; hideable?: boolean; hidden?: boolean; pinned?: boolean; data?: any }
 interface Chat { slug: string; band: string; title: string; by?: string; line?: string; unread: number; href: string; aanhang?: boolean }
 
 /** The tab band's Leerlijst while songs on it are open (start.go startLearn). */
@@ -270,12 +270,9 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     }
     case 'takes': {
       const t = d as NonNullable<Start['new_takes']>;
-      // The tile opens the newest recording; one of an evening with an appointment opens that evening's page
-      // on Erna (K27 step 2), the take marked on the strip, so one more tap plays it. Opnames has the rest.
-      const avond = t.latest && t.event ? `Nieuw: de avond van ${t.day ? new Date(t.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : 'laatst'}` : '';
-      return T({ id: 'tTakes', title: 'Nieuw om te horen', value: avond || (t.count === 1 ? '1 nieuwe opname' : t.count + ' nieuwe opnames'),
-        lines: avond ? [t.count === 1 ? '1 nieuwe opname' : t.count + ' nieuwe opnames', ...(t.titles ?? []).slice(0, 1)] : (t.titles ?? []).slice(0, 2),
-        href: t.latest && t.event ? `/b/${t.slug}/afspraak/${t.event}?fase=erna&take=${t.latest}` : t.latest ? `/b/${t.slug}/opnames/${t.latest}` : `/b/${t.slug}/opnames`, band: true,
+      // The tile opens the newest recording (a lid's last rehearsal); Opnames has the rest.
+      return T({ id: 'tTakes', title: 'Nieuw om te horen', value: t.count === 1 ? '1 nieuwe opname' : t.count + ' nieuwe opnames', lines: (t.titles ?? []).slice(0, 2),
+        href: t.latest ? `/b/${t.slug}/opnames/${t.latest}` : `/b/${t.slug}/opnames`, band: true,
         more: t.count > 1 ? { href: `/b/${t.slug}/opnames`, label: 'Alle opnames' } : undefined });
     }
     case 'missed': {
@@ -319,14 +316,14 @@ export function tiled(ws: Widget[], s: Start): string {
   const after = (xs: { day: string }[] | undefined) => { const k = deskRows((xs ?? []).slice(1).map(x => x.day), !!s.ribbon); return k ? 35 + 62 * k : 0 };
   const px = (w: Widget) => w.id === 'straks' ? 150 + after(w.data?.next)
     : w.id === 'gigs' && !w.fill ? 150 + after(w.data?.gigs) : undefined;
-  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w) }));
+  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, mine: !!w.mine, r: w.r, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w) }));
   const desk = new Map(layout(ins, 'desk').map(p => [p.id, p])), phone = new Map(layout(ins, 'phone').map(p => [p.id, p]));
   const master = order(ins.filter(w => !w.quick))[0]?.id;
   const area = (p?: Place) => p ? `${p.c}/span ${p.cs}` : 'auto';
   const rows = (p?: Place) => p ? `${p.r}/span ${p.rs}` : 'auto';
   const html = ws.map(w => {
     const dp = desk.get(w.id), pp = phone.get(w.id), word = UWORD[w.u];
-    const attrs = `data-w="${w.id}" data-u="${w.u}" data-sd="${dp?.size}" data-sp="${pp?.size}"${w.id === master ? ' data-master' : ''} style="--dc:${area(dp)};--dr:${rows(dp)};--pc:${area(pp)};--pr:${rows(pp)}"${word ? ` data-word="${word}"` : ''}`;
+    const attrs = `data-w="${w.id}" data-u="${w.u}" data-sd="${dp?.size}" data-sp="${pp?.size}"${w.id === master ? ' data-master' : ''}${w.mine ? ' data-mine' : ''} style="--dc:${area(dp)};--dr:${rows(dp)};--pc:${area(pp)};--pr:${rows(pp)}"${word ? ` data-word="${word}"` : ''}`;
     return widgetTile(w, s, attrs);
   }).filter(Boolean);
   return html.length ? `<div class="tgrid tiled" id="jdTiles">${html.join('')}</div>` : '';
