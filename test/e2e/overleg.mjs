@@ -301,7 +301,12 @@ try {
   await call(A, 'POST', `/api/convs/${alg}/messages`, { text: '@Bas ook stil?' });
   await sleep(300);
   check(!(await call(B, 'GET', '/api/notices')).j.some(n => n.kind === 'mention' && !n.read), 'mute: a mention in a muted channel makes no notice');
-  check((await call(B, 'GET', '/api/convs/counts')).j.unread === 0, 'mute: the muted channel is out of the rail dot');
+  const u1 = (await call(B, 'GET', '/api/convs/counts')).j;
+  await call(B, 'PUT', `/api/convs/${alg}/muted`, { muted: false });
+  const u2 = (await call(B, 'GET', '/api/convs/counts')).j;
+  check(u1.channels[alg] > 0 && u2.unread === u1.unread + 1, 'mute: the muted channel keeps its count but is out of the rail dot', { u1, u2 });
+  await call(B, 'PUT', `/api/convs/${alg}/muted`, { muted: true });
+  await B.go('/liedjes'); // not looking at Algemeen: its notices stay unread
   // Anna, one-handed on a phone: Mededeling, type, send.
   await A.send('Page.bringToFront');
   await A.size(390, 844);
@@ -313,10 +318,11 @@ try {
   await A.type('.cvf textarea', 'Repetitie gaat niet door, zaal lek');
   await A.click('.cvf .cvsend');
   check(await A.until(`const l=[...document.querySelectorAll('.cvl .cvm.ann')].pop();return !!l&&l.querySelector('.cvann')?.textContent.includes('Mededeling')&&l.textContent.includes('zaal lek')&&!document.querySelector('.cvf.ann')`), 'announce: the message stands out as a Mededeling, the composer back to normal');
-  check(await A.until(`const b=document.querySelector('.cvf [data-a=announce]');return b?.getAttribute('aria-disabled')==='true'&&/^(Vanaf|Morgen) \d\d:\d\d$/.test(b.textContent.trim())`), 'brake: the button says when the next Mededeling can go', await A.ev(`return document.querySelector('.cvf [data-a=announce]')?.outerHTML`));
+  check(await A.until(`const b=document.querySelector('.cvf [data-a=announce]');return b?.getAttribute('aria-disabled')==='true'&&/^(Vanaf|Morgen) \\d\\d:\\d\\d$/.test(b.textContent.trim())`), 'brake: the button says when the next Mededeling can go', await A.ev(`return document.querySelector('.cvf [data-a=announce]')?.outerHTML`));
   check((await call(A, 'POST', `/api/convs/${alg}/messages`, { text: 'nog een', announce: true })).status === 429, 'brake: a second one today is refused');
   // Bas muted Algemeen and still gets it: the bell says who and where, push says the same without the text.
   await B.send('Page.bringToFront');
+  await B.go('/liedjes');
   const ann = await B.until(`const n=(await (await fetch('/api/notices')).json()).find(n=>n.kind==='mededeling'&&!n.read);return n&&n`);
   check(ann && ann.by === 'Anna' && ann.alert?.kind === 'mededeling' && ann.alert.body === 'Mededeling van Anna in Algemeen' && !/lek/.test(ann.alert.title + ann.alert.body), 'announce: Bas is told although Algemeen is muted; the alert never carries the text', ann);
   await B.until(`return !!document.querySelector('#noticeBtn .nb')`);

@@ -66,7 +66,7 @@ try {
   const sub = await L.until(`const r=await fetch('/api/push');const j=await r.json();return j.subscribed&&j`, 8000);
   check(!!sub && sub.kinds.join(',') === 'talk,mededeling,requests,events,wbw', 'the subscription is stored with its kinds', sub);
   check(JSON.parse(await L.ev(`return localStorage.getItem('akkoord.notify')`) ?? '{}').on === true, 'the choice is kept on this device');
-  check(await L.until(`return /^Aan · 4 van 6/.test(document.querySelector('[data-row=notify] .srv').textContent)`), 'the row says Aan · 4 van 6 soorten');
+  check(await L.until(`return /^Aan · 5 van 7/.test(document.querySelector('[data-row=notify] .srv').textContent)`), 'the row says Aan · 5 van 7 soorten');
   if (SHOTS) { await L.ev(`document.getElementById('ntGrid').scrollIntoView()`); await sleep(200); await L.shot(`${SHOTS}/notify-settings-1280.png`) }
 
   // ---------- a mention: a local notification from the live channel ----------
@@ -90,7 +90,7 @@ try {
   await L.until(`return !!document.querySelector('[data-ntkind=talk]')`);
   await L.ev(`const c=document.querySelector('[data-ntkind=talk]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.until(`const j=await (await fetch('/api/push')).json();return !j.kinds.includes('talk')&&j.kinds.length===4`), 'talk off: the subscription follows');
-  check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=device]')&&/dit apparaat 3/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel in Zoals standaard, the row says dit apparaat 3');
+  check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=device]')&&/dit apparaat 4/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel in Zoals standaard, the row says dit apparaat 4');
   await mention('@Lars hallo?');
   await sleep(2500);
   check((await notes(L)).length === 0, 'talk off: no notification for a mention');
