@@ -3,7 +3,7 @@ import { showGone, isGone } from './gone.ts';
 import { previewHtml } from './preview.ts';
 import { loadRegions } from './regions.ts';
 import { pendingShare } from './spaceshare.ts';
-import { guide } from './guide.ts';
+import { viewSwitch } from './regionmap.ts';
 import { noticePath } from './destinations.ts';
 import { batch } from './batch.ts';
 // The Overleg area (/overleg): the band's channels, the subject threads and
@@ -32,7 +32,7 @@ import { sceneLive } from './scene.ts';
 import { state as proposalState, decisionLabel, shortWhen, type Thread } from './threads.ts';
 import { avatar } from './avatar.ts';
 import { messageBandmate } from './gesprek.ts';
-import { joinedPleinen, loadPleinen, initPleinen, forumNews } from './pleinen.ts';
+import { joinedPleinen, loadPleinen, initPleinen } from './pleinen.ts';
 
 interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[]; last_body?: string; last_by?: string; last_member?: number }
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
@@ -169,7 +169,7 @@ export function showDirectory(main: HTMLElement, r: DirRoute) {
     if (t.dataset.a === 'dirsort') dirSort = t.checked;
     else if (t.dataset.a === 'dirbadge') dirBadge = t.value;
     else return;
-    setSetting('bandsFilter', { ...settings.bandsFilter, sort: dirSort, badge: dirBadge });
+    setSetting('bandsFilter', { sort: dirSort, badge: dirBadge });
     showBands(main);
   };
   if (r.kind === 'bands') { const k = settings.bandsFilter ?? {}; dirSort = k.sort !== false; dirBadge = typeof k.badge === 'string' ? k.badge.slice(0, 40) : '' }
@@ -257,8 +257,6 @@ async function showInbox(main: HTMLElement) {
   // lists): a plein gives a dot, never a number, and its preview only once joined.
   type Row = { group: string; title: string; audience: string; path: string; unread: number; dot?: boolean; at: number; by?: string; who?: number; body?: string; icon: string };
   const draw = () => {
-    const news = forumNews();
-    const latest = new Map(news.map(n => [n.plein, n.at] as const).reverse());
     const rows: Row[] = [
       ...[...chans,...directs,...Object.values(spaceChans).flat()].filter(c=>!c.archived_at).map(c=>({
         group:c.scope==='direct'?'Privé':c.scope==='space'?'Ruimtes':'Band', title:c.other || c.title,
@@ -266,9 +264,7 @@ async function showInbox(main: HTMLElement) {
         path:'/overleg/'+c.id, unread:c.scope==='direct' ? counts?.directs?.[c.id] ?? c.unread : counts?.channels?.[c.id] ?? c.unread, at:c.last_at||0,
         by:c.last_by, who:c.last_member, body:c.last_body, icon:aud()[c.scope]?.[0] ?? 'hash',
       })),
-      ...news.map(n=>({...n,group:'Pleinen',unread:1,dot:true,icon:'globe'})),
-      // Keep general discussion links, but don't repeat the same post as a plein preview.
-      ...joinedPleinen().filter(p=>!p.muted && (!latest.has(p.id) || (p.last_at || 0)>latest.get(p.id)!)).map(p=>({group:'Pleinen',title:p.title,audience:'Plein',path:'/scene/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
+      ...joinedPleinen().map(p=>({group:'Pleinen',title:p.title,audience:'Plein',path:'/scene/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
       ...(threads?.ok ? threads.j : []).filter(t=>!t.closed_at || (t.decision && t.unread)).map(t=>({
         group:t.decision?(t.decision.muted?'Onderwerpen':'Voorstellen'):proposalState(t)==='open' && !t.votes?.some(v=>v.member===app.me?.id)?'Stemmen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || 'Onderwerp',
         audience:[t.decision?decisionLabel(t):'Band',t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
@@ -520,14 +516,12 @@ async function showBands(main: HTMLElement) {
     </div>`;
   const locations = shown.map(p => {
     const city = p.city?.trim().toLowerCase();
-    const area = regions.find(r => r.id === p.region) ?? regions.find(r => [r.id, r.name.toLowerCase(), r.name.toLowerCase().replace(/ e\.o\.$/,'')].includes(city || ''));
+    const area = regions.find(r => [r.id, r.name.toLowerCase(), r.name.toLowerCase().replace(/ e\.o\.$/,'')].includes(city || ''));
     return { region: area?.id, region_name: area?.name };
   });
-  const rows = $('tDir').querySelectorAll<HTMLElement>('li[data-band]');
-  guide($('dirViews'), $('tDir'), locations, false, results => {
-    const visible = new Set(results);
-    rows.forEach((li,i) => { li.hidden = !visible.has(locations[i]) });
-  });
+  viewSwitch($('dirViews'), locations, (_, region) => {
+    $('tDir').querySelectorAll<HTMLElement>('li[data-band]').forEach((li,i) => { li.hidden = !!region && locations[i]?.region !== region });
+  }, { memo: 'bandsView' });
 }
 
 /** Another band's page: reached from "Bezet bij …" in the planner (a person
@@ -821,6 +815,7 @@ async function submit(e: SubmitEvent) {
 
 // ---------- notices (top bar) ----------
 let notices: Notice[] = [];
+const PLEIN_WHY: Record<string, string> = { rust: 'de band rust', pauze: 'de band is alleen-lezen', weg: 'de band bestaat niet meer', vertrokken: 'de moderatoren zijn uit de band' };
 const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   reminder: n => n.conv ? 'Wil je nog stemmen op het voorstel?' : `Wil je je beschikbaarheid voor ${esc(n.day)} (${esc(n.what)}) invullen?`,
   crew: n => ({
@@ -832,9 +827,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   } as Record<string, string>)[(n.what || '').split(':')[0]] || 'Je taak is gewijzigd.',
   mention: n => `<b>${esc(n.by)}</b> noemde je in ${esc(n.conv_title || 'een gesprek')}`,
   mededeling: n => `<b>Mededeling</b> van ${esc(n.by || 'een bandlid')} in ${esc(n.conv_title || 'een kanaal')}`,
-  reply: n => n.what === 'first-post' ? `<b>${esc(n.by || 'Een muzikant')}</b> plaatste een eerste bericht in ${esc(n.plein_title || 'een plein')}.`
-    : n.what === 'unanswered' ? `Het eerste onderwerp van <b>${esc(n.by || 'een muzikant')}</b> heeft nog geen antwoord.`
-    : `<b>${esc(n.by)}</b> antwoordde je in ${esc(n.conv_title || 'een gesprek')}`,
+  reply: n => `<b>${esc(n.by)}</b> antwoordde je in ${esc(n.conv_title || 'een gesprek')}`,
   dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || 'Iemand')}</b>${band ? ` · ${esc(band)}` : ''} stuurde je ${(n.count ?? 1) > 1 ? `${n.count} berichten` : 'een bericht'}` },
   event: n => `<b>${n.event_kind === 'optreden' ? 'Het optreden' : n.event_kind === 'repetitie' ? 'De repetitie' : n.event_kind === 'studio' ? 'De studiodag' : 'De afspraak'} van ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? 'heeft een optreden aangekondigd' : n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}${n.by ? ` door ${esc(n.by)}` : ''}`,
   share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} deelde iets in ${esc(n.space_name || n.conv_title || 'een ruimte')}`,
@@ -861,10 +854,11 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   opheffen: n => `<b>Opheffen van de band voorgesteld</b>${n.by ? ` door ${esc(n.by)}` : ''}: ga je akkoord? Elk lid moet akkoord zijn.`,
   // A plein without a moderator, a hand-over (store/pleinhandover.go). n.state: why; n.subject: who offers it.
   plein: n => {
-    const t = `<b>${esc(n.plein_title ?? 'Een plein')}</b>`;
-    if (n.what === 'admin' || n.what === 'orphan') return `${t} heeft geen moderator. Kies een moderator of sluit het plein.`;
-    if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> wil het beheer van ${t} aan jou overdragen. Neem je het aan?`;
-    return `Jij beheert nu ${t}. Je kunt zelf moderatoren toevoegen.`;
+    const t = `<b>${esc(n.plein_title ?? 'Een plein')}</b>`, why = PLEIN_WHY[n.state ?? ''] ?? '';
+    if (n.what === 'orphan') return `${t} heeft geen moderator${why ? ` (${why})` : ''}: kies een nieuwe moderator of draag het plein over aan een andere band.`;
+    if (n.what === 'admin') return `${t}${n.band ? ` van ${esc(n.band)}` : ''} heeft geen moderator${why ? ` (${why})` : ''}: wijs een andere band toe of sluit het.`;
+    if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> wil ${t} aan jouw band overdragen, met jou als moderator. Neem je het aan?`;
+    return `Jullie band beheert nu ${t}. Kies gerust zelf de moderatoren.`;
   },
   // A visitor's question from the public band page (publicquestion.go): never the visitor's name or text.
   vraag: n => `<b>Een vraag via jullie bandpagina</b> in ${esc(n.conv_title || 'Algemeen')}`,
@@ -876,9 +870,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
 const SCENE_RSVP: Record<string, string> = { going: 'je bent aangemeld (er kwam plek of de host keurde het goed)', waitlist: 'je staat op de wachtlijst', removed: 'de host heeft je afgemeld' };
 const sceneWhat = (n: Notice) => `${esc(n.band)}${n.day ? `, ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }))}` : ''}`;
 NOTICE_TEXT['scene-rsvp'] = n => `<b>${sceneWhat(n)}</b>: ${esc(SCENE_RSVP[n.what ?? ''] ?? 'je aanmelding is gewijzigd')}`;
-NOTICE_TEXT['scene-event'] = n => n.what === 'series' && n.day
-  ? `<b>Jam van ${esc(n.band)}</b> · Ga je ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'}))}? <b>${tier() === 'lid' || tier() === 'invaller' ? 'Ik speel mee' : 'Ik kom'}</b>`
-  : `<b>${sceneWhat(n)}</b> ${n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}`;
+NOTICE_TEXT['scene-event'] = n => `<b>${sceneWhat(n)}</b> ${n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}`;
 NOTICE_TEXT['scene-request'] = n => `Iemand wil mee naar <b>${sceneWhat(n)}</b>: keur je het goed?`;
 // Wie betaalde wat (wbw.ts): n.band is who did it, n.day what it was about.
 const WBW_NOTICE: Record<string, string> = { expense: 'zette een uitgave met jou erin', payment: 'noteerde een Betaling met jou', klopt: 'zegt dat je Betaling klopt', klopt_niet: 'zegt dat je Betaling niet klopt' };

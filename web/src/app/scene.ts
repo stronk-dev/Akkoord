@@ -12,7 +12,7 @@ import { eventPath } from './destinations.ts';
 // DESIGN §7.0.2, UX §4n.
 
 import { $, esc, api, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may } from './core.ts';
-import { hostNight } from './hostnight.ts';
+import { avatarColor, initials } from './avatar.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
 import { volHtml } from './listen.ts';
@@ -27,15 +27,15 @@ import { instSelect, instValue, instStyle, wireInst, showInst } from './instpick
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
 interface Ev {
-  series?: {ordinal: number; weekday: number; following?: boolean};
+  series?: {ordinal: number; weekday: number};
   id: number; rev: number; scene_rev: number; band: number; band_name: string; day: string; part: string; start: string; plan_kind: string; state: string;
   visibility: string; effective: string; kind: string; region: string; region_name?: string; address?: string; blurb: string; approval: boolean;
   guest_cap: number; play_cap: number; rules: string; share_lyrics: boolean; votes_locked: boolean; public?: boolean;
 }
-interface Item extends Ev { match?: string; genres?: string[]; followed: boolean; mine?: string; others?: boolean; host?: boolean; faces?: { name: string }[] }
+interface Item extends Ev { followed: boolean; mine?: string; going: number; host?: boolean; faces?: { id: number; name: string }[] }
 interface RSVP { id: number; member: number; name: string; band: string; aanhang?: boolean; category: string; instrument?: string; status: string; show_name: boolean; note?: string; played_with?: boolean }
 interface Person { name: string; band: string; category: string; instrument?: string; aanhang?: boolean; played_with?: boolean }
-interface Inst { instrument: string; cap: number; full: boolean }
+interface Inst { instrument: string; cap: number; going: number; waitlist: number }
 interface Pool { id: number; title: string; key?: string; band?: string; from_host: boolean; has_song: boolean; added: boolean; original: boolean; suggested_by?: string; votes: number; mine: boolean }
 interface Slot { instrument: string; player: number; name: string }
 interface Row { song: number; title: string; votes: number; slots: Slot[] }
@@ -43,7 +43,7 @@ interface Take { song?: string; publisher?: string; linked?: boolean; id: number
 interface Page {
   announcement?: { followers: boolean; scene: boolean; public: boolean; plein: number; at: number };
   event: Ev; host: boolean; acting: boolean; followed: boolean; host_slug?: string; profile: { name: string; band: string; tier: string };
-  can_play: boolean; mine?: RSVP; audience?: boolean; people: Person[]; rsvps?: RSVP[];
+  can_play: boolean; mine?: RSVP; going: Record<string, number>; waitlist: number; people: Person[]; rsvps?: RSVP[];
   instruments?: Inst[]; pool?: Pool[]; pool_knows?: Knows; lineup?: Row[]; takes?: Take[]; lyrics_now?: boolean; candidate_takes?: Take[];
   samen?: Samen; // "Nog eens samen spelen?" (samen.ts): players, from the day after
   public_agenda?: boolean; page_gig?: boolean; // the host: Openbaar is offered; a gig already Openbaar on the band page
@@ -57,56 +57,19 @@ const STATUS_NL: Record<string, string> = { going: 'Je bent aangemeld', waitlist
 const PART_NL: Record<string, string> = { middag: 'middag', avond: 'avond' };
 
 const CSS = `
-#scNight{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px}
-#scNight summary{cursor:pointer;min-height:52px;padding:14px 0;font-size:17px;font-weight:700}
-.nightpair,.nightsteps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;overflow-wrap:anywhere}
-.nightpair strong{display:block;font-size:18px}
-.nightpair>:first-child{font-weight:700}
-.nightpart{padding:9px 0;border-top:1px solid var(--line);margin-top:8px;overflow-wrap:anywhere}
-.nightpart b{display:block;font-size:14px;color:var(--mut);margin-bottom:3px}
-.nightsteps{margin-top:10px}
-.nightsteps button{min-height:52px;font-size:17px}
 .scwrap{display:grid;gap:10px;align-content:start;max-width:820px;width:100%}
-#scAgenda{min-width:0;grid-template-columns:minmax(0,1fr)}
-#scPeriods,#scDays{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
-#scPeriods button,#scDays button,.scfilter button,.scfilter select,#scAgenda .sctacts>*:is(a,button){min-height:44px}
-#scPeriods button{padding:0 3px;font-size:14px;white-space:normal}
-#scPeriods button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-#scDays{grid-template-columns:repeat(7,minmax(0,1fr))}
-#scDays button{display:grid;gap:4px;justify-items:center;align-content:center;min-height:52px;padding:4px}
-#scDays button::after{content:'';height:6px;width:6px;border-radius:50%}
-#scDays button:enabled::after{background:var(--acc)}
-#scDays[hidden]{display:none}
-#scList h3{margin:14px 0 7px;font-size:16px;scroll-margin-top:12px}
-#scList h3:first-child{margin-top:0}
 .scfilter{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.scfilter select{max-width:180px}
-#scPeople .scpill{max-width:100%;white-space:normal;overflow-wrap:anywhere}
-#scResetRegion{display:none}
-.scgap{color:light-dark(#17683b,#89dda8);font-weight:600;font-size:14px;overflow-wrap:anywhere}
-.scfilter label{display:flex;align-items:center;gap:5px}
-#scAgenda .sctacts a.btn{display:inline-flex;align-items:center}
-@media(max-width:900px){#scDays{display:none}}
-@media(max-width:700px){
-  .scfilter{flex-wrap:nowrap;overflow-x:auto;min-width:0}
-  .scfilter>*{flex:none}
-  #scResetRegion:not([hidden]){display:inline-flex;align-items:center}
-  .scfilter button.sm{padding-inline:8px}
-  #scPeriods button{font-size:13px}
-}
-
 .scfilter button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
 .sclist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .sclist li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
-.sclist li>a{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;padding:10px 12px;color:inherit;text-decoration:none;min-width:0}
+.sclist a{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;padding:10px 12px;color:inherit;text-decoration:none;min-width:0}
 .scdate{display:grid;justify-items:center;min-width:52px;border-radius:10px;background:var(--bg);border:1px solid var(--line);padding:4px 6px;line-height:1.1}
 .scdate b{font-size:22px}.scdate span{font-size:11px;text-transform:uppercase;color:var(--mut);letter-spacing:.04em}
 .scdate .wd{font-size:10.5px}
 .scbody{display:grid;gap:3px;min-width:0}.scbody>b{overflow:hidden;text-overflow:ellipsis}
 .scwho{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut)}
-.scfaces{overflow-wrap:anywhere}.scgroup{display:grid;gap:4px}.scgroup h4{margin:0;font-size:14px}
-#scSeries [data-series]{min-height:44px}
-.sctacts{display:flex;flex-wrap:wrap;flex-direction:column;gap:6px;align-items:flex-end;padding:8px 12px 8px 0}
+.scfaces{display:inline-flex}.scfaces .av{margin-left:-6px;box-shadow:0 0 0 2px var(--card)}.scfaces .av:first-child{margin-left:0}
+.sctacts{display:flex;flex-direction:column;gap:6px;align-items:flex-end;padding:8px 12px 8px 0}
 .sctacts .btn,.sctacts button{white-space:nowrap}
 /* On a phone (U93): the intro behind ⓘ, the links under ⋯, Regio and Lijst/Kaart under Filter. */
 .scph{display:none}
@@ -182,16 +145,13 @@ function previewSeries(f: HTMLFormElement) {
 const back = (href: string, label: string) => `<a class="sm btn tkback" href="${href}" aria-label="${esc(label)}">${icon('back')}</a>`;
 
 // The agenda's kind and region: the account's last choice (J42), read again when the agenda opens.
-let kindFilter = '', regionFilter = '', genreFilter = '', period = 'week', matchOnly = false;
-function keptAgenda(local: string, prefer: boolean) {
+let kindFilter = '', regionFilter = '';
+function keptAgenda() {
   const k: Record<string, unknown> = settings.agendaFilter ?? {};
   kindFilter = ['gig', 'jam', 'open'].includes(k.kind as string) ? k.kind as string : '';
-  regionFilter = typeof k.region === 'string' ? k.region.slice(0, 60) : local;
-  genreFilter = typeof k.genre === 'string' ? k.genre.slice(0, 100) : '';
-  period = k.period === 'tonight' || k.period === 'series' ? k.period : 'week';
-  matchOnly = k.match === undefined ? prefer : k.match === '1';
+  regionFilter = typeof k.region === 'string' ? k.region.slice(0, 60) : '';
 }
-const keepAgenda = () => setSetting('agendaFilter', { kind: kindFilter, region: regionFilter, genre: genreFilter, period, match: matchOnly ? '1' : '0' });
+const keepAgenda = () => setSetting('agendaFilter', { kind: kindFilter, region: regionFilter });
 
 /** Draw the scene route into Scene's pane. */
 export async function showScene(main: HTMLElement, r: SceneRoute) {
@@ -202,27 +162,12 @@ export async function showScene(main: HTMLElement, r: SceneRoute) {
 
 // ---------- the hub agenda ----------
 
-/** Only the names visible to this profile. */
+/** Who comes on a tile: faces of those who show their name, only where the
+ *  event page would name them to me (the server sends them then); else the count alone. */
 function facesHtml(i: Item) {
-  if (!i.faces?.length) return '';
-  return `<span class="scwho scfaces">Gaan: ${esc(i.faces.map(x => x.name).join(', '))}${i.others ? ' en anderen' : ''}</span>`;
-}
-
-function seriesButton(e: Ev, host?: boolean) {
-  if (!e.series || (!e.series.following && (host || e.kind !== 'jam' || e.state !== 'bevestigd' || e.effective === 'band'))) return '';
-  const on = !!e.series.following;
-  const title = `Vaste avond van ${e.band_name}, ${monthlyLabel(e.series)}${on ? ' niet meer volgen' : ' volgen'}`;
-  return `<button type="button" class="sm" data-series="${e.id}" aria-pressed="${on}" aria-label="${esc(title)}">${icon(on ? 'check' : 'star')} ${on ? 'Volgend' : 'Volgen'}</button>`;
-}
-
-async function toggleSeries(button: HTMLButtonElement) {
-  const on = button.getAttribute('aria-pressed') !== 'true';
-  button.disabled = true;
-  const r = await api('PUT', `/api/scene/events/${button.dataset.series}/series-follow`, { on });
-  button.disabled = false;
-  if (!r.ok) { failed(r); return false }
-  toast(on ? 'Je volgt deze vaste avond. In de week van de jam krijg je een melding.' : 'Je volgt deze vaste avond niet meer.', 4500, 'nod');
-  return true;
+  const f = i.faces ?? [];
+  if (!f.length) return '';
+  return `<span class="scfaces" aria-label="${esc(f.map(x => x.name).join(', '))}">${f.map(x => `<span class="av" title="${esc(x.name)}" style="--s:22px;--av:${avatarColor(-4000 - x.id)}">${esc(initials(x.name))}</span>`).join('')}</span>`;
 }
 
 /** Ik kom and In je agenda on a tile: a guest's answer without opening the page
@@ -231,86 +176,47 @@ function tileActs(i: Item) {
   if (i.mine === 'going') return `<span class="scpill going">Je gaat</span><a class="btn sm" href="/ik/agenda">${icon('calendar')} In je agenda</a>`;
   if (i.mine) return `<span class="scpill">${esc(i.mine === 'waitlist' ? 'Wachtlijst' : 'Aangevraagd')}</span>`;
   if (i.host) return '';
-  if (i.kind !== 'gig' && tier() !== 'aanhang') return `<a class="btn sm" href="/scene/${i.id}#meespelen">Ik speel mee</a>`;
   return `<button class="sm" data-come="${i.id}">${icon('check')} Ik kom</button>`;
 }
 async function showAgenda(main: HTMLElement) {
-  document.title = 'Spelen · Scene · Akkoord';
-  const r = await api<{ items: Item[]; regions: Region[]; today: string; local: string; prefer_match: boolean }>('GET', '/api/scene/agenda');
-  if (!main.isConnected) return;
-  if (!r.ok) { main.innerHTML = '<p class="tkpanel">De avonden konden niet worden geladen.</p>'; return }
-  const {items, regions, today} = r.j;
-  const genres = [...new Set(items.flatMap(i => i.genres ?? []))].sort((a,b) => a.localeCompare(b,'nl'));
-  const matches = [...new Set(items.flatMap(i => i.match ? [i.match] : []))];
-  keptAgenda(r.j.local, r.j.prefer_match);
-  if (!matches.length) matchOnly = false;
-  if (!genres.includes(genreFilter)) genreFilter = '';
-  if (!regions.some(x => x.id === regionFilter)) regionFilter = '';
-  const days = Array.from({length: 7}, (_, index) => {
-    const d = dayOf(today);
-    d.setDate(d.getDate() + index);
-    return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
-  });
-  const tile = (i: Item) => `<li data-item="${i.id}"><a href="/scene/${i.id}" data-ev="${i.id}">
-    <span class="scdate"><span class="wd">${esc(dayOf(i.day).toLocaleDateString('nl-NL', { weekday: 'short' }))}</span><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
-    <span class="scbody"><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b>
-      <span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.region_name || i.region, i.series && monthlyLabel(i.series), i.followed && 'Je volgt deze band'].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
-      ${i.match ? `<span class="scgap">Plek voor ${esc(i.match)}</span>` : ''}${facesHtml(i)}</span></a>
-    <span class="sctacts">${period === 'series' ? seriesButton(i, i.host) : ''}${tileActs(i)}</span></li>`;
+  document.title = 'Scene · Akkoord';
+  keptAgenda();
+  const r = await api<{ items: Item[]; regions: Region[] }>('GET', '/api/scene/agenda');
+  const items = r.ok ? r.j.items : [], regions = r.ok ? r.j.regions : [];
+  if (regionFilter && !regions.some(x => x.id === regionFilter)) regionFilter = '';
   const draw = () => {
-    const shown = items.filter(i => (!kindFilter || i.kind === kindFilter) && (!regionFilter || i.region === regionFilter)
-      && (!genreFilter || i.genres?.includes(genreFilter)) && (!matchOnly || i.match || i.mine || i.host)
-      && (period === 'tonight' ? i.day === today && i.part === 'avond' : period === 'series' ? !!i.series : true));
+    const shown = items.filter(i => (!kindFilter || i.kind === kindFilter) && (!regionFilter || i.region === regionFilter));
     viewSwitch(wrap.querySelector<HTMLElement>('#scViews')!, shown, (mode, region) => {
       main.querySelector('#scFilt')?.setAttribute('aria-pressed', String(!!regionFilter || mode === 'kaart'));
-      const reset = wrap.querySelector<HTMLButtonElement>('#scResetRegion')!;
-      reset.hidden = !regionFilter;
-      const area = regions.find(x => x.id === regionFilter)?.name ?? regionFilter;
-      reset.textContent = area + ' ×';
-      reset.setAttribute('aria-label', `Regio ${area} wissen en overal zoeken`);
-      const byDay = new Map<string, Item[]>();
-      for (const i of shown) {
-        if (region && i.region !== region) continue;
-        if (!byDay.has(i.day)) byDay.set(i.day, []);
-        byDay.get(i.day)!.push(i);
-      }
-      const strip = wrap.querySelector<HTMLElement>('#scDays')!;
-      strip.hidden = period !== 'week';
-      strip.innerHTML = days.map(day => `<button type="button" class="sm" data-day="${day}" aria-label="${esc(longDay(day))}"${byDay.has(day) ? '' : ' disabled'}>${esc(dayOf(day).toLocaleDateString('nl-NL',{weekday:'short',day:'numeric'}))}</button>`).join('');
-      const groups = [...byDay.keys()].sort().map(day => {
-        const events = byDay.get(day)!;
-        const tonight = day === today && events.every(x => x.part === 'avond');
-        const title = day === today ? (tonight ? 'Vanavond' : 'Vandaag') + ' · ' + longDay(day) : longDay(day);
-        return `<h3 tabindex="-1" id="scDay-${day}">${esc(title)}</h3><ul class="sclist">${events.map(tile).join('')}</ul>`;
-      });
-      const later = period === 'week' ? [...byDay.keys()].sort().findIndex(d => d > days[6]) : -1;
-      if (later >= 0) groups.splice(later,0,`${later ? '' : '<p class="small">Deze week niets gevonden.</p>'}<h2>Later</h2>`);
-      wrap.querySelector('#scList')!.innerHTML = groups.join('') || `<p class="small">${!items.length ? 'Nog niets gedeeld.' : period === 'tonight' ? 'Vanavond niets gevonden.' : period === 'series' ? 'Geen vaste avonden gevonden.' : 'Geen avonden gevonden.'}</p>${kindFilter || regionFilter || genreFilter || matchOnly ? '<button type="button" data-reset>Filters wissen</button>' : ''}`;
+      const local = region ? shown.filter(i => i.region === region) : shown;
+      const followed = local.filter(i => i.followed), rest = local.filter(i => !i.followed);
+      const li = (i: Item) => `<li data-item="${i.id}"><a href="/scene/${i.id}" data-ev="${i.id}">
+        <span class="scdate"><span class="wd">${esc(dayOf(i.day).toLocaleDateString('nl-NL', { weekday: 'short' }))}</span><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
+        <span class="scbody"><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b><span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.region_name || i.region, i.series && monthlyLabel(i.series)].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
+        <span class="scwho">${facesHtml(i)}<span>${i.going} ${i.going === 1 ? 'gaat' : 'gaan'}</span></span></span></a>
+        <span class="sctacts">${tileActs(i)}</span></li>`;
+      wrap.querySelector('#scList')!.innerHTML = (followed.length ? `<h3>${icon('star')} Bands die je volgt</h3><ul class="sclist">${followed.map(li).join('')}</ul>` : '')
+        + (rest.length ? `${followed.length ? '<h3>Verder in de scene</h3>' : ''}<ul class="sclist">${rest.map(li).join('')}</ul>` : '')
+        + (!shown.length ? `<p class="small">${items.length ? 'Niets met deze filters.' : 'Nog niets gedeeld. Een band zet een bevestigd optreden, een open jam of een open repetitie op <i>Scene</i> vanuit de agenda.'}</p>` : '');
     }, { memo: 'agendaView' });
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-sk]')) b.setAttribute('aria-pressed', String(b.dataset.sk === kindFilter));
-    for (const b of wrap.querySelectorAll<HTMLElement>('[data-period]')) b.setAttribute('aria-pressed', String(b.dataset.period === period));
-    wrap.querySelector('[data-gap]')?.setAttribute('aria-pressed', String(matchOnly));
   };
-  main.innerHTML = `<header>${icon('calendar')}<h2>Spelen</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="Filter: weergave en regio" data-tip="Filter: lijst of kaart, en regio">${icon('sliders')}</button><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="Hoe werkt Spelen?" data-tip="Hoe werkt Spelen?">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="Meer: Mijn agenda, Openbare uitagenda">${icon('dots')}</button></header>
+  // On a phone (U93): Filter (Regio and the map), ⓘ (the intro) and ⋯ (the links) in the header, so the
+  // tabs and one row of kinds come before the list.
+  main.innerHTML = `<header>${icon('calendar')}<h2>Scene-agenda</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="Filter: weergave en regio" data-tip="Filter: lijst of kaart, en regio">${icon('sliders')}</button><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="Wat is de scene-agenda?" data-tip="Wat is de scene-agenda?">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="Meer: Mijn agenda, Openbare uitagenda">${icon('dots')}</button></header>
     <div class="tkpanel scwrap" id="scAgenda">
-      <p class="small" id="scIntro">Ontdek optredens, open jams en open repetities. Per dag staan de bands die je volgt vooraan. Met ‘Ik kom’ op een rij meld je je zonder naam aan als publiek.</p>
+      <p class="small" id="scIntro">Wat bands op deze server delen: optredens, open jams en open repetities. Alleen voor wie is ingelogd. Bands die je volgt staan bovenaan; niemand ziet wie wie volgt.</p>
       <nav class="jlinks" id="scLinks"><a href="/ik/agenda">Mijn agenda</a><a href="/uitagenda" target="_blank" rel="noopener">Openbare uitagenda ↗</a></nav>
-      <div id="scPeriods" role="group" aria-label="Wanneer">
-        <button data-period="tonight">Vanavond</button><button data-period="week">Deze week</button><button data-period="series">Vaste avonden</button>
-      </div>
-      <div class="scfilter" role="group" aria-label="Filters">
-        <button class="sm" id="scResetRegion" type="button" hidden></button>
-        ${matches.length ? `<button type="button" class="sm" data-gap>Plek voor ${matches.length === 1 ? esc(matches[0]) : 'mijn instrument'}</button>` : ''}
+      <div class="scfilter" role="group" aria-label="Soort">
         ${[['', 'Alles'], ['gig', 'Optredens'], ['jam', 'Jams'], ['open', 'Open repetities']].map(([k, l]) => `<button class="sm" data-sk="${k}" aria-pressed="false">${l}</button>`).join('')}
         ${regions.length ? `<label class="small" id="scRegionL">Regio <select id="scRegion"><option value="">Overal</option>${regions.map(x => `<option value="${esc(x.id)}"${x.id === regionFilter ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
-        ${genres.length ? `<label class="small">Genre <select id="scGenre"><option value="">Alle genres</option>${genres.map(g => `<option${genreFilter === g ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></label>` : ''}
       </div>
-      <div id="scViews"></div><div id="scDays" role="group" aria-label="Spring naar een dag"></div><div id="scList"></div>
+      <div id="scViews"></div><div id="scList"></div>
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scAgenda')!;
   const info = main.querySelector<HTMLElement>('#scInfoBtn')!, more = main.querySelector<HTMLElement>('#scMore')!;
   info.onclick = () => info.setAttribute('aria-expanded', String(info.getAttribute('aria-expanded') !== 'true'));
-  more.onclick = () => menu(more, [...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: () => a.click() })), 'Spelen', 'end', { sheet: true });
+  more.onclick = () => menu(more, [...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: () => a.click() })), 'Scene-agenda', 'end', { sheet: true });
   const filt = main.querySelector<HTMLElement>('#scFilt')!;
   filt.onclick = () => {
     const modes = [...wrap.querySelectorAll<HTMLElement>('#scViews [data-mode]')];
@@ -320,28 +226,6 @@ async function showAgenda(main: HTMLElement) {
     menu(filt, out, 'Filter', 'end', { sheet: true });
   };
   wrap.onclick = async e => {
-    const el = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
-    if (el?.dataset.series) {
-      // Read the new state of all visible dates without exposing other dates or a series id.
-      if (await toggleSeries(el) && wrap.isConnected) await showAgenda(main);
-      return;
-    }
-    if (el?.id === 'scResetRegion') {
-      regionFilter = '';
-      wrap.querySelector<HTMLSelectElement>('#scRegion')!.value = '';
-      keepAgenda(); draw(); return;
-    }
-    if (el?.dataset.period) { period = el.dataset.period; keepAgenda(); draw(); return }
-    if (el?.hasAttribute('data-gap')) { matchOnly = !matchOnly; keepAgenda(); draw(); return }
-    if (el?.hasAttribute('data-reset')) {
-      kindFilter = regionFilter = genreFilter = ''; matchOnly = false;
-      for (const input of wrap.querySelectorAll<HTMLSelectElement>('#scRegion,#scGenre')) input.value = '';
-      keepAgenda(); draw(); return;
-    }
-    if (el?.dataset.day) {
-      const section = wrap.querySelector<HTMLElement>('#scDay-' + el.dataset.day);
-      section?.focus({preventScroll:true}); section?.scrollIntoView({block:'start'}); return;
-    }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sk]');
     if (b) { kindFilter = b.dataset.sk!; keepAgenda(); draw() }
     const k = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-come]');
@@ -351,13 +235,12 @@ async function showAgenda(main: HTMLElement) {
     k.disabled = false;
     if (!rr.ok) { toast(rr.j?.message ?? 'Aanmelden lukte niet. Open het evenement voor de details.', 5000, 'shake'); return }
     const it = items.find(x => x.id === id);
-    if (it) it.mine = rr.j.status;
-    toast(rr.j.status === 'going' ? 'Aangemeld zonder naam. Je vindt de avond in Mijn agenda.' : rr.j.status === 'waitlist' ? 'Vol: je staat op de wachtlijst.' : 'Gevraagd. De host laat het weten.', 5000, 'nod');
+    if (it) { it.mine = rr.j.status; if (rr.j.status === 'going') it.going++ }
+    toast(rr.j.status === 'going' ? 'Je komt. Het staat in Mijn agenda; je naam laten zien kies je op de pagina van het evenement.' : rr.j.status === 'waitlist' ? 'Vol: je staat op de wachtlijst.' : 'Gevraagd. De host laat het weten.', 5000, 'nod');
     draw();
   };
   wrap.onchange = e => {
     const t = e.target as HTMLSelectElement;
-    if (t.id === 'scGenre') { genreFilter = t.value; keepAgenda(); draw() }
     if (t.id === 'scRegion') { regionFilter = t.value; keepAgenda(); draw() }
   };
   draw();
@@ -395,23 +278,21 @@ async function showEvent(main: HTMLElement, id: number) {
   const [r] = await Promise.all([api<Page>('GET', `/api/scene/events/${id}`, undefined, true), loadRegions()]);
   if (turn !== request || !main.isConnected) return;
   if (!r.ok) {
-    main.innerHTML = `<header>${back('/scene/spelen', 'Terug naar Spelen')}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
+    main.innerHTML = `<header>${back('/scene/agenda', 'Terug naar de agenda')}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
     return;
   }
   const firstVisit = !main.querySelector(`#scEvent[data-id="${id}"]`);
-  const nightOpen = !firstVisit && main.querySelector<HTMLDetailsElement>('#scNight')?.open;
   const draft = main.querySelector<HTMLFormElement>(`#scEvent[data-id="${id}"] #scHost[data-dirty]`);
   const p = cur = r.j, e = p.event;
   document.title = `${KIND_NL[e.kind]} · ${e.band_name} · Akkoord`;
   const jam = e.kind === 'jam', insider = p.pool !== undefined;
-  main.innerHTML = `<header>${back('/scene/spelen', 'Terug naar Spelen')}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
-      <span class="sp"></span>${p.host ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow" aria-label="${p.followed ? 'Band niet meer volgen' : 'Band volgen'}">${icon(p.followed ? 'check' : 'star')} ${p.followed ? 'Volgend' : e.series ? 'Band volgen' : 'Volgen'}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
+  main.innerHTML = `<header>${back('/scene/agenda', 'Terug naar de agenda')}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
+      <span class="sp"></span>${p.host ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow">${icon(p.followed ? 'check' : 'star')} ${p.followed ? 'Volgend' : 'Volgen'}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
       ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}
-      ${p.acting && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
       <div class="scfacts">
         <div class="row"><b>${esc(when(e))}</b>${p.acting ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Agenda</a>` : p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
-        ${e.series ? `<div id="scSeries">Vaste avond · ${esc(monthlyLabel(e.series))}. ${p.acting ? 'Wijzigingen gelden alleen voor deze datum.' : 'Meld je per datum aan.'} ${seriesButton(e, p.host)}</div>` : ''}
+        ${e.series ? `<div id="scSeries">Vaste avond · ${esc(monthlyLabel(e.series))}. ${p.acting ? 'Wijzigingen gelden alleen voor deze datum.' : 'Meld je per datum aan.'}</div>` : ''}
         <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
         ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting && may('beheer') ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>`}
@@ -426,11 +307,6 @@ async function showEvent(main: HTMLElement, id: number) {
       ${p.acting ? hostHtml(p) : p.host && p.host_slug ? `<p class="small">Jullie band organiseert dit. <button class="sm" data-sc="tohost">Beheren als ${esc(e.band_name)}</button></p>` : ''}
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scEvent')!;
-  const night = wrap.querySelector<HTMLDetailsElement>('#scNight');
-  if (night) {
-    hostNight(night, id, (p.instruments ?? []).map(i => i.instrument), p.lineup ?? [], p.rsvps ?? []);
-    night.open = !!nightOpen;
-  }
   const fresh = wrap.querySelector<HTMLFormElement>('#scHost');
   if (fresh) {
     if (draft) {
@@ -470,7 +346,6 @@ async function showEvent(main: HTMLElement, id: number) {
   if (fb) fb.onclick = click;
   if (p.acting) loadHostSongs();
   else loadOwnSongs();
-  if (firstVisit && location.hash === '#meespelen') wrap.querySelector('#scMine')?.scrollIntoView({block:'start'});
   fillCosts(main);
   const take = Number(new URLSearchParams(location.search).get('take'));
   if (firstVisit && p.acting && take > 0) {
@@ -481,19 +356,11 @@ async function showEvent(main: HTMLElement, id: number) {
 }
 
 function whoHtml(p: Page) {
-  const groups = new Map<string, Person[]>();
-  for (const x of p.people) {
-    const group = x.category === 'publiek' ? 'Publiek' : x.instrument ? showInst(x.instrument) : 'Meespelen';
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group)!.push(x);
-  }
-  const audience = groups.get('Publiek');
-  if (audience) { groups.delete('Publiek'); groups.set('Publiek', audience) }
-  return `<section class="scsec" id="scWho"><h3>${icon('people')} Wie komt er</h3>
-    ${groups.size ? `<div id="scPeople">${[...groups].map(([label, people]) =>
-      `<div class="scgroup"><h4>${esc(label)}</h4><ul class="scppl">${people.map(x => `<li class="scpill">${esc(x.name)} · ${esc(x.band)}${playedHint(x.played_with)}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}
-    ${p.audience ? '<div id="scAudience">Ook publiek</div>' : ''}
-    ${!groups.size && !p.audience ? `<p class="small">${p.profile.tier === 'aanhang' ? 'Alleen muzikanten die zich met naam aanmelden zien hier namen.' : !p.host && (!p.mine?.show_name || p.mine.status !== 'going') ? 'Als je je met naam aanmeldt en een plek hebt, zie je de andere muzikanten die hun naam delen.' : 'Nog geen namen om te tonen.'}</p>` : ''}</section>`;
+  const play = p.going.meespelen ?? 0, pub = p.going.publiek ?? 0;
+  const counts = [p.event.kind !== 'gig' || play ? `${play} ${play === 1 ? 'speelt' : 'spelen'} mee` : '', `${pub} publiek`, p.waitlist ? `${p.waitlist} op de wachtlijst` : ''].filter(Boolean).join(' · ');
+  return `<section class="scsec" id="scWho"><h3>${icon('people')} Wie komt er</h3><div id="scCounts">${esc(counts)}</div>
+    ${p.people.length ? `<ul class="scppl" id="scPeople">${p.people.map(x => `<li class="scpill">${esc(x.name)} · ${esc(x.band)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : x.category === 'publiek' ? ' · publiek' : ''}${playedHint(x.played_with)}</li>`).join('')}</ul>` : ''}
+    <p class="small">Namen zie je alleen van wie dat aanzet, en alleen als je zelf gaat en je naam laat zien.</p></section>`;
 }
 
 function rsvpHtml(p: Page) {
@@ -510,10 +377,9 @@ function rsvpHtml(p: Page) {
       ${e.kind !== 'gig' ? `<fieldset class="field"><legend>Hoe kom je?</legend><div class="checks">
         <label class="check"><input type="radio" name="cat" value="meespelen"${cat === 'meespelen' ? ' checked' : ''}${p.can_play ? '' : ' disabled'}> Meespelen${p.can_play ? '' : ' <span class="small">(als lid of invaller van een band)</span>'}</label>
         <label class="check"><input type="radio" name="cat" value="publiek"${cat === 'publiek' ? ' checked' : ''}> Publiek</label></div></fieldset>` : '<input type="hidden" name="cat" value="publiek">'}
-      ${jam && p.can_play ? `<label class="field">Instrument <select name="instrument">${insts.map(i => `<option value="${esc(i.instrument)}"${m?.instrument === i.instrument ? ' selected' : ''}>${esc(showInst(i.instrument))}${i.full ? ' (wachtlijst)' : ''}</option>`).join('')}</select></label>` : ''}
+      ${jam && p.can_play ? `<label class="field">Instrument <select name="instrument">${insts.map(i => `<option value="${esc(i.instrument)}"${m?.instrument === i.instrument ? ' selected' : ''}>${esc(showInst(i.instrument))}${i.cap ? ` (${i.going}/${i.cap}${i.going >= i.cap ? ', wachtlijst' : ''})` : ''}</option>`).join('')}</select></label>` : ''}
       ${e.rules && p.can_play ? `<div class="field"><b>Huisregels</b><p class="small" id="scRules">${esc(e.rules)}</p><label class="check"><input type="checkbox" name="rules"${m?.category === 'meespelen' ? ' checked' : ''}> Ik ken de huisregels (nodig om mee te spelen)</label></div>` : ''}
-      <label class="check"><input type="checkbox" name="anonymous"${m && !m.show_name ? ' checked' : ''}> Zonder naam aanmelden</label>
-      <p class="small">${aanhang ? 'Andere muzikanten zien alleen ‘Ook publiek’ als je met naam komt.' : 'Alleen als je je met naam aanmeldt, zien andere aangemelde muzikanten je naam.'} De organisator ziet altijd je naam.</p>
+      <label class="check"><input type="checkbox" name="show"${m?.show_name ? ' checked' : ''}> Laat mijn naam zien bij <i>Wie komt er</i></label>
       <div class="actions"><button class="pri" type="submit">${m ? 'Bijwerken' : 'Ik kom'}</button>${e.approval ? '<span class="small">De host keurt aanmeldingen goed.</span>' : ''}</div>
     </form></section>`;
 }
@@ -633,14 +499,6 @@ const failed = (r: { status: number; j: any }) => toast(r.j?.removed ? 'De host 
 
 async function click(e: MouseEvent) {
   if (cur && await samenClick(e.target as HTMLElement, cur.event.id, cur.samen, redraw)) return;
-  const series = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-series]');
-  if (series) {
-    if (await toggleSeries(series) && series.isConnected && cur?.event.series) {
-      cur.event.series.following = series.getAttribute('aria-pressed') !== 'true';
-      series.outerHTML = seriesButton(cur.event, cur.host);
-    }
-    return;
-  }
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sc]');
   if (!b || !cur) return;
   const id = +(b.dataset.id ?? 0), p = cur;
@@ -731,7 +589,7 @@ async function submit(e: SubmitEvent) {
   if (f.id === 'scRsvp') {
     const catEl = f.elements.namedItem('cat') as RadioNodeList | HTMLInputElement | null;
     const category = catEl ? catEl.value || 'publiek' : 'publiek';
-    const r = await api('PUT', evPath('/rsvp'), { category, instrument: val('instrument'), show_name: !checked('anonymous'), rules: checked('rules') });
+    const r = await api('PUT', evPath('/rsvp'), { category, instrument: val('instrument'), show_name: checked('show'), rules: checked('rules') });
     if (!r.ok) { failed(r); return }
     toast(r.j.status === 'going' ? 'Je bent aangemeld.' : r.j.status === 'waitlist' ? 'Vol: je staat op de wachtlijst. Je hoort het als er plek komt.' : 'Aangevraagd: de host keurt het goed.', 4000, 'nod');
     redraw();

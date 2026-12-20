@@ -155,12 +155,8 @@ var homeRoutes = []string{
 	"GET /api/contact", "POST /api/contact/{id}",
 	// Pleinen (pleinen.go): those open to everyone, as the person (store.pleinVisible
 	// and TierSees treat thuis as aanhang); reading and writing go through the
-	// conversation routes above. The handlers check the musician and moderator roles.
-	"POST /api/pleinen/propose", "PUT /api/pleinen/{id}", "PUT /api/pleinen/{id}/moderators",
-	"PUT /api/pleinen/{id}/slow", "GET /api/pleinen/{id}/log", "POST /api/pleinen/{id}/messages/{msg}/hide",
-	"GET /api/pleinen/{id}/handover", "POST /api/pleinen/{id}/handover", "POST /api/pleinen/{id}/handover/answer",
+	// conversation routes above. No proposing, moderating or cards.
 	"GET /api/pleinen/{id}/topics", "POST /api/pleinen/{id}/topics", "GET /api/topics/{id}", "PUT /api/topics/{id}/follow",
-	"PUT /api/topics/{id}/moderation", "GET /api/pleinen/{id}/moderation",
 	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
 	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
 	"GET /api/pleinen/{id}/messages/{msg}/avatar",
@@ -197,14 +193,10 @@ var aanhangRoutes = []string{
 	// the viewer and an RSVP as publiek (store.CheckCategory refuses meespelen
 	// for an aanhang profile). No pool, songs or takes: those are for players.
 	"GET /api/scene/agenda", "PUT /api/scene/follow/{id}", "GET /api/scene/events/{id}",
-	"PUT /api/scene/events/{id}/series-follow", "PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
+	"PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
 	// Pleinen (pleinen.go): only those open to aanhang (store.Pleinen and
 	// CanSeeConversation); no proposing, moderating or cards.
-	"POST /api/pleinen/propose", "PUT /api/pleinen/{id}", "PUT /api/pleinen/{id}/moderators",
-	"PUT /api/pleinen/{id}/slow", "GET /api/pleinen/{id}/log", "POST /api/pleinen/{id}/messages/{msg}/hide",
-	"GET /api/pleinen/{id}/handover", "POST /api/pleinen/{id}/handover", "POST /api/pleinen/{id}/handover/answer",
 	"GET /api/pleinen/{id}/topics", "POST /api/pleinen/{id}/topics", "GET /api/topics/{id}", "PUT /api/topics/{id}/follow",
-	"PUT /api/topics/{id}/moderation", "GET /api/pleinen/{id}/moderation",
 	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
 	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
 	"GET /api/pleinen/{id}/messages/{msg}/avatar",
