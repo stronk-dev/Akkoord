@@ -395,7 +395,7 @@
   "set.stageApp": "Stage and app",
   "set.pages": "Pages",
   "set.scroll": "Scroll",
-  "set.stageLayoutHint": "Automatic: a portrait screen scrolls, landscape turns pages.",
+  "set.stageLayoutHint": "Automatic: turn pages on every screen. Choose Scroll if you prefer scrolling on a phone.",
   "set.stageScale": "Text on stage",
   "set.stageLight": "Stage light",
   "set.amber": "Amber on black",

@@ -818,6 +818,8 @@ web/src/app/follow.ts             tempo tracksplay
 web/src/app/audioClick.ts         tracksplay player
 web/src/music/clickgrid.ts        tracksplay player
 web/src/song/stage.ts             layout
+web/src/song/chunks.ts            layout followset
+web/src/song/strip.ts             layout
 web/src/song/layout.ts            layout
 web/src/song/staff.ts             layout tabedit
 web/src/song/tabgrid.ts           tabedit

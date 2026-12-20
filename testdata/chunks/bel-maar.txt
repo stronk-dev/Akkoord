@@ -1,0 +1,55 @@
+Title: Bel maar
+Artist: Akkoord testset (origineel)
+Key: G
+Order: Intro, Couplet 1, Refrein, Couplet 2, Refrein, Solo, Refrein, Outro
+
+[Intro]
+| G | D | Em | C |
+
+[Couplet 1]
+G               D
+De straat is nat, de lampen gaan aan
+Em                 C
+ik fiets naar huis met wind in m'n jas
+G                  D
+de bakker veegt zijn stoep nog een keer
+Em                C
+en zwaait alsof het zaterdag was
+
+[Refrein]
+C         G
+Bel maar, bel maar
+D                  Em
+ik hoor je wel van ver
+C         G
+bel maar, bel maar
+D              G
+tot ik bij je ben
+
+[Couplet 2]
+G                 D
+De brug gaat open, boten gaan voor
+Em                  C
+ik tel de masten, een, twee, drie
+G                     D
+een meeuw die lacht om wie er staat te wachten
+Em                 C
+ik neurie zacht een oude melodie
+
+[Solo]
+| Em | C | G | D |
+| C | G | D | Em |
+| G | D | Em | C |
+| D | D | Em | C |
+| Em | C | G | D |
+| C | G | D | Em |
+| G | D | Em | C |
+| D | D | Em | C |
+| Em | C | G | D |
+| C | G | D | Em |
+| G | D | G | G |
+
+[Outro]
+C         G
+Bel maar, bel maar
+| C | D | G | G |

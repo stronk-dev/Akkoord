@@ -1,0 +1,28 @@
+Title: Zestien akkoorden
+Artist: Akkoord testset (origineel)
+Key: D
+Tempo: 88
+
+[Intro]
+| Dmaj7 | Bm7 | Em9 | A13 |
+
+[Couplet 1]
+Dmaj7            F#m7
+In het museum hangt een schilderij
+Bm7              Bbmaj7
+van een zee die nergens is
+Gmaj7            Gm6
+de suppoost knikt, hij loopt voorbij
+Dmaj7            E7/G#
+en vraagt of ik iets mis
+
+[Refrein]
+Em7        A7sus4    A7
+Kleur, kleur, overal kleur
+F#7        Bm
+blauw dat langs de muren schuurt
+G6         Gm         Dmaj7
+en ik sta stil bij de deur
+
+[Outro]
+| Em9 | A13 | Dmaj7 | Dmaj7 |
