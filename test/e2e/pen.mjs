@@ -579,16 +579,17 @@ try {
     // Regel aanpassen, closed without saving.
     await hidePal();
     const l0 = await mid(visLine);
+    if (!l0) throw Error('no line in reach on Podium ' + vp + ': ' + JSON.stringify(await p.ev(`const ls=[...document.querySelectorAll('#stage .ak-ly')].filter(c=>c.textContent.trim()&&c.getBoundingClientRect().width);const c=ls[0],r=c?.getBoundingClientRect(),h=r&&document.elementFromPoint(r.left+6,r.top+r.height/2);return {n:ls.length,moving:stage.className,r:r&&[r.left|0,r.top|0,r.bottom|0],h:h&&(h.tagName+'.'+h.className+'#'+h.id),ih:innerHeight}`)));
     await penHold(l0.x, l0.y);
     check(await pickItem('Regel aanpassen'), `B12 Podium ${vp}: a pen hold on a line offers Regel aanpassen`);
     const f1 = await p.until(`const r=(()=>{${fixState}})();return r&&r.focus&&r`, 4000);
     check(f1 && f1.line.trim() === l0.text && f1.col === 0 && f1.seen, `B12 Podium ${vp}: the caret is at the start of that line`, { f1, line: l0.text });
     await dlgTap('[data-a=cancel]');
     check(await p.until(`return !document.getElementById('stageFix')`, 3000) && await p.text('#stageP') === pg0, `B12 Podium ${vp}: Annuleren goes back to Podium, same page`);
-    // Locked: a hold opens nothing.
+    // Locked: a hold where a chord is (under the lock's cover) opens nothing.
     await hidePal();
-    await p.click('#stageLockBtn'); await sleep(300);
     const c1 = await mid(visChord);
+    await p.click('#stageLockBtn'); await sleep(300);
     await penHold(c1.x, c1.y); await sleep(300);
     check(!(await p.ev(`return !!document.querySelector('.ctx')`)), `B12 Podium ${vp}: locked, a hold opens no menu`);
     const ul = await p.ev(`const r=document.getElementById('stageUnlock').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
