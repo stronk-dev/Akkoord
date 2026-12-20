@@ -38,9 +38,9 @@ import {
   nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
 } from './quorum.ts';
 import { finePointer } from './touch.ts';
-import { lineupCoverage, lineupLine, meets, PLAYED, type Slot, type SlotState } from './lineuppure.ts';
+import { lineupCoverage, lineupLine, meets, PLAYED, type RoleWord, type Slot, type SlotState } from './lineuppure.ts';
 import { offerTrial } from './trialinvite.ts';
-import { editLineup } from './lineupedit.ts';
+import { editLineup, lineupPlayers } from './lineupedit.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
 interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; details?: Details; mediated?: number; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
@@ -54,6 +54,8 @@ interface Plan {
   members: PMember[]; required: string[]; events: Ev[]; feed: boolean;
   /** The band's standing line-up (lineuppure.ts); lineup_set: saved, else every lid on their usual role. */
   lineup: Slot[]; lineup_set: boolean;
+  /** The band's roles a part is chosen from (J49), and the platform's instruments for Andere rol…. */
+  role_vocab?: RoleWord[]; role_instruments?: string[];
   availability: Avail[];
   last_seen: number; first_visit?: boolean; changes: Change[]; stale_days: number; now: number; my_stale: number; my_confirmed: number;
 }
@@ -297,7 +299,7 @@ function drawHead() {
         <button class="sm" data-a="profile" data-tip="Je rollen, naam en foto staan in je profiel">${icon('pencil')} aanpassen in profiel</button>
       </div>
       <div class="row plbandline"><span class="small plk" data-tip="Per partij wie die normaal speelt. Elke repetitie en elk optreden volgt deze bezetting, tenzij je die datum zelf aanpast. Compleet: elke partij heeft iemand die kan.">Vaste bezetting</span>
-        <span class="small plline">${esc(lineupLine(line, plan.members)) || 'nog geen partijen'}${plan.lineup_set ? '' : ' <i>(vanzelf: elk lid op zijn vaste rol)</i>'}</span>
+        <span class="small plline">${esc(lineupLine(line, plan.members)) || 'nog geen partijen'}${plan.lineup_set ? '' : ' <i>(vanzelf: elk lid op zijn vaste rollen)</i>'}</span>
         ${may('beheer') ? `<button class="sm" data-a="bandlineup" data-tip="Partijen en wie ze normaal speelt; ook bij Band → Leden">${icon('pencil')} Aanpassen</button>` : ''}
       </div>
       <div class="row plconf"><span class="small plk" data-tip="Klopt alles wat je hebt ingevuld nog, ook van lang geleden? Bevestig het in één keer, dan telt het weer volledig mee.">Mijn rooster</span>
@@ -374,7 +376,7 @@ function notesHtml() {
 export async function openBandLineup(after?: () => void) {
   if (!plan.members.length) await load();
   const r = await editLineup({
-    title: 'Vaste bezetting', path: '/api/planner/lineup', slots: plan.lineup.length ? plan.lineup : [{ role: '' }], players: plan.members.map(m => ({ ...m, roles: m.all_roles ?? m.roles })),
+    title: 'Vaste bezetting', path: '/api/planner/lineup', slots: plan.lineup.length ? plan.lineup : [{ role: '' }], players: lineupPlayers(plan.members), vocab: plan.role_vocab, instruments: plan.role_instruments,
     note: 'Per partij wie die normaal speelt. Elke repetitie en elk optreden volgt deze bezetting, tot je een datum zelf aanpast. Zegt iemand "kan niet", dan staat zijn partij open.',
   });
   if (!r) return;
@@ -385,7 +387,7 @@ export async function openBandLineup(after?: () => void) {
 async function openEventLineup(e: Ev) {
   const r = await editLineup({
     title: `Bezetting voor ${fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}`, path: `/api/planner/events/${e.id}/lineup`,
-    slots: e.lineup ?? plan.lineup, base: plan.lineup, own: e.lineup_own, players: plan.members.map(m => ({ ...m, roles: m.all_roles ?? m.roles })),
+    slots: e.lineup ?? plan.lineup, base: plan.lineup, own: e.lineup_own, players: lineupPlayers(plan.members), vocab: plan.role_vocab, instruments: plan.role_instruments,
     note: `Alleen voor deze ${e.kind}. Laat een partij weg (een akoestische set zonder drums), zet er iemand anders op, of een invaller van de band. De vaste bezetting blijft zoals hij is.`,
   });
   if (!r) return;

@@ -564,7 +564,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 		return
 	}
 	p.Members, p.Availability, p.Required, p.Feed = []store.PlanMember{}, []store.Availability{}, []string{}, false
-	p.Lineup, p.LineupSet = []store.LineupSlot{}, false
+	p.Lineup, p.LineupSet, p.RoleVocab = []store.LineupSlot{}, false, []store.RoleWord{}
 	p.StaleDays, p.MyStale, p.MyConfirmed = 0, 0, 0
 	evs := []store.Event{}
 	gig := map[string]bool{} // day+part of a confirmed gig: the only changes aanhang see

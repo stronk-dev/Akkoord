@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Answer } from './quorum.ts';
-import { resolveLineup, lineupCoverage, expectedIds, cleanSlots, sameLineup, autoLineup, lineupLine, meets, dayAfter, type LMember, type Slot } from './lineuppure.ts';
+import { resolveLineup, lineupCoverage, expectedIds, cleanSlots, sameLineup, autoLineup, lineupLine, meets, dayAfter, normRole, wordOf, addRole, playersFor, usualFor, type RoleWord, type LMember, type Slot } from './lineuppure.ts';
 
 // De Wolven (fictional): Noor zang, Bram bas, Jules drums, Sanne gitaar; Vera an invaller on bass.
 const band: LMember[] = [
@@ -77,7 +77,7 @@ test('editing helpers', () => {
   assert.deepEqual(cleanSlots([{ role: ' bas ', member: 2 }, { role: '' }, { role: 'drums', member: 0 }]), [{ role: 'bas', member: 2 }, { role: 'drums' }]);
   assert.equal(sameLineup([{ role: 'Bas', member: 2 }], [{ role: 'bas', member: 2 }]), true);
   assert.equal(sameLineup([{ role: 'bas', member: 2 }], [{ role: 'bas' }]), false);
-  assert.deepEqual(autoLineup(band), [{ role: 'toetsen', member: 1 }, { role: 'bas', member: 2 }, { role: 'drums', member: 3 }, { role: 'gitaar', member: 4 }]);
+  assert.deepEqual(autoLineup(band), [{ role: 'toetsen', member: 1 }, { role: 'zang', member: 1 }, { role: 'bas', member: 2 }, { role: 'drums', member: 3 }, { role: 'gitaar', member: 4 }]);
   assert.equal(lineupLine([{ role: 'zang', member: 1 }, { role: 'drums' }], band), 'zang Noor · drums open');
   assert.equal(meets('bas', 'basgitaar'), true);
   assert.equal(meets('gitaar', 'basgitaar'), false);
@@ -88,4 +88,37 @@ test('an invaller for one date keeps access through the day after it (K47 step 3
   assert.equal(dayAfter('2030-12-31'), '2031-01-01');
   assert.equal(dayAfter('2032-02-28'), '2032-02-29');
   assert.equal(dayAfter('2030-03-30'), '2030-03-31'); // across the clock change
+});
+
+// J49: a part is chosen from the band's roles; "Andere rol…" adds a normalised one.
+test('the role vocabulary: normalising, matching and who plays a part', () => {
+  assert.equal(normRole('  Zanger '), 'zang');
+  assert.equal(normRole('BASSIST'), 'bas');
+  assert.equal(normRole('Bas  Gitaar'), 'bas');
+  assert.equal(normRole('Slide   Gitaar'), 'slide gitaar');
+  assert.equal(normRole('contrabas'), 'contrabas');
+  const vocab: RoleWord[] = [
+    { role: 'zang', usual: [1], plays: [1, 2], source: 'leden' },
+    { role: 'bas', usual: [2], plays: [2], source: 'leden' },
+    { role: 'trompet', usual: [], plays: [], songs: 2, source: 'liedjes' },
+  ];
+  assert.equal(wordOf('Zangeres', vocab)?.role, 'zang');
+  assert.equal(wordOf('Leadgitaar', vocab), undefined, 'a role typed before stays itself');
+  assert.deepEqual(addRole('Basgitaar', vocab), { role: 'bas', added: false }, 'the band already has it');
+  assert.deepEqual(addRole('  Slide Gitaar ', vocab), { role: 'slide gitaar', added: true });
+  assert.equal(vocab.at(-1)?.source, 'nieuw');
+  assert.deepEqual(addRole('   ', vocab), { role: '', added: false });
+  const players = [
+    { id: 1, name: 'Noor', roles: ['gitaar', 'zang'], usual: ['gitaar', 'zang'] },
+    { id: 2, name: 'Bram', roles: ['bas', 'zang'], usual: ['bas'] },
+    { id: 3, name: 'Jules', roles: ['drums'], usual: ['drums'] },
+    { id: 5, name: 'Vera', roles: ['basgitaar'], tier: 'invaller' },
+  ];
+  const z = playersFor('zang', vocab, players);
+  assert.deepEqual(z.plays.map(p => p.name), ['Noor', 'Bram'], 'Noor sings usually, Bram sometimes');
+  assert.deepEqual(z.others.map(p => p.name), ['Jules', 'Vera']);
+  assert.deepEqual(playersFor('bas', vocab, players).plays.map(p => p.name), ['Bram', 'Vera'], 'basgitaar plays bas');
+  assert.equal(usualFor('zang', vocab, players[1]), false);
+  assert.equal(usualFor('gitaar', vocab, players[0]), true, 'from the player when the vocabulary has no word');
+  assert.deepEqual(playersFor('', vocab, players).plays, []);
 });
