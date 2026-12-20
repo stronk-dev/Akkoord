@@ -13,6 +13,31 @@ const shot = async (p, name) => { if (process.env.E2E_SHOTS) await p.shot(`${pro
 const onScreen = (p, sel) => p.ev(`const el=document.querySelector(${JSON.stringify(sel)});if(!el)return false;const r=el.getBoundingClientRect(), v=document.getElementById('vAfspraak');
   return r.width>0&&r.top>=0&&r.bottom<=innerHeight&&v.scrollWidth<=v.clientWidth+1`);
 
+// J68: an Agenda view (Komend, Maand, Geweest) is the one scroll owner under the header. It fills that
+// space and the column's width (up to 1200px), scrolls when its content is taller, brings its last item
+// fully into sight and never scrolls sideways; at 390, 1024 and 1440.
+const agendaFits = async (p, view, last, name, mustScroll = true) => {
+  for (const [w, h] of [[390, 844], [1024, 768], [1440, 900]]) {
+    await p.size(w, h);
+    await sleep(250);
+    const m = await p.ev(`const v=document.querySelector('${view}'),main=document.querySelector('main'),wrap=v.firstElementChild;
+      v.scrollTop=0;
+      const vr=v.getBoundingClientRect(),mr=main.getBoundingClientRect(),tall=wrap.scrollHeight>v.clientHeight+1;
+      v.scrollTop=v.scrollHeight;await new Promise(r=>setTimeout(r,150));
+      const scrolled=v.scrollTop>0,l=document.querySelector('${last}')?.getBoundingClientRect(),r=v.getBoundingClientRect();
+      const floor=Math.min(r.bottom,innerWidth<=700?document.querySelector('nav.rail').getBoundingClientRect().top:innerHeight);
+      const seen=!!l&&l.height>0&&l.top>=r.top-1&&l.bottom<=floor+1;
+      v.scrollTop=0;
+      return {tall,scrolled,ovY:getComputedStyle(v).overflowY,seen,last:l&&[Math.round(l.top),Math.round(l.bottom),Math.round(floor)],
+        fillH:+(vr.height/mr.height).toFixed(2),fillW:+(wrap.getBoundingClientRect().width/Math.min(v.clientWidth,1200)).toFixed(2),
+        xo:Math.max(document.documentElement.scrollWidth-innerWidth,v.scrollWidth-v.clientWidth)}`);
+    check((mustScroll ? m.tall : true) && (!m.tall || m.scrolled) && /auto|scroll/.test(m.ovY), `${name} ${w}: the view itself scrolls its content`, m);
+    check(m.seen, `${name} ${w}: the last item comes fully into sight after scrolling`, m);
+    check(m.xo <= 1, `${name} ${w}: nothing scrolls sideways`, m);
+    check(m.fillH >= 0.9 && m.fillW >= 0.9, `${name} ${w}: the view fills the space under the header`, m);
+  }
+};
+
 try {
   const A = await page(base), B = await page(base);
   await A.join(one, 'Anna'); await B.join(two, 'Pim');
@@ -180,6 +205,23 @@ try {
   check(await B.until(`const a=(await (await fetch('/api/planner?from=${reh.day}&to=${reh.day}')).json()).availability.find(a=>a.member===${pim}&&a.day==='${reh.day}'&&a.answer==='kan');return a&&a.confirmed_at>${before?.confirmed_at ?? 0}`), 'Klopt nog: the same answer, confirmed again', before);
   await B.click('#agStill [data-still-all]');
   check(await B.until(`return !!document.querySelector('#agStill')&&document.querySelector('#agStill').textContent.includes('recent bevestigd')`), 'Alles klopt nog: every answer confirmed, the line calm');
+
+  // ----- J68: Komend and Maand fill the screen and scroll (band leader, 20 Dec 2026) -----
+  for (let i = 10; i < 34; i++) await api(A, 'POST', '/api/planner/events', { day: day(i), part: 'middag', kind: i % 5 ? 'repetitie' : 'optreden', state: 'bevestigd', place: 'Zaal met een vrij lange naam ' + i, setlist: set });
+  await B.size(390, 844);
+  await B.go('/agenda');
+  await B.until(`return document.querySelectorAll('#agList > li').length>=24&&!!document.querySelector('#agStill')`);
+  check(await B.ev(`const s=document.querySelector('#vAgenda .agseg').getBoundingClientRect(),b=document.querySelector('#agStill [data-still-all]').getBoundingClientRect(),t=document.querySelector('#agStill span').getBoundingClientRect();
+    return s.left>=0&&s.right<=innerWidth&&s.height>=44&&b.height>=40&&b.right<=innerWidth&&b.bottom<innerHeight&&t.width>100`), 'Komend 390: the tabs and the Alles klopt nog line fit, the line reads beside its tick');
+  await agendaFits(B, '#vAgenda', '#agList > li:last-child', 'Komend');
+  await B.go('/planner');
+  await B.until(`return !!document.querySelector('#plGrid .pday')&&!!document.querySelector('#plLegend').childElementCount`);
+  await agendaFits(B, '#vPlan', '#plLegend', 'Maand');
+  // A tall screen: the weeks take the height, without a gap below the month.
+  await B.size(1440, 1400);
+  await sleep(250);
+  check(await B.ev(`const v=document.getElementById('vPlan'),g=document.getElementById('plGrid').getBoundingClientRect(),l=document.getElementById('plLegend').getBoundingClientRect();
+    return v.scrollHeight<=v.clientHeight+1&&l.bottom>=v.getBoundingClientRect().bottom-120&&g.height>v.clientHeight*.6`), 'Maand 1440x1400: the month fills the height');
 
   // A missing appointment says so.
   await A.go('/afspraak/999999');

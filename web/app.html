@@ -810,8 +810,14 @@ textarea#src:focus-visible{outline:none}
 .note.coedit:not([hidden]){display:flex;gap:8px;align-items:center}.note.coedit .ic{flex:none;width:16px;height:16px;color:var(--acc)}
 
 /* ---- planner ---- */
-#vPlan{overflow:auto;width:100%}
-.plwrap{padding:14px 18px 40px;max-width:1200px;width:100%;margin-inline:auto;box-sizing:border-box}
+/* The Agenda's three views (Komend and Geweest in #vAgenda, Maand in #vPlan) share one layout: the view is
+   the single scroll owner below the header, its column fills the width up to 1200px (so the segmented
+   control stays put between tabs), it is at least as tall as the view and nothing scrolls sideways. */
+:is(#vAgenda,#vPlan){overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;width:100%}
+:is(#vAgenda,#vPlan)>:is(.agwrap,.plwrap){flex:none;align-self:flex-start;box-sizing:border-box;width:100%;max-width:1200px;min-height:100%;margin-inline:auto;padding:14px 18px 40px;min-width:0}
+/* Maand: the weeks share the height that is left, so a tall screen shows a full month without a gap below. */
+.plwrap{display:flex;flex-direction:column}
+.plwrap>.plgrid{flex:1 0 auto;grid-template-rows:min-content;grid-auto-rows:auto;align-content:stretch}
 .plhead{display:grid;gap:8px;margin-bottom:10px}.plhead .agseg{margin:0}
 .plnav h2{text-transform:capitalize;margin-right:8px}
 .plnav button{display:inline-flex;align-items:center;gap:4px}
@@ -935,7 +941,7 @@ textarea#src:focus-visible{outline:none}
 .plform .seg.plstate button{flex:1 1 auto;padding-inline:2px;font-size:13px}
 .plform .seg button{flex:1;min-width:0;padding-inline:4px;white-space:normal}
 .plform textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
-@media (max-width:700px){.plwrap{padding:10px 6px 30px}.plgrid{gap:2px}.pday{min-height:72px;padding:2px;border-radius:7px}
+@media (max-width:700px){:is(#vAgenda,#vPlan)>:is(.agwrap,.plwrap){padding:10px 6px 30px}#vAgenda>.agwrap{padding-inline:12px}.plgrid{gap:2px}.pday{min-height:72px;padding:2px;border-radius:7px}
   .pp .avs{grid-column:1/-1;grid-row:2;justify-self:start;min-height:11px}.pp .avs .av{width:11px;height:11px;font-size:0!important}.pp .avs .av+.av{margin-left:-3px}.pp .avs .av.more{font-size:7px!important;width:auto;padding:0 2px;border-radius:6px}
   .pp{grid-template-columns:auto 1fr;padding:1px 3px;min-height:26px;font-size:10.5px;gap:1px}.pp .pn,.plhide{display:none}
   .pp .me .ic{width:12px;height:12px}.pp .evb{font-size:0;height:4px;padding:0}.pwd{font-size:11px}.plk{width:auto}
@@ -1708,12 +1714,14 @@ body:is([data-tier=lid],[data-tier=invaller]) :is(#vAgenda,#vPlan) .agseg{displa
 @media(min-width:701px){.agseg [data-agseg=sets]{display:none}.agseg{max-width:420px}}
 @media(max-width:700px){body:is([data-tier=lid],[data-tier=invaller]) .agseg{display:flex}#vSets .slist .agseg{margin:0}}
 #vAgenda h2{margin:4px 0 6px}
+/* Komend on a wide screen: the dates as cards side by side, in date order per row, instead of one narrow column. */
+#agList{grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
 #agAsks{display:flex;align-items:center;gap:6px;margin:0 0 10px}
-.agrow{display:grid;gap:8px}
+.agrow{display:grid;gap:8px;align-content:start}
 .agrow .agacts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .agrow .agacts button{min-height:44px}.agrow .agconf{min-width:140px}
 .agrow .agmine.old{color:var(--sup);font-weight:600}
-.agstillall{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px;font-size:14px}.agstillall>.ic{width:16px;height:16px;color:#2f9e44;flex:none}.agstillall button{min-height:44px}
+.agstillall{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px;font-size:14px}.agstillall>span{flex:1 1 16ch;min-width:0}.agstillall>.ic{width:16px;height:16px;color:#2f9e44;flex:none}.agstillall button{min-height:44px}
 .agrow .agok{display:inline-flex;align-items:center;gap:4px;color:var(--mut)}.agrow .agok .ic{width:14px;height:14px;color:#2f9e44}
 .agrow .agwhen{color:inherit;text-decoration:none;display:grid;gap:2px}
 .agrow .agset{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:10px;background:var(--bg);color:inherit;text-decoration:none;font-weight:600;justify-self:start;max-width:100%}
