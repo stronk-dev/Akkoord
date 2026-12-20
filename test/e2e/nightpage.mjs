@@ -9,7 +9,7 @@
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2] = process.argv.slice(2);
 const DAY = '2026-12-05';
-const SHOTS = process.env.SHOTS; // optional folder for screenshots
+const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS; // optional folder for screenshots
 
 // A short WAV (mono, 22 kHz): talk, a song, silence, talk, a song.
 const MAKE_WAV = `
