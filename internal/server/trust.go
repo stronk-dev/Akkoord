@@ -19,8 +19,8 @@ import (
 // the moderation queue in /beheer; new accounts are on probation for 14
 // days.
 //
-//	GET    /api/me/privacy                       {privacy, blocks, incoming, outgoing}
-//	PUT    /api/me/privacy      {contact_open, findable, show_where}
+//	GET    /api/me/privacy                       {privacy, blocks, incoming, outgoing, busy_names}
+//	PUT    /api/me/privacy      {contact_open, findable, show_where, busy_name: {member, on}}
 //	GET    /api/person-blocks
 //	POST   /api/person-blocks   {member}          block a person (account level, invisibly)
 //	DELETE /api/person-blocks/{member}       (0?blok={id}: a block whose membership is gone)
@@ -174,7 +174,12 @@ func (s *server) getPrivacy(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"privacy": s.st.PrivacyOf(r.Context(), m.Account), "blocks": blocks, "incoming": in, "outgoing": out})
+	busy, err := s.st.BusyNames(r.Context(), m.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"privacy": s.st.PrivacyOf(r.Context(), m.Account), "blocks": blocks, "incoming": in, "outgoing": out, "busy_names": busy})
 }
 
 func (s *server) putPrivacy(w http.ResponseWriter, r *http.Request) {
@@ -182,11 +187,31 @@ func (s *server) putPrivacy(w http.ResponseWriter, r *http.Request) {
 		ContactOpen *bool `json:"contact_open"`
 		Findable    *bool `json:"findable"`
 		ShowWhere   *bool `json:"show_where"`
+		// One band: may the person's other bands see its name when a date
+		// is taken there (else only "bezet")?
+		BusyName *struct {
+			Member int64 `json:"member"`
+			On     bool  `json:"on"`
+		} `json:"busy_name"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
 	m := member(r)
+	if req.BusyName != nil {
+		if err := s.st.SetBusyNamed(r.Context(), m.Account, req.BusyName.Member, req.BusyName.On); err != nil {
+			storeErr(w, err)
+			return
+		}
+		// The other bands' planners redraw with or without the name.
+		var ws int64
+		s.st.DB.QueryRowContext(r.Context(), `SELECT workspace_id FROM members WHERE id = ?`, req.BusyName.Member).Scan(&ws)
+		if linked, err := s.st.LinkedBands(r.Context(), ws); err == nil {
+			for _, b := range linked {
+				s.hub.publish(b, liveEvent{Type: "changed", Topic: "planner"})
+			}
+		}
+	}
 	p := s.st.PrivacyOf(r.Context(), m.Account)
 	if req.ContactOpen != nil {
 		p.ContactOpen = *req.ContactOpen

@@ -261,7 +261,8 @@ func (s *Store) momentLeft(ctx context.Context, v Member, may MomentMay, now tim
 }
 
 // momentGap: a bevestigd gig or rehearsal of v's band within MomentGapDays
-// with a required role (the planner's Vereist) that nobody covers: missing
+// with a part of its saved line-up (the band's standing line-up or the
+// date's own, eventlineup.go; not the automatic one) that nobody covers: missing
 // (the planner's Mist: nobody who plays it said kan) and settled (nobody
 // who plays it is still open or misschien: no member plays it, or all said
 // kan niet, by hand or because they are booked in another band). Roles the
@@ -274,7 +275,7 @@ func (s *Store) momentGap(ctx context.Context, v Member, may MomentMay, now time
 	}
 	from, to := now.Format(time.DateOnly), now.AddDate(0, 0, MomentGapDays).Format(time.DateOnly)
 	p, err := s.Planner(ctx, v, from, to, false)
-	if err != nil || len(p.Required) == 0 {
+	if err != nil {
 		return nil
 	}
 	full := map[int64]bool{}
@@ -303,12 +304,19 @@ func (s *Store) momentGap(ctx context.Context, v Member, may MomentMay, now time
 			continue
 		}
 		asked, _ := column(ctx, s.DB, `SELECT instrument FROM invaller_requests WHERE event_id = ? AND kind = 'invaller' AND state IN ('open', 'found')`, e.ID)
+		if !p.LineupSet && !e.LineupOwn {
+			continue
+		}
 		trigger := e.StateAt
 		var missing []string
-		for _, req := range p.Required {
+		for _, sl := range e.Lineup {
+			req := sl.Role
 			r := norm(req)
 			if r == "" || slices.ContainsFunc(missing, func(x string) bool { return norm(x) == r }) {
 				continue
+			}
+			if a, ok := answers[slot{e.Day, e.Part}][sl.Member]; sl.Member != 0 && ok && a.Answer == "kan" {
+				continue // the player the line-up names comes
 			}
 			settled, covered := true, false
 			at := int64(0)

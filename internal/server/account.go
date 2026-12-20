@@ -43,6 +43,10 @@ func (s *server) account(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	// How the person gets in without this device (store.SecondWay), and an
+	// open return code (no new credential meanwhile).
+	a.SecondWay = s.st.SecondWay(r.Context(), member(r).Account, sessionToken(r), s.mail.use(r.Context(), "recovery"))
+	a.Recovering = s.st.Recovering(r.Context(), member(r).Account)
 	writeJSON(w, 200, a)
 }
 
@@ -85,6 +89,9 @@ func readPhrase(w http.ResponseWriter, r *http.Request) string {
 }
 
 func (s *server) activateRecovery(w http.ResponseWriter, r *http.Request) {
+	if s.recovering(w, r) {
+		return
+	}
 	phrase := readPhrase(w, r)
 	if phrase == "" {
 		return

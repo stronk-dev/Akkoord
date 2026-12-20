@@ -103,6 +103,8 @@ const P: Record<string, string> = {
   lock: '<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   reply: '<path d="M10 7L5 12l5 5"/><path d="M5 12h9a5 5 0 0 1 5 5v1"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  belloff: '<path d="M8.5 6.2A6 6 0 0 1 18 11v4"/><path d="M6 11v5l-1.5 2H17"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="M3.5 3.5l17 17"/>',
+  megaphone: '<path d="M4 10v4h3l8 4.5v-13L7 10z"/><path d="M7 14l1.5 5h2.5l-1.3-4.3"/><path d="M18 9.5a3.5 3.5 0 0 1 0 5"/>',
   people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/>',
   space: '<circle cx="8" cy="12" r="5"/><circle cx="16" cy="12" r="5"/>',
   euro: '<path d="M17 7.2A6.5 6.5 0 1 0 17 16.8"/><path d="M4 10.5h9M4 13.5h9"/>',

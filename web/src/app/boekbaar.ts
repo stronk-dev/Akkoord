@@ -39,7 +39,7 @@ export function askHtml(a: BandAsk, may: boolean): string {
   const fee = a.for_fun ? 'Voor de lol: eten en drinken' : `Gage: ${euro(a.fee_low)}–${euro(a.fee_high)} per muzikant`;
   const pa = a.present.includes('pa') ? 'Geluid: is er' : 'Geluid: nog niet geregeld';
   const state = a.state === 'wacht' ? '<span class="state">Interesse gegeven: de bemiddelaar stelt de avond samen.</span>'
-    : a.state === 'gekozen' ? '<span class="state">Gekozen! De datum staat als optie in de planner.</span>'
+    : a.state === 'gekozen' ? '<span class="state">Gekozen! De datum staat als optie in de agenda.</span>'
     : a.state === 'reserve' && !a.again ? '<span class="state">Niet gekozen, je staat op de reservelijst.</span>'
     : a.state === 'gesloten' ? '<span class="state">Deze avond gaat niet door.</span>'
     : a.state === 'verwijderd' ? '<span class="state" data-deleted>Verwijderd door de organisator. Deze avond gaat niet door.</span>'
@@ -55,7 +55,7 @@ export function askHtml(a: BandAsk, may: boolean): string {
     ${state}
     ${ask && may ? `<div class="row"><input type="text" maxlength="200" data-note placeholder="Opmerking (mag leeg)" aria-label="Opmerking bij je antwoord"></div>
       <div class="row"><button class="pri" data-answer="interesse">${icon('check')} Interesse</button><button data-answer="nietnu">Niet nu</button></div>
-      <span class="small">Niet antwoorden = niet gevraagd. Interesse zet de datum als voorstel in de planner: wie kan?</span>`
+      <span class="small">Niet antwoorden = niet gevraagd. Interesse zet de datum als voorstel in de agenda: wie kan?</span>`
       : ask ? '<span class="small">Een lid van de band antwoordt.</span>' : ''}
     ${a.card ? `<div class="row"><button data-card="${a.request}">${icon('list')} Afspraken van de avond</button></div><div data-cardbox="${a.request}"></div>` : ''}
   </article>`;
@@ -71,7 +71,7 @@ export function bindAsks(box: HTMLElement, after: () => void) {
     b.disabled = false;
     if (!r.ok) { toast(r.j?.message ?? 'Antwoorden lukte niet.', 6000, 'shake'); return }
     mascot('nod');
-    toast(b.dataset.answer === 'interesse' ? 'Interesse gegeven. De datum staat als voorstel in de planner.' : 'Genoteerd: niet nu.');
+    toast(b.dataset.answer === 'interesse' ? 'Interesse gegeven. De datum staat als voorstel in de agenda.' : 'Genoteerd: niet nu.');
     after();
   });
   box.querySelectorAll<HTMLButtonElement>('[data-card]').forEach(b => b.onclick = () => {

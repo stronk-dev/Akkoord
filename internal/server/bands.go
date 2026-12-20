@@ -260,9 +260,9 @@ func (s *server) linkAccount(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch {
 	case req.Code != "":
-		merged, err = s.st.LinkWithCode(r.Context(), m.Account, req.Code)
+		merged, err = s.st.LinkWithCode(r.Context(), m.Account, req.Code, s.st.SessionRef(r.Context(), sessionToken(r)))
 	case req.Phrase != "":
-		merged, err = s.st.LinkWithPhrase(r.Context(), m.Account, req.Phrase)
+		merged, err = s.st.LinkWithPhrase(r.Context(), m.Account, req.Phrase, s.st.SessionRef(r.Context(), sessionToken(r)))
 	default:
 		writeErr(w, http.StatusBadRequest, "code or phrase required")
 		return
@@ -281,6 +281,9 @@ func (s *server) linkAccount(w http.ResponseWriter, r *http.Request) {
 	for _, id := range merged {
 		s.hub.disconnect(id)
 	}
+	// The security notice (store: accounts_linked) on every device, and by mail.
+	s.hub.publishAccount(m.Account, liveEvent{Type: "changed", Topic: "security"})
+	s.mail.security(m.Account, "accounts_linked", "")
 	s.hub.publishAccount(m.Account, liveEvent{Type: "changed", Topic: "bands"})
 	bs, _ := s.st.Bands(r.Context(), m.Account)
 	writeJSON(w, http.StatusOK, map[string]any{"bands": bs, "merged": len(merged)})

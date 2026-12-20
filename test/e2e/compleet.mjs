@@ -1,9 +1,12 @@
 // Compleet and the member count (K24). The band leader checks on a weekday
 // whether the gig at the end of the week is complete. Anna and Pim are
 // leden, Vera is an invaller on bass, Fem is aanhang.
+// Since the line-up (K47, UX §4as) Compleet means every part is played:
 // - nobody asked Vera: her silence keeps nothing open, "Compleet";
-// - the band asks her for this gig (a leerlijst for it): it waits for her;
-// - Pim (bass) cannot and Vera can: Pim has a stand-in, Compleet again;
+// - the band asks her for this gig (a leerlijst for it): the date counts her
+//   among those it waits for (2/3, Vera under Nog geen antwoord); bass is
+//   still played by Pim, so the part stays Compleet;
+// - Pim (bass) cannot and Vera can: Vera plays bass, Compleet;
 // - Band's header counts who plays: 2 leden · 1 invaller, as the Leden tile.
 // usage: node test/e2e/compleet.mjs <baseURL> <newBand> <direct> <direct> <direct> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
@@ -37,7 +40,7 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await a.size(w, h); await sleep(200);
     const s = await panel();
-    check(s.green && s.text.includes('Compleet: iedereen kan.') && !s.geen.includes('Vera'),
+    check(s.green && s.text.includes('Compleet: elke partij wordt gespeeld.') && !s.geen.includes('Vera'),
       `nobody asked the invaller: her silence keeps nothing open, Compleet at ${w}`, s);
   }
   await a.size(1440, 900);
@@ -45,13 +48,13 @@ try {
   // The band asks Vera for this gig: now the date waits for her answer.
   sql(`INSERT INTO learn_lists(workspace_id,member_id,event_id,created_at) SELECT workspace_id,id,${id},1 FROM members WHERE display_name='Vera'`);
   let s = await panel();
-  check(!s.green && s.text.includes('nog niet rond: Vera') && s.geen.includes('Vera'), 'asked for this gig: the date waits for the invaller', s);
+  check(s.green && s.text.includes('2/3') && s.geen.includes('Vera'), 'asked for this gig: the date waits for the invaller (2/3), bass is still played', s);
 
   // Pim cannot, Vera can: Pim has a stand-in, the gig is complete again.
   await call(p, 'PUT', '/api/planner/availability', { day, part: 'avond', answer: 'niet' });
   await call(v, 'PUT', '/api/planner/availability', { day, part: 'avond', answer: 'kan' });
   s = await panel();
-  check(s.green && s.text.includes('Compleet: Pim heeft een invaller.'), 'the invaller who can replaces the lid who cannot', s);
+  check(s.green && s.text.includes('Compleet: elke partij wordt gespeeld.') && s.text.includes('Vera: kan'), 'the invaller who can replaces the lid who cannot: every part played', s);
   if (process.env.E2E_SHOTS) await a.shot(`${process.env.E2E_SHOTS}/compleet-1440.png`);
 
   // Band's header counts who plays, the same numbers as the Leden tile.

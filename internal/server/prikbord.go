@@ -96,7 +96,7 @@ func (s *server) prikMay(ctx context.Context, m store.Member, what string) prikC
 	}
 	switch what {
 	case "band":
-		if m.Tier != store.TierLid {
+		if !tierMay(m.Tier, ruleBeheer) {
 			return refuse("lid", "Namens de band plaatst een lid.")
 		}
 		if ok, until := s.st.BandAgeOK(ctx, m.Workspace.ID); !ok {
@@ -167,7 +167,7 @@ func (s *server) prikPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.fillPost(&p)
-	out := map[string]any{"post": p, "cap": store.ReactionCap, "lid": m.Tier == store.TierLid}
+	out := map[string]any{"post": p, "cap": store.ReactionCap, "lid": tierMay(m.Tier, ruleBeheer)}
 	switch {
 	case p.Mine && p.Band != 0:
 		rs, err := s.st.Reactions(ctx, m, id)
@@ -355,7 +355,7 @@ func (s *server) prikOwned(w http.ResponseWriter, r *http.Request) (store.Post, 
 		writeErr(w, http.StatusNotFound, "not found")
 		return p, false
 	}
-	if p.Band != 0 && m.Tier != store.TierLid {
+	if p.Band != 0 && !tierMay(m.Tier, ruleBeheer) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "a lid manages the band's posts", "code": "lid", "message": "Een lid beheert de berichten van de band."})
 		return p, false
 	}

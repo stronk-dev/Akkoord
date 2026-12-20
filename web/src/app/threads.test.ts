@@ -33,7 +33,7 @@ test('proposal state and what applying does', () => {
 test('anchors become links', () => {
   const t = th({ song: 3, song_title: 'Zon', section: 'Brug', setlist: 2, setlist_name: 'Zaterdag', event: 9, event_day: '2026-12-20' });
   assert.deepEqual(anchors(t).map(a => [a.kind, a.label, a.href]), [
-    ['song', 'Zon', '/liedjes/3'], ['section', 'Brug', '/liedjes/3?sectie=Brug'], ['setlist', 'Zaterdag', '/setlijsten/2'], ['event', 'Repetitie 20 dec', '/repetitie/9']]);
+    ['song', 'Zon', '/liedjes/3'], ['section', 'Brug', '/liedjes/3?sectie=Brug'], ['setlist', 'Zaterdag', '/setlijsten/2'], ['event', 'Repetitie 20 dec', '/afspraak/9']]);
   assert.deepEqual(anchors(t, false).map(a => a.kind), ['section', 'setlist', 'event']);
   assert.deepEqual(anchors(th({})), []);
 });
@@ -52,10 +52,10 @@ test('links: http(s) only', () => {
   assert.equal(cleanLink('geen link'), null);
 });
 
-test('a performance discussion opens the exact gig, a rehearsal opens its agenda', () => {
+test('a discussion about a gig or a rehearsal opens that appointment\'s page', () => {
   const event = {event:8,event_day:'2027-01-03'};
-  assert.equal(anchors(th({...event,event_kind:'optreden'}))[0].href,'/planner/2027-01?event=8');
-  assert.equal(anchors(th(event))[0].href,'/repetitie/8');
+  assert.equal(anchors(th({...event,event_kind:'optreden'}))[0].href,'/afspraak/8');
+  assert.equal(anchors(th(event))[0].href,'/afspraak/8');
 });
 
 test('a consent proposal is not a majority vote and remains in the proposal filter',()=>{

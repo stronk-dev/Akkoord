@@ -5,7 +5,7 @@
 // recordings. Never lyrics, names or photos. A recording of the lesson only
 // after the teacher confirms the parents' consent.
 
-import { esc, api, app, arm, copy, toast, tier, inspector } from './core.ts';
+import { esc, api, app, arm, copy, toast, inspector, may } from './core.ts';
 import { icon } from './icons.ts';
 import { lessonGrips } from '../song/lessongrips.ts';
 import type { Grip } from '../song/resolve.ts';
@@ -48,7 +48,7 @@ async function keyGrips(setId: number): Promise<GripSet[] | null> {
 
 /** Opens the Lesbrief panel for a setlist (a lid only). */
 export async function openLesbrief(set: { id: number; date?: string; place?: string }) {
-  if (tier() !== 'lid' || !set.id) return;
+  if (!may('beheer') || !set.id) return;
   const base = `/api/setlists/${set.id}/lesbrief`;
   const r = await api<{ links: Link[]; takes: Own[]; now: number }>('GET', base);
   if (!r.ok) { toast('De lesbrieven laden lukte niet.'); return }

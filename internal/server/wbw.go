@@ -85,12 +85,12 @@ func (s *server) wbwOverview(w http.ResponseWriter, r *http.Request) {
 		x := &v.Expenses[i]
 		x.Session = store.Full(m.Tier) && x.EventWorkspace == m.Workspace.ID && x.Event != 0
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"overview": v, "band": m.Workspace.Name, "lid": m.Tier == store.TierLid})
+	writeJSON(w, http.StatusOK, map[string]any{"overview": v, "band": m.Workspace.Name, "lid": tierMay(m.Tier, ruleBeheer)})
 }
 
 func (s *server) wbwThreshold(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if m.Tier != store.TierLid {
+	if !tierMay(m.Tier, ruleBeheer) {
 		writeErr(w, http.StatusForbidden, "lid only")
 		return
 	}
@@ -129,7 +129,7 @@ func (s *server) wbwEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	out := map[string]any{"event": e.ID, "label": store.WbwEventLabel(e), "me": by.ID, "candidates": cands, "expenses": xs}
-	if m.Tier == store.TierLid {
+	if tierMay(m.Tier, ruleBeheer) {
 		out["pot_band"] = m.Workspace.Name // "naar de pot": this band's, for its own members as payer
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -244,7 +244,7 @@ func (s *server) wbwAdd(w http.ResponseWriter, r *http.Request, e store.SceneEve
 	if q.Pot {
 		// Naar de pot: a band cost in the acting band's pot (a lid), paid by one of its members.
 		m := member(r)
-		if m.Tier != store.TierLid {
+		if !tierMay(m.Tier, ruleBeheer) {
 			writeErr(w, http.StatusForbidden, "lid only")
 			return
 		}

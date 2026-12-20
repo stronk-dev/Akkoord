@@ -9,7 +9,7 @@ import { objectHead, dropObjectHead, proxyItem } from './objectpage.ts';
 // be transposed or capo'd for this gig only; the song itself never changes.
 // Play goes through the whole set on stage; print makes one bundle.
 
-import { $, modal, esc, api, emit, app, full, tier, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
+import { $, modal, esc, api, emit, app, full, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem, may } from './core.ts';
 import { openBulkSources } from './bulkbronnen.ts';
 import { openLesbrief } from './lesbrief.ts';
 import { onLive } from './live.ts';
@@ -47,7 +47,7 @@ const vers = new Map<number, VerName[]>();
 let learnOwners: Record<string, string[]> = {};
 let roster = new Map<string, AvMember>();
 async function loadLearnOwners() {
-  if (tier() !== 'lid') { learnOwners = {}; return }
+  if (!may('beheer')) { learnOwners = {}; return }
   const [r, ms] = await Promise.all([api<Record<string, string[]>>('GET', '/api/leerlijsten/liedjes', undefined, true), api<AvMember[]>('GET', '/api/members', undefined, true)]);
   learnOwners = r.ok ? r.j : {};
   if (ms.ok) roster = new Map(ms.j.map(m => [m.name, m]));
@@ -293,7 +293,7 @@ function drawMain() {
         ${logNow ? '' : logButton}
         ${app.me && full() && count ? `<button data-a="sources" data-tip="Zoekt voor alle liedjes op deze setlijst de ontbrekende Spotify, Deezer en MusicBrainz, liedje voor liedje. Je kijkt alles na voor er iets bewaard wordt.">${icon('link')} Bronnen aanvullen</button>` : ''}
         <button data-a="train" data-tip="Naar Oefenen: wat jij voor dit optreden nog moet afvinken, met Grepen oefenen erbij">${icon('repeat')} Oefenen</button>
-        ${app.me && tier() === 'lid' && c.id ? `<button data-a="lesbrief" data-tip="Voor de leerlingen en ouders van je lesband, zonder account: tijden, plaats, akkoorden per instrument en je oefenopnames. Nooit songteksten of namen.">${icon('link')} Lesbrief…</button>` : ''}
+        ${app.me && may('beheer') && c.id ? `<button data-a="lesbrief" data-tip="Voor de leerlingen en ouders van je lesband, zonder account: tijden, plaats, akkoorden per instrument en je oefenopnames. Nooit songteksten of namen.">${icon('link')} Lesbrief…</button>` : ''}
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
         ${app.me?.spotify && c.id ? `<button data-a="spotify" data-tip="Deze setlijst als afspeellijst in je eigen Spotify (niet op je profiel), in deze volgorde. Nog een keer werkt dezelfde lijst bij.">${icon('listen')} Naar Spotify</button>` : ''}
         <button data-a="del" data-tip="Setlijst verwijderen (de liedjes blijven)">Verwijderen</button>
@@ -740,7 +740,7 @@ function bind() {
     const items: CtxItem[] = [];
     if (it.song) items.push({ label: 'Speel vanaf hier', icon: 'play', run: () => act(i, 'play') },
       { label: 'Liedje openen', icon: 'open', run: () => { nav('/liedjes/' + it.song) } },
-      ...(tier() === 'lid' ? [{ label: 'Op leerlijst van…', icon: 'people', hint: learnOwners[it.song!]?.length ? 'Nu: ' + learnOwners[it.song!].join(', ') : undefined,
+      ...(may('beheer') ? [{ label: 'Op leerlijst van…', icon: 'people', hint: learnOwners[it.song!]?.length ? 'Nu: ' + learnOwners[it.song!].join(', ') : undefined,
         run: () => void assignSong(it.song!, titleOf(it)).then(async () => { await loadLearnOwners(); drawMain() }) }] : []),
       { label: 'Halve toon omhoog', icon: 'up', run: () => act(i, 'up') }, { label: 'Halve toon omlaag', icon: 'down', run: () => act(i, 'dn') }, '-');
     items.push({ label: 'Naar boven', icon: 'up', off: i === 0, run: () => move(0) },

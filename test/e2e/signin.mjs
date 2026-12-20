@@ -9,6 +9,13 @@
 //   on a new device, the old device shows "Dit ben ik niet, stoppen" and stops
 //   it; a second run completes after a clock skip (due_at moved in the
 //   database), and only that band's member moves;
+// - a band moves only its own seat (K54): after run 2 the new account's Band
+//   page shows "Je andere bands" with "Vraag je plek terug"; the other band's
+//   lid approves and after the wait that seat moves too;
+// - a second way in (K54): right after joining, one sheet asks for a synced
+//   passkey first (then e-mail, then the 12 words); the stolen-phone moment:
+//   on a new phone with the synced passkey, a new invite seat, "Ik had al een
+//   account" folds the new account into the old one and the seats become one;
 // - minimum age 16: a new account needs "Ik ben 16 jaar of ouder", a
 //   signed-in join into another band does not ask it again;
 // - phone layout of the login card and the notice;
@@ -22,9 +29,10 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
 const route = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
 const signOut = async p => { await call(p, 'POST', '/api/logout'); await p.go('/liedjes'); await p.until(`return !document.getElementById('loginCard')?.hidden&&!!document.getElementById('loginCode')`) };
-const authenticator = async p => {
+const authenticator = async (p, synced = false) => {
   await p.send('WebAuthn.enable', { enableUI: false });
-  return (await p.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })).authenticatorId;
+  return (await p.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
+    ...(synced ? { defaultBackupEligibility: true, defaultBackupState: true } : {}) } })).authenticatorId;
 };
 const toastHas = (p, t) => p.until(`return [...document.querySelectorAll('.toast,#toast,[role=status]')].some(e=>e.textContent.includes(${JSON.stringify(t)}))`);
 const inView = (p, sel) => p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1`);
@@ -236,6 +244,83 @@ try {
   await A.ev(`document.querySelector('#reclaims .rclog').open=true`);
   const log = await A.ev(`return [...document.querySelectorAll('#reclaims .rclog .reclaim')].map(e=>e.textContent.replace(/\\s+/g,' '))`);
   check(log.length === 2 && log.some(t => t.includes('Overgezet') && t.includes('Gestart door Anna') && t.includes('Bas')) && log.some(t => t.includes('Gestopt') && t.includes('het oude account')), 'Leden: the audit trail (who, approvals, outcome)', log);
+
+  // ================= K54: a band moves only its own seat; the other band is asked =================
+  await N2.send('Page.bringToFront');
+  await N2.go(`/b/${slug1}/band`);
+  check(await N2.until(`return document.querySelector('#otherSeats [data-seat] [data-askseat]')?.closest('[data-seat]').textContent.includes('Koperkapel')`, 9000), 'new account: Band shows "Je andere bands" with Koperkapel and "Vraag je plek terug"',
+    await N2.ev(`return document.getElementById('otherSeats')?.outerHTML.slice(0,400)`));
+  check(await N2.ev(`return document.getElementById('otherSeats').textContent.includes('elke band beslist zelf')`), 'Je andere bands: each band decides, the account itself never moves with a band');
+  await N2.click('#otherSeats [data-askseat]');
+  await N2.until(`return !!document.querySelector('dialog[open] .pri')`);
+  await N2.click('dialog[open] .pri');
+  check(await toastHas(N2, 'De leden van Koperkapel krijgen een melding'), 'asked: the lids of Koperkapel are told');
+  check(sql(`SELECT state || '/' || (asked_at IS NOT NULL) FROM reclaims ORDER BY id DESC LIMIT 1`) === 'approving/1', 'asked: an approving reclaim that the person asked');
+  await P.send('Page.bringToFront');
+  await P.go('/b/koperkapel/liedjes');
+  check(await P.until(`return document.querySelector('#secAlerts [data-kind=reclaim_ask]')?.textContent.includes('vraagt de plek in')`, 9000), "Koperkapel's lid: the notice says Tessa asks her seat back herself",
+    await P.ev(`return document.getElementById('secAlerts')?.textContent.slice(0,300)`));
+  await P.go('/b/koperkapel/band/leden');
+  check(await P.until(`return document.querySelector('#reclaims [data-state=approving]')?.textContent.includes('Gevraagd door')`), 'Leden: "Gevraagd door … zelf"');
+  await P.click('#reclaims [data-rcok]');
+  check(await P.until(`return document.querySelector('#reclaims [data-state=waiting]')`, 9000) && sql(`SELECT state FROM reclaims ORDER BY id DESC LIMIT 1`) === 'waiting', 'approved: the 72-hour wait starts without a code');
+  sql(`UPDATE reclaims SET due_at = unixepoch() - 1 WHERE state = 'waiting'`);
+  await call(N2, 'GET', '/api/reclaim/others');
+  check((await call(N2, 'GET', '/api/b/koperkapel/me')).status === 200, 'after the wait: the Koperkapel seat is on the new account too');
+  const tKk = (await call(T, 'GET', '/api/b/koperkapel/me')).j;
+  check(tKk?.workspace?.slug !== 'koperkapel' && sql(`SELECT count(*) FROM accounts WHERE id = ${tAccount} AND deleted_at IS NULL`) === '1' && sql(`SELECT count(*) FROM members WHERE account_id = ${tAccount}`) === '0', 'old account: still exists, now without bands (never taken over by a band)', tKk);
+
+  // ================= K54: the joining sheet asks for a second way in =================
+  const joinVia = async (p, name) => {
+    const inv = (await call(A, 'POST', '/api/invites', {})).j;
+    await p.go(inv.path);
+    await p.until(`return !!document.querySelector('#inbA .pri')`, 15000);
+    await p.type('#inbName', name); await p.age16(); await p.click('#inbA .pri');
+    for (let i = 0; i < 40 && (await call(p, 'GET', '/api/me')).status !== 200; i++) {
+      const rq = (await call(A, 'GET', '/api/requests')).j;
+      const x = Array.isArray(rq) && rq.find(r => r.name === name);
+      if (x) await call(A, 'POST', `/api/requests/${x.id}`, { approve: true });
+      await sleep(400);
+    }
+    await p.until(`return document.body.dataset.ready==='1'&&!/^\\/i\\//.test(location.pathname)`, 15000);
+  };
+  const K = await page({ secondWay: true });
+  await K.size(390, 844);
+  const kAuth = await authenticator(K, true);
+  await joinVia(K, 'Kees');
+  check(await K.until(`return document.getElementById('secondWay')?.open`, 12000), 'joined: one sheet asks "Kom je er ook in als je telefoon kwijt is?"');
+  check(await K.ev(`const d=document.getElementById('secondWay'),w=[...d.querySelectorAll('.swway')].map(e=>e.id);return w[0]==='swPasskey'&&d.querySelector('.swway.first')?.id==='swPasskey'&&w.at(-1)==='swPhrase'&&!!d.querySelector('[data-sw=return]')`),
+    'sheet: the synced passkey first, then e-mail (when the server sends mail), then the 12 words; and "Ik had al een account"', await K.ev(`return [...document.querySelectorAll('#secondWay .swway')].map(e=>e.id)`));
+  check(await inView(K, '#secondWay [data-sw=passkey]') && await K.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), 'phone 390: the passkey button is on screen, nothing sideways');
+  check((await call(K, 'GET', '/api/account')).j.second_way?.ok === false, 'before: no second way in yet');
+  await K.click('#secondWay [data-sw=passkey]');
+  check(await K.until(`return document.querySelector('#secondWay [data-sw=msg]')?.textContent.includes('mee naar je nieuwe telefoon')`, 9000), 'sheet: a synced passkey is made and named so',
+    await K.ev(`return document.querySelector('#secondWay [data-sw=msg]')?.textContent`));
+  const kSw = (await call(K, 'GET', '/api/account')).j.second_way;
+  check(kSw?.ok === true && kSw.synced === true, 'after: the synced passkey counts as a way in without this phone', kSw);
+  await K.click('#secondWay [data-sw=later]');
+  const kOld = (await call(K, 'GET', '/api/me')).j;
+
+  // Kees's phone is stolen the night before a gig. The new phone has his synced passkey (copied the
+  // way the platform syncs it); he joins again with a new invite and folds this account into the old.
+  const K2 = await page({ secondWay: true });
+  await K2.size(390, 844);
+  const k2Auth = await authenticator(K2, true);
+  for (const c of (await K.send('WebAuthn.getCredentials', { authenticatorId: kAuth })).credentials) await K2.send('WebAuthn.addCredential', { authenticatorId: k2Auth, credential: c });
+  await joinVia(K2, 'Kees nieuw');
+  const kNew = (await call(K2, 'GET', '/api/me')).j;
+  check(kNew.account !== kOld.account, 'new phone: the invite made a second account');
+  await K2.until(`return document.getElementById('secondWay')?.open`, 12000);
+  await K2.click('#secondWay [data-sw=return]');
+  check(await K2.until(`return document.getElementById('returnDlg')?.open&&!!document.querySelector('#returnDlg [data-rt=passkey]')`), '"Ik had al een account": the old account\'s passkey first');
+  await K2.click('#returnDlg [data-rt=passkey]');
+  const k2 = await K2.until(`if(document.body?.dataset.ready!=='1'||document.getElementById('returnDlg'))return null;const r=await fetch('/api/me');const j=r.ok?await r.json():null;return j&&j.account===${kOld.account}?j:null`, 15000);
+  check(!!k2, 'after the passkey: the new phone is in the old account', await call(K2, 'GET', '/api/me'));
+  const ws1 = sql(`SELECT id FROM workspaces WHERE slug = '${slug1}'`);
+  check(sql(`SELECT count(*) FROM members WHERE workspace_id = ${ws1} AND account_id = ${kOld.account}`) === '1' && sql(`SELECT count(*) FROM members WHERE account_id = ${kNew.account}`) === '0', 'the two seats in Wolven became one, on the old account');
+  check(sql(`SELECT count(*) FROM admin_log WHERE action = 'account_returned'`) !== '0', 'the fold is in the audit log', sql(`SELECT group_concat(DISTINCT action) FROM admin_log`));
+  await K.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: kAuth });
+  await K2.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: k2Auth });
 
   // ================= phone layout =================
   const M = await page();

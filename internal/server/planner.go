@@ -417,6 +417,118 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// putBandLineup saves the standing line-up (Band → Leden); slots null goes
+// back to the automatic line-up (every lid on their usual role). Leden only.
+func (s *server) putBandLineup(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if !tierMay(m.Tier, ruleBeheer) { // also gated by lidGate (tierrules.go)
+		writeErr(w, http.StatusForbidden, "leden only")
+		return
+	}
+	var req struct {
+		Slots []store.LineupSlot `json:"slots"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := s.st.SetBandLineup(r.Context(), m.Workspace.ID, req.Slots); errors.Is(err, store.ErrLineup) {
+		writeErr(w, http.StatusBadRequest, "invalid line-up")
+		return
+	} else if err != nil {
+		serverErr(w, err)
+		return
+	}
+	slots, set, err := s.st.BandLineup(r.Context(), m.Workspace.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
+	writeJSON(w, http.StatusOK, map[string]any{"lineup": slots, "lineup_set": set})
+}
+
+// putEventLineup gives one rehearsal or gig its own line-up (a part left
+// out, another player, an invaller of the band for that date); slots null
+// follows the standing line-up again. Whoever may manage the event.
+func (s *server) putEventLineup(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	ev, err := s.st.Event(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		eventErr(w, err)
+		return
+	}
+	if !store.MayManageEvent(m, ev) {
+		writeErr(w, http.StatusForbidden, "not your event")
+		return
+	}
+	var req struct {
+		Slots []store.LineupSlot `json:"slots"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Slots != nil && len(req.Slots) == 0 {
+		writeErr(w, http.StatusBadRequest, "a line-up needs a part")
+		return
+	}
+	if err := s.st.SetEventLineup(r.Context(), m.Workspace.ID, id, req.Slots); errors.Is(err, store.ErrLineup) {
+		writeErr(w, http.StatusBadRequest, "invalid line-up")
+		return
+	} else if err != nil {
+		serverErr(w, err)
+		return
+	}
+	slots, own, err := s.st.EventLineup(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
+	writeJSON(w, http.StatusOK, map[string]any{"lineup": slots, "lineup_own": own})
+}
+
+// takeOverPart: "Ik neem over" (K47 step 3). A lid or invaller who plays the
+// role takes an open part of this date (nobody on it, or its player said
+// kan niet); the date keeps its own line-up and their answer becomes kan.
+func (s *server) takeOverPart(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	var req struct {
+		Role string `json:"role"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	switch err := s.st.TakeOverPart(r.Context(), m, id, strings.TrimSpace(req.Role)); {
+	case errors.Is(err, store.ErrLineup):
+		writeErr(w, http.StatusBadRequest, "you do not play that part")
+		return
+	case errors.Is(err, store.ErrConflict):
+		writeErr(w, http.StatusConflict, "that part is not open")
+		return
+	case errors.Is(err, store.ErrForbidden):
+		writeErr(w, http.StatusForbidden, "forbidden")
+		return
+	case err != nil:
+		eventErr(w, err)
+		return
+	}
+	slots, own, err := s.st.EventLineup(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
+	writeJSON(w, http.StatusOK, map[string]any{"lineup": slots, "lineup_own": own})
+}
+
 // pingLinkedBands: a booking changed, so the automatic answers of the
 // people this band shares with other bands changed there too. Those bands'
 // open planners reload; the ping names nothing (no path, no person).

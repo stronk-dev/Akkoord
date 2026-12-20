@@ -201,7 +201,7 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status) {
     <section class="avdel" id="avDelete" hidden aria-labelledby="avDelH"><h3 id="avDelH">Aanvraag verwijderen?</h3>
       <p>Dit gaat meteen en voorgoed weg:</p>
       <ul><li>je naam, organisatie en telefoonnummer</li><li>je wensen en de naam van de plek</li><li>je code: daarmee kom je hier niet meer terug</li></ul>
-      ${ahead ? '<p>De avond gaat dan niet door. Bands die al ja zeiden halen de datum uit hun planner.</p>' : ''}
+      ${ahead ? '<p>De avond gaat dan niet door. Bands die al ja zeiden halen de datum uit hun agenda.</p>' : ''}
       <p class="small">Bands die al reageerden zien “Verwijderd door de organisator”. Zonder jouw gegevens blijven alleen de datum, het soort avond en de plaats over, zodat zij weten waarom het niet doorgaat.</p>
       <div class="avrow"><button class="danger" data-q="delyes">${icon('x')} Ja, verwijderen</button><button data-q="delno">Laten staan</button></div></section>`;
   const post = async (path: string, b: object) => {

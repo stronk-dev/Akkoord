@@ -27,11 +27,12 @@ export function spotOf(where: string | undefined): Spot | null {
   const n = (s?: string) => (s ? +s : undefined);
   if (p === '/' || (m = /^\/(?:liedjes|songs)(?:\/(\d+))?$/.exec(p))) return { area: 'Liedjes', item: 'Liedjes', kind: m?.[1] ? 'song' : undefined, id: n(m?.[1]), root: '/liedjes' };
   if ((m = /^\/setlijsten(?:\/(\d+))?$/.exec(p))) return { area: 'Setlijsten', item: 'Setlijst', kind: m[1] ? 'set' : undefined, id: n(m[1]), root: '/setlijsten' };
-  if (/^\/planner(?:\/\d{4}-\d{2})?$/.test(p)) return { area: 'Planner', root: '/planner' };
+  if (/^\/planner(?:\/\d{4}-\d{2})?$/.test(p)) return { area: 'Agenda', root: '/planner' };
   if (p === '/oefenen') return { area: 'Oefenen', root: '/oefenen' };
   if ((m = /^\/opnames(?:\/(\d+)(?:\/bewerken)?)?$/.exec(p))) return { area: 'Opnames', item: 'Opnames', kind: m[1] ? 'rec' : undefined, id: n(m[1]), root: '/opnames' };
   if (/^\/opnames\//.test(p)) return { area: 'Opnames', root: '/opnames' };
   if (/^\/repetitie\/\d+$/.test(p)) return { area: 'Repetitie', root: '/planner' };
+  if (/^\/afspraak\/\d+$/.test(p)) return { area: 'Afspraak', root: '/planner' };
   if (p === '/grepen') return { area: 'Grepen', root: '/grepen' };
   if (/^\/band(?:\/(?:statistiek|leden|instellingen))?$/.test(p)) return { area: 'Band', root: '/band' };
   if (/^\/(?:ik|account|privacy)(?:\/|$)/.test(p)) return { area: 'eigen instellingen', root: '', own: true };

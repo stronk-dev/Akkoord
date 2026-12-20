@@ -131,6 +131,7 @@ web/src/app/pow.ts              admin bands
 web/src/app/aanvraag.ts         admin bands signedout i18n
 web/src/app/account.ts          bands signin admin band signedout datarights notify i18n
 web/src/app/reclaim.ts          signin band
+web/src/app/secondway.ts        signin admin bands
 web/src/app/links.ts            band bands signin trust tiers prikbord
 web/src/app/bands.ts            bands band signin availability admin widescreen
 web/src/app/badges.ts           bands admin social signin tiers lineup plans
@@ -189,6 +190,9 @@ internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
+internal/server/recover.go      signin admin mailrecover
+internal/store/recover.go       signin admin mailrecover
+internal/db/migrations/0140_account_return.sql signin admin mailrecover
 internal/server/tiers.go        spotify tiers social band nightpage trust profile jam pleinen pot lineup datarights gig samples wbw partijen
 internal/store/tiers.go         tiers social band nightpage lineup notify
 internal/store/profile.go       band bands social review
@@ -1274,6 +1278,41 @@ web/src/app/ikoverzicht.ts       ownrec
 internal/server/overzicht.go     ownrec
 internal/store/mystorage.go      ownrec
 
+# The afspraak page (K47 step 1): one page per rehearsal or gig, its entries
+web/src/app/afspraak.ts                  afspraak overleg journeys reach
+web/src/app/afspraakpure.ts              afspraak overleg journeys reach
+web/src/app/afspraakpure.test.ts         NONE
+test/e2e/afspraak.mjs                    SELF
+web/src/app/planner.ts                   afspraak
+web/src/app/sessionpage.ts               afspraak
+web/src/app/repetitie.ts                 afspraak
+web/src/app/draaiboek.ts                 afspraak
+web/src/app/overleg.ts                   afspraak
+web/src/app/today.ts                     afspraak
+web/src/app/destinations.ts              afspraak
+web/src/app/threads.ts                   afspraak
+internal/server/server.go                afspraak
+# The line-up per date (K47 step 2): band_lineup and event_lineup, Compleet and the role slots read it.
+internal/db/migrations/0136_event_lineup.sql bezetting availability invaller moments afspraak
+internal/store/eventlineup.go            bezetting availability invaller moments afspraak band
+internal/store/eventlineup_test.go       NONE
+internal/server/eventlineup_test.go      NONE
+internal/db/eventlineup_test.go          NONE
+web/src/app/lineuppure.ts                bezetting availability invaller afspraak reach
+web/src/app/lineuppure.test.ts           NONE
+web/src/app/lineupedit.ts                bezetting
+test/e2e/bezetting.mjs                   SELF
+web/src/app/bandoverzicht.ts             bezetting
+# An invaller for one date and Ik neem over (K47 step 3): the invite names the date and part.
+internal/db/migrations/0137_invite_date.sql invaldatum invallerend
+internal/db/migrations/0138_card_changed.sql bemiddeling
+test/e2e/invaldatum.mjs                  SELF
+web/src/app/trialinvite.ts               invaldatum invaller prikbord
+internal/store/songroles.go              invaldatum
+internal/store/invites.go                invaldatum invallerend
+internal/store/eventlineup.go            invaldatum
+internal/server/members.go               invaldatum invallerend
+web/src/app/planner.ts                   invaldatum
 # Compleet, Afronden and the member count (K24)
 internal/store/asked.go                  compleet availability
 internal/store/readiness.go              compleet
@@ -1328,3 +1367,9 @@ internal/server/songs.go         kiezen
 internal/store/songs.go          kiezen
 internal/store/conversations.go  kiezen
 test/e2e/kiezen.mjs              kiezen
+
+# A Mededeling for the band, Stil per channel and Bandgesprekken stil (K51)
+internal/store/announce.go       overleg notify reach
+internal/server/announce.go      overleg notify reach
+web/src/app/talkmute.ts          overleg ik
+internal/db/migrations/0139_announcements.sql overleg notify

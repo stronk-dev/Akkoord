@@ -165,10 +165,12 @@ try {
   // The planner: Lars sees the Kosten under the event, too.
   await L.go(`/b/${W}/planner/${TODAY.slice(0, 7)}`);
   await L.click(`.pday[data-day="${TODAY}"] .dn`);
-  await L.until(`return !!document.querySelector('#inspB [data-session="${ev.id}"]')`);
-  await L.click(`#inspB [data-session="${ev.id}"]`);
-  await L.until(`return !!document.querySelector('#rnSession a[href*="deel=gespeeld"]')`);
-  await L.click('#rnSession a[href*="deel=gespeeld"]');
+  await L.until(`return !!document.querySelector('#inspB [data-afspraak="${ev.id}"]')`);
+  await L.click(`#inspB [data-afspraak="${ev.id}"]`);
+  await L.until(`return !!document.querySelector('#vAfspraak [data-fase=erna]')`);
+  await L.click('#vAfspraak [data-fase=erna]');
+  await L.until(`return !!document.querySelector('#vAfspraak [data-b=afronden] a[href*="deel=gespeeld"]')`);
+  await L.click('#vAfspraak [data-b=afronden] a[href*="deel=gespeeld"]');
   check(await L.until(`return document.querySelector('#rnSession [data-wbw="${ev.id}"] .wbwx')?.textContent.includes('Pizza na de jam')`, 10000), 'planner: the event shows its Kosten');
   finish();
 } catch (e) { finish(e) }

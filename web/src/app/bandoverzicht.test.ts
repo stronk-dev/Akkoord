@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readyDay, readyLink, readyTile, yearTile, overviewTiles, releasesTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type Readiness } from './bandoverzicht.ts';
+import { readyDay, readyLink, readyTile, lineupWords, yearTile, overviewTiles, releasesTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type Readiness } from './bandoverzicht.ts';
 import { tile } from './tiles.ts';
 
 const now = new Date('2026-12-16T10:00:00'); // a Wednesday
@@ -58,6 +58,10 @@ test('Uitgaven: how often it was played this week, only when it was', () => {
   assert.deepEqual(releasesTile({ live: 3, public: 1, week_plays: 12 }).lines, ['1 openbaar', '12 keer beluisterd deze week']);
 });
 
+test('Klaar voor: the line-up in words', () => {
+  assert.equal(lineupWords({ ...gig, lineup: { complete: false, parts: 4, missing: ['bas'] } }), 'mist bas');
+  assert.match(readyTile({ ...gig, lineup: { complete: true, parts: 4, missing: [] } }).extra ?? '', /Bezetting:<\/b> compleet/);
+});
 
 test('the phone section list: one line per Band tab, band totals only (U92)', () => {
   assert.equal(ledenSum({ lid: 5, invaller: 2, aanhang: 0, waiting: 1 }), '5 leden · 2 invallers · 1 wacht');

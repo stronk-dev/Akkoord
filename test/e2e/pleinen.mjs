@@ -10,7 +10,7 @@
 // without a moderator (U19): Rusten names the band's plein, Koperkapel rests,
 // everyone sees "Geen moderator" and keeps posting, the admin and Kees are prompted, Kees hands
 // Drummers to Sanne who takes it on, and the admin assigns it back; a gig card (K13) follows the
-// uitagenda's rules: only a bevestigd gig, the region not the address, "Gaat niet door" once geschrapt.
+// uitagenda's rules: only a bevestigd gig marked Openbaar (J38), the region not the address, "Gaat niet door" once geschrapt.
 // usage: node test/e2e/pleinen.mjs <baseURL> <Wolven setup> <Wolven direct> <Koperkapel setup> <akkoord binary> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
@@ -307,9 +307,24 @@ try {
   check(so && !so.some(gigOpt), 'promo: an optie is not offered either', so);
   await S.ev(`document.querySelector('.cvshare .cvpopclose')?.click()`);
   check(await gigState('bevestigd') === 200, 'promo: the gig is bevestigd');
+  // Only an Openbaar gig (band leader, 20 Dec 2026, J38): a bevestigd gig that is not
+  // Openbaar is listed but off, with one line why and the way to make it Openbaar.
+  so = await shareOpts();
+  const offRow = await S.ev(`const r=[...document.querySelectorAll('.cvshare .shopt.shoff')].find(o=>/^Optreden .*\\(promo\\)/.test(o.textContent.trim()));return r&&{text:r.textContent.replace(/\\s+/g,' '),button:r.tagName==='BUTTON',link:r.querySelector('a[data-openbaar]')?.getAttribute('href')}`);
+  check(offRow && !offRow.button && /Alleen openbare optredens/.test(offRow.text) && offRow.link === '/band/bandpagina#bpGigsBlk', 'promo: a gig that is not Openbaar is shown off, with why and "Openbaar maken"', offRow);
+  check(!(await S.ev(`return [...document.querySelectorAll('.cvshare button.shopt')].some(o=>/^Optreden/.test(o.textContent.trim()))`)), 'promo: it cannot be picked');
+  const refused = await call(S, 'POST', `/api/convs/${utrecht.conv}/messages`, { text: 'x', card: { kind: 'event', id: gig.id } });
+  check(refused.status === 400, 'promo: the server refuses a gig that is not Openbaar', refused);
+  // "Openbaar maken": Band → Bandpagina at the gigs; the page is public and the gig goes Openbaar.
+  check((await call(A, 'PUT', '/api/band/page', { region: 'utrecht', public: { on: true, gigs: true } })).status === 200, 'promo: De Wolven\'s band page is public');
+  await S.ev(`document.querySelector('.cvshare a[data-openbaar]').click()`);
+  check(await S.until(`return location.pathname.endsWith('/band/bandpagina')&&!!document.querySelector('#bpGigsBlk [data-gig="${gig.id}"] [data-bp=gstate][data-v=public]')`), 'promo: "Openbaar maken" opens the gig on Band → Bandpagina', await S.ev(`return location.pathname+location.hash`));
+  await S.click(`#bpGigsBlk [data-gig="${gig.id}"] [data-bp=gstate][data-v=public]`);
+  check(await S.until(`return document.querySelector('#bpGigsBlk [data-gig="${gig.id}"] [data-bp=gstate][data-v=public]')?.getAttribute('aria-pressed')==='true'`), 'promo: the gig is Openbaar');
+  await S.go(`/overleg/plein/${utrecht.id}`);
   so = await shareOpts();
   const opt = so && so.find(gigOpt);
-  check(opt && !opt.includes('Achterom'), 'promo: a bevestigd gig is offered, without the planner place', so);
+  check(opt && !opt.includes('Achterom') && !(await S.ev(`return !!document.querySelector('.cvshare .shopt.shoff')`)), 'promo: an Openbaar bevestigd gig is offered, without the planner place', so);
   await S.ev(`[...document.querySelectorAll('.cvshare .shopt')].find(o=>/^Optreden .*\(promo\)/.test(o.textContent.trim())).click()`);
   check(await post(S, 'Komen jullie 12 juni?'), 'promo: Sanne posts the gig card');
   await K.send('Page.bringToFront');

@@ -1,9 +1,11 @@
 // Shared rehearsal rooms in the Pot tab (DESIGN §10.6): a room several bands
 // share, joined only with a code one lid gives another; the monthly rent is
 // split by agreed shares (each band's part a proposal in its own pot), and a
-// booking calendar shows each band's slots with clashes marked.
+// booking calendar shows each band's slots with clashes marked. An invaller
+// books and removes the band's slots (tierrules.go oefenruimte); the rent,
+// shares, codes and leaving are band management (may('beheer')).
 
-import { esc, api, toast, arm, copy, tier } from './core.ts';
+import { esc, api, toast, arm, copy, may } from './core.ts';
 import { eventPath } from './destinations.ts';
 import { icon } from './icons.ts';
 import { euro, parseEuro } from './potmoney.ts';
@@ -33,16 +35,17 @@ export async function drawRooms(el: HTMLElement, onChange: () => void) {
   if (!el.isConnected) return;
   el.innerHTML = `<h4>Gedeelde oefenruimte</h4>
     ${target ? `<p>Voor ${fmtDay(target)} · <a href="${eventPath(target, Number(q.get('event')))}">Terug naar de repetitie</a></p>` : ''}<a href="/scene/prikbord?soort=ruimte&weergave=kaart">Oefenruimte zoeken op de kaart</a>
-    <p class="small">Een ruimte die jullie met andere banden huren: de maandhuur verdeeld naar afgesproken deel, en een agenda wie wanneer speelt. Een andere band komt erbij met een code die jij aan een lid van die band geeft.</p>
-    ${rooms.length ? `<ul class="potrooms">${rooms.map(roomHtml).join('')}</ul>` : ''}
-    <div class="row">
+    <p class="small">${may('beheer') ? 'Een ruimte die jullie met andere banden huren: de maandhuur verdeeld naar afgesproken deel, en een agenda wie wanneer speelt. Een andere band komt erbij met een code die jij aan een lid van die band geeft.'
+      : 'De ruimte die jullie met andere bands delen: zet in de agenda wanneer je speelt. Huur en delen regelen de leden.'}</p>
+    ${rooms.length ? `<ul class="potrooms">${rooms.map(roomHtml).join('')}</ul>` : `<p class="small" id="potNoRoom">${may('beheer') ? '' : 'Jullie band deelt nog geen oefenruimte.'}</p>`}
+    ${may('beheer') ? `<div class="row">
       <details><summary>${icon('plus')} Ruimte toevoegen</summary><form id="roomNew" class="potgrid">
         <label>Naam <input name="name" maxlength="60" placeholder="De Kelder" required></label>
         <label>Huur per maand <input name="rent" inputmode="decimal" placeholder="0,00"></label>
         <div class="row"><button class="pri">Toevoegen</button></div></form></details>
       <details><summary>${icon('key')} Code van een andere band</summary><form id="roomJoin" class="row">
         <input name="code" placeholder="ABCD-EFGH" maxlength="12" aria-label="Code"><button class="pri">Meedoen</button></form></details>
-    </div>`;
+    </div>` : ''}`;
   void fillRoomGear(el);
   if (target) {
     for (const f of el.querySelectorAll<HTMLFormElement>('.roomBook')) {
@@ -65,8 +68,9 @@ function roomHtml(r: Room) {
   const byId = new Map(bs.map(b => [b.id, b]));
   const month = new Date().toISOString().slice(0, 7);
   const total = r.bands.reduce((s, b) => s + b.share, 0);
-  return `<li class="potroom" data-room="${r.id}"><div class="row"><b>${esc(r.name)}</b><span class="small">${r.rent ? euro(r.rent) + ' per maand' : 'geen huur ingevuld'}</span></div>
-    <form class="roomShares potgrid" data-room="${r.id}">
+  const manage = may('beheer');
+  return `<li class="potroom" data-room="${r.id}"><div class="row"><b>${esc(r.name)}</b>${manage ? `<span class="small">${r.rent ? euro(r.rent) + ' per maand' : 'geen huur ingevuld'}</span>` : `<span class="small">met ${esc(r.bands.filter(b => !b.mine).map(b => b.name).join(', ') || 'alleen jullie')}</span>`}</div>
+    ${manage ? `<form class="roomShares potgrid" data-room="${r.id}">
       <label>Naam <input name="name" maxlength="60" value="${esc(r.name)}"></label>
       <label>Huur per maand <input name="rent" inputmode="decimal" value="${r.rent ? euro(r.rent).replace('€ ', '') : ''}"></label>
       ${r.bands.map(b => `<label>${esc(b.name)}${b.mine ? ' (jullie)' : ''} · deel <input type="number" min="0" max="1000" data-share="${b.id}" value="${b.share}">
@@ -77,13 +81,13 @@ function roomHtml(r: Room) {
       <button class="sm" data-r="code">${icon('link')} Code voor een andere band</button>
       ${codes.has(r.id) ? `<span class="potcode" data-tip="Eén keer te gebruiken, 7 dagen geldig">${esc(codes.get(r.id))}</span>` : ''}
       <button class="sm" data-r="leave">Verlaten</button>
-    </div>
+    </div>` : ''}
     <div class="ndRoomGear" data-room="${r.id}" data-rev="${r.gear_rev ?? 1}" data-gear="${esc(JSON.stringify(r.gear ?? []))}"></div>
     <h4>Agenda</h4>
     ${bs.length ? `<ul class="potbook">${bs.map(b => `<li data-bk="${b.id}" class="${b.conflicts.length ? 'potclash' : ''}">
       <b>${fmtDay(b.day)} ${esc(b.start)}–${esc(b.until)}</b> ${esc(b.band_name)}${b.note ? ` <span class="small">${esc(b.note)}</span>` : ''}
       ${b.conflicts.length ? `<span class="potclashtxt">${icon('warn')} Botst met ${b.conflicts.map(c => byId.get(c)).filter(Boolean).map(c => `${esc(c!.band_name)} ${esc(c!.start)}–${esc(c!.until)}`).join(', ')}</span>` : ''}
-      ${b.mine && tier()==='lid' && b.day>=iso(new Date()) ? `<a class="btn sm" href="/band/spullen?dag=${esc(b.day)}">Spullen lenen</a>` : ''}
+      ${b.mine && may('beheer') && b.day>=iso(new Date()) ? `<a class="btn sm" href="/band/spullen?dag=${esc(b.day)}">Spullen lenen</a>` : ''}
       ${b.mine ? '<button class="sm" data-r="unbook">Weghalen</button>' : ''}</li>`).join('')}</ul>` : '<p class="small">Nog niets gepland.</p>'}
     <form class="roomBook potgrid" data-room="${r.id}">
       <label>Dag <input type="date" name="day" required></label><label>Van <input type="time" name="start" value="19:00" required></label>

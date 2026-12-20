@@ -383,7 +383,7 @@ func linkAccounts(args []string) error {
 		fmt.Println("dry run: pass -yes to link")
 		return nil
 	}
-	merged, err := st.LinkAccounts(ctx, ai, af)
+	merged, err := st.LinkAccounts(ctx, store.CLI, ai, af)
 	if err != nil {
 		return err
 	}
