@@ -125,7 +125,8 @@ export const JOURNEYS = c => {
     J('lid-setgigkey', 'lid', 'weekly', 'phone', 'Move a song half a tone for this gig (U62)', { home: 'Setlijst → −½ / +½ in the row (phone: tap the key)', act: true,
       steps: [...nextSet, tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })],
       alts: [[straksSet, tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })]], goal: '#lItems li[data-i] .ktr [data-a=up],#lItems li.open .led [data-a=up]' }),
-    J('lid-ready', 'lid', 'daily', 'phone', 'How far am I for the next gig? (U62)', { home: 'Oefenen → the ring beside Start sessie',
+    // U99b: the ring counts my own ticks ("Jij: 2 van 7 afgevinkt"); *Klaar* is the song status only, the band's readiness lives on Band → Overzicht.
+    J('lid-ready', 'lid', 'daily', 'phone', 'How far am I for the next gig? (U62)', { home: 'Oefenen → the ring "Jij: … afgevinkt" beside Start sessie',
       steps: [nav('oefenen')], goal: '#prReady .prRingN' }),
     J('lid-playalong', 'lid', 'weekly', 'desk', 'Play along with a song (Meespelen)', { home: 'Song → Meespelen', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '[data-play]' }),
@@ -390,9 +391,10 @@ export const JOURNEYS = c => {
     J('leider-leerlijst', 'leider', 'monthly', 'desk', 'Give the invaller songs to learn', { home: 'Band → Leden → Leerlijst', act: true,
       // Leerlijst maken on Leden starts on the invaller without a list (U70).
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#learnMake button.pri' }),
-    J('leider-ready', 'leider', 'weekly', 'desk', 'Is the band ready for the gig? (U45)', { home: 'Band → Overzicht → Klaar voor …?',
+    // U99b: readiness has one home, the tile first under Band's head (on a phone above the section rows); Vandaag → Straks only points there for a gig this week.
+    J('leider-ready', 'leider', 'weekly', 'desk', 'Is the band ready for the gig? (U45)', { home: 'Band → Overzicht → Klaar voor …? (first tile; Straks links there)',
       steps: [nav('band')], goal: { t: 'Klaar voor', in: '#bReady', sel: '.tq' } }),
-    J('leider-ready-day', 'leider', 'weekly', 'phone', 'From "Klaar voor" to the gig\'s day: who still answers (U45)', { home: 'Band → Overzicht → Klaar voor → the Planner day', act: true,
+    J('leider-ready-day', 'leider', 'weekly', 'phone', 'From "Klaar voor" to the gig\'s day: who still answers (U45)', { home: 'Band → Overzicht → Klaar voor (above the fold at 390) → the Planner day', act: true,
       steps: [nav('band')], goal: '#bReady a.tmain' }),
     J('leider-links', 'leider', 'rare', 'desk', 'Revoke an invite link', { home: 'Band → Leden → Links en zoeken',
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: see('Actieve links') }),

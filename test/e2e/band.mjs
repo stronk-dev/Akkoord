@@ -616,13 +616,14 @@ try {
   await B.go('/band');
   const ready = `const t=document.getElementById('bReady');return t&&t.textContent.replace(/\\s+/g,' ')`;
   check(await B.until(`const t=document.getElementById('bReady')?.textContent||'';return /Klaar voor/.test(t)&&t.includes('1 van 2 klaar')&&t.includes('Lantaarn')&&t.includes('1 kan')&&t.includes('Café De Ruif')`), 'overzicht: Klaar voor {dag}? with the set, the open song and the answers', await B.ev(ready));
-  check(await B.ev(`return document.getElementById('bSum')?.textContent.startsWith('Klaar voor')&&document.getElementById('bSum').textContent.includes('1 van 2 liedjes op Klaar')`), 'overzicht: the Kop says how ready the band is', await B.ev(`return document.getElementById('bSum')?.textContent`));
-  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'bReady,bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: Klaar voor, Leden, Dit jaar, Uitgaven, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
+  check(await B.ev(`return !document.getElementById('bSum')&&document.querySelectorAll('#bReady').length===1&&!!document.querySelector('#bReadyTop>#bReady')`), 'overzicht: readiness has one home, the tile first under the head (no second line in the Kop)');
+  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: after Klaar voor: Leden, Dit jaar, Uitgaven, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
   check(await B.ev(`return document.querySelector('#bYear a.tmain')?.getAttribute('href')==='/band/statistiek'&&!!document.querySelector('#bLedenTile #bGallery .mcard')&&!document.getElementById('kroniek').hidden`), 'overzicht: Dit jaar opens Statistiek, the faces sit in Leden, the Kroniek follows');
   check(!(await B.ev(`return /Bas|Anna/.test(document.getElementById('bReady').textContent+document.getElementById('bYear').textContent)`)), 'overzicht: band totals only, no names in Klaar voor or Dit jaar');
   if (process.env.E2E_SHOTS) { await sleep(300); await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-1440.png') }
   await B.size(390, 844); await sleep(300);
   check(await B.ev(`const r=document.getElementById('bReady').getBoundingClientRect();return r.top>=0&&r.top<innerHeight-120&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'overzicht, phone: Klaar voor is on screen without scrolling and nothing runs sideways', await B.ev(`return Math.round(document.getElementById('bReady').getBoundingClientRect().top)`));
+  check(await B.ev(`const r=document.getElementById('bReady').getBoundingClientRect(),l=document.getElementById('bSecs').getBoundingClientRect();return r.bottom<=l.top+1`), 'overzicht, phone: the tile sits above the section rows (U99b)');
   if (process.env.E2E_SHOTS) await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-390.png');
   await B.click('#bReady a.tmain');
   check(await B.until(`return location.pathname.includes('/planner/')&&!!document.querySelector('#inspB .plev[data-ev="${gev.id}"]')`), 'overzicht: one tap opens the gig\'s day in the Planner', await B.ev(`return location.pathname+location.search`));
@@ -630,6 +631,13 @@ try {
   // The invaller's start page carries the same readiness on Straks (the gig is this week).
   const st = await api('GET', '/api/me/start');
   check(!!st.j?.widgets?.find(w => w.id === 'straks')?.data?.ready, 'start page: Straks carries the readiness of this week\'s gig');
+  // Straks only points to the tile: one line, no figures of its own (U99b).
+  await B.size(390, 844); await B.go('/vandaag');
+  check(await B.until(`const a=document.querySelector('#tStraks #tReady');return a&&/^Klaar voor .+\\? 1 van 2$/.test(a.textContent.trim())`), 'start page: Straks has one line "Klaar voor {dag}? 1 van 2" and nothing more', await B.ev(`return document.getElementById('tStraks')?.textContent.replace(/\\s+/g,' ')`));
+  check(!(await B.ev(`return /kunnen|taak open|liedjes ·/.test(document.getElementById('tStraks').textContent)`)), 'start page: no answers or tasks in Straks');
+  await B.click('#tStraks #tReady');
+  check(await B.until(`return /\\/band$/.test(location.pathname)&&!!document.getElementById('bReady')&&document.getElementById('bReady').getBoundingClientRect().top<innerHeight-120`), 'start page: one tap opens the tile on Band → Overzicht, in view', await B.ev(`return location.pathname+location.hash`));
+  await B.size(1280, 900);
   finish();
 } catch (e) {
   finish(e);
