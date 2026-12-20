@@ -1,16 +1,9 @@
 // The landing page (docs/UX.md §3, DESIGN §6 Front door): what a signed-out
 // visitor at `/` sees. One long page with a sticky bar (section chips and
-// Inloggen, always in view) and ten sections: the hero, Twee kanten één plek
-// (the band's closed workplace and the Scene beside it), a week at a made-up
-// band (rehearsal letters A–G), Wat Akkoord voor je doet (ten still examples,
-// five flip between two states on hover, tap, Enter or Space; no controls),
-// Wie ben jij?, De Scene, Erbij komen (six doors), Onze afspraken (the scat
-// demo), Zelf draaien and Vragen.
-//
-// The pictures are markup and SVG made here, fed with fixed fictional data:
-// no audio, no lyrics (the band's view shows grey bars where text would be,
-// the outside view made-up syllables). Motion is decoration and only runs
-// without prefers-reduced-motion.
+// Inloggen, always in view). Follow a band through the week, then see
+// rehearsal, takes and home practice. More examples open on demand.
+// Illustrations use fictional data and made-up syllables, without audio.
+// Motion is decorative and respects prefers-reduced-motion.
 //
 // Server facts, from this server only, patched in after the first paint:
 // the operator's name (GET /api/about), Band aanvragen only while requests
@@ -194,6 +187,7 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .loop{margin-top:22px!important;display:flex;gap:10px;align-items:center;justify-content:center;color:var(--mut);font-size:14.5px;text-align:center}
 .lnd .loop .ic{color:var(--at)}
 /* what Akkoord does: still examples, one flip per card */
+.lnd .examples>summary{cursor:pointer;padding:14px 0;margin-top:16px;font-weight:700;color:var(--at)}
 .lnd .dgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:30px}
 .lnd .dm{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:20px;display:grid;gap:12px;align-content:start;scroll-margin-top:80px;min-width:0}
 .lnd .dm.wide{grid-column:1/-1}
@@ -202,22 +196,14 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .dm h3 .ic{color:var(--at);width:22px;height:22px}
 .lnd .dm h3 .ht{flex:1 1 220px;min-width:0}
 .lnd .dm>p{color:var(--mut);font-size:15px;max-width:44em}
-.lnd .when{font:700 11px Inter,sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:2px 8px;background:var(--bg)}
 .lnd .stage2{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px;min-width:0;overflow:hidden}
 .lnd .dm .s2{display:none!important}
 .lnd .dm.alt .s1{display:none!important}
 .lnd .dm.alt .s2{display:revert!important}
 .lnd .dm.alt .s2.fx{display:flex!important}.lnd .dm.alt .s2.gx{display:grid!important}
-@media (hover:hover){.lnd .dm[data-flip]:hover .s1{display:none!important}.lnd .dm[data-flip]:hover .s2{display:revert!important}.lnd .dm[data-flip]:hover .s2.fx{display:flex!important}.lnd .dm[data-flip]:hover .s2.gx{display:grid!important}}
-.lnd .dm[data-flip]{cursor:pointer}
-.lnd .dm[data-flip]:focus-visible{outline:3px solid var(--at);outline-offset:2px}
-.lnd .fliphint{font-size:12.5px;color:var(--mut);display:flex;gap:6px;align-items:center}
-.lnd .fliphint .ic{width:14px;height:14px;color:var(--at)}
-.lnd .pchips{display:flex;flex-wrap:wrap;gap:6px}
-.lnd .pchip{display:inline-flex;align-items:center;min-height:30px;border:1px solid var(--line);border-radius:999px;padding:0 11px;font-size:13px;font-weight:650;color:var(--mut)}
-.lnd .pchip.me,.lnd .dm.alt .pchip.all{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.lnd .dm.alt .pchip.me{background:transparent;color:var(--mut);border-color:var(--line)}
-.lnd .jij{font:700 10.5px Inter,sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--at);margin-left:4px}
+.lnd .demoSwitch{justify-self:start;display:inline-flex;align-items:center;gap:8px;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--at);padding:8px 14px;font:600 14px/1.3 Inter,sans-serif;cursor:pointer}
+.lnd .demoSwitch:hover{border-color:currentColor}
+.lnd .demoSwitch:focus-visible{outline:3px solid var(--at);outline-offset:3px}
 .lnd .lanes{display:grid;gap:6px;position:relative}
 .lnd .lane{display:grid;grid-template-columns:76px minmax(0,1fr) 92px;gap:10px;align-items:center}
 .lnd .lane b{font-size:13px}
@@ -231,7 +217,6 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .lane.quiet .wv{opacity:.14}
 .lnd .lane.quiet b{color:var(--mut);text-decoration:line-through}
 .lnd .dm.alt .lane.quiet .wv{opacity:1}.lnd .dm.alt .lane.quiet b{color:var(--ink);text-decoration:none}.lnd .dm.alt .lane.quiet .lvl i{width:100%!important}
-@media (hover:hover){.lnd .dm[data-flip]:hover .lane.quiet .wv{opacity:1}.lnd .dm[data-flip]:hover .lane.quiet b{color:var(--ink);text-decoration:none}.lnd .dm[data-flip]:hover .lane.quiet .lvl i{width:100%!important}.lnd .dm[data-flip]:hover .pchip.me{background:transparent;color:var(--mut);border-color:var(--line)}.lnd .dm[data-flip]:hover .pchip.all{background:var(--ink);color:var(--bg);border-color:var(--ink)}}
 .lnd .lanes .ph2{position:absolute;top:0;bottom:0;width:2px;background:var(--at);left:86px;opacity:0;pointer-events:none}
 .lnd .together{display:flex;gap:18px;align-items:flex-end;justify-content:center;flex-wrap:wrap}
 .lnd .dev{display:grid;gap:6px;justify-items:center}
@@ -290,13 +275,11 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .offbar{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:650;border-radius:10px;padding:7px 10px;background:color-mix(in srgb,var(--may) 18%,var(--bg));border:1px solid var(--may)}
 .lnd .offbar .ic{width:15px;height:15px}
 .lnd .hd{font:700 12.5px Inter,sans-serif;color:var(--mut);display:flex;gap:6px;align-items:center}
-.lnd .flip{font:14px/1.4 ui-monospace,Menlo,monospace;display:grid;gap:2px}
 .lnd .more{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:18px}
 .lnd .more>div{border:1px dashed var(--line);border-radius:14px;padding:14px;display:grid;gap:6px;align-content:start}
 .lnd .more .ic{color:var(--at);width:20px;height:20px}
 .lnd .more b{font-size:14.5px}
 .lnd .more span{font-size:13px;color:var(--mut)}
-.lnd .moreH{margin-top:26px!important;font:700 15px Inter,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
 /* roles */
 .lnd .rgrp{margin-top:30px}
 .lnd .rgrp h3{font:700 15px Inter,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin-bottom:10px}
@@ -359,12 +342,7 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .small2{margin-top:18px!important;font-size:14px;color:var(--mut);display:flex;gap:8px;align-items:flex-start;max-width:60em}
 .lnd .small2 .ic{margin-top:1px;color:var(--at)}
 /* afspraken */
-.lnd .scat{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:16px;align-items:center;margin-top:28px}
-.lnd .scat .msheet{padding:14px 16px}
-.lnd .scat .hd{margin-bottom:6px}
-.lnd .scat .mid{display:grid;justify-items:center;gap:6px;color:var(--mut);font-size:12.5px;text-align:center;max-width:150px}
-.lnd .scat .mid .ic{color:var(--at);width:24px;height:24px}
-.lnd .prom{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:26px}
+.lnd .prom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:26px}
 .lnd .pr{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--card);display:grid;gap:6px;align-content:start;min-width:0}
 .lnd .pr .ic{color:var(--at);width:22px;height:22px}
 .lnd .pr b{font-size:15px}
@@ -461,10 +439,8 @@ body.landing nav.rail,body.landing header.top{display:none}
   .lnd .sc,.lnd .sc.w3{grid-column:auto;padding:16px}
   .lnd .not{grid-template-columns:minmax(0,1fr)}.lnd .not ul{grid-template-columns:minmax(0,1fr)}
   .lnd .doorsG{grid-template-columns:minmax(0,1fr);gap:10px}
-  .lnd .scat{grid-template-columns:minmax(0,1fr)}
-  .lnd .scat .mid{max-width:none;grid-auto-flow:column;justify-content:center}
-  .lnd .scat .mid .ic{transform:rotate(90deg)}
   .lnd .prom{grid-template-columns:1fr 1fr;gap:8px}
+  .lnd .prom>:first-child{grid-column:1/-1}
   .lnd .pr b{font-size:14px}.lnd .pr span{font-size:12.5px}
   .lnd .self{grid-template-columns:minmax(0,1fr);gap:18px}
   .lnd .close h2{font-size:24px}
@@ -480,7 +456,7 @@ const wave = (n: number, seed = 3) => Array.from({ length: n }, (_, i) => `<u st
 
 /** The sections in page order: anchor id and the chip's label. */
 function sections(): [string, string][] {
-  return [['lnd-band', t('landing.navBand')], ['lnd-week', t('landing.navWeek')], ['lnd-doet', t('landing.navDoet')], ['lnd-rollen', t('landing.navRollen')],
+  return [['lnd-week', t('landing.navWeek')], ['lnd-doet', t('landing.navDoet')], ['lnd-band', t('landing.navBand')], ['lnd-rollen', t('landing.navRollen')],
     ['lnd-scene', t('landing.navScene')], ['lnd-erbij', t('landing.navErbij')], ['lnd-afspraken', t('landing.navAfspraken')], ['lnd-zelf', t('landing.navZelf')], ['lnd-vragen', t('landing.navVragen')]];
 }
 
@@ -576,7 +552,7 @@ function whoLabel(k: string) {
     default: return t('landing.whoIedereen');
   }
 }
-const howL = (key: string, label: string) => `<a class="how" href="#lnd-ex-${key}" data-how="${key}">${icon('play')} ${t('landing.howTo', { name: label })}</a>`;
+const howL = (key: string, label: string) => `<a class="how" href="#lnd-ex-${key}" data-how="${key}">${icon('down')} ${t('landing.howTo', { name: label })}</a>`;
 function step(l: string, when: string, h: string, p: string, who: string[], ill: string, how = '') {
   return `<article class="step" id="lnd-step-${l}"><div class="txt"><span class="eyebrow"><span class="rl">${l}</span>${when}</span><h3>${h}</h3><p>${p}</p>
     <div class="who">${who.map(k => `<span>${I(WHO_IC[k])}${whoLabel(k)}</span>`).join('')}</div>${how}</div><div class="ill" aria-hidden="true">${ill}</div></article>`;
@@ -642,10 +618,10 @@ function week() {
 }
 
 // ---------- what Akkoord does for you: still examples ----------
-function card(key: string, ic: string, h: string, p: string, body: string, o: { wide?: boolean; flip?: string; when?: string; whenT?: string } = {}) {
-  const flip = o.flip ? ` data-flip tabindex="0" role="button" aria-pressed="false" aria-label="${esc(h + ': ' + o.flip)}"` : '';
-  return `<article class="dm${o.wide ? ' wide' : ''}" id="lnd-ex-${key}" data-ex="${key}"${flip}><h3>${I(ic)} <span class="ht">${h}</span>${o.when ? `<span class="when" title="${esc(o.whenT ?? '')}">${o.when}</span>` : ''}</h3>
-    <p>${p}</p><div class="ex">${body}</div>${o.flip ? `<p class="fliphint">${icon('repeat')}<span>${o.flip}</span></p>` : ''}</article>`;
+function card(key: string, ic: string, h: string, p: string, body: string, o: { wide?: boolean; flip?: string; back?: string } = {}) {
+  const button = o.flip && o.back ? `<button type="button" class="demoSwitch" aria-controls="lnd-view-${key}" data-next="${esc(o.back)}">${icon('repeat')}<span>${esc(o.flip)}</span></button>` : '';
+  return `<article class="dm${o.wide ? ' wide' : ''}" id="lnd-ex-${key}" data-ex="${key}"><h3>${I(ic)} <span class="ht">${h}</span></h3>
+    <p>${p}</p>${button}<div class="ex" id="lnd-view-${key}">${body}</div></article>`;
 }
 function laneWave(k: string, n = 72) {
   return Array.from({ length: n }, (_, i) => {
@@ -662,11 +638,9 @@ function exParts() {
   const lanes: [string, string, string][] = [['vocals', t('landing.whoZang'), 'var(--take)'], ['drums', t('landing.laneDrums'), 'var(--ink)'], ['bass', t('landing.whoBas'), 'var(--prac)'], ['rest', t('landing.laneRest'), 'var(--ok)']];
   const rows = lanes.map(([k, n, c]) => `<div class="lane${k === 'bass' ? ' quiet' : ''}"><b>${n}</b><span class="wv" style="--lc:${c}">${laneWave(k)}</span><span class="lvl"><i style="width:${k === 'bass' ? 6 : 100}%"></i></span></div>`).join('')
     + `<div class="lane klik"><b>${t('landing.laneClick')}</b><span class="wv">${laneWave('klik')}</span><span class="mut" style="font-size:11px">${t('landing.laneClickOn')}</span></div>`;
-  const chips = [`<span class="pchip all">${t('landing.pAll')}</span>`, `<span class="pchip">${t('landing.pNoVoc')}</span>`, `<span class="pchip">${t('landing.pNoDr')}</span>`,
-    `<span class="pchip me">${t('landing.pNoBass')}<span class="jij">${t('landing.jij')}</span></span>`, `<span class="pchip">${t('landing.pNoRest')}</span>`].join('');
   return card('parts', 'sliders', t('landing.xPartsH'), t('landing.xPartsP'),
-    `<div class="stage2"><div class="pchips">${chips}</div><div class="lanes" role="img" aria-label="${esc(t('landing.xPartsAria'))}">${rows}<span class="ph2"></span></div></div>`,
-    { wide: true, flip: t('landing.xPartsFlip'), when: t('landing.xPartsWhen'), whenT: t('landing.xPartsWhenT') });
+    `<div class="stage2"><div class="lanes" role="img" aria-label="${esc(t('landing.xPartsAria'))}">${rows}<span class="ph2"></span></div></div>`,
+    { wide: true, flip: t('landing.xPartsFlip'), back: t('landing.xPartsBack') });
 }
 const CHUNKS: [string, string[], boolean?][] = [['Intro', ['G   C   G   D'], true], ['Couplet 1', ['G   Em  C   D', 'G   Em  C   D']], ['Refrein', ['C   G   D   Em', 'C   D   G']], ['Couplet 2', ['G   Em  C   D', 'G   Em  C   D']], ['Refrein', ['C   G   D   Em', 'C   D   G']], ['Slot', ['C   D   G'], true]];
 function chunk(i: number, cls = '') {
@@ -681,7 +655,7 @@ function exSamen() {
       <div class="dev tabdev"><div class="tab3">${chunk(i)}${chunk(i + 1, 'next')}</div><span>${icon('page')} ${t('landing.xSamenTab')}</span></div></div>`;
   return card('samen', 'users', t('landing.xSamenH'), t('landing.xSamenP'),
     `<div class="stage2" role="img" aria-label="${esc(t('landing.xSamenAria'))}">${devs(1, 's1')}${devs(2, 's2 fx')}</div>`,
-    { wide: true, flip: t('landing.xSamenFlip') });
+    { wide: true, flip: t('landing.xSamenFlip'), back: t('landing.xSamenBack') });
 }
 // A chord shape on six strings: frets per string low E to high e (-1 muted, 0 open), an optional barré [fret, from string].
 function gripSvg(name: string, f: number[], capo: number, barre?: [number, number]) {
@@ -705,7 +679,7 @@ function exGrip() {
   return card('grip', 'guitar', t('landing.xGripH'), t('landing.xGripP'),
     `<div class="stage2"><div class="gripdemo s1">${gripSvg('D', [-1, -1, 0, 2, 3, 2], 3)}<div class="say"><b translate="no">F</b><span>${t('landing.xGripCapo')}</span></div></div>
      <div class="gripdemo s2 gx">${gripSvg('F', [1, 3, 3, 2, 1, 1], 0, [1, 0])}<div class="say"><b translate="no">F</b><span>${t('landing.xGripNo')}</span></div></div></div>`,
-    { flip: t('landing.xGripFlip') });
+    { flip: t('landing.xGripFlip'), back: t('landing.xGripBack') });
 }
 function exTap() {
   const line = ['G . . . ', 'Em . . . ', 'C . . . ', 'D . . . '].map(b => `<span class="bl">|</span> ${b}`).join('') + '<span class="bl">|</span>';
@@ -740,7 +714,7 @@ function tabStaff() {
 function exTab() {
   return card('tab', 'code', t('landing.xTabH'), t('landing.xTabP'),
     `<div class="stage2"><div class="tabsvg s1">${tabStaff()}</div><pre class="tabtxt s2" translate="no">  C         G\n${TABR.map(([n, l]) => `${n}|${l}|`).join('\n')}</pre></div>`,
-    { flip: t('landing.xTabFlip') });
+    { flip: t('landing.xTabFlip'), back: t('landing.xTabBack') });
 }
 function exPen() {
   return card('pen', 'pencil', t('landing.xPenH'), t('landing.xPenP'),
@@ -769,25 +743,19 @@ function exOffline() {
      <div class="offbar">${I('wifioff')} ${t('landing.xOffBar')}</div>
      <div class="setl">${songs.map(([n, d]) => `<div>${icon('check')}<span>${n}</span><em>${d}</em></div>`).join('')}<div class="rec2">${icon('wave')}<span>${t('landing.xOffRec')}</span><em>${t('landing.xOffOnline')}</em></div></div></div>`);
 }
-function exScat() {
-  return card('scat', 'eye', t('landing.xScatH'), t('landing.xScatP'),
-    `<div class="stage2"><div class="hd s1">${icon('lock')} ${t('landing.scatBand')}</div><div class="hd s2 fx">${icon('eye')} ${t('landing.scatOut')}</div>
-     <div class="flip" translate="no"><div class="c">G          Em</div><span class="bars s1" style="width:78%"></span><span class="sc2 s2">da da dum, ba da da</span>
-       <div class="c">C          D</div><span class="bars s1" style="width:62%"></span><span class="sc2 s2">na na na, du-wa dei</span></div></div>`,
-    { flip: t('landing.xScatFlip') });
-}
 function doet() {
   const more = (ic: string, h: string, p: string) => `<div>${I(ic)}<b>${h}</b><span>${p}</span></div>`;
   return `<section class="s" id="lnd-doet" aria-labelledby="lnd-doet-h"><div class="wrap">
   <span class="eyebrow">${t('landing.doetEye')}</span>
   <h2 id="lnd-doet-h">${t('landing.doetH')}</h2>
   <p class="lead">${t('landing.doetLead')}</p>
-  <div class="dgrid">${exParts()}${exSamen()}${exGrip()}${exTap()}${exSheet()}${exTab()}${exPen()}${exTakes()}${exOffline()}${exScat()}</div>
-  <h3 class="moreH">${t('landing.moreH')}</h3>
+  <div class="dgrid">${exSamen()}${exTakes()}${exParts()}</div>
+  <details class="examples"><summary>${t('landing.moreH')}</summary>
+  <div class="dgrid">${exGrip()}${exTap()}${exSheet()}${exTab()}${exPen()}${exOffline()}</div>
   <div class="more">
     ${more('search', t('landing.m1H'), t('landing.m1P'))}${more('wave', t('landing.m2H'), t('landing.m2P'))}${more('mic', t('landing.m3H'), t('landing.m3P'))}
     ${more('star', t('landing.m4H'), t('landing.m4P'))}${more('server', t('landing.m5H'), t('landing.m5P'))}
-  </div>
+  </div></details>
 </div></section>`;
 }
 
@@ -871,15 +839,9 @@ function erbij() {
 function afspraken() {
   const pr = (ic: string, b: string, s: string) => `<div class="pr">${I(ic)}<b>${b}</b><span>${s}</span></div>`;
   return `<section class="s" id="lnd-afspraken" aria-labelledby="lnd-afspraken-h"><div class="wrap">
-  <span class="eyebrow">${t('landing.promiseH')}</span>
-  <h2 id="lnd-afspraken-h">${t('landing.afH')}</h2>
-  <p class="lead">${t('landing.afLead')}</p>
-  <div class="scat" id="lndScat">
-    <div class="msheet"><div class="hd">${icon('lock')} ${t('landing.scatBand')}</div><div class="c" translate="no">G          Em</div><span class="bars" style="width:78%"></span><div class="c" translate="no">C          D</div><span class="bars" style="width:64%"></span><span class="mut" style="font-size:12px">${t('landing.scatHere')}</span></div>
-    <div class="mid">${I('arrow')}<span>${t('landing.scatMid')}</span></div>
-    <div class="msheet" id="lndScatOut"><div class="hd">${icon('eye')} ${t('landing.scatOut')}</div><div translate="no" data-scat><div class="c">G          Em</div><div class="l">da da dum, ba da da</div><div class="c">C          D</div><div class="l">na na na, du-wa dei</div></div></div>
-  </div>
+  <h2 id="lnd-afspraken-h">${t('landing.promiseH')}</h2>
   <div class="prom">
+    ${pr('lock', t('landing.afH'), t('landing.afLead'))}
     ${pr('off', t('landing.promiseAds'), t('landing.prAdsS'))}
     ${pr('eye', t('landing.promiseTracking'), t('landing.prTrackS'))}
     ${pr('x', t('landing.promiseAi'), t('landing.prAiS'))}
@@ -945,7 +907,7 @@ export function landingHtml(): string {
   <span class="sp"></span>
   <button class="btn sm pri" id="lndBarLogin" data-login>${icon('key')} ${t('landing.barLogin')}</button>
 </div><nav class="chipsM" aria-label="${esc(t('landing.navLabel'))}">${chips}</nav></div>
-${hero()}${sides()}${week()}${doet()}${roles()}${scene()}${erbij()}${afspraken()}${zelf()}${vragen()}
+${hero()}${week()}${doet()}${sides()}${roles()}${scene()}${erbij()}${afspraken()}${zelf()}${vragen()}
 <div class="close"><div class="wrap">
   <h2>${t('landing.closeH')}</h2>
   <p class="mut" style="margin-top:8px">${t('landing.closeP')}</p>
@@ -958,16 +920,12 @@ ${hero()}${sides()}${week()}${doet()}${roles()}${scene()}${erbij()}${afspraken()
 }
 
 // ---------- behaviour ----------
-function flip(card: HTMLElement) {
-  const on = !card.classList.contains('alt');
-  card.classList.toggle('alt', on);
-  card.setAttribute('aria-pressed', String(on));
-}
 /** Scroll to an anchor inside the page (no hash in the address: the router owns the URL). */
 function goTo(v: HTMLElement, id: string) {
   const el = document.getElementById(id);
   if (!el || !v.contains(el)) return;
-  if (el instanceof HTMLDetailsElement) el.open = true;
+  const group = el.closest('details');
+  if (group) group.open = true;
   el.scrollIntoView({ block: 'start' });
   if (el.classList.contains('dm')) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400) }
 }
@@ -977,12 +935,13 @@ function bind(v: HTMLElement, open: () => void) {
     if (tg.closest('[data-login]')) { open(); return }
     const a = tg.closest<HTMLAnchorElement>('a[href^="#"]');
     if (a) { e.preventDefault(); goTo(v, a.getAttribute('href')!.slice(1)); return }
-    const c = tg.closest<HTMLElement>('.dm[data-flip]');
-    if (c && !tg.closest('a,button')) flip(c);
-  });
-  v.addEventListener('keydown', e => {
-    const c = (e.target as HTMLElement).closest?.<HTMLElement>('.dm[data-flip]');
-    if (c && e.target === c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); flip(c) }
+    const toggle = tg.closest<HTMLButtonElement>('.demoSwitch');
+    if (!toggle) return;
+    const label = toggle.querySelector('span')!;
+    const next = toggle.dataset.next!;
+    toggle.dataset.next = label.textContent!;
+    label.textContent = next;
+    toggle.closest('.dm')!.classList.toggle('alt');
   });
   $('lndLang').addEventListener('change', e => chooseLanguage((e.target as HTMLSelectElement).value));
   // The chip of the section in view (no scroll listeners).
