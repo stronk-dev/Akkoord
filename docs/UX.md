@@ -6318,7 +6318,7 @@ A recording is not always a rehearsal. A band hears a gig, a studio day, a phone
 - *Opnames opens on Liedjes.* On top is *Nog zonder liedje*: ideas and takes without a song. Each has *Bij een liedje* (pick the song) and, for a member's own idea, *Voorstellen*. Voorstellen makes the idea a Suggestie, puts the recording under it and opens a proposal in Overleg (Kiezen, step 1 of the loop). Below that, each song is a row with its growth line: one dot per take over time. The shape is the origin (square optreden, diamond studio, ring idee or thuis, star referentie, tick les, dot avond). The size is the rating. A flag marks the master, a small dot marks what is new. One search covers both tabs. A month in it ("zomerregen okt") marks that month's dots and points at the best-rated one.
 - *The song's panel* (`/opnames/liedje/{id}`) is the takes panel of the song page (Bronnen → Luisteren), built once (`songRecordings`). Its big growth line sits on top. A dot opens a tip with *Spelen*, *Meespelen* (the song page's play-along with that take), *Naar de herkomst* (the night page, the publisher's group highlighted and the take chosen) and *A/B*. Each take line has ⋯ with *Knip aanpassen*, Meespelen, Naar de herkomst and Als master.
 - *Knip aanpassen* opens the source zoomed in on that take, with the neighbouring takes as limits. It has two big grips (30 × 56 px, or 24 × 46 px with a mouse), ±1 s per edge, *Naar stilte*, *Overgang* (play two seconds around an edge) and *Klaar*. Klaar moves only that chapter's edges in the source, as a new source revision, and republishes only that take. Its id, conversation, ratings and favourites stay, and timed comments move with the start. Only the uploader cuts. Anyone else is told whom to ask and can leave them a comment.
-- *Momenten* is the second tab: the nights by row, the former Sessies view, own sources included. Raster, Groeperen and the Sessies filter are gone, and so is the search on the Sessies page. The Sessies page stays reachable until K27 step 2.
+- *Momenten* is the second tab: the nights by row, the former Sessies view, own sources included. Raster, Groeperen and the Sessies filter are gone, and so is the search on the Sessies page. Since step 2 (§4aq) it replaces the Sessies page.
 - *Toevoegen* lives in Opnames. *Opnemen* opens the same recorder from Vandaag → Snel, from tonight's row in the Planner and from the night page.
 
 **Tap budgets** (reach journeys; at 1440 and 390)
@@ -6329,6 +6329,34 @@ A recording is not always a rehearsal. A band hears a gig, a studio day, a phone
 | Bram: an idea under a song (`lid-idea-to-song`) | Opnames → Bij een liedje → the song | 3 |
 | Sanne: a cut 20 s early (`lid-fix-cut`) | Opnames → the song → ⋯ → Knip aanpassen → drag the end grip (or +1 s) → Klaar | 5 plus the drag |
 | Jules: what is new (`lid-new-take`) | Opnames → the song with a new dot → play | 3 |
+
+## 4aq. Momenten and the avondstrook; Sessies goes (K27 step 2, 20 Dec 2026)
+
+A band remembers an evening by what it played in it ("after the break we did Zoutwater three times"), not by a file. Every past evening is a moment, also one nobody recorded. The future stays in the Planner.
+
+**Personas and moments**
+
+- *Jules* (member, on the train, phone) missed Thursday and wants to hear how the bridge of Zoutwater went.
+- *Noor* (leader, at her desk) wraps the evening up: takes rated, what was played, the costs.
+- *Sanne* (records with her phone; the mixer also recorded) wants both recordings of one evening side by side.
+- *Bram* (bass) had a jam with the drummer that was never in the Planner and wants it logged.
+
+**Where things are**
+
+- *Momenten* (Opnames, second tab; `/sessies` lands here): newest first, under a month heading. An evening with a recording is a night row; its header carries a small strip of its takes and *De avond*, and a tap on its name opens the date page (K47) on *Erna*. *Bekijken* still opens the night page with the whole recording. An evening without a recording is a thin row ("geen opname · 2 liedjes gespeeld · kosten verrekend") that opens the same page. Ideas and loose recordings keep their own group with a bulb. *Avond vastleggen* logs an evening the planner did not have (a jam) and opens its page.
+- *The avondstrook* (top of *Erna*): the evening as a strip. Songs are blocks in their song colour with the name in them, talk is grey hatched with "praten N min", a recorder MARK is a tick, a comment a dot, a photo a pin. A second recording of the evening is a second lane, labelled. A tap on a block plays that take (or the source from there) and the play head runs over the strip. At 390 the strip runs vertically, like Spoor: a time axis on the left, blocks at least 44 px high, long talk squeezed to a small wave, and section chips by the block when the take is aligned. What a member may not open shows only as the published takes (the server builds the lanes per viewer, `GET /api/recordings/strook`).
+- *One Afronden* (Erna, under the takes): the checklist, then Gespeeld and the evening's costs right there. The night page has no Afronden tab or list any more; its tabs are Repetitie, Opnames and *De avond*. Old `?deel=gespeeld` and `?deel=kosten` links open Erna. Vandaag's reminder links there too.
+- *Adding a recording has three places*: **Toevoegen** in Opnames (with "Wat is het?"), **Opnemen** on the date page, and Ik → Mijn opnames for what is personal. The night page, the date page and the Planner's day link all say *Toevoegen* and open the first, with the day and event filled in.
+- *Sessies* is gone from the rail, Meer and the views. `/sessies` redirects to Momenten.
+
+**Tap budgets** (reach journeys; at 1440 and 390)
+
+| Moment | Path | Taps |
+|---|---|---|
+| Jules: one song of Thursday (`lid-evening-strip`) | Opnames → Momenten → De avond → the block | 4 |
+| Noor: what is left (`lid-wrapup-check`) | Opnames → Momenten → De avond (Afronden open on Erna) | 3 |
+| Noor: what did we do lately (`lid-lately`) | Opnames → Momenten | 2 |
+| Bram: log a jam (`lid-record`) | Opnames → Momenten → Avond vastleggen | 3 |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

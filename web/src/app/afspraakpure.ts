@@ -17,7 +17,7 @@ export function phaseOf(day: string, today: string, asked?: string | null): Phas
 
 /** The blocks of the page. What each one shows already exists elsewhere today
  *  (the day sheet, the session's plan, the Draaiboek, Opnames, Overleg). */
-export type Block = 'kom' | 'draaiboek' | 'set' | 'agenda' | 'needs' | 'opnemen' | 'takes' | 'afronden' | 'overleg';
+export type Block = 'kom' | 'draaiboek' | 'set' | 'agenda' | 'needs' | 'opnemen' | 'strook' | 'takes' | 'afronden' | 'overleg';
 
 /** Which blocks a phase shows, in reading order, for a rehearsal or a gig.
  *  A cancelled appointment keeps only what is about the past and the thread. */
@@ -34,7 +34,8 @@ export function blocksFor(kind: string, phase: Phase, state = 'bevestigd'): Bloc
     else out.push('agenda', 'opnemen', 'kom');
     out.push('takes');
   } else {
-    out.push('takes', 'afronden');
+    // K27: the evening as a strip (songs as blocks, talk hatched) on top, then its takes and the one Afronden.
+    out.push('strook', 'takes', 'afronden');
     if (!gig) out.push('agenda');
   }
   out.push('overleg');

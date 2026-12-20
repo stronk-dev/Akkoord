@@ -1,12 +1,12 @@
-// Sessies is an index into the existing night page. Search text stays in this
-// member's tab, outside the route and therefore out of shared navigation.
+// The evenings of the band (GET /api/sessions): Vandaag's Afronden reminder and the
+// dialog that logs an evening the planner did not have. The Sessies page itself is
+// gone (K27 step 2): its list is Opnames → Momenten.
 import { $, api, app, esc, full, load, nav, on, owner, removeStored, store, undoToast } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { nightKey, parseNight, sessionDay } from './mediapure.ts';
 import { isoLocal } from './quorum.ts';
-import { avatarStack } from './avatar.ts';
-import { thumbSvg } from './thumbwave.ts';
+import { afspraakPath } from './afspraakpure.ts';
 
 const actions = {kosten:'Open saldo bekijken', gespeeld:'Gespeeld invullen', opnames:'Opnames afmaken', notities:'Open agendapunten'};
 const pending = {kosten:'Open saldo', gespeeld:'Gespeeld ontbreekt', opnames:'Opname in bewerking', notities:'Open agendapunten'};
@@ -20,11 +20,13 @@ interface Row {
 }
 interface Page { next: Row[]; past: Row[]; more:boolean }
 
-const limit = 20;
 const when = new Intl.DateTimeFormat('nl-NL',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 const date = (day:string) => when.format(new Date(day+'T12:00'));
-const path = (key:string, section:string) => '/opnames/sessie/'+encodeURIComponent(key)+'?deel='+section;
-const href = (r:Row) => path(r.key,r.event?'plan':'opnames');
+// Afronden is one list, on the evening's page (K47, Erna; K27 step 2).
+const path = (key:string, section:string) => { const ev=parseNight(key)?.event; return ev&&(section==='gespeeld'||section==='kosten')?afspraakPath(ev,'erna')+'#afronden':'/opnames/sessie/'+encodeURIComponent(key)+'?deel='+section };
+// A logged evening opens its page (K47).
+const page0 = (key:string) => { const ev=parseNight(key)?.event; return ev?afspraakPath(ev):path(key,'opnames') };
+const href = (r:Row) => r.event?afspraakPath(r.event,'erna'):path(r.key,'opnames');
 const kind = (r:Row) => !r.event?'Losse sessie':r.kind==='optreden'?'Optreden':'Repetitie';
 const heading = (r:Row) => [kind(r),r.title,r.place].filter(Boolean).join(' · ');
 const timing = (r:Row) => [date(r.day), r.time || r.part].filter(Boolean).join(' · ');
@@ -47,54 +49,7 @@ export async function sessionRow(key:string):Promise<{row:Row;upcoming:boolean}|
 }
 export type SessionRow=Row;
 
-function facts(r:Row) {
-  const n = (value:number,singular:string,plural:string) => value ? value+' '+(value===1 ? singular : plural) : '';
-  return [n(r.played,'liedje gespeeld','liedjes gespeeld'),n(r.takes,'take','takes'),
-    n(r.recordings,'opname','opnames'),n(r.photos,'foto',"foto’s"),n(r.videos,'video',"video’s"),
-    r.costs ? (r.costs_open?n(r.costs,'uitgave','uitgaven'):'Kosten verrekend') : ''].filter(Boolean).join(' · ');
-}
-// A past session on the timeline (U56 #16): who said "kan" as faces, what
-// was played as chips, and a small waveform when it was recorded. Upcoming
-// sessions show their faces too ("kunnen"). Everything here is also said in
-// words; the faces and the waveform are extra.
-function faces(r:Row, upcoming:boolean) {
-  const f=r.faces??[];
-  if(!f.length)return '';
-  const label=`${upcoming?'Kunnen':'Zeiden ‘kan’'}: ${f.map(x=>x.name).join(', ')}`;
-  return `<span class="snFaces" role="img" aria-label="${esc(label)}" title="${esc(label)}">${avatarStack(f,22,5)}<small>${f.length} ${upcoming?(f.length===1?'kan':'kunnen'):'zeiden ‘kan’'}</small></span>`;
-}
-function songChips(r:Row) {
-  const s=r.songs??[];
-  if(!s.length)return '';
-  const rest=r.played-s.length;
-  return `<span class="snSongs">${s.map(x=>`<span class="snChip">${esc(x.title)}</span>`).join('')}${rest>0?`<span class="snChip more">+${rest}</span>`:''}</span>`;
-}
-function line(r:Row, upcoming=false) {
-  const info=facts(r);
-  const state=r.state==='voorstel'?'Voorstel':r.state==='optie'?'Optie':r.state==='geschrapt'?'Geschrapt':'';
-  const flag=[state,...(upcoming?[]:r.open??[]).map(t=>pending[t])].filter(Boolean).join(' · ');
-  const extra=faces(r,upcoming)+(upcoming?'':songChips(r));
-  const wave=upcoming?'':thumbSvg(r.thumb,'snWave');
-  return `<a class="snLine${wave?' has-wave':''}" href="${href(r)}">
-    <time datetime="${esc(r.day)}">${esc(timing(r))}</time>
-    <span class="snBody"><b>${esc(heading(r))}</b>${info?`<small>${esc(info)}</small>`:''}${extra?`<span class="snExtra">${extra}</span>`:''}</span>
-    ${wave}
-    ${flag?`<span class="snFlag">${esc(flag)}</span>`:''}
-    ${icon('right')}</a>`;
-}
-const monthName=new Intl.DateTimeFormat('nl-NL',{month:'long',year:'numeric'});
-/** The past as a timeline: a month heading whenever the month changes. */
-function timeline(rows:Row[]) {
-  let month='';
-  return rows.map(r=>{
-    const m=r.day.slice(0,7), head=m!==month?`<h4 class="snMonth">${esc(monthName.format(new Date(r.day+'T12:00')))}</h4>`:'';
-    month=m;
-    return head+line(r);
-  }).join('');
-}
-
-let offset=0, identity='';
-let refresh: (()=>void)|undefined;
+let identity='';
 let dialog: HTMLDialogElement | undefined;
 
 export function initSessies() {
@@ -106,14 +61,10 @@ export function initSessies() {
   on('me',()=>{
     if(app.me&&identity===owner()&&full())return;
     dialog?.close();
-    offset=0;
     identity=owner();
-    refresh=undefined;
-    $('vSessies').replaceChildren();
     $('vToday').querySelector('#jdWrapUp')?.remove();
   });
   const update=()=>{
-    if($('vSessies').classList.contains('active'))refresh?.();
     const box=document.querySelector<HTMLElement>('#vToday.active #jdWrapUp');
     if(box)void wrapUp(box);
   };
@@ -124,62 +75,6 @@ export function initSessies() {
     timer=window.setTimeout(update,350);
   });
   addEventListener('online',update);
-}
-
-// Retain the current page and filters when returning from a session.
-export async function showSessies() {
-  const root=$('vSessies'), who=owner();
-  document.title='Sessies · Akkoord';
-  if(!app.me||!full()) {root.innerHTML='<p class="small">Log in bij je band om sessies te bekijken.</p>';return}
-  if(identity!==who){identity=who;offset=0}
-  root.innerHTML=`<div class="jdwrap">
-    <div class="jhead"><div><span class="small">${esc(app.me.workspace.name)}</span><h2>Sessies</h2></div>
-      ${app.me.band_status?.state==='readonly'?'':`<button class="pri" id="snNew">${icon('plus')} Sessie vastleggen</button>`}</div>
-    <p class="small snFind">${icon('search')} Zoeken doe je in <a href="/opnames?tab=momenten">Opnames</a>: één zoekveld voor liedjes, datums, markeringen en reacties.</p>
-    <div id="snStatus" role="status" class="small"></div>
-    <div id="snResults"></div>
-  </div>`;
-  const result=$('snResults'), status=$('snStatus');
-  const current=()=>who===owner()&&full()&&root.classList.contains('active')&&result.isConnected;
-  root.querySelector<HTMLButtonElement>('#snNew')?.addEventListener('click',()=>makeAppointment());
-  let serial=0,timer=0;
-  async function draw(focus=false) {
-    clearTimeout(timer);
-    if(!current())return;
-    const seq=++serial;
-    const params=new URLSearchParams();
-    result.setAttribute('aria-busy','true');
-    status.textContent='Sessies laden…';
-    const response=await page(params,offset,limit);
-    if(!current()||seq!==serial)return;
-    result.removeAttribute('aria-busy');
-    if(!response.ok){
-      status.textContent=response.status===0?'Geen verbinding. Eerder bewaarde afspraken vind je in Planner.':'Sessies ophalen is niet gelukt.';
-      result.innerHTML='<div class="row"><button id="snRetry">Opnieuw</button><a href="/planner">Planner</a></div>';
-      $('snRetry').onclick=()=>void draw();
-      return;
-    }
-    const {next,past,more}=response.j;
-    if(offset&&!past.length){offset=0;void draw(focus);return}
-    const any=next.length||past.length;
-    status.textContent=any?'':params.size?'Geen sessies gevonden. Probeer een andere zoekopdracht.':'Hier komen de afspraken, opnames en foto’s van je band.';
-    result.innerHTML=`${!offset&&next.length?`<section><h3>Komende sessies</h3><div class="snNext">${next.map(r=>line(r,true)).join('')}</div></section>`:''}
-      ${past.length?`<section><div class="jhead"><h3 id="snPast" tabindex="-1">Voorbij</h3>
-        <span class="small">${offset+1}–${offset+past.length}</span></div>
-        <div class="snPast">${timeline(past)}</div></section>`:''}
-      ${offset||more?`<div class="snPager">
-        <button id="snPrev" ${offset?'':'disabled'}>Vorige</button><span>Pagina ${1+offset/limit}</span>
-        <button id="snMore" ${more?'':'disabled'}>Volgende</button></div>`:''}
-      ${!any?`<a href="/planner">Naar Planner</a>`:''}`;
-    result.querySelector<HTMLButtonElement>('#snPrev')?.addEventListener('click',()=>{offset=Math.max(0,offset-limit);void draw(true)});
-    result.querySelector<HTMLButtonElement>('#snMore')?.addEventListener('click',()=>{offset+=limit;void draw(true)});
-    if(focus){
-      root.scrollTop=0;
-      result.querySelector<HTMLElement>('#snPast')?.focus({preventScroll:true});
-    }
-  }
-  refresh=()=>void draw();
-  await draw();
 }
 
 // The newest past session alone owns this reminder. Acknowledging it here
@@ -224,7 +119,7 @@ export function makeAppointment(key='') {
   if(!who||!full()||app.me?.band_status?.state==='readonly'||dialog?.open||fixed?.event||(key&&!fixed))return;
   const now=new Date(),day=fixed?.day||sessionDay(now);
   const part=fixed?.part||(now.getHours()>=4&&now.getHours()<18?'middag':'avond');
-  const label=key?'Afspraak maken':'Sessie vastleggen';
+  const label=key?'Afspraak van maken':'Avond vastleggen';
   const d=document.createElement('dialog');
   dialog=d;
   d.className='dlg';
@@ -274,7 +169,7 @@ export function makeAppointment(key='') {
       if(response.status===409&&key){
         alert.textContent='Deze sessie is al gekoppeld. ';
         const a=document.createElement('a');
-        a.href=path(response.j&&'key' in response.j?response.j.key:key,'plan');a.textContent='Sessie openen';a.onclick=()=>d.close();
+        a.href=page0(response.j&&'key' in response.j?response.j.key:key);a.textContent='Avond openen';a.onclick=()=>d.close();
         alert.append(a);
       }else alert.textContent=response.status===404?'Deze sessie is niet meer beschikbaar.':
         response.status===403?'Je mag hier geen afspraak maken.':
@@ -286,7 +181,7 @@ export function makeAppointment(key='') {
     const target='key' in result?result.key:nightKey(day,part,result.id);
     d.close();
     if(key)dispatchEvent(new Event('akkoord-library-changed'));
-    nav(path(target,'plan'));
+    nav(page0(target));
   };
   d.showModal();
 }

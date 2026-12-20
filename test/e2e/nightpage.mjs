@@ -123,6 +123,27 @@ try {
   const onNight = (P, group = 0) => P.until(`return ${path}==='/opnames/sessie/${NIGHT}'&&${group ? `${qp('groep')}==='${group}'&&document.querySelector('#rnTakes .rl-bg.hi[data-batch="${group}"]')&&document.querySelectorAll('#rnTakes .rl-bg.hi').length===1` : 'true'}&&document.querySelector('#rnHead .rl-night')`, 8000);
   const why = P => P.ev(`return [${path}+location.search, [...document.querySelectorAll('#rnTakes .rl-bg')].map(g=>g.dataset.batch+(g.classList.contains('hi')?'*':'')), !!document.querySelector('#rnHead .rl-night')]`);
 
+  // ----- the avondstrook on the date page (K27 step 2): Erna opens with the evening as a strip -----
+  await B.go(`/afspraak/${ev.id}?fase=erna`);
+  const strip = `document.querySelector('#vAfspraak .af-strook')`;
+  check(await B.until(`const s=${strip};return s&&!s.hidden&&!!s.querySelector('.sk.sk-h')&&s.querySelectorAll('.sk-lanes span').length===2&&s.querySelectorAll('.sk-b[data-strook-play]').length>=4`, 12000),
+    'Erna: the avondstrook, songs as blocks, the two recordings of the night as two lanes', await B.ev(`const s=${strip};return s&&[s.hidden,s.querySelectorAll('.sk-b').length,s.querySelectorAll('.sk-lanes span').length]`));
+  check(await B.ev(`const s=${strip},t=document.querySelector('#vAfspraak [data-b=takes]');return s.getBoundingClientRect().bottom<=t.getBoundingClientRect().top+1&&[...s.querySelectorAll('.sk-b b')].some(b=>b.textContent==='Avondlied')`), 'the strip comes before the takes and names the songs');
+  check(await B.ev(`const s=${strip};return s.scrollWidth<=s.clientWidth+1&&document.getElementById('vAfspraak').scrollWidth<=document.getElementById('vAfspraak').clientWidth+1`), 'the strip fits the page width at 1440');
+  await B.click(`#vAfspraak .af-strook .sk-b[data-strook-play^="take:"]`);
+  check(await B.until(`const au=[...document.querySelectorAll('audio')].find(a=>!a.paused);return !!au&&!!document.querySelector('#vAfspraak .sk-b.on')&&!document.querySelector('#vAfspraak .sk-head').hidden`, 8000), 'a tap on a block plays that take, the play head runs over the strip');
+  if (SHOTS) await B.shot(`${SHOTS}/strook-1440.png`);
+  await B.ev(`for(const a of document.querySelectorAll('audio'))a.pause()`);
+  await B.size(390, 844);
+  await B.go(`/afspraak/${ev.id}?fase=erna`);
+  check(await B.until(`const s=${strip};return s&&!s.hidden&&!!s.querySelector('.sk.sk-v')&&[...s.querySelectorAll('.sk-b')].every(b=>b.getBoundingClientRect().height>=43.5)`, 12000), 'at 390 the strip runs vertically, every block at least 44 px high');
+  check(await B.ev(`const v=document.getElementById('vAfspraak');return v.scrollWidth<=v.clientWidth+1`), 'nothing scrolls sideways at 390');
+  if (SHOTS) await B.shot(`${SHOTS}/strook-390.png`);
+  await B.size(1440, 900);
+  // The night page's Afronden tab is gone: De avond opens the date page (one Afronden, there).
+  await B.go(`/opnames/sessie/${NIGHT}?deel=opnames`);
+  check(await B.until(`return !!document.querySelector('#rnSession a[href$="/afspraak/${ev.id}?fase=erna"]')&&!document.querySelector('#rnSession a[href*="deel=gespeeld"]')&&!document.querySelector('#rnSession #rnCheck')`), 'the night page links De avond and has no Afronden of its own');
+
   // ----- an Overleg notice of Anna's takes (Bas has not opened anything yet) -----
   await B.go('/opnames');
   await B.click('#noticeBtn');

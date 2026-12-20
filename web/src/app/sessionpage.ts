@@ -36,6 +36,9 @@ export async function eventSession(id:number){
   return {key:nightKey(ev.day,ev.part,ev.id),section:sectionOf() || (ev.kind==='repetitie'?'agenda':'plan'),ev};
 }
 export function sessionHref(key:string,section:string) {
+  // K27 step 2: the one Afronden is on the evening's page (K47, Erna).
+  const ev=parseNight(key)?.event;
+  if(ev&&(section==='gespeeld'||section==='kosten'))return afspraakPath(ev,'erna')+'#afronden';
   return '/opnames/sessie/'+key+'?deel='+section;
 }
 export interface SessionGroups { key:string; plan?:string; groups?:string[] }
@@ -73,10 +76,8 @@ function refillChecklist(){
 }
 
 // Afronden (U56 #15): what is left to do for a past session, the same at 390
-// and 1440: takes rated, photos, costs, Gespeeld. Each open item links to
-// where it is done; nothing is done from here. On a phone (U72) the plan and
-// Opnames parts fold it to one line ('Nog 3 dingen · Afronden', or 'Afgerond')
-// so the takes stay on the first screen; the Afronden part keeps it open.
+// and 1440: takes rated, photos, costs, Gespeeld. Since K27 step 2 it is one
+// list, on the evening's page (K47, Erna), with Gespeeld and the costs below it.
 const checklistSlot=(key:string,night:string,fold=true)=>`<section class="rnCheck" id="rnCheck" data-key="${esc(key)}" data-night="${esc(night)}"${fold?' data-fold':''} aria-labelledby="rnCheckH" hidden></section>`;
 const phone=()=>matchMedia('(max-width:700px)').matches;
 let checkSeq=0;
@@ -135,20 +136,25 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
   if(!key||!app.me||!full())return;
   const night=parseNight(key);
   if(!night)return;
-  const back=`<a class="small sessBack" href="/sessies">${icon('back')} Sessies</a>`;
+  const back=`<a class="small sessBack" href="/opnames?tab=momenten">${icon('back')} Momenten</a>`;
   if(!night.event){
-    box.innerHTML=`<div class="sessionLinks">${back}${app.me.band_status?.state!=='readonly'?' <button class="sm" data-link-night>Afspraak maken</button>':''}</div>`;
+    box.innerHTML=`<div class="sessionLinks">${back}${app.me.band_status?.state!=='readonly'?' <button class="sm" data-link-night>Afspraak van maken</button>':''}</div>`;
     box.querySelector<HTMLButtonElement>('[data-link-night]')?.addEventListener('click',()=>makeAppointment(key));
     return;
   }
+  // K27 step 2: Afronden is one list, on the evening's page (K47, Erna); an old Afronden URL goes there.
+  if(section==='gespeeld'||section==='kosten'){
+    history.replaceState(history.state,'',sessionHref(key,section));
+    dispatchEvent(new PopStateEvent('popstate'));
+    return;
+  }
   const plan=!['kosten','gespeeld','opnames',''].includes(section);
-  const wrap=section==='kosten'||section==='gespeeld';
   const tab=(part:string,label:string,selected:boolean)=>`<a class="btn sm" href="${sessionHref(key,part)}"${selected?' aria-current="page"':''}>${label}</a>`;
   box.innerHTML=`<div class="sessionLinks">${back}<div role="group" aria-label="Onderdelen van de sessie">
     ${tab('plan',ev?.kind==='repetitie'?'Repetitie':'Afspraak',plan)}
-    ${tab('opnames','Opnames',!plan&&!wrap)}
-    ${tab('gespeeld','Afronden',wrap)}</div></div>`;
-  if(!plan&&!wrap&&match?.groups?.length){
+    ${tab('opnames','Opnames',!plan)}
+    <a class="btn sm" href="${afspraakPath(night.event,'erna')}" data-tip="De avond: de strook, de takes en Afronden">${icon('calendar')} De avond</a></div></div>`;
+  if(!plan&&match?.groups?.length){
     const choices=match.groups.map(group=>{
       const part=parseNight(group)?.part;
       const label=group===key?'Bij afspraak':part?'Los · '+part:'Los · hele dag';
@@ -159,11 +165,10 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
       : '<p class="small">Los geüpload · op datum gekoppeld aan deze afspraak.</p>');
   }
   if(!ev)return;
-  const upload=`<a class="btn sm" href="/opnames?dag=${ev.day}&amp;event=${ev.id}">${icon('upload')} Opname toevoegen</a>`;
-  if(!plan&&!wrap){
+  // Adding a recording has three places (K27): Toevoegen in Opnames, Opnemen on the evening's page, Ik → Mijn opnames.
+  const upload=`<a class="btn sm" href="/opnames?dag=${ev.day}&amp;event=${ev.id}" data-tip="Toevoegen in Opnames, bij deze avond">${icon('upload')} Toevoegen</a>`;
+  if(!plan){
     if(section==='opnames')box.insertAdjacentHTML('beforeend',`<div class="sessionActions sessUpload">${upload}</div>`);
-    box.insertAdjacentHTML('beforeend',checklistSlot(key,raw));
-    void fillChecklist(box.querySelector<HTMLElement>('#rnCheck')!,key,raw);
     return;
   }
   const set=ev.setlist?`<a href="/setlijsten/${ev.setlist}?event=${ev.id}">${esc(ev.setlist_name||'Setlijst')}</a>`:'';
@@ -171,9 +176,6 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
     <a class="small" href="${afspraakPath(ev.id)}">${icon('calendar')} Afspraakpagina</a></div>`;
   box.insertAdjacentHTML('beforeend',info);
   if(plan){
-    // A past session's plan also says what is left (the checklist hides itself before the night).
-    box.insertAdjacentHTML('beforeend',checklistSlot(key,raw));
-    void fillChecklist(box.querySelector<HTMLElement>('#rnCheck')!,key,raw);
     box.insertAdjacentHTML('beforeend',`<div class="sessionActions">${upload}<button class="sm" data-discuss>${icon('chat')} Overleg</button>
       ${ev.setlist?`<a class="btn sm" href="/oefenen?bron=setlist:${ev.setlist}">Setlijst oefenen</a>`:''}</div>
       ${ev.note?`<p class="small plnote">${esc(ev.note)}</p>`:''}`);
@@ -193,10 +195,12 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
     }
     return;
   }
+}
+
+/** Afronden on the evening's page (K27 step 2: the one Afronden): what was played and the costs, inline. */
+export function mountWrapUp(host:HTMLElement,ev:Appointment){
   const played=`<section class="rnLog"><div class="sessionInfo"><h3>Gespeeld</h3><button class="sm" data-a="played" data-id="${ev.id}">${icon('pencil')} Gespeeld bijwerken</button></div><div class="small" id="rnPlayed" data-event="${ev.id}">Laden…</div></section>`;
-  const costs=ev.state==='geschrapt'?'':costsSlot(ev.id,'h3');
-  box.insertAdjacentHTML('beforeend',checklistSlot(key,raw,false)+(section==='kosten'?costs+played:played+costs));
-  void fillChecklist(box.querySelector<HTMLElement>('#rnCheck')!,key,raw);
-  box.querySelector('[data-a=played]')!.addEventListener('click',()=>void markPlayed({event:ev}));
-  fillCosts(box);void playedSummary();
+  host.insertAdjacentHTML('beforeend',played+(ev.state==='geschrapt'?'':costsSlot(ev.id,'h3')));
+  host.querySelector('[data-a=played]')!.addEventListener('click',()=>void markPlayed({event:ev}));
+  fillCosts(host);void playedSummary();
 }

@@ -55,7 +55,7 @@ try {
   const ev = await A.ev(post('/api/planner/events', { day: DAY, part: 'avond', kind: 'repetitie', start: '20:00', place: 'Oefenruimte', setlist: set.id }));
   check(s1.id && s2.id && set.id && ev.id, 'songs, setlist and rehearsal made', { s1, s2, set, ev });
 
-  // Planner day -> "Opname toevoegen".
+  // Planner day -> "Toevoegen" (Toevoegen in Opnames, the day filled in; K27 step 2).
   await A.go('/planner/' + DAY.slice(0, 7));
   await A.click(`.pday[data-day="${DAY}"] .dn`);
   check(await A.until(`return !!document.querySelector('#plRecs a[href="/opnames?dag=${DAY}"]')`), 'planner day: recordings section with an add link');

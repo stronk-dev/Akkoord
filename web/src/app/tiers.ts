@@ -205,7 +205,7 @@ export function moreTabs() {
   const skip = full || t === 'aanhang' ? NOT_IN_MORE : ['agenda'];
   return [...document.querySelectorAll<HTMLAnchorElement>('nav.rail a[data-nav]')].filter(a => {
     const n = a.dataset.nav!;
-    return !a.offsetWidth && !a.hidden && !skip.includes(n) && tierView(n) === n && (n !== 'sessies' || full) && (n !== 'vandaag' || !!app.me);
+    return !a.offsetWidth && !a.hidden && !skip.includes(n) && tierView(n) === n && (n !== 'vandaag' || !!app.me);
   });
 }
 

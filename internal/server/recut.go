@@ -25,6 +25,7 @@ func (s *server) recutRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/recordings/{id}/recut", s.auth(s.recEnabled(s.getRecut)))
 	mux.Handle("POST /api/recordings/{id}/recut", s.auth(s.recEnabled(s.postRecut)))
 	mux.Handle("PUT /api/recordings/{id}/master", s.auth(s.recEnabled(s.putMaster)))
+	mux.Handle("GET /api/recordings/strook", s.auth(s.recEnabled(s.getStrook)))
 }
 
 type recutChapter struct {
