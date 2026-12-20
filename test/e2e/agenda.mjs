@@ -35,6 +35,8 @@ try {
   // ---------- the host: Openbaar under Scene ----------
   await L.go(`/b/${W}/scene/${ev.id}`);
   check(await L.until(`return !!document.getElementById('scHost')`), 'host: Organiseren');
+  check(await L.ev(`return !!document.querySelector('#gigAudience [data-a=announce]') && document.querySelector('[data-visibility]').hidden`), 'a gig uses one audience line');
+  await L.ev(`const k=document.querySelector('#scHost [name=kind]');k.value='jam';k.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.ev(`return document.getElementById('scPublic')?.hidden===true`), 'Openbaar hidden while the event is band-only');
   await L.ev(`document.querySelector('#scHost [name=vis][value=hub]').click()`);
   check(await L.until(`return document.getElementById('scPublic')?.hidden===false`), 'choosing Scene shows Openbaar');
@@ -125,5 +127,29 @@ try {
   check(await L.until(`return !document.getElementById('scIsPublic')`), 'host: unticks Openbaar');
   await plain(V, '/uitagenda');
   check(await V.ev(`return !document.querySelector('${card}')&&!!document.querySelector('#e${gig.id}')`), 'unticked: off the public agenda (the gig stays)');
+  // One announcement from the planner. A later date starts with the same choices.
+  await L.send('Page.bringToFront');
+  const planGig = async offset => (await call(L, 'POST', '/api/planner/events', { day: iso(new Date(Date.now()+offset*864e5)), part:'avond', kind:'optreden', state:'bevestigd', start:'20:15', place:'Besloten adres' })).j;
+  const next = await planGig(15);
+  const open = async item => {
+    await L.go(`/b/${W}/planner/${item.day.slice(0,7)}?event=${item.id}`);
+    await L.until(`return !!document.querySelector('[data-a=announce][data-id="${item.id}"]')`);
+    await L.click(`[data-a=announce][data-id="${item.id}"]`);
+  };
+  await open(next);
+  check(await L.until(`return !!document.querySelector('#gigAnnounce [name=followers]')`),'planner: Laten weten');
+  await L.ev(`const f=document.querySelector('#gigAnnounce');f.elements.followers.click();f.elements.public.click();f.elements.region.value='utrecht';f.requestSubmit()`);
+  check(await L.until(`return !document.querySelector('#gigAnnounce')`),'planner: announcement saved');
+  const later = await planGig(20);
+  await open(later);
+  check(await L.until(`const f=document.querySelector('#gigAnnounce');return f&&['followers','scene','public'].every(k=>f.elements[k].checked)&&!f.elements.promo.checked`), 'planner: previous band choices remembered');
+  const laterScene = await call(L, 'GET', `/api/scene/events/${later.id}`);
+  check(!laterScene.j.event.public,'planner: suggested choices have not published anything');
+  check((await call(S,'PUT',`/api/scene/events/${next.id}/rsvp`,{category:'publiek',show_name:false})).status===200,'guest signs up without showing their name');
+  const prev = iso(new Date(Date.now()-2*864e5));
+  const moved = await call(L,'PUT',`/api/planner/events/${next.id}`,{day:prev,rev:next.rev,kind:'optreden',start:'20:15',part:'avond',state:'bevestigd'});
+  check(moved.status===200,'setup: past gig',moved.status);
+  await open({day:prev,id:next.id});
+  check(await L.until(`return document.getElementById('inspB').textContent.includes('Hoe ging het')&&document.getElementById('inspB').textContent.includes('Sanne')`),'planner: RSVP name in the band-only recap');
   finish();
 } catch (e) { finish(e) }

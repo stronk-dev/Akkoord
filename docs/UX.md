@@ -165,7 +165,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-announce`, `lid-mute-channel`, `lid-plein`, `lid-cafe-read`, `lid-scene-open`, `mod-plein`, `leider-plein-promo`, `leider-plein-openbaar`,
+`lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-announce`, `lid-mute-channel`, `lid-plein`, `lid-cafe-read`, `lid-scene-open`, `mod-plein`, `leider-promo`, `leider-plein-promo`, `leider-plein-openbaar`,
 `mod-slow`, `mod-rust`. Without a path yet (`none`): `lid-ask-bandmate`,
 `inv-dm-notice`, `lid-prikbord-replies`
 (steps 1, 3, 4), `lid-space`, `buur-first`, `buur-often` (2.16; step 5),
@@ -5730,6 +5730,7 @@ landing page:
 
 ## 4o. Pleinen (Dec 2026)
 
+- **Announce a gig** (SC13). In a confirmed gig on the planner day, *Laten weten* offers followers, the Scene agenda, public visibility and a plein card. The appointment, event audience line and card picker open that same sheet. Previous band choices are suggestions until submitted. After the date the host can read the names of people who answered *Ik kom* in *Hoe ging het*. These are RSVPs, not attendance.
 - **Where** (SC01, 20 Dec 2026). The Scene's *Pleinen* tab (`/scene/pleinen`,
   §4n): the forum is beyond the band, so it left Overleg's side list; old
   `/overleg/plein…` links, notices and pushes open it there. For musicians

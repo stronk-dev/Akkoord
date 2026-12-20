@@ -341,22 +341,23 @@ try {
   // Openbaar is listed but off, with one line why and the way to make it Openbaar.
   so = await shareOpts();
   const offRow = await S.ev(`const r=[...document.querySelectorAll('.cvshare .shopt.shoff')].find(o=>/^Optreden .*\\(promo\\)/.test(o.textContent.trim()));return r&&{text:r.textContent.replace(/\\s+/g,' '),button:r.tagName==='BUTTON',link:r.querySelector('a[data-openbaar]')?.getAttribute('href')}`);
-  check(offRow && !offRow.button && /Alleen openbare optredens/.test(offRow.text) && offRow.link === '/band/bandpagina#bpGigsBlk', 'promo: a gig that is not Openbaar is shown off, with why and "Openbaar maken"', offRow);
+  check(offRow && !offRow.button && /Alleen openbare optredens/.test(offRow.text) && offRow.link === `/scene/${gig.id}?aankondigen=1`, 'promo: a gig that is not Openbaar is shown off, with why and "Openbaar maken"', offRow);
   check(!(await S.ev(`return [...document.querySelectorAll('.cvshare button.shopt')].some(o=>/^Optreden/.test(o.textContent.trim()))`)), 'promo: it cannot be picked');
   const refused = await call(S, 'POST', `/api/convs/${utrecht.conv}/messages`, { text: 'x', card: { kind: 'event', id: gig.id } });
   check(refused.status === 400, 'promo: the server refuses a gig that is not Openbaar', refused);
-  // "Openbaar maken": Band → Bandpagina at the gigs; the page is public and the gig goes Openbaar.
-  check((await call(A, 'PUT', '/api/band/page', { region: 'utrecht', public: { on: true, gigs: true } })).status === 200, 'promo: De Wolven\'s band page is public');
+  // The disabled card opens the same audience sheet as the planner.
   await S.ev(`document.querySelector('.cvshare a[data-openbaar]').click()`);
-  check(await S.until(`return location.pathname.endsWith('/band/bandpagina')&&!!document.querySelector('#bpGigsBlk [data-gig="${gig.id}"] [data-bp=gstate][data-v=public]')`), 'promo: "Openbaar maken" opens the gig on Band → Bandpagina', await S.ev(`return location.pathname+location.hash`));
-  await S.click(`#bpGigsBlk [data-gig="${gig.id}"] [data-bp=gstate][data-v=public]`);
-  check(await S.until(`return document.querySelector('#bpGigsBlk [data-gig="${gig.id}"] [data-bp=gstate][data-v=public]')?.getAttribute('aria-pressed')==='true'`), 'promo: the gig is Openbaar');
+  check(await S.until(`return location.pathname.endsWith('/scene/${gig.id}')&&!!document.querySelector('#gigAnnounce')`), 'promo: Openbaar maken opens the gig audience sheet');
+  await S.ev(`const f=document.querySelector('#gigAnnounce');f.elements.promo.click();f.elements.plein.value='${utrecht.id}';f.elements.region.value='utrecht';f.elements.blurb.value='Komen jullie 12 juni?';`);
+  check(await S.ev(`const f=document.querySelector('#gigAnnounce');return f.elements.scene.checked&&f.elements.public.checked`),'promo: public and Scene are explicit before saving');
+  if (SHOTS) { for(const w of [390,1440]) { await S.size(w,w===390?844:900);await sleep(250);await S.shot(`${SHOTS}/gig-announce-${w}.png`) } await S.size(1280,900) }
+  await S.click('#gigAnnounce button.pri');
+  check(await S.until(`return !document.querySelector('#gigAnnounce')&&document.querySelector('#gigAudience')?.textContent.includes('openbaar')`), 'promo: one save updates the audience line',await S.ev(`return document.querySelector('#gigAnnounce [role=alert]')?.textContent`));
   await S.go(`/scene/plein/${utrecht.id}`);
   so = await shareOpts();
   const opt = so && so.find(gigOpt);
-  check(opt && !opt.includes('Achterom') && !(await S.ev(`return !!document.querySelector('.cvshare .shopt.shoff')`)), 'promo: an Openbaar bevestigd gig is offered, without the planner place', so);
-  await S.ev(`[...document.querySelectorAll('.cvshare .shopt')].find(o=>/^Optreden .*\(promo\)/.test(o.textContent.trim())).click()`);
-  check(await post(S, 'Komen jullie 12 juni?'), 'promo: Sanne posts the gig card');
+  check(opt && !opt.includes('Achterom') && opt.includes('Laten weten'), 'promo: public gigs link back to the same sheet without the planner place', so);
+  await S.ev(`document.querySelector('.cvshare .cvpopclose')?.click()`);
   await K.send('Page.bringToFront');
   await K.go(`/scene/plein/${utrecht.id}`);
   const gc = () => K.until(`const m=[...document.querySelectorAll('#tConv .cvm')].find(m=>m.textContent.includes('Komen jullie 12 juni'));const c=m?.querySelector('.cvcard.k-event');return c&&{text:c.textContent.replace(/\\s+/g,' '),off:c.classList.contains('off'),gone:c.classList.contains('gone')}`);

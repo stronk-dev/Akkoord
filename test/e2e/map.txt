@@ -508,6 +508,9 @@ internal/store/prikbord.go      prikbord repertoire
 test/e2e/prikbord.mjs           SELF
 
 # ---- pleinen ------------------------------------------------------------------
+web/src/app/gigannounce.ts      gig agenda afspraak pleinen jam
+internal/server/gigannounce.go  gig agenda afspraak pleinen jam
+internal/store/gigannounce.go   gig agenda afspraak pleinen jam
 web/src/app/pleinen.ts          pleinen tiers thuis
 web/src/app/pleinregions.ts     pleinen
 internal/server/pleinen.go      pleinen social

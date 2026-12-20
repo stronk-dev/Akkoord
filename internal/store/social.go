@@ -198,6 +198,10 @@ type SceneSettings struct {
 
 // SetScene saves an event's scene side (the host band; checked by the caller).
 func (s *Store) SetScene(ctx context.Context, m Member, e SceneEvent, in SceneSettings, day, part, start string) (SceneEvent, error) {
+	return s.saveScene(ctx, m, e, in, day, part, start, nil)
+}
+
+func (s *Store) saveScene(ctx context.Context, m Member, e SceneEvent, in SceneSettings, day, part, start string, announce func(*sql.Tx, int64) error) (SceneEvent, error) {
 	ws, id := m.Workspace.ID, e.ID
 	if e.Band != ws {
 		return e, ErrNotFound
@@ -258,6 +262,11 @@ func (s *Store) SetScene(ctx context.Context, m Member, e SceneEvent, in SceneSe
 			if _, err := tx.ExecContext(ctx, `INSERT INTO jam_instruments(event_id, instrument, cap) VALUES (?, ?, ?)`, id, k, n); err != nil {
 				return e, err
 			}
+		}
+	}
+	if announce != nil {
+		if err := announce(tx, now); err != nil {
+			return e, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -972,7 +981,10 @@ func (s *Store) HostAccounts(ctx context.Context, ws int64) []int64 {
 // live and not hidden: a withdrawn release is never announced (nor pushed or
 // mailed, which read this list). An operator notice (opsnotices.go) only
 // while the person is still an admin.
-const sceneNoticeShown = `(n.kind <> 'release' OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.detail) THEN n.detail ELSE '[]' END) j
+const sceneNoticeShown = `(n.kind <> 'event' OR n.what <> 'announced' OR EXISTS (
+    SELECT 1 FROM events e JOIN social_events se ON se.event_id=e.id
+    WHERE e.id=n.event_id AND e.state='bevestigd' AND se.visibility='hub'))
+    AND (n.kind <> 'release' OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.detail) THEN n.detail ELSE '[]' END) j
 	JOIN releases x ON x.id = j.value WHERE x.state = 'live' AND x.mod_hidden = 0
 	AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)))
 	AND (n.kind <> 'server' OR EXISTS (SELECT 1 FROM accounts adm WHERE adm.id = n.account_id AND adm.admin_at IS NOT NULL))`

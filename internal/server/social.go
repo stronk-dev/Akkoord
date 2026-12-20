@@ -38,6 +38,7 @@ func (s *server) sceneRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/scene/follow/{id}", s.auth(s.sceneFollow))
 	mux.Handle("GET /api/scene/events/{id}", s.auth(s.getScene))
 	mux.Handle("PUT /api/scene/events/{id}", s.auth(s.putScene))
+	mux.Handle("PUT /api/scene/events/{id}/announce", s.auth(s.announceGig))
 	mux.Handle("PUT /api/scene/events/{id}/rsvp", s.auth(s.putRSVP))
 	mux.Handle("DELETE /api/scene/events/{id}/rsvp", s.auth(s.deleteRSVP))
 	mux.Handle("POST /api/scene/events/{id}/rsvps/{rid}", s.auth(s.decideRSVP))
@@ -249,6 +250,14 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 		// plan allow it; page_gig: a gig already Openbaar on the band page.
 		out["public_agenda"] = s.publicAgendaOn(r) && s.st.MayPublic(ctx, e.Band)
 		out["page_gig"] = s.st.PublicPageGig(ctx, e.Band, e.ID)
+		if e.PlanKind == "optreden" && e.Kind == "gig" && m.Tier == store.TierLid {
+			current, last, err := s.st.GigAnnouncements(ctx, e)
+			if err != nil {
+				serverErr(w, err)
+				return
+			}
+			out["announcement"], out["last_announcement"] = current, last
+		}
 		if e.Kind == "jam" { // the jam-oproep (invaller.go): which instruments were called; never who was asked
 			out["calls"] = s.st.JamCalls(ctx, e.ID)
 			out["call_can"] = s.invalMay(ctx, m, "ask")
