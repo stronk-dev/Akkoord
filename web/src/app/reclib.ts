@@ -340,6 +340,8 @@ export function drawLibrary() {
 function countText() {
   if (!loaded) return '';
   const [one, many] = unit();
+  // Momenten: the evenings without a recording count too (one row each).
+  if (o.mode === 'momenten' && thin.length && grouped() && !filtered()) return `${plural(total, one, many)} · ${thin.length} zonder opname`;
   return `${plural(total, one, many)}${filtered() ? ' gevonden' : ''}`;
 }
 function noticeHtml() {
