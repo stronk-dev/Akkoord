@@ -73,7 +73,8 @@ Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `lid-stage-turn`,
-`leider-lead-section` (`none`), and at a glance `leider-who-sees` (`none`). Terugluisteren: `lid-session`, `lid-take`,
+`leider-lead-section` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
+and at a glance `leider-who-sees` (`none`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-carry`,
 `lid-lately`, `lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`. The whole
 loop at a glance (Vandaag → Muziek maken, §4ao): `lid-loop-next`,
