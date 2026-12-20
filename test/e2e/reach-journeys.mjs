@@ -862,10 +862,18 @@ export const JOURNEYS = c => {
     // between songs the pedal moves on (a pedal press is the foot, not a hand).
     J('lid-stage-turn', 'lid', 'weekly', 'phone', 'Keep reading the set on stage while playing and singing: pages and the next song follow the music', { moment: 'hands-free', home: 'Setlijst → Podium (Bladeren once for the whole set; the pedal moves on between songs)',
       // J40: Bladeren stays in the phone's folded Podium bar, and this device remembers it: the next Podium starts with it on (0 taps then).
+      prep: c.stageFresh,
       steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true, opt: true }),
         pedalTo("return document.getElementById('stageQ').textContent.startsWith('2/')")],
       alts: [[{ ...straksSet, pre: true }, tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true, opt: true }),
         pedalTo("return document.getElementById('stageQ').textContent.startsWith('2/')")]], goal: '#stagePlay[aria-pressed=true]' }),
+    // K76: Bladeren follows the song's own structure (section times, bars x tempo, else Duur) and keeps the
+    // section that plays marked and in view; after choosing it once, nothing is pressed (0 steps counted).
+    // Bladeren stays in the phone's folded Podium bar (J40a), so 390 needs no ⋯ first.
+    J('lid-stage-sections', 'lid', 'weekly', 'phone', 'Play and sing through a song on stage, tablet on a stand: the sheet keeps the section that plays in view without a press', { moment: 'hands-free', home: 'Setlijst → Podium → Bladeren once; the pedal only corrects',
+      prep: c.stageFresh, steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true })],
+      alts: [[{ ...straksSet, pre: true }, tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true })]],
+      goal: '#stage .ak-b.ak-now' }),
     // P54b: leading on Podium in Samen, the pedal turns the band's chunk; followers need nothing (followset.mjs).
     J('leider-lead-section', 'leider', 'weekly', 'desk', 'Lead the band\'s screens chunk by chunk while playing and singing (Samen)', { moment: 'hands-free', home: 'Podium → Samen → Sessie starten, then the pedal',
       // J40: on Podium with nobody leading, Samen reads Samen leiden and the first tap leads (no menu).

@@ -1,0 +1,3 @@
+nothing-known.txt: guess, 210.0 s, geschat: zet Duur, Tempo of sectietijden in het liedje
+Couplet 0.0-157.5 guess
+Refrein 157.5-210.0 guess

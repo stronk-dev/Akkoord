@@ -9,9 +9,9 @@ import { $, esc, load, store, settings, setSetting, toast, on } from './core.ts'
 import { icon } from './icons.ts';
 import { plan as mkPlan, clock, clockText, type Plan, type PlanIn } from './settimes.ts';
 
-export type PedalAction = 'page+' | 'page-' | 'song+' | 'song-' | 'auto' | 'loop' | 'slower';
+export type PedalAction = 'page+' | 'page-' | 'section+' | 'section-' | 'song+' | 'song-' | 'auto' | 'loop' | 'slower';
 export const PEDAL_ACTIONS: [PedalAction, string][] = [
-  ['page+', 'Volgende pagina'], ['page-', 'Vorige pagina'], ['song+', 'Volgend liedje'], ['song-', 'Vorig liedje'], ['auto', 'Automatisch bladeren aan/uit'],
+  ['page+', 'Volgende pagina'], ['page-', 'Vorige pagina'], ['section+', 'Volgende sectie'], ['section-', 'Vorige sectie'], ['song+', 'Volgend liedje'], ['song-', 'Vorig liedje'], ['auto', 'Automatisch bladeren aan/uit'],
   ['loop', 'Herhaal de sectie die speelt, aan/uit'], ['slower', 'Herhalen: een stap langzamer'],
 ];
 /** Practice actions work wherever something plays (sheet, stage, a recording), not only on stage. */
@@ -28,7 +28,7 @@ let pedal: Record<string, PedalAction> = load(LS_PEDAL, {});
 export const keyName = (e: KeyboardEvent) => e.code || e.key;
 const keyLabel = (k: string) => ({ ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Space: 'Spatie', ' ': 'Spatie' } as Record<string, string>)[k] ?? k.replace(/^Key/, '').replace(/^Digit/, '');
 
-interface Hooks { page: (d: number) => void; song: (d: number) => void; auto: () => void; open: () => boolean }
+interface Hooks { page: (d: number) => void; section: (d: number) => void; song: (d: number) => void; auto: () => void; open: () => boolean }
 let hooks: Hooks | null = null;
 let locked = false;
 
@@ -70,6 +70,7 @@ export function stageKey(e: KeyboardEvent): boolean {
   if (!a || !hooks || PRACTICE[a]) return false;
   e.preventDefault();
   if (a === 'page+') hooks.page(1); else if (a === 'page-') hooks.page(-1);
+  else if (a === 'section+') hooks.section(1); else if (a === 'section-') hooks.section(-1);
   else if (a === 'song+') hooks.song(1); else if (a === 'song-') hooks.song(-1);
   else hooks.auto();
   return true;
@@ -175,6 +176,7 @@ export function openPedal() {
           <td><button class="sm${assigning === a ? ' pri' : ''}" data-p="set" data-a="${a}">${assigning === a ? 'Druk nu op het pedaal…' : 'Toewijzen'}</button></td></tr>`;
       }).join('')}</tbody></table>
       <p class="small">Altijd: pijltjes, PageUp/PageDown en spatie bladeren. Een toegewezen toets gaat voor.</p>
+      <p class="small">Loopt het blad vanzelf (Bladeren), dan hoef je niets te drukken. Volgende of vorige pagina is dan een sectie verder of terug: het blad stelt zich bij op waar je bent.</p>
       <div class="row"><button data-p="reset">Alles terug naar standaard</button><span class="sp"></span><button class="pri" data-p="x">Klaar</button></div>`;
   };
   draw();
