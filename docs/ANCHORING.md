@@ -365,7 +365,8 @@ and Aanvullen spread the chords over the syllables by count alone.
   syllables from the first chord to the end, the last syllable held for three
   more (a line ends on a long note), and then on the nearest stressed
   syllable: an unstressed one costs 1.5 syllables of distance, after the words
-  1. Of three or more chords the last goes on the line's last beat, as before.
+  1.25 (so a tie goes to the last syllable). Of three or more chords the last
+  goes on the line's last beat, as before.
 - **A shared pickup.** When at least three lines start with a pickup word and
   60% of them agree on its length (*In a | CAV-ern*, *Oh my | DAR-ling*), a
   line that starts with a content word but is longer by exactly that much

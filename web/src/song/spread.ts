@@ -38,7 +38,7 @@ export interface Spread {
 // Set on testdata/align: syllables the last one is held for, cost of an
 // unstressed syllable and of a chord after the words (in syllables), and the
 // margin below which a middle chord counts as unsure.
-const HOLD = 3, WEAK = 1.5, AFTER = 1, CLOSE = 0.75;
+const HOLD = 3, WEAK = 1.5, AFTER = 1.25, CLOSE = 0.75;
 
 const firstWord = (t: string) => t.trim().split(/\s+/)[0] ?? '';
 
