@@ -28,7 +28,8 @@
 // (oud-lid only: a musician without a band), Anna (lid of Koperkapel and
 // invaller in the demo band), Noor (lid and server admin), Finn (lid and
 // plein moderator), Marit (bemiddelaar, in Bemiddelband), Bo (asked to join
-// through Jules's invite, waits for a second lid), and three people
+// through Jules's invite, waits for a second lid), Olaf (server admin in
+// no band: he left the demo band), and three people
 // without an account: a visitor, an organiser with a request code and a
 // pupil with a Lesbrief link.
 //
@@ -353,6 +354,12 @@ async function fixture() {
   const unheard = async () => { sql(`DELETE FROM recording_seen WHERE member_id IN (SELECT id FROM members WHERE account_id=${jules})`) };
   // Noor runs the server; a regional plein owned by the band, Finn moderates it.
   admin('grant', '-account', acct('Noor'));
+  // Olaf runs the server too but plays in no band on it (J61): he stops following the demo band, then the CLI makes him admin.
+  const olaf = await person('Olaf', direct(ws));
+  const olafAcct = acct('Olaf');
+  await must(S, 'PUT', `/api/members/${id('Olaf')}/tier`, { tier: 'aanhang' });
+  check((await call(olaf, 'POST', '/api/band/leave')).j?.bandless === true, 'fixture: Olaf is in no band');
+  admin('grant', '-account', olafAcct);
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht', audience: 'iedereen' });
   await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
   // What waits for Noor (the operator's moments): a founder's band request and a member's report.
@@ -466,7 +473,7 @@ try {
   check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
   const ctx = { ...fx, day, ids: fx.demo.ids };
   const journeys = JOURNEYS(ctx).filter(j => !ONLY.length || ONLY.includes(j.id));
-  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo' };
+  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo', beheerzonderband: 'Olaf' };
 
   if (EXPLORE) {
     const dump = {};

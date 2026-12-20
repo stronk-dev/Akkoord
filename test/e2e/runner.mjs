@@ -191,6 +191,8 @@ const JOBS = {
   catworker:      { est: 30, server: ['-fake-catalogue-worker'], setup: c => [c.newBand('Zoekband'), c.bin, c.db] },
   // A fresh server: no admin yet; pauses and the access mode stay here.
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  // An admin in no band (J61): Olaf leaves his only band, the CLI makes him admin.
+  adminnoband:    { est: 15,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   // Grants its admin and sets plans with the CLI; Bas is the band's second lid.
   plans:          { est: 25,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   invallerend:    { est: 30,  setup: c => [c.newBand('Invalband'), c.db] },
