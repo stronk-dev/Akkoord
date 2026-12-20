@@ -108,7 +108,7 @@ try {
     check(await A.until(`return !document.querySelector('.view.active .objhead').classList.contains('min')`), `${w}: session: back at the top the meta line returns`);
     // Opened directly (no app page behind it): back goes to the evening's page (K27 step 2), or Momenten for a loose night.
     await A.click('.view.active .objhead .objback');
-    check(await A.until(`return (/^\\/afspraak\\/\\d+$/.test(location.pathname)||(location.pathname.endsWith('/opnames')&&location.search.includes('tab=momenten')))&&getComputedStyle(document.querySelector('header.top')).display!=='none'`), `${w}: session: back (opened directly) goes to the evening (or Momenten), with the top bar again`);
+    check(await A.until(`return /\\/afspraak\\/\\d+$/.test(location.pathname)?!!document.querySelector('#vAfspraak.active'):location.pathname.endsWith('/opnames')&&getComputedStyle(document.querySelector('header.top')).display!=='none'`), `${w}: session: back (opened directly) goes to the evening's page (or Momenten with the top bar again)`, await A.ev(`return [location.pathname+location.search,getComputedStyle(document.querySelector('header.top')).display]`));
 
     // ---- a take: header, player, Op mijn werklijst, back to where you came from ----
     await A.go(`/opnames/sessie/${demo.night}`);

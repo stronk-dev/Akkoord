@@ -67,7 +67,7 @@ async function playedSummary(){
     `<ol>${rows.map((i,k)=>`<li>${i.song?`<a href="/liedjes/${i.song}">${esc(i.title)}</a>`:esc(i.title)}${i.take?` · <a href="/opnames/${i.take}">Take</a>`:''}${i.performance?`<div class="pfObservation">${esc(performanceText(i,rows[k+1]))}</div>`:''}</li>`).join('')}</ol>`;
 }
 export function initSessionPage(){
-  onPlayed(()=>{ if($('vRec').classList.contains('active')) void playedSummary(); refillChecklist() });
+  onPlayed(()=>{ if(document.querySelector('#vRec.active #rnPlayed, #vAfspraak.active #rnPlayed')) void playedSummary(); refillChecklist() });
   addEventListener('judgechange',refillChecklist);
 }
 function refillChecklist(){
