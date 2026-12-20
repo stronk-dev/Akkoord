@@ -92,7 +92,7 @@ export async function openSecondWay(reason: 'join' | 'gig' | 'row' = 'row') {
     if (!b) return;
     const what = b.dataset.sw;
     if (what === 'later') { if (!d.querySelector('#swState .swok')) later(); d.close(); return }
-    if (what === 'phrase') { d.close(); nav('/ik/instellingen#personal'); return }
+    if (what === 'phrase') { d.close(); nav('/ik/account'); return } // the Account group with the 12 words, as Ik's other links
     if (what === 'return') { d.close(); openReturn(); return }
     if (what === 'passkey') {
       b.disabled = true;
