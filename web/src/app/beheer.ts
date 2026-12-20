@@ -1280,7 +1280,9 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     ${copies('Partijen',totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
     ${totals('Media')?copies('Foto’s en video’s',totals('Media'),totals('RemoteMedia'),totals('MediaBytes'),totals('RemoteMediaBytes')):''}
     </div><p class="small">Lokale bestanden · ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} aan originelen, partijen, foto’s en video’s. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
-    ${worker?`<p class="small">Bij een dubbele kopie speelt Akkoord eerst het lokale bestand af. De cache is tijdelijke ruimte voor afspelen via de opslagmachine.${!worker.remote_only?' Alleen op de opslagmachine opslaan is uitgeschakeld op de Akkoord-server.':''}</p>`:''}
+    ${worker?`<p class="small">Bij een dubbele kopie speelt Akkoord eerst het lokale bestand af. De cache is tijdelijke ruimte voor afspelen via de opslagmachine.</p>`:''}
+    ${worker&&!fixed?`<div class="admrow" data-remote-only><p class="small grow">${worker.remote_only?`<b>Alleen ${esc(on)}</b> mag: kies het hieronder voor de hele server of een band.`:`<b>Alleen ${esc(on)}</b> staat uit: elk origineel houdt ook een kopie op deze server.`}</p>
+      <button type="button" class="sm" data-remote-only-switch ${worker.session?'':'disabled'}>${worker.remote_only?'Niet meer toestaan':'Toestaan'}</button></div>`:''}
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
     ${problems.length?`<p class="small" role="alert">Kopiëren mislukt · ${problems.join(' · ')}. Controleer de opslag en probeer het opnieuw bij Verwerking.</p>`:''}
     <p class="small">${worker||data.s3?'De keuze geldt voor originelen en partijen van alle opnames en voor originele foto’s en video’s. Wie ze kan beluisteren of bekijken in Akkoord blijft gelijk. Luisterkopieën, weergaven en videokopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
@@ -1319,6 +1321,18 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     };
   };
   if (!fixed) bind(global,0,data.default);
+  // "Alleen op <machine>": switched here, no longer in a file on the host.
+  const ro=box.querySelector<HTMLButtonElement>('[data-remote-only-switch]');
+  if(ro&&worker)ro.onclick=async()=>{
+    const want=!worker.remote_only;
+    if(want&&!await modal({title:`Alleen ${on} toestaan?`,ok:'Toestaan',
+      note:`Daarna kun je bij Standaardopslag of per band kiezen voor Alleen ${esc(on)}. Akkoord controleert elke kopie en verwijdert pas dan het lokale origineel. Zonder die machine zijn die opnames, foto’s en video’s niet te beluisteren of te bekijken, en een back-up van de database bevat ze niet: maak ook een back-up van de opslagmap op de machine. ${storageProtection(worker)}`}))return;
+    ro.disabled=true;
+    const res=await adm('PUT','/api/admin/storage/remote-only',{on:want,session:worker.session});
+    if(res.j?.error==='remote only in use'){toast('Kies eerst overal een andere opslag dan Alleen '+on+'.',6000,'shake');ro.disabled=false;return}
+    if(saved(res,want?`Alleen ${on} mag nu.`:`Alleen ${on} staat uit.`))await drawStorage(box,current(),fixed,report);
+    else ro.disabled=false;
+  };
   if(!one)return;
   const show=()=>{
     const b=data.bands.find(b=>b.id===current())!;

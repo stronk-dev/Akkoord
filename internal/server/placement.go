@@ -24,7 +24,7 @@ func WithS3(t *recstore.S3) Option {
 		if t != nil {
 			if err := s.st.CheckTarget(context.Background(), t.ID); err != nil {
 				slog.Error("existing storage worker must be restored locally before switching targets")
-				s.st.MirrorOnly = true
+				s.st.SetMirrorOnly(true)
 				return
 			}
 			s.remote = t

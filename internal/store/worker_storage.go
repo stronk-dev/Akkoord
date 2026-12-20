@@ -46,7 +46,7 @@ func (s *Store) CheckTarget(ctx context.Context, target string) error {
 
 func (s *Store) placementSQL() string {
 	rule := ruleSQL
-	if s.MirrorOnly {
+	if s.mirrorOnly.Load() {
 		rule = "(CASE WHEN " + rule + "='s3' THEN 'local+s3' ELSE " + rule + " END)"
 	}
 	return rule
@@ -124,3 +124,36 @@ func (s *Store) ReconcileInventory(ctx context.Context, target string, keys []st
 func (s *Store) LogStorageRevocation(ctx context.Context, a Actor) error {
 	return s.logTx(ctx, nil, a, "storage_revoke", "worker", "")
 }
+
+// LogRemoteOnly records an admin switching "only on the machine" on or off.
+func (s *Store) LogRemoteOnly(ctx context.Context, a Actor, on bool) error {
+	detail := "off"
+	if on {
+		detail = "on"
+	}
+	return s.logTx(ctx, nil, a, "storage_remote_only", "worker", detail)
+}
+
+// RemoteOnlyInUse: the server default or a band keeps originals only on
+// the remote target.
+func (s *Store) RemoteOnlyInUse(ctx context.Context) (bool, error) {
+	var inUse bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM server_settings WHERE key=? AND value='s3')
+ OR EXISTS(SELECT 1 FROM recording_policies WHERE policy='s3')`, storageSetting).Scan(&inUse)
+	return inUse, err
+}
+
+// ServerPolicy is the server-wide recording placement ("local" when unset).
+func (s *Store) ServerPolicy(ctx context.Context) string {
+	if v := s.Setting(ctx, storageSetting); v != "" {
+		return v
+	}
+	return "local"
+}
+
+// SetMirrorOnly: originals keep a verified local copy; a policy "s3" acts
+// as "local+s3" and cannot be chosen.
+func (s *Store) SetMirrorOnly(on bool) { s.mirrorOnly.Store(on) }
+
+// MirrorOnly reports SetMirrorOnly.
+func (s *Store) MirrorOnly() bool { return s.mirrorOnly.Load() }

@@ -62,7 +62,7 @@ var adminRoutes = []string{
 	"GET /api/admin/requests", "POST /api/admin/requests/{id}", "GET /api/admin/bands", "PUT /api/admin/bands/{id}",
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts",
 	"GET /api/admin/plan-requests", "POST /api/admin/plan-requests/{id}", "PUT /api/admin/plan-defaults", // plans.go "PUT /api/admin/accounts/{id}/admin",
-	"GET /api/admin/storage", "PUT /api/admin/storage",
+	"GET /api/admin/storage", "PUT /api/admin/storage", "PUT /api/admin/storage/remote-only",
 	"GET /api/admin/storage/derived", "POST /api/admin/storage/derived", // recfiles.go
 	"GET /api/admin/parts-policy", "POST /api/admin/parts-policy", "PUT /api/admin/parts-policy",
 	"GET /api/admin/jobs", "GET /api/admin/jobs/counts", "POST /api/admin/jobs/{id}/retry", "POST /api/admin/jobs/{id}/cancel", "GET /api/admin/job-placement", "PUT /api/admin/job-placement/{kind}",
@@ -99,7 +99,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/catalogue": s.adminCatalogue, "PUT /api/admin/catalogue": s.adminCatalogue, "POST /api/admin/catalogue/refresh": s.adminCatalogue,
 		"POST /api/admin/catalogue/location": s.adminCatalogueLocation, "POST /api/admin/catalogue/check": s.adminCatalogueCheck, "POST /api/admin/catalogue/remove-local": s.adminCatalogueRemoveLocal, "POST /api/admin/catalogue/retry": s.adminCatalogueRetry, "POST /api/admin/network-check": s.adminNetworkCheck,
 		"GET /api/admin/parts-policy": s.adminPartsPolicy, "POST /api/admin/parts-policy": s.adminPartsPolicy, "PUT /api/admin/parts-policy": s.adminPartsPolicy,
-		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage,
+		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage, "PUT /api/admin/storage/remote-only": s.adminRemoteOnly,
 		"GET /api/admin/storage/derived": s.adminDerived, "POST /api/admin/storage/derived": s.adminDerived,
 		"GET /api/admin/jobs": s.adminJobs, "GET /api/admin/jobs/counts": s.adminJobCounts, "POST /api/admin/jobs/{id}/retry": s.adminRetryJob, "POST /api/admin/jobs/{id}/cancel": s.adminCancelJob,
 		"GET /api/admin/job-placement": s.adminJobPlacement, "PUT /api/admin/job-placement/{kind}": s.adminJobPlacement,

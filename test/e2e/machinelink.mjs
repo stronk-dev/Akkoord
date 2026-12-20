@@ -219,6 +219,14 @@ try {
     return r.status===206&&b.length===32&&r.headers.get('Content-Range')==='bytes 10-41/${bytes.length}'&&JSON.stringify([...b])===${JSON.stringify(JSON.stringify([...bytes.subarray(10, 42)]))}`);
   await p.ev(`document.getElementById('admStorage').scrollIntoView({block:'start',behavior:'instant'})`);
   check(await p.until(`return !!document.querySelector('#admStorage form [name=policy] option[value="local+s3"]:not([disabled])')`, 10000), 'the storage choice offers a copy on kelder');
+  // Alleen op kelder: switched in the storage box itself, not in a file on the host.
+  check(await p.ev(`return !!document.querySelector('#admStorage form [name=policy] option[value="s3"][disabled]')&&!!document.querySelector('#admStorage [data-remote-only-switch]')`), 'Alleen op kelder waits for its switch, which sits beside it');
+  await p.click('#admStorage [data-remote-only-switch]');
+  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('back-up van de opslagmap')`), 'the switch says what only on kelder means for backups');
+  await p.click('.dlg[open] .pri');
+  check(await p.until(`return !!document.querySelector('#admStorage form [name=policy] option[value="s3"]:not([disabled])')`, 10000), 'Alleen op kelder can be chosen after the switch');
+  await p.click('#admStorage [data-remote-only-switch]');
+  check(await p.until(`return !!document.querySelector('#admStorage form [name=policy] option[value="s3"][disabled]')`, 10000), 'and is switched off again while nothing uses it');
   await p.ev(`const sel=document.querySelector('#admStorage form [name=policy]');sel.value='local+s3';sel.dispatchEvent(new Event('change'));document.querySelector('#admStorage form button').click()`);
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('foto’s en video’s')`), 'the confirmation names photos and videos');
   await p.click('.dlg[open] .pri');

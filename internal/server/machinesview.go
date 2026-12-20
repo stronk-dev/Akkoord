@@ -279,7 +279,7 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 				v.Health.Folders = append(v.Health.Folders, ovFolder{Class: c, DiskFree: int64(p.Free), Total: int64(p.Total), OK: p.OK, Reason: p.Reason})
 			}
 		}
-		v.Rows = machineRows(m, o, ds, place, running, storage, where)
+		v.Rows = machineRows(m, o, ds, place, running, storage, s.originalsOnMachine(ctx), where)
 		if v.Status == "unreachable" || v.Status == "expired" || paused[m.ID] {
 			v.Consequences = consequences(m.ID, ds, place, duties, working)
 		}
@@ -457,6 +457,17 @@ func (s *server) appRows(ctx context.Context, ds []string, place map[string]stor
 		{Subject: "class:recordings", Group: "keep", Held: true, Can: true, Fixed: true, Why: "originals", Status: "original"},
 		{Subject: "class:media", Group: "keep", Held: true, Can: true, Fixed: true, Why: "media", Status: "original"},
 	}
+	// With a machine holding recordings, where the originals live is chosen
+	// in one place, Opslag van opnames under Verplaatsen; these rows only
+	// say what that choice is (the server-wide one; bands may differ there).
+	if s.vault != nil && s.vault.storage != nil && s.classHolder("recordings") != "" {
+		for i := 1; i <= 2; i++ {
+			rows[i].Why = "storage_choice"
+			if s.originalsOnMachine(ctx) {
+				rows[i].Held, rows[i].Can, rows[i].Why, rows[i].Status = false, false, "on_machine", "elsewhere"
+			}
+		}
+	}
 	// Database backups never stay on this server's own disk (a machine with
 	// Back-ups keeps them, else the operator's own backup does).
 	backups := ovRow{Subject: "class:backups", Group: "keep", Fixed: true, Why: "backups_elsewhere"}
@@ -503,7 +514,7 @@ func (s *server) appRows(ctx context.Context, ds []string, place map[string]stor
 // machineRows: a linked machine's checklist. Keeping data needs a folder
 // for that class; a kind needs its self-check. Kinds that stay on Deze
 // server are listed there, not here, unless this machine still holds one.
-func machineRows(m store.Machine, o machine.Offers, ds []string, place map[string]store.JobPlacement, running map[string]map[string]int64, storage bool, where store.CatalogueLocation) []ovRow {
+func machineRows(m store.Machine, o machine.Offers, ds []string, place map[string]store.JobPlacement, running map[string]map[string]int64, storage, originals bool, where store.CatalogueLocation) []ovRow {
 	rows := []ovRow{}
 	for _, class := range []string{"recordings", "catalogue", "backups"} {
 		sub := "class:" + class
@@ -516,6 +527,9 @@ func machineRows(m store.Machine, o machine.Offers, ds []string, place map[strin
 		}
 		if row.Held {
 			row.Status = "copy"
+			if class == "recordings" && originals {
+				row.Status = "original"
+			}
 			if class == "catalogue" {
 				switch {
 				case where.Pending == "worker":
@@ -586,4 +600,10 @@ func consequences(id string, ds []string, place map[string]store.JobPlacement, d
 		}
 	}
 	return out
+}
+
+// originalsOnMachine: the server-wide choice keeps originals only on the
+// machine holding recordings ("Alleen op <machine>" in Opslag van opnames).
+func (s *server) originalsOnMachine(ctx context.Context) bool {
+	return s.vault != nil && s.vault.storage != nil && !s.st.MirrorOnly() && s.classHolder("recordings") != "" && s.st.ServerPolicy(ctx) == "s3"
 }

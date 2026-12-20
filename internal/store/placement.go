@@ -115,7 +115,7 @@ func (s *Store) PlacementReport(ctx context.Context, target string) (PlacementRe
 	return report, rows.Err()
 }
 func (s *Store) SetPlacement(ctx context.Context, a Actor, ws int64, policy string) error {
-	if s.MirrorOnly && policy == "s3" || ws < 0 || policy != "local" && policy != "s3" && policy != "local+s3" && policy != "s3+local" && !(ws > 0 && policy == "") {
+	if s.mirrorOnly.Load() && policy == "s3" || ws < 0 || policy != "local" && policy != "s3" && policy != "local+s3" && policy != "s3+local" && !(ws > 0 && policy == "") {
 		return ErrConflict
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {

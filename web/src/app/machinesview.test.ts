@@ -48,3 +48,12 @@ test('media and backups are Bewaren rows; the catalogue without datasets is off'
   assert.match(whyText('backups_elsewhere', 'class:backups', 'Deze server'), /Vink Back-ups aan op een machine/);
   assert.match(whyText('media', 'class:media', 'Deze server'), /kopie van foto’s en video’s/);
 });
+
+test('with a storage machine, Deze server’s originals follow Opslag van opnames', () => {
+  assert.match(whyText('storage_choice', 'class:recordings', 'Deze server'), /Volgt de keuze bij Opslag van opnames/);
+  assert.match(whyText('storage_choice', 'class:media', 'Deze server'), /gaan mee met de opnames/);
+  assert.match(whyText('on_machine', 'class:recordings', 'Deze server'), /alleen op de machine/i);
+  assert.equal(cellText({mark: 'fixed', why: 'storage_choice'}), 'hier');
+  assert.equal(cellText({mark: 'no', why: 'on_machine'}), 'op de machine');
+  assert.equal(rowStatus({subject: 'class:recordings', group: 'keep', held: true, can: true, status: 'original'}, false), 'origineel');
+});

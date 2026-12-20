@@ -55,6 +55,10 @@ export function whyText(why:string|undefined, subject:string, name:string) {
     case 'always': return 'Altijd hier: hier draait Akkoord.';
     case 'originals': return 'Altijd hier: de originelen blijven op deze server. Een machine kan een kopie bewaren.';
     case 'media': return 'Altijd hier: de originelen blijven op deze server. Een machine met Kopie van opnames bewaart ook een kopie van foto’s en video’s zonder locatie.';
+    case 'storage_choice': return subject==='class:media'
+      ? 'Volgt de keuze bij Opslag van opnames, onder Verplaatsen: foto’s en video’s zonder locatie gaan mee met de opnames.'
+      : 'Volgt de keuze bij Opslag van opnames, onder Verplaatsen: hier blijven, of alleen op de machine.';
+    case 'on_machine': return 'Staat alleen op de machine (Opslag van opnames, onder Verplaatsen). Hier blijft een cache voor afspelen.';
     case 'backups_elsewhere': return 'Niet hier: een back-up op dezelfde schijf helpt niet. Vink Back-ups aan op een machine, of maak ze buiten Akkoord (Server → Back-up).';
     case 'move_below': return 'Verhuizen gaat onder Verplaatsen.';
     case 'upload': return 'Altijd hier: leest een nieuwe upload, die altijd eerst hier binnenkomt.';
@@ -92,10 +96,10 @@ export function cellText(c:OvCell) {
     case 'does': return c.running ? `${c.running} bezig` : 'doet het';
     case 'reserve': return 'reserve na '+delay(c.delay_s||0);
     case 'can': return 'kan';
-    case 'fixed': return 'altijd hier';
+    case 'fixed': return c.why==='storage_choice' ? 'hier' : 'altijd hier';
     case 'off': return 'Uit';
   }
-  return c.why==='no_model' ? 'geen model' : c.why==='no_folder' ? 'geen map' : '';
+  return c.why==='no_model' ? 'geen model' : c.why==='no_folder' ? 'geen map' : c.why==='on_machine' ? 'op de machine' : '';
 }
 
 const time = (t:number, now:number) => {
