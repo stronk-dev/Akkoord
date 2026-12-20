@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Answer } from './quorum.ts';
+import { resolveLineup, lineupCoverage, expectedIds, cleanSlots, sameLineup, autoLineup, lineupLine, meets, type LMember, type Slot } from './lineuppure.ts';
+
+// De Wolven (fictional): Noor zang, Bram bas, Jules drums, Sanne gitaar; Vera an invaller on bass.
+const band: LMember[] = [
+  { id: 1, name: 'Noor', roles: ['zang', 'toetsen'] },
+  { id: 2, name: 'Bram', roles: ['bas'] },
+  { id: 3, name: 'Jules', roles: ['drums'] },
+  { id: 4, name: 'Sanne', roles: ['gitaar'] },
+  { id: 5, name: 'Vera', roles: ['basgitaar'], tier: 'invaller' },
+];
+const lineup: Slot[] = [{ role: 'zang', member: 1 }, { role: 'bas', member: 2 }, { role: 'drums', member: 3 }, { role: 'gitaar', member: 4 }];
+const ans = (m: Record<number, Answer>) => (id: number) => m[id];
+const states = (r: ReturnType<typeof resolveLineup>) => r.slots.map(s => s.state);
+
+test('every part played is Compleet', () => {
+  const r = resolveLineup(lineup, band, ans({ 1: 'kan', 2: 'kan', 3: 'kan', 4: 'kan' }));
+  assert.deepEqual(states(r), ['speelt', 'speelt', 'speelt', 'speelt']);
+  assert.equal(r.complete, true);
+});
+
+test('kan niet makes that part open; no answer waits; misschien is half', () => {
+  const r = resolveLineup(lineup, band, ans({ 1: 'misschien', 2: 'niet', 4: 'kan' }));
+  assert.deepEqual(states(r), ['misschien', 'open', 'wacht', 'speelt']);
+  assert.equal(r.complete, false);
+  assert.deepEqual(r.missing, ['zang', 'bas', 'drums']);
+  assert.deepEqual(r.maybeCovers, ['zang']);
+});
+
+test('an invaller of the band who can takes over a part they play', () => {
+  const r = resolveLineup(lineup, band, ans({ 1: 'kan', 2: 'niet', 3: 'kan', 4: 'kan', 5: 'kan' }));
+  assert.equal(r.slots[1].state, 'over');
+  assert.equal(r.slots[1].by, 5);
+  assert.equal(r.complete, true);
+});
+
+test('a substitute found through Invaller zoeken fills one part of their instrument', () => {
+  const r = resolveLineup(lineup, band, ans({ 1: 'kan', 2: 'niet', 3: 'kan', 4: 'kan' }), ['basgitaar']);
+  assert.equal(r.slots[1].state, 'invaller');
+  assert.equal(r.slots[1].sub, 'basgitaar');
+  assert.equal(r.complete, true);
+  const two = resolveLineup([{ role: 'gitaar' }, { role: 'gitaar' }], band, ans({}), ['gitaar']);
+  assert.deepEqual(states(two), ['invaller', 'open']);
+});
+
+test('a date that leaves a part out can be Compleet without it (an acoustic set without drums)', () => {
+  const acoustic = lineup.filter(s => s.role !== 'drums');
+  assert.equal(resolveLineup(acoustic, band, ans({ 1: 'kan', 2: 'kan', 4: 'kan', 3: 'niet' })).complete, true);
+});
+
+test('a guitarist does not cover the bass; a player who left leaves the part open', () => {
+  assert.equal(resolveLineup(lineup, band, ans({ 1: 'kan', 2: 'niet', 3: 'kan', 4: 'kan' })).slots[1].state, 'open');
+  const gone = resolveLineup([{ role: 'bas', member: 9 }], band, ans({}));
+  assert.equal(gone.slots[0].state, 'open');
+  assert.equal(resolveLineup([], band, ans({ 1: 'kan' })).complete, false, 'an empty line-up is never complete');
+});
+
+test('the date waits for every lid and the invallers its line-up names', () => {
+  assert.deepEqual([...expectedIds(band, lineup)], [1, 2, 3, 4]);
+  assert.deepEqual([...expectedIds(band, [...lineup, { role: 'bas', member: 5 }])], [1, 2, 3, 4, 5]);
+  const c = lineupCoverage(band, ans({ 1: 'kan' }), lineup);
+  assert.equal(c.total, 4, 'Vera, not asked and silent, is not counted');
+  assert.equal(c.open, 3);
+  const v = lineupCoverage(band, ans({ 1: 'kan', 5: 'kan' }), lineup);
+  assert.equal(v.total, 5, 'her answer still counts');
+});
+
+test('a part without a role says who plays it', () => {
+  const c = lineupCoverage(band, ans({}), [{ role: '', member: 1 }]);
+  assert.deepEqual(c.missing, ['Noor']);
+});
+
+test('editing helpers', () => {
+  assert.deepEqual(cleanSlots([{ role: ' bas ', member: 2 }, { role: '' }, { role: 'drums', member: 0 }]), [{ role: 'bas', member: 2 }, { role: 'drums' }]);
+  assert.equal(sameLineup([{ role: 'Bas', member: 2 }], [{ role: 'bas', member: 2 }]), true);
+  assert.equal(sameLineup([{ role: 'bas', member: 2 }], [{ role: 'bas' }]), false);
+  assert.deepEqual(autoLineup(band), [{ role: 'toetsen', member: 1 }, { role: 'bas', member: 2 }, { role: 'drums', member: 3 }, { role: 'gitaar', member: 4 }]);
+  assert.equal(lineupLine([{ role: 'zang', member: 1 }, { role: 'drums' }], band), 'zang Noor · drums open');
+  assert.equal(meets('bas', 'basgitaar'), true);
+  assert.equal(meets('gitaar', 'basgitaar'), false);
+});

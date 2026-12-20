@@ -103,6 +103,12 @@ export const JOURNEYS = c => {
     // K47: preparing a rehearsal at the desk: its programme (until now under Opnames) on the same page.
     J('leider-date-prep', 'leider', 'weekly', 'desk', 'Prepare the coming rehearsal: the programme and what we need (K47)', { home: 'the afspraak page → Vóór → Programma', moment: 'desk',
       steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak [data-b=agenda] #rAdd' }),
+    // K47 step 2: one answer to "who plays?": every part of the date and who plays it, on the date's page.
+    J('lid-wie-speelt', 'lid', 'weekly', 'phone', 'Who plays on the next date: every part and who plays it (K47)', { home: 'the afspraak page → Kom je? → the parts', moment: 'glance',
+      steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak [data-b=kom] .plslots .plslot' }),
+    // K47 step 2: one date in another line-up (an acoustic set, an invaller on bass), without touching the standing one.
+    J('leider-date-lineup', 'leider', 'monthly', 'desk', 'Change who plays one date: leave a part out or put someone else on it (K47)', { home: 'the afspraak page → Bezetting aanpassen', moment: 'desk',
+      steps: [tap('#tStraks a.tmain'), tap('#vAfspraak [data-b=kom] [data-a=lineup]')], goal: 'dialog.lued .luedl .luedm' }),
     J('lid-practise', 'lid', 'weekly', 'phone', 'What should I practise?', { home: 'Oefenen (werklijst)',
       steps: [nav('oefenen')], goal: see('werklijst', { in: '.view.active' }) }),
     J('lid-chart', 'lid', 'daily', 'phone', 'Open the chart of a song', { home: 'Liedjes → song',

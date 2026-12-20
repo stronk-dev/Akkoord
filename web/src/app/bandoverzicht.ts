@@ -16,6 +16,8 @@ export interface Readiness {
   songs?: { total: number; klaar: number; oefenen: number; uitzoeken: number; open: { id: number; title: string; status: string }[] };
   avail: { kan: number; misschien: number; niet: number; open: number };
   crew_open: string[];
+  /** The date's line-up (K47 step 2): every part played, and the parts still missing. */
+  lineup?: { complete: boolean; parts: number; missing: string[] };
 }
 export interface BandOverzicht {
   ready?: Readiness;
@@ -56,9 +58,16 @@ export function summaryLine(r: Readiness | undefined, now = new Date()): string 
   return `${head}${KIND[r.event.kind] ?? r.event.kind}${r.event.start ? ' om ' + r.event.start : ''}.${open || ' Iedereen heeft geantwoord.'}`;
 }
 
-/** One line for the start page's Straks tile: "Klaar: 12 van 14 liedjes · 4 kunnen · 1 open". */
+/** The line-up in words: "compleet" or "mist bas, drums" (nothing without parts). */
+export function lineupWords(r: Readiness): string {
+  const l = r.lineup;
+  if (!l?.parts) return '';
+  return l.complete ? 'bezetting compleet' : `mist ${l.missing.join(', ')}`;
+}
+
+/** One line for the start page's Straks tile: "Klaar: 12 van 14 liedjes · 4 kunnen · 1 open · mist bas". */
 export function readyShort(r: Readiness): string {
-  return [r.songs?.total ? `Klaar: ${r.songs.klaar} van ${r.songs.total} liedjes` : '', answers(r.avail), r.crew_open.length ? `${r.crew_open.length} ${r.crew_open.length === 1 ? 'taak' : 'taken'} open` : ''].filter(Boolean).join(' · ');
+  return [r.songs?.total ? `Klaar: ${r.songs.klaar} van ${r.songs.total} liedjes` : '', answers(r.avail), lineupWords(r), r.crew_open.length ? `${r.crew_open.length} ${r.crew_open.length === 1 ? 'taak' : 'taken'} open` : ''].filter(Boolean).join(' · ');
 }
 
 /** The set as one bar: Klaar, Oefenen, Uitzoeken, in that order (counts in words beside it, never colour alone). */
@@ -82,6 +91,7 @@ export function readyTile(r: Readiness | undefined, now = new Date()): Tile {
   }
   const ans = answers(r.avail);
   if (ans) rows.push(`<p class="brline"><b>Beschikbaar:</b> ${esc(ans)}</p>`);
+  if (r.lineup?.parts) rows.push(`<p class="brline brlineup"><b>Bezetting:</b> ${r.lineup.complete ? 'compleet, elke partij wordt gespeeld' : `mist ${esc(r.lineup.missing.join(', '))}`}</p>`);
   if (r.crew_open.length) rows.push(`<p class="brline"><b>Taken open:</b> ${esc(r.crew_open.map(c => CREW[c] ?? c).join(', '))}</p>`);
   return {
     id: 'bReady', title: `Klaar voor ${readyDay(e.day, now)}?`, wide: true, accent: true,

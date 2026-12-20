@@ -241,8 +241,14 @@ func RoleMeets(role, inst string) bool {
 // complete: every part is played. Mirrors lineuppure.ts resolveLineup.
 func ResolveLineup(slots []LineupSlot, players []SlotPlayer, answer func(int64) string, subs []string) (out []SlotState, complete bool) {
 	out = make([]SlotState, len(slots))
-	used := map[int64]bool{}
+	used, known := map[int64]bool{}, map[int64]bool{}
+	for _, p := range players {
+		known[p.ID] = true
+	}
 	for i, sl := range slots {
+		if !known[sl.Member] {
+			sl.Member = 0 // a player who left the band leaves their part open
+		}
 		out[i] = SlotState{LineupSlot: sl, State: SlotOpen}
 		if sl.Member != 0 && answer(sl.Member) == "kan" {
 			out[i].State, out[i].By, used[sl.Member] = SlotPlays, sl.Member, true
