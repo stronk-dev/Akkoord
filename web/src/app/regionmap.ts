@@ -1,6 +1,6 @@
 // Alternate presentations of an already authorised result set. No geocoder,
 // map tile requests, device location, member IDs or extra backend queries.
-import { esc, load, store } from './core.ts';
+import { esc, settings, setSetting, type Settings, type ViewMemo } from './core.ts';
 import { provinces, lakes } from './netherlands.ts';
 import { pins, point, type Area } from './regionpoints.ts';
 
@@ -34,19 +34,20 @@ const styles = `
 }
 `;
 
-/** Options of a view switch: board adds Bord; memo keeps the choice on this
- *  device under that name (the list or map comes back from the rail, a notice or
- *  a reload, J42); start is the view when nothing was chosen yet. */
-export interface ViewOpts { board?: boolean; memo?: string; start?: Mode }
-const memoKey = (k: string) => 'akkoord.view.' + k;
+type MemoKey = { [K in keyof Settings]: Settings[K] extends ViewMemo ? K : never }[keyof Settings];
+/** Options of a view switch: board adds Bord; memo keeps the choice in that
+ *  account setting (it comes back from the rail, a tab, a notice, a reload or
+ *  another device, J42); start is the view when nothing was chosen yet. */
+export interface ViewOpts { board?: boolean; memo?: MemoKey; start?: Mode }
 
 export function viewSwitch(box:HTMLElement, entries:Located[], render:(mode:Mode, region:string)=>void, opts:ViewOpts|boolean = false) {
   if (!document.getElementById('regionMapCSS')) document.head.append(Object.assign(document.createElement('style'),{id:'regionMapCSS',textContent:styles}));
   const o: ViewOpts = typeof opts === 'boolean' ? { board: opts } : opts;
   const board = !!o.board;
   const query = new URLSearchParams(location.search);
-  // The address wins (a shared link, browser back); else this device's last choice.
-  const kept = o.memo && !query.has('weergave') ? load<{ mode?: string; gebied?: string }>(memoKey(o.memo), {}) : {};
+  // The address wins (a shared link, browser back); else the account's last choice.
+  const memo: ViewMemo = o.memo && !query.has('weergave') ? (settings[o.memo] as ViewMemo) ?? {} : {};
+  const kept = { mode: typeof memo.mode === 'string' ? memo.mode : '', gebied: typeof memo.gebied === 'string' ? memo.gebied : '' };
   if (kept.mode) query.set('weergave', kept.mode);
   if (kept.mode === 'kaart' && kept.gebied && !query.has('gebied')) query.set('gebied', kept.gebied);
   const modes:Mode[]=board ? ['lijst','bord','kaart'] : ['lijst','kaart'];
@@ -86,7 +87,7 @@ export function viewSwitch(box:HTMLElement, entries:Located[], render:(mode:Mode
     if(mode==='lijst') url.searchParams.delete('weergave'); else url.searchParams.set('weergave',mode);
     if(mode==='kaart' && selected) url.searchParams.set('gebied',selected); else url.searchParams.delete('gebied');
     history.replaceState(history.state,'',url);
-    if (o.memo) store(memoKey(o.memo), { mode, gebied: mode==='kaart' ? selected : '' });
+    if (o.memo) setSetting(o.memo, { mode, gebied: mode==='kaart' ? selected : '' });
   }
   function drawMap() {
     grid.innerHTML=`<div class="rmwindow"><div class="rmland"><svg aria-hidden="true" viewBox="0 0 480 560">

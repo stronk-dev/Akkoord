@@ -15,7 +15,7 @@ import { viewSwitch, type Mode } from './regionmap.ts';
 // may do what and trims every answer (internal/server/prikbord.go); this file
 // only draws and sends.
 
-import { $, esc, api, app, toast, menu, tier, here, type CtxItem, full, load, store } from './core.ts';
+import { $, esc, api, app, toast, menu, tier, here, type CtxItem, full, settings, setSetting } from './core.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionOptions, regionName, type Region } from './regions.ts';
 import { openReport, blockPerson } from './report.ts';
@@ -223,20 +223,19 @@ const errMsg = (r: { status: number; j: any }, fallback: string) => r.j?.message
 
 // ---------- the board ----------
 
-/** The view the board opens in until a member picks another on this device
- *  (the Scene study decides the default, J42). */
-export const PRIKBORD_VIEW: Mode = 'lijst';
+/** The view the board opens in until a member picks one (band leader, 20 Dec 2026):
+ *  the board on a wide screen, the list on a phone. */
+export const PRIKBORD_VIEW = (): Mode => matchMedia('(min-width:701px)').matches ? 'bord' : 'lijst';
 const BLANK = { kind: '', commitment: '', instrument: '', region: '', genre: '' };
-const LS_FILTER = 'akkoord.prikbord.filter'; // this device's last filters (J42)
-/** The filters: this device's last choice, so they come back from the rail, a notice or a reload. */
-const filter = keptFilter();
+/** The filters: the account's last choice (J42), read again whenever the board is opened. */
+const filter = { ...BLANK };
 function keptFilter(): typeof BLANK {
-  const k = load<Record<string, unknown>>(LS_FILTER, {}), f = { ...BLANK };
+  const k: Record<string, unknown> = settings.prikFilter ?? {}, f = { ...BLANK };
   for (const key of Object.keys(f) as (keyof typeof BLANK)[]) if (typeof k[key] === 'string') f[key] = (k[key] as string).slice(0, 60);
   if (f.kind && !Object.hasOwn(KIND, f.kind)) f.kind = '';
   return f;
 }
-const keepFilter = () => store(LS_FILTER, filter);
+const keepFilter = () => setSetting('prikFilter', { ...filter });
 let lastBoard: Board | null = null;
 let filtersOpen = false; // the three filter rows fold into one summary line (U65)
 
@@ -253,8 +252,10 @@ export async function showPrikbord(main: HTMLElement, r: PrikRoute) {
   if (r.view === 'mine') return showMine(main);
   if (r.view === 'searches') return showSearches(main);
   if (r.view === 'new') return showForm(main, 0);
+  Object.assign(filter, keptFilter());
+  // A link's ?soort= sets the kind for this visit and keeps the other filters.
   const kind = new URLSearchParams(location.search).get('soort');
-  if (kind && Object.hasOwn(KIND,kind)) Object.assign(filter,{ kind, commitment:'', instrument:'', region:'', genre:'' });
+  if (kind && Object.hasOwn(KIND, kind)) { filter.kind = kind; if (kind !== 'gezocht' && kind !== 'beschikbaar') filter.commitment = '' }
   return showBoard(main);
 }
 
@@ -314,7 +315,7 @@ async function showBoard(main: HTMLElement) {
     const list = $('pkList');
     list.classList.toggle('pinboard', mode === 'bord');
     list.innerHTML = b.posts.filter(p => !region || p.region === region).map(p => `<li>${card(p)}</li>`).join('');
-  }, { board: true, memo: 'prikbord', start: PRIKBORD_VIEW });
+  }, { board: true, memo: 'prikView', start: PRIKBORD_VIEW() });
   const form = $<HTMLFormElement>('pkFilters');
   $('pkSumBtn').onclick = () => {
     filtersOpen = !filtersOpen;

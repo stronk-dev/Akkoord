@@ -226,32 +226,50 @@ try {
   check(await K.until(`return document.getElementById('pkOwner')?.textContent.includes('gevonden')`), 'Sluiten: Gevonden');
   await K.go('/scene/prikbord/mijn');
   check(await K.until(`return document.querySelector('#pkMineList [data-post="${kid}"]')?.textContent.includes('Gevonden')`), 'Van mij: the closed post shows as Gevonden');
-  // ---- the board's view and filters stay on this device (J42) ----
-  // Bord and Soort = Ruimte come back after a reload, from the Scene tabs (the rail's way in), and
-  // after a notice's deep link to one post (that post opens; its back leads to the kept board).
-  // The scene agenda's kind and view, and the musicians' view, are kept the same way.
+  // ---- the board's view and filters follow the account (J42) ----
+  // The board opens as Bord on a wide screen and as Lijst on a phone until a view is picked. Bord and
+  // Soort = Ruimte then come back after a reload, from the Scene tabs (the rail's way in), after a
+  // notice's deep link to one post (that post opens; its back leads to the kept board) and on another
+  // device (the local settings cache wiped: they come from the account). ?weergave= in a link wins,
+  // ?soort= keeps the other filters. The scene agenda's kind and view, and Muzikanten's view, the same.
+  const SCENE_KEYS = ['prikView', 'prikFilter', 'agendaView', 'agendaFilter', 'musiciansView', 'bandsView', 'bandsFilter'];
+  const serverSettings = p => p.ev(`return (await (await fetch('/api/me/settings')).json()).settings||{}`);
+  const newDevice = async p => p.ev(`for (const k of Object.keys(localStorage)) if (k.startsWith('akkoord.settings')) localStorage.removeItem(k)`);
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await A.size(w, h);
-    await A.ev(`for (const k of Object.keys(localStorage)) if (/^akkoord\.(view\.|prikbord\.filter|scene\.)/.test(k)) localStorage.removeItem(k)`);
+    const d = await A.ev(`return await (await fetch('/api/me/settings')).json()`);
+    for (const k of SCENE_KEYS) delete d.settings?.[k];
+    await call(A, 'PUT', '/api/me/settings', { rev: d.rev, settings: d.settings || {} });
+    await newDevice(A);
     await A.go('/scene/prikbord');
-    check(await A.until(`return !!document.querySelector('#pkList a.pkcard')&&!document.getElementById('pkList').classList.contains('pinboard')&&document.querySelector('#pkViews [data-mode=lijst]').getAttribute('aria-pressed')==='true'`), `${w}: the board opens as Lijst until a view is picked`);
+    const start = w === 390 ? 'lijst' : 'bord';
+    check(await A.until(`return !!document.querySelector('#pkList a.pkcard')&&document.getElementById('pkList').classList.contains('pinboard')===${start === 'bord'}&&document.querySelector('#pkViews [data-mode=${start}]').getAttribute('aria-pressed')==='true'`), `${w}: the board opens as ${start} until a view is picked`);
     await A.click('#pkSumBtn');
     await A.click('#pkFilters [data-f=kind][data-v=ruimte]');
     await A.until(`return document.querySelector('#pkFilters [data-f=kind][data-v=ruimte]')?.getAttribute('aria-pressed')==='true'&&!!document.querySelector('#pkViews [data-mode=bord]')`);
+    await A.ev(`const s=document.querySelector('#pkFilters [name=region]');s.value='utrecht';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    await A.until(`return document.getElementById('pkSumBtn')?.textContent.includes('Utrecht')`);
+    if (w === 1440) { await A.click('#pkViews [data-mode=lijst]'); await A.until(`return !document.getElementById('pkList').classList.contains('pinboard')`) }
     await A.click('#pkViews [data-mode=bord]');
-    const kept = `const l=document.getElementById('pkList');return !!l&&l.classList.contains('pinboard')&&document.querySelector('#pkViews [data-mode=bord]').getAttribute('aria-pressed')==='true'&&document.getElementById('pkSumBtn').textContent.includes('Ruimte')&&[...l.querySelectorAll('.pkcard')].length>0&&[...l.querySelectorAll('.pkkind')].every(k=>/ruimte/i.test(k.textContent))`;
-    check(await A.until(kept), `${w}: Bord with Soort Ruimte`, await A.ev(`return document.getElementById('pkSumBtn')?.textContent`));
+    const kept = `const l=document.getElementById('pkList');return !!l&&l.classList.contains('pinboard')&&document.querySelector('#pkViews [data-mode=bord]').getAttribute('aria-pressed')==='true'&&/Ruimte.*Utrecht/.test(document.getElementById('pkSumBtn').textContent)&&[...l.querySelectorAll('.pkcard')].length>0&&[...l.querySelectorAll('.pkkind')].every(k=>/ruimte/i.test(k.textContent))`;
+    check(await A.until(kept), `${w}: Bord with Soort Ruimte in Utrecht`, await A.ev(`return document.getElementById('pkSumBtn')?.textContent`));
     await A.send('Page.reload'); await sleep(400); await A.until(`return document.body.dataset.ready==='1'`, 8000);
-    check(await A.until(kept), `${w}: after a reload the board is still Bord with Ruimte`, await A.ev(`return [location.search, document.getElementById('pkSumBtn')?.textContent]`));
+    check(await A.until(kept), `${w}: after a reload: Bord with Ruimte in Utrecht`, await A.ev(`return [location.search, document.getElementById('pkSumBtn')?.textContent]`));
     await A.go('/liedjes');
     await A.go('/scene');
     await A.until(`return !!document.querySelector('#scTabs a[data-tab=prikbord]')`);
     await A.click('#scTabs a[data-tab=prikbord]');
-    check(await A.until(kept), `${w}: left and back through the Scene tabs: Bord with Ruimte`);
+    check(await A.until(kept), `${w}: left and back through the Scene tab /scene/prikbord: Bord with Ruimte`);
     await A.go(`/scene/prikbord/${rid}`);
     check(await A.until(`return !!document.querySelector('.pkpost')&&!document.getElementById('pkList')`), `${w}: a notice's link still opens the one post`);
     await A.click('#scMain .tkback');
     check(await A.until(kept), `${w}: back from the post shows the kept board`);
+    check(await A.until(`const s=await (await fetch('/api/me/settings')).json();return s.settings?.prikView?.mode==='bord'&&s.settings?.prikFilter?.kind==='ruimte'`), `${w}: the choice is saved with the account`, await serverSettings(A));
+    await newDevice(A);
+    await A.go('/scene/prikbord');
+    check(await A.until(kept), `${w}: another device (no local settings) opens Bord with Ruimte in Utrecht`);
+    await A.go('/scene/prikbord?weergave=lijst&soort=gezocht');
+    check(await A.until(`return !document.getElementById('pkList').classList.contains('pinboard')&&/Gezocht.*Utrecht/.test(document.getElementById('pkSumBtn').textContent)`), `${w}: ?weergave= wins and ?soort= keeps the region`, await A.ev(`return document.getElementById('pkSumBtn')?.textContent`));
     // Scene agenda: kind Jams and the map; Muzikanten: the map.
     await A.go('/scene');
     await A.until(`return !!document.querySelector('#scAgenda [data-sk=jam]')`);
@@ -259,7 +277,11 @@ try {
     await A.until(`return !!document.querySelector('#scViews [data-mode=kaart]')`);
     await A.click('#scViews [data-mode=kaart]');
     await A.go('/liedjes'); await A.go('/scene');
-    check(await A.until(`return document.querySelector('#scAgenda [data-sk=jam]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('#scViews [data-mode=kaart]')?.getAttribute('aria-pressed')==='true'`), `${w}: the scene agenda keeps Jams and Kaart`);
+    const agenda = `return document.querySelector('#scAgenda [data-sk=jam]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('#scViews [data-mode=kaart]')?.getAttribute('aria-pressed')==='true'`;
+    check(await A.until(agenda), `${w}: the scene agenda keeps Jams and Kaart`);
+    await A.until(`const s=await (await fetch('/api/me/settings')).json();return s.settings?.agendaView?.mode==='kaart'`);
+    await newDevice(A); await A.go('/scene');
+    check(await A.until(agenda), `${w}: the scene agenda's Jams and Kaart on another device`);
     await A.click('#scAgenda [data-sk=""]');
     await A.click('#scViews [data-mode=lijst]');
     await A.go('/scene/muzikanten');
@@ -270,7 +292,7 @@ try {
       check(await A.until(`return document.querySelector('#mkViews [data-mode=kaart]')?.getAttribute('aria-pressed')==='true'`), `${w}: Muzikanten keeps Kaart`);
       await A.click('#mkViews [data-mode=lijst]');
     }
-    if (SHOTS && w === 390) { await A.go('/scene/prikbord'); await A.until(kept); await A.shot(`${SHOTS}/prikbord-kept-390.png`) }
+    if (SHOTS) { await A.go('/scene/prikbord'); await A.until(kept); await A.shot(`${SHOTS}/prikbord-kept-${w}.png`) }
   }
   await A.size(1440, 900);
 
