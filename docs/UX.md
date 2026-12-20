@@ -6793,7 +6793,7 @@ them read.
 - The band has a **standing line-up**: per part (zang, bas, …) who normally
   plays it, or nobody yet. Until a lid saves one it is automatic: every lid on
   their first usual role (the profile's *Vaste rollen*). The former *Vereist*
-  roles became the standing line-up (migration `0135_event_lineup`: one part
+  roles became the standing line-up (migration `0136_event_lineup`: one part
   per required role, played by the lid whose usual role it is).
 - Every rehearsal and gig **follows it**, until someone who may manage the
   event gives that date **its own copy** (*Bezetting aanpassen* on the role
@@ -6847,7 +6847,7 @@ date Sanne, who also plays bass, sees Bram's part open and simply takes it.
     dates stay as they are), her leerlijst is that evening's set, and her access
     runs through the day after the date; then she becomes aanhang. The invite
     carries the date and part (`invites.event_id`, `event_role`; migration
-    0136); the server sets `invaller_until` to the day after the date, never the
+    0137); the server sets `invaller_until` to the day after the date, never the
     browser.
   - *Uitnodigen als invaller* after a pick in *Invaller zoeken* makes the same
     invite for that request's date and instrument.
