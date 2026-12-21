@@ -1125,9 +1125,11 @@ and also browsable on its own.
   half steps, or tap the tempo once to start or stop the click. Only a
   running click moves the note, with a text indicator even when motion
   is reduced. Without a key the ordinary tempo and duration chips remain.
-  The song header owns the half-step buttons. In *Tekst*, a partial selection
-  switches them to *selectie* and transposes the selected lines. With a caret
-  or the full text selected, they transpose the song including key and grips.
+  The header's half-step buttons always change the personal view, even
+  with text selected. For selected lines use *Gereedschap → Transponeren
+  hier → Op de selectie*, check the preview and choose *Overnemen*.
+  In *Aanvullen*, tapping a section heading in the review or on the sheet
+  narrows *Deel* to that section. An active tool takes the tap first.
   Bar lines and section headers drag and nudge as above.
   *Grepen* shows a matrix of chords × (whole song, each
   section); `=` means "as the whole song", a section cell with a red border is an
@@ -1152,8 +1154,9 @@ and also browsable on its own.
   the sheet; nothing is saved until the right button. That saves one revision
   labelled *Teruggezet naar ‹datum · wie›* (text and grips together) and shows an
   undo toast: *Ongedaan maken* saves the state from before as a new revision,
-  or says *Kan niet meer* when someone changed the song meanwhile. Song-head
-  ±½ saves the text and grips as one revision labelled *Getransponeerd +½*; a
+  or says *Kan niet meer* when someone changed the song meanwhile. After a
+  half-step change, *Toepassen voor de band* opens a preview. Confirming
+  saves text and grips as one revision labelled *Getransponeerd +½*. A
   grip pick is a *Grepen* revision; the status chip that rewrites a `Status:`
   line is a *Status* revision.
 - **Stage / Print** from the top bar; stage has local-only ±transpose, auto page-turn
@@ -6298,8 +6301,8 @@ beside the first two lines of the verse.
 - *Locked.* An old version, the set's gig sheet or a key try-out are
   read-only: the menu item is greyed with the reason in plain Dutch, and a
   tap on a note shows its text with that reason.
-- *Somewhere else.* Liedacties → Voorbereiden → *Kanttekening…* asks for the
-  section, then opens the bar on it.
+- *On a whole section.* Tap its heading and choose *Kanttekening* to open
+  the bar on that section.
 
 ### The section panel
 

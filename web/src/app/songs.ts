@@ -51,7 +51,7 @@ import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, refreshFolds, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
+import { initEditor, refreshFolds, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
 import { initTools, type ToolOptions, type ToolsCtl } from './gereedschap.ts';
@@ -195,22 +195,6 @@ function kantLock(): string {
   if (sheetGig()) return 'Je leest het blad uit de set van het optreden, dat staat vast. Open het liedje zelf om een kanttekening te zetten.';
   if (trying) return 'Je probeert een andere toonsoort. Kies eerst Terug of Toepassen.';
   return '';
-}
-/** Start a kanttekening (kantbar.ts, bound with the sheet): on a header or line row, or ask for the section first. */
-let kantStart: (row?: number) => void = () => {};
-/** Liedacties → Voorbereiden → Kanttekening…: which section, then the bar on it. */
-function kantPickSection() {
-  const why = kantLock();
-  if (why) { toast(why, 6000); return }
-  const seen = new Set<string>(), items: CtxItem[] = [{ label: 'Kanttekening bij welke sectie?' }];
-  for (const s of song.sections) {
-    const hr = headRow.get(s);
-    if (!s.name || hr === undefined || seen.has(s.name.toLowerCase())) continue;
-    seen.add(s.name.toLowerCase());
-    items.push({ label: s.name, icon: 'pencil', hint: s.kant ? 'Nu: ' + s.kant : '', run: () => { closeInspector(); kantStart(hr) } });
-  }
-  if (items.length === 1) { toast('Dit liedje heeft nog geen secties. Zet eerst een kop zoals [Refrein] in de tekst.', 6000); return }
-  ctxMenu(innerWidth / 2 - 140, 120, items, 'Kanttekening', { sheet: true });
 }
 let savedAt=0, saveFailed=false, fixStatusTimer=0, fixedKey='';
 function paintQuickSave() {
@@ -936,6 +920,7 @@ function drawHead() {
   st.hidden = !info;
   if (info && st.dataset.v !== info.status) {
     st.dataset.v = info.status;
+    st.setAttribute('aria-label', tr('songs.statusBand', { status: statusName(info.status) }));
     st.innerHTML = `<span class="k">${tr('songs.status')}</span>${icon(STATUS_IC[info.status], '')}<span>${statusName(info.status)}</span>${icon('down')}`;
     st.querySelector('.ic')!.classList.add('st');
   }
@@ -1204,8 +1189,7 @@ async function fillStart(scope: FillScope = {}, sources?: FillSources, tool?: To
   if (!await flush() || dirty || conflict) return;
   if (trying || !cur) return;
   const t = src(), before = t.value;
-  const a = before.slice(0, t.selectionStart).split('\n').length - 1, b = before.slice(0, t.selectionEnd).split('\n').length;
-  const selection: [number, number] | null = t.selectionEnd > t.selectionStart ? [a, b] : null;
+  const selection = selectedRows();
   const trial: NonNullable<typeof trying> = { semis: 0, before, after: before, chords: sheet.chords };
   trying = trial;
   if (!view.edit || view.tab !== 'text') { trial.panes = { edit: view.edit, prev: view.prev, tab: view.tab }; setPanes({ edit: true, tab: 'text' }) }
@@ -1933,7 +1917,6 @@ function drawPanes() {
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === tab ? 0 : -1;
   // A tool works in the text editor: leaving it puts the tool away.
   if (!showEdit || tab !== 'text') tools?.off();
-  transposeScope();
   $('split').setAttribute('aria-valuenow', String(Math.round(view.split * 100)));
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
@@ -2199,27 +2182,6 @@ export async function poll() {
   mascot('nod');
 }
 
-// ---------- transpose ----------
-// One control, with its scope shown before the user commits a change.
-// Selecting the entire document must also move the key and chosen grips.
-function hasSelectedLines() {
-  const t = src();
-  return view.edit && view.tab === 'text' && t.selectionStart !== t.selectionEnd &&
-    (t.selectionStart > 0 || t.selectionEnd < t.value.length);
-}
-function transposeScope() {
-  const selection = hasSelectedLines();
-  if ($('sTranspose').classList.contains('selection') === selection) return;
-  $('sTranspose').classList.toggle('selection', selection);
-  for (const [id, dir] of [['sDn', 'omlaag'], ['sUp', 'omhoog']]) {
-    const b = $(id);
-    const word = dir === 'omlaag' ? 'lager' : 'hoger';
-    b.dataset.tip = selection ? `Transponeer alleen de geselecteerde regels een halve toon ${dir}. Dit wijzigt de tekst.`
-      : `Bekijk het liedje een halve toon ${word}, alleen voor jou. Het liedje van de band verandert niet.`;
-    b.setAttribute('aria-label', selection ? `Selectie een halve toon ${dir}` : `Halve toon ${dir} bekijken (alleen voor jou)`);
-  }
-}
-
 // ---------- info + history (inspector) ----------
 function startImport(existing: boolean, file?: File, pasted?: string, search = false, linksOnly=false) {
   const target = cur, original = src().value, who = app.me;
@@ -2426,7 +2388,6 @@ function pageActions(): CtxItem[] {
       case 'talk': return phone && offered('sTalk');
       case 'sources': return offered('sRecBtn');
       case 'ink': return offered('pInk');
-      case 'fill': return !!id && !viewing && full();
       case 'played': return !!id && full();
       case 'practice': return offered('sPractice');
       case 'train': return offered('sTrain');
@@ -2443,7 +2404,7 @@ function pageActions(): CtxItem[] {
       b.innerHTML = '<div data-played></div>';
       void playedInto(b.firstElementChild as HTMLElement, id);
     },
-    sources: () => bronnenPanel(), fill: () => fillStart(), lyrics: importLyrics, kant: kantPickSection,
+    sources: () => bronnenPanel(), lyrics: importLyrics,
     ink: () => $('pInk').click(), practice: () => $('sPractice').click(), train: () => $('sTrain').click(),
     learn: () => assignHere(id), tune: () => openTuner(song.meta.tuning || '', song.title),
     talk: () => $('sTalk').click(), merge: () => pickMerge(id), versions: versionsPanel,
@@ -3918,12 +3879,10 @@ function bind() {
     }
     else toast('Status opslaan lukte niet.', 5000, 'shake');
   };
-  src().addEventListener('selectionchange', transposeScope);
-  document.addEventListener('selectionchange', transposeScope);
   $('sDn').onmousedown = $('sUp').onmousedown = e => e.preventDefault();
-  // A selection in the editor transposes those lines (the text changes); otherwise ± is my own view (Bekijken).
-  $('sDn').onclick = () => hasSelectedLines() ? transposeSelection(-1) : viewStep(-1);
-  $('sUp').onclick = () => hasSelectedLines() ? transposeSelection(1) : viewStep(1);
+  // The header always changes my view. Selected rows use Transponeren hier and its preview.
+  $('sDn').onclick = () => viewStep(-1);
+  $('sUp').onclick = () => viewStep(1);
   $('sMineX').onclick = () => setMine({ semis: 0, capo: null });
   $('sApply').onclick = () => void tryStart();
   $('tryBack').onclick = tryEnd;
@@ -3956,7 +3915,7 @@ function bind() {
   let sheetItems: (t: HTMLElement, at: { x: number; y: number }) => CtxItem[] = () => [];
   let sheetEdit: (next: string) => void = next => applySource(next);
   // Kanttekeningen (kantbar.ts): "+ Kanttekening" in the margin, the section menu, a line's
-  // menu, Liedacties → Voorbereiden, or a tap on one. They write the band's text even in a
+  // menu or a tap on one. They write the band's text even in a
   // transposed, capo or notation view: a note never touches chords or lyrics.
   const canFix=()=>!kantLock()&&!followedPane&&!conflict&&edHost.editable()&&!document.body.matches('.inking,.tooling');
   const kant = bindKant({ text: () => src().value, edit: next => sheetEdit(next), lock: kantLock, box: $('pages'),
@@ -3975,7 +3934,6 @@ function bind() {
       }});
     },
   });
-  kantStart = row => { if (row === undefined) kantPickSection(); else kant.start(row) };
   const kantRow = (t: HTMLElement): number | undefined => {
     const el = t.closest<HTMLElement>('.ak-b > div');
     if (!el) return undefined;
@@ -4140,6 +4098,10 @@ function bind() {
     const sh = t.closest<HTMLElement>('#pages .ak-sh[data-hr]');
     // An editing tool (body.tooling) takes a header tap as its target: no panel then.
     if (!sh || kant.open || e.defaultPrevented || document.body.classList.contains('inking') || document.body.classList.contains('tooling')) return;
+    if (trying?.fill && !trying.fill.isTool()) {
+      trying.fill.sectionAt(+sh.dataset.hr!);
+      return;
+    }
     headerPanel(sh,{x:e.clientX,y:e.clientY},true);
   });
   on('route', closeSecBar);
