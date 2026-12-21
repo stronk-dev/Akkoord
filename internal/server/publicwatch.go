@@ -191,7 +191,7 @@ footer{color:#bad0c8;font-size:14px;margin-top:22px;border-top:1px solid #344843
 .poster{text-align:center;background:radial-gradient(ellipse at bottom,#22413b,#0c1616);padding:clamp(28px,6vw,84px) 18px;border-radius:16px}
 .poster strong{font:740 clamp(24px,4vw,48px)/1.15 Archivo,system-ui,sans-serif}
 .poster p{color:#bad0c8}
-[data-replay],.social a,select{display:inline-flex;align-items:center;font:inherit;min-height:44px;background:#22413b;color:#fff9ed;border:1px solid #55796e;border-radius:28px;padding:8px 15px;text-decoration:none}
+a[data-replay],.social a,select{display:inline-flex;align-items:center;font:inherit;min-height:44px;background:#22413b;color:#fff9ed;border:1px solid #55796e;border-radius:28px;padding:8px 15px;text-decoration:none}
 .social{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px}
 .social p{flex-basis:100%;margin:0;color:#bad0c8}
 .social [aria-pressed=true]{color:#fff9ed;background:#22413b}
