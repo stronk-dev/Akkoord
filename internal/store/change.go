@@ -42,11 +42,12 @@ type ChangeProposal struct {
 // ChangeSummary is safe to show in the internal topic. Recording details
 // are resolved at read time. No chart, inverse or sheet ever leaves here.
 type ChangeSummary struct {
-	Kind      string `json:"kind"`
-	Before    string `json:"before"`
-	After     string `json:"after"`
-	Recording int64  `json:"recording,omitempty"`
-	Chapter   string `json:"chapter,omitempty"`
+	Kind      string  `json:"kind"`
+	Before    string  `json:"before"`
+	After     string  `json:"after"`
+	Recording int64   `json:"recording,omitempty"`
+	Chapter   string  `json:"chapter,omitempty"`
+	Start     float64 `json:"start,omitempty"`
 }
 type changeRecord struct {
 	Summary                                  ChangeSummary
@@ -63,6 +64,7 @@ type changeRecord struct {
 }
 type decisionTake struct {
 	Recording, Rev int64
+	Start          float64
 	Chapter        string
 }
 
@@ -209,7 +211,7 @@ func (x *changeRecord) prepareSong(ctx context.Context, tx *sql.Tx, ws int64, q 
 		if q.Recording <= 0 || q.RecordingRev <= 0 || q.Chapter == "" || q.Recording == x.Previous.Recording && q.Chapter == x.Previous.Chapter {
 			return "", ErrBadChoice
 		}
-		x.Pick = decisionTake{q.Recording, q.RecordingRev, q.Chapter}
+		x.Pick = decisionTake{Recording: q.Recording, Rev: q.RecordingRev, Chapter: q.Chapter}
 		if _, err = x.Pick.check(ctx, tx, ws, q.Song); err != nil {
 			return "", err
 		}
@@ -267,10 +269,11 @@ func (x *changeRecord) prepareChart(body string, q ChangeProposal) (string, erro
 		return "", ErrBadChoice
 	}
 	rows := strings.Split(body, "\n")
-	index := -1
+	index, music := -1, 0
 	before := ""
 	for i, l := range rows {
 		if reHeader.MatchString(l) {
+			music = i
 			break
 		}
 		kv := changeField.FindStringSubmatch(l)
@@ -298,15 +301,25 @@ func (x *changeRecord) prepareChart(body string, q ChangeProposal) (string, erro
 		if index < 0 || before == "" {
 			return "", ErrBadChoice
 		}
-		value = scat.TransposeKey(before, q.Steps)
-		if value == before {
-			return "", ErrBadChoice
-		}
 		// The editor pads lyrics under longer chord names and moves tab frets.
 		// Never let a transposition replace words, sections or other metadata.
 		next := strings.Split(q.Body, "\n")
 		if len(next) != len(rows) {
 			return "", ErrBadChoice
+		}
+		kv := changeField.FindStringSubmatch(next[index])
+		if kv == nil {
+			return "", ErrBadChoice
+		}
+		value = kv[2]
+		flat := value == scat.TransposeChord(before, q.Steps, true)
+		if value == before || (!flat && value != scat.TransposeChord(before, q.Steps, false)) {
+			return "", ErrBadChoice
+		}
+		// If neither name needs an accidental, F and the minor flat
+		// keys still determine how to spell the chords below them.
+		if value == scat.TransposeChord(before, q.Steps, false) {
+			flat = scat.FlatKey(value)
 		}
 		compact := func(s string) string { return strings.Join(strings.Fields(s), "") }
 		for i, line := range next {
@@ -316,17 +329,19 @@ func (x *changeRecord) prepareChart(body string, q ChangeProposal) (string, erro
 			old := rows[i]
 			// Header metadata must be byte-identical. Only music rows can
 			// change, and chord lines must agree with the requested key.
-			if i < index && old != line {
-				return "", ErrBadChoice
-			}
-			if old == line {
+			if i < music {
+				if old != line {
+					return "", ErrBadChoice
+				}
 				continue
 			}
-			if compact(old) != compact(line) && compact(scat.TransposeChart(old, q.Steps, scat.FlatKey(value))) != compact(line) &&
+			if compact(scat.TransposeChart(old, q.Steps, flat)) != compact(line) &&
 				!(tabStaff.MatchString(old) && tabStaff.MatchString(line) && strings.Contains(old, "--") && strings.Contains(line, "--")) {
 				return "", ErrBadChoice
 			}
-			x.Lines[i] = line
+			if old != line {
+				x.Lines[i] = line
+			}
 		}
 	}
 	if q.Kind == "tempo" && tempoNumber.MatchString(before) {
@@ -361,11 +376,11 @@ func (x *changeRecord) chart(body string) string {
 func (p *decisionTake) check(ctx context.Context, q queryExec, ws, song int64) (string, error) {
 	var name string
 	var rev int64
-	err := q.QueryRowContext(ctx, `SELECT r.rev,r.name||' · take '||(j.key+1)
+	err := q.QueryRowContext(ctx, `SELECT r.rev,r.name||' · take '||(j.key+1),coalesce(json_extract(j.value,'$.start'),0)
  FROM recordings r,json_each(r.chapters_json) j
  WHERE r.workspace_id=? AND r.id=? AND r.visibility='band' AND r.parent_id IS NULL
  AND r.state!='uploading' AND r.kind IN ('session','home') AND json_extract(j.value,'$.song')=?
- AND json_extract(j.value,'$.id')=?`, ws, p.Recording, song, p.Chapter).Scan(&rev, &name)
+ AND json_extract(j.value,'$.id')=?`, ws, p.Recording, song, p.Chapter).Scan(&rev, &name, &p.Start)
 	if err != nil {
 		return "", changeLookup(err)
 	}

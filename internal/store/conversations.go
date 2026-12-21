@@ -573,7 +573,7 @@ func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 		if d := c.Decision; d != nil {
 			if d.Change != nil && d.Change.Kind == "reference" {
 				if name, err := d.pick.check(ctx, s.DB, m.Workspace.ID, c.Song); err == nil {
-					d.Change.After, d.Change.Recording, d.Change.Chapter = name, d.pick.Recording, d.pick.Chapter
+					d.Change.After, d.Change.Recording, d.Change.Chapter, d.Change.Start = name, d.pick.Recording, d.pick.Chapter, d.pick.Start
 				}
 			}
 			if names == nil {

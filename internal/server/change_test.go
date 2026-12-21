@@ -72,6 +72,8 @@ func TestChangeDecisions(t *testing.T) {
 	bad := q
 	bad.Body = strings.ReplaceAll(q.Body, "la la", "other words")
 	want(t, a.do("POST", route, bad, nil), 400)
+	bad.Body = strings.ReplaceAll(q.Body, "Bb   F", "C    G")
+	want(t, a.do("POST", route, bad, nil), 400)
 	want(t, inv.do("POST", route, q, nil), 403)
 	want(t, out.do("POST", route, q, nil), 404)
 	makeChange(q)
@@ -135,6 +137,7 @@ func TestChangeDecisions(t *testing.T) {
 	}
 	due("stale")
 
+	proposer = c
 	q = proposal("ending")
 	q.Ending = "Samen stoppen op vier"
 	makeChange(q)
@@ -154,7 +157,6 @@ func TestChangeDecisions(t *testing.T) {
 		t.Fatal("overwrote a concurrent edit")
 	}
 
-	proposer = c
 	var set struct {
 		ID, Rev int64
 		Items   []SetItem
