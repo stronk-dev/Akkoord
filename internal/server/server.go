@@ -77,6 +77,7 @@ type server struct {
 	recReserve   uint64
 	recFree      func(string) (uint64, bool)
 	auditRunning atomic.Bool
+	admissions   atomic.Int64 // new activities not yet visible in their own durable state
 	recAdmission sync.Mutex
 	captureLocks [64]sync.Mutex // striped by local draft token, across replay and admission
 	// optional ffmpeg (ffmpeg.go, recjobs.go): "" disables the server derivations

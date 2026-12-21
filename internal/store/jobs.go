@@ -136,6 +136,11 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
 		return Job{}, err
 	}
 	defer tx.Rollback()
+	if drained, err := updateDraining(ctx, tx, r.Store.clock()); err != nil {
+		return Job{}, err
+	} else if drained {
+		return Job{}, sql.ErrNoRows
+	}
 	now := nowMS()
 	// A restart during an idempotent transfer is not a damaged recording.
 	// Reclaim with a new attempt number, even after several interruptions.

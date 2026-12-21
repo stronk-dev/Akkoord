@@ -715,6 +715,10 @@ func (s *server) createMedia(w http.ResponseWriter, r *http.Request) {
 		kind = "video"
 	}
 	var it store.Media
+	if !s.admitActivity(w, r, "upload") {
+		return
+	}
+	defer s.admissions.Add(-1)
 	err := s.reserveUpload(w, r, q.Size, true, func() error {
 		var err error
 		it, err = s.st.CreateMedia(ctx, store.Media{Workspace: v.ws, Night: n, Uploader: m.ID, Song: q.Song, Kind: kind, Name: cleanName(q.Name, 200), Size: q.Size,

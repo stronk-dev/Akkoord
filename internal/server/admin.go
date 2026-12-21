@@ -55,6 +55,7 @@ import (
 //	POST   /api/account/admin-offer  {accept}  the first lid of a fresh server, once
 
 var adminRoutes = []string{
+	"GET /api/admin/update", "POST /api/admin/update",
 	"GET /api/admin/spotify", "PUT /api/admin/spotify", "POST /api/admin/spotify/unlink-all",
 	"GET /api/admin/spotify/slots", "POST /api/admin/spotify/slots/{id}/ready",
 	"PUT /api/admin/secret-links",
@@ -102,6 +103,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("GET /beheer", s.adminPage)
 	mux.HandleFunc("GET /b/{slug}/beheer", s.adminPage)
 	h := map[string]http.HandlerFunc{
+		"GET /api/admin/update": s.adminUpdate, "POST /api/admin/update": s.adminUpdate,
 		"GET /api/admin/catalogue": s.adminCatalogue, "PUT /api/admin/catalogue": s.adminCatalogue, "POST /api/admin/catalogue/refresh": s.adminCatalogue,
 		"POST /api/admin/catalogue/location": s.adminCatalogueLocation, "POST /api/admin/catalogue/check": s.adminCatalogueCheck, "POST /api/admin/catalogue/remove-local": s.adminCatalogueRemoveLocal, "POST /api/admin/catalogue/retry": s.adminCatalogueRetry, "POST /api/admin/network-check": s.adminNetworkCheck,
 		"GET /api/admin/parts-policy": s.adminPartsPolicy, "POST /api/admin/parts-policy": s.adminPartsPolicy, "PUT /api/admin/parts-policy": s.adminPartsPolicy,
