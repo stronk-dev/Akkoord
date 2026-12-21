@@ -292,6 +292,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/links", s.auth(s.links))
 	mux.Handle("DELETE /api/links/{ref}", s.auth(s.revoke))
 	mux.Handle("GET /api/me", s.auth(s.getMe))
+	s.broadcastRoutes(mux, limits)
 	mux.Handle("GET /api/live", s.auth(s.liveStream))
 	mux.Handle("GET /api/ink/{song}", s.auth(s.getInk))
 	mux.Handle("PUT /api/ink/{song}/{layer}", s.auth(s.putInk))

@@ -19,6 +19,7 @@ import (
 // redirect it, even when it belongs to a signed-in administrator.
 type fwLink struct {
 	mu             sync.Mutex
+	broadcast      sync.Mutex
 	endpoint, file string
 	transport      http.RoundTripper
 }
@@ -143,6 +144,8 @@ func (s *server) adminFrameworks(w http.ResponseWriter, r *http.Request) {
 	}
 	s.fw.mu.Lock()
 	defer s.fw.mu.Unlock()
+	s.fw.broadcast.Lock()
+	defer s.fw.broadcast.Unlock()
 	ctx := r.Context()
 	c, err := s.st.Frameworks(ctx)
 	if err != nil {
@@ -418,6 +421,7 @@ func (s *server) fwDisconnect(ctx context.Context, c store.FWConfig, a store.Act
 // source is deleted. This server-only lane must outlive the source.
 // It performs at most one poll or deletion per second, including retries.
 func (s *server) startFrameworks() {
+	s.startBroadcasts()
 	s.jobs.wg.Add(1)
 	go func() {
 		defer s.jobs.wg.Done()
@@ -475,6 +479,13 @@ func (s *server) fwTick(ctx context.Context) {
 		return
 	}
 	o := jobs[0]
+	if o.Kind == "stream" && o.State == "pending" {
+		// The setup path binds a protected stream before releasing this lock.
+		if !s.fw.broadcast.TryLock() {
+			return
+		}
+		defer s.fw.broadcast.Unlock()
+	}
 	api, key, err := s.fwClient(c, "")
 	if err == nil && s.fw.file != "" {
 		facts, e := api.Facts(ctx)

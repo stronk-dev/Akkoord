@@ -113,11 +113,19 @@ type FWUsage struct {
 func (s *Store) FWUsage(ctx context.Context) ([]FWUsage, error) {
 	now := time.Unix(s.clock(), 0)
 	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
-	rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(f.workspace_id,0),coalesce(f.owner_account,0),coalesce(w.name,(SELECT display_name FROM members WHERE account_id=f.owner_account ORDER BY id LIMIT 1),''),
- count(*),sum(f.bytes),sum(CASE WHEN f.kind='stream' AND f.created_at>=? THEN f.seconds ELSE 0 END),
- sum(f.state IN ('pending','deleting')),sum(f.state='failed' OR f.issue<>''),sum(f.only_copy)
- FROM fw_objects f LEFT JOIN workspaces w ON w.id=f.workspace_id WHERE f.state<>'gone'
- GROUP BY f.workspace_id,f.owner_account ORDER BY sum(f.bytes) DESC`, month.Unix())
+	rows, err := s.DB.QueryContext(ctx, `WITH usage AS (
+ SELECT workspace_id,owner_account,1 AS objects,bytes,
+ CASE WHEN kind='stream' AND created_at>=?1 AND NOT EXISTS(SELECT 1 FROM live_streams l WHERE l.object_id=f.id) THEN seconds ELSE 0 END AS seconds,
+ state IN ('pending','deleting') AS pending,state='failed' OR issue<>'' AS failed,only_copy
+ FROM fw_objects f WHERE state<>'gone'
+ UNION ALL
+ SELECT workspace_id,owner_account,0,0,max(0,coalesce(nullif(stopped_at,0),?2)-max(started_at,?1)),0,0,0
+ FROM live_time WHERE stopped_at=0 OR stopped_at>?1
+ )
+ SELECT coalesce(f.workspace_id,0),coalesce(f.owner_account,0),coalesce(w.name,(SELECT display_name FROM members WHERE account_id=f.owner_account ORDER BY id LIMIT 1),''),
+ sum(f.objects),sum(f.bytes),sum(f.seconds),sum(f.pending),sum(f.failed),sum(f.only_copy)
+ FROM usage f LEFT JOIN workspaces w ON w.id=f.workspace_id
+ GROUP BY f.workspace_id,f.owner_account ORDER BY sum(f.bytes) DESC`, month.Unix(), now.Unix())
 	if err != nil {
 		return nil, err
 	}

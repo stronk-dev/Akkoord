@@ -1,0 +1,784 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	fw "github.com/stronk-dev/akkoord/internal/frameworks"
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+func (s *server) broadcastRoutes(mux *http.ServeMux, limits *attempts) {
+	mux.Handle("GET /api/live/options", s.auth(s.liveOptions))
+	mux.Handle("PUT /api/live/events/{id}", s.auth(s.saveLiveOptions))
+	mux.Handle("POST /api/live/streams", s.auth(s.createBroadcast))
+	mux.Handle("GET /api/live/streams", s.auth(s.listBroadcasts))
+	mux.Handle("GET /api/live/streams/{id}", s.auth(s.getBroadcast))
+	mux.Handle("POST /api/live/streams/{id}/start", s.auth(s.startBroadcast))
+	mux.Handle("POST /api/live/streams/{id}/key", s.auth(s.rotatePublisher))
+	mux.Handle("POST /api/live/streams/{id}/stop", s.auth(s.stopBroadcast))
+	// A signed-in viewer cannot fall back to anonymous access on a failed
+	// audience check. Public minting has a separate rate bucket.
+	rate := &attempts{proxy: limits.proxy}
+	public := rate.every(func(w http.ResponseWriter, r *http.Request) { s.playBroadcast(w, r, 0) })
+	signed := s.auth(func(w http.ResponseWriter, r *http.Request) { s.playBroadcast(w, r, member(r).Account) })
+	mux.HandleFunc("POST /api/live/streams/{id}/play", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := r.Cookie(sessionCookie); err == nil {
+			signed.ServeHTTP(w, r)
+			return
+		}
+		public(w, r)
+	})
+}
+
+func (s *server) broadcastReady(w http.ResponseWriter, r *http.Request) (store.FWConfig, bool) {
+	c, err := s.st.Frameworks(r.Context())
+	if err != nil || !c.On || c.Disconnecting {
+		writeErr(w, 404, "not found")
+		return c, false
+	}
+	if !c.Ready() {
+		writeErr(w, 503, "Live lukt nu niet.")
+		return c, false
+	}
+	return c, true
+}
+
+type broadcastOptions struct {
+	Retention int                `json:"dvr_days"`
+	Settings  store.LiveSettings `json:"settings"`
+	Budget    store.LiveBudget   `json:"budget"`
+	Choices   map[string]string  `json:"audiences"` // empty reason means selectable
+	Probation int64              `json:"probation_until,omitempty"`
+	Always    bool               `json:"always"`
+	Notice    bool               `json:"notice_required"`
+	Bands     []int64            `json:"bands,omitempty"`
+	Event     store.SceneEvent   `json:"-"`
+}
+
+func liveRank(a string) int { return map[string]int{"band": 1, "aanhang": 2, "hub": 3, "public": 4}[a] }
+
+// Event authority is checked against the host, never just the open tab.
+func (s *server) streamHost(ctx context.Context, acct, event int64) (store.SceneEvent, bool) {
+	if acct == 0 {
+		return store.SceneEvent{}, false
+	}
+	if event == 0 {
+		card, err := s.st.Card(ctx, acct)
+		return store.SceneEvent{}, err == nil && card.On
+	}
+	e, err := s.st.SceneEvent(ctx, event)
+	if err != nil {
+		return e, false
+	}
+	if e.Band == 0 {
+		return e, e.HostAccount == acct && s.st.PersonName(ctx, acct) != "" && s.st.ProbationUntil(ctx, acct) == 0
+	}
+	tiers, err := s.st.AccountTiers(ctx, acct)
+	return e, err == nil && tiers[e.Band] == store.TierLid
+}
+
+func (s *server) broadcastOptions(ctx context.Context, c store.FWConfig, acct, event int64) (o broadcastOptions, err error) {
+	e, ok := s.streamHost(ctx, acct, event)
+	if !ok || s.st.FrozenUntil(ctx, acct) != 0 {
+		return o, store.ErrNotFound
+	}
+	o.Event = e
+	owner := acct
+	if e.Band != 0 {
+		if s.st.BandStatusOf(ctx, e.Band).State == store.BandReadonly {
+			return o, store.ErrNotFound
+		}
+		owner = 0
+	}
+	if o.Budget, err = s.st.LiveBudget(ctx, e.Band, owner); err != nil {
+		return o, err
+	}
+	if o.Settings, err = s.st.LiveSettings(ctx, event); err != nil {
+		return o, err
+	}
+	o.Retention = c.DVRDays
+	o.Always = c.DVRDays == 0 && c.Tier != "" && !strings.EqualFold(c.Tier, "free")
+	o.Probation = s.st.ProbationUntil(ctx, acct)
+	public := !s.publicOff && o.Budget.Public
+	if event == 0 {
+		o.Choices = map[string]string{"hub": "", "followers": "", "band": "", "public": ""}
+		tiers, err := s.st.AccountTiers(ctx, acct)
+		if err != nil {
+			return o, err
+		}
+		for ws, t := range tiers {
+			if store.Full(t) {
+				o.Bands = append(o.Bands, ws)
+			}
+		}
+		if len(o.Bands) == 0 {
+			o.Choices["band"] = "Je speelt nog niet in een band."
+		}
+	} else {
+		if e.State != "bevestigd" {
+			return o, store.ErrNotFound
+		}
+		cap := e.Effective
+		if public && !s.st.PublicAgendaOff(ctx) && e.Band != 0 && s.st.PublicLiveEvent(ctx, event) {
+			cap = "public"
+		}
+		o.Notice = e.Band == 0 || e.Effective == "hub" && (e.Kind == "jam" || e.Kind == "open")
+		o.Choices = map[string]string{"hub": "", "public": ""}
+		if e.Band != 0 {
+			o.Choices["band"] = ""
+			o.Choices["aanhang"] = ""
+		}
+		for a := range o.Choices {
+			if liveRank(a) > liveRank(cap) {
+				o.Choices[a] = "Dit is ruimer dan de zichtbaarheid van het evenement."
+			}
+		}
+		if o.Settings.Audience == "" {
+			o.Settings.Audience = cap
+		}
+	}
+	if !public {
+		o.Choices["public"] = "Openbaar uitzenden staat uit."
+	}
+	if o.Probation != 0 {
+		o.Choices["public"] = "Je account is nog in de proeftijd."
+	}
+	return o, nil
+}
+func (o broadcastOptions) permitted(v store.LiveSettings) bool {
+	reason, allowed := o.Choices[v.Audience]
+	if !allowed || reason != "" || !o.Budget.Live || v.Record && !o.Budget.Video {
+		return false
+	}
+	if v.Session && (!v.Record || o.Event.Band == 0) {
+		return false
+	}
+	if v.Replay == "30d" && o.Retention > 0 && o.Retention < 30 {
+		return false
+	}
+	if v.Replay != "none" && (!v.Record || v.Audience != "public" || v.Replay != "30d" && (v.Replay != "always" || !o.Always)) {
+		return false
+	}
+	return true
+}
+func (o broadcastOptions) check(b store.LiveStream) error {
+	if !o.Settings.Enabled || !o.permitted(b.LiveSettings) || o.Event.Band != b.Workspace {
+		return store.ErrNotFound
+	}
+	if b.Event > 0 {
+		if !store.JamWindow(o.Event.Day, time.Now()) || liveRank(b.Audience) > liveRank(o.Settings.Audience) || o.Notice && !b.Notice {
+			return store.ErrNotFound
+		}
+	}
+	if b.Audience == "public" && !b.Rights {
+		return store.ErrNotFound
+	}
+	if b.Event == 0 && b.Audience == "band" {
+		ok := false
+		for _, id := range o.Bands {
+			if id == b.Band {
+				ok = true
+			}
+		}
+		if !ok {
+			return store.ErrNotFound
+		}
+	} else if b.Band != 0 {
+		return store.ErrBadChoice
+	}
+	if o.Budget.Hours > 0 && o.Budget.Seconds >= o.Budget.Hours*3600 {
+		return store.ErrLiveLimit
+	}
+	if b.Record {
+		return o.Budget.Check(0)
+	}
+	return nil
+}
+
+func (s *server) liveOptions(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.broadcastReady(w, r)
+	if !ok {
+		return
+	}
+	var id int64
+	if v := r.URL.Query().Get("event"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n <= 0 {
+			writeErr(w, 400, "event")
+			return
+		}
+		id = n
+	}
+	o, err := s.broadcastOptions(r.Context(), c, member(r).Account, id)
+	if err != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	writeJSON(w, 200, o)
+}
+
+func (s *server) saveLiveOptions(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	v := store.LiveSettings{Chat: true, Replay: "none"}
+	if !readJSON(w, r, &v) {
+		return
+	}
+	s.fw.broadcast.Lock()
+	defer s.fw.broadcast.Unlock()
+	c, ok := s.broadcastReady(w, r)
+	if !ok {
+		return
+	}
+	o, err := s.broadcastOptions(r.Context(), c, member(r).Account, id)
+	if err != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if v.Audience == "" {
+		v.Audience = o.Settings.Audience
+	}
+	if v.Enabled && !o.permitted(v) {
+		writeErr(w, 403, "audience or plan")
+		return
+	}
+	if !v.Enabled {
+		v = store.LiveSettings{Rev: v.Rev, Chat: true, Replay: "none"}
+	}
+	if err = s.st.SaveLiveSettings(r.Context(), id, v); err != nil {
+		if errors.Is(err, store.ErrStale) {
+			writeErr(w, 409, "stale")
+			return
+		}
+		serverErr(w, err)
+		return
+	}
+	v.Rev++
+	writeJSON(w, 200, v)
+}
+
+// Re-evaluate the entire gate on every grant, including renewals and the
+// viewer list. No precomputed stream URL implies access.
+func (s *server) mayWatch(ctx context.Context, c store.FWConfig, b store.LiveStream, viewer int64) bool {
+	if b.State != "live" && b.State != "interrupted" || b.Object.State != "ready" || b.Started == 0 {
+		return false
+	}
+	if b.Trial && viewer != b.Streamer {
+		return false
+	}
+	o, err := s.broadcastOptions(ctx, c, b.Streamer, b.Event)
+	if err != nil || o.check(b) != nil {
+		return false
+	}
+	if viewer == b.Streamer {
+		return true
+	}
+	if viewer == 0 {
+		return b.Audience == "public"
+	}
+	if s.st.BlockedBy(ctx, b.Streamer, viewer) || s.st.BlockedBy(ctx, viewer, b.Streamer) {
+		return false
+	}
+	tiers, err := s.st.AccountTiers(ctx, viewer)
+	if err != nil {
+		return false
+	}
+	if b.Event != 0 {
+		if b.Workspace != 0 && s.st.ReleaseBlocked(ctx, b.Workspace, viewer) {
+			return false
+		}
+		if a, has := s.st.MyRSVP(ctx, b.Event, viewer); has && a.Status == "removed" {
+			return false
+		}
+		if tiers[b.Workspace] == store.TierWacht {
+			return false
+		}
+	}
+	switch b.Audience {
+	case "band":
+		if b.Event != 0 {
+			return store.Full(tiers[b.Workspace])
+		}
+		return store.Full(tiers[b.Band])
+	case "aanhang":
+		return store.Full(tiers[b.Workspace]) || tiers[b.Workspace] == store.TierAanhang
+	case "hub", "public":
+		return true
+	case "followers":
+		follows, err := s.st.CardFollows(ctx, viewer)
+		return err == nil && follows[b.Streamer]
+	}
+	return false
+}
+
+type broadcastRequest struct {
+	Event    int64  `json:"event"`
+	Band     int64  `json:"band"`
+	Audience string `json:"audience"`
+	Record   *bool  `json:"record"`
+	Session  *bool  `json:"session"`
+	Chat     *bool  `json:"chat"`
+	Replay   string `json:"replay"`
+	Rights   bool   `json:"rights"`
+	Notice   bool   `json:"notice"`
+	Trial    bool   `json:"trial"`
+	Encoder  bool   `json:"encoder"`
+	Preview  bool   `json:"preview"`
+}
+
+func (s *server) createBroadcast(w http.ResponseWriter, r *http.Request) {
+	var in broadcastRequest
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Event < 0 || in.Band < 0 || in.Event != 0 && in.Band != 0 {
+		writeErr(w, 400, "event or band")
+		return
+	}
+	s.fw.broadcast.Lock()
+	defer s.fw.broadcast.Unlock()
+	c, ok := s.broadcastReady(w, r)
+	if !ok {
+		return
+	}
+	ctx, acct := r.Context(), member(r).Account
+	o, err := s.broadcastOptions(ctx, c, acct, in.Event)
+	if err != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	v := o.Settings
+	if in.Audience != "" {
+		v.Audience = in.Audience
+	}
+	if in.Record != nil {
+		v.Record = *in.Record
+	}
+	if in.Session != nil {
+		v.Session = *in.Session
+	}
+	if in.Chat != nil {
+		v.Chat = *in.Chat
+	}
+	if in.Replay != "" {
+		v.Replay = in.Replay
+	}
+	if in.Trial {
+		v.Record = false
+		v.Chat = false
+		v.Session = false
+		v.Replay = "none"
+	}
+	b := store.LiveStream{LiveSettings: v, Streamer: acct, Event: in.Event, Workspace: o.Event.Band, Band: in.Band, Rights: in.Rights, Notice: in.Notice, Trial: in.Trial, Encoder: in.Encoder}
+	if err = o.check(b); err != nil {
+		switch err {
+		case store.ErrFWLimit:
+			writeErr(w, 507, "frameworks_gb")
+		case store.ErrLiveLimit:
+			writeErr(w, 403, "live_hours")
+		default:
+			writeErr(w, 403, "audience, event or plan")
+		}
+		return
+	}
+	if err = s.st.ReserveBroadcast(ctx, &b); err != nil {
+		if err == store.ErrAlreadyLive {
+			writeErr(w, 409, "already live")
+			return
+		}
+		serverErr(w, err)
+		return
+	}
+	api, k, err := s.broadcastClient(ctx, c)
+	var key string
+	if err == nil {
+		key, err = s.preparePublisher(ctx, c, api, k, &b, in.Preview)
+	}
+	if err != nil {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
+		defer cancel()
+		if got, e := s.st.LiveStream(cleanup, b.ID); e == nil {
+			if got.Object.ID == 0 {
+				_ = s.st.TransitionBroadcast(cleanup, got, "ended")
+			} else {
+				_ = s.st.TransitionBroadcast(cleanup, got, "stopping")
+			}
+		}
+		if err == store.ErrStale || err == store.ErrNotFound {
+			writeErr(w, 409, "changed")
+			return
+		}
+		s.fwProblem(cleanup, c, err)
+		writeErr(w, 503, "Live lukt nu niet.")
+		return
+	}
+	out := map[string]any{"id": b.ID, "state": b.State, "endpoint": c.Endpoint, "record": b.Record, "chat": b.Chat, "audience": b.Audience, "trial": b.Trial}
+	if key != "" {
+		out["key"] = key
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 201, out)
+}
+
+func (s *server) broadcastClient(ctx context.Context, c store.FWConfig) (*fw.Client, fwSecret, error) {
+	api, k, err := s.fwClient(c, "")
+	if err == nil && s.fw.file != "" {
+		facts, e := api.Facts(ctx)
+		if e != nil {
+			err = e
+		} else if facts.Tenant != k.Tenant {
+			err = fw.Auth
+		}
+	}
+	return api, k, err
+}
+
+func (s *server) streamPolicy(ctx context.Context, api *fw.Client, k fwSecret, o store.FWObject) error {
+	origin := ""
+	if s.rp != nil {
+		origin = s.rp.Origin
+	}
+	return api.Policy(ctx, fwObject(o), []string{k.Signing.Key.Kid}, origin)
+}
+
+func (s *server) preparePublisher(ctx context.Context, c store.FWConfig, api *fw.Client, k fwSecret, b *store.LiveStream, preview bool) (string, error) {
+	var err error
+	if b.Event == 0 && b.Encoder {
+		b.Object, err = s.st.HomeEncoder(ctx, b.Streamer)
+		if err != nil {
+			return "", err
+		}
+	}
+	o := &b.Object
+	o.Kind, o.Name = "stream", c.Prefix+"stream-"+fw.RandomID()
+	created := o.ID == 0
+	if created {
+		o.Workspace, o.Event = b.Workspace, b.Event
+		if b.Workspace == 0 {
+			o.Account = b.Streamer
+		}
+		if o.Remote, err = api.CreateBroadcast(ctx, o.Name, b.Record && !preview); err != nil {
+			return "", err
+		}
+		// A cancelled request must not leave a public object, even with no key handed out.
+		defer func() {
+			if b.State == "" {
+				cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
+				defer cancel()
+				if o.ID == 0 {
+					_ = api.Delete(cleanup, fwObject(*o))
+				} else {
+					o.State = "pending"
+					_ = s.st.FinishFW(cleanup, *o, "deleting", "")
+				}
+			}
+		}()
+		if o.ID, err = s.st.TrackFW(ctx, *o); err != nil {
+			return "", err
+		}
+	}
+	// Change the JWT audience even for a fixed encoder. A previous stream's
+	// five-minute pass must not open the next broadcast.
+	if err = s.streamPolicy(ctx, api, k, *o); err != nil {
+		return "", err
+	}
+	if b.Playback, err = api.ConfigureBroadcast(ctx, o.Remote, b.Record && !preview); err != nil {
+		return "", err
+	}
+	if err = s.st.BindBroadcast(ctx, *b); err != nil {
+		return "", err
+	}
+	b.State = "preview"
+	var key string
+	if created {
+		key, err = api.PublisherKey(ctx, o.Remote)
+		if err != nil {
+			return "", err
+		}
+	}
+	if err = s.recheckBroadcast(ctx, c, *b); err != nil {
+		return "", err
+	}
+	if !preview {
+		if err = s.st.TransitionBroadcast(ctx, *b, "starting"); err != nil {
+			return "", err
+		}
+		b.State = "starting"
+	}
+	return key, nil
+}
+
+func (s *server) recheckBroadcast(ctx context.Context, c store.FWConfig, b store.LiveStream) error {
+	current, err := s.st.Frameworks(ctx)
+	if err != nil || !current.Ready() || current.Rev != c.Rev {
+		return store.ErrStale
+	}
+	o, err := s.broadcastOptions(ctx, c, b.Streamer, b.Event)
+	if err != nil || o.check(b) != nil {
+		return store.ErrStale
+	}
+	return nil
+}
+
+func (s *server) startBroadcast(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	s.fw.broadcast.Lock()
+	defer s.fw.broadcast.Unlock()
+	c, ok := s.broadcastReady(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	b, err := s.st.LiveStream(ctx, id)
+	if err != nil || b.Streamer != member(r).Account || b.State != "preview" || s.recheckBroadcast(ctx, c, b) != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if b.Record {
+		api, _, err := s.broadcastClient(ctx, c)
+		// Never save the encoder's pre-start material. A recording starts on
+		// a fresh ingest session, so OBS must reconnect after this response.
+		if err == nil {
+			err = api.EndPublisher(ctx, b.Object.Remote, true)
+		}
+		if err == nil {
+			_, err = api.ConfigureBroadcast(ctx, b.Object.Remote, true)
+		}
+		if err != nil {
+			s.fwProblem(ctx, c, err)
+			writeErr(w, 503, "Live lukt nu niet.")
+			return
+		}
+	}
+	if s.recheckBroadcast(ctx, c, b) != nil || s.st.TransitionBroadcast(ctx, b, "starting") != nil {
+		writeErr(w, 409, "changed")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": id, "state": "starting", "reconnect": b.Record})
+}
+
+func (s *server) stopBroadcast(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	s.fw.broadcast.Lock()
+	defer s.fw.broadcast.Unlock()
+	ctx, acct := r.Context(), member(r).Account
+	c, err := s.st.Frameworks(ctx)
+	if err != nil || !c.On {
+		writeErr(w, 404, "not found")
+		return
+	}
+	b, err := s.st.LiveStream(ctx, id)
+	if err != nil || b.State == "ended" {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if acct != b.Streamer {
+		_, host := s.streamHost(ctx, acct, b.Event)
+		if b.Event == 0 || !host {
+			writeErr(w, 404, "not found")
+			return
+		}
+	}
+	// Stop local grants even when the provider is down. The durable state
+	// keeps retrying key invalidation and blocks competing starts.
+	if b.State != "stopping" {
+		if err = s.st.TransitionBroadcast(ctx, b, "stopping"); err != nil {
+			writeErr(w, 409, "changed")
+			return
+		}
+		b.State = "stopping"
+	}
+	if c.Ready() {
+		s.pollBroadcast(ctx, c, b)
+	}
+	writeJSON(w, 200, map[string]any{"id": id, "stopped": true})
+}
+
+func broadcastView(b store.LiveStream) map[string]any {
+	return map[string]any{"id": b.ID, "state": b.State, "started": b.Started, "chat": b.Chat, "record": b.Record, "rewind": b.Record && b.Started > 0}
+}
+
+func (s *server) listBroadcasts(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.broadcastReady(w, r)
+	if !ok {
+		return
+	}
+	ctx, acct := r.Context(), member(r).Account
+	ids, err := s.st.OpenBroadcasts(ctx)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	list := []map[string]any{}
+	for _, id := range ids {
+		b, err := s.st.LiveStream(ctx, id)
+		if err != nil || b.Trial || !s.mayWatch(ctx, c, b, acct) {
+			continue
+		}
+		v := broadcastView(b)
+		if b.Event != 0 {
+			v["event"] = b.Event
+		} else if card, err := s.st.Card(ctx, b.Streamer); err == nil {
+			v["card"] = card.ID
+		}
+		list = append(list, v)
+	}
+	writeJSON(w, 200, list)
+}
+
+func (s *server) getBroadcast(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	c, ok := s.broadcastReady(w, r)
+	if !ok {
+		return
+	}
+	ctx, acct := r.Context(), member(r).Account
+	b, err := s.st.LiveStream(ctx, id)
+	if err != nil || acct != b.Streamer && !s.mayWatch(ctx, c, b, acct) {
+		writeErr(w, 404, "not found")
+		return
+	}
+	v := broadcastView(b)
+	if acct == b.Streamer {
+		v["owner"] = true
+		v["audience"], v["replay"], v["trial"] = b.Audience, b.Replay, b.Trial
+		if o, e := s.broadcastOptions(ctx, c, acct, b.Event); e == nil {
+			v["budget"] = o.Budget
+			if b.State == "preview" && o.check(b) == nil {
+				if api, _, err := s.broadcastClient(ctx, c); err == nil {
+					if live, e := api.BroadcastState(ctx, b.Object.Remote); e == nil {
+						v["signal"] = live
+					}
+				}
+			}
+			if b.State == "live" && !b.Trial && o.check(b) == nil {
+				if api, _, err := s.broadcastClient(ctx, c); err == nil {
+					if count, e := api.Viewers(ctx, b.Object.Remote); e == nil {
+						v["viewers"] = count
+					}
+				}
+			}
+		}
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *server) playBroadcast(w http.ResponseWriter, r *http.Request, acct int64) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	c, ok := s.broadcastReady(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	b, err := s.st.LiveStream(ctx, id)
+	if err != nil || !s.mayWatch(ctx, c, b, acct) {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if b.State != "live" {
+		writeErr(w, 503, "De uitzending is even weg.")
+		return
+	}
+	_, k, err := s.fwClient(c, "")
+	if err != nil {
+		writeErr(w, 503, "Even niet beschikbaar.")
+		return
+	}
+	name, play := b.Object.Name, b.Playback
+	var parts []store.BroadcastPart
+	if b.Record {
+		parts, err = s.st.BroadcastParts(ctx, b.ID)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+	}
+	if part := r.URL.Query().Get("part"); part != "" {
+		n, _ := strconv.ParseInt(part, 10, 64)
+		name, play = "", ""
+		for _, p := range parts {
+			if p.ID == n && p.State == "ready" {
+				name, play = p.Name, p.Playback
+			}
+		}
+	}
+	if name == "" || play == "" {
+		writeErr(w, 404, "not found")
+		return
+	}
+	now := time.Now()
+	token, err := k.Signing.Mint(name, now)
+	if err != nil {
+		writeErr(w, 503, "Even niet beschikbaar.")
+		return
+	}
+	v := broadcastView(b)
+	v["token"], v["expires"], v["playback"], v["endpoint"] = token, now.Unix()+300, play, c.Endpoint
+	if b.Record {
+		v["parts"] = parts
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, v)
+}
+
+// The original key is never re-displayed. Only the publisher can recover
+// from a lost key and only while preparing, before viewers are admitted.
+func (s *server) rotatePublisher(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	s.fw.broadcast.Lock()
+	defer s.fw.broadcast.Unlock()
+	c, ok := s.broadcastReady(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	b, err := s.st.LiveStream(ctx, id)
+	if err != nil || b.Streamer != member(r).Account || !b.Encoder || b.State != "preview" || s.recheckBroadcast(ctx, c, b) != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	api, k, err := s.broadcastClient(ctx, c)
+	var key string
+	if err == nil {
+		err = api.EndPublisher(ctx, b.Object.Remote, false)
+	}
+	if err == nil {
+		err = s.streamPolicy(ctx, api, k, b.Object)
+	}
+	if err == nil {
+		key, err = api.PublisherKey(ctx, b.Object.Remote)
+	}
+	if err != nil {
+		s.fwProblem(ctx, c, err)
+		writeErr(w, 503, "Live lukt nu niet.")
+		return
+	}
+	if s.recheckBroadcast(ctx, c, b) != nil {
+		writeErr(w, 409, "changed")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]string{"key": key})
+}
