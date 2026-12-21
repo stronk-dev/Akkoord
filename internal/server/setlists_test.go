@@ -14,6 +14,36 @@ type setDoc struct {
 	Items []SetItem
 }
 
+func TestSetlistTiming(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	first, _ := st.CreateWorkspace(ctx, "First")
+	other, _ := st.CreateWorkspace(ctx, "Other")
+	a := joined(t, ts, st, first, "Jo")
+	b := joined(t, ts, st, other, "Liz")
+	var own, foreign struct{ ID int64 }
+	if a.do("POST", "/api/songs", map[string]string{"body": "Title: Wind\nBPM: 82,5\nDuur: 3:10\n[Verse]\nTempo: 222"}, &own) != 201 || b.do("POST", "/api/songs", map[string]string{"body": "Title: Cloud\nTempo: 168"}, &foreign) != 201 {
+		t.Fatal("songs")
+	}
+	for _, name := range []string{"Friday", "Saturday"} {
+		if a.do("POST", "/api/setlists", map[string]any{"name": name, "items": []SetItem{{Song: own.ID}, {Song: foreign.ID}, {Song: own.ID}}}, nil) != 201 {
+			t.Fatal("set")
+		}
+	}
+	var sets []struct {
+		Timing map[int64]setTiming
+		Items  []SetItem
+	}
+	if a.do("GET", "/api/setlists?timing=1", nil, &sets) != 200 || len(sets) != 2 {
+		t.Fatal("list")
+	}
+	for _, set := range sets {
+		if len(set.Timing) != 1 || set.Timing[own.ID] != (setTiming{"82,5", "3:10"}) || set.Items[0].BPM != nil {
+			t.Fatalf("unexpected timing %+v", set)
+		}
+	}
+}
+
 func TestSetlists(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()

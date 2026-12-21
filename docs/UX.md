@@ -82,7 +82,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-opmaak-letters`, `lid-mijn-partij-tik`, `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
 `lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-slot`,
 `lid-stage-key`, `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
-`lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
+`lid-print`, `leider-setbinder`, `leider-set-flow`, `leider-welke-set`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `drummer-click`, `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`,
 `leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
 and at a glance `leider-who-sees` (three screens in `followset`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
@@ -6621,6 +6621,10 @@ the chart until the source closes.
   key and mix, so playing again is 2 taps at 390 and at 1440. On YouTube the
   chip reads **F (−1 jij) · YouTube in G** with the plain note that YouTube
   cannot be shifted.
+
+### Choosing a set before rehearsal
+
+Each row on Setlijsten has a 24 px outline with duration, tempo, status and breaks, named in words. The list request includes timing for the referenced charts and pinned versions. A set tempo wins. Unknown tempos stay neutral. From 1100 px the empty pane previews the next dated set, including today. Its largest change skips breaks and unknown tempos. A block opens that occurrence in the set. Within the open set a block opens the song.
 
 ### J2 · The band runs the setlist in the studio (Noor, founder, 2.1)
 
