@@ -1631,7 +1631,7 @@ and walks the invaller through the room booking and the refusals.
 | rule (`may`) | lid | invaller | covers |
 |---|---|---|---|
 | `muziek` | yes | yes | full musical access: everything not under a lid-only rule. Songs with lyrics, versions, setlists, planning and proposing (editing, moving or deleting only events they planned, `store.MayManageEvent`), their own roles, availability, practice, recordings, Overleg except "Alleen leden", reading and printing the Podiumplan, share links of songs and sheets |
-| `oefenruimte` | yes | yes | booking a slot in the shared rehearsal room and removing the band's own slot (Band → Pot → *Gedeelde oefenruimte*, *Oefenruimte boeken* on a rehearsal); the invaller sees the room, its bands and its agenda, not the rent or the shares |
+| `oefenruimte` | yes | yes | booking a slot in the shared rehearsal room and removing the band's own slot (*Oefenruimte boeken* on a rehearsal); the invaller sees the room, its bands and its agenda, not the rent or the shares |
 | `bandnaam` | yes | no | the band's name and logo (`PATCH /api/band`, the logo); an invaller reads the name |
 | `bandagenda` | yes | no | the band's calendar feed (band ics): making, sharing and revoking it. The invaller's own feed is Ik → Agenda |
 | `beheer` | yes | no | everything else that manages the band: invites, approvals, tiers, removal, reclaims, an invaller's end date, band settings, the planner's *Vereist* roles, Zichtbaarheid, Invaller zoeken (asking, picking, closing, the jam-oproep), the Podiumplan and its links, brief and lesbrief links, the band page and its posts and releases, money (the pot, shared costs, renting and sharing rooms, the Wie-betaalde-wat flag), spaces and connections with other bands, Boekbaar and the mediated evening's answers, Leerlijsten, resting, the Bandafspraken, exports, plan and sample songs |
@@ -2109,7 +2109,7 @@ day part in the planner, and a lid adjusts that.
   conflicts to every band. A slot's note is seen only by its own band. Only
   a band's own slots can be removed. An invaller books and removes the
   band's slots (rule `oefenruimte`, §10.2), from *Oefenruimte boeken* on a
-  rehearsal or Band → Pot → *Gedeelde oefenruimte*; she sees the room, its
+  rehearsal. With `GET /api/rooms?day=YYYY-MM-DD` she sees the room, its
   bands and the agenda but not the rent or the shares (`roomFor`). Renting,
   shares, codes, leaving and the room's list are a lid's.
 

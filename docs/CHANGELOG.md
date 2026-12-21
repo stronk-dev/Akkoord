@@ -12,6 +12,8 @@ What bands see in the app is not listed here.
 - Sign-in and Account explain alternate access, the administrator waiting period and the scope of band recovery. Email guidance follows the configured recovery methods.
 
 - Recording details retain waveform, listening copy and timing progress after reopening. Partijen uses its own access checks and retry route inside the same processing list.
+- The rehearsal and planner read shared room bookings and conflicts for a single day with `GET /api/rooms?day=YYYY-MM-DD`. Rent stays in the Pot.
+
 - Song display follows each player’s part, including written wind keys, lyrics only and scale degrees.
 
 - Migrations 0154 and 0155 add Scene event levels and account-owned evenings.

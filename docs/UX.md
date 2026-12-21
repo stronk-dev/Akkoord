@@ -134,7 +134,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `lid-date-page`, `leider-date-prep`, `lid-wie-speelt`, `leider-date-lineup`, `leider-score`, `leider-band-lineup`, `leider-song-part`, `leider-invite-date`,
 `leider-remind`, `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
-`leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`,
+`leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`,
 `inv-fee`, `lid-wbw-add`, `lid-balance`, `lid-stats`, `lid-kroniek`,
 `leider-name`, `leider-plan`, `leider-export`, `lid-leave`, `inv-leave`,
 `leider-rest`, `leider-ready`, `wacht-status` (2.5). Without a path yet
@@ -271,7 +271,7 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 | 1. Aanvragen | An organiser asks for an evening, without account, with a private code. | `/avond` (linked from `/uitagenda` and band pages) |
 | 2. Bemiddelen | The mediator calls, asks bands that are Boekbaar and free, composes one proposal. | Bemiddeling (`/bemiddeling`); the band sets *Boekbaar* on Bandpagina and answers requests on Vandaag |
 | 3. Afspreken | Each side confirms its line. The selected band's gig shows its slot, venue and Draaiboek. | `/avond` status page and the gig under Agenda → *Afspraken van de avond* (`/afspraak/{id}`) |
-| 4. Een ruimte delen | A room joined by code: slots, rent split, *Wat staat er*. | Band → Pot (shared room) |
+| 4. Een ruimte delen | A room joined by code, slots, rent split and *Wat staat er*. | Agenda → Repetitie, Band → Pot for rent and membership |
 | 5. De ruimte vragen | The copyable list of what the band needs, counts only. | The rehearsal → *Wat we nodig hebben* → *Lijst voor de ruimte kopiëren* |
 
 **Measured by.** `org-request`, `org-status`, `org-delete`, `med-queue`,
@@ -465,8 +465,7 @@ noted.
 - 2.9 *Leave the band*: Ik → Instellingen → *Ingrijpend* is the home; it
   still lives in the menu of your own Leden row (`lid-leave`,
   `inv-leave`) and, for aanhang, the band chip (`aan-unfollow`).
-- 2.4 and 6.4 *When do we rehearse in the room*: the Agenda and the
-  shared room's slot calendar in Band → Pot.
+- 2.4 and 6.4 *When do we rehearse in the room*: Agenda → Repetitie → Oefenruimte.
 - 3.3 *Who wrote to me*: one home, **Overleg → Inbox**. Since U99c Overleg
   always lands there, at every width, for any number of unread messages and
   for aanhang with one channel too; unread conversations are on top, then the
@@ -1917,7 +1916,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
   - *Huur verdelen* puts a month's rent as a proposal in every band's pot, once per month.
   - *Code voor een andere band* makes a single-use code (7 days) that is copied to give to that band's lid. *Code van een andere band* joins with one.
   - *Verlaten* leaves the room.
-  - **Agenda:** the next three months of slots per band. A slot that overlaps another is orange, with "Botst met {band} {van}–{tot}" on both. *Inplannen* takes a day, from, to and a note (only our band sees the note). *Weghalen* is offered on our own slots only.
+  - **Rehearsal**. *Oefenruimte boeken* opens the rehearsal itself. The day and time carry over. A lid or invaller can book a slot, see what is in the room or remove their own band's slot. The rehearsal and its planner card show a clash by band and time. Only the booking band sees its note. *Oefenruimte vragen* copies the day, time, head count and equipment list for the room staff without member names.
 - **Live.** Another lid's change, or another band's answer to a shared cost, redraws the tab, unless a form is open.
 
 ## 4u. Song versions (built 16 Dec 2026, DESIGN §4b)
@@ -7470,7 +7469,7 @@ Use *Voorstellen* to find an active or completed decision. Compare the current a
 
 ### Equipment inside a band
 
-Open *Band → Spullen* to add one item, choose personal or band ownership and request dates. A band's own rehearsal room slot in *Pot* offers *Spullen lenen* with the day prefilled. The inventory shows reservations separately from physical custody. *Vandaag* links to the relevant item for requests, pickup and returns. Confirm *Meegeven* at pickup. The borrower needs a different full member to confirm *Terug ontvangen*. Expand *Recente aanvragen* to see who confirmed. Stock and loans stay within this band.
+Open *Band → Spullen* to add one item, choose personal or band ownership and request dates. A band's own rehearsal room slot on the rehearsal offers *Spullen lenen* with the day prefilled. The inventory shows reservations separately from physical custody. *Vandaag* links to the relevant item for requests, pickup and returns. Confirm *Meegeven* at pickup. The borrower needs a different full member to confirm *Terug ontvangen*. Expand *Recente aanvragen* to see who confirmed. Stock and loans stay within this band.
 
 ### What the band needs from a room
 
@@ -7480,6 +7479,6 @@ A member books a rehearsal room and must say how many amplifiers, vocal micropho
 - **Once per person.** *Ik → Mijn profiel → Wat neem je zelf mee?* has checkboxes per role, from the band profile: *Mijn eigen versterker*, *Mijn eigen microfoon*, for drums *Bekkens*, *Snare*, *Voetpedaal*. Only the member sets their own. The line then says *Cas neemt mee*, and a kit reads *drumstel zonder bekkens en snare*.
 - **Per evening.** Tap a line for its sheet: the count for this evening, *Wie regelt het?* (the room has it, ask the room, still to arrange, or a named member brings it), *Terug naar afgeleid* and *Weghalen voor deze avond*. *+ Extra* adds anything (congas) with who brings it. *Wie telt mee* overrides one person's planner answer. The next rehearsal starts from this one: extras, removed lines and counts carry over until removed. A line whose count was changed stays even when nobody who uses it comes, marked *Niemand meer die dit gebruikt*, so the member removes it; room answers and who brings what stay with their evening. Two devices that change different lines both keep theirs; the same line asks which to keep.
 - **Asking the room.** *Lijst voor de ruimte kopiëren* copies plain text with the date, time, number of people and counts only, never names: *Graag aanwezig*, *Nemen we zelf mee* and, with maybes, how much more if they come. Akkoord sends nothing. *Ja, gevraagd* keeps the text with date and name. If attendance changes later, *Gewijzigd sinds je het vroeg* lists the difference (1 zangmicrofoon op de PA minder) with *Nieuwe lijst kopiëren*.
-- **The shared room.** In *Pot*, a shared room has *Wat staat er*: one list every band in the room sees and edits. When the band booked that room on the rehearsal's day, lines it covers read *Ruimte heeft*. The other bands never see the band's lines, names or attendance.
+- **The shared room.** On the rehearsal page, a shared room has *Wat staat er*: one list every band in the room sees and edits. When the band booked that room on the rehearsal's day, lines it covers read *Ruimte heeft*. The other bands never see the band's lines, names or attendance.
 - **Reminders.** A rehearsal card in Agenda shows *Spullen: n regelen* or *Spullen geregeld*. *Vandaag* shows *Spullen regelen · day* to the member who asked the room (else who planned the rehearsal) while lines are open within a week.
 - **Who.** Full members change the profile and every evening. A stand-in reads the list and sets only what they bring. Aanhang and other bands see nothing. Gigs are not covered yet.

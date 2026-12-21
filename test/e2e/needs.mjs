@@ -168,23 +168,25 @@ try {
   // ---------- the shared room ----------
   const room = (await call(A, 'POST', '/api/rooms', { name: 'De Kelder' })).j;
   await call(A, 'POST', `/api/rooms/${room.id}/bookings`, { day: DAY, start: '19:00', until: '22:00', note: 'sleutel bij Cas' });
-  await A.go('/band/pot#potRooms');
-  check(await A.until(`return document.querySelector('.ndRoomGear details summary')`, 10000), 'Pot: Wat staat er in the room');
+  await A.go(`/afspraak/${ev.id}#oefenruimte`);
+  check(await A.until(`const n=document.querySelector('#vAfspraak .ndBox');return n?.querySelector('[data-nd=copy]')?.textContent.includes('Oefenruimte vragen') && n.querySelector('.ndPreview').textContent.includes('19:00') && n.querySelector('.ndPreview').textContent.includes('personen')`),'the rehearsal offers a room request with time and head count');
+  check(await A.until(`return document.querySelector('.ndRoomGear details summary')`, 10000), 'Rehearsal: Wat staat er in the room');
   await A.click('.ndRoomGear details summary');
   await A.click('.ndRoomGear [data-np=add]');
   await A.type('.ndRoomGear .ndItem select', 'versterker:gitaar');
   await A.type('.ndRoomGear .ndItem [name=n]', '2');
   await A.ev(`document.querySelector('.ndRoomGear form').requestSubmit()`);
   check(await A.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('2 gitaarversterkers')`, 8000), 'room list saved');
-  await shots(A, 'room', '.ndRoomGear', '#vBand');
+  await shots(A, 'room', '.ndRoomGear', '#vAfspraak');
   await A.go(session);
   check(await A.until(`return document.querySelector('.ndBox [data-key="versterker:gitaar"]')?.textContent.includes('Ruimte heeft')`, 10000), 'guitar amp line: Ruimte heeft');
   check((await block(A)).includes('gedeelde ruimte De Kelder'), 'the block names the shared room');
   const code = (await call(A, 'POST', `/api/rooms/${room.id}/code`)).j.code;
   check((await call(N, 'POST', '/api/rooms/join', { code })).status === 200, 'Buren join the room');
-  await N.go('/band/pot#potRooms');
+  const neighbours=(await call(N,'POST','/api/planner/events',{day:DAY,part:'avond',kind:'repetitie',start:'20:00'})).j;
+  await N.go(`/afspraak/${neighbours.id}#oefenruimte`);
   check(await N.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('2 gitaarversterkers')`, 10000), 'the other band sees the room list');
-  const seenByN = await N.ev(`return document.querySelector('#vBand').innerText`);
+  const seenByN = await N.ev(`return document.querySelector('#vAfspraak').innerText`);
   check(!/Congas|\bCas\b|Dewi|sleutel/.test(seenByN), 'but none of De Kade\'s lines or names', seenByN.slice(0, 400));
   check((await call(N, 'GET', path)).status === 404, 'and not the evening list');
 
