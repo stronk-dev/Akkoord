@@ -190,6 +190,22 @@ export function parseStaff(lines: string[], kinds: number[] = lines.map(() => 1)
   return { rows, width, head, cuts: cuts.filter(c => c < last - 1), soft };
 }
 
+/** Move complete measures onto a shared ruler. Keep the written row
+ * (including its original fret columns) intact for accessibility and edits. */
+export function alignStaff(staff: Staff, from: number[], grid: number[]): Staff {
+  const move = (at: number) => {
+    let i = from.length - 1;
+    while (i > 0 && at < from[i]) i--;
+    return at + grid[i] - from[i];
+  };
+  return {...staff, head: grid[0], width: move(staff.width), cuts: grid.slice(1,-1), soft: [],
+    rows: staff.rows.map(row => ({...row, start: move(row.start), end: move(row.end),
+      tail: row.tail && {...row.tail, col: move(row.tail.col)},
+      marks: row.marks.map(m => 'from' in m ? {...m, col: move(m.col), from: move(m.from), to: move(m.to)}
+        : {...m, col: move(m.col)})
+    }))};
+}
+
 export interface StaffGroup {
   /** Index range [from, to) of the section's lines, the chord line above included. */
   from: number;

@@ -71,7 +71,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 
 **Measured by.** Kiezen: `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `lid-tab-new`, `lid-part-lane`,
-`lid-bas-onder-regel`, `lid-tab-plakken`, `lid-fret-op-telefoon`, `lid-blazers-raster`, `lid-zangregel-na-partij`,
+`lid-bas-onder-regel`, `lid-tab-plakken`, `lid-fret-op-telefoon`, `lid-blazers-raster`, `lid-podium-eigen-partij`, `invaller-ziet-baslijn`, `lid-zangregel-na-partij`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
@@ -5117,8 +5117,16 @@ reason:
   grid. A tap on a folded part in the text opens its lines for editing.
   On the sheet, players see the shared chart and their parts by default.
   Tap the hidden names at a section to see the rest, or set Andere partijen
-  in Opmaak. Stage and print omit the reveal control. A player without a
-  part sees the complete chart. Tab and solo visibility still apply.
+  in Opmaak. Tab and solo visibility still apply.
+- *Read your part on stage* (`lid-podium-eigen-partij`). Once Podium is
+  open, the drummer sees the assigned drum rows without touching the
+  screen. Andere partijen tonen in the stage bar (⋯ on a phone) lasts
+  for this performance. Paper has its own Alle partijen afdrukken setting.
+- *Stand in on bass* (`invaller-ziet-baslijn`). If the song assigns you
+  no part, the chart follows your band instrument, usual roles or account
+  instrument. With none of these, choose once on the sheet, including
+  Alles to keep all parts. Change the choice in Opmaak → Mijn partij.
+  Unlabelled staves and the shared words stay visible to everyone.
 - *Write a new tab staff* (`lid-tab-new`): monthly → rare. A tab staff is
   written once per riff, while arranging a song; most songs never get one.
   From the song page it is 3 taps (Bewerken, Tab, Invoegen).

@@ -61,3 +61,22 @@ export function instrumentFor(member: number, parts: readonly PartLite[] | null 
   if (roles) return { inst: roles, source: 'band', parts: names };
   return { inst: account, source: 'account', parts: names };
 }
+
+/** The chart follows the player's parts even when somebody else is the
+ * only person in the line-up. Unlike diagrams it has no default guitar. */
+export function sheetParts(member: number, parts: readonly PartLite[] | null, profile: InstProfile, choice = '') {
+  const who = instrumentFor(member, parts, profile);
+  const own = new Set(who.parts);
+  if (own.size) {
+    for (const p of parts ?? []) if (p.state === 'assigned' && p.players.some(a => a.id === member && !a.offer) && p.instrument)
+      own.add(p.instrument);
+  } else if (who.source === 'band' && pick(profile.band)) {
+    own.add(partWord(who.inst!.word));
+  } else if (profile.usual?.length) {
+    for (const role of profile.usual) if (role) own.add(role);
+  } else if (who.inst) own.add(partWord(who.inst.word));
+  const fallback = !own.size;
+  if (fallback && choice && choice !== 'all') own.add(choice);
+  const names = new Set((parts ?? []).flatMap(p => [p.label, p.instrument]).filter(Boolean));
+  return { mine: [...own], names: [...new Set([...names, ...own])], fallback };
+}

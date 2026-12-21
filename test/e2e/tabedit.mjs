@@ -176,5 +176,31 @@ try {
     'a lyric right after a hidden part stays a sung line on the sheet', await p.ev(`return document.getElementById('pages').innerText.slice(0,400)`));
   check(await p.until(`const hl=document.getElementById('srcHl').textContent;return hl.includes('▸ Bas')&&hl.includes('En tel de bruggen een voor een')&&hl.includes('D            G')`,5000)&&await src()===riverText,
     'the editor folds only the staff, never the chord line and lyric after it');
+  // The reader can choose a part without joining a song's line-up. The
+  // account remembers the choice, while opening the other parts on stage
+  // stays local to the performance.
+  const reader = (await request('POST','/api/songs',{body:laneText.replace('Dijklicht','Avondlicht')})).id;
+  await p.go('/liedjes/'+reader);
+  check(await p.until(`return !!document.querySelector('#pPart:not([hidden]) button[value="drums"]')`),
+    'a musician with no assigned part or instrument can pick drums on the sheet');
+  await p.click('#pPart button[value="drums"]');
+  const drumsOnly = `return document.querySelector('#pages .ak-part')?.textContent.includes('Drums') &&
+      document.querySelector('#pages [data-showparts]')?.textContent.includes('Bas') &&
+      !document.querySelector('#pPart:not([hidden])')`;
+  check(await p.until(drumsOnly), 'the sheet shows drums and offers the hidden bass');
+  await p.size(390,844);
+  await p.go('/liedjes/'+reader);
+  check(await p.until(drumsOnly), 'the account keeps the chosen part across visits');
+  await p.click('#sStage');
+  check(await p.until(`return document.querySelector('#stage:not([hidden]) .ak-part')?.textContent.includes('Drums') &&
+    document.querySelectorAll('#stage .ak-st').length===3 && !document.querySelector('#stage [data-showparts]')`),
+    'on a phone the drummer reads the three drum rows with no chip on stage');
+  await p.click('#stageMore');
+  await p.click('#stageParts');
+  check(await p.until(`return document.querySelectorAll('#stage .ak-st').length===7 &&
+    document.querySelector('#stage .ak-part b svg') && !document.querySelector('#stage [data-showparts]')`),
+    'Andere partijen tonen in the stage bar reveals the whole arrangement');
+  await p.click('#stageX');
+  check(await p.until(drumsOnly), 'closing the performance keeps the sheet choice');
   finish();
 } catch (e) { finish(e) }

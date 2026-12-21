@@ -806,6 +806,9 @@ dialog.dlg::backdrop{background:var(--ov-shade)}
 .gm .x{position:absolute;top:-6px;right:-6px;width:20px;height:20px;padding:3px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#fff;border:0}
 textarea#src:focus-visible{outline:none}
 .prev{display:flex;flex-direction:column;min-height:0;background:var(--desk)}
+#pPart:not([hidden]),#pPartChoices{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+#pPart{flex-basis:100%}#pPart b{color:var(--ink);margin-right:.5em}
+#pPart button{min-height:36px;font-size:13px;border-radius:20px;padding:4px 10px}
 .pinfo{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--mut);padding:6px 12px}#pInfo b{color:var(--acc);font-weight:500}
 #pages{flex:1;overflow:auto;padding:4px 12px 24px;display:flex;flex-direction:column;align-items:center;gap:14px}
 #pages.screen{gap:8px;overflow:hidden;padding:4px;justify-content:center;position:relative}
@@ -1643,7 +1646,8 @@ dialog.pdfsplit:not([open]){display:none}
     #vSongs .song:has(>.objhead) .sbar #sLinks [data-play]{width:44px;padding:0}
     #vSongs .song:has(>.objhead) .sbar #sLinks [data-play] .lbl{display:none}
   }
-  #vSongs .song:has(>.objhead) .prev .pinfo:not(:has(#pOptions[aria-expanded=true])){display:none}
+  #vSongs .song:has(>.objhead) .prev .pinfo:not(:has(#pOptions[aria-expanded=true],#pPart:not([hidden]))){display:none}
+  #vSongs .song:has(>.objhead) .prev .pinfo:has(#pPart:not([hidden])):not(:has(#pOptions[aria-expanded=true]))>:not(#pPart){display:none}
   .objchip.stat .ic:first-child{color:var(--sti)}
 }
 @media(max-width:360px){
@@ -2268,7 +2272,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <div class="gm" role="tabpanel" aria-labelledby="gripTab" id="gm" aria-label="Grepen per sectie"></div>
         </div>
         <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)"></div>
-        <div class="prev"><div class="pinfo"><span id="pInfo"></span><button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button class="sm" id="pLay" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak: dit liedje voor de band, jouw scherm en jouw papier (marges, gaten voor de map, dubbelzijdig)"><span data-ic="layout"></span> Opmaak</button><button class="sm" id="pOptions" aria-controls="pControls" aria-expanded="false" data-tip="Hoe je het blad nu bekijkt: als scherm of als papier, bladeren of scrollen">Bladopties <span data-ic="down"></span></button><span class="pctl" id="pControls">
+        <div class="prev"><div class="pinfo"><span id="pPart" hidden role="group" aria-labelledby="pPartTitle"><b id="pPartTitle">Welke partij speel jij?</b><span id="pPartChoices"></span></span><span id="pInfo"></span><button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button class="sm" id="pLay" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak: dit liedje voor de band, jouw scherm en jouw papier (marges, gaten voor de map, dubbelzijdig)"><span data-ic="layout"></span> Opmaak</button><button class="sm" id="pOptions" aria-controls="pControls" aria-expanded="false" data-tip="Hoe je het blad nu bekijkt: als scherm of als papier, bladeren of scrollen">Bladopties <span data-ic="down"></span></button><span class="pctl" id="pControls">
           <span class="seg" role="group" aria-label="Weergave"><button data-sv="screen" data-tip="Schermindeling: bladeren of doorlopend lezen (alleen op dit apparaat)">Scherm</button><button data-sv="paper" data-tip="Papier: zoals het afgedrukt wordt (alleen op dit apparaat)">Papier</button></span>
           <select id="pLayout" aria-label="Podiumindeling" data-tip="Auto: scrollen in een smal venster en bladeren op een breed scherm"><option value="auto">Auto</option><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option></select>
           <span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel (alleen op dit apparaat)">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld (alleen op dit apparaat)">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's (alleen op dit apparaat)">Breedte</button></span>
@@ -2293,6 +2297,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <div class="lg"><span class="ll" id="pLlRand">Rand<small>ruimte rond het blad</small></span><span class="seg" role="group" aria-labelledby="pLlRand"><button data-ps="screenMargin" data-v="narrow">Smal</button><button data-ps="screenMargin" data-v="normal">Normaal</button><button data-ps="screenMargin" data-v="wide">Ruim</button></span></div>
           <div class="lg"><span class="ll" id="pLlGrips">Grepen<small>waar de diagrammen staan, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlGrips"><button data-ps="grips" data-v="top">Boven</button><button data-ps="grips" data-v="sections">Per sectie</button><button data-ps="grips" data-v="off">Geen</button></span></div>
           <div class="lg"><span class="ll" id="pLlTabs">Tabs<small>notenbalken met fretnummers, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlTabs"><button data-ps="hideTabs" data-v="false">Tonen</button><button data-ps="hideTabs" data-v="true">Verbergen</button></span></div>
+          <label class="lg" id="pPartPref" hidden><span class="ll">Mijn partij<small>Als je geen instrument of toegewezen partij hebt</small></span><select id="pPartSelect"></select></label>
           <div class="lg"><span class="ll" id="pLlLanes">Andere partijen<small>Toon ook de partijen van je bandleden</small></span><span class="seg" role="group" aria-labelledby="pLlLanes"><button data-ps="otherParts" data-v="hide">Verbergen</button><button data-ps="otherParts" data-v="show">Tonen</button></span></div>
           <div class="lg" data-lg="solos"><span class="ll" id="pLlSolos">Solonoten<small>tab onder [Solo] of Solo:; riffs en akkoorden blijven, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlSolos"><button data-ps="hideSolos" data-v="false">Tonen</button><button data-ps="hideSolos" data-v="true">Verbergen</button></span></div>
           </div>
@@ -2392,6 +2397,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   <button id="stageLay" data-tip="Indeling: automatisch (bladeren op elk scherm), pagina's of scrollen"></button>
   <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren" data-tip="Het blad vanzelf laten doorlopen. De snelheid hiernaast geldt alleen voor het blad."></button><button id="stageSlow" aria-label="Langzamer bladeren">−</button><b id="stageSpd" data-tip="Bladersnelheid van het blad"></b><button id="stageFast" aria-label="Sneller bladeren">+</button></span>
   <span id="stageQ"></span><button id="stageInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad"></button>
+  <button id="stageParts" hidden aria-pressed="false">Andere partijen tonen</button>
   <button id="stageLight" data-tip="Podiumlicht: normaal, amber of rood op zwart" aria-label="Podiumlicht"></button><button id="stageLockBtn" aria-pressed="false" data-tip="Vergrendelen: tikken doet niets meer, het pedaal werkt wel. Houd het slot vast om te ontgrendelen" aria-label="Vergrendelen"><span data-ic="lock"></span></button><button id="stagePedal" data-tip="Pedaal testen en instellen" aria-label="Pedaal"><span data-ic="key"></span></button><button id="stageTune" data-tip="Stemmen met de microfoon" aria-label="Stemmen"><span data-ic="note"></span></button></div><button id="stageMore" aria-controls="stageTools" aria-expanded="false" aria-label="Meer podiumknoppen"><span data-ic="dots"></span></button><button id="stageX" aria-label="Sluiten">Sluiten (Esc)</button></div>
 <div id="inkBar" hidden></div>
 <div id="print"></div>

@@ -121,6 +121,9 @@ Bas: Riff A x2
   anchored to the chord row. Consecutive parts share that anchor and
   stack in written order. A blank before a label detaches the part.
   Source rows start at zero and the end of a range is exclusive.
+  The sheet lays the anchor and visible parts on one measure grid.
+  A wrap repeats the string names and part labels together. A page
+  may turn between systems. Display copies never add time to a song.
 - A body with the remark `Riff A` defines that name for the part on
   first use. A later label for the same part with no body can refer to
   it with an optional repeat count. Unresolved names stay in the shared
