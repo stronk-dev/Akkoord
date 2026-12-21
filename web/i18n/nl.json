@@ -1084,6 +1084,7 @@
   "agenda.noSet": "Nog geen setlijst",
   "agenda.youAnswered": "Jij: {answer}",
   "agenda.yourAnswer": "Nog jouw antwoord",
+  "agenda.nextAsk": "Volgende",
   "agenda.asksHead": "Nog jouw antwoord:",
   "agenda.asksMore": "en nog {n}",
   "agenda.asksLabel": "Dagen die nog jouw antwoord vragen",

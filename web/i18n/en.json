@@ -1068,6 +1068,7 @@
   "agenda.noSet": "No setlist yet",
   "agenda.youAnswered": "You: {answer}",
   "agenda.yourAnswer": "You haven’t replied yet",
+  "agenda.nextAsk": "Next",
   "agenda.asksHead": "Awaiting your reply",
   "agenda.asksMore": "and {n} more",
   "agenda.asksLabel": "Dates that need your reply",

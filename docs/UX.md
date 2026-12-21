@@ -241,7 +241,7 @@ Accounts koppelen* for both shared and separate bands.
 `lid-card-instrument`, `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
 `two-roles`, `two-busy-name`, `lid-agenda`, `lid-ics`, `oud-first` (2.8). `two-answer`
-is `none` until one answer list spans the bands.
+opens the account's questions and reaches the answer buttons on the band's day sheet.
 
 **Flows.** *Musician without a band*, *Musician without a band publishes
 publicly*, *Multi-band musician* 1–2, *Ex-member* 2, *Invaller* 1 (found
@@ -854,7 +854,7 @@ and also browsable on its own.
   are always per device. Sync: DESIGN §7.1.
 - **Band chip** (Dec 2026, docs/BANDS.md). Next to the logo: the band of this
   tab. Its menu lists your bands (unread counts, Alt+1…9), *Agenda van al je
-  bands* (Ik → Agenda, read only), *Bij een andere band aansluiten* and *Nieuwe
+  bands* (Ik → Agenda, with links to answer), *Bij een andere band aansluiten* and *Nieuwe
   band beginnen*. Switching loads the other band's page; two tabs can be in two
   bands.
 - **Landing page** (`/` signed out; rebuilt 20 Dec 2026, J63; `web/src/app/landing.ts`):
@@ -1211,6 +1211,12 @@ the next three months, confirmed Scene attendance and selected substitute jobs,
 grouped by week (*Deze week*, *Volgende week*, *Week van …*, with how many clash
 that week). From 1100 px wide, *Week per band* shows each week as a lane per band
 over seven days, clashes outlined.
+At the top, *Nog jouw antwoord* lists open day parts across your bands for the
+next 30 days, including today. The first four show immediately. Open a row to
+answer *Kom je?* in that band. After saving, *Volgende* names the next band
+and day part, including another band on the same evening. The last answer
+links back to *Mijn agenda*. Starting in a band's own agenda keeps *Volgende*
+in that band.
 Open the source to act. A band link retains the event and switches to that band
 with the viewer's own access level. The calendar marks clashes by day part,
 excludes cancellations from clashes and shows how bookings affect availability.

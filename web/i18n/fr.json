@@ -1084,6 +1084,7 @@
   "agenda.noSet": "Pas encore de setlist",
   "agenda.youAnswered": "Toi : {answer}",
   "agenda.yourAnswer": "Tu n’as pas encore répondu",
+  "agenda.nextAsk": "Suivant",
   "agenda.asksHead": "En attente de ta réponse",
   "agenda.asksMore": "et encore {n}",
   "agenda.asksLabel": "Dates en attente de ta réponse",

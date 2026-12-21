@@ -4,7 +4,7 @@ import { showGone, isGone } from './gone.ts';
 import { roleIcon } from './roleicon.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
 import { discuss, refreshTalk } from './overleg.ts';
-import { eventPath } from './destinations.ts';
+import { agendaAnswerPath, eventPath, nextAgendaAsk, type AgendaAsk } from './destinations.ts';
 import { afspraakPath } from './afspraakpure.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
 // avond) whether they can; a part turns green (Compleet) when every part of
@@ -18,11 +18,11 @@ import { afspraakPath } from './afspraakpure.ts';
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
 import { detailsForm, detailsOf, timesLine, openDaySheet, type Details } from './draaiboek.ts';
-import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, type CtxItem, may } from './core.ts';
+import { $, esc, api, app, band, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, type CtxItem, may } from './core.ts';
 import { phoneWidth } from './objectpage.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
-import { t } from './i18n.ts';
+import { locale, t } from './i18n.ts';
 import { onLive } from './live.ts';
 import { askBadge, agendaTabs, openAsks } from './tiers.ts';
 import { askLine, nextAsk } from './askline.ts';
@@ -218,6 +218,7 @@ const CSS = `
 .plkh .plkmore{flex:none;min-width:44px;min-height:44px;padding:0;display:inline-grid;place-items:center}
 .plkc{margin:0;overflow-wrap:anywhere}
 .plkconf,.plknext{min-height:44px;width:100%;justify-content:center}
+.plknext[data-band-link]{white-space:normal;overflow-wrap:anywhere;min-width:0;text-align:center}
 .plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plkans button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
@@ -276,6 +277,10 @@ async function confirmMine(monthOnly: boolean) {
 
 async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   const k = key(me(), day, part), before = answers.get(k);
+  const round = activeRound();
+  const current = round?.event.day === day && round.event.part === part ? round : null;
+  if (current?.saving) return;
+  if (current) current.saving = true;
   const beforeC = confirmed.get(k);
   const beforeAuto = autos.get(k);
   if (a) { answers.set(k, a); confirmed.set(k, Math.floor(nowMs() / 1000)); if (beforeAuto) autos.set(k, { ...beforeAuto, answer: a, auto: false, override: true }) }
@@ -283,6 +288,10 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   drawGrid(); if (openDay === day) drawDay();
   ++loadSeq; // a refresh already on its way would bring back the old answer
   const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true);
+  if (current) {
+    if (r.ok) await refreshRound(current);
+    current.saving = false;
+  }
   // The badge's list also tells Volgende which later months still ask.
   if (r.ok) void askBadge().then(() => { if (openDay === day && !editing) drawDay() });
   if (r.ok && !editing) { await load(); drawAll(); if (a) void refreshTalk() }
@@ -734,15 +743,17 @@ const komConfirm = (e: Ev) => (e.state === 'voorstel' || e.state === 'optie') &&
 /** Kom je? asks only a member, for an appointment that still goes ahead, from today on. */
 const komAsks = (e: Ev) => e.state !== 'geschrapt' && e.day >= today() && plan.members.some(m => m.id === me()) && !editing;
 function komHtml(e: Ev, ask: boolean) {
-  const mine = answers.get(key(me(), e.day, e.part)), c = cov(e.day, e.part);
+  const round = activeRound(e.id);
+  // A suggested busy answer in another band still needs a hand answer here.
+  const mine = round?.open && !round.saving ? undefined : answers.get(key(me(), e.day, e.part)), c = cov(e.day, e.part);
   const what = `${KIND_NL[e.kind]}${e.state !== 'bevestigd' ? ` (${STATE_NL[e.state].toLowerCase()})` : ''}`;
   const when = [e.start || PART_NL[e.part].toLowerCase(), e.place].filter(Boolean).join(' · ');
   const n = manageItems(openDay!).filter(x => x !== '-' && x.run).length;
   return `<div class="plkom" data-part="${e.part}" data-ev="${e.id}" role="group" aria-label="${esc(ask ? `Kom je? ${what}, ${when}` : `${what}, ${when}`)}">
-    <div class="plkh"><span class="plkt">${ask ? `<b>Kom je?</b><span class="small">${esc(what)} · ${esc(when)}</span>` : `<b>${esc(what)}</b><span class="small">${esc(when)}</span>`}${e.state === 'bevestigd' && e.state_by ? `<span class="small plkby">${icon('check')} Bevestigd door ${esc(e.state_by)}</span>` : ''}</span>
+    <div class="plkh"><span class="plkt">${ask ? `<b>Kom je?${round ? ' · ' + esc(app.me?.workspace.name) : ''}</b><span class="small">${esc(what)} · ${esc(when)}</span>` : `<b>${esc(what)}</b><span class="small">${esc(when)}</span>`}${e.state === 'bevestigd' && e.state_by ? `<span class="small plkby">${icon('check')} Bevestigd door ${esc(e.state_by)}</span>` : ''}</span>
       ${n ? `<button type="button" class="plkmore" data-a="manage" aria-haspopup="menu" aria-label="Meer voor deze dag: status, mensen, regelen, beheren" data-tip="Status, herinneren, invaller, bewerken: alles op één plek">${icon('dots')}</button>` : ''}</div>
-    ${ask ? `<div class="plkans">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}" aria-pressed="${mine === a}"${mine === a ? ' data-tip="Nog eens tikken wist je antwoord"' : ''}>${icon(ANSWER_IC[a])} ${ANSWER_NL[a]}</button>`).join('')}</div>` : ''}
-    ${ask && mine ? nextHtml(e.day) : ''}
+    ${ask ? `<div class="plkans">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}"${round?.saving ? ' disabled' : ''} aria-pressed="${mine === a}"${mine === a ? ' data-tip="Nog eens tikken wist je antwoord"' : ''}>${icon(ANSWER_IC[a])} ${ANSWER_NL[a]}</button>`).join('')}</div>` : ''}
+    ${round ? roundNext(round) : ask && mine ? nextHtml(e.day) : ''}
     ${komConfirm(e) ? `<button type="button" class="pri plkconf" data-a="state" data-to="bevestigd" data-id="${e.id}" data-tip="Het gaat door">${icon('check')} Bevestigen</button>` : ''}
     ${e.state !== 'geschrapt' ? `<p class="plkc small"><span><b>${esc(decideCounts(c))}</b>${c.slots.length ? ` · ${c.green ? 'elke partij gespeeld' : 'mist: ' + esc(c.missing.join(', '))}` : ''}</span>${komRemind(e) ? reminderButton(e.id, false, true) : ''}</p>` : ''}
   </div>`;
@@ -755,6 +766,29 @@ function komRemind(e: Ev) {
   if (!mayManage(e) || e.state === 'geschrapt' || e.day < today() || deleting || editing) return false;
   return cov(e.day, e.part).by.geen.some(m => m.id !== me()) && eventsOf(e.day, e.part).find(x => x.state !== 'geschrapt')?.id === e.id;
 }
+// Only links from the personal agenda opt into crossing bands. The band
+// badge and ordinary day sheet keep using the band's own open days.
+interface PersonalRound { event: Ev; saving: boolean; open: boolean; next?: AgendaAsk }
+let personalRound: PersonalRound | null = null;
+function activeRound(id = personalRound?.event.id) {
+  return personalRound && personalRound.event.id === id && openDay === personalRound.event.day
+    && new URLSearchParams(location.search).get('van') === 'mijnagenda' ? personalRound : null;
+}
+async function refreshRound(round: PersonalRound) {
+  const r = await api<AgendaAsk[]>('GET', '/api/me/agenda?open=' + today(), undefined, true);
+  const e = round.event, slug = band();
+  round.open = r.ok && r.j.some(x => x.slug === slug && x.day === e.day && x.part === e.part);
+  round.next = r.ok ? nextAgendaAsk(r.j, { ...e, slug }) : undefined;
+}
+function roundNext(round: PersonalRound) {
+  if (round.open || round.saving) return '';
+  const n = round.next;
+  if (!n) return `<a class="btn plknext" href="/ik/agenda">${t('agenda.mine')} ${icon('right')}</a>`;
+  const d = new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+  const part = n.part === 'middag' ? t('agenda.afternoon') : t('agenda.evening');
+  return `<a class="btn plknext" data-band-link href="${esc(agendaAnswerPath(n))}">${t('agenda.nextAsk')} · ${esc(n.band)} · ${esc(d)} ${part} ${icon('right')}</a>`;
+}
+
 /** After an answer, while other days still ask: "Volgende: za 26 ›" (it
  *  replaces answering a list of days in place, UX §4ad). */
 function nextHtml(d: string) {
@@ -993,6 +1027,7 @@ function drawAll() {
 }
 
 export async function showPlanner(m: string | null, following?:()=>boolean) {
+  personalRound = null;
   const want = parseMonth(m) ?? month;
   if (want !== month) { month = want; openDay = null }
   if (!m && here() !== '/planner') history.replaceState(null, '', '/planner');
@@ -1034,7 +1069,13 @@ export async function showPlanner(m: string | null, following?:()=>boolean) {
     if (!event) { toast('Afspraak laden lukte niet.'); return }
   }
   const answering = q.get('antwoord') === event.part && event.state !== 'geschrapt';
-  history.replaceState(history.state, '', eventPath(event.day, target, Number(q.get('vraag'))) + (answering ? '&antwoord=' + event.part : ''));
+  if (!following && q.get('van') === 'mijnagenda') {
+    const round: PersonalRound = { event, saving: false, open: true };
+    await refreshRound(round);
+    if (location.href !== url) return;
+    personalRound = round;
+  }
+  history.replaceState(history.state, '', eventPath(event.day, target, Number(q.get('vraag'))) + (answering ? '&antwoord=' + event.part : '') + (personalRound ? '&van=mijnagenda' : ''));
   openDayPanel(event.day);
   const kom = document.querySelector<HTMLElement>(`#inspB .plkom[data-ev="${target}"]`);
   const card = kom ?? document.querySelector<HTMLElement>(answering ? `.plpart[data-part="${event.part}"]` : `.plev[data-ev="${target}"]`);
@@ -1127,7 +1168,7 @@ function dayClick(e: MouseEvent) {
   const all = t.closest<HTMLElement>('[data-all]');
   if (all) { for (const p of PARTS) setAnswer(d, p, (all.dataset.all || undefined) as Answer | undefined); return }
   const kom = t.closest<HTMLElement>('.plkom [data-ans]');
-  if (kom) { const a = kom.dataset.ans as Answer, p = kom.closest<HTMLElement>('[data-part]')!.dataset.part as Part; setAnswer(d, p, answers.get(key(me(), d, p)) === a ? undefined : a); return }
+  if (kom) { const a = kom.dataset.ans as Answer, p = kom.closest<HTMLElement>('[data-part]')!.dataset.part as Part; setAnswer(d, p, kom.getAttribute('aria-pressed') === 'true' ? undefined : a); return }
   const ans = t.closest<HTMLElement>('[data-ans]');
   if (ans) { setAnswer(d, ans.closest<HTMLElement>('[data-part]')!.dataset.part as Part, (ans.dataset.ans || undefined) as Answer | undefined); return }
   const kind = t.closest<HTMLElement>('[data-kind]');
@@ -1197,6 +1238,7 @@ function daySubmit(e: SubmitEvent) {
 function bindLive() {
   on('profile', async () => { if (app.me && $('vPlan').classList.contains('active') && !editing) { await load(); drawAll() } });
   on('me', () => {
+    personalRound = null;
     plan = empty(); answers.clear(); confirmed.clear(); unseen = []; lastSeen = Number.MAX_SAFE_INTEGER;
     if ($('vPlan').classList.contains('active')) showPlanner(month); else refreshBadge();
   });
@@ -1205,7 +1247,9 @@ function bindLive() {
   addEventListener('visibilitychange', async () => {
     if (!document.hidden) refreshBadge();
     if (document.hidden || !app.me || !$('vPlan').classList.contains('active') || editing) return;
-    await load(); drawAll();
+    const round = activeRound();
+    await Promise.all([load(), round && !round.saving ? refreshRound(round) : null]);
+    drawAll();
   });
   // A bandmate changed something: badge and grid follow at once.
   onLive(async e => {

@@ -554,6 +554,14 @@ optional `state`. The rules (docs/BANDS.md §13):
 - **Band page.** `GET /api/directory/{id}` serves another band's card to a band that shares a
   person with it, a space, or (listed and not blocked) the directory; `POST /api/connections`
   also accepts a band that shares a person.
+- **Personal availability.** `GET /api/me/agenda?open=YYYY-MM-DD` uses the
+  signed-in account and the device's date. It lists one answer per band, day
+  and day part in the Planner's 30-day window, using the same membership
+  checks and `askOpen` as the personal calendar. Only active lid and invaller
+  memberships count. A calendar RSVP or guest job never grants planner access.
+  The list carries the destination and label only. Each answer goes through
+  the target band's regular availability check. `/api/planner/open` stays
+  band-specific.
 - **Personal feed** (U18, migration `0106_account_feeds`, `server/agendafeed.go`,
   `store/agendafeed.go`). Ik → Agenda → *Abonneren*: one secret `.ics` link per account
   (`account_feeds`, only the token hash; `POST /api/me/agenda/feed` replaces it, `DELETE`
