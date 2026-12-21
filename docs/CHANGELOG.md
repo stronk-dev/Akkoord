@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0151 adds coffee invitations to the contact inbox. The server checks the personal introduction, probation, silent refusal, expiry and rate limits. Acceptance opens a one-on-one conversation.
 - Find support bands and anonymous jam or session availability in Spelen. Request an opening band when announcing a gig.
 
 - Plein moderators can lock, move, pin and rename topics. Readers get a separate moderation log. Authors may appeal a hidden message to administrators.

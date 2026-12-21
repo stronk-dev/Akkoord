@@ -332,6 +332,7 @@ func (s *server) seriesFollow(w http.ResponseWriter, r *http.Request) {
 // ---------- the event page ----------
 
 type scenePerson struct {
+	Coffee     int64  `json:"coffee,omitempty"` // named co-player's RSVP, never an account id
 	Name       string `json:"name"`
 	Band       string `json:"band"`
 	Category   string `json:"category"`
@@ -425,6 +426,9 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 			out["audience"] = true
 		} else if x.Musician {
 			people = append(people, scenePerson{Name: x.Name, Band: x.Band, Category: x.Category, Instrument: x.Instrument, PlayedWith: played[x.Account]})
+			if e.Kind == "jam" && v.insider() && x.Category == store.CatPlay && x.Account != m.Account {
+				people[len(people)-1].Coffee = x.ID
+			}
 			named[x.ID] = true
 			namedMembers[x.Member] = true
 		}

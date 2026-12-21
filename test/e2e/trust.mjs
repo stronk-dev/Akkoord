@@ -149,6 +149,26 @@ try {
   await J.go(`/overleg/${conv}`);
   check(await J.until(`return document.querySelector('#m${spam.j.id}')?.textContent.includes('Verborgen door beheer')`), 'hidden: the message shows as hidden by beheer');
 
+  // Coffee from a visible musician card opens just a personal conversation.
+  for (const [page, name] of [[A, 'Anna'], [U, 'Uma']]) {
+    const saved = await call(page, 'PUT', '/api/me/muzikantkaart', { on: true, name, instruments: ['bas'], region: 'utrecht' });
+    check(saved.status === 200, 'coffee: visible card for ' + name);
+  }
+  const recipient = (await call(U, 'GET', '/api/me/muzikantkaart')).j.card.id;
+  await A.size(390, 844);
+  await A.go('/scene/muzikanten/' + recipient);
+  check(await A.until(`return !!document.querySelector('#mpPage [data-coffee]')`), 'coffee: offered after probation');
+  await A.click('#mpPage [data-coffee]');
+  check(await A.until(`const d=document.querySelector('#coffeeDlg[open]');return !!d && d.scrollWidth<=d.clientWidth+1 && d.querySelector('textarea').value.includes('koffie te drinken')`), 'coffee: a draft fits a phone');
+  await A.ev(`document.querySelector('#coffeeForm select').value='weekend'`);
+  await A.click('#coffeeForm [type=submit]');
+  check(await toast(A, /Verstuurd/), 'coffee: invitation sent');
+  await U.go('/ik/privacy#pvIn');
+  check(await U.until(`const row=document.querySelector('#pvIn [data-kind=coffee]');return row?.textContent.includes('In het weekend') && !!row.querySelector('a[href^="/scene/muzikanten/"]') && !!row.querySelector('[data-report=coffee]')`), 'coffee: the inbox includes the preference, card and report button');
+  await U.click('#pvIn [data-kind=coffee] [data-pv=accept]');
+  check(await U.until(`return location.pathname.includes('/overleg/') && !document.querySelector('.pairdlg[open]') && document.body.textContent.includes('Jullie wilden koffie drinken')`), 'coffee: accept opens a one-on-one directly');
+  await A.size(1440, 900);
+
   // ---- minimum age 16 (U12): no mark on Band → Leden; an old one hides nobody ----
   await A.go('/band/leden');
   const mia = await A.until(`return (await (await fetch('/api/members')).json()).find(m=>m.name==='Mia')?.id`);
