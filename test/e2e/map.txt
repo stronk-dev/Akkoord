@@ -1490,6 +1490,10 @@ web/src/app/today.ts             adminnoband
 test/e2e/adminnoband.mjs         adminnoband
 # ---- J57: one list of instruments, and which one I play per song ------------
 test/e2e/instruments.mjs                  SELF
+web/src/song/reading.ts                  instruments songs chords layout gig practice reach
+web/src/song/reading.test.ts             NONE
+web/src/song/display.ts                  instruments songs chords layout gig practice reach
+web/src/song/chunks.ts                   instruments
 web/src/music/instruments.json            instruments songroles bezetting jam prikbord invaller needs profile band bands reach
 web/src/music/instruments.ts              instruments songroles bezetting jam prikbord invaller profile band reach
 web/src/music/instruments.test.ts         NONE

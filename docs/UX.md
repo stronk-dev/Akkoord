@@ -232,7 +232,7 @@ ex-member (2.8), invaller looking for work (2.3).
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Opnames zonder band* |
 
 **Measured by.** `nob-join`, `nob-join-via-invite`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-koffie`, `nob-prikbord`,
-`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-farewell-recordings`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`,
+`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-farewell-recordings`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`, `lid-stage-alto`,
 `lid-card-instrument`, `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
 `two-roles`, `two-busy-name`, `lid-agenda`, `lid-ics`, `oud-first` (2.8, `none`). `two-answer`
@@ -7381,8 +7381,23 @@ its own instrument takes it too, so a new band starts from it).
 | Journey | Before | Now, 390 | Now, 1440 |
 |---|---|---|---|
 | Bram on stage, song 3 is one he sings (`lid-stage-mypart`) | switch the instrument in Ik between songs, or read guitar grips | 0 taps per song once Podium is open (Setlijst → Podium: 2 to start) | same |
+| Lies reads her alto part on a tablet stand (`lid-stage-alto`) | transpose the chart by hand | 0 taps per song in Podium | same |
 | Lies sets alto sax once (`lid-instrument`) | not possible: six fretted instruments only | Ik → Instellingen → Weergave → Instrument → Altsaxofoon: 4 | 3 (Ik is on the rail) |
 | Sanne gives the tweede stem its instrument (`leider-song-part`) | free text | Song → ⋯ → Bezetting → Partij toevoegen → Instrument: 4 from the song | Song → Bezetting → Partij toevoegen → Instrument: 3 |
+
+*Reading a part (J85).* Ik → Instellingen → Weergave → Blad lezen defaults
+to Automatisch. A singer reads words and cues. A wind player reads written
+chords in B♭, E♭ or F. For a generic sax part, choose the exact instrument
+once in the profile. An alto player reads A over concert C, with both keys
+in the header. The source capo converts shapes to pitch before the written
+offset. The stage and set transpositions still apply. The offset never
+changes audio, a saved song or the member's key.
+
+The same setting offers ordinary chords, lyrics only and two degree systems
+for any instrument. Nashville and Roman degrees use the tonic in `Key:`
+as 1 or I, including in natural minor, and convert slash basses too.
+A missing key leaves chords visible with a hint. Screen, print and Podium
+measure the displayed symbols. Shared stage breaks keep source line numbers.
 
 Measured by `test/e2e/instruments.mjs` (390 and 1440) and the reach journeys
 above; the list and the resolver by `internal/instruments` and
