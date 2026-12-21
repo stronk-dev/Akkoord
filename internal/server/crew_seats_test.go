@@ -144,6 +144,8 @@ func TestCrewSeatThreeBands(t *testing.T) {
 		want(t, helper.do("GET", path, nil, nil), 403)
 	}
 	plot := mySeats + "/seats/" + itoa(s.ID) + "/events/" + itoa(ev.ID) + "/plot"
+	gear := strings.TrimSuffix(plot, "/plot") + "/gear"
+	want(t, helper.do("GET", gear, nil, nil), 404)
 	want(t, helper.do("GET", plot, nil, nil), 404)
 	change := crewRequest{Action: "share", Event: ev.ID, Rev: ev.Rev, Seat: s.ID, SeatRev: s.Rev}
 	want(t, hosts[1].do("POST", "/api/crew", change, nil), 404)
@@ -154,7 +156,14 @@ func TestCrewSeatThreeBands(t *testing.T) {
 	if !a.Gigs[0].Plot || !a.Gigs[0].Shared || a.Gigs[1].Shared || !seatBoard(t, host, ev.ID).Seats[0].Shared {
 		t.Fatal(a)
 	}
-	code, data, headers := helper.raw("GET", plot, nil, nil)
+	path := "/api/planner/events/" + itoa(ev.ID) + "/needs"
+	want(t, host.do("PUT", path, map[string]any{"rev": 0, "op": map[string]any{"op": "extra", "item": map[string]any{"k": "overig", "l": "private name", "n": 2}}}, nil), 200)
+	code, data, headers := helper.raw("GET", gear, nil, nil)
+	if code != 200 || !strings.Contains(string(data), `"label":"overig"`) || strings.Contains(string(data), "private") || !strings.Contains(headers.Get("Cache-Control"), "no-store") {
+		t.Fatalf("gear %d: %s", code, data)
+	}
+	want(t, stranger.do("GET", gear, nil, nil), 404)
+	code, data, headers = helper.raw("GET", plot, nil, nil)
 	if code != 200 || !strings.Contains(string(data), "Beta 52") || strings.Contains(string(data), "private phone") || strings.Contains(string(data), "Harbour") || !strings.Contains(headers.Get("Cache-Control"), "no-store") {
 		t.Fatalf("plot %d: %s", code, data)
 	}
@@ -164,6 +173,7 @@ func TestCrewSeatThreeBands(t *testing.T) {
 	change.Action, change.SeatRev = "unshare", currentSeat(t, host, s.ID).Rev
 	want(t, host.do("POST", "/api/crew", change, nil), 200)
 	want(t, helper.do("GET", plot, nil, nil), 404)
+	want(t, helper.do("GET", gear, nil, nil), 404)
 	change.Action, change.SeatRev = "share", currentSeat(t, host, s.ID).Rev
 	want(t, host.do("POST", "/api/crew", change, nil), 200)
 

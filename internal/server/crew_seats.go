@@ -494,6 +494,24 @@ func (s *server) seatTechnical(w http.ResponseWriter, r *http.Request, confirmed
 	return ws, event, true
 }
 
+// A sound engineer can read anonymous counts for a released gig or a
+// confirmed task. Revalidate the grant after deriving the current list.
+func (s *server) seatEquipment(w http.ResponseWriter, r *http.Request) {
+	ws, event, ok := s.seatTechnical(w, r, true)
+	if !ok {
+		return
+	}
+	lines, err := s.st.GigEquipment(r.Context(), ws, event)
+	if err != nil {
+		eventErr(w, err)
+		return
+	}
+	if _, _, ok := s.seatTechnical(w, r, true); !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, lines)
+}
+
 func (s *server) sharedSeatPlot(w http.ResponseWriter, r *http.Request) {
 	ws, event, ok := s.seatTechnical(w, r, false)
 	if !ok {
