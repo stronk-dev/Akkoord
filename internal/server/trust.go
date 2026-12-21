@@ -170,14 +170,9 @@ func (s *server) getPrivacy(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	chatBlocks, err := s.st.LiveChatBlocks(r.Context(), m.Account)
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
 	if m.Tier == store.TierHome {
 		// The inbox reads messages through /api/contact. No band preferences here.
-		writeJSON(w, http.StatusOK, map[string]any{"privacy": s.st.PrivacyOf(r.Context(), m.Account), "blocks": blocks, "live_blocks": chatBlocks})
+		writeJSON(w, http.StatusOK, map[string]any{"privacy": s.st.PrivacyOf(r.Context(), m.Account), "blocks": blocks})
 		return
 	}
 	in, out, err := s.st.Contacts(r.Context(), m.Account)
@@ -190,7 +185,7 @@ func (s *server) getPrivacy(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"privacy": s.st.PrivacyOf(r.Context(), m.Account), "live_blocks": chatBlocks, "blocks": blocks, "incoming": in, "outgoing": out, "busy_names": busy})
+	writeJSON(w, http.StatusOK, map[string]any{"privacy": s.st.PrivacyOf(r.Context(), m.Account), "blocks": blocks, "incoming": in, "outgoing": out, "busy_names": busy})
 }
 
 func (s *server) putPrivacy(w http.ResponseWriter, r *http.Request) {

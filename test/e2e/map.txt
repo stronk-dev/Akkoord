@@ -97,9 +97,6 @@ internal/server/machinefolders.go machinelink machines catworker backups
 internal/store/machinefolders.go machinelink machines catworker backups
 internal/db/migrations/0160_machine_folders.sql machinelink machines catworker backups
 internal/store/machines.go      machinelink machines catworker
-internal/store/machine_status.go machinelink ik reach
-internal/server/overzicht.go    machinelink
-web/src/app/ikoverzicht.ts      machinelink
 web/src/app/adminmachines.ts    machinelink machines catworker jobs workerjobs bestanden admin backups
 internal/server/machinesview.go machines machinelink workerjobs admin backups
 web/src/app/machinesview.ts     machines machinelink admin jobs backups
@@ -145,8 +142,6 @@ test/e2e/release.test.mjs       NONE
 # ---- the scripts and their helpers -------------------------------------------
 test/e2e/demo-band.mjs          walkthrough reach targets screenshots
 test/e2e/reach-journeys.mjs     reach
-test/e2e/cover-fixture.mjs      import reach
-web/src/song/cover.ts          import reach
 test/e2e/reach-moment.test.mjs  NONE
 test/e2e/reach-plan.mjs         reach
 test/e2e/reach-plan.test.mjs    NONE
@@ -262,7 +257,7 @@ web/src/app/editor.ts           songs align anchor chords player editview tabedi
 web/src/app/aanvullen.ts        aanvullen aanvullentake meetikken
 web/src/song/proposal.ts        aanvullen aanvullentake
 test/e2e/aanvullentake.mjs     SELF
-web/src/app/gereedschap.ts      align aanvullentools
+web/src/app/gereedschap.ts      aanvullentools
 web/src/song/tools.ts           aanvullentools aanvullen
 web/src/song/versiering.ts      versiering songs gig
 web/src/app/aanvullen.ts        aanvullentools
@@ -502,21 +497,16 @@ web/src/app/reccomments.ts      recordings songrecs nightpage
 web/src/app/takepills.ts        recordings recedit search social songrecs nightpage
 web/src/app/media.ts            photos recordings songrecs nightpage procview
 web/src/app/mediapure.ts        photos nightpage videozuinig
-test/e2e/video-zuinig.mjs       videozuinig videoplacement frameworksvideo
-test/e2e/frameworksvideo.mjs    SELF
-internal/frameworks/viewer.go   frameworksvideo
-internal/server/videoplay.go    frameworksvideo
-web/src/app/fwhls.ts            frameworksvideo
-web/src/app/videoplay.ts        frameworksvideo videozuinig videostandalone
+test/e2e/video-zuinig.mjs       videozuinig videoplacement
 test/e2e/video-standalone.mjs   videostandalone
 internal/db/migrations/0164_standalone_videos.sql videostandalone photos profile videoplacement
 internal/server/standalone.go   videostandalone photos profile
 internal/store/standalone.go    videostandalone photos profile videoplacement
-web/src/app/videos.ts           videostandalone photos profile songrecs frameworksvideo
+web/src/app/videos.ts           videostandalone photos profile songrecs
 test/e2e/video-placement.mjs    videoplacement
 internal/db/migrations/0177_video_frameworks.sql videoplacement frameworksadmin videostandalone
 internal/server/fwvideo.go      videoplacement frameworksadmin
-internal/store/fwvideo.go       videoplacement frameworksadmin frameworksvideo
+internal/store/fwvideo.go       videoplacement frameworksadmin
 internal/frameworks/vod.go      videoplacement
 internal/frameworks/fwfake/vod.go videoplacement
 internal/db/migrations/0161_video_placement.sql videoplacement machines machinelink photos videozuinig
@@ -525,10 +515,10 @@ internal/store/videocache.go    videoplacement videozuinig photos workerjobs
 internal/server/videoplacement.go videoplacement machines machinelink
 web/src/app/adminvideo.ts       videoplacement machines
 web/src/app/adminmachines.ts    videoplacement
-internal/server/media.go        videoplacement frameworksvideo
+internal/server/media.go        videoplacement
 internal/store/mediacopies.go   videoplacement
 internal/server/mediaplace.go   videoplacement
-web/src/app/media.ts            videozuinig frameworksvideo
+web/src/app/media.ts            videozuinig
 web/src/app/ik.ts               videozuinig
 internal/mediaproc/video.go     videozuinig
 internal/server/media*.go       videozuinig
@@ -757,18 +747,6 @@ web/brand/akkoord-logo-mail.png mail mailrecover
 # FrameWorks: only the isolated test transport
 internal/frameworks/*.go       frameworksadmin
 internal/frameworks/fwfake/*.go frameworksadmin
-web/src/app/broadcast*.ts live livechat
-test/e2e/live-rtc.mjs live livechat
-web/src/app/report.ts livechat
-web/src/app/privacy.ts livechat
-internal/server/livechat*.go livechat
-internal/store/livechat*.go livechat
-internal/db/migrations/0180_live_chat.sql livechat
-web/src/app/fwhls.ts live
-internal/frameworks/ingest.go live
-internal/server/broadcast*.go live livechat
-internal/store/broadcast*.go live livechat
-internal/db/migrations/0179_live_moments.sql live
 internal/db/migrations/0170_frameworks.sql frameworksadmin
 internal/store/frameworks.go  frameworksadmin datarights
 internal/server/frameworks.go frameworksadmin admin
@@ -789,9 +767,6 @@ internal/server/credentials.go  mailrecover
 test/e2e/notify.mjs             SELF
 # ---- presence states (tab switch, net nog hier) ----
 test/e2e/presence.mjs           presence
-web/src/app/follow.ts           presence
-web/src/app/sing.ts             presence
-web/src/app/practice.ts         presence
 
 # Cross-feature handoffs
 test/e2e/tour.mjs SELF
@@ -862,8 +837,8 @@ web/src/app/editor.ts            conflict
 web/src/app/songs.ts             conflict
 test/e2e/songroles.mjs            SELF
 internal/server/songroles.go      songroles practice
-internal/store/songroles.go       songroles practice datarights
-web/src/app/songroles.ts          songroles practice datarights
+internal/store/songroles.go       songroles practice
+web/src/app/songroles.ts          songroles practice
 web/src/app/roleicon.ts           songroles practice band availability bezetting
 internal/store/planner.go         songroles
 internal/store/versions.go        songroles
@@ -1193,16 +1168,7 @@ internal/store/trust.go          thuis
 internal/store/conversations.go  thuis
 
 # ---- releases (DESIGN §7.0.5, P1) ---------------------------------------------
-test/e2e/premiere.mjs             SELF
-web/src/app/premiere.ts           premiere reach
-web/src/app/premiereclock.ts      premiere
-web/src/app/premiereclock.test.ts NONE
-internal/server/premiere.go       premiere
-internal/server/premiere_test.go  NONE
-internal/server/releaseschedule.go premiere
-internal/store/releaseschedule.go premiere
-web/src/app/broadcastchat.ts      premiere
-web/src/app/releases.ts          release premiere
+web/src/app/releases.ts          release
 internal/server/releases.go      release
 internal/server/releases_test.go NONE
 internal/store/releases.go       release
@@ -1708,7 +1674,6 @@ web/src/app/coffee.ts            trust profile social samenspelen prikbord reach
 # ONLY=reach:changed uses these additional rules. Left: script names from
 # the map above. Right: a regexp over ID, home, actual steps and trigger.
 # Unknown screens keep the whole catalogue. The full suite never narrows.
-# reach-screen premiere => lid-premiere
 # reach-screen recordings recfind judge nightpage opnames sessionpage tracksplay procview publish recorder => opname|recording|take|session|/sessie|knip|studio|growth|album|upload|#r[ls]|#tTakes|aan-listen
 # reach-screen gig afspraak agenda beschikbaar availability sessies mijnagenda played => agenda|planner|afspraak|avond|gig|event|date|kom je|straks|wrapup|carry|day|setlist|laatste|repetitie|studio|meeting
 # reach-screen jam prikbord invaller pleinen samenspelen social => scene|prikbord|plein|#sc|jam|musician|muzikant|vraag|invaller|^mod-|^nob-|^inv-|follow

@@ -69,10 +69,6 @@ var operations = map[string]string{
 type variables map[string]any
 
 func (c *Client) call(ctx context.Context, op string, vars variables, out any) error {
-	return c.request(ctx, op, vars, out, "", "")
-}
-
-func (c *Client) request(ctx context.Context, op string, vars variables, out any, viewerToken, origin string) error {
 	q, ok := operations[op]
 	if !ok {
 		return Invalid
@@ -87,12 +83,6 @@ func (c *Client) request(ctx context.Context, op string, vars variables, out any
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
-	if viewerToken != "" {
-		req.Header.Set("X-Frameworks-Playback-JWT", viewerToken)
-		if origin != "" {
-			req.Header.Set("Origin", origin)
-		}
-	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		return Network

@@ -316,7 +316,6 @@ async function arrive(p, j, vp, from, tag, all) {
     if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme', value:'dark'}] });
     if (j.prep) await j.prep(p);
     await open(p, from);
-    if(j.afterOpen)await j.afterOpen(p);
     const steps = all.filter(s => !s.vp || s.vp === vp[0]);
     for (const s of steps) {
       const r = await runStep(p, s, vp);
@@ -633,7 +632,7 @@ async function fixture() {
   // One real, playable release outside the listener's band. Set follows
   // before each trip so following from the player remains repeatable.
   let listeningCard = 0, listeningRelease = 0;
-  if (!ONLY.length || ONLY.some(id => ['lid-premiere', 'lid-luisteren', 'lid-tijdreactie', 'lid-aanraden', 'aan-luisteren-bus', 'aan-onderweg', 'nieuw-ontdekken'].includes(id))) {
+  if (!ONLY.length || ONLY.some(id => ['lid-luisteren', 'lid-tijdreactie', 'lid-aanraden', 'aan-luisteren-bus', 'aan-onderweg', 'nieuw-ontdekken'].includes(id))) {
     listeningCard = (await must(M, 'GET', '/api/me/muzikantkaart')).card.id;
     const upload = await M.ev(`${MAKE_WAV}
       const headers={'X-Akkoord':'1','Content-Type':'application/json'};
@@ -643,8 +642,6 @@ async function fixture() {
     await must(M, 'POST', '/api/me/opnames/'+upload+'/complete', { duration:12 });
     listeningRelease = (await must(M, 'POST', '/api/me/releases', { recording:upload, title:'De heuvel', own_work:true, audience:'scene', replies:'on' })).id;
   }
-  // Set a fresh listening window per viewport in the isolated fixture.
-  const premiere = () => sql(`UPDATE releases SET premiere=1, created_at=unixepoch()*1000-1000, premiere_until=unixepoch()*1000+11000 WHERE id=${listeningRelease}`);
   const listeningSave = on => p => must(p, 'PUT', '/api/releases/'+listeningRelease+'/save', { on });
   const listenFollow = on => p => must(p, 'PUT', '/api/muzikanten/'+listeningCard+'/follow', { on });
   await park('Marit');
@@ -772,17 +769,13 @@ async function fixture() {
     }
     await p.ev(`localStorage.setItem('akkoord.reclaim',${JSON.stringify(JSON.stringify(wait))})`);
   };
-  // The machine link test exercises actual registration and permissions.
-  const ownerStatus = () => sql(`INSERT OR IGNORE INTO machines(id,name,created_at,offers_json)
-    VALUES('owner-test','Kelder',unixepoch(),'{"pools":[{"ok":true,"free":5000000,"total":9000000}]}');
-    INSERT OR REPLACE INTO server_settings(key,value) VALUES('machine_status:owner-test','${jules}')`);
   const stageFresh = async () => { await people.Jules.ev(`localStorage.removeItem('akkoord.stage.auto')`) };
   // The day of a gig (UX §4af): the jam at De Muziekkamer, with the set, starts within the hour, so
   // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
   const songTopic = await must(S, 'POST', `/api/b/${slug}/convs`, {kind:'topic', song:demo.ids.zomerregen, title:'Na de brug', text:'Wie geeft het teken voor het slot?'});
-  return { ownerStatus, demo, slug, secretID, secretPath, costYear, listeningCard, premiere, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh, waitingPhone };
+  return { demo, slug, secretID, secretPath, costYear, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh, waitingPhone };
 }
 
 // ---------------------------------------------------------------------------

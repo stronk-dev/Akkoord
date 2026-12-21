@@ -9,12 +9,6 @@ What bands see in the app is not listed here.
 - Song editor source tools use the existing chart and lyric importers for
   scoped replacements. The source remains in the browser until acceptance.
   A stale song revision requires reselecting the spot on the latest text.
-- A cover lookup reuses the recording search and local chart result in one preview with independent lyrics, chords and source choices. Local-only lookups omit the optional online Spotify chart search.
-- Migration 0180 adds signed-in live chat, per-room moderation and reversible host blocks. The regular report queue receives only the reported line. See `docs/LIVE.md` for retention and the release chat contract.
-- Migration 0179 keeps live marks and clip selections private to their creator. Signed-in event streaming uses WHIP or a separate encoder and a short-lived HLS or WHEP grant for playback.
-- `GET /api/video/{id}/play` resolves an optional native HLS stream after
-  checking media visibility and the band's delivery policy. Musician videos
-  retain their owner and card-specific routes. No new setting or migration.
 
 - Migration 0178 adds low-rate listening copies and the `rlow` processing duty, local by default. Offline playback uses per-account copies of saved releases on the device.
 - Migration 0177 adds FrameWorks video destinations and delivery settings. A move requires a verified read-back before the local original can be removed.

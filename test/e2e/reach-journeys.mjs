@@ -23,7 +23,6 @@
 // Personas (reach.mjs): leider Sanne, lid Jules, nieuw Kees, invaller Vera,
 // uitgenodigd Mila (joined through an invite link in the fixture), aanhang Joris, zonderband Femke, muzikantnieuw Puck, tweebands Anna, admin Noor, beheerzonderband Olaf (admin in no band), moderator Finn,
 // bemiddelaar Marit, organisator Olga, bezoeker (signed out), leerling.
-import {coverLookup} from './cover-fixture.mjs';
 const nav = (name, o = {}) => ({ op: 'nav', name, ...o });
 const tap = (spec, o = {}) => ({ op: 'tap', spec, ...o });
 const ctx = (spec, o = {}) => ({ op: 'ctx', spec, ...o });
@@ -169,7 +168,6 @@ export const JOURNEYS = c => {
     if (!o.none && !o.goal) throw Error(`journey ${id}: a goal (the answer itself) or none (why there is no path)`);
     return { id, persona, freq, device, title, budget: BUDGET[freq], fold: ['daily', 'weekly', 'once'].includes(freq), ...o };
   };
-  const coverSearch=[type('#sFind','Dwaallicht – Zon op de kade'),tap('#sList [data-find-cover]'),tap('#imHits button')];
   const day = d => `.pday[data-day="${d}"]`;
   // The date opens the appointment, the separate answer button opens the day sheet.
   const daySheet = (_d, ev) => [...upcoming, tap(`#agList [data-gig="${ev}"] .aganswer`)];
@@ -594,13 +592,6 @@ export const JOURNEYS = c => {
     J('lid-meetikken', 'lid', 'rare', 'desk', 'Tap the first beats so the chord rows get bar lines (Meetikken)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Song → Meespelen → Meetikken, or Bewerken → Aanvullen → Meetikken', none: 'needs a source that plays (a take, a file or a link); covered by meetikken.mjs: from the song 3 taps at 1440 (Meespelen, source, Meetikken), 4 at 390 (Meer)' }),
     J('lid-addsong', 'lid', 'monthly', 'desk', 'Add a new song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Liedjes → Liedje toevoegen', act: true,
       steps: [...songs], goal: '#sAdd' }),
-    // Sunday at a desk. The answer is the reviewed sheet with words,
-    // a matching chart and a playable link, before the irreversible save.
-    J('lid-cover-zoeken','lid','monthly','desk','Review a cover with lyrics, chords and a playable link from one recording search',{
-      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Liedjes → Artiest – Titel → Zoek tekst, akkoorden en links → opname',
-      afterOpen:coverLookup,steps:[...songs,...coverSearch],
-      trigger:{kind:'Checking the repertoire for a new cover',path:'/liedjes',steps:coverSearch},
-      goal:'#imReview:has(#imWords:checked):has(#imChoices input[data-slot=youtube]:checked) #imSheet .imPair b' }),
     // K84: Sunday at the desk, a cover with chords from one site and words from another: the preview says which chords to check.
     // A desk import requires a preview. The initial trip to Liedjes counts,
     // even though the monthly target fits once the musician is in the list.
@@ -756,9 +747,6 @@ export const JOURNEYS = c => {
     J('lid-aanvullen-tool', 'lid', 'monthly', 'desk', 'Fix one spot with a tool: wipe, bar lines, transpose or align a line or section (Gereedschap, P39)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap → Wissen', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#toolPal')], goal: { t: '^Wissen', sel: '.ctx [role=menuitem]' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#toolPal')] } }),
-    J('lid-uitlijnen', 'lid', 'monthly', 'desk', 'Move a chord to a syllable while preparing a song for rehearsal', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Song → Bewerken → Gereedschap → Uitlijnen',
-      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#pEdit',{opt:true}),tap('#toolPal'),T('^Uitlijnen',{sel:'.ctx [role=menuitem]'})],goal:'#alignDlg[open] .alChip.sel',
-      trigger:{kind:'the song page (already open)',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#pEdit',{opt:true}),tap('#toolPal'),T('^Uitlijnen',{sel:'.ctx [role=menuitem]'})]} }),
     J('lid-aanvullen-tab', 'lid', 'rare', 'desk', 'Put a tab staff under the chord row of a riff, with its measures, and fill it in the tab editor (Tab invoegen, P42)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Song → Bewerken → Tab → Waar', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), ...addTab], goal: '#tabEdit #tgWhere',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), ...addTab] } }),
@@ -876,10 +864,6 @@ export const JOURNEYS = c => {
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scCalls .fyrow, #scWeek a' }),
     J('lid-luisteren', 'lid', 'daily', 'phone', 'Hear the latest music from people I follow', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Scene → Voor jou → Nieuw van wie je volgt',
       prep:c.listenFollow?.(true), steps:[nav('scene'),tap('#scMusic [data-play-release]')], goal:'#recNow .np-links a[href*="/r/"]' }),
-    J('lid-premiere', 'lid', 'monthly', 'phone', 'Join a musician’s audio première from the notification', {
-      moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:1, act:true,
-      home:'Première notification → Meeluisteren', prep:c.premiere,
-      start:`/scene/muzikanten/${c.listeningCard}/r/${c.listeningRelease}`, steps:[], goal:'ak-premiere [data-join]' }),
     J('lid-tijdreactie', 'lid', 'monthly', 'phone', 'Pick a moment on a followed musician’s waveform and comment under my name', {
       moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, act:true, home:'Scene → Voor jou → recent release → choose a moment on the waveform → comment',
       prep:c.listenFollow?.(true), steps:[nav('scene'),tap(`#scMusic [data-release="${c.listeningRelease}"] a.lslink`),tap('.relScrub input')], goal:'#releaseComments form:not([hidden]) textarea' }),
@@ -1392,8 +1376,6 @@ export const JOURNEYS = c => {
       steps: [tap('#admBtn'), ...admTab('machines')], goal: '[data-machine-add]' }),
     J('adm-machine-folders', 'admin', 'once', 'desk', 'Find the disk grant before installing a machine', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Machine toevoegen',
       steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-machine-add]')], goal:'dialog[open] [data-grant-intro]' }),
-    J('adm-video-delivery', 'admin', 'rare', 'desk', 'Check the playback choice for members separately from the location of the original', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Video’s → Afspelen voor leden',
-      steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-video-settings]')], goal:'#admVideo[open] [name=delivery]' }),
     J('adm-video-placement', 'admin', 'rare', 'desk', 'Choose where video originals live before reviewing a move', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Bewaren → Video’s',
       steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-video-settings]')], goal:'#admVideo[open] [name=policy]' }),
     J('adm-move-review', 'admin', 'rare', 'desk', 'Find the catalogue location and the machine responsible before moving it', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Catalogus',
@@ -1618,8 +1600,8 @@ export const JOURNEYS = c => {
       none: 'no journey for the operator side of a death or an abandoned account' }),
     J('zaal-first', 'leider', 'rare', 'desk', 'Give the rehearsal room what we need: copy the list for the room staff', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.14', home: 'the rehearsal → Wat we nodig hebben → Lijst voor de ruimte kopiëren',
       start:`/afspraak/${c.veraEv}`, steps:[],goal:'#vAfspraak .ndBox [data-nd=copy]' }),
-    J('machine-first', 'lid', 'rare', 'desk', 'The machine owner sees what their own machine does for the server', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.20', home: 'Ik → Mijn machine', prep: c.ownerStatus,
-      steps: [...ik], goal: {t:'Kan uit', sel:'[data-my-machine] strong'} }),
+    J('machine-first', 'admin', 'rare', 'desk', 'The machine owner sees what their own machine does for the server', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.20', home: 'Mijn machine (for whoever enrolled it)',
+      none: 'not built: the enrolling owner sees nothing of their machine unless they are an admin' }),
     J('minder-report', 'bezoeker', 'rare', 'desk', 'Someone reports that a member is younger than 16', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.9', home: 'Melden → Jonger dan 16',
       none: 'the Jonger dan 16 report has no measured journey' }),
 

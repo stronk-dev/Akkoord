@@ -294,22 +294,7 @@ async function wakeLock(l: Live) {
   draw(l);
 }
 
-// Keep the capture independent of the video sender. Switching cameras or
-// losing the uplink must not stop or change the device recording.
-export async function recordBroadcast(meta: Meta, source: MediaStream) {
-  if (live || starting || !supported()) return;
-  const audio = new MediaStream(source.getAudioTracks().map(t => t.clone()));
-  await start(meta, audio);
-  const own = activeRecording();
-  if (!own || own.stream !== audio) { audio.getTracks().forEach(t => t.stop()); return }
-  return {
-    active: () => live === own && !own.stopping,
-    mark: (btn:HTMLElement) => { if (live === own) void recorderAction('recmark',meta,btn) },
-    stop: () => { if (live === own) stop(own) },
-  };
-}
-function activeRecording(): Live | null { return live }
-async function start(meta: Meta, broadcast?: MediaStream) {
+async function start(meta: Meta) {
   const who = identity();
   if (!who || starting) return;
   if (!supported()) { toast('Deze browser kan niet opnemen.', 6000, 'shake'); return }
@@ -318,7 +303,7 @@ async function start(meta: Meta, broadcast?: MediaStream) {
   let stream: MediaStream | undefined, ctx: AudioContext | undefined, draft:Draft|undefined;
   let unlock: (() => void) | undefined, releaseMeter:(()=>void)|undefined;
   try {
-    const selected=broadcast ?? await chooseInput();
+    const selected=await chooseInput();
     if(!selected)return;
     stream=selected;
     const track=stream.getAudioTracks()[0];
@@ -385,7 +370,7 @@ async function start(meta: Meta, broadcast?: MediaStream) {
     host.redraw(d.id);
     // Recording already runs. Registration can wait for connectivity.
     void register(p).then(async remote=>{
-      if(!broadcast&&live===l&&!l.stopping&&mine(p))await host.opened(remote);
+      if(live===l&&!l.stopping&&mine(p))await host.opened(remote);
     }).catch(e=>{
       if(!d.remote)d.auto=true;
       p.error=e.message;
