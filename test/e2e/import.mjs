@@ -1,3 +1,4 @@
+import {coverLookup} from './cover-fixture.mjs';
 import { songAction, sources } from './song-actions.mjs';
 import { listenShots } from './listenshots.mjs';
 // An import must remain a draft until the user applies it.
@@ -403,5 +404,50 @@ try {
   const scatPath = await a.until(`return document.getElementById('scatLink')?.getAttribute('href')`);
   const shared = await a.ev(`return (await (await fetch('/api/s/${(scatPath||'').slice(3)}')).json()).body||''`);
   check(/^\/s\//.test(scatPath||'') && shared.includes('Fietspad') && !/NLAAA|aaaaaaaa|deezer|youtube|studio|· live|ISRC|MusicBrainz/i.test(shared),'sources: a share without lyrics carries no ids, links or labels',shared.slice(0,400));
+  // One proposal on both widths. Stop at preview on the first pass, then
+  // actually save, inspect the revision and continue in both existing tools.
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await a.size(w,h);
+    await a.go('/liedjes');
+    await a.until(`return !!document.querySelector('#sFind:not([hidden])')`);
+    await coverLookup(a);
+    await a.type('#sFind','Dwaallicht – Zon op de kade');
+    check(await a.until(`return !!document.querySelector('[data-find-cover]')&&!coverCalls.length`),'cover '+w+': filtering the band stays private');
+    await a.click('[data-find-cover]');
+    await a.until(`return document.querySelector('#imHits .imTags')?.textContent.includes('Akkoordvoorstel')`);
+    await a.click('#imHits button');
+    check(await a.until(`return document.querySelector('#imReview.imCover #imWords:checked') && document.querySelector('#imSheet .imPair b')
+      && document.querySelector('#imChoices input[data-slot=youtube]:checked')&&!document.querySelector('#imChoices input[data-slot=spotify]').checked
+      && document.querySelector('#imBody').value.includes('De veerpont zwaait terug')`),'cover '+w+': review words, matching chords and selected links together');
+    check(await a.ev(`const d=document.querySelector('#songImport'),a=document.querySelector('#imSheet').getBoundingClientRect(),
+      b=document.querySelector('#imVocals').getBoundingClientRect();return d.scrollWidth<=d.clientWidth+1&&a.width>0&&b.height>=44&&(${w}<900?a.bottom<=b.top:a.right<=b.left)`),'cover '+w+': the sheet sits above or beside the choices');
+    check(await a.ev(`const q=coverCalls.filter(c=>c.path.endsWith('song-lookup')),l=coverCalls.filter(c=>c.path.endsWith('catalogue/search'));
+      return q.length===2&&q[0].data.artist==='Dwaallicht'&&q[0].data.title==='Zon op de kade'&&Object.keys(q[1].data).join()==='ids'
+        &&l.length===1&&coverCalls.filter(c=>c.path==='/api/v2/search').length===1&&coverCalls.filter(c=>c.path==='/api/get/501').length===1
+        &&!JSON.stringify(coverCalls).includes('veerpont zwaait')&&!(await (await fetch('/api/songs')).json()).some(s=>s.title==='Zon op de kade')`),'cover '+w+': one query, ID enrichment only, no early save');
+    if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/cover-preview-'+w+'.png');
+    await a.click('#imWords');
+    check(await a.ev(`const v=document.querySelector('#imBody').value;return !/veerpont|Line times|Word times/.test(v)&&v.includes('Chord source:')`),'cover '+w+': omit lyrics and timing independently');
+    await a.click('#imWords');
+    await a.type('#imMode','new');
+    check(await a.ev(`const v=document.querySelector('#imBody').value;return v.includes('De veerpont')&&!v.includes('Chord source:')`),'cover '+w+': keep only the words and chosen links');
+    await a.type('#imMode','catalogue');
+    if(w===1440){
+      await a.click('#imBack');
+      await a.ev('coverCalls.length=0');
+      await a.click('#imChordFind');
+      check(await a.until(`return coverCalls.length>=2&&coverCalls.every(c=>c.data&&!c.data.wide&&!c.path.endsWith('song-lookup'))`),'cover: local-only never requests the online Spotify extension or LRCLIB');
+      await a.click('#imClose');
+      continue;
+    }
+    await a.click('#imSave');
+    const savedID=await a.until(`return !document.querySelector('#songImport')&&document.querySelector('#coverNext')&&Number(location.pathname.split('/').pop())`);
+    check(!!savedID&&await a.ev(`const v=(await (await fetch('/api/songs/${savedID}')).json()).body;return v.includes('De veerpont')&&v.includes('Chord source:')&&v.includes('youtube.com/watch?v=abcdefghijk')&&!v.includes('spotify.com/')`),'cover: one save stores lyrics, chord credit and only selected links');
+    await a.click('[data-cover-sources]');
+    check(await a.until(`return document.querySelector('#inspB [data-slot=youtube][data-state=linked]')&&location.pathname.endsWith('/${savedID}')`),'cover: Bronnen continues on that recording');
+    await a.click('#inspX');
+    await a.click('[data-cover-fill]');
+    check(await a.until(`const f=document.querySelector('#fillPane [data-card=lyrics]');return f&&f.querySelector('[name=artist]')?.value==='Dwaallicht'&&f.querySelector('[name=title]')?.value==='Zon op de kade'&&location.pathname.endsWith('/${savedID}')`),'cover: Aanvullen keeps artist and title on the same song');
+  }
   finish();
 } catch(e) {finish(e)}
