@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // "Band aanvragen" (/aanvragen, DESIGN §6.4): someone who wants to start a
 // band but knows nobody on this server asks the server admin. There is no
 // open sign-up. The form solves a small proof of work (pow.ts) while the
@@ -201,7 +201,7 @@ async function drawStatus(root: HTMLElement, code: string) {
   const r = await api<Status>('POST', '/api/band-requests/status', { code }, true);
   if (r.status === 404) { keep(''); await drawForm(root); toast(uiText('uiLanding.dieCodeKennenWeNiet'), 6000, 'shake'); return }
   if (!r.ok) { root.innerHTML = `<section><p>${r.status === 429 ? uiText('uiLanding.teVeelPogingenWachtEen') : uiText('common.offline')}</p></section>`; return }
-  const s = r.j, until = new Date(s.expires * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
+  const s = r.j, until = new Date(s.expires * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
   musician = !!s.region;
   keep(code);
   if (musician && s.state === 'approved') await loadRegions();

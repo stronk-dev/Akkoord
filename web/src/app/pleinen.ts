@@ -1,5 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Pleinen (/scene/pleinen, /scene/plein/{id}): the Scene's forum, for
 // musicians only (a lid or invaller, or anyone let in with the Muzikantkaart
 // on: store.PleinReader). The Scene draws them in its Pleinen tab
@@ -494,7 +494,7 @@ async function showReaderLog(p: Plein) {
     const action = e.action === 'slow' ? 'Langzame modus' : e.action === 'verborgen' ? 'Bericht verborgen' : e.action === 'teruggezet' ? 'Bericht teruggezet' : e.action;
     const reason = e.action === 'slow' ? slowLabel(Number(e.reason)) : e.reason;
     return `<li><div>${subject}${esc(action)}${reason ? ` · ${esc(reason)}` : ''}
-      <div class="small">${esc(e.actor || uiText('firstday.admin'))} · ${esc(new Date(e.at).toLocaleString('nl-NL'))}</div></div></li>`;
+      <div class="small">${esc(e.actor || uiText('firstday.admin'))} · ${esc(new Date(e.at).toLocaleString(locale()))}</div></div></li>`;
   }).join('') || `<li class="small">${uiText('uiOverleg.nogGeenIngrepen')}</li>`;
 }
 

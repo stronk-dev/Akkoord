@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Wie betaalde wat (DESIGN §10.7, UX §4p). Two places:
 //   - the Kosten section of an event (planner event, scene event, open jam):
 //     who paid what that night, for whom, by weight (0, ½, 1, 2, 3) or by
@@ -39,7 +39,7 @@ const who = (p: Person) => p.band ? `${esc(p.name)} <span class="small">· ${esc
 const whoTxt = (p: Person) => [p.name,p.band].filter(Boolean).join(" · ");
 const cents = (s: string) => parseEuro(s) ?? 0;
 const plain = (c: number) => euro(c).replace('€ ', '');
-const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 
 function css() {
   if (!document.getElementById('wbwCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'wbwCss', textContent: CSS }));
@@ -142,7 +142,7 @@ export function expenseHtml(x: Expense, open = false, withEvent = false) {
     <div class="wbwparts small">${partsLine(x)}</div>
     ${x.deleted ? `<div class="small wbwnote">${icon('x')} ${uiText('uiBand.weggehaaldDoor')} ${esc(x.deleted_by ?? '')}</div>` : x.updated_by ? `<div class="small wbwnote">${icon('pencil')} ${uiText('uiBand.aangepastDoor')} ${esc(x.updated_by)}</div>` : ''}
     ${!withEvent ? `<div class="row wbwact">${x.can_edit ? `<button class="sm" data-w="edit">${icon('pencil')} ${uiText('set.change')}</button><button class="sm" data-w="del">${uiText('firstbook.remove')}</button>` : ''}${x.log?.length ? `<button class="sm" data-w="log" aria-expanded="${open}">${icon('list')} ${uiText('uiLiedjes.geschiedenis')}</button>` : ''}</div>
-    ${open && x.log ? `<ul class="wbwlog small">${x.log.map(l => `<li>${new Date(l.at).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}: ${esc(l.action)} door ${esc(l.by)} (${esc(l.summary)})</li>`).join('')}</ul>` : ''}` : ''}</li>`;
+    ${open && x.log ? `<ul class="wbwlog small">${x.log.map(l => `<li>${new Date(l.at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}: ${esc(l.action)} door ${esc(l.by)} (${esc(l.summary)})</li>`).join('')}</ul>` : ''}` : ''}</li>`;
 }
 
 function newForm(p: EventPage, x?: Expense, keep?: FormState): FormState {

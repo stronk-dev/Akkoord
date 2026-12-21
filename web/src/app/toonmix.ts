@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // One sheet on the shared player. Player capabilities come from the
 // active source, never the currently visible song or recording page.
@@ -79,7 +79,7 @@ export function drawMixSheet(dialog: HTMLDialogElement, t: Session, sound: PlayR
     <output data-heard aria-live="polite"></output>
     <button class="sm" data-original aria-pressed="${t.original}">${uiText('uiOpnames.origineel')}</button>
     ${t.tuning ? `
-      <p class="small">${uiText('uiOpnames.voorDeBand2')} ${esc(fmtCents(band) || uiText('uiOpnames.geenCorrectie'))}${t.tuning.updated ? ' · '+esc(t.tuning.author || uiText('uiLiedjes.bandlid'))+' · '+new Date(t.tuning.updated).toLocaleDateString('nl-NL') : ''}${t.mine != null ? ` · <span data-mine>${uiText('copy.you')}: ${esc(fmtCents(t.mine) || '0 ct')} ${uiText('uiOpnames.alleenJij2')}</span>` : ''}</p>
+      <p class="small">${uiText('uiOpnames.voorDeBand2')} ${esc(fmtCents(band) || uiText('uiOpnames.geenCorrectie'))}${t.tuning.updated ? ' · '+esc(t.tuning.author || uiText('uiLiedjes.bandlid'))+' · '+new Date(t.tuning.updated).toLocaleDateString(locale()) : ''}${t.mine != null ? ` · <span data-mine>${uiText('copy.you')}: ${esc(fmtCents(t.mine) || '0 ct')} ${uiText('uiOpnames.alleenJij2')}</span>` : ''}</p>
       <label>${uiText('uiOpnames.halveTonen')} <select data-cent-semis${t.saving ? ' disabled' : ''}>${range(12, semis)}</select></label>
       <label>${uiText('uiOpnames.fijn')} <strong data-cent-value>${signed(fine)} cent</strong></label>
       <div class="fine"><button class="sm" data-fine="-1" aria-label="1 cent lager"${t.saving ? ' disabled' : ''}>−</button>

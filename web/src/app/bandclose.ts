@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { locale, t as uiText } from './i18n.ts';
 // Band opheffen (Bandinstellingen; docs/DESIGN.md §10.2e, UX §4q; the
 // server's bandclose.go). A lid downloads the export, proposes; every lid
 // agrees; then 30 days read-only in which any lid (or the admin) undoes it;
@@ -15,7 +15,7 @@ interface Closure {
   exported?: number; exported_by?: string; fresh: boolean; blocked?: boolean; resting?: boolean; spaces: string[];
 }
 
-const day = (ms: number) => new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+const day = (ms: number) => new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 const names = (xs: string[]) => xs.length ? xs.map(esc).join(', ') : 'niemand';
 
 /** What closing means, for whom: the journey written out before anyone agrees. */

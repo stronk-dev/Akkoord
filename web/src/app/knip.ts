@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Knip aanpassen (docs/UX.md §4ak): fix where one take starts or ends, from
 // the take itself. Bram hears that a take stops 20 s early; under ⋯ on that
 // take he opens this, sees only that take with what comes before and after
@@ -83,7 +83,7 @@ export async function openKnip(take: KnipTake, host: KnipHost) {
   d.className = 'dlg knip';
   d.setAttribute('aria-label', uiText('context.trim'));
   d.innerHTML = `<header class="jhead"><h2>${icon('scissors')} ${uiText('context.trim')}</h2><button data-k="x" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></header>
-    <p class="kn-kick small">${esc(take.name)} · ${esc(new Date(take.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }))}</p>
+    <p class="kn-kick small">${esc(take.name)} · ${esc(new Date(take.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }))}</p>
     <p class="small">${uiText('uiOpnames.uitDeOpnameVanDe')}${clock(rc.chapter.start)}–${clock(rc.chapter.end)}${uiText('uiOpnames.jeZietAlleenDezeTake')}</p>
     <div class="kn-wave" id="knWave"><canvas aria-hidden="true"></canvas><span class="kn-old" data-e="s" title="${uiAttribute('uiOpnames.oudeBegin')}"></span><span class="kn-old" data-e="e" title="${uiAttribute('uiOpnames.oudeEind')}"></span>
       <span class="kn-sel"></span><span class="kn-head" hidden></span>

@@ -1,4 +1,4 @@
-import { localizeLabel, t as uiText } from './i18n.ts';
+import { locale, localizeLabel, t as uiText } from './i18n.ts';
 // Keep a private local copy until the server confirms the final size. A
 // crash can leave an unsealed prefix, which must never look like a full take.
 import type { Rec } from './recordings.ts';
@@ -329,7 +329,7 @@ async function start(meta: Meta, broadcast?: MediaStream) {
     const track=stream.getAudioTracks()[0];
     if (identity() !== who) throw failure(401);
     const mime = TYPES.find(t => MediaRecorder.isTypeSupported(t)) ?? '';
-    const name = meta.name || `${uiText('firstcard.recording')} ${new Date().toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+    const name = meta.name || `${uiText('firstcard.recording')} ${new Date().toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
     const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 128000 } : undefined);
     ctx = new AudioContext();
     await ctx.resume().catch(() => {});

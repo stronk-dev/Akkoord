@@ -1,4 +1,4 @@
-import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // The Opnames library (/opnames, docs/UX.md §4d), v2: one entry per session.
 // A session is a night, (day, part, planner event): the sources the member
@@ -174,8 +174,8 @@ let openKey = new URLSearchParams(location.search).get('open') ?? '';
 let observer: IntersectionObserver | null = null;
 let qT = 0;
 
-const fmtDay = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const fmtLong = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const fmtDay = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const fmtLong = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const isoDay = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const grouped = () => o.group !== 'flat';
@@ -457,7 +457,7 @@ function drawSongs(el: HTMLElement) {
     return;
   }
   if (ov.shared) {
-    el.innerHTML = `<p class="small pad">${uiText('uiOpnames.watDeBandMetJe')}</p><ul class="rs-shared">${ov.shared.map(x => `<li><a class="rs-srow" href="/opnames/${x.id}" data-id="${x.id}">${icon('play')} <b>${esc(x.title)}</b> <span class="small">${esc(new Date(x.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }))}</span></a></li>`).join('')}</ul>`;
+    el.innerHTML = `<p class="small pad">${uiText('uiOpnames.watDeBandMetJe')}</p><ul class="rs-shared">${ov.shared.map(x => `<li><a class="rs-srow" href="/opnames/${x.id}" data-id="${x.id}">${icon('play')} <b>${esc(x.title)}</b> <span class="small">${esc(new Date(x.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }))}</span></a></li>`).join('')}</ul>`;
     return;
   }
   const w = el.clientWidth || root.clientWidth || 360;
@@ -515,7 +515,7 @@ function drawBody() {
 }
 /** Draw items[from…] at the end and watch the last one for more. */
 const monthOf = (day: string) => day.slice(0, 7);
-const monthHtml = (day: string) => `<h4 class="rl-month small" role="none">${esc(new Date(day + 'T12:00').toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' }))}</h4>`;
+const monthHtml = (day: string) => `<h4 class="rl-month small" role="none">${esc(new Date(day + 'T12:00').toLocaleDateString(locale(), { month: 'long', year: 'numeric' }))}</h4>`;
 function appendItems(from: number) {
   const el = root?.querySelector<HTMLElement>('#rlItems');
   if (!el) return;
@@ -600,7 +600,7 @@ function sessBadges(g: LibGroup) {
   const unpub = recs.reduce((s, r) => s + (r.edit && !r.sample ? r.unpublished ?? 0 : 0), 0), changed = recs.reduce((s, r) => s + (r.edit && !r.sample ? r.changed ?? 0 : 0), 0);
   return (recs.length && recs.every(r => r.sample) ? `<span class="rbadge smpb" data-tip="${uiAttribute('uiOpnames.voorbeeldGemaaktBijDeVoorbeeldliedjes')}">${uiText('uiLiedjes.voorbeeld')}</span>` : '')
     + (g.unread ? `<span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : '')
-    + (g.archived ? `<span class="rbadge arch" data-tip="${uiAttribute('uiOpnames.gearchiveerd')}${g.archived_by ? ` door ${esc(g.archived_by)}` : ''}${g.archived_at ? ` op ${esc(new Date(g.archived_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }))}` : ''}">${uiText('uiOpnames.gearchiveerd')}</span>` : '')
+    + (g.archived ? `<span class="rbadge arch" data-tip="${uiAttribute('uiOpnames.gearchiveerd')}${g.archived_by ? ` door ${esc(g.archived_by)}` : ''}${g.archived_at ? ` op ${esc(new Date(g.archived_at).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }))}` : ''}">${uiText('uiOpnames.gearchiveerd')}</span>` : '')
     + (recs.some(r => r.visibility === 'private') && !g.takes ? `<span class="rbadge own" data-tip="${uiAttribute('uiOpnames.nogNietGepubliceerdAlleenJij')}">${uiText('uiOpnames.eigenRonde')}</span>` : '')
     + (unpub ? `<span class="rchip" data-tip="${uiAttribute('uiOpnames.nummersDieDeBandNog')}">${unpub} ${uiText('uiLiedjes.nietGepubliceerd')}</span>` : '')
     + (changed ? `<span class="rchip warn" data-tip="${uiAttribute('uiOpnames.gepubliceerdeNummersDieJeDaarna')}">${changed} ${uiText('firstday.changed')}</span>` : '');
@@ -608,7 +608,7 @@ function sessBadges(g: LibGroup) {
 /** Who archived a session and when (an archived one). */
 function soonHtml(g: LibGroup, k: string) {
   if (!k.startsWith('n') || !g.archived) return '';
-  const when = g.archived_at ? new Date(g.archived_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const when = g.archived_at ? new Date(g.archived_at).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   return `<span class="rl-soon small">${uiText('uiOpnames.gearchiveerd')}${g.archived_by ? ` door ${esc(g.archived_by)}` : ''}${when ? ` op ${esc(when)}` : ''}</span>`;
 }
 function sessActions(g: LibGroup, k: string, page = false) {

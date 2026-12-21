@@ -1,3 +1,5 @@
+import { t as uiText } from './i18n.ts';
+import { locale } from './i18n.ts';
 // Conversation text without DOM: message bodies are plain text with a small
 // markdown subset, rendered here with everything escaped. Also the mention
 // rule (the same as store.Mentions on the server), the composer's "@…"
@@ -181,10 +183,10 @@ export function dayKey(ms: number): string {
 /** The label of a day separator: Vandaag, Gisteren, or the weekday and date. */
 export function dayLabel(ms: number, now = Date.now()): string {
   const k = dayKey(ms);
-  if (k === dayKey(now)) return 'Vandaag';
-  if (k === dayKey(now - 864e5)) return 'Gisteren';
+  if (k === dayKey(now)) return uiText('agenda.today');
+  if (k === dayKey(now - 864e5)) return uiText('copy.yesterday');
   const d = new Date(ms), sameYear = d.getFullYear() === new Date(now).getFullYear();
-  return d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) });
+  return d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) });
 }
 
 /** Does m continue prev's group (same author, same day, within 5 minutes,

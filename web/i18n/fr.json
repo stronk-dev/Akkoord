@@ -11108,7 +11108,7 @@
   "uiShell.zonderTekst": "Sans paroles",
   "uiShell.vulDeBandnaamEnDe": "Saisissez le nom et le code de bande, ou seulement le code ou sous-code de l'appareil. Des espaces peuvent également être utilisés.",
   "uiShell.codeOfLinkInvoeren": "Saisir un code ou un lien",
-  "uiShell.nieuweAanvraagOpenBandLeden": "Nouvelle application. Ouvrir Groupe → Membres pour vérifier le code.",
+  "uiShell.nieuweAanvraagOpenBandLeden": "Nouvelle demande. Ouvre Groupe → Membres pour vérifier le code.",
   "uiShell.vergelijkHetNummerMetDe": "Comparez le numéro avec le demandeur. Seulement au même numéro que vous donnez accès.",
   "uiShell.jeEigenApparaatKoppelen": "Associer ton appareil",
   "uiShell.wilErbijAls": "souhaite rejoindre le groupe comme",
@@ -12360,5 +12360,10 @@
   "copy.myUploads_many": "{n} fichiers dans tes envois. Toi seul peux les voir tant que tu ne les partages pas avec le groupe.",
   "copy.offlineSets_one": "{n} setlist",
   "copy.offlineSets_other": "{n} setlists",
-  "copy.offlineSets_many": "{n} setlists"
+  "copy.offlineSets_many": "{n} setlists",
+  "copy.yesterday": "Hier",
+  "copy.edited": "modifié",
+  "copy.fromTime": "à partir de {time}",
+  "copy.fromTomorrow": "demain à partir de {time}",
+  "copy.fromDate": "à partir du {date} à {time}"
 }

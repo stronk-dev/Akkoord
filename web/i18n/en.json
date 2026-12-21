@@ -12294,5 +12294,10 @@
   "copy.myUploads_one": "{n} file is in your uploads. Only you can see it until you share it with the band.",
   "copy.myUploads_other": "{n} files are in your uploads. Only you can see them until you share them with the band.",
   "copy.offlineSets_one": "{n} setlist",
-  "copy.offlineSets_other": "{n} setlists"
+  "copy.offlineSets_other": "{n} setlists",
+  "copy.yesterday": "Yesterday",
+  "copy.edited": "edited",
+  "copy.fromTime": "from {time}",
+  "copy.fromTomorrow": "tomorrow from {time}",
+  "copy.fromDate": "from {date} at {time}"
 }

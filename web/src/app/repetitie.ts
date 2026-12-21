@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 import { t as msg } from './i18n.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { reviewRehearsal } from './rehearsallog.ts';
@@ -55,7 +55,7 @@ function take(j: Agenda): Agenda {
   return r.doc;
 }
 
-const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', o);
+const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(d + 'T12:00').toLocaleDateString(locale(), o);
 const shortDay = (d: string) => fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' });
 const songOf = (id?: number) => songs.find(s => s.id === id);
 const title = (it: Item) => it.song ? songOf(it.song)?.title || uiText('uiLiedjes.liedje') : it.topic || '';

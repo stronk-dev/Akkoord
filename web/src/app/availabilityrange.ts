@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Finite answers for the planner, independent of the standing rehearsal rule.
 import { t as labelText } from './i18n.ts';
 import { formDialog, api, esc, owner, toast } from './core.ts';
@@ -10,7 +10,7 @@ const names = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag
 const week = [1, 2, 3, 4, 5, 6, 0];
 const parts = uiTable(() => ({ middag: uiText('firstday.afternoon'), avond: uiText('firstday.evening'), dag: uiText('firstday.allDay') }));
 const answers = uiTable(() => ({ kan: uiText('firstsub.can'), misschien: uiText('agenda.maybe'), niet: uiText('firstsub.cant') }));
-const label = (day: string) => new Date(day).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const label = (day: string) => new Date(day).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const css = `
 .plrange form{grid-template-columns:minmax(0,1fr)}
 .plrange .rr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
@@ -62,7 +62,7 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
       `<button type="button" data-${key}="${v}" aria-pressed="${v === 'avond' || v === 'kan'}">${word}</button>`).join('')}</div>`;
   }
   function drawMonth() {
-    form.querySelector('[data-month]')!.textContent = new Date(month + '-01').toLocaleDateString('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    form.querySelector('[data-month]')!.textContent = new Date(month + '-01').toLocaleDateString(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
     cal.innerHTML = week.map(i => `<span class="small">${names[i].slice(0, 2)}</span>`).join('') + monthGrid(month).map(day =>
       `<button type="button" data-date="${day}" class="${day.startsWith(month) ? '' : 'out'}" aria-label="${label(day)}">${+day.slice(-2)}</button>`).join('');
   }

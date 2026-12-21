@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Releases (DESIGN §7.0.5): a lid turns a published take into a release
 // with its own page: a title, a cover, a note, a day and who hears it.
 //
@@ -138,9 +138,9 @@ function css() {
   document.head.append(Object.assign(document.createElement('style'), { id: 'releaseCss', textContent: CSS }));
 }
 
-const planned = (x: Release) => x.release_at ? (x.premiere ? `${uiText('uiOpnames.premiereOp')} ` : `${uiText('uiOpnames.ingeplandVoor')} `) + new Date(x.release_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const planned = (x: Release) => x.release_at ? (x.premiere ? `${uiText('uiOpnames.premiereOp')} ` : `${uiText('uiOpnames.ingeplandVoor')} `) + new Date(x.release_at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
 const localDateTime = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map(w => [...w][0]).join('').toUpperCase() || '♪';
 
 /** The cover: the picture, or the band's initials. */

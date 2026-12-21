@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // The agenda has one writer (repetitie.ts). These two compact views only
 // prepare operations for it. No private worklist data is posted or cached here.
 import { t as labelText } from './i18n.ts';
@@ -60,7 +60,7 @@ export async function suggestAgenda(view:View) {
     return `<label class="rtChoice"><input type="checkbox" value="${from+i}" ${s.present?'disabled':''}>
       <span><b>${esc(view.title({id:'',song:s.song}))}</b>${info?`<small>${esc(info)}</small>`:''}</span></label>`;
   }).join('');
-  const date=gig?new Date(gig.day+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short'}):'';
+  const date=gig?new Date(gig.day+'T12:00').toLocaleDateString(locale(),{day:'numeric',month:'short'}):'';
   body.innerHTML=`<p class="small">${labelText('runband.suggestHint')}</p>
     <section><h3>${uiText('learn.nextGig')}${gig?' · '+esc(date):''}</h3>
       ${gigCount?`<p class="small">${esc(gig?.setlist_name||uiText('agenda.setlist'))}</p>${choices(0,gigCount)}`:`<p class="small">${uiText('uiAgenda.geenKomendOptredenMetLiedjes')}</p>`}

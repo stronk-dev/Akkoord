@@ -1,4 +1,4 @@
-import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Gespeeld: mark a setlist (or a planner event) as played, a small history
 // block per song, the "lang niet gespeeld" list filter, and setlist fill
 // suggestions. The log itself is a list of frozen snapshots (server side);
@@ -22,7 +22,7 @@ export interface EventLike { id: number; day: string; kind: Kind; place: string;
 export const KIND_NL: Record<Kind, string> = uiTable(() => ({ optreden: uiText('firstsub.gig'), repetitie: uiText('uiOpnames.repetitie'), studio: uiText('agenda.studio') }));
 export const today = () => isoLocal(new Date());
 export const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) =>
-  d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', o) : '';
+  d ? new Date(d + 'T12:00').toLocaleDateString(locale(), o) : '';
 
 // ---------- data: the log, band songs and song bodies (cached) ----------
 let log: Played[] | null = null, logP: Promise<Played[]> | null = null;

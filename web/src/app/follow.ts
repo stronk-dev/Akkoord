@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { dateFormatter, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Play along: a mode in Nu speelt with shared transport, count-in,
 // tempo and metronome over a local file, a permitted take or chapter, the song's
 // YouTube/Spotify link (embedded player, or a new tab with a manual clock when
@@ -589,7 +589,7 @@ function showSources(show: boolean) {
   $('dkSrc').hidden = !show;
   $('dkSources').setAttribute('aria-expanded', String(show));
 }
-const takeDate = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+const takeDate = dateFormatter({ day: 'numeric', month: 'short', year: 'numeric' });
 const takeDay = (t: PracticeTake) => takeDate.format(new Date(t.day + 'T12:00'));
 const takeLabel = (id: string, t: PracticeTake) => aliases[id as keyof typeof aliases] || 'Take · ' + takeDay(t);
 function takeDescription(t: PracticeTake) {

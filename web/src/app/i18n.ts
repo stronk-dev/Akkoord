@@ -93,6 +93,13 @@ export function useLanguage(lang: Lang, cat: Dict | null, english: Dict | null =
 export const lang = (): Lang => active;
 export const locale = (): string => LOCALE[active];
 
+/** A formatter declared before sign-in must follow later account language changes. */
+export function dateFormatter(options: Intl.DateTimeFormatOptions) {
+  let formatter: Intl.DateTimeFormat;
+  localizeLabel(() => { formatter = new Intl.DateTimeFormat(locale(), options) });
+  return { format: (value: Date | number) => formatter.format(value) };
+}
+
 /** A message in the active language. */
 export function t(key: string, params?: Record<string, string | number>): string {
   const s = lookup(chain, key) ?? key;

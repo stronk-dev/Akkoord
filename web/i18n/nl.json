@@ -12294,5 +12294,10 @@
   "copy.myUploads_one": "{n} bestand staat in je eigen uploads. Alleen jij ziet het tot je het deelt met de band.",
   "copy.myUploads_other": "{n} bestanden staan in je eigen uploads. Alleen jij ziet ze tot je ze deelt met de band.",
   "copy.offlineSets_one": "{n} setlijst",
-  "copy.offlineSets_other": "{n} setlijsten"
+  "copy.offlineSets_other": "{n} setlijsten",
+  "copy.yesterday": "Gisteren",
+  "copy.edited": "bewerkt",
+  "copy.fromTime": "vanaf {time}",
+  "copy.fromTomorrow": "morgen vanaf {time}",
+  "copy.fromDate": "vanaf {date} {time}"
 }

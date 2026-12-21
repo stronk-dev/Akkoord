@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // "Wat we nodig hebben" (store/needs.go, DESIGN §10.6b, UX.md Sessies):
 // the equipment a rehearsal needs from its room, derived on the server from
 // who comes and what they play. The band profile lives in Band → Spullen,
@@ -30,7 +30,7 @@ interface ProfileView {
   suggest: Record<string, Item[]>; plot?: { counts: Record<string, number>; profile: Record<string, number>; add: Item[] };
 }
 
-const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
 const readonly = () => app.me?.band_status?.state === 'readonly';
 const path = (id: number) => `/api/planner/events/${id}/needs`;
 export const needsHref = (id: number) => afspraakPath(id) + '#needs';
@@ -81,7 +81,7 @@ function draw(box: HTMLElement, v: NeedsView) {
         ${l.for.length ? `<small>${l.for.map(w => esc(w.name) + (w.maybe ? '*' : '')).join(', ')}</small>` : ''}${l.unused ? `<small class="ndUnused">${uiText('uiAgenda.niemandMeerDieDitGebruikt')}</small>` : ''}</span>
       <span class="ndState">${esc(status(l))}</span></button></li>`;
   const text = roomText(v.lines, fmtDay(v.day), v.start || '', v.part, v.kan, v.maybe);
-  const asked = v.asked ? new Date(v.asked.at * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+  const asked = v.asked ? new Date(v.asked.at * 1000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '';
   box.innerHTML = `<div class="ndHead"><h3>${icon('equipment')} ${msg('daypanel.gear')}</h3>
       ${v.lines.length ? `<span class="ndBadge" data-open="${v.open > 0}">${v.open ? v.open + ' regelen' : 'Geregeld'}</span>` : ''}</div>
     <p class="small">${v.kan} ${v.kan === 1 ? msg('daypanel.yes') : msg('daypanel.yesMany')}${v.maybe ? `, ${v.maybe} ${msg('agenda.fxMaybe')}` : ''} · ${msg('daypanel.who',{source:v.source === 'bezetting' ? msg('daypanel.lineup') : msg('daypanel.fixed')})}${v.room ? ` · gedeelde ruimte ${esc(v.room.name)}` : ''}</p>

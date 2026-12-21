@@ -1,5 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
-import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 // A band's channel (DESIGN §7.0.5, docs/SOCIAL.md §6): the band writes short
 // posts; anyone signed in whom the post reaches replies at once. The band
@@ -77,7 +77,7 @@ function css() {
   document.head.append(Object.assign(document.createElement('style'), { id: 'kanaalCss', textContent: CSS }));
 }
 
-const when = (ms: number) => new Date(ms).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = (ms: number) => new Date(ms).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const clip = (s: string, n: number) => [...s].length > n ? [...s].slice(0, n).join('') + '…' : s;
 
 /** Band posts on a band's page: the composer for a lid of this band, the posts

@@ -2593,7 +2593,7 @@ function pageActions(): CtxItem[] {
 type RevInfo = { id: number; author: string; created_at: number; kind: string; label: string; grips: boolean };
 type RevDoc = { body: string; chords: Grip[] | null };
 const KIND_NL: Record<string, string> = uiTable(() => ({ text: uiText('songs.textTab'), transpose: uiText('copy.transposed'), grips: uiText('rail.grepen'), status: uiText('firstday.status'), restore: uiText('copy.restored'), import: 'Import', fork: uiText('uiLiedjes.nieuweVersie'), version: uiText('firstday.version'), merge: uiText('copy.merged') }));
-const revWhen = (t: number) => new Date(t * 1000).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' });
+const revWhen = (t: number) => new Date(t * 1000).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 const revWhat = (v: RevInfo) => v.label || KIND_NL[v.kind] || uiText('songs.textTab');
 
 /** Back from an old version (and from the Proberen bar) to the current one. */

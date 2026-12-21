@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Performance ratings. The recording editor's edit history and timed
 // comments are independent. Never persist this projection on the device.
 import { t as labelText } from './i18n.ts';
@@ -18,7 +18,7 @@ interface Review { takes: JudgeTake[]; progress: Record<string, string> }
 const url = '/api/recordings/judge';
 const labels = uiTable(() => ([uiText('uiShell.geenOordeel'), uiText('uiShell.goed'), 'Matig', uiText('uiShell.wegErmee')]));
 const mine = (t: JudgeTake) => t.votes.find(v => v.member === app.me?.id);
-const date = (t: JudgeTake) => new Date(t.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+const date = (t: JudgeTake) => new Date(t.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 const clock = (s: number) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const byChapter = new Map<string, JudgeTake>();
 const byRecording = new Map<number, JudgeTake>();

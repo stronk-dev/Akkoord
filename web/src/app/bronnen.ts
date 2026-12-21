@@ -1,5 +1,5 @@
 import { MISMATCH, UNCHECKABLE } from '../song/plausible.ts';
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // The Bronnen card (docs/UX.md): one slot per music service for a song.
 // Each slot is Gekoppeld, Voorstel or Niet gekoppeld. A slot searches only
 // its own service, once, on a member's tap; YouTube only on an explicit tap
@@ -302,7 +302,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
   /** Charts the band turned down for this song: on the server, the same for every member. */
   let band = new Set<string>();
   const dismissed = () => new Set([...load<string[]>(dkey, []), ...[...band].map(id => 'chords|' + id)]);
-  const when = (t: number) => new Date(t * (t < 1e12 ? 1000 : 1)).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+  const when = (t: number) => new Date(t * (t < 1e12 ? 1000 : 1)).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
   function draw() {
     // An open search keeps its results: a late lookup never redraws it.
     if (closed() || sheet || preview || loop) return;

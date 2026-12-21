@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { locale, t as uiText } from './i18n.ts';
 // Privacy controls who can reach the account. The inbox owns requests.
 // The devices that get push notifications moved to Meldingen (notify.ts).
 import { api, app, esc, toast, arm, tier, full } from './core.ts';
@@ -24,7 +24,7 @@ interface BusyName { member: number; band: string; on: boolean }
 interface Data { privacy: Privacy; blocks: Block[]; live_blocks?: {id:number;name:string}[]; busy_names?: BusyName[] }
 interface Requests { incoming: Contact[]; outgoing: Contact[] }
 
-const day = (t: number) => new Date(t * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+const day = (t: number) => new Date(t * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 
 let root: HTMLElement | null = null;
 

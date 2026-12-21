@@ -11052,7 +11052,7 @@
   "uiShell.zonderTekst": "Ohne Songtext",
   "uiShell.vulDeBandnaamEnDe": "Geben Sie den Bandnamen und -code oder nur den Gerätecode oder Untercode ein; Leerzeichen können auch verwendet werden.",
   "uiShell.codeOfLinkInvoeren": "Code oder Link eingeben",
-  "uiShell.nieuweAanvraagOpenBandLeden": "Neue Anfrage. Open Band → Mitglieder, um den Code zu überprüfen.",
+  "uiShell.nieuweAanvraagOpenBandLeden": "Neue Anfrage. Öffne Band → Mitglieder, um den Code zu prüfen.",
   "uiShell.vergelijkHetNummerMetDe": "Vergleichen Sie die Nummer mit dem Antragsteller. Nur unter derselben Nummer geben Sie Zugriff.",
   "uiShell.jeEigenApparaatKoppelen": "Eigenes Gerät verbinden",
   "uiShell.wilErbijAls": "möchte beitreten als",
@@ -12294,5 +12294,10 @@
   "copy.myUploads_one": "{n} Datei ist in deinen Uploads. Nur du siehst sie, bis du sie mit der Band teilst.",
   "copy.myUploads_other": "{n} Dateien sind in deinen Uploads. Nur du siehst sie, bis du sie mit der Band teilst.",
   "copy.offlineSets_one": "{n} Setlist",
-  "copy.offlineSets_other": "{n} Setlists"
+  "copy.offlineSets_other": "{n} Setlists",
+  "copy.yesterday": "Gestern",
+  "copy.edited": "bearbeitet",
+  "copy.fromTime": "ab {time}",
+  "copy.fromTomorrow": "morgen ab {time}",
+  "copy.fromDate": "ab {date} um {time}"
 }

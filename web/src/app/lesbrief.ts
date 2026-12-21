@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Lesbrief links (docs/DESIGN.md §13a, docs/UX.md Lesbrief): a teacher who
 // runs a lesson band shares one setlist with pupils and parents who have no
 // account. The server builds the page from a fixed list: when and where, the
@@ -15,7 +15,7 @@ interface Take { recording: number; kind: 'docent' | 'les' }
 interface Link { ref: string; times: string; place: string; scat: boolean; expires: number; takes: Take[]; consent_by?: string; consent_at?: number; by: string; created_at: number }
 interface Own { id: number; name: string; day: string; duration: number }
 
-const day = (unix: number) => new Date(unix * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+const day = (unix: number) => new Date(unix * 1000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const DAYS = uiTable(() => ([[7, '1 week'], [30, uiText('uiLiedjes.n1Maand')], [90, '3 maanden'], [180, 'half jaar'], [366, '1 jaar']] as const));
 
 function summary(l: Link): string {

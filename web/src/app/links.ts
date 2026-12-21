@@ -1,4 +1,4 @@
-import { localizeLabel, t as uiText, uiTable } from './i18n.ts';
+import { locale, localizeLabel, t as uiText, uiTable } from './i18n.ts';
 import { pairRow } from './settingsui.ts';
 import { t } from './i18n.ts';
 import { revealRequest, may, actToast, nav } from './core.ts';
@@ -21,7 +21,7 @@ export const setSecondLid = (on: boolean) => { secondLid = on };
 export const openApprovals = () => approvalList;
 interface Link { ref: string; kind: 'device' | 'invite' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
 const types = uiTable(() => ({ device: 'Apparaat', invite: uiText('uiShell.uitnodiging'), direct: uiText('uiShell.directeToegang'), share: uiText('learn.collection'), scat: uiText('uiShell.zonderTekst') }));
-const time = (sec: number) => new Date(sec * 1000).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const time = (sec: number) => new Date(sec * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export let enterCode: string;
 localizeLabel(() => { enterCode = `<form id="codeForm">
@@ -172,7 +172,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   holder.hidden = false;
   holder.innerHTML = (device ? `<div class="pairCode" id="devCode">${esc(grouped(r.j.token))}</div>
     <span class="small">${uiText('uiShell.typDezeCodeOpJe')} <b>${uiText('invite.signIn')}</b> ${uiText('uiShell.staatOpElkePaginaZolang')}</span>` : `<strong class="plate">${esc(r.j.token)}</strong>
-    <span class="small">${uiText('uiShell.uitnodigingAls')} <b>${esc(TIER_NAME[t].toLowerCase())}</b>${r.j.until ? ` tot en met <b>${esc(new Date(r.j.until + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }))}</b>, daarna ${r.j.after === 'oud-lid' ? 'oud-lid' : 'aanhang'}` : ''}${uiText('uiShell.n14DagenGeldigEenLid')}${t === 'aanhang' || !secondLid ? '' : uiText('uiShell.daarnaKeurtEenTweedeLid')}.</span>${r.j.held ? `<span class="small" id="bHeld"><b>${uiText('uiShell.dezeLinkWachtEerstOp')}</b> ${uiText('uiShell.nieuweUitnodigingenVanJullieBand')}</span>` : ''}`) + `
+    <span class="small">${uiText('uiShell.uitnodigingAls')} <b>${esc(TIER_NAME[t].toLowerCase())}</b>${r.j.until ? ` tot en met <b>${esc(new Date(r.j.until + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }))}</b>, daarna ${r.j.after === 'oud-lid' ? 'oud-lid' : 'aanhang'}` : ''}${uiText('uiShell.n14DagenGeldigEenLid')}${t === 'aanhang' || !secondLid ? '' : uiText('uiShell.daarnaKeurtEenTweedeLid')}.</span>${r.j.held ? `<span class="small" id="bHeld"><b>${uiText('uiShell.dezeLinkWachtEerstOp')}</b> ${uiText('uiShell.nieuweUitnodigingenVanJullieBand')}</span>` : ''}`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
     <div class="row"><button class="sm" data-copy-link>${copied ? 'Link gekopieerd' : uiText('context.copyLink')}</button>
     <span class="small">${uiText('uiShell.kenmerk')} ${esc(r.j.ref.slice(0, 4))}</span></div>`;

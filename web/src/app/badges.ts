@@ -1,4 +1,4 @@
-import { t as uiText, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiTable } from './i18n.ts';
 // Band badges set by the server admin (Beheer, Officieel, Geverifieerd,
 // custom ones), and the words for what the server's rules refuse (pauses,
 // the allowlist, plans, a paused band). DESIGN §6.4.
@@ -43,7 +43,7 @@ const PAUSE: Record<string, string> = uiTable(() => ({
 /** A band's state (grace or read-only) and why, in words. */
 export function bandStateText(s: { state: string; reason?: string; closes?: number; fallback?: string }): string {
   if (s.reason === 'opheffen') {
-    const when = s.closes ? `${uiText('uiBeheer.op')} ${new Date(s.closes).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}` : uiText('uiIk.over30Dagen');
+    const when = s.closes ? `${uiText('uiBeheer.op')} ${new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })}` : uiText('uiIk.over30Dagen');
     const t = tier();
     if (t === 'aanhang') return `${uiText('uiIk.dezeBandWordt')} ${when} ${uiText('uiIk.opgehevenTotDanKunJe')}`;
     return `${uiText('uiIk.dezeBandWordt')} ${when} opgeheven: alles is alleen-lezen. Daarna wordt alles van de band gewist: liedjes, opnames, foto's en video's, en alle kanalen. Bewaar wat je wilt houden: je eigen gegevens onder Ik → Instellingen → Je gegevens en hulp${t === 'lid' ? uiText('uiIk.allesVanDeBandMet') : ''}. ${t === 'lid' ? uiText('uiIk.terugdraaienKanTotDieDag') : uiText('uiIk.eenLidKanHetTot')}`;

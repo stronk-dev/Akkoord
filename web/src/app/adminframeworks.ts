@@ -1,4 +1,4 @@
-import { t as uiText, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiTable } from './i18n.ts';
 // Server → Inrichten → Video en live. Only the server talks to FrameWorks.
 // A replacement token is never copied into page state.
 import { esc, type ApiRes } from './core.ts';
@@ -29,7 +29,7 @@ const messages:Record<string,string> = uiTable(() => ({
   only_copy:uiText('uiBeheer.haalDeEnigeKopieenEerst'),
 }));
 const bytes=(n:number)=>n<1048576?Math.ceil(n/1024)+' kB':n<1073741824?Math.ceil(n/1048576)+' MB':(n/1073741824).toLocaleString('nl-NL',{maximumFractionDigits:2})+' GB';
-const day=(n:number)=>n?new Date(n*1000).toLocaleString('nl-NL'):uiText('uiOverleg.nogNiet');
+const day=(n:number)=>n?new Date(n*1000).toLocaleString(locale()):uiText('uiOverleg.nogNiet');
 const term=(d:number)=>d?d+' dagen':'onbeperkt';
 
 export async function drawFrameworks(box:HTMLElement,adm:Admin) {

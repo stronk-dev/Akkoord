@@ -1,5 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { dateFormatter, t as uiText, uiAttribute } from './i18n.ts';
 // Boekbaar and the band's side of a mediated evening (store/mediation.go).
 // Bandinstellingen → Boekbaar (lid, off by default): the kinds of evening,
 // region, for fun or paid, minimum fee per musician, own sound, set length
@@ -34,7 +34,7 @@ ${CARD_CSS}`;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
 
-const short = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+const short = dateFormatter({ weekday: 'short', day: 'numeric', month: 'short' });
 
 /** The calm request as a card (Vandaag → Te doen, and Boekbaar). */
 export function askHtml(a: BandAsk, may: boolean): string {

@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Overleg: threads on a subject ("Intro tempo", "Wie zingt het tweede
 // couplet"), band-wide or anchored to a song (optionally a section), a setlist
 // or a rehearsal; and the songs on Suggestie with their ja / nee / maakt niet
@@ -58,7 +58,7 @@ let bandFilter: Filter = '';
 let retired = 0; // songs on Niet meer: they live in Liedjes (K38), Overleg only points there
 let picks: { songs: SongInfo[]; setlists: SetInfo[]; events: Ev[] } | null = null;
 
-const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 const typing = (root: HTMLElement) => { const f = document.activeElement as HTMLInputElement | null; return !!f && root.contains(f) && f.matches('input,textarea,select') && !!f.value };
 const kindIcon = (k: Kind, rec = false) => rec ? 'wave' : k === 'topic' ? 'chat' : k === 'add' ? 'plus' : 'x';
 
@@ -178,7 +178,7 @@ async function promoAction(a: string, c: Msg | undefined, btn: HTMLElement) {
 }
 
 function deadlineText(t:Thread) {
-  return esc(new Date(t.closed_at||t.decision!.deadline).toLocaleString('nl-NL',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}));
+  return esc(new Date(t.closed_at||t.decision!.deadline).toLocaleString(locale(),{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}));
 }
 function proposalHtml(t: Thread) {
   const st = state(t)!, g = byChoice(t.votes), mine = t.votes?.find(v => v.member === app.me?.id)?.choice, closed = !!t.closed_at;
@@ -219,7 +219,7 @@ function threadHtml(p: Extract<Pane, { kind: 'thread' }>) {
   </div>`;
 }
 
-const dayLabel = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+const dayLabel = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 function newHtml(p: Extract<Pane, { kind: 'new' }>) {
   const song = p.song, pk = picks ?? { songs: [], setlists: [], events: [] };
   const back = p.back ? `<button type="button" class="sm tkback" data-a="back">${icon('back')} ${esc(song?.title || uiText('venue.back'))}</button>` : '';
