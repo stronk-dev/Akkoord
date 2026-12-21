@@ -118,6 +118,60 @@ Current audience checks and full membership in the host band are required,
 or the publisher themselves. The status exposes only the caller's own
 selections. Migration 0179 deletes them with the account or stream.
 
+### Archive a recording
+
+A recorded broadcast with a signal enters a durable queue when it ends.
+The archive worker collects finalized Matroska chapters in order. A whole
+video waits for the last chapter, including after an encoder reconnect.
+Each download must match the advertised length and a SHA-256 readback.
+Partial transfers stay out of listings. A failed transfer backs off and
+retries without holding a signalling lock. The admin sees a generic
+failure category, never download links or provider errors.
+
+The app host uses ffmpeg to join the chapters without re-encoding and
+strips metadata. The resulting original enters the usual video jobs,
+quotas and storage policy. Band events deliver to the publisher's private
+tray on that date. Personal broadcasts deliver to their own recordings
+with display on the musician card off. Sharing the broadcast does not
+publish this video. Without ffmpeg and ffprobe, the original chapters
+remain separate, local, private downloads. They cannot be shared.
+
+The media volume must support same-directory hard links. Private staging
+directories beneath it keep a second name for the same file until the
+whole database transaction commits. Interrupted installs are cleaned up
+on startup under a database writer lock, matching both ID and file
+identity. A committed or replaced original is never removed by recovery.
+
+For Frameworks placement, the normal verified video copy is the durable
+original. Temporary DVR chapters alone cannot prove that the configured
+video store has a readable original. With no replay, retirement waits for
+confirmed placement and all pending cuts that need those chapters. With
+replay, the requested DVR retention is 30 days or indefinite, subject to
+the tenant limit. Replay permission never grants access to the private
+tray. Disconnecting is blocked while a recording awaits placement.
+
+### Make a clip later
+
+The full video offers **Fragment maken** to its owner or a full band
+member with access to the shared item. `GET /api/media/{id}/clips`
+returns only the caller's own marks, relative to the video start.
+`POST` accepts `from` and `to` in milliseconds on that timeline and
+returns 202 for a new selection. Personal videos use
+`/api/me/videos/{id}/clips`. Moving the sliders previews each endpoint.
+The preview button plays only the selected range.
+
+The worker cuts live selections from finalized chapters and later ones
+from the stored video. A local original remains usable without the live
+connector. Each selection produces a separate private item for its maker.
+Deleting the source cancels any pending cuts from it. Completed clips keep
+their own storage and visibility. Other viewers get no private stream,
+selection or session recording identifiers.
+
+`go test ./internal/server -run '^TestArchive'` covers automatic delivery,
+failed transfers and recovery, visibility boundaries, and a
+real cut with a synthetic source. `test/e2e/livearchive.mjs` follows the
+publisher and a bandmate through the event and clip sharing.
+
 The browser journey uses the in-memory connector and synthetic camera,
 microphone, WHIP and WHEP peers. It checks interaction and the server
 contract. It cannot certify hardware permissions, codecs, real encoder
