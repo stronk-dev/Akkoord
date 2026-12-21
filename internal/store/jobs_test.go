@@ -273,3 +273,41 @@ func TestAdminJobViews(t *testing.T) {
 		t.Fatal("no view lists everything", len(all))
 	}
 }
+
+func TestVideoLanePlacement(t *testing.T) {
+	ctx := t.Context()
+	s, r, _ := jobFixture(t)
+	if _, err := s.DB.Exec(`INSERT INTO media(workspace_id,day,kind,size,created_at,updated_at)
+ VALUES(1,'2026-01-02','video',42,1,1),(1,'2026-01-02','video',42,1,1);
+ UPDATE placement SET mode='auto' WHERE subject IN ('job:peaks','job:mstream')`); err != nil {
+		t.Fatal(err)
+	}
+	audio := mustJob(t, s, JobSpec{Workspace: 1, Recording: 1, Kind: "peaks"})
+	video := mustJob(t, s, JobSpec{Workspace: 1, Media: 1, Kind: "mstream"})
+	mustJob(t, s, JobSpec{Workspace: 1, Media: 2, Kind: "mstream"})
+	r.ID, r.Worker = "machine", true
+	r.Kinds = []string{"peaks"}
+	if j, err := r.Claim(ctx); err != nil || j.ID != audio.ID {
+		t.Fatal(j, err)
+	}
+	r.Kinds = []string{"mstream"}
+	none := func() {
+		t.Helper()
+		if j, err := r.Claim(ctx); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatal("unexpected claim", j, err)
+		}
+	}
+	none() // Older machines share one audio and video slot.
+	r.SplitVideo = true
+	if _, err := s.DB.Exec(`UPDATE media SET warn='location'`); err != nil {
+		t.Fatal(err)
+	}
+	none() // An unsafe original never leaves the app.
+	if _, err := s.DB.Exec(`UPDATE media SET warn=''`); err != nil {
+		t.Fatal(err)
+	}
+	if j, err := r.Claim(ctx); err != nil || j.ID != video.ID {
+		t.Fatal(j, err)
+	}
+	none() // A second video is still blocked.
+}

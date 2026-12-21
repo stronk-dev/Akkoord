@@ -29,6 +29,7 @@ type client struct {
 }
 
 type claim struct {
+	video      *videoSlot // machine-local reservation, never supplied over the link
 	Lease, Key string
 	Size       int64
 	Duration   float64

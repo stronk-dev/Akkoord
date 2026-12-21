@@ -87,11 +87,18 @@ func (t Tools) ProbeVideo(ctx context.Context, file string) (VideoMeta, error) {
 
 // Run runs ffmpeg with args, reporting progress (seconds of output) when asked.
 func (t Tools) Run(ctx context.Context, progress func(sec float64), args ...string) error {
+	return t.runVideo(ctx, "", progress, args...)
+}
+
+func (t Tools) runVideo(ctx context.Context, gpu string, progress func(float64), args ...string) error {
 	base := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-nostats"}
 	if progress != nil {
 		base = append(base, "-progress", "pipe:1")
 	}
 	cmd, tail := t.Command(ctx, t.FFmpeg, append(base, args...)...)
+	if gpu != "" {
+		cmd.Env = append(cmd.Env, "CUDA_VISIBLE_DEVICES="+gpu)
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -155,12 +162,47 @@ func (t Tools) Poster(ctx context.Context, in, out string, sec float64, hdr bool
 // machine. For browser-ready originals and existing copies only the low
 // file is needed. A failed extra encode must not discard a good main copy.
 func (t Tools) PlaybackCopies(ctx context.Context, in, main, low string, vm VideoMeta, progress func(float64)) (bool, error) {
+	return t.PlaybackOn(ctx, in, main, low, vm, progress, nil)
+}
+
+// VideoDevice selects a locally checked GPU UUID or "" for libx264.
+// An unavailable device can decline work before starting another copy.
+type VideoDevice func(failed bool) (string, error)
+
+func (t Tools) PlaybackOn(ctx context.Context, in, main, low string, vm VideoMeta, progress func(float64), selectDevice VideoDevice) (bool, error) {
+	// The small copy is optional on codec errors. A load veto instead
+	// returns the lease, including when a GPU fails on the second copy.
+	var veto error
+	copyOne := func(out string, small bool, report func(float64)) error {
+		if selectDevice != nil {
+			gpu, err := selectDevice(false)
+			veto = err
+			if err != nil {
+				return err
+			}
+			if gpu != "" {
+				err = t.streamCopy(ctx, in, out, vm, small, report, gpu)
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if err == nil {
+					return nil
+				}
+				// One software retry of this output only. The worker decides
+				// whether CPU is available, or yields the lease.
+				if _, veto = selectDevice(true); veto != nil {
+					return veto
+				}
+			}
+		}
+		return t.streamCopy(ctx, in, out, vm, small, report, "")
+	}
 	fraction := 1.0
 	if main != "" {
 		if low != "" {
 			fraction = .75
 		}
-		if err := t.streamCopy(ctx, in, main, vm, false, func(sec float64) { progress(fraction * sec) }); err != nil {
+		if err := copyOne(main, false, func(sec float64) { progress(fraction * sec) }); err != nil {
 			return false, err
 		}
 	} else {
@@ -169,8 +211,8 @@ func (t Tools) PlaybackCopies(ctx context.Context, in, main, low string, vm Vide
 	if low == "" {
 		return false, nil
 	}
-	err := t.streamCopy(ctx, in, low, vm, true, func(sec float64) { progress(fraction*vm.Duration + (1-fraction)*sec) })
-	if err != nil && main != "" && ctx.Err() == nil {
+	err := copyOne(low, true, func(sec float64) { progress(fraction*vm.Duration + (1-fraction)*sec) })
+	if err != nil && main != "" && ctx.Err() == nil && veto == nil {
 		return false, nil
 	}
 	return err == nil, err
@@ -178,7 +220,7 @@ func (t Tools) PlaybackCopies(ctx context.Context, in, main, low string, vm Vide
 
 // Limit the short edge without enlarging small or portrait recordings.
 // Both are progressive H.264/AAC MP4 with metadata removed and moov first.
-func (t Tools) streamCopy(ctx context.Context, in, out string, vm VideoMeta, low bool, progress func(sec float64)) error {
+func (t Tools) streamCopy(ctx context.Context, in, out string, vm VideoMeta, low bool, progress func(sec float64), gpu string) error {
 	fit, crf, rate, buf, audio := fit1080, "21", "10M", "20M", "160k"
 	if low {
 		fit, crf, rate, buf, audio = "scale='if(gte(iw,ih),-2,min(480,iw))':'if(gte(iw,ih),min(480,ih),-2)'", "26", "1100k", "2200k", "96k"
@@ -187,13 +229,26 @@ func (t Tools) streamCopy(ctx context.Context, in, out string, vm VideoMeta, low
 	if vm.HDR {
 		vf = toneMap + "," + fit
 	}
-	args := []string{"-i", in, "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf,
-		"-c:v", "libx264", "-preset", "medium", "-crf", crf, "-maxrate", rate, "-bufsize", buf, "-profile:v", "high",
-		"-c:a", "aac", "-b:a", audio, "-ac", "2", "-map_metadata", "-1", "-map_chapters", "-1", "-movflags", "+faststart", "-f", "mp4", "-y", out}
-	err := t.Run(ctx, progress, args...)
-	if err != nil && vm.HDR && ctx.Err() == nil {
+	var args []string
+	encoder := []string{"-c:v", "libx264", "-preset", "medium", "-crf", crf}
+	if gpu != "" {
+		args = []string{"-hwaccel", "cuda", "-hwaccel_device", "0", "-hwaccel_output_format", "cuda"}
+		vf = "scale_cuda=" + strings.TrimPrefix(fit, "scale=") + ":format=nv12"
+		if vm.HDR {
+			// Keep the 10-bit signal through resizing. Use the same Hable
+			// conversion as the app before sending SDR back to NVENC.
+			vf = "scale_cuda=" + strings.TrimPrefix(fit, "scale=") + ":format=p010le,hwdownload,format=p010le,format=yuv420p10le," + toneMap + ",hwupload_cuda"
+		}
+		encoder = []string{"-c:v", "h264_nvenc", "-gpu", "0", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", crf, "-b:v", "0"}
+	}
+	args = append(args, "-i", in, "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf)
+	args = append(args, encoder...)
+	args = append(args, "-maxrate", rate, "-bufsize", buf, "-profile:v", "high",
+		"-c:a", "aac", "-b:a", audio, "-ac", "2", "-map_metadata", "-1", "-map_chapters", "-1", "-movflags", "+faststart", "-f", "mp4", "-y", out)
+	err := t.runVideo(ctx, gpu, progress, args...)
+	if err != nil && gpu == "" && vm.HDR && ctx.Err() == nil {
 		vm.HDR = false
-		return t.streamCopy(ctx, in, out, vm, low, progress)
+		return t.streamCopy(ctx, in, out, vm, low, progress, gpu)
 	}
 	return err
 }

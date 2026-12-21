@@ -50,9 +50,9 @@ func (p *profile) week(t time.Time) (w [168]int8) {
 }
 
 type reading struct {
-	ID, uuid                   string
-	busy, encode, decode, free int
-	known                      bool
+	ID, uuid                             string
+	busy, encode, decode, free, sessions int
+	known                                bool
 }
 
 func (r reading) veto() string {

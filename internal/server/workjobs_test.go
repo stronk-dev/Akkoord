@@ -16,6 +16,7 @@ import (
 
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/mediaproc"
+	"github.com/stronk-dev/akkoord/internal/stemload"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
 )
@@ -518,4 +519,24 @@ func TestPlacementGovernsDerives(t *testing.T) {
 	if !s.derives("peaks") || !caps() {
 		t.Fatal("revoking the last holder hands peaks back to this server")
 	}
+}
+
+func TestVideoLeaseSlots(t *testing.T) {
+	b := newStemsBridge([32]byte{})
+	caps := &stemload.Caps{Slots: map[string]int{"audio": 2}}
+	b.workers["worker"] = &procMachine{snapshot: &stemload.Status{Caps: caps}}
+	check := func(expected int, separate bool, kinds ...string) {
+		t.Helper()
+		if n, s := b.workSlots("worker", kinds); n != expected || s != separate {
+			t.Fatalf("%v: got %d,%v", kinds, n, s)
+		}
+	}
+	check(2, false, "peaks", "mstream")
+	caps.Slots["video"] = 1
+	check(0, true, "peaks", "mstream")
+	check(1, true, "mstream")
+	check(2, true, "peaks", "mprep")
+	delete(caps.Slots, "audio")
+	check(0, true, "peaks")
+	check(1, true, "mstream")
 }

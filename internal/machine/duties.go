@@ -55,6 +55,7 @@ type StoreConfig struct {
 // ProcConfig is the host's processing setup: scratch, the Partijen
 // separator and its models, devices, slots and tools.
 type ProcConfig struct {
+	Video                                  procworker.VideoEncoders
 	State, Models, Script, Python, Devices string
 	Slots                                  map[string]int
 	FFmpeg, FFprobe                        string
@@ -178,7 +179,7 @@ func (l *Lanes) Run(ctx context.Context, a Assignment) {
 			defer wg.Done()
 			l.log().Info("machine processing", "parts", parts, "kinds", strings.Join(kinds, ","))
 			for ctx.Err() == nil {
-				err := procworker.Run(ctx, procworker.Options{Base: a.Base + strings.TrimSuffix(PathJobs, "/"), HTTP: a.Client(0),
+				err := procworker.Run(ctx, procworker.Options{Video: l.Proc.Video, Base: a.Base + strings.TrimSuffix(PathJobs, "/"), HTTP: a.Client(0),
 					State: l.Proc.State, Models: l.Proc.Models, Script: l.Proc.Script, Python: l.Proc.Python, Devices: l.Proc.Devices,
 					Parts: parts, Kinds: kinds, Slots: l.Proc.Slots, FFmpeg: l.Proc.FFmpeg, FFprobe: l.Proc.FFprobe})
 				if ctx.Err() != nil {

@@ -52,10 +52,11 @@ type Runner interface {
 }
 
 type LocalRunner struct {
-	Store *Store
-	Kinds []string
-	ID    string
-	Limit int
+	Store      *Store
+	Kinds      []string
+	ID         string
+	Limit      int
+	SplitVideo bool // a machine with separate slots for mstream and audio
 	// Remote lists the kinds a fresh processing worker advertises right now.
 	// The local lane leaves 'auto' jobs of those kinds to the worker until
 	// they waited the kind's fallback delay.
@@ -175,6 +176,10 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
 	}
 	kinds := strings.TrimSuffix(strings.Repeat("?,", len(r.Kinds)), ",")
 	duration += placement
+	lane := ""
+	if r.Worker && r.SplitVideo {
+		lane = " AND (kind='mstream')=(q.kind='mstream')"
+	}
 	j, err := scanJob(tx.QueryRowContext(ctx, `UPDATE jobs SET state='leased',runner_id=?2,lease_until=?3,
  updated_at=?1,attempt=attempt+1,error='',served=(SELECT coalesce(max(served),0)+1 FROM jobs),started_at=?1,
  units=coalesce((SELECT duration FROM recordings WHERE id=jobs.recording_id),(SELECT duration FROM media WHERE id=jobs.media_id),0)
@@ -183,7 +188,7 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
  AND (q.kind!='align-vocal' OR NOT EXISTS(SELECT 1 FROM jobs mix WHERE mix.recording_id=q.recording_id
   AND mix.kind='align' AND mix.chapter=q.chapter AND mix.state IN ('queued','leased')))
  AND `+jobPermitted("q")+` AND `+partsRoom("q")+`
- AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2 AND lease_until>?1)<?4
+ AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2 AND lease_until>?1`+lane+`)<?4
  AND q.kind IN (`+kinds+`)`+duration+`
  ORDER BY (SELECT max(h.served) FROM jobs h WHERE h.workspace_id IS q.workspace_id),
  q.priority DESC, q.media_id IS NOT NULL, q.created_at,q.id LIMIT 1) RETURNING `+jobColumns, args...))

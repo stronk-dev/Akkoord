@@ -10,6 +10,7 @@ import (
 
 // Options configure one processing lane on a machine (Linux and macOS only).
 type Options struct {
+	Video                                  VideoEncoders
 	Base                                   string
 	HTTP                                   *http.Client
 	State, Models, Script, Python, Devices string

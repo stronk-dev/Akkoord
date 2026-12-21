@@ -93,6 +93,10 @@ try {
     check(await A.until(`return [...document.querySelectorAll('${vcard} [data-duty^="job:"]')].filter(c=>c.checked).length===5&&
       ['peaks','proxy','short','chapter','publish'].every(k=>document.querySelector('${app} [data-row="job:'+k+'"] select[data-reserve]'))`, 10000),
       'Machines: verwerker makes the five kinds, Deze server is reserve for each, at ' + w);
+    await A.click(vcard+' details[data-details] > summary');
+    check(await A.until(`const d=document.querySelector('${vcard} details[data-details][open]');return d&&d.innerText.includes('Video via CPU werkt')&&!d.innerText.includes('NVENC')`),
+      'Machines shows the checked CPU encoder and honours the CPU-only device choice at ' + w);
+    await A.click(vcard+' details[data-details] > summary');
     check(await A.ev(`return [...document.querySelectorAll('#admMachineCards select,#admMachineCards [data-duty]')].every(e=>{const r=e.getBoundingClientRect();return !r.width||r.right<=innerWidth+1&&r.left>=0})`), 'the checklists fit at ' + w);
     check(await A.ev(`return document.querySelector('${app} [data-row="job:probe"] [data-why]')?.textContent.includes('altijd eerst hier binnenkomt')&&!document.querySelector('${app} [data-row="job:probe"] input')&&
       !document.querySelector('${vcard} [data-row="job:probe"]')`), 'a kind that stays on Deze server says why, and is not offered on the machine, at ' + w);
@@ -149,8 +153,10 @@ try {
     'the machine prepared the video and made its playback copy', sql(`SELECT kind,state,runner_id,reason FROM jobs WHERE media_id=${vid}`));
   check(sql(`SELECT group_concat(kind||':'||runner_id,',') FROM (SELECT * FROM jobs WHERE media_id=${vid} AND state='done' ORDER BY kind)`) === `mprep:${mid},mstream:${mid}`,
     'both ran on the machine', sql(`SELECT kind,runner_id,state FROM jobs WHERE media_id=${vid}`));
-  check(await A.ev(`const r=await fetch('/api/media/${vid}/file?v=s',{headers:{Range:'bytes=0-15'}});return r.status===206&&new TextDecoder().decode(new Uint8Array(await r.arrayBuffer())).includes('ftyp')`),
-    'the playback copy is served');
+  for (const variant of ['s','z']) {
+    check(await A.ev(`const r=await fetch('/api/media/${vid}/file?v=${variant}',{headers:{Range:'bytes=0-15'}});return r.status===206&&new TextDecoder().decode(new Uint8Array(await r.arrayBuffer())).includes('ftyp')`),
+      'the playback copy is served (' + variant + ')');
+  }
   const song = await A.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:'Title: Maanlicht\\n[Vers]\\nOnder de maan\\n'})});return (await r.json()).id`);
   const linked = await A.ev(`const headers={'X-Akkoord':'1','Content-Type':'application/json'};const r=await (await fetch('/api/recordings/1')).json();
     const chapters=r.chapters.map((c,i)=>i===0?{...c,song:${song}}:c);

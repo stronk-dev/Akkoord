@@ -39,6 +39,7 @@ var audioKinds = []string{"peaks", "proxy", "short", "chapter", "publish", "alig
 const maxEnvelope = 12 * 3600
 
 type jobs struct {
+	video   *videoPool
 	tools   mediaproc.Tools
 	kinds   []string // asked for with -kinds, excluding parts
 	slots   map[string]int
@@ -71,7 +72,7 @@ func parseKinds(raw string) (parts bool, audio []string, err error) {
 
 // parseSlots reads class=n pairs, e.g. audio=1,video=1.
 func parseSlots(raw string) (map[string]int, error) {
-	out := map[string]int{"audio": 1, "parts": 1}
+	out := map[string]int{"audio": 1, "video": 1, "parts": 1}
 	for _, p := range strings.Split(raw, ",") {
 		if strings.TrimSpace(p) == "" {
 			continue
@@ -117,6 +118,10 @@ func (r *runner) caps(ctx context.Context) *stemload.Caps {
 		c.Kinds = append(c.Kinds, "parts")
 		c.Slots["parts"] = 1
 	}
+	if r.jobs != nil && r.jobs.video != nil {
+		c.Kinds = append(c.Kinds, "mstream")
+		c.Slots["video"] = r.jobs.slots["video"]
+	}
 	if k := r.jobs.advertised(ctx); len(k) > 0 {
 		c.Kinds = append(c.Kinds, k...)
 		c.Slots["audio"] = r.jobs.slots["audio"]
@@ -159,10 +164,18 @@ func cpuFree(s stemload.Status) bool {
 }
 
 // runJobs is one derivation slot.
-func (r *runner) runJobs(ctx context.Context) {
+func (r *runner) runJobs(ctx context.Context, video bool) {
 	for ctx.Err() == nil {
-		kinds := r.jobs.advertised(ctx)
-		if len(kinds) > 0 && cpuFree(r.monitor.Status()) && r.appJobs(ctx) {
+		var slot *videoSlot
+		var kinds []string
+		if video {
+			if slot = r.jobs.video.acquire(ctx); slot != nil {
+				kinds = []string{"mstream"}
+			}
+		} else if cpuFree(r.monitor.Status()) {
+			kinds = r.jobs.advertised(ctx)
+		}
+		if len(kinds) > 0 && r.appJobs(ctx) {
 			var j claim
 			err := r.post(ctx, "/claim", "", map[string]any{"kinds": kinds}, &j)
 			if err != nil && ctx.Err() == nil {
@@ -170,11 +183,18 @@ func (r *runner) runJobs(ctx context.Context) {
 			}
 			if err == nil && j.Lease != "" {
 				if slices.Contains(kinds, j.Kind) {
+					j.video = slot
 					r.derive(ctx, j)
+					if slot != nil {
+						slot.release()
+					}
 					continue // look for more at once
 				}
 				r.post(context.Background(), "/yield", j.Lease, nil, nil)
 			}
+		}
+		if slot != nil {
+			slot.release()
 		}
 		select {
 		case <-ctx.Done():
@@ -335,7 +355,10 @@ func (r *runner) deriveIn(ctx context.Context, j claim, dir string, progress fun
 		if j.Recipe.Low {
 			small = filepath.Join(dir, "low.mp4")
 		}
-		made, err := r.jobs.tools.PlaybackCopies(ctx, input, normal, small, vm, func(sec float64) { progress(sec / max(j.Duration, vm.Duration, 1)) })
+		if j.video == nil {
+			return errYield
+		}
+		made, err := r.jobs.tools.PlaybackOn(ctx, input, normal, small, vm, func(sec float64) { progress(sec / max(j.Duration, vm.Duration, 1)) }, func(failed bool) (string, error) { return j.video.device(ctx, failed) })
 		if err != nil {
 			return err
 		}
