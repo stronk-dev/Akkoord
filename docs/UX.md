@@ -119,7 +119,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `lid-stage-alto`
 - **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`,
   `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
-  `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
+  `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
   `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-process-session`, `lid-split-session`,
   `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`, `lid-upload`,
   `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`, `lid-band-videos`
@@ -2101,6 +2101,12 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
 - **Luisteren on a setlist** plays the band's own takes (reference, else the
   newest) in the mini player, labelled "Referentie-take van de band"; it never
   plays YouTube or Spotify. The button reads *Luisteren: band-takes*, shortened to *band-takes* on narrow screens.
+- **Meespelen met nieuwste take** on the take roll opens the chapter and
+  its sheet. An untouched timing suggestion previews locally. Adjust a line
+  entrance by dragging or in tenths of a second. Only the explicit personal
+  or band save commits the whole take. Undo appends a revision. Switching
+  takes prepares the matching occurrence paused, or lets the listener
+  choose a starting point if that entrance is missing.
 - **Timing** beside the source opens a separate [timing editor](TRACKS.md#timing-a-performance).
   Tap or drag entrances, skip or repeat a section, add an instrumental passage,
   then preview with the sheet. Saving changes this performance only. Uitlijnen

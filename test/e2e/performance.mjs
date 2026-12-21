@@ -141,5 +141,88 @@ try {
   check(unchanged.body===original.body&&unchanged.rev===original.rev,'plain text and revision unchanged');
   await B.go(open);
   check(await B.until(ready)&&await B.ev(`return document.querySelectorAll('.te-block').length===5`),'second member reopens this performance');
+  // A second chapter has its own clock. Open it through Opnames rather
+  // than the Timing editor, audition the real proposal and undo one save.
+  const second=await A.ev(UPLOAD('Tweede ronde',440)), other='/api/recordings/'+second;
+  const raw=await A.until(`const r=await (await fetch('${other}')).json();return r.state!=='uploading'&&(!${!!ff}||r.probed)&&r`,30000);
+  const two=(await call(A,'PUT',other,{name:'Tweede ronde',day:'2026-12-17',rev:raw.rev,state:'draft',duration:92,
+    chapters:[{start:0,end:92,song}],skips:[]})).j;
+  await call(A,'POST',other+'/share',{band:true,rev:two.rev});
+  const source='take:'+second+':'+two.chapters[0].id;
+  const secondMap=async()=> (await call(A,'GET',timing)).j.items.find(x=>x.source===source);
+  const firstKey='take:'+rec+':'+chapter;
+  const action=name=>A.click('#dkReview [data-trial='+name+']');
+  const cue=`document.querySelector('#dkReview .tr-line b')?.textContent`;
+  const fits=`const el=document.querySelector('#dkReview [data-trial=save]');
+    if(!el)return false;
+    const r=el.getBoundingClientRect();
+    return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&r.height>=44&&dkReview.scrollWidth<=dkReview.clientWidth+1&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`;
+  if(ff){
+    const proposal=await A.until(`const r=await (await fetch('${timing}')).json();return r.items.find(x=>x.source==='${source}')?.proposal`,20000);
+    check(!!proposal,'second take is eligible for a local preview');
+    await A.size(390,844);
+    await A.go('/opnames/liedje/'+song);
+    check(await A.until(`return document.querySelector('#rSongPane [data-newest-along]')?.dataset.gmee===${JSON.stringify(source.slice(5))}`),'newest take has a direct play-along action');
+    await A.click('#rSongPane [data-newest-along]');
+    check(await A.until(`return document.querySelector('#dkReview [data-trial=save]')&&plAudio.duration>91&&plAudio.paused&&!document.querySelector('#timingEditor')`),'preview prepares one chapter paused without editing the song');
+    await at(proposal.blocks[0].lines[0]+.1);
+    check(await A.until(`return ${cue}?.includes('stippen')`),'proposed verse is visible before saving');
+    await at(proposal.blocks[1].lines[0]+.1);
+    await A.click('#dkPlay');
+    check(await A.until(`return !plAudio.paused && ${cue}?.includes('laatste halte') && document.querySelector('#pages .ak-singing')?.textContent.includes('laatste halte')`),'line follows the take into the chorus during playback');
+    check(!(await secondMap()).rev,'listening has not changed the server clock');
+    check(await A.until(fits),'proposal action visible without More at 390');
+    await shot('take-trial-390');
+    await action('save');
+    check(await A.until(`return !!document.querySelector('#dkReview [data-trial=undo]')`),'one action saves the take');
+    const heard=await secondMap();
+    check(heard.rev===1&&JSON.stringify(heard.blocks)===JSON.stringify(proposal.blocks),'only the exact auditioned timing was saved');
+    await action('undo');
+    check(await A.until(`const a=(await (await fetch('${timing}')).json()).items.find(x=>x.source==='${source}');return a.rev===2&&!a.blocks.length`),'undo appends a guarded reset');
+    check(!await A.ev(`return !!document.querySelector('#dkReview [data-trial=save]')`),'a reset is not automatically previewed again');
+  }
+  const install=async(p,a,blocks)=>call(p,'PUT',timing,{source:a.source,signature:a.signature,song_rev:a.song_rev,rev:a.rev,blocks});
+  const alt=[{seq:0,start:4},{seq:1,start:18,lines:[20,24]},{seq:2,start:40},{seq:1,start:75,lines:[81,86]}];
+  check((await install(A,await secondMap(),alt)).status===200,'longer second take has a later repeat');
+  await A.size(1440,900);
+  await A.go('/liedjes/'+song+'?meespelen='+rec+':'+chapter);
+  check(await A.until(`return document.querySelector('#dkReview .tr-line')&&plAudio.duration>91`),'confirmed take opens from its own link');
+  await at(67);
+  check(await A.until(`return ${cue}?.includes('laatste halte')`),'first take is in its repeated chorus');
+  const chooseTake=async key=>{
+    await A.click('#dkSources');
+    await A.ev(`dkTake.value=${JSON.stringify(key)}; dkTake.dispatchEvent(new Event('change',{bubbles:true}))`);
+  };
+  await chooseTake(source);
+  check(await A.until(`return !plAudio.seeking&&plAudio.paused&&Math.abs(plAudio.currentTime-81)<.1&&${cue}?.includes('laatste halte')`),'switch lands at the later, second chorus and stays paused');
+  await action('edit');
+  await action('earlier');
+  check(await A.ev(`return document.querySelector('#dkReview input').valueAsNumber===80.9`),'keyboard-accessible tenth-second adjustment');
+  await change('#dkReview input',80.5);
+  await A.ev(`document.querySelector('#dkReview input').dispatchEvent(new Event('input',{bubbles:true}))`);
+  check(await A.until(fits),'desktop can commit the corrected entrance');
+  await shot('take-line-1440');
+  await action('save');
+  check(await A.until(`return !!document.querySelector('#dkReview [data-trial=undo]')`),'line change can be undone');
+  const modified=await secondMap();
+  check(modified.blocks[3].lines[0]===80.5&&modified.blocks[1].lines[0]===20&&(await read(A)).rev===shared.rev,'correction touches one occurrence of the chosen take');
+  await chooseTake(firstKey);
+  check(await A.until(`return !plAudio.seeking&&plAudio.paused&&Math.abs(plAudio.currentTime-66)<.1`),'return resolves the first take again');
+  await at(68);
+  await action('edit');await action('later');
+  const concurrent=await install(B,shared,shared.blocks);
+  check(concurrent.status===200,'another member saves before the local edit');
+  await A.ev(`document.querySelector('#dkReview [data-trial=save]')?.click()`);
+  check(await A.until(`return !!document.querySelector('#dkReview [data-trial=reload]')`)&&
+    (await read(A)).rev===concurrent.j.rev,'live or stale response prevents overwrite');
+  await action('reload');
+  check(await A.until(`return ${cue}?.includes('laatste halte')&&!document.querySelector('#dkReview [data-trial=reload]')`),'reload latest timing explicitly');
+  await B.go('/liedjes/'+song+'?meespelen='+source.slice(5));
+  check(await B.until(`return !!document.querySelector('#dkReview .tr-line')&&plAudio.duration>91`),'a second listener opens the shared clock');
+  await B.ev('plAudio.currentTime=83');
+  check(await B.until(`return ${cue}?.includes('laatste halte')`),'the saved correction is audible to the band');
+  check((await call(A,'POST',other+'/share',{band:false})).status===200,'uploader withdraws the second recording');
+  check(await B.until(`return !document.querySelector('#dkReview .tr-line')&&!document.querySelector('#pages .ak-singing')`),'withdrawal clears the live cue and controls');
+  check(!(await call(B,'GET',timing)).j.items.some(a=>a.source===source),'withdrawn timing no longer reaches another account');
 } catch(e){finish(e)}
 finish();
