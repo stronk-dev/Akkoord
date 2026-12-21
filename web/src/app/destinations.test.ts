@@ -31,6 +31,8 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-wbw',expense:4}), '/ik/wiebetaaldwat?uitgave=4');
   // The server calls its admins: each notice opens the place that answers it, as the push does (opsAlert).
   assert.equal(noticePath({kind:'scene-server',what:'requests',count:2}), '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs');
+  assert.equal(noticePath({kind:'scene-server',what:'spotify'}), '/beheer?tab=inrichten&view=spotify&focus=admSpotify');
+  assert.equal(noticePath({kind:'scene-spotify',what:'ready'}), '/ik/instellingen#diensten');
   assert.equal(noticePath({kind:'scene-server',what:'reports'}), '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports');
   assert.equal(noticePath({kind:'scene-server',what:'backup_none'}), '/beheer?tab=bewaken&focus=admBackup');
   assert.equal(noticePath({kind:'scene-server',what:'disk',band:'recordings'}), '/beheer?tab=bewaken&focus=admDisk-recordings');

@@ -977,9 +977,11 @@ NOTICE_TEXT['scene-inval'] = n => ({
 } as Record<string, string>)[n.what ?? ''] ?? `Invalvraag van ${esc(n.band)}`;
 // The server calls its admins (server/opsnotices.go): the same words as the push. n.band is the disk or the machine.
 const OPS_DISK: Record<string, string> = { db: 'de database', recordings: 'de opnames', media: "de foto's en video's" };
+NOTICE_TEXT['scene-spotify'] = () => esc(tr('slot.readyNotice'));
 NOTICE_TEXT['scene-server'] = n => {
   const c = n.count ?? 1;
   switch (n.what) {
+    case 'spotify': return esc(tr('slot.askNotice', {name:n.band ?? ''}));
     case 'musicians': return `<b>Beheer</b>: ${c === 1 ? '1 aanvraag van een muzikant wacht' : `${c} aanvragen van muzikanten wachten`} op je besluit`;
     case 'requests': return `<b>Beheer</b>: ${c === 1 ? '1 bandaanvraag wacht' : `${c} bandaanvragen wachten`} op je besluit`;
     case 'reports': return `<b>Beheer</b>: ${c === 1 ? '1 melding wacht' : `${c} meldingen wachten`} op beoordeling`;
