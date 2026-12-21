@@ -56,11 +56,14 @@ func (s *server) privacyModules(ctx context.Context) []privacyModule {
 	spotify := app && c.On
 	cfg, e := s.st.Frameworks(ctx)
 	fw := e == nil && cfg.On
+	caps := s.st.SecretCaps(ctx)
 	agenda := !s.publicOff && !s.st.PublicAgendaOff(ctx)
 	return []privacyModule{
 		{"pages", "Openbare pagina’s", !s.publicOff, `## Wat openbaar is
 - **Openbare bandpagina**: wat een lid van de band aanzet (de tekst over de band, links, logo en bandfoto, optredens, takes die Openbaar zijn), en de naam en foto van een bandlid alleen als dat lid dat zelf aanzet. Locatiegegevens van de bandfoto halen we weg voordat we hem bewaren.
 - **Openbare uitgaven**: een opname die de maker als eigen werk uitbrengt voor *Iedereen*, op de openbare bandpagina, in een RSS-feed voor podcast-apps en als speler om in te sluiten op een andere site. Hoes, titel, datum en de toelichting van de band; geen songtekst of akkoorden. Alleen met jouw toestemming kan je naam bij je partij staan. Een cover wordt nooit openbaar. Niemand ziet tellers. Downloaden alleen als de band dat per uitgave aanzet.`},
+		{"discover", "Openbaar luisteren", !s.publicOff && s.st.PublicDiscoverOn(ctx), `- **Openbaar luisteren**. Op /luisteren en in de bijbehorende RSS-feed kan iedereen openbare uitgaven van bands en muzikanten vinden en beluisteren.`},
+		{"preview", "Geheime luisterlinks", true, fmt.Sprintf(`- **Geheime luisterlinks**. Iedereen met de link kan zonder account luisteren, ook vóór de uitgavedatum. De pagina toont de titel en de naam van de band of muzikant. De server houdt bij hoeveel luisterbeurten er over zijn. De afzender kan de link intrekken. De limieten voor nieuwe links zijn %d dagen en %d luisterbeurten.`, caps.Days, caps.Plays)},
 		{"musician", "Muzikantpagina", !s.publicOff && s.st.MusicianPagesOn(ctx), `- **Openbare muzikantpagina**. Wie de eigen pagina aanzet, kiest welke informatie over de muzikant en welke uitgaven iedereen mag zien.`},
 		{"device", "Push op apparaten", push, `- **Meldingen op je apparaat** (alleen als je ze aanzet): het adres dat je browser ons geeft om meldingen te bezorgen, met de sleutels om ze te versleutelen, en welke soorten je wilt. Per apparaat; weg als je het uitzet, uitlogt of je account verwijdert.`},
 		{"email", "E-mailadres", mail, fmt.Sprintf(`- **E-mailadres** (alleen als je het zelf toevoegt) voor beveiligingsberichten%s. De beheerder ziet je adres voor hulp bij inloggen. Een onbevestigd adres verdwijnt na een dag, een bevestigd adres als je het wist of je account verwijdert.`, uses)},
