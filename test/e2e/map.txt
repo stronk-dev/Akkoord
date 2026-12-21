@@ -1213,7 +1213,7 @@ internal/server/venue_test.go   NONE
 internal/store/venue.go         needs pot wbw agenda
 web/src/app/venue.ts            needs
 internal/store/needs.go         needs
-internal/store/needs_store.go   needs pot gear
+internal/store/needs_store.go   needs pot gear crew afspraak
 internal/store/needs_test.go    NONE
 internal/server/needs.go        needs pot
 internal/server/needs_test.go   NONE
