@@ -1,3 +1,4 @@
+import { openAvailabilityRange } from './availabilityrange.ts';
 import { announceButton, gigSheet } from './gigannounce.ts';
 import { crewButton, openCrew } from './crew.ts';
 import { showGone, isGone } from './gone.ts';
@@ -242,6 +243,8 @@ const CSS = `
   .plgrid .pday .pp{pointer-events:none;min-height:17px;padding:0 3px;gap:2px}
   .plgrid .pday .pp .avs{display:none}
   #plHead .plnav button{min-height:44px;min-width:44px}
+  #plHead .plnav .plconf #plConfAt{display:none}
+  #plHead .plnav .plconf button{flex:1;padding:0 4px;white-space:normal}
   .plask :is(button,.btn),.plrolesd>summary,.plchg summary{min-height:44px}
 }`;
 
@@ -303,7 +306,7 @@ function drawHead() {
   $('plHead').innerHTML = `${agendaTabs('maand')}
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
-      <div class="plconf"><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(t('agenda.stillAllTip'))}">${icon('check')} ${esc(t('agenda.stillAll'))}</button>
+      <div class="plconf"><button class="sm" data-a="range">Meerdere dagen</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(t('agenda.stillAllTip'))}">${icon('check')} ${esc(t('agenda.stillAll'))}</button>
         <span class="small" id="plConfAt">${plan.my_confirmed ? `laatst bevestigd ${esc(ago(nowMs() - plan.my_confirmed * 1000))}` : 'nog nooit in één keer bevestigd'}</span></div>
       <span class="sp"></span>
       <button data-a="prev" aria-label="Vorige maand" data-tip="Vorige maand">${icon('left')}</button>
@@ -1076,6 +1079,9 @@ export function initPlanner() {
     if (a === 'today') go(isoLocal(new Date()).slice(0, 7));
     if (a === 'seen') { e.preventDefault(); unseen = []; lastSeen = nowMs(); api('POST', '/api/planner/seen', undefined, true); drawAll() }
     if (a === 'confirm' || a === 'confirmAll' || a === 'confirmMonth') confirmMine(a === 'confirmMonth');
+    if (a === 'range') openAvailabilityRange(month === today().slice(0, 7) ? today() : month + '-01', me(), async () => {
+      await load(); drawAll(); void askBadge(); void refreshTalk();
+    });
     if (a === 'profile') openProfile();
     const ce = t.closest<HTMLElement>('[data-confirm-ev]')?.dataset.confirmEv;
     if (ce) { const ev = plan.events.find(x => x.id === +ce); if (ev) { (t.closest('button') as HTMLButtonElement).disabled = true; void moveEvent(ev, 'bevestigd') } return }

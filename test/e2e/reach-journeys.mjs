@@ -345,6 +345,11 @@ export const JOURNEYS = c => {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, act: true,
       home: 'Agenda → Maand → the day → Plannen → Elke week',
       steps: [...month, tap('.plgrid .pday:not(.past):not(.out) .dn'), T('Plannen', { in: '#inspB', sel: 'button' }), tap('#plForm [name=repeat]')], goal: '#plForm .plpreview time' }),
+    J('lid-availability-range', 'lid', 'monthly', 'phone', 'Zes weken invullen · free every Tuesday evening', {
+      moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', budget: 6, momentBudget: 6, act: true,
+      home: 'Agenda → Maand → Meerdere dagen → Voorbeeld',
+      steps: [...month, tap('#plHead [data-a=range]'), tap('.plrange [data-weekday="2"]'), tap('.plrange [data-preview]')],
+      goal: '.plrange:has(li:nth-child(6)) [data-save]:enabled' }),
     J('lid-weekly-answer', 'lid', 'rare', 'phone', 'Set my usual rehearsal availability for this weekday', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, act: true,
       home: 'Agenda → Maand → the day → Vast antwoord',
