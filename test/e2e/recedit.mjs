@@ -350,9 +350,9 @@ try {
     await B.ev("document.querySelector('#recAudio').currentTime=18");
     for (const theme of ['light','dark']) {
       await B.ev(`document.documentElement.dataset.theme='${theme}';document.querySelector('.sr-wave').scrollIntoView({block:'center',behavior:'instant'})`);
-      await B.until("return document.querySelector('.sr-wave .sw-head:not([hidden])')?.offsetWidth");
-      await sleep(350);
-      const contrast=await B.ev(`const wave=document.querySelector('.sr-wave svg'),head=document.querySelector('.sr-wave .sw-head');
+      const contrast=await B.until(`const head=document.querySelector('.sr-wave .sw-head:not([hidden])');
+        if(!head?.offsetWidth || document.querySelector('#recAudio').currentTime<18) return null;
+        const wave=head.parentElement.querySelector('svg');
         const rgb=x=>x.match(/[0-9.]+/g).map(Number);
         const lum=x=>rgb(x).slice(0,3).map(n=>n/255).reduce((a,c,i)=>a+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
         let bg=wave.parentElement;
@@ -360,7 +360,7 @@ try {
         const L=lum(getComputedStyle(bg).backgroundColor);
         const ratio=c=>(Math.max(L,lum(c))+.05)/(Math.min(L,lum(c))+.05);
         return [ratio(getComputedStyle(wave).fill),ratio(getComputedStyle(head).backgroundColor),head.offsetWidth,parseFloat(head.style.left)]`);
-      check(contrast.every((n,i)=>i===3?n>25&&n<85:n>=3),`${width} ${theme}: waveform and moving playhead contrast at least 3:1`,contrast);
+      check(contrast?.every((n,i)=>i===3?n>25&&n<85:n>=3),`${width} ${theme}: waveform and moving playhead contrast at least 3:1`,contrast);
       if(process.env.E2E_SHOTS)await B.shot(`${process.env.E2E_SHOTS}/jam-wave-${theme}-${width}.png`);
     }
   }
