@@ -383,7 +383,9 @@ async function main() {
     for (const [i, batch] of partition(requested).entries()) {
       const name = 'reach-' + (i + 1);
       shards.push(name);
-      JOBS[name] = { ...JOBS.reach, script: 'reach', env: c => ({
+      JOBS[name] = { ...JOBS.reach, script: 'reach',
+        server: batch.some(j => j.liveNow) ? [...JOBS.reach.server, '-fake-frameworks'] : JOBS.reach.server,
+        env: c => ({
         REACH_SHARD: name, REACH_ONLY: batch.map(j => j.id).join(','), REACH_SERVER: String(c.serverPid),
         REACH_OUT: process.env.REACH_OUT || process.env.E2E_SHOTS || join(LOGS, 'reach'),
         REACH_CAPTURE: process.env.REACH_OUT || process.env.E2E_SHOTS ? '1' : '0',
