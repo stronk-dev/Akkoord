@@ -34,7 +34,17 @@ dialog.bc-edit[open]{--ov-width:580px}
 .bc-stat{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
 .bc-stat b{padding:6px 10px;color:white;background:#ad1f37;border-radius:8px}
 .bc-stat span:empty{display:none}
-.bc-stage [data-seek] input{width:100%;min-height:38px}
+.bc-stage [data-seek] input{display:block;width:100%;min-height:44px;margin:0}
+#vLive .bc-main{grid-template-columns:minmax(0,1fr)}
+@media(min-width:851px){
+  #vLive .bc-stage{grid-template-rows:minmax(0,1fr)}
+  #vLive .bc-main{grid-template-rows:auto minmax(180px,1fr) auto auto}
+  #vLive .bc-screen{height:100%;max-height:none;max-width:none;aspect-ratio:auto}
+  #vLive [data-controls]{grid-template-columns:minmax(0,1fr) auto;align-items:end;row-gap:6px}
+  #vLive [data-controls]>.row:first-child,#vLive [data-off],#vLive [data-seek] input{grid-column:1/-1}
+  #vLive [data-seek]{display:contents}
+  #vLive [data-moments]{justify-content:flex-end}
+}
 .bc-stage .bc-keys{display:flex;gap:8px}
 dialog.bc-air .bc-stage .bc-keys button{min-height:58px;min-width:0;flex:1;padding:8px;font-size:16px}
 .bc-stage [data-stop]{background:#9e2039;color:white;touch-action:none;user-select:none;-webkit-user-select:none}
