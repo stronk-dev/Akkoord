@@ -1,6 +1,6 @@
 // Standalone videos share the album uploader and playback policy. A personal
 // video is visible on the musician's page only after an explicit selection.
-import { api, app, esc, full, modal, owner, settings, toast } from './core.ts';
+import { api, app, esc, full, modal, onCtx, owner, settings, toast } from './core.ts';
 import { addFiles, bindVideos, changed, loadNights, nightKey, nightLabel, srcOf, type MItem } from './media.ts';
 import { preferLowVideo, type VideoConnection } from './mediapure.ts';
 import { claimPlayback } from './playback.ts';
@@ -78,6 +78,23 @@ function tile(it:MItem,lib:Library) {
     <div class="vactions">${actions.join('')}</div></article>`;
 }
 
+// Mirror only actions already offered to this viewer. onCtx preserves the
+// native player and text selection. Keep the song and session links native.
+function videoMenu(list:HTMLElement) {
+  const target = (t:HTMLElement) => t.closest('a[href]') ? null : t.closest<HTMLElement>('.vitem[data-video-id]');
+  const visible = (b:HTMLButtonElement) => b.isConnected && !b.disabled && !!b.getClientRects().length && getComputedStyle(b).visibility==='visible';
+  onCtx(list, t => {
+    const row=target(t);
+    if (!row) return null;
+    return [...row.querySelectorAll<HTMLButtonElement>('.vactions button[data-video-action]')].filter(visible).map(b=>({
+      action:'video-'+b.dataset.videoAction,
+      label:b.textContent!.trim(),
+      danger:b.dataset.videoAction==='delete',
+      run:()=>{if (visible(b)) b.click(); else toast('De video is veranderd. Open het menu opnieuw.')},
+    }));
+  }, 'Video', {sheet:true,pressWhen:t=>!!target(t)});
+}
+
 const mounts = new Map<HTMLElement,()=>void>();
 function refresh() {
   for (const [el,load] of mounts) {
@@ -120,6 +137,7 @@ export function mountVideos(root:HTMLElement,scope:Scope) {
       input.value='';
     };
     const list=root.querySelector<HTMLElement>('.vlist')!;
+    videoMenu(list);
     const draw=()=>{
       const rows=lib.items.filter(x=>(x.name+' '+x.uploaded_by).toLocaleLowerCase().includes(query.toLocaleLowerCase().trim()));
       const max=Math.max(1,Math.ceil(rows.length/12));

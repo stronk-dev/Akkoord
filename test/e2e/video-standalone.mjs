@@ -43,7 +43,18 @@ export async function standalone() {
     const row=`#bVideos [data-video-id="${id}"]`, path=`/api/media/${id}/file?v=s`;
     check(await a.ev(`const b=document.querySelector('${row}');return b.scrollWidth<=b.clientWidth+1&&b.textContent.includes('alleen jij')`),w+' private tray and actions fit');
     check(await b.ev(`return (await fetch('${path}')).status===404`),w+' band cannot read tray');
-    await click(a,row+' [data-video-action=share]');
+    const menu=await a.ev(`const row=document.querySelector('${row}'), name=row.querySelector('b'), video=row.querySelector('video');
+      const open=t=>t.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:100,clientY:180}));
+      const player=open(video), selection=getSelection();
+      selection.selectAllChildren(name);
+      const copy=open(name);
+      selection.removeAllRanges();
+      const managed=!open(name);
+      return {player,copy,managed,actions:[...row.querySelectorAll('[data-video-action]')].map(b=>b.textContent.trim()),
+        labels:[...document.querySelectorAll('.pop.ctx [role=menuitem]')].map(b=>b.textContent.trim())}`);
+    check(menu.player && menu.copy && menu.managed && menu.actions.length>=3 && menu.actions.join('|')===menu.labels.join('|'),
+      w+' context actions mirror the visible controls and preserve the player and selected text',menu);
+    await click(a,'.pop.ctx [data-a=video-share]');
     check(await b.until(`return (await fetch('${path}',{headers:{Range:'bytes=0-7'}})).status===206`),w+' sharing enables band playback');
     await a.go('/liedjes/'+song);
     await sources(a);
