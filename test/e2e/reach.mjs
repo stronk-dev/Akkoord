@@ -625,7 +625,7 @@ async function fixture() {
   // One real, playable release outside the listener's band. Set follows
   // before each trip so following from the player remains repeatable.
   let listeningCard = 0, listeningRelease = 0;
-  if (!ONLY.length || ONLY.some(id => ['lid-luisteren', 'aan-luisteren-bus', 'nieuw-ontdekken'].includes(id))) {
+  if (!ONLY.length || ONLY.some(id => ['lid-luisteren', 'lid-aanraden', 'aan-luisteren-bus', 'nieuw-ontdekken'].includes(id))) {
     listeningCard = (await must(M, 'GET', '/api/me/muzikantkaart')).card.id;
     const upload = await M.ev(`${MAKE_WAV}
       const headers={'X-Akkoord':'1','Content-Type':'application/json'};

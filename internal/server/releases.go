@@ -64,6 +64,10 @@ const (
 // releaseView is a release as a viewer sees it. The lid fields are only
 // filled for the band's own lids.
 type releaseView struct {
+	Recs          []store.Rec      `json:"recs,omitempty"`
+	Recommendable bool             `json:"recommendable,omitempty"`
+	RecOwners     []store.RecOwner `json:"rec_owners,omitempty"`
+
 	CoverOnly bool                  `json:"cover_only,omitempty"`
 	Wave      string                `json:"wave,omitempty"`
 	Credits   []store.ReleaseCredit `json:"credits,omitempty"`
@@ -683,6 +687,10 @@ func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
 	v.Credits = s.st.Credits(r.Context(), c.x.ID, member(r).Account, false)
 	v.Links = s.st.ReleaseLinks(r.Context(), c.x.ID)
 	v.Saved = s.st.ReleaseSaved(r.Context(), member(r).Account, c.x.ID)
+	v.Recs = s.st.Recs(r.Context(), member(r).Account, c.x.ID, v.Mine, false)
+	if !v.Mine {
+		v.RecOwners = s.st.RecOwners(r.Context(), member(r).Account)
+	}
 	if c.x.Account != 0 && !v.Mine {
 		follows, _ := s.st.CardFollows(r.Context(), member(r).Account)
 		f := follows[c.x.Account]

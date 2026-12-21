@@ -728,6 +728,10 @@ dialog.dlg::backdrop{background:var(--ov-shade)}
 .dlg form{display:grid;gap:12px;padding:18px}
 .dlg h2{margin:0;font-size:18px;line-height:1.25;display:flex;gap:10px;align-items:center}.dlg h2 .ic{width:20px;height:20px;flex:none;color:var(--accent-text)}
 .dlg p{margin:0}
+#recDlg :is(button,input,select){min-height:44px}
+#recDlg button{white-space:normal}
+#recDlg :is(h2,p){overflow-wrap:anywhere}
+[data-recommendation]{grid-column:1/-1;overflow-wrap:anywhere}
 .dlgf{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--mut)}.dlgf input{width:100%;font-size:16px;font-weight:400;color:var(--ink)}
 .dlga{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:2px}
 @media(max-width:700px){dialog.dlg{inset:auto 0 var(--safe-end) var(--safe-l);margin:0;width:var(--safe-w);max-height:calc(var(--safe-h) - 40px);border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}

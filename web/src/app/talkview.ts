@@ -908,6 +908,7 @@ NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> wil je bij ‘${esc(n.
 NOTICE_TEXT['scene-release'] = n => (n.count ?? 1) > 1
   ? `<b>${esc(n.band)}</b> bracht ${n.count} nieuwe opnames uit, als laatste <b>${esc(n.what)}</b>`
   : `<b>${esc(n.band)}</b> bracht <b>${esc(n.what)}</b> uit`;
+NOTICE_TEXT['scene-rec'] = n => `<b>${esc(n.band)}</b> raadt ${esc(n.what ?? 'een uitgave')} aan`;
 NOTICE_TEXT['scene-post'] = n => `<b>${esc(n.band)}</b> schreef een bericht`;
 // The prikbord (prikbord.ts): n.day is the post's title, n.band who (empty when it must stay anonymous).
 NOTICE_TEXT['scene-prikbord'] = n => ({
@@ -943,7 +944,7 @@ NOTICE_TEXT['scene-server'] = n => {
   }
   return '<b>Beheer</b>: de server vraagt iets van je';
 };
-const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list' };
+const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-rec': 'star', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
@@ -956,7 +957,7 @@ function drawBell() {
 
 /** Niet meer volgen under a notice of a band or musician you follow. */
 const creditAnswer = (n: Notice) => n.kind === 'scene-credit' && n.credit ? `<span class="ntfollow"><button class="sm" data-nt-credit="${n.id}" data-reply="yes">Naam tonen</button> <button class="sm" data-nt-credit="${n.id}" data-reply="no">Niet vermelden</button></span>` : '';
-const unfollowHtml = (n: Notice) => (n.kind === 'scene-release' || n.kind === 'scene-post') && n.following && (n.follow_band || n.follow_card)
+const unfollowHtml = (n: Notice) => (n.kind === 'scene-release' || n.kind === 'scene-post' || n.kind === 'scene-rec') && n.following && (n.follow_band || n.follow_card)
   ? `<span class="ntfollow"><button type="button" class="sm" data-unfollow="${n.id}">Niet meer volgen</button></span>` : '';
 export const noticeHtml = (n: Notice) => (NOTICE_TEXT[n.kind] ?? (() => 'Melding'))(n);
 export async function visitNotice(n: Notice) {

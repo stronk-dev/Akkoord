@@ -843,7 +843,7 @@ func (s *Store) ModAction(ctx context.Context, a Actor, id int64, action string,
 		}); err != nil {
 			return 0, err
 		}
-		what = map[string]string{"message": "een bericht van je verborgen", "member": "je profiel verborgen", "band": "de bandkaart verborgen", "release": "een uitgave van je band verborgen"}[r.Kind]
+		what = map[string]string{"message": "een bericht van je verborgen", "member": "je profiel verborgen", "band": "de bandkaart verborgen", "release": "een uitgave van je band verborgen", "rec": "een aanbeveling verborgen"}[r.Kind]
 		if what == "" {
 			what = "iets van je verborgen (" + r.Kind + ")"
 		}

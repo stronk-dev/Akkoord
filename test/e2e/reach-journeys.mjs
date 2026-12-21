@@ -824,6 +824,9 @@ export const JOURNEYS = c => {
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scCalls .fyrow, #scWeek a' }),
     J('lid-luisteren', 'lid', 'daily', 'phone', 'Hear the latest music from people I follow', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Scene → Voor jou → Nieuw van wie je volgt',
       prep:c.listenFollow?.(true), steps:[nav('scene'),tap('#scMusic [data-play-release]')], goal:'#recNow .np-links a[href*="/r/"]' }),
+    J('lid-aanraden', 'lid', 'monthly', 'phone', 'Recommend a recent track to our followers as the band', {
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, act:true, home:'Scene → Voor jou → Nieuw van wie je volgt → Aanraden → confirm the name',
+      prep:c.listenFollow?.(true), steps:[nav('scene'),tap(`#scMusic [data-release="${c.listeningRelease}"] [data-ls-options]`),tap(`#scMusic [data-recommend="${c.listeningRelease}"]`)], goal:'#recDlg[open] [type=submit]' }),
     J('nieuw-ontdekken', 'nieuw', 'monthly', 'phone', 'Discover an artist and follow them while the track plays', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, home:'Scene → Luisteren → Nieuw op deze server → Nu speelt',
       prep:c.listenFollow?.(false), steps:[nav('scene'),tap('#scTabs [data-tab=luisteren]'),tap(`[data-listen=nieuw] [data-play-release="${c.listeningRelease}"]`),tap('#recNow [data-volg]')], goal:'#recNow [data-volg][aria-pressed=true]' }),
     J('lid-scene', 'lid', 'monthly', 'desk', "What's on in the scene?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Spelen',
