@@ -7,7 +7,7 @@
 // drill only remembers its tempo. Bronnen, wissels and reeksen are pure
 // (music/bron.ts); this file only fetches, draws and times.
 
-import { $, esc, api, app, owner, band, load, store, look, toast, on, mascot, inspector, nav, type CtxItem } from './core.ts';
+import { $, esc, api, app, owner, full, band, load, store, look, toast, on, mascot, inspector, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { openSpotifyPlaylist } from './spotify.ts';
 import { openTuner } from './tuner.ts';
@@ -25,7 +25,7 @@ import { run, type Run } from './metronome.ts';
 import { changeWork, overlay, syncWork, workState } from './workqueue.ts';
 import { claimPlayback } from './playback.ts';
 import { filterHtml, practiceParts, partSelect } from './workparts.ts';
-import { snapshot as partSnapshot, plan, partOf, matches, resolveEntry, visibleWork, reorderWork, type Session, type PracticeParts, type SetItem, type SetSource } from '../music/workplan.ts';
+import { snapshot as partSnapshot, sectionWork, type PracticePart, plan, partOf, matches, resolveEntry, visibleWork, reorderWork, type Session, type PracticeParts, type SetItem, type SetSource } from '../music/workplan.ts';
 import { gigLabel, gigCue, daysBetween, dayKey, splitWork, readiness, type WorkItem, type Drill, type PGig, type Ready } from '../music/practice.ts';
 import { verb } from './touch.ts';
 
@@ -112,7 +112,7 @@ async function setDone(id: number, done: boolean) {
 
 const songTitle = (id: number) => songs.find(s => s.id === id)?.title ?? 'Liedje';
 const songHref = (id: number, section: string) => `/liedjes/${id}?oefen=${encodeURIComponent(section)}`;
-const openItem = (song: number, section: string) => data.work.find(w => !w.done && !w.change && w.song === song && w.section === section && (w.part||'')===$<HTMLSelectElement>('prBarPart').value);
+const openItem = (song: number, section: string) => data.work.find(w => !w.done && !w.change && !w.shapes && !w.sheet && w.song === song && w.section === section && (w.part||'')===$<HTMLSelectElement>('prBarPart').value);
 
 // A session only remembers the order and next stop. Resolve against current
 // permissions every time. Visiting a song or closing the trainer pauses it.
@@ -266,6 +266,8 @@ export function initPractice() {
   on('me', () => {
     if(owner()!==loadedFor){
       stopDrill(false);
+      document.getElementById('prBar')?.remove();
+      barSong=null;
       loadedFor=owner(); data={work:[],drills:[],gig:null}; docs.clear();rekeyed.clear();
       parts.clear();filter='';songs=[];setlists=[];addPick='';openRings.clear();session=null; inSession=false;gigItem=undefined;focusWork=undefined;bronSel='';bron=null;
       $('prLijst').replaceChildren();$('prWissel').replaceChildren();
@@ -1058,6 +1060,26 @@ export function practiceCtx(section: string): CtxItem[] {
     { label: 'Oefen de reeks van deze sectie', icon: 'repeat', hint: 'De akkoordwissels van deze sectie trainen', run: () => nav(`/oefenen?bron=song:${song}&sectie=${encodeURIComponent(section)}&oefening=reeks`) }];
 }
 
+// The section panel asks for my list only when opened. Do not feed this
+// read into the editor's mutable data: its save may already be in flight.
+export function practiceTile(section: string, roles: readonly PracticePart[]) {
+  const song = barSong, who = owner(), me = app.me?.id;
+  const valid = () => !!song && song === barSong && !!who && who === owner() && full();
+  const want = new URLSearchParams(location.search).get('partij') ?? undefined;
+  let selected: string | undefined;
+  return {
+    privateHint: async () => {
+      if (!song || !me || !valid()) return;
+      const r = await api<Data>('GET', '/api/practice', undefined, true);
+      if (!valid() || (!r.ok && r.status !== 0)) return;
+      const item = sectionWork(overlay(r.ok ? r.j.work : data.work), song, section, roles, me, want);
+      if (item) selected = item.part || '';
+      return item?.note;
+    },
+    run: () => { if (valid()) void openBar(section, true, selected) },
+  };
+}
+
 function scrollTo(sec: string, tries = 12) {
   const el = [...document.querySelectorAll<HTMLElement>('#pages [data-sec]')].find(x => x.dataset.sec === sec);
   if (!el) { if (tries) setTimeout(() => scrollTo(sec, tries - 1), 150); return }
@@ -1065,7 +1087,7 @@ function scrollTo(sec: string, tries = 12) {
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el.animate([{ background: 'rgba(230,80,40,.18)' }, { background: 'transparent' }], { duration: 1600 });
 }
 
-async function openBar(section: string) {
+async function openBar(section: string, fromTile = false, selected?: string) {
   let bar = document.getElementById('prBar');
   if (!bar) {
     bar = document.createElement('form');
@@ -1083,17 +1105,24 @@ async function openBar(section: string) {
   if (section && !secs.includes(section)) secs.push(section);
   bar.innerHTML = `<span class="lbl">${icon('list')} Werklijst</span><select id="prBarSec" aria-label="Welk stuk"><option value="">het hele liedje</option>${secs.map(s => `<option${s === section ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
     <select id="prBarPart" aria-label="Partij" hidden></select>
-    <input id="prBarNote" maxlength="200" placeholder="Notitie (mag leeg)" aria-label="Notitie">
+    <input id="prBarNote" autocomplete="off" maxlength="200" placeholder="Notitie (mag leeg)" aria-label="Notitie">
     <button class="pri" id="prBarAdd" disabled>Laden…</button>
     <span class="small" role="status" id="prBarMsg"></span>
     <button type="button" class="sm" data-x aria-label="Sluiten">${icon('x')}</button>`;
   bar.hidden = false;
   const id=barSong, who=owner(), add=$<HTMLButtonElement>('prBarAdd');
+  if (fromTile) $('prBarNote').focus();
   // A fast submit could otherwise miss the selected part and a late GET
   // could replace the saved item. Reopening the bar replaces its controls.
   await fetchAll();
   if(!app.me||!id||barSong!==id||who!==owner()||bar.hidden||!add.isConnected)return;
-  partSelect($('prBarPart'),parts.get(id)??[],app.me!.id,new URLSearchParams(location.search).get('partij')??undefined);
+  const roles = parts.get(id) ?? [];
+  const want = new URLSearchParams(location.search).get('partij') ?? undefined;
+  const item = fromTile && $<HTMLSelectElement>('prBarSec').value === section
+    ? sectionWork(data.work, id, section, roles, app.me.id, selected ?? want) : undefined;
+  // A saved part remains editable after a line-up change.
+  const choices = item?.part && !roles.some(p => p.key === item.part) ? [...roles, ...partOf(item)] : roles;
+  partSelect($('prBarPart'), choices, app.me.id, item ? item.part || '' : want);
   add.disabled=false;
   barState(true);
 }
@@ -1114,9 +1143,14 @@ async function saveBar(done: boolean) {
   const controls = [add, section, choice, note];
   for (const control of controls) control.disabled = true;
   try {
+    const item = openItem(id, section.value);
     if (done) {
-      const item = openItem(id, section.value);
       if (!item || !await setDone(item.id, true)) return;
+    } else if (item) {
+      // Updating by id also lets a musician clear the existing note.
+      const saved = await work('PATCH', `/${item.id}`, { note: note.value.trim() });
+      if (!saved || saved === true || who !== owner()) return;
+      upsert(saved);
     } else if (!await addWork(id, section.value, note.value.trim(), partSnapshot(part))) return;
   } finally {
     for (const control of controls) control.disabled = false;

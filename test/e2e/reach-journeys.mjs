@@ -472,6 +472,11 @@ export const JOURNEYS = c => {
     J('lid-section-work', 'lid', 'weekly', 'phone', 'Put one section of a song on my werklijst (U88)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Song → the sheet: tap the section header → Werklijst', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' })], goal: { t: '^Werklijst', in: '#secBar', sel: 'button' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [T('^Refrein', { sel: '#pages .ak-sh' })] } }),
+    J('lid-section-note', 'lid', 'weekly', 'phone', 'Find my own reminder and edit it while practising the chorus', {
+      moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → section → Werklijst → my note',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' }), tap('#secBar .sb-tile:has(.sb-private)')],
+      trigger: { kind: 'the open song at home', path: `/liedjes/${c.ids.zomerregen}`, steps: [T('^Refrein', { sel: '#pages .ak-sh' }), tap('#secBar .sb-tile:has(.sb-private)')] },
+      goal: '#prBar:not([hidden]):has(#prBarAdd:enabled) #prBarNote:not(:placeholder-shown)' }),
     J('lid-editsong', 'lid', 'monthly', 'desk', 'Edit the chords of a song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#pEdit' }),
     // Rare (UX §4ae, U70): a tab staff is written once per riff, while arranging a song.

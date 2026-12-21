@@ -71,7 +71,7 @@ import { openTuner } from './tuner.ts';
 import { facts } from './sethints.ts';
 import { initSongFiles, showSongFiles } from './bulkimport.ts';
 import { shareScat } from './scat.ts';
-import { practiceSong, practiceCtx } from './practice.ts';
+import { practiceSong, practiceCtx, practiceTile } from './practice.ts';
 import { sectionPanel, insertPanel, type SheetWrite } from './reeks.ts';
 import { talkSong, talkDots, syncStatusLine } from './overleg.ts';
 import { drawKiezen, proposeSong, fromShare, initKiezen } from './kiezen.ts';
@@ -237,9 +237,8 @@ const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
 import { initSongRoles, songRoles, showMyParts, onSongParts, type SongPart } from './songroles.ts';
 import { setSongParts, playing, sheetGrips, laneChoices } from './core.ts';
-import type { PartLite } from './instrumentfor.ts';
 /** The open song's Bezetting parts, and on stage each set song's (J57): the sheet plays my part. */
-let openParts: readonly PartLite[] | null = null;
+let openParts: readonly SongPart[] | null = null;
 const setParts = new Map<number, SongPart[]>();
 /** The set's Bezetting for the stage: per song, so each song of a set shows my part with its grips. */
 async function loadSetParts(set?: number, printing = false) {
@@ -3652,7 +3651,7 @@ function bind() {
     if (kant0[0] && kt === undefined) kant0[0] = { ...kant0[0], top: 'Kanttekening' };
     const [work, drill] = practiceCtx(s) as SecItem[];
     const own: SecItem[] = [
-      ...(work ? [{ ...work, top: 'Werklijst' }] : []),
+      ...(work ? [{ ...work, top: 'Werklijst', ...practiceTile(s, openParts ?? []) }] : []),
       ...(drill ? [{ ...drill, top: 'Oefenen' }] : []),
       ...(hr !== undefined && ed ? [
         { label: 'Herhalen', icon: 'repeat', hint: 'Direct erna nog een keer spelen, zonder de regels opnieuw te schrijven', run: () => { const n = repeatSection(src().value, hr); if (n) sheetEdit(n); else toast('Deze sectie kan hier niet herhaald worden.', 4000) } },
@@ -3783,6 +3782,7 @@ function bind() {
     openSecBar(sectionModel(sh, s, extra), find, key);
   });
   on('route', closeSecBar);
+  on('me', closeSecBar);
   const text0 = () => text();
   const drag = bindSheetDrag($('pages'), {
     can: () => edHost.editable(),
