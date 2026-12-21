@@ -1661,6 +1661,18 @@ dialog.pdfsplit:not([open]){display:none}
   #edTools{font-size:11.5px;gap:2px;padding:2px}
   #edTools :is(#edAdd,#edMore,#toolPal,#edFill){min-width:30px;padding-inline:2px}
 }
+#vSongs .prev:has(#fixSaved:not([hidden])){position:relative}
+#fixSaved{position:absolute;z-index:4;right:10px;top:10px;min-height:40px;background:var(--card);border-radius:22px;box-shadow:0 2px 8px #0002}
+#fixSaved.warn{border-color:var(--acc)}
+#vSongs[data-blad] .sbody{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+#vSongs[data-blad] .left{display:contents}
+#vSongs[data-blad] .left .edpane,#vSongs[data-blad] .left .gm,#vSongs[data-blad] .sbody .split{display:none}
+#vSongs[data-blad] .sbody .prev{display:flex;min-width:0}
+#vSongs[data-blad] #pages.screen.scroll::after{content:"";flex:none;height:calc(100% - 40px)}
+@media(max-width:440px){
+  .ptabs button[role=tab]{padding:4px 6px;font-size:13px;min-height:40px}
+  .ptabs #edSaved{font-size:11.5px;min-width:0;padding:4px;overflow-wrap:normal}
+}
 #edSaved{align-self:center;white-space:normal;line-height:1.15;min-height:32px;font-size:12px;padding:3px 7px;font-variant-numeric:tabular-nums}
 #edSaved.warn,#resolveSong{color:var(--ink);border-color:var(--acc)}
 #edData .metaFields,#edData .metaLinks>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -2285,6 +2297,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <div class="ptabs">
             <div class="row" role="tablist" aria-label="Bewerken">
             <button role="tab" id="textTab" aria-controls="textPane" data-tab="text" data-tip="De tekst met akkoorden: de bron van alles" data-i18n="songs.textTab" data-i18n-tip="songs.textTabTip">Tekst</button>
+            <button role="tab" id="bladTab" aria-controls="pages" data-tab="blad" hidden data-tip="Bekijk deze regel op het blad">Blad</button>
             <button role="tab" id="gripTab" aria-controls="gm" data-tab="grips" data-tip="Welke greep je speelt, voor het hele liedje en per sectie" data-i18n="rail.grepen">Grepen</button>
             </div>
             <span class="sp"></span>
@@ -2301,6 +2314,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
         </div>
         <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)"></div>
         <div class="prev"><div class="pinfo"><span id="pPart" hidden role="group" aria-labelledby="pPartTitle"><b id="pPartTitle">Welke partij speel jij?</b><span id="pPartChoices"></span></span></div>
+        <button id="fixSaved" class="sm" hidden aria-live="polite" aria-haspopup="dialog" data-tip="Geschiedenis bekijken"></button>
         <div id="pages"></div>
         <div class="laybar" id="pLayBar" role="group" aria-labelledby="pLayT">
           <div class="lhead"><b id="pLayT">Opmaak</b><button class="sm lx" data-ly="close" aria-label="Opmaak sluiten"><span data-ic="x"></span></button></div>
