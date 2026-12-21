@@ -551,6 +551,13 @@ try {
   await A.until(`return [...document.querySelectorAll('#admBands [data-band]')].some(c=>c.textContent.includes('De Nieuwe'))`);
   await A.ev(`[...document.querySelectorAll('#admBands [data-band]')].find(c=>c.textContent.includes('De Nieuwe')).click()`);
   await A.until(`return !!document.querySelector('#admBand [data-badges]')`);
+  for (const [w,h] of [[390,844],[1440,900]]) {
+    await A.size(w,h);
+    await A.click('#admBand [data-badges]');
+    check(await A.until(`return !!document.querySelector('#admBadgeDlg[open][data-overlay=ask] .ovClose')?.offsetWidth`),w+' badge question has a visible close button');
+    for(const type of ['keyDown','keyUp'])await A.send('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    check(await A.until(`return !document.querySelector('#admBadgeDlg[open]')&&document.activeElement.matches('#admBand [data-badges]')`),w+' Escape returns to the badge opener');
+  }
   await A.click('#admBand [data-badges]');
   await A.until(`return !!document.querySelector('#admBadgeDlg [value=officieel]')`);
   await A.ev(`document.querySelector('#admBadgeDlg [value=officieel]').checked=true;document.querySelector('#admBadgeDlg .pri').click()`);

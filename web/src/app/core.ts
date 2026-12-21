@@ -446,6 +446,15 @@ function loopTab(e: KeyboardEvent, box: HTMLElement) {
   }
 }
 
+// Multi-field questions and inspectors keep their form and submit handlers.
+// Mount only after populating the fields so dismissals can detect edits.
+export function formDialog(kind: 'ask' | 'panel') {
+  const dialog = document.createElement('dialog');
+  const show = (options: Omit<OverlayOptions, 'root' | 'kind'> = {}) =>
+    overlay({ ...options, kind, root: dialog });
+  return { dialog, show };
+}
+
 /** Adopt an existing surface so its forms, native dialog semantics and
  *  any live resources remain the responsibility of the calling feature.
  *  User dismissals are guarded. Successful saves and forced account changes
@@ -884,7 +893,7 @@ export function menu(anchor: HTMLElement, items: CtxItem[], label: string, align
  *  Focus goes back to where it was. A bottom sheet on a phone. */
 export function modal(o: { title: string; icon?: string; note?: string; field?: { label: string; value?: string; type?: string; optional?:boolean; min?:number; max?:number }; ok: string; cancel?: string }): Promise<string | true | null> {
   return new Promise(resolve => {
-    const d = document.createElement('dialog');
+    const { dialog: d, show } = formDialog('ask');
     const id = 'dlg' + uid();
     d.className = 'dlg'; d.setAttribute('aria-labelledby', id);
     d.innerHTML = `<form method="dialog"><h2 id="${id}">${o.icon ? icon(o.icon) : ''}<span>${esc(o.title)}</span></h2>
@@ -899,7 +908,7 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
     const cancel = f.querySelector<HTMLButtonElement>('[type=button]')!;
     f.onsubmit = e => { e.preventDefault(); if (!inp) { end(true); return } const v = inp.value.trim(); if (v || o.field?.optional) end(v) };
     d.onclose = () => end(null);
-    const surface = overlay({ kind: 'ask', root: d, onDismiss: () => end(null) });
+    const surface = show({ onDismiss: () => end(null) });
     cancel.onclick = () => { void surface.dismiss() };
     if (inp) {
       if (o.field?.min != null) inp.min = String(o.field.min);

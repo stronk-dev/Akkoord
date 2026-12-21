@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 // Lower a count when retiring a call. A removal in one file cannot make
 // room for a new direct dialog in another.
 const existing = {
-  adminmachines: 5, adminvideo: 1, agendatools: 1, archiveaudio: 1, archiveclip: 1,
-  archivepublic: 1, audioClick: 1, availabilityrange: 1, bandpage: 2, beheer: 4,
+  adminvideo: 1, agendatools: 1, archiveaudio: 1, archiveclip: 1,
+  archivepublic: 1, audioClick: 1, availabilityrange: 1, bandpage: 2,
   broadcastcontrols: 1, bulkbronnen: 1, bulkimport: 2, camera: 1, changeproposal: 1, choose: 1,
-  clicksettings: 1, coffee: 1, core: 1, crew: 1, datarights: 2, draaiboek: 1, edition: 1,
+  clicksettings: 1, coffee: 1, core: 1, crew: 1, draaiboek: 1, edition: 1,
   editor: 1, gesprek: 1, import: 1, install: 1, invaller: 1, judge: 1, kiezen: 1, knip: 1,
   language: 1, lineup: 1, lineupedit: 1, login: 1, media: 1, meetikken: 1, miccheck: 1,
   muzikant: 2, needs: 1, partdecision: 1, performance: 1, played: 1, playerfull: 1,

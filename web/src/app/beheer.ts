@@ -2,7 +2,7 @@
 // Never fetch band content to explain access or account state here.
 import { tabs, views, route, path, link, positive, list, listStyle, type Tab, type Page } from './adminlists.ts';
 import { dashboard, dashboardStyle, count, attentionCount, type Attention } from './admindashboard.ts';
-import { $, api, app, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
+import { $, api, app, formDialog, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { row } from './settingsui.ts';
 import { reauth } from './security.ts';
@@ -945,7 +945,7 @@ const stateLabel = (s: BandState) => s.state === 'grace' ? 'Plan loopt af' : s.s
 /** A band's state: active, grace (the plan runs out; it still works) or
  *  read-only (paused by the admin, or the plan expired). One state, one reason. */
 function stateDialog(b: ABand, save: (s: BandState) => void) {
-  const d = document.createElement('dialog');
+  const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'admStateDlg'; d.setAttribute('aria-labelledby', d.id + 'Title');
   const s = b.status, opt = (v: string, l: string, hint: string) => `<label class="admswitch"><input type="radio" name="state" value="${v}"${s.state === v ? ' checked' : ''}> <span>${l}<br><span class="small">${hint}</span></span></label>`;
   d.innerHTML = `<form method="dialog"><h2 id="${d.id}Title">${icon('lock')}<span>Status van ${esc(b.name)}</span></h2>
@@ -959,7 +959,7 @@ function stateDialog(b: ABand, save: (s: BandState) => void) {
   document.body.append(d);
   const f = d.querySelector('form')!;
   const end = () => { if (d.open) d.close(); d.remove() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
   f.onsubmit = e => {
     e.preventDefault();
     const state = (f.querySelector<HTMLInputElement>('[name=state]:checked')?.value ?? 'active') as BandState['state'];
@@ -967,11 +967,11 @@ function stateDialog(b: ABand, save: (s: BandState) => void) {
     end();
   };
   d.onclose = () => d.remove();
-  d.showModal();
+  const surface = show();
 }
 
 function badgeDialog(b: ABand, done: () => void) {
-  const d = document.createElement('dialog');
+  const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'admBadgeDlg'; d.setAttribute('aria-labelledby', d.id + 'Title');
   const has = new Set(b.badges.map(x => x.key));
   const custom = b.badges.filter(x => !ov!.badges.some(y => y.key === x.key));
@@ -985,7 +985,7 @@ function badgeDialog(b: ABand, done: () => void) {
   document.body.append(d);
   const f = d.querySelector('form')!;
   const end = () => { if (d.open) d.close(); d.remove() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
   f.onsubmit = async e => {
     e.preventDefault();
     const list: Partial<Badge>[] = [...f.querySelectorAll<HTMLInputElement>('[name=b]:checked')].map(x => ({ key: x.value }));
@@ -995,7 +995,7 @@ function badgeDialog(b: ABand, done: () => void) {
     if (saved(await adm('PUT', '/api/admin/bands/' + b.id, { badges: list }), 'Badges opgeslagen.')) { end(); done() }
   };
   d.onclose = () => d.remove();
-  d.showModal();
+  const surface = show();
 }
 
 // ---------- invitation chain ----------
@@ -1177,7 +1177,7 @@ async function drawRecoveries(body: HTMLElement) {
 
 /** Terugzetcode…: the note for the audit log, then the code, shown once. */
 function recoverDialog(a: Acct, done: () => void) {
-  const d = document.createElement('dialog');
+  const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'admRecoverDlg'; d.setAttribute('aria-labelledby', 'admRecoverH');
   d.innerHTML = `<form method="dialog"><h2 id="admRecoverH">${icon('key')}<span>Terugzetcode voor ${esc(a.name)}</span></h2>
     <p class="small">Alleen als ${esc(a.name)} er op geen enkele manier meer in komt en het je zelf vraagt. Lukt het met een passkey, het e-mailadres of de herstelcode, dan is dat beter. ${esc(a.name)} typt de code (24 uur geldig) op een nieuw apparaat in het vak Inloggen. Daarna wacht het 72 uur; alle apparaten en het bevestigde e-mailadres van dit account krijgen een melding, en alleen een passkey, wachtwoord of herstelcode van dit account kan het stoppen. Na de wachttijd zijn de oude apparaten uitgelogd en de oude inloggegevens gewist.</p>
@@ -1188,27 +1188,27 @@ function recoverDialog(a: Acct, done: () => void) {
   const f = d.querySelector('form')!, note = d.querySelector<HTMLTextAreaElement>('#admRecoverNote')!, go = d.querySelector<HTMLButtonElement>('#admRecoverGo')!;
   note.oninput = () => { go.disabled = !note.value.trim() };
   const end = () => { if (d.open) d.close(); d.remove(); done() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
-  d.onclose = () => d.remove();
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
+  d.onclose = end;
   f.onsubmit = async e => {
     e.preventDefault();
     if (go.disabled) return;
     go.disabled = true;
     const r = await adm<Rcv>('POST', `/api/admin/accounts/${a.id}/recover`, { note: note.value.trim() });
     if (!r.ok) { toast(r.status === 409 ? 'Voor dit account loopt al een terugzetcode.' : 'Code maken lukte niet.', 6000, 'shake'); go.disabled = false; return }
-    note.disabled = true; go.hidden = true;
+    note.disabled = true; go.hidden = true; surface.clean();
     d.querySelector('#admRecoverOut')!.innerHTML = `<p class="small">Geef deze code zelf aan ${esc(a.name)} (niet via een kanaal waar een ander meeleest). Je ziet hem maar één keer. Geldig tot ${rcvWhen(r.j.code_until)}.</p>
       <strong class="plate" id="admRecoverCode">${esc(r.j.code ?? '')}</strong> <button type="button" class="sm" id="admRecoverCopy">Kopiëren</button>`;
     d.querySelector<HTMLButtonElement>('#admRecoverCopy')!.onclick = async () => toast(await copy(r.j.code ?? '') ? 'Code gekopieerd.' : 'Kopieer de code hierboven.');
   };
-  d.showModal();
+  const surface = show();
   note.focus();
 }
 
 /** Delete an account at the request of next of kin (DESIGN §10.2d): the
  *  typed word and a note for the audit log; everything stays with the bands. */
 function kinDialog(a: Acct, done: () => void) {
-  const d = document.createElement('dialog');
+  const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'admKinDlg'; d.setAttribute('aria-labelledby', 'admKinH');
   d.innerHTML = `<form method="dialog"><h2 id="admKinH">${icon('heart')}<span>${esc(a.name)} verwijderen voor nabestaanden</span></h2>
     <p class="small">Doe dit alleen op verzoek van nabestaanden, nadat je het hebt gecontroleerd (bijvoorbeeld via een lid van de band). ${esc(a.name)} kan daarna niet meer inloggen. Naam, opnames, liedjes, berichten en partijen blijven bij de bands. Een band waarvan dit het laatste lid was, wordt alleen-lezen.</p>
@@ -1220,7 +1220,7 @@ function kinDialog(a: Acct, done: () => void) {
   const ready = () => { go.disabled = !note.value.trim() || word.value.trim().toLowerCase() !== 'verwijderen' };
   note.oninput = ready; word.oninput = ready;
   const end = () => { if (d.open) d.close(); d.remove() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
   d.onclose = () => d.remove();
   f.onsubmit = async e => {
     e.preventDefault();
@@ -1229,7 +1229,7 @@ function kinDialog(a: Acct, done: () => void) {
     if (saved(await adm('POST', `/api/admin/accounts/${a.id}/delete`, { confirm: word.value, note: note.value.trim() }), 'Account verwijderd. Het staat in het logboek.')) { end(); done() }
     else go.disabled = false;
   };
-  d.showModal();
+  const surface = show();
   note.focus();
 }
 

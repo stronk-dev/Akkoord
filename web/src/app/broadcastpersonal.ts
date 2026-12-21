@@ -1,6 +1,6 @@
 // A home broadcast must never use the recorder of the currently open band.
 // Durable pieces are scoped to this account and only a sealed copy uploads.
-import {app,toast} from './core.ts';
+import {app,modal,toast} from './core.ts';
 import {prefix,type Draft} from './capture.ts';
 import {append,createDraft,drafts,pieces,removeDraft} from './capturestore.ts';
 import {txt} from './broadcastcontrols.ts';
@@ -90,7 +90,10 @@ export async function recoverAudio(slot:HTMLElement,refresh:()=>void){
       window.setTimeout(()=>URL.revokeObjectURL(link.href),30000);
     });
     action('live.deleteAudio',async()=>{
-      if(confirm(txt('live.deleteConfirm'))){await removeDraft(d);row.remove()}
+      if(await modal({title:txt('live.deleteConfirm'),icon:'warn',note:txt('live.deleteLocal'),ok:txt('live.deleteAudio')})){
+        if(identity()!==who)return;
+        await removeDraft(d);row.remove();
+      }else if(row.isConnected){row.inert=false;row.querySelector<HTMLButtonElement>('button:last-child')?.focus()}
     });
     slot.append(row);
   }

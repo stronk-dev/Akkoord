@@ -41,6 +41,7 @@
   "live.rescue": "The audio was not saved on the server. Check My recordings for a local copy.",
   "live.retryAudio": "Save audio copy",
   "live.keepAudio": "Download audio",
+  "live.deleteLocal": "You cannot recover this copy. Previously saved recordings are kept.",
   "live.deleteAudio": "Delete from this device",
   "live.deleteConfirm": "Permanently delete the audio copy from this device?",
   "live.go": "Go live",
