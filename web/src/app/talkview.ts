@@ -32,6 +32,8 @@ import { convCss } from './convcss.ts';
 import { reportButton, blockPerson } from './report.ts';
 import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './overleg.ts';
 import { sceneLive } from './scene.ts';
+import { chordSign, openChords, type Chord } from './akkoorden.ts';
+import { installStaffCss } from './staff.ts';
 import { state as proposalState, decisionLabel, shortWhen, type Thread } from './threads.ts';
 import { avatar } from './avatar.ts';
 import { messageBandmate } from './gesprek.ts';
@@ -219,6 +221,29 @@ export async function showTalk() {
 
 // The index links into the original audience and composer of each conversation.
 let inboxTerm = '';
+const threadPath = (t: Thread) => t.recording ? '/opnames/' + t.recording : '/overleg/' + t.id;
+
+function proposalStrip(open: Chord[], recent: Chord[], now: number) {
+  if (!open.length && !recent.length) return '';
+  installStaffCss();
+  const link = (c: Chord, i: number) => {
+    const t = c.thread, title = t.title || t.song_title || t.setlist_name || tr('talk.proposals');
+    const min = Math.ceil((c.deadline - now) / 60000);
+    const time = !c.deadline ? '' : min <= 0 ? tr('talk.awaitResult') : min < 60 ? tr('talk.timeMinutes', { n: min }) : tr('talk.timeHours', { n: Math.ceil(min / 60) });
+    const label = c.status === 'yes' ? tr('talk.isYes') : c.status === 'no' ? tr('talk.isClosed') :
+      [c.waiting && tr('talk.yourVote'), time].filter(Boolean).join(' · ') || tr('talk.openVotes');
+    return `<a href="${threadPath(t)}" data-chord="${t.id}" data-state="${c.status}"${c.waiting ? ' data-waiting' : ''}${i >= (c.status === 'open' ? 3 : 1) ? ' class="chord-extra"' : ''}>
+      <svg viewBox="0 0 48 52" width="48" height="52" aria-hidden="true">${chordSign(c)}</svg>
+      <b>${esc(title)}</b><small>${esc(label)}</small></a>`;
+  };
+  const total = open.length + recent.length;
+  const more = (n: number) => n > 0 ? esc(tr('talk.moreVotes', { n })) : '';
+  return `<div class="chord-head">${open.length ? `<button type="button" class="sm" data-show-votes>${tr('talk.openVotes')} (${open.length})</button>` : `<b>${tr('talk.recentVotes')}</b>`}
+    <span class="chord-wide">${more(total-Math.min(open.length,4)-Math.min(recent.length,3))}</span>
+    <span class="chord-slim">${more(total-Math.min(open.length,3)-Math.min(recent.length,1))}</span></div>
+    <div class="chord-line">${open.slice(0,4).map(link).join('')}${recent.slice(0,3).map(link).join('')}</div>`;
+}
+
 async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
   // On a phone Nieuwe ruimte sits under + in the header (U93), so the list starts higher.
@@ -228,6 +253,7 @@ async function showInbox(main: HTMLElement) {
       ${full() ? `<div class="jlinks tkinlinks"><a href="/band/leden" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a><a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a></div>` : ''}
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
       <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
+      <section id="inboxChords" hidden></section>
       <div class="jcard" aria-live="polite">${tr('common.loading')}</div>
     </div>`;
   const add = main.querySelector<HTMLElement>('#tkInboxAdd');
@@ -250,11 +276,12 @@ async function showInbox(main: HTMLElement) {
   void showRequests(box.querySelector<HTMLElement>('#inboxRequests')!);
   const threads = full() ? await api<Thread[]>('GET','/api/threads',undefined,true) : null;
   if (!box.isConnected) return;
-  const input = box.querySelector('input')!;
+  const strip = box.querySelector<HTMLElement>('#inboxChords')!;
+  const input = box.querySelector<HTMLInputElement>('input[type=search]')!;
   input.value = inboxTerm;
   input.addEventListener('input', () => { inboxTerm = input.value });
-  const filters = box.querySelector<HTMLElement>('[role=group]')!;
-  const results = box.querySelector<HTMLElement>('.jcard')!;
+  const filters = box.querySelector<HTMLElement>(':scope > [role=group]')!;
+  const results = box.querySelector<HTMLElement>(':scope > .jcard')!;
   const query = new URLSearchParams(location.search);
   let group = query.get('groep') || 'Alles';
   // One row per conversation (U56 #3): the face of who wrote last, the title
@@ -263,6 +290,9 @@ async function showInbox(main: HTMLElement) {
   // lists): a plein gives a dot, never a number, and its preview only once joined.
   type Row = { group: string; title: string; audience: string; path: string; unread: number; dot?: boolean; at: number; by?: string; who?: number; body?: string; icon: string };
   const draw = () => {
+    const now = Date.now();
+    const {open, recent} = openChords(threads?.ok ? threads.j : [], app.me?.id ?? 0, now);
+    const voting = new Set(open.map(c => threadPath(c.thread)));
     const news = forumNews();
     const latest = new Map(news.map(n => [n.plein, n.at] as const).reverse());
     const rows: Row[] = [
@@ -278,16 +308,17 @@ async function showInbox(main: HTMLElement) {
       ...(threads?.ok ? threads.j : []).filter(t=>!t.closed_at || (t.decision && t.unread)).map(t=>({
         group:t.decision?(t.decision.muted?'Onderwerpen':'Voorstellen'):proposalState(t)==='open' && !t.votes?.some(v=>v.member===app.me?.id)?'Stemmen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || 'Onderwerp',
         audience:[t.decision?decisionLabel(t):'Band',t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
-        path:t.recording ? '/opnames/'+t.recording : '/overleg/'+t.id,unread:t.unread,at:t.last_at||0,
+        path:threadPath(t),unread:t.unread,at:t.last_at||0,
         by:t.last_by, who:t.last_member, body:t.last_body, icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
       }))
     ].sort((a,b)=>(b.unread?1:0)-(a.unread?1:0) || b.at-a.at);
-    const groups = ['Alles','Ongelezen',...new Set(rows.map(r=>r.group))];
+    const groups = ['Alles','Ongelezen',...new Set([...rows.map(r=>r.group), ...(open.length ? ['Stemmen'] : [])])];
     if (!groups.includes(group)) group='Alles';
     filters.innerHTML = groups.map(g=>`<button class="sm" data-group="${g}" aria-pressed="${g===group}">${groupName(g)}</button>`).join('');
     const term = input.value.toLocaleLowerCase().trim();
-    const matches = rows.filter(r=>(group==='Alles' || (group==='Ongelezen'?r.unread:r.group===group)) && [r.title,r.audience,r.by,r.body].join(' ').toLocaleLowerCase().includes(term));
-    const now = Date.now();
+    strip.innerHTML = group === 'Alles' && !term ? proposalStrip(open, recent, now) : '';
+    strip.hidden = !strip.innerHTML;
+    const matches = rows.filter(r=>(group==='Alles' || (group==='Stemmen' ? voting.has(r.path) : group==='Ongelezen'?r.unread:r.group===group)) && [r.title,r.audience,r.by,r.body].join(' ').toLocaleLowerCase().includes(term));
     results.innerHTML = matches.map(r=>{
       const face = r.who && r.by ? avatar({ id: r.who, name: r.by.split(' · ')[0] }, 36) : `<span class="tkixic" aria-hidden="true">${icon(r.icon)}</span>`;
       const count = r.unread ? (r.dot ? `<b class="tkixn dot" aria-label="${tr('talk.new')}">${tr('talk.new')}</b>` : `<b class="tkixn" aria-label="${tr('talk.newCount', { n: r.unread })}">${r.unread > 99 ? '99+' : r.unread}</b>`) : '';
@@ -296,6 +327,9 @@ async function showInbox(main: HTMLElement) {
         ${line ? `<span class="small tkixl">${line}</span>` : ''}<small>${esc(r.audience)}</small></span></a>`;
     }).join('') || `<p class="small">${tr('talk.noneSelected')}</p>`;
     if (threads && !threads.ok) results.insertAdjacentHTML('beforeend',`<p class="small">${tr('talk.topicsFailed')}</p>`);
+  };
+  strip.onclick = e => {
+    if ((e.target as Element).closest('[data-show-votes]')) filters.querySelector<HTMLButtonElement>('[data-group=Stemmen]')?.click();
   };
   filters.onclick = e => {
     const b = (e.target as Element).closest<HTMLElement>('[data-group]');

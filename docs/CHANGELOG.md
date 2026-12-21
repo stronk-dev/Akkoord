@@ -26,6 +26,7 @@ What bands see in the app is not listed here.
 - Migration 0174 adds expiring private previews of a release. Operators can limit their lifetime and play count under Publiek and revoke a reported link in Moderatie.
 
 - Migration 0171 adds named band and musician recommendations to the signed-in listening feed. PUT and DELETE under `/api/releases/{id}/recommend` check the signing identity. Recommendations use the existing `volgen` notification preference and the `rec` moderation kind. No recommendations during probation.
+- The Overleg inbox derives a proposal summary from visible threads. Suspended chords flag pending votes and recent outcomes remain accessible for fourteen days.
 
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.

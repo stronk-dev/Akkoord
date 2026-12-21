@@ -613,6 +613,7 @@ internal/db/migrations/0152_weekly_rehearsals.sql availability agenda overleg ti
 internal/store/readiness.go     afspraak tiers
 web/src/app/tiers.ts            afspraak band player
 web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen
+web/src/app/akkoorden.ts        overleg gesprek tiers reach
 web/src/app/threads.ts          overleg social
 web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen judge
 web/src/app/talkcss.ts          overleg social
