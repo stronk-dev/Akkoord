@@ -332,6 +332,12 @@ function draw(force = true) {
     if (editing.has(row.dataset.id)) setConfig(row, true);
   }
   if(expanded!==undefined)$<HTMLDetailsElement>('rSum').open=expanded;
+  // Afronden and the agenda load independently and stay in sync on live edits.
+  const signature = [a.event.id, a.items.filter(isOpen).length, a.next?.id, a.next?.day].join('/');
+  if (v.dataset.wrap !== signature) {
+    v.dataset.wrap = signature;
+    v.dispatchEvent(new Event('rehearsalwrap', { bubbles: true }));
+  }
   for(const d of v.querySelectorAll<HTMLDetailsElement>('.rprev'))if(unfolded.has(d.dataset.id))d.open=true;
   for(const [selector,value] of notes){
     const input=v.querySelector<HTMLInputElement>(selector);
@@ -544,6 +550,21 @@ function onClick(e: MouseEvent) {
     case 'carry': carry(b); break;
     case 'takeback': void takeBack(b, +b.dataset.src!, b.dataset.id!); break;
   }
+}
+
+/** Share the agenda's actual action with the checklist of this same appointment. */
+export function rehearsalWrap(event: number) {
+  if (!visible() || ag?.event.id !== event || requested !== event) return;
+  const button = panel?.querySelector<HTMLButtonElement>('#rSum [data-a=carry]');
+  const plan = panel?.querySelector<HTMLAnchorElement>('#rPlanNext');
+  return {
+    count: ag.items.filter(isOpen).length,
+    plan: plan?.getAttribute('href'),
+    next: button?.textContent?.trim(),
+    move: async () => {
+      if (button?.isConnected && !button.disabled && visible() && ag?.event.id === event) await carry(button);
+    },
+  };
 }
 
 async function carry(b: HTMLElement) {

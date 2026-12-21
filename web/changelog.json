@@ -1,10 +1,28 @@
 [
   {
+    "id": "2026-12-21-partijen",
+    "date": "2026-12-21",
+    "title": "Een eigen partij op hetzelfde liedblad",
+    "items": [
+      "Kies bij Tab invoegen voor wie je de partij schrijft. Zo kun je een baslijn en een drumpartij onder hetzelfde refrein zetten.",
+      "Heb je een partij in dit liedje? Dan zie je je eigen partij meteen. De andere kun je erbij halen. Zonder toegewezen partij zie je alles."
+    ]
+  },
+  {
+    "id": "2026-12-21-toon-en-mix",
+    "date": "2026-12-21",
+    "title": "Je blad laten meeklinken met YouTube of Spotify",
+    "items": [
+      "Staat je blad in een andere toonsoort dan het origineel? Kies in Toon en mix tijdelijk de originele toonsoort. Je eigen instelling blijft bewaard."
+    ]
+  },
+  {
     "id": "2026-12-20-spelen",
     "date": "2026-12-20",
     "title": "Waar kun je vanavond meespelen?",
     "items": [
       "Kijk in Scene bij Spelen welke jams plek hebben voor jouw instrument. Je kunt ook deze week bekijken of een vaste avond zoeken.",
+      "Volg een vaste jam. In de week van de jam krijg je een melding waarmee je je kunt aanmelden.",
       "Meld je je met naam aan, dan zie je welke andere muzikanten hun naam delen. Kies Zonder naam aanmelden als alleen de organisator je naam mag zien."
     ]
   },

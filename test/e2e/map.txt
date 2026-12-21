@@ -267,6 +267,9 @@ web/src/app/aanvullen.ts        sources import
 web/src/app/bronnen.ts          sources
 test/e2e/aanvullentab.mjs       SELF
 web/src/app/tabedit.ts          tabedit
+web/src/app/lanefold.ts         tabedit songs editview align anchor
+web/src/song/lanes.ts           tabedit instruments layout gig
+web/src/song/laneops.ts         tabedit songs history
 internal/samples/**             samples
 internal/server/samples.go      samples
 internal/store/samples.go       samples
@@ -476,7 +479,7 @@ web/src/app/ik.ts               videozuinig
 internal/mediaproc/video.go     videozuinig
 internal/server/media*.go       videozuinig
 internal/store/media.go         videozuinig
-internal/db/migrations/0154_video_low.sql photos videozuinig
+internal/db/migrations/0153_video_low.sql photos videozuinig
 web/src/music/recedit.ts        recedit recordings songrecs nightpage
 web/src/music/recmarks.ts       recordings recedit photos songrecs player nightpage judge
 web/src/music/segment.ts        recordings recedit recformats recnoff import songrecs player nightpage
@@ -545,11 +548,12 @@ internal/server/scenevoorjou.go prikbord moments jam invaller vandaag thuis prof
 web/src/app/gigannounce.ts      gig agenda afspraak pleinen jam
 internal/server/gigannounce.go  gig agenda afspraak pleinen jam
 internal/store/gigannounce.go   gig agenda afspraak pleinen jam
-web/src/app/pleinen.ts          pleinen tiers thuis
+web/src/app/pleinen.ts          pleinen tiers thuis social overleg gesprek
 web/src/app/pleinregions.ts     pleinen
-internal/server/pleinen.go      pleinen social
+internal/server/pleinen.go      pleinen social overleg gesprek
 internal/server/topics.go       pleinen tiers thuis
-internal/store/topics.go        pleinen social
+internal/store/topics.go        pleinen social notify overleg gesprek
+internal/store/firstpost.go     pleinen notify
 internal/store/pleinen.go       pleinen social
 test/e2e/pleinen.mjs            SELF
 
@@ -558,6 +562,9 @@ web/src/app/planner.ts          availability overleg played band tiers social pr
 web/src/app/agenda.ts           overleg availability tiers
 web/src/app/repetitie.ts        overleg availability walkthrough
 web/src/app/quorum.ts           overleg availability played social compleet
+web/src/app/upcoming.ts         afspraak availability tiers phonebar reach
+internal/store/readiness.go     afspraak tiers
+web/src/app/tiers.ts            afspraak band player
 web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen
 web/src/app/threads.ts          overleg social
 web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen judge
@@ -607,6 +614,7 @@ internal/server/cardrec.go      profile thuis
 internal/store/cardrec.go       profile thuis
 
 # ---- social events and open jams ----------------------------------------------
+web/src/app/hostnight.ts        jam nightpage samenspelen
 web/src/app/scene.ts            repertoire jam wbw samenspelen prikbord invaller widescreen
 web/src/app/sceneview.ts        prikbord tiers jam samenspelen social profile admin availability trust wbw about review widescreen pleinen
 internal/server/social.go       repertoire jam samenspelen invaller
@@ -691,6 +699,11 @@ test/e2e/notify.mjs             SELF
 test/e2e/presence.mjs           presence
 
 # Cross-feature handoffs
+test/e2e/tour.mjs SELF
+web/src/app/tour.ts             tour reach
+web/src/app/today.ts            tour
+web/src/app/tiles.ts            tour
+web/src/app/ik.ts               tour
 test/e2e/journeys.mjs SELF
 web/src/app/today.ts journeys
 web/src/app/prepare.ts journeys practice
@@ -1485,10 +1498,12 @@ web/src/app/recsongs.ts          recfind
 web/src/app/growth.ts            recfind
 web/src/app/reclib.ts            recfind
 web/src/app/afspraak.ts          recfind
+web/src/app/toonmix.ts          pitch pitchnofx player playerfull gig embed tracksplay partijen reach
 web/src/app/playstate.ts        pitch pitchnofx gig play tracksplay followset
 web/src/app/pitch.ts            pitch pitchnofx tracksplay
 internal/db/migrations/0147_event_series.sql jam wbw samenspelen agenda reach
-internal/store/eventseries.go   jam wbw samenspelen agenda reach
+internal/store/eventseries.go   jam wbw samenspelen agenda reach notify
+internal/db/migrations/0150_series_follows.sql jam wbw notify reach
 
 # ONLY=reach:changed uses these additional rules. Left: script names from
 # the map above. Right: a regexp over ID, home, actual steps and trigger.
