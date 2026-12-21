@@ -4306,25 +4306,23 @@ Vandaag.
 - Band → Overzicht's *Leden* tile meanwhile reads "4 leden · 1 invaller ·
   12 aanhang · 2 wachten op jullie", without a list.
 - The *Uitgaven* tile (lids only) reads "3 uitgaven · 1 openbaar" and, in a
-  week with plays, "12 keer beluisterd deze week". It opens Band →
+  week with plays or downloads, "nieuw". It opens Band →
   Bandpagina → Uitgaven, where the follower total stands (J3a).
 - *Plan en opslag* reads "3,2 GB van 20 GB", with an amber bar from 80 %.
   It opens Band → Instellingen → Plan en gebruik.
 
-**J3a. A lid wonders whether anyone listened (U29, built 19 Dec 2026;
-reach `lid-cijfers`).** Jules (lid) put a take out on Friday. On Tuesday
-he wonders whether anyone played it.
-- At 1440: Band in the rail (1), the *Uitgaven* tile, which already reads
-  "5 keer beluisterd deze week" (2). On a phone where Band is not on the
-  bar: Meer → Band (2), the tile (3). Within the monthly budget either way,
-  and the tile answers the question before the last tap.
-- He lands on Band → Bandpagina → *Uitgaven*. Above the list, two figures:
-  "41 volgers" and "5 keer beluisterd deze week". Each release's row adds a
-  quiet line, "30 keer beluisterd · 5 deze week", and a strip of twelve
-  small bars, one per week, with the counts in its label for a screen
-  reader. One line says what is counted: a start of the file by someone
-  outside the band, once per listener per hour, without keeping who; the
-  band's own listening does not count; who follows is never shown.
+**J3a. A lid checks activity on a release (U29, reach `lid-cijfers`).**
+Jules (lid) put a take out on Friday. On Tuesday he checks its numbers.
+- At 1440 he opens Band in the rail, then the *Uitgaven* tile. On a
+  phone he opens Band (via Meer if needed), the *Bandpagina* row and
+  its *Uitgaven* shortcut. The tile and row say "nieuw" for activity
+  this week. They show no play count.
+- Band → Bandpagina → *Uitgaven* shows the follower total and weekly total.
+  Each release's row adds a line, "30 keer afgespeeld of gedownload · 5 deze week",
+  and a strip of twelve bars, one per week, with the counts in its label for a
+  screen reader. A start of the file can be an automatic podcast download.
+  A client counts at most once per release per clock hour. The band's own
+  activity is excluded. Followers and listeners stay anonymous.
 - Invallers and the aanhang see none of it: no figures, no tile line, and
   the endpoint refuses them (DESIGN §7.0.5, *The owner's numbers*).
 - Nothing else changes: no notice when the count moves, no counts on the
