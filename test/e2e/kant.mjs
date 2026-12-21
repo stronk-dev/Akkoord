@@ -121,11 +121,11 @@ try {
   await p.ev(`const h=${header('Refrein')};h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse'}));h.click()`);
   check(await p.until("return document.getElementById('secBar').hidden && !document.querySelector('#pages .ak-ssel')", 2000), 'a second tap on the header closes it');
   // The secondary gesture opens the same reading panel.
-  await p.ev(`const h=${header('Refrein')},r=h.getBoundingClientRect();h.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+5,clientY:r.top+5}))`);
+  await p.ev(`const h=${header('Refrein')},r=h.getBoundingClientRect();h.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5}))`);
   check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&!document.querySelector('.ctx')&&!b.querySelector('[contenteditable],.sb-chip')&&[...b.querySelectorAll('.sb-tile')].map(e=>e.textContent.trim()).join('|')==='Oefenen|Werklijst|Kanttekening|Tab hieronder'`),'right click opens the same four reading actions');
   await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await sleep(200);
   // A long press (here: right click) in the section's body keeps the section's own menu (P50 regression).
-  await p.ev(`const l=${lyric('Laat maar komen')},r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+5,clientY:r.top+5}))`);
+  await p.ev(`const l=${lyric('Laat maar komen')},r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5}))`);
   const bm = await p.until(`const c=document.querySelector('.ctx'); if(!c) return; return [...c.querySelectorAll('button .mi-l')].map(b=>b.firstChild.textContent)`, 3000);
   check(['Kanttekening', 'Op mijn werklijst', 'Oefen de reeks van deze sectie', 'Grepen in de tabel'].every(x => bm?.includes(x)), 'a long press in a section body keeps the section menu with Werklijst, Oefen de reeks and grips', bm);
   await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await sleep(200);

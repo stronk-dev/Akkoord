@@ -529,7 +529,10 @@ async function fixture() {
   }
   const rolesPath='/api/songroles/'+afterStaff.id;
   const currentRoles=await must(S,'GET',rolesPath);
-  await must(S,'PUT',rolesPath,{key:'',base:currentRoles.base,part:{label:'Drums',instrument:'drums',cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
+  // Replace the usual drum lineup for this song. Adding a second drum
+  // part would leave both musicians assigned to the original one.
+  const drums = currentRoles.parts.find(p => p.instrument === 'drums');
+  await must(S,'PUT',rolesPath,{key:drums.key,base:currentRoles.base,part:{label:'Drums',instrument:'drums',cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
   const zr = (await call(S, 'GET', `/api/songs/${demo.ids.lantaarn}`)).j;
   if (zr?.body) await must(S, 'PUT', `/api/songs/${demo.ids.lantaarn}`, { body: zr.body.replace(/^(Duration: .*)$/m, '$1\nLink: https://www.youtube.com/watch?v=AkkoordDemo'), base: zr.rev, kind: 'text', label: '' });
   await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
