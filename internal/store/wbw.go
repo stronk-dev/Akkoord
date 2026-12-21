@@ -313,6 +313,7 @@ type WbwPartIn struct {
 
 // WbwExpenseIn is an expense as asked.
 type WbwExpenseIn struct {
+	VenueRev    int64       `json:"-"`
 	Description string      `json:"description"`
 	Amount      int64       `json:"amount"`
 	Mode        string      `json:"mode"`
@@ -448,6 +449,11 @@ func (s *Store) CreateWbwExpense(ctx context.Context, e SceneEvent, by Member, i
 		return WbwExpense{}, err
 	}
 	id, _ := res.LastInsertId()
+	if in.VenueRev != 0 {
+		if err := claimVenueCost(ctx, tx, by.Workspace.ID, e.ID, in.VenueRev, id, 0); err != nil {
+			return WbwExpense{}, err
+		}
+	}
 	if err := writeWbwParts(ctx, tx, id, parts); err != nil {
 		return WbwExpense{}, err
 	}

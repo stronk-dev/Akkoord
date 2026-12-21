@@ -131,6 +131,16 @@ func (s *server) wbwEvent(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"event": e.ID, "label": store.WbwEventLabel(e), "me": by.ID, "candidates": cands, "expenses": xs}
 	if e.Band != 0 && tierMay(m.Tier, ruleBeheer) {
 		out["pot_band"] = m.Workspace.Name // "naar de pot": this band's, for its own members as payer
+		if e.Band == m.Workspace.ID && m.Tier == store.TierLid {
+			v, err := s.st.Venue(ctx, m, e.ID)
+			if err != nil {
+				serverErr(w, err)
+				return
+			}
+			if v != nil && v.Phase == "confirmed" && !v.Review && !v.Paid && v.Amount > 0 {
+				out["venue"] = v
+			}
+		}
 		costs, err := s.st.EventPotCosts(ctx, m, e)
 		if err != nil {
 			serverErr(w, err)
@@ -144,6 +154,7 @@ func (s *server) wbwEvent(w http.ResponseWriter, r *http.Request) {
 }
 
 type wbwReq struct {
+	VenueRev int64 `json:"venue_rev"`
 	store.WbwExpenseIn
 	Pot bool   `json:"pot"`
 	Day string `json:"day"` // at no event only: when it was paid
@@ -249,6 +260,16 @@ func (s *server) wbwCreate(w http.ResponseWriter, r *http.Request) {
 // pot a band cost in the acting band's pot.
 func (s *server) wbwAdd(w http.ResponseWriter, r *http.Request, e store.SceneEvent, by store.Member, q wbwReq) {
 	ctx := r.Context()
+	category := "overig"
+	if q.VenueRev != 0 {
+		m := member(r)
+		if m.Tier != store.TierLid || e.ID == 0 || e.Band != m.Workspace.ID || by.ID != m.ID {
+			writeErr(w, 403, "lid only")
+			return
+		}
+		q.WbwExpenseIn.VenueRev = q.VenueRev
+		category = "oefenruimte"
+	}
 	if q.Pot {
 		// Naar de pot: a band cost in the acting band's pot (a lid), paid by one of its members.
 		m := member(r)
@@ -260,8 +281,12 @@ func (s *server) wbwAdd(w http.ResponseWriter, r *http.Request, e store.SceneEve
 		if e.Band == m.Workspace.ID {
 			ev = e.ID
 		}
-		pe, err := s.st.CreatePotEntry(ctx, m, store.PotEntry{Kind: "kosten", Category: "overig", Day: e.Day, Event: ev, Description: q.Description,
+		pe, err := s.st.CreatePotEntry(ctx, m, store.PotEntry{Kind: "kosten", Category: category, VenueRev: q.VenueRev, Day: e.Day, Event: ev, Description: q.Description,
 			Amount: q.Amount, Holder: q.Payer, Split: "equal", Shares: []store.PotShare{{Member: 0, Weight: 1}}})
+		if q.VenueRev != 0 && errors.Is(err, store.ErrConflict) {
+			wbwErr(w, err)
+			return
+		}
 		if err != nil {
 			potErr(w, err)
 			return

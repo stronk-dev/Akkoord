@@ -22,6 +22,8 @@ import (
 // Live events carry only the path. Nothing is sent to other bands except the
 // shared room list, and nothing reaches the calendar feed, public pages or push.
 func (s *server) needsRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/planner/events/{id}/venue", s.auth(s.venue))
+	mux.Handle("PUT /api/planner/events/{id}/venue", s.auth(s.venue))
 	mux.Handle("GET /api/planner/events/{id}/needs", s.auth(s.getNeeds))
 	mux.Handle("PUT /api/planner/events/{id}/needs", s.auth(s.putNeeds))
 	mux.Handle("POST /api/planner/events/{id}/needs/asked", s.auth(s.askNeeds))
@@ -32,6 +34,49 @@ func (s *server) needsRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/needs/tasks", s.auth(s.needsTasks))
 	mux.Handle("GET /api/needs/upcoming", s.auth(s.needsUpcoming))
 	mux.Handle("PUT /api/rooms/{id}/gear", s.auth(s.putRoomGear))
+}
+
+func (s *server) venue(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m, ctx := member(r), r.Context()
+	if r.Method == http.MethodPut {
+		var q struct {
+			EventRev int64 `json:"event_rev"`
+			store.VenueChoice
+		}
+		if !readJSON(w, r, &q) {
+			return
+		}
+		err := s.st.ChangeVenue(ctx, m, id, q.EventRev, q.VenueChoice)
+		if errors.Is(err, store.ErrConflict) {
+			writeErr(w, 409, "overlap")
+			return
+		}
+		if err != nil && !errors.Is(err, store.ErrStale) {
+			storeErr(w, err)
+			return
+		}
+		if err == nil {
+			s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
+		}
+		cur, readErr := s.st.Event(ctx, m.Workspace.ID, id)
+		if readErr != nil {
+			storeErr(w, readErr)
+			return
+		}
+		needsOut(w, cur, err)
+		return
+	}
+	v, err := s.st.Venue(ctx, m, id)
+	if err != nil || v == nil {
+		needsOut(w, map[string]any{"enabled": false}, err)
+		return
+	}
+	needs, err := s.st.Needs(ctx, m, id)
+	needsOut(w, map[string]any{"enabled": true, "choice": v, "kan": needs.Kan, "lines": needs.Lines}, err)
 }
 
 func needsOut(w http.ResponseWriter, v any, err error) {

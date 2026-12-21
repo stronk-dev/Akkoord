@@ -525,6 +525,7 @@ async function fixture() {
   const veraDay = day(7);
   await resume('Vera');
   const veraEv = await must(people.Vera, 'POST', '/api/planner/events', { day: veraDay, part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Oefenhok' });
+  sql(`INSERT INTO venue_pilot SELECT workspace_id FROM events WHERE id=${veraEv.id}`);
   // The visiting band sends a room code and shares a separate discussion
   // space. Keep the fixture names distinct from our own Algemeen channel.
   const selected = (...ids) => !ONLY.length || ids.some(id=>ONLY.includes(id));

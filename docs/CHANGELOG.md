@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0192 adds private room choices and a single cost reference per rehearsal. Only test fixtures populate the empty pilot table.
+
 - Band exports include room needs and the band’s default needs profile in `index.json`.
 - `make release-prepare` stages the version for review. `make release-reviewed` checks the approved master commit, its sign-off and tag collisions before creating a local annotated tag.
 - Main navigation recalls section choices on the device per account and membership. Explicit routes retain their own destination. Legacy band-prefixed musician links now redirect to the public page, subject to its normal visibility checks.

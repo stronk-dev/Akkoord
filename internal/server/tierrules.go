@@ -71,7 +71,7 @@ var tierRules = []tierRule{
 			// What the band needs from a room (needs.go): a substitute reads the list
 			// and sets only what they bring.
 			"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",
-			"GET /api/needs/tasks", "PUT /api/rooms/{id}/gear",
+			"GET /api/planner/events/{id}/venue", "PUT /api/planner/events/{id}/venue", "GET /api/needs/tasks", "PUT /api/rooms/{id}/gear",
 			"POST /api/threads/part", "POST /api/threads/change", "POST /api/threads/{id}/decision",
 			"POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
 			"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",

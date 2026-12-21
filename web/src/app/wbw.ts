@@ -26,7 +26,8 @@ export interface Expense {
   payer: Person; created_by: string; updated_by?: string; deleted_by?: string; rev: number; parts: Part[]; log?: Log[];
   mine: number; can_edit?: boolean; deleted?: boolean;
 }
-interface EventPage extends EventCosts { event: number; label: string; me: number; candidates: Person[]; expenses: Expense[]; pot_band?: string }
+import { t as venueText } from './i18n.ts';
+interface EventPage extends EventCosts { venue?:{rev:number;room:string;amount:number}; event: number; label: string; me: number; candidates: Person[]; expenses: Expense[]; pot_band?: string }
 interface Evening { id: number; label: string; day: string }
 interface Payment { id: number; from: Person; to: Person; amount: number; note?: string; state: 'open' | 'klopt' | 'klopt_niet'; created_by: string; from_me: boolean; mine?: boolean; can_confirm?: boolean }
 interface Balance extends Person { balance: number; red?: boolean }
@@ -48,6 +49,7 @@ function css() {
 // ======================================================================
 
 interface FormState {
+  venueRev?:number;
   id?: number; rev?: number; description: string; amount: string; payer: number; pot: boolean; mode: 'weights' | 'exact';
   on: Record<number, boolean>; w: Record<number, number>; exact: Record<number, string>;
   day?: string; // slot 0 at no event: when it was paid
@@ -121,6 +123,7 @@ function drawSlot(el: HTMLElement, id: number) {
   </li>`);
   el.innerHTML = `<${h}>${icon('euro')} Kosten</${h}>
     ${p.expenses.length||booked.length ? `<ul class="wbwlist">${p.expenses.map(x => expenseHtml(x, st.open === x.id)).join('')}${booked.join('')}</ul>` : '<p class="small wbwnone">Nog geen kosten ingevuld.</p>'}
+    ${p.venue && !st.form ? `<button class="sm" data-w="venue">${venueText('venue.cost')} · ${plain(p.venue.amount)}</button>` : ''}
     ${p.pot_band && !st.form ? '<p class="small">Boek bandkosten in de pot of verdeel een voorschot via Wie betaalde wat.</p>' : ''}
     ${st.form ? formHtml(p, st.form) : `<div class="row"><button class="sm" data-w="new">${icon('plus')} Uitgave</button><a class="btn sm" href="/ik/wiebetaaldwat">${icon('euro')} Mijn saldo</a></div>`}`;
   if (st.form) syncForm(el, p, st.form);
@@ -289,6 +292,14 @@ function bindSlot(el: HTMLElement, id: number) {
     const li = b.closest<HTMLElement>('[data-p]'), xi = b.closest<HTMLElement>('[data-x]');
     const x = xi ? s.page.expenses.find(q => q.id === +xi.dataset.x!) : undefined;
     switch (b.dataset.w) {
+      case 'venue': {
+        const v=s.page.venue;
+        if(!v) break;
+        s.form={...newForm(s.page),description:`Studio Demo · ${venueText('venue.room')} ${v.room}`,amount:plain(v.amount),venueRev:v.rev};
+        drawSlot(el,id);
+        el.querySelector<HTMLInputElement>('[name=amount]')?.focus();
+        break;
+      }
       case 'new': s.form = newForm(s.page); drawSlot(el, id); el.querySelector<HTMLInputElement>('[name=description]')?.focus(); break;
       case 'cancel': s.form = null; if (!id && s.ev) { s.ev = 0; void loadSlot(el, id) } else drawSlot(el, id); break;
       case 'mode': if (s.form) { readInto(b.closest('form')!, s.form); s.form.mode = b.dataset.m as FormState['mode']; drawSlot(el, id) } break;
@@ -313,6 +324,7 @@ async function save(el: HTMLElement, id: number, p: EventPage, f: FormState) {
   const amount = cents(f.amount);
   if (!f.description.trim() || !amount) { toast('Vul een omschrijving en een bedrag in, bijvoorbeeld 48 of 12,50.', 4000, 'shake'); return }
   const body: Record<string, unknown> = { description: f.description, amount, payer: f.payer, mode: f.mode };
+  if (f.venueRev) body.venue_rev=f.venueRev;
   if (f.pot) body.pot = true;
   else {
     const ids = Object.keys(f.on).map(Number).filter(m => f.on[m]).sort((a, b) => a - b);

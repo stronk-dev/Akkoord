@@ -224,6 +224,16 @@ func (s *Store) bandChecks(ctx context.Context, m Member, event int64, now time.
 // compare their own bookings with the actual start (or day part), never
 // disclosing the other band's name, times or booking notes.
 func (s *Store) roomGap(ctx context.Context, ws int64, e Event) (string, error) {
+	var pending, confirmed bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM venue_choices WHERE event_id=?1), EXISTS(SELECT 1 FROM venue_choices c JOIN events e ON e.id=c.event_id WHERE e.id=?1 AND e.workspace_id=?2 AND c.phase='confirmed' AND `+venueCurrent+`)`, e.ID, ws).Scan(&pending, &confirmed); err != nil {
+		return "", err
+	}
+	if confirmed {
+		return "", nil
+	}
+	if pending {
+		return "book", nil
+	}
 	var booked, conflict, rooms bool
 	err := s.DB.QueryRowContext(ctx, `WITH slots AS (
  SELECT b.id,EXISTS(SELECT 1 FROM room_bookings o WHERE o.room_id=b.room_id AND o.id!=b.id
