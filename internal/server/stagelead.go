@@ -141,6 +141,12 @@ func (s *server) stagePosition(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if a.Action == "lead" || a.Action == "take" {
+		if !s.admitActivity(w, r, "session") {
+			return
+		}
+		defer s.admissions.Add(-1)
+	}
 	cue, ok := s.lead(stageKey{m.Workspace.ID, id}, sl.Rev, m.ID, clientID(r), a, time.Now())
 	if !ok {
 		writeJSON(w, 409, cue)

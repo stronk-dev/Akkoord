@@ -497,6 +497,12 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 		}{first, len(days)})
 		return
 	}
+	if e.Kind == "optreden" {
+		if !s.admitActivity(w, r, "gig") {
+			return
+		}
+		defer s.admissions.Add(-1)
+	}
 	e, err := s.st.CreateEvent(r.Context(), member(r), e)
 	if err != nil {
 		eventErr(w, err)
@@ -540,6 +546,12 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before, social := s.sceneBefore(r, id) // social.go
+	if e.Kind == "optreden" {
+		if !s.admitActivity(w, r, "gig") {
+			return
+		}
+		defer s.admissions.Add(-1)
+	}
 	cur, err := s.st.UpdateEvent(r.Context(), member(r), req.Rev, e)
 	switch {
 	case errors.Is(err, store.ErrStale):
@@ -599,6 +611,12 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before, social := s.sceneBefore(r, id) // social.go
+	if req.State != "geschrapt" {
+		if !s.admitActivity(w, r, "gig") {
+			return
+		}
+		defer s.admissions.Add(-1)
+	}
 	cur, err := s.st.SetEventState(r.Context(), member(r), id, req.Rev, req.State)
 	switch {
 	case errors.Is(err, store.ErrStale):

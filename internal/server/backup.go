@@ -237,7 +237,7 @@ func (s *server) backupPass(ctx context.Context) {
 // bounds what is kept.
 func (s *server) backupNow(ctx context.Context) (string, error) {
 	b := s.backups
-	if !b.begin() {
+	if !s.beginBackup(ctx, b) {
 		return "", errBackupBusy
 	}
 	defer b.end()
@@ -378,7 +378,7 @@ func (s *server) backupSnapshot(ctx context.Context, key string) (store.DBBackup
 // file's path.
 func (s *server) backupFetch(ctx context.Context, key string) (string, error) {
 	b := s.backups
-	if !b.begin() {
+	if !s.beginBackup(ctx, b) {
 		return "", errBackupBusy
 	}
 	defer b.end()
@@ -436,7 +436,7 @@ func (s *server) backupDrill(ctx context.Context, key string) backupDrill {
 		slog.Warn("restore drill failed", "key", res.Key, "err", err)
 		return res
 	}
-	if !b.begin() {
+	if !s.beginBackup(ctx, b) {
 		return fail(errBackupBusy)
 	}
 	defer b.end()

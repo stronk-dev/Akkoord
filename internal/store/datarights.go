@@ -675,6 +675,9 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			WHERE (old_account = ? OR new_account = ?) AND state IN ('approving', 'code', 'waiting')`, at, acct, acct); err != nil {
 			return err
 		}
+		if err := s.revokeUpdater(ctx, tx, a, acct); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET recovery_hash = NULL, link_hash = NULL, link_until = NULL, username = NULL, username_key = NULL,
 			password_hash = NULL, password_at = NULL, webauthn_handle = NULL, admin_at = NULL, deleted_at = ? WHERE id = ?`, at, acct); err != nil {
 			return err
