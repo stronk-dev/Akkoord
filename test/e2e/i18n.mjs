@@ -15,10 +15,15 @@
 // fields, and the paths the search shows (Ich → Einstellungen → …) follow the
 // language; so do the song list and song bar, Ik → Agenda and Overleg (side,
 // headers, composer). A Dutch member keeps the Dutch shell, word for word.
-// usage: node test/e2e/i18n.mjs <baseURL> <setupInvite> <direct> <direct> <direct>   (see runner.mjs)
-import { readFileSync, mkdirSync } from 'node:fs';
+// usage: node test/e2e/i18n.mjs <baseURL> <setupInvite> <direct> <direct> <direct> <binary> <db>   (see runner.mjs)
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { remainder } from '../dutchleft.mjs';
+import { songMenu } from './song-actions.mjs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
-const [BASE, INV, ...DIRECT] = process.argv.slice(2);
+const [BASE, INV, ...DIRECT] = process.argv.slice(2, 7);
+const [BIN, DB] = process.argv.slice(7);
+const evidence = { en: {}, de: {}, fr: {} };
 const page = opts => newPage(BASE, opts);
 const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
 const shot = async (p, name) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await sleep(200); await p.shot(`${SHOTS}/i18n-${name}.png`) } };
@@ -86,6 +91,8 @@ try {
     if (lang === 'en') check(await P.ev(`const v=document.getElementById('vLanding');return v.textContent.includes('Band fund')&&!/kitty|if this server turns it on/i.test(v.textContent)`), 'en: plain language for shared expenses and platform features');
     check(await P.ev(`return document.title===${JSON.stringify(c['landing.docTitle'])}&&document.getElementById('lndLang')?.value===${JSON.stringify(lang)}&&document.getElementById('vLanding').textContent.includes(${JSON.stringify(c['landing.promiseAds'])})`), `${lang}: title, promises and the language picker`);
     check(await P.ev(`return document.querySelector('.lndSheet')?.getAttribute('translate')==='no'&&document.querySelector('.lndSheet .c').textContent.includes('Em')`), `${lang}: chord names stay as written (translate=no)`);
+    await P.size(390, 844);
+    await measure(P, lang, 'landing', '#vLanding');
     await P.click('#lndInvite');
     check(await P.until(`return document.getElementById('loginH')?.textContent.includes(${JSON.stringify(c['login.title'])})&&document.getElementById('loginCode').placeholder===${JSON.stringify(c['login.code'])}&&document.querySelector('[data-l=restore]').textContent.includes(${JSON.stringify(c['login.restore'])})`), `${lang}: the Inloggen dialog`);
     for (const [w, h] of [[390, 844], [1440, 900]]) {
@@ -238,6 +245,7 @@ try {
       && document.querySelector('#lItems a.t')?.textContent.includes('Maanlied')
       && document.querySelector('#lMain [data-a=listen]')?.ariaLabel===${JSON.stringify(c['setlist.listen'])}`),
       `${lang}: set list labels and original band note`);
+    await measure(P, lang, 'setlist', '#lMain');
     const setFit = await fits(P,'#lMain .lplay');
     check(setFit===true, `${lang}: setlist controls fit at 390`, setFit);
     await P.click('#lMain [data-a=playall]');
@@ -247,6 +255,7 @@ try {
     check(await P.until(`return document.querySelector('#stageSheetTools h3')?.textContent===${JSON.stringify(c['songs.sheetLabel'])}
       && stageBigger.ariaLabel===${JSON.stringify(c['chart.larger'])} && stageBigger.offsetWidth>0`),
       `${lang}: stage sheet and zoom controls`);
+    await measure(P, lang, 'stage', '#stageSheetTools');
     await P.click('#stageMore');
     await P.click('#stageX');
     await P.go('/oefenen?lijst=1');
@@ -255,7 +264,7 @@ try {
       && document.querySelector('#prLearnL [data-done]')?.ariaLabel===${JSON.stringify(c['context.done']+': Maanlied')}
       && document.getElementById('prLearnShare')?.parentElement.textContent.includes(${JSON.stringify(c['learn.share'])})`),
       `${lang}: learning list, tick action and progress sharing in the reader’s language`);
-    await shot(P,`${lang}-learning-390`);
+    await measure(P, lang, 'learning', '#vPrac');
     await P.click('#prLearnL [data-done]');
     check(await P.until(`return document.getElementById('prLearnLeft')?.textContent===${JSON.stringify(c['learn.allChecked'])}
       && document.querySelector('#prDone [data-reopen]')?.textContent.includes(${JSON.stringify(c['learn.reopen'])})`),
@@ -264,11 +273,19 @@ try {
     // A member checking the next rehearsal on a phone needs the same
     // navigation vocabulary across band, personal and scene screens.
     await P.size(390, 844);
-    for (const [area, url, view] of [
-      ['songs', '/liedjes', '#vSongs'], ['calendar', '/agenda', '#vPlan, #vAgenda'],
-      ['recordings', '/opnames', '#vRec'], ['talk', '/overleg', '#vTalk'],
+    for (const [area, url, view, pane] of [
+      ['songs', '/liedjes', '#vSongs', '#sList'],
+      ['sheet', '/liedjes/' + song.id, '#vSongs', '#vSongs.has-song'],
+      ['calendar', '/agenda', '#vAgenda', '#agWrap'],
+      ['month', '/planner', '#vPlan', '#plGrid'],
+      ['past', '/agenda/geweest', '#vAgenda', '#gw'],
+      ['recordings', '/opnames', '#vRec', '#rLib'],
+      ['my-recordings', '/ik/opnames', '#vIk', '#ikOpnames'],
+      ['talk', '/overleg/inbox', '#vTalk', '#talkIndex'],
       ['scene', '/scene', '#vScene'], ['band', '/band', '#vBand'],
-      ['my-calendar', '/ik/agenda', '#vIk'],
+      ['my-calendar', '/ik/agenda', '#vIk', '#ikAgenda'],
+      ['settings', '/ik/instellingen', '#vIk', '#ikSettings'],
+      ['today', '/vandaag', '#vToday'],
     ]) {
       await P.go(url);
       const ready = await P.until(`const v=document.querySelector('.view.active');
@@ -284,7 +301,15 @@ try {
           return w?.innerText.includes(${JSON.stringify(c['firstscene.show'])}) && w.querySelector('summary')?.innerText.includes('Période d’essai') &&
             s?.innerText.includes(${JSON.stringify(c['agenda.nextWeek'])}) && w.scrollWidth<=w.clientWidth+1`), 'fr: welcome, probation and upcoming events on a phone');
       }
-      await shot(P, `${lang}-${area}-390`);
+      await measure(P, lang, area, pane ?? view);
+      if (area === 'sheet') {
+        await songMenu(P);
+        await measure(P, lang, 'song-menu', '.pop:has([role=menuitem][data-a])');
+      }
+      if (area === 'recordings') {
+        await P.click('#rNew');
+        await measure(P, lang, 'upload', '#rForm');
+      }
     }
   }
 
@@ -321,6 +346,22 @@ try {
       await shot(X, `xx-instellingen-${w}`);
       await X.go('/');
     }
+  }
+  // The original setup member is now on her restored, English device.
+  // Grant on this disposable server only, after the ordinary-member checks.
+  const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' });
+  const account = /^(\d+)\s/m.exec(cli('list', '-q', 'Anna').split('\n').find(row => row.includes('Anna')) ?? '')?.[1];
+  if (!account) throw Error('Missing setup account');
+  cli('grant', '-account', account);
+  for (const lang of ['en', 'de', 'fr']) {
+    await A.size(390, 844);
+    await A.go('/ik/instellingen');
+    await A.until(`return !!document.querySelector('[data-lang="${lang}"]')`);
+    await A.click(`[data-lang="${lang}"]`);
+    check(await A.until(`return document.documentElement.lang === '${lang}' && document.querySelector('[data-lang="${lang}"].on') != null`, 12000),
+      `${lang}: operator language set`);
+    await A.go('/beheer');
+    await measure(A, lang, 'admin', '#admWrap');
   }
   finish();
 } catch (e) { finish(e) }
@@ -382,4 +423,34 @@ async function firstDay(admin, p) {
         'fr: appointment title in search preserves the venue and localises the day part');
     }
   }
+}
+
+// Only rendered copy from the named pane. Keep text and accessible names
+// separate from field values, member content, and hidden desktop controls.
+// The phone can scroll: include below-fold labels as well as the first frame.
+async function measure(page, lang, name, selector) {
+  const root = `document.querySelector(${JSON.stringify(selector)})`;
+  const ready = await page.until(`const el=${root};
+    return document.documentElement.lang === '${lang}' && innerWidth === 390 &&
+      el?.getClientRects().length > 0 && el.innerText.trim().length > 0`);
+  check(ready, `${lang}: ${name} has a rendered pane at 390`, selector);
+  if (!ready) return;
+  await shot(page, `${lang}-${name}-390`);
+  const fields = await page.ev(`const pane=${root}, fields=[];
+    for (const el of [pane,...pane.querySelectorAll('*')]) {
+      if (!el.checkVisibility({visibilityProperty:true,opacityProperty:true}) ||
+          el.closest('[translate=no],textarea,option,script,style,[contenteditable=true],.lnoteline,.words')) continue;
+      const add=(kind,s)=>{
+        const value=s?.trim().replace(/\\s+/g,' ');
+        if(value && /\\p{L}/u.test(value)) fields.push({control:el.id||el.localName,kind,value});
+      };
+      for (const attr of ['aria-label','placeholder','data-tip','title','alt']) add(attr,el.getAttribute(attr));
+      for (const node of el.childNodes) if (node.nodeType===Node.TEXT_NODE) add('text',node.textContent);
+    }
+    return fields`);
+  const strings = fields.map(f => f.value);
+  const left = remainder(strings, cat('nl'), cat(lang));
+  check(strings.length > 0, `${lang}: ${name} at 390, ${left.length} candidate Dutch snippets in ${strings.length} labels`);
+  evidence[lang][name] = { selector, count: left.length, left, fields };
+  if (SHOTS) writeFileSync(`${SHOTS}/i18n-remainders.json`, JSON.stringify(evidence, null, 2));
 }

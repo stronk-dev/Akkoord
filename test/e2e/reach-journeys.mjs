@@ -222,6 +222,15 @@ export const JOURNEYS = c => {
       steps: [nav('oefenen')], goal: '#prWork li' }),
     J('lid-oefenmaten', 'lid', 'weekly', 'desk', 'Heb ik genoeg geoefend?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Oefenen → Oefenmaten',
       steps: [nav('oefenen')], goal: '#prMaten .omBeat[aria-current=date]' }),
+    // Two members reading the same song in their browser language. Restore
+    // the default for the next journey on this reused tab, even on failure.
+    ...[['en','lid','Print'],['de','leider','Drucken']].map(([lang, person, action]) =>
+      J(`${person}-song-${lang}`, person, 'weekly', 'phone', `Print the original song in the ${lang} interface`, {
+        moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:3, home:'Liedjes → song → Print', act:true,
+        prep: async p => p.send('Emulation.setUserAgentOverride', { userAgent:await p.ev('return navigator.userAgent'), acceptLanguage:lang }),
+        cleanup: async p => p.send('Emulation.setUserAgentOverride', { userAgent:'' }),
+        steps:[...songs, T('Zomerregen', {sel:'[data-k]'})],
+        goal:{sel:`#sPrint:lang(${lang})`, t:'^'+action} })),
     J('lid-chart', 'lid', 'daily', 'phone', 'Open the chart of a song', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Liedjes → song',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sStage' }),
     // P55/P58: with an Apple Pencil a still tap stays a tap and a hold opens the menu; a pen line on the
