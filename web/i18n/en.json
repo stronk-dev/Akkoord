@@ -1,4 +1,11 @@
 {
+  "songKey.guess": "The key sounds like {key}. Use it?",
+  "songKey.use": "Use key",
+  "crew.moved": "The gig moved to {day} at {time}.",
+  "crew.movedPart": "The gig moved to {day} ({part}).",
+  "mediation.free": "{count} of {total} members are available",
+  "follow.choice": "Follow to get news. Join the entourage to take part.",
+  "follow.private": "Following is private. {band} cannot see who follows.",
   "livefeed.until": "until {date}",
   "livefeed.followed": "Following",
   "livefeed.followedLive": "Live now from people you follow",
