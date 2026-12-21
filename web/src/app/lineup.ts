@@ -184,7 +184,7 @@ export function memoriamDialog(m: { id: number; name: string }) {
     <p>Voor als ${esc(m.name)} is overleden.</p>
     <ul class="small" style="margin:0;padding-left:18px">
       <li>De naam, opnames, liedjes, berichten en partijen blijven, met een stil teken bij de naam.</li>
-      <li>De band vraagt ${esc(m.name)} niets meer: geen planner, herinneringen of meldingen. ${esc(m.name)} wordt oud-lid.</li>
+      <li>De band vraagt ${esc(m.name)} niets meer: geen vragen uit de agenda, herinneringen of meldingen. ${esc(m.name)} wordt oud-lid.</li>
       <li>Een tweede lid bevestigt het (in een band met één lid is dat niet nodig).</li>
       <li>Was het een vergissing? Op de eigen apparaten van ${esc(m.name)} verschijnt een melding, en daar kan het 30 dagen lang worden teruggedraaid.</li>
     </ul>

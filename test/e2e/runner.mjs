@@ -61,7 +61,7 @@ const JOBS = {
   recordingdates: { est: 16,  setup: c => [c.newBand('Opnameband')] },
   walkthrough:    { est: 21, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   practice:       { est: 31,  setup: c => [c.newBand('Oefenband'), c.direct(1)] },
-  widescreen:     { est: 30,  setup: c => [c.newBand('Breedband')] },
+  widescreen:     { est: 145, setup: c => [c.newBand('Breedband'), c.db] },
   catchup:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessies:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessionpage:     { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
@@ -169,6 +169,7 @@ const JOBS = {
   versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS §2.4–2.6).
   // The phone bar per tier and the chat landing (U50); the db sets the tiers.
+  sectiontabs:    { est: 22,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
   phonebar:       { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   targets:        { est: 60,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
@@ -444,7 +445,8 @@ async function main() {
       const report = combine(requested, shards.map(n => JSON.parse(readFileSync(join(dest, n + '.json'), 'utf8'))));
       writeFileSync(join(dest, 'reach.json'), JSON.stringify(report, null, 1));
       for (const s of report.shards) console.log(`${s.name}: ${s.journeys} journeys, peak RSS ${s.peakMiB} MiB`);
-      console.log(`reach: ${report.journeys.length} journeys, ${report.pageErrors.length} page errors, ${report.journeys.filter(j => j.flaky).length} flaky`);
+      for (const j of report.journeys) if (j.noPath) console.log(`noPath ${j.id} (${j.persona}, ${j.moment}): ${j.noPath}`);
+      console.log(`reach: ${report.journeys.length} journeys, ${report.pageErrors.length} page errors, ${report.journeys.filter(j => j.flaky).length} flaky, ${report.exclusions} runtime exclusions`);
     } catch (e) {
       if (!failed.some(s => shards.includes(s))) throw e;
       console.error(e.message);

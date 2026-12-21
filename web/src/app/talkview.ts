@@ -558,6 +558,8 @@ async function showNewSpace(main: HTMLElement) {
 
 async function showBands(main: HTMLElement) {
   const [regions, d, c, b] = await Promise.all([loadRegions(), api<Profile[]>('GET', '/api/directory'), api<Conn[]>('GET', '/api/connections'), api<{ band: number; name: string }[]>('GET', '/api/blocks')]);
+  // Scene replaces its panel at each tab change. A late response must not bind to a different directory.
+  if (!main.isConnected || main !== host) return;
   const dir = d.ok ? d.j : [], conns = c.ok ? c.j : [], blocks = b.ok ? b.j : [];
   const pend = conns.filter(x => x.state === 'pending');
   // Badges from the server admin: sort "Officieel eerst" (the admin band
@@ -600,11 +602,13 @@ async function showBands(main: HTMLElement) {
  *  plays in both bands) or the directory. One click asks for a channel. */
 async function showBandCard(main: HTMLElement, id: number) {
   const r = await api<Profile>('GET', `/api/directory/${id}`, undefined, !full());
+  if (!main.isConnected || main !== host) return;
   if (!r.ok) {
     // Aanhang and a former member have no band directory, but may see a
     // band's channel (kanaal.ts): its name, posts and Uitgaven only.
     const box = document.createElement('div');
     const ch = await bandChannel(box, id);
+    if (!main.isConnected || main !== host) return;
     if (ch && box.innerHTML) {
       document.title = `${ch.name} · Akkoord`;
       main.innerHTML = `<header>${full() ? `<a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>` : ''}${icon('people')}<h2 id="tCardName">${esc(ch.name)}</h2></header><div class="tkpanel tkcard" id="tCardReleasesBox"></div>`;

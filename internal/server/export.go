@@ -278,6 +278,7 @@ func (s *server) bandExport(w http.ResponseWriter, r *http.Request) {
 		"setlists": x.Docs["setlists"], "events": x.Docs["events"], "played": x.Docs["played"],
 		"recordings": x.Docs["recordings"], "recording_revisions": x.Docs["recording_revisions"], "media": x.Docs["media"],
 		"gear": x.Docs["gear"], "gear_loans": x.Docs["gear_loans"],
+		"room_needs_profile": x.Docs["room_needs_profile"], "room_needs": x.Docs["room_needs"],
 		"take_ratings": judge.Takes,
 		"agreement":    agreement, "resting": s.st.Resting(r.Context(), m.Workspace.ID),
 	})
@@ -301,11 +302,13 @@ Alles van de band dat de hele band kan zien, om te bewaren of mee te
 verhuizen naar een andere server.
 
   index.json           alles op een rij: de band, de leden (namen, soort,
-                       rollen), liedjes, versies, setlijsten, de planner
+                       rollen), liedjes, versies, setlijsten, de agenda
                        (events), wat er gespeeld is (played), opnames,
                        beoordelingen per take en foto's/video's, met de
                        bijbehorende bestanden. Ook de spullen van de band
-                       en de leenaanvragen (gear en gear_loans).
+                       en de leenaanvragen (gear en gear_loans), de vaste
+                       zaalbenodigdheden per rol (room_needs_profile) en
+                       de wijzigingen per afspraak (room_needs).
   liedjes/<titel>.txt  de huidige tekst van elk liedje, met akkoorden in het
                        Akkoord-formaat ([Sectie], akkoorden boven de tekst).
   liedjes/<titel>/versies/<nummer>.txt

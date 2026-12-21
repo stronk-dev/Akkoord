@@ -290,8 +290,16 @@ export async function reloadLibrary(keep = false): Promise<void> {
     if (list) list.scrollTop = top;
     if (pendingOpen) {
       pendingOpen = false;
+      if (!onOverview() || !got.counts) return;
       const rs = root.querySelectorAll<HTMLElement>('.rs-row');
-      if (rs.length === 1 && got.counts?.songs === 1) openSongRow(rs[0]);
+      if (rs.length === 1 && got.counts.songs === 1) openSongRow(rs[0]);
+      else if (q.trim()) {
+        // The first page may show just one of hundreds of matching recordings.
+        // Only follow an unambiguous title, never start playback or the editor.
+        const { songs, whole, loose } = got.counts;
+        const matches = scope === 'songs' ? songs + whole + loose : got.counts[scope];
+        if (matches === 1) list?.querySelector<HTMLAnchorElement>('.rs-lrow .rs-ln[href]')?.click();
+      }
     }
     return;
   }
@@ -989,8 +997,8 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
     const t = e.target as HTMLElement;
     if (t.closest('[data-jshow],[data-judge-key]')) return;
     if (o.mode === 'liedjes') {
-      // Enter in the search opens the one song it leaves (at the take of a named month); Enter on a row opens it.
-      if (t.id === 'rlQ' && e.key === 'Enter') {
+      // Enter opens one song (at the take of a named month) or the only matching recording.
+      if (t.id === 'rlQ' && e.key === 'Enter' && !e.isComposing) {
         e.preventDefault(); clearTimeout(qT); pendingOpen = true; void reloadLibrary(); return;
       }
       if (t.id === 'rlQ' && e.key === 'ArrowDown') { e.preventDefault(); root.querySelector<HTMLElement>('.rs-row')?.focus(); return }

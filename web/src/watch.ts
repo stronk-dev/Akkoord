@@ -169,5 +169,9 @@ window.addEventListener('pageshow',e=>{if(e.persisted)location.replace(location.
 if(!hls&&(replay||typeof RTCPeerConnection==='undefined')){
   watch.disabled=true;
   watch.textContent='Afspelen niet ondersteund';
-  message.textContent='Deze browser kan de uitzending niet afspelen. Probeer Safari op een iPhone, iPad of Mac.';
+  form.closest<HTMLElement>('.screen')!.hidden=true;
+  if(parts)parts.closest('label')!.hidden=true;
+  message.textContent=premiere
+    ? 'Luister naar de première op de releasepagina of kijk mee in Safari.'
+    : replay?'Open deze opname in Safari om terug te kijken.':'Open deze uitzending in Safari om live mee te kijken.';
 }else if(source)void play(source,Number(video.dataset.exp),current,premiere ? (position() ?? 0) : 0);
