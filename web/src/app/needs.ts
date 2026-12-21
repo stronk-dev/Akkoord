@@ -17,7 +17,7 @@ import { amount, andList, noun, roomText, sameLine, status, type NeedChanges, ty
 interface Attendee { id?: number; name: string; answer: string; counts: boolean; maybe?: boolean; override?: boolean; guest?: boolean }
 interface Asked { at: number; by: number; name: string; text: string }
 export interface NeedsView {
-  event: number; day: string; part: string; start?: string; source: string;
+  event: number; gig?: boolean; day: string; part: string; start?: string; source: string;
   lines: NeedLine[]; removed: NeedLine[]; unmapped: string[]; attendees: Attendee[];
   kan: number; maybe: number; open: number; changes: NeedChanges; rev: number;
   carried?: { event: number; day: string }; room?: { id: number; name: string };
@@ -79,8 +79,8 @@ function draw(box: HTMLElement, v: NeedsView) {
       <span class="ndMark">${icon(l.open > 0 ? 'open' : 'check')}</span>
       <span class="ndWhat"><b>${esc(label(l))}</b>${l.n && l.maybe ? ` <span class="small">+${l.maybe} ${uiText('agenda.fxMaybe')}</span>` : ''}${l.extra ? ' <span class="small">extra</span>' : ''}
         ${l.for.length ? `<small>${l.for.map(w => esc(w.name) + (w.maybe ? '*' : '')).join(', ')}</small>` : ''}${l.unused ? `<small class="ndUnused">${uiText('uiAgenda.niemandMeerDieDitGebruikt')}</small>` : ''}</span>
-      <span class="ndState">${esc(status(l))}</span></button></li>`;
-  const text = roomText(v.lines, fmtDay(v.day), v.start || '', v.part, v.kan, v.maybe);
+      <span class="ndState${v.gig ? ' ndGig' : ''}">${esc(status(l, v.gig))}</span></button></li>`;
+  const text = roomText(v.lines, fmtDay(v.day), v.start || '', v.part, v.kan, v.maybe, v.gig);
   const asked = v.asked ? new Date(v.asked.at * 1000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '';
   box.innerHTML = `<div class="ndHead"><h3>${icon('equipment')} ${msg('daypanel.gear')}</h3>
       ${v.lines.length ? `<span class="ndBadge" data-open="${v.open > 0}">${v.open ? v.open + ' regelen' : 'Geregeld'}</span>` : ''}</div>
@@ -143,30 +143,63 @@ const memberOptions = (v: NeedsView, sel = 0) => v.members.map(m => `<option val
 function lineSheet(box: HTMLElement, l: NeedLine) {
   const v = views.get(box)!;
   const extra = v.changes.extras?.find(x => x.id === l.extra);
-  const manual = l.extra ? (extra?.who ? 'wij' : '') : v.changes.who?.[l.key] ? 'wij' : v.changes.room?.[l.key] ?? '';
-  const how = manual === 'wij' || l.who ? 'wij' : manual === 'heeft' || manual === 'navragen' ? manual : l.room === 'heeft' ? 'heeft' : 'open';
+  const manual = l.extra ? (extra?.who ? 'wij' : v.gig ? l.room : '') : v.changes.who?.[l.key] ? 'wij' : v.changes.room?.[l.key] ?? '';
+  const split = v.gig && v.changes.split?.[l.key];
+  const how = split ? 'split' : manual === 'wij' || l.who ? 'wij' : manual === 'heeft' || manual === 'navragen' ? manual : l.room === 'heeft' ? 'heeft' : 'open';
   const radio = (value: string, text: string, extraHtml = '') => `<label class="ndRadio"><input type="radio" name="how" value="${value}"${how === value ? ' checked' : ''}> ${text}${extraHtml}</label>`;
   const d = sheet(amount(l, l.n || 1), `<form method="dialog" class="ndForm">
     ${l.unused ? `<p class="small ndUnused">${uiText('uiAgenda.niemandMeerDieDitGebruikt2')}</p>` : ''}
     ${l.for.length ? `<p class="small">${uiText('uiAgenda.nodigVoor')} ${l.for.map(w => esc(w.name) + (w.maybe ? ` ${uiText('uiAgenda.misschien')}` : '')).join(', ')}</p>` : ''}
-    ${l.brought.length && !l.who ? `<p class="small">${esc(andList(l.brought.map(w => w.name)))} neemt zelf mee.</p>` : ''}
+    ${l.brought.length && !l.who && !split ? `<p class="small">${esc(andList(l.brought.map(w => w.name)))} neemt zelf mee.</p>` : ''}
     <div class="ndCount"><span>${uiText('uiAgenda.aantalDezeAvond')}</span><button type="button" class="sm" data-step="-1" aria-label="${uiAttribute('uiAgenda.eenMinder')}">−</button><output>${l.n}</output><button type="button" class="sm" data-step="1" aria-label="${uiAttribute('uiAgenda.eenMeer')}">+</button></div>
     <fieldset><legend>${uiText('uiAgenda.wieRegeltHet')}</legend>
       ${radio('heeft', v.room ? `${uiText('uiAgenda.deRuimteHeeftHet')}${l.room_has ? ` (${l.room_has} in ${esc(v.room.name)})` : ''}` : uiText('uiAgenda.deRuimteHeeftHet'))}
       ${radio('navragen', uiText('uiAgenda.navragenBijDeRuimte'))}
       ${radio('open', uiText('uiAgenda.nogRegelen'))}
       ${radio('wij', uiText('uiAgenda.nemenWeMee'), ` <select name="who" aria-label="${uiAttribute('uiAgenda.wieNeemtHetMee')}">${memberOptions(v, l.who || extra?.who || app.me?.id || 0)}</select>`)}
+      ${v.gig ? radio('split', uiText('gigGear.split')) : ''}
+      ${v.gig ? `<div class="ndSplit" hidden>
+        <label>${uiText('gigGear.venue')}<input type="number" inputmode="numeric" name="room_n" required min="0" value="${l.ask-l.open}"></label>
+        <label>${uiText('gigGear.band')}<input type="number" inputmode="numeric" name="brought_n" required min="0" value="${l.brought_n}"></label>
+        <label>${uiText('uiAgenda.wieNeemtHetMee')}<select name="carrier" required>${memberOptions(v, l.brought[0]?.id || app.me?.id || 0)}</select></label>
+        <output></output>
+      </div>` : ''}
     </fieldset>
     ${v.day >= new Date().toISOString().slice(0, 10) ? `<p class="small"><a href="/band/spullen?dag=${v.day}" data-gear-day>${icon('equipment')} ${uiText('uiAgenda.bandSpullenLenenVoor')} ${esc(fmtDay(v.day))}</a></p>` : ''}
     <p class="small">${uiText('uiAgenda.alleenVoorDezeAvondHet')}</p>
     <div class="row"><button class="pri" value="save">${uiText('firstday.save')}</button>
-      ${!l.extra && (l.edited || v.changes.room?.[l.key] || v.changes.who?.[l.key]) ? `<button value="reset">${uiText('uiAgenda.terugNaarAfgeleid')}</button>` : ''}
-      <button value="remove">${uiText('uiAgenda.weghalenVoorDezeAvond')}</button></div></form>`);
+      ${!l.extra && (l.edited || v.changes.room?.[l.key] || v.changes.who?.[l.key]) ? `<button value="reset" formnovalidate>${uiText('uiAgenda.terugNaarAfgeleid')}</button>` : ''}
+      <button value="remove" formnovalidate>${uiText('uiAgenda.weghalenVoorDezeAvond')}</button></div></form>`);
   let n = l.n;
   const out = d.querySelector('output')!;
+  const panel = d.querySelector<HTMLElement>('.ndSplit');
+  const updateSplit = () => {
+    if (!panel) return;
+    panel.hidden = !d.querySelector<HTMLInputElement>('[value=split]')!.checked;
+    if (!panel.hidden && n < 1) { n = 1; out.textContent = '1' }
+    d.querySelector<HTMLSelectElement>('[name=who]')!.hidden = !panel.hidden;
+    const room = panel.querySelector<HTMLInputElement>('[name=room_n]')!;
+    const band = panel.querySelector<HTMLInputElement>('[name=brought_n]')!;
+    room.disabled = band.disabled = panel.hidden;
+    panel.querySelector('select')!.disabled = panel.hidden || !band.valueAsNumber;
+    const open = n - Number(room.value) - Number(band.value);
+    const error = open < 0 ? uiText('gigGear.excess') : '';
+    band.setCustomValidity(error);
+    panel.querySelector('output')!.textContent = error || uiText('gigGear.open', {open});
+  };
+  if (panel) {
+    updateSplit();
+    d.addEventListener('input', updateSplit);
+    d.addEventListener('change', updateSplit);
+  }
   d.addEventListener('click', e => {
     const step = (e.target as Element).closest<HTMLElement>('[data-step]');
-    if (step) { n = Math.max(0, Math.min(50, n + Number(step.dataset.step))); out.textContent = String(n) }
+    if (step) {
+      const min = panel && !panel.hidden ? 1 : 0;
+      n = Math.max(min, Math.min(50, n + Number(step.dataset.step)));
+      out.textContent = String(n);
+      updateSplit();
+    }
   });
   d.querySelector('select')!.addEventListener('change', () => { d.querySelector<HTMLInputElement>('input[value=wij]')!.checked = true });
   d.querySelector('[data-gear-day]')?.addEventListener('click', () => d.close());
@@ -174,10 +207,16 @@ function lineSheet(box: HTMLElement, l: NeedLine) {
     e.preventDefault();
     const act = (e.submitter as HTMLButtonElement | null)?.value || 'save';
     const f = new FormData(d.querySelector('form')!), pick = String(f.get('how')), who = Number(f.get('who'));
+    if (act === 'save' && pick === 'split') {
+      if (n < 1 || n > 50) { toast(uiText('gigGear.excess')); return }
+      d.close();
+      await send(box, {op:'split', key:l.key, n, room_n:Number(f.get('room_n')), brought_n:Number(f.get('brought_n')), member:Number(f.get('carrier'))});
+      return;
+    }
     d.close();
     if (l.extra && extra) {
       if (act === 'remove') { await send(box, { op: 'unextra', id: l.extra }); return }
-      await send(box, { op: 'extra', id: l.extra, item: { k: extra.k, l: extra.l, n: Math.max(1, n) }, member: pick === 'wij' ? who : 0 });
+      if (!await send(box, { op: 'extra', id: l.extra, item: { k: extra.k, l: extra.l, n: Math.max(1, n) }, member: pick === 'wij' ? who : 0 })) return;
       if (pick !== 'wij') await send(box, { op: 'room', key: l.key, state: pick === 'open' ? (v.room ? 'niet' : '') : pick });
       return;
     }
@@ -193,7 +232,7 @@ function lineSheet(box: HTMLElement, l: NeedLine) {
       else {
         if (v.changes.who?.[l.key]) ops.push({ op: 'who', key: l.key, member: 0 });
         const state = pick === 'open' ? (v.room ? 'niet' : '') : pick;
-        if ((v.changes.room?.[l.key] ?? '') !== state) ops.push({ op: 'room', key: l.key, state });
+        if (split || (v.changes.room?.[l.key] ?? '') !== state) ops.push({ op: 'room', key: l.key, state });
       }
     }
     for (const op of ops) if (!await send(box, op)) return;
@@ -207,7 +246,7 @@ async function extraSheet(box: HTMLElement) {
     <label data-label>${uiText('uiAgenda.omschrijving')}<input name="l" maxlength="40" placeholder="${uiAttribute('uiAgenda.bijvCongas')}" autocomplete="off"></label>
     <label>${uiText('uiAgenda.aantal')}<input name="n" type="number" min="1" max="50" value="1"></label>
     <label>${uiText('uiAgenda.wieRegeltHet')}<select name="who"><option value="0">${uiText('uiAgenda.vragenAanDeRuimte')}</option>${v.members.map(m => `<option value="${m.id}">${esc(m.name)} neemt mee</option>`).join('')}</select></label>
-    <p class="small">${uiText('uiAgenda.eenExtraBlijftBijVolgende')}</p>
+    <p class="small">${v.gig ? uiText('gigGear.only') : uiText('uiAgenda.eenExtraBlijftBijVolgende')}</p>
     <div class="row"><button class="pri" value="save">${uiText('firstbook.add')}</button><button value="" formnovalidate>${uiText('firstsub.cancel')}</button></div></form>`);
   const kind = d.querySelector<HTMLSelectElement>('[name=k]')!, label = d.querySelector<HTMLElement>('[data-label]')!;
   const sync = () => { label.hidden = kind.value !== 'overig'; label.querySelector('input')!.required = kind.value === 'overig' };
@@ -240,7 +279,7 @@ async function onClick(e: Event) {
     }
     case 'extra': await extraSheet(box); break;
     case 'copy': {
-      const text = roomText(v.lines, fmtDay(v.day), v.start || '', v.part, v.kan, v.maybe);
+      const text = roomText(v.lines, fmtDay(v.day), v.start || '', v.part, v.kan, v.maybe, v.gig);
       box.dataset.copied = text;
       if (await copy(text)) toast(uiText('uiAgenda.gekopieerdPlakHetInEen'), 5000, 'nod');
       else { const p = box.querySelector<HTMLDetailsElement>('.ndPreview'); if (p) p.open = true; toast(uiText('uiAgenda.kopierenLukteNietSelecteerDe')) }
@@ -249,7 +288,7 @@ async function onClick(e: Event) {
       break;
     }
     case 'asked': {
-      const r = await api<NeedsView>('POST', path(v.event) + '/asked', { text: box.dataset.copied || roomText(v.lines, fmtDay(v.day), v.start || '', v.part, v.kan, v.maybe) });
+      const r = await api<NeedsView>('POST', path(v.event) + '/asked', { text: box.dataset.copied || roomText(v.lines, fmtDay(v.day), v.start || '', v.part, v.kan, v.maybe, v.gig) });
       if (r.ok && box.isConnected) { draw(box, r.j); toast(uiText('uiAgenda.bewaardZoZieJeWat'), 4000, 'nod') }
       else toast(uiText('firstchannel.saveError'), 4000, 'shake');
       break;
@@ -508,6 +547,7 @@ const styles = `
 .ndWhat{min-width:0;overflow-wrap:anywhere}
 .ndLines [data-open=true] .ndMark,.ndLines [data-open=true] .ndState{color:var(--accent-text)}
 .ndState{font-size:14px;text-align:right}
+.ndState.ndGig{max-width:34ch;overflow-wrap:anywhere}
 .ndUnused{color:var(--warn,#b3541e);font-weight:600}
 .ndWarn,.ndChanged{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:var(--card)}
 .ndChanged{border:1px solid var(--accent-text)}
@@ -524,6 +564,9 @@ const styles = `
 .ndForm fieldset{display:grid;gap:6px;border:1px solid var(--line);border-radius:10px;padding:10px}
 .ndRadio{display:flex!important;align-items:center;gap:8px;flex-wrap:wrap;min-height:40px}
 .ndRadio input{min-height:auto;width:20px;height:20px}
+.ndSplit:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ndSplit label:nth-child(3),.ndSplit output{grid-column:1/-1}
+.ndSplit label,.ndSplit input,.ndSplit select{min-width:0;width:100%}
 .ndCount{display:flex;align-items:center;gap:10px}
 .ndCount span{flex:1}
 .ndCount output{min-width:2ch;text-align:center;font-weight:700;font-size:18px}

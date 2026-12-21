@@ -11,10 +11,11 @@ export interface NeedLine {
 }
 export interface NeedExtra { id: string; k: string; n?: number; l?: string; who?: number }
 export interface NeedChanges {
+  split?: Record<string, {room:number; brought:number; member?:number}>;
   count?: Record<string, number>; removed?: string[]; extras?: NeedExtra[];
   who?: Record<string, number>; room?: Record<string, string>; attend?: Record<string, boolean>;
 }
-export interface NeedsOp { op: string; key?: string; n?: number | null; item?: { k: string; n?: number; l?: string }; id?: string; member?: number; state?: string; on?: boolean | null }
+export interface NeedsOp { op: string; key?: string; n?: number | null; item?: { k: string; n?: number; l?: string }; id?: string; member?: number; state?: string; room_n?: number; brought_n?: number; on?: boolean | null }
 
 const PARTS: Record<string, string> = { bekkens: 'bekkens', snare: 'snare', pedaal: 'voetpedaal' };
 
@@ -33,7 +34,12 @@ export function amount(l: NeedLine, n: number) {
 }
 
 /** What still needs arranging on a line, in the band's own words. */
-export function status(l: NeedLine) {
+export function status(l: NeedLine, gig = false) {
+  if (gig && l.n) {
+    const names = andList(l.brought.map(w => w.name));
+    const counts = uiText('crewSeat.counts', {room:l.ask-l.open, band:l.brought_n, open:l.open});
+    return [counts, names, l.room === 'navragen' ? uiText('venue.ask') : ''].filter(Boolean).join(' · ');
+  }
   if (l.ask === 0) return l.brought.length ? uiText('socialMsg.brings', {name:andList(l.brought.map(w => w.name))}) : uiText('uiAgenda.nietsNodig2');
   switch (l.room) {
     case 'heeft': return uiText('uiAgenda.ruimteHeeft');
@@ -44,9 +50,9 @@ export function status(l: NeedLine) {
 }
 
 /** The plain text to send the room. when: "do 14 jan"; part: middag | avond. */
-export function roomText(lines: NeedLine[], when: string, start: string, part: string, people: number, maybe: number) {
+export function roomText(lines: NeedLine[], when: string, start: string, part: string, people: number, maybe: number, gig = false) {
   const time = start || (part === 'middag' ? uiText('landing.partMiddag') : uiText('landing.partAvond'));
-  const out = [`${uiText('uiOpnames.repetitie')} ${when}, ${time}, ${!people ? uiText('socialMsg.peoplePending') : people === 1 ? uiText('uiAgenda.n1Persoon') : uiText('socialMsg.people', {count:people})}.`];
+  const out = [`${gig ? uiText('agenda.gig') : uiText('uiOpnames.repetitie')} ${when}, ${time}, ${!people ? uiText('socialMsg.peoplePending') : people === 1 ? uiText('uiAgenda.n1Persoon') : uiText('socialMsg.people', {count:people})}.`];
   const ask = lines.filter(l => l.ask > 0).map(l => amount(l, l.ask));
   if (ask.length) out.push(uiText('socialMsg.please', {items:ask.join(', ')}));
   const own = lines.flatMap(l => [
@@ -62,7 +68,14 @@ export function roomText(lines: NeedLine[], when: string, start: string, part: s
 
 /** The part of the changes one op touches, to tell whether another device changed the same line. */
 export function touched(c: NeedChanges, op: NeedsOp) {
-  const key = op.key ?? '';
+  const key = op.key ?? (op.id ? 'x:' + op.id : '');
+  // A split replaces the count, carrier and venue answer in one revision.
+  // An older full-line edit must not silently erase that split, either.
+  const split = c.split?.[key];
+  if (op.op === 'split' || split) {
+    return JSON.stringify([split, c.count?.[key], c.who?.[key], c.room?.[key], !!c.removed?.includes(key),
+      key.startsWith('x:') ? c.extras?.find(x => x.id === key.slice(2)) : null]);
+  }
   switch (op.op) {
     case 'count': return JSON.stringify(c.count?.[key] ?? null);
     case 'remove': case 'restore': return JSON.stringify(!!c.removed?.includes(key));

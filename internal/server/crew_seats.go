@@ -517,7 +517,7 @@ func (s *server) sharedSeatPlot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.renderCrewPlot(w, r, ws, event, func() bool {
+	s.renderCrewPlot(w, r, ws, event, true, func() bool {
 		_, _, allowed := s.seatTechnical(w, r, false)
 		return allowed
 	})

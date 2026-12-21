@@ -61,7 +61,7 @@ async function loadEquipment(box:HTMLDetailsElement) {
   const result=await api<GearLine[]>('GET',box.dataset.techGear!,undefined,true);
   if (!box.open||!box.isConnected||owner()!==who) return;
   box.querySelector('div')!.innerHTML=!result.ok?t('uiBand.takenLadenLuktNuNiet'):
-    result.j.length?result.j.map(l=>`<p><b>${l.n} × ${esc(l.label)}</b> · ${t('crewSeat.counts',{room:l.room,open:l.open})}</p>`).join(''):t('crewSeat.noGear');
+    result.j.length?result.j.map(l=>`<p><b>${l.n} × ${esc(l.label)}</b> · ${t('crewSeat.counts',{room:l.room,band:l.n-l.room-l.open,open:l.open})}</p>`).join(''):t('crewSeat.noGear');
 }
 
 function details(j:Job) {
