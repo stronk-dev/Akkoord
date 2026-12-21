@@ -11,11 +11,20 @@ export const BROADCAST_CSS=`
 #archivePublic section+section{padding-top:12px;border-top:1px solid var(--line);margin-top:12px}
 #archivePublic .check{display:flex;align-items:center;gap:8px;min-height:44px}
 #archivePublic .check input{width:22px;height:22px;flex-shrink:0}
-#vScene .bc-link{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:52px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;text-decoration:none;margin:8px 0}
-#vScene .bc-link:is(:hover,:focus-visible){border-color:var(--acc)}
+:is(#vScene,#vBand) .bc-link{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:52px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;text-decoration:none;margin:8px 0}
+:is(#vScene,#vBand) .bc-link:is(:hover,:focus-visible){border-color:var(--acc)}
 .bc-link .bc-play{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--acc);color:white}
-.bc-link b{overflow-wrap:anywhere;min-width:0;flex:1}
-.bc-link span:last-child{white-space:nowrap;color:var(--accent-text);font-weight:600;font-size:14px}
+.bc-link .bc-label{display:grid;gap:3px;overflow-wrap:anywhere;min-width:0;flex:1}
+.bc-link .bc-act{max-width:38%;overflow-wrap:anywhere;color:var(--accent-text);font-weight:600;font-size:14px;text-align:right}
+.bc-channel:not([hidden]){display:grid;gap:16px;min-width:0;margin:16px 0}
+.bc-channel h3,#lsLive h3{margin:8px 0;font-size:16px}
+#lsLive h3{font-size:14px;color:var(--mut);margin-top:16px}
+.bc-next{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.bc-next>span{display:grid;flex:1 1 190px}
+.bc-next a{font-weight:600;min-height:44px;display:inline-flex;align-items:center;color:var(--accent-text)}
+.bc-channel button,[data-live-chip]{min-height:44px}
+.bc-channel button{max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.bc-channel[hidden],[data-event-live][hidden]{display:none!important}
 .bc-fields,.bc-preview section,.bc fieldset,.bc label,.bc-footer,.bc-main,.bc-stage [data-controls]{display:grid;gap:12px;min-width:0;align-content:start;margin:0}
 .bc .bc-fields,.bc-preview{padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
 .bc .bc-fields{overflow:auto}

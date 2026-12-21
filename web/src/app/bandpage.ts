@@ -1,3 +1,4 @@
+import {mountChannelLive} from './scenelive.ts';
 // The band page (DESIGN §6.6), edited in the page itself: Band → Bandpagina
 // shows the page as visitors see it, block by block, with a pencil per block
 // (UX §4ad). A lid sets the logo, the group photo, the bio, region, genres and
@@ -370,6 +371,12 @@ function draw(el: HTMLElement) {
     </nav>` : ''}
     ${publicPane(d)}
     <article class="bpview" data-view="${view}">${heroBlock(d)}${takesBlock(d)}${gigsBlock(d)}${whoBlock(d)}${linksBlock(d)}${askBlock(d)}</article></div>`;
+  if(view==='bands'&&app.me?.workspace.id){
+    const live=document.createElement('section');
+    live.hidden=true;live.id='bpLive';
+    el.querySelector('.bpview')!.before(live);
+    mountChannelLive(live,{kind:'band',id:app.me.workspace.id});
+  }
   refreshProfileLinks();
 }
 
