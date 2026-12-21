@@ -1213,10 +1213,13 @@ and also browsable on its own.
 - **Editor tabs — Tekst | Grepen.** *Tekst*: the plain-text editor, highlighted
   (chords, sections, fields, notes) with a hover diagram for every chord, a click
   popover (other grip, this section only), a section popover (grips of this section,
-  duplicate, move) and chord autocomplete (Tab). *Invoegen* adds a section,
-  a tab, a band note or material from the collection. *Gereedschap* targets
-  a spot and *Aanvullen* reviews the song. *Meer* offers chord following
-  while typing, song data and parts. The header also opens song data.
+  duplicate, move) and chord autocomplete (Tab). On desktop *+ Sectie*
+  also offers material from the collection. *+ Tab* and *+ Notitie* insert
+  at the caret. *Veld* opens song data, *Partijen* names the player's part
+  and *Volgen* toggles chord following. Phones and narrow panes group
+  insertions under *Invoegen*, with song data, parts and chord following
+  under *Meer*. *Gereedschap* targets a spot and *Aanvullen* reviews the
+  song. The header also opens song data.
   Help shows a worked example with the chords above the words.
   When assembling a set, a member can scan the last eight evenings in
   Liedjes. A note marks a play, an accent a gig and a rest a missed
@@ -5352,7 +5355,8 @@ reason:
   Unlabelled staves and the shared words stay visible to everyone.
 - *Write a new tab staff* (`lid-tab-new`): monthly → rare. A tab staff is
   written once per riff, while arranging a song; most songs never get one.
-  From the song page it is 3 taps (Bewerken, Tab, Invoegen).
+  From the song page this takes two taps on desktop (Bewerken, + Tab)
+  and three on phones (Bewerken, Invoegen, Tab).
 
 Searching counts the field's Enter as part of typing it, as a phone
 keyboard's *Ga*: on Liedjes, Enter opens the first song the search leaves.

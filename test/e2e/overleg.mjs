@@ -408,9 +408,17 @@ try {
       await img.decode();
       const ctx=document.createElement('canvas').getContext('2d');ctx.drawImage(img,0,0,48,52);
       const data=ctx.getImageData(0,0,48,52).data, mask=atob('AADgDwAAAABwHAAAAAAIMAAAAAAMcAAAAACEcQAAAACGcwAAAACCcQAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAD/NwAAAOADPgAAAHAAcAAAABwA8AEAAA4AsAMAAAfAPwMAAAPwPwYAgAHwPwwAwMD7PwwAwPD/PxgAYPj/PxgAYPj/PzAAYPz/PzAAYPz/NzAAIPwfMDAAIPwPMDAAcPgHMDAAIOAAMDAAIACANzAAYADgPzAAYADwPzAAYAD4PxAAwAD8PxgAwAD8PxgAgAH4HwwAgAH4Dw4AAAPwBwYAAAYAAAMAAAwAwAEAADgA4AAAAOAAPAAAAMD/DwAAAAD8AQAAAAAAAAAA');
-      let changed=0;
-      for(let i=0;i<48*52;i++)if((data[i*4+3]>130)!==!!(mask.charCodeAt(i>>3)&(1<<(i%8))))changed++;
-      return changed`);
+      // A subpixel page origin moves the crop by up to one device pixel.
+      let best=48*52;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        let changed=0;
+        for(let i=0;i<48*52;i++){
+          const j=i+dy*48+dx;
+          if((data[j*4+3]>122)!==!!(mask.charCodeAt(i>>3)&(1<<(i%8))))changed++;
+        }
+        best=Math.min(best,changed);
+      }
+      return best`);
     check(delta!==null && delta<130,'suspended chord matches the reference crop at '+w,delta);
     if(process.env.E2E_SHOTS&&sign){await A.ev(`document.querySelector('#inboxChords').scrollIntoView()`);await A.shot(`${process.env.E2E_SHOTS}/overleg-vote-${w}.png`)}
   }
