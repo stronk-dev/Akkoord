@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The growth line (groeilijn, docs/UX.md §4ak): every take of one song as a
 // mark on a time line, so a member sees how the song grew from the first idea
 // through the rehearsals to the gig and the studio, and finds "that good take
@@ -19,7 +19,7 @@ export type Origin = '' | 'repetitie' | 'optreden' | 'jam' | 'soundcheck' | 'stu
 /** What each origin is called (Toevoegen's "Wat is het?", the takes and the growth line's labels). */
 export const ORIGIN_NL: Record<string, string> = uiTable(() => ({
   repetitie: uiText('uiBand.repetitie'), optreden: uiText('firstsub.gig'), jam: 'Jam', soundcheck: uiText('chart.soundcheck'), studio: 'Studio',
-  idee: 'Idee', thuis: 'Thuis', les: 'Les', referentie: 'Origineel', '': uiText('firstcard.recording'),
+  idee: uiText('copy.idea'), thuis: uiText('copy.homeTake'), les: uiText('copy.lesson'), referentie: uiText('copy.original'), '': uiText('firstcard.recording'),
 }));
 export type Shape = 'dot' | 'square' | 'diamond' | 'ring' | 'tick' | 'star';
 
@@ -33,7 +33,15 @@ export interface GLayout { dots: GDot[]; months: { x: number; label: string }[];
 /** axis: pixels kept free at the bottom for the month labels (the marks stay above them). */
 export interface GOpts { width: number; height: number; pad?: number; base?: number; step?: number; today?: string; axis?: number }
 
-const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+// The visible month labels and the search box share one vocabulary.
+const monthNames = uiTable(() => {
+  const language = locale();
+  const names = (month: 'short' | 'long') => {
+    const formatter = new Intl.DateTimeFormat(language, { month, timeZone: 'UTC' });
+    return Array.from({length: 12}, (_, i) => formatter.format(Date.UTC(2026, i, 1)).replace(/\.$/, ''));
+  };
+  return { short: names('short'), full: names('long').map(name => name.toLocaleLowerCase(language)) };
+});
 const DAY = 864e5;
 const t = (d: string) => Date.parse(d + 'T12:00:00Z');
 
@@ -96,10 +104,10 @@ export function layout(takes: GTake[], o: GOpts): GLayout {
   all.forEach(d => {
     const mo = d.getUTCMonth();
     if (mo % Math.min(every, 12) || (every > 12 && d.getUTCFullYear() % (every / 12))) return;
-    months.push({ x: xOf(d.getTime()), label: mo === 0 ? String(d.getUTCFullYear()) : MONTHS[mo] });
+    months.push({ x: xOf(d.getTime()), label: mo === 0 ? String(d.getUTCFullYear()) : monthNames.short[mo] });
   });
   // A short range crosses no month boundary: name its month at the start, so the line always says when.
-  if (!months.length) { const s = new Date(lo + (hi - lo) / 2); months.push({ x: (x0 + x1) / 2, label: `${MONTHS[s.getUTCMonth()]} ${s.getUTCFullYear()}` }) }
+  if (!months.length) { const s = new Date(lo + (hi - lo) / 2); months.push({ x: (x0 + x1) / 2, label: `${monthNames.short[s.getUTCMonth()]} ${s.getUTCFullYear()}` }) }
   return { dots, months, x0, x1, y, width: o.width, height: o.height, axis };
 }
 
@@ -107,10 +115,11 @@ export function layout(takes: GTake[], o: GOpts): GLayout {
 export function parseQuery(q: string): { text: string; month?: number; year?: number } {
   const out: { text: string; month?: number; year?: number } = { text: '' };
   const words: string[] = [];
-  for (const w of q.toLocaleLowerCase('nl').split(/\s+/).filter(Boolean)) {
-    const i = MONTHS.findIndex(m => w.length >= 3 && (w.startsWith(m) || (m === 'mrt' && w.startsWith('maa'))));
-    const full = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
-    if (out.month === undefined && i >= 0 && (full[i].startsWith(w) || w === MONTHS[i])) { out.month = i + 1; continue }
+  for (const w of q.toLocaleLowerCase(locale()).split(/\s+/).filter(Boolean)) {
+    const token = w.replace(/\.$/, '');
+    const i = monthNames.full.findIndex((month, i) => token.length >= 3 &&
+      (month.startsWith(token) || token === monthNames.short[i].toLocaleLowerCase(locale())));
+    if (out.month === undefined && i >= 0) { out.month = i + 1; continue }
     if (out.year === undefined && /^(19|20)\d\d$/.test(w)) { out.year = +w; continue }
     words.push(w);
   }
@@ -183,10 +192,10 @@ export function legendOf(dots: GDot[]): { shapes: Set<Shape>; ref: boolean; mast
  */
 export function legendSvg(only?: ReturnType<typeof legendOf>): string {
   const one = (shape: Shape, label: string) => only && !only.shapes.has(shape) ? '' : `<span class="gl-lg-${shape}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${shapeSvg({ x: 7, y: 7, r: 4.5, shape }, 'var(--mut)')}</svg>${label}</span>`;
-  return `<p class="gl-legend small" aria-label="${uiAttribute('uiBand.legenda')}">${one('dot', uiText('uiBand.repetitieOfJam'))}${one('square', 'optreden')}${one('diamond', 'studio')}${one('ring', 'idee of thuis')}${one('tick', uiText('uiBand.lesAlleenJij'))}${one('star', 'origineel')}
-    ${!only || only.ref ? `<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${starPath(7, 7, 5.5, 'style="fill:var(--ink)"')}</svg>referentie</span>` : ''}
+  return `<p class="gl-legend small" aria-label="${uiAttribute('uiBand.legenda')}">${one('dot', uiText('uiBand.repetitieOfJam'))}${one('square', uiText('uiBand.optreden'))}${one('diamond', 'studio')}${one('ring', uiText('copy.ideaHome'))}${one('tick', uiText('uiBand.lesAlleenJij'))}${one('star', uiText('copy.original').toLocaleLowerCase(locale()))}
+    ${!only || only.ref ? `<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${starPath(7, 7, 5.5, 'style="fill:var(--ink)"')}</svg>${uiText('copy.reference')}</span>` : ''}
     ${!only || only.master ? '<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 13V2h7l-2 3 2 3H4" fill="none" stroke-width="1.6" style="stroke:var(--ink)"/></svg>master</span>' : ''}
-    ${!only || only.fresh ? `<span><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" style="fill:var(--acc)"/></svg>${uiText('plays.new')}</span>` : ''}<span>groter = beter beoordeeld</span></p>`;
+    ${!only || only.fresh ? `<span><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" style="fill:var(--acc)"/></svg>${uiText('plays.new')}</span>` : ''}<span>${uiText('copy.ratingSize')}</span></p>`;
 }
 
 const COLS = ['#c2410c', '#7c3aed', '#0f766e', '#b45309', '#be185d', '#1d4ed8', '#4d7c0f', '#0e7490'];
