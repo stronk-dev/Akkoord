@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { t as uiText } from './i18n.ts';
 import { t as tx } from './i18n.ts';
 // "Alleen wij tweeën" or "Met onze bands" (DESIGN §10.10, docs/UX.md
@@ -87,6 +88,6 @@ export function goPair(r: PairRes, toast: (t: string, ms?: number, mood?: 'nod')
  *  is told of every message (DESIGN §10.8). */
 export async function messageBandmate(member: number) {
   const r = await api<{ conv: number; message?: string }>('POST', `/api/members/${member}/gesprek`);
-  if (!r.ok) { toast(r.j?.message || uiText('uiOverleg.eenBerichtOpenenLukteNiet'), 5000, 'shake'); return }
+  if (!r.ok) { toast(serverProblem(r.j, 'pair') ?? uiText('uiOverleg.eenBerichtOpenenLukteNiet'), 5000, 'shake'); return }
   nav(`/overleg/${r.j.conv}`);
 }

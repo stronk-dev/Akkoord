@@ -770,6 +770,12 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
 }
 
+// writeProblem preserves the existing error string and adds a stable reason
+// when several validation failures share a status and need different advice.
+func writeProblem(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, map[string]string{"error": message, "code": code})
+}
+
 func serverErr(w http.ResponseWriter, err error) {
 	slog.Error("request failed", "err", err)
 	writeErr(w, http.StatusInternalServerError, "internal error")

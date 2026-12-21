@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute } from './i18n.ts';
 // Boekbaar and the band's side of a mediated evening (store/mediation.go).
 // Bandinstellingen → Boekbaar (lid, off by default): the kinds of evening,
@@ -69,7 +70,7 @@ export function bindAsks(box: HTMLElement, after: () => void) {
     b.disabled = true;
     const r = await api('POST', '/api/band/bemiddeling/' + id, { answer: b.dataset.answer, note: card.querySelector<HTMLInputElement>('[data-note]')?.value ?? '' }, true);
     b.disabled = false;
-    if (!r.ok) { toast(r.j?.message ?? uiText('firstday.answerFail'), 6000, 'shake'); return }
+    if (!r.ok) { toast(serverProblem(r.j, 'booking') ?? uiText('firstday.answerFail'), 6000, 'shake'); return }
     mascot('nod');
     toast(b.dataset.answer === 'interesse' ? uiText('uiScene.interesseGegevenDeDatumStaat') : uiText('uiScene.genoteerdNietNu'));
     after();
@@ -144,7 +145,7 @@ export async function boekbaarSettings(el: HTMLElement) {
       min_fee: Math.round((+String(fd.get('min_fee') ?? '') || 0) * 100), own_pa: +String(fd.get('own_pa') ?? '') || 0, set_length: String(fd.get('set_length') ?? ''),
       contact: +String(fd.get('contact') ?? 0), contact_phone: String(fd.get('contact_phone') ?? '') };
     const x = await api('PUT', '/api/band/boekbaar', body, true);
-    if (!x.ok) { toast(x.j?.message ?? uiText('firstchannel.saveError'), 6000, 'shake'); return }
+    if (!x.ok) { toast(serverProblem(x.j, 'booking') ?? (x.status === 409 ? uiText('uiError.booking_region') : uiText('firstchannel.saveError')), 6000, 'shake'); return }
     mascot('nod');
     f.querySelector('[data-old-region]')?.remove();
     f.dataset.on = String(body.on);

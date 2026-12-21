@@ -93,6 +93,9 @@ func TestPrikbordTrustLevels(t *testing.T) {
 
 	// A new account can reply and save a search, but cannot initiate contact.
 	b := board(t, anna, "")
+	if _, err := time.Parse(time.DateOnly, b.Can["band"].AvailableFrom); err != nil || b.Can["react"].AvailableFrom != "" {
+		t.Fatal(b.Can)
+	}
 	if b.Can["band"].Code != "probation" || !b.Can["react"].OK || !b.Can["search"].OK || b.Can["interest"].Code != "probation" || !strings.Contains(b.Can["band"].Message, "proeftijd") {
 		t.Fatalf("probation can = %+v", b.Can)
 	}
@@ -105,6 +108,9 @@ func TestPrikbordTrustLevels(t *testing.T) {
 	}
 	var refused map[string]any
 	want(t, anna.do("POST", "/api/prikbord", map[string]any{"kind": "ruimte", "title": "Ruimte"}, &refused), 403)
+	if _, err := time.Parse(time.DateOnly, refused["available_from"].(string)); err != nil {
+		t.Fatal(err)
+	}
 	if refused["code"] != "young" || !strings.Contains(refused["message"].(string), "vanaf") {
 		t.Fatalf("young band = %v", refused)
 	}
