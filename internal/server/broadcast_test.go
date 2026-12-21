@@ -376,3 +376,50 @@ func TestBroadcastTrialAndDisable(t *testing.T) {
 	want(t, f.host.do("POST", p.path()+"/play", nil, nil), 404)
 	f.poll(p.ID, "ended")
 }
+
+func TestBroadcastIngestAndPrivateSelections(t *testing.T) {
+	f := broadcastSetup(t)
+	f.enable()
+	p := f.create(map[string]any{"event": f.event, "record": true})
+	in := map[string]any{"key": p.Key, "protocol": "WHIP"}
+	path := p.path() + "/ingest"
+	want(t, f.member.do("POST", path, in, nil), 404)
+	want(t, f.host.do("POST", path, map[string]any{"key": "wrong", "protocol": "WHIP"}, nil), 404)
+	want(t, f.host.do("POST", path, map[string]any{"key": p.Key, "protocol": "RTMP"}, nil), 404)
+	var u struct{ URL string }
+	want(t, f.host.do("POST", path, in, &u), 200)
+	if u.URL != "https://ingest.test/whip/"+p.Key {
+		t.Fatal("missing protected edge")
+	}
+	f.fake.Signal(true, 2)
+	b := f.poll(p.ID, "live")
+	path = p.path() + "/moments"
+	m := store.LiveMoment{From: b.Started * 1000, To: b.Started * 1000}
+	want(t, f.member.do("POST", path, m, nil), 201)
+	want(t, f.member.do("POST", path, m, nil), 409)
+	m.To += 10
+	want(t, f.member.do("POST", path, m, nil), 201)
+	want(t, f.visitor.do("POST", path, m, nil), 404)
+	m.From--
+	want(t, f.member.do("POST", path, m, nil), 409)
+	m.From++
+	m.To += 1000000
+	want(t, f.member.do("POST", path, m, nil), 409)
+	var host, memberView struct{ Moments []store.LiveMoment }
+	want(t, f.host.do("GET", p.path(), nil, &host), 200)
+	want(t, f.member.do("GET", p.path(), nil, &memberView), 200)
+	if len(host.Moments) != 0 || len(memberView.Moments) != 2 {
+		t.Fatal("selection leaked or lost")
+	}
+	want(t, f.host.do("POST", p.path()+"/stop", nil, nil), 200)
+	want(t, f.host.do("POST", path, m, nil), 404)
+	want(t, f.host.do("POST", p.path()+"/ingest", in, nil), 404)
+	p = f.create(map[string]any{"event": f.event, "encoder": true, "preview": true})
+	for _, mode := range []string{"RTMP", "SRT"} {
+		want(t, f.host.do("POST", p.path()+"/ingest", map[string]any{"protocol": mode, "key": p.Key}, &u), 200)
+		if !strings.Contains(u.URL, p.Key) {
+			t.Fatal("wrong encoder edge")
+		}
+	}
+	want(t, f.host.do("POST", p.path()+"/moments", m, nil), 404)
+}
