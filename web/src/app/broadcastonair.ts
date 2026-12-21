@@ -32,7 +32,8 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
   const get=(sel:string)=>d.querySelector<HTMLElement>(sel)!;
   const btn=(name:string)=>d.querySelector<HTMLButtonElement>('[data-'+name+']')!;
   const info=(key:string,params?:Record<string,string|number>)=>get('[data-info]').textContent=key?txt(key,params):'';
-  const chat=mountBroadcastChat(get('.bc-chat'),pub.id,true,pub.chat);
+  const chat=pub.trial?()=>{}:mountBroadcastChat(get('.bc-chat'),pub.id,true,pub.chat);
+  if(pub.trial)get('.bc-chat').hidden=true;
   const video=d.querySelector('video')!;
   video.srcObject=source??null;
   const localMessage=get('[data-info]');

@@ -89,6 +89,7 @@ func (s *server) chatRoom(ctx context.Context, kind string, id, viewer int64) (s
 		if err != nil {
 			return room, store.ErrNotFound
 		}
+		room.Organiser = event.HostAccount
 		room.Manager = event.HostAccount == viewer
 	}
 	return room, nil
