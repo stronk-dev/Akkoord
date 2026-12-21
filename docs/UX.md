@@ -271,13 +271,13 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 
 | Step | What happens | Where |
 |---|---|---|
-| 1. Aanvragen | An organiser asks for an evening, without account, with a private code. | `/avond` (linked from `/uitagenda` and band pages) |
-| 2. Bemiddelen | The mediator calls, asks bands that are Boekbaar and free, composes one proposal. | Bemiddeling (`/bemiddeling`); the band sets *Boekbaar* on Bandpagina and answers requests on Vandaag |
-| 3. Afspreken | Each side confirms its line. The selected band's gig shows its slot, venue and Draaiboek. | `/avond` status page and the gig under Agenda → *Afspraken van de avond* (`/afspraak/{id}`) |
+| 1. Aanvragen | An organiser requests an evening with a private code. A band link prefills an editable wish. A second request can share the code. A new committee can take over with a one-use invitation. | `/avond` (linked from `/uitagenda` and band pages) |
+| 2. Bemiddelen | The mediator calls, asks available bands that are Boekbaar and composes one proposal. An organiser can confirm an address for read-only updates on this request. | Bemiddeling (`/bemiddeling`); the band sets *Boekbaar* on Bandpagina and answers requests on Vandaag |
+| 3. Afspreken | Each side confirms its line. The organiser can read the run sheet for 30 days after the evening. The selected band's gig shows its slot, venue and Draaiboek. | `/avond` status page and the gig under Agenda → *Afspraken van de avond* (`/afspraak/{id}`) |
 | 4. Een ruimte delen | A room joined by code, slots, rent split and *Wat staat er*. | Agenda → Repetitie, Band → Pot for rent and membership |
 | 5. De ruimte vragen | The copyable list of what the band needs, counts only. | The rehearsal → *Wat we nodig hebben* → *Lijst voor de ruimte kopiëren* |
 
-**Measured by.** `org-request`, `org-status`, `org-delete`, `med-queue`,
+**Measured by.** `org-request`, `org-status`, `org-next`, `org-transfer`, `org-delete`, `med-queue`,
 `med-request`, `med-needs`, `leider-bandprofiel`, `leider-boekbaar`, `leider-avond-verlopen`, `leider-card-ownfee`,
 `adm-mediator`, `lid-mediated-gig`, `leider-avond-confirm`. Without a path yet (`none`):
 `ruimte-first`, `ruimte-often` (2.15; step 4), `zaal-first` (2.14; step 5).
