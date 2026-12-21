@@ -12,7 +12,7 @@ What bands see in the app is not listed here.
   `POST /api/scene/avonden` creates an evening. Changes, cancellation and calls use
   the organizer account. Existing event URLs, RSVPs and reports carry over.
 
-- Agenda links appointments and empty weeks from a rhythm strip. The optional `maat=1` planner query marks dates with a recording visible to the requesting member.
+- Agenda links appointments and empty weeks from a rhythm strip that puts the current week back in view on resize. The optional `maat=1` planner query marks dates with a recording visible to the requesting member.
 - Setlist listening and stage playback now use the same Meespelen transport. Manual turns prepare a paused source per occurrence and recheck recording access.
 
 - Migration 0156 adds `musician_cards.sample_own` for a retained private recording. `GET /api/me/recordings?library=1` combines account uploads and retained rounds, identified by `upload` and `id`. No files change location.
