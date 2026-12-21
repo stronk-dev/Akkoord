@@ -243,8 +243,10 @@ export const JOURNEYS = c => {
       steps: [nav('oefenen')], goal: '#prMaten .omBeat[aria-current=date]' }),
     // Two members reading the same song in their browser language. Restore
     // the default for the next journey on this reused tab, even on failure.
-    ...[['en','lid','Print'],['de','leider','Drucken']].map(([lang, person, action]) =>
-      J(`${person}-song-${lang}`, person, 'weekly', 'phone', `Print the original song in the ${lang} interface`, {
+    ...[
+      ['lid-song-en','en','lid','Print'],
+      ['leider-song-de','de','leider','Drucken'],
+    ].map(([id,lang,person,action]) => J(id, person, 'weekly', 'phone', `Print the original song in the ${lang} interface`, {
         moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:3, home:'Liedjes → song → Print', act:true,
         prep: async p => p.send('Emulation.setUserAgentOverride', { userAgent:await p.ev('return navigator.userAgent'), acceptLanguage:lang }),
         cleanup: async p => p.send('Emulation.setUserAgentOverride', { userAgent:'' }),
