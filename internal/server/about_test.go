@@ -62,7 +62,7 @@ func TestAboutPublic(t *testing.T) {
 		}
 	}
 	code, ct, body := get(t, ts.URL+"/licenties")
-	if code != 200 || ct != "text/plain; charset=utf-8" || !strings.Contains(body, "modernc.org/sqlite") || !strings.Contains(body, "Copyright 2009 The Go Authors") {
+	if code != 200 || ct != "text/plain; charset=utf-8" || !strings.Contains(body, "modernc.org/sqlite") || !strings.Contains(body, "Copyright 2009 The Go Authors") || !strings.Contains(body, "Natural Earth") {
 		t.Fatalf("licenties: %d %s", code, ct)
 	}
 	c := newClient(t, ts.URL)
