@@ -1,4 +1,6 @@
 import {api,app,band,esc,nav,owner,toast} from './core.ts';
+import {locale} from './i18n.ts';
+import {nightKey} from './mediapure.ts';
 import {eventName} from './firstday.ts';
 import {meterHtml,watchMeter} from './miccheck.ts';
 import {recordBroadcast} from './recrecord.ts';
@@ -51,7 +53,8 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
     const reason=o.audiences[v]||(!home&&!edit&&order.indexOf(v)>order.indexOf(s.audience)?txt('live.narrow'):'');
     return `<option value="${v}"${reason?' disabled':''}${v===s.audience&&!reason?' selected':''}>${audience(v)}${reason?' · '+esc(reason):''}</option>`;
   }).join('');
-  const title=(edit?txt('live.settings'):txt('live.go'))+' · '+(home?txt('live.myCard'):(e.place||eventName(e.kind))+' · '+e.day);
+  const destination=home?txt('live.myCard'):[new Date(e.day+'T12:00').toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short'}),e.place||eventName(e.kind)].join(' · ');
+  const title=(edit?txt('live.settings'):txt('live.go'))+' · '+destination;
   const d=sheet(title,'page',`${dest?`<label class="bc-target">${txt('live.belongs')}<select name="target">
     <option value="0">${txt('live.myCard')}</option>
     ${dest.events.map(v=>`<option value="${v.id}"${v.id===e.id?' selected':''}>${esc([v.band,eventName(v.kind),v.place,v.part].filter(Boolean).join(' · '))}</option>`).join('')}
@@ -77,7 +80,7 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
         <label>${txt('live.who')}<select name="audience">${choices}</select></label>
         ${home?`<label hidden>${txt('live.whichBand')}<select name="band"><option value="">${txt('live.pickBand')}</option>
           ${bands.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></label>`:''}
-        ${o.probation_until?`<small>${txt('live.probation',{date:new Date(o.probation_until*1000).toLocaleDateString()})}</small>`:''}
+        ${o.probation_until?`<small>${txt('live.probation',{date:new Date(o.probation_until*1000).toLocaleDateString(locale())})}</small>`:''}
         ${tick('rights')}${tick('record',s.record&&o.budget.video)}<p class="small">${txt(home?'live.homeRecord':'live.recordNote')}</p>
         <p data-off class="small">${txt('live.off')}</p>
         ${bandEvent?tick('session',s.session):''}
@@ -250,7 +253,9 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
       }
       onStage=true;d.close();
       pub.event=e.id;
-      onAir(pub,own,device,refresh,!!res.j.reconnect);
+      onAir(pub,own,device,refresh,!!res.j.reconnect,{
+        title:destination,night:bandEvent?nightKey(e.day,e.part,e.id):'',slug:bandEvent&&!localBand?e.slug:'',session:settings.session,replay:settings.replay
+      });
     }finally{busy=false;if(d.open)update()}
   }
 }

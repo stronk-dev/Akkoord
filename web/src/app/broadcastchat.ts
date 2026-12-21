@@ -46,7 +46,7 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
     <div class="lc-log" role="log" tabindex="0" aria-label="${t('live.chat')}" aria-live="polite" aria-relevant="additions"></div>
     <button class="lc-last" type="button" hidden>${t('livechat.new')}</button>
     <p class="lc-notice small" role="status">${t(enabled?'livechat.loading':'livechat.off')}</p>
-    <p class="lc-public small" hidden>${t('livechat.public')}</p>
+    <p class="lc-public small" hidden>${t(kind==='stream'?'livechat.public':'livechat.premiere')}</p>
     <form hidden><input aria-label="${t('livechat.write')}" placeholder="${t('livechat.write')}" maxlength="500" autocomplete="off">
       <button class="pri" aria-label="${t('livechat.send')}" type="submit">${icon('send')}</button></form>`;
   const get=(sel:string)=>el.querySelector<HTMLElement>(sel)!;

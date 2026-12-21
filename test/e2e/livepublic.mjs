@@ -2,6 +2,7 @@
 // visitor profile. Only the live service and browser media edges are synthetic.
 import {execFileSync} from 'node:child_process';
 import {page,check,finish,sleep} from './cdp.mjs';
+import {hlsEdge,watchHLS} from './live-hls.mjs';
 import {fake} from './live-rtc.mjs';
 const [base,invite,bin,db]=process.argv.slice(2);
 const sql=q=>execFileSync('sqlite3',['-cmd','.timeout 5000',db,q],{encoding:'utf8'}).trim();
@@ -20,10 +21,10 @@ const fits=p=>p.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&[
 const movie='a[href^="/kijken/"]';
 // Explicitly listed band gigs include the venue on the poster. Neither
 // the regional agenda nor the viewing page receives that location.
-const noPrivate=(p,poster=false)=>p.ev(`return document.body.textContent.includes('Kelderzaal')===${poster} && !document.body.textContent.match(/Besloten notitie|Testpersoon/) && !document.querySelector('.liveChat,#vLive,script[src*="/app."]')`);
+const noPrivate=(p,poster=false)=>p.ev(`return document.body.textContent.includes('Kelderzaal')===${poster} && !document.body.textContent.match(/Besloten notitie/)&&!document.querySelector("header")?.textContent.includes("Testpersoon") && !document.querySelector('.liveChat,#vLive,script[src*="/app."]')`);
 const play=async(p,w)=>{
   check(await p.ev(`return !!document.querySelector('#watch')?.offsetWidth&&!window.edges.length&&!document.querySelector('video').dataset.source`),w+' explicit play before granting access');
-  check(await fits(p)&&await noPrivate(p),w+' visitor player fits and omits chat, host and venue details');
+  check(await fits(p)&&await noPrivate(p),w+' visitor player fits and omits member controls, host and venue details');
   await shot(p,'ready',w);
   await p.click('#watch');
   check(await p.until(`return window.edges.some(e=>e.host==='playback.test'&&e.safe&&e.token)&&document.querySelector('video').srcObject?.active`,9000),w+' public playback on the signed edge');
@@ -46,7 +47,7 @@ try{
   const band=new URL((await call(owner,'GET','/api/band/page')).page,base).pathname;
   const settings=await call(owner,'PUT','/api/live/events/'+event.id,{enabled:true,audience:'public'});
   check(settings.status===200,'enable broadcasting at this concert',settings);
-  const options={event:event.id,audience:'public',record:true,replay:'30d',notice:true};
+  const options={event:event.id,audience:'public',chat:true,record:true,replay:'30d',notice:true};
   check((await call(owner,'POST','/api/live/streams',options)).status===403,'no public broadcast without rights confirmation');
   const stream=await call(owner,'POST','/api/live/streams',{...options,rights:true});
   check(!!stream.id,'authorized public broadcast',stream);
@@ -65,6 +66,15 @@ try{
     check(await visitor.until(`return location.pathname==='${path}'&&!!document.querySelector('#watch')`),w+' visitor reaches the concert without signing in');
     await play(visitor,w);
   }
+  await hlsEdge(visitor);
+  await go(visitor,path);
+  await watchHLS(visitor,'signed-out live stream without RTC');
+  const chat='/api/live/streams/'+stream.id+'/chat';
+  check((await call(owner,'POST',chat,{action:'post',body:'Welkom iedereen'})).status===200,'member writes during the concert');
+  const seesChat=()=>visitor.until(`const log=document.querySelector('[role=log]');return log?.innerText.includes('Welkom iedereen')&&log.innerText.includes('Testpersoon')&&!document.querySelector('textarea,input:not([type=hidden])')`,7000);
+  check(await seesChat(),'visitor sees the message with its name, read-only');
+  check((await call(visitor,'POST',chat,{action:'post',body:'Gast'})).status===401,'visitor cannot write');
+  await shot(visitor,'live-chat',1440);
   const headers=await fetch(base+path);
   check(headers.headers.get('content-security-policy').includes("connect-src 'self'")&&!headers.headers.get('content-security-policy').includes('playback.test')&&!(await headers.text()).includes('fwjwt'),'landing page has no edge or token');
   const grantPage=await fetch(base+path,{method:'POST',headers:{Origin:new URL(base).origin},body:new URLSearchParams({protocol:'WHEP',part:'0'})});
@@ -79,7 +89,8 @@ try{
     await visitor.size(w,h);
     await go(visitor,band);
     await visitor.click(movie);
-    check(await visitor.until(`return location.pathname==='${path}'&&document.querySelector('#watch')?.disabled&&!document.querySelector('.screen').offsetWidth&&document.body.innerText.includes('Safari')&&!window.edges.length`)&&await fits(visitor),w+' unsupported replay explains where to watch without a blank player or grant');
+    await watchHLS(visitor,w+' signed-out replay');
+    check(await seesChat()&&await fits(visitor),w+' replay keeps the named chat within the page');
     await shot(visitor,'replay',w);
   }
   // Simulate native HLS without sending a real media request.
@@ -93,6 +104,7 @@ try{
   check(await visitor.until('return window.signedReplay===true')&&await noPrivate(visitor),'native browser receives only the signed replay');
   check((await call(owner,'PUT',gig,{public:false})).status===204,'withdraw concert from public listings');
   check((await fetch(base+path)).status===404&&(await fetch(base+'/api'+path+'/play?protocol=HLS',{method:'POST',headers:{'X-Akkoord':'1'}})).status===404,'withdrawal invalidates the page and renewal');
+  check((await fetch(base+'/api'+path+'/chat')).status===404,'withdrawal also closes public chat');
   await go(visitor,band);
   check(await visitor.ev(`return !document.querySelector('${movie}')`),'withdrawal removes the public replay');
   finish();

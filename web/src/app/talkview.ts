@@ -233,7 +233,7 @@ function proposalStrip(open: Chord[], recent: Chord[], now: number) {
   const link = (c: Chord, i: number) => {
     const t = c.thread, title = t.title || t.song_title || t.setlist_name || tr('talk.proposals');
     const min = Math.ceil((c.deadline - now) / 60000);
-    const time = !c.deadline ? '' : min <= 0 ? tr('talk.awaitResult') : min < 60 ? tr('talk.timeMinutes', { n: min }) : tr('talk.timeHours', { n: Math.ceil(min / 60) });
+    const time = !c.deadline ? '' : min <= 0 ? tr('talk.awaitResult') : min < 60 ? tr('talk.timeMinutes', { n: min }) : c.deadline - now >= 48 * 3600000 ? tr('talk.timeDays', { n: Math.ceil(min / 1440) }) : tr('talk.timeHours', { n: Math.ceil(min / 60) });
     const label = c.status === 'yes' ? tr('talk.isYes') : c.status === 'no' ? tr('talk.isClosed') :
       [c.waiting && tr('talk.yourVote'), time].filter(Boolean).join(' · ') || tr('talk.openVotes');
     return `<a href="${threadPath(t)}" data-chord="${t.id}" data-state="${c.status}"${c.waiting ? ' data-waiting' : ''}${i >= (c.status === 'open' ? 3 : 1) ? ' class="chord-extra"' : ''}>

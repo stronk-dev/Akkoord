@@ -99,7 +99,7 @@ function drawAlbums(key: string) {
   }
   drawPage();
 }
-export const videoExpiry=(it:MItem)=>it.fw_expires?`<span class="small">${uiText('uiOpnames.verdwijntOp')} ${new Date(it.fw_expires*1000).toLocaleDateString(locale(),{day:'numeric',month:'short',year:'numeric'})}</span>`:'';
+export const videoExpiry=(it:MItem)=>it.fw_expires?`<span class="small videoExpiry">${uiText('uiOpnames.verdwijntOp')} ${new Date(it.fw_expires*1000).toLocaleDateString(locale(),{day:'numeric',month:'short',year:'numeric'})}</span>`:'';
 
 function tile(it: MItem, tray: boolean, key: string) {
   const t = srcOf(it.src.t || it.src.p);
@@ -469,7 +469,7 @@ function drawLb() {
     <button class="mlb-x" data-m="lbclose" aria-label="${uiAttribute('chart.close')}">${icon('x')}</button>
     ${lbAt > 0 ? `<button class="mlb-nav prev" data-m="lbprev" aria-label="${uiAttribute('uiOpnames.vorige')}">${icon('left')}</button>` : ''}
     ${lbAt < lbItems.length - 1 ? `<button class="mlb-nav next" data-m="lbnext" aria-label="${uiAttribute('uiOpnames.volgende')}">${icon('right')}</button>` : ''}
-    <footer class="mlb-f"><span class="small">${footLine(it)}${low ? '<span data-low-copy> · ≤ 480p</span>' : ''}</span>
+    <footer class="mlb-f"><span class="small">${footLine(it)}${videoExpiry(it)}${low ? '<span data-low-copy> · ≤ 480p</span>' : ''}</span>
       <span class="mlb-a">${acts}</span>${it.mine && it.state !== 'uploading' ? `<div class="mlb-files small">${filesHtml('/api/media/' + it.id)}</div>` : ''}</footer>`;
   bindArchive(lb.querySelector<HTMLElement>('.mlb-a')!, it, normal, () => { lb?.close(); changed(lbKey) });
   const video = lb.querySelector('video');
@@ -721,6 +721,11 @@ const MEDIA_CSS = `
 .malb-h .maanh{margin:0}
 .mgrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px}
 .mtile{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--card)}
+.videoExpiry.small{display:block;color:var(--warn);font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.mtile:has(.videoExpiry){aspect-ratio:auto;align-self:start;min-width:0}
+.mtile:has(.videoExpiry) .mth{height:auto;aspect-ratio:1}
+.mtile .videoExpiry{padding:5px 6px}
+.mlb-f .videoExpiry{color:#ffb99b}
 .mth{all:unset;box-sizing:border-box;display:block;width:100%;height:100%;cursor:zoom-in;position:relative}
 .mth:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 .mth img{width:100%;height:100%;object-fit:cover;display:block}

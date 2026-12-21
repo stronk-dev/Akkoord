@@ -60,7 +60,7 @@ func gigPeople(base, actual []plotItem) []plotItem {
 		if idx < 0 {
 			for _, role := range old.Roles {
 				idx = slices.IndexFunc(actual, func(it plotItem) bool {
-					return !it.Out && it.For == "" && !regular[it.M] && slices.Contains(it.Roles, role)
+					return !it.Out && it.For == "" && it.L != "Open" && !regular[it.M] && slices.Contains(it.Roles, role)
 				})
 				if idx >= 0 {
 					break
@@ -225,18 +225,31 @@ func (s *server) stageBody(ctx context.Context, ws, event int64, p store.StagePl
 	}
 	people := stagePeople(band, names)
 	if event != 0 {
-		slots, own, err := s.st.EventLineup(ctx, ws, event)
+		states, err := s.st.StageLineup(ctx, ws, event, members)
 		if err != nil {
 			return b, fill, err
 		}
-		if own {
-			for _, m := range members {
-				if words := strings.Fields(m.DisplayName); len(words) > 0 && !m.Memoriam && m.Tier == "invaller" {
-					names[m.ID] = cleanName(words[0], 40)
-				}
+		for _, m := range members {
+			if words := strings.Fields(m.DisplayName); len(words) > 0 && !m.Memoriam && m.Tier == store.TierInvaller {
+				names[m.ID] = cleanName(words[0], 40)
 			}
-			people = gigPeople(people, stagePeople(slots, names))
 		}
+		var slots []store.LineupSlot
+		var subs []plotItem
+		for _, state := range states {
+			slot := state.LineupSlot
+			switch {
+			case state.State == store.SlotSub:
+				subs = append(subs, plotItem{K: "persoon", L: "Invaller", Roles: []string{slot.Role}})
+				continue
+			case state.By != 0:
+				slot.Member = state.By
+			case slot.Member != 0:
+				continue
+			}
+			slots = append(slots, slot)
+		}
+		people = gigPeople(people, append(stagePeople(slots, names), subs...))
 	}
 	fill.Items, fill.Inputs = people, stageChannels(people)
 	if !b.Auto {

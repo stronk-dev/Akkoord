@@ -52,15 +52,19 @@ export function metadataPanel(text:string, parts: readonly string[], apply:(s:st
 export function songHelp() {
   const d=document.createElement('dialog');
   d.id='edGuide';
-  const insert=uiText('uiAgenda.invoegen'), more=`… (${uiText('firstday.more')})`;
+  const desk = !!document.getElementById('edTab')?.offsetWidth;
+  const insert = (label:string) => desk ? '+ ' + label : uiText('uiAgenda.invoegen') + ' → ' + label;
+  const more = `… (${uiText('firstday.more')}) → `;
+  const follow = desk ? uiText('editorBar.follow') + ' · ' : more;
+  const data = desk ? uiText('editorBar.field') : more + uiText('uiLiedjes.gegevens');
   d.innerHTML=`<div class="ovBody">
     <pre data-writing-example><code>${esc(uiText('writing.example'))}</code></pre>
     <p>${esc(uiText('writing.read'))}</p>
     <p>${esc(uiText('writing.tab'))}</p>
-    <p><strong>${esc(more)} → ${esc(uiText('uiLiedjes.volgen'))}</strong><br>${esc(uiText('writing.follow'))}</p>
-    <p>${esc(uiText('writing.header',{more,data:uiText('uiLiedjes.gegevens')}))}</p>
+    <p><strong>${esc(follow + uiText('uiLiedjes.volgen'))}</strong><br>${esc(uiText('writing.follow'))}</p>
+    <p>${esc(uiText('writing.header',{data}))}</p>
     <h3>${uiText('uiLiedjes.secties')}</h3>
-    <p>${esc(uiText('writing.sections',{insert,section:uiText('uiLiedjes.sectie')}))}</p>
+    <p>${esc(uiText('writing.sections',{section:insert(uiText('uiLiedjes.sectie'))}))}</p>
     <h3>${uiText('cover.chords')}</h3>
     <p>${esc(uiText('writing.chords'))}</p>
     <p>${esc(uiText('writing.grip'))} <code>F  133211</code></p>
@@ -68,11 +72,11 @@ export function songHelp() {
     <p><code>| &nbsp; || &nbsp; |: &nbsp; :|</code> ${esc(uiText('writing.bars'))}</p>
     <p><code>| HIT . . STOP |</code> ${esc(uiText('writing.hits'))}</p>
     <h3>${uiText('uiAgenda.notities')}</h3>
-    <p>${esc(uiText('writing.note',{insert,note:uiText('uiLiedjes.notitie')}))}</p>
+    <p>${esc(uiText('writing.note',{note:insert(uiText('uiLiedjes.notitie'))}))}</p>
     <h3>${uiText('uiLiedjes.kanttekeningen')}</h3>
     <p>${esc(uiText('writing.margin'))}</p>
     <h3>${uiText('uiLiedjes.partijen2')}</h3>
-    <p>${esc(uiText('writing.parts',{insert,tab:uiText('uiLiedjes.tab')}))}</p>
+    <p>${esc(uiText('writing.parts',{tab:insert(uiText('uiLiedjes.tab'))}))}</p>
     <p>${esc(uiText('writing.riff'))}</p>
     <p class="small">${esc(uiText('writing.keyboard'))}</p></div>`;
   overlay({kind:'panel',root:d,title:uiText('uiLiedjes.zoSchrijfJeEenLiedje'),focusHeading:true});

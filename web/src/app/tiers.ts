@@ -45,8 +45,8 @@ import { icon } from './icons.ts';
 import { rehearsalRuns, periodFor, upcomingCoverage, type UpcomingPlan, type UpcomingDate } from './upcoming.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { roleIcon } from './roleicon.ts';
-import { PLAYED, partName } from './lineuppure.ts';
-import { isStale } from './quorum.ts';
+import { groupByMember, PLAYED, partName } from './lineuppure.ts';
+import { countLabel, isStale } from './quorum.ts';
 import { askLine } from './askline.ts';
 import { onLive } from './live.ts';
 import { t, locale } from './i18n.ts';
@@ -160,18 +160,25 @@ async function showBandAgenda(tick?: Set<string>) {
   }
   const lineup = (e: Gig) => {
     const c = coverage.get(e.id)!;
-    const marks = c.slots.map(slot => {
-      const role = partName(slot, r.j.members);
-      const state = PLAYED.has(slot.state) ? 'yes' : slot.state === 'misschien' ? 'maybe' : 'open';
-      const player = r.j.members.find(m => m.id === (slot.by ?? (slot.state === 'invaller' ? 0 : slot.member)));
-      const name = slot.state === 'invaller' ? t('agenda.substitute') : player?.name;
-      const standIn = slot.state === 'over' || player?.tier === 'invaller' || slot.state === 'invaller';
-      const text = name ? (standIn && slot.role ? `${role}: ${name}` : name) : role;
-      const label = state === 'open' ? t('agenda.missing',{ parts:role }) : role + ' · ' + t(state === 'yes' ? 'agenda.can' : 'agenda.maybe');
-      return `<span class="agmark ${state}" data-tip="${esc(label)}">${roleIcon(slot.role)}<span>${esc(text)}</span></span>`;
+    const required = c.slots.filter(s => s.state === 'wacht' || s.state === 'open');
+    const missing = required.map(s => partName(s, r.j.members));
+    const people = groupByMember(c.slots.map(s => ({ ...s, member: s.state === 'invaller' ? 0 : s.by || s.member || 0 })));
+    const marks = people.map(({member, slots}) => {
+      const player = r.j.members.find(m => m.id === member);
+      const roles = slots.map(s => partName(s, r.j.members)).join(', ');
+      const external = slots[0].state === 'invaller';
+      const name = external ? t('agenda.substitute') : player?.name;
+      const standIn = external || player?.tier === 'invaller' || slots.some(s => s.state === 'over');
+      const text = name ? (standIn ? `${roles}: ${name}` : name) : roles;
+      const state = slots.some(s => s.state === 'misschien') ? 'maybe' : slots.some(s => PLAYED.has(s.state)) ? 'yes' : slots.every(s => s.state === 'optioneel') ? 'optional' : 'open';
+      const label = state === 'open' ? t('agenda.missing',{ parts:roles }) : state === 'optional' ? roles : roles + ' · ' + t(state === 'yes' ? 'agenda.can' : 'agenda.maybe');
+      return `<span class="agmark ${state}" data-tip="${esc(label)}"><span class="agparts">${slots.map(s=>roleIcon(s.role)).join('')}</span><span>${esc(text)}</span></span>`;
     });
-    const text = !marks.length ? t('agenda.noParts') : c.green ? t('agenda.complete') : t('agenda.missing', { parts:c.missing.join(', ') });
-    return `<span class="agline small${c.green ? ' ready' : marks.length ? ' missing' : ''}"><span class="agmarks">${marks.join('')}</span><span>${esc(text)}</span></span>`;
+    const text = !marks.length ? t('agenda.noParts') : [
+      c.maybe ? countLabel(c) : '',
+      c.green ? t('agenda.complete') : missing.length ? t('agenda.missing', { parts:missing.join(', ') }) : '',
+    ].filter(Boolean).join(' · ');
+    return `<span class="agline small${c.green ? ' ready' : missing.length ? ' missing' : ''}"><span class="agmarks">${marks.join('')}</span><span>${esc(text)}</span></span>`;
   };
   const weekday = new Intl.DateTimeFormat(locale(), { weekday:'short' });
   const shortMonth = new Intl.DateTimeFormat(locale(), { month:'short' });

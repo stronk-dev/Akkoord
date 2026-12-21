@@ -147,6 +147,7 @@ async function videoPremiere(a,b,c) {
   if(!publicPath)throw Error('missing public première link');
   const guest=await page(BASE);
   await guest.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    window.MediaSource=undefined;
     const canPlay=HTMLMediaElement.prototype.canPlayType;
     HTMLMediaElement.prototype.canPlayType=function(t){return /mpegurl/i.test(t)?'':canPlay.call(this,t)};
   `});

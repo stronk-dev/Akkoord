@@ -114,11 +114,11 @@ try {
   await a.go(song);
   check(await a.until(`const buttons=[...songButtons.querySelectorAll('button')].filter(e=>e.offsetWidth);
     const rects=buttons.map(b=>b.getBoundingClientRect());
-    return ['sStage','pEdit','pLay','sPrint','sPractice','sTrain'].every(id=>buttons.some(b=>b.id===id)) &&
-      new Set(rects.map(r=>Math.round(r.top))).size===2 && rects.every((r,i)=>
+    return buttons.map(b=>b.innerText.trim()).join('|')==='Podium|Luisteren|Bewerken|Opmaak' &&
+      new Set(rects.map(r=>Math.round(r.top))).size===1 && rects.every((r,i)=>
         r.left>=0 && r.right<=innerWidth && r.width>=44 && r.height>=44 &&
         buttons[i].contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))`),
-    '320px: all six song actions use two rows with reachable full-size targets',
+    '320px: four song actions use one row with reachable full-size targets',
     await a.ev(`return [...songButtons.querySelectorAll('button')].filter(e=>e.offsetWidth).map(b=>[b.id,b.offsetWidth,b.offsetHeight,b.offsetTop])`));
   await a.size(1366,800);
   const scope=await call('POST','/api/songs',{body:'Title: Proef\nKey: C\n\n[A]\nC    G\n\n[B]\nF    C\n'},201);

@@ -1,14 +1,14 @@
 import {api,owner,toast} from './core.ts';
+import {afterBroadcast,type Destination,type Recorder} from './broadcastafter.ts';
 import {icon} from './icons.ts';
 import {mountBroadcastChat} from './broadcastchat.ts';
 import {txt,path,sheet,mark,clip,hold,type Status} from './broadcastcontrols.ts';
 import {clock,retryDelay} from './broadcastpure.ts';
 import {connectPeer,health} from './broadcastrtc.ts';
 
-export interface Publisher {event?:number;id:number;key:string;record:boolean;trial:boolean;chat:boolean;signal?:boolean}
-type Recorder={active:()=>boolean;stop:()=>void;mark?:(btn:HTMLElement)=>void}|undefined;
+export interface Publisher {event?:number;id:number;key:string;audience:string;record:boolean;trial:boolean;chat:boolean;signal?:boolean}
 
-export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder,refresh:()=>void,reconnect:boolean){
+export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder|undefined,refresh:()=>void,reconnect:boolean,destination:Destination){
   const who=owner(),url=path(pub.id);
   let stopped=false,closing=false,attempt=0,offset=0,status:Status|undefined,pc:RTCPeerConnection|undefined;
   let wake:any,battery:any,retry=0,pollTimer=0,rtc=new AbortController(),inspect:ReturnType<typeof health>|undefined;
@@ -64,6 +64,12 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
     device?.stop();source?.getTracks().forEach(t=>t.stop());video.srcObject=null;
     pub.key='';d.close();refresh();
   };
+  const ended=()=>{
+    if(stopped)return;
+    clean();
+    if(owner()!==who||pub.trial){toast(txt('live.ended'));return}
+    afterBroadcast(pub,destination,device,status,now());
+  };
   const finish=async()=>{
     if(closing||stopped)return;
     closing=true;
@@ -73,7 +79,7 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
     info('live.stopping');
     const r=await api('POST',url+'/stop',undefined,true);
     if(!r.ok&&r.status!==404){closing=false;info('live.stopFailed');return}
-    clean();toast(txt(pub.record ? pub.event ? 'archive.endedNight' : 'archive.endedCard' : 'live.ended'),6000);
+    ended();
   };
   const tick=window.setInterval(draw,1000);
   draw();
@@ -136,8 +142,9 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
     if(stopped)return;
     if(owner()!==who){clean();return}
     const r=await api<Status>('GET',url,undefined,true);
-    if(stopped)return;
-    if(r.status===404||r.status===401||r.ok&&['stopping','ended'].includes(r.j.state)){clean();toast(txt('live.ended'));return}
+    if(stopped||closing)return;
+    if(r.status===404||r.status===401){clean();toast(txt('live.ended'));return}
+    if(r.ok&&['stopping','ended'].includes(r.j.state)){ended();return}
     if(!r.ok){info(navigator.onLine?'live.down':'live.offline')}
     else {
       status=r.j;offset=r.j.now-Date.now();

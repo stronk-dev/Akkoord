@@ -14,6 +14,7 @@ import (
 )
 
 type publicLiveRow struct {
+	Conversation  bool   `json:"-"`
 	PremiereStart int64  `json:"premiere_start,omitempty"`
 	PremiereUntil int64  `json:"premiere_until,omitempty"`
 	ServerNow     int64  `json:"server_now,omitempty"`
@@ -95,7 +96,7 @@ func (s *server) publicLiveRows(ctx context.Context, workspace, event int64) []p
 }
 
 func projectLive(v store.PublicLive) publicLiveRow {
-	return publicLiveRow{Key: v.Key, Replay: v.Replay, Event: v.Event, Title: v.Title, Parts: v.Parts, Date: v.Date}
+	return publicLiveRow{Conversation: v.Stream > 0 && v.Media == 0, Key: v.Key, Replay: v.Replay, Event: v.Event, Title: v.Title, Parts: v.Parts, Date: v.Date}
 }
 
 func (s *server) publicLiveItem(ctx context.Context, key string) (publicLiveRow, bool) {
@@ -115,15 +116,22 @@ func (s *server) publicLiveFor(r *http.Request, key string) (publicLiveRow, bool
 // A browser with a stale session or a blocked viewer does not fall back
 // to the logged-out route.
 func (s *server) publicRequest(r *http.Request, key string) (store.PublicLive, store.FWConfig, bool) {
-	var acct int64
+	acct, ok := s.publicViewer(r)
+	if !ok {
+		return store.PublicLive{}, store.FWConfig{}, false
+	}
+	return s.publicSource(r.Context(), key, acct)
+}
+
+func (s *server) publicViewer(r *http.Request) (int64, bool) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		m, e := s.st.SessionMember(r.Context(), c.Value)
 		if e != nil && !errors.Is(e, store.ErrNoMembership) || m.Account == 0 {
-			return store.PublicLive{}, store.FWConfig{}, false
+			return 0, false
 		}
-		acct = m.Account
+		return m.Account, true
 	}
-	return s.publicSource(r.Context(), key, acct)
+	return 0, true
 }
 
 func (s *server) publicSource(ctx context.Context, key string, acct int64) (store.PublicLive, store.FWConfig, bool) {

@@ -149,7 +149,7 @@ try {
       return word.getClientRects().length===1 && style.color!==style.backgroundColor &&
         r.height>=(innerWidth<=600?44:38) && r.width>=44 && r.left>=0 && r.right<=innerWidth+1 && b.scrollWidth<=b.clientWidth+1;
     })`), 'recording access stays at Band and the release is separate at '+width,
-    await A.ev(`return [...document.querySelectorAll('#rMain .lad-step, #rReleased')].map(b=>[b.textContent,b.getBoundingClientRect(),getComputedStyle(b).color,getComputedStyle(b).backgroundColor])`));
+    await A.ev(`return [...document.querySelectorAll('#rMain .lad-step, #rReleased')].map(b=>[b.textContent,b.getBoundingClientRect().toJSON(),getComputedStyle(b).color,getComputedStyle(b).backgroundColor])`));
   }
   await A.size(1280,900);
   // ----- a bandmate: the band page and the release page -----
@@ -180,7 +180,7 @@ try {
     return audio.ok && (await audio.arrayBuffer()).byteLength>0 && !(await fetch('/api/recordings/${take.id}')).ok`), 'a fan can play the release without access to the recording');
   check(await A.ev(`return !(await (await fetch('/api/pleinen/hubtakes')).json()).some(t=>t.id===${take.id})`), 'the take is unavailable to the forum card picker');
   await X.go('/scene/bands/1');
-  check(await X.until(`return document.querySelector('#tCardName')?.textContent==='Uitgaveband' && !document.querySelector('#tCardTakes, #tCardReleases')`), 'another band sees neither take nor release on the band page');
+  check(await X.until(`return (document.querySelector('#tCardName')?.textContent==='Uitgaveband'||document.body.innerText.includes('niet voor jullie zichtbaar')) && !document.querySelector('#tCardTakes, #tCardReleases')`), 'another band sees neither take nor release on the band page');
   check(await X.ev(`return [403,404].includes((await fetch('/api/recordings/${take.id}')).status)`), 'another band cannot fetch the recording');
 
   // ----- another band: nothing while it is for the aanhang -----

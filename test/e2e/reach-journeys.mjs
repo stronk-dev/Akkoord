@@ -180,9 +180,9 @@ export const JOURNEYS = c => {
     pedalTo("return document.getElementById('stageQ').textContent.startsWith('2/')")];
   const bassLine = [ctx({t:'In de avond',sel:'#pages .ak-ly'}),menu('Tab hieronder'),tap('#tabEdit .tgpad [data-k="3"]')];
   const fixFret = [tap('#pages .ak-sf[data-fret-row="12"][data-col="3"]'),tap('#tabEdit.tgfix [data-k="5"]')];
-  const addTab=[tap('#edAdd'),sheetItem('^Tab')];
+  const addTab=[tap('#edTab',{vp:1440}),tap('#edAdd',{vp:390}),sheetItem('^Tab',{vp:390})];
   const horns = [ctx({t:'In de avond',sel:`#vSongs[data-sheet-key="b${c.ids.blazerstraat}:0"] #pages .ak-ly`}),{...menu('Tab hieronder'),releaseResponse:true},tap('#tabEdit .tgpad [data-k="F#"]')];
-  const partsMenu=[tap('#edMore')];
+  const partsMenu=[tap('#edParts',{vp:1440}),tap('#edMore',{vp:390})];
   const labelParts=[...partsMenu,menu('Tabs zonder partij labelen')];
   const undoFold=[{op:'replace',spec:'#textPane:has(#srcHl .h-summary) #src',text:{from:'De boot vaart uit',to:'De vloot vaart uit'}},...partsMenu,menu('Alles open'),{op:'undo',spec:'#src'}];
   // The phone editor fills the screen. Once it is open the selected
@@ -270,8 +270,8 @@ export const JOURNEYS = c => {
         moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:3, home:'Liedjes → song → Print', act:true,
         prep: async p => p.send('Emulation.setUserAgentOverride', { userAgent:await p.ev('return navigator.userAgent'), acceptLanguage:lang }),
         cleanup: async p => p.send('Emulation.setUserAgentOverride', { userAgent:'' }),
-        steps:[...songs, T('Zomerregen', {sel:'[data-k]'})],
-        goal:{sel:`#sPrint:lang(${lang})`, t:'^'+action} })),
+        steps:[...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`,{vp:390,opener:true}),T('Zomerregen',{sel:'[data-k]',vp:1440})],
+        goal:{sel:`:is(#sPrint,.pop [role=menuitem]):lang(${lang})`, t:'^'+action} })),
     J('lid-chart', 'lid', 'daily', 'phone', 'Open the chart of a song', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Liedjes → song',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sStage' }),
     // P55/P58: with an Apple Pencil a still tap stays a tap and a hold opens the menu; a pen line on the
@@ -943,7 +943,7 @@ export const JOURNEYS = c => {
     J('lid-drill', 'leider', 'monthly', 'phone', 'Drill the chord changes of a song', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Oefenen → Trainer (or the song row menu → Oefenen → Grepen oefenen)', act: true,
       steps: [...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`)], goal: { t: 'Grepen oefenen', in: '.pop', sel: '[role=menuitem]' } }),
     J('lid-print', 'lid', 'monthly', 'desk', 'Print a song for the music stand, columns evened out (P36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Liedjes → song → ⋯ → Afdrukken', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal:'#sPrint' }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }),objMore], goal:'#sPrint,.pop [data-a=print]' }),
     // With one hand on the instrument, closing needs one tap. Opening practice via Meer on a phone and starting the tuner are preparation. Never auto-start the microphone.
     J('lid-dialoog-sluiten', 'lid', 'weekly', 'phone', 'Close the tuner and return to practice without using the microphone', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Oefenen → Stemapparaat → Sluiten',
@@ -1072,9 +1072,9 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Lantaarn', {sel:'[data-k]'}), tap('#sLinks [data-play]')], goal: {t:'YouTube', sel:'#dkSrc [data-src]'},
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.lantaarn}`, steps: [tap('#sLinks [data-play]')] } }),
     J('lid-song-work', 'lid', 'weekly', 'phone', 'Add the open song to my practice list', {
-      moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, home:'Song → Werklijst',
-      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#sPractice')], goal:'#prBar',
-      trigger:{kind:'on the song',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#sPractice')]} }),
+      moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, home:'Song → ⋯ → Werklijst',
+      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),...songMore,tap('.pop [data-a=practice]')], goal:'#prBar',
+      trigger:{kind:'on the song',path:`/liedjes/${c.ids.zomerregen}`,steps:[...songMore,tap('.pop [data-a=practice]')]} }),
     J('lid-song-click', 'lid', 'weekly', 'phone', 'Start the chart tempo while picking up an instrument', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'Song → tempo beside the key signature', act: true,
       steps: [...songs,T('Zomerregen', {sel:'[data-k]'})], goal: '#sFacts [data-fact=bpm]',
