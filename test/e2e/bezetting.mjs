@@ -31,7 +31,11 @@ try {
   const dateRow=`#vAfspraak [data-b=kom] .plslot[data-member="${bram}"]`;
   await N.go('/band/leden#bezetting');
   await N.until(`return !!document.querySelector('#bLineup [data-lineup-band]')`);
-  await N.click('#bLineup [data-lineup-band]');
+  const point=await N.ev(`const b=document.querySelector('#bLeden [data-person="${bram}"]');b.scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}`);
+  for (const type of ['mousePressed','mouseReleased']) await N.send('Input.dispatchMouseEvent',{ type,...point,button:'right',buttons:2,clickCount:1 });
+  check(await N.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.trim()==='Rollen'&&!b.disabled)`),'a bandmate’s context menu offers Rollen');
+  await N.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.trim()==='Rollen').click()`);
+  check(await N.until(`return document.querySelector('${bramRow} [data-add]')?.checkVisibility()`),'Rollen opens the real lineup editor');
   await N.click(bramRow+' [data-add]');
   check(await N.ev(`const picks=[...document.querySelectorAll('.lupick [data-pick]')];return picks[0]&&picks.filter(x=>/eigen partij|zingt mee/.test(x.textContent)&&x.getAttribute('aria-pressed')==='false').length===2`),'both vocal choices explicit, neither selected for a bass player');
   await N.click('.lupick [data-pick="tweede stem"]');

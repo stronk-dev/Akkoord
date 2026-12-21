@@ -358,7 +358,7 @@ page, retires the offer on this device for that band member and keeps
 **Measured by.** `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
 `new-invite-learn`, `new-invite-set`, `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`, `lid-account-veilig`, `lid-bar-swap`, `lid-recovery`,
-`lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-weekly`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
+`lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-approve-device`, `lid-weekly`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
 `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
 Without a path yet (`none`): `laag-first` (2.23), `taal-first`, `taal-often`
@@ -1553,10 +1553,13 @@ Profiel. Meldingen links to the device list in Apparaten.
 *Je gegevens en hulp* and *Ingrijpend* groups of Instellingen with U40a
 (§4ad). The URL stays.
 - *Herstelcode*: a one-use recovery phrase with copy, download and print
-  controls; confirm after saving. *Mijn apparaten* lists devices, allows remote
-  sign-out, and *Op ander apparaat inloggen* makes a 5-minute pairing link whose
-  request is approved right there. *Mijn accounts samenvoegen* when there are
-  duplicates. *Uitloggen op dit apparaat*. Signed out: *Account herstellen*.
+  controls. Confirm after saving. *Mijn accounts samenvoegen* joins duplicates.
+  Signed out, *Account herstellen* stays available here.
+- *Ik → Instellingen → Apparaten* (pairing row `/ik/instellingen#pair`)
+  lists the devices and lets you sign one out. *Op ander apparaat inloggen*
+  makes a five-minute login code. *Apparaat koppelen* takes the code shown
+  on the other device. Both the avatar menu and *Uitloggen op dit apparaat*
+  return to the public homepage after a successful sign-out.
 - *Inloggen zonder dit apparaat* (DESIGN §6.3): *Passkeys* (named after the
   device, added and last-used dates, *Passkey toevoegen*, *Verwijderen*) and
   *Gebruikersnaam en wachtwoord* (set, change, remove; the no-reset line).
@@ -3529,7 +3532,11 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   or ending the session. Leaving browser fullscreen respects the same lock.
   **Pedaal** (also Ik > Dit apparaat): a test field that shows the key a
   pedal sends, then map it to volgende/vorige pagina, volgend/vorig liedje
-  or meescrollen; stored per device. **Vergrendelen**: taps, clicks and Esc
+  or meescrollen, stored per device. On a single sheet a song pedal offers
+  to play the next set in this band. An appointment supplies its date, with
+  a standalone set using its own date. Accepting loads the offered revision.
+  Locked and shared sessions keep their own music.
+  **Vergrendelen**: taps, clicks and Esc
   are ignored, the pedal keeps working; hold the lock 1.5 s to unlock.
 - **Podiumplan** (Band > Podium, `/band/podium`): a stage grid (audience at the bottom)
   with positions to drag (zang, gitaar, bas, drums, toetsen, blazers, mic,
@@ -4981,7 +4988,7 @@ today.
 | Herstelcode, e-mail address, passkeys, password, account alerts | `/ik/account` | all | once | **I· Account**; I · *Je account* tile; V · D while one is missing |
 | Naar Beheer | `/ik/account` | admin | — | **dropped** (the header lock is home) |
 | Maak mij beheerder, claim code | `/ik/account` | first lid; folded | once | **I· Account** (folded); V · D for the one-time offer |
-| My devices, pairing, *Uitloggen op dit apparaat* | `/ik/account` | all | rare | **I· Apparaten**; the avatar menu keeps *Uitloggen* |
+| My devices, pairing, *Uitloggen op dit apparaat* | `/ik/instellingen#apparaten` | all | rare | **I· Apparaten**; the avatar menu keeps *Uitloggen* |
 | Accounts koppelen | `/ik/account` | all | once | **I· Account** (folded) |
 | Mijn gegevens downloaden, Probleem melden, policies | `/ik/account` | all | rare | **I· Je gegevens en hulp**; the avatar menu keeps *Probleem melden* |
 | Account verwijderen | `/ik/account` (middle) | all | once | **I· Ingrijpend** (last) |

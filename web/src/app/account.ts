@@ -3,7 +3,7 @@
 // accounts; my devices (and linking a new one) and signing out. Signed out:
 // Account herstellen. Personal credentials stay on this page until
 // dismissed. No URL or browser storage.
-import { $, api, app, arm, copy, emit, esc, toast, type Me } from './core.ts';
+import { $, api, app, arm, copy, emit, esc, toast, setBand, nav, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { flushCollections } from './grepen.ts';
 import { clearOffline } from './offline.ts';
@@ -13,7 +13,7 @@ import { linkHtml, linkClick } from './bands.ts';
 import { approveDevice, returnToInvite } from './login.ts';
 import { onSigninState, drawSignin, signinClick, signinSubmit, type Acc } from './security.ts';
 import { drawAdminBox } from './beheer.ts';
-import { row } from './settingsui.ts';
+import { pairRow, row } from './settingsui.ts';
 import { t, lang, locale, fmtDate } from './i18n.ts';
 import { phraseWords } from './recoverywords.ts';
 import { tuner, type AccountState } from './accounttuner.ts';
@@ -57,9 +57,9 @@ export function devicesRowsHtml(): string {
   if (!app.me) return '';
   return row({ id: 'devices', label: t('account.devicesH'), labelId: 'myDevices', valueId: 'devVal', more: t('set.view'), words: 'apparaten devices sessies afmelden uitloggen push meldingen',
       editor: `<p class="small">${t('account.devicesNote')} Meldingen bij gesloten browser gaan versleuteld via de pushdienst. Alleen de meldingen uitzetten laat je ingelogd.</p><div id="devices"></div>` })
-    + row({ id: 'pair', label: t('set.pairRow'), hint: t('account.signInElsewhereTip'), words: 'ander apparaat inloggen koppelen goedkeuren',
-      action: `<button class="sm" data-b="dev" data-tip="${t('account.signInElsewhereTip')}">${icon('device')} ${t('account.signInElsewhere')}</button>
-    <button class="sm" data-b="approve" data-tip="${t('account.approveTip')}">${icon('link')} ${t('account.approve')}</button>` })
+    + row({ id: pairRow.id, labelId: pairRow.id, label: pairRow.label(), hint: t('account.signInElsewhereTip'), words: 'ander apparaat inloggen koppelen goedkeuren',
+      action: `<button class="sm" data-b="dev" data-tip="${t('account.signInElsewhereTip')}">${icon('device')} ${pairRow.action('dev')}</button>
+    <button class="sm" data-b="approve" data-tip="${t('account.approveTip')}">${icon('link')} ${pairRow.action('approve')}</button>` })
     + `<div id="devRequests" aria-live="polite" hidden></div><div id="devMsg" class="msgbox" role="status" hidden></div>`
     + row({ id: 'out', label: t('account.outHere'), hint: t('account.outNote'), words: 'uitloggen afmelden logout',
       action: `<button class="sm" data-b="out">${icon('logout')} ${t('account.outH')}</button>` });
@@ -179,7 +179,10 @@ async function signOut(b: HTMLButtonElement) {
   if (!result.ok && result.status !== 401) { b.disabled = false; toast(t('account.outFailed'), 6000, 'shake'); return }
   clearOffline();
   forgetDevice(); // notify.ts: no notifications for a signed-out device
+  setBand('');
+  history.replaceState(null, '', '/');
   app.me = null; emit('me');
+  nav('/');
   toast(t('account.outDone'));
 }
 /** Sign out from anywhere (the header menu). */

@@ -4,7 +4,7 @@
 //     bar; no name, date or place fields, no drag handles, no add row, no
 //     inline Meer row; each song shows its key and length;
 //   - Podium (primary) and Luisteren stick to the bottom, also after scrolling;
-//   - ⋯ is a bottom sheet grouped by step: Voorbereiden, Aanpassen, Delen,
+//   - ⋯ is a bottom sheet grouped by step: Voorbereiden, Aanpassen, Delen, Samen,
 //     Beheren (Verwijderen asks first);
 //   - "Volgorde aanpassen" shows the handles, the add row and the row's move,
 //     a move is saved for the band, Klaar returns to read mode;
@@ -52,7 +52,7 @@ const settle = async p => { await sleep(500); await p.until(`const n=document.bo
 const sheet = async p => {
   await p.click('.view.active .objhead .objmore');
   return p.until(`const m=document.querySelector('.pop.sheet[role=menu]');if(!m)return false;const b=m.getBoundingClientRect();
-    return {labels:[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim()),heads:[...m.querySelectorAll('.ctxh')].map(x=>x.textContent),bottom:Math.round(b.bottom),h:innerHeight}`);
+    return {together:[...m.querySelectorAll('.ctxh')].find(x=>x.textContent==='Samen')?.nextElementSibling?.querySelector('.mi-l')?.firstChild.textContent.trim(),labels:[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim()),heads:[...m.querySelectorAll('.ctxh')].map(x=>x.textContent),bottom:Math.round(b.bottom),h:innerHeight}`);
 };
 const closeSheet = async p => {
   await p.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
@@ -136,8 +136,8 @@ try {
     await A.ev(`document.querySelector('#vSets .setl').scrollTop=0`);
     // ---- ⋯: a grouped bottom sheet ----
     const sh = await sheet(A);
-    check(sh && ['Voorbereiden', 'Aanpassen', 'Delen', 'Beheren'].every(x => sh.heads.includes(x)) && ['Oefenen', 'Volgorde aanpassen', 'Liedje toevoegen', 'Pauze toevoegen', 'Afdrukken', 'Verwijderen'].every(x => sh.labels.includes(x)) && sh.bottom <= sh.h,
-      `${w}: ⋯ is a bottom sheet grouped Voorbereiden, Aanpassen, Delen, Beheren`, sh);
+    check(sh && sh.together === 'Overleg' && ['Voorbereiden', 'Aanpassen', 'Delen', 'Samen', 'Beheren'].every(x => sh.heads.includes(x)) && ['Oefenen', 'Volgorde aanpassen', 'Liedje toevoegen', 'Pauze toevoegen', 'Afdrukken', 'Verwijderen'].every(x => sh.labels.includes(x)) && sh.bottom <= sh.h,
+      `${w}: ⋯ is a bottom sheet grouped Voorbereiden, Aanpassen, Delen, Samen (Overleg), Beheren`, sh);
     await shot(A, `sheet-${w}`);
     await closeSheet(A);
     // ---- Volgorde aanpassen: handles, the add row, a move saved for the band, Klaar ----
