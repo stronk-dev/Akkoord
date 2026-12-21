@@ -46,7 +46,7 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { browserSend, page as newPage, check, finish, sleep, errors } from './cdp.mjs';
 import { MAKE_WAV, uploadRound } from './listenshots.mjs';
 import { seedDemo } from './demo-band.mjs';
-import { JOURNEYS, countStep, overMoment, EXPLORE_PATHS } from './reach-journeys.mjs';
+import { JOURNEYS, countStep, overMoment, stageEffect, EXPLORE_PATHS } from './reach-journeys.mjs';
 
 const [BASE, NEW_DEMO, BIN, DB, NEW_KOPER, NEW_MED] = process.argv.slice(2);
 const OUT = process.env.REACH_OUT || process.env.E2E_SHOTS || 'bin/e2e/reach';
@@ -217,14 +217,72 @@ async function act(p, spec, how, value) {
     : `e.click();`}
     return {scrolled}`);
 }
+// A pedal is an input even when the player's hands stay free. Read the
+// settled sheet on each side of the press, retaining no chart text.
+const stagePlace = p => p.until(`
+  if (stage.hidden || stage.classList.contains('moving')) return;
+  const rows = [...stage.querySelectorAll('.ak-b[data-seq] > :is(.ak-ly,.ak-cl,.ak-tb,.ak-lb)')].filter(e=>e.textContent.trim());
+  const end = rows.at(-1), r = end?.getBoundingClientRect(), box = stage.getBoundingClientRect();
+  const lastVisible = !!(r?.height && r.width && !end.closest('[hidden]') &&
+    r.top>=Math.max(0,box.top)-1 && r.bottom<=Math.min(innerHeight,box.bottom)+1 &&
+    r.left>=Math.max(0,box.left)-1 && r.right<=Math.min(innerWidth,box.right)+1);
+  return {slot:parseInt(stageQ.textContent)||0, chunk:stage.dataset.cur,
+    page:stage.querySelector(':scope > [data-page]:not([hidden])')?.dataset.page,
+    section:stage.querySelector('.ak-now')?.dataset.seq, lastSection:end?.parentElement.dataset.seq, lastVisible};
+`,3000);
+
+async function stageEvidence(p, kind, out) {
+  const turns = out.steps.flatMap(r=>r.turns || []);
+  const evidence = out.stage = {
+    setup:out.steps.filter(s=>s.pre).reduce((n,s)=>n+s.taps,0),
+    pedal:turns.length, hand:out.momentTaps, inputFree:!turns.length && !out.momentTaps,
+  };
+  if (kind==='turn') {
+    const final = turns.at(-1);
+    evidence.finalLine = final?.from.lastVisible && final.from.section!==undefined && final.from.section===final.from.lastSection;
+    if (!evidence.finalLine || final.from.slot!==1 || final.to.slot!==2)
+      throw Error('did not show the final line in the last section before the next song: '+JSON.stringify(final));
+  } else if (kind==='lead') {
+    evidence.sharedTurns = turns.filter(t=>t.effect==='chunk').length;
+    evidence.songChanges = turns.filter(t=>t.effect==='slot').length;
+    if (!evidence.sharedTurns && !evidence.songChanges) throw Error('pedal did not move the shared chart');
+  } else if (kind==='playback') {
+    // A pending play request lights the same button. Require the band's
+    // recorded audio to have advanced, not a pending request or a click.
+    const running = `const audio=document.querySelector('#plAudio');
+      if(!audio||audio.paused||audio.seeking||audio.readyState<2||!audio.currentSrc.includes('/recordings/'))return;`;
+    const start = await p.until(running+'return {seconds:audio.currentTime}');
+    if (!start) throw Error('the ready band recording did not start');
+    const end = await p.until(running+'return audio.currentTime>'+ (start.seconds+0.15) +'&&audio.currentTime');
+    if (!end) throw Error('the band recording did not advance');
+    evidence.audioSeconds = [start.seconds,end];
+  } else if (kind==='clock') {
+    // This samples the opening of the existing estimated section clock.
+    // It cannot tell whether the band is playing at the estimated pace.
+    const progress = `if(stageBar.hidden||stage.hidden||!stage.querySelector('.ak-now:not([hidden])'))return;
+      const progress=parseFloat(stageBar.firstElementChild.style.width);`;
+    const first = await p.ev(progress+'return progress');
+    const next = await p.until(progress+'return progress>'+first+' && progress');
+    if (!Number.isFinite(first) || !next) throw Error('no visible progress after starting Bladeren');
+    evidence.clockPercent = [first,next];
+  }
+}
+
 async function runStep(p, s, vp) {
   const rec = { step: s.op + (s.why ? ': ' + s.why : ''), target: null, inView: null, where: null, taps: 1, ok: false };
   if (s.op === 'press') {
     const key = s.key || 'PageDown', max = s.max || 1;
     let n = 0, done = false;
+    if (s.input==='pedal') rec.turns = [];
     while (n < max && !done) {
+      const from = rec.turns && await stagePlace(p);
       await inPage(p, `document.getElementById('stage').dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},code:${JSON.stringify(key)},bubbles:true,cancelable:true}))`);
       n++; await settle(p);
+      if (rec.turns) {
+        const to = await stagePlace(p);
+        if (!from || !to) throw Error('stage did not settle during pedal turn '+n);
+        rec.turns.push({from,to,effect:stageEffect(from,to)});
+      }
       done = !s.until || !!await inPage(p, s.until).catch(() => false);
     }
     Object.assign(rec, { target: (s.input === 'pedal' ? 'pedal ' : 'key ') + key, where: s.input || 'key', taps: n, ok: done, input: s.input });
@@ -370,6 +428,7 @@ async function arrive(p, j, vp, from, tag, all) {
         out.goal = g;
         out.taps += (j.act ? 1 : 0);
         out.momentTaps += (j.act ? 1 : 0);
+        if (j.stageCheck) await stageEvidence(p, j.stageCheck, out);
       }
     }
     out.url = from.startsWith('/geheim/') ? '/geheim/…' : await p.ev('return location.pathname+location.search');
