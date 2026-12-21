@@ -73,7 +73,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `leider-gegevens`, `lid-bewaard-zien`, `leider-conflict`, `lid-tab-new`, `lid-part-lane`,
 `lid-bas-onder-regel`, `lid-tab-plakken`, `lid-fret-op-telefoon`, `lid-blazers-raster`, `lid-podium-eigen-partij`, `invaller-ziet-baslijn`, `lid-zangregel-na-partij`,
 `leider-tabs-opruimen`, `lid-ongedaan-na-inklappen`,
-`lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
+`lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`, `lid-uitlijnen`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`, `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`. Oefenen: `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
@@ -1070,11 +1070,15 @@ and also browsable on its own.
   big, zoomed to fit: each chord is a chip over shaded syllables. Drag a chip,
   or tap a chip and then a syllable (or a syllable and then a chip); ←/→ moves
   the selected chord a syllable, Alt+←/→ a letter, Shift+←/→ the whole line,
-  Tab picks the next chord, ↑/↓ the next line, Delete removes it. Buttons do the
+  Alt+PageDown / PageUp picks another chord, ↑/↓ the next line, Delete removes it. Buttons do the
   same for touch, plus *Hele sectie* ←/→ and *Uitlijning kopiëren naar* every
   section with the same number of lines and chords (verse 1 → verse 2: chord k
-  goes to the same syllable number). Own undo/redo (Ctrl+Z, Ctrl+Y). Phone:
-  full screen, the line scrolls sideways at the smallest readable size.
+  goes to the same syllable number). Choose a section or line directly,
+  including repeated sections with the same name. The preview scrolls
+  independently next to the controls on a monitor or below them on a phone.
+  Long lines wrap with their chords attached. Undo/redo (Ctrl+Z, Ctrl+Y)
+  returns to the edited section and line. The dialog points to *Timing* in
+  *Meespelen* for following an actual recording.
 - **Bar lines and section boundaries (Dec 2026).** The measure dividers (`|`,
   `||`, `|:`, `:|` on a chord line) and the section headers move like chords.
   The text editor shows a dotted drag handle on a short rule after each

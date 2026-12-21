@@ -530,7 +530,6 @@
   "device.linkBad": "This link code isn't valid.",
   "device.linkSignedOut": "Open this link on a device where you're already signed in, or type the code <b>{code}</b> there under Me → Account → Link a device.",
   "device.linkAsk": "Sign in the device with code <b>{code}</b> as <b>{name}</b>? Only do this if it's in front of you right now.",
-
   "invite.existing": "Already have an Akkoord account?",
   "invite.login": "Sign in",
   "invite.return": "After signing in, you’ll return to this invitation and can join with your existing account.",
@@ -2758,5 +2757,11 @@
   "firstmovie.deleteShared": "{name} will be permanently deleted for the whole band.",
   "firstmovie.deletePrivate": "{name} will be permanently deleted.",
   "firstmovie.deleted": "Video deleted.",
-  "firstmovie.deleteError": "Couldn’t delete the video."
+  "firstmovie.deleteError": "Couldn’t delete the video.",
+  "align.question": "Which syllable does the chord fall on?",
+  "align.timing": "To sync the words with a recording, choose Play along → Timing.",
+  "align.section": "Section",
+  "align.line": "Line",
+  "timing.question": "When does each line start in this performance?",
+  "timing.align": "To place a chord above a word, choose Edit → Gereedschap → Uitlijnen."
 }

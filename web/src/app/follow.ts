@@ -267,6 +267,7 @@ function bindMap(opts:TimelineOpts,duration:number){
   $('dkTiming').hidden=!show;
   $('dkTiming').textContent=activeMap&&!compatible?'Sla het liedje op en open het opnieuw':timingStatus();
   $('dkAlign').hidden=!show||!activeMap?.writable||!compatible;
+  $('dkAlign').dataset.tip=tr('timing.question');
   $('dkCopyTiming').hidden=$('dkAlign').hidden||!copies().length;
   cur=staged=-1;paint();
 }
@@ -274,7 +275,7 @@ function saveTiming(a:Alignment){
   mappingEpoch++;
   mappings=mappings.map(m=>m.source===a.source?a:m);
   mapChange++;loop=null;draw();
-  toast(a.private?'Uitlijning voor jou opgeslagen.':'Uitlijning opgeslagen voor de band.',3000,'nod');
+  toast(a.private?'Timing voor jou opgeslagen.':'Timing opgeslagen voor de band.',3000,'nod');
   void refreshMappings();
 }
 function alignSource(copy=false,fromSing?:Block[]){
@@ -1269,7 +1270,7 @@ export function openDock(o: { prepared?:boolean; pickOnly?:boolean; min?: boolea
         if(!dock||openGen!==gen||mediaId!==id)return;
         await refreshMappings();
         if(!dock||openGen!==gen)return;
-        if(!activeMap?.writable){toast('Deze uitvoering kun je niet uitlijnen.');return}
+        if(!activeMap?.writable){toast('Je kunt de timing van deze uitvoering niet aanpassen.');return}
         alignSource();
       });
       return;

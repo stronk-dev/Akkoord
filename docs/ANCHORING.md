@@ -213,12 +213,16 @@ UI in `sheetdrag.ts`, `uitlijnen.ts`, `importsheet.ts`):
   chips over alternately shaded syllables. Drag (mouse, touch), tap a chip
   then a syllable (it then selects the next chip, so a line is tapped through
   left to right), or a syllable then a chip. Keyboard: ←/→ by syllable,
-  Alt+←/→ by letter, Shift+←/→ the whole line, Tab next chip, ↑/↓ line,
+  Alt+←/→ by letter, Shift+←/→ the whole line, Alt+PageDown / PageUp another chip, ↑/↓ line,
   Delete, Ctrl+Z / Ctrl+Y. Buttons: line, section, rename, remove, and *copy
   the alignment* to every section with the same line count and chords per
   line: chord *k* goes to the syllable with the same number (`copyLine`);
   a beat in a gap stays a gap, past the end stays past the end, and the target
-  keeps its own chord names.
+  keeps its own chord names. The section and line selectors index the current
+  text, including repeated section names, and skip instrumental sections.
+  While dragging, the dialog reuses this parsed sheet until the text changes.
+  The preview follows the current line in a separate scroll area. *Timing* in
+  *Meespelen* changes a performance's time offsets independently of these edits.
 - **Host.** Uitlijnen edits a text through `AlignHost { text, apply, editable }`.
   For a song, `apply` is one replaced span in the editor (`applySource`), so
   the normal autosave stores it as a revision on its base; a stale base gets
