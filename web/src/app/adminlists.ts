@@ -2,28 +2,10 @@
 // selector all resolve the same route. Only send fields supported by this list.
 import { esc, nav } from './core.ts';
 
-export const tabs = [['overzicht','Overzicht'],['bands','Bands'],['plannen','Plannen'],['mensen','Mensen'],
-  ['moderatie','Moderatie'],['machines','Machines'],['server','Server'],['publiek','Publiek'],['logboek','Logboek']] as const;
-export type Tab = typeof tabs[number][0];
-export const views: Partial<Record<Tab, string[][]>> = {
-  mensen: [['accounts','Accounts'],['keten','Keten'],['aanvragen','Bandaanvragen'],['uitnodigingen','Uitnodigingen']],
-  moderatie: [['meldingen','Meldingen'],['problemen','Problemen'],['pleinen','Pleinen'],['geschiedenis','Geschiedenis']],
-  publiek: [['informatie','Server en steun'],['beleid','Beleid']],
-  server: [['instellingen','Instellingen'],['overdragen','Overdragen of stoppen']],
-};
-const legacy: Record<string,[Tab,string?]> = {
-  algemeen:['overzicht'], aanvragen:['mensen','aanvragen'], beheerders:['mensen','accounts'],
-  meldingen:['moderatie','meldingen'], pleinen:['moderatie','pleinen'], beleid:['publiek','beleid'],
-};
-export function route() {
-  const params = new URLSearchParams(location.search);
-  const old = params.get('tab') || '';
-  const fallback = Object.hasOwn(legacy,old) ? legacy[old] : undefined;
-  const tab = tabs.find(([k])=>k===old)?.[0] ?? fallback?.[0] ?? 'overzicht';
-  const sub = views[tab];
-  const view = sub?.find(([k])=>k===params.get('view'))?.[0] ?? fallback?.[1] ?? sub?.[0] ?? '';
-  return { tab, view, params };
-}
+import { adminRoute, type Tab } from './adminroute.ts';
+export { tabs, views, type Tab } from './adminroute.ts';
+export const route = () => adminRoute(location.search);
+
 type Query = Record<string,string|number|undefined>;
 export function path(tab: Tab, values: Query = {}) {
   const search = new URLSearchParams({tab});
@@ -41,13 +23,16 @@ type Labels = Record<string,string>;
 interface Options {
   title: string; placeholder?: string; categories: Labels; sorts?: Labels;
   category?: string; plans?: {key:string;label:string}[]; band?: boolean; account?: boolean;
-  form?: string;
+  form?: string; scope?: string;
 }
 function choices(items: Labels, selected: string) {
   return Object.entries(items).map(([v,name])=>`<option value="${esc(v)}"${selected===v?' selected':''}>${esc(name)}</option>`).join('');
 }
 export function list(options: Options) {
-  const {tab, view, params} = route();
+  // Three independent lists share Toelaten. The active list owns the
+  // query fields. The others always show their unfiltered first page.
+  const current = route(), tab = current.tab, view = options.scope || current.view;
+  const params = view === current.view ? current.params : new URLSearchParams();
   const categories = options.categories, sorts = options.sorts ?? time;
   const choice = (key: string, labels: Labels, fallback = '') => {
     const value = params.get(key);

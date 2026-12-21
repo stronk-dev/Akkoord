@@ -31,7 +31,7 @@ test('a fresh server: keyless sources make song lookup Aan; extras are listed wi
   assert.match(item(j.liedjes, 'YouTube').note, /Geplakte YouTube-links werken zonder sleutel/);
   // The next step is the first extra that can be taken.
   assert.equal(j.liedjes.action.label, 'Spotify-sleutels invullen');
-  assert.match(j.liedjes.action.to, /focus=admDiscovery/);
+  assert.match(j.liedjes.action.to, /focus=admSpotifyKeys/);
   assert.equal(j.akkoorden.state, 'aan');
   assert.match(item(j.akkoorden, 'ChoCo').note, /vraagt 2,1 GB vrij · 40 GB vrij · past/);
   assert.equal(j.akkoorden.action.label, 'Download voorstellen');
@@ -186,7 +186,7 @@ test('e-mail: uit without a mail server, deels until a test mail arrives, aan af
   let j = mail({});
   assert.equal(j.state, 'uit');
   assert.equal(j.action.label, 'E-mail instellen');
-  assert.match(j.action.to, /tab=server&focus=admMailBox/);
+  assert.match(j.action.to, /tab=inrichten&focus=admMailBox/);
   j = mail({configured: true});
   assert.equal(j.state, 'deels');
   assert.equal(j.action.label, 'Testmail sturen');

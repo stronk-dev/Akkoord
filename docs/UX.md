@@ -298,13 +298,13 @@ plein moderator for escalation (2.17), providers (2.22).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Opzetten | Install, the setup link, become admin. | Setup link; `akkoord admin claim` |
-| 2. Toelaten | Approve band requests, plans, accounts, mediators. | Beheer → Bands, Plannen, Mensen |
-| 3. Bewaken | Health, disk, backups, machines and their duties, mail and push. The server calls the admins (a notice) when something waits. | Beheer → Overzicht, Server, Machines; the bell, push, e-mail (*Serverpunten*) |
+| 2. Toelaten | Review admission and handle requests, plans, accounts and mediators. | Beheer → Toelaten, Bands, Plannen, Mensen |
+| 3. Bewaken | Health, disk, backups, machines and their duties, mail and push. The server calls the admins (a notice) when something waits. | Beheer → Overzicht, Bewaken, Inrichten, Machines; the bell, push, e-mail (*Serverpunten*) |
 | 4. Modereren | Meldingen with statements of reasons, freezes, the log, pleinen. | Beheer → Moderatie |
 | 5. Iedereen iets zeggen | A broadcast notice, policy pages. | Beheer → Publiek |
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
 
-**Measured by.** `adm-attention`, `adm-no-band`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`, `adm-plan`, `adm-health`,
+**Measured by.** `adm-attention`, `adm-admission`, `adm-spotify`, `adm-agenda`, `adm-no-band`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`, `adm-plan`, `adm-health`,
 `adm-backup`, `adm-machines`, `adm-machine-folders`, `adm-video-placement`, `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
 `adm-mediator`, `lid-report`; the operator's moments (K06): `adm-call-request`, `adm-call-report`,
 `adm-call-backup`, `adm-call-disk`, `adm-call-machine`. Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
@@ -2507,7 +2507,7 @@ For a deferred recording, *Partijen maken* asks for confirmation because
 the whole recording will be processed, including when listening to a chapter.
 Requesting separation preserves the audience of the original.
 
-**Beheer → Mededeling en server → Partijen.** With the private listener
+**Beheer → Machines → Partijen.** With the private listener
 configured, this card shows backlog totals across all bands and the worker's
 latest device samples. Expand a device to read its seven-day profile in
 server time. *Vernieuwen* refreshes counts and activity while keeping the
@@ -3525,19 +3525,20 @@ Rules in DESIGN §6.4. In the app:
   *Band beginnen*). *Code invullen* checks a code from another device. Closed:
   "Aanmelden is even gesloten." plus the admin's message.
 - **Beheer** (`/beheer`, the lock in the header, only for admins; others get
-  a 404). A stale sign-in asks *Bevestig dat jij het bent* first. The eight
-  tabs use eight, four or two columns according to the available panel width.
-  Use the arrow keys to move through the grid, Home and End for the first
-  and last tab.
-  - *Pauzes en toegang* groups the four switches with their own messages.
-    Access policy, weekly band limits and proof-of-work settings sit above
-    the plans. Each plan keeps its limits in the same order, with permissions
-    and actions underneath.
-  - *Aanvragen* and *Meldingen* show queue counts. *Bands* combines search,
-    plan assignment, *Toegestaan*, *Status…* and *Badges…*. *Pleinen* handles
-    proposals and creation. *Accounts* includes administrator grants and
-    revocation. *Mededeling en server* separates broadcasts from server
-    information. *Logboek* stacks each entry on phones.
+  a 404). A stale sign-in asks *Bevestig dat jij het bent* first. Desktop tabs share one row
+  on wide screens and wrap on tablets. Arrow keys move through the grid.
+  Home and End reach the first and last tab. Phones use *Onderdeel*.
+  - *Toelaten* puts access, limits and pauses beside each other when space
+    allows. Requests, held links and the per-band allowlist have separate
+    searches. *Bewaken* holds health and backups, tasks and technical
+    problems. Machine cards open the same tasks filtered by machine.
+  - *Inrichten* separates Liedjes, Spotify, Partijen, push, mail and
+    handover. *Publiek* holds the one notice editor, contact details,
+    agenda, covers and policy. *Overzicht* links to the notice editor.
+  - *Bands* shows the effective Partijen mode and available processors.
+    *Plannen* sets defaults and *Mensen* manages accounts and referrals.
+    *Moderatie* covers reports, pleinen and decisions. *Logboek* stacks
+    each entry on phones.
   - Saving one plan, pause or announcement leaves other drafts on the same
     panel intact. Live updates refresh the counts without replacing an
     edited form or an open status or badge dialog. Save before switching
@@ -5836,7 +5837,7 @@ landing page:
   the admin's *Mededeling* (accent colour, bell icon, the end time when set,
   closable per person; the same for signed-out visitors), and *Nieuwe versie
   beschikbaar* with *Herladen* (dark) when the server serves another bundle.
-- **Beheer → Mededeling en server**: *Mededeling* (message, optional end,
+- **Beheer → Publiek → Server en steun**: *Mededeling* (message, optional end,
   *Tonen* / *Weghalen*), *Over deze server* (name, contact), *Steun Akkoord*
   (Akkoord's links / Verbergen / Eigen links, up to 4), *Als het stopt*
   (text, *Standaardtekst terugzetten*). Changes are in the Logboek.

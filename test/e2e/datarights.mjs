@@ -148,7 +148,7 @@ try {
   await B.ev(`document.getElementById('probSend').click()`);
   check(await B.until(`return document.getElementById('toast')?.textContent.includes('Verstuurd')`), 'Probleem melden: sent');
   await B.go('/beheer');
-  await tab(B,'moderatie');
+  await tab(B,'bewaken');
   await B.click('[data-view=problemen]');
   const prob = await B.until(`const c=document.querySelector('#admProbs [data-prob]');return c&&c.textContent`);
   check(prob?.includes('De speler hapert') && prob.includes('/b/…/liedjes') && prob.includes('Kapot') && !prob.includes('geheime') && !prob.includes('wolven'), 'Meldingen: the report is there, redacted', prob);
@@ -156,12 +156,12 @@ try {
   check(await B.until(`return !document.querySelector('#admProbs [data-done]')`), 'Meldingen: marked done');
 
   // ---- Server: a stale backup ----
-  await tab(B, 'server');
+  await B.click('[data-view=status]');
   const health = await B.until(`const b=document.getElementById('admBackup');return b&&{stale:b.dataset.stale,text:b.textContent,version:document.getElementById('admVersion')?.textContent,usage:document.getElementById('admUsage')?.textContent}`);
   check(health?.stale === 'true' && /3 dagen geleden/.test(health.text) && health.text.includes('Ouder dan 36 uur'), 'Server: the stale backup warning', health);
   check(!!health?.version && /opnames/.test(health.usage ?? ''), 'Server: version and use per band', health);
   utimesSync(STAMP, new Date(), new Date());
-  await tab(B, 'logboek'); await tab(B, 'server');
+  await tab(B, 'logboek'); await tab(B, 'bewaken');
   check(await B.until(`return document.getElementById('admBackup')?.dataset.stale==='false'`), 'Server: a fresh stamp clears the warning');
   const log = await (async () => { await tab(B, 'logboek'); return B.until(`return document.getElementById('admLog')?.textContent`) })();
   check(log?.includes('account verwijderd') && log.includes('beleid gewijzigd'), 'Logboek: the deletion and the policy edit', log);

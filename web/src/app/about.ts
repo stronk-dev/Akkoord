@@ -210,7 +210,7 @@ function drawNotice(n: Broadcast | null | undefined) {
   if (n.until) endT = window.setTimeout(() => { bar.hidden = true }, Math.min(n.until * 1000 - Date.now(), 2 ** 31 - 1));
 }
 
-// The server stops (Beheer → Server → Overdragen of stoppen): a bar for
+// The server stops (Beheer → Inrichten → Overdragen of stoppen): a bar for
 // everyone with the dates and the admin's notice. Closing it hides it until
 // the next phase or new dates. Reaching read-only or closed reloads the page,
 // so the band's read-only state (or the closing page) shows at once.
@@ -284,7 +284,7 @@ interface AdminAbout { about: { operator_name: string; operator_contact: string;
 
 const localInput = (unix: number) => { const d = new Date(unix * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16) };
 
-export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiRes, ok?: string) => boolean, noticeOnly=false) {
+export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiRes, ok?: string) => boolean) {
   style();
   const r = await adm<AdminAbout>('GET', '/api/admin/about');
   if (!body.isConnected) return;
@@ -301,7 +301,7 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
       <div class="admrow"><button class="pri sm" id="admNoticeSave">Tonen</button><button type="button" class="sm" id="admNoticeClear"${notice ? '' : ' disabled'}>Weghalen</button>
         <span class="small" role="status">${notice ? 'Nu zichtbaar.' : 'Er staat nu niets.'}</span></div>
     </form>
-    ${noticeOnly ? '' : `<form class="admcard form" id="admAbout"><h3>${icon('info')} Over deze server</h3>
+    <form class="admcard form" id="admAbout"><h3>${icon('info')} Over deze server</h3>
       <p class="small">Staat op Over Akkoord en Onze afspraken. Leeg: dat stuk wordt niet getoond.</p>
       <div class="field-pair">
         <div class="field"><label class="small" for="admOpName">Wie draait deze server (naam of bijnaam)</label><input id="admOpName" name="operator_name" maxlength="80" value="${esc(a.operator_name)}"></div>
@@ -321,7 +321,7 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
       <p class="small">Wat je belooft als deze server ooit stopt. Regels die met “- ” beginnen worden een lijst.</p>
       <textarea id="admShutdown" name="shutdown_terms" maxlength="3000" aria-label="Als het stopt">${esc(a.shutdown_terms)}</textarea>
       <div class="actions"><button class="pri sm" id="admAboutSave">Opslaan</button><button type="button" class="sm" id="admShutdownReset">Standaardtekst terugzetten</button><a href="/over" class="small">Over Akkoord bekijken</a></div>
-    </form>`}</div>`;
+    </form></div>`;
   const nf = $<HTMLFormElement>('admNotice'), af = $<HTMLFormElement>('admAbout');
   const sendNotice = async (message: string, until: number) => {
     if (saved(await adm('PUT', '/api/admin/notice', { message, until }), message ? 'De mededeling staat erop.' : 'De mededeling is weg.')) {
@@ -337,7 +337,6 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
     sendNotice((nf.elements.namedItem('message') as HTMLInputElement).value.trim(), v ? Math.floor(new Date(v).getTime() / 1000) : 0);
   };
   $('admNoticeClear').onclick = () => sendNotice('', 0);
-  if (noticeOnly) return;
   af.addEventListener('change', e => { if ((e.target as HTMLInputElement).name === 'support_mode') $('admLinks').hidden = (e.target as HTMLInputElement).value !== 'custom' });
   $('admShutdownReset').onclick = () => { $<HTMLTextAreaElement>('admShutdown').value = defText };
   af.onsubmit = async e => {

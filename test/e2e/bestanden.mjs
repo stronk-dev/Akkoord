@@ -124,49 +124,54 @@ try {
   sql(`INSERT INTO jobs(workspace_id,recording_id,kind,chapter,spec_json,state,not_before,created_at,updated_at)
     VALUES(1,${rec.id},'chapter','wacht','{}','queued',${Date.now() + 3600e3},${Date.now()},${Date.now()})`);
   const waiting = +sql(`SELECT id FROM jobs WHERE chapter='wacht'`);
-  await A.go('/beheer?tab=machines&focus=admRuns');
-  check(await A.until(`return !!document.querySelector('#admRunList .admjob')&&!!document.querySelector('#admMachineCards [data-machine=app] [data-row="job:peaks"]')`, 10000), 'Machines: Deze server\'s checklist and the job list');
+  await A.go('/beheer?tab=machines');
+  check(await A.until(`return !!document.querySelector('#admAllJobs')&&!!document.querySelector('#admMachineCards [data-machine=app] [data-row="job:peaks"]')`, 10000), 'Machines: Deze server\'s checklist and the job list');
   check(await A.until(`return /± .+ per (uur opname|keer)/.test(document.querySelector('#admMachineCards [data-machine=app] [data-typical=peaks]')?.textContent||'')`), 'a typical run per kind, in Deze server\'s Details',
     await A.ev(`return document.querySelector('#admMachineCards [data-machine=app] details')?.textContent`));
   // Taken: four views with counts, each row in plain words.
-  const view = v => A.click(`#admRunList [data-view=${v}]`);
-  const inView = v => `document.querySelector('#admRunList')?.dataset.view==='${v}'&&document.querySelector('#admRunList [data-view=${v}]')?.getAttribute('aria-pressed')==='true'`;
-  check(await A.ev(`return [...document.querySelectorAll('#admRunList [data-view]')].map(b=>b.querySelector('span').textContent).join()==='Bezig,Wachtend,Mislukt,Klaar vandaag'`), 'Taken: Bezig, Wachtend, Mislukt, Klaar vandaag');
+  await A.click('#admAllJobs');
+  check(await A.until(`return !!document.querySelector('#admJobs .admjob')`),'the job list opens under Bewaken');
+  const view = v => A.click(`#admJobs [data-view=${v}]`);
+  const inView = v => `document.querySelector('#admJobs')?.dataset.view==='${v}'&&document.querySelector('#admJobs [data-view=${v}]')?.getAttribute('aria-pressed')==='true'`;
+  check(await A.ev(`return [...document.querySelectorAll('#admJobs [data-view]')].map(b=>b.querySelector('span').textContent).join()==='Bezig,Wachtend,Mislukt,Klaar vandaag'`), 'Taken: Bezig, Wachtend, Mislukt, Klaar vandaag');
   await view('today');
-  check(await A.until(`return ${inView('today')}&&[...document.querySelectorAll('#admRunList .admjob')].length>0&&[...document.querySelectorAll('#admRunList .admjob')].every(r=>r.dataset.state==='done')`), 'Klaar vandaag: only what finished today');
-  check(await A.ev(`return [...document.querySelectorAll('#admRunList .admjob[data-state=done] [data-runner]')].some(e=>e.textContent==='Deze server')`), 'finished jobs name the machine: Deze server');
-  check(await A.ev(`const r=[...document.querySelectorAll('#admRunList .admjob')];return r.some(x=>/duurde /.test(x.querySelector('[data-took]')?.textContent||''))&&r.every(x=>/^(opname|foto|video)$/.test(x.querySelector('[data-class]')?.textContent||''))`),
-    'each row: how long it took, and the kind of subject only', await A.ev(`return document.querySelector('#admRunList .admruns')?.textContent`));
-  check(await A.ev(`return !/Repetitie|foto\\.jpg|\\/srv|recordings\\//.test(document.querySelector('#admRunList').textContent)`), 'no titles, file names or paths in the job list');
+  check(await A.until(`return ${inView('today')}&&[...document.querySelectorAll('#admJobs .admjob')].length>0&&[...document.querySelectorAll('#admJobs .admjob')].every(r=>r.dataset.state==='done')`), 'Klaar vandaag: only what finished today');
+  check(await A.ev(`return [...document.querySelectorAll('#admJobs .admjob[data-state=done] [data-runner]')].some(e=>e.textContent==='Deze server')`), 'finished jobs name the machine: Deze server');
+  check(await A.ev(`const r=[...document.querySelectorAll('#admJobs .admjob')];return r.some(x=>/duurde /.test(x.querySelector('[data-took]')?.textContent||''))&&r.every(x=>/^(opname|foto|video)$/.test(x.querySelector('[data-class]')?.textContent||''))`),
+    'each row: how long it took, and the kind of subject only', await A.ev(`return document.querySelector('#admJobs .admruns')?.textContent`));
+  check(await A.ev(`return !/Repetitie|foto\\.jpg|\\/srv|recordings\\//.test(document.querySelector('#admJobs').textContent)`), 'no titles, file names or paths in the job list');
   await view('queued');
-  check(await A.until(`const r=document.querySelector('#admRunList .admjob[data-job="${waiting}"]');return ${inView('queued')}&&!!r&&/begint over (59|60) min/.test(r.querySelector('[data-next]')?.textContent||'')&&!!r.querySelector('[data-cancel]')`), 'Wachtend: the waiting job, when it starts, with Annuleren');
+  check(await A.until(`const r=document.querySelector('#admJobs .admjob[data-job="${waiting}"]');return ${inView('queued')}&&!!r&&/begint over (59|60) min/.test(r.querySelector('[data-next]')?.textContent||'')&&!!r.querySelector('[data-cancel]')`), 'Wachtend: the waiting job, when it starts, with Annuleren');
   // Filters: one kind, one machine.
-  await A.ev(`const s=document.querySelector('#admRunList [data-filter=kind]');s.value='chapter';s.dispatchEvent(new Event('change'))`);
-  check(await A.until(`const rows=[...document.querySelectorAll('#admRunList .admjob')];return rows.length>0&&rows.every(r=>r.querySelector('b').textContent==='Hoofdstuk exporteren')&&!!document.querySelector('#admRunList .admjob[data-job="${waiting}"] [data-cancel]')`), 'filter by kind: the waiting chapter job, with Annuleren');
-  check(await A.ev(`return [...document.querySelectorAll('#admRunList [data-filter=machine] option')].map(o=>o.value).join()===',app'`), 'Machine: this server only, no linked machine');
+  await A.ev(`const s=document.querySelector('#admJobs [data-filter=kind]');s.value='chapter';s.dispatchEvent(new Event('change'))`);
+  check(await A.until(`const rows=[...document.querySelectorAll('#admJobs .admjob')];return rows.length>0&&rows.every(r=>r.querySelector('b').textContent==='Hoofdstuk exporteren')&&!!document.querySelector('#admJobs .admjob[data-job="${waiting}"] [data-cancel]')`), 'filter by kind: the waiting chapter job, with Annuleren');
+  check(await A.ev(`return [...document.querySelectorAll('#admJobs [data-filter=machine] option')].map(o=>o.value).join()===',app'`), 'Machine: this server only, no linked machine');
   // Taken on Deze server's card filters the list to it.
+  await A.go('/beheer?tab=machines');
+  await A.until(`return !!document.querySelector('#admMachineCards [data-machine-jobs=app]')`);
   await A.click('#admMachineCards [data-machine-jobs=app]');
-  check(await A.until(`return document.querySelector('#admRunList [data-filter=machine]')?.value==='app'&&document.activeElement?.id==='admRuns'&&!document.querySelector('#admRunList .admjob[data-job="${waiting}"]')`), 'Taken on a card: the list of that machine; the waiting job ran nowhere yet');
-  await A.ev(`const s=document.querySelector('#admRunList [data-filter=machine]');s.value='';s.dispatchEvent(new Event('change'))`);
+  check(await A.until(`return document.querySelector('#admJobs [data-filter=machine]')?.value==='app'&&document.activeElement?.id==='admRuns'&&!document.querySelector('#admJobs .admjob[data-job="${waiting}"]')`), 'Taken on a card: the list of that machine; the waiting job ran nowhere yet');
+  await A.ev(`const s=document.querySelector('#admJobs [data-filter=machine]');s.value='';s.dispatchEvent(new Event('change'))`);
   await view('queued');
-  await A.until(`return !!document.querySelector('#admRunList .admjob[data-job="${waiting}"] [data-cancel]')`);
+  await A.until(`return !!document.querySelector('#admJobs .admjob[data-job="${waiting}"] [data-cancel]')`);
   await A.size(390, 844); await sleep(300);
-  check(await A.ev(fitAll('#admRuns select, #admRunList button, #admRunList .admjob')), 'phone: views, filters, rows and buttons fit');
+  check(await A.ev(fitAll('#admRuns select, #admJobs button, #admJobs .admjob')), 'phone: views, filters, rows and buttons fit');
   await shots(A, 'runs', '#admRuns');
   await A.size(1440, 900);
-  await A.click(`#admRunList .admjob[data-job="${waiting}"] [data-cancel]`);
+  await A.click(`#admJobs .admjob[data-job="${waiting}"] [data-cancel]`);
   check(await A.until(`return document.querySelector('dialog.dlg')?.textContent.includes('Het origineel blijft zoals het is')`), 'cancel asks first and says the original stays');
   await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
-  check(await A.until(`return document.getElementById('toast')?.textContent.includes('bij Mislukt')&&!document.querySelector('#admRunList .admjob[data-job="${waiting}"]')&&document.querySelector('#admRunList [data-view=failed]')?.dataset.n==='1'`, 8000), 'cancelled: it leaves Wachtend, Mislukt counts it');
+  check(await A.until(`return document.getElementById('toast')?.textContent.includes('bij Mislukt')&&!document.querySelector('#admJobs .admjob[data-job="${waiting}"]')&&document.querySelector('#admJobs [data-view=failed]')?.dataset.n==='1'`, 8000), 'cancelled: it leaves Wachtend, Mislukt counts it');
   check(sql(`SELECT count(*) FROM admin_log WHERE action='job_cancel'`) === '1', 'the cancel is in the audit log');
   await view('failed');
-  check(await A.until(`const rows=[...document.querySelectorAll('#admRunList .admjob')],r=document.querySelector('#admRunList .admjob[data-job="${waiting}"]');return rows.length>0&&rows.every(x=>x.dataset.state==='failed')&&r?.textContent.includes('geannuleerd')&&r.querySelector('[data-retry]')?.textContent.trim()==='Opnieuw'&&!r.querySelector('[data-cancel]')`), 'Mislukt: Mislukt · geannuleerd, with Opnieuw');
+  check(await A.until(`const rows=[...document.querySelectorAll('#admJobs .admjob')],r=document.querySelector('#admJobs .admjob[data-job="${waiting}"]');return rows.length>0&&rows.every(x=>x.dataset.state==='failed')&&r?.textContent.includes('geannuleerd')&&r.querySelector('[data-retry]')?.textContent.trim()==='Opnieuw'&&!r.querySelector('[data-cancel]')`), 'Mislukt: Mislukt · geannuleerd, with Opnieuw');
   await shots(A, 'failed', '#admRuns');
   await A.size(1440, 900);
-  await A.click(`#admRunList .admjob[data-job="${waiting}"] [data-retry]`);
-  check(await A.until(`const j=(await (await fetch('/api/admin/jobs?kind=chapter')).json()).find(j=>j.id===${waiting});return !!j&&j.state!=='failed'&&document.getElementById('toast')?.textContent.includes('bij Wachtend')&&document.querySelector('#admRunList [data-view=failed]')?.dataset.n==='0'`, 8000), 'Opnieuw: back in the queue, Mislukt is empty');
+  await A.click(`#admJobs .admjob[data-job="${waiting}"] [data-retry]`);
+  check(await A.until(`const j=(await (await fetch('/api/admin/jobs?kind=chapter')).json()).find(j=>j.id===${waiting});return !!j&&j.state!=='failed'&&document.getElementById('toast')?.textContent.includes('bij Wachtend')&&document.querySelector('#admJobs [data-view=failed]')?.dataset.n==='0'`, 8000), 'Opnieuw: back in the queue, Mislukt is empty');
 
   // Opslag van opnames: derived bytes per band, no titles.
+  await A.go('/beheer?tab=machines&focus=admStorage');
   check(await A.until(`const d=document.querySelector('#admStorage [data-derived]');return d?.textContent.includes('Luisterkopieën')&&d.textContent.includes('Golfvormen')&&!!d.querySelector('[data-derive]')`, 10000), 'Opslag: derived files of the band, by kind', await A.ev(`return document.querySelector('#admStorage')?.textContent`));
   check(await A.ev(`return !document.querySelector('#admStorage').textContent.includes('Repetitie')`), 'no titles in the totals');
   await A.click('#admStorage [data-derive]');

@@ -73,11 +73,11 @@ function whereLine(l:Location,ds:Dataset[],c:Config){
   return l.where==='worker'?`Staat op ${machine}.`:l.where==='off'?'Staat nergens: kies een plek.':'Staat op deze server.';
 }
 
-export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?:string)=>boolean){
-  root.innerHTML=`<style>${css}</style><section class="admcard" id="admIndex">Catalogus laden…</section>
-    <section class="admcard" id="admDiscovery">Zoekdiensten laden…</section>
-    <section class="admcard" id="admSpotify">Spotify laden…</section>`;
-  const left=root.querySelector<HTMLElement>('#admIndex')!,right=root.querySelector<HTMLElement>('#admDiscovery')!;
+export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?:string)=>boolean,spotify=false){
+  root.innerHTML=`<style>${css}</style>${spotify?'':'<section class="admcard" id="admIndex">Catalogus laden…</section>'}
+    <section class="admcard" id="${spotify?'admSpotifyKeys':'admDiscovery'}">Zoekdiensten laden…</section>
+    ${spotify?'<section class="admcard" id="admSpotify">Spotify laden…</section>':''}`;
+  const left=root.querySelector<HTMLElement>('#admIndex')!,right=root.querySelector<HTMLElement>(spotify?'#admSpotifyKeys':'#admDiscovery')!;
   function bind(el:HTMLElement,send:(f:HTMLFormElement)=>Promise<boolean>,reload:()=>Promise<void>){
     const f=el.querySelector('form')!;
     const lock=f.querySelector('fieldset')!;
@@ -211,35 +211,38 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
     if(!r.ok){right.textContent='Zoekdiensten niet bereikbaar.';return}
     const k=r.j;
     const secret=(name:string,label:string)=>`<label class="catField">${label}<input type="password" maxlength="256" name="${name}" autocomplete="new-password"></label>`;
-    right.innerHTML=`<h3>Zoekdiensten voor liedjes</h3>
-      <p class="small">Een lid start de zoekopdracht. iTunes en MusicBrainz werken zonder sleutel. Sleutels blijven op de server. Laat velden leeg om ze te behouden. Zoeken is gratis voor elke band, in elk plan.</p>
+    right.innerHTML=`<h3>${spotify?'Spotify-sleutels':'Zoekdiensten voor liedjes'}</h3>
+      <p class="small">${spotify?'De sleutels zijn voor zoeken en voor koppelingen van leden.':'Een lid start de zoekopdracht. iTunes en MusicBrainz werken zonder sleutel.'} Sleutels blijven op de server. Laat velden leeg om ze te behouden. Zoeken is gratis voor elke band, in elk plan.</p>
       <form autocomplete="off"><fieldset>
-      <div class="catData"><strong>YouTube · ${k.youtube?'ingesteld':'geen sleutel'}</strong>
+      ${!spotify?`<div class="catData"><strong>YouTube · ${k.youtube?'ingesteld':'geen sleutel'}</strong>
       <p class="small">Lokale daglimiet · ${k.youtube_remaining} van ${k.youtube_limit} zoekopdrachten over</p></div>
       ${secret('youtube_key','YouTube Data API-sleutel')}
       ${k.youtube?'<label><input type="checkbox" name="dropY"> Sleutel verwijderen</label>':''}
-      <label class="catData"><input type="checkbox" name="deezer"${checked(k.deezer)}> Deezer gebruiken</label>
+      <label class="catData"><input type="checkbox" name="deezer"${checked(k.deezer)}> Deezer gebruiken</label>`:`
       <strong>Spotify · ${k.spotify?'ingesteld':'geen sleutels'}</strong>
       <p class="small" data-spotify-hint>${esc(spotifyHint(location.origin))}</p>
       ${secret('spotify_id','Spotify Client ID')}${secret('spotify_secret','Spotify Client Secret')}
-      ${k.spotify?'<label><input type="checkbox" name="dropS"> Spotify-sleutels verwijderen</label>':''}
-      <button class="pri">Zoekdiensten bewaren</button></fieldset></form>`;
+      ${k.spotify?'<label><input type="checkbox" name="dropS"> Spotify-sleutels verwijderen</label>':''}`}
+      <button class="pri">${spotify?'Spotify-sleutels':'Zoekdiensten'} bewaren</button></fieldset></form>`;
     bind(right,async f=>{
       const val=(name:string)=>f.querySelector<HTMLInputElement>('[name='+name+']')!;
-      const body:Record<string,string|boolean|number>={rev:k.rev,deezer:val('deezer').checked};
+      const body:Record<string,string|boolean|number>={rev:k.rev,deezer:val('deezer')?.checked??k.deezer};
       if(val('dropY')?.checked)body.youtube_key='';
-      else if(val('youtube_key').value)body.youtube_key=val('youtube_key').value;
+      else if(val('youtube_key')?.value)body.youtube_key=val('youtube_key').value;
       if(val('dropS')?.checked)body.spotify_id=body.spotify_secret='';
-      else if(val('spotify_id').value||val('spotify_secret').value){
+      else if(val('spotify_id')?.value||val('spotify_secret')?.value){
         if(!val('spotify_id').value||!val('spotify_secret').value){toast('Vul beide Spotify-velden in.');return false}
         body.spotify_id=val('spotify_id').value;body.spotify_secret=val('spotify_secret').value;
       }
       return saved(await adm('PUT',providers,body));
-    },loadKeys);
+    },loadProviders);
   }
-  await loadIndex();
-  if(root.isConnected)await loadKeys();
-  if(root.isConnected)await spotifyAdmin(root.querySelector<HTMLElement>('#admSpotify')!,adm,saved);
+  async function loadProviders(){
+    await loadKeys();
+    if(spotify&&root.isConnected)await spotifyAdmin(root.querySelector<HTMLElement>('#admSpotify')!,adm,saved);
+  }
+  if(!spotify)await loadIndex();
+  if(root.isConnected)await loadProviders();
 }
 
 // Where the index lives (Beheer → Machines → Verplaatsen): on this server

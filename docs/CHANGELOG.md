@@ -9,6 +9,7 @@ What bands see in the app is not listed here.
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.
 
+- Beheer groups admission under Toelaten, health and jobs under Bewaken, modules under Inrichten and public settings under Publiek. Existing bookmarks keep their filters. Admin band details include the Partijen selection and available processors.
 - Shared rhythm directions in bar grids use the song's subdivision and section timing. The chart and scat classifiers share `testdata/rhythm.json` to keep sung words private.
 - Opmaak separates device display settings, versioned song layout and personal paper defaults. The diagram stepper starts at 50%. Existing songs with `akkoorden uit` still render as stored.
 

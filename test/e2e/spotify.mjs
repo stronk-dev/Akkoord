@@ -102,8 +102,9 @@ try {
   const keys = await call(A, 'GET', '/api/admin/song-lookup');
   check((await call(A, 'PUT', '/api/admin/song-lookup', { rev: keys.j.rev, spotify_id: 'fakeclient0001', spotify_secret: 'fakesecret0001' })).status === 200, 'admin: Spotify keys set');
   await A.go('/beheer');
-  await A.until(`return !!document.querySelector('#admWrap [data-tab=server]')`);
-  await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
+  await A.until(`return !!document.querySelector('#admWrap [data-tab=inrichten]')`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=inrichten]').click()`);
+  await A.click('.admsubs [data-view=spotify]');
   check(await A.until(`const t=document.querySelector('#admSpotify')?.textContent||'';return t.includes('koppelen per lid')&&t.includes('Uit')&&t.includes('/api/oauth/spotify/callback')`, 10000), 'Beheer: the Spotify card says Uit with the redirect URI', await text(A, '#admSpotify'));
   await A.click('#admSpotify [data-spa-toggle]');
   check(await A.until(`const t=document.querySelector('#admSpotify')?.textContent||'';return t.includes('Aan')&&t.includes('Gekoppeld: 0 van 5')`), 'Beheer: switched on, 0 of 5 seats used', await text(A, '#admSpotify'));

@@ -1,4 +1,4 @@
-// Beheer → Server → Overdragen of stoppen, and the nudge on Overzicht
+// Beheer → Inrichten → Overdragen of stoppen, and the nudge on Overzicht
 // (DESIGN §6.4; server/shutdown.go). Two things an operator rarely needs:
 // giving the server to someone else, and stopping it properly. Every step
 // has a CLI twin (akkoord admin handover-check, export-settings, handover,
@@ -41,7 +41,7 @@ export function lifecycleCards(admins: number, sd: Shutdown | null | undefined) 
     <p>Ben jij er even niet en gaat er iets mis, dan kan niemand anders de server beheren. Wijs iemand die je vertrouwt aan als tweede beheerder.</p>
     <div class="admrow">${link('Tweede beheerder kiezen', 'mensen', { view: 'accounts' }, 'admjump')}</div></section>`;
   if (sd) out += `<section class="admcard on" id="admShutdownNote"><h3>${icon('archive')} De server stopt</h3><p>${esc(shutdownState(sd))}</p>
-    <div class="admrow">${link('Bekijken of afblazen', 'server', { view: 'overdragen' }, 'admjump')}</div></section>`;
+    <div class="admrow">${link('Bekijken of afblazen', 'inrichten', { view: 'overdragen' }, 'admjump')}</div></section>`;
   return out;
 }
 
