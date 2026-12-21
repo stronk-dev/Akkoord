@@ -11,6 +11,7 @@
 // that was broken off. The listening volume on the recording's page, a take's
 // and the mini player (Player volume, 16 Dec).
 // usage: node test/e2e/recordings.mjs <baseURL> <invite1> <invite2> [screenshot dir] (or E2E_SHOTS)
+import { sources } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, SHOTS = process.env.E2E_SHOTS] = process.argv.slice(2);
 const DAY = '2026-12-12';
@@ -281,7 +282,7 @@ try {
   }
   await A.go('/liedjes/' + s2.id);
   check(await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden&&b.textContent.includes('2')`), 'song bar: an Opnames button with a count');
-  await A.click('#sRecBtn');
+  await sources(A);
   check(await A.until(`return document.querySelector('#sRecs .rrefh')?.textContent.includes('Referentie')&&document.querySelectorAll('#sRecs .rtl > li [data-rp]').length===2`), 'the song\'s Opnames: the reference on top, both versions on a timeline', await A.ev(`const l=await (await fetch('/api/recordings')).json();return {hrefs:[...document.querySelectorAll('#sRecs .rtl a')].map(a=>a.getAttribute('href')),recs:l.map(r=>({id:r.id,take:r.take,pub:r.published,ch:r.chapters.map(c=>[c.id,c.song])}))}`));
   check(await A.ev(`const ls=[...document.querySelectorAll('#sRecs .rtl > li.sr-t .sr-o')].map(a=>a.getAttribute('href'));return ls.length===2&&ls[0].startsWith('/opnames/${take.id}?')&&ls[1].startsWith('/opnames/${id}?')`), 'the reference on top, then the rest newest first (the take, then the source chapter)');
   check(await A.ev(`return !document.querySelector('#sRecs .rtl a[href="/opnames/${id}?t=${named.chapters[1].start}"]')&&!!document.querySelector('#sRecs .rtl a[href^="/opnames/${take.id}"]')`), 'a published chapter shows once: as its take, not also as the session chapter');
@@ -499,7 +500,7 @@ try {
   // The song's Opnames (song bar) lists this recording too.
   await B.go('/liedjes/' + s2.id);
   await B.until(`return !document.getElementById('sRecBtn').hidden`);
-  await B.click('#sRecBtn');
+  await sources(B);
   check(await B.until(`return document.querySelector('#sRecs .rsong a[href^="/opnames/${take.id}?t="]')&&!document.querySelector('#sRecs .rsong a[href^="/opnames/${id}?t="]')`), 'song panel: the take is listed (its published chapter of the shared source not again)');
 
   // ----- timed comments -----
@@ -590,7 +591,7 @@ try {
   // ----- the mini player keeps playing across views -----
   await B.go('/liedjes/' + s2.id);
   await B.until(`return !document.getElementById('sRecBtn').hidden`);
-  await B.click('#sRecBtn');
+  await sources(B);
   check(await B.until(`return document.querySelector('#sRecs .rfav b')?.textContent==='1'`), 'song panel: the favourite count');
   await B.until(`return document.querySelector('#sRecs [data-rp="0"]')`);
   await B.send('Runtime.evaluate', { expression: `document.querySelector('#sRecs [data-rp="0"]').click()`, userGesture: true });
@@ -851,11 +852,11 @@ try {
     check(warmId && gone, 'archived: its plain take leaves the band\'s lists; the reference take stays');
     await B.go('/liedjes/' + s1.id);
     await B.until(`return !document.getElementById('sRecBtn').hidden`);
-    await B.click('#sRecBtn');
+    await sources(B);
     check(await B.until(`const p=document.getElementById('sRecs');return p&&p.textContent.length>10&&!p.querySelector('a[href^="/opnames/${warmId}"]')`), 'the song\'s Opnames panel: the archived session\'s plain take is gone');
     await B.go('/liedjes/' + s2.id);
     await B.until(`return !document.getElementById('sRecBtn').hidden`);
-    await B.click('#sRecBtn');
+    await sources(B);
     check(await B.until(`return document.querySelector('#sRecs a[href^="/opnames/${take.id}"]')`), 'the song\'s Opnames panel keeps the reference/favourite take of the archived session');
     await A.go(`/opnames/sessie/${nightKey}`);
     check(await A.until(`const b=document.querySelector('#rnHead .rbadge.arch');return b&&/Gearchiveerd door Anna/.test(b.dataset.tip||'')&&!!document.querySelector('#rnHead [data-sa=unarch]')`, 10000), 'archived: the night page says "Gearchiveerd door Anna", with Terughalen');

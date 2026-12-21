@@ -1,4 +1,5 @@
 // Two independent members, plus a second device. Start in an empty band.
+import { sources } from './song-actions.mjs';
 import {page, check, finish, sleep} from './cdp.mjs';
 const [base,invite,second]=process.argv.slice(2);
 const add=(p,url,body)=>p.ev(`const r=await fetch('${url}',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}});if(!r.ok)throw Error('fixture '+r.status);return r.json()`);
@@ -168,8 +169,8 @@ try {
   check(await at(a,'/agenda/geweest')&&await at(b,'/agenda/geweest')&&await b.until("return !!document.querySelector('#vAgenda.active #gw')"),'shared session directory: /sessies follows to Geweest');
   await nav(a,'/liedjes');
   check(await at(b,'/liedjes/'+first.id)&&await b.until("return vSongs.matches('.active.has-song') && pages.offsetWidth>0 && sTitle.textContent.includes('De steiger')"),'returning to Liedjes opens the visible sheet without another selection');
-  await a.click('#sInfo');
-  check(await b.until("return !insp.hidden && !!inspB.querySelector('[data-song-actions]')"),'Liedacties opens on the phone');
+  await sources(a);
+  check(await b.until("return !insp.hidden && !!inspB.querySelector('#sRecs')"),'Bronnen opens on the phone');
   await a.size(1440,480);
   await b.size(390,530);
   await a.ev('inspB.scrollTop=inspB.scrollHeight');
@@ -179,12 +180,15 @@ try {
   await a.size(1440,900);
   await b.size(1440,900);
   check(await b.until("return vSongs.querySelector('.slist').offsetWidth>0"),'library is visible on the wider screen');
+  if (await a.ev(`return !pList.offsetWidth`)) await a.click('#pLay');
   await a.click('#pList');
   check(await b.until("return !vSongs.querySelector('.slist').offsetWidth && pages.offsetWidth>0"),'collapsed desktop library keeps the sheet visible');
+  if (await a.ev(`return !pList.offsetWidth`)) await a.click('#pLay');
   await a.click('#pList');
   check(await b.until("return vSongs.querySelector('.slist').offsetWidth>0"),'library reopens');
+  if (await a.ev(`return pLay.getAttribute('aria-expanded')==='true'`)) await a.click('#pLay');
   await b.size(390,844);
-  await a.click('#sRecBtn');
+  await sources(a);
   check(await b.until("return !insp.hidden && !!inspB.querySelector('#sRecs') && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'Bronnen opens without playback');
   await a.click('#inspX');
   check(await b.until("return insp.hidden"),'closing Bronnen restores phone sheet');

@@ -10,6 +10,7 @@
 // Fetch) and answered with a stub of the provider's API (a fake YT.Player and
 // onSpotifyIframeApiReady that emit state events), or failed on purpose.
 // usage: node test/e2e/embed.mjs <baseURL> <invite>
+import { sources } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish, listeners } from './cdp.mjs';
 const [BASE, INVITE] = process.argv.slice(2);
 
@@ -167,15 +168,16 @@ try {
   // The song with links: a visible source chip per link, nothing loaded yet.
   await A.size(1366, 860);
   await A.go('/liedjes/' + s1.id);
-  await A.until(`return document.querySelectorAll('#sLinks a.srcchip').length===2`);
-  check(await A.ev(`return [...document.querySelectorAll('#sLinks a.srcchip')].map(a=>a.textContent.trim()).join('|')`) === 'YouTube Music ▸|Spotify ▸', 'source chips: "YouTube Music ▸" and "Spotify ▸" under the title', await A.ev(`return document.getElementById('sLinks').textContent`));
-  check(await inView('#sLinks a.srcchip'), 'source chip is visible on screen');
+  await sources(A);
+  await A.until(`return document.querySelectorAll('#sourceLinks a.srcchip').length===2`);
+  check(await A.ev(`return [...document.querySelectorAll('#sourceLinks a.srcchip')].map(a=>a.textContent.trim()).join('|')`) === 'YouTube Music ▸|Spotify ▸', 'source chips: "YouTube Music ▸" and "Spotify ▸" under the title', await A.ev(`return document.getElementById('sLinks').textContent`));
+  check(await inView('#sourceLinks a.srcchip'), 'source chip is visible on screen');
   check(hits.length === 0, 'nothing loads before the chip is used', hits);
 
   // Offline: the plain message and the way out, without a request.
   await A.send('Network.enable');
   await A.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  await A.click('#sLinks a.srcchip');
+  await A.click('#sourceLinks a.srcchip');
   check(await A.until(`return document.querySelector('#dkMedia .dk-fail')?.textContent.includes('Geen internet')&&!!document.querySelector('#dkMedia .dk-fail a[target=_blank][href*="${YT_ID}"]')`), 'offline: "Geen internet" with Openen in nieuw tabblad');
   check(hits.length === 0 && !(await A.ev(`return document.getElementById('dkHint').hidden`)), 'offline: no request, the manual clock takes over', hits);
   await A.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
@@ -183,14 +185,14 @@ try {
 
   // The API does not load (blocked, no connection): same fallback.
   failNet = true;
-  await A.click('#sLinks a.srcchip');
+  await A.click('#sourceLinks a.srcchip');
   check(await A.until(`return document.querySelector('#dkMedia .dk-fail')?.textContent.includes('laadt niet')&&!!document.querySelector('#dkMedia .dk-fail a[target=_blank]')`, 12000), 'API blocked: "laadt niet" with Openen in nieuw tabblad', hits);
   failNet = false;
   await A.click('#recNow.np-along [data-a=close]');
 
   // YouTube Music, embedded and docked.
   hits.length = 0;
-  await A.click('#sLinks a.srcchip');
+  await A.click('#sourceLinks a.srcchip');
   check(await A.until(`return window.__yt?.players.length===1&&document.querySelector('#recNow.np-along #dkMedia iframe.pl-yt')?.src.startsWith('https://www.youtube-nocookie.com/embed/${YT_ID}?')`), 'chip docks the YouTube player (youtube-nocookie, IFrame API)', hits);
   const yr = await A.ev(`const r=document.querySelector('#dkMedia iframe.pl-yt').getBoundingClientRect();return {w:r.width,h:r.height}`);
   check(yr.w >= 200 && yr.h >= 200 && await inView('#recNow.np-along #dkMedia iframe.pl-yt'), 'docked player is on screen, at least 200×200 (YouTube minimum)', yr);
@@ -349,8 +351,9 @@ try {
 
   // A video that may not be embedded (YouTube error 150).
   await A.go('/liedjes/' + s3.id);
-  await A.until(`return document.querySelector('#sLinks a.srcchip')`);
-  await A.click('#sLinks a.srcchip');
+  await sources(A);
+  await A.until(`return document.querySelector('#sourceLinks a.srcchip')`);
+  await A.click('#sourceLinks a.srcchip');
   check(await A.until(`const f=document.querySelector('#dkMedia .dk-fail');return f&&f.textContent.includes('eigenaar')&&!!f.querySelector('a[target=_blank][href*="Blocked_150"]')&&!document.querySelector('#dkMedia iframe')`), 'error 150: "eigenaar staat afspelen buiten YouTube niet toe" with Openen in nieuw tabblad');
   check(await A.ev(`return !document.getElementById('dkHint').hidden`), 'error 150: the manual clock takes over');
   await shot('fail-150');
@@ -397,9 +400,10 @@ try {
   await A.click('[data-set=ytHost][data-v=youtube]');
   check(await A.until(`return document.querySelector('[data-set=ytHost][data-v=youtube]').classList.contains('on')&&JSON.parse(localStorage.getItem('akkoord.settings')||'{}').ytHost==='youtube'`), 'picking youtube.com is stored with the account settings');
   await A.go('/liedjes/' + s1.id);
-  await A.until(`return document.querySelectorAll('#sLinks a.srcchip').length===2`);
+  await sources(A);
+  await A.until(`return document.querySelectorAll('#sourceLinks a.srcchip').length===2`);
   hits.length = 0;
-  await A.click('#sLinks a.srcchip');
+  await A.click('#sourceLinks a.srcchip');
   check(await A.until(`return document.querySelector('#recNow.np-along #dkMedia iframe.pl-yt')?.src.startsWith('https://www.youtube.com/embed/${YT_ID}?')`), 'youtube.com chosen: the player loads from www.youtube.com/embed', await A.ev(`return document.querySelector('#dkMedia iframe')?.src`));
   for (let i = 0; i < 50 && !hits.some(u => u.startsWith(`https://www.youtube.com/embed/${YT_ID}?`)); i++) await sleep(100);
   const ytq = await A.ev(`return [...new URL(document.querySelector('#dkMedia iframe.pl-yt').src).searchParams.keys()].sort().join()`);
@@ -409,8 +413,9 @@ try {
   await A.until(`return document.querySelector('[data-set=ytHost][data-v=nocookie]')`);
   await A.click('[data-set=ytHost][data-v=nocookie]');
   await A.go('/liedjes/' + s1.id);
-  await A.until(`return document.querySelectorAll('#sLinks a.srcchip').length===2`);
-  await A.click('#sLinks a.srcchip');
+  await sources(A);
+  await A.until(`return document.querySelectorAll('#sourceLinks a.srcchip').length===2`);
+  await A.click('#sourceLinks a.srcchip');
   check(await A.until(`return document.querySelector('#recNow.np-along #dkMedia iframe.pl-yt')?.src.startsWith('https://www.youtube-nocookie.com/embed/${YT_ID}?')`), 'back to youtube-nocookie.com: the player loads from there again');
   await A.click('#recNow.np-along [data-a=close]');
 
@@ -420,9 +425,10 @@ try {
   check(await A.ev(`return document.querySelector('[data-field=embeds]').textContent.includes('Spelers van YouTube/Spotify insluiten')&&document.querySelector('[data-set=embeds][data-v=true]').classList.contains('on')`), 'Instellingen: "Spelers van YouTube/Spotify insluiten", on by default');
   await A.click('[data-set=embeds][data-v=false]');
   await A.go('/liedjes/' + s1.id);
-  await A.until(`return document.querySelectorAll('#sLinks a.srcchip').length===2`);
+  await sources(A);
+  await A.until(`return document.querySelectorAll('#sourceLinks a.srcchip').length===2`);
   hits.length = 0;
-  check(await A.ev(`return document.querySelector('#sLinks a.srcchip').textContent.includes('↗')`), 'setting off: the chip says it opens elsewhere (↗)');
+  check(await A.ev(`return document.querySelector('#sourceLinks a.srcchip').textContent.includes('↗')`), 'setting off: the chip says it opens elsewhere (↗)');
   await A.click('#sLinks [data-play]');
   await A.until(`return !!document.querySelector('#recNow.np-along')`); await sleep(400);
   check(!(await A.ev(`return !!document.querySelector('#dkMedia iframe')`)) && hits.length === 0, 'setting off: Meespelen loads no player', hits);

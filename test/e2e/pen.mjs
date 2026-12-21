@@ -1,3 +1,4 @@
+import { songAction } from './song-actions.mjs';
 // P55. A stylus (Apple Pencil, S Pen) is a first-class input: the browser sends it as
 // PointerEvents with pointerType 'pen', and iPadOS fires no contextmenu on a long
 // press. Journey: a guitarist on a tablet, pencil in hand, taps a chord (grips),
@@ -105,7 +106,7 @@ try {
   await hidePal();
 
   // 5. Tekenen: the pen draws, pressure sets the width, the page claims the touches (Scribble), a resting palm does nothing.
-  await p.click('#pInk');
+  await songAction(p,'ink');
   check(await p.until(`return !document.getElementById('inkBar').hidden&&document.body.classList.contains('inking')`, 2000), 'Tekenen is on');
   // Wait until the pen bar's room is reserved and the sheet refitted, then aim at a live line.
   await p.until(`const bar=document.getElementById('inkBar'),r=parseFloat(getComputedStyle(document.querySelector('body>main')).getPropertyValue('--reserved'));return bar.offsetHeight&&r>=bar.offsetHeight`, 3000);
@@ -200,7 +201,7 @@ try {
   check(saved5b === total, 'every stroke shown is saved', { saved5b, total });
   await p.go('/liedjes/' + id);
   check(await p.until(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length===${total}`, 6000), 'after a reload the sheet shows the same strokes', { total, now: await p.ev(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length`) });
-  await p.click('#pInk'); await sleep(200);
+  await songAction(p,'ink'); await sleep(200);
   await p.click('#inkBar [data-a=close]'); await sleep(200);
 
   // 5d. B10, latency: while the pen is down the stroke is on the live canvas (not rewritten in the

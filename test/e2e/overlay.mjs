@@ -32,7 +32,8 @@ try {
   await p.until('return !!document.getElementById("sInfo")?.offsetWidth');
   const width = await p.ev('return pages.getBoundingClientRect().width');
   await open('#sInfo');
-  check(await p.until(`return !insp.hidden && insp.dataset.overlay==='panel' && document.activeElement===inspT`),'song actions enter the inspector');
+  await open('.pop [data-a=sources]');
+  check(await p.until(`return !insp.hidden && insp.dataset.overlay==='panel' && document.activeElement===inspT`),'the sources action enters the inspector');
   await sleep(250);
   check(await p.ev(`return Math.abs(pages.getBoundingClientRect().width-${width})<2 && insp.getAttribute('aria-modal')==='true'`),'at 1180 the panel covers the sheet without narrowing it');
   await esc();
