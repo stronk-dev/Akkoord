@@ -156,18 +156,23 @@ try {
   check(await p.ev(`return !document.querySelector('[data-storage-warning]') && (await (await fetch('/api/admin/machines/overview')).json()).storage_encrypted===true`),'new storage encrypts by default');
   // Simulate the app host changing the at-rest setting. Placement, stored
   // data and transport use the real, encrypted connection throughout.
-  await p.ev(`document.activeElement?.blur();window.machineFetch=window.fetch;
-    window.fetch=async(...args)=>{const res=await window.machineFetch(...args);
-      if(!res.url.endsWith('/api/admin/machines/overview')||!res.ok)return res;
-      const data=await res.json();return Response.json({...data,storage_encrypted:false})}`);
+  const {identifier}=await p.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const machineFetch=window.fetch.bind(window);
+    window.fetch=async(...args)=>{
+      const res=await machineFetch(...args);
+      if(!res.ok || !res.url || !new URL(res.url).pathname.endsWith('/api/admin/machines/overview'))return res;
+      const data=await res.clone().json();
+      return Response.json({...data,storage_encrypted:false});
+    }`});
+  await p.go('/beheer?tab=machines');
   check(await p.until(`const n=document.querySelector('${rec(kid)} [data-storage-warning]');return !!n && ['privéopnames','foto’s','video’s','verbinding blijft beveiligd'].every(w=>n.textContent.includes(w))`,15000),'warning before sending any originals, including private audio, photos and video');
   await p.click(`${rec(kid)} input[value=only]`);
   check(await p.until(`return document.querySelector('#admStoragePlan [role=alert]')?.textContent.includes('Kopie hier')&&!document.querySelector('#admStoragePlan .pri')`), 'no machine-only switch before the first inventory');
   check(await p.until(`return !!document.querySelector('#admStoragePlan [data-storage-warning]')`),'the warning stays visible in the confirmation');
-  await p.ev(`window.fetch=window.machineFetch;delete window.machineFetch`);
   await p.click('#admStoragePlan [data-cancel]');
-  await p.ev(`document.activeElement?.blur()`);
-  check(await p.until(`return !document.querySelector('[data-storage-warning]')`,15000),'the next encrypted snapshot clears the warning');
+  await p.send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`return !!document.querySelector('${rec(kid)}')&&!document.querySelector('[data-storage-warning]')`,15000),'the next encrypted snapshot clears the warning');
   await p.until(`return document.querySelector('${rec(kid)} input[value=none]')?.checked`);
   await p.size(390,844);
   await p.click(`${rec(kid)} input[value=copy]`);
