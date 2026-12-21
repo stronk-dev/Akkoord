@@ -122,6 +122,7 @@ type Post struct {
 	Open       int   `json:"open,omitempty"`       // open reactions (the owner only)
 	Reacted    bool  `json:"reacted,omitempty"`    // I reacted (it always reads "sent")
 	Interested bool  `json:"interested,omitempty"` // my band showed Interesse
+	Coffee     int64 `json:"coffee,omitempty"`     // mutual introduction of this person only
 	Mutual     bool  `json:"mutual,omitempty"`     // and it is mutual
 	Space      int64 `json:"space,omitempty"`      // the space it opened (mutual or accepted)
 	Conv       int64 `json:"conv,omitempty"`       // or the 1-on-1 (gesprekken.go), when the viewer is one of its two
@@ -385,9 +386,13 @@ func (s *Store) viewerState(ctx context.Context, p *Post, v Member) {
 	}
 	var state string
 	var space, conv sql.NullInt64
-	if s.DB.QueryRowContext(ctx, `SELECT state, space_id, conv_id FROM prikbord_interest WHERE post_id = ? AND workspace_id = ? AND state != 'withdrawn'`, p.ID, v.Workspace.ID).Scan(&state, &space, &conv) == nil {
+	var mine int64
+	if s.DB.QueryRowContext(ctx, `SELECT state, space_id, conv_id, CASE WHEN account_id=? THEN id ELSE 0 END FROM prikbord_interest WHERE post_id = ? AND workspace_id = ? AND state != 'withdrawn'`, v.Account, p.ID, v.Workspace.ID).Scan(&state, &space, &conv, &mine) == nil {
 		p.Interested = true
 		if state == "mutual" {
+			if p.Kind == "beschikbaar" && (slices.Contains(p.Commitments, "jammen") || slices.Contains(p.Commitments, "sessie")) {
+				p.Coffee = mine
+			}
 			p.Mutual, p.Space, p.Conv = true, space.Int64, s.directFor(ctx, conv.Int64, v.Account)
 		}
 	}

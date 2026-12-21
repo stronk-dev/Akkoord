@@ -1875,6 +1875,21 @@ Migration 0032.
   in all three cases. A request to someone who blocked the sender is
   stored as `dropped` and answered 201 like any other. Closed
   contact (the switch) is said honestly (403 `closed`).
+- **Koffie?** Migration 0151 adds a personal purpose, a display name and
+  an optional time preference to `contact_requests`. `POST /api/contact/koffie`
+  accepts one visible musician card, a named player on a jam (event and RSVP),
+  a visible co-player on a shared stage (event and member), or a mutual
+  introduction on a short-term call. The other members of an interested
+  band cannot use that introduction. The server checks the musician role,
+  probation, blocks and contact settings. The receiver sees the name and a
+  link to the sender's card while visible. The note permits 180 characters,
+  excluding digits, links and email addresses. Users agree on a place later.
+  Sending and checking the limits are one statement. Three unanswered
+  invitations in 14 days fill the allowance, including silent refusals and
+  dropped requests. The same person cannot be asked again within 30 days.
+  After 14 days unanswered invitations disappear from both inboxes. Accepting
+  opens a personal conversation with the invitation and its purpose. Only
+  the recipient can report the pending request.
 - **Person blocks** (`person_blocks`): account level, next to band blocks
   (§10). The blocker picks a member ("Naam · Band"); the block holds the
   account behind it, so it covers that person's other bands without the

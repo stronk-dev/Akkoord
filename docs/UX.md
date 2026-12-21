@@ -231,7 +231,7 @@ ex-member (2.8), invaller looking for work (2.3).
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Opnames zonder band* |
 
-**Measured by.** `nob-join`, `nob-join-via-invite`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-prikbord`,
+**Measured by.** `nob-join`, `nob-join-via-invite`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-koffie`, `nob-prikbord`,
 `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`,
 `lid-card-instrument`, `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
@@ -5768,6 +5768,14 @@ landing page:
 
 ## 4l. Trust: Privacy, contact, Melden, Meldingen (built Dec 2026)
 
+- **Koffie?** After probation, a musician can send a personal invitation
+  from a Muzikantkaart in Gids, next to a named player in a jam line-up, in
+  *Nog eens samen spelen?*, or after mutual interest in a short-term call.
+  *Scene → Gids → Koffie? → Versturen* takes four taps including sending
+  (`nob-koffie`), also for musicians without a band. The note is ready to
+  send. A time preference is optional. The invitation explains that contact
+  details and the meeting place come later. *Accepteren* opens a conversation
+  for just the two musicians. Ignoring or blocking stays invisible.
 - **Ik → Privacy** (`/ik/privacy`; becomes the *Privacy* group of Ik →
   Instellingen with U40a, §4ad, and the push devices move to
   *Meldingen*): three switches
@@ -5775,7 +5783,7 @@ landing page:
   *In je band*, *Laat mijn band zien waar ik ben in Akkoord*, on, see §4c
   Live channel), a
   note when the account is new (probation) or frozen,
-  the requests waiting for you (*Accepteren* opens the chooser of §4w /
+  the requests waiting for you (for ordinary requests *Accepteren* opens the chooser of §4w /
   *Negeren* / *Blokkeren*), the ones you sent (*Intrekken*, or once
   accepted *Naar het gesprek* or *Naar de ruimte*, whichever they chose) and the
   people you blocked (*Deblokkeren*). A banner announces a new request with

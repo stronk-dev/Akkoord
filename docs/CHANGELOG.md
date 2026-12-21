@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0151 adds coffee invitations to the contact inbox. The server checks the personal introduction, probation, silent refusal, expiry and rate limits. Acceptance opens a one-on-one conversation.
+
 - Plein moderators can lock, move, pin and rename topics. Readers get a separate moderation log. Authors may appeal a hidden message to administrators.
 - Forum first-post and unanswered-topic prompts use the account bell and
   the existing delayed-delivery queue. No schema change.

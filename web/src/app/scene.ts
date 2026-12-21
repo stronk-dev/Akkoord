@@ -1,3 +1,4 @@
+import { coffeeButton } from './coffee.ts';
 import { gigSheet, audienceLine } from './gigannounce.ts';
 import { previewHtml } from './preview.ts';
 import { knowsText } from './reppure.ts';
@@ -34,7 +35,7 @@ interface Ev {
 }
 interface Item extends Ev { match?: string; genres?: string[]; followed: boolean; mine?: string; others?: boolean; host?: boolean; faces?: { name: string }[] }
 interface RSVP { id: number; member: number; name: string; band: string; aanhang?: boolean; category: string; instrument?: string; status: string; show_name: boolean; note?: string; played_with?: boolean }
-interface Person { name: string; band: string; category: string; instrument?: string; aanhang?: boolean; played_with?: boolean }
+interface Person { coffee?: number; name: string; band: string; category: string; instrument?: string; aanhang?: boolean; played_with?: boolean }
 interface Inst { instrument: string; cap: number; full: boolean }
 interface Pool { id: number; title: string; key?: string; band?: string; from_host: boolean; has_song: boolean; added: boolean; original: boolean; suggested_by?: string; votes: number; mine: boolean }
 interface Slot { instrument: string; player: number; name: string }
@@ -416,7 +417,7 @@ async function showEvent(main: HTMLElement, id: number) {
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
         ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting && may('beheer') ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>`}
       </div>
-      ${samenHtml(p.samen, e.band_name)}
+      ${samenHtml(p.samen, e.band_name, e.id)}
       ${whoHtml(p)}
       ${rsvpHtml(p)}
       ${jam && insider ? poolHtml(p) + lineupHtml(p) : ''}
@@ -545,7 +546,7 @@ function lineupHtml(p: Page) {
   if (!rows.length) return '';
   return `<section class="scsec" id="scLineup"><h3>${icon('users')} Voorgestelde bezetting</h3>
     <p class="small">Op stemmen; iedereen speelt eerst één keer voor iemand twee keer speelt. De host past hem op de avond aan.</p>
-    <table class="sclineup"><tbody>${rows.map(r => `<tr><th>${esc(r.title)} <span class="small">${r.votes}</span></th><td>${r.slots.map(s => `${esc(s.instrument)}: ${esc(s.name)}`).join('<br>') || '<span class="small">nog niemand</span>'}</td></tr>`).join('')}</tbody></table></section>`;
+    <table class="sclineup"><tbody>${rows.map(r => `<tr><th>${esc(r.title)} <span class="small">${r.votes}</span></th><td>${r.slots.map(s => `${esc(s.instrument)}: ${esc(s.name)} ${p.people.some(x => x.coffee === s.player) ? coffeeButton(s.name, { jam: p.event.id, player: s.player }) : ''}`).join('<br>') || '<span class="small">nog niemand</span>'}</td></tr>`).join('')}</tbody></table></section>`;
 }
 
 function takesHtml(p: Page) {

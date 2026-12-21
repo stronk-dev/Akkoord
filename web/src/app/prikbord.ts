@@ -1,3 +1,4 @@
+import { coffeeButton } from './coffee.ts';
 import { offerTrial } from './trialinvite.ts';
 import { viewSwitch, type Mode } from './regionmap.ts';
 // The prikbord (Scene → Prikbord; DESIGN §10.9, UX §4v,
@@ -29,7 +30,7 @@ export interface Post {
   id: number; kind: string; band?: number; band_name?: string; person?: boolean; commitments: string[]; instruments: string[]; region?: string; region_name?: string;
   genres: string[]; title?: string; text?: string; rhythm?: string; gigs?: number; trial?: string; visibility: string; federable: boolean;
   created_at: number; expires_at: number; closed_at?: number; outcome?: string;
-  mine?: boolean; full?: boolean; open?: number; reacted?: boolean; interested?: boolean; mutual?: boolean; space?: number; conv?: number;
+  mine?: boolean; full?: boolean; open?: number; reacted?: boolean; interested?: boolean; mutual?: boolean; coffee?: number; space?: number; conv?: number;
 }
 interface Can { ok: boolean; code?: string; message?: string }
 interface Board { posts: Post[]; can: Record<string, Can>; kinds: string[]; commitments: string[]; instruments: string[]; regions: Region[]; searches: number; searches_max: number; cap: number; days: number }
@@ -438,6 +439,7 @@ function viewerHtml(c: Page): string {
   }
   // A person post: Interesse.
   if (p.interested) return `<section class="pksec" id="pkInterest"><h3>${icon('heart')} Interesse</h3>
+    ${p.coffee ? coffeeButton('je match', { mutual: p.coffee }) : ''}
     ${p.mutual ? (p.conv ? `<p>Jullie hebben allebei interesse. Jullie praten verder met z'n tweeën.</p><div class="row"><a class="btn pri" href="/overleg/${p.conv}">${icon('chat')} Naar het gesprek</a>${c.lid ? trialButton : ''}</div>`
       : p.space ? `<p>Jullie hebben allebei interesse. Praat verder in de gedeelde ruimte.</p><div class="row"><a class="btn pri" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de ruimte</a>${c.lid ? trialButton : ''}</div>`
       : `<p>Jullie hebben allebei interesse. De muzikant koos een gesprek met wie de interesse tikte.</p>`)
@@ -477,7 +479,7 @@ function ownerHtml(c: Page): string {
         ${x.state === 'mutual' ? `<b>${esc(x.band)}</b> <span class="small">(${esc(x.who)})</span>` : `<b>Een band</b>`}
         <span class="small">${esc([x.region_name, x.genres.join(', ')].filter(Boolean).join(' · ') || 'geen regio of genres ingevuld')}</span>
         ${x.about ? `<div class="pkabout"><span class="small">${esc(postTitle(x.about))}${x.about.commitments.length ? ' · ' + esc(x.about.commitments.map(k => COMMIT[k]?.[0] ?? k).join(', ')) : ''}</span>${x.about.rhythm ? `<span class="small">Repetities: ${esc(x.about.rhythm)}${x.about.gigs ? ` · ongeveer ${x.about.gigs} optredens per jaar` : ''}</span>` : ''}${x.about.text ? `<span class="small">${esc(x.about.text)}</span>` : ''}</div>` : ''}</div>
-      <span class="acts">${x.state === 'mutual' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} Gesprek</a>` : x.space ? `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} Ruimte</a>` : '') : live && c.can.interest.ok ? `<button class="sm pri" data-answer="${x.id}">${icon('heart')} Ook interesse</button>` : ''}</span></li>`).join('')}</ul>`
+      <span class="acts">${x.state === 'mutual' && p.kind === 'beschikbaar' && p.commitments.some(v => v === 'jammen' || v === 'sessie') ? coffeeButton(x.who || x.band, { mutual: x.id }) : ''}${x.state === 'mutual' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} Gesprek</a>` : x.space ? `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} Ruimte</a>` : '') : live && c.can.interest.ok ? `<button class="sm pri" data-answer="${x.id}">${icon('heart')} Ook interesse</button>` : ''}</span></li>`).join('')}</ul>`
       : `<p class="small">Nog geen interesse. Je krijgt een melding als een band interesse toont.</p>`}</section>`;
 }
 
