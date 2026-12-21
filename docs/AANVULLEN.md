@@ -7,9 +7,9 @@ the editor and bars without audio), the engines of A8 and A9 (P41: `fill.ts`,
 §7.1), the take analysis and Meetikken of A6 and A7 (P40: `takeinputs.ts`,
 `takeanalysis.ts`, `meetikken.ts`) and the sources in the proposal (P47,
 §7.2): *Akkoorden erbij*, *Tekst erbij*, *Maatstrepen uit tellen*, *Bron* per
-section, the capo switch and *Aanpassen*; and the first four tools of A5
-(P39, §7.3): *Maatstrepen hier*, *Wissen*, *Transponeren hier* and
-*Uitlijnen*. The review list is the diff in the
+section, the capo switch and *Aanpassen*. The six tools of A5
+(§7.3) are *Maatstrepen hier*, *Wissen*, *Transponeren hier*,
+*Uitlijnen*, *Akkoorden hier opnieuw* and *Tekst hier ophalen*. The review list is the diff in the
 editor pane at both widths, with the sheet beside or below it showing the
 result.
 
@@ -881,28 +881,33 @@ only what `sheetGaps` reports missing, inside the scope.
 
 ### 7.3 Gereedschap (P39)
 
-- **Place.** At a desk the palette sits in the editor toolbar right after the
-  Aanvullen icon, always visible while the text is open (no separate toggle:
-  that keeps a tool within the monthly budget, 4 taps from `/`); the options
-  line of the active tool appears under the toolbar. On a phone the palette
-  and its options line dock at the bottom of the editor pane, four
-  thumb-sized icon buttons. On a short phone screen (640 px high or less) the
-  dock would leave too little room to type, so it folds behind one brush
-  button in the toolbar next to Aanvullen and opens while a tool is on. Each
-  tool has a tooltip and a key (M, W, P, U).
+- **Place.** The *Gereedschap* menu sits next to *Aanvullen* in the editor
+  toolbar. The active tool's options appear below the toolbar at a desk,
+  at the foot of the editor on a phone. Each tool has a hint and a key
+  (M, W, P, U, A, T).
 - **Taps.** While a tool is active the editor takes taps instead of typing or
   dragging (no keyboard on a phone): a tap names the row under the finger, a
   drag over lines (or *Op de selectie*) names those rows, Enter applies at the
   caret. On the sheet and in an open review a tap on a row or a section header
   names that spot. A section header takes its section; a chord line and its
   lyric are one sung line (`tools.ts` `spotAt`).
-- **The four tools.** *Maatstrepen hier* uses `buildProposal` for the spot
+- **Local edits.** *Maatstrepen hier* uses `buildProposal` for the spot
   (the text's times or counted) and refuses a sung line with "Zang krijgt geen
   maatstrepen". *Wissen* takes away the chord rows (with their bars) or only
   the bar marks; over words the columns stay, words are never touched.
   *Transponeren hier* moves the chords and staves of the spot by half tones;
   `Key:` stays. *Uitlijnen* opens the existing line view on the tapped sung
   line.
+- **Source repairs.** *Akkoorden hier opnieuw* (A) uses a pasted chart or
+  the catalogue. *Tekst hier ophalen* (T) uses pasted words or a record chosen
+  explicitly in LRCLIB. The same source cards and network rules apply as in
+  Aanvullen. Opening a tool sends nothing. A fragment matching the selected
+  lines goes there. A whole source is first matched by section and line,
+  keeping any complete pairs outside the selection, staff lines and instrument
+  lanes intact. The proposal shows both versions even on a complete sheet.
+  Doubtful matches wait for explicit acceptance. The tool leaves the broader
+  proposal's source choices in place. A conflict requires choosing the spot
+  again on the latest revision.
 - **Review.** Outside a proposal a tool opens the review for that spot alone
   (title "Wissen · Brug", Overnemen and Laten per change); the Proberen bar's
   *Overnemen* saves one revision ("Gewist: akkoorden · Brug") with undo, and
@@ -914,8 +919,7 @@ only what `sheetGaps` reports missing, inside the scope.
   *Kanttekening* (P44).
 - Not yet: the beat cells of one bar (*Maatstrepen hier* on a bar, with A7's
   Meetikken loop), region markers on the sheet itself (the marker is in the
-  review), long-press selection on the sheet, and the tools *Akkoorden hier
-  opnieuw* and *Tekst hier ophalen*. *Tab invoegen* is §7.4.
+  review) and long-press selection on the sheet. *Tab invoegen* is §7.4.
 
 ### 7.4 Tab invoegen (P42, A10)
 

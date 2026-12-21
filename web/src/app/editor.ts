@@ -17,7 +17,7 @@ import { tokenize, isBarMark } from '../song/chord.ts';
 import { pairRows } from '../song/edit.ts';
 import { moveChord, followEdit, editPair } from '../song/anchor.ts';
 import { diffSpan } from '../song/realign.ts';
-import { aroundHead, freeCol, moveBarAt, moveBoundary, snapBar, stepBarAt, type Unit } from '../song/bars.ts';
+import { aroundHead, movableHeads, freeCol, moveBarAt, moveBoundary, snapBar, stepBarAt, type Unit } from '../song/bars.ts';
 import { $, esc, placePopup, ctxMenu, toast, playing, menu, overlay, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { dividerItems, dividerCss, headName, type DivAt } from './sheetdrag.ts';
@@ -53,6 +53,7 @@ let ta: HTMLTextAreaElement, hl: HTMLElement, hooks: EditorHooks;
 let folds: ReturnType<typeof folding>;
 export function refreshFolds() { folds?.redraw() }
 let kinds: LineKind[] = [];
+let handles = new Set<number>();
 let pairs = new Set<number>(); // rows of chord lines that sit over a lyric (anchor.ts)
 const LS_FOLLOW = 'akkoord.ed.follow';
 let follow = localStorage.getItem(LS_FOLLOW) !== '0'; // drift protection: chords follow lyric edits
@@ -68,6 +69,7 @@ export function setToolMode(on: boolean) {
   if (!ta) return;
   closePop();
   ta.classList.toggle('tooling', on);
+  highlight();
   // No keyboard on a phone while a tap only names a spot.
   if (on) ta.setAttribute('inputmode', 'none'); else ta.removeAttribute('inputmode');
 }
@@ -89,6 +91,7 @@ export function highlight() {
   const lines = ta.value.split('\n');
   kinds = lineKinds(ta.value);
   pairs = pairRows(ta.value);
+  handles = movableHeads(kinds, pairs);
   const changed = (l: string, i: number) => !!diffBase && diffBase[i] !== l && kinds[i]?.kind !== 'chord';
   hl.innerHTML = lines.map((l, i) => {
     const folded = folds?.paint(i);
@@ -123,7 +126,7 @@ function setHot(which: 'hover' | 'caret' | 'drag', h: Hot) {
 }
 function lineHtml(l: string, k: LineKind, row = -1): string {
   switch (k.kind) {
-    case 'header': return `<span class="h-s${hotCls(row, -1)}">${esc(l)}</span>`;
+    case 'header': return `<span class="h-s${hotCls(row, -1)}">${esc(l)}${handles.has(row) && !ta.readOnly && !toolOn ? '<i class="h-boundary"></i>' : ''}</span>`;
     case 'tab': return `<span class="h-t">${esc(l)}</span>`;
     case 'note': return `<span class="h-n">${esc(l)}</span>`;
     case 'grip': return `<span class="h-g">${esc(l)}</span>`;
@@ -487,8 +490,8 @@ function barAt(row: number, col: number, caret = false): number {
 }
 /** A [Section] header at a cell whose boundary can move (the first section has none above it). */
 function headAt(row: number, col: number): boolean {
-  if (kinds[row]?.kind !== 'header' || col < -2 || col >= lineAt(row).trimEnd().length) return false;
-  return (aroundHead(ta.value, row)?.prevHead ?? -1) >= 0;
+  // The six cells following the heading are the visible drag handle.
+  return handles.has(row) && col >= -2 && col < lineAt(row).length + 6;
 }
 const chordTokAt = (row: number, col: number) => kinds[row]?.kind === 'chord' ? tokenize(lineAt(row)).findIndex(t => t.chord && col >= t.col && col < t.col + t.text.length) : -1;
 
@@ -673,7 +676,7 @@ function menuAt(x: number, y: number): boolean {
     ctxMenu(x, y, [{ label: 'Maatstreep' }, ...dividerItems(text, { kind: 'spot', row, col }, edit)]);
     return true;
   }
-  if (kinds[row]?.kind === 'header' && col < line.trimEnd().length) {
+  if (kinds[row]?.kind === 'header' && (col < line.trimEnd().length || headAt(row, col))) {
     return hooks.sectionMenu(row, () => sectionRect(row));
   }
   return false;
@@ -955,7 +958,7 @@ export function initEditor(h: EditorHooks) {
     if ((kinds[row]?.kind === 'tab' || kinds[row]?.kind === 'chord' && /^\s*\|/.test(lineAt(row))) && editTabAt(row)) return;
     const c = chordAt(row, col);
     if (c) { closePop(); hooks.pick(c.sym, secOf(row), false); return } // straight to the grip panel
-    if (kinds[row]?.kind === 'header' && col < lineAt(row).trimEnd().length) { closePop(); hooks.sectionMenu(row, () => sectionRect(row)); return }
+    if (kinds[row]?.kind === 'header' && (col < lineAt(row).trimEnd().length || headAt(row, col))) { closePop(); hooks.sectionMenu(row, () => sectionRect(row)); return }
     if (popKind) closePop();
   });
   // Right click on a chord over a lyric: move, rename, remove, Uitlijnen (songs.ts builds the menu), insert a bar.

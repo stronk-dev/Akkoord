@@ -29,6 +29,7 @@ import {
 } from '../song/proposal.ts';
 import { fmtClock, headRow, parseClock, parseSong } from '../song/parse.ts';
 import { sheetGaps } from '../song/gaps.ts';
+import { sourceHere, spotName, type Spot } from '../song/tools.ts';
 import { chartFromPaste, chartFromProgression } from '../song/fill.ts';
 import { plausibility, VERDICT_RANK, type Plausibility } from '../song/plausible.ts';
 import { chartParts, partLabel } from '../song/progression.ts';
@@ -68,7 +69,13 @@ export interface FillOptions {
 }
 
 /** One run of a tool on one spot: its title ("Wissen · Brug") and its changes on the base. */
-export interface ToolRun { title: string; changes: Change[] }
+export interface ToolRun {
+  title: string;
+  changes: Change[];
+  /** A source card for one spot, then the spot that produced the changes. */
+  repair?: { kind: Card; spot: Spot };
+  fromSource?: { kind: Card; spot: Spot };
+}
 
 export interface FillCtl {
   /** The text with the taken changes. */
@@ -86,6 +93,7 @@ export interface FillCtl {
   stale(retry: () => void): void;
   /** Whether this review holds a tool's changes alone (Overnemen saves them at once). */
   isTool(): boolean;
+  cancelRepair(): void;
   /** A tool ran on a spot: its changes join the proposal, or replace the tool's earlier run. */
   tool(run: ToolRun): void;
   /** The base row of a row of the text as shown now. */
@@ -165,12 +173,22 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   let sources: Sources = o.sources ?? {};
   // Gereedschap: the tool's changes, merged into every proposal made on this base.
   const toolOnly = !!o.tool;
+  let repair = o.tool?.repair;
+  let lastRepair: ToolRun['repair'];
+  function target(next: ToolRun['repair']) {
+    // A selected record may still be loading when the person taps another
+    // spot. Never attach that reply to the new spot or the whole proposal.
+    lrc?.abort();
+    cs.lyrics.busy = false;
+    repair = next;
+    if (repair) cs[repair.kind].msg = '';
+  }
   let extra: Change[] = o.tool?.changes ?? [];
   let toolTitle = o.tool?.title ?? '';
   const make = (sc: Scope, so: Sources = {}) => toolOnly ? toolProposal(base, extra) : withTool(buildProposal(base, sc, so), extra);
   let p: Proposal;
   try { p = make(scope, sources) } catch { sources = {}; p = make(scope) }
-  // A tool on its own was asked for this spot: its changes are taken, also one to check.
+  // Direct edits are preselected. Source repairs keep their confidence defaults.
   let chosen = new Map<string, boolean>(toolOnly ? extra.map(c => [c.id, true] as [string, boolean]) : []);
   /** Aanpassen: the person's own version of a change (rows as they go into the text). */
   let edited = new Map<string, string[]>();
@@ -218,6 +236,26 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     p = q; cursor = -1;
     draw(); push();
   }
+  /** A spot owns its source. It must not change the rest of the proposal. */
+  function acceptSource(next: Sources, kind: Card) {
+    if (!repair) {
+      if (use(next, kind)) { cs[kind].open = false; draw(); landOn(kind) }
+      return;
+    }
+    const group = kind === 'chords' ? next.chords : next.text;
+    const source = group?.list.find(s => s.id === group.pick);
+    if (!source || kind !== repair.kind) return;
+    let result;
+    try { result = sourceHere(base, repair.spot, source) }
+    catch (e) { cs[kind].msg = (e as Error).message || 'Deze bron is niet te lezen.'; draw(); return }
+    if (result.changes.length) {
+      ctl.tool({ changes: result.changes, title: toolTitle, fromSource: repair });
+    } else {
+      cs[kind].msg = result.note ?? 'Geen verschil.';
+      draw();
+    }
+  }
+
   /** Use other sources; a source that cannot be read says why on its card. */
   function use(next: Sources, kind: Card): boolean {
     let q: Proposal;
@@ -265,7 +303,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
 
   function summary(): string {
     const n = counts(p), on = p.changes.filter(c => taken(c, chosen)).length;
-    if (!n.all) return p.cards.length ? 'kies een bron' : 'niets aan te vullen';
+    if (!n.all) return repair || p.cards.length ? 'kies een bron' : 'niets aan te vullen';
     return `${n.all} wijziging${n.all > 1 ? 'en' : ''} · ${on} overgenomen${n.check ? ` · ${n.check} nakijken` : ''}`;
   }
 
@@ -314,19 +352,20 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   const forced = (kind: Card) => o.focus === kind || o.focus === 'both';
   function cardHtml(kind: Card): string {
     const st = cs[kind], c = CARD[kind], used = kind === 'chords' ? !!sources.chords : !!sources.text;
-    const none = lacking(kind);
+    const none = repair ? spotName(repair.spot) : lacking(kind);
+    const title = repair ? (kind === 'chords' ? 'Akkoorden hier opnieuw' : 'Tekst hier ophalen') : c.title;
     // Brought here on purpose while nothing is missing: say what a source would do.
-    const full = forced(kind) && !none && !used ? `<p class="small" data-full>${kind === 'chords' ? 'Overal staan al akkoorden.' : 'Overal staat al tekst.'} Een bron vult alleen aan wat ontbreekt; je ziet eerst het voorstel.</p>` : '';
-    const more = kind === 'lyrics' && o.importer && forced(kind) ? `<div class="fopt"><button type="button" class="sm" data-importer data-tip="De importer: een bestand, audio naar akkoorden of de hele tekst opnieuw indelen. Ook daar zie je eerst een voorbeeld.">${icon('upload')} Bestand, audio of hele tekst…</button></div>` : '';
+    const full = !repair && forced(kind) && !none && !used ? `<p class="small" data-full>${kind === 'chords' ? 'Overal staan al akkoorden.' : 'Overal staat al tekst.'} Een bron vult alleen aan wat ontbreekt; je ziet eerst het voorstel.</p>` : '';
+    const more = !repair && kind === 'lyrics' && o.importer && forced(kind) ? `<div class="fopt"><button type="button" class="sm" data-importer data-tip="De importer: een bestand, audio naar akkoorden of de hele tekst opnieuw indelen. Ook daar zie je eerst een voorbeeld.">${icon('upload')} Bestand, audio of hele tekst…</button></div>` : '';
     const note = kind === 'chords' ? `${c.note}${spotify ? ' en de Spotify-code van het liedje' : ''}. Er gaat geen tekst mee.` : c.note;
-    const body = !st.open ? '' :
+    const body = !st.open && !repair ? '' :
       `<div class="seg ftabs" role="group" aria-label="Bron"><button type="button" class="sm" data-card-tab="find" aria-pressed="${st.tab === 'find'}">${c.find}</button><button type="button" class="sm" data-card-tab="paste" aria-pressed="${st.tab === 'paste'}">Plakken</button></div>` +
       (st.tab === 'find'
         ? `<form class="fsrcf" data-find="${kind}"><input name="artist" placeholder="Artiest" aria-label="Artiest" value="${esc(st.artist)}" maxlength="200"><input name="title" placeholder="Titel" aria-label="Titel" value="${esc(st.title)}" maxlength="200"><button class="sm pri"${st.busy ? ' disabled' : ''}>${icon('search')} Zoeken</button></form><p class="small fnote">${esc(note)}</p>`
         : `<textarea class="fpaste" data-paste="${kind}" rows="6" aria-label="${esc(c.paste)}" placeholder="${esc(c.paste)}">${esc(st.paste)}</textarea><div class="fopt"><button type="button" class="sm pri" data-use-paste="${kind}">Voorbeeld</button><span class="small">Blijft in deze browser tot je overneemt.</span></div>`) +
       `<p class="small fmsg" role="status">${esc(st.msg)}</p>` + (st.tab === 'find' ? hitsHtml(kind) : '');
-    return `<section class="fsrc" data-card="${kind}" aria-label="${c.title}"><div class="fsrch">${icon(c.ic)}<b>${c.title}</b><span class="small">${esc(none)}</span><span class="sp"></span>` +
-      (used ? `<button type="button" class="sm" data-card-toggle aria-expanded="${st.open}">${st.open ? 'Dicht' : 'Andere bron'}</button>` : '') + `</div>${full}${inUse(kind)}${body}${more}</section>`;
+    return `<section class="fsrc" data-card="${kind}" aria-label="${title}"><div class="fsrch">${icon(c.ic)}<b>${title}</b><span class="small">${esc(none)}</span><span class="sp"></span>` +
+      (repair ? toolOnly ? '' : '<button type="button" class="sm" data-cancel-repair>Annuleren</button>' : used ? `<button type="button" class="sm" data-card-toggle aria-expanded="${st.open}">${st.open ? 'Dicht' : 'Andere bron'}</button>` : '') + `</div>${full}${repair ? '' : inUse(kind)}${body}${more}</section>`;
   }
 
   /** Maatstrepen uit tellen: bar lines from the band's take or from Meetikken instead of the text's times. */
@@ -347,6 +386,8 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   }
 
   function cardsHtml(): string {
+    if (repair) return `<div class="fsrcs">${cardHtml(repair.kind)}</div>`;
+    if (toolOnly && lastRepair) return '<div class="fsrcs"><button type="button" class="sm" data-change-repair>Andere bron</button></div>';
     if (toolOnly) return '';
     const bars = barsCard();
     const list = p.cards.filter(k => k === 'chords' || k === 'lyrics');
@@ -390,6 +431,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   }
 
   function doc(): string {
+    if (repair && !p.changes.length) return '<p class="fnone">Kies een bron voor deze plek. Je ziet eerst het voorstel.</p>';
     if (!p.changes.length) return p.cards.length && !sources.chords && !sources.text
       ? `<p class="fnone">${icon('fill')} Kies hierboven een bron. Het voorstel verschijnt hier; niets wordt bewaard tot Alles overnemen.</p>`
       : `<p class="fnone">${icon('check')} Niets aan te vullen${scope.sections || scope.rows ? ' in dit deel' : ''}: elke akkoordregel heeft al maatstrepen, of er is geen akkoordregel zonder zang.</p>`;
@@ -509,7 +551,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   }
 
   async function useRecord(r: LrcRecord) {
-    const st = cs.lyrics;
+    const st = cs.lyrics, pending = repair;
     lrc?.abort();
     const ac = lrc = new AbortController();
     st.busy = true; st.msg = 'Tekst ophalen…'; draw();
@@ -517,13 +559,13 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     try { json = await lrclibGet(r.id, ac.signal) }
     catch (e) { st.msg = e instanceof TypeError || e instanceof DOMException ? 'Verbinding met LRCLIB mislukt. Probeer opnieuw of plak de tekst.' : (e as Error).message }
     finally { if (lrc === ac) lrc = null }
-    if (open !== ctl) return;
+    if (open !== ctl || repair !== pending || ac.signal.aborted) return;
     st.busy = false;
     if (!json) { draw(); return }
     const list = (sources.text?.list ?? []).filter(x => !x.id.startsWith('lrclib:'));
     const id = `lrclib:${r.id}`;
     list.unshift({ id, label: `LRCLIB · ${r.trackName} (${r.duration > 0 ? fmtClock(r.duration) : '#' + r.id})`, lyrics: json });
-    if (use({ ...sources, text: { list, pick: id, bySection: {} } }, 'lyrics')) { st.open = false; draw(); landOn('lyrics') }
+    acceptSource({ ...sources, text: { list, pick: id, bySection: {} } }, 'lyrics');
   }
 
   function useChart(i: number) {
@@ -533,7 +575,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const keep = (sources.chords?.list ?? []).filter(x => x.id === 'paste');
     const found: ChordSource[] = chartHits.map(h => ({ id: `cat:${h.chart.source}:${h.chart.id}`, label: `${h.chart.source} · ${h.chart.id}`, chart: chartFromProgression(h.chart) }));
     const id = found[i].id;
-    if (use({ ...sources, chords: { list: [...found, ...keep], pick: id, bySection: {} } }, 'chords')) { cs.chords.open = false; draw(); landOn('chords') }
+    acceptSource({ ...sources, chords: { list: [...found, ...keep], pick: id, bySection: {} } }, 'chords');
   }
 
   function usePaste(kind: Card) {
@@ -543,11 +585,11 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       let chart;
       try { chart = chartFromPaste(text) } catch (e) { st.msg = (e as Error).message; draw(); return }
       const list = [...(sources.chords?.list ?? []).filter(x => x.id !== 'paste'), { id: 'paste', label: 'Geplakt', chart }];
-      if (use({ ...sources, chords: { list, pick: 'paste', bySection: {}, shapes: false } }, 'chords')) { st.open = false; draw(); landOn('chords') }
+      acceptSource({ ...sources, chords: { list, pick: 'paste', bySection: {}, shapes: false } }, 'chords');
       return;
     }
     const list = [...(sources.text?.list ?? []).filter(x => x.id !== 'paste'), { id: 'paste', label: 'Geplakt', lyrics: text }];
-    if (use({ ...sources, text: { list, pick: 'paste', bySection: {} } }, 'lyrics')) { st.open = false; draw(); landOn('lyrics') }
+    acceptSource({ ...sources, text: { list, pick: 'paste', bySection: {} } }, 'lyrics');
   }
 
   /** Bar lines from a source (a take, taps), or back to the text's own (null). */
@@ -645,6 +687,10 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     if (t.closest('[data-to-sources]')) { o.toSources?.(); return }
     if (t.closest('[data-importer]')) { o.importer?.(); return }
     // Source cards.
+    if (t.closest('[data-cancel-repair]')) { ctl.cancelRepair(); return }
+    if (t.closest('[data-change-repair]') && lastRepair) {
+      ctl.tool({ title: toolTitle, changes: [], repair: lastRepair }); return;
+    }
     const cardEl = t.closest<HTMLElement>('[data-card]'), kind = cardEl?.dataset.card as Card | undefined;
     if (kind && t.closest('[data-card-toggle]')) { cs[kind].open = !cs[kind].open; draw(); root.querySelector<HTMLElement>(`[data-card="${kind}"] [data-card-toggle]`)?.focus(); return }
     const tab = t.closest<HTMLElement>('[data-card-tab]');
@@ -704,11 +750,15 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     taps(r) { useBars(tapSource(r), `${Math.max(0, r.taps.length - 1)} maten getikt.`) },
     stale(retry) { staleNote = { retry }; draw(); root.querySelector<HTMLElement>('[data-retry]')?.focus() },
     isTool: () => toolOnly,
+    cancelRepair() { if (repair) { target(undefined); draw() } },
     tool(run) {
+      if (repair || run.repair) target(run.repair);
+      lastRepair = run.fromSource;
+      filter = 'all';
       if (toolOnly) {
         // Another spot: the earlier run was not taken, so this one takes its place.
         extra = run.changes; toolTitle = run.title;
-        chosen = new Map(extra.map(c => [c.id, true] as [string, boolean])); edited = new Map(); editing = null; shown = new Set();
+        chosen = new Map(run.fromSource ? [] : extra.map(c => [c.id, true] as [string, boolean])); edited = new Map(); editing = null; shown = new Set();
         p = make(scope, sources);
       } else {
         extra = [...extra.filter(x => !run.changes.some(r => overlaps(r, x))), ...run.changes];
@@ -720,6 +770,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
         p = q;
       }
       cursor = -1; draw(); push();
+      if (repair) root.querySelector<HTMLElement>('[data-card-tab][aria-pressed=true]')?.focus();
       const first = run.changes[0];
       const el = first && root.querySelector<HTMLElement>(`[data-id="${CSS.escape(first.id)}"]`);
       el?.scrollIntoView({ block: 'nearest' });
