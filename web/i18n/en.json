@@ -11770,7 +11770,6 @@
   "copy.hidePast": "You won’t see “Played with you” for {name} anymore. {name} won’t be notified.",
   "copy.confirmWord": "delete",
   "copy.confirmPrompt": "Type {word} to confirm",
-  "copy.offlineTotals": "Songs: {songs} · Setlists: {sets}",
   "copy.disk": "Akkoord uses about {size} on this device",
   "copy.chStart": "{name} joins Akkoord",
   "copy.chSong": "First song: {name}",
@@ -12293,5 +12292,7 @@
   "copy.failedUploads_one": "{n} file failed to upload",
   "copy.failedUploads_other": "{n} files failed to upload",
   "copy.myUploads_one": "{n} file is in your uploads. Only you can see it until you share it with the band.",
-  "copy.myUploads_other": "{n} files are in your uploads. Only you can see them until you share them with the band."
+  "copy.myUploads_other": "{n} files are in your uploads. Only you can see them until you share them with the band.",
+  "copy.offlineSets_one": "{n} setlist",
+  "copy.offlineSets_other": "{n} setlists"
 }
