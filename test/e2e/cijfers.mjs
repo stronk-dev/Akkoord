@@ -1,10 +1,8 @@
 // Browser test of the band's own numbers (DESIGN §7.0.5, U29). Journey: a
-// lid wonders whether anyone listened to the new release. From the start
-// page she opens Band (1 tap at 1440; Meer → Band, 2 taps, on a phone when
-// Band is not on the bar) and the *Uitgaven* tile, which reads "n keer
-// beluisterd deze week" and opens Band → Bandpagina → Uitgaven: the follower
-// total, the plays this week, and per release a line and a twelve-week bar
-// strip. Never who. A musician of another band plays the release twice
+// lid wants to check recent activity on a release. The overview tile (on a
+// phone, the Bandpagina row) indicates new activity without a play count.
+// Only the owner's release list shows plays or downloads, the weekly bars
+// and anonymous follower total. A musician from another band plays twice
 // within the hour (one play), seeks (none) and follows (one follower); the
 // lid's own listening does not count. An invaller and the aanhang see no
 // numbers and get 403 from the endpoint. Screenshots at 1440 and 390.
@@ -54,16 +52,25 @@ async function fromStart(A, w) {
     await A.until(`return [...document.querySelectorAll('.pop [role=menuitem],.pop button')].find(b=>/(^|\\s)Band(\\s|$)/.test(b.textContent))`, 4000);
     await A.ev(`[...document.querySelectorAll('.pop [role=menuitem],.pop button')].find(b=>/(^|\\s)Band(\\s|$)/.test(b.textContent)).click()`); taps++;
   }
-  check(await A.until(`return /1 keer beluisterd deze week/.test(document.querySelector('#bRelTile')?.textContent||'')`, 8000), `${w}: Band's Uitgaven tile says how often it was played this week`,
-    await A.ev(`return document.querySelector('#bRelTile')?.textContent`));
-  await A.ev(`document.querySelector('#bRelTile a.tmain').scrollIntoView({block:'center'})`);
-  await A.click('#bRelTile a.tmain'); taps++;
-  check(await A.until(`const n=document.getElementById('relNums');return n&&!document.getElementById('uitgaven').hidden&&location.pathname.endsWith('/band/bandpagina')`, 8000), `${w}: the tile opens Band → Bandpagina → Uitgaven with the numbers`);
-  await sleep(400);
-  check(await A.ev(`const r=document.getElementById('relNums').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight`), `${w}: the numbers are on screen on arrival`);
+  const target = w === 390 ? '#bSecs [data-tab=bandpagina]' : '#bRelTile a.tmain';
+  check(await A.until(`const a=document.querySelector('${target}');return a?.offsetWidth>0 && a.innerText.includes('nieuw') &&
+    !/beluisterd|deze week|afgespeeld|gedownload|[0-9]+ keer/.test(a.innerText)`, 8000),
+    `${w}: recent activity in the visible overview has no play or download count`);
+  await A.ev(`document.querySelector('${target}').scrollIntoView({block:'center'})`);
+  await A.click(target); taps++;
+  check(await A.until(`const n=document.getElementById('relNums');return n?.offsetWidth>0&&!document.getElementById('uitgaven').hidden&&location.pathname.endsWith('/band/bandpagina')`, 8000), `${w}: the overview opens Band → Bandpagina with Uitgaven`);
+  check(taps <= 3, `${w}: at most 3 taps to the page with the numbers`, taps);
+  // On a phone the row leads to the whole page. Use its visible section shortcut.
+  if (w === 390) {
+    const link = '#bPageTop a[href$="#uitgaven"]';
+    check(await A.until(`return document.querySelector('${link}')?.offsetWidth>0`), 'the phone offers a visible Uitgaven shortcut');
+    await A.click(link); taps++;
+  }
+  check(await A.until(`const r=document.getElementById('relNums')?.getBoundingClientRect();return r?.top>=0&&r.bottom<=innerHeight`), `${w}: the numbers are on screen on arrival`);
   check(await A.ev(fits), `${w}: no sideways scroll`);
   console.log(`taps from the start page at ${w}: ${taps}`);
-  check(taps <= 3, `${w}: at most 3 taps from the start page`, taps);
+  const budget = w === 390 ? 4 : 2;
+  check(taps <= budget, `${w}: within ${budget} taps from the start page`, taps);
   if (SHOTS) await A.shot(`${SHOTS}/cijfers-uitgaven-${w}.png`);
   return taps;
 }
@@ -86,17 +93,20 @@ try {
     r=await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json();
     return r`);
   const done = await A.until(`const r=await (await fetch('/api/recordings/${src.id}')).json();return r.duration>11&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')&&r`, 30000);
-  const saved = await A.ev(req('PUT', `/api/recordings/${src.id}`, { name: 'Repetitie', day: DAY, part: 'avond', state: 'draft', duration: done?.duration ?? 12, rev: done?.rev ?? 0, chapters: [{ start: 1, end: 9, title: 'Lantaarn', song: song.j.id }], skips: [] }));
+  const saved = await A.ev(req('PUT', `/api/recordings/${src.id}`, { name: 'Repetitie', day: DAY, part: 'avond', state: 'draft', duration: done?.duration ?? 12, rev: done?.rev ?? 0, chapters: [{ start: 1, end: 6, title: 'Lantaarn', song: song.j.id }, { start: 6, end: 11, title: 'Lantaarn encore', song: song.j.id }], skips: [] }));
   check((await A.ev(req('POST', `/api/recordings/${src.id}/publish`, { rev: saved.j?.rev ?? 0 }))).status === 200, 'the take is published');
-  const take = await A.until(`const l=await (await fetch('/api/recordings')).json();return l.find(r=>r.take&&r.state!=='uploading')`, 30000);
+  const takes = await A.until(`const l=(await (await fetch('/api/recordings')).json()).filter(r=>r.take&&r.state!=='uploading');return l.length===2&&l`, 30000);
+  const [take, encore] = takes;
   const made = await A.ev(req('POST', '/api/band/releases', { recording: take.id, title: 'Lantaarn (live)', audience: 'scene' }));
   check(made.status === 201, 'released to everyone signed in', made);
   const rel = made.j;
+  const quiet = await A.ev(req('POST', '/api/band/releases', { recording: encore.id, title: 'Lantaarn (encore)', audience: 'scene' }));
+  check(quiet.status === 201, 'a second release with no plays or downloads', quiet);
 
   // ----- before anyone listened -----
   await A.go('/band/bandpagina#uitgaven');
-  check(await A.until(`return /0 volgers/.test(document.getElementById('relFollowers')?.textContent||'')&&/nog niet beluisterd/i.test(document.getElementById('relWeek')?.textContent||'')&&/Nog niet beluisterd/.test(document.querySelector('#bRelList [data-release="${rel.id}"] .relplays')?.textContent||'')`, 8000),
-    'Uitgaven before anyone listened: 0 volgers, nog niet beluisterd');
+  check(await A.until(`return /0 volgers/.test(document.getElementById('relFollowers')?.textContent||'')&&/nog niet afgespeeld of gedownload/i.test(document.getElementById('relWeek')?.textContent||'')&&/Nog niet afgespeeld of gedownload/.test(document.querySelector('#bRelList [data-release="${rel.id}"] .relplays')?.textContent||'')`, 8000),
+    'Uitgaven before anyone listened: 0 volgers, nog niet afgespeeld of gedownload');
 
   // ----- a musician of another band listens and follows -----
   await X.send('Page.bringToFront');
@@ -117,12 +127,15 @@ try {
   check(!/Xander|Buurband|account|name/i.test(JSON.stringify(nums)), 'the numbers never say who', nums);
 
   // ----- the journey from the start page, at 1440 and at 390 -----
-  await fromStart(A, 1440);
-  check(await A.ev(`return /1 volger\\b/.test(document.getElementById('relFollowers').textContent)&&/1 keer beluisterd deze week/.test(document.getElementById('relWeek').textContent)`), 'the figures: 1 volger, 1 keer beluisterd deze week');
-  check(await A.ev(`const r=document.querySelector('#bRelList [data-release="${rel.id}"] .relplays');return /1 keer beluisterd · 1 deze week/.test(r.textContent)&&r.querySelectorAll('.relbars i').length===12&&r.querySelectorAll('.relbars i.on').length===1&&/laatste 12 weken/.test(r.querySelector('[role=img]').getAttribute('aria-label'))`),
-    "the release's row: a quiet line and an twelve-week bar strip");
-  check(await A.ev(`return /zonder te bewaren wie/.test(document.getElementById('relNumsWhy').textContent)&&!/Xander/.test(document.getElementById('uitgaven').textContent)`), 'it says plainly that nobody is named');
-  await fromStart(A, 390);
+  for (const w of [1440,390]) {
+    await fromStart(A, w);
+    check(await A.ev(`return /1 volger\\b/.test(document.getElementById('relFollowers').textContent)&&document.getElementById('relWeek').textContent.trim()==='Deze week 1 keer afgespeeld of gedownload'`), `${w}: honest weekly total and one follower`);
+    check(await A.ev(`const r=document.querySelector('#bRelList [data-release="${rel.id}"] .relplays');return r?.offsetWidth>0&&r.textContent.trim()==='1 keer afgespeeld of gedownload · 1 deze week'&&r.querySelectorAll('.relbars i').length===12&&r.querySelectorAll('.relbars i.on').length===1&&/Afgespeeld of gedownload.*laatste 12 weken/.test(r.querySelector('[role=img]').getAttribute('aria-label'))&&r.scrollWidth<=r.clientWidth+1`),
+      `${w}: the release's row and accessible 12-week chart count downloads too`);
+    check(await A.ev(`const r=document.querySelector('#bRelList [data-release="${quiet.j.id}"] .relplays');return r?.offsetWidth>0&&r.textContent.trim()==='Nog niet afgespeeld of gedownload'&&!r.querySelector('.relbars .on')&&r.scrollWidth<=r.clientWidth+1`),
+      `${w}: no activity on the second release`);
+    check(await A.ev(`return /automatische downloads, zonder te bewaren wie/.test(document.getElementById('relNumsWhy').textContent)&&!/Xander|beluisterd/.test(document.getElementById('uitgaven').textContent)`), `${w}: automatic downloads explained, nobody named`);
+  }
   await A.size(1280, 900);
 
   // ----- an invaller and the aanhang: no numbers -----

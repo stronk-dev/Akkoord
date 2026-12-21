@@ -120,7 +120,7 @@ export function yearTile(y: BandOverzicht['year']): Tile {
   };
 }
 
-/** *Uitgaven* (lid): what the band released and, when played this week, how often (never who). */
+/** *Uitgaven* (lid): what the band released and whether there was activity this week. */
 export function releasesTile(x: NonNullable<BandOverzicht['releases']>): Tile {
   return {
     id: 'bRelTile', title: 'Uitgaven', href: '/band/bandpagina#uitgaven',
@@ -184,7 +184,7 @@ export function gearSum(items: { retired: boolean; loans: { state: string }[] | 
 /** Bandpagina: what others see, from the releases the lid's Overzicht counts. */
 export function paginaSum(r: BandOverzicht['releases'] | undefined): string {
   if (!r?.live) return 'Wat anderen van de band zien';
-  // The Uitgaven tile steps aside on a phone, so this line carries its week's plays (U29).
+  // The Uitgaven tile steps aside on a phone, so this line carries the activity indicator (U29).
   return [`${plural(r.live, 'uitgave', 'uitgaven')}`, r.public ? `${r.public} openbaar` : 'niets openbaar', weekTileLine(r.week_plays)].filter(Boolean).join(' · ');
 }
 
