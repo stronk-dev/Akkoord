@@ -14,6 +14,8 @@ Read with DESIGN §9 (recordings, ffmpeg, durable local jobs), TOPOLOGY §4.3,
 §4.4 and §11 (runners and scopes), TRACKS.md (song tracks, playing stems) and
 UX §4b (the Partijen mixer).
 
+To open a screen, append its path to your Akkoord server address. For example, `/beheer` opens the admin dashboard.
+
 ## 1. Decisions
 
 1. **Packaging: a linked machine that acts as a runner.** A machine
@@ -94,8 +96,7 @@ UX §4b (the Partijen mixer).
   duration up to ten minutes). The worker yields between segments, so it
   cannot preempt instantly. A yield keeps progress and does not consume a
   retry; a four-hour attempt limit also yields.
-- **Admin view.** Beheer → Server shows load, the learned profile, progress
-  and why the machine waits. Status carries no recording names or machine logs.
+- **Admin view.** Beheer → Machines (`/beheer?tab=machines`) shows machine status. Beheer → Bewaken → Taken (`/beheer?tab=bewaken&view=taken`) lists progress and waiting jobs. Status carries no recording names or machine logs.
 
 ## 4. Data model and eligibility
 
@@ -112,8 +113,7 @@ UX §4b (the Partijen mixer).
 - **Placement** follows the recording storage rules (local, S3 or the
   machine holding recordings; DESIGN §9, TOPOLOGY §11).
 - **Policy** (migration 0067): a server default and per-band overrides,
-  `all` or `takes`, revision-checked (Beheer → Mededeling en server →
-  Partijen maken). With `takes`, only published takes with their own audio,
+  `all` or `takes`, revision-checked (Beheer → Inrichten → Partijen (`/beheer?tab=inrichten&view=partijen`)). With `takes`, only published takes with their own audio,
   home recordings and original song tracks are automatic. Other originals
   wait for an explicit request by the uploader or a helper
   (`POST /api/recordings/{id}/parts`), which covers that audio revision across
@@ -147,7 +147,7 @@ UX §4b (the Partijen mixer).
 
 - Flags: `-machines-listen` (see SELFHOST.md). Runtime:
   `make stems ACTION=install STEMS_DEVICES=cuda|cpu|0,2`, then
-  `make machine HOST=… ADOPT=stems`; status `make stems` and Beheer → Machines.
+  `make machine HOST=… ADOPT=stems`; status `make stems` and Beheer → Machines (`/beheer?tab=machines`).
 - Capacity per job: the source plus about 4.5 GB scratch per audio hour, plus
   about 460 MB per hour of finished parts in recording storage. At least
   8 GiB RAM for CPU inference. Benchmark the actual GPU before enabling

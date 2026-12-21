@@ -1,0 +1,51 @@
+# Workflow step, name and reach journey IDs. A journey may serve multiple steps.
+1.1	Kiezen	lid-propose lid-react-listen lid-vote lid-topic lid-songs-state drummer-status lid-loop-next new-loop
+1.2	Uitzoeken	lid-addsong lid-cover-zoeken lid-import-chordlist lid-editsong leider-gegevens lid-bewaard-zien leider-conflict lid-tab-new lid-part-lane lid-bas-onder-regel lid-tab-plakken lid-fret-op-telefoon lid-blazers-raster lid-podium-eigen-partij invaller-ziet-baslijn lid-zangregel-na-partij leider-tabs-opruimen lid-ongedaan-na-inklappen lid-chordsize lid-screenmargin lid-hidesolos lid-kant lid-section lid-section-work lid-section-note lid-repeat-section lid-aanvullen lid-aanvullen-tool lid-uitlijnen lid-aanvullen-bron lid-aanvullen-tab lid-aanvullen-import lid-meetikken lid-sources lid-source-pick lid-history lid-transpose lid-versiering lid-pen-ink leider-fix-chord leider-fix-line lid-fix-akkoord-telefoon lid-voorbeeld-telefoon lid-brontekst-telefoon leider-song-part
+1.3	Oefenen	lid-practise lid-oefenmaten lid-playalong lid-vorige-keer lid-drill lid-grip lid-grip-section lid-chord-look lid-tuner lid-dialoog-sluiten lid-ready inv-learn inv-learn-push inv-learn-vandaag inv-learn-gigpack inv-drill inv-reference inv-tick inv-one-list inv-set-practise inv-take-flat lid-live-note lid-song-work inv-loop-next
+1.4	Klaar	lid-songstatus lid-songstatus-row lid-song-facts lid-song-rhythm lid-song-click
+1.5	Spelen	lid-agenda-next lid-agenda-date lid-agenda-rhythm leider-agenda-rest lid-agenda-last lid-chart lid-opmaak-letters lid-mijn-partij-tik lid-luister-youtube-telefoon lid-chart-search lid-tab-read lid-setlist lid-stage-mypart lid-stage-next lid-stage-letters lid-stage-donker lid-stage-slot lid-stage-key lid-stage-run lid-listen-run lid-toonmix lid-return-mix lid-setkey lid-setgigkey lid-tosetlist lid-song-setlist lid-stage lid-set-podium lid-screen-flow drummer-play lid-print leider-setbinder leider-set-flow leider-welke-set inv-chart leider-lesbrief laag-often les-songs les-chords les-when drummer-click drummer-stop lid-stage-turn lid-stage-sections leider-lead-section leider-point leider-chunk-turn lid-chunk-follow lid-chunk-take leider-who-sees leider-chunk-see lid-stage-alto
+1.6	Terugluisteren	lid-session lid-take lid-take-song lid-take-werklijst lid-new-take lid-wrapup lid-wrapup-check lid-werklijst-erna lid-carry lid-lately stil-past lid-evening-strip lid-take-october lid-take-beter lid-idea-to-song lid-fix-cut lid-open-night lid-processing lid-process-session lid-split-session lid-find-old-session lid-find-jam lid-studio-plan lid-studio-mixes lid-upload lid-recorder-marks lid-record lid-record-vandaag lid-band-videos
+2.1	Beginnen	nob-request vis-bandrequest anon-request
+2.2	Erbij halen	leider-invite leider-requests leider-links wacht-status wacht-remind leider-remind-waiting
+2.3	Wie speelt wat	leider-tier leider-band-lineup lid-members lid-roles leider-leerlijst inv-until leider-until
+2.4	Plannen	leider-rehearsal-repeat lid-weekly-answer lid-availability-range lid-next lid-answer lid-day-who lid-which inv-answer inv-which inv-begin-answer inv-plan inv-own-edit leider-who-open leider-complete lid-date-page leider-date-prep lid-wie-speelt leider-date-lineup leider-score leider-invite-date leider-remind leider-confirm leider-confirm-date lid-still-right lid-plan lid-gear lid-bring inv-room leider-room
+2.5	Optreden regelen	lid-gigpack inv-gig leider-ready-day leider-crew aan-crew lid-crewtasks leider-findsub engineer-inputs leider-plot-gig leider-podiumplan inv-podiumplan leider-podiumfill leider-ready geluid-first geluid-often inv-one-gig lid-gig-gear
+2.6	Geld	lid-pot lid-pot-glance leider-pot-behind lid-pot-owe inv-fee lid-wbw-add lid-gigkosten lid-pot-kosten-check lid-balance
+2.7	Terugkijken	lid-stats lid-kroniek
+2.8	Bijhouden	leider-name leider-plan leider-export
+2.9	Wisselen en stoppen	leider-remove lid-leave inv-leave leider-rest leider-handover leider-end leider-wake nabestaand-first
+3.1	Kletsen	lid-chat lid-chat-news aan-chat lid-channel-rename lid-announce
+3.2	Bespreken	lid-topic lid-change-deadline lid-wat-is-open lid-vote
+3.3	Bijblijven	lid-first lid-waits lid-missed lid-missed-topic lid-missed-take lid-gone lid-inbox lid-search lid-mute-channel lid-scene-open nob-voorjou inv-voorjou leider-voorjou nob-day1 lid-prikbord-replies
+3.4	Eén op één	lid-dm lid-ask-bandmate inv-dm-notice
+3.5	Tussen bands	lid-topic-read lid-topic-new lid-topic-reply lid-plein lid-cafe-read nob-cafe nob-plein-propose nob-firstpost lid-space buur-first buur-often leider-plein-promo leider-plein-openbaar
+3.6	Ingrijpen	mod-plein mod-topic mod-slow mod-rust lid-report-message
+4.1	Laten zien	leider-bandpage leider-bandphoto muzikant-waar-spelen vis-post vis-gig
+4.2	Uitbrengen	leider-audience leider-release leider-release-plan lid-premiere lid-premiere-video leider-geheime-link vis-geheime-link lid-tijdreactie leider-releases lid-cijfers lid-delen-insta leider-post
+4.3	Aanhang	aan-next aan-listen aan-luisteren-bus aan-onderweg aan-event-nonames aan-rsvp aan-unfollow vis-fan
+4.4	Volgen	lid-nu-live lid-luisteren lid-aanraden nieuw-ontdekken nob-demo vis-ics lid-follow oud-often leider-promo
+4.5	De scene	host-jam-night host-jam-repeat vis-uitagenda vis-share lid-scene lid-event-names lid-spelen-week lid-spelen-vanavond lid-vaste-avond doc-beginners host-person-jam band-support-reply inv-wilspelen lid-prikbord lid-prikbord-bord leider-support
+4.6	Melden	vis-report
+5.1	Erbij komen	nob-join nob-join-via-invite visitor-second-band lid-invite-musician
+5.2	Gevonden worden	nob-card nob-card-delete nob-prikbord nob-invallerlijst lid-musician lid-card-instrument
+5.3	Gevraagd worden	nob-contact nob-koffie nob-replies nob-asked leider-ask-card
+5.4	Eigen werk	nob-channel nob-own-recordings nob-live-uitgave lid-own-recording
+5.5	Meerdere bands	two-week two-clash two-answer two-switch two-roles two-busy-name lid-agenda lid-ics
+5.6	Na een band	nob-takeaway nob-farewell-recordings oud-first
+6.1	Aanvragen	org-request org-status org-next org-transfer org-delete
+6.2	Bemiddelen	med-queue med-request med-needs leider-bandprofiel leider-boekbaar leider-avond-verlopen leider-card-ownfee adm-mediator
+6.3	Afspreken	lid-mediated-gig leider-avond-confirm
+6.4	Een ruimte delen	ruimte-first ruimte-often
+6.5	De ruimte vragen	zaal-first
+7.1	Opzetten	adm-setup
+7.2	Toelaten	adm-admission adm-requests adm-request adm-recover adm-chain adm-plan adm-mediator adm-call-request nabestaand-often
+7.3	Bewaken	adm-attention adm-frameworks adm-spotify adm-no-band adm-health adm-backup adm-machines adm-machine-folders adm-video-placement adm-video-delivery adm-move-review adm-storage adm-failed-jobs lid-report adm-call-backup adm-call-disk adm-call-machine machine-first
+7.4	Modereren	adm-reports adm-plein adm-call-report minder-report
+7.5	Iedereen iets zeggen	adm-agenda adm-policy-hosts adm-broadcast
+7.6	Stoppen	adm-stop
+8.1	Eerste keer	new-first new-tour new-roles new-recovery new-next new-install new-start new-invite-landing new-invite-planner new-planner-first new-invite-learn new-invite-set laag-first taal-first
+8.2	Binnenkomen	vis-login vis-lost-phone kwijt-hoelang vis-getin lid-me lid-account-veilig lid-recovery lid-passkey lid-second-way new-had-account lid-link-accounts lid-otherdevice lid-approve-device
+8.3	Instellen	lid-instrument lid-bar-swap lid-photo lid-theme lid-pen lid-offline lid-video-zuinig lid-embed lid-spotify lid-spotify-whole lid-spotify-playlist taal-often
+8.4	Wat bereikt me	lid-weekly lid-notify lid-push lid-mail
+8.5	Mijn gegevens	lid-export lid-delete
+8.6	Hulp	lid-news lid-report
