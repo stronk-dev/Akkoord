@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	fw "github.com/stronk-dev/akkoord/internal/frameworks"
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -268,4 +269,44 @@ func TestArchiveRollbackAndWorkerDeadline(t *testing.T) {
 	if _, err = os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("left staging files")
 	}
+}
+
+func TestArchiveAutomatic(t *testing.T) {
+	mp, probe := FindFFmpeg("", "")
+	if mp == "" || probe == "" {
+		t.Skip("requires ffmpeg and ffprobe")
+	}
+	f := broadcastSetup(t, WithRecordings(t.TempDir(), 1<<28), WithMedia(t.TempDir(), 1<<28, 1<<29, ""), WithFFmpeg(mp, probe))
+	f.enable()
+	p := f.create(map[string]any{"event": f.event, "encoder": true, "record": true})
+	f.fake.Signal(true, 2)
+	f.poll(p.ID, "live")
+	want(t, f.host.do("POST", p.path()+"/stop", nil, nil), 200)
+	ready := func(clip bool) mediaView {
+		t.Helper()
+		var id int64
+		var state, phase, issue string
+		for until := time.Now().Add(25 * time.Second); time.Now().Before(until); {
+			err := f.st.DB.QueryRow(`SELECT id,state FROM media WHERE source_stream=? AND (source_moment IS NOT NULL)=?`, p.ID, clip).Scan(&id, &state)
+			if err == nil && state == "ready" {
+				var v mediaView
+				want(t, f.host.do("GET", "/api/media/"+itoa(id), nil, &v), 200)
+				return v
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		_ = f.st.DB.QueryRow("SELECT archive_state,archive_error FROM live_streams WHERE id=?", p.ID).Scan(&phase, &issue)
+		t.Fatalf("no automatic video (clip=%v), phase=%q issue=%q state=%q", clip, phase, issue, state)
+		return mediaView{}
+	}
+	whole := ready(false)
+	if whole.Shared || !whole.CanClip || whole.Src["s"] == "" || whole.Night.Event != f.event {
+		t.Fatalf("incomplete video: %+v", whole)
+	}
+	want(t, f.host.do("POST", "/api/media/"+itoa(whole.ID)+"/clips", map[string]any{"from": 1000, "to": 3000}, nil), 202)
+	clip := ready(true)
+	if clip.Shared || clip.CanClip || clip.Duration < 1.8 || clip.Duration > 2.4 || clip.Src["s"] == "" {
+		t.Fatalf("incomplete clip: %+v", clip)
+	}
+	want(t, f.member.do("GET", "/api/media/"+itoa(clip.ID), nil, nil), 404)
 }
