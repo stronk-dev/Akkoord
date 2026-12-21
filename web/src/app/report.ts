@@ -7,6 +7,7 @@
 // messages just before it to send along (the reporter picks; at most 10).
 // Beheer sees only that snapshot, and the other person never learns who
 // reported. A block is invisible to the blocked person.
+import { t as labelText } from './i18n.ts';
 import { formDialog, api, esc, toast, modal, uid, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -14,12 +15,12 @@ import { icon } from './icons.ts';
 export interface Earlier { id: number; who: string; text: string }
 export interface ReportOpts { label?: string; earlier?: Earlier[] }
 
-const CATS: [string, string, string][] = [
+const categories = (): [string, string, string][] => [
   ['spam', 'Spam of reclame', 'Steeds dezelfde reclame, volgers kopen, links overal.'],
   ['oplichting', 'Oplichting', 'Betalen om te mogen spelen, nep-managers of -labels, betaalverzoeken.'],
   ['intimidatie', 'Intimidatie', 'Lastigvallen, ongewenste toenadering, bedreigen.'],
   ['onwettig', 'Onwettig (DSA)', 'Iets wat in strijd is met de wet, zoals auteursrecht of haat.'],
-  ['jonger16', 'Jonger dan 16', 'Deze persoon is jonger dan 16 (zie Onze afspraken).'],
+  ['jonger16', 'Jonger dan 16', labelText('runband.age')],
   ['anders', 'Anders', 'Iets anders wat niet hoort.'],
 ];
 /** Only on a release (releases.ts): someone else's work. */
@@ -61,7 +62,7 @@ export function openReport(kind: string, id: number, o: ReportOpts = {}): Promis
     const earlier = (o.earlier ?? []).slice(-10);
     d.innerHTML = `<form method="dialog"><h2 id="${h}">${icon('flag')}<span>${o.label ? 'Melden: ' + esc(o.label) : 'Melden'}</span></h2>
       <p class="small">Je melding gaat naar de beheerders van deze server. Zij zien alleen wat je hier meestuurt, nooit de rest van het gesprek of je band. De ander krijgt nooit te horen wie er meldde.</p>
-      <fieldset class="rpcats"><legend>Wat is er aan de hand?</legend>${(kind === 'release' ? [COPYRIGHT, ...CATS] : CATS).map(([k, l, hint], i) => `<label class="rpcat"><input type="radio" name="cat" value="${k}"${i === 0 ? ' checked' : ''}> <span><b>${esc(l)}</b><br><span class="small">${esc(hint)}</span></span></label>`).join('')}</fieldset>
+      <fieldset class="rpcats"><legend>Wat is er aan de hand?</legend>${(kind === 'release' ? [COPYRIGHT, ...categories()] : categories()).map(([k, l, hint], i) => `<label class="rpcat"><input type="radio" name="cat" value="${k}"${i === 0 ? ' checked' : ''}> <span><b>${esc(l)}</b><br><span class="small">${esc(hint)}</span></span></label>`).join('')}</fieldset>
       ${earlier.length ? `<fieldset class="rpctx"><legend>Meesturen (eerdere berichten, niet verplicht)</legend>${earlier.map(x => `<label class="rpm"><input type="checkbox" name="ctx" value="${x.id}"> <span><b>${esc(x.who)}</b> ${esc(x.text.slice(0, 160))}</span></label>`).join('')}</fieldset>` : ''}
       <label class="dlgf"><span>Toelichting (niet verplicht)</span><textarea name="note" rows="3" maxlength="1000"></textarea></label>
       <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" value="ok" id="reportSend">Melden</button></div></form>`;

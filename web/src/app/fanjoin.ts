@@ -5,6 +5,7 @@
 // signed in, the band joins the account's bands, waiting. The form solves a
 // small proof of work (pow.ts) while the person types; a hidden field
 // catches bots (internal/server/fanrequests.go).
+import { t as labelText } from './i18n.ts';
 import { $, api, app, esc, mascot, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { solve } from './pow.ts';
@@ -62,7 +63,7 @@ export async function showFanJoin() {
     <form id="fjForm" autocomplete="on">
       <label for="fjName">Je naam</label><input id="fjName" name="name" maxlength="40" required autocomplete="name" value="${esc(form.name ?? '')}">
       <label for="fjNote">Hoe ken je de band? (niet verplicht)</label><textarea id="fjNote" name="note" maxlength="300" placeholder="Bijvoorbeeld: ik kom naar elk optreden, of ik ben de zus van de drummer."></textarea>
-      ${app.me ? '' : '<label class="check" id="fjAge"><input type="checkbox" id="fjAgeBox" name="age16" required> Ik ben 16 jaar of ouder <a href="/afspraken" target="_blank" rel="noopener">Onze afspraken</a></label>'}
+      ${app.me ? '' : `<label class="check" id="fjAge"><input type="checkbox" id="fjAgeBox" name="age16" required> ${labelText('invite.age16')} <a href="/afspraken" target="_blank" rel="noopener">${labelText('invite.age16Terms')}</a></label>`}
       <div class="hp" aria-hidden="true"><label for="fjSite">Website</label><input id="fjSite" name="website" tabindex="-1" autocomplete="off"></div>
       <ul class="fjlist small">
         <li>Een lid van de band keurt je verzoek goed. Tot dan zie je nog niets van de band.</li>

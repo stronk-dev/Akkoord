@@ -1,5 +1,6 @@
 // Performance ratings. The recording editor's edit history and timed
 // comments are independent. Never persist this projection on the device.
+import { t as labelText } from './i18n.ts';
 import { api, app, esc, full, on, owner, toast, may } from './core.ts';
 import { avatar, avatarStack } from './avatar.ts';
 import { icon } from './icons.ts';
@@ -252,8 +253,8 @@ export async function openJudge(night = '', single = '') {
     if (note()) note()!.value = base?.note ?? '';
     d.querySelector('footer')!.innerHTML = summary
       ? '<button data-jback>Terug</button><button class="pri" data-jclose>Sluiten</button>'
-      : night ? `<button data-jprev ${at() === 0 ? 'disabled' : ''}>${icon('left')} Vorige</button><button class="sm" data-jsummary>Overzicht</button><button class="pri" data-jnext>${at() === rows.length-1 ? 'Klaar' : 'Volgende'} ${icon('right')}</button>`
-      : '<button class="pri" data-jclose>Klaar</button>';
+      : night ? `<button data-jprev ${at() === 0 ? 'disabled' : ''}>${icon('left')} Vorige</button><button class="sm" data-jsummary>Overzicht</button><button class="pri" data-jnext>${at() === rows.length-1 ? labelText('runband.finish') : 'Volgende'} ${icon('right')}</button>`
+      : `<button class="pri" data-jclose>${labelText('runband.finish')}</button>`;
     syncPlay();
   }
   function refresh() {

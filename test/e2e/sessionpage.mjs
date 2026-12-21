@@ -65,7 +65,7 @@ try {
     await a.click(`#rnPlayed [data-practice="${song}"]`);
     check(await a.until(`return (await(await fetch('/api/practice')).json()).work.some(w=>w.song===${song}&&!w.done)`),'a played song can go straight onto my work list');
     await a.click('#rnCheck [data-reviewed]');
-    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&/Mijn werklijst bekeken/.test(c.textContent)&&/Zaal en kosten · open saldo/.test(c.textContent)&&/1 van 2 klaar/.test(c.textContent)`),
+    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&/Mijn werklijst bekeken/.test(c.textContent)&&/Zaal en kosten · open saldo/.test(c.textContent)&&/1 van 2 afgevinkt/.test(c.textContent)`),
       'the checklist follows: work list reviewed, costs still open, at '+width, await a.ev(`return document.getElementById('rnCheck')?.textContent`));
     await shot(a, width, 'checklist', `${AF} #rnCheck`);
     await a.go('/ik/wiebetaaldwat');
@@ -75,14 +75,14 @@ try {
     check(await a.until(`return location.pathname.endsWith('/afspraak/${id}')&&!!document.querySelector('${AF} .wbwx')`),'expense reopens its evening, on Afronden');
   }
 
-  // On a phone the one Afronden stays open on Erna; everything done reads Alles klaar.
+  // On a phone the one Afronden stays open on Erna; everything done reads Alles afgevinkt.
   {
     const day = past(3);
     const {id} = await api(a, '/api/planner/events', {day, part:'avond', kind:'repetitie', state:'bevestigd', start:'19:30', place:'De Loods'});
     const AF = '#vAfspraak [data-b=afronden]';
     await a.size(390, 844);
     await a.go(`/afspraak/${id}?fase=erna`);
-    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/1 van 2 klaar/.test(c.textContent)`), 'phone: Afronden is open on Erna with its actions');
+    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/1 van 2 afgevinkt/.test(c.textContent)`), 'phone: Afronden is open on Erna with its actions');
     await a.click('#rnCheck [data-reviewed]');
     check(await a.until(`return (await(await fetch('/api/me/settings')).json()).settings.reviewedRehearsals?.includes(${id})`),'personal review is saved');
     await a.go('/opnames/sessie/n'+day+'_avond_'+id+'?deel=opnames');
@@ -92,20 +92,20 @@ try {
       SELECT workspace_id,'${day}','avond',${id},id,'photo','ready',1,'zaal.jpg',64,1,1 FROM members WHERE id=${me.id}`]);
     await api(a, '/api/played', {day, kind:'repetitie', place:'De Loods', note:'', event:id, reviewed_performance:true, items:[{title:'Inspeelnummer'}]});
     await a.go(`/afspraak/${id}?fase=erna`);
-    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&/Alles klaar/.test(c.textContent)`), 'phone: everything done reads Alles klaar',
+    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&/Alles afgevinkt/.test(c.textContent)`), 'phone: everything done reads Alles afgevinkt',
       await a.ev(`return document.getElementById('rnCheck')?.textContent`));
     await shot(a, 390, 'afronden-done', `${AF} #rnCheck`);
     await a.size(1440, 900);
   }
 
   // K24: a gig invites photos, but they never keep it open. Played logged:
-  // Alles klaar, with the photo line as an optional extra.
+  // Alles afgevinkt, with the photo line as an optional extra.
   {
     const day = past(5);
     const {id} = await api(a, '/api/planner/events', {day, part:'avond', kind:'optreden', state:'bevestigd', start:'21:00', place:'Café De Hoek'});
     await api(a, '/api/played', {day, kind:'optreden', place:'Café De Hoek', note:'', event:id, reviewed_performance:true, items:[{title:'Opener'}]});
-    await a.go('/opnames/sessie/n'+day+'_avond_'+id+'?deel=gespeeld');
-    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&/Alles klaar/.test(c.textContent)&&/hoeft niet/.test(c.querySelector('li[data-wrap=media]')?.textContent??'')&&!!c.querySelector('li.opt [data-check-media]')`),
+    await a.go('/opnames/sessie/n'+day+'_avond_'+id+'?deel=afronden');
+    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&/Alles afgevinkt/.test(c.textContent)&&/hoeft niet/.test(c.querySelector('li[data-wrap=media]')?.textContent??'')&&!!c.querySelector('li.opt [data-check-media]')`),
       'a gig without photos is wrapped up; adding them is offered, not required', await a.ev(`return document.getElementById('rnCheck')?.textContent`));
     for (const [w,h] of [[1440,900],[390,844]]) {
       await a.size(w,h);

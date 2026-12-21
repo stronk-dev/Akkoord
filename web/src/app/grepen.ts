@@ -2,6 +2,7 @@
 // Collecties keep the original app's storage key and sync protocol, so existing
 // sets on a device and on the server carry over unchanged.
 
+import { t as labelText } from './i18n.ts';
 import { NOTES, QUAL } from '../music/theory.ts';
 import { voicing, VO } from '../music/grips.ts';
 import { dia } from '../music/diagram.ts';
@@ -100,7 +101,7 @@ async function gripPanel(g: Grip, from: { lib?: number; coll?: number }) {
   const draw = () => {
     const where = from.coll !== undefined ? `<p class="small">Akkoord ${from.coll + 1} uit “${esc(cur().name || 'Naamloos')}”.</p>` : from.lib !== undefined ? `<p class="small">${esc(items[from.lib].grp)} · ${esc(items[from.lib].cap)}</p>` : '<p class="small">Eigen greep.</p>';
     b.innerHTML = where + `<div class="detail"></div>` +
-      (editing ? `<div class="row acts">${from.coll !== undefined ? '<button class="pri" data-a="savecoll">Opslaan in collectie</button>' : ''}<button data-a="done">Klaar</button></div>`
+      (editing ? `<div class="row acts">${from.coll !== undefined ? '<button class="pri" data-a="savecoll">Opslaan in collectie</button>' : ''}<button data-a="done">${labelText('runband.finish')}</button></div>`
         : `<div class="row acts"><button data-a="edit">Bewerken</button>${from.coll !== undefined ? '<button data-a="rm">Uit collectie</button>' : ''}</div>`) +
       `<h3>Toevoegen aan</h3>
       <div class="row"><select data-to="coll" aria-label="Collectie">${st.sets.map(s => `<option value="${s.id}"${s.id === st.cur ? ' selected' : ''}>${esc(s.name || 'Naamloos')}</option>`).join('')}</select><button class="pri" data-a="addcoll">Aan collectie</button></div>` +

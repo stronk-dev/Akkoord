@@ -500,7 +500,7 @@ function openLog(day: string) {
   const items = [...log.querySelectorAll<HTMLElement>('.prlog li')];
   for (const item of items) item.hidden = !!day && item.dataset.day !== day;
   const count = items.filter(item => !item.hidden).length;
-  heading.textContent = `${msg('setlist.done')} (${count})${day ? ' · ' + gigDay(day) : ''}`;
+  heading.textContent = `${msg('learn.marked')} (${count})${day ? ' · ' + gigDay(day) : ''}`;
   log.querySelector<HTMLElement>('[data-om-log]')!.hidden = !day;
   log.open = true;
   heading.focus({preventScroll:true});
@@ -533,7 +533,7 @@ function drawList() {
     ${options||spot?`<div class="jhead"><span class="small">${msg('learn.left',{count:own.length})}</span>${options}${spot}</div>`:''}
     ${own.length ? `<ol class="prq" id="prWork">${own.map((w, i) => itemHtml(w, i, own.length)).join('')}</ol>`
     : filter?`<p class="small">${msg('learn.noWorkPart')}</p>`: group ? `<p class="small">${msg('learn.noPersonal')}</p>` : `<div class="empty"><akkoord-mascot></akkoord-mascot><p>${msg('learn.empty')}</p><p class="small">${msg('learn.emptyHint',{icon:icon('list'),action:byPointer(msg('learn.click'),msg('learn.tap'))})}</p></div>`}
-    ${done.length ? `<details id="prDone"><summary>${msg('setlist.done')} (${done.length})</summary><button class="sm" data-om-log="" hidden>${msg('learn.allDays')}</button><ul class="prlog">${done.map(w => `<li data-id="${w.id}" data-day="${dayKey(w.done!)}"><span class="small">${esc(day(w.done!))}</span>
+    ${done.length ? `<details id="prDone"><summary>${msg('learn.marked')} (${done.length})</summary><button class="sm" data-om-log="" hidden>${msg('learn.allDays')}</button><ul class="prlog">${done.map(w => `<li data-id="${w.id}" data-day="${dayKey(w.done!)}"><span class="small">${esc(day(w.done!))}</span>
       <a ${linked(w)?`href="${esc(workHref(w))}"`:""}>${esc(workTitle(w))}</a>${targetText(w)?` <span class="prsec">${esc(targetText(w))}</span>`:""}${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${w.note ? ` <span class="small">${esc(w.note)}</span>` : ''}
       ${w.learn ? ` <span class="small">${msg('learn.band').toLocaleLowerCase(locale())}</span>` : ''}<span class="sp"></span><button class="sm" data-reopen="${w.id}">${icon('undo')} ${msg('learn.reopen')}</button>${w.learn ? '' : `<button class="sm" data-del="${w.id}" aria-label="${esc(msg('setlist.delete'))}">${icon('x')}</button>`}</li>`).join('')}</ul></details>` : ''}
     <p class="small">${group ? msg('learn.private') : msg('learn.privateOwn')}</p>`;
@@ -1167,7 +1167,7 @@ function barState(soft = false) {
   const it = openItem(barSong, $<HTMLSelectElement>('prBarSec').value), note = $<HTMLInputElement>('prBarNote');
   if (!soft || !note.value) note.value = it?.note ?? '';
   $('prBarAdd').textContent = it ? msg('learn.saveNote') : msg('learn.add');
-  $('prBarMsg').innerHTML = it ? `${msg('learn.inList')} <button type="button" class="sm" data-bdone>${icon('check')} ${msg('setlist.done')}</button>` : '';
+  $('prBarMsg').innerHTML = it ? `${msg('learn.inList')} <button type="button" class="sm" data-bdone>${icon('check')} ${msg('context.done')}</button>` : '';
 }
 async function saveBar(done: boolean) {
   const add = $<HTMLButtonElement>('prBarAdd');

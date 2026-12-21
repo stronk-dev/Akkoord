@@ -34,7 +34,7 @@ import { bandSongs } from './played.ts';
 import { isoLocal } from './quorum.ts';
 import { dayLines } from './settimes.ts';
 import { head as note, stem, finalBar, lines, multiRest, playhead, rehearsalMark, caesura, staffSvg, statusColour, installStaffCss, INK, MUT } from './staff.ts';
-import { cueLayout, PHASES, phaseOf, blocksFor, type Phase, type Block } from './afspraakpure.ts';
+import { agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, type Phase, type Block } from './afspraakpure.ts';
 
 type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string };
 const today = () => isoLocal(new Date());
@@ -202,7 +202,7 @@ function draw() {
     if (b === 'draaiboek') sheet = mountDraaiboek(el, { ...e, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '' });
     if (b === 'set') void drawSet(el, e);
     if (b === 'agenda') {
-      el.innerHTML = `<h3>${icon('list')} ${tr(phase === 'voor' ? 'firstday.programme' : phase === 'dag' ? 'firstday.inProgress' : 'firstday.review')}</h3>`;
+      el.innerHTML = `<h3>${icon('list')} ${agendaTitle(phase)}</h3>`;
       const panel = rehearsalPanel();
       el.append(panel); panel.classList.add('active');
       beforeNeeds.push(showRehearsal(e.id).then(() => {

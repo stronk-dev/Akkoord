@@ -115,7 +115,7 @@ export function openTabEditor(o: TabEditOpen) {
   const fresh = !o.lines.length, fix = o.fret;
   const d = document.createElement('dialog');
   d.className = 'dlg tg' + (fix ? ' tgfix' : ''); d.id = 'tabEdit';
-  d.innerHTML = `<header><h2>${fix ? 'Noot aanpassen' : fresh ? 'Tab invoegen' : 'Tab bewerken'}</h2><button class="pri" data-a="ok">${fix ? 'Bewaar' : 'Klaar'}</button><button data-a="cancel" aria-label="Sluiten">${icon('x')}</button></header>
+  d.innerHTML = `<header><h2>${fix ? 'Noot aanpassen' : fresh ? 'Tab invoegen' : 'Tab bewerken'}</h2><button class="pri" data-a="ok">${fix ? 'Bewaar' : tr('runband.finish')}</button><button data-a="cancel" aria-label="Sluiten">${icon('x')}</button></header>
     <div class="ovBody tgw"></div><div class="tgpad" role="group" aria-label="Noten invoeren"></div>`;
   const body = d.querySelector<HTMLElement>('.tgw')!, pad = d.querySelector<HTMLElement>('.tgpad')!;
   const ok = d.querySelector<HTMLButtonElement>('[data-a=ok]')!;
@@ -211,7 +211,7 @@ export function openTabEditor(o: TabEditOpen) {
     p.innerHTML = `<b>Zo ziet ${esc(app.me?.name || 'de band')} het</b>${picture}`;
     const raster = body.querySelector<HTMLButtonElement>('[data-a=raster]')!;
     raster.disabled = textMode && !grid;
-    if (textMode && !grid && !invalid) error.textContent = 'Meerdere systemen of tekst ertussen. Klaar neemt alles op de getoonde plek over.';
+    if (textMode && !grid && !invalid) error.textContent = tr('runband.finishTab');
   }
   function draw(focus = true) {
     if (fix) {

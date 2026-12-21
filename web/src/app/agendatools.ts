@@ -1,5 +1,6 @@
 // The agenda has one writer (repetitie.ts). These two compact views only
 // prepare operations for it. No private worklist data is posted or cached here.
+import { t as labelText } from './i18n.ts';
 import { api, esc, owner, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { isoLocal } from './quorum.ts';
@@ -44,7 +45,7 @@ function open(title:string, trigger:string) {
 
 export async function suggestAgenda(view:View) {
   const who=owner();
-  const d=open('Voorstellen voor de agenda','suggest');
+  const d=open(labelText('runband.suggest'),'suggest');
   const body=d.querySelector<HTMLElement>('.rtBody')!;
   const r=await api<{gig?:PGig;work:WorkItem[]}>('GET','/api/practice?today='+isoLocal(new Date()),undefined,true);
   if(!d.open||who!==owner())return;
@@ -54,12 +55,12 @@ export async function suggestAgenda(view:View) {
   const rows=suggestions(before,gig?.songs??[],splitWork(overlay(r.j.work??[])).open).filter(s=>view.hasSong(s.song));
   const gigCount=rows.filter(s=>s.gig).length;
   const choices=(from:number,to:number)=>rows.slice(from,to).map((s,i)=>{
-    const info=[s.gig?'Nr. '+s.gig:'',s.section,s.practice&&s.gig?'ook op mijn werklijst':'',s.present?'op agenda':''].filter(Boolean).join(' · ');
+    const info=[s.gig?'Nr. '+s.gig:'',s.section,s.practice&&s.gig?'ook op mijn werklijst':'',s.present?labelText('runband.inPlan'):''].filter(Boolean).join(' · ');
     return `<label class="rtChoice"><input type="checkbox" value="${from+i}" ${s.present?'disabled':''}>
       <span><b>${esc(view.title({id:'',song:s.song}))}</b>${info?`<small>${esc(info)}</small>`:''}</span></label>`;
   }).join('');
   const date=gig?new Date(gig.day+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short'}):'';
-  body.innerHTML=`<p class="small">Kies wat je samen wilt oefenen. Alleen het liedje en eventueel de sectie komen op de agenda.</p>
+  body.innerHTML=`<p class="small">${labelText('runband.suggestHint')}</p>
     <section><h3>Volgende optreden${gig?' · '+esc(date):''}</h3>
       ${gigCount?`<p class="small">${esc(gig?.setlist_name||'Setlijst')}</p>${choices(0,gigCount)}`:'<p class="small">Geen komend optreden met liedjes op de setlijst.</p>'}
     </section>
@@ -81,7 +82,7 @@ export async function suggestAgenda(view:View) {
     const op=insertSuggestions(before,chosen);
     d.close();
     if(!op({rev:0,current:'',started:0,items:view.items()})){
-      toast('Deze keuze staat al op de agenda of is niet meer beschikbaar.');
+      toast(labelText('runband.already'));
       return;
     }
     view.apply(op);
@@ -108,7 +109,7 @@ export function orderAgenda(view:View) {
     const items=view.items();
     list.innerHTML=items.map((it,i)=>{
       const label=esc([view.title(it),it.section].filter(Boolean).join(' · '));
-      const info=[it.id===view.current()?'Nu bezig':'',it.minutes?it.minutes+' min':'',it.moved?'doorgeschoven':it.done?'klaar':''].filter(Boolean).join(' · ');
+      const info=[it.id===view.current()?'Nu bezig':'',it.minutes?it.minutes+' min':'',it.moved?'doorgeschoven':it.done?labelText('learn.ready'):''].filter(Boolean).join(' · ');
       return `<li data-id="${esc(it.id)}">
         <button class="rtGrab" aria-describedby="rtHelp" aria-label="Verplaats ${label}, plek ${i+1} van ${items.length}" aria-keyshortcuts="ArrowUp ArrowDown Home End">
           <span aria-hidden="true">${i+1}</span><i aria-hidden="true"></i></button>
@@ -132,7 +133,7 @@ export function orderAgenda(view:View) {
     const id=row.dataset.id!,other=anchor.dataset.id!;
     if(![id,other].every(k=>view.items().some(x=>x.id===k))){
       render();
-      status.textContent='De agenda is gewijzigd. Kies een nieuwe plek.';
+      status.textContent=labelText('runband.choose');
       return;
     }
     view.apply(moveBeside(id,other,to>from));

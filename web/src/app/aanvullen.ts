@@ -21,6 +21,7 @@
 // marker), or open this review on their own: then the Proberen bar's
 // Overnemen saves them at once as a revision with undo.
 
+import { t as labelText } from './i18n.ts';
 import { esc } from './core.ts';
 import { icon } from './icons.ts';
 import {
@@ -426,7 +427,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const what = WHAT[c.kind] + (c.section < 0 && c.kind === 'lyrics' ? ' · nieuw' : '');
     const from = c.source ? ` · uit ${esc(c.source)}` : '';
     const edit = editing === c.id
-      ? `<textarea class="fedit" rows="${Math.min(12, lines.length + 1)}" aria-label="${esc(what)} aanpassen" spellcheck="false">${esc(lines.map(l => l.replace(/\r$/, '')).join('\n'))}</textarea><div class="fopt"><button type="button" class="sm pri" data-edit-done>Klaar</button><button type="button" class="sm" data-edit-cancel>Annuleren</button>${own ? '<button type="button" class="sm" data-edit-reset>Voorstel terug</button>' : ''}</div>`
+      ? `<textarea class="fedit" rows="${Math.min(12, lines.length + 1)}" aria-label="${esc(what)} aanpassen" spellcheck="false">${esc(lines.map(l => l.replace(/\r$/, '')).join('\n'))}</textarea><div class="fopt"><button type="button" class="sm pri" data-edit-done>${labelText('runband.finish')}</button><button type="button" class="sm" data-edit-cancel>Annuleren</button>${own ? '<button type="button" class="sm" data-edit-reset>Voorstel terug</button>' : ''}</div>`
       : gone ? `<p class="small fgone">${icon('eraser')} De regel gaat weg.</p>` : `<pre class="fnew" aria-label="Wordt">${neu}</pre>`;
     const drop = c.dropsBars ? `<p class="small fdrop">${dropping(c, chosen) ? 'De maatstrepen boven deze zang gaan weg.' : 'De maatstrepen blijven staan.'} <button type="button" class="sm" data-keepbars aria-pressed="${!dropping(c, chosen)}">Maatstrepen houden</button></p>` : '';
     return `<div class="fch ${on ? 'on' : 'off'}${decided ? ' decided' : ''}${matches(c) ? '' : ' dim'}${c.tool ? ' ftool' : ''} lv-${c.level} k-${c.kind}" id="fc-${esc(c.id.replace(/[:+]/g, '-'))}" data-id="${esc(c.id)}" data-row="${c.from}" tabindex="-1">` +

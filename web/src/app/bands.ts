@@ -221,7 +221,7 @@ export async function showAgenda(root: HTMLElement) {
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   root.innerHTML = `<h2>${t('agenda.mine')}</h2><div id="agOpen"></div><p class="small">${t('agenda.mineIntro')}</p>
     <p class="small agHow">${icon('auto')} ${t('agenda.mineHow')}</p>
-    <details id="agFeed" class="agFeed"><summary>${icon('calendar')} Abonneren in je agenda-app</summary><div id="agFeedB" class="small">${t('common.loading')}</div></details><div id="agBody" class="small">${t('common.loading')}</div>`;
+    <details id="agFeed" class="agFeed"><summary>${icon('calendar')} ${t('firstday.subscribe')}</summary><div id="agFeedB" class="small">${t('common.loading')}</div></details><div id="agBody" class="small">${t('common.loading')}</div>`;
   void agendaQuestions(root.querySelector<HTMLElement>('#agOpen')!, iso(from));
   feedPanel(root.querySelector<HTMLDetailsElement>('#agFeed')!);
   const r = await api<MyEvent[]>('GET', `/api/me/agenda?from=${iso(from)}&to=${iso(to)}`);

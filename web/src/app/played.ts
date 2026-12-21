@@ -3,6 +3,7 @@
 // suggestions. The log itself is a list of frozen snapshots (server side);
 // the pure logic lives in playlog.ts and sethints.ts.
 
+import { t as labelText } from './i18n.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { fmtSteps } from '../song/chord.ts';
 import { formDialog, $, esc, api, app, toast, arm, modal, on, inspector, closeInspector, full } from './core.ts';
@@ -159,7 +160,7 @@ function drawForm() {
     <div class="pfadd"><input id="pfAdd" autocomplete="off" maxlength="120" placeholder="Liedje toevoegen: zoek of typ een titel" aria-label="Liedje toevoegen" aria-controls="pfSug" aria-autocomplete="list"><div id="pfSug" class="pfsug" role="listbox" hidden></div></div>
     <textarea name="note" maxlength="1000" rows="2" placeholder="Notitie, bv. geluid was matig" aria-label="Notitie">${esc(d.note)}</textarea>
     <div class="row">${live(d)
-      ? `<button type="button" class="pri" data-a="cancel">${icon('check')} Klaar</button>${d.id && d.rows.length ? '<span class="sp"></span><button type="button" data-a="del" data-tip="Deze avond niet in het logboek">Uit het logboek</button>' : ''}`
+      ? `<button type="button" class="pri" data-a="cancel">${icon('check')} ${labelText('runband.finish')}</button>${d.id && d.rows.length ? '<span class="sp"></span><button type="button" data-a="del" data-tip="Deze avond niet in het logboek">Uit het logboek</button>' : ''}`
       : `<button class="pri" type="submit">${icon('check')} Vastleggen</button><button type="button" data-a="cancel">Annuleren</button>`}</div>
   </form>`;
   if (keep !== null) { const i = $('pfAdd') as HTMLInputElement; i.value = keep; i.focus(); suggest() }

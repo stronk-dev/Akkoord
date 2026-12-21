@@ -231,7 +231,7 @@ export const JOURNEYS = c => {
       steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak .plkom .plkc',
       trigger: { kind: 'push', path: `/afspraak/${c.prop}` } }),
     // K47: preparing a rehearsal at the desk: its programme (until now under Opnames) on the same page.
-    J('leider-date-prep', 'leider', 'weekly', 'desk', 'Prepare the coming rehearsal: the programme and what we need (K47)', { home: 'the afspraak page → Vóór → Programma', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+    J('leider-date-prep', 'leider', 'weekly', 'desk', 'Prepare the coming rehearsal: the programme and what we need (K47)', { home: 'the afspraak page → Vóór → Repetitieplan', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak [data-b=agenda] #rAdd' }),
     // K47 step 2: one answer to "who plays?": every part of the date and who plays it, on the date's page.
     J('lid-wie-speelt', 'lid', 'weekly', 'phone', 'Who plays on the next date: every part and who plays it (K47)', { home: 'the afspraak page → Kom je? → the parts', moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3,
@@ -727,7 +727,7 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), ...addTab], goal: '#tabEdit #tgPart',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [editText(), ...addTab] } }),
     J('lid-bas-onder-regel','lid','rare','desk','Write a bass note under the second lyric and keep the following sung line',{
-      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Song → line menu → Tab hieronder → note → Klaar',prep:c.sheetShown,act:true,
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Song → line menu → Tab hieronder → note → Gereed',prep:c.sheetShown,act:true,
       steps:[...songs,T('Bastonen',{sel:'[data-k]'}),...bassLine],
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.bastonen}`,steps:bassLine},
       goal:'#tabEdit:has(#tgPart option[value="Bas"]:checked):has(.tgx.on span) [data-a=ok]:enabled'}),
@@ -742,7 +742,7 @@ export const JOURNEYS = c => {
       trigger:{kind:'the chart already open',path:`/liedjes/${c.ids.bastonen}`,steps:fixFret},
       goal:'#tabEdit.tgfix [data-a=ok]:enabled'}),
     J('lid-blazers-raster','lid','rare','desk','Write an alto sax note directly in the bar grid',{
-      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Song → line menu → Tab hieronder → note → Klaar',prep:c.sheetShown,act:true,
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Song → line menu → Tab hieronder → note → Gereed',prep:c.sheetShown,act:true,
       holdResponse:`/api/songroles/${c.ids.blazerstraat}`,
       steps:[...songs,T('Blazerstraat',{sel:'[data-k]'}),...horns],
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.blazerstraat}`,steps:horns},
@@ -1223,7 +1223,7 @@ export const JOURNEYS = c => {
       home:'Afspraak → Erna → Setlijst voor de organisator', start:`/afspraak/${c.demo.live}?fase=erna`,
       steps:[tap('#afOrganiserSet summary')], goal:'#afOrganiserSet [data-copy]' }),
     J('leider-plot-gig', 'leider', 'rare', 'phone', 'Open the plan for this gig from its day sheet', { moment:'one-hand', hands:'one', eyes:'screen', noise:'stage', momentBudget:2, home:'Afspraak → Draaiboek → Podiumplan',
-      start:`/afspraak/${c.announcedGig}`, steps:[tap('#vAfspraak a[href*="/band/podium?event="]')], goal:'#ppIn [data-f=mic][value="Beta 52"]' }),
+      start:`/afspraak/${c.announcedGig}`, steps:[tap('#vAfspraak a[href*="/band/podiumplan?event="]')], goal:'#ppIn [data-f=mic][value="Beta 52"]' }),
     J('engineer-inputs', 'bezoeker', 'rare', 'phone', 'Check the first channel on the gig briefing without signing in', { moment:'glance', hands:'one', eyes:'glance', noise:'stage', momentBudget:1, home:'Briefing → Inputlijst',
       start:c.engineerBrief, steps:[], goal:see('Beta 52',{sel:'.channels td'}) }),
     J('leider-podiumplan', 'leider', 'rare', 'desk', 'Send the stage plot to the sound engineer', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Podiumplan → link', act: true,
@@ -1306,11 +1306,11 @@ export const JOURNEYS = c => {
       steps:[tap('#afRooms [data-venue] summary')],goal:'#afRooms [data-v=call]'}),
     J('leider-room','leider','weekly','phone','Check a shared room slot from the rehearsal', {moment:'one-hand',hands:'one',eyes:'screen',noise:'ambient',momentBudget:2,home:'Afspraak → Oefenruimte',start:`/afspraak/${c.veraEv}`, steps:[],goal:'#afRooms .roomBook button'}),
     // The rehearsal is already known. Use its room list directly on desktop, or open the day actions first on a phone. Booking remains an explicit act.
-    J('inv-room', 'invaller', 'monthly', 'phone', 'Book the rehearsal room for Thursday night to practise before the gig (K17)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'the rehearsal (day sheet) → Oefenruimte boeken → Inplannen', act: true,
+    J('inv-room', 'invaller', 'monthly', 'phone', 'Book the rehearsal room for Thursday night to practise before the gig (K17)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'the rehearsal (day sheet) → Oefenruimterooster → Inplannen', act: true,
       alts: [[...upcoming, tap(`#agList [data-gig="${c.veraEv}"] .agwhen`)]],
-      steps: [...daySheet(c.veraDay, c.veraEv), tap(`.plev[data-ev="${c.veraEv}"] a.plroom`, { vp: 1440 }), manage, sheetItem('Oefenruimte boeken', { vp: 390 })],
+      steps: [...daySheet(c.veraDay, c.veraEv), tap(`.plev[data-ev="${c.veraEv}"] a.plroom`, { vp: 1440 }), manage, sheetItem('Oefenruimterooster', { vp: 390 })],
       goal: { t: 'Inplannen', in: '#afRooms', sel: 'button' },
-      trigger: { kind: 'the rehearsal (direct link)', path: `/planner/${c.veraDay.slice(0, 7)}?event=${c.veraEv}`, steps: [tap(`.plev[data-ev="${c.veraEv}"] a.plroom`, { vp: 1440 }), manage, sheetItem('Oefenruimte boeken', { vp: 390 })] } }),
+      trigger: { kind: 'the rehearsal (direct link)', path: `/planner/${c.veraDay.slice(0, 7)}?event=${c.veraEv}`, steps: [tap(`.plev[data-ev="${c.veraEv}"] a.plroom`, { vp: 1440 }), manage, sheetItem('Oefenruimterooster', { vp: 390 })] } }),
     J('lid-mediated-gig', 'lid', 'rare', 'phone', 'Check the agreed set and venue and confirm our own line on the gig', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'The gig → Afspraken van de avond → Mijn regel bevestigen',
       start: `/afspraak/${c.mediatedGig}`, steps: [tap('#afAgreement summary')], goal: '#afAgreement .afline.mine [data-confirm]' }),
     J('leider-card-ownfee', 'leider', 'rare', 'desk', 'Open the organiser\'s agreement card for Saturday: our fee and the times, not the other band\'s fee (K12)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'The gig → Afspraken van de avond → Jullie gage',

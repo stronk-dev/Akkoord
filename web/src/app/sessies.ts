@@ -5,6 +5,7 @@
 // without a recording; a recording without an appointment is a "Losse opname"
 // row with Afspraak van maken. A row opens the evening's page on Erna. Search
 // text stays in this member's tab, outside the route and shared navigation.
+import { t as labelText } from './i18n.ts';
 import { formDialog, $, api, app, esc, full, here, may, nav, on, owner, settings, setSetting, undoToast } from './core.ts';
 import { positionMaat } from './demaat.ts';
 import { icon } from './icons.ts';
@@ -281,7 +282,7 @@ export async function wrapUp(box:HTMLElement) {
   const dest=row.event ? afspraakPath(row.event,'erna')+'#afronden' : href(row);
   const target=(i:WrapItem)=>i.task==='takes'||i.task==='opnames' ? path(row.key,'opnames') : dest;
   box.dataset.key=row.key;
-  box.innerHTML=`<div class="jhead"><h3>Afronden</h3>
+  box.innerHTML=`<div class="jhead"><h3>${labelText('runband.wrap')}</h3>
       <button class="sm" data-dismiss title="Op al je apparaten verbergen">Verbergen</button></div>
     <a class="snLatest" href="${dest}">${esc(timing(row))} · ${esc(heading(row))}</a>
     <details${expanded?' open':''}><summary>${count} ${count===1?'punt':'punten'} open</summary>

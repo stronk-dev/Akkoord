@@ -4,6 +4,7 @@ import { t as musicText } from './i18n.ts';
 // strings of the song's tuning as targets, and a needle. A string chip plays
 // its note as a reference tone.
 
+import { t as labelText } from './i18n.ts';
 import { overlay, esc, load, store, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { detectPitch, noteOf, nearestString, noteName, hzOf } from '../music/pitch.ts';
@@ -37,7 +38,7 @@ export function openTuner(tuning = '', song = '') {
       <div class="small" id="tuHz" aria-live="polite">Speel een snaar…</div>
     </div>
     <div id="tuErr" role="alert" class="small"></div>
-    </div><div class="ovFoot row"><label class="small">Stemtoon A4 <input type="number" id="tuA4" min="415" max="466" step="1" value="${a4}" style="width:70px"> Hz</label><span class="sp"></span><button class="pri" data-t="x">Klaar</button></div>`;
+    </div><div class="ovFoot row"><label class="small">Stemtoon A4 <input type="number" id="tuA4" min="415" max="466" step="1" value="${a4}" style="width:70px"> Hz</label><span class="sp"></span><button class="pri" data-t="x">${labelText('runband.finish')}</button></div>`;
   document.body.append(d);
   const q = <T extends HTMLElement = HTMLElement>(s: string) => d.querySelector<T>(s)!;
   let ctx: AudioContext | null = null, stream: MediaStream | null = null, timer = 0, smooth = 0, heard = 0;

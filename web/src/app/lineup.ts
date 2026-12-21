@@ -8,9 +8,9 @@ import { previewHtml } from './preview.ts';
 //     with the predecessor's part, the reference take and the Reeks drill.
 //     The songs land as a group in the member's one list on Oefenen and are
 //     ticked off there (UX §4ap); here the member sees the count and a link.
-//     The band sees "klaar voor de gig: 9 van 14" only when shared. No scores
+//     The band sees "9 van 14 afgevinkt" only when shared. No scores
 //     (PRACTICE §8.4).
-//   - Bandafspraken (Band → Leden #afspraken): a versioned text the lids accept.
+//   - Bandregels (Band → Leden #afspraken): a versioned text the lids accept.
 //   - Bandkroniek (Band → Profiel #kroniek): a timeline of what exists.
 //   (The old URLs /band/leerlijst, /band/afspraken and /band/kroniek land there.)
 //   - Rusten and Wekken (Bandinstellingen), the band export (zip).
@@ -94,8 +94,8 @@ export async function openDeparture(id: number) {
       <p class="small">Je download bevat je inkt van de liedjes die je meeneemt en je werklijst, nooit de teksten van de band. Na je afscheid kun je hem nog downloaden.</p>` : ''}
     <p class="small" id="depOwn">${me ? `${esc(t('own.after'))} <a href="/ik/opnames">${esc(t('ov.own'))}</a>` : esc(t('own.member'))}</p>
     ${lid ? `<label class="chk"><input type="checkbox" id="depAfscheid"${d.afscheid ? ' checked' : ''}> Afscheidsmap openlaten <span class="small">${esc(d.name)} houdt toegang tot eigen opnames, foto’s en video’s die bij de band blijven</span></label>` : ''}
-    <details class="lnagree"${agreed ? ' open' : ''}><summary>Wat we afspraken</summary>${agreed ? `<pre class="lnbody">${esc(agreed.body)}</pre><p class="small">Versie ${agreed.version}, aangenomen ${msDay(agreed.accepted_at!)}.</p>`
-      : '<p class="small">De band heeft (nog) geen bandafspraken. <a href="/band/leden#afspraken">Bandafspraken</a></p>'}</details>
+    <details class="lnagree"${agreed ? ' open' : ''}><summary>${t('bandset.rules')}</summary>${agreed ? `<pre class="lnbody">${esc(agreed.body)}</pre><p class="small">Versie ${agreed.version}, aangenomen ${msDay(agreed.accepted_at!)}.</p>`
+      : `<p class="small">${t('runband.none')} <a href="/band/leden#afspraken">${t('bandset.rules')}</a></p>`}</details>
     <div class="row"><button class="pri" data-dep="finish">${me ? 'Afscheid nemen' : 'Vertrek voltooien'}</button><button data-dep="cancel">${me ? 'Toch niet' : 'Annuleren'}</button></div>
     <p class="small">Daarna is ${me ? 'je' : esc(d.name)} oud-lid: ${me ? 'je ziet' : 'ziet'} niets meer van de band, behalve een afscheidsmap als de band die openlaat. Wat ${me ? 'je' : 'hij of zij'} deed, blijft op naam staan.</p>
   </div>`;
@@ -221,7 +221,7 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
       <p id="learnCount"><b>${done} van ${mine.total} afgevinkt.</b> <span class="small">De liedjes staan bovenaan je werklijst; daar vink je ze af en kies je of de band het aantal ziet.</span></p>
       <div class="row"><a class="btn sm pri" href="/oefenen?lijst=1#prLearnG" id="learnGo">${icon('list')} Naar mijn werklijst</a></div>` : '')
     + `<h4>Leerlijsten in de band</h4>${lists.length ? `<ul class="lnlist" id="learnOverview">${lists.map(l => `<li><span><b>${esc(l.name)}</b>
-      <span class="small">${l.done !== undefined && (l.share || l.member === app.me?.id) ? `klaar voor de gig: ${l.done} van ${l.total}` : `${l.total} liedjes · deelt de voortgang niet`}</span></span>
+      <span class="small">${l.done !== undefined && (l.share || l.member === app.me?.id) ? t('firstday.done',{done:l.done,total:l.total}) : `${l.total} liedjes · deelt de voortgang niet`}</span></span>
       <button class="sm lidonly" data-learn-rm="${l.member}" aria-label="Leerlijst van ${esc(l.name)} weghalen">×</button></li>`).join('')}</ul>` : '<p class="small">Nog geen leerlijsten.</p>'}
     <form class="lidonly accountBox" id="learnMake"><b>Leerlijst maken</b>
       <p class="small">Voor een nieuw lid of een invaller: de liedjes van de setlijsten van de komende optredens, in volgorde van het eerstvolgende. Bij elk liedje de partij van de voorganger, de referentie-opname en de reeks van de grepen.</p>
@@ -242,11 +242,11 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
   };
 }
 
-// ---------- Bandafspraken ----------
+// ---------- Bandregels ----------
 
 export async function afsprakenPane(box: HTMLElement) {
   const r = await api<Agreements>('GET', '/api/afspraken');
-  if (!r.ok) { box.innerHTML = '<p class="small">De bandafspraken zijn nu niet te laden.</p>'; return }
+  if (!r.ok) { box.innerHTML = `<p class="small">${t('runband.unavailable')}</p>`; return }
   const a = r.j, lid = may('beheer');
   const votes = (x: Agreement) => x.votes.length ? x.votes.map(v => `${esc(v.name)}: ${v.choice}`).join(' · ') : 'nog niemand';
   const result = (x: Agreement) => x.result === 'aangenomen' ? 'aangenomen' : x.result === 'verworpen' ? 'verworpen' : 'stemmen loopt';
@@ -256,7 +256,7 @@ export async function afsprakenPane(box: HTMLElement) {
     ${a.draft ? `<section class="lnagree" id="agDraft"><h4>Versie ${a.draft.version}: ${result(a.draft)}</h4><pre class="lnbody">${esc(a.draft.body)}</pre>
       <p class="small">Voorgesteld door ${esc(a.draft.by)}. Stemmen: ${votes(a.draft)} (van ${a.lids} ${a.lids === 1 ? 'lid' : 'leden'}).</p>
       ${lid && a.draft.result === 'open' ? `<div class="row"><button data-agvote="ja" class="${a.draft.mine === 'ja' ? 'on' : ''}">${icon('check')} Ja</button><button data-agvote="nee" class="${a.draft.mine === 'nee' ? 'on' : ''}">${icon('x')} Nee</button></div>` : ''}</section>` : ''}
-    <form class="lidonly accountBox" id="agEdit"><b>${a.latest ? 'Nieuwe versie voorstellen' : 'Bandafspraken opstellen'}</b>
+    <form class="lidonly accountBox" id="agEdit"><b>${a.latest ? 'Nieuwe versie voorstellen' : t('runband.create')}</b>
       <textarea id="agBody" rows="14" maxlength="20000">${esc((a.draft ?? a.current)?.body ?? AGREEMENT_TEMPLATE)}</textarea>
       <div class="row"><button class="pri">Voorstellen</button></div></form>
     ${a.versions.length > 1 ? `<details><summary>Eerdere versies</summary><ul class="lnlist">${a.versions.map(v => `<li><span>Versie ${v.version} <span class="small">${esc(v.by)} · ${msDay(v.at)}${v.accepted_at ? ' · aangenomen' : ''}</span></span></li>`).join('')}</ul></details>` : ''}`;
@@ -418,7 +418,7 @@ export async function showAfscheid() {
         ${previewHtml(bp(`/api/recordings/${r.id}/audio`), r.name || 'Opname', 'Afscheidsmap', r.duration)}</li>`).join('')}</ul>` : '<p class="small">Geen eigen opnames.</p>'}
       ${f.media.length ? `<ul class="lnlist">${f.media.map(m => `<li><a href="${bp(`/api/media/${m.id}/file?v=o&dl=1`)}" download>${icon(m.kind === 'video' ? 'video' : 'image')} ${esc(m.name || 'Foto')}</a> <span class="small">${esc(longDay(m.day))}</span></li>`).join('')}</ul>` : ''}</section>`
       : '<p class="small">De band heeft geen afscheidsmap voor je opengelaten.</p>'}
-    ${agreed ? `<details class="lnagree"><summary>Bandafspraken (versie ${agreed.version})</summary><pre class="lnbody">${esc(agreed.body)}</pre></details>` : ''}
+    ${agreed ? `<details class="lnagree"><summary>${t('runband.version',{n:agreed.version})}</summary><pre class="lnbody">${esc(agreed.body)}</pre></details>` : ''}
     ${rest?.resting ? `<section class="lnbye" id="byeRest"><h3>De band rust</h3><p class="small">Wekken: ${rest.votes.length ? rest.votes.map(esc).join(', ') + ` (${rest.votes.length} van ${rest.need})` : `nog niemand (${rest.need} nodig)`}.</p>
       ${rest.can_vote ? `<div class="row"><button class="pri" id="byeWake"${rest.mine ? ' disabled' : ''}>${icon('play')} ${rest.mine ? 'Je wilt wekken' : 'Band wekken voor een reünie'}</button></div>` : ''}
       <div id="byeKroniek"></div></section>` : ''}

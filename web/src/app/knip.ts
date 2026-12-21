@@ -12,6 +12,7 @@
 // The source id never reaches anyone who may not see it: the server answers
 // 403 with the uploader's name, and the dialog offers to tell them.
 
+import { t as labelText } from './i18n.ts';
 import { formDialog, api, esc, toast, modal, bp } from './core.ts';
 import { icon } from './icons.ts';
 import { envelope } from './recpeaks.ts';
@@ -94,7 +95,7 @@ export async function openKnip(take: KnipTake, host: KnipHost) {
       <span class="g"><span class="small">Eind</span><button class="sm" data-k="e-">−1 s</button><button class="sm" data-k="e+">+1 s</button><button class="sm" data-k="pe" data-tip="Beluister de overgang na het eind">${icon('play')} Overgang</button></span>
     </div>
     <p class="small kn-prog" aria-live="polite" hidden></p>
-    <div class="kn-foot"><button class="pri" data-k="ok">${icon('check')} Klaar</button>
+    <div class="kn-foot"><button class="pri" data-k="ok">${icon('check')} ${labelText('runband.finish')}</button>
       <span class="small">Alleen deze take wordt opnieuw gemaakt. Reacties en beoordelingen blijven staan.</span>
       <a class="small" href="/opnames/${rc.source}/bewerken" data-k="full">Hele opname bewerken ›</a></div>`;
   document.body.append(d);

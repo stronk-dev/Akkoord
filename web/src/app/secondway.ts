@@ -14,6 +14,7 @@
 // password, e-mail link or 12 words, and this account folds into it (both
 // keep everything; the two seats in one band become one). An admin's return
 // code goes here too when signed in.
+import { t as labelText } from './i18n.ts';
 import { formDialog, $, api, app, esc, nav, toast, uid, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { makePasskey, serverPasskeys, when, type Acc, type Recovery } from './security.ts';
@@ -85,7 +86,7 @@ export async function openSecondWay(reason: 'join' | 'gig' | 'row' = 'row') {
       <span class="small">${a.recovery ? 'Je hebt er een. Bewaar hem op papier of in je wachtwoordmanager.' : 'Twaalf woorden die je opschrijft of bewaart. Werkt altijd, ook zonder e-mail of telefoon.'}</span>
       <div class="row"><button type="button" data-sw="phrase">${a.recovery ? 'Nieuwe herstelcode maken' : 'Herstelcode maken'}</button></div></div>
     <p class="small" role="status" data-sw="msg"></p>
-    <div class="swfoot"><button type="button" class="lnk" data-sw="return">Ik had al een account</button><button type="button" value="" data-sw="later">${a.second_way?.ok ? 'Klaar' : 'Later'}</button></div>`);
+    <div class="swfoot"><button type="button" class="lnk" data-sw="return">Ik had al een account</button><button type="button" value="" data-sw="later">${a.second_way?.ok ? labelText('runband.finish') : 'Later'}</button></div>`);
   const msg = (t: string) => { d.querySelector<HTMLElement>('[data-sw=msg]')!.textContent = t };
   d.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sw]');
@@ -103,7 +104,7 @@ export async function openSecondWay(reason: 'join' | 'gig' | 'row' = 'row') {
       const r = await api<Acc>('GET', '/api/account');
       if (r.ok) $('swState').innerHTML = wayLine(r.j);
       msg(synced ? 'Passkey gemaakt. Die gaat mee naar je nieuwe telefoon.' : 'Passkey gemaakt, maar die staat alleen op dit apparaat. Kies er ook een van hieronder.');
-      if (synced) d.querySelector('[data-sw=later]')!.textContent = 'Klaar';
+      if (synced) d.querySelector('[data-sw=later]')!.textContent = labelText('runband.finish');
       return;
     }
     if (what === 'mail') {

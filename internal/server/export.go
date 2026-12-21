@@ -318,7 +318,7 @@ verhuizen naar een andere server.
                        die de hele band hoort. Privé-opnames van leden zitten
                        er niet in: die kan elk lid zelf downloaden.
   fotos-en-videos/     de gedeelde foto's en video's, als origineel.
-  bandafspraken.txt    de afgesproken versie van de bandafspraken (als die er is).
+  bandafspraken.txt    de afgesproken versie van de bandregels (als die er is).
 
 Songteksten zijn alleen voor de band. Deel dit bestand niet openbaar.
 `

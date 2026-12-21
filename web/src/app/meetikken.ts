@@ -9,6 +9,7 @@
 // the clock. follow.ts opens it from Meespelen; Aanvullen (P38) can open it
 // through follow.ts meetikken().
 
+import { t as labelText } from './i18n.ts';
 import { esc } from './core.ts';
 import { icon } from './icons.ts';
 import { fmtClock } from '../song/parse.ts';
@@ -79,7 +80,7 @@ export function openMeetikken(c: TapClock): Promise<TapResult | null> {
       <p role="status" aria-live="polite"></p>
       <div class="mt-row"><button type="button" class="sm" data-mt="undo">${icon('undo')} Laatste tik weg</button><button type="button" class="sm" data-mt="clear">Opnieuw</button></div>
     </main>
-    <footer><button type="button" data-mt="cancel">Annuleren</button><button type="button" class="pri" data-mt="done">Klaar</button></footer>`;
+    <footer><button type="button" data-mt="cancel">Annuleren</button><button type="button" class="pri" data-mt="done">${labelText('runband.finish')}</button></footer>`;
   document.body.append(d);
   const q = <T extends HTMLElement = HTMLElement>(s: string) => d.querySelector<T>(s)!;
   const one = q<HTMLButtonElement>('[data-mt=tap]'), status = q('[role=status]'), done = q<HTMLButtonElement>('[data-mt=done]');

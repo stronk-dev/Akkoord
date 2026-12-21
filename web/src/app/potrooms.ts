@@ -27,7 +27,7 @@ export async function drawRooms(el: HTMLElement, onChange: () => void) {
     <p class="small">Huur en verdeling per band. Plan een tijd of bekijk wat er staat bij de <a href="/planner">repetitie in de agenda</a>.</p>
     ${rooms.length ? `<ul class="potrooms">${rooms.map(roomHtml).join('')}</ul>` : `<p class="small" id="potNoRoom">${may('beheer') ? '' : 'Jullie band deelt nog geen oefenruimte.'}</p>`}
     ${may('beheer') ? `<div class="row">
-      <details><summary>${icon('plus')} Ruimte toevoegen</summary><form id="roomNew" class="potgrid">
+      <details><summary>${icon('plus')} ${msg('runband.room')}</summary><form id="roomNew" class="potgrid">
         <label>Naam <input name="name" maxlength="60" placeholder="De Kelder" required></label>
         <label>Huur per maand <input name="rent" inputmode="decimal" placeholder="0,00"></label>
         <div class="row"><button class="pri">Toevoegen</button></div></form></details>
@@ -73,7 +73,7 @@ function bind(el: HTMLElement) {
     } else if (f.id === 'roomJoin') {
       r = await api('POST', '/api/rooms/join', { code: String(fd.get('code')) });
       if (r.status === 404) { toast('Die code kennen we niet, of hij is verlopen of al gebruikt.', 5000, 'shake'); return }
-      if (r.status === 409) { toast('Jullie delen deze ruimte al.', 4000); return }
+      if (r.status === 409) { toast(msg('runband.shared'), 4000); return }
     } else if (f.classList.contains('roomShares')) {
       const rent = String(fd.get('rent') ?? '').trim() ? parseEuro(String(fd.get('rent'))) : 0;
       if (rent === null) { toast('Die huur kan ik niet lezen.', 4000, 'shake'); return }

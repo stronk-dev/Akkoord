@@ -5,6 +5,7 @@
 // minutes) and prints. "Op het podium" plays the set with the set clock
 // anchored to the planned set start when the gig is today.
 
+import { t as labelText } from './i18n.ts';
 import { formDialog, esc, api, app, owner, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { batch } from './batch.ts';
@@ -98,7 +99,7 @@ async function sheetBody(ev: Ev) {
       ${d.contact || d.phone ? `<dt>Contact</dt><dd>${esc(d.contact ?? '')}${d.phone ? ` <a href="tel:${esc(d.phone.replace(/[^\d+]/g, ''))}">${esc(d.phone)}</a>` : ''}</dd>` : ''}
       ${d.notes ? `<dt>Notities</dt><dd>${esc(d.notes)}</dd>` : ''}</dl>
     ${songs ? `<h3>Set${start ? ` vanaf ${esc(start)}` : ''}</h3><ol class="gs-songs">${songs}</ol>` : ev.setlist ? '' : '<p class="small">Geen setlijst gekoppeld: dan rekent het draaiboek geen settijden uit.</p>'}
-    <p class="small">${icon('layout')} <a href="/band/podium?event=${ev.id}">Podiumplan en inputlijst</a> voor de techniek.</p>`;
+    <p class="small">${icon('layout')} <a href="/band/podiumplan?event=${ev.id}">${labelText('bandtab.stageHint')}</a>.</p>`;
   return { body, set, start, band, plan: p };
 }
 /** Print the sheet (the dialog's and the afspraak page's Afdrukken). */
@@ -142,7 +143,7 @@ export async function openDaySheet(ev: Ev) {
   dlg.innerHTML = `<div class="row"><h2 id="gsT">${icon('list')} Draaiboek · ${esc(ev.place || 'Optreden')}</h2><span class="sp"></span><button data-g="x" aria-label="Sluiten">${icon('x')}</button></div>
     <div id="gsBody">${body}</div>
     <section id="gsBrief" class="gsbrief"></section>
-    <div class="row"><button data-g="print">${icon('page')} Afdrukken</button>${set?.entries.length ? `<button data-g="stage">${icon('play')} Set op het podium</button>` : ''}<span class="sp"></span><button class="pri" data-g="x">Klaar</button></div>`;
+    <div class="row"><button data-g="print">${icon('page')} Afdrukken</button>${set?.entries.length ? `<button data-g="stage">${icon('play')} Set op het podium</button>` : ''}<span class="sp"></span><button class="pri" data-g="x">${labelText('runband.finish')}</button></div>`;
   document.body.append(dlg);
   dlg.addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g;

@@ -237,7 +237,7 @@ async function showBandAgenda(tick?: Set<string>) {
   box.innerHTML = `${agendaTabs('komend')}
     <h2 id="agTitle">${t('agenda.nextTitle')}</h2>
     ${deMaat(r.j, { today, past:false, me, canPlan:mayPlan(), asking, tick:changed })}
-    ${member && own.length ? `<p class="agstillall" id="agStill">${icon('check')} <span>${esc(oldN ? t('agenda.stillOld', { n: own.length, old: oldN }) : t('agenda.stillFresh', { when: since(Math.max(...conf.values())) }))}</span><button type="button" class="sm${oldN ? ' pri' : ''}" data-still-all>${icon('check')} ${esc(t('agenda.stillAll'))}</button></p>` : ''}
+    ${member && own.length ? `<p class="agstillall" id="agStill">${icon('check')} <span>${esc(oldN ? t('agenda.stillOld', { n: own.length, old: oldN }) : t('agenda.stillFresh', { when: since(Math.max(...conf.values())) }))}</span><button type="button" class="sm${oldN ? ' pri' : ''}" data-still-all data-tip="${esc(t('firstday.myAvail'))}">${icon('check')} ${esc(t('agenda.stillAll'))}</button></p>` : ''}
     ${line ? `<nav class="plask" id="agAsks" aria-label="${esc(t('agenda.asksLabel'))}">${icon('open')} ${line}</nav>` : ''}
     ${evs.length ? `<ul class="gigs" id="agList">${rows.join('')}</ul>` : `<p id="agNone">${t('agenda.nothing')} <a href="/planner">${t('agenda.planInMonth')}</a></p>`}`;
   positionMaat(box, offset);

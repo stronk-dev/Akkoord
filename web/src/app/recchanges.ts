@@ -1,5 +1,6 @@
 // The recording and the editor share one per-member review queue. Never
 // advance its cursor when merely mounting the badge or dismissing the dialog.
+import { t as labelText } from './i18n.ts';
 import { api, esc, full, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { ago } from './quorum.ts';
@@ -166,7 +167,7 @@ function openChanges(r:Rec,rev:number,host:Host,history:Snapshot[],items:Review[
       <h2>${title}</h2><div class="rc-diff"><span><small>Voor</small>${esc(fmt(c,c.from,host))}</span><span><small>Na</small>${esc(fmt(c,c.to,host))}</span></div>`;
     status.textContent=`${clockT(s.start)} – ${clockT(s.end)} · Boven oud · Onder nieuw`;
     $('prev').disabled=idx===0;
-    $('next').innerHTML=idx===items.length-1?'Klaar '+icon('check'):'Volgende '+icon('right');
+    $('next').innerHTML=idx===items.length-1?labelText('runband.finish')+' '+icon('check'):'Volgende '+icon('right');
     $('restore').hidden=!!r.read_only && c.kind!=='marks';
     paint();
   }

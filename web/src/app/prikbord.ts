@@ -336,7 +336,7 @@ async function showBoard(main: HTMLElement) {
   wrap.innerHTML = `<div class="pkintro">${area ? `<p class="small">${support ? 'Een voorprogramma of samen de avond delen? Reageer namens je band. Bij een match krijgen jullie een gedeelde ruimte.' : 'Vind iemand voor een jam of sessie. Wie zich beschikbaar stelt blijft anoniem tot er van beide kanten interesse is.'}</p>` : `${eveningLinks}<p class="small">Bands zoeken muzikanten, muzikanten zoeken een band. Een bericht staat ${b.days} dagen. Een band noemt zijn naam; wie zelf iets zoekt blijft naamloos tot jullie allebei interesse hebben. Geen likes, geen tellers, geen “bekeken door”.</p>`}
       <div class="row"><a class="btn sm" href="/scene/prikbord/mijn" id="pkMine">${icon('list')} Van mij</a><a class="btn sm" href="/scene/prikbord/zoekopdrachten" id="pkSearchesLink">${icon('bell')} Zoekopdrachten <span class="pkcount">${b.searches}/${b.searches_max}</span></a></div></div>
     ${blocked ? `<p class="pknote" id="pkWhy">${esc(blocked.message)}</p>` : ''}
-    <div class="pksum" id="pkSum"><button type="button" class="pksumchip" id="pkSumBtn" aria-expanded="${filtersOpen}" aria-controls="pkFilters">${icon('sliders')}<span>${esc(filterSummary() || 'Alle berichten')}</span><u>${filtersOpen ? 'Klaar' : 'Wijzigen'}</u></button>
+    <div class="pksum" id="pkSum"><button type="button" class="pksumchip" id="pkSumBtn" aria-expanded="${filtersOpen}" aria-controls="pkFilters">${icon('sliders')}<span>${esc(filterSummary() || 'Alle berichten')}</span><u>${filtersOpen ? tx('runband.finish') : 'Wijzigen'}</u></button>
       ${anyFilter ? `<button type="button" class="sm" id="pkClear">${icon('x')} Wissen</button>` : ''}<span class="sp"></span>
       <button type="button" id="pkSave" ${support || (area ? shortTerm(filter.commitment) : anyFilter) ? '' : 'disabled '}data-tip="${esc(b.can.search.ok ? 'Bewaar deze filters: je krijgt een melding als er een nieuw bericht bij komt dat erop past' : b.can.search.message ?? '')}">${icon('bell')} Laat me weten</button></div>
     <form class="pkfilters" id="pkFilters" aria-label="Filters" onsubmit="return false"${filtersOpen ? '' : ' hidden'}>
@@ -361,7 +361,7 @@ async function showBoard(main: HTMLElement) {
     form.hidden = !filtersOpen;
     const b = $('pkSumBtn');
     b.setAttribute('aria-expanded', String(filtersOpen));
-    b.querySelector('u')!.textContent = filtersOpen ? 'Klaar' : 'Wijzigen';
+    b.querySelector('u')!.textContent = filtersOpen ? tx('runband.finish') : 'Wijzigen';
   };
   const clear = document.getElementById('pkClear');
   if (clear) clear.onclick = () => { Object.assign(filter, BLANK); if (support) filter.kind = 'support'; keepFilter(); showBoard(main) };

@@ -3,13 +3,13 @@
 //                                         Uitgaven and Plan en opslag; then #kroniek: the band's timeline (lineup.ts)
 //   /band/leden              Leden        #wacht (departures, In memoriam, requests, approvals, reclaims),
 //                                         #ledenlijst, #uitnodigen (invite, active links, Iemand zoeken),
-//                                         #afspraken (Bandafspraken) and #leerlijst (lineup.ts)
+//                                         #afspraken (Bandregels) and #leerlijst (lineup.ts)
 //   /band/bandpagina         Bandpagina   everything others see: #kanaal (the way to the band's channel,
 //                                         kanaal.ts), #uitgaven (releases.ts), the band page edited in
 //                                         place (bandpage.ts; #overdeband is its hero: logo, photo, bio) and #gevonden (bandgids, repertoire overlap,
 //                                         Boekbaar); the monthly parts first
 //   /band/pot                Pot          the band's money as a ledger (pot.ts; lid and invaller)
-//   /band/podium             Podium       stage plot and input list (plot.ts; lid and invaller)
+//   /band/podiumplan         Podiumplan       stage plot and input list (plot.ts; lid and invaller)
 //   /band/spullen            Spullen      equipment and loans (gear.ts, lid only)
 //   /band/instellingen       Instellingen the row pattern of Ik (settingsui.ts) in five groups: Band,
 //                                         Toegang, Plan en gebruik, Je gegevens, Ingrijpend
@@ -18,7 +18,7 @@
 // the summaries in bandoverzicht.ts); a section opens with a back row to /band.
 // The old tabs and anchors keep working: /band/kroniek, /band/afspraken and
 // /band/leerlijst open their parent tab scrolled to the section,
-// /band/podiumplan is Podium, and an anchor whose section moved (#bPageBox,
+// /band/podium redirects to Podiumplan, and an anchor whose section moved (#bPageBox,
 // #uitgaven, #bandgids, #boekbaar) opens the tab it lives on now.
 // Everything personal (my profile, settings, account) lives under Ik (ik.ts).
 // Slots for the band directory (city, style, "vindbaar in de bandgids") are
@@ -80,8 +80,8 @@ const SECTION_TAB: Record<string, BandTab> = {
   kanaal: 'bandpagina', overdeband: 'bandpagina', bPageBox: 'bandpagina', uitgaven: 'bandpagina', gevonden: 'bandpagina', bGids: 'bandpagina', bandgids: 'bandpagina', boekbaar: 'bandpagina',
   ...Object.fromEntries(Object.keys(SET_AT).map(k => [k, 'instellingen' as BandTab])),
 };
-const OLD_ROUTE = /\/band\/(kroniek|afspraken|leerlijst|podiumplan)\/?$/;
-const tabPath = (t: BandTab) => t === 'overzicht' ? '/band' : '/band/' + t;
+const OLD_ROUTE = /\/band\/(kroniek|afspraken|leerlijst|podium)\/?$/;
+const tabPath = (t: BandTab) => t === 'overzicht' ? '/band' : t === 'podium' ? '/band/podiumplan' : '/band/' + t;
 /** The current URL with the Band tab swapped (keeps the /b/{slug} prefix). */
 const withTab = (t: BandTab) => location.pathname.replace(/\/band(\/[a-z]+)?\/?$/, tabPath(t));
 
@@ -103,8 +103,8 @@ export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumpl
   // The old tabs: the parent tab at its section, under the new URL.
   if (OLD_ROUTE.test(location.pathname)) {
     const old = OLD_ROUTE.exec(location.pathname)![1];
-    const to = old === 'podiumplan' ? '/band/podium' : tabPath(SECTION_TAB[old]);
-    history.replaceState(null, '', location.pathname.replace(OLD_ROUTE, to) + location.search + (old === 'podiumplan' ? '' : '#' + old));
+    const to = old === 'podium' ? tabPath('podium') : tabPath(SECTION_TAB[old]);
+    history.replaceState(null, '', location.pathname.replace(OLD_ROUTE, to) + location.search + (old === 'podium' ? location.hash : '#' + old));
   }
   let tt: BandTab = t === 'profiel' ? 'overzicht' : t === 'podiumplan' ? 'podium' : SECTION_TAB[t] ?? t as BandTab;
   const hash = location.hash.slice(1);
@@ -120,7 +120,7 @@ export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumpl
   if (tt === 'spullen' && document.getElementById('bGear')) { void showNeedsProfile($('bNeeds')); showGear($('bGear')) }
   if (tt !== 'podium' && pod) hidePlot(pod);
   if (tt === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
-  if (tt === 'podium' && podium()) { await showPlot(podium()!); document.title = 'Podiumplan · Akkoord' }
+  if (tt === 'podium' && podium()) { await showPlot(podium()!); document.title = tabTitle('podium') + ' · Akkoord' }
   await load();
   if (tt === 'bandpagina' && document.getElementById('bPageBox')) {
     showBandPage($('bPageBox'));
@@ -333,7 +333,7 @@ function bandRows(): SecRow[] {
   if (full()) rows.push({ tab: 'bandpagina', href: '/band/bandpagina', icon: 'globe', name: tabTitle('bandpagina'), sum: paginaSum(ov?.releases) },
     { tab: 'videos', href: '/band/videos', icon: 'video', name: tabTitle('videos'), sum: "Uitleg, covers en demo's" },
     { tab: 'pot', href: '/band/pot', icon: 'card', name: tabTitle('pot'), sum: sums.pot ?? 'Gages, kosten en wie wat krijgt' },
-    { tab: 'podium', href: '/band/podium', icon: 'layout', name: tabTitle('podium'), sum: sums.podium ?? 'Opstelling en inputlijst voor de techniek' });
+    { tab: 'podium', href: tabPath('podium'), icon: 'layout', name: tabTitle('podium'), sum: sums.podium ?? 'Opstelling en inputlijst voor de techniek' });
   if (may('beheer')) rows.push({ tab: 'spullen', href: '/band/spullen', icon: 'equipment', name: tabTitle('spullen'), sum: sums.spullen ?? 'Gear en wie wat leent' });
   rows.push({ tab: 'instellingen', href: '/band/instellingen', icon: 'sliders', name: tabTitle('instellingen'), sum: instSum(ov?.plan) });
   return rows;
@@ -389,7 +389,7 @@ function header(me: NonNullable<typeof app.me>) {
       ${full() ? `<a href="/band/bandpagina" data-tab="bandpagina" data-tip="${esc(titleText('bandtab.pageHint'))}">${icon('globe')} ${esc(tabTitle('bandpagina'))}</a>
       <a href="/band/videos" data-tab="videos">${icon('video')} ${esc(tabTitle('videos'))}</a>
       <a href="/band/pot" data-tab="pot" data-tip="${esc(titleText('bandtab.fundHint'))}">${icon('card')} ${esc(tabTitle('pot'))}</a>
-      <a href="/band/podium" data-tab="podium" data-tip="${esc(titleText('bandtab.stageHint'))}">${icon('layout')} ${esc(tabTitle('podium'))}</a>` : ''}
+      <a href="${tabPath('podium')}" data-tab="podium" data-tip="${esc(titleText('bandtab.stageHint'))}">${icon('layout')} ${esc(tabTitle('podium'))}</a>` : ''}
       ${may('beheer') ? `<a href="/band/spullen" data-tab="spullen">${icon('equipment')} ${esc(tabTitle('spullen'))}</a>` : ''}
       <a href="/band/instellingen" data-tab="instellingen" aria-label="${esc(tabTitle('instellingen'))}">${icon('sliders')} ${esc(titleText('menu.settings'))}</a>
     </nav>
@@ -576,7 +576,7 @@ function draw() {
         <div class="bslot" data-slot="repertoire-settings" hidden></div><!-- repertoire.ts: Repertoire-overlap -->
         <div class="bslot bsec" data-slot="boekbaar-settings" hidden></div><!-- boekbaar.ts: Boekbaar and the band's mediated evenings --></section>
       <div id="bLeden" class="bpane"></div>
-      <section id="afspraken" class="bpane bsec" aria-labelledby="afsprakenH"><h3 id="afsprakenH">${icon('check')} Bandafspraken</h3><div id="bAgree" class="bpane"></div></section>
+      <section id="afspraken" class="bpane bsec" aria-labelledby="afsprakenH"><h3 id="afsprakenH">${icon('check')} ${titleText('bandset.rules')}</h3><div id="bAgree" class="bpane"></div></section>
       <section id="leerlijst" class="bpane bsec" aria-labelledby="leerlijstH" data-empty><h3 id="leerlijstH">${icon('list')} Leerlijst</h3><div id="bLearn" class="bpane"></div></section>
       <div id="bConf" class="bpane">${confPane()}</div><div id="bVideos" class="bpane"></div><div id="bPot" class="bpane"></div><div id="bNeeds" class="bpane"></div><div id="bGear" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
     initBandPage($('bPageBox'));

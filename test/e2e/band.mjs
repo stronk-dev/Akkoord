@@ -210,8 +210,8 @@ try {
     check(r && r.path === to && r.hash === '#' + sec && r.tab === (to === '/band' ? 'overzicht' : 'leden') && r.scrolled, `band tabs: ${old} opens ${to}#${sec}, scrolled to the section`, r);
   }
   await B.go('/band/podiumplan');
-  check(await B.until(`return location.pathname.endsWith('/band/podium')&&document.querySelector('#bTabs a.on')?.dataset.tab==='podium'&&!!document.querySelector('#bPodium #bPlot:not([hidden])')`), 'band tabs: /band/podiumplan is the Podium tab');
-  check(await B.ev(`return !!document.querySelector('#kroniek')?.hidden&&!document.getElementById('bTabs').hidden`), 'band tabs: Podium keeps the tab bar, the other sections hide');
+  check(await B.until(`return location.pathname.endsWith('/band/podiumplan')&&document.querySelector('#bTabs a.on')?.dataset.tab==='podium'&&!!document.querySelector('#bPodium #bPlot:not([hidden])')`), 'band tabs: /band/podiumplan is the Podiumplan tab');
+  check(await B.ev(`return !!document.querySelector('#kroniek')?.hidden&&!document.getElementById('bTabs').hidden`), 'band tabs: Podiumplan keeps the tab bar, the other sections hide');
 
   // U40d (UX §4ad): Bandpagina holds everything others see, Leden starts with what waits,
   // Instellingen is the row pattern of Ik in five groups. B is a lid, on a phone first.
@@ -299,7 +299,7 @@ try {
   check(!(await B.ev(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('ok')`)), 'planner: not everyone can, not green');
   // U80: Bas's first planner visit. Anna's tap is history from before it, so
   // there is no change list and no highlight; the header is the month, its
-  // arrows and one folded Rollen en rooster line (Statistiek lives in Band,
+  // arrows and one folded Rollen en beschikbaarheid line (Statistiek lives in Band,
   // the agenda link in Ik → Agenda). Hints follow the pointer. On a phone the
   // Agenda strip (Komend · Maand · Setlijsten, U85) sits above it: navigation
   // between places, not a planner control, so it is not counted.
@@ -388,7 +388,7 @@ try {
   check(await A.until(`return !!document.querySelector(${JSON.stringify(cell + ' .avs img.av')})`), 'avatar: planner cell shows who can',
     await A.ev(`return document.querySelector(${JSON.stringify(cell)})?.innerHTML.slice(0,400)`));
   // One button confirms the whole schedule, any time.
-  check(await A.ev(`return document.querySelector('#plHead [data-a=confirmAll]')?.textContent.includes('Alles klopt nog')&&document.getElementById('plConfAt').textContent.includes('nog nooit')`), 'planner: confirm button always there');
+  check(await A.ev(`return document.querySelector('#plHead [data-a=confirmAll]')?.textContent.includes('Alles klopt nog')&&document.querySelector('#plHead [data-a=confirmAll]')?.dataset.tip.includes('Beschikbaarheid bevestigen')&&document.getElementById('plConfAt').textContent.includes('nog nooit')`), 'planner: confirm button always there');
   check(await A.ev(`return !document.querySelector('[data-a=confirmAll]').closest('details') && document.querySelector('[data-a=confirmAll]').checkVisibility()`), 'the schedule can be confirmed outside the folded roles');
   await A.click('#plHead [data-a=confirmAll]');
   check(await A.until(`return document.getElementById('plConfAt')?.textContent.startsWith('Laatst bevestigd ')`), 'planner: shows when last confirmed', await A.ev(`return document.getElementById('plConfAt')?.textContent`));

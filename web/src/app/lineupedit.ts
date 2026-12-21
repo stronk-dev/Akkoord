@@ -1,5 +1,6 @@
 // Band and date share one editor. The wire format remains a list of parts,
 // so moving someone for one evening never rewrites their profile.
+import { t as labelText } from './i18n.ts';
 import { api, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { roleIcon } from './roleicon.ts';
@@ -90,7 +91,7 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
       return `<div class="lupick"><div class="row">${list.filter(r=>!vocal(r)).map(r=>pick(r,r)).join('')}</div>
         <div class="row">${pick('zang','Zang (eigen partij)')}${pick('tweede stem','Backing (zingt mee)')}</div>
         <div class="row">${instSelect({name:'extra',as:'part',empty:'Ander instrument…',label:'Ander instrument',without:['zang','tweede stem']})}
-        <button type="button" class="sm" data-extra>Toevoegen</button><button type="button" class="sm" data-close>Klaar</button></div></div>`;
+        <button type="button" class="sm" data-extra>Toevoegen</button><button type="button" class="sm" data-close>${labelText('runband.finish')}</button></div></div>`;
     };
     const personRow = (id:number) => {
       const slots = groupByMember(rows).find(g=>g.member===id)?.slots ?? [];

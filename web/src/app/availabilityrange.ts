@@ -1,4 +1,5 @@
 // Finite answers for the planner, independent of the standing rehearsal rule.
+import { t as labelText } from './i18n.ts';
 import { formDialog, api, esc, owner, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { addMonths, monthGrid, parseMonth, type Answer } from './quorum.ts';
@@ -171,7 +172,7 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
     if (!count) { d.close(); toast('Wijzigingen ongedaan gemaakt.'); return }
     step(`<h2 id="rangeTitle">${icon('check')} Beschikbaarheid opgeslagen</h2>
       <p>${count} ${count === 1 ? 'dagdeel' : 'dagdelen'} ingevuld. Je kunt dit hier nog 15 minuten ongedaan maken.</p>
-      <p role="alert"></p><div class="dlga"><button type="button" data-undo>Ongedaan maken</button><button type="button" class="pri" data-close>Klaar</button></div>`);
+      <p role="alert"></p><div class="dlga"><button type="button" data-undo>Ongedaan maken</button><button type="button" class="pri" data-close>${labelText('runband.finish')}</button></div>`);
     d.querySelector<HTMLButtonElement>('[data-undo]')!.onclick = () => void submit({ undo: res.j.undo }, 0);
   }
   d.onclick = e => { if (!pending && (e.target as HTMLElement).closest('[data-close]')) d.close() };
