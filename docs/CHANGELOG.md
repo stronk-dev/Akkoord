@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The default privacy statement follows enabled services. Operators can compare their own text against it and check the destination list shared with the connectivity test and hosting guide.
+
 - Migration `0170_frameworks` adds the optional video connector and its durable
   lifecycle queue. Beheer → Inrichten → Video en live and
   `GET/POST /api/admin/frameworks` manage the connection. Defaults to off.
