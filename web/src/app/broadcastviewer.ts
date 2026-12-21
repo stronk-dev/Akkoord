@@ -1,0 +1,213 @@
+import {$,api,app,on,owner} from './core.ts';
+import {txt,path,mark,clip,type Status} from './broadcastcontrols.ts';
+import {mountBroadcastChat} from './broadcastchat.ts';
+import {clock,mediaPositionURL,partAt,type Part} from './broadcastpure.ts';
+import {connectPeer} from './broadcastrtc.ts';
+import {nativeHLS,fwMediaURL} from './fwhls.ts';
+import {beginFollow,closePlayer,following,tickFollow,updateFollow,type PlayAlong} from './recplayer.ts';
+import {BROADCAST_CSS} from './broadcaststyle.ts';
+
+type Grant=Status&{parts?:Part[];url:string;token:string;expires:number};
+let viewing:ReturnType<typeof viewer>|undefined;
+export function initBroadcasts(){
+  $('vAfspraak').after(Object.assign(document.createElement('div'),{id:'vLive',className:'view'}));
+  document.head.append(Object.assign(document.createElement('style'),{textContent:BROADCAST_CSS}));
+  on('me',()=>{if(viewing?.who!==owner())viewing?.destroy()});
+}
+export function broadcastRoute(id:number|null){
+  if(viewing&&(viewing.who!==owner()||id&&id!==viewing.id||!app.me))viewing.destroy();
+  if(!id||!app.me){viewing?.dock(true);return}
+  document.title=txt('live.watch')+' · Akkoord';
+  if(!viewing)viewing=viewer(id);
+  viewing.dock(false);
+}
+
+function viewer(id:number){
+  const root=$('vLive'),url=path(id),who=owner();
+  root.innerHTML=`<div class="bc-stage">
+    <article class="bc-main">
+      <h2></h2>
+      <div class="bc-screen"><video playsinline></video><span data-cover role="status"></span></div>
+      <div data-controls hidden>
+        <div class="row"><button data-play></button><button data-unmute>${txt('live.sound')}</button>
+          <button data-audio>${txt('live.audio')}</button><button data-full>${txt('live.full')}</button>
+        </div>
+        <div data-seek>
+          <input type="range" min="0" step="1" value="0" aria-label="${txt('live.position')}">
+          <div class="row"><button data-back>−30 s</button><button data-first>${txt('live.first')}</button>
+            <button data-edge>${txt('live.edge')}</button><span data-distance></span></div>
+        </div>
+        <p data-off class="small">${txt('live.cannotSeek')}</p>
+        <div data-moments class="row"><button data-mark>${txt('live.mark')}</button><button data-clip>${txt('live.clip')}</button></div>
+      </div>
+      <p data-title class="small"></p>
+    </article>
+    <aside class="bc-chat"></aside>
+  </div>`;
+  const get=(sel:string)=>root.querySelector<HTMLElement>(sel)!;
+  const btn=(name:string)=>root.querySelector<HTMLButtonElement>('[data-'+name+']')!;
+  const video=root.querySelector('video')!,slider=root.querySelector('input')!;
+  video.muted=true;
+  const message=(key:string)=>{get('[data-cover]').textContent=key?txt(key):''};
+  let hidden=false,ended=false,dead=false,audio=false,paused=false,drag=false,connecting=false,live=false;
+  let status:Status|undefined,grant:Grant|undefined,chat:(()=>void)|undefined;
+  let offset=0,anchor=0,startTime=0,part=0,pausedAt=0,retryAt=0,timer=0,current=new AbortController();
+  const edge=()=>Math.floor((Date.now()+offset)/1000);
+  const position=()=>Math.min(edge(),paused?pausedAt:anchor+Math.max(0,video.currentTime-startTime));
+  const elapsed=()=>Math.max(0,position()-(status?.started||edge()));
+  const title=()=>status?.title||txt('live.live');
+  const stopMedia=()=>{
+    current.abort();connecting=false;video.onended=video.onerror=video.onplaying=video.onwaiting=video.onloadedmetadata=null;
+    video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
+    grant=undefined;live=false;
+  };
+  const dispose=()=>{
+    if(dead)return;
+    dead=true;clearTimeout(timer);clearInterval(tick);stopMedia();chat?.();root.replaceChildren();viewing=undefined;
+  };
+  const destroy=()=>{if(following()===control)closePlayer();else dispose()};
+  const dock=(value:boolean)=>{
+    if(hidden===value)return;
+    if(value&&(ended||!live||paused||video.muted)){destroy();return}
+    hidden=value;
+    if(following()===control)updateFollow(title(),0,[]);
+    if(!audio&&live)void tune(position());
+  };
+  const control:PlayAlong={
+    livePage:()=>({id,hidden:!hidden,returnLabel:txt('live.return')}),
+    bandSlot:()=>undefined,clickContext:()=>null,waveforms:()=>[],time:elapsed,
+    playing:()=>!paused&&!video.paused,play:()=>void resume(),pause:()=>pause(),
+    seek:t=>{if(status?.record)void tune(status.started+t)},setLoop:()=>{},loop:()=>null,
+    speed:()=>1,volume:()=>'',source:()=>txt('live.live'),destroy:dispose,
+  };
+  const pause=()=>{if(paused)return;pausedAt=position();paused=true;video.pause();draw()};
+  const resume=async()=>{
+    if(!paused)return;
+    paused=false;
+    if(status?.record)await tune(pausedAt);else await video.play().catch(()=>{paused=true});
+    draw();
+  };
+  function draw(){
+    if(!status||dead)return;
+    const pos=position(),len=Math.max(0,edge()-status.started),behind=Math.max(0,Math.floor(edge()-pos));
+    if(!drag){slider.max=String(len);slider.value=String(elapsed())}
+    get('[data-distance]').textContent=behind>2?txt('live.behind',{time:clock(behind)}):txt('live.live');
+    btn('edge').hidden=behind<=2;
+    btn('play').textContent=txt(paused?'live.play':'live.pause');
+    btn('audio').textContent=txt(audio?'live.picture':'live.audio');
+    btn('unmute').hidden=!video.muted;
+    get('[data-seek]').hidden=!status.record;get('[data-off]').hidden=status.record;
+    get('[data-moments]').hidden=!status.moments;
+    if(following()===control)tickFollow();
+  }
+  async function tune(target?:number,forcePart?:Part,useHLS=nativeHLS(video),hideOnly=false){
+    if(!status||dead||ended||status.state!=='live')return;
+    const when=status.record&&target!==undefined?Math.max(status.started,Math.min(edge(),target)):edge();
+    const piece=forcePart??partAt(grant?.parts||[],when,edge());
+    const selectedAudio=(audio||hidden)&&!hideOnly;
+    const protocol=useHLS?'HLS':'WHEP';
+    stopMedia();current=new AbortController();const signal=current.signal;
+    connecting=true;message('live.connecting');
+    const r=await api<Grant>('POST',url+'/play?protocol='+protocol+(piece?'&part='+piece.id:''),undefined,true);
+    if(signal.aborted)return;
+    if(!r.ok){
+      if(r.status===404||r.status===401){connecting=false;message('live.deniedWatch');void poll();return}
+      if(useHLS)return tune(when,piece,false,hideOnly);
+      return failed();
+    }
+    const signed=fwMediaURL(r.j.url,r.j.token);
+    if(!signed)return failed();
+    grant=r.j;part=piece?.id||0;
+    const src=mediaPositionURL(signed,piece?Math.max(0,when-piece.at):edge()-when,!!piece,selectedAudio);
+    const fallback=()=>{
+      if(signal.aborted)return;
+      if(useHLS)void tune(when,piece,false,hideOnly);
+      else if(selectedAudio)void tune(when,piece,false,true);
+      else failed();
+    };
+    video.onerror=fallback;
+    video.onwaiting=()=>message('live.weak');
+    video.onplaying=()=>{
+      if(signal.aborted)return;
+      connecting=false;live=true;retryAt=0;
+      message(hideOnly?'live.hidden':selectedAudio?'live.audio':'');
+    };
+    video.onended=()=>{
+      if(!part)return failed();
+      const parts=grant?.parts||[],next=parts[parts.findIndex(p=>p.id===part)+1];
+      void tune(next?.at??position(),next??undefined);
+    };
+    video.classList.toggle('bc-hidden',audio||hidden);
+    try{
+      if(useHLS)video.src=src;
+      else{
+        const {pc,remote}=await connectPeer(src,signal,undefined,selectedAudio);
+        if(signal.aborted)return;
+        pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'||pc.connectionState==='disconnected')fallback()};
+        video.srcObject=remote;
+      }
+      anchor=when;startTime=0;
+      video.onloadedmetadata=()=>{
+        if(signal.aborted||!useHLS||!video.seekable.length)return;
+        const end=video.seekable.end(video.seekable.length-1);
+        const point=piece?when-piece.at:end-(edge()-when);
+        if(point>=video.seekable.start(0)&&point<end)video.currentTime=point;
+        startTime=video.currentTime;
+      };
+      if(!paused){
+        try{await video.play()}catch{if(!signal.aborted){video.muted=true;await video.play()}}
+      }else{live=true;connecting=false;message('live.pause')}
+    }catch{fallback()}
+    if(!signal.aborted)draw();
+  }
+  function failed(){
+    stopMedia();retryAt=Date.now()+60000;message(navigator.onLine?'live.watchDown':'live.offline');
+  }
+  function jump(at:number){
+    if(!status?.record)return;
+    paused=false;void tune(at);
+  }
+  btn('back').onclick=()=>jump(position()-30);
+  btn('first').onclick=()=>jump(status!.started);
+  btn('edge').onclick=()=>jump(edge());
+  slider.oninput=()=>drag=true;
+  slider.onchange=()=>{drag=false;jump(status!.started+Number(slider.value))};
+  slider.onblur=()=>drag=false;
+  btn('unmute').onclick=()=>{video.muted=false;void video.play().catch(()=>{paused=true});paused=false;draw()};
+  btn('play').onclick=()=>paused?void resume():pause();
+  btn('audio').onclick=()=>{audio=!audio;void tune(position())};
+  btn('full').onclick=()=>void get('.bc-screen').requestFullscreen?.().catch(()=>{});
+  btn('mark').onclick=()=>{if(status?.moments)void mark(status,position()*1000,btn('mark'))};
+  btn('clip').onclick=()=>{if(status?.moments)clip(status,position()*1000)};
+  const tick=window.setInterval(draw,1000);
+  async function poll(){
+    clearTimeout(timer);
+    if(dead||ended)return;
+    if(who!==owner()){destroy();return}
+    const r=await api<Status>('GET',url,undefined,true);
+    if(dead||ended)return;
+    if(!r.ok){
+      stopMedia();get('[data-controls]').hidden=true;
+      if([401,403,404].includes(r.status)){
+        ended=true;chat?.();message('live.deniedWatch');if(hidden)destroy();return;
+      }
+      message(navigator.onLine?'live.watchDown':'live.offline');timer=window.setTimeout(poll,60000);return;
+    }
+    const s=status=r.j;offset=s.now-Date.now();
+    get('h2').textContent=title();
+    get('[data-title]').textContent=[txt(s.audience),txt(s.record?'live.recording':'live.offShort'),new Date(s.started*1000).toLocaleTimeString()].join(' · ');
+    chat??=mountBroadcastChat(get('.bc-chat'),id,false,s.chat);
+    get('[data-controls]').hidden=s.state!=='live';
+    if(['ended','stopping'].includes(s.state)){
+      ended=true;stopMedia();message(s.record?'live.endedRecorded':'live.ended');if(hidden)destroy();return;
+    }
+    if(s.state!=='live'){stopMedia();message(s.state==='interrupted'?'live.interrupted':'live.upcoming')}
+    else if(!connecting&&Date.now()>=retryAt&&(!grant||grant.expires<=edge()+25)){
+      if(following()!==control){beginFollow(control);updateFollow(title(),0,[])}
+      void tune(grant&&s.record?position():undefined);
+    }
+    draw();timer=window.setTimeout(poll,5000);
+  }
+  message('live.connecting');void poll();
+  return {id,who,dock,destroy};
+}

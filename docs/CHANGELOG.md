@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0179 keeps live marks and clip selections private to their creator. Signed-in event streaming uses WHIP or a separate encoder and a short-lived HLS or WHEP grant for playback.
+
 - Migration 0178 adds low-rate listening copies and the `rlow` processing duty, local by default. Offline playback uses per-account copies of saved releases on the device.
 - Migration 0177 adds FrameWorks video destinations and delivery settings. A move requires a verified read-back before the local original can be removed.
 - Migration 0176 adds event broadcasts and plan limits for live hours and FrameWorks storage. See `docs/LIVE.md` for the server contract.

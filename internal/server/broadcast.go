@@ -274,6 +274,12 @@ func (s *server) mayWatch(ctx context.Context, c store.FWConfig, b store.LiveStr
 	if b.State != "live" && b.State != "interrupted" || b.Object.State != "ready" || b.Started == 0 {
 		return false
 	}
+	return s.inBroadcastAudience(ctx, c, b, viewer)
+}
+
+// A signed-in viewer can still learn that the stream ended, without a
+// grant or a way around current audience and host checks.
+func (s *server) inBroadcastAudience(ctx context.Context, c store.FWConfig, b store.LiveStream, viewer int64) bool {
 	if b.Trial && viewer != b.Streamer {
 		return false
 	}
@@ -654,7 +660,8 @@ func (s *server) getBroadcast(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, acct := r.Context(), member(r).Account
 	b, err := s.st.LiveStream(ctx, id)
-	if err != nil || acct != b.Streamer && !s.mayWatch(ctx, c, b, acct) {
+	finished := b.Started > 0 && (b.State == "stopping" || b.State == "ended")
+	if err != nil || acct != b.Streamer && !s.mayWatch(ctx, c, b, acct) && !(finished && s.inBroadcastAudience(ctx, c, b, acct)) {
 		writeErr(w, 404, "not found")
 		return
 	}
@@ -717,7 +724,7 @@ func (s *server) playBroadcast(w http.ResponseWriter, r *http.Request, acct int6
 		writeErr(w, 503, "De uitzending is even weg.")
 		return
 	}
-	_, k, err := s.fwClient(c, "")
+	api, k, err := s.fwClient(c, "")
 	if err != nil {
 		writeErr(w, 503, "Even niet beschikbaar.")
 		return
@@ -752,6 +759,32 @@ func (s *server) playBroadcast(w http.ResponseWriter, r *http.Request, acct int6
 	}
 	v := broadcastView(b)
 	v["token"], v["expires"], v["playback"], v["endpoint"] = token, now.Unix()+300, play, c.Endpoint
+	if protocol := r.URL.Query().Get("protocol"); protocol != "" {
+		if protocol != "HLS" && protocol != "WHEP" {
+			writeErr(w, 400, "protocol")
+			return
+		}
+		origin := ""
+		if s.rp != nil {
+			origin = s.rp.Origin
+		}
+		edge, e := api.Viewer(ctx, play, protocol, token, origin)
+		if e != nil {
+			writeErr(w, 503, "Live kijken lukt nu niet.")
+			return
+		}
+		// The audience or connection may have changed during resolution.
+		current, e := s.st.LiveStream(ctx, b.ID)
+		cfg, ok := s.broadcastReady(w, r)
+		if !ok {
+			return
+		}
+		if e != nil || current.State != "live" || !s.mayWatch(ctx, cfg, current, acct) {
+			writeErr(w, 404, "not found")
+			return
+		}
+		v["url"] = edge
+	}
 	if b.Record {
 		ready := make([]store.BroadcastPart, 0, len(parts))
 		for _, part := range parts {

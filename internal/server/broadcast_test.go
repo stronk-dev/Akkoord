@@ -394,6 +394,13 @@ func TestBroadcastIngestAndPrivateSelections(t *testing.T) {
 	f.fake.Signal(true, 2)
 	b := f.poll(p.ID, "live")
 	path = p.path() + "/moments"
+	for _, protocol := range []string{"HLS", "WHEP"} {
+		want(t, f.member.do("POST", p.path()+"/play?protocol="+protocol, nil, &u), 200)
+		if !strings.HasPrefix(u.URL, "https://playback.test/") {
+			t.Fatal("missing viewer edge")
+		}
+		want(t, f.visitor.do("POST", p.path()+"/play?protocol="+protocol, nil, nil), 404)
+	}
 	m := store.LiveMoment{From: b.Started * 1000, To: b.Started * 1000}
 	want(t, f.member.do("POST", path, m, nil), 201)
 	want(t, f.member.do("POST", path, m, nil), 409)
