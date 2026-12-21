@@ -3,7 +3,7 @@
 # TOPOLOGY §11). The machine runs the same release in machine mode and dials
 # the app's private machine listener (AKKOORD_MACHINES_LISTEN) over mutual TLS.
 #
-#   make machine HOST=user@kelder NAME=kelder [STORE=/srv/akkoord] [CATALOGUE=/srv/catalogus] [KINDS=peaks,proxy]
+#   make machine HOST=user@kelder NAME=kelder [SPACES=/srv] [STORE=/srv/recordings] [CATALOGUE=/srv/catalogus] [KINDS=peaks,proxy]
 #   make machine HOST=user@kelder CODE=AKM1-…          a code from Beheer → Machines → Machine toevoegen
 #   make machine HOST=user@kelder ADOPT=storage        take over the old storage worker on that host
 #   make machine HOST=user@app ADOPT=stems             take over the old Partijen worker on that host
@@ -35,6 +35,7 @@ name=${NAME:-}
 code=${CODE:-}
 store=${STORE:-}
 catalogue=${CATALOGUE:-}
+spaces=${SPACES:-}
 kinds=${KINDS:-}
 purge=${PURGE:-}
 adopt=${ADOPT:-}
@@ -75,6 +76,13 @@ for d in "$store" "$catalogue" "$mount"; do
   [[ -z $d || ( $d =~ $dir_pattern && $d/ != */../* && $d/ != */./* ) ]] || usage_error 'STORE, STORE_MOUNT and CATALOGUE must be absolute folders without spaces'
 done
 backing_pattern='^/[a-zA-Z0-9_./-]+(,/[a-zA-Z0-9_./-]+)*$'
+[[ -z $spaces || $spaces =~ $backing_pattern ]] || usage_error 'SPACES is a comma-separated list of absolute folders'
+grants=${spaces//,/ }
+count=0
+for d in $grants; do
+  count=$((count+1))
+  [[ $count -le 16 && ${#d} -le 180 && $d/ != */../* && $d/ != */./* && $d/ != *//* ]] || usage_error 'SPACES requires up to 16 clean absolute paths'
+done
 [[ -z $backing || $backing =~ $backing_pattern ]] || usage_error 'STORE_BACKING is a comma-separated list of absolute folders'
 for n in "$budget" "$catbudget"; do [[ -z $n || $n =~ ^[1-9][0-9]{0,9}$ ]] || usage_error 'budgets are whole MiB'; done
 devices_pattern='^(cpu|cuda|auto|[0-9]{1,3}(,[0-9]{1,3}){0,31})$'
@@ -107,6 +115,10 @@ echo "==> building linux/$GOARCH ($VERSION)"
 CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" \
   go build -buildvcs=false -trimpath -ldflags "-s -w -X github.com/stronk-dev/akkoord/internal/version.Version=$VERSION" -o "$out/akkoord" ./cmd/akkoord
 flags='' rw=''
+if [[ -n $spaces ]]; then
+  flags+=" -spaces $spaces"
+  rw+=" $grants"
+fi
 [[ -n $store ]] && { flags+=" -store $store"; rw+=" $store"; }
 [[ -n $mount ]] && flags+=" -store-mount $mount"
 [[ -n $backing ]] && flags+=" -store-backing $backing"
@@ -127,7 +139,7 @@ sed -e "s|@FLAGS@|${flags# }|" -e "s|@RW@|${rw:+ReadWritePaths=${rw# }}|" -e "s|
 # An upgrade without settings keeps the installed unit, so a deploy never
 # drops a machine's folders, Partijen runtime or devices.
 keep=no
-if [[ ( $action == upgrade || $action == plan ) && -z $store$mount$backing$budget$catalogue$catbudget$kinds$stems$devices ]]; then
+if [[ ( $action == upgrade || $action == plan ) && -z $spaces$store$mount$backing$budget$catalogue$catbudget$kinds$stems$devices ]]; then
   if current=$(ssh "$host" "sed -n 's|^ExecStart=/opt/akkoord-machine/akkoord machine -state /var/lib/akkoord-machine -join /etc/akkoord-machine/join *||p' /etc/systemd/system/akkoord-machine.service 2>/dev/null"); then
     keep=yes
   elif [[ $action == upgrade ]]; then
@@ -162,6 +174,15 @@ ssh "$host" "set -e
   id akkoord-machine >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /var/lib/akkoord-machine --shell /usr/sbin/nologin akkoord-machine
   install -d -m 0700 -o akkoord-machine -g akkoord-machine /etc/akkoord-machine /var/lib/akkoord-machine
   for d in $store $catalogue; do install -d -m 0700 -o akkoord-machine -g akkoord-machine \"\$d\"; done
+  # Only the managed subfolder belongs to the service. Never make,
+  # change ownership of or follow a missing or redirected grant root.
+  for d in $grants; do
+    test -d \"\$d\" && test \"\$(readlink -f \"\$d\")\" = \"\$d\" || exit 1
+    test -z \"\$(find \"\$d\" -maxdepth 0 -perm /022 -print)\" || exit 1
+    test ! -L \"\$d/akkoord\" || exit 1
+    if [ ! -e \"\$d/akkoord\" ]; then install -d -m 0700 -o akkoord-machine -g akkoord-machine \"\$d/akkoord\"; fi
+    runuser -u akkoord-machine -- test -w \"\$d/akkoord\"
+  done
   if [ '$adopt' = storage ]; then
     # The old worker stops for good; its folders change owner, nothing else.
     systemctl disable --now akkoord-storage 2>/dev/null || true

@@ -235,6 +235,13 @@ func (s *Store) setDutyTx(ctx context.Context, tx *sql.Tx, a Actor, id, subject 
 	}
 	if on {
 		if isClass {
+			var removing bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM machine_folders WHERE machine_id=? AND class=? AND state='removing')`, id, strings.TrimPrefix(subject, "class:")).Scan(&removing); err != nil {
+				return err
+			}
+			if removing {
+				return ErrStale
+			}
 			var holder string
 			err := tx.QueryRowContext(ctx, `SELECT machine_id FROM placement_machines WHERE subject=?`, subject).Scan(&holder)
 			if err == nil && holder != id {

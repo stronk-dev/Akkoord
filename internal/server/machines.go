@@ -8,6 +8,7 @@ package server
 //
 //	GET  /api/admin/machines                 the registry and the listener
 //	POST /api/admin/machines/codes {name, minutes}   a join code, shown once
+//    PUT /api/admin/machines/{id}/folders {space,class,budget_mib,rev,remove?}
 //	POST /api/admin/machines/{id}/revoke {rev}       closes its lanes at once
 //
 // On the machine listener (never the public one; machine.Path*):
@@ -21,6 +22,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -383,12 +385,17 @@ func (l *machineLink) control(w http.ResponseWriter, r *http.Request, m store.Ma
 		serverErr(w, err)
 		return
 	}
+	folders, err := l.controlFolders(r, m.ID, in)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
 	if fresh {
 		l.s.adminChanged() // back in contact: open Beheer pages redraw
 	}
 	renew := time.Unix(m.CertNotAfter, 0).Sub(l.s.now()) < l.renewBefore
 	duties, vault, backups := l.s.controlDuties(m.ID)
-	writeJSON(w, http.StatusOK, machine.ControlReply{ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Backups: backups, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second)})
+	writeJSON(w, http.StatusOK, machine.ControlReply{Folders: folders, ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Backups: backups, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second)})
 }
 
 func (l *machineLink) renew(w http.ResponseWriter, r *http.Request, m store.Machine) {
@@ -429,8 +436,18 @@ func cleanOffers(o machine.Offers) []byte {
 			out.Protocols[mclip(k, 16)] = v
 		}
 	}
+	for _, g := range o.Spaces[:min(len(o.Spaces), machine.MaxSpaces)] {
+		if len(g.ID) != 32 || g.Total == 0 || g.Free > g.Total || g.StoreLimit < 0 || g.CatalogueLimit < 0 {
+			continue
+		}
+		if _, err := hex.DecodeString(g.ID); err != nil {
+			continue
+		}
+		g.Mount, g.FS = mclip(g.Mount, 180), mclip(g.FS, 32)
+		out.Spaces = append(out.Spaces, g)
+	}
 	for _, p := range o.Pools[:min(len(o.Pools), 8)] {
-		c := machine.Pool{ID: mclip(p.ID, 24), Path: mclip(p.Path, 200), Free: p.Free, Total: p.Total, OK: p.OK, Reason: mclip(p.Reason, 24), Classes: []string{}}
+		c := machine.Pool{Managed: p.Managed, ID: mclip(p.ID, 24), Path: mclip(p.Path, 200), Free: p.Free, Total: p.Total, OK: p.OK, Reason: mclip(p.Reason, 24), Classes: []string{}}
 		for _, cl := range p.Classes[:min(len(p.Classes), 8)] {
 			c.Classes = append(c.Classes, mclip(cl, 24))
 		}
@@ -452,9 +469,10 @@ func cleanOffers(o machine.Offers) []byte {
 
 type machineView struct {
 	store.Machine
-	Status    string   `json:"status"` // connected · unreachable · expiring · expired · revoked
-	Connected bool     `json:"connected"`
-	Duties    []string `json:"duties"`
+	Folders   []store.MachineFolder `json:"folders,omitempty"`
+	Status    string                `json:"status"` // connected · unreachable · expiring · expired · revoked
+	Connected bool                  `json:"connected"`
+	Duties    []string              `json:"duties"`
 }
 
 func (s *server) machineStatus(m store.Machine, open bool) string {
@@ -506,6 +524,11 @@ func (s *server) adminMachines(w http.ResponseWriter, r *http.Request) {
 			v.Connected, v.Version, v.Seen = true, appVersion(), s.now().Unix()
 			out = append([]machineView{v}, out...)
 			continue
+		}
+		v.Folders, err = s.st.MachineFolders(r.Context(), m.ID)
+		if err != nil {
+			serverErr(w, err)
+			return
 		}
 		out = append(out, v)
 	}

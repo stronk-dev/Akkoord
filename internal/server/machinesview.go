@@ -273,6 +273,10 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 			revoked = append(revoked, v)
 			continue
 		}
+		v.Folders, err = s.st.MachineFolders(ctx, m.ID)
+		if err != nil {
+			return nil, err
+		}
 		var o machine.Offers
 		json.Unmarshal(m.Offers, &o)
 		v.Health.CPUs = o.CPUs

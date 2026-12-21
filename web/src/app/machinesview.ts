@@ -8,7 +8,7 @@ export interface OvFolder { class:string; disk_free:number; total?:number; ok:bo
 export interface OvConsequence { subject:string; code:'app_takes_over'|'other_machine'|'waits'|'copies_wait'|'online'|'backups_wait'; delay_s?:number; waiting?:number }
 export interface OvMachine { id:string; name:string; builtin:boolean; state:'active'|'revoked'; status:'connected'|'unreachable'|'expiring'|'expired'|'revoked';
   connected:boolean; version:string; seen:number; created:number; created_by:string; cert_not_after:number; allow_from:string; rev:number; revoked?:number; paused?:number;
-  duties:string[]; offers:any; health:{folders:OvFolder[]; cpus?:number; ffmpeg:boolean}; rows:OvRow[]; consequences?:OvConsequence[] }
+  duties:string[]; folders?:{class:string;space:string;state:string;empty:boolean;budget_mib:number;rev:number}[]; offers:any; health:{folders:OvFolder[]; cpus?:number; ffmpeg:boolean}; rows:OvRow[]; consequences?:OvConsequence[] }
 export interface OvCell { mark:'does'|'reserve'|'can'|'fixed'|'off'|'no'; delay_s?:number; running?:number; why?:string }
 export interface OvSubject { subject:string; group:'keep'|'make'; waiting?:number; cells:Record<string,OvCell> }
 export interface OvSummary { only_app:boolean; problems:{machine:string;name:string;code:'unreachable'|'expired'|'paused';since?:number;consequences:OvConsequence[]}[];

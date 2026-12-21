@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -353,6 +354,11 @@ func TestCatalogueRevokedTurnsOff(t *testing.T) {
 // catalogue service and its lanes, only after the duty. Revocation turns it
 // off at once.
 func TestCatalogueOverMachineLink(t *testing.T) {
+	t.Run("host folder", func(t *testing.T) { catalogueOverMachineLink(t, false) })
+	t.Run("managed folder", func(t *testing.T) { catalogueOverMachineLink(t, true) })
+}
+
+func catalogueOverMachineLink(t *testing.T, managed bool) {
 	ctx := t.Context()
 	t.Setenv("AKKOORD_S3_ENDPOINT", "")
 	releases := fakeReleases()
@@ -362,8 +368,28 @@ func TestCatalogueOverMachineLink(t *testing.T) {
 	dir := t.TempDir()
 	catDir := filepath.Join(dir, "catalogue")
 	lanes := &machine.Lanes{Catalogue: catDir, CatalogueHTTP: releases, CatalogueFree: fakeFree}
-	_, enrolled := r.startWith(r.code("kelder"), dir, func(c *machine.Config) { c.Store, c.Catalogue, c.Lanes = "", catDir, lanes.Run })
+	grant := t.TempDir()
+	_, enrolled := r.startWith(r.code("kelder"), dir, func(c *machine.Config) {
+		c.Store, c.Catalogue, c.Lanes = "", catDir, lanes.Run
+		if managed {
+			c.Spaces = []string{grant}
+			c.Catalogue, lanes.Catalogue = "", ""
+			catDir = filepath.Join(grant, "akkoord", "catalogue")
+		}
+	})
 	mid := <-enrolled
+	if managed {
+		m := r.machine(mid)
+		var offers machine.Offers
+		if err := json.Unmarshal(m.Offers, &offers); err != nil {
+			t.Fatal(err)
+		}
+		if len(offers.Spaces) == 0 || offers.Spaces[0].Free < 50<<30 {
+			t.Skip("managed MusicBrainz build needs a grant with the catalogue admission budget")
+		}
+		f := machine.Folder{Rev: m.Rev, Class: "catalogue", Space: offers.Spaces[0].ID, BudgetMiB: 50 << 10}
+		want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/folders", f, nil), 200)
+	}
 	r.until("catalogue folder offered", func() bool { return strings.Contains(string(r.machine(mid).Offers), `"catalogue"`) })
 	if s.catalogueOffered() {
 		t.Fatal("catalogue offered without the duty")
@@ -406,6 +432,9 @@ func TestCatalogueOverMachineLink(t *testing.T) {
 	want(t, r.ad.do("PUT", url, in, nil), 409)
 
 	wait("switch", func() bool { return s.catalogueWhere(ctx).Where == "worker" })
+	if _, err := os.Stat(filepath.Join(catDir, "remote.json")); err != nil {
+		t.Fatal("the catalogue must be built in the selected folder", err)
+	}
 	search := func() (out struct {
 		Results   []catalogue.Recording
 		Catalogue string
