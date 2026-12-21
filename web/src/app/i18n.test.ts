@@ -331,3 +331,26 @@ test('loadLanguage: fetches the catalogue (and English as fallback); failing, Du
   assert.equal(t('lang.improve'), 'Vertaling verbeteren');
   assert.equal(await loadLanguage('nl' as Lang, {}, async () => { throw new Error('no fetch for Dutch') }), 'nl');
 });
+
+test('musical roles, rehearsal status, recordings and releases keep distinct names', () => {
+  const labels: Dict = {
+    'songs.stOefenen': 'Instuderen', 'rail.oefenen': 'Oefenen', 'landing.stC': 'Instuderen',
+    'learn.myParts': 'Mijn partijen', 'music.stems': 'Sporen', 'landing.hParts': 'Sporen',
+    'music.grid': 'Greeptabel', 'set.tune': 'Stemapparaat', 'learn.sequence': 'Wissels drillen',
+    'lesson.repeat': 'Sectie herhalen', 'learn.start': 'Oefenronde', 'firstchannel.releases': 'Releases',
+    'bandset.rules': 'Bandregels', 'talk.inbox': 'Inbox', 'talk.directs': 'Privé',
+  };
+  for (const [k,v] of Object.entries(labels)) assert.equal(nl[k], v, k);
+  // Narrow phrases protect terminology without outlawing legitimate homonyms
+  // like the parts of an arrangement or the expenses in an account.
+  const retired = /\b(?:Bandafspraken|Alle gesprekken|Mijn bronnen|Start sessie|Nog eens samen spelen|Partijen maken|Partijen beschikbaar|losse partijen|Oefenen \(vorm staat\)|Liedjes in Oefenen|Mijn rooster bevestigen)\b/i;
+  for (const [key, value] of Object.entries(nl)) assert.doesNotMatch(value, retired, key);
+  for (const language of shipped) {
+    const glossary: Dict = JSON.parse(readFileSync(new URL('glossary/' + language + '.json', root), 'utf8'));
+    for (const term of ['Sporen','Instuderen','Releases','Podiumplan','Greeptabel','Wissels drillen','Stemapparaat',
+      'Sectie herhalen','Uitagenda','Bandregels','Afgevinkt','Gereed','Afronden','Privé','Inbox','Oefenronde',
+      'Berichten van de band','Wie komt er?','Kom je?','Vertrek','Liedacties','Plein overdragen','Server overdragen']) {
+      assert.ok(glossary[term], language + ' ' + term);
+    }
+  }
+});
