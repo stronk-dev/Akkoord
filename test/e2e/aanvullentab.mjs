@@ -61,7 +61,12 @@ try {
     check(await bewerken(), 'Bewerken shows the tool palette at ' + w);
 
     const intro = await rowOf('| E5'), n0=(await revs(id)).length;
-    check(await p.ev(`return !document.querySelector('#toolPal [data-tool=tab]') && document.getElementById('edTab').textContent==='+ Tab'`),'a single Tab action outside the tool palette');
+    await p.click('#edAdd');
+    check(await p.until(`const entries=[...document.querySelectorAll('.ctx [role=menuitem]')].filter(e=>e.offsetWidth&&e.querySelector('.mi-l')?.firstChild.textContent==='Tab');
+      return entries.length===1 && entries[0].querySelector('kbd')?.textContent==='B' && !document.querySelector('#toolPal [data-tool=tab]')`),'a single Tab action under Invoegen with its shortcut');
+    await p.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    check(await p.until("return !document.querySelector('.ctx') && document.activeElement.id==='edAdd'"),'Escape returns focus to Invoegen');
     let title=await openAt('| E5',w===1440);
     check(title==='Tab invoegen','B at a desk or the toolbar button opens the card',title);
     check(await p.ev(`const d=document.getElementById('tabEdit');return d.querySelectorAll('.tgm').length===4&&
@@ -118,7 +123,7 @@ try {
       check((await toolOn()) === null,'Klaar puts the bar tool away');
       await p.click('#edFill');
       await p.until(`return !!document.getElementById('fillPane')`,4000);
-      check(await p.ev(`return !document.getElementById('edAdd').offsetWidth&&!document.getElementById('edTab').offsetWidth&&!document.getElementById('tabEdit')`),'a proposal locks staff insertion');
+      check(await p.ev(`return !document.getElementById('edAdd').offsetWidth&&[...document.querySelectorAll('#edTools button')].filter(b=>b.offsetWidth).map(b=>b.id).join(' ')==='toolPal edFill'&&!document.getElementById('tabEdit')`),'a proposal locks staff insertion');
       await p.click('#tryBack');
       await p.until(`return !document.getElementById('fillPane')`,4000);
     }

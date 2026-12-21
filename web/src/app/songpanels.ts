@@ -52,17 +52,29 @@ export function metadataPanel(text:string, parts: readonly string[], apply:(s:st
 export function songHelp() {
   const d=document.createElement('dialog');
   d.id='edGuide';
-  d.innerHTML=`<div class="ovBody"><p>${uiText('uiLiedjes.beginMetGegevensOfTyp')} <code>${uiText('uiLiedjes.titel')}</code> ${uiText('uiOpnames.en')} <code>${uiText('uiLiedjes.artiest')}</code>.</p>
-    <h3>${uiText('uiLiedjes.secties')}</h3><p>${uiText('uiLiedjes.zet')} <code>[Refrein]</code> ${uiText('uiLiedjes.opEenEigenRegelTik')}</p>
-    <h3>${uiText('cover.chords')}</h3><p>${uiText('uiLiedjes.zetAkkoordenOpEenEigen')} <code>${uiText('uiLiedjes.f133211')}</code> ${uiText('uiLiedjes.bovenaanHetLiedje')}</p>
-    <p>${uiText('uiLiedjes.schuifEenAkkoordMetAlt')}</p>
-    <h3>${uiText('uiLiedjes.maten')}</h3><p>${uiText('uiLiedjes.typ')} <code>|</code>, <code>||</code>, <code>|:</code> of <code>:|</code>${uiText('uiLiedjes.versleepEenStreepOfGebruik')}</p>
-    <p><code>| HIT . . STOP |</code> ${uiText('uiLiedjes.betekentSamenAanslaanOpTel')}</p>
-    <h3>${uiText('uiAgenda.notities')}</h3><p>${uiText('uiLiedjes.typ')} <code>&gt; allemaal stil</code> ${uiText('uiLiedjes.opEenEigenRegelVoor')}</p>
-    <h3>${uiText('uiLiedjes.kanttekeningen')}</h3><p>${uiText('uiLiedjes.typ')} <code>&gt;&gt; fuzz aan</code> ${uiText('uiLiedjes.directOnderEenSectiekopOf')}</p>
-    <h3>${uiText('uiLiedjes.partijen2')}</h3><p>${uiText('uiLiedjes.kiesPartijenOfTyp')} <code>${uiText('uiLiedjes.bas')}</code> of <code>${uiText('uiLiedjes.drums')}</code> ${uiText('uiLiedjes.opEenEigenRegelBoven')} <code>e|--3--</code>.</p>
-    <p>${uiText('uiLiedjes.geefDePartijEenNaam')} <code>${uiText('uiLiedjes.basRiffA')}</code>${uiText('uiLiedjes.zetDeMuziekEronderHergebruik')} <code>${uiText('uiLiedjes.basRiffAX2')}</code> ${uiText('uiLiedjes.voorTweeKeer')}</p>
-    <p class="small">${uiText('uiLiedjes.gebruikTabOpEenAkkoord')}</p></div>`;
+  const insert=uiText('uiAgenda.invoegen'), more=`… (${uiText('firstday.more')})`;
+  d.innerHTML=`<div class="ovBody">
+    <pre data-writing-example><code>${esc(uiText('writing.example'))}</code></pre>
+    <p>${esc(uiText('writing.read'))}</p>
+    <p>${esc(uiText('writing.tab'))}</p>
+    <p><strong>${esc(more)} → ${esc(uiText('uiLiedjes.volgen'))}</strong><br>${esc(uiText('writing.follow'))}</p>
+    <p>${esc(uiText('writing.header',{more,data:uiText('uiLiedjes.gegevens')}))}</p>
+    <h3>${uiText('uiLiedjes.secties')}</h3>
+    <p>${esc(uiText('writing.sections',{insert,section:uiText('uiLiedjes.sectie')}))}</p>
+    <h3>${uiText('cover.chords')}</h3>
+    <p>${esc(uiText('writing.chords'))}</p>
+    <p>${esc(uiText('writing.grip'))} <code>F  133211</code></p>
+    <h3>${uiText('uiLiedjes.maten')}</h3>
+    <p><code>| &nbsp; || &nbsp; |: &nbsp; :|</code> ${esc(uiText('writing.bars'))}</p>
+    <p><code>| HIT . . STOP |</code> ${esc(uiText('writing.hits'))}</p>
+    <h3>${uiText('uiAgenda.notities')}</h3>
+    <p>${esc(uiText('writing.note',{insert,note:uiText('uiLiedjes.notitie')}))}</p>
+    <h3>${uiText('uiLiedjes.kanttekeningen')}</h3>
+    <p>${esc(uiText('writing.margin'))}</p>
+    <h3>${uiText('uiLiedjes.partijen2')}</h3>
+    <p>${esc(uiText('writing.parts',{insert,tab:uiText('uiLiedjes.tab')}))}</p>
+    <p>${esc(uiText('writing.riff'))}</p>
+    <p class="small">${esc(uiText('writing.keyboard'))}</p></div>`;
   overlay({kind:'panel',root:d,title:uiText('uiLiedjes.zoSchrijfJeEenLiedje'),focusHeading:true});
   d.onclose=()=>d.remove();
 }

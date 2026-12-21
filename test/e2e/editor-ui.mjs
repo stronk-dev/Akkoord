@@ -9,14 +9,29 @@ export async function editorTool(p,label) {
   await chooseEditorItem(p,label);
 }
 export async function newTab(p) {
-  if(await p.ev("return document.getElementById('edTab').offsetWidth>0")) return p.click('#edTab');
   await p.click('#edAdd');
   await chooseEditorItem(p,'Tab');
 }
 export async function partChoice(p,label) {
-  if(await p.ev("return document.getElementById('edFold').offsetWidth>0")) await p.click('#edFold');
-  else await p.click('#edMore');
+  await p.click('#edMore');
   await chooseEditorItem(p,label);
+}
+
+// The menu toggle is a device preference. It must not alter any source
+// text until the player actually types in a paired lyric.
+export async function toggleChordMove(p,wasOn) {
+  const before=await p.ev("return document.getElementById('src').value");
+  await p.click('#edMore');
+  const label='Akkoorden meeschuiven met tekst';
+  const found=await p.until(`const b=[...document.querySelectorAll('.ctx [role=menuitem]')].find(e=>e.offsetWidth&&e.querySelector('.mi-l')?.firstChild?.textContent==='${label}');
+    return b?.querySelector('.mi-b')?.textContent==='${wasOn?'Aan':'Uit'}' && (b.getAttribute('aria-current')==='true')===${wasOn} && !!b.querySelector('.small')`);
+  if(!found)throw Error('Incorrect chord movement preference');
+  await chooseEditorItem(p,label);
+  return p.until(`const msg=document.getElementById('toast');
+    return !msg.hidden && msg.textContent.startsWith('${wasOn?'Akkoorden blijven staan':'Akkoorden schuiven mee'}') &&
+    document.activeElement===document.getElementById('edMore') &&
+    localStorage.getItem('akkoord.ed.follow')==='${wasOn?'0':'1'}' &&
+    document.getElementById('src').value===${JSON.stringify(before)}`);
 }
 
 // A long metadata line or tab can wrap even in a desktop split pane.

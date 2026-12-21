@@ -138,25 +138,32 @@ export function wordColumn(c:Cue, fraction:number, span:number) {
 
 // A leading barline occupies its own columns, never the first sung character.
 // Attach closing bars to the preceding mark so layoutPair can widen the lyric.
-function paired(line:string,c:Cue,span:number,en?:boolean,bar?:number|null,at?:number[]) {
-  const bars=grid(line), groups=bars || [line];
+function paired(line:string,c:Cue,span:number,en?:boolean,bar?:number|null,at?:number[],written=false) {
+  // A repeat on the band's own grid stays written once, including its suffix.
+  const repeat=written ? /\s*[x×][1-9]\d?\s*$/i.exec(line)?.[0] ?? '' : '';
+  const bars=grid(repeat ? line.slice(0,-repeat.length) : line), groups=bars || [line];
   const marks:Mark[]=[];
   const prefix=bars?'  ':'';
-  // Beat dots only give the next chord its share of the bar; they are not written over words.
+  // Beat dots set the next chord’s share of the bar. Keep them on an existing chart.
   const count=groups.reduce((n,g)=>n+tokenize(g).filter(t=>!isBeatDot(t.text)).length,0);
   for (const [i,g] of groups.entries()) {
     const tokens=tokenize(g);
     if (!tokens.every(t=>t.chord || bars && (isHeld(t.text) || isBeatDot(t.text)))) return [line,c.text];
     const lastTok=tokens.findLastIndex(t=>!isBeatDot(t.text));
+    if (written && bars && isBeatDot(tokens[0].text)) return [line,c.text];
     for (const [j,t] of tokens.entries()) {
       if (isBeatDot(t.text)) continue;
       // Spread with the rest of the song (spread.ts); else three or more chords on a line: the last one comes on its last beat.
       const col=!bars && at?.length===count ? at[marks.length] : placeColumn(c,(i+j/tokens.length)/groups.length,span,{last:count>=3 && marks.length===count-1,en,bar:bar??undefined,bars:bars?groups.length:count});
-      marks.push({at:prefix.length+col,text:t.text+(bars && j===lastTok?' |':'')});
+      let text=t.text;
+      if (written && bars) {
+        for (let k=j+1;k<tokens.length && isBeatDot(tokens[k].text);k++) text+=' '+tokens[k].text;
+      }
+      marks.push({at:prefix.length+col,text:text+(bars && j===lastTok?' |':'')});
     }
   }
   const pair=layoutPair(prefix+c.text,marks);
-  return [bars?'|'+pair.chords.slice(1):pair.chords,pair.lyric];
+  return [bars?'|'+pair.chords.slice(1)+repeat:pair.chords,pair.lyric];
 }
 
 // A sung line's window: to its end tag or the next line, at most 8 s.
@@ -195,7 +202,7 @@ export function barEvidence(lines:string[],chunk:Cue[],end?:number) {
 
 // en: the song's language (syllable and stress rules), when known. bar: the
 // song's bar length in seconds from word times (barLength), when it has one.
-export function align(lines:string[],chunk:Cue[],end?:number,en?:boolean,bar?:number|null,spread?:Map<Cue,number[]>) {
+export function align(lines:string[],chunk:Cue[],end?:number,en?:boolean,bar?:number|null,spread?:Map<Cue,number[]>,written=false) {
   const out:string[]=[];
   let i=0, used=0;
   // Reflow an earlier import as one continuous grid even when the previous
@@ -205,7 +212,7 @@ export function align(lines:string[],chunk:Cue[],end?:number,en?:boolean,bar?:nu
   function flush() { if (run.length) compact.push('| '+run.join(' | ')+' |'); run=[] }
   for (const line of lines) {
     const bars=grid(line);
-    if (bars && run.length+bars.length<=256) run.push(...bars);
+    if (!written && bars && run.length+bars.length<=256) run.push(...bars);
     else { flush(); compact.push(line) }
   }
   flush();
@@ -233,8 +240,10 @@ export function align(lines:string[],chunk:Cue[],end?:number,en?:boolean,bar?:nu
       limit=i;
       while (limit<chunk.length && (fraction(limit)+fraction(limit+1))/2<=used/total) limit++;
     }
-    if (!bars || limit<=i) {
-      if (limit>i) { out.push(...paired(line,chunk[i],span(i),en)); i++ }
+    // Written rows retain their boundaries and symbols. Extra lyrics in
+    // this unequal-length section are always reviewed before acceptance.
+    if (written || !bars || limit<=i) {
+      if (limit>i) { out.push(...paired(line,chunk[i],span(i),en,bar,undefined,written)); i++ }
       else out.push(line);
       while (i<limit) out.push(chunk[i++].text);
       continue;

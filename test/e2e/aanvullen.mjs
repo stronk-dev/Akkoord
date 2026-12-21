@@ -2,11 +2,11 @@
 // the text editor's toolbar (badge, tooltip, always visible at 390) opens one
 // proposal for the whole song in place of the text; bars on chord-only rows
 // only, a Nakijken row marked "?" and not taken, Overnemen and Laten per
-// change, filter chips, Volgende, Alleen een deel. Terug saves nothing; Alles
-// overnemen saves one labelled revision with one undo; a stale base keeps the
+// change, filter chips, Volgende, Alleen een deel. Terug saves nothing; Selectie
+// opslaan saves one labelled revision with one undo; a stale base keeps the
 // proposal and starts again on the newest version. Bars without audio come
 // from Tempo and the line times, or are counted (all Nakijken). The journey
-// J3: Bewerken, the Aanvullen icon, Alles overnemen. Fictional songs only.
+// J3: Bewerken, the Aanvullen icon, Selectie opslaan. Fictional songs only.
 // Sources (A8, A9): a song without chords offers Akkoorden erbij (the server's
 // catalogue, faked here, or a pasted chart), a chord-only song offers Tekst
 // erbij (LRCLIB, faked, or pasted words); preview first, capo shapes one tap,
@@ -71,13 +71,13 @@ try {
       return {label:b.getAttribute('aria-label'),tip:b.dataset.tip,icon:!!b.querySelector('svg'),inBar:r.top>=t.top-1&&r.bottom<=t.bottom+1,more:document.getElementById('edMore').getAttribute('aria-expanded')}`);
     check(btn.label.startsWith('Aanvullen: ontbrekende akkoorden, maatstrepen, tekst of timing voorstellen') && btn.tip.includes('niets wordt bewaard') && btn.icon, 'icon with tooltip and label at ' + w, btn);
     check(btn.inBar && btn.more !== 'true', 'the icon is visible without opening the toolbar\'s Meer at ' + w, btn);
-    check(await p.until(`return document.getElementById('edFillN').textContent==='3' && !document.getElementById('edFillN').hidden`, 4000), 'the badge says what the proposal offers (3) at ' + w, await p.text('#edFillN'));
+    check(await p.until(`return document.getElementById('edFillN').textContent==='5' && !document.getElementById('edFillN').hidden`, 4000), 'the badge includes the two optional chord rows above lyrics (5) at ' + w, await p.text('#edFillN'));
     const n0 = (await revs(id)).length;
 
     // ---- J3 step 2: the proposal ----
     await p.click('#edFill');
     check(await p.until(`return !!document.querySelector('#fillPane .fch') && !document.getElementById('tryBar').hidden`), 'the proposal opens in the editor with the Proberen bar at ' + w);
-    check((await p.text('#tryApply')) === 'Alles overnemen', 'the bar offers Alles overnemen', await p.text('#tryApply'));
+    check((await p.text('#tryApply')) === 'Selectie opslaan (1)', 'only the one preselected change will be saved', await p.text('#tryApply'));
     check(await p.ev(`return getComputedStyle(document.querySelector('#textPane .edwrap')).display==='none' && document.getElementById('edFill').getAttribute('aria-pressed')==='true'`), 'the review takes the place of the text field');
     let b = await blocks();
     check(b.length === 3 && b.map(x => x.id).join(' ') === 'field:time bars:8 bars:17', 'one change per chord-only row plus Time:', b);
@@ -106,7 +106,7 @@ try {
       await tapIn('bars:17', 'take'); await tapIn('bars:8', 'leave');
       t = await src();
       check(row(t, SOLO) && !row(t, INTRO), 'Overnemen and Laten change the sheet at once');
-      check((await p.text('#fSum')).includes('1 overgenomen'), 'the summary counts what is taken', await p.text('#fSum'));
+      check((await p.text('#fSum')).includes('1 van 3 gekozen'), 'the summary counts what is taken', await p.text('#fSum'));
       // A heading on the preview narrows the existing proposal, keeping the decision in that section.
       await p.ev(`[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith('Solo')).click()`);
       check(await p.until(`return document.getElementById('fScope').value==='s2'
@@ -131,7 +131,7 @@ try {
       await p.until(`return !!document.querySelector('#fillPane .fch')`);
     }
 
-    // ---- J3 step 3: Alles overnemen ----
+    // ---- J3 step 3: Selectie opslaan ----
     if (w === 390) {
       await p.click('#fillPane [data-scope-section="2"]');
       check(await p.until(`return document.getElementById('fScope').value==='s2'`)
@@ -141,7 +141,7 @@ try {
       await tapIn('bars:17', 'take');
     }
     await p.click('#tryApply');
-    check(await p.until(`return !document.getElementById('fillPane') && document.getElementById('tryBar').hidden`, 6000), 'Alles overnemen closes the proposal at ' + w);
+    check(await p.until(`return !document.getElementById('fillPane') && document.getElementById('tryBar').hidden`, 6000), 'Selectie opslaan closes the proposal at ' + w);
     const d = await doc(id), rl = await revs(id);
     const want = w === 390 ? 'Aangevuld: maatstrepen · Intro, Solo' : 'Aangevuld: maatstrepen · Intro';
     check(row(d.body, INTRO) && (w === 390) === row(d.body, SOLO) && !d.body.includes('Time:'), 'saved: taken rows written, Nakijken rows left unless taken at ' + w, d.body);
@@ -186,11 +186,41 @@ try {
     check(cb.length === 1 && cb[0].q && !cb[0].on, 'counted bars are one Nakijken change, not taken at ' + w, cb);
     check((await p.text('#fillPane .fplan')).includes('Zonder tijden geteld'), 'the plan line says the bars are counted');
     await shot('counted-' + w);
-    await p.click('#tryApply');
-    check(await p.until(`return document.getElementById('toast')?.textContent.includes('Niets overgenomen')`, 3000) && !!(await p.ev(`return document.getElementById('fillPane')`)), 'Alles overnemen with nothing taken says so and stays open');
+    check(await p.ev(`return document.getElementById('tryApply').disabled && document.getElementById('tryApply').textContent==='Selectie opslaan (0)'`), 'save stays disabled until a change is selected');
     await tapIn(cb[0].id, 'take');
     await p.click('#tryApply');
     check(await p.until(`return (await (await fetch('/api/songs/${cid}')).json()).body.includes('| C | G | Am | F |')`, 6000), 'a counted row is written once taken at ' + w);
+  }
+
+  // Existing bars in the intro, all other chords over words. A sequence
+  // match is evidence for review, never a request to save the whole song.
+  for (const [w,h] of [[1440,900],[390,844]]) {
+    await p.size(w,h);
+    const verse = ['Am           F', 'Onder aan de kade', '   Dm          E', 'de lampen gaan uit'];
+    const chart = [`Title: Oever ${w}`, 'Time: 4/4', '', '[Intro]', '| Am | F | Dm | E |', '',
+      '[Couplet]', ...verse, ...verse, '', '[Slot]', 'F', 'Tot morgen', ''].join('\n');
+    const id = await make(chart);
+    await openSong(id);
+    await bewerken();
+    const before = (await revs(id)).length;
+    await p.click('#edFill');
+    check(await p.until(`return !!document.querySelector('#fillPane [data-pattern]')`), 'the repeated intro is offered above the words at '+w);
+    const initial = await blocks();
+    check(initial.length===5 && initial.every(c=>c.q&&!c.on) && await src()===chart,'all paired changes start unchecked',initial);
+    await p.click('#fillPane [data-pattern]');
+    check((await p.text('#tryApply'))==='Selectie opslaan (4)' && (await src()).includes('[Slot]\nF\n'), 'selecting the pattern leaves the last chord alone');
+    const first = initial[0].id;
+    await tapIn(first,'leave');
+    check((await p.text('#tryApply'))==='Selectie opslaan (3)' && (await revs(id)).length===before, 'individual choices refine the preview before saving');
+    await tapIn(first,'adjust');
+    check(await p.ev(`return document.getElementById('tryApply').disabled`),'unfinished typing cannot be saved accidentally');
+    await p.click('#fillPane [data-edit-cancel]');
+    const preview = await src();
+    check(preview.split('\n').filter(l=>l.includes('|')).length===4 && preview.includes(verse[0]), 'the preview has the intro and three chosen edits');
+    check(await p.ev(`const f=document.getElementById('fillPane'),b=document.getElementById('tryApply').getBoundingClientRect();return b.width>0 && b.right<=innerWidth+1 && b.bottom<=innerHeight+1 && f.scrollWidth<=f.clientWidth+1`), 'save remains visible with no pane overflow at '+w);
+    await shot('pattern-'+w);
+    await p.click('#tryApply');
+    check(await p.until(`return !document.getElementById('fillPane')`,6000) && (await doc(id)).body===preview && (await revs(id)).length===before+1, 'saving commits exactly the reviewed selection in one revision');
   }
 
   // ---------- sources: Akkoorden erbij and Tekst erbij (A8, A9) ----------
@@ -265,7 +295,7 @@ try {
     }
     check(!(await leaked()).length, 'no request carried the words', await leaked());
     await tapOn('#tryApply');
-    check(await p.until(`return !document.getElementById('fillPane')`, 6000), 'Alles overnemen saves at ' + w);
+    check(await p.until(`return !document.getElementById('fillPane')`, 6000), 'Selectie opslaan saves at ' + w);
     const d = await doc(id), rl = await revs(id);
     check(rl.length === n0 + 1 && rl.some(r => r.label === 'Aangevuld: akkoorden · Couplet, Refrein · uit Chordonomicon'), 'one labelled revision with the source', rl.map(r => r.label));
     check(d.body.includes('de goot zingt met ons mee') && (w === 1440 ? d.body.includes('Bm ') : /^\s*A\s+D\s*$/m.test(d.body)), 'the chords are in the saved text', d.body);
@@ -322,21 +352,27 @@ try {
     }
     check(await p.until(`return document.querySelectorAll('#fillPane .fch.k-lyrics.on').length===6`), 'the words arrive as changes under the chords at ' + w);
     check(await p.ev(`return !document.querySelector('#fillPane .fch.k-bars') && !document.querySelector('#fillPane .fch[data-id="field:time"]')`), 'no bar lines are proposed where words go');
-    check(await p.ev(`return document.querySelector('#fillPane .fdropg').textContent.includes('Maatstrepen boven zang weg (4)')`), 'the group "Maatstrepen boven zang weg" names the four rows');
+    check(await p.ev(`return document.querySelector('#fillPane .fdropg').textContent.includes('Maatstrepen boven tekst (4)') &&
+      document.querySelector('#fillPane [data-dropall="0"]').getAttribute('aria-pressed')==='true'`), 'Houden is selected for the four written grids');
+    const grids = text => text.split('\n').filter(line => line.includes('|')).map(line => line.replace(/\s+/g, ' ')).join('\n');
     t = await src();
-    check(t.includes('De stoep is warm') && !/^\s*\|\s*Am/m.test(t.split('[Couplet 1]')[1].split('[Refrein]')[0]), 'the sheet shows the words, bars over them gone');
-    await tapOn('#fillPane [data-dropall="0"]');
-    check(/\|/.test((await src()).split('[Couplet 1]')[1].split('[Refrein]')[0]), 'Houden keeps the bar marks over the words');
+    check(t.includes('De stoep is warm') && grids(t) === grids(L), 'adding words preserves every written bar, repeated chord and hold');
+    await tapOn('#fillPane [data-id="lyrics:5"] [data-keepbars]');
+    check(grids(await src()) === grids(L).split('\n').slice(1).join('\n'), 'removing bars on one row leaves the others in place');
     await tapOn('#fillPane [data-dropall="1"]');
+    check(!grids(await src()), 'Weghalen removes the marks only on request');
+    await tapOn('#fillPane [data-dropall="0"]');
+    check(grids(await src()) === grids(L), 'Houden restores the written marks over the words');
     await shot('text-' + w);
     check(!(await leaked()).length, 'no request carried the words', await leaked());
     const fit = await p.ev(`const f=document.getElementById('fillPane');return document.scrollingElement.scrollWidth<=innerWidth+1&&f.scrollWidth<=f.clientWidth+1`);
     check(fit, 'no sideways scroll with the source cards at ' + w);
     await tapOn('#tryApply');
-    check(await p.until(`return !document.getElementById('fillPane')`, 6000), 'Alles overnemen saves the words at ' + w);
+    check(await p.until(`return !document.getElementById('fillPane')`, 6000), 'Selectie opslaan saves the words at ' + w);
     const ld = await doc(lid), ll = await revs(lid);
     const src2 = w === 1440 ? 'LRCLIB' : 'Geplakt';
     check(ll.length === l0 + 1 && ll.some(r => r.label === `Aangevuld: tekst · Couplet 1, Refrein, Couplet 2 · uit ${src2}`), 'one labelled revision with the source', ll.map(r => r.label));
+    check(grids(ld.body) === grids(L), 'the saved text keeps the original measures at ' + w);
     check(ld.body.includes('De bakker veegt zijn drempel schoon') && ld.body.includes('[Couplet 2]'), 'the words are in the saved text');
   }
   finish();

@@ -3,7 +3,7 @@
 // its Timing from the server, the size asked before any audio download) and
 // *Meetikken* (tap the first beat of each bar while Meespelen plays). The
 // result refreshes the proposal; the plan line names what was used; nothing
-// is saved before Alles overnemen. The take's server data is answered here;
+// is saved before Selectie opslaan. The take's server data is answered here;
 // Meetikken taps over a silent local WAV. Fictional songs only.
 // usage: node test/e2e/aanvullentake.mjs <baseURL> <invite>
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -100,7 +100,7 @@ try {
   await shot('tapped-1440');
   await p.ev(`document.querySelectorAll('#fillPane .fch.k-bars [data-take]').forEach(b=>b.click())`);
   await p.click('#tryApply');
-  check(await p.until(`return !document.getElementById('fillPane')`, 6000), 'Alles overnemen saves');
+  check(await p.until(`return !document.getElementById('fillPane')`, 6000), 'Selectie opslaan saves');
   const body = (await api('GET', `/api/songs/${id}`)).j.body;
   check(/^\|.*C.*\|/m.test(body) && !/\|.*keuken/.test(body), 'the tapped bars are written on chord rows only', body);
   check((await revs(id)).length === n0 + 1, 'one revision');

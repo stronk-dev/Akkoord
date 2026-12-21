@@ -6,7 +6,7 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // suggestion colour, a bar to check dashed with a "?"), with Overnemen and Laten
 // per change and per section, filter chips per kind, Vorige and Volgende, and
 // Alleen een deel. The sheet beside it shows the song as it would be saved.
-// Saving (Alles overnemen in the Proberen bar), undo and a stale base belong
+// Saving (Selectie opslaan in the Proberen bar), undo and a stale base belong
 // to songs.ts; this module only keeps the choices.
 //
 // Source cards (A8, A9): when sheetGaps says chords or words are missing, a
@@ -14,7 +14,7 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // (artist, title and the song's Spotify id, the importer's search) or a pasted
 // chart; *Tekst erbij* from LRCLIB (the importer's signed-in request: artist
 // and title, then the record id) or pasted words. Everything is worked out in
-// this browser (fill.ts); nothing is saved before Alles overnemen. A group's
+// this browser (fill.ts); nothing is saved before Selectie opslaan. A group's
 // source can be swapped per section (Bron), a chart in capo shapes is one
 // switch away, and a change can be edited in place (Aanpassen).
 //
@@ -31,6 +31,7 @@ import {
   type Card, type Change, type ChordSource, type Proposal, type Scope, type Sources,
 } from '../song/proposal.ts';
 import { fmtClock, headRow, parseClock, parseSong } from '../song/parse.ts';
+import { repeatedGrid } from '../song/pairedBars.ts';
 import { sheetGaps } from '../song/gaps.ts';
 import { sourceHere, spotName, type Spot } from '../song/tools.ts';
 import { chartFromPaste, chartFromProgression } from '../song/fill.ts';
@@ -50,6 +51,7 @@ export interface FillOptions {
   selection?: [number, number] | null;
   /** Show the text as it would be saved now (the sheet and the read-only editor). */
   show(text: string): void;
+  selectionState(n: number, editing: boolean, blocked: boolean): void;
   /** Sources brought in earlier (the proposal made again on the newest version). */
   sources?: Sources;
   /** The band song (and personal version), for bar lines from a take or Meetikken. */
@@ -134,7 +136,7 @@ export function fillBadge(text: () => string, on: boolean) {
   badgeT = window.setTimeout(() => {
     let k = 0;
     // Changes from the text, plus a source card per missing piece (chords, words).
-    try { const p = buildProposal(text()); k = p.changes.length + p.cards.length } catch { k = 0 }
+    try { const p = buildProposal(text()); k = p.changes.length + p.cards.length + (p.pairedOffer ?? 0) } catch { k = 0 }
     n.hidden = !k;
     n.textContent = String(k);
     document.getElementById('edFill')?.setAttribute('aria-label', `${uiText('uiLiedjes.aanvullenOntbrekendeAkkoordenMaatstrepenTekst')}${k ? ` (${k} voorstel${k > 1 ? 'len' : ''})` : ''}`);
@@ -192,7 +194,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   let p: Proposal;
   try { p = make(scope, sources) } catch { sources = {}; p = make(scope) }
   // Direct edits are preselected. Source repairs keep their confidence defaults.
-  let chosen = new Map<string, boolean>(toolOnly ? extra.map(c => [c.id, true] as [string, boolean]) : []);
+  let chosen = new Map<string, boolean>(toolOnly ? extra.map(c => [c.id, !c.paired] as [string, boolean]) : []);
   /** Aanpassen: the person's own version of a change (rows as they go into the text). */
   let edited = new Map<string, string[]>();
   let editing: string | null = null;
@@ -233,7 +235,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
 
   /** A new proposal on the same base (other sources): choices stay for the changes that stayed the same. */
   function adopt(q: Proposal) {
-    const same = (id: string) => { const a = p.changes.find(c => c.id === id), b = q.changes.find(c => c.id === id); return !!a && !!b && a.after.join('\n') === b.after.join('\n') && (a.withBars ?? []).join('\n') === (b.withBars ?? []).join('\n') };
+    const same = (id: string) => { const a = p.changes.find(c => c.id === id), b = q.changes.find(c => c.id === id); return !!a && !!b && a.after.join('\n') === b.after.join('\n') && (a.withoutBars ?? []).join('\n') === (b.withoutBars ?? []).join('\n') };
     for (const k of [...chosen.keys()]) if (!same(k.replace(/^drop:/, ''))) chosen.delete(k);
     for (const k of [...edited.keys()]) if (!same(k)) edited.delete(k);
     if (editing && !same(editing)) editing = null;
@@ -298,15 +300,20 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   function plan(): string {
     if (toolOnly) return uiText('uiLiedjes.alleenDezePlekOvernemenBewaart');
     const m = p.meter, used = p.used.join(' · ');
-    const bars = p.changes.some(c => c.kind === 'bars');
+    const bars = p.changes.some(c => c.kind === 'bars' && !c.paired);
     const meter = bars || m.given ? ` ${uiText('musicMsg.meter')} ${m.given ? uiText('uiLiedjes.uitTime') : uiText('musicMsg.estimated')}: ${m.beats}/${m.unit}${m.given ? '' : ` (${m.conf >= 0.8 ? uiText('musicMsg.certain') : m.conf >= 0.5 ? uiText('musicMsg.likely') : uiText('musicMsg.review')})`}.` : '';
     const counted = p.source === 'count' && bars ? ` ${uiText('uiLiedjes.zonderTijdenGeteldElkeMaat')}` : '';
+    const paired = p.changes.some(c => c.paired) ? uiText('musicMsg.pairCheck') : '';
+    const skipped = p.pairedSkipped ? uiText('musicMsg.pairSkip') : '';
+    if (paired && !bars && !used) return [paired, skipped].filter(Boolean).join(' ');
     const later = p.later.length ? ` ${uiText('uiLiedjes.nietInDitVoorstel')} ${esc(p.later.join(', '))}.` : '';
-    return `${used ? uiText('musicMsg.used', { sources:esc(used) }) : ''}${meter}${counted}${later}`.trim();
+    return `${used ? uiText('musicMsg.used', { sources:esc(used) }) : ''}${meter}${counted}${later} ${paired} ${skipped}`.trim();
   }
 
   function summary(): string {
     const n = counts(p), on = p.changes.filter(c => taken(c, chosen)).length;
+    if (!n.all && p.pairedOffer) return uiText('musicMsg.pairReason');
+    if (!n.all && p.pairedSkipped && !p.cards.length) return uiText('uiLiedjes.nakijken');
     if (!n.all) return repair || p.cards.length ? uiText('uiLiedjes.kiesEenBron') : uiText('uiLiedjes.nietsAanTeVullen');
     return `${uiText(n.all > 1 ? 'musicMsg.changes' : 'musicMsg.change', {n:n.all,on})}${n.check ? ` · ${uiText('musicMsg.check', { n:n.check })}` : ''}`;
   }
@@ -337,9 +344,10 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const s = sources.text, info = p.text;
     if (!s || !info) return '';
     const label = s.list.find(x => x.id === s.pick)?.label ?? '';
-    const drops = p.changes.filter(c => c.dropsBars);
-    const off = drops.filter(c => !dropping(c, chosen)).length;
-    const group = drops.length ? `<div class="fopt fdropg"><span class="small"><b>${uiText('uiLiedjes.maatstrepenBovenZangWeg')}</b> (${drops.length}${uiText('uiLiedjes.zangregelsKrijgenGeenMaatstrepen')}</span><span class="seg" role="group" aria-label="${uiAttribute('uiLiedjes.maatstrepenBovenZangWeg')}"><button class="sm" data-dropall="1" aria-pressed="${!off}">${uiText('firstbook.remove')}</button><button class="sm" data-dropall="0" aria-pressed="${off === drops.length}">${uiText('uiLiedjes.houden')}</button></span></div>` : '';
+    const drops = p.changes.filter(c => c.dropsBars && !edited.has(c.id));
+    const kept = drops.filter(c => !dropping(c, chosen)).length;
+    const group = drops.length && !editing ? `<div class="fopt fdropg"><span class="small"><b>${uiText('uiLiedjes.maatstrepenBovenTekst')}</b> (${drops.length}) ${uiText('uiLiedjes.maatstrepenStandaard')}</span>` +
+      `<span class="seg" role="group" aria-label="${uiAttribute('uiLiedjes.maatstrepenBovenTekst')}"><button class="sm" data-dropall="0" aria-pressed="${kept === drops.length}">${uiText('uiLiedjes.houden')}</button><button class="sm" data-dropall="1" aria-pressed="${!kept}">${uiText('firstbook.remove')}</button></span></div>` : '';
     const unused = info.unused.length ? `<p class="small">${uiText('uiLiedjes.nieuwUitDeBronNiet')} ${esc(info.unused.join(', '))}.</p>` : '';
     return `<div class="fused"><p class="small">${uiText('firstday.off')} <b>${esc(label)}</b>${counts(p).lyrics ? '' : ` ${uiText('uiLiedjes.geenSectieKonTekstKrijgen')}`}.</p>${group}${unused}</div>`;
   }
@@ -380,7 +388,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   /** Maatstrepen uit tellen: bar lines from the band's take or from Meetikken instead of the text's times. */
   function barsCard(): string {
     if (!o.song) return '';
-    const open = sheetGaps(base, scope).open.includes('bars') || p.changes.some(c => c.kind === 'bars') || p.kept.length;
+    const open = sheetGaps(base, scope).open.includes('bars') || p.changes.some(c => c.kind === 'bars' && !c.paired) || p.kept.some(k => k.level !== 'Zeker');
     if (!open && !sources.bars) return '';
     const last = meetikkenFor(o.song);
     const lastOk = last && !sources.bars?.inputs.taps?.length ? last : null;
@@ -394,11 +402,21 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       (bt.link && o.toSources ? `<div class="fopt"><button type="button" class="sm" data-to-sources data-tip="${uiAttribute('uiLiedjes.bronnenEenTakeUploadenOf')}">${icon('wave')} ${uiText('uiLiedjes.naarBronnen')}</button></div>` : '') + `</section>`;
   }
 
+  function patternGroup() {
+    if (!p.changes.some(c => c.paired)) return;
+    const group = repeatedGrid(song, p.changes.filter(c => !edited.has(c.id)));
+    if (!group) return;
+    const all = group.ids.every(id => chosen.get(id));
+    const label = uiText(all ? 'musicMsg.clearPattern' : 'musicMsg.choosePattern', { n:group.ids.length });
+    const html = `<div class="fopt"><span class="small">${uiText('musicMsg.samePattern')}</span><code>${esc(group.grid)} × ${group.repeats}</code> <button type="button" class="sm" data-pattern>${label}</button></div>`;
+    return { ...group, all, html };
+  }
+
   function cardsHtml(): string {
     if (repair) return `<div class="fsrcs">${cardHtml(repair.kind)}</div>`;
     if (toolOnly && lastRepair) return `<div class="fsrcs"><button type="button" class="sm" data-change-repair>${uiText('uiLiedjes.andereBron')}</button></div>`;
     if (toolOnly) return '';
-    const bars = barsCard();
+    const bars = (patternGroup()?.html ?? '') + barsCard() + (p.pairedOffer ? `<div class="fopt"><button type="button" class="sm" data-paired>${uiText('musicMsg.pairOffer', { n:p.pairedOffer })}</button></div>` : '');
     const list = p.cards.filter(k => k === 'chords' || k === 'lyrics');
     // A card stays while its source is in use, also when the piece is no longer missing in this part.
     if (sources.chords && !list.includes('chords')) list.push('chords');
@@ -431,16 +449,18 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const edit = editing === c.id
       ? `<textarea class="fedit" rows="${Math.min(12, lines.length + 1)}" aria-label="${esc(what)} aanpassen" spellcheck="false">${esc(lines.map(l => l.replace(/\r$/, '')).join('\n'))}</textarea><div class="fopt"><button type="button" class="sm pri" data-edit-done>${labelText('runband.finish')}</button><button type="button" class="sm" data-edit-cancel>${uiText('firstsub.cancel')}</button>${own ? `<button type="button" class="sm" data-edit-reset>${uiText('uiLiedjes.voorstelTerug')}</button>` : ''}</div>`
       : gone ? `<p class="small fgone">${icon('eraser')} ${uiText('uiLiedjes.deRegelGaatWeg')}</p>` : `<pre class="fnew" aria-label="${uiAttribute('uiLiedjes.wordt')}">${neu}</pre>`;
-    const drop = c.dropsBars ? `<p class="small fdrop">${dropping(c, chosen) ? uiText('uiLiedjes.deMaatstrepenBovenDezeZang') : uiText('uiLiedjes.deMaatstrepenBlijvenStaan')} <button type="button" class="sm" data-keepbars aria-pressed="${!dropping(c, chosen)}">${uiText('uiLiedjes.maatstrepenHouden')}</button></p>` : '';
+    const drop = c.dropsBars && !own && !editing ? `<p class="small fdrop">${dropping(c, chosen) ? uiText('uiLiedjes.deMaatstrepenBovenDezeZang') : uiText('uiLiedjes.deMaatstrepenBlijvenStaan')} <button type="button" class="sm" data-keepbars>${dropping(c, chosen) ? uiText('uiLiedjes.maatstrepenHouden') : uiText('uiLiedjes.maatstrepenWeghalen')}</button></p>` : '';
     return `<div class="fch ${on ? 'on' : 'off'}${decided ? ' decided' : ''}${matches(c) ? '' : ' dim'}${c.tool ? ' ftool' : ''} lv-${c.level} k-${c.kind}" id="fc-${esc(c.id.replace(/[:+]/g, '-'))}" data-id="${esc(c.id)}" data-row="${c.from}" tabindex="-1">` +
-      `<div class="fbar">${c.tool ? `<span class="ftl" title="${uiAttribute('chart.tools')}">${icon('brush')} ${esc(c.tool)}</span>` : ''}${levelChip(c)}<span class="fwhat">${what}${c.where ? ` · ${esc(c.where)}` : ''}${from}</span>${own ? '<span class="flv">aangepast</span>' : ''}<span class="fwhy small">${esc(c.why)}</span><span class="sp"></span>` +
-      `<span class="seg" role="group" aria-label="${esc(what)}${c.where ? ' in ' + esc(c.where) : ''}"><button class="sm" data-take aria-pressed="${on}">${icon('check')} ${uiText('songKey.use')}</button><button class="sm" data-leave aria-pressed="${!on}">${icon('x')} ${uiText('uiLiedjes.laten')}</button>` +
+      `<div class="fbar">${c.tool ? `<span class="ftl" title="${uiAttribute('chart.tools')}">${icon('brush')} ${esc(c.tool)}</span>` : ''}${levelChip(c)}<span class="fwhat">${what}${c.where ? ` · ${esc(c.where)}` : ''}${from}</span>${own ? '<span class="flv">aangepast</span>' : ''}<span class="fwhy small">${c.paired ? uiText('musicMsg.pairReason') : esc(c.why)}</span><span class="sp"></span>` +
+      `<span class="seg" role="group" aria-label="${esc(what)}${c.where ? ' in ' + esc(c.where) : ''}"><button class="sm" data-take aria-pressed="${on}">${icon('check')} ${uiText('musicMsg.select')}</button><button class="sm" data-leave aria-pressed="${!on}">${icon('x')} ${uiText('musicMsg.leave')}</button>` +
       `<button class="sm" data-adjust aria-label="${uiAttribute('setlist.edit')}" data-tip="${uiAttribute('uiLiedjes.aanpassenZelfDeNieuweRegels')}">${icon('pencil')}<span class="fel"> ${uiText('setlist.edit')}</span></button></span></div>` +
       (old ? `<pre class="fold" aria-label="${uiAttribute('uiLiedjes.was')}">${old}</pre>` : '') + edit + drop + `</div>`;
   }
 
   function doc(): string {
     if (repair && !p.changes.length) return `<p class="fnone">${uiText('uiLiedjes.kiesEenBronVoorDeze')}</p>`;
+    if (!p.changes.length && p.pairedOffer) return '';
+    if (!p.changes.length && p.pairedSkipped && !p.cards.length) return '';
     if (!p.changes.length) return p.cards.length && !sources.chords && !sources.text
       ? `<p class="fnone">${icon('fill')} ${uiText('uiLiedjes.kiesHierbovenEenBronHet')}</p>`
       : `<p class="fnone">${icon('check')} ${uiText('uiLiedjes.nietsAanTeVullen2')}${scope.sections || scope.rows ? ` ${uiText('uiLiedjes.inDitDeel')}` : ''}${uiText('uiLiedjes.elkeAkkoordregelHeeftAlMaatstrepen')}</p>`;
@@ -489,6 +509,8 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
 
   function draw() {
     const n = counts(p);
+    const selected = p.changes.filter(c => taken(c, chosen)).length;
+    o.selectionState(selected, !!editing, !!staleNote || !selected || now() === base);
     root.innerHTML =
       (toolOnly ? `<div class="fhd"><div class="fttl">${icon('brush')}<b>${esc(toolTitle)}</b><span class="small" id="fSum">${summary()}</span></div>`
         : `<div class="fhd"><div class="fttl">${icon('fill')}<b>${uiText('firstday.proposal')}</b><span class="small" id="fSum">${summary()}</span><span class="sp"></span>` +
@@ -665,6 +687,20 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
 
   root.addEventListener('click', e => {
     const t = e.target as HTMLElement;
+    if (t.closest('[data-pattern]')) {
+      const group = patternGroup();
+      if (group && !editing) decide(group.ids, !group.all);
+      root.querySelector<HTMLElement>('[data-pattern]')?.focus({ preventScroll:true });
+      return;
+    }
+    if (t.closest('[data-paired]')) {
+      const next = { ...sources, includePaired: true };
+      const q = make(scope, next);
+      sources = next; filter = 'all'; adopt(q);
+      const first = p.changes.find(c => c.paired);
+      if (first) focusIn(first.id, '[data-take]');
+      return;
+    }
     // A tool is active: a tap on a row of the review names that spot.
     const heading = t.closest<HTMLElement>('[data-scope-section]');
     if (heading) {
@@ -691,7 +727,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     }
     if (t.closest('[data-keepbars]') && ch) { const c = p.changes.find(x => x.id === ch.dataset.id); if (c) { chosen.set('drop:' + c.id, !dropping(c, chosen)); draw(); push(); focusIn(c.id, '[data-keepbars]') } return }
     const da = t.closest<HTMLElement>('[data-dropall]');
-    if (da) { for (const c of p.changes) if (c.dropsBars) chosen.set('drop:' + c.id, da.dataset.dropall === '1'); draw(); push(); root.querySelector<HTMLElement>(`[data-dropall="${da.dataset.dropall}"]`)?.focus(); return }
+    if (da) { for (const c of p.changes) if (c.dropsBars && !edited.has(c.id)) chosen.set('drop:' + c.id, da.dataset.dropall === '1'); draw(); push(); root.querySelector<HTMLElement>(`[data-dropall="${da.dataset.dropall}"]`)?.focus(); return }
     const st = t.closest<HTMLElement>('[data-sec-take],[data-sec-leave]');
     if (st) {
       const sec = +(st.dataset.secTake ?? st.dataset.secLeave!);
@@ -787,11 +823,11 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       if (toolOnly) {
         // Another spot: the earlier run was not taken, so this one takes its place.
         extra = run.changes; toolTitle = run.title;
-        chosen = new Map(run.fromSource ? [] : extra.map(c => [c.id, true] as [string, boolean])); edited = new Map(); editing = null; shown = new Set();
+        chosen = new Map(run.fromSource ? [] : extra.map(c => [c.id, !c.paired] as [string, boolean])); edited = new Map(); editing = null; shown = new Set();
         p = make(scope, sources);
       } else {
         extra = [...extra.filter(x => !run.changes.some(r => overlaps(r, x))), ...run.changes];
-        for (const c of run.changes) { chosen.delete(c.id); edited.delete(c.id) }
+        for (const c of run.changes) { chosen.delete(c.id); chosen.delete('drop:' + c.id); edited.delete(c.id) }
         let q: Proposal;
         try { q = make(scope, sources) } catch { q = make(scope) }
         // Choices stay for the changes that are still there.

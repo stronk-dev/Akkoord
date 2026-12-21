@@ -87,7 +87,7 @@ try {
     check(await bewerken(), 'Bewerken shows the tool palette at ' + w);
     await p.click('#toolPal');
     const pal = await p.ev(`const pal=document.getElementById('toolPal'),fill=document.getElementById('edFill'),dock=document.getElementById('toolDock');
-      return {inBar:pal.parentElement.id==='edTools'&&pal.previousElementSibling===fill,dockHidden:!dock?.offsetHeight,
+      return {inBar:pal.parentElement.id==='edTools'&&pal.nextElementSibling===fill,dockHidden:!dock?.offsetHeight,
         tools:[...document.querySelectorAll('.ctx [role=menuitem]')].map(b=>({label:b.querySelector('.mi-l')?.firstChild.textContent,key:b.querySelector('kbd')?.textContent,tip:b.querySelector('.small')?.textContent,icon:!!b.querySelector('svg'),hit:Math.min(b.offsetWidth,b.offsetHeight)})),
         head:pal.dataset.tip}`);
     check(pal.tools.map(t=>t.label).join('|')==='Maatstrepen hier|Wissen|Transponeren hier|Uitlijnen|Akkoorden hier opnieuw|Tekst hier ophalen','one menu lists all six tools',pal.tools);
@@ -106,7 +106,7 @@ try {
     check(await reviewOpen(), 'a tap on the Brug header opens the review for that spot at ' + w);
     check(await p.ev(`const b=document.getElementById('secBar');return document.body.classList.contains('tooling')&&(!b||b.hidden)`), 'with a tool on, the header tap selects the section and the section panel stays shut at ' + w);
     const tr = await p.ev(`return {title:document.querySelector('#fillPane .fttl b')?.textContent,apply:document.getElementById('tryApply').textContent,tool:document.querySelectorAll('#fillPane .fch.ftool').length,gone:!!document.querySelector('#fillPane .fgone'),scope:!!document.getElementById('fScope')}`);
-    check(tr.title === 'Wissen · Brug' && tr.apply === 'Overnemen' && tr.tool === 1 && tr.gone && !tr.scope, 'the review shows the one spot, its tool and Overnemen', tr);
+    check(tr.title === 'Wissen · Brug' && tr.apply === 'Selectie opslaan (1)' && tr.tool === 1 && tr.gone && !tr.scope, 'the review shows the one spot, its tool and Overnemen', tr);
     let t = await src();
     check(!t.includes('Dm          E7') && t.includes('we wachten op de laatste tram'), 'the preview erases the chords and keeps the words');
     check((await revs(id)).length === n0, 'nothing is saved before Overnemen');
@@ -121,11 +121,17 @@ try {
     check(await p.until(`return !!document.querySelector('#toast:not([hidden]) .undo')`, 3000), 'with an undo toast');
     check((await toolOn()) === 'erase', 'the tool stays active after Overnemen');
 
-    // ---- Maatstrepen hier: refused on a sung line; Esc leaves ----
+    // ---- Maatstrepen hier: review just the chords above a sung line; Esc leaves ----
     await key('m');
     check((await toolOn()) === 'bars', 'the key M picks Maatstrepen hier');
     await tapRow(await rowOf('De lantaarn'));
-    check(await p.until(`return document.getElementById('toolMsg')?.textContent==='Zang krijgt geen maatstrepen.'`, 3000) && !(await p.ev(`return !!document.getElementById('fillPane')`)), 'a sung line gets no bar lines, and says why');
+    check(await reviewOpen() && await p.ev(`return document.getElementById('tryApply').disabled && document.querySelector('.fch.ftool .fnew').textContent.includes('|')`), 'the paired chord row gets an unchecked preview');
+    await p.click('.fch.ftool [data-take]');
+    check((await src()).includes('Am             | F\nDe lantaarn knippert in de straat'), 'the divider leaves both anchors and the words untouched');
+    await key('Escape');
+    check(await reviewGone(), 'dismiss the paired preview');
+    await p.ev(`document.getElementById('src').blur()`);
+    await key('m');
     await tapRow(await rowOf('Am F C G'));
     check(await reviewOpen(), 'a chord row gets a review of its bar lines');
     check((await src()).split('\n').some(l => l.startsWith('| Am | F | C | G |')), 'the preview shows the bars', await src());
@@ -174,7 +180,7 @@ try {
     const after = await p.until(`const l=[...document.querySelectorAll('#fillPane .fch')].map(b=>b.dataset.id);return l.some(x=>x.startsWith('tool:erase:'))&&l`, 3000);
     check(after && !after.includes(`bars:${soloRow + 1}`) && after.includes(`tool:erase:${soloRow + 1}`) && after.includes(before.find(x => x.startsWith('bars:') && x !== `bars:${soloRow + 1}`)),
       `a tap on the Solo ${w === 1440 ? 'on the sheet' : 'in the review'} replaces its bar lines with the erase, the rest stays`, { before, after });
-    check((await p.text('#tryApply')) === 'Alles overnemen' && (await p.ev(`return document.querySelectorAll('#fillPane .fch.ftool .ftl').length`)) === 1, 'the proposal keeps Alles overnemen; the tool change carries its marker');
+    check((await p.text('#tryApply')).startsWith('Selectie opslaan (') && (await p.ev(`return document.querySelectorAll('#fillPane .fch.ftool .ftl').length`)) === 1, 'the proposal keeps a single save action; the tool change carries its marker');
     await editorTool(p,'Tekst hier ophalen');
     await p.ev(`[...document.querySelectorAll('#fillPane [data-scope-section]')].find(x=>x.textContent.startsWith('[Couplet]')).click()`);
     await pasteHere('lyrics', 'Een lichtje in de verte\nRimpels op de gracht');

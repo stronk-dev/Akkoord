@@ -1,5 +1,6 @@
 // Two independent musicians edit the same revision. Exercise every resolution
 // with actual saves and verify both the new head and the local rescue copy.
+import { chooseEditorItem } from './editor-ui.mjs';
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base,one,two]=process.argv.slice(2);
 const call=(p,method,path,body)=>p.ev(`const r=await fetch('${path}',{method:'${method}',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body?JSON.stringify(JSON.stringify(body)):'undefined'}});
@@ -42,10 +43,23 @@ try{
     await a.click('#inspX');
     if(w===390){
       await a.click('#edMore');
-      await a.ev(`[...document.querySelectorAll('.ctx [role=menuitem]')].find(e=>e.textContent.includes('Hulp')).click()`);
+      await chooseEditorItem(a,'Hulp');
     }else await a.click('#edHelp');
     check(await a.until(fits('edGuide'))&&await a.ev('return document.querySelectorAll("#edGuide h3").length===6'),'structured writing help at '+w);
+    check(await a.ev(`const d=document.getElementById('edGuide'),sample=d.querySelector('[data-writing-example]')?.textContent||'';
+      return ['[Refrein]','> Zacht beginnen','| C','| G','e|--0--3--|'].every(s=>sample.includes(s))&&d.textContent.includes('Akkoorden meeschuiven met tekst')`),'the guide illustrates notation and names the actual chord movement control at '+w);
     await key(a,'Escape',27);
+    await a.until("return !document.querySelector('#edGuide[open]')");
+    for(const [choice,needle,expected] of [['Sectie','[Refrein]','[Intro]\n\n[Refrein]'],['Notitie','Zie de kust','> \nC    F\nZie de kust']]){
+      await a.ev(`const t=document.getElementById('src');t.focus();const i=t.value.indexOf('${needle}');t.setSelectionRange(i,i)`);
+      await a.click('#edAdd');
+      await chooseEditorItem(a,choice);
+      if(choice==='Sectie')await chooseEditorItem(a,'Intro');
+      check(await a.until(`const t=document.getElementById('src');return document.activeElement===t && t.value.includes(${JSON.stringify(expected)})`),
+        choice+' is inserted at the lyric pair or section with typing focus at '+w);
+      await key(a,'z',90,2);
+      check(await a.until(`return document.getElementById('src').value===${JSON.stringify(chart)}`),choice+' is a single undo at '+w);
+    }
     for(const [word,target] of [['Title:', '[data-a=field]'],['C    F','[data-a=pick]'],['[Refrein]','#secBar button']]){
       await a.ev(`const t=document.getElementById('src');t.focus();const i=t.value.indexOf('${word}');t.setSelectionRange(i,i)`);
       await key(a,'Tab',9);

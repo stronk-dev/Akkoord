@@ -32,9 +32,8 @@
 // line count and the words a section already has; a section whose chord rows
 // match its stanza line for line gets one change per row (the words under the
 // row, the chords moved onto syllables), a section that does not gets one
-// change for the whole section, to check. Bar marks over a sung line go (the
-// band leader's decision: sung lines carry no bars); such a change says so and
-// keeps the version with bars beside it (`withBars`).
+// change for the whole section, to check. A written grid stays above the
+// words unless the person explicitly chooses its plain version (`withoutBars`).
 
 import { levelOf, type Level } from '../music/downbeat.ts';
 import { layoutPair, type Mark } from './anchor.ts';
@@ -57,10 +56,10 @@ export interface FillEdit extends RowEdit {
   kind: 'chords' | 'lyrics' | 'field';
   /** The section's name ("" for a field or an unnamed section). */
   where: string;
-  /** The words of this change went under a chord grid and its bar marks were dropped (the group "Maatstrepen boven zang weg"). */
+  /** Offer the choice to remove bar marks above the added words. */
   dropsBars?: boolean;
-  /** `after` with the bar marks kept, for a person who leaves that group out. */
-  withBars?: string[];
+  /** Alternate rows for explicit removal only. */
+  withoutBars?: string[];
 }
 
 export interface FillResult {
@@ -566,8 +565,8 @@ function plainRow(row: string): string {
 }
 
 /** The words of an empty sung section, or under its chord rows, as aligned rows (alignment.ts align). */
-function laidOut(lines: string[], chunk: Cue[], end: number | undefined, en: boolean): string[] {
-  return align(lines, chunk, end, en, null);
+function laidOut(lines: string[], chunk: Cue[], end: number | undefined, en: boolean, written = false): string[] {
+  return align(lines, chunk, end, en, null, undefined, written);
 }
 
 export interface TextFillOptions {
@@ -660,14 +659,14 @@ export function textIntoChords(src: string, lyrics: Imported | string, opts: Tex
           return;
         }
         const next = chunk[i + 1]?.at ?? nextAt;
-        const after = laidOut([plain], [chunk[i]], next, en).map(x => x + e);
         const grid = plain !== text;
-        const withBars = grid ? laidOut([text], [chunk[i]], next, en).map(x => x + e) : undefined;
+        const after = laidOut([text], [chunk[i]], next, en, grid).map(x => x + e);
+        const withoutBars = grid ? laidOut([plain], [chunk[i]], next, en).map(x => x + e) : undefined;
         const lc = chunk[i].words?.length && anchored && agree !== false ? Math.max(conf, 0.85) : conf;
         const bars = tokenize(after[0]).filter(t => t.chord).map(t => mark(0, t.col, lc, why));
         edits.push({
           kind: 'lyrics', section: p.index, where: p.sec.name, from: row, to, before: raw.slice(row, to), after, bars,
-          ...judged(bars, { conf: lc, why }), ...(grid ? { dropsBars: true, withBars } : {}),
+          ...judged(bars, { conf: lc, why }), ...(grid ? { dropsBars: true, withoutBars } : {}),
         });
       });
       return;
@@ -680,14 +679,14 @@ export function textIntoChords(src: string, lyrics: Imported | string, opts: Tex
     const before = raw.slice(from, to), e = cr(before[0]);
     const lines = before.map(noCr);
     const plain = lines.map(l => (isChordLine(l) ? plainRow(l) : l));
-    const after = laidOut(plain, chunk, nextAt, en).map(x => x + e);
     const grid = plain.some((l, i) => l !== lines[i]);
-    const withBars = grid ? laidOut(lines, chunk, nextAt, en).map(x => x + e) : undefined;
+    const after = laidOut(lines, chunk, nextAt, en, grid).map(x => x + e);
+    const withoutBars = grid ? laidOut(plain, chunk, nextAt, en).map(x => x + e) : undefined;
     const reason = `${rows.length} akkoordregel${rows.length === 1 ? '' : 's'}, ${chunk.length} zangregel${chunk.length === 1 ? '' : 's'}: nakijken`;
     const bars = after.flatMap((l, i) => (isChordLine(noCr(l)) ? [mark(i, Math.max(0, l.search(/\S/)), CHECK, reason)] : []));
     edits.push({
       kind: 'lyrics', section: p.index, where: p.sec.name, from, to, before, after, bars,
-      ...judged(bars, { conf: CHECK, why: reason }), ...(grid ? { dropsBars: true, withBars } : {}),
+      ...judged(bars, { conf: CHECK, why: reason }), ...(grid ? { dropsBars: true, withoutBars } : {}),
     });
   });
 

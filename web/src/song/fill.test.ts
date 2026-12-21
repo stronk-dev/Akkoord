@@ -32,7 +32,7 @@ function report(src: string, r: FillResult): string {
   if (r.check) out.push(`check ${r.check.verdict} · shift ${r.check.shift}${r.check.cause ? ' · ' + r.check.cause : ''}`);
   out.push('--- text (taken)', applyEdits(src, r.edits, e => e.taken), '--- edits');
   for (const e of r.edits) {
-    out.push(`rows ${e.from}-${e.to - 1} ${e.kind} ${e.where || '-'} ${e.level}${e.taken ? '' : ' (niet aangevinkt)'} · ${e.why}${e.dropsBars ? ' · maatstrepen boven zang weg' : ''}`);
+    out.push(`rows ${e.from}-${e.to - 1} ${e.kind} ${e.where || '-'} ${e.level}${e.taken ? '' : ' (niet aangevinkt)'} · ${e.why}${e.dropsBars ? ' · maatstrepen behouden' : ''}`);
     for (const l of e.after) out.push('  | ' + l);
     for (const b of e.bars) out.push(`  ${b.line}:${b.col} ${b.level} ${f2(b.conf)} ${b.why}`);
   }
@@ -85,15 +85,14 @@ test('A9 keeps every chord row\'s chords in order and never touches a section th
     for (const e of r.edits) {
       assert.deepEqual(e.before, rows.slice(e.from, e.to), name);
       const held = (t: string) => t !== '%' && !/^\.+$/.test(t);
-      // A grid row's chord held into the next bar is written once over the words.
-      const grid = e.before.some(l => /\|/.test(l));
-      const before = e.before.flatMap(l => tokenize(l).map(t => t.text.replace(/[|:]/g, '')).filter(t => t && held(t)))
-        .filter((t, i, a) => !grid || t !== a[i - 1]);
+      const before = e.before.flatMap(l => tokenize(l).map(t => t.text.replace(/[|:]/g, '')).filter(t => t && held(t)));
       const after = e.after.flatMap(chordsOf);
       if (e.before.length) assert.deepEqual(after, before, `${name}: rows ${e.from}-${e.to - 1}`);
-      // No bar mark over a sung line, unless the person keeps them (withBars).
-      for (const l of e.after) assert.ok(!/\|/.test(l), `${name}: ${l}`);
-      if (e.dropsBars) assert.ok(e.withBars!.some(l => /\|/.test(l)));
+      if (e.dropsBars) {
+        const grids = (lines: string[]) => lines.filter(l => l.includes('|')).map(squash);
+        assert.deepEqual(grids(e.after), grids(e.before));
+        assert.ok(e.withoutBars!.every(l => !l.includes('|')));
+      } else assert.ok(e.after.every(l => !l.includes('|')));
     }
   }
 });
