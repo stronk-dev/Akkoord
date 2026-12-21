@@ -28,7 +28,12 @@ try {
       return [location.pathname,innerWidth,pLpPaper.offsetWidth,pTabPaper.ariaSelected,trace];`));
   };
 
+  // The empty library opens its template next to the list on desktop.
+  // At phone widths the same route shows only the list.
+  await A.size(1300, 900);
   await A.go('/liedjes');
+  await A.click('#pEdit');
+  check(await A.until(`return document.getElementById('src').checkVisibility()`), 'the blank song opens for editing');
   check((await srcVal(A)).startsWith('Title: Nieuw liedje'), 'empty band: editor holds a template');
   await setSrc(A, song);
   const list0 = await A.until(`const l=await (await fetch('/api/songs')).json();return l.length===1&&l[0].title==='Zomerregen'&&l`);
@@ -37,6 +42,7 @@ try {
   check(await A.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`) === `/liedjes/${id}`, 'URL points at the song');
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body===${JSON.stringify(song.replace(/\r\n/g, '\n'))}`), 'autosave stored the exact text (LF)');
 
+  await A.click('#pEditX');
   // The autosave response can arrive before the first preview frame.
   await A.until(`return document.querySelectorAll('#pages .ak-c').length > 10`);
   await paperPreview();

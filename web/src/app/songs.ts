@@ -2571,6 +2571,7 @@ export function positionSheet(p:{page:number;section:number;scroll?:number}){
 // fixed for the song once the leader has turned; the next song is cut again.
 interface ChunkSet { song: string; chunks: ChunkRange[]; code: string; binding: string; sizes: string; turned: boolean }
 let chunkSet: ChunkSet | null = null, chunkCur = 0, chunkScr: ChunkRange[] = [[0, 1]];
+let localTurn: { song: string; code: string; leader: number; at: number } | undefined;
 const OVERLAP = 'akkoord.samen.overlap';
 const chunkSong = () => `${qi}|${songKey()}`;
 export const overlapOn = () => load<boolean>(OVERLAP, false);
@@ -2659,12 +2660,11 @@ function chunkStage(v: View): number {
   const scroll = settings.stageLayout === 'scroll', nt = viewNotation(v);
   // Scrolling reads top to bottom, one chunk after another; pages group as many chunks as fit.
   const scr = scroll ? cs.map((_, i): ChunkRange => [i, i + 1]) : chunkScreens(env, me, cs);
-  // A phone can be reading ahead. Relaying the same cue or resizing the
-  // controls must not take it back to the leader until the next turn.
-  const reading = chunkMode() === 'follow' && !scroll && !roleRender &&
-    $('stage').dataset.chunkSong === String(chunkSet!.song) &&
-    $('stage').dataset.chunks === chunkSet!.code && $('stage').dataset.cur === String(chunkCur)
-    ? chunkScr[stagePage]?.[0] : undefined;
+  // Keep the locally chosen chunk through a reflow or a repeated cue.
+  // A change of song, breaks or leader position ends that local turn.
+  const reading = !scroll && chunkMode() === 'follow' && localTurn?.song === chunkSet!.song &&
+    localTurn.code === chunkSet!.code && localTurn.leader === chunkCur ? localTurn.at : undefined;
+  if (reading === undefined) localTurn = undefined;
   chunkScr = scr;
   // One text size for every screen of the song: the largest each of them allows, as the solo Podium does.
   let font = Infinity;
@@ -2740,6 +2740,7 @@ function chunkScroll() {
 }
 /** Show the current chunk: outline it everywhere and bring its screen (the leader's turn, or Naar nu). */
 function chunkShow() {
+  localTurn = undefined;
   if (!chunkSet) return;
   $('stage').querySelectorAll<HTMLElement>('.ak-chunk').forEach(el => el.classList.toggle('cur', chunkCur >= +el.dataset.chunk! && chunkCur <= +el.dataset.last!));
   $('stage').querySelectorAll<HTMLElement>('.ak-cut').forEach(el => el.classList.toggle('now', +el.dataset.cut! === chunkCur + 1));
@@ -2758,7 +2759,11 @@ function chunkGo(d: number): boolean {
   }
   if (scrolling) { $('stage').scrollBy({ top: d * 0.8 * innerHeight, behavior: 'instant' }); return true }
   const to = stagePage + d;
-  if (to >= 0 && to < stagePages) turnTo(to);
+  if (to >= 0 && to < stagePages) {
+    localTurn = to === screenAt(chunkScr, chunkCur) ? undefined :
+      { song: chunkSet.song, code: chunkSet.code, leader: chunkCur, at: chunkScr[to][0] };
+    turnTo(to);
+  }
   return true;
 }
 function chunkText(): string {
@@ -2771,11 +2776,12 @@ function chunkText(): string {
 function chunkCue(p: { chunk?: number; chunks?: string }): boolean {
   const cs = chunkDecode(p.chunks);
   if (!cs) return false;
+  const previous = chunkCur;
   const id = chunkSong(), changed = chunkSet?.song !== id || chunkSet.code !== p.chunks;
   chunkSet = { song: id, chunks: cs, code: p.chunks!, binding: '', sizes: '', turned: false };
   chunkCur = Math.max(0, Math.min(cs.length - 1, p.chunk ?? 0));
-  if (changed) stageRender();
-  else if ($('stage').dataset.cur !== String(chunkCur)) chunkShow();
+  if (changed) { localTurn = undefined; stageRender() }
+  else if (previous !== chunkCur) chunkShow();
   return true;
 }
 function stagePosition() {
@@ -2811,6 +2817,7 @@ function stageSong(d: number) {
   if (to < 0 || to >= queue.length) return;
   const st = $('stage');
   if (!remoteTurn) stageMoved();
+  localTurn = undefined;
   qi = to; viewSemis = 0; autoStop(); autoP = 0; stagePage = 0; st.scrollTop = 0;
   stageRender(); drawAuto(); autoResume();
   if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() }
@@ -3344,6 +3351,7 @@ function requestStageClose() {
   overlay({kind:'ask', root:d, focusHeading:true});
 }
 function stageClose() {
+  localTurn = undefined;
   (document.getElementById('stageLeave') as HTMLDialogElement | null)?.close();
   leaveStageRun();
   stageView();

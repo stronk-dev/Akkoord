@@ -560,6 +560,11 @@ try {
     if(shots)for(const [p,n] of devices)await p.shot(`${shots}/chunks-${n}.png`);
     for(const [p,n] of devices){const off=await p.ev('return '+OFF);check(!off,`nothing off-screen on the ${n}`,off)}
     // The phone reads on with its own turns while the laptop shows the whole song; it keeps following.
+    await b.ev(`const d=Object.getOwnPropertyDescriptor(Node.prototype,'textContent');
+      Object.defineProperty(stageP,'textContent',{configurable:true,get:d.get,set(v){
+        if(v.startsWith('1/') && this.textContent.startsWith('3/')) this.dataset.reset=new Error().stack.split('\\n').slice(1,9).map(l=>l.trim().replace(/https?:.*?:([0-9]+):([0-9]+)/,'$1:$2')).join(' ');
+        d.set.call(this,v);
+      }});`);
     const ahead=()=>b.ev('return [stageP.textContent,stageNow.hidden,stageNow.offsetWidth,stagePlay.offsetWidth,samen.hidden,stage.dataset.cur,stage.dataset.chunks?.length,stage.className]');
     const turns=[];
     for(let j=2;j<=samen.phone.pages;j++){
@@ -569,7 +574,7 @@ try {
       const off=await b.ev('return '+OFF);check(!off,`nothing off-screen on the phone at screen ${j}`,off);
     }
     check(await status(b,'Volgt Lars')&&await b.until('return !stageNow.hidden&&stageNow.offsetWidth>0&&!stagePlay.offsetWidth'),'a follower reads ahead and keeps following',
-      [...turns,await ahead()]);
+      [await b.ev("const s=stageP.dataset.reset;delete stageP.textContent;return s"),...turns,await ahead()]);
     await b.click('#stageNow');
     check(await b.until("return stageNow.hidden&&stageP.textContent.startsWith('1/')"),'Naar nu returns to the leader\'s place');
     // The phone leads (Overnemen, one menu tap): each turn moves one phone screen, the laptop and tablet mark the chunk it is on.
