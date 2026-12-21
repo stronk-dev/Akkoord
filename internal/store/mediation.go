@@ -1115,6 +1115,7 @@ type CardLine struct {
 
 // EveningCard is the agreement card of an evening.
 type EveningCard struct {
+	BandName    string     `json:"band_name,omitempty"`
 	wishes      string     // ForBand exposes the request only to an active line
 	Wishes      string     `json:"wishes,omitempty"`
 	Request     int64      `json:"request"`

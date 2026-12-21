@@ -7,6 +7,7 @@
 // optie offers no link.
 // usage: node test/e2e/brief.mjs <baseURL> <invite> [screenshot dir]
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
+import { checkOrganiserSet } from './organiser-set.mjs';
 const [BASE, INV] = process.argv.slice(2), SHOTS = process.argv[4] || process.env.E2E_SHOTS;
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j,t}})()`;
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -17,7 +18,7 @@ try {
   await A.join(INV, 'Anna');
   await A.size(1440, 900);
   await A.go('/liedjes');
-  const song = (await A.ev(req('POST', '/api/songs', { body: 'Title: Kadelicht\nKey: G\n\n[Couplet]\nG D\nvlinderkoorts in de stille straat\n' }))).j.id;
+  const song = (await A.ev(req('POST', '/api/songs', { body: 'Title: Kadelicht\nComposer: Vera Vos\nKey: G\n\n[Couplet]\nG D\nvlinderkoorts in de stille straat\n' }))).j.id;
   const set = (await A.ev(req('POST', '/api/setlists', { name: 'Winterset', items: [{ song, note: 'maanlicht intro' }] }))).j;
   await A.ev(req('PUT', '/api/stageplot', { body: { items: [{ k: 'drums', x: 50, y: 20 }], inputs: [{ ch: 1, src: 'Kick', mic: 'Beta 52' }] }, rev: 0 }));
   const ev = (await A.ev(req('POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', place: 'De Kroeg', note: 'geheimpje van de band', setlist: set.id,
@@ -52,7 +53,7 @@ try {
   const view = await O.ev(`return document.body.innerText`);
   check(/Optreden · Gigband/.test(view) && /De Kroeg/.test(view) && /17:30/.test(view) && /20:30/.test(view) && /Markt 1, Utrecht/.test(view) && /Achterom/.test(view), 'signed out: times, place, address, parking', view);
   check(/Joost/.test(view) && await O.ev(`return !!document.querySelector('a[href="tel:0612345678"]')`) && /Kadelicht/.test(view), 'the ticked contact (tel: link) and setlist titles', view);
-  check(!/vlinderkoorts|stille straat|maanlicht|geheimpje|Zilverspoor|Gage|Anna|Winterset|Beta 52|Inputlijst/.test(view), 'no lyrics, notes, member names or the unticked catering and stage plot', view);
+  check(!/Vera Vos|vlinderkoorts|stille straat|maanlicht|geheimpje|Zilverspoor|Gage|Anna|Winterset|Beta 52|Inputlijst/.test(view), 'no lyrics, notes, member names or the unticked catering and stage plot', view);
   check(!(await O.ev(`return !!document.querySelector('script')`)) && await O.ev(`return document.querySelector('meta[name=robots]')?.content==='noindex'`), 'no script, noindex');
   check(await O.ev(`return document.documentElement.scrollWidth<=390`), 'the brief fits a phone');
   if (SHOTS) await O.shot(SHOTS + '/brief-public-390.png');
@@ -85,5 +86,47 @@ try {
   await A.until(`return document.querySelector('[data-a=sheet][data-id="${opt.id}"]')`);
   await A.click(`[data-a=sheet][data-id="${opt.id}"]`);
   check(await A.until(`return /pas als het optreden bevestigd is/.test(document.getElementById('gsBrief')?.textContent||'')`, 8000) && !(await A.ev(`return !!document.querySelector('#gsBrief [data-b=make]')`)), 'an optie offers no link yet');
+  // The direct booking has exactly one organiser line. Neither the public
+  // brief nor this independent, revocable code unlocks the private set.
+  const past = (await A.ev(req('POST', '/api/planner/events', { day: ymd(new Date(Date.now() - 2*864e5)),
+    part: 'avond', kind: 'optreden', place: 'Kade', state: 'bevestigd', start: '20:00', note: 'Binnenkomst zijdeur', setlist: set.id }))).j;
+  await A.go('/afspraak/' + past.id);
+  await A.until(`return !!document.querySelector('#afAgreement summary')`);
+  await A.click('#afAgreement summary');
+  await A.until(`return !!document.querySelector('#afTerms')`);
+  for (const w of [390,1440]) {
+    await A.size(w,w===390?844:960);
+    check(await A.ev(`const f=document.querySelector('#afTerms');return f.elements.set_start.value==='20:00'&&f.scrollWidth<=f.clientWidth+1&&f.getBoundingClientRect().right<=innerWidth+1&&[...f.querySelectorAll('input')].every(i=>i.offsetHeight>=44)`), `${w}: direct booking form fits and inherits the agreed start`);
+  }
+  await A.type('#afTerms [name=label]', 'Café Kade');
+  await A.type('#afTerms [name=fee]', '175.50');
+  await A.type('#afTerms [name=included]', 'Geluid');
+  await A.click('#afTerms [type=submit]');
+  check(await A.until(`return document.querySelectorAll('#afAgreement .afline').length===1&&!!document.querySelector('#afAgreement .afline[data-party=organisator]')`), 'only the organiser line');
+  await A.click('#afAgreement [data-share]');
+  const code = await A.until(`return document.querySelector('[data-direct-code]')?.textContent`);
+  check(/^DIRECT-/.test(code), 'the band shares a separate agreement code');
+  await O.go('/avond');
+  await O.until(`return !!document.querySelector('#avWrap [data-q=other]')`);
+  await O.click('#avWrap [data-q=other]');
+  await O.type('#avTyped', code);
+  await O.click('#avOpen');
+  await O.until(`return !!document.querySelector('#avWrap .afcard [data-confirm]')`);
+  check(/175,50/.test(await O.text('#avWrap')) && !/Vera Vos|Kadelicht|vlinderkoorts|zijdeur|Buma|Anna|Winterset/.test(await O.text('#avWrap')), 'organiser sees the fee and no set, notes, members or unrelated fields');
+  for (const w of [390,1440]) {
+    for (const [p,sel] of [[A,'#afAgreement'],[O,'#avWrap']]) {
+      await p.size(w,w===390?844:960);
+      check(await p.ev(`const c=document.querySelector('${sel} .afcard');c.scrollIntoView();return c.textContent.includes('Café Kade')&&c.textContent.includes('Geluid')&&c.scrollWidth<=c.clientWidth+1&&c.getBoundingClientRect().right<=innerWidth+1`), `${w}: organiser card fits on ${sel}`);
+    }
+    if (SHOTS) await O.shot(`${SHOTS}/brief-organiser-${w}.png`);
+  }
+  await O.click('#avWrap [data-confirm]');
+  check(await O.until(`return !!document.querySelector('#avWrap .afline .ok')`), 'organiser confirms without signing in');
+  await A.go('/afspraak/' + past.id + '?afspraken=1');
+  check(await A.until(`return !!document.querySelector('#afAgreement .afline .ok')`), 'band sees the confirmation on the gig');
+  await A.click('#afAgreement [data-revoke]');
+  await A.until(`return !document.querySelector('#afAgreement [data-revoke]')`);
+  check((await O.ev(req('POST','/api/avond/direct',{code}))).status===404, 'revoking the agreement code stops access');
+  await checkOrganiserSet(A, past.id, 'Kadelicht — Vera Vos', SHOTS, 'brief');
   finish();
 } catch (e) { finish(e) }
