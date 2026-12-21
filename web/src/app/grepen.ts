@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Grepen: the chord library and collecties (loose grepensets, formerly "sets").
 // Collecties keep the original app's storage key and sync protocol, so existing
 // sets on a device and on the server carry over unchanged.
@@ -54,7 +54,8 @@ let st: St = (() => {
 })();
 if (!st.sets.length) st.sets.push(sample());
 st.revs ||= {};
-const lv = uiTable(() => ({ root: 9, q: 'm7', fam: uiText('songs.all'), tab: 'lib' as 'lib' | 'coll', ...(st.view || {}) }));
+// Family IDs are also used by data-fm and stored across language changes.
+const lv = { root: 9, q: 'm7', fam: 'Alle', tab: 'lib' as 'lib' | 'coll', ...(st.view || {}) };
 if (!QUAL.some((q: any) => q[0] === lv.q)) lv.q = 'maj';
 if (!(lv.root >= 0 && lv.root < 12)) lv.root = 0;
 if (!st.sets.some(s => s.id === st.cur)) st.cur = st.sets[0].id;
@@ -303,7 +304,7 @@ export function initGrepen() {
     e.preventDefault();
     const f = findChord($<HTMLInputElement>('gQ').value);
     if (!f) { toast(uiText('uiLiedjes.datAkkoordKenIkNog')); return }
-    lv.root = f.r; lv.q = f.k; lv.fam = uiText('songs.all'); saveLS(); drawLib();
+    lv.root = f.r; lv.q = f.k; lv.fam = 'Alle'; saveLS(); drawLib();
   });
   $('gChooser').addEventListener('click', e => {
     const t = e.target as HTMLElement;
@@ -418,7 +419,7 @@ export function showGrepen(following=false) {
   if (pendingCollection > 0) revealCollection();
   else if (chord) {
     $<HTMLInputElement>('gQ').value = q;
-    lv.tab = 'lib'; lv.root = chord.r; lv.q = chord.k; lv.fam = uiText('songs.all'); sel = null;
+    lv.tab = 'lib'; lv.root = chord.r; lv.q = chord.k; lv.fam = 'Alle'; sel = null;
   } else if (following) lv.tab = 'lib';
   useTuning(TUNINGS[0]); // the library is standard tuning; songs set their own
   drawAll();
