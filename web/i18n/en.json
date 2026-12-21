@@ -194,6 +194,7 @@
   "live.edge": "Back to live",
   "live.play": "Play",
   "live.pause": "Pause",
+  "live.unsupported": "Open this broadcast in Safari or Chrome to watch live.",
   "live.hidden": "Video hidden",
   "live.return": "Return to video",
   "live.behind": "{time} behind",

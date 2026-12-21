@@ -194,6 +194,7 @@
   "live.edge": "Zurück zum Livebild",
   "live.play": "Abspielen",
   "live.pause": "Pause",
+  "live.unsupported": "Öffne die Übertragung in Safari oder Chrome, um live zuzusehen.",
   "live.hidden": "Bild ausgeblendet",
   "live.return": "Zurück zum Bild",
   "live.behind": "{time} zurück",

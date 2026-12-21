@@ -194,6 +194,7 @@
   "live.edge": "Retour au direct",
   "live.play": "Lecture",
   "live.pause": "Pause",
+  "live.unsupported": "Ouvrez cette diffusion dans Safari ou Chrome pour la regarder en direct.",
   "live.hidden": "Vidéo masquée",
   "live.return": "Revenir à la vidéo",
   "live.behind": "{time} de retard",
