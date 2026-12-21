@@ -346,6 +346,7 @@ type broadcastRequest struct {
 	Notice   bool   `json:"notice"`
 	Trial    bool   `json:"trial"`
 	Encoder  bool   `json:"encoder"`
+	Device   bool   `json:"device"`
 	Preview  bool   `json:"preview"`
 }
 
@@ -392,7 +393,7 @@ func (s *server) createBroadcast(w http.ResponseWriter, r *http.Request) {
 		v.Session = false
 		v.Replay = "none"
 	}
-	b := store.LiveStream{LiveSettings: v, Streamer: acct, Event: in.Event, Workspace: o.Event.Band, Band: in.Band, Rights: in.Rights, Notice: in.Notice, Trial: in.Trial, Encoder: in.Encoder}
+	b := store.LiveStream{LiveSettings: v, Streamer: acct, Event: in.Event, Workspace: o.Event.Band, Band: in.Band, Rights: in.Rights, Notice: in.Notice, Trial: in.Trial, Encoder: in.Encoder, ExpectDevice: in.Device && !in.Encoder && !in.Trial && in.Event != 0 && v.Record}
 	if err = o.check(b); err != nil {
 		switch err {
 		case store.ErrFWLimit:

@@ -16,6 +16,8 @@ func (s *server) standaloneRoutes(mux *http.ServeMux) {
 	route := func(path string, f http.HandlerFunc) { mux.Handle(path, s.auth(s.mediaOn(f))) }
 	route("GET /api/videos", s.videos)
 	route("GET /api/media/{id}/clips", s.archiveClips)
+	route("GET /api/media/{id}/session", s.archiveSession)
+	route("POST /api/media/{id}/session", func(w http.ResponseWriter, r *http.Request) { s.transferVideo(w, r, true) })
 	route("POST /api/media/{id}/clips", s.archiveClips)
 	route("PUT /api/media/{id}/move", s.moveVideo)
 	route("PUT /api/media/{id}/song", s.videoSong)
@@ -236,6 +238,9 @@ func (s *server) videoSong(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) moveVideo(w http.ResponseWriter, r *http.Request) {
+	s.transferVideo(w, r, false)
+}
+func (s *server) transferVideo(w http.ResponseWriter, r *http.Request, session bool) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
@@ -244,6 +249,7 @@ func (s *server) moveVideo(w http.ResponseWriter, r *http.Request) {
 		To       string `json:"to"`
 		Night    string `json:"night"`
 		FromCard bool   `json:"from_card"`
+		Previous string `json:"previous"`
 		Guests   bool   `json:"guests"`
 	}
 	if !readJSON(w, r, &q) {
@@ -290,7 +296,26 @@ func (s *server) moveVideo(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "unknown destination")
 		return
 	}
-	move := func() error { return s.st.MoveVideo(ctx, m, it, n, q.To == "card", q.Guests) }
+	if session {
+		if it.SourceStream == 0 || it.State != "ready" || it.Warn != "" || q.To != "night" || s.recDir == "" {
+			writeErr(w, 400, "video unavailable")
+			return
+		}
+		previous := ""
+		if it.Night.Day != "" {
+			previous = it.Night.Key()
+		}
+		if previous != q.Previous {
+			writeErr(w, 409, "video moved")
+			return
+		}
+	}
+	move := func() error {
+		if session {
+			return s.st.AssignArchive(ctx, m, it, n, q.Guests)
+		}
+		return s.st.MoveVideo(ctx, m, it, n, q.To == "card", q.Guests)
+	}
 	if it.CardVideo {
 		if !s.videoAllowed(w, r) || !s.fileAllowed(w, r, it.Size, s.mediaMax) {
 			return

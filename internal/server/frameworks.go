@@ -440,6 +440,7 @@ func (s *server) fwDisconnect(ctx context.Context, c store.FWConfig, a store.Act
 func (s *server) startFrameworks() {
 	s.startBroadcasts()
 	s.startArchives()
+	s.startSessionAudio()
 	s.jobs.wg.Add(1)
 	go func() {
 		defer s.jobs.wg.Done()

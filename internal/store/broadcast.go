@@ -101,7 +101,7 @@ func (s *Store) SaveLiveSettings(ctx context.Context, event int64, v LiveSetting
 type LiveStream struct {
 	LiveSettings
 	ID, Streamer, Workspace, Event, Band         int64
-	Rights, Notice, Trial, Encoder               bool
+	Rights, Notice, Trial, Encoder, ExpectDevice bool
 	Object                                       FWObject
 	State, Playback                              string
 	Created, Started, Seen, Stopped, ReplayUntil int64
@@ -110,8 +110,8 @@ type LiveStream struct {
 func (s *Store) ReserveBroadcast(ctx context.Context, b *LiveStream) error {
 	b.Created = s.clock()
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO live_streams(streamer,workspace_id,event_id,audience_band,audience,record,chat,session,replay,rights,notice,trial,encoder,state,created_at,due)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'preparing',?,?) ON CONFLICT DO NOTHING`, b.Streamer, nullable(b.Workspace), nullable(b.Event), nullable(b.Band), b.Audience, b.Record, b.Chat, b.Session, b.Replay, b.Rights, b.Notice, b.Trial, b.Encoder, b.Created, b.Created+60)
+		res, err := tx.ExecContext(ctx, `INSERT INTO live_streams(streamer,workspace_id,event_id,audience_band,audience,record,chat,session,replay,rights,notice,trial,encoder,expect_device,state,created_at,due)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'preparing',?,?) ON CONFLICT DO NOTHING`, b.Streamer, nullable(b.Workspace), nullable(b.Event), nullable(b.Band), b.Audience, b.Record, b.Chat, b.Session, b.Replay, b.Rights, b.Notice, b.Trial, b.Encoder, b.ExpectDevice, b.Created, b.Created+60)
 		if err != nil {
 			return err
 		}
