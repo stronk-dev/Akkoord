@@ -45,6 +45,7 @@ func ParseNight(key string) (Night, bool) {
 
 // Media is one photo or video.
 type Media struct {
+	SourceEncoder    bool    `json:"-"`
 	SourceStream     int64   `json:"-"`
 	SourceMoment     int64   `json:"-"`
 	SourcePart       int     `json:"-"`
@@ -89,14 +90,14 @@ const mediaCols = `m.id, coalesce(m.workspace_id, 0), m.day, m.part, m.event_id,
 	m.taken_at, m.taken_src, m.width, m.height, m.duration, m.thumb, m.display, m.poster, m.stream, m.low_copy, m.bytes, m.warn, m.error, m.created_at,
  coalesce(m.song_id,0),m.card_video,CASE WHEN m.card_video THEN EXISTS(SELECT 1 FROM card_recordings c WHERE c.media_id=m.id AND shown_on IS NOT NULL) ELSE 0 END
 	,coalesce((SELECT f.expires_at FROM fw_objects f WHERE f.media_id=m.id AND f.only_copy AND f.video_role='original' AND f.state='ready'),0)
- ,coalesce(m.source_stream,0),coalesce(m.source_moment,0),m.source_part,coalesce(m.session_recording,0)
+ ,coalesce(m.source_stream,0),coalesce(m.source_moment,0),m.source_part,coalesce(m.session_recording,0),coalesce((SELECT encoder FROM live_streams WHERE id=m.source_stream),0)
  FROM media m LEFT JOIN members u ON u.id = m.uploader_id`
 
 func scanMedia(sc interface{ Scan(...any) error }) (Media, error) {
 	var m Media
 	err := sc.Scan(&m.ID, &m.Workspace, &m.Night.Day, &m.Night.Part, &m.Night.Event, &m.Uploader, &m.UploadedBy,
 		&m.Kind, &m.State, &m.SharedAt, &m.Name, &m.Ext, &m.Mime, &m.Size, &m.Received, &m.SHA, &m.ClientKey,
-		&m.TakenAt, &m.TakenSrc, &m.Width, &m.Height, &m.Duration, &m.Thumb, &m.Display, &m.Poster, &m.Stream, &m.LowCopy, &m.Bytes, &m.Warn, &m.Error, &m.CreatedAt, &m.Song, &m.CardVideo, &m.Shown, &m.FWExpiry, &m.SourceStream, &m.SourceMoment, &m.SourcePart, &m.SessionRecording)
+		&m.TakenAt, &m.TakenSrc, &m.Width, &m.Height, &m.Duration, &m.Thumb, &m.Display, &m.Poster, &m.Stream, &m.LowCopy, &m.Bytes, &m.Warn, &m.Error, &m.CreatedAt, &m.Song, &m.CardVideo, &m.Shown, &m.FWExpiry, &m.SourceStream, &m.SourceMoment, &m.SourcePart, &m.SessionRecording, &m.SourceEncoder)
 	return m, err
 }
 
