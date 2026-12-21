@@ -505,8 +505,8 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   const head = headInfo(v.song);
   if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
   if (v.part && unit === 'px' && !$('stage').hidden) head.sub = [head.sub, v.part].filter(Boolean).join(' · ');
-  // A follower can leave Podium and keep reading on the song sheet.
-  const units = samenRole() === 'follow' ? sightUnits(nsec ? [nsec, ...body] : body, nsec ? -1 : 0) : undefined;
+  // The leader may start Samen on an already mounted sheet.
+  const units = cur?.kind === 'band' || samenRole() === 'follow' ? sightUnits(nsec ? [nsec, ...body] : body, nsec ? -1 : 0) : undefined;
   return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, units, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0, ...paperOpts }) };
 }
 
@@ -2829,8 +2829,9 @@ export function chunkMisfit(): string | undefined {
 export function regroupChunks() { if (chunkMode() !== 'lead') return; leadChunks(curView(), true); stageRender(); stageMoved(false) }
 /** Leader: the session's screens changed; before the first turn of a song the breaks follow them. */
 /** Samen role changed (started, took over, followed, stopped): Podium switches between chunks and its own pages. */
-export function stageRoleChanged() { if ($('stage').hidden) return; roleRender = true; try { stageRender() } finally { roleRender = false } }
+export function stageRoleChanged() { if ($('stage').hidden) { clearSight(); updateSight(); return } roleRender = true; try { stageRender() } finally { roleRender = false } }
 export function screensChanged() {
+  if ($('stage').hidden) { updateSight(); return }
   if (chunkMode() === 'lead') updateSight();
   if (chunkMode() !== 'lead' || !chunkSet || chunkSet.turned) return;
   const sizes = leaderScreens().map(sizeKey).sort().join('|');
@@ -3181,14 +3182,60 @@ function showStagePage() {
 let sightTimer = 0;
 function updateSight() {
   const st = $('stage');
-  if (chunkMode() === 'follow') { reportScreen(); return }
-  if (chunkMode() !== 'lead' || sightTimer) return;
+  const role = st.hidden ? samenRole() : chunkMode();
+  if (role === 'follow') { reportScreen(); return }
+  if (role !== 'lead' || sightTimer) return;
   sightTimer = window.setTimeout(() => {
     sightTimer = 0;
+    if (st.hidden) {
+      showSight($('pages'), samenRole() === 'lead' && $('vSongs').classList.contains('active') ? sharedViews() : undefined);
+      return;
+    }
     if (chunkMode() !== 'lead') return;
     if (st.classList.contains('moving')) { clearSight(); updateSight(); return }
     showSight(st, sharedViews());
   }, 50);
+}
+// A drawing cue points to a line, never a pixel or a leader's page
+// number. Keep the follower's own columns, zoom and reading mode.
+export function lookAtInk(unit: number) {
+  if (!Number.isInteger(unit) || unit < 0 || unit > 9999 || samenRole() !== 'follow') return;
+  const st = $('stage'), root = st.hidden ? $('pages') : st;
+  const find = () => {
+    const rows = [...root.querySelectorAll<HTMLElement>(`[data-unit="${unit}"]`)];
+    return rows.find(r => !r.closest('[hidden]')) ?? rows[0];
+  };
+  let row = find();
+  if (!row) return;
+  if (st.hidden && root.querySelector('.pnav')) {
+    const page = [...root.children].indexOf(row.closest('.pw')!);
+    if (page >= 0 && prevPage !== page) {
+      prevPage = page; render();
+      row = find();
+      if (!row) return;
+    }
+  } else if (!st.hidden && !scrolling) {
+    const to = Number(row.closest<HTMLElement>('.ak-page[data-page]')?.dataset.page) - 1;
+    if (to >= 0 && to < stagePages && to !== stagePage) {
+      if (chunkMode() === 'follow' && chunkSet) {
+        localTurn = to === screenAt(chunkScr, chunkCur) ? undefined :
+          { song: chunkSet.song, leader: chunkSet.chunks[chunkCur][0], row: unit };
+      }
+      remoteTurn = true;
+      try { turnTo(to) } finally { remoteTurn = false }
+    }
+  }
+  for (const box of [row.closest<HTMLElement>('.ak-cb'), root]) {
+    if (!box) continue;
+    const r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (box.scrollHeight > box.clientHeight) box.scrollTop += r.top + r.height / 2 - b.top - b.height / 2;
+    if (st.hidden && (r.left < b.left || r.right > b.right)) box.scrollLeft += r.left - b.left - 12;
+  }
+  const mark = row;
+  mark.dataset.inkLook = '1';
+  const flash = mark.animate([{backgroundColor:'#f5c40088'}, {backgroundColor:'transparent'}], 4200);
+  flash.onfinish = () => { delete mark.dataset.inkLook };
+  reportScreen();
 }
 export function visibleUnits() {
   const st = $('stage');
@@ -4377,7 +4424,7 @@ function bind() {
   for(const event of ['touchmove','wheel'])$('pages').addEventListener(event,()=>{
     if($('stage').hidden && !$('pages').querySelector('.pnav'))stageMoved();
   },{passive:true});
-  $('pages').addEventListener('scroll',()=>{if($('stage').hidden){ stageMoved(false); reportScreen() }},{passive:true});
+  $('pages').addEventListener('scroll',()=>{if($('stage').hidden){ stageMoved(false); updateSight() }},{passive:true});
   // Wheel / swipe over the preview flips screens too.
   let wheelT = 0;
   $('pages').addEventListener('wheel', e => {

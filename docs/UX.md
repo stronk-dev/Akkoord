@@ -6998,6 +6998,17 @@ leader's next turn brings it to the same lines.
   song. While a report for this cue is missing the frame waits. Reading
   ahead locally, returning with *Naar nu*, turning and scrolling within a
   late screen's chunk all update the frame without a tap by the leader.
+  The same reports cover ordinary song sheets during a session.
+- A pen or marker stroke appears on other readers' screens while the tip
+  is down, anchored to the same song line and section occurrence. The
+  temporary preview respects hidden layers, never prints and expires if
+  the sender disconnects. Lifting the pen saves one ordinary stroke.
+  *Aanwijzen* still fades without saving. None of these moves a reader.
+- The leader can tap *Kijk hier* after drawing or pointing. The server
+  verifies the leader's tab and the current session cue. Active followers
+  find the marked line in their own layout and see it highlighted briefly.
+  Paused readers and people editing or drawing keep their place. There
+  is no delayed jump when they resume.
 - A follower: their own screens of the same chunks; on a large screen the
   leader's chunk reads "nu" when it is not the first. A turn of their own reads
   on or back and keeps Volgt; *Naar nu* (one tap) or the leader's next turn

@@ -54,8 +54,8 @@ let tool: Tool = 'pen', color = COLORS[1], target: 'me' | 'band' = 'me';
 const prefs: { hidden: number[]; print: boolean } = (() => { try { return { hidden: [], print: false, ...JSON.parse(localStorage.getItem(PREFS) ?? '{}') } } catch { return { hidden: [], print: false } } })();
 const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)) } catch { /* full */ } };
 const roots = new Set<HTMLElement>(); // containers with rendered pages we draw on
-// Live pointer strokes from others and our own: id -> stroke + fade info.
-const ghosts = new Map<string, { st: Stroke; by: string; at: number; song: number }>();
+// Live points have no layer. A pen preview lasts until the saved layer arrives or the sender disappears.
+const ghosts = new Map<string, { st: Stroke; by: string; at: number; song: number; layer?: number; count?: number }>();
 
 const myLayer = () => (target === 'band' ? 0 : app.me?.id ?? -1);
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -79,6 +79,9 @@ async function fetchInk(id: number) {
     if (!mine) continue;
     const cur = layers.get(n);
     if (cur) cur.strokes = keepLocal(cur.strokes, mine.strokes, p); else layers.set(n, mine);
+  }
+  for (const [key, g] of ghosts) {
+    if (g.song === id && g.layer != null && layers.get(g.layer)?.strokes.some(s => s.id === g.st.id)) ghosts.delete(key);
   }
   ink(id).loaded = true;
   redrawAll();
@@ -188,7 +191,7 @@ function local(page: HTMLElement, cx: number, cy: number) {
   return { x: (cx - r.left) / s, y: (cy - r.top) / s };
 }
 /** The section a page point belongs to (under it, or the nearest), and its anchor line. */
-function anchorAt(page: HTMLElement, x: number, y: number): { s: string; o: number; k: string; x0: number; y0: number } | null {
+function anchorAt(page: HTMLElement, x: number, y: number): { s: string; o: number; k: string; x0: number; y0: number; unit?: number } | null {
   let best: HTMLElement | null = null, bd = Infinity;
   for (const sec of page.querySelectorAll<HTMLElement>('.ak-b')) {
     const dx = Math.max(sec.offsetLeft - x, 0, x - sec.offsetLeft - sec.offsetWidth);
@@ -197,15 +200,16 @@ function anchorAt(page: HTMLElement, x: number, y: number): { s: string; o: numb
     if (d < bd) { bd = d; best = sec }
   }
   if (!best) return null;
-  let k = '', y0 = best.offsetTop, ld = Infinity;
+  let k = '', y0 = best.offsetTop, ld = Infinity, unit: number | undefined;
   // A chord+lyric pair is one anchor (key on the chord row); its lyric row counts too.
   for (const ln of best.querySelectorAll<HTMLElement>('[data-k],[data-k2]')) {
     const mid = best.offsetTop + ln.offsetTop + ln.offsetHeight / 2, d = Math.abs(y - mid);
     if (d >= ld) continue;
     const head = ln.dataset.k ? ln : ln.nextElementSibling as HTMLElement;
+    unit = ln.dataset.unit == null ? undefined : Number(ln.dataset.unit);
     ld = d; k = ln.dataset.k ?? ln.dataset.k2!; y0 = best.offsetTop + head.offsetTop;
   }
-  return { s: best.dataset.s ?? '', o: +(best.dataset.o ?? 0), k, x0: best.offsetLeft, y0 };
+  return { s: best.dataset.s ?? '', o: +(best.dataset.o ?? 0), k, x0: best.offsetLeft, y0, unit };
 }
 
 // Ramer–Douglas–Peucker, in row units.
@@ -259,11 +263,11 @@ function drawPage(page: HTMLElement, id = songOf(page)) {
   }
   const now = performance.now();
   for (const [gid, g] of ghosts) {
-    if (g.song !== id) continue;
+    if (g.song !== id || songOf(page) !== id || (g.layer != null && prefs.hidden.includes(g.layer))) continue;
     const a = anchorOn(page, g.st);
     if (!a) continue;
-    const op = Math.max(0, 1 - (now - g.at) / FADE);
-    h += `<g opacity="${op.toFixed(2)}" data-g="${esc(gid)}">${strokeSvg(g.st, a, row)}`;
+    const op = g.layer == null ? Math.max(0, 1 - (now - g.at) / FADE) : 1;
+    h += `<g opacity="${op.toFixed(2)}" data-g="${esc(gid)}"${g.layer == null ? '' : ' data-preview="1"'}>${strokeSvg(g.st, a, row)}`;
     const last = g.st.p[g.st.p.length - 1];
     if (g.by) h += `<text x="${(a.x0 + last[0] * row + 6).toFixed(1)}" y="${(a.y0 + last[1] * row - 6).toFixed(1)}" font-size="${(row * 0.6).toFixed(1)}" fill="${esc(g.st.color ?? COLORS[1])}" font-family="system-ui,sans-serif" font-weight="700">${esc(g.by)}</text>`;
     h += `</g>`;
@@ -272,8 +276,11 @@ function drawPage(page: HTMLElement, id = songOf(page)) {
 }
 // A Podium screen of chunks (.ak-screen) holds a page per chunk: ink goes on those.
 function pagesIn(root: HTMLElement) { return [...root.querySelectorAll<HTMLElement>('.ak-page')].filter(p => !p.classList.contains('ak-cover') && !p.classList.contains('ak-screen')) }
-function redrawAll() {
+function redrawPages() {
   for (const r of [...roots]) { if (!r.isConnected) { roots.delete(r); rootSong.delete(r); continue } for (const p of pagesIn(r)) drawPage(p, rootSong.get(r) ?? null) }
+}
+function redrawAll() {
+  redrawPages();
   drawBar();
 }
 
@@ -306,7 +313,7 @@ export function inkPrint(root: HTMLElement, id: number | null) {
 // first points. A finger turns pages and scrolls. That path listens on the window in the
 // capture phase, so it sees the pen before the sheet's own press handlers.
 type Drawing = { song: number; page: HTMLElement; pid: number; pen: boolean; a: { s: string; o: number; k: string; x0: number; y0: number }; row: number; pts: number[][];
-  /** the same points in page pixels, for the live layer */ lp: number[][]; st: Stroke; live: Live | null; lastSend: number;
+  /** the same points in page pixels, for the live layer */ lp: number[][]; st: Stroke; live: Live | null; lastSend: number; layer: number | null; unit?: number;
   /** pen without a mode: not a stroke yet (a tap or a hold until it moves) */ pending?: boolean; free?: boolean; x0?: number; y0?: number; t0?: number; tgt?: Element };
 let drawing: Drawing | null = null;
 let reloadAfter: number | null = null; // someone saved this song's ink while we drew: reload once the stroke is in
@@ -369,7 +376,8 @@ function startStroke(page: HTMLElement, sid: number, e: PointerEvent, t: Tool, p
   if (!a) return null;
   const row = rowOf(page);
   const st: Stroke = { id: uid(), tool: t === 'hl' ? 'hl' : 'pen', color: t === 'hl' ? HL : color, w: t === 'hl' ? 0.8 : 0.09, s: a.s, o: a.o, k: a.k, p: [], t: Math.floor(Date.now() / 1000) };
-  return { song: sid, page, pid: e.pointerId, pen: e.pointerType === 'pen', a, row, pts: [], lp: [], st, live: null, lastSend: 0,
+  return { song: sid, page, pid: e.pointerId, pen: e.pointerType === 'pen', a, row, pts: [], lp: [], st, live: null, lastSend: -Infinity, layer: t === 'ptr' ? null : myLayer(),
+    unit: a.unit,
     ...(pending ? { pending: true, free: true, x0: e.clientX, y0: e.clientY, t0: performance.now(), tgt: e.target as Element } : {}) };
 }
 function surface(page: HTMLElement, sid: number) {
@@ -562,6 +570,7 @@ function commit(d: Drawing) {
   try { d.page.setPointerCapture(d.pid) } catch { /* the pointer is gone */ }
   getSelection()?.removeAllRanges(); // a pen drag over text selects nothing
   liveBegin(d); // the stroke so far, from its first point
+  sendLine(d);
 }
 function afterPending() {
   if (reloadAfter != null && !drawing) { const id = reloadAfter; reloadAfter = null; load(id) }
@@ -618,6 +627,14 @@ function fingerUp(e: PointerEvent) {
   }
 }
 
+function sendLine(d: Drawing, last?: Stroke) {
+  const now = performance.now();
+  if (!last && now - d.lastSend < 90) return;
+  d.lastSend = now;
+  const st = { ...(last ?? d.st), p: P.previewPoints(last?.p ?? d.pts) };
+  relay({ kind: d.layer == null ? 'ink-ptr' : 'ink-live', song: d.song, st, band: d.layer === 0, count: d.pts.length * 2 + Number(!!last) });
+}
+
 function addPoint(e: PointerEvent) {
   const d = drawing!;
   const { x, y } = local(d.page, e.clientX, e.clientY);
@@ -627,7 +644,7 @@ function addPoint(e: PointerEvent) {
   d.st.p = d.pts;
   if (d.pending) return; // not a stroke yet: its points wait
   if (!d.live) liveBegin(d); else liveSeg(d.live, d.lp, d.lp.length - 1);
-  if (tool === 'ptr' && performance.now() - d.lastSend > 90) { d.lastSend = performance.now(); relay({ kind: 'ink-ptr', song: d.song, st: { ...d.st, p: simplify(d.pts, 0.05) } }) }
+  sendLine(d);
 }
 /** A move of the drawing pointer: every point the browser coalesced is part of the stroke;
  *  its predicted points only extend the live tail and are never kept. */
@@ -721,14 +738,15 @@ function finish() {
   const avg = pressures.length ? pressures.reduce((a, b) => a + b, 0) / pressures.length : 0.5;
   const st: Stroke = { ...d.st, p: simplify(d.pts).map(p => [p[0], p[1]]) };
   if (st.tool === 'pen') st.w = r2(0.05 + 0.09 * avg * 2) || 0.09;
-  if (tool === 'ptr') {
+  if (d.unit != null) lastMark = { song: d.song, unit: d.unit };
+  sendLine(d, st);
+  if (d.layer == null) {
     ghosts.set(st.id, { st, by: '', at: performance.now(), song: d.song });
-    relay({ kind: 'ink-ptr', song: d.song, st });
     fadeLoop();
     liveEnd(d);
     return;
   }
-  if (myLayer() >= 0) { addStroke(d.song, myLayer(), st); redrawAll() }
+  if (d.layer >= 0) { addStroke(d.song, d.layer, st); redrawAll() }
   liveEnd(d); // the SVG has it now
   if (reloadAfter != null) { const id = reloadAfter; reloadAfter = null; load(id) }
 }
@@ -832,10 +850,10 @@ function fadeLoop() {
     const now = performance.now();
     let gone = false;
     for (const [id, g] of ghosts) if (now - g.at > FADE) { ghosts.delete(id); gone = true }
-    if (gone) redrawAll();
+    if (gone) redrawPages();
     if (ghosts.size) fadeLoop();
   }, FADE + 100);
-  if (fading) return;
+  if (fading) { redrawPages(); return }
   const tick = () => {
     const now = performance.now();
     for (const [id, g] of ghosts) if (now - g.at > FADE) ghosts.delete(id);
@@ -844,12 +862,12 @@ function fadeLoop() {
       if (!svg) continue;
       for (const g of svg.querySelectorAll<SVGGElement>('[data-g]')) {
         const gh = ghosts.get(g.dataset.g!);
-        if (!gh) g.remove(); else g.setAttribute('opacity', Math.max(0, 1 - (now - gh.at) / FADE).toFixed(2));
+        if (!gh) g.remove(); else if (gh.layer == null) g.setAttribute('opacity', Math.max(0, 1 - (now - gh.at) / FADE).toFixed(2));
       }
     }
     fading = ghosts.size ? requestAnimationFrame(tick) : 0;
   };
-  redrawAll();
+  redrawPages();
   fading = requestAnimationFrame(tick);
 }
 
@@ -858,7 +876,16 @@ const GUM_TIP = 'Gum: één tik gumt één streep, dubbel tikken zet hem vast (o
 const PTR_TIP = 'Aanwijzen: verdwijnt na een paar seconden en is live te zien bij de rest van de band';
 /** Is this device in a Samen session (bandsession.ts tells us)? Then Aanwijzen comes first. */
 let inSession: () => boolean = () => false;
-export function inkSession(f: () => boolean) { inSession = f }
+let canPoint = () => false;
+let point: (song: number, unit: number) => void = () => {};
+let lastMark: { song: number; unit: number } | undefined;
+export function inkSession(f: () => boolean, leading: () => boolean, cue: typeof point) {
+  inSession = f; canPoint = leading; point = cue;
+}
+export function inkDrawing() { return !!drawing }
+export function showsInkSong(song: number) {
+  return rootSong.get($('stage').hidden ? $('pages') : $('stage')) === song;
+}
 /** Colours, markeerstift, gum, aanwijzen and the layer: the same in the pen bar and the palette.
  *  In a Samen session Aanwijzen leads, with its name: pointing at a bar on everyone's screen is
  *  what the pen is for then (P58 B9). */
@@ -866,7 +893,8 @@ function toolsHtml(): string {
   const btn = (t: Tool, ic: string, tip: string) => `<button data-tool="${t}" class="${tool === t ? 'on' : ''}" data-tip="${tip}" aria-label="${tip.split(':')[0]}"${t === 'eraser' && tool === 'eraser' ? ` data-gum="${gum.mode === 'locked' ? 'locked' : 'once'}"` : ''}>${icon(ic)}</button>`;
   const samen = inSession();
   const lead = samen ? `<span class="grp ptr1"><button data-tool="ptr" class="ptr1${tool === 'ptr' ? ' on' : ''}" data-tip="Live bij iedereen in de sessie; vervaagt na een paar seconden">${icon('pointer')}<span>Aanwijzen</span></button></span>` : '';
-  return lead + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${c}" data-tip="Pen" aria-label="Pen"></button>`).join('')}</span>` +
+  const look = canPoint() ? `<button data-a="look" class="ptr1" data-tip="Breng volgers naar je laatst getekende regel">${icon('eye')} Kijk hier</button>` : '';
+  return lead + look + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${c}" data-tip="Pen" aria-label="Pen"></button>`).join('')}</span>` +
     `<span class="grp">${btn('hl', 'marker', 'Markeerstift')}${btn('eraser', 'eraser', GUM_TIP)}${samen ? '' : btn('ptr', 'pointer', PTR_TIP)}</span>` +
     `<span class="seg grp"><button data-target="me" class="${target === 'me' ? 'on' : ''}" data-tip="Teken op je eigen laag">Mijn laag</button><button data-target="band" class="${target === 'band' ? 'on' : ''}" data-tip="Teken op de gedeelde bandlaag">Band</button></span>`;
 }
@@ -918,6 +946,11 @@ function barClick(e: Event) {
     else { if (was !== 'eraser') gumBack = was; tool = 'eraser' }
   } else if (b.dataset.tool) { tool = b.dataset.tool as Tool; gum.mode = 'off' }
   if (b.dataset.target) target = b.dataset.target as 'me' | 'band';
+  if (b.dataset.a === 'look') {
+    if (canPoint() && lastMark && lastMark.song === songId) point(lastMark.song, lastMark.unit);
+    else toast('Wijs eerst een regel aan of teken erop.');
+    return;
+  }
   if (b.dataset.a === 'close') return setOn(false);
   const id = songId;
   if (b.dataset.a === 'undo' && id != null) undoInk(id);
@@ -983,10 +1016,16 @@ export function initInk() {
       else if ([...rootSong.values()].includes(id)) load(id);
       else ink(id).loaded = false; // not on screen: reload when it shows again
     }
-    if (e.type === 'relay' && e.data?.kind === 'ink-ptr' && songs.has(e.data.song) && e.data.st?.p?.length) {
-      ghosts.set(e.data.st.id, { st: e.data.st, by: e.by ?? '', at: performance.now(), song: e.data.song });
-      fadeLoop();
-    }
+    if (e.type !== 'relay' || !e.member) return;
+    const { kind, song, st, count, band } = e.data ?? {};
+    if ((kind !== 'ink-ptr' && kind !== 'ink-live') || ![...rootSong.values()].includes(song) || !songs.has(song) || !P.validPreview(st)) return;
+    const layer = kind === 'ink-ptr' ? undefined : band ? 0 : e.member;
+    if (layer != null && (prefs.hidden.includes(layer) || ink(song).layers.get(layer)?.strokes.some(s => s.id === st.id))) return;
+    const key = e.member + ':' + st.id, old = ghosts.get(key);
+    if (old && old.count != null && (!Number.isSafeInteger(count) || count <= old.count)) return;
+    if (!old && ghosts.size >= 100) return;
+    ghosts.set(key, { st, by: e.by ?? '', at: performance.now(), song, layer, count });
+    fadeLoop();
   });
-  on('me', () => { for (const s of songs.values()) for (const t of s.saveT.values()) clearTimeout(t); songs.clear(); songId = null; setOn(false); palHide() });
+  on('me', () => { for (const s of songs.values()) for (const t of s.saveT.values()) clearTimeout(t); songs.clear(); ghosts.clear(); lastMark = undefined; songId = null; setOn(false); palHide() });
 }

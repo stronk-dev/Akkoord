@@ -6,7 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
-- Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
+- Samen reports visible line numbers per follower tab for the current cue on Podium and on the song sheet. Only the leader's tab receives them, in memory for the session lease. The live relay validates drawing cues against that tab, lease and cue sequence. Stroke previews use the existing band relay without writes to storage.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.
 
 - Beheer groups admission under Toelaten, health and jobs under Bewaken, modules under Inrichten and public settings under Publiek. Existing bookmarks keep their filters. Admin band details include the Partijen selection and available processors.
