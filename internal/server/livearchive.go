@@ -202,7 +202,7 @@ func (s *server) runArchive(ctx context.Context, a store.ArchiveWork) error {
 				return err
 			}
 		}
-		parts, err := s.st.BroadcastParts(ctx, b.ID)
+		parts, err := s.st.ArchiveParts(ctx, b.ID)
 		if err != nil {
 			return err
 		}

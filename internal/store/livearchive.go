@@ -38,6 +38,23 @@ func (s *Store) CancelSelection(ctx context.Context, a ArchiveWork) {
 	_, _ = s.DB.ExecContext(ctx, `UPDATE live_moments SET rendered_at=? WHERE id=? AND account_id=?`, s.clock(), a.Moment, a.Account)
 }
 
+// The player may show only the remaining playable parts. An archive must
+// never silently skip a known part that failed, expired or was removed.
+func (s *Store) ArchiveParts(ctx context.Context, stream int64) ([]BroadcastPart, error) {
+	parts, err := s.BroadcastParts(ctx, stream)
+	if err != nil {
+		return nil, err
+	}
+	var total int
+	if err := s.DB.QueryRowContext(ctx, "SELECT count(*) FROM live_recordings WHERE stream_id=?", stream).Scan(&total); err != nil {
+		return nil, err
+	}
+	if len(parts) != total {
+		return nil, ErrStale
+	}
+	return parts, nil
+}
+
 func (s *Store) ArchivedMedia(ctx context.Context, id int64) ([]Media, error) {
 	return s.mediaWhere(ctx, `m.source_stream=? AND m.source_moment IS NULL ORDER BY m.source_part`, id)
 }
