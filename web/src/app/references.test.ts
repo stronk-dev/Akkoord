@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { LANGS, t, useLanguage } from './i18n.ts';
-import { pairPath, pairRow } from './settingsui.ts';
+import { editShapesHint, pairPath, pairRow } from './settingsui.ts';
 
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
@@ -26,5 +26,17 @@ test('removed sheet controls and promises do not return through markup, scripts 
   for (const retired of ['⋯ → Blad', 'sAnon', 'songs.anon', 'sActions', 'headerPop', 'Live uitzenden komt later'])
     assert.ok(!ui.includes(retired), retired);
   assert.match(source('ik.ts'), /'sheetReading', t\('set\.reading'\)/);
-  assert.ok(source('songs.ts').includes(t('set.readingChords') + ' bij ' + t('set.reading')));
+  assert.ok(source('songs.ts').includes('toast(editShapesHint())'));
+  assert.ok(editShapesHint().includes(t('set.readingChords') + ' bij ' + t('set.reading')));
+});
+
+test('the chord shape instruction names the exact reading mode in every language', () => {
+  try {
+    for (const language of LANGS) {
+      useLanguage(language, JSON.parse(source(`../../i18n/${language}.json`)));
+      const hint = editShapesHint();
+      assert.ok(hint.includes(t('set.readingChords')), hint);
+      assert.ok(hint.includes(t('set.reading')), hint);
+    }
+  } finally { useLanguage('nl', null) }
 });

@@ -7039,7 +7039,7 @@
   "uiLiedjes.jeProbeertEenAndereToonsoort3": "You try another key. Choose after Apply or Back.",
   "uiLiedjes.jeBekijktJeEigenWeergave2": "You're viewing your own view (",
   "uiLiedjes.alleenVoorJouGrepenKies": "), just for you. Shapes choose the band in the band tone type: tap × at your display.",
-  "uiLiedjes.jeLeestJeEigenWeergave": "You’re using your personal view. Choose Chords in the sheet reading settings to edit shapes.",
+  "uiLiedjes.jeLeestJeEigenWeergave": "You’re using your personal view. Under {reading}, choose {chords} to edit chord shapes.",
   "uiLiedjes.hetLiedjeIsIntussenVeranderd2": "The song has changed. Copy your change and open the line again.",
   "uiLiedjes.aanpassenLukteNietKopieerEerst": "Couldn't adjust. Copy your change first.",
   "uiLiedjes.kanttekeningBewerken": "Edit margin note",

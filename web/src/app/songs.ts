@@ -1,3 +1,4 @@
+import { editShapesHint } from './settingsui.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Liedjes: list + one song. A song is its text (source of truth) plus its own
 // grepenset (chord -> grip, optionally per section). Read mode shows the chord
@@ -4131,7 +4132,7 @@ function bind() {
     const c = chordFromEvent(e); if (!c) return;
     if (!view.edit || followedPane || viewing) { chordLook(c.sym, c.sec, e.currentTarget === $('strip')); return }
     if (mineOn() || trying || sheetGig()) { mineHint(); return }
-    if ($('vSongs').classList.contains('transformed')) { toast(uiText('uiLiedjes.jeLeestJeEigenWeergave')); return }
+    if ($('vSongs').classList.contains('transformed')) { toast(editShapesHint()); return }
     chordPanel(c.sym, c.sec);
   };
   $('strip').addEventListener('click', chordTap);

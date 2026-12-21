@@ -7087,7 +7087,7 @@
   "uiLiedjes.jeProbeertEenAndereToonsoort3": "Vous essayez une autre clé. Choisissez après Appliquer ou Revenir.",
   "uiLiedjes.jeBekijktJeEigenWeergave2": "Vous regardez votre propre vue (",
   "uiLiedjes.alleenVoorJouGrepenKies": "), juste pour toi. Doigtés choisir le groupe dans le type de bande : appuyez sur × à votre écran.",
-  "uiLiedjes.jeLeestJeEigenWeergave": "Tu utilises ton affichage personnel. Dans les réglages de lecture de la feuille, choisis Accords pour modifier les doigtés.",
+  "uiLiedjes.jeLeestJeEigenWeergave": "Tu utilises ta vue personnelle. Dans « {reading} », choisis « {chords} » pour modifier les doigtés.",
   "uiLiedjes.hetLiedjeIsIntussenVeranderd2": "La chanson a changé. Copiez votre changement et ouvrez la ligne à nouveau.",
   "uiLiedjes.aanpassenLukteNietKopieerEerst": "Je n'ai pas pu m'ajuster.",
   "uiLiedjes.kanttekeningBewerken": "Modifier la note en marge",
