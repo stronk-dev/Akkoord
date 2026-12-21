@@ -76,3 +76,25 @@ test('newcomer counts, explanations and accessible destinations switch language 
     }
   } finally { useLanguage('nl', null) }
 });
+
+test('member actions retain names, parts and links, including hidden list counts and the all-done guest', () => {
+  const title = 'Oefen & <Koor>', part = 'Gitaar & bas';
+  try {
+    for (const locale of ['en', 'de', 'fr'] as const) {
+      useLanguage(locale, JSON.parse(readFileSync(new URL(`../../i18n/${locale}.json`, import.meta.url), 'utf8')));
+      for (const kind of ['vote','part','learnTake','setTake','learn','set','setSong','work','recording']) {
+        const prompt = { kind, title, part, titles: [title, 'Opname'], n: 9, day: '2027-01-01' };
+        const html = spoor({ ...lid, next: { ...lid.next!, prompt, title: 'fallback', line: 'fallback', label: 'fallback' },
+          steps: [{ ...lid.steps[1], prompt: { kind: 'part', title, part }, hint: 'fallback' }] });
+        assert.doesNotMatch(html, /fallback|<Koor>/);
+        assert.ok(html.includes('Oefen &amp; &lt;Koor&gt;') && html.includes('Gitaar &amp; bas'));
+        assert.ok(html.includes('href="/liedjes/31" class="btn pri lpgo"'));
+        if (kind === 'vote' || kind === 'learn') assert.match(html, /Opname[^<]*7/);
+      }
+      const calm = { key: 'fallback', title: 'fallback', details: { kind: 'done', n: 23 } };
+      const guest = spoor({ ...lid, mode: 'invaller', steps: [], next: undefined, calm });
+      assert.doesNotMatch(guest, /fallback|lpgo|23 /);
+      assert.match(spoor({ ...lid, next: undefined, calm: { ...calm, href: '/liedjes?status=klaar' } }), /23 /);
+    }
+  } finally { useLanguage('nl', null) }
+});
