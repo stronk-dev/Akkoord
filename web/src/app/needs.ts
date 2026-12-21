@@ -4,6 +4,7 @@
 // what a member brings in Ik → Mijn profiel, and a shared room's list in
 // the rehearsal. Only the evening's changes are stored. The copied text for the room
 // has counts and kinds, never names.
+import { t as msg } from './i18n.ts';
 import { api, app, esc, full, owner, toast, copy, modal, may } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -80,11 +81,11 @@ function draw(box: HTMLElement, v: NeedsView) {
       <span class="ndState">${esc(status(l))}</span></button></li>`;
   const text = roomText(v.lines, fmtDay(v.day), v.start || '', v.part, v.kan, v.maybe);
   const asked = v.asked ? new Date(v.asked.at * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
-  box.innerHTML = `<div class="ndHead"><h3>${icon('equipment')} Wat we nodig hebben</h3>
+  box.innerHTML = `<div class="ndHead"><h3>${icon('equipment')} ${msg('daypanel.gear')}</h3>
       ${v.lines.length ? `<span class="ndBadge" data-open="${v.open > 0}">${v.open ? v.open + ' regelen' : 'Geregeld'}</span>` : ''}</div>
-    <p class="small">${v.kan} ${v.kan === 1 ? 'kan' : 'kunnen'}${v.maybe ? `, ${v.maybe} misschien` : ''} · wat ze spelen uit ${v.source === 'bezetting' ? 'de bezetting van de agenda' : 'de vaste rollen'}${v.room ? ` · gedeelde ruimte ${esc(v.room.name)}` : ''}</p>
+    <p class="small">${v.kan} ${v.kan === 1 ? msg('daypanel.yes') : msg('daypanel.yesMany')}${v.maybe ? `, ${v.maybe} ${msg('agenda.fxMaybe')}` : ''} · ${msg('daypanel.who',{source:v.source === 'bezetting' ? msg('daypanel.lineup') : msg('daypanel.fixed')})}${v.room ? ` · gedeelde ruimte ${esc(v.room.name)}` : ''}</p>
     ${v.carried ? `<p class="small">Begint bij de lijst van de repetitie van ${esc(fmtDay(v.carried.day))}. Wat je weghaalt, blijft ook bij volgende repetities weg.</p>` : ''}
-    ${!v.profile ? `<p class="ndWarn">${icon('warn')} <span>Nog niet ingesteld wat elke rol nodig heeft. ${may('beheer') ? '<a href="/band/spullen#needs">Instellen bij Band → Spullen</a>' : 'Een vast bandlid stelt dat in.'}</span></p>` :
+    ${!v.profile ? `<p class="ndWarn">${icon('warn')} <span>${msg('daypanel.gearSetup')} ${may('beheer') ? `<a href="/band/spullen#needs">${msg('daypanel.gearLink')}</a>` : msg('daypanel.gearMember')}</span></p>` :
       v.unmapped.length ? `<p class="ndWarn">${icon('warn')} <span>${v.unmapped.map(r => esc(r)).join(', ')}: wat is nodig? ${may('beheer') ? '<a href="/band/spullen#needs">Instellen</a>' : ''}</span></p>` : ''}
     ${v.asked && v.changed_since_asked?.length ? `<div class="ndChanged" role="status">${icon('warn')} <div><b>Gewijzigd sinds je het vroeg</b> <span class="small">(${esc(asked)}, ${esc(v.asked.name)})</span>
       <p>${esc(v.changed_since_asked.join(', '))}</p>${edit ? '<button class="sm pri" data-nd="copy">Nieuwe lijst kopiëren</button>' : ''}</div></div>` : ''}
@@ -92,7 +93,7 @@ function draw(box: HTMLElement, v: NeedsView) {
     ${v.maybe && maybeLines.length ? `<p class="small">* zei misschien. Komen ze, dan ook ${esc(andList(maybeLines.map(l => amount({ ...l, without: [] }, l.maybe!))))}.</p>` : ''}
     ${v.removed.length ? `<details class="ndRemoved"><summary>Weggehaald voor deze avond (${v.removed.length})</summary><ul>${v.removed.map(l =>
       `<li data-key="${esc(l.key)}"><span>${esc(amount(l, l.n || 1))}</span>${edit ? '<button class="sm" data-nd="restore">Terugzetten</button>' : ''}</li>`).join('')}</ul></details>` : ''}
-    <details class="ndWho"><summary>Wie telt mee</summary><ul>${v.attendees.map(a => `<li data-member="${a.id ?? 0}">
+    <details class="ndWho"><summary>${msg('daypanel.counts')}</summary><ul>${v.attendees.map(a => `<li data-member="${a.id ?? 0}">
       <span><b>${esc(a.name)}</b> <span class="small">${a.guest ? 'invaller' : esc(ANSWER[a.answer] ?? a.answer)}</span></span>
       ${edit && !a.guest ? `<span class="seg" role="group" aria-label="Telt ${esc(a.name)} mee?">${[['true', 'Telt mee'], ['false', 'Telt niet'], ['', 'Volgens agenda']].map(([on, t]) =>
         `<button type="button" class="sm ${String(a.override ?? '') === on ? 'on' : ''}" aria-pressed="${String(a.override ?? '') === on}" data-nd="attend" data-on="${on}">${t}</button>`).join('')}</span>` :
@@ -100,7 +101,7 @@ function draw(box: HTMLElement, v: NeedsView) {
     ${edit ? `<div class="row ndActions"><button type="button" class="sm" data-nd="extra">${icon('plus')} Extra</button>
       ${v.lines.length || atRehearsal ? `<button type="button" class="sm pri" data-nd="copy">${icon('copy')} ${atRehearsal?'Oefenruimte vragen':'Lijst voor de ruimte kopiëren'}</button>` : ''}</div>
       <div class="ndAsk" role="status" hidden>Gekopieerd. Gevraagd aan de ruimte? <button type="button" class="sm" data-nd="asked">Ja, gevraagd</button></div>` :
-      '<p class="small">Wat je zelf meeneemt, zet je bij <a href="/ik/profiel#prBrings">Mijn profiel</a>.</p>'}
+      `<p class="small">${msg('daypanel.bring')} <a href="/ik/profiel#prBrings">${msg('daypanel.profile')}</a>.</p>`}
     ${v.asked ? `<p class="small ndAsked">Gevraagd op ${esc(asked)} door ${esc(v.asked.name)}.</p>` : ''}
     ${v.lines.length || atRehearsal ? `<details class="ndPreview"><summary>Voorbeeld van de tekst</summary><pre class="ndText">${esc(text)}</pre></details>` : ''}`;
 }
