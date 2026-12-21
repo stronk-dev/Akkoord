@@ -554,8 +554,8 @@ export const JOURNEYS = c => {
       steps: [nav('overleg'), tap('#tTopics')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tTopics')]], goal: '#bTalk [data-new=topic]' }),
     J('lid-agenda', 'lid', 'weekly', 'desk', 'See all my appointments', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Ik → Agenda',
       steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')], [nav('vandaag'), T('Mijn agenda', { sel: 'a' })]], goal: '.view.active .agWeek .agList li, .view.active .agWeek .aglchip' }),
-    J('lid-ics', 'lid', 'rare', 'desk', 'Subscribe to my agenda in a calendar app', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Agenda → Abonneren', act: true,
-      steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'Abonneren', sel: 'summary' } }),
+    J('lid-ics', 'lid', 'rare', 'desk', 'Subscribe to my agenda in a calendar app', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Agenda → In je eigen agenda', act: true,
+      steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'In je eigen agenda', sel: '#agFeed > summary' } }),
     // J36: the event's Kosten form, in Ik too, the evening optional (strings, a taxi: no event).
     J('lid-gigkosten','lid','monthly','phone','Choose where to book the next expense after the show',{
       moment:'one-hand',hands:'one',eyes:'screen',noise:'ambient',momentBudget:2,
