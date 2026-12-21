@@ -11,6 +11,7 @@ import (
 func init() {
 	operations["CreateBroadcast"] = `mutation CreateBroadcast($input:CreateStreamInput!){createStream(input:$input){__typename ...on Stream{id}}}`
 	operations["ConfigureBroadcast"] = `mutation ConfigureBroadcast($id:ID!,$input:UpdateStreamInput!){updateStream(id:$id,input:$input){__typename ...on Stream{id playbackId record liveVideoAbr monitoring}}}`
+	operations["StartDVR"] = `mutation StartDVR($id:ID!){startDVR(streamId:$id){__typename ...on DVRRequest{dvrHash}}}`
 	operations["PublisherKey"] = `query PublisherKey($id:ID!){stream(id:$id){streamKey}}`
 	operations["EndPublisher"] = `mutation EndPublisher($id:ID!){refreshStreamKey(id:$id,endActiveSession:true){__typename}}`
 	operations["DisconnectEncoder"] = `mutation DisconnectEncoder($id:ID!){disconnectIngest(streamId:$id){__typename}}`
@@ -61,6 +62,28 @@ func (c *Client) ConfigureBroadcast(ctx context.Context, id string, record bool)
 	}
 	return v.PlaybackID, nil
 }
+
+// StartDVR begins a recording on an existing live ingest. Changing the
+// stream's recording default alone only covers future ingest sessions.
+func (c *Client) StartDVR(ctx context.Context, id string) error {
+	var d struct {
+		StartDVR struct {
+			result
+			DVRHash string
+		}
+	}
+	if err := c.call(ctx, "StartDVR", variables{"id": id}, &d); err != nil {
+		return err
+	}
+	if err := d.StartDVR.check("DVRRequest"); err != nil {
+		return err
+	}
+	if d.StartDVR.DVRHash == "" {
+		return Invalid
+	}
+	return nil
+}
+
 func (c *Client) PublisherKey(ctx context.Context, id string) (string, error) {
 	var d struct{ Stream struct{ StreamKey string } }
 	if err := c.call(ctx, "PublisherKey", variables{"id": id}, &d); err != nil {

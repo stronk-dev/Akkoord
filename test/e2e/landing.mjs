@@ -86,11 +86,11 @@ try {
     // (Reduced motion here only so scrolling is instant and the tap lands where measured.)
     await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await L.ev(`document.getElementById('lnd-doet').scrollIntoView({block:'start',behavior:'instant'})`);
-    check(await L.ev(`const group=document.querySelector('#lnd-doet details.examples');return !group.open&&group.querySelectorAll('.dm').length===6&&[...document.querySelectorAll('#lnd-doet .wrap>.dgrid>.dm')].filter(e=>e.offsetWidth).map(e=>e.id).join()==='lnd-ex-samen,lnd-ex-takes,lnd-ex-parts'`), `${w}: follow a rehearsal through to home practice`);
+    check(await L.ev(`const group=document.querySelector('#lnd-doet details.examples');return group.open===(innerWidth>=1000)&&group.querySelectorAll('.dm').length===7&&[...document.querySelectorAll('#lnd-doet .wrap>.dgrid>.dm')].filter(e=>e.offsetWidth).map(e=>e.id).join()==='lnd-ex-samen,lnd-ex-takes,lnd-ex-parts'`), `${w}: follow a rehearsal through to home practice`);
     await L.click('[data-how="grip"]');
     check(await L.until(`const el=document.getElementById('lnd-ex-grip');return el.offsetWidth>0&&el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().top<innerHeight`), `${w}: the week opens a collapsed example`);
     const cards = await L.ev(`return [...document.querySelectorAll('#lnd-doet .demoSwitch')].map(b=>b.closest('.dm').id)`);
-    check(cards.length === 4 && await L.ev(`return [...document.querySelectorAll('#lnd-doet button')].every(b=>b.closest('.dm').querySelector('.ex').id===b.getAttribute('aria-controls')&&b.offsetHeight>=44)`), `${w}: four explicit controls with full tap targets`, cards);
+    check(cards.length === 5 && await L.ev(`return [...document.querySelectorAll('#lnd-doet button')].every(b=>b.closest('.dm').querySelector('.ex').id===b.getAttribute('aria-controls')&&b.offsetHeight>=44)`), `${w}: five explicit controls with full tap targets`, cards);
     check(await L.ev(`const v=document.getElementById('vLanding');return v.scrollWidth<=v.clientWidth+1&&!v.querySelector('#lnd-doet input,#lnd-doet select,#lnd-doet audio,#lnd-doet video')`), `${w}: expanded examples fit and contain no media players`);
     // A card either swaps two states (.s1/.s2) or restyles what is there (Partijen: all lanes back on);
     // the fingerprint is what is visible: the rendered text plus each element's colour and opacity.
@@ -122,7 +122,7 @@ try {
       flipped.push({ c, before, after });
     }
     const stuck = flipped.filter(f => !changed(f)).map(({ c, before, after }) => ({ c, before: { ...before, fp: undefined }, after: { ...after, fp: undefined }, same: before.fp === after.fp }));
-    check(flipped.length === 4 && stuck.length === 0, `${w}: every flip card changes state on a tap`, stuck);
+    check(flipped.length === 5 && stuck.length === 0, `${w}: every flip card changes state on a tap`, stuck);
     // The keyboard: Enter flips back.
     await L.ev(`document.getElementById('${cards[0]}').querySelector('button').focus()`);
     for (const type of ['keyDown', 'keyUp']) await L.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : '' });
@@ -135,6 +135,37 @@ try {
 
   check(await L.ev(`const lines=[...document.querySelectorAll('#vLanding .lndSheet .l')];return lines.length===4&&lines.every(l=>l.textContent.trim().split(/\\s+/).every(w=>${SCAT}.test(w)))`), 'hero sheet uses made-up syllables only');
   check(await L.ev(`return !document.getElementById('vLanding').textContent.includes(${JSON.stringify(LYRIC.split(' ').slice(0, 3).join(' '))})`), 'landing: no song text of the band anywhere on the page');
+
+  // Signed-out visitors see a fictional rhythm, never the band's text.
+  for(const lang of ['nl','en','de','fr']){
+    const guest=await newPage(BASE);
+    await guest.send('Emulation.setUserAgentOverride',{userAgent:await guest.ev('return navigator.userAgent'),acceptLanguage:lang});
+    for(const [w,h] of [[390,844],[1440,900]]){
+      const label=lang+' '+w;
+      await guest.size(w,h);
+      await landing(guest);await settled(guest);
+      check(await guest.ev(`return document.documentElement.lang.startsWith('${lang}')&&document.querySelector('#vLanding header.hero')?.nextElementSibling?.id==='lnd-band'&&
+        document.querySelector('#vLanding [data-sec]')?.dataset.sec==='lnd-band'`),label+' both sides follow the hero, including the first navigation chip');
+      if(w===390)await guest.click('#lnd-doet details.examples summary');
+      check(await guest.ev(`return [...document.querySelectorAll('#lnd-doet .dm')].filter(e=>e.offsetWidth).length===10`),label+' ten examples visible');
+      const available=await guest.ev(`return !!document.querySelector('#lnd-ex-scat button')?.offsetWidth`);
+      check(available,label+' song privacy example available');
+      if(!available)continue;
+      check(await guest.ev(`const c=document.querySelector('#lnd-ex-scat');
+        c.scrollIntoView({block:'center',behavior:'instant'});
+        return c.querySelector('.s1').offsetWidth>0&&!c.querySelector('.s2').offsetWidth&&
+         !document.documentElement.outerHTML.includes(${JSON.stringify(LYRIC)})`),label+' band side has placeholders only');
+      await guest.click('#lnd-ex-scat button');
+      check(await guest.ev(`const c=document.querySelector('#lnd-ex-scat'),r=c.getBoundingClientRect();
+        const data=await(await fetch('/api/about')).json();
+        const lines=[...c.querySelectorAll('.s2 [data-scat]')];
+        return c.querySelector('.s2').offsetWidth>0&&!c.querySelector('.s1').offsetWidth&&r.left>=0&&r.right<=innerWidth+1&&c.scrollWidth<=c.clientWidth+1&&
+          lines.length===2&&lines.every((x,i)=>x.innerText.trim()===data.landing_scat?.[i]&&x.closest('[translate=no]'))&&
+          !JSON.stringify(data).includes(${JSON.stringify(LYRIC)})&&!document.documentElement.outerHTML.includes(${JSON.stringify(LYRIC)})`),label+' public side shows only the server scat in the chosen language layout');
+      if(SHOTS)await guest.shot(`${SHOTS}/landing-scat-${lang}-${w}.png`);
+    }
+    await guest.closeTab();
+  }
 
   // ---------- nothing external ----------
   const origin = u => { try { return new URL(u).origin } catch { return u } };

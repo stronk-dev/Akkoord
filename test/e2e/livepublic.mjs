@@ -29,6 +29,14 @@ const play=async(p,w)=>{
   await p.click('#watch');
   check(await p.until(`return window.edges.some(e=>e.host==='playback.test'&&e.safe&&e.token)&&document.querySelector('video').srcObject?.active`,9000),w+' public playback on the signed edge');
   check(await fits(p)&&await noPrivate(p),w+' visitor playback fits with no member interface');
+  const quality=await p.ev(`return !!document.querySelector('[data-quality]')?.offsetWidth`);
+  check(quality,w+' viewer offers quality on live video');
+  if(quality){
+    await p.type('[data-quality]','audio');
+    check(await p.until(`return window.edges.some(e=>e.sound)&&!document.querySelector('video').srcObject?.getVideoTracks().length`),w+' audio-only requests no picture');
+    await p.type('[data-quality]','auto');
+    check(await p.until(`return !!document.querySelector('video').srcObject?.getVideoTracks().length`),w+' automatic playback restores the picture');
+  }
   await shot(p,'playing',w);
 };
 try{
@@ -39,7 +47,7 @@ try{
   check((await call(owner,'POST','/api/admin/frameworks',{action:'connect',endpoint:'https://frameworks.test/graphql',token:'fake',rev:0,confirm:true})).status===200,'local synthetic video service');
   sql("UPDATE plans SET live=1,video=1,may_public=1 WHERE key='basis'");
   const day=sql("SELECT date('now','localtime')");
-  const event=await call(owner,'POST','/api/planner/events',{day,part:'avond',kind:'optreden',state:'bevestigd',place:'Kelderzaal',note:'Besloten notitie'});
+  const event=await call(owner,'POST','/api/planner/events',{day,part:'avond',start:'23:59',kind:'optreden',state:'bevestigd',place:'Kelderzaal',note:'Besloten notitie'});
   check(event.status===201,'tonight’s concert',event);
   const gig='/api/band/page/gigs/'+event.id;
   check((await call(owner,'PUT','/api/band/page',{region:'amsterdam',public:{on:true,gigs:true}})).status===200&&
@@ -47,12 +55,27 @@ try{
   const band=new URL((await call(owner,'GET','/api/band/page')).page,base).pathname;
   const settings=await call(owner,'PUT','/api/live/events/'+event.id,{enabled:true,audience:'public'});
   check(settings.status===200,'enable broadcasting at this concert',settings);
+  let poster;
+  for(const [w,h,from] of [[390,844,band],[1440,900,'/uitagenda']]){
+    await visitor.size(w,h);
+    await go(visitor,from);
+    const link=await visitor.ev(`return document.querySelector('a[href^="/kijken/agenda/"]')?.pathname`);
+    check(link&&(!poster||poster===link),w+' announced concert has a public viewing link');
+    if(!link)continue;
+    poster=link;
+    await visitor.click('a[href^="/kijken/agenda/"]');
+    check(await visitor.until(`return location.pathname==='${poster}'&&document.querySelector('[data-countdown]')?.innerText.includes('23:59')&&
+      document.body.innerText.includes('Herinner me')&&document.body.innerText.includes('Volgen')&&document.body.innerText.includes('Log in')&&
+      !document.querySelector('#watch:not(:disabled),[role=log]')&&!window.edges.length`)&&await fits(visitor)&&await noPrivate(visitor),w+' private details stay off the public poster, sign-in for a reminder');
+    await shot(visitor,'poster',w);
+  }
   const options={event:event.id,audience:'public',chat:true,record:true,replay:'30d',notice:true};
   check((await call(owner,'POST','/api/live/streams',options)).status===403,'no public broadcast without rights confirmation');
   const stream=await call(owner,'POST','/api/live/streams',{...options,rights:true});
   check(!!stream.id,'authorized public broadcast',stream);
   if(!stream.id)throw Error('broadcast creation failed');
   check(await owner.until(`return (await (await fetch('/api/live/streams/${stream.id}')).json()).state==='live'`,23000),'real signal before listing');
+  if(poster)check(await visitor.until(`return location.pathname!=='${poster}'&&!!document.querySelector('#watch')?.offsetWidth&&!window.edges.length`,14000),'first signal turns the open poster into a player without autoplay');
   let path;
   for(const [w,h,from] of [[390,844,band],[1440,900,'/uitagenda']]){
     await visitor.size(w,h);
@@ -83,12 +106,15 @@ try{
   check((await call(owner,'POST','/api/live/streams/'+stream.id+'/stop',{})).status===200,'host stops live playback');
   check(await visitor.until(`return !document.querySelector('video').srcObject&&document.querySelector('.tag').textContent==='Afgelopen'`,16000),'viewer stops on end');
   check(await owner.until(`const r=await fetch('/api${path}');return r.ok&&(await r.json()).replay`,20000),'replay available after recording is finalized');
+  check(await visitor.until(`return document.querySelector('a[data-replay]')?.offsetWidth&&document.body.innerText.includes('30 dagen')`,14000),'viewer gets the replay and its term after the concert');
+  await shot(visitor,'ended',1440);
   await go(visitor,band);
   check(await visitor.ev(`return document.querySelector('${movie}')?.textContent.includes('Terugkijken')`),'public replay on the band page');
   for(const [w,h] of [[390,844],[1440,900]]){
     await visitor.size(w,h);
     await go(visitor,band);
     await visitor.click(movie);
+    check(await visitor.until(`return location.pathname==='${path}'&&/Afgelopen om [0-2]?[0-9]:[0-5][0-9]/.test(document.body.innerText)&&document.body.innerText.includes('30 dagen')`,2500),w+' replay explains when the concert ended and how long it remains');
     await watchHLS(visitor,w+' signed-out replay');
     check(await seesChat()&&await fits(visitor),w+' replay keeps the named chat within the page');
     await shot(visitor,'replay',w);
@@ -102,6 +128,17 @@ try{
   await go(visitor,path);
   await visitor.click('#watch');
   check(await visitor.until('return window.signedReplay===true')&&await noPrivate(visitor),'native browser receives only the signed replay');
+  const userAgent=await visitor.ev('return navigator.userAgent');
+  for(const [lang,ending,play] of [['en','Ended at','Play recording'],['de','Beendet um','Aufnahme abspielen'],['fr','Terminé à','Lire l’enregistrement']]){
+    await visitor.send('Emulation.setUserAgentOverride',{userAgent,acceptLanguage:lang});
+    await visitor.size(390,844);
+    await go(visitor,path);
+    check(await visitor.ev(`return document.documentElement.lang==='${lang}'&&document.querySelector('#watch')?.textContent==='${play}'&&
+      document.querySelector('#details')?.innerText.includes('${ending}')&&!/[0-9]{4}-[0-9]{2}-[0-9]{2}|AM|PM|[0-9]+:[0-9]+:[0-9]+/.test(document.body.innerText)`)&&await fits(visitor),lang+' visitor replay follows the browser language with a short local time');
+    await shot(visitor,'replay-'+lang,390);
+  }
+  const rejected=await fetch(base+path,{method:'POST',headers:{Origin:new URL(base).origin,'Accept-Language':'en'},body:new URLSearchParams({protocol:'unknown',part:'0'})});
+  check(rejected.status===400&&(await rejected.text()).trim()==='Invalid selection.','invalid player selection is explained in the visitor’s language');
   check((await call(owner,'PUT',gig,{public:false})).status===204,'withdraw concert from public listings');
   check((await fetch(base+path)).status===404&&(await fetch(base+'/api'+path+'/play?protocol=HLS',{method:'POST',headers:{'X-Akkoord':'1'}})).status===404,'withdrawal invalidates the page and renewal');
   check((await fetch(base+'/api'+path+'/chat')).status===404,'withdrawal also closes public chat');

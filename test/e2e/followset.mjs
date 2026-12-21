@@ -453,6 +453,21 @@ try {
   await b.click('#stageX');
   check(await plays()===originalPlays,'a detour and its return write no false plays');
   await a.ev(`const r=await fetch('/api/recordings/refs',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({song:${first.id},recording:${rec}})});if(!r.ok)throw Error('reference '+r.status)`);
+  const chapter=await b.ev(`return (await(await fetch('/api/recordings/${rec}')).json()).chapters[0].id`);
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await b.size(w,h);
+    await b.go('/liedjes/'+first.id+'?meespelen='+rec+':'+chapter);
+    check(await b.until("return !!document.querySelector('#dkPlay')&&plAudio.readyState>=1"),'the linked take is ready at '+w);
+    await b.click('#sStage');
+    check(await b.until("return !stage.hidden && !stageAudio.hidden && stageAudio.contains(dkRate)"),'the compact player opens with its rate control at '+w);
+    await sleep(250);
+    const controls=await b.ev(`return [...stageTransport.querySelectorAll('[data-ss],select,[data-pitch],[data-audio-click]')].filter(e=>e.offsetWidth).map(e=>{
+      const r=e.getBoundingClientRect();return [r.left,r.right,r.top+r.height/2,r.height]})`);
+    check(controls.length>=5&&controls.every(([l,r,y,h])=>l>=0&&r<=w+1&&h>=32&&Math.abs(y-controls[0][2])<5),
+      'Meespelen keeps play, source, rate, pitch and click in a single row at '+w,controls);
+    if(shots)await b.shot(shots+'/followset-player-'+w+'.png');
+    await b.click('#stageX');
+  }
   const listen=await add(a,'/api/setlists',{name:'Luisterlijst',items:[{song:song.id},{song:first.id},{break:true},{song:first.id}]});
   // Start with a real independent local queue. A follow invitation can
   // never pause this source until the person with the phone agrees.

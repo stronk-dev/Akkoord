@@ -1,5 +1,6 @@
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { assignedTo } from '../music/workplan.ts';
+import { vocal, voiceKind } from './lineuppure.ts';
 import { roleIcon } from './roleicon.ts';
 // Bezetting. One editor for a song, its arrangements, a set and one night.
 // An edit always addresses the scope that was on screen when it started.
@@ -15,7 +16,7 @@ type Source = 'lineup' | 'song' | 'version' | 'set' | 'event';
 interface Player { id:number; former_name?:string; offer?:boolean }
 interface Person { id:number; name:string; roles?:string[]; tier:string; answer?:string }
 export interface SongPart {
-  key:string; label:string; instrument:string; cue?:string;
+  key:string; label:string; instrument:string; cue?:string; own_part?:boolean;
   state:'open'|'skip'|'assigned'; players:Player[]; source?:Source; review?:boolean;
 }
 export interface Target { song:number; version?:number; set?:number; event?:number }
@@ -37,7 +38,7 @@ const name = (r:SongRoles,id:number) => (who(r,id)?.name || 'Oud-lid') + (id===a
 const myParts = (r:SongRoles) => r.parts.filter(p=>assignedTo(p,app.me?.id??0)).map(p=>pretty(p.label));
 const answer = (r:SongRoles,p:Player) => who(r,p.id)?.answer;
 const problem = (r:SongRoles,p:SongPart) => {
-  if (p.state==='skip') return '';
+  if (p.state==='skip'||p.own_part===false) return '';
   const playing=p.players.filter(a=>!a.offer);
   if (!playing.length) return p.review?uiText('uiLiedjes.opnieuwKiezen'):uiText('firstday.open');
   if (r.event && playing.every(a=>answer(r,a)==='niet')) return tr('practiceDate.replace');
@@ -195,7 +196,7 @@ export function showMyParts(target?:Target) {
     const parts=r.ok?myParts(r.j):[];
     if(r.ok)partsHook(r.j.parts);
     const active=r.ok?r.j.parts.filter(p=>p.state!=='skip'):[];
-    const open=active.filter(p=>!p.players.some(a=>!a.offer)).length;
+    const open=active.filter(p=>p.own_part!==false&&!p.players.some(a=>!a.offer)).length;
     const offers=active.filter(p=>p.players.some(a=>a.offer)).length;
     const review=active.filter(p=>p.review).length;
     box.textContent=[parts.length?`${uiText('uiAgenda.jijSpeelt')} `+parts.join(', '):'',open&&open+' open',
@@ -329,7 +330,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       ].join('');
       return `<section tabindex="-1" data-part="${i}">
         <div class="srLine"><div>${partPortrait(r,p)}
-          <span class="srBadge"><b>${esc(pretty(p.label))}</b>${issue?`<span class="srWarn">${esc(issue)}</span>`:''}</span>
+          <span class="srBadge"><b>${esc(pretty(p.label))}</b>${p.own_part==null?'':`<small>${p.own_part?uiText('uiAgenda.zangEigenPartij'):uiText('uiAgenda.backingZingtMee')}</small>`}${issue?`<span class="srWarn">${esc(issue)}</span>`:''}</span>
           ${p.state!=='open'?`<p class="srNames">${esc(roster(r,p))}</p>`:''}
           ${p.source==='lineup'?'':`<span class="srFact">${esc(label[p.source??'song'])}</span>`}
           ${p.cue?`<p class="small">${esc(p.cue)}</p>`:''}
@@ -394,6 +395,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       <label class="dlgf">${uiText('firstguide.instrument')}${instSelect({name:'instrument',value:p.instrument,empty:uiText('uiLiedjes.geenInstrument'),label:uiText('firstguide.instrument')})}</label>
       <label class="dlgf">${uiText('uiLiedjes.inzet')} <input name="cue" maxlength="120" value="${esc(p.cue)}" placeholder="${uiAttribute('uiLiedjes.bijvTweedeRefrein')}"></label>
       </details>
+      <div data-voice></div>
       <div class="srPeople">${r.members.map(m=>{
         const player=p.players.find(a=>a.id===m.id);
         const selected=player?player.offer?'offer':'yes':'';
@@ -420,7 +422,13 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
     const players=()=>[...form.querySelectorAll<HTMLSelectElement>('select[data-member]')].filter(s=>s.value).map(s=>({id:Number(s.dataset.member),offer:s.value==='offer'}));
     const deadline=form.querySelector<HTMLInputElement>('[name=deadline]');
     const submit=form.querySelector<HTMLButtonElement>('[type=submit]')!;
+    const voice=form.querySelector<HTMLElement>('[data-voice]')!;
     const sync=()=>{
+      const inst=instValue(form.querySelector<HTMLSelectElement>('select[name=instrument]'));
+      if(voice.dataset.instrument!==inst){
+        voice.dataset.instrument=inst;
+        voice.innerHTML=vocal(inst)?voiceKind(inst===initial?.instrument?initial.own_part:undefined):'';
+      }
       form.querySelector<HTMLElement>('[data-empty]')!.hidden=!!players().length;
       if(!deadline)return;
       const later=!!form.querySelector('[name=mode][value=later]:checked');
@@ -444,7 +452,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       e.preventDefault();
       const f=new FormData(form), selected=players();
       if(!active()||busy)return;
-      const change:Edit={key,base:r.base,part:{key,label:String(f.get('label')),instrument:instValue(form.querySelector<HTMLSelectElement>('select[name=instrument]')),cue:String(f.get('cue')),players:selected,state:selected.length?'assigned':f.get('empty')==='skip'?'skip':'open'}};
+      const change:Edit={key,base:r.base,part:{key,own_part:f.has('voiceKind')?f.get('voiceKind')==='own':undefined,label:String(f.get('label')),instrument:instValue(form.querySelector<HTMLSelectElement>('select[name=instrument]')),cue:String(f.get('cue')),players:selected,state:selected.length?'assigned':f.get('empty')==='skip'?'skip':'open'}};
       if(!deadline||deadline.disabled)return void save(change);
       const error=form.querySelector<HTMLElement>('[role=alert]')!;
       const warn=(text:string)=>{error.textContent=text;error.hidden=false;error.scrollIntoView({block:'nearest'})};

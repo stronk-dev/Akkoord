@@ -8,20 +8,29 @@ import {connectPeer,health} from './broadcastrtc.ts';
 
 export interface Publisher {event?:number;id:number;key:string;audience:string;record:boolean;trial:boolean;chat:boolean;signal?:boolean}
 
-export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder|undefined,refresh:()=>void,reconnect:boolean,destination:Destination){
+type Trial = {
+  request:{audience:string;rights:boolean};
+  summary:string;
+  capture?:()=>Promise<Recorder|undefined>;
+};
+
+export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder|undefined,refresh:()=>void,reconnect:boolean,destination:Destination,trial?:Trial){
   const who=owner(),url=path(pub.id);
-  let stopped=false,closing=false,attempt=0,offset=0,status:Status|undefined,pc:RTCPeerConnection|undefined;
+  let stopped=false,closing=false,promoting=false,attempt=0,offset=0,status:Status|undefined,pc:RTCPeerConnection|undefined;
   let wake:any,battery:any,retry=0,pollTimer=0,rtc=new AbortController(),inspect:ReturnType<typeof health>|undefined;
   const lifecycle=new AbortController(),signal=lifecycle.signal;
   const d=sheet(txt(pub.trial?'live.trial':'live.go'),'page',`<div class="bc-stage">
     <div class="bc-main">
       <div class="bc-stat"><b data-live></b><time></time><span data-count></span><span data-quality></span>
-        ${pub.record?`<span>${txt('live.recording')}</span>`:''}<span data-local></span></div>
+        <span data-recording hidden>${txt('live.recording')}</span><span data-local></span></div>
       <div class="bc-screen"><video autoplay muted playsinline></video><span data-cover></span></div>
-      <div role="status" data-info></div><div data-battery></div><div data-budget></div>
+      <div><div data-trial-plan hidden><b></b>
+        <label class="bc-tick" hidden><input type="checkbox">${txt('live.rights')}</label></div>
+        <div role="status" data-info></div></div><div data-battery></div><div data-budget></div>
     </div>
     <aside class="bc-chat"></aside>
     <div class="bc-keys">
+      <button data-promote class="pri" hidden disabled>${txt('live.promote')}</button>
       <button data-mark>${icon('flag')} ${txt('live.mark')}</button>
       <button data-clip>${txt('live.clip')}</button>
       <button data-audio>${txt('live.audio')}</button>
@@ -31,8 +40,16 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
   const get=(sel:string)=>d.querySelector<HTMLElement>(sel)!;
   const btn=(name:string)=>d.querySelector<HTMLButtonElement>('[data-'+name+']')!;
   const info=(key:string,params?:Record<string,string|number>)=>get('[data-info]').textContent=key?txt(key,params):'';
-  const chat=pub.trial?()=>{}:mountBroadcastChat(get('.bc-chat'),pub.id,true,pub.chat);
-  if(pub.trial)get('.bc-chat').hidden=true;
+  let chat=pub.trial?()=>{}:mountBroadcastChat(get('.bc-chat'),pub.id,true,pub.chat);
+  const plan=get('[data-trial-plan]'),rights=plan.querySelector('input')!;
+  if(trial){
+    get('.bc-chat').hidden=true;
+    plan.hidden=false;
+    plan.querySelector('b')!.textContent=txt('live.promoteTo')+' '+trial.summary;
+    rights.checked=trial.request.rights;
+    rights.parentElement!.hidden=trial.request.audience!=='public';
+    rights.onchange=()=>draw();
+  }
   const video=d.querySelector('video')!;
   video.srcObject=source??null;
   const localMessage=get('[data-info]');
@@ -47,7 +64,11 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
   const now=()=>Date.now()+offset;
   const draw=()=>{
     const active=status?.state==='live';
-    get('[data-live]').textContent=txt(pub.trial?'live.trial':active?'live.live':'live.connecting');
+    get('[data-live]').textContent=txt(promoting?'live.connecting':pub.trial?'live.trial':active?'live.live':'live.connecting');
+    get('[data-recording]').hidden=!pub.record;
+    btn('promote').hidden=!pub.trial;
+    btn('promote').disabled=promoting||closing||!active||pc?.connectionState!=='connected'||trial?.request.audience==='public'&&!rights.checked;
+    rights.disabled=promoting;
     get('time').textContent=clock(status?.started?now()/1000-status.started:0);
     get('[data-count]').textContent=active&&status?.viewers!==undefined?txt('live.count',{n:status.viewers}):'';
     get('[data-local]').textContent=device?txt(device.active()?'live.localOn':'live.localOff'):'';
@@ -80,6 +101,32 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
     const r=await api('POST',url+'/stop',undefined,true);
     if(!r.ok&&r.status!==404){closing=false;info('live.stopFailed');return}
     ended();
+  };
+  const promoted=async(live:Status)=>{
+    if(!trial||!pub.trial||closing||stopped)return;
+    promoting=false;
+    pub.trial=false;pub.audience=live.audience;pub.record=live.record;pub.chat=live.chat;
+    status=live;offset=live.now-Date.now();
+    plan.hidden=true;
+    chat=mountBroadcastChat(get('.bc-chat'),pub.id,true,pub.chat);
+    info('live.hold');draw();
+    if(trial.capture){
+      device=await trial.capture();
+      if(stopped||closing){device?.stop();return}
+      if(!device){toast(txt('live.deviceFailed'));void finish();return}
+      draw();
+    }
+  };
+  btn('promote').onclick=async()=>{
+    if(!trial||!pub.trial||promoting||closing||stopped||owner()!==who)return;
+    promoting=true;draw();
+    const res=await api<Status>('POST',url+'/start',{...trial.request,rights:rights.checked},true);
+    if(stopped||closing||!pub.trial)return;
+    if(res.ok){await promoted(res.j);return}
+    // An ambiguous response may mean the audience is already watching.
+    // The owner poll will confirm the transition or the durable stop.
+    if(!res.status||res.status>=500){info('live.down');void finish();return}
+    promoting=false;info(res.status===403?'live.restricted':'live.changed');draw();
   };
   const tick=window.setInterval(draw,1000);
   draw();
@@ -146,7 +193,9 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
     if(r.status===404||r.status===401){clean();toast(txt('live.ended'));return}
     if(r.ok&&['stopping','ended'].includes(r.j.state)){ended();return}
     if(!r.ok){info(navigator.onLine?'live.down':'live.offline')}
-    else {
+    else if(r.j.trial!==true||pub.trial){
+      if(r.j.trial===false&&pub.trial)await promoted(r.j);
+      if(stopped||closing)return;
       status=r.j;offset=r.j.now-Date.now();
       if(status.state==='interrupted'&&!retry&&source)schedule();
       if(status.state==='live'&&reconnect&&!source){reconnect=false;audioState()}

@@ -2,7 +2,7 @@
 // highlights and folding preferences never enter it.
 import { parseSong, rowOf } from './parse.ts';
 import { staffGroups } from './staff.ts';
-import { drumRow } from './lanes.ts';
+import { drumRow, LEGACY_SHARED_PART } from './lanes.ts';
 
 export interface Selection { start:number; end:number; scroll:number }
 export interface Frame extends Selection { value:string }
@@ -77,7 +77,7 @@ export function labelStaves(source:string, proposals:UnlabelledStaff[], parts:st
   const rows=source.split('\n');
   for(let i=proposals.length-1;i>=0;i--) {
     const label=parts[i]?.trim();
-    if (label && label!=='Iedereen' && !/[:\r\n]/.test(label)) rows.splice(proposals[i].row,0,label+':');
+    if (label && label!==LEGACY_SHARED_PART && !/[:\r\n]/.test(label)) rows.splice(proposals[i].row,0,label+':');
   }
   return rows.join('\n');
 }

@@ -66,6 +66,16 @@ try{
   const {id}=await call(host,'POST','/api/planner/events',{day,part:'avond',start:'22:00',state:'bevestigd',kind:'optreden'});
   await call(host,'PUT','/api/scene/events/'+id,{visibility:'hub',kind:'jam',region:'utrecht',address:'Kade 12',blurb:'Open podium',instruments:{bas:2},public:true});
   await call(host,'PUT','/api/live/events/'+id,{enabled:true,audience:'public',record:true,replay:'30d'});
+  for(const [w,h] of [[390,844],[1440,960]]){
+    await listener.size(w,h);await listener.go(bandPage);
+    const next='#tCardLive a[href^="/kijken/agenda/"]';
+    check(await listener.until(`return !!document.querySelector('${next}')?.offsetWidth`,3000),w+' band page links to the concert poster');
+    if(!await listener.ev(`return !!document.querySelector('${next}')`))continue;
+    await listener.click(next);
+    check(await listener.until(`return document.querySelector('[data-countdown]')?.innerText.includes('22:00')&&!!document.querySelector('button[data-live-remind]')?.offsetWidth&&
+      !!document.querySelector('button[data-follow]')?.offsetWidth&&!window.edges.length`),w+' signed-in listener can follow or ask for a reminder before the first signal');
+    await shot(listener,'poster',w);
+  }
   await listener.size(390,844);await listener.go(bandPage);
   const reminder='#tCardLive [data-live-remind]';
   check(await visible(listener,reminder)&&await target(listener,reminder)&&(await listener.text('#tCardLive')).includes('volgen'),'390: a reminder explains the follow before opting in');
@@ -83,6 +93,16 @@ try{
   const slot=`[data-event-live="${id}"]`;
   for(const [w,h] of [[390,844],[1440,960]]){
     await listener.size(w,h);
+    await listener.go('/live/'+home);
+    const follow='#vLive [data-volg=card]';
+    const available=await listener.until(`return !!document.querySelector('${follow}')?.offsetWidth`,3500);
+    check(available,w+' viewer can follow the musician from the live player');
+    if(available){
+      await listener.click(follow);
+      check(await listener.until(`return document.querySelector('${follow}')?.getAttribute('aria-pressed')==='true'`),w+' follows on the live screen');
+      await listener.click(follow);
+      check(await listener.until(`return document.querySelector('${follow}')?.getAttribute('aria-pressed')==='false'`),w+' can undo following');
+    }
     await listener.go('/scene');
     check(await visible(listener,'#scLive '+stream(show))&&await listener.ev(`return document.querySelectorAll('#scLive a').length===1&&document.querySelector('#scLive h2').textContent.includes('wie je volgt')`),w+' Voor jou shows only the followed band');
     await listener.go('/scene/luisteren');
@@ -122,11 +142,28 @@ try{
     await menu(listener,'#tCardLive '+stream(show),w,'Kijken','keyboard');
     await listener.click('.pop.ctx [data-ci="0"]');
     check(await listener.until(`return location.pathname.endsWith('/live/${show}')&&window.edges.some(e=>e.host==='playback.test'&&e.safe&&e.token)&&!document.querySelector('#vLive [data-count]')`,10000),w+' actual playback without counts');
+    const quality='#vLive [data-quality]';
+    check(await listener.ev(`return !!document.querySelector('${quality}')?.offsetWidth&&/[0-2]?[0-9]:[0-5][0-9](?!:)/.test(document.querySelector('#vLive [data-title]').textContent)&&
+      !/AM|PM|\\d+:\\d+:\\d+/.test(document.querySelector('#vLive [data-title]').textContent)`),w+' quality control and local short time');
+    if(await listener.ev(`return !!document.querySelector('${quality}')`)){
+      await listener.type(quality,'audio');
+      check(await listener.until(`return window.edges.some(e=>e.sound)`),w+' audio-only from the quality selector');
+      await listener.type(quality,'auto');
+    }
+    await shot(listener,'viewer',w);
   }
   await call(host,'POST','/api/live/streams/'+show+'/stop',{});
   await call(artist,'POST','/api/live/streams/'+home+'/stop',{});
   const replay=await listener.until(`return (await (await fetch('/api/scene/live?band=${band}')).json()).earlier.find(p=>p.event===${id}&&p.path?.startsWith('/kijken/'))?.path`,30000);
   check(!!replay,'replay is visible while its permission holds');
+  for(const [w,h] of [[1440,960],[390,844]]){
+    await listener.size(w,h);
+    if(w===390)await listener.go('/live/'+show);
+    check(await listener.until(`return document.querySelector('#vLive [data-replay]')?.getAttribute('href')==='${replay}'&&document.querySelector('#vLive').innerText.includes('30 dagen')`,13000),w+' ended player links to authorized replay with its term');
+    await shot(listener,'ended',w);
+  }
+  await listener.go('/live/'+home);
+  check(await listener.until(`return document.querySelector('#vLive')?.innerText.includes('geen terugkijkversie')&&!document.querySelector('#vLive a[data-replay]')`),'unrecorded concert offers no replay');
   // A second archived performance exercises distinct destinations on one card.
   const second=(await call(host,'POST','/api/planner/events',{day,part:'middag',start:'15:00',state:'bevestigd',kind:'optreden'})).id;
   await call(host,'PUT','/api/scene/events/'+second,{visibility:'hub',kind:'jam',region:'utrecht',address:'Kade 12',blurb:'Middagconcert',instruments:{bas:2},public:true});
@@ -148,6 +185,19 @@ try{
       window.open=url=>{path=new URL(url).pathname};
       try{document.querySelector('.pop.ctx [data-ci="1"]').click()}finally{window.open=open}
       return path===document.querySelector('#tCardLive ${link}').pathname`),w+' replay opens outside the workspace without adding any band prefix');
+  }
+  // The account overrides this browser's Dutch preference on both sides
+  // of the link from the signed-in viewer to the isolated replay page.
+  for(const [lang,ending,play] of [['en','Ended at','Play recording'],['de','Beendet um','Aufnahme abspielen'],['fr','Terminé à','Lire l’enregistrement']]){
+    const prefs=await call(listener,'GET','/api/me/settings');
+    await call(listener,'PUT','/api/me/settings',{...prefs,settings:{...prefs.settings,lang}});
+    await listener.go('/live/'+show);
+    check(await listener.until(`const view=document.querySelector('#vLive');return document.documentElement.lang==='${lang}'&&view?.innerText.includes('${ending}')&&
+      /[0-2][0-9]:[0-5][0-9]/.test(view.innerText)&&!/[0-9]{4}-[0-9]{2}-[0-9]{2}|AM|PM|[0-9]+:[0-9]+:[0-9]+/.test(view.innerText)`,3000),lang+' signed-in viewer uses a short local time');
+    await listener.send('Page.navigate',{url:base+replay});
+    check(await listener.until(`return location.pathname==='${replay}'&&document.documentElement.lang==='${lang}'&&document.querySelector('#watch')?.textContent==='${play}'&&
+      document.querySelector('#details')?.innerText.includes('${ending}')&&!/[0-9]{4}-[0-9]{2}-[0-9]{2}|AM|PM|[0-9]+:[0-9]+:[0-9]+/.test(document.body.innerText)`,3000),lang+' replay keeps the account language and short time');
+    await shot(listener,'replay-'+lang,1440);
   }
   await call(host,'DELETE','/api/live/streams/'+later+'/replay');
   await call(host,'DELETE','/api/live/streams/'+show+'/replay');

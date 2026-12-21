@@ -220,17 +220,45 @@ func (s *Store) TransitionBroadcast(ctx context.Context, b LiveStream, to string
 		return err
 	})
 	if err == nil {
-		for _, acct := range recipients {
-			if firstSignal {
-				s.noticed(acct, 0, 0)
-			}
-			if s.BroadcastChanged != nil {
-				s.BroadcastChanged(acct)
-			}
-		}
+		s.liveNoticeChanged(recipients, firstSignal)
 	}
 	return err
 }
+
+// PromoteBroadcast opens a trial and its notices together. Reset the
+// playback clock while keeping the original live_time charge intact.
+func (s *Store) PromoteBroadcast(ctx context.Context, b LiveStream) error {
+	var recipients []int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE live_streams SET trial=0,started_at=?,seen_at=?,audience_band=?,audience=?,record=?,chat=?,session=?,replay=?,rights=?,notice=?,expect_device=?,due=0
+ WHERE id=? AND streamer=? AND trial AND NOT encoder AND state='live' AND object_id=?`,
+			b.Started, b.Seen, nullable(b.Band), b.Audience, b.Record, b.Chat, b.Session, b.Replay, b.Rights, b.Notice, b.ExpectDevice, b.ID, b.Streamer, b.Object.ID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrStale
+		}
+		recipients, err = changeLiveNotices(ctx, tx, b.ID, true)
+		return err
+	})
+	if err == nil {
+		s.liveNoticeChanged(recipients, true)
+	}
+	return err
+}
+
+func (s *Store) liveNoticeChanged(recipients []int64, firstSignal bool) {
+	for _, acct := range recipients {
+		if firstSignal {
+			s.noticed(acct, 0, 0)
+		}
+		if s.BroadcastChanged != nil {
+			s.BroadcastChanged(acct)
+		}
+	}
+}
+
 func coalesceEnd(stop, now int64) int64 {
 	if stop > 0 {
 		return stop

@@ -5,8 +5,14 @@ import {clock,mediaPositionURL,partAt,type Part} from './broadcastpure.ts';
 import {connectPeer} from './broadcastrtc.ts';
 import {nativeHLS,fwMediaURL} from './fwhls.ts';
 import {beginFollow,closePlayer,following,tickFollow,updateFollow,type PlayAlong} from './recplayer.ts';
+import {fmtTime} from './i18n.ts';
+import {followButton} from './volgen.ts';
 import {BROADCAST_CSS} from './broadcaststyle.ts';
 
+type ViewerStatus=Status&{
+  follow?:{kind:'card'|'band',id:number,following:boolean};
+  watch?:string; stopped?:number; until?:number;
+};
 type Grant=Status&{parts?:Part[];url:string;token:string;expires:number};
 let viewing:ReturnType<typeof viewer>|undefined;
 export function initBroadcasts(){
@@ -26,10 +32,11 @@ function viewer(id:number){
   const root=$('vLive'),url=path(id),who=owner();
   root.innerHTML=`<div class="bc-stage">
     <article class="bc-main">
-      <div class="row"><h2></h2><button data-emergency hidden>${txt('livepub.stop')}</button></div>
+      <div class="row"><h2></h2><span data-channel hidden></span><button data-emergency hidden>${txt('livepub.stop')}</button></div>
       <div class="bc-screen"><video playsinline></video><span data-cover role="status"></span></div>
       <div data-controls hidden>
         <div class="row"><button data-play></button><button data-unmute>${txt('live.sound')}</button>
+          <label>${txt('live.quality')} <select data-quality><option value="auto">${txt('live.automatic')}</option><option value="audio">${txt('live.audio')}</option></select></label>
           <button data-audio>${txt('live.audio')}</button><button data-full>${txt('live.full')}</button>
         </div>
         <div data-seek>
@@ -40,13 +47,16 @@ function viewer(id:number){
         <p data-off class="small">${txt('live.cannotSeek')}</p>
         <div data-moments class="row"><button data-mark>${txt('live.mark')}</button><button data-clip>${txt('live.clip')}</button></div>
       </div>
-      <p data-title class="small"></p>
+      <div><p data-title class="small"></p><span data-after></span></div>
     </article>
     <aside class="bc-chat"></aside>
   </div>`;
   const get=(sel:string)=>root.querySelector<HTMLElement>(sel)!;
   const btn=(name:string)=>root.querySelector<HTMLButtonElement>('[data-'+name+']')!;
   const video=root.querySelector('video')!,slider=root.querySelector('input')!;
+  const quality=root.querySelector<HTMLSelectElement>('[data-quality]')!;
+  const channel=get('[data-channel]');
+  let finishing=0;
   video.muted=true;
   const emergency=btn('emergency');
   emergency.onclick=async()=>{
@@ -106,6 +116,8 @@ function viewer(id:number){
     get('[data-distance]').textContent=behind>2?txt('live.behind',{time:clock(behind)}):txt('live.live');
     btn('edge').hidden=behind<=2;
     btn('play').textContent=txt(paused?'live.play':'live.pause');
+    quality.value=audio?'audio':'auto';
+    if(video.videoHeight)quality.options[0].textContent=txt('live.automatic')+' · '+video.videoHeight+'p';
     btn('audio').textContent=txt(audio?'live.picture':'live.audio');
     btn('unmute').hidden=!video.muted;
     get('[data-seek]').hidden=!status.record;get('[data-off]').hidden=status.record;
@@ -202,6 +214,7 @@ function viewer(id:number){
   slider.onblur=()=>drag=false;
   btn('unmute').onclick=()=>{video.muted=false;void video.play().catch(()=>{paused=true});paused=false;draw()};
   btn('play').onclick=()=>paused?void resume():pause();
+  quality.onchange=()=>{audio=quality.value==='audio';void tune(position())};
   btn('audio').onclick=()=>{audio=!audio;void tune(position())};
   btn('full').onclick=()=>void get('.bc-screen').requestFullscreen?.().catch(()=>{});
   btn('mark').onclick=()=>{if(status?.moments)void mark(status,position()*1000,btn('mark'))};
@@ -211,7 +224,7 @@ function viewer(id:number){
     clearTimeout(timer);
     if(dead||ended)return;
     if(who!==owner()){destroy();return}
-    const r=await api<Status>('GET',url,undefined,true);
+    const r=await api<ViewerStatus>('GET',url,undefined,true);
     if(dead||ended)return;
     if(!r.ok){
       stopMedia();get('[data-controls]').hidden=true;
@@ -222,12 +235,32 @@ function viewer(id:number){
     }
     const s=status=r.j;offset=s.now-Date.now();
     get('h2').textContent=title();
+    channel.hidden=!s.follow;
+    const activeFollow=channel.querySelector('button');
+    if(s.follow&&!activeFollow?.disabled&&activeFollow?.getAttribute('aria-pressed')!==String(s.follow.following)){
+      channel.innerHTML=followButton(s.follow.kind,s.follow.id,s.follow.following,title());
+    }
     emergency.hidden=!s.can_stop||s.state==='ended'||s.state==='stopping';
-    get('[data-title]').textContent=[txt(s.audience),txt(s.record?'live.recording':'live.offShort'),new Date(s.started*1000).toLocaleTimeString()].join(' · ');
+    get('[data-title]').textContent=[txt(s.audience),txt(s.record?'live.recording':'live.offShort'),s.started?txt('live.since',{time:fmtTime(s.started)}):''].join(' · ');
     chat??=mountBroadcastChat(get('.bc-chat'),id,!!s.owner,s.chat);
     get('[data-controls]').hidden=s.state!=='live';
     if(['ended','stopping'].includes(s.state)){
-      ended=true;stopMedia();message(s.record?'live.endedRecorded':'live.ended');if(hidden)destroy();return;
+      stopMedia();
+      if(hidden){destroy();return}
+      const replay=s.watch&&/^\/kijken\/[0-9a-f]{32}$/.test(s.watch);
+      message(s.record&&!replay?'live.endedRecorded':'live.ended');
+      if(replay&&s.stopped){
+        const days=Math.ceil(((s.until||0)-s.now/1000)/86400);
+        const term=!s.until?txt('live.kept'):days<=1?txt('live.lastDay'):txt('live.untilDays',{n:days});
+        get('[data-cover]').textContent=txt('live.endedAt',{time:fmtTime(s.stopped)})+' · '+term;
+        const link=document.createElement('a');
+        link.href=s.watch!;link.dataset.replay='';link.className='btn pri';link.textContent=txt('livefeed.replay');
+        get('[data-after]').replaceChildren(link);
+      }else if((s.state==='stopping'||s.audience==='public'&&s.record)&&finishing++<10){
+        timer=window.setTimeout(poll,3000);return;
+      }
+      ended=true;
+      return;
     }
     if(s.state!=='live'){stopMedia();message(s.state==='interrupted'?'live.interrupted':'live.upcoming')}
     else if(!connecting&&Date.now()>=retryAt&&(!grant||grant.expires<=edge()+25)){

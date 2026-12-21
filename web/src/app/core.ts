@@ -403,10 +403,38 @@ export const emit = (e: Ev) => { for (const f of subs[e] || []) f() };
 on('profile', applyInst);
 
 // ---------- toast ----------
-let toastT = 0;
+let toastT = 0, onStage = false;
+let notice: { who:string; action:boolean; show:()=>void } | undefined;
+// Keep one notice, as on the sheet. An action must not expire or be
+// displaced by a routine save while the player's hands are occupied.
+function holdNotice(show:()=>void, action=false) {
+  if (!onStage || action || !notice?.action) notice = { who:owner(), action, show };
+  return onStage;
+}
+export function stageNotices(open:boolean) {
+  if (onStage === open) return;
+  const el = $('toast');
+  onStage = open;
+  if (open && (el.hidden || el.classList.contains('background-news'))) notice = undefined;
+  clearTimeout(toastT);
+  el.hidden = true;
+  el.onmouseenter = el.onmouseleave = null;
+  if (open) $('stageStatus').append(el);
+  else {
+    $('stage').before(el);
+    const pending = notice;
+    notice = undefined;
+    if (pending?.who === owner()) pending.show();
+  }
+}
 /** Short status message. mood: 'nod' for good news from/for the band, 'shake' for problems. */
 export function toast(t: string, ms = 5000, mood?: Mood, background=false) {
-  if(background && !$('stage').hidden)return;
+  if (background && onStage) return;
+  if (holdNotice(() => toast(t, ms, mood, background))) return;
+  stageToast(t, ms, mood, background);
+}
+/** Feedback to an explicit stage action lives in the measured status row. */
+export function stageToast(t:string, ms=5000, mood?:Mood, background=false) {
   if (mood) setTimeout(() => mascot(mood), 30);
   const el = $('toast');
   el.classList.toggle('background-news',background);
@@ -425,7 +453,8 @@ export function undoToast(label: string, undo: () => unknown, ms = 8000, mood: M
   actToast(label, [{ label: translate('firstday.undo'), icon: 'undo', run: async () => { try { await undo() } catch { toast(translate('firstday.undoFail'), 5000, 'shake') } } }], ms, mood);
 }
 /** A toast with one or two actions (buttons); it waits while the pointer is on it. */
-export function actToast(label: string, acts: { label: string; icon?: string; run: () => unknown; cls?: string }[], ms = 8000, mood?: Mood) {
+export function actToast(label: string, acts: { label: string; icon?: string; run: () => unknown; cls?: string }[], ms = 8000, mood?: Mood, stageAction=false) {
+  if (!stageAction && holdNotice(() => actToast(label, acts, ms, mood), true)) return;
   if (mood) setTimeout(() => mascot(mood), 30);
   const el = $('toast');
   const span = document.createElement('span'); span.textContent = label;

@@ -127,6 +127,7 @@ test/e2e/README.md              NONE
 Makefile                        band
 test/e2e/map.txt                band
 test/e2e/run-mobile.sh          NONE
+test/e2e/voice-fixture.mjs       bezetting songroles
 test/e2e/mobile.mjs             NONE
 test/e2e/mobile-gallery.mjs     NONE
 test/e2e/run-screenshots.sh     NONE
@@ -325,15 +326,16 @@ web/src/app/aanvullen.ts        sources import
 web/src/app/bronnen.ts          sources
 test/e2e/aanvullentab.mjs       SELF
 test/e2e/tabsheet.mjs           SELF
-web/src/song/tabcard.ts         tabsheet tabedit aanvullentab
-web/src/app/editor.ts           tabsheet
+web/src/song/tabcard.ts         tabsheet tabedit aanvullentab i18n
+web/src/app/editor.ts           tabsheet i18n
 web/src/app/songs.ts            tabsheet
-web/src/app/chordpro.ts         tabsheet
+web/src/app/chordpro.ts         tabsheet tabedit i18n
+web/src/app/tabcopy.ts          tabsheet tabedit i18n aanvullen aanvullentab
 web/src/app/tabedit.ts          tabsheet
-web/src/song/tabpaste.ts        tabsheet
+web/src/song/tabpaste.ts        tabsheet tabedit i18n
 web/src/song/render.ts          tabsheet
 web/src/song/staff.ts           tabsheet
-web/src/app/tabedit.ts          tabedit
+web/src/app/tabedit.ts          tabedit i18n
 web/src/song/partview.ts        tabedit songs layout gig kant widescreen
 web/src/app/lanefold.ts         tabedit songs editview align anchor tabsheet
 web/src/song/partedit.ts        tabedit tabsheet anchor align editview
@@ -866,7 +868,9 @@ internal/server/videoplay.go livepublic
 internal/store/frameworks.go livepublic
 internal/store/fwvideo.go livepublic
 internal/store/social.go livepublic
-internal/server/publicwatch.go livepublic
+internal/server/watchplan.go livepublic livescene
+internal/server/watchplan_test.go NONE
+internal/server/publicwatch.go livepublic livescene
 internal/server/publicwatch_test.go NONE
 web/src/watch.ts livepublic livearchive premiere
 web/src/app/watchhls.ts livepublic livearchive premiere
@@ -905,7 +909,7 @@ web/src/app/videos.ts livearchive
 web/src/app/media.ts livearchive
 web/src/app/broadcast*.ts live livechat
 web/src/app/broadcastafter.ts livearchive
-test/e2e/live-rtc.mjs live livechat livearchive
+test/e2e/live-rtc.mjs live livechat livearchive i18n
 web/src/app/report.ts livechat
 web/src/app/privacy.ts livechat
 internal/server/livechat*.go livechat
@@ -992,7 +996,7 @@ web/src/app/sessionroute.ts     followset
 web/src/app/sessionpanes.ts     followset
 internal/server/bandsession.go  followset
 web/src/app/songs.ts            followset
-web/src/app/stagepack.ts        followset
+web/src/app/stagepack.ts        followset performance
 web/src/app/setlists.ts         followset
 web/src/app/draaiboek.ts        followset
 
@@ -1007,7 +1011,7 @@ web/src/app/tuner.ts              overlay
 test/e2e/conflict.mjs            SELF
 web/src/app/songmeta.ts          conflict
 web/src/app/songmerge.ts         conflict
-web/src/app/songpanels.ts        conflict
+web/src/app/songpanels.ts        conflict editview
 web/src/app/editor.ts            conflict
 web/src/app/songs.ts             conflict
 test/e2e/songroles.mjs            SELF
@@ -1084,7 +1088,7 @@ web/src/app/pitch*.ts           pitch pitchnofx
 web/src/music/pitch*.ts         pitch pitchnofx
 web/src/music/playsettings.ts   pitch pitchnofx
 web/src/music/playsettings.test.ts NONE
-web/src/app/speed.ts            embed tracksplay player recordings
+web/src/app/speed.ts            embed tracksplay player recordings followset
 web/src/app/playercontrols.ts   recordings player playerfull tracksplay
 web/src/app/listen.ts           pitch pitchnofx
 web/src/app/recplayer.ts        pitch pitchnofx
@@ -1297,6 +1301,7 @@ web/i18n/nl.json                ALL
 web/i18n/*.json                 i18n signedout
 web/i18n/glossary/*.json        NONE
 test/e2e/i18n.mjs               SELF
+test/e2e/tab-locale.mjs         i18n tabedit
 web/src/app/firstday.ts          i18n vandaag availability search
 web/src/app/firstday.test.ts     NONE
 web/src/app/afspraak.ts          i18n

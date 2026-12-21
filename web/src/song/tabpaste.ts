@@ -2,14 +2,19 @@
 // Keep lyrics and instructions in their original order, outside the staves.
 import { isChordLine, parseChord } from './chord.ts';
 import { fromChordPro, looksLikeChordPro, splitInline } from './chordpro.ts';
-import { drumRow, lanePart, laneSpec, laneStrings, timingLine } from './lanes.ts';
+import { LEGACY_SHARED_PART, drumRow, lanePart, laneSpec, laneStrings, timingLine } from './lanes.ts';
 import { isTabLine, tabPrefix, tabRows } from './parse.ts';
 import { splitSystems } from './staff.ts';
 import { readGrid } from './tabgrid.ts';
 
 export type PasteKind = 'tab' | 'chordpro' | 'ug' | 'chords-lyrics' | 'plain';
 export interface PasteOptions {
-  part?: string; // "Iedereen" leaves the staff unlabelled
+  part?: string; // absent: infer the part, empty: share the staff without a label
+  warnings?: {
+    invalid(first:number,last:number):string;
+    strings(part:string,expected:number,actual:number):string;
+    none():string;
+  };
   strings?: readonly string[]; // names from high to low for a bare staff
 }
 export interface PastedSystem {
@@ -101,7 +106,8 @@ function canonical(staff: string[], strings: string[]): string[] | null {
 
 export function normalizeTab(text: string, opts: PasteOptions = {}): TabPaste {
   const format = classifyPaste(text);
-  const raw = unpack(text, format, opts.part);
+  const chosen = opts.part === LEGACY_SHARED_PART ? '' : opts.part;
+  const raw = unpack(text, format, chosen);
   const rows = raw.map(staffLine);
   const kinds = tabRows(raw.map((s, i) => rows[i] || s));
   // One damaged string must not split a four-string staff into a lone
@@ -121,9 +127,9 @@ export function normalizeTab(text: string, opts: PasteOptions = {}): TabPaste {
     const first = i, drums = drumRow.test(rows[i]);
     while (i < rows.length && (rows[i] || damaged[i]) && drumRow.test(rows[i]) === drums) i++;
     const last = i;
-    const fallback = () => warnings.push(first + 1 === last
+    const fallback = () => warnings.push(opts.warnings?.invalid(first + 1,last) ?? (first + 1 === last
       ? `Regel ${last} leest niet als tab`
-      : `Regels ${first + 1} tot ${last} lezen niet als tab`);
+      : `Regels ${first + 1} tot ${last} lezen niet als tab`));
     if (damaged.slice(first, last).some(Boolean)) { fallback(); continue }
     let start = first;
     const before: string[] = [], after: string[] = [];
@@ -144,7 +150,7 @@ export function normalizeTab(text: string, opts: PasteOptions = {}): TabPaste {
       } else after.push(raw[i++]);
     }
     const label = start > cursor && /^\s*([^:]{1,60}):\s*(.*)$/.exec(raw[start - 1]);
-    const named = label && lanePart(label[1], opts.part ? [opts.part] : []);
+    const named = label && lanePart(label[1], chosen ? [chosen] : []);
     const spec = named && label ? laneSpec(label[1]) : undefined;
     const remark = named && label ? label[2] : '';
     if (named) start--;
@@ -153,7 +159,8 @@ export function normalizeTab(text: string, opts: PasteOptions = {}): TabPaste {
     // Validate the entire run before replacing any of it. One broken
     // system in a run must never cause its original rows to disappear.
     const normalized = blocks.map(staff => {
-      const part = named || (opts.part === 'Iedereen' ? opts.part : drums ? 'Drums' : opts.part || (staff.length <= 5 ? 'Bas' : 'Gitaar'));
+      const part = named === LEGACY_SHARED_PART ? '' : named ||
+        (chosen === '' ? '' : drums ? 'Drums' : chosen ?? (staff.length <= 5 ? 'Bas' : 'Gitaar'));
       const names = laneStrings(part, spec?.spec, staff);
       const strings = names.map((n, k) => tabPrefix(staff[k]).name ||
         (!spec && opts.strings?.length === staff.length ? opts.strings[k] : n));
@@ -168,7 +175,7 @@ export function normalizeTab(text: string, opts: PasteOptions = {}): TabPaste {
     }
     for (const [j, block] of normalized.entries()) {
       const {part, strings} = block, lines = block.lines!;
-      if (count && count !== strings.length) warnings.push(`${part} (${count}) maar ${strings.length} snaren`);
+      if (count && count !== strings.length) warnings.push(opts.warnings?.strings(part, count, strings.length) ?? `${part} (${count}) maar ${strings.length} snaren`);
       let group = parts.find(p => p.part === part && p.strings.join(' ') === strings.join(' '));
       if (!group) {
         group = {part, strings, systems: []};
@@ -186,7 +193,7 @@ export function normalizeTab(text: string, opts: PasteOptions = {}): TabPaste {
       if (join) output.push('');
       else {
         keep(start);
-        if (part !== 'Iedereen') output.push(part + ':' + (remark ? ' ' + remark : ''));
+        if (part) output.push(part + ':' + (remark ? ' ' + remark : ''));
       }
       if (system.chord) output.push(system.chord);
       output.push(...body);
@@ -195,6 +202,6 @@ export function normalizeTab(text: string, opts: PasteOptions = {}): TabPaste {
     }
   }
   keep(raw.length);
-  if (!parts.length && !warnings.length && text.trim() && format === 'plain') warnings.push('Geen tab herkend. De tekst blijft staan.');
+  if (!parts.length && !warnings.length && text.trim() && format === 'plain') warnings.push(opts.warnings?.none() ?? 'Geen tab herkend. De tekst blijft staan.');
   return {text: output.join('\n'), parts, shared, warnings};
 }

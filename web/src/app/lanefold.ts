@@ -1,4 +1,5 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { LEGACY_SHARED_PART } from '../song/lanes.ts';
+import { t as uiText, tn, uiAttribute } from './i18n.ts';
 // The native editing buffer holds a single character for a folded block.
 // Every consumer of #src (save, drafts, transpose, diff and alignment) reads
 // expanded text and uses offsets into that text. Only painting and hit tests
@@ -95,13 +96,13 @@ export function folding(ta: HTMLTextAreaElement, parts:()=>{mine:string[];names:
     });
     const mine=parts().mine;
     for(const {l,section,anchor} of every.reverse()){
-      const own=mine.some(m=>m.toLowerCase()===l.part.toLowerCase()||meets(m,l.part));
+      const own=l.part===LEGACY_SHARED_PART||mine.some(m=>m.toLowerCase()===l.part.toLowerCase()||meets(m,l.part));
       if(visible.get(l.row) ?? (mode==='show'||mode==='mine'&&own))continue;
       while(id<=0xf8ff&&value.includes(String.fromCharCode(id)))id++;
       if(id>0xf8ff)break;
       const ch=String.fromCharCode(id++), block=lines.splice(l.row,l.end-l.row,ch);
       const n=Math.max(1,...block.slice(1).map(s=>(s.match(/\|+/g)?.length??0)-1));
-      tokens.set(ch,{line:block.join('\n'),count:block.length,part:l.part,section,summary:l.part+' · '+n+(n===1?' maat':' maten')+(anchor?' · onder regel '+anchor:'')});
+      tokens.set(ch,{line:block.join('\n'),count:block.length,part:l.part,section,summary:l.part+' · '+tn('tabsheet.measures',n)+(anchor?' · '+uiText('tabsheet.underLine',{n:anchor}):'')});
     }
     native.set!.call(ta,lines.join('\n'));
     sync();paintActions();
@@ -190,7 +191,7 @@ export function folding(ta: HTMLTextAreaElement, parts:()=>{mine:string[];names:
     if (replay) {paintActions();return}
     const now=read(), before=memory;
     for(const [ch,f] of tokens)if(!program && before.includes(ch)&&!now.includes(ch)&&!now.includes(f.line)){
-      undoToast(f.part+(f.section?' in '+f.section:'')+' weggehaald.',()=>{
+      undoToast(f.section?uiText('tabsheet.removedSection',{part:f.part,section:f.section}):uiText('tabsheet.removed',{part:f.part}),()=>{
         if(ta.value!==expand(now))return;
         ta.focus(); move(false);
       });

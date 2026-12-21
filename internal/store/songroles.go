@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/stronk-dev/akkoord/internal/instruments"
 )
 
 // A zero version on a set item follows the Bandversie. Song-wide decisions
@@ -30,6 +32,7 @@ type SongPlayer struct {
 	Offer      bool   `json:"offer,omitempty"`
 }
 type SongPart struct {
+	OwnPart    *bool        `json:"own_part,omitempty"`
 	Key        string       `json:"key"`
 	Label      string       `json:"label"`
 	Instrument string       `json:"instrument"`
@@ -110,7 +113,8 @@ func (t SongRoleTarget) scope() string {
 }
 
 func (p *rolePlan) loadMembers(ctx context.Context, tx *sql.Tx, ws int64) error {
-	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.display_name,m.tier,coalesce(r.role,''),coalesce(r.usual,0)
+	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.display_name,m.tier,coalesce(r.role,''),coalesce(r.usual,0),
+ (SELECT b.own_part FROM band_lineup b WHERE b.workspace_id=m.workspace_id AND b.member_id=m.id AND b.role=r.role ORDER BY b.pos LIMIT 1)
  FROM members m LEFT JOIN member_roles r ON r.member_id=m.id
  WHERE m.workspace_id=? AND m.removed_at IS NULL AND m.tier IN ('lid','invaller') ORDER BY m.id,r.role`, ws)
 	if err != nil {
@@ -123,7 +127,8 @@ func (p *rolePlan) loadMembers(ctx context.Context, tx *sql.Tx, ws int64) error 
 		var a RoleMember
 		var role string
 		var usual bool
-		if err := rows.Scan(&a.ID, &a.Name, &a.Tier, &role, &usual); err != nil {
+		var kind sql.NullBool
+		if err := rows.Scan(&a.ID, &a.Name, &a.Tier, &role, &usual, &kind); err != nil {
 			return err
 		}
 		if p.tier[a.ID] == "" {
@@ -138,11 +143,24 @@ func (p *rolePlan) loadMembers(ctx context.Context, tx *sql.Tx, ws int64) error 
 		if !usual {
 			continue
 		}
-		i, ok := index[role]
+		var voice *bool
+		key := "role:" + role
+		if instruments.FamilyOf(role) == "vocals" {
+			own := DefaultVoicePart(role)
+			if kind.Valid {
+				own = kind.Bool
+			}
+			voice = &own
+			// Keep distinct vocal parts even when two singers use the same word.
+			if other, ok := index[key]; ok && *p.defaults[other].OwnPart != own {
+				key = "voice:" + role
+			}
+		}
+		i, ok := index[key]
 		if !ok {
 			i = len(p.defaults)
-			index[role] = i
-			p.defaults = append(p.defaults, SongPart{Key: "role:" + role, Label: role, Instrument: role, State: "assigned", Source: "lineup"})
+			index[key] = i
+			p.defaults = append(p.defaults, SongPart{Key: key, OwnPart: voice, Label: role, Instrument: role, State: "assigned", Source: "lineup"})
 		}
 		p.defaults[i].Players = append(p.defaults[i].Players, SongPlayer{ID: a.ID})
 	}
@@ -480,6 +498,11 @@ func (p *rolePlan) prepare(m Member, r SongRoles, edit RoleEdit, dst *roleSnapsh
 		if v.Instrument == "" {
 			v.Instrument = strings.ToLower(v.Label)
 		}
+		if instruments.FamilyOf(v.Instrument) != "vocals" {
+			v.OwnPart = nil
+		} else if v.OwnPart == nil && effective >= 0 && r.Parts[effective].Instrument == v.Instrument {
+			v.OwnPart = r.Parts[effective].OwnPart
+		}
 		if v.Label == "" || !valid(v.Label, 60) || !valid(v.Cue, 120) || !valid(v.Instrument, 60) {
 			return ErrBadChoice
 		}
@@ -501,7 +524,7 @@ func (p *rolePlan) prepare(m Member, r SongRoles, edit RoleEdit, dst *roleSnapsh
 			others := func(players []SongPlayer) []SongPlayer {
 				return slices.DeleteFunc(slices.Clone(players), func(a SongPlayer) bool { return a.ID == m.ID })
 			}
-			if old.State == "skip" || v.Label != old.Label || v.Cue != old.Cue || v.Instrument != old.Instrument || !seen[m.ID] || !slices.Equal(others(old.Players), others(v.Players)) {
+			if old.State == "skip" || (old.OwnPart == nil) != (v.OwnPart == nil) || (old.OwnPart != nil && *old.OwnPart != *v.OwnPart) || v.Label != old.Label || v.Cue != old.Cue || v.Instrument != old.Instrument || !seen[m.ID] || !slices.Equal(others(old.Players), others(v.Players)) {
 				return ErrForbidden
 			}
 		}

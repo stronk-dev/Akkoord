@@ -2694,10 +2694,10 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     const t = judged(h.recording, h.chapter), n = t ? t.good + t.ok + t.bad : 0;
     if (!t || !n) return uiText('uiOpnames.nogNietBeoordeeld');
     const top = Math.max(t.good, t.ok, t.bad);
-    return `${t.good === top ? uiText('live.good') : t.ok === top ? 'Matig' : 'Weg ermee'} (${top} ${uiText('uiAgenda.van')} ${n})`;
+    return `${t.good === top ? uiText('uiShell.goed') : t.ok === top ? uiText('takeReview.fair') : uiText('uiShell.wegErmee')} (${top} ${uiText('uiAgenda.van')} ${n})`;
   };
   const dotLine = (h: Hit) => [fmtDay(h.r.day, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), ORIGIN_NL[originOf(h.r)], rateWords(h),
-    isReference(h) ? uiText('uiOpnames.referentieVanDeBand') : '', h.r.master ? 'master' : '', h.r.unread ? 'nieuw' : ''].filter(Boolean).join(' · ');
+    isReference(h) ? uiText('uiOpnames.referentieVanDeBand') : '', h.r.master ? 'master' : '', h.r.unread ? uiText('plays.new') : ''].filter(Boolean).join(' · ');
   const canMaster = (h: Hit) => tier() === 'lid' && h.r.visibility === 'band' && (!!h.r.take || h.r.kind === 'home' || h.r.kind === 'stem');
   installStaffCss();
   let rollWidth = 0;
@@ -2721,14 +2721,14 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     const date = (day: string) => esc(fmtDay(day, { day: 'numeric', month: 'short' }).replace(/\.$/, ''));
     const buttons = marks.map(t => {
       const item = byKey.get(t.key)!;
-      const label = [on(item) ? uiText('uiLiedjes.pauze') : uiText('context.play'), dotLine(item), clock(t.duration), t.latest && 'nieuwste', t.favourite && uiText('uiOpnames.mijnFavoriet')].filter(Boolean).join(' · ');
+      const label = [on(item) ? uiText('uiLiedjes.pauze') : uiText('context.play'), dotLine(item), clock(t.duration), t.latest && uiText('takeReview.newest'), t.favourite && uiText('uiOpnames.mijnFavoriet')].filter(Boolean).join(' · ');
       return `<button type="button" class="gl-dot" data-dot="${esc(t.key)}"${gsel === t.key ? ' aria-current="true"' : ''}${t.latest ? ' data-latest' : ''} style="left:${t.x - 28}px" aria-label="${esc(label)}" aria-pressed="${on(item)}" data-tip="${esc(label)}">
-        <span aria-hidden="true">${t.latest ? 'nieuw' : ''}${t.favourite ? ' ★' : ''}</span>
+        <span aria-hidden="true">${t.latest ? uiText('plays.new') : ''}${t.favourite ? ' ★' : ''}</span>
         <span data-art="${t.w}" data-height="${t.h}">${rollArt(item, t.w, t.h)}</span>
         <span class="gl-ax">${date(t.day)}</span></button>`;
     }).join('');
-    const comparison = base && latest && since.length ? `<div class="small roll-compare">${uiText('uiOpnames.sindsDeReferentieVan')} ${date(base.day)} · ${since.length} ${since.length === 1 ? 'take' : 'takes'} · ${since.filter(t => t.rated).length} beoordeeld · nieuwste ${esc(rateWords(byKey.get(latest.key)!))}
-      <button class="sm" data-latest-ab="${esc(latest.key)}" data-base="${esc(base.key)}">${uiText('uiOpnames.vergelijk')} ${date(latest.day)} met de referentie</button></div>` : '';
+    const comparison = base && latest && since.length ? `<div class="small roll-compare">${uiText('uiOpnames.sindsDeReferentieVan',{day:date(base.day)})} · ${tn('songs.takes',since.length)} · ${uiText('takeReview.rated',{n:since.filter(t => t.rated).length})} · ${uiText('takeReview.newest')} ${esc(rateWords(byKey.get(latest.key)!))}
+      <button class="sm" data-latest-ab="${esc(latest.key)}" data-base="${esc(base.key)}">${uiText('uiOpnames.vergelijk',{day:date(latest.day)})}</button></div>` : '';
     const h = gsel ? byKey.get(gsel) : undefined;
     const focus=h || (latest && byKey.get(latest.key));
     const a=full() && focus && timing?.ok ? timing.j.items.find(a=>a.source==='take:'+key(focus)) : undefined;
@@ -2740,10 +2740,10 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
         <a class="btn sm" href="${esc(herkomst(h))}" data-tip="${uiAttribute('uiOpnames.waarHijVandaanKomtDe')}">${icon('calendar')} ${uiText('context.origin')}</a>
         <button class="sm" data-gab="${esc(key(h))}" aria-pressed="${ab.includes(key(h))}" data-tip="${uiAttribute('uiOpnames.vergelijkMetEenAndereTake')}">A/B</button></div></div>`
       : '';
-    return `<div class="gl-wrap"><p class="small gl-h"><b>${uiText('uiOpnames.deTakenrol')}</b> · ${marks.length < gt.length ? `${uiText('uiOpnames.laatste5Van')} ` : ''}${gt.length} ${gt.length === 1 ? 'take' : 'takes'} ${review} ${ready}</p>
+    return `<div class="gl-wrap"><p class="small gl-h"><b>${uiText('uiOpnames.deTakenrol')}</b> · ${marks.length < gt.length ? `${uiText('uiOpnames.laatste5Van')} ` : ''}${tn('songs.takes',gt.length)} ${review} ${ready}</p>
       <div class="gl-big"><div class="roll-track" style="width:${span}px">${buttons}</div></div>
       <div class="gl-legend small"><span>${uiText('uiOpnames.brederIsLangerHogerIs')}</span>
-      ${marks.some(t => t.gig) ? `<span>${uiText('uiOpnames.optreden3')}</span>` : ''}${marks.some(t => t.ref) ? `<span><svg width="18" height="14" aria-hidden="true">${fermata(9,11)}</svg> referentie</span>` : ''}${marks.some(t => t.favourite) ? '<span>★ favoriet</span>' : ''}</div>
+      ${marks.some(t => t.gig) ? `<span>${uiText('uiOpnames.optreden3')}</span>` : ''}${marks.some(t => t.ref) ? `<span><svg width="18" height="14" aria-hidden="true">${fermata(9,11)}</svg> ${uiText('copy.reference')}</span>` : ''}${marks.some(t => t.favourite) ? `<span>★ ${uiText('takeReview.favourite')}</span>` : ''}</div>
       ${comparison}${tip}</div>`;
   };
   const along = (h: Hit) => {

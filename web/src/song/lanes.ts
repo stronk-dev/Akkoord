@@ -48,13 +48,16 @@ export function laneStrings(part:string,spec:string|undefined,lines:string[],tun
   return names.map((name,i)=>name||base[i]);
 }
 
+/** Older song files can explicitly mark a staff as shared. */
+export const LEGACY_SHARED_PART = 'Iedereen';
+
 /** Match complete names only. A musician named Bas can still sing a line. */
 export function lanePart(raw: string, parts: readonly string[] = []): string {
   const name = (laneSpec(raw)?.name??raw).trim().replace(/^bass? riff$/i, 'Bas').replace(/^horns$/i,'Blazers');
   const custom = parts.find(p => normWord(p) === normWord(name));
   // The reader's preferred instrument may be a lowercase key. Keep the
   // written label on the sheet when it matches that key.
-  if (custom) return name;
+  if (custom || name === LEGACY_SHARED_PART) return name;
   if (/^zang \d+$/i.test(name)) return capital(name.toLowerCase());
   return known(name) ? capital(partWord(name)) : '';
 }
@@ -147,7 +150,7 @@ export function visibleParts(s: Section, mine: readonly string[], reveal = false
   if (!s.lanes?.length || !mine.length || reveal) return s;
   const drop = new Set<Line>(), hidden = new Set<string>();
   for (const l of s.lanes) {
-    if (mine.some(p => meets(l.part, p))) continue;
+    if (l.part === LEGACY_SHARED_PART || mine.some(p => meets(l.part, p))) continue;
     hidden.add(l.part);
     l.lines.forEach(line => drop.add(line));
   }

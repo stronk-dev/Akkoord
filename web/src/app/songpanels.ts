@@ -11,12 +11,13 @@ const labels: Record<MetaKey,string> = uiTable(() => ({
 export function metadataPanel(text:string, parts: readonly string[], apply:(s:string)=>boolean) {
   const d=document.createElement('dialog'), original=readMeta(text,parts);
   d.id='edData';
-  d.innerHTML=`<form>
+  d.innerHTML=`<form class="ovBody" id="edDataFields">
     <div class="metaFields">${metaKeys.map(k=>`<label>${labels[k]}<input name="${k}" value="${esc(original[k])}"></label>`).join('')}</div>
     <p class="small">${uiText('uiLiedjes.toonsoortVerandertAlleenDeVermelding')}</p>
     <h3>${uiText('uiLiedjes.links')}</h3><div class="metaLinks"></div><button type="button" data-add>${uiText('uiLiedjes.link')}</button>
-    <p role="alert"></p><div class="row"><button class="pri">${uiText('firstcard.save')}</button><button type="button" data-cancel>${uiText('firstsub.cancel')}</button></div>
-  </form>`;
+    <p role="alert"></p>
+  </form>
+  <div class="ovFoot row"><button class="pri" form="edDataFields">${uiText('firstcard.save')}</button><button type="button" data-cancel>${uiText('firstsub.cancel')}</button></div>`;
   const form=d.querySelector('form')!;
   const links=d.querySelector('.metaLinks')!;
   const add=({url='',label=''}={})=>{
@@ -86,7 +87,7 @@ export function songHelp() {
 export function chooseLines(root:HTMLElement,mine:string,theirs:string,save:(body:string)=>void) {
   const rows=mergeRows(mine,theirs), picks=new Map<number,'mine'|'theirs'>();
   const option=(i:number,side:'mine'|'theirs',s?:string)=>`<label><input type="radio" name="row${i}" data-line="${i}" value="${side}">
-    ${side==='mine'?uiText('rail.ik'):'Zij'} <code>${s===undefined?`<i>${uiText('uiLiedjes.regelWeglaten')}</i>`:s===''?`<i>${uiText('uiLiedjes.legeRegel')}</i>`:esc(s)}</code></label>`;
+    ${side==='mine'?uiText('rail.ik'):uiText('songs.they')} <code>${s===undefined?`<i>${uiText('uiLiedjes.regelWeglaten')}</i>`:s===''?`<i>${uiText('uiLiedjes.legeRegel')}</i>`:esc(s)}</code></label>`;
   root.innerHTML=rows.map(({same,mine,theirs},i)=>same?'':`<fieldset><legend>${uiText('align.line')} ${i+1}</legend>${option(i,'mine',mine)}${option(i,'theirs',theirs)}</fieldset>`).join('')+
     `<button class="pri" data-save-lines disabled>${uiText('uiLiedjes.samengevoegdeVersieBewaren')}</button>`;
   const button=root.querySelector('button')!;

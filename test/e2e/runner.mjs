@@ -68,7 +68,7 @@ const JOBS = {
   recfind:         { est: 12,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   // The afspraak page (K47): two members of one band.
   afspraak:        { est: 20, setup: c => [c.newBand('Afspraakband'), c.direct(1)] },
-  bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1)] },
+  bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.db] },
   invaldatum:      { est: 30, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },
   compleet:       { est: 10,  setup: c => [c.newBand('Kwartet'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   wideobjects:    { est: 155, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
@@ -80,7 +80,7 @@ const JOBS = {
   conflict:       { est: 22, setup: c => [c.newBand('De Bogen'), c.direct(1)] },
   consent:        { est: 22, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   overlay:        { est: 6,   setup: c => [c.newBand('Kwartet')] },
-  songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1)] },
+  songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1),c.db] },
   // J57: a bassist who sings one song, a sax player and the leader in one band.
   instruments:    { est: 25, setup: c => [c.newBand('Havenband'), c.direct(1), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
@@ -150,7 +150,7 @@ const JOBS = {
   signedout:      { est: 25,  setup: c => [c.newBand('Wolven')] },
   // The landing page (J63): a band to seed a public gig, the admin CLI for Band aanvragen and the operator's name.
   landing:        { est: 30,  setup: c => [c.newBand('De Wolven'), c.bin, c.db] },
-  i18n:           { est: 60,  setup: c => [c.newBand('Talen'), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
+  i18n:           { est: 75, server: ['-fake-frameworks'], setup: c => [c.newBand('Talen'), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   jam:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
   bemiddeling:    { est: 45,  setup: c => [c.newBand('De Kraaien'), c.newBand('Bluesbus'), c.newBand('Bemiddelband'), c.bin, c.db] },
   invaller:       { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.direct(4), c.bin, c.db] } },

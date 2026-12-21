@@ -2,7 +2,7 @@
 // same room controls, without embedding a provider chat or a viewer list.
 import {api, esc, onCtx, openMenu, modal, owner as identity, toast, type CtxItem} from './core.ts';
 import {icon} from './icons.ts';
-import {t} from './i18n.ts';
+import {t,locale} from './i18n.ts';
 import {openReport} from './report.ts';
 
 interface Line {id:number; name:string; body:string; at:number; mine?:boolean; host?:boolean; moderator?:boolean; candidate?:boolean}
@@ -88,7 +88,7 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
       const node=old.get(x.id)??document.createElement('div');
       if(!old.delete(x.id)){
         node.className='lc-line';node.dataset.line=String(x.id);
-        const clock=new Date(x.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+        const clock=new Date(x.at*1000).toLocaleTimeString(locale(), {hour:'2-digit',minute:'2-digit'});
         node.innerHTML=`<div><b>${esc(x.name)}</b>${esc(x.body)}<time>${clock}</time></div>`;
         log.append(node);added=true;
       }

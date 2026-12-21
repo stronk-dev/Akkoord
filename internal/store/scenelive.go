@@ -10,6 +10,7 @@ type SceneLiveScope struct {
 }
 
 type SceneBroadcast struct {
+	Public bool
 	SceneLiveScope
 	ID, Host, Started, Stopped, Until   int64
 	State, Title, Day, Part, Start, Key string
@@ -22,7 +23,7 @@ func (s *Store) SceneBroadcasts(ctx context.Context, scope SceneLiveScope) ([]Sc
 	rows, err := s.DB.QueryContext(ctx, `
 SELECT l.id,l.streamer,coalesce(l.workspace_id,0),coalesce(c.id,0),coalesce(l.event_id,0),l.state,
  coalesce(w.name,c.name,e.host_name,''),coalesce(e.day,''),coalesce(e.part,''),coalesce(e.start,''),
- l.started_at,l.stopped_at,l.replay_until,coalesce(l.public_key,'')
+ l.started_at,l.stopped_at,l.replay_until,coalesce(l.public_key,''), l.audience='public'
  FROM live_streams l
  LEFT JOIN events e ON e.id=l.event_id
  LEFT JOIN workspaces w ON w.id=l.workspace_id
@@ -38,7 +39,7 @@ SELECT 0,coalesce(e.owner_account,(
   SELECT m.account_id FROM members m JOIN accounts a ON a.id=m.account_id
   WHERE m.workspace_id=e.workspace_id AND m.removed_at IS NULL AND m.tier='lid' AND coalesce(a.frozen_until,0)<=?4
   ORDER BY (a.probation_off IS NULL AND a.admin_at IS NULL),a.created_at,m.id LIMIT 1),0),
- coalesce(e.workspace_id,0),0,e.id,'upcoming',coalesce(w.name,e.host_name,''),e.day,e.part,coalesce(e.start,''),0,0,0,''
+ coalesce(e.workspace_id,0),0,e.id,'upcoming',coalesce(w.name,e.host_name,''),e.day,e.part,coalesce(e.start,''),0,0,0,'',ls.audience='public'
  FROM live_settings ls JOIN events e ON e.id=ls.event_id LEFT JOIN workspaces w ON w.id=e.workspace_id
  WHERE NOT ?6 AND ls.enabled AND e.state='bevestigd' AND e.day>=?5 AND ?2=0
  AND (?1=0 OR w.id=?1) AND (?3=0 OR e.id=?3)
@@ -52,7 +53,7 @@ SELECT 0,coalesce(e.owner_account,(
 	var list []SceneBroadcast
 	for rows.Next() {
 		var v SceneBroadcast
-		if err := rows.Scan(&v.ID, &v.Host, &v.Band, &v.Card, &v.Event, &v.State, &v.Title, &v.Day, &v.Part, &v.Start, &v.Started, &v.Stopped, &v.Until, &v.Key); err != nil {
+		if err := rows.Scan(&v.ID, &v.Host, &v.Band, &v.Card, &v.Event, &v.State, &v.Title, &v.Day, &v.Part, &v.Start, &v.Started, &v.Stopped, &v.Until, &v.Key, &v.Public); err != nil {
 			return nil, err
 		}
 		list = append(list, v)

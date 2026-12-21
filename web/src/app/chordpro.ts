@@ -1,4 +1,6 @@
-import { t as uiText } from './i18n.ts';
+import { pasteWarnings, targetLabel } from './tabcopy.ts';
+import { storedInstrument } from './instpick.ts';
+import { t as uiText, tn } from './i18n.ts';
 // ChordPro in the songs screen: offer to convert a ChordPro paste, download a
 // song as .cho, open a ChordPro (or plain text) file as a new song.
 import { fromChordPro, toChordPro, looksLikeChordPro } from '../song/chordpro.ts';
@@ -30,7 +32,7 @@ export function bindChordProPaste(ta: HTMLTextAreaElement) {
     e.preventDefault();
     const base = ta.value, start = ta.selectionStart, end = ta.selectionEnd;
     const fresh = !base.trim() || base.trim() === NEW_SONG.trim() || start === 0 && end === base.length;
-    const offer = normalizeTab(text);
+    const offer = normalizeTab(text,{warnings:pasteWarnings});
     const row = base.slice(0,start).split('\n').length-1;
     const {targets,selected} = tabTargets(base,row,laneChoices().names);
     const at = targets[selected], part = offer.parts[0];
@@ -40,11 +42,12 @@ export function bindChordProPaste(ta: HTMLTextAreaElement) {
       return n + Math.max(1,(row.match(/\|+/g)?.length ?? 0)-1);
     },0);
     const title = kind === 'chordpro' ? uiText('uiLiedjes.ditIsChordPro') : kind === 'ug' ? uiText('uiLiedjes.tabsiteHerkend') : tab ?
-      `${part.part === 'Bas' ? 'Bastab' : 'Tab'} herkend · ${part.strings.length} snaren · ${measures} ${measures===1?'maat':'maten'}` +
-      (offer.shared.length ? ` · ${offer.shared.length} ${offer.shared.length===1?'regel':'regels'} tekst ertussen` : '') +
-      (fresh ? '' : ' · '+at.label) : uiText('uiLiedjes.dezeRegelsLezenNietAls');
-    const add = kind === 'chordpro' ? 'Omzetten' : kind === 'ug' ? 'Opschonen' :
-      offer.parts.length===1 ? `${uiText('uiLiedjes.toevoegenVoor')} `+part.part : uiText('uiLiedjes.partijenToevoegen');
+      uiText(part.part==='Bas' ? 'tabsheet.bass' : 'tabsheet.recognized',{n:part.strings.length}) +
+      ' · '+tn('tabsheet.measures',measures) +
+      (offer.shared.length ? ' · '+tn('tabsheet.between',offer.shared.length) : '') +
+      (fresh ? '' : ' · '+targetLabel(at)) : uiText('uiLiedjes.dezeRegelsLezenNietAls');
+    const add = kind === 'chordpro' ? uiText('tabsheet.convert') : kind === 'ug' ? uiText('tabsheet.clean') :
+      offer.parts.length===1 ? `${uiText('uiLiedjes.toevoegenVoor')} `+(storedInstrument(part.part)||uiText('tabsheet.everyone')) : uiText('uiLiedjes.partijenToevoegen');
     bar.innerHTML = `<div style="min-width:0;max-width:100%"><strong>${esc(title)}</strong>
       ${offer.warnings.map(w=>`<div>${esc(w)}</div>`).join('')}
       <pre style="overflow:auto;max-height:7em;white-space:pre;margin:.4em 0">${esc(offer.text)}</pre>
@@ -59,7 +62,7 @@ export function bindChordProPaste(ta: HTMLTextAreaElement) {
       hide();
       if (choice==='cancel' || ta.value !== base || ta.readOnly) return;
       if (choice==='edit') { insertTab(row,text); return }
-      const next = choice==='no' ? text : choice==='all' ? normalizeTab(text,{part:uiText('landing.whoIedereen')}).text : offer.text;
+      const next = choice==='no' ? text : choice==='all' ? normalizeTab(text,{part:''}).text : offer.text;
       applySource(fresh ? next : tab && choice!=='no' && start===end
         ? placeTab(base,at,next.replace(/\n$/,'').split('\n'))
         : base.slice(0,start)+next+base.slice(end));
@@ -93,7 +96,7 @@ export function chordProAction(a: string | undefined, text: string, create: (bod
       const body = await f.text();
       const cp = EXT.test(f.name) || looksLikeChordPro(body);
       await create(cp ? fromChordPro(body,laneChoices().names) : body);
-      toast(cp ? `${f.name} ${uiText('uiLiedjes.omgezetUitChordPro')}` : `${f.name} geopend.`, 4000, 'nod');
+      toast(cp ? `${f.name} ${uiText('uiLiedjes.omgezetUitChordPro')}` : uiText('tabsheet.opened',{file:f.name}), 4000, 'nod');
     };
     inp.click();
     return true;

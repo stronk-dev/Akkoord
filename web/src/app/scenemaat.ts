@@ -6,15 +6,17 @@ export interface Evening {
   kind?: 'jam' | 'optreden' | 'podium'; spot?: boolean; going?: boolean; host?: boolean; place?: string;
 }
 
-/** Two rolling seven-day measures on the server's date, even across a
+/** Two Monday-to-Sunday measures on the server's date, even across a
  * daylight saving change. Calls in the same response are not events. */
 export function sceneBars(rows: Evening[], today: string) {
-  const start = Date.parse(today);
-  const priority = (e: Evening) => e.going ? 0 : e.spot ? 1 : 2;
+  const start = new Date(today);
+  start.setUTCDate(start.getUTCDate() - (start.getUTCDay()+6)%7);
+  const priority = (e: Evening) => e.host ? 0 : e.going ? 1 : e.spot ? 2 : 3;
   return Array.from({ length: 14 }, (_, i) => {
-    const date = new Date(start + i * 86400000);
+    const date = new Date(start.getTime() + i * 86400000);
     const day = date.toISOString().slice(0, 10);
-    const items = rows.filter(r => r.day === day && r.kind).sort((a,b) => priority(a) - priority(b));
+    const items = rows.filter(r => r.day === day && r.kind)
+      .map(e => e.host ? {...e,spot:false,going:false} : e).sort((a,b) => priority(a) - priority(b));
     return { day, date, events: items.slice(0, 3), more: Math.max(0, items.length - 3) };
   });
 }
@@ -32,9 +34,9 @@ export function sceneMusic(rows: Evening[], today: string) {
   const bars = sceneBars(rows, today);
   const measure = (from: number, name: string) => `<div class="scene-measure"><b>${name}</b>
     <div>${bars.slice(from, from+7).map(d => `<div>
-      <time datetime="${d.day}">${d.date.toLocaleDateString(locale(), {weekday:'short', timeZone:'UTC'})} ${d.date.getUTCDate()}</time>
+      <time datetime="${d.day}"${d.day===today?' aria-current="date"':''}>${d.date.toLocaleDateString(locale(), {weekday:'short', timeZone:'UTC'})} ${d.date.getUTCDate()}</time>
       ${d.events.map(eventLink).join('') || `<svg width="44" height="44" viewBox="0 0 44 44" aria-label="${t('firstscene.empty')}" role="img">${restQ(22,22)}</svg>`}
       ${d.more ? `<a href="/scene/spelen" aria-label="${t('firstscene.more',{n:d.more})}">+${d.more}</a>` : ''}</div>`).join('')}</div></div>`;
   return `<div class="scene-score"><div>${measure(0,t('agenda.thisWeek'))}${measure(7,t('agenda.nextWeek'))}</div>
-    <p class="small">${rows.some(r=>r.spot) ? `<b class="spot">○ ${t('firstscene.spot')}</b> · ` : ''}${rows.some(r=>r.going) ? `<b class="going">○ ${t('firstscene.going')}</b> · ` : ''}${t('firstscene.legend')}</p></div>`;
+    <p class="small">${rows.some(r=>!r.host&&r.spot) ? `<b class="spot">○ ${t('firstscene.spot')}</b> · ` : ''}${rows.some(r=>!r.host&&r.going) ? `<b class="going">○ ${t('firstscene.going')}</b> · ` : ''}${t('firstscene.legend')}</p></div>`;
 }

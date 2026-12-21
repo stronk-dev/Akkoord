@@ -111,6 +111,7 @@ try {
   await A.click('.songRoles[open] .srExtra summary');
   check(await A.until(`const s=document.querySelector('.songRoles[open] select[name=instrument]');return s&&[...s.querySelectorAll('optgroup')].map(g=>g.label).join('|').includes('Blazers')&&!!s.querySelector('option[value=" andere"]')`), 'Bezetting: the instrument is chosen from the list, grouped, with Andere…');
   await A.type('.songRoles[open] select[name=instrument]','tweede stem');
+  await A.click('.songRoles[open] [name=voiceKind][value=backing]');
   await A.type(`.songRoles[open] select[data-member="${bram}"]`,'yes');
   check(await A.ev(`return document.querySelector('.songRoles[open] [name=label]').value==='Tweede stem'`), 'Bezetting: picking the instrument names the part');
   if (shotDir) await A.shot(`${shotDir}/instruments-bezetting-1440.png`);

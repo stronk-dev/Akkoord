@@ -517,5 +517,36 @@ try {
   check(await A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.textContent.includes('Samen zingen'))`), 'approved');
   const singing = (await pleinen(L)).find(p=>p.title==='Samen zingen');
   check(singing?.manager && singing.moderators[0]?.name==='Lotte' && !singing.moderators[0].band, 'the proposer manages the new plein in her own name', singing);
+
+  // The host plays bass. Their own jam can still have an open bass spot,
+  // but it must not look like a recommendation to join their own evening.
+  await S.send('Page.bringToFront');
+  check((await call(S,'PUT','/api/me/muzikantkaart',{on:true,name:'Sanne',instruments:['bas'],region:'utrecht'})).status===200,'bass player in Utrecht');
+  const today=(await call(S,'GET','/api/scene/voorjou')).j.today;
+  const monday=new Date(today);
+  monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
+  const dateAt=i=>new Date(+monday+i*86400000).toISOString().slice(0,10);
+  const evening=async (day,part,kind)=>{
+    const event=await call(S,'POST','/api/planner/events',{day,part,state:'bevestigd',kind:kind==='gig'?'optreden':'repetitie'});
+    check(event.status===201,'schedule '+kind+' on '+day);
+    const exposed=await call(S,'PUT','/api/scene/events/'+event.j.id,{visibility:'hub',kind,region:'utrecht',...(kind==='jam'?{instruments:{bas:1}}:{})});
+    check(exposed.status===200,'share '+kind+' in the scene');
+    return event.j.id;
+  };
+  const show=await evening(today,'middag','gig'), jam=await evening(today,'avond','jam'), next=await evening(dateAt(7),'avond','gig');
+  for(const w of [390,1440]){
+    await S.size(w,w===390?844:900);
+    await S.go('/scene');
+    await S.until(`return !!document.querySelector('.scene-score time')`);
+    const score=await S.ev(`const s=document.querySelector('.scene-score'),bars=s.querySelectorAll('.scene-measure');
+      const own=(bar,id)=>{const a=bars[bar].querySelector('a[href="/scene/'+id+'"]');return a?.querySelector('ellipse')?.getAttribute('fill')==='var(--st-ink)'&&!a.hasAttribute('data-spot')&&!a.querySelector('circle')&&!a.getAttribute('aria-label').includes('plek voor')};
+      return {first:bars[0].querySelector('time').dateTime,second:bars[1].querySelector('time').dateTime,
+        show:own(0,${show}),jam:own(0,${jam}),next:own(1,${next}),legend:s.innerText.includes('open podium'),
+        visible:s.getBoundingClientRect().top>=0&&s.getBoundingClientRect().bottom<=innerHeight&&s.scrollWidth<=s.clientWidth+1}`);
+    check(score.first===dateAt(0)&&score.second===dateAt(7),w+' calendar weeks begin on the correct Mondays',score);
+    check(score.show&&score.jam&&score.next,w+' own gigs and jam in ink, no open spot invitation to the host',score);
+    check(score.visible&&score.legend,w+' scene score and open stage legend in the first viewport',score);
+    if(SHOTS)await S.shot(`${SHOTS}/scene-week-${w}.png`);
+  }
 } catch (e) { finish(e) }
 finish();

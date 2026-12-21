@@ -209,10 +209,17 @@ try {
     const r = await B.until(`const r=await (async()=>{${at}})();return r?.scrolled?r:null`, 8000) || await B.ev(at);
     check(r && r.path === to && r.hash === '#' + sec && r.tab === (to === '/band' ? 'overzicht' : 'leden') && r.scrolled, `band tabs: ${old} opens ${to}#${sec}, scrolled to the section`, r);
   }
+  await B.go('/band/leden#bezetting');
+  check(await B.until(`return document.querySelector('#bezettingH')?.innerText.includes('Wie speelt wat')`,2500),'band roles have a question musicians recognise');
   await B.go('/band/podiumplan');
   check(await B.until(`return location.pathname.endsWith('/band/podiumplan')&&document.querySelector('#bTabs a.on')?.dataset.tab==='podium'&&!!document.querySelector('#bPodium #bPlot:not([hidden])')`), 'band tabs: /band/podiumplan is the Podiumplan tab');
   check(await B.ev(`return !!document.querySelector('#kroniek')?.hidden&&!document.getElementById('bTabs').hidden`), 'band tabs: Podiumplan keeps the tab bar, the other sections hide');
 
+  for(const w of [390,1440]){
+    await B.size(w,w===390?844:900);
+    check(await B.ev(`const items=[...document.querySelectorAll('.pppal [data-add]')];return items.length>0&&items.every(b=>['mic','monitor','di','versterker','stroom','overig','persoon'].includes(b.dataset.add))`),'equipment palette avoids duplicate role spots at '+w);
+  }
+  await B.size(1280,900);
   // U40d (UX §4ad): Bandpagina holds everything others see, Leden starts with what waits,
   // Instellingen is the row pattern of Ik in five groups. B is a lid, on a phone first.
   const rel = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;

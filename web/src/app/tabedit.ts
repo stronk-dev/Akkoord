@@ -5,7 +5,7 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 // the canonical aligned staff (song/tabgrid.ts); nothing is written when
 // nothing was edited, so a hand-typed staff stays as it was.
 
-import { capital } from '../song/lanes.ts';
+import { LEGACY_SHARED_PART, capital } from '../song/lanes.ts';
 import { INSTS, familyOf, partWord } from '../music/instruments.ts';
 import { app, esc, overlay, toast } from './core.ts';
 import { lang, t as tr } from './i18n.ts';
@@ -15,6 +15,7 @@ import {
   addMeasure, clearCell, copyMeasure, fullness, newGrid, removeMeasure, setCell, setChords, shiftCell, slotsFor, typeInto, writeGrid,
   readGrid, type Grid, type Resolution,
 } from '../song/tabgrid.ts';
+import { pasteWarnings, targetLabel } from './tabcopy.ts';
 import { normalizeTab } from '../song/tabpaste.ts';
 import { defaultNames, stringsFor, usesNotes, type TabTarget } from '../song/tabcard.ts';
 import { rowMeasures, staffGrid } from '../song/tabinsert.ts';
@@ -65,7 +66,8 @@ dialog.dlg.tg{width:min(980px,calc(var(--safe-w) - 24px))}
 
 #tabEdit .ovHead h2{flex:1;margin:0;font-size:17px}
 #tabEdit .ovHead [data-a=ok]{min-height:44px}
-#tabEdit .tgw{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px}
+#tabEdit .ovBack{display:none}
+#tabEdit .tgw{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;gap:12px}
 .tgtop label{display:grid;gap:4px;min-width:0;flex:1 1 155px;font-size:13px;font-weight:600}
 .tgtop select{width:100%;text-overflow:ellipsis}
 .tgmode,.tgline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -91,7 +93,6 @@ dialog.dlg.tg{width:min(980px,calc(var(--safe-w) - 24px))}
  #tabEdit.dlg[open]{margin:0;inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);width:var(--safe-w);height:var(--safe-h);max-height:var(--safe-h);max-width:var(--safe-w);border:0;border-radius:0}
  #tabEdit.dlg.tgfix[open]{height:auto;max-height:var(--safe-h);margin:auto 0 0;border-radius:16px 16px 0 0}
  #tabEdit .ovHead{padding:6px 10px;gap:6px}
- #tabEdit .ovBack{display:none}
  #tabEdit .tgw{padding:10px;gap:8px}
  .tg .tgtop{display:grid;grid-template-columns:1fr 1fr}
  .tg .tgtop label:nth-child(2){grid-column:1/-1;grid-row:2}
@@ -116,15 +117,15 @@ export function openTabEditor(o: TabEditOpen) {
   const fresh = !o.lines.length, fix = o.fret;
   const d = document.createElement('dialog');
   d.className = 'dlg tg' + (fix ? ' tgfix' : ''); d.id = 'tabEdit';
-  d.innerHTML = `<header><h2>${fix ? uiText('uiLiedjes.nootAanpassen') : fresh ? uiText('uiLiedjes.tabInvoegen') : uiText('uiLiedjes.tabBewerken')}</h2><button class="pri" data-a="ok">${fix ? 'Bewaar' : tr('runband.finish')}</button><button data-a="cancel" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></header>
+  d.innerHTML = `<header><h2>${fix ? uiText('uiLiedjes.nootAanpassen') : fresh ? uiText('uiLiedjes.tabInvoegen') : uiText('uiLiedjes.tabBewerken')}</h2><button class="pri" data-a="ok">${fix ? tr('tabsheet.save') : tr('runband.finish')}</button><button class="ovClose" data-a="cancel" aria-label="${uiAttribute('common.close')}">${icon('x')}</button></header>
     <div class="ovBody tgw"></div><div class="tgpad" role="group" aria-label="${uiAttribute('uiLiedjes.notenInvoeren')}"></div>`;
   const body = d.querySelector<HTMLElement>('.tgw')!, pad = d.querySelector<HTMLElement>('.tgpad')!;
   const ok = d.querySelector<HTMLButtonElement>('[data-a=ok]')!;
   let chosen = o.selected ?? 0;
   const target = () => o.targets?.[chosen];
-  const options = [...new Set([...(o.part ? [o.part] : []), ...o.parts.mine, ...o.parts.names, uiText('landing.whoBas'), uiText('instrument.guitar'), uiText('instrument.drums'), uiText('family.wind'),
-    ...INSTS.map(i => partWord(i.word))].filter(Boolean).map(capital))];
-  let part = capital(o.part ?? o.parts.mine[0] ?? ''), chosenPart = !fresh;
+  const options = [...new Set([...(o.part ? [o.part] : []), ...o.parts.mine, ...o.parts.names, 'Bas', 'Gitaar', 'Drums', 'Blazers',
+    ...INSTS.map(i => partWord(i.word))].filter(n => n && n !== LEGACY_SHARED_PART).map(capital))];
+  let part = o.part === LEGACY_SHARED_PART ? '' : capital(o.part ?? o.parts.mine[0] ?? ''), chosenPart = !fresh;
   let res: Resolution = 8, dirty = false, textMode = false, raw = '', kept = false;
   const slots = () => slotsFor(o.time, res);
   const notes = () => usesNotes(part);
@@ -160,10 +161,9 @@ export function openTabEditor(o: TabEditOpen) {
     ? ['| ' + g.measures.map(m => m.cells[0].map(n => n || '.').join(' ')).join(' | ') + ' |']
     : writeGrid(g);
   const textResult = () => {
-    const role = part || uiText('landing.whoIedereen');
-    const result = normalizeTab(raw,{part:role});
+    const result = normalizeTab(raw,{part,warnings:pasteWarnings});
     if (result.parts.length === 1 && result.parts[0].strings.length === g.names.length) {
-      return normalizeTab(raw,{part:role,strings:g.names});
+      return normalizeTab(raw,{part,strings:g.names,warnings:pasteWarnings});
     }
     return result;
   };
@@ -195,7 +195,7 @@ export function openTabEditor(o: TabEditOpen) {
     error.innerHTML = invalid ? `<b>${uiText('uiLiedjes.dezeRegelsLezenNietAls2')}</b>
       ${(offer?.shared ?? []).map(l => `<div>${esc(l)}</div>`).join('')}
       ${(offer?.warnings ?? []).map(w => `<div>${esc(w)}</div>`).join('')}
-      <div class="tgline"><button data-a="keep" aria-pressed="${kept}">${kept ? 'Tekst blijft staan' : keep}</button>
+      <div class="tgline"><button data-a="keep" aria-pressed="${kept}">${kept ? tr('tabsheet.kept') : keep}</button>
       <button data-a="remove">${uiText('firstbook.remove')}</button></div>` : '';
     ok.disabled = !!(textMode && dirty && (!raw.trim() || invalid && !kept));
     const show = textMode ? offer?.text ?? raw : output().join('\n');
@@ -209,32 +209,30 @@ export function openTabEditor(o: TabEditOpen) {
       if (staff) picture = `<div class="tgscore">${above ? esc(above) : ''}${staff.rows.map((_,i)=>
         `<div class="ak-st" style="width:${staff.width}ch;height:1.2em">${staffRowHtml(staff,i)}</div>`).join('')}</div>`;
     }
-    p.innerHTML = `<b>${uiText('uiLiedjes.zoZiet')} ${esc(app.me?.name || uiText('firstday.theBand'))} ${uiText('uiLiedjes.het')}</b>${picture}`;
+    p.innerHTML = `<b>${esc(tr('tabsheet.preview',{name:app.me?.name || uiText('firstday.theBand')}))}</b>${picture}`;
     const raster = body.querySelector<HTMLButtonElement>('[data-a=raster]')!;
     raster.disabled = textMode && !grid;
     if (textMode && !grid && !invalid) error.textContent = tr('runband.finishTab');
   }
   function draw(focus = true) {
     if (fix) {
-      body.innerHTML = `<div class="tgsel">${esc(fix.name)} · maat ${fix.measure} · <b>${esc(fret || '–')}</b></div><div class="tgline"><button data-a="clear">${uiText('uiLiedjes.nootWeghalen')}</button><button data-a="undo">${uiText('uiLiedjes.herstellen')}</button></div>`;
+      body.innerHTML = `<div class="tgsel">${esc(fix.name)} · ${esc(tr('tabsheet.bar',{n:fix.measure}))} · <b>${esc(fret || '–')}</b></div><div class="tgline"><button data-a="clear">${uiText('uiLiedjes.nootWeghalen')}</button><button data-a="undo">${uiText('uiLiedjes.herstellen')}</button></div>`;
       pad.innerHTML = PAD.slice(0,10).map(k => `<button data-k="${k}">${k}</button>`).join('');
       return;
     }
     const grid = g.measures.map((me,m) => {
       const n = me.cells[0].length, f = fullness(g,m);
-      const cells = me.cells.map((row,s) => `<span class="tgn">${esc(g.names[s])}</span>` + row.map((c,i) =>
-        `<button type="button" class="tgx${i % 2 === 0 ? ' beat' : ''}${sel.m === m && sel.s === s && sel.i === i ? ' on' : ''}" data-m="${m}" data-s="${s}" data-i="${i}" aria-label="${esc(g.names[s])}, maat ${m+1}, plek ${i+1}${c ? ': ' + esc(c) : ''}" tabindex="${sel.m === m && sel.s === s && sel.i === i ? 0 : -1}">${c ? `<span>${esc(c)}</span>` : ''}</button>`).join('')).join('');
+      const cells = me.cells.map((row,s) => `<span class="tgn">${esc(notes() ? tr('tabsheet.note') : g.names[s])}</span>` + row.map((c,i) =>
+        `<button type="button" class="tgx${i % 2 === 0 ? ' beat' : ''}${sel.m === m && sel.s === s && sel.i === i ? ' on' : ''}" data-m="${m}" data-s="${s}" data-i="${i}" aria-label="${esc(notes() ? tr('tabsheet.note') : g.names[s])}, ${esc(tr('tabsheet.bar',{n:m+1}))}, ${esc(tr('tabsheet.slot',{n:i+1}))}${c ? ': ' + esc(c) : ''}" tabindex="${sel.m === m && sel.s === s && sel.i === i ? 0 : -1}">${c ? `<span>${esc(c)}</span>` : ''}</button>`).join('')).join('');
       return `<section class="tgm" data-m="${m}" aria-label="${uiAttribute('uiLiedjes.maat')} ${m+1}">
         <div class="tgmh"><b>${uiText('uiLiedjes.maat')} ${m+1}</b>${notes() ? '' : `<input data-chord="${m}" aria-label="${uiAttribute('uiLiedjes.akkoordenBovenMaat')} ${m+1}" placeholder="${uiAttribute('uiLiedjes.akkoord')}" value="${esc(me.chords.map(c=>c.name).join(' '))}">`}
-          <span class="tgh">${f.over ? f.over + ' over' : f.full ? 'vol' : ''}</span>
-          <button data-a="menu" data-m="${m}" aria-expanded="${menu===m}" aria-label="${uiAttribute('uiLiedjes.maat')} ${m+1} aanpassen">${icon('dots')}</button></div>
-        ${menu===m ? `<div class="tgops">${[['before','Maat ervoor'],['after','Maat erna'],['copy','Kopie erna'],['del','Weg']].map(([a,l]) => `<button data-a="${a}" data-m="${m}">${l}</button>`).join('')}</div>` : ''}
+          <span class="tgh">${f.over ? tr('tabsheet.over',{n:f.over}) : f.full ? tr('tabsheet.full') : ''}</span>
+          <button data-a="menu" data-m="${m}" aria-expanded="${menu===m}" aria-label="${esc(tr('tabsheet.editBar',{n:m+1}))}">${icon('dots')}</button></div>
+        ${menu===m ? `<div class="tgops">${[['before',tr('tabsheet.before')],['after',tr('tabsheet.after')],['copy',tr('tabsheet.copy')],['del',tr('tabsheet.remove')]].map(([a,l]) => `<button data-a="${a}" data-m="${m}">${l}</button>`).join('')}</div>` : ''}
         <div class="tgg" style="grid-template-columns:auto repeat(${n},minmax(${n>8?'32px':'0'},1fr))">${cells}</div></section>`;
     }).join('');
     const current = g.names.join(' '), tunings = tuningOptions();
-    const targetLabel = (t:TabTarget) => t.loose ? tr('tabsheet.loose',{section:t.section}) :
-      t.lyric ? tr('tabsheet.under',{row:t.lyric}) : tr('tabsheet.header',{section:t.section});
-    const partLabel = (n:string) => lang()==='nl' || o.parts.names.includes(n) ? n : showInst(n);
+    const partLabel = (n:string) => lang()==='nl' || o.parts.names.includes(n) ? n : n==='Blazers' ? uiText('family.wind') : showInst(n);
     const presets = tunings.some(([,v])=>v===current) ? tunings : [[g.names.slice().reverse().join(' '), current], ...tunings];
     body.innerHTML = `<div class="tgtop"><label>${esc(tr('tabsheet.for'))}<select id="tgPart"><option value="">${esc(tr('tabsheet.everyone'))}</option>${options.map(n=>`<option value="${esc(n)}"${n===part?' selected':''}>${esc(partLabel(n))}${o.parts.mine.some(p=>capital(p)===n)?' '+esc(tr('tabsheet.you')):''}</option>`).join('')}</select></label>
       ${o.targets ? `<label>${esc(tr('tabsheet.where'))}<select id="tgWhere">${o.targets.map((t,i)=>`<option value="${i}"${i===chosen?' selected':''}>${esc(targetLabel(t))}</option>`).join('')}</select></label>` : ''}

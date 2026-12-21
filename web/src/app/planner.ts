@@ -557,8 +557,15 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
         ${may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}">${icon('link')} ${tr('firstday.invite')}</button>` : ''}</span>` : ''}
     </li>`;
   }).join('');
+  // The replacement owns the part. Keep the absent player alongside it
+  // without creating a second vacancy or counting their part twice.
+  const off = ev ? groupByMember(plan.lineup).filter(({member}) => member && !groups.some(g=>g.member===member) && answerOf(day,part)(member)==='niet')
+    .map(({member,slots})=>{
+      const who=person(member);
+      return who?`<li class="plslot a-niet" data-member="${member}" data-state="absent"><span class="plsw">${avatar(who,26)}<span class="plsn">${esc(who.name)}</span></span><span class="plsr">${esc(slots.map(slotLabel).join(' · '))}</span><span class="plsa">${tr('agenda.fxNo')}</span></li>`:'';
+    }).join(''):'';
   const short = c.missing.length;
-  return `<ul class="plslots" aria-label="${tr('firstday.standing')}: ${short ? tr('firstday.partial', { n:short, total:c.slots.length }) : tr('firstday.all')}">${slots}</ul>
+  return `<ul class="plslots" aria-label="${tr('firstday.standing')}: ${short ? tr('firstday.partial', { n:short, total:c.slots.length }) : tr('firstday.all')}">${slots}${off}</ul>
     ${editBtn || ev?.lineup_own ? `<p class="plslotsf small">${ev?.lineup_own ? `<span class="plown">${tr('firstday.ownLine')}</span> ` : ''}${editBtn}</p>` : ''}`;
 }
 /** Ik neem over: an open part I play (one of my roles), including a voice alongside an instrument. */
