@@ -58,6 +58,7 @@ la la la la la
 [Chorus]
 ...
 ```
+- After saving an edited chart without a key, the editor can suggest one from the parsed chord symbols. Only an explicit acceptance on the unchanged document inserts `Key:`, through the ordinary undoable metadata edit and revision path. Setlist rows use the saved key.
 - Lines before the first `[Section]` are metadata (`Key: value`). Known fields, with Dutch and English names (`FIELDS` in `web/src/song/parse.ts`): Title/Titel, Artist/Artiest, Key/Toonsoort, Capo, Tuning/Stemming, Tempo/BPM, Time/Maat, Duration/Duur (m:ss), Order/Volgorde, Notes/Notities (several lines are collected), Credits, Link (several lines; a bare URL also counts; YouTube, Spotify, Deezer or any page; an optional short label after ` · `, e.g. `Link: https://… · live`), Status (kept in step with the song's funnel status), Cover/Hoes, Chord source. Source keys identify the recording for id-only lookups (DESIGN §7.0b, AGENTS rule 5): `ISRC:`, `MusicBrainz:` (recording id) and `Bronnen: geen` (never look this song up at a music service). Links, source keys and labels are band-only: never on paper, never in scat. `Opmaak:` / `Layout:` is the song's own sheet layout (P33, P49, `web/src/song/sheetlayout.ts`): `Opmaak: 1 pagina · tekst 110% · akkoorden 70% · 2 kolommen`, every part optional. Without it the sheet fits itself (largest text for the fewest pages); a page count fills up to that many pages on paper (not on a screen, where a page is a screenful), text scales the fitted size range (the chord names above the lyrics are text and follow it), *akkoorden* sizes the grip diagrams (50–200%, or `akkoorden uit` for none on this sheet), columns fix the count. The diagrams' real size counts in the fit (the strip under the title, or above each section), so smaller diagrams can bring a song onto fewer pages. A line written before P49 with `akkoorden NN%` (then: chord names relative to the text) now sizes the diagrams; the names follow the text. A member's own *Geen grepen* (Blad → Scherm) still wins. It is band-shared like the rest of the text, saved from the Liedje tab of the sheet's Blad panel (UX §4b4) as a revision labelled "Opmaak", used by setlist print per song, and dropped from scat. A member's text size and stage size (Blad → Papier and Blad → Scherm) stay a zoom on top; paper, margins, binder holes and double-sided printing are the member's own (Blad → Papier, `web/src/song/paper.ts`). Unknown fields are kept but produce an editor warning; nothing disappears without a word.
 - Timed sections: a header may end in start times in a recording, `[Refrein @1:02]` (also `@62s`, `@1:02.5`; one per play when `Order:` repeats it: `[Refrein @1:02 @2:30]`). The section's name stays `Refrein` (for `Order:`, per-section grips and the sheet); the times are `section.at`/`section.reps`, shown as a screen-only badge and used by play-along (UX §4b).
 - Performance notes (what a band pencils in: "allemaal stil", "phaser aan"): a line `> text` anywhere in a section, or ChordPro `{c: text}`. They are rendered as pencil notes on the sheet and never pair with a chord line. Like lyrics they are band-only: the scat view must drop them.
@@ -3209,6 +3210,7 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   confirmation revises the gig and notifies members through the existing
   event bell for upcoming options and confirmed gigs. No fee or note is
   included in the notification.
+- **Interest** (*Interesse*). A mediator sees the number of active players answering *kan* for the requested day and day part, alongside the number of current members and stand-ins. Only interested bands contribute. The response includes no players or individual answers.
 - **Agreement card** (*Afspraken van de avond*): a line per band, production
   line, the organiser and the mediation (shown at €0 while nothing is
   charged). **Who sees which amount** (band leader's decision, 20 Dec
@@ -3726,9 +3728,14 @@ An assignment belongs to one event, with one confirmed person and pending
 reserves. Check the event revision on creation and the job revision on every
 change. A single transaction replaces a confirmed helper. No automatic
 promotion. Recheck the account and original membership,
-blocks and current assignment on each read. A move, cancellation, deletion,
-withdrawal or removal ends access. Otherwise it expires at local noon on the
-following calendar day. A restored event cannot reopen a cancelled task.
+blocks and current assignment on each read. A change of date, day part,
+start or venue on the same confirmed gig keeps the helper and reserves.
+The job revision advances. Each active applicant gets a bell notice with
+the current date and time after an access check. Another change replaces
+that notice. An unanswered application still grants no briefing access.
+Changing the kind, cancelling, deleting, withdrawing or removing ends
+access. Access expires at local noon on the following calendar day.
+Moving or restoring an event cannot reopen an expired or cancelled task.
 
 The helper receives only the short instructions, separately entered
 contact, call times, ordered song titles and expressly selected shared

@@ -34,13 +34,15 @@ type Notice struct {
 	Message    int64    `json:"message,omitempty"`
 	Excerpt    string   `json:"excerpt,omitempty"`
 	Connection int64    `json:"connection,omitempty"`
-	State      string   `json:"state,omitempty"`      // a connection's state
-	Expense    int64    `json:"expense,omitempty"`    // personal balance, only for participants
-	Count      int      `json:"count,omitempty"`      // judge: takes still awaiting my rating
-	Recording  int64    `json:"recording,omitempty"`  // comment: the take
-	RecName    string   `json:"rec_name,omitempty"`   // comment: the take's name
-	Night      string   `json:"night,omitempty"`      // judge: the session key
-	Day        string   `json:"day,omitempty"`        // judge: the day played
+	State      string   `json:"state,omitempty"`     // a connection's state
+	Expense    int64    `json:"expense,omitempty"`   // personal balance, only for participants
+	Count      int      `json:"count,omitempty"`     // judge: takes still awaiting my rating
+	Recording  int64    `json:"recording,omitempty"` // comment: the take
+	RecName    string   `json:"rec_name,omitempty"`  // comment: the take's name
+	Night      string   `json:"night,omitempty"`     // judge: the session key
+	Day        string   `json:"day,omitempty"`       // judge: the day played
+	CrewStart  string   `json:"crew_start,omitempty"`
+	CrewPart   string   `json:"crew_part,omitempty"`
 	At2        *float64 `json:"t,omitempty"`          // comment: its time in the take
 	Request    int64    `json:"request,omitempty"`    // approval: the tier request; scene-inval: the invaller request
 	Instrument string   `json:"instrument,omitempty"` // scene-inval: the instrument asked for
@@ -368,7 +370,7 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		if !Full(tier) && (n.Space != 0 || n.Kind == "roles" || n.Kind == "connect" || n.Kind == "share" || n.Kind == "space" || n.Kind == "event") {
 			continue // spaces and band connections are lid + invaller business
 		}
-		if n.Kind == "crew" && !s.currentCrewNotice(ctx, m, n) {
+		if n.Kind == "crew" && !s.currentCrewNotice(ctx, m, &n) {
 			continue
 		}
 		if n.Kind == "reminder" && !s.pendingReminder(ctx, m, n) {

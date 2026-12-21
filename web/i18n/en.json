@@ -3036,5 +3036,12 @@
   "bandStart.create": "Create band",
   "bandStart.direct": "You can start right away.",
   "bandStart.note": "You start right away as {name}. Your other bands stay as they are. Then you can invite your bandmates.",
-  "bandStart.review": "The server administrator reviews your request. Once approved, you can start the band."
+  "bandStart.review": "The server administrator reviews your request. Once approved, you can start the band.",
+  "songKey.guess": "The key sounds like {key}. Use it?",
+  "songKey.use": "Use key",
+  "crew.moved": "The gig moved to {day} at {time}.",
+  "crew.movedPart": "The gig moved to {day} ({part}).",
+  "mediation.free": "{count} of {total} members are available",
+  "follow.choice": "Follow to get news. Join the entourage to take part.",
+  "follow.private": "Following is private. {band} cannot see who follows."
 }

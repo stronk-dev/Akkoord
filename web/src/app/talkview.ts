@@ -17,6 +17,7 @@ import { batch } from './batch.ts';
 // Every conversation renders with conv.ts; the server decides who sees what.
 
 import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, menu, modal, settings, setSetting, nav, onCtx, type CtxItem } from './core.ts';
+import { partName } from './firstday.ts';
 import { contextLink } from './context.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
@@ -51,7 +52,7 @@ interface Profile { use_profile?: boolean; band: number; name: string; listed: b
   names?: { member: number; name: string; roles?: string[]; photo?: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
+export interface Notice { crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -612,7 +613,7 @@ async function showBandCard(main: HTMLElement, id: number) {
     if (ch && box.innerHTML) {
       document.title = `${ch.name} · Akkoord`;
       main.innerHTML = `<header>${full() ? `<a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>` : ''}${icon('people')}<h2 id="tCardName">${esc(ch.name)}</h2></header><div class="tkpanel tkcard" id="tCardReleasesBox"></div>`;
-      if (!ch.own) $('tCardReleasesBox').insertAdjacentHTML('beforebegin', `<p class="tkpanel" id="tCardFollow">${followButton('band', id, !!ch.followed, ch.name)} <span class="small">Volgen is privé: ${esc(ch.name)} ziet niet wie volgt.</span></p>`);
+      if (!ch.own) $('tCardReleasesBox').insertAdjacentHTML('beforebegin', `<p class="tkpanel" id="tCardFollow">${followButton('band', id, !!ch.followed, ch.name)} <span class="small">${tr('follow.choice')} ${esc(tr('follow.private', {band:ch.name}))}</span></p>`);
       $('tCardReleasesBox').insertAdjacentHTML('beforebegin','<section id="tCardLive" hidden></section>');
       mountChannelLive($('tCardLive'),{kind:'band',id});
       $('tCardReleasesBox').append(...box.childNodes);
@@ -651,7 +652,7 @@ async function showBandCard(main: HTMLElement, id: number) {
       ${p.gigs?.length ? `<h3>Optredens</h3>${gigTimeline(p.gigs, 'tCardGigs')}` : ''}
       ${p.names?.length ? `<h3 id="tCardNames">Wie spelen er</h3>${faceList(p.names.map(n => ({ ...n, photo: n.photo && bp(n.photo) })), 'tCardFaces')}` : ''}
       ${p.shared ? `<p class="small">${icon('users')} Iemand van jullie speelt ook in ${esc(p.name)} en laat dat zien. Daarom zien jullie in de agenda soms <i>Bezet bij ${esc(p.name)}</i>: alleen de bandnaam en of het een optie is, nooit wat, waar of hoe laat.</p>` : ''}
-      ${own ? '' : `<p id="tCardFollow">${followButton('band', p.band, !!p.followed, p.name)} <span class="small">Volgen is privé: ${esc(p.name)} ziet niet wie volgt.</span></p>`}
+      ${own ? '' : `<p id="tCardFollow">${followButton('band', p.band, !!p.followed, p.name)} <span class="small">${tr('follow.choice')} ${esc(tr('follow.private', {band:p.name}))}</span></p>`}
       ${act}
       <div id="tCardPeople"></div>
       ${own ? '' : `<p class="small tkcardrep">${reportButton('band', p.band).replace('class="ctxi"', 'class="sm"')}</p>`}
@@ -883,7 +884,9 @@ async function submit(e: SubmitEvent) {
 let notices: Notice[] = [];
 const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   reminder: n => n.conv ? 'Wil je nog stemmen op het voorstel?' : `Wil je je beschikbaarheid voor ${esc(n.day)} (${esc(n.what)}) invullen?`,
-  crew: n => ({
+  crew: n => n.what?.startsWith('moved:') ? esc(n.crew_start
+    ? tr('crew.moved', {day: n.day ?? '', time: n.crew_start})
+    : tr('crew.movedPart', {day: n.day ?? '', part: partName(n.crew_part ?? '')})) : ({
     host: 'De aanmeldingen voor een taak zijn gewijzigd.',
     confirmed: 'Je helpt mee bij een optreden. Bekijk je taak en de afspraken.',
     declined: 'Je bent niet ingedeeld voor deze taak.',

@@ -3036,5 +3036,12 @@
   "bandStart.create": "Gründen",
   "bandStart.direct": "Du kannst sofort loslegen.",
   "bandStart.note": "Du startest sofort als {name}. Deine anderen Bands bleiben unverändert. Danach kannst du deine Bandmitglieder einladen.",
-  "bandStart.review": "Die Serververwaltung prüft deinen Antrag. Nach der Genehmigung kannst du die Band gründen."
+  "bandStart.review": "Die Serververwaltung prüft deinen Antrag. Nach der Genehmigung kannst du die Band gründen.",
+  "songKey.guess": "Die Tonart scheint {key} zu sein. Übernehmen?",
+  "songKey.use": "Übernehmen",
+  "crew.moved": "Der Auftritt wurde verschoben. Neuer Termin ist der {day} um {time}.",
+  "crew.movedPart": "Der Auftritt wurde verschoben. Neuer Termin ist der {day} ({part}).",
+  "mediation.free": "{count} von {total} Mitgliedern können",
+  "follow.choice": "Folgen bringt dir Neuigkeiten. Im Umfeld bist du dabei.",
+  "follow.private": "Folgen ist privat. {band} sieht nicht, wer folgt."
 }

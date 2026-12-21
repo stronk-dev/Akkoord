@@ -3083,5 +3083,12 @@
   "bandStart.create": "Créer",
   "bandStart.direct": "Tu peux commencer tout de suite.",
   "bandStart.note": "Tu commences tout de suite sous le nom de {name}. Tes autres groupes restent inchangés. Tu peux ensuite inviter les membres de ton groupe.",
-  "bandStart.review": "L’administration du serveur examine ta demande. Après validation, tu pourras créer ton groupe."
+  "bandStart.review": "L’administration du serveur examine ta demande. Après validation, tu pourras créer ton groupe.",
+  "songKey.guess": "La tonalité semble être {key}. La reprendre ?",
+  "songKey.use": "Adopter",
+  "crew.moved": "Le concert est déplacé au {day} à {time}.",
+  "crew.movedPart": "Le concert est déplacé au {day} ({part}).",
+  "mediation.free": "{count} sur {total} membres sont disponibles",
+  "follow.choice": "Suis le groupe pour ses nouvelles. Rejoins l’entourage pour participer.",
+  "follow.private": "Les abonnements sont privés. {band} ne voit pas qui s’abonne."
 }

@@ -3036,5 +3036,12 @@
   "bandStart.create": "Beginnen",
   "bandStart.direct": "Je kunt meteen beginnen.",
   "bandStart.note": "Je begint direct als {name}. Je andere bands blijven zoals ze zijn. Daarna kun je je bandleden uitnodigen.",
-  "bandStart.review": "De beheerder van deze server beoordeelt je aanvraag. Na goedkeuring kun je de band beginnen."
+  "bandStart.review": "De beheerder van deze server beoordeelt je aanvraag. Na goedkeuring kun je de band beginnen.",
+  "songKey.guess": "Toonsoort lijkt {key}, overnemen?",
+  "songKey.use": "Overnemen",
+  "crew.moved": "Het optreden is verplaatst naar {day} om {time}.",
+  "crew.movedPart": "Het optreden is verplaatst naar {day} ({part}).",
+  "mediation.free": "{count} van {total} leden kunnen",
+  "follow.choice": "Volgen: je hoort nieuws. Aanhang: je zit erbij.",
+  "follow.private": "Volgen is privé: {band} ziet niet wie volgt."
 }
