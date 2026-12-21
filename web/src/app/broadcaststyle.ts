@@ -14,6 +14,8 @@ export const BROADCAST_CSS=`
 :is(#vScene,#vBand) .bc-link{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:52px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;text-decoration:none;margin:8px 0}
 :is(#vScene,#vBand) .bc-link:is(:hover,:focus-visible){border-color:var(--acc)}
 .bc-link .bc-play{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--acc);color:white}
+#vScene :is(#mpTitle,#tCardName,.mphero .mkn){min-width:0;max-width:100%;overflow-wrap:anywhere}
+.bc-channel>div{min-width:0}
 .bc-link .bc-label{display:grid;gap:3px;overflow-wrap:anywhere;min-width:0;flex:1}
 .bc-link .bc-act{max-width:38%;overflow-wrap:anywhere;color:var(--accent-text);font-weight:600;font-size:14px;text-align:right}
 .bc-channel:not([hidden]){display:grid;gap:16px;min-width:0;margin:16px 0}
