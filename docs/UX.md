@@ -390,6 +390,13 @@ public release for copyright* 4–6, *Minor* (the *Jonger dan 16* report).
 - **Admin is invisible to bands** and reads only Melden snapshots, never
   conversations or lyrics.
 - **Every admin action also works from the CLI.**
+- In *Bewaken → Status en back-ups*, expand an offered version below the
+  running version. Only the locally designated admin can confirm that exact
+  offer, withdraw approval, retry a failed target or change the maintenance
+  window. A replaced offer requires a fresh review. Other admins see the
+  status and the reason for a delay without band details. The operator’s
+  computer performs the installation. See `updates.mjs` for the CLI and
+  browser handoff.
 - A machine never receives song text, member or band data (AGENTS rule 5).
 
 ### 8. Mijn account en gegevens
