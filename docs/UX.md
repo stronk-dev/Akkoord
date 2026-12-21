@@ -229,13 +229,13 @@ ex-member (2.8), invaller looking for work (2.3).
 | 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Gids → Muzikanten → *Vragen om in te vallen*. Answer in Scene → Voor jou |
 | 4. Eigen werk | Upload, release and post as yourself; a public musician page. | Ik → Muzikantkaart → *Opnames*; `/muzikant/{slug}` |
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
-| 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Opnames zonder band* |
+| 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Mijn opnames* |
 
 **Measured by.** `nob-join`, `nob-join-via-invite`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-koffie`, `nob-prikbord`,
 `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-farewell-recordings`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`,
 `lid-card-instrument`, `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
-`two-roles`, `two-busy-name`, `lid-agenda`, `lid-ics`, `oud-first` (2.8, `none`). `two-answer`
+`two-roles`, `two-busy-name`, `lid-agenda`, `lid-ics`, `oud-first` (2.8). `two-answer`
 is `none` until one answer list spans the bands.
 
 **Flows.** *Musician without a band*, *Musician without a band publishes
@@ -1739,33 +1739,34 @@ stay with the band.
 
 **The journey.** Femke left De Wolven; one of her own rounds went with her.
 1. She opens **Ik** (rail at 1440; the avatar menu's name row at 390): Overzicht
-   shows the tile **Opnames zonder band** with the size and "alleen van jou, van
+   shows the tile **Mijn opnames** with the size and "alleen van jou, van
    geen band"; on a phone it is a row of Ik's section list (§4ad, U92) with the
-   same line, and the tile steps aside. Both show when there is something, and
-   always for someone in no band they play in ("Nog leeg" when empty, J36).
-2. One tap opens `/ik/opnames`: per recording its name, day, length and size, a
-   player, **Naam**, **Downloaden** and **Verwijderen**; photos and videos as a
-   grid, each with Downloaden and Verwijderen. A line links to the own recordings
-   on the Muzikantkaart when there are any. Empty, the page says so. **Eigen
-   opnames** lists the person's own recordings (the account's, `/api/me/opnames`,
-   also in no band) with **Opname toevoegen**, the way to add one (J36).
+   same line, and the tile steps aside. The entry stays for the first upload.
+2. One tap opens `/ik/opnames`. **Opname toevoegen** adds a private recording
+   without needing a band or card. One list combines uploads and retained
+   rounds, newest first, with search above eight recordings. Each row has a
+   player, name, day, length, size, audience, **Naam**, **Downloaden** and
+   **Verwijderen**. A separate grid holds photos and videos.
+3. **Ik → Muzikantkaart → Zo klinkt het** selects one playable sample from
+   this list or a band release. Listen before saving. Deleting the card leaves
+   the recordings in Mijn opnames, private again.
 
 Taps from the start: 2 at 1440 (Ik, tile), 3 at 390 (avatar, Ik, list row), the player's play button being the act. Within the *rare* budget
 (6). The Overdracht explains which rounds follow the musician and links here.
-Once they leave, *Vandaag → Afscheid → Opnames zonder band* takes them straight
+Once they leave, *Vandaag → Afscheid → Mijn opnames* takes them straight
 to the player (`nob-farewell-recordings`). This works with the farewell folder
 closed. The band sees no names or counts of the musician's unshared uploads.
 
-**Rules.** Nobody else sees, hears or counts them; no band list, search, share
+**Rules.** Only the sample on a visible card can be heard by other signed-in musicians. No band list, search, share
 link, space or live event names them; band routes answer 404 even to the owner.
-They count in *Opslag* as private. Mijn gegevens downloaden carries them without
+Only the selected sample on a visible card counts as shared in *Opslag*. Mijn gegevens downloaden carries them without
 a band folder.
 
 ## 4q3. The whole home without a band (U35, ownership step 4, built 19 Dec 2026)
 
 DESIGN §10.2 *A home without a band*; U32 choice 3. Anyone the server ever let
 in (an approved membership in any tier but *wacht*, at any time) keeps the
-same home when no band is left: the Muzikantkaart with its own recordings,
+same home when no band is left: the Muzikantkaart and Mijn opnames,
 Scene → Prikbord and Muzikanten, the invallerlijst and its questions,
 Overleg → Gesprekken with reactions, Scene → Pleinen once the Muzikantkaart is on, Opnames
 zonder band, live updates and the bell. Someone who only ever waited for
@@ -1778,7 +1779,7 @@ gain Muzikantkaart.
 checks at 390 and 1440): the rail Vandaag, Overleg, Ik; Vandaag said "Je zit
 nu in geen band" with *Erbij komen* only (the card, Prikbord and Gesprek rows
 of §4ad stayed empty because their routes answered 403); Ik had Overzicht and
-Instellingen (plus Opnames zonder band, U36); Overleg showed the Gesprekken
+Instellingen (plus Mijn opnames, U36); Overleg showed the Gesprekken
 without reactions and without live updates; Scene was not reachable.
 
 **Journey 1 · someone who left their band (2.6, 2.8).** Sanne, drummer.
@@ -1794,9 +1795,8 @@ volgen*): she is in no band at all. Monday evening, opening Akkoord.
    opens the full board where she can choose *Plaatsen* as herself.
 4. A conversation: the Te doen row opens the Gesprek: 1 tap; she reacts with
    an emoji (2 taps: hold or ⋯, the emoji); replies arrive live.
-5. Her own recordings: Ik → Overzicht → *Opnames zonder band* (§4q2): 2 taps
-   at 1440, 3 at 390 (avatar, Ik, row); the card's own recordings: Ik →
-   Muzikantkaart → *Opnames*.
+5. Her own recordings: Ik → Overzicht → *Mijn opnames* (§4q2): 2 taps
+   at 1440, 3 at 390 (avatar, Ik, row).
 
 **Journey 2 · an invaller between gigs (2.3).** Vera, bass. She stood in
 for Koperkapel; after the gig a lid took her out of the band (*Uit de band
