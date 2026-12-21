@@ -135,7 +135,10 @@ type OwnSummary struct {
 // OwnTotals counts acct's recordings and media without a band.
 func (s *Store) OwnTotals(ctx context.Context, acct int64) (o OwnSummary, err error) {
 	var rb, mb int64
-	if err = s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(size), 0) FROM recordings WHERE workspace_id IS NULL AND owner_account = ?`, acct).Scan(&o.Recordings, &rb); err != nil {
+	if err = s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(size), 0) FROM (
+		SELECT size FROM recordings WHERE workspace_id IS NULL AND owner_account = ?1
+		UNION ALL SELECT size FROM card_recordings WHERE account_id = ?1
+	)`, acct).Scan(&o.Recordings, &rb); err != nil {
 		return
 	}
 	if err = s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(max(bytes, size)), 0) FROM media WHERE workspace_id IS NULL AND owner_account = ?`, acct).Scan(&o.Media, &mb); err != nil {

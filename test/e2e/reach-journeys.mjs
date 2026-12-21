@@ -709,8 +709,8 @@ export const JOURNEYS = c => {
     J('lid-card-instrument', 'lid', 'rare', 'phone', 'Reuse a fixed band instrument on my card without publishing', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Muzikantkaart → Uit je profiel', act: true,
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart'), tap('#mkSuggest [data-addinst=drums]')], goal: '#mkInsts [data-rminst=drums]' }),
-    J('lid-own-recording', 'lid', 'rare', 'phone', 'Put a solo recording of mine on my Muzikantkaart (U71)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Muzikantkaart → Eigen opnames → Opname toevoegen', act: true,
-      steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], goal: '#mkOwnAdd' }),
+    J('lid-own-recording', 'lid', 'rare', 'phone', 'Add a solo recording to my personal library', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Mijn opnames → Opname toevoegen', act: true,
+      steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownAdd' }),
     J('leider-ask-card', 'leider', 'monthly', 'phone', 'Ask a musician to stand in, from their card', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Gids → Muzikanten → Vragen om in te vallen (U65)', act: true,
       steps: [nav('scene'), tap('#scTabs [data-tab=gids]')], goal: '[data-mk=inval]' }),
     J('lid-upload', 'lid', 'weekly', 'desk', 'Upload a rehearsal recording', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Opnames → Toevoegen (asks: Wat is het?)', act: true,
@@ -1003,10 +1003,10 @@ export const JOURNEYS = c => {
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]], goal: '[data-inst=gitaar]' }),
     J('nob-takeaway', 'zonderband', 'rare', 'desk', 'Download what I took along', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Vandaag → Afscheid tile', act: true,
       steps: [], goal: '#tAfscheid .tmain' }),
-    J('nob-farewell-recordings', 'zonderband', 'rare', 'desk', 'Find my private library after leaving a band (U37)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Vandaag → Afscheid → Opnames zonder band',
+    J('nob-farewell-recordings', 'zonderband', 'rare', 'desk', 'Find my private library after leaving a band (U37)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Vandaag → Afscheid → Mijn opnames',
       steps: [tap('#tAfscheid .tmain'), tap('#byeOwn')], goal: '#ownRecs [data-rec] audio' }),
     // J36: adding a recording stays available after leaving.
-    J('nob-own-recordings', 'zonderband', 'rare', 'desk', 'Where do my own recordings go now I have no band? Add one (U36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Overzicht → Opnames zonder band → Opname toevoegen', act: true,
+    J('nob-own-recordings', 'zonderband', 'rare', 'desk', 'Where do my own recordings go now I have no band? Add one (U36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Overzicht → Mijn opnames → Opname toevoegen', act: true,
       steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownAdd' }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Vandaag → Erbij komen → Band aanvragen', now: 'band chip → Nieuwe band beginnen', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Nieuwe band', in: '.pop', sel: '[role=menuitem],button' } }),
@@ -1230,7 +1230,7 @@ export const JOURNEYS = c => {
 
     // ---------------- personas without a person in the fixture (K22) ----------------
     J('oud-first', 'zonderband', 'once', 'desk', 'Just left the band: what do I keep, and where is it?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, who: '2.8',
-      none: 'no journey from the leaver\'s side after Overdracht: own takes stay in the band, Opnames zonder band stays empty until U37, and the card\'s own recordings are not reachable in no band' }),
+      home: 'Vandaag → Afscheid → Mijn opnames', steps: [tap('#tAfscheid .tmain')], goal: '#byeOwn' }),
     J('oud-often', 'zonderband', 'monthly', 'phone', 'An ex-member hears the old band\'s new release', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, who: '2.8',
       none: 'an oud-lid is measured only as Femke without a band; following the old band after leaving has no journey' }),
     J('geluid-first', 'bezoeker', 'once', 'phone', 'The sound engineer opens the stage plot link from the band', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 3, who: '2.11', home: '/podiumplan/{token}',

@@ -10,7 +10,7 @@ import { guide, subLabel } from './guide.ts';
 // picture of the first band on the card (served by a card-scoped route,
 // never an account-level picture); other bands only when ticked.
 
-import { $, api, app, bp, esc, modal, toast, nav, uid, clientId, may, suggestedInstruments } from './core.ts';
+import { $, api, app, bp, esc, modal, toast, nav, uid, may, suggestedInstruments } from './core.ts';
 import { icon } from './icons.ts';
 import { instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
 import { partWord } from '../music/instruments.ts';
@@ -31,10 +31,9 @@ export interface PublicCard {
   id: number; name: string; instruments: string[]; region?: string; region_name?: string; genres: string[]; availability?: string; about?: string;
   bands: { id: number; name: string }[]; mine?: boolean; photo?: string; played_with?: boolean; followed?: boolean; levels?: Record<string, Level>;
 }
-interface MyCard { id?: number; on: boolean; name: string; instruments: string[]; region: string; genres: string[]; availability: string; about: string; bands: number[]; photo: boolean; levels: Record<string, Level>; sample: number; sample_rec: number }
-/** One of the person's own recordings (U71): private until chosen as Zo klinkt het. */
-interface OwnRec { id: number; name: string; size: number; received: number; state: string; duration: number; peaks: number[]; audio: string; shareable: boolean; working?: boolean }
-interface Own { recordings: OwnRec[]; used: number; quota: number; max: number }
+interface MyCard { id?: number; on: boolean; name: string; instruments: string[]; region: string; genres: string[]; availability: string; about: string; bands: number[]; photo: boolean; levels: Record<string, Level>; sample: number; sample_rec: number; sample_own: number }
+interface OwnRec { id: number; upload: boolean; name: string; day: string; audio: string; shareable: boolean }
+interface Own { recordings: OwnRec[] }
 interface Sample { id: number; band: number; band_name: string; title: string; day: string }
 interface InvalEvent { id: number; day: string; part: string; start?: string; kind: string; place?: string }
 interface Inval { can: { ok: boolean; message?: string }; events: InvalEvent[]; band: string; instruments: string[]; regions: { id: string; name: string }[]; region: string; ask_max: number }
@@ -76,19 +75,7 @@ const MK_CSS = `
 .mpsample{display:grid;gap:6px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
 .mpsample audio{width:100%}
 .mkwave{display:block;width:100%;height:28px;color:var(--mut)}
-.mkown{border:1px solid var(--line);border-radius:12px;margin:0;padding:10px 12px;display:grid;gap:8px;min-width:0}
-.mkown legend{font-size:12.5px;font-weight:600;color:var(--mut);padding:0 4px}
-.mkown ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.mkown li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent);padding-top:8px}
-.mkown li:first-child{border-top:0;padding-top:0}
-.mkown li .mkownn{min-width:0;overflow-wrap:anywhere}
-.mkown li audio,.mkown li .mkwave{grid-column:1/-1;width:100%}
-.mkown li audio{display:block;height:36px;min-width:0}
-.mkownbar label.btn{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
-.mkownbar label.btn:hover{border-color:var(--mut)}.mkownbar label.btn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
-.mkownbar label.btn input{position:absolute;inset:0;opacity:0;width:1px;height:1px;pointer-events:none}
-.mkownbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.mkownbar .small{color:var(--mut)}
+#mkListen audio{width:100%;height:40px}
 .mpbands{display:flex;flex-wrap:wrap;gap:6px}
 .mpfine{font-size:12px;color:var(--mut);margin:0}
 .ivcard{display:grid;gap:10px}
@@ -273,8 +260,6 @@ async function askInval(id: number, name: string, page?: Page) {
 
 // ---------- Ik → Muzikantkaart ----------
 
-const mb = (n: number) => `${Math.max(1, Math.round(n / (1 << 20)))} MB`;
-const mmss = (d: number) => d > 0 ? `${Math.floor(d / 60)}:${String(Math.round(d % 60)).padStart(2, '0')}` : '';
 /** A small decorative waveform from int8 min/max pairs. */
 function waveSvg(peaks: number[] | undefined, id: string) {
   if (!peaks || peaks.length < 4) return '';
@@ -285,48 +270,15 @@ function waveSvg(peaks: number[] | undefined, id: string) {
   }).join('')}</svg>`;
 }
 
-/** Upload one of the person's own recordings in chunks, like a band recording. */
-export async function uploadOwn(file: File, status: (t: string) => void): Promise<boolean> {
-  const c = await api<OwnRec>('POST', '/api/me/opnames', { name: file.name.replace(/\.[^.]+$/, '').slice(0, 80), size: file.size });
-  if (!c.ok) {
-    toast(c.status === 413 ? (c.j?.error === 'quota' ? 'Je ruimte voor eigen opnames is vol. Verwijder eerst een opname.' : 'Dit bestand is te groot voor deze server.')
-      : c.status === 507 ? 'De server heeft nu geen ruimte.' : 'Uploaden lukte niet.', 5000, 'shake');
-    return false;
-  }
-  const id = c.j.id, CH = 8 << 20;
-  let sent = 0;
-  while (sent < file.size) {
-    status(`Uploaden… ${Math.floor(sent / file.size * 100)}%`);
-    let res: Response;
-    try {
-      res = await fetch(`/api/me/opnames/${id}/chunk?offset=${sent}`, { method: 'PUT', credentials: 'same-origin', body: file.slice(sent, Math.min(file.size, sent + CH)),
-        headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'Content-Type': 'application/octet-stream' } });
-    } catch { toast('Uploaden onderbroken. Probeer het opnieuw.', 5000, 'shake'); await api('DELETE', `/api/me/opnames/${id}`, undefined, true); return false }
-    if (res.status === 415) { toast('Dit is geen geluidsbestand dat Akkoord kent.', 5000, 'shake'); return false }
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok && res.status !== 409) { toast('Uploaden lukte niet.', 4000, 'shake'); await api('DELETE', `/api/me/opnames/${id}`, undefined, true); return false }
-    if (typeof j.received !== 'number') return false;
-    sent = j.received;
-  }
-  const duration = await new Promise<number>(res => {
-    const a = new Audio(), url = URL.createObjectURL(file);
-    const done = (d: number) => { URL.revokeObjectURL(url); res(d) };
-    a.preload = 'metadata'; a.onloadedmetadata = () => done(isFinite(a.duration) ? a.duration : 0); a.onerror = () => done(0);
-    a.src = url;
-  });
-  const fin = await api('POST', `/api/me/opnames/${id}/complete`, { duration: Math.round(duration * 1000) / 1000 });
-  return fin.ok;
-}
-
 const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
 
 export async function showCardEditor() {
   css();
   const el = $('ikCard');
-  const [r] = await Promise.all([api<{ card: MyCard; bands: { id: number; name: string }[]; samples: Sample[]; own?: Own }>('GET', '/api/me/muzikantkaart'), loadRegions(), settingsReady()]);
+  const [r] = await Promise.all([api<{ card: MyCard; bands: { id: number; name: string }[]; samples: Sample[]; own?: Own }>('GET', '/api/me/muzikantkaart?library=1'), loadRegions(), settingsReady()]);
   if (!r.ok) { el.innerHTML = '<h2>Muzikantkaart</h2><p class="small">Je Muzikantkaart komt er zodra een band je heeft toegelaten.</p>'; return }
   const c = r.j.card, bands = r.j.bands, samples = r.j.samples ?? [];
-  let own = r.j.own;
+  const own = r.j.own;
   const levels: Record<string, Level> = { ...(c.levels ?? {}) };
   el.innerHTML = `<h2>Muzikantkaart</h2>
     <p class="small">Eén kaart voor jou, los van je bands: wat je speelt, waar en wanneer je kunt. Andere muzikanten op deze server (ingelogd) zien hem onder Scene → Muzikanten, met een eigen pagina. Standaard staat hij uit. Hij toont je beginletters (of je foto, als je dat aanvinkt) en alleen de bands die je hieronder aanvinkt.</p>
@@ -350,12 +302,12 @@ export async function showCardEditor() {
         <span class="small">Met #invaller vinden muzikanten je via het filter Invallers in de Gids. De invallerlijst staat hier los van.</span></div>
       <label class="field"><span>Over jou</span><textarea name="about" maxlength="400" rows="3">${esc(c.about)}</textarea></label>
       <fieldset class="mkbands"><legend class="small">Bands op de kaart (standaard geen)</legend>${bands.map(b => `<label class="check"><input type="checkbox" name="band" value="${b.id}"${c.bands.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
-      ${own ? `<fieldset class="mkown" id="mkOwn"><legend>Eigen opnames</legend><div id="mkOwnBody"></div></fieldset>` : ''}
       <label class="field" id="mkSampleField"><span>Zo klinkt het</span><select name="sample" id="mkSample"></select><span class="small" id="mkSampleHint"></span></label>
+      ${own ? `<div id="mkListen"></div><a id="mkLibrary" href="/ik/opnames">Naar Mijn opnames ›</a>` : ''}
       <label class="check"><input type="checkbox" name="photo" id="mkPhoto"${c.photo ? ' checked' : ''}><span>Foto tonen<span class="small">Je foto uit de eerste band die je hierboven aanvinkt. Uit: je beginletters. <a href="/ik/profiel" id="mkPhotoSet">Foto kiezen of maken</a> doe je bij Jij in je band.</span></span></label>
       <div class="actions"><button class="pri">${icon('check')} Bewaren</button></div>
     </form>
-    ${c.id ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} Kaart verwijderen…</button> Je kaart gaat weg; je eigen opnames blijven hier staan.</p>` : ''}
+    ${c.id ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} Kaart verwijderen…</button> Je opnames blijven bewaard bij Mijn opnames.</p>` : ''}
     <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="rpOwnBox" hidden></section>
     <section id="mkPrikbord" class="mkprik" hidden></section>`;
@@ -383,31 +335,19 @@ export async function showCardEditor() {
       <select data-lv="step" aria-label="Niveau ${esc(x)}"><option value="">Niet invullen</option>${STEPS.map(([k, w]) => `<option value="${k}"${levels[x]?.step === k ? ' selected' : ''}>${esc(w)}</option>`).join('')}</select>
       <input data-lv="line" maxlength="60" aria-label="Over ${esc(x)}" placeholder="bv. tweede stem, alleen akoestisch" value="${esc(levels[x]?.line ?? '')}"${levels[x]?.step ? '' : ' hidden'}></div>`).join('')}` : '';
   };
-  // Zo klinkt het: one of your own recordings (U71), or a release of a band
-  // ticked on the card, for everyone signed in. Values: o:<id> or r:<id>.
+  // Preview only the selected recording. The two sources have independent ids.
+  const key = (x: OwnRec) => (x.upload ? 'o:' : 'd:') + x.id;
+  const listen = () => {
+    if (!own) return;
+    const x = own.recordings.find(r => key(r) === v('sample'));
+    $('mkListen').innerHTML = x ? `<audio controls preload="none" aria-label="${esc(x.name)}" src="${esc(bp(x.audio))}"></audio>` : '';
+  };
   const drawSample = (keep: string) => {
     const t = ticked(), opts = samples.filter(s => t.includes(s.band)), mine = (own?.recordings ?? []).filter(x => x.shareable);
-    $('mkSample').innerHTML = `<option value="">Geen</option>${mine.length ? `<optgroup label="Eigen opnames">${mine.map(x => `<option value="o:${x.id}"${'o:' + x.id === keep ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''}${opts.length ? `<optgroup label="Uitgaven van je bands">${opts.map(s => `<option value="r:${s.id}"${'r:' + s.id === keep ? ' selected' : ''}>${esc(s.title)} · ${esc(s.band_name)}</option>`).join('')}</optgroup>` : ''}`;
-    $('mkSampleHint').textContent = mine.length || opts.length ? 'Eén opname van jezelf of een uitgave van een band op je kaart. Alleen wie is ingelogd en je kaart ziet, speelt hem af.'
-      : samples.length ? 'Voeg een eigen opname toe, of vink de band van een uitgave aan om hem te kiezen.' : own ? 'Voeg hierboven een eigen opname toe, of kies hier een uitgave zodra een band van je iets uitbrengt voor de scene.' : 'Kies hier een uitgave zodra een band van je iets uitbrengt voor de scene.';
-  };
-  // Eigen opnames: solo or practice recordings of yours, outside every band.
-  const drawOwn = () => {
-    const box = document.getElementById('mkOwnBody');
-    if (!box || !own) return;
-    const recs = own.recordings, chosen = v('sample');
-    box.innerHTML = `<p class="small">Een solo- of oefenopname van jezelf, los van je bands. Alleen jij hoort hem, tot je hem hieronder kiest bij Zo klinkt het.</p>
-      ${recs.length ? `<ul id="mkOwnList">${recs.map(x => `<li data-own="${x.id}"><span class="mkownn"><b>${esc(x.name)}</b> <span class="small">${[mmss(x.duration), x.state !== 'ready' ? 'niet afgemaakt' : x.working ? 'wordt klaargemaakt…' : !x.shareable ? 'nog niet te delen: deze server maakt geen luisterversie' : chosen === 'o:' + x.id ? 'Zo klinkt het' : 'alleen jij'].filter(Boolean).join(' · ')}</span></span>
-        <button type="button" class="sm" data-own-del="${x.id}" aria-label="${esc(x.name)} verwijderen">${icon('x')}</button>
-        ${waveSvg(x.peaks, 'mkW' + x.id)}${x.state === 'ready' ? `<audio controls preload="none" src="${esc(bp(x.audio))}"></audio>` : ''}</li>`).join('')}</ul>` : ''}
-      <div class="mkownbar"><label class="btn sm" id="mkOwnAdd">${icon('upload')} Opname toevoegen<input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" id="mkOwnFile"></label>
-        <span class="small" id="mkOwnUse">${mb(own.used)} van ${mb(own.quota)} gebruikt</span></div>`;
-  };
-  const reloadOwn = async (keep?: string) => {
-    const o = await api<Own>('GET', '/api/me/opnames', undefined, true);
-    if (!o.ok) return;
-    own = o.j; drawSample(keep ?? v('sample')); drawOwn();
-    if (own.recordings.some(x => x.working)) setTimeout(() => { if (document.getElementById('mkOwnBody')) void reloadOwn() }, 2500);
+    $('mkSample').innerHTML = `<option value="">Geen</option>${mine.length ? `<optgroup label="Mijn opnames">${mine.map(x => `<option value="${key(x)}"${key(x) === keep ? ' selected' : ''}>${esc(x.name || 'Opname')} · ${esc(x.day)}</option>`).join('')}</optgroup>` : ''}${opts.length ? `<optgroup label="Uitgaven van je bands">${opts.map(s => `<option value="r:${s.id}"${'r:' + s.id === keep ? ' selected' : ''}>${esc(s.title)} · ${esc(s.band_name)}</option>`).join('')}</optgroup>` : ''}`;
+    $('mkSampleHint').textContent = mine.length || opts.length ? 'Kies één opname of uitgave. Na het bewaren hoort iedereen die je kaart ziet de hele opname.'
+      : own ? 'Voeg een bestand toe bij Mijn opnames of kies een uitgave van een band op je kaart.' : 'Kies een uitgave van een band op je kaart.';
+    listen();
   };
   const availability = f0.elements.namedItem('availability') as HTMLInputElement;
   const label = $<HTMLButtonElement>('mkSubLabel');
@@ -430,34 +370,7 @@ export async function showCardEditor() {
       bands: bands.filter(b => t.includes(b.id)), mine: true, photo: photo || undefined, levels };
     $('mkPreview').innerHTML = `<p class="small">${icon(on ? 'eye' : 'lock')} ${on ? 'Zo zien andere muzikanten je kaart' : 'Zo zou je kaart eruitzien. Hij staat uit: niemand ziet hem.'}</p>${musicianCard(card, true)}`;
   };
-  drawLevels(); drawSample(c.sample_rec ? 'o:' + c.sample_rec : c.sample ? 'r:' + c.sample : ''); drawOwn();
-  if (own?.recordings.some(x => x.working)) setTimeout(() => void reloadOwn(), 2500);
-  const ownBox = document.getElementById('mkOwn');
-  if (ownBox) {
-    ownBox.addEventListener('change', async e => {
-      const inp = e.target as HTMLInputElement;
-      if (inp.id !== 'mkOwnFile' || !inp.files?.[0]) return;
-      e.stopPropagation();
-      const file = inp.files[0], use = $('mkOwnUse');
-      $('mkOwnAdd').setAttribute('aria-disabled', 'true');
-      const ok = await uploadOwn(file, t => { use.textContent = t });
-      if (ok) toast('Toegevoegd. Alleen jij hoort hem, tot je hem kiest bij Zo klinkt het.', 4500, 'nod');
-      await reloadOwn();
-    });
-    ownBox.addEventListener('click', async e => {
-      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-own-del]');
-      if (!b) return;
-      const x = own?.recordings.find(y => y.id === +b.dataset.ownDel!);
-      if (!x || !await modal({ title: `${x.name} verwijderen?`, icon: 'warn', ok: 'Opname verwijderen',
-        note: `De opname gaat weg, ook als hij nu op je kaart staat bij Zo klinkt het. Dit kan niet ongedaan.` })) return;
-      const d = await api('DELETE', `/api/me/opnames/${x.id}`);
-      if (!d.ok) { toast('Verwijderen lukte niet.', 3500, 'shake'); return }
-      const keep = v('sample') === 'o:' + x.id ? '' : v('sample');
-      if (c.sample_rec === x.id) c.sample_rec = 0; // the server cleared Zo klinkt het with it
-      await reloadOwn(keep);
-      toast('Verwijderd.', 3000, 'nod');
-    });
-  }
+  drawLevels(); drawSample(c.sample_rec ? 'o:' + c.sample_rec : c.sample_own ? 'd:' + c.sample_own : c.sample ? 'r:' + c.sample : '');
   f0.addEventListener('input', e => {
     const t = e.target as HTMLInputElement, row = t.closest<HTMLElement>('.mklvrow');
     if (row) { const x = row.dataset.lvinst!; if (t.dataset.lv === 'line' && levels[x]) levels[x].line = t.value }
@@ -489,7 +402,7 @@ export async function showCardEditor() {
       line.hidden = !t.value;
     }
     if (t.name === 'band') drawSample(v('sample'));
-    if (t.name === 'sample') drawOwn();
+    if (t.name === 'sample') listen();
     if (!row && v('instruments') !== shownInsts) drawLevels();
     preview();
   });
@@ -499,7 +412,7 @@ export async function showCardEditor() {
   cardPrikbord($('mkPrikbord'));
   document.getElementById('mkDelete')?.addEventListener('click', async () => {
     const n = own?.recordings.length ?? 0;
-    const kept = n ? `<b>Je ${n === 1 ? 'eigen opname blijft' : n + ' eigen opnames blijven'}</b> hier onder Ik → Muzikantkaart → Eigen opnames, alleen voor jou.` : '';
+    const kept = n ? `<b>Je ${n === 1 ? 'eigen opname blijft' : n + ' eigen opnames blijven'}</b> bij Ik → Mijn opnames, alleen voor jou.` : '';
     if (!await modal({ title: 'Kaart verwijderen?', icon: 'warn', ok: 'Kaart verwijderen',
       note: `Weg gaat: wat er op je kaart staat (naam, instrumenten, niveau, regio, genres, wanneer je kunt, over jou, de bands en Zo klinkt het). Andere muzikanten vinden je niet meer onder Scene → Muzikanten. Dit kan niet ongedaan. ${kept}
         <br>Alleen even onzichtbaar? Zet dan <b>Mijn Muzikantkaart laten zien</b> uit: dan blijft alles staan.` })) return;
@@ -514,11 +427,11 @@ export async function showCardEditor() {
     const body = { on: $<HTMLInputElement>('mkOn').checked, name: v('name'), instruments: insts, region: v('region'), genres: list(v('genres')),
       availability: v('availability'), about: v('about'), bands: ticked(), photo: $<HTMLInputElement>('mkPhoto').checked,
       levels: Object.fromEntries(Object.entries(levels).filter(([k]) => insts.includes(k))),
-      sample: v('sample').startsWith('r:') ? +v('sample').slice(2) : 0, sample_rec: v('sample').startsWith('o:') ? +v('sample').slice(2) : 0 };
+      sample: v('sample').startsWith('r:') ? +v('sample').slice(2) : 0, sample_own: v('sample').startsWith('d:') ? +v('sample').slice(2) : 0, sample_rec: v('sample').startsWith('o:') ? +v('sample').slice(2) : 0 };
     const s = await api('PUT', '/api/me/muzikantkaart', body);
     toast(s.ok ? (body.on ? 'Je Muzikantkaart staat aan.' : 'Bewaard. Je kaart staat uit.') : 'Bewaren lukte niet.', 3500, s.ok ? 'nod' : 'shake');
     if (s.ok) void refreshMusician(); // the card on makes a musician: the Scene's Pleinen (sceneview.ts)
-    if (s.ok) { c.sample_rec = body.sample_rec; cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]); drawOwn() }
+    if (s.ok) { cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
   };
 }
 

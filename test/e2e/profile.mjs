@@ -402,17 +402,21 @@ try {
   if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikanten-${w}.png`) }
   await X.size(1280, 900);
   check(await A.until(`document.getElementById('mkForm').dispatchEvent(new Event('change'));return !!document.querySelector('#mkPreview img.mkav')`), 'the preview shows the picture once Foto tonen and the band are ticked');
-  // Own recordings on the card (U71): Ik → Muzikantkaart → Opname toevoegen; private until chosen as Zo klinkt het.
+  // Personal recordings: Ik → Mijn opnames → Opname toevoegen; private until chosen as Zo klinkt het.
   const annaCard = await A.ev(`return (await (await fetch('/api/me/muzikantkaart')).json()).card.id`);
-  check(await A.until(`return document.getElementById('mkOwnAdd')&&/Alleen jij hoort hem/.test(document.getElementById('mkOwn').textContent)`), 'Eigen opnames: an upload button, private until chosen');
+  check(await A.until(`return !!document.getElementById('mkLibrary')&&!document.querySelector('#mkForm input[type=file]')`), 'the card links to the library without duplicating management');
+  await A.ev(`document.getElementById('mkLibrary').click()`);
+  check(await A.until(`return !!document.getElementById('ownFile')`), 'Mijn opnames is available even before the first upload');
   await A.ev(`${MAKE_WAV}
     const dt=new DataTransfer();dt.items.add(new File([b],'Oefenen thuis.wav',{type:'audio/wav'}));
-    const i=document.getElementById('mkOwnFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+    const i=document.getElementById('ownFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
   const own = await A.until(`const d=await (await fetch('/api/me/opnames')).json();const r=d.recordings[0];return r&&r.state==='ready'&&!r.working&&r.shareable&&r.id`, 30000);
   check(own, 'the recording is uploaded and ready to share');
-  check(await A.until(`return /Oefenen thuis/.test(document.getElementById('mkOwnList')?.textContent)&&!!document.querySelector('#mkSample option[value="o:${own}"]')&&!!document.querySelector('#mkOwnList audio')`, 8000), 'it is listed with a player and offered for Zo klinkt het');
+  check(await A.until(`return /Oefenen thuis/.test(document.getElementById('ownRecs')?.textContent)&&!!document.querySelector('#ownRecs audio')`), 'the library lists the upload with a player');
+  await A.go('/ik/muzikantkaart');
+  check(await A.until(`return !!document.querySelector('#mkSample option[value="o:${own}"]')`), 'the recording is offered for Zo klinkt het');
   check(await X.ev(`return (await fetch('/api/muzikanten/${annaCard}/opname')).status`) === 404, 'private: another band cannot play it before it is chosen');
-  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await sleep(150); await A.ev(`document.getElementById('mkOwn').scrollIntoView({block:'start'})`); await sleep(100); await A.shot(`${SHOTS}/muzikantkaart-own-${w}.png`) }
+  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await sleep(150); await A.ev(`document.getElementById('mkSampleField').scrollIntoView({block:'start'})`); await sleep(100); await A.shot(`${SHOTS}/muzikantkaart-own-${w}.png`) }
   await A.size(1280, 900);
   await A.ev(`const s=document.getElementById('mkSample');s.value='o:${own}';s.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#mkForm .pri').click()`);
   check(await A.until(`const d=await (await fetch('/api/me/muzikantkaart')).json();return d.card.sample_rec===${own}&&d.card.sample===0`), 'chosen as Zo klinkt het');
@@ -431,7 +435,7 @@ try {
   await A.go('/ik/muzikantkaart');
   await A.until(`return !!document.getElementById('mkDelete')`);
   await A.ev(`window.confirm=()=>{throw new Error('native confirm')};document.getElementById('mkDelete').click()`);
-  check(await A.until(`const t=document.querySelector('dialog.dlg[open]')?.textContent||'';return /Kaart verwijderen\\?/.test(t)&&/eigen opname blijft/.test(t)&&/Eigen opnames/.test(t)&&/laten zien/.test(t)&&/niet ongedaan/.test(t)`), 'Kaart verwijderen asks in the app dialog: what goes, the own recording stays, or switch it off');
+  check(await A.until(`const t=document.querySelector('dialog.dlg[open]')?.textContent||'';return /Kaart verwijderen\\?/.test(t)&&/eigen opname blijft/.test(t)&&/Mijn opnames/.test(t)&&/laten zien/.test(t)&&/niet ongedaan/.test(t)`), 'Kaart verwijderen asks in the app dialog: what goes, the own recording stays, or switch it off');
   if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await sleep(150); await A.shot(`${SHOTS}/muzikantkaart-delete-${w}.png`) }
   await A.size(1280, 900);
   await A.ev(`document.querySelector('dialog.dlg[open] button[type=button]').click()`);
@@ -439,13 +443,15 @@ try {
   await A.ev(`document.getElementById('mkDelete').click()`);
   await A.until(`return !!document.querySelector('dialog.dlg[open] .pri')`);
   await A.ev(`document.querySelector('dialog.dlg[open] .pri').click()`);
-  check(await A.until(`const d=await (await fetch('/api/me/muzikantkaart')).json();return !d.card.id&&d.own.recordings.length===1&&d.own.recordings[0].id===${own}&&/Oefenen thuis/.test(document.getElementById('mkOwnList')?.textContent)&&!!document.querySelector('#mkOwnList audio')&&!document.getElementById('mkDelete')`), 'Kaart verwijderen removes the card; the own recording stays under Eigen opnames with its player');
+  check(await A.until(`const d=await (await fetch('/api/me/muzikantkaart')).json();return !d.card.id&&d.own.recordings.length===1&&d.own.recordings[0].id===${own}&&!!document.querySelector('#mkSample option[value="o:${own}"]')&&!document.getElementById('mkDelete')`), 'Kaart verwijderen removes the card; the own recording stays available to the new card');
   check(await A.ev(`return (await fetch('/api/me/opnames/${own}/audio')).status`) === 200, 'the kept recording still plays for its owner');
   check(await X.ev(`return (await fetch('/api/muzikanten/${annaCard}/opname')).status`) === 404, 'nobody else hears it once the card is gone');
   // Deleting one own recording also asks in the app dialog.
-  await A.ev(`document.querySelector('#mkOwnList [data-own-del="${own}"]').click()`);
+  await A.go('/ik/opnames');
+  check(await A.until(`return !!document.querySelector('#ownRecs [data-upload="true"] audio')`), 'the recording stays in Mijn opnames after deleting the card');
+  await A.ev(`document.querySelector('#ownRecs [data-upload="true"] [data-drop-rec="${own}"]').click()`);
   check(await A.until(`const t=document.querySelector('dialog.dlg[open]')?.textContent||'';return /Oefenen thuis verwijderen\\?/.test(t)&&/niet ongedaan/.test(t)`), 'deleting an own recording asks in the app dialog');
   await A.ev(`document.querySelector('dialog.dlg[open] .pri').click()`);
-  check(await A.until(`const d=await (await fetch('/api/me/opnames')).json();return d.recordings.length===0&&!document.getElementById('mkOwnList')`), 'confirmed: the recording is gone');
+  check(await A.until(`const d=await (await fetch('/api/me/opnames')).json();return d.recordings.length===0&&!!document.getElementById('ownNone')`), 'confirmed: the recording is gone');
   finish();
 } catch (e) { finish(e) }
