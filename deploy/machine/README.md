@@ -66,6 +66,33 @@ Host limits: `STORE_MOUNT` (the mount the store must stay on),
 `DEVICES` (Partijen: `cpu`, `cuda` or GPU indices). A processing machine
 with a GPU needs the [Partijen runtime](../stems/README.md) installed first.
 
+## Granting disk space to Beheer
+
+To choose folders later, grant one or more existing disk roots at install:
+
+```sh
+make machine HOST=user@kelder NAME=kelder SPACES=/srv,/mnt/archive
+```
+
+The installer sets `-spaces` and `ReadWritePaths`. Use absolute paths on
+mounted disks, without symlinks or group or world write access. Only the
+dedicated `akkoord` subdirectory is created for the service user. Keep it
+separate from any fixed store, catalogue or state directory. Each grant is
+bound to the device and path. A replacement disk needs its own grant.
+For an existing machine pass `ACTION=upgrade` and repeat any settings to
+keep, including fixed paths and processing options.
+
+In **Beheer → Machines → Bewaren**, choose **Map kiezen**, the disk and
+a budget. The machine makes `akkoord/catalogue`, `akkoord/recordings`
+(including media) or `akkoord/backups`. Tick the duty after it confirms.
+The machine enforces the budget when admitting writes. `STORE_BUDGET_MIB`
+caps each managed storage folder and `CATALOGUE_BUDGET_MIB` caps the
+catalogue if set. **Details** lets you change the budget or remove an
+empty folder without a duty. A folder with data cannot be removed here.
+
+`STORE` still pins recordings and its `backups/` subfolder together.
+`CATALOGUE` still pins the catalogue. Beheer cannot override these paths.
+
 ## Moving from the old workers
 
 The old storage worker (`akkoord-storage`, its own TLS listener and pairing)

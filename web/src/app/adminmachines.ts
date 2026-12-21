@@ -7,7 +7,7 @@
 // Deze server ticked next to a machine is the reserve. Every row that stays
 // on Deze server says once why. "Machine toevoegen" makes a single-use join
 // code (shown once, never stored). Reads GET /api/admin/machines/overview.
-import { esc, toast, modal, copy, type ApiRes } from './core.ts';
+import { esc, toast, modal, overlay, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { bytes, freeOnDisk } from './units.ts';
 import { cellText, delay, rowStatus, rowTitle, subjectTitle, summaryText, whyText, consequenceText,
@@ -18,13 +18,22 @@ import { typical } from './adminruns.ts';
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 interface Pool { id:string; classes:string[]; path:string; free:number; total:number; ok:boolean; reason?:string }
 interface Check { name:string; ok:boolean; reason?:string }
-interface Offers { version?:string; os?:string; arch?:string; cpus?:number; pools?:Pool[]; processing?:{ kinds:string[]; restricted?:boolean; checks:Check[] } }
+interface Space { id:string; mount:string; fs:string; total:number; free:number; catalogue_limit_mib?:number; store_limit_mib?:number }
+interface Offers { spaces?:Space[]; version?:string; os?:string; arch?:string; cpus?:number; pools?:Pool[]; processing?:{ kinds:string[]; restricted?:boolean; checks:Check[] } }
 interface Linked { id:string; name:string; state:string; offers:Offers }
 
 export const linkedCSS=`
 [data-move-steps]{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
 [data-move-steps] progress{display:block;width:100%;height:8px;accent-color:var(--accent)}
 [data-move-steps] p{margin:4px 0}
+#admFolder form{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+#admFolder fieldset{min-width:0;border:1px solid var(--line);border-radius:8px}
+#admFolder fieldset label{display:flex;align-items:center;gap:12px;min-height:44px;padding-block:6px;cursor:pointer}
+#admFolder fieldset input{flex:none;width:20px;height:20px}
+#admFolder .small{display:block}
+#admFolder button{min-height:44px}
+#admFolder .dlga{flex-wrap:wrap}
+[data-grant] code{overflow-wrap:anywhere;user-select:all}
 #admMachinePlan li{margin-block:8px}
 #admMachinePlan button{min-height:44px}
 #admMachinePlan .dlga{flex-wrap:wrap}
@@ -120,7 +129,7 @@ const reserves=[30,60,120,300,600,1800];
 /** What a machine says it can do, in words (the add dialog). */
 export function offerText(o:Offers) {
   const kinds=(o.processing?.kinds||[]).map(k=>kindLabels[k]||k);
-  const pools=(o.pools||[]).map(p=>`${p.id==='main'?'Opslagmap':'Catalogusmap'} voor ${p.classes.map(c=>classLabels[c]||c).join(', ')}`+
+  const pools=(o.pools||[]).map(p=>`${p.id==='catalogue'?'Catalogusmap':'Opslagmap'} voor ${p.classes.map(c=>classLabels[c]||c).join(', ')}`+
     (p.ok?` · ${freeOnDisk(p.free)}`:` · ${reasons[p.reason||'']||'niet bruikbaar'}`));
   const checks=(o.processing?.checks||[]).map(c=>`${checkLabels[c.name]||c.name} ${c.ok?'werkt':reasons[c.reason||'']||'mislukt'}`);
   return { make:kinds.length?'Kan maken: '+kinds.join(', ')+(o.processing?.restricted?' (beperkt op de machine)':''):'Maakt niets: geen werkende ffmpeg gevonden',
@@ -182,11 +191,100 @@ function overview(o:Overview) {
 
 // A row nobody can change here: the reason in words, no control (and a
 // link to the row that owns the setting when there is one).
+const folderLabel:Record<string,string>={catalogue:'catalogus',backups:'back-ups',recordings:'opnames, Partijen, foto’s en video’s'};
+const folderState:Record<string,string>={pending:'Wacht op de machine…',removing:'De machine controleert of de map leeg is…',budget:'Dit budget past niet op deze schijf.',unavailable:'Schijf of map niet beschikbaar. Controleer de rechten op de machine.',notempty:'De map is niet leeg.',busy:'Deze map is in gebruik.'};
+
+function folderReason(m:OvMachine,r:OvRow,why:string) {
+  if(m.builtin||r.why!=='no_folder')return esc(why);
+  const kind=r.subject.slice(6),f=m.folders?.find(f=>f.class===kind);
+  if(f)return esc(folderState[f.state]||'De machine controleert de map.');
+  if(m.offers?.pools?.some((p:Pool)=>p.classes.includes(kind)))return 'De ingestelde map is niet bruikbaar. Controleer de rechten op de machine.';
+  return m.offers?.spaces?.length?`Nog geen map. <button class="sm" type="button" data-folder="${esc(kind)}" aria-label="Map kiezen voor ${esc(folderLabel[kind])}">Map kiezen</button>`:'Nog geen map voor deze taak.';
+}
+
+function grantHelp(m:OvMachine,o:Offers){
+  if(m.builtin||o.spaces?.length||Object.keys(folderLabel).every(k=>o.pools?.some(p=>p.classes.includes(k))))return '';
+  const host=/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(m.name)?m.name:'machine';
+  return `<details data-grant><summary>Schijfruimte vrijgeven</summary>
+    <p class="small">Geef op ${esc(m.name)} eerst een schijf vrij. Pas de host en het pad aan en neem de bestaande instellingen van de machine over, ook de vaste mappen.</p>
+    <code>make machine HOST=beheer@${esc(host)} ACTION=upgrade SPACES=/srv</code> <button type="button" class="sm" data-copy-grant>Kopiëren</button></details>`;
+}
+
+function managedFolders(m:OvMachine,o:Offers){
+  return (m.folders||[]).map(f=>{
+    const g=o.spaces?.find(g=>g.id===f.space), name=esc(folderLabel[f.class]);
+    const edit=g&&!['pending','removing'].includes(f.state);
+    const remove=edit&&f.empty&&f.state==='ready'&&!m.duties?.includes('class:'+f.class);
+    return fact(`Map · ${name}`,`${g?esc(g.mount)+'/akkoord/'+esc(f.class):'Schijf niet beschikbaar'} · budget ${bytes(f.budget_mib*2**20)}
+      ${f.state!=='ready'?`<p role="status">${esc(folderState[f.state])}</p>`:''}
+      ${edit?`<div class="admacts"><button class="sm" type="button" data-folder="${esc(f.class)}" aria-label="Budget wijzigen voor ${name}">Budget wijzigen</button>
+      ${remove?`<button class="sm" type="button" data-remove-folder="${esc(f.class)}" aria-label="Map weghalen voor ${name}">Weghalen</button>`:''}</div>`:''}`);
+  }).join('');
+}
+
+async function chooseFolder(adm:Admin,m:OvMachine,kind:string,remove:boolean){
+  const f=m.folders?.find(f=>f.class===kind), name=folderLabel[kind], url=`/api/admin/machines/${encodeURIComponent(m.id)}/folders`;
+  if(remove&&f){
+    if(!await modal({title:`Map voor ${name} weghalen?`,note:esc(`${m.name} haalt de map alleen weg als die nog leeg is.`),ok:'Weghalen'}))return false;
+    const r=await adm('PUT',url,{space:f.space,class:kind,budget_mib:f.budget_mib,rev:m.rev,remove:true});
+    toast(r.ok?'De machine controleert de map.':'De map veranderde of is in gebruik.');
+    return true;
+  }
+  const grants:Space[]=(m.offers.spaces||[]).filter((g:Space)=>!f||g.id===f.space);
+  if(!grants.length)return false;
+  const d=document.createElement('dialog');
+  d.id='admFolder';d.className='dlg';d.setAttribute('aria-labelledby','admFolderTitle');
+  d.innerHTML=`<form><h2 id="admFolderTitle">${f?'Budget':'Map'} voor ${esc(name)} op ${esc(m.name)}</h2>
+    <fieldset><legend>Schijf</legend>${grants.map((g,i)=>{
+      const held=(m.folders||[]).filter(x=>x.space===g.id).map(x=>folderLabel[x.class]);
+      return `<label><input type="radio" name="space" value="${esc(g.id)}" ${i?'':'checked'}><span>${esc(g.mount)} · ${esc(g.fs)}
+        <span class="small">${freeOnDisk(g.free)} van ${bytes(g.total)}${held.length?' · al in gebruik voor '+esc(held.join(', ')):''}</span></span></label>`;
+    }).join('')}</fieldset>
+    <label class="dlgf"><span>Budget (GB)</span><input type="number" step="0.001" min="0.001" inputmode="decimal" name="budget" required aria-describedby="admFolderHint"></label>
+    <p class="small" id="admFolderHint"></p>
+    <p class="small">${f?'Een kleiner budget wist geen bestanden.':`${esc(m.name)} maakt <code>akkoord/${esc(kind)}</code> op deze schijf. Vink daarna de taak aan om de map te gebruiken.`}</p>
+    <p role="alert" hidden></p>
+    <div class="dlga"><button type="button" data-cancel>Annuleren</button><button class="pri" type="submit">${f?'Budget wijzigen':'Map maken'}</button></div></form>`;
+  document.body.append(d);
+  return new Promise<boolean>(resolve=>{
+    let changed=false;
+    d.onclose=()=>{d.remove();resolve(changed)};
+    const form=d.querySelector('form')!,budget=form.querySelector<HTMLInputElement>('[name=budget]')!,save=form.querySelector<HTMLButtonElement>('.pri')!;
+    const select=()=>{
+      const g=grants.find(g=>g.id===new FormData(form).get('space'))!;
+      const used=(m.folders||[]).filter(x=>x.space===g.id&&x.class!==kind).reduce((n,x)=>n+x.budget_mib,0);
+      const cap=kind==='catalogue'?g.catalogue_limit_mib:g.store_limit_mib;
+      const max=Math.min(cap||Infinity, Math.floor(g.total/2**20)-used, Math.floor(g.free/2**20)+(f?.budget_mib||0));
+      budget.max=String(Math.round(max*2**20/1e6)/1000);
+      budget.value=String(f?Math.round(f.budget_mib*2**20/1e6)/1000:Math.min(kind==='catalogue'?60:100,Number(budget.max)));
+      d.querySelector('#admFolderHint')!.textContent=`Maximaal ${bytes(max*2**20)} op deze schijf.`;
+    };
+    for(const radio of form.querySelectorAll<HTMLInputElement>('[name=space]'))radio.onchange=select;
+    select();
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(save.disabled)return;
+      save.disabled=true;
+      const r=await adm('PUT',url,{space:new FormData(form).get('space'),class:kind,budget_mib:Math.round(budget.valueAsNumber*1e9/2**20),rev:m.rev});
+      if(r.ok||r.status===409){
+        changed=true;d.close();
+        toast(r.ok?'De machine controleert de map.':'De machine veranderde intussen. Bekijk de map opnieuw.');
+      }else{
+        save.disabled=false;
+        const err=d.querySelector<HTMLElement>('[role=alert]')!;
+        err.hidden=false;err.textContent='Opslaan lukt niet. Controleer de schijf en het budget.';
+      }
+    };
+    const surface=overlay({kind:'ask',root:d,busy:()=>save.disabled});
+    d.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>{void surface.dismiss()};
+  });
+}
+
 function textRow(m:OvMachine, r:OvRow, label:string, status:string, why:string, goto?:{id:string;name:string;row:string}) {
   return `<div class="admduty" data-row="${esc(r.subject)}" ${r.fixed?'data-fixed':'data-locked'}>
     <span class="admdutyname"><span>${esc(label)}</span></span>
     <span data-status class="small">${status}</span>
-    ${why||goto?`<p class="small" data-why>${esc(why)}${goto?` <a href="#admMachine-${esc(goto.id)}" data-goto="${esc(goto.id)}" data-row="${esc(goto.row)}">Wijzigen bij ${esc(goto.name)}</a>`:''}</p>`:''}</div>`;
+    ${why||goto?`<p class="small" data-why>${folderReason(m,r,why)}${goto?` <a href="#admMachine-${esc(goto.id)}" data-goto="${esc(goto.id)}" data-row="${esc(goto.row)}">Wijzigen bij ${esc(goto.name)}</a>`:''}</p>`:''}</div>`;
 }
 
 /** Who holds a data class, among the live machines (not Deze server). */
@@ -304,7 +402,7 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
     ${consequences}
     ${m.state==='revoked'?'':`<div data-duties="${esc(m.id)}">
       ${!m.builtin&&!doing?`<p class="small" data-idle>Doet nog niets. Kies hieronder wat ${esc(m.name)} doet.</p>`:''}
-      ${keep.length?`<fieldset><legend>Bewaren</legend>${keep.map(r=>dutyRow(m,r,o)).join('')}</fieldset>`:''}
+      ${keep.length?`<fieldset><legend>Bewaren</legend>${keep.map(r=>dutyRow(m,r,o)).join('')}${grantHelp(m,offers)}</fieldset>`:''}
       <fieldset><legend>Maken</legend>${make.length?make.map(r=>dutyRow(m,r,o)).join(''):`<p class="small">${esc(t.make)}.</p>`}</fieldset>
       ${bulk.length>1?`<button type="button" class="sm" data-all="${esc(m.id)}">Alles wat ${esc(m.name)} kan</button>`:''}
     </div>`}
@@ -313,7 +411,8 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
         ${!m.builtin&&t.host?fact('Machine',esc(t.host)):''}
         ${!m.builtin?fact('Kan',esc(t.make))+fact('Mappen',esc(t.pools)):''}
         ${t.checks?fact('Zelftest',esc(t.checks)):''}
-        ${m.health.folders.map(f=>fact(esc('Map · '+(classLabels[f.class]||f.class)),f.ok?`${esc(freeOnDisk(f.disk_free))}${f.total?` van ${esc(bytes(f.total))}`:''}`:esc(reasons[f.reason||'']||'niet bruikbaar'))).join('')}
+        ${managedFolders(m,offers)}
+        ${m.health.folders.filter(f=>!m.folders?.some(g=>g.class===f.class)).map(f=>fact(esc('Map · '+(classLabels[f.class]||f.class)),f.ok?`${esc(freeOnDisk(f.disk_free))}${f.total?` van ${esc(bytes(f.total))}`:''}`:esc(reasons[f.reason||'']||'niet bruikbaar'))).join('')}
         ${m.builtin?'':m.state==='revoked'?fact('Ingetrokken',esc(m.revoked?date(m.revoked):'')):fact('Toegang',`Wederzijdse TLS · certificaat tot ${esc(date(m.cert_not_after))}, vernieuwt zichzelf`)}
         ${m.allow_from&&m.state!=='revoked'?fact('Vanaf',esc(m.allow_from)):''}
         ${m.builtin?'':fact('Gekoppeld',esc(date(m.created)+(m.created_by?' · code van '+m.created_by:'')))}
@@ -397,6 +496,13 @@ export function showCard(root:HTMLElement, id:string, row?:string) {
 function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   const redraw=async()=>{ await drawMachineCards(root,adm,hooks); hooks.changed() };
   const find=(id:string)=>o.machines.find(m=>m.id===id)!;
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-folder],[data-remove-folder]'))b.onclick=async()=>{
+    const m=find(b.closest<HTMLElement>('[data-machine]')!.dataset.machine!);
+    if(await chooseFolder(adm,m,b.dataset.folder||b.dataset.removeFolder!,!!b.dataset.removeFolder))await redraw();
+  };
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-copy-grant]'))b.onclick=async()=>{
+    toast(await copy(b.closest('[data-grant]')!.querySelector('code')!.textContent||'')?'Gekopieerd.':'Selecteer en kopieer de opdracht.',2500);
+  };
   for(const a of root.querySelectorAll<HTMLAnchorElement>('a[data-goto]'))a.onclick=e=>{e.preventDefault();showCard(root,a.dataset.goto!,a.dataset.row)};
   for(const c of root.querySelectorAll<HTMLInputElement>('input[data-rec]'))c.onchange=async()=>{
     const m=find(c.dataset.rec!);
@@ -665,6 +771,7 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
   d.innerHTML=`<form><h2 id="admMachineDlgH">${icon('device')}<span>Machine toevoegen</span></h2>
     <label class="dlgf"><span>Naam</span><input name="name" required maxlength="40" autocomplete="off" spellcheck="false" placeholder="bijvoorbeeld kelder"></label>
     <p class="small">Letters, cijfers, spaties, punten en streepjes. De koppelcode werkt 30 minuten en één keer.</p>
+    <p class="small" data-grant-intro>Wil je straks hier zelf mappen kiezen? Geef bij de installatie een schijf vrij met <code>SPACES=/srv</code>.</p>
     <p class="small" role="alert" data-error hidden></p>
     <div class="dlga"><button type="button" data-close>Annuleren</button><button class="pri" data-make>Code maken</button></div></form>`;
   document.body.append(d);
