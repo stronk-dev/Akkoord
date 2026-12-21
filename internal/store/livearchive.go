@@ -166,3 +166,18 @@ func (s *Store) ArchivePlaced(ctx context.Context, it Media) (bool, error) {
 	}
 	return p.Local, nil
 }
+
+// CleanupArchiveLink runs under BEGIN IMMEDIATE so the id cannot be
+// reassigned between checking ownership and unlinking the staged inode.
+func (s *Store) CleanupArchiveLink(ctx context.Context, id int64, remove func() error) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var claimed bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM media WHERE id=?)", id).Scan(&claimed); err != nil {
+			return err
+		}
+		if claimed {
+			return nil
+		}
+		return remove()
+	})
+}

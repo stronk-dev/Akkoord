@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +28,7 @@ func (s *server) startArchives() {
 	s.jobs.wg.Add(1)
 	go func() {
 		defer s.jobs.wg.Done()
+		s.recoverArchives(s.jobs.ctx)
 		t := time.NewTicker(2 * time.Second)
 		defer t.Stop()
 		for {
@@ -45,11 +47,18 @@ func (s *server) archiveTick(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
-	defer cancel()
-	if err = s.runArchive(ctx, a); err == nil {
+	work, cancel := context.WithTimeout(ctx, 2*time.Hour)
+	err = s.runArchive(work, a)
+	cancel()
+	if err == nil {
 		return
 	}
+	s.archiveFailure(ctx, a, err)
+}
+
+func (s *server) archiveFailure(parent context.Context, a store.ArchiveWork, err error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 10*time.Second)
+	defer cancel()
 	issue, delay := "archive", int64(90)
 	switch {
 	case errors.Is(err, errArchiveWaiting):
@@ -116,11 +125,11 @@ func (s *server) runArchive(ctx context.Context, a store.ArchiveWork) error {
 	if err = s.media.Ensure(); err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp(s.media.Path(""), ".archive-")
+	dir, err := os.MkdirTemp(s.media.Path(""), ".akkoord-fwfetch-")
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
+	defer s.releaseArchiveDir(ctx, dir)
 	var paths []string
 	var items []store.Media
 	var template store.Media
@@ -461,9 +470,17 @@ func (s *server) installArchive(ctx context.Context, a store.ArchiveWork, paths 
 			return errPlanLimit
 		}
 	}
+	// A hard link keeps an unambiguous rollback handle until SQLite
+	// confirms the entire set, including the final COMMIT. Never remove by
+	// numeric id alone: another upload may already have reused that id.
 	if err := s.st.InstallArchive(ctx, a, items, func(i int, it store.Media) error {
 		name := mOrig(it.ID, it.Ext)
-		if err := os.Rename(paths[i], s.media.Path(name)); err != nil {
+		staged := filepath.Join(filepath.Dir(paths[i]), name)
+		if err := os.Rename(paths[i], staged); err != nil {
+			return err
+		}
+		link := archiveLink{staged: staged, target: s.media.Path(name)}
+		if err := os.Link(link.staged, link.target); err != nil {
 			return err
 		}
 		return s.media.Commit(name)
@@ -479,4 +496,67 @@ func (s *server) installArchive(ctx context.Context, a store.ArchiveWork, paths 
 		}
 	}
 	return nil
+}
+
+type archiveLink struct {
+	staged, target string
+}
+
+func (s *server) recoverArchives(ctx context.Context) {
+	root := s.media.Path("")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if ctx.Err() != nil {
+			return
+		}
+		suffix, ours := strings.CutPrefix(e.Name(), ".akkoord-fwfetch-")
+		if _, err := strconv.ParseUint(suffix, 10, 64); ours && err == nil && e.IsDir() {
+			s.releaseArchiveDir(ctx, filepath.Join(root, e.Name()))
+		}
+	}
+}
+
+// Staging directories are also the recovery journal for a process exit
+// between file installation and database commit. Leave the journal intact
+// when the database or disk is unavailable so startup can retry cleanup.
+func (s *server) releaseArchiveDir(parent context.Context, dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 10*time.Second)
+	defer cancel()
+	for _, e := range entries {
+		raw, ext, ok := strings.Cut(e.Name(), ".o.")
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if !ok || err != nil || id <= 0 || ext != "mp4" && ext != "mkv" || e.Name() != mOrig(id, ext) {
+			continue
+		}
+		link := archiveLink{staged: filepath.Join(dir, e.Name()), target: s.media.Path(e.Name())}
+		if err = s.st.CleanupArchiveLink(ctx, id, link.removeIfSame); err != nil {
+			return
+		}
+	}
+	_ = os.RemoveAll(dir)
+}
+
+func (l archiveLink) removeIfSame() error {
+	f, err := os.Lstat(l.target)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	staged, err := os.Lstat(l.staged)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(staged, f) {
+		return nil
+	}
+	return os.Remove(l.target)
 }
