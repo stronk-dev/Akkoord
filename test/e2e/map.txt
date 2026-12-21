@@ -783,6 +783,20 @@ web/src/app/luisteren.ts livehome
 web/src/app/muzikant.ts livehome
 web/src/app/scenevoorjou.ts livehome
 test/e2e/livepublic.mjs SELF
+internal/db/migrations/0184_public_video.sql livepublic livearchive livehome
+internal/server/publiclive.go livepublic livehome livearchive
+internal/server/publiclive_test.go NONE
+internal/server/publicvideo.go livearchive livepublic
+internal/store/publiclive.go livepublic livehome livearchive
+internal/store/livearchive.go livepublic
+internal/server/broadcast.go livepublic
+internal/server/frameworks.go livepublic
+internal/server/social.go livepublic
+internal/server/tiers.go livepublic
+internal/server/videoplay.go livepublic
+internal/store/frameworks.go livepublic
+internal/store/fwvideo.go livepublic
+internal/store/social.go livepublic
 internal/server/publicwatch.go livepublic
 internal/server/publicwatch_test.go NONE
 web/src/watch.ts livepublic
