@@ -1,3 +1,4 @@
+import { editorTool } from './editor-ui.mjs';
 // Browser test of lyric/chord alignment (docs/ANCHORING.md §6): sheet drag
 // snaps to syllables (mouse on desktop, touch on iPad), the chord context
 // menu, the Uitlijnen mode (keyboard nudge by syllable and letter, chip drag,
@@ -246,7 +247,7 @@ try {
 
     // Uitlijnen (opened from the editor): a bar chip moves like a bar, to the gap before a word.
     await caretAt(4, 0);
-    await A.ev(`document.getElementById('edAlign').click()`);
+    await editorTool(A,'Uitlijnen');
     await A.until(`return document.getElementById('alignDlg')?.open`);
     check(await A.ev(`return document.querySelectorAll('#alignDlg .alChip.bar').length===2`), 'Uitlijnen: bar lines are bar chips');
     await A.ev(`document.querySelector('#alignDlg .alChip[data-t="2"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:11}));document.getElementById('alignDlg').dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:11}))`);
@@ -386,7 +387,7 @@ try {
   await A.go(`/liedjes/${song.id}`);
   await A.until(`return document.querySelectorAll('#pages .ak-c[data-t]').length===12`);
   await A.ev(`document.getElementById('src').setSelectionRange(0,0)`);
-  await A.ev(`document.getElementById('edAlign').click()`);
+  await editorTool(A,'Uitlijnen');
   check(await A.until(`return document.getElementById('alignDlg')?.open && document.getElementById('alignDlg').getBoundingClientRect().width>=380`), 'phone: Uitlijnen opens full width from the editor toolbar');
   c0 = await chip(1); const s5 = await syl(5);
   await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c0.x, y: c0.y, id: 2 }] });
@@ -404,9 +405,9 @@ try {
   await A.click('#textTab');
   check(await A.until("return document.getElementById('src').clientHeight>=180"), 'small phone: enough room to edit multiple lines',
     await A.ev(`return ['src','textPane','toolDock','toolPal','toolOpt','edTools','sActions','pOptions','pLay','edMore','pages'].map(id=>{const e=document.getElementById(id);return id+':'+(e&&e.getClientRects().length?Math.round(e.getBoundingClientRect().height):0)}).concat([...document.querySelectorAll('header.top,nav.rail,.tooldock,.objhead,#secBar,.kantbar')].map(e=>(e.id||e.className).toString().slice(0,20)+':'+Math.round(e.getBoundingClientRect().height))).join(' ')`));
-  await A.click('#edMore');
-  check(await A.ev("return document.getElementById('edSec').offsetWidth>=90 && document.getElementById('edNote').offsetWidth>0"), 'small phone: section and note tools usable together');
-  await A.click('#edMore');
+  await A.click('#edAdd');
+  check(await A.until(`return [...document.querySelectorAll('.ctx [role=menuitem] .mi-l')].map(e=>e.firstChild.textContent).join('|')==='Sectie|Tab|Notitie|Veld'`),'small phone: the four insertions share one menu');
+  await A.click('.ctx .ovClose');
   await A.click('#gripTab');
   check(await A.until("const row=document.querySelector('#gm tbody tr'), head=document.querySelector('#gm th.sym'); return row && head.offsetHeight<55 && row.getBoundingClientRect().top<innerHeight-100"), 'small phone: grip column labels and first row visible together');
   await A.click('#pEditX');
@@ -651,7 +652,7 @@ try {
   await A.go('/liedjes/'+fixture.id);
   await A.until(`return document.getElementById('src').value.includes('Bij elke paal')`);
   await A.ev('document.getElementById("src").setSelectionRange(0,0)');
-  await A.click('#edAlign');
+  await editorTool(A,'Uitlijnen');
   await A.until(`return document.querySelectorAll('#alignDlg .alChip').length===3`);
   const fonts=[];
   for(const [w,h] of [[1920,1080],[1440,900],[1024,768],[820,1180],[390,844]]){

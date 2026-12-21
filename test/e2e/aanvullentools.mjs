@@ -1,3 +1,4 @@
+import { editorTool, chooseEditorItem } from './editor-ui.mjs';
 // Browser test of Gereedschap (AANVULLEN.md §5.3, A5): the tool palette next
 // to the Aanvullen icon in the text editor (docked at the bottom on a phone),
 // four tools with an icon, a tooltip and a key: Maatstrepen hier (M), Wissen
@@ -28,7 +29,7 @@ const revs = async id => (await api('GET', `/api/songs/${id}/revisions`)).j;
 const src = () => p.ev(`return document.getElementById('src').value`);
 const rowOf = async start => (await src()).split('\n').findIndex(l => l.startsWith(start));
 const ids = () => p.ev(`return [...document.querySelectorAll('#fillPane .fch')].map(b=>b.dataset.id)`);
-const toolOn = () => p.ev(`return document.querySelector('#toolPal [aria-pressed=true]')?.dataset.tool ?? null`);
+const toolOn = () => p.ev(`return document.getElementById('toolPal')?.dataset.tool ?? null`);
 const key = k => p.ev(`(document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true,cancelable:true}))`);
 // A tap on a row of the editor's text (the point under the finger, caret collapsed there).
 const tapRow = row => p.ev(`const ta=document.getElementById('src'),cs=getComputedStyle(ta),lh=parseFloat(cs.lineHeight);ta.scrollTop=Math.max(0,${row}*lh-40);
@@ -59,21 +60,22 @@ try {
 
     // ---- the palette: next to the Aanvullen icon, docked at the bottom on a phone ----
     check(await bewerken(), 'Bewerken shows the tool palette at ' + w);
-    const pal = await p.ev(`const pal=document.getElementById('toolPal'),fill=document.getElementById('edFill'),pane=document.getElementById('textPane').getBoundingClientRect(),r=pal.getBoundingClientRect();
-      return {inBar:pal.parentElement.id==='edTools'&&pal.previousElementSibling===fill,docked:pal.closest('#toolDock')!==null,bottom:r.bottom,paneBottom:pane.bottom,vh:innerHeight,
-        tools:[...pal.querySelectorAll('[data-tool]')].map(b=>({t:b.dataset.tool,label:b.getAttribute('aria-label'),tip:b.dataset.tip,icon:!!b.querySelector('svg'),hit:Math.min(b.offsetWidth,b.offsetHeight)})),
-        head:pal.querySelector('.tph')?.dataset.tip}`);
-    check(pal.tools.map(t => t.t).join(' ') === 'bars erase transpose align', 'four tools: Maatstrepen hier, Wissen, Transponeren hier, Uitlijnen', pal.tools);
-    check(pal.tools.every(t => t.icon && t.tip && /\([MWPU]\)$/.test(t.label)), 'each tool has an icon, a tooltip and its key', pal.tools);
-    check(pal.head?.startsWith('Gereedschap: één plek op het blad verbeteren'), 'the palette says what it is for', pal.head);
-    if (w === 1440) check(pal.inBar, 'at a desk the palette sits right after the Aanvullen icon in the toolbar', pal);
-    else check(pal.docked && pal.bottom <= pal.vh + 1 && pal.paneBottom - pal.bottom < 4 && pal.tools.every(t => t.hit >= 40), 'on a phone it docks at the bottom of the editor, thumb-sized', pal);
+    await p.click('#toolPal');
+    const pal = await p.ev(`const pal=document.getElementById('toolPal'),fill=document.getElementById('edFill'),dock=document.getElementById('toolDock');
+      return {inBar:pal.parentElement.id==='edTools'&&pal.previousElementSibling===fill,dockHidden:!dock?.offsetHeight,
+        tools:[...document.querySelectorAll('.ctx [role=menuitem]')].map(b=>({label:b.querySelector('.mi-l')?.firstChild.textContent,key:b.querySelector('kbd')?.textContent,tip:b.querySelector('.small')?.textContent,icon:!!b.querySelector('svg'),hit:Math.min(b.offsetWidth,b.offsetHeight)})),
+        head:pal.dataset.tip}`);
+    check(pal.tools.map(t=>t.label).join('|')==='Maatstrepen hier|Wissen|Transponeren hier|Uitlijnen','one menu lists all four tools',pal.tools);
+    check(pal.tools.every(t=>t.icon&&t.tip)&&pal.tools.map(t=>t.key).join('')==='MWPU','each tool shows its key, icon and explanation',pal.tools);
+    check(pal.head?.startsWith('Gereedschap: één plek op het blad verbeteren'),'the menu says what it is for',pal.head);
+    check(pal.inBar && pal.dockHidden && (w>700 || pal.tools.every(t=>t.hit>=40)),'tools have one entry and take no space below the editor when idle',pal);
     const n0 = (await revs(id)).length;
 
     // ---- J5 · Wissen on the Brug: tool, header, Overnemen ----
-    await p.click('#toolPal [data-tool=erase]');
-    const mode = await p.ev(`const ta=document.getElementById('src');return {on:document.querySelector('#toolPal [data-tool=erase]').getAttribute('aria-pressed'),opt:!document.getElementById('toolOpt').hidden&&document.getElementById('toolOpt').textContent,cls:ta.classList.contains('tooling'),im:ta.getAttribute('inputmode')}`);
-    check(mode.on === 'true' && mode.opt.includes('Wissen') && mode.opt.includes('De tekst blijft staan') && mode.cls && mode.im === 'none', 'picking Wissen: the options line, tool taps in the editor, no keyboard', mode);
+    await chooseEditorItem(p,'Wissen');
+    const mode = await p.ev(`const ta=document.getElementById('src');return {on:document.getElementById('toolPal').dataset.tool,opt:!document.getElementById('toolOpt').hidden&&document.getElementById('toolOpt').textContent,cls:ta.classList.contains('tooling'),im:ta.getAttribute('inputmode')}`);
+    check(mode.on === 'erase' && mode.opt.includes('Wissen') && mode.opt.includes('De tekst blijft staan') && mode.cls && mode.im === 'none', 'picking Wissen: the options line, tool taps in the editor, no keyboard', mode);
+    if(w===390)check(await p.ev(`const d=document.getElementById('toolDock').getBoundingClientRect(),t=document.getElementById('textPane').getBoundingClientRect();return d.height>40&&d.bottom<=innerHeight+1&&Math.abs(d.bottom-t.bottom)<4`),'active options dock below the text on a phone');
     await shot('palette-' + w);
     await tapRow(await rowOf('[Brug]'));
     check(await reviewOpen(), 'a tap on the Brug header opens the review for that spot at ' + w);
@@ -129,7 +131,7 @@ try {
     const before = await ids();
     check(before.some(x => x.startsWith('bars:')) && (await p.ev(`return document.getElementById('toolPal').offsetWidth>0`)), 'the palette stays at hand in the proposal', before);
     // Focus sits on the proposal's Deel select, so the palette is tapped here, not keyed.
-    await p.click('#toolPal [data-tool=erase]');
+    await editorTool(p,'Wissen');
     check((await toolOn()) === 'erase', 'a tool can be picked while the proposal is open');
     const soloRow = await rowOf('[Solo]');
     if (w === 1440) await p.ev(`[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith('Solo')).click()`);
