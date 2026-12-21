@@ -37,7 +37,8 @@ interface Own { recordings: OwnRec[] }
 interface Sample { id: number; band: number; band_name: string; title: string; day: string }
 interface InvalEvent { id: number; day: string; part: string; start?: string; kind: string; place?: string }
 interface Inval { can: { ok: boolean; message?: string }; events: InvalEvent[]; band: string; instruments: string[]; regions: { id: string; name: string }[]; region: string; ask_max: number }
-interface Page { card: PublicCard; posts: Post[]; contact?: boolean; inval?: Inval; sample?: { id: number; title: string; band_name: string; day: string; audio: string; page: string; duration?: number; own?: boolean; peaks?: number[] } }
+import { mountVideos, mountShown, type ShownVideo } from './videos.ts';
+interface Page { videos?: ShownVideo[]; card: PublicCard; posts: Post[]; contact?: boolean; inval?: Inval; sample?: { id: number; title: string; band_name: string; day: string; audio: string; page: string; duration?: number; own?: boolean; peaks?: number[] } }
 
 /** The four steps of a level, in words (never a number), lowest first. */
 export const STEPS: [string, string][] = [['leert', 'Aan het leren'], ['speelt', 'Speelt mee'], ['podium', 'Speelt op podia'], ['ervaren', 'Ervaren']];
@@ -159,11 +160,13 @@ export async function showMusician(main: HTMLElement, id: number) {
         <div class="mpsample"><span><b>${esc(s.title)}</b> <span class="small">· ${s.own ? 'eigen opname' : esc(s.band_name)} · ${esc(longDay(s.day))}</span></span>
           ${s.own ? waveSvg(s.peaks, 'mpWave') : ''}<audio controls preload="none" src="${esc(bp(s.audio))}"></audio>
           ${s.own ? '' : `<a class="small" href="${esc(s.page)}">Naar de uitgave</a>`}</div></section>` : ''}
+      ${p.videos?.length ? '<section class="mpsec" id="mpVideos"></section>' : ''}
       ${c.bands.length ? `<section class="mpsec" id="mpBands"><h3>${icon('people')} Speelt in</h3>
         <div class="mpbands">${c.bands.map(b => `<a class="btn sm" href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join('')}</div></section>` : ''}
       ${p.posts.length ? `<section class="mpsec" id="mpPosts"><h3>${icon('flag')} Op het prikbord</h3><ul class="pklist">${postItems(p.posts)}</ul></section>` : ''}
       <p class="mpfine">Alleen voor wie is ingelogd. Wat hier staat zet ${c.mine ? 'jij' : esc(c.name)} zelf op de Muzikantkaart; Akkoord haalt niets uit de agenda.</p>
     </div>`;
+  if (p.videos?.length) mountShown($('mpVideos'), p.videos);
   if (p.inval) $('mpInval').onclick = () => askInval(c.id, c.name, p);
   if (p.contact) $('mpContact').onclick = () => contact(c);
 }
@@ -308,9 +311,11 @@ export async function showCardEditor() {
       <div class="actions"><button class="pri">${icon('check')} Bewaren</button></div>
     </form>
     ${c.id ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} Kaart verwijderen…</button> Je opnames blijven bewaard bij Mijn opnames.</p>` : ''}
+    <section id="mkVideos"></section>
     <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="rpOwnBox" hidden></section>
     <section id="mkPrikbord" class="mkprik" hidden></section>`;
+  mountVideos($('mkVideos'), 'card');
   const f0 = $<HTMLFormElement>('mkForm');
   const v = (n: string) => (f0.elements.namedItem(n) as HTMLInputElement).value;
   const ticked = () => [...f0.querySelectorAll<HTMLInputElement>('[name=band]:checked')].map(x => +x.value);
@@ -431,7 +436,7 @@ export async function showCardEditor() {
     const s = await api('PUT', '/api/me/muzikantkaart', body);
     toast(s.ok ? (body.on ? 'Je Muzikantkaart staat aan.' : 'Bewaard. Je kaart staat uit.') : 'Bewaren lukte niet.', 3500, s.ok ? 'nod' : 'shake');
     if (s.ok) void refreshMusician(); // the card on makes a musician: the Scene's Pleinen (sceneview.ts)
-    if (s.ok) { cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
+    if (s.ok) { mountVideos($('mkVideos'), 'card'); cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
   };
 }
 

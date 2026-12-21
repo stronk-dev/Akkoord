@@ -1900,6 +1900,8 @@ list); nobody sees them as "here". "Ever let in" is kept on the account
 
 ## 4j. Foto's en video's of a night (built Dec 2026)
 
+- **Standalone video.** At *Band → Video's* (`/band/videos`) the band's musicians can upload a clip into their private tray. On a song, *Bronnen → Video bij dit nummer* offers the same upload and a searchable list of existing unlinked videos. Attaching a video does not grant playback. Share the upload explicitly. Its uploader can change the song, move a video to or from a session, or move an unshared video into *Mijn opnames*. Choosing a night with *Ook voor aanhang* explains the wider audience before confirmation.
+- **Personal video.** *Muzikantkaart → Eigen opnames* and *Mijn opnames* use one library. *Op mijn kaart tonen* exposes the chosen video to signed-in viewers of the card. Hiding it or deleting the card leaves the original in that library. Moving it to the current band removes it from the card and puts it in the uploader's private tray.
 - **Where.** Every sessie page has an album under its takes; `/opnames/album/{night}` is the night's own page (any night, with or without a recording; "Andere avond" picks another, "Andere avonden met foto's" lists the rest). The library's sessie row shows the cover and count, and a camera "+" button to add. The sessie card in Overleg shows up to four thumbnails. A take's waveform shows a camera mark (the thumbnail) where each photo or video was taken; clicking it opens the lightbox.
 - **Adding.** *Foto's/video's toevoegen* (multi-select) or drag and drop onto the album on desktop. A floating panel shows each file's progress; uploads resume after a lost connection (and after a reload: choose the same files again). HEIC is converted in the browser when it can. Nothing is visible to others yet: a toast says so.
 - **The tray.** *Mijn uploads, nog niet gedeeld (n)*: only the uploader sees it, with a check per item (all checked), *Alles selecteren*, *Delen met band (n)* and *Verwijderen*. Items still processing or that could not be cleaned of their location cannot be shared, and say why.
@@ -4616,7 +4618,7 @@ and Opslag stay. Inside a group of Instellingen only the group's own back shows.
 ┌ Band ─────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ [logo 88] De Wolven                                                             [mascot, nod]             │
 │           Folk en americana uit Utrecht · 4 leden · 1 invaller · 12 aanhang                               │
-│ [ Overzicht ]  Leden ²  Bandpagina   Pot   Podiumplan   Spullen   Instellingen                            │
+│ [ Overzicht ]  Leden ²  Bandpagina   Video's   Pot   Podiumplan   Spullen   Instellingen                  │
 │                                                                                                           │
 │ ┌ Klaar voor vr 20 dec? ────────────────────────────────────────────────────────────────────────────────┐ │
 │ │ 12 van 14 klaar · Optreden · 21:30 · Café De Ruif · "Winter"                                          │ │

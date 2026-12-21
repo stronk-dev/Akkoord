@@ -146,7 +146,7 @@ func (s *server) runMediaStorage(ctx context.Context, q *job) error {
 	if l == nil {
 		return errGone
 	}
-	it, err := s.st.MediaByID(ctx, q.ws, q.media)
+	it, err := s.st.MediaForJob(ctx, q.ws, q.media)
 	if errors.Is(err, store.ErrNotFound) {
 		return errGone
 	}

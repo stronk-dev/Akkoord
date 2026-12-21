@@ -22,6 +22,7 @@ export interface MItem {
   name: string; ext: string; size: number; received: number; taken_at: number; taken_src: string;
   width?: number; height?: number; duration?: number; thumb?: boolean; display?: boolean; poster?: boolean; stream?: string;
   warn?: string; error?: string; src: Record<string, string>; mine?: boolean; shared?: boolean; can_delete?: boolean;
+  song?: number; card_video?: boolean; shown?: boolean;
   work?: Work & { media: number }; // processing that waits, runs or (the uploader only) failed
 }
 interface Album {
@@ -65,7 +66,12 @@ export async function loadNights(force = false) {
   fillChips();
   return nights;
 }
-function changed(key?: string) {
+let videoRefresh: () => void = () => {};
+let videoAction: (it:MItem, action:string) => void = () => {};
+export function bindVideos(refresh: () => void, action: typeof videoAction) { videoRefresh = refresh; videoAction = action }
+export function changed(key?: string) {
+  videoRefresh();
+  if (key?.startsWith('video:')) return;
   if (key) { if (albums.has(key)) void loadAlbum(key) } else for (const k of [...albums.keys()]) void loadAlbum(k);
   void loadNights(true);
 }
@@ -229,7 +235,7 @@ export function pickFiles(key: string) {
   inp.click();
 }
 export function addFiles(files: File[], key: string, quick = false) {
-  if (!app.me || !full()) return; // aanhang looks, members add
+  if (!app.me || (!full() && key !== 'video:card')) return;
   for (const f of files) ups.push({ file: f, key, name: f.name, id: 0, sent: 0, size: f.size, state: 'wait', err: '', who: owner(), quick });
   panelOpen = true; drawPanel(); pumpAll();
 }
@@ -275,19 +281,23 @@ const MSG415: Record<string, string> = {
   type: 'Dit is geen foto of video die Akkoord kent.',
 };
 async function send(u: Up) {
+  const own = u.key === 'video:card', standalone = u.key.startsWith('video:');
+  const endpoint = own ? '/api/me/videos' : '/api/media';
   const orig = u.file;
   let f = orig;
   if (/heic|heif/i.test(f.type) || /\.(heic|heif)$/i.test(f.name)) f = (await heicToJpeg(f)) ?? f;
   const [taken, src] = await takenOf(orig);
   u.size = f.size;
-  const key = `${f.size}-${orig.lastModified}-${hash32(orig.name)}`;
+  const key = `${standalone ? 'v-'+hash32(u.key)+'-' : ''}${f.size}-${orig.lastModified}-${hash32(orig.name)}`;
   const body: Record<string, unknown> = { night: u.key, name: f.name, size: f.size, type: f.type, taken_at: taken, taken_src: src, client_key: key };
+  if (standalone) { delete body.night; body.standalone = true; if (!own) body.song = Number(u.key.slice(6)) }
   if (f.size <= 64 << 20) body.sha256 = await sha256(f);
-  const r = await api<any>('POST', '/api/media', body, true);
+  const r = await api<any>('POST', endpoint, body, true);
   if (u.who !== owner()) return;
   if (!r.ok) {
     if (r.status===403 && r.j?.capability==='video') return fail(u,blockedVideo);
     if (r.status === 413) return fail(u, `Te groot (maximaal ${fmtBytes(r.j?.max ?? 0)}).`);
+    if (r.status === 507 && own && r.j?.error === 'quota') return fail(u, 'Je ruimte voor eigen opnames is vol.');
     if (r.status === 507) return fail(u, r.j?.plan ? 'De gezamenlijke opslag voor opnames, partijen en media van de band is vol.' : r.j?.error === 'quota' ? 'De ruimte voor foto\'s en video\'s van de band is op.' : 'Er is niet genoeg ruimte op de server.');
     return fail(u, 'Toevoegen lukte niet.');
   }
@@ -300,7 +310,7 @@ async function send(u: Up) {
   for (let wait = 1500, stuck = 0; u.sent < f.size;) {
     let res: Response | null = null, j: any = null;
     try {
-      res = await fetch(`/api/media/${u.id}/chunk?offset=${u.sent}`, { method: 'PUT', credentials: 'same-origin', body: f.slice(u.sent, Math.min(f.size, u.sent + CHUNK)),
+      res = await fetch(`${endpoint}/${u.id}/chunk?offset=${u.sent}`, { method: 'PUT', credentials: 'same-origin', body: f.slice(u.sent, Math.min(f.size, u.sent + CHUNK)),
         headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'X-Akkoord-Owner': u.who, 'Content-Type': 'application/octet-stream' } });
       j = await res.json().catch(() => null);
     } catch { res = null }
@@ -321,13 +331,13 @@ async function send(u: Up) {
     await sleep(wait); wait = Math.min(30000, wait * 2);
   }
   for (let wait = 1500; ; wait = Math.min(30000, wait * 2)) {
-    const c = await api<any>('POST', `/api/media/${u.id}/complete`, undefined, true);
+    const c = await api<any>('POST', `${endpoint}/${u.id}/complete`, undefined, true);
     if (u.who !== owner()) return;
     if (c.ok) {
       setPend(pend().filter(p => p.id !== u.id));
       if (c.j.dup) { u.state = 'dup'; return }
       const done: MItem = c.j;
-      if (done.kind === 'video' && done.state === 'ready' && !done.poster) await sendPoster(done.id, f);
+      if (done.kind === 'video' && done.state === 'ready' && !done.poster) await sendPoster(done.id, f, endpoint);
       u.state = 'done'; changed(u.key); return;
     }
     if (c.status===403 && c.j?.capability==='video')return fail(u,blockedVideo);
@@ -339,7 +349,7 @@ async function send(u: Up) {
   }
 }
 /** A server without ffmpeg: the browser grabs the poster frame. */
-async function sendPoster(id: number, f: File) {
+async function sendPoster(id: number, f: File, endpoint: string) {
   const url = URL.createObjectURL(f);
   try {
     const v = Object.assign(document.createElement('video'), { muted: true, preload: 'auto', src: url, playsInline: true });
@@ -350,7 +360,7 @@ async function sendPoster(id: number, f: File) {
     const c = Object.assign(document.createElement('canvas'), { width: Math.round(v.videoWidth * k), height: Math.round(v.videoHeight * k) });
     c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
     const b = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.85));
-    if (b) await fetch(`/api/media/${id}/poster`, { method: 'PUT', credentials: 'same-origin', body: b, headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'Content-Type': 'image/jpeg' } });
+    if (b) await fetch(`${endpoint}/${id}/poster`, { method: 'PUT', credentials: 'same-origin', body: b, headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'Content-Type': 'image/jpeg' } });
   } catch { /* no poster: a video icon instead */ }
   finally { URL.revokeObjectURL(url) }
 }
@@ -366,7 +376,8 @@ function finished() {
       { label: 'Nog een', icon: 'camera', run: () => quickShot(k), cls: 'mshot-again' },
     ], 12000, 'nod');
     if (!bad) { ups.length = 0; drawPanel() } // the toast says it; the panel would cover it on a phone
-  } else if (done) toast(`${done} ${done === 1 ? 'bestand staat' : 'bestanden staan'} in je eigen uploads. Alleen jij ziet ze tot je ze deelt met de band.`, 7000, 'nod');
+  } else if (done && keys.some(k => k.startsWith('video:'))) toast('Video toegevoegd. Alleen jij kunt hem nu bekijken.', 5000, 'nod');
+  else if (done) toast(`${done} ${done === 1 ? 'bestand staat' : 'bestanden staan'} in je eigen uploads. Alleen jij ziet ze tot je ze deelt met de band.`, 7000, 'nod');
   else if (dup && !bad) toast('Die stonden er al.', 4000);
   if (!bad) setTimeout(() => { if (!ups.some(u => u.state === 'wait' || u.state === 'send')) { ups.length = 0; drawPanel() } }, 4000);
 }
@@ -433,6 +444,7 @@ function drawLb() {
   const acts = [
     it.src.o ? `<a class="btn sm" href="${esc(srcOf(it.src.o) + (it.src.o.includes('?') ? '&' : '?') + 'dl=1')}" download>${icon('download')} Origineel downloaden</a>` : '',
     !it.shared_at && it.mine && it.state === 'ready' && !it.warn ? `<button class="sm pri" data-m="lbshare">${icon('users')} Delen met band</button>` : '',
+    it.kind === 'video' && it.mine && it.state === 'ready' && !it.warn ? `<button class="sm" data-m="lbmove">Verplaatsen naar…</button><button class="sm" data-m="lbsong">${it.song ? 'Liedje wijzigen' : 'Koppelen aan een liedje'}</button>` : '',
     a?.can_manage && it.shared_at && a.night.cover !== it.id ? `<button class="sm" data-m="lbcover" data-tip="De omslag van deze avond in de bibliotheek">${icon('image')} Als omslag</button>` : '',
     it.work?.state === 'failed' && it.mine ? `<button class="sm" data-m="lbretry">${icon('auto')} Opnieuw proberen</button>` : '',
     it.can_delete ? `<button class="sm" data-m="lbdel">${icon('x')} Verwijderen</button>` : '',
@@ -640,6 +652,7 @@ function onClick(e: MouseEvent) {
     case 'lbclose': lb?.close(); break;
     case 'lbprev': step(-1); break;
     case 'lbnext': step(1); break;
+    case 'lbmove': case 'lbsong': { const it = lbItems[lbAt]; lb?.close(); videoAction(it, b.dataset.m === 'lbmove' ? 'move' : 'song'); break }
     case 'lbshare': { const it = lbItems[lbAt]; void shareIds(lbKey, [it.id]).then(() => lb?.close()); break }
     case 'lbcover': { const it = lbItems[lbAt]; void api('PUT', `/api/media/night?night=${encodeURIComponent(lbKey)}`, { cover: it.id }).then(r => { if (r.ok) { albums.set(lbKey, r.j); drawAlbums(lbKey); drawLb(); void loadNights(true); toast('Omslag gekozen.', 3000, 'nod') } }); break }
     case 'retry': e.preventDefault(); e.stopPropagation(); void retryItem(+b.dataset.id!, key); break;
@@ -764,5 +777,5 @@ export function initMedia() {
   on('me', () => { albums.clear(); marks.clear(); nights = null; ups.length = 0; drawPanel() });
   // Uploads interrupted by a reload: say how to continue (the same file picks up where it stopped).
   const p = pend();
-  if (p.length) setTimeout(() => toast(`${p.length} ${p.length === 1 ? 'upload is' : 'uploads zijn'} onderbroken. Kies dezelfde bestanden opnieuw bij de avond om verder te gaan.`, 8000), 3000);
+  if (p.length) setTimeout(() => toast(`${p.length} ${p.length === 1 ? 'upload is' : 'uploads zijn'} onderbroken. Kies dezelfde bestanden opnieuw op dezelfde plek om verder te gaan.`, 8000), 3000);
 }

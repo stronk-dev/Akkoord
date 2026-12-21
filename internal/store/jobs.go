@@ -65,7 +65,7 @@ type LocalRunner struct {
 	Worker bool
 }
 
-const jobColumns = `id, workspace_id, coalesce(recording_id,0), coalesce(media_id,0), kind, chapter, spec_json, state, runner_id, attempt, failures, result, error, reason`
+const jobColumns = `id, coalesce(workspace_id,0), coalesce(recording_id,0), coalesce(media_id,0), kind, chapter, spec_json, state, runner_id, attempt, failures, result, error, reason`
 
 func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 	var j Job
@@ -93,19 +93,19 @@ func (s *Store) EnqueueJob(ctx context.Context, spec JobSpec) (Job, error) {
 	_, err = tx.ExecContext(ctx, `INSERT INTO jobs(workspace_id,recording_id,media_id,kind,chapter,spec_json,created_at,updated_at)
  SELECT ?1,?2,?3,?4,?5,?6,?7,?8 FROM (SELECT ?1 AS workspace_id,?2 AS recording_id,?3 AS media_id,?4 AS kind) AS j
  WHERE (EXISTS(SELECT 1 FROM recordings WHERE workspace_id=?1 AND id=?2)
- OR EXISTS(SELECT 1 FROM media WHERE workspace_id=?1 AND id=?3)) AND `+jobPermitted("j")+`
+ OR EXISTS(SELECT 1 FROM media WHERE workspace_id IS ?1 AND id=?3 AND (?1 IS NOT NULL OR card_video))) AND `+jobPermitted("j")+`
  ON CONFLICT DO UPDATE SET state='queued',spec_json=excluded.spec_json,runner_id='',lease_until=0,not_before=0,
  result=0,error='',failures=0,created_at=excluded.created_at,updated_at=excluded.updated_at
- WHERE jobs.workspace_id=excluded.workspace_id AND (
+ WHERE jobs.workspace_id IS excluded.workspace_id AND (
  (jobs.state IN ('failed','done') AND ?) OR
  (jobs.state='done' AND jobs.kind='mstream' AND json_extract(excluded.spec_json,'$.low')=1 AND json_extract(jobs.spec_json,'$.low') IS NULL) OR
  coalesce(json_extract(excluded.spec_json,'$.rev'),0)>coalesce(json_extract(jobs.spec_json,'$.rev'),0))`,
-		spec.Workspace, nullable(spec.Recording), nullable(spec.Media), spec.Kind, spec.Chapter, string(b), now, now, spec.Input.By != 0)
+		nullable(spec.Workspace), nullable(spec.Recording), nullable(spec.Media), spec.Kind, spec.Chapter, string(b), now, now, spec.Input.By != 0)
 	if err != nil {
 		return Job{}, err
 	}
-	j, err := scanJob(tx.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE workspace_id=? AND recording_id IS ? AND media_id IS ? AND kind=? AND chapter=?`,
-		spec.Workspace, nullable(spec.Recording), nullable(spec.Media), spec.Kind, spec.Chapter))
+	j, err := scanJob(tx.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE workspace_id IS ? AND recording_id IS ? AND media_id IS ? AND kind=? AND chapter=?`,
+		nullable(spec.Workspace), nullable(spec.Recording), nullable(spec.Media), spec.Kind, spec.Chapter))
 	if err != nil {
 		return j, err
 	}
@@ -185,7 +185,7 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
  AND `+jobPermitted("q")+` AND `+partsRoom("q")+`
  AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2 AND lease_until>?1)<?4
  AND q.kind IN (`+kinds+`)`+duration+`
- ORDER BY (SELECT max(h.served) FROM jobs h WHERE h.workspace_id=q.workspace_id),
+ ORDER BY (SELECT max(h.served) FROM jobs h WHERE h.workspace_id IS q.workspace_id),
  q.priority DESC, q.media_id IS NOT NULL, q.created_at,q.id LIMIT 1) RETURNING `+jobColumns, args...))
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return j, err

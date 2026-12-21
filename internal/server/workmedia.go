@@ -29,7 +29,7 @@ import (
 // claimMedia hands out a claimed mprep or mstream job, or settles it when
 // there is nothing for a machine to do.
 func (s *server) claimMedia(w http.ResponseWriter, ctx context.Context, m store.Machine, runner store.LocalRunner, c store.Job) {
-	it, err := s.st.MediaByID(ctx, c.Workspace, c.Media)
+	it, err := s.st.MediaForJob(ctx, c.Workspace, c.Media)
 	if errors.Is(err, store.ErrNotFound) || err == nil && it.State == "uploading" {
 		runner.FailReason(ctx, c, "processing failed", "input", false)
 		w.WriteHeader(204)
@@ -233,7 +233,7 @@ func cleanJPEG(in, out string, edge int) (exifInfo, error) {
 // workMediaInstall checks and installs what a machine made of a media
 // item, as runMediaJob does for this server's own lane.
 func (s *server) workMediaInstall(ctx context.Context, a *stemAttempt, m workManifest, staged map[string]string) error {
-	it, err := s.st.MediaByID(ctx, a.claim.Workspace, a.claim.Media)
+	it, err := s.st.MediaForJob(ctx, a.claim.Workspace, a.claim.Media)
 	if errors.Is(err, store.ErrNotFound) {
 		return errGone
 	}

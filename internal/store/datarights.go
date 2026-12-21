@@ -193,7 +193,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("card_recordings", `SELECT c.id, c.name, c.created_at, c.duration, c.ext, c.mime, c.size,
 		coalesce(mc.sample_recording = c.id, 0) AS zo_klinkt_het
 		FROM card_recordings c LEFT JOIN musician_cards mc ON mc.account_id = c.account_id
-		WHERE c.account_id = ? AND c.state = 'ready' ORDER BY c.id`, acct)
+		WHERE c.account_id = ? AND c.kind='audio' AND c.state = 'ready' ORDER BY c.id`, acct)
 	q("media", `SELECT m.id, coalesce(w.name, '') AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at
 		FROM media m LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE m.owner_account = ? AND m.state = 'ready' ORDER BY m.id`, acct)
 	// "Nog eens samen spelen" (samen.go): the ticks this person made and the

@@ -51,8 +51,8 @@ const videoTemporary = `coalesce((SELECT temporary FROM video_policies WHERE wor
 const videoCache = `(NOT ` + videoTemporary + ` OR m.video_used_at>unixepoch()-2592000)`
 
 func (s *Store) mediaPlacementSQL() string {
-	// NULL workspaces are retained private items, never enrolled by a band move.
-	rule := `CASE WHEN m.kind!='video' OR m.workspace_id IS NULL THEN ` + ruleSQL + ` ELSE CASE ` + videoRule + `
+	// Retained private items keep their copies. Card uploads follow the server rule.
+	rule := `CASE WHEN m.kind!='video' OR (m.workspace_id IS NULL AND NOT m.card_video) THEN ` + ruleSQL + ` ELSE CASE ` + videoRule + `
  WHEN 'follow' THEN ` + ruleSQL + ` WHEN 'worker' THEN 's3' WHEN 'worker+local' THEN 'local+s3' ELSE ` + videoRule + ` END END`
 	if s.MirrorOnly() {
 		return `(CASE WHEN (` + rule + `)='s3' THEN 'local+s3' ELSE ` + rule + ` END)`
@@ -94,7 +94,21 @@ func (s *Store) VideoReport(ctx context.Context, target string) (out VideoReport
 			}
 			out.Bands = append(out.Bands, b)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		// Show the personal contribution only in server totals. There is
+		// no band override and no reason to disclose a person's identity.
+		var local, remote, kept int64
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(CASE WHEN coalesce(c.local_ok,1) THEN coalesce(c.size,m.size) END),0),
+ coalesce(sum(CASE WHEN c.s3_ok AND c.target=? THEN c.size END),0),count(*) FILTER(WHERE m.warn!='')
+ FROM media m LEFT JOIN media_copies c ON c.media_id=m.id WHERE m.card_video AND m.state='ready'`, target).Scan(&local, &remote, &kept); err != nil {
+			return err
+		}
+		out.Local += local
+		out.Remote += remote
+		out.Kept += kept
+		return nil
 	})
 	return
 }
@@ -136,10 +150,10 @@ func videoPlan(ctx context.Context, tx *sql.Tx, target string, band, rev int64, 
 	p.To = next.Policy
 	h := sha256.New()
 	fmt.Fprintf(h, "%q %d %d %d %q %+v\n", target, band, rev, recordingRev, rec, next)
-	rows, e := tx.QueryContext(ctx, `SELECT m.id,m.workspace_id,m.sha256,`+ruleSQL+`,coalesce(c.size,m.size),coalesce(c.local_ok,1),coalesce(c.s3_ok,0),
+	rows, e := tx.QueryContext(ctx, `SELECT m.id,coalesce(m.workspace_id,0),m.sha256,`+ruleSQL+`,coalesce(c.size,m.size),coalesce(c.local_ok,1),coalesce(c.s3_ok,0),
  coalesce(c.target,''),coalesce(c.object_key,''),coalesce(c.digest,'')
  FROM media m LEFT JOIN recording_policies p ON p.workspace_id=m.workspace_id LEFT JOIN media_copies c ON c.media_id=m.id
- WHERE m.kind='video' AND m.workspace_id IS NOT NULL AND `+mediaPlacedSQL+` AND ((?1=0 AND NOT EXISTS(SELECT 1 FROM video_policies WHERE workspace_id=m.workspace_id)) OR m.workspace_id=?1)
+ WHERE m.kind='video' AND (m.workspace_id IS NOT NULL OR m.card_video) AND `+mediaPlacedSQL+` AND ((?1=0 AND NOT EXISTS(SELECT 1 FROM video_policies WHERE workspace_id=m.workspace_id)) OR m.workspace_id=?1)
  ORDER BY m.id`, band)
 	if e != nil {
 		return p, e
@@ -206,7 +220,7 @@ func (s *Store) SetVideoPolicy(ctx context.Context, a Actor, band, rev int64, ne
 		}
 		// Fence only affected video transfers. Keep other bands' overrides,
 		// photos, audio and exhausted processing retries intact.
-		if _, err = tx.ExecContext(ctx, `DELETE FROM jobs WHERE media_id IN (SELECT m.id FROM media m WHERE m.kind='video' AND m.workspace_id IS NOT NULL AND
+		if _, err = tx.ExecContext(ctx, `DELETE FROM jobs WHERE media_id IN (SELECT m.id FROM media m WHERE m.kind='video' AND (m.workspace_id IS NOT NULL OR m.card_video) AND
  ((?1=0 AND NOT EXISTS(SELECT 1 FROM video_policies v WHERE v.workspace_id=m.workspace_id)) OR m.workspace_id=?1))
  AND (kind='storage' OR (kind IN ('mprep','mstream') AND state='done'))`, band); err != nil {
 			return err

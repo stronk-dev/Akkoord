@@ -102,6 +102,9 @@ func WithMedia(dir string, maxFile, quota int64, origin string) Option {
 // mediaSrc is the URL a viewer's browser loads file v of an item from: the
 // API path (the app adds the band), or a signed URL on the media host.
 func (s *server) mediaSrc(ws, id int64, v string) string {
+	if ws == 0 {
+		return "/api/me/media/" + strconv.FormatInt(id, 10) + "/file?v=" + v
+	}
 	if s.mediaOrigin == "" {
 		return "/api/media/" + strconv.FormatInt(id, 10) + "/file?v=" + v
 	}

@@ -43,7 +43,7 @@ func (s *Store) PlayVideo(ctx context.Context, id int64) (bool, error) {
 // ExpireVideoCopies only offers derived files to the callback. Never a
 // photo or original. Serialize against a playback touch and a current job.
 func (s *Store) ExpireVideoCopies(ctx context.Context, remove func(Media, bool) (int64, error)) error {
-	const cold = `m.workspace_id IS NOT NULL AND m.kind='video' AND m.state='ready' AND
+	const cold = `(m.workspace_id IS NOT NULL OR m.card_video) AND m.kind='video' AND m.state='ready' AND
  ((NOT ` + videoCache + ` AND (m.stream='copy' OR m.poster OR m.low_copy)) OR (m.low_copy AND NOT ` + videoSmall + `))
  AND NOT EXISTS(SELECT 1 FROM jobs WHERE media_id=m.id AND state IN ('queued','leased') AND kind IN ('mprep','mstream','mclean'))`
 	candidates, err := s.mediaWhere(ctx, cold+` ORDER BY m.id LIMIT 32`)

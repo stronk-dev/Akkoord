@@ -496,6 +496,11 @@ web/src/app/takepills.ts        recordings recedit search social songrecs nightp
 web/src/app/media.ts            photos recordings songrecs nightpage procview
 web/src/app/mediapure.ts        photos nightpage videozuinig
 test/e2e/video-zuinig.mjs       videozuinig videoplacement
+test/e2e/video-standalone.mjs   videostandalone
+internal/db/migrations/0164_standalone_videos.sql videostandalone photos profile videoplacement
+internal/server/standalone.go   videostandalone photos profile
+internal/store/standalone.go    videostandalone photos profile videoplacement
+web/src/app/videos.ts           videostandalone photos profile songrecs
 test/e2e/video-placement.mjs    videoplacement
 internal/db/migrations/0161_video_placement.sql videoplacement machines machinelink photos videozuinig
 internal/store/videoplacement.go videoplacement machines machinelink photos

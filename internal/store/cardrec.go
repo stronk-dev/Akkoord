@@ -93,7 +93,7 @@ func (s *Store) CreateCardRecording(ctx context.Context, acct int64, name string
 
 // CardRecording returns one by id (ErrNotFound when gone).
 func (s *Store) CardRecording(ctx context.Context, id int64) (CardRecording, error) {
-	c, err := scanCardRec(s.DB.QueryRowContext(ctx, `SELECT `+cardRecCols+` FROM card_recordings WHERE id = ?`, id))
+	c, err := scanCardRec(s.DB.QueryRowContext(ctx, `SELECT `+cardRecCols+` FROM card_recordings WHERE kind='audio' AND id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNotFound
 	}
@@ -102,7 +102,7 @@ func (s *Store) CardRecording(ctx context.Context, id int64) (CardRecording, err
 
 // CardRecordings lists acct's own recordings, newest first.
 func (s *Store) CardRecordings(ctx context.Context, acct int64) ([]CardRecording, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+cardRecCols+` FROM card_recordings WHERE account_id = ? ORDER BY id DESC`, acct)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+cardRecCols+` FROM card_recordings WHERE kind='audio' AND account_id = ? ORDER BY id DESC`, acct)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +138,7 @@ func (s *Store) CardRecordingIDs(ctx context.Context) (map[int64]bool, error) {
 
 // CardRecordingsUnderived: ready recordings the server has not worked on.
 func (s *Store) CardRecordingsUnderived(ctx context.Context) ([]int64, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM card_recordings WHERE state = 'ready' AND derived = 0 ORDER BY id`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM card_recordings WHERE kind='audio' AND state = 'ready' AND derived = 0 ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +234,7 @@ func (s *Store) DeleteCardRecording(ctx context.Context, acct, id int64) (CardRe
 // DeleteAbandonedCardUploads drops uploads that stopped before ms.
 func (s *Store) DeleteAbandonedCardUploads(ctx context.Context, before int64) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		return retireCardCopies(ctx, tx, `state = 'uploading' AND updated_at < ?`, before)
+		return retireCardCopies(ctx, tx, `kind='audio' AND state = 'uploading' AND updated_at < ?`, before)
 	})
 }
 
