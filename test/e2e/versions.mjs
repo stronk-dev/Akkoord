@@ -152,10 +152,13 @@ try {
   check(rec2.chapters[0].song === b.id && !rec2.chapters[0].version, 'the session part is back on its song', rec2.chapters[0]);
   check((await A.ev(req('GET', `/api/songs/${a.id}/versions`))).j.versions.length === 0, 'no versions left on the first song');
 
-  // Nieuwe versie from the editor.
+  // Nieuwe versie is in the version switcher even before the first fork.
   await A.go(`/liedjes/${a.id}`);
   await A.until(`return document.getElementById('src').value.includes('eerste licht')`);
-  await A.ev(`document.getElementById('edFork').click()`);
+  await A.click('#sInfo');
+  await A.click('.pop [data-a=versions]');
+  await A.until(`return !!document.querySelector('#inspB [data-va=fork]')?.offsetWidth`);
+  await A.click('#inspB [data-va=fork]');
   await A.until(`return !!document.querySelector('dialog.dlg input[name=v]')`);
   await A.type('dialog.dlg input[name=v]', 'Snel');
   await A.click('dialog.dlg button.pri');

@@ -59,7 +59,7 @@ try {
   await a.click('#fillPane [data-importer]');
   check(await a.until(`return !!document.querySelector('#songImport') && !document.getElementById('fillPane')`), 'Bestand, audio of hele tekst opens the importer and leaves the proposal');
   await a.click('#imTabs [data-tab=Lookup]');
-  check(await a.ev(`return document.getElementById('imTitle').textContent==='Tekst of akkoorden zoeken'`), 'the importer on a song is titled Tekst of akkoorden zoeken, not Liedje aanvullen');
+  check(await a.ev(`return imTitle.textContent==='Waar vandaan' && imTask.textContent==='Tekst of akkoorden zoeken'`), 'the importer on a song is titled Tekst of akkoorden zoeken, not Liedje aanvullen');
   check(await a.ev(`return !document.querySelector('#imLookup').hidden && document.querySelector('#imLookup [name=title]').value==='Fietspad' && !calls.length`),'lookup: prefilled, no automatic requests');
   await a.click('#imFind');
   check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && !document.querySelector('#imHits button:last-child').disabled && !document.querySelector('#imHits img')`),'lookup: safe results, instrumental available');
@@ -67,7 +67,8 @@ try {
   check(await a.until(`return document.querySelector('#imChordHits').textContent.includes('Geen schema van deze artiest')`),'lookup: cover-only results explain the mismatch');
   await a.click('#imHits button:last-child');
   check(await a.until(`const t=document.querySelector('#imBody').value;return t.includes('[Spel]') && t.includes('Duration: 0:20') && !t.includes('[Zang') && document.querySelector('#imMode').value==='new' && !document.querySelector('#imExtra').hidden && calls.length===1`),'instrumental: recording metadata without a lyric request');
-  check(await a.ev(`return document.getElementById('imLoop').open && document.querySelector('#imCollection option')!=null`),'no chart offers saved collections for an instrumental');
+  check(await a.ev(`return !document.getElementById('imLoop').open && document.querySelector('#imCollection option')!=null`),'no chart offers saved collections for an instrumental');
+  await a.click('#imLoop summary');
   await a.click('#imUseVerse');
   await a.click('#imLoopApply');
   check(await a.ev(`return document.getElementById('imMode').value==='loop' && document.getElementById('imChanges').textContent.includes('Volgorde') && document.getElementById('imBody').value.includes(document.getElementById('imVerse').value.split(' ')[0])`),'collection progression creates an editable preview with section order');
@@ -157,7 +158,28 @@ try {
   await a.click('#imChordHits details button');
   check(await a.ev(`const t=document.querySelector('#imBody');return !t.readOnly && t.value.includes('Chord source:') && document.querySelector('#imHint').textContent.includes('Andere artiest') && document.querySelector('#imChartInfo').textContent.includes('De Fietsers · Fietspad · 0:20 → Band Importband') && calls.length===2`),'local catalog: explicit cover opens an editable credited preview without fetching lyrics');
   await inspect('cover');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await a.size(w,h);
+    check(await a.ev(`const left=document.querySelector('.imTextReview').getBoundingClientRect(),right=document.querySelector('.imOptions').getBoundingClientRect();
+      return imTitle.textContent==='Controleren' && !imLoop.open && !imExtra.querySelector('details').open && !imTools.open &&
+        songImport.dataset.overlay==='page' && (${w}>900 ? left.right<right.left : left.bottom<right.top) &&
+        songImport.querySelector('.ovBody').scrollWidth<=songImport.querySelector('.ovBody').clientWidth+1`),'review text and folded options fit at '+w);
+  }
+  const edited=(await a.ev('return imBody.value'))+'\n> Rustig einde';
+  await a.type('#imBody',edited);
+  await a.click('#imClose');
+  const prompt='dialog[open][data-overlay=ask]';
+  check(await a.until(`return document.querySelector('${prompt} h2')?.textContent==='Weggooien?'`),'a changed preview cannot be closed accidentally');
+  await a.click(prompt+' .dlga button[type=button]');
+  check(await a.until(`return imBody.value===${JSON.stringify(edited)}&&!document.querySelector('${prompt}')`),'return to the exact draft');
+  for(const type of ['keyDown','keyUp'])await a.send('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  check(await a.until(`return document.querySelector('${prompt} h2')?.textContent==='Weggooien?'`),'Escape protects the edited draft too');
+  await a.click(prompt+' .dlga button[type=button]');
+  await a.until(`return !document.querySelector('${prompt}')`);
   await a.click('#imBack');
+  await a.until(`return !!document.querySelector('${prompt} .pri')`);
+  await a.click(prompt+' .pri');
+  await a.until('return imReview.hidden');
   check(await a.ev(`return document.querySelector('#imLookup [name=artist]').value==='Voorbeeld' && document.querySelector('#imLookup [name=title]').value==='Fietspad'`),'local catalog: back restores original search');
   await a.ev(`window.catalog={available:true,charts:[{...exact,centiseconds:14000},other]}`);
   await a.click('#imFind');
@@ -213,7 +235,9 @@ try {
   await a.ev(`const ta=document.querySelector('#imBody');ta.value+='\\n> eigen wijziging';ta.dispatchEvent(new Event('input',{bubbles:true}))`);
   await a.click('.imParts>div:nth-child(2) button:nth-child(2)');
   check(await a.ev(`return document.querySelector('#imBody').value.includes('eigen wijziging')`),'import: manual edits survive reflow');
-  await a.click('#imClose');await a.until(`return !document.querySelector('#songImport')`);
+  await a.click('#imClose');
+  check(await a.until(`return !!document.querySelector('${prompt} .pri')`),'manually reflowed text is protected');
+  await a.click(prompt+' .pri');await a.until(`return !document.querySelector('#songImport')`);
   await toImporter();
   await a.type('#imRaw',lrc.replace('00:04.10','00:04.40'));await a.click('#imShow');
   await a.type('#imMode','timing');
@@ -321,7 +345,7 @@ try {
     }
   };
   await toImporter(); await a.click('#imTabs [data-tab=Lookup]');
-  check(await a.ev(`return !findCalls.length && document.getElementById('imTitle').textContent==='Tekst of akkoorden zoeken'`),'the lookup never searches on open');
+  check(await a.ev(`return !findCalls.length && imTitle.textContent==='Waar vandaan' && imTask.textContent==='Tekst of akkoorden zoeken'`),'the lookup never searches on open');
   await a.click('#imFind');
   check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && Object.keys(findCalls[0]).sort().join()==='artist,service,title' && findCalls[0].service==='musicbrainz'`),'one recording search sends only the entered metadata, to MusicBrainz');
   await screens('find-song');

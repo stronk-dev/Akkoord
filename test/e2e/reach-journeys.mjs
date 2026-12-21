@@ -585,6 +585,29 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' }), tap('#secBar .sb-tile:has(.sb-private)')],
       trigger: { kind: 'the open song at home', path: `/liedjes/${c.ids.zomerregen}`, steps: [T('^Refrein', { sel: '#pages .ak-sh' }), tap('#secBar .sb-tile:has(.sb-private)')] },
       goal: '#prBar:not([hidden]):has(#prBarAdd:enabled) #prBarNote:not(:placeholder-shown)' }),
+    J('leider-gegevens','leider','monthly','desk','Correct the key and title without transposing the song',{
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:3,budget:3,home:'Song → Gegevens',
+      start:`/liedjes/${c.ids.zomerregen}`,prep:c.sheetShown,steps:[tap('#sFacts [data-fact=gegevens]')],goal:'#edData[open] [name=key]'}),
+    J('lid-bewaard-zien','lid','weekly','desk','See the time of the last save while editing',{
+      moment:'desk',hands:'both',eyes:'glance',noise:'quiet',momentBudget:0,budget:0,home:'Song → Bewerken',
+      start:`/liedjes/${c.ids.zomerregen}`,steps:[],prep:async p=>{
+        await p.go('/liedjes');
+        await p.ev(`localStorage.setItem('akkoord.songs.view',JSON.stringify({edit:true,tab:'text',prev:true}))`);
+      },cleanup:c.sheetShown,goal:see('Bewaard',{sel:'#edSaved'})}),
+    J('leider-conflict','leider','rare','desk','Review the changed lines before choosing a revision',{
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:2,budget:2,home:'Song → Conflict',
+      start:`/liedjes/${c.ids.waterpoort}`,steps:[],prep:async p=>{
+        // Restore a disconnected device's stale draft. Its base cannot
+        // overwrite the server revision, even if the outbox runs first.
+        await p.go('/liedjes');
+        await p.ev(`const m=await (await fetch('/api/me')).json(),id=${c.ids.waterpoort};
+          const key='akkoord.songs.draft.'+m.workspace.slug+'.'+m.workspace.id+'.'+m.id+'.'+id;
+          localStorage.setItem(key,JSON.stringify({body:'Title: Waterpoort\\nTempo: 107\\n[Slot]\\nC F',base:0,t:Date.now(),client:'device'}))`);
+      },cleanup:async p=>{
+        await p.go('/liedjes');
+        await p.ev(`const m=await (await fetch('/api/me')).json();
+          localStorage.removeItem('akkoord.songs.draft.'+m.workspace.slug+'.'+m.workspace.id+'.'+m.id+'.${c.ids.waterpoort}')`);
+      },goal:'#conflict[open] #confDiff .hdiff .dl:not(.d-gap)'}),
     J('lid-editsong', 'lid', 'monthly', 'desk', 'Edit the chords of a song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#pEdit' }),
     // Rare (UX §4ae, U70): a tab staff is written once per riff, while arranging a song.

@@ -352,6 +352,7 @@ async function arrive(p, j, vp, from, tag, all) {
     out.shot = `${j.id}-${tag}-${vp[0]}-error.png`;
     await p.shot(`${OUT}/${out.shot}`).catch(() => { delete out.shot });
   } finally {
+    if (j.cleanup) await j.cleanup(p);
     if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[] });
   }
   return out;
