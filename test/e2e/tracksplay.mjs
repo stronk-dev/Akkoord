@@ -488,6 +488,12 @@ try {
   await A.until(`return document.getElementById('plAudio').duration>15`);
   if(ff)check(await A.until(realPeaks,8000),'selected reference paints peaks from the recording');
   await shot('along-reference-1440');
+  // The reset exercise below is specifically for the estimated chapter
+  // clock. Decline a local trial first, keeping the suggested timing intact.
+  if(await A.ev(`return !!document.querySelector('#dkReview [data-trial=hide]')`)){
+    await tap('#dkReview [data-trial=hide]');
+    check(await A.until(`return !!document.querySelector('#dkReview [data-trial=try]')&&!document.querySelector('#pages .ak-singing')`),'turning off a trial restores the estimated sheet before manual alignment');
+  }
   await time(15);
   await tap('#dkPlay');
   check(await A.until(`return !plAudio.paused && plAudio.currentTime>=1 && plAudio.currentTime<3`), 'replay starts at the chapter, skipping the pre-roll');
