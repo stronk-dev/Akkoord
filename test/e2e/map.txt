@@ -1357,6 +1357,7 @@ internal/store/trust.go          release
 test/e2e/release.mjs             SELF
 # ---- the band's own numbers (DESIGN §7.0.5, P5, U29) --------------------------
 web/src/app/cijfers.ts           cijfers
+web/src/app/band.ts              i18n
 web/src/app/cijfers.test.ts      NONE
 web/src/app/releases.ts          cijfers
 web/src/app/bandoverzicht.ts     cijfers

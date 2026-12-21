@@ -7,6 +7,7 @@
 // A ledger only: no payments, payment links or bank numbers. A lid sees and
 // edits everything; an invaller sees only the lines they are in.
 
+import { t as titleText } from './i18n.ts';
 import { esc, api, app, toast, arm, bp, may, owner } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -101,7 +102,7 @@ function draw() {
   // The shared costs and rooms load on their own: keep what they show until they are back (no blank flash).
   const old = { shared: box.querySelector('#potShared'), rooms: box.querySelector('#potRooms') };
   box.innerHTML = `<div class="potwrap">
-    <div class="row pothead"><h3>Pot</h3>
+    <div class="row pothead"><h3>${esc(titleText('bandtab.pot'))}</h3>
       <label class="small">Jaar <select id="potYear">${p.years.map(y => `<option${y === year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
       ${lid() ? `<span class="potadd">
         <button class="sm" data-p="new" data-kind="inkomst">${icon('plus')} Gage of inkomst</button>

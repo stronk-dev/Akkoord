@@ -178,7 +178,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
   `lid-crewtasks`, `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`,
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
   `lid-gig-gear`
-- **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
+- **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
   `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`
 - **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`
 - **2.8 Bijhouden** · `leider-name`, `leider-plan`, `leider-export`

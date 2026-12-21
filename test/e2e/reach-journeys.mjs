@@ -575,6 +575,15 @@ export const JOURNEYS = c => {
     J('lid-balance', 'lid', 'monthly', 'phone', 'Do I owe anyone? ("Alles verrekend" or jij krijgt / jij geeft per person, U67)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Ik → Wie betaalde wat (Ik Geld tile)',
       steps: [...ik, ikSec('wiebetaaldwat', 'Wie betaalde wat')], goal: '#wbwTotal' }),
     // U92: on a phone Band opens on a section list with a live line per tab, so the cash is on the landing.
+    ...[
+      ['lid-fund-en','en','lid','Band fund'],
+      ['leider-fund-de','de','leider','Kasse'],
+    ].map(([id,lang,person,label]) => J(id, person, 'monthly', 'phone', `Read the band fund in ${lang}`, {
+      moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:3,home:'Band → Pot',
+      prep:async p=>p.send('Emulation.setUserAgentOverride',{userAgent:await p.ev('return navigator.userAgent'),acceptLanguage:lang}),
+      cleanup:async p=>p.send('Emulation.setUserAgentOverride',{userAgent:''}),
+      steps:[nav('band'),T('^'+label,{sel:'#bTabs [data-tab=pot],#bSecs [data-tab=pot]'})],
+      goal:{sel:`#bPot .pothead h3:lang(${lang})`, t:'^'+label+'$'} })),
     J('lid-pot-glance', 'lid', 'weekly', 'phone', "How much is in the band's pot? (U92)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → the Pot row of the section list (phone), Band → Pot (desk)',
       steps: [nav('band'), T('^Pot', { sel: '[data-tab=pot]', vp: 1440 })], goal: see('in kas', { in: '.view.active', sel: 'li' }) }),
     J('lid-pot', 'lid', 'monthly', 'desk', "How is the band's money split?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Pot',
