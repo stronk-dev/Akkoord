@@ -66,6 +66,16 @@ func (s *server) publicRefused(r *http.Request, ws int64) string {
 func (s *server) getBandPage(w http.ResponseWriter, r *http.Request) {
 	ctx, m := r.Context(), member(r)
 	ws := m.Workspace.ID
+	rev, err := s.st.ProfileRevision(ctx, ws)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	guide, err := s.st.BandProfile(ctx, ws)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
 	p, err := s.st.BandPageOf(ctx, ws)
 	if err != nil {
 		serverErr(w, err)
@@ -91,7 +101,7 @@ func (s *server) getBandPage(w http.ResponseWriter, r *http.Request) {
 	}
 	unshown, _ := s.st.UnshownNames(ctx, ws)
 	// band: what the editor shows in the page's header (name, bio, logo, photo).
-	out := map[string]any{"page": p, "gigs": gigs, "takes": takes, "names": names, "my_name": myName, "my_photo": myPhoto, "unshown": unshown,
+	out := map[string]any{"profile_rev": rev, "city": guide.City, "listed": guide.Listed, "page": p, "gigs": gigs, "takes": takes, "names": names, "my_name": myName, "my_photo": myPhoto, "unshown": unshown,
 		"band":       map[string]any{"name": b.Name, "bio": b.Bio, "logo": b.Logo, "photo": b.Photo},
 		"has_avatar": s.st.AvatarVersion(ctx, ws, m.ID) > 0, "public_allowed": refused == "", "public_refused": refused}
 	if p.Public.On && p.Public.Slug != "" && refused == "" {
@@ -153,6 +163,7 @@ func (s *server) putBandPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var req store.BandPage
 	var has struct {
+		store.PageEdit
 		Public map[string]json.RawMessage `json:"public"`
 	}
 	if json.Unmarshal(raw, &req) != nil || json.Unmarshal(raw, &has) != nil {
@@ -184,7 +195,25 @@ func (s *server) putBandPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	p, err := s.st.SaveBandPage(r.Context(), m, req)
+	if (has.Bio != nil || has.City != nil) && has.Rev == nil {
+		writeErr(w, 400, "profile_rev required")
+		return
+	}
+	if has.Bio != nil {
+		*has.Bio = cleanBio(*has.Bio, 600)
+	}
+	if has.City != nil {
+		*has.City = cleanName(*has.City, 60)
+	}
+	p, err := s.st.EditBandPage(r.Context(), m, req, has.PageEdit)
+	if errors.Is(err, store.ErrStale) {
+		writeErr(w, 409, "Het bandprofiel is gewijzigd. Open de pagina opnieuw en controleer je wijzigingen.")
+		return
+	}
+	if errors.Is(err, store.ErrBadChoice) {
+		writeErr(w, 400, "Kies een regio of zet Boekbaar eerst uit.")
+		return
+	}
 	if err != nil {
 		serverErr(w, err)
 		return

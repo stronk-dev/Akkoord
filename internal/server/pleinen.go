@@ -1071,6 +1071,7 @@ func (s *server) sweepPleinen(client string) {
 // sweepPleinOrphans: at start, then every minute (an account deleted or a
 // band changed elsewhere; the lineup routes sweep at once).
 func (s *server) sweepPleinOrphans() {
+	s.publishScheduled(contextBG())
 	s.sweepPleinen("")
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
@@ -1079,6 +1080,7 @@ func (s *server) sweepPleinOrphans() {
 		case <-s.streams.closing:
 			return
 		case <-t.C:
+			s.publishScheduled(contextBG())
 			s.sweepPleinen("")
 		}
 	}

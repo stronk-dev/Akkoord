@@ -51,8 +51,9 @@ func machineMode(args []string) error {
 	models := fs.String("models", "/opt/akkoord-stems/models", "Partijen: verified ONNX model folder (installed separately)")
 	script := fs.String("script", "/opt/akkoord-stems/worker.py", "Partijen: separator script")
 	python := fs.String("python", "python3", "Partijen: interpreter with the pinned CPU or CUDA packages")
-	devices := fs.String("devices", "auto", "Partijen: cpu, cuda, auto or comma-separated NVIDIA indices")
-	slots := fs.String("slots", "", "concurrent jobs per class, e.g. audio=2")
+	devices := fs.String("devices", "auto", "Partijen and video: cpu, cuda, auto or comma-separated NVIDIA indices")
+	sessions := fs.Int("nvenc-sessions", 1, "maximum simultaneous NVENC sessions per selected GPU including other programs (1-64)")
+	slots := fs.String("slots", "", "concurrent jobs per class, e.g. audio=2,video=1")
 	fs.Parse(args)
 	var restrict []string
 	if strings.TrimSpace(*kinds) != "" {
@@ -62,6 +63,9 @@ func machineMode(args []string) error {
 				restrict = append(restrict, k)
 			}
 		}
+	}
+	if *sessions < 1 || *sessions > 64 {
+		return fmt.Errorf("-nvenc-sessions must be between 1 and 64")
 	}
 	slotMap, err := parseSlots(*slots)
 	if err != nil {
@@ -79,12 +83,12 @@ func machineMode(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	slog.Info("akkoord machine", "version", version.Version)
-	probe := machine.Probe{FFmpeg: *ffmpeg, FFprobe: *ffprobe, Restrict: restrict, Parts: func() bool { return procworker.PartsReady(*script, *python, *models) }}
-	proc := probe.Run(ctx)
+	probe := machine.Probe{Devices: *devices, SessionLimit: *sessions, VideoOff: slotMap["video"] == 0, FFmpeg: *ffmpeg, FFprobe: *ffprobe, Restrict: restrict, Parts: func() bool { return procworker.PartsReady(*script, *python, *models) }}
+	proc, video := probe.Check(ctx)
 	lanes := &machine.Lanes{
 		Store:     machine.StoreConfig{Root: *storeDir, Mount: *storeMount, Backing: backing, BudgetMiB: *storeBudget},
 		Catalogue: *catalogueDir, CatalogueBudgetMiB: *catalogueBudget, Offered: proc.Kinds,
-		Proc: machine.ProcConfig{State: *work, Models: *models, Script: *script, Python: *python, Devices: *devices, Slots: slotMap,
+		Proc: machine.ProcConfig{Video: video, State: *work, Models: *models, Script: *script, Python: *python, Devices: *devices, Slots: slotMap,
 			FFmpeg: procworker.LookTool(*ffmpeg, "ffmpeg"), FFprobe: procworker.LookTool(*ffprobe, "ffprobe")},
 	}
 	var grants []string
@@ -101,7 +105,7 @@ func machineMode(args []string) error {
 
 // parseSlots reads class=n pairs, e.g. audio=2,parts=1.
 func parseSlots(raw string) (map[string]int, error) {
-	out := map[string]int{"audio": 1, "parts": 1}
+	out := map[string]int{"audio": 1, "video": 1, "parts": 1}
 	for _, p := range strings.Split(raw, ",") {
 		if strings.TrimSpace(p) == "" {
 			continue

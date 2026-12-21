@@ -24,6 +24,8 @@ type BandChange struct {
 	SongRoleTarget
 	Kind      string  `json:"kind"`
 	Title     string  `json:"title"`
+	SongTitle string  `json:"song_title,omitempty"`
+	Take      bool    `json:"take,omitempty"`
 	At        int64   `json:"at"`
 	Thread    int64   `json:"thread,omitempty"`
 	Recording int64   `json:"recording,omitempty"`
@@ -156,70 +158,52 @@ func (c *Catchup) changes(ctx context.Context, tx *sql.Tx, m Member, seen int64)
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	return c.audio(ctx, tx, m, seen)
+	roles := &catchupRoles{}
+	if err := c.topics(ctx, tx, m, seen, roles); err != nil {
+		return err
+	}
+	return c.audio(ctx, tx, m, seen, roles)
 }
 
 func assignedTo(part SongPart, id int64) bool {
 	return part.State == "assigned" && slices.ContainsFunc(part.Players, func(p SongPlayer) bool { return p.ID == id && !p.Offer })
 }
 
-// A published take is its own recording. Never follow source_id back to
-// the original or include private rounds, even for an uploader or helper.
-// A new reference takes precedence over a new take of the same chapter.
-func (c *Catchup) audio(ctx context.Context, tx *sql.Tx, m Member, seen int64) error {
-	rows, err := tx.QueryContext(ctx, `SELECT r.id,r.day,coalesce(r.event_id,0),coalesce(r.setlist_id,0),
- coalesce(j.value->>'version',r.version_id,0),s.id,s.title,coalesce(j.value->>'start',0),
- CASE WHEN r.uploaded_by IS NOT ?3 THEN r.catchup_seq ELSE 0 END,
- CASE WHEN r.uploaded_by IS NOT ?3 THEN coalesce(r.shared_at,0)*1000 ELSE 0 END,
- CASE WHEN x.set_by IS NOT ?3 THEN coalesce(x.catchup_seq,0) ELSE 0 END,coalesce(x.set_at,0)
- FROM recordings r JOIN json_each(r.chapters_json) j
- JOIN songs s ON s.id=j.value->>'song' AND s.workspace_id=r.workspace_id AND s.deleted_at IS NULL
- LEFT JOIN song_refs x ON x.workspace_id=r.workspace_id AND x.song_id=s.id AND x.recording_id=r.id AND (x.chapter=j.value->>'id' AND x.chapter!='' OR x.chapter='' AND j.key=(
- SELECT min(h.key) FROM json_each(r.chapters_json) h WHERE h.value->>'song'=s.id))
- WHERE r.workspace_id=?1 AND r.visibility='band' AND r.parent_id IS NULL AND r.state!='uploading'
- AND (r.catchup_seq>?2 OR r.id IN (SELECT recording_id FROM song_refs WHERE workspace_id=?1 AND catchup_seq>?2))
- AND ((r.catchup_seq>?2 AND r.uploaded_by IS NOT ?3) OR (x.catchup_seq>?2 AND x.set_by IS NOT ?3)) AND `+visibleSQL("?3")+` ORDER BY r.event_id,r.setlist_id,r.id,j.key`, m.Workspace.ID, seen, m.ID)
-	if err != nil {
-		return err
+// Resolve the actual part, including fixed instruments and exceptions in a
+// particular arrangement, set or rehearsal. Reuse the plan across rows in
+// the same scope. An offer is not an assignment.
+type catchupRoles struct {
+	set, event int64
+	plan       *rolePlan
+}
+
+func (r *catchupRoles) part(ctx context.Context, tx *sql.Tx, m Member, it *BandChange) error {
+	if it.Song == 0 {
+		return nil
 	}
-	defer rows.Close()
-	type scope struct{ event, set int64 }
-	var current scope
-	var plan *rolePlan
-	for rows.Next() {
-		it := BandChange{Kind: "recording"}
-		var ref, at int64
-		if err := rows.Scan(&it.Recording, &it.Day, &it.Event, &it.Set, &it.Version, &it.Song, &it.Title, &it.Start, &it.seq, &it.At, &ref, &at); err != nil {
-			return err
+	plan := r.plan
+	if plan == nil || r.event != it.Event || r.set != it.Set {
+		plan = &rolePlan{}
+		query := SongRoleTarget{Event: it.Event}
+		if it.Event == 0 {
+			query.Set = it.Set
 		}
-		if ref > seen {
-			it.Kind = "reference"
-			it.seq = max(ref, it.seq)
-			it.At = max(at, it.At)
-		}
-		// Resolve the actual arrangement played, including set/event exceptions.
-		sc := scope{it.Event, it.Set}
-		if plan == nil || sc != current {
+		if err := plan.load(ctx, tx, m, query); errors.Is(err, ErrNotFound) {
 			plan = &rolePlan{}
-			query := SongRoleTarget{Event: it.Event}
-			if it.Event == 0 {
-				query.Set = it.Set
-			}
-			if err := plan.load(ctx, tx, m, query); errors.Is(err, ErrNotFound) {
-				plan = &rolePlan{}
-				if err := plan.load(ctx, tx, m, SongRoleTarget{}); err != nil {
-					return err
-				}
-			} else if err != nil {
+			if err := plan.load(ctx, tx, m, SongRoleTarget{}); err != nil {
 				return err
 			}
-			current = sc
+		} else if err != nil {
+			return err
 		}
-		target := SongRoleTarget{Song: it.Song, Version: it.Version}
-		// A set entry with no pinned version follows the band.
-		if target.Version == 0 {
-			target.Version = plan.songs[it.Song].band
-		}
+		r.plan, r.event, r.set = plan, it.Event, it.Set
+	}
+	target := SongRoleTarget{Song: it.Song, Version: it.Version}
+	// A set entry with no pinned version follows the band.
+	if target.Version == 0 {
+		target.Version = plan.songs[it.Song].band
+	}
+	if it.Event != 0 || it.Set != 0 {
 		for _, t := range plan.targets {
 			if t.Song != it.Song || t.Set == 0 && t.Event == 0 {
 				continue
@@ -229,12 +213,104 @@ func (c *Catchup) audio(ctx context.Context, tx *sql.Tx, m Member, seen int64) e
 				break
 			}
 		}
-		for _, part := range plan.resolve(target).Parts {
-			if assignedTo(part, m.ID) {
-				it.Label = part.Label
-				c.Items = append(c.Items, it)
-				break
-			}
+	}
+	for _, part := range plan.resolve(target).Parts {
+		if assignedTo(part, m.ID) {
+			it.Label, it.Mine = part.Label, true
+			break
+		}
+	}
+	return nil
+}
+
+// Membership, visibility, mutes and the current lineup are checked at read
+// time. Neither replies nor the message body belong in the band overview.
+func (c *Catchup) topics(ctx context.Context, tx *sql.Tx, m Member, seen int64, roles *catchupRoles) error {
+	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.scope,c.title,c.created_at,c.catchup_seq,s.id,s.title,
+ coalesce(c.version_id,0),coalesce(c.setlist_id,0),coalesce(c.event_id,0)
+ FROM conversations c JOIN songs s ON s.id=c.song_id AND s.workspace_id=c.workspace_id AND s.deleted_at IS NULL
+ WHERE c.workspace_id=?1 AND c.catchup_seq>?2 AND c.created_by<>?3 AND c.kind='topic'
+ AND c.scope IN ('internal','band') AND c.recording_id IS NULL AND c.archived_at IS NULL
+ AND (c.version_id IS NULL OR EXISTS (SELECT 1 FROM songs v WHERE v.id=c.version_id AND v.version_of=s.id AND v.deleted_at IS NULL))
+ AND NOT EXISTS (SELECT 1 FROM conversation_reads WHERE conversation_id=c.id AND member_id=?3 AND muted=1)
+ AND NOT EXISTS (SELECT 1 FROM members WHERE id=?3 AND talk_muted=1)
+ ORDER BY c.event_id,c.setlist_id,c.id`, m.Workspace.ID, seen, m.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		it := BandChange{Kind: "topic"}
+		var scope string
+		if err := rows.Scan(&it.Thread, &scope, &it.Title, &it.At, &it.seq, &it.Song, &it.SongTitle, &it.Version, &it.Set, &it.Event); err != nil {
+			return err
+		}
+		if !TierSees(scope, m.Tier) {
+			continue
+		}
+		if err := roles.part(ctx, tx, m, &it); err != nil {
+			return err
+		}
+		if it.Mine {
+			c.Items = append(c.Items, it)
+		}
+	}
+	return rows.Err()
+}
+
+// One publication is one listening destination, even with no song or
+// several assigned parts. A whole session can also have distinct new
+// references for different songs. Never follow source_id back to a private
+// round, even for its helpers.
+func (c *Catchup) audio(ctx context.Context, tx *sql.Tx, m Member, seen int64, roles *catchupRoles) error {
+	rows, err := tx.QueryContext(ctx, `SELECT r.id,r.day,coalesce(r.event_id,0),coalesce(r.setlist_id,0),
+ coalesce(j.value->>'version',r.version_id,0),coalesce(s.id,0),
+ CASE WHEN r.source_rev>0 THEN coalesce(nullif(r.name,''),s.title,'') ELSE coalesce(s.title,r.name,'') END,
+ coalesce(j.value->>'start',0),r.source_rev>0,
+ CASE WHEN r.uploaded_by IS NOT ?3 THEN r.catchup_seq ELSE 0 END,
+ CASE WHEN r.uploaded_by IS NOT ?3 THEN coalesce(r.shared_at,0)*1000 ELSE 0 END,
+ CASE WHEN x.set_by IS NOT ?3 THEN coalesce(x.catchup_seq,0) ELSE 0 END,coalesce(x.set_at,0)
+ FROM recordings r LEFT JOIN json_each(r.chapters_json) j
+ LEFT JOIN songs s ON s.id=coalesce(j.value->>'song',r.song_id) AND s.workspace_id=r.workspace_id AND s.deleted_at IS NULL
+ LEFT JOIN song_refs x ON x.workspace_id=r.workspace_id AND x.song_id=s.id AND x.recording_id=r.id AND (x.chapter=j.value->>'id' AND x.chapter!='' OR x.chapter='' AND j.key=(
+ SELECT min(h.key) FROM json_each(r.chapters_json) h WHERE h.value->>'song'=s.id))
+ WHERE r.workspace_id=?1 AND r.visibility='band' AND r.parent_id IS NULL AND r.state!='uploading'
+ AND (r.catchup_seq>?2 OR r.id IN (SELECT recording_id FROM song_refs WHERE workspace_id=?1 AND catchup_seq>?2))
+ AND ((r.catchup_seq>?2 AND r.uploaded_by IS NOT ?3) OR (x.catchup_seq>?2 AND x.set_by IS NOT ?3)) AND `+visibleSQL("?3")+` ORDER BY r.event_id,r.setlist_id,r.id,j.key`, m.Workspace.ID, seen, m.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var last int64
+	for rows.Next() {
+		it := BandChange{Kind: "recording"}
+		var ref, at int64
+		if err := rows.Scan(&it.Recording, &it.Day, &it.Event, &it.Set, &it.Version, &it.Song, &it.Title, &it.Start, &it.Take, &it.seq, &it.At, &ref, &at); err != nil {
+			return err
+		}
+		if err := roles.part(ctx, tx, m, &it); err != nil {
+			return err
+		}
+		if ref > seen && it.Mine {
+			it.Kind = "reference"
+			it.seq = max(ref, it.seq)
+			it.At = max(at, it.At)
+		} else if it.seq <= seen {
+			continue // reference-only updates concern assigned players
+		}
+		if last != it.Recording {
+			c.Items = append(c.Items, it)
+			last = it.Recording
+			continue
+		}
+		prev := &c.Items[len(c.Items)-1]
+		switch {
+		case !it.Take && it.Kind == "reference" && prev.Kind == "reference" && it.Song != prev.Song:
+			c.Items = append(c.Items, it)
+		case it.Kind == "reference" && (prev.Kind != "reference" || it.seq > prev.seq):
+			*prev = it
+		case prev.Kind != "reference" && !prev.Mine && it.Mine:
+			*prev = it
 		}
 	}
 	return rows.Err()

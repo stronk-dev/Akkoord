@@ -129,19 +129,28 @@ func (s *server) remoteKinds() []string {
 	return out
 }
 
-// audioSlots is how many derivation leases a machine may hold at once.
-func (b *stemsBridge) audioSlots(machine string) int {
+// Older machines share one derivation pool. A worker reporting a video
+// slot requests mstream separately so audio cannot consume its lease.
+func (b *stemsBridge) workSlots(machine string, kinds []string) (int, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	w := b.workers[machine]
 	if w == nil || w.snapshot == nil || w.snapshot.Caps == nil {
-		return 0
+		return 0, false
 	}
-	n, ok := w.snapshot.Caps.Slots["audio"]
-	if !ok {
-		return 1
+	slots := w.snapshot.Caps.Slots
+	video, split := slots["video"]
+	if split && slices.Contains(kinds, "mstream") {
+		if len(kinds) != 1 {
+			return 0, true
+		}
+		return video, true
 	}
-	return n
+	n, ok := slots["audio"]
+	if !ok && !split {
+		return 1, false
+	}
+	return n, split
 }
 
 // localKind: this server's own tools can make a job kind.
@@ -278,7 +287,7 @@ func (s *server) claimWork(w http.ResponseWriter, r *http.Request, m store.Machi
 			kinds = append(kinds, k)
 		}
 	}
-	slots := b.audioSlots(m.ID)
+	slots, split := b.workSlots(m.ID, kinds)
 	// A paused machine gets no new work; this server takes its kinds over
 	// after their fallback delay.
 	if len(kinds) == 0 || slots < 1 || s.paused(m.ID) {
@@ -300,6 +309,7 @@ func (s *server) claimWork(w http.ResponseWriter, r *http.Request, m store.Machi
 	}
 	runner := s.workRunner(m.ID, slots)
 	runner.Kinds = kinds
+	runner.SplitVideo = split
 	c, err := runner.Claim(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(204)

@@ -87,19 +87,12 @@ func writeReleaseInfo(ctx context.Context, tx *sql.Tx, id int64, x Release, noti
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		if n, _ := res.RowsAffected(); n == 0 || x.ReleaseAt != 0 {
 			continue
 		}
-		var notice int64
-		err = tx.QueryRowContext(ctx, `INSERT INTO scene_notices(account_id,kind,what,created_at,release_id,detail)
-   VALUES(?,'release','credit',?,?,json_array(?)) RETURNING id`, c.Account, nowMS(), id, id).Scan(&notice)
-		if err != nil {
+		if err := requestCredit(ctx, tx, id, c, notify); err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `UPDATE release_credits SET notice_id=? WHERE release_id=? AND card_id=?`, notice, id, c.Card); err != nil {
-			return err
-		}
-		*notify = append(*notify, c.Account)
 	}
 	return nil
 }
@@ -219,4 +212,18 @@ func (s *Store) creditNotice(ctx context.Context, acct int64, n *Notice) bool {
 		return true
 	}
 	return false
+}
+
+func requestCredit(ctx context.Context, tx *sql.Tx, id int64, c ReleaseCredit, notify *[]int64) error {
+	var notice int64
+	err := tx.QueryRowContext(ctx, `INSERT INTO scene_notices(account_id,kind,what,created_at,release_id,detail)
+   VALUES(?,'release','credit',?,?,json_array(?)) RETURNING id`, c.Account, nowMS(), id, id).Scan(&notice)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE release_credits SET notice_id=? WHERE release_id=? AND card_id=?`, notice, id, c.Card); err != nil {
+		return err
+	}
+	*notify = append(*notify, c.Account)
+	return nil
 }

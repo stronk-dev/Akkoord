@@ -146,6 +146,9 @@ func (s *server) resolveNoticePath(ctx context.Context, u string) (noticeTarget,
 		u = pu.Path
 	}
 	parts := strings.Split(strings.Trim(u, "/"), "/")
+	if len(parts) == 3 && parts[0] == "geheim" && parts[1] == "melding" {
+		return s.secretNotice(ctx, parts[2])
+	}
 	if len(parts) >= 2 && parts[0] == "muzikant" {
 		return s.cardNoticeTarget(ctx, parts)
 	}
@@ -236,6 +239,7 @@ type noticeFormView struct {
 	Category, Explanation, Work, Role, Name, Contact string
 	Good                                             bool
 	Categories                                       [][2]string
+	Secret                                           bool
 	Known                                            bool // u is a public item now
 }
 
@@ -248,6 +252,7 @@ func noticeHeaders(w http.ResponseWriter) {
 }
 
 func (s *server) renderNoticeForm(w http.ResponseWriter, r *http.Request, code int, v noticeFormView) {
+	v.Secret = strings.HasPrefix(v.U, "/geheim/melding/")
 	v.Token, v.Categories = s.formToken(time.Now().Unix()), noticeCategories
 	if t, ok := s.resolveNotice(r.Context(), v.U, v.Lesbrief); ok {
 		v.Known, v.Label, v.U = true, t.Label, t.Path
@@ -260,25 +265,25 @@ func (s *server) renderNoticeForm(w http.ResponseWriter, r *http.Request, code i
 }
 
 func (s *server) noticeForm(w http.ResponseWriter, r *http.Request) {
-	if s.publicOff {
+	q := r.URL.Query()
+	if s.publicOff && (!strings.HasPrefix(q.Get("u"), "/geheim/melding/") || q.Get("lesbrief") != "") {
 		notFoundPage(w)
 		return
 	}
-	q := r.URL.Query()
 	s.renderNoticeForm(w, r, http.StatusOK, noticeFormView{U: q.Get("u"), Lesbrief: q.Get("lesbrief")})
 }
 
 func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
-	if s.publicOff {
-		notFoundPage(w)
-		return
-	}
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "Te groot of onleesbaar.", http.StatusBadRequest)
 		return
 	}
 	f := r.PostForm
+	if s.publicOff && (!strings.HasPrefix(f.Get("u"), "/geheim/melding/") || f.Get("lesbrief") != "") {
+		notFoundPage(w)
+		return
+	}
 	trim := func(k string) string { return strings.TrimSpace(f.Get(k)) }
 	v := noticeFormView{U: trim("u"), Lesbrief: trim("lesbrief"), Category: trim("category"), Explanation: trim("explanation"), Work: trim("work"), Role: trim("role"),
 		Name: trim("name"), Contact: trim("contact"), Good: f.Get("good_faith") == "1"}
@@ -301,6 +306,9 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 	explanation, _ := cleanText(v.Explanation, 100000)
 	work, _ := cleanText(v.Work, 100000)
 	switch {
+	case !ok && strings.HasPrefix(v.U, "/geheim/melding/"):
+		fail("Deze geheime link is verlopen of ingetrokken.")
+		return
 	case !ok && v.Lesbrief != "":
 		fail("Deze Lesbrief bestaat niet (meer). Meld het adres van een openbare pagina, of vraag de docent naar de nieuwe link.")
 		return
@@ -357,7 +365,7 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 		role := map[string]string{"rechthebbende": "de rechthebbende", "namens": "namens de rechthebbende"}[v.Role]
 		note = "Werk: " + work + " (melder is " + role + ")\n\n" + explanation
 	}
-	kind := map[string]string{"release": "release", "page": "band", "musician": "card", "lesbrief": "lesbrief", "post": "message"}[t.Kind]
+	kind := map[string]string{"release": "release", "page": "band", "musician": "card", "lesbrief": "lesbrief", "post": "message", "secret_link": "secret_link"}[t.Kind]
 	n, err := s.st.AddPublicNotice(ctx, store.PublicNotice{TargetKind: t.Kind, TargetID: t.ID, Category: cat, Explanation: explanation,
 		Work: work, Role: v.Role, Name: v.Name, Contact: v.Contact},
 		store.Report{Kind: kind, Target: t.ID, TargetAccount: t.Account, TargetWS: t.WS, TargetLabel: t.Label, Reporter: "Melding zonder account", Note: note, Snapshot: t.Snapshot})
@@ -384,11 +392,14 @@ type noticeStatusView struct {
 }
 
 func (s *server) noticeStatus(w http.ResponseWriter, r *http.Request) {
-	if s.publicOff {
-		notFoundPage(w)
-		return
-	}
 	code := strings.ToUpper(r.PathValue("code"))
+	if s.publicOff {
+		n, err := s.st.PublicNoticeByCode(r.Context(), code)
+		if err != nil || n.TargetKind != "secret_link" {
+			notFoundPage(w)
+			return
+		}
+	}
 	v := noticeStatusView{Code: code, Open: true, Received: nlDate(time.Now().Format("2006-01-02"))}
 	if code != "ONTV-ANGN" { // the honeypot's page
 		n, err := s.st.PublicNoticeByCode(r.Context(), code)
@@ -479,11 +490,12 @@ var noticeFormTmpl = template.Must(template.New("n").Parse(`<!DOCTYPE html>
 <style>` + noticeStyle + `</style></head>
 <body><main class="wrap">
 <h1>Melden</h1>
-<p>Klopt er iets niet op een openbare pagina van deze server, bijvoorbeeld muziek van iemand anders? Meld het hier, ook zonder account. De beheerder van deze server beslist en laat je dat weten. De band hoort nooit wie meldde.</p>
+<p>Klopt er iets niet bij een geheime link of op een openbare pagina van deze server, bijvoorbeeld muziek van iemand anders? Meld het hier, ook zonder account. De beheerder van deze server beslist en laat je dat weten. De band hoort nooit wie meldde.</p>
 {{if .Error}}<p class="err" role="alert" id="noticeError">{{.Error}}</p>{{end}}
 <form method="post" action="/melden" id="noticeForm">
 <input type="hidden" name="token" value="{{.Token}}">
-{{if .Lesbrief}}<input type="hidden" name="lesbrief" value="{{.Lesbrief}}">
+{{if .Secret}}<input type="hidden" name="u" value="{{.U}}"><p id="noticeItem">{{if .Known}}{{.Label}}{{else}}De geheime link is verlopen of ingetrokken.{{end}}</p>
+{{else if .Lesbrief}}<input type="hidden" name="lesbrief" value="{{.Lesbrief}}">
 <p class="f"><span>Over welke pagina gaat het?</span>
 {{if .Known}}<span class="hint" id="noticeItem">{{.Label}}</span>{{else}}<span class="hint" id="noticeItem">Een Lesbrief die niet (meer) bestaat.</span>{{end}}</p>
 {{else}}<label class="f"><span>Over welke pagina gaat het?</span>

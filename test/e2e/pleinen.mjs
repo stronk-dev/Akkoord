@@ -461,8 +461,8 @@ try {
   // The disabled card opens the same audience sheet as the planner.
   await S.ev(`document.querySelector('.cvshare a[data-openbaar]').click()`);
   check(await S.until(`return location.pathname.endsWith('/scene/${gig.id}')&&!!document.querySelector('#gigAnnounce')`), 'promo: Openbaar maken opens the gig audience sheet');
-  await S.ev(`const f=document.querySelector('#gigAnnounce');f.elements.promo.click();f.elements.plein.value='${utrecht.id}';f.elements.region.value='utrecht';f.elements.blurb.value='Komen jullie 12 juni?';`);
-  check(await S.ev(`const f=document.querySelector('#gigAnnounce');return f.elements.scene.checked&&f.elements.public.checked`),'promo: public and Scene are explicit before saving');
+  await S.ev(`const f=document.querySelector('#gigAnnounce');f.querySelector('[name=audience][value=public]').click();f.elements.promo.click();f.elements.plein.value='${utrecht.id}';f.elements.region.value='utrecht';f.elements.blurb.value='Komen jullie 12 juni?';`);
+  check(await S.ev(`const f=document.querySelector('#gigAnnounce');return f.elements.audience.value==='public'&&f.elements.promo.checked`),'promo: public and Scene are explicit before saving');
   if (SHOTS) { for(const w of [390,1440]) { await S.size(w,w===390?844:900);await sleep(250);await S.shot(`${SHOTS}/gig-announce-${w}.png`) } await S.size(1280,900) }
   await sceneAction(S, 'announce', '#gigAnnounce button.pri');
   check(await S.until(`return !document.querySelector('#gigAnnounce')&&document.querySelector('#gigAudience')?.textContent.includes('openbaar')`), 'promo: one save updates the audience line',await S.ev(`return document.querySelector('#gigAnnounce [role=alert]')?.textContent`));
