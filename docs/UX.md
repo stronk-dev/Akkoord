@@ -158,13 +158,13 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Kletsen | The band channel, the Aanhang channel, channels per topic; a *Mededeling* that reaches everyone, one per day (K51). | Overleg → Kanalen (*Algemeen*, *Aanhang*) → composer → *Mededeling*; Vandaag → *Kanaal* tile |
-| 2. Bespreken | A topic on a song, set or rehearsal; a proposal (add or drop a song, a part) with a deadline; vote, apply. | Overleg → *Onderwerpen en voorstellen*; the song's Overleg; Vandaag → *Te doen* |
+| 2. Bespreken | A topic on a song, set or rehearsal; an agreement on a part, chart, reference, set order or retiring a song with a deadline. | Overleg → *Onderwerpen en voorstellen*; the song's Overleg; Vandaag → *Te doen* |
 | 3. Bijblijven | Notices, what changed, who wrote to me; *Stil* for a channel or a band (K51). | The bell (Meldingen); Vandaag → *Wat heb ik gemist?*; Overleg → Inbox; the channel's header → *Stil*; Ik → Instellingen → Meldingen → *Bandgesprekken stil* |
 | 4. Eén op één | A Gesprek with a bandmate (*Bericht* on their card or face) or with a musician in another band, after a contact request; every message is told (bell, push, e-mail per your settings). | Band → Leden → card → *Bericht*; Overleg → Inbox (Gesprekken); Vandaag → *Voor jou* |
 | 5. Tussen bands | A space with a connected band; a plein by region, genre or topic. | Overleg → Ruimtes, Scene → Pleinen |
 | 6. Ingrijpen | Close, move, pin or rename a topic. Read the log, hide a message or appeal a decision. | Scene → Pleinen → topic → ⋯, *Logboek*, *Bezwaar maken* |
 
-**Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
+**Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`, `lid-change-deadline`,
 `lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-announce`, `lid-mute-channel`, `lid-plein`, `lid-cafe-read`, `nob-cafe`, `nob-plein-propose`, `lid-scene-open`, `nob-voorjou`, `inv-voorjou`, `leider-voorjou`, `mod-plein`, `mod-topic`, `leider-promo`, `leider-plein-promo`, `leider-plein-openbaar`,, `nob-day1`, `nob-firstpost`
 `mod-slow`, `mod-rust`. Without a path yet (`none`): `lid-ask-bandmate`,
 `inv-dm-notice`, `lid-prikbord-replies`
@@ -7498,6 +7498,21 @@ notifications on this device.
 From Bezetting, add or edit a part and choose *Voorstellen* instead of the default direct save. From *Overleg → Onderwerpen en voorstellen → Bezetting voorstellen*, select a song, then the part. The latter path starts in proposal mode. The proposed deadline defaults to two days ahead and uses the device’s local time.
 
 Use *Voorstellen* to find an active or completed decision. Compare the current and proposed assignments, respond, retract a response or mute the thread. After *Bezwaar* the composer receives focus. A member can open the same Bezetting from the proposal and undo an applied change if its base is current. The deadline runs on the server. Offline replies are never queued as consent.
+
+### Song and set agreements
+
+A member can choose *Voorstel met deadline* in a song's Overleg, in a
+setlist's *Meer* menu, in *Overleg → Onderwerpen* or from the menu of a
+band message. The last route opens a separate topic for full members.
+The original conversation keeps its audience and replies. No message is copied.
+
+For a song, choose the key, tempo, ending, a shared reference take or
+*Niet meer spelen*. The first three update the Bandversie. An ending is
+a single *Einde* entry in Notes. Other notes remain in place. A setlist
+question moves or removes one occurrence, or inserts a song. The agreed
+change is shown alongside the deadline, objections and the names of the
+members who have yet to vote. *Herinner* is manual and limited to once
+a day per question. *Terugdraaien* checks the exact resulting version.
 
 ### Equipment inside a band
 

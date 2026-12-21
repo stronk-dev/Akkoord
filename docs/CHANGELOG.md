@@ -6,6 +6,10 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0162 extends internal deadline proposals to keys, tempi, endings,
+  shared reference takes, setlist changes and retiring songs. The existing
+  reminder route now handles members still to vote on a pending decision.
+
 - Landing page: the two sides name the main features. *Voor je band* adds Samen spelen, your own part per song, stand-ins and the stage plan, splitting a rehearsal into parts, and choosing songs together; *De Scene* renames its agenda to Spelen (the Scene tab's name) and adds Uitbrengen (releases and following). README's Scene line matches. Going live joins the text when it lands (T35).
 - Shared menu, question, panel and page controls use the available viewport. Song dialogs guard unsaved edits on dismissal and restore keyboard focus.
 

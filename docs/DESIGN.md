@@ -1460,6 +1460,26 @@ Every active full member can explicitly apply or reject a pending part before th
 
 The app checks due decisions in batches at startup and every five seconds. After taking the write lock it rechecks the deadline, objections, author, access, scope and role base. It commits one role revision and the applied state together. Objections close the decision as blocked, a conflicting change or vanished target as stale. A stale addition can be reviewed as a fresh draft after checking the current lineup. The earlier votes stay on the original thread. A failure rolls back the transaction for retry. An applied decision can be undone by a full member against its exact resulting base. Undo is another revision, including when removing the override restores inheritance. The proposal and its discussion remain accessible. Existing add and drop proposals keep their majority rule.
 
+### Song and setlist proposals
+
+Migration 0162 distinguishes key, tempo, ending, reference, setlist and retirement
+decisions from part assignments. `POST /api/threads/change` opens an internal
+topic with its own immutable target and deadline. It shares the part decision
+worker, voter eligibility, explicit override confirmation, withdrawal, muting
+and discussion. Each question can be pending once per target. The member
+reminder route rechecks the deadline, eligibility, missing votes, blocks and
+mute settings under the existing daily limit.
+
+The transaction checks the original song head and Bandversie. Key changes
+use the editor's chord, tab and grip transposition. An ending is a Notes
+entry. These edits and undo each make a checkpoint revision. A setlist move,
+addition or removal keeps the other rows and checks the set revision.
+Retiring a song follows its regular status path. A reference requires the
+exact shared recording revision and chapter of that song. Recording details
+are resolved again before display. Status and reference changes each advance
+a guard even when the value is later restored. Only the server keeps the
+inverse and applies it against the resulting version.
+
 ### Conversation model
 One model for every discussion: band channels, subject threads and repertoire
 proposals, a song's (or section's) threads, setlist and rehearsal agenda-item
