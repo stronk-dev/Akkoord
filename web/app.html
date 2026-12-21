@@ -1021,7 +1021,14 @@ textarea#src:focus-visible{outline:none}
 /* Band and Ik: one readable column of cards, tabs on top (also on a phone) */
 .pagewrap{padding:18px;display:grid;gap:14px;max-width:880px;width:100%;align-content:start;align-self:flex-start;margin:0 auto}
 .pagewrap>section{background:var(--card);border-radius:16px;padding:18px;display:grid;gap:8px;align-content:start}
-#vIk .pagewrap:has(> :is(#ikOverview,#ikSettings):not([hidden])){max-width:1200px;grid-template-columns:minmax(0,1fr)}
+/* A section change keeps the navigation on the same baseline. The forms
+   below choose their own reading width within the available workspace. */
+#vIk .pagewrap,#vBand .pagewrap{max-width:1380px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:701px){
+  #vIk,#vBand{scrollbar-gutter:stable}
+  #bTabs,#ikTabs{flex-wrap:wrap;row-gap:2px;overflow:visible;mask-image:none}
+  #bTabs a,#ikTabs a{min-height:44px}
+}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 .tabs a{flex:none;display:inline-flex;align-items:center;gap:6px;padding:9px 12px;color:var(--mut);text-decoration:none;font-weight:600;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs a:hover{color:var(--ink)}.tabs a.on{color:var(--accent-text);border-bottom-color:var(--accent-text)}
@@ -1106,6 +1113,16 @@ textarea#src:focus-visible{outline:none}
 .bpPublic .bpshow legend{margin-bottom:10px}
 .bpshow,.mkbands{min-width:0;border:0;padding:0;margin:0;display:grid;gap:6px}
 #bPageBox .form,#ikCard .form{max-width:560px}
+#bPageBox #bEdit,#ikCard #mkForm,#ikCard .mkpreview{max-width:none}
+#bEdit .bpfields{display:grid;align-content:start;min-width:0;gap:12px}
+#bEdit{grid-template-columns:repeat(auto-fit,minmax(min(100%,405px),1fr));column-gap:24px;align-items:start}
+#bEdit .actions{grid-column:1/-1}
+:is(#bEdit,#mkForm) .field-pair{align-items:start}
+:is(#bEdit,#mkForm) .field-pair :is(input,select):not([type=hidden]){min-height:44px}
+:is(#bEdit,#mkForm) .field-pair .field{align-content:start}
+#mkForm .mkinsts:empty{display:none}
+#mkForm .mklvrow :is(select,input){width:100%;min-width:0;min-height:44px}
+#mkForm .mklvedit{min-width:0}
 .mkcard{display:flex;gap:12px;align-items:flex-start;min-width:0;flex:1}.mkcard .grow{min-width:0;display:grid;gap:3px}
 .mkcard .mkline .ic{width:14px;height:14px;vertical-align:-2px}
 .mkchips{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0}

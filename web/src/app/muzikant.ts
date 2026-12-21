@@ -76,7 +76,17 @@ const MK_CSS = `
 .mppage:has(.mpchannel),#ikCard{container-type:inline-size}
 .mplayout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
 .mplayout>*{min-width:0;display:grid;gap:12px}
-#vIk .pagewrap:has(#ikCard:not([hidden])){max-width:1180px;grid-template-columns:minmax(0,1fr)}
+#ikCard .mkresult{align-content:start;min-width:0}
+#ikCard .mplayout>div{grid-template-columns:minmax(0,1fr)}
+@container(max-width:819px){
+  #ikCard .mkresult{display:contents}
+  #mkPreview{order:-1;margin:0}
+}
+@container(min-width:820px){
+  #ikCard .mplayout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+  #ikCard .mkresult{padding-left:24px;border-left:1px solid var(--line)}
+  #ikCard .mkresult .mpchannel{padding:0;border:0}
+}
 @container(min-width:820px){
   .mplayout:has(.mpchannel:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
   .mplayout .mpchannel{border-left:1px solid var(--line);padding-left:24px}
@@ -332,14 +342,15 @@ export async function showCardEditor() {
   const levels: Record<string, Level> = { ...(c.levels ?? {}) };
   el.innerHTML = `<h2>${tx('ik.tabCard')}</h2>
     <span id="mkLive" hidden></span><p class="small">${tx('firstcard.intro')}</p>
-    <div class="mplayout"><div>${!c.on && location.hash.startsWith('#mkChannel') ? `<p id="mkPublishHint">${tx('firstcard.publishFirst')}</p>` : ''}<div class="mkpreview" id="mkPreview" aria-live="polite"></div>
+    <div class="mplayout"><div>${!c.on && location.hash.startsWith('#mkChannel') ? `<p id="mkPublishHint">${tx('firstcard.publishFirst')}</p>` : ''}
     <form id="mkForm" class="form">
       <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>${tx('firstcard.show')}<span class="small">${tx('firstcard.hidden')}</span></span></label>
       <div class="field-pair">
         <label class="field"><span>${tx('firstcard.name')}</span><input name="name" maxlength="40" value="${esc(c.name)}"></label>
-        <div class="field"><span id="mkInstL">${tx('firstcard.instruments')}</span><div class="mkinsts" id="mkInsts" role="list" aria-labelledby="mkInstL"></div>
-          <div class="row" id="mkSuggest" hidden></div>
+        <div class="field"><span id="mkInstL">${tx('firstcard.instruments')}</span>
           ${instSelect({ name: 'addinst', as: 'part', empty: tx('firstcard.add'), label: tx('firstsub.add') })}
+          <div class="mkinsts" id="mkInsts" role="list" aria-labelledby="mkInstL"></div>
+          <div class="row" id="mkSuggest" hidden></div>
           <input type="hidden" name="instruments" value="${esc(c.instruments.join(', '))}"></div>
       </div>
       <fieldset class="mklvedit" id="mkLevels"></fieldset>
@@ -358,7 +369,10 @@ export async function showCardEditor() {
       <div class="actions"><button class="pri">${icon('check')} ${tx('firstcard.save')}</button></div>
     </form>
     ${c.id ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} ${tx('firstcard.removeCard')}</button> ${tx('firstcard.keep')}</p>` : ''}
-    </div><section id="mkChannel" class="mpchannel" aria-label="${esc(tx('firstcard.channel'))}" hidden></section></div>
+    </div><div class="mkresult">
+      <div class="mkpreview" id="mkPreview" aria-live="polite"></div>
+      <section id="mkChannel" class="mpchannel" aria-label="${esc(tx('firstcard.channel'))}" hidden></section>
+    </div></div>
     <section id="mkVideos"></section>
     <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="rpOwnBox" hidden></section>
