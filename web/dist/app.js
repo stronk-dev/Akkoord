@@ -8415,7 +8415,7 @@ ${Igt()}${Ggt()}${eft()}${Pgt()}${tft()}${nft()}${aft()}${ift()}${rft()}${sft()}
     ${g?`<section id="releases" aria-labelledby="ownReleaseHeading">
       <div class="otop"><h3 id="ownReleaseHeading" tabindex="-1">${n("personalMusic.title")}</h3>
       <div class="oacts"><a class="btn sm" href="/ik/muzikantkaart#mkPosts">${n("firstday.musician")}</a>
-      <a class="btn sm" href="/ik/opnames">${n("firstchannel.go")}</a></div></div>
+      <a class="btn sm" href="/ik/opnames">${v("x")} ${n("firstcard.close")}</a></div></div>
       <div data-owner-list><p role="status">${n("firstguide.loading")}</p></div></section>`:""}
     ${f?`<p class="onote" tabindex="-1" role="status" id="ownUnavailable">${n("personalMusic.missing")}</p>`:""}
     ${s.recordings.length+s.media.length>8||kl.query?`<input type="search" id="ownFind" value="${m(kl.query)}" aria-label="${A("uiIk.opnamesZoeken")}" placeholder="${A("uiIk.zoekOpNaamOfDatum")}">`:""}
