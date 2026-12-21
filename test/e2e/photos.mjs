@@ -130,7 +130,12 @@ try {
   await B.ev(`document.querySelector('dialog.mlb').dispatchEvent(new KeyboardEvent('keydown',{key:'+',bubbles:true}))`);
   if (clip) {
     await B.ev(`document.querySelector('dialog.mlb').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
-    check(await B.until(`const v=document.querySelector('.mlb video.mlb-v');return v&&${mre(video.id, '[so]')}.test(v.src)`), 'the video plays in the lightbox');
+    // A constrained connection may automatically pick the signed low-bandwidth copy.
+    check(await B.until(`const v=document.querySelector('.mlb video.mlb-v');
+      if(!v)return false;
+      const low=!!v.closest('dialog').querySelector('[data-low-copy]');
+      return low ? ${mre(video.id, 'z')}.test(v.src) : ${mre(video.id, '[so]')}.test(v.src)`),
+      'the lightbox uses the signed variant for this video and labels a low-bandwidth copy');
     check(await B.until(`const v=document.querySelector('.mlb video.mlb-v');return v&&v.readyState>=1&&v.duration>1`, 15000), 'the video loads (Range requests)');
     await listenShots(B, 'video', '.mlb video.mlb-v');
   }
