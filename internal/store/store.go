@@ -38,6 +38,10 @@ type Store struct {
 	// The server's push dispatcher (server/push.go) listens; it re-reads the
 	// notice list itself, so the hook carries no content.
 	Noticed func(acct, member, ws int64)
+	// BroadcastVisible rechecks the full player gate before delivering a
+	// live notice. BroadcastChanged updates the account's open tabs.
+	BroadcastVisible func(ctx context.Context, id, account int64) bool
+	BroadcastChanged func(account int64)
 	// TierChanged, when set, hears that member's tier changed without a
 	// request of theirs (an invaller's end date passed, invallerend.go).
 	TierChanged func(member, ws int64)
