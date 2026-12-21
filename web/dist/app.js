@@ -46,6 +46,19 @@
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .ikset .snone{padding:10px 0}
 .ikset.filtering .ikjump{visibility:hidden}
+/* Changes to the action label must not move the value column between
+   neighbouring account or preference rows. Both sign-in options remain
+   in reading order when there is room to compare them side by side. */
+#ikGroups{container:settings-groups / inline-size}
+@container settings-groups (min-width:820px){
+  #ikGroups .srhead{grid-template-columns:minmax(0,42%) minmax(0,1fr) fit-content(40%)}
+  #ikGroups .srow.local .srhead{grid-template-columns:minmax(0,calc(42% - 7px)) minmax(0,1fr) fit-content(40%)}
+  #ikGroups #aSignin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px}
+  #ikGroups #aSignin>.accountBox{align-content:start;margin:0}
+  #ikGroups #aSignin>:is(#accountRecoveryGuide,#secList){grid-column:1/-1}
+  #ikGroups #pwForm .field-pair{align-items:end}
+  #ikGroups #pwForm input:not([type=checkbox]){min-height:44px}
+}
 @media (max-width:720px){
   .iksetbody{grid-template-columns:minmax(0,1fr)}
   .ikjump{position:static;gap:0}
@@ -10208,7 +10221,17 @@ Repeteren
   #ikOverview .ovband{display:grid;grid-template-columns:fit-content(45%) minmax(0,1fr);overflow-wrap:anywhere}
 }
 #ikOverview .ovwait{margin:0;font-size:16px}
-#ikOverview .ovwait a{font-weight:600}
+#ikOverview .ovwait a{display:flex;align-items:center;min-height:48px;line-height:1.35;color:var(--ink);font-weight:600;text-decoration:none}
+#ikOverview .ovwait a:hover{text-decoration:underline}
+#ikOverview .ovActions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
+#ikOverview #ovWeek{max-width:none;min-width:0;margin:0}
+#ikOverview #ovWeek>summary{cursor:pointer;line-height:48px}
+@container overview (min-width:880px){
+  #ikOverview .ovActions{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  #ikOverview .ovActions:has(#ikCrew){grid-template-columns:repeat(3,minmax(0,1fr))}
+  #ikOverview .ovActions:has(#ovWeek[open]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ikOverview #ovWeek[open],#ikOverview .ovActions:not(:has(#ikCrew)):has(#ovWeek[open]) .ovwait{grid-column:1/-1}
+}
 `,dGe=!1,cGe=0;async function mGe(e,t=()=>""){if(vS(),!dGe){dGe=!0;let m=document.createElement("style");m.textContent=mht,document.head.append(m)}let n=I.me;if(!n)return;tbe();let a=++cGe,i=`<a class="ovpic" href="/ik/profiel" aria-label="${u(g("ov.editProfile"))}" data-tip="${u(g("ov.editProfile"))}">${ln(n,64)}</a>`;e.querySelector(".tkop")||(e.innerHTML=hS({pic:i,title:n.name,context:"",summary:g("common.loading")})+t());let r=await E("GET","/api/me/overzicht",void 0,!0);if(a!==cGe||n.id!==I.me?.id||e.hidden)return;if(!r.ok){e.innerHTML=hS({pic:i,title:n.name,summary:g("ov.unavailable")})+t();return}let s=r.j,o=oht(s),l=`<p class="ovwait" id="ovWait"><a href="/vandaag">${s.todo_count?rt("ov.waits",s.todo_count):g("ov.waitsNone")} · ${g("ov.toToday")} ›</a></p>`,d=["lid","invaller","aanhang"].includes(n.tier??"lid")?`<button type="button" id="ikCrew" aria-haspopup="dialog">
     ${k("flag")}<b>${u(g("myCrew.title"))}</b>
     <span class="small">${u(s.crew_count?g("myCrew.count",{n:s.crew_count}):g("myCrew.gigs"))}</span>${k("right")}</button>`:"",c=(s.machines??[]).map(m=>`<section class="ovmachine" data-my-machine>
@@ -10216,7 +10239,7 @@ Repeteren
     <strong>${u(m.can_stop?g("ov.stopOK"):g("ov.stopWait"))}</strong>
     <p class="small">${u(rt("ov.assigned",m.duties))} · ${u(g("ov.busy",{n:m.running}))} · ${u(m.free==null?g("ov.noFree"):g("ov.free",{size:kt(m.free)}))}</p>
     ${m.can_stop?"":'<p class="small">'+u(g("ov.transfer"))+"</p>"}
-  </section>`).join("");if(e.innerHTML=hS({pic:i,title:n.name,context:sht(s.bands),summary:o.text,kind:o.kind})+c+t(s)+d+GH(uht(s))+l+'<details id="ovWeek" class="tkpanel"><summary>Mijn weekoverzicht</summary><div id="ovWeekBody"></div></details>',e.querySelector("#ikCrew")?.addEventListener("click",nbe),s.card?.on){let m=document.createElement("span");m.id="ovLive",e.querySelector(".tkoptext").append(m),sS(m,!0)}let p=e.querySelector("#ovWeek");p.ontoggle=()=>{p.open&&sGe(p.querySelector("#ovWeekBody"))},location.hash==="#week"&&(p.open=!0,p.scrollIntoView({block:"start"})),l6(e),e.querySelector("[data-code]")?.addEventListener("click",()=>{SD()}),e.querySelectorAll("a[data-switch]").forEach(m=>m.onclick=f=>{f.metaKey||f.ctrlKey||f.shiftKey||(f.preventDefault(),m.dataset.switch===Ye()?Le(m.dataset.path):po(m.dataset.switch,m.dataset.path))})}_i();le();fe();Kh();Uk();pM();vc();cM();em();le();var jS=()=>mge(location.search);function Dr(e,t={}){let n=new URLSearchParams({tab:e});for(let[a,i]of Object.entries(t))i!==void 0&&i!==""&&n.set(a,String(i));return"/beheer?"+n}function Rn(e,t,n={},a=""){return`<a class="${a}" href="${u(Dr(t,n))}">${u(e)}</a>`}var $S=e=>e&&/^[1-9]\d{0,14}$/.test(e)?Number(e):void 0,WV=50,ght={newest:"Nieuwste eerst",oldest:"Oudste eerst"};function gGe(e,t){return Object.entries(e).map(([n,a])=>`<option value="${u(n)}"${t===n?" selected":""}>${u(a)}</option>`).join("")}function Fb(e){let t=jS(),n=t.tab,a=e.scope||t.view,i=a===t.view?t.params:new URLSearchParams,r=e.categories,s=e.sorts??ght,o=(T,z,H="")=>{let B=i.get(T);return B!==null&&Object.hasOwn(z,B)?B:H},l=$S(i.get("page"))??1,d=i.get("q")?.trim().slice(0,100)||"",c=o("category",r,e.category||""),p=o("sort",s,Object.keys(s)[0]),m=e.plans?.find(T=>T.key===i.get("plan"))?.key,f=e.band?$S(i.get("band")):void 0,b=e.account?$S(i.get("account")):void 0,h=e.band&&!f?i.get("bandName")?.trim().slice(0,100):void 0,v=e.account&&n==="logboek"&&!b?i.get("accountName")?.trim().slice(0,100):void 0,w={page:l,q:d,category:c,sort:p,plan:m,band:f,account:b,bandName:h,accountName:v},x=new URLSearchParams;for(let[T,z]of Object.entries(w))z&&x.set(T,String(z));let S=T=>Dr(n,{view:a,...w,page:1,...T});function j(T,z){let H=T.map(C=>({item:C,...z(C)})).filter(C=>(!c||c==="all"||C.category===c)&&(!d||C.terms.join(" ").toLocaleLowerCase("nl").includes(d.toLocaleLowerCase("nl"))));H.sort((C,N)=>p==="name"?(C.name||"").localeCompare(N.name||"","nl"):p==="oldest"?C.at-N.at:N.at-C.at);let B=Math.min(l,Math.max(1,Math.ceil(H.length/WV)));return{items:H.slice((B-1)*WV,B*WV).map(C=>C.item),total:H.length,page:B}}function y(T){let z=(B,C,N,D)=>`<label class="field"><span>${C}</span>
+  </section>`).join("");if(e.innerHTML=hS({pic:i,title:n.name,context:sht(s.bands),summary:o.text,kind:o.kind})+c+t(s)+GH(uht(s))+'<div class="ovActions">'+d+l+'<details id="ovWeek" class="tkpanel"><summary>Mijn weekoverzicht</summary><div id="ovWeekBody"></div></details></div>',e.querySelector("#ikCrew")?.addEventListener("click",nbe),s.card?.on){let m=document.createElement("span");m.id="ovLive",e.querySelector(".tkoptext").append(m),sS(m,!0)}let p=e.querySelector("#ovWeek");p.ontoggle=()=>{p.open&&sGe(p.querySelector("#ovWeekBody"))},location.hash==="#week"&&(p.open=!0,p.scrollIntoView({block:"start"})),l6(e),e.querySelector("[data-code]")?.addEventListener("click",()=>{SD()}),e.querySelectorAll("a[data-switch]").forEach(m=>m.onclick=f=>{f.metaKey||f.ctrlKey||f.shiftKey||(f.preventDefault(),m.dataset.switch===Ye()?Le(m.dataset.path):po(m.dataset.switch,m.dataset.path))})}_i();le();fe();Kh();Uk();pM();vc();cM();em();le();var jS=()=>mge(location.search);function Dr(e,t={}){let n=new URLSearchParams({tab:e});for(let[a,i]of Object.entries(t))i!==void 0&&i!==""&&n.set(a,String(i));return"/beheer?"+n}function Rn(e,t,n={},a=""){return`<a class="${a}" href="${u(Dr(t,n))}">${u(e)}</a>`}var $S=e=>e&&/^[1-9]\d{0,14}$/.test(e)?Number(e):void 0,WV=50,ght={newest:"Nieuwste eerst",oldest:"Oudste eerst"};function gGe(e,t){return Object.entries(e).map(([n,a])=>`<option value="${u(n)}"${t===n?" selected":""}>${u(a)}</option>`).join("")}function Fb(e){let t=jS(),n=t.tab,a=e.scope||t.view,i=a===t.view?t.params:new URLSearchParams,r=e.categories,s=e.sorts??ght,o=(T,z,H="")=>{let B=i.get(T);return B!==null&&Object.hasOwn(z,B)?B:H},l=$S(i.get("page"))??1,d=i.get("q")?.trim().slice(0,100)||"",c=o("category",r,e.category||""),p=o("sort",s,Object.keys(s)[0]),m=e.plans?.find(T=>T.key===i.get("plan"))?.key,f=e.band?$S(i.get("band")):void 0,b=e.account?$S(i.get("account")):void 0,h=e.band&&!f?i.get("bandName")?.trim().slice(0,100):void 0,v=e.account&&n==="logboek"&&!b?i.get("accountName")?.trim().slice(0,100):void 0,w={page:l,q:d,category:c,sort:p,plan:m,band:f,account:b,bandName:h,accountName:v},x=new URLSearchParams;for(let[T,z]of Object.entries(w))z&&x.set(T,String(z));let S=T=>Dr(n,{view:a,...w,page:1,...T});function j(T,z){let H=T.map(C=>({item:C,...z(C)})).filter(C=>(!c||c==="all"||C.category===c)&&(!d||C.terms.join(" ").toLocaleLowerCase("nl").includes(d.toLocaleLowerCase("nl"))));H.sort((C,N)=>p==="name"?(C.name||"").localeCompare(N.name||"","nl"):p==="oldest"?C.at-N.at:N.at-C.at);let B=Math.min(l,Math.max(1,Math.ceil(H.length/WV)));return{items:H.slice((B-1)*WV,B*WV).map(C=>C.item),total:H.length,page:B}}function y(T){let z=(B,C,N,D)=>`<label class="field"><span>${C}</span>
       <input type="search" maxlength="100" name="${B}" value="${N?"#"+N:u(D||"")}" placeholder="Naam of #nummer"></label>`,H=Object.entries(r).map(([B,C])=>`<button type="button" class="sm" data-category="${u(B)}" aria-pressed="${B===c}">${u(C)}</button>`).join("");return`<div class="admfilters"><h3>${u(e.title)} <span class="admpill" role="status">${T.total}</span></h3>
       <form class="admfind" data-search id="${e.form??"admFind"}">
         <label class="field"><span>Zoeken</span><input type="search" name="q" maxlength="100" value="${u(d)}" placeholder="${u(e.placeholder||e.title)}"></label>
@@ -10882,7 +10905,7 @@ Repeteren
             ${!s.video_rule&&!s.video_bands?"<p>Akkoord controleert de teruggehaalde bestanden. Kies Controleren voor de actuele stand.</p>":""}`:`<label class="admswitch"><input type="checkbox" id="fwConfirm"> Ik wil deze externe kopieën verwijderen.</label>${i("disconnect","Definitief ontkoppelen")}`}
         </details>`:""}
       </section></div>`;for(let b of e.querySelectorAll("[data-restore]"))b.disabled=!s.ready,b.onclick=()=>{qpe(t,b.dataset.restore==="band",a,!0)};let m=async b=>{let h=e.querySelector("#fwMessage"),v=!!e.querySelector("#fwConfirm")?.checked;if(b==="disconnect"&&!v){h.textContent="Vink eerst aan dat je de kopieën wilt verwijderen.",h.scrollIntoView({block:"nearest"});return}let w=e.querySelector("#fwToken"),x=b==="connect"?{endpoint:e.querySelector("#fwEndpoint").value,token:w?.value??""}:{};w&&(w.value=""),e.querySelectorAll("button").forEach(j=>j.disabled=!0),h.textContent="Bezig…";let S=await t("POST",n,{rev:s.rev,action:b,confirm:v,...x});if(e.isConnected)if(S.ok)r(S.j,b==="rotate"?"Sleutel vernieuwd.":"");else{let j=S.j?.error;if(j==="stale"||b==="check"){await a(aue[j]??"Controle mislukt.");return}h.textContent=aue[j]??"Dat lukte niet. Probeer het opnieuw.",e.querySelectorAll("button").forEach(y=>y.disabled=!1)}},f=e.querySelector("#fwForm");f&&(f.onsubmit=b=>{b.preventDefault(),m("connect")}),e.querySelectorAll("[data-fw][type=button]").forEach(b=>b.onclick=()=>m(b.dataset.fw))}await a()}le();fe();var M7e={sent:"Verzonden",connect:"Kan de mailserver niet bereiken",tls:"Beveiligde verbinding mislukt (geen TLS, of het certificaat klopt niet)",auth:"Inloggen geweigerd: controleer gebruiker en wachtwoord",sender:"Afzender geweigerd: mag dit account met dit adres versturen?",recipient:"Ontvanger geweigerd",temporary:"Tijdelijk geweigerd: probeer het later opnieuw",timeout:"Geen antwoord van de mailserver",invalid:"Een instelling klopt niet",limit:"Limiet bereikt"},iue=[["starttls","STARTTLS (verplicht)",587],["tls","TLS",465],["local","Geen: alleen een mailserver op deze machine",25]],$vt=`
-#admMail{display:grid;gap:10px}
+#admMail{display:grid;gap:10px;container:mail-setup / inline-size}
 #admMail h3{margin:0;display:flex;gap:8px;align-items:center}
 #admMail form{display:grid;gap:8px}
 #admMail .mailgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
@@ -10894,6 +10917,17 @@ Repeteren
 #admMail .limits input{width:80px}
 #admMail fieldset{border:0;padding:0;margin:0;display:grid;gap:6px}
 #admMail fieldset[disabled]{opacity:.55}
+/* Keep host, mode and port together, with credentials and sender below.
+   Wide panels can show both pairs of notification options in one glance. */
+@container mail-setup (min-width:940px){
+  #admMail .mailgrid{grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:end}
+  #admMail .mailgrid label{grid-column:span 3;min-width:0}
+  #admMail .mailgrid label:has([name=host],[name=mode]){grid-column:span 5}
+  #admMail .mailgrid label:has([name=port]){grid-column:span 2}
+  #admMail .mailgrid :is(input,select){height:44px}
+  #admMailUse fieldset{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px}
+  #admMailUse fieldset>:not(.admswitch),#admMailUse .admswitch:has([name=on]){grid-column:1/-1}
+}
 #admMail .maildomain{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 #admMail .maildomain code{overflow-wrap:anywhere}
 #admMail details summary{cursor:pointer;min-height:32px;display:flex;align-items:center;gap:6px}

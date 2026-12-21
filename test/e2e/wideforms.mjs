@@ -31,7 +31,7 @@ function measure(selector){
   const tabs=all(view,'#ikTabs,.admtabs,.admSelect')[0];
   const rows=all(body,'.srow,.admrow,.admcard,.admpanel>section,.admpanel>details,.trow,.tile,.ikrow');
   const controls=all(body,'input:not([type=hidden]),textarea,select,button,a[href],.sw').filter(e=>e.offsetWidth>2);
-  const fields=controls.map(e=>({id:e.id||e.dataset.row||e.dataset.jump||e.dataset.tab||e.tagName,
+  const fields=controls.map(e=>({id:e.id||e.name||e.dataset.unfold||e.dataset.jump||e.dataset.tab||null,
     type:e.type||e.tagName,box:xy(rect(e)),label:xy(rect(e.closest('label')))}));
   const inside=r=>r.left>=pane.left-1&&r.right<=pane.right+1&&r.top>=pane.top-1&&r.bottom<=pane.bottom+1;
   const usable=e=>{
@@ -58,10 +58,19 @@ async function capture(p,role,name,selector,width) {
   const data=await p.ev(read);
   const dx=(a,b)=>a&&b?b[0]-a[0]:null;
   const f={role,name,width,...data,settle:dx(early.content,data.content),tabShift:dx(early.tabs,data.tabs),
-    fieldShift:early.fields.filter(e=>e.id!==e.type&&data.fields.some(x=>x.id===e.id&&x.box[0]!==e.box[0])).map(e=>e.id)};
+    fieldShift:early.fields.filter(e=>e.id&&early.fields.filter(x=>x.id===e.id).length===1&&data.fields.filter(x=>x.id===e.id).length===1&&
+      data.fields.some(x=>x.id===e.id&&x.box[0]!==e.box[0])).map(e=>e.id)};
   frames.push(f);
   const label=`${role}-${name}-${width}`;
   check(f.content[2]>0&&f.content[3]>0,label+' has content',f.content);
+  const paired=frames.find(r=>r!==f&&r.width===width&&r.role===role&&r.firstTab&&f.firstTab&&r.name!=='overview'&&name!=='overview');
+  check(f.overflow<=1&&!f.outside.length&&!f.tabShift&&!f.settle&&(!paired||[0,2].every(i=>f.firstTab[i]===paired.firstTab[i])),
+    label+' tabs, visible fields and content keep their horizontal positions', [f.tabs,paired?.tabs,f.outside,f.overflow]);
+  if(name==='inrichten-email'&&width>=1366){
+    const row=(...names)=>new Set(names.map(n=>f.fields.find(x=>x.id===n)?.box[1])).size===1;
+    check(f.fields.some(x=>x.id==='host')&&row('host','mode','port')&&row('user','password','from_name','from'),
+      label+' server settings, credentials and sender controls align by row');
+  }
   if(dir&&([1440,390].includes(width)||[320,1920].includes(width)&&['account','weergave','inrichten-email','overview','toelaten'].includes(name))){
     f.shot='wideform-'+label+'.png';
     await p.shot(dir+'/'+f.shot);
@@ -81,6 +90,19 @@ async function settings(p,role) {
       await click(p,`#ikJump a[data-jump="${g}"]`);
       if(!await p.until(`return document.getElementById('ikSet')?.dataset.at==='${g}'`))throw Error('Settings jump '+g);
       await capture(p,role,g,sel,w);
+      if(g==='account'){
+        const button=sel+' [data-unfold=signin]';
+        if(!await visible(p,'#pwUser'))await click(p,button);
+        await wait(p,'#pwUser');
+        await p.ev("document.getElementById('aSignin').scrollIntoView({block:'start',behavior:'instant'})");
+        const signin=await capture(p,role,'signin','#aSignin',w);
+        const cols=await p.ev("return ['pkBox','pwForm','pwUser','pwNew'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return [r.x,r.y,r.width,r.height]})");
+        const [keys,form,user,pw]=cols;
+        check(!signin.fieldShift.length&&(w>=1366?
+          keys[0]+keys[2]<=form[0]&&keys[1]===form[1]&&user[1]===pw[1]&&user[3]===pw[3]:
+          keys[1]+keys[3]<=form[1]&&user[1]+user[3]<=pw[1]),role+' sign-in options align and fit at '+w,cols);
+        await click(p,button);
+      }
       if(await visible(p,sel+' .sgback'))await click(p,sel+' .sgback');
     }
     check(groups.includes('account')&&groups.includes('weergave')&&(role==='geen'||groups.includes('privacy')),role+' visits every group at '+w,groups);

@@ -895,7 +895,7 @@ test/e2e/frameworksadmin.mjs frameworksadmin
 internal/server/mail*.go        mail mailrecover
 internal/store/mail.go          mail mailrecover
 web/src/app/mail.ts             mail mailrecover
-web/src/app/adminmail.ts        mail
+web/src/app/adminmail.ts        mail wideforms
 web/src/app/serversetup.ts      mail
 web/src/app/admindashboard.ts   mail
 web/src/app/beheer.ts           mail
