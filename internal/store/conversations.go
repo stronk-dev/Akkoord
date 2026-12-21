@@ -903,13 +903,6 @@ func (s *Store) CreateConv(ctx context.Context, m Member, c Conv, first string, 
 		if err := s.checkSong(ctx, ws, c.Song); err != nil {
 			return Conv{}, err
 		}
-		if c.Version != 0 {
-			var ok bool
-			s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE id = ? AND version_of = ? AND deleted_at IS NULL)`, c.Version, c.Song).Scan(&ok)
-			if !ok || c.Song == 0 {
-				c.Version = 0
-			}
-		}
 		if err := s.checkIn(ctx, "setlists", ws, c.Setlist); err != nil {
 			return Conv{}, err
 		}
@@ -937,6 +930,14 @@ func (s *Store) CreateConv(ctx context.Context, m Member, c Conv, first string, 
 		return Conv{}, err
 	}
 	defer tx.Rollback()
+	// A topic about a particular chart must not silently become a topic
+	// about the whole song if the version disappeared while composing.
+	if c.Version != 0 && (c.Song == 0 || !isVersionOf(ctx, tx, c.Version, c.Song)) {
+		if c.Kind == KindTopic {
+			return Conv{}, ErrNotFound
+		}
+		c.Version = 0
+	}
 	if c.Kind == KindAdd {
 		// One Kiezen route (kiezen.go): the proposal is a song on suggestie.
 		if err := proposeSongTx(ctx, tx, m, &c); err != nil {

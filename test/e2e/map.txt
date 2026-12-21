@@ -171,7 +171,7 @@ test/e2e/demo-band.mjs          widescreen
 test/e2e/wide-indexes.mjs       widescreen
 test/e2e/wideobjects.mjs        SELF
 test/e2e/demo-band.mjs          wideobjects
-test/e2e/song-actions.mjs       wideobjects
+test/e2e/song-actions.mjs       wideobjects versions
 web/src/app/afspraak.ts         wideobjects
 web/src/app/setlists.ts         wideobjects
 web/src/app/songs.ts            wideobjects
@@ -1149,7 +1149,7 @@ web/src/song/rhythm.ts             tempo songs layout gig play kant review reach
 testdata/rhythm.json               NONE
 web/src/app/sethints.ts           tempo
 web/src/app/setlists.ts           tempo
-internal/server/setlists.go       tempo setphone reach
+internal/server/setlists.go       tempo setphone reach versions afspraak
 web/src/app/draaiboek.ts          tempo
 web/src/app/songs.ts              tempo layout band reach
 web/src/app/follow.ts             tempo tracksplay gig play followset player setphone reach judge recordings playerfull pitch pitchnofx
@@ -1696,7 +1696,7 @@ internal/store/mystorage.go      ownrec
 
 # The afspraak page (K47 step 1): one page per rehearsal or gig, its entries
 web/src/app/afspraak.ts                  afspraak overleg journeys reach
-web/src/app/afspraakpure.ts              afspraak overleg journeys reach
+web/src/app/afspraakpure.ts              afspraak overleg journeys reach versions
 web/src/app/afspraakpure.test.ts         NONE
 test/e2e/afspraak.mjs                    SELF
 web/src/app/planner.ts                   afspraak

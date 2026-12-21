@@ -13,7 +13,6 @@ import { proposeChange, canPropose } from './changeproposal.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
 import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
-import { shownVersion, versionList } from './versions.ts';
 import { decisionHtml, showArrangement, confirmResolution } from './partdecision.ts';
 import { songRoles } from './songroles.ts';
 import { onLive, onLiveOpen } from './live.ts';
@@ -31,7 +30,7 @@ import {
 
 interface Talk { threads: number; comments: number; unread: number; proposals: number }
 interface SongInfo { id: number; title: string; artist: string; status: string; archived_at?: number }
-interface SongDoc extends SongInfo { body: string; rev: number }
+interface SongDoc extends SongInfo { body: string; rev: number; version?: number; band_version?: number; version_of?: number }
 interface SetInfo { id: number; name: string }
 interface Ev { id: number; day: string; kind: string }
 
@@ -42,6 +41,7 @@ type Pane =
 
 let counts: Record<string, Talk> = {};
 let unreadAll = 0; // threads with something unread, band-wide
+let songVersion: number | undefined;
 let songId: number | null = null; // the band song open in the songs view
 let pane: Pane | null = null;
 let promoting = 0, renaming = false;
@@ -89,8 +89,9 @@ export function talkDots(list: HTMLElement) {
   }
 }
 /** songs.ts hook: which band song is open (null: none or a device-only song). */
-export function talkSong(id: number | null) {
+export function talkSong(id: number | null, version?: number) {
   songId = id;
+  songVersion = version;
   drawButton();
 }
 function drawButton() {
@@ -172,7 +173,10 @@ async function promoAction(a: string, c: Msg | undefined, btn: HTMLElement) {
   if (a !== 'doprom') return false;
   const sec = btn.closest('.rprom')?.querySelector('select')?.value ?? '';
   btn.setAttribute('disabled', '');
-  if (await promote(c as unknown as Note, sec)) { p.song = await songDoc(p.thread.song!); await view?.reload() }
+  if (p.song && await promote(c as unknown as Note, sec, p.thread.version)) {
+    p.song = await songDoc(p.thread.song!, p.thread.version);
+    if (p === pane) await view?.reload();
+  }
   promoting = 0; view?.redraw();
   return true;
 }
@@ -273,13 +277,21 @@ function draw(force = false) {
   slot.dataset.id = String(id);
 }
 
-async function songDoc(id: number) {
-  const d = await api<SongDoc>('GET', `/api/songs/${id}`);
-  return d.ok ? d.j : null;
+// A discussion belongs to the root song, but sections and note edits
+// belong to the arrangement we opened. Keep that identity while composing.
+async function songDoc(id: number, version?: number) {
+  const d = await api<SongDoc>('GET', `/api/songs/${version || id}`);
+  if (!d.ok || (version ? d.j.version_of !== id : d.j.version_of)) return null;
+  return { ...d.j, id, version: version || d.j.band_version };
 }
 async function loadSongPane(id: number) {
-  const [song, ts] = await Promise.all([songDoc(id), api<Thread[]>('GET', `/api/threads?song=${id}`)]);
-  if (!song || !ts.ok) return false;
+  const version = id === songId ? songVersion : undefined;
+  const [root, chart, ts] = await Promise.all([
+    songDoc(id), version && songDoc(id, version), api<Thread[]>('GET', `/api/threads?song=${id}`),
+  ]);
+  if (!root || chart === null || !ts.ok) return false;
+  // Title, artist and repertoire status remain the root's.
+  const song = chart ? { ...root, body: chart.body, rev: chart.rev, version } : root;
   pane = { kind: 'song', song, threads: ts.j };
   return true;
 }
@@ -287,7 +299,7 @@ async function loadThreadPane(id: number, back: number | null) {
   const r = await api<{ thread: Thread }>('GET', `/api/threads/${id}`);
   if (!r.ok) return r.status;
   const sid = r.j.thread.song;
-  const song = !sid ? null : pane?.kind === 'thread' && pane.song?.id === sid ? pane.song : await songDoc(sid);
+  const song = sid ? await songDoc(sid, r.j.thread.version) : null;
   pane = { kind: 'thread', thread: r.j.thread, song, back };
   return 200;
 }
@@ -362,8 +374,7 @@ export async function eventTopics(el: HTMLElement, id: number, label: string) {
 }
 async function openNew(type: Kind|'part', song: SongDoc | null, back: number | null, target?: {value:string; label:string}) {
   if(type==='part' && song){
-    const version=versionList()?.song===song.id?shownVersion()?.id:undefined;
-    return songRoles({song:song.id,version},undefined,true);
+    return songRoles({song:song.id,version:song.version},undefined,true);
   }
   if (!inspectorMine()) openInspector();
   if (!target) await loadPicks();
@@ -462,8 +473,7 @@ async function onSubmit(e: SubmitEvent) {
       if (p.song) {
         body.song = p.song.id; body.section = val('section');
         // On a song with versions: about the version on screen (DESIGN §4b).
-        const v = shownVersion();
-        if (v && versionList()?.song === p.song.id) body.version = v.id;
+        if (p.song.version) body.version = p.song.version;
       }
       const an = val('anchor'), id = +an.slice(1);
       if (an[0] === 's') body.song = id; else if (an[0] === 'l') body.setlist = id; else if (an[0] === 'e') body.event = id;
@@ -513,7 +523,7 @@ async function apply(t: Thread) {
   if (!r.ok) { toast(r.status === 409 ? (nt?.closed_at ? uiText('uiOverleg.iemandAndersHeeftHetNet') : uiText('uiOverleg.deStemmingDraagtHetNog')) : uiText('uiOverleg.uitvoerenLukteNiet'), 6000, 'shake'); draw(true); return }
   if (t.song) await syncStatusLine(t.song, t.kind === 'drop' ? 'nietmeer' : 'uitzoeken');
   toast(t.kind === 'drop' ? `${t.song_title || uiText('uiOverleg.hetLiedje')} ${uiText('uiOverleg.staatNuOpNietMeer')}` : `${nt!.song_title || t.title} ${uiText('uiOverleg.staatNuInUitzoeken')}`, 6000, 'nod');
-  if (pane?.kind === 'thread' && nt?.song && !pane.song) pane.song = await songDoc(nt.song);
+  if (pane?.kind === 'thread' && nt?.song && !pane.song) pane.song = await songDoc(nt.song, nt.version);
   picks = null;
   draw(true); reloadBand(); refreshCounts();
 }
