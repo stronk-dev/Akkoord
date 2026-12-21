@@ -14,7 +14,7 @@
     "web/src/app/report.ts": 17,
     "web/src/app/samen.ts": 16,
     "web/src/app/scat.ts": 8,
-    "web/src/app/search.ts": 4,
+    "web/src/app/search.ts": 3,
     "web/src/app/secondway.ts": 46,
     "web/src/app/spaceshare.ts": 19,
     "web/src/app/tiers.ts": 1,
@@ -28,7 +28,7 @@
     "web/src/app/goneinfo.ts": 20,
     "web/src/app/login.ts": 6,
     "web/src/app/privacy.ts": 14,
-    "web/src/app/trialinvite.ts": 18
+    "web/src/app/trialinvite.ts": 11
   },
   "Liedjes": {
     "web/src/app/aanvullen.ts": 86,
@@ -121,10 +121,10 @@
   },
   "Agenda": {
     "web/src/app/afspraakpure.ts": 1,
-    "web/src/app/afspraken.ts": 19,
+    "web/src/app/afspraken.ts": 18,
     "web/src/app/agendatools.ts": 19,
     "web/src/app/availabilityrange.ts": 21,
-    "web/src/app/avond.ts": 104,
+    "web/src/app/avond.ts": 101,
     "web/src/app/brief.ts": 14,
     "web/src/app/draaiboek.ts": 16,
     "web/src/app/gigannounce.ts": 31,
