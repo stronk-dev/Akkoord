@@ -116,9 +116,12 @@ try {
   await tab(B,'publiek');
   await B.click('[data-view=beleid]');
   check(await B.until(`return document.querySelector('[data-policy=privacy] textarea')?.value.includes('Wat we niet verzamelen')`), 'Beleid: the privacy template is pre-filled (with the "niet verzameld" list)');
+  await B.click('[data-policy-hosts] summary');
+  check(await B.ev(`const h=document.querySelector('[data-policy-hosts]');return ['musicbrainz.org','api.spotify.com','*.notify.windows.com'].every(x=>h.innerText.includes(x))&&!document.querySelector('[data-policy-diff]')`),'the unedited template matches the server and lists outgoing destinations');
   await B.ev(`const t=document.querySelector('[data-policy=privacy] textarea');t.value='## Wie zijn wij\\nDeze server is van **De Testbeheerder** in Utrecht.\\n- geen e-mail';t.dispatchEvent(new Event('input',{bubbles:true}))`);
   await B.ev(`document.querySelector('[data-policy=privacy] .pri').click()`);
   check(await B.until(`return document.querySelector('[data-policy=privacy] .admpill')?.textContent.includes('laatst gewijzigd')`), 'Beleid: saved, with its date');
+  check(await B.until(`return document.querySelector('[data-policy-diff]')?.innerText.includes('Zoekdiensten') && document.querySelector('[data-policy=privacy] textarea').value.includes('De Testbeheerder')`),'a missing module is flagged without changing the saved text');
   await P.go('/');
   check(await P.until(`return !!document.querySelector('.lndFoot a[href="/privacy"]')`), 'signed out: the landing page links to the privacy page');
   await P.go('/liedjes'); // a band page signed out: the Inloggen dialog
