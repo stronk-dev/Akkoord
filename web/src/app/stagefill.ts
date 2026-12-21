@@ -1,13 +1,11 @@
-// Podiumplan, "Begin met jullie bezetting": a first stage plot from the
-// members' fixed roles (Ik → Profiel). One position per member and kind,
-// labelled with the first name, in a common stage layout (drums at the
-// back, singers at the front, audience at the bottom). Pure: unit-tested in
-// stagefill.test.ts; plot.ts saves the result like any other edit.
-
+// Person spots use the band's standing order (main role first). The API
+// supplies the same people, roles and channel defaults as on a briefing.
 import { sectionOf } from '../music/instruments.ts';
 
-export interface FillMember { id: number; name: string; roles?: string[]; usual?: string[]; tier?: string; memoriam?: boolean }
-export interface FillItem { k: string; l: string; x: number; y: number }
+export interface Item {
+  k:string; l?:string; x:number; y:number; m?:number; anchor?:number; roles?:string[];
+  monitor?:string; for?:string; out?:boolean; omitted?:string[];
+}
 
 /** The plot kind for a free-text role ("slaggitaar" → gitaar). */
 export function roleKind(role: string): string {
@@ -16,34 +14,41 @@ export function roleKind(role: string): string {
   return k ?? 'overig';
 }
 
-// Where each kind stands: centre x, row y (percent of the stage) and the step between two of a kind.
-const SPOT: Record<string, [number, number, number]> = {
-  drums: [50, 24, 18], bas: [27, 32, 12], toetsen: [74, 32, 14],
-  gitaar: [24, 56, 14], blazers: [78, 56, 12], overig: [50, 54, 14], zang: [50, 80, 18],
-};
-const ORDER = ['drums', 'bas', 'toetsen', 'gitaar', 'blazers', 'overig', 'zang'];
-const firstName = (n: string) => n.trim().split(/\s+/)[0] ?? n;
-const clamp = (v: number) => Math.max(4, Math.min(96, Math.round(v * 2) / 2));
 
-/** Who plays what, for lids and invallers with roles (fixed roles first, else all). */
-export function lineupFill(ms: FillMember[]): FillItem[] {
-  const groups = new Map<string, string[]>();
-  for (const m of ms) {
-    if (m.memoriam || (m.tier && m.tier !== 'lid' && m.tier !== 'invaller')) continue;
-    const roles = m.usual?.length ? m.usual : m.roles ?? [];
-    const seen = new Set<string>();
-    for (const r of roles) {
-      const k = roleKind(r);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      const label = k === 'overig' ? `${firstName(m.name)} (${r})` : firstName(m.name);
-      groups.set(k, [...(groups.get(k) ?? []), label.slice(0, 40)]);
+const SPOT: Record<string, [number, number]> = {
+  drums: [50, 15], bas: [18, 30], toetsen: [82, 30],
+  gitaar: [18, 57], blazers: [82, 57], overig: [50, 52], zang: [50, 82],
+};
+
+/** Leave space for a 44px card even on a phone. Keep a custom location
+ * when possible, else pick the closest free place on the stage. */
+export function nudge(it:Item, placed:Item[]) {
+  const x = Math.max(16, Math.min(84, it.x)), y = Math.max(12, Math.min(88, it.y));
+  const free = (cx:number, cy:number) => !placed.some(p => p !== it && Math.abs(p.x-cx)<30 && Math.abs(p.y-cy)<23);
+  let best = Infinity;
+  it.x=x; it.y=y;
+  if (free(x,y)) return;
+  for (const cy of [13,38,63,87]) for (const cx of [17,50,83]) {
+    const d = (cx-x)**2 + (cy-y)**2;
+    if (d<best && free(cx,cy)) { it.x=cx; it.y=cy; best=d }
+  }
+}
+
+export function lineupFill(people:Item[], old:Item[] = []):Item[] {
+  const used = new Set<Item>();
+  const items = people.map(person => {
+    const [x,y]=SPOT[roleKind(person.roles![0])];
+    const spot={...person,x,y};
+    // Only migrate an unambiguous first name. Leave gear and manual labels intact.
+    const matches=old.filter(item => item.l && item.l===person.l && SPOT[item.k] && item.k!=='overig');
+    if (matches.length && people.filter(p=>p.l===person.l).length===1) {
+      const match=matches.find(i=>i.k===roleKind(person.roles![0])) ?? matches[0];
+      spot.x=match.x; spot.y=match.y;
+      matches.forEach(i=>used.add(i));
     }
-  }
-  const out: FillItem[] = [];
-  for (const k of ORDER) {
-    const ls = groups.get(k) ?? [], [cx, y, step] = SPOT[k];
-    ls.forEach((l, i) => out.push({ k, l, x: clamp(cx + (i - (ls.length - 1) / 2) * step), y }));
-  }
-  return out;
+    return spot;
+  });
+  const result=old.filter(i=>!used.has(i));
+  for (const it of items) { nudge(it,result); result.push(it) }
+  return result;
 }

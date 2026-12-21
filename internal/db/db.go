@@ -376,6 +376,13 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_person_roles.sql") {
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'aanvraag', 'mededeling')`, `'aanvraag', 'mededeling', 'roles')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_announcements.sql") {
 		// A Mededeling for the band (store/announce.go).
 		if err := widenChecks(ctx, tx, [][3]string{
@@ -388,6 +395,16 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"event_series", `'monthly_weekday')`, `'monthly_weekday', 'weekly')`},
 			{"event_series", `occurrences BETWEEN 2 AND 12`, `occurrences BETWEEN 2 AND CASE WHEN cadence='weekly' THEN 53 ELSE 12 END`},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_personal_evenings.sql") {
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"events", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id)", "workspace_id INTEGER REFERENCES workspaces(id)"},
+			{"social_events", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id)", "workspace_id INTEGER REFERENCES workspaces(id)"},
+			{"invaller_requests", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id)", "workspace_id INTEGER REFERENCES workspaces(id)"},
+			{"event_rsvps", "member_id  INTEGER NOT NULL REFERENCES members(id)", "member_id  INTEGER REFERENCES members(id)"},
 		}); err != nil {
 			return err
 		}

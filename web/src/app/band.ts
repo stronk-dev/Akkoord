@@ -154,7 +154,7 @@ async function lineupPane() {
   if (tab === 'leden') await Promise.all([ledenExtras($('lnExtras')), afsprakenPane($('bAgree')), bandLineupPane(document.getElementById('bLineup'), may('beheer'), id => {
     const member = members.find(m => m.id === id);
     if (member) memberPanel(member);
-  }),
+  }, () => void showBand("leden")),
     leerlijstPane($('bLearn'), members, +(new URLSearchParams(location.search).get('voor') ?? 0))]);
 }
 
@@ -194,7 +194,7 @@ function roleText(m:Member){
   if(!m.roles?.length)return 'nog geen rollen';
   const fixed=m.usual??m.roles;
   const occasional=m.roles.filter(s=>!fixed.includes(s));
-  return [esc(fixed.join(', ')),occasional.length?'soms '+esc(occasional.join(', ')):''].filter(Boolean).join(' · ');
+  return [esc(fixed.join(', ')),occasional.length?'kan ook '+esc(occasional.join(', ')):''].filter(Boolean).join(' · ');
 }
 
 /** The faces in Overzicht's Leden tile: name, presence, tier pill and nieuw; the roles live in Leden. */
@@ -413,6 +413,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       <div id="approvals" aria-live="polite" hidden></div>
       <div id="reclaims" aria-live="polite" hidden></div>
     </section>
+    <section id="bezetting" aria-labelledby="bezettingH"><h3 id="bezettingH">${icon('people')} Vaste bezetting</h3><div id="bLineup"></div></section>
     <section id="ledenlijst" aria-labelledby="ledenlijstH"><h3 id="ledenlijstH">${icon('people')} Leden</h3>
     <p class="small">Tik op iemand voor het profiel en wat je kunt doen${lid ? ': soort lid, einddatum, vertrek of uit de band halen' : ''}.</p>
     ${lid ? `<div class="lninv" id="uitnodigen"><div id="lnInvite">
@@ -438,7 +439,6 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       </details>
       <div id="bMsg" class="msgbox" role="status" hidden></div></div></div>` : ''}
     <ul class="members">${memberRows(me.id)}</ul></section>
-    <section id="bezetting" aria-labelledby="bezettingH"><h3 id="bezettingH">${icon('people')} Vaste bezetting</h3><div id="bLineup"></div></section>
     <section id="links" aria-labelledby="linksH"><h3 id="linksH">${icon('link')} ${lid ? 'Links en zoeken' : 'Iemand zoeken'}</h3>
     ${lid ? `<div class="lnblock" id="lnLinks"><h4>Actieve links</h4>
     <p class="small">Uitnodigingen, deellinks en apparaatcodes die nog werken. Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
@@ -701,6 +701,11 @@ let cardOf = 0; // the member whose card is open
 function memberActions(m: Member): CtxItem[] {
   const me = m.id === app.me?.id, lid = may('beheer');
   const out: CtxItem[] = me ? [{ label: 'Mijn profiel en rollen bewerken', icon: 'pencil', run: () => nav('/ik/profiel') }] : [];
+  if (!me && lid && !m.memoriam && (m.tier??'lid')==='lid') out.push({label:'Rollen',icon:'pencil',run:async()=>{
+    if(tab!=='leden') {nav('/band/leden#bezetting');return}
+    const edit = document.querySelector<HTMLElement>('#bLineup [data-lineup-band]');
+    if(edit){edit.dataset.focus=String(m.id);edit.click()}
+  }});
   // Bericht (K50): a one-on-one with a bandmate, between lids and invallers.
   if (!me && full() && !m.memoriam && (m.tier ?? 'lid') !== 'wacht' && (m.tier === 'lid' || m.tier === 'invaller' || !m.tier)) out.push({ label: 'Bericht', icon: 'chat', hint: 'Een gesprek met jullie twee; niemand anders leest mee', run: () => void messageBandmate(m.id) });
   out.push(...memberLineupItems(m));
@@ -802,7 +807,6 @@ export function initBand() {
       { label: 'Profiel bekijken', icon: 'user', run: () => memberPanel(m) },
       { label: 'Naam kopiëren', icon: 'copy', run: async () => toast(await copy(m.name) ? 'Naam gekopieerd.' : 'Kopiëren lukte niet.') },
       '-',
-      ...(me ? [] : [{ label: 'Rollen', icon: 'pencil', hint: 'Iedereen kiest zijn eigen rollen (Ik → Instellingen → Jij in je band)', off: true, run: () => {} }]),
       ...memberActions(m),
       ...(!me && may('beheer') && !m.memoriam && m.tier !== 'wacht' && m.tier !== 'oud-lid' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: `Maak ${TIER_NAME[t].toLowerCase()}`, icon: 'users', hint: TIER_HINT[t], run: () => setTier(m.id, t) })) : []),
       ...(canRemove(m) ? [{ label: 'Uit de band halen…', icon: 'x', danger: true, hint: 'Daarna bevestigen in de kaart', run: () => {

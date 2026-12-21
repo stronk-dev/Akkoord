@@ -32,7 +32,7 @@ func TestLineupRoleVocab(t *testing.T) {
 	}
 	want(t, noor.do("GET", dec, nil, &p), 200)
 	// The starting line-up: Noor sings and plays guitar, Bram's basgitaar is the band's bas.
-	if p.LineupSet || !slices.Equal(p.Lineup, []store.LineupSlot{{Role: "gitaar", Member: nid}, {Role: "zang", Member: nid}, {Role: "bas", Member: bid}}) {
+	if p.LineupSet || !slices.Equal(p.Lineup, []store.LineupSlot{{Role: "gitaar", Member: nid}, {Role: "zang", Member: nid, OwnPart: true}, {Role: "bas", Member: bid}}) {
 		t.Fatalf("automatic line-up = %+v", p.Lineup)
 	}
 	roles := []string{}
@@ -80,7 +80,7 @@ func TestLineupRoleVocab(t *testing.T) {
 		t.Fatalf("stored = %v", stored)
 	}
 	want(t, noor.do("GET", dec, nil, &p), 200)
-	if !slices.ContainsFunc(p.Vocab, func(w store.RoleWord) bool { return w.Role == "slide gitaar" && w.Source == "bezetting" }) {
+	if !slices.ContainsFunc(p.Vocab, func(w store.RoleWord) bool { return w.Role == "slide gitaar" && w.Source == "leden" }) {
 		t.Fatalf("a role added to the line-up is vocabulary = %+v", p.Vocab)
 	}
 }
@@ -106,7 +106,7 @@ func TestSongRoleKeyAfterResave(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The line-up is saved again: Bas becomes bas.
-	want(t, noor.do("PUT", "/api/planner/lineup", map[string]any{"slots": []store.LineupSlot{{Role: "zang", Member: nid}, {Role: "Bas", Member: bid}}}, nil), 200)
+	want(t, noor.do("PUT", "/api/planner/lineup", map[string]any{"slots": []store.LineupSlot{{Role: "zang", Member: nid, OwnPart: true}, {Role: "Bas", Member: bid}}}, nil), 200)
 	var role string
 	st.DB.QueryRow(`SELECT role FROM band_lineup WHERE workspace_id = ? AND pos = 1`, ws).Scan(&role)
 	if role != "bas" {
