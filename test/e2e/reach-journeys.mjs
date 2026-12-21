@@ -245,8 +245,8 @@ export const JOURNEYS = c => {
     J('lid-date-practice', 'lid', 'weekly', 'phone', 'Find my assigned parts for this rehearsal in set order', {
       moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Appointment → Oefenen',
       steps: [tap('#tStraks a.tmain'), tap('#vAfspraak [data-b=set] a[href*="/oefenen?"]')],
-      trigger: {kind:'open rehearsal', path:`/afspraak/${c.prop}`, steps:[tap('#vAfspraak [data-b=set] a[href*="/oefenen?"]')]},
-      goal: `#prDate[data-event="${c.prop}"] [data-pr-position] .prDatePart:not(:empty)` }),
+      trigger: {kind:'open rehearsal', path:`/afspraak/${c.demo.rehearsal}`, steps:[tap('#vAfspraak [data-b=set] a[href*="/oefenen?"]')]},
+      goal: `#prDate[data-event="${c.demo.rehearsal}"] [data-pr-position] .prDatePart:not(:empty)` }),
     J('lid-practise', 'lid', 'weekly', 'phone', 'What should I practise?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Oefenen (werklijst)',
       steps: [nav('oefenen')], goal: '#prWork li' }),
     J('lid-oefenmaten', 'lid', 'weekly', 'desk', 'Heb ik genoeg geoefend?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Oefenen → Oefenmaten',
