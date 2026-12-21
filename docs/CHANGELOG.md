@@ -6,8 +6,13 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Band exports include room needs and the band’s default needs profile in `index.json`.
+- `make release-prepare` stages the version for review. `make release-reviewed` checks the approved master commit, its sign-off and tag collisions before creating a local annotated tag.
+- Main navigation recalls section choices on the device per account and membership. Explicit routes retain their own destination. Legacy band-prefixed musician links now redirect to the public page, subject to its normal visibility checks.
+
 - Landing page and README: *Geen diensten van buiten nodig* says the app works on one server, and *Groeit mee als je wilt* names the scaling path (own machines, any S3 store, FrameWorks for video and live, each self-hosted or as a service). Rule 5 separates services of others from infrastructure the operator chooses.
 - `/licenties` credits Natural Earth (public domain) for the region map. Rule 5 no longer lists OpenEWLD, which the catalogue already excludes (CC BY-NC metadata).
+
 ## v2026.12.21 (2026-12-21)
 
 - Migrations 0185 and 0186 add video to releases and scheduled premières.
