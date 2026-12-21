@@ -130,13 +130,15 @@ try {
   await S.click('#plRustLink a');
   check(await S.until(`return !!document.querySelector('#ikGroups [data-group=meldingen] [data-row=pleinrust]')`), 'Instellingen: Meldingen has the pleinen row');
   check(await S.ev(`return document.querySelector('[data-row=pleinrust] .srv')?.textContent.includes('Stil 23:00')`), 'Instellingen: the row says the quiet hours in words', await S.ev(`return document.querySelector('[data-row=pleinrust]')?.textContent`));
-  await S.click('[data-unfold=pleinrust]');
+  if (await S.ev(`return document.querySelector('#sre-pleinrust').hidden`)) await S.click('[data-unfold=pleinrust]');
   await S.until(`return !document.querySelector('#sre-pleinrust').hidden`);
   await S.ev(`const c=document.querySelector('#plPrefs [name=digest]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await S.until(`return document.querySelector('[data-row=pleinrust] .srv')?.textContent.includes('weekoverzicht')&&(await (await fetch('/api/pleinen')).json()).prefs.digest===true`), 'Instellingen: switching on the weekly overview saves and shows in the row');
   if (SHOTS) { for (const [w, h] of [[390, 844], [1440, 900]]) { await S.size(w, h); await sleep(300); await S.ev(`document.querySelector('[data-row=pleinrust]').scrollIntoView({block:'center'})`); await S.shot(`${SHOTS}/u60-pleinrust-${w}.png`) } await S.size(1280, 900) }
   await S.go('/scene/pleinen');
-  check(await S.until(`return !!document.getElementById('plDigest')`), 'overview: the weekly overview shows once switched on');
+  check(await S.until(`return !!document.querySelector('#plDigest[href="/ik#week"]')`), 'Pleinen points to my single weekly overview');
+  await S.click('#plDigest');
+  check(await S.until(`return document.querySelector('#ovWeek')?.open&&!!document.querySelector('#ovWeekBody a[href$="#plRustH"]')`), 'Pleinen opens this week inside Ik');
 
   // ---- aanhang: musicians only; with the Muzikantkaart on she is one ----
   await A.send('Page.bringToFront');

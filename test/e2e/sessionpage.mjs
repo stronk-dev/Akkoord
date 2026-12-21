@@ -38,9 +38,9 @@ try {
     await shot(a, width, 'plan', '#vAfspraak');
     await a.go(`/afspraak/${id}?fase=erna`);
     const AF = '#vAfspraak [data-b=afronden]';
-    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&!/foto/i.test(c.textContent)&&/Gespeeld nog niet ingevuld/.test(c.textContent)`), 'De avond: Afronden says what is left, photos are not asked, at '+width);
+    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&!/foto/i.test(c.textContent)&&!!c.querySelector('[data-reviewed]')&&!!c.querySelector('[data-wrap=kosten]')&&!c.querySelector('[data-wrap=gespeeld]')`), 'De avond: Afronden says what is left, photos are not asked, at '+width);
     check(await a.until(`return !!document.querySelector('${AF} [data-wbw="${id}"] [data-w=new]')&&!!document.querySelector('${AF} [data-a=played][data-id="${id}"]')`), 'one Afronden: the checklist, costs and log together');
-    await a.click(`${AF} [data-w=new]`);
+    await a.click(`${AF} [data-check-cost]`);
     await a.type(`${AF} [name=description]`, 'Zaalhuur');
     await a.type(`${AF} [name=amount]`, '36');
     check(await a.ev(`return document.querySelectorAll('${AF} [data-per]').length===2&&wbwSum.textContent.includes('€ 36,00')`), 'split between both bandmates');
@@ -48,6 +48,7 @@ try {
     await a.click(`${AF} .wbwform button.pri`);
     check(await a.until(`return document.querySelector('${AF} .wbwx')?.textContent.includes('Pim € 18,00')`), 'saved the expense on this evening');
 
+    check(await a.until(`return document.querySelector('#rnCheck [data-wrap=kosten]')?.textContent.includes('open saldo')`),'the cost status changes in place');
     await a.click(`${AF} [data-a=played]`);
     const add = `#pfForm [data-song="${song}"] [data-a=addplan]`;
     check(await a.until(`return !!document.querySelector('${add}')&&document.querySelector('.pfev').textContent.includes('Studio Noord')`), 'played inspector uses this appointment and set');
@@ -60,8 +61,12 @@ try {
       document.querySelector('${AF} .wbwx')?.textContent.includes('Zaalhuur')&&
       document.querySelectorAll('${AF} .wbwx').length===1`), 'both edits survive an old direct link to costs');
     await shot(a, width, 'played', `${AF} .rnLog`);
-    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&/Gespeeld · 1 liedje/.test(c.textContent)&&/Kosten · open saldo/.test(c.textContent)&&/1 van 2 klaar/.test(c.textContent)`),
-      'the checklist follows: Gespeeld done, costs still open, at '+width, await a.ev(`return document.getElementById('rnCheck')?.textContent`));
+    check(await a.until(`return !!document.querySelector('#rnPlayed [data-practice="${song}"]') && document.querySelector('#rnCheck [data-reviewed]')?.getAttribute('aria-pressed')==='false'`),'the band log does not decide my work list');
+    await a.click(`#rnPlayed [data-practice="${song}"]`);
+    check(await a.until(`return (await(await fetch('/api/practice')).json()).work.some(w=>w.song===${song}&&!w.done)`),'a played song can go straight onto my work list');
+    await a.click('#rnCheck [data-reviewed]');
+    check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&/Mijn werklijst bekeken/.test(c.textContent)&&/Zaal en kosten · open saldo/.test(c.textContent)&&/1 van 2 klaar/.test(c.textContent)`),
+      'the checklist follows: work list reviewed, costs still open, at '+width, await a.ev(`return document.getElementById('rnCheck')?.textContent`));
     await shot(a, width, 'checklist', `${AF} #rnCheck`);
     await a.go('/ik/wiebetaaldwat');
     const back=`#wbwList a[href$="/afspraak/${id}?fase=erna#afronden"]`;
@@ -78,6 +83,8 @@ try {
     await a.size(390, 844);
     await a.go(`/afspraak/${id}?fase=erna`);
     check(await a.until(`const c=document.querySelector('${AF} #rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/1 van 2 klaar/.test(c.textContent)`), 'phone: Afronden is open on Erna with its actions');
+    await a.click('#rnCheck [data-reviewed]');
+    check(await a.until(`return (await(await fetch('/api/me/settings')).json()).settings.reviewedRehearsals?.includes(${id})`),'personal review is saved');
     await a.go('/opnames/sessie/n'+day+'_avond_'+id+'?deel=opnames');
     check(await a.until(`return !!document.querySelector('#rnSession .sessionLinks')&&!document.querySelector('#rnCheck')`), 'the night page has no second Afronden');
     const me = await api(a, '/api/me');
@@ -98,8 +105,31 @@ try {
     const {id} = await api(a, '/api/planner/events', {day, part:'avond', kind:'optreden', state:'bevestigd', start:'21:00', place:'Café De Hoek'});
     await api(a, '/api/played', {day, kind:'optreden', place:'Café De Hoek', note:'', event:id, reviewed_performance:true, items:[{title:'Opener'}]});
     await a.go('/opnames/sessie/n'+day+'_avond_'+id+'?deel=gespeeld');
-    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&/Alles klaar/.test(c.textContent)&&/hoeft niet/.test(c.querySelector('li.opt')?.textContent??'')&&!!c.querySelector('li.opt [data-check-media]')`),
+    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&/Alles klaar/.test(c.textContent)&&/hoeft niet/.test(c.querySelector('li[data-wrap=media]')?.textContent??'')&&!!c.querySelector('li.opt [data-check-media]')`),
       'a gig without photos is wrapped up; adding them is offered, not required', await a.ev(`return document.getElementById('rnCheck')?.textContent`));
+    for (const [w,h] of [[1440,900],[390,844]]) {
+      await a.size(w,h);
+      await shot(a,w,'gig-wrap','#rnCheck');
+      check(await a.ev(`return [...document.querySelectorAll('#rnCheck [data-wrap]')].map(e=>e.dataset.wrap).join()==='gespeeld,gage,kosten,media'`),'gig checklist at '+w);
+    }
+    await a.click('#rnCheck [data-wrap=gage] a');
+    check(await a.until(`const f=document.querySelector('#potForm');return f&&f.elements.event.value==='${id}' && f.elements.day.value==='${day}' && f.elements.category.value==='gage'`),'the ledger opens with this gig and date selected');
+    await a.type('#potForm [name=amount]','250');
+    await a.click('#potForm button.pri');
+    check(await a.until(`return document.querySelector('#potList [data-e]')?.textContent.includes('Gage')`),'the fee was entered through Pot');
+    await a.go('/opnames/sessie/n'+day+'_avond_'+id+'?deel=afronden');
+    check(await a.until(`return location.pathname.endsWith('/afspraak/${id}') && document.querySelector('#rnCheck [data-wrap=gage]')?.textContent.includes('Gage in de pot')`),'the new address and legacy played address share one date page');
+    // Simulate only the OS picker. The action and the upload use the app.
+    await a.ev(`const c=document.createElement('canvas');c.width=640;c.height=480;
+      const dt=new DataTransfer();dt.items.add(new File([await new Promise(r=>c.toBlob(r,'image/png'))],'optreden.png',{type:'image/png'}));
+      const original=HTMLInputElement.prototype.click;
+      HTMLInputElement.prototype.click=function(){if(this.type!=='file')return original.call(this);
+        HTMLInputElement.prototype.click=original;this.files=dt.files;this.dispatchEvent(new Event('change',{bubbles:true}))}`);
+    await a.click('#rnCheck [data-check-media]');
+    const album='/api/media?night=n'+day+'_avond_'+id;
+    check(await a.until(`return (await(await fetch('${album}')).json()).tray?.length===1`,12000),'the photo goes into the uploader’s private tray on this date');
+    check(await a.until(`return !!document.querySelector('#rnCheck [data-wrap=media] a[href*="/opnames/album/"]')`),'the checklist refreshes into an album link');
+    check(!(await api(b,album)).items?.length,'the band does not see a private upload');
   }
 
   // Seed recording metadata only. Opening either bookmark must not start playback.

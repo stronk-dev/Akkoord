@@ -72,6 +72,19 @@ try {
   const seeded = await A.ev(`return (await (await fetch('/api/setlists/${demo.set}')).json())`);
   seeded.items[1].bpm = 140;
   check((await A.ev(`return (await fetch('/api/setlists/${demo.set}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify(${JSON.stringify(seeded)})})).ok`)), 'seed: a set tempo for the second song');
+  for (const [w,h] of [[390,844],[1440,900]]) {
+    await A.size(w,h);
+    await A.go('/setlijsten');
+    check(await A.until(`const row=document.querySelector('#lList [data-id="${demo.set}"] svg.setarc');
+      return row?.getBoundingClientRect().height===24 && /92.*140/.test(row.getAttribute('aria-label'))`), 'one labelled 24 px outline per set at '+w);
+    check(await A.ev(`return !performance.getEntriesByType('resource').some(r=>/\\/api\\/songs\\/\\d+$/.test(new URL(r.name).pathname))`), 'set previews use the list data at '+w);
+    if(w===1440) check(await A.until(`return document.querySelectorAll('#lNext [data-pos]').length===7 &&
+      /Zomerregen.*92.*140/.test(document.querySelector('#lNext p')?.textContent)`),'next set with its biggest change in tempo');
+    else check(await A.ev("return !document.querySelector('#lNext')?.offsetWidth"), 'no duplicate phone preview');
+    await shot(A,'list-'+w);
+  }
+  await A.click('#lNext [data-pos="1"]');
+  check(await A.until(`return location.pathname.endsWith('/setlijsten/${demo.set}')&&document.activeElement?.matches('#lItems li[data-i="1"] a.t')`),'the preview takes focus to the exact occurrence');
   const curve = async (w) => {
     check(await A.until(`return !!document.querySelector('#lCurve .verloop svg[role=img]')`, 8000), `${w}: Het verloop is drawn`);
     const v = await A.ev(`const box=document.getElementById('lCurve'),svg=box.querySelector('svg[role=img]');box.scrollIntoView({block:'center'});

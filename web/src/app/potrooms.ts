@@ -1,5 +1,6 @@
 // Shared rehearsal rooms (DESIGN 10.6). Rent and membership are managed
 // in the Pot. Members and stand-ins book the date from the rehearsal.
+import { t as msg } from './i18n.ts';
 import { esc, api, toast, arm, copy, may } from './core.ts';
 import { icon } from './icons.ts';
 import { euro, parseEuro } from './potmoney.ts';
@@ -155,11 +156,11 @@ export async function rehearsalRooms(el:HTMLElement,e:Rehearsal) {
   if (generation!==el.dataset.load) return;
   if (!el.isConnected) return;
   const where=r.ok && summary(r.j,e);
-  el.innerHTML=`<h3>${icon('calendar')} Oefenruimte</h3>
-    <p><b>Waar</b> · ${where || esc(e.place) || 'Nog te regelen'}</p>
+  el.innerHTML=`<h3>${icon('calendar')} ${msg('daypanel.room')}</h3>
+    <p><b>${msg('tabsheet.where')}</b> · ${where || esc(e.place) || msg('daypanel.undecided')}</p>
     ${where && e.place && !r.j.some(x=>x.name===e.place)?`<p class="small">Plaats in de agenda · ${esc(e.place)}</p>`:''}
     ${!r.ok?'<p role="status">Boekingen laden lukte niet.</p>':r.j.length?`<ul class="potrooms">${r.j.map(x=>dayRoom(x,e)).join('')}</ul>`:''}
-    <a class="small" href="/scene/prikbord?soort=ruimte&weergave=kaart">Oefenruimte zoeken op de kaart</a>`;
+    <a class="small" href="/scene/prikbord?soort=ruimte&weergave=kaart">${msg('daypanel.map')}</a>`;
   const gear = fillRoomGear(el);
   if (location.hash==='#oefenruimte' && !el.dataset.opened) {el.dataset.opened='1';el.scrollIntoView({block:'start'})}
   if (el.dataset.bound) return gear;

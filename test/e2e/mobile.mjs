@@ -1,5 +1,4 @@
 // Optional screenshot audit for run-mobile.sh. Generated songs and audio only.
-import { songMenu } from './song-actions.mjs';
 import { page, sleep, finish, check } from './cdp.mjs';
 import fs from 'node:fs';
 import { join } from 'node:path';
@@ -55,7 +54,7 @@ Object.assign(routes,{
   accountDevices:['/ik/instellingen#apparaten','[data-unfold=devices]','@#devices'],
   setOptions:[set,'.lhead [data-a=options]'], played:[set,'.lhead [data-a=options]','.lhead [data-a=played]'],
   setSearch:[set,'@#lAdd','!#lAdd'],
-  practiceSong:[song,'.pop [data-a=practice]'], drill:[routes.trainer,'#prChanges [data-drill="0"]'],
+  practiceSong:[song,'#sPractice'], drill:[routes.trainer,'#prChanges [data-drill="0"]'],
   recOptions:[listen,'#rMain [data-a=more]'],
   fullSource:[listen,'#rMain [data-a=more]','#rMain [data-a=share]'],
   helpers:[listen,'#rMain [data-a=more]','#rMain [data-a=helpers]','@.rmore'],
@@ -86,7 +85,6 @@ for (const [w,h] of [[320,640],[390,844],[844,390]]) {
       if (['song','editor','paper','stage'].includes(name)) await A.ev(`
         if(document.getElementById('vSongs').dataset.edit==='1')document.querySelector('#pEdit').click();
         if(document.getElementById('pLay').getAttribute('aria-expanded')==='true')document.querySelector('#pLay').click()`);
-      if(name==='practiceSong')await songMenu(A);
       if(name==='paper')await A.click('#pLay');
       for (const step of steps) {
         const op=step[0], sel='@!'.includes(op)?step.slice(1).trim():step;
@@ -98,7 +96,7 @@ for (const [w,h] of [[320,640],[390,844],[844,390]]) {
         await sleep(100);
       }
       if(name==='paper')check(await A.until(`return document.getElementById('pLpPaper').checkVisibility() && !document.getElementById('pages').classList.contains('screen') &&
-        document.querySelector('#paperDefaults [data-v=columns]').checkVisibility()`),`Opmaak → Papier renders a print preview at ${w}`);
+        document.querySelector('#pLpPaper [data-ps=columns].on').checkVisibility()`),`Opmaak → Papier renders a print preview at ${w}`);
       await probe(name,w,h);
     } catch(e) { check(false,`${name} ${w} · ${e.message.slice(0,125)}`) }
   }

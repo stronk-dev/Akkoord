@@ -560,7 +560,7 @@ func (s *Store) libWork(ctx context.Context, viewer int64, rows []LibRow) error 
 	}
 	b, _ := json.Marshal(ids)
 	q, err := s.DB.QueryContext(ctx, `SELECT recording_id, max(state='failed'), max(state IN ('queued','leased')) FROM jobs
- WHERE recording_id IN (SELECT value FROM json_each(?)) AND kind IN ('probe','peaks','proxy') GROUP BY recording_id`, string(b))
+ WHERE recording_id IN (SELECT value FROM json_each(?)) AND kind IN ('probe','peaks','proxy','rlow') GROUP BY recording_id`, string(b))
 	if err != nil {
 		return err
 	}

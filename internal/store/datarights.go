@@ -115,6 +115,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// what was sent in the last 30 days (kind and outcome); never a link token.
 	// The personal agenda feed (agendafeed.go): whether there is one; never the link.
 	q("agenda_feed", `SELECT created_at FROM account_feeds WHERE account_id = ?`, acct)
+	q("notifications", `SELECT quiet, quiet_from, quiet_to, tz_min, quiet_zone, digest, weekly_scene, weekly_band, weekly_chosen FROM plein_prefs WHERE account_id = ?`, acct)
 	q("mail_address", `SELECT address, added_at, verified_at, kinds, digest FROM mail_addresses WHERE account_id = ?`, acct)
 	q("mail_sent", `SELECT kind, outcome, count(*) AS mails FROM mail_sent WHERE account_id = ? GROUP BY kind, outcome ORDER BY kind`, acct)
 	// A linked Spotify account (spotify.go): never the sealed token.
@@ -191,7 +192,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// Own recordings on the Muzikantkaart (cardrec.go): never a band's;
 	// zo_klinkt_het marks the one the card plays. created_at is unix ms.
 	q("release_credits", `SELECT r.release_id,r.role,r.consent_at,r.public_at,r.declined_at FROM release_credits r JOIN musician_cards c ON c.id=r.card_id WHERE c.account_id=?`, acct)
-	q("release_saves", `SELECT release_id,saved_at FROM release_saves WHERE account_id=? ORDER BY saved_at DESC`, acct)
+	q("release_saves", `SELECT release_id,saved_at,offline FROM release_saves WHERE account_id=? ORDER BY saved_at DESC`, acct)
 	q("card_follows", `SELECT c.name,f.created_at FROM card_follows f JOIN musician_cards c ON c.account_id=f.card_account_id AND c.shown WHERE f.account_id=?`, acct)
 	q("musician_page", `SELECT public_on, public_slug, public_photo, indexable FROM musician_cards WHERE account_id=?`, acct)
 	q("card_releases", `SELECT id,card_recording_id,title,note,day,kind,audience,download,own_work,replies,state,created_at,updated_at FROM releases WHERE account_id=? ORDER BY id`, acct)

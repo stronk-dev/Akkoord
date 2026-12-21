@@ -42,6 +42,7 @@ export const linkedCSS=`${videoCSS}
 #admStoragePlan .admMoveSizes{display:grid;gap:6px;border-block:1px solid var(--line);padding-block:10px}
 #admStoragePlan summary,#admStoragePlan button,#admStoragePlan label{min-height:44px;cursor:pointer}
 #admStoragePlan details p{margin-block:6px}
+[data-storage-warning]{grid-column:1/-1;min-width:0;overflow-wrap:anywhere;border-left:3px solid var(--accent-text);padding-left:10px}
 #admStoragePlan [role=alert]{border-left:3px solid var(--accent-text);padding-left:10px}
 
 #admMachines{display:grid;gap:14px;min-width:0}
@@ -118,7 +119,7 @@ export const linkedCSS=`${videoCSS}
 const statusLabel:Record<OvMachine['status'],[string,boolean]>={
   connected:['Verbonden',false], unreachable:['Niet bereikbaar',true], expiring:['Certificaat verloopt binnenkort',true],
   expired:['Certificaat verlopen',true], revoked:['Ingetrokken',false] };
-const kindLabels:Record<string,string>={ peaks:'golfvormen', proxy:'luisterkopieën', short:'ingekorte versies', chapter:'hoofdstukken', publish:'takes', mstream:'videokopieën', parts:'Partijen' };
+const kindLabels:Record<string,string>={ peaks:'golfvormen', proxy:'luisterkopieën', rlow:'zuinige luisterkopieën', short:'ingekorte versies', chapter:'hoofdstukken', publish:'takes', mstream:'videokopieën', parts:'Partijen' };
 const classLabels:Record<string,string>={ recordings:'opnames', media:'foto’s en video’s', catalogue:'catalogus', backups:'back-ups', db:'database' };
 const checkLabels:Record<string,string>={ ffmpeg:'ffmpeg', h264:'H.264-video', libx264:'Video via CPU', nvenc:'Video via NVIDIA (NVENC)' };
 const reasons:Record<string,string>={ missing:'ontbreekt', selfcheck:'zelftest mislukt', unavailable:'niet beschikbaar bij de zelftest', readonly:'niet schrijfbaar', path:'geen volledig pad' };
@@ -303,6 +304,13 @@ const recHint:Record<string,string>={
   only:'Originelen staan alleen hier; Deze server houdt een cache voor afspelen.',
 };
 
+// Warn before a move, including when a machine is currently offline.
+function storageWarning(o:Overview) {
+  return o.storage && o.storage_encrypted===false
+    ? `<p class="small" data-storage-warning>${icon('warn')} <strong>Opslag zonder versleuteling.</strong> Wie bij de bestanden op de machine kan, kan ook privéopnames en Partijen beluisteren en foto’s en video’s bekijken. Dit geldt voor nieuwe bestanden die je daar bewaart. De verbinding blijft beveiligd.</p>`
+    : '';
+}
+
 // Opnames on a machine with a store: one choice for the whole server.
 function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
   const other=holderOf(o,'class:recordings');
@@ -316,6 +324,7 @@ function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
     <span class="admdutyname"><span>Opnames</span></span>
     <div class="admseg" role="radiogroup" aria-label="Opnames op ${esc(m.name)}">${recModes.map(([v,l])=>`<label><input type="radio" name="rec-${esc(m.id)}" value="${v}" data-rec="${esc(m.id)}"${v===pick?' checked':''}><span>${l}</span></label>`).join('')}</div>
     <p class="small" data-status>${esc(status)}</p>
+    ${storageWarning(o)}
     <div class="admrecnote"><p class="small" data-rec-note>Inclusief Partijen en foto’s zonder locatie. De opslag van foto’s en video’s kan verschillen. Kies bij Video’s wat met opnames meegaat.${r.bands?` <b data-rec-bands-n>${r.bands} ${r.bands===1?'band kiest':'banden kiezen'} zelf.</b>`:''}</p>
       <button type="button" class="sm" data-rec-bands="${esc(m.id)}">Per band anders…</button></div>
     ${r.held?'<div class="small" data-move-steps aria-live="polite"></div>':''}</div>`;
@@ -348,7 +357,7 @@ export function paintMove(root:HTMLElement,data:PlacementReport|null){
 function dutyRow(m:OvMachine, r:OvRow, o:Overview) {
   const label=rowTitle(r,m.builtin);
   if(r.subject==='class:video'&&o.video){
-    if(m.builtin)return videoRow(o.video);
+    if(m.builtin)return videoRow(o.video, o.video.target==='worker'?storageWarning(o):'');
     return textRow(m,r,label,'','Kies de opslag van video’s bij Deze server.',{id:'app',name:'Deze server',row:'class:video'});
   }
   if(!m.builtin&&r.subject==='class:recordings')return recordingsRow(m,r,o);
@@ -649,7 +658,7 @@ const moveBlocked:Record<string,string>={
 
 // A native dialog so the detail rows and the explicit backup confirmation
 // stay together, including over the band picker on a phone.
-function reviewMove(p:MovePlan,m:OvMachine,mode:string):Promise<boolean>{
+function reviewMove(p:MovePlan,m:OvMachine,mode:string,o:Overview):Promise<boolean>{
   const name=esc(m.name), only=p.to==='s3', local=p.to==='local';
   const place=(policy:string)=>policy==='local'?'Deze server':policy==='s3'?name:'Deze server en '+name;
   const title=only?`Alleen op ${name}?`:local?'Terug naar Deze server?':`Kopie op ${name}?`;
@@ -659,6 +668,7 @@ function reviewMove(p:MovePlan,m:OvMachine,mode:string):Promise<boolean>{
   d.className='dlg';d.id='admStoragePlan';d.setAttribute('aria-labelledby','admStoragePlanTitle');
   d.innerHTML=`<form method="dialog"><h2 id="admStoragePlanTitle">${icon('archive')}<span>${title}</span></h2>
     <p>${p.band?`<b>${esc(p.band)}</b>`:'<b>Alle bands zonder eigen keuze</b>'}<br>${place(p.from)} → ${place(p.to)}${mode==='inherit'?' (zoals de server)':''}</p>
+    ${local?'':storageWarning(o)}
     ${p.blocked?`<p role="alert">${esc(moveBlocked[p.blocked]||dutyErr[p.blocked]||'Opnieuw controleren is nodig.')}</p>`:''}
     <p data-move-bytes>${p.to_remote?`<b>${bytes(p.to_remote)}</b> naar ${name}. `:''}${p.to_local?`<b>${bytes(p.to_local)}</b> naar Deze server. `:''}
       ${!p.to_local&&!p.to_remote?'Er hoeven nu geen bestanden gekopieerd te worden. ':''}
@@ -691,7 +701,7 @@ async function setRecordings(adm:Admin,o:Overview,m:OvMachine,mode:string,was:st
   const input={mode,band,rev:m.rev,session:o.storage_session};
   const r=await adm<MovePlan>('PUT',url,{...input,preview:true});
   if(!r.ok){toast('De opslag kon niet worden gecontroleerd. Open Machines opnieuw.',6000,'shake');return false}
-  if(!await reviewMove(r.j,m,mode))return false;
+  if(!await reviewMove(r.j,m,mode,o))return false;
   const res=await adm<{reason?:string;mode:string;rev:number}>('PUT',url,{...input,plan:r.j.plan,backup:r.j.to==='s3'});
   if(!res.ok){
     toast(dutyErr[res.j?.reason||'']||(res.status===409?'De controle is verlopen of er is iets gewijzigd. Bekijk de wijziging opnieuw.':'Opslaan lukte niet.'),8000,'shake');

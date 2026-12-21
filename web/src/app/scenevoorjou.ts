@@ -6,33 +6,34 @@ import { recentMusic, type ListenItem } from './luisteren.ts';
 import { icon } from './icons.ts';
 import { api, esc, settings, setSetting, homeOnly, owner } from './core.ts';
 import { forumNews } from './pleinen.ts';
-import { t } from './i18n.ts';
+import { t, locale } from './i18n.ts';
 import { type Question, showQuestions } from './invaller.ts';
 import { type MomentCard, mountMoment } from './moments.ts';
 
 interface Step { title: string; path: string; hint: string; action: string }
-interface Welcome { name: string; via: string; until: string; card: boolean; available: boolean; list: boolean; intro: number; hello: boolean }
+interface Welcome { name: string; via: string; until: string; until_day?: string; card: boolean; available: boolean; list: boolean; intro: number; hello: boolean }
 interface Overview { music?: ListenItem[]; welcome?: Welcome; waiting: Step[]; calls: Step[]; questions?: Question[]; week: (Step & Evening)[]; more_evenings: Evening[]; next_week: Evening[]; today: string; region: string; tip?: MomentCard }
 const rows = (items: Step[]) => items.map(x => `<a class="fyrow" href="${esc(x.path)}"><span><b>${esc(x.title)}</b>
   ${x.hint ? `<span class="small">${esc(x.hint)}</span>` : ''}</span><span class="fyaction">${esc(x.action)} ›</span></a>`).join('');
 
 function welcomeSteps(w: Welcome) {
+  const until = w.until_day ? new Date(w.until_day + 'T12:00').toLocaleDateString(locale(), {day:'numeric', month:'long'}) : w.until;
   const step = (ok: boolean, title: string, url: string, label: string) =>
-    `<a class="fyrow" href="${url}"><span>${esc(title)}</span><span class="fyaction">${ok ? icon('check') + ' Gedaan' : label + ' ›'}</span></a>`;
+    `<a class="fyrow" href="${url}"><span>${esc(title)}</span><span class="fyaction">${ok ? icon('check') + ' ' + t('firstscene.done') : label + ' ›'}</span></a>`;
   return `<section id="scWelcome">
-    <div class="row"><h2>Welkom${w.name ? ', ' + esc(w.name) : ''}</h2><span class="sp"></span><button type="button" id="scWelcomeDone">Klaar</button></div>
-    ${w.via ? `<p>Je bent binnen via ${esc(w.via)}.</p>` : ''}
-    ${step(w.card, 'Laat zien wat je speelt', '/ik/muzikantkaart', 'Kaart bekijken')}
-    ${step(w.available, 'Laat bands weten dat je beschikbaar bent, zonder je naam', w.card ? '/scene/prikbord/nieuw?soort=beschikbaar' : '/ik/muzikantkaart', w.card ? 'Plaatsen' : 'Eerst je kaart aanzetten')}
-    ${step(w.list, 'Val in als je vrij bent', '/ik/muzikantkaart#invallerlijst', 'Invallerlijst')}
-    ${w.intro ? step(w.hello, 'Stel je voor in het Café', '/scene/onderwerp/' + w.intro, 'Schrijven') : ''}
-    ${w.until ? `<details><summary>Proeftijd tot ${esc(w.until)} · Wat betekent dat?</summary>
-      <p>Je kunt nu al reageren op Gezocht en zelf Beschikbaar plaatsen. Na je proeftijd kun je ook mensen uitnodigen, contactverzoeken sturen en links delen.</p></details>` : ''}
+    <div class="row"><h2>${t('firstscene.welcome')}${w.name ? ', ' + esc(w.name) : ''}</h2><span class="sp"></span><button type="button" id="scWelcomeDone">${t('tour.finish')}</button></div>
+    ${w.via ? `<p>${esc(t('firstscene.via', { name:w.via }))}</p>` : ''}
+    ${step(w.card, t('firstscene.show'), '/ik/muzikantkaart', t('firstscene.view'))}
+    ${step(w.available, t('firstscene.available'), w.card ? '/scene/prikbord/nieuw?soort=beschikbaar' : '/ik/muzikantkaart', w.card ? t('firstchannel.post') : t('firstscene.enable'))}
+    ${step(w.list, t('firstguide.free'), '/ik/muzikantkaart#invallerlijst', t('firstsub.list'))}
+    ${w.intro ? step(w.hello, t('firstscene.intro'), '/scene/onderwerp/' + w.intro, t('firstscene.write')) : ''}
+    ${w.until ? `<details><summary>${esc(t('firstscene.trial',{date:until}))}</summary>
+      <p>${t('firstscene.terms')}</p></details>` : ''}
   </section>`;
 }
 
 export async function showForYou(main: HTMLElement) {
-  document.title = 'Voor jou · Scene · Akkoord';
+  document.title = t('firstguide.forYou')+' · Scene · Akkoord';
   const who = owner(), everywhere = !!settings.sceneEverywhere;
   const welcome = settings.sceneWelcome;
   const r = await api<Overview>('GET', '/api/scene/voorjou?overal=' + (everywhere ? '1' : '0') + (welcome ? '&welkom=' + (welcome === 'done' ? '0' : '1') : ''));
@@ -53,23 +54,23 @@ export async function showForYou(main: HTMLElement) {
   const intro = w && !complete ? welcomeSteps(w) : '';
   main.innerHTML = `<div id="scForYou">
     <div>${intro}
-      ${waiting ? `<section id="scWait"><h2>Wacht op jou</h2><div id="ivQuestions" hidden></div>${rows(d.waiting)}</section>` : ''}
+      ${waiting ? `<section id="scWait"><h2>${t('firstguide.waiting')}</h2><div id="ivQuestions" hidden></div>${rows(d.waiting)}</section>` : ''}
       ${d.music?.length ? '<section id="scMusic"></section>' : ''}
       <section id="scForum" hidden></section>
-      ${d.calls.length ? `<section id="scCalls"><h2>Jouw oproepen</h2>${rows(d.calls)}</section>` : ''}
+      ${d.calls.length ? `<section id="scCalls"><h2>${t('firstscene.calls')}</h2>${rows(d.calls)}</section>` : ''}
       ${d.tip ? '<section><h2>Tips</h2><div id="scTip"></div></section>' : ''}
     </div>
     <section id="scWeek">
-      <h2><a href="/scene/spelen">De maat van de scene${d.region && !everywhere ? ' in je regio' : ''} ›</a></h2>
+      <h2><a href="/scene/spelen">${d.region && !everywhere ? t('firstscene.local') : t('firstscene.rhythm')} ›</a></h2>
       ${d.region ? `<div class="seg" role="group" aria-label="Regio">
         <button data-all="0" aria-pressed="${!everywhere}" class="${!everywhere ? 'on' : ''}">${esc(d.region)}</button>
-        <button data-all="1" aria-pressed="${everywhere}" class="${everywhere ? 'on' : ''}">Overal</button></div>`
-        : '<p class="small">Overal · <a href="/ik/muzikantkaart">Kies je regio op je Muzikantkaart</a></p>'}
+        <button data-all="1" aria-pressed="${everywhere}" class="${everywhere ? 'on' : ''}">${t('firstguide.anywhere')}</button></div>`
+        : `<p class="small">${t('firstguide.anywhere')} · <a href="/ik/muzikantkaart">${t('firstguide.reg')}</a></p>`}
       ${sceneMusic([...d.week, ...d.more_evenings, ...d.next_week], d.today)}
-      ${rows(d.week) || `<p>Deze week nog geen passende oproepen of avonden.</p>`}
+      ${rows(d.week) || `<p>${t('firstscene.noMatch')}</p>`}
       <div class="row">
-        ${home || !d.week.length ? '<a class="btn" href="/scene/prikbord">Alle oproepen</a>' : ''}
-        <a class="btn" href="/scene/spelen">Spelen · Alle avonden</a>
+        ${home || !d.week.length ? `<a class="btn" href="/scene/prikbord">${t('firstscene.board')}</a>` : ''}
+        <a class="btn" href="/scene/spelen">${t('firstscene.events')}</a>
       </div>
     </section>
   </div>`;

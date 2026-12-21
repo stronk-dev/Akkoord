@@ -46,4 +46,39 @@ export async function videoPlacement(){
     await review();
     check(await p.until(`const j=await (await fetch('/api/media/${id}')).json();return !!j.src.z&&!!j.src.s&&!!j.src.o`,30000),w+' inheriting the server rule restores both playback choices');
   }
+
+  // Only the in-memory connector is available to this server.
+  await p.go('/beheer');
+  await p.until(`return !!document.querySelector('#admSetup [data-journey=video] [data-setup-action]')`);
+  await p.click('#admSetup [data-journey=video] [data-setup-action]');
+  await p.until(`return !!document.querySelector('#fwToken')`);
+  await p.ev(`document.querySelector('#fwForm').closest('details').open=true;document.querySelector('#fwToken').value='fixture'`);
+  await p.click('[data-fw=connect]');
+  check(await p.until(`return document.querySelector('#admFW')?.dataset.state==='Aan'`),'the verified fake tenant can be selected for video');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await p.size(w,h);
+    await p.go('/beheer?tab=machines');
+    await p.until(`return !!document.querySelector('${row} [data-video-settings]')`);
+    await p.click(`${row} [data-video-settings]`);
+    await p.until(`return !!document.querySelector('${dlg} [name=policy] option[value=frameworks]')`);
+    await p.type(`${dlg} [name=policy]`,'frameworks');
+    await p.type(`${dlg} [name=delivery]`,'frameworks');
+    await p.click(`${dlg} [name=copy]`);
+    check(await p.ev(`const d=document.querySelector('${dlg}');return !d.querySelector('[name=copy]').checked&&d.querySelector('[data-risk]').textContent.includes('30 dagen')&&d.scrollWidth<=d.clientWidth+1`),w+' explicit sole storage approval warns about free retention');
+    await review();
+    check(await p.until(`const j=await (await fetch('/api/media/${id}')).json();return j.fw_expires>Date.now()/1000`,30000),w+' original has a verified receipt and a visible expiry date');
+    check(sql(`SELECT target||':'||local_ok||':'||s3_ok FROM media_copies WHERE media_id=${id}`)==='frameworks:0:1',w+' verified, remote only');
+    check(await p.ev(`const j=await (await fetch('/api/media/${id}')).json(); const r=await fetch(j.src.o,{headers:{Range:'bytes=0-9'}});return r.status===206&&(await r.arrayBuffer()).byteLength===10`),w+' original is still available through the authorized media endpoint');
+    await p.go('/beheer');
+    await p.until(`return !!document.querySelector('#admSetup [data-journey=video] [data-setup-action]')`);
+    await p.click('#admSetup [data-journey=video] [data-setup-action]');
+    await p.until(`return !!document.querySelector('#fwRemove summary')`);
+    await p.click('#fwRemove summary');
+    check(await p.ev(`return !document.querySelector('[data-fw=disconnect]')&&!!document.querySelector('[data-restore=default]')`),w+' restore before disconnect');
+    await p.click('[data-restore=default]');
+    await p.until(`return !!document.querySelector('${dlg} [name=policy]')`);
+    await review();
+    check(await p.until(`const j=await (await fetch('/api/admin/frameworks')).json();return !j.video_bytes&&!j.video_rule&&!j.usage?.length`,30000),w+' restored and all provider copies cleaned');
+    check(await p.ev(`const j=await (await fetch('/api/media/${id}')).json();return !j.fw_expires&&(await fetch(j.src.o)).ok`),w+' restored original available and no longer expiring');
+  }
 }
