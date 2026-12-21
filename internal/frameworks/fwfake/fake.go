@@ -20,6 +20,7 @@ import (
 const Endpoint = "https://frameworks.test/graphql"
 
 type Fake struct {
+	AutoSignal bool // CLI test instances simulate a connected encoder
 	streams    map[string]*fakeBroadcast
 	Uploads    map[string]*Upload
 	Corrupt    bool
@@ -72,6 +73,13 @@ func (f *Fake) answer(token, op, name, id string, in m) (m, int) {
 		return out, code
 	}
 	switch op {
+	case "Ingest":
+		for _, b := range f.streams {
+			if b.key == id && b.secured {
+				return m{"resolveIngestEndpoint": m{"primary": m{"whipUrl": "https://ingest.test/whip/" + id, "rtmpUrl": "rtmps://ingest.test/live/" + id, "srtUrl": "srt://ingest.test:1234?streamid=" + id}}}, 200
+			}
+		}
+		return nil, 400
 	case "Facts":
 		return m{"accountVerification": m{"verified": token != "Bearer unverified" && !f.Unverified}, "tenant": m{"id": "test"}, "billingStatus": m{"currentTier": m{"tierName": "Free"}}, "mediaRetentionPolicy": m{"effectiveVodRetentionDays": 30, "effectiveDvrRetentionDays": 30, "bounds": m{"maxRecordingRetentionDays": 30}}}, 200
 	case "BeginVideo", "CompleteVideo", "OriginalVideo", "AbortVideo":
