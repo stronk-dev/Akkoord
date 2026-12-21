@@ -21,6 +21,9 @@ What bands see in the app is not listed here.
 - Migration 0166 adds release kinds and account-private saves. The authenticated Scene listening feed checks the current audience at each page and playback request.
 
 - Musician channels and original recordings can appear on an opt-in `/muzikant/{slug}` page and RSS feed. Migration 0165 adds the publication settings and allows a musician-owned channel without a band. `akkoord admin set musician_pages off` disables all public musician pages. Personal uploads exceeding the account quota now return HTTP 507.
+- Oefenmaten draws local practice days from the existing member-only work list.
+  Its notes filter *Klaar*, the playhead opens the session and the fermata
+  returns to the next gig. The shared staff renderer adds fermata and ring signs.
 
 - Shared rhythm directions in bar grids use the song's subdivision and section timing. The chart and scat classifiers share `testdata/rhythm.json` to keep sung words private.
 - Opmaak separates device display settings, versioned song layout and personal paper defaults. The diagram stepper starts at 50%. Existing songs with `akkoorden uit` still render as stored.

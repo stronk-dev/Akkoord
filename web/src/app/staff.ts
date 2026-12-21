@@ -73,6 +73,13 @@ export const finalBar = (x: number, y1: number, y2: number, col = INK) =>
 /** "Now": a vertical line with a small triangle on top. */
 export const playhead = (x: number, y1: number, y2: number, col = 'var(--st-now)') =>
   `<g class="st-now"><line x1="${n(x)}" y1="${n(y1)}" x2="${n(x)}" y2="${n(y2)}" stroke="${col}" stroke-width="2"/><path d="M${n(x - 5)} ${n(y1 - 6)} h10 l-5 6 z" fill="${col}"/></g>`;
+/** A fermata, with the arc ending at y. */
+export const fermata = (x: number, y: number, col = INK) =>
+  `<path d="M${n(x-7)} ${n(y)} a7 7 0 0 1 14 0" fill="none" stroke="${col}" stroke-width="1.6"/><circle cx="${n(x)}" cy="${n(y-1.6)}" r="1.6" fill="${col}"/>`;
+/** A hollow marker around a beat. */
+export const ring = (x: number, y: number, r: number, col = 'var(--st-jump)') =>
+  `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="none" stroke="${col}" stroke-width="1.8"/>`;
+
 /** A caesura (//): a break in the music, centred on x, its foot at y. */
 export const caesura = (x: number, y: number, h = 12, col = INK) =>
   `<path d="M${n(x - 5)} ${n(y)} l5 ${n(-h)} M${n(x + 1)} ${n(y)} l5 ${n(-h)}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round"/>`;
