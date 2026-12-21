@@ -942,8 +942,9 @@ export const JOURNEYS = c => {
     // Sanne plays guitar: Grepen oefenen is in the row menu's Oefenen group (U77). For Jules (bass) it folds under Meer.
     J('lid-drill', 'leider', 'monthly', 'phone', 'Drill the chord changes of a song', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Oefenen → Trainer (or the song row menu → Oefenen → Grepen oefenen)', act: true,
       steps: [...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`)], goal: { t: 'Grepen oefenen', in: '.pop', sel: '[role=menuitem]' } }),
-    J('lid-print', 'lid', 'monthly', 'desk', 'Print a song for the music stand, columns evened out (P36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Liedjes → song → ⋯ → Afdrukken', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }),objMore], goal:'#sPrint,.pop [data-a=print]' }),
+    J('lid-print', 'lid', 'monthly', 'desk', 'Print a song for the music stand, columns evened out (P36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Liedjes → ⋯ → Afdrukken (desktop: song → Afdrukken)', act: true,
+      steps:[...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`,{vp:390,opener:true}),T('Zomerregen',{sel:'[data-k]',vp:1440})],
+      goal:{sel:'#sPrint,.pop [role=menuitem]', t:'^Afdrukken'} }),
     // With one hand on the instrument, closing needs one tap. Opening practice via Meer on a phone and starting the tuner are preparation. Never auto-start the microphone.
     J('lid-dialoog-sluiten', 'lid', 'weekly', 'phone', 'Close the tuner and return to practice without using the microphone', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Oefenen → Stemapparaat → Sluiten',
@@ -1072,7 +1073,7 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Lantaarn', {sel:'[data-k]'}), tap('#sLinks [data-play]')], goal: {t:'YouTube', sel:'#dkSrc [data-src]'},
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.lantaarn}`, steps: [tap('#sLinks [data-play]')] } }),
     J('lid-song-work', 'lid', 'weekly', 'phone', 'Add the open song to my practice list', {
-      moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, home:'Song → ⋯ → Werklijst',
+      moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, prep:c.sheetShown, home:'Song → ⋯ → Werklijst',
       steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),...songMore,tap('.pop [data-a=practice]')], goal:'#prBar',
       trigger:{kind:'on the song',path:`/liedjes/${c.ids.zomerregen}`,steps:[...songMore,tap('.pop [data-a=practice]')]} }),
     J('lid-song-click', 'lid', 'weekly', 'phone', 'Start the chart tempo while picking up an instrument', {
