@@ -4,10 +4,10 @@
 import { $ } from './core.ts';
 
 // Some tools, including the pen palette, mount on first use.
-const registered = new Set<HTMLElement>();
+const registered = new Map<HTMLElement, 'docked' | 'floating'>();
 let observe: ((tool: HTMLElement) => void) | undefined;
-export function bottomTool(tool: HTMLElement) {
-  registered.add(tool);
+export function bottomTool(tool: HTMLElement, placement: 'docked' | 'floating' = 'docked') {
+  registered.set(tool, placement);
   observe?.(tool);
 }
 
@@ -32,7 +32,7 @@ export function initBottom() {
     // remains mounted off screen but should not reserve a second row.
     const expanded = player.parentElement === document.body && !player.classList.contains('np-folded');
     const transport = expanded && player.offsetHeight ? player : mini;
-    const tools = [...registered].filter(node => node.offsetHeight && !(onStage && node.id === 'penPal'));
+    const tools = [...registered.keys()].filter(node => registered.get(node) === 'docked' && node.offsetHeight);
     // The transport always floats. Only editing tools reserve
     // layout space. Never resize the active view when playback changes.
     let offset = nav;
@@ -47,6 +47,11 @@ export function initBottom() {
     if (height) {
       set(transport, '--below', offset + gap);
       offset += gap + height;
+    }
+    // Hover brings the palette beside the tip. Reserving its height
+    // would refit the sheet between aiming and pressing the pen down.
+    for (const [node, placement] of registered) {
+      if (placement === 'floating') set(node, '--below', offset + gap);
     }
     const overlap = height && !onStage ? offset - nav + gap - docked : 0;
     main.classList.toggle('player-float', overlap > 0);
@@ -68,7 +73,7 @@ export function initBottom() {
   }
   const sizes = new ResizeObserver(schedule);
   observe = tool => sizes.observe(tool);
-  for (const node of [tabs, stage, player, mini, ...registered]) sizes.observe(node);
+  for (const node of [tabs, stage, player, mini, ...registered.keys()]) sizes.observe(node);
   phone.addEventListener('change', schedule);
   // A mounted frame and the mini can have identical dimensions across a
   // collapse. Watch that transition separately from intrinsic size changes.

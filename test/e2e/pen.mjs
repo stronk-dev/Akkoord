@@ -39,7 +39,8 @@ const pen = (type, x, y, o = {}) => p.send('Input.dispatchMouseEvent', {
   button: o.hover ? 'none' : (o.button ?? 'left'), buttons: o.hover || type === 'mouseReleased' ? 0 : (o.buttons ?? 1),
   force: o.hover || type === 'mouseReleased' ? 0 : (o.force ?? 0.5),
 });
-const penTap = async (x, y) => { await pen('mouseMoved', x, y, { hover: true }); await pen('mousePressed', x, y); await sleep(60); await pen('mouseReleased', x, y) };
+const penPress = async (x, y) => { await pen('mousePressed', x, y); await sleep(60); await pen('mouseReleased', x, y) };
+const penTap = async (x, y) => { await pen('mouseMoved', x, y, { hover: true }); await penPress(x, y) };
 const penHold = async (x, y, ms = 750) => { await pen('mouseMoved', x, y, { hover: true }); await pen('mousePressed', x, y); await sleep(ms); await pen('mouseReleased', x, y) };
 // The element in view, then a point inside it (dx from its left edge, or its middle).
 const at = (el, dx) => p.until(`const e=${el};if(!e)return;e.scrollIntoView({block:'center'});
@@ -53,6 +54,23 @@ const lyric = text => `[...document.querySelectorAll('#pages .ak-ly')].find(x=>x
 // The palette (P58) comes on every pen hover; the older steps tap elsewhere, so it is put away between them.
 const hidePal = () => p.ev(`const e=document.getElementById('penPal');if(e)e.hidden=true`);
 const palUp = `const e=document.getElementById('penPal');return !!e&&!e.hidden&&!e.classList.contains('fade')`;
+// Keep the initial aim. Re-measuring to choose the tap point after hover
+// would hide a sheet refit caused by the palette appearing.
+const sheetTap = async (target, dx) => {
+  const pt = await at(target, dx);
+  if (!pt) throw Error('pen target missing: ' + target);
+  const measure = () => p.ev(`const e=${target}, hit=document.elementFromPoint(${pt.x},${pt.y});
+    const box=n=>{const r=n?.getBoundingClientRect();return r&&[r.x,r.y,r.width,r.height].map(Math.round)};
+    return {aimed:e?.contains(hit), hit:hit?.id || hit?.getAttribute('class') || hit?.tagName,
+      target:box(e), pages:box(document.getElementById('pages')), palette:box(document.getElementById('penPal')),
+      reserved:getComputedStyle(document.querySelector('body>main')).getPropertyValue('--reserved')}`);
+  const before = await measure();
+  await pen('mouseMoved', pt.x, pt.y, { hover: true });
+  await p.ev(`await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r))))`);
+  const hover = await measure();
+  await penPress(pt.x, pt.y);
+  return { pt, before, hover };
+};
 const chordF = `[...document.querySelectorAll('#pages [data-sec="Refrein"] .ak-c')].find(c=>c.dataset.c==='F')`;
 
 try {
@@ -65,27 +83,27 @@ try {
   await p.ev(`window.__pt=[];addEventListener('pointerdown',e=>__pt.push(e.pointerType),true)`);
 
   // 1. A pen tap on a chord opens its grips, the same as a finger or a click.
-  let pt = await at(chordF);
-  await penTap(pt.x, pt.y);
+  const chordTap = await sheetTap(chordF);
+  check(chordTap.before.aimed && chordTap.hover.aimed && chordTap.hover.palette?.[2]>0 &&
+    chordTap.before.reserved===chordTap.hover.reserved, 'showing the pen palette leaves the chord under the tip', chordTap);
   check((await p.ev('return __pt')).includes('pen'), 'the browser reports the stylus as pointerType pen', await p.ev('return __pt'));
-  check(await p.until(`return !!document.querySelector('#inspB [data-scope]')`, 3000), 'a pen tap on a chord opens its grips');
+  check(await p.until(`return !!document.querySelector('#inspB [data-scope]')`, 3000), 'a pen tap on a chord opens its grips', chordTap);
   await sleep(300);
   check(await p.ev(`return !document.querySelector('#pages svg.ak-ink path[data-id]')&&!/Tekenen met je pen/.test(document.getElementById('toast').textContent)`),
     'a pen tap draws nothing and no longer asks to choose Tekenen first (P58)');
   await esc(); await hidePal(); await p.ev(`document.getElementById('toast').hidden=true;if(!document.getElementById('insp').hidden)document.getElementById('inspX').click()`); await sleep(200);
 
   // 2. A pen tap on a section header opens the section panel.
-  pt = await at(header('Refrein'), 10);
-  await penTap(pt.x, pt.y);
+  const sectionTap = await sheetTap(header('Refrein'), 10);
   const pan = await p.until(`const b=document.getElementById('secBar');return b&&!b.hidden&&b.querySelector('.sb-n')?.textContent`, 3000);
-  check(pan === 'Refrein', 'a pen tap on a section header opens its section panel', pan);
+  check(pan === 'Refrein' && sectionTap.hover.aimed, 'a pen tap on a section header opens its section panel', { pan, ...sectionTap });
   await shot('section-1024');
   await esc(); await hidePal();
-  if (!(await p.ev(`return document.getElementById('secBar').hidden`))) { pt = await at(header('Refrein'), 10); await penTap(pt.x, pt.y); await sleep(200) }
+  if (await p.ev(`return !!document.querySelector('#secBar:not([hidden])')`)) { const pt = await at(header('Refrein'), 10); await penTap(pt.x, pt.y); await sleep(200) }
   await hidePal();
 
   // 3. A pen long press on a line opens the sheet's menu (iPadOS gives the pencil no contextmenu), and its release does not also tap.
-  pt = await at(lyric('Laat maar komen'), 6);
+  let pt = await at(lyric('Laat maar komen'), 6);
   await penHold(pt.x, pt.y);
   const lm = await p.until(`const c=document.querySelector('.ctx');if(!c)return;return [...c.querySelectorAll('button .mi-l')].map(b=>b.firstChild.textContent)`, 3000);
   check(lm && ['Op mijn werklijst', 'Grepen in de tabel'].every(x => lm.includes(x)), 'a pen long press on a line opens its menu', lm);
@@ -100,7 +118,7 @@ try {
   check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&!document.querySelector('.ctx')&&b.querySelector('.sb-n')?.textContent==='Refrein'&&b.querySelectorAll('.sb-tile').length===4&&b.textContent.includes('Tab hieronder')`),'a pen hold opens the same reading panel as a tap');
   await sleep(150);
   await outside();
-  if (!(await p.ev(`return document.getElementById('secBar').hidden`))) await esc();
+  if (await p.ev(`return !!document.querySelector('#secBar:not([hidden])')`)) await esc();
   const left = await p.ev(`return [...document.querySelectorAll('.ctx')].map(c=>c.textContent.slice(0,60))`);
   check(!left.length, 'a tap beside it closes the menu, and the long press opened only one', left);
   await hidePal();

@@ -6395,8 +6395,9 @@ layout alongside the sheet. Afdrukken and Overleg move to ⋯.
 
 The same song menu (`4ah) opens as a sheet here. Bronnen contains the
 links and PDFs. Versies en geschiedenis opens a panel with two tabs.
-Drawing, margin notes, undo and the pen palette reserve space below the
-song via `bottom.ts`. Stage placement of the pen palette follows the pen.
+Drawing, margin notes and undo reserve space below the song via `bottom.ts`.
+The pen palette floats beside the tip on the song and above the controls
+on Podium. Hovering keeps the sheet and its tap targets in place.
 
 **Phone polish (U93, U78 M9).** Bewerken joins the song's row (above).
 Liedjes: search and + (Liedje toevoegen) share one row, then the status
