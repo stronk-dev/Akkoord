@@ -335,7 +335,8 @@ try {
   check(await A.ev(`return [...document.querySelectorAll('#mkLevels [data-lvinst=bas] [data-lv=step] option')].map(o=>o.textContent).join('|')==='Niet invullen|Aan het leren|Speelt mee|Speelt op podia|Ervaren'`), 'levels: four steps in words');
   await A.ev(`const s=document.querySelector('#mkLevels [data-lvinst=bas] [data-lv=step]');s.value='podium';s.dispatchEvent(new Event('change',{bubbles:true}));const l=document.querySelector('#mkLevels [data-lvinst=bas] [data-lv=line]');l.value='tweede stem';l.dispatchEvent(new Event('input',{bubbles:true}))`);
   check(await A.until(`const c=document.querySelector('#mkPreview .mkchips span');return c&&c.querySelectorAll('.mkdots i.on').length===3&&c.textContent==='bas'`), 'the preview shows the level as dots beside bas');
-  check(await A.ev(`return /Vink de band|zodra een band/.test(document.getElementById('mkSampleHint').textContent)&&document.getElementById('mkSample').options.length===1`), 'Zo klinkt het: nothing to pick without a release, and it says why');
+  check(await A.ev(`const hint=document.getElementById('mkSampleHint').textContent, s=document.getElementById('mkSample');
+    return hint.includes('Mijn opnames')&&hint.includes('uitgave')&&document.querySelector('#mkLibrary')?.getAttribute('href')==='/ik/opnames'&&s.options.length===1&&s.value===''`), 'Zo klinkt het: an empty picker links to personal recordings and explains band releases');
   if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await sleep(150); await A.shot(`${SHOTS}/muzikantkaart-editor-${w}.png`) }
   await A.size(1280, 900);
   await A.ev(`document.querySelector('#mkForm .pri').click()`);

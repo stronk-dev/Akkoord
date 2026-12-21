@@ -282,7 +282,8 @@ try {
   await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
   await G.send('Page.bringToFront');
   check(await G.until(`return location.pathname.startsWith('/b/')&&document.body.dataset.ready==='1'&&(await (await fetch('/api/me')).json()).name==='Anna'`, 12000), 'pairing: the waiting device is signed in as Anna', await path(G));
-  check((await call(G, 'GET', '/api/bands')).j.length === 1, 'pairing: with all her bands');
+  const bandSlugs = async p => (await call(p, 'GET', '/api/bands')).j.map(b => b.slug).sort().join(',');
+  check(await bandSlugs(G) === 'koperkapel,wolven', 'pairing includes the original band and the one just rejoined');
   // A wrong approval code.
   await A.send('Page.bringToFront');
   await A.click('[data-b=approve]');
@@ -301,7 +302,7 @@ try {
   await A.type('dialog.dlg input', 'Derde Band');
   await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
   check(await A.until(`return location.pathname==='/b/derde-band/band/leden'&&document.body.dataset.ready==='1'&&document.querySelector('#bandBtn .bn')?.textContent==='Derde Band'`, 10000), 'new band: started from the menu, you are in it', await path(A));
-  check((await call(A, 'GET', '/api/bands')).j.length === 2, 'new band: your other band stays');
+  check(await bandSlugs(A) === 'derde-band,koperkapel,wolven', 'starting a third band keeps both existing memberships');
 
   // ---------- the rate limit (last) ----------
   const H = await page();
