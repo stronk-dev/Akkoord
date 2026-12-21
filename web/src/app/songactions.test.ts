@@ -1,4 +1,9 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { useLanguage } from './i18n.ts';
+import { STEP_NAME } from './spoor.ts';
+import { STATUSES, statusLabel, statusFromText } from '../song/edit.ts';
+import { UNTITLED_IMPORT, readImport } from '../song/import.ts';
 import assert from 'node:assert/strict';
 import { sheetTempo, playsFrom, songGroups, folded, SONG_GROUPS } from './songactions.ts';
 
@@ -78,4 +83,21 @@ test('visible toolbar actions stay out of the song menu', () => {
     for (const id of ['print','train','practice']) assert.ok(!all.includes(id));
     assert.equal(all.at(-1), 'del');
   }
+});
+
+test('song and recording labels refresh on language changes while source values remain stable', () => {
+  const values = ['Suggestie', 'Uitzoeken', 'Oefenen', 'Klaar', 'Niet meer'];
+  try {
+    for (const lang of ['en', 'fr', 'de', 'nl'] as const) {
+      const cat = JSON.parse(readFileSync(new URL(`../../i18n/${lang}.json`, import.meta.url), 'utf8'));
+      useLanguage(lang, cat);
+      assert.equal(STEP_NAME.oefenen, cat['songs.stOefenen']);
+      const items = SONG_GROUPS.find(g => g.id === 'status')!.acts;
+      assert.deepEqual(items.map(item => item.label), ['Suggestie','Uitzoeken','Oefenen','Klaar','Nietmeer'].map(key => cat['songs.st'+key]));
+      assert.deepEqual(STATUSES.map(([key]) => statusLabel(key)), values);
+      for (const [key,label] of STATUSES) assert.equal(statusFromText(label), key);
+      assert.equal(statusFromText('Instuderen'), 'oefenen');
+      assert.equal(readImport('Am G F C').title, UNTITLED_IMPORT);
+    }
+  } finally { useLanguage('nl', null) }
 });

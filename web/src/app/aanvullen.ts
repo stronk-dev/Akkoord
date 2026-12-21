@@ -166,7 +166,7 @@ const CARD: Record<Card, { title: string; ic: string; find: string; none: string
 }));
 
 /** Bar-line source from a Meetikken result. */
-export const tapSource = (r: DockTaps): NonNullable<Sources['bars']> => ({ inputs: r.inputs, used: r.used.map(u => USED_LABEL[u]), label: `Meetikken · ${r.source}` });
+export const tapSource = (r: DockTaps): NonNullable<Sources['bars']> => ({ inputs: r.inputs, used: r.used.map(u => USED_LABEL[u]), label: `${uiText('landing.hTap')} · ${r.source}` });
 const takeName = (t: PracticeTake) => [t.reference ? uiText('learn.reference') : '', t.title || t.name, t.day].filter(Boolean).join(' · ');
 
 /** Open the review in the editor pane. */
@@ -383,7 +383,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const open = sheetGaps(base, scope).open.includes('bars') || p.changes.some(c => c.kind === 'bars') || p.kept.length;
     if (!open && !sources.bars) return '';
     const last = meetikkenFor(o.song);
-    const lastOk = last && !sources.bars?.label.startsWith(uiText('landing.hTap')) ? last : null;
+    const lastOk = last && !sources.bars?.inputs.taps?.length ? last : null;
     const takes = bt.takes && bt.takes.length > 1 ? `<label class="fbron"><span class="small">${uiText('context.take')}</span><select data-take-pick aria-label="${uiAttribute('uiLiedjes.welkeTake')}">${bt.takes.map((t, i) => `<option value="${i}"${i === bt.pick ? ' selected' : ''}>${esc(takeName(t))}</option>`).join('')}</select></label>` : '';
     return `<section class="fsrc" data-card="bars" aria-label="${uiAttribute('uiLiedjes.maatstrepenUitTellen')}"><div class="fsrch">${icon('metro')}<b>${uiText('uiLiedjes.maatstrepenUitTellen')}</b><span class="small">${uiText('uiLiedjes.nu')} ${esc(sources.bars?.label ?? uiText('uiLiedjes.uitDeTekstTempoMaat'))}.</span></div>` +
       `<div class="fopt"><button type="button" class="sm" data-bars="take"${bt.busy ? ' disabled' : ''} data-tip="${uiAttribute('uiLiedjes.deTellenSectiesEnAkkoordwissels')}">${icon('listen')} ${bt.takes && bt.takes.length > 1 ? uiText('uiLiedjes.dezeTakeGebruiken') : uiText('uiLiedjes.uitDeOpname')}</button>${takes}` +

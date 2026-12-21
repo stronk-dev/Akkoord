@@ -23,7 +23,8 @@ import { withoutSolo } from '../song/solo.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts } from '../song/render.ts';
 import { paperFrame, holes, setSheets, pageRule, bindingGutter } from '../song/paper.ts';
 import { strokeFloor } from '../song/staff.ts';
-import { transposeSource, NEW_SONG } from '../song/edit.ts';
+import { transposeSource, NEW_SONG, STATUSES, statusLabel, statusFromText } from '../song/edit.ts';
+export { STATUSES, statusLabel, statusFromText };
 import { FILL } from '../song/anchor.ts';
 import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords, withOrn, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip, ORN_LEGEND, planHead } from '../song/strip.ts';
@@ -104,26 +105,12 @@ type Cur = { kind: 'band'; id: number; rev: number; v?: number } | { kind: 'loca
 /** The id that reads and saves what is on screen: the version's own, else the song's. */
 const docId = (c: { id: number; v?: number }) => c.v || c.id;
 
-// Funnel order: an idea, then working it out (parts, roles), then rehearsing a fixed form, then ready;
-// last Niet meer: out of the repertoire, still in Liedjes, never in the pickers (K38).
-export const STATUSES: [string, string][] = uiTable(() => ([['suggestie', uiText('songs.stSuggestie')], ['uitzoeken', uiText('songs.stUitzoeken')], ['oefenen', tr('songs.stOefenen')], ['klaar', uiText('uiOpnames.klaar')], ['nietmeer', uiText('songs.stNietmeer')]]));
 /** Songs that are offered for setlists, practice and other pickers: every status but Niet meer. */
 export const inPlay = <S extends { status?: string }>(s: S) => s.status !== 'nietmeer';
-/** A Status: value from the text, as a funnel status (Dutch or English). */
-export function statusFromText(v = ''): string | null {
-  const t = v.trim().toLowerCase();
-  if (!t) return null;
-  if (/^(suggestie|voorstel|suggestion|idee|idea|nieuw|new|proberen|try)/.test(t)) return 'suggestie';
-  if (/^(uitzoeken|todo|to do|draft|concept|wip)/.test(t)) return 'uitzoeken';
-  if (/^(oefenen|repeteren|practi[cs]e|rehears)/.test(t)) return 'oefenen';
-  if (/^(klaar|af|speelklaar|done|ready|gig ?ready)/.test(t)) return 'klaar';
-  if (/^(niet ?meer|retired|archie[fv]|archived|gestopt|dropped)/.test(t)) return 'nietmeer';
-  return null;
-}
 const STATUS_IC: Record<string, string> = { uitzoeken: 'search', suggestie: 'bulb', oefenen: 'repeat', klaar: 'check', nietmeer: 'archive' };
 /** The statuses on screen, in the interface language (STATUSES stays Dutch: it is written into song text). */
 const statusNames = (): Record<string, string> => ({ suggestie: tr('songs.stSuggestie'), uitzoeken: tr('songs.stUitzoeken'), oefenen: tr('songs.stOefenen'), klaar: tr('songs.stKlaar'), nietmeer: tr('songs.stNietmeer') });
-const statusName = (s: string) => statusNames()[s] ?? s;
+export const statusName = (s: string) => statusNames()[s] ?? s;
 const statusHints = (): Record<string, string> => ({
   suggestie: tr('songs.stSuggestieHint'),
   uitzoeken: tr('songs.stUitzoekenHint'),
@@ -138,7 +125,6 @@ function statusMenu(b = $('sState')) {
     icon: STATUS_IC[k], label: statusName(k), hint: hints[k], on: b.dataset.v === k, run: () => setStatus(k),
   })), tr('songs.status'), 'start', { statuses: STATUSES.map(([k]) => k), focus: STATUSES.findIndex(([k]) => k === b.dataset.v) });
 }
-const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 
 const LS_LOCAL = 'akkoord.songs.v1', LS_VIEW = 'akkoord.songs.view';
 // Offline edits of band songs wait per band and member:
@@ -2128,7 +2114,7 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
   // A slash chord lists the shapes with its bass note lowest first.
   const fc = findChord(sym) ?? findChord(sym.replace(/\/[A-G][#b♯♭]?$/, ''));
   const lib = fc ? library(fc.r, fc.k, (fc as any).bass) : [];
-  let fam = uiText('songs.all');
+  let fam = 'Alle';
   const body = inspector(sym, () => { chordRedraw = null; dockInsp(false) });
   dockInsp(true);
   const draw = () => {

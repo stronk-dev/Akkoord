@@ -1,5 +1,4 @@
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
-import { t as musicText } from './i18n.ts';
 // Muziek maken on Vandaag (UX §4ao, the Spoor): the band's song loop as a
 // metro line. Six stations (an invaller's three) with the band's own songs
 // as chips above them, the count and the member's hint below, the set and
@@ -19,7 +18,7 @@ export interface LoopCalm { key: string; title: string; line?: string; href?: st
 export interface Loop { slug: string; band: string; mode: 'full' | 'invaller' | 'explain' | 'ghost'; multi?: boolean; alts?: Loop[]; steps: LoopStep[]; next?: LoopNext; calm?: LoopCalm }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-export const STEP_NAME: Record<string, string> = uiTable(() => ({ kiezen: uiText('firstsub.pick'), uitzoeken: uiText('songs.stUitzoeken'), get oefenen(){return musicText('songs.stOefenen')}, klaar: uiText('uiOpnames.klaar'), spelen: uiText('uiOpnames.spelen'), terug: uiText('rail.terugluisteren') }));
+export const STEP_NAME: Record<string, string> = uiTable(() => ({ kiezen: uiText('firstsub.pick'), uitzoeken: uiText('songs.stUitzoeken'), oefenen: uiText('songs.stOefenen'), klaar: uiText('songs.stKlaar'), spelen: uiText('uiOpnames.spelen'), terug: uiText('rail.terugluisteren') }));
 
 /** One link; another band's loop keeps its band in the path (data-band-link). */
 const A = (l: Loop, href: string, inner: string, cls = '', extra = '') =>
