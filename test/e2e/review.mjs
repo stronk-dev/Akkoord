@@ -1,3 +1,4 @@
+import { editorTool } from './editor-ui.mjs';
 // Regression cases that synthetic .click() and fast local responses can miss.
 import { page, check, sleep, finish } from './cdp.mjs';
 const [base, invite, other] = process.argv.slice(2);
@@ -81,7 +82,7 @@ try {
   await a.go(song);
   await a.click('#pEdit');
   await a.ev("const t=document.querySelector('#src');t.setSelectionRange(t.value.indexOf('Langs'),t.value.indexOf('Langs'))");
-  await a.click('#edAlign');
+  await editorTool(a,'Uitlijnen');
   check(await a.until("return !!document.querySelector('#alignDlg .alChip.sel')"),'alignment opens on chord');
   await a.ev("document.querySelector('#alignDlg .alChip.sel').focus()");
   await tab();
@@ -98,8 +99,8 @@ try {
   await sleep(65);
   await a.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   check(await a.until('return window.taps===1'),'physical touch at transpose center reaches the button');
-  await a.click('#pOptions');
-  check(await a.ev(`const b=document.querySelector('[data-sv=paper]'),r=b.getBoundingClientRect();
+  await a.click('#pLay');
+  check(await a.ev(`const b=document.querySelector('#pTabPaper'),r=b.getBoundingClientRect();
     return r.width>0 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`),'paper toggle reachable on phone');
   await a.click('#railMore');
   check(await a.ev("const b=[...document.querySelectorAll('.ctx button')].map(x=>x.textContent.trim());return b.length>=4&&b.at(-2).startsWith('Band')&&b.at(-1).startsWith('Oefenen in de balk zetten')&&!b.some(t=>/^(Ik|Grepen|Setlijsten)/.test(t))"),'Meer holds Oefenen, Terugluisteren and Band (U85, SC16): Band, then the one tap that puts Oefenen in the bar; no Ik, Grepen or Setlijsten');
@@ -111,13 +112,10 @@ try {
   await a.go('/ik/account');
   check(await a.until(`return document.querySelector('#ikTabs a.on')?.dataset.tab==='instellingen'&&!document.getElementById('ikTabs').offsetWidth&&document.getElementById('ikSet')?.dataset.at==='account'&&document.querySelector('.sgroup.sgat .sgback')?.offsetWidth>0&&document.scrollingElement.scrollWidth<=innerWidth+1`),'phone: no personal tab strip (U92); /ik/account opens the Account group with its own back');
   await a.go(song);
-  // The third row, when there is one, is the band song's status with the play link beside it (U52), nothing below.
-  // With the object header (U86) the title and status sit in the header and the bar is one row of controls.
-  check(await a.until(`const b=document.querySelector('#sRecBtn'), title=document.querySelector('#sTitle'), bar=document.querySelector('.sbar'), st=document.querySelector('#sState');
-    if (document.querySelector('.view.active .objhead')) return bar.offsetHeight>0 && bar.offsetHeight<66;
-    const shown=[...bar.querySelectorAll(':scope > *')].filter(e=>e.offsetWidth&&e.offsetHeight), low=Math.max(...shown.map(e=>e.getBoundingClientRect().top));
-    return b?.offsetWidth && b.getBoundingClientRect().top<=title.getBoundingClientRect().bottom &&
-      (bar.offsetHeight<105 || (st?.offsetWidth && low<=st.getBoundingClientRect().top+4 && bar.offsetHeight<150))`),'phone: no stranded third row for recordings', await a.ev(`const bar=document.querySelector('.sbar');return {h:bar.offsetHeight,rows:[...bar.querySelectorAll(':scope > *')].filter(e=>e.offsetWidth).map(e=>(e.id||e.className)+':'+Math.round(e.getBoundingClientRect().top))}`));
+  check(await a.until(`const buttons=[...songButtons.querySelectorAll('button')].filter(e=>e.offsetWidth);
+    return buttons.length===4 && new Set(buttons.map(b=>Math.round(b.getBoundingClientRect().top))).size===1 &&
+      buttons.every(b=>b.getBoundingClientRect().right<=innerWidth && b.offsetHeight>=44)`),
+    'phone: the four song actions fit one row with full tap targets');
   await a.size(1366,800);
   const scope=await call('POST','/api/songs',{body:'Title: Proef\nKey: C\n\n[A]\nC    G\n\n[B]\nF    C\n'},201);
   await a.go('/liedjes/'+scope.id);

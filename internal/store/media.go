@@ -277,7 +277,7 @@ func (s *Store) AbandonedMedia(ctx context.Context, before int64) ([]Media, erro
 // MediaToDerive lists videos that still miss work a server with ffmpeg does
 // (processing, a poster, a playback copy), and photos without a thumb.
 func (s *Store) MediaToDerive(ctx context.Context) ([]Media, error) {
-	return s.mediaWhere(ctx, `m.workspace_id IS NOT NULL AND ((m.state = 'processing') OR (m.state = 'ready' AND m.kind = 'video' AND (m.stream = '' OR m.poster = 0 OR m.low_copy=0) AND m.error = ''))`)
+	return s.mediaWhere(ctx, `m.workspace_id IS NOT NULL AND ((m.state = 'processing') OR (m.state = 'ready' AND m.kind = 'video' AND `+videoCache+` AND (m.stream = '' OR m.poster = 0 OR (m.low_copy=0 AND `+videoSmall+`)) AND m.error = ''))`)
 }
 
 // NightInfo is a night's settings.

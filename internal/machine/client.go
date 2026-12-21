@@ -26,13 +26,17 @@ import (
 // by the installer; deleted after use) or, only while the machine has no
 // state yet, from Code (AKKOORD_MACHINE_CODE). The code is never logged.
 type Config struct {
-	StateDir  string
-	JoinFile  string
-	Code      string
-	Store     string // -store: a folder for recordings and media (offered only)
-	Catalogue string // -catalogue: a folder for the catalogue index (offered only)
-	Probe     Probe
-	Version   string
+	StateDir                           string
+	JoinFile                           string
+	Code                               string
+	Store                              string   // -store: a folder for recordings and media (offered only)
+	Catalogue                          string   // -catalogue: a folder for the catalogue index (offered only)
+	Spaces                             []string // host grants, never taken from the link
+	StoreBudgetMiB, CatalogueBudgetMiB int64
+	folders                            []FolderStatus
+	pools                              []Pool
+	Probe                              Probe
+	Version                            string
 
 	// Lanes runs the duties the app assigns; Run restarts it when they
 	// change and stops it when the app refuses the machine. nil: the
@@ -93,6 +97,9 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.StateDir == "" || !filepath.IsAbs(cfg.StateDir) {
 		return errors.New("machine: -state must be an absolute folder")
 	}
+	if err := checkSpaces(cfg.Spaces); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(cfg.StateDir, 0o700); err != nil {
 		return err
 	}
@@ -119,6 +126,7 @@ func Run(ctx context.Context, cfg Config) error {
 		}
 		code, fromFile := cfg.joinCode(st == nil || refused)
 		if code != "" {
+			cfg.folders, cfg.pools = nil, nil
 			next, err := cfg.enroll(ctx, code, cfg.offers(*proc))
 			if err == nil {
 				st, refused, waiting = next, false, false
@@ -200,6 +208,8 @@ func (c *Config) offers(p Processing) Offers {
 	if c.Catalogue != "" {
 		o.Pools = append(o.Pools, pool("catalogue", []string{"catalogue"}, c.Catalogue))
 	}
+	o.Spaces, o.Folders = c.spaces(), c.folders
+	o.Pools = append(o.Pools, c.pools...)
 	return o
 }
 
@@ -336,7 +346,9 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing, lanes *l
 		st.mu.Lock()
 		base := "https://" + st.live.String()
 		st.mu.Unlock()
-		lanes.set(ctx, Assignment{ID: st.ID, Duties: rep.Duties, Vault: rep.Vault, Backups: rep.Backups, Base: base, Client: st.laneClient})
+		a := Assignment{ID: st.ID, Duties: rep.Duties, Vault: rep.Vault, Backups: rep.Backups, Base: base, Client: st.laneClient}
+		changed := c.applyFolders(rep.Folders, &a)
+		lanes.set(ctx, a)
 		st.mu.Lock()
 		left := st.cert.Leaf.NotAfter.Sub(c.now())
 		st.mu.Unlock()
@@ -347,6 +359,9 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing, lanes *l
 				c.log().Info("machine certificate renewed")
 			}
 		}
+		if changed {
+			continue
+		} // acknowledge a folder change without waiting another heartbeat
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

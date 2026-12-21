@@ -15,6 +15,7 @@
 // Spotify openen, then plays on the woken device; no Premium falls back to the
 // embed with one line why.
 // usage: node test/e2e/spotify.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
+import { sources } from './song-actions.mjs';
 import { execFileSync } from 'node:child_process';
 import { page, check, finish, sleep, listeners } from './cdp.mjs';
 const [BASE, INV, BIN, DB] = process.argv.slice(2);
@@ -200,8 +201,9 @@ try {
 
   // The preview offers whole songs; the consent line names what Spotify shows.
   await A.go('/liedjes/' + zon);
-  await A.until(`return !!document.querySelector('#sLinks a.srcchip')`, 8000);
-  await A.click('#sLinks a.srcchip');
+  await sources(A);
+  await A.until(`return !!document.querySelector('#sourceLinks a.srcchip')`, 8000);
+  await A.click('#sourceLinks a.srcchip');
   await A.until(`return window.__sp?.uris.length===1`, 10000);
   await A.ev(`const b=document.getElementById('dkCount');if(b?.getAttribute('aria-pressed')==='true')b.click()`);
   await A.click('#dkPlay');
@@ -215,7 +217,8 @@ try {
   check(st.j.features?.includes('play'), 'the play scopes are granted', st.j);
 
   // In this browser: the SDK plays the whole track.
-  await A.click('#sLinks a.srcchip');
+  await sources(A);
+  await A.click('#sourceLinks a.srcchip');
   check(await A.until(`return window.__sdk?.token.startsWith('BQ')&&document.querySelector('#dkMedia [data-sp-via=sdk]')?.textContent==='Speelt via Spotify in deze browser'`, 10000), 'SDK: ready with the member\'s token; the dock says Speelt via Spotify in deze browser', hits);
   check(hits.some(u => u.startsWith('https://sdk.scdn.co/spotify-player.js')), 'the SDK script comes from sdk.scdn.co', hits);
   await A.ev(`const b=document.getElementById('dkCount');if(b?.getAttribute('aria-pressed')==='true')b.click()`);
@@ -239,9 +242,10 @@ try {
   await A.ev(`document.querySelector('[data-set=spDevice][data-v=app]').click()`);
   check(await A.until(`return JSON.parse(localStorage.getItem('akkoord.settings')||'{}').spDevice==='app'`), 'Op mijn Spotify-app is stored');
   await A.go('/liedjes/' + zon);
-  await A.until(`return !!document.querySelector('#sLinks a.srcchip')`, 8000);
-  await A.click('#sLinks a.srcchip');
-  await A.until(`return document.querySelector('#dkMedia [data-sp-via=connect]')`, 8000);
+  await sources(A);
+  await A.until(`return !!document.querySelector('#sourceLinks a.srcchip')`, 8000);
+  await A.click('#sourceLinks a.srcchip');
+  check(await A.until(`return insp.hidden && !!document.querySelector('#dkMedia [data-sp-via=connect]')`, 8000),'choosing a song link clears the inspector for the dock');
   await A.ev(`const b=document.getElementById('dkCount');if(b?.getAttribute('aria-pressed')==='true')b.click()`);
   await A.click('#dkPlay');
   check(await A.until(`const n=document.getElementById('dkNote');return !n.hidden&&n.textContent.includes('geen Spotify open')&&!!n.querySelector('a[data-a=sp-open][href="https://open.spotify.com/track/1111111111AAAAAAAAAAAA"]')&&!!n.querySelector('[data-a=sp-retry]')`, 8000), 'Connect without an open Spotify: said plainly, with Spotify openen and Opnieuw', await text(A, '#dkNote'));

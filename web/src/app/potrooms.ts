@@ -1,15 +1,9 @@
-// Shared rehearsal rooms in the Pot tab (DESIGN §10.6): a room several bands
-// share, joined only with a code one lid gives another; the monthly rent is
-// split by agreed shares (each band's part a proposal in its own pot), and a
-// booking calendar shows each band's slots with clashes marked. An invaller
-// books and removes the band's slots (tierrules.go oefenruimte); the rent,
-// shares, codes and leaving are band management (may('beheer')).
-
+// Shared rehearsal rooms (DESIGN 10.6). Rent and membership are managed
+// in the Pot. Members and stand-ins book the date from the rehearsal.
 import { esc, api, toast, arm, copy, may } from './core.ts';
-import { eventPath } from './destinations.ts';
 import { icon } from './icons.ts';
 import { euro, parseEuro } from './potmoney.ts';
-import { fillRoomGear } from './needs.ts';
+import { fillRoomGear, showNeeds } from './needs.ts';
 
 interface RoomBand { id: number; name: string; share: number; joined_by: string; mine?: boolean }
 interface Booking { id: number; band: number; band_name: string; day: string; start: string; until: string; note?: string; mine?: boolean; conflicts: number[] }
@@ -23,20 +17,12 @@ let reload: () => void = () => {};
 /** Draw the band's shared rooms into el (a lid's Pot tab). */
 export async function drawRooms(el: HTMLElement, onChange: () => void) {
   reload = onChange;
-  if (!el.dataset.bound) { el.dataset.bound = '1'; bind(el); el.addEventListener('rooms-reload', () => reload()) }
+  if (!el.dataset.bound) { el.dataset.bound = '1'; bind(el) }
   const r = await api<Room[]>('GET', '/api/rooms');
   if (!r.ok || !el.isConnected) return;
-  const q = new URLSearchParams(location.search);
-  const target = location.hash === '#potRooms' && /^\d{4}-\d{2}-\d{2}$/.test(q.get('dag') || '') ? q.get('dag')! : '';
-  const time = q.get('start') || '';
-  const base = target ? new Date(target+'T12:00') : new Date();
-  const from = new Date(base), to = new Date(base); from.setDate(from.getDate() - 7); to.setMonth(to.getMonth() + 3);
-  const rooms = await Promise.all(r.j.map(async x => (await api<Room>('GET', `/api/rooms/${x.id}?from=${iso(from)}&to=${iso(to)}`)).j ?? x));
-  if (!el.isConnected) return;
+  const rooms = r.j;
   el.innerHTML = `<h4>Gedeelde oefenruimte</h4>
-    ${target ? `<p>Voor ${fmtDay(target)} · <a href="${eventPath(target, Number(q.get('event')))}">Terug naar de repetitie</a></p>` : ''}<a href="/scene/prikbord?soort=ruimte&weergave=kaart">Oefenruimte zoeken op de kaart</a>
-    <p class="small">${may('beheer') ? 'Een ruimte die jullie met andere banden huren: de maandhuur verdeeld naar afgesproken deel, en een agenda wie wanneer speelt. Een andere band komt erbij met een code die jij aan een lid van die band geeft.'
-      : 'De ruimte die jullie met andere bands delen: zet in de agenda wanneer je speelt. Huur en delen regelen de leden.'}</p>
+    <p class="small">Huur en verdeling per band. Plan een tijd of bekijk wat er staat bij de <a href="/planner">repetitie in de agenda</a>.</p>
     ${rooms.length ? `<ul class="potrooms">${rooms.map(roomHtml).join('')}</ul>` : `<p class="small" id="potNoRoom">${may('beheer') ? '' : 'Jullie band deelt nog geen oefenruimte.'}</p>`}
     ${may('beheer') ? `<div class="row">
       <details><summary>${icon('plus')} Ruimte toevoegen</summary><form id="roomNew" class="potgrid">
@@ -46,17 +32,6 @@ export async function drawRooms(el: HTMLElement, onChange: () => void) {
       <details><summary>${icon('key')} Code van een andere band</summary><form id="roomJoin" class="row">
         <input name="code" placeholder="ABCD-EFGH" maxlength="12" aria-label="Code"><button class="pri">Meedoen</button></form></details>
     </div>` : ''}`;
-  void fillRoomGear(el);
-  if (target) {
-    for (const f of el.querySelectorAll<HTMLFormElement>('.roomBook')) {
-      f.querySelector<HTMLInputElement>('[name=day]')!.value = target;
-      if (/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
-        f.querySelector<HTMLInputElement>('[name=start]')!.value = time;
-        const end = f.querySelector<HTMLInputElement>('[name=until]')!;
-        if (time >= end.value) end.value = '';
-      }
-    }
-  }
   if (location.hash === '#potRooms' && el.dataset.opened !== location.href) {
     el.dataset.opened = location.href;
     el.scrollIntoView({block:'start'});
@@ -64,8 +39,6 @@ export async function drawRooms(el: HTMLElement, onChange: () => void) {
 }
 
 function roomHtml(r: Room) {
-  const bs = r.bookings ?? [];
-  const byId = new Map(bs.map(b => [b.id, b]));
   const month = new Date().toISOString().slice(0, 7);
   const total = r.bands.reduce((s, b) => s + b.share, 0);
   const manage = may('beheer');
@@ -82,17 +55,7 @@ function roomHtml(r: Room) {
       ${codes.has(r.id) ? `<span class="potcode" data-tip="Eén keer te gebruiken, 7 dagen geldig">${esc(codes.get(r.id))}</span>` : ''}
       <button class="sm" data-r="leave">Verlaten</button>
     </div>` : ''}
-    <div class="ndRoomGear" data-room="${r.id}" data-rev="${r.gear_rev ?? 1}" data-gear="${esc(JSON.stringify(r.gear ?? []))}"></div>
-    <h4>Agenda</h4>
-    ${bs.length ? `<ul class="potbook">${bs.map(b => `<li data-bk="${b.id}" class="${b.conflicts.length ? 'potclash' : ''}">
-      <b>${fmtDay(b.day)} ${esc(b.start)}–${esc(b.until)}</b> ${esc(b.band_name)}${b.note ? ` <span class="small">${esc(b.note)}</span>` : ''}
-      ${b.conflicts.length ? `<span class="potclashtxt">${icon('warn')} Botst met ${b.conflicts.map(c => byId.get(c)).filter(Boolean).map(c => `${esc(c!.band_name)} ${esc(c!.start)}–${esc(c!.until)}`).join(', ')}</span>` : ''}
-      ${b.mine && may('beheer') && b.day>=iso(new Date()) ? `<a class="btn sm" href="/band/spullen?dag=${esc(b.day)}">Spullen lenen</a>` : ''}
-      ${b.mine ? '<button class="sm" data-r="unbook">Weghalen</button>' : ''}</li>`).join('')}</ul>` : '<p class="small">Nog niets gepland.</p>'}
-    <form class="roomBook potgrid" data-room="${r.id}">
-      <label>Dag <input type="date" name="day" required></label><label>Van <input type="time" name="start" value="19:00" required></label>
-      <label>Tot <input type="time" name="until" value="22:00" required></label><label>Notitie <input name="note" maxlength="120" placeholder="alleen voor jullie"></label>
-      <div class="row"><button class="sm pri">Inplannen</button></div></form></li>`;
+  </li>`;
 }
 
 function bind(el: HTMLElement) {
@@ -119,9 +82,6 @@ function bind(el: HTMLElement) {
       r = await api('POST', `/api/rooms/${room}/rent`, { month: String(fd.get('month')) });
       if (r.status === 409) { toast('De huur van die maand is al verdeeld.', 4000); return }
       if (r.ok) toast('Huur verdeeld: elke band ziet zijn deel als voorstel in de eigen pot.', 5000, 'nod');
-    } else if (f.classList.contains('roomBook')) {
-      r = await api<Booking>('POST', `/api/rooms/${room}/bookings`, { day: fd.get('day'), start: fd.get('start'), until: fd.get('until'), note: fd.get('note') });
-      if (r.ok && r.j.conflicts.length) toast('Ingepland, maar het botst met een andere boeking. Overleg even.', 6000, 'shake');
     } else return;
     if (!r.ok) { toast('Dat lukte niet.', 4000, 'shake'); return }
     reload();
@@ -137,6 +97,101 @@ function bind(el: HTMLElement) {
       if (await copy(r.j.code)) toast('Code gekopieerd. Geef hem aan een lid van de andere band.', 5000, 'nod');
       reload();
     } else if (b.dataset.r === 'leave') arm(b, 'Echt verlaten?', async () => { await api('POST', `/api/rooms/${room}/leave`); reload() });
-    else if (b.dataset.r === 'unbook') { const id = b.closest<HTMLElement>('[data-bk]')!.dataset.bk; await api('DELETE', `/api/rooms/${room}/bookings/${id}`); reload() }
+
   });
+}
+
+interface Rehearsal { day:string; part:string; start?:string; place?:string }
+const roomsOn = (day:string) => api<Room[]>('GET', '/api/rooms?day='+day, undefined, true);
+const matches = (e:Rehearsal,b:Booking) => b.mine && (e.start ? b.start<=e.start && e.start<b.until : (b.start<'18:00')===(e.part==='middag'));
+
+/** A day can have several rehearsals. Label only the booking at the
+ * rehearsal time as ours, and keep the other bands' notes private. */
+function summary(rooms:Room[], e:Rehearsal) {
+  return rooms.flatMap(r=>(r.bookings??[]).filter(b=>matches(e,b)).map(b=>{
+    const others=(r.bookings??[]).filter(other=>b.conflicts.includes(other.id));
+    return `${esc(r.name)} · ${b.start}–${b.until}${others.map(x=>` · <b class="potclashtxt">Botst met ${esc(x.band_name)} ${x.start}–${x.until}</b>`).join('')}`;
+  })).join('<br>');
+}
+
+export async function roomSummary(root:HTMLElement, day:string) {
+  const targets=[...root.querySelectorAll<HTMLElement>('[data-room-summary]')];
+  if (!targets.length) return;
+  const r=await roomsOn(day);
+  if (!r.ok) return;
+  for (const t of targets) if (t.isConnected) {
+    t.innerHTML=summary(r.j,{day,start:t.dataset.start,part:t.dataset.part!});
+    t.hidden=!t.innerHTML;
+  }
+}
+
+function dayRoom(r:Room,e:Rehearsal) {
+  const bs = r.bookings ?? [];
+  const byId = new Map(bs.map(b => [b.id, b]));
+
+  const start=e.start || (e.part==='middag'?'14:00':'19:00');
+  const until=start<'17:00'?'17:00':start<'22:00'?'22:00':'';
+  return `<li class="potroom" data-room="${r.id}"><h4>${esc(r.name)} · ${fmtDay(e.day)}</h4>
+    ${bs.length ? `<ul class="potbook">${bs.map(b => `<li data-bk="${b.id}" class="${b.conflicts.length ? 'potclash' : ''}">
+      <b>${fmtDay(b.day)} ${esc(b.start)}–${esc(b.until)}</b> ${esc(b.band_name)}${b.note ? ` <span class="small">${esc(b.note)}</span>` : ''}
+      ${b.conflicts.length ? `<span class="potclashtxt">${icon('warn')} Botst met ${b.conflicts.map(c => byId.get(c)).filter(Boolean).map(c => `${esc(c!.band_name)} ${esc(c!.start)}–${esc(c!.until)}`).join(', ')}</span>` : ''}
+      ${b.mine && may('beheer') && b.day>=iso(new Date()) ? `<a class="btn sm" href="/band/spullen?dag=${esc(b.day)}">Spullen lenen</a>` : ''}
+      ${b.mine ? '<button class="sm" data-r="unbook">Weghalen</button>' : ''}</li>`).join('')}</ul>` : '<p class="small">Nog geen boekingen op deze dag.</p>'}
+
+    ${bs.some(b=>matches(e,b))?'':`<form class="roomBook" data-room="${r.id}">
+      <input type="hidden" name="day" value="${e.day}">
+      <label>Van <input type="time" name="start" value="${esc(start)}" required></label>
+      <label>Tot <input type="time" name="until" value="${until}" required></label>
+      <label>Notitie <input name="note" maxlength="120" placeholder="Alleen voor jullie"></label>
+      <button class="sm pri">Inplannen</button></form>`}
+    <div class="ndRoomGear" data-room="${r.id}" data-rev="${r.gear_rev ?? 1}" data-gear="${esc(JSON.stringify(r.gear ?? []))}"></div>
+
+    </li>`;
+}
+
+export async function rehearsalRooms(el:HTMLElement,e:Rehearsal) {
+  const generation=el.dataset.load=String(Number(el.dataset.load??0)+1);
+  const r=await roomsOn(e.day);
+  if (generation!==el.dataset.load) return;
+  if (!el.isConnected) return;
+  const where=r.ok && summary(r.j,e);
+  el.innerHTML=`<h3>${icon('calendar')} Oefenruimte</h3>
+    <p><b>Waar</b> · ${where || esc(e.place) || 'Nog te regelen'}</p>
+    ${where && e.place && !r.j.some(x=>x.name===e.place)?`<p class="small">Plaats in de agenda · ${esc(e.place)}</p>`:''}
+    ${!r.ok?'<p role="status">Boekingen laden lukte niet.</p>':r.j.length?`<ul class="potrooms">${r.j.map(x=>dayRoom(x,e)).join('')}</ul>`:''}
+    <a class="small" href="/scene/prikbord?soort=ruimte&weergave=kaart">Oefenruimte zoeken op de kaart</a>`;
+  const gear = fillRoomGear(el);
+  if (location.hash==='#oefenruimte' && !el.dataset.opened) {el.dataset.opened='1';el.scrollIntoView({block:'start'})}
+  if (el.dataset.bound) return gear;
+  el.dataset.bound='1';
+  const refresh=()=>{
+    void rehearsalRooms(el,e);
+    const needs=el.parentElement?.querySelector<HTMLElement>('.ndBox');
+    if (needs) void showNeeds(needs);
+  };
+  el.addEventListener('rooms-reload',refresh);
+  el.addEventListener('submit',async ev=>{
+    const f=ev.target as HTMLFormElement;
+    if (!f.matches('.roomBook')) return;
+    ev.preventDefault();
+    const fd=new FormData(f);
+    if (String(fd.get('until'))<=String(fd.get('start'))) {toast('Kies een eindtijd na de begintijd.');return}
+    const button=f.querySelector('button')!;
+    if (button.disabled) return;
+    button.disabled=true;
+    const saved=await api<Booking>('POST',`/api/rooms/${f.dataset.room}/bookings`,{day:e.day,start:fd.get('start'),until:fd.get('until'),note:fd.get('note')});
+    button.disabled=false;
+    if (!saved.ok) {toast('Inplannen lukte niet.');return}
+    if (saved.j.conflicts.length) toast('Ingepland, maar het botst met een andere boeking. Overleg even.',6000,'shake');
+    refresh();
+  });
+  el.addEventListener('click',async ev=>{
+    const btn=(ev.target as Element).closest<HTMLElement>('[data-r=unbook]');
+    if (!btn) return;
+    const room=btn.closest<HTMLElement>('[data-room]')!.dataset.room;
+    const id=btn.closest<HTMLElement>('[data-bk]')!.dataset.bk;
+    const result=await api('DELETE',`/api/rooms/${room}/bookings/${id}`);
+    if (result.ok) refresh(); else toast('Weghalen lukte niet.');
+  });
+  return gear;
 }
