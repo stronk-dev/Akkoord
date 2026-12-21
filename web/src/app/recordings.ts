@@ -1,5 +1,4 @@
 import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
-import { t as musicText } from './i18n.ts';
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
 import { showGone, goneLine, isGone } from './gone.ts';
 import { processSource, appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
@@ -1700,7 +1699,7 @@ function drawSongPane(m: HTMLElement) {
   m.querySelector<HTMLButtonElement>('.rsp-work')?.addEventListener('click', () => void practiceLater(song));
   void songRecordings(m.querySelector<HTMLElement>('#rSongRecs')!, songCur, 0, undefined, { sel: songSel });
 }
-const STATUS_NL: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), get oefenen(){return musicText('songs.stOefenen')}, klaar: uiText('uiOpnames.klaar') }));
+const STATUS_NL: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), oefenen: uiText('songs.stOefenen'), klaar: uiText('songs.stKlaar') }));
 /** The editor waits, hidden, outside the page while nobody edits (redrawing the page must not take it along). */
 function parkEditor() { const ed = document.getElementById('recEd'); if (ed && ed.parentElement !== $('vRec')) $('vRec').append(ed) }
 /**

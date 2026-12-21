@@ -24,7 +24,7 @@ import { recordingDraft } from '../song/recording.ts';
 import { editDraft } from '../song/draft.ts';
 import { coverSummary, reviewAudio, reviewPlacements } from './importreview.ts';
 import { arrange } from './arrange.ts';
-import { checkSize, readImport, savedVocals, timingDraft, vocalNames } from '../song/import.ts';
+import { checkSize, UNTITLED_IMPORT, readImport, savedVocals, timingDraft, vocalNames } from '../song/import.ts';
 import { arranged, fmtClock, parseClock, parseSong } from '../song/parse.ts';
 import { respace } from '../song/respace.ts';
 import { sectionsOf } from '../song/realign.ts';
@@ -442,7 +442,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         return !x.includes(y) && !y.includes(x);
       };
       if (current && canMerge && (differs(current.artist,data.artist) ||
-          (data.title !== uiText('uiLiedjes.nieuwLiedje') && differs(current.title,data.title)))) {
+          (data.title !== UNTITLED_IMPORT && differs(current.title,data.title)))) {
         why = uiText('uiLiedjes.deTitelOfArtiestWijkt');
       }
       mode.value = canMerge && (!why || local) ? 'merge' : 'new';

@@ -34,7 +34,7 @@ export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
     { id: 'st:suggestie', label: uiText('songs.stSuggestie'), hint: uiText('uiLiedjes.eenIdeeZullenWeDit'), icon: 'bulb', where: ['row'] },
     { id: 'st:uitzoeken', label: uiText('songs.stUitzoeken'), hint: uiText('uiLiedjes.bladToonsoortEnWieWat'), icon: 'search', where: ['row'] },
     { id: 'st:oefenen', get label(){return musicText('songs.stOefenen')}, hint: uiText('uiLiedjes.deVormStaatNuOefenen'), icon: 'repeat', where: ['row'] },
-    { id: 'st:klaar', label: uiText('uiOpnames.klaar'), hint: uiText('uiLiedjes.kanOpDeSetlijst'), icon: 'check', where: ['row'] },
+    { id: 'st:klaar', label: uiText('songs.stKlaar'), hint: uiText('uiLiedjes.kanOpDeSetlijst'), icon: 'check', where: ['row'] },
     { id: 'st:nietmeer', label: uiText('songs.stNietmeer'), hint: uiText('uiLiedjes.weSpelenHetNietMeer'), icon: 'archive', where: ['row'] },
   ] },
   // Step 2 (Uitzoeken): the sheet, the sources, who plays what.
