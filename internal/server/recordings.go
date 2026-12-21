@@ -743,6 +743,10 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	rec.Size = q.Size
 	rec.InputChannels, rec.ContinuationOf = q.Channels, q.ContinuationOf
+	if !s.admitActivity(w, r, "recording") {
+		return
+	}
+	defer s.admissions.Add(-1)
 	err := s.reserveUpload(w, r, q.Size, false, func() error {
 		var err error
 		rec, err = s.admitRecording(r.Context(), m, rec, request)

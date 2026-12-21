@@ -432,6 +432,10 @@ func (s *server) createBroadcast(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if !s.admitActivity(w, r, "recording") {
+		return
+	}
+	defer s.admissions.Add(-1)
 	if err = s.st.ReserveBroadcast(ctx, &b); err != nil {
 		if err == store.ErrAlreadyLive {
 			writeErr(w, 409, "already live")

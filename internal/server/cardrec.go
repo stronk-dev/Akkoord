@@ -150,6 +150,10 @@ func (s *server) createCardRec(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	if !s.admitActivity(w, r, "upload") {
+		return
+	}
+	defer s.admissions.Add(-1)
 	c, err := s.st.CreateCardRecording(ctx, m.Account, name, q.Size, s.st.CardQuota(ctx))
 	if errors.Is(err, store.ErrCardQuota) {
 		writeJSON(w, http.StatusInsufficientStorage, map[string]any{"error": "quota", "quota": s.st.CardQuota(ctx), "used": s.st.CardRecordingsUsed(ctx, m.Account)})
