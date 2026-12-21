@@ -180,8 +180,8 @@ func (s *Store) TransitionBroadcast(ctx context.Context, b LiveStream, to string
 	if to == "starting" && b.Started == 0 {
 		b.Started = now
 	}
-	firstSignal := to == "live" && b.Seen == 0 && b.Event == 0 && !b.Trial
-	lastSignal := (to == "stopping" || to == "ended") && b.State != "stopping" && b.Seen != 0 && b.Event == 0 && !b.Trial
+	firstSignal := to == "live" && b.Seen == 0 && !b.Trial
+	lastSignal := (to == "stopping" || to == "ended") && b.State != "stopping" && b.Seen != 0 && !b.Trial
 	if to == "live" {
 		b.Seen = now
 	}

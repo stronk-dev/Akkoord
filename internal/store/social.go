@@ -899,8 +899,14 @@ func (s *Store) JamTracks(ctx context.Context, e SceneEvent, song int64, all boo
 // Follow: acct follows (or stops following) band ws. Private: no counts anywhere.
 func (s *Store) Follow(ctx context.Context, acct, ws int64, on bool) error {
 	if !on {
-		_, err := s.DB.ExecContext(ctx, `DELETE FROM band_follows WHERE account_id = ? AND workspace_id = ?`, acct, ws)
-		return err
+		return s.tx(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM band_follows WHERE account_id = ? AND workspace_id = ?`, acct, ws); err != nil {
+				return err
+			}
+			// Following again must not restore a notice for an ongoing show.
+			_, err := tx.ExecContext(ctx, `UPDATE scene_notices SET what='revoked',band_name='' WHERE account_id=? AND workspace_id=? AND stream_id IS NOT NULL`, acct, ws)
+			return err
+		})
 	}
 	var ok int
 	if err := s.DB.QueryRowContext(ctx, `SELECT 1 FROM workspaces WHERE id = ?`, ws).Scan(&ok); err != nil {
@@ -1125,8 +1131,9 @@ const sceneNoticeShown = `(n.kind!='reply' OR n.what NOT IN ('first-post','unans
     WHERE e.id=n.event_id AND e.state='bevestigd' AND se.visibility='hub'))
     AND (n.kind <> 'event' OR n.what <> 'series' OR EXISTS (
         SELECT 1` + seriesCandidate + ` AND f.account_id=n.account_id AND e.id=n.event_id AND e.day=n.day AND e.day>=?))
-    AND (n.stream_id IS NULL OR (n.kind='live' AND n.what='broadcast' AND EXISTS (
-      SELECT 1 FROM live_followers v WHERE v.stream_id=n.stream_id AND v.account_id=n.account_id AND v.streamer=n.owner_account)))
+    AND (n.stream_id IS NULL OR (n.kind='live' AND n.what='broadcast' AND (EXISTS (
+      SELECT 1 FROM live_followers v WHERE v.stream_id=n.stream_id AND v.account_id=n.account_id AND v.streamer=n.owner_account)
+      OR EXISTS(SELECT 1 FROM (` + bandLiveFollowers + `) v WHERE v.stream_id=n.stream_id AND v.account_id=n.account_id AND v.workspace_id=n.workspace_id))))
     AND (n.kind <> 'live' OR n.release_id IS NULL OR EXISTS (SELECT 1 FROM releases x
      WHERE x.id=n.release_id AND x.premiere=1 AND x.release_at IS NULL AND x.state='live' AND x.mod_hidden=0
      AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind='release' AND h.target_id=x.id)))
@@ -1152,7 +1159,7 @@ const sceneNoticeShown = `(n.kind!='reply' OR n.what NOT IN ('first-post','unans
 // sceneNotices lists a person's scene notices as notices (ids negated, so
 // they never clash with band notices in one list).
 func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(CASE WHEN n.kind='inval' AND n.what LIKE 'kan:%' THEN q.event_id ELSE n.event_id END, 0), n.what, n.count, n.day, CASE WHEN n.stream_id IS NOT NULL THEN mc.name ELSE n.band_name END, coalesce(n.post_id, 0),
+	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(CASE WHEN n.kind='inval' AND n.what LIKE 'kan:%' THEN q.event_id ELSE n.event_id END, 0), n.what, n.count, n.day, CASE WHEN n.stream_id IS NOT NULL THEN coalesce(mc.name,host.name,'') ELSE n.band_name END, coalesce(n.post_id, 0),
 		coalesce(n.request_id, 0), coalesce(w.name, ''), coalesce(w.slug, ''),
 		coalesce(n.workspace_id, 0), coalesce(mc.id, 0), coalesce(n.release_id, 0), coalesce(n.stream_id,0), n.detail,
 		EXISTS (SELECT 1 FROM band_follows f WHERE f.account_id = n.account_id AND f.workspace_id = n.workspace_id)
@@ -1161,6 +1168,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL OR coalesce(msg.mod_hidden, 0)
 		FROM scene_notices n LEFT JOIN invaller_requests q ON q.id = n.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
 		LEFT JOIN musician_cards mc ON mc.account_id = n.owner_account
+		LEFT JOIN workspaces host ON host.id=n.workspace_id AND n.stream_id IS NOT NULL
 		LEFT JOIN messages msg ON msg.id = n.message_id LEFT JOIN members am ON am.id = msg.author_id
 		WHERE n.account_id = ? AND `+sceneNoticeShown+` ORDER BY n.id DESC LIMIT 60`, acct, s.clock(), s.today())
 	if err != nil {

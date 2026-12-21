@@ -41,6 +41,7 @@ func (s *server) sceneRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/scene/avonden/{id}", s.auth(s.putScene))
 	mux.Handle("POST /api/scene/avonden/{id}/oproep", s.auth(s.jamCall))
 	mux.Handle("GET /api/scene/agenda", s.auth(s.sceneAgenda))
+	mux.Handle("GET /api/scene/live", s.auth(s.sceneLive))
 	mux.Handle("PUT /api/scene/follow/{id}", s.auth(s.sceneFollow))
 	mux.Handle("GET /api/scene/events/{id}", s.auth(s.getScene))
 	mux.Handle("PUT /api/scene/events/{id}", s.auth(s.putScene))

@@ -1,3 +1,4 @@
+import {mountChannelLive} from './scenelive.ts';
 import {mountCardLive} from './broadcast.ts';
 import { invalReason } from './invalreason.ts';
 import { t as tx, locale } from './i18n.ts';
@@ -169,9 +170,10 @@ export async function showMusician(main: HTMLElement, id: number) {
     if (!r.ok) { main.insertAdjacentHTML('beforeend', `<p>${tx('firstcard.noMusic')}</p>`); return }
     css();
     main.insertAdjacentHTML('beforeend', followButton('card', id, r.j.followed, r.j.name) + cardMusic({ ...r.j, channel_posts: r.j.posts }));
-    const slot=document.createElement('span');
-    main.querySelector('header')!.append(slot);
-    mountCardLive(slot,false,id);
+    const slot=document.createElement('section');
+    slot.hidden=true;slot.id='mpLive';
+    main.querySelector('header')!.after(slot);
+    mountChannelLive(slot,{kind:'card',id});
     bindChannel(main, r.j.releases, r.j.followed);
     return;
   }
@@ -190,12 +192,13 @@ export async function showMusician(main: HTMLElement, id: number) {
   main.innerHTML = `<header>${back}${icon('user')}<h2 id="mpTitle">${esc(c.name)}</h2></header>
     <div class="mppage" id="mpPage" data-card="${c.id}">
       <div class="mplayout"><div><section class="mphero">${musicianCard(c, false, true)}
-        <div class="mpacts"><span id="mpLive" hidden></span>${c.mine ? `<a class="btn sm" href="/ik/muzikantkaart">${icon('pencil')} ${tx('firstcard.mine')}</a>` : `
+        <div class="mpacts">${c.mine?'<span id="mpHost" hidden></span>':''}${c.mine ? `<a class="btn sm" href="/ik/muzikantkaart">${icon('pencil')} ${tx('firstcard.mine')}</a>` : `
           ${p.inval ? `<button class="pri" id="mpInval">${icon('users')} ${tx('firstcard.ask')}</button>` : ''}
           ${coffeeButton(c.name, { card: c.id })}
           ${p.contact ? `<button id="mpContact">${icon('chat')} ${tx('firstcard.contactButton')}</button>` : ''}
           ${followButton('card', c.id, !!c.followed, c.name, '')}<span class="sp"></span>${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}`}</div>
       </section>
+      <section id="mpLive" hidden></section>
       ${s ? `<section class="mpsec" id="mpSample"><h3>${icon('play')} ${tx('firstcard.sound')}</h3>
         <div class="mpsample"><span><b>${esc(s.title)}</b> <span class="small">· ${s.own ? tx('firstcard.own') : esc(s.band_name)} · ${esc(longDay(s.day))}</span></span>
           ${s.own ? waveSvg(s.peaks, 'mpWave') : ''}<audio controls preload="none" src="${esc(bp(s.audio))}"></audio>
@@ -207,7 +210,8 @@ export async function showMusician(main: HTMLElement, id: number) {
       <p class="mpfine">${c.mine ? tx('firstcard.control') : tx('firstcard.shares', { name: esc(c.name) })} ${tx('firstcard.visibility')}</p>
       </div>${cardMusic(p)}</div>
     </div>`;
-  mountCardLive($('mpLive'),!!c.mine,c.id);
+  if(c.mine)mountCardLive($('mpHost'),true,c.id);
+  mountChannelLive($('mpLive'),{kind:'card',id:c.id},!!c.mine);
   if (p.videos?.length) mountShown($('mpVideos'), p.videos);
   bindChannel(main, p.releases, c.followed);
   if (p.inval) $('mpInval').onclick = () => askInval(c.id, c.name, p);

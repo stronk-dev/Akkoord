@@ -91,12 +91,15 @@ func (s *Store) ReleaseShownTo(ctx context.Context, acct int64, tier string, x R
 		return false
 	}
 	if x.Account != 0 {
-		r, err := s.CardRecording(ctx, x.CardRecording)
-		return err == nil && r.Account == x.Account && r.Shareable() && x.State == "live" && !x.ModHidden &&
+		return s.cardReleaseReady(ctx, x) && x.State == "live" && !x.ModHidden &&
 			(x.OwnWork || x.Audience == AudScene && s.ReleaseCoversOn(ctx)) && s.CardChannelVisible(ctx, acct, x.Account)
 	}
-	if x.State != "live" || x.ModHidden || x.Recording == 0 {
+	if x.State != "live" || x.ModHidden || x.Recording == 0 && x.MediaID == 0 {
 		return false
+	}
+	if x.MediaID != 0 {
+		_, err := s.ReleaseVideo(ctx, x)
+		return err == nil && ReleaseVisible(tier, !Full(tier) && s.ReleaseBlocked(ctx, x.Band, acct), EffectiveAudience(x.Audience, x.OwnWork, s.ReleaseCoversOn(ctx)))
 	}
 	rec, err := s.Recording(ctx, x.Band, x.Recording)
 	if err != nil || !rec.Published() {

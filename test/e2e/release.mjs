@@ -7,6 +7,7 @@
 // account never see it. Band → Bandpagina → Uitgaven edits and withdraws it; a
 // withdrawn release is gone for everyone. Screenshots at 1440 and 390.
 // usage: node test/e2e/release.mjs <baseURL> <invite (new band)> <invite2 (same band, direct)> <invite3 (another band)> <invite4 (a band to block)>
+import { clip, releaseClip } from './video-standalone.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
 const [BASE, INV1, INV2, INV3, INV4] = process.argv.slice(2);
@@ -219,5 +220,21 @@ try {
   await A.click('#relSave');
   const scheduled=await A.until(`return (await (await fetch('/api/band/releases')).json()).releases?.find(x=>x.release_at>Date.now())`);
   check(scheduled && !scheduled.public_url && (await G.ev(req('GET', '/api/releases/'+scheduled.id))).status===404,'only the band sees the scheduled release');
+  await A.send('Page.bringToFront');
+  await A.go('/band/videos');
+  const videoID=await clip(A,'#bVideos','Tegenlicht','orange');
+  const film=await releaseClip(A,`#bVideos [data-video-id="${videoID}"]`,videoID,false,false);
+  for (const w of [390,1440]) {
+    await G.size(w,w===390?844:900);
+    await G.send('Page.bringToFront');
+    await G.go(film.page);
+    check(await G.until(`const v=document.querySelector('#relPage video[controls]');
+      return v?.offsetWidth&&v.getBoundingClientRect().right<=innerWidth+1&&v.src.includes('/releases/${film.id}/video?')&&
+      !!document.querySelector('#relPage ak-preview')&&!document.querySelector('.liveChat')`),w+' fan opens a video release and can also choose sound only');
+    check(await G.ev(`return (await fetch('${film.video}',{headers:{Range:'bytes=0-7'}})).status===206&&!(await fetch('/api/media/${videoID}')).ok`),w+' release access does not expose the original');
+    if(SHOTS) await G.shot(`${SHOTS}/release-video-${w}.png`);
+  }
+  check((await A.ev(req('PUT','/api/band/releases/'+film.id,{state:'withdrawn'}))).status===200,'withdraw a video release');
+  check(await G.ev(`return (await fetch('${film.video}')).status===404&&(await fetch('${film.audio}')).status===404`),'withdrawing closes both players');
   finish();
 } catch (e) { finish(e) }

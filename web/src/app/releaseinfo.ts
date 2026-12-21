@@ -28,8 +28,8 @@ export interface Credit { card: number; name: string; role: string; selected?: b
 export interface ExternalLink { kind: string; url: string }
 interface Suggestions { credits: Credit[] | null; links: ExternalLink[] | null }
 
-export async function suggestions(rec: number, person: boolean, existing = 0) {
-  const r = await api<Suggestions>('GET', person ? '/api/me/releases/prefill?release=' + (existing || '') : '/api/band/releases/prefill/' + rec, undefined, true);
+export async function suggestions(rec: number, person: boolean, existing = 0, video = false) {
+  const r = await api<Suggestions>('GET', person ? '/api/me/releases/prefill?release=' + (existing || '') : '/api/band/releases/prefill/' + rec + (video ? '?video=1' : ''), undefined, true);
   if (!r.ok) return '<p class="small">De bezetting en links zijn nu niet beschikbaar. Je kunt ze later toevoegen.</p>';
   const people = r.j.credits ?? [], urls = r.j.links ?? [];
   return `<details id="relPeople"${people.some(c => c.selected) ? ' open' : ''}><summary>Wie speelt</summary>
@@ -92,7 +92,7 @@ export function shareRelease(x: Release) {
     ${outside ? `<details id="relEmbed"><summary>Speler insluiten</summary><textarea readonly rows="4" aria-label="Insluitcode">${esc(embedCode(x))}</textarea>
       <button type="button" data-copy="${esc(embedCode(x))}">Code kopiëren</button></details>` : ''}
     ${qr ? `<details id="relQR"><summary>QR-code${outside ? '' : ' voor ingelogde luisteraars'}</summary>${qr}</details>` : ''}
-    ${x.mine && x.state!=='withdrawn' && !x.hidden && !x.take_gone ? '<section id="relSecret" style="min-width:0">Geheime links laden…</section>' : ''}
+    ${x.mine && !x.media_id && !x.video && x.state!=='withdrawn' && !x.hidden && !x.take_gone ? '<section id="relSecret" style="min-width:0">Geheime links laden…</section>' : ''}
     <div class="dlga"><button formnovalidate>Sluiten</button></div></form>`;
   document.body.append(d);
   const preview=d.querySelector<HTMLElement>('#relSecret');

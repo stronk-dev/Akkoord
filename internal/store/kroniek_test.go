@@ -35,7 +35,8 @@ func TestKroniekMilestones(t *testing.T) {
 		fmt.Sprintf("INSERT INTO events(workspace_id,day,part,kind,state) VALUES(%d,'%s','avond','repetitie','bevestigd')", ws, day(-2)),
 		fmt.Sprintf("INSERT INTO events(workspace_id,day,part,kind,state) VALUES(%d,'%s','avond','repetitie','geschrapt')", ws, day(-1)),
 		fmt.Sprintf("INSERT INTO events(workspace_id,day,part,kind,state) VALUES(%d,'%s','avond','repetitie','bevestigd')", ws, day(5)),
-		fmt.Sprintf("INSERT INTO releases(workspace_id,title,day,created_at,updated_at) VALUES(%d,'Lantaarn','%s',1,1)", ws, day(-3)),
+		fmt.Sprintf("INSERT INTO recordings(workspace_id,day,size) VALUES(%d,'%s',1)", ws, day(-3)),
+		fmt.Sprintf("INSERT INTO releases(workspace_id,recording_id,title,day,created_at,updated_at) SELECT workspace_id,id,'Lantaarn','%s',1,1 FROM recordings WHERE workspace_id=%d", day(-3), ws),
 	}
 	for i := 0; i < 10; i++ {
 		stmts = append(stmts, fmt.Sprintf("INSERT INTO played(workspace_id,day,kind,place) VALUES(%d,'%s','optreden','Zaal %d')", ws, day(-30+i), i+1))
