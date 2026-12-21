@@ -77,7 +77,7 @@ export interface DayLine { at: string; what: string; sub?: string; cue?: Cue }
  * The day sheet's timeline: the draaiboek's fixed times, then each set and
  * break computed from the set start. Sorted by time of day from the load-in.
  */
-export function dayLines(d: { load_in?: string; soundcheck?: string; doors?: string; set_start?: string; curfew?: string }, p: Plan | null): DayLine[] {
+export function dayLines(d: { load_in?: string; soundcheck?: string; doors?: string; set_start?: string; set_end?: string; curfew?: string }, p: Plan | null): DayLine[] {
   const out: DayLine[] = [];
   if (d.load_in) out.push({ at: d.load_in, cue: 'A', what: 'Laden' });
   if (d.soundcheck) out.push({ at: d.soundcheck, cue: 'B', what: 'Soundcheck' });
@@ -91,6 +91,7 @@ export function dayLines(d: { load_in?: string; soundcheck?: string; doors?: str
     }
     out.push({ at: clockAt(start, p.total), what: 'Einde' });
   } else if (start) out.push({ at: start, cue: 'D', what: 'Aanvang' });
+  if (d.set_end) out.push({ at: d.set_end, what: 'Einde afgesproken set' });
   if (d.curfew) out.push({ at: d.curfew, cue: 'E', what: 'Uiterlijk klaar' });
   const base = toMin(out[0]?.at ?? '00:00');
   // Times after midnight sort after the evening ones.

@@ -55,7 +55,7 @@ const HINT: Partial<Record<Tier, string>> = { lid: 'tier.lid', invaller: 'tier.i
 import { crewButton } from './crew.ts';
 import { leaveCurrent } from './bands.ts';
 
-interface Gig extends UpcomingDate { details?: { address?: string; load_in?: string }; id: number; state: string; rev?: number; creator?: number; state_by?: string; kind?: string; day: string; part: string; start: string; place: string; setlist?: number; setlist_name?: string; setlist_titles?: string[] }
+interface Gig extends UpcomingDate { details?: { address?: string; load_in?: string; set_end?: string }; id: number; state: string; rev?: number; creator?: number; state_by?: string; kind?: string; day: string; part: string; start: string; place: string; setlist?: number; setlist_name?: string; setlist_titles?: string[] }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -78,7 +78,7 @@ export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wa
 function gigHTML(g: Gig, past: boolean) {
   const titles = g.setlist_titles ?? [];
   return `<li class="gig${past ? ' past' : ''}" data-gig="${g.id}"><h3>${esc(g.place || t('agenda.gig'))}</h3>
-    <span class="small">${esc(longDay(g.day))} · ${esc(g.start || t(g.part === 'middag' ? 'agenda.afternoon' : 'agenda.evening'))}</span>
+    <span class="small">${esc(longDay(g.day))} · ${esc([g.start, g.details?.set_end].filter(Boolean).join('–') || t(g.part === 'middag' ? 'agenda.afternoon' : 'agenda.evening'))}</span>
     ${crewButton(g)}
     ${titles.length ? `<div class="small">${g.setlist_name ? t('agenda.setlistNamed', { name: esc(g.setlist_name) }) : t('agenda.setlist')}:</div><ol>${titles.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`
       : g.setlist_name ? `<div class="small">${t('agenda.setlistNamed', { name: esc(g.setlist_name) })}</div>` : ''}</li>`;
@@ -178,7 +178,7 @@ async function showBandAgenda(tick?: Set<string>) {
     const date = new Date(e.day+'T12:00');
     const kind = e.kind === 'optreden' ? t('agenda.gig') : e.kind === 'studio' ? t('agenda.studio') : t('agenda.rehearsal');
     const state = e.state !== 'bevestigd' ? ` · ${t(e.state === 'optie' ? 'agenda.option' : 'agenda.proposal')}` : '';
-    const time = `${e.start || t(e.part === 'middag' ? 'agenda.afternoon' : e.part === 'ochtend' ? 'agenda.morning' : 'agenda.evening')}${state}`;
+    const time = `${[e.start, e.details?.set_end].filter(Boolean).join('–') || t(e.part === 'middag' ? 'agenda.afternoon' : e.part === 'ochtend' ? 'agenda.morning' : 'agenda.evening')}${state}`;
     const when = `${longDay(e.day)} · ${time}`;
     const ans = mine.get(e.day + ' ' + e.part);
     const progress = r.j.gigs?.[e.id];

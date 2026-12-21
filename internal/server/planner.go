@@ -801,7 +801,15 @@ func icsCalendar(name, host string, bands []store.FeedBand) string {
 			if e.Start != "" {
 				start, _ := time.Parse("2006-01-02 15:04", e.Day+" "+e.Start)
 				add("DTSTART:" + start.Format("20060102T150405"))
-				add("DURATION:PT3H")
+				if e.Details != nil && startRe.MatchString(e.Details.SetEnd) && e.Details.SetEnd != e.Start {
+					end, _ := time.Parse("2006-01-02 15:04", e.Day+" "+e.Details.SetEnd)
+					if end.Before(start) {
+						end = end.AddDate(0, 0, 1)
+					}
+					add("DTEND:" + end.Format("20060102T150405"))
+				} else {
+					add("DURATION:PT3H")
+				}
 				title = kind
 			} else {
 				add("DTSTART;VALUE=DATE:" + d.Format("20060102"))

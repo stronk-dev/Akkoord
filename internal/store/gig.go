@@ -21,6 +21,7 @@ type GigDetails struct {
 	Soundcheck string `json:"soundcheck,omitempty"`
 	Doors      string `json:"doors,omitempty"`
 	SetStart   string `json:"set_start,omitempty"`
+	SetEnd     string `json:"set_end,omitempty"` // read-only, from the band’s agreement
 	Curfew     string `json:"curfew,omitempty"`
 	Contact    string `json:"contact,omitempty"`
 	Phone      string `json:"phone,omitempty"`
@@ -36,7 +37,7 @@ func (d GigDetails) Empty() bool { return d == GigDetails{} }
 // Public is what may leave the band (aanhang, the calendar feed): the times,
 // address and parking. No contact person, phone, catering or notes.
 func (d GigDetails) Public() GigDetails {
-	return GigDetails{LoadIn: d.LoadIn, Soundcheck: d.Soundcheck, Doors: d.Doors, SetStart: d.SetStart, Curfew: d.Curfew,
+	return GigDetails{LoadIn: d.LoadIn, Soundcheck: d.Soundcheck, Doors: d.Doors, SetStart: d.SetStart, SetEnd: d.SetEnd, Curfew: d.Curfew,
 		Address: d.Address, Parking: d.Parking}
 }
 
