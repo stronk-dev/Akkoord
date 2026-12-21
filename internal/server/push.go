@@ -231,7 +231,7 @@ func alertOf(n store.BandNotice) *Alert {
 		a.Kind, a.Path = "requests", "/band/instellingen#plan"
 	case "release":
 		// The operator's covers switch made a cover release aanhang-only (releases.go).
-		a.Body = "Uitgave ‘" + n.Subject + "’ is nu alleen voor jullie aanhang: op deze server blijven covers bij de eigen aanhang van een band"
+		a.Body = "Release ‘" + n.Subject + "’ is nu alleen voor jullie aanhang: op deze server blijven covers bij de eigen aanhang van een band"
 		a.Kind, a.Path = "requests", n.Page
 	case "invaller":
 		// An invaller's end date (invallerend.go): never a note, only the date.
@@ -311,7 +311,7 @@ func alertOf(n store.BandNotice) *Alert {
 		case n.Kind == "scene-live":
 			a.Body = n.Band + " houdt nu een première"
 		case n.Kind == "scene-rec":
-			a.Body = n.Band + " raadt een uitgave aan"
+			a.Body = n.Band + " raadt een release aan"
 		case n.Kind == "scene-post":
 			a.Body = n.Band + " schreef een bericht"
 		case n.Count > 1:

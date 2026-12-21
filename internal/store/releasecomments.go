@@ -74,7 +74,7 @@ func (s *Store) AddReleaseComment(ctx context.Context, m Member, x Release, body
 		// Check again under the write lock. In particular switching replies
 		// off cannot race a late submit from an open page.
 		e := tx.QueryRowContext(ctx, `INSERT INTO conversations(scope,kind,title,release_id,created_at,last_at)
-    SELECT 'release','release','Uitgave',id,?2,?2 FROM releases
+    SELECT 'release','release','Release',id,?2,?2 FROM releases
     WHERE id=?1 AND replies=?3 AND state='live' AND audience=?4 AND mod_hidden=0
     ON CONFLICT(release_id) WHERE scope='release' DO UPDATE SET last_at=excluded.last_at RETURNING id`, x.ID, now, x.Replies, x.Audience).Scan(&conv)
 		if e == sql.ErrNoRows {

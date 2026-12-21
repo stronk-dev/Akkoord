@@ -1,5 +1,5 @@
 // Browser test of a band's channel (DESIGN §7.0.5, P3): a lid writes a post
-// as the band under Kanaal on the band's page; a musician of another band,
+// as the band under Berichten van de band on the band's page; a musician of another band,
 // on probation, replies at once (a link waits); the other lid hears of it in
 // the bell, hides the reply (others see "Verborgen door de band", its writer
 // the text) and switches replies off in one tap; the aanhang reply while it
@@ -60,12 +60,12 @@ try {
   check((await F.ev(req('GET', '/api/me'))).j?.tier === 'aanhang', 'the fan is aanhang');
   await A.ev(req('PUT', '/api/directory/profile', { listed: true, city: 'Utrecht' }));
 
-  // ----- Anna writes a post as the band under Kanaal -----
+  // ----- Anna writes a post as the band under Berichten van de band -----
   await A.send('Page.bringToFront');
   await A.go('/scene/bands/1');
   check(await A.until(`return !!document.querySelector('#knChannel [href$="#knCompose"]')&&!document.querySelector('#knCompose')`), 'the Scene card links back to the band composer');
   await A.click('#knChannel [href$="#knCompose"]');
-  check(await A.until(`return document.querySelector('#knCompose textarea')`, 8000), 'a lid sees the composer under Kanaal');
+  check(await A.until(`return document.querySelector('#knCompose textarea')`, 8000), 'a lid sees the composer under Berichten van de band');
   check(await A.ev(`return document.getElementById('knAudience').value==='aanhang'`),'a new message starts at the narrowest available audience');
   await A.type('#knAudience','scene');
   await A.type('#knCompose textarea', 'Wie komt er zaterdag naar de open repetitie?');

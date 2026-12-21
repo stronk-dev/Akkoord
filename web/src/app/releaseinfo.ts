@@ -1,3 +1,4 @@
+import { t as pubText } from './i18n.ts';
 // The release editor asks for credit suggestions, never for a private song
 // or source session. A suggestion becomes visible only after a separate reply.
 import { expand } from './nowplaying.ts';
@@ -39,7 +40,7 @@ export async function suggestions(rec: number, person: boolean, existing = 0, vi
     </details>
     <details id="relAlso"${urls.length ? ' open' : ''}><summary>Ook op</summary><label class="dlgf"><span>Links naar deze muziek, één per regel</span>
       <textarea name="links" rows="3" placeholder="https://…">${esc(urls.map(l => l.url).join('\n'))}</textarea></label>
-      <p class="small">Je publiek kan deze links openen. Verwijder privélinks voor je de uitgave bewaart.</p></details>`;
+      <p class="small">${pubText('publish.removePrivate')}</p></details>`;
 }
 
 export function readDetails(f: HTMLFormElement) {
@@ -56,7 +57,7 @@ export function releaseInfo(x: Release) {
   return `${people.length ? `<section><h3>Wie speelt</h3>${people.map(c => `<p><a href="/scene/muzikanten/${c.card}">${esc(c.name)}</a>${c.role ? ' · ' + esc(c.role) : ''}</p>`).join('')}</section>` : ''}
     ${me ? `<fieldset id="relCredit"><legend>Jouw vermelding</legend>
       <p>${esc(me.name)}${me.role ? ' · ' + esc(me.role) : ''}</p>
-      <label class="check"><input type="checkbox" name="creditPublic"${me.public ? ' checked' : ''}> Ook mijn naam en partij op de openbare uitgave tonen</label>
+      <label class="check"><input type="checkbox" name="creditPublic"${me.public ? ' checked' : ''}> ${pubText('publish.credit')}</label>
       <div class="row"><button data-credit="yes">${me.consent ? 'Bewaren' : 'Mijn naam tonen'}</button>
       <button data-credit="no">${me.consent ? 'Toestemming intrekken' : 'Niet vermelden'}</button></div></fieldset>` : ''}
     ${x.note ? `<p class="relnote" id="relNote">${esc(x.note)}</p>` : ''}
@@ -65,7 +66,7 @@ export function releaseInfo(x: Release) {
 
 export async function answerCredit(id: number, request: number, on: boolean, outside = false) {
   const r = await api('PUT', `/api/releases/${id}/credit`, { request, on, public: on && outside });
-  if (r.ok) toast(on ? outside ? 'Je naam mag ook op de openbare uitgave.' : 'Je naam is alleen zichtbaar voor ingelogde luisteraars.' : 'Je naam wordt niet vermeld.');
+  if (r.ok) toast(on ? outside ? pubText('publish.credited') : 'Je naam is alleen zichtbaar voor ingelogde luisteraars.' : 'Je naam wordt niet vermeld.');
   return r.ok;
 }
 
@@ -87,7 +88,7 @@ export function shareRelease(x: Release) {
     <button type="button" data-copy="${esc(url)}">${icon('link')} Link kopiëren</button>`;
   d.innerHTML = `<form method="dialog"><h2 id="relShareTitle">${esc(x.title)} delen</h2>
     ${navigator.share ? '<button type="button" class="pri" data-share-native>Delen…</button>' : ''}
-    ${outside ? link(outside,'Openbare link') : `<p class="small">${x.cover_only ? 'Dit is een cover. Er is geen openbare link of insluitcode.' : 'Deze uitgave heeft geen openbare link.'}</p>`}
+    ${outside ? link(outside,'Openbare link') : `<p class="small">${x.cover_only ? 'Dit is een cover. Er is geen openbare link of insluitcode.' : pubText('publish.noLink')}</p>`}
     ${link(inside, 'Link voor ingelogde luisteraars met toegang')}
     ${outside ? `<details id="relEmbed"><summary>Speler insluiten</summary><textarea readonly rows="4" aria-label="Insluitcode">${esc(embedCode(x))}</textarea>
       <button type="button" data-copy="${esc(embedCode(x))}">Code kopiëren</button></details>` : ''}

@@ -185,7 +185,7 @@ func (s *server) resolveNoticePath(ctx context.Context, u string) (noticeTarget,
 		if !ok {
 			return noticeTarget{}, false
 		}
-		text := "Openbare uitgave: " + c.x.Title + " · " + b.Name + ", " + c.x.Day
+		text := "Openbare release: " + c.x.Title + " · " + b.Name + ", " + c.x.Day
 		if c.x.Note != "" {
 			text += " · " + c.x.Note
 		}

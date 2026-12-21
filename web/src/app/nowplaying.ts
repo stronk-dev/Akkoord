@@ -1,4 +1,5 @@
 import { t as musicText } from './i18n.ts';
+import { t as pubText } from './i18n.ts';
 import { partsSlot } from './recparts.ts';
 // "Nu speelt": the mini player, expanded. Tap the mini player's chevron (or,
 // on a phone, the mini player itself) and it grows into a panel docked where
@@ -107,7 +108,7 @@ function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: stri
   const links: string[] = [];
   if (r.release) {
     const x = r.release;
-    links.push(`<a href="${esc(x.page)}" data-np="go">Naar de uitgave</a>`);
+    links.push(`<a href="${esc(x.page)}" data-np="go">${pubText('firstcard.goRelease')}</a>`);
     if (x.followed === false) links.push(followButton(x.card ? 'card' : 'band', x.card || x.band, false, x.owner));
   }
   if (r.id > 0) links.push(`<a href="/opnames/${r.id}" data-np="go">${icon('wave')} ${kind === 'take' ? 'Naar de take' : 'Naar de opname'}</a>`);
@@ -357,7 +358,7 @@ function draw() {
   const key = `${r.id}:${l.lo}:${l.hi}:${q.at}`;
   if (contextKey !== key) { resetTaps(); abA = null; drag = null; contextKey = key }
   const ov = kind === 'chapter' && r.chapters.length > 1 && P.duration() > 0;
-  const unit = P.currentPreview() ? '' : r.release ? (inQ ? 'uitgave' : '') : inQ ? 'take' : kind === 'take' ? '' : 'hoofdstuk';
+  const unit = P.currentPreview() ? '' : r.release ? (inQ ? pubText('publish.releaseItem') : '') : inQ ? 'take' : kind === 'take' ? '' : 'hoofdstuk';
   // A redraw keeps the keyboard focus on the same control.
   const f = document.activeElement as HTMLElement | null;
   const fk = f && el.contains(f) ? (f.id === 'npRate' ? '#npRate' : f.classList.contains('np-wave') ? '.np-wave' : f.dataset.n ? `[data-n="${f.dataset.n}"]${f.dataset.i ? `[data-i="${f.dataset.i}"]` : ''}${f.dataset.v ? `[data-v="${f.dataset.v}"]` : ''}` : '') : '';

@@ -1,7 +1,8 @@
+import { t as pubText, tn } from './i18n.ts';
 // Band → Overzicht (/band, UX §4ad): the band as a whole in tiles. *Klaar
 // voor {dag}?* (readiness's one home, U99b: the next gig's readiness from the set's song statuses, the
 // players' answers and open crew tasks), *Leden*, *Dit jaar*, and for lids
-// *Uitgaven* and *Plan en opslag*; the Kroniek follows below (lineup.ts).
+// *Releases* and *Plan en opslag*; the Kroniek follows below (lineup.ts).
 // The figures come from GET /api/band/overzicht (internal/server/
 // bandoverzicht.go), band totals only: never a figure per person. Pure
 // builders here, so a unit test pins the sentences; band.ts draws them.
@@ -120,11 +121,11 @@ export function yearTile(y: BandOverzicht['year']): Tile {
   };
 }
 
-/** *Uitgaven* (lid): what the band released and whether there was activity this week. */
+/** *Releases* (lid): what the band released and whether there was activity this week. */
 export function releasesTile(x: NonNullable<BandOverzicht['releases']>): Tile {
   return {
-    id: 'bRelTile', title: 'Uitgaven', href: '/band/bandpagina#uitgaven',
-    value: x.live ? plural(x.live, 'uitgave', 'uitgaven') : 'Nog niets uitgebracht',
+    id: 'bRelTile', title: pubText('firstchannel.releases'), href: '/band/bandpagina#uitgaven',
+    value: x.live ? tn('publish.total', x.live) : 'Nog niets uitgebracht',
     lines: [x.live ? (x.public ? `${x.public} openbaar` : 'niets openbaar') : 'Breng een take uit voor aanhang of de scene.', weekTileLine(x.week_plays)].filter(Boolean),
   };
 }
@@ -138,7 +139,7 @@ export function planTile(p: NonNullable<BandOverzicht['plan']>): Tile {
   };
 }
 
-/** The tiles in their order (UX §4ad): Klaar voor, Leden, Dit jaar, Uitgaven, Plan en opslag. */
+/** The tiles in their order (UX §4ad): Klaar voor, Leden, Dit jaar, Releases, Plan en opslag. */
 /** The tiles after *Klaar voor …?*, which band.ts draws first, above the phone's section rows (U99b). */
 export function overviewTiles(o: BandOverzicht | null, leden: Parameters<typeof ledenTile>[0]): Tile[] {
   const out: Tile[] = [];
@@ -184,8 +185,8 @@ export function gearSum(items: { retired: boolean; loans: { state: string }[] | 
 /** Bandpagina: what others see, from the releases the lid's Overzicht counts. */
 export function paginaSum(r: BandOverzicht['releases'] | undefined): string {
   if (!r?.live) return 'Wat anderen van de band zien';
-  // The Uitgaven tile steps aside on a phone, so this line carries the activity indicator (U29).
-  return [`${plural(r.live, 'uitgave', 'uitgaven')}`, r.public ? `${r.public} openbaar` : 'niets openbaar', weekTileLine(r.week_plays)].filter(Boolean).join(' · ');
+  // The Releases tile steps aside on a phone, so this line carries the activity indicator (U29).
+  return [tn('publish.total', r.live), r.public ? `${r.public} openbaar` : 'niets openbaar', weekTileLine(r.week_plays)].filter(Boolean).join(' · ');
 }
 
 /** Bandinstellingen: the plan and storage for a lid, else what the tab holds. */

@@ -1,3 +1,4 @@
+import { t as pubText } from './i18n.ts';
 import { formDialog, api, app, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { reportButton } from './report.ts';
@@ -33,7 +34,7 @@ export async function recommend(x: Release, done: (sent: boolean) => void) {
   // memberships. Opening the form never publishes a recommendation.
   const active = owners.findIndex(o => o.band && o.band === app.me?.workspace.id);
   if (active > 0) owners.unshift(...owners.splice(active, 1));
-  if (!owners.length) return toast('Je kunt deze uitgave nu niet aanraden.');
+  if (!owners.length) return toast(pubText('publish.noRecommend'));
   const { dialog: d, show: showForm } = formDialog('ask');
   d.className = 'dlg'; d.id = 'recDlg'; d.setAttribute('aria-labelledby', 'recDlgTitle');
   const label = (o: RecOwner) => (o.card ? 'Muzikant · ' : 'Band · ') + esc(o.name);
@@ -54,7 +55,7 @@ export async function recommend(x: Release, done: (sent: boolean) => void) {
     note.value = sent?.note ?? ''; note.readOnly = !!sent;
     d.querySelector('[data-rec-reach]')!.textContent = sent
       ? 'Volgers van ' + o.name + ' zien deze aanbeveling in Luisteren.'
-      : 'Volgers van ' + o.name + ' die de uitgave mogen horen, krijgen een melding. Ook de maker ziet de aanbeveling met de naam van ' + o.name + '.';
+      : pubText('publish.shareAudience', { name: o.name });
     submit.textContent = sent ? 'Aanbeveling intrekken' : 'Aanraden';
     error.textContent = '';
   };
@@ -69,7 +70,7 @@ export async function recommend(x: Release, done: (sent: boolean) => void) {
       sent ? undefined : { band: o.band, card: o.card, note: note.value.trim() }, true);
     if (!r.ok) {
       submit.disabled = false; if (select) select.disabled = false;
-      error.textContent = r.j?.lyrics ? 'Laat de songtekst weg.' : 'Dat lukte niet. Open de uitgave opnieuw en probeer het nog eens.';
+      error.textContent = r.j?.lyrics ? 'Laat de songtekst weg.' : pubText('publish.retry');
       return;
     }
     d.close();

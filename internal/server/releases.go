@@ -110,7 +110,7 @@ type releaseView struct {
 	// Public: the page for people without an account (/p/{slug}/r/{id}),
 	// while the release is public now and the band's public page is on.
 	Public string `json:"public_url,omitempty"`
-	// For the band's lids (Band → Profiel → Uitgaven).
+	// For the band's lids (Band → Profiel → Releases).
 	Recording int64  `json:"recording,omitempty"`
 	TakeName  string `json:"take_name,omitempty"`
 	Chosen    string `json:"chosen,omitempty"` // the audience the band chose (Audience may be narrower)
@@ -979,7 +979,7 @@ func init() {
 			b, _ := s.st.Band(ctx, c.x.Band)
 			owner = b.Name
 		}
-		text := "Uitgave: " + c.x.Title + " · " + owner + ", " + c.x.Day
+		text := "Release: " + c.x.Title + " · " + owner + ", " + c.x.Day
 		if c.x.Note != "" {
 			text += " · " + c.x.Note
 		}

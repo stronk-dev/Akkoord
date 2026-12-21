@@ -1,3 +1,4 @@
+import { t as pubText } from './i18n.ts';
 // Only a successful creation returns the bearer URL. Reopening the share
 // sheet lets the owner revoke links without ever fetching that URL again.
 import { api, arm, copy, esc } from './core.ts';
@@ -15,7 +16,7 @@ export async function previewLinks(box: HTMLElement, x: Release) {
   const { caps, links, reason } = r.j;
   const date = (s: number) => new Date(s*1000).toLocaleString('nl-NL', { dateStyle:'short', timeStyle:'short' });
   box.innerHTML = `<h3>Privé laten luisteren</h3>
-    ${reason ? `<p class="small">${esc(reason)}</p>` : `<p class="small">Iedereen met de geheime link kan dit nummer zonder account beluisteren, ook vóór de uitgave. Stuur hem alleen naar de mensen voor wie hij bedoeld is.</p>
+    ${reason ? `<p class="small">${esc(reason)}</p>` : `<p class="small">${pubText('publish.secret')}</p>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
       <label class="dlgf"><span>Dagen geldig</span><input type="number" inputmode="numeric" min="1" max="${caps.days}" name="days" required value="${Math.min(14,caps.days)}"></label>
       <label class="dlgf"><span>Luisterbeurten</span><input type="number" inputmode="numeric" min="1" max="${caps.plays}" name="plays" required value="${Math.min(20,caps.plays)}"></label>
