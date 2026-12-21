@@ -762,6 +762,14 @@ internal/db/migrations/0182_live_archive.sql livearchive
 internal/server/livearchive.go livearchive
 internal/server/livearchive_test.go NONE
 internal/server/archiveclips.go livearchive
+internal/server/archiveaudio.go livearchive
+internal/server/archiveaudio_test.go NONE
+internal/store/archiveaudio.go livearchive
+internal/store/standalone.go livearchive
+internal/store/capture.go livearchive
+internal/server/capture.go livearchive
+web/src/app/archiveaudio.ts livearchive
+web/src/app/recrecord.ts livearchive
 internal/server/broadcast_poll.go livearchive
 internal/server/media.go livearchive
 internal/server/standalone.go livearchive

@@ -216,7 +216,7 @@ function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
       const old=prepared;
       const {rev,enabled,...values}=settings;
       const res=old?await api('POST',path(old.id)+'/start',undefined,true):await api<Publisher>('POST',base,{
-        ...values,event:e.id,trial:trialRun,encoder,preview:encoder,rights:field('rights').checked,notice:!!field('notice')?.checked,
+        ...values,event:e.id,trial:trialRun,encoder,device:!!stream&&field('device').checked,preview:encoder,rights:field('rights').checked,notice:!!field('notice')?.checked,
         ...(trialRun?{audience:'band'}:{})},true);
       if(!res.ok){msg(txt(res.status===409?'live.busy':res.status===507?'live.space':res.status===403?'live.restricted':'live.down'),true);return}
       const pub:Publisher=old||res.j;
@@ -225,12 +225,13 @@ function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
       prepared=undefined;
       const own=stream;
       stream=undefined;meter?.();meter=undefined;
-      const device=own&&field('device').checked&&!trialRun?await recordBroadcast({name:title,day:e.day,part:e.part,event:e.id,setlist:e.setlist||0},own):undefined;
+      const device=own&&field('device').checked&&!trialRun?await recordBroadcast({name:title,broadcast:record?pub.id:undefined,day:e.day,part:e.part,event:e.id,setlist:e.setlist||0},own):undefined;
       if(own&&field('device').checked&&!trialRun&&!device){
         await api('POST',path(pub.id)+'/stop',undefined,true);
         stopTracks(own);void camera();msg(txt('live.deviceFailed'));return;
       }
       d.close();
+      pub.event=e.id;
       onAir(pub,own,device,refresh,!!res.j.reconnect);
     }finally{busy=false;if(d.open)update()}
   }

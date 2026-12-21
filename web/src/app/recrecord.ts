@@ -13,7 +13,7 @@ import { MAX_MARKS } from '../music/recmarks.ts';
 import { CHUNK, verifyPrefix } from './recupload.ts';
 
 interface Host { opened(id: number): Promise<void>; analysed(r: Rec, a: Analysis|undefined, marks:number[]): Promise<boolean>; complete(id: number, ended:boolean): Promise<void>; redraw(id: number): void }
-interface Meta { name: string; day: string; part: string; event: number; setlist: number; started?: string; kind?:string; song?:number; own_work?:boolean; continuation_of?:number; continuation_client_id?:string }
+interface Meta { name: string; broadcast?:number; day: string; part: string; event: number; setlist: number; started?: string; kind?:string; song?:number; own_work?:boolean; continuation_of?:number; continuation_client_id?:string }
 interface Pending {
   d: Draft; analysis?:Analysis; binding?:Promise<number>; sent: number; error: string; volatile: Piece[]; busy: boolean;
 }
