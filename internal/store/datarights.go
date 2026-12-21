@@ -11,8 +11,8 @@ import (
 )
 
 // Data rights and operator pages (DESIGN §6.5 and §6.7): the person's
-// own data (Mijn gegevens downloaden), Account verwijderen ("everything
-// stays, only the login goes"), the band export's index, policy texts,
+// own data (Mijn gegevens downloaden), Account verwijderen,
+// the band export's index, policy texts,
 // problem reports and the numbers of the health panel. The server streams
 // the files (server/datarights.go, server/export.go); the store only lists.
 
@@ -172,6 +172,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		WHERE (d.a_account = ?1 OR d.b_account = ?1) AND m.deleted = 0 ORDER BY d.conversation_id, m.id`, acct)
 	q("availability", `SELECT w.name AS band, a.day, a.part, a.answer, a.updated_at FROM availability a JOIN workspaces w ON w.id = a.workspace_id
 		WHERE a.member_id IN `+mine+` ORDER BY a.day, a.part`, acct)
+	q("weekly_answers", `SELECT w.name AS band, a.weekday, a.part, a.answer, a.updated_at FROM weekly_answers a JOIN workspaces w ON w.id = a.workspace_id
+		WHERE a.member_id IN `+mine+` ORDER BY a.weekday, a.part`, acct)
 	q("collecties", `SELECT name, body_json, created_at, updated_at FROM voicing_sheets WHERE owner_account = ? ORDER BY id`, acct)
 	// My ink layers (what the Overdracht would let me take along): strokes
 	// anchored to section names, never the song's text.
@@ -456,7 +458,7 @@ type BandFarewell struct {
 // DeleteOpts: how an account is deleted.
 type DeleteOpts struct {
 	OrphanOK bool                   // the last lid of a band: it becomes read-only
-	Bands    map[int64]BandFarewell // band id → choices; a band left out keeps everything
+	Bands    map[int64]BandFarewell // band id → choices; defaults to keeping the name and ink
 	Kin      *Actor                 // an admin deleting at the request of next of kin, or (Inactive) a long-unused account
 	Note     string                 // the admin's note (no contact details)
 	Inactive bool                   // Kin deletes a long-unused account (inactive.go), logged as such
@@ -526,9 +528,9 @@ func (s *Store) DeleteFarewell(ctx context.Context, acct int64) ([]FarewellBand,
 	return out, rows.Err()
 }
 
-// DeleteAccount: everything stays, only the login goes (decided 16 Dec
-// 2026). Songs, revisions, messages, recordings and photos stay with the
-// band. Passkeys, password, recovery phrase, link codes, devices, sessions,
+// DeleteAccount keeps songs, revisions, messages and shared uploads with
+// the band. Personal recordings and unshared tray items go with the account.
+// Passkeys, password, recovery phrase, link codes, devices, sessions,
 // pairings and alerts are deleted; open reclaims stop; the account is marked
 // deleted so no flow signs it in again (newSession refuses it).
 //
@@ -580,8 +582,8 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 		if err := retireCardCopies(ctx, tx, `account_id = ?`, acct); err != nil {
 			return err
 		}
-		// Recordings and media without a band (ownership step 5): no band
-		// keeps them either. What a band holds stays the band's (§6.7).
+		// The band's material stays. Personal recordings and unshared
+		// tray items go with the account, across all bands.
 		var err error
 		if d.Media, err = dropOwnTx(ctx, tx, acct); err != nil {
 			return err

@@ -6,6 +6,8 @@
 // songs.ts owns the stage and calls in here; nothing leaves the device.
 
 import { $, esc, load, store, settings, setSetting, toast, on } from './core.ts';
+import { onBeat } from './metronome.ts';
+import { accentGroups } from '../music/beat.ts';
 import { icon } from './icons.ts';
 import { plan as mkPlan, clock, clockText, type Plan, type PlanIn } from './settimes.ts';
 
@@ -44,7 +46,19 @@ export function initStagePack(h: Hooks) {
   next.id = 'stageNext'; next.hidden = true; next.setAttribute('aria-live', 'polite');
   const status = document.createElement('div');
   status.id = 'stageStatus';
-  status.append(clk, next);
+  const pulse = document.createElement('div');
+  pulse.id = 'stagePulse'; pulse.hidden = true; pulse.setAttribute('aria-hidden','true');
+  onBeat(note => {
+    pulse.hidden = !note || !h.open();
+    if (!note || pulse.hidden) return;
+    pulse.dataset.beat = String(note.beat + 1);
+    pulse.dataset.accent = String(note.accent);
+    let offset = 0;
+    pulse.innerHTML = `<b>${note.beat + 1}</b>` + accentGroups(note.meter).map(n =>
+      '<span>' + Array.from({length:n}, () => offset++ === note.beat ? '<i class="now"></i>' : '<i></i>').join('') + '</span>'
+    ).join('');
+  });
+  status.append(clk, pulse, next);
   document.body.append(status);
   // While locked every tap is swallowed; only holding the lock unlocks.
   let hold = 0, hinted = 0;

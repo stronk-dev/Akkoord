@@ -102,11 +102,11 @@ async function deleteAccount() {
       <p class="small">Een band heeft een lid nodig om te beheren. Maak eerst iemand anders lid onder Band → Leden${last.some(b => b.others) ? '' : ' (je bent er nu alleen)'}. Of laat de band alleen-lezen worden: wat er staat blijft leesbaar en te downloaden, maar niemand kan nog iets veranderen of uitnodigen tot het beheer hem weer openzet.</p>
       <label class="small"><input type="checkbox" id="delOrphan"> Laat ${last.length === 1 ? 'deze band' : 'deze bands'} alleen-lezen worden</label></div>` : '';
   d.innerHTML = `<form method="dialog"><h2 id="delH">${icon('leave')}<span>Account verwijderen</span></h2>
-    <p>Alles blijft, alleen je login gaat.</p>
+    <p>${esc(t('own.remove'))}</p>
     <ul class="small" style="margin:0;padding-left:18px">
       <li>Je passkeys, wachtwoord, herstelcode en apparaten worden verwijderd. Je bent overal uitgelogd en kunt niet meer inloggen.</li>
       <li>Je neemt afscheid van je bands, zoals bij een vertrek: daarna ben je oud-lid.</li>
-      <li>Wat je maakte (liedjes, versies, berichten, opnames, foto's) blijft bij de band, onder je naam of als “Oud-lid”.</li>
+      <li>${esc(t('own.shared'))}</li>
     </ul>
     <p class="small"><a href="/api/account/export" download id="delExport">${icon('download')} Download je gegevens eerst</a>: daarna kan het niet meer. Je inkt zit erin.</p>
     ${farewellHtml(bands)}
@@ -143,7 +143,7 @@ async function deleteAccount() {
     end();
     clearOffline();
     try { localStorage.removeItem('akkoord.band') } catch { /* storage off */ }
-    sessionStorage.setItem('akkoord.hello', 'Je account is verwijderd. Wat je maakte blijft bij de band. Bedankt voor het samen spelen.');
+    sessionStorage.setItem('akkoord.hello', 'Je account is verwijderd. Bedankt voor het samen spelen.');
     location.assign('/liedjes');
   };
   d.showModal();

@@ -21,8 +21,8 @@ import { timeline, spanAt, type TimelineOpts, type Span } from '../song/timeline
 import { linkSources, songSources, timingLabel } from './sources.ts';
 import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
 import { tempoKey } from '../song/tempo.ts';
-import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
-import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
+import { accentGroups, parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
+import { audio, outputDelay, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
 import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, spotifySdkSource, spotifyConnectSource, stemsSource, type Source, type EmbedProblem } from './player.ts';
 import { plan, next, fallbackNote, previewOffer, type Way, type Reason } from './spotifyplay.ts';
 import { spotifyStatus, playGranted, askWholeSongs, startSpotifyLink } from './spotify.ts';
@@ -38,7 +38,7 @@ import { editTiming, dismissTiming } from './performance.ts';
 import { toR, toV } from '../music/playline.ts';
 import { corrected, estimated, legacy, performanceSpans, performanceLines, validBlocks, type Alignment, type Block } from '../song/performance.ts';
 import { volHtml } from './listen.ts';
-import { registerSink, pitchSlot, redrawMixSheet, type PlayKey } from './playstate.ts';
+import { playbackPrefs, registerSink, pitchSlot, redrawMixSheet, type PlayKey } from './playstate.ts';
 import { drawSpeed, audioRates } from './speed.ts';
 import { slowerRate } from '../music/recmarks.ts';
 import { openMeetikken, closeMeetikken } from './meetikken.ts';
@@ -51,7 +51,7 @@ export interface FollowHooks {
   /** The song on screen (the open song, or the stage's set entry); null on a set break. */
   shown(): Shown | null;
   playerKey(value:number, temporary?:boolean): () => void;
-  saveTempo(value:number):Promise<void>;
+  saveTempo(value:number, pattern?:boolean):Promise<void>;
   addLink(anchor: HTMLElement): void;
   /** Show this section (index in play order) on stage: page turn or scroll. */
   stageFollow(seq: number): void;
@@ -90,7 +90,7 @@ const stageOpen = () => !$('stage').hidden;
 export const embedsAllowed = () => !!app.me && settings.embeds !== false;
 // Store a selector only, never titles, permissions, votes or URLs to
 // private audio. A setlist appearance and its sheet share the same key.
-const LS_PICK = 'akkoord.play.src', LS_PART = 'akkoord.play.takepart';
+const LS_PICK = 'akkoord.play.src';
 const pickKey = (k: string, id = refFor) => practiceKey(owner(), id, k);
 function picked(k: string) {
   const values = load<Record<string, string>>(LS_PICK, {});
@@ -105,12 +105,32 @@ function remember(v: string) {
   else delete m[pickKey(key)];
   store(LS_PICK, m);
 }
-function storedPart(): PartPreset {
-  const value = load<Record<string, PartPreset>>(LS_PART, {})[pickKey(key)];
-  return Object.hasOwn(PRESETS, value) ? value : 'all';
+const prefs = (recording?:number) => playbackPrefs(refFor,recording);
+let practiceContext:'song'|'podium'|'setlist'='song';
+let stageRateChanged=false, requestedRate:number | undefined;
+function changeRate(next:number) {
+  if (!media?.setRate) return;
+  if (media.videoRates) requestedRate=next;
+  else {
+    rate=next;
+    if (practiceContext==='podium') stageRateChanged=true;
+    prefs().rememberRate(practiceContext,next);
+  }
+  media.setRate(next); draw();
 }
-function rememberPart(value: PartPreset) {
-  store(LS_PART, { ...load<Record<string, PartPreset>>(LS_PART, {}), [pickKey(key)]:value });
+
+function readyTrack() {
+  const track=tracks.find(t=>t.id===mediaId);
+  return track && track.kind!=='stems' && track.tracks[0].parts_ready ? track : undefined;
+}
+function changePart(part:PartPreset) {
+  if (takePart===part || !Object.hasOwn(PRESETS,part)) return;
+  if (activeTake?.parts_ready) {
+    prefs(activeTake.recording).choose(part);
+    useTake(mediaId,activeTake,part);
+  } else if (readyTrack()) {
+    void choose(mediaId,false,part);
+  }
 }
 let waveforms: P.WaveSource[] = [];
 let gen = 0; // bumps when the source changes: a late embed load is dropped
@@ -180,7 +200,7 @@ function stopAll() {
   cancelCount();
   loop = null;
   if (metro) { metro.stop(); metro = null }
-  gen++; waveforms = []; activeTake = undefined; takePart = 'all';
+  gen++; requestedRate=undefined; waveforms = []; activeTake = undefined; takePart = 'all';
   media?.destroy(); media = null; mediaId = ''; metroPos = 0; mode = 'none';
   if (dock) { $('dkMedia').replaceChildren(); note('') }
 }
@@ -306,7 +326,6 @@ async function loadTracks(want: number) {
     }
     if (takePart !== 'all' && !activeTake.parts_ready) {
       unavailable('Deze partijen zijn niet meer beschikbaar. Kies de volledige take of een andere geluidsbron.');
-      rememberPart('all');
       return;
     }
   }
@@ -340,6 +359,22 @@ function sync(s = shownSource()): boolean {
       if (draft) pendingTempo=draft.value;
     }
   }
+  const context=s.stage!=null ? 'podium' : s.transpose!=null ? 'setlist' : 'song';
+  if (changed || context!==practiceContext) {
+    // Entering a run starts at normal speed. If the player deliberately
+    // changed it on stage, keep that active clock when folding the chart.
+    const retain=!changed && practiceContext==='podium' && stageRateChanged && context==='song';
+    practiceContext=context; stageRateChanged=false; requestedRate=undefined;
+    if (!retain) {
+      const choice=playbackPrefs(s.song);
+      rate=choice.rate(context,audioRates);
+      if (s.song===refFor && media?.setRate) {
+        const video=media.videoRates;
+        media.setRate(video ? choice.rate(context,video.rates()) : rate);
+        if (dock) { drawSpeed($<HTMLSelectElement>('dkRate'),media,rate); redrawMixSheet() }
+      }
+    }
+  }
   slotBpm=s.bpm;
   if (key && refFor && refFor === s.song) key = s.key; // same song on stage
   if (s.key !== key || refFor !== (s.song ?? 0)) { // another song: start over
@@ -354,11 +389,15 @@ function sync(s = shownSource()): boolean {
     mappingPath=path; mappings=[]; mapChange++;
     void refreshMappings();
   }
+  let patternChanged = false;
   if (s.body !== body) {
     // A pinned set version and its band sheet can have different links
     // at the same index. Never bind a running iframe to a different clock.
     const clock = mediaId.startsWith('m') ? concrete() : '';
-    body = s.body; song = parseSong(body); meter = parseMeter(song.meta.time);
+    body = s.body; song = parseSong(body);
+    const parsed = parseMeter(song.meta.time, song.meta.tempo);
+    patternChanged = JSON.stringify(parsed) !== JSON.stringify(meter);
+    meter = parsed;
     if (clock) {
       const index = mediaLinks().findIndex(l => l.clock === clock);
       if (index >= 0) mediaId = 'm' + index;
@@ -378,10 +417,10 @@ function sync(s = shownSource()): boolean {
   }
   const previous=bpm;
   if (!bpmSet) bpm = slotBpm ?? parseTempo(song.meta.tempo) ?? 100;
-  if (previous!==bpm && metro) {
+  if ((previous!==bpm || patternChanged) && metro) {
     const t=metro.time(); metro.stop(); metro=run(t,bpm,meter,{clicks:true});
   }
-  if (dock && (changed || previous!==bpm || s.rev!==lastTempoRev)) {
+  if (dock && (changed || patternChanged || previous!==bpm || s.rev!==lastTempoRev)) {
     lastTempoRev=s.rev;
     drawTempo();
   }
@@ -481,6 +520,13 @@ function tick() {
   if (!stageOpen()) staged = -1;
   const d = mode === 'media' ? media?.duration() : null;
   $('dkTime').textContent = `${fmtClock(Math.max(0, t))}${d ? ' / ' + fmtClock(d) : ''}`;
+  const latency = $('dkLatency');
+  latency.hidden = !metro;
+  if (metro) {
+    const ms = outputDelay();
+    const text = ms === null ? 'Uitvoervertraging onbekend' : `Uitvoervertraging ≈ ${ms} ms`;
+    if (latency.textContent !== text) latency.textContent = text;
+  }
   const sp = tl[cur];
   secLabel(sp ? sp.name + (sp.occ ? ` (${sp.occ + 1}e keer)` : '') + (sp.timed ? '' : ' ~') : '');
   $('dkSec').title = sp && !sp.timed ? 'Geschat uit de akkoorden en het tempo.' : '';
@@ -577,10 +623,16 @@ function drawTempo() {
   reset.hidden=!bpmSet;
   reset.textContent='Herstel '+(inherited??100);
   const save=dock.querySelector<HTMLButtonElement>('[data-a=tempo-save]')!;
-  save.hidden=!(target?.editable && target.song && full() && app.me?.band_status?.state!=='readonly' && (bpmSet || pendingTempo));
+  const editable=target?.editable && target.song && full() && app.me?.band_status?.state!=='readonly';
+  dock.querySelector<HTMLButtonElement>('[data-a=pattern]')!.hidden=!editable;
+  save.hidden=!(editable && (bpmSet || pendingTempo));
   dock.querySelector<HTMLButtonElement>('[data-a=tempo-forget]')!.hidden=save.hidden || !pendingTempo;
   save.textContent=!bpmSet && pendingTempo ? `Controleer ${pendingTempo} bpm…` : 'Als liedtempo bewaren…';
   $('dkMeter').textContent = `${meter.beats}/${meter.unit}`;
+  const groups = accentGroups(meter);
+  const pattern = [groups.length > 1 ? groups.join('+') : '', meter.subdivision===3 ? 'triolen' : meter.subdivision===2 ? 'twee per tel' : ''].filter(Boolean).join(' · ');
+  $('dkPattern').textContent = pattern;
+  $('dkPattern').hidden = !pattern;
 }
 function draw() {
   if (!dock) return;
@@ -637,18 +689,11 @@ function practicePitch(shown?: PlayKey | null) {
     controls: () => ({
       speed: media?.videoRates?.current() ?? (media?.setRate ? rate : 1),
       rates: media?.videoRates?.rates() ?? (media?.setRate ? audioRates : []),
-      rate: next => {
-        if (!media?.videoRates) rate = next;
-        media?.setRate?.(next); draw();
-      },
+      rate: changeRate,
       count: countOn, toggleCount: () => $('dkCount').click(),
       preset: takePart, mix:media?.mix, redrawMix:drawMix,
-      ready: !!(activeTake?.parts_ready || track?.kind !== 'stems' && track?.tracks[0].parts_ready),
-      choose: activeTake?.parts_ready ? part => {
-        if (activeTake && takePart !== part) { rememberPart(part); useTake(mediaId, activeTake, part) }
-      } : track && track.kind !== 'stems' && track.tracks[0].parts_ready ? part => {
-        if (takePart !== part) void choose(mediaId, false, part);
-      } : undefined,
+      ready: !!(activeTake?.parts_ready || readyTrack()),
+      choose: activeTake?.parts_ready || readyTrack() ? changePart : undefined,
     }),
   });
 }
@@ -661,7 +706,7 @@ function drawPractice() {
   $('dkPrac').classList.toggle('tmOnly', !live);
   $('dkTakeInfo').hidden = !activeTake;
   $('dkTakeInfo').textContent = activeTake ? takeDescription(activeTake) : '';
-  $('dkPartLabel').hidden = !activeTake?.parts_ready;
+  $('dkPartLabel').hidden = !(activeTake?.parts_ready || readyTrack());
   $<HTMLSelectElement>('dkTakePart').value = takePart;
   drawSpeed($<HTMLSelectElement>('dkRate'), media, rate);
   drawRepeat(live);
@@ -811,6 +856,7 @@ function useTake(id: string, t: PracticeTake, part: PartPreset) {
     : urlSource(base + (takePart === 'all' ? '' : '?v=part:' + takePart), label, rack);
   const clock = $<HTMLAudioElement>('plAudio');
   media = chapterSource(raw, clock, t, () => loop);
+  if (media.mix) prefs(t.recording).bind(media.mix,Object.keys(PARTS));
   waveforms = [{ id: t.recording, duration: 0, line: takeLine(t) }];
   media.setRate?.(rate);
   clock.addEventListener('seeked', tick);
@@ -818,7 +864,6 @@ function useTake(id: string, t: PracticeTake, part: PartPreset) {
   for (const el of rack.querySelectorAll('audio')) el.addEventListener('error', () => {
     if (gen !== session) return;
     if (takePart !== 'all') {
-      rememberPart('all');
       unavailable('Deze partijen laden niet. Kies de volledige take of een andere geluidsbron.');
     } else unavailable();
     if (refFor) void loadTracks(refFor);
@@ -838,29 +883,44 @@ async function choose(id: string, pick = false, part?: PartPreset) {
     const t = takeFor(takes, id);
     if (!t) { unavailable(); return }
     if (pick) remember(id);
-    if (mediaId !== id || !activeTake || !sameTake(activeTake, t)) useTake(id, t, storedPart());
+    if (mediaId !== id || !activeTake || !sameTake(activeTake, t)) useTake(id, t, prefs(t.recording).preset());
     return;
   }
   if (id[0] === 't' || id[0] === 'g') {
     const tr = tracks.find(t => t.id === id);
-    if (!tr || mediaId === id && !part) return;
-    if (pick) remember('track:' + id);
+    if (!tr || mediaId === id && !part && (!pick || takePart==='all')) return;
+    if (pick) remember('track:' + (tr.kind==='parts' || tr.kind==='no-vocals' ? 't'+tr.tracks[0].id : id));
     const original = tr.tracks[0], previous = tracks.find(t => t.id === mediaId);
     const same = previous?.tracks[0].id === original.id && (original.kind === 'original' || part != null);
     const at = same ? now() : 0, resume = same && playing();
     const previousLoop = same ? loop : null;
     stopAll(); mediaId = id; loop = previousLoop;
-    takePart = part ?? (tr.kind === 'parts' ? 'mix' : tr.kind === 'no-vocals' ? 'no-vocals' : 'all');
+    const choice=prefs(tr.kind==='stems' ? undefined : original.id);
+    if (tr.kind!=='stems' && original.parts_ready) {
+      const shortcut=tr.kind==='parts' ? 'mix' : tr.kind==='no-vocals' ? 'no-vocals' : undefined;
+      const explicit=part ?? (pick ? shortcut ?? (same ? 'all' : undefined) : undefined);
+      takePart=explicit ?? choice.preset(shortcut);
+      if (explicit || shortcut) choice.choose(takePart);
+      // A take-part choice can replace the old original's shortcut without
+      // replacing its recording or the time that is already playing.
+      if (original.kind==='original') {
+        const suffix=takePart==='mix' ? '-parts' : takePart==='no-vocals' ? '-no-vocals' : '';
+        const match=tracks.find(t=>t.id==='t'+original.id+suffix);
+        if (match) mediaId=match.id;
+      }
+    }
+    const label=tracks.find(t=>t.id===mediaId)?.label ?? tr.label;
     const url = (rid: number) => bp(`/api/recordings/${rid}/audio`);
     const base = url(original.id);
     // A group of uploaded stems has several envelopes. Partijen share the
     // original recording's timeline and stored waveform.
     waveforms = tr.tracks.map(track => ({ id: track.id, duration: track.duration || 0 }));
     if (takePart === 'mix') {
-      media = stemsSource(Object.entries(PARTS).map(([k, label]) => ({ url: base + '?v=part:' + k, label })), tr.label, rack);
+      media = stemsSource(Object.entries(PARTS).map(([k, label]) => ({ url: base + '?v=part:' + k, label })), label, rack);
     } else if (tr.kind === 'stems') {
       media = stemsSource(tr.tracks.map(t => ({ url: url(t.id), label: t.stem_label || t.name || 'Stem' })), tr.label, rack);
-    } else media = urlSource(base + (takePart !== 'all' ? '?v=part:' + takePart : ''), tr.label, rack);
+    } else media = urlSource(base + (takePart !== 'all' ? '?v=part:' + takePart : ''), label, rack);
+    if (media.mix) choice.bind(media.mix,tr.kind==='stems' ? tr.tracks.map(t=>'track.'+t.id) : Object.keys(PARTS));
     mode = 'media'; media.setRate?.(rate);
     if (takePart !== 'all') {
       const g = gen;
@@ -902,8 +962,19 @@ async function choose(id: string, pick = false, part?: PartPreset) {
     if (media) { src.destroy(); return } // a fatal problem arrived while loading: the fallback stands
     media = src; mode = 'media';
     src.videoRates?.listen(() => {
-      if (dock && media === src) { drawSpeed($<HTMLSelectElement>('dkRate'), src, rate); updateTransport(); redrawMixSheet() }
+      if (!dock || media!==src) return;
+      // A video can refuse a rate request. Persist only its confirmation.
+      if (requestedRate!==undefined && src.videoRates?.current()===requestedRate) {
+        prefs().rememberRate(practiceContext,requestedRate);
+        if (practiceContext==='song') rate=prefs().rate('song',audioRates);
+        requestedRate=undefined;
+      }
+      drawSpeed($<HTMLSelectElement>('dkRate'), src, rate); updateTransport(); redrawMixSheet();
     });
+    if (src.videoRates) {
+      const initial=prefs().rate(practiceContext,src.videoRates.rates());
+      if (initial!==src.videoRates.current()) src.setRate?.(initial);
+    }
     draw(); startWanted();
   } catch {
     if (g !== gen || !dock || media) return;
@@ -1058,7 +1129,7 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
         track ? track.tracks.map(x => [x.id, x.rev]) : ['local', gen];
       const shown = shownSource();
       return {
-        audio, key: JSON.stringify([key, shown?.occurrence, source]), bpm: shown?.bpm ?? parseTempo(song.meta.tempo),
+        audio, key: JSON.stringify([key, shown?.occurrence, source, meter]), bpm: shown?.bpm ?? parseTempo(song.meta.tempo),
         meter, time: now, start: () => loop?.a ?? 0, end: () => loop?.b ?? media?.duration() ?? 0,
         edges: line?.gaps.map(g => toV(line, g.start)) ?? [], toggle: P.toggle,
       };
@@ -1083,23 +1154,14 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
   $<HTMLInputElement>('dkVol').value = String(getVolume());
   $('dkVol').oninput = e => setVolume(+(e.target as HTMLInputElement).value);
   $('dkFile').onchange = e => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) useFile(f) };
-  $('dkRate').onchange = e => {
-    const next = +(e.target as HTMLSelectElement).value || 1;
-    if (!media?.videoRates) rate = next;
-    media?.setRate?.(next); draw();
-  };
+  $('dkRate').onchange = e => changeRate(+(e.target as HTMLSelectElement).value || 1);
   $('dkSrc').onchange = e => {
     const el = e.target as HTMLSelectElement;
     if (el.id !== 'dkTake' || !el.value) return;
     showSources(false); $('dkSources').focus({ preventScroll: true });
     void choose(el.value, true);
   };
-  $('dkTakePart').onchange = e => {
-    const part = (e.target as HTMLSelectElement).value as PartPreset;
-    if (!activeTake?.parts_ready || !Object.hasOwn(PRESETS, part)) return;
-    rememberPart(part);
-    useTake(mediaId, activeTake, part);
-  };
+  $('dkTakePart').onchange = e => changePart((e.target as HTMLSelectElement).value as PartPreset);
   $('dkMix').addEventListener('input', e => {
     const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-vol]');
     if (r && media?.mix) { media.mix.set(+r.dataset.vol!, { vol: +r.value }); drawMix() }
@@ -1138,9 +1200,10 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
       }
       case 'tempo-reset':
         setBpm(slotBpm ?? parseTempo(song.meta.tempo) ?? 100); bpmSet=false; taps=[]; sync(); draw(); break;
+      case 'pattern':
       case 'tempo-save': {
         const scope=tempoScope;
-        void hooks.saveTempo(!bpmSet && pendingTempo ? pendingTempo : bpm).then(()=>{
+        void hooks.saveTempo(!bpmSet && pendingTempo ? pendingTempo : bpm,b.dataset.a==='pattern').then(()=>{
           if (scope!==tempoScope || !dock) return;
           const s=shownSource();
           if (!s) return;

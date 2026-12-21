@@ -345,5 +345,31 @@ try {
   await Kp.go(`/b/${K}/scene/bands/${wolvenId}`);
   check(await Kp.until(`const h=document.getElementById('tCardName');return h&&h.getBoundingClientRect().width>0&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), 'phone: the band page fits');
   if (SHOTS) { await L.shot(`${SHOTS}/avail-states-phone.png`); await Kp.shot(`${SHOTS}/avail-card-phone.png`) }
+
+  // Four weekly rehearsals. One dated exception stays outside the folded run.
+  const dayAfter = n => { const x = new Date(); x.setDate(x.getDate() + n); return iso(x) };
+  const n = dayAfter(65) < DAY || dayAfter(42) > '2027-03-16' ? 42 : 90;
+  const first = dayAfter(n), last = dayAfter(n+21);
+  const weekly = { day:first, part:'avond', weekly:true, answer:'kan' };
+  await call(S, 'PUT', `/api/b/${W}/planner/availability`, weekly);
+  await call(S, 'PUT', `/api/b/${W}/planner/availability`, {day:last, part:'avond', answer:'niet'});
+  await front(L);
+  await L.size(390,844);
+  await L.go(`/b/${W}/planner/${first.slice(0,7)}`);
+  await openDay(L, first);
+  const evening = '#inspB .plpart[data-part=avond]';
+  await L.click(evening+' .plweekly summary');
+  await L.click(evening+' [data-weekly=kan]');
+  check(await L.until(`return document.querySelector('${evening} .plweekly summary')?.textContent.includes('Kan')`), 'a standing answer for this evening in this band');
+  await L.size(1440,900);
+  await L.click(evening+' [data-a=plan]');
+  await L.click('#plForm [name=repeat]');
+  check(await L.until(`return [...document.querySelectorAll('#plForm .plpreview div span')].map(x=>x.textContent).join('|')==='2 van 2 kunnen|2 van 2 kunnen|2 van 2 kunnen|1 van 2 kunnen'`), 'preview counts defaults and a dated exception before saving');
+  await L.click('#plForm [type=submit]');
+  check(await L.until(`return !!document.querySelector('${evening} .plev')`), 'first occurrence on the day sheet');
+  await L.go(`/b/${W}/agenda`);
+  check(await L.until(`return document.querySelectorAll('#agList .agseries .agrow').length===3 && document.querySelector('#agList > .agrow time[datetime="${last}"]')?.closest('li').textContent.includes('Uitzondering')`), 'only the first three dates fold');
+  await L.click('#agList .agseries summary');
+  check(await L.until(`return document.querySelector('#agList .agseries .aganswer')?.offsetWidth>0`), 'each folded rehearsal can still be answered separately');
 } catch (e) { finish(e) }
 finish();

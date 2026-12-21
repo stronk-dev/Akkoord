@@ -220,7 +220,7 @@ func ownersComplete(t *testing.T, st *store.Store) {
 	}
 }
 
-// Account verwijderen: everything stays, only the login goes.
+// Account verwijderen keeps the band's work and removes access.
 func TestDeleteAccountKeepsContent(t *testing.T) {
 	ts, st := setupWith(t)
 	ctx := context.Background()
@@ -451,7 +451,7 @@ func TestPolicyPagesSignedOut(t *testing.T) {
 		}
 	}
 	_, body, _ := out.raw("GET", "/privacy", nil, nil)
-	for _, s := range []string{"Wat we niet verzamelen", "geen e-mailadres", "LRCLIB", "Leeftijdsverklaring"} {
+	for _, s := range []string{"Wat we niet verzamelen", "geen e-mailadres", "LRCLIB", "Leeftijdsverklaring", "Opnames zonder band"} {
 		if !strings.Contains(strings.ToLower(string(body)), strings.ToLower(s)) {
 			t.Fatalf("privacy template lacks %q", s)
 		}

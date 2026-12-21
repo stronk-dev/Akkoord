@@ -139,7 +139,7 @@ const sceneCols = `e.id, e.workspace_id, w.name, e.day, e.part, coalesce(e.start
 	coalesce(se.play_cap, 0), coalesce(se.rules, ''), coalesce(se.share_lyrics, 0), coalesce(se.votes_locked, 0), coalesce(se.created_at, 0),
 	coalesce(cm.account_id, 0), coalesce(se.public, 0), e.rev, coalesce(se.updated_at, 0), coalesce(es.anchor_day, '')`
 const sceneFrom = ` FROM events e JOIN workspaces w ON w.id = e.workspace_id LEFT JOIN social_events se ON se.event_id = e.id
-	LEFT JOIN members cm ON cm.id = e.created_by LEFT JOIN event_series es ON es.id=e.series_id AND es.workspace_id=e.workspace_id`
+	LEFT JOIN members cm ON cm.id = e.created_by LEFT JOIN event_series es ON es.id=e.series_id AND es.workspace_id=e.workspace_id AND es.cadence='monthly_weekday'`
 
 func scanScene(sc interface{ Scan(...any) error }) (SceneEvent, error) {
 	var e SceneEvent
@@ -266,6 +266,11 @@ func (s *Store) saveScene(ctx context.Context, m Member, e SceneEvent, in SceneS
 			if _, err := tx.ExecContext(ctx, `INSERT INTO jam_instruments(event_id, instrument, cap) VALUES (?, ?, ?)`, id, k, n); err != nil {
 				return e, err
 			}
+		}
+	}
+	if e.Day != day || in.Kind != e.Kind {
+		if err := checkGigSupport(ctx, tx, ws, id, now/1000); err != nil {
+			return e, err
 		}
 	}
 	if in.MonthlyCount != 0 {

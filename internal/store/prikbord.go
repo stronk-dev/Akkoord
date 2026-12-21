@@ -46,8 +46,8 @@ const (
 // PostKinds in the order of the form and the filters.
 var PostKinds = []string{"gezocht", "beschikbaar", "support", "ruimte", "teleen", "les"}
 
-// Commitments: Vast bandlid first (the default), then Invaller, Project, Jammen.
-var Commitments = []string{"vast", "invaller", "project", "jammen"}
+// Commitments: Vast bandlid first (the default), then Invaller, Project, Jammen and Sessie.
+var Commitments = []string{"vast", "invaller", "project", "jammen", "sessie"}
 
 // PrikInstruments: the words of the one list of instruments
 // (internal/instruments) a post's instruments, the invallerlijst and the
@@ -122,6 +122,7 @@ type Post struct {
 	Open       int   `json:"open,omitempty"`       // open reactions (the owner only)
 	Reacted    bool  `json:"reacted,omitempty"`    // I reacted (it always reads "sent")
 	Interested bool  `json:"interested,omitempty"` // my band showed Interesse
+	Coffee     int64 `json:"coffee,omitempty"`     // mutual introduction of this person only
 	Mutual     bool  `json:"mutual,omitempty"`     // and it is mutual
 	Space      int64 `json:"space,omitempty"`      // the space it opened (mutual or accepted)
 	Conv       int64 `json:"conv,omitempty"`       // or the 1-on-1 (gesprekken.go), when the viewer is one of its two
@@ -300,8 +301,23 @@ func (f PostFilter) match(p Post) bool {
 // Board: the live posts viewer v may see that match f, newest first (no
 // ranking), with the viewer's own state on each.
 func (s *Store) Board(ctx context.Context, v Member, f PostFilter) ([]Post, error) {
+	return s.BoardSection(ctx, v, f, "")
+}
+
+// BoardSection scopes discovery before the result cap. Mixed availability
+// belongs in both places. My posts, old links and searches keep one id.
+func (s *Store) BoardSection(ctx context.Context, v Member, f PostFilter, section string) ([]Post, error) {
+	where := ""
+	switch section {
+	case "support":
+		where = " AND p.kind='support'"
+	case "wil-spelen":
+		where = ` AND p.kind IN ('gezocht','beschikbaar') AND (instr(p.commitments,'jammen') OR instr(p.commitments,'sessie'))`
+	case "prikbord":
+		where = ` AND p.kind!='support' AND p.commitments NOT IN ('jammen','sessie','jammen,sessie','sessie,jammen')`
+	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+postCols+` FROM prikbord_posts p LEFT JOIN workspaces w ON w.id = p.workspace_id
-		WHERE p.closed_at IS NULL AND p.expires_at > ? ORDER BY p.created_at DESC, p.id DESC LIMIT 400`, s.clock())
+        WHERE p.closed_at IS NULL AND p.expires_at > ?`+where+` ORDER BY p.created_at DESC, p.id DESC LIMIT 400`, s.clock())
 	if err != nil {
 		return nil, err
 	}
@@ -385,9 +401,13 @@ func (s *Store) viewerState(ctx context.Context, p *Post, v Member) {
 	}
 	var state string
 	var space, conv sql.NullInt64
-	if s.DB.QueryRowContext(ctx, `SELECT state, space_id, conv_id FROM prikbord_interest WHERE post_id = ? AND workspace_id = ? AND state != 'withdrawn'`, p.ID, v.Workspace.ID).Scan(&state, &space, &conv) == nil {
+	var mine int64
+	if s.DB.QueryRowContext(ctx, `SELECT state, space_id, conv_id, CASE WHEN account_id=? THEN id ELSE 0 END FROM prikbord_interest WHERE post_id = ? AND workspace_id = ? AND state != 'withdrawn'`, v.Account, p.ID, v.Workspace.ID).Scan(&state, &space, &conv, &mine) == nil {
 		p.Interested = true
 		if state == "mutual" {
+			if p.Kind == "beschikbaar" && (slices.Contains(p.Commitments, "jammen") || slices.Contains(p.Commitments, "sessie")) {
+				p.Coffee = mine
+			}
 			p.Mutual, p.Space, p.Conv = true, space.Int64, s.directFor(ctx, conv.Int64, v.Account)
 		}
 	}
@@ -439,22 +459,43 @@ func (s *Store) CanRecruit(ctx context.Context, ws int64) bool {
 // person (ErrRate), open posts per kind per owner (ErrPostLimit).
 func (s *Store) CreatePost(ctx context.Context, v Member, in PostIn) (Post, error) {
 	now := s.clock()
+	id, err := insertPost(ctx, s.DB, v, in, now, now+PostDays*86400)
+	if err != nil {
+		return Post{}, err
+	}
+	p, err := s.postByID(ctx, id)
+	if err != nil {
+		return p, err
+	}
+	s.matchSearches(ctx, p)
+	s.ownerView(ctx, &p)
+	return p, nil
+}
+
+// insertPost shares the same limits with a support request on the gig sheet.
+func insertPost(ctx context.Context, db queryer, v Member, in PostIn, now, expiry int64) (int64, error) {
 	var n int
-	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM prikbord_posts WHERE account_id = ? AND created_at > ?`, v.Account, now-86400).Scan(&n)
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM prikbord_posts WHERE account_id = ? AND created_at > ?`, v.Account, now-86400).Scan(&n); err != nil {
+		return 0, err
+	}
 	if n >= PostsPerDay {
-		return Post{}, ErrRate
+		return 0, ErrRate
 	}
 	limit := 1
 	if in.Kind == "gezocht" {
 		limit = GezochtOpen
 	}
 	if in.AsBand {
-		s.DB.QueryRowContext(ctx, `SELECT count(*) FROM prikbord_posts WHERE workspace_id = ? AND kind = ? AND closed_at IS NULL AND expires_at > ?`, v.Workspace.ID, in.Kind, now).Scan(&n)
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM prikbord_posts WHERE workspace_id = ? AND kind = ? AND closed_at IS NULL AND expires_at > ?`, v.Workspace.ID, in.Kind, now).Scan(&n); err != nil {
+			return 0, err
+		}
 	} else {
-		s.DB.QueryRowContext(ctx, `SELECT count(*) FROM prikbord_posts WHERE workspace_id IS NULL AND account_id = ? AND kind = ? AND closed_at IS NULL AND expires_at > ?`, v.Account, in.Kind, now).Scan(&n)
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM prikbord_posts WHERE workspace_id IS NULL AND account_id = ? AND kind = ? AND closed_at IS NULL AND expires_at > ?`, v.Account, in.Kind, now).Scan(&n); err != nil {
+			return 0, err
+		}
 	}
 	if n >= limit {
-		return Post{}, ErrPostLimit
+		return 0, ErrPostLimit
 	}
 	inst, _ := json.Marshal(in.Instruments)
 	genres, _ := json.Marshal(in.Genres)
@@ -463,21 +504,14 @@ func (s *Store) CreatePost(ctx context.Context, v Member, in PostIn) (Post, erro
 	if in.AsBand {
 		ws, federable = v.Workspace.ID, 1 // band posts may travel to peers later; person posts never
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO prikbord_posts(kind, workspace_id, account_id, member_id, commitments, instruments_json, region, genres_json, title, body, rhythm, gigs, trial,
+	res, err := db.ExecContext(ctx, `INSERT INTO prikbord_posts(kind, workspace_id, account_id, member_id, commitments, instruments_json, region, genres_json, title, body, rhythm, gigs, trial,
 		visibility, federable, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'server',?,?,?)`,
 		in.Kind, ws, v.Account, nullable(v.ID), strings.Join(in.Commitments, ","), string(inst), in.Region, string(genres), in.Title, in.Text, in.Rhythm, nullable(in.Gigs), in.Trial,
-		federable, now, now+PostDays*86400)
+		federable, now, expiry)
 	if err != nil {
-		return Post{}, err
+		return 0, err
 	}
-	id, _ := res.LastInsertId()
-	p, err := s.postByID(ctx, id)
-	if err != nil {
-		return p, err
-	}
-	s.matchSearches(ctx, p)
-	s.ownerView(ctx, &p)
-	return p, nil
+	return res.LastInsertId()
 }
 
 // ownedPost loads a post v may manage: a band post of v's band (lid; the
@@ -549,15 +583,18 @@ func (s *Store) ClosePost(ctx context.Context, v Member, id int64, outcome strin
 
 // PostReaction is a reaction as the post's band sees it.
 type PostReaction struct {
-	ID     int64  `json:"id"`
-	Member int64  `json:"member"` // the reactor's hat (for Blokkeren and Melden)
-	Who    string `json:"who"`    // "Naam · Band"
-	Text   string `json:"text"`
-	State  string `json:"state"` // open | accepted
-	Space  int64  `json:"space,omitempty"`
-	Conv   int64  `json:"conv,omitempty"`   // accepted as a 1-on-1: its id, for the two people in it only
-	Direct bool   `json:"direct,omitempty"` // accepted as a 1-on-1 (whoever looks)
-	At     int64  `json:"at"`
+	Band       int64    `json:"band,omitempty"`
+	RegionName string   `json:"region_name,omitempty"`
+	Genres     []string `json:"genres,omitempty"`
+	ID         int64    `json:"id"`
+	Member     int64    `json:"member"` // the reactor's hat (for Blokkeren and Melden)
+	Who        string   `json:"who"`    // "Naam · Band"
+	Text       string   `json:"text"`
+	State      string   `json:"state"` // open | accepted
+	Space      int64    `json:"space,omitempty"`
+	Conv       int64    `json:"conv,omitempty"`   // accepted as a 1-on-1: its id, for the two people in it only
+	Direct     bool     `json:"direct,omitempty"` // accepted as a 1-on-1 (whoever looks)
+	At         int64    `json:"at"`
 	// Knows: "kent 9 van jullie 40" against the band's active songs
 	// (repertoire.go): only when the band opted in, past the thresholds.
 	Knows *Knows `json:"knows,omitempty"`
@@ -571,8 +608,21 @@ func (s *Store) ReactToPost(ctx context.Context, v Member, id int64, text string
 	if err != nil || p.Band == 0 || p.Mine {
 		return ErrNotFound
 	}
+	if p.Kind == "support" && (v.Tier != TierLid || v.ID == 0 || s.ProbationUntil(ctx, v.Account) != 0) {
+		return ErrForbidden
+	}
 	if p.Reacted {
 		return ErrConflict
+	}
+	if p.Kind == "support" {
+		var sent bool
+		if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM prikbord_reactions r JOIN members m ON m.id=r.member_id
+            WHERE r.post_id=? AND m.workspace_id=? AND r.state!='withdrawn')`, id, v.Workspace.ID).Scan(&sent); err != nil {
+			return err
+		}
+		if sent {
+			return ErrConflict
+		}
 	}
 	if p.Full {
 		return ErrFull
@@ -600,6 +650,9 @@ func (s *Store) ReactToPost(ctx context.Context, v Member, id int64, text string
 	}
 	if deliver {
 		who := PairLabel(v)
+		if p.Kind == "support" {
+			who = v.Workspace.Name
+		}
 		for _, a := range s.HostAccounts(ctx, p.Band) {
 			if a != v.Account {
 				s.prikNotice(ctx, a, "reaction", who, p)
@@ -617,8 +670,8 @@ func (s *Store) Reactions(ctx context.Context, v Member, id int64) ([]PostReacti
 	if err != nil || p.Band == 0 {
 		return nil, ErrNotFound
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(r.member_id, 0), coalesce(CASE WHEN m.tier IN ('lid', 'invaller') THEN m.display_name || ' · ' || w.name ELSE m.display_name END, ''), r.body, r.state, coalesce(r.space_id, 0), coalesce(r.conv_id, 0), r.created_at, r.account_id
-		FROM prikbord_reactions r LEFT JOIN members m ON m.id = r.member_id LEFT JOIN workspaces w ON w.id = m.workspace_id
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(r.member_id, 0), coalesce(CASE WHEN m.tier IN ('lid', 'invaller') THEN m.display_name || ' · ' || w.name ELSE m.display_name END, ''), r.body, r.state, coalesce(r.space_id, 0), coalesce(r.conv_id, 0), r.created_at, r.account_id, coalesce(w.id,0),coalesce(w.name,'')
+        FROM prikbord_reactions r LEFT JOIN members m ON m.id = r.member_id LEFT JOIN workspaces w ON w.id = m.workspace_id
 		WHERE r.post_id = ? AND r.state IN ('open', 'accepted') ORDER BY r.id`, id)
 	if err != nil {
 		return nil, err
@@ -630,9 +683,14 @@ func (s *Store) Reactions(ctx context.Context, v Member, id int64) ([]PostReacti
 	var all []row
 	for rows.Next() {
 		var x row
-		if err := rows.Scan(&x.ID, &x.Member, &x.Who, &x.Text, &x.State, &x.Space, &x.Conv, &x.At, &x.acct); err != nil {
+		var ws int64
+		var band string
+		if err := rows.Scan(&x.ID, &x.Member, &x.Who, &x.Text, &x.State, &x.Space, &x.Conv, &x.At, &x.acct, &ws, &band); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if p.Kind == "support" && ws != 0 {
+			x.Band, x.Who = ws, band
 		}
 		all = append(all, x)
 	}
@@ -649,7 +707,9 @@ func (s *Store) Reactions(ctx context.Context, v Member, id int64) ([]PostReacti
 		if x.Who == "" { // reacted as the person, in no band: their name alone
 			x.Who = s.PersonOf(ctx, x.acct).DisplayName
 		}
-		x.Knows = rep.Knows(ctx, x.acct)
+		if p.Kind != "support" {
+			x.Knows = rep.Knows(ctx, x.acct)
+		}
 		x.Direct = x.Conv != 0
 		x.Conv = s.directFor(ctx, x.Conv, v.Account)
 		out = append(out, x.PostReaction)
@@ -685,6 +745,13 @@ func (s *Store) DecideReaction(ctx context.Context, v Member, id int64, action, 
 	}
 	// member 0: the reactor wrote as the person, without a band (or left
 	// that band meanwhile): fine while they have a home (pairSide).
+	if p.Kind == "support" {
+		from, ok := s.liveMember(ctx, member)
+		if !ok || !Full(from.Tier) || from.Account != acct {
+			return Pair{}, ErrNotFound
+		}
+		mode = PairBands
+	}
 	pr, err := s.openPairPeople(ctx, member, acct, v.ID, v.Account, body, mode)
 	if err != nil {
 		return Pair{}, err

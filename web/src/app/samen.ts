@@ -4,6 +4,7 @@
 // answers the same about someone else whether or not they ticked, until both
 // did (internal/server/samen.go). This file only draws and sends.
 
+import { coffeeButton } from './coffee.ts';
 import { esc, api, toast, inspector, closeInspector, band, here } from './core.ts';
 import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
@@ -55,7 +56,7 @@ export function playedHint(on: boolean | undefined) {
 
 const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 
-function row(p: SamenPerson, open: boolean) {
+function row(p: SamenPerson, open: boolean, jam: number) {
   const av = `<span class="av" aria-hidden="true" style="--s:36px;--av:${avatarColor(-2000 - p.member)}">${esc(initials(p.name))}</span>`;
   const who = `<span class="smwho"><b>${esc(p.name)}</b><span class="small">${esc(p.band)}${p.instrument ? ` · ${esc(p.instrument)}` : ''}</span>${p.knows ? `<span class="smknows">${knowsHint(p.knows, true)}</span>` : ''}</span>`;
   let acts: string;
@@ -66,11 +67,11 @@ function row(p: SamenPerson, open: boolean) {
   } else {
     acts = `<button class="sm smtick" data-sm="tick" data-m="${p.member}" aria-pressed="${p.ticked}"${open ? '' : ' disabled'}><span class="box">${icon('check')}</span>Nog eens samen spelen</button>`;
   }
-  return `<li class="smrow" data-member="${p.member}">${av}${who}<span class="smacts">${acts}</span></li>`;
+  return `<li class="smrow" data-member="${p.member}">${av}${who}<span class="smacts">${coffeeButton(p.name, { jam, together: p.member })}${acts}</span></li>`;
 }
 
 /** The card on the event page (null from the server: nothing to show). */
-export function samenHtml(s: Samen | undefined, host: string) {
+export function samenHtml(s: Samen | undefined, host: string, jam: number) {
   if (!s?.people.length) return '';
   samenCss();
   const title = s.open ? 'Nog eens samen spelen?' : 'Jullie willen allebei nog eens samen spelen';
@@ -79,7 +80,7 @@ export function samenHtml(s: Samen | undefined, host: string) {
     : 'Jullie vinkten elkaar allebei aan. Neem contact op wanneer je wilt; er is geen verzoek nodig.';
   return `<section class="scsec smcard" id="scSamen"><h3>${icon('note')} ${title}</h3>
     <p class="smlead">${lead}</p>
-    <ul class="smlist">${s.people.map(p => row(p, s.open)).join('')}</ul>
+    <ul class="smlist">${s.people.map(p => row(p, s.open, jam)).join('')}</ul>
     ${s.open && s.closes ? `<p class="smfoot">Aanvinken kan tot en met ${esc(longDay(s.closes))}.</p>` : ''}
   </section>`;
 }

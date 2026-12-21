@@ -56,6 +56,7 @@ try {
   check(await p.ev(`return !document.querySelector('#admCompute,#admMirror,#admPlacement,#admLinked,#admThis,#admWhere,[data-where-rows]')&&
     !/Wat draait waar|Gekoppelde machines|Wat staat waar|Bewerkingen op machines|Opslag op een machine|terugval|Bewerkingsmachine|werker|Wacht op capaciteit|Eerste meting loopt/i.test(document.getElementById('admMachines').textContent)`),
     'the old role cards, Wat draait waar and Gekoppelde machines are gone');
+  check(await p.until(`const b=document.querySelector('#admMove #admStorage');return b?.querySelector('[data-durable]')?.textContent.includes('Partijen')&&b.querySelector('[data-space]')?.textContent.includes('reserve')`), 'permanent bytes and remaining reserve before a machine is linked');
   check(await p.ev(`return !!document.querySelector('#admMove #admStorage')&&!document.querySelector('#admMove [name=policy],#admMove #admCatWhere')&&!!document.querySelector('#admRuns #admRunList')`),
     'Verplaatsen shows progress only, no choices; the job list stays');
   check(await p.until(`return [...document.querySelectorAll('#admRunList [data-view]')].map(b=>b.dataset.view).join()==='running,queued,failed,today'&&!!document.querySelector('${card('app')} [data-machine-jobs=app]')`),

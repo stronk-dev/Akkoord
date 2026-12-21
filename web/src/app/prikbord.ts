@@ -1,3 +1,4 @@
+import { coffeeButton } from './coffee.ts';
 import { offerTrial } from './trialinvite.ts';
 import { viewSwitch, type Mode } from './regionmap.ts';
 // The prikbord (Scene → Prikbord; DESIGN §10.9, UX §4v,
@@ -29,11 +30,11 @@ export interface Post {
   id: number; kind: string; band?: number; band_name?: string; person?: boolean; commitments: string[]; instruments: string[]; region?: string; region_name?: string;
   genres: string[]; title?: string; text?: string; rhythm?: string; gigs?: number; trial?: string; visibility: string; federable: boolean;
   created_at: number; expires_at: number; closed_at?: number; outcome?: string;
-  mine?: boolean; full?: boolean; open?: number; reacted?: boolean; interested?: boolean; mutual?: boolean; space?: number; conv?: number;
+  mine?: boolean; full?: boolean; open?: number; reacted?: boolean; interested?: boolean; mutual?: boolean; coffee?: number; space?: number; conv?: number;
 }
 interface Can { ok: boolean; code?: string; message?: string }
 interface Board { posts: Post[]; can: Record<string, Can>; kinds: string[]; commitments: string[]; instruments: string[]; regions: Region[]; searches: number; searches_max: number; cap: number; days: number }
-interface Reaction { id: number; member: number; who: string; text: string; state: string; space?: number; conv?: number; direct?: boolean; at: number; knows?: Knows }
+interface Reaction { band?: number; genres?: string[]; region_name?: string; id: number; member: number; who: string; text: string; state: string; space?: number; conv?: number; direct?: boolean; at: number; knows?: Knows }
 interface Interest { id: number; state: string; region?: string; region_name?: string; genres: string[]; about?: Post; band?: string; who?: string; space?: number; conv?: number; at: number }
 interface Hat { member: number; band: string; name: string; current: boolean }
 interface Page { post: Post; cap: number; lid: boolean; reactions?: Reaction[]; interests?: Interest[]; hats?: Hat[]; about?: { id: number; title: string }[]; can: Record<string, Can> }
@@ -54,6 +55,7 @@ export const COMMIT: Record<string, [string, string]> = {
   invaller: ['Invaller', 'Eén of meer optredens'],
   project: ['Project', 'Een opname of één show'],
   jammen: ['Jammen', 'Zonder verplichting'],
+  sessie: ['Sessie', 'Een losse speelsessie of opname'],
 };
 const COLOR: Record<string, string> = { gezocht: 'var(--acc)', beschikbaar: '#1f8a70', support: '#7a5af5', ruimte: '#b7791f', teleen: '#3b6fb6', les: '#b23a8e' };
 
@@ -65,6 +67,8 @@ const now = () => Math.floor(Date.now() / 1000);
 /** Parse a /scene/prikbord… path (null: not the prikbord). */
 export function prikRoute(p: string): PrikRoute | null {
   let m: RegExpExecArray | null;
+  if ((m = /^\/scene\/spelen\/(support|wil-spelen)(\/nieuw)?\/?$/.exec(p))) return {kind: 'prikbord', view: m[2] ? 'new' : 'board'};
+  if ((m = /^\/scene\/spelen\/bericht\/(\d+)(\/bewerken)?\/?$/.exec(p))) return {kind:'prikPost', id:+m[1], edit:!!m[2]};
   if (/^\/scene\/prikbord\/?$/.test(p)) return { kind: 'prikbord', view: 'board' };
   if (/^\/scene\/prikbord\/mijn\/?$/.test(p)) return { kind: 'prikbord', view: 'mine' };
   if (/^\/scene\/prikbord\/zoekopdrachten\/?$/.test(p)) return { kind: 'prikbord', view: 'searches' };
@@ -211,13 +215,20 @@ function status(p: Post): string {
   return bits.filter(Boolean).join('');
 }
 
+const shortTerm = (c: string) => c === 'jammen' || c === 'sessie';
+const sectionOf = (p: Post) => p.kind === 'support' ? 'support' : p.commitments.some(shortTerm) ? 'wil-spelen' : '';
+const postLink = (p: Post) => (sectionOf(p) ? '/scene/spelen/bericht/' : '/scene/prikbord/') + p.id;
+const section = () => here().startsWith('/scene/spelen/support') ? 'support' : here().startsWith('/scene/spelen/wil-spelen') ? 'wil-spelen' : '';
+const eveningLinks = '<nav class="row small" aria-label="Oproepen in Spelen"><b>In Spelen</b><a href="/scene/spelen/support">Gezocht voor een avond</a><a href="/scene/spelen/wil-spelen">Wil spelen</a></nav>';
+
 /** A post as a card (a link in lists; the page draws it without the link). */
 function card(p: Post, link = true): string {
   const tag = link ? 'a' : 'article';
-  return `<${tag} class="pkcard${p.closed_at || daysLeft(p) <= 0 ? ' closed' : ''}"${link ? ` href="/scene/prikbord/${p.id}"` : ''} data-post="${p.id}" style="--k:${COLOR[p.kind] ?? 'var(--acc)'}">
+  return `<${tag} class="pkcard${p.closed_at || daysLeft(p) <= 0 ? ' closed' : ''}"${link ? ` href="${postLink(p)}"` : ''} data-post="${p.id}" style="--k:${COLOR[p.kind] ?? 'var(--acc)'}">
     <div class="pktop"><span class="pkkind">${esc(KIND_SHORT[p.kind] ?? p.kind)}</span><span class="pkby">${byLine(p, !link)}</span></div>
     <div class="pktitle">${esc(postTitle(p).replace(/^[^:]+: /, ''))}</div>
     ${pills(p)}${expect(p)}${p.text ? `<p class="pktext">${esc(p.text)}</p>` : ''}
+    ${link && sectionOf(p) && !p.mine && !p.full && !p.reacted && !p.interested ? `<b class="small">${p.kind === 'support' && may('beheer') ? 'Wij willen wel' : p.person && full() ? 'Interesse' : 'Bekijken'}</b>` : ''}
     <div class="pkfoot">${status(p)}<span>${stateLine(p)}</span><span>geplaatst ${esc(posted(p))}</span></div></${tag}>`;
 }
 
@@ -237,7 +248,7 @@ function keptFilter(): typeof BLANK {
   if (f.kind && !Object.hasOwn(KIND, f.kind)) f.kind = '';
   return f;
 }
-const keepFilter = () => setSetting('prikFilter', { ...filter });
+const keepFilter = () => { if (!section()) setSetting('prikFilter', { ...filter }) };
 let lastBoard: Board | null = null;
 let filtersOpen = false; // the three filter rows fold into one summary line (U65)
 
@@ -254,15 +265,24 @@ export async function showPrikbord(main: HTMLElement, r: PrikRoute) {
   if (r.view === 'mine') return showMine(main);
   if (r.view === 'searches') return showSearches(main);
   if (r.view === 'new') return showForm(main, 0);
-  Object.assign(filter, keptFilter());
+  Object.assign(filter, section() ? BLANK : keptFilter());
+  if (filter.kind === 'support') filter.kind = '';
+  if (shortTerm(filter.commitment)) filter.commitment = '';
+  if (section() === 'support') filter.kind = 'support';
+  if (section()) {
+    const region = settings.agendaFilter?.region;
+    if (typeof region === 'string') filter.region = region;
+    return showBoard(main);
+  }
   // A link's ?soort= sets the kind for this visit and keeps the other filters.
   const kind = new URLSearchParams(location.search).get('soort');
+  if (kind === 'support') return go('/scene/spelen/support');
   if (kind && Object.hasOwn(KIND, kind)) { filter.kind = kind; if (kind !== 'gezocht' && kind !== 'beschikbaar') filter.commitment = '' }
   return showBoard(main);
 }
 
 function query() {
-  const q = new URLSearchParams();
+  const q = new URLSearchParams({section: section() || 'prikbord'});
   for (const [k, v] of Object.entries(filter)) if (v) q.set(k, v);
   const s = q.toString();
   return s ? '?' + s : '';
@@ -272,6 +292,7 @@ function placeMenu(b: Board): CtxItem[] {
   const items: CtxItem[] = [];
   const reasons = new Set<string>();
   for (const k of b.kinds) {
+    if (k === 'support') continue;
     const who = k === 'beschikbaar' || k === 'gezocht' ? b.can[k] : (k === 'support' || k === 'ruimte') ? b.can.band : (b.can.band.ok ? b.can.band : b.can.person);
     if (!who.ok && who.message && !reasons.has(who.message)) {
       reasons.add(who.message);
@@ -283,36 +304,45 @@ function placeMenu(b: Board): CtxItem[] {
 }
 
 async function showBoard(main: HTMLElement) {
-  document.title = 'Prikbord · Akkoord';
-  main.innerHTML = `<header>${icon('flag')}<h2>Prikbord</h2><span class="sp"></span>
+  const area = section(), support = area === 'support';
+  const label = support ? 'Gezocht voor een avond' : area ? 'Wil spelen' : 'Prikbord';
+  document.title = label + ' · Akkoord';
+  main.innerHTML = `<header>${area ? back(full() ? '/scene/spelen' : '/scene/prikbord', 'Terug') : icon('flag')}<h2>${label}</h2><span class="sp"></span>
       <span class="tkacts"><button class="sm pri" id="pkPlace" aria-haspopup="menu">${icon('plus')}<span> Plaatsen</span></button></span></header>
     <div class="pkwrap" id="pkBoard"><p class="small">Laden…</p></div>`;
   const [r] = await Promise.all([api<Board>('GET', '/api/prikbord' + query()), loadRegions()]);
   const wrap = $('pkBoard');
+  if (!wrap?.isConnected || area !== section()) return;
   if (!r.ok) { wrap.innerHTML = `<p>${r.status === 403 ? 'Het prikbord is er voor leden en invallers.' : 'Laden lukte niet.'}</p>`; return }
   const b = lastBoard = r.j;
-  $('pkPlace').onclick = e => menu(e.currentTarget as HTMLElement, placeMenu(b), 'Plaatsen', 'end');
+  const place = $('pkPlace');
+  if (area) {
+    place.removeAttribute('aria-haspopup');
+    if (support && !may('beheer')) place.hidden = true;
+    place.onclick = () => go(`/scene/spelen/${area}/nieuw`);
+  } else place.onclick = e => menu(e.currentTarget as HTMLElement, placeMenu(b), 'Plaatsen', 'end');
   const chip = (group: string, v: string, label: string) => `<button type="button" data-f="${group}" data-v="${v}" aria-pressed="${(filter as Record<string, string>)[group] === v}">${esc(label)}</button>`;
   const showCommit = !filter.kind || filter.kind === 'gezocht' || filter.kind === 'beschikbaar';
-  const anyFilter = Object.values(filter).some(Boolean);
+  const anyFilter = Object.entries(filter).some(([k,v]) => v && !(support && k === 'kind'));
+  const commits = b.commitments.filter(c => shortTerm(c) === !!area);
   const blocked = Object.values(b.can).find(c => c.code === 'frozen');
-  wrap.innerHTML = `<div class="pkintro"><p class="small">Bands zoeken muzikanten, muzikanten zoeken een band. Een bericht staat ${b.days} dagen. Een band noemt zijn naam; wie zelf iets zoekt blijft naamloos tot jullie allebei interesse hebben. Geen likes, geen tellers, geen “bekeken door”.</p>
+  wrap.innerHTML = `<div class="pkintro">${area ? `<p class="small">${support ? 'Een voorprogramma of samen de avond delen? Reageer namens je band. Bij een match krijgen jullie een gedeelde ruimte.' : 'Vind iemand voor een jam of sessie. Wie zich beschikbaar stelt blijft anoniem tot er van beide kanten interesse is.'}</p>` : `${eveningLinks}<p class="small">Bands zoeken muzikanten, muzikanten zoeken een band. Een bericht staat ${b.days} dagen. Een band noemt zijn naam; wie zelf iets zoekt blijft naamloos tot jullie allebei interesse hebben. Geen likes, geen tellers, geen “bekeken door”.</p>`}
       <div class="row"><a class="btn sm" href="/scene/prikbord/mijn" id="pkMine">${icon('list')} Van mij</a><a class="btn sm" href="/scene/prikbord/zoekopdrachten" id="pkSearchesLink">${icon('bell')} Zoekopdrachten <span class="pkcount">${b.searches}/${b.searches_max}</span></a></div></div>
     ${blocked ? `<p class="pknote" id="pkWhy">${esc(blocked.message)}</p>` : ''}
     <div class="pksum" id="pkSum"><button type="button" class="pksumchip" id="pkSumBtn" aria-expanded="${filtersOpen}" aria-controls="pkFilters">${icon('sliders')}<span>${esc(filterSummary() || 'Alle berichten')}</span><u>${filtersOpen ? 'Klaar' : 'Wijzigen'}</u></button>
       ${anyFilter ? `<button type="button" class="sm" id="pkClear">${icon('x')} Wissen</button>` : ''}<span class="sp"></span>
-      <button type="button" id="pkSave" ${anyFilter ? '' : 'disabled '}data-tip="${esc(b.can.search.ok ? 'Bewaar deze filters: je krijgt een melding als er een nieuw bericht bij komt dat erop past' : b.can.search.message ?? '')}">${icon('bell')} Laat me weten</button></div>
+      <button type="button" id="pkSave" ${support || (area ? shortTerm(filter.commitment) : anyFilter) ? '' : 'disabled '}data-tip="${esc(b.can.search.ok ? 'Bewaar deze filters: je krijgt een melding als er een nieuw bericht bij komt dat erop past' : b.can.search.message ?? '')}">${icon('bell')} Laat me weten</button></div>
     <form class="pkfilters" id="pkFilters" aria-label="Filters" onsubmit="return false"${filtersOpen ? '' : ' hidden'}>
-      <div class="pkfrow" role="group" aria-label="Soort"><span class="lbl">Soort</span>${chip('kind', '', 'Alles')}${b.kinds.map(k => chip('kind', k, KIND_SHORT[k])).join('')}</div>
-      ${showCommit ? `<div class="pkfrow" role="group" aria-label="Vorm"><span class="lbl">Vorm</span>${chip('commitment', '', 'Elke vorm')}${b.commitments.map(c => chip('commitment', c, COMMIT[c][0])).join('')}</div>` : ''}
+      ${support ? '' : `<div class="pkfrow" role="group" aria-label="Soort"><span class="lbl">Soort</span>${chip('kind', '', 'Alles')}${b.kinds.filter(k => area ? k === 'gezocht' || k === 'beschikbaar' : k !== 'support').map(k => chip('kind', k, KIND_SHORT[k])).join('')}</div>`}
+      ${showCommit ? `<div class="pkfrow" role="group" aria-label="Vorm"><span class="lbl">Vorm</span>${chip('commitment', '', 'Elke vorm')}${commits.map(c => chip('commitment', c, COMMIT[c][0])).join('')}</div>` : ''}
       <div class="pkfrow"><span class="lbl">Wat en waar</span>
         <select name="instrument" aria-label="Instrument"><option value="">Elk instrument</option>${instOptions(b.instruments, filter.instrument)}</select>
         <select name="region" aria-label="Regio">${regionOptions(filter.region, 'Overal')}</select>
         <input name="genre" placeholder="Genre" aria-label="Genre" maxlength="30" value="${esc(filter.genre)}"></div>
     </form>
     <div id="pkViews"></div><ul class="pklist" id="pkList"></ul>
-    ${b.posts.length ? '' : `<div class="pkempty" id="pkEmpty"><p><b>${anyFilter ? 'Niets met deze filters.' : 'Nog niets op het prikbord.'}</b></p>
-      <p class="small">${anyFilter ? 'Bewaar ze met <i>Laat me weten</i>: dan hoor je het als er iets bij komt dat past.' : 'Plaats het eerste bericht: een band die iemand zoekt, of jijzelf als je een band zoekt.'}</p></div>`}`;
+    ${b.posts.length ? '' : `<div class="pkempty" id="pkEmpty"><p><b>${anyFilter ? 'Niets met deze filters.' : area ? 'Nog geen oproepen.' : 'Nog niets op het prikbord.'}</b></p>
+      <p class="small">${anyFilter ? 'Bewaar ze met <i>Laat me weten</i>: dan hoor je het als er iets bij komt dat past.' : support ? 'Een band kan ook via Laten weten bij een optreden een oproep plaatsen.' : area ? 'Plaats zelf een oproep om te jammen of een sessie te spelen.' : 'Plaats het eerste bericht: een band die iemand zoekt, of jijzelf als je een band zoekt.'}</p></div>`}`;
   viewSwitch($('pkViews'), b.posts, (mode, region) => {
     const list = $('pkList');
     list.classList.toggle('pinboard', mode === 'bord');
@@ -327,7 +357,7 @@ async function showBoard(main: HTMLElement) {
     b.querySelector('u')!.textContent = filtersOpen ? 'Klaar' : 'Wijzigen';
   };
   const clear = document.getElementById('pkClear');
-  if (clear) clear.onclick = () => { Object.assign(filter, BLANK); keepFilter(); showBoard(main) };
+  if (clear) clear.onclick = () => { Object.assign(filter, BLANK); if (support) filter.kind = 'support'; keepFilter(); showBoard(main) };
   form.onclick = e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-f]');
     if (!t) return;
@@ -408,8 +438,15 @@ async function showPost(main: HTMLElement, id: number) {
   }
   cur = r.j;
   const p = cur.post;
-  document.title = `${postTitle(p)} · Prikbord · Akkoord`;
-  main.innerHTML = `<header>${back('/scene/prikbord', 'Terug naar het prikbord')}${icon('flag')}<h2>${esc(postTitle(p))}</h2><span class="sp"></span>
+  const area = sectionOf(p);
+  // The old URL in a saved-search notice still opens the same post.
+  if (area && full() && !here().startsWith('/scene/spelen/')) {
+    history.replaceState(history.state,'',postLink(p));
+    dispatchEvent(new PopStateEvent('popstate'));
+    return;
+  }
+  document.title = `${postTitle(p)} · ${area ? 'Spelen' : 'Prikbord'} · Akkoord`;
+  main.innerHTML = `<header>${area ? back('/scene/spelen/'+area, 'Terug naar Spelen') : back('/scene/prikbord', 'Terug naar het prikbord')}${icon('flag')}<h2>${esc(postTitle(p))}</h2><span class="sp"></span>
       <span class="tkacts">${p.mine ? '' : `<button class="sm" id="pkMore" aria-label="Meer" aria-haspopup="menu">${icon('dots')}</button>`}</span></header>
     <div class="pkwrap pkpost" id="pkPost">
       ${card(p, false)}
@@ -427,9 +464,14 @@ function viewerHtml(c: Page): string {
     if (p.reacted) return `<section class="pksec" id="pkReact"><h3>${icon('chat')} Je reactie</h3>
       ${p.conv ? `<p>${esc(p.band_name)} wil kennismaken. Jullie praten verder met z'n tweeën.</p><div class="row"><a class="btn pri" href="/overleg/${p.conv}">${icon('chat')} Naar het gesprek</a></div>`
         : p.space ? `<p>${esc(p.band_name)} wil kennismaken. Jullie praten verder in een gedeelde ruimte.</p><div class="row"><a class="btn pri" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de ruimte</a></div>`
-        : `<p>Verstuurd. De band leest het; als ze willen kennismaken, krijg je een melding en praten jullie verder in een gesprek of een ruimte tussen jullie bands.</p><div class="row"><button class="sm" data-a="unreact">Terugnemen</button></div>`}</section>`;
+        : `<p>Verstuurd. De band leest het; als ze willen kennismaken, krijg je een melding en praten jullie verder in ${p.kind === 'support' ? 'een ruimte tussen jullie bands' : 'een gesprek of een ruimte tussen jullie bands'}.</p><div class="row"><button class="sm" data-a="unreact">Terugnemen</button></div>`}</section>`;
     if (p.full) return `<section class="pksec" id="pkReact"><h3>${icon('chat')} Reageren</h3><p>Vol: de band heeft al ${c.cap} reacties om te lezen. Kijk later nog eens, of bewaar een zoekopdracht.</p></section>`;
     if (!c.can.react.ok) return `<section class="pksec" id="pkReact"><h3>${icon('chat')} Reageren</h3><p class="small">${esc(c.can.react.message)}</p></section>`;
+    if (p.kind === 'support') return `<section class="pksec" id="pkReact"><h3>Wij willen wel</h3>
+      <form id="pkReactForm" class="form"><label class="field"><span>Bericht aan ${esc(p.band_name)}</span>
+      <textarea name="text" maxlength="500" required rows="3" placeholder="Wat spelen jullie en waarom past het bij de avond?"></textarea></label>
+      <p class="small">De andere band ziet jullie bandnaam, bericht en gedeelde bandpagina. Bij een match komt dit bericht in de ruimte van beide bands.</p>
+      <div class="actions"><button class="pri">Versturen als ${esc(app.me?.workspace.name)}</button></div></form></section>`;
     return `<section class="pksec" id="pkReact"><h3>${icon('chat')} Reageren</h3>
       <form id="pkReactForm" class="form">
         <label class="field"><span>Een kort bericht aan ${esc(p.band_name)}</span><textarea name="text" maxlength="500" rows="4" required placeholder="Wie ben je, wat speel je, wanneer kun je?"></textarea></label>
@@ -438,6 +480,7 @@ function viewerHtml(c: Page): string {
   }
   // A person post: Interesse.
   if (p.interested) return `<section class="pksec" id="pkInterest"><h3>${icon('heart')} Interesse</h3>
+    ${p.coffee ? coffeeButton('je match', { mutual: p.coffee }) : ''}
     ${p.mutual ? (p.conv ? `<p>Jullie hebben allebei interesse. Jullie praten verder met z'n tweeën.</p><div class="row"><a class="btn pri" href="/overleg/${p.conv}">${icon('chat')} Naar het gesprek</a>${c.lid ? trialButton : ''}</div>`
       : p.space ? `<p>Jullie hebben allebei interesse. Praat verder in de gedeelde ruimte.</p><div class="row"><a class="btn pri" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de ruimte</a>${c.lid ? trialButton : ''}</div>`
       : `<p>Jullie hebben allebei interesse. De muzikant koos een gesprek met wie de interesse tikte.</p>`)
@@ -461,10 +504,10 @@ function ownerHtml(c: Page): string {
   if (p.band) {
     const rs = c.reactions ?? [];
     return `${owner}<section class="pksec" id="pkReactions"><h3>${icon('chat')} Reacties <span class="pkcount">${p.open ?? 0} van ${c.cap} open</span></h3>
-      <p class="small">Alleen jullie band ziet de reacties. ${c.lid ? '<b>Kennismaken</b>: je kiest een gesprek met alleen jullie twee of een ruimte tussen de bands; <b>Laten liggen</b> haalt de reactie weg zonder bericht en maakt een plek vrij.' : 'Een lid beslist.'} Bij ${c.cap} open reacties staat het bericht op “vol”.</p>
-      ${rs.length ? `<ul class="pkitems">${rs.map(x => `<li data-reaction="${x.id}" class="${x.state === 'accepted' ? 'done' : ''}"><div><b>${esc(x.who)}</b>${knowsHint(x.knows, true)} <span class="small">${esc(new Date(x.at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }))}</span><p>${esc(x.text)}</p></div>
+      <p class="small">Alleen jullie band ziet de reacties. ${p.kind === 'support' ? 'Bij een match openen jullie een ruimte voor beide bands. Laten liggen gaat zonder melding.' : c.lid ? '<b>Kennismaken</b>: je kiest een gesprek met alleen jullie twee of een ruimte tussen de bands; <b>Laten liggen</b> haalt de reactie weg zonder bericht en maakt een plek vrij.' : 'Een lid beslist.'} Bij ${c.cap} open reacties staat het bericht op “vol”.</p>
+      ${rs.length ? `<ul class="pkitems">${rs.map(x => `<li data-reaction="${x.id}" class="${x.state === 'accepted' ? 'done' : ''}"><div><b>${esc(x.who)}</b>${x.band ? ` · <a href="/scene/bands/${x.band}">Bandpagina</a> <span class="small">${esc([x.region_name, ...(x.genres ?? [])].filter(Boolean).join(' · '))}</span>` : ''}${knowsHint(x.knows, true)} <span class="small">${esc(new Date(x.at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }))}</span><p>${esc(x.text)}</p></div>
         <span class="acts">${x.state === 'accepted' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} Gesprek</a>` : x.direct ? `<span class="small">Gesprek met z'n tweeën</span>` : `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} Ruimte</a>`)
-          : c.lid ? `<button class="sm pri" data-accept="${x.id}">${icon('check')} Kennismaken</button><button class="sm" data-ignore="${x.id}">Laten liggen</button>` : ''}
+          : c.lid ? `<button class="sm pri" data-accept="${x.id}">${icon('check')} ${p.kind === 'support' ? 'Ruimte openen' : 'Kennismaken'}</button><button class="sm" data-ignore="${x.id}">Laten liggen</button>` : ''}
           ${c.lid && live && p.kind === 'gezocht' && x.state === 'accepted' && (x.conv || x.space) ? trialButton : ''}
           <button class="sm" data-rmore="${x.id}" aria-label="Meer" aria-haspopup="menu">${icon('dots')}</button></span></li>`).join('')}</ul>`
         : '<p class="small">Nog geen reacties.</p>'}</section>`;
@@ -477,7 +520,7 @@ function ownerHtml(c: Page): string {
         ${x.state === 'mutual' ? `<b>${esc(x.band)}</b> <span class="small">(${esc(x.who)})</span>` : `<b>Een band</b>`}
         <span class="small">${esc([x.region_name, x.genres.join(', ')].filter(Boolean).join(' · ') || 'geen regio of genres ingevuld')}</span>
         ${x.about ? `<div class="pkabout"><span class="small">${esc(postTitle(x.about))}${x.about.commitments.length ? ' · ' + esc(x.about.commitments.map(k => COMMIT[k]?.[0] ?? k).join(', ')) : ''}</span>${x.about.rhythm ? `<span class="small">Repetities: ${esc(x.about.rhythm)}${x.about.gigs ? ` · ongeveer ${x.about.gigs} optredens per jaar` : ''}</span>` : ''}${x.about.text ? `<span class="small">${esc(x.about.text)}</span>` : ''}</div>` : ''}</div>
-      <span class="acts">${x.state === 'mutual' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} Gesprek</a>` : x.space ? `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} Ruimte</a>` : '') : live && c.can.interest.ok ? `<button class="sm pri" data-answer="${x.id}">${icon('heart')} Ook interesse</button>` : ''}</span></li>`).join('')}</ul>`
+      <span class="acts">${x.state === 'mutual' && p.kind === 'beschikbaar' && p.commitments.some(v => v === 'jammen' || v === 'sessie') ? coffeeButton(x.who || x.band, { mutual: x.id }) : ''}${x.state === 'mutual' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} Gesprek</a>` : x.space ? `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} Ruimte</a>` : '') : live && c.can.interest.ok ? `<button class="sm pri" data-answer="${x.id}">${icon('heart')} Ook interesse</button>` : ''}</span></li>`).join('')}</ul>`
       : `<p class="small">Nog geen interesse. Je krijgt een melding als een band interesse toont.</p>`}</section>`;
 }
 
@@ -513,7 +556,8 @@ async function click(e: MouseEvent, main: HTMLElement) {
   const acc = t.closest<HTMLElement>('[data-accept]'), ign = t.closest<HTMLElement>('[data-ignore]'), ans = t.closest<HTMLElement>('[data-answer]'), more = t.closest<HTMLElement>('[data-rmore]');
   if (acc || ign) {
     let mode: string | null = '';
-    if (acc) {
+    if (acc && p.kind === 'support') mode = 'bands';
+    else if (acc) {
       const x = c.reactions?.find(y => y.id === +acc.dataset.accept!);
       mode = await choosePair({ title: `Kennismaken met ${x?.who ?? 'deze muzikant'}`, other: x?.who ?? 'deze muzikant', mine: app.me?.workspace.name ?? 'jullie band', theirs: x?.who.split(' · ').slice(1).join(' · '), ok: 'Kennismaken', note: 'De reactie staat er als eerste bericht in.' });
       if (!mode) return;
@@ -556,7 +600,7 @@ async function submit(e: SubmitEvent, main: HTMLElement) {
   if (f.id === 'pkReactForm') {
     const text = (f.elements.namedItem('text') as HTMLTextAreaElement).value;
     const r = await api('POST', `/api/prikbord/${p.id}/react`, { text });
-    if (!r.ok) { toast(r.j?.full ? 'Net vol: de band heeft genoeg reacties om te lezen.' : errMsg(r, 'Versturen lukte niet.'), 5000, 'shake'); return }
+    if (!r.ok) { toast(p.kind === 'support' && r.status === 409 && !r.j?.full ? 'Jullie band heeft al gereageerd.' : r.j?.full ? 'Net vol: de band heeft genoeg reacties om te lezen.' : errMsg(r, 'Versturen lukte niet.'), 5000, 'shake'); return }
     toast('Verstuurd.', 3500, 'nod');
     return showPost(main, p.id);
   }
@@ -577,10 +621,12 @@ async function showForm(main: HTMLElement, id: number) {
   const board = b.j as Board;
   const edit = page?.ok ? page.j.post : null;
   if (id && !edit?.mine) { go(`/scene/prikbord/${id}`); return }
-  const wantKind = new URLSearchParams(location.search).get('soort') ?? '';
+  const area = section();
+  const wantKind = area === 'support' ? 'support' : area ? 'beschikbaar' : new URLSearchParams(location.search).get('soort') ?? '';
+  if (!area && !edit && wantKind === 'support') return go('/scene/spelen/support/nieuw');
   let kind = edit?.kind ?? (board.kinds.includes(wantKind) ? wantKind : 'gezocht');
   let asBand = edit ? !!edit.band : kind !== 'beschikbaar';
-  document.title = `${edit ? 'Bewerken' : 'Plaatsen'} · Prikbord · Akkoord`;
+  document.title = `${edit ? 'Bewerken' : 'Plaatsen'} · ${area ? 'Spelen' : 'Prikbord'} · Akkoord`;
   const v = edit ?? { commitments: [] as string[], instruments: [] as string[], region: '', genres: [] as string[], title: '', text: '', rhythm: '', gigs: 0, trial: '' } as Partial<Post>;
   // A draft from elsewhere (a moment card, moments.ts): ?inst=basgitaar,zang&vorm=vast prefill the form; nothing is placed until Plaatsen.
   if (!edit) {
@@ -588,26 +634,45 @@ async function showForm(main: HTMLElement, id: number) {
     v.instruments = (q.get('inst') ?? '').split(',').filter(x => board.instruments.includes(x));
     const vorm = q.get('vorm') ?? '';
     if (board.commitments.includes(vorm)) v.commitments = [vorm];
+    if (area === 'wil-spelen') {
+      const mine = await api<Post[]>('GET','/api/prikbord/mine');
+      if (!main.isConnected || section() !== area) return;
+      const active = mine.ok && mine.j.find(p => p.kind === 'beschikbaar' && !p.closed_at && daysLeft(p)>0);
+      if (active) {
+        toast('Je hebt al een oproep. Voeg Jammen of Sessie toe aan dit bericht.', 4500);
+        return go(postLink(active)+'/bewerken');
+      }
+      v.commitments = [shortTerm(vorm) ? vorm : 'jammen'];
+      const me = await api<{card: {instruments: string[]; genres: string[]; region: string}}>('GET', '/api/me/muzikantkaart');
+      if (!main.isConnected || section() !== area) return;
+      if (me.ok && me.j.card) {
+        v.instruments = (me.j.card.instruments || []).filter(i => board.instruments.includes(i)).slice(0,6);
+        v.genres = (me.j.card.genres || []).slice(0,6);
+        v.region = me.j.card.region;
+      }
+    }
   }
   const draw = () => {
     const bandOnly = kind === 'gezocht' || kind === 'support' || kind === 'ruimte', personOnly = kind === 'beschikbaar';
     if (bandOnly) asBand = true;
     if (personOnly) asBand = false;
     const can = kind === 'beschikbaar' || kind === 'gezocht' ? board.can[kind] : asBand ? board.can.band : board.can.person;
+    const forms = board.commitments.filter(c => edit || shortTerm(c) === (area === 'wil-spelen' || !!v.commitments?.some(shortTerm)));
     const commits = v.commitments?.length ? v.commitments : kind === 'gezocht' ? ['vast'] : kind === 'beschikbaar' ? ['vast'] : [];
     const instReq = kind === 'gezocht' || kind === 'beschikbaar' || kind === 'les';
-    main.innerHTML = `<header>${back(edit ? `/scene/prikbord/${edit.id}` : '/scene/prikbord', 'Terug')}${icon(edit ? 'pencil' : 'plus')}<h2>${edit ? 'Bericht bewerken' : 'Op het prikbord plaatsen'}</h2></header>
+    main.innerHTML = `<header>${back(edit ? postLink(edit) : area ? '/scene/spelen/'+area : '/scene/prikbord', 'Terug')}${icon(edit ? 'pencil' : 'plus')}<h2>${edit ? 'Bericht bewerken' : area === 'support' ? 'Support of double bill' : area ? 'Wil spelen' : 'Op het prikbord plaatsen'}</h2></header>
     <form class="form pkform" id="pkForm" novalidate>
-      ${edit ? `<p class="small">${esc(KIND[kind])}${edit.band ? ` · namens ${esc(edit.band_name)}` : ' · als jezelf'}</p>` : `<fieldset class="field"><legend>Wat wil je plaatsen?</legend>
-        <div class="seg" role="radiogroup" aria-label="Soort">${board.kinds.map(k => `<button type="button" role="radio" aria-checked="${k === kind}" class="${k === kind ? 'on' : ''}" data-kind="${k}">${esc(KIND_SHORT[k])}</button>`).join('')}</div>
+      ${area ? `<p class="small">${esc(KIND_HINT[kind])}</p>` : edit ? `<p class="small">${esc(KIND[kind])}${edit.band ? ` · namens ${esc(edit.band_name)}` : ' · als jezelf'}</p>` : `<fieldset class="field"><legend>Wat wil je plaatsen?</legend>
+        <div class="seg" role="radiogroup" aria-label="Soort">${board.kinds.map(k => `<button type="button" role="radio" aria-checked="${k === kind}" class="${k === kind ? 'on' : ''}" data-kind="${k}">${esc(k === 'support' ? 'Support ↗' : KIND_SHORT[k])}</button>`).join('')}</div>
         <span class="small">${esc(KIND_HINT[kind])}</span></fieldset>
       ${!bandOnly && !personOnly ? `<fieldset class="field"><legend>Namens</legend><div class="checks">
         <label class="check"><input type="radio" name="as" value="band"${asBand ? ' checked' : ''}><span>${esc(app.me?.workspace.name ?? 'De band')}<span class="small">Met jullie bandnaam</span></span></label>
         <label class="check"><input type="radio" name="as" value="person"${asBand ? '' : ' checked'}><span>Mezelf<span class="small">Zonder naam, met je Muzikantkaart erachter</span></span></label></div></fieldset>` : ''}`}
       ${can.ok || edit ? '' : `<p class="pknote" id="pkFormWhy">${esc(can.message)}${can.code === 'card' ? ' <a href="/ik/muzikantkaart">Naar je Muzikantkaart</a>' : ''}</p>`}
       <p class="pknote">${asBand ? `Iedereen die als lid of invaller is ingelogd ziet dit bericht met de naam <b>${esc(edit?.band_name ?? app.me?.workspace.name ?? '')}</b>. Reacties lezen jullie leden en invallers; een lid beslist.` : 'Je bericht toont geen naam, foto of band, en je eigen bandgenoten zien het niet. Bands kunnen interesse tonen; pas als jij ook interesse toont, zien jullie elkaars naam.'}</p>
-      ${kind === 'gezocht' ? `<fieldset class="field"><legend>Waarvoor</legend><div class="checks cols">${board.commitments.map(c => `<label class="check"><input type="radio" name="commit" value="${c}"${commits[0] === c ? ' checked' : ''}><span>${esc(COMMIT[c][0])}<span class="small">${esc(COMMIT[c][1])}</span></span></label>`).join('')}</div></fieldset>` : ''}
-      ${kind === 'beschikbaar' ? `<fieldset class="field"><legend>Waar zoek je naar? (meer mag)</legend><div class="checks cols">${board.commitments.map(c => `<label class="check"><input type="checkbox" name="commit" value="${c}"${commits.includes(c) ? ' checked' : ''}><span>${esc(COMMIT[c][0])}<span class="small">${esc(COMMIT[c][1])}</span></span></label>`).join('')}</div></fieldset>` : ''}
+      ${kind === 'gezocht' ? `<fieldset class="field"><legend>Waarvoor</legend><div class="checks cols">${forms.map(c => `<label class="check"><input type="radio" name="commit" value="${c}"${commits[0] === c ? ' checked' : ''}><span>${esc(COMMIT[c][0])}<span class="small">${esc(COMMIT[c][1])}</span></span></label>`).join('')}</div></fieldset>` : ''}
+      ${kind === 'beschikbaar' ? `<fieldset class="field"><legend>Waar zoek je naar? (meer mag)</legend><div class="checks cols">${forms.map(c => `<label class="check"><input type="checkbox" name="commit" value="${c}"${commits.includes(c) ? ' checked' : ''}><span>${esc(COMMIT[c][0])}<span class="small">${esc(COMMIT[c][1])}</span></span></label>`).join('')}</div></fieldset>` : ''}
+      ${!area && !edit && (kind === 'beschikbaar' || kind === 'gezocht') ? '<a href="/scene/spelen/wil-spelen">Jammen of een sessie? Naar Wil spelen</a>' : ''}
       ${kind !== 'gezocht' && kind !== 'beschikbaar' ? `<label class="field"><span>${kind === 'teleen' ? 'Wat' : kind === 'ruimte' ? 'Welke ruimte' : kind === 'support' ? 'Waarvoor' : 'Onderwerp (niet verplicht)'}</span><input name="title" maxlength="60" value="${esc(v.title ?? '')}" placeholder="${kind === 'teleen' ? 'bv. Basversterker, PA voor een avond' : kind === 'ruimte' ? 'bv. Oefenruimte op dinsdagavond' : kind === 'support' ? 'bv. Voorprogramma op 14 maart' : 'bv. Zangles voor beginners'}"></label>` : ''}
       <fieldset class="field"><legend>${kind === 'gezocht' ? 'Welk instrument' : kind === 'beschikbaar' ? 'Wat speel je' : 'Instrumenten'}${instReq ? '' : ' (niet verplicht)'}</legend>
         ${instGroups(board.instruments).map(([fam, ws]) => `<div class="pkfam"><span class="small">${esc(fam)}</span><div class="pkinst">${ws.map(i => `<label><input type="checkbox" name="inst" value="${esc(i)}"${v.instruments?.includes(i) ? ' checked' : ''}>${esc(i)}</label>`).join('')}</div></div>`).join('')}</fieldset>
@@ -633,6 +698,7 @@ async function showForm(main: HTMLElement, id: number) {
     f.onclick = e => {
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-kind]');
       if (!k) return;
+      if (k.dataset.kind === 'support') return go('/scene/spelen/support/nieuw');
       keep(f);
       kind = k.dataset.kind!;
       v.commitments = [];
@@ -655,8 +721,8 @@ async function showForm(main: HTMLElement, id: number) {
       const r = edit ? await api<Post>('PUT', `/api/prikbord/${edit.id}`, body) : await api<Post>('POST', '/api/prikbord', body);
       if (!r.ok) { toast(r.j?.limit ? (kind === 'gezocht' ? 'Jullie hebben al 3 open Gezocht-berichten. Sluit er eerst een.' : `Er staat al een open bericht van deze soort. Sluit of bewerk dat eerst.`) : errMsg(r, 'Plaatsen lukte niet.'), 6000, 'shake'); return }
       lastBoard = null;
-      toast(edit ? 'Bewaard.' : 'Geplaatst. Het staat 30 dagen op het prikbord.', 4000, 'nod');
-      go(`/scene/prikbord/${r.j.id}`);
+      toast(edit ? 'Bewaard.' : sectionOf(r.j) ? 'Geplaatst. Je oproep staat 30 dagen in Spelen.' : 'Geplaatst. Het staat 30 dagen op het prikbord.', 4000, 'nod');
+      go(postLink(r.j));
     };
   };
   // keep: the form's values into v (switching kind keeps what fits).

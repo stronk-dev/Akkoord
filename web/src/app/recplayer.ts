@@ -44,7 +44,8 @@ import { loopTarget, sectionRepeat, type Range } from '../music/recmarks.ts';
 import { makeLine, toV, toR, nudge, stepMarkV, clampLoop, type Line } from '../music/playline.ts';
 import { dbToGain, gainToDb, chapterDb } from '../music/levels.ts';
 import { initAudioClick, setAudioClick, type ClickSource } from './audioClick.ts';
-import { initPitch, registerSink, pitchSlot } from './playstate.ts';
+import { partsReady, checkParts } from './recparts.ts';
+import { initPitch, registerSink, pitchSlot, playbackPrefs } from './playstate.ts';
 import { audioRates } from './speed.ts';
 import { listenCtx, listenResume, mediaNode, busIn, manage, volHtml } from './listen.ts';
 
@@ -153,7 +154,10 @@ export function playPreview(item: Preview) {
 let srcOverride = ''; // a local file (the uploader listens while uploading)
 let shortOn = false;
 let all = load('akkoord.rec.all', false);
-let speed = load('akkoord.rec.speed', 1);
+let speed = 1;
+let practice: ReturnType<typeof playbackPrefs> | undefined;
+let speedScope = '';
+let playingSet = false;
 let norm = load('akkoord.rec.norm', true);
 let loop: Range | null = null;
 let bound: Span | null = null; // one chapter (or a song's span) is the context: playback stops at its end
@@ -170,14 +174,37 @@ let queue: QItem[] = [], qi = -1;
 let raf = 0;
 let pending: number | null = null; // element time to go to once the metadata is there
 const subs: Array<(e: Ev) => void> = [];
+// A saved song choice is never evidence that this recording has parts.
+// Only select it after the current member's parts check has succeeded.
+export function restoreParts(id:number) {
+  if (!practice || !rec || rec.id !== id || edit || follow || !partsReady(id)) return;
+  selectPartPreset(practice.preset(),false);
+}
+
 function recordingPitch() {
   if (follow) return;
-  if (!rec || rec.id <= 0 || preview || edit || srcOverride) { registerSink(null); return }
+  if (!rec || rec.id <= 0 || preview || edit || srcOverride) { practice=undefined; speedScope=''; registerSink(null); return }
   const item = queue[qi] ?? rec as QItem;
   const transpose = item.gig;
   const chapter = rec.chapters.length === 1 ? rec.chapters[0] : rec.chapters[boundChapter()];
+  const song = item.song || chapter?.song;
+  const scope = JSON.stringify([owner(), rec.id, song, transpose, item.occurrence]);
+  if (speedScope !== scope) {
+    speedScope = scope;
+    playingSet = transpose != null;
+    const previous = practice;
+    practice = playbackPrefs(song,rec.id);
+    speed = practice.rate(playingSet ? 'setlist' : 'recording',audioRates);
+    au.playbackRate = shuttleRate ?? speed;
+    mixing?.source.setRate!(au.playbackRate);
+    if (previous?.scope !== practice.scope && preset !== 'all') selectPartPreset('all',false);
+    if (full() && practice.preset() !== 'all') {
+      if (partsReady(rec.id)) restoreParts(rec.id);
+      else checkParts(rec.id);
+    }
+  }
   registerSink({
-    recording: rec.id, key: 'r' + rec.id, audio: au, song: item.song ?? chapter?.song,
+    recording: rec.id, key: 'r' + rec.id, audio: au, song,
     source: mixing ? 'stems' : 'audio', context: transpose == null ? 'recording' : 'setlist',
     transpose, occurrence: item.occurrence, title: rec.name || 'Opname',
     controls: () => ({ speed, rates:audioRates, rate:setSpeed, preset, choose:selectPartPreset, mix:partMixer() }),
@@ -219,7 +246,6 @@ let mixing: { native: HTMLAudioElement; host: HTMLElement; source: StemSource } 
 export const partPreset = () => preset;
 export const partMixer = () => mixing?.source.mix;
 export const mixBus = () => mixing ? gainNode : null;
-const partKey = (id: number) => `akkoord.rec.parts.${owner()}.${id}`;
 const dur = () => follow ? rec?.duration ?? 0 : rec ? (rec.duration || (Number.isFinite(au.duration) ? (shortOn ? toLong(au.duration, rec.short!.cuts) : au.duration) : 0)) : 0;
 export const duration = dur;
 
@@ -251,7 +277,7 @@ function setSrc(t: number) {
     au.pause();
     pending = null;
     au.src = url; au.dataset.src = url;
-    au.load();
+    au.load(); au.playbackRate = shuttleRate ?? speed;
   }
   seekTo(t);
   if (was) play();
@@ -271,7 +297,7 @@ function stopMix() {
 }
 function partsFailed() {
   if (preset === 'all') return;
-  selectPartPreset('all');
+  selectPartPreset('all',false);
   toast('Partijen laden lukte niet. Je hoort weer de hele opname.');
 }
 export function selectPartPreset(next: PartPreset, remember = true) {
@@ -280,6 +306,7 @@ export function selectPartPreset(next: PartPreset, remember = true) {
   if (next === 'mix' && !levelsChain()) { toast('Geen mixer in deze browser. Kies een losse versie.'); return }
   stopMix();
   preset = next;
+  if (remember) practice?.choose(next);
   if (next === 'mix') {
     const native = au, id = rec.id;
     native.pause();
@@ -289,6 +316,7 @@ export function selectPartPreset(next: PartPreset, remember = true) {
     document.body.append(host);
     const parts = Object.entries(PARTS).map(([k, label]) => ({ url: partUrl(id, k as PartFile), label }));
     const source = stemsSource(parts, rec.name, host, { output: gainNode!, fail: partsFailed });
+    if (source.mix) practice?.bind(source.mix,Object.keys(PARTS));
     mixing = { native, host, source };
     au = host.querySelector('audio')!;
     bindAudio(au);
@@ -296,7 +324,6 @@ export function selectPartPreset(next: PartPreset, remember = true) {
     source.setRate!(shuttleRate ?? speed);
     seekTo(t);
   } else {
-    if (remember) store(partKey(rec.id), next);
     setSrc(t);
   }
   applyGain();
@@ -310,8 +337,8 @@ export function loadRec(r: PRec, src = '') {
   if (qi >= 0 && queue[qi]?.id !== r.id) { queue = []; qi = -1 } // something else: the queue ends
   if (rec?.id === r.id && srcOverride === src) { rec = r; if (wantSrc(r)) setSrc(pos()); emit('state'); return }
   stopMix();
-  const saved = r.id > 0 && !src && !edit && owner() && full() ? load<unknown>(partKey(r.id), 'all') : 'all';
-  preset = singleFile(saved) ? saved : 'all';
+  preset = 'all';
+  speed = 1; speedScope = ''; practice = undefined;
   rec = r; srcOverride = src; loop = null; bound = null; plan = null;
   setSrc(0);
   media();
@@ -330,7 +357,7 @@ export const queueItems = (): readonly QItem[] => queue;
 export function queueTo(i: number) {
   const r = queue[i];
   if (!r) return;
-  qi = -1; loadRec(r); qi = i;
+  qi = -1; speedScope = ''; loadRec(r); qi = i;
   seek(r.qs ?? 0); bound = r.qe != null ? { start: r.qs ?? 0, end: r.qe } : null; play(); emit('state'); drawMini();
 }
 /** Next (1) or previous (-1) in the queue; false when there is none. */
@@ -502,7 +529,8 @@ export function meterDb(): number | null {
   return gainToDb(m);
 }
 export function setSpeed(v: number) {
-  speed = v; store('akkoord.rec.speed', v);
+  speed = v;
+  if (!edit && !follow) practice?.rememberRate(playingSet ? 'setlist' : 'recording',v);
   mixing?.source.setRate!(v);
   au.playbackRate = v; au.preservesPitch = true; (au as any).webkitPreservesPitch = true;
   emit('state');
@@ -616,7 +644,7 @@ export function closePlayer() {
   if (mixing) stopMix();
   setDoing('listen', false);
   pending = null; shortOn = false;
-  preset = 'all';
+  speed = 1; practice = undefined; speedScope = ''; preset = 'all';
   cancelAnimationFrame(raf);
   au.pause(); rec = null; loop = null; bound = null; plan = null; shuttleRate = null; started = false; srcOverride = ''; queue = []; qi = -1;
   au.removeAttribute('src'); delete au.dataset.src; au.load();

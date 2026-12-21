@@ -121,6 +121,16 @@ try {
     'kelder: Opnames is one choice, Niet hier, with photos and videos in it and Per band anders beside it');
   check(await p.ev(`return !document.querySelector('#admMachines input:disabled,#admMachines select:disabled,#admMachines button:disabled,#admMove :disabled,#admMove [name=policy]')`), 'no disabled controls, and no storage choice under Verplaatsen',
     await p.ev(`return [...document.querySelectorAll('#admMachines :disabled,#admMove :disabled,#admMove [name=policy]')].map(e=>e.outerHTML.slice(0,120))`));
+  await p.click(`${rec(kid)} input[value=only]`);
+  check(await p.until(`return document.querySelector('#admStoragePlan [role=alert]')?.textContent.includes('Kopie hier')&&!document.querySelector('#admStoragePlan .pri')`), 'no machine-only switch before the first inventory');
+  await p.click('#admStoragePlan [data-cancel]');
+  await p.until(`return document.querySelector('${rec(kid)} input[value=none]')?.checked`);
+  await p.size(390,844);
+  await p.click(`${rec(kid)} input[value=copy]`);
+  check(await p.until(`const d=document.querySelector('#admStoragePlan[open]');return d?.textContent.includes('Kopie op kelder?')&&d.querySelector('[data-move-space]')?.textContent.includes('reserve')&&d.scrollWidth<=d.clientWidth+1`), 'Kopie hier shows the reserve and fits a phone');
+  await p.click('#admStoragePlan [data-cancel]');
+  check(await p.until(`return document.querySelector('${rec(kid)} input[value=none]')?.checked`)&&!used()&&!sql(`SELECT 1 FROM placement_machines WHERE subject='class:recordings' AND machine_id='${kid}'`), 'cancelling never assigns a duty or creates a pool');
+  await p.size(1440,900);
   await p.click(`${rec(kid)} input[value=copy]`);
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Kopie op kelder?')`), 'Kopie hier asks first');
   await p.click('.dlg[open] .pri');
@@ -237,6 +247,8 @@ try {
   await p.until(`return !!document.querySelector('${rec(kid)} input[value=only]')`, 10000);
   await p.click(`${rec(kid)} input[value=only]`);
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('back-up van de opslagmap')`), 'Alleen hier says what it means for backups');
+  check(await p.ev(`const d=document.querySelector('#admStoragePlan');return d.querySelector('[data-move-bytes]').textContent.includes('verdwijnt')&&d.querySelector('[data-rollback]').textContent.includes('Niet hier')&&d.querySelector('[data-move-space]').textContent.includes('Afspeelcache')&&!d.querySelector('form').checkValidity()`), 'local retirement, cache and rollback visible, backup acknowledgement required');
+  await p.click('#admStoragePlan input[name=backup]');
   await p.click('.dlg[open] .pri');
   check(await (async () => { for (let i = 0; i < 80; i++) { if (sql(`SELECT count(*) FROM media_copies WHERE media_id=${photo.id} AND s3_ok=1 AND local_ok=0`) === '1' && !existsSync(orig)) return true; await sleep(250) } return false })(),
     'Alleen hier: the photo original is only on kelder', sql(`SELECT local_ok,s3_ok FROM media_copies WHERE media_id=${photo.id}`));
@@ -248,13 +260,21 @@ try {
   // Per band anders: a list of bands, each with the same four choices.
   await p.click(`${rec(kid)} [data-rec-bands]`);
   check(await p.until(`const d=document.getElementById('admPerBand');return !!d?.open&&d.querySelectorAll('select[data-band]').length>=1&&!d.querySelector(':disabled')&&d.textContent.includes('Alleen hier')`), 'Per band anders: each band, Zoals de server by default, nothing disabled');
+  await p.ev(`const s=document.querySelector('#admPerBand select[data-band]');s.value='local';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await p.until(`return document.querySelector('#admStoragePlan[open]')?.textContent.includes('Terug naar Deze server?')`),'a band override also shows a preview');
+  await p.click('#admStoragePlan [data-cancel]');
+  check(await p.until(`return document.querySelector('#admPerBand select[data-band]')?.value===''`)&&sql('SELECT count(*) FROM recording_policies')==='0','cancel preserves inheritance');
   await p.click('#admPerBand .pri');
   if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.querySelector('${box(kid)}').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-media-${w}.png`) }
   await p.size(1440, 900);
   // Niet hier: everything comes back, then kelder holds nothing.
   await p.click(`${rec(kid)} input[value=none]`);
-  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Terug naar Deze server?')`), 'Niet hier asks first');
-  await p.click('.dlg[open] .pri');
+  const backPlan = await p.until(`const d=document.querySelector('#admStoragePlan[open]');
+    return d && {title:d.querySelector('h2').textContent, blocked:d.querySelector('[role=alert]')?.textContent,
+      approve:!!d.querySelector('button[value=approve]')}`);
+  check(backPlan?.title.includes('Terug naar Deze server?') && backPlan.approve, 'Niet hier previews the return and allows confirmation', backPlan);
+  if (!backPlan?.approve) throw Error('Return blocked: ' + backPlan?.blocked);
+  await p.click('#admStoragePlan [value=approve]');
   check(await (async () => { for (let i = 0; i < 120; i++) { if (sql(`SELECT count(*) FROM media_copies WHERE media_id=${photo.id}`) === '0' && existsSync(orig)) return true; await sleep(250) } return false })(), 'back to Deze server, the copy is retired');
   check(await rangeOK(), 'the original still reads after the return');
   check(await p.until(`const r=document.querySelector('${rec(kid)}');return r?.querySelector('input[value=none]')?.checked&&r.dataset.mode==='none'&&

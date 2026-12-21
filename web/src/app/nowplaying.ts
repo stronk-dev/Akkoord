@@ -250,6 +250,9 @@ export function mountAlong(folded:boolean) {
         <span class="dk-grp" data-tip="Tempo en maatsoort"><button class="sm" data-a="slower" aria-label="Langzamer">−</button><b id="dkBpm"></b><span class="small">bpm <span id="dkMeter"></span></span><button class="sm" data-a="faster" aria-label="Sneller">+</button><button class="sm" data-a="tap" data-tip="Tik een paar keer mee in de maat">Tik</button></span>
         <span id="dkTempoActions" class="dk-grp">
           <span id="dkTempoFrom" class="small"></span>
+          <span id="dkPattern" class="small" hidden></span>
+          <button class="sm" data-a="pattern" hidden>Klik instellen…</button>
+          <span id="dkLatency" class="small" hidden></span>
           <button class="sm" data-a="tempo-reset" hidden>Herstel</button>
           <button class="sm" data-a="tempo-save" hidden>Als liedtempo bewaren…</button>
           <button class="sm" data-a="tempo-forget" hidden>Concept weg</button>
