@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Beheer → Inrichten → Spotify → Spotify koppelen per lid (DESIGN §7.0c): the
 // switch, the number of seats Spotify allows and who uses one (name and
 // dates only: never tokens, Spotify ids or anyone's playlists).
@@ -13,36 +14,36 @@ const day=(t:number)=>new Date(t*1000).toLocaleDateString('nl-NL',{day:'numeric'
 export async function spotifyAdmin(box:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?:string)=>boolean){
   const r=await adm<Cfg>('GET','/api/admin/spotify');
   if(!box.isConnected)return;
-  if(!r.ok){box.textContent='Spotify-koppelingen niet bereikbaar.';return}
+  if(!r.ok){box.textContent=uiText('uiBeheer.spotifyKoppelingenNietBereikbaar');return}
   const c=r.j,draw=()=>spotifyAdmin(box,adm,saved);
-  box.innerHTML=`<h3>Spotify koppelen per lid</h3>
+  box.innerHTML=`<h3>${uiText('uiBeheer.spotifyKoppelenPerLid2')}</h3>
     <p class="small">${esc(t('slot.features'))}</p>
     <p class="small">${esc(t('slot.limit'))} <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">${esc(t('slot.dashboard'))}</a></p>
     <div data-spa-requests hidden></div>
-    ${c.ready?'':'<p role="alert">Vul eerst de Spotify Client ID en Client Secret hierboven in.</p>'}
-    <div class="admrow" data-spa-switch><b>${c.on?'Aan':'Uit'}</b><button ${c.on?'':'class="pri"'} data-spa-toggle>${c.on?'Uitzetten':'Aanzetten'}</button></div>
+    ${c.ready?'':`<p role="alert">${uiText('uiBeheer.vulEerstDeSpotifyClient')}</p>`}
+    <div class="admrow" data-spa-switch><b>${c.on?uiText('common.on'):uiText('firstday.off')}</b><button ${c.on?'':'class="pri"'} data-spa-toggle>${c.on?'Uitzetten':'Aanzetten'}</button></div>
     <label class="catField">${esc(t('slot.seats'))}<input type="number" min="1" max="100" value="${c.seats}" data-spa-seats></label>
-    <p class="small">Redirect-URI in je Spotify-app: <code data-spa-redirect>${esc(c.redirect)}</code> <button class="sm" data-spa-copy>Kopiëren</button></p>
-    <p data-spa-used><b>Gekoppeld: ${c.used} van ${c.seats}</b></p>
-    ${c.linked.length?`<ul class="small" data-spa-list>${c.linked.map(l=>`<li>${esc(l.name||'Iemand zonder band')} · ${l.ended_at?'verlopen op '+day(l.ended_at):'sinds '+day(l.linked_at)+', verloopt '+day(l.expires_at)}</li>`).join('')}</ul>`:''}
-    <p class="small">Wie ontkoppelt, maakt hier een plek vrij; haal het account dan ook uit User Management.</p>
-    ${c.linked.length?'<div class="admrow"><button data-spa-all>Alle koppelingen verbreken</button></div>':''}`;
+    <p class="small">${uiText('uiBeheer.redirectURIInJeSpotify')} <code data-spa-redirect>${esc(c.redirect)}</code> <button class="sm" data-spa-copy>${uiText('gigsub.copy')}</button></p>
+    <p data-spa-used><b>${uiText('uiBeheer.gekoppeld')} ${c.used} ${uiText('uiBeheer.van')} ${c.seats}</b></p>
+    ${c.linked.length?`<ul class="small" data-spa-list>${c.linked.map(l=>`<li>${esc(l.name||uiText('uiBeheer.iemandZonderBand'))} · ${l.ended_at?'verlopen op '+day(l.ended_at):'sinds '+day(l.linked_at)+', verloopt '+day(l.expires_at)}</li>`).join('')}</ul>`:''}
+    <p class="small">${uiText('uiBeheer.wieOntkoppeltMaaktHierEen')}</p>
+    ${c.linked.length?`<div class="admrow"><button data-spa-all>${uiText('uiBeheer.alleKoppelingenVerbreken')}</button></div>`:''}`;
   const $=(s:string)=>box.querySelector<HTMLElement>(s);
   $('[data-spa-toggle]')!.onclick=async()=>{
-    if(c.on&&(c.linked.length||$('[data-spa-done]'))&&!await modal({title:'Koppelen per lid uitzetten?',ok:'Uitzetten',note:esc(t('slot.disable'))}))return;
-    if(saved(await adm('PUT','/api/admin/spotify',{rev:c.rev,on:!c.on}),c.on?'Koppelen per lid staat uit.':'Koppelen per lid staat aan.'))await draw();
+    if(c.on&&(c.linked.length||$('[data-spa-done]'))&&!await modal({title:uiText('uiBeheer.koppelenPerLidUitzetten'),ok:'Uitzetten',note:esc(t('slot.disable'))}))return;
+    if(saved(await adm('PUT','/api/admin/spotify',{rev:c.rev,on:!c.on}),c.on?uiText('uiBeheer.koppelenPerLidStaatUit'):uiText('uiBeheer.koppelenPerLidStaatAan')))await draw();
   };
   const seats=$('[data-spa-seats]') as HTMLInputElement;
   seats.onchange=async()=>{
     const n=Math.round(+seats.value);
-    if(!(n>=1&&n<=100)){toast('Kies 1 tot 100 plekken.');return}
+    if(!(n>=1&&n<=100)){toast(uiText('uiBeheer.kies1Tot100Plekken'));return}
     if(saved(await adm('PUT','/api/admin/spotify',{rev:c.rev,seats:n}),'Plekken bewaard.'))await draw();
   };
-  $('[data-spa-copy]')!.onclick=async()=>toast(await copy(c.redirect)?'Redirect-URI gekopieerd.':'Kopiëren lukte niet.',3000);
+  $('[data-spa-copy]')!.onclick=async()=>toast(await copy(c.redirect)?uiText('uiBeheer.redirectURIGekopieerd'):uiText('uiBeheer.kopierenLukteNiet'),3000);
   const all=$('[data-spa-all]');
   if(all)all.onclick=async()=>{
-    if(!await modal({title:'Alle Spotify-koppelingen verbreken?',ok:'Verbreken',note:'Gebruik dit als je de Spotify-app vervangt of stopt. Leden kunnen daarna opnieuw koppelen.'}))return;
-    if(saved(await adm('POST','/api/admin/spotify/unlink-all',{}),'Alle koppelingen verbroken.'))await draw();
+    if(!await modal({title:uiText('uiBeheer.alleSpotifyKoppelingenVerbreken'),ok:'Verbreken',note:uiText('uiBeheer.gebruikDitAlsJeDe')}))return;
+    if(saved(await adm('POST','/api/admin/spotify/unlink-all',{}),uiText('uiBeheer.alleKoppelingenVerbroken')))await draw();
   };
   if(!c.on)return;
   // Fetch addresses only on the Spotify administration page, never in the

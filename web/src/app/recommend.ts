@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 import { formDialog, api, app, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
@@ -17,7 +18,7 @@ export function recButton(x: Release) {
 export function recLines(x: Release, report = false) {
   return (x.recs ?? []).map(r => `<div class="small" data-recommendation="${r.id}">
     Aangeraden door <a href="${signedBy(r)}">${esc(r.name)}</a>${r.note ? ' · ' + esc(r.note) : ''}
-    ${report && !r.mine ? reportButton('rec', r.id).replace('class="ctxi"', 'class="sm" aria-label="Aanbeveling melden"') : ''}
+    ${report && !r.mine ? reportButton('rec', r.id).replace('class="ctxi"', `class="sm" aria-label="${uiAttribute('uiShell.aanbevelingMelden')}"`) : ''}
   </div>`).join('');
 }
 
@@ -39,12 +40,12 @@ export async function recommend(x: Release, done: (sent: boolean) => void) {
   d.className = 'dlg'; d.id = 'recDlg'; d.setAttribute('aria-labelledby', 'recDlgTitle');
   const label = (o: RecOwner) => (o.card ? 'Muzikant · ' : 'Band · ') + esc(o.name);
   d.innerHTML = `<form id="recForm"><h2 id="recDlgTitle">${esc(fresh.j.title)} aanraden</h2>
-    ${owners.length > 1 ? `<label class="dlgf"><span>Namens</span><select name="as">${owners.map((o,i) => `<option value="${i}">${label(o)}</option>`).join('')}</select></label>` : `<p>${label(owners[0])}</p>`}
+    ${owners.length > 1 ? `<label class="dlgf"><span>${uiText('uiScene.namens')}</span><select name="as">${owners.map((o,i) => `<option value="${i}">${label(o)}</option>`).join('')}</select></label>` : `<p>${label(owners[0])}</p>`}
     <p data-rec-reach></p>
-    <label class="dlgf"><span>Waarom wil je dit laten horen? (optioneel)</span>
-      <input name="note" maxlength="280" placeholder="Luister naar de baslijn in het refrein"></label>
+    <label class="dlgf"><span>${uiText('uiShell.waaromWilJeDitLaten')}</span>
+      <input name="note" maxlength="280" placeholder="${uiAttribute('uiShell.luisterNaarDeBaslijnIn')}"></label>
     <p role="alert"></p>
-    <div class="dlga"><button type="button">Annuleren</button><button type="submit" class="pri"></button></div></form>`;
+    <div class="dlga"><button type="button">${uiText('firstsub.cancel')}</button><button type="submit" class="pri"></button></div></form>`;
   document.body.append(d);
   const form = d.querySelector('form')!, select = d.querySelector('select'), note = d.querySelector('input')!;
   const submit = d.querySelector<HTMLButtonElement>('[type=submit]')!, error = d.querySelector<HTMLElement>('[role=alert]')!;
@@ -54,7 +55,7 @@ export async function recommend(x: Release, done: (sent: boolean) => void) {
     const o = owner(), sent = current();
     note.value = sent?.note ?? ''; note.readOnly = !!sent;
     d.querySelector('[data-rec-reach]')!.textContent = sent
-      ? 'Volgers van ' + o.name + ' zien deze aanbeveling in Luisteren.'
+      ? `${uiText('uiAgenda.volgersVan')} ` + o.name + ` ${uiText('uiShell.zienDezeAanbevelingInLuisteren')}`
       : pubText('publish.shareAudience', { name: o.name });
     submit.textContent = sent ? 'Aanbeveling intrekken' : 'Aanraden';
     error.textContent = '';
@@ -75,7 +76,7 @@ export async function recommend(x: Release, done: (sent: boolean) => void) {
     }
     d.close();
     done(sent ? mine.length > 1 : true);
-    toast(sent ? 'Aanbeveling ingetrokken.' : 'Aangeraden door ' + o.name + '.');
+    toast(sent ? uiText('uiShell.aanbevelingIngetrokken') : `${uiText('uiShell.aangeradenDoor')} ` + o.name + '.');
   };
   d.onclose = () => d.remove();
   paint(); showForm();

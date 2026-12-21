@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Words for a catalogue dataset's build: which step, how far, since when and
 // why it stopped. Pure, so every state is unit tested. Only measured numbers
 // are shown; an estimate only where bytes move at a measured rate.
@@ -62,35 +63,35 @@ export function line(d:DatasetStatus, now:number):Line {
     let pct:number|undefined;
     const done = p.done ?? 0, total = p.total ?? 0;
     if (total > 0) pct = Math.min(100, Math.floor(done*100/total));
-    const head = `Bezig: ${phase}${pct != null ? ' ' + pct + ' %' : ''} · stap ${p.step} van ${p.steps}${p.table ? ' (tabel ' + p.table + ')' : ''}`;
-    if (p.phase === 'download' && total) detail.push(`${size(done)} van ${size(total)}${p.rate ? ' · ' + size(p.rate) + '/s' : ''}`);
-    else if (p.phase === 'import' && total) detail.push(`${pct} % van het archief gelezen`);
-    else if (p.phase === 'verify' && total) detail.push(`${size(done)} van ${size(total)} gecontroleerd`);
+    const head = `${uiText('uiBeheer.bezig3')} ${phase}${pct != null ? ' ' + pct + ' %' : ''} ${uiText('uiBeheer.stap')} ${p.step} ${uiText('uiBeheer.van')} ${p.steps}${p.table ? ' (tabel ' + p.table + ')' : ''}`;
+    if (p.phase === 'download' && total) detail.push(`${size(done)} ${uiText('uiBeheer.van')} ${size(total)}${p.rate ? ' · ' + size(p.rate) + '/s' : ''}`);
+    else if (p.phase === 'import' && total) detail.push(`${pct} ${uiText('uiBeheer.vanHetArchiefGelezen')}`);
+    else if (p.phase === 'verify' && total) detail.push(`${size(done)} ${uiText('uiBeheer.van')} ${size(total)} gecontroleerd`);
     if (p.rows) detail.push(rows(p.rows));
     // Estimate only for streaming steps, after two minutes of measurement.
     if (['download', 'import', 'verify'].includes(p.phase) && p.rate && total > done && now - p.phase_started >= 120)
-      detail.push('nog ca. ' + span((total - done)/p.rate));
+      detail.push(`${uiText('uiBeheer.nogCa')} ` + span((total - done)/p.rate));
     // Database steps: the size of the files they write is the progress.
-    if (p.phase === 'merge' || p.phase === 'index') detail.push(`laatste stappen in de database · ${size(done)} geschreven · sinds ${clock(p.phase_started)}`);
+    if (p.phase === 'merge' || p.phase === 'index') detail.push(`${uiText('uiBeheer.laatsteStappenInDeDatabase')} ${size(done)} geschreven · sinds ${clock(p.phase_started)}`);
     const quiet = now - p.moved;
-    if (p.phase !== 'install' && quiet >= 120) detail.push(`geen nieuwe bytes sinds ${span(quiet)}`);
-    detail.push(`gestart ${clock(p.started)} · bezig sinds ${span(now - p.started)}`);
+    if (p.phase !== 'install' && quiet >= 120) detail.push(`${uiText('uiBeheer.geenNieuweBytesSinds')} ${span(quiet)}`);
+    detail.push(`gestart ${clock(p.started)} ${uiText('uiBeheer.bezigSinds')} ${span(now - p.started)}`);
     return {state:'running', head, pct, detail};
   }
-  if (d.running) return {state:'running', head:'Bezig…', detail:[]};
+  if (d.running) return {state:'running', head:uiText('uiBeheer.bezig'), detail:[]};
   if (d.error) {
     const phase = d.progress?.phase ? 'tijdens ' + (PHASES[d.progress.phase] ?? d.progress.phase) : '';
     const at = d.failed ? day(d.failed) : '';
     if (d.cause === 'interrupted') {
       const at2 = d.next ? when(d.next, now) : '';
-      const head = at2 ? `Onderbroken, gaat verder ${at2}` : 'Onderbroken, gaat zo verder';
+      const head = at2 ? `${uiText('uiBeheer.onderbrokenGaatVerder')} ${at2}` : uiText('uiBeheer.onderbrokenGaatZoVerder');
       return {state:'interrupted', head, detail:[d.error, [phase, at].filter(Boolean).join(' · ')].filter(Boolean), retry:true};
     }
-    const facts = [phase, at, d.next ? 'volgende poging ' + (when(d.next, now) || 'binnen een minuut') : ''].filter(Boolean);
-    return {state:'failed', head:'Mislukt: ' + d.error, detail:facts.length ? [facts.join(' · ')] : [], network:NETWORK.has(d.cause ?? ''), retry:true};
+    const facts = [phase, at, d.next ? `${uiText('uiBeheer.volgendePoging')} ` + (when(d.next, now) || uiText('uiBeheer.binnenEenMinuut')) : ''].filter(Boolean);
+    return {state:'failed', head:`${uiText('uiLiedjes.mislukt2')} ` + d.error, detail:facts.length ? [facts.join(' · ')] : [], network:NETWORK.has(d.cause ?? ''), retry:true};
   }
-  if (d.last) return {state:'done', head:`Klaar · ${count(d.id, d.rows)}`, detail:['bijgewerkt ' + day(d.last)]};
-  return {state:'idle', head:'Nog niet gebouwd', detail:[]};
+  if (d.last) return {state:'done', head:`${uiText('uiBeheer.klaar2')} ${count(d.id, d.rows)}`, detail:['bijgewerkt ' + day(d.last)]};
+  return {state:'idle', head:uiText('uiBeheer.nogNietGebouwd'), detail:[]};
 }
 
 // A short note for Server inrichten: phase and percentage, no estimate.
@@ -98,7 +99,7 @@ export function short(d:DatasetStatus):string {
   const p = d.progress;
   if (!d.running || !p) return '';
   const pct = p.total ? ' · ' + Math.min(100, Math.floor((p.done ?? 0)*100/p.total)) + ' %' : '';
-  return `${PHASES[p.phase] ?? p.phase} (stap ${p.step} van ${p.steps})${pct}`;
+  return `${PHASES[p.phase] ?? p.phase} ${uiText('uiBeheer.stap2')} ${p.step} ${uiText('uiBeheer.van')} ${p.steps})${pct}`;
 }
 
 // What a catalogue move still waits for on its target, in words: the
@@ -114,9 +115,9 @@ export function moveWait(ds:DatasetStatus[], enabled:(id:string)=>boolean, now:n
     if (d.running) return 'bezig';
     if (d.error) {
       const at = d.next ? when(d.next, now) : '';
-      return d.cause === 'interrupted' ? 'onderbroken, gaat ' + (at ? 'verder ' + at : 'zo verder') : 'mislukt, volgende poging ' + (at || 'binnen een minuut');
+      return d.cause === 'interrupted' ? 'onderbroken, gaat ' + (at ? 'verder ' + at : uiText('uiBeheer.zoVerder')) : `${uiText('uiBeheer.misluktVolgendePoging')} ` + (at || uiText('uiBeheer.binnenEenMinuut'));
     }
-    if (!d.rows || !d.last) return 'nog niet begonnen';
+    if (!d.rows || !d.last) return uiText('uiBeheer.nogNietBegonnen');
   }
   return '';
 }

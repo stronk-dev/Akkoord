@@ -365,6 +365,12 @@ test('static choice lists and attribute labels follow the account on every switc
   const build = () => [[1, t('rail.oefenen')]];
   useLanguage('nl', null);
   const items = uiTable(build);
+  const choice = uiTable(() => ({ get name() { return t('rail.oefenen') } }));
+  useLanguage('en', { 'rail.oefenen': 'Practice' });
+  assert.equal(choice.name, 'Practice');
+  assert.equal(typeof Object.getOwnPropertyDescriptor(choice, 'name')?.get, 'function');
+  useLanguage('nl', null);
+  assert.equal(choice.name, nl['rail.oefenen']);
   const dutch = items[0][1];
   try {
     useLanguage('en', { 'rail.oefenen': 'Play "A&B" <again>' });

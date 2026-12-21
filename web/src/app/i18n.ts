@@ -71,7 +71,8 @@ export function localizeLabel(update: () => void) {
 }
 export function uiTable<T extends object>(build: () => T): T {
   const table = build();
-  refreshLabels.push(() => Object.assign(table, build()));
+  // Some choices have computed labels. Preserve their getters on refresh.
+  refreshLabels.push(() => Object.defineProperties(table, Object.getOwnPropertyDescriptors(build())));
   return table;
 }
 

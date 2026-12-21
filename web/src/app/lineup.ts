@@ -1,5 +1,5 @@
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
-import { t } from './i18n.ts';
+import { t, locale } from './i18n.ts';
 import { previewHtml } from './preview.ts';
 // Band transitions (docs/UX.md §4q, DESIGN §10.2b; the server's lineup.go):
 //   - Vertrek: "Lid vertrekt…" (Band → Leden); the leaver chooses per song
@@ -33,15 +33,41 @@ interface LearnList { id: number; member: number; name: string; made_by?: string
 interface Agreement { id: number; version: number; body: string; by: string; at: number; accepted_at?: number; result: 'aangenomen' | 'open' | 'verworpen'; votes: { name: string; choice: 'ja' | 'nee' }[]; mine?: 'ja' | 'nee' }
 interface Agreements { current: Agreement | null; draft: Agreement | null; latest: number; lids: number; versions: Agreement[] }
 interface RestState { resting: boolean; since?: number; hidden: boolean; votes: string[]; need: number; mine: boolean; can_vote: boolean; blocked?: boolean }
-interface Chron { day: string; kind: string; text: string }
+interface Chron { day: string; kind: string; text: string; args?: string[] }
+
+// Interpolate original values once. Names, titles and places can contain any punctuation.
+function chronText(e: Chron): string {
+  if (e.kind === 'first') return t('copy.chFirst');
+  if (e.kind === 'rest') return t('copy.chRest');
+  if (!e.args) return e.text;
+  const [name, detail, number] = e.args;
+  switch (e.kind) {
+    case 'start': return t('copy.chStart', {name});
+    case 'song': return t('copy.chSong', {name});
+    case 'join': return t(detail === 'sub' ? 'copy.chSub' : 'copy.chJoin', {name});
+    case 'leave': return t('copy.chLeave', {name}) + (detail ? ` (${detail})` : '');
+    case 'gig': {
+      let gig = number === '1' ? t('copy.chDebut') : t('agenda.gig');
+      if (name) gig = t('copy.chPlace', {gig, place: name});
+      return detail ? t('copy.chList', {gig, list: detail}) : gig;
+    }
+    case 'jubilee': return name === 'gig' ? t('copy.chN', {n: detail})
+      : detail === '1' ? t('copy.chYear') : t('copy.chYears', {n: detail});
+    case 'release': return t('copy.chOut', {name});
+    case 'session': return name === '1' ? t('copy.chOne') : t('copy.chMany', {n: name});
+    case 'afspraken': return t('copy.chRules', {n: name});
+    case 'wake': return name ? t('copy.chBy', {name}) : t('copy.chWake');
+    default: return e.text;
+  }
+}
 
 const CHOICES: [Choice, string, string][] = uiTable(() => ([
   ['keep', uiText('uiAgenda.bewarenAlsPartij'), uiText('uiAgenda.blijftVoorDeBandZichtbaar')],
   ['give', uiText('uiAgenda.aanDeBandGeven'), uiText('uiAgenda.gaatNaarDeGedeeldeBandlaag')],
   ['take', 'Meenemen', uiText('uiAgenda.gaatMeeInJeDownload')],
 ]));
-const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
-const msDay = (ms: number) => new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+const msDay = (ms: number) => new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** The prompts a band agreement covers (docs/SOCIAL.md). */
 export const AGREEMENT_TEMPLATE = `Naam
@@ -286,7 +312,7 @@ const CHRON_ICON: Record<string, string> = { start: 'star', first: 'people', son
 /** Milestones (U56): the start, the first rehearsal, gigs, new members, releases and jubilea. Never a number per person. */
 const MILESTONE = new Set(['start', 'first', 'gig', 'join', 'release', 'jubilee']);
 interface ChronMonth { month: string; gigs: number; sessions: number }
-const shortDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+const shortDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 
 /** Two sparklines for the band as a whole: gigs and rehearsals per month, the last twelve months. */
 function kronSpark(ms: ChronMonth[]) {
@@ -296,7 +322,7 @@ function kronSpark(ms: ChronMonth[]) {
     const n = vs.reduce((a, b) => a + b, 0);
     return `<figure class="kspark"><figcaption><b>${n}</b> <span class="small">${n === 1 ? one : many}</span></figcaption>${sparkBars(ms.map(m => m.month), vs, label)}</figure>`;
   };
-  return `<div class="ksparks" aria-label="${uiAttribute('uiAgenda.deBandPerMaand')}">${one(uiText('firstday.gigs'), 'optreden', 'optredens', ms.map(m => m.gigs))}${one('Repetities', 'repetitie', 'repetities', ms.map(m => m.sessions))}
+  return `<div class="ksparks" aria-label="${uiAttribute('uiAgenda.deBandPerMaand')}">${one(uiText('firstday.gigs'), t('copy.gigOne'), t('copy.gigMany'), ms.map(m => m.gigs))}${one(t('uiOpnames.repetities'), t('copy.rehOne'), t('copy.rehMany'), ms.map(m => m.sessions))}
     <p class="small">${range} ${uiText('uiAgenda.voorDeBandSamen')}</p></div>`;
 }
 
@@ -314,7 +340,7 @@ export async function kroniekPane(box: HTMLElement, limit = 0) {
   const item = (e: Chron) => {
     const big = MILESTONE.has(e.kind);
     return `<li data-kind="${esc(e.kind)}"${big ? ' data-milestone' : ''}><span class="kdot">${big ? icon(CHRON_ICON[e.kind] ?? 'flag') : ''}</span>
-      <span class="ktext"><time class="small" datetime="${esc(e.day)}">${esc(shortDay(e.day))}</time> ${big ? `<b>${esc(e.text)}</b>` : esc(e.text)}</span></li>`;
+      <span class="ktext"><time class="small" datetime="${esc(e.day)}">${esc(shortDay(e.day))}</time> ${big ? `<b>${esc(chronText(e))}</b>` : esc(chronText(e))}</span></li>`;
   };
   box.innerHTML = `${kronSpark(r.j.months ?? [])}
     <p class="small">${t('publish.timeline')}</p>

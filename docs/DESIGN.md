@@ -2608,7 +2608,7 @@ state and device choices. Security mail and server shutdown remain immediate.
 **One text, made on the server.** `alertOf` (push.go) turns a notice of the
 bell (`store.AccountNotices`, the same audience rules) into
 `{kind, title, body, path, tag}`: the band (or Akkoord) as the title, one
-Dutch line ("Anna noemde je in Algemeen"), the in-app path with
+line in the recipient’s selected language ("Anna noemde je in Algemeen" in Dutch), the in-app path with
 `/b/{band}`. Never lyrics, never message text, never an excerpt; an
 expense's description is the one user-written word in it. `GET /api/notices`
 carries each notice's `alert`, so the open tab says the same as a push.
@@ -3410,7 +3410,7 @@ security mail.
 **Branded mail** (band leader's decision, 18 Dec 2026; replaces "plain text
 only for now"). Every mail is `multipart/alternative`: the `text/plain` part
 first, unchanged, then a `text/html` part rendered from the same fixed,
-catalogue-driven Dutch template data (`internal/mail/html.go`, `mail.Page`:
+catalogue-driven template data in the recipient’s selected language (`internal/mail/html.go`, `mail.Page`:
 preheader, header with the logo and the server's host, heading, paragraphs
 or notices, one button with a plain-link fallback, notes, and a footer with
 the reason, *Kiezen wat je krijgt* and the unsubscribe links). The HTML is
@@ -3835,6 +3835,7 @@ Migration 0084 stores performance notes, energy and segue alongside each frozen 
 The interface speaks Dutch, English, German and French; the onboarding (landing page, Inloggen, invitations, the waiting screen, Ik → Instellingen → Account (`/ik/instellingen#account`) and the Ik menu) came first, then the shell (rail, Ik tabs, Instellingen, search, the song list and bar, Ik → Agenda (`/ik/agenda`), Overleg); the rest of the app follows area by area. Song text, section labels, chord names, notation, member and band names and anything a member typed never translate (`translate="no"` where chords show).
 
 - **Choice.** Account setting `lang` ('' = automatic). Automatic takes the first of the browser's languages whose primary subtag is one of the four, else English. The choice syncs like every setting, so two members of one band can read different languages. *Taal* in Ik → Instellingen → Weergave en muziek (`/ik/instellingen#weergave`) names each language in itself.
+- **Notifications.** Web Push, local alerts and member e-mail (including the Monday overview and security mail) use the recipient’s explicit account choice at delivery. Without a supported choice, including automatic, these use Dutch. The server reads `lang` once per recipient and batch, uses fixed templates in `internal/server/noticephrases.go` and keeps names, operator notes and links unchanged. The request language never controls a recovery message. Mail to a recipient without an account uses Dutch.
 - **Shell markup.** Static text in `web/app.html` (the rail, the Ik tabs, the song bar) stays Dutch in the file and names its key: `data-i18n="rail.liedjes"` for the element's own text (icons and badges stay), `data-i18n-tip`, `-label`, `-ph` and `-title` for attributes. `localize()` applies the catalogue once it has loaded; a unit test checks that each key's Dutch equals the markup. Paths shown to members (search results, "Ik → Instellingen (`/ik/instellingen`) → …") are built from the same keys, so they read as the screen does.
 - **Catalogues.** `web/i18n/<lang>.json`, flat keys namespaced by screen, `{name}` placeholders, CLDR plural keys (`_one`, `_many`, `_other`) selected with `Intl.PluralRules`. Dutch is the source and is compiled into `app.js`; the other languages are content-hashed assets fetched before the first render and precached for offline use. Missing keys fall back to English, then Dutch. `web/src/app/i18n.ts` holds `t()`, `tn()` and the Intl formatters; nothing is translated at runtime by a service.
 - **Glossary.** Product names (Vandaag, Liedjes, Repetitie, Invaller, Aanhang, lid, band, herstelcode…) translate through one fixed glossary per language (`web/i18n/glossary/<lang>.json`); the unit test fails when a message uses a term without its translation. Akkoord stays Akkoord.

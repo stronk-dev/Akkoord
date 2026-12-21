@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Privacy controls who can reach the account. The inbox owns requests.
 // The devices that get push notifications moved to Meldingen (notify.ts).
 import { api, app, esc, toast, arm, tier, full } from './core.ts';
@@ -33,31 +34,31 @@ export async function showPrivacy(el: HTMLElement) {
   const who = app.me;
   const r = await api<Data>('GET', '/api/me/privacy');
   if (!el.isConnected || app.me !== who) return;
-  if (!r.ok) { el.innerHTML = `<p class="small">${r.status === 401 ? 'Meld je eerst aan.' : 'Laden lukte niet.'}</p>`; return }
+  if (!r.ok) { el.innerHTML = `<p class="small">${r.status === 401 ? uiText('uiLanding.meldJeEerstAan') : uiText('firstday.load')}</p>`; return }
   const { privacy: p, blocks, live_blocks: liveBlocks=[] } = r.j, busy = r.j.busy_names ?? [];
   const notes = [
-    p.probation_until ? `<p class="pvnote" id="pvProbation">${icon('lock')} Je account is nieuw. Tot ${day(p.probation_until)} kun je in gedeelde plekken nog geen links plaatsen, geen contactverzoeken sturen, geen kanalen beginnen en je alleen met goedkeuring voor een jam aanmelden. Dat gaat vanzelf over; een beheerder kan het eerder opheffen.</p>` : '',
-    p.frozen_until ? `<p class="pvnote warn" id="pvFrozen">${icon('warn')} Beheer heeft je berichten in gedeelde plekken bevroren${p.frozen_until < 253402300000 ? ' tot ' + day(p.frozen_until) : ''}. Waarom staat bij je meldingen onder Ik → Instellingen → Account.</p>` : '',
+    p.probation_until ? `<p class="pvnote" id="pvProbation">${icon('lock')} ${uiText('uiLanding.jeAccountIsNieuwTot')} ${day(p.probation_until)} ${uiText('uiLanding.kunJeInGedeeldePlekken')}</p>` : '',
+    p.frozen_until ? `<p class="pvnote warn" id="pvFrozen">${icon('warn')} ${uiText('uiLanding.beheerHeeftJeBerichtenIn')}${p.frozen_until < 253402300000 ? ' tot ' + day(p.frozen_until) : ''}${uiText('uiLanding.waaromStaatBijJeMeldingen')}</p>` : '',
   ].join('');
   const band = tier() !== 'geen';
-  const count = (n: number) => n ? String(n) : 'Geen';
+  const count = (n: number) => n ? String(n) : uiText('uiAgenda.geen');
   el.innerHTML = `${notes}
-    ${row({ id: 'pvOpen', label: 'Contactverzoeken ontvangen', hint: 'Van muzikanten op deze server met wie je nog geen band of ruimte deelt. Eén bericht, dat jij accepteert, negeert of blokkeert.', action: toggle('pvOpen', p.contact_open, 'Contactverzoeken ontvangen'), words: 'contact verzoek bereikbaar' })}
-    ${band ? row({ id: 'pvFind', label: 'Vindbaar op de bandkaart', hint: 'Met je naam en instrument op de kaart van je bands in de bandgids, zodat andere muzikanten je een verzoek kunnen sturen. Nooit je andere bands.', action: toggle('pvFind', p.findable, 'Vindbaar op de bandkaart'), words: 'vindbaar bandgids gevonden' }) : ''}
-    ${band ? row({ id: 'pvWhere', label: 'Laat mijn band zien waar ik ben', hint: 'Welke pagina je open hebt en of je bewerkt, meespeelt, opneemt of luistert. Uit: ze zien alleen dat je Akkoord open hebt. Aanhang ziet dit nooit.', action: toggle('pvWhere', p.show_where, 'Laat mijn band zien waar ik ben in Akkoord'), words: 'aanwezig presence waar ben ik meekijken' }) : ''}
-    ${band && busy.length > 1 ? row({ id: 'pvBusy', label: 'Bezet bij je andere bands', labelId: 'pvBusyH', value: busy.filter(b => b.on).map(b => esc(b.band)).join(', ') || 'Alleen “bezet”', words: 'bezet bandnaam andere band agenda beschikbaarheid automatisch concurrent',
-      editor: `<p class="small">Staat er iets bij de ene band, dan zien je andere bands op die dag alleen <i>bezet</i>, niet waar. Per band kun je ze ook de bandnaam laten zien, met een link naar de bandpagina. Nooit wat, waar of hoe laat.</p>
-      <div id="pvBusy">${busy.map(b => `<label class="check"><input type="checkbox" data-busy-member="${b.member}"${b.on ? ' checked' : ''}> Laat zien dat het bij <b>${esc(b.band)}</b> is</label>`).join('')}</div>` }) : ''}
-    ${liveBlocks.length?row({ id:'pvLiveBlocks',label:t('livechat.blockList'),value:count(liveBlocks.length),more:'Bekijken',words:'livechat blokkade deblokkeren',
+    ${row({ id: 'pvOpen', label: uiText('uiLanding.contactverzoekenOntvangen'), hint: uiText('uiLanding.vanMuzikantenOpDezeServer'), action: toggle('pvOpen', p.contact_open, uiText('uiLanding.contactverzoekenOntvangen')), words: 'contact verzoek bereikbaar' })}
+    ${band ? row({ id: 'pvFind', label: uiText('uiLanding.vindbaarOpDeBandkaart'), hint: uiText('uiLanding.metJeNaamEnInstrument'), action: toggle('pvFind', p.findable, uiText('uiLanding.vindbaarOpDeBandkaart')), words: 'vindbaar bandgids gevonden' }) : ''}
+    ${band ? row({ id: 'pvWhere', label: uiText('uiLanding.laatMijnBandZienWaar'), hint: uiText('uiLanding.welkePaginaJeOpenHebt'), action: toggle('pvWhere', p.show_where, uiText('uiLanding.laatMijnBandZienWaar2')), words: uiText('uiLanding.aanwezigPresenceWaarBenIk') }) : ''}
+    ${band && busy.length > 1 ? row({ id: 'pvBusy', label: uiText('uiLanding.bezetBijJeAndereBands'), labelId: 'pvBusyH', value: busy.filter(b => b.on).map(b => esc(b.band)).join(', ') || uiText('uiLanding.alleenBezet'), words: uiText('uiLanding.bezetBandnaamAndereBandAgenda'),
+      editor: `<p class="small">${uiText('uiLanding.staatErIetsBijDe')} <i>bezet</i>${uiText('uiLanding.nietWaarPerBandKun')}</p>
+      <div id="pvBusy">${busy.map(b => `<label class="check"><input type="checkbox" data-busy-member="${b.member}"${b.on ? ' checked' : ''}> ${uiText('uiLanding.laatZienDatHetBij')} <b>${esc(b.band)}</b> is</label>`).join('')}</div>` }) : ''}
+    ${liveBlocks.length?row({ id:'pvLiveBlocks',label:t('livechat.blockList'),value:count(liveBlocks.length),more:uiText('set.view'),words:'livechat blokkade deblokkeren',
       editor:`<ul class="tkcards">${liveBlocks.map(b=>`<li><span class="grow">${esc(b.name)}</span><button class="sm" data-pv="live-unblock" data-id="${b.id}">${t('livechat.unblock')}</button></li>`).join('')}</ul>`}):''}
-    ${row({ id: 'pvBlocks', label: 'Geblokkeerd', value: count(blocks.length), more: 'Bekijken', words: 'blokkeren deblokkeren geblokkeerd',
-      editor: `<ul class="tkcards" id="pvBlocks">${blocks.map(b => `<li data-member="${b.member}"><span class="grow">${esc(b.name)} <span class="small">sinds ${day(b.at)}</span></span><span class="acts"><button class="sm" data-pv="unblock" data-id="${b.member}" data-blok="${b.id}">Deblokkeren</button></span></li>`).join('') || '<li class="small">Niemand.</li>'}</ul>` })}`;
+    ${row({ id: 'pvBlocks', label: 'Geblokkeerd', value: count(blocks.length), more: uiText('set.view'), words: 'blokkeren deblokkeren geblokkeerd',
+      editor: `<ul class="tkcards" id="pvBlocks">${blocks.map(b => `<li data-member="${b.member}"><span class="grow">${esc(b.name)} <span class="small">sinds ${day(b.at)}</span></span><span class="acts"><button class="sm" data-pv="unblock" data-id="${b.member}" data-blok="${b.id}">${uiText('livechat.unblock')}</button></span></li>`).join('') || `<li class="small">${uiText('uiLanding.niemand')}</li>`}</ul>` })}`;
   if (location.hash === '#pvBusy' && document.getElementById('pvBusy')) { reveal(document.getElementById('pvBusy')); document.getElementById('pvBusyH')?.scrollIntoView({ block: 'start' }) }
 }
 
 async function put(body: Partial<Privacy> & { busy_name?: { member: number; on: boolean } }) {
   const r = await api('PUT', '/api/me/privacy', body);
-  toast(r.ok ? 'Opgeslagen.' : 'Opslaan lukte niet.', 2500, r.ok ? 'nod' : 'shake');
+  toast(r.ok ? uiText('livepub.saved') : uiText('firstday.failedSave'), 2500, r.ok ? 'nod' : 'shake');
   if (root?.isConnected) void showPrivacy(root);
 }
 
@@ -83,7 +84,7 @@ export function initPrivacy(visible: () => boolean) {
     // A card holder or someone whose band was wiped may have no member id.
     const id = +b.dataset.id!;
     const r = await api('DELETE', b.dataset.pv==='live-unblock'?`/api/me/live-blocks/${id}`:id ? `/api/person-blocks/${id}` : `/api/person-blocks/0?blok=${b.dataset.blok}`);
-    toast(r.ok ? 'Gedeblokkeerd.' : 'Lukte niet.', 3000);
+    toast(r.ok ? 'Gedeblokkeerd.' : uiText('firstday.failedAction'), 3000);
     if (root?.isConnected) void showPrivacy(root);
   });
   onLive(e => {

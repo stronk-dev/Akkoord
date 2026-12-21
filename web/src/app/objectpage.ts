@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Object pages on a phone (U90, docs/UX.md "Object pages on a phone"): a song,
 // a setlist, a session, a take. On a phone such a page drops the global top bar
 // for one compact header: back, the object's title (a meta line under it), and
@@ -107,8 +108,8 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   specs.set(h, o);
   const back = h.querySelector<HTMLAnchorElement>('.objback')!;
   back.setAttribute('href', o.back);
-  back.setAttribute('aria-label', 'Terug');
-  back.dataset.tip = 'Terug (anders naar ' + o.backLabel + ')';
+  back.setAttribute('aria-label', uiText('venue.back'));
+  back.dataset.tip = `${uiText('uiShell.terugAndersNaar')} ` + o.backLabel + ')';
   if (!back.firstChild) back.innerHTML = icon('back');
   const t = h.querySelector<HTMLElement>('.objtitle')!;
   if (t.textContent !== o.title) t.textContent = o.title;

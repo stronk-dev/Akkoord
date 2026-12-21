@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // E-mail (DESIGN §10.15), the person's side. Optional: nothing shows until
 // the server's operator set up a mail server, and nothing is sent until the
 // person adds and confirms an address.
@@ -75,28 +76,28 @@ let editing = false;
 
 function formHtml(i: MailInfo) {
   return `<form id="mailForm" class="mailrow"><input type="email" id="mailAddr" autocomplete="email" maxlength="254" required placeholder="jij@voorbeeld.nl" aria-label="E-mailadres" value="${editing ? '' : esc(i.address ?? '')}">
-    <button class="pri">Link sturen</button>${i.address ? '<button type="button" data-mail="cancel">Annuleren</button>' : ''}</form>`;
+    <button class="pri">${uiText('uiIk.linkSturen')}</button>${i.address ? `<button type="button" data-mail="cancel">${uiText('firstsub.cancel')}</button>` : ''}</form>`;
 }
 
 /** The value of the E-mailadres row in Account. */
 function accountValue(i: MailInfo): string {
-  if (!i.available && !i.address) return i.off ? 'Uitgezet door de beheerder' : '';
-  return !i.address ? 'Geen' : `${esc(i.address)} · ${i.verified ? 'bevestigd' : 'wacht op bevestiging'}`;
+  if (!i.available && !i.address) return i.off ? uiText('uiIk.uitgezetDoorDeBeheerder') : '';
+  return !i.address ? uiText('uiAgenda.geen') : `${esc(i.address)} · ${i.verified ? 'bevestigd' : uiText('uiIk.wachtOpBevestiging')}`;
 }
 
 function accountHtml(i: MailInfo): string {
-  if (!i.available && !i.address) return i.off ? `<p class="small">${icon('lock')} E-mail is uitgezet door de beheerder van deze server.</p>` : '';
-  const uses = [i.notices || i.digest ? 'meldingen per mail (je kiest zelf welke)' : '', i.recovery ? 'weer inloggen als je je apparaat kwijt bent' : ''].filter(Boolean).join(' en ');
-  const intro = `<p class="small">${uses ? 'Voor ' + uses + '. ' : ''}Je bandleden zien dit adres niet; de beheerder van deze server wel, voor hulp bij inloggen.</p>`;
+  if (!i.available && !i.address) return i.off ? `<p class="small">${icon('lock')} ${uiText('uiIk.eMailIsUitgezetDoor')}</p>` : '';
+  const uses = [i.notices || i.digest ? uiText('uiIk.meldingenPerMailJeKiest') : '', i.recovery ? uiText('uiIk.weerInloggenAlsJeJe') : ''].filter(Boolean).join(' en ');
+  const intro = `<p class="small">${uses ? `${uiText('firstchannel.for')} ` + uses + '. ' : ''}${uiText('uiIk.jeBandledenZienDitAdres')}</p>`;
   let body: string;
   if (!i.address || editing) body = formHtml(i);
-  else if (!i.verified) body = `<p><span class="mailaddr">${esc(i.address)}</span> · ${icon('maybe')} Wacht op bevestiging</p>
-    <p class="small">Kijk in je mail (ook bij spam). De link is 24 uur geldig.</p>
-    <div class="mailrow"><button data-mail="resend">Opnieuw sturen</button><button data-mail="edit">Ander adres</button><button data-mail="remove">Verwijderen</button></div>`;
-  else body = `<p><span class="mailaddr">${esc(i.address)}</span> · <span class="ok">${icon('check')} Bevestigd</span></p>
-    ${i.failing ? `<p class="small">${icon('warn')} Mail naar dit adres komt niet aan. Klopt het adres? Stuur een nieuwe link om het opnieuw te proberen.</p>` : ''}
-    ${i.recovery ? '<p class="small">Telefoon kwijt? Kies bij Inloggen → Account herstellen → Via e-mail: je krijgt een link die je meteen inlogt. Je andere apparaten krijgen een melding.</p>' : ''}
-    <div class="mailrow"><button data-mail="edit">Wijzigen</button><button data-mail="remove">Verwijderen</button></div>`;
+  else if (!i.verified) body = `<p><span class="mailaddr">${esc(i.address)}</span> · ${icon('maybe')} ${uiText('booking.wait')}</p>
+    <p class="small">${uiText('uiIk.kijkInJeMailOok')}</p>
+    <div class="mailrow"><button data-mail="resend">${uiText('uiIk.opnieuwSturen')}</button><button data-mail="edit">${uiText('uiIk.anderAdres')}</button><button data-mail="remove">${uiText('firstday.delete')}</button></div>`;
+  else body = `<p><span class="mailaddr">${esc(i.address)}</span> · <span class="ok">${icon('check')} ${uiText('venue.confirmed')}</span></p>
+    ${i.failing ? `<p class="small">${icon('warn')} ${uiText('uiIk.mailNaarDitAdresKomt')}</p>` : ''}
+    ${i.recovery ? `<p class="small">${uiText('uiIk.telefoonKwijtKiesBijInloggen')}</p>` : ''}
+    <div class="mailrow"><button data-mail="edit">${uiText('set.change')}</button><button data-mail="remove">${uiText('firstday.delete')}</button></div>`;
   return `${intro}<div class="accountBox" id="mailBox">${body}<span role="alert" class="small" id="mailMsg"></span></div>`;
 }
 
@@ -132,10 +133,10 @@ async function saveAddress(f: HTMLFormElement) {
   const r = await changing<MailInfo & { invalid?: boolean; off?: boolean }>(() => api('PUT', '/api/mail/address', { address: input.value }));
   b.disabled = false;
   if (!r) return;
-  if (!r.ok) { msg(r.j?.invalid ? 'Dat is geen geldig e-mailadres.' : r.status === 429 ? 'Wacht even voor je een nieuwe link vraagt.' : r.j?.off ? 'E-mail staat uit op deze server.' : 'Opslaan lukte niet.'); return }
+  if (!r.ok) { msg(r.j?.invalid ? uiText('uiIk.datIsGeenGeldigE') : r.status === 429 ? uiText('uiIk.wachtEvenVoorJeEen') : r.j?.off ? uiText('uiIk.eMailStaatUitOp') : uiText('firstday.failedSave')); return }
   editing = false;
   info = r.j;
-  toast('We sturen een link naar ' + (r.j.address ?? 'je adres') + '. Bevestig daar.', 6000, 'nod');
+  toast(`${uiText('uiIk.weSturenEenLinkNaar')} ` + (r.j.address ?? uiText('uiIk.jeAdres')) + '. Bevestig daar.', 6000, 'nod');
   redraw();
 }
 
@@ -147,15 +148,15 @@ async function click(b: HTMLButtonElement) {
     b.disabled = true;
     const r = await api('POST', '/api/mail/resend');
     b.disabled = false;
-    toast(r.ok ? 'Nieuwe link gestuurd.' : r.status === 429 ? 'Wacht even voor je een nieuwe link vraagt.' : 'Sturen lukte niet.', 4000, r.ok ? 'nod' : 'shake');
+    toast(r.ok ? uiText('uiIk.nieuweLinkGestuurd') : r.status === 429 ? uiText('uiIk.wachtEvenVoorJeEen') : uiText('uiIk.sturenLukteNiet'), 4000, r.ok ? 'nod' : 'shake');
     return;
   }
   if (a === 'remove') {
-    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Echt verwijderen?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Verwijderen' } }, 4000); return }
+    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = uiText('setlist.really'); setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = uiText('firstday.delete') } }, 4000); return }
     const r = await changing<MailInfo>(() => api('DELETE', '/api/mail/address'));
     if (!r) return;
-    if (r.ok) { info = r.j; editing = false; toast('E-mailadres verwijderd. Je krijgt geen mail meer van Akkoord.', 5000, 'nod') }
-    else toast('Verwijderen lukte niet.', 4000, 'shake');
+    if (r.ok) { info = r.j; editing = false; toast(uiText('uiIk.eMailadresVerwijderdJeKrijgt'), 5000, 'nod') }
+    else toast(uiText('uiIk.verwijderenLukteNiet'), 4000, 'shake');
     redraw();
   }
 }
@@ -165,11 +166,11 @@ async function click(b: HTMLButtonElement) {
 function settingsHtml(i: MailInfo): string {
   if (!i.available || !i.notices && !i.digest) return '';
   const head = '';
-  if (!i.verified) return head + `<p class="small">Nog geen bevestigd e-mailadres. <a href="/ik/account#aMail">E-mailadres toevoegen</a></p>`;
+  if (!i.verified) return head + `<p class="small">${uiText('uiIk.nogGeenBevestigdEMailadres')} <a href="/ik/account#aMail">${uiText('uiIk.eMailadresToevoegen')}</a></p>`;
   // Which kinds go by mail is chosen in the grid above (Wat komt waar).
-  const kinds = i.notices ? `<p class="small">Welke soorten per mail komen, kies je hierboven bij <b>Wat komt waar</b>.</p>` : '';
-  return head + `<p class="small" id="mailSetNote">Naar <b>${esc(i.address ?? '')}</b> (<a href="/ik/account#aMail">wijzigen</a>). ${i.notices ? `Per account, niet per apparaat. Alleen als je het na 15 minuten nog niet in Akkoord zag, buiten je rusturen. <span class="small" data-tip="Een open tabblad en meldingen op je apparaat komen eerst. Wat je binnen een kwartier leest, komt niet meer per mail. Meerdere meldingen gaan samen in één mail.">${icon('info')}</span>` : ''}</p>
-    ${kinds}<p class="small">Nooit songteksten of de tekst van berichten. Beveiligingsmeldingen sturen we altijd.</p>`;
+  const kinds = i.notices ? `<p class="small">${uiText('uiIk.welkeSoortenPerMailKomen')} <b>${uiText('uiIk.watKomtWaar')}</b>.</p>` : '';
+  return head + `<p class="small" id="mailSetNote">${uiText('uiLiedjes.naar')} <b>${esc(i.address ?? '')}</b> (<a href="/ik/account#aMail">${uiText('uiIk.wijzigen')}</a>). ${i.notices ? `${uiText('uiIk.perAccountNietPerApparaat')} <span class="small" data-tip="${uiAttribute('uiIk.eenOpenTabbladEnMeldingen')}">${icon('info')}</span>` : ''}</p>
+    ${kinds}<p class="small">${uiText('uiIk.nooitSongtekstenOfDeTekst')}</p>`;
 }
 
 /** ik.ts calls this after drawing Instellingen. */
@@ -186,7 +187,7 @@ function settingsRow(i: MailInfo): string {
   const body = settingsHtml(i);
   if (!body) return '';
   const n = i.notices ? i.kinds.length : 0;
-  const value = !i.verified ? 'Geen bevestigd adres' : [n ? `${n} soort${n === 1 ? '' : 'en'}` : ''].filter(Boolean).join(' · ') || t('common.off');
+  const value = !i.verified ? uiText('uiIk.geenBevestigdAdres') : [n ? `${n} soort${n === 1 ? '' : 'en'}` : ''].filter(Boolean).join(' · ') || t('common.off');
   return row({ id: 'mail', label: t('set.mailRow'), labelId: 'mailSetH', value, words: 'mail email e-mail afmelden uitschrijven', editor: `<div id="ikMail">${body}</div>` });
 }
 
@@ -199,10 +200,10 @@ export async function drawMailRecover() {
   if (!box || box.childElementCount) return;
   const r = await api<{ mail_recovery?: boolean }>('GET', '/api/auth/methods', undefined, true);
   if (!r.ok || !r.j.mail_recovery || !box.isConnected) return;
-  box.innerHTML = `<details id="restoreMail" open><summary>Via e-mail</summary>
-    <form id="mailRecoverForm" class="accountBox" autocomplete="on"><label for="mailRecoverAddr">Het e-mailadres van je account</label>
-      <div class="mailrow"><input type="email" id="mailRecoverAddr" autocomplete="email" maxlength="254" required><button class="pri">Herstellink sturen</button></div>
-      <p class="small">Je krijgt een link die je op dit apparaat inlogt, met al je bands. Hij werkt 30 minuten, één keer. Je andere apparaten blijven ingelogd en krijgen een melding.</p>
+  box.innerHTML = `<details id="restoreMail" open><summary>${uiText('uiIk.viaEMail')}</summary>
+    <form id="mailRecoverForm" class="accountBox" autocomplete="on"><label for="mailRecoverAddr">${uiText('uiIk.hetEMailadresVanJe')}</label>
+      <div class="mailrow"><input type="email" id="mailRecoverAddr" autocomplete="email" maxlength="254" required><button class="pri">${uiText('uiIk.herstellinkSturen')}</button></div>
+      <p class="small">${uiText('uiIk.jeKrijgtEenLinkDie')}</p>
       <p role="status" class="small" id="mailRecoverMsg"></p></form></details>`;
 }
 
@@ -211,8 +212,8 @@ async function recover(f: HTMLFormElement) {
   b.disabled = true;
   const r = await api<{ invalid?: boolean; off?: boolean }>('POST', '/api/mail/recover', { address: input.value });
   b.disabled = false;
-  msg.textContent = r.ok ? 'Als dit adres bij een account hoort, krijg je binnen een paar minuten een mail met een link. Kijk ook bij spam.'
-    : r.j?.invalid ? 'Dat is geen geldig e-mailadres.' : r.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : r.j?.off ? 'Herstellen per e-mail staat uit op deze server.' : 'Geen verbinding. Probeer het opnieuw.';
+  msg.textContent = r.ok ? uiText('uiIk.alsDitAdresBijEen')
+    : r.j?.invalid ? uiText('uiIk.datIsGeenGeldigE') : r.status === 429 ? uiText('uiLanding.teVeelPogingenWachtEen') : r.j?.off ? uiText('uiIk.herstellenPerEMailStaat') : uiText('account.restoreOffline');
 }
 
 // ---------- wiring ----------

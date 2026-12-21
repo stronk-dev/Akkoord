@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Beheer → Machines: what the old role cards knew, kept as two states
 // that the new page shows in place. partsState is the Sporen row of the
 // machine that makes them (its model and device check); storageState is the
@@ -43,37 +44,37 @@ type State=[label:string,action:string,warning?:boolean];
 
 /** The Sporen machine's state, for its Sporen row: [label, what to do, needs attention]. */
 export function partsState(h:ServerInfo|null|undefined, placement?:PlacementReport|null):State {
-  if(!h)return ['Onbekend','Status laden lukte niet.',true];
+  if(!h)return [uiText('uiBeheer.onbekend'),uiText('uiBeheer.statusLadenLukteNiet'),true];
   const {stems:s,stems_worker:w,stems_queue:q}=h;
-  if(!w)return ['Geen contact','Nog geen bericht van de machine. Controleer of <code>akkoord-machine</code> draait.',true];
+  if(!w)return [uiText('uiBeheer.geenContact'),`${uiText('uiBeheer.nogGeenBerichtVanDe')} <code>akkoord-machine</code> draait.`,true];
   if(w.paused)return ['Gepauzeerd',''];
-  if(w.stale)return ['Contact verlopen','Al 90 seconden geen bericht. Controleer of <code>akkoord-machine</code> draait.',true];
-  if(w.model==='missing')return ['Model ontbreekt','Controleer de installatie en herstel de modelbestanden op de machine vóór je opnieuw start.',true];
-  if(w.model==='failed')return ['Modelcontrole mislukt','Controleer modelbestanden en stuurprogramma op de machine.',true];
-  if(!s)return ['Geen contact','Controleer of <code>akkoord-machine</code> draait.',true];
-  if(s.model==='checking'||s.model==='pending'&&s.device)return ['Opstarten','De modelcontrole moet nog slagen.'];
-  if(s.scratch_blocked)return ['Werkruimte','Controleer vrije ruimte en toegang tot de werkmap van deze machine.',true];
+  if(w.stale)return ['Contact verlopen',`${uiText('uiBeheer.al90SecondenGeenBericht')} <code>akkoord-machine</code> draait.`,true];
+  if(w.model==='missing')return [uiText('uiOpnames.modelOntbreekt'),uiText('uiBeheer.controleerDeInstallatieEnHerstel'),true];
+  if(w.model==='failed')return [uiText('uiBeheer.modelcontroleMislukt'),uiText('uiBeheer.controleerModelbestandenEnStuurprogrammaOp'),true];
+  if(!s)return [uiText('uiBeheer.geenContact'),`${uiText('uiBeheer.controleerOf')} <code>akkoord-machine</code> draait.`,true];
+  if(s.model==='checking'||s.model==='pending'&&s.device)return ['Opstarten',uiText('uiBeheer.deModelcontroleMoetNogSlagen')];
+  if(s.scratch_blocked)return ['Werkruimte',uiText('uiBeheer.controleerVrijeRuimteEnToegang'),true];
   if(placement?.space.paused)return ['Schijf vol','Maak ruimte vrij op de server. De wachtrij blijft bewaard.',true];
-  if(s.active)return ['Bezig',`${deviceName(s.device)} · ${Math.round(s.progress*100)}% verwerkt.`];
-  if(q?.failed)return ['Mislukt','Controleer de oorzaak. Probeer actuele taken opnieuw in de wachtrij.',true];
-  if(!s.device)return ['Wacht op capaciteit','Bekijk de belasting per apparaat onder Details.'];
+  if(s.active)return [uiText('uiBeheer.bezig2'),`${deviceName(s.device)} · ${Math.round(s.progress*100)}% verwerkt.`];
+  if(q?.failed)return [uiText('uiLiedjes.mislukt'),uiText('uiBeheer.controleerDeOorzaakProbeerActuele'),true];
+  if(!s.device)return [uiText('uiBeheer.wachtOpCapaciteit'),uiText('uiBeheer.bekijkDeBelastingPerApparaat')];
   if(!q?.queued&&!q?.running)return ['In rust',''];
-  return [s.short?'Alleen korte taken':'Klaar',s.short?'Nu alleen opnames tot 10 minuten.':''];
+  return [s.short?uiText('uiOpnames.alleenKorteTaken'):uiText('uiBeheer.klaar'),s.short?uiText('uiBeheer.nuAlleenOpnamesTot10'):''];
 }
 
 /** The machine that keeps copies of recordings, as one state for the
  *  storage box: [label, what to do, needs attention]. */
 export function storageState(data:PlacementReport|null|undefined):State {
-  if(!data)return ['Onbekend','Opslagstatus laden lukte niet.',true];
+  if(!data)return [uiText('uiBeheer.onbekend'),uiText('uiBeheer.opslagstatusLadenLukteNiet'),true];
   const {worker:w,transfers:t}=data;
   const failed=t.access+t.checksum+t.target+t.generation+t.other;
-  if(!w)return ['Geen machine',data.s3?'De server gebruikt een rechtstreekse S3-koppeling.':'Opnames staan alleen op deze server.'];
-  if(!w.machine)return ['Geen machine','Opnames staan alleen op deze server. Wil je ze ook of alleen op een eigen machine, kies dan Kopie hier of Alleen hier bij Opnames op de kaart van die machine.'];
-  if(!w.enabled)return ['Uitgeschakeld','Opslag op een machine staat uit in de opslaginstellingen van deze server.'];
-  if(!w.connected)return [w.seen?'Contact verlopen':'Geen contact',`Controleer of <code>akkoord-machine</code> op ${w.name||'de machine'} draait.`,true];
-  if(!w.healthy)return ['Opslag onbereikbaar','Lokale opnames blijven beschikbaar. Kopiëren gaat verder zodra de opslag terug is. Controleer de gekoppelde schijven en toegang tot de opslagmap.',true];
-  if(w.missing)return ['Bestanden ontbreken',`${w.missing} ontbrekende kopieën. Controleer de schijven. Opruimen wacht op de controle.`,true];
-  if(!w.ready)return ['Controle bezig','Wacht op de inventariscontrole.'];
-  if(failed)return ['Kopiëren mislukt','Controleer de bestemming en probeer actuele taken opnieuw.',true];
+  if(!w)return [uiText('uiBeheer.geenMachine'),data.s3?uiText('uiBeheer.deServerGebruiktEenRechtstreekse'):uiText('uiBeheer.opnamesStaanAlleenOpDeze')];
+  if(!w.machine)return [uiText('uiBeheer.geenMachine'),uiText('uiBeheer.opnamesStaanAlleenOpDeze2')];
+  if(!w.enabled)return ['Uitgeschakeld',uiText('uiBeheer.opslagOpEenMachineStaat')];
+  if(!w.connected)return [w.seen?uiText('uiBeheer.contactVerlopen'):uiText('uiBeheer.geenContact'),`${uiText('uiBeheer.controleerOf')} <code>akkoord-machine</code> ${uiText('uiBeheer.op')} ${w.name||'de machine'} draait.`,true];
+  if(!w.healthy)return [uiText('uiBeheer.opslagOnbereikbaar'),uiText('uiBeheer.lokaleOpnamesBlijvenBeschikbaarKopieren'),true];
+  if(w.missing)return ['Bestanden ontbreken',`${w.missing} ${uiText('uiBeheer.ontbrekendeKopieenControleerDeSchijven')}`,true];
+  if(!w.ready)return [uiText('uiBeheer.controleBezig'),uiText('uiBeheer.wachtOpDeInventariscontrole')];
+  if(failed)return [uiText('uiBeheer.kopierenMislukt'),uiText('uiBeheer.controleerDeBestemmingEnProbeer'),true];
   return ['Verbonden',''];
 }
