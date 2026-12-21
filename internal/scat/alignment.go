@@ -58,6 +58,8 @@ func alignmentShape(body string, weighted bool) (counts []int, links []string, w
 	var name string
 	byName := map[string]int{}
 	tabs := tabRows(lines[first:])
+	// Labels and references carry private remarks, not sung syllables.
+	cleanLanes(lines[first:], tabs, func(l string) (string, bool) { return "", header.MatchString(l) })
 	for i, l := range lines[first:] {
 		if h := header.FindStringSubmatch(l); h != nil {
 			name = strings.TrimSpace(h[1])

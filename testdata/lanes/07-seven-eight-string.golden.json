@@ -1,0 +1,42 @@
+{
+  "sections": [
+    {
+      "title": "Intro",
+      "lanes": [
+        {
+          "part": "Gitaar",
+          "row": 1,
+          "end": 9,
+          "n": 0,
+          "strings": [
+            "e",
+            "B",
+            "G",
+            "D",
+            "A",
+            "E",
+            "B"
+          ]
+        },
+        {
+          "part": "Gitaar",
+          "row": 9,
+          "end": 18,
+          "n": 1,
+          "strings": [
+            "e",
+            "B",
+            "G",
+            "D",
+            "A",
+            "E",
+            "B",
+            "F#"
+          ]
+        }
+      ],
+      "shared": []
+    }
+  ],
+  "warnings": []
+}

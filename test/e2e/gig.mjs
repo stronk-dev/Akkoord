@@ -4,10 +4,10 @@
 // clock, volgende card, Podiumlicht, a pedal key mapped to next song, the
 // lock), the stage plot with a read-only link seen signed out and revoked, and
 // the tuner on a fake microphone reading A4.
-// usage: node test/e2e/gig.mjs <baseURL> <invite> [screenshot dir]
+// usage: node test/e2e/gig.mjs <baseURL> <invite> <bass> <wind> <kit> <sub> [screenshot dir]
 import { readFileSync } from 'node:fs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
-const [BASE, INV, SHOTS] = process.argv.slice(2);
+const [BASE, INV, BASS, WIND, KIT, SUB, SHOTS] = process.argv.slice(2);
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j,t}})()`;
 const fx = n => readFileSync(new URL('../../testdata/bulk/' + n, import.meta.url), 'utf8');
 const DAY = '2027-01-15';
@@ -108,7 +108,7 @@ try {
   const lines = `return [...document.querySelectorAll('#gigSheet .gs-time dt')].map((d,i)=>d.textContent+' '+document.querySelectorAll('#gigSheet .gs-time dd b')[i].textContent).join('|')`;
   check(await A.until(`return (${lines.replace('return ', '')})==='17:30 Laden|18:15 Soundcheck|20:00 Deuren open|20:30 Set 1|20:37 Pauze|20:52 Set 2|20:57 Einde|23:00 Uiterlijk klaar'`, 8000), 'set times computed from the setlist (durations, the break)', await A.ev(lines));
   check(await A.ev(`return [...document.querySelectorAll('#gigSheet .gs-songs li')].map(l=>l.querySelector('.t').textContent).join(' ')==='20:30 20:34 20:37 20:52'`), 'each song has its planned time');
-  check(await A.ev(`return !!document.querySelector('#gigSheet a[href^="tel:"]')&&!!document.querySelector('#gigSheet a[href="/band/podium"]')`), 'contact phone and the stage plot link on the sheet');
+  check(await A.ev(`return !!document.querySelector('#gigSheet a[href^="tel:"]')&&!!document.querySelector('#gigSheet a[href^="/band/podium?event="]')`), 'contact phone and the stage plot link on the sheet');
   await A.ev(`window.__printed=0;window.print=()=>{window.__printed++}`);
   await A.click('#gigSheet [data-g=print]');
   check(await A.ev(`return window.__printed===1&&/Draaiboek · Gigband/.test(document.getElementById('print').textContent)&&/20:52/.test(document.getElementById('print').textContent)`), 'Afdrukken prints the day sheet');
@@ -188,11 +188,37 @@ try {
   // An empty plan starts from the members' fixed roles: one tap puts the line-up on the stage.
   const rolesBefore = await A.ev(`const me=await (await fetch('/api/me')).json();const ms=await (await fetch('/api/members')).json();const m=ms.find(x=>x.id===me.id);return m?{roles:m.roles??[],usual:m.usual??m.roles??[]}:null`);
   check((await A.ev(req('PUT', '/api/planner/roles', { roles: ['zang', 'gitaar'], usual: ['zang', 'gitaar'] }))).status < 300, 'fixed roles for the plot');
+  const player=async (invite,name)=>{
+    const tab=await newPage(BASE);
+    await tab.join(invite,name);
+    return (await tab.ev(req('GET','/api/me'))).j.id;
+  };
+  const anna=(await A.ev(req('GET','/api/me'))).j.id;
+  const [bram,lies,jules,vera]=await Promise.all([player(BASS,'Bram'),player(WIND,'Lies'),player(KIT,'Jules'),player(SUB,'Vera')]);
+  check((await A.ev(req('PUT',`/api/members/${vera}/tier`,{tier:'invaller'}))).status<300,'the stand-in only plays the gig');
+  const parts=(member,...roles)=>roles.map((role,i)=>({member,role,lead:i===0,own_part:role==='zang'}));
+  const others=[...parts(anna,'gitaar','zang'),...parts(lies,'altsaxofoon','toetsen'),...parts(jules,'drums','backings')];
+  check((await A.ev(req('PUT','/api/planner/lineup',{slots:[...others,...parts(bram,'bas','zang')]}))).status===200,'four players with two parts each');
+  check((await A.ev(req('PUT',`/api/planner/events/${ev.id}/lineup`,{slots:[...others,...parts(vera,'bas')]}))).status===200,'the gig has its own line-up');
   await A.go("/band/podium");
   check(await A.until(`return document.querySelector('#ppStart [data-p=fill]')&&document.getElementById('ppStart').textContent.includes('Begin met jullie bezetting')`), 'Podium: an empty plan offers Begin met jullie bezetting');
   await A.click('#ppStart [data-p=fill]');
   const filled = await A.until(`const p=await (await fetch('/api/stageplot')).json();return p.rev>0&&p.body.items.length>=2&&p.body`, 8000);
-  check(filled && filled.items.some(i => i.k === 'zang' && i.l) && filled.items.some(i => i.k === 'gitaar') && !(await A.ev(`return !!document.getElementById('ppStart')`)), 'the line-up stands on the stage, named, and the offer is gone', filled);
+  const bass=filled?.items?.find(i=>i.m===bram);
+  check(filled?.items?.length===4 && filled.inputs.length===12 && bass?.roles.length===2 && filled.items.some(i=>i.m===jules && i.y<25) && !filled.items.some(i=>i.m===vera),'four players, twelve channels and the singing drummer stays at the back',filled);
+  check(filled?.inputs?.some(i=>i.who==='Bram' && i.mic==='DI') && filled.inputs.some(i=>i.who==='Bram' && i.mic==='SM58'),'both the bass and vocal microphone have an owner');
+  const tonight=(await A.ev(req('GET',`/api/stageplot?event=${ev.id}`))).j;
+  check(!tonight.own && tonight.body.items.some(i=>i.m===vera && i.x===bass?.x && i.for==='Bram') && tonight.body.inputs.some(i=>i.who==='Vera' && i.out),'the stand-in takes the bass position and the omitted mic is struck');
+  await A.ev(`window.print=()=>{};document.querySelector('#bPlot [data-p=print]').click()`);
+  check(await A.ev(`return document.querySelectorAll('#print .k-persoon').length===4 && document.querySelector('#print thead')?.textContent.includes('Wie')`),'the printout has names, parts and channels');
+  await A.size(390,844);
+  check(await A.until(`const grid=document.querySelector('#ppGrid'),row=document.querySelector('#ppIn tbody tr');return grid && row && Math.abs(grid.clientWidth/grid.clientHeight-4/3)<0.04 && getComputedStyle(row).display==='grid' && row.getBoundingClientRect().right<=390 && [...grid.querySelectorAll('.k-persoon')].every(i=>i.offsetHeight>=44)`),'phone: full-width 4:3 stage, readable cards and touch targets');
+  const engineer=await newPage(BASE);
+  const readLink=(await A.ev(req('POST','/api/stageplot/links'))).j;
+  await engineer.size(390,844);
+  await engineer.send('Page.navigate',{url:readLink.url});
+  check(await engineer.until(`return document.querySelectorAll('.stage .k-persoon').length===4 && document.querySelector('.channels thead')?.textContent.includes('Wie') && [...document.querySelectorAll('.channels tbody tr')].filter(row=>row.textContent.includes('Bram')).length===2 && document.documentElement.scrollWidth<=390`),'signed out: the engineer can see both parts on a phone');
+  await A.ev(req('DELETE',`/api/stageplot/links/${readLink.ref}`));
   if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(400); await A.ev(`document.querySelector('#bPlot')?.scrollIntoView({block:'start'})`); await sleep(250); await A.shot(`${process.env.E2E_SHOTS}/u66-podium-${w}.png`) }
   await A.size(1280, 860);
   const cur = (await A.ev(req('GET', '/api/stageplot'))).j;

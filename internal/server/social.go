@@ -37,6 +37,9 @@ import (
 
 func (s *server) sceneRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/scene/voorjou", s.auth(s.sceneForYou))
+	mux.Handle("POST /api/scene/avonden", s.auth(s.putScene))
+	mux.Handle("PUT /api/scene/avonden/{id}", s.auth(s.putScene))
+	mux.Handle("POST /api/scene/avonden/{id}/oproep", s.auth(s.jamCall))
 	mux.Handle("GET /api/scene/agenda", s.auth(s.sceneAgenda))
 	mux.Handle("PUT /api/scene/follow/{id}", s.auth(s.sceneFollow))
 	mux.Handle("GET /api/scene/events/{id}", s.auth(s.getScene))
@@ -96,12 +99,42 @@ func (s *server) scene(w http.ResponseWriter, r *http.Request) (sceneView, bool)
 	v := sceneView{e: e, tier: tiers[e.Band]}
 	v.host = store.Full(v.tier)
 	v.acting = m.Workspace.ID == e.Band && store.Full(m.Tier)
+	if e.Band == 0 {
+		v.host = e.HostAccount == m.Account
+	}
 	v.rsvp, v.has = s.st.MyRSVP(ctx, e.ID, m.Account)
-	if !store.SceneVisible(e.Visibility, e.State, v.tier, v.has && v.rsvp.Status != "removed") {
+	if !v.host && !store.SceneVisible(e.Visibility, e.State, v.tier, v.has && v.rsvp.Status != "removed") {
 		writeErr(w, http.StatusNotFound, "not found")
 		return v, false
 	}
 	return v, true
+}
+
+// personalHost never grants access to the open band's songs or takes.
+func (s *server) personalHost(w http.ResponseWriter, r *http.Request) (sceneView, bool) {
+	v, ok := s.scene(w, r)
+	if !ok {
+		return v, false
+	}
+	if !v.host || v.e.Band != 0 {
+		writeErr(w, 403, "only the organizer")
+		return v, false
+	}
+	return v, true
+}
+
+func (s *server) canOrganize(r *http.Request) prikCan {
+	m, ctx := member(r), r.Context()
+	if s.st.PersonName(ctx, m.Account) == "" {
+		return refuse("card", "Zet je muzikantkaart met je naam aan om een avond te organiseren.")
+	}
+	if s.st.FrozenUntil(ctx, m.Account) != 0 {
+		return refuse("frozen", reachMessage(errFrozen))
+	}
+	if until := s.st.ProbationUntil(ctx, m.Account); until != 0 {
+		return refuse("probation", "Een avond organiseren kan na je proeftijd op "+prikDate(until)+".")
+	}
+	return prikCan{OK: true}
 }
 
 // hostScene: the event, for a host action (a lid or invaller of the host band, in that band).
@@ -147,7 +180,11 @@ func sceneErr(w http.ResponseWriter, err error) {
 // pingScene: the event's page changed for the host band and everyone with an answer.
 func (s *server) pingScene(r *http.Request, e store.SceneEvent) {
 	ev := liveEvent{Type: "changed", Topic: "scene", Path: "/api/scene/events/" + strconv.FormatInt(e.ID, 10), Client: clientID(r)}
-	s.hub.publish(e.Band, ev)
+	if e.Band == 0 {
+		s.hub.publishAccount(e.HostAccount, ev)
+	} else {
+		s.hub.publish(e.Band, ev)
+	}
 	for _, a := range s.st.RSVPAccounts(r.Context(), e.ID) {
 		s.hub.publishAccount(a, ev)
 	}
@@ -175,6 +212,9 @@ func (s *server) notifyMoved(r *http.Request, e store.SceneEvent, moved []store.
 func (s *server) scenePreferences(r *http.Request, card store.MusicianCard) (string, []string, error) {
 	ctx, m := r.Context(), member(r)
 	region := regionKey(card.Region)
+	if m.Tier == store.TierHome && card.On {
+		return region, card.Instruments, nil
+	}
 	if !store.Full(m.Tier) {
 		return region, nil, nil
 	}
@@ -243,7 +283,7 @@ func (s *server) sceneAgenda(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	items, err := s.st.SceneAgenda(r.Context(), m.Account, from, store.Full(m.Tier))
+	items, err := s.st.SceneAgenda(r.Context(), m.Account, from, store.Full(m.Tier) || m.Tier == store.TierHome && s.st.Musician(r.Context(), m.Account))
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -267,7 +307,7 @@ func (s *server) sceneAgenda(w http.ResponseWriter, r *http.Request) {
 	names := map[string]string{}
 	for i := range items {
 		ws := items[i].Band
-		if _, ok := genres[ws]; !ok && store.Full(m.Tier) {
+		if _, ok := genres[ws]; ws != 0 && !ok && store.Full(m.Tier) {
 			genres[ws] = nil
 			if _, shown := s.pageShown(r, ws); shown {
 				if page, err := s.st.BandPageOf(r.Context(), ws); err == nil {
@@ -286,7 +326,7 @@ func (s *server) sceneAgenda(w http.ResponseWriter, r *http.Request) {
 		rl = append(rl, map[string]string{"id": id, "name": n})
 	}
 	sort.Slice(rl, func(i, j int) bool { return rl[i]["name"] < rl[j]["name"] })
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "regions": rl, "local": local, "today": s.now().Format(time.DateOnly), "prefer_match": store.Full(m.Tier) && len(card.Instruments) > 0})
+	writeJSON(w, http.StatusOK, map[string]any{"organize": s.canOrganize(r), "organizer": s.st.PersonName(r.Context(), m.Account), "items": items, "regions": rl, "local": local, "today": s.now().Format(time.DateOnly), "prefer_match": store.Full(m.Tier) && len(card.Instruments) > 0})
 }
 
 func (s *server) sceneFollow(w http.ResponseWriter, r *http.Request) {
@@ -362,11 +402,17 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 	}
 	e.Region, e.RegionName = shownRegion(e.Region)
 	tier, _ := s.st.MemberTier(ctx, m)
+	personal := e.Band == 0
+	owner := personal && v.host
+	player := store.Full(tier) || tier == store.TierHome && s.st.Musician(ctx, m.Account)
+	if tier == store.TierHome {
+		m.DisplayName = s.st.PersonName(ctx, m.Account)
+	}
 	follows, _ := s.st.Follows(ctx, m.Account)
 	out := map[string]any{
-		"event": e, "host": v.host, "acting": v.acting, "followed": follows[e.Band],
+		"event": e, "host": v.host, "acting": v.acting || owner, "followed": follows[e.Band],
 		"profile":  map[string]any{"name": m.DisplayName, "band": m.Workspace.Name, "tier": tier},
-		"can_play": (e.Kind == "jam" || e.Kind == "open") && store.Full(tier),
+		"can_play": (e.Kind == "jam" || e.Kind == "open") && player,
 	}
 	if v.acting {
 		// Openbaar (the public agenda): offered when the server and the band's
@@ -381,10 +427,20 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 			}
 			out["announcement"], out["last_announcement"] = current, last
 		}
+	}
+	if v.acting || owner {
 		if e.Kind == "jam" { // the jam-oproep (invaller.go): which instruments were called; never who was asked
 			out["calls"] = s.st.JamCalls(ctx, e.ID)
-			out["call_can"] = s.invalMay(ctx, m, "ask")
-			out["call_limits"] = s.st.InvalLimitsOf(ctx, e.Band)
+			if owner {
+				can := s.canOrganize(r)
+				if s.st.PersonCalls(ctx, m.Account) >= store.PersonCallsMax {
+					can = refuse("dates", "Je hebt de afgelopen zeven dagen al drie oproepen gedaan.")
+				}
+				out["call_can"] = can
+			} else {
+				out["call_can"] = s.invalMay(ctx, m, "ask")
+				out["call_limits"] = s.st.InvalLimitsOf(ctx, e.Band)
+			}
 			callable := []string{}
 			if js, err := s.st.JamInstruments(ctx, e.ID); err == nil && e.Effective == store.VisHub && e.Day >= s.now().Format("2006-01-02") {
 				for _, j := range js {
@@ -411,8 +467,8 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 	}
 	// Only the host manages every answer. A fan profile never gets other
 	// attendees' names, even if its account has another musician profile.
-	host := v.host && store.Full(tier)
-	seeNames := host || store.Full(tier) && v.has && v.rsvp.Status == "going" && v.rsvp.ShowName
+	host := owner || v.host && store.Full(tier)
+	seeNames := host || player && v.has && v.rsvp.Status == "going" && v.rsvp.ShowName
 	people := []scenePerson{}
 	named := map[int64]bool{}
 	namedMembers := map[int64]bool{}
@@ -454,7 +510,7 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 		}
 		out["instruments"] = instruments
 	}
-	if v.insider() && store.Full(tier) {
+	if !personal && v.insider() && store.Full(tier) {
 		pool, err := s.st.Pool(ctx, e, m.Account)
 		if err != nil {
 			serverErr(w, err)
@@ -527,9 +583,25 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+func validLevel(level string) bool {
+	return level == "" || level == "all" || level == "beginners" || level == "advanced"
+}
+
 // putScene: the host sets who sees the event and how it runs.
 func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.hostScene(w, r)
+	create := r.Method == "POST"
+	personal := create || strings.HasPrefix(r.Pattern, "PUT /api/scene/avonden/")
+	var v sceneView
+	var ok bool
+	if create {
+		m := member(r)
+		v.e = store.SceneEvent{HostAccount: m.Account, BandName: s.st.PersonName(r.Context(), m.Account), State: "bevestigd"}
+		ok = true
+	} else if personal {
+		v, ok = s.personalHost(w, r)
+	} else {
+		v, ok = s.hostScene(w, r)
+	}
 	if !ok {
 		return
 	}
@@ -547,6 +619,10 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := req.SceneSettings
+	if !validLevel(in.Level) {
+		writeErr(w, http.StatusBadRequest, "unknown level")
+		return
+	}
 	if in.Kind == "" {
 		in.Kind = v.e.Kind
 	}
@@ -559,7 +635,7 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Address = cleanName(in.Address, 200)
-	if !s.publicAgendaOn(r) || !s.st.MayPublic(r.Context(), v.e.Band) {
+	if personal || !s.publicAgendaOn(r) || !s.st.MayPublic(r.Context(), v.e.Band) {
 		in.Public = nil // not offered: keep what was stored (it is not listed anyway)
 	}
 	var okText bool
@@ -624,6 +700,29 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if personal {
+		if !in.Cancel || create {
+			if c := s.canOrganize(r); !c.OK {
+				prikRefused(w, c)
+				return
+			}
+		}
+		// Cancelling is also available to a frozen organizer, without a way to publish changes.
+		if in.Cancel && !create {
+			day, part, start = v.e.Day, v.e.Part, v.e.Start
+			e := v.e
+			in = store.SceneSettings{Kind: e.Kind, Visibility: e.Visibility, Venue: e.Venue, City: e.City, Level: e.Level, Region: e.Region, Address: e.Address, Blurb: e.Blurb, Rules: e.Rules, GuestCap: e.GuestCap, PlayCap: e.PlayCap, Approval: e.Approval, Cancel: true}
+		}
+		in.Venue = cleanName(in.Venue, 100)
+		in.City = cleanName(in.City, 80)
+		if (in.Kind != "jam" && in.Kind != "open") || in.ShareLyrics || in.MonthlyCount != 0 || in.Visibility != store.VisHub || in.Venue == "" || in.City == "" || in.Region == "" || day < s.now().Format(time.DateOnly) && !in.Cancel || create && in.Cancel || !create && (req.Rev == nil || req.SceneRev == nil) {
+			writeErr(w, 400, "invalid evening")
+			return
+		}
+		if !in.Cancel && !s.allowSocialText(w, r, strings.Join([]string{in.Venue, in.City, in.Blurb, in.Rules, in.Address}, "\n")) {
+			return
+		}
+	}
 	e, err := s.st.SetScene(r.Context(), member(r), v.e, in, day, part, start)
 	if errors.Is(err, store.ErrStale) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale"})
@@ -633,11 +732,15 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		sceneErr(w, err)
 		return
 	}
-	moved := day != v.e.Day || part != v.e.Part || start != v.e.Start
+	if create {
+		writeJSON(w, http.StatusCreated, e)
+		return
+	}
+	moved := day != v.e.Day || part != v.e.Part || start != v.e.Start || personal && in.Cancel
 	if moved {
 		s.sceneChanged(r, v.e, false)
 	}
-	if moved || in.MonthlyCount != 0 {
+	if !personal && (moved || in.MonthlyCount != 0) {
 		s.pingLinkedBands(r)
 		s.hub.publish(v.e.Band, liveEvent{Type: "changed", Topic: "planner", Client: clientID(r)})
 	}
@@ -684,7 +787,11 @@ func (s *server) putRSVP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notifyMoved(r, e, moved)
 	if rv.Status == "pending" && (!v.has || v.rsvp.Status != "pending") {
-		s.sceneNotify(r, e, "request", s.st.HostAccounts(r.Context(), e.Band), "")
+		hosts := []int64{e.HostAccount}
+		if e.Band != 0 {
+			hosts = s.st.HostAccounts(r.Context(), e.Band)
+		}
+		s.sceneNotify(r, e, "request", hosts, "")
 	}
 	s.pingScene(r, e)
 	writeJSON(w, http.StatusOK, rv)
@@ -707,7 +814,11 @@ func (s *server) deleteRSVP(w http.ResponseWriter, r *http.Request) {
 
 // decideRSVP {approve}: the host approves a pending answer or removes someone.
 func (s *server) decideRSVP(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.hostScene(w, r)
+	v, ok := s.scene(w, r)
+	if ok && !(v.acting || v.e.Band == 0 && v.host) {
+		writeErr(w, 403, "only the organizer")
+		return
+	}
 	if !ok {
 		return
 	}
@@ -738,7 +849,7 @@ func (s *server) decideRSVP(w http.ResponseWriter, r *http.Request) {
 // ---------- the open jam ----------
 
 func jamOnly(w http.ResponseWriter, v sceneView) bool {
-	if v.e.Kind != "jam" {
+	if v.e.Band == 0 || v.e.Kind != "jam" {
 		writeErr(w, http.StatusNotFound, "not a jam")
 		return false
 	}

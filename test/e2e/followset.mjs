@@ -412,10 +412,11 @@ try {
   check(await at(b,'/setlijsten/'+listen.id),'same listening list');
   await a.click('#lMain [data-a=listen]');
   const row=i=>`return document.querySelector('#lItems [aria-current=step]')?.dataset.i==='${i}' && stage.hidden`;
-  check(await b.until(row(1))&&await a.until("return !recAudio.paused"),'Luisteren skips the missing take on both screens');
+  check(await b.until(row(1))&&await a.until("return recAudio.paused && document.querySelector('#plAudio')?.paused===false"),'Luisteren skips the missing take on both screens');
   await a.click('#recMini [data-m=qnext]');
   check(await b.until(row(3))&&await a.until(row(3)),'same take after a break marks its distinct occurrence');
-  check(await b.ev("return recAudio.paused && recMini.hidden"),'following a listening queue stays silent');
+  check(await a.until("return document.querySelector('#plAudio')?.readyState>=1 && plAudio.paused && plAudio.currentTime<.1"),'a manual advance prepares the repeated take paused at its own start');
+  check(await b.ev("return recAudio.paused && recMini.hidden && !document.getElementById('plAudio')"),'following a listening queue stays silent');
   if(shots)await b.shot(shots+'/listening-390.png');
   await a.click('#recMini [data-m=x]');
   check(await b.until("return !document.querySelector('#lItems [aria-current=step]')"),'closing the queue clears the cue');

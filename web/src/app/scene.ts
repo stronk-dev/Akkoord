@@ -12,7 +12,7 @@ import { eventPath } from './destinations.ts';
 // (internal/server/social.go); this file only draws and sends.
 // DESIGN §7.0.2, UX §4n.
 
-import { $, esc, api, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may, musician } from './core.ts';
+import { $, esc, api, copy, modal, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may, musician } from './core.ts';
 import { hostNight } from './hostnight.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
@@ -28,6 +28,8 @@ import { instSelect, instValue, instStyle, wireInst, showInst } from './instpick
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
 interface Ev {
+  venue?: string; city?: string;
+  level: string;
   series?: {ordinal: number; weekday: number; following?: boolean};
   id: number; rev: number; scene_rev: number; band: number; band_name: string; day: string; part: string; start: string; plan_kind: string; state: string;
   visibility: string; effective: string; kind: string; region: string; region_name?: string; address?: string; blurb: string; approval: boolean;
@@ -95,6 +97,9 @@ const CSS = `
   .scfilter>*{flex:none}
   #scResetRegion:not([hidden]){display:inline-flex;align-items:center}
   .scfilter button.sm{padding-inline:8px}
+  #scLevel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  #scLevel>span{display:none}
+  #scLevel button.sm{white-space:normal;line-height:1.2;padding:4px;font-size:13px}
   #scPeriods button{font-size:13px}
 }
 
@@ -185,21 +190,24 @@ function previewSeries(f: HTMLFormElement) {
 const back = (href: string, label: string) => `<a class="sm btn tkback" href="${href}" aria-label="${esc(label)}">${icon('back')}</a>`;
 
 // The agenda's kind and region: the account's last choice (J42), read again when the agenda opens.
-let kindFilter = '', regionFilter = '', genreFilter = '', period = 'week', matchOnly = false;
+const levels: Record<string, string> = { all: 'Alle niveaus', beginners: 'Beginners welkom', advanced: 'Gevorderd' };
+const levelOptions = (value: string) => Object.entries(levels).map(([id, name]) => `<option value="${id}"${id === value ? ' selected' : ''}>${name}</option>`).join('');
+let levelFilter = '', kindFilter = '', regionFilter = '', genreFilter = '', period = 'week', matchOnly = false;
 function keptAgenda(local: string, prefer: boolean) {
   const k: Record<string, unknown> = settings.agendaFilter ?? {};
+  levelFilter = typeof k.level === 'string' && Object.hasOwn(levels,k.level) ? k.level : '';
   kindFilter = ['gig', 'jam', 'open'].includes(k.kind as string) ? k.kind as string : '';
   regionFilter = typeof k.region === 'string' ? k.region.slice(0, 60) : local;
   genreFilter = typeof k.genre === 'string' ? k.genre.slice(0, 100) : '';
   period = k.period === 'tonight' || k.period === 'series' ? k.period : 'week';
   matchOnly = k.match === undefined ? prefer : k.match === '1';
 }
-const keepAgenda = () => setSetting('agendaFilter', { kind: kindFilter, region: regionFilter, genre: genreFilter, period, match: matchOnly ? '1' : '0' });
+const keepAgenda = () => setSetting('agendaFilter', { level: levelFilter, kind: kindFilter, region: regionFilter, genre: genreFilter, period, match: matchOnly ? '1' : '0' });
 
 /** Draw the scene route into Scene's pane. */
 export async function showScene(main: HTMLElement, r: SceneRoute) {
   css();
-  if (r.kind === 'scene') return showAgenda(main);
+  if (r.kind === 'scene') { cur = null; ++request; return showAgenda(main) }
   return showEvent(main, r.id);
 }
 
@@ -234,15 +242,31 @@ function tileActs(i: Item) {
   if (i.mine === 'going') return `<span class="scpill going">Je gaat</span><a class="btn sm" href="/ik/agenda">${icon('calendar')} In je agenda</a>`;
   if (i.mine) return `<span class="scpill">${esc(i.mine === 'waitlist' ? 'Wachtlijst' : 'Aangevraagd')}</span>`;
   if (i.host) return '';
-  if (i.kind !== 'gig' && tier() !== 'aanhang') return `<a class="btn sm" href="/scene/${i.id}#meespelen">Ik speel mee</a>`;
+  if (i.kind !== 'gig' && tier() !== 'aanhang' && musician()) return `<a class="btn sm" href="/scene/${i.id}#meespelen">Ik speel mee</a>`;
   return `<button class="sm" data-come="${i.id}">${icon('check')} Ik kom</button>`;
 }
 async function showAgenda(main: HTMLElement) {
   document.title = 'Spelen · Scene · Akkoord';
-  const r = await api<{ items: Item[]; regions: Region[]; today: string; local: string; prefer_match: boolean }>('GET', '/api/scene/agenda');
+  const r = await api<{ organize: {ok:boolean; message?:string}; organizer:string; items: Item[]; regions: Region[]; today: string; local: string; prefer_match: boolean }>('GET', '/api/scene/agenda');
   if (!main.isConnected) return;
   if (!r.ok) { main.innerHTML = '<p class="tkpanel">De avonden konden niet worden geladen.</p>'; return }
   const {items, regions, today} = r.j;
+  if (new URLSearchParams(location.search).has('organiseren')) {
+    const {organize, organizer} = r.j;
+    await loadRegions();
+    if (!main.isConnected) return;
+    const event: Ev = { id:0, rev:0, scene_rev:0, band:0, band_name:organizer, day:today, part:'avond', start:'20:00', plan_kind:'repetitie', state:'bevestigd',
+      visibility:'hub', effective:'hub', kind:'jam', region:r.j.local, blurb:'', approval:false, guest_cap:0, play_cap:0, rules:'', share_lyrics:false, votes_locked:false, level:'all' };
+    document.title = 'Een avond organiseren · Akkoord';
+    main.innerHTML = `<header>${back('/scene/spelen','Terug naar Spelen')}<h2>Een avond organiseren</h2></header>
+      <div class="tkpanel scwrap" id="scNewNight">${organize.ok ? hostHtml({event}) : `<p>${esc(organize.message ?? '')}</p>`}</div>`;
+    const f = main.querySelector<HTMLFormElement>('#scHost');
+    if (f) {
+      wireHost(f);
+      f.onsubmit = ev => { ev.preventDefault(); void saveHost(f,event,false) };
+    }
+    return;
+  }
   const genres = [...new Set(items.flatMap(i => i.genres ?? []))].sort((a,b) => a.localeCompare(b,'nl'));
   const matches = [...new Set(items.flatMap(i => i.match ? [i.match] : []))];
   keptAgenda(r.j.local, r.j.prefer_match);
@@ -256,13 +280,13 @@ async function showAgenda(main: HTMLElement) {
   });
   const tile = (i: Item) => `<li data-item="${i.id}"><a href="/scene/${i.id}" data-ev="${i.id}">
     <span class="scdate"><span class="wd">${esc(dayOf(i.day).toLocaleDateString('nl-NL', { weekday: 'short' }))}</span><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
-    <span class="scbody"><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${esc(i.band_name)}</b>
-      <span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.region_name || i.region, i.series && monthlyLabel(i.series), i.followed && 'Je volgt deze band'].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
+    <span class="scbody"><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${i.band ? '' : 'met '}${esc(i.band_name)}</b>
+      <span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.venue, i.city, i.region_name || i.region, i.kind !== 'gig' && levels[i.level], i.series && monthlyLabel(i.series), i.followed && 'Je volgt deze band'].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
       ${i.match ? `<span class="scgap">Plek voor ${esc(i.match)}</span>` : ''}${facesHtml(i)}</span></a>
     <span class="sctacts">${period === 'series' ? seriesButton(i, i.host) : ''}${tileActs(i)}</span></li>`;
   const draw = () => {
     const shown = items.filter(i => (!kindFilter || i.kind === kindFilter) && (!regionFilter || i.region === regionFilter)
-      && (!genreFilter || i.genres?.includes(genreFilter)) && (!matchOnly || i.match || i.mine || i.host)
+      && (!levelFilter || i.kind !== 'gig' && i.level === levelFilter) && (!genreFilter || i.genres?.includes(genreFilter)) && (!matchOnly || i.match || i.mine || i.host)
       && (period === 'tonight' ? i.day === today && i.part === 'avond' : period === 'series' ? !!i.series : true));
     viewSwitch(wrap.querySelector<HTMLElement>('#scViews')!, shown, (mode, region) => {
       main.querySelector('#scFilt')?.setAttribute('aria-pressed', String(!!regionFilter || mode === 'kaart'));
@@ -288,8 +312,9 @@ async function showAgenda(main: HTMLElement) {
       });
       const later = period === 'week' ? [...byDay.keys()].sort().findIndex(d => d > days[6]) : -1;
       if (later >= 0) groups.splice(later,0,`${later ? '' : '<p class="small">Deze week niets gevonden.</p>'}<h2>Later</h2>`);
-      wrap.querySelector('#scList')!.innerHTML = groups.join('') || `<p class="small">${!items.length ? 'Nog niets gedeeld.' : period === 'tonight' ? 'Vanavond niets gevonden.' : period === 'series' ? 'Geen vaste avonden gevonden.' : 'Geen avonden gevonden.'}</p>${kindFilter || regionFilter || genreFilter || matchOnly ? '<button type="button" data-reset>Filters wissen</button>' : ''}`;
+      wrap.querySelector('#scList')!.innerHTML = groups.join('') || `<p class="small">${!items.length ? 'Nog niets gedeeld.' : period === 'tonight' ? 'Vanavond niets gevonden.' : period === 'series' ? 'Geen vaste avonden gevonden.' : 'Geen avonden gevonden.'}</p>${levelFilter || kindFilter || regionFilter || genreFilter || matchOnly ? '<button type="button" data-reset>Filters wissen</button>' : ''}`;
     }, { memo: 'agendaView' });
+    for (const b of wrap.querySelectorAll<HTMLElement>('[data-level]')) b.setAttribute('aria-pressed', String(b.dataset.level === levelFilter));
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-sk]')) b.setAttribute('aria-pressed', String(b.dataset.sk === kindFilter));
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-period]')) b.setAttribute('aria-pressed', String(b.dataset.period === period));
     wrap.querySelector('[data-gap]')?.setAttribute('aria-pressed', String(matchOnly));
@@ -301,13 +326,16 @@ async function showAgenda(main: HTMLElement) {
       <div id="scPeriods" role="group" aria-label="Wanneer">
         <button data-period="tonight">Vanavond</button><button data-period="week">Deze week</button><button data-period="series">Vaste avonden</button>
       </div>
-      ${musician() ? `<nav class="scfind" aria-label="Oproepen"><a class="btn sm" href="/scene/spelen/support">${icon('users')} Gezocht voor een avond</a><a class="btn sm" href="/scene/spelen/wil-spelen">${icon('note')} Wil spelen</a></nav>` : ''}
+      <nav class="scfind" aria-label="Oproepen">${musician() ? `<a class="btn sm" href="/scene/spelen/support">${icon('users')} Gezocht voor een avond</a><a class="btn sm" href="/scene/spelen/wil-spelen">${icon('note')} Wil spelen</a>` : ''}<a class="btn sm" id="scOrganize" href="/scene/spelen?organiseren=1">${icon('plus')} Een avond organiseren</a></nav>
       <div class="scfilter" role="group" aria-label="Filters">
         <button class="sm" id="scResetRegion" type="button" hidden></button>
         ${matches.length ? `<button type="button" class="sm" data-gap>Plek voor ${matches.length === 1 ? esc(matches[0]) : 'mijn instrument'}</button>` : ''}
         ${[['', 'Alles'], ['gig', 'Optredens'], ['jam', 'Jams'], ['open', 'Open repetities']].map(([k, l]) => `<button class="sm" data-sk="${k}" aria-pressed="false">${l}</button>`).join('')}
         ${regions.length ? `<label class="small" id="scRegionL">Regio <select id="scRegion"><option value="">Overal</option>${regions.map(x => `<option value="${esc(x.id)}"${x.id === regionFilter ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
         ${genres.length ? `<label class="small">Genre <select id="scGenre"><option value="">Alle genres</option>${genres.map(g => `<option${genreFilter === g ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></label>` : ''}
+      </div>
+      <div class="scfilter" id="scLevel" role="group" aria-label="Niveau">
+        <span class="small">Niveau</span>${Object.entries(levels).map(([id,label]) => `<button type="button" class="sm" data-level="${id}" aria-pressed="false">${label}</button>`).join('')}
       </div>
       <div id="scViews"></div><div id="scDays" role="group" aria-label="Spring naar een dag"></div><div id="scList"></div>
     </div>`;
@@ -335,10 +363,11 @@ async function showAgenda(main: HTMLElement) {
       wrap.querySelector<HTMLSelectElement>('#scRegion')!.value = '';
       keepAgenda(); draw(); return;
     }
+    if (el?.dataset.level) { levelFilter = levelFilter === el.dataset.level ? '' : el.dataset.level; keepAgenda(); draw(); return }
     if (el?.dataset.period) { period = el.dataset.period; keepAgenda(); draw(); return }
     if (el?.hasAttribute('data-gap')) { matchOnly = !matchOnly; keepAgenda(); draw(); return }
     if (el?.hasAttribute('data-reset')) {
-      kindFilter = regionFilter = genreFilter = ''; matchOnly = false;
+      levelFilter = kindFilter = regionFilter = genreFilter = ''; matchOnly = false;
       for (const input of wrap.querySelectorAll<HTMLSelectElement>('#scRegion,#scGenre')) input.value = '';
       keepAgenda(); draw(); return;
     }
@@ -409,16 +438,19 @@ async function showEvent(main: HTMLElement, id: number) {
   document.title = `${KIND_NL[e.kind]} · ${e.band_name} · Akkoord`;
   const jam = e.kind === 'jam', insider = p.pool !== undefined;
   main.innerHTML = `<header>${back('/scene/spelen', 'Terug naar Spelen')}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
-      <span class="sp"></span>${p.host ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow" aria-label="${p.followed ? 'Band niet meer volgen' : 'Band volgen'}">${icon(p.followed ? 'check' : 'star')} ${p.followed ? 'Volgend' : e.series ? 'Band volgen' : 'Volgen'}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
+      <span class="sp"></span>${p.host || !e.band ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow" aria-label="${p.followed ? 'Band niet meer volgen' : 'Band volgen'}">${icon(p.followed ? 'check' : 'star')} ${p.followed ? 'Volgend' : e.series ? 'Band volgen' : 'Volgen'}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
       ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}
-      ${p.acting && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
+      ${p.acting && e.band !== 0 && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
       <div class="scfacts">
-        <div class="row"><b>${esc(when(e))}</b>${p.acting ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Agenda</a>` : p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
+        <div class="row"><b>${esc(when(e))}</b>${p.acting && e.band ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Agenda</a>` : p.acting || p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
+        ${!e.band ? `<div id="scVenue"><b>${esc(e.venue)} · ${esc(e.city)}</b> · Georganiseerd door ${esc(e.band_name)}</div>` : ''}
+        ${e.kind !== 'gig' ? `<div id="scLevelText">${esc(levels[e.level])}</div>` : ''}
+        ${e.effective === 'hub' ? `<div class="row"><button class="sm" data-sc="share">${icon('copy')} Delen</button><span class="small">Link voor wie is ingelogd</span></div>` : ''}
         ${e.series ? `<div id="scSeries">Vaste avond · ${esc(monthlyLabel(e.series))}. ${p.acting ? 'Wijzigingen gelden alleen voor deze datum.' : 'Meld je per datum aan.'} ${seriesButton(e, p.host)}</div>` : ''}
         <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
-        ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting && may('beheer') ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>`}
+        ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting && e.band && may('beheer') ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>`}
       </div>
       ${samenHtml(p.samen, e.band_name, e.id)}
       ${whoHtml(p)}
@@ -427,7 +459,7 @@ async function showEvent(main: HTMLElement, id: number) {
       ${insider && p.takes?.length ? takesHtml(p) : ''}
       ${costsSlot(e.id, 'h3').replace('class="wbwcosts"', 'class="scsec wbwcosts" id="scCosts"')}
       ${p.acting && jam && e.state !== 'geschrapt' ? jamCallHtml(p.instruments ?? [], p.call_instruments, p.calls, p.call_can, p.call_limits) : ''}
-      ${p.acting ? hostHtml(p) : p.host && p.host_slug ? `<p class="small">Jullie band organiseert dit. <button class="sm" data-sc="tohost">Beheren als ${esc(e.band_name)}</button></p>` : ''}
+      ${p.acting ? (!e.band && e.state === 'geschrapt' ? '' : hostHtml(p)) : p.host && p.host_slug ? `<p class="small">Jullie band organiseert dit. <button class="sm" data-sc="tohost">Beheren als ${esc(e.band_name)}</button></p>` : ''}
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scEvent')!;
   const night = wrap.querySelector<HTMLDetailsElement>('#scNight');
@@ -442,19 +474,7 @@ async function showEvent(main: HTMLElement, id: number) {
       if (draft.dataset.rev !== fresh.dataset.rev || draft.dataset.scene !== fresh.dataset.scene) conflict(draft);
     }
     const form = draft ?? fresh;
-    kindFields(form);
-    form.oninput = () => { form.dataset.dirty = '1' };
-    form.onchange = () => { form.dataset.dirty = '1'; kindFields(form) };
-    instStyle(); wireInst(form);
-    // The jam's instrument rows (J57): add one, take one away (the last one empties).
-    if (!form.dataset.rowsWired) form.dataset.rowsWired = '1', form.addEventListener('click', e => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sc=addinst],[data-sc=rminst]');
-      if (!b) return;
-      form.dataset.dirty = '1';
-      if (b.dataset.sc === 'addinst') { const ol = form.querySelector('.scinsts')!; ol.insertAdjacentHTML('beforeend', jamRow()); kindFields(form); ol.querySelector<HTMLSelectElement>('li:last-child select')?.focus(); return }
-      const li = b.closest('li')!;
-      if (li.parentElement!.children.length > 1) li.remove(); else li.querySelector<HTMLSelectElement>('select')!.value = '';
-    });
+    wireHost(form);
   }
   wrap.querySelector('[data-a=announce]')?.addEventListener('click', () => gigSheet(id, redraw));
   if (firstVisit && p.announcement && new URLSearchParams(location.search).has('aankondigen')) void gigSheet(id, redraw);
@@ -472,7 +492,7 @@ async function showEvent(main: HTMLElement, id: number) {
   };
   const fb = main.querySelector<HTMLElement>('#scFollow');
   if (fb) fb.onclick = click;
-  if (p.acting) loadHostSongs();
+  if (p.acting && e.band) loadHostSongs();
   else loadOwnSongs();
   if (firstVisit && location.hash === '#meespelen') wrap.querySelector('#scMine')?.scrollIntoView({block:'start'});
   fillCosts(main);
@@ -495,7 +515,7 @@ function whoHtml(p: Page) {
   if (audience) { groups.delete('Publiek'); groups.set('Publiek', audience) }
   return `<section class="scsec" id="scWho"><h3>${icon('people')} Wie komt er</h3>
     ${groups.size ? `<div id="scPeople">${[...groups].map(([label, people]) =>
-      `<div class="scgroup"><h4>${esc(label)}</h4><ul class="scppl">${people.map(x => `<li class="scpill">${esc(x.name)} · ${esc(x.band)}${playedHint(x.played_with)}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}
+      `<div class="scgroup"><h4>${esc(label)}</h4><ul class="scppl">${people.map(x => `<li class="scpill">${esc([x.name,x.band].filter(Boolean).join(" · "))}${playedHint(x.played_with)}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}
     ${p.audience ? '<div id="scAudience">Ook publiek</div>' : ''}
     ${!groups.size && !p.audience ? `<p class="small">${p.profile.tier === 'aanhang' ? 'Alleen muzikanten die zich met naam aanmelden zien hier namen.' : !p.host && (!p.mine?.show_name || p.mine.status !== 'going') ? 'Als je je met naam aanmeldt en een plek hebt, zie je de andere muzikanten die hun naam delen.' : 'Nog geen namen om te tonen.'}</p>` : ''}</section>`;
 }
@@ -510,7 +530,7 @@ function rsvpHtml(p: Page) {
   return `<section class="scsec" id="scMine"><h3>${icon('check')} Aanmelden</h3>
     ${m ? `<p id="scStatus"><b>${esc(STATUS_NL[m.status] ?? m.status)}</b>${m.category === 'meespelen' ? ` om mee te spelen${m.instrument ? ` (${esc(m.instrument)})` : ''}` : ' als publiek'}. <button class="sm" data-sc="cancel">Afmelden</button></p>` : ''}
     <form id="scRsvp" class="form">
-      <p class="small">Je meldt je aan als <b>${esc(p.profile.name)} · ${esc(p.profile.band)}</b>${aanhang ? ' (aanhang: je komt als publiek)' : ''}.</p>
+      <p class="small">Je meldt je aan als <b>${esc([p.profile.name,p.profile.band].filter(Boolean).join(" · "))}</b>${aanhang ? ' (aanhang: je komt als publiek)' : ''}.</p>
       ${e.kind !== 'gig' ? `<fieldset class="field"><legend>Hoe kom je?</legend><div class="checks">
         <label class="check"><input type="radio" name="cat" value="meespelen"${cat === 'meespelen' ? ' checked' : ''}${p.can_play ? '' : ' disabled'}> Meespelen${p.can_play ? '' : ' <span class="small">(als lid of invaller van een band)</span>'}</label>
         <label class="check"><input type="radio" name="cat" value="publiek"${cat === 'publiek' ? ' checked' : ''}> Publiek</label></div></fieldset>` : '<input type="hidden" name="cat" value="publiek">'}
@@ -557,28 +577,33 @@ function takesHtml(p: Page) {
     ${(p.takes ?? []).map(t => `<div class="pv-row"><span><b>${esc(t.name)}</b>${t.publisher ? `<small>${esc(t.publisher)}</small>` : ''}</span>${previewHtml(`/api/scene/events/${p.event.id}/takes/${t.id}/audio`,t.name,'Opnames van de avond',t.duration)}</div>`).join('')}</section>`;
 }
 
-function hostHtml(p: Page) {
+type HostPage = Pick<Page,'event'|'instruments'|'rsvps'|'candidate_takes'|'takes'|'public_agenda'|'page_gig'>;
+function hostHtml(p: HostPage) {
   const e = p.event, rs = p.rsvps ?? [];
   const insts = p.instruments ?? [];
-  const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc(x.name)} · ${esc(x.band)}</b>${playedHint(x.played_with)} <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? 'wacht op jullie' : 'afgemeld door jullie')}${x.show_name ? '' : ' · naam verborgen voor anderen'}</span></span>
+  const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc([x.name,x.band].filter(Boolean).join(" · "))}</b>${playedHint(x.played_with)} <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? 'wacht op jullie' : 'afgemeld door jullie')}${x.show_name ? '' : ' · naam verborgen voor anderen'}</span></span>
     <span class="acts">${x.status === 'pending' ? `<button class="sm pri" data-sc="approve" data-id="${x.id}">Goedkeuren</button>` : ''}${x.status !== 'removed' ? `<button class="sm" data-sc="remove" data-id="${x.id}">Afmelden</button>` : ''}</span></li>`;
   // Zichtbaarheid and the settings are a lid's (tiers.go lidOnly); an
   // invaller of the band still sees and handles the Aanmeldingen.
-  return `<section class="scsec" id="scHostSec"><h3>${icon('sliders')} Organiseren</h3>
-    ${!may('beheer') ? '<p class="small" id="scLidOnly">Wie dit ziet en de gegevens van de afspraak wijzigt een lid van de band.</p>' : `<form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
+  return `<section class="scsec" id="scHostSec"><h3>${icon('sliders')} ${e.id ? 'Organiseren' : 'Nieuwe avond'}</h3>
+    ${e.band && !may('beheer') ? '<p class="small" id="scLidOnly">Wie dit ziet en de gegevens van de afspraak wijzigt een lid van de band.</p>' : `<form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
       <div role="alert" data-conflict hidden>De afspraak is intussen gewijzigd. Je invoer staat hieronder. <a href="/scene/${e.id}" target="_blank" rel="noopener">Bekijk de huidige versie</a> of <button type="button" class="sm">Verwerp mijn invoer en herlaad</button></div>
-      <fieldset class="field" data-visibility><legend>Wie ziet dit in Akkoord?</legend><div class="checks">
+      ${!e.band ? `<p>Je plaatst deze avond in Spelen als <b>${esc(e.band_name)}</b>. Iedereen in de Scene ziet je naam, de zaal en de plaats. Zet het precieze adres alleen bij Adres.</p>
+        <div class="field-pair"><label class="field">Naam van de zaal <input name="venue" value="${esc(e.venue ?? '')}" required maxlength="100"></label>
+          <label class="field">Plaats <input name="city" value="${esc(e.city ?? '')}" required maxlength="80"></label></div>` :
+        `<fieldset class="field" data-visibility><legend>Wie ziet dit in Akkoord?</legend><div class="checks">
         ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ' <span class="small">(eerst bevestigen in de agenda)</span>' : ''}</label>`).join('')}
-      </div>${publicHtml(p)}</fieldset>
-      <div class="field-pair" id="scWhen"><label class="field">Datum <input name="day" type="date" required value="${esc(e.day)}"></label>
+      </div>${publicHtml(p)}</fieldset>`}
+      <div class="field-pair" id="scWhen"><label class="field">Datum <input name="day" type="date" required${e.id ? '' : ` min="${esc(e.day)}"`} value="${esc(e.day)}"></label>
         <label class="field">Dagdeel <select name="part">${(['middag', 'avond'] as const).map(x => `<option value="${x}"${e.part === x ? ' selected' : ''}>${esc(PART_NL[x] ?? x)}</option>`).join('')}</select></label>
         <label class="field">Begint <input name="start" type="time" value="${esc(e.start)}"></label></div>
       <p class="small">Verschuif je de datum of tijd, dan hoort iedereen die zich aanmeldde het meteen. Het verandert ook in de agenda.</p>
       <div class="field-pair">
-        <label class="field"><span>Soort</span><select name="kind">${Object.entries(KIND_NL).map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label class="field"><span>Regio</span><select name="region">${regionOptions(e.region)}</select></label>
+        <label class="field"><span>Soort</span><select name="kind">${Object.entries(KIND_NL).filter(([k]) => e.band || k !== 'gig').map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field"><span>Regio</span><select name="region"${e.band ? '' : ' required'}>${regionOptions(e.region)}</select></label>
       </div>
-      ${e.series || e.state === 'geschrapt' ? '' : `<div data-kinds="jam">
+      <label data-kinds="jam open" class="field">Niveau <select name="level">${levelOptions(e.level)}</select></label>
+      ${!e.band || e.series || e.state === 'geschrapt' ? '' : `<div data-kinds="jam">
         <label class="field">Herhalen <select name="monthly_count" aria-describedby="scDates">
           <option value="0">Alleen deze datum</option>
           ${Array.from({length:11}, (_, i) => `<option value="${i+2}">Maandelijks · ${i+2} avonden in totaal</option>`).join('')}
@@ -595,12 +620,12 @@ function hostHtml(p: Page) {
         <span class="small">Minstens één instrument. Zonder aantal is er geen limiet.</span></fieldset>
       <label data-kinds="jam open" class="field">Huisregels <textarea name="rules" rows="2" maxlength="2000">${esc(e.rules)}</textarea></label>
       <label class="check"><input type="checkbox" name="approval"${e.approval ? ' checked' : ''}> Aanmeldingen goedkeuren</label>
-      <label data-kinds="jam" class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> Tekst delen met deelnemers <span class="small">(alleen eigen nummers, alleen op de avond)</span></label>
-      <label data-kinds="jam" class="check"><input type="checkbox" name="votes_locked"${e.votes_locked ? ' checked' : ''}> Stemmen sluiten</label>
-      <div class="actions"><button class="pri" type="submit">Bewaren</button></div>
+      ${e.band ? `<label data-kinds="jam" class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> Tekst delen met deelnemers <span class="small">(alleen eigen nummers, alleen op de avond)</span></label>
+      <label data-kinds="jam" class="check"><input type="checkbox" name="votes_locked"${e.votes_locked ? ' checked' : ''}> Stemmen sluiten</label>` : ''}
+      <div class="actions"><button class="pri" type="submit">${e.id ? 'Bewaren' : 'Plaatsen'}</button>${e.id && !e.band ? '<button id="scCancelNight" type="submit">Avond afgelasten</button>' : ''}</div>
     </form>`}
-    <h3>${icon('people')} Aanmeldingen</h3>
-    <ul class="tkcards" id="scRsvps">${rs.map(rsvpRow).join('') || '<li class="small">Nog niemand.</li>'}</ul>
+    ${!e.id ? '' : `<h3>${icon('people')} Aanmeldingen</h3>
+    <ul class="tkcards" id="scRsvps">${rs.map(rsvpRow).join('') || '<li class="small">Nog niemand.</li>'}</ul>`}
     ${p.candidate_takes?.length ? `<h3>${icon('wave')} Takes van deze avond delen met wie meespeelde</h3>
       <div class="checks">${p.candidate_takes.map(t => `<label class="check"><input type="checkbox" data-sc="attach" data-id="${t.id}"${p.takes?.some(x => x.id === t.id) ? ' checked' : ''}> <span>${esc(t.song || t.name)} · ${Math.round(t.duration)} s <span class="small">${esc([t.song && t.name, t.publisher, t.linked ? 'gekoppeld' : 'controleer de afspraak'].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>` : ''}
   </section>`;
@@ -608,7 +633,7 @@ function hostHtml(p: Page) {
 
 /** Openbaar (the public agenda /uitagenda), under Scene: only when the server
  *  and the plan offer it, shown while Scene is chosen on a confirmed event. */
-function publicHtml(p: Page) {
+function publicHtml(p: HostPage) {
   const e = p.event;
   if (!p.public_agenda || e.state !== 'bevestigd') return '';
   return `${p.page_gig ? '<p class="small" id="scPageGig">Ook openbaar via de <a href="/band/bandpagina">bandpagina</a>. Pas daar de publicatie aan om het optreden te verbergen.</p>' : ''}
@@ -649,13 +674,19 @@ async function click(e: MouseEvent) {
   if (!b || !cur) return;
   const id = +(b.dataset.id ?? 0), p = cur;
   switch (b.dataset.sc) {
+    case 'share': {
+      const url = `${location.origin}/scene/${p.event.id}`;
+      if (await copy(url)) toast('Link gekopieerd.');
+      else await modal({title:'Kopieer deze link',field:{label:'Link voor wie is ingelogd',value:url},ok:'Sluiten'});
+      return;
+    }
     case 'follow': {
       const r = await api('PUT', `/api/scene/follow/${p.event.band}`, { on: !p.followed });
       if (r.ok) { toast(p.followed ? `Je volgt ${p.event.band_name} niet meer.` : `Je volgt ${p.event.band_name}. Nieuwe evenementen en uitgaven komen in je meldingen en je weekoverzicht.`, 3000, 'nod'); redraw() }
       return;
     }
     case 'tohost': switchTo(p.host_slug!, `/scene/${p.event.id}`); return;
-    case 'call': { b.setAttribute('disabled', ''); await jamCall(p.event.id, b.dataset.inst!); redraw(); return }
+    case 'call': { b.setAttribute('disabled', ''); await jamCall(p.event.id, b.dataset.inst!, !p.event.band); redraw(); return }
     case 'cancel': { const r = await api('DELETE', evPath('/rsvp')); if (!r.ok) failed(r); redraw(); return }
     case 'vote': {
       const on = b.getAttribute('aria-pressed') !== 'true';
@@ -726,6 +757,65 @@ function jamTracks(pid: number, tracks: JamTrack[] | undefined): HTMLElement {
   return box;
 }
 
+function wireHost(form: HTMLFormElement) {
+  kindFields(form);
+  form.oninput = () => { form.dataset.dirty = '1' };
+  form.onchange = () => { form.dataset.dirty = '1'; kindFields(form) };
+  instStyle(); wireInst(form);
+  // The jam's instrument rows (J57): add one, take one away (the last one empties).
+  if (!form.dataset.rowsWired) form.dataset.rowsWired = '1', form.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sc=addinst],[data-sc=rminst]');
+    if (!b) return;
+    form.dataset.dirty = '1';
+    if (b.dataset.sc === 'addinst') { const ol = form.querySelector('.scinsts')!; ol.insertAdjacentHTML('beforeend', jamRow()); kindFields(form); ol.querySelector<HTMLSelectElement>('li:last-child select')?.focus(); return }
+    const li = b.closest('li')!;
+    if (li.parentElement!.children.length > 1) li.remove(); else li.querySelector<HTMLSelectElement>('select')!.value = '';
+  });
+}
+
+async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
+  const val = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
+  const checked = (n: string) => !!(f.elements.namedItem(n) as HTMLInputElement | null)?.checked;
+  if (cancel && !await modal({title:'Deze avond afgelasten?',note:'Iedereen die zich aanmeldde krijgt een melding.',ok:'Afgelasten'})) return;
+  kindFields(f);
+  const instruments: Record<string, number> = Object.create(null);
+  if (val('kind') === 'jam') for (const li of f.querySelectorAll<HTMLElement>('.scinst')) {
+    const k = instValue(li.querySelector<HTMLSelectElement>('select[data-inst]'), 'part'), n = +(li.querySelector<HTMLInputElement>('[name=jcap]')!.value || 0);
+    if (n > 100) { toast('Maximaal 100 per instrument.'); return }
+    if (k) instruments[k] = Math.max(0, n || 0);
+  }
+  const body: Record<string, unknown> = {
+    rev: Number(f.dataset.rev), scene_rev: Number(f.dataset.scene),
+    ...(event.band ? { visibility: (f.elements.namedItem('vis') as RadioNodeList).value } : { visibility:'hub', venue:val('venue'), city:val('city'), cancel }), kind: val('kind'), level: val('level'), region: val('region'), address: val('address'), blurb: val('blurb'),
+    approval: checked('approval'), guest_cap: +val('guest_cap') || 0, play_cap: +val('play_cap') || 0, rules: val('rules'),
+    share_lyrics: checked('share_lyrics'), votes_locked: checked('votes_locked'),
+    ...(f.elements.namedItem('public') ? { public: checked('public') } : {}),
+    day: val('day'), part: val('part'), start: val('start'),
+  };
+  if (body.kind === 'jam') {
+    if (!Object.keys(instruments).length) { toast('Kies minstens één instrument.'); return }
+    body.instruments = instruments;
+    if (+val('monthly_count')) body.monthly_count = +val('monthly_count');
+  } else { body.share_lyrics = false; body.votes_locked = false }
+  const moved = body.day !== event.day || body.part !== event.part || body.start !== event.start;
+  const path = event.band ? evPath() : '/api/scene/avonden' + (event.id ? '/' + event.id : '');
+  const save = f.querySelector<HTMLButtonElement>('.pri[type=submit]')!;
+  if (save.disabled) return;
+  save.disabled=true;
+  const r = await api(event.id ? 'PUT' : 'POST', path, body);
+  save.disabled=false;
+  if (r.ok && !event.id) {
+    toast('Je avond staat in Spelen.',3000,'nod');
+    history.replaceState(null,'','/scene/'+r.j.id);
+    dispatchEvent(new PopStateEvent('popstate'));
+    return;
+  }
+  if (!r.ok) { if (r.status === 409 && r.j?.error === 'stale') { conflict(f); f.querySelector('[data-conflict]')?.scrollIntoView({block:'nearest'}); return } failed(r); return }
+  delete f.dataset.dirty;
+  toast(cancel ? 'Avond afgelast.' : body.monthly_count ? `${body.monthly_count} avonden in de agenda gezet.` : moved ? 'Bewaard. Wie zich aanmeldde hoort de nieuwe tijd.' : 'Bewaard.', 3000, 'nod');
+  redraw();
+}
+
 async function submit(e: SubmitEvent) {
   const f = e.target as HTMLFormElement;
   if (!cur) return;
@@ -750,34 +840,7 @@ async function submit(e: SubmitEvent) {
     redraw();
     return;
   }
-  if (f.id === 'scHost') {
-    kindFields(f);
-    const instruments: Record<string, number> = Object.create(null);
-    if (val('kind') === 'jam') for (const li of f.querySelectorAll<HTMLElement>('.scinst')) {
-      const k = instValue(li.querySelector<HTMLSelectElement>('select[data-inst]'), 'part'), n = +(li.querySelector<HTMLInputElement>('[name=jcap]')!.value || 0);
-      if (n > 100) { toast('Maximaal 100 per instrument.'); return }
-      if (k) instruments[k] = Math.max(0, n || 0);
-    }
-    const body: Record<string, unknown> = {
-      rev: Number(f.dataset.rev), scene_rev: Number(f.dataset.scene),
-      visibility: (f.elements.namedItem('vis') as RadioNodeList).value, kind: val('kind'), region: val('region'), address: val('address'), blurb: val('blurb'),
-      approval: checked('approval'), guest_cap: +val('guest_cap') || 0, play_cap: +val('play_cap') || 0, rules: val('rules'),
-      share_lyrics: checked('share_lyrics'), votes_locked: checked('votes_locked'),
-      ...(f.elements.namedItem('public') ? { public: checked('public') } : {}),
-      day: val('day'), part: val('part'), start: val('start'),
-    };
-    if (body.kind === 'jam') {
-      if (!Object.keys(instruments).length) { toast('Kies minstens één instrument.'); return }
-      body.instruments = instruments;
-      if (+val('monthly_count')) body.monthly_count = +val('monthly_count');
-    } else { body.share_lyrics = false; body.votes_locked = false }
-    const moved = body.day !== cur!.event.day || body.part !== cur!.event.part || body.start !== cur!.event.start;
-    const r = await api('PUT', evPath(), body);
-    if (!r.ok) { if (r.status === 409 && r.j?.error === 'stale') { conflict(f); f.querySelector('[data-conflict]')?.scrollIntoView({block:'nearest'}); return } failed(r); return }
-    delete f.dataset.dirty;
-    toast(body.monthly_count ? `${body.monthly_count} avonden in de agenda gezet.` : moved ? 'Bewaard. Wie zich aanmeldde hoort de nieuwe tijd.' : 'Bewaard.', 3000, 'nod');
-    redraw();
-  }
+  if (f.id === 'scHost') await saveHost(f,cur.event,e.submitter?.id === 'scCancelNight');
 }
 
 /** Live: an event page that changed reloads (unless someone is typing in it). */

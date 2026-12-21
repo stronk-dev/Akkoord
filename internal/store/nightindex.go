@@ -112,11 +112,9 @@ const nightBalances = `
    ) GROUP BY x.event_id
  ),`
 
-// A single read snapshot. Apply visibility before deriving even a night key,
-// searchable title or count. The media predicate is mayViewMedia for a full
-// member. A tray remains its uploader's only. Recording sources and published
-// takes appear in separate columns, never including condensed copies.
-var nightIndexSQL = `WITH` + nightBalances + `
+// The shared part of the evening index and the Agenda recording marker.
+// Callers may further restrict the date range before closing the rec CTE.
+var nightRecords = `
  matched AS MATERIALIZED (` + matchedRounds + `),
  rec AS (
    SELECT r.id,r.day,coalesce(x.part,r.part,'') part,coalesce(r.event_id,x.ev,0) ev,
@@ -124,6 +122,40 @@ var nightIndexSQL = `WITH` + nightBalances + `
    FROM recordings r LEFT JOIN matched x ON r.event_id IS NULL AND x.day=r.day AND x.raw=coalesce(r.part,'')
    WHERE r.workspace_id=?1 AND r.kind='session' AND r.parent_id IS NULL
      AND (r.state!='uploading' OR r.uploaded_by=?2) AND ` + visibleSQL("?2") + `
+`
+
+// MarkRecorded sets only a presence flag on this viewer's planner dates.
+// Never send a recording id, a count or another member's private activity.
+func (s *Store) MarkRecorded(ctx context.Context, m Member, from, to string, events []Event) error {
+	if !Full(m.Tier) || len(events) == 0 {
+		return nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `WITH `+nightRecords+` AND r.day BETWEEN ?3 AND ?4)
+		SELECT DISTINCT ev FROM rec WHERE ev != 0 AND source_rev = 0`, m.Workspace.ID, m.ID, from, to)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	recorded := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		recorded[id] = true
+	}
+	for i := range events {
+		events[i].Recorded = recorded[events[i].ID]
+	}
+	return rows.Err()
+}
+
+// A single read snapshot. Apply visibility before deriving even a night key,
+// searchable title or count. The media predicate is mayViewMedia for a full
+// member. A tray remains its uploader's only. Recording sources and published
+// takes appear in separate columns, never including condensed copies.
+var nightIndexSQL = `WITH` + nightBalances + `
+ ` + nightRecords + `
  ),
  audio AS (
    SELECT day,part,ev,sum(source_rev=0) recordings,sum(source_rev>0) takes,

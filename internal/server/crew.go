@@ -160,7 +160,7 @@ func (j *crewJob) project(ctx context.Context, db crewQuery, g crewGig, host boo
 	if !host && j.Mine != "confirmed" {
 		return nil
 	}
-	if err := db.QueryRowContext(ctx, `SELECT brief,contact,role='sound' AND EXISTS(SELECT 1 FROM stage_plots WHERE workspace_id=?) FROM crew_jobs WHERE id=?`, g.ws, j.ID).Scan(&j.Brief, &j.Contact, &j.Plot); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT brief,contact,role='sound' AND EXISTS(SELECT 1 FROM stage_plots WHERE workspace_id=? AND (event_id IS NULL OR event_id=?)) FROM crew_jobs WHERE id=?`, g.ws, g.id, j.ID).Scan(&j.Brief, &j.Contact, &j.Plot); err != nil {
 		return err
 	}
 	var d store.GigDetails

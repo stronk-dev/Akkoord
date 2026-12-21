@@ -87,9 +87,10 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   let stopComments: (() => void) | undefined;
   const rating = get('.pf-rating');
   let loaded = false;
+  const recording = () => along ? P.following()?.bandSlot() : P.playing();
   function drawRating() {
-    const r = P.playing();
-    const chapter = r?.chapters[activeChapter];
+    const r = recording(), selected = P.following()?.bandSlot();
+    const chapter = selected ? selected.chapters.find(c => c.id === selected.chapter) : r?.chapters[activeChapter];
     // Never use the recording-wide lookup for an unmatched session chapter.
     // An unlinked stretch must not inherit another performance's notes.
     const take = loaded && r?.band && r.id === current
@@ -105,7 +106,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     drawRating();
   }
   function reload() {
-    if (!document.hidden && P.playing()?.band) void loadJudge().then(syncRatings);
+    if (!document.hidden && recording()?.band) void loadJudge().then(syncRatings);
   }
   window.addEventListener('judgechange', syncRatings);
   document.addEventListener('visibilitychange', reload);
@@ -123,9 +124,10 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   layout();
 
   function moments(r: P.PRec, line: Line) {
+    const source = along ? P.following()?.waveforms()[0]?.line : undefined;
     const points = [
       ...r.chapters.flatMap(c => (c.marks ?? []).map(m => ({ ...m, kind: 'flag' }))),
-      ...notes.map(m => ({ ...m, kind: 'chat' })),
+      ...notes.filter(m => !source || onLine(source, m.t)).map(m => ({ ...m, t:source ? toV(source,m.t) : m.t, kind:'chat' })),
     ].filter(m => onLine(line, m.t)).sort((a, b) => a.t - b.t);
     const pct = (v: number) => v * 100 / (line.length || 1);
     lane.innerHTML = (points.length ? `<div class="pf-points">${points.map(m => {
@@ -148,26 +150,21 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   }
   function refresh(r: P.PRec, line: Line, context: string, links: string) {
     syncVisual();
-    if(along){
-      top.innerHTML=`<b>${context}</b><nav></nav>`;
-      moments(r,line);
-      index=-2;
-      return;
-    }
-    if (current !== r.id) {
-      if (!loaded && r.band) reload();
-      get('.pf-parts').innerHTML = partsSlot(r.id, 'pfParts');
-      current = r.id;
+    const item = recording();
+    if (current !== (item?.id ?? -1)) {
+      if (!loaded && item?.band) reload();
+      if (!along) get('.pf-parts').innerHTML = partsSlot(r.id, 'pfParts');
+      current = item?.id ?? -1;
       notes = [];
       stopComments?.();
       if (current > 0) stopComments = watchTimedComments(current, rows => {
         const rec = P.playing();
-        if (rec?.id === current) { notes = rows; moments(rec, P.line()) }
+        if (rec && recording()?.id === current) { notes = rows; moments(rec, P.line()) }
       });
     }
     top.innerHTML = `<b>${context}${r.uploadedBy ? ' · ' + esc(r.uploadedBy) : ''}</b><nav>${links}</nav>`;
     const items = P.queueItems(), at = P.queueState().at;
-    const rows = at < 0 ? [r] : items;
+    const rows = at < 0 ? (along ? [] : [r]) : items;
     get('.pf-queue').innerHTML = rows.map((item, i) => {
       const here = i === Math.max(0, at);
       const duration = here ? line.length : item.qe == null ? item.duration : item.qe - (item.qs || 0);
@@ -188,12 +185,12 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     if (index === i && activeChapter === active) return;
     index = i;
     activeChapter = active;
-    if(!along)drawRating();
+    drawRating();
     const q = P.queueState(), item = q.at >= 0 ? P.queueItems()[q.at + 1] : undefined;
     const text = line.marks[i + 1] ? chapter(r, line.marks[i + 1].ch) : item ? title(item) : '';
     next.textContent = text ? `Hierna · ${text}` : '';
     next.hidden = !text;
-    const song = r.chapters[activeChapter]?.song;
+    const song = P.following()?.bandSlot()?.song || r.chapters[activeChapter]?.song;
     const nav = get('.pf-context nav');
     nav.querySelector('.pf-song')?.remove();
     if (song && !nav.querySelector('a[href^="/liedjes/"]')) nav.insertAdjacentHTML('beforeend', `<a class="pf-song" data-np="go" href="/liedjes/${song}">${icon('note')} Liedje</a>`);

@@ -12,17 +12,25 @@ func (s *Store) AccountStorage(ctx context.Context, acct int64) (total, private 
 	const mine = `(SELECT id FROM members WHERE account_id = ? AND removed_at IS NULL)`
 	var rt, rp, mt, mp int64
 	if err = s.DB.QueryRowContext(ctx, `SELECT coalesce(sum(size), 0), coalesce(sum(CASE WHEN visibility = 'private' THEN size ELSE 0 END), 0)
-		FROM recordings WHERE uploaded_by IN `+mine, acct).Scan(&rt, &rp); err != nil {
+		FROM recordings WHERE workspace_id IS NOT NULL AND uploaded_by IN `+mine, acct).Scan(&rt, &rp); err != nil {
 		return
 	}
 	if err = s.DB.QueryRowContext(ctx, `SELECT coalesce(sum(max(bytes, size)), 0), coalesce(sum(CASE WHEN shared_at IS NULL THEN max(bytes, size) ELSE 0 END), 0)
-		FROM media WHERE uploader_id IN `+mine, acct).Scan(&mt, &mp); err != nil {
+		FROM media WHERE workspace_id IS NOT NULL AND uploader_id IN `+mine, acct).Scan(&mt, &mp); err != nil {
 		return
 	}
-	// Recordings and media without a band are the account's own and private (ownrec.go).
+	// The chosen sample on a visible card is audible outside the account.
 	o, err := s.OwnTotals(ctx, acct)
 	if err != nil {
 		return
 	}
-	return rt + mt + o.Bytes, rp + mp + o.Bytes, nil
+	var shared int64
+	if err = s.DB.QueryRowContext(ctx, `SELECT coalesce(sum(coalesce(c.size,r.size)),0)
+		FROM musician_cards m
+		LEFT JOIN card_recordings c ON c.account_id=m.account_id AND c.id=m.sample_recording
+		LEFT JOIN recordings r ON r.owner_account=m.account_id AND r.workspace_id IS NULL AND r.id=m.sample_own
+		WHERE m.account_id=? AND m.shown`, acct).Scan(&shared); err != nil {
+		return
+	}
+	return rt + mt + o.Bytes, rp + mp + o.Bytes - shared, nil
 }

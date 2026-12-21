@@ -6,6 +6,7 @@
 // row with Afspraak van maken. A row opens the evening's page on Erna. Search
 // text stays in this member's tab, outside the route and shared navigation.
 import { $, api, app, esc, full, here, load, nav, on, owner, removeStored, store, undoToast } from './core.ts';
+import { positionMaat } from './demaat.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { nightKey, parseNight, sessionDay } from './mediapure.ts';
@@ -140,13 +141,14 @@ const blank = () => ({q:'',song:'',place:'',who:'',open:false});
 let filter=blank(), offset=0, expanded=false, filterOwner='';
 let refresh: (()=>void)|undefined;
 /** Agenda → Geweest: the past evenings, newest first, by month, with search and filters. */
-export async function showGeweest(box:HTMLElement, tabs:string) {
+export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promise<string>) {
   const who=owner();
   if(filterOwner!==who){filterOwner=who;filter=blank();offset=0;expanded=false}
   const ro=app.me?.band_status?.state==='readonly';
   box.innerHTML=`${tabs}<div id="gw" class="jdwrap">
     <div class="jhead"><h2 id="agTitle">Geweest</h2>
       ${ro?'':`<button class="sm lidonly" id="snNew" data-tip="Een avond vastleggen die niet in de planner stond, zoals een jam">${icon('plus')} Avond vastleggen</button>`}</div>
+    <div id="snRhythm" hidden></div>
     <form role="search" id="snForm" autocomplete="off">
       <div class="snSearch">
         <input type="search" name="q" maxlength="100" placeholder="Zoek in wat geweest is" aria-label="Zoek in wat geweest is">
@@ -228,7 +230,18 @@ export async function showGeweest(box:HTMLElement, tabs:string) {
   form.oninput=e=>search(e.target===field('open')?0:250);
   form.onsubmit=e=>{e.preventDefault();search()};
   $('snReset').onclick=()=>{filter=blank();filters();search();field('q').focus()};
-  refresh=()=>void draw();
+  const strip = $('snRhythm');
+  let score = 0;
+  async function overview() {
+    const id = ++score, html = await rhythm();
+    if (!current() || id !== score) return;
+    const offset = strip.querySelector('.deMaat')?.scrollLeft;
+    strip.hidden = !html;
+    strip.innerHTML = html;
+    if (html) positionMaat(strip, offset);
+  }
+  refresh=()=>{void overview();void draw()};
+  void overview();
   await draw();
 }
 
@@ -349,6 +362,7 @@ const styles=`
 .snLoose{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line)}.snLoose .snLine{border-bottom:0;min-width:0}.snLoose>[data-link-night]{justify-self:start;margin:-6px 0 12px 6px;min-height:40px}
 /* Inside the Agenda's column (app.html, J68): its padding and width are the column's, not a second frame. */
 #gw.jdwrap{grid-template-columns:minmax(0,1fr);padding:0;max-width:none}
+@media(max-width:700px){#gw.jdwrap{gap:6px}}
 #gw h3{margin:0;font-size:17px}
 #gw button,#sessionForm button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 #snForm{display:grid;gap:12px}
@@ -397,6 +411,10 @@ const styles=`
 #sessionForm :is(input,select){width:100%;font-size:16px;font-weight:400;color:var(--ink)}
 #sessionForm .dlga button{white-space:normal;min-height:42px}
 @container sessies (max-width:680px){
+  /* The rhythm strip already reserves room for labels and a scrollbar.
+     Keep the search, filters and first evenings together on a phone. */
+  #snRhythm .deMaat{margin-bottom:0}
+  .snSearch{row-gap:2px}
   #gw :is(button,input:not([type=checkbox])){min-height:42px;font-size:14px}
   #gw input:not([type=checkbox]){font-size:16px}
   .snNext,#snFilters{grid-template-columns:1fr}

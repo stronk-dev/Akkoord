@@ -480,14 +480,14 @@ export function jamCallHtml(insts: JamInst[], callable: string[] | undefined, ca
     ? `<button class="sm" disabled data-tip="Eén oproep per instrument per jam">${icon('check')} Oproep: ${esc(i.instrument)} gedaan</button>`
     : `<button class="sm${i.cap && i.going < i.cap ? ' pri' : ''}" data-sc="call" data-inst="${esc(i.instrument)}"${can && !can.ok ? ' disabled' : ''}>${icon('send')} Oproep: ${esc(i.instrument)}${i.cap ? ` <span class="small">(${i.going}/${i.cap})</span>` : ''}</button>`;
   return `<section class="scsec" id="scCall"><h3>${icon('people')} Oproep per instrument</h3>
-    <p class="small">Zes gitaristen en geen drummer? Vraag muzikanten van de invallerlijst in deze regio die die avond vrij zijn. Wie meedoet, staat bij de aanmeldingen; wie niet reageert, zie je nooit. Eén oproep per instrument${limits ? `; telt als een van jullie ${limits.dates_max} datums per week` : ''}.</p>
+    <p class="small">Zes gitaristen en geen drummer? Vraag muzikanten van de invallerlijst in deze regio die die avond vrij zijn. Wie meedoet, staat bij de aanmeldingen; wie niet reageert, zie je nooit. Eén oproep per instrument${limits ? `; telt als een van jullie ${limits.dates_max} datums per week` : ', maximaal drie oproepen per zeven dagen'}.</p>
     ${can && !can.ok ? `<p class="ivnote ivwarn">${icon('lock')}<span>${esc(can.message ?? '')}</span></p>` : ''}
     <div class="ivcalls">${offer.map(btn).join('')}</div></section>`;
 }
 
 /** The host taps Oproep: drums. */
-export async function jamCall(ev: number, inst: string): Promise<boolean> {
-  const r = await api('POST', `/api/scene/events/${ev}/oproep`, { instrument: inst });
+export async function jamCall(ev: number, inst: string, personal = false): Promise<boolean> {
+  const r = await api('POST', `/api/scene/${personal ? 'avonden' : 'events'}/${ev}/oproep`, { instrument: inst });
   toast(r.ok ? `Oproep verstuurd: ${inst}. Wie meedoet, komt bij de aanmeldingen.` : r.j?.message ?? 'Dat lukte niet.', 5000, r.ok ? 'nod' : 'shake');
   return r.ok;
 }
