@@ -1,3 +1,4 @@
+import { t as msg, tn } from './i18n.ts';
 // Set times (pure): the gig's running order computed from the setlist (each
 // song's Duur:, a break's minutes from its note) and the set clock on stage
 // ("nog 12 min tot pauze", over or under against the plan).
@@ -39,7 +40,7 @@ export function plan(entries: PlanIn[], gap = 0): Plan {
     if (!e.song) {
       if (cur.songs) { cur.dur = t - cur.at; sets.push(cur) }
       const dur = breakSeconds(e.note);
-      items.push({ kind: 'break', title: 'Pauze', at: t, dur, guessed: false, set: n });
+      items.push({ kind: 'break', title: msg('context.pause'), at: t, dur, guessed: false, set: n });
       breaks.push({ at: t, dur });
       t += dur;
       if (cur.songs) n++;
@@ -79,20 +80,20 @@ export interface DayLine { at: string; what: string; sub?: string; cue?: Cue }
  */
 export function dayLines(d: { load_in?: string; soundcheck?: string; doors?: string; set_start?: string; set_end?: string; curfew?: string }, p: Plan | null): DayLine[] {
   const out: DayLine[] = [];
-  if (d.load_in) out.push({ at: d.load_in, cue: 'A', what: 'Laden' });
-  if (d.soundcheck) out.push({ at: d.soundcheck, cue: 'B', what: 'Soundcheck' });
-  if (d.doors) out.push({ at: d.doors, cue: 'C', what: 'Deuren open' });
+  if (d.load_in) out.push({ at: d.load_in, cue: 'A', what: msg('chart.loadIn') });
+  if (d.soundcheck) out.push({ at: d.soundcheck, cue: 'B', what: msg('chart.soundcheck') });
+  if (d.doors) out.push({ at: d.doors, cue: 'C', what: msg('chart.doors') });
   const start = d.set_start;
   if (start && p && p.sets.length) {
     for (const s of p.sets) {
-      out.push({ at: clockAt(start, s.at), cue: s.n === 1 ? 'D' : undefined, what: p.sets.length > 1 ? `Set ${s.n}` : 'Set', sub: `${mins(s.dur)}, ${s.songs} liedje${s.songs === 1 ? '' : 's'}${s.guessed ? ` (${s.guessed} zonder Duur:, geschat op 4 min)` : ''}` });
+      out.push({ at: clockAt(start, s.at), cue: s.n === 1 ? 'D' : undefined, what: p.sets.length > 1 ? `Set ${s.n}` : 'Set', sub: `${mins(s.dur)}, ${tn('setlist.songs', s.songs)}${s.guessed ? ` (${msg('chart.estimated', {n:s.guessed})})` : ''}` });
       const b = p.breaks.find(x => x.at === s.at + s.dur);
-      if (b && s.n < p.sets.length) out.push({ at: clockAt(start, b.at), what: 'Pauze', sub: mins(b.dur) });
+      if (b && s.n < p.sets.length) out.push({ at: clockAt(start, b.at), what: msg('context.pause'), sub: mins(b.dur) });
     }
-    out.push({ at: clockAt(start, p.total), what: 'Einde' });
-  } else if (start) out.push({ at: start, cue: 'D', what: 'Aanvang' });
-  if (d.set_end) out.push({ at: d.set_end, what: 'Einde afgesproken set' });
-  if (d.curfew) out.push({ at: d.curfew, cue: 'E', what: 'Uiterlijk klaar' });
+    out.push({ at: clockAt(start, p.total), what: msg('chart.endShow') });
+  } else if (start) out.push({ at: start, cue: 'D', what: msg('chart.begin') });
+  if (d.set_end) out.push({ at: d.set_end, what: msg('chart.agreedEnd') });
+  if (d.curfew) out.push({ at: d.curfew, cue: 'E', what: msg('chart.curfew') });
   const base = toMin(out[0]?.at ?? '00:00');
   // Times after midnight sort after the evening ones.
   return out.map((l, i) => ({ l, i, k: (toMin(l.at) - base + 1440) % 1440 })).sort((a, b) => a.k - b.k || a.i - b.i).map(x => x.l);
@@ -135,8 +136,8 @@ export function clock(p: Plan, i: number, entered: number, now: number, anchor: 
 /** The clock as one line: "nog 12 min tot pauze · 2 min uitloop". */
 export function clockText(c: Clock): string {
   const m = (s: number) => Math.max(0, Math.ceil(s / 60 - 0.001));
-  const left = c.breakLeft !== null ? `pauze: nog ${m(c.breakLeft)} min` : c.toBreak !== null ? `nog ${m(c.toBreak)} min tot pauze` : `nog ${m(c.toEnd)} min tot het einde`;
+  const left = c.breakLeft !== null ? msg('chart.breakLeft',{n:m(c.breakLeft)}) : c.toBreak !== null ? msg('chart.break',{n:m(c.toBreak)}) : msg('chart.end',{n:m(c.toEnd)});
   const d = Math.round(c.delta / 60);
-  const pace = Math.abs(c.delta) < 60 ? 'op schema' : d > 0 ? `${d} min uitloop` : `${-d} min voor`;
+  const pace = Math.abs(c.delta) < 60 ? msg('chart.onTime') : d > 0 ? msg('chart.late',{n:d}) : msg('chart.early',{n:-d});
   return `${left} · ${pace}`;
 }

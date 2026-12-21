@@ -56,7 +56,7 @@ var operations = map[string]string{
 	"Revoke":          `mutation Revoke($id:ID!){revokeSigningKey(id:$id){__typename}}`,
 	"Policy":          `mutation Policy($input:SetPlaybackPolicyInput!){setPlaybackPolicy(input:$input){__typename}}`,
 	"Retention":       `mutation Retention($input:SetMediaRetentionPolicyInput!){setMediaRetentionPolicy(input:$input){__typename}}`,
-	"Video":           `query Video($id:ID!){vodAsset(id:$id){id status sizeBytes expiresAt}}`,
+	"Video":           `query Video($id:ID!){vodAsset(id:$id){id status sizeBytes}}`,
 	"Recording":       `query Recording($id:ID!){dvrRecording(id:$id){dvrHash status sizeBytes durationSeconds isExpired isFinalized}}`,
 	"Stream":          `query Stream($id:ID!){stream(id:$id){id}}`,
 	"DeleteVideo":     `mutation DeleteVideo($id:ID!){deleteVodAsset(id:$id){__typename}}`,
@@ -289,7 +289,6 @@ func (s Signing) Mint(audience string, now time.Time) (string, error) {
 type Object struct {
 	Kind, ID, Name string
 	Bytes, Seconds int64
-	Expires        int64
 }
 
 func (c *Client) Policy(ctx context.Context, o Object, kids []string, origin string) error {
@@ -319,7 +318,6 @@ func (c *Client) Delete(ctx context.Context, o Object) error {
 
 func (c *Client) Poll(ctx context.Context, o *Object) (string, error) {
 	type status struct {
-		ExpiresAt              *time.Time
 		Status                 string
 		SizeBytes              float64
 		DurationSeconds        int64
@@ -339,9 +337,6 @@ func (c *Client) Poll(ctx context.Context, o *Object) (string, error) {
 	}
 	if v.DurationSeconds > 0 {
 		o.Seconds = v.DurationSeconds
-	}
-	if v.ExpiresAt != nil {
-		o.Expires = v.ExpiresAt.Unix()
 	}
 	if v.IsExpired {
 		return "", Missing
@@ -389,7 +384,7 @@ func (c *Client) Inventory(ctx context.Context, prefix string) ([]Object, error)
 				name = a.StreamTitle
 			}
 			if (a.Kind == "DVR" || a.Kind == "VOD") && strings.HasPrefix(name, prefix) && a.DeleteID != "" {
-				out = append(out, Object{Kind: strings.ToLower(a.Kind), ID: a.DeleteID, Name: name, Bytes: int64(a.SizeBytes)})
+				out = append(out, Object{strings.ToLower(a.Kind), a.DeleteID, name, int64(a.SizeBytes), 0})
 			}
 		}
 		if !p.HasNextPage {
@@ -417,7 +412,7 @@ func (c *Client) Inventory(ctx context.Context, prefix string) ([]Object, error)
 		}
 		for _, a := range p.Nodes {
 			if strings.HasPrefix(a.Name, prefix) && a.ID != "" {
-				out = append(out, Object{Kind: "stream", ID: a.ID, Name: a.Name})
+				out = append(out, Object{"stream", a.ID, a.Name, 0, 0})
 			}
 		}
 		if !p.PageInfo.HasNextPage {

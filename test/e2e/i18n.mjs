@@ -182,6 +182,7 @@ try {
     check(await B.until(`return document.documentElement.lang==='en'&&document.getElementById('langH')?.textContent==='Language'`, 12000), 'back to automatic: English from the browser');
   }
 
+  const set = (await call(A, 'POST', '/api/setlists', { name: 'Ochtendzon', items: [{song:song.id, note:'Stilte na het refrein'}] })).j;
   // ---------- the shell in the member's language (I07) ----------
   for (const lang of ['de', 'en', 'fr']) {
     const P = members[lang], c = cat(lang);
@@ -224,6 +225,41 @@ try {
     await P.ev(`document.querySelector('#vTalk .tkside a.tch[data-conv]:not([data-direct])')?.click()`);
     check(await P.until(`const ta=document.querySelector('#vTalk .cvf textarea');return !!ta&&ta.placeholder.startsWith(${JSON.stringify(c['talk.messageTo'].split('{name}')[0])})&&document.querySelector('#vTalk .cvsend')?.ariaLabel===${JSON.stringify(c['talk.send'])}&&document.querySelector('#vTalk [data-a=people] .lbl')?.textContent.trim()===${JSON.stringify(c['talk.readers'])}`), `${lang}: a channel's header and composer`);
     await shot(P, `${lang}-overleg-1440`);
+
+    // A set from the band, a stage view and the same song assigned for practice.
+    // The title, note and section belong to the band and keep their original text.
+    const member = (await call(P, 'GET', '/api/me')).j;
+    check((await call(A, 'POST', '/api/leerlijsten', {member:member.id, song:song.id})).status === 204,
+      `${lang}: the band assigns a song to the learning list`);
+    await P.size(390, 844);
+    await P.go('/setlijsten/' + set.id);
+    check(await P.until(`return ${own('#lMain [data-a=train]')}===${JSON.stringify(c['rail.oefenen'])}
+      && document.querySelector('#lItems .lnoteline')?.textContent==='Stilte na het refrein'
+      && document.querySelector('#lItems a.t')?.textContent.includes('Maanlied')
+      && document.querySelector('#lMain [data-a=listen]')?.ariaLabel===${JSON.stringify(c['setlist.listen'])}`),
+      `${lang}: set list labels and original band note`);
+    const setFit = await fits(P,'#lMain .lplay');
+    check(setFit===true, `${lang}: setlist controls fit at 390`, setFit);
+    await P.click('#lMain [data-a=playall]');
+    check(await P.until(`return !stage.hidden && stagePlay.textContent===${JSON.stringify(c['chart.turn'])}
+      && stageMore.ariaLabel===${JSON.stringify(c['chart.more'])}`), `${lang}: turn pages on stage`);
+    await P.click('#stageMore');
+    check(await P.until(`return document.querySelector('#stageSheetTools h3')?.textContent===${JSON.stringify(c['songs.sheetLabel'])}
+      && stageBigger.ariaLabel===${JSON.stringify(c['chart.larger'])} && stageBigger.offsetWidth>0`),
+      `${lang}: stage sheet and zoom controls`);
+    await P.click('#stageMore');
+    await P.click('#stageX');
+    await P.go('/oefenen?lijst=1');
+    check(await P.until(`return ${own('#vPrac [data-tab=lijst]')}===${JSON.stringify(c['learn.list'])}
+      && document.querySelector('#prLearnL .prq-a b')?.textContent==='Maanlied'
+      && document.querySelector('#prLearnL [data-done]')?.ariaLabel===${JSON.stringify(c['context.done']+': Maanlied')}
+      && document.getElementById('prLearnShare')?.parentElement.textContent.includes(${JSON.stringify(c['learn.share'])})`),
+      `${lang}: learning list, tick action and progress sharing in the reader’s language`);
+    await shot(P,`${lang}-learning-390`);
+    await P.click('#prLearnL [data-done]');
+    check(await P.until(`return document.getElementById('prLearnLeft')?.textContent===${JSON.stringify(c['learn.allChecked'])}
+      && document.querySelector('#prDone [data-reopen]')?.textContent.includes(${JSON.stringify(c['learn.reopen'])})`),
+      `${lang}: completed item can be reopened`);
 
     // A member checking the next rehearsal on a phone needs the same
     // navigation vocabulary across band, personal and scene screens.

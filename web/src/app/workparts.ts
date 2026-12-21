@@ -1,3 +1,4 @@
+import { t as msg, locale } from './i18n.ts';
 import { api, esc } from './core.ts';
 import { type PracticePart, type PracticeParts } from '../music/workplan.ts';
 
@@ -8,20 +9,20 @@ export async function practiceParts():Promise<PracticeParts> {
 
 export function filterHtml(parts:PracticePart[], id:string, value='') {
   if (!parts.length) return '';
-  const opts=(prefix:string, names:string[])=>[...new Set(names.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'nl'))
+  const opts=(prefix:string, names:string[])=>[...new Set(names.filter(Boolean))].sort((a,b)=>a.localeCompare(b,locale()))
     .map(name=>`<option value="${prefix}${esc(name)}"${value===prefix+name?' selected':''}>${esc(name)}</option>`).join('');
   const instruments=opts('i:',parts.map(p=>p.instrument));
   const distinct=opts('p:',parts.filter(p=>p.label!==p.instrument||!p.instrument).map(p=>p.label));
-  return `<select id="${id}" aria-label="Filter op instrument of partij" style="max-width:100%;min-width:0">
-    <option value="">Alle partijen</option><option value="mine"${value==='mine'?' selected':''}>Mijn partijen</option>
-    ${instruments?`<optgroup label="Instrument">${instruments}</optgroup>`:''}
-    ${distinct?`<optgroup label="Partij">${distinct}</optgroup>`:''}
+  return `<select id="${id}" aria-label="${esc(msg('learn.filter'))}" style="max-width:100%;min-width:0">
+    <option value="">${msg('learn.parts')}</option><option value="mine"${value==='mine'?' selected':''}>${msg('learn.myParts')}</option>
+    ${instruments?`<optgroup label="${esc(msg('learn.instrument'))}">${instruments}</optgroup>`:''}
+    ${distinct?`<optgroup label="${esc(msg('learn.part'))}">${distinct}</optgroup>`:''}
   </select>`;
 }
 
 export function partSelect(sel:HTMLSelectElement, parts:PracticePart[], me:number, want?:string) {
   const own=parts.filter(p=>p.players?.some(m=>m.id===me));
   sel.hidden=!parts.length;
-  sel.replaceChildren(new Option('Geen specifieke partij',''),...parts.map(p=>new Option(p.label,p.key)));
+  sel.replaceChildren(new Option(msg('learn.noTarget'),''),...parts.map(p=>new Option(p.label,p.key)));
   sel.value=want??(own.length===1?own[0].key:'');
 }
