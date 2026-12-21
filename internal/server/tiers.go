@@ -117,6 +117,13 @@ var personalRoutes = []string{
 // Each handler acts for the person: nothing of the open band is reachable
 // through them for TierHome (no band posts, no Interesse, no spaces).
 var homeRoutes = []string{
+	"GET /api/me/agenda", "GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
+	// An evening can be hosted without a band. The organizer acts only as the account.
+	"GET /api/scene/agenda", "GET /api/scene/events/{id}", "PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
+	"PUT /api/scene/events/{id}/series-follow", "POST /api/scene/events/{id}/rsvps/{rid}", "POST /api/reports",
+	"POST /api/scene/avonden", "PUT /api/scene/avonden/{id}", "POST /api/scene/avonden/{id}/oproep",
+	"GET /api/wbw/events/{id}", "POST /api/wbw/events/{id}/expenses", "GET /api/wbw",
+	"PUT /api/wbw/expenses/{id}", "DELETE /api/wbw/expenses/{id}", "POST /api/wbw/payments", "POST /api/wbw/payments/{id}", "DELETE /api/wbw/payments/{id}",
 	"GET /api/scene/voorjou",
 	// The Muzikantkaart (bandpage.go).
 	"GET /api/me/muzikantkaart", "PUT /api/me/muzikantkaart", "GET /api/muzikanten", "GET /api/muzikanten/{id}/photo",

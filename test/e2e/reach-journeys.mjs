@@ -629,6 +629,8 @@ export const JOURNEYS = c => {
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=week]')], goal: `#scAgenda:has([data-period=week][aria-pressed=true]):has(#scDays [data-day="${gigDay}"]:enabled) #scList [data-ev="${c.demo.jam}"]` }),
     J('lid-spelen-vanavond', 'lid', 'weekly', 'phone', 'Find a jam tonight', { gigDay: true, moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Vanavond',
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=tonight]')], goal: `#scList [data-ev="${c.demo.jam}"]` }),
+    J('doc-beginners', 'zonderband', 'monthly', 'phone', 'Find a beginner-friendly jam to share with a student', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, home:'Scene → Spelen → Niveau → Beginners welkom → Delen',
+      steps:[nav('scene'),tap('#scTabs [data-tab=agenda]'),tap('#scLevel [data-level=beginners]',{opt:true}),tap(`#scList [data-ev="${c.regularJam}"]`)],goal:'#scEvent:has(#scLevelText) [data-sc=share]' }),
     J('lid-vaste-avond', 'lid', 'monthly', 'phone', 'Follow a recurring jam without signing up for a date', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Vaste avonden → Volgen', act: true,
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=series]')], goal: `#scList [data-series="${c.regularJam}"]` }),
     // SC16: the phone bar's third slot is the Scene for a lid (Oefenen for an invaller), so the daily look is one tap.
@@ -740,6 +742,9 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup [data-lineup-band]')], goal: 'dialog.lued .luedl .luedr' }),
     J('leider-requests', 'leider', 'monthly', 'phone', 'Let in someone who asked to join', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Band → Leden → Wacht op jullie; Vandaag → Te doen (Beslissen)', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#wacht [data-allow], #approvals [data-approval]' }),
+    J('host-person-jam', 'zonderband', 'monthly', 'phone', 'Organize a jam as a named person without a band', {
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Scene → Spelen → Een avond organiseren',
+      steps:[nav('scene'),tap('#scTabs [data-tab=agenda]'),tap('#scOrganize')], goal:'#scNewNight #scHost input[name=venue]' }),
     J('host-jam-night', 'leider', 'monthly', 'phone', 'In a loud room, see who plays now and next on each instrument', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 4,
       home: 'Scene → Spelen → Open jam → Avondlijst',

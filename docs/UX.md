@@ -200,7 +200,7 @@ visitor and audience (2.18).
 **Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
 `leider-release`, `leider-releases`, `lid-cijfers`, `leider-post`, `aan-next`,
 `aan-listen`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
-`host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`,
+`host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`, `host-person-jam`,
 `leider-support`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
 
 **Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,
@@ -1566,13 +1566,22 @@ The rules are in DESIGN §6.5. In the app:
   musician's first topic still has no answer after one day, the moderators
   of that forum can open the question directly from their bell.
 - **Spelen.** *Vanavond* shows this evening, *Deze week* starts with the next seven days
-  (a day strip on desktop) and keeps later dates under *Later*. *Vaste avonden* lists dates in
+  (a day strip on desktop) and keeps later dates under *Later*. *Niveau* remembers whether the player wants
+  events explicitly marked *Beginners welkom*, *Gevorderd* or *Alle niveaus*. Tap a selected level
+  again to restore all events including gigs. *Delen* copies the signed-in event link.
+  *Vaste avonden* lists dates in
   a series. *Volgen* here or on the event follows the recurring jam privately. It never signs
   anyone up. In weeks with a date, the bell opens that night's sign-up with *Ik speel mee*
   (*Ik kom* for audience). Tap *Volgend* on any date to stop. Remember the choice and
   filters for kind, region, genre and instrument. A jam with
   an opening for one of my instruments says *Plek voor …*. Followed bands come first within a
   day. The row shows up to three visible musician names, familiar players first, then *en anderen*.
+- **Een avond organiseren.** After probation a named person opens this form in *Spelen*.
+  Choose a jam or open rehearsal, level, region, venue and town. Everyone in the Scene can
+  see the organizer and report the event. Only the organizer and accepted attendees receive
+  the address. The organizer handles sign-ups, changes and cancellation, and may call the
+  stand-in list three times in a rolling week. Costs are shared between people. Gigs and
+  public listings stay with bands. *Ik* keeps the personal agenda and balances without a band.
 - **Gezocht voor een avond** and **Wil spelen** open from Spelen and from links on the
   Prikbord. A band can place a support or double bill request there or tick *Support gezocht*
   on *Laten weten*. *Wij willen wel* sends a note as the band. Acceptance opens a shared
@@ -5840,7 +5849,7 @@ landing page:
 ## 4o. Pleinen (Dec 2026)
 
 - **Topics** (SC02). Musicians open a question in Scene → Pleinen, or start one directly from the list or a plein. The optional region filters titles across the account. A title suggestion links to an existing discussion without blocking submission. The topic page (`/scene/onderwerp/{id}`) uses flat chronological messages with inline quotes. Starting or replying follows the topic until explicitly switched off. The archive keeps old message links. Regional channels remain available during the transition.
-- **Voor jou** (SC06). Scene opens with the musician's outstanding requests, their own and band calls, contextual tips and up to five recommendations for this week. The region switch follows the account. The rehearsal preparation card stays on Liedjes. The Agenda lives at `/scene/agenda` and Gids combines the musician and band directories. The audience without a musician card retains its agenda. A musician without a band gets the board, without event RSVP privileges.
+- **Voor jou** (SC06). Scene opens with the musician's outstanding requests, their own and band calls, contextual tips and up to five recommendations for this week. The region switch follows the account. The rehearsal preparation card stays on Liedjes. The Agenda lives at `/scene/agenda` and Gids combines the musician and band directories. The audience without a musician card retains its agenda. Musicians can sign up for events and open Spelen even without a band.
 - **Announce a gig** (SC13). In a confirmed gig on the planner day, *Laten weten* offers followers, the Scene agenda, public visibility and a plein card. The appointment, event audience line and card picker open that same sheet. Previous band choices are suggestions until submitted. After the date the host can read the names of people who answered *Ik kom* in *Hoe ging het*. These are RSVPs, not attendance.
 - **Where** (SC01, 20 Dec 2026). The Scene's *Pleinen* tab (`/scene/pleinen`,
   §4n): the forum is beyond the band, so it left Overleg's side list; old

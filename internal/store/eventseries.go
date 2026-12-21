@@ -76,8 +76,8 @@ func createJamSeries(ctx context.Context, tx *sql.Tx, m Member, e SceneEvent, da
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO social_events(event_id,workspace_id,visibility,hub_kind,region,address,blurb,approval,guest_cap,play_cap,rules,share_lyrics,votes_locked,public,created_at,updated_at)
-    SELECT ?, workspace_id,visibility,hub_kind,region,address,blurb,approval,guest_cap,play_cap,rules,0,0,public AND ?,updated_at,updated_at
+		if _, err := tx.ExecContext(ctx, `INSERT INTO social_events(event_id,workspace_id,visibility,hub_kind,region,address,blurb,approval,guest_cap,play_cap,rules,share_lyrics,votes_locked,public,created_at,updated_at,level)
+    SELECT ?, workspace_id,visibility,hub_kind,region,address,blurb,approval,guest_cap,play_cap,rules,0,0,public AND ?,updated_at,updated_at,level
     FROM social_events WHERE event_id=?`, id, publish, e.ID); err != nil {
 			return err
 		}

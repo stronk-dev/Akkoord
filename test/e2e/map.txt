@@ -634,7 +634,9 @@ web/src/app/invaller.ts         invaller repertoire
 internal/server/invaller.go     invaller
 internal/store/invaller.go      invaller repertoire
 test/e2e/invaller.mjs           SELF
-web/src/app/scene.ts            jam wbw agenda invaller
+web/src/app/scene.ts            jam wbw agenda invaller thuis
+internal/db/migrations/0154_scene_level.sql jam agenda reach
+internal/db/migrations/0155_personal_evenings.sql jam thuis wbw samenspelen agenda invaller reach
 internal/server/social.go       jam agenda invaller
 internal/server/publicagenda.go agenda landing
 internal/store/publicagenda.go  agenda

@@ -31,8 +31,8 @@ interface Balance extends Person { balance: number; red?: boolean }
 interface Suggestion { other: Person; from_me: boolean; amount: number }
 interface Overview { total: number; threshold: number; red?: boolean; people: Balance[]; suggestions: Suggestion[]; payments: Payment[]; expenses: Expense[] }
 
-const who = (p: Person) => `${esc(p.name)} <span class="small">· ${esc(p.band)}</span>`;
-const whoTxt = (p: Person) => `${p.name} · ${p.band}`;
+const who = (p: Person) => p.band ? `${esc(p.name)} <span class="small">· ${esc(p.band)}</span>` : esc(p.name);
+const whoTxt = (p: Person) => [p.name,p.band].filter(Boolean).join(" · ");
 const cents = (s: string) => parseEuro(s) ?? 0;
 const plain = (c: number) => euro(c).replace('€ ', '');
 const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
