@@ -451,6 +451,7 @@ try {
   await C.go('/i/' + inv2);
   await C.type('#inbName', 'anna'); await C.age16(); await C.click('#inbA .pri');
   check(await C.until(`return document.getElementById('inbT').textContent.includes('Ben jij anna?')`), 'join: same name warns', await C.text('#inbT'));
+  check(await C.ev(`return document.querySelector('#inbA .pri')?.id==='inbLogin'`), 'join: sign in is the first choice on a duplicate name');
   await C.ev(`[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Niet nu').click()`);
   check(await C.ev(`return (await fetch('/api/me')).status`) === 401, 'join: warning did not log in');
   await A.go('/band/leden');

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +22,7 @@ import (
 // (personalRoutes and bandlessRoutes), so someone who left their last band
 // keeps them. No live event names them: nobody else may know they exist.
 //
-//	GET    /api/me/recordings                 {recordings, media, card}
+//	GET    /api/me/recordings?library=1       {recordings, media, used, quota}
 //	PUT    /api/me/recordings/{id}            {name}
 //	DELETE /api/me/recordings/{id}
 //	GET    /api/me/recordings/{id}/audio[?v=proxy]
@@ -48,7 +50,13 @@ var ownRecRoutesList = []string{
 
 type ownRecView struct {
 	store.OwnRecording
-	Audio string `json:"audio"`
+	Audio     string `json:"audio"`
+	Upload    bool   `json:"upload"`
+	State     string `json:"state"`
+	Working   bool   `json:"working,omitempty"`
+	Shareable bool   `json:"shareable"`
+	Selected  bool   `json:"selected"`
+	Shown     bool   `json:"shown"`
 }
 
 type ownMediaView struct {
@@ -86,9 +94,49 @@ func ownMediaOut(it store.Media) ownMediaView {
 	return v
 }
 
+// personalRecordings is the one account library, also used by the sample
+// picker. Preserve both namespaces: ids, original files and storage targets
+// do not need to move when a recording leaves a band.
+func (s *server) personalRecordings(ctx context.Context, acct int64, c store.MusicianCard) ([]ownRecView, error) {
+	recs, err := s.st.OwnRecordings(ctx, acct)
+	if err != nil {
+		return nil, err
+	}
+	uploads, err := s.st.CardRecordings(ctx, acct)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ownRecView, 0, len(recs)+len(uploads))
+	for _, o := range recs {
+		a := "/api/me/recordings/" + strconv.FormatInt(o.ID, 10) + "/audio"
+		if o.Proxy != "" {
+			a += "?v=proxy"
+		}
+		out = append(out, ownRecView{OwnRecording: o, Audio: a, State: "ready", Shareable: cardShareable(detachedSample(o, acct)), Selected: c.SampleOwn == o.ID, Shown: c.On && c.SampleOwn == o.ID})
+	}
+	for _, u := range uploads {
+		v := s.cardRecOut(u)
+		t := time.UnixMilli(u.Created)
+		o := store.OwnRecording{ID: u.ID, Name: u.Name, Day: t.Format("2006-01-02"), CreatedAt: t.Unix(), Kind: "solo", Size: u.Size, Duration: u.Duration, Ext: u.Ext, Mime: u.Mime}
+		out = append(out, ownRecView{OwnRecording: o, Audio: v.Audio, Upload: true, State: u.State, Working: v.Working, Shareable: v.Shareable, Selected: c.SampleRec == u.ID, Shown: c.On && c.SampleRec == u.ID})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Day == out[j].Day {
+			return out[i].CreatedAt > out[j].CreatedAt
+		}
+		return out[i].Day > out[j].Day
+	})
+	return out, nil
+}
+
 func (s *server) listOwnRecs(w http.ResponseWriter, r *http.Request) {
 	ctx, acct := r.Context(), member(r).Account
-	recs, err := s.st.OwnRecordings(ctx, acct)
+	card, err := s.st.Card(ctx, acct)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	recs, err := s.personalRecordings(ctx, acct, card)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -98,26 +146,24 @@ func (s *server) listOwnRecs(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	outR := make([]ownRecView, 0, len(recs))
-	for _, o := range recs {
-		a := "/api/me/recordings/" + strconv.FormatInt(o.ID, 10) + "/audio"
-		if o.Proxy != "" {
-			a += "?v=proxy"
-		}
-		outR = append(outR, ownRecView{OwnRecording: o, Audio: a})
-	}
 	outM := make([]ownMediaView, 0, len(items))
 	for _, it := range items {
 		outM = append(outM, ownMediaOut(it))
 	}
-	// How many own recordings the Muzikantkaart holds: they live there (cardrec.go).
-	card := 0
-	if s.recDir != "" {
-		if cs, err := s.st.CardRecordings(ctx, acct); err == nil {
-			card = len(cs)
-		}
+	// Old tabs send every listed id to /me/recordings/{id}, even for a
+	// deletion. Only clients that distinguish upload ids can see a mixed list.
+	out := map[string]any{"media": outM}
+	if r.URL.Query().Get("library") != "1" {
+		n := len(recs)
+		recs = slices.DeleteFunc(recs, func(x ownRecView) bool { return x.Upload })
+		out["card"] = n - len(recs)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"recordings": outR, "media": outM, "card": card})
+	out["recordings"] = recs
+	if s.recDir != "" && (store.Full(member(r).Tier) || s.st.HasHome(ctx, acct)) {
+		out["used"] = s.st.CardRecordingsUsed(ctx, acct)
+		out["quota"] = s.st.CardQuota(ctx)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // ownRec loads recording {id} of the signed-in account without a band, or writes 404.

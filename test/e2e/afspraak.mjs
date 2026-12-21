@@ -192,6 +192,14 @@ try {
     check(await A.until(`return !!document.querySelector('${row(prop.id)} .agconf[data-confirm="${prop.id}"]')&&!!document.querySelector('${row(opt.id)} .agconf[data-confirm="${opt.id}"]')`), `Komend: Bevestigen on each open date, outside any menu (${w})`);
     check(await A.ev(`const b=document.querySelector('${row(prop.id)} .agconf'),r=b.getBoundingClientRect();return r.width>0&&r.height>=40&&r.right<=innerWidth+1&&!b.closest('.pop')`), `Komend: the button is a real target (${w})`);
     check(await A.ev(`const r=document.querySelector('${row(gig.id)}');return r?.querySelector('.agload')?.textContent.includes('Laden 17:30 · Brugstraat 4') && r.querySelector('.agset')?.textContent.includes('van 1 klaar') && r.querySelector('.agline')?.textContent.includes('Mist') && !!document.querySelector('#agList .agperiod')`), `gig row: load-in, address, set progress and line-up at ${w}`);
+    check(await A.ev(`const s=document.querySelector('#vAgenda ol.deMaat'), n=s?.querySelector('[data-note="${gig.id}"]');
+      const weeks=[...(s?.children||[])].filter(x=>x.offsetWidth);
+      return weeks.length===${w===390?8:16} && (${w}>390 || s.scrollWidth>s.clientWidth)
+        && n?.getAttribute('href')?.endsWith('/afspraak/${gig.id}') && n.getAttribute('aria-label').includes('Mist')
+        && n.querySelector('b')?.textContent==='Zaterdag' && n.querySelector('ellipse')?.getAttribute('fill')==='var(--st-missing)'
+        && s.querySelector('[data-note="${prop.id}"] ellipse')?.getAttribute('fill')==='none'
+        && [...s.querySelectorAll('a')].every(a=>a.hasAttribute('aria-label') && (!a.offsetWidth || a.offsetWidth>=44))`),
+      `Komend: weekly bars, named gig, open proposal and separate labelled targets (${w})`);
     await shot(A, `komend-bevestigen-${w}`);
     await A.click(`${row(gig.id)} .agwhen`);
     check(await A.until(`return location.pathname.endsWith('/afspraak/${gig.id}')&&!!document.querySelector('#vAfspraak .plkom')`), `the date opens the appointment at ${w}`);
@@ -199,6 +207,19 @@ try {
     check(await B.until(`return !!document.querySelector('#agStill [data-still-all]')&&!!document.querySelector('${row(reh.id)} [data-still]')`), `Komend: Alles klopt nog on top and Klopt nog on an answered row (${w})`);
     await shot(B, `komend-kloptnog-${w}`);
   }
+  await A.go('/agenda/geweest');
+  const previous = `#snRhythm [data-note="${past.id}"]`;
+  check(await A.until(`const weeks=[...document.querySelectorAll('#snRhythm .dmWeek')].filter(x=>x.offsetWidth);
+    return weeks.length===16 && weeks[12].classList.contains('dmNow') && document.querySelector('${previous}')?.getAttribute('href')?.endsWith('/afspraak/${past.id}?fase=erna')`),
+    'Geweest mirrors the bars and links to the past rehearsal');
+  await A.click(previous);
+  check(await A.until(`return location.pathname.endsWith('/afspraak/${past.id}')&&!!document.querySelector('#vAfspraak.active .afphase')`), 'a note opens the rehearsal');
+  await A.go('/agenda');
+  check(await A.until(`return !!document.querySelector('.deMaat a.dmRest')`),'a free week opens planning');
+  const rest = await A.ev(`return new URL(document.querySelector('.deMaat a.dmRest').href).searchParams.get('dag')`);
+  await A.click('.deMaat a.dmRest');
+  check(await A.until(`return location.pathname.endsWith('/planner/${rest.slice(0,7)}') && !!document.querySelector('#inspB [data-part=avond] #plForm')`),
+    'a rest opens the evening planning form in the right month');
   // One tap confirms; the row then says who did.
   await A.size(390, 844);
   await A.go('/agenda');

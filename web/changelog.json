@@ -9,6 +9,52 @@
     ]
   },
   {
+    "id": "2026-12-21-podiumplan",
+    "date": "2026-12-21",
+    "title": "Van bezetting naar podiumplan",
+    "items": [
+      "Bij Band → Leden zet je alle rollen van een bandlid bij elkaar. Kies bij zang of iemand een eigen partij heeft of meezingt. Als iemand je rollen aanpast, krijg je een melding.",
+      "Kan iemand niet? Kies bij de afspraak per rol wie het overneemt. Op het podiumplan van die avond zie je de invallers.",
+      "Elke muzikant krijgt één plek met alle microfoons en DI’s. Pas de inputlijst aan en deel het plan via de briefing met de techniek."
+    ]
+  },
+  {
+    "id": "2026-12-21-mijn-opnames",
+    "date": "2026-12-21",
+    "title": "Eén plek voor je eigen opnames",
+    "items": [
+      "Bij Ik → Mijn opnames vind je je uploads en de privéopnames die je meeneemt als je een band verlaat.",
+      "Kies op je Muzikantkaart bij Zo klinkt het welke opname anderen mogen horen. Verwijder je de kaart, dan blijven je opnames privé bewaard."
+    ]
+  },
+  {
+    "id": "2026-12-21-setspelen",
+    "date": "2026-12-21",
+    "title": "Speel de hele set mee",
+    "items": [
+      "Blader op Podium naar het volgende liedje. De opname staat klaar in de toonsoort van de set, met je eigen mix. Tik op afspelen om te beginnen, met aftellen als je dat hebt aangezet.",
+      "Via Luisteren hoor je de bandtakes met dezelfde instellingen, zonder het grote liedblad."
+    ]
+  },
+  {
+    "id": "2026-12-21-bladlezen",
+    "date": "2026-12-21",
+    "title": "Je eigen partij op de lessenaar",
+    "items": [
+      "Wissel je van bas naar zang? Je blad volgt de bezetting per nummer. Bij zang zie je alleen de tekst en aanwijzingen. Op altsax lees je A als de band C speelt.",
+      "Bij Ik → Instellingen → Weergave → Blad lezen kun je ook kiezen voor akkoorden, alleen tekst, Nashville of Romeinse cijfers. De muziek blijft hetzelfde klinken."
+    ]
+  },
+  {
+    "id": "2026-12-21-eigenavond",
+    "date": "2026-12-21",
+    "title": "Zelf een jam organiseren zonder band",
+    "items": [
+      "Na je proeftijd kun je in Scene bij Spelen een avond plaatsen en aanmeldingen beheren. Alleen wie een plek heeft krijgt het adres.",
+      "Zoek je een eerste jam? Kies bij Niveau voor Beginners welkom en deel de avond met een andere muzikant."
+    ]
+  },
+  {
     "id": "2026-12-21-weekvast",
     "date": "2026-12-21",
     "title": "Een maand repetities in één keer plannen",

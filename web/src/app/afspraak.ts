@@ -12,6 +12,7 @@ import { $, esc, api, app, owner, full, may, nav, type CtxItem } from './core.ts
 import { icon } from './icons.ts';
 import { appointment, sessionHref, mountChecklist, mountWrapUp, type Appointment } from './sessionpage.ts';
 import { mountKom, refreshKom } from './planner.ts';
+import { bandCard } from './boekbaar.ts';
 import { mountDraaiboek, type Details } from './draaiboek.ts';
 import { showRehearsal, rehearsalPanel } from './repetitie.ts';
 import { needsSlot, showNeeds } from './needs.ts';
@@ -29,7 +30,7 @@ import { dayLines } from './settimes.ts';
 import { head as note, stem, finalBar, lines, multiRest, playhead, rehearsalMark, caesura, staffSvg, statusColour, installStaffCss, INK, MUT } from './staff.ts';
 import { cueLayout, PHASES, PHASE_NL, phaseOf, blocksFor, agendaTitle, type Phase, type Block } from './afspraakpure.ts';
 
-type Ev = Appointment & { note?: string; details?: Details; setlist_name?: string };
+type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string };
 const KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden', studio: 'Studiodag' };
 const STATE: Record<string, string> = { voorstel: 'Voorstel', optie: 'Optie', bevestigd: 'Bevestigd', geschrapt: 'Gaat niet door' };
 const today = () => isoLocal(new Date());
@@ -78,17 +79,38 @@ export async function showAfspraak(id: number, following?: () => boolean) {
 /** A live change: the header and Kom je? follow; the rest keeps its state. */
 async function reload() {
   if (!ev) return;
-  const id = ev.id, my = seq;
+  const id = ev.id, my = ++seq;
   const got = await appointment(id) as Ev | undefined;
   if (my !== seq || !got || !active()) return;
-  const changed = got.state !== ev.state || got.day !== ev.day || got.part !== ev.part || got.setlist !== ev.setlist || got.kind !== ev.kind || JSON.stringify(got.details ?? {}) !== JSON.stringify(ev.details ?? {});
+  const changed = got.agreement !== ev.agreement || got.start !== ev.start || got.place !== ev.place || got.state !== ev.state || got.day !== ev.day || got.part !== ev.part || got.setlist !== ev.setlist || got.kind !== ev.kind || JSON.stringify(got.details ?? {}) !== JSON.stringify(ev.details ?? {});
+  const newCard = got.agreement_rev !== ev.agreement_rev;
   ev = got;
-  if (changed) draw(); else { head(); void refreshKom() }
+  if (changed) draw(); else {
+    head(); void refreshKom();
+    if (newCard) loadAgreement();
+  }
+}
+
+function agreement(e: Ev) {
+  if (e.agreement === 'verlopen') return '<p class="small" data-purged>Verlopen; gegevens gewist</p>';
+  if (e.agreement === 'verwijderd') return '<p class="small" data-deleted>Verwijderd door de organisator.</p>';
+  if (e.agreement === 'reserve') return '<p class="small">Jullie staan op de reservelijst.</p>';
+  if (e.agreement === 'wacht') return '<p class="small">Interesse doorgegeven. De bemiddelaar stelt de avond samen.</p>';
+  if (e.agreement !== 'kaart') return '';
+  const open = root().querySelector('#afAgreement[open]') || new URLSearchParams(location.search).has('afspraken');
+  return `<details id="afAgreement"${open ? ' open' : ''}><summary>Afspraken van de avond</summary>
+    <div data-cardbox="${e.mediated}"><p class="small">Laden…</p></div></details>`;
+}
+
+function loadAgreement() {
+  const box = root().querySelector<HTMLElement>('#afAgreement[open] [data-cardbox]');
+  if (box && ev?.mediated) void bandCard(box, ev.mediated, reload);
 }
 
 function head() {
   const v = root(), e = ev!;
-  const when = [fmtDay(e.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), e.start || (e.part === 'middag' ? 'middag' : 'avond'), e.place].filter(Boolean).join(' · ');
+  const time = [e.start, e.details?.set_end].filter(Boolean).join('–');
+  const when = [fmtDay(e.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), time || (e.part === 'middag' ? 'middag' : 'avond'), e.place].filter(Boolean).join(' · ');
   const state = e.state && e.state !== 'bevestigd' ? STATE[e.state] ?? e.state : '';
   const h = v.querySelector<HTMLElement>('.afhead');
   const announce = announceButton(e);
@@ -99,7 +121,7 @@ function head() {
   const wrap = v.querySelector<HTMLElement>('.afwrap');
   if (wrap) objectHead(wrap, {
     back: eventPath(e.day, e.id), backLabel: 'Planner', title: label(e),
-    sub: [e.start, e.place, state].filter(Boolean).join(' · '),
+    sub: [time, e.place, state].filter(Boolean).join(' · '),
     tool: announce ? { icon: e.day < today() ? 'users' : 'megaphone', label: e.day < today() ? 'Hoe ging het' : 'Laten weten',
       run: () => void gigSheet(e.id) } : undefined,
     more: () => moreItems(), moreLabel: 'Meer voor deze afspraak',
@@ -136,6 +158,7 @@ function draw() {
   // A phase with nothing for the main column reads as one column.
   v.innerHTML = `<div class="afwrap${main.length ? '' : ' one'}">
     <header class="afhead"></header>
+    ${agreement(e)}
     ${e.state === 'geschrapt' ? `<p class="afgone">${icon('x')} Deze ${esc((KIND[e.kind] ?? 'afspraak').toLowerCase())} gaat niet door.</p>` : ''}
     <div class="afphase" role="tablist" aria-label="Fase">${PHASES.map(p => `<button type="button" role="tab" id="afT-${p}" data-fase="${p}" aria-selected="${p === phase}" aria-controls="afPanel"${p === phase ? '' : ' tabindex="-1"'}>${PHASE_NL[p]}</button>`).join('')}</div>
     ${e.kind === 'optreden' && e.state !== 'geschrapt' ? '<div class="afcues" hidden></div>' : ''}
@@ -145,6 +168,7 @@ function draw() {
       <div class="afside">${aside.map(b => sec(b)).join('')}</div>
     </div></div>`;
   head();
+  v.querySelector('#afAgreement')?.addEventListener('toggle', loadAgreement);
   const slot = (b: Block) => v.querySelector<HTMLElement>(`[data-b="${b}"]`);
   const key = nightKey(e.day, e.part, e.id);
   let sheet: ReturnType<typeof mountDraaiboek> | undefined;
@@ -331,6 +355,10 @@ const CSS = `
 #vAfspraak .afhead{display:grid;gap:4px}
 #vAfspraak .afhead h2{margin:0;font-size:24px}
 #vAfspraak .afhead p{margin:0}
+#afAgreement{min-width:0;max-width:900px}
+#afAgreement summary{cursor:pointer;min-height:44px;line-height:24px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-weight:600}
+#afAgreement[open] summary{margin-bottom:8px}
+#afAgreement [data-why]{min-width:0;max-width:100%}
 #vAfspraak .afkind{display:flex;align-items:center;gap:6px;text-transform:uppercase;letter-spacing:.05em}
 #vAfspraak .afst.st-voorstel,#vAfspraak .afst.st-optie{color:var(--accent-text)}
 #vAfspraak .afacts{margin-top:4px;gap:8px;flex-wrap:wrap}

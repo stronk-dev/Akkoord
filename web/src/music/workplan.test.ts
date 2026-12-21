@@ -1,10 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { workOwners, staleWorkKeys, localOverlay, replaceLocal, changeFor, type PendingWork } from './workedits.ts';
-import { plan, resolveEntry, visibleWork, reorderWork, type PracticeParts } from './workplan.ts';
+import { sectionWork, plan, resolveEntry, visibleWork, reorderWork, type PracticeParts } from './workplan.ts';
 const base={song:7,id:1,section:'Refrein',pos:1,note:'',created:300};
 const bass={...base,id:2,part:'b',part_label:'Bas',instrument:'Bas',pos:2};
 const second={...base,id:3,part:'v',part_label:'Tweede stem',instrument:'Zang',pos:3};
+
+test('the section tile opens the same note for a named part or the member’s usual part',()=>{
+  const roles=[{key:'b',label:'Bas',instrument:'Bas',players:[{id:1}]}];
+  const items=[base,bass,second];
+  assert.equal(sectionWork(items,7,'Refrein',roles,1),bass);
+  assert.equal(sectionWork(items,7,'Refrein',roles,1,'v'),second);
+  assert.equal(sectionWork(items,7,'Refrein',roles,1,''),base);
+  assert.equal(sectionWork(items,7,'Refrein',roles,1,'no-match'),undefined);
+  assert.equal(sectionWork(items,7,'Refrein',roles,2),base);
+  assert.equal(sectionWork([second,bass],7,'Refrein',[],1),bass);
+  assert.equal(sectionWork([{...base,done:1},{...base,change:'A>B'},{...base,song:8},
+    {...base,section:'Brug'},{...base,section:''}],7,'Refrein',roles,1),undefined);
+});
+
+test('the tile reads a pending note and clearing it keeps the original item and stale check',()=>{
+  const source={...bass,note:'Tellen'};
+  const edit=changeFor([source],'PATCH','/2',{note:''},'edit')!;
+  assert.deepEqual(edit,{action:'note',id:2,before_note:'Tellen',note:'',token:'edit'});
+  const work=localOverlay([source],[{edit,local:-1,created:123}]);
+  assert.deepEqual(sectionWork(work,7,'Refrein',[],1),bass);
+});
 
 test('a practice session preserves repeats and never advances a changed set entry',()=>{
   const gig={id:1,name:'Set',items:[{song:1,capo:4},{},{song:1,transpose:-2}]};

@@ -13,7 +13,7 @@
 
 import { keySignature } from '../music/keysig.ts';
 
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 /** One decimal: stable strings for the golden tests, small markup. */
 const n = (v: number) => String(Math.round(v * 10) / 10);
 
@@ -100,7 +100,7 @@ export function motion(allowed = true): 'on' | 'off' {
  * pathLength="1" draws itself once, only under [data-motion=on].
  */
 export const STAFF_CSS = `
-:root{--st-ink:var(--ink);--st-mut:var(--mut);--st-line:var(--line);--st-sug:#d9a400;--st-uit:var(--mut);--st-oef:var(--sup);--st-kl:light-dark(#2f9e44,#4cbf63);--st-take:light-dark(#7b4bb5,#b893e6);--st-jump:var(--acc);--st-shift:var(--accent-text);--st-now:var(--acc)}
+:root{--st-ink:var(--ink);--st-mut:var(--mut);--st-line:var(--line);--st-sug:#d9a400;--st-uit:var(--mut);--st-oef:var(--sup);--st-kl:light-dark(#2f9e44,#4cbf63);--st-take:light-dark(#7b4bb5,#b893e6);--st-jump:var(--acc);--st-shift:var(--accent-text);--st-missing:var(--warn);--st-now:var(--acc)}
 [data-motion=on] .st-draw{stroke-dasharray:1;stroke-dashoffset:1;animation:stdraw .9s ease-out .1s forwards}
 @keyframes stdraw{to{stroke-dashoffset:0}}
 @media (prefers-reduced-motion:reduce){[data-motion] .st-draw{animation:none;stroke-dasharray:none;stroke-dashoffset:0}}

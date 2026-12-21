@@ -40,12 +40,12 @@ import {
   nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
 } from './quorum.ts';
 import { finePointer } from './touch.ts';
-import { lineupCoverage, lineupLine, meets, PLAYED, type RoleWord, type Slot, type SlotState } from './lineuppure.ts';
+import { lineupCoverage, groupByMember, slotLabel, vocal, meets, PLAYED, type RoleWord, type Slot, type SlotState } from './lineuppure.ts';
 import { offerTrial } from './trialinvite.ts';
 import { editLineup, lineupPlayers } from './lineupedit.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
+interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; agreement?: string; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
 /** Another band of the member's that has them booked (only band and state cross). */
 // No band and no name: only "bezet" (the musician did not let this band see where, store withAuto).
 interface Busy { band?: number; name?: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
@@ -189,8 +189,8 @@ const CSS = `
 .plwait{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border-radius:10px;background:color-mix(in srgb,var(--sup) 7%,var(--card))}
 .plwait [data-remind]{margin-inline-start:auto}.plwaitf .avs{display:inline-flex}
 /* The band's required roles as slots: face, mark and word; a dashed one has its own Invaller zoeken. */
-.plslots{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px}
-.plslot{display:grid;gap:3px;align-content:start;padding:7px 8px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:13px;min-width:0}
+.plslots{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr;gap:6px}
+.plslot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:6px;align-content:start;padding:7px 8px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:13px;min-width:0}
 .plslot.a-kan{background:color-mix(in srgb,#2f9e44 9%,var(--card));border-color:color-mix(in srgb,#2f9e44 35%,var(--line))}
 .plslot.a-misschien{background:color-mix(in srgb,#d9a400 10%,var(--card));border-color:color-mix(in srgb,#d9a400 40%,var(--line))}
 .plslot.open{background:transparent;border:1.5px dashed color-mix(in srgb,var(--acc) 55%,var(--line))}
@@ -198,6 +198,9 @@ const CSS = `
 .plsw{display:flex;align-items:center;gap:6px;min-width:0;font-weight:600}.plsn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plsnone{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px dashed var(--line);color:var(--mut)}.plsnone .ic{width:14px;height:14px}
 .plsa{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600}.plsa .ic{width:13px;height:13px}
+.plslot .plsacts{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}
+.plslot .plsr{flex-wrap:wrap;overflow-wrap:anywhere}
+@media(max-width:600px){.plslot{grid-template-columns:minmax(0,1fr) auto}.plslot .plsr{grid-area:2/1/3/-1}.plslot .plsa{grid-area:1/2}}
 .plslot button{justify-self:start;margin-top:2px}
 .plsacts{display:flex;flex-wrap:wrap;gap:4px}.plsacts button{margin-top:0}
 .plslotsf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 0}.plown{color:var(--mut)}
@@ -299,7 +302,7 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
 function drawHead() {
   const [y, m] = month.split('-').map(Number);
   const title = new Date(y, m - 1, 15).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
-  const mine = myRoles(), line = plan.lineup.filter(s => s.role || s.member);
+  const mine = myRoles();
   $('plHead').innerHTML = `${agendaTabs('maand')}
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
@@ -312,17 +315,8 @@ function drawHead() {
     </div>
     <nav class="plask" id="plAsk" aria-label="Dagen die nog jouw antwoord vragen" hidden></nav>
     <nav class="plask plconfirm" id="plConfirm" aria-label="Afspraken die nog bevestigd moeten worden" hidden></nav>
-    <details class="plrolesd"${rolesOpen ? ' open' : ''}><summary>${icon('people')} <b>Rollen en rooster</b> <span class="small">jij: ${mine.length ? esc(mine.join(', ')) : 'nog geen rollen'} · bezetting: ${line.length} ${line.length === 1 ? 'partij' : 'partijen'}</span></summary>
-    <div class="plroles">
-      <div class="row plmyroles"><span class="small plk" data-tip="Alleen je vaste rollen tellen mee voor de bezetting.">Vaste rollen</span>
-        <span class="chips">${mine.length ? mine.map(r => `<span class="plchip">${roleIcon(r)}${esc(r)}</span>`).join('') : '<span class="small">nog geen</span>'}</span>
-        <button class="sm" data-a="profile" data-tip="Je rollen, naam en foto staan in je profiel">${icon('pencil')} aanpassen in profiel</button>
-      </div>
-      <div class="row plbandline"><span class="small plk" data-tip="Per partij wie die normaal speelt. Elke repetitie en elk optreden volgt deze bezetting, tenzij je die datum zelf aanpast. Compleet: elke partij heeft iemand die kan.">Vaste bezetting</span>
-        <span class="small plline">${esc(lineupLine(line, plan.members)) || 'nog geen partijen'}${plan.lineup_set ? '' : ' <i>(vanzelf: elk lid op zijn vaste rollen)</i>'}</span>
-        ${may('beheer') ? `<button class="sm" data-a="bandlineup" data-tip="Partijen en wie ze normaal speelt; ook bij Band → Leden">${icon('pencil')} Aanpassen</button>` : ''}
-      </div>
-    </div></details>${notesHtml()}`;
+    <details class="plrolesd"${rolesOpen ? ' open' : ''}><summary>${icon('people')} <b>Rollen en rooster</b> <span class="small plmyroles">jij: ${mine.length ? esc(mine.join(', ')) : 'nog geen rollen'}</span></summary>
+    <div class="plroles"><a class="row plbandline" href="/band/leden#bezetting">${icon('people')} Wie speelt wat bij Band → Leden ${icon('right')}</a></div></details>${notesHtml()}`;
   // The band's own calendar link is a lid's (lidOnly); the tier can change while the page lives.
   document.querySelector<HTMLElement>('#plLegend [data-a=feed]')?.toggleAttribute('hidden', !may('beheer'));
   document.title = `${t('rail.planner')} · Akkoord`;
@@ -401,7 +395,7 @@ function notesHtml() {
 export async function openBandLineup(after?: () => void) {
   if (!plan.members.length) await load();
   const r = await editLineup({
-    title: 'Vaste bezetting', path: '/api/planner/lineup', slots: plan.lineup.length ? plan.lineup : [{ role: '' }], players: lineupPlayers(plan.members), vocab: plan.role_vocab, instruments: plan.role_instruments,
+    title: 'Vaste bezetting', path: '/api/planner/lineup', slots: plan.lineup, players: lineupPlayers(plan.members), vocab: plan.role_vocab, instruments: plan.role_instruments,
     note: 'Per partij wie die normaal speelt. Elke repetitie en elk optreden volgt deze bezetting, tot je een datum zelf aanpast. Zegt iemand "kan niet", dan staat zijn partij open.',
   });
   if (!r) return;
@@ -412,8 +406,8 @@ export async function openBandLineup(after?: () => void) {
 async function openEventLineup(e: Ev) {
   const r = await editLineup({
     title: `Bezetting voor ${fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}`, path: `/api/planner/events/${e.id}/lineup`,
-    slots: e.lineup ?? plan.lineup, base: plan.lineup, own: e.lineup_own, players: lineupPlayers(plan.members), vocab: plan.role_vocab, instruments: plan.role_instruments,
-    note: `Alleen voor deze ${e.kind}. Laat een partij weg (een akoestische set zonder drums), zet er iemand anders op, of een invaller van de band. De vaste bezetting blijft zoals hij is.`,
+    answer: answerOf(e.day,e.part), slots: e.lineup ?? plan.lineup, base: plan.lineup, own: e.lineup_own, players: lineupPlayers(plan.members), vocab: plan.role_vocab, instruments: plan.role_instruments,
+    note: `Alleen voor deze ${e.kind}. Zet een speler uit om een vervanger te kiezen.`,
   });
   if (!r) return;
   e.lineup = r.lineup; e.lineup_own = r.own;
@@ -515,8 +509,8 @@ function learnLine(e: Ev) {
 const norm = (r: string) => r.trim().toLocaleLowerCase('nl');
 const SLOT_ORDER: (Answer | 'geen')[] = ['kan', 'misschien', 'geen', 'niet'];
 const SLOT_WORD: Record<Answer | 'geen', string> = { kan: 'kan', misschien: 'misschien', niet: 'kan niet', geen: 'nog geen antwoord' };
-const SLOT_CLASS: Record<SlotState['state'], string> = { speelt: 'a-kan', over: 'a-kan', invaller: 'a-kan', misschien: 'a-misschien', wacht: 'a-geen', open: 'a-niet open' };
-const SLOT_IC: Record<SlotState['state'], string> = { speelt: 'check', over: 'check', invaller: 'check', misschien: 'maybe', wacht: 'open', open: 'x' };
+const SLOT_CLASS: Record<SlotState['state'], string> = { optioneel:'a-geen', speelt: 'a-kan', over: 'a-kan', invaller: 'a-kan', misschien: 'a-misschien', wacht: 'a-geen', open: 'a-niet open' };
+const SLOT_IC: Record<SlotState['state'], string> = { optioneel:'open', speelt: 'check', over: 'check', invaller: 'check', misschien: 'maybe', wacht: 'open', open: 'x' };
 /** The date's line-up as slots (K47 step 2): per part who plays it, with
  *  face, mark and word. A part whose player said "kan niet" is open and
  *  dashed, with its own Invaller zoeken when the event allows asking;
@@ -529,28 +523,33 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
   // Without any named part (nobody set an instrument) Wie kan er? says it all.
   if (!c.slots.length || (!c.slots.some(s => s.role) && !ev?.lineup_own)) return editBtn ? `<p class="plslotsf">${editBtn}</p>` : '';
   const person = (id?: number) => plan.members.find(m => m.id === id);
-  const slots = c.slots.map(x => {
-    const who = person(x.by ?? x.member), answer = x.member ? answerOf(day, part)(x.member) : undefined;
-    const word = x.state === 'speelt' ? 'speelt' : x.state === 'over' ? `neemt over${person(x.member) ? ` van ${person(x.member)!.name}` : ''}`
-      : x.state === 'invaller' ? `invaller (${x.sub})` : x.state === 'misschien' ? 'misschien' : x.state === 'wacht' ? 'nog geen antwoord' : answer === 'niet' ? 'kan niet' : 'open';
-    const role = x.role || 'speelt mee';
-    const name = x.state === 'invaller' ? 'Invaller' : who ? esc(who.name) + (who.id === me() ? ' (jij)' : '') : 'niemand';
-    return `<li class="plslot ${SLOT_CLASS[x.state]}" data-role="${esc(x.role)}" data-state="${x.state}" aria-label="${esc(`${role}: ${x.state === 'invaller' ? 'invaller' : who ? who.name + (who.id === me() ? ' (jij)' : '') : 'niemand'}, ${word}`)}">
-      <span class="plsr">${x.role ? roleIcon(x.role) : ''}${esc(role)}</span>
+  const groups = groupByMember(c.slots.map(x => ({ ...x, original:x.member, member:x.by ?? x.member })));
+  const slots = groups.sort((a,b) => Number(b.member === me()) - Number(a.member === me())).map(({ member, slots }) => {
+    const gaps = slots.filter(x => x.state === 'open' && x.role);
+    const x = gaps[0] ?? slots.find(x => x.state !== 'optioneel') ?? slots[0];
+    const who = person(member), answer = member ? answerOf(day, part)(member) : undefined;
+    const word = x.state === 'speelt' ? 'speelt' : x.state === 'over' ? `neemt over van ${person(x.original)?.name ?? 'de band'}`
+      : x.state === 'invaller' ? `invaller (${x.sub})` : x.state === 'misschien' ? 'misschien' : x.state === 'wacht' ? 'nog geen antwoord' : x.state === 'optioneel' ? 'optioneel' : answer === 'niet' ? 'kan niet' : 'open';
+    const name = x.state === 'invaller' ? 'Invaller' : who ? esc(who.name) + (who.id === me() ? ' (jij)' : '') : 'Open';
+    return `<li class="plslot ${SLOT_CLASS[x.state]}" data-member="${member}" data-role="${esc(x.role)}" data-state="${x.state}">
       <span class="plsw">${who && x.state !== 'invaller' ? avatar(who, 26) : `<span class="plsnone" aria-hidden="true">${icon('people')}</span>`}<span class="plsn">${name}</span></span>
+      <span class="plsr">${slots.map(s=>`${s.role ? roleIcon(s.role) : ''}${esc(slotLabel(s))}${s.state==='optioneel'?' (optioneel)':''}`).join(' · ')}</span>
       <span class="plsa ${SLOT_CLASS[x.state].split(' ')[0]}">${icon(SLOT_IC[x.state])} ${esc(word)}</span>
-      ${x.state === 'open' && ev && x.role && day >= today() ? `<span class="plsacts">${takeable(x, c.slots) ? `<button class="sm pri" data-a="takeover" data-id="${ev.id}" data-role="${esc(x.role)}" data-tip="Jij speelt ${esc(x.role)} op deze datum">${icon('check')} Ik neem over</button>` : ''}${ask ? `<button class="sm" data-a="findsub" data-id="${ev.id}" data-inst="${esc(x.role)}" data-tip="Een invaller voor ${esc(x.role)} vragen bij muzikanten die die dag vrij zijn">${icon('users')} Invaller zoeken</button>` : ''}${may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}" data-tip="Een uitnodigingslink voor iemand die je kent: invaller voor alleen deze datum">${icon('link')} Iemand uitnodigen</button>` : ''}</span>` : ''}
+      ${gaps.length && ev && day >= today() ? `<span class="plsacts">
+        ${gaps.filter(g=>takeable(g,c.slots)).map(g=>`<button class="sm pri" data-a="takeover" data-id="${ev.id}" data-role="${esc(g.role)}">${icon('check')} Ik neem ${gaps.length>1 ? esc(g.role)+' ':''}over</button>`).join('')}
+        ${ask ? `<button class="sm" data-a="findsub" data-id="${ev.id}" data-roles="${esc(JSON.stringify(gaps.map(g=>g.role)))}">${icon('users')} Invaller zoeken</button>` : ''}
+        ${may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}">${icon('link')} Iemand uitnodigen</button>` : ''}</span>` : ''}
     </li>`;
   }).join('');
   const short = c.missing.length;
   return `<ul class="plslots" aria-label="Bezetting: ${short ? `${short} van de ${c.slots.length} partijen nog niet gespeeld` : 'elke partij gespeeld'}">${slots}</ul>
     ${editBtn || ev?.lineup_own ? `<p class="plslotsf small">${ev?.lineup_own ? '<span class="plown">Eigen bezetting voor deze datum.</span> ' : ''}${editBtn}</p>` : ''}`;
 }
-/** Ik neem over: an open part I play (one of my roles), while I play no other part that date. */
+/** Ik neem over: an open part I play (one of my roles), including a voice alongside an instrument. */
 function takeable(x: SlotState, slots: SlotState[]): boolean {
   const mine = plan.members.find(m => m.id === me());
   if (!mine || !may('muziek') || x.member === me()) return false;
-  if (slots.some(s => PLAYED.has(s.state) && (s.by ?? s.member) === me())) return false;
+  if (!vocal(x.role) && slots.some(s => !vocal(s.role) && s.role && (s.by ?? s.member) === me())) return false;
   return (mine.all_roles ?? mine.roles).some(r => meets(x.role, r));
 }
 /** Ik neem over (K47 step 3): this date's line-up puts me on the part, and my answer becomes Kan. */
@@ -616,7 +615,7 @@ function partHtml(day: string, part: Part) {
     <p>Over 10 seconden verwijderen we ook de agenda en aanmeldingen. Sluit je dit paneel, dan blijft alles staan.</p>
     <button class="pri" data-a="undoDel">${icon('undo')} Ongedaan maken</button></div>` : editing?.ev.id === e.id ? formHtml() : `
     <div class="plev ev-${e.kind} st-${e.state}" data-ev="${e.id}">
-      <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}${e.state === 'bevestigd' && e.state_by ? ` door ${esc(e.state_by)}` : ''}</span> <a class="plpermalink" href="${afspraakPath(e.id)}" data-tip="De pagina van deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''} ${offBadge('ev', e.id)}</div>
+      <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}${e.state === 'bevestigd' && e.state_by ? ` door ${esc(e.state_by)}` : ''}</span> <a class="plpermalink" href="${afspraakPath(e.id)}" data-tip="De pagina van deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc([e.start, e.details?.set_end].filter(Boolean).join("–"))}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''} ${offBadge('ev', e.id)}</div>
       ${manage(e) && !decideFirst(e) ? `<div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>` : ''}
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
       ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
@@ -626,7 +625,7 @@ function partHtml(day: string, part: Part) {
       ${invalFor(e, today()) ? invalSlot(e.id, needRoles(c)) : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.day, e.part, e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
-      ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="/band/bandpagina#boekbaar">Afspraken van de avond</a></div>` : ''}
+      ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="${afspraakPath(e.id)}?afspraken=1">${e.agreement === 'kaart' ? 'Afspraken van de avond' : 'Bekijk de afspraak'}</a></div>` : ''}
       ${e.kind === 'repetitie' && may('oefenruimte') ? `<a class="small plroom" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
       <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="Eén pagina voor deze ${e.kind}: Kom je?, ${e.kind === 'optreden' ? 'setlijst, draaiboek' : 'programma, wat we nodig hebben'}, opnames en overleg">${icon('list')} Afspraak openen</a>${announceButton(e)}${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="Meer: ${manage(e) ? 'bewerken, ' : ''}${e.kind === 'optreden' ? 'draaiboek, ' : ''}overleg${lid ? ', zichtbaarheid' : ''}${manage(e) ? ', verwijderen' : ''}">${icon('dots')}<span class="plhide"> Meer</span></button></div>
       <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} ${e.kind === 'optreden' ? 'Organiseren' : 'Zichtbaarheid'}</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>` : ''}</div>
@@ -1154,7 +1153,7 @@ function dayClick(e: MouseEvent) {
       b.setAttribute('aria-expanded', String(moreOpen.has(id)));
       if (moreOpen.has(id)) box?.querySelector<HTMLElement>('button,a')?.focus();
     } break;
-    case 'findsub': openInval(+b.dataset.id!, [b.dataset.inst!]); break;
+    case 'findsub': openInval(+b.dataset.id!, JSON.parse(b.dataset.roles!)); break;
     case 'lineup': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void openEventLineup(x) } break;
     case 'takeover': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void takeOver(x, b.dataset.role!) } break;
     case 'invitedate': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) inviteForDate(b, x, b.dataset.role!) } break;
@@ -1270,7 +1269,7 @@ function komClick(ev: MouseEvent) {
   const b = t.closest<HTMLElement>('[data-a]');
   switch (b?.dataset.a) {
     case 'state': void moveEvent(e, b.dataset.to as EvState).then(drawKom); break;
-    case 'findsub': openInval(e.id, [b.dataset.inst!]); drawKom(); break;
+    case 'findsub': openInval(e.id, JSON.parse(b.dataset.roles!)); drawKom(); break;
     case 'lineup': void openEventLineup(e); break;
     case 'takeover': void takeOver(e, b.dataset.role!); break;
     case 'invitedate': inviteForDate(b, e, b.dataset.role!); break;

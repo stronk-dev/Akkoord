@@ -7,7 +7,7 @@
 // {meta: name value}, so a round trip keeps them.
 
 import { FIELDS, parseSong, isHeaderLine, type Line, type Section } from './parse.ts';
-import { lanePart } from './lanes.ts';
+import { lanePart, laneSpec, type Lane } from './lanes.ts';
 import { instOf, familyOf } from '../music/instruments.ts';
 import { kantMarks } from './kant.ts';
 import { isChordLine, parseChord, tokenize } from './chord.ts';
@@ -116,8 +116,9 @@ export function fromChordPro(text: string, parts: readonly string[] = []): strin
   const sections: Out[] = [];
   let cur: Out | null = null; // section receiving lines
   let env = ''; // open environment kind ('' = none)
+  let continuation: Out | null = null; // adjacent environments can resume this section
   let verses = 0, lastChorus = '';
-  const open = (name: string) => { cur = { name, lines: [] }; sections.push(cur); return cur };
+  const open = (name: string) => { continuation = null; cur = { name, lines: [] }; sections.push(cur); return cur };
   const verse = () => `Couplet ${++verses}`;
 
   for (const raw of text.replace(/^﻿/, '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n')) {
@@ -147,18 +148,29 @@ export function fromChordPro(text: string, parts: readonly string[] = []): strin
       if (kind) {
         if (start || /^so/.test(name)) {
           const label = v.replace(/^label\s*=\s*"?(.*?)"?$/i, '$1');
-          const selector = /^\s*\{\s*(?:start_of_tab|start_of_grid|sot|sog)-([\w]+)/i.exec(line)?.[1];
-          const lane = lanePart(label,parts) || lanePart(selector ?? '',parts);
-          if ((kind === 'tab' || kind === 'grid') && lane) {
-            cur = sections.at(-1) ?? open(verse());
-            cur.lines.push(lane + ':');
-            env = kind;
-            continue;
+          if (kind === 'tab' || kind === 'grid') {
+            const selector = /^\s*\{\s*(?:start_of_tab|start_of_grid|sot|sog)-(\w+)/i.exec(line)?.[1];
+            // Only the first colon belongs to the part. A remark can contain
+            // more, and the optional string count or tuning stays on the label.
+            const [head, ...rest] = label.split(':');
+            const part = lanePart(head, parts), lane = part || lanePart(selector ?? '', parts);
+            if (lane) {
+              const spec = part && laneSpec(head)?.spec;
+              const remark = part ? rest.join(':').trim() : label;
+              cur = sections.at(-1) ?? open(verse());
+              cur.lines.push(`${lane}${spec ? ` (${spec})` : ''}:${remark ? ' ' + remark : ''}`);
+              env = kind;
+              continue;
+            }
           }
-          const sec = open(label || (kind === 'verse' ? verse() : DEFAULT_NAME[kind] ?? kind[0].toUpperCase() + kind.slice(1)));
+          // A blank line outside the environments separates two real
+          // occurrences, even if they have the same section name.
+          const sec: Out = label && continuation?.name === label ? continuation :
+            open(label || (kind === 'verse' ? verse() : DEFAULT_NAME[kind] ?? kind[0].toUpperCase() + kind.slice(1)));
+          cur = sec;
           if (kind === 'chorus') lastChorus = sec.name;
           env = kind;
-        } else { env = ''; cur = null }
+        } else { continuation = cur; env = ''; cur = null }
         continue;
       }
       continue; // unknown directive: dropped
@@ -171,7 +183,12 @@ export function fromChordPro(text: string, parts: readonly string[] = []): strin
     }
     if (!line.trim()) {
       if (cur) cur.lines.push('');
-      if (!env) cur = null; // outside environments a blank line ends the stanza
+      if (!env) {
+        // A tab after a stanza break still belongs to the last section,
+        // but the blank must prevent it from anchoring to the last lyric.
+        continuation?.lines.push('');
+        cur = null; continuation = null;
+      }
       continue;
     }
     (cur ?? open(verse())).lines.push(...splitInline(line));
@@ -254,30 +271,49 @@ export function toChordPro(text: string, parts: readonly string[] = []): string 
     out.push(`{define: ${g.name} base-fret ${base} frets ${g.frets.map(f => (f < 0 ? 'x' : f === 0 ? '0' : String(f - base + 1))).join(' ')}}`);
   }
   const seen = new Set<string>();
+  const definitions = new Map<number, Lane>();
   for (const s of song.sections) {
     const kind = envOf(s);
     out.push('');
     if (!s.lines.length && kind === 'chorus' && seen.has(s.name.toLowerCase())) { out.push(`{chorus: ${s.name}}`); continue }
     seen.add(s.name.toLowerCase());
-    out.push(s.name ? `{start_of_${kind}: ${s.name}}` : `{start_of_${kind}}`);
-    if (s.remark) out.push(`{comment: ${s.remark}}`); // the comment after its header
-    if (s.kant) out.push(`{comment: >> ${s.kant}}`);
-    const laneLines = new Set(s.lanes?.flatMap(l=>l.lines));
+    // Tabs and grids are peer environments in ChordPro. Keep the section
+    // name even if a part is its first (or only) content. Reopen lazily so
+    // stacked parts stay together, without a blank that breaks the anchor.
+    const start = s.name ? `{start_of_${kind}: ${s.name}}` : `{start_of_${kind}}`;
+    let open = true;
+    out.push(start);
+    const write = (line: string) => {
+      if (!open) { out.push(start); open = true }
+      out.push(line);
+    };
+    const close = () => { if (open) out.push(`{end_of_${kind}}`); open = false };
+    if (s.remark) write(`{comment: ${s.remark}}`);
+    if (s.kant) write(`{comment: >> ${s.kant}}`);
+    const labels = new Map(s.lanes?.map(lane => [lane.lines[0], lane]));
     const km = kantMarks(s.lines);
-    for (const l of s.lines) {
-      if (laneLines.has(l)) continue;
-      for (const k of km.before.get(l) ?? []) out.push(`{comment: >> ${k}}`);
-      out.push(lineOut(l));
-      for (const k of km.after.get(l) ?? []) out.push(`{comment: >> ${k}}`);
+    for (let i = 0; i < s.lines.length; i++) {
+      const l = s.lines[i], lane = labels.get(l);
+      for (const k of km.before.get(l) ?? []) write(`{comment: >> ${k}}`);
+      if (!lane) write(lineOut(l));
+      else {
+        close();
+        if (lane.definitionRow === undefined) definitions.set(lane.row, lane);
+        // Other readers need the actual notes at a reference. Keep xN in
+        // the label and copy the definition once, including bare tuning.
+        const body = lane.definitionRow === undefined ? lane : definitions.get(lane.definitionRow) ?? lane;
+        const mode = body.lines.some(line => line.kind === 'tab') ? 'tab' : 'grid';
+        const selector = instOf(lane.part)?.id ?? familyOf(lane.part) ?? 'part';
+        const spec = lane.spec ?? body.spec;
+        const label = lane.part + (spec ? ` (${spec})` : '') + (lane.remark ? ': ' + lane.remark : '');
+        out.push(`{start_of_${mode}-${selector}: ${label}}`, ...raw.slice(body.row + 1, body.end), `{end_of_${mode}}`);
+        // The raw block already includes any blank between systems.
+        const last = lane.lines.at(-1)!;
+        i = Math.max(i, s.lines.indexOf(last, i));
+      }
+      for (const k of km.after.get(s.lines[i]) ?? []) write(`{comment: >> ${k}}`);
     }
-    out.push(`{end_of_${kind}}`);
-    for (const lane of s.lanes ?? []) {
-      const mode = lane.lines.some(l=>l.kind==='tab') ? 'tab' : 'grid';
-      const selector = instOf(lane.part)?.id ?? familyOf(lane.part) ?? 'part';
-      out.push(`{start_of_${mode}-${selector}: ${lane.part}}`);
-      if (lane.remark) out.push('> '+lane.remark);
-      out.push(...raw.slice(lane.row+1,lane.end),`{end_of_${mode}}`);
-    }
+    close();
   }
   return out.join('\n').replace(/^\n+/, '') + '\n';
 }
