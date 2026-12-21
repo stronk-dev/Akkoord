@@ -19,7 +19,7 @@
 // §4n): a lid or invaller, or anyone let in whose Muzikantkaart is on
 // (musician(); the server's store.PleinReader). Aanhang get the Agenda only,
 // without the tab bar, until their card is on; a former member (oud-lid) or
-// someone in no band keeps the Prikbord and Muzikanten (their home, the
+// someone in no band keeps Spelen, the Prikbord and Muzikanten (their home, the
 // server's homeRoutes), and the Pleinen with the card on. The band directory
 // is for lids and invallers; a band's page shows aanhang and former members
 // only its releases, and a release page is anyone's who may see it (the
@@ -144,7 +144,7 @@ function allowed(k: Route['kind']): boolean {
   if (k === 'pleinen' || k === 'plein' || k === 'topic') return musician(); // the forum: musicians only
   if (k === 'voorjou' || k === 'prikbord' || k === 'prikPost' || k === 'muzikanten' || k === 'muzikant') return oud || musician();
   if (k === 'band' || k === 'release' || k === 'post') return true; // a band's page and releases (the server trims them)
-  if (k === 'scene' || k === 'sceneEvent') return !oud;
+  if (k === 'scene' || k === 'sceneEvent') return true;
   return false; // the band directory: lids and invallers
 }
 
@@ -153,7 +153,7 @@ export async function showSceneView() {
   convCss(); css();
   const v = $('vScene');
   document.title = 'Scene · Akkoord';
-  if (!app.me) { v.innerHTML = '<div class="scpage"><p>De scene is er voor wie in een band zit. Vraag een bandlid om een uitnodigingslink.</p></div>'; return }
+  if (!app.me) { v.innerHTML = '<div class="scpage"><p>Log in om de Scene te bekijken.</p></div>'; return }
   if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(label)}</a>`).join('')}</nav><section class="tkmain" id="scMain"></section></div>`;
   const r = parse(here());
   if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }
