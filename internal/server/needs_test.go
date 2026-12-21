@@ -202,7 +202,7 @@ func TestRoomNeeds(t *testing.T) {
 	gigPath := "/api/planner/events/" + itoa(gig.ID) + "/needs"
 	var gv store.NeedsView
 	want(t, anna.do("GET", gigPath, nil, &gv), 200)
-	if gv.Carried != nil || len(gv.Changes.Extras) > 0 {
+	if !gv.Gig || v.Gig || gv.Carried != nil || len(gv.Changes.Extras) > 0 {
 		t.Fatal("rehearsal data copied to a gig")
 	}
 	want(t, noor.do("GET", gigPath, nil, nil), 404)
@@ -225,6 +225,29 @@ func TestRoomNeeds(t *testing.T) {
 	summary, err := st.GigEquipment(ctx, ws, gig.ID)
 	if err != nil || !slices.Contains(summary, store.GigGearLine{Label: "monitors", N: 3, Room: 3, Open: 0}) || !slices.Contains(summary, store.GigGearLine{Label: "overig", N: 1}) {
 		t.Fatalf("limited gear projection: %+v %v", summary, err)
+	}
+	// One gig line can have a partial venue commitment and a named
+	// carrier. Check both the band response and the narrow crew projection.
+	split := map[string]any{"op": "split", "key": mk, "n": 3, "room_n": 1, "brought_n": 1, "member": meID(eva)}
+	put(anna, get(anna).Rev, split, 400)
+	save := map[string]any{"rev": gv.Rev, "op": split}
+	want(t, ivo.do("PUT", gigPath, save, nil), 403)
+	split["member"] = meID(noor)
+	want(t, anna.do("PUT", gigPath, save, nil), 400)
+	split["member"] = meID(eva)
+	gv = store.NeedsView{}
+	want(t, anna.do("PUT", gigPath, save, &gv), 200)
+	want(t, bram.do("PUT", gigPath, save, nil), 409)
+	if l := line(gv, mk); l.N != 3 || l.BrN != 1 || l.RoomHas != 1 || l.Open != 1 || len(l.Brought) != 1 || l.Brought[0].ID != meID(eva) || l.Room != "deels" {
+		t.Fatalf("gig split: %+v", l)
+	}
+	for _, it := range []store.NeedItem{{K: "overig", L: "second private label", N: 2}, {K: "monitor"}, {K: "stroom"}, {K: "stroom"}} {
+		want(t, anna.do("PUT", gigPath, map[string]any{"rev": gv.Rev, "op": map[string]any{"op": "extra", "item": it}}, &gv), 200)
+	}
+	summary, err = st.GigEquipment(ctx, ws, gig.ID)
+	expected := []store.GigGearLine{{Label: "monitors", N: 4, Room: 1, Open: 2}, {Label: "stekkerdozen", N: 2, Open: 2}, {Label: "overig", N: 3, Open: 2}}
+	if err != nil || !slices.Equal(summary, expected) {
+		t.Fatalf("canonical crew summary: %+v %v", summary, err)
 	}
 	if _, err := st.GigEquipment(ctx, ws2, gig.ID); err != store.ErrNotFound {
 		t.Fatal(err)
