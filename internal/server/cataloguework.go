@@ -7,8 +7,11 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"github.com/stronk-dev/akkoord/internal/machine"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -91,6 +94,7 @@ func (s *server) catalogueRemote() remoteCatalogue {
 	}
 	return nil
 }
+
 // cataloguePaused: the machine holding the catalogue is paused. Searches
 // use the online lookup and it gets no configuration or builds meanwhile.
 func (s *server) cataloguePaused() bool {
@@ -451,6 +455,14 @@ func (s *server) catalogueStep(ctx context.Context) (string, error) {
 			return "catalogue move waiting for canary queries on the target", nil
 		}
 		next := store.CatalogueLocation{Where: "local", Since: time.Now().Unix()}
+		if l.Release != "" {
+			if _, err = s.st.MoveMachineCatalogue(ctx, system, l.Release, -1, c, l, next); err != nil {
+				return "", err
+			}
+			s.placementChanged()
+			s.adminChanged()
+			return "catalogue returned to this server", nil
+		}
 		if err = s.st.MoveCatalogue(ctx, system, l, next, "location local"); err != nil {
 			return "", err
 		}
@@ -665,7 +677,7 @@ func (s *server) adminCatalogueLocation(w http.ResponseWriter, r *http.Request) 
 	case q.Where == "local" && l.Pending == "worker":
 		next.Pending, next.Probes = "", nil // cancel: local never stopped serving
 	case q.Where == "worker" && l.Pending == "local":
-		next.Pending = "" // cancel a move back: the worker kept serving
+		next.Pending, next.Release = "", "" // cancel a move back: the worker kept serving
 	default:
 		writeErr(w, 409, "catalogue location changed")
 		return
@@ -765,4 +777,102 @@ func (s *server) catalogueRevoked(ctx context.Context) {
 	if err := s.st.MoveCatalogue(ctx, system, l, next, event); err != nil {
 		slog.Warn("catalogue location not reset after revocation")
 	}
+}
+
+// machineCatalogueMove binds the confirmation to the machine, settings and
+// location the operator reviewed. No provider or machine call during preview.
+func (s *server) machineCatalogueMove(w http.ResponseWriter, r *http.Request, m store.Machine, rev int64, on bool, where string, preview bool, plan string) {
+	ctx := r.Context()
+	reject := func(reason string) { writeJSON(w, 409, map[string]string{"reason": reason}) }
+	if rev != m.Rev || m.State != "active" || m.Transport == "builtin" {
+		reject("stale")
+		return
+	}
+	c, err := s.st.Catalogue(ctx)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	l, err := s.st.CatalogueLocation(ctx)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	next := l
+	var names []string
+	var need, free uint64
+	for _, id := range []string{"musicbrainz", "chordonomicon", "choco"} {
+		if c.Enabled(id) {
+			names = append(names, id)
+			need += catalogue.Required(id, c.Scope, 0)
+		}
+	}
+	var offers machine.Offers
+	if json.Unmarshal(m.Offers, &offers) == nil {
+		for _, p := range offers.Pools {
+			if p.OK && slices.Contains(p.Classes, "catalogue") {
+				free = p.Free
+				break
+			}
+		}
+	}
+	switch {
+	case on && where == "worker" && l.Where != "worker" && l.Pending == "":
+		if len(names) == 0 {
+			reject("datasets")
+			return
+		}
+		if m.Paused != 0 || s.machines == nil || !s.machines.connected()[m.ID] {
+			reject("offline")
+			return
+		}
+		for id, ds := range s.duties() {
+			if id != m.ID && slices.Contains(ds, "class:catalogue") {
+				reject("held")
+				return
+			}
+		}
+		next.Pending = "worker"
+	case !on && where == "off" && (l.Where == "worker" || l.Pending == "worker"):
+		next = store.CatalogueLocation{Where: "off", Since: time.Now().Unix()}
+	case !on && where == "local" && l.Where == "worker" && l.Pending == "":
+		next.Pending = "local"
+		next.Release = m.ID
+	case !on && where == "local" && l.Where != "worker":
+		next = store.CatalogueLocation{Where: l.Where, Since: l.Since}
+	default:
+		reject("stale")
+		return
+	}
+	// A changed free-space reading does not invalidate the plan. The
+	// machine checks available space again when admitting each build.
+	snapshot, _ := json.Marshal([]any{m.ID, m.Fingerprint, rev, c, l, where, on, s.actor(r).Account})
+	token := fmt.Sprintf("%x", sha256.Sum256(snapshot))
+	if preview {
+		writeJSON(w, 200, map[string]any{"plan": token, "datasets": names, "need": need, "free": free, "where": l.Where, "pending": l.Pending})
+		return
+	}
+	if token != plan {
+		reject("stale")
+		return
+	}
+	if on && l.Where == "local" {
+		next.Probes = catalogue.Probes(ctx, s.catalogueDir, c)
+	}
+	updated, err := s.st.MoveMachineCatalogue(ctx, s.actor(r), m.ID, rev, c, l, next)
+	if errors.Is(err, store.ErrDutyHeld) {
+		reject("held")
+		return
+	}
+	if err != nil {
+		adminErr(w, err)
+		return
+	}
+	s.placementChanged()
+	if next.Pending == "local" {
+		s.wakeCatalogue(catalogue.Request{})
+	}
+	s.wakeCatalogueSync()
+	s.adminChanged()
+	writeJSON(w, 200, map[string]any{"rev": updated})
 }

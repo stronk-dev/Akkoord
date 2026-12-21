@@ -269,6 +269,9 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 		On      bool   `json:"on"`
 		Rev     int64  `json:"rev"`
 		Confirm bool   `json:"confirm"`
+		Preview bool   `json:"preview"`
+		Plan    string `json:"plan"`
+		Where   string `json:"where"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -314,6 +317,10 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.On && in.Subject == "class:recordings" && (s.vault == nil || s.vault.storage == nil) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "recordings on a machine are not set up on this server", "reason": "storage"})
+		return
+	}
+	if in.Subject == "class:catalogue" && (in.Preview || in.Plan != "" || in.Where != "") {
+		s.machineCatalogueMove(w, r, m, in.Rev, in.On, in.Where, in.Preview, in.Plan)
 		return
 	}
 	var inUse func(*sql.Tx) (bool, error)
@@ -410,7 +417,7 @@ func (s *server) retireBlockers(ctx context.Context, id string) []string {
 	out := []string{}
 	ds := s.duties()[id]
 	if slices.Contains(ds, "class:recordings") {
-		if s.st.RecordingsRemote(ctx) {
+		if s.st.RecordingsRemote(ctx) || s.st.Returning(ctx) == id || s.target != "" && s.st.RemoteObjects(ctx, s.target)+s.st.RemoteCleanup(ctx, s.target) > 0 {
 			out = append(out, "recordings")
 		}
 	}
@@ -449,7 +456,7 @@ func (s *server) adminRetireMachine(w http.ResponseWriter, r *http.Request) {
 	if in.Rev == 0 {
 		in.Rev = -1
 	}
-	if _, err := s.st.RevokeMachine(ctx, s.actor(r), m.ID, in.Rev); err != nil {
+	if _, err := s.st.RetireMachine(ctx, s.actor(r), m.ID, in.Rev); err != nil {
 		adminErr(w, err)
 		return
 	}

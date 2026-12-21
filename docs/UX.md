@@ -289,7 +289,7 @@ plein moderator for escalation (2.17), providers (2.22).
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
 
 **Measured by.** `adm-attention`, `adm-no-band`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`, `adm-plan`, `adm-health`,
-`adm-backup`, `adm-machines`, `adm-storage`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
+`adm-backup`, `adm-machines`, `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
 `adm-mediator`, `lid-report`; the operator's moments (K06): `adm-call-request`, `adm-call-report`,
 `adm-call-backup`, `adm-call-disk`, `adm-call-machine`. Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
 (step 6), `machine-first` (2.20), `nabestaand-often` (2.25), `minder-report`
@@ -3542,13 +3542,16 @@ card of the machine that does the work:
   is ready, *Alleen hier* asks the operator to confirm an independent restore.
   *Niet hier* brings everything back and drops the duty once nothing is left
   on the machine. Another machine shows a sentence naming the holder.
-- **Catalogus**: the tick on the machine's card, and under it the box with
+- **Catalogus**: ticking previews the space required by the enabled datasets.
+  Confirmation assigns the machine and starts the build together. Unticking
+  offers a verified return or online lookup only. The row also shows
   its place and moves (on Deze server's row while no machine has the duty).
 - **Back-ups**: the tick on the machine's card.
 - Everywhere else it is read-only text with a link to that row: Deze
   server's card, the overview, the summary, Server → Back-up (*Instellen bij
   …*) and a band's page in Beheer (*Opslag van deze band … Wijzigen bij …*).
-  *Verplaatsen* shows progress only (copies, errors, the local file check).
+  The recording row tracks progress using each band’s destination.
+  *Verplaatsen* shows the detailed report (copies, errors, the local file check).
 - No disabled controls: a row that cannot change is a sentence saying why
   (and how, or a link), never a greyed tick, option or button.
 
