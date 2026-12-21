@@ -83,7 +83,7 @@ const CSS = `
 #alignDlg .grp button{min-width:44px;min-height:44px;justify-content:center}
 #alignDlg .grp input{min-height:44px}
 #alignDlg .grp b{overflow-wrap:anywhere;white-space:normal}
-#alignDlg .alLines{min-height:0;max-height:36dvh;display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:4px;flex:1 0 8em;overflow:auto;scrollbar-gutter:stable}
+#alignDlg .alLines{min-height:0;grid-auto-rows:max-content;max-height:36dvh;display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:4px;flex:1 0 8em;overflow:auto;scrollbar-gutter:stable}
 .alLines button{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);text-align:left;font:clamp(14px,1.2vw,18px)/1.35 ${MONO};white-space:pre;min-height:44px;padding:8px;background:transparent;border-color:transparent}
 .alLines .alPreview{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .alPreview b,.alPreview span{display:block}
