@@ -20,6 +20,7 @@ import (
 const Endpoint = "https://frameworks.test/graphql"
 
 type Fake struct {
+	AutoSignal bool // CLI test instances simulate a connected encoder
 	streams    map[string]*fakeBroadcast
 	Uploads    map[string]*Upload
 	Corrupt    bool
@@ -46,12 +47,18 @@ func (f *Fake) RoundTrip(req *http.Request) (*http.Response, error) {
 	var q struct {
 		OperationName, Query string
 		Variables            struct {
-			Name, ID string
-			Input    m
+			Name, ID, Protocol string
+			Input              m
 		}
 	}
 	if json.NewDecoder(req.Body).Decode(&q) != nil {
 		return nil, fw.Invalid
+	}
+	if q.OperationName == "Viewer" {
+		if req.Header.Get("X-Frameworks-Playback-JWT") == "" {
+			return nil, fw.Auth
+		}
+		q.Variables.Input = m{"protocol": q.Variables.Protocol}
 	}
 	raw, code := f.answer(req.Header.Get("Authorization"), q.OperationName, q.Variables.Name, q.Variables.ID, q.Variables.Input)
 	b, _ := json.Marshal(m{"data": raw})
@@ -72,6 +79,20 @@ func (f *Fake) answer(token, op, name, id string, in m) (m, int) {
 		return out, code
 	}
 	switch op {
+	case "Ingest":
+		for _, b := range f.streams {
+			if b.key == id && b.secured {
+				return m{"resolveIngestEndpoint": m{"primary": m{"whipUrl": "https://ingest.test/whip/" + id, "rtmpUrl": "rtmps://ingest.test/live/" + id, "srtUrl": "srt://ingest.test:1234?streamid=" + id}}}, 200
+			}
+		}
+		return nil, 400
+	case "Viewer":
+		protocol, _ := in["protocol"].(string)
+		path := map[string]string{"HLS": "/hls/index.m3u8", "WHEP": "/whep/stream"}[protocol]
+		if id == "" || path == "" {
+			return nil, 400
+		}
+		return m{"resolveViewerEndpoint": m{"primary": m{"url": "https://playback.test" + path}}}, 200
 	case "Facts":
 		return m{"accountVerification": m{"verified": token != "Bearer unverified" && !f.Unverified}, "tenant": m{"id": "test"}, "billingStatus": m{"currentTier": m{"tierName": "Free"}}, "mediaRetentionPolicy": m{"effectiveVodRetentionDays": 30, "effectiveDvrRetentionDays": 30, "bounds": m{"maxRecordingRetentionDays": 30}}}, 200
 	case "BeginVideo", "CompleteVideo", "OriginalVideo", "AbortVideo":

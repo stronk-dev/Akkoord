@@ -202,6 +202,7 @@ const JOBS = {
   // A real `akkoord machine -store` holds database backups (M04).
   backups:        { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
   // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).
+  live: { est: 39, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondband'),c.direct(1),c.bin,c.db] },
   frameworksadmin: { est: 18, server: ['-fake-frameworks'], setup: c => [c.newBand('De Poolster'), c.bin, c.db] },
   spotify:        { est: 25, server: ['-fake-spotify'], setup: c => [c.newBand('Spotifyband'), c.bin, c.db] },
   // A stand-in storage worker that offers the catalogue, synthetic downloads.

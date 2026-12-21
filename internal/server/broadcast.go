@@ -19,6 +19,8 @@ func (s *server) broadcastRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("GET /api/live/streams", s.auth(s.listBroadcasts))
 	mux.Handle("GET /api/live/streams/{id}", s.auth(s.getBroadcast))
 	mux.Handle("POST /api/live/streams/{id}/start", s.auth(s.startBroadcast))
+	mux.Handle("POST /api/live/streams/{id}/moments", s.auth(s.saveBroadcastMoment))
+	mux.Handle("POST /api/live/streams/{id}/ingest", s.auth(s.resolvePublisher))
 	mux.Handle("POST /api/live/streams/{id}/key", s.auth(s.rotatePublisher))
 	mux.Handle("POST /api/live/streams/{id}/stop", s.auth(s.stopBroadcast))
 	// A signed-in viewer cannot fall back to anonymous access on a failed
@@ -56,6 +58,7 @@ type broadcastOptions struct {
 	Probation int64              `json:"probation_until,omitempty"`
 	Always    bool               `json:"always"`
 	Notice    bool               `json:"notice_required"`
+	Window    bool               `json:"window"`
 	Bands     []int64            `json:"bands,omitempty"`
 	Event     store.SceneEvent   `json:"-"`
 }
@@ -88,6 +91,7 @@ func (s *server) broadcastOptions(ctx context.Context, c store.FWConfig, acct, e
 		return o, store.ErrNotFound
 	}
 	o.Event = e
+	o.Window = event == 0 || store.JamWindow(e.Day, time.Now())
 	owner := acct
 	if e.Band != 0 {
 		if s.st.BandStatusOf(ctx, e.Band).State == store.BandReadonly {
@@ -270,6 +274,12 @@ func (s *server) mayWatch(ctx context.Context, c store.FWConfig, b store.LiveStr
 	if b.State != "live" && b.State != "interrupted" || b.Object.State != "ready" || b.Started == 0 {
 		return false
 	}
+	return s.inBroadcastAudience(ctx, c, b, viewer)
+}
+
+// A signed-in viewer can still learn that the stream ended, without a
+// grant or a way around current audience and host checks.
+func (s *server) inBroadcastAudience(ctx context.Context, c store.FWConfig, b store.LiveStream, viewer int64) bool {
 	if b.Trial && viewer != b.Streamer {
 		return false
 	}
@@ -650,11 +660,27 @@ func (s *server) getBroadcast(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, acct := r.Context(), member(r).Account
 	b, err := s.st.LiveStream(ctx, id)
-	if err != nil || acct != b.Streamer && !s.mayWatch(ctx, c, b, acct) {
+	finished := b.Started > 0 && (b.State == "stopping" || b.State == "ended")
+	if err != nil || acct != b.Streamer && !s.mayWatch(ctx, c, b, acct) && !(finished && s.inBroadcastAudience(ctx, c, b, acct)) {
 		writeErr(w, 404, "not found")
 		return
 	}
 	v := broadcastView(b)
+	v["now"] = time.Now().UnixMilli()
+	v["event"], v["audience"] = b.Event, b.Audience
+	if b.Event > 0 {
+		if e, err := s.st.SceneEvent(ctx, b.Event); err == nil {
+			v["title"] = e.BandName
+		}
+	}
+	if s.canClip(ctx, b, acct) && s.mayWatch(ctx, c, b, acct) {
+		moments, err := s.st.LiveMoments(ctx, id, acct)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		v["moments"] = moments
+	}
 	if acct == b.Streamer {
 		v["owner"] = true
 		v["audience"], v["replay"], v["trial"] = b.Audience, b.Replay, b.Trial
@@ -698,7 +724,7 @@ func (s *server) playBroadcast(w http.ResponseWriter, r *http.Request, acct int6
 		writeErr(w, 503, "De uitzending is even weg.")
 		return
 	}
-	_, k, err := s.fwClient(c, "")
+	api, k, err := s.fwClient(c, "")
 	if err != nil {
 		writeErr(w, 503, "Even niet beschikbaar.")
 		return
@@ -733,8 +759,40 @@ func (s *server) playBroadcast(w http.ResponseWriter, r *http.Request, acct int6
 	}
 	v := broadcastView(b)
 	v["token"], v["expires"], v["playback"], v["endpoint"] = token, now.Unix()+300, play, c.Endpoint
+	if protocol := r.URL.Query().Get("protocol"); protocol != "" {
+		if protocol != "HLS" && protocol != "WHEP" {
+			writeErr(w, 400, "protocol")
+			return
+		}
+		origin := ""
+		if s.rp != nil {
+			origin = s.rp.Origin
+		}
+		edge, e := api.Viewer(ctx, play, protocol, token, origin)
+		if e != nil {
+			writeErr(w, 503, "Live kijken lukt nu niet.")
+			return
+		}
+		// The audience or connection may have changed during resolution.
+		current, e := s.st.LiveStream(ctx, b.ID)
+		cfg, ok := s.broadcastReady(w, r)
+		if !ok {
+			return
+		}
+		if e != nil || current.State != "live" || !s.mayWatch(ctx, cfg, current, acct) {
+			writeErr(w, 404, "not found")
+			return
+		}
+		v["url"] = edge
+	}
 	if b.Record {
-		v["parts"] = parts
+		ready := make([]store.BroadcastPart, 0, len(parts))
+		for _, part := range parts {
+			if part.State == "ready" {
+				ready = append(ready, part)
+			}
+		}
+		v["parts"] = ready
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, v)
@@ -781,4 +839,52 @@ func (s *server) rotatePublisher(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]string{"key": key})
+}
+
+// Ingest keys are shown only once. Resolve a fresh, protocol-specific edge
+// for the same publisher without storing or reissuing the key on reconnect.
+func (s *server) resolvePublisher(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct{ Key, Protocol string }
+	if !readJSON(w, r, &in) {
+		return
+	}
+	s.fw.broadcast.Lock()
+	defer s.fw.broadcast.Unlock()
+	c, ok := s.broadcastReady(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	b, err := s.st.LiveStream(ctx, id)
+	if err != nil || b.Streamer != member(r).Account || b.State == "stopping" || b.State == "ended" || b.State == "preparing" ||
+		b.Encoder != (in.Protocol == "RTMP" || in.Protocol == "SRT") || !b.Encoder && in.Protocol != "WHIP" || s.recheckBroadcast(ctx, c, b) != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	api, _, err := s.broadcastClient(ctx, c)
+	var key, edge string
+	if err == nil {
+		key, err = api.PublisherKey(ctx, b.Object.Remote)
+	}
+	if err == nil {
+		if key == "" || key != in.Key {
+			writeErr(w, 404, "not found")
+			return
+		}
+		edge, err = api.Ingest(ctx, key, in.Protocol)
+	}
+	if err != nil {
+		writeErr(w, 503, "Live lukt nu niet.")
+		return
+	}
+	if s.recheckBroadcast(ctx, c, b) != nil {
+		writeErr(w, 409, "changed")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]string{"url": edge})
 }

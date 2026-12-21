@@ -82,6 +82,10 @@ func (f *Fake) broadcast(op, id string, in m) (m, int) {
 		b.live = false
 		return m{"disconnectIngest": m{"__typename": "IngestDisconnectSuccess"}}, 200
 	case "BroadcastState":
+		if f.AutoSignal {
+			b.live = true
+			b.viewers = 4
+		}
 		return m{"stream": m{"ingest": m{"isLive": b.live}}}, 200
 	case "Viewers":
 		return m{"stream": m{"metrics": m{"currentViewers": b.viewers}}}, 200
