@@ -4,6 +4,11 @@ import { check } from './cdp.mjs';
 import { theme, THEMES } from './menus.mjs';
 
 export async function sceneAction(p, name, selector) {
+  await sceneCheck(p, name, selector);
+  await p.click(selector);
+}
+
+async function sceneCheck(p, name, selector, text) {
   await p.send('Page.bringToFront');
   const before = await p.ev(`return [innerWidth,innerHeight,document.documentElement.dataset.theme ?? null]`);
   const target = JSON.stringify(selector);
@@ -15,7 +20,7 @@ export async function sceneAction(p, name, selector) {
         const point = await p.until(`
           await document.fonts.ready;
           const el = document.querySelector(${target});
-          if (!el || el.disabled) return;
+          if (!el || el.disabled || !el.innerText.includes(${JSON.stringify(text ?? '')})) return;
           el.scrollIntoView({block:'center',behavior:'instant'});
           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
           const r = el.getBoundingClientRect(), x = r.x+r.width/2, y = r.y+r.height/2;
@@ -25,7 +30,7 @@ export async function sceneAction(p, name, selector) {
               !el.contains(document.elementFromPoint(x,y))) return;
           return {x,y}`, 2200);
         const tag = 'scene-'+name+'-'+width+'-'+mode;
-        check(!!point, tag+' action fits and receives the pointer', point ? selector : await p.ev(`
+        check(!!point, tag+(text ? ' shows the result' : ' action fits and receives the pointer'), point ? selector : await p.ev(`
           const el=document.querySelector(${target}), r=el?.getBoundingClientRect();
           return {selector:${target}, disabled:el?.disabled, rect:r?.toJSON(), width:document.documentElement.scrollWidth,
             hit:r && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.tagName}`));
@@ -37,5 +42,6 @@ export async function sceneAction(p, name, selector) {
     if (before[2] === null) await p.ev('delete document.documentElement.dataset.theme');
     else await theme(p, before[2]);
   }
-  await p.click(selector);
 }
+
+export const sceneResult = (p, name, selector, text) => sceneCheck(p, name+'-result', selector, text);
