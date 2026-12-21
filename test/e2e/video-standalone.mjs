@@ -11,11 +11,11 @@ async function click(p,selector) {
   if (!await present(p,selector)) throw Error('Not visible '+selector+' at '+await p.ev('return location.pathname'));
   await p.click(selector);
 }
-async function clip(p,scope,label,color) {
+export async function clip(p,scope,label,color) {
   const selector=scope+' input[type=file]';
   if (!await present(p,selector)) throw Error('No video picker at '+scope);
   const data = execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c='+color+':size=320x180:rate=15:duration=1',
-    '-c:v','libx264','-pix_fmt','yuv420p','-movflags','frag_keyframe+empty_moov','-f','mp4','-']).toString('base64');
+    '-f','lavfi','-i','sine=frequency=315:duration=1','-c:a','aac','-c:v','libx264','-pix_fmt','yuv420p','-movflags','frag_keyframe+empty_moov','-f','mp4','-']).toString('base64');
   await p.ev(`const i=document.querySelector('${selector}'),d=new DataTransfer();
     d.items.add(new File([Uint8Array.from(atob('${data}'),c=>c.charCodeAt(0))],'${label}.mp4',{type:'video/mp4'}));
     i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
@@ -24,6 +24,29 @@ async function clip(p,scope,label,color) {
   if (!id) throw Error('No playback for '+label+': '+await p.ev(`return document.querySelector('${scope}')?.textContent?.slice(0,320)+' '+document.querySelector('#toast')?.textContent`));
   return id;
 }
+// Drive the same confirmation, audience and share controls from either library.
+export async function releaseClip(p,row,id,person=false,outside=false) {
+  const selector=row+' [data-archive-action=release]';
+  await click(p,selector);
+  if (!await present(p,'#relDlg[open] [name=title]')) throw Error('Video editor missing');
+  check(await p.ev(`const d=document.querySelector('#relDlg');return !d.querySelector('[name=premiere]')&&
+    d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().right<=innerWidth+1&&
+    !d.querySelector('[name=own]').checked&&d.querySelector('[name=aud][value=public]').disabled`),'release editor fits and keeps covers signed in');
+  if (outside) {
+    await click(p,'#relDlg [name=own]');
+    await click(p,'#relDlg [name=aud][value=public]');
+    await click(p,'#relSave');
+    check(await present(p,'#relDlg[open] #relRights'),'video release needs consent');
+    await click(p,'#relDlg [name=rights]');
+  }
+  await click(p,'#relSave');
+  if (!await present(p,'#relShare[open] .dlga button')) throw Error('Video release failed: '+await p.ev(`return document.getElementById('toast')?.textContent`));
+  await click(p,'#relShare .dlga button');
+  const x=await p.ev(`return (await (await fetch('/api/${person?'me':'band'}/releases')).json()).releases.find(x=>x.media_id===${id})`);
+  if (!x || !x.video || !x.audio || x.recording) throw Error('Video release did not preserve its source');
+  return x;
+}
+
 export async function standalone() {
   const a=await page(base), b=await page(base);
   await a.join(invite,'Mira');
@@ -77,6 +100,10 @@ export async function standalone() {
     const show=`#mkVideos [data-video-id="${own}"] [data-video-action=show]`;
     const visible=`/api/muzikanten/${card}/videos/${own}?v=s`;
     check(await b.ev(`return (await fetch('${visible}')).status===404`),w+' no video by default even on a visible card');
+    const published=await releaseClip(a,`#mkVideos [data-video-id="${own}"]`,own,true);
+    await b.go(published.page);
+    check(await b.until(`const v=document.querySelector('#relPage video');return v?.offsetWidth&&v.getBoundingClientRect().right<=innerWidth+1&&v.getAttribute('src').endsWith('${published.video}')`),w+' release uses the scoped video player');
+    check(await b.ev(`return (await fetch('${visible}')).status===404 && (await fetch('${published.video}',{headers:{Range:'bytes=0-7'}})).status===206`),w+' publishing a release does not share the card original');
     await click(a,show);
     await click(a,'dialog.dlg[open] [value=ok]');
     check(await b.until(`return (await fetch('${visible}',{headers:{Range:'bytes=0-7'}})).status===206`),w+' card video now visible');

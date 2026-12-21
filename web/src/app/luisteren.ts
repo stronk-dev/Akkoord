@@ -1,4 +1,5 @@
-import {mountSceneLive} from './broadcast.ts';
+import {t as liveText} from './i18n.ts';
+import {mountSceneLive} from './scenelive.ts';
 // Authenticated Scene music. The release page, queue and save endpoint all
 // check the audience again. A release id is never a recording id.
 import { keepTravel, travelReady, travelList, travelSource } from './travel.ts';
@@ -20,7 +21,7 @@ const sections = {
   nieuw: ['Nieuw op deze server', 'Geen uitgaven gevonden.'],
   lijst: ['Jouw lijst', 'Kies Bewaren bij een uitgave om die hier terug te vinden. Alleen jij ziet deze lijst.'],
   eigen: ['Van jou', 'Hier komen jouw uitgaven.'],
-  live: ['Nu live', ''],
+  live: ['', ''],
 } as const;
 
 const CSS = `
@@ -223,7 +224,7 @@ export function showListening(main: HTMLElement) {
   document.title = 'Luisteren · Scene · Akkoord';
   const owner = musician() || homeOnly();
   const section = (part: Part) => `<section data-listen="${part}"${part === 'live' ? ' hidden' : ''}>
-    <header><h2>${sections[part][0]}</h2>${part === 'nieuw' ? '<a data-discover hidden class="btn" href="/luisteren" target="_blank" rel="noopener">Openbare luisterpagina</a>' : ''}${part === 'volg' ? `<button class="pri" data-play-all hidden>${icon('play')} Alles afspelen</button>` : ''}</header>
+    <header><h2>${part==='live'?liveText('live.watch'):sections[part][0]}</h2>${part === 'nieuw' ? '<a data-discover hidden class="btn" href="/luisteren" target="_blank" rel="noopener">Openbare luisterpagina</a>' : ''}${part === 'volg' ? `<button class="pri" data-play-all hidden>${icon('play')} Alles afspelen</button>` : ''}</header>
     ${part === 'nieuw' ? `<div id="scListenFilters"><select name="region" aria-label="Regio"><option value="mijn">Mijn regio’s</option><option value="overal">Overal</option></select>
       <input type="search" name="genre" aria-label="Genre" placeholder="Alle genres" list="lsGenres" maxlength="60"><datalist id="lsGenres"></datalist>
       <select name="kind" aria-label="Soort"><option value="">Alle soorten</option>${Object.entries(releaseKinds).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select></div>` : ''}

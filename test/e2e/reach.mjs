@@ -464,6 +464,12 @@ async function fixture() {
   check(kask?.status === 201 && (fq.j ?? []).length > 0, 'fixture: Bemiddelband asks Femke (no band) to stand in', { ev: kev.status, ask: kask?.status, askj: kask?.j, vragen: fq?.status, n: fq?.j?.length });
   const card = (await must(people.Femke, 'GET', '/api/me/muzikantkaart')).card;
   await must(M, 'POST', '/api/contact', { card: card.id, text: 'Heb je zin om gitaar te spelen?' });
+  // Reach runs without encoders. Seed a ready private video for the
+  // editor route. livearchive and videostandalone exercise actual files.
+  sql(`INSERT INTO media(owner_account,card_video,day,kind,state,name,ext,mime,size,received,duration,created_at,updated_at)
+      SELECT account_id,1,'','video','ready','Avondlicht.mp4','mp4','video/mp4',200,200,12,1,1 FROM musician_cards WHERE id=${card.id};
+    INSERT INTO card_recordings(kind,account_id,media_id,name,size,received,state,duration,ext,mime,derived,created_at,updated_at)
+      SELECT 'video',owner_account,id,name,size,received,state,duration,ext,mime,1,1,1 FROM media WHERE id=last_insert_rowid()`);
   await park('Femke');
   console.log(`${shard}: stand-in ready`);
   // Last rehearsal's agenda: a note under Zomerregen · Refrein, carried to the next rehearsal with "Naar volgende repetitie" (U97b).
@@ -633,7 +639,7 @@ async function fixture() {
   // One real, playable release outside the listener's band. Set follows
   // before each trip so following from the player remains repeatable.
   let listeningCard = 0, listeningRelease = 0;
-  if (!ONLY.length || ONLY.some(id => ['lid-premiere', 'lid-luisteren', 'lid-tijdreactie', 'lid-aanraden', 'aan-luisteren-bus', 'aan-onderweg', 'nieuw-ontdekken'].includes(id))) {
+  if (!ONLY.length || ONLY.some(id => ['lid-nu-live', 'lid-premiere', 'lid-luisteren', 'lid-tijdreactie', 'lid-aanraden', 'aan-luisteren-bus', 'aan-onderweg', 'nieuw-ontdekken'].includes(id))) {
     listeningCard = (await must(M, 'GET', '/api/me/muzikantkaart')).card.id;
     const upload = await M.ev(`${MAKE_WAV}
       const headers={'X-Akkoord':'1','Content-Type':'application/json'};
@@ -830,7 +836,7 @@ try {
   // Each persona walks its own journeys in its own browser; personas run side by side.
   const report = { base: 'master', when: new Date().toISOString(), viewports: VPS, journeys: [] };
   const nones = [];
-  const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay), j => j.persona);
+  const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay && !j.liveNow), j => j.persona);
   const lanes = [...byPersona.entries()];
   const stalled = setTimeout(() => {
     console.error(shard, 'no journey completed in 100 seconds');
@@ -892,6 +898,27 @@ try {
   if (onGig.length) {
     await fx.onDay();
     try { for (const lane of onGig) await work(lane) } finally { await fx.offDay() }
+  }
+  // Only connect the synthetic service after the disconnected admin
+  // journey and the other personas are finished. A real broadcast gates
+  // the link. The final tap is measured without starting a media client.
+  const liveNow = journeys.filter(j => j.liveNow);
+  if (liveNow.length) {
+    await resume('Noor');
+    await must(people.Noor, 'POST', '/api/admin/frameworks', { action:'connect', endpoint:'https://frameworks.test/graphql', token:'fake', rev:0, confirm:true });
+    await park('Noor');
+    sql("UPDATE plans SET live=1,video=1 WHERE key='basis'");
+    await resume('Marit');
+    const host=people.Marit;
+    const {id}=await must(host,'POST','/api/live/streams',{audience:'followers'});
+    try {
+      if(!await host.until(`return (await (await fetch('/api/live/streams/${id}')).json()).state==='live'`,23000))throw Error('Live fixture did not receive a signal');
+      const current=JOURNEYS({...ctx,liveId:id}).filter(j=>liveNow.some(x=>x.id===j.id));
+      for(const lane of Map.groupBy(current,j=>j.persona))await work(lane);
+    } finally {
+      await must(host,'POST',`/api/live/streams/${id}/stop`,{});
+      await park('Marit');
+    }
   }
   report.journeys.sort((a, b) => journeys.findIndex(j => j.id === a.id) - journeys.findIndex(j => j.id === b.id));
   clearTimeout(stalled);

@@ -50,7 +50,7 @@ func (s *server) adminSecretCaps(w http.ResponseWriter, r *http.Request) {
 // source on every request, independently of release time and public rights.
 func (s *server) previewSource(ctx context.Context, x store.Release, creator int64) (releaseCtx, string, bool) {
 	c := releaseCtx{x: x}
-	if x.State != "live" || x.ModHidden || creator == 0 || s.mayReach(ctx, creator, 0, "link") != nil {
+	if x.MediaID != 0 || x.State != "live" || x.ModHidden || creator == 0 || s.mayReach(ctx, creator, 0, "link") != nil {
 		return c, "", false
 	}
 	if x.Account != 0 {

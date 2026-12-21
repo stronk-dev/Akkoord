@@ -81,6 +81,39 @@ The optional `volgen` device and email settings govern delivery, including
 quiet hours. The alert contains only the card name, a fixed line and
 `/live/{id}`. This link opens the ordinary player, which checks access again.
 
+### Finding a performance in Scene
+
+The signed-in live feed filters every item for the current listener.
+Voor jou shows only performers the listener follows. Luisteren puts
+those performances first, then lists other accessible streams alongside
+the existing premiere section. Spelen matches the same entries to their
+event IDs, so filtering the agenda never moves a live chip onto a
+different event.
+
+A band or musician page offers the next eligible stream when there is
+no current performance. The reminder explains that it follows that
+performer and uses the existing follow action. It changes no device
+notification preferences. Earlier broadcasts link to the current
+authorized replay. If an audio-only release is available instead, the
+release page handles playback and checks access again. No browser
+derives a public link from a private recording or stream ID.
+
+### Signed-in controls
+
+The Scene agenda and the RSVP form display the organiser's live and
+recording choices before participation. The event opens the same player
+as a band date. A viewer with `can_stop` can end the performance for
+everyone after confirmation. The server repeats its host check at stop.
+
+An archive item with `can_public` opens a management dialog in the album
+or video library. A band-page listing requires a shared video or clip and
+an explicit rights decision for that item. The dialog sends the revision
+it read, checks readiness before offering the link and reloads current
+state on a conflict. Withdrawing the listing leaves the band's copy alone.
+An original public broadcast may also have an independent replay. Its
+withdrawal action is separate from the listing and from the choice to
+show a video on the musician card.
+
 ## Start and watch
 
 - Set `preview: true` to prepare an encoder without recording or admitting
@@ -319,3 +352,26 @@ the five-minute grant with `POST /api/kijken/{key}/play`. A change of edge
 requires a new page policy. Withdrawing the performance removes the
 listing and prevents new grants. The viewer drops playback on withdrawal
 or when the page closes. Recording parts have their own playback grants.
+
+## Release a video
+
+A band member can select *Uitbrengen…* on their own ready video in the
+evening tray, on a clip, or in the video library. A musician without a band
+can do the same from *Ik → Opnames* through their musician card. The release
+editor chooses title, credits, cover, date and audience. This publishes
+only the selected item. The original, the rest of the night, stream marks,
+replay and chat keep their existing permissions. A cover requires sign-in.
+Only original work with consent from everyone seen or heard can go public.
+
+A release references exactly one source. A move to another owner, deletion
+or return to a private tray withdraws the release. A separate AAC listening
+copy contains just the audio track. Creating one requires a usable audio
+stream and local ffmpeg and ffprobe. The video stays private if conversion
+fails. The download setting applies only to the audio.
+
+Signed-in release playback checks the audience rather than opening a tray
+URL. It uses the normal and low data video paths and the operator’s delivery
+choice. Public pages offer audio and link to the public viewer only while
+a Frameworks copy is playable. The viewing key belongs to this release
+alone. Opening the page does not request an edge. Playback and renewal
+recheck the publisher page, permissions, rights and delivery object.

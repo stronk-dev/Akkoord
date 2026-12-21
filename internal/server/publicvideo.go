@@ -97,17 +97,22 @@ func (s *server) publicVideo(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodPut:
 		var q struct {
-			On, Rights bool
-			Rev        int64
+			On     *bool
+			Rights bool
+			Rev    int64
 		}
 		if !readJSON(w, r, &q) {
 			return
 		}
-		if it.CardVideo || m.Tier != store.TierLid || q.On && (!q.Rights || !status.CanPublish) {
+		if q.On == nil {
+			writeErr(w, 400, "missing choice")
+			return
+		}
+		if it.CardVideo || m.Tier != store.TierLid || *q.On && (!q.Rights || !status.CanPublish) {
 			storeErr(w, store.ErrForbidden)
 			return
 		}
-		if err = s.st.SetPublicVideo(ctx, m, it, q.Rev, q.On); err != nil {
+		if err = s.st.SetPublicVideo(ctx, m, it, q.Rev, *q.On); err != nil {
 			if errors.Is(err, store.ErrStale) {
 				writeErr(w, 409, "changed")
 			} else {
@@ -115,7 +120,7 @@ func (s *server) publicVideo(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		if !q.On {
+		if !*q.On {
 			s.flushRevocations(ctx)
 		}
 		s.announce(r, it)

@@ -10,6 +10,7 @@
 // Meldingen with a reason; the code page shows the decision and the
 // release is gone. Screenshots at 1440 and 390.
 // usage: node test/e2e/publicrelease.mjs <baseURL> <invite (new band)> <akkoord binary> <db>
+import { clip, releaseClip } from './video-standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, sleep, check, finish, browserSend } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
@@ -264,5 +265,15 @@ try {
   check(await A.until(`return document.querySelector('#admDiscover .admrow')?.hidden && !document.querySelector('#admDiscover [name=discover]').disabled`) && (await get('/luisteren')).status===404 && (await get('/luisteren/feed.rss')).status===404, 'switching off closes both routes');
   const mine = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
   check(mine?.hidden === true, 'the band sees it as hidden by beheer', mine);
+  await A.send('Page.bringToFront');
+  await A.go('/band/videos');
+  const videoID=await clip(A,'#bVideos','Tegenlicht','orange');
+  const film=await releaseClip(A,`#bVideos [data-video-id="${videoID}"]`,videoID,false,true);
+  await plain(V,film.public_url);
+  check(await V.ev(`const a=document.querySelector('#player');return !!a?.getAttribute('src')&&a.src.includes('/audio?')&&
+    document.body.textContent.includes('Alleen geluid')&&!document.querySelector('video,#film')&&!document.body.innerHTML.includes('/api/media/')`),'public release without Frameworks exposes only a signed listening copy');
+  check(await V.ev(`const a=await fetch(document.querySelector('#player').src,{headers:{Range:'bytes=0-15'}});
+    return a.status===206&&a.headers.get('Content-Type')==='audio/mp4'&&!(await fetch('${film.video}')).ok`),'anonymous audio works and the local video remains private');
+  await shot(V,'video-sound');
   finish();
 } catch (e) { finish(e) }
