@@ -279,6 +279,7 @@
   "setpreview.open": "Setlijst openen",
   "setpreview.go": "Naar deze plek in de setlijst",
   "setpreview.change": "Na {song} gaat het tempo van {from} naar {to} bpm.",
+  "tabsheet.textChanged": "De tekst is intussen veranderd. Open de tab opnieuw.",
   "tabsheet.for": "Voor",
   "tabsheet.where": "Waar",
   "tabsheet.strings": "Snaren",

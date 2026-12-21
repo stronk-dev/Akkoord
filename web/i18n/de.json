@@ -279,6 +279,7 @@
   "setpreview.open": "Setliste öffnen",
   "setpreview.go": "Zu dieser Stelle in der Setliste",
   "setpreview.change": "Nach {song} wechselt das Tempo von {from} auf {to} bpm.",
+  "tabsheet.textChanged": "Der Text hat sich geändert. Öffne die Tabulatur erneut.",
   "tabsheet.for": "Für",
   "tabsheet.where": "Position",
   "tabsheet.strings": "Saiten",
