@@ -13,6 +13,7 @@ import (
 )
 
 func (s *server) broadcastRoutes(mux *http.ServeMux, limits *attempts) {
+	s.liveChatRoutes(mux)
 	mux.Handle("GET /api/live/options", s.auth(s.liveOptions))
 	mux.Handle("PUT /api/live/events/{id}", s.auth(s.saveLiveOptions))
 	mux.Handle("POST /api/live/streams", s.auth(s.createBroadcast))
@@ -281,6 +282,11 @@ func (s *server) mayWatch(ctx context.Context, c store.FWConfig, b store.LiveStr
 	if err != nil || o.check(b) != nil {
 		return false
 	}
+	return s.broadcastAudience(ctx, b, viewer)
+}
+
+// Live chat and replays enforce the same audience and blocks as the player.
+func (s *server) broadcastAudience(ctx context.Context, b store.LiveStream, viewer int64) bool {
 	if viewer == b.Streamer {
 		return true
 	}
