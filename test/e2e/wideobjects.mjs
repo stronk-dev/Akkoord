@@ -17,9 +17,14 @@ const paint = async p => p.ev(`await document.fonts.ready; await new Promise(r=>
 async function seed(p) {
   const d = await seedDemo(p,base,invite,bin,db);
   const api = (path, body, method = body === undefined ? 'GET' : 'POST') => p.ev(`
+    for(let attempt=0;;attempt++) {
     const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${JSON.stringify(JSON.stringify(body))}});
+    if(r.status===429&&attempt<2&&'${path}'.endsWith('/messages')){
+      await new Promise(resolve=>setTimeout(resolve,Number(r.headers.get('Retry-After')||5)*1000));
+      continue;
+    }
     if(!r.ok)throw Error('${method} ${path} '+r.status+' '+await r.text());
-    return r.json().catch(()=>null)`);
+    return r.json().catch(()=>null)}`);
   const takes = (await api('/api/recordings')).filter(x=>x.take);
   const songs = Object.values(d.ids);
   const example = [];
