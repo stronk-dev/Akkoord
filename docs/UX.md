@@ -126,7 +126,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `lid-date-page`, `leider-date-prep`, `lid-wie-speelt`, `leider-date-lineup`, `leider-score`, `leider-band-lineup`, `leider-song-part`, `leider-invite-date`,
 `leider-remind`, `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
-`leider-findsub`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`,
+`leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`,
 `inv-fee`, `lid-wbw-add`, `lid-balance`, `lid-stats`, `lid-kroniek`,
 `leider-name`, `leider-plan`, `leider-export`, `lid-leave`, `inv-leave`,
 `leider-rest`, `leider-ready`, `wacht-status` (2.5). Without a path yet
@@ -1652,8 +1652,8 @@ Rules in DESIGN §10.2b. In the app:
   *Wie neemt wat mee* (the next rehearsals within two weeks as checklists,
   with faces of who brings a line) above the band profile, which offers
   *Voorstellen overnemen* for every role not set up; an empty Podiumplan
-  offers *Begin met jullie bezetting* (one named position per member and
-  kind from fixed roles); Pot shows *Per maand* (income up, costs down, the
+  offers *Begin met jullie bezetting* (one spot per person with every part
+  in the standing line-up); Pot shows *Per maand* (income up, costs down, the
   month's result) and links a line to its evening.
   The line-up pages are sections, each with a heading and an
   anchor: **Kroniek** at the bottom of Overzicht (`/band#kroniek`; the latest
@@ -3404,11 +3404,15 @@ For bands that play out. The set, clock and page controls work locally. Live fol
 - **Podiumplan** (Band > Podium, `/band/podium`): a stage grid (audience at the bottom)
   with positions to drag (zang, gitaar, bas, drums, toetsen, blazers, mic,
   monitor, DI, versterker, stroom, overig, each with a label), an input list
-  (channel, source, mic/DI, stand, note) and a note for the engineer. Saves
+  (channel, source, player, mic/DI, stand, note) and a note for the engineer.
+  *Bezetting neerzetten* places each player once by their main role and
+  prepares their channels. Edited channels and manual additions stay.
+  From the gig's Draaiboek the same plan shows stand-ins on the absent
+  players' spots and strikes omitted channels. Editing there makes a copy
+  just for this gig. *Terug naar het bandplan* removes that copy. Saves
   with a revision check, live to other members. Afdrukken prints it. *Link
   voor de geluidsman* makes a read-only link (`/podiumplan/{token}`): the
-  plan, inputs and note only, no lyrics, no member names beyond the labels
-  you typed, no contacts, no script; revocable. Editing and the links are a
+  plan, inputs and note only, no lyrics, only stage labels including first names, no contacts, no script; revocable. Editing and the links are a
   lid's (`lidOnly`): an invaller sees the plan, the input list and the note
   read-only, with Afdrukken and the line "Aanpassen en delen met de
   geluidsman doet een lid."
@@ -7233,8 +7237,7 @@ date Sanne, who also plays bass, sees Bram's part open and simply takes it.
 Measured by `test/e2e/invaldatum.mjs` (390 and 1440) and the reach journey
 `leider-invite-date`.
 
-**Not yet.** The money split following the line-up is step 4; the stage plot
-following it is step 6.
+The stage plot follows the line-up. The money split is step 4.
 
 ## 4at. Opnames per liedje: origin, growth line and Knip aanpassen (K27 step 1, 20 Dec 2026)
 

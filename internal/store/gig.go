@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"time"
 )
 
 // Gig-band gaps (docs/DESIGN.md §12): the draaiboek of a gig (event
@@ -144,6 +145,9 @@ func (s *Store) DeleteSongFile(ctx context.Context, ws, song, id int64) error {
 // ---------- stage plot ----------
 
 type StagePlot struct {
+	Day       string          `json:"day,omitempty"`
+	Own       bool            `json:"own,omitempty"`
+	BandRev   int64           `json:"band_rev,omitempty"`
 	Body      json.RawMessage `json:"body"`
 	Rev       int64           `json:"rev"` // 0: none saved yet
 	By        string          `json:"by,omitempty"`
@@ -151,41 +155,80 @@ type StagePlot struct {
 }
 
 func (s *Store) StagePlot(ctx context.Context, ws int64) (StagePlot, error) {
+	return s.GigPlot(ctx, ws, 0)
+}
+
+// GigPlot inherits the band body until the first edit. BandRev protects
+// that first edit against changes to the plan it was based on.
+func (s *Store) GigPlot(ctx context.Context, ws, event int64) (StagePlot, error) {
+	return gigPlot(ctx, s.DB, ws, event)
+}
+
+func gigPlot(ctx context.Context, q queryer, ws, event int64) (StagePlot, error) {
 	var p StagePlot
+	if event != 0 {
+		err := q.QueryRowContext(ctx, `SELECT day FROM events WHERE workspace_id=? AND id=? AND kind='optreden'`, ws, event).Scan(&p.Day)
+		if errors.Is(err, sql.ErrNoRows) {
+			return p, ErrNotFound
+		}
+		if err != nil {
+			return p, err
+		}
+	}
 	var body string
-	err := s.DB.QueryRowContext(ctx, `SELECT p.body_json, p.rev, coalesce(c.display_name, ''), p.updated_at
-		FROM stage_plots p LEFT JOIN members c ON c.id = p.updated_by WHERE p.workspace_id = ?`, ws).Scan(&body, &p.Rev, &p.By, &p.UpdatedAt)
+	err := q.QueryRowContext(ctx, `SELECT p.body_json,p.rev,coalesce(c.display_name,''),p.updated_at,p.event_id IS NOT NULL
+ FROM stage_plots p LEFT JOIN members c ON c.id=p.updated_by
+ WHERE p.workspace_id=? AND (p.event_id IS NULL OR p.event_id=?)
+ ORDER BY p.event_id DESC LIMIT 1`, ws, event).Scan(&body, &p.Rev, &p.By, &p.UpdatedAt, &p.Own)
 	if errors.Is(err, sql.ErrNoRows) {
-		return StagePlot{Body: json.RawMessage(`{}`)}, nil
+		p.Body = json.RawMessage(`{}`)
+		return p, nil
+	}
+	if event != 0 && !p.Own {
+		p.BandRev, p.Rev = p.Rev, 0
 	}
 	p.Body = json.RawMessage(body)
 	return p, err
 }
 
-// SaveStagePlot saves on the current rev (0: the first save); otherwise
-// ErrStale with the current plot.
-func (s *Store) SaveStagePlot(ctx context.Context, m Member, baseRev int64, body []byte) (StagePlot, error) {
+func (s *Store) SaveGigPlot(ctx context.Context, m Member, event, rev, bandRev int64, body []byte, reset bool) (StagePlot, error) {
 	ws := m.Workspace.ID
-	var res sql.Result
-	var err error
-	if baseRev == 0 {
-		res, err = s.DB.ExecContext(ctx, `INSERT INTO stage_plots(workspace_id, body_json, updated_by, updated_at) VALUES (?,?,?,?)
-			ON CONFLICT(workspace_id) DO NOTHING`, ws, string(body), m.ID, now())
-	} else {
-		res, err = s.DB.ExecContext(ctx, `UPDATE stage_plots SET body_json = ?, rev = rev + 1, updated_by = ?, updated_at = ? WHERE workspace_id = ? AND rev = ?`,
-			string(body), m.ID, now(), ws, baseRev)
-	}
+	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return StagePlot{}, err
 	}
-	cur, err := s.StagePlot(ctx, ws)
+	defer tx.Rollback()
+	p, err := gigPlot(ctx, tx, ws, event)
 	if err != nil {
-		return cur, err
+		return p, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return cur, ErrStale
+	if rev != p.Rev || (!p.Own && event != 0 && bandRev != p.BandRev) {
+		return p, ErrStale
 	}
-	return cur, nil
+	if reset {
+		if event == 0 || !p.Own {
+			return p, ErrNotFound
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM stage_plots WHERE workspace_id=? AND event_id=?`, ws, event)
+	} else {
+		next := rev + 1
+		// A date's first revision must be fresh even after returning to the
+		// band plan and editing again. Keep it exact in a browser number.
+		if event != 0 && rev == 0 {
+			next = time.Now().UnixMicro()
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO stage_plots(workspace_id,event_id,body_json,updated_by,updated_at,rev)
+   VALUES (?,?,?,?,?,?) ON CONFLICT DO UPDATE SET body_json=excluded.body_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at,rev=excluded.rev`,
+			ws, nullable(event), string(body), m.ID, now(), next)
+	}
+	if err != nil {
+		return p, err
+	}
+	p, err = gigPlot(ctx, tx, ws, event)
+	if err != nil {
+		return p, err
+	}
+	return p, tx.Commit()
 }
 
 type PlotLink struct {
