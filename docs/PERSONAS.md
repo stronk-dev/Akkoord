@@ -280,21 +280,20 @@ journeys per persona (§4), each ending with its exit.
 3. **Pain points.**
    - Disputes about recordings, name and money.
    - Losing access to everything at once.
-   - On the platform: she cannot find people any more if this was her only band (see 2.6).
+   - Knowing what she keeps after her last band ends (see 2.6).
 4. **Current solutions outside Akkoord.** Downloading what she can before being removed from the Drive. Leaving the WhatsApp group in silence.
 5. **What Akkoord offers today.** All built.
    - Overdracht with per-song ink choices and a takeaway (DESIGN §10.2b, `lineup.go:44-53`).
    - Oud-lid tier with the Afscheid page, own recordings and photos while the afscheidsmap is open, the Bandafspraken and the Kroniek of a resting band (`oudLidRoutes`, `tiers.go:117`).
    - Resting by majority, waking by two former lids (`lineup.go:61-64`).
-   - Personal export (`datarights.go:49`).
+   - Personal export and an account home with the Muzikantkaart, Scene and Gesprekken even after her last band ends (UX §4q3).
 6. **How we can improve.**
-   1. Keep the Muzikantkaart and Gesprekken alive after the last band ends.
-   2. A clear moment when the afscheidsmap closes, with a last-download notice.
-   3. *Reünie* invitations for one gig without waking the whole band.
+   1. A clear moment when the afscheidsmap closes, with a last-download notice.
+   2. *Reünie* invitations for one gig without waking the whole band.
 7. **Entry points.** Becomes oud-lid through Overdracht. Returns through a new invite or by waking the band.
 8. **Rights and limits.** Nothing current of the band (`oudLidGate`). Counted for waking, not for other votes.
 9. **Interactions.** Former bandmates: wake vote, Kroniek. Nobody else through that band.
-10. **Exit.** Already out. Full deletion through Account verwijderen, which runs the same farewell per band as the Overdracht (ink choices) and lets her choose per band whether her name stays in that band's history or becomes "Oud-lid" (DESIGN §6.7). A band itself is never deleted: there is no band deletion, split or merge (only rest, or read-only by the operator, `admin.go:292`).
+10. **Exit.** Already out. Full deletion through Account verwijderen, which runs the same farewell per band as the Overdracht (ink choices) and lets her choose per band whether her name stays in that band's history or becomes "Oud-lid" (DESIGN §6.7). A band can also close permanently. In Band → Instellingen → Band opheffen (`/band/instellingen#opheffen`), a lid proposes closure after a recent band export. Unanimous agreement starts 30 read-only days before deletion. Each account keeps its personal home.
 11. **Open questions.** None on the name: the person chooses it at deletion (band leader, 18 Dec 2026).
 
 ### 2.9 Minor (under 16): not on Akkoord
