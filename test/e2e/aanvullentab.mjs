@@ -1,3 +1,4 @@
+import { editorTool, newTab, partChoice } from './editor-ui.mjs';
 // From a chord row to a staff in one undoable edit. The same card
 // fills the band's grips, reads pasted systems and receives uneven
 // staves from the bar tool. Fictional songs only.
@@ -23,7 +24,7 @@ const doc = async id => (await api('GET', `/api/songs/${id}`)).j;
 const revs = async id => (await api('GET', `/api/songs/${id}/revisions`)).j;
 const src = () => p.ev(`return document.getElementById('src').value`);
 const rowOf = async start => (await src()).split('\n').findIndex(l => l.startsWith(start));
-const toolOn = () => p.ev(`return document.querySelector('#toolPal [aria-pressed=true]')?.dataset.tool ?? null`);
+const toolOn = () => p.ev(`return document.getElementById('toolPal')?.dataset.tool ?? null`);
 const tapRow = row => p.ev(`const ta=document.getElementById('src'),cs=getComputedStyle(ta),lh=parseFloat(cs.lineHeight);ta.scrollTop=Math.max(0,${row}*lh-40);
   const r=ta.getBoundingClientRect(),y=r.top+parseFloat(cs.paddingTop)+(${row}+.5)*lh-ta.scrollTop,x=r.left+parseFloat(cs.paddingLeft)+12;
   ta.focus();const at=ta.value.split('\\n').slice(0,${row}).join('\\n').length+1;ta.setSelectionRange(at,at);ta.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y}))`);
@@ -32,7 +33,7 @@ const openAt = async (needle,key=false) => {
   await p.ev(`const ta=document.getElementById('src'), i=ta.value.indexOf(${JSON.stringify(needle)});
     if(i<0)throw Error('missing target');ta.focus();ta.setSelectionRange(i,i);ta.blur()`);
   if (key) await p.ev(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'b',bubbles:true}))`);
-  else await p.click('#edTab');
+  else await newTab(p);
   return editorOpen();
 };
 const pad = k => p.click(`#tabEdit .tgpad [data-k="${k}"]`);
@@ -63,7 +64,7 @@ try {
     check(await bewerken(), 'Bewerken shows the tool palette at ' + w);
 
     const intro = await rowOf('| E5'), n0=(await revs(id)).length;
-    check(await p.ev(`return !document.querySelector('#toolPal [data-tool=tab]') && !!document.querySelector('#edTab svg')`),'a single Tab action outside the tool palette');
+    check(await p.ev(`return !document.querySelector('#toolPal [data-tool=tab]') && document.getElementById('edTab').textContent==='+ Tab'`),'a single Tab action outside the tool palette');
     let title=await openAt('| E5',w===1440);
     check(title==='Tab invoegen','B at a desk or the toolbar button opens the card',title);
     check(await p.ev(`const d=document.getElementById('tabEdit');return d.querySelectorAll('.tgm').length===4&&
@@ -108,7 +109,8 @@ try {
       check(/E5\s+G5/.test(v[solo + 2]) && /^e\|/.test(v[solo + 3]) && /^E\|-+0/.test(v[solo + 8]), 'under a header without chords the pasted staff keeps its chord line', v.slice(solo, solo + 8));
 
       // ---- Maatstrepen hier on a staff that does not divide evenly → the tab editor ----
-      await p.click('#toolPal [data-tool=bars]');
+      await partChoice(p,'Alles open');
+      await editorTool(p,'Maatstrepen hier');
       await tapRow(await rowOf('B|-------------------------------|'));
       title = await editorOpen();
       check(title === 'Tab bewerken' && (await msg()).includes('tab-editor'), 'Maatstrepen hier on an uneven staff says so and opens the tab editor', { title, msg: await msg() });
@@ -119,8 +121,7 @@ try {
       check((await toolOn()) === null,'Klaar puts the bar tool away');
       await p.click('#edFill');
       await p.until(`return !!document.getElementById('fillPane')`,4000);
-      await p.click('#edTab');
-      check(await p.ev(`return !document.getElementById('tabEdit')`),'a proposal locks staff insertion');
+      check(await p.ev(`return !document.getElementById('edAdd').offsetWidth&&!document.getElementById('edTab').offsetWidth&&!document.getElementById('tabEdit')`),'a proposal locks staff insertion');
       await p.click('#tryBack');
       await p.until(`return !document.getElementById('fillPane')`,4000);
     }

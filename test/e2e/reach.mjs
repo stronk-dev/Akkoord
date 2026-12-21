@@ -146,7 +146,9 @@ const settle = p => p.ev(`const end=Date.now()+4000;
 //   nav(name)        the rail item, or Meer → the item on a phone
 //   tap(spec)        a click; spec is CSS or {t: regex, in: css, sel: css}
 //   ctx(spec)        a context menu (long press / right click)
-//   paste(spec, text) dispatches a real clipboard event, one interaction
+//   paste(spec, text) dispatches a clipboard event, one interaction
+//   replace(spec, text) one text edit on a named lyric
+//   undo(spec)        the editor shortcut, verified against the source
 //   type(spec, text) one field, one interaction ({enter: true}: the field's
 //                    Enter is part of typing it, as on a phone keyboard's Ga)
 //   hover(spec)      the mouse over it (desk only; no tap, counts 0)
@@ -178,6 +180,13 @@ async function act(p, spec, how, value) {
     if(!e.isConnected) e=find(${JSON.stringify(spec)});
     if(!e)throw Error('target disappeared after scrolling');
     ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));` : ''}`
+    : how === 'replace' ? `const {from,to}=${JSON.stringify(value)},at=e.value.indexOf(from);
+      if(at<0)throw Error('lyric missing');
+      e.focus();e.setSelectionRange(at,at+from.length);
+      if(!document.execCommand('insertText',false,to)||e.value.includes(from))throw Error('text did not change');`
+    : how === 'undo' ? `const before=e.value;e.focus();
+      e.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));
+      if(e.value===before)throw Error('undo made no change');`
     : how === 'paste' ? `e.focus();const data=new DataTransfer();data.setData('text/plain',${JSON.stringify(value)});
       e.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));`
     : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
@@ -263,7 +272,7 @@ async function runStep(p, s, vp) {
     await settle(p);
     return rec;
   }
-  const r = await act(p, s.spec, s.op === 'type' ? (s.enter ? 'enter' : 'type') : s.op === 'paste' ? 'paste' : s.op === 'ctx' ? 'ctx' : 'click', s.text);
+  const r = await act(p, s.spec, s.op === 'type' ? (s.enter ? 'enter' : 'type') : ['paste','replace','undo','ctx'].includes(s.op) ? s.op : 'click', s.text);
   rec.scrolled = !!r?.scrolled;
   rec.ok = true;
   await settle(p);
@@ -517,6 +526,12 @@ async function fixture() {
     'Drums:','HH|x-x-x-x-|','SD|--o---o-|','BD|o---o---|'
   ].join('\n')});
   demo.ids.waterpoort=afterStaff.id;
+  const noLabels=await must(S,'POST','/api/songs',{body:[
+    'Title: Onverdeeld','','[Riff]','G|-----|','D|-----|','A|-3---|','E|-----|','','[Brug]','HH|x-x-x-|','SD|--o---|','BD|o---o-|'].join('\n')});
+  demo.ids.onverdeeld=noLabels.id;
+  const revise=await must(S,'POST','/api/songs',{body:[
+    'Title: Heen en terug','','[Vers]','G','De boot vaart uit','Bas:','G|-----|','D|-----|','A|-3---|','E|-----|'].join('\n')});
+  demo.ids.heenenterug=revise.id;
   // The same member switches instruments between songs. Keep these out
   // of the demo set and away from the hidden-part reading fixture.
   for (const [title,label,instrument] of [['Bastonen','Bas','bas'],['Blazerstraat','Altsax','altsax']]) {

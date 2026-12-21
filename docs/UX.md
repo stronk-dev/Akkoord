@@ -72,6 +72,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 **Measured by.** Kiezen: `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `lid-tab-new`, `lid-part-lane`,
 `lid-bas-onder-regel`, `lid-tab-plakken`, `lid-fret-op-telefoon`, `lid-blazers-raster`, `lid-podium-eigen-partij`, `invaller-ziet-baslijn`, `lid-zangregel-na-partij`,
+`leider-tabs-opruimen`, `lid-ongedaan-na-inklappen`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
@@ -6655,6 +6656,18 @@ Pasting in the song previews the conversion before autosave. Text between
 systems stays outside the parts. Pasting in the card opens its text view.
 Tap a staff in the editor for the full grid or a fret on the chart for a
 one-note correction without entering editing mode.
+
+In the editor, *Partijen* opens your own parts by default. Choose *Alles
+open* or *Alles ingeklapt* for the whole song, or open a single part by
+tapping its summary. *Bewerken* on a folded staff goes straight to the
+card. *Tabs zonder partij labelen* proposes bass for four or five strings
+and drums for drum rows. Other staves need a choice before *Overnemen*.
+The undo history contains expanded song text, so folding cannot erase an
+edit or become a change to the shared song.
+
+The toolbar becomes a single *+*, *Gereedschap*, *Aanvullen* and *⋯* row
+on a phone. The part menu, *Volgen* and help live under *⋯*. The bottom
+dock appears only while a tool is active.
 
 **Words or chords from elsewhere (`lid-aanvullen-import`, monthly).**
 *Liedacties → Tekst importeren* opens Bewerken with the Aanvullen proposal,

@@ -6,7 +6,7 @@ import { NEW_SONG } from '../song/edit.ts';
 import { $, toast, laneChoices, esc, on } from './core.ts';
 import { classifyPaste, normalizeTab } from '../song/tabpaste.ts';
 import { placeTab, tabTargets } from '../song/tabcard.ts';
-import { applySource, insertTab } from './editor.ts';
+import { applySource, insertTab, refreshFolds } from './editor.ts';
 import { icon } from './icons.ts';
 
 const EXT = /\.(?:cho|chopro|chordpro|crd|pro)$/i;
@@ -62,6 +62,7 @@ export function bindChordProPaste(ta: HTMLTextAreaElement) {
       applySource(fresh ? next : tab && choice!=='no' && start===end
         ? placeTab(base,at,next.replace(/\n$/,'').split('\n'))
         : base.slice(0,start)+next+base.slice(end));
+      refreshFolds();
     };
   });
 }

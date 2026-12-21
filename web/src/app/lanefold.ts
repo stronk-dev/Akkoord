@@ -2,29 +2,72 @@
 // Every consumer of #src (save, drafts, transpose, diff and alignment) reads
 // expanded text and uses offsets into that text. Only painting and hit tests
 // need the mapping between the two sets of rows.
-import { parseSong } from '../song/parse.ts';
-import { esc, undoToast } from './core.ts';
+import { meets } from '../music/instruments.ts';
+import { sourceHistory, type Frame } from '../song/partedit.ts';
+import { parseSong, rowOf } from '../song/parse.ts';
+import { esc, undoToast, type CtxItem } from './core.ts';
 
 interface Fold { line:string; count:number; part:string; section:string; summary:string }
 const key = 'akkoord.ed.lanes';
 const marker = /[\uE100-\uF8FF]/g;
-export function folding(ta: HTMLTextAreaElement, names:()=>readonly string[], highlight:()=>void) {
+export function folding(ta: HTMLTextAreaElement, parts:()=>{mine:string[];names:string[]}, highlight:()=>void, edit:(row:number)=>void) {
+  const names = () => parts().names;
   const tokens = new Map<string,Fold>();
   const proto = HTMLTextAreaElement.prototype;
   const property = (k:string) => Object.getOwnPropertyDescriptor(proto,k)!;
   const native = property('value'), read = ():string => native.get!.call(ta);
   const position = (k:string):number => property(k).get!.call(ta);
   const expand = (v:string) => tokens.size ? v.replace(marker,m=>tokens.get(m)?.line??m) : v;
-  const visible = new Set<number>();
-  let all = localStorage.getItem(key)==='show';
+  const visible = new Map<number,boolean>();
+  const stored = localStorage.getItem(key);
+  let mode = stored==='show'||stored==='hide' ? stored : 'mine';
   const display = new Map<number,{at:number; fold:Fold}>();
   const hidden = new Set<number>();
   const button = document.getElementById('edFold')!;
-  function state(hasParts:boolean) {
-    button.hidden=!hasParts;
-    button.textContent=all?'Partijen inklappen':'Partijen uitklappen';
-    button.setAttribute('aria-expanded',String(all));
+  const actions=document.createElement('div');
+  actions.className='edPartActions';
+  ta.after(actions);
+  const positionActions=()=>{ actions.style.transform=`translateY(${-ta.scrollTop}px)` };
+  ta.addEventListener('scroll',positionActions);
+  actions.addEventListener('click',e=>{
+    const b=(e.target as Element).closest<HTMLElement>('[data-staff]');
+    if (b && !ta.readOnly) edit(+b.dataset.staff!);
+  });
+  function state() {
+    const mine=parts().mine[0];
+    button.textContent='Partijen'+(mode==='mine' && mine ? ' · '+mine : '')+' ▾';
+    button.title=button.textContent;
   }
+  function paintActions() {
+    actions.innerHTML=[...display.entries()].map(([row,info])=>
+      `<button type="button" class="sm" data-staff="${row}" aria-label="${esc(info.fold.part)} bewerken" style="top:${info.at*1.45}em">Bewerken</button>`).join('');
+    positionActions();
+  }
+  const selection=()=>({start:ta.selectionStart,end:ta.selectionEnd,scroll:ta.scrollTop});
+  const snapshot=():Frame=>({value:ta.value,...selection()});
+  const history=sourceHistory(snapshot());
+  let replay=false, program=false;
+  function move(redo:boolean) {
+    if (ta.readOnly || history.value()!==ta.value) return false;
+    const frame=history.move(redo);
+    if (!frame) return false;
+    replay=true;
+    try {
+      put(frame.value); ta.setSelectionRange(frame.start,frame.end); ta.scrollTop=frame.scroll;
+      ta.dispatchEvent(new Event('input',{bubbles:true}));
+    } finally { replay=false }
+    return true;
+  }
+  document.addEventListener('keydown',e=>{
+    if (e.defaultPrevented || (!e.ctrlKey&&!e.metaKey) || e.altKey || ta.readOnly || !ta.offsetWidth ||
+        document.querySelector('dialog[open]')) return;
+    const target=e.target as HTMLElement;
+    if (target!==ta && target!==document.body && !target.closest?.('#edTools,.edPartActions')) return;
+    const k=e.key.toLowerCase();
+    if (k!=='z' && k!=='y') return;
+    e.preventDefault();
+    move(k==='y'||e.shiftKey);
+  });
   let memory = '', unfolded = '';
   function sync() {
     const v=read();
@@ -46,18 +89,24 @@ export function folding(ta: HTMLTextAreaElement, names:()=>readonly string[], hi
     tokens.clear(); display.clear(); hidden.clear(); memory=unfolded='';
     const lines=value.split('\n'), song=parseSong(value,names());
     let id=0xe100;
-    const every=song.sections.flatMap(s=>(s.lanes??[]).map(l=>({l,section:s.name})));
-    state(every.length>0);
-    for(const {l,section} of every.reverse()){
-      if(visible.has(l.row)!==all)continue;
+    const every=song.sections.flatMap(s=>{
+      const inLane=new Set(s.lanes?.flatMap(l=>l.lines));
+      const rows=s.lines.filter(l=>!inLane.has(l)&&['chords','pair','lyric'].includes(l.kind));
+      return (s.lanes??[]).map(l=>({l,section:s.name,anchor:rows.findIndex(line=>rowOf.get(line)===l.anchor)+1}));
+    });
+    state();
+    const mine=parts().mine;
+    for(const {l,section,anchor} of every.reverse()){
+      const own=mine.some(m=>m.toLowerCase()===l.part.toLowerCase()||meets(m,l.part));
+      if(visible.get(l.row) ?? (mode==='show'||mode==='mine'&&own))continue;
       while(id<=0xf8ff&&value.includes(String.fromCharCode(id)))id++;
       if(id>0xf8ff)break;
       const ch=String.fromCharCode(id++), block=lines.splice(l.row,l.end-l.row,ch);
       const n=Math.max(1,...block.slice(1).map(s=>(s.match(/\|+/g)?.length??0)-1));
-      tokens.set(ch,{line:block.join('\n'),count:block.length,part:l.part,section,summary:l.part+' · '+n+(n===1?' maat':' maten')});
+      tokens.set(ch,{line:block.join('\n'),count:block.length,part:l.part,section,summary:l.part+' · '+n+(n===1?' maat':' maten')+(anchor?' · onder regel '+anchor:'')});
     }
     native.set!.call(ta,lines.join('\n'));
-    sync();
+    sync();paintActions();
   }
   const docPos = (i:number) => tokens.size ? expand(read().slice(0,i)).length : i;
   const foldPos = (i:number) => {
@@ -82,7 +131,7 @@ export function folding(ta: HTMLTextAreaElement, names:()=>readonly string[], hi
   };
   const redraw = () => {
     const {value,selectionStart:a,selectionEnd:b,scrollTop}=ta;
-    put(value); ta.setSelectionRange(a,b); ta.scrollTop=scrollTop; highlight();
+    history.breakGroup(); put(value); ta.setSelectionRange(a,b); ta.scrollTop=scrollTop; positionActions(); highlight();
   };
   // Programmatic edits may address a cell in a folded staff, e.g. a
   // chord moved on the sheet. Reveal it before mapping the selection.
@@ -98,7 +147,7 @@ export function folding(ta: HTMLTextAreaElement, names:()=>readonly string[], hi
       extra+=f.line.length-1;
       if([a,b].some(i=>start<i && i<start+f.line.length)){
         const row=sourceRow(raw.slice(0,m.index).split('\n').length-1);
-        if(all)visible.delete(row);else visible.add(row);
+        visible.set(row,true);
         changed=true;
       }
     }
@@ -106,12 +155,12 @@ export function folding(ta: HTMLTextAreaElement, names:()=>readonly string[], hi
   }
   const toggle = (row:number) => {
     if(!display.has(row) && !parseSong(ta.value,names()).sections.some(s=>s.lanes?.some(l=>l.row===row)))return false;
-    if(display.has(row)===all)visible.delete(row);else visible.add(row);
+    visible.set(row,display.has(row));
     redraw();
     return true;
   };
   // Only this editor uses a projection. Never change the native prototype.
-  Object.defineProperty(ta,'value',{get(){sync();return unfolded},set(v:string){visible.clear();put(v)},configurable:true});
+  Object.defineProperty(ta,'value',{get(){sync();return unfolded},set(v:string){visible.clear();put(v);history.reset(snapshot())},configurable:true});
   for(const k of ['selectionStart','selectionEnd'])Object.defineProperty(ta,k,{
     get:()=>docPos(position(k)),set:(i:number)=>property(k).set!.call(ta,foldPos(i)),configurable:true,
   });
@@ -128,18 +177,24 @@ export function folding(ta: HTMLTextAreaElement, names:()=>readonly string[], hi
   };
   ta.addEventListener('copy',copy);ta.addEventListener('cut',copy);
   ta.addEventListener('beforeinput',e=>{
+    if (e.inputType==='historyUndo' || e.inputType==='historyRedo') {
+      if (e.cancelable) {e.preventDefault();move(e.inputType==='historyRedo')}
+      return;
+    }
+    if (!program) history.before(selection());
     if(!tokens.size||ta.selectionStart!==ta.selectionEnd)return;
     const i=position('selectionStart'), raw=read();
     if(e.inputType?.startsWith('insert') && e.inputType!=='insertLineBreak'&&(tokens.has(raw[i])||tokens.has(raw[i-1]))){
       e.preventDefault(); toggle(sourceRow(raw.slice(0,i).split('\n').length-1));
     }
   });
-  ta.addEventListener('input',()=>{
+  ta.addEventListener('input',e=>{
+    if (replay) {paintActions();return}
     const now=read(), before=memory;
-    for(const [ch,f] of tokens)if(before.includes(ch)&&!now.includes(ch)&&!now.includes(f.line)){
+    for(const [ch,f] of tokens)if(!program && before.includes(ch)&&!now.includes(ch)&&!now.includes(f.line)){
       undoToast(f.part+(f.section?' in '+f.section:'')+' weggehaald.',()=>{
-        if(read()!==now)return;
-        ta.focus(); document.execCommand('undo');
+        if(ta.value!==expand(now))return;
+        ta.focus(); move(false);
       });
       break;
     }
@@ -153,12 +208,29 @@ export function folding(ta: HTMLTextAreaElement, names:()=>readonly string[], hi
       ta.setSelectionRange(a,b);
       sync();
     }
-    if(button.hidden || !display.size)state(unfolded.includes(':')&&parseSong(unfolded,names()).sections.some(s=>s.lanes?.length));
+    const type=(e as InputEvent).inputType;
+    if (type==='historyUndo'||type==='historyRedo') {
+      // A non-cancellable native undo (including execCommand) has already
+      // changed the buffer. Reconcile it with the projected source.
+      if (history.move(type==='historyRedo')?.value!==ta.value) history.reset(snapshot());
+    } else history.record(snapshot(),program?'':type,Date.now());
+    paintActions();
   },true);
-  button.onclick=()=>{all=!all;visible.clear();localStorage.setItem(key,all?'show':'hide');redraw()};
-  return {toggle,revealRange,screenRow,sourceRow,redraw,paint(row:number){
+  state();
+  function menuItems():CtxItem[] {
+    return [['mine','Mijn partij open, rest ingeklapt'],['show','Alles open'],['hide','Alles ingeklapt']].map(([value,label])=>({
+      label,on:mode===value,run:()=>{
+        mode=value;visible.clear();localStorage.setItem(key,mode);redraw();
+        ta.focus({preventScroll:true});
+      },
+    }));
+  }
+  return {toggle,revealRange,screenRow,sourceRow,redraw,menuItems,move,
+    beginEdit(){history.before(selection());history.breakGroup();program=true},
+    endEdit(){program=false},
+    paint(row:number){
     const info=display.get(row);
-    if(info)return '<span class="h-k">▸ '+esc(info.fold.summary)+'</span>';
+    if(info)return '<span class="h-k h-summary">▸ '+esc(info.fold.summary)+'</span>';
     return hidden.has(row)?'':null;
   }};
 }

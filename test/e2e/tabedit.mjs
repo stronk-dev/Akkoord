@@ -1,3 +1,4 @@
+import { newTab, partChoice } from './editor-ui.mjs';
 // Browser test of the tab editor (P32): a tap on a staff in the song editor
 // offers Tab bewerken; the grid keeps notes in their measure, writes the
 // aligned staff back as one edit that saves like typing, and leaves a staff
@@ -101,7 +102,7 @@ try {
   await p.ev(`document.querySelector('.ptabs [data-tab=text]')?.click()`);
   await p.until(`return document.getElementById('src').offsetWidth>0`, 4000);
   await p.ev(`const ta=document.getElementById('src');ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)`);
-  await p.click('#edTab');
+  await newTab(p);
   check(await p.until(`return document.querySelector('#tabEdit[open] h2')?.textContent.includes('Tab invoegen')`, 3000), 'Tab invoegen opens an empty grid');
   await p.click(cell(1, 5, 0)); await pad('3');
   await p.click('#tabEdit [data-a=ok]');
@@ -119,8 +120,8 @@ try {
   await p.go('/liedjes/'+laneId);
   await p.until(`return document.getElementById('src')?.value.includes('Dijklicht')`);
   await p.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`);
-  check(await p.until(`return document.getElementById('srcHl').textContent.includes('▸ Bas ·')&&document.querySelector('#pages [data-showparts]')?.textContent.includes('Drums')`,5000),
-    'the assigned player sees a folded part in the editor and a single reveal control on the sheet');
+  check(await p.until(`const hl=document.getElementById('srcHl').textContent;return hl.includes('A|-3------|')&&hl.includes('▸ Drums ·')&&document.querySelector('#pages [data-showparts]')?.textContent.includes('Drums')`,5000),
+    'the assigned part is open and other parts are folded in the editor and on the sheet');
   check(await src()===laneText,'folding leaves the full song intact');
   check(await p.ev(`const ta=document.getElementById('src'), data=new DataTransfer();
     ta.select();ta.dispatchEvent(new ClipboardEvent('copy',{cancelable:true,clipboardData:data}));ta.setSelectionRange(0,0);
@@ -129,10 +130,15 @@ try {
   await p.click('#pages [data-showparts]');
   check(await p.until(`return !document.querySelector('#pages [data-showparts]')&&[...document.querySelectorAll('#pages .ak-lb')].some(l=>l.textContent.includes('Drums'))`),
     'one tap reveals the other parts in this section');
-  await p.click('#edFold');
+  await partChoice(p,'Alles open');
   check(await p.ev(`return document.getElementById('srcHl').textContent.includes('HH|x-x-x-x-|')`)&&await src()===laneText,'expanding all parts keeps every source row');
-  await p.click('#edFold');
-  await p.click('#edTab');
+  await partChoice(p,'Alles ingeklapt');
+  check(await p.ev(`return document.getElementById('srcHl').textContent.includes('▸ Bas ·')`),'all folded includes the assigned part');
+  await p.click('.edPartActions [data-staff="6"]');
+  check(await p.until(`return !!document.querySelector('#tabEdit .tgx')`),'Bewerken opens the folded staff directly');
+  await p.click('#tabEdit [data-a=cancel]');
+  await partChoice(p,'Mijn partij open, rest ingeklapt');
+  await newTab(p);
   check(await p.until(`return document.querySelector('#tgPart')?.selectedOptions[0].textContent==='Bas (jij)'&&document.querySelectorAll('.tgm[data-m="0"] .tgn').length===4`),
     'Voor starts at the assigned part with four strings');
   await p.ev(`const part=document.getElementById('tgPart');part.value='Drums';part.dispatchEvent(new Event('change',{bubbles:true}))`);

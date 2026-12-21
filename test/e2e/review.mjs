@@ -1,3 +1,4 @@
+import { editorTool } from './editor-ui.mjs';
 // Regression cases that synthetic .click() and fast local responses can miss.
 import { page, check, sleep, finish } from './cdp.mjs';
 const [base, invite, other] = process.argv.slice(2);
@@ -81,7 +82,7 @@ try {
   await a.go(song);
   await a.click('#pEdit');
   await a.ev("const t=document.querySelector('#src');t.setSelectionRange(t.value.indexOf('Langs'),t.value.indexOf('Langs'))");
-  await a.click('#edAlign');
+  await editorTool(a,'Uitlijnen');
   check(await a.until("return !!document.querySelector('#alignDlg .alChip.sel')"),'alignment opens on chord');
   await a.ev("document.querySelector('#alignDlg .alChip.sel').focus()");
   await tab();

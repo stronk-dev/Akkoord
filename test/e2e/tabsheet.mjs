@@ -1,3 +1,4 @@
+import { newTab, partChoice } from './editor-ui.mjs';
 // One card at a desk and at rehearsal. Fictional song and tab fragments.
 import {page, check, finish} from './cdp.mjs';
 const [base,invite] = process.argv.slice(2);
@@ -12,6 +13,8 @@ const paste = (sel,text) => p.ev(`const d=new DataTransfer();d.setData('text/pla
   document.querySelector(${JSON.stringify(sel)}).dispatchEvent(ev);return ev.defaultPrevented`);
 const pick = (sel,v) => p.ev(`const t=document.querySelector('${sel}');t.value=${JSON.stringify(v)};
   if(!t.value)throw Error('missing choice');t.dispatchEvent(new Event('change',{bubbles:true}))`);
+const historyStep = redo => p.ev(`const t=document.getElementById('src');t.focus();
+  t.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,shiftKey:${!!redo},cancelable:true,bubbles:true}))`);
 const action = a => p.click(`#tabEdit [data-a="${a}"]`);
 const key = k => p.click(`#tabEdit [data-k="${k}"]`);
 const open = () => p.until(`return !!document.querySelector('#tabEdit[open] .tgx')`,4000);
@@ -50,7 +53,13 @@ try {
     await action('ok');
     check(await src()===song,'opening then accepting an empty card leaves the original intact');
 
-    await edit(); await place('In de avond'); await p.click('#edTab');
+    await edit();
+    const toolbar=await p.ev(`const b=document.getElementById('edTools'), visible=[...b.children].filter(n=>n.offsetWidth);
+      return {ids:visible.sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(n=>n.id).join(' '),
+        fit:b.scrollWidth<=b.clientWidth+1&&visible.every(n=>n.getBoundingClientRect().bottom<=b.getBoundingClientRect().bottom+1),
+        clear:!document.getElementById('toolDock')?.offsetHeight&&!document.getElementById('edAlign')}`);
+    check(toolbar.fit && toolbar.clear && toolbar.ids===(w===390?'edAdd toolPal edFill edMore':'edSec edTab edNote edField edFill toolPal edFold edFollow edHelp'),'one toolbar row and no idle dock at '+w,toolbar);
+    await place('In de avond'); await newTab(p);
     check(await open() && await p.ev(`return document.getElementById('tgPart').selectedOptions[0].textContent==='Bas (jij)' &&
       document.getElementById('tgWhere').selectedOptions[0].textContent.includes('In de avond') &&
       document.querySelectorAll('#tabEdit .tgn').length===4`),'assigned bass and placement under the second sung line at '+w);
@@ -59,8 +68,9 @@ try {
       (innerWidth>700||d.clientWidth>=innerWidth-1)&&d.querySelector('.tgg').scrollWidth<=d.querySelector('.tgg').clientWidth+1`),'the eight slots fit and the pad and Klaar stay visible at '+w);
     await key('3'); await discard();
     check(await src()===song,'discard keeps the song unchanged');
-    await place('In de avond'); await p.click('#edTab'); await key('3'); await action('ok');
+    await place('In de avond'); await newTab(p); await key('3'); await action('ok');
     const first = await src();
+    check(await p.ev(`return document.getElementById('srcHl').textContent.includes('G|-3')`),'the player’s own new part stays open');
     check(first.includes('In de avond\nBas:\nG|-3') && first.includes('|\nAm\nLangs de kade'),'bass under line two, line three still sung',first);
     check(await p.until(`return (await (await fetch('/api/songs/${id}')).json()).body===${JSON.stringify(first)}`,8000),'one revision saves the tab');
     await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
@@ -79,19 +89,52 @@ try {
     const after=await src();
     check(after.split('Gitaar:').length===3 && after.includes('\nOnder de brug\nGitaar:\n'),'the sung line sits outside both staves',after);
     for(const [text,strings] of [[drop,'e B G D A D'],[bass5,'G D A E B']]){
-      await place('In de avond');await p.click('#edTab');
+      await place('In de avond');await newTab(p);
       check(await paste('#tabEdit .tgx.on',text),'paste in the grid opens the text preview');
       check(await p.ev(`return document.getElementById('tgStrings').value===${JSON.stringify(strings)}`),'recognized strings '+strings);
       await action('raster');
       check(await p.ev(`return [...document.querySelectorAll('#tabEdit .tgm[data-m="0"] .tgn')].map(e=>e.textContent).join(' ')===${JSON.stringify(strings)}`),'grid matches the recognized tuning');
       await discard();
     }
-    await place('Langs de kade');await p.click('#edTab');await pick('#tgPart','Blazers');
+    await place('Langs de kade');await newTab(p);await pick('#tgPart','Blazers');
     for (const [i,n] of ['F#','A','B'].entries()) {
       await p.click(`#tabEdit .tgx[data-m="0"][data-i="${i}"]`);await key(n);
     }
     await action('ok');
     check((await src()).includes('Langs de kade\nBlazers:\n| F# A B . |'),'horns use notes per bar without frets at '+w);
+    check(await p.ev(`return document.getElementById('srcHl').textContent.includes('▸ Blazers ·')`),'a newly entered part for somebody else folds immediately');
+    const withHorns = await src();
+    await partChoice(p,'Alles open');
+    await historyStep(false);
+    check(await src()===after,'Ctrl+Z after expanding removes the new part, never a lyric');
+    await partChoice(p,'Alles ingeklapt');
+    await historyStep(true);
+    check(await src()===withHorns,'redo restores the full staff across another fold');
+    await partChoice(p,'Mijn partij open, rest ingeklapt');
+    await place('Langs de kade');
+    const beforePaste=await src();
+    for(const [text,action] of [['{start_of_chorus}\n[D]Bij de brug\n{end_of_chorus}','Omzetten'],['[Verse]\n[ch]D[/ch]Bij de brug','Opschonen']]){
+      check(await paste('#src',text) && await src()===beforePaste,'mid-song paste waits for its preview');
+      check(await p.ev(`return document.querySelector('#cpOffer [data-cp=yes]').textContent.includes('${action}')`),'the correct conversion is offered for '+action);
+      await p.click('#cpOffer [data-cp=cancel]');
+      check(await src()===beforePaste,'cancelling never changes the song');
+    }
+
+    const old = ['Title: Nachtwal '+w,'','[Intro]',...guitar.slice(2),'','[Vers]',...guitar,'','[Brug]','HH|x-x-x-|','SD|--o---|','BD|o---o-|'].join('\n');
+    const other=(await request('POST','/api/songs',{body:old})).id;
+    await p.go('/liedjes/'+other);await p.until(`return document.getElementById('src')?.value.includes('Nachtwal')`);
+    await edit();
+    await partChoice(p,'Tabs zonder partij labelen…');
+    check(await p.until(`return [...document.querySelectorAll('#edLabels select')].map(e=>e.value).join('|')==='Bas||Drums'&&document.querySelector('#edLabels .pri').disabled`),'bass and drums suggested, ambiguous guitar needs a choice');
+    await pick('#edLabels select:has(option[value=""]:checked)','Gitaar');
+    check(await src()===old,'a preview choice cannot autosave');
+    await p.click('#edLabels .pri');
+    const labelled = await src();
+    check(labelled===old.replace('[Intro]','[Intro]\nBas:').replace('[Vers]','[Vers]\nGitaar:').replace('[Brug]','[Brug]\nDrums:'),'one proposal labels every system in place',labelled);
+    await partChoice(p,'Alles open');
+    await historyStep(false);
+    check(await src()===old,'one undo restores all three staves');
+    await partChoice(p,'Mijn partij open, rest ingeklapt');
   }
   finish();
 } catch(e){finish(e)}

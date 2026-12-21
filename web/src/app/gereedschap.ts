@@ -1,19 +1,12 @@
-// Gereedschap: the tool palette of the text editor (docs/AANVULLEN.md §5.3,
-// A5). Four tools sit next to the Aanvullen icon: Maatstrepen hier (M),
-// Wissen (W), Transponeren hier (P) and Uitlijnen (U). Pick one, then tap a
-// line or a section header (or drag over lines): the result opens as a
-// proposal for that spot only, with Overnemen and Laten; nothing is saved
-// before Overnemen. A tool stays active until Esc, a second tap on it or
-// another tool. On a phone the palette docks at the bottom of the editor,
-// within thumb reach; at a desk it sits in the toolbar and the options line
-// under it says what the active tool does.
-
-import { esc } from './core.ts';
+// The editor offers one labelled tools menu. Only the active tool
+// needs space for its options, above the text or below it on a phone.
+import { esc, menu } from './core.ts';
 import { icon } from './icons.ts';
 import { TOOL_NAME, type EraseWhat, type ToolId } from '../song/tools.ts';
 import { fmtSteps } from '../song/chord.ts';
 
 export interface ToolHost {
+  align(): void;
   /** Run a tool on a row of the editor's text, or the rows [row, end). */
   apply(tool: ToolId, row: number, end: number | undefined, o: ToolOptions): void;
   /** The editor's selected rows, or null. */
@@ -55,47 +48,37 @@ const PHONE = '(max-width:700px)';
 
 export function initTools(host: ToolHost): ToolsCtl {
   let tool: ToolId | null = null, erase: EraseWhat = 'chords', semis = 1, msg = '';
-  const pal = document.createElement('div');
-  pal.id = 'toolPal';
-  pal.className = 'toolpal';
-  pal.setAttribute('role', 'toolbar');
-  pal.setAttribute('aria-label', 'Gereedschap: één plek op het blad verbeteren');
-  pal.innerHTML = `<span class="tph" data-tip="Gereedschap: één plek op het blad verbeteren. Kies een gereedschap en tik een regel of sectiekop; je ziet eerst het voorstel, niets wordt bewaard tot Overnemen.">${icon('brush')}<span class="tpn">Gereedschap</span></span>` +
-    ORDER.map(t => `<button type="button" data-tool="${t}" aria-pressed="false" aria-label="${TOOL_NAME[t]} (${KEY[t]})" data-tip="${esc(TIP[t])} Toets ${KEY[t]}.">${icon(ICON[t])}<span class="tpl">${TOOL_NAME[t]}</span></button>`).join('');
-  const opt = document.createElement('div');
-  opt.id = 'toolOpt';
-  opt.className = 'toolopt';
-  opt.hidden = true;
-  const dock = document.createElement('div');
-  dock.id = 'toolDock';
-  dock.className = 'tooldock';
-
-  // On a short phone screen the dock would leave too little room to type: it folds
-  // behind one brush button in the toolbar (CSS), and opens while a tool is on.
-  const unfold = document.createElement('button');
-  unfold.type = 'button';
-  unfold.id = 'toolUnfold';
-  unfold.className = 'sm';
-  unfold.setAttribute('aria-expanded', 'false');
-  unfold.setAttribute('aria-label', 'Gereedschap');
-  unfold.dataset.tip = 'Gereedschap: één plek op het blad verbeteren';
-  unfold.innerHTML = icon('brush');
-  unfold.addEventListener('mousedown', e => e.preventDefault());
-  unfold.addEventListener('click', () => { const open = !dock.classList.contains('open'); dock.classList.toggle('open', open); unfold.setAttribute('aria-expanded', String(open)); if (!open) pick(null, true) });
-
-  // At a desk the palette sits next to the Aanvullen icon and the options line under the toolbar; on a phone both dock at the bottom.
-  const phone = matchMedia(PHONE);
+  const pal = document.createElement('button');
+  pal.id='toolPal'; pal.type='button';
+  pal.textContent='Gereedschap ▾';
+  pal.setAttribute('aria-haspopup','menu');
+  pal.dataset.tip='Gereedschap: één plek op het blad verbeteren';
+  pal.onclick=()=>menu(pal,ORDER.map(t=>({
+    label:TOOL_NAME[t],icon:ICON[t],hint:TIP[t],kbd:KEY[t],on:t===tool,
+    run:()=>{
+      if (t==='align' && !document.getElementById('fillPane')) {
+        if (tool) pick(null);
+        host.align();
+      } else pick(t);
+    },
+  })),'Gereedschap');
+  const opt=document.createElement('div');
+  opt.id='toolOpt';opt.className='toolopt';opt.hidden=true;
+  const dock=document.createElement('div');
+  dock.id='toolDock';dock.className='tooldock';dock.hidden=true;
+  const bar=document.getElementById('edTools')!, pane=document.getElementById('textPane')!;
+  document.getElementById('edFill')!.after(pal);
+  const phone=matchMedia(PHONE);
   function place() {
-    const bar = document.getElementById('edTools'), fill = document.getElementById('edFill'), pane = document.getElementById('textPane');
-    if (!bar || !pane) return;
-    if (phone.matches) { pane.append(dock); dock.append(opt, pal); (fill ?? bar.lastElementChild)?.after(unfold) }
-    else { (fill ?? bar.lastElementChild)?.after(pal); bar.after(opt); dock.remove(); unfold.remove() }
+    if (phone.matches) {pane.append(dock);dock.append(opt)}
+    else {bar.after(opt);dock.remove()}
   }
-  phone.addEventListener('change', place);
+  phone.addEventListener('change',place);
   place();
 
   function draw() {
-    for (const b of pal.querySelectorAll<HTMLElement>('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === tool));
+    if (tool) pal.dataset.tool=tool; else delete pal.dataset.tool;
+    dock.hidden=!tool;
     opt.hidden = !tool;
     if (!tool) { opt.innerHTML = ''; return }
     const sel = host.selection();
@@ -110,9 +93,8 @@ export function initTools(host: ToolHost): ToolsCtl {
       `<p class="small tomsg" role="status" id="toolMsg">${esc(msg)}</p>`;
   }
 
-  function pick(t: ToolId | null, keepFold = false) {
+  function pick(t: ToolId | null) {
     tool = t === tool ? null : t;
-    if (tool && !keepFold) { dock.classList.add('open'); unfold.setAttribute('aria-expanded', 'true') }
     msg = '';
     // body.tooling: a header tap names the tool's spot, so the section panel (secbar.ts) stays shut.
     document.body.classList.toggle('tooling', !!tool);
@@ -122,10 +104,6 @@ export function initTools(host: ToolHost): ToolsCtl {
 
   pal.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault() });
   opt.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault() });
-  pal.addEventListener('click', e => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tool]');
-    if (b) pick(b.dataset.tool as ToolId);
-  });
   opt.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const er = t.closest<HTMLElement>('[data-erase]');
@@ -146,9 +124,9 @@ export function initTools(host: ToolHost): ToolsCtl {
     host.apply(tool, row, end, { erase, semis });
   }
 
-  // Keys: M, W, P, U, B pick a tool while the editor is open (not while typing in a field); Esc leaves.
+  // Keys: M, W, P, U pick a tool while the editor is open (not while typing in a field); Esc leaves.
   addEventListener('keydown', e => {
-    if (!pal.isConnected || !pal.offsetParent) return;
+    if (!pal.isConnected || !pal.offsetParent || document.querySelector('.ctx[role=menu]')) return;
     if (document.querySelector('dialog[open]') || document.getElementById('stage')?.hidden === false) return;
     if (e.key === 'Escape' && tool) {
       e.preventDefault(); e.stopPropagation();
