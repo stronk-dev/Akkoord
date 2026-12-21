@@ -112,6 +112,18 @@ try {
 
   // ---- duties: nothing on a machine before the operator chooses ----
   const kid = sql(`SELECT id FROM machines WHERE name='kelder'`), zid = sql(`SELECT id FROM machines WHERE name='zolder'`);
+  const reader = `[data-machine-reader="${kid}"]`, dlg = 'dialog.dlg[open] ';
+  await p.click(`[data-details="${kid}"] summary`);
+  await p.click(reader);
+  await p.type(dlg+'input[name=v]', sql('SELECT min(id) FROM accounts'));
+  await p.click(dlg+'button.pri');
+  check(await p.until(`return document.querySelector('${dlg}p')?.textContent.includes('Anna')`), 'confirm who will see status');
+  await p.click(dlg+'button.pri');
+  check(await p.until(`return document.querySelector('${reader}')?.textContent.includes('wijzigen')`), 'linked to one account');
+  await p.go('/ik');
+  check(await p.until(`const cells=document.querySelectorAll('[data-my-machine]');return cells.length===1&&cells[0].textContent.includes('kelder')&&cells[0].textContent.includes('Kan uit')`), 'only the assigned idle machine appears under Ik');
+  await p.go('/beheer?tab=machines');
+  await p.until(`return !!document.querySelector('${reader}')`);
   const pool = join(kelder.dir, 'pool'), used = () => existsSync(pool) && readdirSync(pool).length > 0;
   check(!used(), 'no store on kelder before it has a duty');
   const box = c => `${linked} [data-machine="${c}"]`;

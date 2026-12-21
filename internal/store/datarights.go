@@ -645,6 +645,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`DELETE FROM webauthn_challenges WHERE account_id = ?`,
 			`DELETE FROM account_alerts WHERE account_id = ?`,
 			`DELETE FROM account_settings WHERE account_id = ?`,
+   `DELETE FROM server_settings WHERE key GLOB 'machine_status:*' AND value=CAST(? AS TEXT)`,
 			`DELETE FROM join_requests WHERE account_id = ?`,
 			// "Nog eens samen spelen" (samen.go): ticks both ways, pairs,
 			// matches, and the bell notices about this person.

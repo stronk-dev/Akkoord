@@ -19,6 +19,7 @@ import { kop, tiles, style, bindList, type Tile, type Kind } from './tiles.ts';
 
 export interface OvBand { slug: string; name: string; tier: string; logo?: number; roles: string[]; unread: number; until?: string; after?: string }
 export interface Overzicht {
+  machines?: {name:string; duties:number; running:number; free?:number; can_stop:boolean}[];
   bands: OvBand[];
   money?: { total: number; owed_by: string[]; owe_to: string[]; check: number };
   storage?: { bytes: number; private: number };
@@ -125,6 +126,8 @@ export function tilesOf(o: Overzicht): Tile[] {
 }
 
 const CSS = `
+.ovmachine{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.ovmachine h3,.ovmachine p{margin:4px 0}
+@media(min-width:850px){.ovmachine{display:grid;grid-template-columns:1fr auto;align-items:center}.ovmachine p{grid-column:1/-1}}
 #ikOverview{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);container:overview / inline-size}
 /* Two to six tiles depending on memberships, storage and account access.
    Keep the reading order and let a short last row share the available space. */
@@ -161,7 +164,13 @@ export async function showOverview(root: HTMLElement, list: (o?: Overzicht) => s
   if (!r.ok) { root.innerHTML = kop({ pic, title: me.name, summary: t('ov.unavailable') }) + list(); return }
   const o = r.j, sum = summaryOf(o);
   const wait = `<p class="ovwait" id="ovWait"><a href="/vandaag">${o.todo_count ? tn('ov.waits', o.todo_count) : t('ov.waitsNone')} · ${t('ov.toToday')} ›</a></p>`;
-  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + list(o) + tiles(tilesOf(o)) + wait;
+  const machines=(o.machines??[]).map(m=>`<section class="ovmachine" data-my-machine>
+    <h3>${esc(t('ov.machine'))} · ${esc(m.name)}</h3>
+    <strong>${esc(m.can_stop?t('ov.stopOK'):t('ov.stopWait'))}</strong>
+    <p class="small">${esc(tn('ov.assigned',m.duties))} · ${esc(t('ov.busy',{n:m.running}))} · ${esc(m.free==null?t('ov.noFree'):t('ov.free',{size:bytes(m.free)}))}</p>
+    ${m.can_stop?'':'<p class="small">'+esc(t('ov.transfer'))+'</p>'}
+  </section>`).join('');
+  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + machines + list(o) + tiles(tilesOf(o)) + wait;
   bindList(root);
   root.querySelector<HTMLButtonElement>('[data-code]')?.addEventListener('click', () => void joinWithCode());
   root.querySelectorAll<HTMLAnchorElement>('a[data-switch]').forEach(a => a.onclick = e => {

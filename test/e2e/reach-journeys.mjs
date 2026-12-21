@@ -1574,8 +1574,8 @@ export const JOURNEYS = c => {
       none: 'no journey for the operator side of a death or an abandoned account' }),
     J('zaal-first', 'leider', 'rare', 'desk', 'Give the rehearsal room what we need: copy the list for the room staff', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.14', home: 'the rehearsal → Wat we nodig hebben → Lijst voor de ruimte kopiëren',
       start:`/afspraak/${c.veraEv}`, steps:[],goal:'#vAfspraak .ndBox [data-nd=copy]' }),
-    J('machine-first', 'admin', 'rare', 'desk', 'The machine owner sees what their own machine does for the server', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.20', home: 'Mijn machine (for whoever enrolled it)',
-      none: 'not built: the enrolling owner sees nothing of their machine unless they are an admin' }),
+    J('machine-first', 'lid', 'rare', 'desk', 'The machine owner sees what their own machine does for the server', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.20', home: 'Ik → Mijn machine', prep: c.ownerStatus,
+      steps: [...ik], goal: {t:'Kan uit', sel:'[data-my-machine] strong'} }),
     J('minder-report', 'bezoeker', 'rare', 'desk', 'Someone reports that a member is younger than 16', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.9', home: 'Melden → Jonger dan 16',
       none: 'the Jonger dan 16 report has no measured journey' }),
 

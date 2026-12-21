@@ -348,6 +348,9 @@ func (s *Store) disconnectMachine(ctx context.Context, a Actor, id string, rev i
 	if _, err := tx.ExecContext(ctx, `UPDATE machines SET state = 'revoked', revoked_at = ?, rev = rev + 1 WHERE id = ?`, s.clock(), id); err != nil {
 		return m, err
 	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM server_settings WHERE key=?", machineReader+id); err != nil {
+		return m, err
+	}
 	if err := dropDuties(ctx, tx, id); err != nil {
 		return m, err
 	}

@@ -424,6 +424,8 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
         ${m.allow_from&&m.state!=='revoked'?fact('Vanaf',esc(m.allow_from)):''}
         ${m.builtin?'':fact('Gekoppeld',esc(date(m.created)+(m.created_by?' · code van '+m.created_by:'')))}
         ${typicals}</dl>
+      ${!m.builtin&&m.state==='active'?`<p class="small">Mijn machine in Ik · ${m.status_account?'Account #'+m.status_account:'Nog niet gekoppeld'}</p>
+        <button type="button" class="sm" data-machine-reader="${esc(m.id)}">${m.status_account?'Eigenaar wijzigen':'Eigenaar koppelen'}</button>`:''}
       ${extra(m,o)}</details>
     ${m.state!=='revoked'?`<div class="admacts"><button type="button" class="sm" data-machine-jobs="${esc(m.id)}">${icon('list')} Taken</button>${m.builtin?'':`<button type="button" class="sm${paused?' pri':''}" data-machine-pause="${esc(m.id)}" data-on="${paused?'':'1'}">${icon(paused?'play':'pause')} ${paused?'Hervatten':'Pauzeren'}</button><button type="button" class="sm" data-machine-retire="${esc(m.id)}">Uitfaseren</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">Toegang intrekken</button>`}</div>`:''}
   </article>`;
@@ -504,6 +506,25 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   const redraw=async()=>{ await drawMachineCards(root,adm,hooks); hooks.changed() };
   bindVideo(root,adm,redraw);
   const find=(id:string)=>o.machines.find(m=>m.id===id)!;
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-machine-reader]'))b.onclick=async()=>{
+    const m=find(b.dataset.machineReader!);
+    const raw=await modal({title:`Eigenaar van ${m.name}`,field:{label:'Accountnummer',type:'number',min:1,optional:!!m.status_account,value:m.status_account?.toString()},
+      note:'Zoek het nummer op in Beheer → Accounts. De eigenaar ziet in Ik alleen de machinenaam, aantallen, vrije ruimte en of de machine uit kan.'+(m.status_account?' Maak het veld leeg om te ontkoppelen.':''),ok:'Controleren'});
+    if(typeof raw!=='string')return;
+    const account=Number(raw);
+    if(account===(m.status_account||0))return;
+    let note='Het huidige account ziet de machine niet meer in Ik.';
+    if(account){
+      const res=await adm<{items:{id:number;name:string}[]}>('GET','/api/admin/accounts?account='+account);
+      const person=res.ok&&res.j.items.find(a=>a.id===account);
+      if(!person){toast('Dit account is niet gevonden.');return}
+      note=esc(`${person.name} (#${account}) kan de status van ${m.name} bekijken. Dit geeft geen beheerrechten.`);
+    }
+    if(!await modal({title:account?'Eigenaar koppelen?':'Eigenaar ontkoppelen?',note,ok:account?'Koppelen':'Ontkoppelen'}))return;
+    const res=await adm('PUT','/api/admin/machines/'+encodeURIComponent(m.id)+'/status-account',{account,rev:m.rev});
+    toast(res.ok?(account?'Eigenaar gekoppeld.':'Eigenaar ontkoppeld.'):res.status===409?'Iemand anders wijzigde de machine. Controleer de nieuwe gegevens.':'Opslaan lukte niet.');
+    await redraw();
+  };
   for(const b of root.querySelectorAll<HTMLButtonElement>('[data-folder],[data-remove-folder]'))b.onclick=async()=>{
     const m=find(b.closest<HTMLElement>('[data-machine]')!.dataset.machine!);
     if(await chooseFolder(adm,m,b.dataset.folder||b.dataset.removeFolder!,!!b.dataset.removeFolder))await redraw();
