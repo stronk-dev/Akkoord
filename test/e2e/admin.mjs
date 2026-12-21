@@ -730,7 +730,7 @@ try {
       ['geschiedenis','moderatie&view=geschiedenis','#admModLog'],['machines','machines','#admMachineCards [data-machine=app]'],['bewaken','bewaken','#admHealth'],['taken','bewaken&view=taken','#admJobs [data-refresh]'],
       ['liedjes','inrichten','#admDiscovery form'],['spotify','inrichten&view=spotify','#admSpotify [data-spa-toggle]'],
       ['partijen','inrichten&view=partijen','#admPartPolicy form'],['meldingen','inrichten&view=meldingen','#admPushBox'],
-      ['mail','inrichten&view=email','#admMailBox form'],['agenda','publiek&view=agenda','#admAgendaBox'],['covers','publiek&view=covers','#admCoversBox'],
+      ['mail','inrichten&view=email','#admMailBox form'],['agenda','publiek&view=agenda','#admAgendaBox'],['luisteren','publiek&view=luisteren','#admDiscoverBox'],['covers','publiek&view=covers','#admCoversBox'],
       ['publiek','publiek','#admAbout'],['beleid','publiek&view=beleid','[data-policy=privacy]'],
       ['logboek','logboek','#admLog']]) {
       await A.go('/beheer?tab='+query);

@@ -23,7 +23,7 @@ import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './ad
 import { drawBackup } from './adminbackup.ts';
 
 interface Pause { on: boolean; message: string }
-interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; release_covers: boolean; default_plan: string; plan_grace_days: number; inactive_months: number }
+interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; public_discover: boolean; release_covers: boolean; default_plan: string; plan_grace_days: number; inactive_months: number }
 type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
@@ -59,7 +59,7 @@ const PAUSES: [string, string, string][] = [
   ['requests', 'Band aanvragen', 'Het openbare formulier zegt “Aanmelden is even gesloten”.'],
 ];
 const ACTION: Record<string, string> = {
-  band_capabilities:'uitzonderingen van band', public_agenda:'openbare agenda', release_covers:'covers uitbrengen', push:'webpush',
+  band_capabilities:'uitzonderingen van band', public_agenda:'openbare agenda', public_discover:'openbare luisterpagina', release_covers:'covers uitbrengen', push:'webpush',
   storage_revoke: 'toegang van opslagmachine ingetrokken', storage: 'opslagkeuze gewijzigd',
   job_retry: 'verwerking opnieuw gestart', parts_policy: 'automatische verwerking van partijen gewijzigd',
   pause: 'pauze aan', unpause: 'pauze uit', access: 'toegang', set: 'instelling', plan: 'plan', plan_delete: 'plan verwijderd',
@@ -115,6 +115,7 @@ ${lifecycleCSS}
 .admwrap :is(input:not([type=checkbox],[type=radio]),select,textarea){min-width:0;max-width:100%;width:100%;text-overflow:ellipsis}
 .admwrap .field{margin:0}
 .admswitch{display:flex;gap:8px;align-items:center;min-height:32px;font-weight:600;cursor:pointer;min-width:0}
+#admDiscover .admswitch{min-height:44px}
 .admswitch input{width:20px;height:20px;flex:none;margin:0}
 .admswitch>.ic{flex:none;width:17px;height:17px}
 .admswitch .small{font-weight:400}
@@ -305,7 +306,7 @@ ${lifecycleCSS}
 .admwrap [id]{scroll-margin-top:16px}
 .admwrap [hidden]{display:none!important}
 .admwrap .admpanel section:not(.admcard){display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-.admwrap :is(#admPushBox,#admAgendaBox,#admCoversBox,#admAccess)>section{height:100%;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.admwrap :is(#admPushBox,#admAgendaBox,#admDiscoverBox,#admCoversBox,#admAccess)>section{height:100%;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 #bandPausedBar{grid-column:1/-1;grid-row:2;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:var(--acc);color:#fff;font-weight:600}
 #bandPausedBar[hidden]{display:none}
 body:has(#bandPausedBar:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
@@ -441,6 +442,7 @@ async function drawTab() {
     case 'moderatie': await (view==='pleinen'?drawPleinen:view==='geschiedenis'?drawHistory:drawReports)(panel);break;
     case 'publiek':
       if(view==='agenda'){panel.innerHTML='<div id="admAgendaBox"></div>';drawPublicAgenda($('admAgendaBox'))}
+      else if(view==='luisteren'){panel.innerHTML='<div id="admDiscoverBox"></div>';drawPublicDiscover($('admDiscoverBox'))}
       else if(view==='covers'){panel.innerHTML='<div id="admCoversBox"></div>';drawReleaseCovers($('admCoversBox'))}
       else if(view==='beleid') await drawPolicies(panel);
       else await drawServerTab(panel,adm,saved);
@@ -1684,6 +1686,28 @@ function drawPublicAgenda(box: HTMLElement) {
     try {
       if (saved(await adm('PUT', '/api/admin/public-agenda', { on: t.checked }), t.checked ? 'De openbare agenda staat aan.' : 'De openbare agenda staat uit.')) { c.public_agenda = t.checked; t.closest('form')!.classList.toggle('on', !c.public_agenda) }
       else t.checked = c.public_agenda;
+    } finally { t.disabled = false }
+  };
+}
+
+function drawPublicDiscover(box: HTMLElement) {
+  const c = ov!.config;
+  box.innerHTML = `<section><h3>Openbare luisterpagina</h3>
+    <form class="admcard form" id="admDiscover">
+      <label class="admswitch"><input type="checkbox" name="discover"${c.public_discover ? ' checked' : ''}> Luisterpagina en RSS-feed aan</label>
+      <p class="small">Iedereen kan zonder account het nieuwste eigen werk van bands en muzikanten beluisteren. Alleen uitgaven die al op hun openbare pagina staan komen in dit overzicht.</p>
+      <p class="small">Als je dit uitzet, blijven de eigen pagina’s van bands en muzikanten bereikbaar.</p>
+      <div class="admrow"${c.public_discover ? '' : ' hidden'}><a class="btn" href="/luisteren" target="_blank" rel="noopener">Luisterpagina openen</a>
+        <a class="btn" href="/luisteren/feed.rss" target="_blank" rel="noopener">RSS-feed openen</a></div>
+    </form></section>`;
+  const t = box.querySelector<HTMLInputElement>('[name=discover]')!;
+  t.onchange = async () => {
+    t.disabled = true;
+    try {
+      if (saved(await adm('PUT', '/api/admin/public-discover', { on: t.checked }), t.checked ? 'De openbare luisterpagina staat aan.' : 'De openbare luisterpagina staat uit.')) {
+        c.public_discover = t.checked;
+        box.querySelector<HTMLElement>('.admrow')!.hidden = !t.checked;
+      } else t.checked = c.public_discover;
     } finally { t.disabled = false }
   };
 }
