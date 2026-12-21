@@ -145,31 +145,27 @@ try {
     check(s.chip && /Oefenen|Klaar|Uitzoeken|Suggestie/.test(s.chip.text) && s.chip.row, `${w}: song: the status chip shares the header row with the title`, s.chip);
     check(s.podium && s.podium.h >= 40 && s.podium.bottom <= s.barTop, `${w}: song: Podium is a big visible action`, s.podium);
     check(!s.sideways.length && !s.pageX, `${w}: song: nothing scrolls sideways`, s);
-    check(s.contentShare >= 75, `${w}: song: the sheet starts high (content ${s.contentShare}%)`, s);
+    check(s.sheetTop <= 160 && s.contentShare >= 70, `${w}: song: the sheet starts high (content ${s.contentShare}%)`, s);
     // The status chip opens the status choice.
     await A.click('.view.active .objhead [data-objchip]');
     check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitem]').length===5&&/Oefenen|Klaar|Uitzoeken|Suggestie/.test(m.querySelector('[aria-current=true]')?.textContent)`), `${w}: song: the status chip opens the four steps and Niet meer as a sheet, the current one marked`);
     await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     await A.until(`return !document.querySelector('.pop.sheet')`);
-    // U93: Bewerken sits in the row beside Podium (with −½ +½, Meespelen and Overleg when present):
-    // one row, 44 px targets, inside the screen; it leaves the ⋯ sheet.
-    const row = results[`songrow-${w}`] = await A.ev(`const vis=e=>e&&e.checkVisibility();
-      return ['sDn','sUp','sStage','sTalk','pEdit'].map(id=>document.getElementById(id)).concat([document.querySelector('#sLinks [data-play]')]).filter(vis)
-        .map(e=>{const r=e.getBoundingClientRect();return {id:e.id||'meespelen',w:Math.round(r.width),h:Math.round(r.height),top:Math.round(r.top),right:Math.round(r.right)}})`);
-    console.log(`songrow ${w} ` + JSON.stringify(row));
-    check(row.some(c => c.id === 'pEdit') && row.some(c => c.id === 'sStage'), `${w}: song: Bewerken shows beside Podium`, row);
-    check(row.every(c => c.h >= 44 && c.w >= 44 && c.right <= w), `${w}: song: the row's targets are 44 px and inside the screen`, row);
-    check(Math.max(...row.map(c => c.top)) - Math.min(...row.map(c => c.top)) < 4, `${w}: song: −½ +½, Podium, Meespelen, Overleg and Bewerken make one row`, row);
-    // J40: Opmaak sits beside ⋯ in the header; one tap opens the panel with the band's sizes and this screen's Rand and Solonoten, no tab between.
-    await A.click('.view.active .objhead .objtool');
+    const row = results[`songrow-${w}`] = await A.ev(`return [...document.querySelectorAll('#songButtons button')].filter(e=>e.checkVisibility())
+        .map(e=>{const r=e.getBoundingClientRect();return {text:e.innerText.trim(),w:Math.round(r.width),h:Math.round(r.height),top:Math.round(r.top),right:Math.round(r.right),fits:e.scrollWidth<=e.clientWidth+1}})`);
+    check(row.map(c=>c.text).join(',')==='Podium,Luisteren,Bewerken,Opmaak', `${w}: four labelled song actions`, row);
+    check(row.every(c => c.h >= 44 && c.w >= 44 && c.right <= w && c.fits), `${w}: the row's targets are 44 px and inside the screen`, row);
+    check(Math.max(...row.map(c => c.top)) - Math.min(...row.map(c => c.top)) < 4, `${w}: the actions share one row`, row);
+    check(await A.ev(`return ['sDn','sUp','sRoles'].every(id=>{const r=document.getElementById(id).getBoundingClientRect();return r.height>=44&&r.bottom<=document.getElementById('sStage').getBoundingClientRect().top})`), `${w}: transpose and parts sit above the labelled row`);
+    await A.click('#pLay');
     const lay = await A.until(`const v=s=>{const e=document.querySelector(s);return !!e&&e.checkVisibility()};
       return document.getElementById('pLay').getAttribute('aria-expanded')==='true'&&v('#pLayBar [data-ly=chords][data-d="-1"]')&&v('#pLayBar [data-ps=screenMargin][data-v=wide]')&&v('#pLayBar [data-ps=hideSolos][data-v=true]')
-        &&document.querySelector('.view.active .objhead .objtool').getAttribute('aria-pressed')==='true'&&!document.querySelector('#pLayBar [data-lt=screen]')`);
-    check(lay, `${w}: song: the Opmaak icon beside ⋯ opens chord size, Rand and Solonoten in one panel`);
-    await A.click('.view.active .objhead .objtool');
+        &&v('#pStrip')&&!document.querySelector('#pLayBar [data-lt=screen]')`);
+    check(lay, `${w}: song: Opmaak opens chord size, Rand and Solonoten in one panel`);
+    await A.click('#pLay');
     await A.until(`return document.getElementById('pLay').getAttribute('aria-expanded')!=='true'`);
-    const sh = await sheet(A, ['Bronnen', 'Op setlijst', 'Afdrukken', 'Geschiedenis', 'Tekst importeren']);
-    check(sh && !sh.labels.some(l => /^Bewerken/.test(l)) && !sh.labels.includes('Opmaak'), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet, without Bewerken or Opmaak (it is beside ⋯), with Geschiedenis and Tekst importeren`, sh);
+    const sh = await sheet(A, ['Bronnen', 'Op setlijst', 'Afdrukken', 'Versies en geschiedenis', 'Tekst importeren']);
+    check(sh && !sh.labels.some(l => /^(Bewerken|Opmaak|Podium|Luisteren|Meespelen|Alle liedacties)/.test(l)), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet, without a duplicate action, with Geschiedenis and Tekst importeren`, sh);
     // Collapse on scroll, back at the top the meta line returns.
     // The sheet scrolls inside the page (#pages): the header follows it.
     check(await A.ev(`const p=document.getElementById('pages');return p.scrollHeight>p.clientHeight+40`), `${w}: song: the sheet is longer than the screen`);
@@ -262,7 +258,7 @@ try {
   results['song-1440'] = await A.ev(SONG);
   await shot(A, 'song-1440');
   check(results['song-1440'].topH > 0 && !results['song-1440'].objhead, '1440: song: the top bar stays and no object header shows', results['song-1440']);
-  check(await A.ev(`return ['sState','sFacts','sStage','sInfo','pOptions'].every(id=>document.getElementById(id).checkVisibility())`), '1440: song: the page keeps its own head (status, facts, Podium, Liedacties, Bladopties)');
+  check(await A.ev(`return ['sState','sFacts','sStage','sInfo','pLay','sPrint','sTalk'].every(id=>document.getElementById(id).checkVisibility())`), '1440: song: the page keeps its own head (status, facts, Podium, Liedacties, Opmaak, Afdrukken and Overleg)');
   writeJson('measure', results);
   console.log('measure ' + JSON.stringify(results));
   finish();

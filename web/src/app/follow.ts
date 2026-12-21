@@ -1391,7 +1391,7 @@ export const karaokeLink = (title: string, artist: string) => app.me && full() &
   : '';
 
 /** The "Meespelen" button next to the song's links. */
-export const playButton = () => `<button class="sm lnk" data-play data-tour="along" aria-label="${esc(tr('tour.along'))}" data-tip="${esc(tr('tour.alongTip'))}">${icon('metro')}<span class="lbl"> ${esc(tr('tour.along'))}</span></button>`;
+export const playButton = () => `<button class="sm lnk" data-play data-tour="along" aria-label="Luisteren" data-tip="${esc(tr('tour.alongTip'))}">${icon('metro')}<span class="lbl"> Luisteren</span></button>`;
 
 export function initFollow(h: FollowHooks) {
   alongRepeat({ repeat: () => repeatSection(), slower });
@@ -1418,7 +1418,11 @@ export function initFollow(h: FollowHooks) {
         (takes.some(t => t.recording === e.data.recording) || tracks.some(t => t.tracks.some(x => x.id === e.data.recording)))) recheck();
     } else if (/^\/api\/recordings\/(?:refs|judge|archive|takes|\d+(?:\/(?:share|helpers|track|publish|keep))?)$/.test(e.path ?? '')) recheck();
   });
-  $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-play]')) openDock() });
+  $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-play]')) {
+    const chooseLink = !!$('sourceLinks').querySelector('[data-inapp]');
+    openDock({ pickOnly: chooseLink });
+    if (chooseLink) showSources(true);
+  } });
   // Tapping a section title while playing along: on the sheet it repeats
   // that section from its start (a second tap stops, playback runs on), for
   // practising with the instrument in hand. On stage it only jumps there: a

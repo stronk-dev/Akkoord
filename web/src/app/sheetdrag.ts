@@ -15,6 +15,7 @@
 // bar or header: ←/→ (bar) or ↑/↓ (header) nudge it, Delete removes a bar.
 // Sheet edits have their own undo (Ctrl/Cmd+Z, Ctrl+Y, and a button).
 
+import { bottomTool } from './bottom.ts';
 import { FILL, sourceCol, unfill } from '../song/anchor.ts';
 import { snapCol, syllables } from '../song/syllable.ts';
 import { tokenize } from '../song/chord.ts';
@@ -119,6 +120,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   undoBtn.innerHTML = `${icon('undo')} Ongedaan maken`;
   undoBtn.onclick = () => back();
   document.body.append(undoBtn);
+  bottomTool(undoBtn);
   const showUndo = () => {
     undoBtn.hidden = false;
     clearTimeout(undoT); undoT = window.setTimeout(() => { undoBtn.hidden = true }, 8000);

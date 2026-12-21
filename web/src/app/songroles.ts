@@ -158,7 +158,7 @@ let activeOwner='';
 let refreshSummary:(()=>void)|undefined;
 let activeSong='', songSeq=0;
 let refreshSong:(()=>void)|undefined;
-/** The song bar's Bezetting as a fact chip (U56): "Jij: Bas", else "Bezetting"; the facts strip copies it on a phone. */
+/** The song bar's Bezetting as a fact chip (U56): "Jij: Bas", else "Bezetting"; the same button at both widths. */
 function rolesChip(parts:string[],open:number){
   const b=document.getElementById('sRoles'), box=document.getElementById('sMineParts');
   if(!b||!box)return;

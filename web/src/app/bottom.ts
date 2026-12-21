@@ -3,6 +3,14 @@
 // Navigation is already in the shell grid, so only reserve the rows above it.
 import { $ } from './core.ts';
 
+// Some tools, including the pen palette, mount on first use.
+const registered = new Set<HTMLElement>();
+let observe: ((tool: HTMLElement) => void) | undefined;
+export function bottomTool(tool: HTMLElement) {
+  registered.add(tool);
+  observe?.(tool);
+}
+
 export function initBottom() {
   const tabs = document.querySelector<HTMLElement>('nav.rail')!;
   const main = document.querySelector<HTMLElement>('body > main')!;
@@ -10,7 +18,7 @@ export function initBottom() {
   const ink = $('inkBar'), toast = $('toast'), inspector = $('insp');
   const phone = matchMedia('(max-width:700px)');
   const gap = 6;
-  const undo = $('sheetUndo');
+  bottomTool(ink);
   let frame = 0, phoneMini = 0;
   function set(node: HTMLElement, key: string, px: number) {
     const value = px + 'px';
@@ -24,7 +32,7 @@ export function initBottom() {
     // remains mounted off screen but should not reserve a second row.
     const expanded = player.parentElement === document.body && !player.classList.contains('np-folded');
     const transport = expanded && player.offsetHeight ? player : mini;
-    const tools = [ink, undo].filter(node => node.offsetHeight);
+    const tools = [...registered].filter(node => node.offsetHeight && !(onStage && node.id === 'penPal'));
     // The transport always floats. Only editing tools reserve
     // layout space. Never resize the active view when playback changes.
     let offset = nav;
@@ -59,7 +67,8 @@ export function initBottom() {
     if (!frame) frame = requestAnimationFrame(layout);
   }
   const sizes = new ResizeObserver(schedule);
-  for (const node of [tabs, stage, player, mini, ink, undo]) sizes.observe(node);
+  observe = tool => sizes.observe(tool);
+  for (const node of [tabs, stage, player, mini, ...registered]) sizes.observe(node);
   phone.addEventListener('change', schedule);
   // A mounted frame and the mini can have identical dimensions across a
   // collapse. Watch that transition separately from intrinsic size changes.

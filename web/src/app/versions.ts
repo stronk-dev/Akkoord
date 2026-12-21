@@ -4,7 +4,7 @@
 // switcher next to the title, Nieuwe versie, Maak dit de bandversie, Oude
 // versies and Samenvoegen als versies live here; songs.ts opens and saves.
 
-import { overlay, $, esc, api, toast, undoToast, menu, inspector, closeInspector, modal, arm, load, store, band as bandSlug, type CtxItem, may } from './core.ts';
+import { overlay, $, esc, api, toast, undoToast, inspector, closeInspector, modal, arm, load, store, band as bandSlug, may } from './core.ts';
 import { icon } from './icons.ts';
 import { dupeGroups, dupeKey, type DupeGroup } from './dupes.ts';
 import { verb } from './touch.ts';
@@ -78,25 +78,25 @@ export function drawVersions() {
   note.hidden = !html;
 }
 
-function versionMenu() {
-  const c = host.cur(), cur = shownVersion();
-  if (!c || !cur) return;
-  const items: CtxItem[] = [...liveVersions().map((v): CtxItem => ({
-    label: v.name, icon: 'branch', hint: v.band ? 'bandversie' : '', on: v.id === cur.id,
-    run: () => { if (v.id !== cur.id) void host.open(c.id, v.band ? undefined : v.id) },
-  }))];
-  if (cur.old) items.push({ label: cur.name, icon: 'archive', hint: 'oude versie', on: true, run: () => {} });
-  items.push('-');
-  if (!cur.band) items.push({ label: 'Maak dit de bandversie', icon: 'check', run: () => void makeBand(cur.id) });
-  items.push({ label: 'Geschiedenis van deze versie', icon:'list', run: () => void host.history() },
-    { label: 'Nieuwe versie…', icon: 'plus', run: () => void forkVersion() },
-    { label: 'Alle versies' + (oldVersions().length ? ` en oude versies (${oldVersions().length})` : ''), icon: 'layers', run: () => void versionsPanel() });
-  menu($('sVer'), items, 'Versies');
+export function versionTabs(panel: HTMLElement, active: 'versions' | 'history') {
+  const tabs = document.createElement('div');
+  tabs.className = 'seg';
+  tabs.setAttribute('role', 'group');
+  tabs.setAttribute('aria-label', 'Versies en geschiedenis');
+  tabs.innerHTML = `<button data-va="versions" aria-pressed="${active === 'versions'}">Versies</button>
+    <button data-va="history" aria-pressed="${active === 'history'}">Geschiedenis</button>`;
+  tabs.onclick = e => {
+    const next = (e.target as HTMLElement).dataset.va;
+    if (next === active) return;
+    if (next === 'history') void host.history();
+    if (next === 'versions') void versionsPanel();
+  };
+  panel.prepend(tabs);
 }
 
 export function initVersions(h: VerHost) {
   host = h;
-  $('sVer').onclick = () => versionMenu();
+  $('sVer').onclick = () => void versionsPanel();
   $('edFork').onclick = () => void forkVersion();
   $('verNote').onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-vn]'), c = host.cur();
@@ -164,7 +164,8 @@ export async function versionsPanel() {
   const c = host.cur();
   if (!c) return;
   await loadVersions(c.id);
-  const b = inspector('Versies');
+  if (host.cur()?.id !== c.id) return;
+  const b = inspector('Versies en geschiedenis');
   const draw = () => {
     const shown = shownVersion();
     const row = (v: Version) => `<li data-ver="${v.id}" class="${shown?.id === v.id ? 'on' : ''}">
@@ -183,6 +184,7 @@ export async function versionsPanel() {
       ${merges.length ? `<h3>Samengevoegd</h3><ul class="verlist">${merges.map(m => `<li data-merge="${m.id}"><span class="vn">${icon('merge')}<span>${esc(m.name)}</span></span>
         <span class="small">was een eigen liedje; samengevoegd${m.by ? ` door ${esc(m.by)}` : ''} op ${when(m.at)}</span>
         <span class="vm"><button class="sm" data-va="split">${icon('undo')} Weer apart zetten</button></span></li>`).join('')}</ul>` : ''}`;
+    versionTabs(b, 'versions');
   };
   draw();
   b.onclick = async e => {
