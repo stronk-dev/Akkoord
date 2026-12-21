@@ -29,7 +29,7 @@ func (s *server) getReleasePage(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	ctx := r.Context()
 	personal := strings.HasSuffix(r.URL.Path, "/me/releases/public-page")
-	p := s.releasePageChoice(ctx, m, personal)
+	p := s.releasePageChoice(ctx, m, personal, personal && r.URL.Query().Get("with_card") == "1")
 	column, id := "workspace_id", m.Workspace.ID
 	if personal {
 		column, id = "account_id", m.Account
@@ -45,7 +45,7 @@ func (s *server) getReleasePage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, p)
 }
 
-func (s *server) releasePageChoice(ctx context.Context, m store.Member, personal bool) releasePageChoice {
+func (s *server) releasePageChoice(ctx context.Context, m store.Member, personal, previewCard bool) releasePageChoice {
 	var p releasePageChoice
 	if personal {
 		page := s.st.CardPage(ctx, m.Account)
@@ -56,11 +56,13 @@ func (s *server) releasePageChoice(ctx context.Context, m store.Member, personal
 		}
 		c, err := s.st.Card(ctx, m.Account)
 		// Preview a first card with exactly the name offered by getCard.
-		// Previously hidden cards stay hidden until re-enabled in Ik.
+		// A sheet that requests separate consent for reactivation can
+		// also show the proposed address before anything is visible.
 		if c.ID == 0 {
 			c.Name = m.DisplayName
 		}
-		if err != nil || c.Name == "" || c.ID != 0 && !s.st.CardChannelVisible(ctx, 0, m.Account) || s.cardBioQuotes(ctx, m.Account, c) {
+		previewHidden := previewCard && c.ID != 0 && !c.On && !s.st.ModHidden(ctx, "card", c.ID) && !s.st.InMemoriam(ctx, m.Account)
+		if err != nil || c.Name == "" || c.ID != 0 && !previewHidden && !s.st.CardChannelVisible(ctx, 0, m.Account) || s.cardBioQuotes(ctx, m.Account, c) {
 			p.Reason = "profile"
 			return p
 		}
@@ -111,7 +113,7 @@ func (s *server) checkReleasePage(ctx context.Context, m store.Member, x *store.
 	if x.Audience != store.AudPublic || !req.Rights {
 		return "rights"
 	}
-	p := s.releasePageChoice(ctx, m, x.Account != 0)
+	p := s.releasePageChoice(ctx, m, x.Account != 0, false)
 	if p.Reason != "" {
 		return p.Reason
 	}
