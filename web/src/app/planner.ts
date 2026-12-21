@@ -624,7 +624,7 @@ function partHtml(day: string, part: Part) {
       ${e.state !== 'geschrapt' ? slotStrip(day, part, e) : ''}
       ${question?.id === e.id ? waitLine(c.by.geen, e, manage(e)) : ''}
       ${invalFor(e, today()) ? invalSlot(e.id, needRoles(c)) : ''}
-      ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.day, e.part, e.id)}" hidden></a>` : ''}
+      ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="${afspraakPath(e.id)}?afspraken=1">${e.agreement === 'kaart' ? 'Afspraken van de avond' : 'Bekijk de afspraak'}</a></div>` : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' && may('oefenruimte') ? `<div class="small" data-room-summary data-start="${esc(e.start)}" data-part="${e.part}" hidden></div><a class="small plroom" href="${afspraakPath(e.id)}#oefenruimte">Oefenruimte boeken</a>` : ''}
@@ -1102,14 +1102,14 @@ export function initPlanner() {
     openDayPanel(day);
   });
   $('plGrid').addEventListener('keydown', gridKey);
-  // A mouse right click on a day part steps back one answer. A day
-  // number, keyboard or long press opens that day's actions instead.
+  // A mouse right click steps back on a part and closes the selected day.
+  // Other dates, the keyboard and a long press still offer day actions.
   $('plGrid').addEventListener('contextmenu', e => {
     const t = e.target as HTMLElement, day = t.closest<HTMLElement>('[data-day]')?.dataset.day;
     if (byPress(e as PointerEvent) || contextSelection(t)) return;
     const pp = t.closest<HTMLElement>('.pp');
     if (day && pp) { e.preventDefault(); const p = pp.dataset.part as Part; setAnswer(day, p, prevAnswer(answers.get(key(me(), day, p)))); return }
-    if (!day && openDay) { e.preventDefault(); closeInspector() }
+    if (openDay && (!day || day === openDay)) { e.preventDefault(); closeInspector() }
   });
   onCtx($('plGrid'), target => {
     const day = target.closest<HTMLElement>('.pday[data-day]')?.dataset.day;

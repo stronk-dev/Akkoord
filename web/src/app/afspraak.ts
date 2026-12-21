@@ -176,28 +176,35 @@ function draw() {
   v.querySelector('#afAgreement')?.addEventListener('toggle', loadAgreement);
   const slot = (b: Block) => v.querySelector<HTMLElement>(`[data-b="${b}"]`);
   const key = nightKey(e.day, e.part, e.id);
+  const beforeNeeds: Promise<unknown>[] = [];
   let sheet: ReturnType<typeof mountDraaiboek> | undefined;
   let takes: ReturnType<typeof drawTakes> | undefined;
   for (const b of blocks) {
     const el = slot(b)!;
-    if (b === 'kom') void mountKom(el, e.id, e.day);
+    if (b === 'kom') beforeNeeds.push(mountKom(el, e.id, e.day));
     if (b === 'draaiboek') sheet = mountDraaiboek(el, { ...e, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '' });
     if (b === 'set') void drawSet(el, e);
     if (b === 'agenda') {
       el.innerHTML = `<h3>${icon('list')} ${agendaTitle(phase)}</h3>`;
       const panel = rehearsalPanel();
       el.append(panel); panel.classList.add('active');
-      void showRehearsal(e.id).then(() => {
+      beforeNeeds.push(showRehearsal(e.id).then(() => {
         // Erna: the summary (what was done, Doorschuiven) opens by itself.
         const sum = panel.querySelector<HTMLDetailsElement>('#rSum');
         if (phase === 'erna' && sum && el.contains(panel)) sum.open = true;
-      });
+      }));
     }
     if (b === 'needs') {
       el.innerHTML = (may('oefenruimte') ? '<div id="afRooms"></div>' : '') + needsSlot(e.id);
       const rooms = el.querySelector<HTMLElement>('#afRooms');
-      if (rooms) void rehearsalRooms(rooms,e);
-      void showNeeds(el.querySelector<HTMLElement>('.ndBox')!);
+      const needs = el.querySelector<HTMLElement>('.ndBox')!;
+      if (rooms) beforeNeeds.push(rehearsalRooms(rooms, e));
+      beforeNeeds.push(showNeeds(needs));
+      // The room bookings and their equipment can push the list below
+      // the viewport. Land once, after those blocks have their height.
+      if (location.hash === '#needs') void Promise.allSettled(beforeNeeds).then(() => {
+        if (active() && needs.isConnected && location.hash === '#needs') needs.scrollIntoView({ block: 'start' });
+      });
     }
     if (b === 'opnemen') el.innerHTML = `<h3>${icon('mic')} Opnemen</h3><p class="small">Neem de avond op of maak een foto; ze komen vanzelf bij deze afspraak.</p>
       <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} Opnemen</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="Een bestand toevoegen in Opnames, bij deze avond">${icon('upload')} Toevoegen</a></div>`;

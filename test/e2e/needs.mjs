@@ -96,7 +96,7 @@ try {
   // Band → Spullen: the coming rehearsal as a who-brings-what checklist, with faces.
   await A.go('/band/spullen');
   const night = await A.until(`const n=document.querySelector('#wieneemtwat .ndNight[data-event="${ev.id}"]');const bas=n?.querySelector('[data-key="versterker:bas"]');return bas&&{bas:bas.textContent.replace(/\\s+/g,' '),face:!!bas.querySelector('.avs .av'),open:bas.dataset.open,coming:n.querySelector('.ndComing').textContent.replace(/\\s+/g,' '),href:n.querySelector('.ndNightHead').getAttribute('href')}`, 10000);
-  check(night && night.bas.includes('Cas') && night.face && night.open === 'false' && night.coming.includes('4 komen') && night.href.includes(`_avond_${ev.id}`) && night.href.endsWith('#needs'), 'Spullen: Wie neemt wat mee, Cas with his face on the bass amp, four coming, a tap to the evening', night);
+  check(night && night.bas.includes('Cas') && night.face && night.open === 'false' && night.coming.includes('4 komen') && night.href.endsWith(`/afspraak/${ev.id}#needs`), 'Spullen: Wie neemt wat mee, Cas with his face on the bass amp, four coming, a tap to the evening', night);
   await shots(A, 'wieneemtwat', '#wieneemtwat', '#vBand');
   await A.go(session);
   await A.until(`return document.querySelector('.ndBox [data-key="drumstel"]')`, 10000);
@@ -193,10 +193,19 @@ try {
   // ---------- planner chip and Vandaag ----------
   await A.go(`/planner/${DAY.slice(0, 7)}?event=${ev.id}`);
   check(await A.until(`return document.querySelector('[data-needs="${ev.id}"]:not([hidden])')?.textContent.includes('Spullen:')`, 10000), 'planner card: Spullen chip', await A.ev(`return document.querySelector('[data-needs]')?.outerHTML`));
+  const atNeeds = `const b=document.querySelector('#vAfspraak.active .ndBox[data-event="${ev.id}"]');
+    if(!location.pathname.endsWith('/afspraak/${ev.id}')||location.hash!=='#needs'||!b?.querySelector('[data-key]'))return false;
+    const r=b.getBoundingClientRect();return r.top<innerHeight&&r.bottom>0`;
+  await A.click(`[data-needs="${ev.id}"]`);
+  check(await A.until(atNeeds, 10000), 'the planner chip opens this rehearsal’s room list');
   await A.go('/vandaag');
   check(await A.until(`return [...document.querySelectorAll('#jdTodo a')].some(a=>a.textContent.includes('Spullen regelen'))`, 10000), 'Vandaag: Spullen regelen for the one who asked');
   await A.ev(`[...document.querySelectorAll('#jdTodo a')].find(a=>a.textContent.includes('Spullen regelen')).click()`);
-  check(await A.until(`const b=document.querySelector('.ndBox');if(!b?.querySelector('[data-key]'))return false;const r=b.getBoundingClientRect();return r.top<innerHeight&&r.bottom>0`, 10000), 'the task opens the block in view');
+  check(await A.until(atNeeds, 10000), 'the task opens the block in view');
+  await A.size(390, 844);
+  await A.go(session + '#needs');
+  check(await A.until(atNeeds, 10000), 'a saved session link reaches the same list on a phone');
+  await A.size(1440, 900);
 
   // ---------- a stand-in reads, sets only what they bring ----------
   check((await call(A, 'PUT', `/api/members/${bram}/tier`, { tier: 'invaller' })).status === 200, 'Bram becomes a stand-in');
