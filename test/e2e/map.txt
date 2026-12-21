@@ -1350,6 +1350,8 @@ internal/store/ownrec.go         ownrec lineup bandclose datarights
 internal/server/ownrec.go        ownrec bandclose datarights
 internal/server/ownrec_test.go   NONE
 web/src/app/ikopnames.ts         ownrec profile reach
+web/src/app/ownlibrary.ts        ownrec profile reach
+web/src/app/ownlibrary.test.ts   NONE
 test/e2e/ownrec.mjs              SELF
 web/src/app/ik.ts                ownrec
 web/src/app/ikoverzicht.ts       ownrec
