@@ -17,8 +17,11 @@ const pickIn = (p, re) => p.ev(`const b=[...document.querySelectorAll('#inspB .g
 try {
   const A = await page(), B = await page(), C = await page();
   await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas');
-  // Most sheet checks below are about paper pages (print preview).
-  for (const P of [A, B]) await P.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({sheet:'paper'}))`);
+  const paperPreview = async () => {
+    if (await A.ev(`return document.getElementById('pLay').getAttribute('aria-expanded')!=='true'`)) await A.click('#pLay');
+    await A.click('#pTabPaper');
+    check(await A.until(`return !!document.querySelector('#pages:not(.screen) .ak-page') && pLpPaper.checkVisibility()`), 'Opmaak → Papier opens the page preview');
+  };
 
   await A.go('/liedjes');
   check((await srcVal(A)).startsWith('Title: Nieuw liedje'), 'empty band: editor holds a template');
@@ -31,13 +34,17 @@ try {
 
   // The autosave response can arrive before the first preview frame.
   await A.until(`return document.querySelectorAll('#pages .ak-c').length > 10`);
+  await paperPreview();
   const pages = await A.ev(`return document.querySelectorAll('#pages .ak-page').length`);
   const chords = await A.ev(`return document.querySelectorAll('#pages .ak-c').length`);
   check(pages === 1 && chords > 10, 'sheet: one A4 page with chords', { pages, chords });
   check(await A.ev(`return [...document.querySelectorAll('#pages .ak-sh')].map(e=>e.textContent).join('|')`) ===
     'Intro|Couplet 1|Refrein|Couplet 2|Refrein|Outro', 'sheet follows Order:');
 
+  await A.click('#pTabScreen');
   await A.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
+  await A.click('#pLay');
+  await A.until(`return !!document.querySelector('#pages.screen .ak-page')`);
   // Chord strip: every chord once, grips from the text's grip table, else a suggestion.
   const strip = await A.ev(`return [...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym+':'+b.className.match(/src-(\\w+)/)[1])`);
   check(strip.join(' ') === 'Am7:text Dmaj7:text E7sus4:text C:library G/B:library F:library E:library', 'strip: chords with grip sources', strip);
@@ -211,6 +218,7 @@ try {
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=text]');
   const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra]\nAm7    Dmaj7\nla la la la la ${i}\nC   G\nla la la\n`).join('\n');
   await setSrc(A, long); await sleep(400);
+  await paperPreview();
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
   const ph = await A.until(`const pg=[...document.querySelectorAll('#pages .ak-page')];const on=pg.filter(p=>p.querySelector('svg.ak-ink path[data-id=phantom1]'));const own=pg.filter(p=>[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Extra'&&b.dataset.o==='9'));const ex=pg.filter(p=>[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Extra'));return on.length&&{pages:pg.length,on:on.map(p=>pg.indexOf(p)),own:own.map(p=>pg.indexOf(p)),extra:ex.map(p=>pg.indexOf(p))}`, 5000);
   check(ph && ph.on.length === 1 && ph.own.includes(ph.on[0]), 'ink: a mark on a repeated section is drawn once, on its own page', ph);
@@ -353,20 +361,21 @@ try {
   await A.ev(`delete document.fullscreenElement`);
   if (!(await A.ev(`return document.getElementById('stage').hidden`))) { await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300) }
   // Papier: Pagina shows one whole page (arrows flip), Alles every page, Breedte scrolls.
+  await paperPreview();
   if (/2 pagina/.test(await A.text('#pInfo'))) {
-    await A.click('.pctl [data-pf=page]'); await sleep(300);
+    await A.click('#pFit [data-pf=page]'); await sleep(300);
     const vis = () => A.ev(`return [...document.querySelectorAll('#pages .pw')].filter(x=>!x.hidden).length`);
     check(await vis() === 1 && !!(await A.ev(`return document.querySelector('#pages .pnav')`)), 'papier: one page in view with arrows');
     await A.click('#pages .pnav [data-pg="1"]'); await sleep(300);
     check((await A.text('#pages .pnav span')).startsWith('2'), 'papier: arrow flips to page 2');
-    await A.click('.pctl [data-pf=all]'); await sleep(300);
+    await A.click('#pFit [data-pf=all]'); await sleep(300);
     check(await vis() === 2, 'papier: alles shows every page');
-    await A.click('.pctl [data-pf=page]'); await sleep(200);
+    await A.click('#pFit [data-pf=page]'); await sleep(200);
   }
   // Podium view: the stage layout for this screen, scaled into the pane.
-  if(await A.ev("return document.getElementById('pOptions').getAttribute('aria-expanded')==='false'")) await A.click('#pOptions');
-  check(await A.ev("return !!document.querySelector('.pctl [data-sv=screen]').offsetWidth"),'screen layout reachable from Bladopties');
-  await A.click('.pctl [data-sv=screen]'); await sleep(400);
+  if(await A.ev("return document.getElementById('pLay').getAttribute('aria-expanded')==='false'")) await A.click('#pLay');
+  check(await A.ev("return !!document.querySelector('#pTabScreen').offsetWidth"),'screen layout reachable from Opmaak');
+  await A.click('#pTabScreen'); await A.click('#pLay'); await sleep(400);
   check((await A.text('#pInfo')).startsWith('Scherm'), 'screen view in the sheet pane', await A.text('#pInfo'));
   await A.click('#sStage'); await sleep(400);
   const stageCols = await A.ev(`return document.querySelectorAll('#stage .ak-page:not([hidden]) .ak-b').length`);
@@ -377,7 +386,7 @@ try {
     '[Refrein]\n' + 'G   F\nZing nog eens mee\n'.repeat(3) + '[Solo]\n' + 'F G C\n'.repeat(7);
   await setSrc(A, cycles);
   await A.ev(`document.getElementById('pEditX').click();
-    if(document.getElementById('pOptions').getAttribute('aria-expanded')==='true')document.getElementById('pOptions').click()`);
+    if(document.getElementById('pLay').getAttribute('aria-expanded')==='true')document.getElementById('pLay').click()`);
   await A.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
   for (const [w,h] of [[1440,900],[1024,768],[390,844]]) {
     await A.size(w,h);
@@ -403,7 +412,7 @@ try {
   }
   await A.size(1300,900);
   await A.ev(`document.getElementById('pEdit').click();
-    if(document.getElementById('pOptions').getAttribute('aria-expanded')==='false')document.getElementById('pOptions').click()`);
+    if(document.getElementById('pLay').getAttribute('aria-expanded')==='false')document.getElementById('pLay').click()`);
   await setSrc(A,long); await sleep(400);
   const previewLayout = mode => A.ev(`const s=document.querySelector('#pLayout');s.value=${JSON.stringify(mode)};s.dispatchEvent(new Event('change'))`);
   await previewLayout('scroll');
@@ -412,8 +421,9 @@ try {
   check(await A.until(`return document.querySelectorAll('#stage.scroll .ak-page').length === 1`), 'stage shares the preview layout setting');
   await A.click('#stageX');
   await previewLayout('auto');
-  await A.click('.pctl [data-sv=paper]'); await sleep(400);
+  await A.click('#pTabPaper'); await sleep(400);
 
+  await A.click('#pLay');
   // Grips view: matrix of chords x sections; "=" picks a section-only grip, × resets it.
   await setSrc(A, 'Title: M\nStatus: Klaar\n[V]\nC      G\nla la la\n[R]\n> allemaal stil\nC\nlo lo\n'); await sleep(400);
   check(await A.until(`return [...document.querySelectorAll('#sList .stw[data-st=klaar]')].some(d=>d.textContent.trim()==='Klaar'&&d.querySelector('svg'))`), 'Status: line in the text sets the status, shown as icon and word in the list');
@@ -476,7 +486,7 @@ try {
   // The title and status share one row, facts and actions the next.
   const bar = await A.ev(`const r=id=>document.getElementById(id).getBoundingClientRect(), mid=b=>b.top+b.height/2;
     const acts=['sStage','pEdit','pLay','sPrint','sTalk'].map(r), facts=['sTranspose','sRoles'].map(r);
-    return {acts:acts.map(mid), facts:facts.map(mid), title:mid(r('sInfo')), hidden:['sRecBtn','sTrain','sPractice','pOptions'].map(id=>document.getElementById(id)?.offsetWidth||0)}`);
+    return {acts:acts.map(mid), facts:facts.map(mid), title:mid(r('sInfo')), hidden:['sRecBtn','sTrain','sPractice'].map(id=>document.getElementById(id)?.offsetWidth||0)}`);
   check(Math.max(...bar.acts) - Math.min(...bar.acts) < 6 && Math.max(...bar.facts) - Math.min(...bar.facts) < 6 && bar.facts[0] > bar.title + 20 && bar.hidden.every(w => !w),
     'song bar: labelled actions below the title, secondary actions in the menu', bar);
   await A.click('#sInfo');

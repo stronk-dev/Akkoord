@@ -403,7 +403,7 @@ try {
   await A.ev("if(document.getElementById('vSongs').dataset.edit!=='1')document.getElementById('pEdit').click()");
   await A.click('#textTab');
   check(await A.until("return document.getElementById('src').clientHeight>=180"), 'small phone: enough room to edit multiple lines',
-    await A.ev(`return ['src','textPane','toolDock','toolPal','toolOpt','edTools','sActions','pOptions','pLay','edMore','pages'].map(id=>{const e=document.getElementById(id);return id+':'+(e&&e.getClientRects().length?Math.round(e.getBoundingClientRect().height):0)}).concat([...document.querySelectorAll('header.top,nav.rail,.tooldock,.objhead,#secBar,.kantbar')].map(e=>(e.id||e.className).toString().slice(0,20)+':'+Math.round(e.getBoundingClientRect().height))).join(' ')`));
+    await A.ev(`return ['src','textPane','toolDock','toolPal','toolOpt','edTools','pLay','pLayBar','pTabScreen','pages'].map(id=>{const e=document.getElementById(id);return id+':'+(e&&e.getClientRects().length?Math.round(e.getBoundingClientRect().height):0)}).concat([...document.querySelectorAll('header.top,nav.rail,.tooldock,.objhead,#secBar,.kantbar')].map(e=>(e.id||e.className).toString().slice(0,20)+':'+Math.round(e.getBoundingClientRect().height))).join(' ')`));
   await A.click('#edMore');
   check(await A.ev("return document.getElementById('edSec').offsetWidth>=90 && document.getElementById('edNote').offsetWidth>0"), 'small phone: section and note tools usable together');
   await A.click('#edMore');

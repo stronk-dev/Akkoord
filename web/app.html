@@ -555,7 +555,7 @@ button.fchip[aria-pressed=true]{background:var(--ink);color:var(--bg)}button.fch
 .left{display:none;min-height:0;min-width:0;flex-direction:column;border-right:1px solid var(--line);background:var(--bg)}
 #vSongs[data-edit="1"] .left{display:flex}
 #vSongs[data-strip="0"] #strip{display:none}
-.pinfo{align-items:center;flex-wrap:wrap}.pctl{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.pctl .seg{flex:none}.pctl .seg button,.pctl>button{min-height:26px;font-size:12px;padding:0 8px;white-space:nowrap;flex:none}
+.pinfo{align-items:center;flex-wrap:wrap}
 #pages .ak-dg:hover svg{outline:2px solid var(--acc);border-radius:3px}
 #vSongs[data-tab=text] .gm,#vSongs[data-tab=grips] .edpane,#vSongs[data-edit="1"][data-tab=grips] #strip{display:none}
 .edpane{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -743,7 +743,6 @@ textarea#src:focus-visible{outline:none}
 #pages.screen.scroll{gap:0;overflow-y:auto;scrollbar-gutter:stable;justify-content:flex-start}
 .pnav{display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--mut);flex:none}.pnav button{min-height:26px;padding:0 8px}
 #pages.screen.scroll .ak-pn{display:none}
-#vSongs:not([data-sheet=paper]) #pFit,#vSongs:not([data-sheet=screen]) #pLayout{display:none}
 #pLayout{width:auto;padding:5px;font-size:12px}
 #pages.fitw{overflow-y:auto;scrollbar-gutter:stable}
 #pages.fitp,#pages.fita{overflow:hidden;justify-content:center}
@@ -1460,8 +1459,6 @@ dialog.pdfsplit:not([open]){display:none}
   .gm .x{width:26px;height:26px}
   .gm td{padding:4px 2px}
   .pinfo{padding:4px 6px;gap:5px}
-  .pctl{max-height:30dvh;overflow:auto;justify-content:flex-start}
-  .pctl .seg button{min-height:32px}
   .gwrap{padding:10px 12px 30px}
   .gwrap:has(>.objhead){padding-top:0}.gwrap>.objhead{margin-inline:-12px}.gwrap:has(>.objhead) .ghead h2{display:none}
   #gColl .cards{grid-template-columns:repeat(auto-fill,minmax(127px,1fr))}
@@ -1496,12 +1493,9 @@ dialog.pdfsplit:not([open]){display:none}
 @media(max-width:1279px){#insp>.vgrip{display:none}}
 .vgrip:focus-visible::after{background:var(--sup);width:3px}
 #railMore{display:none}
-#pOptions{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
-#pOptions[aria-expanded=true] .ic{transform:rotate(180deg)}
-#pOptions[aria-expanded=false]+.pctl{display:none}
 #vSongs:has(#pLay[aria-expanded=false]) #pLayBar{display:none}
 #pLay{display:inline-flex;align-items:center;gap:6px}#pLay[aria-expanded=true]{background:var(--sel,var(--line))}
-.laybar{display:grid;gap:8px;align-content:start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg,inherit);font-size:13px;overflow:auto}
+.laybar{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start;scroll-padding-top:50px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg,inherit);font-size:13px;overflow:auto}
 .laybar p{margin:0}
 .laybar .lhead{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px}.laybar .lhead b{font-size:14px}.laybar .lsub{grid-column:1/-1;color:var(--mut);font-size:12px}
 .laybar .lx{min-width:32px;min-height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center}
@@ -1516,8 +1510,23 @@ dialog.pdfsplit:not([open]){display:none}
 .laybar .lfoot button{min-height:32px;font-size:12.5px;padding:0 10px;display:inline-flex;align-items:center;gap:6px}
 .laybar .lact{display:inline-flex;gap:6px}.laybar .lact[hidden]{display:none}
 #pLayNote{color:var(--mut)}#pLayNote:empty{display:none}.laybar .lmine{color:var(--mut)}
-.laybar .ltabs{display:flex;width:100%}.laybar .ltabs button{flex:1;min-height:36px;font-weight:600}
-.laybar .lpane{display:grid;gap:8px}.laybar:not([data-tab=song]) :is([data-lpane=song],[data-lpane=screen]),.laybar:not([data-tab=paper]) [data-lpane=paper]{display:none}
+.laybar .ltabs{display:flex;width:100%;position:sticky;top:0;background:var(--card);z-index:2}
+.laybar .ltabs button{flex:1 1 auto;min-height:38px;font-weight:600}
+.laybar .ltabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.laybar .lpane{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.laybar .lpane[hidden],.laybar[data-tab=screen] #pLayNow,.laybar:not([data-tab=screen]) #pInfo .psum{display:none}
+.laybar #paperDefaults{display:grid;gap:6px}
+.laybar #paperDefaults label{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
+.laybar #paperDefaults select{min-width:7rem}
+.laybar .ll{overflow-wrap:anywhere}
+.laybar .lstep button:disabled{opacity:.45}
+@media(max-width:700px){
+  .prev .laybar .seg button,.prev .laybar .lstep button,.prev .laybar .lfoot button,.prev .laybar select,.prev .laybar .lx{min-height:44px}
+  .prev .laybar .lstep button,.prev .laybar .lx{min-width:44px}
+  .prev .laybar .seg button{padding-inline:6px}
+  .prev .laybar .seg.ltabs button{padding-inline:3px}
+  .prev .laybar .lg{gap:5px}
+}
 .laybar [data-lpane=screen]{padding-top:8px;border-top:1px solid var(--line)}.laybar .lsec{display:block;color:var(--fg,inherit);font-size:13px}
 .laybar .lpane>.lsub{color:var(--mut);font-size:12px}
 .laybar .lg.lwrap{flex-wrap:wrap}.laybar .lg.lwrap .seg{flex:1 1 auto;display:flex;flex-wrap:wrap}.laybar .lg.lwrap .seg button{flex:1}
@@ -1525,10 +1534,8 @@ dialog.pdfsplit:not([open]){display:none}
 .prev[data-lay=top] .pinfo{order:0}.prev[data-lay=top] #pLayBar{order:1;margin:0 12px 6px;flex:none;max-height:min(40dvh,300px)}.prev[data-lay=top] .lhead .lsub{display:none}.prev[data-lay=top] #pages{order:2;min-height:min(36dvh,260px)}
 #vSongs:has(#pLay[aria-expanded=true]) .prev[data-lay=side]{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 400px}
 .prev[data-lay=side] .pinfo{grid-column:1/-1}.prev[data-lay=side] #pages{grid-area:2/1}.prev[data-lay=side] #pLayBar{grid-area:2/2;margin:0 12px 12px 0;max-height:calc(100% - 12px)}
-.prev[data-lay=sheet] #pLayBar{flex:none;max-height:min(38dvh,330px);gap:6px;border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:8px 12px}
+.prev[data-lay=sheet] #pLayBar{flex:none;height:min(45dvh,65%);gap:6px;border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:8px 12px}
 .prev[data-lay=sheet] .lhead .lsub{display:none}.prev[data-lay=sheet] .laybar .lg,.prev[data-lay=sheet] .laybar .lfoot{padding-top:6px}.prev[data-lay=sheet] .laybar .lnow{padding:5px 8px}
-#pControls{justify-content:flex-start;flex-basis:100%;gap:6px}
-#pControls .seg button,#pControls>button{min-height:32px}
 #pInfo{flex:1;min-width:0}
 #edHelp{background:none;border:0;color:var(--mut);display:inline-flex;justify-content:center;align-items:center;min-height:32px;min-width:32px;padding:0}
 #vSongs[data-tab=grips] #edHelp{display:none}
@@ -2006,10 +2013,10 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
    than 44 px, grow the control itself. Controls with their own ::after use ::before. */
 @media (max-width:700px){
   :where(#bandBtn,button.sm,a.btn,button.btn,a.tmore,a.tmain,a.tsub,button.tsub,.fchip,.seg>button,#sFilter button,summary,
-    #sBack,#sDn,#sUp,#sRecBtn,#sState,#pStrip,#pPrev,#sStage,#sLinks button,#pInk,#pLay,#pOptions,#sAdd,#prFilter,
+    #sBack,#sDn,#sUp,#sRecBtn,#sState,#pStrip,#pPrev,#sStage,#sLinks button,#pInk,#pLay,#sAdd,#prFilter,
     #rSpeed,#rlFiltBtn,#rNew,#pEdit,#sTalk,#ovWait>a,.bhtext a,.tribbon .rev:only-of-type){position:relative}
   :is(#bandBtn,button.sm,a.btn,button.btn,a.tmore,a.tmain,a.tsub,button.tsub,.fchip,.seg>button,#sFilter button,summary,
-    #sBack,#sDn,#sUp,#sRecBtn,#sState,#pStrip,#pPrev,#sStage,#sLinks button,#pInk,#pLay,#pOptions,#sAdd,#prFilter,
+    #sBack,#sDn,#sUp,#sRecBtn,#sState,#pStrip,#pPrev,#sStage,#sLinks button,#pInk,#pLay,#sAdd,#prFilter,
     #rSpeed,#rlFiltBtn,#rNew,#ovWait>a,.bhtext a):not(#pEdit,#sTalk,#sInfo,#sPractice,#sTrain,.alChip,#bGear summary,#stageDots button,#stageX,#inspB,#railMore,#samenGroup button)::after,
   :is(#pEdit,#sTalk)::before{
     content:"";position:absolute;top:min(0px,calc(50% - 22px));bottom:min(0px,calc(50% - 22px));left:min(0px,calc(50% - 22px));right:min(0px,calc(50% - 22px))}
@@ -2033,7 +2040,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   body #sFilter{row-gap:8px;margin-bottom:4px}body #sFilter button{min-height:36px}
   /* The song header on a 44 px pitch: 38 px controls, 6 px apart. */
   /* The facts strip scrolls sideways, which clips: it gets the room the chips' hit areas need. */
-  body :is(#pInk,#pLay,#pOptions){z-index:1}
+  body :is(#pInk,#pLay){z-index:1}
   /* Small buttons side by side grow to 44 px wide; a row of them gets air. */
   body :is(.prbtns,#vTalk .tkside h4,.rl-sa,.rtrans,.rtrans .np-ctl,.rtrans .seg) :is(button,a).sm,
   body .rtrans .np-ctl button,body .rtrans .seg button,body #rVol>button,body .rl-top .seg button{min-width:44px}
@@ -2152,45 +2159,46 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
         <div id="pages"></div>
         <div class="laybar" id="pLayBar" role="group" aria-labelledby="pLayT">
           <div class="lhead"><b id="pLayT">Opmaak</b><button class="sm lx" data-ly="close" aria-label="Opmaak sluiten"><span data-ic="x"></span></button></div>
-          <div class="seg ltabs" role="tablist" aria-label="Waarvoor"><button role="tab" data-lt="song" aria-controls="pLpSong pLpScreen">Blad</button><button role="tab" data-lt="paper" aria-controls="pLpPaper">Papier</button></div>
+          <div class="seg ltabs" role="tablist" aria-label="Opmaak">
+            <button role="tab" id="pTabScreen" data-lt="screen" aria-controls="pLpScreen">Dit scherm</button>
+            <button role="tab" id="pTabSong" data-lt="song" aria-controls="pLpSong">Voor de band</button>
+            <button role="tab" id="pTabPaper" data-lt="paper" aria-controls="pLpPaper">Papier</button>
+          </div>
           <p class="lnow" id="pLayNow" aria-live="polite"></p>
           <span id="pInfo" class="small"></span>
-          <div class="lpane" id="pLpSong" role="tabpanel" data-lpane="song">
-          <p class="lsub"><b class="lsec">Liedje</b> Voor de hele band, bewaard in het liedje: op elk scherm, op het podium en op papier.</p>
-          <div class="lg" data-lg="pages"><span class="ll" id="pLlPages">Passend op<small>pagina's op papier</small></span><span class="seg" role="group" aria-labelledby="pLlPages"><button data-lp="pages" data-n="">Automatisch</button><button data-lp="pages" data-n="1" aria-label="1 pagina">1</button><button data-lp="pages" data-n="2" aria-label="2 pagina's">2</button><button data-lp="pages" data-n="3" aria-label="3 pagina's">3</button><button data-lp="pages" data-n="4" aria-label="4 pagina's">4</button></span></div>
-          <div class="lg" data-lg="columns"><span class="ll" id="pLlCols">Kolommen<small>naast elkaar</small></span><span class="seg" role="group" aria-labelledby="pLlCols"><button data-lp="columns" data-n="">Automatisch</button><button data-lp="columns" data-n="1">1</button><button data-lp="columns" data-n="2">2</button><button data-lp="columns" data-n="3">3</button></span></div>
-          <div class="lg" data-lg="text"><span class="ll" id="pLlText">Tekst<small>liedtekst en akkoordnamen</small></span><span class="lstep" role="group" aria-labelledby="pLlText"><button data-ly="text" data-d="-1" aria-label="Tekst kleiner">−</button><b data-lv="text"></b><button data-ly="text" data-d="1" aria-label="Tekst groter">+</button></span></div>
-          <div class="lg" data-lg="chords"><span class="ll" id="pLlChords">Akkoorden<small>greepdiagrammen</small></span><span class="lstep" role="group" aria-labelledby="pLlChords"><button data-ly="chords" data-d="-1" aria-label="Greepdiagrammen kleiner (tot uit)">−</button><b data-lv="chords"></b><button data-ly="chords" data-d="1" aria-label="Greepdiagrammen groter">+</button></span></div>
-          <div class="lfoot"><button data-ly="auto"><span data-ic="undo"></span> Terug naar automatisch</button><span class="lact"><button data-ly="undo">Niet bewaren</button><button class="pri" data-ly="save">Bewaren</button></span></div>
-          <p class="small" id="pLayNote" role="status"></p>
-          </div>
-          <div class="lpane" id="pLpScreen" role="tabpanel" data-lpane="screen">
-        <div class="seg panes" role="group" aria-label="Panelen">
-          <button id="pStrip" aria-pressed="false" aria-label="Grepenbalk" data-tip="Balk met alle grepen van dit liedje tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.stripTip" data-i18n-label="songs.stripLabel"><span data-ic="chords"></span> Grepenbalk</button>
-          <button id="pList" aria-pressed="true" aria-label="Liedjeslijst" data-tip="Liedjeslijst tonen of verbergen" data-i18n-tip="songs.listTip" data-i18n-label="songs.listLabel"><span data-ic="sidebar"></span> Liedjeslijst</button>
-          <button id="pPrev" aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.sheetTip" data-i18n-label="songs.sheetLabel"><span data-ic="page"></span> Blad</button>
-        </div>
-          <button class="sm" id="pOptions" aria-controls="pControls" aria-expanded="false" data-tip="Hoe je het blad nu bekijkt: als scherm of als papier, bladeren of scrollen">Bladopties <span data-ic="down"></span></button><span class="pctl" id="pControls">
-          <span class="seg" role="group" aria-label="Weergave"><button data-sv="screen" data-tip="Schermindeling: bladeren of doorlopend lezen (alleen op dit apparaat)">Scherm</button><button data-sv="paper" data-tip="Papier: zoals het afgedrukt wordt (alleen op dit apparaat)">Papier</button></span>
-          <select id="pLayout" aria-label="Podiumindeling" data-tip="Auto: scrollen in een smal venster en bladeren op een breed scherm"><option value="auto">Auto</option><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option></select>
-          <span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel (alleen op dit apparaat)">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld (alleen op dit apparaat)">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's (alleen op dit apparaat)">Breedte</button></span>
-          </span>
-          <p class="lsub"><b class="lsec">Scherm</b> Alleen op dit apparaat: hier op het blad en op het podium.</p>
+          <div class="lpane" id="pLpScreen" role="tabpanel" aria-labelledby="pTabScreen" data-lpane="screen">
+          <p class="lsub">Alleen op dit apparaat. Je ziet je wijzigingen meteen.</p>
           <div class="lg"><span class="ll" id="pLlScale">Letters<small>jouw zoom op dit scherm</small></span><span class="lstep" role="group" aria-labelledby="pLlScale"><button data-pstep="stageScale" data-d="-1" aria-label="Letters kleiner">−</button><b data-pv="stageScale"></b><button data-pstep="stageScale" data-d="1" aria-label="Letters groter">+</button></span></div>
+          <label class="lg"><span class="ll">Indeling<small>Auto past zich aan de ruimte op het blad aan.</small></span><select id="pLayout" aria-label="Indeling" data-tip="Auto kiest scrollen bij een hoog, smal blad en bladeren bij een breed blad (alleen op dit apparaat)"><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option><option value="auto">Auto</option></select></label>
           <div class="lg"><span class="ll" id="pLlRand">Rand<small>ruimte rond het blad</small></span><span class="seg" role="group" aria-labelledby="pLlRand"><button data-ps="screenMargin" data-v="narrow">Smal</button><button data-ps="screenMargin" data-v="normal">Normaal</button><button data-ps="screenMargin" data-v="wide">Ruim</button></span></div>
           <div class="lg"><span class="ll" id="pLlGrips">Grepen<small>waar de diagrammen staan, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlGrips"><button data-ps="grips" data-v="top">Boven</button><button data-ps="grips" data-v="sections">Per sectie</button><button data-ps="grips" data-v="off">Geen</button></span></div>
           <div class="lg"><span class="ll" id="pLlTabs">Tabs<small>notenbalken met fretnummers, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlTabs"><button data-ps="hideTabs" data-v="false">Tonen</button><button data-ps="hideTabs" data-v="true">Verbergen</button></span></div>
+          <div class="lg" data-lg="solos"><span class="ll" id="pLlSolos">Solonoten<small>tab onder [Solo] of Solo:; riffs en akkoorden blijven, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlSolos"><button data-ps="hideSolos" data-v="false">Tonen</button><button data-ps="hideSolos" data-v="true">Verbergen</button></span></div>
           <label class="lg" id="pPartPref" hidden><span class="ll">Mijn partij<small>Als je geen instrument of toegewezen partij hebt</small></span><select id="pPartSelect"></select></label>
           <div class="lg"><span class="ll" id="pLlLanes">Andere partijen<small>Toon ook de partijen van je bandleden</small></span><span class="seg" role="group" aria-labelledby="pLlLanes"><button data-ps="otherParts" data-v="hide">Verbergen</button><button data-ps="otherParts" data-v="show">Tonen</button></span></div>
-          <div class="lg" data-lg="solos"><span class="ll" id="pLlSolos">Solonoten<small>tab onder [Solo] of Solo:; riffs en akkoorden blijven, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlSolos"><button data-ps="hideSolos" data-v="false">Tonen</button><button data-ps="hideSolos" data-v="true">Verbergen</button></span></div>
+          <div class="seg panes" role="group" aria-label="Panelen">
+            <button id="pStrip" aria-pressed="false" aria-label="Grepenbalk" data-tip="Balk met alle grepen van dit liedje tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.stripTip" data-i18n-label="songs.stripLabel"><span data-ic="chords"></span> Grepenbalk</button>
+            <button id="pList" aria-pressed="true" aria-label="Liedjeslijst" data-tip="Liedjeslijst tonen of verbergen" data-i18n-tip="songs.listTip" data-i18n-label="songs.listLabel"><span data-ic="sidebar"></span> Liedjeslijst</button>
+            <button id="pPrev" aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.sheetTip" data-i18n-label="songs.sheetLabel"><span data-ic="page"></span> Blad</button>
           </div>
-          <div class="lpane" id="pLpPaper" role="tabpanel" data-lpane="paper">
+          </div>
+          <div class="lpane" id="pLpSong" role="tabpanel" aria-labelledby="pTabSong" data-lpane="song">
+          <p class="lsub">Met Bewaren pas je de opmaak van dit liedje aan voor de hele band. Bekijk het resultaat op papier via Papier.</p>
+          <div class="lg" data-lg="pages"><span class="ll" id="pLlPages">Pagina’s<small>op papier</small></span><span class="seg" role="group" aria-labelledby="pLlPages"><button data-lp="pages" data-n="">Automatisch</button><button data-lp="pages" data-n="1" aria-label="1 pagina">1</button><button data-lp="pages" data-n="2" aria-label="2 pagina's">2</button><button data-lp="pages" data-n="3" aria-label="3 pagina's">3</button><button data-lp="pages" data-n="4" aria-label="4 pagina's">4</button></span></div>
+          <div class="lg" data-lg="columns"><span class="ll" id="pLlCols">Kolommen<small>naast elkaar</small></span><span class="seg" role="group" aria-labelledby="pLlCols"><button data-lp="columns" data-n="">Automatisch</button><button data-lp="columns" data-n="1">1</button><button data-lp="columns" data-n="2">2</button><button data-lp="columns" data-n="3">3</button></span></div>
+          <div class="lg" data-lg="text"><span class="ll" id="pLlText">Tekst<small>liedtekst en akkoordnamen</small></span><span class="lstep" role="group" aria-labelledby="pLlText"><button data-ly="text" data-d="-1" aria-label="Tekst kleiner">−</button><b data-lv="text"></b><button data-ly="text" data-d="1" aria-label="Tekst groter">+</button></span></div>
+          <div class="lg" data-lg="chords"><span class="ll" id="pLlChords">Diagrammen<small>grootte van de grepen</small></span><span class="lstep" role="group" aria-labelledby="pLlChords"><button data-ly="chords" data-d="-1" aria-label="Greepdiagrammen kleiner (tot uit)">−</button><b data-lv="chords"></b><button data-ly="chords" data-d="1" aria-label="Greepdiagrammen groter">+</button></span></div>
+          <div class="lfoot"><button data-ly="auto"><span data-ic="undo"></span> Terug naar automatisch</button><span class="lact"><button data-ly="undo">Niet bewaren</button><button class="pri" data-ly="save">Bewaren</button></span></div>
+          <p class="small" id="pLayNote" role="status"></p>
+          </div>
+          <div class="lpane" id="pLpPaper" role="tabpanel" aria-labelledby="pTabPaper" data-lpane="paper">
+          <p class="lsub">Voor jou, op al je apparaten. Bij het afdrukken van een liedje of setlijst.</p>
+          <div class="lg"><span class="ll">Voorbeeld</span><span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel (alleen op dit apparaat)">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld (alleen op dit apparaat)">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's (alleen op dit apparaat)">Breedte</button></span></div>
           <div class="row small" id="paperDefaults">
             <label>Max. pagina's <select data-v="maxPages"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
             <label>Kolommen <select data-v="columns"><option value="auto">Automatisch</option><option>1</option><option>2</option></select></label>
             <span>Voor liedjes zonder eigen opmaak.</span>
           </div>
-          <p class="lsub">Voor jou, op al je apparaten: bij afdrukken van een liedje en van een setlijst.</p>
           <div class="paperrows" id="pPaperRows"></div>
           <div class="lfoot"><span class="small lmine">Afdrukken van je browser: kies daar geen extra marges en "Werkelijke grootte".</span><button class="pri" data-ly="print"><span data-ic="page"></span> Afdrukken</button></div>
           </div>

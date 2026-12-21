@@ -98,8 +98,8 @@ try {
   await sleep(65);
   await a.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   check(await a.until('return window.taps===1'),'physical touch at transpose center reaches the button');
-  await a.click('#pOptions');
-  check(await a.ev(`const b=document.querySelector('[data-sv=paper]'),r=b.getBoundingClientRect();
+  await a.click('#pLay');
+  check(await a.ev(`const b=document.querySelector('#pTabPaper'),r=b.getBoundingClientRect();
     return r.width>0 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`),'paper toggle reachable on phone');
   await a.click('#railMore');
   check(await a.ev("const b=[...document.querySelectorAll('.ctx button')].map(x=>x.textContent.trim());return b.length>=4&&b.at(-2).startsWith('Band')&&b.at(-1).startsWith('Oefenen in de balk zetten')&&!b.some(t=>/^(Ik|Grepen|Setlijsten)/.test(t))"),'Meer holds Oefenen, Terugluisteren and Band (U85, SC16): Band, then the one tap that puts Oefenen in the bar; no Ik, Grepen or Setlijsten');
