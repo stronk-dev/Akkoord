@@ -6230,7 +6230,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 |---|---|---|
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken (phone), Gespeeld with its count |
-| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Bronnen, Aanvullen, Tekenen, Kanttekening… (asks for the section, §4ai), Tekst importeren (opens Bewerken with the words' card, §4al) |
+| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Bronnen, Tekenen, Tekst importeren (opens Bewerken with the words' card, §4al) |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
 | Delen | Link kopiëren, Kopie naar ▸ | Link kopiëren, Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
 | Samen | – | Overleg (phone), Samenvoegen met… |
@@ -6291,7 +6291,7 @@ beside the first two lines of the verse.
   lines: press *+ Kanttekening* beside the first and drag down, or tap the
   last line while the bar is open (3).
 - *390.* A tap on the header opens its section panel (below) as a bottom
-  sheet with *Kanttekening* as the first tile; tap it, type, Enter (3). A tap on a lyric line shows
+  sheet. Choose *Kanttekening*, type and press Enter (3). A tap on a lyric line shows
   *+ Kanttekening* beside it for a few seconds (3). The brace stays in the
   narrow margin; a tinted pencil marker (a chip on the header for a section
   note) opens the note.
@@ -6301,8 +6301,8 @@ beside the first two lines of the verse.
 - *Locked.* An old version, the set's gig sheet or a key try-out are
   read-only: the menu item is greyed with the reason in plain Dutch, and a
   tap on a note shows its text with that reason.
-- *On a whole section.* Tap its heading and choose *Kanttekening* to open
-  the bar on that section.
+- *Whole section.* While reading, tap its heading and choose *Kanttekening*
+  to open the bar on that section.
 
 ### The section panel
 
