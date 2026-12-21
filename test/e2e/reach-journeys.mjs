@@ -495,6 +495,17 @@ export const JOURNEYS = c => {
     J('lid-ics', 'lid', 'rare', 'desk', 'Subscribe to my agenda in a calendar app', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Agenda → Abonneren', act: true,
       steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'Abonneren', sel: 'summary' } }),
     // J36: the event's Kosten form, in Ik too, the evening optional (strings, a taxi: no event).
+    J('lid-gigkosten','lid','monthly','phone','Choose where to book the next expense after the show',{
+      moment:'one-hand',hands:'one',eyes:'screen',noise:'ambient',momentBudget:2,
+      home:'Afspraak → Erna → Kosten → Uitgave',start:`/afspraak/${c.demo.live}?fase=erna#afronden`,
+      steps:[tap('#vAfspraak [data-b=afronden] [data-w=new]')],
+      goal:'#vAfspraak [data-b=afronden] .wbwroute input[value="1"]',act:true}),
+    J('lid-pot-kosten-check','lid','monthly','phone','Recognise a cost already booked at the gig',{
+      moment:'one-hand',hands:'one',eyes:'screen',noise:'ambient',momentBudget:3,
+      home:'Band → Pot → Kosten → Bij',start:'/band/pot',
+      steps:[...(c.costYear===String(new Date().getFullYear())?[]:[pick('#potYear',c.costYear)]),
+        tap('[data-p=new][data-kind=kosten]'),pick('#potForm [name=event]',String(c.demo.live))],
+      goal:see('Huur microfoon',{sel:'#potForm [data-cost-note] li'})}),
     J('lid-wbw-add', 'lid', 'monthly', 'phone', 'Add a cost: I paid for strings and a cab', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: "Ik → Wie betaalde wat → Uitgave toevoegen (evening optional; the event's Kosten too)", act: true,
       steps: [...ik, ikSec('wiebetaaldwat', 'Wie betaalde wat')], goal: '#wbwAdd [data-w=new]' }),
     J('lid-me', 'lid', 'monthly', 'phone', 'Who am I here: my bands, roles, money, account (U43)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Ik → Overzicht',
