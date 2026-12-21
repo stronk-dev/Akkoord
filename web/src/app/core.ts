@@ -65,6 +65,17 @@ function rememberScroll() {
   offsets.set(entry, scrollAreas.map((sel,i) => (i ? view.querySelector(sel) : view)?.scrollTop ?? 0));
   if (offsets.size > 80) offsets.delete(offsets.keys().next().value!);
 }
+// An async detail may redraw its source before its navigation succeeds.
+// Preserve the offset at selection time, without pushing an early history
+// entry for a request that could still fail or be superseded.
+export function keepScroll(selector: string) {
+  const id = entry, index = scrollAreas.indexOf(selector);
+  const position = document.querySelector<HTMLElement>('.view.active ' + selector)?.scrollTop;
+  return () => {
+    const saved = offsets.get(id);
+    if (saved && index >= 0 && position != null) saved[index] = position;
+  };
+}
 export function returning() {
   rememberScroll();
   entry = history.state?.akEntry ?? ++sequence;
