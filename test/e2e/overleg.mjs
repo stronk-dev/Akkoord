@@ -406,15 +406,19 @@ try {
       const xml=new XMLSerializer().serializeToString(s).replace(/var[(][^)]+[)]/g,'black');
       const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml);
       await img.decode();
-      const ctx=document.createElement('canvas').getContext('2d');ctx.drawImage(img,0,0,48,52);
-      const data=ctx.getImageData(0,0,48,52).data, mask=atob('AADgDwAAAABwHAAAAAAIMAAAAAAMcAAAAACEcQAAAACGcwAAAACCcQAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAD/NwAAAOADPgAAAHAAcAAAABwA8AEAAA4AsAMAAAfAPwMAAAPwPwYAgAHwPwwAwMD7PwwAwPD/PxgAYPj/PxgAYPj/PzAAYPz/PzAAYPz/NzAAIPwfMDAAIPwPMDAAcPgHMDAAIOAAMDAAIACANzAAYADgPzAAYADwPzAAYAD4PxAAwAD8PxgAwAD8PxgAgAH4HwwAgAH4Dw4AAAPwBwYAAAYAAAMAAAwAwAEAADgA4AAAAOAAPAAAAMD/DwAAAAD8AQAAAAAAAAAA');
-      // A subpixel page origin moves the crop by up to one device pixel.
+      const ctx=document.createElement('canvas').getContext('2d');
+      const mask=atob('AADgDwAAAABwHAAAAAAIMAAAAAAMcAAAAACEcQAAAACGcwAAAACCcQAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAD/NwAAAOADPgAAAHAAcAAAABwA8AEAAA4AsAMAAAfAPwMAAAPwPwYAgAHwPwwAwMD7PwwAwPD/PxgAYPj/PxgAYPj/PzAAYPz/PzAAYPz/NzAAIPwfMDAAIPwPMDAAcPgHMDAAIOAAMDAAIACANzAAYADgPzAAYADwPzAAYAD4PxAAwAD8PxgAwAD8PxgAgAH4HwwAgAH4Dw4AAAPwBwYAAAYAAAMAAAwAwAEAADgA4AAAAOAAPAAAAMD/DwAAAAD8AQAAAAAAAAAA');
+      // The reference staff fills a 366px phone card with two 10px
+      // insets and a hairline border. Compare at that same scale.
+      const scale=344/366;
       let best=48*52;
-      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      for(const dx of [-.5,0,.5])for(const dy of [-.5,0,.5]){
+        ctx.clearRect(0,0,48,52);
+        ctx.drawImage(img,24.5-24*scale+dx,14.5-14*scale+dy,48*scale,52*scale);
+        const data=ctx.getImageData(0,0,48,52).data;
         let changed=0;
         for(let i=0;i<48*52;i++){
-          const j=i+dy*48+dx;
-          if((data[j*4+3]>122)!==!!(mask.charCodeAt(i>>3)&(1<<(i%8))))changed++;
+          if((data[i*4+3]>122)!==!!(mask.charCodeAt(i>>3)&(1<<(i%8))))changed++;
         }
         best=Math.min(best,changed);
       }

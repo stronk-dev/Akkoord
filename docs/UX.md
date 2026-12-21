@@ -364,7 +364,7 @@ plein moderator for escalation (2.17), providers (2.22).
 |---|---|---|
 | 1. Opzetten | Install, the setup link, become admin. | Setup link; `akkoord admin claim` |
 | 2. Toelaten | Review admission and handle requests, plans, accounts and mediators. | Beheer → Toelaten, Bands, Plannen, Mensen |
-| 3. Bewaken | Health, disk, backups, machines and their duties, mail and push. Inrichten → Video en live shows the optional FrameWorks connection, verification and usage. The server calls the admins (a notice) when something waits. | Beheer → Overzicht, Bewaken, Inrichten, Machines; the bell, push, e-mail (*Serverpunten*) |
+| 3. Bewaken | Health, disk, backups, machines and their duties, mail and push. Inrichten → Video en live shows the optional Frameworks connection, verification and usage. The server calls the admins (a notice) when something waits. | Beheer → Overzicht, Bewaken, Inrichten, Machines; the bell, push, e-mail (*Serverpunten*) |
 | 4. Modereren | Meldingen with statements of reasons, freezes, the log, pleinen. | Beheer → Moderatie |
 | 5. Iedereen iets zeggen | A broadcast notice, policy pages. | Beheer → Publiek |
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
