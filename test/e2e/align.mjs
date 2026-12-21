@@ -148,7 +148,8 @@ try {
 
     // Keyboard: the caret on a bar, Alt+←/→ moves it to the next bar place; Alt+Shift a letter.
     await caretAt(4, 8);
-    check(await A.until(`return !!document.querySelector('#srcHl .h-b.h-hot')`), 'editor bar: the caret on a bar shows its handle');
+    check(await A.until(`return !!document.querySelector('#srcHl .h-b.h-hot')`), 'editor bar: the caret on a bar shows its handle',
+      await A.ev(`const t=document.getElementById('src');return [document.activeElement===t,t.selectionStart,t.selectionEnd,document.querySelectorAll('#srcHl .h-b').length]`));
     await keyE('ArrowLeft', 37, 1);
     check(await ln(4) === '| G  |       C', 'editor bar: Alt+← moves it to the gap before "de", the chords stay', await ln(4));
     await keyE('ArrowRight', 39, 1);
