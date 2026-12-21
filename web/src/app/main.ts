@@ -142,8 +142,8 @@ async function route(following?:()=>boolean) {
   // A rehearsal's old address opens its page (K47); a past part (costs, Gespeeld, notes) on Erna (K27).
   if (v === 'repetitie') {
     const deel = new URLSearchParams(location.search).get('deel') ?? '';
-    const erna = ['kosten', 'gespeeld', 'notities', 'opnames'].includes(deel);
-    history.replaceState(history.state, '', afspraakPath(id!, erna ? 'erna' : undefined) + (deel === 'kosten' || deel === 'gespeeld' ? '#afronden' : ''));
+    const erna = ['afronden', 'kosten', 'gespeeld', 'notities', 'opnames'].includes(deel);
+    history.replaceState(history.state, '', afspraakPath(id!, erna ? 'erna' : undefined) + (deel === 'afronden' || deel === 'kosten' || deel === 'gespeeld' ? '#afronden' : ''));
     v = 'afspraak';
   }
   if (landing()) { // signed out at /: the landing page, not the app

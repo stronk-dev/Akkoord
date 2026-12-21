@@ -1521,7 +1521,12 @@ web/src/app/planner.ts                   invaldatum
 internal/store/asked.go                  compleet availability
 internal/store/readiness.go              compleet
 internal/store/reminders.go              compleet availability
-web/src/app/wrapup.ts                    sessies sessionpage
+web/src/app/wrapup.ts                    sessies sessionpage vandaag afspraak wbw reach
+web/src/app/pot.ts                       sessionpage
+web/src/app/media.ts                     sessionpage
+web/src/app/wbw.ts                       sessionpage
+web/src/app/afspraak.ts                  wbw sessionpage
+internal/store/nightindex.go             wbw afspraak vandaag
 web/src/app/band.ts                      compleet
 web/src/app/planner.ts                   compleet
 internal/store/planner.go                compleet

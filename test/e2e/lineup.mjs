@@ -65,6 +65,7 @@ try {
   check(await A.ev(`return [...document.querySelectorAll('#depPanel [data-choice]')].every(b=>b.disabled)&&document.querySelectorAll('#depPanel .depitems li').length===2`), 'leave: the lid sees her two songs, the choices are hers');
   check(await A.ev(`return document.querySelector('#depPanel .lnagree')?.textContent.includes('Een maand van tevoren')`), 'afspraken: shown when someone leaves');
 
+  check(await A.ev(`return document.querySelector('#depPanel [data-dep=finish]')?.textContent==='Vertrek voltooien'`), 'a departure has its own completion action');
   await A.click('#depAfscheid');
   check(await A.until(`return (await (await fetch('/api/departures')).json()).some(d=>d.afscheid)`), 'lid leaves the folder open');
 
