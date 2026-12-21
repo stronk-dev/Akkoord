@@ -128,6 +128,8 @@ var opsDisk = map[string]string{"db": "de database", "recordings": "de opnames",
 // same) and gives the place in Beheer that answers it.
 func opsAlert(what, label string, n int) (body, path string) {
 	switch what {
+	case "spotify":
+		return "Er is een plek voor Spotify aangevraagd", "/beheer?tab=inrichten&view=spotify&focus=admSpotify"
 	case "musicians":
 		return plural(max(n, 1), "aanvraag van een muzikant wacht", "aanvragen van muzikanten wachten") + " op je besluit", "/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs"
 	case "requests":

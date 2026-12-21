@@ -14,11 +14,11 @@
 // this browser; Op mijn Spotify-app without an open Spotify says so with
 // Spotify openen, then plays on the woken device; no Premium falls back to the
 // embed with one line why.
-// usage: node test/e2e/spotify.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
+// usage: node test/e2e/spotify.mjs <baseURL> <setup invite> <akkoord binary> <db> <direct invite>   (see runner.mjs)
 import { sources } from './song-actions.mjs';
 import { execFileSync } from 'node:child_process';
 import { page, check, finish, sleep, listeners } from './cdp.mjs';
-const [BASE, INV, BIN, DB] = process.argv.slice(2);
+const [BASE, INV, BIN, DB, INV2] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const shots = process.env.E2E_SHOTS || process.env.SHOTS;
@@ -115,6 +115,47 @@ try {
     if (shots) await A.shot(`${shots}/spotify-beheer-${w}.png`);
   }
 
+  // The slot request is local, before consent. Only the operator's fresh
+  // administration page can fetch the address. Both bell links are real.
+  const B = await page(BASE);
+  await B.join(INV2, 'Bert');
+  const bell = async (p, words) => {
+    await p.click('#noticeBtn');
+    const id = await p.until(`return [...document.querySelectorAll('#insp .ntl [data-n]')].find(x=>x.textContent.includes(${JSON.stringify(words)}))?.dataset.n`);
+    check(id && await p.ev("return !document.querySelector('#insp').textContent.includes('@example.test')"), 'bell gives the next step without an address');
+    await p.click(`#insp .ntl [data-n="${id}"]`);
+  };
+  for (const [w, h] of [[390,844],[1440,900]]) {
+    await B.send('Page.bringToFront');
+    await B.size(w,h);
+    await B.go('/ik/instellingen#diensten');
+    check(await B.until("return document.querySelector('[data-sp=ask]')?.offsetWidth>0"), `${w}: member can request a Spotify spot`);
+    await B.click('[data-sp=ask]');
+    const dialog = 'dialog.dlg[open]';
+    check(await B.until(`return document.querySelector('${dialog} input[type=email]')?.value==='' && document.querySelector('${dialog}').textContent.includes('wist het')`), 'a blank address field explains deletion');
+    const address = `spot-${w}@example.test`;
+    await B.type(dialog+' input[type=email]',address);
+    await B.click(dialog+' button[value=ok]');
+    check(await B.until("return document.querySelector('[data-sp-pending]')?.offsetWidth>0 && !document.querySelector('[data-sp=ask]')"), 'the request is pending, no duplicate action');
+    check((await call(B,'GET','/api/admin/spotify/slots')).status===404 && !JSON.stringify((await call(B,'GET','/api/spotify')).j).includes(address), 'the requester cannot retrieve the address');
+    await B.go('/liedjes');
+    await A.send('Page.bringToFront');
+    await A.size(w,h);
+    await A.go('/liedjes');
+    await bell(A,'Bert vraagt een plek voor Spotify');
+    check(await A.until(`const el=document.querySelector('#admSpotify [data-spa-request]');return el?.offsetWidth>0&&el.innerText.includes('Bert')&&el.innerText.includes('${address}')&&document.querySelector('#admSpotify').innerText.includes('Spotify Business')`),
+      `${w}: the operator sees the pending address and the access options`);
+    await into(A,'[data-spa-request]');
+    check(await fits(A,'[data-spa-request]'),`${w}: request and completion control fit`);
+    await A.click('[data-spa-done]');
+    check(await A.until("return !!document.querySelector('#admSpotify [data-spa-seats]') && !document.querySelector('#admSpotify [data-spa-request]') && !document.getElementById('admSpotify').textContent.includes('@example.test')"),'done removes the address from the page');
+    check((await call(A,'GET','/api/admin/spotify/slots')).j?.length===0,'the pending address is gone on the server');
+    await B.send('Page.bringToFront');
+    await bell(B,'Je kunt je Spotify-account nu koppelen');
+    check(await B.until("return location.hash==='#diensten'&&document.querySelector('[data-sp=link]')?.offsetWidth>0&&!document.querySelector('[data-sp=link]').disabled&&!document.querySelector('[data-sp-pending]')"),
+      `${w}: the requester arrives at the link control`);
+  }
+  await A.send('Page.bringToFront');
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h);
     // ---- Ik → Instellingen → Diensten: link ----
