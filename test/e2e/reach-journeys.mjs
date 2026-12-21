@@ -1142,6 +1142,8 @@ export const JOURNEYS = c => {
     J('vis-login', 'bezoeker', 'weekly', 'phone', 'Sign in with a code', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '/ → Inloggen', act: true,
       steps: [tap('#lndInvite')], goal: 'dialog[open] input' }),
     // The landing (J63): a visitor finds how to get in with one tap on "Hoe kom ik erbij?" in the hero.
+    J('vis-lost-phone', 'bezoeker', 'rare', 'phone', 'Find recovery options on a borrowed phone without a password', { moment:'desk', hands:'one', eyes:'screen', noise:'quiet', momentBudget:3, home:'/ → Inloggen → Telefoon kwijt?',
+      steps:[tap('#lndInvite'),tap('#loginHelp summary')], goal:'#loginForgot' }),
     J('vis-getin', 'bezoeker', 'once', 'phone', 'How do I get in? (the landing)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '/ → Hoe kom ik erbij? → Erbij komen',
       steps: [tap('#lndHow')], goal: '#lnd-door-1' }),
     J('anon-request', 'bezoeker', 'once', 'phone', 'Ask to join as a musician without an invite', {
