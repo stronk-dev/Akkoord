@@ -37,6 +37,14 @@ function run(cmd,args,input,step,cwd=root) {
   }
 }
 
+// An approval is useful only until its short final quiet-window lease ends.
+// Older boolean callbacks and missing, stale or malformed receipts fail closed.
+function switchDeadline(grant) {
+  const end=grant?.switch_by;
+  requireTrue(Number.isSafeInteger(end) && end<=9999999999 && Date.now()<end*1000,'switch deferred');
+  return end;
+}
+
 function payload(dir,m,arch) {
   const name='akkoord-linux-'+arch+'.tar.gz', file=join(dir,name);
   let bytes;
@@ -67,7 +75,7 @@ async function native(dir,m,target,apply,gate) {
   const {executable,digest,hash}=payload(dir,m,arch);
   const result={type:'package',digest,binary:'sha256:'+hash};
   const nonce=randomBytes(16).toString('hex');
-  const cmd=(phase,input)=>run('bash',['deploy/'+target.kind+'.sh','--verified',phase,host,arch,path,addr,m.tag,hash,nonce],
+  const cmd=(phase,input,deadline=0)=>run('bash',['deploy/'+target.kind+'.sh','--verified',phase,host,arch,path,addr,m.tag,hash,nonce,String(deadline)],
     input,target.kind+' '+phase).toString().trim();
   const state=cmd('inspect');
   if(state==='current')return {...result,state};
@@ -75,8 +83,8 @@ async function native(dir,m,target,apply,gate) {
   if(!apply)return {...result,state:'planned'};
   cmd('stage',executable);
   try {
-    requireTrue(await gate()===true,'switch deferred');
-    cmd('switch');
+    const grant=await gate();
+    cmd('switch',undefined,switchDeadline(grant));
   } finally {
     // Only the random file reserved by this attempt. If the role is
     // unreachable keep any candidate there for operator inspection.
@@ -143,8 +151,10 @@ async function compose(m,target,apply,gate) {
   const probe=['run','--rm','--pull','never','--network','none','--entrypoint',binary];
   requireTrue(docker([...probe,ref,'-version'])===m.tag,'candidate version mismatch');
   docker([...probe,'--volumes-from',old.id+':ro',ref,'-check-migrations','-data','/data/akkoord.db']);
-  requireTrue(await gate()===true,'switch deferred');
+  const grant=await gate();
+  switchDeadline(grant);
   requireTrue(active().id===old.id && JSON.stringify(config())===JSON.stringify(doc),'service changed during preparation');
+  switchDeadline(grant);
   docker([...base,'-f','-','up','-d','--no-deps','--no-build','--pull','never','--wait','--wait-timeout','90','akkoord'],override);
   const live=active();
   check(live);

@@ -14,7 +14,10 @@ const tag='v2026.12.22',commit='a'.repeat(40);
 const images={full:'sha256:'+'1'.repeat(64),slim:'sha256:'+'2'.repeat(64)};
 const app={kind:'app',arch:'amd64',host:'app.invalid'};
 const machine={kind:'machine',arch:'arm64',host:'worker.invalid'};
-const approve={apply:true,beforeSwitch:async()=>true};
+const permission=()=>({switch_by:Math.floor(Date.now()/1000)+20});
+const approve={apply:true,beforeSwitch:async()=>permission()};
+const db='/var/lib/akkoord/akkoord.db';
+const commandLine=(...args)=>['/var/www/akkoord/akkoord','-addr','127.0.0.1:8080',...args,''].join('\0');
 function fixture(t) {
   const root=mkdtempSync(join(tmpdir(),'role-update-'));
   const dir=join(root,'bundle'),bin=join(root,'bin');
@@ -47,12 +50,16 @@ function fixture(t) {
     return {dir,tag,commit,pin:hash(text)};
   };
   writeFileSync(join(root,'calls'),'');
+  writeFileSync(join(root,'cmdline'),commandLine('-data',db,'-public-url',''));
   for(const name of ['app','machine']){
     const file=join(root,name,'akkoord');
     writeFileSync(file,'original',{mode:0o755});
     linkSync(file,join(root,name,'running'));
     writeFileSync(join(root,name,'unit'),'operator override');
   }
+  mkdirSync(join(root,'fd'));
+  writeFileSync(join(root,'data'),'live database');
+  linkSync(join(root,'data'),join(root,'fd','1'));
   const calls=()=>readFileSync(join(root,'calls'),'utf8');
   for(const tool of ['bash','tar','dirname','cat','rm','chmod','ln','uname','mv','true']){
     const source=execFileSync('/bin/sh',['-c','command -v '+tool],{encoding:'utf8'}).trim();
@@ -69,10 +76,13 @@ const role=host==='app.invalid'?'app':'machine';
 if(!['app.invalid','worker.invalid'].includes(host))process.exit(41);
 const dir=role==='app'?'/var/www/akkoord':'/opt/akkoord-machine';
 if(!cmd.includes("cd '"+dir+"'"))process.exit(42);
-const code=cmd.replace("cd '"+dir+"'","cd "+'"$FIX/'+role+'"').replaceAll('/proc/$(systemctl show -p MainPID --value "$unit")/exe','running');
+const code=cmd.replace("cd '"+dir+"'","cd "+'"$FIX/'+role+'"').replaceAll('/proc/$(systemctl show -p MainPID --value "$unit")/exe','running')
+  .replace('/proc/$pid/cmdline','$FIX/cmdline')
+  .replace('db=/var/lib/akkoord/akkoord.db','db="$FIX/data"')
+  .replace('/proc/$pid/fd/','"$FIX/fd"/');
 const phase=cmd.match(/phase='([a-z]+)'/)[1];
 fs.appendFileSync(process.env.FIX+'/calls',role+' '+phase+'\n');
-const r=spawnSync('/bin/sh',['-c',code],{stdio:'inherit',env:{...process.env,CPU:role==='app'?'x86_64':'aarch64'}});
+const r=spawnSync('/bin/sh',['-c',code],{stdio:'inherit',env:{...process.env,CPU:role==='app'?'x86_64':'aarch64',NOW:process.env.NOW||String(Math.floor(Date.now()/1000))}});
 process.exit(r.status??1);
 `);
   symlinkSync(realTool('mv'),join(bin,'rename'));
@@ -80,11 +90,17 @@ process.exit(r.status??1);
   script('mv',shell+'[ "$1" = -fT ] && shift; exec rename "$@"\n');
   script('uname',shell+'echo "$CPU"\n');
   script('readlink',shell+'echo "/var/www/akkoord/akkoord (deleted)"\n');
+  script('date',shell+'[ "$1" = +%s ] || exit 1; echo "$NOW"\n');
   script('systemctl',shell+`
+if [ "$1" = "$LATE_STOP" ]; then
+  [ ! -e "$FIX/seen" ] || exit 8
+  : > "$FIX/seen"
+fi
 case "$1" in
+show) echo 1234;;
 is-enabled) [ -z "$DISABLED" ];;
 is-active) exit 0;;
-restart) echo restart >> "$FIX/calls"; [ -z "$RESTART_FAILURE" ]; rm running; ln akkoord running;;
+try-restart) echo restart >> "$FIX/calls"; [ -z "$RESTART_FAILURE" ]; rm running; ln akkoord running;;
 *) exit 20;;
 esac\n`);
   script('curl',shell+'echo "ok $(./akkoord -version)"\n');
@@ -167,11 +183,66 @@ test('invalid targets, disabled services, failed migration, revoked approval and
   await assert.rejects(installTarget(ref,app,{apply:true,beforeSwitch:async()=>{
     const path=join(root,'app');
     writeFileSync(join(path,readdirSync(path).find(k=>k.startsWith('.akkoord-'))),'different');
-    return true;
+    return permission();
   }}),/switch/);
   assert.doesNotMatch(calls(),/restart/);
   assert.equal(readFileSync(join(root,'app','akkoord'),'utf8'),'original');
   assert.deepEqual(readdirSync(join(root,'app')).sort(),['akkoord','running','unit']);
+});
+
+test('the app must name its actual default database unambiguously before rehearsal',async t=>{
+  const {ref,calls,root}=fixture(t);
+  const cmd=join(root,'cmdline');
+  for(const flags of [[],['-data'],['--','-data',db],['-data','/other'],['-data',db,'--data=/other'],
+    ['-data='+db,'-data',db],['-public-url','-data '+db]]){
+    writeFileSync(cmd,commandLine(...flags));
+    await assert.rejects(installTarget(ref,app,approve),/inspect/);
+  }
+  writeFileSync(cmd,commandLine('--data='+db));
+  assert.equal((await installTarget(ref,app)).state,'planned');
+  rmSync(join(root,'fd','1'));
+  writeFileSync(join(root,'fd','1'),'another database');
+  await assert.rejects(installTarget(ref,app,approve),/inspect/);
+  assert.doesNotMatch(calls(),/checked|restart/);
+});
+
+test('native deadlines survive transfer and the role must remain enabled and running up to rename',async t=>{
+  const {ref,root,calls}=fixture(t);
+  const due=Math.floor(Date.now()/1000)+60;
+  for(const target of [app,machine]){
+    await assert.rejects(installTarget(ref,target,{apply:true,beforeSwitch:()=>{
+      process.env.NOW=String(due);
+      return {switch_by:due};
+    }}),/switch/);
+    delete process.env.NOW;
+    assert.equal(readFileSync(join(root,target.kind,'akkoord'),'utf8'),'original');
+  }
+  for(const state of ['is-enabled','is-active']){
+    await assert.rejects(installTarget(ref,app,{apply:true,beforeSwitch:()=>{
+      process.env.LATE_STOP=state;
+      return permission();
+    }}),/switch/);
+    delete process.env.LATE_STOP;
+    rmSync(join(root,'seen'));
+    assert.equal(readFileSync(join(root,'app','akkoord'),'utf8'),'original');
+  }
+  assert.doesNotMatch(calls(),/restart/);
+});
+
+test('expired or missing deadlines and time spent rechecking Compose cannot authorize a switch',async t=>{
+  const {ref,compose,calls}=fixture(t);
+  const now=Math.floor(Date.now()/1000);
+  for(const [target,grant] of [[app,true],[app,{}],[app,{switch_by:now}],[compose,{switch_by:String(now+20)}]]){
+    await assert.rejects(installTarget(ref,target,{apply:true,beforeSwitch:()=>grant}),/deferred/);
+  }
+  let before;
+  t.mock.method(Date,'now',()=>1000*(calls()===before?now:now+20));
+  await assert.rejects(installTarget(ref,compose,{apply:true,beforeSwitch:()=>{
+    before=calls();
+    return {switch_by:now+20};
+  }}),/deferred/);
+  assert.match(calls().slice(before.length),/config --format json/);
+  assert.doesNotMatch(calls(),/ up |restart| switch/);
 });
 
 const docker=String.raw`
