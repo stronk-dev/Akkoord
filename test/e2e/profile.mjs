@@ -59,6 +59,7 @@ try {
   await A.click('#overdeband [data-bp=edit][data-blk=hero]');
   await A.until(`return document.getElementById('bBio')`);
   await A.type('#bBio', 'Wij spelen folk uit de polder.');
+  await A.type('#bEdit [name=city]', 'Gidsplaats');
   await A.ev(`const f=document.getElementById('bEdit');f.region.value='utrecht';f.genres.value='folk, americana'`);
   // A group photo next to the logo: picked in the hero, shown at once.
   await A.ev(`const c=document.createElement('canvas');c.width=800;c.height=500;const g=c.getContext('2d');g.fillStyle='#c4572b';g.fillRect(0,0,800,500);g.fillStyle='#1f3b37';g.fillRect(120,120,560,260);
@@ -79,9 +80,18 @@ try {
   check(await A.until(`return /instagram-link klopt niet/.test(document.getElementById('toast')?.textContent)`), 'an Instagram link elsewhere is refused');
   await A.ev(`document.getElementById('bpLinks').instagram.value=''`);
 
-  // A confirmed gig: per gig Niet erop / Alleen bands / Openbaar.
-  check(await A.until(`return document.querySelector('#bpGigs [data-gig="${gig.j.id}"] [data-bp=gstate][data-v=off].on')`), 'the confirmed gig is listed, not on the page yet');
-  await A.click(`#bpGigs [data-gig="${gig.j.id}"] [data-bp=gstate][data-v=public]`);
+  // The same audience selector as the planner, from Bandpagina.
+  async function audience(id,value) {
+    const row=`#bpGigs [data-gig="${id}"]`;
+    check(await A.until(`return !!document.querySelector('${row} [data-bp=audience]')`),'the confirmed gig has one audience action');
+    await A.click(row+' [data-bp=audience]');
+    check(await A.until(`const f=document.querySelector('#gigAnnounce');return f && f.querySelector('legend').textContent==='Wie mag dit zien?' &&
+      [...f.querySelectorAll('[name=audience]')].map(e=>e.value).join(' ')==='band aanhang scene public'`),'same audience ladder from the band page');
+    await A.click(`#gigAnnounce [name=audience][value=${value}]`);
+    await A.click('#gigAnnounce button.pri');
+    check(await A.until(`return !document.querySelector('#gigAnnounce')&&document.querySelector('${row} [data-audience]')?.textContent==='${value==='public'?'Iedereen':'Alleen de band'}'`),'the band page reflects the saved audience');
+  }
+  await audience(gig.j.id,'public');
   check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.gigs.find(g=>g.event===${gig.j.id})?.public`), 'the gig is public');
 
   // The public page on.
@@ -93,7 +103,7 @@ try {
 
   check(await A.ev(`return document.querySelector('#bpLinks [name=instagram]')?.value==='https://instagram.com/voorbeeld'&&!!document.querySelector('#bpUrl [data-bp=copy]')`), 'publishing keeps unsaved links separate and offers a copy action');
   await A.click('#bpLinks [data-bp=noedit]');
-  // A second confirmed gig, not public: "1 optreden niet openbaar · Alle bevestigde tonen".
+  // A second gig is a separate choice. No bulk publishing.
   const gig2 = await A.ev(req('POST', '/api/planner/events', { day: '2099-04-03', part: 'avond', kind: 'optreden', start: '20:30', place: 'Podium Oost' }));
   await A.go('/band/bandpagina');
   check(await A.until(`return /1 optreden niet openbaar/.test(document.getElementById('bpGigsHidden')?.textContent)&&document.querySelector('[data-bp=view][data-v=public].on')`, 8000), 'the editor says how many gigs are not public, looking as a visitor');
@@ -101,9 +111,10 @@ try {
   await A.click('[data-bp=view][data-v=bands]');
   check(await A.until(`return document.querySelector('.bpview[data-view=bands]')&&getComputedStyle(document.querySelector('#bpGigs [data-gig="${gig2.j.id}"]')).opacity==='1'`), 'Bekijken als ingelogde bands: nothing dimmed');
   await A.click('[data-bp=view][data-v=public]');
-  await A.click('[data-bp=gall]');
-  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.gigs.every(g=>g.public)&&!document.getElementById('bpGigsHidden')`), 'Alle bevestigde tonen: every confirmed gig public in one tap');
-  await A.click(`#bpGigs [data-gig="${gig2.j.id}"] [data-bp=gstate][data-v=off]`);
+  check(await A.ev(`return !document.querySelector('[data-bp=gall]')`),'no bulk publishing');
+  await audience(gig2.j.id,'public');
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.gigs.every(g=>g.public)&&!document.getElementById('bpGigsHidden')`), 'both gigs public after two explicit choices');
+  await audience(gig2.j.id,'band');
   check(await A.until(`const d=await (await fetch('/api/band/page')).json();const g=d.gigs.find(g=>g.event===${gig2.j.id});return g&&!g.public&&!g.shared`), 'and one back off the page');
   await A.ev(`Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.bpCopied=text}},configurable:true});document.querySelector('#bpUrl [data-bp=copy]').click()`);
   check(await A.until(`return window.bpCopied===location.origin+'${url}'`),'copy uses the public address without a band or invite token');
@@ -144,7 +155,8 @@ try {
   check(await V.ev(`return document.querySelector('h1')?.textContent==='Profielband'&&!document.querySelector('script')&&!document.querySelector('#vBand')`), 'the server page: the band name, no script, not the app');
   check(await V.ev(`return (await fetch('/api/me')).status===401`), 'the visitor is not signed in');
   const pageText = await V.ev(`return document.body.innerText`);
-  check(/folk uit de polder/.test(pageText) && /Utrecht e\.o\./.test(pageText) && /Café De Kroeg/.test(pageText) && /Lantaarn/.test(pageText), 'bio, region, the public gig and the take are on it', pageText);
+  check(!/Gidsplaats/.test(pageText), 'a guide-only town never appears on the public page');
+  check(/folk uit de polder/.test(pageText) && /Utrecht e\.o\./.test(pageText) && /21:00/.test(pageText) && !/Café De Kroeg/.test(pageText) && /Lantaarn/.test(pageText), 'bio, region, the public gig and the take are on it', pageText);
   check(await V.ev(`return !!document.querySelector('a[href="https://open.spotify.com/artist/abc"]')&&/Muzikant\\? Log in/.test(document.body.textContent)&&document.querySelector('meta[name=robots]')?.content.includes('noindex')&&!!document.querySelector('meta[property="og:title"]')`), 'the Spotify link, "Muzikant? Log in", noindex and OpenGraph tags');
   check(await V.ev(`return !document.querySelector('form:not(#askForm), [href^="/i/"], [href^="/aanvragen"]')&&document.querySelector('#aanhang #fanJoin')?.getAttribute('href')?.startsWith('/aanhang/')&&!!document.querySelector('.art .label')&&!document.querySelector('a[href*="instagram"]')`),'Aanhang worden as the only way in, initials, no unpublished links');
   check(await V.ev(`const i=document.getElementById('bandPhoto');return !!i&&i.complete&&i.naturalWidth>0&&i.src.includes('/photo?v=')&&document.querySelector('meta[property="og:image"]').content.includes('/photo?v=')`), 'the group photo is the hero next to the initials, and the share preview');
@@ -185,7 +197,7 @@ try {
   const audioSrc = await V.ev(`const a=document.querySelector('audio');a.pause();return a.src`);
   check(await V.ev(`return (await fetch(${JSON.stringify(audioSrc)},{headers:{Range:'bytes=0-15'}})).status`) === 206, 'its signed URL answers Range requests');
   const ics = await V.ev(`return await (await fetch('${url}/agenda.ics')).text()`);
-  check(/BEGIN:VEVENT/.test(ics) && /Café De Kroeg/.test(ics) && !/Geheime/.test(ics), 'the public .ics has the gig, not its note');
+  check(/BEGIN:VEVENT/.test(ics) && /20990314/.test(ics) && !/Café De Kroeg|Geheime/.test(ics), 'the public .ics has the date and excludes both private location and note');
 
   // ----- a public post (U47): on the page under Berichten, its own page, the feed; never replies or song text -----
   await A.send('Page.bringToFront');

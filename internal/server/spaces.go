@@ -369,7 +369,12 @@ func (s *server) putProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	about, _ := cleanText(req.About, 400)
-	p := store.Profile{Listed: req.Listed, City: cleanName(req.City, 60), Style: cleanName(req.Style, 60), About: about}
+	p := store.Profile{Listed: req.Listed, UseProfile: req.UseProfile, City: cleanName(req.City, 60), Style: cleanName(req.Style, 60), About: about}
+	if p.UseProfile {
+		// Only the shared profile editor can change the town. The guide
+		// cannot write to the public bio or a booking preference.
+		p.City, p.Style, p.About = "", "", ""
+	}
 	out, err := s.st.SaveBandProfile(r.Context(), member(r).Workspace.ID, p)
 	if err != nil {
 		serverErr(w, err)

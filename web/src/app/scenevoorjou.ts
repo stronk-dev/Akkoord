@@ -1,5 +1,7 @@
 // Personal overview of the Scene. Keep editing and decisions with the
 // existing post, event or planner. An invitation to play can be answered here.
+import { sceneMusic, type Evening } from './scenemaat.ts';
+import { installStaffCss } from './staff.ts';
 import { recentMusic, type ListenItem } from './luisteren.ts';
 import { icon } from './icons.ts';
 import { api, esc, settings, setSetting, homeOnly, owner } from './core.ts';
@@ -10,7 +12,7 @@ import { type MomentCard, mountMoment } from './moments.ts';
 
 interface Step { title: string; path: string; hint: string; action: string }
 interface Welcome { name: string; via: string; until: string; card: boolean; available: boolean; list: boolean; intro: number; hello: boolean }
-interface Overview { music?: ListenItem[]; welcome?: Welcome; waiting: Step[]; calls: Step[]; questions?: Question[]; week: Step[]; region: string; tip?: MomentCard }
+interface Overview { music?: ListenItem[]; welcome?: Welcome; waiting: Step[]; calls: Step[]; questions?: Question[]; week: (Step & Evening)[]; more_evenings: Evening[]; next_week: Evening[]; today: string; region: string; tip?: MomentCard }
 const rows = (items: Step[]) => items.map(x => `<a class="fyrow" href="${esc(x.path)}"><span><b>${esc(x.title)}</b>
   ${x.hint ? `<span class="small">${esc(x.hint)}</span>` : ''}</span><span class="fyaction">${esc(x.action)} ›</span></a>`).join('');
 
@@ -41,6 +43,7 @@ export async function showForYou(main: HTMLElement) {
     return;
   }
   const d = r.j;
+  installStaffCss();
   const waiting = d.waiting.length || d.questions?.length;
   const home = homeOnly();
   const w = d.welcome;
@@ -57,11 +60,12 @@ export async function showForYou(main: HTMLElement) {
       ${d.tip ? '<section><h2>Tips</h2><div id="scTip"></div></section>' : ''}
     </div>
     <section id="scWeek">
-      <h2>Deze week${d.region && !everywhere ? ' in je regio' : ''}</h2>
+      <h2><a href="/scene/spelen">De maat van de scene${d.region && !everywhere ? ' in je regio' : ''} ›</a></h2>
       ${d.region ? `<div class="seg" role="group" aria-label="Regio">
         <button data-all="0" aria-pressed="${!everywhere}" class="${!everywhere ? 'on' : ''}">${esc(d.region)}</button>
         <button data-all="1" aria-pressed="${everywhere}" class="${everywhere ? 'on' : ''}">Overal</button></div>`
         : `<p class="small">${t('firstguide.anywhere')} · <a href="/ik/muzikantkaart">${t('firstguide.reg')}</a></p>`}
+      ${sceneMusic([...d.week, ...d.more_evenings, ...d.next_week], d.today)}
       ${rows(d.week) || `<p>Deze week nog geen passende oproepen of avonden.</p>`}
       <div class="row">
         ${home || !d.week.length ? '<a class="btn" href="/scene/prikbord">Alle oproepen</a>' : ''}

@@ -69,7 +69,7 @@ func (s *server) releaseAudience(ctx context.Context, x store.Release) map[int64
 // tellFollowers: release x is new to its band's followers who may hear it,
 // except those in told (who could already hear it before an edit).
 func (s *server) tellFollowers(ctx context.Context, x store.Release, told map[int64]bool) {
-	if x.State != "live" {
+	if x.State != "live" || x.ReleaseAt != 0 {
 		return
 	}
 	b, err := s.st.Band(ctx, x.Band)
@@ -103,5 +103,26 @@ func (s *server) tellPostFollowers(ctx context.Context, ws, conv int64) {
 		}
 		s.st.TellFollower(ctx, a, store.FollowOwner{Band: ws, Name: b.Name}, "post", 0, "", now)
 		s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "notices"})
+	}
+}
+
+// A recommendation never grants access to the release. Repeat both
+// audience checks when the listener opens the notification later.
+func (s *server) tellRecFollowers(ctx context.Context, x store.Release, o store.FollowOwner, id int64) {
+	now := time.Now()
+	for _, a := range s.st.Followers(ctx, o) {
+		tiers, err := s.st.AccountTiers(ctx, a)
+		if err != nil || !s.st.ReleaseShownTo(ctx, a, tiers[x.Band], x) {
+			continue
+		}
+		for _, rec := range s.st.Recs(ctx, a, x.ID, false, true) {
+			if rec.ID != id || rec.Mine {
+				continue
+			}
+			if s.st.TellRec(ctx, a, o, id, now) == nil {
+				s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "notices"})
+			}
+			break
+		}
 	}
 }

@@ -43,6 +43,7 @@ import { bandRepertoire } from './repertoire.ts';
 import { bandPlanPane, planLine } from './bandplan.ts';
 import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
+import { bandChannel } from './kanaal.ts';
 import { showBandPage, initBandPage, fillFacts, fillState } from './bandpage.ts';
 import { showOwnReleases, initOwnReleases } from './releases.ts';
 import { showPot } from './pot.ts';
@@ -116,7 +117,10 @@ export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumpl
   if (tt === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
   if (tt === 'podium' && podium()) { await showPlot(podium()!); document.title = 'Podiumplan · Akkoord' }
   await load();
-  if (tt === 'bandpagina' && document.getElementById('bPageBox')) showBandPage($('bPageBox'));
+  if (tt === 'bandpagina' && document.getElementById('bPageBox')) {
+    showBandPage($('bPageBox'));
+    if (hash === 'knCompose' || hash === 'knChannel') void openChannel(hash === 'knCompose');
+  }
   if (tt === 'bandpagina' && document.getElementById('uitgaven')) await showOwnReleases($('uitgaven'));
   await lineupPane();
   if (section && open()) { if (tt === 'instellingen') settingsAt(section); else toSection(section); section = '' }
@@ -378,15 +382,31 @@ function header(me: NonNullable<typeof app.me>) {
     ${secListHtml('bSecs', 'Onderdelen van de band', bandRows(), !land)}`;
 }
 
-/** The band's own channel lives on its scene page (kanaal.ts); this is the way there. */
-const channelPath = (me: NonNullable<typeof app.me>) => `/scene/bands/${me.workspace.id}`;
-
-/** Bandpagina → Kanaal: what the channel is, and the ways to write and read it. */
+/** Open the band's posts in place, keeping a draft while reading. */
 function kanaalPane(me: NonNullable<typeof app.me>) {
   return `<h3 id="kanaalH">${icon('chat')} Kanaal</h3>
-    <p class="small">Korte berichten van de band, voor wie jullie volgt, jullie aanhang en wie de bandpagina opent. Berichten tonen nooit tellers.</p>
-    <div class="row">${may('beheer') ? `<a class="btn pri sm" id="bPost" href="${channelPath(me)}#knCompose">${icon('send')} Bericht plaatsen</a>` : ''}
-      <a class="btn sm" id="bChannel" href="${channelPath(me)}#knChannel">Kanaal bekijken</a></div>`;
+    <p class="small">Nieuws voor jullie aanhang, de Scene of iedereen.</p>
+    <div class="row">${may('beheer') ? `<button type="button" class="pri sm" id="bPost" aria-controls="bChannelPanel">${icon('send')} Bericht plaatsen</button>` : ''}
+      <button type="button" class="sm" id="bChannel" aria-controls="bChannelPanel">Kanaal bekijken</button>
+      <button type="button" class="sm" id="bChannelClose" hidden>Sluiten</button></div>
+    <div id="bChannelPanel" data-band="${me.workspace.id}" hidden></div>`;
+}
+
+async function openChannel(write: boolean) {
+  const panel = $('bChannelPanel');
+  const band = Number(panel.dataset.band);
+  panel.hidden = false;
+  $('bChannelClose').hidden = false;
+  if (!panel.querySelector('#bkChannel') && !panel.dataset.loading) {
+    panel.dataset.loading = '1';
+    panel.textContent = 'Berichten laden…';
+    await bandChannel(panel,band,true);
+    delete panel.dataset.loading;
+  }
+  if (!panel.isConnected || panel.hidden || tab !== 'bandpagina') return;
+  const target = panel.querySelector<HTMLElement>(write ? '#knCompose textarea' : '#bkPosts, #bkNone');
+  target?.scrollIntoView({ block: 'center' });
+  target?.focus({preventScroll:true});
 }
 
 /** Overzicht: the band's tiles (bandoverzicht.ts); the Kroniek follows in its own section.
@@ -826,6 +846,15 @@ export function initBand() {
   });
   root.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
+    if (t.closest('#bPost,#bChannel')) { void openChannel(!!t.closest('#bPost')); return }
+    if (t.closest('#bChannelClose')) { $('bChannelPanel').hidden = true; $('bChannelClose').hidden = true; $('bChannel').focus(); return }
+    if (t.closest('[data-edit-profile]')) {
+      root.querySelector<HTMLButtonElement>('#overdeband [data-bp=edit]')?.click();
+      const f = root.querySelector<HTMLElement>('#bEdit');
+      f?.scrollIntoView({ block: 'center' });
+      f?.querySelector<HTMLElement>(t.closest('#bkForm') ? '[name=region]' : '#bBio')?.focus();
+      return;
+    }
     if (t.closest('#kronAll')) { kronAll = true; kroniekPane($('bKron')); return }
     const u = t.closest<HTMLElement>('#bConf [data-unfold]');
     if (u) { toggleRow(u); return }

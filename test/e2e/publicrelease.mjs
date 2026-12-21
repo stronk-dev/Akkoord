@@ -52,6 +52,8 @@ try {
   await A.join(INV, 'Anna');
   for (const P of [A, V]) await P.size(1280, 900);
 
+  // Established publisher. The probation guard is covered in publicsecret_test.go.
+  sql1("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Anna')");
   // ----- the take: a song with lyrics and chords, one published chapter -----
   await A.go('/opnames');
   const song = await A.ev(req('POST', '/api/songs', { body: `Title: Lantaarn\nLink: https://lantaarn.bandcamp.com/track/weg · demo\n\n[Couplet]\n${CHORDS}\n${LYRIC}\n` }));
@@ -105,13 +107,35 @@ try {
   check(rel?.audience === 'public' && rel.allow_download && rel.public_url === pub, 'stored: public, download, its public address', rel);
 
   check(await A.until(`return document.querySelector('#relShare[open] [data-copy]')?.dataset.copy===location.origin+${JSON.stringify(pub)}&&!!document.querySelector('#relQR svg')`),'public release opens Delen with the public URL and QR code');
+  check(await A.until(`const d=document.querySelector('#relSecret');return d?.querySelector('[name=days]')?.value==='14'&&d.querySelector('[name=plays]')?.value==='20'`),
+    'a private preview starts with fourteen days and twenty plays');
   await shot(A, 'delen');
+  await A.ev(`document.querySelector('#relSecret [name=plays]').value='3'`);
+  await A.click('#relSecret [data-secret-create]');
+  const privateURL=await A.until(`return document.querySelector('#relSecret [data-issued] input')?.value`);
+  check(privateURL?.startsWith(BASE+'/geheim/'),'the owner gets a private link');
+  await A.click('#relSecret [data-secret-copy]');
+  await plain(V,privateURL);
+  check(await V.ev(`return document.querySelector('audio')?.preload==='none'&&document.querySelector('h1')?.textContent==='Lantaarn'&&!document.querySelector('script,iframe,[download]')&&!/geheime regel|Cmaj7|Anna|Repetitie/.test(document.body.textContent)`),
+    'a private visitor gets only the player and title');
+  check(await V.ev(`const a=document.querySelector('audio');a.muted=true;await a.play();return !a.paused`),'the visitor plays without an account');
+  const previewAudio=await V.ev(`return document.querySelector('audio').src`);
+  await shot(V,'priveluisteren');
+  await V.click('a[href^="/melden"]');
+  check(await V.until(`return document.querySelector('#noticeItem')?.textContent.includes('Geheime link')&&!document.querySelector('#noticeForm input[name=u]')?.value.includes(${JSON.stringify(privateURL.split('/').pop())})`),
+    'reporting references only the separate notice handle');
+  await A.send('Page.bringToFront');
   await A.click('#relShare .dlga button');
   await A.go('/scene/luisteren');
   const share = `[data-listen=eigen] [data-release="${rel.id}"] [data-ls-share]`;
   check(await A.until(`return !!document.querySelector('${share}')?.checkVisibility()`),'the owner can share without opening the row menu');
   await A.click(share);
   check(await A.until(`return document.querySelector('#relShare[open] textarea')?.value.includes('/embed')`),'Van jou uses the same sheet');
+  check(await A.until(`return !!document.querySelector('#relSecret [data-revoke]')&&!document.querySelector('#relSecret [data-issued] input')`),'the share sheet remembers the link without its secret');
+  await A.click('#relSecret [data-revoke]');
+  await A.click('#relSecret [data-revoke]');
+  check(await A.until(`return /ingetrokken/.test(document.querySelector('#relSecret [role=status]')?.textContent)`),'owner can revoke the preview');
+  check((await get(previewAudio,{Range:'bytes=1-20'})).status===404&&(await get(privateURL)).status===410,'revocation stops even an existing stream');
   await A.click('#relShare .dlga button');
 
   // The app's release page: the public link and, for a lid, the embed code.
@@ -185,6 +209,38 @@ try {
 
   // ----- Beheer → Meldingen: the admin hides it -----
   cli('grant', '-account', sql1(`SELECT account_id FROM members WHERE display_name = 'Anna'`));
+  // The host can list public releases together. A visitor uses either the
+  // signed player or the feed, then both lose the item after moderation.
+  check((await get('/luisteren')).status === 404 && (await get('/luisteren/feed.rss')).status === 404, 'public discovery starts off');
+  const openDiscovery = async () => {
+    await A.go('/beheer?tab=publiek&view=luisteren');
+    check(await A.until(`return !!document.querySelector('#admDiscover [name=discover]')`), 'Beheer → Publiek → Luisteren');
+  };
+  await openDiscovery();
+  await A.click('#admDiscover [name=discover]');
+  check(await A.until(`return document.querySelector('#admDiscover a[href="/luisteren"]')?.offsetWidth>0 && !document.querySelector('#admDiscover [name=discover]').disabled`), 'operator can open the public list');
+  await A.go('/scene/luisteren');
+  check(await A.until(`return document.querySelector('[data-listen=nieuw] [data-discover]')?.offsetWidth>0`), 'Nieuw links to the public list');
+  await plain(V, '/luisteren');
+  const listed = await V.ev(`const a=document.querySelector('article h2 a[href=${JSON.stringify(pub)}]');return {title:a?.textContent,audio:a?.closest('article').querySelector('audio')?.src,html:document.documentElement.outerHTML}`);
+  check(listed.title==='Lantaarn' && !listed.html.includes(LYRIC) && !listed.html.includes('Cmaj7') && !listed.html.includes('<script'), 'public discovery shows the release without lyrics or application scripts');
+  check((await get(listed.audio ?? '/', { Range: 'bytes=0-15' })).status === 206, 'public list signs the player');
+  const publicFeed = await (await get('/luisteren/feed.rss')).text();
+  check(publicFeed.includes('Lantaarn') && publicFeed.includes('<enclosure') && !publicFeed.includes(LYRIC), 'the public RSS feed carries the release');
+  for(const w of [1440,390]) {
+    await V.size(w,w===390?844:960);
+    await sleep(120);
+    check(await V.ev(fits) && await V.ev(`return [...document.querySelectorAll('form button,form input,form select,article a,article audio')].every(e=>e.offsetHeight>=44 && e.getBoundingClientRect().right<=innerWidth+1)`),'public controls and player fit at '+w);
+    if(SHOTS) await V.shot(`${SHOTS}/publicrelease-listen-${w}.png`);
+  }
+  await V.ev(`document.querySelector('[name=genre]').value='Geen resultaten';document.querySelector('form button').click()`);
+  check(await V.until(`return location.search.includes('genre=') && document.body.textContent.includes('Geen uitgaven met deze filters')`), 'a visitor filters without JavaScript');
+  await V.size(1280,900);
+  await A.go('/beheer?tab=publiek&view=covers');
+  check(await A.until(`return !!document.querySelector('#admSecretCaps [name=plays]')`),'Beheer shows the private link limits');
+  await A.ev(`document.querySelector('#admSecretCaps [name=plays]').value='8'`);
+  await A.click('#admSecretCaps button');
+  check(await A.until(`return document.querySelector('#admSecretCaps [role=status]')?.textContent.includes('opgeslagen')`),'operator saves a tighter limit');
   await A.go('/beheer');
   await A.until(`return !!document.querySelector('#admWrap [data-tab=moderatie]')`, 10000);
   await A.ev(`document.querySelector('#admWrap [data-tab=moderatie]').click()`);
@@ -199,6 +255,13 @@ try {
   await shot(V, 'decided');
   check((await get(pub)).status === 404, 'the release page is gone');
   check(!/Lantaarn/.test(await (await get(`/p/${slug}/feed.rss`)).text()), 'and out of the feed');
+  for (const p of ['/luisteren','/luisteren/feed.rss']) {
+    const response = await get(p);
+    check(response.status===200 && !(await response.text()).includes('Lantaarn'), 'moderation removes the release from '+p);
+  }
+  await openDiscovery();
+  await A.click('#admDiscover [name=discover]');
+  check(await A.until(`return document.querySelector('#admDiscover .admrow')?.hidden && !document.querySelector('#admDiscover [name=discover]').disabled`) && (await get('/luisteren')).status===404 && (await get('/luisteren/feed.rss')).status===404, 'switching off closes both routes');
   const mine = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
   check(mine?.hidden === true, 'the band sees it as hidden by beheer', mine);
   finish();
