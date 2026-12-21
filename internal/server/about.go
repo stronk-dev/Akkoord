@@ -132,6 +132,16 @@ Whitman and Lamere, The Million Song Dataset (ISMIR 2011); Mauch and Dixon,
 Chordino (ISMIR 2010).
 `
 
+// mapNotice credits the region map data (web/src/app/netherlands.ts).
+const mapNotice = `
+==============================================================================
+Region map (web/src/app/netherlands.ts)
+==============================================================================
+
+The map outline of the European Netherlands comes from Natural Earth
+(1:10m, https://www.naturalearthdata.com), which is in the public domain.
+`
+
 func serveNotices(w http.ResponseWriter, r *http.Request) {
 	b, err := fs.ReadFile(web.Files, "notices.txt")
 	if err != nil {
@@ -145,6 +155,7 @@ func serveNotices(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(catalogNotice))
 	}
 	w.Write([]byte(indexLicences))
+	w.Write([]byte(mapNotice))
 }
 
 func (s *server) adminAbout(w http.ResponseWriter, r *http.Request) {

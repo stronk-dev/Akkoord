@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `/licenties` credits Natural Earth (public domain) for the region map. Rule 5 no longer lists OpenEWLD, which the catalogue already excludes (CC BY-NC metadata).
 ## v2026.12.21 (2026-12-21)
 
 - Migrations 0185 and 0186 add video to releases and scheduled premières.
