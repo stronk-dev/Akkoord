@@ -254,13 +254,32 @@ The load test in `test/load` measures what one server holds (`make load-remote` 
 
 The *Band aanvragen* form already carries its own proof of work, so [Anubis](https://github.com/TecharoHQ/anubis) isn't needed. If you put it in front anyway, let these paths through unchallenged, or the app, calendars and links break: `/api/*`, `/assets/*`, `/brand/*`, `/cal/*`, `/uitagenda.ics` and `/uitagenda.rss` (calendar apps and feed readers run no JavaScript), share links `/s/*`, invites `/i/*`, device codes `/d/*`, pairing `/koppel/*`, `/sw.js`, `/manifest.webmanifest`, `/favicon.ico`, `/healthz`, `/.well-known/*`, and a separate media origin if you use one. An example policy is in [DESIGN §6.4](docs/DESIGN.md#64-admin-tooling-no-open-sign-up-band-aanvragen-dec-2026).
 
+## Outgoing connections
+
+Beheer → Publiek → Beleid lists the destinations and their settings, using the same fixed hosts as
+Verbinding testen. Only an explicit test probes the fixed HTTPS hosts. Wildcards are delivery
+addresses supplied by browsers and are never probed. A linked catalogue machine may perform
+the dataset downloads. A blocked service affects only the workflows that use it.
+
+| Purpose | Possible HTTPS destinations (port 443) |
+| --- | --- |
+| catalogue | `ftp.musicbrainz.org` `huggingface.co` `cas-bridge.xethub.hf.co` `us.aws.cdn.hf.co` `zenodo.org` |
+| lookup | `musicbrainz.org` `coverartarchive.org` `api.deezer.com` `itunes.apple.com` `accounts.spotify.com` `api.spotify.com` `www.googleapis.com` `www.youtube.com` |
+| push | `fcm.googleapis.com` `updates.push.services.mozilla.com` `web.push.apple.com` `push.services.mozilla.com` `*.push.services.mozilla.com` `*.push.apple.com` `*.notify.windows.com` |
+
+An operator can also configure a private storage service, machine listeners, a mail relay and
+the video API. Those addresses belong to the installation. Browser requests such as LRCLIB
+import and the optional embedded players use the member’s connection. The default privacy
+template follows module settings. Beleid compares a saved statement with the current template
+and leaves the operator’s own text in place.
+
 ## Browser notifications (Web Push)
 
 People can switch on browser notifications per device (Ik → Instellingen → *Meldingen op dit apparaat*; off by default). While Akkoord is open in a tab they need nothing from outside. When it is closed, the server sends an encrypted message through the browser maker's push service, which sees that a message arrives but not what it says (DESIGN §10.8):
 
-- **Outgoing HTTPS.** The server makes outgoing HTTPS requests (port 443) to the push services: `fcm.googleapis.com` (Chrome, Edge on Android, Brave), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari, iPhone and iPad from the Home Screen), `*.notify.windows.com` (older Edge). Nothing else is accepted as a push address. A firewall that blocks these only stops notifications for closed tabs.
+- **Outgoing HTTPS.** Use the push row above. A firewall that blocks those destinations stops delivery to closed tabs.
 - **VAPID keys.** The server makes its key pair on first start and keeps it in the database (`server_settings`, key `vapid_key`); browsers subscribe with its public half. Back it up with the database. A restored database without it (or a new one) gets a new key, and devices subscribe again on their next visit. Set `-public-url` (`AKKOORD_PUBLIC_URL`): it is the contact the push services see (`sub`); without it the project's URL is used.
-- **Switching it off.** `akkoord admin set push off` (or Beheer → *Mededeling en server*) turns Web Push off for the whole server and drops every subscription; notifications then only come while Akkoord is open. `set push on` allows it again. If you turn it off, remove the push line from your privacy page (Beheer → Beleid).
+- **Switching it off.** `akkoord admin set push off` (or Beheer → *Mededeling en server*) turns Web Push off for the whole server and drops every subscription; notifications then only come while Akkoord is open. `set push on` allows it again. If you use custom privacy text, check Beheer → Publiek → Beleid after a change.
 
 ### The server calls you
 

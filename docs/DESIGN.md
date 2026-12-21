@@ -673,9 +673,8 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   independent of following the band. It replaces that series in the band digest with one
   in-app question per person and series in weeks with a visible, confirmed, unanswered jam.
   The first count that week picks the earliest remaining date. Both the bell and its count
-  recheck visibility, blocks, attendance and the follow. The app has no quiet-hours setting;
-  the digest is in-app and made while the person has the app open (never a browser
-  notification, §10.8; a moved or cancelled event and a pending signup can be).
+  recheck visibility, blocks, attendance and the follow. Scene is one selectable
+  section of the account overview (see Weekoverzicht). Never a browser alert.
 - **Tiers.** Aanhang may call the agenda, Volgen, the event page and their own RSVP
   (`aanhangRoutes`); nothing that carries songs. Live: `changed/scene` with the event path, to
   the host band and every account with an answer.
@@ -1002,12 +1001,12 @@ withdrawn, hidden and refused items all give the same 404.
   the musician as kind `talk`, at most once per post per hour).
 - **Push** (§10.8): a new device kind *volgen* (*Nieuw van wie je volgt*), off by default even
   when push is on; payload the notice's band or person and its fixed line, never the post text or
-  the release note. Quiet hours 23–9 hold it.
+  the release note. The account's quiet hours hold it.
 - **Digest.** *Deze week in de scene* (§7.0.2) gains *Nieuw van wie je volgt*: up to five lines
   (owner and title), no numbers.
 - **E-mail** (§10.15): *Meldingen per e-mail* gains the kind *volgen*, off by default, only for a
   confirmed address. The usual rules: unread after 15 minutes, at most one mail per 15 minutes,
-  held between 23:00 and 08:00, the daily cap. The mail carries the owner's name, the fixed line
+  held during the account's quiet hours, the daily cap. The mail carries the owner's name, the fixed line
   and a link, never the post or note, with `List-Unsubscribe`.
 - **Feeds without an account.** `/p/{slug}/feed.rss` and `/muzikant/{slug}/feed.rss`: RSS 2.0
   with `atom:link rel=self`, one `<item>` per public release (title, the note, the page link, an
@@ -1016,6 +1015,29 @@ withdrawn, hidden and refused items all give the same 404.
   drops out. `Cache-Control: public, max-age=300, no-transform`; `X-Robots-Tag: noindex`. Nothing
   about the reader is stored beyond the limiter's counters. The page shows *Volgen in je
   podcast-app of RSS-lezer* next to the existing *In je agenda (.ics)*.
+
+#### Listening on the go
+
+*Bewaren voor onderweg* in Scene → Luisteren is explicit per item or for
+the whole saved list. `release_saves.offline` records that choice, without
+a device identifier or listening history. The signed-in copy route checks
+the current release, audience and save on every request. It serves only
+inline listening audio (or a tag-stripped MP3/WAV stream without an encoder).
+It counts no play. The ordinary download and own-work rules stay in force.
+
+The browser keeps only this audio and the minimum player metadata in a
+separate account cache. Synthetic cache keys have no HTTP handler. The app
+uses short-lived blob URLs for native playback and seeking. It checks a
+manifest of ids and revision stamps at online start and reconnection, drops
+inaccessible or changed items and expires each entry 30 days after its
+original save on the device. Logging out clears the cache. Music saves
+never opt anyone into offline band material. If the identity request is unreachable, a listener on the last verified account and workspace can reopen a player-only view with no signed-in privileges. Connecting again reloads the session and its permissions.
+
+*Zuinig afspelen* or a slow connection requests `v=rlow`, a normalised
+Opus/WebM copy at 48 kbit/s. The ordinary listening copy remains the
+fallback. Recording job `rlow` has its own machine duty and server reserve,
+following `proxy`. A missing encoder never blocks normal playback. Personal
+card uploads follow their existing local listening-copy pipeline.
 
 #### Scheduled releases
 
@@ -1507,8 +1529,8 @@ owner's alone.
 - **Storage.** `-media DIR` (default `media/` next to the database) behind `mediaStorage` (the local folder; originals may also be placed, see *Placement*): `<id>.part` while uploading, `<id>.o.<ext>` original, `.d.jpg`, `.t.jpg`, `.p.jpg`, `.s.mp4`, `.z.mp4`. Limits: `-media-max-file` (MB, default 4096), `-media-band-quota` (GB, default 500; lids see a warning from 80%), free disk checked before accepting and before a render. Uploads abandoned for a week are removed. `-media-url https://…` serves files from a separate origin with HMAC-signed, 6 h links (`/m/{ws}/{id}/{v}?e=&t=`; key in `DIR/.urlkey`); off by default.
 - **On the waveform.** `recording_clocks`: a recording's device start (browser recording: its start; uploaded WAV with a plausible BWF start: that start, below; other uploaded file: modification time minus duration; else the upload time, flagged as a guess) and a nudge the uploader sets in the editor. A take maps through its source's kept spans; a photo in a cut-out stretch has no mark. Marks show only what the viewer may see; the clock only to the source's uploader.
 - **The camera, during a session.** A *Foto/video* button (UX §4j) on tonight's planner event, the browser recorder and the night's header that night (`isTonight`: the night's day is the session day, which runs until 04:00, or the calendar day). It is a file input with `accept="image/*,video/*"` and `capture="environment"`; what it returns goes through the same `POST /api/media` and chunks into that night, in the uploader's tray. No new route, no server change. *Foto maken* for pictures (§6.6 profile, band logo) is the same idea for one image: a capture input on touch devices, a `getUserMedia` window elsewhere whose frame goes through the existing shrink and `PUT …/avatar` / `PUT /api/band/logo`; the stream is stopped on every way the window closes and nothing else leaves the browser.
-- **Placement** (M01, migration 0109). Photos and videos set to *Zoals opnames* follow the recording policy per server and band (`recording_storage`, `recording_policies`). All originals share the same configured remote target (the S3 bucket or the machine holding `class:recordings`) and the same rules as `runOriginalStorage` (`internal/server/mediaplace.go`): hash and upload the same open file, read the copy back before trusting it, retire the other side only after that, restore a lost or changed local original from the verified copy, and never delete the last verified copy. `media_copies` holds one opaque key per item (`media_id` NULL once the item is gone, until the sweep removes it from the target). Only a ready original whose location was removed (`warn = ''`) is placed; an original that may still carry it stays in the local media folder, and a WebM whose ffmpeg remux failed now gets `warn = meta`. Display copies, thumbnails, posters, video copies and uploads in progress stay local as a cache; a derivation of a remote-only original works on a verified scratch copy (`restore-*.tmp`). Reads (`…/file?v=o|s`, exports) take the local file first under a dual policy and fall back to Range reads on the target; an outage answers 503. Inventory counts media keys as known and re-sends a confirmed missing copy. Beheer → Machines → Wat staat waar shows the policy for photos and videos and how many stay here because of their location; Opslag van opnames counts copies governed by the recording policy.
-- **Video originals and playback** (migration 0161). `class:video` starts with the mode of `class:recordings`. `video_policies` gives the server default and optional per-band rules. An original can follow recordings, stay here, or live on the configured S3 bucket or recording machine with an optional local copy. A video uses the same opaque store and transfer jobs. The recording machine cannot retire while its video rule, restoration or verified retirement needs the pool. `GET /api/admin/video-placement` shows aggregate bytes only. `PUT` with `preview:true` calculates the affected originals, bytes to copy, verification and retirement. The confirmation checks the revision, target, machine session, operator and receipts again. It requires a backup acknowledgement before a remote-only move. Videos outside a band and media with unremoved location data are excluded from placement.
+- **Placement** (M01, migration 0109). Photos and videos set to *Zoals opnames* follow the recording policy per server and band (`recording_storage`, `recording_policies`). Outside the separate FrameWorks video policy (`9e), originals share the same configured remote target (the S3 bucket or the machine holding `class:recordings`) and the same rules as `runOriginalStorage` (`internal/server/mediaplace.go`): hash and upload the same open file, read the copy back before trusting it, retire the other side only after that, restore a lost or changed local original from the verified copy, and never delete the last verified copy. `media_copies` holds one opaque key per item (`media_id` NULL once the item is gone, until the sweep removes it from the target). Only a ready original whose location was removed (`warn = ''`) is placed; an original that may still carry it stays in the local media folder, and a WebM whose ffmpeg remux failed now gets `warn = meta`. Display copies, thumbnails, posters, video copies and uploads in progress stay local as a cache; a derivation of a remote-only original works on a verified scratch copy (`restore-*.tmp`). Reads (`…/file?v=o|s`, exports) take the local file first under a dual policy and fall back to Range reads on the target; an outage answers 503. Inventory counts media keys as known and re-sends a confirmed missing copy. Beheer → Machines → Wat staat waar shows the policy for photos and videos and how many stay here because of their location; Opslag van opnames counts copies governed by the recording policy.
+- **Video originals and playback** (migration 0161). `class:video` starts with the mode of `class:recordings`. `video_policies` gives the server default and optional per-band rules. An original can follow recordings, stay here, or live on the configured S3 bucket or recording machine with an optional local copy. A video uses the same opaque store and transfer jobs. The recording machine cannot retire while its video rule, restoration or verified retirement needs the pool. `GET /api/admin/video-placement` shows aggregate bytes only. `PUT` with `preview:true` calculates the affected originals, bytes to copy, verification and retirement. The confirmation checks the revision, target, machine session, operator and receipts again. It requires a backup acknowledgement before a remote-only move. Personal card videos use the server rule. Detached private files and media with unremoved location data stay outside placement.
 - Members play through Akkoord. A band can omit the smaller 480p file and choose to build playback copies and posters on first playback. A bounded sweep removes those derivatives after 30 days unplayed, keeping the original and gallery thumbnail. `video_used_at` records a last access time with no viewer id. Both local and machine processing honour the policy.
 - **Ops / backups.** Let the backup job `touch` the file given to `-backup-stamp` after each successful run (database and these folders): /beheer → Server shows its age and warns after 36 hours (§6.5).
 - **Ops / backups.** Back up the media folder like recordings, e.g. `rsync -a --delete --exclude '*.part' /var/lib/akkoord/media/ backup:akkoord-media/` (keep `.urlkey` if `-media-url` is used; `*.d.jpg`, `*.t.jpg`, `*.p.jpg`, `*.s.mp4` can be excluded: a server with ffmpeg makes them again, photos' copies are pure Go).
@@ -1519,7 +1541,7 @@ Built in Dec 2026 and removed the same day by the band leader's decision (the ba
 
 ## 9d. Offline text library (16 Dec 2026)
 
-A lid or invaller can rehearse without making a setlist first. Each browser keeps text for every full membership by default. Ik → Instellingen → Dit apparaat → *Wat er komt offline* controls the device. The legacy per-band all-songs flag is ignored. The service worker stays on the same origin. It never keeps audio, photos, chat or attachments.
+A lid or invaller can rehearse without making a setlist first. Each browser keeps text for every full membership by default. Ik → Instellingen → Dit apparaat → *Wat er komt offline* controls the device. The legacy per-band all-songs flag is ignored. The service worker stays on the same origin. The text library never keeps audio, photos, chat or attachments. Explicit offline listening uses a separate account cache (`7.0.5).
 
 - **Refresh.** On app open, after writes, on live changes, reconnection or *Nu bijwerken*, the client rechecks membership. It processes the visible band first, then the remaining eligible bands one at a time with their own slug and member id. Each worker fetch has an owner header. Lists, setlists, month grids and rehearsal agendas are refreshed directly. The lightweight authenticated `GET /api/offline?from=YYYY-MM-DD` index returns song and version ids, revision ids, ink revision stamps and upcoming event references. It carries no lyrics. A song's content downloads only if missing or changed. Ink and personal transpose/capo updates can refresh independently. Old arrangements stay only when pinned.
 - **Selection.** `offlineplan.ts` selects all songs, including archived ones, all setlists, sheets, members, personal views, ink and version lists. Planner grids cover last month through two months ahead plus the months of later upcoming events, so each event's draaiboek remains available. Upcoming rehearsals also keep their agenda. The worker removes discussion notes before storing it.
@@ -1549,7 +1571,7 @@ has one opaque audience, a random subject and a five-minute expiry.
 
 Object names use `ak-{random server}-{kind}-{random id}`. Never include a
 member or band identifier, song, note, chat message, photo, audio track or
-location metadata. A future video or live job must register the source and
+location metadata. A video or live job must register the source and
 apply the JWT policy before handing out a playback or ingest address.
 Connecting does not itself change placement or expose any audience route.
 The default privacy template expands `{{frameworks}}` to one removable
@@ -1565,6 +1587,13 @@ remote object counts as deleted. Tombstones expire after 30 days.
 Three consecutive failures pause work until the next one-minute probe.
 There is no background tenant inventory and no inbound webhook.
 
+The [live server](LIVE.md) checks host authority, plan and audience at
+start and again for every playback grant. Event and personal streams
+share a global reservation per account. A host band also reserves its
+own slot. Only the publisher can retrieve a new ingest key or see a
+viewer count. Neither is stored. The live scheduler collects protected
+recording parts separately from video transfers.
+
 Pausing stops remote work without removing content. Manual *Controleren*
 compares the inventory with the local registry. Confirmed disconnect first
 refuses any sole copy, then includes orphaned objects bearing the exact
@@ -1572,6 +1601,32 @@ installation prefix. The connector retains the sealed credentials until a
 fresh inventory is empty and its keys are revoked. Restoring a sole original
 belongs to the placement workflow. The in-memory `-fake-frameworks`
 transport supports lifecycle and admin tests without a live provider.
+
+### Video placement and delivery
+
+Migration 0177 adds `frameworks` and `frameworks+local` to the existing
+video rules and a separate `delivery` switch. Both default off. A connected
+tenant must be verified and the plan must allow video and have space.
+A clean, ready private tray item is eligible only for sole storage. A
+delivery upload requires actual sharing or an enabled musician card showing
+that item. It uses a separate 1080p playback file with `keepOriginal: false`,
+even when the source already plays in a browser. It never counts as a copy.
+The client playback grant and adaptive player are separate from placement.
+
+The VOD lane registers the upload's artifact hash and sets the JWT policy
+before sending parts to the signed HTTPS URLs. Only random file names
+are sent. The bearer stays at the GraphQL endpoint. The original uses
+`keepOriginal: true`. After processing, `createVodOriginalDownload` returns
+a byte-identical download. Its exact size and SHA-256 must match before a
+`media_copies` receipt can be committed. A second transaction can then
+remove the local original under an unchanged sole policy. A dual copy is
+checked again before promotion. Storage transfers between FrameWorks and
+another backend first stage and verify an original on the app server.
+A cap is shown in the admin review and as a removal date to the uploader and
+band members with full access. No automatic rescue occurs at expiry.
+Disconnect requires changing storage and delivery first. The admin can
+restore the originals from the connection panel using the same reviewed
+placement operations. Failed downloads never retire the verified receipt.
 
 ## 10. Conversations, spaces and notices
 
@@ -2037,7 +2092,7 @@ live sync, cards) is Overleg's, with the rules below on top.
   the person's quiet hours (`plein_prefs`, default 23:00–09:00) they wait in
   `plein_held` and are delivered after. The optional weekly digest *Uit je
   pleinen* (off by default) shows up to three recent lines per joined plein
-  on the Pleinen page, without numbers.
+  in the week in Ik, without numbers.
 - **Live:** a post, edit or hide pings every member who may read the pleinen
   (topic `talk`, path `/api/convs/{id}`); plein settings ping
   `/api/pleinen`.
@@ -2474,13 +2529,20 @@ docs/SOCIAL.md §8), *events* (a planned optie/bevestigd gig or rehearsal of
 the band moved or cancelled, a scene event you answered moved or
 cancelled), *wbw* (an expense with you, a Betaling to confirm or answered),
 and *volgen* (*Nieuw van wie je volgt*, §7.0.5: a band or musician you follow
-released something; off until ticked, and held between 23:00 and 09:00), and
+released something; off until ticked, and held during quiet hours), and
 *beheer* (*Serverpunten*, §6.4 *The server calls its admins*: a band request
 or a report waits, no or a stale backup, a nearly full disk, a machine
 offline; the row shows only for admins, on with the device for them, and no
 one else ever gets such a notice).
 Never moment cards, the weekly digests, shares, takes or anything
 promotional: those notice kinds have no alert.
+
+**Quiet hours.** One local interval per account (initially 23:00–09:00)
+defers push, open-tab alerts and notice mail. The browser supplies its zone
+when saving, with a fixed offset for older choices and servers without zone data. The bell remains available.
+A tab reads the delay on the first notice and rechecks when it expires.
+Push holds only notice tags in memory and rechecks the audience, unread
+state and device choices. Security mail and server shutdown remain immediate.
 
 **One text, made on the server.** `alertOf` (push.go) turns a notice of the
 bell (`store.AccountNotices`, the same audience rules) into
@@ -2578,8 +2640,10 @@ key: devices subscribe again on their next visit.
 (unique), p256dh, auth, kinds, the session's coarse device label, created,
 last accepted, failures. The page re-subscribes on every load while the
 setting is on (`PUT` upserts by endpoint; one per session). The service
-worker answers `pushsubscriptionchange`. Ik → Privacy lists them per
-device (device, push service, since, kinds) with *Verwijderen*; the
+worker answers `pushsubscriptionchange`. Ik → Apparaten joins push to
+the session by account and session hash. Only the push ID, provider and kinds
+join the public device fields. Stopping push sets `sessions.push_paused` until
+the next explicit switch-on. The
 account export has `push_subscriptions` (device, service, kinds, dates; no
 keys); deleting the account deletes them and the watermark.
 
@@ -3207,8 +3271,8 @@ kind in the last 30 days; deleting the account deletes it all.
 ticked) and the *Weekoverzicht*. A notice
 goes by mail only if it is still unread 15 minutes after it was made (the
 open tab and push come first), at most one mail per person per 15 minutes
-(several notices go together), never between 23:00 and 08:00 (server zone,
-Europe/Amsterdam; held until morning), never older than 12 hours. The
+(several notices go together), outside the person's quiet hours and never
+older than 12 hours. The
 content is the notice's `Alert` (§10.8: band, a short line, a link), read
 from the person's own notice list at send time, so the audience rules
 apply. Never lyrics or the text of a message. Every such mail carries
@@ -3217,10 +3281,17 @@ switch one kind or all of them off (`/m/u/…`, stateless, bound to the
 account and its current address; it can only switch mail off). Three
 refused deliveries in a row mark the address as not working.
 
-**Weekoverzicht.** Monday from 08:00, once per ISO week, only when there is
-something in it: per band the week's optie and bevestigd gigs and
-rehearsals (day, kind, start; never the place or notes), and counts of what
-waits for the person.
+**Weekoverzicht.** Migration 0175 extends `plein_prefs`. `GET/PUT
+/api/me/notifications` controls the account's quiet interval and the Band,
+Scene and Pleinen sections. The bell opens `/ik#week`, loaded on demand
+from `GET /api/me/week` with current audience checks. The mail option needs
+an enabled relay and a confirmed address, with consent in `mail_addresses`.
+Earlier band mail and in-app topics stay separate until the first explicit
+weekly edit. A quiet-hours or notice-kind edit never opts back into mail.
+Once per ISO week from Monday 08:00, outside quiet hours, mail the selected
+non-empty sections only. Band carries dates, event kinds, start times and
+counts. Scene has totals and Pleinen only a link when there is news. Never
+include places, notes, profile names, releases or message text in those lines.
 
 **Security mail.** Credential changes, address changes and a sign-in by
 e-mail also go to the confirmed address. Not a choice, no unsubscribe link.
@@ -3662,4 +3733,5 @@ The interface speaks Dutch, English, German and French; the onboarding (landing 
 - **Catalogues.** `web/i18n/<lang>.json`, flat keys namespaced by screen, `{name}` placeholders, CLDR plural keys (`_one`, `_many`, `_other`) selected with `Intl.PluralRules`. Dutch is the source and is compiled into `app.js`; the other languages are content-hashed assets fetched before the first render and precached for offline use. Missing keys fall back to English, then Dutch. `web/src/app/i18n.ts` holds `t()`, `tn()` and the Intl formatters; nothing is translated at runtime by a service.
 - **Glossary.** Product names (Vandaag, Liedjes, Repetitie, Invaller, Aanhang, lid, band, herstelcode…) translate through one fixed glossary per language (`web/i18n/glossary/<lang>.json`); the unit test fails when a message uses a term without its translation. Akkoord stays Akkoord.
 - **Workflow.** Developers add Dutch keys; the other languages are machine-drafted at development time and shipped marked as machine translations, with "Vertaling verbeteren" in Instellingen sending a suggestion to the admin. The test requires the same keys, placeholders, markup and plural forms in every catalogue. A pseudo-locale (`lang: xx`, accented and 40% longer) exists for layout checks only.
+- **First week.** Setlists, the tempo chart, stage controls, the practice list and the chord change trainer read the catalogue when they render. Titles, notes, part names and song text stay as entered. `firstweek.test.ts` counts referenced messages and missing translations by area and language, including the required plural forms. This count measures catalogue coverage. Separate template and browser checks catch untranslated controls and test the flow from a setlist to the stage and an assigned song.
 - **Recovery words.** One 2048-word list per language (`internal/invite/words_<lang>.txt`, disjoint), drawn in the page's language. The phrase is read loosely (case, accents, numbering, dashes, commas) and hashed over its words; Dutch phrases stay valid forever, like the share codes (AGENTS rule 6). A word in no list is pointed out by position.

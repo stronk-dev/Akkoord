@@ -19,6 +19,7 @@ import (
 // redirect it, even when it belongs to a signed-in administrator.
 type fwLink struct {
 	mu             sync.Mutex
+	broadcast      sync.Mutex
 	endpoint, file string
 	transport      http.RoundTripper
 }
@@ -115,17 +116,29 @@ func (s *server) fwView(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	var rules, overrides bool
+	var bytes int64
+	if err := s.st.DB.QueryRowContext(r.Context(), `SELECT
+ EXISTS(SELECT 1 FROM video_policies WHERE workspace_id=0 AND (policy LIKE 'frameworks%' OR delivery)),
+ EXISTS(SELECT 1 FROM video_policies WHERE workspace_id!=0 AND (policy LIKE 'frameworks%' OR delivery)),
+ coalesce((SELECT sum(size) FROM media_copies WHERE target='frameworks'),0)`).Scan(&rules, &overrides, &bytes); err != nil {
+		serverErr(w, err)
+		return
+	}
 	if c.Endpoint == "" {
 		c.Endpoint = s.fw.endpoint
 	}
 	writeJSON(w, 200, struct {
 		store.FWConfig
-		Fixed     bool            `json:"fixed"`
-		File      bool            `json:"file"`
-		Ready     bool            `json:"ready"`
-		Connected bool            `json:"connected"`
-		Usage     []store.FWUsage `json:"usage"`
-	}{c, s.fw.endpoint != "", s.fw.file != "", c.Ready(), len(c.Secret) > 0, usage})
+		Fixed      bool            `json:"fixed"`
+		File       bool            `json:"file"`
+		Ready      bool            `json:"ready"`
+		Connected  bool            `json:"connected"`
+		VideoRule  bool            `json:"video_rule"`
+		VideoBands bool            `json:"video_bands"`
+		VideoBytes int64           `json:"video_bytes"`
+		Usage      []store.FWUsage `json:"usage"`
+	}{c, s.fw.endpoint != "", s.fw.file != "", c.Ready(), len(c.Secret) > 0, rules, overrides, bytes, usage})
 }
 func (s *server) adminFrameworks(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
@@ -143,6 +156,8 @@ func (s *server) adminFrameworks(w http.ResponseWriter, r *http.Request) {
 	}
 	s.fw.mu.Lock()
 	defer s.fw.mu.Unlock()
+	s.fw.broadcast.Lock()
+	defer s.fw.broadcast.Unlock()
 	ctx := r.Context()
 	c, err := s.st.Frameworks(ctx)
 	if err != nil {
@@ -418,6 +433,7 @@ func (s *server) fwDisconnect(ctx context.Context, c store.FWConfig, a store.Act
 // source is deleted. This server-only lane must outlive the source.
 // It performs at most one poll or deletion per second, including retries.
 func (s *server) startFrameworks() {
+	s.startBroadcasts()
 	s.jobs.wg.Add(1)
 	go func() {
 		defer s.jobs.wg.Done()
@@ -464,6 +480,11 @@ func (s *server) fwTick(ctx context.Context) {
 		return
 	}
 	if len(jobs) == 0 {
+		if !c.Disconnecting {
+			s.fw.mu.Unlock()
+			s.fwVideoTick(ctx, c)
+			s.fw.mu.Lock()
+		}
 		if c.Disconnecting {
 			remaining, err := s.st.FWObjects(ctx, false)
 			if err == nil && len(remaining) == 0 {
@@ -475,6 +496,13 @@ func (s *server) fwTick(ctx context.Context) {
 		return
 	}
 	o := jobs[0]
+	if o.Kind == "stream" && o.State == "pending" {
+		// The setup path binds a protected stream before releasing this lock.
+		if !s.fw.broadcast.TryLock() {
+			return
+		}
+		defer s.fw.broadcast.Unlock()
+	}
 	api, key, err := s.fwClient(c, "")
 	if err == nil && s.fw.file != "" {
 		facts, e := api.Facts(ctx)
@@ -500,6 +528,22 @@ func (s *server) fwTick(ctx context.Context) {
 			if err == nil {
 				state = got
 				o.Bytes, o.Seconds = remote.Bytes, remote.Seconds
+				if o.VideoRole != "" {
+					if state == "ready" {
+						s.fw.mu.Unlock()
+						err = s.fwVideoReady(ctx, api, o, remote.Expires)
+						s.fw.mu.Lock()
+						if err == nil {
+							return
+						}
+						state = "pending"
+					}
+					if state == "failed" || errors.Is(err, store.ErrStale) || errors.Is(err, errChecksum) || errors.Is(err, fw.Invalid) || errors.Is(err, fw.Missing) || (o.Attempts > 40 && state == "pending") {
+						state = "deleting"
+						err = nil
+						s.st.RetryFWVideo(ctx, o.Media)
+					}
+				}
 			}
 		}
 	}

@@ -5,7 +5,7 @@
 // without a recording; a recording without an appointment is a "Losse opname"
 // row with Afspraak van maken. A row opens the evening's page on Erna. Search
 // text stays in this member's tab, outside the route and shared navigation.
-import { $, api, app, esc, full, here, load, nav, on, owner, removeStored, store, undoToast } from './core.ts';
+import { $, api, app, esc, full, here, may, nav, on, owner, settings, setSetting, undoToast } from './core.ts';
 import { positionMaat } from './demaat.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -14,7 +14,8 @@ import { isoLocal } from './quorum.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { avatarStack } from './avatar.ts';
 import { thumbSvg } from './thumbwave.ts';
-import { wrapOpen } from './wrapup.ts';
+import { wrapItems, pending as isPending, type WrapItem } from './wrapup.ts';
+import { settingsReady, pull } from './prefs.ts';
 
 const pending = {takes:'Takes te beoordelen', gespeeld:'Gespeeld ontbreekt', opnames:'Opname in bewerking', notities:'Open agendapunten', kosten:'Open saldo'};
 type Task = keyof typeof pending;
@@ -22,6 +23,7 @@ interface Row {
   key:string; day:string; part?:string; event?:number; kind?:string; state?:string;
   title?:string; place?:string; time?:string;
   played:number; takes:number; recordings:number; photos:number; videos:number;
+  agenda_open?:number; pot_costs?:number; fee?:boolean;
   costs:number; costs_open:boolean; open?:Task[]; judge?:number; rated?:number;
   faces?:{id:number;name:string}[]; songs?:{song?:number;title:string}[]; thumb?:number[];
 }
@@ -30,7 +32,7 @@ interface Page { next: Row[]; past: Row[]; more:boolean }
 const when = new Intl.DateTimeFormat('nl-NL',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 const date = (day:string) => when.format(new Date(day+'T12:00'));
 // Afronden is one list, on the evening's page (K47, Erna; K27 step 2).
-const path = (key:string, section:string) => { const ev=parseNight(key)?.event; return ev&&(section==='gespeeld'||section==='kosten')?afspraakPath(ev,'erna')+'#afronden':'/opnames/sessie/'+encodeURIComponent(key)+'?deel='+section };
+const path = (key:string, section:string) => '/opnames/sessie/'+encodeURIComponent(key)+'?deel='+section;
 // A logged evening opens its page (K47).
 const page0 = (key:string) => { const ev=parseNight(key)?.event; return ev?afspraakPath(ev):path(key,'opnames') };
 const href = (r:Row) => r.event?afspraakPath(r.event,'erna'):path(r.key,'opnames');
@@ -127,9 +129,17 @@ export function initSessies() {
     const box=document.querySelector<HTMLElement>('#vToday.active #jdWrapUp');
     if(box)void wrapUp(box);
   };
+  let dismiss = settings.hiddenNight, reviews = settings.reviewedRehearsals;
+  on('settings',()=>{
+    if(dismiss===settings.hiddenNight && reviews===settings.reviewedRehearsals)return;
+    dismiss=settings.hiddenNight;
+    reviews=settings.reviewedRehearsals;
+    const box=document.querySelector<HTMLElement>('#vToday.active #jdWrapUp');
+    if(box)void wrapUp(box);
+  });
   let timer=0;
   onLive(e=>{
-    if(e.type!=='changed'||!['planner','agenda','recordings','media','wbw','played','songs','setlists','members'].includes(e.topic??''))return;
+    if(e.type!=='changed'||!['planner','agenda','recordings','media','wbw','pot','played','songs','setlists','members'].includes(e.topic??''))return;
     clearTimeout(timer);
     timer=window.setTimeout(update,350);
   });
@@ -245,39 +255,53 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
   await draw();
 }
 
-// The newest past session alone owns this reminder. It lists the open items
-// of the session page's Afronden list, in the same words (wrapup.ts). Acknowledging it here
-// changes neither the shared session nor anyone else's open points.
+export const reviewed = ():number[] => Array.isArray(settings.reviewedRehearsals) ? settings.reviewedRehearsals : [];
+export function eveningTasks(row:Row) {
+  return wrapItems(row,{reviewed:!!row.event && reviewed().includes(row.event),ledger:may('beheer')});
+}
+
+// One reminder for the latest night. Keep it folded on first visit, with
+// the same text and status as on Erna. A refresh preserves the user's choice.
 let wrapSeq=0;
 export async function wrapUp(box:HTMLElement) {
   const who=owner(),seq=++wrapSeq;
   const active=()=>box.isConnected&&!!box.closest('#vToday.active')&&who===owner()&&full()&&seq===wrapSeq;
   if(!who||!active())return;
   box.setAttribute('aria-busy','true');
-  const response=await page(new URLSearchParams(),0,1);
+  const [response]=await Promise.all([page(new URLSearchParams(),0,1),settingsReady()]);
   if(!active())return;
   const row=response.ok&&response.j.past[0];
+  const expanded=box.querySelector('details')?.open && row && box.dataset.key===row.key;
   box.setAttribute('aria-busy','false');
-  const storage='akkoord.session.dismissed.'+who;
-  box.hidden=true;
-  box.replaceChildren();
-  const open=row?wrapOpen(row):[];
-  if(!row||!open.length||load(storage,'')===row.key)return;
+  if(!row||row.state==='geschrapt'||settings.hiddenNight[who]===row.key){box.hidden=true;box.replaceChildren();return}
+  // A loose recording has no appointment, agenda, ledger or played log.
+  const items=eveningTasks(row).filter(i=>row.event || i.task==='takes' || i.task==='opnames');
+  const count=items.filter(isPending).length;
+  if(!count){box.hidden=true;box.replaceChildren();return}
+  const dest=row.event ? afspraakPath(row.event,'erna')+'#afronden' : href(row);
+  const target=(i:WrapItem)=>i.task==='takes'||i.task==='opnames' ? path(row.key,'opnames') : dest;
+  box.dataset.key=row.key;
   box.innerHTML=`<div class="jhead"><h3>Afronden</h3>
-      <button class="sm" data-dismiss title="Alleen op dit apparaat">Verbergen</button></div>
-    <a class="snLatest" href="${href(row)}">${esc(timing(row))} · ${esc(heading(row))}</a>
-    <div class="snTasks">${open.map(i=>`<a class="jdrow" data-task="${i.task}" href="${path(row.key,i.part??'gespeeld')}">
-      <span>${esc(i.text)}</span>${icon('right')}</a>`).join('')}</div>`;
+      <button class="sm" data-dismiss title="Op al je apparaten verbergen">Verbergen</button></div>
+    <a class="snLatest" href="${dest}">${esc(timing(row))} · ${esc(heading(row))}</a>
+    <details${expanded?' open':''}><summary>${count} ${count===1?'punt':'punten'} open</summary>
+      <div class="snTasks">${items.map(i=>`<a class="jdrow" data-task="${i.task}" href="${target(i)}">
+        ${icon(i.done?'check':i.optional?'plus':'right')}<span>${esc(i.text)}</span></a>`).join('')}</div>
+    </details>`;
   box.hidden=false;
   box.querySelector<HTMLButtonElement>('[data-dismiss]')!.onclick=()=>{
     if(!active())return;
-    const saved=store(storage,row.key);
+    const previous=settings.hiddenNight[who];
     box.hidden=true;
-    undoToast(saved?'Verborgen op dit apparaat.':'Alleen deze keer verborgen. Opslag is uitgeschakeld.',()=>{
-      if(owner()!==who||(saved&&load(storage,'')!==row.key))return;
-      if(saved)removeStored(storage);
-      const current=document.querySelector<HTMLElement>('#vToday.active #jdWrapUp');
-      if(current)void wrapUp(current);
+    box.replaceChildren();
+    setSetting('hiddenNight',{...settings.hiddenNight,[who]:row.key});
+    void pull();
+    undoToast('Deze avond is voor jou verborgen.',()=>{
+      if(owner()!==who||settings.hiddenNight[who]!==row.key)return;
+      const hidden={...settings.hiddenNight};
+      if(previous)hidden[who]=previous;else delete hidden[who];
+      setSetting('hiddenNight',hidden);
+      void pull();
     });
   };
 }
@@ -404,7 +428,10 @@ const styles=`
 .snChip.more{color:var(--mut)}
 .snWave{width:120px;height:28px;fill:color-mix(in srgb,var(--mut) 55%,transparent)}
 .snLine:hover .snWave{fill:var(--ink)}
-#jdWrapUp .snLatest{color:var(--accent-text);text-decoration:underline;text-underline-offset:3px}
+#jdWrapUp :is(summary,button,.jdrow){min-height:44px}
+#jdWrapUp .jdrow{justify-content:flex-start}
+#jdWrapUp summary{cursor:pointer;padding-block:10px;font-weight:600}
+#jdWrapUp .snLatest{display:flex;align-items:center;min-height:44px;color:var(--accent-text);text-decoration:underline;text-underline-offset:3px}
 .snTasks{gap:0 20px}
 .snTasks .jdrow>.ic{flex:none}
 .snPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { processingRows, partsStep, stepOf, reasonNL, etaNL, stateNL, summaryNL } from './work.ts';
 
 test('steps have a name and an explanation', () => {
-  for (const k of ['probe', 'peaks', 'proxy', 'short', 'chapter', 'publish', 'parts', 'align', 'mclean', 'mprep', 'mstream']) {
+  for (const k of ['probe', 'peaks', 'proxy', 'rlow', 'short', 'chapter', 'publish', 'parts', 'align', 'mclean', 'mprep', 'mstream']) {
     const s = stepOf(k, 'video');
     assert.ok(s.name && s.tip, k);
   }

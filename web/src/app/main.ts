@@ -14,6 +14,8 @@ import { showLanding, hideLanding } from './landing.ts';
 import { skeletonHtml, shapeFor, SKELETON_CSS } from './skeleton.ts';
 import { initSongs, showSongs } from './songs.ts';
 import { fillIcons, icon } from './icons.ts';
+import { showTravelOnly } from './luisteren.ts';
+import { initTravel, resumeTravel } from './travel.ts';
 import { initOffline, noteNet } from './offline.ts';
 import { initLive } from './live.ts';
 import { initInk } from './ink.ts';
@@ -142,8 +144,8 @@ async function route(following?:()=>boolean) {
   // A rehearsal's old address opens its page (K47); a past part (costs, Gespeeld, notes) on Erna (K27).
   if (v === 'repetitie') {
     const deel = new URLSearchParams(location.search).get('deel') ?? '';
-    const erna = ['kosten', 'gespeeld', 'notities', 'opnames'].includes(deel);
-    history.replaceState(history.state, '', afspraakPath(id!, erna ? 'erna' : undefined) + (deel === 'kosten' || deel === 'gespeeld' ? '#afronden' : ''));
+    const erna = ['afronden', 'kosten', 'gespeeld', 'notities', 'opnames'].includes(deel);
+    history.replaceState(history.state, '', afspraakPath(id!, erna ? 'erna' : undefined) + (deel === 'afronden' || deel === 'kosten' || deel === 'gespeeld' ? '#afronden' : ''));
     v = 'afspraak';
   }
   if (landing()) { // signed out at /: the landing page, not the app
@@ -419,6 +421,7 @@ initTips();
 initListen();
 setNetHook(noteNet);
 initOffline();
+initTravel();
 initLive();
 initInk();
 for (const l of document.querySelectorAll<HTMLElement>('.slist')) dragWidth(l, '--lw', 270, 180, 520, 'right', 'Sleep om de lijst breder of smaller te maken', l.parentElement!);
@@ -554,6 +557,13 @@ onBandLost(slug => bandGone(slug));
   $<HTMLInputElement>('inbName').placeholder = $('inbName').ariaLabel = t('invite.namePlaceholder');
   $('inbAgeT').textContent = t('invite.age16'); $('inbAgeLink').textContent = t('invite.age16Terms');
   if (r.status === 404 && r.j?.band === false && band()) { bandGone(band()); return }
+  if ((r.status === 0 || r.status === 503 && !navigator.onLine) && !PUBLIC.test(here()) && await resumeTravel()) {
+    // No band identity offline. Expose only explicitly retained music.
+    for (const el of [...Object.values(VIEWS),'vSkel']) $(el).classList.toggle('active',el==='vScene');
+    showTravelOnly($('vScene'));
+    document.body.dataset.ready = '1';
+    return;
+  }
   if (r.ok) app.me = r.j;
   if (app.me && !band() && !PUBLIC.test(here()) && !/^#(ak2|AK1)/.test(decodeURIComponent(location.hash))) {
     const to = await bandOf(app.me.workspace.slug ?? '');

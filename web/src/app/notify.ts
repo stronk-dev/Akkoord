@@ -37,7 +37,7 @@ export const KIND_LABEL: Record<string, string> = Object.fromEntries(NOTIFY_KIND
 
 interface Pref { on: boolean; kinds: string[]; ann?: boolean }
 interface Alert { kind: string; title: string; body: string; path: string; tag: string }
-interface PushInfo { push: boolean; key: string; subscribed: boolean; kinds: string[] }
+interface PushInfo { push: boolean; paused?: boolean; key: string; subscribed: boolean; kinds: string[] }
 
 const KEY = 'akkoord.notify';
 /** What a device starts with: everything but reminders and follows (off until chosen); Serverpunten count only for an admin. */
@@ -84,7 +84,7 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
 }
 
 /** Subscribe this device (or update its kinds). false: push is not possible here now. */
-async function subscribe(): Promise<boolean> {
+async function subscribe(resume: boolean): Promise<boolean> {
   if (!pushable() || !info?.push || !info.key) return false;
   const reg = await registration();
   if (!reg) return false;
@@ -94,7 +94,7 @@ async function subscribe(): Promise<boolean> {
     if (sub && !same(sub.options.applicationServerKey, key)) { await sub.unsubscribe(); sub = null } // the server's key changed
     sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     const j = sub.toJSON();
-    const r = await api('PUT', '/api/push', { endpoint: j.endpoint, keys: j.keys, kinds: visible(pref().kinds) }, true); // Serverpunten only for an admin
+    const r = await api('PUT', '/api/push', { resume, endpoint: j.endpoint, keys: j.keys, kinds: visible(pref().kinds) }, true); // Serverpunten only for an admin
     return r.ok;
   } catch { return false } // blocked, headless, no push service: the open tab still notifies
 }
@@ -106,10 +106,11 @@ async function unsubscribe() {
 }
 
 /** Bring the server in line with this device: on load, and after a change. */
-export async function syncPush() {
+export async function syncPush(resume = false) {
   if (!app.me) return;
   await pushInfo();
-  if (active() && visible(pref().kinds).length) await subscribe();
+  if (info?.paused && !resume && pref().on) { await forgetDevice(); return }
+  if (active() && visible(pref().kinds).length) await subscribe(resume);
   else if (info?.subscribed) await unsubscribe();
   tell();
 }
@@ -124,7 +125,7 @@ export async function setNotify(onNow: boolean) {
     primed = false; await check(); // what is in the bell now stays quiet
   } else setPref({ ...pref(), on: false });
   reopenLive();
-  await syncPush();
+  await syncPush(onNow);
   toast(onNow ? 'Meldingen staan aan op dit apparaat.' : 'Meldingen staan uit op dit apparaat.', 3000, 'nod');
 }
 
@@ -151,7 +152,7 @@ export async function forgetDevice() {
 
 // ---------- local notifications while a page is open ----------
 const shown = new Set<string>();
-let primed = false, checking = false;
+let primed = false, checking = false, resume = 0;
 
 /** The page you are looking at: no notification for it. */
 function lookingAt(path: string) {
@@ -184,12 +185,15 @@ async function check() {
   if (!active() || checking) return;
   checking = true;
   try {
-    const r = await api<Array<{ id: number; read: boolean; alert?: Alert }>>('GET', '/api/notices', undefined, true);
+    const r = await api<Array<{ id: number; read: boolean; alert?: Alert; quiet_ms?: number }>>('GET', '/api/notices', undefined, true);
     if (!r.ok) return;
     const kinds = pref().kinds;
+    const wait = r.j[0]?.quiet_ms ?? 0;
+    clearTimeout(resume);
+    if (wait && primed) resume = window.setTimeout(check, wait + 100);
     for (const n of r.j) {
       const a = n.alert;
-      if (!a || shown.has(a.tag)) continue;
+      if (!a || shown.has(a.tag) || (primed && wait)) continue;
       shown.add(a.tag);
       if (!primed || n.read || !kinds.includes(a.kind) || lookingAt(a.path)) continue;
       show(a);
@@ -202,7 +206,7 @@ export function initNotify() {
   keepInBackground(active);
   onLive(e => {
     if (e.type !== 'changed') return;
-    if (e.topic === 'notices') check();
+    if (e.topic === 'notices' || e.topic === 'mail') check();
     if (e.topic === 'push') syncPush(); // the admin switched push, or another tab changed it
   });
   on('me', () => { primed = false; shown.clear(); if (app.me) { check(); syncPush() } });
@@ -288,29 +292,9 @@ function syncGridValues() {
   if (v) v.textContent = gridSummary();
 }
 
-// The devices that get notifications through a push service (they moved
-// here from Privacy): each removable. Loaded when Instellingen opens.
-interface PushDevice { id: number; device: string; service: string; kinds: string[]; created_at: number; last_ok_at?: number; this?: boolean }
-let devices: PushDevice[] | null = null;
-/** Fetch the list; redraw() draws Meldingen again. */
-export async function loadPushDevices(redraw: () => void) {
-  if (!app.me) { devices = null; return }
-  const r = await api<{ devices: PushDevice[] }>('GET', '/api/push/devices', undefined, true);
-  const next = r.ok ? r.j.devices : [];
-  if (JSON.stringify(next) !== JSON.stringify(devices)) { devices = next; redraw() }
-}
-/** The value of the row: "2 · laatst: iPhone". */
-export const pushDevicesSummary = () => !devices ? '' : devices.length ? `${devices.length} · ${esc(devices[0].device || 'Browser')}${devices.length > 1 ? ' …' : ''}` : t('set.none');
-export function pushDevicesHtml(): string {
-  const list = devices ?? [];
-  return `<p class="small">Apparaten die een melding krijgen als Akkoord dicht is. Die gaat versleuteld via de pushdienst van de browsermaker: die ziet dat er iets binnenkomt, niet wat.</p>
-    <ul class="tkcards" id="pvPush">${list.map(d => `<li data-push="${d.id}"><span class="grow">${icon('bell')} <b>${esc(d.device || 'Browser')}</b>${d.this ? ' <span class="small">(dit apparaat)</span>' : ''}<br><span class="small">via ${esc(d.service)} · sinds ${new Date(d.created_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })} · ${esc(d.kinds.map(k => KIND_LABEL[k] ?? k).join(', '))}</span></span>
-      <span class="acts"><button class="sm" data-pushdel="${d.id}">Verwijderen</button></span></li>`).join('') || '<li class="small">Geen.</li>'}</ul>`;
-}
-
 let css = false;
 /** Wire the section inside root (ik.ts); redraw() draws the settings again. */
-export function wireNotify(root: HTMLElement, redraw: () => void) {
+export function wireNotify(root: HTMLElement, redraw: () => void, refreshDevices: () => void) {
   if (!css) {
     css = true;
     const s = document.createElement('style');
@@ -362,11 +346,11 @@ export function wireNotify(root: HTMLElement, redraw: () => void) {
     if (!b) return;
     const r = await api('DELETE', `/api/push/devices/${b.dataset.pushdel}`);
     toast(r.ok ? 'Verwijderd: dat apparaat krijgt geen meldingen meer als Akkoord dicht is.' : 'Lukte niet.', 4000);
-    if (r.ok && b.closest('li')?.textContent?.includes('(dit apparaat)')) await forgetDevice(); // this device: its switch goes off too
-    await loadPushDevices(redraw);
+    if (r.ok && b.hasAttribute('data-current')) await forgetDevice(); // this device: its switch goes off too
+    refreshDevices();
   });
-  onLive(e => { if (e.type === 'changed' && e.topic === 'push' && root.isConnected && !root.hidden) void loadPushDevices(redraw) });
-  onNotifyChange(redraw);
+  onLive(e => { if (e.type === 'changed' && e.topic === 'push' && root.isConnected && !root.hidden) refreshDevices() });
+  onNotifyChange(() => { redraw(); refreshDevices() });
   onMailInfo(() => { if (root.isConnected) redrawGrid() });
   if (app.me && !info) pushInfo().then(() => redraw());
 }

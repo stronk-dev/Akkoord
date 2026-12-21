@@ -501,12 +501,21 @@ try {
     await open(nacht);
     if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
     await p.click('#pLayBar [data-lt=paper]');
-    check(await p.until(`return ['maxPages','columns'].every(k=>document.querySelector('#pLpPaper select[data-v='+k+']')?.checkVisibility()) &&
-      pFit.checkVisibility() && !pLpScreen.checkVisibility()`),'paper defaults and preview fit are together on Papier');
-    await p.ev(`const b=document.querySelector('#paperDefaults [data-v=maxPages]');b.value='3';b.dispatchEvent(new Event('change',{bubbles:true}))`);
+    check(await p.until(`return ['maxPages','columns'].every(k=>document.querySelectorAll('#pLpPaper [data-ps='+k+'].on').length===1 &&
+      document.querySelector('#pLpPaper [data-ps='+k+'].on').checkVisibility() && !document.querySelector('#vSongs select[data-v='+k+']')) &&
+      pFit.checkVisibility() && !pLpScreen.checkVisibility()`),'one control per print default alongside the preview fit on Papier');
+    await p.click('#pLpPaper [data-ps=maxPages][data-v="3"]');
     check(await p.until(`return JSON.parse(localStorage.getItem('akkoord.settings')).maxPages===3 &&
       JSON.parse(localStorage.getItem('akkoord.settings.device')||'{}').maxPages===undefined`),'default page limit follows the account');
-    await p.ev(`const b=document.querySelector('#paperDefaults [data-v=maxPages]');b.value='2';b.dispatchEvent(new Event('change',{bubbles:true}))`);
+    await p.click('#pLpPaper [data-ps=maxPages][data-v="2"]');
+    await p.click('#pLpPaper [data-ps=columns][data-v="1"]');
+    check(await p.until(`return JSON.parse(localStorage.getItem('akkoord.settings')).columns==='1' &&
+      JSON.parse(localStorage.getItem('akkoord.settings.device')||'{}').columns===undefined`),'default column count follows the account');
+    await p.click('#pLpPaper [data-ps=columns][data-v=auto]');
+    for (let i=0; i<3; i++) await p.click('#pLpPaper [data-pstep=textSize][data-d="1"]');
+    check(await p.until(`return document.getElementById('toast').textContent.includes("Opmaak → Papier → Max. pagina's") &&
+      document.querySelector('#pLpPaper [data-pv=textSize]').textContent==='Extra groot'`),'the size limit gives the actual route to more pages');
+    for (let i=0; i<2; i++) await p.click('#pLpPaper [data-pstep=textSize][data-d="-1"]');
     check(await p.until("return !document.querySelector('#pages.screen') && !!document.querySelector('#pages .ak-page') && !!document.querySelector('#pLpPaper [data-ps=punch]')?.offsetWidth"),'Papier opens the paper rows and shows the paper preview');
     for (const [k,v] of [['paper','letter'],['margin','normal'],['punch','4'],['duplex','true'],['printFoot','true']]) await p.click(`#pLpPaper [data-ps=${k}][data-v="${v}"]`);
     await p.until("const pg=document.querySelectorAll('#pages .ak-page');return pg.length>1 && pg[0].style.width==='612.00pt' && !!pg[0].querySelector('.ak-holes')");
@@ -550,7 +559,9 @@ try {
     await p.go('/setlijsten/'+set3);
     await p.until("return !!document.querySelector('#lMain [data-a=print]')");
     await p.ev("window.print=()=>{};document.querySelector('#lMain [data-a=print]').click()");
-    await p.until("return !!document.querySelector('dialog #setPaper [data-ps=duplex][data-v=true].on')");
+    check(await p.until(`return !!document.querySelector('dialog #setPaper [data-ps=duplex][data-v=true].on') &&
+      !!document.querySelector('dialog #setPaper [data-ps=columns][data-v=auto].on') &&
+      !!document.querySelector('dialog #setPaper [data-ps=maxPages][data-v="2"].on')`),'the set uses the same page and column defaults');
     await p.click('dialog[open] .pri');
     const set = await p.until(`const pg=[...document.querySelectorAll('#print .ak-page')];if(!pg.some(x=>x.querySelector('.ak-t')?.textContent==='Een trap'))return;
       return pg.map((x,i)=>({i:i+1, kind:x.classList.contains('ak-cover')?'index':x.classList.contains('ak-blank')?'blank':x.querySelector('.ak-t')?.textContent||'',
@@ -705,9 +716,19 @@ try {
         'More groups all tools above the fixed bar at '+w);
       if(w===390) {
         const before=await p.text('#stageScale');
+        const account=await p.ev(`const {stageScale,stageLayout}=JSON.parse(localStorage.getItem('akkoord.settings')||'{}');return JSON.stringify([stageScale,stageLayout])`);
         await p.click('#stageBigger');
-        check(await p.until(`return stageScale.textContent!==${JSON.stringify(before)}`),'one tap in More makes the letters larger');
+        check(await p.until(`return stageScale.textContent!==${JSON.stringify(before)} &&
+          stageScale.textContent===Math.round(JSON.parse(localStorage.getItem('akkoord.settings.device')).stageScale*100)+'%'`),'one tap in More makes the letters larger on this device');
         await p.click('#stageSmaller');
+        await p.click('#stageLay');
+        check(await p.until(`const a=JSON.parse(localStorage.getItem('akkoord.settings')||'{}');return stageLay.textContent==='Scrollen' &&
+          stageLay.getAttribute('aria-label').includes('pagina’s') &&
+          !stageTools.querySelector('select[aria-label*=indeling i]') &&
+          JSON.parse(localStorage.getItem('akkoord.settings.device')).stageLayout==='scroll' &&
+          JSON.stringify([a.stageScale,a.stageLayout])===${JSON.stringify(account)}`),'Podium switches layout once without changing other devices');
+        await p.click('#stageLay');
+        check(await p.until(`return stageLay.textContent==='Pagina’s' && stageLay.getAttribute('aria-label').includes('scrollen')`),'the same button returns to pages');
         await p.click('#stageLights [data-light=dark]');
         check(await p.ev(`const page=stage.querySelector('.ak-page');
           return stage.dataset.light==='dark'&&getComputedStyle(stage).filter==='none'&&getComputedStyle(page).color==='rgb(255, 255, 255)'&&

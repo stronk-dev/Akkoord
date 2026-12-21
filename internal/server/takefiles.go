@@ -91,7 +91,7 @@ func (s *server) sweepTakeFiles(ctx context.Context) {
 
 // Strictly disposable workspace names. Never match a resumable upload,
 // original, installed bundle or unknown file. Preserve live job attempts.
-var scratchName = regexp.MustCompile(`^(?:\.(?:copy|parts)-[0-9]+|restore-[0-9a-f]{52}|[1-9][0-9]*\.(?:peaks\.[0-9]+|proxy\.webm|take\.webm|short\.webm|render\.webm|envelope\.f32|take-[a-zA-Z0-9_-]+\.webm|(?:rev-[1-9][0-9]*\.)?chapter-[a-zA-Z0-9_-]+\.webm)\.job-([0-9]+)-([0-9]+)(?:\.part)?)$`)
+var scratchName = regexp.MustCompile(`^(?:\.(?:copy|parts)-[0-9]+|restore-[0-9a-f]{52}|[1-9][0-9]*\.(?:peaks\.[0-9]+|(?:proxy|rlow)\.webm|take\.webm|short\.webm|render\.webm|envelope\.f32|take-[a-zA-Z0-9_-]+\.webm|(?:rev-[1-9][0-9]*\.)?chapter-[a-zA-Z0-9_-]+\.webm)\.job-([0-9]+)-([0-9]+)(?:\.part)?)$`)
 
 func (s *server) sweepScratch(ctx context.Context, now time.Time) {
 	dir, err := os.Open(s.recDir)
@@ -187,7 +187,7 @@ func (s *server) startFileMaintenance() {
 }
 
 var chapterRender = regexp.MustCompile(`^[1-9][0-9]*\.(?:rev-[1-9][0-9]*\.)?chapter-[a-zA-Z0-9_-]+\.webm$`)
-var derivedAudio = regexp.MustCompile(`^[1-9][0-9]*\.(?:peaks\.[0-9]+|proxy\.webm)$`)
+var derivedAudio = regexp.MustCompile(`^[1-9][0-9]*\.(?:peaks\.[0-9]+|(?:proxy|rlow)\.webm)$`)
 
 // A prefix alone proves neither ownership nor generation. Leave other
 // tokens, unrecognized files and leased scratch for their own reconciler.

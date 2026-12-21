@@ -613,7 +613,7 @@ func TestMailNoticeKinds(t *testing.T) {
 	if len(e.box.all()) != base+2 {
 		t.Fatal("mailed at night")
 	}
-	e.at(night.Add(9 * time.Hour)) // 08:30
+	e.at(night.Add(10 * time.Hour)) // 09:30, past the shared quiet hours
 	e.st.DB.Exec(`UPDATE notices SET created_at = ? WHERE read_at IS NULL`, night.Add(-20*time.Minute).UnixMilli())
 	e.m.round(ctx)
 	e.box.wait(t, base+3)

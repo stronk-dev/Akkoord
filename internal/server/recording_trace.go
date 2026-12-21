@@ -120,6 +120,14 @@ func traceFiles(ctx context.Context, db *sql.DB, findings map[string]*fileFindin
 	if cleanup {
 		query += ` UNION ALL SELECT 'deleted',workspace_id,recording_id,0,token,ext,'',uploading,'','',0,due,attempts FROM recording_cleanup`
 	}
+	// Restored snapshots may predate the low-data copy.
+	var hasLow bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pragma_table_info('recordings') WHERE name='rlow')`).Scan(&hasLow); err != nil {
+		return err
+	}
+	if hasLow {
+		query += ` UNION ALL SELECT 'rlow',coalesce(workspace_id,0),id,audio_rev,'','','',0,'','',0,0,0 FROM recordings WHERE rlow=1`
+	}
 	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return err
@@ -160,6 +168,8 @@ func traceFiles(ctx context.Context, db *sql.DB, findings map[string]*fileFindin
 		}
 		prefix := strconv.FormatInt(id, 10) + "."
 		switch kind {
+		case "rlow":
+			attach(prefix+"rlow.webm", "rlow")
 		case "parts", "retired_parts":
 			attach(token, kind)
 		case "audio":
@@ -201,7 +211,7 @@ func traceFiles(ctx context.Context, db *sql.DB, findings map[string]*fileFindin
 			return err
 		}
 		switch j.Kind {
-		case "probe", "proxy", "peaks", "parts", "storage", "publish", "chapter", "short", "align":
+		case "probe", "proxy", "rlow", "peaks", "parts", "storage", "publish", "chapter", "short", "align":
 		default:
 			j.Kind = "other"
 		}

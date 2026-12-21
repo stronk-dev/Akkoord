@@ -25,7 +25,7 @@ func TestKindAndSlotFlags(t *testing.T) {
 	if parts, audio, err := parseKinds("parts"); err != nil || !parts || len(audio) != 0 {
 		t.Fatal("default must stay Partijen only", parts, audio, err)
 	}
-	if parts, audio, err := parseKinds("peaks, proxy,peaks"); err != nil || parts || strings.Join(audio, ",") != "peaks,proxy" {
+	if parts, audio, err := parseKinds("peaks, proxy,peaks,rlow"); err != nil || parts || strings.Join(audio, ",") != "peaks,proxy,rlow" {
 		t.Fatal(parts, audio, err)
 	}
 	if _, audio, err := parseKinds("parts,short,chapter,publish,mstream,align"); err != nil || strings.Join(audio, ",") != "short,chapter,publish,mstream,align" {
