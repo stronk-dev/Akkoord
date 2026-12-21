@@ -97,11 +97,11 @@ export const embedsAllowed = () => !!app.me && settings.embeds !== false;
 // private audio. A setlist appearance and its sheet share the same key.
 const LS_PICK = 'akkoord.play.src';
 const pickKey = (k: string, id = refFor) => practiceKey(owner(), id, k);
-function picked(k: string) {
+function picked(k: string, id = refFor) {
   const values = load<Record<string, string>>(LS_PICK, {});
   // Legacy choices had no member identity. Do not let an old shared
   // device select another member's recording, embed or saved link.
-  return values[pickKey(k)] ?? '';
+  return values[pickKey(k,id)] ?? '';
 }
 function remember(v: string) {
   if (!key) return;
@@ -1419,7 +1419,10 @@ export function initFollow(h: FollowHooks) {
     } else if (/^\/api\/recordings\/(?:refs|judge|archive|takes|\d+(?:\/(?:share|helpers|track|publish|keep))?)$/.test(e.path ?? '')) recheck();
   });
   $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-play]')) {
-    const chooseLink = !!$('sourceLinks').querySelector('[data-inapp]');
+    // Only offer the initial link picker on a first visit. A saved take,
+    // track or link still goes through openDock's availability checks.
+    const s = shownSource();
+    const chooseLink = !!$('sourceLinks').querySelector('[data-inapp]') && !(s && picked(s.key, s.song ?? 0));
     openDock({ pickOnly: chooseLink });
     if (chooseLink) showSources(true);
   } });

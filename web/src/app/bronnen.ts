@@ -25,7 +25,7 @@ export async function lookupStatus(): Promise<LookupStatus | null> {
 const CSS = `.bron-parts{position:sticky;top:-12px;z-index:2;background:var(--bg,#fff);padding:12px 0 6px;margin:-12px 0 0;gap:6px}
 .bron-part{scroll-margin-top:48px}
 .bron-part>h3{margin:10px 0 6px}
-.bron-part+.bron-part{border-top:2px solid var(--line,#ddd);margin-top:14px}
+.bron-part+.bron-part{min-height:calc(100% - 48px);border-top:2px solid var(--line,#ddd);margin-top:14px}
 .bron{border-top:1px solid var(--line,#ddd);padding:10px 0;display:grid;gap:6px}
 .bron:first-of-type{border-top:0}
 .bron-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}

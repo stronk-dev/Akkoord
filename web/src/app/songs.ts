@@ -2118,7 +2118,15 @@ export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
   b.innerHTML = `<nav class="bron-parts row" aria-label="Delen van Bronnen">${back ? `<button class="sm" data-back-fill data-tip="Terug naar het voorstel in de editor">‹ Aanvullen</button>` : ''}<button class="sm" data-part="luisteren">${icon('wave')} Luisteren</button><button class="sm" data-part="koppelen">${icon('link')} Koppelen</button></nav>
     <section class="bron-part" data-part="luisteren" aria-labelledby="bronPL"><h3 id="bronPL">Luisteren</h3><div id="sRecs" class="sRecs"></div></section>
     <section class="bron-part" data-part="koppelen" aria-labelledby="bronPK"><h3 id="bronPK">Koppelen</h3><div class="bron-card"></div></section>`;
-  const go = (p: BronPart) => b.querySelector(`section[data-part=${p}]`)?.scrollIntoView({ block: 'start' });
+  let destination: BronPart | undefined;
+  const go = (p: BronPart) => {
+    destination = p;
+    b.querySelector(`section[data-part=${p}]`)?.scrollIntoView({ block: 'start' });
+  };
+  // The list of takes can arrive after either a direct link or a tap.
+  // Keep the requested heading visible until the reader scrolls away.
+  const moved = () => { destination = undefined };
+  for (const ev of ['wheel', 'touchmove', 'keydown']) b.addEventListener(ev, moved, { passive: true });
   b.querySelector('nav')!.addEventListener('click', e => {
     if ((e.target as Element).closest('[data-back-fill]')) { if (cur === c) { closeInspector(); back?.() } return }
     const t = (e.target as Element).closest<HTMLElement>('[data-part]');
@@ -2130,14 +2138,11 @@ export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
   b.querySelector('#bronPL')!.after(chips);
   const listening = listenInto(b.querySelector<HTMLElement>('#sRecs')!);
   sourcesCard(card);
-  if (part === 'koppelen') {
-    go(part);
-    // Takes arrive after opening and push Koppelen down: keep it in view, unless the member scrolled.
-    let moved = false;
-    const mark = () => { moved = true };
-    for (const ev of ['wheel', 'touchmove', 'keydown']) b.addEventListener(ev, mark, { once: true, passive: true });
-    void listening.then(() => { if (!moved && card.isConnected) go(part) });
-  }
+  if (part === 'koppelen') go(part);
+  void listening.finally(() => {
+    for (const ev of ['wheel','touchmove','keydown']) b.removeEventListener(ev, moved);
+    if (destination === 'koppelen' && card.isConnected) go(destination);
+  });
 }
 
 /** Bronnen's Koppelen part for the open band song (bronnen.ts). */
@@ -2235,7 +2240,7 @@ function pageActions(): CtxItem[] {
   const played = id && full() ? playedSummary(drawFacts)?.get(id) : undefined;
   const count = (key: string) => document.querySelector('#' + key + ' .tkn')?.firstChild?.textContent?.trim();
   const badge: Record<string, string | undefined> = {
-    talk: count('sTalk'), sources: count('sRecBtn'), played: played ? played.n + '×' : undefined,
+    talk: count('sTalk'), sources: $('sRecBtn').querySelector('.tkn')?.textContent?.trim(), played: played ? played.n + '×' : undefined,
   };
   const has = (a: string) => {
     switch (a) {
@@ -3830,15 +3835,21 @@ function bind() {
   $('sRecBtn').onclick = () => bronnenPanel();
   $('sRoles').onclick = () => { if (cur?.kind === 'band') void songRoles({song:cur.id,version:shownVersion()?.id}) };
   $('sLearnOf').onclick = () => { if (cur?.kind === 'band') assignHere(cur.id) };
+  // After choosing a source, make room for the player. A foreground
+  // inspector folds the dock as soon as the screen becomes narrow.
+  const listenLink = (url:string) => {
+    if ($('inspB').contains($('sourceLinks'))) closeInspector();
+    void playLink(url);
+  };
   $('sourceLinks').addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-inapp]');
-    if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); playLink(a.dataset.link!) }
+    if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); listenLink(a.dataset.link!) }
   });
   onCtx($('sourceLinks'), t => {
     const a = t.closest<HTMLAnchorElement>('[data-link]'); if (!a) return null;
     const url = a.dataset.link!, md = mediaOf(url);
     const items: CtxItem[] = [{ label: linkName(url) }, { label: 'Openen in nieuw tabblad', icon: 'open', run: () => open(url, '_blank', 'noopener') }];
-    if (md) items.splice(1, 0, embedsAllowed() ? { label: 'Hier afspelen (Meespelen)', icon: 'play', run: () => playLink(url) } : { label: 'Extern openen met volgklok', icon: 'play', run: () => playLink(url) });
+    if (md) items.splice(1, 0, embedsAllowed() ? { label: 'Hier afspelen (Meespelen)', icon: 'play', run: () => listenLink(url) } : { label: 'Extern openen met volgklok', icon: 'play', run: () => playLink(url) });
     items.push({ label: 'Link kopiëren', icon: 'copy', run: () => navigator.clipboard?.writeText(url).then(() => toast('Link gekopieerd.')) });
     if (!viewing) items.push('-', { label: 'Link verwijderen', icon: 'x', danger: true, run: () => { if (removeMetaValue(url)) toast('Link verwijderd.') } });
     return items;

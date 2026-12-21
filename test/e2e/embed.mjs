@@ -185,6 +185,7 @@ try {
 
   // The API does not load (blocked, no connection): same fallback.
   failNet = true;
+  await sources(A);
   await A.click('#sourceLinks a.srcchip');
   check(await A.until(`return document.querySelector('#dkMedia .dk-fail')?.textContent.includes('laadt niet')&&!!document.querySelector('#dkMedia .dk-fail a[target=_blank]')`, 12000), 'API blocked: "laadt niet" with Openen in nieuw tabblad', hits);
   failNet = false;
@@ -192,6 +193,7 @@ try {
 
   // YouTube Music, embedded and docked.
   hits.length = 0;
+  await sources(A);
   await A.click('#sourceLinks a.srcchip');
   check(await A.until(`return window.__yt?.players.length===1&&document.querySelector('#recNow.np-along #dkMedia iframe.pl-yt')?.src.startsWith('https://www.youtube-nocookie.com/embed/${YT_ID}?')`), 'chip docks the YouTube player (youtube-nocookie, IFrame API)', hits);
   const yr = await A.ev(`const r=document.querySelector('#dkMedia iframe.pl-yt').getBoundingClientRect();return {w:r.width,h:r.height}`);
