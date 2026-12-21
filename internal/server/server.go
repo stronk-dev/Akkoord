@@ -113,7 +113,8 @@ type server struct {
 	noticeGuard noticeGuard // Melden without an account (publicnotice.go)
 	askGuard    noticeGuard // Vraag het de band on the public page (publicquestion.go)
 	// Avond aanvragen (mediation.go): the same guard for the organiser form
-	eveGuard requestGuard
+	eveGuard    requestGuard
+	organiserMu sync.RWMutex // handover vs. status checks and subsequent actions
 	// public band pages (publicpage.go): -public-pages=false switches them off
 	publicOff bool
 	// data rights and health (datarights.go): the file the backup job touches

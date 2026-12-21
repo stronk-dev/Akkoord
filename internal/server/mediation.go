@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stronk-dev/akkoord/internal/mail"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -17,15 +18,15 @@ import (
 // The organiser (no account): the public form /avond with the same
 // anti-bot measures as Band aanvragen (proof of work, honeypot, minimum
 // time, 3 per client a day; store: 30 a day and 200 open server-wide). A
-// private request code, shown once, opens the status page; the code routes
+// private code opens the group and its status pages; the code routes
 // go through the public limiter.
 //
 //	GET  /api/avond/form                    {bits, challenge, min_seconds, kinds, present, regions}
 //	POST /api/avond  {challenge, nonce, website, …the request}   201 {code}
-//	POST /api/avond/status  {code}          the organiser's view: state, proposal, card
-//	POST /api/avond/answer  {code, answer, note}   goed | anders | niet
-//	POST /api/avond/confirm {code, line, rev}       the organiser's own line
-//	POST /api/avond/delete  {code}          delete the request and its contact details (U39)
+//	POST /api/avond/status  {code, request?}          the organiser's view: state, proposal, card
+//	POST /api/avond/answer  {code, request, answer, note}   goed | anders | niet
+//	POST /api/avond/confirm {code, request, line, rev}       the organiser's own line
+//	POST /api/avond/delete  {code, request}          delete the request and its contact details (U39)
 //
 // The mediator (an account with the Bemiddelaar role; everyone else a 404):
 //
@@ -51,11 +52,18 @@ import (
 //	POST /api/band/bemiddeling/{id}/afzeggen {reason}     its line, late
 //	GET  /api/pot/gage, POST /api/pot/gage/{id} {accept}  the gage proposal in Pot
 //
-// Organiser e-mail is not part of this slice: notifyOrganiser is the hook.
 
 func (s *server) mediationRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("GET /bemiddeling", s.mediatorPage)
 	mux.HandleFunc("GET /b/{slug}/bemiddeling", s.mediatorPage)
+	mux.HandleFunc("POST /api/avond/offer", limits.limit(s.offerEvenings))
+	mux.HandleFunc("POST /api/avond/accept", limits.limit(s.acceptEvenings))
+	mux.HandleFunc("POST /api/avond/news", limits.limit(s.organiserNews))
+	mux.HandleFunc("POST /api/avond/mail", limits.limit(s.organiserSubscribe))
+	mux.HandleFunc("GET /m/avond/{token}", s.organiserVerify)
+	mux.HandleFunc("POST /m/avond/{token}", s.organiserVerify)
+	mux.HandleFunc("GET /m/avond-stop/{token}", s.organiserStop)
+	mux.HandleFunc("POST /m/avond-stop/{token}", s.organiserStop)
 	mux.HandleFunc("GET /api/avond/form", s.eveningForm)
 	mux.HandleFunc("POST /api/avond", s.postEvening)
 	mux.HandleFunc("POST /api/avond/status", limits.limit(s.eveningStatus))
@@ -98,10 +106,6 @@ var mediatorRoutes = []string{
 	"PUT /api/bemiddeling/{id}/lines/{line}", "POST /api/bemiddeling/{id}/lines/{line}/confirm", "POST /api/bemiddeling/{id}/reserve",
 	"POST /api/bemiddeling/{id}/afzeggen",
 }
-
-// notifyOrganiser is where an organiser message would go out (e-mail is a
-// later slice). For now the organiser looks at the status page.
-func (s *server) notifyOrganiser(id int64, what string) {}
 
 // mediationChanged: open Bemiddeling pages, the asked bands' pages.
 func (s *server) mediationChanged(r *http.Request, bands ...int64) {
@@ -158,7 +162,7 @@ func mediationErr(w http.ResponseWriter, err error) {
 func (s *server) eveningForm(w http.ResponseWriter, r *http.Request) {
 	n := s.st.PowBits(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{"bits": n, "challenge": s.challenge(n), "min_seconds": int(powMinAge.Seconds()),
-		"kinds": store.EveningKinds, "present": store.EveningPresent, "regions": regionList()})
+		"mail": s.mail.use(r.Context(), "organisers"), "kinds": store.EveningKinds, "present": store.EveningPresent, "regions": regionList()})
 }
 
 var (
@@ -168,6 +172,9 @@ var (
 
 func (s *server) postEvening(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Code      string   `json:"code"`
+		Email     string   `json:"email"`
+		Consent   bool     `json:"consent"`
 		Challenge string   `json:"challenge"`
 		Nonce     string   `json:"nonce"`
 		Website   string   `json:"website"` // the honeypot
@@ -256,13 +263,24 @@ func (s *server) postEvening(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	q.Wishes = strings.Join(lines, "\n")
-	code, err := s.st.AddEveningRequest(r.Context(), q)
+	var address string
+	if req.Consent {
+		var err error
+		if address, err = mail.Address(req.Email); err != nil || !s.mail.use(r.Context(), "organisers") {
+			bad("email", "email")
+			return
+		}
+	}
+	s.organiserMu.RLock()
+	defer s.organiserMu.RUnlock()
+	code, id, err := s.st.SubmitEvening(r.Context(), q, req.Code)
 	if err != nil {
 		mediationErr(w, err)
 		return
 	}
+	pending := address != "" && s.startOrganiserMail(r, id, address)
 	s.mediatorsChanged()
-	writeJSON(w, http.StatusCreated, map[string]string{"code": store.GroupRequestCode(code)})
+	writeJSON(w, http.StatusCreated, map[string]any{"code": store.GroupRequestCode(code), "request": id, "pending": pending})
 }
 
 // mediatorsChanged: the mediators' open Bemiddeling pages refresh.
@@ -275,29 +293,47 @@ func (s *server) mediatorsChanged() {
 // organiserView is all an organiser sees: no member names, asked bands,
 // planners, setlists or other organisers.
 type organiserView struct {
-	State    string             `json:"state"`
-	Kind     string             `json:"kind"`
-	Day      string             `json:"day"`
-	Start    string             `json:"start"`
-	End      string             `json:"end"`
-	Town     string             `json:"town"`
-	Place    string             `json:"place"`
-	Mediator string             `json:"mediator,omitempty"`
-	Note     string             `json:"note,omitempty"` // the reason, when afgewezen
-	Answer   string             `json:"answer,omitempty"`
-	Card     *store.EveningCard `json:"card,omitempty"`
+	Request      int64                    `json:"request,omitempty"`
+	Requests     []store.OrganiserRequest `json:"requests,omitempty"`
+	Mail         bool                     `json:"mail,omitempty"`
+	Subscription string                   `json:"subscription,omitempty"`
+	State        string                   `json:"state"`
+	Kind         string                   `json:"kind"`
+	Day          string                   `json:"day"`
+	Start        string                   `json:"start"`
+	End          string                   `json:"end"`
+	Town         string                   `json:"town"`
+	Place        string                   `json:"place"`
+	Mediator     string                   `json:"mediator,omitempty"`
+	Note         string                   `json:"note,omitempty"` // the reason, when afgewezen
+	Answer       string                   `json:"answer,omitempty"`
+	Card         *store.EveningCard       `json:"card,omitempty"`
 }
 
-func (s *server) organiserRequest(w http.ResponseWriter, r *http.Request, code string) (int64, bool) {
-	id, err := s.st.EveningIDByCode(r.Context(), code)
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "unknown code")
-		return 0, false
+type organiserKey struct {
+	Code    string `json:"code"`
+	Request int64  `json:"request"`
+}
+
+// Check the requested id against the code, including for mutations. Old
+// single-request clients must never act on an implicit sibling.
+func (s *server) organiserRequest(w http.ResponseWriter, r *http.Request, k organiserKey, read bool) (int64, []store.OrganiserRequest) {
+	list, err := s.st.OrganiserRequests(r.Context(), k.Code)
+	if err == nil {
+		if k.Request == 0 && (read || len(list) == 1) {
+			return list[0].ID, list
+		}
+		for _, q := range list {
+			if q.ID == k.Request {
+				return q.ID, list
+			}
+		}
 	}
-	return id, true
+	writeErr(w, 404, "unknown code")
+	return 0, nil
 }
 
-func (s *server) organiserOut(w http.ResponseWriter, r *http.Request, id int64) {
+func (s *server) organiserOut(w http.ResponseWriter, r *http.Request, id int64, list []store.OrganiserRequest) {
 	v, err := s.st.Evening(r.Context(), id)
 	if err != nil {
 		mediationErr(w, err)
@@ -305,6 +341,11 @@ func (s *server) organiserOut(w http.ResponseWriter, r *http.Request, id int64) 
 	}
 	q := v.Request
 	out := organiserView{State: q.State, Kind: q.Kind, Day: q.Day, Start: q.Start, End: q.End, Town: q.Town, Place: q.Place, Answer: q.Answer}
+	if list != nil {
+		out.Request, out.Requests = id, list
+		out.Mail = s.mail.use(r.Context(), "organisers")
+		_, out.Subscription = s.st.OrganiserContact(r.Context(), id)
+	}
 	if q.Called != 0 {
 		out.Mediator = q.Mediator
 	}
@@ -316,6 +357,7 @@ func (s *server) organiserOut(w http.ResponseWriter, r *http.Request, id int64) 
 		lines := make([]store.CardLine, 0, len(c.Lines))
 		for _, l := range c.Lines {
 			l.CancelReason = "" // the mediator's
+			l.ConfirmedBy = ""  // member names stay in the band
 			lines = append(lines, l)
 		}
 		c.Lines = lines
@@ -326,27 +368,31 @@ func (s *server) organiserOut(w http.ResponseWriter, r *http.Request, id int64) 
 
 func (s *server) eveningStatus(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Code string `json:"code"`
+		organiserKey
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if id, ok := s.organiserRequest(w, r, req.Code); ok {
-		s.organiserOut(w, r, id)
+	s.organiserMu.RLock()
+	defer s.organiserMu.RUnlock()
+	if id, list := s.organiserRequest(w, r, req.organiserKey, true); id != 0 {
+		s.organiserOut(w, r, id, list)
 	}
 }
 
 func (s *server) eveningAnswer(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Code   string `json:"code"`
+		organiserKey
 		Answer string `json:"answer"`
 		Note   string `json:"note"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	id, ok := s.organiserRequest(w, r, req.Code)
-	if !ok {
+	s.organiserMu.RLock()
+	defer s.organiserMu.RUnlock()
+	id, list := s.organiserRequest(w, r, req.organiserKey, false)
+	if id == 0 {
 		return
 	}
 	note, _ := cleanText(req.Note, 1000)
@@ -356,20 +402,23 @@ func (s *server) eveningAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mediatorsChanged()
 	s.mediationChanged(r, s.cardBands(id)...)
-	s.organiserOut(w, r, id)
+	s.notifyOrganiser(r, id, false)
+	s.organiserOut(w, r, id, list)
 }
 
 func (s *server) eveningConfirm(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Code string `json:"code"`
-		Line int64  `json:"line"`
-		Rev  int64  `json:"rev"`
+		organiserKey
+		Line int64 `json:"line"`
+		Rev  int64 `json:"rev"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	id, ok := s.organiserRequest(w, r, req.Code)
-	if !ok {
+	s.organiserMu.RLock()
+	defer s.organiserMu.RUnlock()
+	id, list := s.organiserRequest(w, r, req.organiserKey, false)
+	if id == 0 {
 		return
 	}
 	if _, err := s.st.ConfirmLine(r.Context(), store.CardParty{Organiser: true}, id, req.Line, req.Rev); err != nil {
@@ -382,7 +431,8 @@ func (s *server) eveningConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mediatorsChanged()
 	s.mediationChanged(r, s.cardBands(id)...)
-	s.organiserOut(w, r, id)
+	s.notifyOrganiser(r, id, false)
+	s.organiserOut(w, r, id, list)
 }
 
 // eveningDelete: the organiser deletes their own request (U39). An evening
@@ -391,13 +441,15 @@ func (s *server) eveningConfirm(w http.ResponseWriter, r *http.Request) {
 // organisator"; the mediator sees the request without the details.
 func (s *server) eveningDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Code string `json:"code"`
+		organiserKey
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	id, ok := s.organiserRequest(w, r, req.Code)
-	if !ok {
+	s.organiserMu.RLock()
+	defer s.organiserMu.RUnlock()
+	id, _ := s.organiserRequest(w, r, req.organiserKey, false)
+	if id == 0 {
 		return
 	}
 	bands, err := s.st.DeleteEveningRequest(r.Context(), id)
@@ -476,12 +528,14 @@ func (s *server) medEvening(w http.ResponseWriter, r *http.Request) {
 		mediationErr(w, err)
 		return
 	}
+	v.CallOrganiser = v.CallOrganiser || !s.mail.use(r.Context(), "organisers")
 	writeJSON(w, http.StatusOK, v)
 }
 
 func (s *server) medDone(w http.ResponseWriter, r *http.Request, id int64, bands ...int64) {
 	s.mediatorsChanged()
 	s.mediationChanged(r, append(bands, s.cardBands(id)...)...)
+	s.notifyOrganiser(r, id, r.Method == "PUT" || strings.HasSuffix(r.URL.Path, "/bands"))
 	s.medEvening(w, r)
 }
 
@@ -501,7 +555,6 @@ func (s *server) medCalled(w http.ResponseWriter, r *http.Request) {
 		mediationErr(w, err)
 		return
 	}
-	s.notifyOrganiser(id, "in behandeling")
 	s.medDone(w, r, id)
 }
 
@@ -525,7 +578,6 @@ func (s *server) medReject(w http.ResponseWriter, r *http.Request) {
 		mediationErr(w, err)
 		return
 	}
-	s.notifyOrganiser(id, "afgewezen")
 	s.medDone(w, r, id)
 }
 
@@ -592,7 +644,6 @@ func (s *server) medPropose(w http.ResponseWriter, r *http.Request) {
 		mediationErr(w, err)
 		return
 	}
-	s.notifyOrganiser(id, "voorstel")
 	var asked []int64
 	if v, err := s.st.Evening(r.Context(), id); err == nil {
 		for _, a := range v.Asks {
@@ -879,6 +930,7 @@ func (s *server) bandConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mediatorsChanged()
 	s.mediationChanged(r, s.cardBands(id)...)
+	s.notifyOrganiser(r, id, strings.HasSuffix(r.URL.Path, "/afzeggen"))
 	s.eveningCardOut(w, r, id)
 }
 
@@ -905,6 +957,7 @@ func (s *server) bandCancel(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mediatorsChanged()
 	s.mediationChanged(r, s.cardBands(id)...)
+	s.notifyOrganiser(r, id, strings.HasSuffix(r.URL.Path, "/afzeggen"))
 	s.eveningCardOut(w, r, id)
 }
 

@@ -130,7 +130,7 @@ func TestPublicPageFilters(t *testing.T) {
 	if code := a.do("PUT", "/api/band/boekbaar", boek([]string{"feest"}, "utrecht", false, 0), nil); code != 200 {
 		t.Fatalf("boekbaar = %d", code)
 	}
-	if _, bk, _ := pubGet(t, pub, nil); !strings.Contains(bk, `id="avond" href="/avond?via=One"`) {
+	if _, bk, _ := pubGet(t, pub, nil); !strings.Contains(bk, `id="avond" href="/avond?via=One&amp;band=One"`) || !strings.Contains(bk, "Deze band vragen voor een avond") {
 		t.Error("a Boekbaar band's page lacks Avond aanvragen")
 	}
 

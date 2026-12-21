@@ -100,7 +100,7 @@ try {
   await A.until(`const f=document.getElementById('admMailDomain');if(!f)return false;f.elements.selector.value='nergens';f.requestSubmit();return true`);
   check(await A.until(`return document.querySelector('#admMailDomainOut [data-check=dkim]')?.dataset.state==='missing'`, 8000), 'an unknown selector: DKIM Ontbreekt');
   check(await A.until(`const f=document.querySelector('#admMailUse fieldset');return f&&!f.disabled`), 'after the test, the uses can be switched on');
-  for (const name of ['notices', 'digest', 'recovery']) { // a live admin event may redraw the tab in between: wait for the box
+  for (const name of ['notices', 'digest', 'recovery', 'organisers']) { // a live admin event may redraw the tab in between: wait for the box
     await A.until(`const c=document.querySelector('#admMailUse [name=${name}]');if(!c||c.closest('fieldset').disabled)return false;if(!c.checked){c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))}return true`);
     check(await A.until(`return document.querySelector('#admMailUse [name=${name}]')?.checked&&(await (await fetch('/api/admin/mail')).json()).${name}`), 'switched on: ' + name);
   }
@@ -113,6 +113,27 @@ try {
   await A.go('/beheer');
   j = await A.until(`${journey.replace('return j&&', 'return j&&j.dataset.state===\'aan\'&&')}`);
   check(j?.state === 'aan', 'Server inrichten: E-mail now reads Aan', j);
+
+  // The organiser has no account. A scanner GET is insufficient, and
+  // the mail never carries the request code, phone number or wishes.
+  const guest=await newPage(BASE);
+  await guest.size(390,844);
+  await guest.go('/avond');
+  check(await guest.until(`const c=document.querySelector('#avConsent');return c&&!c.checked&&document.querySelector('#avEmail').disabled`,8000),'organiser mail is optional, initially off');
+  await guest.click('#avConsent');
+  await guest.ev(`const f=document.querySelector('#avForm');f.elements.day.value=new Date(Date.now()+20*86400000).toISOString().slice(0,10);f.elements.town.value='Houten';f.elements.region.value='utrecht';f.elements.name.value='Olga';f.elements.phone.value='06 3333 4444';f.elements.wishes.value='Verborgen wens';f.elements.email.value='avond@voorbeeld.nl';f.elements.adult.checked=true;f.requestSubmit()`);
+  const guestCode=await guest.until(`return document.querySelector('#avCode')?.innerText`,25000);
+  check(!!guestCode,'organiser sent the request');
+  const optIn=await mailTo('avond@voorbeeld.nl',m=>!!linkIn(m,'/m/avond/'));
+  check(!!optIn&&!optIn.text.includes(guestCode)&&!/06 3333 4444|Verborgen wens|Olga/.test(optIn.text+optIn.html),'verification contains no private request data');
+  const verifyTab=await guest.newTab();
+  check(await open(verifyTab,linkIn(optIn,'/m/avond/'))==='ask','GET asks for organiser consent');
+  await guest.ev(`document.querySelector('[data-q=status]').click()`);
+  check(await guest.until(`return document.querySelector('.avnews')?.innerText.includes('24 uur')`),'status still pending after GET');
+  await verifyTab.ev(`document.querySelector('#mailPage button').click()`);
+  check(await verifyTab.until(`return document.getElementById('mailPage')?.dataset.state==='done'`,8000),'organiser confirms this request only');
+  await guest.ev(`document.querySelector('[data-q=again]').click()`);
+  check(await guest.until(`return document.querySelector('.avnews')?.innerText.includes('Je krijgt nieuws')`),'organiser sees confirmed subscription');
 
   // ---------- Lars adds and confirms his address ----------
   await L.go('/ik/account');

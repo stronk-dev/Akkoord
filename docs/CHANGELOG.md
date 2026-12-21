@@ -9,6 +9,11 @@ What bands see in the app is not listed here.
 - Samen reports visible line numbers per follower tab for the current cue on Podium and on the song sheet. Only the leader's tab receives them, in memory for the session lease. The live relay validates drawing cues against that tab, lease and cue sequence. Stroke previews use the existing band relay without writes to storage.
 - `GET /api/catchup` includes one listening destination per shared recording and song topics for assigned players. Batch publication notices no longer occupy bell slots or band badges. Existing catch-up receipts and explicit acknowledgements remain per membership.
 - Migration `0168_band_identity` links guide and booking settings independently to the band profile. The public calendar uses the approved gig projection.
+- Migration `0169_organiser` groups evening requests by owner code and adds
+  expiring handover invitations and per-request e-mail consent. In Beheer →
+  Server → E-mail, *Organisatoren* is off by default. Existing codes keep
+  working. The `/api/avond` routes add `offer`, `accept`, `mail` and read-only
+  `news`. Multi-request writes must specify `request` alongside `code`.
 
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.

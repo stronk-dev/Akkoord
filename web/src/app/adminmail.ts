@@ -7,7 +7,7 @@ import { icon } from './icons.ts';
 type Fetch = <T = any>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>;
 export interface MailStatus {
   rev: number; env: boolean; host: string; port: number; mode: string; user: string; password_set: boolean; from: string; from_name: string;
-  configured: boolean; on: boolean; notices: boolean; digest: boolean; recovery: boolean; hourly: number; daily: number;
+  configured: boolean; on: boolean; organisers: boolean; notices: boolean; digest: boolean; recovery: boolean; hourly: number; daily: number;
   test_at: number; test_ok: boolean; test_class: string; sent_today: number; failed_today: number; addresses: number; failing: number; links: boolean;
 }
 
@@ -85,6 +85,7 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
         <div id="admMailDomainOut" role="status">${domainOut}</div></form>` : ''}
       <hr><form id="admMailUse"><fieldset${s.test_ok ? '' : ' disabled'}><b>Gebruik</b>${s.test_ok ? '' : '<span class="small">Kan aan na een geslaagde testmail.</span>'}
         <label class="admswitch"><input type="checkbox" name="notices"${s.notices ? ' checked' : ''}> <span>Meldingen per e-mail<br><span class="small">Leden kiezen zelf welke soorten; alleen wat ze na 15 minuten nog niet zagen.</span></span></label>
+        <label class="admswitch"><input type="checkbox" name="organisers"${s.organisers ? ' checked' : ''}> <span>Organisatoren<br><span class="small">Nieuws over een aangevraagde avond, alleen na bevestiging van het adres.</span></span></label>
         <label class="admswitch"><input type="checkbox" name="digest"${s.digest ? ' checked' : ''}> <span>Weekoverzicht<br><span class="small">Maandag 8:00, voor wie het aanzet.</span></span></label>
         <label class="admswitch"><input type="checkbox" name="recovery"${s.recovery ? ' checked' : ''}> <span>Herstellen per e-mail<br><span class="small">Een link die iemand met een bevestigd adres meteen inlogt. Andere apparaten krijgen een melding.</span></span></label>
         <div class="limits small">Hoogstens <input name="hourly" type="number" min="1" max="10000" value="${s.hourly}" aria-label="mails per uur"> mails per uur · <input name="daily" type="number" min="1" max="1000" value="${s.daily}" aria-label="mails per persoon per dag"> per persoon per dag <button class="sm" data-limits>Opslaan</button></div>

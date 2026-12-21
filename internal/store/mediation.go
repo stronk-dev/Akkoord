@@ -243,6 +243,7 @@ type EveningRequest struct {
 	Name        string   `json:"name"`
 	Org         string   `json:"org"`
 	Phone       string   `json:"phone"`
+	Email       string   `json:"email,omitempty"`
 	Via         string   `json:"via"`
 	Client      string   `json:"-"`
 	Created     int64    `json:"created"`
@@ -309,8 +310,31 @@ func (s *Store) request(ctx context.Context, q queryer, id int64) (EveningReques
 // AddEveningRequest stores a request and returns its status code (shown
 // once). Server-wide limits: 30 new requests a day, 200 open.
 func (s *Store) AddEveningRequest(ctx context.Context, r EveningRequest) (string, error) {
+	code, _, err := s.SubmitEvening(ctx, r, "")
+	return code, err
+}
+
+// SubmitEvening optionally adds an evening to an existing code. Never
+// silently start a separate group when the supplied code has expired.
+func (s *Store) SubmitEvening(ctx context.Context, r EveningRequest, typed string) (string, int64, error) {
 	code := RequestCode()
+	owner := HashToken("evening:" + code)
+	var id int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if typed != "" {
+			var ok bool
+			code, ok = CanonRequestCode(typed)
+			if !ok {
+				return ErrNotFound
+			}
+			owner = HashToken("evening:" + code)
+			if err := tx.QueryRowContext(ctx, `SELECT 1 FROM evening_requests WHERE owner_hash=? AND expires_at>?`, owner, s.clock()).Scan(new(int)); err != nil {
+				return ErrNotFound
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM evening_handover WHERE owner_hash=?`, owner); err != nil {
+				return err
+			}
+		}
 		var open, day int
 		tx.QueryRowContext(ctx, `SELECT count(*) FROM evening_requests WHERE state NOT IN ('rond','afgezegd','afgewezen')`).Scan(&open)
 		tx.QueryRowContext(ctx, `SELECT count(*) FROM evening_requests WHERE created_at > ?`, s.clock()-86400).Scan(&day)
@@ -322,28 +346,26 @@ func (s *Store) AddEveningRequest(ctx context.Context, r EveningRequest) (string
 		if t, err := time.ParseInLocation(time.DateOnly, r.Day, time.Local); err == nil {
 			expires = t.Unix() + eveningTTL
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO evening_requests(status_hash, kind, day, start, end_time, recurring, has_place, place, town, region, indoor, guests, present,
-			style, bands, budget, for_fun, wishes, name, org, phone, via, client, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			HashToken("evening:"+code), r.Kind, r.Day, r.Start, r.End, r.Recurring, r.HasPlace, r.Place, r.Town, r.Region, r.Indoor, r.Guests, string(present),
+		_, unique := NewToken()
+		res, err := tx.ExecContext(ctx, `INSERT INTO evening_requests(status_hash, owner_hash, kind, day, start, end_time, recurring, has_place, place, town, region, indoor, guests, present,
+			style, bands, budget, for_fun, wishes, name, org, phone, via, client, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			unique, owner, r.Kind, r.Day, r.Start, r.End, r.Recurring, r.HasPlace, r.Place, r.Town, r.Region, r.Indoor, r.Guests, string(present),
 			r.Style, r.Bands, r.Budget, r.ForFun, r.Wishes, r.Name, r.Org, r.Phone, r.Via, r.Client, s.clock(), expires)
+		if err == nil {
+			id, err = res.LastInsertId()
+		}
 		return err
 	})
-	return code, err
+	return code, id, err
 }
 
-// EveningIDByCode finds a request by its status code (expired codes too
-// return ErrNotFound).
+// EveningIDByCode returns the newest live request for this code.
 func (s *Store) EveningIDByCode(ctx context.Context, typed string) (int64, error) {
-	code, ok := CanonRequestCode(typed)
-	if !ok {
-		return 0, ErrNotFound
+	requests, err := s.OrganiserRequests(ctx, typed)
+	if err != nil {
+		return 0, err
 	}
-	var id int64
-	err := s.DB.QueryRowContext(ctx, `SELECT id FROM evening_requests WHERE status_hash = ? AND expires_at > ?`, HashToken("evening:"+code), s.clock()).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, ErrNotFound
-	}
-	return id, err
+	return requests[0].ID, nil
 }
 
 func missing(r EveningRequest, picked int) []string {
@@ -597,11 +619,12 @@ func (s *Store) asks(ctx context.Context, q queryer, id int64, all bool) ([]Ask,
 
 // MediatorView is one request with its bands and card.
 type MediatorView struct {
-	Request     EveningRequest `json:"request"`
-	Candidates  []Candidate    `json:"candidates"`
-	Asks        []Ask          `json:"asks"`
-	EveningCard *EveningCard   `json:"card,omitempty"`
-	AskMax      int            `json:"ask_max"`
+	Request       EveningRequest `json:"request"`
+	Candidates    []Candidate    `json:"candidates"`
+	Asks          []Ask          `json:"asks"`
+	EveningCard   *EveningCard   `json:"card,omitempty"`
+	AskMax        int            `json:"ask_max"`
+	CallOrganiser bool           `json:"call_organiser,omitempty"`
 }
 
 // Evening is the mediator's view of request id.
@@ -611,7 +634,9 @@ func (s *Store) Evening(ctx context.Context, id int64) (MediatorView, error) {
 		return MediatorView{}, err
 	}
 	s.fillCounts(ctx, &r)
-	v := MediatorView{Request: r, Candidates: []Candidate{}, AskMax: EveningAskMax}
+	address, state := s.OrganiserContact(ctx, id)
+	r.Email = address
+	v := MediatorView{Request: r, CallOrganiser: state != "verified", Candidates: []Candidate{}, AskMax: EveningAskMax}
 	if r.State != "afgezegd" && r.State != "afgewezen" {
 		if v.Candidates, err = s.Candidates(ctx, id); err != nil {
 			return v, err
@@ -1541,6 +1566,9 @@ func (s *Store) DeleteEveningRequest(ctx context.Context, id int64) ([]int64, er
 // asked of the purged requests.
 func (s *Store) PurgeEveningRequests(ctx context.Context) ([]int64, error) {
 	now := s.clock()
+	if err := s.PurgeOrganiserContacts(ctx); err != nil {
+		return nil, err
+	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.day, max(r.created_at, r.expires_at, coalesce(r.called_at, 0), coalesce(r.proposal_at, 0), coalesce(r.answer_at, 0),
 		coalesce(r.rond_at, 0), coalesce(r.cancelled_at, 0),
 		coalesce((SELECT max(max(a.asked_at, coalesce(a.answered_at, 0))) FROM evening_asks a WHERE a.request_id = r.id), 0),
