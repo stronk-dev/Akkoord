@@ -834,7 +834,7 @@ func (s *Store) ModAction(ctx context.Context, a Actor, id int64, action string,
 					return err
 				}
 			}
-			if r.Kind == "message" {
+			if r.Kind == "message" || r.Kind == "release_comment" {
 				if _, err := tx.ExecContext(ctx, `UPDATE messages SET mod_hidden = 1, updated_at = ? WHERE id = ?`, nowMS(), r.Target); err != nil {
 					return err
 				}
@@ -843,7 +843,7 @@ func (s *Store) ModAction(ctx context.Context, a Actor, id int64, action string,
 		}); err != nil {
 			return 0, err
 		}
-		what = map[string]string{"message": "een bericht van je verborgen", "member": "je profiel verborgen", "band": "de bandkaart verborgen", "release": "een uitgave van je band verborgen", "rec": "een aanbeveling verborgen"}[r.Kind]
+		what = map[string]string{"message": "een bericht van je verborgen", "member": "je profiel verborgen", "band": "de bandkaart verborgen", "release": "een uitgave van je band verborgen", "rec": "een aanbeveling verborgen", "release_comment": "een reactie op een uitgave verborgen"}[r.Kind]
 		if what == "" {
 			what = "iets van je verborgen (" + r.Kind + ")"
 		}

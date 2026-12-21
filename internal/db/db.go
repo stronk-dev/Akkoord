@@ -356,6 +356,18 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_release_comments.sql") {
+		// No band or channel owns this conversation. The release's current
+		// audience and reply mode are the sole route to its timed messages.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"conversations", `'space', 'kanaal')`, `'space', 'kanaal', 'release')`},
+			{"conversations", `'drop', 'post')`, `'drop', 'post', 'release')`},
+			{"conversations", `(scope = 'space' OR (scope='kanaal'`, `((scope='release' AND kind='release' AND release_id IS NOT NULL) OR scope = 'space' OR (scope='kanaal'`},
+			{"scene_notices", `'plein', 'rec')`, `'plein', 'rec', 'release_comment')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_release_recs.sql") {
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"scene_notices", `'server', 'plein')`, `'server', 'plein', 'rec')`},

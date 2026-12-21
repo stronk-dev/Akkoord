@@ -36,6 +36,10 @@ import (
 // refused when it quotes a line of the take's song (lyricsGuard).
 
 func (s *server) releaseRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/releases/{id}/comments", s.auth(s.releaseComments))
+	mux.Handle("POST /api/releases/{id}/comments", s.auth(s.releaseComments))
+	mux.Handle("PUT /api/releases/{id}/comments/{msg}", s.auth(s.releaseComments))
+	mux.Handle("DELETE /api/releases/{id}/comments/{msg}", s.auth(s.releaseComments))
 	mux.Handle("GET /api/band/releases/prefill/{id}", s.auth(s.releaseSuggestions))
 	mux.Handle("GET /api/me/releases/prefill", s.auth(s.releaseSuggestions))
 	mux.Handle("PUT /api/releases/{id}/credit", s.auth(s.answerCredit))
@@ -64,6 +68,8 @@ const (
 // releaseView is a release as a viewer sees it. The lid fields are only
 // filled for the band's own lids.
 type releaseView struct {
+	CommentMode string `json:"comment_mode,omitempty"`
+
 	Recs          []store.Rec      `json:"recs,omitempty"`
 	Recommendable bool             `json:"recommendable,omitempty"`
 	RecOwners     []store.RecOwner `json:"rec_owners,omitempty"`
@@ -684,6 +690,9 @@ func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v.Wave = releaseWave(c)
+	if yes, _ := s.st.CanDiscuss(r.Context(), member(r).Account, c.x); yes {
+		v.CommentMode = c.x.Replies
+	}
 	v.Credits = s.st.Credits(r.Context(), c.x.ID, member(r).Account, false)
 	v.Links = s.st.ReleaseLinks(r.Context(), c.x.ID)
 	v.Saved = s.st.ReleaseSaved(r.Context(), member(r).Account, c.x.ID)
