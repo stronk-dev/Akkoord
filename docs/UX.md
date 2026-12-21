@@ -4270,6 +4270,12 @@ Wolven. Every invite, for every tier, lands on the start page (`/` →
 Vandaag) with the hello toast (U79). The Ik rail item carries a dot until
 opened once.
 - The Kop reads *Welkom in De Wolven* and "Vier dingen om mee te beginnen."
+- *Dit spraken we af.* On first arrival after joining, a player sees the
+  current accepted band agreement on Vandaag. A pending invitation waits
+  for approval. A device sign-in does not start the welcome. Only a flag
+  for that membership survives the redirect. Neither the agreement text
+  nor a draft is kept in browser storage by this feature. The permanent
+  route is Band → Leden → Bandafspraken.
 - *A newcomer's Vandaag* (U79, built): for the first 14 days in a band the
   person did not start, *Begin hier* names the week-1 jobs as steps of the
   loop, each one tap to where it is done, each gone once done:
@@ -4704,8 +4710,11 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 
 - Built (U43): `/ik` is Overzicht (`ikoverzicht.ts`, `GET /api/me/overzicht`).
   The picture opens Jij in {band} at `/ik/profiel`, with its rows unfolded.
-  An account in no band gets Overzicht and Instellingen. The *Mijn taken bij
-  optredens* button is gone; `/ik?crew=` still opens the crew board.
+  An account in no band gets Overzicht and Instellingen. A player or
+  supporter gets a *Mijn taken* row with the number of confirmed upcoming
+  jobs. It opens the account’s crew board across bands, including pending
+  applications. Vandaag → Te doen opens that same board at the selected
+  job with `/ik?crew={id}`. Instructions and contacts stay on the board.
 - **Kop.** Your picture, your name and one line per band with your usual
   roles. The summary is about you: the account state and your balance.
 - **Tiles**, in order:

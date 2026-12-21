@@ -20,9 +20,27 @@ async function capture(p,name) {
     if (shots) await p.shot(shots+'/crew-'+name+'-'+w+'.png');
   }
 }
+async function overview(p, state) {
+  await p.go('/ik');
+  await wait(p,'#ikCrew');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await p.size(w,h);
+    const fit=await p.ev(`const b=document.querySelector('#ikCrew');b.scrollIntoView({block:'center'});
+      const r=b.getBoundingClientRect();return b.offsetWidth&&b.innerText.includes('Mijn taken')&&
+        b.innerText.includes('${state==='empty'?'Bij optredens':'Bevestigd · 1'}')&&
+        b.scrollWidth<=b.clientWidth+1&&r.height>=44&&r.right<=innerWidth&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`);
+    check(fit, `${w}: Mijn taken is a reachable row (${state})`);
+    if(shots)await p.shot(`${shots}/crew-row-${state}-${w}.png`);
+    await p.click('#ikCrew');
+    check(await p.until(`return document.querySelector('#crewBody')?.innerText.includes('${state==='empty'?'Je hebt op dit moment geen taken.':'Daan bij de bar'}')`),w+': personal task board '+state);
+    await press(p,'close');
+    check(await p.until(`return document.activeElement?.id==='ikCrew'`),w+': focus back on Mijn taken');
+  }
+}
 try {
   const h=await page(base), g=await page(base);
   await g.join(guestInvite,'Noor');
+  await overview(g,'empty');
   await h.join(hostInvite,'Jules');
   await h.size(1440,900);
   const day = new Date(Date.now()+4*864e5).toISOString().slice(0,10);
@@ -59,7 +77,11 @@ try {
   await capture(h,'host');
   await press(h,'accept');
   await wait(h,action('remove'));
-  await g.go('/ik?crew='+id);
+  await overview(g,'confirmed');
+  await g.go('/vandaag');
+  check(await g.until(`const a=document.querySelector('#vToday.active a[data-kind=crew]');return !!a?.offsetWidth&&a.innerText.includes('Geluid')&&a.href.endsWith('/ik?crew=${id}')`),'Vandaag names the confirmed role and points to its task');
+  await g.click('#vToday.active a[data-kind=crew]');
+  check(await g.until(`return location.pathname.endsWith('/ik')&&document.querySelector('#ikCrew')&&document.activeElement?.dataset.crewJob==='${id}'`),'Te doen focuses the selected assignment in Mijn taken');
   await wait(g,'.crewBrief');
   const handover=await g.text('#crewDialog');
   check(handover.includes('Daan bij de bar') && handover.includes('17:45') && !handover.includes('Andere persoon') && !handover.includes('05990000'),'confirmed helper sees selected contact and times only',handover);
