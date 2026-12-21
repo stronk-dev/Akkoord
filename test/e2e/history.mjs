@@ -50,6 +50,24 @@ try {
   check(second && second !== first && r.length === 4 && r[0].kind === 'grips', 'a second grip pick after the text: its own grips revision', r.map(x => x.kind));
   const gripsRev = r[2].id;
 
+  // The library stays usable beside the old sheet while a selection loads.
+  // Hold the real response to hit the interval before the chart is replaced.
+  await A.ev(`const original=window.fetch;
+    window.fetch=async (input,init)=>{
+      const response=await original(input,init);
+      if(new URL(input.url||input,location.href).pathname.endsWith('/songs/${id}')&&(init?.method||'GET')==='GET'){
+        window.fetch=original;
+        await new Promise(resolve=>window.releaseSheet=resolve);
+      }
+      return response;
+    }`);
+  await A.click(`#sList [data-k="b${id}"] b`);
+  check(await A.until(`return !!window.releaseSheet &&
+    !!document.querySelector('#sInfo').closest('[inert][aria-busy=true]') &&
+    !document.querySelector('#sList').closest('[inert]')`), 'a pending selection blocks stale chart actions but not the song list');
+  await A.ev(`window.releaseSheet?.();delete window.releaseSheet`);
+  check(await A.until(`return !document.querySelector('#sInfo').closest('[inert],[aria-busy=true]')`), 'chart actions return as soon as the selection loads');
+
   // History: kinds are shown; compare the first grips revision with the current one.
   await A.click('#sInfo'); await A.click('.pop [data-a=versions]');
   await A.until(`return !!document.querySelector('#inspB [data-va=history]')`);

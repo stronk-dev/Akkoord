@@ -1483,8 +1483,30 @@ function showSong(on: boolean) {
   songHead();
 }
 
+// The previous sheet stays on screen beside the library until the new
+// chart, personal settings and versions arrive together. Its menu still
+// targets the old song and its inspector would close as the load commits.
+// Keep the library usable, including choosing a different song meanwhile.
+function switchingSheet(busy: boolean) {
+  const panel = document.querySelector<HTMLElement>('#vSongs .song');
+  if (!panel) return;
+  panel.inert = busy;
+  if (busy) panel.setAttribute('aria-busy', 'true');
+  else panel.removeAttribute('aria-busy');
+}
+
 export async function openBand(id: number, push = true, v?: number, following?:()=>boolean) {
-  const seq = ++opening, who = owner();
+  const seq = ++opening;
+  switchingSheet(push && !!cur);
+  try {
+    await loadSelectedSong(seq, id, push, v, following);
+  } finally {
+    if (seq === opening) switchingSheet(false);
+  }
+}
+
+async function loadSelectedSong(seq: number, id: number, push: boolean, v?: number, following?:()=>boolean) {
+  const who = owner();
   prevPage = 0;
   if (!await flush() || seq !== opening || who !== owner()) return;
   const [r, my, vs] = await Promise.all([api<Doc>('GET', `/api/songs/${v || id}`), loadMine(id), loadVersions(id)]);
@@ -1525,7 +1547,7 @@ export async function openBand(id: number, push = true, v?: number, following?:(
 function openLocal(lid: string, push = true) {
   const s = local.find(x => x.lid === lid);
   if (!s) return;
-  ++opening;
+  ++opening; switchingSheet(false);
   if (dirty && !checkpoint()) return;
   clearVersions();
   void save();
@@ -4576,7 +4598,7 @@ function bind() {
   let identity = '';
   on('me', () => {
     if (identity && identity !== owner() && cur?.kind === 'band') {
-      ++opening; clearTimeout(saveT); conflict = null; cur = null; sheet = { id: null, rev: 0, chords: [] };
+      ++opening; switchingSheet(false); clearTimeout(saveT); conflict = null; cur = null; sheet = { id: null, rev: 0, chords: [] };
       document.querySelector<HTMLDialogElement>('#edData')?.close();
       document.querySelector<HTMLDialogElement>('#stageFix')?.close();
       fixedKey=''; previewCaret=null;

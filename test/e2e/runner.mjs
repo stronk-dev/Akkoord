@@ -10,7 +10,7 @@
 //
 // Env: E2E_JOBS (lanes; default min(4, cpus/2); 1 = serial), PORT (server
 // base, default 18100), CDP_PORT (browser base, default 19100; lane k uses
-// PORT+10k and CDP_PORT+10k), E2E_TIMEOUT (seconds per script, default 600),
+// PORT+16k and CDP_PORT+16k), E2E_TIMEOUT (seconds per script, default 600),
 // E2E_ALLOW_FLAKY=1 (a script that fails and then passes alone does not fail
 // the run), CHROME (browser binary, as in cdp.mjs).
 import { catalogue, selection, partition, combine, changedJourneys } from './reach-plan.mjs';
@@ -270,7 +270,9 @@ let seq = 0;
 async function runOne(name, lane, slot, tag = '') {
   const job = JOBS[name], id = `${name}${tag}`, dir = join(TMP, `${id}-${++seq}`);
   mkdirSync(join(dir, 'tmp'), { recursive: true });
-  const port = PORT + 10 * lane + slot, cdp = CDP + 10 * lane + slot;
+  // Ten rotating HTTP ports, plus the private machine listener at HTTP+3.
+  // Keep the last slots clear of the next lane's first HTTP servers.
+  const port = PORT + 16 * lane + slot, cdp = CDP + 16 * lane + slot;
   const host = job.host || '127.0.0.1', base = `http://${host}:${port}`, addr = `127.0.0.1:${port}`, db = join(dir, 'db');
   const log = createWriteStream(join(LOGS, `${id}.log`));
   const started = Date.now();

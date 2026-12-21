@@ -2794,13 +2794,17 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       ${isL && looping === key(h) ? `<li class="rsl"><label class="small">Snelheid <select data-rs>${LOOP_SPEEDS.map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label><span class="small">de toonhoogte blijft gelijk</span></li>` : ''}`;
   };
   // The mini waveform per take (U56): the recording's overview peaks over the chapter, the song's sections behind it.
+  const headPosition = (h: Hit, current: number | undefined, pos: number) =>
+    current === h.r.id && pos >= h.c.start && pos < h.c.end
+      ? `${100 * (pos - h.c.start) / (h.c.end - h.c.start)}%` : '';
   const waveHtml = (h: Hit) => {
     const w = waves.get(`${h.r.id}:${h.r.rev}`);
     if (!w || typeof w === 'symbol') return '';
     const len = h.c.end - h.c.start, bars = waveBars(w.peaks, w.duration, h.c.start, h.c.end, 64);
     if (!bars.length) return '';
     const bands = panel?.bands('take:' + key(h), len) ?? [];
-    return `${bands.length ? `<span class="sw-bands">${bands.map((b, i) => `<i class="${i % 2 ? 'odd' : ''}${b.timed ? '' : ' est'}" style="left:${(100 * b.start / len).toFixed(2)}%;width:${(100 * (b.end - b.start) / len).toFixed(2)}%" title="${esc(b.name)}"><em>${esc(b.name)}</em></i>`).join('')}</span>` : ''}<svg viewBox="0 0 64 20" preserveAspectRatio="none">${bars.map((a, i) => `<rect x="${i + 0.15}" y="${(10 - a * 9.5).toFixed(2)}" width="0.7" height="${Math.max(0.6, a * 19).toFixed(2)}"/>`).join('')}</svg><i class="sw-head" hidden></i>`;
+    const left = headPosition(h, P.playing()?.id, P.pos());
+    return `${bands.length ? `<span class="sw-bands">${bands.map((b, i) => `<i class="${i % 2 ? 'odd' : ''}${b.timed ? '' : ' est'}" style="left:${(100 * b.start / len).toFixed(2)}%;width:${(100 * (b.end - b.start) / len).toFixed(2)}%" title="${esc(b.name)}"><em>${esc(b.name)}</em></i>`).join('')}</span>` : ''}<svg viewBox="0 0 64 20" preserveAspectRatio="none">${bars.map((a, i) => `<rect x="${i + 0.15}" y="${(10 - a * 9.5).toFixed(2)}" width="0.7" height="${Math.max(0.6, a * 19).toFixed(2)}"/>`).join('')}</svg><i class="sw-head" ${left ? `style="left:${left}"` : 'hidden'}></i>`;
   };
   const fillWaves = () => {
     for (const h of hits.slice(0, 12)) {
@@ -2884,9 +2888,9 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       const current = P.playing()?.id, pos = P.pos();
       for (const mark of box.querySelectorAll<HTMLElement>('.sr-wave .sw-head')) {
         const h = hits[at(mark.parentElement!.dataset.wk!)];
-        const shown = h && current === h.r.id && pos >= h.c.start && pos < h.c.end;
-        mark.hidden = !shown;
-        if (shown) mark.style.left = `${100 * (pos - h.c.start) / (h.c.end - h.c.start)}%`;
+        const left = h && headPosition(h, current, pos);
+        mark.hidden = !left;
+        if (left) mark.style.left = left;
       }
     }
   });
