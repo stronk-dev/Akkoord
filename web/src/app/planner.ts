@@ -1,3 +1,4 @@
+import { roomSummary } from './potrooms.ts';
 import { announceButton, gigSheet } from './gigannounce.ts';
 import { crewButton, openCrew } from './crew.ts';
 import { showGone, isGone } from './gone.ts';
@@ -624,7 +625,7 @@ function partHtml(day: string, part: Part) {
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.day, e.part, e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="/band/bandpagina#boekbaar">Afspraken van de avond</a></div>` : ''}
-      ${e.kind === 'repetitie' && may('oefenruimte') ? `<a class="small plroom" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
+      ${e.kind === 'repetitie' && e.state !== 'geschrapt' && may('oefenruimte') ? `<div class="small" data-room-summary data-start="${esc(e.start)}" data-part="${e.part}" hidden></div><a class="small plroom" href="${afspraakPath(e.id)}#oefenruimte">Oefenruimte boeken</a>` : ''}
       <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="Eén pagina voor deze ${e.kind}: Kom je?, ${e.kind === 'optreden' ? 'setlijst, draaiboek' : 'programma, wat we nodig hebben'}, opnames en overleg">${icon('list')} Afspraak openen</a>${announceButton(e)}${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="Meer: ${manage(e) ? 'bewerken, ' : ''}${e.kind === 'optreden' ? 'draaiboek, ' : ''}overleg${lid ? ', zichtbaarheid' : ''}${manage(e) ? ', verwijderen' : ''}">${icon('dots')}<span class="plhide"> Meer</span></button></div>
       <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} ${e.kind === 'optreden' ? 'Organiseren' : 'Zichtbaarheid'}</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>` : ''}</div>
       <div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
@@ -789,7 +790,7 @@ function manageItems(d: string): CtxItem[] {
     if (invalFor(e, today())) people.push({ label: 'Invaller zoeken', hint: needRoles(c).length ? `Voor ${needRoles(c).join(', ')}` : 'Bij muzikanten die die dag vrij zijn', icon: 'users', run: () => openInval(e.id, needRoles(c)) });
     group('Mensen', people);
     const arrange: CtxItem[] = [];
-    if (e.kind === 'repetitie' && may('oefenruimte')) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`/band/pot?dag=${e.day}&start=${encodeURIComponent(e.start || '')}&event=${e.id}#potRooms`) });
+    if (e.kind === 'repetitie' && may('oefenruimte')) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`${afspraakPath(e.id)}#oefenruimte`) });
     if (e.kind === 'optreden') arrange.push({ label: 'Draaiboek', hint: 'Tijden, adres, contact; af te drukken', icon: 'list', run: () => openDaySheet(e) });
     arrange.push({ label: 'Overleg', icon: 'chat', run: () => void discuss('event', e.id, e.kind + ' · ' + e.day) });
     if (lid) arrange.push({ label: e.kind === 'optreden' ? 'Organiseren' : 'Zichtbaarheid', hint: 'Aanhang, scene, aanmeldingen', icon: 'globe', run: () => nav(`/scene/${e.id}`) });
@@ -818,6 +819,7 @@ function drawDay() {
     <div class="row plallday"><span class="small" data-tip="Zet middag en avond in één keer">Hele dag</span>
       <div class="seg plmine" role="group" aria-label="Hele dag">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button data-all="${a}" class="${same === a ? 'on' : ''}">${ANSWER_NL[a]}</button>`).join('')}<button data-all="" aria-label="Wissen" data-tip="Beide dagdelen: geen antwoord">${icon('open')}</button></div></div>
     ${partOrder(d).map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section></div>`;
+  void roomSummary(b,d);
   b.querySelector('.plday')!.insertAdjacentHTML('afterbegin', nowHtml(d));
   // A link lands on the actual appointment before availability and other
   // bookings. Move the card rather than cloning its forms or action IDs.
@@ -1210,6 +1212,7 @@ function bindLive() {
   });
   // A bandmate changed something: badge and grid follow at once.
   onLive(async e => {
+    if (e.type === 'changed' && e.topic === 'rooms' && openDay && inspectorOpen()) void roomSummary($('inspB'),openDay);
     if (e.type !== 'changed' || e.topic !== 'planner') return;
     refreshBadge();
     if (!$('vPlan').classList.contains('active') || editing) return;

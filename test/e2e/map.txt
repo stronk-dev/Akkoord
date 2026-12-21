@@ -658,9 +658,9 @@ internal/pot/**                 pot
 internal/server/pot.go          pot
 internal/store/pot.go           pot
 internal/store/sharedcost.go    pot
-internal/store/rooms.go         pot
+internal/store/rooms.go         pot tiers needs gear afspraak
 web/src/app/pot.ts              pot wbw
-web/src/app/potrooms.ts         pot
+web/src/app/potrooms.ts         pot tiers needs gear afspraak journeys availability
 web/src/app/potmoney.ts         pot wbw
 
 # ---- Wie betaalde wat (DESIGN §10.7) -------------------------------------------
