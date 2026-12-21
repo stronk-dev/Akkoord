@@ -7,6 +7,7 @@ What bands see in the app is not listed here.
 ## Onuitgebracht
 
 - Phone song editing shares the conversation keyboard handling and wraps long lines without changing the saved source.
+- An empty chord search in Aanvullen offers a manual preview and a second search with an editable title.
 
 - Song editor source tools use the existing chart and lyric importers for
   scoped replacements. The source remains in the browser until acceptance.
