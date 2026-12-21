@@ -16,7 +16,6 @@ import { $, esc, api, app, emit, band, uid, look, settings, toast, on, inspector
 import { onLive } from './live.ts';
 import { chooserHtml, gridHtml, library, Detail, FretEditor, cpGrip, sameShape, lookControls, bindLook, type LibItem } from './picker.ts';
 import { loadBandSongs, addGripToSong } from './songs.ts';
-import { coveragePanel } from './practice.ts';
 import { findPanel, seedPanel } from './reeks.ts';
 import type { Grip } from '../song/resolve.ts';
 import { verb } from './touch.ts';
@@ -352,7 +351,6 @@ export function initGrepen() {
     }
   });
   $('gTrain').onclick = () => nav(`/oefenen?bron=coll:${cur().id}`);
-  $('gSongs').onclick = () => coveragePanel(cur());
   $('gFindSequence').onclick = () => findPanel(cur());
   $('gSeed').onclick = () => seedPanel(cur());
   $('gCards').addEventListener('click', e => {
