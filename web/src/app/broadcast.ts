@@ -1,6 +1,5 @@
 import {api,app,band,esc,nav,owner,toast} from './core.ts';
 import {eventName} from './firstday.ts';
-import type {Appointment} from './sessionpage.ts';
 import {meterHtml,watchMeter} from './miccheck.ts';
 import {recordBroadcast} from './recrecord.ts';
 import {icon} from './icons.ts';
@@ -23,9 +22,9 @@ const option=(key:string)=>`<option value="${key}">${txt(key)}</option>`;
 const stopTracks=(s?:MediaStream)=>s?.getTracks().forEach(t=>t.stop());
 const recPath=(e:Target)=>'/opnames?dag='+e.day+'&event='+e.id+'&microfoon=1';
 
-export async function mountLive(el:HTMLElement,e:Appointment){
+export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true){
   if(e.state!=='bevestigd')return;
-  const [all,opt]=await Promise.all([api<Status[]>('GET',base,undefined,true),api<Options>('GET','/api/live/options?event='+e.id,undefined,true)]);
+  const [all,opt]=await Promise.all([api<Status[]>('GET',base,undefined,true),host?api<Options>('GET','/api/live/options?event='+e.id,undefined,true):undefined]);
   if(!el.isConnected)return;
   const active=all.ok&&all.j.find(s=>s.event===e.id);
   if(active){
@@ -33,7 +32,7 @@ export async function mountLive(el:HTMLElement,e:Appointment){
     el.hidden=false;
     return;
   }
-  if(!opt.ok||!opt.j.budget.live)return;
+  if(!opt?.ok||!opt.j.budget.live)return;
   const o=opt.j,enabled=o.settings.enabled;
   el.hidden=false;
   el.innerHTML=`${o.window&&enabled?`<button class="pri" data-bc="open">${icon('video')} ${txt('live.go')}</button>`:enabled?`<span>${txt('live.upcoming')}</span>`:''}
@@ -334,7 +333,7 @@ export function mountCardLive(slot:HTMLElement,mine:boolean,card?:number,visible
 export function mountSceneLive(slot:HTMLElement,shared?:HTMLElement){
   let previous='';
   watchLive(slot,streams=>{
-    const markup=streams.map(s=>`<a class="bc-link" href="/live/${s.id}"><b>${esc(s.title)}</b><span>${txt('live.look')} ›</span></a>`).join('');
+    const markup=streams.map(s=>`<a class="bc-link" href="/live/${s.id}"><span class="bc-play">${icon('play')}</span><b>${esc(s.title)}</b><span>${txt('live.look')} ›</span></a>`).join('');
     if(previous!==markup){
       slot.innerHTML=markup&&!shared?`<h2>${txt('live.watch')}</h2>`+markup:markup;
       previous=markup;

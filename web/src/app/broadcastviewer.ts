@@ -1,4 +1,4 @@
-import {$,api,app,on,owner} from './core.ts';
+import {$,api,app,on,owner,modal,toast} from './core.ts';
 import {txt,path,mark,clip,type Status} from './broadcastcontrols.ts';
 import {mountBroadcastChat} from './broadcastchat.ts';
 import {clock,mediaPositionURL,partAt,type Part} from './broadcastpure.ts';
@@ -26,7 +26,7 @@ function viewer(id:number){
   const root=$('vLive'),url=path(id),who=owner();
   root.innerHTML=`<div class="bc-stage">
     <article class="bc-main">
-      <h2></h2>
+      <div class="row"><h2></h2><button data-emergency hidden>${txt('livepub.stop')}</button></div>
       <div class="bc-screen"><video playsinline></video><span data-cover role="status"></span></div>
       <div data-controls hidden>
         <div class="row"><button data-play></button><button data-unmute>${txt('live.sound')}</button>
@@ -48,6 +48,17 @@ function viewer(id:number){
   const btn=(name:string)=>root.querySelector<HTMLButtonElement>('[data-'+name+']')!;
   const video=root.querySelector('video')!,slider=root.querySelector('input')!;
   video.muted=true;
+  const emergency=btn('emergency');
+  emergency.onclick=async()=>{
+    if(emergency.disabled||!status?.can_stop||dead)return;
+    emergency.disabled=true;
+    try{
+      if(!await modal({title:txt('livepub.stopAsk'),ok:txt('livepub.stop'),icon:'warn'})||dead||ended||who!==owner())return;
+      const r=await api('POST',path(id)+'/stop',undefined,true);
+      if(!r.ok){toast(txt('live.stopFailed'));return}
+      emergency.hidden=true;stopMedia();message('live.ended');
+    }finally{emergency.disabled=false}
+  };
   const message=(key:string)=>{get('[data-cover]').textContent=key?txt(key):''};
   let hidden=false,ended=false,dead=false,audio=false,paused=false,drag=false,connecting=false,live=false;
   let status:Status|undefined,grant:Grant|undefined,chat:(()=>void)|undefined;
@@ -200,6 +211,7 @@ function viewer(id:number){
     }
     const s=status=r.j;offset=s.now-Date.now();
     get('h2').textContent=title();
+    emergency.hidden=!s.can_stop||s.state==='ended'||s.state==='stopping';
     get('[data-title]').textContent=[txt(s.audience),txt(s.record?'live.recording':'live.offShort'),new Date(s.started*1000).toLocaleTimeString()].join(' · ');
     chat??=mountBroadcastChat(get('.bc-chat'),id,!!s.owner,s.chat);
     get('[data-controls]').hidden=s.state!=='live';

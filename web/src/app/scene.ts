@@ -1,3 +1,5 @@
+import { mountLive } from './broadcast.ts';
+import { t as liveText } from './i18n.ts';
 import { coffeeButton } from './coffee.ts';
 import { gigSheet, audienceLine } from './gigannounce.ts';
 import { previewHtml } from './preview.ts';
@@ -35,7 +37,9 @@ interface Ev {
   visibility: string; effective: string; kind: string; region: string; region_name?: string; address?: string; blurb: string; approval: boolean;
   guest_cap: number; play_cap: number; rules: string; share_lyrics: boolean; votes_locked: boolean; public?: boolean;
 }
-interface Item extends Ev { match?: string; genres?: string[]; followed: boolean; mine?: string; others?: boolean; host?: boolean; faces?: { name: string }[] }
+interface LiveNotice { live_notice?: boolean; live_recording?: boolean }
+const liveNotice=(e:LiveNotice)=>e.live_notice?`<span class="scgap" data-live-notice>${esc(liveText(e.live_recording?'livepub.recorded':'livepub.broadcast'))}</span>`:'';
+interface Item extends Ev, LiveNotice { match?: string; genres?: string[]; followed: boolean; mine?: string; others?: boolean; host?: boolean; faces?: { name: string }[] }
 interface RSVP { id: number; member: number; name: string; band: string; aanhang?: boolean; category: string; instrument?: string; status: string; show_name: boolean; note?: string; played_with?: boolean }
 interface Person { coffee?: number; name: string; band: string; category: string; instrument?: string; aanhang?: boolean; played_with?: boolean }
 interface Inst { instrument: string; cap: number; full: boolean }
@@ -43,7 +47,7 @@ interface Pool { id: number; title: string; key?: string; band?: string; from_ho
 interface Slot { instrument: string; player: number; name: string }
 interface Row { song: number; title: string; votes: number; slots: Slot[] }
 interface Take { song?: string; publisher?: string; linked?: boolean; id: number; name: string; day: string; duration: number }
-interface Page {
+interface Page extends LiveNotice {
   announcement?: { followers: boolean; scene: boolean; public: boolean; plein: number; at: number };
   event: Ev; host: boolean; acting: boolean; followed: boolean; host_slug?: string; profile: { name: string; band: string; tier: string };
   can_play: boolean; mine?: RSVP; audience?: boolean; people: Person[]; rsvps?: RSVP[];
@@ -282,7 +286,7 @@ async function showAgenda(main: HTMLElement) {
     <span class="scdate"><span class="wd">${esc(dayOf(i.day).toLocaleDateString('nl-NL', { weekday: 'short' }))}</span><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
     <span class="scbody"><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${i.band ? '' : 'met '}${esc(i.band_name)}</b>
       <span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.venue, i.city, i.region_name || i.region, i.kind !== 'gig' && levels[i.level], i.series && monthlyLabel(i.series), i.followed && 'Je volgt deze band'].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
-      ${i.match ? `<span class="scgap">Plek voor ${esc(i.match)}</span>` : ''}${facesHtml(i)}</span></a>
+      ${liveNotice(i)}${i.match ? `<span class="scgap">Plek voor ${esc(i.match)}</span>` : ''}${facesHtml(i)}</span></a>
     <span class="sctacts">${period === 'series' ? seriesButton(i, i.host) : ''}${tileActs(i)}</span></li>`;
   const draw = () => {
     const shown = items.filter(i => (!kindFilter || i.kind === kindFilter) && (!regionFilter || i.region === regionFilter)
@@ -444,6 +448,7 @@ async function showEvent(main: HTMLElement, id: number) {
       ${p.acting && e.band !== 0 && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
       <div class="scfacts">
         <div class="row"><b>${esc(when(e))}</b>${p.acting && e.band ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Agenda</a>` : p.acting || p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
+        <div class="row bc-event" hidden></div>
         ${!e.band ? `<div id="scVenue"><b>${esc(e.venue)} · ${esc(e.city)}</b> · Georganiseerd door ${esc(e.band_name)}</div>` : ''}
         ${e.kind !== 'gig' ? `<div id="scLevelText">${esc(levels[e.level])}</div>` : ''}
         ${e.effective === 'hub' ? `<div class="row"><button class="sm" data-sc="share">${icon('copy')} Delen</button><span class="small">Link voor wie is ingelogd</span></div>` : ''}
@@ -462,6 +467,9 @@ async function showEvent(main: HTMLElement, id: number) {
       ${p.acting ? (!e.band && e.state === 'geschrapt' ? '' : hostHtml(p)) : p.host && p.host_slug ? `<p class="small">Jullie band organiseert dit. <button class="sm" data-sc="tohost">Beheren als ${esc(e.band_name)}</button></p>` : ''}
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scEvent')!;
+  if(p.live_notice||p.acting)void mountLive(wrap.querySelector<HTMLElement>('.bc-event')!,{
+    id:e.id,day:e.day,part:e.part,kind:e.plan_kind||e.kind,state:e.state,place:e.venue||e.band_name,
+  },p.acting);
   const night = wrap.querySelector<HTMLDetailsElement>('#scNight');
   if (night) {
     hostNight(night, id, (p.instruments ?? []).map(i => i.instrument), p.lineup ?? [], p.rsvps ?? []);
@@ -528,6 +536,7 @@ function rsvpHtml(p: Page) {
   const cat = m?.category ?? (p.can_play && e.kind !== 'gig' ? 'meespelen' : 'publiek');
   const insts = p.instruments ?? [];
   return `<section class="scsec" id="scMine"><h3>${icon('check')} Aanmelden</h3>
+    ${liveNotice(p)}
     ${m ? `<p id="scStatus"><b>${esc(STATUS_NL[m.status] ?? m.status)}</b>${m.category === 'meespelen' ? ` om mee te spelen${m.instrument ? ` (${esc(m.instrument)})` : ''}` : ' als publiek'}. <button class="sm" data-sc="cancel">Afmelden</button></p>` : ''}
     <form id="scRsvp" class="form">
       <p class="small">Je meldt je aan als <b>${esc([p.profile.name,p.profile.band].filter(Boolean).join(" · "))}</b>${aanhang ? ' (aanhang: je komt als publiek)' : ''}.</p>

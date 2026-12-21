@@ -6,9 +6,16 @@ export const BROADCAST_CSS=`
 .bc-layout,.bc-stage{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start;min-width:0;min-height:0;padding:20px;overflow:auto;overscroll-behavior:contain}
 .bc-layout{flex:1}
 .bc .bc-target{padding:10px 20px 0;flex:none}
-.bc-link{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;min-height:44px}
-.bc-link b{overflow-wrap:anywhere;min-width:0}
-.bc-link span{white-space:nowrap}
+.bc-stage [data-emergency]{margin-inline-start:auto;border-color:#bc3149;color:light-dark(#a11d34,#fba7b6)}
+#archivePublic :is(button,.btn){white-space:normal;overflow-wrap:anywhere;min-height:44px}
+#archivePublic section+section{padding-top:12px;border-top:1px solid var(--line);margin-top:12px}
+#archivePublic .check{display:flex;align-items:center;gap:8px;min-height:44px}
+#archivePublic .check input{width:22px;height:22px;flex-shrink:0}
+#vScene .bc-link{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:52px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;text-decoration:none;margin:8px 0}
+#vScene .bc-link:is(:hover,:focus-visible){border-color:var(--acc)}
+.bc-link .bc-play{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--acc);color:white}
+.bc-link b{overflow-wrap:anywhere;min-width:0;flex:1}
+.bc-link span:last-child{white-space:nowrap;color:var(--accent-text);font-weight:600;font-size:14px}
 .bc-fields,.bc-preview section,.bc fieldset,.bc label,.bc-footer,.bc-main,.bc-stage [data-controls]{display:grid;gap:12px;min-width:0;align-content:start;margin:0}
 .bc .bc-fields,.bc-preview{padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
 .bc .bc-fields{overflow:auto}
