@@ -300,3 +300,22 @@ Removed messages still count toward the interval.
 `test/e2e/livechat.mjs` exercises the real signed-in screens with one host,
 two viewers and a delegated moderator at 390 and 1440 pixels. It shares the
 synthetic media boundary in `live-rtc.mjs` with the playback journey.
+
+## Watching without signing in
+
+The public band page and agenda link to `/kijken/{key}` for an eligible
+performance. Both pages remain script-free. Opening a link checks current
+access without contacting the media service. Only the play button posts
+the chosen protocol and part to the same page. Its response is never
+cached and allows only the single resolved HTTPS media origin alongside
+same-origin requests. No chat, private venue, attendee list or app session
+data is embedded in the player.
+
+Live playback uses native HLS where available and WHEP elsewhere. Public
+replays require native HLS. Other browsers explain the limit before a
+grant is issued. Public playback never falls back to a private media URL.
+The viewer checks availability with `GET /api/kijken/{key}`, and renews
+the five-minute grant with `POST /api/kijken/{key}/play`. A change of edge
+requires a new page policy. Withdrawing the performance removes the
+listing and prevents new grants. The viewer drops playback on withdrawal
+or when the page closes. Recording parts have their own playback grants.
