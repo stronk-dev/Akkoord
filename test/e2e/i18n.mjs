@@ -69,7 +69,7 @@ try {
   {
     const nl = cat('nl');
     check(await A.ev(`return ${own('[data-nav=liedjes]')}==='Liedjes'&&${own('[data-nav=ik]')}==='Ik'&&${own('#ikTabs [data-tab=instellingen]')}==='Instellingen'&&document.getElementById('railIk').dataset.tip===${JSON.stringify(nl['rail.ikTip'])}`), 'Dutch member: rail and Ik tabs unchanged');
-    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave en muziek','Grepen','Blad','Akkoorden','Podium en app','Luisteren en diensten','Meldingen','Privacy','Account','Apparaten','Dit apparaat','Je gegevens en hulp','Ingrijpend'].every(x=>h.includes(x))`), 'Dutch member: Instellingen in ten groups, Weergave with its four blocks',
+    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave en muziek','Grepen','Blad','Akkoorden','Podium en app','Luisteren en diensten','Meldingen instellen','Privacy','Account','Apparaten','Dit apparaat','Je gegevens en hulp','Ingrijpend'].every(x=>h.includes(x))`), 'Dutch member: Instellingen in ten groups, Weergave with its four blocks',
       await A.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
   }
   // Anna's Dutch recovery words, used later from an English page.
