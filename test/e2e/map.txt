@@ -327,7 +327,7 @@ internal/store/catalogue.go     admin import catworker
 internal/catalogue/**           admin import chords catworker
 web/src/app/ink.ts              songs lineup pen followset
 web/src/app/editor.ts           pen
-web/src/app/stagefix.ts         pen gig
+web/src/app/stagefix.ts         pen gig editview
 web/src/app/inkpen.ts           pen
 web/src/app/scat.ts             songs review jam
 web/src/app/histdiff.ts         history songs

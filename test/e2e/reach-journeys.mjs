@@ -682,6 +682,17 @@ export const JOURNEYS = c => {
     // or word on the sheet or on Podium and fixes it in the text (the source of truth) in two taps: a
     // long press (pen or finger) on the chord or line, then Akkoord/Regel aanpassen: the editor (on
     // Podium a text dialog over it) opens with the caret there (pen.mjs: 390, 1180 and 1440).
+    J('lid-fix-akkoord-telefoon','lid','monthly','phone','Correct the chord line during rehearsal',{
+      moment:'one-hand',hands:'one',eyes:'screen',noise:'rehearsal',momentBudget:3,budget:3,home:'Song → chord line → Aanpassen',
+      prep:c.sheetShown,start:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#pages .ak-cl[data-ln]'),tap('#lineFix')],
+      goal:'#stageFix[open]:has(#sfText:focus) [data-a=save]',act:true}),
+    J('lid-voorbeeld-telefoon','lid','weekly','phone','See the source line on the sheet while editing',{
+      moment:'one-hand',hands:'one',eyes:'screen',noise:'rehearsal',momentBudget:1,budget:1,home:'Song → Bewerken → Blad',
+      start:`/liedjes/${c.ids.zomerregen}`,prep:async p=>{
+        await p.go('/liedjes');
+        await p.ev(`localStorage.setItem('akkoord.songs.view',JSON.stringify({edit:true,tab:'text',prev:true}))`);
+      },cleanup:c.sheetShown,steps:[tap('#bladTab',{vp:390})],
+      goal:'#vSongs[data-edit="1"][data-prev="1"] #pages .ak-ly'}),
     J('leider-fix-chord', 'leider', 'monthly', 'desk', 'Fix a wrong chord from the sheet (P58 B12)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, prep: c.sheetShown, home: 'Song sheet → long press on the chord → Akkoord aanpassen', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ctx('#pages .ak-c')], goal: { t: '^Akkoord aanpassen', in: '.ctx', sel: 'button' },
       // On Podium at rehearsal (stand, guitar on): the same hold on the chord, the text opens over Podium.
