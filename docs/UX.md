@@ -210,7 +210,7 @@ visitor and audience (2.18).
 
 **Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
 `leider-release`, `leider-releases`, `lid-cijfers`, `lid-delen-insta`, `leider-post`, `aan-next`,
-`aan-listen`, `aan-luisteren-bus`, `lid-luisteren`, `nieuw-ontdekken`, `nob-demo`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
+`aan-listen`, `aan-luisteren-bus`, `lid-luisteren`, `nieuw-ontdekken`, `nob-demo`, `muzikant-waar-spelen`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
 `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`, `host-person-jam`,
 `leider-support`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
 

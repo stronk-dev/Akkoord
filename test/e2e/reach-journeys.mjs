@@ -1237,6 +1237,9 @@ export const JOURNEYS = c => {
     J('nob-farewell-recordings', 'zonderband', 'rare', 'desk', 'Find my private library after leaving a band (U37)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Vandaag → Afscheid → Mijn opnames',
       steps: [tap('#tAfscheid .tmain'), tap('#byeOwn')], goal: '#ownRecs [data-rec] audio' }),
     // J36: adding a recording stays available after leaving.
+    J('muzikant-waar-spelen', 'zonderband', 'weekly', 'phone', 'Find an evening with space for my instrument', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene → Voor jou → De maat van de scene',
+      steps: [nav('scene')], goal: '#scWeek .scene-measure a[data-spot]' }),
     J('nob-demo', 'zonderband', 'monthly', 'phone', 'Choose a personal demo to share from Vandaag', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Vandaag → Iets laten horen → bestand → Uitbrengen', act:true,
       steps:[], goal:'#tDemo [data-demo]' }),
     J('nob-own-recordings', 'zonderband', 'rare', 'desk', 'Where do my own recordings go now I have no band? Add one (U36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Overzicht → Mijn opnames → Opname toevoegen', act: true,
