@@ -25,7 +25,10 @@ async function action(p,name,confirm=true){
     await p.until("return !document.querySelector('dialog.dlg[open]')");
   }
   if(name==='Stoppen'&&ok)check(await p.until("return samen.dataset.mode!=='lead'"),'the local leader has stopped before leaving');
-  if(!ok)throw Error(name+' unavailable: '+await p.ev("return document.querySelector('.ctx')?.innerText+' '+samen.textContent"));
+  if(!ok)throw Error(name+' unavailable: '+JSON.stringify(await p.ev(`
+    const r=samen.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    return {mode:samen.dataset.mode,label:samen.textContent,expanded:samen.getAttribute('aria-expanded'),hit:hit?.closest('[id]')?.id,menu:document.querySelector('.ctx')?.innerText,width:innerWidth};
+  `)));
 }
 // Chunks across screen sizes (UX §4aq). An original song: 8 section occurrences, 34 lines, an 11-line solo.
 const pair=(c,l)=>c+'\n'+l;
@@ -604,6 +607,23 @@ try {
       await penA('mouseMoved',ln.x,ln.y,{hover:true});await penA('mousePressed',ln.x,ln.y);
       for(let i=1;i<=8;i++)await penA('mouseMoved',ln.x+i*15,ln.y+(i%2?6:-6));
       await penA('mouseReleased',ln.x+120,ln.y);
+      // The click ending the stroke must stay on the page. A new activation
+      // is independent, even when the pen reuses its pointer ID immediately.
+      const stopMenu=async keyboard=>a.ev(`
+        if(${keyboard})samen.click();
+        const menu=document.querySelector('.ctx');
+        const stop=[...menu?.querySelectorAll('button:not(:disabled) .mi-l')??[]].some(x=>x.firstChild?.textContent==='Stoppen');
+        const r=samen.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+        menu?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+        return {stop,x,y,mode:samen.dataset.mode,closed:!document.querySelector('.ctx')};
+      `);
+      const shortcut=await stopMenu(true);
+      check(shortcut.stop&&shortcut.closed&&shortcut.mode==='lead','Samen offers Stoppen immediately after pointing',shortcut);
+      await penA('mouseMoved',shortcut.x,shortcut.y,{hover:true});
+      await penA('mousePressed',shortcut.x,shortcut.y);
+      await penA('mouseReleased',shortcut.x,shortcut.y);
+      const tapped=await stopMenu(false);
+      check(tapped.stop&&tapped.closed&&tapped.mode==='lead','the same pen can open Samen on its next tap without a delay',tapped);
       for(const [p,n] of [[b,'phone'],[t,'tablet']])check(await p.until(`const g=document.querySelector('#stage svg.ak-ink [data-g]');return !!g&&g.textContent.includes('Lars')`,4000),'B9: the pointer stroke shows on the '+n+', with the name',await p.ev(`return document.querySelector('#stage svg.ak-ink')?.innerHTML.slice(0,300)`));
       check(await a.ev(`return !!document.querySelector('#stage svg.ak-ink [data-g]')`)&&await a.text('#stageP')===page0,'B9: the leader sees it too, and the chunk does not turn',[page0,await a.text('#stageP')]);
       for(const [p,n] of [[b,'phone'],[t,'tablet']])check(await p.until(`return !document.querySelector('#stage svg.ak-ink [data-g]')`,7000),'B9: it fades away on the '+n);

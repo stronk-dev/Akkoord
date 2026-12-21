@@ -4,7 +4,7 @@ This optional path upgrades an existing installation. The app records decisions 
 
 ## Prepare the management host
 
-Use a private installation directory outside the checkout (0700, files 0600, owned by the account running the command). Use one management host and directory per installation. Keep its credentials, probes, logs and journal out of source control. Synchronize clocks. The examples below use `U=/absolute/path/to/installation` and `node deploy/update.mjs "$U"` from a trusted checkout. Use Node with ES module support, tar, SSH with pinned host keys and, for containers, Docker Compose v2 with a local engine.
+First install an Akkoord release that already provides `admin update` using the existing installation procedure. Record its verified package or image identity and calendar version. A development hash cannot establish upgrade order. Use a private installation directory outside the checkout (0700, files 0600, owned by the account running the command). Use one management host and directory per installation. Keep its credentials, probes, logs and journal out of source control. Synchronize clocks. The examples below use `U=/absolute/path/to/installation` and `node deploy/update.mjs "$U"` from a trusted checkout. Use Node with ES module support, tar, SSH with pinned host keys and, for containers, Docker Compose v2 with a local engine.
 
 Create `installation.json`. IDs appear in Beheer. Choose short neutral labels. Never put host names, personal names or secrets in them.
 
@@ -23,7 +23,7 @@ Create `installation.json`. IDs appear in Beheer. Choose short neutral labels. N
 
 The first enabled role must be the app. Follow it with independently linked machines. The native installer expects running, enabled Linux units, the standard app database, and write and service management rights. Optional app `dir` and `addr` default to `/var/www/akkoord` and `127.0.0.1:8080`. Machines use `/opt/akkoord-machine`. Keep unit overrides, account permissions and links in place.
 
-For a Compose app replace the app service with the following object. List the real project files in order, including all overrides. Use the existing full or slim flavour and pre-load the exact digest into the local engine. The switch supplies a transient image override. Persist the verified digest in the operator's deployment configuration before any later independent Compose recreation. See [role checks](ROLES.md).
+For a Compose app replace the app service with the following object. List the real project files in order, including all overrides. Use the existing full or slim flavour and pre-load the exact digest into the local engine. The switch supplies a transient image override. Before any later independent Compose recreation, persist the verified digest with its matching variant tag in the operator's deployment configuration. For example, use `ghcr.io/stronk-dev/akkoord:v2031.02.03-slim@sha256:HEX` with the actual tag and 64 hex digits. The next preflight reads the variant from this tag. See [role checks](ROLES.md).
 
 ```json
 {"kind":"compose","files":["/srv/music/compose.yaml","/srv/music/compose.override.yaml"],"project":"music","flavour":"slim","repository":"ghcr.io/stronk-dev/akkoord"}
@@ -42,7 +42,7 @@ The operator supplies `probe`, a local executable invoked with `before` or `afte
 | schema, protocols, models | Current app schema number, actual protocol values (ComputeProtocol, StorageProtocol, JobsProtocol and LinkProtocol), and installed model identifiers. |
 | space, recoverable | True only after checking space for staging and migration copies, an independent restorable database and keys, recordings, media and any remote originals. Check recovery on isolated copies. |
 
-Use local service and backup evidence. Never echo requested values or assume a reachable host is healthy. An installation without these checks cannot safely enable this path.
+Obtain LinkProtocol from the verified release metadata matched to the installed executable. The binary’s `-protocols` output covers only the other three protocols. Use local service and backup evidence. Never echo requested values or assume a reachable host is healthy. An installation without these checks cannot safely enable this path.
 
 ## Offer and approve a release
 
@@ -58,7 +58,7 @@ A GitOps change can stage a reviewed identity and run `plan` in a protected job,
 
 A reservation lasts 90 seconds. New activity can cancel it. A final confirmation allows at most 20 seconds to start a switch. Check the active process, release, migration status, backup freshness and inventory again after switching. The app goes first. A failed or offline role stops the sequence.
 
-- If `update.lock` exists, verify the recorded PID and check for in-flight processes and remote switches. Only after ruling out an active owner, preserve a copy of the state and move the stale lock aside. Compare `local` and `status`. Allow the receipt period to expire if a command was interrupted.
+- If `update.lock` exists, verify the recorded PID and check for in-flight processes and remote switches. Only after ruling out an active owner, preserve a copy of the state and move the stale lock aside. Compare `local` and `status`. The local reporting state means the acknowledgement is uncertain. Allow the 15-minute receipt period to expire if a confirmed command was interrupted.
 - Resolve the cause and use `retry PLAN TARGET` for a failed or offline target, then `run`. Completed targets are checked again. An installed, healthy exact match can be acknowledged without another restart. If a partial plan expires after the app switched, retain the journal and the same artifacts and configuration, extend `expires` and offer again. Explicitly approve this recovery.
 - On a failed migration, unhealthy service, lost key or changed inventory, hold the timer. Fence writers. Preserve both generations and unknown files. Follow the [restore guide](../SELFHOST.md) on a separate host with matching keys and independent media copies. Verify playback and inventory before routing traffic. Never downgrade a migrated database or automatically roll it back.
 

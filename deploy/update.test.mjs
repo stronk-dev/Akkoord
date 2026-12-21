@@ -51,7 +51,7 @@ function rig(t){
       if(op==='finish'){
         const {target,state}=body.results[0];
         if(state==='done')assert.ok(confirmed);
-        if(flags.disconnect)throw Error('response lost');
+        if(flags.disconnect===true||flags.disconnect===target)throw Error('response lost');
         status.targets.find(x=>x.target===target).state=state;
       }
       if(op==='retry')status.targets.find(x=>x.target===body.target).state='pending';
@@ -148,4 +148,36 @@ test('renew just an expired partial release with a fresh manual decision',async 
   assert.equal((await r.run('run')).state,'complete');
   assert.deepEqual(r.switched,['web','audio','audio']);
   await assert.rejects(r.run('offer'),/expired partial/);
+});
+
+test('a lost final receipt remains recoverable past the offer deadline',async t=>{
+  const r=rig(t);await r.run('offer');r.flags.disconnect='audio';
+  await assert.rejects(r.run('run'),/response lost/);
+  const old=await r.run('local');
+  assert.equal(old.targets[1].state,'reporting');
+  r.local('journal.json',{...old,expires:Math.floor(Date.now()/1000)-1});
+  r.local('desired.json',{...r.desired,expires:r.desired.expires+100});
+  assert.equal((await r.run('plan')).newer,false);
+  r.flags.disconnect=false;
+  await r.run('offer');
+  assert.equal((await r.run('run')).state,'complete');
+  assert.deepEqual(r.switched,['web','audio']);
+  assert.equal((await r.run('local')).targets[1].state,'done');
+});
+
+test('direct administration is confined to the installed native database',async t=>{
+  const r=rig(t);
+  const binary=join(r.root,'fixture');
+  writeFileSync(binary, '#!/bin/sh\ntest "$*" = "admin update status -data /var/lib/akkoord/akkoord.db" || exit 1\necho \'{"reason":"hold"}\'\n',{mode:0o700});
+  const status=async()=>{
+    r.local('installation.json',r.config);
+    return update(r.root,'status');
+  };
+  r.config.bridge={binary,data:'/var/lib/akkoord/akkoord.db'};
+  assert.deepEqual(await status(),{reason:'hold'});
+  r.config.bridge.data='/other.db';
+  await assert.rejects(status(),/native service database/);
+  r.config.bridge.data='/var/lib/akkoord/akkoord.db';
+  r.config.targets[0].service.kind='compose';
+  await assert.rejects(status(),/native service database/);
 });

@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
+	"github.com/stronk-dev/akkoord/internal/instruments"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -87,8 +89,8 @@ func (s *server) crewMedia(seat bool) http.HandlerFunc {
 	}
 }
 
-// crewPlot uses the host band's technical plan. No plot link, member data,
-// private gig details or editable representation is sent to the helper.
+// A confirmed sound assignment includes the annotated read-only plan.
+// A separate technical release to a seat gets only the anonymous projection.
 func (s *server) crewPlot(seat bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -107,7 +109,7 @@ func (s *server) crewPlot(seat bool) http.HandlerFunc {
 			eventErr(w, store.ErrNotFound)
 			return
 		}
-		s.renderCrewPlot(w, r, ws, event, func() bool {
+		s.renderCrewPlot(w, r, ws, event, false, func() bool {
 			_, _, _, _, err := s.crewAccess(r.Context(), member(r), id, seat)
 			if err != nil {
 				eventErr(w, err)
@@ -118,7 +120,7 @@ func (s *server) crewPlot(seat bool) http.HandlerFunc {
 	}
 }
 
-func (s *server) renderCrewPlot(w http.ResponseWriter, r *http.Request, ws, event int64, recheck func() bool) {
+func (s *server) renderCrewPlot(w http.ResponseWriter, r *http.Request, ws, event int64, anonymous bool, recheck func() bool) {
 	h := w.Header()
 	var band string
 	ctx := r.Context()
@@ -140,10 +142,87 @@ func (s *server) renderCrewPlot(w http.ResponseWriter, r *http.Request, ws, even
 		serverErr(w, err)
 		return
 	}
+	if anonymous {
+		plot = technicalPlot(plot)
+	}
 	if !recheck() {
 		return
 	}
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, plotPage(band, plot, p.UpdatedAt))
+}
+
+// Build a new view instead of blanking known notes. Every text field in a
+// plot, including the instrument and equipment columns, can be handwritten.
+// Publish only catalogue words and fixed technical vocabulary. Slot numbers
+// join channels to positions locally, without reusing a member identifier.
+func technicalPlot(b plotBody) plotBody {
+	out := plotBody{House: b.House}
+	type key struct {
+		anchor int64
+		role   string
+	}
+	slots := map[key]int64{}
+	terms := func(v string, allowed ...string) string {
+		for _, label := range allowed {
+			if strings.EqualFold(label, v) {
+				return label
+			}
+		}
+		return ""
+	}
+	instrument := func(v string) string {
+		if i, ok := instruments.Of(v); ok {
+			return i.Name
+		}
+		return plotKinds["overig"]
+	}
+	position := func(i int64) string { return "Positie " + strconv.FormatInt(i, 10) }
+	var n int64
+	for _, item := range b.Items {
+		if item.Out || plotKinds[item.K] == "" {
+			continue
+		}
+		it := plotItem{K: item.K, X: item.X, Y: item.Y}
+		if item.K == "persoon" {
+			n++
+			it.L, it.Anchor = position(n), n
+			for _, role := range item.Roles {
+				slots[key{item.Anchor, role}] = n
+				name := instrument(role)
+				if !slices.Contains(it.Roles, name) {
+					it.Roles = append(it.Roles, name)
+				}
+			}
+		}
+		out.Items = append(out.Items, it)
+	}
+	for _, line := range b.Inputs {
+		if line.Out {
+			continue
+		}
+		in := plotInput{Ch: line.Ch,
+			Src:   terms(line.Src, "Kick", "Snare", "Overhead L", "Overhead R", "Gitaarversterker"),
+			Mic:   terms(line.Mic, "Mic", "DI", "SM58", "SM57", "Beta 52"),
+			Stand: terms(line.Stand, "kort", "clip", "hoog", "galg")}
+		if in.Src == "" {
+			base, suffix := line.Src, ""
+			for _, end := range []string{" L", " R"} {
+				if before, ok := strings.CutSuffix(base, end); ok {
+					base, suffix = before, end
+					break
+				}
+			}
+			in.Src = instrument(base) + suffix
+		}
+		if ref := line.Ref; ref != nil {
+			if slot := slots[key{ref.M, ref.Role}]; slot != 0 {
+				in.Who = position(slot)
+				in.Ref = &sourceRef{M: slot, Role: instrument(ref.Role), N: ref.N}
+			}
+		}
+		out.Inputs = append(out.Inputs, in)
+	}
+	return out
 }

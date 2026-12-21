@@ -89,6 +89,7 @@ export async function update(root,action,args=[],io={}) {
     const bridge=io.bridge??((op,body)=>{
       if(typeof config.bridge==='string')return adapter(config.bridge,op,body);
       const {binary,data}=config.bridge;
+      need(config.targets.find(t=>t.enabled).service.kind==='app'&&data==='/var/lib/akkoord/akkoord.db','use the native service database or a fixed adapter');
       need(isAbsolute(binary)&&isAbsolute(data),'specify the installed app and its database');
       try{
         const out=execFileSync(binary,['admin','update',op,'-data',data],{input:JSON.stringify(body),timeout:30000,maxBuffer:65536,stdio:['pipe','pipe','pipe']});
@@ -195,9 +196,13 @@ export async function update(root,action,args=[],io={}) {
       } catch {
         if(deferred){entry.state='deferred';save(root,journal);return {plan,target,state:'deferred'}}
       }
+      // A lost final receipt must remain recoverable even after offer expiry.
+      entry.state=state==='done'?'reporting':state;
+      save(root,journal);
+      const ack=await bridge('finish',{plan,reservation:ticket.reservation,results:[{target,state}]});
+      need(ack.plan===plan&&ack.targets?.some(x=>x.target===target&&x.state===state),'unconfirmed receipt');
       entry.state=state;
       save(root,journal);
-      await bridge('finish',{plan,reservation:ticket.reservation,results:[{target,state}]});
       if(state!=='done') return {plan,target,state};
     }
     save(root,journal);

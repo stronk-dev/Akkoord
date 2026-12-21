@@ -7812,7 +7812,10 @@ Open *Band → Spullen* to add one item, choose personal or band ownership and r
 At a gig the appointment uses the same checklist. Its starting quantities come from
 the band profile and the people playing. Unconfirmed offers do not add equipment.
 No rehearsal overrides or rehearsal room bookings are carried into a gig. Members
-record venue supplies and assign carriers for that date. A released technical view
+record venue supplies and assign carriers for that date. Open a line and choose
+*Aantallen verdelen* to enter how many the venue provides and who brings the
+band’s share. For three monitors with one from each, one remains open.
+A released technical view
 contains only standard equipment labels and counts. Custom labels, names and
 loans stay with the band.
 

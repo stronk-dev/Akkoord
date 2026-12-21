@@ -58,6 +58,7 @@ deploy-plan:
 
 test-roles:
 	python3 -B deploy/test_roles.py
+	node --test deploy/install.test.mjs deploy/update.test.mjs
 
 # Partijen on the deployment host. Defaults to status. See deploy/stems/README.md.
 #   make stems ACTION=plan STEMS_WORKSPACE=42
