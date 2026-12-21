@@ -1,5 +1,6 @@
 // Real event, archive worker, ffmpeg media, private trays and band sharing.
 // Only the camera and provider are synthetic. No external traffic.
+import { releaseClip } from './video-standalone.mjs';
 import {execFileSync} from 'node:child_process';
 import {page, check, finish} from './cdp.mjs';
 import {fake} from './live-rtc.mjs';
@@ -77,6 +78,9 @@ try {
     await host.click(tile(source.id));
     const action='dialog.mlb[open] [data-archive-action=clip]';
     check(await visible(host,action)&&await host.until(`const v=document.querySelector('dialog.mlb[open] video');return v?.readyState>=1&&v.duration>4`,12000),w+' original has playable media and a clip action');
+    await host.click('dialog.mlb[open] [data-archive-action=release]');
+    check(await visible(host,'#relDlg[open] [name=title]')&&await fit(host,'#relDlg')&&await host.ev(`return document.querySelector('#relDlg [name=kind]').value==='live'`),w+' open full stream as a live release');
+    await host.click('#relDlg [data-rel=no]');
     await host.click(action);
     check(await visible(host,'#archiveClip[open] [data-marks] button')&&await fit(host,'#archiveClip'),w+' clip dialog and saved mark fit');
     await host.click('#archiveClip [data-marks] button');
@@ -104,6 +108,10 @@ try {
   if (!clip) throw Error('clip did not reach the owner’s tray');
   check(await status(member,media(clip.id))===404,'the other member cannot open the unsent clip');
   check(await visible(host,tile(clip.id))&&await visible(host,tile(source.id)),'the open tray gains a clip alongside the original');
+  await host.click(tile(clip.id));
+  const film=await releaseClip(host,'dialog.mlb[open]',clip.id);
+  await host.click('dialog.mlb[open] [data-m=lbclose]');
+  check(await status(member,film.video)===200&&await status(member,media(clip.id))===404&&await status(member,url)===404,'release of a clip exposes neither private tray item');
   await host.click(`#rnMedia [data-m=pick][data-id="${source.id}"]`);
   check(await host.until(`return document.querySelector('#rnMedia [data-m=share]')?.textContent.includes('(1)')&&!document.querySelector('#rnMedia [data-m=pick][data-id="${source.id}"]').checked`),'share only the clip');
   await host.click('#rnMedia [data-m=share]');

@@ -32,7 +32,7 @@ import type { MItem } from './media.ts';
 
 export const releaseKinds = { demo: 'Demo', live: 'Live', studio: 'Studio' } as const;
 export interface Release {
-  media_id?: number; video?: string; low_video?: string;
+  media_id?: number; video_locked?: boolean; video?: string; low_video?: string;
   comment_mode?: 'on' | 'aanhang';
   recommendable?: boolean; rec_owners?: RecOwner[]; recs?: Recommendation[];
   credits?: Credit[]; links?: ExternalLink[]; wave?: string; cover_only?: boolean;
@@ -127,7 +127,7 @@ ak-premiere .liveChat{flex:2 1 19rem;max-height:min(420px,65svh)}
 ak-premiere[data-live]+ak-preview:not([data-current]){display:none}
 #relPlan:not([hidden]){display:grid;gap:6px}
 @media (max-width:700px){.relpage:has(ak-premiere,video) .relcov{max-width:80px}}
-#relDlg form{display:grid;gap:12px}#relDlg textarea{width:100%;font:inherit;min-height:88px}
+#relDlg form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}#relDlg fieldset,#relDlg label{min-width:0}#relDlg h2{overflow-wrap:anywhere}#relDlg textarea{width:100%;font:inherit;min-height:88px}
 #relDlg fieldset{border:0;padding:0;margin:0;display:grid;gap:4px}#relDlg legend{font-size:13px;font-weight:600;color:var(--mut);margin-bottom:4px}
 @media (max-width:700px){.relpage{grid-template-columns:1fr}.relpage .relcov{max-width:260px}.rellist li{flex-wrap:wrap}}
 `;
@@ -156,10 +156,11 @@ export async function releaseVideo(it: MItem) {
     api<{ releases: Release[]; covers?: boolean; public_page?: string; covers_on?: boolean; public_url?: string }>('GET', person ? '/api/me/releases' : '/api/band/releases'),
     person ? api<{ card: { on: boolean; id?: number; name: string } }>('GET', '/api/me/muzikantkaart') : null
   ]);
-  if (owner() !== who || !page.ok || card && !card.ok) return;
+  if (owner() !== who) return;
+  if (!page.ok || card && !card.ok) { toast(t('firstmovie.load')); return }
   const profile = card?.j.card;
   if (profile?.id && !profile.on) { toast(t('relfilm.card')); return }
-  const rel = page.j.releases.find(x => x.media_id === it.id && x.state === 'live');
+  const rel = page.j.releases?.find(x => x.media_id === it.id && x.state === 'live');
   const ref: TakeRef = { video: true, id: it.id, day: it.night?.day || localDateTime(Date.now()).slice(0, 10),
     name: it.name.replace(/\.[a-z0-9]{2,5}$/i, '') || 'Video', kind: it.source_stream || it.night?.event ? 'live' : 'demo',
     newCard: profile && !profile.on ? profile.name : undefined };
@@ -273,6 +274,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
     d.onclose = () => end(null);
     f.onsubmit = async e => {
       e.preventDefault();
+      if (who !== owner()) { end(null); return }
       const save = $('relSave') as HTMLButtonElement;
       const coverPick = (f.querySelector<HTMLInputElement>('[name=cover]:checked')?.value ?? 'none') as Release['cover'];
       const file = el('file').files?.[0];
@@ -313,6 +315,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
         toast('Je Muzikantkaart staat aan.');
       }
       const r = await api<Release & { video_audio?: boolean; no_duration?: boolean; lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number; max?: number }>(rel ? 'PUT' : 'POST', rel ? `${endpoint}/${rel.id}` : endpoint, body);
+      if (who !== owner() || !d.open) { end(null); return }
       save.disabled = false;
       if (!r.ok) {
         const j = r.j;
@@ -437,7 +440,7 @@ export async function showOwnReleases(el: HTMLElement) {
     const why = x.hidden ? 'Verborgen door beheer' : gone ? (x.take_gone ? 'Ingetrokken: de take is niet meer van de band' : 'Ingetrokken') : AUD[x.audience] + (x.chosen && x.chosen !== x.audience ? ' (een cover blijft op deze server bij de aanhang)' : '');
     return `<li data-release="${x.id}" class="${gone ? 'gone' : ''}">${coverHtml(x, 48)}<span class="grow">${gone ? `<b>${esc(x.title)}</b>` : `<a class="relt" href="${esc(x.page)}">${esc(x.title)}</a>`}
       <br><span class="small">${esc(planned(x) || longDay(x.day))} · ${esc(why)}${x.own_work ? ' · Eigen werk' : ' · Cover'}${x.updated && !gone ? ' · Bijgewerkt' : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">Openbare pagina</a>` : ''}</span>${plays(x)}</span>
-      ${gone ? '' : `<span class="acts"><button type="button" class="sm" data-rel="edit">${icon('pencil')} Bewerken</button><button type="button" class="sm" data-rel="withdraw">${icon('x')} Intrekken</button></span>`}</li>`;
+      ${gone ? '' : `<span class="acts">${x.video_locked ? '' : `<button type="button" class="sm" data-rel="edit">${icon('pencil')} Bewerken</button>`}<button type="button" class="sm" data-rel="withdraw">${icon('x')} Intrekken</button></span>`}</li>`;
   };
   const sum = nums && summary(nums);
   el.innerHTML = `<h3 id="uitgavenH">${icon('send')} Uitgaven</h3>

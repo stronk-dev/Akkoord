@@ -57,6 +57,16 @@ func TestReleaseVideo(t *testing.T) {
 		t.Fatal("private source exposed", listener)
 	}
 	want(t, f.member.do("GET", "/api/media/"+itoa(v.ID), nil, nil), 404)
+	var bandmate releaseView
+	want(t, f.member.do("GET", api, nil, &bandmate), 200)
+	if !bandmate.VideoLocked || bandmate.MediaID != 0 {
+		t.Fatal("bandmate cannot edit the uploader’s private source")
+	}
+	want(t, f.member.do("PUT", path+"/"+id, map[string]any{"audience": "scene"}, nil), 404)
+	want(t, f.host.do("PUT", path+"/"+id, map[string]any{"media_id": v.ID + 1}, nil), 400)
+	if _, err := f.st.DB.Exec("UPDATE releases SET recording_id=1 WHERE id=?", saved.ID); err == nil {
+		t.Fatal("ambiguous release source")
+	}
 	for _, url := range []string{saved.Video + "&dl=1", api + "/video?v=o", api + "/video?v=p"} {
 		want(t, f.visitor.do("GET", url, nil, nil), 404)
 	}
@@ -83,11 +93,16 @@ func TestReleaseVideo(t *testing.T) {
 		}
 	}
 	_, probe := FindFFmpeg("", "")
-	streams, err := exec.Command(probe, "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", f.s.media.Path(releaseSound(v.ID))).Output()
+	another := v
+	another.SHA += "other"
+	if releaseSound(v) == releaseSound(another) {
+		t.Fatal("a reused ID must not inherit a listening copy")
+	}
+	streams, err := exec.Command(probe, "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", f.s.media.Path(releaseSound(v))).Output()
 	if err != nil || strings.TrimSpace(string(streams)) != "audio" {
 		t.Fatal("not strictly audio", string(streams), err)
 	}
-	setVideoTarget(t, f.s, f.ws, "frameworks", true)
+	setVideoTarget(t, f.s, f.ws, "frameworks", false)
 	for i := 0; i < 4; i++ {
 		f.s.fwTick(t.Context())
 	}
@@ -95,6 +110,11 @@ func TestReleaseVideo(t *testing.T) {
 	code, body, h = pubGet(t, f.ts.URL+page, nil)
 	if code != 200 || key == "" || !strings.Contains(body, "/kijken/"+key) || strings.Contains(body, "fwjwt=") {
 		t.Fatalf("missing viewer %d %v %v", code, h, f.fake.Calls)
+	}
+	var signed videoGrant
+	want(t, f.visitor.do("GET", api+"/play", nil, &signed), 200)
+	if signed.Via != "akkoord" {
+		t.Fatal("a public release must not change the operator's signed-in playback policy")
 	}
 	var grant publicLiveGrant
 	want(t, f.visitor.do("POST", "/api/kijken/"+key+"/play?protocol=HLS", nil, &grant), 200)

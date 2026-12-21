@@ -22,7 +22,7 @@ import (
 // viewer may not see is a 404, the same as an unknown id.
 //
 //	GET  /api/band/releases               the band's releases, withdrawn ones too (lids)
-//	POST /api/band/releases               {recording, title?, note?, day?, audience, download?, replies?, own_work?, cover?}
+//	POST /api/band/releases               {recording or media_id, title?, note?, day?, audience, download?, replies?, own_work?, cover?}
 //	PUT  /api/band/releases/{id}          the same fields; {state: "withdrawn"} = Intrekken
 //	PUT  /api/band/releases/{id}/cover    an image body (JPEG, PNG, WebP, ≤ 2 MB), or {cover: none|logo}
 //	GET  /api/directory/{id}/channel      a band's releases the viewer may see, newest first
@@ -70,6 +70,7 @@ const (
 // releaseView is a release as a viewer sees it. The lid fields are only
 // filled for the band's own lids.
 type releaseView struct {
+	VideoLocked   bool   `json:"video_locked,omitempty"`
 	MediaID       int64  `json:"media_id,omitempty"`
 	Video         string `json:"video,omitempty"`
 	LowVideo      string `json:"low_video,omitempty"`
@@ -127,16 +128,17 @@ type releaseView struct {
 
 // releaseCtx is one release with what the rules need.
 type releaseCtx struct {
-	video   store.Media
-	take    store.CardRecording
-	card    store.MusicianCard
-	x       store.Release
-	rec     store.Recording
-	recOK   bool // the take is still a published take of the band
-	own     bool // the take's eigen werk tick now
-	aud     string
-	tier    string // the viewer's tier in the band
-	blocked bool
+	videoEditor bool
+	video       store.Media
+	take        store.CardRecording
+	card        store.MusicianCard
+	x           store.Release
+	rec         store.Recording
+	recOK       bool // the take is still a published take of the band
+	own         bool // the take's eigen werk tick now
+	aud         string
+	tier        string // the viewer's tier in the band
+	blocked     bool
 }
 
 func (c releaseCtx) live() bool { return c.x.State == "live" && !c.x.ModHidden && c.recOK }
@@ -156,7 +158,7 @@ func (s *server) loadRelease(ctx context.Context, m store.Member, id int64) (rel
 }
 
 func (s *server) releaseContext(ctx context.Context, m store.Member, x store.Release, tiers map[int64]string) (releaseCtx, error) {
-	c := releaseCtx{x: x}
+	c := releaseCtx{x: x, videoEditor: x.Account != 0 && x.Account == m.Account || x.Band != 0 && m.Workspace.ID == x.Band && m.ID != 0 && m.ID == x.CreatedBy}
 	if x.Account != 0 {
 		c.card, _ = s.st.Card(ctx, x.Account)
 		if x.MediaID != 0 {
@@ -235,7 +237,11 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 		}
 	}
 	if tierMay(c.tier, ruleBeheer) {
-		v.MediaID = x.MediaID
+		if c.videoEditor {
+			v.MediaID = x.MediaID
+		} else if x.MediaID != 0 {
+			v.VideoLocked = true
+		}
 		v.ReleaseAt = x.ReleaseAt
 		v.Mine, v.Recording, v.Chosen, v.OwnWork, v.AllowDown, v.Replies, v.State, v.Hidden, v.Gone =
 			true, x.Recording, x.Audience, c.own, x.Download, x.Replies, x.State, x.ModHidden, !c.recOK
@@ -435,6 +441,8 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 		return "own_work", nil
 	case !own && x.Audience != store.AudAanhang && !s.st.ReleaseCoversOn(ctx):
 		return "covers", nil
+	case x.MediaID != 0 && x.Account == 0 && s.quotesAnySong(ctx, m.Workspace.ID, x.Title):
+		return "lyrics", nil
 	case x.Account != 0 && s.cardQuote(ctx, x.Account, x.Title, x.Note), x.Account == 0 && s.quotesAnySong(ctx, m.Workspace.ID, x.Note):
 		return "lyrics", nil
 	}
@@ -540,7 +548,11 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 	x, err = s.st.CreateRelease(ctx, m, x)
 	switch {
 	case errors.Is(err, store.ErrConflict):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "this take already has a release", "release": s.st.LiveRelease(ctx, rec.ID, true)})
+		existing := s.st.LiveRelease(ctx, rec.ID, true)
+		if req.MediaID != 0 {
+			existing = s.st.LiveVideoRelease(ctx, req.MediaID)
+		}
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "already released", "release": existing})
 		return
 	case err != nil:
 		serverErr(w, err)

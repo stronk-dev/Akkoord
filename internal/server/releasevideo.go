@@ -2,24 +2,29 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-func releaseSound(id int64) string { return strconv.FormatInt(id, 10) + ".release.m4a" }
+// SQLite can reuse a deleted media ID. A stale copy left by an interrupted
+// cleanup must never be selected for a different source.
+func releaseSound(v store.Media) string {
+	return fmt.Sprintf("%d.release.%d.%x.m4a", v.ID, v.CreatedAt, sha256.Sum256([]byte(v.SHA)))
+}
 
 // A separate derivative, alongside the playback copies. Never serve a
 // video as audio, even when the operator switches delivery off later.
 func (s *server) prepareReleaseSound(ctx context.Context, v store.Media) error {
 	unlock := s.mediaLocks.lock(v.ID)
 	defer unlock()
-	name := releaseSound(v.ID)
+	name := releaseSound(v)
 	if s.media.Size(name) > 0 {
 		return nil
 	}
@@ -61,7 +66,7 @@ func (s *server) videoSource(ctx context.Context, x store.Release) (store.Media,
 		day = s.now().Format(time.DateOnly)
 	}
 	// Keep the private filename and tray metadata out of the publisher list.
-	return v, store.Recording{Name: "Video", Day: day, Event: v.Night.Event, Song: v.Song, Duration: v.Duration, Mime: "audio/mp4", Ext: "m4a", Size: s.media.Size(releaseSound(v.ID))}, nil
+	return v, store.Recording{Name: "Video", Day: day, Event: v.Night.Event, Song: v.Song, Duration: v.Duration, Mime: "audio/mp4", Ext: "m4a", Size: s.media.Size(releaseSound(v))}, nil
 }
 
 func (s *server) loadReleaseVideo(ctx context.Context, c *releaseCtx) {
@@ -91,7 +96,7 @@ func (s *server) prepareVideoRelease(w http.ResponseWriter, r *http.Request, x s
 }
 
 func (s *server) serveReleaseSound(w http.ResponseWriter, r *http.Request, c releaseCtx, download bool) {
-	f, err := s.media.Open(releaseSound(c.video.ID))
+	f, err := s.media.Open(releaseSound(c.video))
 	if err != nil {
 		writeErr(w, 404, "no listening copy")
 		return
