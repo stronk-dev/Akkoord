@@ -209,10 +209,9 @@ content onto every participating server.
 
 ---
 
-## 4. Charging money
+## 4. Plans and exports
 
-Akkoord does not charge money. There is no billing, payment provider or price in the code;
-plans are limits the server admin sets.
+The server admin sets each band's plan. Akkoord has no billing code.
 
 ### 4.3 What a plan needs in the data model
 
@@ -235,7 +234,7 @@ Built (migrations 0031 and 0075, `internal/store/admin.go`, `capabilities.go`):
   sets it. Nothing is deleted by any limit or status; reading, playing and export keep
   working in a read-only band.
 
-### 4.4 Exports (needed whatever is chosen)
+### 4.4 Exports
 
 Built: **Band → Exporteren** (`GET /api/band/export`, lid only) and **Mijn gegevens
 downloaden** (`GET /api/account/export`), both streamed as zip files without a temp file
@@ -246,16 +245,11 @@ the planner and played log, the members list, recording originals shared with th
 DESIGN §6 lists the contents. Both are reads, so they work in a read-only band. The same
 format is meant as the **import** for moving a band (§3.4); import is not built.
 
-### 4.6 Rule 5 and payment
+### 4.6 Rule 5 and external services
 
-Payment is not part of the product, and AGENTS.md rule 5 has no billing exception: the server
-calls no payment provider. Any future payment flow would need its own rule 5 decision and,
-as designed here, would be off unless the admin configures it, reached only by an explicit
-redirect, would send a provider only a random reference, plan, period and amount (never names,
-ids or band content), load no provider scripts on Akkoord pages, store no email or card data,
-and never limit a band because a provider is unreachable.
-
-Third-party object storage is covered by the operator-storage part of rule 5 (TOPOLOGY §11).
+AGENTS.md rule 5 allows operator-configured object storage (TOPOLOGY §11).
+It has no billing exception. The server calls no payment provider, and plan
+enforcement depends entirely on local data.
 
 ---
 
@@ -265,15 +259,15 @@ Third-party object storage is covered by the operator-storage part of rule 5 (TO
 |---|---|---|
 | **Now** | — | Built: plans and capabilities as limits, per-band upload quotas, band and personal export, the recording storage interface with local, S3 and storage-worker placement, the persisted job queue with per-band fairness, F0 node identity, local cells (TOPOLOGY §6.3). |
 | **Next** | media beyond a few TB, a busy filming band, a weekend encode backlog | Media origin on (`-media-url`); band import and the *verhuisd* tombstone; remote runners (TOPOLOGY §4.3) after the rule 5 decision. |
-| **Later** | a scene wants its own server connected to ours, or one server becomes too heavy to operate | Server-to-server spaces and directory (§3.3) with a peer allowlist; cells (TOPOLOGY §6). |
+| **Later** | independent operators need to connect their servers, or one server becomes too heavy to operate | Server-to-server spaces and directory (§3.3) with a peer allowlist; cells (TOPOLOGY §6). |
 | **Not planned** | | ActivityPub or Matrix for private band data; Postgres. |
 
 ---
 
 ## 7. Decisions
 
-- **Audience:** our circle plus the bands it invites. Bands without a contact apply through
-  the admin-approved *Band aanvragen* (DESIGN §6.4).
+- **Access** is by invitation or an admin-approved request through *Band aanvragen*
+  (DESIGN §6.4).
 - **Plans:** limits and capabilities assigned by the admin; no payment flow is built.
 - **A band whose plan has run out** (status reason `plan`, set by the admin): after a grace
   period the whole band becomes read-only until the admin lifts it. Nothing is deleted, and
