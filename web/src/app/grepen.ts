@@ -402,12 +402,24 @@ export function sharedCollection(){
   const c=cur();
   return c.own||c.loc||!c.sid?undefined:c.sid;
 }
+/** Only link to a single library chord. A separate slash bass would be lost. */
+export function libraryChord(q: string) {
+  if (!q || q.length > 32 || /\s/.test(q)) return null;
+  const f = findChord(q);
+  return f && typeof f.k === 'string' && f.bass == null ? f : null;
+}
+
 export function showGrepen(following=false) {
   // A tool of Oefenen (U85): on a phone the object header, back to Oefenen (U93).
   objectHead(document.querySelector<HTMLElement>('#vGrepen .gwrap')!, { back: '/oefenen', backLabel: 'Oefenen', title: 'Grepen' });
-  pendingCollection = Number(new URLSearchParams(location.search).get('collectie'));
+  const params = new URLSearchParams(location.search);
+  const q = params.get('akkoord') || '', chord = libraryChord(q);
+  pendingCollection = Number(params.get('collectie'));
   if (pendingCollection > 0) revealCollection();
-  else if(following){lv.tab='lib';drawTabs()}
+  else if (chord) {
+    $<HTMLInputElement>('gQ').value = q;
+    lv.tab = 'lib'; lv.root = chord.r; lv.q = chord.k; lv.fam = 'Alle'; sel = null;
+  } else if (following) lv.tab = 'lib';
   useTuning(TUNINGS[0]); // the library is standard tuning; songs set their own
   drawAll();
 }

@@ -93,6 +93,16 @@ try {
   check(await A.until(`return !document.getElementById('srch').hidden&&document.querySelector('#srch .sropt[href="#voorstellen"]')`), 'a quick Enter without a match leaves proposing a song to the member');
   await A.ev(key('Escape'));
 
+  // A chord query must open that grip even with a fast Enter. Single-letter
+  // chords are local matches and do not need a server round trip.
+  await A.click('#srchBtn');
+  await A.ev(`${typeQ('F#m7')};${key('Enter')}`);
+  check(await A.until(`return location.pathname.endsWith('/grepen') && new URLSearchParams(location.search).get('akkoord')==='F#m7' && !!document.querySelector('#gLib:has([data-r="6"].on):has([data-q="m7"].on) #gGrid button.gb svg')`), 'a sharp minor seventh opens the matching library and diagram');
+  await A.click('#srchBtn');
+  await A.ev(typeQ('C/E'));
+  check(await A.until(`return !document.querySelector('#srh-grip') && document.querySelector('#srList').textContent.includes('C/E')`), 'no misleading C grip for a separate slash bass');
+  await A.ev(key('Escape'));
+
   // Phone: the magnifier in the top bar opens it, the dialog fits the screen.
   await A.size(390, 844);
   await A.go('/liedjes');
@@ -103,6 +113,10 @@ try {
   await A.shot?.(process.env.SHOT_DIR ? process.env.SHOT_DIR + '/search-phone.png' : '/dev/null');
   await A.ev(`document.querySelector('#srch .sropt').click()`);
   check(await A.until(`return document.getElementById('srch').hidden&&location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/${alg}'`), 'phone: tapping a result opens it');
+  await A.click('#srchBtn');
+  await A.ev(typeQ('G'));
+  await A.click('#srList a[href="/grepen?akkoord=G"]');
+  check(await A.until(`return location.pathname.endsWith('/grepen') && !!document.querySelector('#gLib:has([data-r="7"].on):has([data-q="maj"].on) #gGrid button.gb svg')`), 'phone: tap a single-letter chord to open its diagram');
   // Pages and settings: "pedaal" finds the pedal setting and lands on it.
   await A.go('/liedjes');
   await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))`);
