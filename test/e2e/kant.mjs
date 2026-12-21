@@ -110,7 +110,7 @@ try {
     return {ctx:!!document.querySelector('.ctx'), edit:!!b.querySelector('[contenteditable], [data-sb=name], .sb-chip'), name:b.querySelector('.sb-n')?.textContent, note:b.querySelector('.sb-k')?.textContent,
       tiles:[...b.querySelectorAll('.sb-tile')].map(t=>t.textContent.trim()), groups:[...b.querySelectorAll('.sb-gh')].map(g=>g.textContent),
       lit:sec?.dataset.sec, clear:!!r && (q.right<=r.left||q.left>=r.right||q.bottom<=r.top||q.top>=r.bottom), emoji:/\\p{Extended_Pictographic}/u.test(b.textContent), svgs:b.querySelectorAll('svg').length}`, 3000);
-  check(pan && !pan.ctx && pan.name === 'Refrein' && pan.note === 'Fuzz aan · ingetogen, bouwt op' && pan.tiles.join('|') === 'Oefenen|Werklijst|Kanttekening|Tab hieronder'
+  check(pan && !pan.ctx && pan.name === 'Refrein' && pan.note === 'Fuzz aan · ingetogen, bouwt op' && pan.tiles.join('|') === 'Wissels drillen|Werklijst|Kanttekening|Tab hieronder'
     && !pan.groups.length && !pan.edit && pan.lit === 'Refrein' && pan.clear && !pan.emoji && pan.svgs >= 4,
     'at 1440 a header tap opens the section panel: title, note, four reading tiles, line icons; the section is lit and not covered', pan);
   console.log('section panel at 1440:', JSON.stringify(pan) ?? JSON.stringify(await p.ev("const b=document.getElementById('secBar');return {bar:!!b,hidden:b?.hidden,ctx:document.querySelector('.ctx')?.textContent.slice(0,80),html:b?.innerHTML.slice(0,200),lit:document.querySelector('#pages .ak-ssel')?.dataset.sec,style:b?.getAttribute('style')}")));
@@ -119,12 +119,12 @@ try {
   check(await p.until("return document.getElementById('secBar').hidden && !document.querySelector('#pages .ak-ssel')", 2000), 'a second tap on the header closes it');
   // The secondary gesture opens the same reading panel.
   await p.ev(`const h=${header('Refrein')},r=h.getBoundingClientRect();h.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5}))`);
-  check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&!document.querySelector('.ctx')&&!b.querySelector('[contenteditable],.sb-chip')&&[...b.querySelectorAll('.sb-tile')].map(e=>e.textContent.trim()).join('|')==='Oefenen|Werklijst|Kanttekening|Tab hieronder'`),'right click opens the same four reading actions');
+  check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&!document.querySelector('.ctx')&&!b.querySelector('[contenteditable],.sb-chip')&&[...b.querySelectorAll('.sb-tile')].map(e=>e.textContent.trim()).join('|')==='Wissels drillen|Werklijst|Kanttekening|Tab hieronder'`),'right click opens the same four reading actions');
   await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await sleep(200);
   // A long press (here: right click) in the section's body keeps the section's own menu (P50 regression).
   await p.ev(`const l=${lyric('Laat maar komen')},r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5}))`);
   const bm = await p.until(`const c=document.querySelector('.ctx'); if(!c) return; return [...c.querySelectorAll('button .mi-l')].map(b=>b.firstChild.textContent)`, 3000);
-  check(['Kanttekening', 'Op mijn werklijst', 'Wissels drillen', 'Grepen in de tabel'].every(x => bm?.includes(x)), 'a long press in a section body keeps the section menu with Werklijst, Oefen de reeks and grips', bm);
+  check(['Kanttekening', 'Op mijn werklijst', 'Wissels drillen', 'Grepen in de tabel'].every(x => bm?.includes(x)), 'a long press in a section body keeps the section menu with Werklijst, Wissels drillen and grips', bm);
   // Escape belongs to the focused menu item. Dispatching on document skips it.
   for (const type of ['rawKeyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   check(await p.until("return !document.querySelector('.ctx')"), 'Escape dismisses the section menu before editing');

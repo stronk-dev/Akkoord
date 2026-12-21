@@ -296,7 +296,7 @@ try {
 
   // A section from the song's context menu: its reeks.
   await A.go(`/liedjes/${song.id}`);
-  await sectionAction('Refrein','Oefenen');
+  await sectionAction('Refrein','Wissels drillen');
   check(await A.until(`return document.querySelectorAll('#prReeksen li').length===1 && document.querySelector('#prReeksen li .small').textContent==='C G D G Bm C' && 1`), 'section menu → its reeks in play order',
     await A.ev(`return [location.search, document.getElementById('prList')?.textContent.slice(0,200)]`));
 

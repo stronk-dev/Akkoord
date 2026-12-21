@@ -425,7 +425,7 @@ try {
       // The band song's status is a chip beside the title in the phone's object header (U86); one tap opens the choice.
       check(await A.ev(`const b=document.querySelector('.view.active .objhead [data-objchip]'),t=document.querySelector('.view.active .objhead .objtitle');
         const r=b?.getBoundingClientRect(),q=t?.getBoundingClientRect();
-        return !!r&&r.width>0&&Math.abs((r.top+r.bottom)/2-(q.top+q.bottom)/2)<14&&/Oefenen/.test(b.textContent)`), 'status chip in the song header at 390');
+        return !!r&&r.width>0&&Math.abs((r.top+r.bottom)/2-(q.top+q.bottom)/2)<14&&/Instuderen/.test(b.textContent)`), 'status chip in the song header at 390');
       await A.click('.view.active .objhead [data-objchip]');
       check(await A.until(`return [...document.querySelectorAll('.pop.sheet [role=menuitemradio]')].some(b=>/Klaar/.test(b.textContent))`), 'one tap on the status chip opens the choice at 390');
       await A.ev(`document.querySelector('.pop.sheet [role=menuitemradio]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
@@ -561,11 +561,11 @@ try {
   await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Klaar')).click()`);
   check(await A.until(`return (await (await fetch('/api/songs/${other}')).json()).status==='klaar'`), 'row menu: Klaar in one tap');
   check(await A.until(`return document.querySelector('#sList [data-k="b${other}"] .stw')?.dataset.st==='klaar' && location.pathname.endsWith('/liedjes/${id}')`), 'row menu: the row says Klaar and the open song stays open');
-  // The status word on the row is a shortcut too: tap it, pick Oefenen, then back to Klaar.
+  // The status word on the row is a shortcut too: tap it, pick Instuderen, then back to Klaar.
   await A.click(`#sList [data-k="b${other}"] .stw`);
   check(await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]')];return b.length===5&&b.at(-1).textContent.startsWith('Niet meer')&&b.find(x=>x.classList.contains('on'))?.textContent.startsWith('Klaar')`), 'row status word: a menu of the five statuses (Niet meer last), Klaar ticked');
-  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Oefenen')).click()`);
-  check(await A.until(`return (await (await fetch('/api/songs/${other}')).json()).status==='oefenen' && location.pathname.endsWith('/liedjes/${id}')`), 'row status word: Oefenen in one tap, the open song stays');
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Instuderen')).click()`);
+  check(await A.until(`return (await (await fetch('/api/songs/${other}')).json()).status==='oefenen' && location.pathname.endsWith('/liedjes/${id}')`), 'row status word: Instuderen in one tap, the open song stays');
   await A.until(`return document.querySelector('#sList [data-k="b${other}"] .stw')?.dataset.st==='oefenen'`);
   await A.ev(`await fetch('/api/songs/${other}',{method:'PATCH',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({status:'klaar'})})`);
   await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sList [data-song-menu="${other}"]')`);
