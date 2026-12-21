@@ -22,13 +22,17 @@ async function checkInbox(page, width) {
     const card=root?.querySelector('#talkIndex > .jcard');
     const row=card?.querySelector('a.tkix');
     const search=root?.querySelector('#talkIndex input[type=search]');
-    if (!row || !search || !location.pathname.endsWith('/overleg/inbox')) return null;
+    const preview=card?.querySelector('a.tkix .tkixl');
+    if (!row || !search || !preview || !location.pathname.endsWith('/overleg/inbox')) return null;
     const css=getComputedStyle(root), left=root.getBoundingClientRect().left+root.clientLeft;
     const innerLeft=left+parseFloat(css.paddingLeft), innerRight=left+root.clientWidth-parseFloat(css.paddingRight);
     const gaps=e=>{const r=e.getBoundingClientRect();return [Math.round(r.left-innerLeft),Math.round(innerRight-r.right)]};
-    return {pane:Math.round(innerRight-innerLeft),search:gaps(search),results:gaps(card),row:gaps(row),
+    const title=preview.parentElement.querySelector('.tkixt').getBoundingClientRect();
+    const line=preview.getBoundingClientRect(), time=preview.parentElement.querySelector('time').getBoundingClientRect();
+    return {beside:line.left>=title.right && line.right<=time.left && line.top<title.bottom && line.bottom>title.top,
+      pane:Math.round(innerRight-innerLeft),search:gaps(search),results:gaps(card),row:gaps(row),
       fit:root.scrollWidth<=root.clientWidth+1 && row.scrollWidth<=row.clientWidth+1};`);
-  check(box && box.pane > 0 && box.fit &&
+  check(box && box.pane > 0 && box.fit && box.beside &&
     [...box.search, ...box.results].every(g => Math.abs(g) <= 2) &&
     box.row.every(g => g >= -1 && g <= 32),
     `Alle gesprekken at ${width}: search and conversation rows use the space after channels`, box);
@@ -39,6 +43,11 @@ async function checkInbox(page, width) {
 try {
   const A = await newPage(BASE);
   await A.join(INV, 'Wiede');
+  const channel = await A.ev(`return (await (await fetch('/api/convs')).json()).find(c=>c.title==='Algemeen').id`);
+  await A.ev(`const r=await fetch('/api/convs/` + channel + `/messages',{method:'POST',
+    headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+    body:JSON.stringify({text:'Zullen we de nieuwe volgorde van de setlijst nog even doornemen voordat we beginnen?'})});
+    if(!r.ok)throw Error('Could not seed the conversation preview');`);
   const out = [];
   for (const [w, h] of SIZES) {
     await A.size(w, h);
