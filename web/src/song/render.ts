@@ -2,7 +2,7 @@
 // so what prints is exactly what was measured.
 
 import { roleIcon } from '../app/roleicon.ts';
-import { tokenize, bareToken, isBarMark } from './chord.ts';
+import { tokenize, bareToken, isBarMark, rhythmMark, type RhythmMark } from './chord.ts';
 import { fmtClock, rowOf, headRow, sectionKants, kantsOn, type Song, type Section } from './parse.ts';
 import { spread, fillRuns, retext, sourceCol } from './anchor.ts';
 import { ROWS, noteRows, roomy, kantRows, KANT_SIZE, contentWidth, pageLeft, isFront, type Fit, type FitOptions, type Block } from './layout.ts';
@@ -13,7 +13,15 @@ import { staffGroups, staffRowHtml, STAFF_CSS, type StaffGroup } from './staff.t
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** A non-chord token on a chord line; a bar line ("|", "||", "|:") is marked so the sheet can move it. */
-const markHtml = (text: string, tok: number) => `<span class="ak-m${isBarMark(text) ? ' ak-bar' : ''}" data-t="${tok}">${esc(text)}</span>`;
+const direction: Record<RhythmMark, string> = {
+  HIT: 'Samen aanslaan', STOP: 'Samen stoppen', PUSH: 'Net vóór de tel inzetten',
+  'N.C.': 'Geen akkoord', TACET: 'Niet spelen', FERMATE: 'Aanhouden tot het teken',
+};
+function markHtml(text: string, tok: number) {
+  const cue = rhythmMark(text);
+  if (cue) return `<span class="ak-rhythm" data-rhythm="${cue}" data-t="${tok}" title="${direction[cue]}">${esc(text.toUpperCase())}</span>`;
+  return `<span class="ak-m${isBarMark(text) ? ' ak-bar' : ''}" data-t="${tok}">${esc(text)}</span>`;
+}
 
 /** Chord line with chord symbols wrapped for styling; spacing kept verbatim. */
 export function chordLineHtml(line: string, n: Notation = PLAIN): string {
@@ -304,6 +312,9 @@ export const PAGE_CSS = `
 .ak-b>div{white-space:pre;overflow:hidden}
 .ak-showparts{max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;font-size:.75em;color:var(--accent-text);background:var(--bg);border:1px solid var(--line);border-radius:1em;padding:0 .6em;min-height:1.55em;line-height:1.5}
 .ak-sh{font-weight:700;color:#6b645c;font-family:Archivo,Inter,system-ui,sans-serif}
+.ak-rhythm{color:var(--ak-chord,#b63521);font-weight:800;text-decoration:underline;text-underline-offset:.12em}
+.ak-rhythm[data-rhythm=STOP],.ak-rhythm[data-rhythm=TACET]{outline:.08em solid currentColor;outline-offset:.04em;text-decoration:none}
+@media print{.ak-rhythm{color:black}}
 .ak-cl{color:var(--ak-chord,#e2462c)}.ak-c{font-weight:var(--ak-chord-w,700)}
 .ak-ck .ak-cl:not(.ak-sc) .ak-c{display:inline-block;vertical-align:top;font-size:calc(var(--ak-ck,1) * 1em);overflow:visible;white-space:pre}
 .ak-sg{display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden}.ak-sg svg{display:block;height:auto}.ak-m{color:#6b645c;font-weight:400}

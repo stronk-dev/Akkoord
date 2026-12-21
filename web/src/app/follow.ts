@@ -17,6 +17,7 @@ import * as P from './recplayer.ts';
 import { mountAlong, unmountAlong, listenAlong, expand, collapse, alongRepeat } from './nowplaying.ts';
 import { icon } from './icons.ts';
 import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
+import { rhythmTrack, rhythmAt, type RhythmCue } from '../song/rhythm.ts';
 import { timeline, spanAt, type TimelineOpts, type Span } from '../song/timeline.ts';
 import { linkSources, songSources, timingLabel } from './sources.ts';
 import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
@@ -76,6 +77,8 @@ let countOn = load('akkoord.play.countin', true);
 let lastTempoRev:number|undefined;
 let tempoScope='', slotBpm:number|undefined, pendingTempo:number|undefined;
 let bpm = 100, bpmSet = false, meter: Meter = { beats: 4, unit: 4 }, taps: number[] = [];
+let directions: RhythmCue[] = [];
+const cue = (t: number) => rhythmAt(directions, t);
 let key = '', body = '', song: Song = parseSong(''), tl: Span[] = [];
 let cur = -1, staged = -1, timer = 0, busy = false;
 // A shortcut follows the latest selection on the next open. An active
@@ -159,7 +162,7 @@ async function play() {
     expand(); showSources(true); return;
   }
   audio(); // unlock audio inside the click
-  if (mode === 'metro') { metro = run(metroPos, bpm, meter, { countIn: countOn, clicks: true }); draw(); return }
+  if (mode === 'metro') { metro = run(metroPos, bpm, meter, { countIn: countOn, clicks: true, cue }); draw(); return }
   if (!media) return;
   if (countOn) {
     const pending = count = new AbortController();
@@ -183,7 +186,7 @@ function seek(t: number) {
   t = Math.max(0, t);
   if (mode === 'metro') {
     const was = !!metro; if (metro) { metro.stop(); metro = null }
-    metroPos = t; if (was) metro = run(t, bpm, meter, { clicks: true });
+    metroPos = t; if (was) metro = run(t, bpm, meter, { clicks: true, cue });
   } else media?.seek(t);
   tick();
 }
@@ -258,6 +261,7 @@ function bindMap(opts:TimelineOpts,duration:number){
   passes=use??(inherited?old:k?estimated(song,opts,duration):[]);
   passesReal=!!use||inherited;
   tl=passes.length?performanceSpans(song,passes,sourceLength,!!use||inherited):plain;
+  directions = rhythmTrack(song, meter, tl, passes);
   if(!dock)return; // Stage also resolves a source before the panel is mounted.
   const show=!!k&&!!refFor&&!!plain.length;
   $('dkTiming').hidden=!show;
@@ -420,7 +424,7 @@ function sync(s = shownSource()): boolean {
   const previous=bpm;
   if (!bpmSet) bpm = slotBpm ?? parseTempo(song.meta.tempo) ?? 100;
   if ((previous!==bpm || patternChanged) && metro) {
-    const t=metro.time(); metro.stop(); metro=run(t,bpm,meter,{clicks:true});
+    const t=metro.time(); metro.stop(); metro=run(t,bpm,meter,{clicks:true, cue});
   }
   if (dock && (changed || patternChanged || previous!==bpm || s.rev!==lastTempoRev)) {
     lastTempoRev=s.rev;
@@ -1078,7 +1082,7 @@ function useFile(f: File) {
 function setBpm(b: number) {
   if (!tempoScope) return;
   bpm = clampBpm(b); bpmSet = true;
-  if (metro) { const t = metro.time(); metro.stop(); metro = run(t, bpm, meter, { clicks: true }) }
+  if (metro) { const t = metro.time(); metro.stop(); metro = run(t, bpm, meter, { clicks: true, cue }) }
   draw();
 }
 
@@ -1145,7 +1149,7 @@ export function openDock(o: { prepared?:boolean; pickOnly?:boolean; min?: boolea
       const shown = shownSource();
       return {
         audio, key: JSON.stringify([key, shown?.occurrence, source, meter]), bpm: shown?.bpm ?? parseTempo(song.meta.tempo),
-        meter, time: now, start: () => loop?.a ?? 0, end: () => loop?.b ?? media?.duration() ?? 0,
+        meter, cue, time: now, start: () => loop?.a ?? 0, end: () => loop?.b ?? media?.duration() ?? 0,
         edges: line?.gaps.map(g => toV(line, g.start)) ?? [], toggle: P.toggle,
       };
     },

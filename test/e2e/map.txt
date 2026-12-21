@@ -905,6 +905,8 @@ web/src/app/reminders.ts         notify
 
 # Occurrence tempo, synchronised click and sheet geometry
 web/src/song/tempo.ts              tempo
+web/src/song/rhythm.ts             tempo songs layout gig play kant review reach
+testdata/rhythm.json               NONE
 web/src/app/sethints.ts           tempo
 web/src/app/setlists.ts           tempo
 internal/server/setlists.go       tempo

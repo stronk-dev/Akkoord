@@ -50,6 +50,8 @@ export function initStagePack(h: Hooks) {
   pulse.id = 'stagePulse'; pulse.hidden = true; pulse.setAttribute('aria-hidden','true');
   onBeat(note => {
     pulse.hidden = !note || !h.open();
+    if (note?.mark && !pulse.hidden) pulse.dataset.rhythm = note.mark;
+    else delete pulse.dataset.rhythm;
     if (!note || pulse.hidden) return;
     pulse.dataset.beat = String(note.beat + 1);
     pulse.dataset.accent = String(note.accent);

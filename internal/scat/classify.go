@@ -119,13 +119,47 @@ func tokenize(line string) []token {
 
 func isBar(text string) bool { return reBar.MatchString(strings.TrimSuffix(text, ",")) }
 
-// isChordLine: at least one chord and nothing but chords, bar/repeat marks and
-// fewer parenthesised remarks than chords.
+// Rhythm words are notation only between written bars. Do not extend
+// isBar: marksOnly uses it on lyric lines, where "stop" may be sung.
+func rhythmMark(text string) string {
+	word := strings.Trim(text, "|")
+	for _, r := range word {
+		if r > 127 {
+			return ""
+		}
+	}
+	switch strings.ToUpper(word) {
+	case "HIT", "STOP", "PUSH", "N.C.", "TACET", "FERMATE":
+		return strings.ToUpper(word)
+	}
+	return ""
+}
+
+func hasRhythm(line string) bool {
+	for _, t := range tokenize(line) {
+		if rhythmMark(t.text) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// isChordLine mirrors web/src/song/chord.ts. Columns count runes here.
 func isChordLine(line string) bool {
+	first, last := -1, -1
+	for col, r := range []rune(line) {
+		if r == '|' {
+			if first < 0 {
+				first = col
+			}
+			last = col
+		}
+	}
 	chords, remarks := 0, 0
 	for _, t := range tokenize(line) {
+		mark := rhythmMark(t.text)
 		switch {
-		case t.chord:
+		case t.chord, mark == "N.C.", mark != "" && first >= 0 && first <= t.col && last >= t.col+len([]rune(t.text))-1:
 			chords++
 		case reRemark.MatchString(t.text):
 			remarks++

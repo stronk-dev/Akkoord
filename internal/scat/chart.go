@@ -8,10 +8,8 @@ import (
 // drops remarks like "(mute)", which could be words.
 func compact(l string) string {
 	var out []string
-	for _, t := range tokenize(l) {
-		if t.chord || isBar(t.text) {
-			out = append(out, t.text)
-		}
+	for _, t := range notationTokens(l) {
+		out = append(out, t.text)
 	}
 	return strings.Join(out, "  ")
 }

@@ -80,7 +80,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
 `lid-stage-key`, `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
-`les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `drummer-click`, `lid-stage-turn`, `lid-stage-sections`,
+`les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `drummer-click`, `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`,
 `leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
 and at a glance `leider-who-sees` (`none`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-carry`,
@@ -5117,6 +5117,12 @@ reason:
   On the sheet, players see the shared chart and their parts by default.
   Tap the hidden names at a section to see the rest, or set Andere partijen
   in Opmaak. Tab and solo visibility still apply.
+- *Stop together at a break* (`drummer-stop`). Write `| HIT . . STOP |`
+  on the chord line. The sheet, paper and Podium show the directions,
+  even to singers in Alleen tekst. With the click running, the same STOP
+  appears beside beat four. The drummer reads it with both hands occupied.
+  A push sounds just ahead of its beat. The metronome keeps counting
+  through rests and the band decides when to release a hold.
 - *Read your part on stage* (`lid-podium-eigen-partij`). Once Podium is
   open, the drummer sees the assigned drum rows without touching the
   screen. Andere partijen tonen in the stage bar (⋯ on a phone) lasts

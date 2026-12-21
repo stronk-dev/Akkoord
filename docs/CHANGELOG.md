@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Shared rhythm directions in bar grids use the song's subdivision and section timing. The chart and scat classifiers share `testdata/rhythm.json` to keep sung words private.
+
 - A player without a song assignment sees their own instrument on the sheet, in Podium and on paper. Shared measures wrap with the visible parts. Riff references show the original notation and repeat count.
 
 - Section headers now use one panel per mode for taps, holds and secondary clicks. Arrangement edits and header dragging require Bewerken.
