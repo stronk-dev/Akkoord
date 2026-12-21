@@ -27,7 +27,7 @@ func TestUpdateAdmission(t *testing.T) {
 	}
 	c.UpdatePolicy = UpdatePolicy{From: "22:00", Until: "05:00", Timezone: "UTC"}
 	command("policy")
-	c.UpdateOffer = UpdateOffer{Installation: "fixture", Tag: "v2031.01.01.2", Commit: strings.Repeat("a", 40), Manifest: strings.Repeat("b", 64), Artifact: strings.Repeat("c", 64), Targets: []string{"app", "disk"}, Expires: now.Add(8 * time.Hour).Unix(), Newer: true}
+	c.UpdateOffer = UpdateOffer{Installation: "fixture", Tag: "v2031.01.01.2", Commit: strings.Repeat("a", 64), Manifest: strings.Repeat("b", 64), Artifact: strings.Repeat("c", 64), Targets: []string{"app", "disk"}, Expires: now.Add(8 * time.Hour).Unix(), Newer: true}
 	c.Plan = command("publish").(UpdateStatus).Plan
 	c.Target = "app"
 	deny := func(reason string) {

@@ -38,7 +38,9 @@ func TestPlanNoticeMigration(t *testing.T) {
  INSERT INTO notices(id,member_id,kind,what,created_at,read_at) VALUES(101,2,'judge','n2026-03-10_avond_0',41,42),(102,2,'crew','ended',51,NULL)`); err != nil {
 		t.Fatal(err)
 	}
-	if err := Migrate(t.Context(), db); err != nil {
+	// Inspect the bell rebuild at its own boundary. Migration 193 later
+	// separates account-only crew notices from member notices.
+	if err := migrateTo(t.Context(), db, 89); err != nil {
 		t.Fatal(err)
 	}
 	after := schema()
@@ -49,6 +51,11 @@ func TestPlanNoticeMigration(t *testing.T) {
 		if after[name] != s {
 			t.Errorf("%s changed or lost:\n%s\n---\n%s", name, s, after[name])
 		}
+	}
+	// Existing read state, foreign keys and uniqueness must still hold
+	// after all later migrations.
+	if err := Migrate(t.Context(), db); err != nil {
+		t.Fatal(err)
 	}
 	var ok bool
 	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM notices WHERE id=101 AND kind='judge' AND read_at=42)

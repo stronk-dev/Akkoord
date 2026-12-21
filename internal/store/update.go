@@ -109,7 +109,7 @@ type updateState struct {
 var (
 	updateID     = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,48}$`)
 	updateTag    = regexp.MustCompile(`^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$`)
-	updateCommit = regexp.MustCompile(`^[a-f0-9]{40}$`)
+	updateCommit = regexp.MustCompile(`^([a-f0-9]{40}|[a-f0-9]{64})$`)
 	updateDigest = regexp.MustCompile(`^[a-f0-9]{64}$`)
 )
 
