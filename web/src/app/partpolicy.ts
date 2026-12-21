@@ -1,3 +1,4 @@
+import { t as uiText, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // The server computes preview and eligibility. Admins see counts, never recording names.
 import { esc, toast, type ApiRes } from './core.ts';
@@ -14,7 +15,7 @@ interface Preview {
   unknown: number; bytes: number; running: number;
 }
 const path = '/api/admin/parts-policy';
-const labels = { all: 'Alles', takes: 'Alleen takes en liedtracks' };
+const labels = uiTable(() => ({ all: uiText('talk.all'), takes: uiText('uiLiedjes.alleenTakesEnLiedtracks') }));
 const recordings = (n: number) => n + (n === 1 ? ' opname' : ' opnames');
 
 export const partPolicyCSS = `
@@ -35,9 +36,9 @@ export async function drawPartPolicy(box: HTMLElement,
   adm: <T>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>,
   size: (bytes: number) => string, onSaved: () => void, initialBand=0) {
   box.innerHTML = `<div class="admrow"><h3>${icon('sliders')} ${musicText('music.create')}</h3>
-    <button class="sm" type="button" data-refresh>Vernieuwen</button></div><p class="small">Deze selectie geldt voor bands met automatische sporen. Plan en uitzonderingen bepalen of dat mag.</p><form>
-      <div class="field-pair"><label class="field"><span>Geldt voor</span><select name="scope"></select></label>
-      <label class="field"><span>Automatisch verwerken</span><select name="rule" aria-describedby="admRuleHint"></select></label></div>
+    <button class="sm" type="button" data-refresh>${uiText('uiLiedjes.vernieuwen')}</button></div><p class="small">${uiText('uiLiedjes.dezeSelectieGeldtVoorBands')}</p><form>
+      <div class="field-pair"><label class="field"><span>${uiText('uiLiedjes.geldtVoor')}</span><select name="scope"></select></label>
+      <label class="field"><span>${uiText('uiLiedjes.automatischVerwerken')}</span><select name="rule" aria-describedby="admRuleHint"></select></label></div>
       <p class="small" id="admRuleHint"></p><p class="small" data-parts-queue></p><p class="small" data-counts></p>
       <div role="status"></div>
     </form>`;
@@ -56,20 +57,20 @@ export async function drawPartPolicy(box: HTMLElement,
     const affected = band ? [band] : report.bands.filter(b => !b.override);
     const total = (key: 'bytes' | 'queued' | 'deferred' | 'running') => affected.reduce((n, b) => n + b[key], 0);
     initial = band ? band.override : report.default;
-    rule.innerHTML = (band ? '<option value="">Standaard volgen</option>' : '') +
+    rule.innerHTML = (band ? `<option value="">${uiText('uiLiedjes.standaardVolgen')}</option>` : '') +
       Object.entries(labels).map(([v, label]) => `<option value="${v}">${label}</option>`).join('');
     // Mark the saved value so the admin live refresh preserves unsaved choices.
     for (const opt of rule.options) opt.defaultSelected = opt.value === initial;
     rule.value = initial;
     rule.disabled = false;
-    hint.textContent = (band ? 'Serverstandaard: ' + labels[report.default] + '. ' : 'Voor bands zonder eigen keuze. ') +
-      'Onder liedtracks vallen thuisopnames en originele nummers. Kies je alleen takes en liedtracks, dan kun je andere opnames apart aanvragen.';
-    counts.textContent = `${size(total('bytes'))} in gebruik · ${total('queued')} in de wachtrij · ${total('running')} bezig · ${total('deferred')} op aanvraag`;
+    hint.textContent = (band ? 'Serverstandaard: ' + labels[report.default] + '. ' : `${uiText('uiLiedjes.voorBandsZonderEigenKeuze')} `) +
+      uiText('uiLiedjes.onderLiedtracksVallenThuisopnamesEn');
+    counts.textContent = `${size(total('bytes'))} in gebruik · ${total('queued')} in de wachtrij · ${total('running')} ${uiText('uiLiedjes.bezig')} ${total('deferred')} op aanvraag`;
     status.replaceChildren();
   }
   function show(data: Report, selected: number) {
     report = data;
-    scope.innerHTML = '<option value="0">Serverstandaard</option>' +
+    scope.innerHTML = `<option value="0">${uiText('uiLiedjes.serverstandaard')}</option>` +
       report.bands.map(b => `<option value="${b.id}">${esc(b.band)}</option>`).join('');
     scope.disabled = refresh.disabled = false;
     scope.value = String(selected);
@@ -77,7 +78,7 @@ export async function drawPartPolicy(box: HTMLElement,
       rule.replaceChildren();
       rule.disabled = true;
       hint.textContent = counts.textContent = '';
-      status.textContent = 'Deze band bestaat niet meer. Kies een andere band.';
+      status.textContent = uiText('uiLiedjes.dezeBandBestaatNietMeer');
       return;
     }
     selectScope();
@@ -89,17 +90,17 @@ export async function drawPartPolicy(box: HTMLElement,
   async function load(stale = false) {
     lock();
     const id = scope.options.length ? Number(scope.value) : initialBand;
-    status.textContent = 'Instellingen ophalen…';
+    status.textContent = uiText('uiLiedjes.instellingenOphalen');
     const r = await adm<Report>('GET', path);
     if (!form.isConnected) return;
     if (!r.ok) {
-      status.textContent = 'Instellingen ophalen lukte niet. Kies Vernieuwen om het opnieuw te proberen.';
+      status.textContent = uiText('uiLiedjes.instellingenOphalenLukteNietKies');
       refresh.disabled = false;
       return;
     }
     show(r.j, id);
     if (stale) {
-      status.textContent = 'Iemand heeft de instellingen gewijzigd. Je ziet nu de nieuwste keuze. Controleer die voordat je opnieuw kiest.';
+      status.textContent = uiText('uiLiedjes.iemandHeeftDeInstellingenGewijzigd');
       rule.focus({ preventScroll: true });
     }
   }
@@ -111,7 +112,7 @@ export async function drawPartPolicy(box: HTMLElement,
     const r = await adm<Preview>('POST', path, change);
     if (n !== generation || !form.isConnected) return;
     if (!r.ok) {
-      status.innerHTML = '<div class="admrow">Berekenen lukte niet. <button class="sm" type="button">Opnieuw</button></div>';
+      status.innerHTML = `<div class="admrow">${uiText('uiLiedjes.berekenenLukteNiet')} <button class="sm" type="button">${uiText('uiOpnames.opnieuw')}</button></div>`;
       status.querySelector('button')!.onclick = preview;
       return;
     }
@@ -120,12 +121,12 @@ export async function drawPartPolicy(box: HTMLElement,
     const impact = (n: number, bytes: number, action: string, delta: string) =>
       `<p><b>${recordings(n)}</b> ${action}${bytes ? ' · circa ' + size(bytes) + ' ' + delta + ' opslag nodig' : ''}</p>`;
     status.innerHTML = `<div data-impact>
-      ${p.defer ? impact(p.defer, p.defer_bytes, 'uit de wachtrij', 'minder') : ''}
+      ${p.defer ? impact(p.defer, p.defer_bytes, uiText('uiLiedjes.uitDeWachtrij'), 'minder') : ''}
       ${p.resume ? impact(p.resume, p.resume_bytes, 'extra in de wachtrij', 'meer') : ''}
       ${!p.defer && !p.resume ? '<p>De wachtrij blijft gelijk.</p>' : ''}
-      ${p.unknown ? `<p class="small">Duur onbekend voor ${recordings(p.unknown)}. Die tellen niet mee in de schatting.</p>` : ''}
-      <p class="small">Bestaande sporen blijven bewaard. Deze keuze verandert lopende taken en handmatige aanvragen niet.</p>
-      <div class="admrow"><button type="button" class="sm">Annuleren</button><button type="submit" class="sm pri">Toepassen</button></div>
+      ${p.unknown ? `<p class="small">${uiText('uiLiedjes.duurOnbekendVoor')} ${recordings(p.unknown)}${uiText('uiLiedjes.dieTellenNietMeeIn')}</p>` : ''}
+      <p class="small">${uiText('uiLiedjes.bestaandeSporenBlijvenBewaardDeze')}</p>
+      <div class="admrow"><button type="button" class="sm">${uiText('firstsub.cancel')}</button><button type="submit" class="sm pri">${uiText('setlist.apply')}</button></div>
       </div>`;
     status.querySelector('button')!.onclick = () => { selectScope(); rule.focus({ preventScroll: true }) };
     // Only the version that produced this visible preview can be applied.
@@ -133,19 +134,19 @@ export async function drawPartPolicy(box: HTMLElement,
       e.preventDefault();
       if (n !== generation) return;
       lock();
-      status.textContent = 'Opslaan…';
+      status.textContent = uiText('setlist.saving');
       const saved = await adm<Report>('PUT', path, { ...change, rev: p.rev });
       if (!form.isConnected) return;
       if (saved.status === 409) return load(true);
       if (!saved.ok) {
         scope.disabled = rule.disabled = refresh.disabled = false;
-        status.innerHTML = '<div class="admrow">Opslaan lukte niet. <button type="button" class="sm">Opnieuw berekenen</button></div>';
+        status.innerHTML = `<div class="admrow">${uiText('firstday.failedSave')} <button type="button" class="sm">${uiText('uiLiedjes.opnieuwBerekenen')}</button></div>`;
         status.querySelector('button')!.onclick = preview;
         return;
       }
       show(saved.j, change.band);
       rule.focus({ preventScroll: true });
-      toast('Instelling voor sporen bewaard.', 3000, 'nod');
+      toast(uiText('uiLiedjes.instellingVoorSporenBewaard'), 3000, 'nod');
       onSaved();
     };
   }

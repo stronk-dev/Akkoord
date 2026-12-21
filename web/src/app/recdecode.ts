@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Decoding a recording in the browser, in pieces, so a 2–3 h rehearsal never
 // has to exist as PCM at once (for the analysis and for condensed exports):
 // - WAV: read and convert the PCM ourselves for the analysis; for exports a
@@ -161,7 +162,7 @@ export async function analyzeBytes(src: ByteSource, progress: (f: number) => voi
     if (got || (e as Error).message === 'cancelled' || !mediaUrl || (e as Error).message !== 'too large') throw e;
   }
   // Too big to decode whole and not cuttable: listen to it at 4x.
-  return { analysis: await capture(mediaUrl, progress, cancelled), note: 'Dit bestand is beluisterd in plaats van gelezen (de langzame weg).' };
+  return { analysis: await capture(mediaUrl, progress, cancelled), note: uiText('uiOpnames.ditBestandIsBeluisterdIn') };
 }
 let estDuration = 1;
 /** For progress while analysing pieces: the duration if known (the media element tells). */

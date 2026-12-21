@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // The Akkoord API wrapper is for same-origin catalogue requests only.
 // Explicit browser requests to LRCLIB must never carry application headers.
 import {t} from './i18n.ts';
@@ -26,12 +27,12 @@ let retryAt = 0;
 async function request(path: string, who: Me, signal: AbortSignal) {
   const valid = () => app.me?.id===who.id && app.me.workspace.id===who.workspace.id;
   const wait = Math.ceil((retryAt-Date.now())/1000);
-  if (wait>0) throw new Error(`Probeer het over ${wait} s opnieuw.`);
+  if (wait>0) throw new Error(`${uiText('uiLiedjes.probeerHetOver')} ${wait} ${uiText('uiLiedjes.sOpnieuw')}`);
   // A cached offline profile is not proof of a live band session.
   const session = await fetch('/api/me',{cache:'no-store',signal});
-  if (!session.ok || session.headers.has('X-Akkoord-Offline')) throw new Error('Meld je online aan om te zoeken.');
+  if (!session.ok || session.headers.has('X-Akkoord-Offline')) throw new Error(uiText('uiLiedjes.meldJeOnlineAanOm'));
   const me = await session.json();
-  if (!valid() || me.id!==who.id || me.workspace?.id!==who.workspace.id) throw new Error('Je aanmelding is veranderd.');
+  if (!valid() || me.id!==who.id || me.workspace?.id!==who.workspace.id) throw new Error(uiText('uiLiedjes.jeAanmeldingIsVeranderd'));
   const r = await fetch('https://lrclib.net/api/'+path,{
     signal, credentials:'omit', referrerPolicy:'no-referrer', cache:'no-store', redirect:'error',
     headers:{'X-User-Agent':'Akkoord/1.0 (browser song import)'}
@@ -40,12 +41,12 @@ async function request(path: string, who: Me, signal: AbortSignal) {
     const after = r.headers.get('Retry-After') || '';
     const seconds = Number(after) || Math.ceil((Date.parse(after)-Date.now())/1000) || 60;
     retryAt = Date.now()+Math.max(1,seconds)*1000;
-    throw new Error('Te veel aanvragen. Probeer het over '+Math.max(1,seconds)+' s opnieuw.');
+    throw new Error(`${uiText('uiLiedjes.teVeelAanvragenProbeerHet')} `+Math.max(1,seconds)+` ${uiText('uiLiedjes.sOpnieuw')}`);
   }
-  if (!r.ok) throw new Error(r.status===404 ? 'Deze opname is niet meer beschikbaar.' : 'LRCLIB reageert niet. Probeer het later nog eens.');
-  if (Number(r.headers.get('Content-Length'))>2**20) throw new Error('Deze opname is te groot.');
+  if (!r.ok) throw new Error(r.status===404 ? uiText('uiLiedjes.dezeOpnameIsNietMeer') : uiText('uiLiedjes.lrclibReageertNietProbeerHet'));
+  if (Number(r.headers.get('Content-Length'))>2**20) throw new Error(uiText('uiLiedjes.dezeOpnameIsTeGroot'));
   const result = await r.json();
-  if (!valid()) throw new Error('Je aanmelding is veranderd.');
+  if (!valid()) throw new Error(uiText('uiLiedjes.jeAanmeldingIsVeranderd'));
   return result;
 }
 
@@ -55,20 +56,20 @@ async function request(path: string, who: Me, signal: AbortSignal) {
  */
 export interface LrcRecord { id:number; trackName:string; artistName:string; albumName:string; duration:number; instrumental:boolean; hasSyncedLyrics:boolean; hasPlainLyrics:boolean }
 export async function lrclibSearch(artist:string,title:string,duration:number|null,signal:AbortSignal):Promise<LrcRecord[]> {
-  if (!app.me) throw new Error('Meld je aan om te zoeken.');
+  if (!app.me) throw new Error(uiText('uiLiedjes.meldJeAanOmTe'));
   const rows=await request('v2/search?'+new URLSearchParams({track_name:title,artist_name:artist}),app.me,signal);
-  if (!Array.isArray(rows)) throw new Error('Onverwacht antwoord van LRCLIB.');
+  if (!Array.isArray(rows)) throw new Error(uiText('uiLiedjes.onverwachtAntwoordVanLRCLIB'));
   return rows.filter((r:LrcRecord)=>r && Number.isSafeInteger(r.id) && r.id>0 && typeof r.trackName==='string' && typeof r.artistName==='string')
     .sort((a:LrcRecord,b:LrcRecord)=>rank(b,title,artist,duration)-rank(a,title,artist,duration));
 }
 /** One LRCLIB record by id, as the importer reads it (readImport takes this JSON). */
 export async function lrclibGet(id:number,signal:AbortSignal):Promise<string> {
-  if (!app.me) throw new Error('Meld je aan om te zoeken.');
+  if (!app.me) throw new Error(uiText('uiLiedjes.meldJeAanOmTe'));
   const record=await request('get/'+id,app.me,signal);
-  if (record?.id!==id || typeof record.trackName!=='string' || typeof record.artistName!=='string') throw new Error('Onverwacht antwoord van LRCLIB.');
+  if (record?.id!==id || typeof record.trackName!=='string' || typeof record.artistName!=='string') throw new Error(uiText('uiLiedjes.onverwachtAntwoordVanLRCLIB'));
   const {trackName,artistName,duration,syncedLyrics,plainLyrics,instrumental}=record;
   const timed=typeof syncedLyrics==='string' && syncedLyrics.trim();
-  if (instrumental || (!timed && !(typeof plainLyrics==='string' && plainLyrics.trim()))) throw new Error('Deze opname heeft geen tekst.');
+  if (instrumental || (!timed && !(typeof plainLyrics==='string' && plainLyrics.trim()))) throw new Error(uiText('uiLiedjes.dezeOpnameHeeftGeenTekst'));
   return JSON.stringify({trackName,artistName,duration,...(timed?{syncedLyrics}:{plainLyrics})});
 }
 
@@ -117,7 +118,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
   async function searchCharts(only=false) {
     const token=generation;
     const requested=artist.value.trim();
-    panel.textContent='Akkoorden zoeken…';
+    panel.textContent=uiText('uiLiedjes.akkoordenZoeken');
     // The server's chord catalogue by every proven path, next to the timed charts.
     const song={artist:requested,title:title.value.trim()};
     const same=match(song.title,ctx.current?.title||'')&&match(song.artist,ctx.current?.artist||'');
@@ -129,16 +130,16 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     const exact=list.filter(c=>c.match), others=list.filter(c=>!c.match);
     const label=document.createElement('span');
     label.className='small';
-    label.textContent=catalogue.length && !list.length ? 'Gevonden in de akkoordencatalogus. Kies een schema voor het voorbeeld.' :
-      !result ? 'Zoeken naar akkoorden mislukt. Controleer je verbinding en probeer opnieuw.' :
-      !list.length ? 'Geen akkoorden in de open datasets voor dit nummer. '+(cat.chart_note || (cat.warnings||[]).join(' ') ||
-        (result.available ? 'Probeer een kortere titel.' : 'Deze server heeft geen akkoordencatalogus. Je kunt ook tekst plakken of een bestand kiezen via Tekst.')) :
-      exact.length ? 'Artiest en titel komen overeen. '+(only?'Controleer de uitvoering.':'Kies een tekst om de akkoorden te combineren.') :
-      requested ? 'Geen schema van deze artiest. Controleer of dit hetzelfde liedje is.' :
-      'Kies de juiste artiest en uitvoering.';
+    label.textContent=catalogue.length && !list.length ? uiText('uiLiedjes.gevondenInDeAkkoordencatalogusKies') :
+      !result ? uiText('uiLiedjes.zoekenNaarAkkoordenMisluktControleer') :
+      !list.length ? `${uiText('uiLiedjes.geenAkkoordenInDeOpen')} `+(cat.chart_note || (cat.warnings||[]).join(' ') ||
+        (result.available ? uiText('uiLiedjes.probeerEenKortereTitel') : uiText('uiLiedjes.dezeServerHeeftGeenAkkoordencatalogus'))) :
+      exact.length ? `${uiText('uiLiedjes.artiestEnTitelKomenOvereen')} `+(only?uiText('uiLiedjes.controleerDeUitvoering'):uiText('uiLiedjes.kiesEenTekstOmDe')) :
+      requested ? uiText('uiLiedjes.geenSchemaVanDezeArtiest') :
+      uiText('uiLiedjes.kiesDeJuisteArtiestEn');
     panel.replaceChildren(label);
     // Nothing found: the next step at once, a schema of your own (with the loop builder) or another version.
-    if (!exact.length && !catalogue.length) { manual.textContent='Zelf schema invullen'; if(result) label.textContent+=' Of zoek een andere versie: de originele artiest, of de titel zonder (Live).' }
+    if (!exact.length && !catalogue.length) { manual.textContent=uiText('uiLiedjes.zelfSchemaInvullen'); if(result) label.textContent+=` ${uiText('uiLiedjes.ofZoekEenAndereVersie')}` }
     function group(charts:Chart[], heading:string, collapsed:boolean) {
       if (!charts.length) return;
       const rows=document.createElement('div');
@@ -160,8 +161,8 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
         rows.append(button);
       }
     }
-    group(exact,'Alleen akkoorden bekijken',!only);
-    group(others,'Andere artiesten',!!exact.length);
+    group(exact,uiText('uiLiedjes.alleenAkkoordenBekijken'),!only);
+    group(others,uiText('uiLiedjes.andereArtiesten'),!!exact.length);
     if(catalogue.length){
       const rows=document.createElement('div');
       rows.dataset.catalogue='';
@@ -184,7 +185,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
   }
   form.querySelector<HTMLButtonElement>('#imChordFind')!.onclick=()=>{
     reset();
-    if (!title.value.trim()) { status.textContent='Vul een titel in.'; title.focus(); return }
+    if (!title.value.trim()) { status.textContent=uiText('firstbook.titleNeed'); title.focus(); return }
     if([artist.value,title.value].some(v=>v.includes('://'))){status.textContent='Zoek lokaal op artiest en titel.';return}
     if(!ctx.linksOnly)found=searchCharts(true);
     void combined(true);
@@ -200,7 +201,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     // The other sources come from the picked recording's ids only: never a
     // second title search, never a YouTube search (P21 §2.4).
     const ids=chosen&&hitIDs(chosen);
-    status.textContent=ids?'Andere bronnen opzoeken met de codes van deze opname…':'';
+    status.textContent=ids?uiText('uiLiedjes.andereBronnenOpzoekenMetDe'):'';
     const [charts,more]=await Promise.all([
       ctx.linksOnly?[]:same?found:lookup(song.artist,song.title).then(r=>r?.charts?.filter(c=>c.match)),
       ids&&navigator.onLine&&!localOnly ? discover({ids}):undefined
@@ -233,14 +234,14 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     status.textContent='';
     const hit=response.results[0];
     if(!hit?.title){
-      pendingLink=url;notice.textContent='Vul artiest en titel in. De link komt bij het voorbeeld.';artist.focus();return;
+      pendingLink=url;notice.textContent=uiText('uiLiedjes.vulArtiestEnTitelIn');artist.focus();return;
     }
     pendingLink=url;localOnly=false;
     artist.value=hit.artist||'';title.value=hit.title;
     show([], [hit]);
     if(!ctx.linksOnly){
       found=searchCharts(true);
-      notice.textContent='Controleer artiest en titel. Kies Opnames zoeken om ook naar tekst te zoeken.';
+      notice.textContent=uiText('uiLiedjes.controleerArtiestEnTitelKies');
     }
   }
   let pendingLink='',localOnly=false;
@@ -256,7 +257,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     preview(src,[],undefined,pendingLink?{hit,progressions:[]}:undefined);
   };
   manual.onclick = () => {
-    if (!title.value.trim()) { status.textContent='Vul een titel in.'; title.focus(); return }
+    if (!title.value.trim()) { status.textContent=uiText('firstbook.titleNeed'); title.focus(); return }
     withoutText({trackName:title.value.trim(),artistName:artist.value.trim(),instrumental:true},true);
     // This action explicitly asks to enter chords. Other previews start folded.
     const loop = document.querySelector<HTMLDetailsElement>('#imLoop');
@@ -267,13 +268,13 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     const controller = active = new AbortController();
     const timeout = setTimeout(()=>controller.abort(),18000);
     fields.disabled = true;
-    status.textContent = 'Bezig met ophalen…';
+    status.textContent = uiText('uiLiedjes.bezigMetOphalen');
     try {
       const value = await request(path,who!,controller.signal);
       if (active===controller) { status.textContent = ''; await done(value) }
     } catch (e) {
       if (active===controller) status.textContent = e instanceof TypeError || e instanceof DOMException || e instanceof SyntaxError ?
-        'Verbinding met LRCLIB mislukt. Probeer opnieuw of gebruik een bestand.' : (e as Error).message;
+        uiText('uiLiedjes.verbindingMetLRCLIBMisluktProbeer2') : (e as Error).message;
       if(active===controller&&skip){
         const button=document.createElement('button');
         button.type='button';button.className='sm';button.textContent=t('cover.skipWords');
@@ -285,7 +286,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     }
   }
   function show(rows: Recording[], hits: Hit[] = []) {
-    if (!Array.isArray(rows)) throw new Error('Onverwacht antwoord van LRCLIB.');
+    if (!Array.isArray(rows)) throw new Error(uiText('uiLiedjes.onverwachtAntwoordVanLRCLIB'));
     const score=(r:Recording)=>rank(r,title.value,artist.value,parseClock(length));
     const valid=rows.filter(r=>r && Number.isSafeInteger(r.id) && r.id>0 && typeof r.trackName==='string' && typeof r.artistName==='string');
     const used=new Set<Hit>();
@@ -311,13 +312,13 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
       item.hidden=shown.size>=3 || shown.has(signature);
       if (!item.hidden) shown.add(signature);
       const duration = Number.isFinite(r.duration) && r.duration>0 ? fmtClock(r.duration) : '';
-      const kind = r.instrumental ? 'Instrumentaal' : r.hasWordSync ? 'Woordtijden' : r.hasSyncedLyrics ? 'Met tijdcodes' : r.hasPlainLyrics ? 'Zonder tijdcodes' : 'Geen tekst';
+      const kind = r.instrumental ? 'Instrumentaal' : r.hasWordSync ? 'Woordtijden' : r.hasSyncedLyrics ? uiText('uiLiedjes.metTijdcodes') : r.hasPlainLyrics ? uiText('uiLiedjes.zonderTijdcodes') : uiText('uiLiedjes.geenTekst');
       sub.className = 'small';
       const sameTitle=match(r.trackName,title.value), sameArtist=match(r.artistName,artist.value);
       const expected=parseClock(length);
       const delta=expected && duration ? Math.round(Math.abs(expected-r.duration)) : null;
       const why = !artist.value.trim() ? (sameTitle?'Titel gelijk':'Titel wijkt af') :
-        sameArtist && sameTitle ? 'Titel en artiest gelijk' : !sameArtist ? 'Andere artiest' : 'Titel wijkt af';
+        sameArtist && sameTitle ? uiText('uiLiedjes.titelEnArtiestGelijk') : !sameArtist ? uiText('uiLiedjes.andereArtiest') : uiText('uiLiedjes.titelWijktAf');
       if(pendingLink&&match(r.trackName,title.value)&&(!artist.value||match(r.artistName,artist.value))){
         r.hit={title:r.trackName,artist:r.artistName,source:'Eigen link',...r.hit,
           [pendingLink.includes('spotify.com')?'spotify':'youtube']:pendingLink};
@@ -329,12 +330,12 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
       item.append(badge);
       item.append(sub);
       const metadataOnly = r.instrumental || !(r.hasSyncedLyrics || r.hasPlainLyrics);
-      if (metadataOnly) badge.textContent='Blad maken';
+      if (metadataOnly) badge.textContent=uiText('uiLiedjes.bladMaken');
       if(r.hit||!ctx.linksOnly){
         if(r.hit)badge.textContent=r.hit.source;
         const tags=document.createElement('span');
         tags.className='imTags';
-        for(const text of [r.id<0||r.instrumental?'':r.hasSyncedLyrics?'Tekst met tijdcodes':r.hasPlainLyrics?'Tekst zonder tijdcodes':'Geen tekst',r.hit?.spotify?'Spotify':'',r.hit?.youtube?'YouTube':'']){
+        for(const text of [r.id<0||r.instrumental?'':r.hasSyncedLyrics?uiText('uiLiedjes.tekstMetTijdcodes'):r.hasPlainLyrics?uiText('uiLiedjes.tekstZonderTijdcodes'):uiText('uiLiedjes.geenTekst'),r.hit?.spotify?'Spotify':'',r.hit?.youtube?'YouTube':'']){
           if(!text)continue;
           const tag=document.createElement('span');tag.textContent=text;tags.append(tag);
         }
@@ -351,21 +352,21 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
         if(tags.childElementCount)item.append(tags);
       }
       item.onclick = metadataOnly ? () => withoutText(r) : () => run('get/'+r.id,record=>{
-        if (record?.id!==r.id) throw new Error('Onverwacht antwoord van LRCLIB.');
+        if (record?.id!==r.id) throw new Error(uiText('uiLiedjes.onverwachtAntwoordVanLRCLIB'));
         const {trackName,artistName,duration,syncedLyrics,plainLyrics,lyricsfile} = record;
         const timed = typeof syncedLyrics==='string' && syncedLyrics.trim();
         if (record.instrumental || (!timed && !(typeof plainLyrics==='string' && plainLyrics.trim())))
           return withoutText({...r,instrumental:!!record.instrumental});
-        if (typeof trackName!=='string' || typeof artistName!=='string') throw new Error('Onverwacht antwoord van LRCLIB.');
+        if (typeof trackName!=='string' || typeof artistName!=='string') throw new Error(uiText('uiLiedjes.onverwachtAntwoordVanLRCLIB'));
         return selected({...r,trackName,artistName},JSON.stringify({trackName,artistName,duration,lyricsfile,...(timed ? {syncedLyrics} : {plainLyrics})}));
       },()=>withoutText(r));
       results.append(item);
     }
-    status.textContent = seen.size ? 'Kies een opname op basis van album en duur.' : 'Niets gevonden. Probeer een kortere titel of maak een blad zonder tekst.';
+    status.textContent = seen.size ? uiText('uiLiedjes.kiesEenOpnameOpBasis') : uiText('uiLiedjes.nietsGevondenProbeerEenKortere');
     if (seen.size>shown.size) {
       const more=document.createElement('button');
       more.type='button'; more.className='imMore';
-      more.textContent='Alle '+seen.size+' versies tonen';
+      more.textContent=`${uiText('songs.all')} `+seen.size+' versies tonen';
       more.onclick=()=>{ for (const hit of results.querySelectorAll('button')) hit.hidden=false; more.remove() };
       results.append(more);
     }
@@ -375,7 +376,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     localOnly=local;
     const song={artist:artist.value.trim(),title:title.value.trim()};
     if([song.artist,song.title].some(t=>t.includes('://'))){
-      status.textContent='Plak de link in het linkveld hieronder.';return;
+      status.textContent=uiText('uiLiedjes.plakDeLinkInHet');return;
     }
     const spotify=match(song.title,ctx.current?.title||'')&&match(song.artist,ctx.current?.artist||'')?existing:undefined;
     let rows:Recording[]=[];
@@ -388,9 +389,9 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     if(!current(token))return;
     const error=status.textContent;
     if(rows.length||data.results.length||!local)show(rows,data.results);
-    if(ctx.linksOnly&&!data.results.length)status.textContent='Geen opname gevonden. Zoek zelf of plak een link.';
-    if(error&&error!=='Opnames zoeken…')status.textContent=error;
-    else if(local&&!data.results.length)status.textContent=ctx.linksOnly?'Geen lokale afspeellink gevonden. Plak zelf een link.':'';
+    if(ctx.linksOnly&&!data.results.length)status.textContent=uiText('uiLiedjes.geenOpnameGevondenZoekZelf');
+    if(error&&error!==uiText('uiLiedjes.opnamesZoeken2'))status.textContent=error;
+    else if(local&&!data.results.length)status.textContent=ctx.linksOnly?uiText('uiLiedjes.geenLokaleAfspeellinkGevondenPlak'):'';
     notice.textContent=(data.warnings||[]).join(' ');
     if(local&&!ctx.linksOnly&&data.charts?.length&&!data.results.length){
       const h={...song,source:data.charts[0].source};
@@ -401,13 +402,13 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     e.preventDefault();
     if (active||!who) return;
     reset();
-    if (!title.value.trim()) { status.textContent='Vul een titel in.';return }
+    if (!title.value.trim()) { status.textContent=uiText('firstbook.titleNeed');return }
     const url=trackURL(title.value.trim());
     if(url&&navigator.onLine){title.value='';void byURL(url);return}
-    if([artist.value,title.value].some(v=>v.includes('://'))){status.textContent='Plak de link in het linkveld hieronder.';return}
+    if([artist.value,title.value].some(v=>v.includes('://'))){status.textContent=uiText('uiLiedjes.plakDeLinkInHet');return}
     const local=!navigator.onLine;
     if(!ctx.linksOnly)found=searchCharts(local);
-    status.textContent='Opnames zoeken…';
+    status.textContent=uiText('uiLiedjes.opnamesZoeken2');
     void combined(local);
   };
   return () => {

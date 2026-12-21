@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 // Volgen (DESIGN §7.0.5, "Following and telling"): one button for a band
 // (its card, a release page) or a Muzikantkaart. Private: nobody sees who
@@ -19,7 +20,7 @@ export function followButton(kind: 'band' | 'card', id: number, on: boolean, nam
 /** Follow or stop following; true when it worked. */
 export async function setFollow(kind: 'band' | 'card', id: number, on: boolean, name: string): Promise<boolean> {
   const r = await api('PUT', kind === 'band' ? `/api/scene/follow/${id}` : `/api/muzikanten/${id}/follow`, { on }, true);
-  if (!r.ok) { toast('Dat lukte niet.', 4000, 'shake'); return false }
+  if (!r.ok) { toast(uiText('firstsub.failed'), 4000, 'shake'); return false }
   document.dispatchEvent(new CustomEvent('ak-follow', { detail: { kind, id, on } }));
   toast(pubText(on ? 'publish.followed' : 'publish.stopped', { name }), 3500, 'nod');
   return true;

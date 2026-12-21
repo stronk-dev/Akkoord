@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Full-screen Nu speelt. Move its actual controls into the dialog so the
 // scrubber, transport, speed, A–B and volume keep the same playing context.
 import { esc, toast } from './core.ts';
@@ -10,8 +11,8 @@ import { partsSlot } from './recparts.ts';
 import { visualizer } from './recvisual.ts';
 
 const narrow = matchMedia('(max-width: 980px)');
-const chapter = (r: P.PRec, i: number) => r.chapters[i]?.title || `Nummer ${i + 1}`;
-const title = (r: P.QItem) => (r.qs == null ? '' : r.chapters.find(c => c.start === r.qs)?.title) || r.name || 'Opname';
+const chapter = (r: P.PRec, i: number) => r.chapters[i]?.title || `${uiText('uiLiedjes.nummer')} ${i + 1}`;
+const title = (r: P.QItem) => (r.qs == null ? '' : r.chapters.find(c => c.start === r.qs)?.title) || r.name || uiText('firstcard.recording');
 
 // A plain append disconnects mounted iframes, even within the same document.
 // On older engines, only enter and leave full screen without a live embed.
@@ -25,12 +26,12 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   const box = document.createElement('dialog');
   box.id = 'playerFull';
   box.dataset.lvScope = '';
-  box.setAttribute('aria-label', 'Nu speelt');
+  box.setAttribute('aria-label', uiText('uiOpnames.nuSpeelt'));
   box.innerHTML = `<header class="pf-top">
     <div class="pf-context"></div>
     <button class="sm" data-n="visual" aria-keyshortcuts="V"></button>
-    <button class="sm" data-panel aria-controls="pfPanel" aria-label="Wachtrij en details">${icon('sidebar')} <span>Wachtrij</span></button>
-    <button class="sm" data-exit aria-label="Terug naar Nu speelt" title="Terug naar Nu speelt (Esc)" autofocus>${icon('x')}</button>
+    <button class="sm" data-panel aria-controls="pfPanel" aria-label="${uiAttribute('uiOpnames.wachtrijEnDetails')}">${icon('sidebar')} <span>${uiText('uiOpnames.wachtrij')}</span></button>
+    <button class="sm" data-exit aria-label="${uiAttribute('uiOpnames.terugNaarNuSpeelt')}" title="${uiAttribute('uiOpnames.terugNaarNuSpeeltEsc')}" autofocus>${icon('x')}</button>
   </header>
   <div class="pf-body">
     <section class="pf-main">
@@ -38,8 +39,8 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
       <div class="pf-lane"></div>
       <div class="pf-next small"></div>
     </section>
-    <aside id="pfPanel" aria-label="Wachtrij en details">
-      <header><h2>Wachtrij</h2><button class="sm" data-fold aria-label="Wachtrij sluiten">${icon('x')}</button></header>
+    <aside id="pfPanel" aria-label="${uiAttribute('uiOpnames.wachtrijEnDetails')}">
+      <header><h2>${uiText('uiOpnames.wachtrij')}</h2><button class="sm" data-fold aria-label="${uiAttribute('uiOpnames.wachtrijSluiten')}">${icon('x')}</button></header>
       <div class="pf-parts"></div>
       <div class="pf-rating" hidden></div>
       <div class="pf-queue"></div>
@@ -56,9 +57,9 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
   if(along){
     box.classList.add('pf-along');
     side.classList.add('np-along');
-    for(const node of [side,toggle])node.setAttribute('aria-label','Meespelen');
-    get('#pfPanel h2').textContent=get('[data-panel] span').textContent='Meespelen';
-    get('[data-fold]').setAttribute('aria-label','Terug naar afspelen');
+    for(const node of [side,toggle])node.setAttribute('aria-label',uiText('uiOpnames.meespelen'));
+    get('#pfPanel h2').textContent=get('[data-panel] span').textContent=uiText('uiOpnames.meespelen');
+    get('[data-fold]').setAttribute('aria-label',uiText('uiOpnames.terugNaarAfspelen'));
     for(const sel of ['#dkSources','.np-source','.np-song-tools']){
       const node=panel.querySelector<HTMLElement>(sel)!;
       const marker=document.createComment(sel);
@@ -98,7 +99,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
       : undefined;
     const html = ratingLine(take);
     rating.hidden = !html;
-    rating.innerHTML = html ? `<h3>Beoordeling · ${esc(take!.title)}</h3>${html}` : '';
+    rating.innerHTML = html ? `<h3>${uiText('uiOpnames.beoordeling')} ${esc(take!.title)}</h3>${html}` : '';
   }
   function syncRatings() {
     if (!box.open) return;
@@ -138,12 +139,12 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
       // Meespelen: a section's block repeats it (a second tap plays on). A recording's chapters are songs: a tap goes there.
       if (along) {
         const c = r.chapters[m.ch], loop = P.currentLoop(), on = !!loop && Math.abs(loop.start - c.start) < 0.05 && Math.abs(loop.end - Math.min(c.end, P.duration() || Infinity)) < 0.05;
-        return `<button data-rep="${m.ch}" aria-pressed="${on}" style="left:${pct(m.v)}%;width:${w}%" title="${on ? `${name} herhaalt: tik om door te spelen` : `Herhaal ${name}`}">${on ? icon('repeat') : ''}${name}</button>`;
+        return `<button data-rep="${m.ch}" aria-pressed="${on}" style="left:${pct(m.v)}%;width:${w}%" title="${on ? `${name} ${uiText('uiOpnames.herhaaltTikOmDoorTe')}` : `Herhaal ${name}`}">${on ? icon('repeat') : ''}${name}</button>`;
       }
       return `<button data-seek="${m.v}" style="left:${pct(m.v)}%;width:${w}%" title="${name}">${name}</button>`;
     }).join('')}</div>` : '');
     lane.hidden = !lane.childElementCount;
-    get('.pf-notes').innerHTML = points.length ? `<h3>Markeringen en reacties</h3>${points.map(m => {
+    get('.pf-notes').innerHTML = points.length ? `<h3>${uiText('uiOpnames.markeringenEnReacties')}</h3>${points.map(m => {
       const v = toV(line, m.t);
       return `<button data-seek="${v}">${icon(m.kind)}<span>${esc(m.label)}</span><small>${P.clock(v)}</small></button>`;
     }).join('')}` : '';
@@ -193,7 +194,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     const song = P.following()?.bandSlot()?.song || r.chapters[activeChapter]?.song;
     const nav = get('.pf-context nav');
     nav.querySelector('.pf-song')?.remove();
-    if (song && !nav.querySelector('a[href^="/liedjes/"]')) nav.insertAdjacentHTML('beforeend', `<a class="pf-song" data-np="go" href="/liedjes/${song}">${icon('note')} Liedje</a>`);
+    if (song && !nav.querySelector('a[href^="/liedjes/"]')) nav.insertAdjacentHTML('beforeend', `<a class="pf-song" data-np="go" href="/liedjes/${song}">${icon('note')} ${uiText('uiLiedjes.liedje')}</a>`);
   }
   box.addEventListener('click', e => {
     const t = e.target as HTMLElement;
@@ -203,7 +204,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     if (b.hasAttribute('data-exit')) leave();
     if (b.hasAttribute('data-panel') || b.hasAttribute('data-fold')) show(side.hidden, true);
     if (b.dataset.n === 'visual') art?.next();
-    if (b.dataset.rep != null && P.repeatSection(+b.dataset.rep) === undefined) toast('Deze sectie valt buiten de opname.', 2500);
+    if (b.dataset.rep != null && P.repeatSection(+b.dataset.rep) === undefined) toast(uiText('uiOpnames.dezeSectieValtBuitenDe'), 2500);
     if (b.dataset.item != null || b.dataset.seek != null) {
       if (P.currentLoop()) P.setLoop(null);
       if (b.dataset.item != null) P.queueTo(+b.dataset.item);

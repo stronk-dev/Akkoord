@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Direct manipulation on the rendered sheet (mouse, touch, keyboard). The
 // sheet is never edited: every change rewrites the song text (anchor.ts,
 // bars.ts via the editor), which re-renders the sheet and is saved as a
@@ -117,7 +118,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   let undoT = 0;
   const undoBtn = document.createElement('button');
   undoBtn.id = 'sheetUndo'; undoBtn.type = 'button'; undoBtn.hidden = true;
-  undoBtn.innerHTML = `${icon('undo')} Ongedaan maken`;
+  undoBtn.innerHTML = `${icon('undo')} ${uiText('uiAgenda.ongedaanMaken')}`;
   undoBtn.onclick = () => back();
   document.body.append(undoBtn);
   bottomTool(undoBtn);
@@ -150,10 +151,10 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     const s = undo.pop();
     undoBtn.hidden = true;
     if (!s) return;
-    if (h.text() !== s.after) { undo.length = redo.length = 0; toast('Het blad is intussen veranderd: niets ongedaan gemaakt.'); return }
+    if (h.text() !== s.after) { undo.length = redo.length = 0; toast(uiText('uiLiedjes.hetBladIsIntussenVeranderd')); return }
     stepBack(s, false);
     redo.push(s);
-    toast('Ongedaan gemaakt.', 2500);
+    toast(uiText('setlist.undone'), 2500);
   };
   const forward = () => {
     const s = redo.pop();
@@ -205,19 +206,19 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     if (!ok) return;
     const mouse = e.pointerType === 'mouse';
     if (chord) {
-      if (mouse) chord.dataset.tip ||= 'Klik: grepen · Slepen: naar een andere lettergreep · Rechtsklik: meer';
+      if (mouse) chord.dataset.tip ||= uiText('uiLiedjes.klikGrepenSlepenNaarEen');
       if (!localStorage.getItem(HINT)) {
         localStorage.setItem(HINT, '1');
-        toast(mouse ? 'Tip: sleep een akkoord naar een andere lettergreep. Rechtsklik voor meer, zoals Uitlijnen.' : 'Tip: sleep een akkoord opzij naar een andere lettergreep. Lang drukken voor meer, zoals Uitlijnen.', 7000);
+        toast(mouse ? uiText('uiLiedjes.tipSleepEenAkkoordNaar') : uiText('uiLiedjes.tipSleepEenAkkoordOpzij'), 7000);
       }
       return;
     }
     const el = (bar ?? sec)!;
-    if (mouse) el.dataset.tip ||= bar ? 'Maatstreep · Slepen: verplaatsen · Klik en ←/→: per stap · Rechtsklik: invoegen of weghalen'
-      : 'Sectiegrens · Slepen omhoog of omlaag: de sectie begint een regel eerder of later · Klik en ↑/↓ · Rechtsklik: meer';
+    if (mouse) el.dataset.tip ||= bar ? uiText('uiLiedjes.maatstreepSlepenVerplaatsenKlikEn')
+      : uiText('uiLiedjes.sectiegrensSlepenOmhoogOfOmlaag');
     if (!localStorage.getItem(HINT_BAR)) {
       localStorage.setItem(HINT_BAR, '1');
-      toast(mouse ? 'Tip: maatstrepen en sectiekoppen kun je slepen, net als akkoorden. Esc breekt af, Ctrl+Z maakt ongedaan.' : 'Tip: houd een maatstreep of sectiekop even vast en sleep hem. Lang drukken zonder slepen: meer.', 7000);
+      toast(mouse ? uiText('uiLiedjes.tipMaatstrepenEnSectiekoppenKun') : uiText('uiLiedjes.tipHoudEenMaatstreepOf'), 7000);
     }
   });
 
@@ -265,7 +266,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     x.el.classList.add('ak-drag'); x.el.classList.remove('ak-armed');
     x.tip = x.el.dataset.tip; delete x.el.dataset.tip; tipHide(); // the bubble would cover the lyric
     if (x.kind === 'sec') {
-      const g = document.createElement('div'); g.id = 'akSecGo'; g.innerHTML = '<span></span>'; g.querySelector('span')!.textContent = `${x.name} begint hier`;
+      const g = document.createElement('div'); g.id = 'akSecGo'; g.innerHTML = '<span></span>'; g.querySelector('span')!.textContent = `${x.name} ${uiText('uiLiedjes.begintHier')}`;
       document.getElementById('akSecGo')?.remove(); document.body.append(g); x.tgt = g;
     } else {
       x.tgt = document.createElement('div'); x.tgt.className = x.kind === 'bar' ? 'ak-tbar' : 'ak-tgt';
@@ -391,7 +392,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
       const offset = Number(x.ly.previousElementSibling?.getAttribute('data-offset') || 0); // a wrapped lyric row starts later in the line
       if (x.kind === 'chord') { const before = h.text(); h.move(x.row, x.tok, offset + x.to); const after = h.text(); if (after !== before) { undo.push({ before, after, native: h.native?.() }); redo.length = 0; showUndo() } return }
       const m = moveBarAt(h.text(), x.row, x.tok, offset + x.to);
-      if (m) edit(m.text, barSel(m.row, m.tok)); else toast('Daar past de maatstreep niet zonder een akkoord van zijn lettergreep te duwen.', 4000);
+      if (m) edit(m.text, barSel(m.row, m.tok)); else toast(uiText('uiLiedjes.daarPastDeMaatstreepNiet'), 4000);
       return;
     }
     if (x.to === x.col0) return;
@@ -416,7 +417,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
         const m = stepBarAt(h.text(), +r, tok, e.key === 'ArrowLeft' ? -1 : 1, e.altKey ? 'char' : 'syl');
-        if (!m || !edit(m.text, barSel(m.row, m.tok), true)) toast(e.key === 'ArrowLeft' ? 'Verder naar links kan niet.' : 'Hier is geen plek: de akkoorden schuiven niet opzij.', 2500);
+        if (!m || !edit(m.text, barSel(m.row, m.tok), true)) toast(e.key === 'ArrowLeft' ? uiText('uiLiedjes.verderNaarLinksKanNiet') : uiText('uiLiedjes.hierIsGeenPlekDe'), 2500);
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault(); edit(removeBarAt(h.text(), +r, tok)); toast('Maatstreep weggehaald.', 2500);
       } else if (e.key === 'Escape') el.blur();
@@ -425,7 +426,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     if (h.canHeader() && el.matches('.ak-sh[data-hr]') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
       const m = moveBoundary(h.text(), +el.dataset.hr!, e.key === 'ArrowUp' ? -1 : 1);
-      if (!m || !edit(m.text, headSel(m.row), true)) toast('Verder kan niet: een sectie houdt minstens één regel.', 2500);
+      if (!m || !edit(m.text, headSel(m.row), true)) toast(uiText('uiLiedjes.verderKanNietEenSectie'), 2500);
     } else if (el.matches('.ak-sh[data-hr]') && e.key === 'Escape') el.blur();
   });
   // Ctrl/Cmd+Z, Ctrl+Y, Ctrl+Shift+Z for sheet edits, when the typing focus is not in a field.
@@ -491,28 +492,28 @@ export function dividerItems(text: () => string, t: DivTarget, edit: (next: stri
     if (!a || a.prevHead < 0) return [];
     const lines = src.split('\n'), prev = headName(lines[a.prevHead]), me = headName(lines[hr]);
     const up = moveBoundary(src, hr, -1), down = moveBoundary(src, hr, 1);
-    const run = (dir: 1 | -1) => () => { const m = moveBoundary(text(), hr, dir); if (m) edit(m.text, { head: m.row }); else toast('Verder kan niet: een sectie houdt minstens één regel.', 2500) };
+    const run = (dir: 1 | -1) => () => { const m = moveBoundary(text(), hr, dir); if (m) edit(m.text, { head: m.row }); else toast(uiText('uiLiedjes.verderKanNietEenSectie'), 2500) };
     return [
-      { label: 'Sectie een regel eerder laten beginnen', icon: 'up', hint: `De laatste regel van ${prev} hoort dan bij ${me}`, off: !up, run: run(-1) },
-      { label: 'Sectie een regel later laten beginnen', icon: 'down', hint: `De eerste regel van ${me} hoort dan bij ${prev}`, off: !down, run: run(1) },
+      { label: uiText('uiLiedjes.sectieEenRegelEerderLaten'), icon: 'up', hint: `${uiText('uiLiedjes.deLaatsteRegelVan')} ${prev} ${uiText('uiLiedjes.hoortDanBij')} ${me}`, off: !up, run: run(-1) },
+      { label: uiText('uiLiedjes.sectieEenRegelLaterLaten'), icon: 'down', hint: `${uiText('uiLiedjes.deEersteRegelVan')} ${me} ${uiText('uiLiedjes.hoortDanBij')} ${prev}`, off: !down, run: run(1) },
     ];
   }
   const done = (m: { text: string; row: number; tok: number } | null, fail: string) => { if (m) edit(m.text, { bar: [m.row, m.tok] }); else toast(fail, 4000) };
   if (t.kind === 'bar') {
     if (!isBarAt(src, t.row, t.tok)) return [];
     const { row, tok } = t;
-    const go = (dir: 1 | -1) => () => done(stepBarAt(text(), row, tok, dir), dir < 0 ? 'Verder naar links kan niet.' : 'Hier is geen plek: de akkoorden schuiven niet opzij.');
+    const go = (dir: 1 | -1) => () => done(stepBarAt(text(), row, tok, dir), dir < 0 ? uiText('uiLiedjes.verderNaarLinksKanNiet') : uiText('uiLiedjes.hierIsGeenPlekDe'));
     return [
       { label: 'Maatstreep' },
-      { label: 'Naar links', icon: 'left', run: go(-1) },
-      { label: 'Naar rechts', icon: 'right', run: go(1) },
-      { label: 'Maatstreep verwijderen', icon: 'x', danger: true, run: () => { const next = removeBarAt(text(), row, tok); if (next !== text()) edit(next) } },
+      { label: uiText('uiLiedjes.naarLinks'), icon: 'left', run: go(-1) },
+      { label: uiText('uiLiedjes.naarRechts'), icon: 'right', run: go(1) },
+      { label: uiText('uiLiedjes.maatstreepVerwijderen'), icon: 'x', danger: true, run: () => { const next = removeBarAt(text(), row, tok); if (next !== text()) edit(next) } },
     ];
   }
   if (t.kind === 'chord') {
     const { row, tok } = t;
-    return [{ label: 'Maatstreep ervoor invoegen', icon: 'plus', hint: 'Een nieuwe maat begint bij dit akkoord', run: () => done(insertBarBefore(text(), row, tok), 'Hier past geen maatstreep zonder het woord te splitsen.') }];
+    return [{ label: uiText('uiLiedjes.maatstreepErvoorInvoegen'), icon: 'plus', hint: uiText('uiLiedjes.eenNieuweMaatBegintBij'), run: () => done(insertBarBefore(text(), row, tok), uiText('uiLiedjes.hierPastGeenMaatstreepZonder')) }];
   }
   const { row, col } = t;
-  return [{ label: 'Maatstreep hier invoegen', icon: 'plus', run: () => done(insertBarAt(text(), row, col), 'Hier past geen maatstreep.') }];
+  return [{ label: uiText('uiLiedjes.maatstreepHierInvoegen'), icon: 'plus', run: () => done(insertBarAt(text(), row, col), uiText('uiLiedjes.hierPastGeenMaatstreep')) }];
 }

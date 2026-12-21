@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // The import preview as chords over lyrics, with guessed chord placements
 // marked, so they are fixed (drag, Uitlijnen) before the song is saved. Reads
 // the draft text only; every fix goes through the draft textarea.
@@ -50,15 +51,15 @@ export function drawImportSheet(root: HTMLElement, host: AlignHost) {
   const marks = unsureChords(all, english(body.split('\n')));
   const q = new Map(all.map((p, i) => [p.row, doubt.has(p.row) ? marks[i] : []]));
   const nq = [...q.values()].reduce((a, m) => a + m.filter(Boolean).length, 0);
-  const how = `${verb('click')} op een regel om de akkoorden te slepen of te verschuiven.`;
-  root.innerHTML = `<div class="row"><b>Akkoorden op de tekst</b><span class="small">${n ? `${n} ${n === 1 ? 'regel is' : 'regels zijn'} geschat (gestreept)${nq ? `; kijk vooral naar ${nq === 1 ? 'het akkoord' : `de ${nq} akkoorden`} met een vraagteken` : ''}. ${how}` : how}</span></div>` +
+  const how = `${verb('click')} ${uiText('uiLiedjes.opEenRegelOmDe')}`;
+  root.innerHTML = `<div class="row"><b>${uiText('uiLiedjes.akkoordenOpDeTekst')}</b><span class="small">${n ? `${n} ${n === 1 ? 'regel is' : uiText('uiLiedjes.regelsZijn')} geschat (gestreept)${nq ? `${uiText('uiLiedjes.kijkVooralNaar')} ${nq === 1 ? uiText('uiLiedjes.hetAkkoord') : `de ${nq} akkoorden`} ${uiText('uiLiedjes.metEenVraagteken')}` : ''}. ${how}` : how}</span></div>` +
     secs.map(s => `<div class="imSec">${s.name ? `<span class="small">${esc(s.name)}</span>` : ''}${s.pairs.map(p => {
       let c = '', at = 0;
       const mq = q.get(p.row) ?? [];
-      tokenize(p.chords).forEach((t, k) => { c += esc(p.chords.slice(at, t.col)) + (mq[k] ? `<b class="q" title="Onzeker: controleer dit akkoord">${esc(t.text)}</b>` : `<b>${esc(t.text)}</b>`); at = t.col + t.text.length });
-      return `<button type="button" class="imPair${doubt.has(p.row) ? ' doubt' : ''}" data-row="${p.row}"${doubt.has(p.row) ? ' data-tip="Geschatte plaats: controleer deze akkoorden"' : ''}>${c}\n${esc(p.lyric)}</button>`;
+      tokenize(p.chords).forEach((t, k) => { c += esc(p.chords.slice(at, t.col)) + (mq[k] ? `<b class="q" title="${uiAttribute('uiLiedjes.onzekerControleerDitAkkoord')}">${esc(t.text)}</b>` : `<b>${esc(t.text)}</b>`); at = t.col + t.text.length });
+      return `<button type="button" class="imPair${doubt.has(p.row) ? ' doubt' : ''}" data-row="${p.row}"${doubt.has(p.row) ? ` data-tip="${uiAttribute('uiLiedjes.geschattePlaatsControleerDezeAkkoorden')}"` : ''}>${c}\n${esc(p.lyric)}</button>`;
     }).join('')}</div>`).join('') +
-    `<div class="row"><button type="button" class="sm" data-align>${icon('align')} Uitlijnen</button>${n ? `<button type="button" class="sm" data-first>${icon('warn')} Eerste geschatte regel</button>` : ''}</div>`;
+    `<div class="row"><button type="button" class="sm" data-align>${icon('align')} ${uiText('uiLiedjes.uitlijnen')}</button>${n ? `<button type="button" class="sm" data-first>${icon('warn')} ${uiText('uiLiedjes.eersteGeschatteRegel')}</button>` : ''}</div>`;
   root.onclick = e => {
     const t = e.target as HTMLElement;
     const p = t.closest<HTMLElement>('[data-row]');

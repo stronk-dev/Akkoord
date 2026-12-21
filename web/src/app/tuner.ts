@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // Stemmen: a tuner on this device's microphone (Web Audio, pitch.ts; nothing
 // recorded or sent), a reference pitch (A4 adjustable, stored per device), the
@@ -21,11 +22,11 @@ export function openTuner(tuning = '', song = '') {
   d.id = 'tunerDlg';
   d.setAttribute('aria-labelledby', 'tuT');
   d.innerHTML = `<h2 id="tuT">${icon('note')} ${musicText('set.tune')}</h2><div class="ovBody">
-    <p class="small">Doel: <b>${esc(t.id === 'std' ? 'standaard' : t.name)}</b>${song ? ` (uit ${esc(song)})` : ''}. Tik op een snaar voor de toon.</p>
-    <div class="tu-strings" role="group" aria-label="Snaren">${strings.map((m, i) => `<button class="sm" data-s="${i}">${esc(noteName(m))}</button>`).join('')}</div>
+    <p class="small">${uiText('uiLiedjes.doel')} <b>${esc(t.id === 'std' ? 'standaard' : t.name)}</b>${song ? ` ${uiText('uiLiedjes.uit4')} ${esc(song)})` : ''}${uiText('uiLiedjes.tikOpEenSnaarVoor')}</p>
+    <div class="tu-strings" role="group" aria-label="${uiAttribute('tabsheet.strings')}">${strings.map((m, i) => `<button class="sm" data-s="${i}">${esc(noteName(m))}</button>`).join('')}</div>
     <div id="tuAsk" class="tu-ask">
-      <p>${icon('mic')} ${musicText('set.tune')} luistert via je <b>microfoon</b>. Het geluid blijft op dit apparaat: er wordt niets opgenomen of verstuurd. Je browser vraagt zo om toestemming.</p>
-      <button class="pri" id="tuStart">${icon('mic')} Microfoon aanzetten</button>
+      <p>${icon('mic')} ${musicText('set.tune')} ${uiText('uiLiedjes.luistertViaJe')} <b>microfoon</b>${uiText('uiLiedjes.hetGeluidBlijftOpDit')}</p>
+      <button class="pri" id="tuStart">${icon('mic')} ${uiText('uiLiedjes.microfoonAanzetten')}</button>
     </div>
     <div id="tuLive" hidden>
       <svg class="tu-dial" viewBox="0 0 200 120" aria-hidden="true">
@@ -35,10 +36,10 @@ export function openTuner(tuning = '', song = '') {
         <circle cx="100" cy="110" r="6" fill="currentColor"/>
       </svg>
       <div class="tu-read"><b id="tuNote">–</b> <span id="tuCents" class="small"></span></div>
-      <div class="small" id="tuHz" aria-live="polite">Speel een snaar…</div>
+      <div class="small" id="tuHz" aria-live="polite">${uiText('uiLiedjes.speelEenSnaar')}</div>
     </div>
     <div id="tuErr" role="alert" class="small"></div>
-    </div><div class="ovFoot row"><label class="small">Stemtoon A4 <input type="number" id="tuA4" min="415" max="466" step="1" value="${a4}" style="width:70px"> Hz</label><span class="sp"></span><button class="pri" data-t="x">${labelText('runband.finish')}</button></div>`;
+    </div><div class="ovFoot row"><label class="small">${uiText('uiLiedjes.stemtoonA4')} <input type="number" id="tuA4" min="415" max="466" step="1" value="${a4}" style="width:70px"> Hz</label><span class="sp"></span><button class="pri" data-t="x">${labelText('runband.finish')}</button></div>`;
   document.body.append(d);
   const q = <T extends HTMLElement = HTMLElement>(s: string) => d.querySelector<T>(s)!;
   let ctx: AudioContext | null = null, stream: MediaStream | null = null, timer = 0, smooth = 0, heard = 0;
@@ -49,13 +50,13 @@ export function openTuner(tuning = '', song = '') {
   };
   async function start() {
     q('#tuErr').textContent = '';
-    if (!navigator.mediaDevices?.getUserMedia) { q('#tuErr').textContent = 'Deze browser geeft geen toegang tot de microfoon (alleen via https).'; return }
+    if (!navigator.mediaDevices?.getUserMedia) { q('#tuErr').textContent = uiText('uiLiedjes.dezeBrowserGeeftGeenToegang'); return }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     } catch (e) {
       q('#tuErr').textContent = (e as DOMException)?.name === 'NotAllowedError'
-        ? 'Geen toegang tot de microfoon. Sta het toe via het slotje in de adresbalk en probeer opnieuw.'
-        : 'De microfoon kon niet starten. Is er een microfoon aangesloten?';
+        ? uiText('uiLiedjes.geenToegangTotDeMicrofoon')
+        : uiText('uiLiedjes.deMicrofoonKonNietStarten');
       return;
     }
     if (!d.open) { stop(); return }
@@ -67,7 +68,7 @@ export function openTuner(tuning = '', song = '') {
     timer = window.setInterval(() => {
       an.getFloatTimeDomainData(buf);
       const p = detectPitch(buf, ctx!.sampleRate);
-      if (!p) { if (Date.now() - heard > 1500) { q('#tuHz').textContent = 'Speel een snaar…'; d.dataset.state = '' } return }
+      if (!p) { if (Date.now() - heard > 1500) { q('#tuHz').textContent = uiText('uiLiedjes.speelEenSnaar'); d.dataset.state = '' } return }
       heard = Date.now();
       smooth = smooth && Math.abs(Math.log2(p.hz / smooth)) < 0.03 ? smooth * 0.7 + p.hz * 0.3 : p.hz;
       draw(smooth);

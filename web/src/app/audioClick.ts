@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // A pulse follows the currently authorised player. It reads the same
 // playable seconds as the waveform and never moves or resamples the music.
 import { formDialog, on, owner } from './core.ts';
@@ -119,7 +120,7 @@ export function setAudioClick(src: ClickSource | null) {
 }
 
 function caption(s: Session) {
-  return s.active ? 'Klik · ' + s.pulse.bpm : s.interrupted ? 'Opnieuw tikken' : 'Klik';
+  return s.active ? `${uiText('uiOpnames.klik')} ` + s.pulse.bpm : s.interrupted ? uiText('uiOpnames.opnieuwTikken') : uiText('landing.laneClick');
 }
 // Arm only the current authorised audio clock. Choosing another part,
 // song or device must not start a click on unrelated playback.
@@ -136,7 +137,7 @@ export function practiceClick(audio: HTMLAudioElement, bpm: number, anchor: numb
 export const hasAudioClick = () => current != null;
 export function audioClickSlot(recording?: number) {
   const s = !recording || recording === current?.src.recording ? current : null;
-  return `<button type="button" class="sm" data-audio-click="${recording ?? ''}" aria-haspopup="dialog" aria-label="Klik bij de opname"${s ? '' : ' hidden'}>${s ? caption(s) : ''}</button>`;
+  return `<button type="button" class="sm" data-audio-click="${recording ?? ''}" aria-haspopup="dialog" aria-label="${uiAttribute('uiOpnames.klikBijDeOpname')}"${s ? '' : ' hidden'}>${s ? caption(s) : ''}</button>`;
 }
 function paint(tempoChosen = false) {
   document.querySelectorAll<HTMLButtonElement>('[data-audio-click]').forEach(b => {
@@ -155,12 +156,12 @@ function paint(tempoChosen = false) {
   get<HTMLSelectElement>('Beats').value = String(p.meter.beats);
   get<HTMLInputElement>('Offset').value = String(p.offsetMs);
   get('Shift').textContent = p.offsetMs === 0 ? '0 ms' : Math.abs(p.offsetMs) + ' ms ' + (p.offsetMs < 0 ? 'eerder' : 'later');
-  get('Play').textContent = s.src.audio.paused ? 'Afspelen' : 'Pauzeren';
-  get('Status').textContent = s.interrupted ? 'Nieuw fragment. Tik opnieuw mee.' :
-    s.active ? `${s.src.audio.paused ? 'Klaar' : 'Klik aan'} · ${p.bpm} bpm${p.accent ? ' · accent op tel 1' : ''}` :
-    s.src.bpm === p.bpm ? 'Starttempo uit het liedje of de set. Tik op een tel om te beginnen.' :
-    'Klik uit. Tik op een tel om te beginnen.';
-  get<HTMLButtonElement>('Stop').disabled = !s.active;
+  get('Play').textContent = s.src.audio.paused ? uiText('context.play') : uiText('learn.pause');
+  get(uiText('firstday.status')).textContent = s.interrupted ? uiText('uiOpnames.nieuwFragmentTikOpnieuwMee') :
+    s.active ? `${s.src.audio.paused ? uiText('uiOpnames.klaar') : uiText('uiOpnames.klikAan')} · ${p.bpm} bpm${p.accent ? ' · accent op tel 1' : ''}` :
+    s.src.bpm === p.bpm ? uiText('uiOpnames.starttempoUitHetLiedjeOf') :
+    uiText('uiOpnames.klikUitTikOpEen');
+  get<HTMLButtonElement>(uiText('uiOpnames.stop')).disabled = !s.active;
   get<HTMLButtonElement>('Half').disabled = p.bpm < 60;
   get<HTMLButtonElement>('Double').disabled = p.bpm > 150;
   get<HTMLInputElement>('Volume').value = String(getVolume());
@@ -173,18 +174,18 @@ function openDialog(s: Session) {
   const { dialog: box, show: showPanel } = formDialog('panel');
   dialog = box;
   box.id = 'audioClick'; box.className = 'dlg'; box.setAttribute('aria-labelledby','acTitle');
-  box.innerHTML = `<header><h2 id="acTitle">Klik bij de opname</h2><button class="sm" id="acClose" aria-label="Sluiten">Sluiten</button></header>
+  box.innerHTML = `<header><h2 id="acTitle">${uiText('uiOpnames.klikBijDeOpname')}</h2><button class="sm" id="acClose" aria-label="${uiAttribute('firstcard.close')}">${uiText('firstcard.close')}</button></header>
    <div class="acBody">
-    <p class="small">Alleen voor jou. Tik minstens drie tellen mee voor het tempo of kies het zelf. Tik opnieuw bij een tempowissel.</p>
-    <div class="acRow"><button id="acPlay"></button><button class="pri" id="acTap">Tik mee</button><button id="acStop">Klik uit</button></div>
+    <p class="small">${uiText('uiOpnames.alleenVoorJouTikMinstens')}</p>
+    <div class="acRow"><button id="acPlay"></button><button class="pri" id="acTap">${uiText('uiOpnames.tikMee')}</button><button id="acStop">${uiText('uiOpnames.klikUit')}</button></div>
     <output id="acStatus" aria-live="polite"></output>
-    <div class="acRow"><label>Tempo <input id="acBpm" type="number" inputmode="decimal" min="30" max="300" step="any"> bpm</label>
-      <button id="acHalf" aria-label="Halveer het tempo">½</button><button id="acDouble" aria-label="Verdubbel het tempo">2×</button></div>
-    <div class="acRow"><button id="acOne">Dit is tel 1</button>
-      <label>Tellen per maat <select id="acBeats">${Array.from({ length: 16 }, (_,i) => `<option>${i+1}</option>`).join('')}</select></label></div>
-    <label>Verschuiving <b id="acShift"></b><input type="range" id="acOffset" min="-500" max="500" step="5"></label>
-    <label>Klikvolume<input type="range" id="acVolume" min="0" max="1" step="0.05"></label>
-    <button class="sm" id="acReset">Klik herstellen</button>
+    <div class="acRow"><label>${uiText('uiOpnames.tempo')} <input id="acBpm" type="number" inputmode="decimal" min="30" max="300" step="any"> bpm</label>
+      <button id="acHalf" aria-label="${uiAttribute('uiOpnames.halveerHetTempo')}">½</button><button id="acDouble" aria-label="${uiAttribute('uiOpnames.verdubbelHetTempo')}">2×</button></div>
+    <div class="acRow"><button id="acOne">${uiText('uiOpnames.ditIsTel1')}</button>
+      <label>${uiText('uiOpnames.tellenPerMaat')} <select id="acBeats">${Array.from({ length: 16 }, (_,i) => `<option>${i+1}</option>`).join('')}</select></label></div>
+    <label>${uiText('uiOpnames.verschuiving')} <b id="acShift"></b><input type="range" id="acOffset" min="-500" max="500" step="5"></label>
+    <label>${uiText('uiOpnames.klikvolume')}<input type="range" id="acVolume" min="0" max="1" step="0.05"></label>
+    <button class="sm" id="acReset">${uiText('uiOpnames.klikHerstellen')}</button>
    </div>`;
   document.body.append(box);
   const mark = (accent: boolean) => {

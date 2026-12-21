@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Musical notation for the existing song rows and facts. Only the
 // evening pattern and metadata are needed here, never the song body.
 import { keySignature } from '../music/keysig.ts';
@@ -22,9 +23,9 @@ export function rhythmSvg(beats: readonly RhythmBeat[], title: string) {
       x += step;
     }
   }
-  const words = count === 1 ? (hits ? 'Gespeeld op de laatste avond' : 'Niet gespeeld op de laatste avond')
-    : `Gespeeld op ${hits} van de laatste ${count} avonden`;
-  const label = (title ? title + ': ' : '') + words + (gigs ? `, waarvan ${gigs} keer op een optreden` : '');
+  const words = count === 1 ? (hits ? uiText('uiLiedjes.gespeeldOpDeLaatsteAvond') : uiText('uiLiedjes.nietGespeeldOpDeLaatste'))
+    : `Gespeeld op ${hits} ${uiText('uiLiedjes.vanDeLaatste')} ${count} avonden`;
+  const label = (title ? title + ': ' : '') + words + (gigs ? `, waarvan ${gigs} ${uiText('uiLiedjes.keerOpEenOptreden')}` : '');
   return staffSvg(w, 30, label, ink, 'sl-rhythm');
 }
 
@@ -33,7 +34,7 @@ export function signatureSvg(key: string) {
   if (!sig) return '';
   const accidentals = keySig(8, 10, 5.2, key);
   const w = Math.max(36, 20 + accidentals.w);
-  return staffSvg(w, 40, `Toonsoort ${sig.key}, ${sig.words}`,
+  return staffSvg(w, 40, `${uiText('chart.key')} ${sig.key}, ${sig.words}`,
     lines(1, w - 2, 10, 5.2) + accidentals.svg + finalBar(w - 2, 10, 30.8), 'score-key');
 }
 

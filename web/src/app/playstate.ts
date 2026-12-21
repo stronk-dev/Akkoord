@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // One active sink for the recording player and Meespelen. The chart and
 // the set entry carry sounding steps. Capo only affects chord shapes.
 import { api, esc, full, load, on, owner, removeStored, store } from './core.ts';
@@ -148,8 +149,8 @@ export function registerSink(target: Target | null) {
 }
 
 function caption(t: Session) {
-  if (t.failed) return 'Origineel · geen toonregeling';
-  if (t.loading) return 'Toon laden…';
+  if (t.failed) return uiText('uiOpnames.origineelGeenToonregeling');
+  if (t.loading) return uiText('uiOpnames.toonLaden');
   const c = t.controls();
   const provider = t.source === 'youtube' ? 'YouTube' : t.source === 'spotify' ? 'Spotify' : '';
   return [resolvePlay(playInput(t)).chip || (provider ? provider + ' · origineel' : ''),
@@ -158,7 +159,7 @@ function caption(t: Session) {
 // An open recording can differ from the one that is still playing.
 export function pitchSlot(recording?: number) {
   const target = !recording || recording === current?.recording ? current : null;
-  return `<button type="button" class="sm" data-pitch="${recording ?? ''}" aria-haspopup="dialog" aria-label="Toon en mix"${target ? '' : ' hidden'}>${target ? esc(caption(target)) : ''}</button>`;
+  return `<button type="button" class="sm" data-pitch="${recording ?? ''}" aria-haspopup="dialog" aria-label="${uiAttribute('uiOpnames.toonEnMix')}"${target ? '' : ' hidden'}>${target ? esc(caption(target)) : ''}</button>`;
 }
 function update() {
   document.querySelectorAll<HTMLButtonElement>('[data-pitch]').forEach(b => {
@@ -168,8 +169,8 @@ function update() {
     b.title = value === 'Toon en mix' ? value : 'Toon en mix · ' + value;
   });
   const result = dialog?.querySelector('[data-heard]');
-  if (result && current) result.textContent = current.failed ? 'Toonregeling niet beschikbaar. Je hoort het origineel.' :
-    current.loading ? 'Toonregeling laden…' : cents(current) ? 'Je hoort ' + signed(cents(current)) + ' cent.' : 'Je hoort de originele toonhoogte.';
+  if (result && current) result.textContent = current.failed ? uiText('uiOpnames.toonregelingNietBeschikbaarJeHoort') :
+    current.loading ? uiText('uiOpnames.toonregelingLaden') : cents(current) ? `${uiText('uiOpnames.jeHoort')} ` + signed(cents(current)) + ' cent.' : uiText('uiOpnames.jeHoortDeOrigineleToonhoogte');
 }
 function dismiss() {
   if (!dialog) return;
@@ -191,23 +192,23 @@ async function saveBand(t: Session) {
     if (r.ok) t.preview = undefined;
     t.tuning = r.j;
     void apply(t);
-    draw(t, r.ok ? 'Stemming opgeslagen voor deze opname.' : 'De stemming is intussen gewijzigd naar ' + (fmtCents(r.j.cents) || '0 ct') + '. Controleer je voorstel voordat je opnieuw opslaat.');
+    draw(t, r.ok ? uiText('uiOpnames.stemmingOpgeslagenVoorDezeOpname') : `${uiText('uiOpnames.deStemmingIsIntussenGewijzigd')} ` + (fmtCents(r.j.cents) || '0 ct') + uiText('uiOpnames.controleerJeVoorstelVoordatJe'));
   } else {
-    draw(t, 'Opslaan lukte niet. Je voorstel is nog niet gedeeld.');
+    draw(t, uiText('uiOpnames.opslaanLukteNietJeVoorstel'));
   }
 }
 function saveMine(t: Session) {
   if (!dialog || current !== t || t.preview == null) return;
-  if (!store(tunePref(t), t.preview)) { draw(t, 'Opslaan op dit apparaat lukte niet.'); return }
+  if (!store(tunePref(t), t.preview)) { draw(t, uiText('uiOpnames.opslaanOpDitApparaatLukte')); return }
   t.mine = t.preview; t.preview = undefined;
   void apply(t);
-  draw(t, 'Opgeslagen alleen voor jou, op dit apparaat.');
+  draw(t, uiText('uiOpnames.opgeslagenAlleenVoorJouOp'));
 }
 function clearMine(t: Session) {
   removeStored(tunePref(t));
   t.mine = null; t.preview = undefined;
   void apply(t);
-  draw(t, 'Je eigen correctie is gewist. Je hoort de stemming van de band.');
+  draw(t, uiText('uiOpnames.jeEigenCorrectieIsGewist'));
 }
 function draw(t: Session, message = '') {
   if (!dialog || current !== t) return;

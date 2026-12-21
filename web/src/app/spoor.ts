@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // Muziek maken on Vandaag (UX §4ao, the Spoor): the band's song loop as a
 // metro line. Six stations (an invaller's three) with the band's own songs
@@ -18,7 +19,7 @@ export interface LoopCalm { key: string; title: string; line?: string; href?: st
 export interface Loop { slug: string; band: string; mode: 'full' | 'invaller' | 'explain' | 'ghost'; multi?: boolean; alts?: Loop[]; steps: LoopStep[]; next?: LoopNext; calm?: LoopCalm }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-export const STEP_NAME: Record<string, string> = { kiezen: 'Kiezen', uitzoeken: 'Uitzoeken', get oefenen(){return musicText('songs.stOefenen')}, klaar: 'Klaar', spelen: 'Spelen', terug: 'Terugluisteren' };
+export const STEP_NAME: Record<string, string> = uiTable(() => ({ kiezen: uiText('firstsub.pick'), uitzoeken: uiText('songs.stUitzoeken'), get oefenen(){return musicText('songs.stOefenen')}, klaar: uiText('uiOpnames.klaar'), spelen: uiText('uiOpnames.spelen'), terug: uiText('rail.terugluisteren') }));
 
 /** One link; another band's loop keeps its band in the path (data-band-link). */
 const A = (l: Loop, href: string, inner: string, cls = '', extra = '') =>
@@ -30,7 +31,7 @@ function chip(l: Loop, s: LoopSong, step: string): string {
   const href = s.href ?? (s.id ? `/liedjes/${s.id}` : '');
   if (!href) return '';
   return A(l, href, `<i class="lpsd lp-${esc(st)}${s.done ? ' done' : ''}" aria-hidden="true"></i><span>${esc(s.title)}</span>`, `lpchip${s.me ? ' me' : ''}`,
-    ` title="${esc(s.title)}${s.me ? ' · wacht op jou' : ''}${s.done ? ' · geleerd' : ''}"`);
+    ` title="${esc(s.title)}${s.me ? ` ${uiText('uiOpnames.wachtOpJou')}` : ''}${s.done ? ' · geleerd' : ''}"`);
 }
 
 /** What sits above a station: up to two songs and the rest as a count; the set card at Spelen; a small wave at Terugluisteren. */
@@ -38,19 +39,19 @@ function top(l: Loop, s: LoopStep): string {
   if (l.mode === 'ghost') return '';
   if (s.id === 'spelen' && s.gig) {
     const g = s.gig, pct = (n: number) => g.total ? (n / g.total * 100).toFixed(1) : '0';
-    return A(l, s.href, `<b>Set ${esc(g.day)}</b><span class="lpgs">${esc(g.set ?? '')}</span>
+    return A(l, s.href, `<b>${uiText('uiAgenda.set')} ${esc(g.day)}</b><span class="lpgs">${esc(g.set ?? '')}</span>
       <span class="lpbar" aria-hidden="true"><i class="lp-klaar" style="width:${pct(g.klaar)}%"></i><i class="lp-oefenen" style="width:${pct(g.oefenen)}%"></i></span>
-      <span class="lpgs">${g.klaar} van ${g.total} klaar${g.kan || g.open ? ` · ${g.kan} ja${g.open ? `, ${g.open} open` : ''}` : ''}</span>`, 'lpgig', ` aria-label="${esc(`Setlijst ${g.set ?? ''}: ${g.klaar} van ${g.total} klaar`)}"`);
+      <span class="lpgs">${g.klaar} ${uiText('uiAgenda.van')} ${g.total} klaar${g.kan || g.open ? ` · ${g.kan} ja${g.open ? `, ${g.open} open` : ''}` : ''}</span>`, 'lpgig', ` aria-label="${esc(`${uiText('agenda.setlist')} ${g.set ?? ''}: ${g.klaar} ${uiText('uiAgenda.van')} ${g.total} klaar`)}"`);
   }
   const max = s.id === 'terug' ? 1 : 2, shown = s.songs.slice(0, max), rest = s.songs.length - shown.length + (s.more ?? 0);
   const wave = s.id === 'terug' && s.songs.length ? `<span class="lpwave" aria-hidden="true">${[6, 12, 18, 9, 15, 20, 11, 7, 14, 19, 10, 6, 13, 8].map(h => `<i style="height:${h}px"></i>`).join('')}</span>` : '';
-  return wave + shown.map(x => chip(l, x, s.id)).join('') + (rest > 0 ? A(l, s.href, `+${rest}`, 'lpchip more', ` aria-label="Nog ${rest} bij ${esc(STEP_NAME[s.id])}"`) : '');
+  return wave + shown.map(x => chip(l, x, s.id)).join('') + (rest > 0 ? A(l, s.href, `+${rest}`, 'lpchip more', ` aria-label="${uiAttribute('uiOpnames.nog')} ${rest} ${uiText('uiLiedjes.bij')} ${esc(STEP_NAME[s.id])}"`) : '');
 }
 
 /** The call-out: Jouw volgende stap (a button to it), or the quiet box. */
 function callout(l: Loop): string {
   const n = l.next;
-  if (n) return `<div class="lpcall${n.waits ? ' waits' : ''}" data-step="${esc(n.step)}"><div class="lpct"><small>Jouw volgende stap</small><b>${esc(n.title)}</b>${n.line ? `<span>${esc(n.line)}</span>` : ''}</div>
+  if (n) return `<div class="lpcall${n.waits ? ' waits' : ''}" data-step="${esc(n.step)}"><div class="lpct"><small>${uiText('uiOpnames.jouwVolgendeStap')}</small><b>${esc(n.title)}</b>${n.line ? `<span>${esc(n.line)}</span>` : ''}</div>
     ${A(l, n.href, `${esc(n.label)} ${icon('right')}`, 'btn pri lpgo', ` data-next="${esc(n.step)}"`)}</div>`;
   const c = l.calm;
   if (!c) return '';
@@ -64,7 +65,7 @@ function back(l: Loop): string {
   if (o < 0 || t < 0) return '';
   const x = (i: number) => ((i + .5) / n * 1000).toFixed(0);
   return `<svg class="lpret" viewBox="0 0 1000 34" preserveAspectRatio="none" aria-hidden="true"><path d="M${x(t)} 0 C ${x(t)} 30, ${x(o)} 30, ${x(o)} 0"/></svg>
-    <p class="lpback" style="--x:${(((t + o) / 2 + .5) / n * 100).toFixed(1)}%">${icon('undo')} takes gaan terug naar Instuderen</p>`;
+    <p class="lpback" style="--x:${(((t + o) / 2 + .5) / n * 100).toFixed(1)}%">${icon('undo')} ${uiText('uiOpnames.takesGaanTerugNaarInstuderen')}</p>`;
 }
 
 export interface SpoorOpts { badge?: string; attrs?: string; id?: string }
@@ -76,8 +77,8 @@ function view(l: Loop, shown: boolean): string {
   const oi = ids.indexOf('oefenen'), ki = ids.indexOf('klaar');
   const trav = !ghost && oi >= 0 && ki >= 0 ? `<span class="lptrav" aria-hidden="true" style="--a:${((oi + .5) / n * 100).toFixed(2)}%;--b:${((ki + .5) / n * 100).toFixed(2)}%"></span>` : '';
   const st = l.steps.map(s => {
-    const me = s.id === you, hint = `${s.mine && !me && !ghost && l.mode !== 'explain' ? '<span class="lpmine">Jij: </span>' : ''}${esc(s.hint)}`;
-    const name = `${esc(STEP_NAME[s.id] ?? s.id)}${me ? ' <span class="lpjij">jij</span>' : ''}`;
+    const me = s.id === you, hint = `${s.mine && !me && !ghost && l.mode !== 'explain' ? `<span class="lpmine">${uiText('uiLiedjes.jij')} </span>` : ''}${esc(s.hint)}`;
+    const name = `${esc(STEP_NAME[s.id] ?? s.id)}${me ? ` <span class="lpjij">${uiText('uiOpnames.jij')}</span>` : ''}`;
     const count = ghost ? '—' : String(s.count);
     return `<div role="listitem" class="lpst${me ? ' you' : ''}" data-step="${esc(s.id)}">
       <div class="lptop">${top(l, s)}</div>
@@ -87,7 +88,7 @@ function view(l: Loop, shown: boolean): string {
   }).join('');
   return `<div class="lpview" data-band="${esc(l.slug)}" data-mode="${esc(l.mode)}"${shown ? '' : ' hidden'}>
     ${callout(l)}
-    <div class="lptrack" style="--n:${n}" role="list" aria-label="De lus van ${esc(l.band)}">${trav}${st}</div>
+    <div class="lptrack" style="--n:${n}" role="list" aria-label="${uiAttribute('uiOpnames.deLusVan')} ${esc(l.band)}">${trav}${st}</div>
     ${back(l)}</div>`;
 }
 
@@ -96,9 +97,9 @@ function view(l: Loop, shown: boolean): string {
  *  band first (U96b): never two tall tiles. */
 export function spoor(l: Loop, o: SpoorOpts = {}): string {
   const all = [l, ...(l.alts ?? [])];
-  const title = `Muziek maken${l.multi && all.length === 1 ? ' · ' + l.band : ''}${o.badge ? ' · ' + o.badge : ''}`;
-  const sw = all.length > 1 ? `<div class="lpbands" role="group" aria-label="Band">${all.map((x, i) =>
-    `<button type="button" class="lpband" data-band="${esc(x.slug)}" aria-pressed="${i === 0}">${esc(x.band)}${x.next?.waits ? '<i class="lpwait" aria-label="wacht op je"></i>' : ''}</button>`).join('')}</div>` : '';
+  const title = `${uiText('uiOpnames.muziekMaken')}${l.multi && all.length === 1 ? ' · ' + l.band : ''}${o.badge ? ' · ' + o.badge : ''}`;
+  const sw = all.length > 1 ? `<div class="lpbands" role="group" aria-label="${uiAttribute('rail.band')}">${all.map((x, i) =>
+    `<button type="button" class="lpband" data-band="${esc(x.slug)}" aria-pressed="${i === 0}">${esc(x.band)}${x.next?.waits ? `<i class="lpwait" aria-label="${uiAttribute('uiOpnames.wachtOpJe')}"></i>` : ''}</button>`).join('')}</div>` : '';
   return `<section class="tile tloop" id="${esc(o.id ?? 'wLoop')}" data-mode="${esc(l.mode)}" data-band="${esc(l.slug)}"${o.attrs ? ' ' + o.attrs : ''}>
     <div class="lphead"><span class="tq">${esc(title)}</span>${sw}</div>
     ${all.map((x, i) => view(x, i === 0)).join('')}

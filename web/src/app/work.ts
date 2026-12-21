@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // What the server does with a recording, photo or video, in words a
 // musician understands (DESIGN §9, "Verwerking"): the step, its state, a
@@ -12,21 +13,21 @@ export interface Work {
 /** The step's name and a one-line explanation (the tooltip). */
 export function stepOf(kind: string, media?: 'photo' | 'video' | ''): { name: string; tip: string } {
   switch (kind) {
-    case 'probe': return { name: 'Gegevens lezen', tip: 'Lengte, formaat en kanalen van het geüploade bestand meten' };
-    case 'peaks': return { name: 'Golfvorm', tip: 'Het plaatje van het geluid, om in te zoomen en precies te knippen' };
-    case 'rlow': return { name:'Zuinige luisterkopie', tip:'Een kleinere versie voor onderweg (Opus, 48 kbit/s).' };
-    case 'proxy': return { name: 'Luisterkopie', tip: 'Een lichtere versie om snel te luisteren, ook onderweg. Het origineel blijft bewaard.' };
-    case 'short': return { name: 'Ingekorte versie', tip: 'De opname zonder de stukken die je overslaat, voor de band' };
-    case 'chapter': return { name: 'Hoofdstuk-download', tip: 'Eén nummer als los bestand om te downloaden' };
-    case 'publish': return { name: 'Takes maken', tip: 'Van elk gekozen nummer een losse take voor de band' };
-    case 'parts': return { name: musicText('music.stems'), tip: 'De opname gesplitst in zang, bas, drums en de rest' };
-    case 'align': return { name: 'Timingvoorstel', tip: 'Schatten wanneer de regels van het liedje beginnen' };
-    case 'align-vocal': return { name: 'Timingvoorstel met zang', tip: 'De timing verder verfijnen met de losse zangpartij' };
-    case 'mclean': return { name: 'Locatie weghalen', tip: 'De plek waar het gemaakt is uit het bestand halen, voordat er iets anders mee gebeurt' };
+    case 'probe': return { name: uiText('uiLiedjes.gegevensLezen'), tip: uiText('uiLiedjes.lengteFormaatEnKanalenVan') };
+    case 'peaks': return { name: 'Golfvorm', tip: uiText('uiLiedjes.hetPlaatjeVanHetGeluid') };
+    case 'rlow': return { name:uiText('uiLiedjes.zuinigeLuisterkopie'), tip:uiText('uiLiedjes.eenKleinereVersieVoorOnderweg') };
+    case 'proxy': return { name: 'Luisterkopie', tip: uiText('uiLiedjes.eenLichtereVersieOmSnel') };
+    case 'short': return { name: uiText('uiLiedjes.ingekorteVersie'), tip: uiText('uiLiedjes.deOpnameZonderDeStukken') };
+    case 'chapter': return { name: 'Hoofdstuk-download', tip: uiText('uiLiedjes.eenNummerAlsLosBestand') };
+    case 'publish': return { name: uiText('uiLiedjes.takesMaken'), tip: uiText('uiLiedjes.vanElkGekozenNummerEen') };
+    case 'parts': return { name: musicText('music.stems'), tip: uiText('uiLiedjes.deOpnameGesplitstInZang') };
+    case 'align': return { name: 'Timingvoorstel', tip: uiText('uiLiedjes.schattenWanneerDeRegelsVan') };
+    case 'align-vocal': return { name: uiText('uiLiedjes.timingvoorstelMetZang'), tip: uiText('uiLiedjes.deTimingVerderVerfijnenMet') };
+    case 'mclean': return { name: uiText('uiLiedjes.locatieWeghalen'), tip: uiText('uiLiedjes.dePlekWaarHetGemaakt') };
     case 'mprep': return media === 'video'
-      ? { name: 'Video klaarmaken', tip: 'Lengte meten en een stilstaand beeld kiezen' }
-      : { name: 'Foto klaarmaken', tip: 'De foto omzetten zodat elke browser hem kan tonen' };
-    case 'mstream': return { name: 'Videokopie', tip: 'Een kopie die op elke telefoon en browser afspeelt. Het origineel blijft bewaard.' };
+      ? { name: uiText('uiLiedjes.videoKlaarmaken'), tip: uiText('uiLiedjes.lengteMetenEnEenStilstaand') }
+      : { name: uiText('uiLiedjes.fotoKlaarmaken'), tip: uiText('uiLiedjes.deFotoOmzettenZodatElke') };
+    case 'mstream': return { name: 'Videokopie', tip: uiText('uiLiedjes.eenKopieDieOpElke') };
   }
   return { name: kind, tip: '' };
 }
@@ -34,13 +35,13 @@ export function stepOf(kind: string, media?: 'photo' | 'video' | ''): { name: st
 /** A failure's reason in plain Dutch. */
 export function reasonNL(reason?: string): string {
   switch (reason) {
-    case 'decode': case 'input': return 'het bestand kon niet gelezen worden';
-    case 'encode': case 'gpu': return 'de kopie kon niet gemaakt worden';
+    case 'decode': case 'input': return uiText('uiLiedjes.hetBestandKonNietGelezen');
+    case 'encode': case 'gpu': return uiText('uiLiedjes.deKopieKonNietGemaakt');
     case 'timeout': return 'duurde te lang';
-    case 'cancelled': return 'gestopt door de beheerder';
+    case 'cancelled': return uiText('uiLiedjes.gestoptDoorDeBeheerder');
     case 'disk': return 'te weinig opslagruimte';
   }
-  return 'er ging iets mis';
+  return uiText('uiLiedjes.erGingIetsMis');
 }
 
 /** "± 5 min", "± 1 uur"; '' without an estimate. */
@@ -55,11 +56,11 @@ export function etaNL(s?: number): string {
 export function stateNL(j: Work): string {
   const eta = etaNL(j.eta_s);
   switch (j.state) {
-    case 'running': return `Bezig ${Math.floor(j.progress * 100)} %${eta ? ` · nog ${eta}` : ''}`;
-    case 'queued': return j.held ? 'Wacht tot de verwerking weer beschikbaar is' : `Wacht${eta ? ` · klaar over ${eta}` : ''}`;
-    case 'failed': return `Mislukt: ${reasonNL(j.reason)}`;
+    case 'running': return `${uiText('uiOpnames.bezig')} ${Math.floor(j.progress * 100)} %${eta ? ` ${uiText('uiLiedjes.nog')} ${eta}` : ''}`;
+    case 'queued': return j.held ? uiText('uiLiedjes.wachtTotDeVerwerkingWeer') : `${uiText('uiAgenda.wacht')}${eta ? ` ${uiText('uiLiedjes.klaarOver')} ${eta}` : ''}`;
+    case 'failed': return `${uiText('uiLiedjes.mislukt2')} ${reasonNL(j.reason)}`;
   }
-  return 'Klaar';
+  return uiText('uiOpnames.klaar');
 }
 
 /** One timing pass may span a whole set of chapters. Keep one line per
@@ -80,7 +81,7 @@ export function processingRows(js: Work[]): { step: Work; count: number }[] {
 export function summaryNL(js: Work[]): string {
   const busy = js.filter(j => j.state === 'queued' || j.state === 'running').length;
   const bad = js.filter(j => j.state === 'failed').length;
-  const parts = [busy ? `${busy} bezig` : '', bad ? `${bad} mislukt` : ''].filter(Boolean);
+  const parts = [busy ? `${busy} ${uiText('copy.busy')}` : '', bad ? `${bad} ${uiText('copy.failed')}` : ''].filter(Boolean);
   return parts.length ? parts.join(', ') : 'klaar';
 }
 

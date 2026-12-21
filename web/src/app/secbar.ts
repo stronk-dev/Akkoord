@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // The section panel stays clear of the section it describes. Reading shows
 // personal practice and annotation tiles. Editing exposes the title,
 // comment and arrangement actions in the same position.
@@ -107,17 +108,17 @@ export function openSecBar(m: SecModel, find: () => HTMLElement | null, key: str
   if (!document.getElementById('secBarCss')) { const s = document.createElement('style'); s.id = 'secBarCss'; s.textContent = CSS; document.head.append(s) }
   if (!bar) { bar = document.createElement('div'); bar.id = 'secBar'; bar.setAttribute('role', 'dialog'); bar.hidden = true; document.body.append(bar) }
   const b = bar, back = document.activeElement as HTMLElement | null;
-  b.setAttribute('aria-label', `Sectie ${m.name}`);
+  b.setAttribute('aria-label', `${uiText('align.section')} ${m.name}`);
   const items: SecItem[] = [];
   const btn = (it: SecItem, cls: string, label: string) => {
     items.push(it);
     return `<button type="button" class="${cls}${it.danger ? ' danger' : ''}" data-si="${items.length - 1}"${it.off ? ' disabled' : ''}${it.hint ? ` data-tip="${esc(it.hint)}" aria-description="${esc(it.hint)}"` : ''}${it.sub ? ' aria-haspopup="menu"' : ''}>${it.icon ? icon(it.icon) : ''}<span>${esc(label)}</span>${it.sub ? icon('down') : ''}</button>`;
   };
   // The name is the title, and it edits in place (a tap, type, Enter): the pencil also opens the comment.
-  const head = () => `<div class="sb-h"><div class="sb-t"><div class="sb-n">${m.rename ? `<span class="sb-nm" contenteditable="plaintext-only" role="textbox" aria-label="Naam van de sectie" spellcheck="false" data-tip="Tik om de naam te wijzigen">${esc(m.name)}</span>` : esc(m.name)}${m.remark ? `<span class="sb-rm">${esc(m.remark)}</span>` : ''}</div>
+  const head = () => `<div class="sb-h"><div class="sb-t"><div class="sb-n">${m.rename ? `<span class="sb-nm" contenteditable="plaintext-only" role="textbox" aria-label="${uiAttribute('uiLiedjes.naamVanDeSectie')}" spellcheck="false" data-tip="${uiAttribute('uiLiedjes.tikOmDeNaamTe')}">${esc(m.name)}</span>` : esc(m.name)}${m.remark ? `<span class="sb-rm">${esc(m.remark)}</span>` : ''}</div>
       ${m.note ? `<div class="sb-k">${icon('pencil')}<span>${esc(m.note)}</span></div>` : ''}</div>
-      ${m.rename ? `<button type="button" class="sm" data-sb="name" data-tip="Naam en opmerking van deze sectie wijzigen" aria-label="Naam en opmerking wijzigen">${icon('pencil')}</button>` : ''}
-      <button type="button" class="sm" data-sb="x" aria-label="Sluiten">${icon('x')}</button></div>`;
+      ${m.rename ? `<button type="button" class="sm" data-sb="name" data-tip="${uiAttribute('uiLiedjes.naamEnOpmerkingVanDeze')}" aria-label="${uiAttribute('uiLiedjes.naamEnOpmerkingWijzigen')}">${icon('pencil')}</button>` : ''}
+      <button type="button" class="sm" data-sb="x" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></div>`;
   const draw = () => {
     items.length = 0;
     const tops = m.groups.flatMap(g => g.items.filter(i => i.top));
@@ -162,9 +163,9 @@ export function openSecBar(m: SecModel, find: () => HTMLElement | null, key: str
   };
   const nameForm = () => {
     b.querySelector('.sb-h')!.outerHTML = `<form class="sb-f" data-sb-form><div class="sb-n">${esc(m.name)}</div>
-      <label>Naam<input name="n" maxlength="50" autocomplete="off" required value="${esc(m.name)}"></label>
-      <label>Opmerking achter de kop<input name="r" maxlength="80" autocomplete="off" placeholder="Bv. fuzz aan" value="${esc(m.remark ?? '')}"></label>
-      <div class="sb-fa"><button type="button" data-sb="cancel">Annuleren</button><button class="pri">Bewaren</button></div></form>`;
+      <label>${uiText('set.name')}<input name="n" maxlength="50" autocomplete="off" required value="${esc(m.name)}"></label>
+      <label>${uiText('uiLiedjes.opmerkingAchterDeKop')}<input name="r" maxlength="80" autocomplete="off" placeholder="${uiAttribute('uiLiedjes.bvFuzzAan')}" value="${esc(m.remark ?? '')}"></label>
+      <div class="sb-fa"><button type="button" data-sb="cancel">${uiText('firstsub.cancel')}</button><button class="pri">${uiText('firstcard.save')}</button></div></form>`;
     const i = b.querySelector<HTMLInputElement>('input[name=n]')!; i.focus(); i.select();
     place();
   };

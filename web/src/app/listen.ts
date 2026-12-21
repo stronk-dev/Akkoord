@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // The listening volume: one per device (localStorage), shared by every player
 // of band audio: the recording and take player (recplayer.ts, with the mini
 // player and Nu speelt), Meespelen (the dock, its stems and Meezingen), and
@@ -207,8 +208,8 @@ function tipOf(el: HTMLElement): string {
   const now = `Volume: ${V.volText(capped(el), muted)}`;
   const cap = el.dataset.lvCap ? ` ${el.dataset.lvCap}` : '';
   return isPop(el) && !el.classList.contains('vc-in')
-    ? `${now}. ${verb('click')} voor de schuif; ${byPointer('dubbelklik of lang indrukken', 'lang drukken')}: terug naar 100 %.${cap}`
-    : `${now}. ${verb('click')}: ${muted ? 'geluid aan' : 'geluid uit'}; ${byPointer('dubbelklik of lang indrukken', 'lang drukken')}: terug naar 100 %.${cap}`;
+    ? `${now}. ${verb('click')} ${uiText('uiOpnames.voorDeSchuif')} ${byPointer('dubbelklik of lang indrukken', 'lang drukken')}${uiText('uiOpnames.terugNaar100')}${cap}`
+    : `${now}. ${verb('click')}: ${muted ? uiText('uiOpnames.geluidAan') : uiText('uiOpnames.geluidUit')}; ${byPointer('dubbelklik of lang indrukken', 'lang drukken')}${uiText('uiOpnames.terugNaar100')}${cap}`;
 }
 const capped = (el: HTMLElement) => (el.dataset.lvCap ? Math.min(1, vol) : vol);
 
@@ -218,7 +219,7 @@ export function volHtml(o: VolOpts = {}): string {
   const t = document.createElement('template');
   t.innerHTML = `<span class="vc vc-${kind}${o.off ? ' vc-off' : ''}"${o.id ? ` id="${esc(o.id)}"` : ''} data-lv${o.cap ? ` data-lv-cap="${esc(o.cap)}"` : ''}${o.off ? ` data-lv-off="${esc(o.off)}"` : ''}>`
     + `${o.label ? `<span class="vc-l" aria-hidden="true">${esc(o.label)}</span>` : ''}<button type="button" class="sm vc-b" data-lvb${o.off ? ' aria-disabled="true"' : ''}></button>`
-    + `<span class="vc-s"><input type="range" class="vc-r" min="0" max="${max}" step="1" aria-label="Volume${o.label ? ` (${esc(o.label.toLowerCase())})` : ''}">${max === 200 ? '<i class="vc-100" aria-hidden="true"></i>' : ''}<output class="vc-o" aria-hidden="true"></output></span></span>`;
+    + `<span class="vc-s"><input type="range" class="vc-r" min="0" max="${max}" step="1" aria-label="${uiAttribute('uiOpnames.volume')}${o.label ? ` (${esc(o.label.toLowerCase())})` : ''}">${max === 200 ? '<i class="vc-100" aria-hidden="true"></i>' : ''}<output class="vc-o" aria-hidden="true"></output></span></span>`;
   drawOne(t.content.firstElementChild as HTMLElement);
   return t.innerHTML;
 }
@@ -231,8 +232,8 @@ function drawOne(el: HTMLElement) {
     const ic = V.level(vol, muted);
     if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.innerHTML = btnIcon() }
     b.dataset.tip = tipOf(el);
-    if (pop) { b.setAttribute('aria-label', off ? 'Volume (niet in te stellen)' : `Volume, ${V.volText(capped(el), muted)}`); b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', String(popFor === el)); b.removeAttribute('aria-pressed') }
-    else { b.setAttribute('aria-label', 'Geluid uit'); b.setAttribute('aria-pressed', String(muted)); b.removeAttribute('aria-haspopup'); b.removeAttribute('aria-expanded') }
+    if (pop) { b.setAttribute('aria-label', off ? uiText('uiOpnames.volumeNietInTeStellen') : `Volume, ${V.volText(capped(el), muted)}`); b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', String(popFor === el)); b.removeAttribute('aria-pressed') }
+    else { b.setAttribute('aria-label', uiText('uiOpnames.geluidUit2')); b.setAttribute('aria-pressed', String(muted)); b.removeAttribute('aria-haspopup'); b.removeAttribute('aria-expanded') }
   }
   el.classList.toggle('vc-muted', muted);
   el.classList.toggle('vc-boost', !muted && vol > 1 && !el.dataset.lvCap);
@@ -274,7 +275,7 @@ function longPress(e: PointerEvent, el: HTMLElement) {
   clearTimeout(press); pressed = false;
   if (e.button > 0 || el.dataset.lvOff) return;
   const x0 = e.clientX, y0 = e.clientY;
-  press = window.setTimeout(() => { pressed = true; resetListen(); toast('Volume terug op 100 %.', 1500) }, 600);
+  press = window.setTimeout(() => { pressed = true; resetListen(); toast(uiText('uiOpnames.volumeTerugOp100'), 1500) }, 600);
   const stop = () => { clearTimeout(press); removeEventListener('pointerup', stop, true); removeEventListener('pointercancel', stop, true); removeEventListener('pointermove', mv, true) };
   const mv = (m: PointerEvent) => { if (Math.hypot(m.clientX - x0, m.clientY - y0) > 6) stop() };
   addEventListener('pointerup', stop, true); addEventListener('pointercancel', stop, true); addEventListener('pointermove', mv, true);

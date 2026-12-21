@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t } from './i18n.ts';
 import { previewHtml } from './preview.ts';
 // Band transitions (docs/UX.md §4q, DESIGN §10.2b; the server's lineup.go):
@@ -34,11 +35,11 @@ interface Agreements { current: Agreement | null; draft: Agreement | null; lates
 interface RestState { resting: boolean; since?: number; hidden: boolean; votes: string[]; need: number; mine: boolean; can_vote: boolean; blocked?: boolean }
 interface Chron { day: string; kind: string; text: string }
 
-const CHOICES: [Choice, string, string][] = [
-  ['keep', 'Bewaren als partij', 'Blijft voor de band zichtbaar als je partij, op jouw naam (alleen lezen).'],
-  ['give', 'Aan de band geven', 'Gaat naar de gedeelde bandlaag: iedereen kan erop verder tekenen.'],
-  ['take', 'Meenemen', 'Gaat mee in je download en verdwijnt uit de band.'],
-];
+const CHOICES: [Choice, string, string][] = uiTable(() => ([
+  ['keep', uiText('uiAgenda.bewarenAlsPartij'), uiText('uiAgenda.blijftVoorDeBandZichtbaar')],
+  ['give', uiText('uiAgenda.aanDeBandGeven'), uiText('uiAgenda.gaatNaarDeGedeeldeBandlaag')],
+  ['take', 'Meenemen', uiText('uiAgenda.gaatMeeInJeDownload')],
+]));
 const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const msDay = (ms: number) => new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -65,8 +66,8 @@ Repeteren
 export async function startDeparture(member: number, name: string) {
   const r = await api<Departure>('POST', '/api/departures', { member });
   if (!r.ok) {
-    toast(r.j?.last_lid ? 'De band houdt minstens één lid. Wil de band stoppen? Laat de band dan rusten (Band → Instellingen → Ingrijpend).'
-      : r.status === 400 ? `${name} is geen lid of invaller.` : r.j?.done ? `${name} heeft al afscheid genomen.` : 'Starten lukte niet.', 6000, 'shake');
+    toast(r.j?.last_lid ? uiText('uiAgenda.deBandHoudtMinstensEen')
+      : r.status === 400 ? `${name} ${uiText('uiAgenda.isGeenLidOfInvaller')}` : r.j?.done ? `${name} ${uiText('uiAgenda.heeftAlAfscheidGenomen')}` : uiText('uiAgenda.startenLukteNiet'), 6000, 'shake');
     return;
   }
   openDeparture(r.j.id);
@@ -81,23 +82,23 @@ export async function openDeparture(id: number) {
   instStyle(); wireInst(b);
   const agreed = ag.ok && ag.j.current ? ag.j.current : null;
   b.innerHTML = `<div class="lnpanel" id="depPanel" data-dep="${d.id}">
-    <p>${me ? 'Wat je in de liedjes tekende (je inktlaag) kun je achterlaten of meenemen. Kies per liedje.'
-      : `${esc(d.name)} kiest per liedje wat er met de eigen inktlaag gebeurt. Jij kunt het afronden.`}</p>
-    <label class="small" for="depPart">Partij of instrument</label>
-    ${instSelect({ name: 'depPart', as: 'part', value: d.part, empty: 'Geen', label: 'Partij of instrument' }).replace('<select ', `<select id="depPart"${me || lid ? '' : ' disabled'} `)}
-    <p class="small">Een bewaarde laag heet dan “Partij van ${esc(d.name)}${d.part ? ' (' + esc(d.part) + ')' : ''}”.</p>
+    <p>${me ? uiText('uiAgenda.watJeInDeLiedjes')
+      : `${esc(d.name)} ${uiText('uiAgenda.kiestPerLiedjeWatEr')}`}</p>
+    <label class="small" for="depPart">${uiText('uiAgenda.partijOfInstrument')}</label>
+    ${instSelect({ name: 'depPart', as: 'part', value: d.part, empty: uiText('uiAgenda.geen'), label: 'Partij of instrument' }).replace('<select ', `<select id="depPart"${me || lid ? '' : ' disabled'} `)}
+    <p class="small">${uiText('uiAgenda.eenBewaardeLaagHeetDan')} ${esc(d.name)}${d.part ? ' (' + esc(d.part) + ')' : ''}”.</p>
     ${d.items.length ? `<ul class="depitems">${d.items.map(it => `<li data-song="${it.song}"><b>${esc(it.title)}</b> <span class="small">${it.strokes} ${it.strokes === 1 ? 'streek' : 'streken'}</span>
       <span class="seg" role="radiogroup" aria-label="${esc(it.title)}">${CHOICES.map(([c, l, hint]) =>
         `<button type="button" data-choice="${c}" role="radio" aria-checked="${it.choice === c}" class="${it.choice === c ? 'on' : ''}" data-tip="${esc(hint)}"${me ? '' : ' disabled'}>${l}</button>`).join('')}</span></li>`).join('')}</ul>`
-      : '<p class="small">Geen inkt in de liedjes: er is niets te kiezen.</p>'}
-    ${me ? `<div class="row"><a class="btn" id="depTake" href="${bp(`/api/departures/${d.id}/takeaway`)}" download>${icon('download')} Meenemen downloaden</a></div>
-      <p class="small">Je download bevat je inkt van de liedjes die je meeneemt en je werklijst, nooit de teksten van de band. Na je afscheid kun je hem nog downloaden.</p>` : ''}
+      : `<p class="small">${uiText('uiAgenda.geenInktInDeLiedjes')}</p>`}
+    ${me ? `<div class="row"><a class="btn" id="depTake" href="${bp(`/api/departures/${d.id}/takeaway`)}" download>${icon('download')} ${uiText('uiAgenda.meenemenDownloaden')}</a></div>
+      <p class="small">${uiText('uiAgenda.jeDownloadBevatJeInkt')}</p>` : ''}
     <p class="small" id="depOwn">${me ? `${esc(t('own.after'))} <a href="/ik/opnames">${esc(t('ov.own'))}</a>` : esc(t('own.member'))}</p>
-    ${lid ? `<label class="chk"><input type="checkbox" id="depAfscheid"${d.afscheid ? ' checked' : ''}> Afscheidsmap openlaten <span class="small">${esc(d.name)} houdt toegang tot eigen opnames, foto’s en video’s die bij de band blijven</span></label>` : ''}
-    <details class="lnagree"${agreed ? ' open' : ''}><summary>${t('bandset.rules')}</summary>${agreed ? `<pre class="lnbody">${esc(agreed.body)}</pre><p class="small">Versie ${agreed.version}, aangenomen ${msDay(agreed.accepted_at!)}.</p>`
+    ${lid ? `<label class="chk"><input type="checkbox" id="depAfscheid"${d.afscheid ? ' checked' : ''}> ${uiText('uiAgenda.afscheidsmapOpenlaten')} <span class="small">${esc(d.name)} ${uiText('uiAgenda.houdtToegangTotEigenOpnames')}</span></label>` : ''}
+    <details class="lnagree"${agreed ? ' open' : ''}><summary>${t('bandset.rules')}</summary>${agreed ? `<pre class="lnbody">${esc(agreed.body)}</pre><p class="small">${uiText('firstday.version')} ${agreed.version}, aangenomen ${msDay(agreed.accepted_at!)}.</p>`
       : `<p class="small">${t('runband.none')} <a href="/band/leden#afspraken">${t('bandset.rules')}</a></p>`}</details>
-    <div class="row"><button class="pri" data-dep="finish">${me ? 'Afscheid nemen' : t('terms.finish')}</button><button data-dep="cancel">${me ? 'Toch niet' : 'Annuleren'}</button></div>
-    <p class="small">Daarna is ${me ? 'je' : esc(d.name)} oud-lid: ${me ? 'je ziet' : 'ziet'} niets meer van de band, behalve een afscheidsmap als de band die openlaat. Wat ${me ? 'je' : 'hij of zij'} deed, blijft op naam staan.</p>
+    <div class="row"><button class="pri" data-dep="finish">${me ? uiText('uiAgenda.afscheidNemen') : t('terms.finish')}</button><button data-dep="cancel">${me ? uiText('firstsub.noAfterAll') : uiText('firstsub.cancel')}</button></div>
+    <p class="small">${uiText('uiAgenda.daarnaIs')} ${me ? 'je' : esc(d.name)} oud-lid: ${me ? uiText('uiAgenda.jeZiet') : 'ziet'} ${uiText('uiAgenda.nietsMeerVanDeBand')} ${me ? 'je' : 'hij of zij'} ${uiText('uiAgenda.deedBlijftOpNaamStaan')}</p>
   </div>`;
   b.onclick = async e => {
     const target = e.target as HTMLElement;
@@ -105,31 +106,31 @@ export async function openDeparture(id: number) {
     if (c && !c.disabled) {
       const song = +c.closest<HTMLElement>('[data-song]')!.dataset.song!;
       const r = await api<Departure>('PUT', `/api/departures/${d.id}/items/${song}`, { choice: c.dataset.choice });
-      if (!r.ok) { toast('Kiezen lukte niet.', 4000, 'shake'); return }
+      if (!r.ok) { toast(uiText('firstsub.pickFail'), 4000, 'shake'); return }
       for (const x of c.parentElement!.querySelectorAll<HTMLButtonElement>('[data-choice]')) { x.classList.toggle('on', x === c); x.setAttribute('aria-checked', String(x === c)) }
       return;
     }
     const a = target.closest<HTMLElement>('[data-dep]')?.dataset.dep;
     if (a === 'finish') arm(target.closest('button')!, me ? 'Echt afscheid nemen?' : t('terms.finishAsk'), async () => {
       const r = await api<Departure>('POST', `/api/departures/${d.id}/finish`, lid ? { afscheid: ($('depAfscheid') as HTMLInputElement | null)?.checked ?? d.afscheid } : undefined);
-      if (!r.ok) { toast(r.j?.last_lid ? 'De band houdt minstens één lid.' : r.j?.readonly ? 'De band is alleen-lezen.' : t('terms.finishFail'), 6000, 'shake'); return }
+      if (!r.ok) { toast(r.j?.last_lid ? uiText('uiAgenda.deBandHoudtMinstensEen2') : r.j?.readonly ? uiText('uiAgenda.deBandIsAlleenLezen') : t('terms.finishFail'), 6000, 'shake'); return }
       closeInspector();
       toast(me ? t('terms.left') : t('terms.former', {name:d.name}), 6000, 'nod');
       emit('band');
       if (me) location.reload();
     });
-    if (a === 'cancel') arm(target.closest('button')!, 'Echt annuleren?', async () => {
+    if (a === 'cancel') arm(target.closest('button')!, uiText('uiAgenda.echtAnnuleren'), async () => {
       const r = await api('DELETE', `/api/departures/${d.id}`);
-      if (r.ok) { closeInspector(); toast(me ? 'Je blijft. Fijn!' : `${d.name} blijft.`, 4000, 'nod'); emit('band') }
+      if (r.ok) { closeInspector(); toast(me ? uiText('uiAgenda.jeBlijftFijn') : `${d.name} blijft.`, 4000, 'nod'); emit('band') }
     });
   };
   b.onchange = async e => {
     const t = e.target as HTMLInputElement;
     // The part comes from the one list (instpick.ts); Andere… saves once typed.
     if ((t.id === 'depPart' && t.value !== OTHER) || t.matches('.instother')) {
-      if (!(await api('PUT', `/api/departures/${d.id}`, { part: instValue($('depPart') as HTMLSelectElement, 'part') })).ok) toast('Opslaan lukte niet.')
+      if (!(await api('PUT', `/api/departures/${d.id}`, { part: instValue($('depPart') as HTMLSelectElement, 'part') })).ok) toast(uiText('firstday.failedSave'))
     }
-    if (t.id === 'depAfscheid') { if (!(await api('PUT', `/api/departures/${d.id}`, { afscheid: t.checked })).ok) toast('Opslaan lukte niet.') }
+    if (t.id === 'depAfscheid') { if (!(await api('PUT', `/api/departures/${d.id}`, { afscheid: t.checked })).ok) toast(uiText('firstday.failedSave')) }
   };
   b.oninput = null; b.onsubmit = null;
 }
@@ -140,23 +141,23 @@ export async function ledenExtras(box: HTMLElement) {
   const lid = may('beheer');
   const [dr, mr] = await Promise.all([api<Departure[]>('GET', '/api/departures', undefined, true), lid ? api<MemoriamAsk[]>('GET', '/api/memoriam', undefined, true) : null]);
   const deps = dr.ok ? dr.j : [], asks = mr?.ok ? mr.j.filter(x => !x.set_at) : [];
-  const html = (deps.length ? `<h3>${t('terms.vertrek')}</h3><ul class="lnlist" id="depList">${deps.map(d => `<li><span><b>${esc(d.member === app.me?.id ? 'Jij' : d.name)}</b>
-      <span class="small">${d.member === app.me?.id ? 'vertrekt: kies wat je achterlaat of meeneemt' : 'vertrekt'}${d.starter ? ' · gestart door ' + esc(d.starter) : ''}</span></span>
-      <button class="sm" data-open-dep="${d.id}">${d.member === app.me?.id ? 'Kiezen' : 'Openen'}</button></li>`).join('')}</ul>` : '')
+  const html = (deps.length ? `<h3>${t('terms.vertrek')}</h3><ul class="lnlist" id="depList">${deps.map(d => `<li><span><b>${esc(d.member === app.me?.id ? uiText('uiAgenda.jij') : d.name)}</b>
+      <span class="small">${d.member === app.me?.id ? uiText('uiAgenda.vertrektKiesWatJeAchterlaat') : 'vertrekt'}${d.starter ? ` ${uiText('uiAgenda.gestartDoor')} ` + esc(d.starter) : ''}</span></span>
+      <button class="sm" data-open-dep="${d.id}">${d.member === app.me?.id ? uiText('firstsub.pick') : uiText('set.open')}</button></li>`).join('')}</ul>` : '')
     + (asks.length ? `<h3>In memoriam</h3><ul class="lnlist" id="memList">${asks.map(x => { const mine = x.asked_by === app.me?.id; return `<li data-mem="${x.member}"><span><b>${esc(x.name)}</b>
-      <span class="small">${mine ? 'je vroeg het; wacht op een tweede lid' : `${esc(x.asker || 'Een lid')} vraagt het; een tweede lid bevestigt`}</span></span>
-      <span class="row">${mine ? '' : `<button class="sm pri" data-mem-ok="${x.member}">Bevestigen</button>`}<button class="sm" data-mem-no="${x.member}">Intrekken</button></span></li>` }).join('')}</ul>` : '');
+      <span class="small">${mine ? uiText('uiAgenda.jeVroegHetWachtOp') : `${esc(x.asker || uiText('uiAgenda.eenLid'))} ${uiText('uiAgenda.vraagtHetEenTweedeLid')}`}</span></span>
+      <span class="row">${mine ? '' : `<button class="sm pri" data-mem-ok="${x.member}">${uiText('agenda.confirm')}</button>`}<button class="sm" data-mem-no="${x.member}">${uiText('firstchannel.withdraw')}</button></span></li>` }).join('')}</ul>` : '');
   if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html }
   box.hidden = !html;
   box.onclick = e => {
     const t = e.target as HTMLElement;
     const o = t.closest<HTMLElement>('[data-open-dep]'); if (o) { openDeparture(+o.dataset.openDep!); return }
     const ok = t.closest<HTMLButtonElement>('[data-mem-ok]');
-    if (ok) { const x = asks.find(a => a.member === +ok.dataset.memOk!); if (x) arm(ok, 'Echt bevestigen?', () => askMemoriam(x.member, x.name)); return }
+    if (ok) { const x = asks.find(a => a.member === +ok.dataset.memOk!); if (x) arm(ok, uiText('uiAgenda.echtBevestigen'), () => askMemoriam(x.member, x.name)); return }
     const no = t.closest<HTMLButtonElement>('[data-mem-no]');
-    if (no) arm(no, 'Echt intrekken?', async () => {
+    if (no) arm(no, uiText('uiAgenda.echtIntrekken'), async () => {
       const r = await api('DELETE', `/api/memoriam/${no.dataset.memNo}`);
-      toast(r.ok ? 'Ingetrokken.' : 'Intrekken lukte niet.', 4000, r.ok ? 'nod' : 'shake');
+      toast(r.ok ? uiText('request.withdrawn') : uiText('uiAgenda.intrekkenLukteNiet'), 4000, r.ok ? 'nod' : 'shake');
       delete box.dataset.html; ledenExtras(box);
     });
   };
@@ -169,8 +170,8 @@ interface MemoriamAsk { id: number; member: number; name: string; asked_by?: num
 /** Ask (or, as a second lid, confirm) In memoriam for member. */
 async function askMemoriam(member: number, name: string) {
   const r = await api<{ set: boolean }>('POST', '/api/memoriam', { member });
-  if (!r.ok) { toast(r.status === 409 ? `${name} staat al op In memoriam.` : 'Dat lukte niet.', 5000, 'shake'); return }
-  toast(r.j.set ? `${name} staat nu op In memoriam.` : 'Gevraagd. Een tweede lid bevestigt het onder Band → Leden.', 6000, 'nod');
+  if (!r.ok) { toast(r.status === 409 ? `${name} ${uiText('uiAgenda.staatAlOpInMemoriam')}` : uiText('firstsub.failed'), 5000, 'shake'); return }
+  toast(r.j.set ? `${name} ${uiText('uiAgenda.staatNuOpInMemoriam')}` : uiText('uiAgenda.gevraagdEenTweedeLidBevestigt'), 6000, 'nod');
   emit('band');
   const box = document.getElementById('lnExtras');
   if (box) { delete box.dataset.html; ledenExtras(box) }
@@ -181,15 +182,15 @@ export function memoriamDialog(m: { id: number; name: string }) {
   const { dialog: d, show: showForm } = formDialog('ask');
   d.className = 'dlg'; d.id = 'memDlg'; d.setAttribute('aria-labelledby', 'memH');
   d.innerHTML = `<form method="dialog"><h2 id="memH">${icon('heart')}<span>${esc(m.name)} in memoriam</span></h2>
-    <p>Voor als ${esc(m.name)} is overleden.</p>
+    <p>${uiText('uiAgenda.voorAls')} ${esc(m.name)} is overleden.</p>
     <ul class="small" style="margin:0;padding-left:18px">
-      <li>De naam, opnames, liedjes, berichten en partijen blijven, met een stil teken bij de naam.</li>
-      <li>De band vraagt ${esc(m.name)} niets meer: geen vragen uit de agenda, herinneringen of meldingen. ${esc(m.name)} wordt oud-lid.</li>
-      <li>Een tweede lid bevestigt het (in een band met één lid is dat niet nodig).</li>
-      <li>Was het een vergissing? Op de eigen apparaten van ${esc(m.name)} verschijnt een melding, en daar kan het 30 dagen lang worden teruggedraaid.</li>
+      <li>${uiText('uiAgenda.deNaamOpnamesLiedjesBerichten')}</li>
+      <li>${uiText('uiAgenda.deBandVraagt')} ${esc(m.name)} ${uiText('uiAgenda.nietsMeerGeenVragenUit')} ${esc(m.name)} ${uiText('uiAgenda.wordtOudLid')}</li>
+      <li>${uiText('uiAgenda.eenTweedeLidBevestigtHet')}</li>
+      <li>${uiText('uiAgenda.wasHetEenVergissingOp')} ${esc(m.name)} ${uiText('uiAgenda.verschijntEenMeldingEnDaar')}</li>
     </ul>
-    <p class="small">Willen nabestaanden het account laten verwijderen? Dat kan via de beheerder van deze server.</p>
-    <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" id="memGo">In memoriam zetten</button></div></form>`;
+    <p class="small">${uiText('uiAgenda.willenNabestaandenHetAccountLaten')}</p>
+    <div class="dlga"><button type="button" value="">${uiText('firstsub.cancel')}</button><button class="pri" id="memGo">${uiText('uiAgenda.inMemoriamZetten')}</button></div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!;
   const end = () => { if (d.open) d.close(); d.remove() };
@@ -216,24 +217,24 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
   const done = mine?.items?.filter(i => i.done).length ?? 0;
   box.closest('section')?.toggleAttribute('data-empty', !mine && !lists.length && !may('beheer'));
   // My own list is ticked off in one place, Oefenen (UX §4ap): here only its count and the way there.
-  box.innerHTML = (mine ? `<h4>Mijn leerlijst</h4>
-      <p class="small">${mine.event_day ? `Voor ${esc(mine.event_place || 'het optreden')} op ${esc(longDay(mine.event_day))}` : 'Voor de setlijst'}${mine.made_by ? ', gemaakt door ' + esc(mine.made_by) : ''}.</p>
-      <p id="learnCount"><b>${done} van ${mine.total} afgevinkt.</b> <span class="small">De liedjes staan bovenaan je werklijst; daar vink je ze af en kies je of de band het aantal ziet.</span></p>
-      <div class="row"><a class="btn sm pri" href="/oefenen?lijst=1#prLearnG" id="learnGo">${icon('list')} Naar mijn werklijst</a></div>` : '')
-    + `<h4>Leerlijsten in de band</h4>${lists.length ? `<ul class="lnlist" id="learnOverview">${lists.map(l => `<li><span><b>${esc(l.name)}</b>
-      <span class="small">${l.done !== undefined && (l.share || l.member === app.me?.id) ? t('firstday.done',{done:l.done,total:l.total}) : `${l.total} liedjes · deelt de voortgang niet`}</span></span>
-      <button class="sm lidonly" data-learn-rm="${l.member}" aria-label="Leerlijst van ${esc(l.name)} weghalen">×</button></li>`).join('')}</ul>` : '<p class="small">Nog geen leerlijsten.</p>'}
-    <form class="lidonly accountBox" id="learnMake"><b>Leerlijst maken</b>
-      <p class="small">Voor een nieuw lid of een invaller: de liedjes van de setlijsten van de komende optredens, in volgorde van het eerstvolgende. Bij elk liedje de partij van de voorganger, de referentie-opname en de reeks van de grepen.</p>
-      <label class="small" for="learnWho">Voor</label><select id="learnWho">${players.filter(m => m.id !== app.me?.id || players.length === 1).map(m => `<option value="${m.id}"${m.id === pick ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
-      <label class="small" for="learnPred">Partijen van</label><select id="learnPred"><option value="0">Wie er het laatst een partij achterliet</option>${formers.map(m => `<option value="${m.id}">${esc(m.name)} (oud-lid)</option>`).join('')}</select>
-      <div class="row"><button class="pri">Leerlijst maken</button></div></form>`;
+  box.innerHTML = (mine ? `<h4>${uiText('firstday.learn')}</h4>
+      <p class="small">${mine.event_day ? `${uiText('firstchannel.for')} ${esc(mine.event_place || uiText('uiAgenda.hetOptreden'))} ${uiText('uiLiedjes.op')} ${esc(longDay(mine.event_day))}` : uiText('uiAgenda.voorDeSetlijst')}${mine.made_by ? `${uiText('uiAgenda.gemaaktDoor')} ` + esc(mine.made_by) : ''}.</p>
+      <p id="learnCount"><b>${done} ${uiText('uiAgenda.van')} ${mine.total} afgevinkt.</b> <span class="small">${uiText('uiAgenda.deLiedjesStaanBovenaanJe')}</span></p>
+      <div class="row"><a class="btn sm pri" href="/oefenen?lijst=1#prLearnG" id="learnGo">${icon('list')} ${uiText('uiAgenda.naarMijnWerklijst')}</a></div>` : '')
+    + `<h4>${uiText('uiAgenda.leerlijstenInDeBand')}</h4>${lists.length ? `<ul class="lnlist" id="learnOverview">${lists.map(l => `<li><span><b>${esc(l.name)}</b>
+      <span class="small">${l.done !== undefined && (l.share || l.member === app.me?.id) ? t('firstday.done',{done:l.done,total:l.total}) : `${l.total} ${uiText('uiAgenda.liedjesDeeltDeVoortgangNiet')}`}</span></span>
+      <button class="sm lidonly" data-learn-rm="${l.member}" aria-label="${uiAttribute('uiAgenda.leerlijstVan')} ${esc(l.name)} weghalen">×</button></li>`).join('')}</ul>` : `<p class="small">${uiText('uiAgenda.nogGeenLeerlijsten')}</p>`}
+    <form class="lidonly accountBox" id="learnMake"><b>${uiText('uiAgenda.leerlijstMaken')}</b>
+      <p class="small">${uiText('uiAgenda.voorEenNieuwLidOf')}</p>
+      <label class="small" for="learnWho">${uiText('firstchannel.for')}</label><select id="learnWho">${players.filter(m => m.id !== app.me?.id || players.length === 1).map(m => `<option value="${m.id}"${m.id === pick ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+      <label class="small" for="learnPred">${uiText('uiAgenda.partijenVan')}</label><select id="learnPred"><option value="0">${uiText('uiAgenda.wieErHetLaatstEen')}</option>${formers.map(m => `<option value="${m.id}">${esc(m.name)} (oud-lid)</option>`).join('')}</select>
+      <div class="row"><button class="pri">${uiText('uiAgenda.leerlijstMaken')}</button></div></form>`;
   box.onsubmit = async e => {
     e.preventDefault();
     const who = +($('learnWho') as HTMLSelectElement).value, pred = +($('learnPred') as HTMLSelectElement).value;
     const r = await api<LearnList>('POST', '/api/leerlijsten', { member: who, predecessor: pred });
-    if (!r.ok) { toast(r.j?.no_set ? 'Er is nog geen setlijst om te leren. Maak er een, of koppel er een aan een optreden.' : 'Maken lukte niet.', 6000, 'shake'); return }
-    toast(`Leerlijst voor ${r.j.name}: ${r.j.total} liedjes.`, 4000, 'nod');
+    if (!r.ok) { toast(r.j?.no_set ? uiText('uiAgenda.erIsNogGeenSetlijst') : uiText('uiAgenda.makenLukteNiet'), 6000, 'shake'); return }
+    toast(`${uiText('uiAgenda.leerlijstVoor')} ${r.j.name}: ${r.j.total} liedjes.`, 4000, 'nod');
     leerlijstPane(box, members);
   };
   box.onclick = e => {
@@ -248,32 +249,32 @@ export async function afsprakenPane(box: HTMLElement) {
   const r = await api<Agreements>('GET', '/api/afspraken');
   if (!r.ok) { box.innerHTML = `<p class="small">${t('runband.unavailable')}</p>`; return }
   const a = r.j, lid = may('beheer');
-  const votes = (x: Agreement) => x.votes.length ? x.votes.map(v => `${esc(v.name)}: ${v.choice}`).join(' · ') : 'nog niemand';
-  const result = (x: Agreement) => x.result === 'aangenomen' ? 'aangenomen' : x.result === 'verworpen' ? 'verworpen' : 'stemmen loopt';
-  box.innerHTML = `<p class="small">Afspraken over de naam, opnames, geld en vertrekken. Een versie geldt zodra de meerderheid van de leden ja zegt (zoals een voorstel). Wie vertrekt, ziet ze terug.</p>
-    ${a.current ? `<section class="lnagree" id="agCurrent"><h4>Geldt nu: versie ${a.current.version}</h4><pre class="lnbody">${esc(a.current.body)}</pre>
-      <p class="small">Voorgesteld door ${esc(a.current.by)}, aangenomen ${msDay(a.current.accepted_at!)}.</p></section>` : '<p id="agNone">Nog geen afspraken die gelden.</p>'}
-    ${a.draft ? `<section class="lnagree" id="agDraft"><h4>Versie ${a.draft.version}: ${result(a.draft)}</h4><pre class="lnbody">${esc(a.draft.body)}</pre>
-      <p class="small">Voorgesteld door ${esc(a.draft.by)}. Stemmen: ${votes(a.draft)} (van ${a.lids} ${a.lids === 1 ? 'lid' : 'leden'}).</p>
-      ${lid && a.draft.result === 'open' ? `<div class="row"><button data-agvote="ja" class="${a.draft.mine === 'ja' ? 'on' : ''}">${icon('check')} Ja</button><button data-agvote="nee" class="${a.draft.mine === 'nee' ? 'on' : ''}">${icon('x')} Nee</button></div>` : ''}</section>` : ''}
-    <form class="lidonly accountBox" id="agEdit"><b>${a.latest ? 'Nieuwe versie voorstellen' : t('runband.create')}</b>
+  const votes = (x: Agreement) => x.votes.length ? x.votes.map(v => `${esc(v.name)}: ${v.choice}`).join(' · ') : uiText('uiAgenda.nogNiemand');
+  const result = (x: Agreement) => x.result === 'aangenomen' ? 'aangenomen' : x.result === 'verworpen' ? 'verworpen' : uiText('uiAgenda.stemmenLoopt');
+  box.innerHTML = `<p class="small">${uiText('uiAgenda.afsprakenOverDeNaamOpnames')}</p>
+    ${a.current ? `<section class="lnagree" id="agCurrent"><h4>${uiText('uiAgenda.geldtNuVersie')} ${a.current.version}</h4><pre class="lnbody">${esc(a.current.body)}</pre>
+      <p class="small">${uiText('uiLiedjes.voorgesteldDoor')} ${esc(a.current.by)}, aangenomen ${msDay(a.current.accepted_at!)}.</p></section>` : `<p id="agNone">${uiText('uiAgenda.nogGeenAfsprakenDieGelden')}</p>`}
+    ${a.draft ? `<section class="lnagree" id="agDraft"><h4>${uiText('firstday.version')} ${a.draft.version}: ${result(a.draft)}</h4><pre class="lnbody">${esc(a.draft.body)}</pre>
+      <p class="small">${uiText('uiLiedjes.voorgesteldDoor')} ${esc(a.draft.by)}${uiText('uiAgenda.stemmen')} ${votes(a.draft)} ${uiText('uiAgenda.van2')} ${a.lids} ${a.lids === 1 ? 'lid' : 'leden'}).</p>
+      ${lid && a.draft.result === 'open' ? `<div class="row"><button data-agvote="ja" class="${a.draft.mine === 'ja' ? 'on' : ''}">${icon('check')} ${uiText('firstday.yes')}</button><button data-agvote="nee" class="${a.draft.mine === 'nee' ? 'on' : ''}">${icon('x')} ${uiText('firstday.no')}</button></div>` : ''}</section>` : ''}
+    <form class="lidonly accountBox" id="agEdit"><b>${a.latest ? uiText('uiAgenda.nieuweVersieVoorstellen') : t('runband.create')}</b>
       <textarea id="agBody" rows="14" maxlength="20000">${esc((a.draft ?? a.current)?.body ?? AGREEMENT_TEMPLATE)}</textarea>
-      <div class="row"><button class="pri">Voorstellen</button></div></form>
-    ${a.versions.length > 1 ? `<details><summary>Eerdere versies</summary><ul class="lnlist">${a.versions.map(v => `<li><span>Versie ${v.version} <span class="small">${esc(v.by)} · ${msDay(v.at)}${v.accepted_at ? ' · aangenomen' : ''}</span></span></li>`).join('')}</ul></details>` : ''}`;
+      <div class="row"><button class="pri">${uiText('search.proposeHead')}</button></div></form>
+    ${a.versions.length > 1 ? `<details><summary>${uiText('uiAgenda.eerdereVersies')}</summary><ul class="lnlist">${a.versions.map(v => `<li><span>${uiText('firstday.version')} ${v.version} <span class="small">${esc(v.by)} · ${msDay(v.at)}${v.accepted_at ? ' · aangenomen' : ''}</span></span></li>`).join('')}</ul></details>` : ''}`;
   box.onclick = async e => {
     const v = (e.target as HTMLElement).closest<HTMLElement>('[data-agvote]');
     if (!v || !a.draft) return;
     const r = await api('POST', `/api/afspraken/${a.draft.id}/vote`, { choice: v.dataset.agvote });
-    if (!r.ok) toast('Stemmen lukte niet.', 4000, 'shake');
-    else if (r.j?.current?.version === a.draft.version) toast(`Versie ${a.draft.version} is aangenomen.`, 4000, 'nod');
+    if (!r.ok) toast(uiText('firstday.voteFail'), 4000, 'shake');
+    else if (r.j?.current?.version === a.draft.version) toast(`${uiText('firstday.version')} ${a.draft.version} is aangenomen.`, 4000, 'nod');
     afsprakenPane(box);
   };
   box.onsubmit = async e => {
     e.preventDefault();
     const r = await api('PUT', '/api/afspraken', { base: a.latest, body: ($('agBody') as HTMLTextAreaElement).value });
-    if (r.status === 409) { toast('Iemand anders stelde net een versie voor. Bekijk die eerst; je tekst staat er nog.', 7000, 'shake'); const keep = ($('agBody') as HTMLTextAreaElement).value; await afsprakenPane(box); ($('agBody') as HTMLTextAreaElement).value = keep; return }
-    if (!r.ok) { toast('Voorstellen lukte niet.', 4000, 'shake'); return }
-    toast(r.j?.current?.version === r.j?.latest ? 'Aangenomen.' : 'Voorgesteld: de andere leden stemmen.', 4000, 'nod');
+    if (r.status === 409) { toast(uiText('uiAgenda.iemandAndersSteldeNetEen'), 7000, 'shake'); const keep = ($('agBody') as HTMLTextAreaElement).value; await afsprakenPane(box); ($('agBody') as HTMLTextAreaElement).value = keep; return }
+    if (!r.ok) { toast(uiText('uiAgenda.voorstellenLukteNiet'), 4000, 'shake'); return }
+    toast(r.j?.current?.version === r.j?.latest ? 'Aangenomen.' : uiText('uiAgenda.voorgesteldDeAndereLedenStemmen'), 4000, 'nod');
     afsprakenPane(box);
   };
   box.onchange = null;
@@ -295,8 +296,8 @@ function kronSpark(ms: ChronMonth[]) {
     const n = vs.reduce((a, b) => a + b, 0);
     return `<figure class="kspark"><figcaption><b>${n}</b> <span class="small">${n === 1 ? one : many}</span></figcaption>${sparkBars(ms.map(m => m.month), vs, label)}</figure>`;
   };
-  return `<div class="ksparks" aria-label="De band per maand">${one('Optredens', 'optreden', 'optredens', ms.map(m => m.gigs))}${one('Repetities', 'repetitie', 'repetities', ms.map(m => m.sessions))}
-    <p class="small">${range} · voor de band samen</p></div>`;
+  return `<div class="ksparks" aria-label="${uiAttribute('uiAgenda.deBandPerMaand')}">${one(uiText('firstday.gigs'), 'optreden', 'optredens', ms.map(m => m.gigs))}${one('Repetities', 'repetitie', 'repetities', ms.map(m => m.sessions))}
+    <p class="small">${range} ${uiText('uiAgenda.voorDeBandSamen')}</p></div>`;
 }
 
 /** The Kroniek as a timeline per year, oldest first: milestones on the line
@@ -306,7 +307,7 @@ function kronSpark(ms: ChronMonth[]) {
 export async function kroniekPane(box: HTMLElement, limit = 0) {
   kronCss();
   const r = await api<{ band: string; entries: Chron[]; months?: ChronMonth[]; resting: boolean }>('GET', '/api/kroniek');
-  if (!r.ok) { box.innerHTML = '<p class="small">De kroniek is nu niet te laden.</p>'; return }
+  if (!r.ok) { box.innerHTML = `<p class="small">${uiText('uiAgenda.deKroniekIsNuNiet')}</p>`; return }
   const all = r.j.entries, shown = limit && all.length > limit ? all.slice(-limit) : all;
   const years = new Map<string, Chron[]>();
   for (const e of shown) { const y = e.day.slice(0, 4); years.set(y, [...(years.get(y) ?? []), e]) }
@@ -317,10 +318,10 @@ export async function kroniekPane(box: HTMLElement, limit = 0) {
   };
   box.innerHTML = `${kronSpark(r.j.months ?? [])}
     <p class="small">${t('publish.timeline')}</p>
-    ${shown.length < all.length ? `<p class="small">De laatste ${shown.length} van ${all.length}.</p>` : ''}
+    ${shown.length < all.length ? `<p class="small">${uiText('uiAgenda.deLaatste')} ${shown.length} ${uiText('uiAgenda.van')} ${all.length}.</p>` : ''}
     ${all.length ? `<div class="ktimeline">${[...years].map(([y, es]) => `<section class="kyear" aria-label="${esc(y)}"><h4>${esc(y)}</h4><ol class="kroniek">${es.map(item).join('')}</ol></section>`).join('')}</div>`
-      : '<p>Nog niets te vertellen.</p>'}
-    ${shown.length < all.length ? `<div class="row"><button class="sm" id="kronAll">Alles tonen (${all.length})</button></div>` : ''}`;
+      : `<p>${uiText('uiAgenda.nogNietsTeVertellen')}</p>`}
+    ${shown.length < all.length ? `<div class="row"><button class="sm" id="kronAll">${uiText('uiAgenda.allesTonen')}${all.length})</button></div>` : ''}`;
 }
 
 let kronStyled = false;
@@ -358,25 +359,25 @@ export async function rustPane(box: HTMLElement) {
   const r = await api<RestState>('GET', '/api/rust', undefined, true);
   if (!r.ok) { box.innerHTML = ''; return }
   const s = r.j, lid = may('beheer');
-  const votes = s.votes.length ? `${s.votes.map(esc).join(', ')} (${s.votes.length} van ${s.need} nodig)` : `nog niemand (${s.need} nodig)`;
+  const votes = s.votes.length ? `${s.votes.map(esc).join(', ')} (${s.votes.length} ${uiText('uiAgenda.van')} ${s.need} nodig)` : `${uiText('uiAgenda.nogNiemand2')}${s.need} nodig)`;
   // Alles downloaden is Exporteren, just above (band.ts; one band export, lid only).
-  box.innerHTML = `<h3>${s.resting ? 'De band rust' : 'De band laten rusten'}</h3>
-    ${s.resting ? `<p id="rustState">Sinds ${s.since ? msDay(s.since) : 'kort'} rust de band: alles is alleen-lezen en blijft bewaard. Lezen, afspelen, de <a href="/band#kroniek">Bandkroniek</a> en exporteren (leden) werkt.</p>
-      ${lid ? `<label class="chk"><input type="checkbox" id="rustListed"${s.hidden ? '' : ' checked'}> Zichtbaar blijven in de bandgids</label>` : ''}
-      <p class="small">Wekken: ${votes}. Twee leden van toen (of het enige lid) wekken de band; ieder krijgt zijn plek terug.</p>
-      ${s.can_vote ? `<div class="row"><button class="pri" id="wakeBtn"${s.mine ? ' disabled' : ''}>${icon('play')} ${s.mine ? 'Je wilt wekken' : 'Band wekken'}</button></div>` : ''}`
-    : `<p class="small">Stopt de band? Dan wordt alles alleen-lezen: niets gaat verloren, iedereen kan blijven lezen, afspelen en downloaden, en de band verdwijnt uit de bandgids. Twee leden van toen kunnen hem later wekken voor een reünie. Rusten gaat door als de meerderheid van de leden het wil.</p>
-      ${s.blocked ? '<p class="small">De band is nu al alleen-lezen.</p>' : `<p class="small" id="rustVotes">Willen rusten: ${votes}.</p>
-      ${lid ? `<div class="row"><button id="restBtn">${icon('pause')} ${s.mine ? 'Stem intrekken' : 'Ik wil de band laten rusten'}</button></div>` : ''}`}`}`;
+  box.innerHTML = `<h3>${s.resting ? 'De band rust' : uiText('bandset.rest')}</h3>
+    ${s.resting ? `<p id="rustState">${uiText('uiAgenda.sinds')} ${s.since ? msDay(s.since) : 'kort'} ${uiText('uiAgenda.rustDeBandAllesIs')} <a href="/band#kroniek">${uiText('uiAgenda.bandkroniek')}</a> ${uiText('uiAgenda.enExporterenLedenWerkt')}</p>
+      ${lid ? `<label class="chk"><input type="checkbox" id="rustListed"${s.hidden ? '' : ' checked'}> ${uiText('uiAgenda.zichtbaarBlijvenInDeBandgids')}</label>` : ''}
+      <p class="small">${uiText('uiAgenda.wekken')} ${votes}${uiText('uiAgenda.tweeLedenVanToenOf')}</p>
+      ${s.can_vote ? `<div class="row"><button class="pri" id="wakeBtn"${s.mine ? ' disabled' : ''}>${icon('play')} ${s.mine ? uiText('uiAgenda.jeWiltWekken') : uiText('uiAgenda.bandWekken')}</button></div>` : ''}`
+    : `<p class="small">${uiText('uiAgenda.stoptDeBandDanWordt')}</p>
+      ${s.blocked ? `<p class="small">${uiText('uiAgenda.deBandIsNuAl')}</p>` : `<p class="small" id="rustVotes">${uiText('uiAgenda.willenRusten')} ${votes}.</p>
+      ${lid ? `<div class="row"><button id="restBtn">${icon('pause')} ${s.mine ? uiText('uiAgenda.stemIntrekken') : uiText('uiAgenda.ikWilDeBandLaten')}</button></div>` : ''}`}`}`;
   box.onclick = e => {
     const t = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!t) return;
     if (t.id === 'restBtn') {
       if (s.mine) { api('DELETE', '/api/rust/vote').then(() => rustPane(box)); return }
-      arm(t, s.votes.length + 1 >= s.need ? 'Echt laten rusten?' : 'Echt stemmen?', async () => {
+      arm(t, s.votes.length + 1 >= s.need ? uiText('uiAgenda.echtLatenRusten') : uiText('uiAgenda.echtStemmen'), async () => {
         const r = await api<{ changed: boolean }>('POST', '/api/rust/vote');
-        if (!r.ok) { toast('Stemmen lukte niet.', 4000, 'shake'); return }
-        if (r.j.changed) { toast('De band rust nu. Alles blijft bewaard.', 6000, 'nod'); location.reload(); return }
+        if (!r.ok) { toast(uiText('firstday.voteFail'), 4000, 'shake'); return }
+        if (r.j.changed) { toast(uiText('uiAgenda.deBandRustNuAlles'), 6000, 'nod'); location.reload(); return }
         rustPane(box);
       });
     }
@@ -384,16 +385,16 @@ export async function rustPane(box: HTMLElement) {
   };
   box.onchange = async e => {
     const t = e.target as HTMLInputElement;
-    if (t.id === 'rustListed' && !(await api('PUT', '/api/rust/directory', { listed: t.checked })).ok) { t.checked = !t.checked; toast('Opslaan lukte niet.') }
+    if (t.id === 'rustListed' && !(await api('PUT', '/api/rust/directory', { listed: t.checked })).ok) { t.checked = !t.checked; toast(uiText('firstday.failedSave')) }
   };
 }
 
 function wake(btn: HTMLButtonElement, again: () => void) {
   arm(btn, 'Echt wekken?', async () => {
     const r = await api<{ changed: boolean; state: RestState }>('POST', '/api/rust/wake');
-    if (!r.ok) { toast('Wekken lukte niet.', 4000, 'shake'); return }
+    if (!r.ok) { toast(uiText('uiAgenda.wekkenLukteNiet'), 4000, 'shake'); return }
     if (r.j.changed) { toast('De band is wakker!', 6000, 'nod'); setTimeout(() => location.reload(), 600); return }
-    toast('Je stem telt. Nog één lid van toen, en de band is wakker.', 6000, 'nod');
+    toast(uiText('uiAgenda.jeStemTeltNogEen'), 6000, 'nod');
     again();
   });
 }
@@ -407,25 +408,25 @@ export async function showAfscheid() {
   const box = $('byeWrap');
   const [fr, rr, ar] = await Promise.all([api<Farewell>('GET', '/api/afscheid'), api<RestState>('GET', '/api/rust', undefined, true), api<Agreements>('GET', '/api/afspraken', undefined, true)]);
   const f = fr.ok ? fr.j : null, rest = rr.ok ? rr.j : null, agreed = ar.ok ? ar.j.current : null;
-  const name = f?.band ?? app.me?.workspace.name ?? 'de band';
+  const name = f?.band ?? app.me?.workspace.name ?? uiText('firstday.theBand');
   box.innerHTML = `<akkoord-mascot follow></akkoord-mascot>
-    <h2 id="byeTitle">Oud-lid van ${esc(name)}</h2>
-    <p>Je hebt ${f?.left ? 'op ' + msDay(f.left) + ' ' : ''}afscheid genomen. Wat je deed, blijft op je naam staan. Van de band zie je nu niets meer${f?.open ? ', behalve je afscheidsmap' : ''}.</p>
+    <h2 id="byeTitle">${uiText('uiAgenda.oudLidVan')} ${esc(name)}</h2>
+    <p>${uiText('uiAgenda.jeHebt')} ${f?.left ? 'op ' + msDay(f.left) + ' ' : ''}${uiText('uiAgenda.afscheidGenomenWatJeDeed')}${f?.open ? uiText('uiAgenda.behalveJeAfscheidsmap') : ''}.</p>
     <p><a class="btn" id="byeOwn" href="/ik/opnames">${icon('mic')} ${esc(t('ov.own'))}</a></p>
-    ${f?.departure ? `<p><a class="btn" href="${bp('/api/afscheid/takeaway')}" download>${icon('download')} Wat ik meenam downloaden</a></p>` : ''}
-    ${f?.open ? `<section class="lnbye" id="byeMap"><h3>Afscheidsmap</h3>
-      ${f.recordings.length ? `<ul class="lnlist">${f.recordings.map(r => `<li data-rec="${r.id}"><span><b>${esc(r.name || 'Opname')}</b> <span class="small">${esc(longDay(r.day))}</span></span>
-        ${previewHtml(bp(`/api/recordings/${r.id}/audio`), r.name || 'Opname', 'Afscheidsmap', r.duration)}</li>`).join('')}</ul>` : '<p class="small">Geen eigen opnames.</p>'}
-      ${f.media.length ? `<ul class="lnlist">${f.media.map(m => `<li><a href="${bp(`/api/media/${m.id}/file?v=o&dl=1`)}" download>${icon(m.kind === 'video' ? 'video' : 'image')} ${esc(m.name || 'Foto')}</a> <span class="small">${esc(longDay(m.day))}</span></li>`).join('')}</ul>` : ''}</section>`
-      : '<p class="small">De band heeft geen afscheidsmap voor je opengelaten.</p>'}
+    ${f?.departure ? `<p><a class="btn" href="${bp('/api/afscheid/takeaway')}" download>${icon('download')} ${uiText('uiAgenda.watIkMeenamDownloaden')}</a></p>` : ''}
+    ${f?.open ? `<section class="lnbye" id="byeMap"><h3>${uiText('uiAgenda.afscheidsmap')}</h3>
+      ${f.recordings.length ? `<ul class="lnlist">${f.recordings.map(r => `<li data-rec="${r.id}"><span><b>${esc(r.name || uiText('firstcard.recording'))}</b> <span class="small">${esc(longDay(r.day))}</span></span>
+        ${previewHtml(bp(`/api/recordings/${r.id}/audio`), r.name || uiText('firstcard.recording'), 'Afscheidsmap', r.duration)}</li>`).join('')}</ul>` : `<p class="small">${uiText('uiAgenda.geenEigenOpnames')}</p>`}
+      ${f.media.length ? `<ul class="lnlist">${f.media.map(m => `<li><a href="${bp(`/api/media/${m.id}/file?v=o&dl=1`)}" download>${icon(m.kind === 'video' ? 'video' : 'image')} ${esc(m.name || uiText('set.photo'))}</a> <span class="small">${esc(longDay(m.day))}</span></li>`).join('')}</ul>` : ''}</section>`
+      : `<p class="small">${uiText('uiAgenda.deBandHeeftGeenAfscheidsmap')}</p>`}
     ${agreed ? `<details class="lnagree"><summary>${t('runband.version',{n:agreed.version})}</summary><pre class="lnbody">${esc(agreed.body)}</pre></details>` : ''}
-    ${rest?.resting ? `<section class="lnbye" id="byeRest"><h3>De band rust</h3><p class="small">Wekken: ${rest.votes.length ? rest.votes.map(esc).join(', ') + ` (${rest.votes.length} van ${rest.need})` : `nog niemand (${rest.need} nodig)`}.</p>
-      ${rest.can_vote ? `<div class="row"><button class="pri" id="byeWake"${rest.mine ? ' disabled' : ''}>${icon('play')} ${rest.mine ? 'Je wilt wekken' : 'Band wekken voor een reünie'}</button></div>` : ''}
+    ${rest?.resting ? `<section class="lnbye" id="byeRest"><h3>De band rust</h3><p class="small">${uiText('uiAgenda.wekken')} ${rest.votes.length ? rest.votes.map(esc).join(', ') + ` (${rest.votes.length} ${uiText('uiAgenda.van')} ${rest.need})` : `${uiText('uiAgenda.nogNiemand2')}${rest.need} nodig)`}.</p>
+      ${rest.can_vote ? `<div class="row"><button class="pri" id="byeWake"${rest.mine ? ' disabled' : ''}>${icon('play')} ${rest.mine ? uiText('uiAgenda.jeWiltWekken') : uiText('uiAgenda.bandWekkenVoorEenReunie')}</button></div>` : ''}
       <div id="byeKroniek"></div></section>` : ''}
-    <section class="lnbye" id="byeHome"><h3>Je thuis op deze server</h3>
-      <p class="small">Ook zonder band blijven je Muzikantkaart, de invallerlijst, het Prikbord en je gesprekken van jou. Zo vind je een nieuwe band of val je ergens in.</p>
-      <div class="row"><a class="btn pri" href="/ik/muzikantkaart" id="byeCard">${icon('user')} Mijn Muzikantkaart</a><a class="btn" href="/scene/prikbord">${icon('flag')} Prikbord</a><a class="btn" href="/scene/muzikanten">${icon('users')} Muzikanten</a><a class="btn" href="/overleg/inbox">${icon('chat')} ${t('talk.inbox')}</a></div></section>
-    <p class="small">Je eigen instellingen en andere bands vind je onder <a href="/ik">Ik</a>.</p>`;
+    <section class="lnbye" id="byeHome"><h3>${uiText('uiAgenda.jeThuisOpDezeServer')}</h3>
+      <p class="small">${uiText('uiAgenda.ookZonderBandBlijvenJe')}</p>
+      <div class="row"><a class="btn pri" href="/ik/muzikantkaart" id="byeCard">${icon('user')} ${uiText('firstcard.mine')}</a><a class="btn" href="/scene/prikbord">${icon('flag')} ${uiText('landing.ss2H')}</a><a class="btn" href="/scene/muzikanten">${icon('users')} ${uiText('venue.people')}</a><a class="btn" href="/overleg/inbox">${icon('chat')} ${t('talk.inbox')}</a></div></section>
+    <p class="small">${uiText('uiAgenda.jeEigenInstellingenEnAndere')} <a href="/ik">${uiText('rail.ik')}</a>.</p>`;
   if (rest?.resting) kroniekPane($('byeKroniek'));
   box.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('#byeWake'); if (b) wake(b, showAfscheid) };
 }
@@ -435,7 +436,7 @@ export function memberLineupItems(m: { id: number; name: string; tier?: string; 
   const mine = m.id === app.me?.id, lid = may('beheer'), playing = !m.tier || m.tier === 'lid' || m.tier === 'invaller';
   const out = [];
   if (playing && (mine || lid)) out.push({ label: (mine ? t('terms.leaveSelf') : t('terms.leaveMember', {name:m.name})) + '…', icon: 'leave', hint: t('terms.leaveHint'), run: () => startDeparture(m.id, m.name) });
-  if (playing && lid) out.push({ label: 'Leerlijst maken…', icon: 'list', hint: 'De liedjes van het volgende optreden om te leren', run: () => nav(`/band/leden?voor=${m.id}#leerlijst`) });
-  if (lid && !mine && m.tier !== 'wacht' && !m.memoriam) out.push({ label: 'In memoriam…', icon: 'heart', hint: 'Als iemand is overleden: twee leden zetten het', run: () => memoriamDialog(m) });
+  if (playing && lid) out.push({ label: uiText('uiAgenda.leerlijstMaken2'), icon: 'list', hint: uiText('uiAgenda.deLiedjesVanHetVolgende'), run: () => nav(`/band/leden?voor=${m.id}#leerlijst`) });
+  if (lid && !mine && m.tier !== 'wacht' && !m.memoriam) out.push({ label: uiText('uiAgenda.inMemoriam'), icon: 'heart', hint: uiText('uiAgenda.alsIemandIsOverledenTwee'), run: () => memoriamDialog(m) });
   return out;
 }

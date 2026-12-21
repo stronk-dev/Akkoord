@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Played log ("Gespeeld") and band stats: pure functions over the log, no DOM.
 // The log is a list of frozen snapshots (see internal/store/played.go), so
 // titles here are what the song was called when it was played.
@@ -12,7 +13,7 @@ export interface PerformanceDetail {
 export function performanceText(item: PlayedItem, next?: PlayedItem): string {
   const d = item.performance;
   if (!d) return '';
-  const transition = next && d.segue ? (d.segue === 'door' ? 'Door naar ' : 'Stop voor ') + next.title : '';
+  const transition = next && d.segue ? (d.segue === 'door' ? `${uiText('uiAgenda.doorNaar')} ` : `${uiText('uiAgenda.stopVoor')} `) + next.title : '';
   return [transition, d.note].filter(Boolean).join(' · ');
 }
 
@@ -247,8 +248,8 @@ export interface Achievement { id: string; label: string; done: boolean; day?: s
 export function achievements(log: Played[], songCount: number): Achievement[] {
   const gigs = log.filter(p => p.kind === 'optreden').map(p => p.day).sort();
   return [
-    { id: 'first', label: 'Eerste optreden', done: gigs.length > 0, day: gigs[0] },
+    { id: 'first', label: uiText('uiAgenda.eersteOptreden'), done: gigs.length > 0, day: gigs[0] },
     { id: 'ten', label: '10 optredens', done: gigs.length >= 10, day: gigs[9] },
-    { id: 'fifty', label: '50 liedjes', done: songCount >= 50 },
+    { id: 'fifty', label: uiText('uiAgenda.n50Liedjes'), done: songCount >= 50 },
   ];
 }

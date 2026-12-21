@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // ChordPro in the songs screen: offer to convert a ChordPro paste, download a
 // song as .cho, open a ChordPro (or plain text) file as a new song.
 import { fromChordPro, toChordPro, looksLikeChordPro } from '../song/chordpro.ts';
@@ -38,19 +39,19 @@ export function bindChordProPaste(ta: HTMLTextAreaElement) {
       const row = s.lines[s.kinds.indexOf(1)];
       return n + Math.max(1,(row.match(/\|+/g)?.length ?? 0)-1);
     },0);
-    const title = kind === 'chordpro' ? 'Dit is ChordPro.' : kind === 'ug' ? 'Tabsite herkend.' : tab ?
+    const title = kind === 'chordpro' ? uiText('uiLiedjes.ditIsChordPro') : kind === 'ug' ? uiText('uiLiedjes.tabsiteHerkend') : tab ?
       `${part.part === 'Bas' ? 'Bastab' : 'Tab'} herkend · ${part.strings.length} snaren · ${measures} ${measures===1?'maat':'maten'}` +
       (offer.shared.length ? ` · ${offer.shared.length} ${offer.shared.length===1?'regel':'regels'} tekst ertussen` : '') +
-      (fresh ? '' : ' · '+at.label) : 'Deze regels lezen niet als tab.';
+      (fresh ? '' : ' · '+at.label) : uiText('uiLiedjes.dezeRegelsLezenNietAls');
     const add = kind === 'chordpro' ? 'Omzetten' : kind === 'ug' ? 'Opschonen' :
-      offer.parts.length===1 ? 'Toevoegen voor '+part.part : 'Partijen toevoegen';
+      offer.parts.length===1 ? `${uiText('uiLiedjes.toevoegenVoor')} `+part.part : uiText('uiLiedjes.partijenToevoegen');
     bar.innerHTML = `<div style="min-width:0;max-width:100%"><strong>${esc(title)}</strong>
       ${offer.warnings.map(w=>`<div>${esc(w)}</div>`).join('')}
       <pre style="overflow:auto;max-height:7em;white-space:pre;margin:.4em 0">${esc(offer.text)}</pre>
       <span class="row">${kind==='tab'&&!tab?'':`<button class="pri" data-cp="yes">${icon('plus')} ${esc(add)}</button>`}
-      ${tab ? '<button data-cp="all">Voor iedereen</button>' : ''}
-      ${tab && !fresh && start===end ? '<button data-cp="edit">Tab bewerken</button>' : ''}
-      <button data-cp="no">Als tekst laten</button><button data-cp="cancel">Annuleren</button></span></div>`;
+      ${tab ? `<button data-cp="all">${uiText('uiLiedjes.voorIedereen')}</button>` : ''}
+      ${tab && !fresh && start===end ? `<button data-cp="edit">${uiText('uiLiedjes.tabBewerken')}</button>` : ''}
+      <button data-cp="no">${uiText('uiLiedjes.alsTekstLaten')}</button><button data-cp="cancel">${uiText('firstsub.cancel')}</button></span></div>`;
     bar.hidden = false;
     bar.onclick = ev => {
       const choice = (ev.target as HTMLElement).closest<HTMLElement>('[data-cp]')?.dataset.cp;
@@ -58,7 +59,7 @@ export function bindChordProPaste(ta: HTMLTextAreaElement) {
       hide();
       if (choice==='cancel' || ta.value !== base || ta.readOnly) return;
       if (choice==='edit') { insertTab(row,text); return }
-      const next = choice==='no' ? text : choice==='all' ? normalizeTab(text,{part:'Iedereen'}).text : offer.text;
+      const next = choice==='no' ? text : choice==='all' ? normalizeTab(text,{part:uiText('landing.whoIedereen')}).text : offer.text;
       applySource(fresh ? next : tab && choice!=='no' && start===end
         ? placeTab(base,at,next.replace(/\n$/,'').split('\n'))
         : base.slice(0,start)+next+base.slice(end));
@@ -69,9 +70,9 @@ export function bindChordProPaste(ta: HTMLTextAreaElement) {
 
 /** Inspector buttons ("Meer" panel); clicks go to chordProAction. */
 export function chordProButtons(): string {
-  return `<h3>ChordPro</h3><div class="row"><button data-a="cpOut">${icon('download')} ChordPro downloaden</button>
-    <button data-a="cpIn">${icon('upload')} Bestand openen</button></div>
-    <p class="small">Voor andere apps (.cho). Openen maakt een nieuw liedje van een .cho/.chopro/.crd/.pro of tekstbestand.</p>`;
+  return `<h3>${uiText('uiLiedjes.chordpro')}</h3><div class="row"><button data-a="cpOut">${icon('download')} ${uiText('uiLiedjes.chordproDownloaden')}</button>
+    <button data-a="cpIn">${icon('upload')} ${uiText('uiLiedjes.bestandOpenen')}</button></div>
+    <p class="small">${uiText('uiLiedjes.voorAndereAppsChoOpenen')}</p>`;
 }
 
 /** Handle a chordPro button; returns false when `a` is not one of ours. */
@@ -92,7 +93,7 @@ export function chordProAction(a: string | undefined, text: string, create: (bod
       const body = await f.text();
       const cp = EXT.test(f.name) || looksLikeChordPro(body);
       await create(cp ? fromChordPro(body,laneChoices().names) : body);
-      toast(cp ? `${f.name} omgezet uit ChordPro.` : `${f.name} geopend.`, 4000, 'nod');
+      toast(cp ? `${f.name} ${uiText('uiLiedjes.omgezetUitChordPro')}` : `${f.name} geopend.`, 4000, 'nod');
     };
     inp.click();
     return true;

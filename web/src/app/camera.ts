@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // "Foto maken" wherever a picture is set (member picture, band logo). On a
 // phone or tablet a file input with capture opens the camera app. On a laptop
 // or desktop a small dialog shows the webcam (getUserMedia), takes one frame
@@ -17,7 +18,7 @@ export const captureInput = (id: string, facing: 'user' | 'environment') =>
   `<input type="file" id="${id}" accept="image/*" capture="${facing}" hidden>`;
 
 /** The *Foto maken* button. */
-export const takeButton = (attr: string) => `<button type="button" class="sm" ${attr}>${icon('camera')} Foto maken</button>`;
+export const takeButton = (attr: string) => `<button type="button" class="sm" ${attr}>${icon('camera')} ${uiText('uiOpnames.fotoMaken')}</button>`;
 
 /**
  * Take a picture: on touch, click the capture input (its change handler does the
@@ -29,13 +30,13 @@ export function takePhoto(o: { input: HTMLInputElement; facing: 'user' | 'enviro
   webcam(o);
 }
 
-const NO_CAM: Record<string, string> = {
-  NotAllowedError: 'Geen toegang tot de camera. Sta het toe in de browser, of kies een foto.',
-  SecurityError: 'Geen toegang tot de camera. Sta het toe in de browser, of kies een foto.',
-  NotFoundError: 'Geen camera gevonden. Kies een foto.',
-  OverconstrainedError: 'Geen camera gevonden. Kies een foto.',
-  NotReadableError: 'De camera is bezet (een ander programma gebruikt hem). Sluit dat, of kies een foto.',
-};
+const NO_CAM: Record<string, string> = uiTable(() => ({
+  NotAllowedError: uiText('uiOpnames.geenToegangTotDeCamera'),
+  SecurityError: uiText('uiOpnames.geenToegangTotDeCamera'),
+  NotFoundError: uiText('uiOpnames.geenCameraGevondenKiesEen'),
+  OverconstrainedError: uiText('uiOpnames.geenCameraGevondenKiesEen'),
+  NotReadableError: uiText('uiOpnames.deCameraIsBezetEen'),
+}));
 
 function webcam(o: { facing: 'user' | 'environment'; title: string; done: (f: File) => unknown; pick: () => void }) {
   if (!document.getElementById('camCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'camCss', textContent: CAMERA_CSS }));
@@ -45,13 +46,13 @@ function webcam(o: { facing: 'user' | 'environment'; title: string; done: (f: Fi
   d.setAttribute('aria-labelledby', 'camDlgT');
   const mirror = o.facing === 'user';
   d.innerHTML = `<form method="dialog"><h2 id="camDlgT">${icon('camera')}<span>${esc(o.title)}</span></h2>
-    <div class="camv${mirror ? ' mirror' : ''}"><video autoplay playsinline muted aria-label="Camerabeeld"></video><canvas hidden aria-label="De gemaakte foto"></canvas>
-      <p class="camwait small">Camera aanzetten…</p></div>
+    <div class="camv${mirror ? ' mirror' : ''}"><video autoplay playsinline muted aria-label="${uiAttribute('uiOpnames.camerabeeld')}"></video><canvas hidden aria-label="De gemaakte foto"></canvas>
+      <p class="camwait small">${uiText('uiOpnames.cameraAanzetten')}</p></div>
     <p class="small camerr" role="alert" hidden></p>
-    <p class="small camnote">Wat binnen het vierkant valt, wordt je foto. Er gaat niets weg voordat je op Gebruiken tikt.</p>
-    <div class="dlga"><button type="button" data-c="cancel">Annuleren</button><button type="button" data-c="pick" hidden>${icon('upload')} Foto kiezen</button>
-      <button type="button" data-c="again" hidden>${icon('undo')} Opnieuw</button><button type="button" class="pri" data-c="snap" disabled>${icon('camera')} Foto maken</button>
-      <button type="button" class="pri" data-c="use" hidden>${icon('check')} Gebruiken</button></div></form>`;
+    <p class="small camnote">${uiText('uiOpnames.watBinnenHetVierkantValt')}</p>
+    <div class="dlga"><button type="button" data-c="cancel">${uiText('firstsub.cancel')}</button><button type="button" data-c="pick" hidden>${icon('upload')} ${uiText('uiOpnames.fotoKiezen')}</button>
+      <button type="button" data-c="again" hidden>${icon('undo')} ${uiText('uiOpnames.opnieuw')}</button><button type="button" class="pri" data-c="snap" disabled>${icon('camera')} ${uiText('uiOpnames.fotoMaken')}</button>
+      <button type="button" class="pri" data-c="use" hidden>${icon('check')} ${uiText('uiLiedjes.gebruiken')}</button></div></form>`;
   document.body.append(d);
   const q = <T extends HTMLElement>(s: string) => d.querySelector<T>(s)!;
   const video = q<HTMLVideoElement>('video'), canvas = q<HTMLCanvasElement>('canvas'), err = q<HTMLElement>('.camerr');
@@ -94,13 +95,13 @@ function webcam(o: { facing: 'user' | 'environment'; title: string; done: (f: Fi
   };
   showForm();
   btn('cancel').focus();
-  if (!navigator.mediaDevices?.getUserMedia) { fail('Deze browser kan de camera hier niet gebruiken. Kies een foto.'); return }
+  if (!navigator.mediaDevices?.getUserMedia) { fail(uiText('uiOpnames.dezeBrowserKanDeCamera')); return }
   navigator.mediaDevices.getUserMedia({ video: { facingMode: o.facing, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false }).then(s => {
     if (done) { s.getTracks().forEach(t => t.stop()); return }
     stream = s; video.srcObject = s;
     video.onloadedmetadata = () => { q('.camwait').hidden = true; btn('snap').disabled = false; btn('snap').focus() };
     void video.play().catch(() => {});
-  }, (e: DOMException) => { if (!done) fail(NO_CAM[e?.name] ?? 'De camera starten lukte niet. Kies een foto.') });
+  }, (e: DOMException) => { if (!done) fail(NO_CAM[e?.name] ?? uiText('uiOpnames.deCameraStartenLukteNiet')) });
 }
 
 const CAMERA_CSS = `

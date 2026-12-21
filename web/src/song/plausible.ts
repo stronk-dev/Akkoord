@@ -32,6 +32,9 @@ import { stringPitches } from './tabs.ts';
 import { parseTuning } from '../music/tuning.ts';
 import type { Progression } from './discovery.ts';
 
+// Stable protocol values. UI labels for these results use the active language.
+export const MISMATCH = 'past niet';
+export const UNCHECKABLE = 'niet te controleren';
 export type Verdict = 'past' | 'getransponeerd' | 'twijfelachtig' | 'past niet' | 'niet te controleren';
 
 export interface Plausibility {

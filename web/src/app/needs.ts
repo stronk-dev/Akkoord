@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // "Wat we nodig hebben" (store/needs.go, DESIGN §10.6b, UX.md Sessies):
 // the equipment a rehearsal needs from its room, derived on the server from
 // who comes and what they play. The band profile lives in Band → Spullen,
@@ -54,56 +55,56 @@ const itemText = (it: Item, ks: Kind[]) => {
 const views = new WeakMap<HTMLElement, NeedsView>();
 
 export function needsSlot(id: number) {
-  return `<section class="ndBox" id="needs" data-event="${id}" aria-live="polite"><p class="small">Wat we nodig hebben laden…</p></section>`;
+  return `<section class="ndBox" id="needs" data-event="${id}" aria-live="polite"><p class="small">${uiText('uiAgenda.watWeNodigHebbenLaden')}</p></section>`;
 }
 
 export async function showNeeds(box: HTMLElement) {
   const id = Number(box.dataset.event), who = owner();
   const r = await api<NeedsView>('GET', path(id), undefined, true);
   if (!box.isConnected || who !== owner()) return;
-  if (!r.ok) { box.innerHTML = '<h3>Wat we nodig hebben</h3><p class="small">Niet bereikbaar. Probeer het later opnieuw.</p>'; return }
+  if (!r.ok) { box.innerHTML = `<h3>${uiText('daypanel.gear')}</h3><p class="small">${uiText('uiAgenda.nietBereikbaarProbeerHetLater')}</p>`; return }
   draw(box, r.j);
 }
 
-const ANSWER: Record<string, string> = { kan: 'kan', misschien: 'misschien', niet: 'kan niet', '': 'nog geen antwoord' };
+const ANSWER: Record<string, string> = uiTable(() => ({ kan: 'kan', misschien: 'misschien', niet: uiText('agenda.fxNo'), '': uiText('firstday.waitingReply') }));
 
 function draw(box: HTMLElement, v: NeedsView) {
   views.set(box, v);
   const edit = v.can_edit && !readonly();
   const atRehearsal=!!box.parentElement?.querySelector('#afRooms');
   const maybeLines = v.lines.filter(l => (l.maybe ?? 0) > 0);
-  const label = (l: NeedLine) => l.n ? amount(l, l.n) : 'Misschien ' + amount(l, l.maybe ?? 0);
+  const label = (l: NeedLine) => l.n ? amount(l, l.n) : `${uiText('agenda.maybe')} ` + amount(l, l.maybe ?? 0);
   const row = (l: NeedLine) => `<li data-key="${esc(l.key)}" data-open="${l.open > 0}">
     <button type="button" class="ndLine" data-nd="line" ${edit ? '' : 'disabled'}>
       <span class="ndMark">${icon(l.open > 0 ? 'open' : 'check')}</span>
-      <span class="ndWhat"><b>${esc(label(l))}</b>${l.n && l.maybe ? ` <span class="small">+${l.maybe} misschien</span>` : ''}${l.extra ? ' <span class="small">extra</span>' : ''}
-        ${l.for.length ? `<small>${l.for.map(w => esc(w.name) + (w.maybe ? '*' : '')).join(', ')}</small>` : ''}${l.unused ? '<small class="ndUnused">Niemand meer die dit gebruikt</small>' : ''}</span>
+      <span class="ndWhat"><b>${esc(label(l))}</b>${l.n && l.maybe ? ` <span class="small">+${l.maybe} ${uiText('agenda.fxMaybe')}</span>` : ''}${l.extra ? ' <span class="small">extra</span>' : ''}
+        ${l.for.length ? `<small>${l.for.map(w => esc(w.name) + (w.maybe ? '*' : '')).join(', ')}</small>` : ''}${l.unused ? `<small class="ndUnused">${uiText('uiAgenda.niemandMeerDieDitGebruikt')}</small>` : ''}</span>
       <span class="ndState">${esc(status(l))}</span></button></li>`;
   const text = roomText(v.lines, fmtDay(v.day), v.start || '', v.part, v.kan, v.maybe);
   const asked = v.asked ? new Date(v.asked.at * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
   box.innerHTML = `<div class="ndHead"><h3>${icon('equipment')} ${msg('daypanel.gear')}</h3>
       ${v.lines.length ? `<span class="ndBadge" data-open="${v.open > 0}">${v.open ? v.open + ' regelen' : 'Geregeld'}</span>` : ''}</div>
     <p class="small">${v.kan} ${v.kan === 1 ? msg('daypanel.yes') : msg('daypanel.yesMany')}${v.maybe ? `, ${v.maybe} ${msg('agenda.fxMaybe')}` : ''} · ${msg('daypanel.who',{source:v.source === 'bezetting' ? msg('daypanel.lineup') : msg('daypanel.fixed')})}${v.room ? ` · gedeelde ruimte ${esc(v.room.name)}` : ''}</p>
-    ${v.carried ? `<p class="small">Begint bij de lijst van de repetitie van ${esc(fmtDay(v.carried.day))}. Wat je weghaalt, blijft ook bij volgende repetities weg.</p>` : ''}
+    ${v.carried ? `<p class="small">${uiText('uiAgenda.begintBijDeLijstVan')} ${esc(fmtDay(v.carried.day))}${uiText('uiAgenda.watJeWeghaaltBlijftOok')}</p>` : ''}
     ${!v.profile ? `<p class="ndWarn">${icon('warn')} <span>${msg('daypanel.gearSetup')} ${may('beheer') ? `<a href="/band/spullen#needs">${msg('daypanel.gearLink')}</a>` : msg('daypanel.gearMember')}</span></p>` :
-      v.unmapped.length ? `<p class="ndWarn">${icon('warn')} <span>${v.unmapped.map(r => esc(r)).join(', ')}: wat is nodig? ${may('beheer') ? '<a href="/band/spullen#needs">Instellen</a>' : ''}</span></p>` : ''}
-    ${v.asked && v.changed_since_asked?.length ? `<div class="ndChanged" role="status">${icon('warn')} <div><b>Gewijzigd sinds je het vroeg</b> <span class="small">(${esc(asked)}, ${esc(v.asked.name)})</span>
-      <p>${esc(v.changed_since_asked.join(', '))}</p>${edit ? '<button class="sm pri" data-nd="copy">Nieuwe lijst kopiëren</button>' : ''}</div></div>` : ''}
-    ${v.lines.length ? `<ul class="ndLines">${v.lines.map(row).join('')}</ul>` : `<p class="small">${v.profile ? 'Niets nodig voor deze avond.' : ''}</p>`}
-    ${v.maybe && maybeLines.length ? `<p class="small">* zei misschien. Komen ze, dan ook ${esc(andList(maybeLines.map(l => amount({ ...l, without: [] }, l.maybe!))))}.</p>` : ''}
-    ${v.removed.length ? `<details class="ndRemoved"><summary>Weggehaald voor deze avond (${v.removed.length})</summary><ul>${v.removed.map(l =>
-      `<li data-key="${esc(l.key)}"><span>${esc(amount(l, l.n || 1))}</span>${edit ? '<button class="sm" data-nd="restore">Terugzetten</button>' : ''}</li>`).join('')}</ul></details>` : ''}
+      v.unmapped.length ? `<p class="ndWarn">${icon('warn')} <span>${v.unmapped.map(r => esc(r)).join(', ')}${uiText('uiAgenda.watIsNodig')} ${may('beheer') ? `<a href="/band/spullen#needs">${uiText('uiAgenda.instellen')}</a>` : ''}</span></p>` : ''}
+    ${v.asked && v.changed_since_asked?.length ? `<div class="ndChanged" role="status">${icon('warn')} <div><b>${uiText('uiAgenda.gewijzigdSindsJeHetVroeg')}</b> <span class="small">(${esc(asked)}, ${esc(v.asked.name)})</span>
+      <p>${esc(v.changed_since_asked.join(', '))}</p>${edit ? `<button class="sm pri" data-nd="copy">${uiText('uiAgenda.nieuweLijstKopieren')}</button>` : ''}</div></div>` : ''}
+    ${v.lines.length ? `<ul class="ndLines">${v.lines.map(row).join('')}</ul>` : `<p class="small">${v.profile ? uiText('uiAgenda.nietsNodigVoorDezeAvond') : ''}</p>`}
+    ${v.maybe && maybeLines.length ? `<p class="small">${uiText('uiAgenda.zeiMisschienKomenZeDan')} ${esc(andList(maybeLines.map(l => amount({ ...l, without: [] }, l.maybe!))))}.</p>` : ''}
+    ${v.removed.length ? `<details class="ndRemoved"><summary>${uiText('uiAgenda.weggehaaldVoorDezeAvond')}${v.removed.length})</summary><ul>${v.removed.map(l =>
+      `<li data-key="${esc(l.key)}"><span>${esc(amount(l, l.n || 1))}</span>${edit ? `<button class="sm" data-nd="restore">${uiText('uiLiedjes.terugzetten')}</button>` : ''}</li>`).join('')}</ul></details>` : ''}
     <details class="ndWho"><summary>${msg('daypanel.counts')}</summary><ul>${v.attendees.map(a => `<li data-member="${a.id ?? 0}">
       <span><b>${esc(a.name)}</b> <span class="small">${a.guest ? 'invaller' : esc(ANSWER[a.answer] ?? a.answer)}</span></span>
-      ${edit && !a.guest ? `<span class="seg" role="group" aria-label="Telt ${esc(a.name)} mee?">${[['true', 'Telt mee'], ['false', 'Telt niet'], ['', 'Volgens agenda']].map(([on, t]) =>
+      ${edit && !a.guest ? `<span class="seg" role="group" aria-label="${uiAttribute('uiAgenda.telt')} ${esc(a.name)} mee?">${[['true', uiText('uiAgenda.teltMee')], ['false', uiText('uiAgenda.teltNiet')], ['', uiText('uiAgenda.volgensAgenda')]].map(([on, t]) =>
         `<button type="button" class="sm ${String(a.override ?? '') === on ? 'on' : ''}" aria-pressed="${String(a.override ?? '') === on}" data-nd="attend" data-on="${on}">${t}</button>`).join('')}</span>` :
-        `<span class="small">${a.counts ? 'telt mee' : a.maybe ? 'misschien' : 'telt niet'}</span>`}</li>`).join('')}</ul></details>
-    ${edit ? `<div class="row ndActions"><button type="button" class="sm" data-nd="extra">${icon('plus')} Extra</button>
-      ${v.lines.length || atRehearsal ? `<button type="button" class="sm pri" data-nd="copy">${icon('copy')} ${atRehearsal?'Oefenruimte vragen':'Lijst voor de ruimte kopiëren'}</button>` : ''}</div>
-      <div class="ndAsk" role="status" hidden>Gekopieerd. Gevraagd aan de ruimte? <button type="button" class="sm" data-nd="asked">Ja, gevraagd</button></div>` :
+        `<span class="small">${a.counts ? 'telt mee' : a.maybe ? 'misschien' : uiText('uiAgenda.teltNiet2')}</span>`}</li>`).join('')}</ul></details>
+    ${edit ? `<div class="row ndActions"><button type="button" class="sm" data-nd="extra">${icon('plus')} ${uiText('uiAgenda.extra')}</button>
+      ${v.lines.length || atRehearsal ? `<button type="button" class="sm pri" data-nd="copy">${icon('copy')} ${atRehearsal?uiText('uiAgenda.oefenruimteVragen'):uiText('uiAgenda.lijstVoorDeRuimteKopieren')}</button>` : ''}</div>
+      <div class="ndAsk" role="status" hidden>${uiText('uiAgenda.gekopieerdGevraagdAanDeRuimte')} <button type="button" class="sm" data-nd="asked">${uiText('uiAgenda.jaGevraagd')}</button></div>` :
       `<p class="small">${msg('daypanel.bring')} <a href="/ik/profiel#prBrings">${msg('daypanel.profile')}</a>.</p>`}
-    ${v.asked ? `<p class="small ndAsked">Gevraagd op ${esc(asked)} door ${esc(v.asked.name)}.</p>` : ''}
-    ${v.lines.length || atRehearsal ? `<details class="ndPreview"><summary>Voorbeeld van de tekst</summary><pre class="ndText">${esc(text)}</pre></details>` : ''}`;
+    ${v.asked ? `<p class="small ndAsked">${uiText('uiAgenda.gevraagdOp')} ${esc(asked)} ${uiText('uiAgenda.door')} ${esc(v.asked.name)}.</p>` : ''}
+    ${v.lines.length || atRehearsal ? `<details class="ndPreview"><summary>${uiText('uiAgenda.voorbeeldVanDeTekst')}</summary><pre class="ndText">${esc(text)}</pre></details>` : ''}`;
 }
 
 async function send(box: HTMLElement, op: NeedsOp): Promise<boolean> {
@@ -115,12 +116,12 @@ async function send(box: HTMLElement, op: NeedsOp): Promise<boolean> {
     if (r.status === 409 && r.j?.current) {
       const cur = r.j.current;
       // Another device saved first. Re-apply unless it changed this same line.
-      if (sameLine(v.changes, cur.changes, op) || await modal({ title: 'Iemand anders paste deze regel net ook aan', note: 'Kies of jouw wijziging toch opgeslagen wordt.', ok: 'Mijne opslaan', cancel: 'Die van de ander houden' }) === true)
+      if (sameLine(v.changes, cur.changes, op) || await modal({ title: uiText('uiAgenda.iemandAndersPasteDezeRegel'), note: uiText('uiAgenda.kiesOfJouwWijzigingToch'), ok: uiText('uiAgenda.mijneOpslaan'), cancel: uiText('uiAgenda.dieVanDeAnderHouden') }) === true)
         r = await api('PUT', path(v.event), { rev: cur.rev, op });
       else { if (box.isConnected) draw(box, cur); return false }
     }
     if (!box.isConnected) return false;
-    if (!r.ok) { toast(r.status === 403 ? 'Alleen vaste bandleden passen de lijst aan.' : 'Opslaan lukte niet. Probeer het opnieuw.', 5000, 'shake'); return false }
+    if (!r.ok) { toast(r.status === 403 ? uiText('uiAgenda.alleenVasteBandledenPassenDe') : uiText('uiAgenda.opslaanLukteNietProbeerHet'), 5000, 'shake'); return false }
     draw(box, r.j);
     return true;
   } finally { delete box.dataset.saving }
@@ -130,7 +131,7 @@ function sheet(title: string, body: string) {
   const { dialog: d, show: showForm } = formDialog('panel');
   d.className = 'dlg ndSheet';
   d.setAttribute('aria-label', title);
-  d.innerHTML = `<header class="jhead"><h2>${esc(title)}</h2><button type="button" aria-label="Sluiten" data-s="close">${icon('x')}</button></header>${body}`;
+  d.innerHTML = `<header class="jhead"><h2>${esc(title)}</h2><button type="button" aria-label="${uiAttribute('firstcard.close')}" data-s="close">${icon('x')}</button></header>${body}`;
   document.body.append(d);
   d.onclose = () => d.remove();
   d.querySelector('[data-s=close]')!.addEventListener('click', () => d.close());
@@ -146,21 +147,21 @@ function lineSheet(box: HTMLElement, l: NeedLine) {
   const how = manual === 'wij' || l.who ? 'wij' : manual === 'heeft' || manual === 'navragen' ? manual : l.room === 'heeft' ? 'heeft' : 'open';
   const radio = (value: string, text: string, extraHtml = '') => `<label class="ndRadio"><input type="radio" name="how" value="${value}"${how === value ? ' checked' : ''}> ${text}${extraHtml}</label>`;
   const d = sheet(amount(l, l.n || 1), `<form method="dialog" class="ndForm">
-    ${l.unused ? '<p class="small ndUnused">Niemand meer die dit gebruikt. Haal het weg als het niet meer nodig is.</p>' : ''}
-    ${l.for.length ? `<p class="small">Nodig voor: ${l.for.map(w => esc(w.name) + (w.maybe ? ' (misschien)' : '')).join(', ')}</p>` : ''}
+    ${l.unused ? `<p class="small ndUnused">${uiText('uiAgenda.niemandMeerDieDitGebruikt2')}</p>` : ''}
+    ${l.for.length ? `<p class="small">${uiText('uiAgenda.nodigVoor')} ${l.for.map(w => esc(w.name) + (w.maybe ? ` ${uiText('uiAgenda.misschien')}` : '')).join(', ')}</p>` : ''}
     ${l.brought.length && !l.who ? `<p class="small">${esc(andList(l.brought.map(w => w.name)))} neemt zelf mee.</p>` : ''}
-    <div class="ndCount"><span>Aantal deze avond</span><button type="button" class="sm" data-step="-1" aria-label="Eén minder">−</button><output>${l.n}</output><button type="button" class="sm" data-step="1" aria-label="Eén meer">+</button></div>
-    <fieldset><legend>Wie regelt het?</legend>
-      ${radio('heeft', v.room ? `De ruimte heeft het${l.room_has ? ` (${l.room_has} in ${esc(v.room.name)})` : ''}` : 'De ruimte heeft het')}
-      ${radio('navragen', 'Navragen bij de ruimte')}
-      ${radio('open', 'Nog regelen')}
-      ${radio('wij', 'Nemen we mee:', ` <select name="who" aria-label="Wie neemt het mee">${memberOptions(v, l.who || extra?.who || app.me?.id || 0)}</select>`)}
+    <div class="ndCount"><span>${uiText('uiAgenda.aantalDezeAvond')}</span><button type="button" class="sm" data-step="-1" aria-label="${uiAttribute('uiAgenda.eenMinder')}">−</button><output>${l.n}</output><button type="button" class="sm" data-step="1" aria-label="${uiAttribute('uiAgenda.eenMeer')}">+</button></div>
+    <fieldset><legend>${uiText('uiAgenda.wieRegeltHet')}</legend>
+      ${radio('heeft', v.room ? `${uiText('uiAgenda.deRuimteHeeftHet')}${l.room_has ? ` (${l.room_has} in ${esc(v.room.name)})` : ''}` : uiText('uiAgenda.deRuimteHeeftHet'))}
+      ${radio('navragen', uiText('uiAgenda.navragenBijDeRuimte'))}
+      ${radio('open', uiText('uiAgenda.nogRegelen'))}
+      ${radio('wij', uiText('uiAgenda.nemenWeMee'), ` <select name="who" aria-label="${uiAttribute('uiAgenda.wieNeemtHetMee')}">${memberOptions(v, l.who || extra?.who || app.me?.id || 0)}</select>`)}
     </fieldset>
-    ${v.day >= new Date().toISOString().slice(0, 10) ? `<p class="small"><a href="/band/spullen?dag=${v.day}" data-gear-day>${icon('equipment')} Band-spullen lenen voor ${esc(fmtDay(v.day))}</a></p>` : ''}
-    <p class="small">Alleen voor deze avond. Het bandprofiel blijft zoals het is.</p>
-    <div class="row"><button class="pri" value="save">Opslaan</button>
-      ${!l.extra && (l.edited || v.changes.room?.[l.key] || v.changes.who?.[l.key]) ? '<button value="reset">Terug naar afgeleid</button>' : ''}
-      <button value="remove">Weghalen voor deze avond</button></div></form>`);
+    ${v.day >= new Date().toISOString().slice(0, 10) ? `<p class="small"><a href="/band/spullen?dag=${v.day}" data-gear-day>${icon('equipment')} ${uiText('uiAgenda.bandSpullenLenenVoor')} ${esc(fmtDay(v.day))}</a></p>` : ''}
+    <p class="small">${uiText('uiAgenda.alleenVoorDezeAvondHet')}</p>
+    <div class="row"><button class="pri" value="save">${uiText('firstday.save')}</button>
+      ${!l.extra && (l.edited || v.changes.room?.[l.key] || v.changes.who?.[l.key]) ? `<button value="reset">${uiText('uiAgenda.terugNaarAfgeleid')}</button>` : ''}
+      <button value="remove">${uiText('uiAgenda.weghalenVoorDezeAvond')}</button></div></form>`);
   let n = l.n;
   const out = d.querySelector('output')!;
   d.addEventListener('click', e => {
@@ -201,13 +202,13 @@ function lineSheet(box: HTMLElement, l: NeedLine) {
 
 async function extraSheet(box: HTMLElement) {
   const v = views.get(box)!, ks = (await kinds()).filter(k => k.k !== 'overig');
-  const d = sheet('Extra voor deze avond', `<form method="dialog" class="ndForm">
-    <label>Wat<select name="k">${ks.map(k => `<option value="${k.k}">${esc(k.one)}</option>`).join('')}<option value="overig" selected>Iets anders…</option></select></label>
-    <label data-label>Omschrijving<input name="l" maxlength="40" placeholder="Bijv. congas" autocomplete="off"></label>
-    <label>Aantal<input name="n" type="number" min="1" max="50" value="1"></label>
-    <label>Wie regelt het?<select name="who"><option value="0">Vragen aan de ruimte</option>${v.members.map(m => `<option value="${m.id}">${esc(m.name)} neemt mee</option>`).join('')}</select></label>
-    <p class="small">Een extra blijft bij volgende repetities staan tot je hem weghaalt.</p>
-    <div class="row"><button class="pri" value="save">Toevoegen</button><button value="" formnovalidate>Annuleren</button></div></form>`);
+  const d = sheet(uiText('uiAgenda.extraVoorDezeAvond'), `<form method="dialog" class="ndForm">
+    <label>${uiText('uiAgenda.wat')}<select name="k">${ks.map(k => `<option value="${k.k}">${esc(k.one)}</option>`).join('')}<option value="overig" selected>${uiText('uiAgenda.ietsAnders')}</option></select></label>
+    <label data-label>${uiText('uiAgenda.omschrijving')}<input name="l" maxlength="40" placeholder="${uiAttribute('uiAgenda.bijvCongas')}" autocomplete="off"></label>
+    <label>${uiText('uiAgenda.aantal')}<input name="n" type="number" min="1" max="50" value="1"></label>
+    <label>${uiText('uiAgenda.wieRegeltHet')}<select name="who"><option value="0">${uiText('uiAgenda.vragenAanDeRuimte')}</option>${v.members.map(m => `<option value="${m.id}">${esc(m.name)} neemt mee</option>`).join('')}</select></label>
+    <p class="small">${uiText('uiAgenda.eenExtraBlijftBijVolgende')}</p>
+    <div class="row"><button class="pri" value="save">${uiText('firstbook.add')}</button><button value="" formnovalidate>${uiText('firstsub.cancel')}</button></div></form>`);
   const kind = d.querySelector<HTMLSelectElement>('[name=k]')!, label = d.querySelector<HTMLElement>('[data-label]')!;
   const sync = () => { label.hidden = kind.value !== 'overig'; label.querySelector('input')!.required = kind.value === 'overig' };
   kind.onchange = sync; sync();
@@ -241,16 +242,16 @@ async function onClick(e: Event) {
     case 'copy': {
       const text = roomText(v.lines, fmtDay(v.day), v.start || '', v.part, v.kan, v.maybe);
       box.dataset.copied = text;
-      if (await copy(text)) toast('Gekopieerd: plak het in een bericht of mail aan de ruimte.', 5000, 'nod');
-      else { const p = box.querySelector<HTMLDetailsElement>('.ndPreview'); if (p) p.open = true; toast('Kopiëren lukte niet. Selecteer de tekst in het voorbeeld.') }
+      if (await copy(text)) toast(uiText('uiAgenda.gekopieerdPlakHetInEen'), 5000, 'nod');
+      else { const p = box.querySelector<HTMLDetailsElement>('.ndPreview'); if (p) p.open = true; toast(uiText('uiAgenda.kopierenLukteNietSelecteerDe')) }
       const ask = box.querySelector<HTMLElement>('.ndAsk');
       if (ask) { ask.hidden = false; ask.querySelector('button')!.focus() }
       break;
     }
     case 'asked': {
       const r = await api<NeedsView>('POST', path(v.event) + '/asked', { text: box.dataset.copied || roomText(v.lines, fmtDay(v.day), v.start || '', v.part, v.kan, v.maybe) });
-      if (r.ok && box.isConnected) { draw(box, r.j); toast('Bewaard: zo zie je wat er verandert sinds je het vroeg.', 4000, 'nod') }
-      else toast('Bewaren lukte niet.', 4000, 'shake');
+      if (r.ok && box.isConnected) { draw(box, r.j); toast(uiText('uiAgenda.bewaardZoZieJeWat'), 4000, 'nod') }
+      else toast(uiText('firstchannel.saveError'), 4000, 'shake');
       break;
     }
   }
@@ -283,22 +284,22 @@ function nightCard(v: NeedsView) {
     const who = bringers(v, l), open = l.open > 0;
     const state = who.length && !open ? `${avatarStack(who.map(w => ({ id: w.id ?? 0, name: w.name })), 22, 4)}<span>${esc(andList(who.map(w => w.name)))}</span>` : `<span>${esc(status(l))}</span>`;
     return `<li data-key="${esc(l.key)}" data-open="${open}"><span class="ndMark">${icon(open ? 'open' : 'check')}</span>
-      <span class="ndWhat">${esc(l.n ? amount(l, l.n) : 'Misschien ' + amount(l, l.maybe ?? 0))}</span><span class="ndWho2">${state}</span></li>`;
+      <span class="ndWhat">${esc(l.n ? amount(l, l.n) : `${uiText('agenda.maybe')} ` + amount(l, l.maybe ?? 0))}</span><span class="ndWho2">${state}</span></li>`;
   };
   return `<article class="ndNight" data-event="${v.event}">
     <a class="ndNightHead" href="${needsHref(v.event)}"><span class="ndDate"><b>${esc(fmtDay(v.day))}</b><span class="small">${esc(v.start || (v.part === 'middag' ? 'middag' : 'avond'))}</span></span>
       <span class="ndComing">${avatarStack(coming.map(a => ({ id: a.id ?? 0, name: a.name })), 24, 6)}<span class="small">${coming.length} ${coming.length === 1 ? 'komt' : 'komen'}</span></span>
       ${v.lines.length ? `<span class="ndBadge" data-open="${v.open > 0}">${v.open ? v.open + ' regelen' : 'Geregeld'}</span>` : ''}</a>
-    ${v.lines.length ? `<ul class="ndCheck">${v.lines.map(row).join('')}</ul>` : v.profile ? '<p class="small ndNone">Niets nodig voor deze avond.</p>' : ''}
+    ${v.lines.length ? `<ul class="ndCheck">${v.lines.map(row).join('')}</ul>` : v.profile ? `<p class="small ndNone">${uiText('uiAgenda.nietsNodigVoorDezeAvond')}</p>` : ''}
   </article>`;
 }
 function upcomingHtml(box: HTMLElement) {
   const list = upcoming.get(box) ?? [];
-  return `<section class="ndUp" id="wieneemtwat" aria-labelledby="ndUpH"><h3 id="ndUpH">${icon('equipment')} Wie neemt wat mee</h3>
-    ${list.length ? `<p class="small">${list.some(v => v.profile) ? 'De komende repetities: wat er nodig is voor wie komt, en wie het meeneemt. Tik een avond aan om het te regelen.'
-        : 'De komende repetities en wie er komt. Stel hieronder in wat elke rol nodig heeft; dan zie je hier per avond wie wat meeneemt.'}</p>
+  return `<section class="ndUp" id="wieneemtwat" aria-labelledby="ndUpH"><h3 id="ndUpH">${icon('equipment')} ${uiText('uiAgenda.wieNeemtWatMee')}</h3>
+    ${list.length ? `<p class="small">${list.some(v => v.profile) ? uiText('uiAgenda.deKomendeRepetitiesWatEr')
+        : uiText('uiAgenda.deKomendeRepetitiesEnWie')}</p>
       <div class="ndNights">${list.map(nightCard).join('')}</div>`
-      : '<p class="small">Geen repetitie in de komende twee weken. Zodra er een in de agenda staat, zie je hier wie wat meeneemt.</p>'}</section>`;
+      : `<p class="small">${uiText('uiAgenda.geenRepetitieInDeKomende')}</p>`}</section>`;
 }
 
 const profiles = new WeakMap<HTMLElement, ProfileView>();
@@ -308,32 +309,32 @@ function drawProfile(box: HTMLElement, p: ProfileView) {
   const ks = p.kinds;
   const roleRow = (r: string) => {
     const items = p.profile.roles[r], sugg = p.suggest[r];
-    const text = !items ? 'nog niet ingesteld' + (sugg ? ` · voorstel: ${sugg.map(i => itemText(i, ks)).join(', ')}` : '') : items.length ? items.map(i => itemText(i, ks)).join(', ') : 'niets nodig';
+    const text = !items ? uiText('uiAgenda.nogNietIngesteld') + (sugg ? ` · voorstel: ${sugg.map(i => itemText(i, ks)).join(', ')}` : '') : items.length ? items.map(i => itemText(i, ks)).join(', ') : uiText('uiAgenda.nietsNodig');
     return `<li class="ndRole" data-role="${esc(r)}" data-set="${!!items}"><span class="ndRoleName">${roleIcon(r)}${esc(r)}</span><span class="small">${esc(text)}</span>
-      ${edit ? `<button type="button" class="sm" data-np="edit">${items ? 'Aanpassen' : 'Instellen'}</button>` : ''}<div class="ndEditor" hidden></div></li>`;
+      ${edit ? `<button type="button" class="sm" data-np="edit">${items ? uiText('setlist.edit') : 'Instellen'}</button>` : ''}<div class="ndEditor" hidden></div></li>`;
   };
   const plot = p.plot;
   const open = Object.keys(p.suggest);
-  box.innerHTML = `${upcomingHtml(box)}<section class="ndProfile" id="needs"><h3>Wat we meestal nodig hebben</h3>
-    <p class="small">Geldt voor elke repetitie: per rol wat iemand nodig heeft die komt. Per avond pas je het aan in de sessie. Eén microfoon per persoon met zang of backings, één drumstel per avond.</p>
-    ${edit && open.length ? `<div class="ndSuggest" role="group" aria-label="Voorstellen"><span><b>${open.length === 1 ? '1 rol' : open.length + ' rollen'} nog niet ingesteld</b><span class="small"> · ${esc(andList(open))}. Neem de voorstellen over en pas daarna aan wat anders is.</span></span>
-      <button type="button" class="sm pri" data-np="suggested">${icon('check')} Voorstellen overnemen</button></div>` : ''}
-    <h4>Per rol</h4>${p.roles.length ? `<ul class="ndRoles">${p.roles.map(roleRow).join('')}</ul>` : '<p class="small">Nog geen rollen in de band. Leden zetten hun rollen bij Mijn profiel.</p>'}
-    <h4>Altijd erbij</h4><ul class="ndRoles"><li class="ndRole" data-role="" data-set="true"><span class="ndRoleName">Vast</span><span class="small">${esc(p.profile.extras.map(i => itemText(i, ks)).join(', ') || 'Niets vast, bijv. monitors of een stekkerdoos.')}</span>
-      ${edit ? '<button type="button" class="sm" data-np="edit">Aanpassen</button>' : ''}<div class="ndEditor" hidden></div></li></ul>
-    ${plot ? `<div class="ndPlot"><p class="small">Volgens het podiumplan: ${esc(Object.entries(plot.counts).map(([k, n]) => { const kd = ks.find(x => x.k === k); return kd ? `${n} ${n === 1 ? kd.one : kd.many}` : '' }).filter(Boolean).join(', '))}.</p>
-      ${plot.add.length ? `<p class="small">Meer dan het profiel bij de hele band: ${esc(plot.add.map(i => itemText(i, ks)).join(', '))}. Overnemen zet dat bij Altijd erbij.</p>${edit ? '<button type="button" class="sm" data-np="plot">Overnemen uit podiumplan</button>' : ''}` :
-        '<p class="small">Het profiel dekt het podiumplan.</p>'}</div>` : ''}</section>`;
+  box.innerHTML = `${upcomingHtml(box)}<section class="ndProfile" id="needs"><h3>${uiText('uiAgenda.watWeMeestalNodigHebben')}</h3>
+    <p class="small">${uiText('uiAgenda.geldtVoorElkeRepetitiePer')}</p>
+    ${edit && open.length ? `<div class="ndSuggest" role="group" aria-label="${uiAttribute('search.proposeHead')}"><span><b>${open.length === 1 ? '1 rol' : open.length + ' rollen'} ${uiText('uiAgenda.nogNietIngesteld')}</b><span class="small"> · ${esc(andList(open))}${uiText('uiAgenda.neemDeVoorstellenOverEn')}</span></span>
+      <button type="button" class="sm pri" data-np="suggested">${icon('check')} ${uiText('uiAgenda.voorstellenOvernemen')}</button></div>` : ''}
+    <h4>${uiText('uiAgenda.perRol')}</h4>${p.roles.length ? `<ul class="ndRoles">${p.roles.map(roleRow).join('')}</ul>` : `<p class="small">${uiText('uiAgenda.nogGeenRollenInDe')}</p>`}
+    <h4>${uiText('uiAgenda.altijdErbij')}</h4><ul class="ndRoles"><li class="ndRole" data-role="" data-set="true"><span class="ndRoleName">${uiText('uiAgenda.vast')}</span><span class="small">${esc(p.profile.extras.map(i => itemText(i, ks)).join(', ') || uiText('uiAgenda.nietsVastBijvMonitorsOf'))}</span>
+      ${edit ? `<button type="button" class="sm" data-np="edit">${uiText('setlist.edit')}</button>` : ''}<div class="ndEditor" hidden></div></li></ul>
+    ${plot ? `<div class="ndPlot"><p class="small">${uiText('uiAgenda.volgensHetPodiumplan')} ${esc(Object.entries(plot.counts).map(([k, n]) => { const kd = ks.find(x => x.k === k); return kd ? `${n} ${n === 1 ? kd.one : kd.many}` : '' }).filter(Boolean).join(', '))}.</p>
+      ${plot.add.length ? `<p class="small">${uiText('uiAgenda.meerDanHetProfielBij')} ${esc(plot.add.map(i => itemText(i, ks)).join(', '))}${uiText('uiAgenda.overnemenZetDatBijAltijd')}</p>${edit ? `<button type="button" class="sm" data-np="plot">${uiText('uiAgenda.overnemenUitPodiumplan')}</button>` : ''}` :
+        `<p class="small">${uiText('uiAgenda.hetProfielDektHetPodiumplan')}</p>`}</div>` : ''}</section>`;
 }
 
 function editorHtml(items: Item[], ks: Kind[], role: boolean) {
-  const opt = (it: Item) => ks.map(k => `<option value="${k.k}"${k.k === it.k ? ' selected' : ''}>${esc(k.k === 'overig' ? 'Iets anders…' : k.one)}</option>`).join('');
-  const row = (it: Item) => `<div class="ndItem"><select name="k" aria-label="Wat">${opt(it)}</select>
-    <input name="l" maxlength="40" placeholder="Wat?" aria-label="Omschrijving" value="${esc(it.l ?? '')}"${it.k === 'overig' ? '' : ' hidden'}>
-    <input name="n" type="number" min="1" max="50" value="${it.n || 1}" aria-label="Aantal"><button type="button" class="sm" data-np="del" aria-label="Weghalen">${icon('x')}</button></div>`;
+  const opt = (it: Item) => ks.map(k => `<option value="${k.k}"${k.k === it.k ? ' selected' : ''}>${esc(k.k === 'overig' ? uiText('uiAgenda.ietsAnders') : k.one)}</option>`).join('');
+  const row = (it: Item) => `<div class="ndItem"><select name="k" aria-label="${uiAttribute('uiAgenda.wat')}">${opt(it)}</select>
+    <input name="l" maxlength="40" placeholder="${uiAttribute('uiAgenda.wat2')}" aria-label="${uiAttribute('uiAgenda.omschrijving')}" value="${esc(it.l ?? '')}"${it.k === 'overig' ? '' : ' hidden'}>
+    <input name="n" type="number" min="1" max="50" value="${it.n || 1}" aria-label="${uiAttribute('uiAgenda.aantal')}"><button type="button" class="sm" data-np="del" aria-label="${uiAttribute('firstbook.remove')}">${icon('x')}</button></div>`;
   return `<form class="ndItems">${items.map(row).join('')}<template>${row({ k: role ? 'versterker:gitaar' : 'monitor', n: 1 })}</template>
-    <button type="button" class="sm" data-np="add">${icon('plus')} Iets toevoegen</button>
-    <div class="row"><button class="sm pri" value="save">Opslaan</button>${role ? '<button class="sm" value="none">Niets nodig</button>' : ''}<button type="button" class="sm" data-np="cancel">Annuleren</button></div></form>`;
+    <button type="button" class="sm" data-np="add">${icon('plus')} ${uiText('uiAgenda.ietsToevoegen')}</button>
+    <div class="row"><button class="sm pri" value="save">${uiText('firstday.save')}</button>${role ? `<button class="sm" value="none">${uiText('uiAgenda.nietsNodig2')}</button>` : ''}<button type="button" class="sm" data-np="cancel">${uiText('firstsub.cancel')}</button></div></form>`;
 }
 const readItems = (f: HTMLElement): Item[] => [...f.querySelectorAll<HTMLElement>('.ndItem')].map(row => ({
   k: row.querySelector<HTMLSelectElement>('[name=k]')!.value, n: Number(row.querySelector<HTMLInputElement>('[name=n]')!.value) || 1,
@@ -346,9 +347,9 @@ async function saveProfile(box: HTMLElement, body: Record<string, unknown>, part
   if (r.status === 409 && r.j?.current) {
     const cur = r.j.current;
     if (JSON.stringify(part(p) ?? null) === JSON.stringify(part(cur) ?? null)) r = await api('PUT', '/api/needs/profile', { ...body, rev: cur.rev });
-    else { drawProfile(box, cur); toast('Iemand anders paste dit net aan. Bekijk het en sla opnieuw op.', 6000, 'shake'); return false }
+    else { drawProfile(box, cur); toast(uiText('uiAgenda.iemandAndersPasteDitNet'), 6000, 'shake'); return false }
   }
-  if (!r.ok) { toast(r.status === 400 ? 'Controleer de regels: elke regel een soort en een aantal.' : 'Opslaan lukte niet.', 5000, 'shake'); return false }
+  if (!r.ok) { toast(r.status === 400 ? uiText('uiAgenda.controleerDeRegelsElkeRegel') : uiText('firstday.failedSave'), 5000, 'shake'); return false }
   kindCache = null;
   if (box.isConnected) drawProfile(box, r.j);
   return true;
@@ -374,7 +375,7 @@ function onProfileClick(e: Event) {
     case 'del': b.closest('.ndItem')?.remove(); break;
     case 'cancel': drawProfile(box, p); break;
     case 'plot': void saveProfile(box, { plot: true }, x => x.profile.extras); break;
-    case 'suggested': void saveProfile(box, { suggested: true }, x => x.profile.roles).then(ok => ok && toast('Voorstellen overgenomen. Pas per rol aan wat bij jullie anders is.', 5000, 'nod')); break;
+    case 'suggested': void saveProfile(box, { suggested: true }, x => x.profile.roles).then(ok => ok && toast(uiText('uiAgenda.voorstellenOvergenomenPasPerRol'), 5000, 'nod')); break;
   }
 }
 
@@ -386,11 +387,11 @@ export async function showBrings(box: HTMLElement) {
   const who = owner();
   const r = await api<BringRole[]>('GET', '/api/needs/brings', undefined, true);
   if (!box.isConnected || who !== owner() || !r.ok) return;
-  box.innerHTML = r.j.length ? `<h3>Wat neem je zelf mee?</h3>
-    <p class="small">Per rol. Wat je aanvinkt, vraagt de band niet aan de oefenruimte. Alleen jij past dit aan.</p>
+  box.innerHTML = r.j.length ? `<h3>${uiText('uiAgenda.watNeemJeZelfMee')}</h3>
+    <p class="small">${uiText('uiAgenda.perRolWatJeAanvinkt')}</p>
     ${r.j.map(b => `<fieldset class="ndBring" data-role="${esc(b.role)}"><legend>${roleIcon(b.role)}${esc(b.role)}${b.usual ? '' : ' <span class="small">soms</span>'}</legend>
       ${b.options.length ? b.options.map(o => `<label><input type="checkbox" value="${esc(o.k)}"${b.brings.includes(o.k) ? ' checked' : ''}> ${esc(o.label)}</label>`).join('') :
-        `<span class="small">${b.set ? 'Hiervoor is niets nodig.' : 'De band heeft nog niet ingesteld wat hiervoor nodig is.'}</span>`}</fieldset>`).join('')}` : '';
+        `<span class="small">${b.set ? uiText('uiAgenda.hiervoorIsNietsNodig') : uiText('uiAgenda.deBandHeeftNogNiet')}</span>`}</fieldset>`).join('')}` : '';
 }
 // One save per role at a time; quick ticks send the latest state afterwards.
 async function onBringChange(e: Event) {
@@ -404,7 +405,7 @@ async function onBringChange(e: Event) {
       delete set.dataset.again;
       const kinds = [...set.querySelectorAll<HTMLInputElement>('input:checked')].map(i => i.value);
       const r = await api('PUT', '/api/needs/brings', { role: set.dataset.role, kinds });
-      if (!r.ok) { toast('Opslaan lukte niet.', 4000, 'shake'); void showBrings(box); return }
+      if (!r.ok) { toast(uiText('firstday.failedSave'), 4000, 'shake'); void showBrings(box); return }
     } while (set.dataset.again);
   } finally { delete set.dataset.saving }
 }
@@ -417,9 +418,9 @@ export async function fillRoomGear(root: HTMLElement) {
   const ks = await kinds();
   for (const el of boxes) {
     const gear: Item[] = JSON.parse(el.dataset.gear || '[]');
-    el.innerHTML = `<h4>Wat staat er</h4><p>${esc(gear.map(i => itemText(i, ks)).join(', ') || 'Nog niets ingevuld.')}</p>
-      <p class="small">Eén lijst voor de ruimte: elke band in deze ruimte ziet en wijzigt hem. Wat jullie zelf meenemen en wie er komt, zien de andere bands niet.</p>
-      ${may('beheer') && !readonly() ? `<details><summary>Aanpassen</summary>${editorHtml(gear, ks, false).replace('<button class="sm" value="none">Niets nodig</button>', '').replace(/<button type="button" class="sm" data-np="cancel">Annuleren<\/button>/, '')}</details>` : ''}`;
+    el.innerHTML = `<h4>${uiText('uiAgenda.watStaatEr')}</h4><p>${esc(gear.map(i => itemText(i, ks)).join(', ') || uiText('uiAgenda.nogNietsIngevuld'))}</p>
+      <p class="small">${uiText('uiAgenda.eenLijstVoorDeRuimte')}</p>
+      ${may('beheer') && !readonly() ? `<details><summary>${uiText('setlist.edit')}</summary>${editorHtml(gear, ks, false).replace(`<button class="sm" value="none">${uiText('uiAgenda.nietsNodig2')}</button>`, '').replace(/<button type="button" class="sm" data-np="cancel">[^<]*<\/button>/, '')}</details>` : ''}`;
   }
   if (root.dataset.gearBound) return;
   root.dataset.gearBound = '1';
@@ -436,9 +437,9 @@ export async function fillRoomGear(root: HTMLElement) {
     e.preventDefault(); e.stopPropagation();
     const el = f.closest<HTMLElement>('.ndRoomGear')!;
     const r = await api('PUT', `/api/rooms/${el.dataset.room}/gear`, { rev: Number(el.dataset.rev), gear: readItems(f) });
-    if (r.status === 409) { toast('Een andere band paste de lijst net aan. Bekijk hem en probeer het opnieuw.', 6000, 'shake'); root.dispatchEvent(new Event('rooms-reload')); return }
-    if (!r.ok) { toast(r.status === 400 ? 'Controleer de regels: elke regel een soort en een aantal.' : 'Opslaan lukte niet.', 5000, 'shake'); return }
-    toast('Bewaard voor iedereen in deze ruimte.', 4000, 'nod');
+    if (r.status === 409) { toast(uiText('uiAgenda.eenAndereBandPasteDe'), 6000, 'shake'); root.dispatchEvent(new Event('rooms-reload')); return }
+    if (!r.ok) { toast(r.status === 400 ? uiText('uiAgenda.controleerDeRegelsElkeRegel') : uiText('firstday.failedSave'), 5000, 'shake'); return }
+    toast(uiText('uiAgenda.bewaardVoorIedereenInDeze'), 4000, 'nod');
     root.dispatchEvent(new Event('rooms-reload'));
   }, true);
 }
@@ -466,7 +467,7 @@ export async function fillNeedsChips(root: HTMLElement) {
 
 export interface NeedsTask { event: number; day: string; part: string; open: number }
 export const taskTitle = (t: NeedsTask) => 'Spullen regelen · ' + fmtDay(t.day);
-export const taskHint = (t: NeedsTask) => `${t.open} nog te regelen voor de repetitie`;
+export const taskHint = (t: NeedsTask) => `${t.open} ${uiText('uiAgenda.nogTeRegelenVoorDe')}`;
 
 export function initNeeds() {
   const style = document.createElement('style'); style.textContent = styles; document.head.append(style);
