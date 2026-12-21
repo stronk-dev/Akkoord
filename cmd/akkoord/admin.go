@@ -18,8 +18,6 @@ import (
 
 const adminHelp = `akkoord admin COMMAND -data akkoord.db [flags]   (every change is in the audit log as "CLI")
 
-Update approval bridge (JSON on stdin):
-  update ACTION -data PATH      designate, publish, status, policy, approve, withdraw, retry, reserve, confirm, finish
 Admins:
   claim                         print a one-time code (10 min); type it signed in under Ik → Account → Beheerder worden
   list [-q TEXT] [-admins]      accounts with their names and bands (find an id here)
@@ -116,9 +114,6 @@ func admin(args []string) error {
 		return nil
 	}
 	cmd := args[0]
-	if cmd == "update" {
-		return adminUpdate(args[1:], os.Stdin, os.Stdout)
-	}
 	if cmd == "check-recordings" {
 		return checkRecordings(args[1:])
 	}

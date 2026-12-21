@@ -201,10 +201,9 @@ To restore onto an empty `/data` volume (a new machine, or after moving the brok
 
 ```sh
 docker compose stop akkoord litestream
-docker compose run --rm litestream restore /data/akkoord.db
+docker compose run --rm litestream restore -if-replica-exists /data/akkoord.db
+docker compose up -d
 ```
-
-Stop if the replica is missing or the restore fails. Verify the restored database, matching keys and independent recordings and media inventory before starting a writer. Check playback on an isolated copy with external delivery disabled. Keep the old writer fenced and preserve unknown files. Only then resume the intended project with `docker compose up -d`.
 
 `litestream restore -o /data/check.db /data/akkoord.db` restores to another file, to check a backup without touching anything.
 
@@ -306,14 +305,14 @@ Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) us
 Three things to back up, separately:
 
 1. **The database** (`akkoord.db`): songs, revisions, setlists, the planner, conversations, accounts. Let a linked machine keep sealed backups ([below](#database-backups-on-a-linked-machine)), or use [Litestream](https://litestream.io) to replicate it continuously to object storage or another disk. Don't copy the file while the server runs (it uses WAL mode): use Litestream, or `sqlite3 akkoord.db ".backup backup.db"`.
-2. **Recordings** (`recordings/`): Litestream doesn't cover them. Store the local originals and Partijen bundles on a filesystem that supports hard links and directory sync. Keep versioned backups so they can be matched with a database snapshot. Use a fresh destination for each generation. Set `GENERATION` to a new unique directory name, verify that both destinations are empty, and keep the previous generation until you have checked a restore.
+2. **Recordings** (`recordings/`): Litestream doesn't cover them. Store the local originals and Partijen bundles on a filesystem that supports hard links and directory sync. Keep versioned backups so they can be matched with a database snapshot. One way to copy a local directory is
    ```sh
-   rsync -a --exclude '*.part' /var/lib/akkoord/recordings/ "backup:akkoord-recordings/${GENERATION:?choose a new generation}/"
+   rsync -a --delete --exclude '*.part' /var/lib/akkoord/recordings/ backup:akkoord-recordings/
    ```
    The derived `*.proxy.webm`, `*.peaks.*` and `*.chapter-*.webm` can be excluded too: a server with ffmpeg makes them again at startup.
 3. **Photos and videos** (`media/`), the same way:
    ```sh
-   rsync -a --exclude '*.part' /var/lib/akkoord/media/ "backup:akkoord-media/${GENERATION:?choose a new generation}/"
+   rsync -a --delete --exclude '*.part' /var/lib/akkoord/media/ backup:akkoord-media/
    ```
    Keep `.urlkey` if you use `-media-url`. `*.d.jpg`, `*.t.jpg`, `*.p.jpg` and `*.s.mp4` are derived and can be excluded.
 
@@ -384,8 +383,6 @@ Stop in steps, so every band can take its work along. In Beheer → Inrichten �
 Until the last day has passed you can cancel (*Afblazen*, `akkoord admin shutdown -cancel`); every band is as it was before, and whoever got a notice hears that the server stays. After it, only `akkoord admin shutdown -cancel -force` reopens the server.
 
 ## Upgrades and migrations
-
-For operator-managed installations see [verified upgrades](deploy/UPDATES.md). The operator stages a pinned release and configures local checks. A designated administrator can then approve it in Beheer after signing in again. Automatic approval requires an explicit maintenance window. Keep this process on hold during performances. Use the same management command for retries. The direct upgrade steps below are for installations outside that process.
 
 ```sh
 git pull

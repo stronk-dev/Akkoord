@@ -479,8 +479,6 @@ SQLite migration numbers are durable once deployed, including builds from a work
 
 Before replacing the binary, the deploy script runs the candidate with `-check-migrations -data <database>` on hosts with an existing database. It opens the source read-only and rehearses startup migrations and integrity checks on a private SQLite snapshot. Allow temporary disk space for a database copy. A failed check aborts the upgrade. The temporary copy is removed on exit and does not replace routine backups.
 
-**Managed upgrades.** An optional operator process verifies an independently pinned release on the management host. `admin update` opens the installed schema without migrating it. It records an offer, approval policy, activity and one target receipt at a time in server settings. A freshly authenticated administrator designated by the operator may decide on the current offer in Beheer. The HTTP handler accepts no installation command, host or executable. A short reservation drains work, new activity cancels preparation, and the final admission check serializes with new activity in SQLite. An expired switch grant cannot start a replacement. A missing receipt requires reconciliation. The app cannot detect disconnected musicians, so the operator can place a hold. See [verified upgrades](../deploy/UPDATES.md) for staging, recovery and requirements.
-
 - One Go binary: `cmd/akkoord`. `net/http`, `modernc.org/sqlite`, `embed` for the built frontend.
 - Tables (first cut): `workspaces, members, invites, sessions, songs(id, workspace_id, title, key, capo, voicing_sheet_id, head_revision_id), revisions(id, song_id, parent_id, author_id, body, created_at, kind, label, sheet_json), voicing_sheets(id, workspace_id, name, body_json), setlists(id, workspace_id, name, body_json), share_links(token, kind, target_id, rights, created_by, expires_at)`.
 - Member profile (migration `0008_profile.sql`): `member_avatars(member_id, mime, bytes, updated_at)` holds one small picture per member (PNG/JPEG/WebP, sniffed server-side, max 2 MB; the client sends 256×256), `members.planner_confirmed_at` when the whole schedule was last confirmed. `PUT`/`DELETE /api/members/{id}/avatar` only for your own id; `GET` for members of the same band. `/api` is `no-store`, except a versioned avatar URL (`?v=<updated_at ms>`, as listed by `/api/me` and `/api/members`), which never changes and is sent `private, max-age=31536000, immutable` (private: it needs the session, so Cloudflare must not cache it); unversioned requests revalidate by ETag.
@@ -2402,7 +2400,7 @@ can attach one advance or one pot entry in the ledger write transaction.
 Releasing a room preserves expenses and any newer manual location.
 
 
-For rehearsals and gigs the list is derived on every read by
+For rehearsals only. The list for an evening is derived on every read by
 `store.DeriveNeeds` (`internal/store/needs.go`, pure, table-tested) and never
 stored. Three sources feed it, each kept in one place:
 
@@ -2433,19 +2431,12 @@ marked `unused` ("Niemand meer die dit gebruikt") so a member removes it.
 `extras`, `who`, `room`, `attend`) and its own rev. Each change is one op
 (`PUT /api/planner/events/{id}/needs {rev, op}`); a stale rev returns 409
 with the current list, and the client re-applies the op unless the same line
-changed. Without its own row, a rehearsal starts from the latest earlier
+changed. Without its own row, an evening starts from the latest earlier
 rehearsal that has one: extras, removed lines and counts carry over; room
 answers, who-brings and attendance overrides do not. `asked_json` keeps the
 copied text and a snapshot of the asked counts; the response lists
 *changed_since_asked* in Dutch without names. Nothing of this is in
 `events.details`, `place` or `note`.
-
-Gigs start without rehearsal changes or a linked rehearsal room. A gig-only
-`split` operation saves the total, venue quantity, band quantity and one
-carrier per line in a single revision. The remainder stays open. A carrier
-who leaves the band no longer counts. The released sound crew view is
-scoped to the seat and gig and shows totals by fixed kind only, with all
-custom items combined under *overig*.
 
 Shared rooms (§10.6) gain `rooms.gear_json` with `gear_rev`: what stands in
 the room, one list for every band in it, edited by any lid of those bands

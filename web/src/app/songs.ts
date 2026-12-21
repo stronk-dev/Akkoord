@@ -2393,32 +2393,19 @@ export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
     b.replaceChildren(chips, add);
     return;
   }
-  const watch = new AbortController();
-  const b = inspector(`${uiText('uiLiedjes.bronnenVan')} ${song.title || uiText('uiLiedjes.ditLiedje')}`, () => {
-    watch.abort();
-    $('sPrepare').append(chips);
-  });
+  const b = inspector(`${uiText('uiLiedjes.bronnenVan')} ${song.title || uiText('uiLiedjes.ditLiedje')}`, () => $('sPrepare').append(chips));
   b.innerHTML = `<nav class="bron-parts row" aria-label="${uiAttribute('uiLiedjes.delenVanBronnen')}">${back ? `<button class="sm" data-back-fill data-tip="${uiAttribute('uiLiedjes.terugNaarHetVoorstelIn')}">${uiText('uiLiedjes.aanvullen')}</button>` : ''}<button class="sm" data-part="luisteren">${icon('wave')} ${uiText('firstchannel.listen')}</button><button class="sm" data-part="koppelen">${icon('link')} ${uiText('invite.link')}</button></nav>
     <section class="bron-part" data-part="luisteren" aria-labelledby="bronPL"><h3 id="bronPL">${uiText('firstchannel.listen')}</h3><div id="sRecs" class="sRecs"></div><div id="songVideos"></div></section>
     <section class="bron-part" data-part="koppelen" aria-labelledby="bronPK"><h3 id="bronPK">${uiText('invite.link')}</h3><div class="bron-card"></div></section>`;
-  // Videos, recordings and the link chips above Koppelen can settle in
-  // any order. Keep the requested section in view through those changes,
-  // stopping immediately when the reader takes over or the panel closes.
-  const listen = b.querySelector<HTMLElement>('section[data-part=luisteren]')!;
-  const link = b.querySelector<HTMLElement>('section[data-part=koppelen]')!;
-  const align = () => link.scrollIntoView({ block: 'start' });
-  const sizes = new ResizeObserver(align);
-  const stop = () => sizes.disconnect();
-  watch.signal.addEventListener('abort', stop, { once: true });
-  for (const ev of ['wheel', 'touchmove', 'keydown', 'pointerdown']) {
-    b.addEventListener(ev, stop, { passive: true, signal: watch.signal });
-  }
+  let destination: BronPart | undefined;
   const go = (p: BronPart) => {
-    stop();
-    if (p === 'luisteren') { listen.scrollIntoView({ block: 'start' }); return }
-    align();
-    sizes.observe(listen);
+    destination = p;
+    b.querySelector(`section[data-part=${p}]`)?.scrollIntoView({ block: 'start' });
   };
+  // The list of takes can arrive after either a direct link or a tap.
+  // Keep the requested heading visible until the reader scrolls away.
+  const moved = () => { destination = undefined };
+  for (const ev of ['wheel', 'touchmove', 'keydown']) b.addEventListener(ev, moved, { passive: true });
   b.querySelector('nav')!.addEventListener('click', e => {
     if ((e.target as Element).closest('[data-back-fill]')) { if (cur === c) { closeInspector(); back?.() } return }
     const t = (e.target as Element).closest<HTMLElement>('[data-part]');
@@ -2429,9 +2416,13 @@ export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
   card.insertAdjacentHTML('beforebegin', originLine(info?.origin, info?.origin_at));
   b.querySelector('#bronPL')!.after(chips);
   mountVideos(b.querySelector<HTMLElement>('#songVideos')!, c.id);
-  void listenInto(b.querySelector<HTMLElement>('#sRecs')!);
+  const listening = listenInto(b.querySelector<HTMLElement>('#sRecs')!);
   sourcesCard(card);
   if (part === 'koppelen') go(part);
+  void listening.finally(() => {
+    for (const ev of ['wheel','touchmove','keydown']) b.removeEventListener(ev, moved);
+    if (destination === 'koppelen' && card.isConnected) go(destination);
+  });
 }
 
 /** Bronnen's Koppelen part for the open band song (bronnen.ts). */

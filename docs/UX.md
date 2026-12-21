@@ -197,9 +197,9 @@ engineer*, *After a death* 1.
   band's; Wie betaalde wat is the person's, across bands.
 - **A departing member chooses what stays.** Vertrek, oud-lid, In
   memoriam and resting keep history and the export (DESIGN §10.2).
-- **Gig access follows the role.** A one-off helper sees the assigned task.
-  Regular crew see confirmed gig dates. A sound engineer may also receive
-  the technical plan for one evening. Stand-ins see the set and leerlijst.
+- **People outside the band get one job, not the band**: a crew helper sees
+  one task, a sound engineer one revocable link, an invaller the set and
+  her leerlijst.
 
 ### 3. Samen praten
 
@@ -390,13 +390,6 @@ public release for copyright* 4–6, *Minor* (the *Jonger dan 16* report).
 - **Admin is invisible to bands** and reads only Melden snapshots, never
   conversations or lyrics.
 - **Every admin action also works from the CLI.**
-- In *Bewaken → Status en back-ups*, expand an offered version below the
-  running version. Only the locally designated admin can confirm that exact
-  offer, withdraw approval, retry a failed target or change the maintenance
-  window. A replaced offer requires a fresh review. Other admins see the
-  status and the reason for a delay without band details. The operator’s
-  computer performs the installation. See `updates.mjs` for the CLI and
-  browser handoff.
 - A machine never receives song text, member or band data (AGENTS rule 5).
 
 ### 8. Mijn account en gegevens
@@ -545,6 +538,7 @@ map replaces).
 
 - Practice without a band (5). Ik, the card and Scene remain available,
   but the band song library and Oefenen need a band.
+- Equipment for a gig (2.5). *Wat we nodig hebben* covers rehearsals.
 - A missing reach fixture is a test gap. For instance, an organiser can
   delete a request on `/avond` and a band can close in Bandinstellingen
   even if a particular test account has no such path.
@@ -4743,8 +4737,8 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 
 - Built (U43): `/ik` is Overzicht (`ikoverzicht.ts`, `GET /api/me/overzicht`).
   The picture opens Jij in {band} at `/ik/profiel`, with its rows unfolded.
-  An account in no band gets Overzicht and Instellingen. Every signed-in
-  account gets a *Mijn taken* row with the number of confirmed upcoming
+  An account in no band gets Overzicht and Instellingen. A player or
+  supporter gets a *Mijn taken* row with the number of confirmed upcoming
   jobs. It opens the account’s crew board across bands, including pending
   applications. Vandaag → Te doen opens that same board at the selected
   job with `/ik?crew={id}`. Instructions and contacts stay on the board.
@@ -7354,8 +7348,8 @@ dag*, after it *Erna*), switchable at any time, kept in `?fase=`.
 
 | Phase | Rehearsal | Gig |
 |---|---|---|
-| Vóór | Kom je? · Repetitieplan · Wat we nodig hebben · Setlijst · Overleg | Kom je? · Setlijst (with Bezetting) · Draaiboek · Wat we nodig hebben · Overleg |
-| De dag | Repetitieplan (Nu bezig) · Opnemen · Kom je? · Opnames · Overleg | Draaiboek · Opnemen · Kom je? · Wat we nodig hebben · Opnames · Overleg |
+| Vóór | Kom je? · Repetitieplan · Wat we nodig hebben · Setlijst · Overleg | Kom je? · Setlijst (with Bezetting) · Draaiboek · Overleg |
+| De dag | Repetitieplan (Nu bezig) · Opnemen · Kom je? · Opnames · Overleg | Draaiboek · Opnemen · Kom je? · Opnames · Overleg |
 | Erna | Opnames · Afronden · Repetitieplan (summary, Doorschuiven) · Overleg | Opnames · Afronden · Overleg |
 
 A cancelled appointment says *gaat niet door* and keeps only its takes and
@@ -7765,18 +7759,6 @@ notice to confirm one applicant or keep a reserve. Replacing a helper asks
 for confirmation. Return through **Ik → Mijn taken bij optredens**. The online
 dialog clears private content when hidden and checks access on return.
 
-Under **Band → Leden → Vaste crew**, a member chooses a role and sends a
-single-use link. The recipient signs in and requests that role. A member
-checks the name and confirms. The role grants access to the band's gig dates
-without musician membership. Under **Taken** the host can ask a regular
-helper. The helper answers and the host confirms the assignment. Only then
-can they read instructions, contact details and selected files.
-
-For a sound engineer, **Techniek delen** releases the plan for that gig only.
-The band can withdraw the release separately. **Ik → Mijn taken** combines
-the dates and assignments across bands with a local filter. Leaving one crew
-role reopens its assignments and preserves other roles and memberships.
-
 A full member uses **Herinner** in a Agenda slot or open proposal. The
 recipient lands on that day part or proposal and can answer there.
 **Ik → Instellingen** separates the band's bell preference from reminder
@@ -7808,16 +7790,6 @@ a day per question. *Terugdraaien* checks the exact resulting version.
 Open *Band → Spullen* to add one item, choose personal or band ownership and request dates. A band's own rehearsal room slot on the rehearsal offers *Spullen lenen* with the day prefilled. The inventory shows reservations separately from physical custody. *Vandaag* links to the relevant item for requests, pickup and returns. Confirm *Meegeven* at pickup. The borrower needs a different full member to confirm *Terug ontvangen*. Expand *Recente aanvragen* to see who confirmed. Stock and loans stay within this band.
 
 ### What the band needs from a room
-
-At a gig the appointment uses the same checklist. Its starting quantities come from
-the band profile and the people playing. Unconfirmed offers do not add equipment.
-No rehearsal overrides or rehearsal room bookings are carried into a gig. Members
-record venue supplies and assign carriers for that date. Open a line and choose
-*Aantallen verdelen* to enter how many the venue provides and who brings the
-band’s share. For three monitors with one from each, one remains open.
-A released technical view
-contains only standard equipment labels and counts. Custom labels, names and
-loans stay with the band.
 
 A member books a rehearsal room and must say how many amplifiers, vocal microphones and extras the band needs. Open the rehearsal's page (*Planner → the day → Afspraak openen*, or Vandaag → Straks; §4ak). The block *Wat we nodig hebben* sits below place and time. It is derived from who said *kan* and what they play: the Bezetting of the evening's agenda or set, otherwise their *Vast* roles. *Misschien* is counted apart (an asterisk and "+1 misschien"). One vocal mic per person with lead or backing vocals; one drum kit per evening.
 
