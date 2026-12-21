@@ -25,7 +25,7 @@ import { mkdirSync } from 'node:fs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW_W, NEW_K, DW1, DW2, DK1, DK2, BIN, DB] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
-const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
+const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
 const acct = name => /^(\d+)\s/m.exec(cli('list', '-q', name).split('\n').slice(1).find(l => l.includes(name)) ?? '')?.[1];
 const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
