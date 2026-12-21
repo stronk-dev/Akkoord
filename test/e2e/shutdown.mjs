@@ -27,11 +27,12 @@ const fits = (p, w) => p.ev(`return document.documentElement.scrollWidth<=${w}`)
 const plusDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) };
 const song = n => ({ body: `Title: ${n}\nKey: C\n\n[Couplet]\nC        G\nla la la la\n` });
 const NOTICE = 'Ik stop met deze server. Vraag gerust hoe je verder kunt.';
-// Two clicks on an armed button (the first asks "Echt …?").
-const twice = async (p, sel) => {
+// arm() sets the confirmation synchronously and clears it after four seconds.
+// Check the actual question before the second click, including the successor.
+const twice = async (p, sel, question) => {
   const q = JSON.stringify(sel);
-  await p.ev(`document.querySelector(${q}).click()`);
-  check(await p.until(`return document.querySelector(${q})?.textContent.startsWith('Echt')`, 4000), `${sel} asks first`);
+  const first = await p.ev(`const b=document.querySelector(${q}); b.click(); return {armed:b.dataset.armed, text:b.textContent}`);
+  check(first.armed === '1' && first.text === question, `${sel} asks first`, first);
   await p.ev(`document.querySelector(${q}).click()`);
 };
 
@@ -72,7 +73,7 @@ try {
   await A.type('#admShutdownFinal', plusDays(today, 60));
   check(await A.until(`return !document.getElementById('admShutdownWarn').hidden&&document.getElementById('admShutdownWarn').textContent.includes('3 maanden')`), 'under three months: warned');
   for (const w of [1440, 390]) { await A.size(w, w === 390 ? 844 : 900); check(await fits(A, w), `${w}: the view fits`); await shot(A, `view-${w}`) }
-  await twice(A, '#admShutdownGo');
+  await twice(A, '#admShutdownGo', 'Echt aankondigen? Iedereen krijgt een melding');
   check(await A.until(`return document.getElementById('admShutdownState')?.textContent.includes('Aangekondigd')`, 10000), 'announced');
   await B.go('/liedjes');
   check(await B.until(`const b=document.getElementById('shutdownBar');return b&&!b.hidden&&b.textContent.includes('Deze server stopt')&&b.textContent.includes(${JSON.stringify(NOTICE)})`, 15000), 'Bram sees the bar with the notice');
@@ -84,7 +85,7 @@ try {
   // ---- read-only from today: Bram's page follows by itself ----
   await view(1440);
   await A.type('#admShutdownRo', today);
-  await twice(A, '#admShutdownGo');
+  await twice(A, '#admShutdownGo', 'Echt wijzigen? Iedereen krijgt opnieuw een melding');
   check(await A.until(`return document.getElementById('admShutdownState')?.textContent.includes('alleen-lezen')`, 10000), 'read-only now');
   check(await B.until(`return document.getElementById('bandPausedBar')?.textContent.includes('Deze server stopt')`, 20000), 'Bram\'s page shows the band read-only for the shutdown');
   const refused = await call(B, 'POST', '/api/songs', song('Te laat'));
@@ -103,7 +104,7 @@ try {
 
   // ---- cancel ----
   await view(390);
-  await twice(A, '#admShutdownCancel');
+  await twice(A, '#admShutdownCancel', 'Echt afblazen?');
   check(await A.until(`return !document.getElementById('admShutdownState')&&!document.getElementById('admShutdownCancel')`, 10000), 'cancelled');
   check((await call(B, 'POST', '/api/songs', song('Weer open'))).status === 201, 'cancelled: Bram saves again');
 
@@ -111,7 +112,7 @@ try {
   cli('grant', '-account', String(bram.account));
   await view(1440);
   check(await A.ev(`return document.querySelector('[data-check=second_admin]')?.dataset.ok==='true'&&document.querySelector('#admHandoverForm select')?.textContent.includes('Bram')`), 'two admins: Bram can take over');
-  await twice(A, '#admHandoverGo');
+  await twice(A, '#admHandoverGo', `Server overdragen aan Bram (account ${bram.account})?`);
   check(await A.until(`return location.pathname!=='/beheer'&&document.body.dataset.ready==='1'`, 10000), 'Anna leaves Beheer');
   check(await A.until(`return (await fetch('/api/admin')).status===404`, 5000), 'Anna is no longer admin');
   check(cli('list', '-admins').includes('Bram') && !cli('list', '-admins').includes('Anna'), 'Bram is the admin now');
