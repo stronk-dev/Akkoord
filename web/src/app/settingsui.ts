@@ -21,6 +21,13 @@ export function pairPath(key?: 'dev' | 'approve'): string {
   return [t('rail.ik'), t('menu.settings'), t('set.gApparaten'), key ? pairRow.action(key) : pairRow.label()].join(' → ');
 }
 
+// The song sheet points to this exact reading mode in Settings.
+export function editShapesHint(): string {
+  return t('uiLiedjes.jeLeestJeEigenWeergave', {
+    reading: t('set.reading'), chords: t('set.readingChords'),
+  });
+}
+
 export interface Row {
   /** Stable id: the fold state and the filter key. */
   id: string;

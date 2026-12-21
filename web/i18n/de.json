@@ -7039,7 +7039,7 @@
   "uiLiedjes.jeProbeertEenAndereToonsoort3": "Sie versuchen einen anderen Schlüssel. Wählen Sie nach Bewerben oder Zurück.",
   "uiLiedjes.jeBekijktJeEigenWeergave2": "Sie sehen Ihre eigene Ansicht ()",
   "uiLiedjes.alleenVoorJouGrepenKies": "), nur für dich. Griffe Wählen Sie die Band im Bandtontyp: tippen Sie x auf Ihrem Display.",
-  "uiLiedjes.jeLeestJeEigenWeergave": "Du nutzt deine eigene Ansicht. Wähle beim Lesen des Blatts „Akkorde“, um Griffe zu bearbeiten.",
+  "uiLiedjes.jeLeestJeEigenWeergave": "Du nutzt deine eigene Ansicht. Wähle unter „{reading}“ die Option „{chords}“, um Griffe zu bearbeiten.",
   "uiLiedjes.hetLiedjeIsIntussenVeranderd2": "Das Lied hat sich geändert. Kopiere deine Änderung und öffne die Zeile wieder.",
   "uiLiedjes.aanpassenLukteNietKopieerEerst": "Konnte nicht anpassen. Kopieren Sie zuerst Ihre Änderung.",
   "uiLiedjes.kanttekeningBewerken": "Randnotiz bearbeiten",

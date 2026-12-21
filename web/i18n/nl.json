@@ -7039,7 +7039,7 @@
   "uiLiedjes.jeProbeertEenAndereToonsoort3": "Je probeert een andere toonsoort. Kies grepen na Toepassen of Terug.",
   "uiLiedjes.jeBekijktJeEigenWeergave2": "Je bekijkt je eigen weergave (",
   "uiLiedjes.alleenVoorJouGrepenKies": "), alleen voor jou. Grepen kies je voor de band in de bandtoonsoort: tik × bij je weergave.",
-  "uiLiedjes.jeLeestJeEigenWeergave": "Je leest je eigen weergave. Kies Akkoorden bij Blad lezen om de grepen te bewerken.",
+  "uiLiedjes.jeLeestJeEigenWeergave": "Je leest je eigen weergave. Kies {chords} bij {reading} om de grepen te bewerken.",
   "uiLiedjes.hetLiedjeIsIntussenVeranderd2": "Het liedje is intussen veranderd. Kopieer je wijziging en open de regel opnieuw.",
   "uiLiedjes.aanpassenLukteNietKopieerEerst": "Aanpassen lukte niet. Kopieer eerst je wijziging.",
   "uiLiedjes.kanttekeningBewerken": "Kanttekening bewerken",
