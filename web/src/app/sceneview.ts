@@ -1,3 +1,4 @@
+import { t as tx } from './i18n.ts';
 // Scene: the rail item for what happens beyond the band (UX §4n, §4v;
 // band leader, 16 Dec 2026).
 // Tabs Voor jou | Luisteren | Pleinen | Prikbord | Spelen | Gids over one pane:
@@ -44,12 +45,12 @@ type Tab = 'luisteren' | 'voorjou' | 'agenda' | 'pleinen' | 'prikbord' | 'gids';
 type Route = { kind: 'luisteren' } | { kind: 'voorjou' } | { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'pleinen' } | { kind: 'plein'; id: number } | { kind: 'topic'; id: number } | PrikRoute | { kind: 'muzikanten' } | { kind: 'muzikant'; id: number } | DirRoute | { kind: 'release'; band: number; id: number; card?: number } | { kind: 'post'; band: number; id: number; card?: number };
 
 const TABS: [Tab, string, string, string][] = [
-  ['voorjou', '/scene', 'user', 'Voor jou'],
-  ['luisteren', '/scene/luisteren', 'play', 'Luisteren'],
-  ['pleinen', '/scene/pleinen', 'globe', 'Pleinen'],
-  ['prikbord', '/scene/prikbord', 'flag', 'Prikbord'],
-  ['agenda', '/scene/spelen', 'calendar', 'Spelen'],
-  ['gids', '/scene/muzikanten', 'people', 'Gids'],
+  ['voorjou', '/scene', 'user', 'firstguide.forYou'],
+  ['luisteren', '/scene/luisteren', 'play', 'firstchannel.listen'],
+  ['pleinen', '/scene/pleinen', 'globe', 'talk.pleinen'],
+  ['prikbord', '/scene/prikbord', 'flag', 'landing.ss2H'],
+  ['agenda', '/scene/spelen', 'calendar', 'landing.ss1H'],
+  ['gids', '/scene/muzikanten', 'people', 'firstguide.browse'],
 ];
 
 /** An old Overleg path of the scene, as its new /scene path (null: not one). */
@@ -158,7 +159,7 @@ export async function showSceneView() {
   const v = $('vScene');
   document.title = 'Scene · Akkoord';
   if (!app.me) { v.innerHTML = '<div class="scpage"><p>Log in om de Scene te bekijken.</p></div>'; return }
-  if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(label)}</a>`).join('')}</nav><section class="tkmain" id="scMain"></section></div>`;
+  if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(tx(label))}</a>`).join('')}</nav><section class="tkmain" id="scMain"></section></div>`;
   const r = parse(here());
   if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }
   const tab = here().startsWith('/scene/spelen/') && allowed('scene') ? 'agenda' : !allowed('muzikanten') && tabOf(r) === 'gids' ? 'luisteren' : tabOf(r), bar = $('scTabs');
@@ -174,7 +175,7 @@ export async function showSceneView() {
   v.querySelector('#scGuide')?.remove();
   if (tab === 'gids' && allowed('bands')) {
     const bands = r.kind !== 'muzikanten' && r.kind !== 'muzikant' && !('card' in r && r.card);
-    bar.insertAdjacentHTML('afterend', `<nav class="tabs" aria-label="Gids" id="scGuide"><a class="${bands ? '' : 'on'}" ${bands ? '' : 'aria-current="page"'} data-tab="muzikanten" href="/scene/muzikanten">Muzikanten</a><a class="${bands ? 'on' : ''}" ${bands ? 'aria-current="page"' : ''} data-tab="bands" href="/scene/bands">Bands</a></nav>`);
+    bar.insertAdjacentHTML('afterend', `<nav class="tabs" aria-label="${esc(tx('firstguide.browse'))}" id="scGuide"><a class="${bands ? '' : 'on'}" ${bands ? '' : 'aria-current="page"'} data-tab="muzikanten" href="/scene/muzikanten">${tx('firstcard.people')}</a><a class="${bands ? 'on' : ''}" ${bands ? 'aria-current="page"' : ''} data-tab="bands" href="/scene/bands">${tx('firstguide.bands')}</a></nav>`);
   }
   // A fresh pane per page: no handlers of the previous page linger.
   const old = $('scMain'), main = old.cloneNode(false) as HTMLElement;
@@ -203,12 +204,12 @@ export async function showSceneView() {
 
 /** Scene → Muzikanten: every Muzikantkaart that is on. */
 async function showMusicians(main: HTMLElement) {
-  document.title = 'Muzikanten · Scene · Akkoord';
-  main.innerHTML = `<header>${icon('user')}<h2>Muzikanten</h2></header>
+  document.title = tx('firstguide.title');
+  main.innerHTML = `<header>${icon('user')}<h2>${tx('firstcard.people')}</h2></header>
     <div class="tkpanel">
-      <div class="mkintro"><p class="small">Zoek op instrument en regio. Invallers hebben zelf #invaller op hun kaart gezet.</p>
-        <a class="btn sm" href="/ik/muzikantkaart" id="scMyCard">${icon('pencil')} Mijn Muzikantkaart</a></div>
-      <div id="tMuz"><p class="small">Laden…</p></div>
+      <div class="mkintro"><p class="small">${tx('firstguide.intro')}</p>
+        <a class="btn sm" href="/ik/muzikantkaart" id="scMyCard">${icon('pencil')} ${tx('firstcard.mine')}</a></div>
+      <div id="tMuz"><p class="small">${tx('firstguide.loading')}</p></div>
     </div>`;
   await musicianList($('tMuz'));
 }

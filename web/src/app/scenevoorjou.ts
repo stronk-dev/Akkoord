@@ -22,7 +22,7 @@ function welcomeSteps(w: Welcome) {
     ${w.via ? `<p>Je bent binnen via ${esc(w.via)}.</p>` : ''}
     ${step(w.card, 'Laat zien wat je speelt', '/ik/muzikantkaart', 'Kaart bekijken')}
     ${step(w.available, 'Laat bands weten dat je beschikbaar bent, zonder je naam', w.card ? '/scene/prikbord/nieuw?soort=beschikbaar' : '/ik/muzikantkaart', w.card ? 'Plaatsen' : 'Eerst je kaart aanzetten')}
-    ${step(w.list, 'Val in als je vrij bent', '/ik/muzikantkaart#invallerlijst', 'Invallerlijst')}
+    ${step(w.list, t('firstguide.free'), '/ik/muzikantkaart#invallerlijst', t('firstsub.list'))}
     ${w.intro ? step(w.hello, 'Stel je voor in het Café', '/scene/onderwerp/' + w.intro, 'Schrijven') : ''}
     ${w.until ? `<details><summary>Proeftijd tot ${esc(w.until)} · Wat betekent dat?</summary>
       <p>Je kunt nu al reageren op Gezocht en zelf Beschikbaar plaatsen. Na je proeftijd kun je ook mensen uitnodigen, contactverzoeken sturen en links delen.</p></details>` : ''}
@@ -50,7 +50,7 @@ export async function showForYou(main: HTMLElement) {
   const intro = w && !complete ? welcomeSteps(w) : '';
   main.innerHTML = `<div id="scForYou">
     <div>${intro}
-      ${waiting ? `<section id="scWait"><h2>Wacht op jou</h2><div id="ivQuestions" hidden></div>${rows(d.waiting)}</section>` : ''}
+      ${waiting ? `<section id="scWait"><h2>${t('firstguide.waiting')}</h2><div id="ivQuestions" hidden></div>${rows(d.waiting)}</section>` : ''}
       ${d.music?.length ? '<section id="scMusic"></section>' : ''}
       <section id="scForum" hidden></section>
       ${d.calls.length ? `<section id="scCalls"><h2>Jouw oproepen</h2>${rows(d.calls)}</section>` : ''}
@@ -61,7 +61,7 @@ export async function showForYou(main: HTMLElement) {
       ${d.region ? `<div class="seg" role="group" aria-label="Regio">
         <button data-all="0" aria-pressed="${!everywhere}" class="${!everywhere ? 'on' : ''}">${esc(d.region)}</button>
         <button data-all="1" aria-pressed="${everywhere}" class="${everywhere ? 'on' : ''}">Overal</button></div>`
-        : '<p class="small">Overal · <a href="/ik/muzikantkaart">Kies je regio op je Muzikantkaart</a></p>'}
+        : `<p class="small">${t('firstguide.anywhere')} · <a href="/ik/muzikantkaart">${t('firstguide.reg')}</a></p>`}
       ${rows(d.week) || `<p>Deze week nog geen passende oproepen of avonden.</p>`}
       <div class="row">
         ${home || !d.week.length ? '<a class="btn" href="/scene/prikbord">Alle oproepen</a>' : ''}
