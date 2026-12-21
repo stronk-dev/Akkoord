@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -95,7 +98,7 @@ func (s *server) crewPlot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	event, ws, role, _, err := s.crewAccess(r.Context(), member(r), id)
+	_, ws, role, _, err := s.crewAccess(r.Context(), member(r), id)
 	if err != nil {
 		eventErr(w, err)
 		return
@@ -105,26 +108,24 @@ func (s *server) crewPlot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var band string
-	ctx := r.Context()
-	p, err := s.st.GigPlot(ctx, ws, event)
-	if err != nil {
-		eventErr(w, err)
-		return
-	}
-	if p.UpdatedAt == 0 {
+	var body []byte
+	var updated int64
+	err = s.st.DB.QueryRowContext(r.Context(), `SELECT w.name, p.body_json, p.updated_at
+		FROM stage_plots p JOIN workspaces w ON w.id = p.workspace_id WHERE w.id = ?`, ws).Scan(&band, &body, &updated)
+	if errors.Is(err, sql.ErrNoRows) {
 		eventErr(w, store.ErrNotFound)
 		return
 	}
-	if err = s.st.DB.QueryRowContext(ctx, `SELECT name FROM workspaces WHERE id=?`, ws).Scan(&band); err != nil {
+	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	plot, _, err := s.stageBody(ctx, ws, event, p)
-	if err != nil {
+	var plot plotBody
+	if err := json.Unmarshal(body, &plot); err != nil {
 		serverErr(w, err)
 		return
 	}
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	io.WriteString(w, plotPage(band, plot, p.UpdatedAt))
+	io.WriteString(w, plotPage(band, plot, updated))
 }

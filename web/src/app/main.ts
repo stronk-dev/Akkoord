@@ -7,7 +7,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, bar3, setSetting, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, bar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -235,7 +235,7 @@ function banner(textHtml: string, buttons: [string, () => void][], input = false
   $('inbA').replaceChildren(...buttons.map(([l, f], i) => { const b = document.createElement('button'); b.textContent = l; if (i === 0) b.className = 'pri'; b.onclick = f; return b }));
   $('inbox').hidden = false;
   drawLogin();
-  if (input && !document.getElementById('inbLogin')) $('inbName').focus();
+  if (input) $('inbName').focus();
 }
 const closeBanner = () => { $('inbox').hidden = true; drawLogin() };
 function leave() {
@@ -328,18 +328,14 @@ async function links(): Promise<boolean> {
     const until = r.j?.until ? new Date(r.j.until + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
     const as = r.j?.tier === 'invaller' ? (until ? t('invite.asInvallerUntil', { date: esc(until) }) : t('invite.asInvaller')) : r.j?.tier === 'aanhang' ? t('invite.asAanhang') : r.j?.tier === 'lid' ? t('invite.asLid') : '';
     const close: [string, () => void] = [t('common.close'), leave], notNow: [string, () => void] = [t('common.notNow'), leave];
-    // Keep the account the person saw, even if a different tab signs out or switches accounts.
-    const expected = app.me?.account ?? 0;
     let sending = false;
     const join = async (name?: string, force = false) => {
       if (sending) return;
       sending = true;
-      const j = await api('POST', '/api/join', { token: tok, name, force, expected_account: name ? expected : undefined, age16: $<HTMLInputElement>('inbAgeBox').checked });
+      const j = await api('POST', '/api/join', { token: tok, name, force, age16: $<HTMLInputElement>('inbAgeBox').checked });
       sending = false;
-      if (j.status === 409 && j.j?.session_changed) { location.reload(); return }
       if (j.status === 409 && j.j?.name_taken) { // probably them, on a new device
-        banner(t('invite.nameTaken', { name: esc(name) }), [[t('invite.login'), openLogin], [t('invite.joinAnyway'), () => join(name, true)], notNow]);
-        $('inbA').querySelector('button')!.id = 'inbLogin';
+        banner(t('invite.nameTaken', { name: esc(name) }), [[t('invite.joinAnyway'), () => join(name, true)], notNow]);
         return;
       }
       if (!j.ok) { banner(refusedText(j.j) ?? problem(j.status), [close]); return }
@@ -361,8 +357,8 @@ async function links(): Promise<boolean> {
     } else if (app.me) { // signed in: join as yourself, keep your other bands
       const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
-      const mine = (app.me.bands ?? [app.me.workspace]).map(b => b.name).filter(Boolean);
-      banner(t(mine.length ? 'invite.joinSignedIn' : 'invite.firstBand', { band: esc(r.j.workspace.name), as, name: esc(app.me.name), bands: esc(new Intl.ListFormat(locale()).format(mine)) }),
+      const mine = (app.me.bands ?? []).map(b => b.name);
+      banner(t('invite.joinSignedIn', { band: esc(r.j.workspace.name), as, name: esc(app.me.name), bands: esc(mine.length ? new Intl.ListFormat(locale()).format(mine) : app.me.workspace.name) }),
         [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true);
       $<HTMLInputElement>('inbName').value = app.me.name;
     } else { // a new account: name and the 16+ tick
@@ -373,9 +369,7 @@ async function links(): Promise<boolean> {
         join(n);
       };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
-      banner(`<span id="inbExisting"><b>${esc(t('invite.existing'))}</b><button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span>${t('invite.join', { band: esc(r.j.workspace.name), as })}`,
-        [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true, true);
-      $('inbLogin').onclick = openLogin;
+      banner(t('invite.join', { band: esc(r.j.workspace.name), as }), [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true, true);
     }
     return true;
   }
@@ -481,7 +475,7 @@ addEventListener('popstate', async e => {
   await route();
   if (restore) requestAnimationFrame(restore);
 });
-$('inspShade').onclick = dismissInspector;
+$('inspX').onclick = closeInspector;
 $('railMore').onclick = () => {
   const b = $('railMore');
   const links = moreTabs();
@@ -513,7 +507,7 @@ $('logo').addEventListener('click', () => {
 });
 // A link for the keyboard too (role=link, tabindex=0): Enter follows it.
 $('logo').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); $('logo').click() } });
-addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySelector('dialog[open]') && e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) dismissInspector() });
+addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySelector('dialog[open]') && e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });
 
 // Old URLs (no /b/{band}): an object link opens in the band that has it,
 // anything else in the band this device used last.

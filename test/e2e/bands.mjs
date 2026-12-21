@@ -66,14 +66,15 @@ try {
     await A.size(W, H); await theme(A, t); await sleep(150);
     const s = await checkMenu(A, 'band menu', '#bandBtn', () => A.click('#bandBtn'), { w, t });
     if (s) {
-      const rows = await A.ev(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].slice(0,2).map(b=>({mark:!!b.querySelector('.mi-i .bmark'),kbd:b.querySelector('kbd')?.textContent,on:b.classList.contains('on'),check:!!b.querySelector('.mi-r .ic')}))`);
+      const rows = await A.ev(`return [...document.querySelectorAll('.pop.ctx button')].slice(0,2).map(b=>({mark:!!b.querySelector('.mi-i .bmark'),kbd:b.querySelector('kbd')?.textContent,on:b.classList.contains('on'),check:!!b.querySelector('.mi-r .ic')}))`);
       check(rows[0].mark && rows[0].kbd === 'Alt+1' && rows[1].kbd === 'Alt+2' && rows[0].on && rows[0].check && !rows[1].on, `band menu (${w}, ${t}): band marks, Alt+n hints, the current band ticked`, rows);
       await checkKeys(A, `band menu (${w}, ${t})`, '#bandBtn');
     }
     if (await checkMenu(A, 'Ik menu', '#whoBtn', () => A.click('#whoBtn'), { align: 'end', w, t })) await checkKeys(A, `Ik menu (${w}, ${t})`, '#whoBtn');
-    if (w === 'phone') { // Meer uses the same bottom sheet as the top bar.
+    if (w === 'phone') { // the rail's Meer: at the bottom of the screen, so the menu opens above it
       const m = await checkMenu(A, 'Meer menu', '#railMore', () => A.click('#railMore'), { align: 'end', w, t });
-      check(m && m.topOf && m.box.b === m.vh, `Meer menu (${w}, ${t}): sheet covers the tab bar`, m?.box);
+      const a = await A.ev(`return document.getElementById('railMore').getBoundingClientRect().top`);
+      check(m && m.box.b <= a, `Meer menu (${w}, ${t}): opens above the tab bar`, [m?.box, a]);
       await key(A, 'Escape');
     }
     // Modals from the band menu: cancelled, focus back on the chip.
@@ -202,7 +203,6 @@ try {
   sql(`INSERT INTO mail_addresses(account_id, address, lookup, verified_at, added_at) VALUES (${cAcct}, 'carla@example.org', randomblob(16), 1, 1)`);
   await C.go('/ik/account');
   await C.until(`return !!document.querySelector('[data-b=linkMake]')`);
-  check(await C.ev(`return !!document.querySelector('[data-b=linkUse]') && !document.getElementById('bMerge')`), 'link: one account repair path');
   await C.click('[data-b=linkMake]');
   const lcode = await C.until(`return document.querySelector('#linkMsg code')?.textContent`);
   await D.go('/ik/account');
@@ -230,30 +230,11 @@ try {
   const code = await A.until(`return document.getElementById('devCode')?.textContent`);
   check(/^[2-9A-HJKMNP-TW-Z]{4}-[2-9A-HJKMNP-TW-Z]{4}$/.test(code), 'device code: short, grouped, unambiguous', code);
   const E = await page();
-  // A second band's link on another device. Neither opening the dialog nor
-  // signing in should submit a membership request or consume the invitation.
-  const second = (await call(B, 'POST', '/api/invites')).j;
-  await E.size(390, 844);
-  await E.go(second.path);
-  check(await E.until(`const b=document.getElementById('inbLogin'),n=document.getElementById('inbName');return !!b&&!!(b.compareDocumentPosition(n)&Node.DOCUMENT_POSITION_FOLLOWING)&&b.getBoundingClientRect().bottom<=innerHeight&&document.activeElement!==n`), 'invite: sign in before entering a new name');
-  await E.click('#inbLogin');
-  check(await E.until(`return !!document.querySelector('#loginCard[open] #loginCode')`), 'invite: sign in without losing the invitation');
-  await E.click('#loginClose');
-  check(await E.until(`return !document.querySelector('#loginCard[open]')&&!document.getElementById('inbox').hidden`), 'invite: cancelling returns to the choice');
-  await E.size(1440, 900);
-  await E.click('#inbLogin');
+  await E.go('/liedjes');
+  check(await E.until(`return !document.getElementById('loginCard')?.hidden&&!!document.getElementById('loginCode')`), 'signed out: the Inloggen card is there');
   await E.type('#loginCode', code.toLowerCase().replace('-', ' '));
   await E.ev(`document.getElementById('loginForm').requestSubmit()`);
-  check(await E.until(`return document.getElementById('inbT')?.textContent.includes('Meedoen als')&&document.getElementById('inbName')?.value==='Anna'`, 10000), 'code login: lower case with a space, confirm as Anna', await path(E));
-  const resumed = (await call(E, 'GET', '/api/me')).j;
-  check((await path(E)) === second.path && resumed.account === me1.account && resumed.bands.length === 1, 'invite: back on the same link with the existing account');
-  await E.click('#inbA .pri');
-  const pending = await B.until(`return (await (await fetch('/api/requests')).json()).find(x=>x.name==='Anna')`);
-  check(!!pending, 'invite: only confirmation submits the request');
-  await call(B, 'POST', `/api/requests/${pending.id}`, { approve: true });
-  check(await E.until(`return location.pathname.startsWith('/b/koperkapel/')&&document.body.dataset.ready==='1'`, 12000), 'invite: admitted into the second band');
-  const joined = (await call(E, 'GET', '/api/me')).j;
-  check(joined.account === me1.account && joined.bands.length === 2, 'invite: still the same account in both bands');
+  check(await E.until(`return location.pathname.startsWith('/b/')&&document.body.dataset.ready==='1'&&(await (await fetch('/api/me')).json()).name==='Anna'`, 10000), 'code login: typed lower case with a space, signed in as Anna', await path(E));
   // Used once.
   const F = await page();
   await F.go('/liedjes');
@@ -281,8 +262,7 @@ try {
   await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
   await G.send('Page.bringToFront');
   check(await G.until(`return location.pathname.startsWith('/b/')&&document.body.dataset.ready==='1'&&(await (await fetch('/api/me')).json()).name==='Anna'`, 12000), 'pairing: the waiting device is signed in as Anna', await path(G));
-  const bandSlugs = async p => (await call(p, 'GET', '/api/bands')).j.map(b => b.slug).sort().join(',');
-  check(await bandSlugs(G) === 'koperkapel,wolven', 'pairing includes the original band and the one just rejoined');
+  check((await call(G, 'GET', '/api/bands')).j.length === 1, 'pairing: with all her bands');
   // A wrong approval code.
   await A.send('Page.bringToFront');
   await A.click('[data-b=approve]');
@@ -301,7 +281,7 @@ try {
   await A.type('dialog.dlg input', 'Derde Band');
   await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
   check(await A.until(`return location.pathname==='/b/derde-band/band/leden'&&document.body.dataset.ready==='1'&&document.querySelector('#bandBtn .bn')?.textContent==='Derde Band'`, 10000), 'new band: started from the menu, you are in it', await path(A));
-  check(await bandSlugs(A) === 'derde-band,koperkapel,wolven', 'starting a third band keeps both existing memberships');
+  check((await call(A, 'GET', '/api/bands')).j.length === 2, 'new band: your other band stays');
 
   // ---------- the rate limit (last) ----------
   const H = await page();

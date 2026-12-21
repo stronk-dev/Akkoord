@@ -41,7 +41,7 @@ try {
   // ---------- signed out at /: the landing page ----------
   const L = await page();
   await L.go('/');
-  check(await L.until(`return document.getElementById('vLanding')?.classList.contains('active')&&document.getElementById('lndH')?.textContent.includes('waar muziek samenkomt')`), '/ signed out: the landing page with the pitch');
+  check(await L.until(`return document.getElementById('vLanding')?.classList.contains('active')&&document.getElementById('lndH')?.textContent.includes('waar je band het eens wordt')`), '/ signed out: the landing page with the pitch');
   check(await L.ev(`const t=document.getElementById('vLanding').textContent;return t.includes('Onze afspraken')&&t.includes('Geen advertenties')&&t.includes('Geen tracking')&&t.includes('AI')&&t.includes('Songteksten blijven in de band')`), 'landing: Onze afspraken (no ads, no tracking, no AI training, lyrics never public)');
   check(await L.ev(`return document.getElementById('lndAanvraag').getAttribute('href')==='/aanvragen'&&document.getElementById('lndSelf').getAttribute('href')==='#lnd-zelf'&&document.getElementById('lndSource').href==='https://github.com/stronk-dev/Akkoord'&&['/afspraken','/privacy','/over','/nieuw'].every(h=>!!document.querySelector('.lndFoot a[href="'+h+'"]'))`), 'landing: the doors (Band aanvragen, Zelf draaien to its section, the source) and the footer links');
   check(await L.ev(`const d=document.getElementById('loginCard');return (!d||!d.open)&&!document.getElementById('vSkel').classList.contains('active')&&getComputedStyle(document.querySelector('nav.rail')).display==='none'`), 'landing: no dialog, no skeleton, no rail');
@@ -141,7 +141,7 @@ try {
   // From there, Inloggen in the Ik menu brings the dialog back.
   await S.click('#whoBtn');
   await S.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.startsWith('Inloggen'))`);
-  const so = await S.ev(`return [...document.querySelectorAll('.ctx [role=menuitem]')].map(b=>b.querySelector('.mi-l').firstChild.textContent.trim())`);
+  const so = await S.ev(`return [...document.querySelectorAll('.ctx button')].map(b=>b.querySelector('.mi-l').firstChild.textContent.trim())`);
   check(JSON.stringify(so) === JSON.stringify(['Inloggen', 'Instellingen', 'Herstelcode gebruiken', 'Over Akkoord', 'Privacy en huisregels']), 'signed out: the Ik menu is short', so);
   await S.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Inloggen')).click()`);
   check(await S.until(`return ${bare}==='/liedjes'&&document.getElementById('loginCard')?.open`), 'Ik menu → Inloggen: back to the dialog over the songs skeleton');
