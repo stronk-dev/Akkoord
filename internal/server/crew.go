@@ -20,6 +20,8 @@ type crewQuery interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 type crewJob struct {
+	Seat    int64             `json:"seat,omitempty"`
+	Event   int64             `json:"event,omitempty"`
 	ID      int64             `json:"id"`
 	Role    string            `json:"role"`
 	Day     string            `json:"day"`
@@ -40,12 +42,14 @@ type crewJob struct {
 	People  []crewPerson      `json:"people,omitempty"`
 }
 type crewPerson struct {
+	Seat    int64  `json:"seat,omitempty"`
 	ID      int64  `json:"id"`
 	Name    string `json:"name"`
 	State   string `json:"state"`
 	Outside bool   `json:"outside"`
 }
 type crewBoard struct {
+	Seats   []crewSeat  `json:"seats,omitempty"`
 	Host    bool        `json:"host"`
 	Expires int64       `json:"expires,omitempty"`
 	Event   int64       `json:"event,omitempty"`
@@ -54,6 +58,9 @@ type crewBoard struct {
 	Media   []crewAsset `json:"media,omitempty"`
 }
 type crewRequest struct {
+	Seat    int64   `json:"seat"`
+	SeatRev int64   `json:"seat_rev"`
+	Name    string  `json:"name"`
 	Action  string  `json:"action"`
 	Event   int64   `json:"event"`
 	ID      int64   `json:"id"`
@@ -67,11 +74,18 @@ type crewRequest struct {
 }
 
 func (s *server) crewRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/crew/seats", s.auth(s.bandSeats))
+	mux.Handle("POST /api/crew/seats", s.auth(s.bandSeats))
+	mux.Handle("GET /api/me/crew", s.auth(s.myCrew))
+	mux.Handle("POST /api/me/crew", s.auth(s.myCrew))
+	mux.Handle("GET /api/me/crew/{id}/plot", s.auth(s.crewPlot(true)))
+	mux.Handle("GET /api/me/crew/{id}/media/{asset}", s.auth(s.crewMedia(true)))
+	mux.Handle("GET /api/me/crew/seats/{id}/events/{event}/plot", s.auth(s.sharedSeatPlot))
 	mux.Handle("GET /api/crew", s.auth(s.showCrew))
 	mux.Handle("POST /api/crew/preview", s.auth(s.showCrew))
 	mux.Handle("POST /api/crew", s.auth(s.changeCrew))
-	mux.Handle("GET /api/crew/{id}/plot", s.auth(s.crewPlot))
-	mux.Handle("GET /api/crew/{id}/media/{asset}", s.auth(s.crewMedia))
+	mux.Handle("GET /api/crew/{id}/plot", s.auth(s.crewPlot(false)))
+	mux.Handle("GET /api/crew/{id}/media/{asset}", s.auth(s.crewMedia(false)))
 }
 
 // All reads in a response use the same snapshot, including the authorization
@@ -124,8 +138,8 @@ func readJob(ctx context.Context, db crewQuery, m store.Member, id int64) (crewG
 	var j crewJob
 	var event int64
 	err := db.QueryRowContext(ctx, `SELECT j.event_id,j.id,j.role,j.rev,j.invite_hash IS NOT NULL,
- EXISTS(SELECT 1 FROM crew_helpers h WHERE h.job_id=j.id AND h.state='confirmed'),
- coalesce((SELECT state FROM crew_active WHERE job_id=j.id AND account_id=?),'')
+ EXISTS(SELECT 1 FROM crew_active h WHERE h.job_id=j.id AND h.state='confirmed'),
+ coalesce((SELECT state FROM crew_active WHERE job_id=j.id AND account_id=? AND member_id IS NOT NULL),'')
  FROM crew_jobs j JOIN events e ON e.id=j.event_id AND e.workspace_id=j.workspace_id WHERE j.id=?`, m.Account, id).Scan(&event, &j.ID, &j.Role, &j.Rev, &j.Invite, &j.Filled, &j.Mine)
 	if err != nil {
 		return crewGig{}, j, crewCheck(err)
@@ -135,13 +149,19 @@ func readJob(ctx context.Context, db crewQuery, m store.Member, id int64) (crewG
 	return g, j, err
 }
 
-func (s *server) crewAccess(ctx context.Context, m store.Member, id int64) (eventID, wsID int64, role string, media []int64, err error) {
+func (s *server) crewAccess(ctx context.Context, m store.Member, id int64, seat bool) (eventID, wsID int64, role string, media []int64, err error) {
 	tx, err := s.st.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return
 	}
 	defer tx.Rollback()
-	g, j, err := readJob(ctx, tx, m, id)
+	var g crewGig
+	var j crewJob
+	if seat {
+		g, j, err = seatJob(ctx, tx, m.Account, id)
+	} else {
+		g, j, err = readJob(ctx, tx, m, id)
+	}
 	if err != nil {
 		return
 	}
@@ -206,14 +226,14 @@ func (j *crewJob) project(ctx context.Context, db crewQuery, g crewGig, host boo
 	if !host {
 		return nil
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id,display_name,state,outside FROM crew_active WHERE job_id=? ORDER BY id`, j.ID)
+	rows, err := db.QueryContext(ctx, `SELECT id,display_name,state,outside,coalesce(seat_id,0) FROM crew_active WHERE job_id=? ORDER BY id`, j.ID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var p crewPerson
-		if err := rows.Scan(&p.ID, &p.Name, &p.State, &p.Outside); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.State, &p.Outside, &p.Seat); err != nil {
 			return err
 		}
 		j.People = append(j.People, p)
@@ -276,6 +296,10 @@ func (s *server) crewBoard(ctx context.Context, m store.Member, event int64, tok
 		b.Host, b.Event, b.Rev = g.host, g.id, g.rev
 		b.Expires = store.CrewExpiry(g.day)
 		if b.Host {
+			b.Seats, err = seatList(ctx, tx, g.ws, 0, event)
+			if err != nil {
+				return b, err
+			}
 			b.Media, err = crewAssets(ctx, tx, g.ws, g.id)
 			if err != nil {
 				return b, err
@@ -287,7 +311,7 @@ func (s *server) crewBoard(ctx context.Context, m store.Member, event int64, tok
 		}
 	default:
 		ids, err = crewIDs(ctx, tx, `SELECT j.id FROM crew_active h JOIN crew_jobs j ON j.id=h.job_id JOIN events e ON e.id=j.event_id
-    WHERE h.account_id=? AND e.day>=? ORDER BY e.day,e.start,j.id`, m.Account, time.Now().AddDate(0, 0, -1).Format(time.DateOnly))
+    WHERE h.account_id=? AND h.member_id IS NOT NULL AND e.day>=? ORDER BY e.day,e.start,j.id`, m.Account, time.Now().AddDate(0, 0, -1).Format(time.DateOnly))
 	}
 	if err != nil {
 		return b, err
@@ -321,6 +345,13 @@ func (s *server) changeCrew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	// Remember accounts before cancellation or replacement drops their rows.
+	accounts, err := crewIDs(ctx, tx, `SELECT account_id FROM crew_active WHERE job_id=? AND seat_id IS NOT NULL AND ? IN ('accept','decline','remove','cancel','edit')
+	 UNION SELECT account_id FROM crew_visible_seats WHERE id=? AND workspace_id=? AND state='active' AND ? IN ('ask','share','unshare')`, q.ID, q.Action, q.Seat, m.Workspace.ID, q.Action)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
 	audience, token, err := q.save(ctx, tx, m)
 	if err != nil {
 		storeErr(w, err)
@@ -332,6 +363,9 @@ func (s *server) changeCrew(w http.ResponseWriter, r *http.Request) {
 	}
 	s.hub.publishMembers(audience, liveEvent{Type: "changed", Topic: "crew", Client: clientID(r)})
 	s.pingNotices(r, audience)
+	for _, account := range accounts {
+		s.crewPing(account)
+	}
 	if token != "" {
 		writeJSON(w, 200, map[string]string{"token": token})
 		return
@@ -343,7 +377,8 @@ func (q crewRequest) save(ctx context.Context, tx *sql.Tx, m store.Member) ([]in
 	var g crewGig
 	var j crewJob
 	var err error
-	if q.Action == "create" {
+	byEvent := q.Action == "create" || q.Action == "share" || q.Action == "unshare"
+	if byEvent {
 		g, err = readGig(ctx, tx, m, q.Event)
 		j.Rev = g.rev
 	} else {
@@ -388,18 +423,22 @@ func (q crewRequest) save(ctx context.Context, tx *sql.Tx, m store.Member) ([]in
 	}
 
 	audience, err := crewIDs(ctx, tx, `SELECT id FROM members WHERE workspace_id=? AND removed_at IS NULL AND tier IN ('lid','invaller','aanhang')
- UNION SELECT member_id FROM crew_helpers WHERE job_id=?`, g.ws, j.ID)
+ UNION SELECT member_id FROM crew_helpers WHERE job_id=? AND member_id IS NOT NULL`, g.ws, j.ID)
 	if err != nil {
 		return nil, "", err
 	}
 	audience = append(audience, m.ID)
 	var token string
-	if q.Action != "create" {
+	if !byEvent {
 		if _, err := tx.ExecContext(ctx, `UPDATE crew_jobs SET rev=rev+1 WHERE id=?`, j.ID); err != nil {
 			return nil, "", err
 		}
 	}
 	switch q.Action {
+	case "ask":
+		err = q.askSeat(ctx, tx, g, j)
+	case "share", "unshare":
+		err = q.sharePlan(ctx, tx, g)
 	case "create", "edit":
 		err = q.setBrief(ctx, tx, g)
 		if err == nil && q.Action == "edit" {
@@ -415,7 +454,13 @@ func (q crewRequest) save(ctx context.Context, tx *sql.Tx, m store.Member) ([]in
 		_, err = tx.ExecContext(ctx, `DELETE FROM crew_jobs WHERE id=?`, j.ID)
 	case "apply", "withdraw":
 		if q.Action == "apply" {
-			_, err = tx.ExecContext(ctx, `INSERT INTO crew_helpers(job_id,member_id,account_id,state) VALUES(?,?,?,'pending')`, j.ID, m.ID, m.Account)
+			var res sql.Result
+			res, err = tx.ExecContext(ctx, `INSERT INTO crew_helpers(job_id,member_id,account_id,state) VALUES(?,?,?,'pending') ON CONFLICT(job_id,account_id) DO NOTHING`, j.ID, m.ID, m.Account)
+			if err == nil {
+				if n, _ := res.RowsAffected(); n == 0 {
+					return nil, "", store.ErrConflict
+				}
+			}
 			if err == nil && q.Token != "" {
 				_, err = tx.ExecContext(ctx, `UPDATE crew_jobs SET invite_hash=NULL WHERE id=?`, j.ID)
 			}
@@ -442,7 +487,7 @@ func (q crewRequest) setBrief(ctx context.Context, tx *sql.Tx, g crewGig) error 
 		return store.ErrBadChoice
 	}
 	if q.Action == "create" {
-		if !slices.Contains([]string{"welcome", "door", "merch", "photo", "sound", "house", "close"}, q.Role) {
+		if !validCrewRole(q.Role) {
 			return store.ErrBadChoice
 		}
 		err := tx.QueryRowContext(ctx, `INSERT INTO crew_jobs(workspace_id,event_id,role,brief,contact) VALUES(?,?,?,?,?) RETURNING id`, g.ws, g.id, q.Role, q.Brief, q.Contact).Scan(&q.ID)
@@ -485,7 +530,7 @@ func (q crewRequest) setBrief(ctx context.Context, tx *sql.Tx, g crewGig) error 
 func (q crewRequest) decide(ctx context.Context, tx *sql.Tx) error {
 	var state string
 	var member int64
-	if err := tx.QueryRowContext(ctx, `SELECT member_id,state FROM crew_active WHERE job_id=? AND id=?`, q.ID, q.Person).Scan(&member, &state); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(member_id,0),state FROM crew_active WHERE job_id=? AND id=?`, q.ID, q.Person).Scan(&member, &state); err != nil {
 		return crewCheck(err)
 	}
 	if q.Action == "remove" && state != "confirmed" || q.Action != "remove" && state != "pending" {
@@ -509,14 +554,26 @@ func (q crewRequest) decide(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE crew_helpers SET state=? WHERE job_id=? AND id=?`, next, q.ID, q.Person); err != nil {
 		return err
 	}
+	if member == 0 {
+		return seatNotice(ctx, tx, q.Person, next, q.ID)
+	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO notices(member_id,kind,what,created_at) VALUES(?,'crew',?,?)`, member, next+":"+strconv.FormatInt(q.ID, 10), time.Now().UnixMilli())
 	return err
 }
 func crewNotify(ctx context.Context, tx *sql.Tx, job int64, what, state string) error {
+	helpers, err := crewIDs(ctx, tx, `SELECT id FROM crew_active WHERE job_id=? AND state=? AND seat_id IS NOT NULL`, job, state)
+	if err != nil {
+		return err
+	}
+	for _, h := range helpers {
+		if err := seatNotice(ctx, tx, h, what, job); err != nil {
+			return err
+		}
+	}
 	if what != "ended" {
 		what += ":" + strconv.FormatInt(job, 10)
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO notices(member_id,kind,what,created_at)
- SELECT member_id,'crew',?,? FROM crew_active WHERE job_id=? AND state=?`, what, time.Now().UnixMilli(), job, state)
+	_, err = tx.ExecContext(ctx, `INSERT INTO notices(member_id,kind,what,created_at)
+ SELECT member_id,'crew',?,? FROM crew_active WHERE job_id=? AND state=? AND member_id IS NOT NULL`, what, time.Now().UnixMilli(), job, state)
 	return err
 }

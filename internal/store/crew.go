@@ -28,6 +28,10 @@ func (s *Store) currentCrewNotice(ctx context.Context, m Member, n *Notice) bool
 	if err != nil {
 		return false
 	}
+	if state == "seat" {
+		var ok bool
+		return m.Tier == TierLid && s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM crew_visible_seats WHERE id=? AND workspace_id=? AND state='pending')`, id, m.Workspace.ID).Scan(&ok) == nil && ok
+	}
 	if state == "moved" {
 		err := s.DB.QueryRowContext(ctx, `SELECT e.day, e.part, coalesce(e.start,'')
           FROM crew_jobs j JOIN events e ON e.id=j.event_id AND e.workspace_id=j.workspace_id
