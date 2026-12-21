@@ -747,11 +747,17 @@ web/brand/akkoord-logo-mail.png mail mailrecover
 # FrameWorks: only the isolated test transport
 internal/frameworks/*.go       frameworksadmin
 internal/frameworks/fwfake/*.go frameworksadmin
-web/src/app/broadcast*.ts live
+web/src/app/broadcast*.ts live livechat
+test/e2e/live-rtc.mjs live livechat
+web/src/app/report.ts livechat
+web/src/app/privacy.ts livechat
+internal/server/livechat*.go livechat
+internal/store/livechat*.go livechat
+internal/db/migrations/0180_live_chat.sql livechat
 web/src/app/fwhls.ts live
 internal/frameworks/ingest.go live
-internal/server/broadcast*.go live
-internal/store/broadcast*.go live
+internal/server/broadcast*.go live livechat
+internal/store/broadcast*.go live livechat
 internal/db/migrations/0179_live_moments.sql live
 internal/db/migrations/0170_frameworks.sql frameworksadmin
 internal/store/frameworks.go  frameworksadmin datarights

@@ -122,3 +122,52 @@ The browser journey uses the in-memory connector and synthetic camera,
 microphone, WHIP and WHEP peers. It checks interaction and the server
 contract. It cannot certify hardware permissions, codecs, real encoder
 placement or seek support on a particular edge.
+
+## Live chat
+
+The signed-in player and the publisher mount the same conversation. On
+a phone messages sit below the picture with the composer at the bottom.
+The desktop uses a separate column. Reading older messages pauses automatic
+scrolling until the viewer returns to the bottom. A hidden player stops
+polling. Trial broadcasts have no conversation.
+
+`GET /api/live/streams/{id}/chat` returns a bounded window of the latest
+80 visible messages, newest first. Each request verifies the current
+broadcast and audience, including blocks, membership, event visibility
+and revoked access. Reading requires sign-in even when playback is public.
+The server stores no list of readers. No chat request, author, role or
+message is sent to the video provider. The client never receives account
+identifiers. The host's separate stream status owns the live viewer count.
+
+Send `POST` to the same URL with `action` and, as appropriate, `body` or
+`id`. Posting takes 1–500 characters. `disable` leaves the conversation
+readable. `enable` reopens it. `slow` limits each account to one post per
+30 seconds in the room. `normal` returns to the usual anti-spam limit.
+Removed messages still count toward the interval.
+
+- The streamer and event organiser manage the room. `assign` takes a
+  visible message ID, checks that the author can still watch and participate,
+  and appoints up to three additional moderators. A viewer can volunteer
+  by posting in the chat. `unassign` takes the assignment ID. No one can
+  infer who else is watching from the list of candidates.
+- Moderators can change the pace, `remove` a line for everyone, `mute` its
+  author for ten minutes or `block` new posts at this host's broadcasts.
+  Blocks leave playback alone. The host can lift them in *Ik → Instellingen
+  → Privacy*. The controls use message IDs scoped to the current room.
+- *Melden bij de beheerder* uses `POST /api/reports`, kind `live_chat`.
+  The server resolves the message and audience again and snapshots one
+  line plus the stream or première reference. Hiding it in Beheer removes
+  it from the room. The report follows normal moderation retention.
+- After the stream ends the conversation is read-only. Without a retained
+  recording access expires seven days after the stop. With a recording
+  the conversation stays with the replay, subject to playback restrictions.
+  The regular retention sweep deletes expired rooms and their messages,
+  assignments and mutes. Deleting the source deletes the conversation.
+- Audio premières use `/api/releases/{id}/chat`. Release code supplies the
+  current viewer's access, host account, management rights and expiry.
+  Without this resolver the route is closed. No video capability is needed.
+  Numeric release and broadcast IDs are in separate namespaces.
+
+`test/e2e/livechat.mjs` exercises the real signed-in screens with one host,
+two viewers and a delegated moderator at 390 and 1440 pixels. It shares the
+synthetic media boundary in `live-rtc.mjs` with the playback journey.

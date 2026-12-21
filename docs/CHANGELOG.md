@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0180 adds signed-in live chat, per-room moderation and reversible host blocks. The regular report queue receives only the reported line. See `docs/LIVE.md` for retention and the release chat contract.
 - Migration 0179 keeps live marks and clip selections private to their creator. Signed-in event streaming uses WHIP or a separate encoder and a short-lived HLS or WHEP grant for playback.
 
 - Migration 0178 adds low-rate listening copies and the `rlow` processing duty, local by default. Offline playback uses per-account copies of saved releases on the device.
