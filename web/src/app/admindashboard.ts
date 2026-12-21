@@ -52,12 +52,12 @@ export function count(o:Attention,tab:Tab):number {
 export function attentionHtml(o:Attention) {
   const items=tasks(o);
   return `<section id="admAttention" aria-labelledby="admAttnH" data-count="${items.length}">
-    <div class="admrow"><h3 class="grow" id="admAttnH">${items.length?`${icon('warn')} Vraagt aandacht`:`${icon('check')} ${uiText('uiBeheer.allesInOrde')}`}</h3><button type="button" class="sm" data-refresh>${uiText('uiLiedjes.vernieuwen')}</button></div>
+    <div class="admrow"><h3 class="grow" id="admAttnH">${items.length?`${icon('warn')} ${uiText('journeyAdmin.attention')}`:`${icon('check')} ${uiText('uiBeheer.allesInOrde')}`}</h3><button type="button" class="sm" data-refresh>${uiText('uiLiedjes.vernieuwen')}</button></div>
     <p class="small">${items.length?uiText('uiBeheer.ditVraagtDeServerNu'):uiText('uiBeheer.deServerVraagtNuNiets')} ${uiText('uiBeheer.wilJeHetOokHoren')} <a href="/ik/instellingen#meldingen">${uiText('uiBeheer.serverpunten')}</a> ${uiText('uiBeheer.aanBijJeMeldingen')}</p>
     <div class="admattention">${items.map(t=>`<a href="${esc(t.url)}" data-attn="${t.key}">${t.flag?icon('warn'):`<b>${t.n}</b>`} ${esc(t.title)} ${icon('right')}</a>`).join('')}</div></section>`;
 }
-const STATE:Record<SetupState,string>=uiTable(() => ({aan:uiText('common.on'),deels:'Deels',uit:uiText('firstday.off'),onbekend:uiText('uiBeheer.onbekend')}));
-const NEED:Record<string,string>={sleutel:'sleutel',schijfruimte:'schijfruimte',machine:'machine',instelling:'instelling',serverprogramma:'serverprogramma',netwerk:'netwerk'};
+const STATE:Record<SetupState,string>=uiTable(() => ({aan:uiText('common.on'),deels:uiText('journeyAdmin.partial'),uit:uiText('firstday.off'),onbekend:uiText('uiBeheer.onbekend')}));
+const NEED:Record<string,string>=uiTable(() => ({sleutel:uiText('journeyAdmin.sleutel'),schijfruimte:uiText('journeyAdmin.schijfruimte'),machine:uiText('journeyAdmin.machine'),instelling:uiText('journeyAdmin.instelling'),serverprogramma:uiText('journeyAdmin.serverprogramma'),netwerk:uiText('journeyAdmin.netwerk')}));
 function setup(list:HTMLElement, all:Journey[], open?:boolean) {
   const done=all.filter(j=>j.state==='aan').length;
   list.innerHTML=`<details${(open??done<all.length)?' open':''}><summary><h3>${uiText('uiBeheer.serverInrichten')} <span class="small">· ${done} ${uiText('uiBeheer.van')} ${all.length} ${uiText('uiBeheer.aan')}</span></h3></summary>
@@ -65,7 +65,7 @@ function setup(list:HTMLElement, all:Journey[], open?:boolean) {
     <div class="admsetup">${all.map(j=>`<article class="admcard" data-journey="${j.id}" data-state="${j.state}">
       <div class="admrow"><h4 class="grow">${esc(j.title)}</h4><span class="admpill${j.state==='aan'?'':' warn'}">${STATE[j.state]}</span></div>
       <ul>${j.items.map(i=>`<li data-item="${esc(i.label)}" data-on="${i.on}"${i.optional?' data-optional':''}>${icon(i.on?'check':i.optional?'info':'warn')}
-        <div><b>${esc(i.label)}</b>${!i.on&&!i.optional&&i.need?` <span class="small">· nodig: ${NEED[i.need]}</span>`:''}${!i.on&&i.optional?' <span class="small">· extra</span>':''}${i.note?`<div class="small">${esc(i.note)}</div>`:''}</div></li>`).join('')}</ul>
+        <div><b>${esc(i.label)}</b>${!i.on&&!i.optional&&i.need?` <span class="small">· ${NEED[i.need]}</span>`:''}${!i.on&&i.optional?` <span class="small">· ${uiText('journeyAdmin.optional')}</span>`:''}${i.note?`<div class="small">${esc(i.note)}</div>`:''}</div></li>`).join('')}</ul>
       <a class="btn sm" data-setup-action href="${esc(j.action.to)}">${esc(j.action.label)} ${icon('right')}</a></article>`).join('')}</div></details>`;
 }
 export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean}},adm:Fetch,ago:(s:number)=>string,after='') {
@@ -84,7 +84,7 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
   if(!el.isConnected)return;
   const summary=el.querySelector('#admSummary')!;
   const notice = info.ok ? info.j.notice?.message || uiText('uiBeheer.geenMededelingActief') : uiText('uiBeheer.mededelingNietBeschikbaar');
-  el.querySelector('#admBroadcast')!.innerHTML = esc(notice) + ' ' + link('Mededeling beheren','publiek',{focus:'admNotice'});
+  el.querySelector('#admBroadcast')!.innerHTML = esc(notice) + ' ' + link(uiText('journeyAdmin.notice'),'publiek',{focus:'admNotice'});
   const list=el.querySelector<HTMLElement>('#admSetup')!;
   list.removeAttribute('aria-busy');
   const facts:SetupFacts={
@@ -104,8 +104,8 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
   const h=health.j;
   // The same line as the top of Beheer → Machines.
   const m=machines.ok?summaryText(machines.j):null;
-  summary.innerHTML=`Akkoord ${esc(h.version)} · draait ${ago(h.uptime)} · ffmpeg ${h.ffmpeg?'aan':'uit'}<br>
-    <span data-machines-line data-level="${m?.level||'warn'}">${link('Machines','machines',{focus:'admMachSummary'})} · ${esc(m?m.text:uiText('uiBeheer.machinesLadenLukteNiet'))}</span>`;
+  summary.innerHTML=`${esc(uiText('journeyAdmin.summary',{version:h.version,time:ago(h.uptime),state:h.ffmpeg?uiText('common.on'):uiText('firstday.off')}))}<br>
+    <span data-machines-line data-level="${m?.level||'warn'}">${link(uiText('uiBeheer.machines'),'machines',{focus:'admMachSummary'})} · ${esc(m?m.text:uiText('uiBeheer.machinesLadenLukteNiet'))}</span>`;
 }
 export const dashboardStyle=netCheckStyle+`
 #admNetCheck{display:grid;gap:6px}
