@@ -104,7 +104,8 @@ async function videoPremiere(a,b,c) {
   execFileSync(BIN,['admin','grant','-account',account,'-data',DB]);
   check(await a.ev(`return (await fetch('/api/admin/frameworks',{method:'POST',headers:${headers},
     body:JSON.stringify({action:'connect',endpoint:'https://frameworks.test/graphql',token:'fake',rev:0,confirm:true})})).ok`),'connect the in-memory video service');
-  sql("UPDATE plans SET video=1 WHERE key='basis'; UPDATE video_policies SET policy='frameworks+local',delivery=1 WHERE workspace_id=0");
+  sql("UPDATE plans SET video=1,may_public=1 WHERE key='basis'; UPDATE video_policies SET policy='frameworks+local',delivery=1 WHERE workspace_id=0");
+  check(await a.ev(`return (await fetch('/api/band/page',{method:'PUT',headers:${headers},body:'{"region":"amsterdam","public":{"on":true}}'})).ok`),'publish the band page');
   await a.go('/band/videos');
   const id=await clip(a,'#bVideos','Winterlicht','purple',75);
   const release=`#bVideos [data-video-id="${id}"] [data-archive-action=release]`;
@@ -114,7 +115,8 @@ async function videoPremiere(a,b,c) {
   await a.click('#relDlg [name=schedule]');
   await a.click('#relDlg [name=premiere]');
   await a.click('#relDlg [name=own]');
-  await a.click('#relDlg [name=aud][value=scene]');
+  await a.click('#relDlg [name=aud][value=public]');
+  await a.click('#relDlg [name=rights]');
   await a.ev(`const d=new Date(Date.now()+86400000);
     document.querySelector('#relDlg [name=release_at]').value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)`);
   await a.click('#relSave');
@@ -125,6 +127,20 @@ async function videoPremiere(a,b,c) {
   check(await b.ev(`return (await Promise.all(['${api}/play','${plan.video}','${api}/chat'].map(u=>fetch(u)))).every(r=>r.status===404)`),'preparing the copy never opens playback or chat');
   sql(`UPDATE releases SET release_at=(unixepoch()-4)*1000 WHERE id=${Number(plan.id)}`);
   check(await b.until(`return (await fetch('${api}')).ok`,15000),'the normal sweep opens the video');
+  const publicPath=await a.ev(`return (await (await fetch('/api/band/releases')).json()).releases.find(x=>x.id===${plan.id}).public_url`);
+  if(!publicPath)throw Error('missing public première link');
+  const guest=await page(BASE);
+  await guest.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const canPlay=HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType=function(t){return /mpegurl/i.test(t)?'':canPlay.call(this,t)};
+  `});
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await guest.size(w,h);
+    await guest.send('Page.navigate',{url:BASE+publicPath});
+    check(await guest.until(visible('#film'))&&await guest.ev(`return !!document.querySelector('#player')?.src`),w+' guest can listen on the release page');
+    await guest.click('#film');
+    check(await guest.until(`return document.querySelector('main[data-start]')&&!document.querySelector('.screen').offsetWidth&&document.body.innerText.includes('Luister naar de première')&&!document.querySelector('video').src`)&&await guest.ev(fits),w+' no-HLS première points to sound without a blank player');
+  }
   const film='#relPage [data-release-video] video';
   const synced=`const v=document.querySelector('${film}'),x=await (await fetch('${api}')).json();
     return !v.paused&&v.readyState>=2&&v.currentTime>2&&Math.abs(v.currentTime-(x.server_now-x.premiere_start)/1000)<2`;

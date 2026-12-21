@@ -1,0 +1,121 @@
+// Produce local release files only. No registry, hosting or installation access.
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import assert from 'node:assert/strict';
+
+const git = (...args) => execFileSync('git', args, {encoding:'utf8'}).trim();
+const read = file => readFileSync(file, 'utf8');
+const digest = file => {
+  assert(lstatSync(file).isFile(), 'expected regular file');
+  return createHash('sha256').update(readFileSync(file)).digest('hex');
+};
+const architectures = ['amd64','arm64'];
+const roles = ['app','compute','storage'];
+const packages = architectures.map(arch => 'akkoord-linux-'+arch+'.tar.gz');
+const assets = [...packages,'developers.md','musicians.json'].sort();
+const checksum = files => Object.entries(files).map(([name,sha]) => sha+'  '+name+'\n').join('');
+const version = tag => {
+  assert.match(tag, /^v\d{4}\.\d{2}\.\d{2}(?:\.(?:[2-9]|[1-9]\d+))?$/);
+  return tag.slice(1).split('.').map(Number);
+};
+function source(tag, commit) {
+  version(tag);
+  assert.match(commit,/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+  const ref = 'refs/tags/'+tag;
+  assert.equal(git('cat-file','-t',ref),'tag');
+  assert.equal(git('rev-parse',ref+'^{}'),commit);
+  assert.equal(git('rev-parse','HEAD'),commit);
+  assert.equal(git('status','--porcelain'),'','use a clean checkout');
+}
+function compatibility(input) {
+  const {schemaBefore,schemaAfter,minimumUpdater,images,models} = input;
+  for (const n of [schemaBefore,schemaAfter,minimumUpdater]) assert(Number.isSafeInteger(n) && n>=0);
+  assert(schemaBefore<=schemaAfter);
+  assert.deepEqual(Object.keys(images).sort(),['full','slim']);
+  for(const hash of Object.values(images))assert.match(hash,/^sha256:[a-f0-9]{64}$/);
+  assert(Array.isArray(models));
+  for (const model of models) assert.match(model,/^[a-f0-9]{64}$/);
+  return {schemaBefore,schemaAfter,minimumUpdater,images,models};
+}
+
+export function prepare(dir, tag, commit, settings, build = buildLinux) {
+  source(tag, commit);
+  const meta=compatibility(settings);
+  const migrations=readdirSync('internal/db/migrations').filter(x=>/^\d+_.*\.sql$/.test(x));
+  assert.equal(Math.max(...migrations.map(x=>parseInt(x,10))),meta.schemaAfter);
+  const protocols = Object.fromEntries([...read('internal/version/version.go').matchAll(/const (\w+Protocol) = "([^"]+)"/g)].map(m=>[m[1],m[2]]));
+  assert.deepEqual(Object.keys(protocols).sort(),['ComputeProtocol','JobsProtocol','StorageProtocol']);
+  protocols.LinkProtocol=Number(read('internal/machine/link.go').match(/\bLinkProtocol\s*=\s*(\d+)/)[1]);
+  const notes=read('docs/CHANGELOG.md').split(/^## /m).find(s=>s.startsWith(tag+' '));
+  assert(notes?.includes('\n')&&notes.slice(notes.indexOf('\n')).trim(),'missing release notes');
+  const news=JSON.parse(read('web/changelog.json'));
+  assert(Array.isArray(news));
+  // One executable per architecture. Both machine duties use the same binary.
+  const manifest={format:1,tag,commit,architectures,roles,restart:['akkoord','akkoord-machine'],
+    ...meta,protocols,goSum:digest('go.sum'),files:{}};
+  mkdirSync(dir);
+  const temp=mkdtempSync(join(tmpdir(),'akkoord-release-'));
+  try {
+    copyFileSync('deploy/akkoord.service.in',join(temp,'akkoord.service.in'));
+    copyFileSync('deploy/machine/akkoord-machine.service.in',join(temp,'akkoord-machine.service.in'));
+    copyFileSync('deploy/ROLES.md',join(temp,'ROLES.md'));
+    for (const [i,arch] of architectures.entries()) {
+      const file=join(temp,'akkoord');
+      if(existsSync(file))rmSync(file);
+      build(file,arch,tag);
+      assert(lstatSync(file).isFile() && lstatSync(file).size>0);
+      execFileSync('tar',['-czf',resolve(dir,packages[i]),'-C',temp,'akkoord','akkoord.service.in','akkoord-machine.service.in','ROLES.md']);
+    }
+    writeFileSync(join(dir,'developers.md'),'## '+notes);
+    writeFileSync(join(dir,'musicians.json'),JSON.stringify(news,null,2)+'\n');
+    for (const name of assets) manifest.files[name]=digest(join(dir,name));
+    source(tag,commit);
+    writeFileSync(join(dir,'SHA256SUMS'),checksum(manifest.files));
+    writeFileSync(join(dir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
+    return digest(join(dir,'manifest.json'));
+  } finally { rmSync(temp,{recursive:true,force:true}) }
+}
+function buildLinux(file,arch,tag) {
+  execFileSync('go',['build','-trimpath','-mod=readonly','-ldflags','-s -w -X github.com/stronk-dev/akkoord/internal/version.Version='+tag,'-o',file,'./cmd/akkoord'],
+    {env:{...process.env,CGO_ENABLED:'0',GOOS:'linux',GOARCH:arch},stdio:'inherit'});
+}
+
+export function verify(dir, tag, commit, pin) {
+  source(tag,commit);
+  const path=join(dir,'manifest.json');
+  assert.equal(digest(path),pin,'manifest differs from the independently approved digest');
+  const m=JSON.parse(read(path));
+  assert.equal(m.format,1);
+  assert.equal(m.tag,tag);
+  assert.equal(m.commit,commit);
+  assert.deepEqual(m.architectures,architectures);
+  assert.deepEqual(m.roles,roles);
+  compatibility(m);
+  assert.equal(m.goSum,digest('go.sum'));
+  assert.deepEqual(readdirSync(dir).sort(),[...assets,'manifest.json','SHA256SUMS'].sort());
+  assert.deepEqual(Object.keys(m.files).sort(),assets);
+  for (const name of assets) assert.equal(digest(join(dir,name)),m.files[name],name);
+  assert.equal(digest(join(dir,'SHA256SUMS')),createHash('sha256').update(checksum(m.files)).digest('hex'));
+  return m;
+}
+
+// The publisher supplies verified publication state and the current stable
+// tag under its publication lock. A draft or a manual build cannot promote.
+export function aliasPlan(manifest, {published,ref,current}) {
+  if(!published || ref!=='refs/tags/'+manifest.tag)return null;
+  const next=version(manifest.tag), prev=current?version(current):[0];
+  const pos=[0,1,2,3].find(i=>(next[i]??1)!==(prev[i]??1));
+  if(pos===undefined || (next[pos]??1)<(prev[pos]??1))return null;
+  return {latest:manifest.images.full,slim:manifest.images.slim};
+}
+
+if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  const [mode,dir,tag,commit,arg]=process.argv.slice(2);
+  if(mode==='prepare')console.log(prepare(dir,tag,commit,JSON.parse(read(arg))));
+  else if(mode==='verify')console.log('Verified',verify(dir,tag,commit,arg).tag,commit);
+  else throw Error('Expected prepare or verify');
+}

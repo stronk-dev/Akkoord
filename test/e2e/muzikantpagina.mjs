@@ -1,6 +1,7 @@
 // A personal upload can become a release independently of the card sample
 // and of any band. A follower reads and replies. A guest sees only opt-ins.
-import { page, check, finish, sleep } from './cdp.mjs';
+import { page, check, finish, sleep, browserSend } from './cdp.mjs';
+import { key } from './menus.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
 
 const [BASE, INV_A, INV_B] = process.argv.slice(2);
@@ -17,6 +18,64 @@ async function placement(p, selector, name) {
         el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`);
     check(ok, `${name} fits and accepts pointer input at ${w}`);
     if (shots) await p.shot(`${shots}/muzikantpagina-${name}-${w}.png`);
+  }
+}
+
+async function checkForm(p,id,w) {
+  const box=await p.ev(`const form=document.getElementById('${id}');
+    const get=el=>el.getBoundingClientRect();
+    const pairs=[...form.querySelectorAll('.field-pair')].map(pair=>{
+      const [a,b]=[...pair.children].map(c=>get(c.querySelector('input:not([type=hidden]),select')));
+      return a.right<=b.left+1?Math.abs(a.top-b.top)<=1&&Math.abs(a.height-b.height)<=1:b.top>=a.bottom&&Math.abs(a.left-b.left)<=1;
+    });
+    const pane=form.closest('.view');
+    const fit=[...form.querySelectorAll('input,textarea,select,button')].filter(el=>el.offsetWidth).every(el=>get(el).left>=-1&&get(el).right<=innerWidth+1);
+    const split=innerWidth<1366|| (form.id==='bEdit'?get(form.lastElementChild.previousElementSibling).left>get(form.firstElementChild).left:get(mkPreview).left>get(form).right);
+    return {pairs,fit,split,width:pane.clientWidth,content:pane.scrollWidth}`);
+  check(box.pairs.length>0&&box.pairs.every(Boolean)&&box.fit&&box.split&&box.content<=box.width+1,w+' aligned fields and usable space in '+id,box);
+  if(shots) {
+    await p.ev(`document.getElementById('${id}').scrollIntoView({block:'start',behavior:'instant'})`);
+    await p.shot(`${shots}/forms-${id}-${w}.png`);
+  }
+}
+
+async function tabs(p,id,first,w) {
+  const rect=()=>p.ev(`const nav=document.getElementById('${id}'), r=nav.getBoundingClientRect();
+    const links=[...nav.querySelectorAll('a:not([hidden])')], last=links.at(-1), end=last.getBoundingClientRect();
+    return {x:r.x,y:r.y,width:r.width,height:r.height,fit:links.length>1&&links.every(a=>{
+      const b=a.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1&&a.scrollWidth<=a.clientWidth+1&&b.height>=40}),
+      hit:last.contains(document.elementFromPoint(end.x+end.width/2,end.y+end.height/2)),end:last.dataset.tab}`);
+  const a=await rect();
+  check(a.fit&&a.hit&&a.end==='instellingen',w+' last tab is wholly visible and clickable in '+id,a);
+  await p.ev(`document.querySelector('#${id} a[data-tab=instellingen]').focus()`);
+  await key(p,'Enter');
+  check(await p.until(`return !!document.querySelector('#${id} a.on[data-tab=instellingen]')`),w+' keyboard reaches settings in '+id);
+  await sleep(220);
+  const b=await rect();
+  await p.click('#'+id+' a[data-tab='+first+']');
+  check(await p.until(`return !!document.querySelector('#${id} a.on[data-tab=${first}]')`),w+' return to '+first);
+  await sleep(240);
+  const c=await rect();
+  check([b,c].every(r=>r.fit&&['x','width','height'].every(k=>Math.abs(a[k]-r[k])<=1)),w+' tab positions survive data and scrollbar changes in '+id,{a,b,c});
+}
+
+async function forms(p) {
+  for(const w of [1366,1440,1536,1920,820,390,360,320]){
+    await p.size(w,w<700?844:920);
+    await p.go('/ik/muzikantkaart');
+    if(!await find(p,'#mkForm'))throw Error('Missing musician editor');
+    if(w>700)await tabs(p,'ikTabs','muzikantkaart',w);
+    if(!await find(p,'#mkForm'))throw Error('Missing reopened musician editor');
+    await checkForm(p,'mkForm',w);
+    await p.go('/band/bandpagina');
+    const pencil='#overdeband [data-bp=edit][data-blk=hero]';
+    if(!await find(p,pencil))throw Error('Missing band editor action');
+    if(w>700)await tabs(p,'bTabs','bandpagina',w);
+    if(!await find(p,pencil))throw Error('Missing reopened band editor action');
+    await p.click(pencil);
+    if(!await find(p,'#bEdit'))throw Error('Missing band editor');
+    await checkForm(p,'bEdit',w);
+    await p.click('#bEdit [data-bp=noedit]');
   }
 }
 
@@ -55,6 +114,22 @@ try {
   await a.click('#mkPublic button');
   check(await find(a, '#mkChannel a[href^="/muzikant/"]'), 'musician page is public');
   const url = await a.ev(`return document.querySelector('#mkChannel a[href^="/muzikant/"]').getAttribute('href')`);
+  // A raw GET misses the band's link rewriting on pointerdown and focus.
+  const point=await a.ev(`const link=document.querySelector('#mkChannel a[href^="/muzikant/"]');
+    link.scrollIntoView({block:'center',behavior:'instant'});link.focus({preventScroll:true});
+    const r=link.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
+  for(const type of ['mousePressed','mouseReleased'])await a.send('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
+  let opened;
+  for(let i=0;i<35&&!opened;i++){
+    await sleep(100);
+    opened=(await browserSend('Target.getTargets')).targetInfos.find(t=>t.browserContextId===a.ctx&&t.url===BASE+url);
+  }
+  check(!!opened,'opening the public page from the editor keeps the unscoped musician address');
+  if(opened)await browserSend('Target.closeTarget',{targetId:opened.targetId});
+  await a.send('Page.bringToFront');
+  const saved='/b/voorbeeld'+url;
+  const recovered=await fetch(BASE+saved);
+  check(recovered.ok&&recovered.url===BASE+url,'a saved band-prefixed profile link reaches the public page');
   await a.click('#mkPublish button');
   check(await find(a, '#relDlg[open] [value=scene]:checked') && await find(a, '#relDlg [value=public]:disabled'), 'signed-in by default and covers cannot be public');
   await a.type('#relDlg [name=title]', 'Golfslag');
@@ -100,13 +175,15 @@ try {
     const response = await guest(path), body = await response.text();
     check(response.ok && body.includes('Golfslag') && !/woensdag|Privébestand|Wie komt er oefenen|Ik kom ook|volgers?|beluisterd|<script/i.test(body), 'guest only sees public material on ' + path);
   }
+  await forms(a);
+  await a.size(1440,900);
   await a.go('/ik/muzikantkaart');
   check(await find(a, '#mkPublic [name=on]:checked'), 'opt-in persists');
   await a.click('#mkPublic summary');
   await a.click('#mkPublic [name=on]');
   await a.click('#mkPublic button');
   check(await a.until(`return !document.querySelector('#mkChannel a[href^="/muzikant/"]')&&!!document.querySelector('#mkChannel [data-withdraw]')`), 'turning off the page keeps the signed-in release');
-  for (const path of [url, url + '/feed.rss', release]) check((await guest(path)).status === 404, 'public off revokes ' + path);
+  for (const path of [url, saved, url + '/feed.rss', release]) check((await guest(path)).status === 404, 'public off revokes ' + path);
   await a.click('#mkChannel [data-withdraw]');
   await a.click('#mkChannel [data-withdraw]');
   check(await find(a, '#mkPublish button'), 'withdrawing keeps the recording');
