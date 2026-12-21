@@ -114,8 +114,11 @@ export function sectionsOf(src: string): SectionRef[] {
 }
 /** The section a source row belongs to. */
 export function sectionOfRow(src: string, row: number): SectionRef | null {
+  return sectionAt(sectionsOf(src), row);
+}
+export function sectionAt(sections: SectionRef[], row: number): SectionRef | null {
   let best: SectionRef | null = null;
-  for (const s of sectionsOf(src)) if (s.row <= row) best = s;
+  for (const s of sections) if (s.row <= row) best = s;
   return best;
 }
 const progKey = (s: SectionRef) => s.pairs.map(p => progression(p.chords).join(' ')).join(' / ');
@@ -127,10 +130,17 @@ const countKey = (s: SectionRef) => s.pairs.map(p => tokenize(p.chords).length).
  * the same number of chords per line.
  */
 export function copyTargets(src: string, row: number): { row: number; name: string; same: boolean }[] {
-  const from = sectionOfRow(src, row);
-  if (!from || !from.pairs.length) return [];
-  return sectionsOf(src).filter(s => s.row !== from.row && s.pairs.length === from.pairs.length && countKey(s) === countKey(from))
-    .map(s => ({ row: s.row, name: s.name, same: progKey(s) === progKey(from) }));
+  const sections = sectionsOf(src);
+  const from = sectionAt(sections, row);
+  return from ? matchingSections(sections, from) : [];
+}
+
+/** Reuse the editor's parsed sheet while selecting different lines. */
+export function matchingSections(sections: SectionRef[], from: SectionRef) {
+  if (!from.pairs.length) return [];
+  const counts = countKey(from), progression = progKey(from);
+  return sections.filter(s => s.row !== from.row && s.pairs.length === from.pairs.length && countKey(s) === counts)
+    .map(s => ({ row: s.row, name: s.name, same: progKey(s) === progression }));
 }
 
 /** Replace pair rows in a text: rows maps a chord-line row to its new [chords, lyric]. */

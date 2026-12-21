@@ -40,7 +40,7 @@ export interface Plausibility {
   score: number;
   /** Semitones from the chart to the song, −5..+6; 0 when it fits as written. */
   shift: number;
-  /** The likely cause of a shift, in Dutch ("B-standaard of Drop A", "capo 3"), or ''. */
+  /** The likely cause of a shift, in Dutch ("B-standaard of Drop A", "een andere stemming of een capo op fret 1"), or ''. */
   cause: string;
   /** The chart's tonal centre as written ("D", "Em"). */
   chartKey: string;
@@ -127,16 +127,13 @@ const DOWN: Record<number, string> = {
   1: 'Eb-standaard', 2: 'D-standaard of Drop C', 3: 'C#-standaard of Drop B', 4: 'C-standaard of Drop Bb', 5: 'B-standaard of Drop A',
   6: 'Bb-standaard of Drop Ab', 7: 'A-standaard of Drop G', 8: 'Ab-standaard of Drop Gb', 9: 'G-standaard of Drop F',
 };
-/**
- * The likely reason for a shift: a lower tuning for −1..−5 (standard shapes
- * tuned down), a capo for +1..+2. From +3 a chart that sounds higher than its
- * shapes is just as often open shapes in a tuning an octave minus that lower.
- */
+/** A positive shift can also mean the shapes were played lower, an
+ * octave apart. Only suggest a specific tuning when we know one. */
 export function shiftCause(shift: number): string {
   if (!shift) return '';
   if (shift < 0) return DOWN[-shift] + (shift === -1 ? ' (een halve toon lager)' : '');
-  if (shift < 3) return 'capo ' + shift;
-  return `capo ${shift}, of ${12 - shift} halve tonen lager gestemd (${DOWN[12 - shift]})`;
+  const tuning = shift < 3 ? 'een andere stemming' : `een lagere stemming (${DOWN[12 - shift]}, ${12 - shift} halve tonen lager)`;
+  return `${tuning} of een capo op fret ${shift}`;
 }
 export const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 
@@ -258,7 +255,7 @@ export function plausibility(chart: Progression, body: string): Plausibility {
   if (score >= FIT && shift === 0) return { ...base, lean, verdict: 'past', score, shift, cause: '', text: `Past bij ${from === 'key' ? 'dit liedje' : 'de akkoorden in je tekst'} (${own})${only}.` };
   const cause = shiftCause(shift);
   const why = shift < 0 ? `Waarschijnlijk geschreven voor een andere stemming (bijv. ${cause}) of met capo; omgezet met ${signed(shift)} halve tonen naar ${target}.`
-    : `Waarschijnlijk geschreven met ${cause}${shift < 3 ? ' of voor een andere stemming' : ''}; omgezet met ${signed(shift)} halve tonen naar ${target}.`;
+    : `Waarschijnlijk geschreven met ${cause}; omgezet met ${signed(shift)} halve tonen naar ${target}.`;
   if (score >= FIT) return { ...base, lean, verdict: 'getransponeerd', score, shift, cause, text: `Past na transponeren met ${signed(shift)} halve tonen (andere stemming?)${only}. ${why}` };
   if (score >= DOUBT && shift && lean) return { ...base, lean, verdict: 'twijfelachtig', score, shift, cause,
     text: `Waarschijnlijk omgezet met ${signed(shift)} (twijfel: weinig akkoorden om mee te vergelijken). ${why}` };

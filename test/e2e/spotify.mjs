@@ -150,7 +150,9 @@ try {
       check(await A.until(`const a=document.querySelector('dialog.spdlg [data-sp-open]');return !!a&&/^https:\\/\\/open\\.spotify\\.com\\/playlist\\/pl\\d+AKfake$/.test(a.href)&&a.target==='_blank'`, 10000), `${w} ${step}: Openen in Spotify points at the stand-in's playlist`, await text(A, 'dialog.spdlg'));
       check((await text(A, 'dialog.spdlg [data-sp-result]')).includes(done + ' in Spotify (2 nummers)'), `${w} ${step}: the result names the 2 tracks`, await text(A, 'dialog.spdlg [data-sp-result]'));
       check(!(await A.ev(`return !!document.querySelector('dialog.spdlg [data-sp-save]')`)), `${w} ${step}: no second save button once saved`);
-      check((await text(A, 'dialog.spdlg [data-sp-result]')).includes('Niet op je profiel'), `${w} ${step}: the result says it is off the profile and how to make it private`, await text(A, 'dialog.spdlg [data-sp-result]'));
+      const visibility = await text(A, 'dialog.spdlg [data-sp-result] [data-sp-vis]');
+      check(['Niet op je profiel', 'te openen met de link', 'Spotify', '⋯ → Privé maken'].every(part => visibility.includes(part)),
+        `${w} ${step}: the result distinguishes profile visibility, link access and the privacy action in Spotify`, visibility);
       const href = await A.ev(`return document.querySelector('dialog.spdlg [data-sp-open]').href`);
       if (shots) await A.shot(`${shots}/spotify-${step}-${w}.png`);
       await A.click('dialog.spdlg [data-sp-close]');

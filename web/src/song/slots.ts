@@ -212,13 +212,13 @@ export function applySource(body: string, c: Change): string {
 
 const HOW: Record<string, string> = {
   zoeken: 'via zoeken', handmatig: 'handmatig', spotify: 'via Spotify-link', deezer: 'via Deezer-link',
-  youtube: 'via YouTube-link', musicbrainz: 'via MusicBrainz', isrc: 'via ISRC',
+  youtube: 'via YouTube-link', musicbrainz: 'via MusicBrainz', isrc: 'via opnamecode',
   'spotify-search': 'via Spotify-zoeken', title: 'via titel',
 };
-/** Why a suggestion is offered, in words: "zelfde ISRC als je Spotify-link". */
+/** Why a suggestion is offered, in words: "via je Spotify-link". */
 export function viaText(via?: string) {
   return via === 'spotify' ? 'via je Spotify-link' : via === 'deezer' ? 'via je Deezer-link' : via === 'youtube' ? 'via je YouTube-link' :
-    via === 'musicbrainz' ? 'via MusicBrainz' : via === 'isrc' ? 'via de ISRC' : '';
+    via === 'musicbrainz' ? 'via MusicBrainz' : via === 'isrc' ? 'via de opnamecode' : '';
 }
 /** The revision label for a source change: "Bronnen: Deezer, MusicBrainz gekoppeld · via Spotify-link". */
 export function sourceLabel(slots: SlotId[], verb: 'gekoppeld' | 'gewijzigd' | 'ontkoppeld', how?: string) {

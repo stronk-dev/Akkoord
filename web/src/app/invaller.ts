@@ -18,7 +18,7 @@ import { revealRequest, may } from './core.ts';
 // in (internal/server/invaller.go). This file only draws and sends.
 
 import { esc, api, toast, arm, app, tier, nav, uid } from './core.ts';
-import { instOptions, showInst } from './instpick.ts';
+import { instOptions, storedInstrument } from './instpick.ts';
 import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
 import { playedHint } from './samen.ts';
@@ -138,7 +138,7 @@ function questionHtml(q: Question) {
   const jam = q.kind === 'jam';
   const kicker = jam ? `${icon('people')} ${tx('firstsub.jam')}` : q.last_minute ? `${icon('warn')} ${tx('firstsub.line')} · ${esc(PART(q.part, q.day))}` : `${icon('users')} ${tx('firstsub.question')}`;
   const title = jam ? tx('firstsub.play', { day: esc(shortDay(q.day)) }) : tx('firstsub.free', { day: esc(shortDay(q.day)) });
-  const what = jam ? tx('firstsub.needJam', { band: esc(q.band), instrument: esc(showInst(q.instrument)) }) : tx('firstsub.need', { band: esc(q.band), instrument: esc(showInst(q.instrument)) });
+  const what = jam ? tx('firstsub.needJam', { band: esc(q.band), instrument: esc(storedInstrument(q.instrument)) }) : tx('firstsub.need', { band: esc(q.band), instrument: esc(storedInstrument(q.instrument)) });
   const facts = [jam ? tx('firstsub.open') : q.event_kind === 'repetitie' ? tx('firstsub.rehearsal') : tx('firstsub.gig'), `${PART(q.part, q.day)}${q.start ? ' ' + q.start : ''}`, q.place, q.region_name].filter(Boolean).map(x => esc(x)).join(' · ');
   let acts: string;
   if (q.picked) {
@@ -204,8 +204,8 @@ export async function showOptIn(el: HTMLElement, cardInstruments: string[]) {
   for (const x of extra) shown.add(x);
   const rows = [...shown].sort((a, b) => res.instruments.indexOf(a) - res.instruments.indexOf(b));
   const blocked = !res.can.ok, any = o.instruments.length > 0;
-  const sw = (inst: string) => `<li><label class="ivsw${blocked && !o.instruments.includes(inst) ? ' dim' : ''}"><span><b>${tx('firstsub.available')} <span class="ivinst">${esc(showInst(inst))}</span></b></span>
-    <input type="checkbox" class="ivtg" role="switch" data-inst="${esc(inst)}"${o.instruments.includes(inst) ? ' checked' : ''}${blocked && !o.instruments.includes(inst) ? ' disabled' : ''} aria-label="${tx('firstsub.available')} ${esc(showInst(inst))}"></label></li>`;
+  const sw = (inst: string) => `<li><label class="ivsw${blocked && !o.instruments.includes(inst) ? ' dim' : ''}"><span><b>${tx('firstsub.available')} <span class="ivinst">${esc(storedInstrument(inst))}</span></b></span>
+    <input type="checkbox" class="ivtg" role="switch" data-inst="${esc(inst)}"${o.instruments.includes(inst) ? ' checked' : ''}${blocked && !o.instruments.includes(inst) ? ' disabled' : ''} aria-label="${tx('firstsub.available')} ${esc(storedInstrument(inst))}"></label></li>`;
   el.innerHTML = `<section class="ivsec" id="ivList" aria-labelledby="ivListH">
     <h3 id="ivListH">${icon('users')} ${tx('firstsub.list')}</h3>
     <p class="ivlead">${tx('firstsub.intro')}</p>
@@ -250,7 +250,7 @@ export async function showOptIn(el: HTMLElement, cardInstruments: string[]) {
     }
     const insts = on ? [...o.instruments, inst] : o.instruments.filter(x => x !== inst);
     save({ instruments: insts, region: o.region || (document.getElementById('ivRegion') as HTMLSelectElement).value, last_minute: insts.length ? o.last_minute : false },
-      () => on ? tx('firstsub.listed', { instrument: showInst(inst) }) : insts.length ? tx('firstsub.removed', { instrument: showInst(inst) }) : tx('firstsub.left'));
+      () => on ? tx('firstsub.listed', { instrument: storedInstrument(inst) }) : insts.length ? tx('firstsub.removed', { instrument: storedInstrument(inst) }) : tx('firstsub.left'));
   };
 }
 
@@ -315,7 +315,7 @@ async function loadSlot(el: HTMLElement, id: number) {
 }
 
 function answerRow(q: Req, a: Answer, res: BandRes) {
-  const who = `<span class="who"><b>${esc(a.name)} · ${esc(showInst(a.instrument))}</b>${playedHint(a.played_with) || a.knows ? `<span class="ivhints">${playedHint(a.played_with)}${knowsHint(a.knows)}</span>` : ''}
+  const who = `<span class="who"><b>${esc(a.name)} · ${esc(storedInstrument(a.instrument))}</b>${playedHint(a.played_with) || a.knows ? `<span class="ivhints">${playedHint(a.played_with)}${knowsHint(a.knows)}</span>` : ''}
     ${a.picked ? `<span class="small">${a.picked_by ? tx('firstsub.pickedBy', { name: esc(a.picked_by) }) : tx('firstsub.picked')}</span>` : ''}</span>`;
   let acts = '';
   if (a.picked) {
@@ -332,7 +332,7 @@ function reqHtml(q: Req, res: BandRes) {
   const list = q.answers.length ? `<ul class="ivppl">${q.answers.map(a => answerRow(q, a, res)).join('')}</ul>`
     : `<p class="ivwait"><span class="dot"></span> ${tx('firstsub.waiting', { region: esc(q.region_name ?? q.region) })}</p>`;
   return `<div class="ivreq" data-req="${q.id}">
-    <div class="ivhead"><h4>${esc(showInst(q.instrument))}</h4>${pill}</div>
+    <div class="ivhead"><h4>${esc(storedInstrument(q.instrument))}</h4>${pill}</div>
     ${list}
     <div class="ivfoot"><span>${tx('firstsub.asked', { name: esc(q.asked_by) })}${q.note ? ` · “${esc(q.note)}”` : ''}</span><span class="sp"></span>${q.state === 'open' ? `<button class="sm" data-iv="close" data-req="${q.id}">${tx('firstsub.stop')}</button>` : ''}</div>
   </div>`;
@@ -347,7 +347,7 @@ function formHtml(id: number, res: BandRes) {
   return `<form class="ivform${lm ? ' lm' : ''}" data-ivform="${id}">
     ${lm ? `<p class="ivnote ivwarn">${icon('warn')}<span><b>${tx('firstsub.line')}</b>: ${tx('firstsub.soon')}</span></p>` : ''}
     <fieldset><legend>${tx('firstsub.which')}</legend>
-      <div class="ivchips" role="group">${pills.map(x => `<button type="button" data-chip="${esc(x)}" class="ivchip${st.picked.has(x) ? ' on' : ''}" aria-pressed="${st.picked.has(x)}"${taken.has(x) ? ` disabled data-tip="${esc(tx('firstsub.already'))}"` : ''}>${esc(showInst(x))}</button>`).join('')}
+      <div class="ivchips" role="group">${pills.map(x => `<button type="button" data-chip="${esc(x)}" class="ivchip${st.picked.has(x) ? ' on' : ''}" aria-pressed="${st.picked.has(x)}"${taken.has(x) ? ` disabled data-tip="${esc(tx('firstsub.already'))}"` : ''}>${esc(storedInstrument(x))}</button>`).join('')}
         <select data-iv="more" aria-label="${esc(tx('firstsub.other'))}"><option value="">${tx('firstsub.otherOption')}</option>${instOptions(res.instruments.filter(x => !pills.includes(x)))}</select></div>
     </fieldset>
     <label class="f"><span>${tx('firstsub.region')}</span><select name="region">${res.regions.map(x => `<option value="${esc(x.id)}"${x.id === (st.region ?? res.region) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
@@ -436,7 +436,7 @@ function pick(el: HTMLElement, id: number, req: number, ask: number, name: strin
   const hid = 'ivd' + uid();
   d.className = 'dlg pairdlg'; d.setAttribute('aria-labelledby', hid);
   d.innerHTML = `<form method="dialog" id="ivPick"><h2 id="${hid}">${icon('check')}<span>${tx('firstsub.chooseName',{name: esc(name)})}</span></h2>
-    <p class="small">${tx('firstsub.forDay',{day: esc(q ? longDay(q.day) : tx('firstsub.day'))})}${q ? ` (${esc(showInst(q.instrument))})` : ''}. ${tx('firstsub.notify', { name: esc(name) })}</p>
+    <p class="small">${tx('firstsub.forDay',{day: esc(q ? longDay(q.day) : tx('firstsub.day'))})}${q ? ` (${esc(storedInstrument(q.instrument))})` : ''}. ${tx('firstsub.notify', { name: esc(name) })}</p>
     ${pairFields({ other: name, mine: app.me?.workspace.name ?? tx('firstsub.yourBand') })}
     <label class="dlgf">${tx('firstsub.first')}<textarea name="text" rows="3" maxlength="500" required>${tx('firstsub.greeting', { name: esc(name), day: esc(q ? longDay(q.day) : tx('firstsub.day')) })}</textarea></label>
     <div class="dlga"><button type="button" value="">${tx('firstsub.cancel')}</button><button class="pri" value="ok">${icon('send')} ${tx('firstsub.send')}</button></div></form>`;
@@ -479,8 +479,8 @@ export function jamCallHtml(insts: JamInst[], callable: string[] | undefined, ca
   const done = new Set(calls.map(c => c.instrument));
   const offer = insts.filter(i => callable.includes(i.instrument));
   const btn = (i: JamInst) => done.has(i.instrument)
-    ? `<button class="sm" disabled data-tip="${esc(tx('firstsub.once'))}">${icon('check')} ${tx('firstsub.done', { instrument: esc(showInst(i.instrument)) })}</button>`
-    : `<button class="sm${i.cap && i.going < i.cap ? ' pri' : ''}" data-sc="call" data-inst="${esc(i.instrument)}"${can && !can.ok ? ' disabled' : ''}>${icon('send')} ${tx('firstsub.callLabel', { instrument: esc(showInst(i.instrument)) })}${i.cap ? ` <span class="small">(${i.going}/${i.cap})</span>` : ''}</button>`;
+    ? `<button class="sm" disabled data-tip="${esc(tx('firstsub.once'))}">${icon('check')} ${tx('firstsub.done', { instrument: esc(storedInstrument(i.instrument)) })}</button>`
+    : `<button class="sm${i.cap && i.going < i.cap ? ' pri' : ''}" data-sc="call" data-inst="${esc(i.instrument)}"${can && !can.ok ? ' disabled' : ''}>${icon('send')} ${tx('firstsub.callLabel', { instrument: esc(storedInstrument(i.instrument)) })}${i.cap ? ` <span class="small">(${i.going}/${i.cap})</span>` : ''}</button>`;
   return `<section class="scsec" id="scCall"><h3>${icon('people')} ${tx('firstsub.calls')}</h3>
     <p class="small">${tx('firstsub.jamHow')}${limits ? tx('firstsub.counts', { max: limits.dates_max }) : tx('firstsub.limit')}.</p>
     ${can && !can.ok ? `<p class="ivnote ivwarn">${icon('lock')}<span>${esc(invalReason(can, tx('firstsub.forbidden')))}</span></p>` : ''}
@@ -490,7 +490,7 @@ export function jamCallHtml(insts: JamInst[], callable: string[] | undefined, ca
 /** The host taps Oproep: drums. */
 export async function jamCall(ev: number, inst: string, personal = false): Promise<boolean> {
   const r = await api('POST', `/api/scene/${personal ? 'avonden' : 'events'}/${ev}/oproep`, { instrument: inst });
-  toast(r.ok ? tx('firstsub.called', { instrument: showInst(inst) }) : invalReason(r.j, tx('firstsub.failed')), 5000, r.ok ? 'nod' : 'shake');
+  toast(r.ok ? tx('firstsub.called', { instrument: storedInstrument(inst) }) : invalReason(r.j, tx('firstsub.failed')), 5000, r.ok ? 'nod' : 'shake');
   return r.ok;
 }
 

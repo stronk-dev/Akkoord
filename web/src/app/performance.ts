@@ -1,5 +1,6 @@
 // Timing edits the selected performance. The source player remains mounted.
 import { esc, api } from './core.ts';
+import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { drawPeaks, loadOverview, onPeaks } from './recpeaks.ts';
 import type { WaveSource } from './recplayer.ts';
@@ -59,6 +60,8 @@ const css=`
 #timingEditor footer{border-top:1px solid var(--line)}
 #timingEditor footer span{flex:1;min-width:88px;overflow-wrap:anywhere}
 #timingEditor [data-te=preview]{margin-left:auto}
+#timingEditor .te-purpose{margin:0 0 10px;line-height:1.45}
+#timingEditor .te-purpose b{color:var(--ink)}
 #timingEditor .te-notice{margin:0 0 8px;padding:8px;background:#f0a03018;border-radius:8px}
 @media(max-width:600px){
 dialog#timingEditor{inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);width:var(--safe-w);max-width:var(--safe-w);height:var(--safe-h);max-height:var(--safe-h);border-radius:0;margin:0}
@@ -85,6 +88,7 @@ export function editTiming(h:Host){
   if(!h.valid()||!h.initial.length||closeEditor)return;
   const dlg=document.createElement('dialog');
   dlg.id='timingEditor';dlg.setAttribute('aria-labelledby','teHeading');
+  dlg.setAttribute('aria-describedby','tePurpose');
   const sections=arranged(h.song), length=h.duration;
   const list=h.available;
   let blocks=structuredClone(h.initial),selected=0,line=-1,preview=false,saving=false,changed=h.changed;
@@ -97,12 +101,13 @@ export function editTiming(h:Host){
     <button class="pri" data-te="tap" aria-keyshortcuts="Space">Begint nu</button></div>
     <main>
     <div class="te-notice small" hidden></div>
+    <p class="te-purpose small" id="tePurpose"><b>${esc(tr('timing.question'))}</b> ${esc(tr('timing.align'))}</p>
     <div class="te-row">${btn('undo','Ongedaan')}${btn('preview','Bekijk met blad')}</div>
     <div class="te-options">
     ${list.length?`<details class="te-copy" ${h.copy?'open':''}><summary>Begin vanaf…</summary><p class="small">Neem de indeling over. Verschuif alle tijden evenveel, in seconden.</p><div class="te-row">
       <select aria-label="Bron om te kopiëren">${list.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select>
       <label>Verschuif <input type="number" step=".1" value="0" aria-label="Verschuiving in seconden"></label>${btn('copy','Overnemen')}</div></details>`:''}
-    ${h.recording&&h.automaticReason&&!h.current.proposal?`<p class="small">Automatisch uitlijnen staat uit ${h.automaticReason==='plan'?'voor deze band':'op deze server'}. Je kunt zelf de tijden instellen.</p>`:''}
+    ${h.recording&&h.automaticReason&&!h.current.proposal?`<p class="small">Automatische timing staat uit ${h.automaticReason==='plan'?'voor deze band':'op deze server'}. Je kunt zelf de tijden instellen.</p>`:''}
     ${h.current.proposal?.blocks.length?`<p class="te-row">${btn('proposal','Voorstel bekijken')}<span class="small">${h.current.proposal.vocal?'Zang':'Mix'} · nog nalopen</span></p>`:''}
     ${h.current.rev>1?`<details class="te-history"><summary>Eerdere versies</summary><div class="te-row"></div></details>`:''}
     <p class="small">Tik op Begint nu of druk op de spatiebalk bij elke inzet. Sleep de grens op de tijdbalk om bij te stellen.</p></div>
@@ -174,7 +179,7 @@ export function editTiming(h:Host){
         <select data-section aria-label="Sectie in het blad"><option value="-1" ${b.seq<0?'selected':''}>Niet in het blad</option>${sections.map((s,k)=>`<option value="${k}" ${k===b.seq?'selected':''}>${k+1} · ${esc(s.name)}</option>`).join('')}</select>
         <label>Start (s) <input data-start aria-label="Start in seconden" type="number" step=".1" min="0" value="${ms(b.start)}"></label>
         ${btn('listen',icon('play')+' Hierheen')}${btn('repeat','Herhalen')}${btn('gap','Niet in het blad')}${btn('remove','Overslaan',blocks.length===1?'disabled':'')}</div>
-        <details ${line>=0?'open':''} ${!rows.length?'hidden':''}><summary>Regels uitlijnen (${rows.length})</summary>
+        <details ${line>=0?'open':''} ${!rows.length?'hidden':''}><summary>Timing per regel (${rows.length})</summary>
           ${rows.map((r,j)=>`<div class="te-row" data-line="${j}">${btn('line',esc(r.text),`aria-pressed="${line===j}" style="flex:1;text-align:left;white-space:normal;overflow-wrap:anywhere"`)}
             <input data-line-time type="number" step=".1" min="0" aria-label="Regel ${j+1} in seconden" value="${ms(r.start)}">
             ${btn('now','Nu','aria-label="Regel '+(j+1)+' begint nu"')}</div>`).join('')}</details></div>`}
@@ -222,7 +227,7 @@ export function editTiming(h:Host){
     saving=false;action('save').disabled=false;
     if(r.ok){finish();h.saved(r.j);return}
     const warn=el('.te-notice');warn.hidden=false;
-    warn.textContent=r.status===409?'De bron of de uitlijning is gewijzigd. Je bewerking blijft hier staan. Sluit en open opnieuw om de nieuwste versie te bekijken.':
+    warn.textContent=r.status===409?'De bron of de timing is gewijzigd. Je bewerking blijft hier staan. Sluit en open opnieuw om de nieuwste versie te bekijken.':
       r.status===404||r.status===403?'Geen toegang meer tot deze bron.':'Opslaan lukt niet. Controleer je verbinding en probeer opnieuw.';
     el('main').scrollTop=0;message('Niet opgeslagen');
   }

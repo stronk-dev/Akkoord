@@ -3,6 +3,8 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -63,13 +65,14 @@ type ovAccount struct {
 	Missing int `json:"missing"`
 }
 type ovOut struct {
-	Bands     []ovBand   `json:"bands"`
-	Farewells []ovBand   `json:"farewells,omitempty"`
-	Money     *ovMoney   `json:"money,omitempty"`
-	Storage   *ovStorage `json:"storage,omitempty"`
-	Card      *ovCard    `json:"card,omitempty"`
-	Account   ovAccount  `json:"account"`
-	TodoCount int        `json:"todo_count"`
+	Machines  []store.OwnMachine `json:"machines,omitempty"`
+	Bands     []ovBand           `json:"bands"`
+	Farewells []ovBand           `json:"farewells,omitempty"`
+	Money     *ovMoney           `json:"money,omitempty"`
+	Storage   *ovStorage         `json:"storage,omitempty"`
+	Card      *ovCard            `json:"card,omitempty"`
+	Account   ovAccount          `json:"account"`
+	TodoCount int                `json:"todo_count"`
 	// Own: recordings and media you keep without a band (ownrec.go), when any,
 	// and always for someone in no band they play in (where to add one).
 	Own *store.OwnSummary `json:"own,omitempty"`
@@ -79,6 +82,31 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	me := member(r)
 	out := ovOut{Bands: []ovBand{}}
+	machines, err := s.st.OwnMachines(ctx, me.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	if len(machines) > 0 {
+		leased, err := s.st.LeasedByRunner(ctx)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		for _, runners := range leased {
+			for runner, n := range runners {
+				if m := machines[runnerMachine(runner)]; m != nil {
+					m.Running += n
+				}
+			}
+		}
+		for _, m := range machines {
+			// A paused or disconnected machine still owns its duties.
+			m.CanStop = m.Duties == 0 && m.Running == 0
+			out.Machines = append(out.Machines, *m)
+		}
+		slices.SortFunc(out.Machines, func(a, b store.OwnMachine) int { return strings.Compare(a.Name, b.Name) })
+	}
 	bands, err := s.st.Bands(ctx, me.Account)
 	if err != nil {
 		serverErr(w, err)

@@ -92,6 +92,7 @@ export interface WaveSource {
   line?: Line;
 }
 export interface PlayAlong {
+  livePage?(): { id:number; returnLabel:string; hidden:boolean };
   /** Only the exact public-to-band performance currently selected by Luisteren. */
   bandSlot(): QItem | undefined;
   clickContext(): ClickSource | null;
@@ -761,13 +762,21 @@ function clock(s: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
 }
 // Shown wherever you are, also on the open recording itself (band leader, 17 Dec: one widget that never hides).
-const miniShown = () => !!rec && started;
+const miniShown = () => !!rec && started && !follow?.livePage?.().hidden;
 function drawMini() {
   const el = document.getElementById('recMini');
   if (!el) return;
   const show = miniShown();
   el.hidden = !show;
   if (!show || !rec) { miniHook?.(false); return }
+  const broadcast=follow?.livePage?.();
+  if (broadcast) {
+    el.setAttribute('aria-label',rec.name);
+    el.innerHTML=`<button class="sm pri" data-m="play">${icon(isPlaying()?'pause':'play')}</button>
+      <a class="rmt" data-m="open" href="/live/${broadcast.id}"><b>${esc(rec.name)}</b><span>${esc(broadcast.returnLabel)}</span></a>
+      <span class="small" id="recMiniT"></span><button class="sm rmx" data-m="x" aria-label="Sluiten">${icon('x')}</button>`;
+    drawMiniTime();return;
+  }
   const q = qi >= 0 && queue.length > 1;
   el.setAttribute('aria-label', follow ? 'Meespelen' : preview ? 'Fragment' : 'Opname speelt');
   const focus = el.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.m : '';

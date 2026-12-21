@@ -7,7 +7,7 @@
 // departure and Ik → Instellingen (the line-up roles have their own grouped
 // select, lineupedit.ts, with the band's roles first).
 import { esc } from './core.ts';
-import { t } from './i18n.ts';
+import { lang, t } from './i18n.ts';
 import { exact, grouped, wordOf, partWord, byId, type Inst } from '../music/instruments.ts';
 
 /** The "Andere…" option's value: a word is trimmed, so none starts with a space. */
@@ -19,6 +19,10 @@ export function showInst(word: string): string {
   const h = exact(word);
   return h?.inst ? instName(h.inst) : word;
 }
+
+// Preserve the Dutch role as entered (bas, basgitaar) in profiles and
+// invitations. Use catalogue names when translating a recognised role.
+export const storedInstrument = (word:string) => lang()==='nl' ? word : showInst(word);
 
 export interface PickOpts {
   /** The form field's name. */

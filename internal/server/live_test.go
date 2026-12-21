@@ -193,6 +193,17 @@ func TestLivePresenceDetail(t *testing.T) {
 	if p, ok := presenceOf(t, kch, "Anna", func(p livePresence) bool { return p.Doing == "edit" }); !ok || p.Where != "/liedjes/7" {
 		t.Fatalf("Kees sees %+v", p)
 	}
+	for _, step := range []struct{ path, doing string }{
+		{"/liedjes/7", "play"}, {"/liedjes/7", "sing"}, {"/liedjes/7", "play"},
+		{"/liedjes/7", ""}, {"/oefenen", "practice"}, {"/oefenen", ""},
+	} {
+		want(t, postWhere(t, a, "pageA", map[string]any{"where": step.path, "doing": step.doing}), 204)
+		if p, ok := presenceOf(t, kch, "Anna", func(p livePresence) bool {
+			return p.Where == step.path && p.Doing == step.doing
+		}); !ok {
+			t.Fatalf("expected %+v, Kees saw %+v", step, p)
+		}
+	}
 	for _, bad := range []string{"https://evil.example/x", "liedjes", "/" + strings.Repeat("x", 130)} {
 		postWhere(t, a, "pageA", map[string]any{"where": bad})
 		if p, ok := presenceOf(t, kch, "Anna", func(p livePresence) bool { return p.Where == "" }); !ok {
@@ -226,6 +237,8 @@ func TestLivePresenceDetail(t *testing.T) {
 		t.Fatalf("hidden, Kees still sees %+v", p)
 	}
 	want(t, postWhere(t, a, "pageA", map[string]any{"where": "/opnames/3", "doing": "listen"}), 204)
+	want(t, postWhere(t, a, "pageA", map[string]any{"where": "/liedjes/7", "doing": "sing"}), 204)
+	want(t, postWhere(t, a, "pageA", map[string]any{"where": "/oefenen", "doing": "practice"}), 204)
 	_, a2close := stream(t, a, "pageA2") // a new page: its ?where= is dropped too
 	defer a2close()
 	if p, ok := presenceOf(t, kch, "Anna", func(p livePresence) bool { return p.Where != "" || p.Doing != "" }); ok {
