@@ -773,14 +773,16 @@ export const JOURNEYS = c => {
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [editText(), ...addTab] } }),
     // Count choosing Plakken on the lyrics card. Merely seeing its heading
     // would not establish that the desk editor can actually import words.
-    J('lid-aanvullen-import', 'lid', 'monthly', 'desk', 'Bring in the words of a song from Liedacties → Tekst importeren, reviewed per section in the editor (P42)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Tekst importeren (opens Bewerken → Aanvullen with Tekst erbij)', act: true,
+    // Sheet actions begin with the sheet open, independently of the
+    // preceding editor journey and which shard measured it.
+    J('lid-aanvullen-import', 'lid', 'monthly', 'desk', 'Bring in the words of a song from Liedacties → Tekst importeren, reviewed per section in the editor (P42)', { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Tekst importeren (opens Bewerken → Aanvullen with Tekst erbij)', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=lyrics]')], goal: '#fillPane [data-card=lyrics] [data-card-tab=paste]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...songMore, tap('.pop [data-a=lyrics]')] } }),
     J('lid-aanvullen-bron', 'lid', 'monthly', 'desk', 'Add the missing chords (catalogue or paste) or words (LRCLIB or paste) through Aanvullen (P47)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Aanvullen → Akkoorden erbij / Tekst erbij',
       none: 'needs a song without chords or without words; covered by aanvullen.mjs: from the song 5 taps at 1440 and 390 (Bewerken, Aanvullen, Zoeken, Gebruiken, Alles overnemen)' }),
-    J('lid-history', 'lid', 'monthly', 'desk', "See a song's earlier versions", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Versies en geschiedenis → Geschiedenis',
+    J('lid-history', 'lid', 'monthly', 'desk', "See a song's earlier versions", { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Versies en geschiedenis → Geschiedenis',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=versions]'), tap('#inspB [data-va=history]')], goal: '#inspB ul.hist [data-r]' }),
-    J('lid-songstatus', 'lid', 'weekly', 'desk', 'Mark a song ready (status)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Status', act: true,
+    J('lid-songstatus', 'lid', 'weekly', 'desk', 'Mark a song ready (status)', { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Status', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sState,.view.active .objhead [data-objchip]' }),
     // U93: the status word on a Liedjes row opens the status choice (a sheet on a phone), without opening the song.
     J('lid-songstatus-row', 'lid', 'weekly', 'phone', 'Set a song\'s status from the list (U93)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Liedjes → the status word on the row', act: true,
