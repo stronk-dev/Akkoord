@@ -1,4 +1,4 @@
-import {mountSceneLive} from './scenelive.ts';
+import {mountSceneLive} from './broadcast.ts';
 // Personal overview of the Scene. Keep editing and decisions with the
 // existing post, event or planner. An invitation to play can be answered here.
 import { sceneMusic, type Evening } from './scenemaat.ts';
@@ -54,7 +54,7 @@ export async function showForYou(main: HTMLElement) {
   else if (w && !welcome) setSetting('sceneWelcome', 'started');
   const intro = w && !complete ? welcomeSteps(w) : '';
   main.innerHTML = `<div id="scForYou">
-    <div><section id="scLive" hidden></section>${intro}
+    <div>${intro}<section id="scLive" hidden></section>
       ${waiting ? `<section id="scWait"><h2>${t('firstguide.waiting')}</h2><div id="ivQuestions" hidden></div>${rows(d.waiting)}</section>` : ''}
       ${d.music?.length ? '<section id="scMusic"></section>' : ''}
       <section id="scForum" hidden></section>

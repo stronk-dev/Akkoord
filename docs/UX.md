@@ -221,7 +221,7 @@ visitor and audience (2.18).
 | 6. Melden | Report a post, reply or release, also without an account. | *Melden*; the public report form, `/melden/{code}` |
 
 **Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
-`muzikant-waar-spelen`, `leider-release`, `leider-release-plan`, `lid-nu-live`, `lid-premiere`, `lid-premiere-video`, `leider-geheime-link`, `vis-geheime-link`, `lid-tijdreactie`, `leider-releases`, `lid-cijfers`, `lid-delen-insta`, `leider-post`, `aan-next`,
+`muzikant-waar-spelen`, `leider-release`, `leider-release-plan`, `lid-premiere`, `leider-geheime-link`, `vis-geheime-link`, `lid-tijdreactie`, `leider-releases`, `lid-cijfers`, `lid-delen-insta`, `leider-post`, `aan-next`,
 `aan-listen`, `aan-luisteren-bus`, `aan-onderweg`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
 `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`, `host-person-jam`,
 `leider-support`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
@@ -260,7 +260,7 @@ existing account. If two accounts already exist, use *Ik → Account →
 Accounts koppelen* for both shared and separate bands.
 
 **Measured by.** `nob-join`, `nob-join-via-invite`, `visitor-second-band`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-contact`, `nob-koffie`, `nob-prikbord`,
-`nob-channel`, `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-farewell-recordings`, `nob-own-recordings`, `nob-live-uitgave`, `nob-asked`, `lid-musician`, `lid-instrument`, `lid-stage-alto`,
+`nob-channel`, `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-farewell-recordings`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`, `lid-stage-alto`,
 `lid-card-instrument`, `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
 `two-roles`, `two-busy-name`, `lid-agenda`, `lid-ics`, `oud-first` (2.8). `two-answer`

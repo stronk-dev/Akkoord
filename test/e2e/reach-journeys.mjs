@@ -882,14 +882,6 @@ export const JOURNEYS = c => {
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scCalls .fyrow, #scWeek a' }),
     J('lid-luisteren', 'lid', 'daily', 'phone', 'Hear the latest music from people I follow', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Scene → Voor jou → Nieuw van wie je volgt',
       prep:c.listenFollow?.(true), steps:[nav('scene'),tap('#scMusic [data-play-release]')], goal:'#recNow .np-links a[href*="/r/"]' }),
-    J('lid-nu-live', 'lid', 'weekly', 'phone', 'Watch a live performance by a musician I follow', {
-      liveNow:true,act:true,moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:2,
-      home:'Scene → Voor jou → Nu live bij wie je volgt',prep:c.listenFollow?.(true),
-      steps:[nav('scene')],goal:`#scLive a[href="/live/${c.liveId}"]` }),
-    J('lid-premiere-video', 'lid', 'monthly', 'phone', 'Join a video première at the shared position', {
-      moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:1, act:true,
-      home:'Video première notification → Meekijken', prep:c.premiereVideo,
-      start:`/scene/muzikanten/${c.premiereVideoCard}/r/${c.premiereFilm}`, steps:[], goal:'#relPage:has([data-release-video] video) ak-premiere [data-join]' }),
     J('lid-premiere', 'lid', 'monthly', 'phone', 'Join a musician’s audio première from the notification', {
       moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:1, act:true,
       home:'Première notification → Meeluisteren', prep:c.premiere,
@@ -1336,10 +1328,6 @@ export const JOURNEYS = c => {
       steps: [nav('scene')], goal: '#scWeek .scene-measure a[data-spot]' }),
     J('nob-demo', 'zonderband', 'monthly', 'phone', 'Choose a personal demo to share from Vandaag', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Vandaag → Iets laten horen → bestand → Uitbrengen', act:true,
       steps:[], goal:'#tDemo [data-demo]' }),
-    J('nob-live-uitgave', 'zonderband', 'monthly', 'phone', 'Release my own video without joining a band', {
-      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Ik → Mijn opnames → Video → Uitbrengen', act: true,
-      steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 }), tap('#ownVideos [data-archive-action=release]')],
-      goal: '#relDlg[open] #relSave' }),
     J('nob-own-recordings', 'zonderband', 'rare', 'desk', 'Where do my own recordings go now I have no band? Add one (U36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Overzicht → Mijn opnames → Opname toevoegen', act: true,
       steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownAdd' }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'band chip → Nieuwe band beginnen', act: true,

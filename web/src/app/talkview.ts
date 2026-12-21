@@ -1,4 +1,3 @@
-import {mountChannelLive} from './scenelive.ts';
 import { showRequests } from './privacy.ts';
 import { answerCredit } from './releaseinfo.ts';
 import { t as tr } from './i18n.ts';
@@ -609,8 +608,6 @@ async function showBandCard(main: HTMLElement, id: number) {
       document.title = `${ch.name} · Akkoord`;
       main.innerHTML = `<header>${full() ? `<a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>` : ''}${icon('people')}<h2 id="tCardName">${esc(ch.name)}</h2></header><div class="tkpanel tkcard" id="tCardReleasesBox"></div>`;
       if (!ch.own) $('tCardReleasesBox').insertAdjacentHTML('beforebegin', `<p class="tkpanel" id="tCardFollow">${followButton('band', id, !!ch.followed, ch.name)} <span class="small">Volgen is privé: ${esc(ch.name)} ziet niet wie volgt.</span></p>`);
-      $('tCardReleasesBox').insertAdjacentHTML('beforebegin','<section id="tCardLive" hidden></section>');
-      mountChannelLive($('tCardLive'),{kind:'band',id});
       $('tCardReleasesBox').append(...box.childNodes);
       return;
     }
@@ -639,7 +636,7 @@ async function showBandCard(main: HTMLElement, id: number) {
       ${p.contact ? `<p class="small">${icon('key')} De band van de beheerders van deze server. Vraag hier een kanaal aan voor vragen aan de beheerders.</p>` : ''}
       <div class="bphero">${p.logo ? `<img class="blogo" src="${esc(bp(`/api/directory/${p.band}/logo`))}?v=${p.logo}" alt="" width="72" height="72">` : `<span class="bpini" aria-hidden="true" style="background:${avatarColor(-p.band)}">${esc(initials(p.name))}</span>`}
         <div>${factChips(chips, 'tCardFacts')}${p.names?.length ? `<a class="avs" href="#tCardNames" aria-label="Wie spelen er">${p.names.slice(0, 6).map(n => n.photo ? `<img class="av" src="${esc(bp(n.photo))}" alt="" width="28" height="28" style="--s:28px">` : `<span class="av" style="--s:28px;--av:${avatarColor(n.member)}">${esc(initials(n.name))}</span>`).join('')}</a>` : ''}</div></div>
-      <section id="tCardLive" hidden></section><div id="tCardReleasesBox"></div>
+      <div id="tCardReleasesBox"></div>
       ${p.bio ? `<p class="bbio" id="tCardBio">${esc(p.bio)}</p>` : ''}
       ${p.about && p.about !== p.bio ? `<p>${esc(p.about)}</p>` : ''}
       ${linkPills(p.links, 'tCardLinks')}
@@ -652,7 +649,6 @@ async function showBandCard(main: HTMLElement, id: number) {
       <div id="tCardPeople"></div>
       ${own ? '' : `<p class="small tkcardrep">${reportButton('band', p.band).replace('class="ctxi"', 'class="sm"')}</p>`}
     </div>`;
-  mountChannelLive($('tCardLive'),{kind:'band',id});
   void bandChannel($('tCardReleasesBox'), id);
   if (!own) drawPeople(id, p.name);
 }

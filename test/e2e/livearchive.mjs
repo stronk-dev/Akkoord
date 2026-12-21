@@ -1,6 +1,5 @@
 // Real event, archive worker, ffmpeg media, private trays and band sharing.
 // Only the camera and provider are synthetic. No external traffic.
-import { releaseClip } from './video-standalone.mjs';
 import {execFileSync} from 'node:child_process';
 import {page, check, finish} from './cdp.mjs';
 import {fake} from './live-rtc.mjs';
@@ -30,7 +29,7 @@ try {
   await member.join(second,'Bas');
   execFileSync(bin,['admin','grant','-account',sql('SELECT min(id) FROM accounts'),'-data',db]);
   check((await post(host,'/api/admin/frameworks',{action:'connect',endpoint:'https://frameworks.test/graphql',token:'fake',rev:0,confirm:true})).status===200,'connect synthetic video service');
-  sql("UPDATE plans SET live=1,video=1,may_public=1 WHERE key='basis'");
+  sql("UPDATE plans SET live=1,video=1 WHERE key='basis'");
   const day=sql("SELECT date('now','localtime')");
   const event=await post(host,'/api/planner/events',{day,kind:'repetitie',part:'avond',state:'bevestigd'});
   check(event.status===201,'create a rehearsal for tonight');
@@ -78,9 +77,6 @@ try {
     await host.click(tile(source.id));
     const action='dialog.mlb[open] [data-archive-action=clip]';
     check(await visible(host,action)&&await host.until(`const v=document.querySelector('dialog.mlb[open] video');return v?.readyState>=1&&v.duration>4`,12000),w+' original has playable media and a clip action');
-    await host.click('dialog.mlb[open] [data-archive-action=release]');
-    check(await visible(host,'#relDlg[open] [name=title]')&&await fit(host,'#relDlg')&&await host.ev(`return document.querySelector('#relDlg [name=kind]').value==='live'`),w+' open full stream as a live release');
-    await host.click('#relDlg [data-rel=no]');
     await host.click(action);
     check(await visible(host,'#archiveClip[open] [data-marks] button')&&await fit(host,'#archiveClip'),w+' clip dialog and saved mark fit');
     await host.click('#archiveClip [data-marks] button');
@@ -108,10 +104,6 @@ try {
   if (!clip) throw Error('clip did not reach the owner’s tray');
   check(await status(member,media(clip.id))===404,'the other member cannot open the unsent clip');
   check(await visible(host,tile(clip.id))&&await visible(host,tile(source.id)),'the open tray gains a clip alongside the original');
-  await host.click(tile(clip.id));
-  const film=await releaseClip(host,'dialog.mlb[open]',clip.id);
-  await host.click('dialog.mlb[open] [data-m=lbclose]');
-  check(await status(member,film.video)===200&&await status(member,media(clip.id))===404&&await status(member,url)===404,'release of a clip exposes neither private tray item');
   await host.click(`#rnMedia [data-m=pick][data-id="${source.id}"]`);
   check(await host.until(`return document.querySelector('#rnMedia [data-m=share]')?.textContent.includes('(1)')&&!document.querySelector('#rnMedia [data-m=pick][data-id="${source.id}"]').checked`),'share only the clip');
   await host.click('#rnMedia [data-m=share]');
@@ -122,35 +114,7 @@ try {
   check(await member.ev(`const v=await (await fetch('${media(clip.id)}')).json();
     return !v.source_stream&&!v.source_moment&&!v.session_recording&&!document.querySelector('.malb [data-id="${source.id}"]')`),'the shared item reveals no private stream identifiers or association');
   await member.click(shared);
-  check(await member.until(`const v=document.querySelector('dialog.mlb[open] video');return v?.readyState>=1&&v.duration>=1.8&&v.duration<2.4&&!document.querySelector('dialog.mlb [data-archive-action]:not([data-archive-action="public"])')`,12000),'the bandmate can play only the selected range');
-
-  // Listing a shared clip is a separate, revocable step. The band still
-  // has the clip after withdrawal and never receives the original.
-  await host.send('Page.bringToFront');
-  check(await host.ev(`return (await fetch('/api/band/page',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
-    body:JSON.stringify({region:'utrecht',public:{on:true,takes:true}})})).ok`),'visible public band page');
-  await host.size(390,844);await host.go('/opnames/album/'+night);
-  check(await visible(host,shared),'390: open the shared clip independently');
-  await host.click(shared);
-  const manage='dialog.mlb[open] [data-archive-action=public]';
-  check(await visible(host,manage),'shared archive offers publication');
-  await host.click(manage);
-  check(await visible(host,'#archivePublic [data-publish]:disabled')&&await fit(host,'#archivePublic'),'390: a new rights decision is required');
-  await shot(host,'publish',390);
-  await host.click('#archivePublic [name=rights]');
-  check(await visible(host,'#archivePublic [data-publish]:enabled'),'permission enables publication');
-  await host.click('#archivePublic [data-publish]');
-  const listed=await host.until(`return document.querySelector('#archivePublic [data-view]')?.getAttribute('href')`,55000);
-  check(!!listed&&await status(member,'/api'+listed)===200,'the clip reaches the public player');
-  await host.click('#archivePublic [data-close]');
-  await host.size(1440,960);await host.go('/opnames/album/'+night);
-  await visible(host,shared);await host.click(shared);await visible(host,manage);await host.click(manage);
-  check(await visible(host,'#archivePublic [data-unpublish]')&&await fit(host,'#archivePublic'),'1440: the listing survives reopening');
-  await shot(host,'withdraw',1440);
-  await host.click('#archivePublic [data-unpublish]');
-  check(await visible(host,'#archivePublic [data-publish]:disabled')&&await status(member,'/api'+listed)===404,'withdrawal invalidates the video link');
-  check(await status(member,media(clip.id))===200&&await status(member,url)===404,'only the shared clip remains visible to the band');
-  await host.click('#archivePublic [data-close]');
+  check(await member.until(`const v=document.querySelector('dialog.mlb[open] video');return v?.readyState>=1&&v.duration>=1.8&&v.duration<2.4&&!document.querySelector('dialog.mlb [data-archive-action]')`,12000),'the bandmate can play only the selected range');
 
   // The host did not opt into an automatic session. Link the original later,
   // after sharing a clip, and verify that the new audio has its own privacy.

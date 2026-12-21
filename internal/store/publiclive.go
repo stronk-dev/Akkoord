@@ -10,8 +10,6 @@ import (
 // PublicLive carries identifiers only inside the server. Title comes from
 // the public band name, never a file, song, event note or member.
 type PublicLive struct {
-	PremiereStart, PremiereUntil                     int64
-	VideoAudience                                    string
 	Key, Title, Date                                 string
 	Event, Stream, Media, Workspace, Owner, Uploader int64
 	Replay                                           bool
