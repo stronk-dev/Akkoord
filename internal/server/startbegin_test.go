@@ -77,7 +77,7 @@ func TestBeginRows(t *testing.T) {
 	if s := b.Rows[1]; s.Title != "De set voor vr 25 dec" || s.Hint != "Live aan de kade · 7 liedjes" || s.Href != "/setlijsten/3" {
 		t.Fatalf("set row = %+v", s)
 	}
-	if h := b.Rows[2]; h.Title != "Luister de repetitie van do 17 dec terug" || h.Href != "/opnames/11" || b.take != 11 {
+	if h := b.Rows[2]; h.Title != "Luister de repetitie van do 17 dec terug" || h.Href != "/opnames/11" {
 		t.Fatalf("take row = %+v", h)
 	}
 	f := week1()
@@ -100,7 +100,7 @@ func TestBeginRows(t *testing.T) {
 }
 
 // The composer: the roles row moves into Begin hier, the Kop welcomes, and
-// Nieuw om te horen steps aside when it opens the same recording.
+// Nieuw om te horen is unavailable for a player in a single band.
 func TestComposeBegin(t *testing.T) {
 	now := time.Now()
 	band := store.MyBand{Slug: "b", Name: "De Demoband", Tier: store.TierLid}

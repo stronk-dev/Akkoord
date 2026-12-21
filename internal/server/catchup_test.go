@@ -1,7 +1,9 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -188,5 +190,138 @@ func TestCatchupChecks(t *testing.T) {
 	want(t, a.do("PUT", "/api/me/momenten", map[string]bool{"on": false}, nil), 200)
 	if len(get()) != 0 {
 		t.Fatal("ignored switch")
+	}
+}
+
+// A returning player wants the discussion of their part even without a
+// mention. Membership in the band alone does not make a topic relevant.
+func TestCatchupSongTopics(t *testing.T) {
+	b := newMomentBand(t)
+	a, k := b.lars, b.kees
+	other := joined(t, b.ts, b.st, b.ws, "Noor")
+	song, _ := mkSong(t, a, "Title: De brug\n\n[Intro]\nC\n")
+	get := func(u *client) store.Catchup {
+		t.Helper()
+		var out store.Catchup
+		want(t, u.do("GET", "/api/catchup", nil, &out), 200)
+		return out
+	}
+	topic := func(title string, fields map[string]any) int64 {
+		t.Helper()
+		fields["title"], fields["song"], fields["text"] = title, song, "Niet in het overzicht"
+		var c store.Conv
+		want(t, a.do("POST", "/api/convs", fields, &c), 201)
+		return c.ID
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := b.st.DB.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := topic("Een andere intro?", map[string]any{})
+	c := get(k)
+	if len(c.Items) != 1 || c.Items[0].Thread != id || c.Items[0].Kind != "topic" || c.Items[0].SongTitle != "De brug" || c.Items[0].Label == "" {
+		t.Fatal(c)
+	}
+	if raw, _ := json.Marshal(c); strings.Contains(string(raw), "Niet in het overzicht") {
+		t.Fatal("message body in catch-up")
+	}
+	if len(get(a).Items) != 0 || len(get(other).Items) != 0 {
+		t.Fatal("author or unassigned member saw topic")
+	}
+	if ns := notices(t, k, "mention"); len(ns) != 0 {
+		t.Fatal("topic created a mention", ns)
+	}
+	// Personal conversation titles never enter the band's receipt.
+	topic("Alleen voor jou", map[string]any{"people": []int64{b.ids["Kees"]}})
+	if r := get(k); r.Receipt != c.Receipt {
+		t.Fatal("private topic changed receipt", r)
+	}
+	want(t, a.do("POST", "/api/convs/"+itoa(id)+"/messages", map[string]string{"text": "@Kees kun jij luisteren?"}, nil), 201)
+	if r := get(k); r.Receipt != c.Receipt || len(notices(t, k, "mention")) != 1 {
+		t.Fatal("a reply should notify personally, without duplicating a topic", r)
+	}
+	// A database upgraded with obsolete batch notices must still show
+	// the personal mention. Retire those rows before applying the limit.
+	exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<61)
+ INSERT INTO notices(member_id,kind,by_member,created_at) SELECT ?,'takes',?,unixepoch()*1000 FROM n`, b.ids["Kees"], b.ids["Lars"])
+	if len(notices(t, k, "mention")) != 1 || len(notices(t, k, "takes")) != 0 {
+		t.Fatal("old batches displaced the personal mention")
+	}
+	var bands []store.MyBand
+	want(t, k.do("GET", "/api/bands", nil, &bands), 200)
+	if len(bands) != 1 || bands[0].Unread != 1 {
+		t.Fatal("obsolete batch notices in the band badge", bands)
+	}
+	exec("UPDATE members SET talk_muted=1 WHERE id=?", b.ids["Kees"])
+	if len(get(k).Items) != 0 {
+		t.Fatal("muted band conversation")
+	}
+	exec("UPDATE members SET talk_muted=0 WHERE id=?", b.ids["Kees"])
+	second := topic("Laatste maat", map[string]any{"audience": "internal"})
+	if r := get(k); len(r.Items) != 2 || r.Items[0].Thread != second {
+		t.Fatal(r)
+	}
+	want(t, k.do("POST", "/api/catchup", map[string]string{"receipt": c.Receipt}, nil), 409)
+	exec("UPDATE members SET tier='invaller' WHERE id=?", b.ids["Kees"])
+	if r := get(k); len(r.Items) != 1 || r.Items[0].Thread != id {
+		t.Fatal("internal topic visible to substitute", r)
+	}
+	exec("INSERT INTO conversation_reads(member_id,conversation_id,seen_at,muted) VALUES(?,?,0,1) ON CONFLICT(member_id,conversation_id) DO UPDATE SET muted=1", b.ids["Kees"], id)
+	if len(get(k).Items) != 0 {
+		t.Fatal("muted topic")
+	}
+	exec("UPDATE conversation_reads SET muted=0 WHERE member_id=?", b.ids["Kees"])
+	exec("UPDATE songs SET deleted_at=unixepoch() WHERE id=?", song)
+	if len(get(k).Items) != 0 {
+		t.Fatal("deleted song's topic")
+	}
+}
+
+func TestCatchupListeningOnce(t *testing.T) {
+	b := newMomentBand(t)
+	song, _ := mkSong(t, b.lars, "Title: De brug\n\n[Intro]\nC\n")
+	res, err := b.st.DB.Exec(`INSERT INTO recordings(workspace_id,day,uploaded_by,name,size,state,visibility,shared_at,chapters_json)
+ VALUES(?,'2030-07-12',?,'Doorloop',1,'published','band',unixepoch(),?)`, b.ws, b.ids["Lars"], fmt.Sprintf(`[{"start":2,"song":%d,"id":"a"},{"start":8,"song":%d,"id":"b"}]`, song, song))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := res.LastInsertId()
+	if _, err := b.st.DB.Exec(`INSERT INTO song_refs(workspace_id,song_id,recording_id,chapter,set_at) VALUES(?,?,?,'b',unixepoch()*1000)`, b.ws, song, rec); err != nil {
+		t.Fatal(err)
+	}
+	var c store.Catchup
+	want(t, b.kees.do("GET", "/api/catchup", nil, &c), 200)
+	if len(c.Items) != 1 || c.Items[0].Kind != "reference" || c.Items[0].Start != 8 || c.Items[0].Recording != rec {
+		t.Fatal(c)
+	}
+	page, raw := startOf(t, b.kees, b.slug)
+	if _, ok := page.widget("missed"); !ok || strings.Contains(raw, `"new_takes"`) {
+		t.Fatal(raw)
+	}
+	if _, ok := page.widget("takes"); ok {
+		t.Fatal("duplicate listening tile")
+	}
+	want(t, b.kees.do("POST", "/api/catchup", map[string]string{"receipt": c.Receipt}, nil), 200)
+	page, _ = startOf(t, b.kees, b.slug)
+	if _, ok := page.widget("missed"); ok {
+		t.Fatal("listening row revived after acknowledgment")
+	}
+	// A second reference in a whole recording belongs to a different song.
+	// Keep both exact start points when the band picks them together.
+	other, _ := mkSong(t, b.lars, "Title: Het plein\n\n[Intro]\nD\n")
+	if _, err := b.st.DB.Exec(`UPDATE recordings SET chapters_json=json_insert(chapters_json,'$[#]',json_object('start',24,'song',?,'id','c')) WHERE id=?`, other, rec); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.st.DB.Exec(`UPDATE song_refs SET chapter='a' WHERE recording_id=?`, rec); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.st.DB.Exec(`INSERT INTO song_refs(workspace_id,song_id,recording_id,chapter,set_at) VALUES(?,?,?,'c',unixepoch()*1000)`, b.ws, other, rec); err != nil {
+		t.Fatal(err)
+	}
+	want(t, b.kees.do("GET", "/api/catchup", nil, &c), 200)
+	if len(c.Items) != 2 || c.Items[0].Start != 24 || c.Items[1].Start != 2 {
+		t.Fatal(c)
 	}
 }

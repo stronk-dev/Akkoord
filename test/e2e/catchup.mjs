@@ -60,6 +60,23 @@ try{
   await b.click('#jdCatchup [data-catchup=read]');
   check(await b.until("return document.querySelector('#jdCatchup')?.textContent.includes('Geen nieuwe')"),'acknowledged on purpose');
   check(!(await call(b,'GET','/api/catchup')).items.length&&(await call(a,'GET','/api/catchup')).items.length>0,'only this member moved on');
+  // A topic about my song needs no mention. A mention remains personal.
+  const thread=await call(a,'POST','/api/convs',{kind:'topic',song,title:'Einde na de brug?',text:'Gaan we meteen naar het slot?'});
+  const news=`#jdCatchup a[data-news=topic][href="/overleg/${thread.id}"]`;
+  for (const [w,h] of [[1440,900],[390,844]]) {
+    await b.size(w,h);
+    await b.go('/vandaag');
+    check(await shown(b,news),'new topic about my part at '+w);
+    check(await b.ev(`const links=document.querySelectorAll('${news}'),el=links[0];
+      return links.length===1&&el.textContent.includes('Zomerregen')&&el.textContent.includes('Einde na de brug?')&&
+        !el.textContent.includes('Gaan we meteen')&&el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1`),'song, topic and no private message preview at '+w);
+    await b.click(news);
+    check(await b.until("return document.getElementById('tConv')?.textContent.includes('Gaan we meteen naar het slot?')"),'opens the actual discussion at '+w);
+  }
+  await b.go('/vandaag');
+  const personal=await call(a,'POST','/api/convs/'+thread.id+'/messages',{text:'@Pim kun jij beginnen?'});
+  check(await b.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='mention'&&n.message===${personal.id})`),'a personal mention still reaches the bell');
+  check((await call(b,'GET','/api/catchup')).items.filter(it=>it.thread===thread.id).length===1,'opening the discussion or replying cannot multiply a topic');
   await b.go('/liedjes');
   check(await shown(b,'#sMoment [data-kind=prep]'),'a delayed preparation check in Liedjes');
   await shots(b,'tip','#sMoment .momc');

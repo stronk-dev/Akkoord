@@ -260,7 +260,7 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	}
 
 	// Begin hier: a newcomer's or a founder's rows, above Te doen and Voor jou.
-	begin, rest, sameTake := composeBegin(out, out.Todo)
+	begin, rest := composeBegin(out, out.Todo)
 	beginAsks := false
 	if len(begin) > 0 {
 		i := add("begin", uSoon, 99, map[string]any{"kind": out.Begin.Kind, "band": out.Begin.Band, "rows": begin})
@@ -320,7 +320,7 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	if len(out.Practice) > 0 && out.Learn == nil {
 		add("practise", uCalm, 99, map[string]any{"items": out.Practice})
 	}
-	if out.NewTakes != nil && out.NewTakes.Count > 0 && !(sameTake && out.NewTakes.Count == 1) {
+	if (out.Shape == "aanhang" || out.Shape == "mixed") && out.NewTakes != nil && out.NewTakes.Count > 0 {
 		add("takes", uCalm, 99, out.NewTakes)
 	}
 	if playing {

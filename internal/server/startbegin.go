@@ -38,7 +38,6 @@ type startBegin struct {
 	Slug string      `json:"slug"`
 	Band string      `json:"band"`
 	Rows []startTodo `json:"rows"`
-	take int64       // the recording the Terugluisteren row opens
 }
 
 // startBandState: "Zo staat de band ervoor", one line each with a link.
@@ -99,7 +98,6 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 		}
 		if t := f.Take; t != nil && t.Unread {
 			add(startTodo{Kind: "begin_take", Icon: "listen", Title: "Luister " + takeWhat(t.Kind) + " van " + dayNL(t.Day, now) + " terug", Hint: "Opnames", Href: fmt.Sprintf("/opnames/%d", t.ID)})
-			begin.take = t.ID
 		}
 	case f.Founder && f.Tier == store.TierLid && now.Sub(f.BandCreated) < founderDays*24*time.Hour:
 		begin = &startBegin{Kind: "founder", Slug: b.Slug, Band: b.Name, Rows: []startTodo{}}
@@ -155,12 +153,11 @@ func bandState(f store.BeginFacts, b store.MyBand, now time.Time) *startBandStat
 }
 
 // composeBegin moves the band's roles and a newcomer's recovery task into
-// Begin hier. It returns the rows left for Te doen and whether the listening
-// tile repeats the same recording (then only the row stays).
-func composeBegin(out *startOut, todo []startTodo) (rows, rest []startTodo, sameTake bool) {
+// Begin hier. It returns the rows left for Te doen.
+func composeBegin(out *startOut, todo []startTodo) (rows, rest []startTodo) {
 	bg := out.Begin
 	if bg == nil || bg.Kind == "founder" && len(bg.Rows) == 0 {
-		return nil, todo, false // a set-up band: the founder's roles row stays in Te doen
+		return nil, todo // a set-up band: the founder's roles row stays in Te doen
 	}
 	rows = append(rows, bg.Rows...)
 	var recovery *startTodo
@@ -192,6 +189,5 @@ func composeBegin(out *startOut, todo []startTodo) (rows, rest []startTodo, same
 		out.Kop.Text = thingsNL(n) + " om mee te beginnen."
 		out.Kop.Kind = "waiting"
 	}
-	sameTake = bg.take != 0 && out.NewTakes != nil && out.NewTakes.Latest == bg.take
-	return rows, rest, sameTake
+	return rows, rest
 }
