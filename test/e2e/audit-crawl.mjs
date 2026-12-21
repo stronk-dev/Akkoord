@@ -80,7 +80,7 @@ const OPT = {
 const OUT = env('AUDIT_OUT', process.env.E2E_SHOTS ? process.env.E2E_SHOTS + '/audit' : 'bin/e2e/audit');
 mkdirSync(OUT + '/shots', { recursive: true });
 const started = Date.now();
-const log = (...a) => console.log(`[${Math.round((Date.now() - started) / 1000)}s]`, ...a);
+const log = (...a) => { const l = `[${Math.round((Date.now() - started) / 1000)}s] ` + a.join(' '); console.log(l); appendFileSync(OUT + '/crawl.log', l + '\n') };
 
 const cli = (...a) => execFileSync(BIN, a, { encoding: 'utf8' }).trim();
 const admin = (...a) => cli('admin', ...a, '-data', DB);
@@ -205,7 +205,7 @@ async function fixture() {
   admin('set', '-pow-bits', '8');
   const S = await fresh(); await S.size(1440, 900);
   const demo = await seedDemo(S, BASE, NEW_DEMO, BIN, DB, { keep: true });
-  for (const [n, p] of Object.entries(demo.pages)) { bySession.set(p.sessionId, p); await prepare(p); await park(n, p) }
+  for (const [n, p] of Object.entries(demo.pages)) if (p !== S) { bySession.set(p.sessionId, p); await prepare(p); await park(n, p) }
   log('demo ready');
   const ws = 1, id = n => memberId(n, ws);
   const ids = { ...demo.ids, song: demo.ids.zomerregen, set: demo.set, month: demo.month, rehearsal: demo.rehearsal, gig: demo.gig, last: demo.last, recording: demo.recording,
@@ -545,7 +545,7 @@ async function runUnits(role, name, emptyName, units, phase) {
         if (emptyName && !u.s.own) { pe ??= await restore(emptyName); page = pe }
         else u = { ...u, c: { ...u.c, data: 'n/a' } };
       }
-      const r = await visit(page, role, u.s, u.path, u.c).catch(e => { check(false, `crawler ${role} ${u.s.id}: ${e.message.slice(0, 200)}`); return null });
+      const r = await visit(page, role, u.s, u.path, u.c).catch(e => { check(false, `crawler ${role} ${u.s.id}: ${e.message.slice(0, 200)}`); log('visit error', role, u.s.id, e.stack); return null });
       if (!r?.probe) continue;
       if (u.c.base && page === p) {
         if (u.c.w === 1440) {
@@ -651,6 +651,7 @@ try {
   check(counts.states > 0, 'the crawler measured states');
 } catch (e) {
   check(false, 'crawler: ' + (e.stack || e.message).slice(0, 600));
+  log('FATAL', e.stack || e.message);
   try { writeScorecard() } catch { /* nothing to write */ }
 }
 clearInterval(watchdog);
