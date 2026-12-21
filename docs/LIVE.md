@@ -203,6 +203,13 @@ Do not log, store, or share the response. A recording starts on a fresh
 encoder connection after the preview. Holding the stop button for one
 second ends the show. Space and Enter have the same hold requirement.
 
+The publisher stays on a summary until leaving it. It shows the last
+viewer count observed on this device, the recording and chat lifetimes,
+and the destinations of the video, device audio and private cuts. The
+summary refreshes pending items through their ordinary authorized lists.
+Video retrieval has no percentage estimate. The local recorder can report
+upload progress. A missing video never implies a failed audio upload.
+
 Signed-in viewers open `/live/{id}`. For an HLS or WHEP destination, pass
 `protocol=HLS` or `protocol=WHEP` to the playback grant. Renew the grant
 before expiry, including for a recording part. The edge sees only the

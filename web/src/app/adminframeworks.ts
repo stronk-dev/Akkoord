@@ -82,6 +82,7 @@ export async function drawFrameworks(box:HTMLElement,adm:Admin,plans:Plan[]) {
       .fwCols{grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr))}
       #admFW table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;text-align:left}
       #admFW :is(th,td){padding:8px 4px;vertical-align:top;border-bottom:1px solid var(--line)}
+      #admFW thead th:nth-child(4){width:29%}
       #admFW progress{width:100%;height:8px;display:block;margin-top:4px;accent-color:var(--ok)}
       #admFW :is(h4,p){margin:0}
       #admFW :is(button,input){max-width:100%;min-height:44px;white-space:normal}
