@@ -762,9 +762,16 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     if (focusBack) back?.focus({ preventScroll: true });
   };
   const onBlur = () => close();
+  const openedAt = sheet ? anchor?.getBoundingClientRect() : undefined;
   const onScroll = (e: Event) => {
     const target = e.target;
     if (target instanceof Node && stack.some(s => s.m.contains(target))) return;
+    // A list may deliver its last scroll after a tap already opened a sheet.
+    // Dismiss when the trigger moves, not on a queued event at the same spot.
+    if (openedAt && anchor?.isConnected && target instanceof Node && target.contains(anchor)) {
+      const now = anchor.getBoundingClientRect();
+      if (now.top === openedAt.top && now.left === openedAt.left) return;
+    }
     // A neighbouring panel can finish laying out while the menu is open.
     if (!anchor || !(target instanceof Node) || target.contains(anchor) || !anchor.isConnected) close();
   };
