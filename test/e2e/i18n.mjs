@@ -93,6 +93,12 @@ try {
     check(await P.ev(`return document.querySelector('.lndSheet')?.getAttribute('translate')==='no'&&document.querySelector('.lndSheet .c').textContent.includes('Em')`), `${lang}: chord names stay as written (translate=no)`);
     await P.size(390, 844);
     await measure(P, lang, 'landing', '#vLanding');
+    check(await P.ev(`await document.fonts.ready;
+      const replies=document.querySelector('#vLanding .hero .yn'), labels=[...replies.querySelectorAll('span')];
+      return labels.length===3 && replies.scrollWidth<=replies.clientWidth+1 &&
+        labels.every((e,i)=>e.offsetWidth>0 && e.scrollWidth<=e.clientWidth+1 &&
+          e.textContent===${JSON.stringify([c['landing.ansKan'],c['landing.ansMaybe'],c['landing.ansNiet']])}[i])`),
+      `${lang}: all three gig replies fit the landing page example at 390`);
     await P.click('#lndInvite');
     check(await P.until(`return document.getElementById('loginH')?.textContent.includes(${JSON.stringify(c['login.title'])})&&document.getElementById('loginCode').placeholder===${JSON.stringify(c['login.code'])}&&document.querySelector('[data-l=restore]').textContent.includes(${JSON.stringify(c['login.restore'])})`), `${lang}: the Inloggen dialog`);
     for (const [w, h] of [[390, 844], [1440, 900]]) {
@@ -321,7 +327,9 @@ try {
     }
   }
 
-  for (const lang of ['en','de','fr']) await localizedSections(members[lang],lang,'band');
+  for (const lang of ['en','de','fr']) {
+    for (const section of ['band','ik']) await localizedSections(members[lang],lang,section);
+  }
   await firstDay(A, members.fr);
   // ---------- the band's song is untouched ----------
   check(await revs() === before.revs && (await call(A, 'GET', `/api/songs/${song.id}`)).j?.body === before.body, 'the song: same text, no new revision', { revs: await revs() });
