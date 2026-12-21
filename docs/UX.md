@@ -78,7 +78,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`, `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`. Oefenen: `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
-`inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
+`inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`, `lid-song-work`.
 Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-opmaak-letters`, `lid-mijn-partij-tik`, `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
 `lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-slot`,
 `lid-stage-key`, `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,

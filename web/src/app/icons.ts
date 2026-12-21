@@ -21,6 +21,7 @@ const P: Record<string, string> = {
   listen: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>',
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   editor: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h5"/>',
+  printer: '<path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/>',
   page: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h6"/>',
   chords: '<rect x="4" y="5" width="6" height="9" rx="1"/><rect x="14" y="5" width="6" height="9" rx="1"/><path d="M4 8h6M14 8h6M7 18v1M17 18v1"/>',
   marker: '<path d="M15 4l5 5-8.5 8.5H7v-4.5z"/><path d="M4 20h7"/><path d="M12.5 6.5l5 5"/>',

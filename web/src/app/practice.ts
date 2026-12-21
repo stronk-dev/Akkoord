@@ -1,3 +1,4 @@
+import { t as translate } from './i18n.ts';
 // Oefenen: the member's one list (Werklijst: the band's Leerlijst as a
 // group, then the member's own items; one tick each, UX §4ap) and the trainer (Wissel-
 // trainer, docs/PRACTICE.md) over any bron: a song or section, a setlist or
@@ -1063,21 +1064,21 @@ let barSong: number | null = null, sectionsOf: () => string[] = () => [];
 export function practiceSong(id: number | null, sections: () => string[]) {
   sectionsOf = sections;
   let btn = document.getElementById('sPractice');
-  const bar = $('vSongs').querySelector('#sPrepare');
+  const bar = $('songButtons');
   if (!btn && bar) {
     btn = document.createElement('button');
-    btn.id = 'sPractice'; btn.className = 'sm'; btn.innerHTML = icon('list'); btn.setAttribute('aria-label', 'Op mijn werklijst');
+    btn.id = 'sPractice'; btn.className = 'sm'; btn.innerHTML = icon('list') + ` ${esc(translate('songs.work'))}<span class="compactLabel" aria-hidden="true">${esc(translate('songs.practiceShort'))}</span>`; btn.setAttribute('aria-label', translate('songs.workLabel'));
     btn.dataset.tip = 'Op je werklijst: dit liedje of een stuk eruit moet nog werk hebben';
     btn.onclick = () => { const b = document.getElementById('prBar'); if (b && !b.hidden) b.hidden = true; else if (barSong) openBar('') };
-    bar.append(btn);
+    $('sPrint').after(btn);
   }
   let tr = document.getElementById('sTrain');
   if (!tr && bar) {
     tr = document.createElement('button');
-    tr.id = 'sTrain'; tr.className = 'sm'; tr.innerHTML = icon('repeat'); tr.setAttribute('aria-label', 'Oefen deze grepen');
+    tr.id = 'sTrain'; tr.className = 'sm'; tr.innerHTML = icon('chords') + ` ${esc(translate('songs.train'))}<span class="compactLabel" aria-hidden="true">${esc(translate('rail.grepen'))}</span>`; tr.setAttribute('aria-label', translate('songs.train'));
     tr.dataset.tip = 'Oefen de grepen van dit liedje: wissels, reeksen per sectie of door elkaar';
     tr.onclick = () => { if (barSong) nav(`/oefenen?bron=song:${barSong}`) };
-    bar.append(tr);
+    btn!.after(tr);
   }
   if (btn) btn.hidden = !id || !app.me;
   if (tr) tr.hidden = !id || !app.me;
