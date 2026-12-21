@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -52,17 +53,25 @@ func availableRAM() int {
 }
 
 func (m *Monitor) probe(ctx context.Context) []reading {
+	return m.probeLoad(ctx, false)
+}
+
+func (m *Monitor) probeLoad(ctx context.Context, video bool) []reading {
 	a, start := cpuCounters()
 	var gpu []reading
 	if m.mode != "cpu" {
 		query, cancel := context.WithTimeout(ctx, 4*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(query, "nvidia-smi", "--query-gpu=index,uuid,utilization.gpu,utilization.encoder,utilization.decoder,memory.free", "--format=csv,noheader,nounits")
+		fields := "index,uuid,utilization.gpu,utilization.encoder,utilization.decoder,memory.free"
+		if video {
+			fields += ",encoder.stats.sessionCount"
+		}
+		cmd := exec.CommandContext(query, "nvidia-smi", "--query-gpu="+fields, "--format=csv,noheader,nounits")
 		data, err := cmd.Output()
 		if err != nil {
 			data = nil
 		}
-		gpu = gpuReadings(string(data), m.indices)
+		gpu = gpuLoad(string(data), m.indices, video)
 	}
 	select {
 	case <-ctx.Done():
@@ -82,11 +91,15 @@ func (m *Monitor) probe(ctx context.Context) []reading {
 // the chosen card to CUDA_VISIBLE_DEVICES by validated UUID. Never train a
 // profile or start work on unsupported or partial telemetry.
 func gpuReadings(csv string, indices []string) []reading {
+	return gpuLoad(csv, indices, false)
+}
+
+func gpuLoad(csv string, indices []string, video bool) []reading {
 	var order []string
 	found := map[string]reading{}
 	for line := range strings.SplitSeq(csv, "\n") {
 		f := strings.Split(line, ",")
-		if len(f) != 6 {
+		if (!video && len(f) != 6) || (video && len(f) != 7) {
 			continue
 		}
 		for i := range f {
@@ -103,6 +116,13 @@ func gpuReadings(csv string, indices []string) []reading {
 				continue
 			}
 			*dst = v
+		}
+		if video {
+			count, err := strconv.Atoi(f[6])
+			if err != nil || count < 0 {
+				r.known = false
+			}
+			r.sessions = count
 		}
 		if _, ok := found[f[0]]; ok {
 			return nil
@@ -122,4 +142,30 @@ func gpuReadings(csv string, indices []string) []reading {
 		out = append(out, r)
 	}
 	return out
+}
+
+// VideoCapacity is local only. Neither GPU UUIDs nor processes appear on
+// the link. CUDA model thresholds and video engine thresholds are distinct.
+type VideoCapacity struct {
+	CPU  bool
+	GPUs []string
+}
+
+// Video samples immediately before claims and between output copies. The
+// extra session counter must not make Partijen depend on newer drivers.
+func (m *Monitor) Video(ctx context.Context, limit int) VideoCapacity {
+	return videoCapacity(m.probeLoad(ctx, true), limit)
+}
+
+func videoCapacity(rs []reading, limit int) VideoCapacity {
+	var c VideoCapacity
+	for _, r := range rs {
+		if r.ID == "cpu" {
+			// Darwin has no /proc. Retain the existing software path there.
+			c.CPU = r.known && r.busy < 50 && r.free >= 1024 || !r.known && runtime.GOOS == "darwin"
+		} else if r.known && r.encode < 60 && r.decode < 60 && r.free >= 512 && r.sessions < limit {
+			c.GPUs = append(c.GPUs, r.uuid)
+		}
+	}
+	return c
 }

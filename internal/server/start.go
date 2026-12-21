@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -352,7 +353,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			}
 			s.startBand(rc, b, o, now)
 			var c struct {
-				Items []json.RawMessage `json:"items"`
+				Items []struct{ Recording int64 } `json:"items"`
 			}
 			if b.Slug == tab {
 				s.startPractice(rc, b, o)
@@ -364,6 +365,22 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 				o.Missed = append(o.Missed, startMissed{b.Slug, b.Name, len(c.Items)})
 			}
 			s.startLoop(rc, b, o, now, b.Slug == tab, o.proposals)
+			if b.Slug == tab && len(c.Items) > 0 {
+				// Gemist owns the new recording. Keep the listening history
+				// in Muziek maken, but don't suggest the very same take again.
+				shown := map[string]bool{}
+				for _, item := range c.Items {
+					if item.Recording != 0 {
+						shown[fmt.Sprintf("/opnames/%d", item.Recording)] = true
+					}
+				}
+				if o.Begin != nil {
+					o.Begin.Rows = slices.DeleteFunc(o.Begin.Rows, func(r startTodo) bool { return r.Kind == "begin_take" && shown[r.Href] })
+				}
+				for _, l := range o.Loops {
+					l.cands = slices.DeleteFunc(l.cands, func(r loopNext) bool { return r.Step == stepTerug && shown[r.Href] })
+				}
+			}
 		}})
 	}
 	if out.Shape == "home" {
@@ -1064,8 +1081,6 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			}
 		}
 	}
-	// Nieuw om te horen: what the band shared since this person last listened.
-	s.startUnread(r, b, out)
 }
 
 // startChan: a band channel as GET /api/convs?kind=channel gives it.
@@ -1224,18 +1239,14 @@ func (s *server) songTitle(r *http.Request, ws, id int64) string {
 	return t
 }
 
-// startNewTakes: Nieuw om te horen, the recordings nobody opened yet for
-// this person; the tile opens the newest (a lid's last rehearsal, an
-// aanhang's new take).
+// Nieuw om te horen is for aanhang, who have no access to Gemist.
+// A player who also follows another band keeps that band's listening tile.
 type startNewTakes struct {
 	Slug   string   `json:"slug"`
 	Band   string   `json:"band"`
 	Count  int      `json:"count"`
 	Titles []string `json:"titles"`
 	Latest int64    `json:"latest,omitempty"`
-	// The latest one's evening (K27 step 2): the tile opens its date page on Erna, the take marked on the strip.
-	Event int64  `json:"event,omitempty"`
-	Day   string `json:"day,omitempty"`
 }
 
 // startUnread adds a band's unread recordings to Nieuw om te horen, through
@@ -1258,9 +1269,6 @@ func (s *server) startUnread(r *http.Request, b store.MyBand, out *startOut) {
 	for _, u := range unread.Latest {
 		if out.NewTakes.Latest == 0 {
 			out.NewTakes.Latest = u.ID
-			if b.Tier == store.TierLid || b.Tier == store.TierInvaller {
-				out.NewTakes.Event, out.NewTakes.Day = u.Event, u.Day
-			}
 		}
 		if b.Tier == store.TierAanhang {
 			continue // aanhang's start page names no songs (UX §4ad)

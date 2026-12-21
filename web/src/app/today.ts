@@ -49,7 +49,7 @@ export interface Start {
   practice: { title: string; hint?: string; href: string }[];
   learn?: Learn;
   gigs: Gig[];
-  new_takes?: { slug: string; band: string; count: number; titles: string[]; latest?: number; event?: number; day?: string };
+  new_takes?: { slug: string; band: string; count: number; titles: string[]; latest?: number };
   channel?: { slug: string; band: string; count: number; href: string };
   home?: { card?: { visible: boolean; lines: string[] }; wanted?: number; prikbord?: boolean; afscheid?: { band: string; since: string } };
   missed: { slug: string; name: string; count: number }[];
@@ -276,12 +276,10 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     }
     case 'takes': {
       const t = d as NonNullable<Start['new_takes']>;
-      // The tile opens the newest recording; one of an evening with an appointment opens that evening's page
-      // on Erna (K27 step 2), the take marked on the strip, so one more tap plays it. Opnames has the rest.
-      const avond = t.latest && t.event ? tr('firstday.newSession', { day:t.day ? date().format(new Date(t.day + 'T12:00')) : tr('firstday.lastTime') }) : '';
-      return T({ id: 'tTakes', title: tr('firstday.listen'), value: avond || (tn('firstday.takes', t.count)),
-        lines: avond ? [tn('firstday.takes', t.count), ...(t.titles ?? []).slice(0, 1)] : (t.titles ?? []).slice(0, 2),
-        href: t.latest && t.event ? `/b/${t.slug}/afspraak/${t.event}?fase=erna&take=${t.latest}` : t.latest ? `/b/${t.slug}/opnames/${t.latest}` : `/b/${t.slug}/opnames`, band: true,
+      // Only a band followed as aanhang uses this listening tile.
+      return T({ id: 'tTakes', title: tr('firstday.listen'), value: tn('firstday.takes', t.count),
+        lines: (t.titles ?? []).slice(0, 2),
+        href: t.latest ? `/b/${t.slug}/opnames/${t.latest}` : `/b/${t.slug}/opnames`, band: true,
         more: t.count > 1 ? { href: `/b/${t.slug}/opnames`, label: tr('firstday.allTakes') } : undefined });
     }
     case 'missed': {
@@ -531,9 +529,9 @@ async function rsvp(event: number, slug?: string): Promise<boolean> {
 }
 
 interface BandChange {
-  kind: 'role' | 'add' | 'drop' | 'reference' | 'recording';
+  kind: 'role' | 'add' | 'drop' | 'reference' | 'recording' | 'topic';
   at: number; title: string; label?: string; mine?: boolean;
-  thread?: number; recording?: number; start?: number;
+  thread?: number; song_title?: string; recording?: number; take?: boolean; start?: number;
   song: number; version?: number; set?: number; event?: number; day?: string;
 }
 interface Catchup { items: BandChange[]; receipt?: string; since?: number }
@@ -579,15 +577,19 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
   box.className = 'jcard';
   const describe = (it: BandChange) => {
     const day = it.day ? date().format(new Date(it.day + 'T12:00')) : '';
-    const action = { role: it.mine ? tr('firstday.yourPart') : tr('firstday.lineup'), add: tr('firstday.added'), drop: tr('firstday.removed'), recording: tr('firstday.newTake'), reference: tr('firstday.newRef') }[it.kind];
+    const action = { role: it.mine ? tr('firstday.yourPart') : tr('firstday.lineup'), add: tr('firstday.added'), drop: tr('firstday.removed'), topic: tr('firstday.newTopic'), recording: it.take ? tr('firstday.newPerformance') : tr('firstday.newTake'), reference: tr('firstday.newRef') }[it.kind];
     const context = day || (it.set ? tr('agenda.setlist') : it.version ? tr('firstday.version') : '');
-    return [action, it.label, context, ago(Date.now() - it.at)].filter(Boolean).join(' · ');
+    return [action, it.song_title, it.label, context, ago(Date.now() - it.at)].filter(Boolean).join(' · ');
   };
-  const link = (href: string, label: string, hint: string) => `<a class="jdrow" href="${esc(href)}"><span><b>${esc(label)}</b><small>${esc(hint)}</small></span>${icon('right')}</a>`;
   const rowHtml = (it: BandChange, i: number) => {
     const hint = describe(it), name = it.title || tr('firstday.untitled');
     if (it.kind === 'role') return `<button type="button" class="jdrow" data-change="${i}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</button>`;
-    return link(it.thread ? '/overleg/' + it.thread : '/opnames/' + it.recording + '?t=' + (it.start || 0), name, hint);
+    // Open the evening strip at the take or recording for that date.
+    // References and standalone recordings open at the exact chapter.
+    const href = it.thread ? `/overleg/onderwerpen?onderwerp=${it.thread}`
+      : it.kind === 'recording' && it.event ? `/afspraak/${it.event}?fase=erna&take=${it.recording}`
+      : `/opnames/${it.recording}?t=${it.start || 0}`;
+    return `<a class="jdrow" data-news="${it.kind}" href="${esc(href)}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</a>`;
   };
   // Do not mark unseen rows below a collapsed disclosure as read.
   const drawList = (all: boolean) => {
@@ -622,7 +624,7 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
 let liveT = 0, liveAt = 0;
 onLive(e => {
   if (e.type !== 'changed' || !$('vToday').classList.contains('active')) return;
-  if (!['notices', 'privacy', 'band', 'members', 'planner', 'setlists', 'played', 'bands', 'threads', 'gear', 'crew', 'wbw'].includes(e.topic ?? '')) return;
+  if (!['notices', 'privacy', 'band', 'members', 'planner', 'setlists', 'played', 'bands', 'threads', 'talk', 'recordings', 'gear', 'crew', 'wbw'].includes(e.topic ?? '')) return;
   clearTimeout(liveT);
   liveT = window.setTimeout(() => {
     if (document.activeElement?.closest('#vToday input,#vToday textarea')) return;

@@ -293,10 +293,14 @@ try {
   await X.go('/scene/bands');
   check(await X.until(`return !document.querySelector('#tProfile')&&/\\/band\\/bandpagina#bandgids$/.test(document.getElementById('tDirLink')?.getAttribute('href')||'')`), 'directory: Scene → Bands points to Bandpagina for the listing');
   await X.click('#tDirLink');
-  await X.until(`return !!document.querySelector('#gevonden #tProfile [name=listed]')`);
+  await X.until(`return !!document.querySelector('#gevonden #tProfile [data-edit-profile]:enabled')`);
   await X.ev(`document.querySelector('#tProfile [name=listed]').checked=true`);
-  await X.type('#tProfile [name=city]', 'Zwolle');
-  await X.type('#tProfile [name=style]', 'Folk');
+  await X.click('#tProfile [data-edit-profile]');
+  check(await X.until(`return !!document.querySelector('#bEdit [name=city]')&&!document.querySelector('#tProfile [name=style]')`),'the directory uses the band profile editor');
+  await X.type('#bEdit [name=city]', 'Zwolle');
+  await X.type('#bEdit [name=genres]', 'Folk');
+  await X.click('#bEdit .pri');
+  check(await X.until(`return document.querySelector('#tProfile [data-profile-facts]')?.textContent.includes('Zwolle') && document.querySelector('#tProfile [name=listed]').checked`), 'the guide preview updates without losing its unsaved switch');
   await X.ev(`document.querySelector('#tProfile').requestSubmit()`);
   check(await X.until(`return (await (await fetch('/api/directory/profile')).json()).listed`), 'directory: Xena lists her band');
   const xBand = await X.ev(`return fetch('/api/directory').then(()=>fetch('/api/directory/profile')).then(r=>r.json()).then(p=>p.band)`);

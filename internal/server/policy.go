@@ -62,9 +62,9 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **Meldingen op je apparaat** (alleen als je ze aanzet): het adres dat je browser ons geeft om meldingen te bezorgen, met de sleutels om ze te versleutelen, en welke soorten je wilt. Per apparaat; weg als je het uitzet, uitlogt of je account verwijdert.
 - **E-mailadres** (alleen als je het zelf toevoegt): voor de meldingen per mail die je kiest, het weekoverzicht als je dat aanzet, beveiligingsmeldingen over je account en een herstellink als je je apparaat kwijt bent. De beheerder van deze server kan het zien, voor hulp bij inloggen; je bandleden niet. Een niet bevestigd adres is na een dag weg; een bevestigd adres tot je het verwijdert of je account verwijdert. [[haal deze regel weg als je e-mail niet gebruikt]]
 - **IP-adressen**: alleen in het geheugen, tegen misbruik (te veel pogingen). Bij een openbare *Band aanvragen* bewaren we een grof deel (de eerste drie getallen) 30 dagen.
-- **Meldingen zonder account** (/melden, over een openbare pagina): wat je invult, met je naam en contactgegevens om je over de beslissing te laten weten. Alleen de beheerder ziet naam en contact, de band nooit. Naam en contact gaan 6 maanden na de beslissing weg; de melding zelf en de beslissing blijven.
+- **Meldingen zonder account** (/melden, over een openbare pagina of geheime luisterlink): wat je invult, met je naam en contactgegevens om je over de beslissing te laten weten. Alleen de beheerder ziet naam en contact, de band nooit. Naam en contact gaan 6 maanden na de beslissing weg; de melding zelf en de beslissing blijven.
 - **Vragen aan een band via de openbare bandpagina** (*Vraag het de band*): je naam, hoe de band je bereikt (telefoon of e-mail), wanneer en je vraag. Alleen de leden en invallers van die band zien het, in hun eigen kanaal; het staat nooit op de pagina. Weg na 90 dagen, of eerder als de band het weghaalt. We bewaren er geen IP-adres of apparaat bij.
-- **Een avond aanvragen zonder account** (/avond): je naam, organisatie en telefoonnummer, je wensen, de naam van de plek, hoe je van ons hoorde en een grof deel van je IP-adres, zodat de bemiddelaar je kan bellen. Alleen de bemiddelaar ziet naam en telefoon, de bands nooit. Weg {{avonddagen}} dagen na de avond (zonder datum: na het verlopen of de laatste activiteit), of meteen met *Aanvraag verwijderen*. De datum, het soort avond en de plaats blijven, zodat bands hun optreden en gage houden.
+- **Een avond aanvragen zonder account** (/avond): je naam, organisatie en telefoonnummer, je wensen, de naam van de plek, hoe je van ons hoorde en een grof deel van je IP-adres, zodat de bemiddelaar je kan bellen. Alleen de bemiddelaar ziet naam en telefoon, de bands nooit. Kies je voor nieuws per e-mail, dan ziet de bemiddelaar ook je bevestigde adres. We wissen je adres na 24 uur zonder bevestiging, anders bij afmelden, overdracht, afwijzing of afzegging en uiterlijk 30 dagen na de avond. Bij overdracht krijgt je opvolger je aanvragen, zonder je contactgegevens. Je oude code en maillinks vervallen dan. Voor de overige gegevens geldt de normale termijn. Weg {{avonddagen}} dagen na de avond (zonder datum na het verlopen of de laatste activiteit), of meteen met *Aanvraag verwijderen*. De datum, het soort avond en de plaats blijven, zodat bands hun optreden en gage houden.
 - **Probleemmeldingen**: wat je zelf invult, de pagina (zonder band of nummers), de versie en het soort browser. Alleen de beheerder ziet ze.
 
 ## Wat we niet verzamelen
@@ -80,6 +80,7 @@ Alleen als jij er zelf om vraagt:
 - Als je online naar een liedje of afspeellink zoekt, kan de server de artiest, titel of een opnamecode opvragen bij **MusicBrainz, iTunes, Deezer, Cover Art Archive, YouTube** en, als de beheerder sleutels heeft ingesteld, **Spotify**. De beheerder kan Deezer uitzetten. Deze diensten krijgen geen accountgegevens, bandgegevens, bladen of audio. Met Alleen lokaal zoek je zonder externe diensten.
 - **YouTube** (youtube-nocookie.com, of youtube.com als je dat kiest) en **Spotify** krijgen het nummer van de video of het lied als je op een ingesloten speler drukt. Uit te zetten of te kiezen in Ik → Instellingen.
 - **Spotify**, als je in Ik → Instellingen je eigen Spotify koppelt: Akkoord bewaart je koppeling versleuteld en stuurt alleen de naam van een afspeellijst die jij kiest en de Spotify-nummers die al bij jullie liedjes staan. Zet je Hele nummers aan, dan krijgt Spotify ook waar je in het nummer bent en op welk apparaat het speelt, alleen als jij afspeelt, pauzeert of verspringt; de speler van Spotify laadt dan in je browser (sdk.scdn.co). Spotify vraagt daarbij toestemming voor je naam en e-mailadres; Akkoord vraagt die niet op en bewaart niets van wat Spotify terugstuurt. Nooit teksten, akkoorden, bandnamen of leden. Ontkoppelen wist de koppeling meteen. [[haal deze regel weg als je Koppelen per lid niet aanzet]]
+{{frameworks}}
 - **De pushdienst van je browsermaker** (Google, Mozilla, Apple of Microsoft) bezorgt een melding als je meldingen op een apparaat aanzet en Akkoord dicht is. Het bericht is versleuteld: de pushdienst ziet dat er iets binnenkomt, niet wat. Er staan nooit songteksten of berichten in. [[haal deze regel weg als je pushmeldingen uitzet met akkoord admin set push off]]
 - **De mailserver van de beheerder** ([[naam van je mailprovider of hoster]]) verstuurt de mail als je een e-mailadres toevoegt. Mail is niet versleuteld zoals een pushmelding: de mailserver en je eigen mailprovider kunnen hem lezen. Er staan nooit songteksten of berichten in. [[haal deze regel weg als je e-mail niet gebruikt]]
 Waar de server staat: [[kies er één: "De server staat bij de beheerder thuis, in (land). Er is geen hostingbedrijf dat de gegevens bewaart." of "De server is gehuurd bij (hostingbedrijf) in (land), dat de gegevens voor ons bewaart."]]
@@ -105,8 +106,9 @@ const huisregelsTemplate = `## Afspraken op deze server
 3. De band is zelf verantwoordelijk voor wat hij uploadt. Een lid beheert de band: wie erin mag, en als wat.
 4. Het beheer kan een band op alleen-lezen zetten, bijvoorbeeld bij misbruik. Er wordt dan niets verwijderd en je kunt alles blijven downloaden.
 5. Meldingen over inhoud (bijvoorbeeld auteursrecht) gaan naar de beheerder: [[hoe je het beheer bereikt]]. We reageren binnen [[termijn]].
-6. Een band brengt alleen eigen werk openbaar uit of om te downloaden. Een cover blijft bij wie is ingelogd, of bij de eigen aanhang als het beheer dat kiest.
-7. Openbare pagina's hebben een *Melden*-link naar /melden: daar meldt iedereen iets, ook zonder account, bijvoorbeeld over auteursrecht. Je krijgt een kenmerk om de beslissing te volgen. De beheerder is een hostingdienst: we beslissen over elke melding, geven de band de reden en hoe die bezwaar maakt, en noemen nooit wie meldde.
+6. Een band brengt alleen eigen werk openbaar uit of om te downloaden. Een cover bereikt binnen Akkoord alleen ingelogde luisteraars, of alleen de eigen aanhang als het beheer dat kiest.
+7. Een geheime luisterlink is alleen voor de ontvanger, ook bij een cover. Deel hem niet verder. Hij verloopt vanzelf en de afzender kan hem intrekken.
+8. Openbare pagina’s en geheime luisterlinks hebben een *Melden*-link naar /melden. Daar meldt iedereen iets, ook zonder account, bijvoorbeeld over auteursrecht. Je krijgt een kenmerk om de beslissing te volgen. De beheerder is een hostingdienst: we beslissen over elke melding, geven de band de reden en hoe die bezwaar maakt, en noemen nooit wie meldde.
 
 ## Wat we beloven
 - Geen advertenties, geen tracking, geen verkoop van gegevens.
@@ -217,6 +219,13 @@ func (s *server) policyPage(key string) http.HandlerFunc {
 		}
 		// The Lang niet gebruikt threshold (Beheer → Mensen), also in the
 		// operator's own text while it keeps the {{maanden}} fill-in.
+		if key == "privacy" {
+			line := ""
+			if c, err := s.st.Frameworks(r.Context()); err == nil && c.On {
+				line = "- **Video en live via FrameWorks**. Bij gebruik gaan video’s en livebeelden naar FrameWorks. Tijdens het kijken krijgt FrameWorks je IP-adres. Akkoord stuurt geen accountgegevens, namen, liedteksten of chatberichten."
+			}
+			text = strings.ReplaceAll(text, "{{frameworks}}", line)
+		}
 		text = strings.ReplaceAll(text, inactiveToken, strconv.Itoa(s.st.InactiveMonths(r.Context())))
 		text = strings.ReplaceAll(text, eveningKeepToken, strconv.Itoa(store.EveningKeepDays))
 		var nav strings.Builder
