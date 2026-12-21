@@ -52,8 +52,7 @@ export function readDetails(f: HTMLFormElement) {
 
 export function releaseInfo(x: Release) {
   const people = (x.credits ?? []).filter(c => !c.request || c.consent), me = x.credits?.find(c => c.request);
-  return `${x.wave ? `<svg class="relwave" viewBox="0 0 480 60" width="100%" aria-hidden="true"><path stroke="currentColor" d="${esc(x.wave)}"/></svg>` : ''}
-    ${people.length ? `<section><h3>Wie speelt</h3>${people.map(c => `<p><a href="/scene/muzikanten/${c.card}">${esc(c.name)}</a>${c.role ? ' · ' + esc(c.role) : ''}</p>`).join('')}</section>` : ''}
+  return `${people.length ? `<section><h3>Wie speelt</h3>${people.map(c => `<p><a href="/scene/muzikanten/${c.card}">${esc(c.name)}</a>${c.role ? ' · ' + esc(c.role) : ''}</p>`).join('')}</section>` : ''}
     ${me ? `<fieldset id="relCredit"><legend>Jouw vermelding</legend>
       <p>${esc(me.name)}${me.role ? ' · ' + esc(me.role) : ''}</p>
       <label class="check"><input type="checkbox" name="creditPublic"${me.public ? ' checked' : ''}> Ook mijn naam en partij op de openbare uitgave tonen</label>

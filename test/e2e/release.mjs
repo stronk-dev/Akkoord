@@ -152,6 +152,38 @@ try {
   check((await X.ev(`return (await fetch(document.querySelector('#relPage ak-preview').dataset.url,{headers:{Range:'bytes=0-15'}})).status`)) === 206, 'and may play it');
   await shot(X, 'scene');
 
+  // A fan marks the solo on a phone. Another listener jumps to the
+  // same instant, then answers without having to key a timestamp.
+  await G.size(390,844); await G.go(page);
+  check(await G.until(`return !!document.querySelector('#releaseComments form:not([hidden])')&&document.querySelector('#releaseComments [data-reach]').textContent.includes('Fan')`),'the sender sees their name before posting');
+  const at=await G.ev(`const bar=document.querySelector('.relScrub input');bar.value=String(Math.round(Number(bar.max)*0.4));bar.dispatchEvent(new Event('input'));return +bar.value`);
+  await G.click('[data-at-comment]');
+  check(at>0 && await G.ev(`return document.activeElement===document.querySelector('#releaseComments textarea')`),'pick a time on the waveform and focus the reply');
+  await G.type('#releaseComments textarea','De solo begint hier!');
+  await G.click('#releaseComments [type=submit]');
+  check(await G.until(`return !!document.querySelector('.relTimeline [data-pin="${at}"]')&&document.querySelector('#releaseComments [data-comments]').textContent.includes('solo begint')`),'a saved comment adds its waveform marker');
+  for(const w of [390,1440]){
+    await G.size(w,w===390?844:960);
+    check(await G.until(`const pin=document.querySelector('.relTimeline [data-pin]');if(!pin)return;pin.scrollIntoView({block:'center'});const r=pin.getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth+1&&r.width>=44&&r.height>=44&&pin.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`),'the time marker receives a tap at '+w);
+  }
+  await X.go(page);
+  check(await X.until(`return !!document.querySelector('.relTimeline [data-pin="${at}"]')`),'a listener sees the mark on the waveform');
+  await X.click('.relTimeline [data-pin]');
+  check(await X.until(`return !!document.querySelector('#relPage ak-preview[data-current]')&&document.activeElement?.dataset.line`),'the marker starts the shared player and goes to the comment');
+  await X.click('#releaseComments [data-answer]');
+  await X.type('#releaseComments textarea','Mooi samenspel.');
+  await X.click('#releaseComments [type=submit]');
+  check(await X.until(`return document.querySelectorAll('#releaseComments [data-jump="${at}"]').length===2&&document.querySelectorAll('.relTimeline [data-pin]').length===1`),'the answer stays with the same instant');
+  await B.go(page);
+  check(await B.until(`return document.querySelectorAll('#releaseComments [data-line]').length===2`),'the releasing band can moderate replies');
+  await B.click('#releaseComments [data-line]:last-child [data-report-line]');
+  check(await B.until(`return !!document.querySelector('dialog[open] [name=ctx]')`),'report includes a choice of nearby context');
+  await B.click('dialog[open] .dlga button[type=button]');
+  await B.click('#releaseComments [data-line]:last-child [data-hide-comment]');
+  check(await B.until(`return document.querySelector('#releaseComments [data-comments]').textContent.includes('Terugzetten')`),'the owner can hide a reply and restore it');
+  await G.go(page);
+  check(await G.until(`return document.querySelectorAll('#releaseComments [data-line]').length===1&&!document.querySelector('#releaseComments [data-comments]').textContent.includes('samenspel')`),'the hidden text is gone for the other listener');
+
   // ----- a band the lids blocked, and a visitor without an account -----
   await Y.ev(req('PUT', '/api/directory/profile', { listed: true }));
   check((await A.ev(req('POST', '/api/blocks', { band: 3 }))).status === 204, 'the band blocks Blokband');

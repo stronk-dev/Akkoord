@@ -914,6 +914,7 @@ NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> wil je bij ‘${esc(n.
 NOTICE_TEXT['scene-release'] = n => (n.count ?? 1) > 1
   ? `<b>${esc(n.band)}</b> bracht ${n.count} nieuwe opnames uit, als laatste <b>${esc(n.what)}</b>`
   : `<b>${esc(n.band)}</b> bracht <b>${esc(n.what)}</b> uit`;
+NOTICE_TEXT['scene-release_comment'] = n => `Nieuwe reactie op <b>${esc(n.what ?? 'je uitgave')}</b>`;
 NOTICE_TEXT['scene-rec'] = n => `<b>${esc(n.band)}</b> raadt ${esc(n.what ?? 'een uitgave')} aan`;
 NOTICE_TEXT['scene-post'] = n => `<b>${esc(n.band)}</b> schreef een bericht`;
 // The prikbord (prikbord.ts): n.day is the post's title, n.band who (empty when it must stay anonymous).
@@ -950,7 +951,7 @@ NOTICE_TEXT['scene-server'] = n => {
   }
   return '<b>Beheer</b>: de server vraagt iets van je';
 };
-const NOTICE_ICON: Record<string, string> = { 'scene-rec': 'star', 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list' };
+const NOTICE_ICON: Record<string, string> = { 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
