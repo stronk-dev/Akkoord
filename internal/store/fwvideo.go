@@ -21,13 +21,13 @@ type FWVideo struct {
 // Resolve consent, location cleanup, sharing and ownership again at every
 // boundary. Transfers between other targets pass through a local restore.
 const videoWanted = `SELECT v.id,coalesce(v.workspace_id,0),coalesce(v.account,0),v.role,v.policy,v.ext,v.stream,
- coalesce(f.id,0),coalesce(f.remote_id,''),coalesce(f.remote_name,''),coalesce(f.video_role,''),coalesce(f.video_size,0),coalesce(f.video_digest,''),coalesce(f.only_copy,0),coalesce(f.expires_at,0),coalesce(c.local_ok,1)
+ coalesce(f.id,0),coalesce(f.remote_id,''),coalesce(f.remote_name,''),coalesce(f.video_role,''),coalesce(f.video_size,0),coalesce(f.video_digest,''),coalesce(f.only_copy,0),coalesce(f.expires_at,0),coalesce(c.local_ok,1),coalesce(f.aud_gen,0)
  FROM fw_video_wanted v
  LEFT JOIN fw_objects f ON f.media_id=v.id AND f.video_role!='' AND f.state IN ('ready','pending')
  LEFT JOIN media_copies c ON c.media_id=v.id `
 
 func scanFWVideo(row *sql.Row) (v FWVideo, want string, err error) {
-	err = row.Scan(&v.Media, &v.Workspace, &v.Account, &want, &v.Policy, &v.Ext, &v.Stream, &v.ID, &v.Remote, &v.Name, &v.Role, &v.Size, &v.Digest, &v.OnlyCopy, &v.Expires, &v.Local)
+	err = row.Scan(&v.Media, &v.Workspace, &v.Account, &want, &v.Policy, &v.Ext, &v.Stream, &v.ID, &v.Remote, &v.Name, &v.Role, &v.Size, &v.Digest, &v.OnlyCopy, &v.Expires, &v.Local, &v.AudGen)
 	v.Kind = "vod"
 	return
 }
@@ -36,7 +36,7 @@ func scanFWVideo(row *sql.Row) (v FWVideo, want string, err error) {
 // original at the provider does not imply consent to use it for playback.
 // No private trays, expired copies or retiring objects issue viewer grants.
 func (s *Store) FWPlayable(ctx context.Context, id int64) (FWVideo, bool) {
-	v, _, err := scanFWVideo(s.DB.QueryRowContext(ctx, videoWanted+` WHERE v.id=? AND v.shared AND v.delivery
+	v, _, err := scanFWVideo(s.DB.QueryRowContext(ctx, videoWanted+` WHERE v.id=? AND v.shared AND v.delivery AND f.aud_due IS NULL
  AND f.video_role=v.role AND f.state='ready' AND (f.expires_at=0 OR f.expires_at>?)`, id, s.clock()))
 	if err != nil || v.Remote == "" || v.Name == "" {
 		return FWVideo{}, false
