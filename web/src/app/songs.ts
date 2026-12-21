@@ -37,7 +37,7 @@ import { installStaffCss, motion } from './staff.ts';
 import { beatNote, rhythmSvg, signatureSvg } from './songscore.ts';
 import { onPlayed, playedRhythm, playedInto, staleChip, staleList, playedSummary, STALE_FILTER } from './played.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
-import { songGroups, playsFrom, folded, type GroupId, type SongAct } from './songactions.ts';
+import { sheetTempo, songGroups, playsFrom, folded, type GroupId, type SongAct } from './songactions.ts';
 import { assignSong, practiceLater } from './prepare.ts';
 import { choose } from './choose.ts';
 import { patternText, tempoText } from '../song/tempo.ts';
@@ -960,6 +960,11 @@ function editData() {
     return true;
   });
 }
+function clickTempo() {
+  const assigned = (openParts ?? []).filter(p => p.state === 'assigned' && p.players.some(a => a.id === app.me?.id && !a.offer));
+  return sheetTempo(sheetGig()?.bpm || parseTempo(song.meta.tempo) || 0,
+    assigned.map(p => p.instrument || p.label), [...(app.me?.roles ?? []), ...(app.me?.usual ?? [])]);
+}
 function factClick(e: MouseEvent) {
   const c = (e.target as Element).closest<HTMLElement>('[data-fact]');
   if((e.target===$('sFacts')||e.target===$('scoreTime')||c?.dataset.fact==='duur'||c?.dataset.fact==='gegevens')&&canEditData()){editData();return}
@@ -978,7 +983,7 @@ function factClick(e: MouseEvent) {
     };
   } else if (c.dataset.fact === 'bpm') {
     if (metro) { stopMetro(); return }
-    const bpm = sheetGig()?.bpm || parseTempo(song.meta.tempo) || 0;
+    const bpm = clickTempo();
     if (!bpm) return;
     metro = runClick(0, bpm, parseMeter(song.meta.time, song.meta.tempo), { clicks: true });
     metroBpm = bpm;
@@ -992,12 +997,13 @@ function drawFacts() {
   const shown = key ? transposeKey(key, trying ? 0 : (gig?.transpose ?? mine.semis)) : '';
   const signature = signatureSvg(shown);
   $('sKeyT').innerHTML = shown ? `<button class="fchip" data-fact="key" aria-haspopup="dialog" aria-label="Toonsoort ${esc(shown)}" data-tip="Vergelijk jouw toonsoort met die van de band">${signature || ''}<b>${esc(shown)}</b></button>` : '';
-  const bpm = gig?.bpm || parseTempo(song.meta.tempo) || 0;
+  const bpm = clickTempo();
+  const practiceTempo = bpm && !gig?.bpm && !parseTempo(song.meta.tempo);
   if (metro && bpm !== metroBpm) stopMetro();
   const secs = Math.round(parseClock(song.meta.duration || '') ?? 0);
   const duration=secs?`<span class="fchip" data-fact="duur" aria-label="Duur ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>`:'';
   const html = [
-    bpm ? `<button class="fchip" data-fact="bpm" data-bpm="${bpm}" data-motion="${motion()}" style="--beat:${60/bpm}s" aria-pressed="${!!metro}" aria-label="Metronoom, ${bpm} bpm" data-tip="Tik om de klik op ${bpm} bpm te starten of te stoppen">${signature ? beatNote : icon('metro', '')} ${bpm}<span class="bpm-unit">bpm</span><span class="bpm-on">klik aan</span></button>` : '',
+    bpm ? `<button class="fchip" data-fact="bpm" data-bpm="${bpm}" data-motion="${motion()}" style="--beat:${60/bpm}s" aria-pressed="${!!metro}" aria-label="Metronoom, ${bpm} bpm" data-tip="${practiceTempo ? 'Geen tempo ingevuld. Oefenklik op 100 bpm.' : 'Tik om de klik op ' + bpm + ' bpm te starten of te stoppen'}">${signature ? beatNote : icon('metro', '')} ${bpm}<span class="bpm-unit">bpm</span><span class="bpm-on">klik aan</span></button>` : '',
     canEditData() ? `<button type="button" class="fchip" data-fact="gegevens" aria-label="Gegevens" aria-haspopup="dialog" data-tip="Gegevens bewerken">${duration||icon('pencil','')}</button>` : duration,
   ].join('');
   if (box.innerHTML !== html) box.innerHTML = html;
@@ -2384,13 +2390,13 @@ function pageActions(): CtxItem[] {
   };
   const has = (a: string) => {
     switch (a) {
-      case 'print': return phone && offered('sPrint');
+      case 'print': return false;
       case 'talk': return phone && offered('sTalk');
       case 'sources': return offered('sRecBtn');
       case 'ink': return offered('pInk');
       case 'played': return !!id && full();
-      case 'practice': return offered('sPractice');
-      case 'train': return offered('sTrain');
+      case 'practice': return false;
+      case 'train': return false;
       case 'toband': return !id && !!app.me;
       case 'copyto': return !!id && !!copyTargets().length;
       case 'setlist': case 'merge': case 'versions': case 'space': case 'scat': case 'link': return !!id;
