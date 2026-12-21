@@ -1,4 +1,10 @@
 {
+  "align.question": "Auf welche Silbe fällt der Akkord?",
+  "align.timing": "Den Text mit einer Aufnahme synchronisierst du über Mitspielen → Timing.",
+  "align.section": "Abschnitt",
+  "align.line": "Zeile",
+  "timing.question": "Wann beginnt jede Zeile in dieser Version?",
+  "timing.align": "Mit Bearbeiten → Gereedschap → Uitlijnen setzt du einen Akkord über das passende Wort.",
   "tabsheet.for": "Für",
   "tabsheet.where": "Position",
   "tabsheet.strings": "Saiten",

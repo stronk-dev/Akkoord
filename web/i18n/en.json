@@ -1,4 +1,10 @@
 {
+  "align.question": "Which syllable does the chord fall on?",
+  "align.timing": "To sync the words with a recording, choose Play along → Timing.",
+  "align.section": "Section",
+  "align.line": "Line",
+  "timing.question": "When does each line start in this performance?",
+  "timing.align": "To place a chord above a word, choose Edit → Gereedschap → Uitlijnen.",
   "tabsheet.for": "For",
   "tabsheet.where": "Where",
   "tabsheet.strings": "Strings",

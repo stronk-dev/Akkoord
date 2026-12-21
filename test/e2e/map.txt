@@ -257,7 +257,7 @@ web/src/app/editor.ts           songs align anchor chords player editview tabedi
 web/src/app/aanvullen.ts        aanvullen aanvullentake meetikken
 web/src/song/proposal.ts        aanvullen aanvullentake
 test/e2e/aanvullentake.mjs     SELF
-web/src/app/gereedschap.ts      aanvullentools
+web/src/app/gereedschap.ts      align aanvullentools
 web/src/song/tools.ts           aanvullentools aanvullen
 web/src/song/versiering.ts      versiering songs gig
 web/src/app/aanvullen.ts        aanvullentools

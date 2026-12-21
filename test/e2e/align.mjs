@@ -711,6 +711,51 @@ try {
   check((await row(3))==='C D G','one undo restores the entire wrapped line');
   await A.click('#alignDlg [data-a=close]');
 
+  // A long sheet is different from one long line. The final verse has
+  // the same heading as seven others. Jump there, nudge one chord, then
+  // navigate elsewhere and undo without disturbing another verse.
+  const lengthTest = 'Title: Langs de kade\n\n[Intro]\nC G Am\n\n' +
+    Array.from({length:8},(_,part)=>'[Couplet]\n'+Array.from({length:24},(_,line)=>
+      `C             G\nLangs de kade tel ik ${part+1} maal ${line+1} en de boten varen stil voorbij\n`).join('')).join('\n');
+  const large = await A.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(lengthTest)}})})).json()`);
+  await A.go('/liedjes/'+large.id);
+  check(await A.until(`return document.getElementById('src').value.includes('8 maal 24')`),'the entire long sheet opened');
+  const original = await src();
+  const selectAt = (name,i) => A.ev(`const s=document.querySelector('#alignDlg [data-al-${name}]');s.focus();s.selectedIndex=${i};s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  for (const [w,h] of [[1440,900],[390,844]]) {
+    await A.size(w,h);
+    await A.ev('document.getElementById("src").setSelectionRange(0,0)');
+    await editorTool(A,'Uitlijnen');
+    check(await A.until(`const d=document.querySelector('#alignDlg[open]');return d?.querySelector('[data-al-section]')?.options.length===8&&d.querySelector('#alPurpose').textContent.includes('lettergreep')&&d.querySelector('#alPurpose').textContent.includes('Meespelen → Timing')`),'sung sections only, with the path to Timing at '+w);
+    await selectAt('section',7);
+    await selectAt('line',23);
+    await sleep(180);
+    const geometry = await A.ev(`const d=document.querySelector('#alignDlg'),stage=d.querySelector('.alStage'),list=d.querySelector('.alLines'),last=list.querySelector('[aria-selected=true]');
+      const l=list.getBoundingClientRect(),r=last.getBoundingClientRect(),s=stage.getBoundingClientRect();
+      const targets=['[data-al-section]','[data-al-line]','.alChip.sel','[data-a=r]','.alFoot [data-a=close]'].map(q=>{
+        const el=d.querySelector(q),box=el.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2;
+        return {q,ok:box.height>=44&&box.width>=44&&el.contains(document.elementFromPoint(x,y)),x,y};
+      });
+      return {targets,selected:last.dataset.li==='23'&&d.querySelector('[data-al-section]').selectedIndex===7,
+        copies:new Set([...d.querySelectorAll('[data-a=copy]')].map(b=>b.textContent)).size,
+        active:stage.textContent.includes('8 maal 24')&&document.activeElement?.matches('.alChip.sel'),
+        follows:list.scrollHeight>list.clientHeight&&r.top>=l.top-1&&r.bottom<=l.bottom+1,
+        fits:[d,list,stage,...d.querySelectorAll('.alWork,.alLine,.alJump,.alPreview,.alLines button')].every(e=>e.scrollWidth<=e.clientWidth+1),
+        side:l.left>=s.right-1&&l.top<s.bottom};`);
+    check(geometry.active&&geometry.copies===7&&geometry.selected&&geometry.follows&&geometry.fits&&geometry.side===(w===1440)&&geometry.targets.every(x=>x.ok),'last line is editable with its own bounded preview at '+w,geometry);
+    await shot('uitlijnen-long-'+w);
+    const right = geometry.targets[3];
+    await mouse('mousePressed',right); await mouse('mouseReleased',right,0);
+    const expected = original.split('\n'), finalRow=expected.findIndex(x=>x.includes('8 maal 24'))-1;
+    expected[finalRow]='      C       G';
+    check(await src()===expected.join('\n'),'the visible nudge moves only the chord on the final line at '+w,await row(finalRow));
+    await selectAt('section',0);
+    await A.click('#alignDlg [data-a=undo]');
+    check(await src()===original&&await A.ev(`return document.querySelector('#alignDlg .alStage').textContent.includes('8 maal 24')`),'undo restores the late verse and returns focus there at '+w);
+    await A.click('#alignDlg .alFoot [data-a=close]');
+    await A.until('return !document.getElementById("alignDlg")');
+  }
+
   finish();
 } catch (e) {
   finish(e);

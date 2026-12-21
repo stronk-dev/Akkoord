@@ -9,8 +9,9 @@ import { moveBarAt, snapBar, stepBarAt } from '../song/bars.ts';
 import { slices } from '../song/stage.ts';
 import { moveChord } from '../song/anchor.ts';
 import { syllables, snapCol, type Syl } from '../song/syllable.ts';
-import { editRow, stepChord, shiftLine, shiftSection, removeAt, renameChord, copyTargets, copySection, sectionOfRow, sectionsOf, songEnglish, type SectionRef, type PairRef } from '../song/realign.ts';
+import { editRow, stepChord, shiftLine, shiftSection, removeAt, renameChord, matchingSections, copySection, sectionAt, sectionsOf, songEnglish, type PairRef } from '../song/realign.ts';
 import { esc, type CtxItem } from './core.ts';
+import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 
 export interface AlignHost {
@@ -67,12 +68,27 @@ const CSS = `
 #alignDlg .grp{display:inline-flex;gap:4px;align-items:center;padding-right:8px;margin-right:2px;border-right:1px solid var(--line)}
 #alignDlg .grp:last-child{border-right:0}
 #alignDlg input.alName{width:7em;font-family:${MONO}}
-#alignDlg .alLines{display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:4px;flex:1 0 8em;overflow:auto;scrollbar-gutter:stable}
+#alignDlg .alIntro{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
+#alignDlg .alPurpose{margin:0;flex:1 1 270px;line-height:1.45}
+#alignDlg .alPurpose b{color:var(--ink)}
+#alignDlg .alJump{display:flex;gap:8px;align-items:center;min-width:0;max-width:100%}
+#alignDlg .alJump select{height:44px;min-width:0;max-width:100%;font-size:16px}
+#alignDlg .alJump [data-al-section]{width:min(28vw,340px)}
+#alignDlg .alJump [data-al-line]{flex:none;max-width:48%}
+#alignDlg [data-a=copy]{max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:44px}
+#alignDlg .alCopies summary{cursor:pointer;min-height:44px;align-content:center}
+#alignDlg .alCopies .row{max-height:24dvh;overflow:auto}
+#alignDlg .alWork{display:contents}
+#alignDlg .grp{min-width:0;max-width:100%}
+#alignDlg .grp button{min-width:44px;min-height:44px;justify-content:center}
+#alignDlg .grp input{min-height:44px}
+#alignDlg .grp b{overflow-wrap:anywhere;white-space:normal}
+#alignDlg .alLines{min-height:0;max-height:36dvh;display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:4px;flex:1 0 8em;overflow:auto;scrollbar-gutter:stable}
 .alLines button{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);text-align:left;font:clamp(14px,1.2vw,18px)/1.35 ${MONO};white-space:pre;min-height:44px;padding:8px;background:transparent;border-color:transparent}
 .alLines .alPreview{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .alPreview b,.alPreview span{display:block}
 #alignDlg .alFoot{position:sticky;bottom:0;background:var(--bg);padding-block:6px;z-index:2}
-#alignDlg .alFoot button{min-height:42px}
+#alignDlg .alFoot button{min-height:44px}
 .alLines button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent);color:inherit}
 .alLines button b{color:var(--acc)}
 .alLines button.doubt{box-shadow:inset 3px 0 0 #f5b400}
@@ -82,8 +98,7 @@ const CSS = `
   #alignDlg .grp:first-child{width:100%;display:grid;grid-template-columns:44px 44px minmax(0,1fr) auto 44px}
   #alignDlg .grp:first-child b{grid-column:1/-1}
   #alignDlg .grp b{overflow-wrap:anywhere}
-  /* 44 px wide (U88 touch targets): the hit area then stays inside the button's own width. */
-  #alignDlg .grp button{min-width:44px;min-height:36px;justify-content:center;padding-inline:5px}
+  #alignDlg .grp button{padding-inline:5px}
   #alignDlg .grp input.alName{width:100%;min-width:0;font-size:16px;padding-inline:6px}
   #alignDlg .alLines{grid-template-columns:minmax(0,1fr)}
   #alignDlg .alFoot{gap:4px}
@@ -94,9 +109,20 @@ const CSS = `
   #alignDlg .alStage{padding:12px 8px}
   dialog#alignDlg{scroll-padding-top:94px;scroll-padding-bottom:62px}
   #alignDlg .row>.small{overflow-wrap:anywhere}
-  #alignDlg [data-a=copy]{white-space:normal;overflow-wrap:anywhere}
   #alignDlg :is([data-a=prev],[data-a=next]){padding-inline:6px}
   #alignDlg .alMsg:empty{display:none}
+}
+@media(max-width:700px){
+  #alignDlg .alJump{width:100%}
+  #alignDlg .alJump [data-al-section]{flex:1}
+}
+@media(min-width:1100px) and (min-height:640px){
+  #alignDlg .alWrap{height:100%;display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,24vw,420px);grid-template-rows:auto auto minmax(0,1fr) auto}
+  #alignDlg :is(.alHead,.alIntro,.alFoot){grid-column:1/-1}
+  #alignDlg .alWork{display:flex;flex-direction:column;min-width:0;overflow:auto;gap:12px;scrollbar-gutter:stable}
+  #alignDlg .alWork>*{flex:none}
+  #alignDlg .alLines{max-height:none;min-width:0;border-left:1px solid var(--line);padding-left:10px}
+  #alignDlg .alLines button{font-size:15px}
 }
 @media(max-width:350px){#alignDlg .alFoot .ic{display:none}}
 @media (pointer:coarse){#alignDlg .kbd{display:none}}@media (pointer:fine){#alignDlg .touch{display:none}}
@@ -142,7 +168,7 @@ export function chordItems(host: AlignHost, row: number, tok: number): CtxItem[]
     { label: 'Naar volgende lettergreep', icon: 'right', off, run: step(1) },
     { label: 'Naar het begin van de regel', icon: 'start', off, run: () => apply(host, editRow(host.text(), row, (c, l) => { const s = syllables(l)[0]; const m = moveChord(c, l, tok, s ? s.col : 0); return [m.chords, m.lyric] })) },
     { label: 'Akkoord wijzigen…', icon: 'pencil', off, run: () => openAlign(host, row, tok, 'name') },
-    { label: 'Uitlijnen…', icon: 'align', hint: 'Grote regel, slepen en schuiven', off, run: () => openAlign(host, row, tok) },
+    { label: 'Uitlijnen…', icon: 'align', hint: tr('align.question'), off, run: () => openAlign(host, row, tok) },
     { label: 'Akkoord verwijderen', icon: 'x', danger: true, off, run: () => apply(host, removeAt(host.text(), row, tok)) },
   ];
 }
@@ -156,35 +182,46 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
   css();
   document.getElementById('alignDlg')?.remove();
   // From a row outside any sung lines (the header, an instrumental part): the next section with chords over words.
-  const all = sectionsOf(host.text()).filter(s => s.pairs.length);
-  const here = sectionOfRow(host.text(), row);
+  // A drag only changes the candidate column. Parse the sheet again after
+  // a text edit, never on every pointer movement through a long verse.
+  let source = host.text(), sections = sectionsOf(source), english = songEnglish(source);
+  const sheet = () => {
+    const next = host.text();
+    if (source !== next) {
+      source = next;
+      sections = sectionsOf(source);
+      english = songEnglish(source);
+    }
+    return sections;
+  };
+  const all = sections.filter(s => s.pairs.length);
+  const here = sectionAt(sections, row);
   const start = here?.pairs.length ? here : all.find(s => s.row > row) ?? all[0];
   if (!start) return;
   const dlg = document.createElement('dialog');
   dlg.id = 'alignDlg';
   dlg.setAttribute('aria-labelledby', 'alT');
+  dlg.setAttribute('aria-describedby', 'alPurpose');
   document.body.append(dlg);
   let secRow = start.row;
   let li = Math.max(0, start.pairs.findIndex(p => p.row === row));
   // picked: the user chose a chord, so tapping a syllable moves it; otherwise a tapped syllable waits for a chord.
   let sel = Math.max(0, tok ?? 0), pend = -1, picked = tok !== undefined;
-  const undo: { before: string; after: string }[] = [], redo: typeof undo = [];
+  const undo: { before: string; after: string; secRow: number; line: number }[] = [], redo: typeof undo = [];
   let drag: { el: HTMLElement; tok: number; x0: number; y0: number; col0: number; to: number; on: boolean; pid: number } | null = null;
   let msg = '';
 
-  const section = (): SectionRef | null => {
-    const s = sectionOfRow(host.text(), Math.max(0, secRow));
-    return s && s.row === secRow ? s : sectionOfRow(host.text(), row);
-  };
+  const section = () => sheet().find(s => s.row === secRow) ?? sectionAt(sections, row);
+  let lastSection: ReturnType<typeof section>, lastTargets: ReturnType<typeof matchingSections> = [];
   const cur = () => { const s = section(); if (!s || !s.pairs.length) return null; li = Math.min(li, s.pairs.length - 1); return { s, p: s.pairs[li] } };
-  const en = () => songEnglish(host.text());
+  const en = () => english;
   const say = (t: string) => { msg = t; const m = dlg.querySelector('.alMsg'); if (m) m.textContent = t };
 
   function commit(next: string, note = '') {
     const before = host.text();
     if (next === before) { if (note) say(note); return false }
     host.apply(next);
-    undo.push({ before, after: host.text() }); redo.length = 0;
+    undo.push({ before, after: host.text(), secRow, line: li }); redo.length = 0;
     if (undo.length > 100) undo.shift();
     msg = note; draw();
     return true;
@@ -195,6 +232,7 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
     const want = which === 'before' ? e.after : e.before;
     if (host.text() !== want) { undo.length = redo.length = 0; say('De tekst is intussen veranderd: ongedaan maken kan hier niet meer.'); draw(); return }
     host.apply(which === 'before' ? e.before : e.after);
+    secRow = e.secRow; li = e.line; pend = -1;
     to.push(e); msg = ''; draw();
   }
   const doUndo = () => back(undo, redo, 'before');
@@ -239,13 +277,32 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
     sel = Math.min(Math.max(0, sel), toks.length - 1);
     const doubt = host.doubt?.() ?? new Set<number>();
     const ro = !host.editable();
-    const targets = copyTargets(host.text(), p.row);
+    if (s !== lastSection) {
+      lastSection = s;
+      lastTargets = matchingSections(sections, s);
+    }
+    const targets = lastTargets;
+    const choices = sections.filter(q => q.pairs.length);
+    const jump = choices.length > 1 || s.pairs.length > 1;
+    // Match the section selector's numbering when headings repeat.
+    const labels = new Map<number,string>();
+    const names = new Set(choices.map(q => q.name));
+    if (names.size !== choices.length) choices.forEach((q,i) => labels.set(q.row, `${i+1}. ${q.name || 'Liedje'}`));
+    const copies = targets.map(t => `<button class="sm" data-a="copy" data-to="${t.row}" data-tip="${t.same ? 'Zelfde akkoordenschema: elk akkoord komt op dezelfde lettergreep (tel) als hier' : 'Zelfde aantal akkoorden, andere namen: alleen de plaatsen worden gekopieerd'}" ${ro ? 'disabled' : ''}>${icon('copy')} ${esc(labels.get(t.row) || t.name || 'Liedje')}${t.same ? '' : ' (andere akkoorden)'}</button>`).join('');
     const name = s.name || 'Liedje';
     dlg.innerHTML = `<div class="alWrap">
-      <div class="alHead">${icon('align')}<h2 id="alT">Uitlijnen</h2><span class="small">${esc(name)} · regel ${li + 1} van ${s.pairs.length}</span><span class="sp"></span>
+      <div class="alHead">${icon('align')}<h2 id="alT">Uitlijnen</h2>${jump ? '' : `<span class="small">${esc(name)}</span>`}<span class="sp"></span>
         <button class="sm" data-a="undo" ${undo.length ? '' : 'disabled'} data-tip="Ongedaan maken (Ctrl+Z)" aria-label="Ongedaan maken">${icon('undo')}</button>
         <button class="sm" data-a="redo" ${redo.length ? '' : 'disabled'} data-tip="Opnieuw (Ctrl+Shift+Z)" aria-label="Opnieuw">${icon('redo')}</button>
         <button class="sm" data-a="close" aria-label="Sluiten">${icon('x')}</button></div>
+      <div class="alIntro">
+        <p class="small alPurpose" id="alPurpose"><b>${esc(tr('align.question'))}</b> ${esc(tr('align.timing'))}</p>
+        ${jump ? `<div class="alJump">
+          <select data-al-section aria-label="${esc(tr('align.section'))}" ${choices.length<2?'disabled':''}>${choices.map((q,i) => `<option value="${q.row}" ${q===s?'selected':''}>${i+1}. ${esc(q.name || 'Liedje')}</option>`).join('')}</select>
+          <select data-al-line aria-label="${esc(tr('align.line'))}" ${s.pairs.length<2?'disabled':''}>${s.pairs.map((_,i) => `<option value="${i}" ${i===li?'selected':''}>${esc(tr('align.line'))} ${i+1} / ${s.pairs.length}</option>`).join('')}</select>
+        </div>` : ''}
+      </div>
+      <div class="alWork">
       <div class="alStage"></div>
       <span class="small">Sleep een akkoord naar een lettergreep, of tik een akkoord en daarna de lettergreep.<span class="kbd"> Pijltjes: per lettergreep · Alt+pijltje: per letter · Shift+pijltje: hele regel · Alt+PageDown / PageUp: ander akkoord · ↑↓: regel · Ctrl+Z: terug.</span></span>
       <div class="row">
@@ -262,8 +319,10 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
           <button class="sm" data-a="secL" aria-label="Hele sectie naar links" data-tip="Alle akkoorden van deze sectie een lettergreep naar links" ${ro ? 'disabled' : ''}>${icon('left')}</button>
           <button class="sm" data-a="secR" aria-label="Hele sectie naar rechts" data-tip="Alle akkoorden van deze sectie een lettergreep naar rechts" ${ro ? 'disabled' : ''}>${icon('right')}</button></span>
       </div>
-      ${targets.length ? `<div class="row"><span class="small">Uitlijning van ${esc(name)} kopiëren naar</span>${targets.map(t => `<button class="sm" data-a="copy" data-to="${t.row}" data-tip="${t.same ? 'Zelfde akkoordenschema: elk akkoord komt op dezelfde lettergreep (tel) als hier' : 'Zelfde aantal akkoorden, andere namen: alleen de plaatsen worden gekopieerd'}" ${ro ? 'disabled' : ''}>${icon('copy')} ${esc(t.name || 'Liedje')}${t.same ? '' : ' (andere akkoorden)'}</button>`).join('')}</div>` : ''}
-      <div class="alLines" role="listbox" aria-label="Regels van ${esc(name)}">${s.pairs.map((q, i) => `<button role="option" aria-selected="${i === li}" class="${i === li ? 'on' : ''}${doubt.has(q.row) ? ' doubt' : ''}" data-li="${i}"></button>`).join('')}</div>
+      ${targets.length>3 ? `<details class="alCopies"><summary>Uitlijning kopiëren naar…</summary><div class="row">${copies}</div></details>`
+        : copies ? `<div class="row"><span class="small">Uitlijning van ${esc(name)} kopiëren naar</span>${copies}</div>` : ''}
+      </div>
+      <div class="alLines" role="listbox" aria-label="Regels van ${esc(name)}">${s.pairs.map((q, i) => `<button role="option" tabindex="${i === li ? 0 : -1}" aria-selected="${i === li}" class="${i === li ? 'on' : ''}${doubt.has(q.row) ? ' doubt' : ''}" data-li="${i}"></button>`).join('')}</div>
       <div class="row alFoot"><button class="sm" data-a="prev" ${li ? '' : 'disabled'}>${icon('up')} Vorige regel</button><button class="sm" data-a="next" ${li + 1 < s.pairs.length ? '' : 'disabled'}>${icon('down')} Volgende regel</button>
         <span class="small alMsg" role="status">${esc(msg)}</span><span class="sp"></span><button class="pri" data-a="close">Klaar</button></div>
     </div>`;
@@ -339,6 +398,16 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
     if (refocus) focusSel();
   }
 
+  dlg.addEventListener('change', e => {
+    const target = e.target;
+    if (!(target instanceof HTMLSelectElement)) return;
+    if (target.hasAttribute('data-al-section')) { secRow = +target.value; li = 0 }
+    else if (target.hasAttribute('data-al-line')) li = +target.value;
+    else return;
+    sel = 0; pend = -1; picked = false; msg = '';
+    draw(); focusSel();
+  });
+
   // ---------- pointer: drag a chip, tap a chip, tap a syllable ----------
   const lyric = () => cur()?.p.lyric ?? '';
   const mark = (col: number) => dlg.querySelectorAll<HTMLElement>('.alSyl').forEach(e => e.classList.toggle('tgt', +e.dataset.c! === col));
@@ -395,7 +464,7 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
       pend = pend === col ? -1 : col; draw(); return;
     }
     const li2 = t.closest<HTMLElement>('[data-li]');
-    if (li2) { li = +li2.dataset.li!; sel = 0; pend = -1; draw(); return }
+    if (li2) { dlg.scrollTop = 0; li = +li2.dataset.li!; sel = 0; pend = -1; draw(); return }
     const b = t.closest<HTMLElement>('[data-a]');
     if (!b || (b as HTMLButtonElement).disabled) return;
     const c = cur(); if (!c) return;
@@ -434,6 +503,7 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
 
   // ---------- keyboard ----------
   dlg.addEventListener('keydown', e => {
+    if ((e.target as HTMLElement).closest('select')) return;
     const inInput = (e.target as HTMLElement).closest('input');
     if (inInput) { if (e.key === 'Enter') { e.preventDefault(); rename() } return }
     const mod = e.ctrlKey || e.metaKey;

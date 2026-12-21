@@ -1,4 +1,10 @@
 {
+  "align.question": "Sur quelle syllabe tombe l’accord ?",
+  "align.timing": "Pour synchroniser le texte avec un enregistrement, choisis Jouer avec → Timing.",
+  "align.section": "Section",
+  "align.line": "Ligne",
+  "timing.question": "Quand commence chaque ligne dans cette interprétation ?",
+  "timing.align": "Pour placer un accord sur le bon mot, choisis Modifier → Gereedschap → Uitlijnen.",
   "tabsheet.for": "Pour",
   "tabsheet.where": "Emplacement",
   "tabsheet.strings": "Cordes",

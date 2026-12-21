@@ -1,6 +1,7 @@
 // The editor offers one labelled tools menu. Only the active tool
 // needs space for its options, above the text or below it on a phone.
 import { esc, menu } from './core.ts';
+import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { TOOL_NAME, type EraseWhat, type ToolId } from '../song/tools.ts';
 import { fmtSteps } from '../song/chord.ts';
@@ -36,7 +37,7 @@ const TIP: Record<ToolId, string> = {
   bars: 'Maatstrepen hier: tik een akkoordregel of sectiekop. De maten komen uit Tempo, Maat en de tijden in de tekst; zang krijgt geen maatstrepen.',
   erase: 'Wissen: akkoorden of maatstrepen weghalen op één plek. De tekst blijft altijd staan.',
   transpose: 'Transponeren hier: alleen het deel dat je tikt hoger of lager, de rest en de toonsoort blijven.',
-  align: 'Uitlijnen: akkoorden op de juiste lettergreep zetten in de regel die je tikt.',
+  get align() { return tr('align.question') },
 };
 const HINT: Record<ToolId, string> = {
   bars: 'Tik een akkoordregel of sectiekop.',

@@ -1,4 +1,10 @@
 {
+  "align.question": "Op welke lettergreep valt het akkoord?",
+  "align.timing": "Laat de tekst meelopen met een opname via Meespelen → Timing.",
+  "align.section": "Sectie",
+  "align.line": "Regel",
+  "timing.question": "Wanneer begint elke regel in deze uitvoering?",
+  "timing.align": "Zet een akkoord boven het juiste woord via Bewerken → Gereedschap → Uitlijnen.",
   "tabsheet.for": "Voor",
   "tabsheet.where": "Waar",
   "tabsheet.strings": "Snaren",
