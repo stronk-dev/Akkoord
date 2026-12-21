@@ -76,6 +76,14 @@ try{
     await b.go(day);
     await b.ev(`document.documentElement.dataset.theme='${theme}'`);
     check(await visible(b,'.bc-event a'),w+' viewer finds the broadcast on the appointment');
+    // Model the initial response while the provider still has the first
+    // recording pending. Keep the actual grant and all later replies.
+    if(w===1440)await b.ev(`const actual=window.fetch;window.fetch=async (...args)=>{
+      const r=await actual(...args);
+      if(!r.ok||!new URL(args[0].url||args[0],location.href).pathname.endsWith('/streams/${id}/play'))return r;
+      window.fetch=actual;window.joinedBeforeReady=true;
+      return Response.json({...await r.json(),parts:[]});
+    }`);
     await b.click('.bc-event a');
     check(await b.until(`return location.pathname.endsWith('/live/${id}')&&window.edges.some(e=>e.host==='playback.test'&&e.safe&&e.token)&&!document.querySelector('#vLive [data-count]')`,9000),w+' WHEP with short grant, no count');
     check(await b.until(`const v=document.querySelector('#vLive video');return v&&!v.canPlayType('application/vnd.apple.mpegurl')&&v.srcObject?.active&&!v.paused&&v.currentTime>0`),w+' live video plays without native HLS');
@@ -107,6 +115,10 @@ try{
         return window.edges.length>${before}&&e.safe&&e.token&&e.offset===null&&(${condition})`);
       check(ok,w+' '+label,ok?undefined:await b.ev('return window.edges.at(-1)'));
     };
+    if(w===1440)check(await b.ev('return !!window.joinedBeforeReady'),'initial live grant predates the recording');
+    const ready=()=>sql(`SELECT state FROM fw_objects WHERE id=${part}`)==='ready';
+    for(let i=0;i<100&&!ready();i++)await sleep(100);
+    check(ready(),w+' the recording is playable by the first seek');
     await seek('first',`Number(e.part)===${part}&&e.start===null`,'start at the beginning of the recording');
     await seek('edge','e.part===null&&e.start===null','back to live');
     await seek('back',`Number(e.part)===${part}&&e.start!==null&&Math.abs(max-Number(e.start)-30)<=3`,'rewind thirty seconds');

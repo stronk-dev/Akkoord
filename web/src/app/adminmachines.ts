@@ -155,7 +155,7 @@ export function pauseText(m:Pick<OvMachine,'duties'>) {
 export function machinesLayout() {
   return `<section id="admMachines" aria-labelledby="admMachinesH">
       <div class="admrow"><h3 id="admMachinesH" class="grow">${icon('device')} ${uiText('uiBeheer.machines')}</h3>
-        <button type="button" class="sm pri" data-machine-add>${icon('plus')} ${uiText('uiBeheer.machineToevoegen')}</button></div>
+        <button type="button" class="sm pri" data-machine-add disabled>${icon('plus')} ${uiText('uiBeheer.machineToevoegen')}</button></div>
       <p id="admMachSummary" role="status"><i></i><span>${uiText('uiBeheer.machinesLaden')}</span></p>
       <div data-listener></div>
       <details id="admOverview" hidden><summary>${uiText('ik.tabOverzicht')}</summary><div data-overview></div></details>
@@ -628,6 +628,7 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
     await redraw();
   };
   const add=root.querySelector<HTMLButtonElement>('[data-machine-add]')!;
+  add.disabled=false;
   add.onclick=()=>{
     if(o.listener!=='on'){
       void modal({title:uiText('uiBeheer.koppelenStaatUit'),note:`${uiText('uiLiedjes.zet')} <code>AKKOORD_MACHINES_LISTEN</code> ${uiText('uiBeheer.inDeDeployInstellingenEen')} <code>127.0.0.1:42090</code>${uiText('uiBeheer.enDeployOpnieuwDaarnaKun')} <span data-grant-intro>`+grantIntro+'</span>',ok: uiText('uiIk.begrepen')});

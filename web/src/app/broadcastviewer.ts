@@ -135,6 +135,13 @@ function viewer(id:number){
       if(useHLS)return tune(when,piece,false,hideOnly);
       return failed();
     }
+    // A recording may become playable between joining and the first seek.
+    // Use the fresh manifest to request its own grant before opening the
+    // media edge. A forced part or an explicit fallback never recurses.
+    if(target!==undefined && forcePart===undefined && when<edge()-1){
+      const ready=partAt(r.j.parts||[],when,edge());
+      if(ready && ready.id!==piece?.id)return tune(when,ready,useHLS,hideOnly);
+    }
     const signed=fwMediaURL(r.j.url,r.j.token);
     if(!signed)return failed();
     grant=r.j;part=piece?.id||0;

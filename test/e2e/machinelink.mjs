@@ -66,7 +66,20 @@ try {
   const p = await page(base);
   await p.join(invite, 'Anna');
   execFileSync(bin, ['admin', 'grant', '-account', sql('SELECT min(id) FROM accounts'), '-data', db]);
+  // Hold the real response until the page has rendered. A click before
+  // the machine listener is known used to have no handler.
+  const gate = await p.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const machineFetch=window.fetch;
+    window.fetch=async (...args)=>{
+      const url=new URL(args[0].url||args[0],location.href);
+      if(url.pathname.endsWith('/admin/machines/overview')&&!window.resumeMachines)
+        await new Promise(resolve=>window.resumeMachines=resolve);
+      return machineFetch(...args);
+    }`});
   await p.go('/beheer?tab=machines');
+  check(await p.until(`return !!window.resumeMachines && document.querySelector('${linked} [data-machine-add]')?.disabled`), 'the add button waits for the listener state');
+  await p.ev('window.resumeMachines?.()');
+  await p.send('Page.removeScriptToEvaluateOnNewDocument',gate);
   check(await p.until(`return document.querySelectorAll('${linked} #admMachineCards [data-machine]').length===1&&!!document.querySelector('${linked} [data-machine=app]')&&!document.querySelector('${linked} [data-machine-add]').disabled`, 10000),
     'only Deze server yet, and Machine toevoegen is available', await p.ev(`return document.querySelector('${linked}')?.textContent`));
   check(await p.ev(`return /127\\.0\\.0\\.1:\\d+/.test(document.querySelector('${linked} [data-listen]').textContent)`), 'the page names the private listener address');
