@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseSong } from '../song/parse.ts';
 import { resolve, type Grip } from '../song/resolve.ts';
 import { vormKey, pairKey, loopKey } from './vorm.ts';
-import { songBron, collectieBron, mergeBronnen, gigSong, mixWalk, rememberedTempo, oldShapes, coverage, shapesOf, wisselKey } from './bron.ts';
+import { songBron, collectieBron, mergeBronnen, gigSong, mixWalk, rememberedTempo, oldShapes, shapesOf, wisselKey } from './bron.ts';
 
 const F: Grip = { n: 'F', b: 1, f: [1, 3, 3, 2, 1, 1], g: [1, 3, 4, 2, 1, 1] };
 const Em: Grip = { n: 'Em', b: 1, f: [0, 2, 2, 0, 0, 0], g: [0, 2, 3, 0, 0, 0] };
@@ -124,13 +124,4 @@ test('remembered tempo follows the shapes across songs; old rows by label', () =
   const { r } = res(TWO);
   assert.equal(oldShapes('Em>F', 'Refrein', r), k);
   assert.equal(oldShapes('garbage', '', r), '');
-});
-
-test('coverage: occurrences of the song in the set, missing chords named once', () => {
-  const { s, r } = res(ONE);
-  const c = coverage(new Set([vormKey(Em), vormKey(F)]), s, r);
-  assert.equal(c.total, 4 + 2 + 4);
-  assert.equal(c.covered, 10 - 2);
-  assert.deepEqual(c.missing.map(m => m.sym), ['C']);
-  assert.equal(coverage(new Set([vormKey(Em), vormKey(F), vormKey(C)]), s, r).missing.length, 0);
 });

@@ -1473,9 +1473,8 @@ link to the shared space.
 - **Collecties are personal by default** (Dec 2026, PRACTICE.md §4): only you
   see a new one ("· van mij"); *Deel met de band* gives it to the band (one
   way). Device-only ones (signed out) offer *Bewaren in mijn account*.
-  *Oefenen* opens the trainer on it (its order is a reeks); *Liedjes* shows
-  which band songs it covers (*Speelbaar*, *Bijna* with the missing chords,
-  *Deels*), by grip shape for your instrument.
+  The collection shows its grips in order. *Oefenen* opens the trainer on
+  that order as a reeks.
 - **Gebruik in liedje** (PRACTICE.md §9 B and C). *Waar zit deze reeks?*
   (Grepen, and the trainer on a collectie) lists every song section where the
   collectie's order sits (as a loop): *precies*, *verschoven, +2 halve tonen*
@@ -2622,7 +2621,7 @@ Start at the song's actions or context menu. A fixed lineup needs no edits. Chan
   `/oefenen?bron=song:N|setlist:N|gig|lijst|coll:<id>[&sectie=…][&oefening=wissels|reeks|mix]`.
 - Code: pure `music/practice.ts` (list order, gig cue), `music/changes.ts`
   (difficulty), `music/vorm.ts` and `music/bron.ts` (bronnen, wissels,
-  reeksen, gig transpose, door elkaar, tempo memory, coverage), UI
+  reeksen, gig transpose, door elkaar, tempo memory), UI
   `app/practice.ts`, server `store/practice.go`, `server/practice.go`.
 ## 4d. Opnames: session recordings (built Dec 2026)
 
