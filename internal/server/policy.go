@@ -89,7 +89,11 @@ Back-ups staan [[waar: "op een tweede schijf bij de beheerder thuis" of "bij (be
 
 {{pages}}
 {{musician}}
+{{discover}}
 {{agenda}}
+
+## Delen via een geheime luisterlink
+{{preview}}
 
 ## Jouw rechten
 Je mag zien wat we van je hebben, het meenemen, laten verbeteren of laten verwijderen.
