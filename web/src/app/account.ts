@@ -47,7 +47,7 @@ export function accountRowsHtml(): string {
     + row({ id: 'mail', label: t('set.mailH'), valueId: 'aMailVal', words: 'e-mailadres mail email adres herstellen', editor: '<div id="aMail"></div>', attrs: 'hidden' })
     + row({ id: 'signin', label: t('set.signinRow'), labelId: 'signinH', valueId: 'signinVal', words: 'passkey wachtwoord gebruikersnaam inloggen beveiliging meldingen over je account', editor: '<div id="aSignin"></div>' })
     + '<div id="aAdmin"></div>'
-    + row({ id: 'return', label: 'Ik had al een account', hint: 'Telefoon kwijt en opnieuw binnengekomen? Haal je oude account terug; dit account gaat erin op.', words: 'oud account terug telefoon kwijt gestolen herstellen terugzetcode beheerder samenvoegen',
+    + row({ id: 'return', label: t('account.hadBefore'), hint: 'Telefoon kwijt en opnieuw binnengekomen? Haal je oude account terug; dit account gaat erin op.', words: 'oud account terug telefoon kwijt gestolen herstellen terugzetcode beheerder samenvoegen',
       action: `<button class="sm" data-b="return">${icon('link')} Oud account terughalen</button>` })
     + row({ id: 'link', label: t('set.linkRow'), more: t('set.open'), words: 'koppelen koppelcode twee accounts andere account samenvoegen dubbel account', editor: `<div id="aLinkBox">${linkHtml()}</div>` });
 }
