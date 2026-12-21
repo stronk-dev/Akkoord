@@ -208,3 +208,26 @@ test('FrameWorks is optional and its admin journey requires verification and a h
   assert.equal(view(true,true).state,'aan');
   assert.match(view(true,true).action.to,/focus=admFWBox/);
 });
+
+test('setup actions, disk limits and the Spotify callback follow the chosen language', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { useLanguage } = await import('./i18n.ts');
+  const facts = fresh();
+  facts.origin = 'https://akkoord.example/';
+  facts.catalogue!.free = 2.9 * GB;
+  try {
+    for (const language of ['en', 'de', 'fr'] as const) {
+      const dict = JSON.parse(readFileSync(new URL(`../../i18n/${language}.json`, import.meta.url), 'utf8'));
+      useLanguage(language, dict);
+      const admin = byId(facts);
+      assert.equal(admin.liedjes.action.label, dict['journeyAdmin.spotify']);
+      assert.equal(admin.akkoorden.action.label, dict['journeyAdmin.download']);
+      const help = item(admin.liedjes, 'Spotify').note;
+      assert.ok(help.includes('https://akkoord.example/api/oauth/spotify/callback'));
+      assert.ok(help.includes('Client ID') && help.includes('Client Secret'));
+      const space = item(admin.liedjes, dict['uiBeheer.lokaleMusicBrainzIndex']).note;
+      assert.ok(space?.includes(language === 'en' ? '2.9 GB' : '2,9 GB'));
+      assert.doesNotMatch(help + space, /Maak een app|vraagt | vrij|maak nog/);
+    }
+  } finally { useLanguage('nl', null) }
+});

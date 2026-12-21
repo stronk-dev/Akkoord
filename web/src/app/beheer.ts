@@ -1,9 +1,9 @@
 import { serverProblem } from './serverproblem.ts';
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Operator views. The server verifies both admin rights and a fresh credential.
 // Never fetch band content to explain access or account state here.
 import { sectionHome } from './sectionlinks.ts';
-import { tabs, views, route, path, link, positive, list, listStyle, type Tab, type Page } from './adminlists.ts';
+import { tabs as tabRoutes, views, route, path, link, positive, list, listStyle, type Tab, type Page } from './adminlists.ts';
 import { dashboard, dashboardStyle, count, attentionCount, type Attention } from './admindashboard.ts';
 import { $, api, app, formDialog, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
 import { lastDay } from './bandplan.ts';
@@ -360,12 +360,15 @@ function updateNavigation() {
   const warning = root.querySelector<HTMLElement>('#admIncident')!;
   warning.hidden = !paused.length;
   warning.innerHTML = paused.length ? `${icon('warn')}<b>${uiText('uiBeheer.gepauzeerd2')} ${paused.map(([,label])=>label).join(' · ')}</b> ${link('Pauzes beheren','toelaten',{focus:'admPauses'})}` : '';
-  for (const [k,label] of tabs) {
+  for (const [k] of tabRoutes) {
+    const label=adminTab(k);
     const n=count(ov,k);
     root.querySelector('#admTab-'+k)!.innerHTML=label+(n?` <span class="admpill warn">${n}</span>`:'');
     root.querySelector('option[value="'+k+'"]')!.textContent=label+(n?' ('+n+')':'');
   }
 }
+
+function adminTab(k:Tab) { return ({overzicht:uiText('ik.tabOverzicht'),toelaten:uiText('copy.admit'),bewaken:uiText('journeyAdmin.watch'),inrichten:uiText('journeyAdmin.setup'),publiek:uiText('uiScene.publiek'),bands:uiText('firstguide.bands'),plannen:uiText('uiBeheer.plannen'),mensen:uiText('firstday.people'),moderatie:uiText('journeyAdmin.moderate'),machines:uiText('uiBeheer.machines'),logboek:uiText('uiOverleg.logboek')})[k] }
 
 export async function showBeheer() {
   style();
@@ -388,8 +391,8 @@ export async function showBeheer() {
   root.innerHTML = `<div class="admrow"><h2 id="admH" class="grow">${icon('key')} ${uiText('firstday.admin')}</h2>
     <span class="small">${uiText('uiBeheer.wijzigingenStaanInHetLogboek')}</span></div>
     <div role="alert" id="admIncident" hidden></div>
-    <label class="admSelect">${uiText('uiBeheer.onderdeel')}<select aria-label="${uiAttribute('uiBeheer.beheeronderdeel')}">${tabs.map(([k,l])=>`<option value="${k}"${k===tab?' selected':''}>${l}</option>`).join('')}</select></label>
-    <div class="admtabs" role="tablist" aria-label="${uiAttribute('firstday.admin')}">${tabs.map(([k,l])=>`<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k===tab?0:-1}" data-tab="${k}" aria-selected="${k===tab}">${l}</button>`).join('')}</div>
+    <label class="admSelect">${uiText('uiBeheer.onderdeel')}<select aria-label="${uiAttribute('uiBeheer.beheeronderdeel')}">${tabRoutes.map(([k])=>`<option value="${k}"${k===tab?' selected':''}>${adminTab(k)}</option>`).join('')}</select></label>
+    <div class="admtabs" role="tablist" aria-label="${uiAttribute('firstday.admin')}">${tabRoutes.map(([k])=>`<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k===tab?0:-1}" data-tab="${k}" aria-selected="${k===tab}">${adminTab(k)}</button>`).join('')}</div>
     <div id="admBody"></div>`;
   $('vAdmin').scrollTop=0;
   updateNavigation();
@@ -1386,7 +1389,10 @@ async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
 }
 
 // ---------- server health ----------
-const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s / 60)} minuten` : s < 129600 ? `${Math.round(s / 3600)} uur` : `${Math.round(s / 86400)} dagen`;
+const ago = (s: number) => {
+  const [unit, scale] = s < 90 ? ['second',1] as const : s < 5400 ? ['minute',60] as const : s < 129600 ? ['hour',3600] as const : ['day',86400] as const;
+  return Math.round(s / scale).toLocaleString(locale(), {style:'unit',unit,unitDisplay:'long'});
+};
 
 const storageProtection=(w:StorageWorker)=>w.encrypted?
   uiText('uiBeheer.akkoordVersleuteltDeBestandenVoor'):uiText('uiBeheer.deOpslagbeheerderKanOokPriveopnames');
