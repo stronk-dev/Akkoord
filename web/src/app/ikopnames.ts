@@ -2,6 +2,7 @@
 // recordings retained on departure. The card only selects a sample.
 import { api, app, clientId, esc, modal, on, toast } from './core.ts';
 import { icon } from './icons.ts';
+import { mountVideos } from './videos.ts';
 import { bytes } from './units.ts';
 import { t } from './i18n.ts';
 import { day, libraryPage, type Place } from './ownlibrary.ts';
@@ -162,11 +163,12 @@ export async function showOwnRecordings(root: HTMLElement) {
   const picker = !!o.quota;
   root.innerHTML = `<div class="otop"><div>${title}
       <p class="onote">Je eigen opnames blijven hier als je een band verlaat of je kaart verwijdert.
-        ${picker ? `Alleen de opname die je kiest bij <a href="/ik/muzikantkaart">Muzikantkaart → Zo klinkt het</a> is te horen op je kaart.` : ''}</p></div>
+        ${picker ? `Alleen het geluid dat je kiest bij <a href="/ik/muzikantkaart">Muzikantkaart → Zo klinkt het</a> is te horen op je kaart.` : ''}</p></div>
       ${o.quota ? `<div><label class="btn sm pri" id="ownAdd">${icon('upload')} Opname toevoegen<input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" id="ownFile" aria-label="Opname toevoegen"></label>
       <small id="ownUse" role="status">Uploads · ${bytes(o.used ?? 0)} van ${bytes(o.quota)}</small></div>` : ''}</div>
     ${o.recordings.length + o.media.length > 8 || place.query ? `<input type="search" id="ownFind" value="${esc(place.query)}" aria-label="Opnames zoeken" placeholder="Zoek op naam of datum">` : ''}
-    <div id="ownResults"></div>`;
+    <div id="ownResults"></div><section id="ownVideos"></section>`;
+  if (picker) mountVideos(root.querySelector<HTMLElement>('#ownVideos')!, 'card');
   const results = root.querySelector<HTMLElement>('#ownResults')!;
   const find = root.querySelector<HTMLInputElement>('#ownFind');
   const search = () => {
@@ -184,7 +186,7 @@ export async function showOwnRecordings(root: HTMLElement) {
     </div>` : `<span class="onote">${media ? 'Foto’s en video’s' : 'Opnames'} (${total})</span>`;
     if (!total) {
       results.innerHTML = place.query.trim() ? `<p class="onote" role="status">Geen resultaten voor ‘${esc(place.query)}’.</p><button id="ownClear" class="sm">Zoekopdracht wissen</button>`
-        : `<p class="onote" id="ownNone">Nog geen opnames.</p>`;
+        : `<p class="onote" id="ownNone">Nog geen geluidsopnames.</p>`;
       const clear = results.querySelector<HTMLButtonElement>('#ownClear');
       if (clear && find) clear.onclick = () => { find.value = ''; search(); find.focus() };
       return;

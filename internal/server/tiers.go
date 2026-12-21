@@ -117,6 +117,8 @@ var personalRoutes = []string{
 // Each handler acts for the person: nothing of the open band is reachable
 // through them for TierHome (no band posts, no Interesse, no spaces).
 var homeRoutes = []string{
+	"GET /api/me/videos", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
+	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",
 	"GET /api/me/agenda", "GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
 	// An evening can be hosted without a band. The organizer acts only as the account.
 	"GET /api/scene/agenda", "GET /api/scene/events/{id}", "PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
@@ -134,7 +136,7 @@ var homeRoutes = []string{
 	// Own recordings on the card (cardrec.go, U71): the person's own, and Zo klinkt het by the card's rule.
 	"GET /api/me/opnames", "POST /api/me/opnames", "PUT /api/me/opnames/{id}", "DELETE /api/me/opnames/{id}",
 	"PUT /api/me/opnames/{id}/chunk", "POST /api/me/opnames/{id}/complete", "GET /api/me/opnames/{id}/audio",
-	"DELETE /api/me/muzikantkaart", "GET /api/muzikanten/{id}/opname",
+	"DELETE /api/me/muzikantkaart", "GET /api/muzikanten/{id}/opname", "GET /api/muzikanten/{id}/videos/{video}",
 	// Volgen (following.go): a musician or a band, as the person; private.
 	"PUT /api/muzikanten/{id}/follow", "PUT /api/scene/follow/{id}",
 	// The Prikbord (prikbord.go): the person's side (prikMay refuses band actions).
@@ -249,7 +251,7 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // can put their card on.
 var musicianRoutes = []string{
 	"GET /api/scene/voorjou",
-	"GET /api/muzikanten", "GET /api/muzikanten/{id}", "GET /api/muzikanten/{id}/photo", "GET /api/muzikanten/{id}/opname", "PUT /api/muzikanten/{id}/follow",
+	"GET /api/muzikanten", "GET /api/muzikanten/{id}", "GET /api/muzikanten/{id}/photo", "GET /api/muzikanten/{id}/opname", "GET /api/muzikanten/{id}/videos/{video}", "PUT /api/muzikanten/{id}/follow",
 	"GET /api/prikbord", "GET /api/prikbord/mine", "GET /api/prikbord/{id}", "POST /api/prikbord", "PUT /api/prikbord/{id}",
 	"POST /api/prikbord/{id}/renew", "POST /api/prikbord/{id}/close", "POST /api/prikbord/{id}/react", "DELETE /api/prikbord/{id}/react",
 	"POST /api/prikbord/{id}/interest/{iid}",

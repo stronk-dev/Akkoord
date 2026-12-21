@@ -409,6 +409,15 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_standalone_videos.sql") {
+		// A personal video uses the same durable processing and placement
+		// queue. The migration limits NULL to that subject and its job kinds.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"jobs", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE", "workspace_id INTEGER REFERENCES workspaces(id) ON DELETE CASCADE"},
+		}); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err
