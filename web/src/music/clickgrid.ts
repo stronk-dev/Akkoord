@@ -33,7 +33,7 @@ export function schedulePulse(p: Pulse, s: Sample, previous?: Window) {
   const from = Math.max(start, jump ? position - 0.025 * rate : Math.max(previous.through, position));
   const through = Math.min(end, position + 0.100 * rate);
   const beats = clicks(from, through, p.bpm, p.meter, p.anchor + p.offsetMs / 1000)
-    .map(c => ({ at: clock + Math.max(0, c.t - position) / rate, accent: p.accent && c.accent }));
+    .map(c => ({ beat: c.beat, sub: c.sub, at: clock + Math.max(0, c.t - position) / rate, accent: p.accent && c.accent }));
   return { cursor: { ...s, through }, beats, jump };
 }
 

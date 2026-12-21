@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Song metadata accepts a subdivision in `Tempo` and a grouping in `Maat`. The metronome and count-in schedule the same pattern on the audio clock.
 - Song rows derive the last eight evenings from a shared played-log
   snapshot. Both song headers use the displayed key and the existing
   metronome, with a static reduced-motion state.
