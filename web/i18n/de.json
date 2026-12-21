@@ -3076,5 +3076,6 @@
   "crew.movedPart": "Der Auftritt wurde verschoben. Neuer Termin ist der {day} ({part}).",
   "mediation.free": "{count} von {total} Mitgliedern können",
   "follow.choice": "Folgen bringt dir Neuigkeiten. Im Umfeld bist du dabei.",
-  "follow.private": "Folgen ist privat. {band} sieht nicht, wer folgt."
+  "follow.private": "Folgen ist privat. {band} sieht nicht, wer folgt.",
+  "lineup.more": "Mehr · Instrument und Einsatz"
 }

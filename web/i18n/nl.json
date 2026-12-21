@@ -3076,5 +3076,6 @@
   "crew.movedPart": "Het optreden is verplaatst naar {day} ({part}).",
   "mediation.free": "{count} van {total} leden kunnen",
   "follow.choice": "Volgen: je hoort nieuws. Aanhang: je zit erbij.",
-  "follow.private": "Volgen is privé: {band} ziet niet wie volgt."
+  "follow.private": "Volgen is privé: {band} ziet niet wie volgt.",
+  "lineup.more": "Meer · instrument en inzet"
 }

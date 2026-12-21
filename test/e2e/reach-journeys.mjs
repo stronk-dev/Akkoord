@@ -161,7 +161,10 @@ export const JOURNEYS = c => {
   const reviewSource = [tap('#rMain [data-a=more]', { vp: 1440 }), tap('#rMain [data-a=srcdel]', { vp: 1440 }),
     objMore, sheetItem('^Sessie verwerken', { vp: 390 })];
   const cutMenu = tap('.sRecs .sr-t[data-take] [data-rm]', { opener: true });
-  const addPart = [tap('#sRoles'), tap('.songRoles [data-role=add]')];
+  const chooseInstrument = [tap('.songRoles [data-role=add]'), tap('.songRoles .srExtra summary'),
+    pick('.songRoles .srExtra[open] select[name=instrument]', 'zang')];
+  const addPart = [tap('#sRoles'), ...chooseInstrument];
+  const importLyrics = [...songMore, tap('.pop [data-a=lyrics]'), tap('#fillPane [data-card=lyrics] [data-card-tab=paste]')];
   const startStage = tap('[data-a=playall]', { pre: true, wait: 8000 });
   const nextSong = [startStage, tap('#stagePlay', { pre: true, opt: true }),
     pedalTo("return document.getElementById('stageQ').textContent.startsWith('2/')")];
@@ -169,9 +172,9 @@ export const JOURNEYS = c => {
   const fixFret = [tap('#pages .ak-sf[data-fret-row="12"][data-col="3"]'),tap('#tabEdit.tgfix [data-k="5"]')];
   const addTab=[tap('#edTab',{vp:1440}),tap('#edAdd',{vp:390}),sheetItem('^Tab$',{vp:390})];
   const horns = [ctx({t:'In de avond',sel:`#vSongs[data-sheet-key="b${c.ids.blazerstraat}:0"] #pages .ak-ly`}),{...menu('Tab hieronder'),releaseResponse:true},tap('#tabEdit .tgpad [data-k="F#"]')];
-  const partsMenu=[tap('#edFold',{vp:1440}),tap('#edMore',{vp:390}),sheetItem('^Partijen$',{vp:390})];
+  const partsMenu=[tap('#edFold',{vp:1440}),tap('#edMore',{vp:390})];
   const labelParts=[...partsMenu,menu('Tabs zonder partij labelen')];
-  const undoFold=[{op:'replace',spec:'#src',text:{from:'De boot vaart uit',to:'De vloot vaart uit'}},...partsMenu,menu('Alles open'),{op:'undo',spec:'#src'}];
+  const undoFold=[{op:'replace',spec:'#textPane:has(#srcHl .h-summary) #src',text:{from:'De boot vaart uit',to:'De vloot vaart uit'}},...partsMenu,menu('Alles open'),{op:'undo',spec:'#src'}];
   // The phone editor fills the screen. Once it is open the selected
   // text tab is visible in place of the song toolbar's edit toggle.
   const editText = (pre=false) => tap('#pEdit, #vSongs.active.has-song[data-edit="1"] #textTab[aria-selected="true"]', {opt:true,pre});
@@ -649,6 +652,7 @@ export const JOURNEYS = c => {
     // K84: Sunday at the desk, a cover with chords from one site and words from another: the preview says which chords to check.
     // A desk import requires a preview. The initial trip to Liedjes counts,
     // even though the monthly target fits once the musician is in the list.
+    // After entering Liedjes, the importer chooses paste, enters the chart, then requests a preview before any shared save.
     J('lid-import-chordlist', 'lid', 'monthly', 'desk', 'Paste a chord list with its words and see which chords to check before saving (K84)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Liedjes → Liedje toevoegen → Plakken of bestand → Voorbeeld bekijken (unsure chords carry a ?)',
       steps: [...songs, tap('#sAdd'), menu('Plakken of bestand'), type('#imRaw', CHORDLIST), tap('#imShow')], goal: '#imSheet .imPair b.q',
       trigger: { kind: 'the Liedjes page (already open)', path: '/liedjes', steps: [tap('#sAdd'), menu('Plakken of bestand'), type('#imRaw', CHORDLIST), tap('#imShow')] } }),
@@ -742,16 +746,18 @@ export const JOURNEYS = c => {
       steps:[...songs,T('Waterpoort',{sel:'[data-k]'})].map(step=>({...step,pre:true})),
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.waterpoort}`,steps:[]},
       goal:see('Bas',{sel:'#pages:has([data-showparts][aria-label*="Drums"]):has(.ak-st) .ak-part'}) }),
+    // The arranger sees the same choices at both widths. Check both staves before accepting a batch of labels.
     J('leider-tabs-opruimen','leider','rare','desk','Review proposed labels for the bass and drum staves in one edit',{
       moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:3,home:'Bewerken → Partijen → Tabs zonder partij labelen → Overnemen',act:true,
       steps:[...songs,T('Onverdeeld',{sel:'[data-k]'}),editText(),...labelParts],
       trigger:{kind:'the song to organise',path:`/liedjes/${c.ids.onverdeeld}`,steps:[editText(true),...labelParts]},
-      goal:'#edLabels:has(select option:checked) .pri:enabled'}),
+      goal:'#edLabels:has(label ~ label select option:checked):not(:has(option[value=""]:checked)) .pri:enabled'}),
+    // The writer changes text, opens the parts, and undoes the edit with the previously folded staff still visible.
     J('lid-ongedaan-na-inklappen','lid','rare','desk','Undo a real lyric edit after opening a folded staff',{
-      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Bewerken → lyric edit → Partijen → Alles open → Ctrl+Z',
+      prep:c.foldedStaff, moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Bewerken → lyric edit → Partijen → Alles open → Ctrl+Z',
       steps:[...songs,T('Heen en terug',{sel:'[data-k]'}),editText(),...undoFold],
       trigger:{kind:'editing the song',path:`/liedjes/${c.ids.heenenterug}`,steps:[editText(true),...undoFold]},
-      goal:see('De boot vaart uit',{sel:'#srcHl'})}),
+      goal:see('De boot vaart uit',{sel:'#srcHl:not(:has(.h-summary))'})}),
     J('lid-zangregel-na-partij', 'lid', 'weekly', 'phone', 'Read the next sung line with the bass part collapsed', {
       moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Liedjes → Waterpoort',
       prep:c.sheetShown, steps:[...songs,T('Waterpoort',{sel:'[data-k]'})].map(step=>({...step,pre:true})),
@@ -803,12 +809,14 @@ export const JOURNEYS = c => {
       trigger: { kind: 'the song sheet (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [ctx('#pages .ak-ly')] } }),
     J('lid-chunk-take', 'lid', 'weekly', 'phone', 'Lead the song you brought in: take over from whoever leads now (P54)', { home: 'Samen → Overnemen', moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1,
       noPath: 'needs a session led by someone else; covered by followset.mjs: 2 taps (Samen, Overnemen), then the phone leads the laptop' }),
+    // At the desk, select the song before entering the editor. Applying the full proposal remains deliberate.
     J('lid-aanvullen', 'lid', 'monthly', 'desk', 'Fill in missing bar lines and take the proposal (Aanvullen J3, P38)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Aanvullen (editor toolbar)', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), tap('#edFill')], goal: { t: 'Alles overnemen', sel: '#tryApply' },
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), tap('#edFill')], goal: { t: 'Alles overnemen', sel: '#tryApply:enabled' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [editText(), tap('#edFill')] } }),
-    J('lid-aanvullen-tool', 'lid', 'monthly', 'desk', 'Fix one spot with a tool: wipe, bar lines, transpose or align a line or section (Gereedschap, P39)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap → Wissen', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), tap('#toolPal')], goal: { t: '^Wissen', sel: '.ctx [role=menuitem]' },
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [editText(), tap('#toolPal')] } }),
+    // An editor chooses the tool after opening the chart. The erase mode explains what it preserves before a spot can be touched.
+    J('lid-aanvullen-tool', 'lid', 'monthly', 'desk', 'Fix one spot with a tool: wipe, bar lines, transpose or align a line or section (Gereedschap, P39)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap → Wissen',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), tap('#toolPal'), T('^Wissen', {sel:'.ctx [role=menuitem]'})], goal: see('De tekst blijft staan', {sel:'#textPane:has(#toolPal[data-tool=erase]) #toolOpt'}),
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [editText(), tap('#toolPal'), T('^Wissen', {sel:'.ctx [role=menuitem]'})] } }),
     J('lid-uitlijnen', 'lid', 'monthly', 'desk', 'Move a chord to a syllable while preparing a song for rehearsal', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Song → Bewerken → Gereedschap → Uitlijnen',
       steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),editText(),tap('#toolPal'),T('^Uitlijnen',{sel:'.ctx [role=menuitem]'})],goal:'#alignDlg[open] .alChip.sel',
       trigger:{kind:'the song page (already open)',path:`/liedjes/${c.ids.zomerregen}`,steps:[editText(),tap('#toolPal'),T('^Uitlijnen',{sel:'.ctx [role=menuitem]'})]} }),
@@ -819,13 +827,18 @@ export const JOURNEYS = c => {
     // would not establish that the desk editor can actually import words.
     // Sheet actions begin with the sheet open, independently of the
     // preceding editor journey and which shard measured it.
-    J('lid-aanvullen-import', 'lid', 'monthly', 'desk', 'Bring in the words of a song from Liedacties → Tekst importeren, reviewed per section in the editor (P42)', { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Tekst importeren (opens Bewerken → Aanvullen with Tekst erbij)', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=lyrics]')], goal: '#fillPane [data-card=lyrics] [data-card-tab=paste]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...songMore, tap('.pop [data-a=lyrics]')] } }),
+    // The editor chooses paste explicitly. Verify the input for that source, keeping external lookups opt-in.
+    J('lid-aanvullen-import', 'lid', 'monthly', 'desk', 'Bring in the words of a song from Liedacties → Tekst importeren, reviewed per section in the editor (P42)', { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Tekst importeren (opens Bewerken → Aanvullen with Tekst erbij)',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...importLyrics], goal: '#fillPane [data-card=lyrics] textarea[data-paste=lyrics]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...importLyrics] } }),
     J('lid-aanvullen-bron', 'lid', 'monthly', 'desk', 'Add the missing chords (catalogue or paste) or words (LRCLIB or paste) through Aanvullen (P47)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Aanvullen → Akkoorden erbij / Tekst erbij',
       noPath: 'needs a song without chords or without words; covered by aanvullen.mjs: from the song 5 taps at 1440 and 390 (Bewerken, Aanvullen, Zoeken, Gebruiken, Alles overnemen)' }),
-    J('lid-history', 'lid', 'monthly', 'desk', "See a song's earlier versions", { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Versies en geschiedenis → Geschiedenis',
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=versions]'), tap('#inspB [data-va=history]')], goal: '#inspB ul.hist [data-r]' }),
+    // During editing the saved indicator already leads to history. Check the revision list via both the editor and song actions.
+    J('lid-history', 'lid', 'monthly', 'desk', "See a song's earlier versions", { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Bewaard, or Liedacties → Versies en geschiedenis → Geschiedenis',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=versions]'), tap('#inspB [data-va=history]')],
+      alts: [[...songs, T('Zomerregen', {sel:'[data-k]'}), editText(), tap('#edSaved:enabled')]],
+      trigger: {kind:'reviewing the open chart',path:`/liedjes/${c.ids.zomerregen}`, steps:[editText(),tap('#edSaved:enabled')]},
+      goal: '#inspB ul.hist [data-r]' }),
     J('lid-songstatus', 'lid', 'weekly', 'desk', 'Mark a song ready (status)', { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Status', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sState,.view.active .objhead [data-objchip]' }),
     // U93: the status word on a Liedjes row opens the status choice (a sheet on a phone), without opening the song.
@@ -1095,9 +1108,10 @@ export const JOURNEYS = c => {
     // J57: the leader gives a song's part its instrument from the one list (Bezetting: Partij toevoegen → Instrument).
     // The leader is arranging at a desk. Count choosing the instrument
     // separately from the decision to add another part to this song.
-    J('leider-song-part', 'leider', 'monthly', 'desk', "Give a song's part its instrument at the desk: who plays the tweede stem, on what (J57)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bezetting → Partij toevoegen → Instrument', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...addPart], goal: '.songRoles select[name=instrument]',
-      alts: [[...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`), menu('^Bezetting'), tap('.songRoles [data-role=add]')]],
+    // Instrument and cue are optional under Meer. Count that disclosure and both taps of the instrument picker. A singer must really be selected.
+    J('leider-song-part', 'leider', 'monthly', 'desk', "Give a song's part its instrument at the desk: who plays the tweede stem, on what (J57)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bezetting → Partij toevoegen → Meer → Instrument',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...addPart], goal: '.songRoles .srExtra[open] select[name=instrument]:has(option[value=zang]:checked)',
+      alts: [[...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`), menu('^Bezetting'), ...chooseInstrument]],
       trigger: { kind: 'arranging the open song', path: `/liedjes/${c.ids.zomerregen}`, steps: addPart } }),
     J('leider-score', 'leider', 'monthly', 'desk', 'See who is missing across the next dates and open the next line-up', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Leden → Vaste bezetting → a date',

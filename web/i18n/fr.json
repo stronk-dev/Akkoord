@@ -3123,5 +3123,6 @@
   "slot.error": "Impossible de charger les demandes Spotify.",
   "slot.disable": "Toutes les associations Spotify des membres et les demandes en attente seront immédiatement supprimées. Les playlists resteront dans les comptes Spotify des membres.",
   "slot.seats": "Nombre de places",
-  "slot.dashboard": "Ouvrir le tableau de bord Spotify"
+  "slot.dashboard": "Ouvrir le tableau de bord Spotify",
+  "lineup.more": "Plus · instrument et entrée"
 }

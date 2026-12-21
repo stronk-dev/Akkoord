@@ -376,7 +376,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
     body.innerHTML=`<form>
       ${revisit&&initial===revisit?'<p class="small">Controleer de partij uit het eerdere voorstel. Kies direct opslaan of begin een nieuw voorstel zonder de oude stemmen.</p>':''}
       <label class="dlgf">Partij<input name="label" maxlength="60" required value="${esc(p.label)}" placeholder="Bijv. Tweede stem hoog"></label>
-      <details class="srExtra"><summary>Meer</summary>
+      <details class="srExtra"><summary>${tr('lineup.more')}</summary>
       <label class="dlgf">Instrument${instSelect({name:'instrument',value:p.instrument,empty:'Geen instrument',label:'Instrument'})}</label>
       <label class="dlgf">Inzet <input name="cue" maxlength="120" value="${esc(p.cue)}" placeholder="Bijv. tweede refrein"></label>
       </details>

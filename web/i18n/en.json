@@ -3076,5 +3076,6 @@
   "slot.error": "Could not load Spotify requests.",
   "slot.disable": "All Spotify links for members and all pending requests are deleted immediately. Playlists stay in each member’s Spotify account.",
   "slot.seats": "Number of spots",
-  "slot.dashboard": "Open Spotify dashboard"
+  "slot.dashboard": "Open Spotify dashboard",
+  "lineup.more": "More · instrument and cue"
 }
