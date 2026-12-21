@@ -116,5 +116,34 @@ try {
   await member.click(shared);
   check(await member.until(`const v=document.querySelector('dialog.mlb[open] video');return v?.readyState>=1&&v.duration>=1.8&&v.duration<2.4&&!document.querySelector('dialog.mlb [data-archive-action]')`,12000),'the bandmate can play only the selected range');
 
+  // The host did not opt into an automatic session. Link the original later,
+  // after sharing a clip, and verify that the new audio has its own privacy.
+  for(const [w,h] of [[390,844],[1440,960]]){
+    await host.size(w,h);
+    await host.go('/opnames/sessie/'+night+'?deel=opnames');
+    check(await visible(host,tile(source.id)),w+' reopen the original in the evening tray');
+    await host.click(tile(source.id));
+    const action='dialog.mlb[open] [data-archive-action=session]';
+    check(await visible(host,action),w+' host can use the stream as the recording of an evening');
+    await host.click(action);
+    const select='#archiveSession[open] [name=night]';
+    check(await visible(host,select)&&await host.until(`return !!document.querySelector('${select} option[value="${night}"]')`),w+' this rehearsal is offered as a destination');
+    await host.type(select,night);
+    check(await fit(host,'#archiveSession')&&await host.ev(`return document.querySelector('${select}').value==='${night}'&&!document.querySelector('#archiveSession [data-save]').disabled`),w+' confirm the destination in a fitting dialog');
+    await shot(host,'session',w);
+    if(w===390){
+      await host.click('#archiveSession [data-cancel]');
+      check(await host.until(`return !document.querySelector('#archiveSession[open]')&&!(await (await fetch('${url}')).json()).session_recording`),'cancel leaves the archived source unlinked');
+    } else await host.click('#archiveSession [data-save]');
+  }
+  const session=await host.until(`const r=await fetch('${url}/session');if(!r.ok)return false;
+    const s=await r.json();return ['ready','failed'].includes(s.status)&&s`,55000);
+  check(session?.status==='ready'&&session.recording>0&&session.night===night,'the later audio belongs to the selected rehearsal',session);
+  if(!session?.recording)throw Error('session conversion did not yield an audio recording');
+  const audio='/api/recordings/'+session.recording;
+  check(await host.ev(`const r=await fetch('${audio}');if(!r.ok)return false;const rec=await r.json();
+    return rec.state==='draft'&&rec.visibility==='private'&&rec.duration>4`),'host receives a separate private audio draft');
+  check(await status(member,audio)===404&&await status(member,url+'/session')===404&&await status(member,url)===404,'sharing the clip discloses neither the source nor the later session recording');
+
   finish();
 } catch(e) {finish(e)}
