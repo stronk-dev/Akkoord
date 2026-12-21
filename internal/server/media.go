@@ -202,6 +202,7 @@ func (s *server) announce(r *http.Request, items ...store.Media) {
 // ---------- views ----------
 
 type mediaView struct {
+	CanPublic        bool  `json:"can_public,omitempty"`
 	SourceEncoder    bool  `json:"source_encoder,omitempty"`
 	CanClip          bool  `json:"can_clip,omitempty"`
 	SourceStream     int64 `json:"source_stream,omitempty"`
@@ -221,6 +222,7 @@ func (s *server) mview(v *viewer, it store.Media) mediaView {
 	if v.cardOwner != 0 || v.id != 0 && v.id == it.Uploader || v.tier == tierLid {
 		out.FWExpires = it.FWExpiry
 	}
+	out.CanPublic = it.SourceStream != 0 && it.State == "ready" && it.Warn == "" && (v.cardOwner != 0 && it.HasReplay || v.tier == tierLid && (it.SharedAt != 0 || it.HasReplay))
 	out.CanClip = it.SourceStream != 0 && it.SourceMoment == 0 && it.State == "ready" && it.Warn == "" && s.mediaFF() && (store.Full(v.tier) || v.cardOwner != 0)
 	if out.Mine {
 		out.SourceEncoder = it.SourceEncoder

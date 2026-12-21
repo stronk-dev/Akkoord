@@ -13,6 +13,7 @@ import (
 )
 
 func (s *server) broadcastRoutes(mux *http.ServeMux, limits *attempts) {
+	s.publicLiveRoutes(mux, limits)
 	s.liveChatRoutes(mux)
 	mux.Handle("GET /api/live/options", s.auth(s.liveOptions))
 	mux.Handle("PUT /api/live/events/{id}", s.auth(s.saveLiveOptions))
@@ -26,8 +27,7 @@ func (s *server) broadcastRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("POST /api/live/streams/{id}/stop", s.auth(s.stopBroadcast))
 	// A signed-in viewer cannot fall back to anonymous access on a failed
 	// audience check. Public minting has a separate rate bucket.
-	rate := &attempts{proxy: limits.proxy}
-	public := rate.every(func(w http.ResponseWriter, r *http.Request) { s.playBroadcast(w, r, 0) })
+	public := s.publicLiveLimit(limits, func(w http.ResponseWriter, r *http.Request) { s.playBroadcast(w, r, 0) })
 	signed := s.auth(func(w http.ResponseWriter, r *http.Request) { s.playBroadcast(w, r, member(r).Account) })
 	mux.HandleFunc("POST /api/live/streams/{id}/play", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := r.Cookie(sessionCookie); err == nil {
@@ -705,6 +705,9 @@ func (s *server) getBroadcast(w http.ResponseWriter, r *http.Request) {
 	if b.Event > 0 {
 		if e, err := s.st.SceneEvent(ctx, b.Event); err == nil {
 			v["title"] = e.BandName
+			if _, host := s.streamHost(ctx, acct, b.Event); host && !finished {
+				v["can_stop"] = true
+			}
 		}
 	} else if card, err := s.st.Card(ctx, b.Streamer); err == nil && card.On {
 		v["title"], v["card"] = card.Name, card.ID
