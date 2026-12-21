@@ -8,7 +8,7 @@ import { esc } from './core.ts';
 export function diffHtml(d: LineDiff[], context = 1): string {
   const near = d.map(() => false);
   d.forEach((l, i) => { if (l.op !== '=') for (let k = Math.max(0, i - context); k <= Math.min(d.length - 1, i + context); k++) near[k] = true });
-  if (!near.some(Boolean)) return '<p class="small">De tekst is gelijk.</p>';
+  if (!near.some(Boolean)) return `<p class="small">${uiText('copy.noDiff')}</p>`;
   let out = '', gap = false;
   d.forEach((l, i) => {
     if (!near[i]) { if (!gap) out += '<div class="dl d-gap">…</div>'; gap = true; return }

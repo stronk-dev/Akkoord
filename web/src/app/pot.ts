@@ -310,7 +310,7 @@ function formHtml(kind: string, e?: Entry) {
   const k = rijden ? 'kosten' : kind;
   const today = new Date().toISOString().slice(0, 10);
   const day = e?.day ?? (year === today.slice(0, 4) ? today : year + '-01-01');
-  const who = (nm: string, label: string, v: number) => `<label>${label} <select name="${nm}"><option value="0"${v === 0 ? ' selected' : ''}>De pot</option>${ms.map(m => `<option value="${m.id}"${m.id === v ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`;
+  const who = (nm: string, label: string, v: number) => `<label>${label} <select name="${nm}"><option value="0"${v === 0 ? ' selected' : ''}>${uiText('uiBand.dePot')}</option>${ms.map(m => `<option value="${m.id}"${m.id === v ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`;
   const title = e ? uiText('uiBand.regelWijzigen') : kind === 'inkomst' ? uiText('uiBand.gageOfInkomst') : kind === 'rijden' ? uiText('uiBand.rijdenKmVergoeding') : kind === 'verrekend' ? 'Verrekend' : uiText('uiLiedjes.kosten');
   const evOpts = `<option value="0">${uiText('uiAgenda.geen')}</option>${events.filter(x => k !== 'inkomst' || x.kind === 'optreden').map(x => `<option value="${x.id}"${x.id === e?.event ? ' selected' : ''}>${esc(evName(x))}</option>`).join('')}`;
   const sel = new Set(e ? e.shares.map(s => s.member) : partsFor(0));

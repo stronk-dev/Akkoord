@@ -98,7 +98,7 @@ const opts = (list: [string, string][], sel = '') => list.map(([k, l]) => `<opti
 
 function mailFields() {
   return `<label><input type="checkbox" name="consent" id="avConsent"> ${uiText('uiAgenda.mailMeOverDezeAanvraag')}</label>
-    <div id="avEmailField" hidden><label for="avEmail">E-mailadres</label><input type="email" name="email" id="avEmail" autocomplete="email" disabled>
+    <div id="avEmailField" hidden><label for="avEmail">${uiText('set.mailH')}</label><input type="email" name="email" id="avEmail" autocomplete="email" disabled>
     <p class="small">${uiText('uiAgenda.bevestigJeAdresBinnen24')}</p></div>`;
 }
 function wireConsent() {

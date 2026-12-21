@@ -281,7 +281,7 @@ function untilForm(m: Member) {
     <input type="date" id="untilDate" name="until" required min="${localDay()}" value="${esc(m.invaller_until ?? '')}">
     <fieldset class="tiersel"><legend class="small">${uiText('uiAgenda.daarnaIs')} ${esc(m.name)}</legend>
       <label><input type="radio" name="after" value="aanhang"${after === 'aanhang' ? ' checked' : ''}><b>${uiText('gigsub.fan')}</b><span class="small">${uiText('uiBand.blijftErbijHetKanaalAanhang')}</span></label>
-      <label><input type="radio" name="after" value="oud-lid"${after === 'oud-lid' ? ' checked' : ''}><b>Oud-lid</b><span class="small">${titleText('terms.leaveBrief')}</span></label>
+      <label><input type="radio" name="after" value="oud-lid"${after === 'oud-lid' ? ' checked' : ''}><b>${uiText('gigsub.former')}</b><span class="small">${titleText('terms.leaveBrief')}</span></label>
     </fieldset>
     <p class="small">${uiText('uiBand.totEnMetDieDag')} ${esc(m.name)} ${uiText('uiBand.meeDeDagErnaNiet')} ${esc(m.name)} ${uiText('uiBand.enDeLedenEenMelding')}</p>
     <div class="row"><button class="pri sm">${uiText('firstcard.save')}</button>${m.invaller_until ? `<button type="button" class="sm" data-until-clear>${uiText('uiBand.geenEinddatum')}</button>` : ''}<button type="button" class="sm" data-until-cancel>${uiText('firstsub.cancel')}</button></div>
@@ -469,7 +469,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
         <input type="date" id="invUntilDate" min="${localDay()}">
         <fieldset class="tiersel" id="invAfter"><legend class="small">${uiText('gigsub.after')}</legend>
           <label><input type="radio" name="invAfter" value="aanhang" checked><b>${uiText('gigsub.fan')}</b><span class="small">${uiText('uiBand.blijftErbijAlsAanhangGeen')}</span></label>
-          <label><input type="radio" name="invAfter" value="oud-lid"><b>Oud-lid</b><span class="small">${titleText('terms.leaveBrief')}</span></label>
+          <label><input type="radio" name="invAfter" value="oud-lid"><b>${uiText('gigsub.former')}</b><span class="small">${titleText('terms.leaveBrief')}</span></label>
         </fieldset>
         <p class="small">${uiText('uiBand.leegInvallerZonderEinddatumLater')}</p>
       </div>

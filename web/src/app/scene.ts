@@ -576,7 +576,7 @@ function poolHtml(p: Page) {
       <span class="small">${x.votes} ${x.votes === 1 ? 'stem' : 'stemmen'}</span>
       ${x.has_song ? `<button class="sm" data-sc="open" data-id="${x.id}">${icon('page')} ${uiText('set.view')}</button>` : ''}
       ${voter && x.added ? `<button class="sm scvote" data-sc="vote" data-id="${x.id}" aria-pressed="${x.mine}"${!x.mine && (left <= 0 || p.event.votes_locked) ? ' disabled' : ''}>${icon('heart')} ${uiText('uiScene.stem')}</button>` : ''}
-      ${p.acting ? `${x.added ? '' : `<button class="sm pri" data-sc="take" data-id="${x.id}">In de pool</button>`}
+      ${p.acting ? `${x.added ? '' : `<button class="sm pri" data-sc="take" data-id="${x.id}">${uiText('copy.pool')}</button>`}
         ${x.from_host ? `<label class="small"><input type="checkbox" data-sc="orig" data-id="${x.id}"${x.original ? ' checked' : ''}> eigen nummer</label>` : ''}
         <button class="sm" data-sc="drop" data-id="${x.id}" aria-label="${uiAttribute('uiScene.uitDePool')}">${icon('x')}</button>` : ''}</li>`;
   return `<section class="scsec" id="scPool"><h3 class="scpoolhead">${icon('list')} Nummers

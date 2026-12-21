@@ -829,7 +829,7 @@ function manageItems(d: string): CtxItem[] {
     // Herinner of the bar's appointment is in the bar itself, not twice.
     const remind = komRemind(e) && komEvent(d)?.id === e.id ? null : document.querySelector<HTMLElement>(`#inspB .plday [data-remind="${e.id}"]`);
     if (remind && !remind.hasAttribute('disabled')) people.push({ label: tr('firstday.remind'), hint: tr('firstday.remindTip'), icon: 'bell', run: () => void sendReminder(remind, { event: e.id, day: d, part: e.part }) });
-    if (invalFor(e, today())) people.push({ label: tr('firstday.find'), hint: needRoles(c).length ? `${uiText('firstchannel.for')} ${needRoles(c).join(', ')}` : tr('firstday.free'), icon: 'users', run: () => openInval(e.id, needRoles(c)) });
+    if (invalFor(e, today())) people.push({ label: tr('firstday.find'), hint: needRoles(c).length ? `${uiText('copy.for')} ${needRoles(c).join(', ')}` : tr('firstday.free'), icon: 'users', run: () => openInval(e.id, needRoles(c)) });
     group(tr('firstday.people'), people);
     const arrange: CtxItem[] = [];
     if (e.kind === 'repetitie' && may('oefenruimte')) arrange.push({ label: tr('firstday.book'), icon: 'calendar', run: () => nav(`${afspraakPath(e.id)}#oefenruimte`) });

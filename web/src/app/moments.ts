@@ -95,7 +95,7 @@ export function momentWords(c: MomentCard): Words {
         case 'absent': return tip(`${uiText('uiOpnames.vervangingVoor')} ${c.label} op ${c.name}`,`${uiText('uiOpnames.geenVanDeSpelersVoor')} ${when}.`,'Bezetting bekijken',event,'users');
         case 'song': return tip(`${c.name} ${uiText('uiOpnames.nogUitzoeken')}`,`${uiText('uiOpnames.ditLiedjeStaatOpDe')} ${when} ${uiText('uiOpnames.enHeeftNogDeStatus')}`,uiText('context.song'),'/liedjes/'+c.target!.song,'note');
         case 'date': return tip(`Gaat ${when} ${uiText('uiOpnames.door')}`,`${uiText('uiOpnames.dezeDatumIsNogEen')}`,'Voorstel bekijken');
-        case 'book': return tip(uiText('uiOpnames.isErEenRuimteGeregeld'),`${uiText('firstchannel.for')} ${when} ${uiText('uiOpnames.isGeenLocatieIngevuldEn')}`,uiText('uiOpnames.ruimteBoeken'),room);
+        case 'book': return tip(uiText('uiOpnames.isErEenRuimteGeregeld'),`${uiText('copy.for')} ${when} ${uiText('uiOpnames.isGeenLocatieIngevuldEn')}`,uiText('uiOpnames.ruimteBoeken'),room);
         case 'clash': return tip('Dubbele boeking',`${uiText('uiOpnames.deBoekingVoor')} ${when} ${uiText('uiOpnames.overlaptMetEenAndereReservering')}`,'Boekingen bekijken',room);
         case 'place': return tip(uiText('uiOpnames.waarRepeterenJullie'),`${uiText('uiOpnames.bijDeRepetitieVan')} ${when} ${uiText('uiOpnames.staatNogGeenLocatie')}`,uiText('uiOpnames.locatieInvullen'));
         case 'next': return tip(uiText('uiOpnames.volgendeRepetitiePlannen'),`Na ${when} ${uiText('uiOpnames.staatErNogGeenRepetitie')}`,uiText('uiOpnames.datumPrikken'),'/planner');

@@ -416,7 +416,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       ${placed ? `<ul class="bron-plan">${placed.plan.map(r => `<li data-row="${esc(r.section)}"><b>${esc(r.section)}</b><span>${r.part ? `← <span class="bron-ch">${r.part.chords.map(esc).join(' ')}</span> · ` : ''}${r.action === 'over' ? `${uiText('uiLiedjes.over')} ${r.lines} ${r.lines === 1 ? 'regel' : 'regels'}` : r.action === 'inserted' ? uiText('uiLiedjes.alsAkkoordregels') : r.action === 'kept' ? uiText('uiLiedjes.heeftAlAkkoordenBlijftStaan') : uiText('uiLiedjes.blijftLeeg')}</span></li>`).join('')}</ul>
       <details><summary>${uiText('uiLiedjes.tekstNaToevoegen')}</summary><pre class="bron-text">${esc(placed.body)}</pre></details>` : ''}
       ${ro ? `<p class="small" role="note">${esc(ro)}</p>` : ''}
-      <div class="row"><button type="button" class="pri" data-lp="apply"${!placed || ro || working ? ' disabled' : ''}>In de tekst zetten</button></div>
+      <div class="row"><button type="button" class="pri" data-lp="apply"${!placed || ro || working ? ' disabled' : ''}>${uiText('copy.toText')}</button></div>
       <p class="small" role="status" data-msg></p></div>`;
     const f = b.querySelector<HTMLFormElement>('[data-loop-form]')!;
     f.onsubmit = e => { e.preventDefault(); loop = { verse: f.querySelector<HTMLInputElement>('[name=verse]')!.value, chorus: f.querySelector<HTMLInputElement>('[name=chorus]')!.value }; drawLoop() };
@@ -470,7 +470,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       <p class="small">${uiText('uiLiedjes.deAkkoordenStaanAlsVoorstel')}</p>
       <details><summary>${uiText('uiLiedjes.tekstNaToevoegen')}</summary><pre class="bron-text">${esc(placed.body)}</pre></details>
       ${ro ? `<p class="small" role="note">${esc(ro)}</p>` : ''}
-      <div class="row"><button type="button" class="pri" data-pv="apply"${ro || working ? ' disabled' : ''}>In de tekst zetten</button>
+      <div class="row"><button type="button" class="pri" data-pv="apply"${ro || working ? ' disabled' : ''}>${uiText('copy.toText')}</button>
         ${host.reviewChart && !ro ? `<button type="button" class="sm" data-pv="review" data-tip="${uiAttribute('uiLiedjes.inDeEditorPerSectie')}">${uiText('uiLiedjes.perSectieNakijken')}</button>` : ''}
         <button type="button" class="sm" data-pv="other">${uiText('uiLiedjes.anderResultaatZoeken')}</button><button type="button" class="sm" data-pv="no">${uiText('uiLiedjes.nietDitSchema')}</button></div>
       <p class="small" role="status" data-msg></p></div>`;

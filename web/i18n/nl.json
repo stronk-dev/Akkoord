@@ -11678,5 +11678,21 @@
   "copy.movement": "{month} in {in}, uit {out}",
   "copy.noCash": "nog niets",
   "copy.monthly": "Per maand: {words}",
-  "uiLiedjes.tuning": "Stemming"
+  "uiLiedjes.tuning": "Stemming",
+  "copy.noDiff": "De tekst is gelijk.",
+  "copy.feed": "RSS-feed openen",
+  "copy.sameQueue": "De wachtrij blijft gelijk.",
+  "copy.toText": "In de tekst zetten",
+  "copy.sceneLogin": "Log in om de Scene te bekijken.",
+  "copy.resting": "De band rust",
+  "copy.pool": "In de pool",
+  "copy.separatePDF": "PDF apart openen",
+  "copy.overlap": "Repertoire-overlap",
+  "copy.audience": "PUBLIEK",
+  "copy.drumMics": "De zaal verzorgt de drummicrofoons",
+  "copy.inApp": "In de app",
+  "copy.pasteText": "Of plak de tekst",
+  "copy.for": "Voor",
+  "copy.before": "Voor",
+  "copy.after": "Na"
 }

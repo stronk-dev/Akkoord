@@ -88,7 +88,7 @@ function accountValue(i: MailInfo): string {
 function accountHtml(i: MailInfo): string {
   if (!i.available && !i.address) return i.off ? `<p class="small">${icon('lock')} ${uiText('uiIk.eMailIsUitgezetDoor')}</p>` : '';
   const uses = [i.notices || i.digest ? uiText('uiIk.meldingenPerMailJeKiest') : '', i.recovery ? uiText('uiIk.weerInloggenAlsJeJe') : ''].filter(Boolean).join(' en ');
-  const intro = `<p class="small">${uses ? `${uiText('firstchannel.for')} ` + uses + '. ' : ''}${uiText('uiIk.jeBandledenZienDitAdres')}</p>`;
+  const intro = `<p class="small">${uses ? `${uiText('copy.for')} ` + uses + '. ' : ''}${uiText('uiIk.jeBandledenZienDitAdres')}</p>`;
   let body: string;
   if (!i.address || editing) body = formHtml(i);
   else if (!i.verified) body = `<p><span class="mailaddr">${esc(i.address)}</span> · ${icon('maybe')} ${uiText('booking.wait')}</p>

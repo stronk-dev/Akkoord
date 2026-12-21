@@ -98,7 +98,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <input id="imFile" type="file" accept=".txt,.lrc,.json,.cho,.chopro,.chordpro,.crd,.pro">
         <span class="small">${uiText('uiLiedjes.tekstLRCMetTijdcodesLRCLIB')}</span>
       </label>
-      <label for="imRaw">Of plak de tekst</label>
+      <label for="imRaw">${uiText('copy.pasteText')}</label>
       <textarea id="imRaw" spellcheck="false" placeholder="${uiAttribute('uiLiedjes.plakHierJeLiedtekstOf')}" autofocus></textarea>
       <button id="imShow" class="pri">${uiText('uiLiedjes.voorbeeldBekijken')}</button>
       </div>

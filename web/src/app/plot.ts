@@ -79,12 +79,12 @@ function peopleHtml() {
   const people=body.items.filter(i=>i.k==='persoon');
   return people.length ? `<section class="pppeople"><h3>${uiText('uiOpnames.perPersoon')}</h3>${people.map(it=>`<div>${it.out?`<del>${spot(it)}</del> ${uiText('uiOpnames.nietDezeAvond')}`:spot(it)}${it.for?` ${uiText('uiOpnames.voor')} `+esc(it.for):''}${it.omitted?.length?` · <del>${esc(it.omitted.join(' · '))}</del> ${uiText('uiOpnames.nietDezeAvond2')}`:''}${it.monitor?' · Monitor '+esc(it.monitor):''}</div>`).join('')}</section>`:'';
 }
-function gridHtml() { return `<div class="${body.auto?'ppcanvas':''}">${peopleHtml()}<div class="ppgrid" id="ppGrid" aria-label="${uiAttribute('uiOpnames.podiumPubliekOnderaan')}">${body.items.map(itemHtml).join('')}</div><div class="ppfront">PUBLIEK</div></div>` }
+function gridHtml() { return `<div class="${body.auto?'ppcanvas':''}">${peopleHtml()}<div class="ppgrid" id="ppGrid" aria-label="${uiAttribute('uiOpnames.podiumPubliekOnderaan')}">${body.items.map(itemHtml).join('')}</div><div class="ppfront">${uiText('copy.audience')}</div></div>` }
 
 function inputsHtml(edit: boolean) {
   const fields = [['ch','Kanaal'],['src',uiText('uiLiedjes.bron')],['who','Wie'],['mic','Mic / DI'],['stand','Statief'],['note',uiText('uiOpnames.opmerking')]] as const;
   const drums=body.inputs.some(l=>l.src_ref && roleKind(l.src_ref.role)==='drums');
-  const house=edit && drums?`<label class="small"><input type="checkbox" id="ppHouse" ${body.house?'checked':''}> De zaal verzorgt de drummicrofoons</label>`:body.house?'<p>De zaal verzorgt de drummicrofoons.</p>':'';
+  const house=edit && drums?`<label class="small"><input type="checkbox" id="ppHouse" ${body.house?'checked':''}> ${uiText('copy.drumMics')}</label>`:body.house?`<p>${uiText('copy.drumMics')}.</p>`:'';
   return `${house}<table class="pptab"${edit?' id="ppIn"':''}><thead><tr>${fields.map(([,label])=>`<th>${label}</th>`).join('')}${edit?'<th></th>':''}</tr></thead><tbody>${body.inputs.map((x,i)=>`<tr data-in="${i}" class="${x.out?'ppout':''}">${fields.map(([f,label])=>{
     const value=esc(String(x[f]||''));
     const attr=f==='ch'?'type="number" min="0" max="256"':`maxlength="${f==='note'?120:f==='stand'||f==='who'?40:60}"`;

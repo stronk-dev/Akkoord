@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 import { t as tx } from './i18n.ts';
 // Scene: the rail item for what happens beyond the band (UX §4n, §4v;
 // band leader, 16 Dec 2026).
@@ -233,7 +234,7 @@ export async function showSceneView() {
   convCss(); css();
   const v = $('vScene');
   document.title = tx('rail.scene') + ' · Akkoord';
-  if (!app.me) { v.innerHTML = '<div class="scpage"><p>Log in om de Scene te bekijken.</p></div>'; return }
+  if (!app.me) { v.innerHTML = `<div class="scpage"><p>${uiText('copy.sceneLogin')}</p></div>`; return }
   if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="${esc(tx('rail.scene'))}">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(tx(label))}</a>`).join('')}</nav><section class="tkmain" id="scMain"></section></div>`;
   const r = parse(here());
   if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }
