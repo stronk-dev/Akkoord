@@ -135,7 +135,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `leider-until`, `lid-next`, `lid-answer`, `lid-day-who`, `lid-which`, `inv-answer`,
 `inv-which`, `inv-begin-answer`, `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`,
 `lid-date-page`, `leider-date-prep`, `lid-wie-speelt`, `leider-date-lineup`, `leider-score`, `leider-band-lineup`, `leider-song-part`, `leider-invite-date`,
-`leider-remind`, `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-gear`, `lid-bring`,
+`leider-remind`, `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-band-videos`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
 `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`,
 `inv-fee`, `lid-wbw-add`, `lid-balance`, `lid-stats`, `lid-kroniek`,

@@ -714,6 +714,10 @@ export const JOURNEYS = c => {
       steps: [...month, tap(`${day(c.day(5))} [data-a=day]`)], goal: '#insp .plpart [data-a=plan]' }),
     J('lid-gigpack', 'lid', 'weekly', 'phone', 'What time and where for the gig, what to bring', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 3, home: 'the gig\'s page (K47: the Draaiboek inline); Vandaag → Straks links there',
       steps: [nav('vandaag'), T('optreden', { in: '.view.active', sel: 'a' })], goal: see('Draaiboek|De Muziekkamer', { in: '#vAfspraak' }) }),
+    J('lid-band-videos', 'lid', 'monthly', 'phone', 'Find the band video library without choosing a rehearsal', {
+      moment:'desk', hands:'one', eyes:'screen', noise:'quiet', momentBudget:4, home:'Band → Video’s',
+      steps:[nav('band'), tap('[data-tab=videos]')], goal:'#bVideos:has(.vlist .vgrid) .vbar h3',
+      trigger:{kind:'the band page',path:'/band',steps:[tap('[data-tab=videos]')]} }),
     J('lid-gear', 'lid', 'monthly', 'desk', 'Borrow or lend gear', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Spullen', act: true,
       steps: [nav('band'), T('Spullen', { sel: '[data-tab=spullen]' })], goal: '#bGear .gearCard .gearAsk summary, #bGear .gearCard [data-move]' }),
     J('lid-bring', 'lid', 'weekly', 'desk', 'Who brings what to the next rehearsal?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Band → Spullen → Wie neemt wat mee; the session → Wat we nodig hebben',

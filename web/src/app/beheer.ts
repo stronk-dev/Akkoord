@@ -83,6 +83,7 @@ ${partPolicyCSS}
 ${lifecycleCSS}
 #vAdmin{overflow:auto;width:100%;container:admin / inline-size}
 #vAdmin.active{display:block}
+@media(min-width:901px){#vAdmin{scrollbar-gutter:stable}}
 .admwrap{width:100%;max-width:1376px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start;overflow-wrap:anywhere}
 .admwrap h2,.admwrap h3{margin:0;display:flex;align-items:center;gap:8px;line-height:1.3}
 .admwrap h2{font-size:22px}
