@@ -25,7 +25,7 @@ import (
 // never learn machine names.
 //
 //	GET    /api/recordings/{id}/files          {files:[fileRow], total}
-//	POST   /api/recordings/{id}/files/{kind}   peaks | proxy | short: make it again -> 202 job
+//	POST   /api/recordings/{id}/files/{kind}   peaks | proxy | rlow | short: make it again -> 202 job
 //	DELETE /api/recordings/{id}/files/{kind}   chapter: remove the chapter downloads now -> {removed}
 //	GET    /api/media/{id}/files               {files:[fileRow], total}
 //	POST   /api/media/{id}/files/{kind}        stream: make the video copy again -> 202
@@ -86,7 +86,7 @@ func (l *remakeLimit) forget(k remakeKey) {
 }
 
 // regenKinds are the recording derivations a member may make again.
-var regenKinds = []string{"peaks", "proxy", "short"}
+var regenKinds = []string{"peaks", "proxy", "rlow", "short"}
 
 func (s *server) recFileRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/recordings/{id}/files", s.auth(s.recEnabled(s.listRecordingFiles)))
@@ -177,6 +177,9 @@ func (s *server) recordingFileRows(ctx context.Context, ws int64, rec store.Reco
 	// The listening copy and the waveform levels, always on this server.
 	if n, _, ok := fileSize(s.derivedPath(rec.ID, "proxy.webm")); ok || rec.Proxy != "" || busy["proxy"] {
 		rows = append(rows, fileRow{Kind: "proxy", Bytes: n, Where: "server", Action: regen("proxy"), Busy: busy["proxy"]})
+	}
+	if n, _, ok := fileSize(s.derivedPath(rec.ID, "rlow.webm")); ok || rec.RLow || busy["rlow"] {
+		rows = append(rows, fileRow{Kind: "rlow", Bytes: n, Where: "server", Action: regen("rlow"), Busy: busy["rlow"]})
 	}
 	var peaks int64
 	var levels int
@@ -495,7 +498,7 @@ func (s *server) derivedTotals(ctx context.Context) ([]derivedBand, error) {
 			switch {
 			case chapterRender.MatchString(n):
 				b.Chapter += info.Size()
-			case derivedAudio.MatchString(n) && strings.HasSuffix(n, ".proxy.webm"):
+			case derivedAudio.MatchString(n) && strings.HasSuffix(n, ".webm"):
 				b.Proxy += info.Size()
 			case derivedAudio.MatchString(n):
 				b.Peaks += info.Size()

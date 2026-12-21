@@ -202,6 +202,7 @@ func (s *server) announce(r *http.Request, items ...store.Media) {
 
 type mediaView struct {
 	store.Media
+	FWExpires int64             `json:"fw_expires,omitempty"`
 	Src       map[string]string `json:"src"`
 	Mine      bool              `json:"mine,omitempty"`
 	Shared    bool              `json:"shared,omitempty"`
@@ -211,6 +212,9 @@ type mediaView struct {
 
 func (s *server) mview(v *viewer, it store.Media) mediaView {
 	out := mediaView{Media: it, Src: map[string]string{}, Mine: it.Uploader == v.id, Shared: it.SharedAt != 0, CanDelete: mayDeleteMedia(v.id, v.tier, it)}
+	if v.cardOwner != 0 || v.id != 0 && v.id == it.Uploader || v.tier == tierLid {
+		out.FWExpires = it.FWExpiry
+	}
 	if it.Uploader != v.id {
 		out.Received, out.Size = 0, it.Size
 	}
@@ -1450,6 +1454,9 @@ func (s *server) streamTargets(ctx context.Context, it store.Media, by int64) (m
 		return false, false
 	}
 	keep, small := s.st.VideoCopies(ctx, it.ID)
+	if it.Stream != "copy" && s.st.FWNeedsCopy(ctx, it.ID) {
+		return true, keep && small && !it.LowCopy
+	}
 	if !keep && by == 0 {
 		return false, false
 	}

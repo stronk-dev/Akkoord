@@ -92,7 +92,7 @@ func TestMachinesOverview(t *testing.T) {
 		t.Fatalf("peaks here alone: %+v", row)
 	}
 
-	id, _ := r.fakeMachine("kelder", "peaks", "proxy", "mstream")
+	id, _ := r.fakeMachine("kelder", "peaks", "proxy", "rlow", "mstream")
 	o = get()
 	if o.Summary.OnlyApp || len(o.Machines) != 2 || o.Machines[0].ID != store.AppMachine {
 		t.Fatalf("Deze server first, then kelder: %+v", o.Machines)
@@ -140,6 +140,10 @@ func TestMachinesOverview(t *testing.T) {
 		t.Fatalf("Deze server makes listening copies: %+v", c)
 	}
 	r.duty(id, "job:proxy", true, 200)
+	if c := get().cell("job:rlow", "app"); c.Mark != "does" {
+		t.Fatalf("low copy must keep its own placement: %+v", c)
+	}
+	r.duty(id, "job:rlow", true, 200)
 	o = get()
 	if row, _ := o.row("app", "job:peaks"); !row.Held || row.Reserve != 60 {
 		t.Fatalf("Deze server is reserve after 60 s: %+v", row)
@@ -159,7 +163,7 @@ func TestMachinesOverview(t *testing.T) {
 
 	r.pause(id, true, 200)
 	o = get()
-	if len(o.Summary.Problems) != 1 || o.Summary.Problems[0].Code != "paused" || len(o.Summary.Problems[0].Consequences) != 2 ||
+	if len(o.Summary.Problems) != 1 || o.Summary.Problems[0].Code != "paused" || len(o.Summary.Problems[0].Consequences) != 3 ||
 		o.Summary.Problems[0].Consequences[0].Code != "app_takes_over" || o.Summary.Problems[0].Consequences[0].Delay != 60 {
 		t.Fatalf("pause and its consequence: %+v", o.Summary.Problems)
 	}

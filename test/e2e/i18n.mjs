@@ -279,6 +279,11 @@ try {
         ${own('[data-nav=oefenen]')} === ${JSON.stringify(c['rail.oefenen'])}`),
         `${lang}: ${area} keeps calendar and practice labels and fits at 390`,
         await P.ev(`return [location.pathname, document.querySelector('.view.active')?.id, document.documentElement.scrollWidth]`));
+      if (area === 'scene' && lang === 'fr') {
+        check(await P.until(`const w=document.querySelector('#scWelcome'), s=document.querySelector('#scWeek');
+          return w?.innerText.includes(${JSON.stringify(c['firstscene.show'])}) && w.querySelector('summary')?.innerText.includes('Période d’essai') &&
+            s?.innerText.includes(${JSON.stringify(c['agenda.nextWeek'])}) && w.scrollWidth<=w.clientWidth+1`), 'fr: welcome, probation and upcoming events on a phone');
+      }
       await shot(P, `${lang}-${area}-390`);
     }
   }

@@ -46,7 +46,7 @@ try {
     return (await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json())`);
   check(rec?.id > 0, 'a recording uploaded', rec);
   const path = `/api/recordings/${rec.id}`;
-  check(await A.until(`const r=await (await fetch('${path}')).json();return ['peaks','proxy'].every(k=>(r.jobs||[]).some(j=>j.kind===k&&j.state==='done'))&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')`, 20000), 'the server made the waveform and listening copy');
+  check(await A.until(`const r=await (await fetch('${path}')).json();return ['peaks','proxy','rlow'].every(k=>(r.jobs||[]).some(j=>j.kind===k&&j.state==='done'))&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')`, 20000), 'the server made the waveform and listening copy');
   // One chapter, rendered as a download.
   const chapter = await A.ev(`const r=await (await fetch('${path}')).json();
     const e=await (await fetch('${path}',{method:'PUT',headers:${H},body:JSON.stringify({name:r.name,day:r.day,part:r.part,state:'draft',rev:r.rev,duration:r.duration,chapters:[{start:0.5,end:4,title:'Een'}],skips:[]})})).json();
@@ -59,7 +59,7 @@ try {
   await A.go(`/opnames/${rec.id}`);
   check(await A.until(`return !!document.querySelector('#rFiles details.rfiles summary')`), 'Bestanden is offered to the uploader, closed');
   await A.click('#rFiles details.rfiles summary');
-  check(await A.until(`const d=document.querySelector('#rFiles details.rfiles');return d.open&&!!d.querySelector('li[data-file=original]')&&!!d.querySelector('li[data-file=proxy]')&&!!d.querySelector('li[data-file=peaks]')&&!!d.querySelector('li[data-file=chapter]')`, 8000), 'rows: original, listening copy, waveform, chapter downloads');
+  check(await A.until(`const d=document.querySelector('#rFiles details.rfiles');return d.open&&!!d.querySelector('li[data-file=original]')&&!!d.querySelector('li[data-file=proxy]')&&!!d.querySelector('li[data-file=rlow]')&&!!d.querySelector('li[data-file=peaks]')&&!!d.querySelector('li[data-file=chapter]')`, 8000), 'rows: original, both listening copies, waveform, chapter downloads');
   const files = await A.ev(`return (await fetch('${path}/files')).json()`);
   const shown = await A.ev(`return document.querySelector('#rFiles details.rfiles').textContent`);
   check(/Bestanden · \d/.test(shown) && shown.includes('Op deze server'), 'total in the summary, the place in plain words', shown);

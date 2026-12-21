@@ -31,7 +31,7 @@ const subjectWords:Record<string,string> = {
   align:'timing', mprep:'foto’s en video’s', mclean:'locatie weghalen', probe:'duur en formaat',
 };
 // One kind inside a sentence.
-const kindWords:Record<string,string> = { peaks:'golfvormen', proxy:'luisterkopieën', short:'ingekorte versies', chapter:'hoofdstukken', publish:'takes',
+const kindWords:Record<string,string> = { peaks:'golfvormen', proxy:'luisterkopieën', rlow:'zuinige luisterkopieën', short:'ingekorte versies', chapter:'hoofdstukken', publish:'takes',
   parts:'Partijen', mstream:'videokopieën', align:'timing', 'align-vocal':'zanguitlijning', mprep:'foto’s en video’s', mclean:'locatie weghalen', probe:'duur en formaat' };
 /** A subject ("audio", "recordings") or one kind ("job:peaks") inside a sentence. */
 const words = (x:string) => x.startsWith('job:') ? kindWords[x.slice(4)]||x.slice(4) : x.startsWith('class:') ? subjectWords[x.slice(6)]||x.slice(6) : subjectWords[x]||x;
@@ -44,7 +44,7 @@ export function rowTitle(r:Pick<OvRow,'subject'>, builtin:boolean) {
   const t:Record<string,string> = {
     'class:db':'Database en sleutels', 'class:recordings':builtin?'Originelen van opnames en Partijen':'Kopie van opnames en Partijen',
     'class:media':builtin?'Foto’s':'Kopie van foto’s', 'class:video':'Video’s', 'class:catalogue':'Catalogus', 'class:backups':'Back-ups van de database',
-    'job:peaks':'Golfvormen', 'job:proxy':'Luisterkopieën', 'job:short':'Ingekorte versies', 'job:chapter':'Hoofdstukken om te downloaden',
+    'job:peaks':'Golfvormen', 'job:proxy':'Luisterkopieën', 'job:rlow':'Zuinige luisterkopieën', 'job:short':'Ingekorte versies', 'job:chapter':'Hoofdstukken om te downloaden',
     'job:publish':'Takes', 'job:parts':'Partijen', 'job:mstream':'Videokopieën', 'job:align':'Timing schatten', 'job:align-vocal':'Zang uitlijnen',
     'job:mprep':'Foto’s en video’s klaarmaken', 'job:mclean':'Locatie weghalen', 'job:probe':'Duur en formaat lezen',
   };

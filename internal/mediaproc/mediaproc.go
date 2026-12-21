@@ -302,13 +302,22 @@ func (t Tools) Peaks(ctx context.Context, file string, out func(spp int) string,
 // Proxy encodes the listening copy: Opus in WebM, loudness-normalised.
 // progress gets seconds of output done.
 func (t Tools) Proxy(ctx context.Context, file, out string, channels int, progress func(sec float64)) error {
+	return t.ListeningCopy(ctx, file, out, channels, false, progress)
+}
+
+// ListeningCopy strips metadata and encodes a normal or low-data listening copy.
+func (t Tools) ListeningCopy(ctx context.Context, file, out string, channels int, low bool, progress func(sec float64)) error {
+	bitrate := OpusBitrate
+	if low {
+		bitrate = "48k"
+	}
 	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1",
 		"-i", file, "-vn", "-map", "0:a:0", "-af", Loudnorm, "-ar", strconv.Itoa(RenderRate),
 		"-map_metadata", "-1", "-map_chapters", "-1"} // a listening copy carries no tags (title, artist, encoder)
 	if channels > 2 {
 		args = append(args, "-ac", "2")
 	}
-	args = append(args, "-c:a", "libopus", "-b:a", OpusBitrate, "-f", "webm", "-y", out+".part")
+	args = append(args, "-c:a", "libopus", "-b:a", bitrate, "-f", "webm", "-y", out+".part")
 	cmd, tail := t.Command(ctx, t.FFmpeg, args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

@@ -184,7 +184,7 @@ export interface Settings {
   stageScale: number; // stage text size factor
   stageLayout: 'auto' | 'pages' | 'scroll'; // auto: scroll when portrait, pages when landscape
   stageLight: 'auto' | 'normal' | 'dark' | 'amber' | 'red'; // Follow the app theme unless explicitly set.
-  lowVideo: boolean; // prefer the smaller playback copy of session videos
+  lowVideo: boolean; // prefer the smaller playback copy of audio and session videos
   embeds: boolean; // play YouTube/Spotify links in embedded players (AGENTS rule 5); off: a new tab and a manual clock
   ytHost: 'nocookie' | 'youtube'; // where the YouTube player loads from: youtube-nocookie.com, or youtube.com (recognises Premium)
   spPlay: boolean; // whole Spotify songs through the member's own linked Spotify (Premium), DESIGN §7.0c

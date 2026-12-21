@@ -1016,6 +1016,29 @@ withdrawn, hidden and refused items all give the same 404.
   about the reader is stored beyond the limiter's counters. The page shows *Volgen in je
   podcast-app of RSS-lezer* next to the existing *In je agenda (.ics)*.
 
+#### Listening on the go
+
+*Bewaren voor onderweg* in Scene → Luisteren is explicit per item or for
+the whole saved list. `release_saves.offline` records that choice, without
+a device identifier or listening history. The signed-in copy route checks
+the current release, audience and save on every request. It serves only
+inline listening audio (or a tag-stripped MP3/WAV stream without an encoder).
+It counts no play. The ordinary download and own-work rules stay in force.
+
+The browser keeps only this audio and the minimum player metadata in a
+separate account cache. Synthetic cache keys have no HTTP handler. The app
+uses short-lived blob URLs for native playback and seeking. It checks a
+manifest of ids and revision stamps at online start and reconnection, drops
+inaccessible or changed items and expires each entry 30 days after its
+original save on the device. Logging out clears the cache. Music saves
+never opt anyone into offline band material. If the identity request is unreachable, a listener on the last verified account and workspace can reopen a player-only view with no signed-in privileges. Connecting again reloads the session and its permissions.
+
+*Zuinig afspelen* or a slow connection requests `v=rlow`, a normalised
+Opus/WebM copy at 48 kbit/s. The ordinary listening copy remains the
+fallback. Recording job `rlow` has its own machine duty and server reserve,
+following `proxy`. A missing encoder never blocks normal playback. Personal
+card uploads follow their existing local listening-copy pipeline.
+
 #### Scheduled releases
 
 The date printed on the release and the optional publication time are independent.
@@ -1506,8 +1529,8 @@ owner's alone.
 - **Storage.** `-media DIR` (default `media/` next to the database) behind `mediaStorage` (the local folder; originals may also be placed, see *Placement*): `<id>.part` while uploading, `<id>.o.<ext>` original, `.d.jpg`, `.t.jpg`, `.p.jpg`, `.s.mp4`, `.z.mp4`. Limits: `-media-max-file` (MB, default 4096), `-media-band-quota` (GB, default 500; lids see a warning from 80%), free disk checked before accepting and before a render. Uploads abandoned for a week are removed. `-media-url https://…` serves files from a separate origin with HMAC-signed, 6 h links (`/m/{ws}/{id}/{v}?e=&t=`; key in `DIR/.urlkey`); off by default.
 - **On the waveform.** `recording_clocks`: a recording's device start (browser recording: its start; uploaded WAV with a plausible BWF start: that start, below; other uploaded file: modification time minus duration; else the upload time, flagged as a guess) and a nudge the uploader sets in the editor. A take maps through its source's kept spans; a photo in a cut-out stretch has no mark. Marks show only what the viewer may see; the clock only to the source's uploader.
 - **The camera, during a session.** A *Foto/video* button (UX §4j) on tonight's planner event, the browser recorder and the night's header that night (`isTonight`: the night's day is the session day, which runs until 04:00, or the calendar day). It is a file input with `accept="image/*,video/*"` and `capture="environment"`; what it returns goes through the same `POST /api/media` and chunks into that night, in the uploader's tray. No new route, no server change. *Foto maken* for pictures (§6.6 profile, band logo) is the same idea for one image: a capture input on touch devices, a `getUserMedia` window elsewhere whose frame goes through the existing shrink and `PUT …/avatar` / `PUT /api/band/logo`; the stream is stopped on every way the window closes and nothing else leaves the browser.
-- **Placement** (M01, migration 0109). Photos and videos set to *Zoals opnames* follow the recording policy per server and band (`recording_storage`, `recording_policies`). All originals share the same configured remote target (the S3 bucket or the machine holding `class:recordings`) and the same rules as `runOriginalStorage` (`internal/server/mediaplace.go`): hash and upload the same open file, read the copy back before trusting it, retire the other side only after that, restore a lost or changed local original from the verified copy, and never delete the last verified copy. `media_copies` holds one opaque key per item (`media_id` NULL once the item is gone, until the sweep removes it from the target). Only a ready original whose location was removed (`warn = ''`) is placed; an original that may still carry it stays in the local media folder, and a WebM whose ffmpeg remux failed now gets `warn = meta`. Display copies, thumbnails, posters, video copies and uploads in progress stay local as a cache; a derivation of a remote-only original works on a verified scratch copy (`restore-*.tmp`). Reads (`…/file?v=o|s`, exports) take the local file first under a dual policy and fall back to Range reads on the target; an outage answers 503. Inventory counts media keys as known and re-sends a confirmed missing copy. Beheer → Machines → Wat staat waar shows the policy for photos and videos and how many stay here because of their location; Opslag van opnames counts copies governed by the recording policy.
-- **Video originals and playback** (migration 0161). `class:video` starts with the mode of `class:recordings`. `video_policies` gives the server default and optional per-band rules. An original can follow recordings, stay here, or live on the configured S3 bucket or recording machine with an optional local copy. A video uses the same opaque store and transfer jobs. The recording machine cannot retire while its video rule, restoration or verified retirement needs the pool. `GET /api/admin/video-placement` shows aggregate bytes only. `PUT` with `preview:true` calculates the affected originals, bytes to copy, verification and retirement. The confirmation checks the revision, target, machine session, operator and receipts again. It requires a backup acknowledgement before a remote-only move. Videos outside a band and media with unremoved location data are excluded from placement.
+- **Placement** (M01, migration 0109). Photos and videos set to *Zoals opnames* follow the recording policy per server and band (`recording_storage`, `recording_policies`). Outside the separate FrameWorks video policy (`9e), originals share the same configured remote target (the S3 bucket or the machine holding `class:recordings`) and the same rules as `runOriginalStorage` (`internal/server/mediaplace.go`): hash and upload the same open file, read the copy back before trusting it, retire the other side only after that, restore a lost or changed local original from the verified copy, and never delete the last verified copy. `media_copies` holds one opaque key per item (`media_id` NULL once the item is gone, until the sweep removes it from the target). Only a ready original whose location was removed (`warn = ''`) is placed; an original that may still carry it stays in the local media folder, and a WebM whose ffmpeg remux failed now gets `warn = meta`. Display copies, thumbnails, posters, video copies and uploads in progress stay local as a cache; a derivation of a remote-only original works on a verified scratch copy (`restore-*.tmp`). Reads (`…/file?v=o|s`, exports) take the local file first under a dual policy and fall back to Range reads on the target; an outage answers 503. Inventory counts media keys as known and re-sends a confirmed missing copy. Beheer → Machines → Wat staat waar shows the policy for photos and videos and how many stay here because of their location; Opslag van opnames counts copies governed by the recording policy.
+- **Video originals and playback** (migration 0161). `class:video` starts with the mode of `class:recordings`. `video_policies` gives the server default and optional per-band rules. An original can follow recordings, stay here, or live on the configured S3 bucket or recording machine with an optional local copy. A video uses the same opaque store and transfer jobs. The recording machine cannot retire while its video rule, restoration or verified retirement needs the pool. `GET /api/admin/video-placement` shows aggregate bytes only. `PUT` with `preview:true` calculates the affected originals, bytes to copy, verification and retirement. The confirmation checks the revision, target, machine session, operator and receipts again. It requires a backup acknowledgement before a remote-only move. Personal card videos use the server rule. Detached private files and media with unremoved location data stay outside placement.
 - Members play through Akkoord. A band can omit the smaller 480p file and choose to build playback copies and posters on first playback. A bounded sweep removes those derivatives after 30 days unplayed, keeping the original and gallery thumbnail. `video_used_at` records a last access time with no viewer id. Both local and machine processing honour the policy.
 - **Ops / backups.** Let the backup job `touch` the file given to `-backup-stamp` after each successful run (database and these folders): /beheer → Server shows its age and warns after 36 hours (§6.5).
 - **Ops / backups.** Back up the media folder like recordings, e.g. `rsync -a --delete --exclude '*.part' /var/lib/akkoord/media/ backup:akkoord-media/` (keep `.urlkey` if `-media-url` is used; `*.d.jpg`, `*.t.jpg`, `*.p.jpg`, `*.s.mp4` can be excluded: a server with ffmpeg makes them again, photos' copies are pure Go).
@@ -1518,7 +1541,7 @@ Built in Dec 2026 and removed the same day by the band leader's decision (the ba
 
 ## 9d. Offline text library (16 Dec 2026)
 
-A lid or invaller can rehearse without making a setlist first. Each browser keeps text for every full membership by default. Ik → Instellingen → Dit apparaat → *Wat er komt offline* controls the device. The legacy per-band all-songs flag is ignored. The service worker stays on the same origin. It never keeps audio, photos, chat or attachments.
+A lid or invaller can rehearse without making a setlist first. Each browser keeps text for every full membership by default. Ik → Instellingen → Dit apparaat → *Wat er komt offline* controls the device. The legacy per-band all-songs flag is ignored. The service worker stays on the same origin. The text library never keeps audio, photos, chat or attachments. Explicit offline listening uses a separate account cache (`7.0.5).
 
 - **Refresh.** On app open, after writes, on live changes, reconnection or *Nu bijwerken*, the client rechecks membership. It processes the visible band first, then the remaining eligible bands one at a time with their own slug and member id. Each worker fetch has an owner header. Lists, setlists, month grids and rehearsal agendas are refreshed directly. The lightweight authenticated `GET /api/offline?from=YYYY-MM-DD` index returns song and version ids, revision ids, ink revision stamps and upcoming event references. It carries no lyrics. A song's content downloads only if missing or changed. Ink and personal transpose/capo updates can refresh independently. Old arrangements stay only when pinned.
 - **Selection.** `offlineplan.ts` selects all songs, including archived ones, all setlists, sheets, members, personal views, ink and version lists. Planner grids cover last month through two months ahead plus the months of later upcoming events, so each event's draaiboek remains available. Upcoming rehearsals also keep their agenda. The worker removes discussion notes before storing it.
@@ -1548,7 +1571,7 @@ has one opaque audience, a random subject and a five-minute expiry.
 
 Object names use `ak-{random server}-{kind}-{random id}`. Never include a
 member or band identifier, song, note, chat message, photo, audio track or
-location metadata. A future video or live job must register the source and
+location metadata. A video or live job must register the source and
 apply the JWT policy before handing out a playback or ingest address.
 Connecting does not itself change placement or expose any audience route.
 The default privacy template expands `{{frameworks}}` to one removable
@@ -1564,6 +1587,13 @@ remote object counts as deleted. Tombstones expire after 30 days.
 Three consecutive failures pause work until the next one-minute probe.
 There is no background tenant inventory and no inbound webhook.
 
+The [live server](LIVE.md) checks host authority, plan and audience at
+start and again for every playback grant. Event and personal streams
+share a global reservation per account. A host band also reserves its
+own slot. Only the publisher can retrieve a new ingest key or see a
+viewer count. Neither is stored. The live scheduler collects protected
+recording parts separately from video transfers.
+
 Pausing stops remote work without removing content. Manual *Controleren*
 compares the inventory with the local registry. Confirmed disconnect first
 refuses any sole copy, then includes orphaned objects bearing the exact
@@ -1571,6 +1601,32 @@ installation prefix. The connector retains the sealed credentials until a
 fresh inventory is empty and its keys are revoked. Restoring a sole original
 belongs to the placement workflow. The in-memory `-fake-frameworks`
 transport supports lifecycle and admin tests without a live provider.
+
+### Video placement and delivery
+
+Migration 0177 adds `frameworks` and `frameworks+local` to the existing
+video rules and a separate `delivery` switch. Both default off. A connected
+tenant must be verified and the plan must allow video and have space.
+A clean, ready private tray item is eligible only for sole storage. A
+delivery upload requires actual sharing or an enabled musician card showing
+that item. It uses a separate 1080p playback file with `keepOriginal: false`,
+even when the source already plays in a browser. It never counts as a copy.
+The client playback grant and adaptive player are separate from placement.
+
+The VOD lane registers the upload's artifact hash and sets the JWT policy
+before sending parts to the signed HTTPS URLs. Only random file names
+are sent. The bearer stays at the GraphQL endpoint. The original uses
+`keepOriginal: true`. After processing, `createVodOriginalDownload` returns
+a byte-identical download. Its exact size and SHA-256 must match before a
+`media_copies` receipt can be committed. A second transaction can then
+remove the local original under an unchanged sole policy. A dual copy is
+checked again before promotion. Storage transfers between FrameWorks and
+another backend first stage and verify an original on the app server.
+A cap is shown in the admin review and as a removal date to the uploader and
+band members with full access. No automatic rescue occurs at expiry.
+Disconnect requires changing storage and delivery first. The admin can
+restore the originals from the connection panel using the same reviewed
+placement operations. Failed downloads never retire the verified receipt.
 
 ## 10. Conversations, spaces and notices
 

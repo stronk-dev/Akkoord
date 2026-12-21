@@ -106,7 +106,7 @@ function verTag(song: number | undefined, v: number | undefined): string {
   return n ? ` <span class="vertag" title="Hoort bij de versie ${esc(n)}">${icon('branch')}${esc(n)}</span>` : '';
 }
 interface Short { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number; state: State; probed?: boolean }
-interface Job extends Work { recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'short' | 'chapter' | 'publish' | 'parts' | 'align' | 'align-vocal'; error?: string }
+interface Job extends Work { recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'rlow' | 'short' | 'chapter' | 'publish' | 'parts' | 'align' | 'align-vocal'; error?: string }
 export interface Rec {
   channels?:number; continuation_of?:number;
   id: number; name: string; day: string; part: string; event?: number; event_kind?: string; setlist?: number; own_setlist?: number; setlist_name?: string;

@@ -36,8 +36,15 @@ const BAND_API = /^\/api\/b\/([a-z0-9-]{1,64})\//;
 const FORMAT = '/owner-format-v3'; // v3: identities per band
 const prefix = DATA + '-member-';
 let epoch = 0;
-async function clearData() {
+// Explicitly saved listening copies have no fetch route. Only the signed-in
+// app reads them, by account. Purge other owners even without an open player.
+const LISTEN = 'akkoord-listen-';
+async function clearListening(except) {
+  for (const k of await caches.keys()) if (k.startsWith(LISTEN) && k !== LISTEN + except) await caches.delete(k);
+}
+async function clearData(alsoListening = true) {
   epoch++;
+  if (alsoListening) await clearListening();
   for (const key of await caches.keys()) if (key === DATA || key.startsWith(prefix)) await caches.delete(key);
 }
 const idURL = slug => '/api/b/' + slug + '/me';
@@ -68,7 +75,7 @@ self.addEventListener('activate', e => {
     for (const k of await caches.keys()) if (k.startsWith('akkoord-shell-') && k !== SHELL) await caches.delete(k);
     // Drop older formats (the shared pre-allowlist cache, one identity for all
     // bands) on the first upgrade; the app downloads again if you had opted in.
-    if (!(await (await caches.open(DATA)).match(FORMAT))) await clearData();
+    if (!(await (await caches.open(DATA)).match(FORMAT))) await clearData(false);
     // Older builds stored rehearsal discussions with agenda items. Drop
     // those messages on upgrade, including for upcoming agendas not yet read.
     for (const k of await caches.keys()) if (k.startsWith(prefix)) {
@@ -86,6 +93,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('message', e => {
   const d = e.data;
   if (d === 'clear') e.waitUntil(clearData()); // logout: drop every band's data
+  else if (d === 'clear-reader') e.waitUntil(clearData(false));
   else if (d && d.clear) e.waitUntil(clearBand(d.clear)); // left (or removed from) one band
 });
 
@@ -157,6 +165,7 @@ self.addEventListener('fetch', e => {
           const me = await res.clone().json();
           if (generation !== epoch) return res;
           const next = me.workspace.id + '.' + me.id;
+          await clearListening(me.account);
           // A fresh identity also revokes access in bands no longer open in a tab.
           if (Array.isArray(me.bands)) {
             const allowed = new Set(me.bands.filter(b => b.tier === 'lid' || b.tier === 'invaller').map(b => b.id + '.' + b.member));

@@ -429,6 +429,8 @@ func (s *server) adminPlan(w http.ResponseWriter, r *http.Request) {
 	var p struct {
 		store.Plan
 		Base        *int64  `json:"rev"`
+		Hours       *int64  `json:"live_hours"`
+		Storage     *int64  `json:"frameworks_gb"`
 		Public      *bool   `json:"may_public"`
 		Description *string `json:"description"`
 		Offered     *bool   `json:"offered"`
@@ -447,9 +449,16 @@ func (s *server) adminPlan(w http.ResponseWriter, r *http.Request) {
 	p.MayPublic, p.Plan.Offered = true, true
 	for _, prior := range plans {
 		if prior.Key == p.Key {
+			p.LiveHours, p.FrameworksGB = prior.LiveHours, prior.FrameworksGB
 			p.MayPublic, p.Plan.Description, p.Plan.Offered = prior.MayPublic, prior.Description, prior.Offered
 			break
 		}
+	}
+	if p.Hours != nil {
+		p.LiveHours = *p.Hours
+	}
+	if p.Storage != nil {
+		p.FrameworksGB = *p.Storage
 	}
 	if p.Public != nil {
 		p.MayPublic = *p.Public

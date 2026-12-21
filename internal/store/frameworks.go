@@ -69,6 +69,7 @@ type FWObject struct {
 	Kind, Remote, Name, State            string
 	Bytes, Seconds                       int64
 	OnlyCopy                             bool
+	VideoRole                            string
 	Attempts                             int
 }
 
@@ -113,11 +114,19 @@ type FWUsage struct {
 func (s *Store) FWUsage(ctx context.Context) ([]FWUsage, error) {
 	now := time.Unix(s.clock(), 0)
 	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
-	rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(f.workspace_id,0),coalesce(f.owner_account,0),coalesce(w.name,(SELECT display_name FROM members WHERE account_id=f.owner_account ORDER BY id LIMIT 1),''),
- count(*),sum(f.bytes),sum(CASE WHEN f.kind='stream' AND f.created_at>=? THEN f.seconds ELSE 0 END),
- sum(f.state IN ('pending','deleting')),sum(f.state='failed' OR f.issue<>''),sum(f.only_copy)
- FROM fw_objects f LEFT JOIN workspaces w ON w.id=f.workspace_id WHERE f.state<>'gone'
- GROUP BY f.workspace_id,f.owner_account ORDER BY sum(f.bytes) DESC`, month.Unix())
+	rows, err := s.DB.QueryContext(ctx, `WITH usage AS (
+ SELECT workspace_id,owner_account,1 AS objects,bytes,
+ CASE WHEN kind='stream' AND created_at>=?1 AND NOT EXISTS(SELECT 1 FROM live_streams l WHERE l.object_id=f.id) THEN seconds ELSE 0 END AS seconds,
+ state IN ('pending','deleting') AS pending,state='failed' OR issue<>'' AS failed,only_copy
+ FROM fw_objects f WHERE state<>'gone'
+ UNION ALL
+ SELECT workspace_id,owner_account,0,0,max(0,coalesce(nullif(stopped_at,0),?2)-max(started_at,?1)),0,0,0
+ FROM live_time WHERE stopped_at=0 OR stopped_at>?1
+ )
+ SELECT coalesce(f.workspace_id,0),coalesce(f.owner_account,0),coalesce(w.name,(SELECT display_name FROM members WHERE account_id=f.owner_account ORDER BY id LIMIT 1),''),
+ sum(f.objects),sum(f.bytes),sum(f.seconds),sum(f.pending),sum(f.failed),sum(f.only_copy)
+ FROM usage f LEFT JOIN workspaces w ON w.id=f.workspace_id
+ GROUP BY f.workspace_id,f.owner_account ORDER BY sum(f.bytes) DESC`, month.Unix(), now.Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +143,7 @@ func (s *Store) FWUsage(ctx context.Context) ([]FWUsage, error) {
 }
 
 func (s *Store) FWObjects(ctx context.Context, work bool) ([]FWObject, error) {
-	q := `SELECT id,kind,remote_id,remote_name,state,bytes,seconds,attempts,only_copy FROM fw_objects WHERE state<>'gone'`
+	q := `SELECT id,kind,remote_id,remote_name,state,bytes,seconds,attempts,only_copy,video_role,coalesce(media_id,0) FROM fw_objects WHERE state<>'gone'`
 	var args []any
 	if work {
 		q += ` AND state IN ('pending','deleting') AND due<=? ORDER BY state,due,id LIMIT 1`
@@ -148,7 +157,7 @@ func (s *Store) FWObjects(ctx context.Context, work bool) ([]FWObject, error) {
 	var out []FWObject
 	for rows.Next() {
 		var o FWObject
-		if err = rows.Scan(&o.ID, &o.Kind, &o.Remote, &o.Name, &o.State, &o.Bytes, &o.Seconds, &o.Attempts, &o.OnlyCopy); err != nil {
+		if err = rows.Scan(&o.ID, &o.Kind, &o.Remote, &o.Name, &o.State, &o.Bytes, &o.Seconds, &o.Attempts, &o.OnlyCopy, &o.VideoRole, &o.Media); err != nil {
 			return nil, err
 		}
 		out = append(out, o)
@@ -173,7 +182,9 @@ func (s *Store) PurgeFW(ctx context.Context) error {
 // The connector remains sealed and resumable until the prefix is empty.
 func (s *Store) DisconnectFW(ctx context.Context, c FWConfig, a Actor, inventory []FWObject) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE fw_connector SET rev=rev+1,enabled=0,disconnecting=1 WHERE rev=? AND NOT EXISTS(SELECT 1 FROM fw_objects WHERE only_copy AND state<>'gone')`, c.Rev)
+		res, err := tx.ExecContext(ctx, `UPDATE fw_connector SET rev=rev+1,enabled=0,disconnecting=1 WHERE rev=? AND NOT EXISTS(SELECT 1 FROM media_copies WHERE target='frameworks')
+ AND NOT EXISTS(SELECT 1 FROM video_policies WHERE policy LIKE 'frameworks%' OR delivery)
+ AND NOT EXISTS(SELECT 1 FROM fw_objects WHERE only_copy AND state<>'gone')`, c.Rev)
 		if err != nil {
 			return err
 		}

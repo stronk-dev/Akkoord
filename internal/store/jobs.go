@@ -594,7 +594,7 @@ func (s *Store) MediaJobs(ctx context.Context, ids []int64) ([]Job, error) {
 
 // MemberRetryKinds are the automatic derivations a recording's uploader and
 // helpers may start again. Exports and publishing have their own buttons.
-var MemberRetryKinds = []string{"probe", "peaks", "proxy", "short", "mprep", "mstream"}
+var MemberRetryKinds = []string{"probe", "peaks", "proxy", "rlow", "short", "mprep", "mstream"}
 
 // RetrySubjectJob queues one failed derivation of a recording or a media
 // item again, for the subject's current revision only. ErrStale when there

@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 )
 
 func ValidReleaseKind(kind string) bool {
@@ -64,6 +66,9 @@ func (s *Store) ListeningCandidates(ctx context.Context, acct int64, part, kind 
 		stamp = "max(x.created_at,coalesce(tips.tip_at,0))"
 		filter = " AND (f.workspace_id IS NOT NULL OR cf.card_account_id IS NOT NULL OR tips.release_id IS NOT NULL)"
 	case "nieuw":
+	case "offline":
+		stamp = "l.saved_at"
+		filter = " AND l.offline=1"
 	case "lijst":
 		stamp = "l.saved_at"
 		filter = " AND l.release_id IS NOT NULL"
@@ -119,4 +124,24 @@ func (s *Store) ListeningRegions(ctx context.Context, acct int64) ([]string, err
 		out = append(out, name)
 	}
 	return out, rows.Err()
+}
+
+// SetOfflineRelease updates an existing save. The caller verifies the current
+// audience, including moderation and the underlying take, before enabling.
+func (s *Store) SetOfflineRelease(ctx context.Context, acct, id int64, on bool) (int64, error) {
+	var saved int64
+	err := s.DB.QueryRowContext(ctx, `UPDATE release_saves SET offline=? WHERE account_id=? AND release_id=? RETURNING saved_at`, on, acct, id).Scan(&saved)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return saved, err
+}
+
+func (s *Store) OfflineRelease(ctx context.Context, acct, id int64) (int64, error) {
+	var saved int64
+	err := s.DB.QueryRowContext(ctx, `SELECT saved_at FROM release_saves WHERE account_id=? AND release_id=? AND offline=1`, acct, id).Scan(&saved)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return saved, err
 }

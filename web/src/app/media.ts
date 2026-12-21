@@ -22,7 +22,7 @@ export interface MItem {
   name: string; ext: string; size: number; received: number; taken_at: number; taken_src: string;
   width?: number; height?: number; duration?: number; thumb?: boolean; display?: boolean; poster?: boolean; stream?: string;
   warn?: string; error?: string; src: Record<string, string>; mine?: boolean; shared?: boolean; can_delete?: boolean;
-  song?: number; card_video?: boolean; shown?: boolean;
+  fw_expires?: number; song?: number; card_video?: boolean; shown?: boolean;
   work?: Work & { media: number }; // processing that waits, runs or (the uploader only) failed
 }
 interface Album {
@@ -94,6 +94,8 @@ function drawAlbums(key: string) {
   }
   drawPage();
 }
+export const videoExpiry=(it:MItem)=>it.fw_expires?`<span class="small">Verdwijnt op ${new Date(it.fw_expires*1000).toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'})}</span>`:'';
+
 function tile(it: MItem, tray: boolean, key: string) {
   const t = srcOf(it.src.t || it.src.p);
   const label = `${it.kind === 'video' ? 'Video' : 'Foto'} van ${it.uploaded_by || 'iemand'}, ${when(it.taken_at)}`;
@@ -110,6 +112,7 @@ function tile(it: MItem, tray: boolean, key: string) {
       ${it.kind === 'video' ? `<span class="mdur">${icon('play')}${it.duration ? ' ' + clock(it.duration) : ''}</span>` : ''}
       ${busy ? `<span class="mbusy small"${step ? ` data-tip="${esc(step.tip)}"` : ''}>${esc(busy)}</span>` : ''}
     </button>
+    ${videoExpiry(it)}
     ${retry ? `<button class="sm mretry" data-m="retry" data-id="${it.id}" data-tip="${esc(step!.name)} opnieuw laten maken. Het origineel blijft zoals het is.">${icon('auto')} Opnieuw proberen</button>` : ''}
     ${tray ? `<label class="msel" data-tip="Meenemen bij Delen met band"><input type="checkbox" data-m="pick" data-id="${it.id}"${checked ? ' checked' : ''}${it.state !== 'ready' || it.warn ? ' disabled' : ''} aria-label="Kiezen: ${esc(label)}"></label>` : ''}
   </li>`;

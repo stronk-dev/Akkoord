@@ -89,6 +89,14 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 	if hasCleanup {
 		query += ` UNION ALL SELECT 'deleted',recording_id,token,ext,0,'','',0,uploading,0,'' FROM recording_cleanup`
 	}
+	// Restored snapshots may predate the low-data copy.
+	var hasLow bool
+	if err := s.st.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pragma_table_info('recordings') WHERE name='rlow')`).Scan(&hasLow); err != nil {
+		return err
+	}
+	if hasLow {
+		query += ` UNION ALL SELECT 'rlow',id,'','',0,'','',0,0,0,'' FROM recordings WHERE rlow=1`
+	}
 	rows, err := s.st.DB.QueryContext(ctx, query)
 	if err != nil {
 		return err
@@ -109,6 +117,8 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 			digests[name] = sum
 		}
 		switch kind {
+		case "rlow":
+			expect[strconv.FormatInt(id, 10)+".rlow.webm"] = item{&a.Derived, -1, true}
 		case "bundle":
 			expect[name] = item{&a.Parts, size, true}
 		case "deleted":

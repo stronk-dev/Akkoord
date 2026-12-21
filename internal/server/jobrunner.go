@@ -40,7 +40,7 @@ func newJobRunner(s *server) *jobRunner {
 	ctx, stop := context.WithCancel(context.Background())
 	var kinds []string
 	if s.ffEnabled() {
-		kinds = []string{"peaks", "proxy", "short", "chapter", "publish", "align", "align-vocal"}
+		kinds = []string{"peaks", "proxy", "rlow", "short", "chapter", "publish", "align", "align-vocal"}
 		if s.ff.ffprobe != "" {
 			kinds = append(kinds, "probe")
 		}

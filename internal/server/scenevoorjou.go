@@ -48,15 +48,16 @@ func (s *server) firstSceneSteps(r *http.Request, m store.Member, card store.Mus
 	if inviter > 0 {
 		via = s.st.PersonName(ctx, inviter)
 	}
-	until := ""
+	until, day := "", ""
 	if at := s.st.ProbationUntil(ctx, m.Account); at > 0 {
 		until = prikDate(at)
+		day = time.Unix(at, 0).Format(time.DateOnly)
 	}
 	var intro int64
 	var saidHi bool
 	s.st.DB.QueryRowContext(ctx, `SELECT intro, EXISTS(SELECT 1 FROM messages WHERE conversation_id=cafe.intro AND author_account=? AND deleted=0) FROM cafe LIMIT 1`, m.Account).Scan(&intro, &saidHi)
 	available := slices.ContainsFunc(mine, func(p store.Post) bool { return p.Person && p.Kind == "beschikbaar" })
-	return map[string]any{"name": s.st.PersonName(ctx, m.Account), "via": via, "until": until, "card": card.On, "available": available, "list": len(s.st.InvalOptInOf(ctx, m.Account).Instruments) > 0, "intro": intro, "hello": saidHi}
+	return map[string]any{"name": s.st.PersonName(ctx, m.Account), "via": via, "until": until, "until_day": day, "card": card.On, "available": available, "list": len(s.st.InvalOptInOf(ctx, m.Account).Instruments) > 0, "intro": intro, "hello": saidHi}
 }
 
 func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {

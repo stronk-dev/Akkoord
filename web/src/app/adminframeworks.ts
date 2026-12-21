@@ -1,6 +1,7 @@
 // Server → Inrichten → Video en live. Only the server talks to FrameWorks.
 // A replacement token is never copied into page state.
 import { esc, type ApiRes } from './core.ts';
+import { chooseVideo } from './adminvideo.ts';
 import { icon } from './icons.ts';
 
 type Admin = <T=any>(method:string, path:string, body?:unknown) => Promise<ApiRes<T>>;
@@ -9,6 +10,7 @@ interface Usage {
   seconds:number; pending:number; failed:number; only:number;
 }
 interface Status {
+  video_bytes:number; video_rule:boolean; video_bands:boolean;
   endpoint:string; fixed:boolean; file:boolean; rev:number; connected:boolean; ready:boolean;
   on:boolean; tier:string; verified:boolean; issue:string; failures:number; checked:number;
   orphans:number; orphan_bytes:number; rotated:number; video_days:number; dvr_days:number; usage:Usage[]|null; disconnecting:boolean;
@@ -75,10 +77,18 @@ export async function drawFrameworks(box:HTMLElement,adm:Admin) {
         <p>${s.ready?'Kies per plan welke bands video en live mogen gebruiken.':'Een plan kan live toestaan. De verbinding met FrameWorks is nu niet actief.'} <a href="/beheer?tab=plannen">Plannen bekijken</a></p>
         ${s.connected&&!s.disconnecting?`<details id="fwRemove"><summary>Ontkoppelen en opruimen</summary>
           <p>Verwijder alle externe bestanden en streams met het kenmerk van deze server. Publieke terugkijkversies verdwijnen. Deze stap kun je niet terugdraaien.</p>
-          ${only.length?`<p>${total('only')} video’s staan alleen bij FrameWorks. Haal ze eerst terug via <a href="/beheer?tab=machines&amp;focus=admStorage">Bewaren</a>.</p>`:
+          ${only.length||s.video_rule||s.video_bands||s.video_bytes?`<p>${total('only')} video’s staan alleen bij FrameWorks. Alle originelen samen nemen ${bytes(s.video_bytes)} in. Kies eerst een andere plek en speel via Akkoord.</p>
+            ${!s.ready?'<p>Zet de verbinding eerst weer aan om de bestanden terug te halen.</p>':''}
+            ${s.video_rule?'<button data-restore="default">Terughalen naar…</button>':''}
+            ${s.video_bands?'<button data-restore="band">Terughalen per band…</button>':''}
+            ${!s.video_rule&&!s.video_bands?'<p>Akkoord controleert de teruggehaalde bestanden. Kies Controleren voor de actuele stand.</p>':''}`:
             `<label class="admswitch"><input type="checkbox" id="fwConfirm"> Ik wil deze externe kopieën verwijderen.</label>${button('disconnect','Definitief ontkoppelen')}`}
         </details>`:''}
       </section></div>`;
+    for(const b of box.querySelectorAll<HTMLButtonElement>('[data-restore]')){
+      b.disabled=!s.ready;
+      b.onclick=()=>void chooseVideo(adm,b.dataset.restore==='band',refresh,true);
+    }
     const run=async(action:string)=>{
       const output=box.querySelector<HTMLElement>('#fwMessage')!;
       const confirm=!!box.querySelector<HTMLInputElement>('#fwConfirm')?.checked;

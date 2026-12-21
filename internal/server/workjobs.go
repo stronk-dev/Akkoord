@@ -35,7 +35,7 @@ import (
 // under the same lease and revision fencing. The worker never learns
 // names, titles, bands or visibility.
 //
-// Audio kinds: peaks, proxy, short, chapter and publish. A short or a
+// Audio kinds: peaks, proxy, rlow, short, chapter and publish. A short or a
 // chapter comes back as render.webm; a publish job sends each take as
 // take-<chapter>.webm with POST /complete?part=<chapter>, which installs
 // that take at once, and ends with a POST /complete without part.
@@ -50,7 +50,7 @@ import (
 // reading a fresh upload (probe) stay on this server.
 
 // workKinds are the derivation kinds the worker may claim in this release.
-var workKinds = []string{"peaks", "proxy", "short", "chapter", "publish", "mstream", "align", "align-vocal", "mprep"}
+var workKinds = []string{"peaks", "proxy", "rlow", "short", "chapter", "publish", "mstream", "align", "align-vocal", "mprep"}
 
 // mediaKind: the job works on a photo or video, not a recording.
 func mediaKind(kind string) bool { return kind == "mprep" || kind == "mstream" }
@@ -60,6 +60,7 @@ func mediaKind(kind string) bool { return kind == "mprep" || kind == "mstream" }
 var workOutputs = map[string][]string{
 	"peaks":   {"peaks.256", "peaks.1024", "peaks.4096"},
 	"proxy":   {"proxy.webm"},
+	"rlow":    {"rlow.webm"},
 	"short":   {"render.webm"},
 	"chapter": {"render.webm"},
 	// The envelope as little-endian float32.
@@ -817,8 +818,8 @@ func (s *server) workInstall(ctx context.Context, a *stemAttempt, m workManifest
 			return errInvariant
 		}
 		return nil
-	case "proxy":
-		path := staged["proxy.webm"]
+	case "proxy", "rlow":
+		path := staged[a.kind+".webm"]
 		if !isWebM(path) {
 			return errInvariant
 		}
@@ -830,6 +831,9 @@ func (s *server) workInstall(ctx context.Context, a *stemAttempt, m workManifest
 		}
 		if rec.Probed && rec.Duration > 0 && d > 0 && math.Abs(d-rec.Duration) > 0.5 {
 			return errInvariant
+		}
+		if a.kind == "rlow" {
+			return s.st.SetLowCopy(ctx, rec, func() error { return os.Rename(path, s.workTarget(a, "rlow.webm")) })
 		}
 		return s.st.SetProxy(ctx, rec.ID, "webm", func() error { return os.Rename(path, s.workTarget(a, "proxy.webm")) })
 	case "align", "align-vocal":

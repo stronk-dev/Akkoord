@@ -1,7 +1,7 @@
 // A linked processing machine makes the waveform and listening copy, and
 // renders the condensed version, a chapter's download and published takes
 // (DESIGN §9, "Processing on machines"). The app runs without its own
-// ffmpeg; a real `akkoord machine -kinds peaks,proxy,short,chapter,publish`
+// ffmpeg; a real `akkoord machine -kinds peaks,proxy,rlow,short,chapter,publish`
 // with the real ffmpeg enrolls with a CLI code, gets those duties from the
 // CLI (as make machine does) and claims the jobs over the machine link. A
 // private round's results reach only its uploader; published takes reach
@@ -26,14 +26,14 @@ try {
   state = mkdtempSync(join(tmpdir(), 'akkoord-e2e-worker-'));
   const { code } = JSON.parse(cli('code', '-name', 'verwerker', '-json'));
   worker = spawn(bin, ['machine', '-state', join(state, 'state'), '-join', join(state, 'join'), '-devices', 'cpu',
-    '-kinds', 'peaks,proxy,short,chapter,publish,mprep,mstream,align', '-models', 'none', '-ffmpeg', ff],
+    '-kinds', 'peaks,proxy,rlow,short,chapter,publish,mprep,mstream,align', '-models', 'none', '-ffmpeg', ff],
     { env: { ...process.env, AKKOORD_MACHINE_CODE: code }, stdio: ['ignore', 'inherit', 'inherit'] });
   let fresh = false;
   for (let i = 0; i < 80 && !fresh; i++) { fresh = JSON.parse(cli('list', '-json')).some(m => m.name === 'verwerker' && m.fresh); if (!fresh) await sleep(250) }
   check(fresh, 'the processing machine enrolled and reports in');
   // Nothing runs on it before the operator gives it duties.
   check(sql(`SELECT count(*) FROM placement_machines WHERE machine_id<>'app'`) === '0', 'a new machine has no duties');
-  cli('duty', '-name', 'verwerker', '-add', 'job:peaks,job:proxy,job:short,job:chapter,job:publish');
+  cli('duty', '-name', 'verwerker', '-add', 'job:peaks,job:proxy,job:rlow,job:short,job:chapter,job:publish');
   const mid = sql(`SELECT id FROM machines WHERE name='verwerker'`);
 
   const A = await page(base);
@@ -55,10 +55,10 @@ try {
     const path='/api/recordings/'+rec.id;
     return rec.id===1&&(await fetch(path+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b})).ok&&(await fetch(path+'/complete',{method:'POST',headers})).ok`);
   check(ok, 'a private round uploaded');
-  check(await A.until(`const r=await (await fetch('/api/recordings/1')).json();return r.peak_rate===16000&&r.proxy==='webm'`, 60000),
+  check(await A.until(`const r=await (await fetch('/api/recordings/1')).json();return r.peak_rate===16000&&r.proxy==='webm'&&r.rlow`, 60000),
     'the worker made the waveform and the listening copy', sql(`SELECT kind,state,runner_id,reason FROM jobs`));
-  check(sql(`SELECT group_concat(kind||':'||runner_id||':'||state,',') FROM (SELECT * FROM jobs WHERE kind IN ('peaks','proxy') ORDER BY kind)`) === `peaks:${mid}:done,proxy:${mid}:done`,
-    'both ran on the machine', sql(`SELECT kind,runner_id,state FROM jobs`));
+  check(sql(`SELECT group_concat(kind||':'||runner_id||':'||state,',') FROM (SELECT * FROM jobs WHERE kind IN ('peaks','proxy','rlow') ORDER BY kind)`) === `peaks:${mid}:done,proxy:${mid}:done,rlow:${mid}:done`,
+    'all three ran on the machine', sql(`SELECT kind,runner_id,state FROM jobs`));
   check(await A.ev(`const p=await (await fetch('/api/recordings/1/peaks')).json();return p.rate===16000&&p.levels.length===3&&p.levels[0].count>=62`), 'waveform levels are served');
   check(await A.ev(`const r=await fetch('/api/recordings/1/audio?v=proxy');return r.ok&&(r.headers.get('Content-Type')||'').includes('webm')`), 'the listening copy plays');
   await A.go('/opnames/1');
@@ -74,11 +74,11 @@ try {
   // The admin sees the runner and where each kind may run, without titles.
   execFileSync(bin, ['admin', 'grant', '-account', sql('SELECT min(id) FROM accounts'), '-data', db]);
   const jobs = await A.ev(`return (await fetch('/api/admin/jobs')).json()`);
-  check(Array.isArray(jobs) && jobs.filter(j => j.kind === 'peaks' || j.kind === 'proxy').every(j => j.runner === 'machine:verwerker') && !JSON.stringify(jobs).includes('Prive') && !JSON.stringify(jobs).includes(mid),
+  check(Array.isArray(jobs) && jobs.filter(j => j.kind === 'peaks' || j.kind === 'proxy' || j.kind === 'rlow').every(j => j.runner === 'machine:verwerker') && !JSON.stringify(jobs).includes('Prive') && !JSON.stringify(jobs).includes(mid),
     'admin rows name the machine and no title', jobs);
   const pl = await A.ev(`return (await fetch('/api/admin/job-placement')).json()`);
   check(pl.kinds.find(k => k.kind === 'peaks')?.mode === 'auto' && pl.kinds.find(k => k.kind === 'peaks')?.machines?.filter(m => m !== 'app').join() === mid &&
-    pl.names?.[mid] === 'verwerker' && pl.worker.join() === 'peaks,proxy,short,chapter,publish', 'placement: a duty makes the kind automatic on that machine, else here', pl);
+    pl.names?.[mid] === 'verwerker' && pl.worker.join() === 'peaks,proxy,rlow,short,chapter,publish', 'placement: a duty makes the kind automatic on that machine, else here', pl);
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h);
     await A.go('/beheer?tab=bewaken&view=taken');
@@ -90,9 +90,9 @@ try {
     if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS + '/workerjobs-jobs-' + w + '.png');
     await A.go('/beheer?tab=machines');
     const vcard = `#admMachineCards [data-machine="${mid}"]`, app = '#admMachineCards [data-machine=app]';
-    check(await A.until(`return [...document.querySelectorAll('${vcard} [data-duty^="job:"]')].filter(c=>c.checked).length===5&&
-      ['peaks','proxy','short','chapter','publish'].every(k=>document.querySelector('${app} [data-row="job:'+k+'"] select[data-reserve]'))`, 10000),
-      'Machines: verwerker makes the five kinds, Deze server is reserve for each, at ' + w);
+    check(await A.until(`return [...document.querySelectorAll('${vcard} [data-duty^="job:"]')].filter(c=>c.checked).length===6&&
+      ['peaks','proxy','rlow','short','chapter','publish'].every(k=>document.querySelector('${app} [data-row="job:'+k+'"] select[data-reserve]'))`, 10000),
+      'Machines: verwerker makes the six kinds, Deze server is reserve for each, at ' + w);
     await A.click(vcard+' details[data-details] > summary');
     check(await A.until(`const d=document.querySelector('${vcard} details[data-details][open]');return d&&d.innerText.includes('Video via CPU werkt')&&!d.innerText.includes('NVENC')`),
       'Machines shows the checked CPU encoder and honours the CPU-only device choice at ' + w);

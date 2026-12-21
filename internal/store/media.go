@@ -49,6 +49,7 @@ type Media struct {
 	Workspace  int64   `json:"-"`
 	Song       int64   `json:"song,omitempty"`
 	CardVideo  bool    `json:"card_video,omitempty"`
+	FWExpiry   int64   `json:"-"`
 	Shown      bool    `json:"shown,omitempty"`
 	Night      Night   `json:"night"`
 	Uploader   int64   `json:"uploader"`
@@ -83,13 +84,14 @@ const mediaCols = `m.id, coalesce(m.workspace_id, 0), m.day, m.part, m.event_id,
 	m.kind, m.state, coalesce(m.shared_at, 0), m.name, m.ext, m.mime, m.size, m.received, m.sha256, m.client_key,
 	m.taken_at, m.taken_src, m.width, m.height, m.duration, m.thumb, m.display, m.poster, m.stream, m.low_copy, m.bytes, m.warn, m.error, m.created_at,
  coalesce(m.song_id,0),m.card_video,CASE WHEN m.card_video THEN EXISTS(SELECT 1 FROM card_recordings c WHERE c.media_id=m.id AND shown_on IS NOT NULL) ELSE 0 END
-	FROM media m LEFT JOIN members u ON u.id = m.uploader_id`
+	,coalesce((SELECT f.expires_at FROM fw_objects f WHERE f.media_id=m.id AND f.only_copy AND f.video_role='original' AND f.state='ready'),0)
+ FROM media m LEFT JOIN members u ON u.id = m.uploader_id`
 
 func scanMedia(sc interface{ Scan(...any) error }) (Media, error) {
 	var m Media
 	err := sc.Scan(&m.ID, &m.Workspace, &m.Night.Day, &m.Night.Part, &m.Night.Event, &m.Uploader, &m.UploadedBy,
 		&m.Kind, &m.State, &m.SharedAt, &m.Name, &m.Ext, &m.Mime, &m.Size, &m.Received, &m.SHA, &m.ClientKey,
-		&m.TakenAt, &m.TakenSrc, &m.Width, &m.Height, &m.Duration, &m.Thumb, &m.Display, &m.Poster, &m.Stream, &m.LowCopy, &m.Bytes, &m.Warn, &m.Error, &m.CreatedAt, &m.Song, &m.CardVideo, &m.Shown)
+		&m.TakenAt, &m.TakenSrc, &m.Width, &m.Height, &m.Duration, &m.Thumb, &m.Display, &m.Poster, &m.Stream, &m.LowCopy, &m.Bytes, &m.Warn, &m.Error, &m.CreatedAt, &m.Song, &m.CardVideo, &m.Shown, &m.FWExpiry)
 	return m, err
 }
 
