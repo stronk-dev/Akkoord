@@ -328,6 +328,26 @@ try {
             s?.innerText.includes(${JSON.stringify(c['agenda.nextWeek'])}) && w.scrollWidth<=w.clientWidth+1`), 'fr: welcome, probation and upcoming events on a phone');
       }
       await measure(P, lang, area, pane ?? view);
+      if (area === 'talk') {
+        // A translated filter must still round-trip the original group
+        // parameter. A rendered but empty list would otherwise pass.
+        const first = await P.until(`return document.querySelector('#talkIndex a.tkix')?.getAttribute('href')`);
+        check(!!first, `${lang}: the default Inbox includes the band channels at 390`);
+        for (const [group, key] of [['Ongelezen','talk.unread'], ['Alles','talk.all']]) {
+          const button = `#talkIndex button[data-group="${group}"]`;
+          const ready = await P.ev(`const b=document.querySelector('${button}'); return b?.offsetWidth>0 && b.textContent===${JSON.stringify(c[key])}`);
+          check(ready, `${lang}: ${group} has its translated button at 390`, button);
+          if (!ready) continue;
+          await P.click(button);
+          const state = await P.ev(`const rows=[...document.querySelectorAll('#talkIndex a.tkix')];
+            return { group:new URLSearchParams(location.search).get('groep'),
+              pressed:document.querySelector('${button}')?.getAttribute('aria-pressed'),
+              ids:rows.map(r=>r.getAttribute('href')), allUnread:rows.every(r=>r.classList.contains('unread')) }`);
+          check(state.group===group && state.pressed==='true' &&
+            (group==='Alles' ? state.ids.includes(first) : state.allUnread),
+            `${lang}: ${c[key]} keeps the group URL and shows the right rows at 390`, state);
+        }
+      }
       if (area === 'sheet') {
         await songMenu(P);
         await measure(P, lang, 'song-menu', '.pop:has([role=menuitem][data-a])');
