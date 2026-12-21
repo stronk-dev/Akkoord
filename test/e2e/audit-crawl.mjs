@@ -25,9 +25,10 @@
 //
 // Environment (the remote runner forwards none: change the DEFAULTS below on a
 // throwaway commit to run another selection there):
-//   AUDIT_ROWS      rotate (default: each role×surface gets its two base
-//                   configurations plus one pairwise row, rotating so all 16
-//                   rows are used) | all (all 16 rows per pair) | none
+//   AUDIT_ROWS      rotate:K (default rotate:3: each role×surface gets its two
+//                   base configurations plus K pairwise rows, rotating so all
+//                   16 rows are used across pairs) | all (all 16 rows per
+//                   pair: the plan's full matrix, shard it) | none
 //   AUDIT_ROLES     comma list of roles (default all)
 //   AUDIT_SURFACES  regexp on surface ids
 //   AUDIT_SHARD     i/n: this shard's share of the role×surface pairs
@@ -61,7 +62,7 @@ if (process.env.AKKOORD_E2E_RUNNER && process.env.AUDIT_SELECTED !== '1') {
   close();
   await new Promise(() => {});
 }
-const DEFAULTS = { rows: 'rotate', actions: 6, discover: 25, conc: 3, deadline: 72, limit: 0, shots: 1, destructive: 0 };
+const DEFAULTS = { rows: 'rotate:3', actions: 15, discover: 25, conc: 3, deadline: 72, limit: 0, shots: 1, destructive: 0 };
 const env = (k, d) => process.env[k] ?? d;
 const OPT = {
   rows: env('AUDIT_ROWS', DEFAULTS.rows),
@@ -337,6 +338,9 @@ function report(f) {
   const sc = score(f.surface); sc.types[f.type] = (sc.types[f.type] || 0) + 1; sc.sev[sev] = (sc.sev[sev] || 0) + 1;
   return sev;
 }
+// Did the role land where the surface is? The view, and the requested path (a band path may gain /b/{slug}).
+const bare = p => (p || '').replace(/^\/b\/[a-z0-9-]+(?=\/|$)/, '') || '/';
+const reached = (surface, path, probe) => !!probe && new RegExp(`^(${surface.view})$`).test(probe.view) && (surface.redirect || bare(probe.path).split('?')[0].replace(/\/$/, '') === path.split('?')[0].replace(/\/$/, ''));
 // Turn one state's probe and events into findings. Returns the worst severity.
 function judge(ctx, probe, events) {
   const { role, surface, path, config, shot } = ctx;
@@ -351,12 +355,17 @@ function judge(ctx, probe, events) {
     if (offline && (e.kind === 'request-failed' || e.kind === 'console-error')) continue;
     if (config.prof === 'failing' && e.url && INTEGRATION.test(new URL(e.url, BASE).pathname)) continue;
     if (e.kind === 'console-error' && /Failed to load resource/.test(e.text)) continue; // the network event has it
+    // A refusal of the page itself to a role it is not for, or 401 to someone signed out, is the gate working.
+    if (e.kind === 'http-4xx' && e.url) {
+      const u = new URL(e.url, BASE).pathname;
+      if ((u === path.split('?')[0] && surface.allow && !surface.allow.has(role)) || (e.status === 401 && ['signedout', 'public', 'wacht'].includes(role))) { add('refused', `${e.method || 'GET'} ${u} ${e.status}`); continue }
+    }
     add(e.kind, e.text || `${e.method || ''} ${e.url ? new URL(e.url, BASE).pathname : ''} ${e.status || e.err || ''}`.trim(), e.n > 1 ? { count: e.n } : {});
   }
   if (!probe) { add('render-blank', 'no probe result (navigation or evaluation failed)'); return out }
-  if (probe.view === 'vGone' && surface.id !== 'gone') add('dead-link', `${path} opens the page-not-found view`, { from: ctx.from });
+  if (probe.view === 'vGone' && surface.id !== 'gone' && !(surface.own && !BAND_A.has(role))) add('dead-link', `${path} opens the page-not-found view`, { from: ctx.from });
   if (surface.view && !offline) {
-    const want = new RegExp(`^(${surface.view})$`).test(probe.view);
+    const want = reached(surface, path, probe);
     if (want && !surface.allow.has(role) && !surface.own) add('access-unexpected', `${role} lands on ${probe.view} at ${probe.path}`);
     if (!want && surface.allow.has(role) && probe.view !== 'vGone') add('access-missing', `${role} expected ${surface.view}, got ${probe.view || 'no view'} at ${probe.path}`);
   }
@@ -406,6 +415,7 @@ async function visit(p, role, surface, path, config, extra = {}) {
   let probe = null, note = '';
   try {
     if (surface.file) {
+      if (!(await p.ev('return location.origin').catch(() => '')).startsWith('http')) await open(p, '/healthz');
       const r = await p.ev(`const r=await fetch(${JSON.stringify(path)});const t=await r.text();return {status:r.status,len:t.length,markers:window.__auditMarkers.filter(m=>t.toLowerCase().includes(m.toLowerCase()))}`);
       probe = { view: '', path, texts: [], iso: [], empty: [], overflow: [], contrast: [], contrastChecked: 0, taps: 0, tapSamples: [], links: [], external: [], markers: r.markers, bodyText: r.len, docOverflow: 0 };
       if (r.status >= 400) p.events.push({ kind: r.status >= 500 ? 'http-5xx' : 'http-4xx', url: path, status: r.status });
@@ -432,7 +442,7 @@ async function visit(p, role, surface, path, config, extra = {}) {
   let worst = 9;
   for (const f of fs) worst = Math.min(worst, RANK[report(f)]);
   if (worst > RANK.medium) sc.green++;
-  if (probe && surface.view && new RegExp(`^(${surface.view})$`).test(probe.view)) sc.reached.add(role);
+  if (probe && surface.view && reached(surface, path, probe)) sc.reached.add(role);
   counts.states++;
   appendFileSync(PROGRESS, JSON.stringify({ state, findings: fs.length, view: probe?.view, landed: probe?.path }) + '\n');
   check(true, `${role} ${surface.id} ${cfgKey(config)}: ${probe?.view || (surface.file ? 'file' : '-')} ${fs.length} finding(s)`);
@@ -512,7 +522,10 @@ function configsFor(pairIndex, surface) {
   const cs = [BASE_WIDE, BASE_PHONE];
   if (surface.file) return [BASE_WIDE];
   if (OPT.rows === 'all') cs.push(...ROWS);
-  else if (OPT.rows === 'rotate') cs.push(ROWS[pairIndex % ROWS.length]);
+  else if (OPT.rows.startsWith('rotate')) {
+    const k = Math.max(1, Math.min(16, +(OPT.rows.split(':')[1] || 1)));
+    for (let j = 0; j < k; j++) cs.push(ROWS[(pairIndex * k + j) % ROWS.length]);
+  }
   return cs;
 }
 
@@ -555,7 +568,7 @@ async function runUnits(role, name, emptyName, units, phase) {
       }
       const r = await visit(page, role, u.s, u.path, u.c).catch(e => { check(false, `crawler ${role} ${u.s.id}: ${e.message.slice(0, 200)}`); log('visit error', role, u.s.id, e.stack); return null });
       if (!r?.probe) continue;
-      if (u.c.base && u.c.w === 1440 && u.s.view && !new RegExp(`^(${u.s.view})$`).test(r.probe.view)) gone.add(u.s.id);
+      if (u.c.base && u.c.w === 1440 && u.s.view && !reached(u.s, u.path, r.probe)) gone.add(u.s.id);
       if (u.c.base && page === p) {
         if (u.c.w === 1440) {
           for (const l of r.probe.links) {
@@ -575,7 +588,7 @@ async function runUnits(role, name, emptyName, units, phase) {
       for (const d of discovered) {
         if (stop || n >= OPT.discover) break;
         const pat = d.path.replace(/\d+/g, '#').replace(/\?.*/, '');
-        if (known.has(pat) || /^\/(api|healthz|fonts|assets|static|brand|sw\.js|i\/|d\/)/.test(d.path) || /\.(js|css|png|jpg|svg|webp|ics|json|woff2?)$/.test(d.path)) continue;
+        if (known.has(pat) || /^\/(api|healthz|fonts|assets|static|brand|sw\.js|i\/|d\/)/.test(d.path) || /\.(js|css|png|jpg|svg|webp|ics|json|woff2?|xml|rss|mp3|mp4|wav|pdf)$/.test(d.path.replace(/\?.*/, ''))) continue;
         known.add(pat); n++;
         const s = { id: 'discovered:' + pat, path: d.path, view: null, allow: new Set() };
         await visit(p, role, s, d.path, BASE_WIDE, { from: d.from }).catch(e => check(false, `crawler ${role} ${d.path}: ${e.message.slice(0, 200)}`));

@@ -47,7 +47,7 @@ const S = [
   ['afspraak', '/afspraak/{rehearsal}', 'vAfspraak', FULLA, { own: 'A' }],
   ['afspraak/gig', '/afspraak/{gig}', 'vAfspraak', FULLA, { own: 'A' }],
   ['afspraak/erna', '/afspraak/{last}?deel=erna', 'vAfspraak', FULLA, { own: 'A' }],
-  ['repetitie', '/repetitie/{rehearsal}', 'vAfspraak|vRec', FULLA, { own: 'A' }],
+  ['repetitie', '/repetitie/{rehearsal}', 'vAfspraak|vRec', FULLA, { own: 'A', redirect: true }],
   ['oefenen', '/oefenen', 'vPrac', FULL],
   ['grepen', '/grepen', 'vGrepen', FULL],
   ['opnames', '/opnames', 'vRec', [...FULL, 'aanhang']],
@@ -98,7 +98,7 @@ const S = [
   ['landing', '/', 'vLanding', ['signedout', 'public']],
   ['skeleton', '/liedjes', 'vSkel', ['signedout', 'public'], { only: ['signedout'] }],
   ['gone', '/bestaat-niet-{n}', 'vGone', ALL],
-  ['legacy/sessies', '/sessies', 'vAgenda', [...FULL, 'aanhang']],
+  ['legacy/sessies', '/sessies', 'vAgenda', [...FULL, 'aanhang'], { redirect: true }],
   ['share-scat', '{share}', null, PUBLIC, { token: true }],
   ['share-scat/sentinel', '{sentinelShare}', null, PUBLIC, { token: true }],
   // Server-rendered pages.
@@ -117,7 +117,7 @@ const S = [
   ['server:/muzikant/{slug}', '/muzikant/{cardSlug}', null, PUBLIC],
   ['server:/geheim/{token}', '{secret}', null, PUBLIC, { token: true }],
   ['server:/lesbrief/{token}', '{lesbrief}', null, PUBLIC, { token: true }],
-  ['server:/podiumplan/{token}', '{brief}', null, PUBLIC, { token: true }],
+  ['server:/optreden/{token}', '{brief}', null, PUBLIC, { token: true }],
   ['server:/cal/{file}', '{cal}', null, PUBLIC, { token: true, file: true }],
 ];
 

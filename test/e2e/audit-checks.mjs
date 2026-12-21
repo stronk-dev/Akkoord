@@ -184,7 +184,7 @@ export const SEVERITY = {
   'contrast': 'medium', 'raw-key': 'medium', 'dutch-untranslated': 'medium', 'english-in-nl': 'medium', 'iso-date': 'medium',
   'keyboard-unreached': 'medium', 'no-focus-ring': 'medium', 'tap-target': 'medium', 'action-error': 'medium', 'offline-blank': 'medium',
   'empty-state': 'low', 'access-missing': 'low', 'lang-mismatch': 'low', 'action-overflow': 'low',
-  'action-mutates': 'info', 'external-host': 'info', 'destructive-run': 'info',
+  'action-mutates': 'info', 'refused': 'info', 'external-host': 'info', 'destructive-run': 'info',
 };
 // Width matters for the guess: overflow or tap targets in a rare configuration are low.
 export function severity(type, cfg) {
