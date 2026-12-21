@@ -161,9 +161,9 @@ try {
     check(await A.ev(`return ['sDn','sUp','sRoles'].every(id=>{const r=document.getElementById(id).getBoundingClientRect();return r.height>=44&&r.bottom<=document.getElementById('sStage').getBoundingClientRect().top})`), `${w}: transpose and parts sit above the labelled row`);
     await A.click('#pLay');
     const lay = await A.until(`const v=s=>{const e=document.querySelector(s);return !!e&&e.checkVisibility()};
-      return document.getElementById('pLay').getAttribute('aria-expanded')==='true'&&v('#pLayBar [data-ly=chords][data-d="-1"]')&&v('#pLayBar [data-ps=screenMargin][data-v=wide]')&&v('#pLayBar [data-ps=hideSolos][data-v=true]')
-        &&v('#pStrip')&&!document.querySelector('#pLayBar [data-lt=screen]')`);
-    check(lay, `${w}: song: Opmaak opens chord size, Rand and Solonoten in one panel`);
+      return document.getElementById('pLay').getAttribute('aria-expanded')==='true'&&v('#pTabScreen[aria-selected=true]')&&v('#pLayBar [data-ps=screenMargin][data-v=wide]')&&v('#pLayBar [data-ps=hideSolos][data-v=true]')
+        &&v('#pStrip')&&!v('#pLpSong')&&!v('#pLpPaper')&&v('#pages.screen.scroll')`);
+    check(lay, `${w}: song: Opmaak opens Dit scherm with Rand and Solonoten, keeping the sheet scrollable`);
     await A.click('#pLay');
     await A.until(`return document.getElementById('pLay').getAttribute('aria-expanded')!=='true'`);
     const sh = await sheet(A, ['Bronnen', 'Op setlijst', 'Afdrukken', 'Versies en geschiedenis', 'Tekst importeren']);

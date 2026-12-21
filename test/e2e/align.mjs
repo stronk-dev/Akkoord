@@ -404,7 +404,7 @@ try {
   await A.ev("if(document.getElementById('vSongs').dataset.edit!=='1')document.getElementById('pEdit').click()");
   await A.click('#textTab');
   check(await A.until("return document.getElementById('src').clientHeight>=180"), 'small phone: enough room to edit multiple lines',
-    await A.ev(`return ['src','textPane','toolDock','toolPal','toolOpt','edTools','songButtons','pOptions','pLay','edMore','pages'].map(id=>{const e=document.getElementById(id);return id+':'+(e&&e.getClientRects().length?Math.round(e.getBoundingClientRect().height):0)}).concat([...document.querySelectorAll('header.top,nav.rail,.tooldock,.objhead,#secBar,.kantbar')].map(e=>(e.id||e.className).toString().slice(0,20)+':'+Math.round(e.getBoundingClientRect().height))).join(' ')`));
+    await A.ev(`return ['src','textPane','toolDock','toolPal','toolOpt','edTools','songButtons','pLayBar','pTabScreen','pLay','edMore','pages'].map(id=>{const e=document.getElementById(id);return id+':'+(e&&e.getClientRects().length?Math.round(e.getBoundingClientRect().height):0)}).concat([...document.querySelectorAll('header.top,nav.rail,.tooldock,.objhead,#secBar,.kantbar')].map(e=>(e.id||e.className).toString().slice(0,20)+':'+Math.round(e.getBoundingClientRect().height))).join(' ')`));
   await A.click('#edAdd');
   check(await A.until(`return [...document.querySelectorAll('.ctx [role=menuitem] .mi-l')].map(e=>e.firstChild.textContent).join('|')==='Sectie|Tab|Notitie|Veld'`),'small phone: the four insertions share one menu');
   await A.click('.ctx .ovClose');

@@ -321,20 +321,24 @@ export const JOURNEYS = c => {
       goal:'#pitchDialog [data-key-step="-1"]' }),
     J('lid-transpose', 'lid', 'weekly', 'phone', 'See a song half a tone lower', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → −½', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sDn' }),
-    J('lid-chordsize', 'lid', 'monthly', 'desk', 'Make a song\'s grip diagrams smaller so it fits on fewer pages', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Liedje → Akkoorden', act: true,
-      // The act is the − of Akkoorden itself (counted once, as act: J40; it was tapped and then counted again).
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak], goal: '#pLayBar [data-lg=chords] [data-ly=chords][data-d="-1"]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak] } }),
+    J('lid-opmaak-letters', 'lid', 'weekly', 'phone', 'Enlarge the chart on this device', {
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, home: 'Song → Opmaak → Letters +', act: true,
+      steps: [...songs, T('Zomerregen', {sel:'[data-k]'}), ...opmaak], goal: '#pLpScreen [data-pstep=stageScale][data-d="1"]',
+      trigger: {kind: 'open song', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak]} }),
+    J('lid-chordsize', 'lid', 'monthly', 'desk', 'Make a song\'s grip diagrams smaller so it fits on fewer pages', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Voor de band → Diagrammen', act: true,
+      // The act is the − of Diagrammen itself (counted once, as act: J40; it was tapped and then counted again).
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak, tap('#pTabSong')], goal: '#pLayBar [data-lg=chords] [data-ly=chords][data-d="-1"]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak, tap('#pTabSong')] } }),
     J('lid-take', 'lid', 'weekly', 'desk', "Find last rehearsal's take of a song", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Opnames → Liedjes (or the song\'s Bronnen)',
       act: true, prep: c.unheard, steps: [nav('opnames')], alts: [[newRec]], goal: see('Zomerregen', { in: '.view.active' }) }),
     // J40: the row's "2 takes" in Liedjes opens the song with its takes in Bronnen.
     J('lid-take-song', 'lid', 'weekly', 'desk', "Hear the band's take from the song page", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Bronnen (Liedjes: the row\'s takes open it)',
       steps: [...songs, tap(rowTakes(c.ids.zomerregen))], alts: [[...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=sources]')]], goal: '#sRecs li.sr-t a.sr-o' }),
     // P56: the room around the sheet on this tablet, from the song page.
-    J('lid-screenmargin', 'lid', 'monthly', 'desk', 'Give the sheet more room from the tablet edge (P56)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Scherm → Rand', act: true,
+    J('lid-screenmargin', 'lid', 'monthly', 'desk', 'Give the sheet more room from the tablet edge (P56)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Dit scherm → Rand', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak], goal: '#pLayBar [data-ps=screenMargin][data-v=wide]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak] } }),
-    J('lid-hidesolos', 'lid', 'monthly', 'desk', 'Hide a solo\'s tab on my sheet and keep my riff (K81)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Scherm → Solonoten', act: true,
+    J('lid-hidesolos', 'lid', 'monthly', 'desk', 'Hide a solo\'s tab on my sheet and keep my riff (K81)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → Opmaak → Dit scherm → Solonoten', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak], goal: '#pLayBar [data-ps=hideSolos][data-v=true]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak] } }),
     // U90: from a take back to step 3 (Oefenen): its song on my own werklijst, a visible action on the take page.

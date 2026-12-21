@@ -109,7 +109,7 @@ try {
     song: [`/liedjes/${song}`, async P => {
       if (await P.ev(`return document.getElementById('vSongs')?.dataset.edit==='1'`)) await P.click('#pEdit');
       await ready(P, '!!document.querySelector("#pages .ak-page")');
-      await P.ev(`document.querySelector('.pctl [data-sv=screen]').click()`);
+      await P.ev(`if(document.getElementById('pLay').getAttribute('aria-expanded')==='true')document.getElementById('pLay').click()`);
       await ready(P, 'document.getElementById("pInfo").textContent.startsWith("Scherm")');
     }],
     stage: [`/liedjes/${song}`, async (P, theme) => {

@@ -318,7 +318,7 @@ const penLine = () => `<p class="small" id="penPlatform" data-words="pen stylus 
 /** Blad: the sheet's settings moved to the song's Opmaak panel; this row only leads there. */
 const sheetRow = () => row({ id: 'blad', label: t('set.sheetRow'), hint: t('set.sheetRowHint'), words: SHEET_WORDS,
   action: `<a class="sm btn" href="/liedjes" data-blad>${t('set.sheetRowOpen')} ›</a>` });
-const SHEET_WORDS = 'blad lettergrootte grepen tabs solo solonoten kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
+const SHEET_WORDS = 'blad dit scherm voor de band indeling opmaak letters lettergrootte grepen grepenbalk liedjeslijst diagrammen andere partijen tabs solo solonoten kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
 /** One display setting as a row: value in words, the segmented control unfolds. */
 function fieldRow([k, label, opts, hint]: Field): string {
   const local = k in device, v = k === 'bar3' ? bar3() : settings[k]; // the bar's slot: by role until chosen

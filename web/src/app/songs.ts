@@ -516,7 +516,7 @@ function partChoice(v: View) {
   select.value = settings.sheetPart;
   const choose = (word: string) => {
     revealedParts.clear();
-    setSetting('sheetPart', word);
+    layPref('sheetPart', word);
     render();
   };
   select.onchange = () => choose(select.value);
@@ -533,7 +533,9 @@ function renderScreen(v: View) {
   $<HTMLSelectElement>('pLayout').value = settings.stageLayout;
   // A portrait editor pane would reduce a landscape preview to a tiny strip.
   const tall = box.clientHeight > box.clientWidth * 1.1 && box.clientWidth > 0;
-  const continuous = stageMode() === 'scroll' || (settings.stageLayout === 'auto' && tall);
+  // A phone-sized layout panel must not scale a landscape page to the remaining height.
+  const reading = phoneWidth() && $('pLay').getAttribute('aria-expanded') === 'true';
+  const continuous = reading || stageMode() === 'scroll' || (settings.stageLayout === 'auto' && tall);
   const size = stageSize();
   const width = continuous ? Math.max(180, box.clientWidth - 8) : size.width;
   const { f, html, frame } = stageLayout(v, continuous, width, size.height);
@@ -629,8 +631,7 @@ function render() {
   drawMatrix();
   if (!$('stage').hidden) stageRender();
 }
-/** The line above the sheet. Its first part (pages, columns, size) is what the open Opmaak
- *  panel already says, so it hides while the panel is open; the warnings stay. */
+/** The summary in Opmaak. On the other tabs the fit has its own line. Warnings stay on every tab. */
 function sheetInfo(parts: string[]): string {
   const [sum, ...rest] = parts;
   return `<span class="psum">${sum}${rest.length ? ' · ' : ''}</span>${rest.join(' · ')}`;
@@ -642,8 +643,8 @@ function sheetInfo(parts: string[]): string {
 let layShown = { pages: 1, columns: 1, font: 0, paper: false };
 /**
  * Where the Opmaak panel sits: beside the sheet in a wide pane, above it in
- * a narrow one, and docked under it like a sheet on a phone (the page above
- * it shrinks so the live preview stays whole).
+ * a narrow one, and docked under it on a phone. Only the paper tab fits
+ * a whole printed page above the phone panel.
  */
 function placeLayBar() {
   const prev = document.querySelector<HTMLElement>('#vSongs .prev')!;
@@ -671,7 +672,7 @@ function layBlocked(): string {
   return '';
 }
 const nPages = (n: number) => `${n} pagina${n > 1 ? "'s" : ''}`, nCols = (n: number) => `${n} kolom${n > 1 ? 'men' : ''}`;
-const chordsShown = (l: SheetLayout) => l.chords === GRIPS_OFF ? 'Uit' : `${l.chords ?? 100}%`;
+const chordsShown = (l: SheetLayout) => l.chords === GRIPS_OFF ? '—' : `${l.chords ?? 100}%`;
 function drawLayBar(v: View) {
   const bar = $('pLayBar'), saved = parseLayout(song.meta.layout).layout, l = layOf(v), draft = layHere();
   for (const t of $('paperDefaults').querySelectorAll('select')) t.value = String(t.dataset.v === 'maxPages' ? settings.maxPages : settings.columns);
@@ -682,10 +683,14 @@ function drawLayBar(v: View) {
   }
   bar.querySelector<HTMLElement>('[data-lv=text]')!.textContent = `${l.text ?? 100}%`;
   bar.querySelector<HTMLElement>('[data-lv=chords]')!.textContent = chordsShown(l);
+  for (const b of bar.querySelectorAll<HTMLButtonElement>('[data-ly=chords],[data-ly=text]')) {
+    const next = stepLayout(l, b.dataset.ly as 'text' | 'chords', +b.dataset.d!, layShown);
+    b.disabled = sameLayout(next, l);
+  }
   // What the sheet shows now, in plain words: what automatic chose, or what the own layout gives.
   const s = layShown, size = s.font ? `tekst ${String(+s.font.toFixed(1)).replace('.', ',')} ${s.paper ? 'pt' : 'px'}` : '';
   const what = [s.paper ? nPages(s.pages) : '', nCols(s.columns), size].filter(Boolean).join(', ');
-  const grips = v.grips === 'off' ? 'geen greepdiagrammen (Grepen: Geen, hieronder)' : l.chords === GRIPS_OFF ? 'geen greepdiagrammen' : '';
+  const grips = v.grips === 'off' ? 'geen greepdiagrammen (Dit scherm → Grepen)' : l.chords === GRIPS_OFF ? 'geen diagrammen in de opgeslagen opmaak. Kies + bij Diagrammen om ze te tonen' : '';
   $('pLayNow').textContent = `${isAuto(l) ? 'Automatisch koos' : 'Nu'}${s.paper ? '' : ' op dit scherm'}: ${[what, grips].filter(Boolean).join(', ')}.`;
   const changed = !!draft && !sameLayout(draft, saved), blocked = layBlocked();
   bar.querySelector<HTMLElement>('.lact')!.hidden = !changed;
@@ -697,26 +702,16 @@ function drawLayBar(v: View) {
     ? (blocked || `Nog niet bewaard. Bewaren geldt voor de hele band${cur?.kind === 'local' ? '' : ' (een nieuwe versie)'}.`)
     : isAuto(saved) ? 'Geen eigen opmaak: het blad past zichzelf in.' : `Bewaard voor de band: ${fmtLayout(saved)}.`;
 }
-/** A page count is for paper: show the paper while it changes. */
-function layPaper() { layShow('paper') }
-function layShow(sheet: 'paper' | 'screen') { if (view.sheet !== sheet) { view.sheet = sheet; saveView(); drawPanes(); render() } }
-// ---------- Opmaak: one panel, three scopes (UX §4b4) ----------
-// Blad holds two scopes under one tab (J40): Liedje, the band's layout in the
-// song text (above), and Scherm, this device's room around the sheet and zoom,
-// plus where grips go and tabs, so a chord size, the margin and Solonoten are
-// all on the panel that opens. Papier: my printing (paper, margins, binder
-// holes, sides, footer, setlist index), following my account. Papier shows
-// the paper preview; back on Blad, or changing a this-screen setting, shows
-// the screen again.
-type LayTab = 'song' | 'paper';
-let layTab: LayTab = 'song';
+// Opmaak always opens on this device. The paper preview is temporary.
+type LayTab = 'screen' | 'song' | 'paper';
+let layTab: LayTab = 'screen';
 /** Steps of the two zoom steppers, with what they say. */
 const STEPS = {
   stageScale: [[0.8, '80%'], [1, '100%'], [1.25, '125%'], [1.5, '150%']],
   textSize: [['compact', 'Compact'], ['normal', 'Normaal'], ['large', 'Groot'], ['xl', 'Extra groot']],
 } as const;
 /** Settings the Scherm group changes only on this device. */
-const HERE_ONLY = new Set<string>(['screenMargin', 'stageScale']);
+const HERE_ONLY = new Set<string>(['screenMargin', 'stageScale', 'stageLayout', 'grips', 'hideTabs', 'hideSolos', 'otherParts', 'sheetPart']);
 /**
  * The Papier rows: one implementation for the Opmaak panel and the setlist's
  * print dialog (`id` keeps their labels apart). Each choice is a setting of
@@ -736,15 +731,17 @@ export function paperRowsHtml(id: string): string {
     + seg('setIndex', 'Setlijst', 'eerst een pagina met de volgorde', [['true', 'Aan'], ['false', 'Uit']]);
 }
 function setLayTab(tab: LayTab) {
-  const was = layTab;
   layTab = tab;
-  $('pLayBar').dataset.tab = tab;
-  if (tab === 'paper') layShow('paper'); else if (was === 'paper') layShow('screen');
+  $('pLayBar').scrollTop = 0;
+  prevPage = 0;
+  drawPanes();
   drawLayPrefs();
+  rerender();
 }
 function drawLayPrefs() {
   const bar = $('pLayBar');
   bar.dataset.tab = layTab;
+  for (const pane of bar.querySelectorAll<HTMLElement>('[data-lpane]')) pane.hidden = pane.dataset.lpane !== layTab;
   if (!$('pPaperRows').firstChild) $('pPaperRows').innerHTML = paperRowsHtml('pLp');
   for (const b of bar.querySelectorAll<HTMLElement>('[data-lt]')) { const on = b.dataset.lt === layTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1 }
   drawPaperRows(bar);
@@ -774,8 +771,6 @@ function layPref(k: string, raw: string) {
   const was = settings[k as keyof typeof settings];
   const v = typeof was === 'boolean' ? raw === 'true' : typeof was === 'number' ? +raw : raw;
   if (HERE_ONLY.has(k) && !(k in device)) setDeviceOnly(k as keyof typeof settings, true);
-  // A this-screen setting changed on the Blad tab: show the screen it changes.
-  if (HERE_ONLY.has(k) && layTab === 'song') layShow('screen');
   prevPage = 0;
   setSetting(k as keyof typeof settings, v as never);
   drawLayPrefs();
@@ -809,11 +804,20 @@ async function laySave() {
   if (cur === c && !dirty) toast(isAuto(l) ? 'Opmaak weer automatisch, voor de band.' : `Opmaak bewaard: ${fmtLayout(l)}.`, 3500, 'nod');
 }
 function bindLayBar() {
+  $('pLayBar').addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('pLay').click(); $('pLay').focus(); return }
+    const target = e.target as HTMLElement;
+    if (!target.matches('[data-lt]') || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault(); e.stopPropagation();
+    const tabs = [...$('pLayBar').querySelectorAll<HTMLButtonElement>('[data-lt]')];
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1
+      : (tabs.indexOf(target as HTMLButtonElement) + (e.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length;
+    tabs[next].click(); tabs[next].focus({ preventScroll: true });
+  });
   $('pLayBar').addEventListener('click', e => {
     const t = e.target as HTMLElement, pick = t.closest<HTMLButtonElement>('button[data-lp]');
     if (pick) {
       const what = pick.dataset.lp as 'pages' | 'columns';
-      if (what === 'pages') layPaper();
       layTry(pickLayout(layHere() ?? parseLayout(song.meta.layout).layout, what, pick.dataset.n ? +pick.dataset.n : undefined));
       return;
     }
@@ -825,7 +829,7 @@ function bindLayBar() {
     if (st) { layPrefStep(st.dataset.pstep as keyof typeof STEPS, +(st.dataset.d || 0)); return }
     const b = t.closest<HTMLButtonElement>('button[data-ly]'); if (!b) return;
     const what = b.dataset.ly!;
-    if (what === 'close') { $('pLay').click(); return }
+    if (what === 'close') { $('pLay').click(); $('pLay').focus(); return }
     if (what === 'print') { doPrint(); return }
     if (what === 'save') { void laySave(); return }
     if (what === 'undo') { layDraft = null; rerender(); return }
@@ -1810,17 +1814,20 @@ function drawPanes() {
   const showPrev = !!followedPane || (view.prev && !(narrow() && showEdit));
   const showList = innerWidth<=900 || (followedPane && followedPane!=='auto' ? followedPane!=='closed' : view.list);
   v.toggleAttribute('data-library-only',followedPane==='only');
+  if (!showPrev) $('pLay').setAttribute('aria-expanded', 'false');
+  view.sheet = layTab === 'paper' && $('pLay').getAttribute('aria-expanded') === 'true' ? 'paper' : 'screen';
   v.dataset.strip = view.strip ? '1' : '0'; v.dataset.list = showList ? '1' : '0'; v.dataset.edit = showEdit ? '1' : '0'; v.dataset.prev = showPrev ? '1' : '0'; v.dataset.tab = view.tab; v.dataset.sheet = view.sheet;
   v.style.setProperty('--sl', view.split + 'fr'); v.style.setProperty('--sr', (1 - view.split) + 'fr');
   for (const [id, on] of [['pStrip', view.strip], ['pList', showList], ['pEdit', showEdit], ['pPrev', showPrev]] as const) $(id).setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === view.tab));
-  for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sv]')) b.classList.toggle('on', b.dataset.sv === view.sheet);
-  for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-pf]')) b.classList.toggle('on', b.dataset.pf === view.fit);
-  for (const b of document.querySelectorAll<HTMLElement>('.pctl button.on,.pctl [data-sv],.pctl [data-pf]')) b.setAttribute('aria-pressed', String(b.classList.contains('on')));
+  for (const b of $('pFit').querySelectorAll<HTMLElement>('[data-pf]')) {
+    const on = b.dataset.pf === view.fit;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === view.tab ? 0 : -1;
   // A tool works in the text editor: leaving it puts the tool away.
   if (!showEdit || view.tab !== 'text') tools?.off();
-  if (!showPrev) $('pLay').setAttribute('aria-expanded', 'false');
   transposeScope();
   $('split').setAttribute('aria-valuenow', String(Math.round(view.split * 100)));
 }
@@ -1841,15 +1848,11 @@ function bindPanes() {
     stageMoved();
     setPanes({list});
   };
-  // Sheet controls live on the sheet.
-  $('pLayout').onchange = () => {
-    prevPage = 0;
-    setSetting('stageLayout', $<HTMLSelectElement>('pLayout').value as typeof settings.stageLayout);
-  };
-  document.querySelector('.pctl')!.addEventListener('click', e => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
-    if (b.dataset.sv) { view.sheet = b.dataset.sv as 'paper' | 'screen'; saveView(); drawPanes(); rerender() }
-    if (b.dataset.pf) { view.fit = b.dataset.pf as typeof view.fit; prevPage = 0; saveView(); drawPanes(); rerender() }
+  $('pLayout').onchange = () => layPref('stageLayout', $<HTMLSelectElement>('pLayout').value);
+  $('pFit').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pf]');
+    if (!b) return;
+    view.fit = b.dataset.pf as typeof view.fit; prevPage = 0; saveView(); drawPanes(); rerender();
   });
   // On a phone the keyboard waits for a tap in the text, so the editor's tools stay in view.
   $('pEdit').onclick = () => { setPanes({ edit: !view.edit, ...(view.edit ? { prev: true } : {}) }); if (view.edit && view.tab === 'text' && !phoneWidth()) src().focus() };
@@ -3643,21 +3646,21 @@ function bind() {
     tools.tap(trying?.fill ? trying.fill.baseRow(r) : r);
   }, true);
   // On a phone, keep at most one extra toolbar between the player and the sheet.
-  $('pOptions').onclick = () => {
-    const b = $('pOptions');
-    b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
-  };
   $('paperDefaults').onchange = e => {
     const t = e.target as HTMLSelectElement;
-    if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);
-    else if (t.dataset.v === 'columns') setSetting('columns', t.value as typeof settings.columns);
+    if (t.dataset.v !== 'maxPages' && t.dataset.v !== 'columns') return;
+    const value = t.value;
+    if (t.dataset.v in device) setDeviceOnly(t.dataset.v, false);
+    if (t.dataset.v === 'maxPages') setSetting('maxPages', +value);
+    else if (t.dataset.v === 'columns') setSetting('columns', value as typeof settings.columns);
   };
   const toolbars = [$('pLay')];
   for (const button of toolbars) button.onclick = () => {
     const expand = button.getAttribute('aria-expanded') !== 'true';
     for (const b of toolbars) b.setAttribute('aria-expanded', String(expand && b === button));
     if (button.id === 'pLay' && expand && $('vSongs').dataset.prev !== '1') setPanes({ prev: true });
-    else if (!view.edit || button.id === 'pLay') rerender();
+    if (button.id === 'pLay' && expand) setLayTab('screen');
+    else rerender();
   };
   $('sState').onclick = () => statusMenu();
   setStatus = async (value: string, undoable = true) => {
