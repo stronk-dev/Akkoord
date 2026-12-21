@@ -159,6 +159,9 @@ try {
 
   // ---------- aanhang: publiek ----------
   await G.go(`/b/${W}/scene`);
+  check(await G.until(`return document.querySelector('#scTabs [data-tab=luisteren][aria-current=page]') &&
+    document.querySelector('#scTabs [data-tab=agenda]:not([hidden])')`), 'a fan enters via Luisteren and can switch to Spelen');
+  await G.click('#scTabs [data-tab=agenda]');
   check(await G.until(`return !!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Joris (aanhang): the agenda lists the jam');
   check(await G.ev(`const t=document.querySelector('#scList [data-item="${ev.id}"]');return !!t.querySelector('[data-come="${ev.id}"]')&&!t.querySelector('.scfaces')&&!/1 gaat/.test(t.textContent)`), 'agenda tile: Ik kom, no names or count for a fan');
   await G.go(`/b/${W}/scene/${ev.id}`);
