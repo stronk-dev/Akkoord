@@ -4706,8 +4706,12 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
     history.replaceState(null, '', q0);
     if (app.me) setTimeout(() => void proposeSong(pre), 0);
   }
+  // The preloaded rows are already usable while the library refreshes.
+  // A tap can start a chart request before cur is set. Do not let this
+  // older route (including the desktop default) supersede that choice.
+  const atEntry = opening;
   await refreshList();
-  if (following && !following()) return;
+  if (atEntry !== opening || (following && !following())) return;
   // ?status=klaar (Vandaag's Muziek maken): the list opens on that status's filter.
   const want = new URLSearchParams(location.search).get('status');
   if (want !== null && !id) {
