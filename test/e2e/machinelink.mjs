@@ -269,8 +269,12 @@ try {
   await p.size(1440, 900);
   // Niet hier: everything comes back, then kelder holds nothing.
   await p.click(`${rec(kid)} input[value=none]`);
-  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Terug naar Deze server?')`), 'Niet hier asks first');
-  await p.click('.dlg[open] .pri');
+  const backPlan = await p.until(`const d=document.querySelector('#admStoragePlan[open]');
+    return d && {title:d.querySelector('h2').textContent, blocked:d.querySelector('[role=alert]')?.textContent,
+      approve:!!d.querySelector('button[value=approve]')}`);
+  check(backPlan?.title.includes('Terug naar Deze server?') && backPlan.approve, 'Niet hier previews the return and allows confirmation', backPlan);
+  if (!backPlan?.approve) throw Error('Return blocked: ' + backPlan?.blocked);
+  await p.click('#admStoragePlan [value=approve]');
   check(await (async () => { for (let i = 0; i < 120; i++) { if (sql(`SELECT count(*) FROM media_copies WHERE media_id=${photo.id}`) === '0' && existsSync(orig)) return true; await sleep(250) } return false })(), 'back to Deze server, the copy is retired');
   check(await rangeOK(), 'the original still reads after the return');
   check(await p.until(`const r=document.querySelector('${rec(kid)}');return r?.querySelector('input[value=none]')?.checked&&r.dataset.mode==='none'&&
