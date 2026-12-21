@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `GET /api/me` now returns `band_start` (`direct`, `request` or `waiting`) for choosing the band creation flow. See BANDS §19.
 - Migration 0178 adds low-rate listening copies and the `rlow` processing duty, local by default. Offline playback uses per-account copies of saved releases on the device.
 - Migration 0177 adds FrameWorks video destinations and delivery settings. A move requires a verified read-back before the local original can be removed.
 - Migration 0176 adds event broadcasts and plan limits for live hours and FrameWorks storage. See `docs/LIVE.md` for the server contract.

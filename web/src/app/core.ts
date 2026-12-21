@@ -15,7 +15,7 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht' | 'oud-lid' | 'geen'; // geen: signed in, in no band (Ik only)
 export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[]; usual?: string[];
-  account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier;
+  account?: number; bands?: MyBand[]; band_start?: 'direct' | 'request' | 'waiting'; instrument?: string; tier?: Tier;
   /** The rules of the server's tier table (internal/server/tierrules.go) this member has: may(). */
   may?: TierRule[];
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */

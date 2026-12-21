@@ -66,8 +66,14 @@ try {
   await S.go('/scene');
   await S.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scForYou')`);
   check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Luisteren', 'Pleinen', 'Prikbord', 'Spelen', 'Gids']), 'Scene: tabs Voor jou, Luisteren, Pleinen, Prikbord, Spelen, Gids', await S.ev(`return document.getElementById('scTabs')?.textContent`));
-  await S.click('#scTabs a[data-tab=pleinen]');
-  check(await S.until(`return document.querySelectorAll('#plAll .plcard').length===3&&document.querySelector('#scTabs a.on')?.dataset.tab==='pleinen'`) && await S.ev(`return location.pathname.endsWith('/scene/pleinen')`), 'musician: Scene → Pleinen at /scene/pleinen, both pleinen, the tab lit');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await S.size(w, h);
+    await S.go('/scene');
+    await S.until(`return !!document.querySelector('#vScene.active #scForYou')`);
+    await S.click('#scTabs a[data-tab=pleinen]');
+    check(await S.until(`return location.pathname.endsWith('/scene/pleinen')&&document.querySelectorAll('#vScene.active #plAll .plcard').length===3&&!!document.querySelector('#plAll .plcard')?.offsetWidth&&document.querySelectorAll('#scTabs a.on[data-tab=pleinen]').length===1&&!document.querySelector('#vTalk.active')`), `${w}: Scene → Pleinen stays in Scene, with the tab selected and the actual forums visible`);
+  }
+  await S.size(1280, 900);
   check(await S.ev(`return document.getElementById('plAll').textContent.includes('Sanne · De Wolven')`), 'overview: says who you speak as');
   await S.go('/overleg/inbox');
   check(await S.until(`const s=document.querySelector('#vTalk .tkside');return s&&!!s.querySelector('#tNewSpace')&&!s.querySelector('#tPleinen,[data-plein]')&&!/Pleinen/.test(s.textContent)`), 'Overleg: no Pleinen in the side list', await S.ev(`return document.querySelector('#vTalk .tkside')?.textContent.replace(/\\s+/g,' ')`));

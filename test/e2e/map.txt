@@ -165,7 +165,8 @@ web/src/app/account.ts          bands signin admin band signedout datarights not
 web/src/app/reclaim.ts          signin band
 web/src/app/secondway.ts        signin admin bands
 web/src/app/links.ts            band bands signin trust tiers prikbord
-web/src/app/bands.ts            bands band signin availability admin widescreen
+web/src/app/bands.ts            bands band signin availability admin widescreen reach
+web/src/app/bandswitch.ts       bands reach
 web/src/app/badges.ts           bands admin social signin tiers lineup plans
 web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen plans release bemiddeling songs pleinen
 web/src/app/ik.ts               spotify i18n band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
