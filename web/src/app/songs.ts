@@ -1593,7 +1593,11 @@ function offerKey(c: Cur, body: string) {
   offeredKeys.set(c, key);
   actToast(tr('songKey.guess', { key }), [{ cls: 'use-song-key', label: tr('songKey.use'), run: () => {
     if (!current()) return;
-    applySource(writeMeta(body, { ...readMeta(body, parts), key }, parts));
+    const next = writeMeta(body, { ...readMeta(body, parts), key }, parts);
+    applySource(next);
+    // Accepting the suggestion is a separate decision. A plain autosave
+    // could coalesce with the typing that triggered the suggestion.
+    if (cur === c && src().value === next) void save({ label: `${tr('chart.key')} ${key}` });
   } }]);
 }
 function queueSave() {
