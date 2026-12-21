@@ -67,16 +67,17 @@ type loopGig struct {
 }
 
 type loopStep struct {
-	ID    string     `json:"id"`
-	Count int        `json:"count"`
-	Unit  string     `json:"unit"`
-	Hint  string     `json:"hint"`
-	Href  string     `json:"href"`
-	Label string     `json:"label"` // where the step opens, in words
-	Songs []loopSong `json:"songs"`
-	More  int        `json:"more,omitempty"`
-	Mine  bool       `json:"mine,omitempty"` // something here waits for you
-	Gig   *loopGig   `json:"gig,omitempty"`
+	Details *startDetails `json:"details,omitempty"`
+	ID      string        `json:"id"`
+	Count   int           `json:"count"`
+	Unit    string        `json:"unit"`
+	Hint    string        `json:"hint"`
+	Href    string        `json:"href"`
+	Label   string        `json:"label"` // where the step opens, in words
+	Songs   []loopSong    `json:"songs"`
+	More    int           `json:"more,omitempty"`
+	Mine    bool          `json:"mine,omitempty"` // something here waits for you
+	Gig     *loopGig      `json:"gig,omitempty"`
 }
 
 // loopNext: Jouw volgende stap. Waits: an undated action for you (the tile
@@ -93,23 +94,24 @@ type loopNext struct {
 
 // loopCalm: the quiet box when nothing waits (a newcomer, an empty band, a member who is all caught up).
 type loopCalm struct {
-	Key   string `json:"key"`
-	Title string `json:"title"`
-	Line  string `json:"line,omitempty"`
-	Href  string `json:"href,omitempty"`
-	Label string `json:"label,omitempty"`
+	Details *startDetails `json:"details,omitempty"`
+	Key     string        `json:"key"`
+	Title   string        `json:"title"`
+	Line    string        `json:"line,omitempty"`
+	Href    string        `json:"href,omitempty"`
+	Label   string        `json:"label,omitempty"`
 }
 
 type startLoop struct {
-	Slug  string     `json:"slug"`
-	Band  string     `json:"band"`
-	Mode  string     `json:"mode"` // full | invaller | explain | ghost
-	Multi bool       `json:"multi,omitempty"`
+	Slug  string `json:"slug"`
+	Band  string `json:"band"`
+	Mode  string `json:"mode"` // full | invaller | explain | ghost
+	Multi bool   `json:"multi,omitempty"`
 	// Alts: the other bands' loops, behind the tile's band switcher (the tab's band is the tile itself).
-	Alts []*startLoop `json:"alts,omitempty"`
-	Steps []loopStep `json:"steps"`
-	Next  *loopNext  `json:"next,omitempty"`
-	Calm  *loopCalm  `json:"calm,omitempty"`
+	Alts    []*startLoop `json:"alts,omitempty"`
+	Steps   []loopStep   `json:"steps"`
+	Next    *loopNext    `json:"next,omitempty"`
+	Calm    *loopCalm    `json:"calm,omitempty"`
 	cands   []loopNext
 	founded bool // the member founded this band in the last 30 days
 }
@@ -542,6 +544,7 @@ func buildLoop(f *loopFacts) *startLoop {
 			gig.Kan, gig.Open = r.Avail.Kan, r.Avail.Open
 		}
 		spelen.Gig = gig
+		spelen.Details = &startDetails{Day: g.Day}
 		spelen.Hint = fmt.Sprintf("%s · %d van %d klaar", gig.Day, gig.Klaar, gig.Total)
 		if !f.SetSeen && f.Tier != store.TierInvaller {
 			spelen.Hint = gig.Day + " · je opende de set nog niet"
@@ -582,6 +585,9 @@ func buildLoop(f *loopFacts) *startLoop {
 		tk = append(tk, loopSong{Title: "Alle avonden in Geweest", Href: "/agenda/geweest"})
 	}
 	terug := step(stepTerug, f.Unread, unitOf(f.Unread, "nieuwe opname", "nieuwe opnames"), tHint, tHref, tLabel, tk)
+	if f.LastTake != nil {
+		terug.Details = &startDetails{Day: f.LastTake.Day, Kind: f.LastTake.Kind}
+	}
 
 	l.Steps = []loopStep{kiezen, uitzoeken, oefenen, klaar, spelen, terug}
 	if l.Mode == "invaller" {
@@ -594,16 +600,18 @@ func buildLoop(f *loopFacts) *startLoop {
 			s := &l.Steps[i]
 			s.Count, s.Songs, s.More, s.Mine, s.Gig, s.Hint = 0, []loopSong{}, 0, false, nil, loopExplain[s.ID]
 		}
+		details := &startDetails{}
 		line := "Elk liedje begint bij Kiezen: stel er een voor in Overleg."
 		if f.Founder {
 			line = "Elk liedje begint bij Kiezen. Begin hier zet de eerste stap."
+			details.Kind = "founder"
 		}
-		l.Calm = &loopCalm{Key: "Zo werkt de lus", Title: "Hier lopen straks jullie liedjes rond", Line: line}
+		l.Calm = &loopCalm{Details: details, Key: "Zo werkt de lus", Title: "Hier lopen straks jullie liedjes rond", Line: line}
 	case "explain":
 		for i := range l.Steps {
 			l.Steps[i].Hint, l.Steps[i].Mine = loopExplain[l.Steps[i].ID], false
 		}
-		l.Calm = &loopCalm{Key: "Zo werkt de band", Title: fmt.Sprintf("%s, %d klaar om te spelen", plural(len(f.Songs), "liedje", "liedjes"), len(kl)),
+		l.Calm = &loopCalm{Details: &startDetails{N: len(f.Songs), Ready: len(kl)}, Key: "Zo werkt de band", Title: fmt.Sprintf("%s, %d klaar om te spelen", plural(len(f.Songs), "liedje", "liedjes"), len(kl)),
 			Line: "Zo staat " + f.Band + " ervoor. Je eerste stappen staan in Begin hier.", Href: "/liedjes", Label: "Naar Liedjes"}
 	default:
 		l.cands = loopCandidates(f)

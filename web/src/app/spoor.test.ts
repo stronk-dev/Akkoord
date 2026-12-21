@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { useLanguage } from './i18n.ts';
 import { spoor, type Loop } from './spoor.ts';
 
 // Fictional band De Wolven (UX §4ao).
@@ -48,4 +50,29 @@ test('two bands: one tile with a band switcher, the tab band shown first', () =>
   assert.ok(h.includes('data-band="koperkapel" aria-pressed="false">Koperkapel</button>'));
   assert.ok(h.includes('<div class="lpview" data-band="de-wolven" data-mode="full">') && h.includes('<div class="lpview" data-band="koperkapel" data-mode="ghost" hidden>'));
   assert.ok(h.includes('<span class="tq">Muziek maken</span>'), 'the bands are in the switcher, not the title');
+});
+
+test('newcomer counts, explanations and accessible destinations switch language without translating band or song names', () => {
+  const newcomer: Loop = {
+    ...lid, mode: 'explain', next: undefined, band: 'Overleg & <Koor>',
+    calm: { details: { n: 37, ready: 14 }, key: 'Zo werkt de band', title: '37 liedjes', line: 'Begin hier', href: '/liedjes', label: 'Naar Liedjes' },
+    steps: lid.steps.map(s => s.id === 'uitzoeken' ? { ...s, count: 1, songs: [{ id: 11, title: 'Het repertoire van de band' }] }
+      : s.id === 'terug' ? { ...s, href: '/opnames', count: 0, songs: [] }
+      : s.id === 'spelen' ? { ...s, gig: undefined, href: '/planner', count: 0 }
+      : s),
+  };
+  try {
+    for (const [locale, title, action, songs, takes] of [
+      ['en', '37 songs, 14 ready to play', 'Go to Songs', '1 song, Songs · Arranging', '0 new recordings'],
+      ['de', '37 Songs, 14 spielbereit', 'Zu den Songs', '1 Song, Songs · Ausarbeiten', '0 neue Aufnahmen'],
+      ['fr', '37 morceaux, 14 prêts à jouer', 'Voir les morceaux', '1 morceau, Morceaux · Arrangement', '0 nouvel enregistrement'],
+    ] as const) {
+      useLanguage(locale, JSON.parse(readFileSync(new URL(`../../i18n/${locale}.json`, import.meta.url), 'utf8')));
+      const html = spoor(newcomer);
+      for (const expected of [title, action, songs, takes, 'Overleg &amp; &lt;Koor&gt;', 'title="Het repertoire van de band"']) {
+        assert.ok(html.includes(expected), `${locale}: ${expected}`);
+      }
+      assert.doesNotMatch(html, /Zo werkt de band|Naar Liedjes|in de set|voorstellen|nieuwe opnames|Oefenen|Liedjes · Uitzoeken|nog open/);
+    }
+  } finally { useLanguage('nl', null) }
 });

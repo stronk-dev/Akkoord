@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Muziek maken on Vandaag (UX §4ao, the Spoor): the band's song loop as a
 // metro line. Six stations (an invaller's three) with the band's own songs
 // as chips above them, the count and the member's hint below, the set and
@@ -8,17 +8,57 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // At 1440 the line runs across; on a phone (≤ 700 px) the same stations run
 // down. Motion (the waiting station breathes, one song travels Oefenen →
 // Klaar now and then) is decoration only and off with reduced motion.
+import { dayText, eventName } from './firstday.ts';
 import { icon } from './icons.ts';
 
 export interface LoopSong { id?: number; title: string; status?: string; me?: boolean; done?: boolean; href?: string }
 export interface LoopGig { day: string; set?: string; set_id?: number; klaar: number; oefenen: number; total: number; kan: number; open: number }
-export interface LoopStep { id: string; count: number; unit: string; hint: string; href: string; label: string; songs: LoopSong[]; more?: number; mine?: boolean; gig?: LoopGig }
+export interface LoopStep { details?: { day?: string; kind?: string }; id: string; count: number; unit: string; hint: string; href: string; label: string; songs: LoopSong[]; more?: number; mine?: boolean; gig?: LoopGig }
 export interface LoopNext { step: string; title: string; line?: string; href: string; label: string; waits?: boolean }
-export interface LoopCalm { key: string; title: string; line?: string; href?: string; label?: string }
+export interface LoopCalm { details?: { kind?: string; n?: number; ready?: number }; key: string; title: string; line?: string; href?: string; label?: string }
 export interface Loop { slug: string; band: string; mode: 'full' | 'invaller' | 'explain' | 'ghost'; multi?: boolean; alts?: Loop[]; steps: LoopStep[]; next?: LoopNext; calm?: LoopCalm }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 export const STEP_NAME: Record<string, string> = uiTable(() => ({ kiezen: uiText('firstsub.pick'), uitzoeken: uiText('songs.stUitzoeken'), oefenen: uiText('songs.stOefenen'), klaar: uiText('songs.stKlaar'), spelen: uiText('uiOpnames.spelen'), terug: uiText('rail.terugluisteren') }));
+
+// Use the step identity and original counts, never infer them from the
+// visible song chips (capped, with possible overlaps) or the Dutch text.
+function station(s: LoopStep) {
+  switch (s.id) {
+    case 'kiezen': return {
+      hint: uiText('journeyToday.choose'),
+      label: `${uiText('rail.overleg')} · ${uiText('talk.topics')}`,
+      count: tn('journeyToday.proposals', s.count),
+    };
+    case 'uitzoeken':
+    case 'klaar': return {
+      hint: s.id === 'klaar' ? uiText('journeyToday.ready') : uiText('journeyToday.arrange'),
+      label: `${uiText('rail.liedjes')} · ${STEP_NAME[s.id]}`,
+      count: tn('firstday.song', s.count),
+    };
+    case 'oefenen': {
+      const list = s.href === '/oefenen?lijst=1';
+      return {
+        hint: uiText('journeyToday.practice', { along: uiText('songs.playAlong') }),
+        label: uiText('rail.oefenen') + (list ? ' · ' + uiText('firstday.learn') : ''),
+        count: list ? uiText('journeyToday.learn', { n: s.count }) : tn('firstday.song', s.count),
+      };
+    }
+    case 'spelen': return {
+      hint: uiText('journeyToday.perform', { stage: uiText('songs.stage') }),
+      label: s.gig ? `${uiText('agenda.setlist')} · ${s.gig.set ?? ''}` : uiText('rail.agenda'),
+      count: uiText('journeyToday.inSet', { n: s.count }),
+    };
+    case 'terug': return {
+      hint: uiText('journeyToday.listen', { practice: uiText('rail.oefenen') }),
+      label: s.href.startsWith('/afspraak/') ? `${uiText('rail.agenda')} · ${uiText('agenda.past')}` :
+        s.details?.day ? [uiText('rail.opnames'), eventName(s.details.kind ?? ''), dayText(s.details.day)].filter(Boolean).join(' · ') :
+        s.href === '/opnames' ? uiText('rail.opnames') : s.label,
+      count: tn('firstday.takes', s.count),
+    };
+    default: return { hint: s.hint, label: s.label, count: `${s.count} ${s.unit}` };
+  }
+}
 
 /** One link; another band's loop keeps its band in the path (data-band-link). */
 const A = (l: Loop, href: string, inner: string, cls = '', extra = '') =>
@@ -30,7 +70,7 @@ function chip(l: Loop, s: LoopSong, step: string): string {
   const href = s.href ?? (s.id ? `/liedjes/${s.id}` : '');
   if (!href) return '';
   return A(l, href, `<i class="lpsd lp-${esc(st)}${s.done ? ' done' : ''}" aria-hidden="true"></i><span>${esc(s.title)}</span>`, `lpchip${s.me ? ' me' : ''}`,
-    ` title="${esc(s.title)}${s.me ? ` ${uiText('uiOpnames.wachtOpJou')}` : ''}${s.done ? ' · geleerd' : ''}"`);
+    ` title="${esc(s.title)}${s.me ? ` ${uiText('uiOpnames.wachtOpJou')}` : ''}${s.done ? ` · ${uiAttribute('songs.learnDone')}` : ''}"`);
 }
 
 /** What sits above a station: up to two songs and the rest as a count; the set card at Spelen; a small wave at Terugluisteren. */
@@ -38,9 +78,12 @@ function top(l: Loop, s: LoopStep): string {
   if (l.mode === 'ghost') return '';
   if (s.id === 'spelen' && s.gig) {
     const g = s.gig, pct = (n: number) => g.total ? (n / g.total * 100).toFixed(1) : '0';
-    return A(l, s.href, `<b>${uiText('uiAgenda.set')} ${esc(g.day)}</b><span class="lpgs">${esc(g.set ?? '')}</span>
+    const progress = uiText('journeyToday.progress', { ready: g.klaar, total: g.total });
+    const attending = g.kan || g.open ? ' · ' + uiText('journeyToday.yes', { n: g.kan })
+      + (g.open ? ', ' + uiText('journeyToday.pending', { n: g.open }) : '') : '';
+    return A(l, s.href, `<b>${uiText('uiAgenda.set')} ${esc(s.details?.day ? dayText(s.details.day) : g.day)}</b><span class="lpgs">${esc(g.set ?? '')}</span>
       <span class="lpbar" aria-hidden="true"><i class="lp-klaar" style="width:${pct(g.klaar)}%"></i><i class="lp-oefenen" style="width:${pct(g.oefenen)}%"></i></span>
-      <span class="lpgs">${g.klaar} ${uiText('uiAgenda.van')} ${g.total} klaar${g.kan || g.open ? ` · ${g.kan} ja${g.open ? `, ${g.open} open` : ''}` : ''}</span>`, 'lpgig', ` aria-label="${esc(`${uiText('agenda.setlist')} ${g.set ?? ''}: ${g.klaar} ${uiText('uiAgenda.van')} ${g.total} klaar`)}"`);
+      <span class="lpgs">${esc(progress + attending)}</span>`, 'lpgig', ` aria-label="${esc(`${uiText('agenda.setlist')} ${g.set ?? ''}: ${progress}`)}"`);
   }
   const max = s.id === 'terug' ? 1 : 2, shown = s.songs.slice(0, max), rest = s.songs.length - shown.length + (s.more ?? 0);
   const wave = s.id === 'terug' && s.songs.length ? `<span class="lpwave" aria-hidden="true">${[6, 12, 18, 9, 15, 20, 11, 7, 14, 19, 10, 6, 13, 8].map(h => `<i style="height:${h}px"></i>`).join('')}</span>` : '';
@@ -52,8 +95,20 @@ function callout(l: Loop): string {
   const n = l.next;
   if (n) return `<div class="lpcall${n.waits ? ' waits' : ''}" data-step="${esc(n.step)}"><div class="lpct"><small>${uiText('uiOpnames.jouwVolgendeStap')}</small><b>${esc(n.title)}</b>${n.line ? `<span>${esc(n.line)}</span>` : ''}</div>
     ${A(l, n.href, `${esc(n.label)} ${icon('right')}`, 'btn pri lpgo', ` data-next="${esc(n.step)}"`)}</div>`;
-  const c = l.calm;
-  if (!c) return '';
+  if (!l.calm) return '';
+  const d = l.calm.details;
+  const c: LoopCalm = l.mode === 'explain' && d ? {
+    key: uiText('journeyToday.band'),
+    title: uiText('firstday.readySongs', { songs: tn('firstday.song', d.n ?? 0), n: d.ready ?? 0 }),
+    line: uiText('journeyToday.first', { band: l.band, start: uiText('tour.begin') }),
+    href: l.calm.href,
+    label: uiText('journeyToday.songs'),
+  } : l.mode === 'ghost' && d ? {
+    key: uiText('journeyToday.loop'),
+    title: uiText('journeyToday.empty'),
+    line: d.kind === 'founder' ? uiText('journeyToday.founder', { start: uiText('tour.begin') })
+      : uiText('journeyToday.suggest', { talk: uiText('rail.overleg') }),
+  } : l.calm;
   return `<div class="lpcall calm"><div class="lpct"><small>${esc(c.key)}</small><b>${esc(c.title)}</b>${c.line ? `<span>${esc(c.line)}</span>` : ''}</div>
     ${c.href ? A(l, c.href, `${esc(c.label ?? '')} ${icon('right')}`, 'btn lpgo') : ''}</div>`;
 }
@@ -76,13 +131,14 @@ function view(l: Loop, shown: boolean): string {
   const oi = ids.indexOf('oefenen'), ki = ids.indexOf('klaar');
   const trav = !ghost && oi >= 0 && ki >= 0 ? `<span class="lptrav" aria-hidden="true" style="--a:${((oi + .5) / n * 100).toFixed(2)}%;--b:${((ki + .5) / n * 100).toFixed(2)}%"></span>` : '';
   const st = l.steps.map(s => {
-    const me = s.id === you, hint = `${s.mine && !me && !ghost && l.mode !== 'explain' ? `<span class="lpmine">${uiText('uiLiedjes.jij')} </span>` : ''}${esc(s.hint)}`;
+    const st = station(s);
+    const me = s.id === you, hint = `${s.mine && !me && !ghost && l.mode !== 'explain' ? `<span class="lpmine">${uiText('uiLiedjes.jij')} </span>` : ''}${esc(ghost || l.mode === 'explain' ? st.hint : s.hint)}`;
     const name = `${esc(STEP_NAME[s.id] ?? s.id)}${me ? ` <span class="lpjij">${uiText('uiOpnames.jij')}</span>` : ''}`;
     const count = ghost ? '—' : String(s.count);
     return `<div role="listitem" class="lpst${me ? ' you' : ''}" data-step="${esc(s.id)}">
       <div class="lptop">${top(l, s)}</div>
-      ${A(l, s.href, '', `lpdot${ghost ? ' dim' : ''}`, ` aria-label="${esc(`${STEP_NAME[s.id]}: ${s.label}`)}"`)}
-      ${A(l, s.href, `<b class="lpn">${count}</b><span class="lpnm">${name}</span>`, 'lpname', ` title="${esc(s.label)}" aria-label="${esc(`${STEP_NAME[s.id]}, ${ghost ? '' : `${s.count} ${s.unit}, `}${s.label}`)}"`)}
+      ${A(l, s.href, '', `lpdot${ghost ? ' dim' : ''}`, ` aria-label="${esc(`${STEP_NAME[s.id]}: ${st.label}`)}"`)}
+      ${A(l, s.href, `<b class="lpn">${count}</b><span class="lpnm">${name}</span>`, 'lpname', ` title="${esc(st.label)}" aria-label="${esc(`${STEP_NAME[s.id]}, ${ghost ? '' : `${st.count}, `}${st.label}`)}"`)}
       <p class="lphint">${hint}</p></div>`;
   }).join('');
   return `<div class="lpview" data-band="${esc(l.slug)}" data-mode="${esc(l.mode)}"${shown ? '' : ' hidden'}>

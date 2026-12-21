@@ -75,7 +75,7 @@ func TestLoopNextStepPerMember(t *testing.T) {
 
 	// Vera, invaller: Leren voor holds the leerlijst, so the take of a song on it.
 	vera := &loopFacts{Slug: "de-wolven", Band: "De Wolven", Tier: store.TierInvaller, Songs: loopBand(), Gig: loopGigFacts(), Now: loopNow,
-		Learn: &startLearn{Items: []startLearnItem{{Song: 21, Title: "Zoutwater"}, {Song: 22, Title: "Avondrood"}, {Song: 1, Title: "Brug van glas", Done: true}}},
+		Learn:     &startLearn{Items: []startLearnItem{{Song: 21, Title: "Zoutwater"}, {Song: 22, Title: "Avondrood"}, {Song: 1, Title: "Brug van glas", Done: true}}},
 		Proposals: []loopProposal{{ID: 81, Kind: "add", Title: "Lichtjes langs de dijk"}}, OpenParts: map[int64]string{31: "toetsen"},
 		Unread: 2, Latest: []store.UnreadRecording{{ID: 913, Day: "2026-12-17"}}, TakeOfMine: &store.LoopTake{ID: 913, Song: 21, Day: "2026-12-17"}}
 	n = pickLoop(loopCandidates(vera), map[string]bool{"learn": true})
@@ -129,14 +129,14 @@ func TestLoopShapes(t *testing.T) {
 	nw := bram()
 	nw.Newcomer = true
 	l = buildLoop(nw)
-	if l.Mode != "explain" || l.cands != nil || l.Calm == nil || l.Calm.Title != "13 liedjes, 8 klaar om te spelen" || l.Steps[2].Hint != loopExplain[stepOefenen] {
+	if l.Mode != "explain" || l.cands != nil || l.Calm == nil || l.Calm.Details == nil || l.Calm.Details.N != 13 || l.Calm.Details.Ready != 8 || l.Calm.Title != "13 liedjes, 8 klaar om te spelen" || l.Steps[2].Hint != loopExplain[stepOefenen] {
 		t.Fatalf("newcomer: %+v %+v", l, l.Calm)
 	}
 
 	// An empty band: the ghost line, no counts or songs.
 	empty := &loopFacts{Slug: "nieuw", Band: "Nieuw", Tier: store.TierLid, Founder: true, Now: loopNow}
 	l = buildLoop(empty)
-	if l.Mode != "ghost" || len(l.Steps) != 6 || l.cands != nil || l.Calm == nil || !strings.Contains(l.Calm.Line, "Begin hier") {
+	if l.Mode != "ghost" || len(l.Steps) != 6 || l.cands != nil || l.Calm == nil || l.Calm.Details == nil || l.Calm.Details.Kind != "founder" || !strings.Contains(l.Calm.Line, "Begin hier") {
 		t.Fatalf("empty band: %+v", l)
 	}
 	for _, s := range l.Steps {
