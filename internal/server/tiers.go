@@ -125,6 +125,18 @@ var homeRoutes = []string{
 	"GET /api/wbw/events/{id}", "POST /api/wbw/events/{id}/expenses", "GET /api/wbw",
 	"PUT /api/wbw/expenses/{id}", "DELETE /api/wbw/expenses/{id}", "POST /api/wbw/payments", "POST /api/wbw/payments/{id}", "DELETE /api/wbw/payments/{id}",
 	"GET /api/scene/voorjou",
+	// Personal publishing always uses the account, even with an active band.
+	"GET /api/me/releases",
+	"GET /api/me/posts",
+	"GET /api/me/numbers",
+	"PUT /api/me/muzikantpagina",
+	"POST /api/me/releases",
+	"PUT /api/me/releases/{id}",
+	"PUT /api/me/releases/{id}/cover",
+	"POST /api/me/posts",
+	"PUT /api/me/posts/{id}",
+	"DELETE /api/me/posts/{id}",
+	"POST /api/me/posts/{id}/replies/{msg}/hide",
 	// The Muzikantkaart (bandpage.go).
 	"GET /api/me/muzikantkaart", "PUT /api/me/muzikantkaart", "GET /api/muzikanten", "GET /api/muzikanten/{id}/photo",
 	// Nummers die ik ken under the card (per account; its overlap rides on the

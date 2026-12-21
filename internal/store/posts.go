@@ -46,6 +46,17 @@ func (s *Store) postVisible(ctx context.Context, c *Conv, m Member) bool {
 	if acct == 0 {
 		return false
 	}
+	if c.ws == 0 {
+		owner := s.CardPostOwner(ctx, c.ID)
+		if !s.CardChannelVisible(ctx, acct, owner) {
+			return false
+		}
+		if c.Release == 0 {
+			return true
+		}
+		x, err := s.ReleaseByID(ctx, c.Release)
+		return err == nil && x.Account == owner && s.ReleaseShownTo(ctx, acct, "", x)
+	}
 	tiers, err := s.AccountTiers(ctx, acct)
 	if err != nil {
 		return false
@@ -75,16 +86,19 @@ func (s *Store) PostShownTo(ctx context.Context, acct, conv int64) bool {
 	var aud string
 	var rel int64
 	if err := s.DB.QueryRowContext(ctx, `SELECT coalesce(workspace_id, 0), coalesce(post_audience, ''), coalesce(release_id, 0) FROM conversations WHERE id = ? AND scope = 'kanaal'`,
-		conv).Scan(&c.ws, &aud, &rel); err != nil || c.ws == 0 {
+		conv).Scan(&c.ws, &aud, &rel); err != nil {
 		return false
 	}
-	c.PostAudience, c.Release = aud, rel
+	c.ID, c.PostAudience, c.Release = conv, aud, rel
 	return s.postVisible(ctx, &c, Member{Account: acct})
 }
 
 // MayReply: may m's account answer post c (which m can read)? The band's
 // players always; otherwise the post's replies mode.
 func (s *Store) MayReply(ctx context.Context, c Conv, acct int64) bool {
+	if c.ws == 0 {
+		return acct != 0 && (c.Replies == RepliesOn || acct == s.CardPostOwner(ctx, c.ID))
+	}
 	tiers, err := s.AccountTiers(ctx, acct)
 	if err != nil {
 		return false

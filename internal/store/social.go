@@ -1207,9 +1207,32 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		return nil, err
 	}
 	rows.Close()
+	visible := out[:0]
 	for i := range out {
 		n := &out[i].Notice
-		if n.Kind == "scene-release" { // what is still live of it: the count, the latest title and page
+		if n.FollowCard != 0 {
+			owner, err := s.CardAccount(ctx, n.FollowCard)
+			if err != nil || !s.CardChannelVisible(ctx, acct, owner) {
+				continue
+			}
+			n.Page = "/scene/muzikanten/" + strconv.FormatInt(n.FollowCard, 10)
+			if n.Kind == "scene-release" {
+				var ids []int64
+				json.Unmarshal([]byte(n.detail), &ids)
+				n.Count = 0
+				for _, id := range ids {
+					x, err := s.ReleaseByID(ctx, id)
+					if err == nil && x.Account == owner && s.ReleaseShownTo(ctx, acct, "", x) {
+						n.Count++
+						n.Release, n.What = x.ID, x.Title
+					}
+				}
+				if n.Count == 0 {
+					continue
+				}
+				n.Page += "/r/" + strconv.FormatInt(n.Release, 10)
+			}
+		} else if n.Kind == "scene-release" { // what is still live of it: the count, the latest title and page
 			if c, latest, title := s.liveReleases(ctx, n.detail); c > 0 {
 				n.Count, n.Release, n.What = c, latest, title
 			}
@@ -1217,7 +1240,9 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		if n.FollowBand != 0 && n.Release != 0 {
 			n.Page = "/scene/bands/" + strconv.FormatInt(n.FollowBand, 10) + "/r/" + strconv.FormatInt(n.Release, 10)
 		}
+		visible = append(visible, out[i])
 	}
+	out = visible
 	if !own {
 		return out, nil
 	}

@@ -146,6 +146,9 @@ func (s *server) resolveNoticePath(ctx context.Context, u string) (noticeTarget,
 		u = pu.Path
 	}
 	parts := strings.Split(strings.Trim(u, "/"), "/")
+	if len(parts) >= 2 && parts[0] == "muzikant" {
+		return s.cardNoticeTarget(ctx, parts)
+	}
 	if s.publicOff || len(parts) < 2 || parts[0] != "p" || !validSlug(parts[1]) {
 		return noticeTarget{}, false
 	}

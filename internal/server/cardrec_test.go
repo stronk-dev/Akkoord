@@ -123,7 +123,7 @@ func TestCardRecordingVisibility(t *testing.T) {
 	// The quota per account.
 	f.st.DB.Exec(`INSERT INTO server_settings(key, value) VALUES ('card_quota_mb', '1')`)
 	var q map[string]any
-	if code := f.a.do("POST", "/api/me/opnames", map[string]any{"name": "Lang", "size": 1 << 20}, &q); code != 413 || q["error"] != "quota" {
+	if code := f.a.do("POST", "/api/me/opnames", map[string]any{"name": "Lang", "size": 1 << 20}, &q); code != 507 || q["error"] != "quota" {
 		t.Fatalf("over quota = %d %v", code, q)
 	}
 

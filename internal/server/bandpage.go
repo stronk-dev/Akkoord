@@ -623,6 +623,7 @@ func (s *server) cardPage(w http.ResponseWriter, r *http.Request) {
 	follows, _ := s.st.CardFollows(ctx, m.Account)
 	s.fillCard(ctx, m.Account, &c, s.st.PlayedWith(ctx, m.Account), follows)
 	out := map[string]any{"card": c, "posts": []store.Post{}}
+	s.cardChannel(ctx, m, c.Acct, out)
 	shown := map[int64]bool{}
 	for _, b := range c.Bands {
 		shown[b.ID] = true
