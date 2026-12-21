@@ -333,7 +333,7 @@ async function setTier(id: number, t: Tier) {
 function bandRows(): SecRow[] {
   const rows: SecRow[] = [{ tab: 'leden', href: '/band/leden', icon: 'people', name: tabTitle('leden'), sum: ledenLine() }];
   if (full()) rows.push({ tab: 'bandpagina', href: '/band/bandpagina', icon: 'globe', name: tabTitle('bandpagina'), sum: paginaSum(ov?.releases) },
-    { tab: 'videos', href: '/band/videos', icon: 'video', name: tabTitle('videos'), sum: "Uitleg, covers en demo's" },
+    { tab: 'videos', href: '/band/videos', icon: 'video', name: tabTitle('videos'), sum: uiText('uiReview.videos') },
     { tab: 'pot', href: '/band/pot', icon: 'card', name: tabTitle('pot'), sum: sums.pot ?? uiText('uiBand.gagesKostenEnWieWat') },
     { tab: 'podium', href: tabPath('podium'), icon: 'layout', name: tabTitle('podium'), sum: sums.podium ?? uiText('uiBand.opstellingEnInputlijstVoorDe') });
   if (may('beheer')) rows.push({ tab: 'spullen', href: '/band/spullen', icon: 'equipment', name: tabTitle('spullen'), sum: sums.spullen ?? uiText('uiBand.gearEnWieWatLeent') });

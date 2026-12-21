@@ -286,7 +286,8 @@ async function showInbox(main: HTMLElement) {
   const filters = box.querySelector<HTMLElement>(':scope > [role=group]')!;
   const results = box.querySelector<HTMLElement>(':scope > .jcard')!;
   const query = new URLSearchParams(location.search);
-  let group = query.get('groep') || uiText('talk.all');
+  // The URL and the filter use stable keys. Translate only the button text.
+  let group = query.get('groep') || 'Alles';
   // One row per conversation (U56 #3): the face of who wrote last, the title
   // (bold with a count when unread), the first line of the last message and
   // when; unread conversations first, then newest first. Only what this person may read already (the server's
@@ -299,23 +300,23 @@ async function showInbox(main: HTMLElement) {
     const latest = new Map(news.map(n => [n.plein, n.at] as const).reverse());
     const rows: Row[] = [
       ...[...chans,...directs,...Object.values(spaceChans).flat()].filter(c=>!c.archived_at).map(c=>({
-        group:c.scope==='direct'?uiText('talk.directs'):c.scope==='space'?uiText('talk.spaces'):uiText('rail.band'), title:c.other || c.title,
+        group:c.scope==='direct'?'Privé':c.scope==='space'?'Ruimtes':'Band', title:c.other || c.title,
         audience: (c.space ? spaces.find(s=>s.id===c.space)?.name : '') || aud()[c.scope]?.[1] || tr('rail.band'),
         path:'/overleg/'+c.id, unread:c.scope==='direct' ? counts?.directs?.[c.id] ?? c.unread : counts?.channels?.[c.id] ?? c.unread, at:c.last_at||0,
         by:c.last_by, who:c.last_member, body:c.last_body, icon:aud()[c.scope]?.[0] ?? 'hash',
       })),
-      ...news.map(n=>({...n,group:uiText('talk.pleinen'),unread:1,dot:true,icon:'globe'})),
+      ...news.map(n=>({...n,group:'Pleinen',unread:1,dot:true,icon:'globe'})),
       // Keep general discussion links, but don't repeat the same post as a plein preview.
-      ...joinedPleinen().filter(p=>!p.muted && (!latest.has(p.id) || (p.last_at || 0)>latest.get(p.id)!)).map(p=>({group:uiText('talk.pleinen'),title:p.title,audience:'Plein',path:'/scene/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
+      ...joinedPleinen().filter(p=>!p.muted && (!latest.has(p.id) || (p.last_at || 0)>latest.get(p.id)!)).map(p=>({group:'Pleinen',title:p.title,audience:uiText('uiOverleg.plein'),path:'/scene/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
       ...(threads?.ok ? threads.j : []).filter(t=>!t.closed_at || (t.decision && t.unread)).map(t=>({
-        group:t.decision&&!t.decision.muted?uiText('uiOverleg.voorstellen'):uiText('talk.topics'),title:t.title || t.song_title || t.recording_name || uiText('daypanel.topic'),
+        group:t.decision&&!t.decision.muted?'Voorstellen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || uiText('daypanel.topic'),
         audience:[t.decision?decisionLabel(t):uiText('rail.band'),t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
         path:threadPath(t),unread:t.unread,at:t.last_at||0,
         by:t.last_by, who:t.last_member, body:t.last_body, icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
       }))
     ].sort((a,b)=>(b.unread?1:0)-(a.unread?1:0) || b.at-a.at);
-    const groups = [uiText('talk.all'),uiText('talk.unread'),...new Set(rows.map(r=>r.group))];
-    if (!groups.includes(group)) group=uiText('talk.all');
+    const groups = ['Alles','Ongelezen',...new Set(rows.map(r=>r.group))];
+    if (!groups.includes(group)) group='Alles';
     filters.innerHTML = groups.map(g=>`<button class="sm" data-group="${g}" aria-pressed="${g===group}">${groupName(g)}</button>`).join('');
     const term = input.value.toLocaleLowerCase().trim();
     strip.innerHTML = group === 'Alles' && !term ? proposalStrip(open, recent, now) : '';
