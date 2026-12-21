@@ -407,6 +407,8 @@ async function fixture() {
   await call(people.Vera, 'PUT', '/api/planner/roles', { roles: ['drums'] });
   await must(people.Vera, 'PATCH', '/api/me', { instrument: 'bass' });
   await must(people.Vera, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Vera', instruments: ['drums'], region: 'utrecht' });
+  const standIn = await must(people.Vera, 'GET', '/api/me');
+  if (standIn.instrument !== 'bass') throw Error('Stand-in must have bass as band instrument: ' + standIn.instrument);
   await park('Vera');
   await resume('Jules');
   await resume('Noor');
