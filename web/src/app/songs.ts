@@ -231,7 +231,7 @@ let mine: MyView = { semis: 0, capo: null };
 const mineOn = () => !!mine.semis || mine.capo !== null;
 /** Proberen: a band transpose being tried. The editor shows `after` (read-only) until Terug or Toepassen. */
 // fill: the trial is an Aanvullen proposal (aanvullen.ts), saved with Selectie opslaan.
-let trying: { semis: number; before: string; after: string; chords: Grip[]; panes?: { edit: boolean; prev: boolean; tab: typeof view.tab }; fill?: FillCtl; selection?: { n: number; editing: boolean; blocked: boolean }; saving?: boolean } | null = null;
+let trying: { semis: number; before: string; after: string; chords: Grip[]; panes?: { edit: boolean; prev: boolean; tab: typeof view.tab }; fill?: FillCtl; selection?: { n: number; editing: boolean; blocked: boolean; available: boolean }; saving?: boolean } | null = null;
 const fmtSemis = (n: number) => fmtSteps(n) || '±0';
 const bandKind = () => cur?.kind === 'band' && !!app.me;
 
@@ -1090,10 +1090,11 @@ function drawSelection() {
   const state = trying?.selection;
   if (!state) return;
   const btn = $<HTMLButtonElement>('tryApply');
+  btn.hidden = !state.available;
   btn.textContent = uiText('musicMsg.saveSelection', { n:state.n });
   btn.disabled = state.blocked || state.editing || !!trying?.saving;
   $('tryT').textContent = state.editing ? uiText('musicMsg.finishEdit')
-    : !state.n ? uiText('musicMsg.previewNone')
+    : !state.n && state.available ? uiText('musicMsg.previewNone')
     : uiText(cur?.kind === 'band' ? 'musicMsg.previewBand' : 'musicMsg.previewLocal');
 }
 
@@ -1111,6 +1112,7 @@ function drawMine() {
   $('vSongs').classList.toggle('trying', !!trying);
   if (trying?.selection) drawSelection();
   else if (trying) {
+    $('tryApply').hidden = false;
     $<HTMLButtonElement>('tryApply').disabled = false;
     $('tryT').textContent = `${uiText('uiLiedjes.jeProbeert')} ${fmtSemis(trying.semis)}${key ? ` (${transposeKey(key, -trying.semis)} → ${key})` : ''}${uiText('uiLiedjes.grepenSchuivenMeeNogNiets')}`;
     $('tryApply').textContent = tr(cur?.kind === 'band' ? 'songs.tryApplyBand' : 'songs.tryApplySong');
@@ -1241,7 +1243,11 @@ async function fillStart(scope: FillScope = {}, sources?: FillSources, tool?: To
     // The whole importer stays one tap away from the words' card (a file, audio, the full text).
     importer: () => { const t = trying; if (t?.fill) tryEnd(); if (!trying) startImport(true) },
     toSources: () => { const t = trying; if (t?.fill) tryEnd(); if (!trying) bronnenPanel('luisteren', () => void fillStart()) },
-    selectionState: (n, editing, blocked) => { if (trying !== trial) return; trial.selection = { n, editing, blocked }; drawSelection() },
+    selectionState: (n, editing, blocked, available) => {
+      if (trying !== trial) return;
+      trial.selection = { n, editing, blocked, available };
+      drawSelection();
+    },
     show: next => { if (trying !== trial) return; trial.after = next; src().value = next; rerender() },
   });
   rerender(); drawMine();

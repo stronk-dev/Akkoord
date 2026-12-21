@@ -8,9 +8,9 @@
 //   G held for two bars           ->  | G | % |
 //   Am, F on beat 4               ->  | Am . . F |
 //
-// Band leader's decisions (18 Dec 2026): bar lines go only on chord-only rows
-// and tab staves, never on a sung line or the chord line above it; sung lines
-// and their times are evidence for the meter and the first beat only. Chord
+// The clock uses sung lines as meter and downbeat evidence. The proposal
+// handles chords above words separately in pairedBars.ts so the beat grid
+// can never reflow a chord away from its original syllable. Chord
 // order and symbols never change. A row is one change (RowEdit): dropping a
 // single bar line from a row would change what the other bars mean, so a row
 // with a bar to check (Nakijken) is left out by default (`taken`) and the
